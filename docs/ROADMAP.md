@@ -320,6 +320,8 @@ See [Investor workspace](INVESTOR.md) for assumptions and rollout notes.
 - [ ] Try the n8n sending workflow and a FreeAgent bank line change with the real accounts.
 - [x] Dark mode: Settings › Appearance, Light, Dark or Match device (`themeColours.js`), and a button beside Settings in the side menu.
 - [x] New logo (a honeycomb building on plum) for the app, phone, browser tab and extension, and a Plum colour scheme in Settings › Appearance (`appearance.js`).
+- [x] F-394–F-408. Today: hide, move and add reports (`todayCards.js`, `TodayGrid.jsx`; `OnToday.jsx` puts Show on Today on any report). An HTML signature for each email account (`emailSignature.js`). Dashboards back in the Finance menu. A saved floor plan opens to look at, with Edit. A contact's Activity shows five and links to History for that contact. Pages of Settings are in the side menu (`settingsMenu.js`), with Back.
+- [ ] Import the n8n sending workflows again so HTML signatures are sent, and check one in a real inbox.
 - [x] Outside agents (MCP) can read what needs attention and recipe logs, and a key's access can be changed.
 - [x] An outside agent can add and change the kinds of record chosen for its key (`server/src/mcp/edit.js`, migration 070).
 - [x] Second security check: every route tried as a person with one owner's records (`server/test/securityAccess.test.js`).

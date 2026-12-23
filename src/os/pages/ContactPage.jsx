@@ -408,7 +408,7 @@ function Contact({ id }) {
           <AttachmentsPanel recordType="contact" recordId={c.id} canWrite={canWrite} title="Attachments" compact />
           {session.isOwner && (
             <Card title="Activity">
-              <ActivityList key={id} type="contact" id={id}/>
+              <ActivityList key={id} type="contact" id={id} short={5} all={`#/history?contact=${encodeURIComponent(id)}`} />
             </Card>
           )}
         </div>

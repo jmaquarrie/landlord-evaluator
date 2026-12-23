@@ -2,6 +2,7 @@
 // Supports all NectarOS object types, dynamic custom fields, associated object joins,
 // typed filters, date bucketing, multi-metric aggregation, 9 visualisations, CSV export,
 // saved report CRUD, starter templates, and pinning directly to Dashboards.
+import OnToday from '../components/OnToday.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Card, Notice, Segmented, Select, Tag, TextInput, cx, Chip, TextButton, BackLink, Heading, Input } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
@@ -313,9 +314,8 @@ function ReportsLibrary({ schema, dashboards, reloadDashboards, onUseTemplate, o
               const cm = chartMeta(r.config?.chartType);
               const memberDashboards = r.dashboards || [];
               return (
-                <div
-                  key={r.id}
-                  className="panel group flex flex-col justify-between p-3.5 transition hover:border-brand/40 hover:shadow-card-hover"
+                <OnToday key={r.id} id={`custom:${r.id}`}><div
+                  className="panel group flex h-full flex-col justify-between p-3.5 transition hover:border-brand/40 hover:shadow-card-hover"
                 >
                   <div>
                     <div className="flex items-start justify-between gap-2">
@@ -361,7 +361,7 @@ function ReportsLibrary({ schema, dashboards, reloadDashboards, onUseTemplate, o
                       </div>
                     )}
                   </div>
-                </div>
+                </div></OnToday>
               );
             })}
           </div>

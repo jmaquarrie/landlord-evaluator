@@ -138,3 +138,18 @@ F-389 and F-390 are under Calls, above.
 - **F-391** Calendar: press the Upcoming calendar items banner to close it. It stays closed.
 - **F-392** Automations › Recipes › New › Build sequence with AI: six examples, three across on a computer.
 - **F-393** Settings › Appearance: pick a page background. If the moving background is off because your device reduces motion, a switch below it turns it on.
+
+## Fifth list: F-394 to F-408
+
+- [ ] **F-402** Settings › Email › Add signature, on each account. Paste the HTML and check the preview. Then download the sending workflow from the same page and import it into n8n again, one copy for each Gmail account, choosing the sign-in on its four Gmail steps. Switch the old copies off. Send yourself an email: the signature should be there once.
+- [ ] **F-401** Today: point at the top of a report and press Hide. Hidden reports, at the bottom, brings it back. One you added says Remove.
+- [ ] **F-397** Finance: point at a report and switch on Show on Today. On Today, drag it by the dots. The dashed outline is where it will land. It keeps its place after a refresh.
+- [ ] **F-405** Requires your attention and From your recipes are the same height.
+- [ ] **F-408** Finance › Dashboards is in the menu, with Custom reports beside it.
+- [ ] **F-396, F-406, F-407** A property's Overview: the right-hand column starts at the top, there is one photo box, and a saved floor plan shows Edit.
+- [ ] **F-403** A contact's Activity shows five. Show more opens History for that contact.
+- [ ] **F-404** Sample recipes start closed.
+- [ ] **F-394, F-395** On your phone: a recipe countdown is at the top, and the swipe-up menu covers Ask.
+- [ ] **F-399, F-400** Settings › Appearance: click Moving or Plain background. There are fewer moving bits.
+- [ ] **F-398** The browser tab shows the plum logo. If not, close the tab and open it again.
+- [ ] **Settings menu** Settings pages are in the left-hand menu. Back opens Today.

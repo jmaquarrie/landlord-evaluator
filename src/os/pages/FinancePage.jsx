@@ -1,4 +1,6 @@
 import AgentWatch from '../components/AgentWatch.jsx';
+import OnToday from '../components/OnToday.jsx';
+import { REPORTS } from '../../lib/todayCards.js';
 import { useEffect, useMemo, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Cell, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Button, Card, Info, Notice, Sections, Segmented, Select, Stat, Tag, cx, Heading, DataTable, Input } from '../../components/ui.jsx';
@@ -161,10 +163,10 @@ function Finance({ address }) {
     goals: () => <Goals />,
     transactions: () => <Transactions period={period} filter={filter} />,
     bank: () => <BankReconciliation />,
-    pnl: () => <ProfitAndLoss period={period} filter={filter} />,
-    'balance-sheet': () => <BalanceSheet period={period} filter={filter} />,
-    cashflow: () => <Cashflow filter={filter} />,
-    networth: () => <NetWorth filter={filter} />,
+    pnl: () => <OnToday id="finance:pnl"><ProfitAndLoss period={period} filter={filter} /></OnToday>,
+    'balance-sheet': () => <OnToday id="finance:balance-sheet"><BalanceSheet period={period} filter={filter} /></OnToday>,
+    cashflow: () => <OnToday id="finance:cashflow"><Cashflow filter={filter} /></OnToday>,
+    networth: () => <OnToday id="finance:networth"><NetWorth filter={filter} /></OnToday>,
     loans: () => <LoansAndGuarantees filter={filter} properties={props.data || []} propName={propName} />,
     insurance: () => (
         <div className="space-y-3">
@@ -196,48 +198,94 @@ function Finance({ address }) {
   );
 }
 
+function FinanceFigures({ b, period, filter }) {
+  const loans = useLoad(() => api.get('/api/loans', filter), `loans-${JSON.stringify(filter)}`);
+  const debt = (loans.data || []).reduce((t, l) => t + (Number(l.balance) || 0), 0);
+  const cash = b.bank.reduce((t, a) => t + (a.current_balance || 0), 0);
+  return (
+    <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
+      <KpiTile label={`Money in ${period.label}`} value={gbp(b.totals.income)} />
+      <KpiTile label="Costs" value={gbp(b.totals.costs)} />
+      <KpiTile label="Profit" value={gbp(b.totals.net)} tone={b.totals.net < 0 ? 'danger' : 'neutral'} hint="Before tax, revenue only" />
+      <KpiTile label="Cash in bank" value={b.bank.length ? gbp(cash) : '—'} hint={debt ? `Borrowing ${gbp(debt)}` : `${b.bank.length} account${b.bank.length === 1 ? '' : 's'}`} />
+    </div>
+  );
+}
+
+/** One report drawn from the books, on the Overview and on Today. */
+function BooksCard({ id, b, period, filter }) {
+  if (id === 'finance:figures') return <FinanceFigures {...{ b, period, filter }} />;
+  if (id === 'finance:properties') {
+    return (
+      <Card padded={false}>
+        <TableHeader title="Profit by property" subtitle={period.label} info="Link FreeAgent properties in Settings › FreeAgent" />
+        <PropertyTable rows={b.properties} />
+      </Card>
+    );
+  }
+  if (id === 'finance:costs') return <Card title="Biggest costs" subtitle={period.label} info="By FreeAgent category"><CategoryList rows={b.categories} /></Card>;
+  return (
+    <Card title="Money in and out by month" subtitle={`${period.label} · Click any month to view transactions`}>
+      <ClickableMonthsChart
+        months={b.months}
+        onSelectMonth={(ym) => {
+          const range = monthRange(ym);
+          if (range) navigate(`/finance/transactions?from=${range.from < period.from ? period.from : range.from}&to=${range.to > period.to ? period.to : range.to}`);
+        }}
+      />
+    </Card>
+  );
+}
+
+const useVacancies = (filter, period) => useLoad(() => api.get('/api/reports/vacancies', { ...filter, from: period.from, to: period.to }), `vacancies-${JSON.stringify(filter)}-${period.key}`);
+
+function BooksReport({ id, filter, period }) {
+  const books = useBooks(filter, period);
+  if (books.error) return <ErrorNotice error={books.error} onRetry={books.reload} />;
+  if (!books.data) return <Card title={REPORTS[id].title}><Loading /></Card>;
+  return <BooksCard {...{ id, filter, period }} b={books.data} />;
+}
+
+function VacancyReport({ filter, period }) {
+  return <VacancyReportCard state={useVacancies(filter, period)} label={period.label} />;
+}
+
+/** A Finance report by itself, on Today (F-397). It uses the period last picked in Finance. */
+export function FinanceReport({ id }) {
+  const session = useSession();
+  const filter = entityFilter(session);
+  const { period } = useFinancePeriod();
+  if (id === 'finance:vacancies') return <VacancyReport {...{ filter, period }} />;
+  if (id === 'finance:balance-sheet') return <BalanceSheet {...{ filter, period }} />;
+  if (id === 'finance:cashflow') return <Cashflow filter={filter} />;
+  if (id === 'finance:networth') return <NetWorth filter={filter} />;
+  if (id === 'finance:pnl') return <ProfitAndLoss {...{ filter, period }} />;
+  return <BooksReport {...{ id, filter, period }} />;
+}
+
 /** F-43 + F-58: Overview with compact header year selector and Vacancy report. */
 function FinanceOverview({ filter, period }) {
   const books = useBooks(filter, period);
-  const loans = useLoad(() => api.get('/api/loans', filter), `loans-${JSON.stringify(filter)}`);
-  const vacancies = useLoad(() => api.get('/api/reports/vacancies', { ...filter, from:period.from,to:period.to }), `vacancies-${JSON.stringify(filter)}-${period.key}`);
+  const vacancies = useVacancies(filter, period);
 
   if (books.loading) return <Loading />;
   if (books.error) return <ErrorNotice error={books.error} onRetry={books.reload} />;
 
   const b = books.data;
-  const debt = (loans.data || []).reduce((t, l) => t + (Number(l.balance) || 0), 0);
-  const cash = b.bank.reduce((t, a) => t + (a.current_balance || 0), 0);
-
+  const report = (id, className) => <OnToday id={id} className={className}><BooksCard {...{ id, b, period, filter }} /></OnToday>;
   return (
     <div className="space-y-3 sm:space-y-4">
       <SyncBar books={b} onSynced={() => { books.reload(); vacancies.reload(); }} />
-      <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
-        <KpiTile label={`Money in ${period.label}`} value={gbp(b.totals.income)} />
-        <KpiTile label="Costs" value={gbp(b.totals.costs)} />
-        <KpiTile label="Profit" value={gbp(b.totals.net)} tone={b.totals.net < 0 ? 'danger' : 'neutral'} hint="Before tax, revenue only" />
-        <KpiTile label="Cash in bank" value={b.bank.length ? gbp(cash) : '—'} hint={debt ? `Borrowing ${gbp(debt)}` : `${b.bank.length} account${b.bank.length === 1 ? '' : 's'}`} />
-      </div>
+      {report('finance:figures')}
       {b.unexplained.count > 0 && (
         <Notice tone="warning">{b.unexplained.count} bank line{b.unexplained.count === 1 ? '' : 's'} ({gbp2(b.unexplained.total)}) not yet explained in FreeAgent, so not in these figures. Explain them in FreeAgent, then Fetch now.</Notice>
       )}
-      <Card title="Money in and out by month" subtitle={`${period.label} · Click any month to view transactions`}>
-        <ClickableMonthsChart
-          months={b.months}
-          onSelectMonth={(ym) => {
-            const range = monthRange(ym);
-            if (range) navigate(`/finance/transactions?from=${range.from < period.from ? period.from : range.from}&to=${range.to > period.to ? period.to : range.to}`);
-          }}
-        />
-      </Card>
+      {report('finance:months')}
       <div className="grid gap-3 sm:gap-4 lg:grid-cols-3">
-        <Card padded={false} className="lg:col-span-2">
-          <TableHeader title="Profit by property" info="Link FreeAgent properties in Settings › FreeAgent" />
-          <PropertyTable rows={b.properties} />
-        </Card>
-        <Card title="Biggest costs" info="By FreeAgent category"><CategoryList rows={b.categories} /></Card>
+        {report('finance:properties', 'lg:col-span-2')}
+        {report('finance:costs')}
       </div>
-      <VacancyReportCard state={vacancies} label={b.label} />
+      <OnToday id="finance:vacancies"><VacancyReportCard state={vacancies} label={b.label} /></OnToday>
     </div>
   );
 }

@@ -11,6 +11,7 @@
 // approval that Hermes or n8n carries out (executor), so nothing leaves without the owner.
 // Drafts learn: recent replies the owner sent for the same kind of sender (and how they changed the
 // AI's wording) and reasons for rejected drafts go into the next prompt.
+import { SIGNATURE_LIMIT } from '../../../src/lib/emailSignature.js';
 import { linkEmail, recordsFromEmail } from './recordEmails.js';
 import { conversation, emailTimeline, recordDelivery, replyKind } from './emailThreads.js';
 import { badRequest, notFound } from './errors.js';
@@ -46,6 +47,9 @@ const lower = (a) => String(a || '').trim().toLowerCase();
  * Older settings kept these as ownAddresses, includeSent, dedicatedMailbox and propertyInbox: they
  * are read here until the owner saves Settings > Email, which writes accounts.
  */
+// Half a signature would break the email's layout, so one that is too long isn't used at all.
+const signatureOf = (html) => (typeof html === 'string' && html.length <= SIGNATURE_LIMIT ? html.trim() : '');
+
 export function emailAccounts(raw = {}) {
   const seen = new Map();
   const add = (a) => {
@@ -58,6 +62,7 @@ export function emailAccounts(raw = {}) {
       importAll: !!(a.importAll || prev.importAll),
       sent: !!(a.sent || prev.sent),
       ...(a.propertyId || prev.propertyId ? { propertyId: String(a.propertyId || prev.propertyId).slice(0, 200) } : {}),
+      ...(signatureOf(a.signatureHtml) || prev.signatureHtml ? { signatureHtml: signatureOf(a.signatureHtml) || prev.signatureHtml } : {}),
     });
   };
   if (Array.isArray(raw.accounts)) {

@@ -1,6 +1,7 @@
 // The outbox: emails the owner approved, until something reports them sent (F-378). NectarOS holds no
 // mail password (DECISIONS #26), so an approved email only goes when n8n or Hermes collects it. If
 // neither does, this is what notices and says so.
+import { htmlEmail } from '../../../src/lib/emailSignature.js';
 import { audit } from './audit.js';
 import { emailSettings, senderFor } from './email.js';
 import { badRequest, conflict, notFound } from './errors.js';
@@ -33,9 +34,12 @@ export async function claimOutbox(db, { mailbox = null, by = 'n8n' } = {}) {
     return waiting;
   });
   for (const a of rows) await audit(db, { actor: by, action: 'collect', recordType: 'approvals', recordId: a.id, after: { from: a.from } });
+  // An account's HTML signature goes in an HTML copy of the email, beside the plain text (F-402).
+  const signatures = new Map(settings.accounts.filter((a) => a.signatureHtml).map((a) => [a.address, a.signatureHtml]));
   return {
     emails: rows.map((a) => ({
       approval_id: a.id, from: a.from, to: [].concat(a.payload.to).join(', '), subject: String(a.payload.subject || '').replace(/[\r\n]+/g, ' '), body: String(a.payload.body || ''),
+      ...(signatures.has(a.from) ? { html: htmlEmail(a.payload.body, signatures.get(a.from), settings.signature) } : {}),
       ...(a.payload.inReplyTo ? { inReplyTo: a.payload.inReplyTo } : {}),
     })),
   };

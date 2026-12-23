@@ -27,10 +27,10 @@ function BriefRow({ item, busy, onAnswer }) {
 }
 
 /**
- * @param {{ Card: any, title: string, filter: object, count: number, asked: number, children: any }} props
- * `Card` is Today's own folding card, `children` the full list, and each rise in `asked` brings that list into view.
+ * @param {{ Card: any, section: string, title: string, filter: object, count: number, asked: number, children: any }} props
+ * `Card` is Today's own folding card and `section` the name it is saved under, `children` the full list, and each rise in `asked` brings that list into view.
  */
-export default function DailyBrief({ Card, title, filter, count, asked = 0, children }) {
+export default function DailyBrief({ Card, section, title, filter, count, asked = 0, children }) {
   const box = useRef(null);
   const brief = useLoad(() => api.get('/api/brief', filter), `brief-${JSON.stringify(filter)}`, { remember: true });
   const [all, setAll] = useState(false);
@@ -62,7 +62,7 @@ export default function DailyBrief({ Card, title, filter, count, asked = 0, chil
   const items = brief.data?.items || [];
   if (brief.data && !items.length && !count && !said) return null;
   return (
-    <div ref={box} className="scroll-mt-16"><Card title={title} info="Ranked by legal risk, deadline and money, using fixed rules.">
+    <div ref={box} className="h-full scroll-mt-16"><Card section={section} title={title} info="Ranked by legal risk, deadline and money, using fixed rules.">
       <ErrorNotice error={error || brief.error} onRetry={reload} />
       {said && (
         <div className="mb-2"><Notice>

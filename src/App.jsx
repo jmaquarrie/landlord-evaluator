@@ -3,6 +3,7 @@ import { applyAppearance, savedAppearance } from './lib/appearance.js';
 import Countdowns from './os/components/Countdowns.jsx';
 import { Component, Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { SETTINGS_GROUPS, settingsSection } from './lib/settingsMenu.js';
 import { navigate } from './router.js';
 import ObjectActions from './os/components/ObjectActions.jsx';
 import { api, openFile, useLoad } from './os/api.js';
@@ -666,7 +667,34 @@ function DarkModeIcon() {
   );
 }
 
-function Sidebar({ active: here, onNavigate }) {
+/** The side menu while you are in Settings: its pages, with Back to Today at the top. */
+function SettingsMenu({ section }) {
+  const active = settingsSection(section);
+  const row = 'flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-sm font-medium transition';
+  const current = useRef(null);
+  useEffect(() => { current.current?.scrollIntoView({ block: 'nearest' }); }, [active]);
+  return (
+    <nav aria-label="Settings" className="flex min-h-0 flex-1 flex-col pt-1">
+      <a href="#/" className={cx(row, 'mb-2 text-white/80 hover:bg-white/[0.07] hover:text-white')}><Glyph name="left" />Back</a>
+      <div className="no-scrollbar min-h-0 flex-1 overflow-y-auto">
+      {SETTINGS_GROUPS.map((g) => (
+        <div key={g.label} role="group" aria-label={g.label} className="mb-2.5 flex flex-col gap-0.5">
+          <div className="px-2.5 pb-0.5 text-2xs font-semibold uppercase tracking-wide text-white/50">{g.label}</div>
+          {g.items.map((s) => (
+            <a key={s.id} ref={active === s.id ? current : undefined} href={`#/settings/${s.id}`} aria-current={active === s.id ? 'page' : undefined}
+              className={cx(row, active === s.id ? 'bg-white/[0.11] text-white ring-1 ring-inset ring-white/10' : 'text-white/75 hover:bg-white/[0.07] hover:text-white', 'scroll-my-2')}>
+              <span className="min-w-0 flex-1 truncate">{s.label}</span>
+              {active === s.id && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-brand-bright" aria-hidden="true" />}
+            </a>
+          ))}
+        </div>
+      ))}
+      </div>
+    </nav>
+  );
+}
+
+function Sidebar({ active: here, settings, onNavigate }) {
   const active = menuPage(here);
   const session = useSession();
   const [menu,setMenu]=useState(null);
@@ -709,7 +737,7 @@ function Sidebar({ active: here, onNavigate }) {
   return (
     <div className="flex h-full flex-col gap-2 bg-menu px-2 py-2.5">
       <div className="px-1.5"><Logo small /></div>
-      <nav aria-label="Main" className="no-scrollbar flex flex-1 flex-col gap-1 overflow-y-auto py-1">
+      {here === 'settings' ? <SettingsMenu section={settings} /> : <nav aria-label="Main" className="no-scrollbar flex flex-1 flex-col gap-1 overflow-y-auto py-1">
         {entries.map((entry, index) => {
           if (entry.kind === 'item') return item(byId[entry.id]);
           const links = entry.items.map((it) => byId[it.id]).filter(Boolean);
@@ -763,7 +791,7 @@ function Sidebar({ active: here, onNavigate }) {
             </div>
           );
         })}
-      </nav>
+      </nav>}
       <div className="mt-auto flex flex-col gap-1 border-t border-white/10 pt-2.5">
         <SidebarWorkspaceCard onNavigate={onNavigate} />
         <div className="flex gap-1">
@@ -1479,7 +1507,8 @@ function MobileMenu({active: here, close}) {
   const start = useRef(null);
   const menu = useRef(null);
   useEffect(() => { menu.current.focus(); }, []);
-  return <div className="fixed inset-0 z-50 flex items-end bg-scrim/45 backdrop-blur-sm lg:hidden" onClick={close}>
+  // On the page itself, not inside the app's own layer, so it covers the bottom bar and Ask (F-395).
+  return createPortal(<div className="fixed inset-0 z-[100] flex items-end bg-scrim/45 backdrop-blur-sm lg:hidden no-print" onClick={close}>
     <section role="dialog" aria-label="All pages" aria-modal="true" tabIndex={-1} ref={menu}
       onClick={e=>e.stopPropagation()} className="flex max-h-[88dvh] w-full flex-col rounded-t-3xl bg-surface px-3 pb-safe shadow-xl outline-none"
       onTouchStart={e=>{start.current=e.target.closest('nav,[role="menu"]')?.scrollTop ? null : e.touches[0].clientY;}}
@@ -1500,9 +1529,9 @@ function MobileMenu({active: here, close}) {
           </section>;
         })}
       </nav>
-      <a href="#/settings/account" onClick={close} className="block shrink-0 border-t border-line py-4 text-center text-sm font-semibold text-brand">Edit mobile menu</a>
+      <a href="#/settings/appearance" onClick={close} className="block shrink-0 border-t border-line py-4 text-center text-sm font-semibold text-brand">Edit mobile menu</a>
     </section>
-  </div>;
+  </div>, document.body);
 }
 
 function MobileBottomNav({ active, onOpenMore }) {
@@ -1767,7 +1796,7 @@ function Shell() {
       <div aria-hidden="true" className="page-background no-print pointer-events-none fixed inset-0 -z-20" />
       <DataBackground />
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-[216px] lg:block no-print">
-        <Sidebar active={active} />
+        <Sidebar active={active} settings={id} />
       </aside>
       <header className="sticky top-0 z-30 bg-menu pt-safe shadow-sm lg:hidden no-print">
         <div className="flex h-12 items-center gap-1.5 px-3">

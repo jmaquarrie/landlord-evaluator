@@ -15,10 +15,6 @@ const page = (id, label, href, sections, more = {}) => ({ id, label, pages: [{ l
 
 /** Pages of their own that sit beside one of Finance's tabs. */
 const BESIDE = {
-  reports: [
-    { label: 'Dashboards', href: '#/dashboards', sections: ['dashboards'] },
-    { label: 'Custom reports', href: '#/reports', sections: ['reports'], hideWithId: true },
-  ],
   borrowing: [{ label: 'Lender pack', href: '#/lender-pack', sections: ['lender-pack'] }, { label: 'Capital and growth', href: '#/growth', sections: ['growth'] }],
 };
 
@@ -75,10 +71,14 @@ export const SECTION_BARS = [
   {
     key: 'finance',
     title: 'Finance',
-    tabs: FINANCE_TABS.map((t) => ({ id: t.nav, label: t.label, pages: [
+    tabs: [...FINANCE_TABS.map((t) => ({ id: t.nav, label: t.label, pages: [
       { label: t.label, href: t.id === 'overview' ? '#/finance' : `#/finance/${t.id}`, sections: ['finance'], when: (id) => findSection(FINANCE_TABS, id).tab.id === t.id },
       ...(BESIDE[t.id] || []),
     ] })),
+    { id: 'dashboards', label: 'Dashboards', pages: [
+      { label: 'Dashboards', href: '#/dashboards', sections: ['dashboards'] },
+      { label: 'Custom reports', href: '#/reports', sections: ['reports'], hideWithId: true },
+    ] }],
     extras: [{ label: 'FreeAgent settings', href: '#/settings/freeagent', ownerOnly: true, sections: ['finance', 'growth'] }],
   },
   {

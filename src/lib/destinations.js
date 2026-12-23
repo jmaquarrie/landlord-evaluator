@@ -6,14 +6,14 @@ export const DESTINATIONS = [
   { label: 'Inbox', ids: ['email', 'calls', 'viewings', 'scan'] },
   { label: 'Portfolio', ids: ['portfolio', 'deals', 'areas', 'rental-rules'] },
   { label: 'Work', ids: ['projects', 'maintenance'] },
-  { label: 'Finance', ids: ['finance', 'finance-transactions', 'finance-reports', 'finance-borrowing', 'finance-suppliers'] },
+  { label: 'Finance', ids: ['finance', 'finance-transactions', 'finance-reports', 'finance-borrowing', 'finance-suppliers', 'dashboards'] },
   { label: 'Contacts', ids: ['contacts', 'companies', 'owners'], secondary: true },
   { label: 'Automations', ids: ['recipes', 'workflows', 'workshop'], secondary: true },
 ];
 
 /** Pages reached from inside another one count as that page. */
 const PART_OF = {
-  'deal-inbox': 'deals', rents: 'areas', dashboards: 'finance-reports', reports: 'finance-reports', growth: 'finance-borrowing',
+  'deal-inbox': 'deals', rents: 'areas', reports: 'dashboards', growth: 'finance-borrowing',
   call: 'recipes', engagement: 'recipes',
 };
 

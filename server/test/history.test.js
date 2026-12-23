@@ -100,6 +100,24 @@ describe('Unified History API', () => {
     expect(emailEv.verbose.payload.after.token).toBe('[redacted]');
   });
 
+  it('narrows to one contact: their record, what names them, their calls and their logged notes', async () => {
+    await db.query(`INSERT INTO contacts (id, name) VALUES ('c-hist', 'Sample Plumber'), ('c-other', 'Someone Else')`);
+    await db.query(`INSERT INTO audit_log (at, actor, action, record_type, record_id, before, after) VALUES
+      ('2026-12-19T09:00:00Z', 'owner', 'update', 'contacts', 'c-hist', '{"name":"Sample"}', '{"name":"Sample Plumber"}'),
+      ('2026-12-19T09:10:00Z', 'owner', 'create', 'tasks', 't-1', NULL, '{"name":"Fix tap","contact_id":"c-hist"}'),
+      ('2026-12-19T09:20:00Z', 'owner', 'update', 'contacts', 'c-other', NULL, '{"name":"Someone Else"}')`);
+    await db.query(`INSERT INTO call_records (id, provider, provider_call_id, direction, status, contact_id, started_at, summary) VALUES ('call-h', 'vapi', 'pc-h', 'outbound', 'completed', 'c-hist', '2026-12-19T10:00:00Z', 'Agreed a visit')`);
+    await db.query(`INSERT INTO contact_activities (id, contact_id, kind, summary, happened_at) VALUES ('ca-h', 'c-hist', 'Meeting', 'Met on site', '2026-12-19T11:00:00Z')`);
+    const body = JSON.parse((await inject('GET', '/api/history?contact=c-hist')).body);
+    expect(body.items.map((x) => x.at.slice(11, 16))).toEqual(['11:00', '10:00', '09:10', '09:00']);
+    expect(body.items[0].summary).toContain('Met on site');
+    expect(body.items[1]).toMatchObject({ category: 'comms', recordId: 'call-h' });
+    const earlier = JSON.parse((await inject('GET', '/api/history?contact=c-hist&before=2026-12-19T10:00:00Z')).body);
+    expect(earlier.items.length).toBe(2);
+    expect((await app.inject({ method: 'GET', url: '/api/history?contact=c-hist', headers: { authorization: 'Bearer mem-hist-tok' } })).statusCode).toBe(403);
+    await db.query(`DELETE FROM audit_log WHERE at::date = '2026-12-19'`);
+  });
+
   it('filters by category, AI usage mode, status, search query, and cursor pagination', async () => {
     const aiOnly = JSON.parse((await inject('GET', '/api/history?ai=ai_only')).body);
     expect(aiOnly.items.length).toBe(3);
