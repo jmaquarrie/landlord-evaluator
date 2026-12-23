@@ -15,7 +15,13 @@ import { addDevice, editDevice, listDevices, pushKeys, removeDevice, runAlerts, 
 import { latestSettings } from '../domain/settings.js';
 import { accessOf, actorOf } from './records.js';
 
-export default async function briefRoutes(app, { db, fetchImpl = fetch, runAlerts: timer = false }) {
+// The https address this server is known by, for people who opened it at a plain http one.
+const secureUrl = (env) => {
+  for (const v of [env?.PUBLIC_URL, env?.GDRIVE_REDIRECT_URI]) if (/^https:\/\//.test(v || '') && URL.canParse(v)) return new URL(v).origin;
+  return null;
+};
+
+export default async function briefRoutes(app, { db, env = process.env, fetchImpl = fetch, runAlerts: timer = false }) {
   if (timer) {
     let busy = false;
     const tick = async () => {
@@ -42,7 +48,7 @@ export default async function briefRoutes(app, { db, fetchImpl = fetch, runAlert
   app.get('/api/push', async (req) => {
     const who = person(req);
     const { briefAt, quietFrom, quietTo } = briefConfig(await latestSettings(db));
-    return { publicKey: (await pushKeys(db)).publicKey, devices: await listDevices(db, who), briefAt, quietFrom, quietTo };
+    return { publicKey: (await pushKeys(db)).publicKey, devices: await listDevices(db, who), briefAt, quietFrom, quietTo, secureUrl: secureUrl(env) };
   });
   app.post('/api/push/devices', async (req) => addDevice(db, req.body || {}, person(req)));
   app.patch('/api/push/devices/:id', async (req) => editDevice(db, req.params.id, req.body || {}, person(req)));

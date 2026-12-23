@@ -1,6 +1,6 @@
 // What is on each big page: at most six tabs, and everything else is a section inside one of them
 // (docs/ui/STYLE-GUIDE.md, "Finding your way"). A section's id is also its address, so
-// #/finance/insurance opens the right tab with Insurance open, and old links never break.
+// #/finance/capital opens the right tab with Equity release open, and old links never break.
 // Closed parts come first, as short rows, then what is already showing: a long list never buries them.
 //   main  always showing, at the top of its tab     open  starts open     hint  shown while closed
 
@@ -69,12 +69,12 @@ export const FINANCE_TABS = [
     { id: 'networth', label: 'Net worth', hint: 'Value, borrowing and cash' },
     { id: 'pnl', label: 'Profit and loss', hint: 'By property, owner and person', open: true },
   ] },
-  { id: 'borrowing', nav: 'finance-borrowing', label: 'Borrowing and insurance', sections: [
-    { id: 'insurance', label: 'Insurance', hint: 'Policies and renewals' },
+  { id: 'borrowing', nav: 'finance-borrowing', label: 'Borrowing', sections: [
     { id: 'capital', label: 'Equity release', hint: 'What refinancing could free up' },
     { id: 'incorporation', label: 'Incorporation', hint: 'Personal names against a company' },
     { id: 'loans', label: 'Loans and guarantees', hint: 'Rates, end dates and who guarantees them', open: true },
   ] },
+  { id: 'insurance', nav: 'finance-insurance', label: 'Insurance', sections: [{ id: 'insurance', label: 'Insurance', main: true }] },
   { id: 'suppliers', nav: 'finance-suppliers', label: 'Agents and invoices', sections: [
     { id: 'agents', label: 'Letting agents', hint: 'Questions to ask them, fees and performance' },
     { id: 'invoices', label: 'Invoices', hint: 'Sent and owed' },
@@ -118,7 +118,7 @@ export function findSection(tabs, id) {
 
 /** Sections that search can jump straight to. */
 export const SECTION_LINKS = [
-  { id: 'lender-pack', title: 'Lender pack', sub: 'Finance › Borrowing and insurance', path: '/lender-pack', nav: 'finance-borrowing' },
+  { id: 'lender-pack', title: 'Lender pack', sub: 'Finance › Borrowing', path: '/lender-pack', nav: 'finance-borrowing' },
   ...FINANCE_TABS.flatMap((t) => t.sections.map((s) => ({ id: `finance:${s.id}`, title: s.label, sub: `Finance › ${t.label}`, path: `/finance/${s.id}`, nav: t.nav, main: s.main }))),
   ...RENTAL_RULES_SECTIONS.map((s) => ({ id: `rules:${s.id}`, title: s.label, sub: 'Portfolio › Rental rules', path: `/rental-rules/${s.id}`, nav: 'rental-rules' })),
   ...OWNERS_SECTIONS.map((s) => ({ id: `owners:${s.id}`, title: s.label, sub: 'Contacts › Owners', path: `/owners/${s.id}`, nav: 'owners' })),

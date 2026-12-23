@@ -3,6 +3,7 @@
 import { rentIncrease } from '../../../src/lib/rentalLaw.js';
 import { calendarDay } from '../../../src/lib/calendar.js';
 import { postcodeSector } from '../../../src/lib/evidence.js';
+import { agencies, agencyTerms } from './agencies.js';
 import { createApproval, notifyApproval } from './approvals.js';
 import { audit } from './audit.js';
 import { fill, firstName } from './chasers.js';
@@ -61,14 +62,17 @@ export async function findQuestions(db, { on = calendarDay(new Date()) } = {}) {
   const tolerance = Number(cfg.toleranceGbp ?? 1);
   const from = addDays(on, -365);
   const fresh = addDays(on, -Number(cfg.newWithinDays ?? 120));
-  const props = (await db.query("SELECT id, name, postcode, nation, beds, letting_agent_id FROM properties WHERE status <> 'sold'")).rows;
+  // Everyone at one agency counts as its lead contact, so nothing is judged person by person.
+  const agency = await agencies(db);
+  const { lead } = agency;
+  const props = (await db.query("SELECT id, name, postcode, nation, beds, letting_agent_id FROM properties WHERE status <> 'sold'")).rows.map((p) => ({ ...p, letting_agent_id: lead(p.letting_agent_id) }));
   const prop = new Map(props.map((p) => [p.id, p]));
-  const statements = (await db.query("SELECT * FROM statements WHERE status <> 'rejected' AND COALESCE(period_end, received_on) BETWEEN $1 AND $2 ORDER BY COALESCE(period_end, received_on)", [from, on])).rows;
+  const statements = (await db.query("SELECT * FROM statements WHERE status <> 'rejected' AND COALESCE(period_end, received_on) BETWEEN $1 AND $2 ORDER BY COALESCE(period_end, received_on)", [from, on])).rows.map((s) => ({ ...s, agent_contact_id: lead(s.agent_contact_id) }));
   const lines = statements.length ? (await db.query('SELECT * FROM statement_lines WHERE statement_id = ANY($1) AND NOT skip ORDER BY position, id', [statements.map((s) => s.id)])).rows : [];
-  const tenancies = (await db.query('SELECT * FROM tenancies')).rows;
+  const tenancies = (await db.query('SELECT * FROM tenancies')).rows.map((t) => ({ ...t, agent_contact_id: lead(t.agent_contact_id) }));
   const increases = new Map();
   for (const r of (await db.query("SELECT tenancy_id, data FROM tenancy_requests WHERE kind = 'rent' AND status = 'done'")).rows) increases.set(r.tenancy_id, [...(increases.get(r.tenancy_id) || []), r.data]);
-  const terms = new Map((await db.query('SELECT contact_id, fee_percent FROM agent_terms')).rows.map((r) => [r.contact_id, r.fee_percent]));
+  const terms = agencyTerms((await db.query('SELECT contact_id, fee_percent FROM agent_terms')).rows, agency);
   const agreedPrices = (await db.query("SELECT p.property_id, m.state->'accepted' AS accepted FROM maintenance_jobs m JOIN projects p ON p.id = m.project_id WHERE m.state ? 'accepted'")).rows;
 
   const out = [];
@@ -235,7 +239,7 @@ export async function findQuestions(db, { on = calendarDay(new Date()) } = {}) {
     if (status.pending.length || !status.waiting) continue; // your turn, not theirs
     const d = between(j.since, on);
     add({
-      key: `slow:${j.project_id}`, kind: 'slow_repair', agent: j.letting_agent_id, property_id: j.property_id, title: `Slow repair at ${j.property_name}`,
+      key: `slow:${j.project_id}`, kind: 'slow_repair', agent: lead(j.letting_agent_id), property_id: j.property_id, title: `Slow repair at ${j.property_name}`,
       detail: `${j.name}: ${d} days and still waiting for ${status.waiting}.`, ask: `${j.property_name}: ${j.name} was reported ${d} days ago and I am still waiting for ${status.waiting}. When will it be done?`, href: `#/project/${j.project_id}`,
     });
   }
@@ -268,7 +272,17 @@ export async function scanAgents(db, { on = calendarDay(new Date()) } = {}) {
   const found = await findQuestions(db, { on });
   await db.transaction(async (tx) => {
     await tx.query("SELECT pg_advisory_xact_lock(hashtext('agent_findings'))");
-    const saved = new Map((await tx.query('SELECT id, key, status FROM agent_findings')).rows.map((r) => [r.key, r]));
+    const saved = new Map((await tx.query('SELECT id, key, status, agent_contact_id FROM agent_findings')).rows.map((r) => [r.key, r]));
+    // A question you dealt with under one person at the agency stays dealt with under the agency.
+    const { lead } = await agencies(tx);
+    for (const r of [...saved.values()]) {
+      const to = lead(r.agent_contact_id);
+      const key = r.key.replace(`:${r.agent_contact_id}:`, `:${to}:`);
+      if (to === r.agent_contact_id || saved.has(key) && key !== r.key) continue;
+      await tx.query('UPDATE agent_findings SET key = $2, agent_contact_id = $3 WHERE id = $1', [r.id, key, to]);
+      saved.delete(r.key);
+      saved.set(key, { ...r, key, agent_contact_id: to });
+    }
     for (const f of found) {
       const old = saved.get(f.key);
       if (!old && !f.fresh) continue;
@@ -297,15 +311,22 @@ export async function agentWatch(db, { on = calendarDay(new Date()) } = {}) {
   const settings = await latestSettings(db);
   const again = Number(settings.agent_watch?.askAgainDays ?? 10);
   const rows = (await db.query(`${LIST} WHERE f.status <> 'gone' ORDER BY f.kind = 'low_rent', f.amount DESC NULLS LAST, f.created_at`)).rows;
-  const terms = new Map((await db.query('SELECT contact_id, fee_percent FROM agent_terms')).rows.map((r) => [r.contact_id, r.fee_percent]));
+  const agency = await agencies(db);
+  const terms = agencyTerms((await db.query('SELECT contact_id, fee_percent FROM agent_terms')).rows, agency);
   const agents = new Map();
+  /** The agency's entry. `name` is who an email goes to. */
+  const entry = (id) => {
+    const g = agency.of(id);
+    if (!g) return null;
+    if (!agents.has(g.lead.id)) agents.set(g.lead.id, { id: g.lead.id, name: g.lead.name, company: g.name, email: g.lead.email, items: [] });
+    return agents.get(g.lead.id);
+  };
   for (const r of rows) {
-    if (!agents.has(r.agent_contact_id)) agents.set(r.agent_contact_id, { id: r.agent_contact_id, name: r.agent_name, company: r.agent_company, email: r.agent_email, items: [] });
     const { ask: _a, executed_at: _e, agent_name: _n, agent_company: _c, agent_email: _m, ...item } = r;
-    agents.get(r.agent_contact_id).items.push({ ...item, asked_on: askedOn(r), overdue: r.state === 'asked' && addDays(askedOn(r), again) <= on });
+    entry(r.agent_contact_id)?.items.push({ ...item, asked_on: askedOn(r), overdue: r.state === 'asked' && addDays(askedOn(r), again) <= on });
   }
-  const named = (await db.query("SELECT DISTINCT c.id, c.name, c.company, c.email FROM contacts c JOIN properties p ON p.letting_agent_id = c.id WHERE p.status <> 'sold' AND c.deleted_at IS NULL")).rows;
-  for (const c of named) if (!agents.has(c.id)) agents.set(c.id, { ...c, items: [] });
+  const named = (await db.query("SELECT DISTINCT c.id FROM contacts c JOIN properties p ON p.letting_agent_id = c.id WHERE p.status <> 'sold' AND c.deleted_at IS NULL")).rows;
+  for (const c of named) entry(c.id);
   return {
     default_fee: settings.letting_agent_fee?.percentOfRent ?? null,
     agents: [...agents.values()].map((a) => ({ ...a, fee_percent: terms.get(a.id) ?? null })).sort((a, b) => b.items.filter((i) => i.status === 'open').length - a.items.filter((i) => i.status === 'open').length || a.name.localeCompare(b.name)),
@@ -329,6 +350,12 @@ export async function saveAgentTerms(db, contactId, body, { actor }) {
   const blank = body.fee_percent === null || body.fee_percent === undefined || body.fee_percent === '';
   const fee = blank ? null : Number(body.fee_percent);
   if (!blank && !(fee >= 0 && fee <= 100)) throw badRequest('The fee is a percentage from 0 to 100');
+  // One fee for the agency, kept on its lead contact.
+  const group = (await agencies(db)).of(contactId);
+  if (group) {
+    contactId = group.lead.id;
+    await db.query('UPDATE agent_terms SET fee_percent = NULL, updated_at = now() WHERE contact_id = ANY($1) AND contact_id <> $2', [group.members.map((c) => c.id), contactId]);
+  }
   const before = (await db.query('SELECT * FROM agent_terms WHERE contact_id = $1', [contactId])).rows[0] || null;
   const after = (await db.query('INSERT INTO agent_terms (contact_id, fee_percent) VALUES ($1,$2) ON CONFLICT (contact_id) DO UPDATE SET fee_percent=$2, updated_at=now() RETURNING *', [contactId, fee])).rows[0];
   await audit(db, { actor, action: before ? 'update' : 'create', recordType: 'agent_terms', recordId: contactId, before, after });
@@ -365,11 +392,13 @@ export async function draftQuestions(db, ids, { actor, notify = null, on = calen
 export async function agentAttention(db, { on, settings }) {
   const again = Number(settings.agent_watch?.askAgainDays ?? 10);
   const rows = (await db.query(`${LIST} WHERE f.status = 'open'`)).rows;
+  const { lead, of } = rows.length ? await agencies(db) : {};
   const agents = new Map();
   for (const r of rows) {
     const silent = r.state === 'asked' && addDays(askedOn(r), again) <= on;
     if (r.state !== 'open' && !silent) continue;
-    const a = agents.get(r.agent_contact_id) || { id: r.agent_contact_id, name: r.agent_name, list: [], silent: 0, created_at: r.created_at };
+    const id = lead(r.agent_contact_id);
+    const a = agents.get(id) || { id, name: of(id)?.name || r.agent_name, list: [], silent: 0, created_at: r.created_at };
     a.list.push(r);
     a.silent += silent ? 1 : 0;
     agents.set(a.id, a);

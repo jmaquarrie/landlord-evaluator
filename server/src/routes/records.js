@@ -16,6 +16,7 @@ import { setting } from '../domain/settings.js';
 
 import { assertCan, requireOwner } from '../domain/access.js';
 import { moveTask } from '../domain/taskMove.js';
+import { contactTimeline, hideOnTimeline } from '../domain/contactTimeline.js';
 import { linkContactEmails } from '../domain/email.js';
 
 /** Who is asking. The sign-in check in app.js sets it; without it nobody is let in. */
@@ -134,6 +135,10 @@ export default async function recordRoutes(app, { db, companiesHouseKey = proces
       params,
     )).rows;
   });
+
+  // Everything with one contact, newest first, and which cards are put away (domain/contactTimeline.js).
+  app.get('/api/contacts/:id/timeline', async (req) => contactTimeline(db, req.params.id, { access: accessOf(req), limit: req.query.limit }));
+  app.put('/api/contacts/:id/timeline', async (req) => hideOnTimeline(db, req.params.id, req.body?.key, req.body?.hidden === true, { access: accessOf(req) }));
 
   app.post('/api/contacts/purge-archived', async (req) => {
     requireOwner(accessOf(req));

@@ -54,11 +54,16 @@ async function pickFromDrive() {
   const cfg = await api.get('/api/storage/gdrive/picker');
   await loadPicker();
   const g = window.google.picker;
+  // Google only draws previews for an app that may read the Drive. Without that, names are clearer than blank tiles.
+  const mode = cfg.previews ? g.DocsViewMode.GRID : g.DocsViewMode.LIST;
+  const view = () => new g.DocsView(g.ViewId.DOCS).setIncludeFolders(true).setSelectFolderEnabled(true).setMode(mode);
   return new Promise((resolve, reject) => {
     const builder = new g.PickerBuilder()
-      .addView(new g.DocsView(g.ViewId.DOCS).setIncludeFolders(true).setSelectFolderEnabled(true))
+      .addView(view())
+      .addView(view().setEnableDrives(true))
       .addView(new g.DocsUploadView())
       .enableFeature(g.Feature.MULTISELECT_ENABLED)
+      .enableFeature(g.Feature.SUPPORT_DRIVES)
       .setOAuthToken(cfg.token)
       .setDeveloperKey(cfg.apiKey.trim())
       .setAppId(cfg.appId.trim())

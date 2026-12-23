@@ -87,7 +87,7 @@ describe('agent scorecard', () => {
     expect(r.status).toBe(200);
     const a = r.body.agents[0];
     expect(a).toMatchObject({
-      name: 'Sam Agent', statements: 1, rentCollected: 950, rentExpected: 1750, missingMonths: 1,
+      name: 'Sample Lettings', statements: 1, rentCollected: 950, rentExpected: 1750, missingMonths: 1,
       fees: 136.8, feePercent: 14.4, repairs: 620, overLimitRepairs: 1, avgDaysToStatement: 10, chasersSent: 1,
     });
     expect(a.collectionPercent).toBe(54.3);

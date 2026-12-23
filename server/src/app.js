@@ -206,7 +206,7 @@ export async function buildApp({ db, attachmentsDir, apiToken, staticDir, maxUpl
     runRecipes,
   });
   await app.register(notificationRoutes, { db });
-  await app.register(briefRoutes, { db, runAlerts, ...(fetchImpl ? { fetchImpl } : {}) });
+  await app.register(briefRoutes, { db, env: agent.env || process.env, runAlerts, ...(fetchImpl ? { fetchImpl } : {}) });
   await app.register(recordNameRoutes, { db });
   await app.register(viewingReplyRoutes, { db, env: agent.env || process.env, ...(fetchImpl ? { fetchImpl } : {}) });
   await app.register(recordRoutes, { db, fetchImpl, ...(companiesHouseKey !== undefined ? { companiesHouseKey } : {}) });

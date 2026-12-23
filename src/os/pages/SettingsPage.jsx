@@ -1357,8 +1357,7 @@ function AssistantSettingsSection() {
           <form onSubmit={saveCap} className="mt-4 grid grid-cols-1 gap-3 border-t border-line pt-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end">
             <TextInput
               className="min-w-0"
-              label="Monthly cap (£)"
-              hint="0 for no cap"
+              label="Monthly cap (£, 0 for no cap)"
               inputMode="decimal"
               disabled={!session.isOwner || capSaving}
               value={capInput}

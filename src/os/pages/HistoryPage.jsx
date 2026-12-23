@@ -268,7 +268,7 @@ function HistoryView() {
   }
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-3 sm:space-y-4">
       <PageHeader
         title="History"
         actions={(
@@ -288,7 +288,7 @@ function HistoryView() {
         )}
       />
 
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 sm:grid-cols-4">
         <Stat label="Events" value={stats.matched.toLocaleString('en-GB')} hint={`${items.length.toLocaleString('en-GB')} shown`} />
         <Stat label="AI actions" value={(stats.aiCount || 0).toLocaleString('en-GB')} hint={`${(stats.aiCallCount || 0).toLocaleString('en-GB')} model calls`} />
         <Stat label="AI tokens" value={formatTokens(stats.aiTokens)} hint={`£${(stats.aiCostGbp || 0).toFixed(2)} estimated`} />

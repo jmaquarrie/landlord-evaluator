@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Cell, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Button, Card, Info, Notice, Sections, Segmented, Select, Stat, Tag, cx, Heading, DataTable, Input } from '../../components/ui.jsx';
 import { FINANCE_TABS, findSection } from '../../lib/pageSections.js';
+import { groupAgencies } from '../../lib/agencies.js';
 import { hashQuery, navigate } from '../../router.js';
 import { api, useLoad } from '../api.js';
 import { entityFilter, useSession } from '../session.jsx';
@@ -203,7 +204,7 @@ function FinanceFigures({ b, period, filter }) {
   const debt = (loans.data || []).reduce((t, l) => t + (Number(l.balance) || 0), 0);
   const cash = b.bank.reduce((t, a) => t + (a.current_balance || 0), 0);
   return (
-    <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
+    <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
       <KpiTile label={`Money in ${period.label}`} value={gbp(b.totals.income)} />
       <KpiTile label="Costs" value={gbp(b.totals.costs)} />
       <KpiTile label="Profit" value={gbp(b.totals.net)} tone={b.totals.net < 0 ? 'danger' : 'neutral'} hint="Before tax, revenue only" />
@@ -451,7 +452,7 @@ function BalanceSheet({ filter, period }) {
         />}
       </div>
 
-      <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         <Stat dark label="Net equity" value={gbp0(netEquity)} hint={`As at ${dayMonth(r.asAt)}`} />
         <Stat label="Total assets" value={gbp0(totalAssets)} hint={`Property ${gbp0(propVal)} · Cash ${gbp0(latest?.assets?.cash ?? 0)}`} />
         <Stat label="Total liabilities" value={gbp0(totalLiabilities)} hint="Mortgages and loans" />
@@ -673,7 +674,7 @@ function LoansAndGuarantees({ filter, properties, propName }) {
   };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3 sm:space-y-4">
       <Card padded={false}>
         <TableHeader
           title="Loans"
@@ -753,13 +754,13 @@ function LoansAndGuarantees({ filter, properties, propName }) {
         />
       </Card>
 
-      <div className="space-y-3 pt-1">
+      <div className="space-y-3 sm:space-y-4">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <div>
             <Heading as="h2" info="Exposure per person across all guaranteed loans. Edit a loan above to change its guarantors.">Personal guarantees</Heading>
           </div>
         </div>
-        <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
           {guaranteeStats.map((p) => (
             <Stat
               key={p.name}
@@ -812,27 +813,7 @@ function LoansAndGuarantees({ filter, properties, propName }) {
   );
 }
 
-const FREE_MAIL = new Set([
-  'gmail.com', 'googlemail.com', 'outlook.com', 'hotmail.com', 'hotmail.co.uk',
-  'live.com', 'live.co.uk', 'yahoo.com', 'yahoo.co.uk', 'icloud.com', 'me.com', 'btinternet.com', 'aol.com',
-]);
-
-function domainOf(str) {
-  if (!str) return '';
-  const s = String(str).trim().toLowerCase();
-  if (s.includes('@')) {
-    const d = s.split(/[,;\s]+/)[0].split('@')[1] || '';
-    return FREE_MAIL.has(d) ? '' : d.replace(/^www\./, '');
-  }
-  try {
-    const host = new URL(s.startsWith('http') ? s : `https://${s}`).hostname.toLowerCase().replace(/^www\./, '');
-    return FREE_MAIL.has(host) ? '' : host;
-  } catch {
-    return '';
-  }
-}
-
-/** F-50: Letting agents grouped by company, listing connected contacts and their managed properties. */
+/** Finance > Letting agents: one card for each agency, with everything it manages together (F-50, F-430). */
 function LettingAgentsByCompany({ properties }) {
   const session = useSession();
   const companiesRes = useLoad(() => api.get('/api/companies', { limit: 1000 }), 'companies-list');
@@ -844,116 +825,17 @@ function LettingAgentsByCompany({ properties }) {
 
   const groups = useMemo(() => {
     const companies = companiesRes.data || [];
-    const contacts = contactsRes.data || [];
-    const scorecardAgents = scorecardRes.data?.agents || [];
-
-    const scoreByContact = new Map(scorecardAgents.map((a) => [a.contact_id, a]));
-    const assignedIds = new Set(properties.map((p) => p.letting_agent_id).filter(Boolean));
-    const contactById = new Map(contacts.map((c) => [c.id, c]));
-
-    // Include contacts who are Letting agents, assigned to a property, or present in the scorecard.
-    const agentContacts = [];
-    const seenContacts = new Set();
-    for (const c of contacts) {
-      if (c.kind === 'Letting agent' || assignedIds.has(c.id) || scoreByContact.has(c.id)) {
-        agentContacts.push(c);
-        seenContacts.add(c.id);
-      }
-    }
-    for (const sc of scorecardAgents) {
-      if (!seenContacts.has(sc.contact_id)) {
-        const c = contactById.get(sc.contact_id) || { id: sc.contact_id, name: sc.name, company: sc.company, kind: 'Letting agent' };
-        agentContacts.push(c);
-        seenContacts.add(c.id);
-      }
-    }
-
-    const companyById = new Map(companies.map((co) => [co.id, co]));
-    const companyByName = new Map(companies.map((co) => [co.name.trim().toLowerCase(), co]));
-    const companyByDomain = new Map();
-    for (const co of companies) {
-      const d1 = domainOf(co.website);
-      const d2 = domainOf(co.email);
-      if (d1) companyByDomain.set(d1, co);
-      if (d2) companyByDomain.set(d2, co);
-    }
-
-    // Also group contacts sharing a non-free email domain if no formal company record matches
-    const contactGroupByDomain = new Map();
-    const bucketMap = new Map();
-    const ensureBucket = (key, meta) => {
-      if (!bucketMap.has(key)) bucketMap.set(key, { key, ...meta, contacts: [] });
-      return bucketMap.get(key);
-    };
-
-    // Seed explicit letting-agent companies from /api/companies
-    for (const co of companies) {
-      const isLetting = /letting/i.test(co.kind || '') || (co.tags || []).some((t) => /letting/i.test(t));
-      if (isLetting) {
-        ensureBucket(`co:${co.id}`, {
-          name: co.name,
-          company: co,
-          domain: domainOf(co.website) || domainOf(co.email) || '',
-        });
-      }
-    }
-
-    for (const c of agentContacts) {
-      const dom = domainOf(c.email);
-      let co = (c.company_id && companyById.get(c.company_id))
-        || (c.company && companyByName.get(c.company.trim().toLowerCase()))
-        || (dom && companyByDomain.get(dom))
-        || null;
-
-      let key;
-      let name;
-      if (co) {
-        key = `co:${co.id}`;
-        name = co.name;
-      } else if (c.company?.trim()) {
-        key = `name:${c.company.trim().toLowerCase()}`;
-        name = c.company.trim();
-        if (dom && !contactGroupByDomain.has(dom)) contactGroupByDomain.set(dom, { key, name });
-      } else if (dom && contactGroupByDomain.has(dom)) {
-        const hit = contactGroupByDomain.get(dom);
-        key = hit.key;
-        name = hit.name;
-      } else if (dom) {
-        key = `dom:${dom}`;
-        name = dom;
-        contactGroupByDomain.set(dom, { key, name });
-      } else {
-        key = 'ungrouped';
-        name = 'Independent / no company';
-      }
-
-      const bucket = ensureBucket(key, { name, company: co, domain: dom || '' });
-      bucket.contacts.push({
-        ...c,
-        managedProperties: properties.filter((p) => p.letting_agent_id === c.id),
-        scorecard: scoreByContact.get(c.id) || null,
-      });
-    }
-
-    // Sort companies: named companies first (alphabetically), ungrouped last.
-    return [...bucketMap.values()]
-      .filter((g) => g.contacts.length > 0 || g.company)
-      .map((g) => {
-        const allPropIds = new Set(g.contacts.flatMap((c) => c.managedProperties.map((p) => p.id)));
-        const scores = g.contacts.map((c) => c.scorecard?.score).filter((s) => s != null);
-        const avgScore = scores.length ? Math.round(scores.reduce((a, b) => a + b, 0) / scores.length) : null;
-        return {
-          ...g,
-          propertyCount: allPropIds.size,
-          avgScore,
-          contacts: g.contacts.sort((a, b) => a.name.localeCompare(b.name)),
-        };
-      })
-      .sort((a, b) => {
-        if (a.key === 'ungrouped') return 1;
-        if (b.key === 'ungrouped') return -1;
-        return a.name.localeCompare(b.name);
-      });
+    const scores = scorecardRes.data?.agents || [];
+    const used = new Set([...properties.map((p) => p.letting_agent_id), ...scores.map((a) => a.contact_id)].filter(Boolean));
+    const agencies = groupAgencies((contactsRes.data || []).filter((c) => c.kind === 'Letting agent' || used.has(c.id)), companies).map((g) => {
+      const ids = new Set(g.members.map((c) => c.id));
+      return { ...g, managed: properties.filter((p) => ids.has(p.letting_agent_id)), score: scores.find((a) => ids.has(a.contact_id)) || null };
+    });
+    // Letting companies with nobody saved at them yet.
+    const shown = new Set(agencies.map((g) => g.company?.id));
+    const empty = companies.filter((co) => !shown.has(co.id) && (/letting/i.test(co.kind || '') || (co.tags || []).some((t) => /letting/i.test(t))))
+      .map((co) => ({ key: co.id, name: co.name, company: co, domain: '', members: [], managed: [], score: null }));
+    return [...agencies, ...empty].sort((a, b) => b.managed.length - a.managed.length || a.name.localeCompare(b.name));
   }, [companiesRes.data, contactsRes.data, scorecardRes.data, properties]);
 
   if (companiesRes.loading || contactsRes.loading) return <Loading />;
@@ -968,113 +850,61 @@ function LettingAgentsByCompany({ properties }) {
       </Notice>
     );
   }
+  return <div className="space-y-3 sm:space-y-4">{groups.map((g) => <AgencyCard key={g.key} g={g} />)}</div>;
+}
 
+function AgencyCard({ g }) {
+  const sc = g.score;
   const pct = (n) => (n == null ? '—' : `${n}%`);
-  const scoreBadgeClass = (s) => (s >= 80 ? 'bg-emerald-100 text-emerald-800' : s >= 50 ? 'bg-amber-100 text-amber-800' : 'bg-rose-100 text-rose-800');
-
+  const tone = (s) => (s >= 80 ? 'bg-emerald-100 text-emerald-800' : s >= 50 ? 'bg-amber-100 text-amber-800' : 'bg-rose-100 text-rose-800');
+  const email = g.company?.email || g.lead?.email;
+  const phone = g.company?.phone || g.lead?.phone;
+  const site = g.company?.website;
   return (
-    <div className="space-y-4">
-      {groups.map((g) => (
-        <Card key={g.key}>
-          <div className="flex flex-wrap items-start justify-between gap-3 border-b border-line pb-3">
-            <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <Heading as="h2" size="title">{g.name}</Heading>
-                {g.company?.kind && <Tag>{g.company.kind}</Tag>}
-                <Tag tone="neutral">{g.contacts.length} contact{g.contacts.length === 1 ? '' : 's'}</Tag>
-                <Tag tone={g.propertyCount ? 'accent' : 'neutral'}>{g.propertyCount} propert{g.propertyCount === 1 ? 'y' : 'ies'}</Tag>
-              </div>
-              <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted">
-                {g.company?.phone && <a href={`tel:${g.company.phone}`} className="hover:underline">{g.company.phone}</a>}
-                {g.company?.email && <a href={`mailto:${g.company.email}`} className="text-brand hover:underline">{g.company.email}</a>}
-                {g.company?.website && (
-                  <a href={g.company.website.startsWith('http') ? g.company.website : `https://${g.company.website}`} target="_blank" rel="noreferrer" className="text-brand hover:underline">
-                    {g.company.website}
-                  </a>
-                )}
-                {!g.company && g.domain && <span>{g.domain}</span>}
-                {g.company?.address && <span>{g.company.address}</span>}
-              </div>
-            </div>
-            {g.avgScore != null && (
-              <span
-                className={cx('flex h-11 w-11 items-center justify-center rounded-full font-display text-base font-bold', scoreBadgeClass(g.avgScore))}
-                title="Average scorecard out of 100"
-              >
-                {g.avgScore}
-              </span>
-            )}
+    <Card>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <Heading as="h2" size="title">{g.company ? <a href={`#/company/${g.company.id}`} className="hover:underline">{g.name}</a> : g.name}</Heading>
+            <Tag tone={g.managed.length ? 'accent' : 'neutral'}>{g.managed.length} propert{g.managed.length === 1 ? 'y' : 'ies'}</Tag>
           </div>
-
-          <div className="divide-y divide-line">
-            {g.contacts.length === 0 && (
-              <p className="pt-3 text-sm text-muted">No letting agent contacts linked to this company yet.</p>
-            )}
-            {g.contacts.map((c) => {
-              const sc = c.scorecard;
-              return (
-                <div key={c.id} className="py-3 first:pt-3 last:pb-0">
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <a href={`#/contact/${c.id}`} className="text-sm font-medium text-brand hover:underline">{c.name}</a>
-                        {c.kind && <span className="text-xs text-muted">{c.kind}</span>}
-                      </div>
-                      <div className="mt-0.5 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-muted">
-                        {c.email && <a href={`mailto:${c.email}`} className="hover:underline">{c.email}</a>}
-                        {c.phone && <a href={`tel:${c.phone}`} className="hover:underline">{c.phone}</a>}
-                      </div>
-                    </div>
-                    {sc && (
-                      <span
-                        className={cx('flex h-9 w-9 items-center justify-center rounded-full font-display text-sm font-bold', scoreBadgeClass(sc.score))}
-                        title="Contact scorecard out of 100"
-                      >
-                        {sc.score}
-                      </span>
-                    )}
-                  </div>
-
-                  <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs">
-                    <span className="font-medium text-muted">Managed properties:</span>
-                    {c.managedProperties.length > 0 ? (
-                      c.managedProperties.map((p) => (
-                        <a
-                          key={p.id}
-                          href={`#/property/${p.id}`}
-                          className="inline-flex items-center rounded-md border border-line bg-paper px-2 py-0.5 font-medium text-ink hover:border-brand hover:text-brand"
-                        >
-                          {p.name}
-                        </a>
-                      ))
-                    ) : sc?.properties?.length ? (
-                      sc.properties.map((name) => <Tag key={name}>{name}</Tag>)
-                    ) : (
-                      <span className="text-muted">None assigned</span>
-                    )}
-                  </div>
-
-                  {sc && (
-                    <>
-                      <dl className="mt-3 grid grid-cols-2 gap-x-6 gap-y-2 rounded-lg bg-paper/70 p-2.5 text-xs sm:grid-cols-4">
-                        <div><dt className="text-muted">Rent collected</dt><dd className="tabular-nums font-medium">{gbp0(sc.rentCollected)} of {gbp0(sc.rentExpected)} ({pct(sc.collectionPercent)})</dd></div>
-                        <div><dt className="text-muted">Fees</dt><dd className="tabular-nums font-medium">{gbp0(sc.fees)} · {pct(sc.feePercent)}{sc.agreedFeePercent ? ` (agreed ${sc.agreedFeePercent}%)` : ''}</dd></div>
-                        <div><dt className="text-muted">Repairs</dt><dd className="tabular-nums font-medium">{gbp0(sc.repairs)} · {sc.repairCount} jobs{sc.overLimitRepairs ? `, ${sc.overLimitRepairs} over limit` : ''}</dd></div>
-                        <div><dt className="text-muted">Certificates & statements</dt><dd className="font-medium">{sc.certificatesOverdue} overdue · {sc.statements} stmt{sc.statements === 1 ? '' : 's'}</dd></div>
-                      </dl>
-                      {sc.reasons?.length > 0 && (
-                        <ul className="mt-2 list-disc space-y-0.5 pl-5 text-xs text-muted">
-                          {sc.reasons.map((x) => <li key={x}>{x}</li>)}
-                        </ul>
-                      )}
-                    </>
-                  )}
-                </div>
-              );
-            })}
+          <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted">
+            {phone && <a href={`tel:${phone}`} className="hover:underline">{phone}</a>}
+            {email && <a href={`mailto:${email}`} className="text-brand hover:underline">{email}</a>}
+            {site && <a href={site.startsWith('http') ? site : `https://${site}`} target="_blank" rel="noreferrer" className="text-brand hover:underline">{site}</a>}
+            {g.company?.address && <span>{g.company.address}</span>}
           </div>
-        </Card>
-      ))}
-    </div>
+        </div>
+        {sc && (
+          <span className={cx('flex h-11 w-11 items-center justify-center rounded-full font-display text-base font-bold', tone(sc.score))} title="Score out of 100, last 12 months">{sc.score}</span>
+        )}
+      </div>
+      {g.managed.length > 0 && (
+        <div className="mt-3 flex flex-wrap items-center gap-1.5 text-xs">
+          <span className="font-medium text-muted">Manages</span>
+          {g.managed.map((p) => (
+            <a key={p.id} href={`#/property/${p.id}`} className="inline-flex items-center rounded-md border border-line bg-paper px-2 py-0.5 font-medium text-ink hover:border-brand hover:text-brand">{p.name}</a>
+          ))}
+        </div>
+      )}
+      {sc && (
+        <>
+          <dl className="mt-3 grid grid-cols-2 gap-x-6 gap-y-2 rounded-lg bg-paper/70 p-2.5 text-xs sm:grid-cols-4">
+            <div><dt className="text-muted">Rent collected</dt><dd className="tabular-nums font-medium">{gbp0(sc.rentCollected)} of {gbp0(sc.rentExpected)} ({pct(sc.collectionPercent)})</dd></div>
+            <div><dt className="text-muted">Fees</dt><dd className="tabular-nums font-medium">{gbp0(sc.fees)} · {pct(sc.feePercent)}{sc.agreedFeePercent ? ` (agreed ${sc.agreedFeePercent}%)` : ''}</dd></div>
+            <div><dt className="text-muted">Repairs</dt><dd className="tabular-nums font-medium">{gbp0(sc.repairs)} · {sc.repairCount} job{sc.repairCount === 1 ? '' : 's'}{sc.overLimitRepairs ? `, ${sc.overLimitRepairs} over limit` : ''}</dd></div>
+            <div><dt className="text-muted">Certificates and statements</dt><dd className="font-medium">{sc.certificatesOverdue} overdue · {sc.statements} statement{sc.statements === 1 ? '' : 's'}</dd></div>
+          </dl>
+          {sc.reasons?.length > 0 && (
+            <ul className="mt-2 list-disc space-y-0.5 pl-5 text-xs text-muted">
+              {sc.reasons.map((x) => <li key={x}>{x}</li>)}
+            </ul>
+          )}
+        </>
+      )}
+      {g.members.length > 0 && (
+        <p className="mt-2 text-xs text-muted">People there: {g.members.map((c, i) => <span key={c.id}>{i > 0 && ', '}<a href={`#/contact/${c.id}`} className="text-brand hover:underline">{c.name}</a></span>)}</p>
+      )}
+    </Card>
   );
 }

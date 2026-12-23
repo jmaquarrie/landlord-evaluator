@@ -1,25 +1,39 @@
-// Puts "Show on Today" on a report: it appears when you point at the report, or always on a touch screen (F-397).
+// Puts "Show on Today" on a report: it appears when you point at the report, or tap it on a touch screen (F-397, F-414).
+import { useEffect, useRef, useState } from 'react';
 import { Toggle, cx } from '../../components/ui.jsx';
 import { ErrorNotice } from '../components.jsx';
 import { useTodayCards } from '../useTodayCards.js';
 
-/** The small box of controls on a card's top edge. Clear of the card's own buttons. */
-export function EdgeControls({ onHeader, className, children }) {
+/** The small box of controls on a card's top edge. Clear of the card's own buttons. It can't be pressed until it shows. */
+export function EdgeControls({ shown, className, children }) {
   return (
-    <div className={cx('panel-pop absolute -top-6 right-3 z-20 flex items-center gap-1 px-2 py-0.5 opacity-0 transition no-print hover:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100',
-      onHeader ? 'group-has-[header:hover]/card:opacity-100' : 'group-hover/card:opacity-100', className)}>
+    <div className={cx('panel-pop absolute -top-6 right-3 z-20 flex items-center gap-1 px-2 py-0.5 transition no-print focus-within:pointer-events-auto focus-within:opacity-100',
+      shown ? 'opacity-100' : 'pointer-events-none opacity-0 [@media(hover:hover)]:hover:opacity-100 [@media(hover:hover)]:group-hover/card:pointer-events-auto [@media(hover:hover)]:group-hover/card:opacity-100', className)}>
       {children}
     </div>
   );
 }
 
+/** True once the box is tapped with a finger, until something else is. */
+export function useTapped(box) {
+  const [tapped, setTapped] = useState(false);
+  useEffect(() => {
+    const tap = (e) => { if (e.pointerType !== 'mouse') setTapped(Boolean(box.current?.contains(e.target))); };
+    document.addEventListener('pointerup', tap);
+    return () => document.removeEventListener('pointerup', tap);
+  }, [box]);
+  return tapped;
+}
+
 export default function OnToday({ id, className, children }) {
   const cards = useTodayCards();
+  const box = useRef(null);
+  const tapped = useTapped(box);
   const on = cards.reports.includes(id);
   return (
-    <div className={cx('group/card relative min-w-0 [&>section]:h-full', className)}>
+    <div ref={box} className={cx('group/card relative min-w-0 [&>section]:h-full', className)}>
       {children}
-      <EdgeControls><Toggle label="Show on Today" checked={on} onChange={() => (on ? cards.dropReport(id) : cards.addReport(id))} /></EdgeControls>
+      <EdgeControls shown={tapped}><Toggle label="Show on Today" checked={on} onChange={() => (on ? cards.dropReport(id) : cards.addReport(id))} /></EdgeControls>
       <ErrorNotice error={cards.error} />
     </div>
   );

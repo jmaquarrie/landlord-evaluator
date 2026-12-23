@@ -17,6 +17,7 @@ import { badRequest } from '../domain/errors.js';
 //   POST  /api/email/ignore-address {address, ignore?}  "Always ignore": the sender never reaches To do
 //   POST  /api/email/bulk {ids, action: archive|later|reopen, remind_at?} or {action: restore, items}
 //   PATCH /api/email/:id {status?, property_id?, remind_at?}
+//   DELETE /api/email/:id?replies=true          delete it for good (a person only)
 //   POST  /api/email/:id/drafts {instruction?}  AI draft (Hermes), saved as a draft
 //   POST  /api/email/:id/drafts/blank           an empty draft to write yourself
 //   PATCH /api/email/drafts/:id {to?, subject?, body?}
@@ -44,6 +45,8 @@ import { createTaskFromEmail, planEmailNextStep } from '../domain/nextStepAi.js'
 import { emailFileDetails, emailFileText } from '../domain/emailFiles.js';
 import { claimOutbox, outbox, requeue } from '../domain/outbox.js';
 import { skippedByAi } from '../domain/emailTriage.js';
+
+import { removeEmail } from '../domain/contactTimeline.js';
 
 export default async function emailRoutes(app, { db, readScan = () => {}, listeners = new Set(), followJobs = async () => {}, storage, notify = null, fetchImpl = fetch, env = process.env, statementAi = aiConfig() }) {
   app.addHook('preHandler', async (req) => {
@@ -264,6 +267,12 @@ export default async function emailRoutes(app, { db, readScan = () => {}, listen
     if (!out.alreadyExists) reply.code(201);
     return out;
   });
+  // For good: the next import leaves it out too. The automation can't do this.
+  app.delete('/api/email/:id', async (req) => {
+    human(req);
+    return db.transaction((tx) => removeEmail(tx, req.params.id, { replies: req.query.replies === 'true', access: accessOf(req) }));
+  });
+
   app.patch('/api/email/:id', async (req) => updateEmail(db, req.params.id, req.body || {}, { actor: actorOf(req) }));
 
   app.post('/api/email/:id/drafts', async (req, reply) => {

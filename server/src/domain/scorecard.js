@@ -1,5 +1,6 @@
 // Letting agent scorecard over the last N months, from posted statements, tenancies and the
 // compliance register: rent collected vs expected, fees, repairs, certificates, statement timing.
+import { agencies, agencyTerms } from './agencies.js';
 import { latestSettings } from './settings.js';
 import { liveOn, monthlyRent } from './tenancies.js';
 import { today } from './ids.js';
@@ -17,21 +18,23 @@ export async function agentScorecard(db, { on = today(), months = 12 } = {}) {
   const settings = await latestSettings(db, on);
   const limit = Number(settings.approval_limits?.repairGbp) || 0;
   const usualFee = Number(settings.letting_agent_fee?.percentOfRent) || null;
-  const terms = new Map((await db.query('SELECT contact_id, fee_percent FROM agent_terms WHERE fee_percent IS NOT NULL')).rows.map((r) => [r.contact_id, Number(r.fee_percent)]));
-  const props = (await db.query("SELECT id, name, letting_agent_id FROM properties WHERE status <> 'sold'")).rows;
+  // One score for each agency, whoever there is named on the property or statement (F-430).
+  const agency = await agencies(db);
+  const { lead } = agency;
+  const terms = agencyTerms((await db.query('SELECT contact_id, fee_percent FROM agent_terms WHERE fee_percent IS NOT NULL')).rows, agency);
+  const props = (await db.query("SELECT id, name, letting_agent_id FROM properties WHERE status <> 'sold'")).rows.map((p) => ({ ...p, letting_agent_id: lead(p.letting_agent_id) }));
   const statements = (await db.query(
     "SELECT * FROM statements WHERE status = 'posted' AND COALESCE(period_end, received_on) BETWEEN $1 AND $2", [from, on],
-  )).rows;
+  )).rows.map((s) => ({ ...s, agent_contact_id: lead(s.agent_contact_id) }));
   const agentIds = [...new Set([...props.map((p) => p.letting_agent_id), ...statements.map((s) => s.agent_contact_id)].filter(Boolean))];
   if (!agentIds.length) return { from, to: on, months, agents: [] };
-  const contacts = new Map((await db.query('SELECT id, name, company FROM contacts WHERE id = ANY($1)', [agentIds])).rows.map((c) => [c.id, c]));
   const lines = statements.length ? (await db.query('SELECT * FROM statement_lines WHERE statement_id = ANY($1) AND NOT skip', [statements.map((s) => s.id)])).rows : [];
   const tenancies = (await db.query('SELECT * FROM tenancies')).rows;
   const compliance = (await db.query("SELECT * FROM compliance_items WHERE status <> 'not_needed'")).rows;
   const done = (await db.query("SELECT record_id, count(*)::int AS n FROM approvals WHERE status = 'done' AND record_type = 'contact' AND executed_at >= $1 GROUP BY record_id", [from])).rows;
 
   const agents = agentIds.map((id) => {
-    const agreedFee = terms.get(id) ?? usualFee;
+    const agreedFee = terms.has(id) ? Number(terms.get(id)) : usualFee;
     const managed = props.filter((p) => p.letting_agent_id === id);
     const mine = statements.filter((s) => s.agent_contact_id === id || (!s.agent_contact_id && lines.some((l) => l.statement_id === s.id && managed.some((p) => p.id === l.property_id))));
     const myLines = lines.filter((l) => mine.some((s) => s.id === l.statement_id));
@@ -75,9 +78,10 @@ export async function agentScorecard(db, { on = today(), months = 12 } = {}) {
     if (agreedFee && feePercent !== null && feePercent > agreedFee * 1.25 + 0.5) { score -= 5; reasons.push(`fees ${feePercent}% of rent vs ${agreedFee}% agreed (−5)`); }
     if (!mine.length) reasons.push('No posted statements in this period');
 
-    const c = contacts.get(id) || {};
+    const g = agency.of(id);
+    const members = g?.members.map((c) => c.id) || [id];
     return {
-      contact_id: id, name: c.name || 'Unknown agent', company: c.company || null,
+      contact_id: id, name: g?.name || 'Unknown agent', contacts: members.length,
       properties: managed.map((p) => p.name), statements: mine.length,
       rentCollected: rent, rentExpected: round2(expected), collectionPercent: collection, missingMonths,
       fees: round2(fees), feePercent, agreedFeePercent: agreedFee,
@@ -85,7 +89,7 @@ export async function agentScorecard(db, { on = today(), months = 12 } = {}) {
       repairsPerPropertyYear: managed.length ? round2((repairs / managed.length) * (12 / months)) : null,
       certificatesOverdue: overdue, certificatesMissing: missing,
       avgDaysToStatement, lastStatement: mine.map((s) => s.received_on).sort().at(-1) || null,
-      chasersSent: done.find((d) => d.record_id === id)?.n || 0,
+      chasersSent: done.filter((d) => members.includes(d.record_id)).reduce((t, d) => t + d.n, 0),
       score: Math.max(0, Math.min(100, score)), reasons,
     };
   });

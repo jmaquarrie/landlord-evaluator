@@ -1,3 +1,4 @@
+import { removeCall } from '../domain/contactTimeline.js';
 import {website,agentFields} from '../domain/researchRules.js';
 import { z } from 'zod';
 import { sequenceRecipe } from '../../../src/lib/sequence.js';
@@ -963,6 +964,11 @@ export default async function recipeRoutes(
   app.patch('/api/calls/:id', async (req) => {
     requireOwner(accessOf(req));
     return formatCallRow(await updateCall(db, req.params.id, req.body || {}, actorOf(req)));
+  });
+
+  app.delete('/api/calls/:id', async (req) => {
+    personOnly(req);
+    return db.transaction((tx) => removeCall(tx, req.params.id, { access: accessOf(req) }));
   });
 
   app.post('/api/calls/:id/read', async (req) => {

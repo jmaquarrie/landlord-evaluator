@@ -37,7 +37,10 @@ export async function thisDevice() {
 
 /** Asks for permission and joins. Must run from a press: phones ignore it otherwise. */
 export async function turnOn(publicKey) {
-  if (await window.Notification.requestPermission() !== 'granted') throw new Error('Alerts were not allowed. You can allow them for NectarOS in your phone or browser settings.');
+  const answer = await window.Notification.requestPermission();
+  // Chrome can keep its question out of sight, behind a small bell in the address bar.
+  if (answer === 'default') throw new Error('Your browser is still waiting for an answer. Look for a bell in the address bar, choose Allow, then turn alerts on again.');
+  if (answer !== 'granted') throw new Error('Alerts were not allowed. You can allow them for NectarOS in your phone or browser settings.');
   await navigator.serviceWorker.register('/sw.js', { scope: '/' });
   const reg = await navigator.serviceWorker.ready;
   const key = keyBytes(publicKey);
@@ -58,6 +61,38 @@ export async function turnOff() {
     // With no address left, nothing can arrive even if the server could not be told.
     await sub?.unsubscribe().catch(() => {});
     store(null);
+  }
+}
+
+const isMac = () => /Mac/.test(navigator.userAgent) && !ios();
+
+/** Where to look when the browser has shown an alert but nobody saw it. */
+export function hiddenHelp() {
+  const chrome = /Chrome/.test(navigator.userAgent) && !/Edg\//.test(navigator.userAgent);
+  if (isMac()) return `If you didn’t see it, your Mac is hiding it. Open System Settings › Notifications${chrome ? ', turn on Allow notifications for Google Chrome and for Google Chrome Helper (Alerts)' : ' and allow your browser'}, choose Banners or Alerts, and check that Focus is off.`;
+  if (/Windows/.test(navigator.userAgent)) return 'If you didn’t see it, open Windows Settings › System › Notifications, allow your browser, and check that Do not disturb is off.';
+  return 'If you didn’t see it, allow notifications for this browser in your phone’s settings, and check that Do Not Disturb is off.';
+}
+
+/**
+ * Sends a test to this browser and says how far it got: 'shown' once the browser has put it on the
+ * screen, or 'lost' when it never arrived.
+ */
+export async function testHere(send, wait = 20000) {
+  let settle;
+  const arrived = new Promise((resolve) => { settle = resolve; });
+  const hear = (e) => {
+    if (e.data?.type === 'nectar:shown' && e.data.tag === 'test') settle('shown');
+    if (e.data?.type === 'nectar:not-shown') settle('blocked');
+  };
+  navigator.serviceWorker.addEventListener('message', hear);
+  try {
+    // An older copy of the alert script can't report back, so fetch the current one first.
+    await (await navigator.serviceWorker.getRegistration('/'))?.update().catch(() => {});
+    await send();
+    return await Promise.race([arrived, new Promise((resolve) => { setTimeout(() => resolve('lost'), wait); })]);
+  } finally {
+    navigator.serviceWorker.removeEventListener('message', hear);
   }
 }
 

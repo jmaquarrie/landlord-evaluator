@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { callHoursText, hoursText, recipeGuards, safetyScore, stepsToContinue } from './recipeGuards.js';
+import { callHoursText, hoursText, mergeChecks, recipeGuards, safetyScore, stepsToContinue } from './recipeGuards.js';
 
 const guard = (list, label) => list.find((g) => g.label === label)?.detail;
 
@@ -34,4 +34,10 @@ it('finds the steps added below a finished run (F-304)', () => {
   const s = (id) => ({ id });
   expect(stepsToContinue([s('a'), s('b'), s('c')], [s('a')]).map((x) => x.id)).toEqual(['b', 'c']);
   expect(stepsToContinue([s('new'), s('a')], [s('a')])).toEqual([]);
+});
+
+it('scores a run the same as the editor does (F-428)', () => {
+  const local = { errors: [], warnings: [{ message: 'No duration set' }] };
+  expect(safetyScore(mergeChecks({ valid: true, errors: [], warnings: [] }, local))).toBe(90);
+  expect(mergeChecks({ errors: ['Bad'], warnings: [] }, local).errors).toEqual([{ message: 'Bad' }]);
 });

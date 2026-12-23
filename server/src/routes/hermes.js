@@ -14,6 +14,7 @@
 //   POST   /api/hermes/conversations/:id/stop  stop working on an answer (a person only)
 //   POST   /api/hermes/actions/:id/undo        put back one thing the assistant did (a person only)
 //   PUT    /api/hermes/emails/:id              { to, subject, body, mailbox } edit a drafted email (a person only)
+import { googleCalendars, takeCalendars, takeEvents } from '../domain/googleCalendars.js';
 import http from 'node:http';
 import https from 'node:https';
 import { requestPublish, saveAgent, workshopStatus } from '../domain/workshop.js';
@@ -313,6 +314,11 @@ export default async function hermesRoutes(app, { db, storage = null, fetchImpl 
       includeCompleted: req.query.includeCompleted === 'true',
     });
   });
+
+  // Google calendars coming in, posted by n8n (domain/googleCalendars.js).
+  app.post('/api/calendar/google/calendars', async (req) => { owner(req); return takeCalendars(db, req.body || {}); });
+  app.post('/api/calendar/google/events', { bodyLimit: 25 * 1024 * 1024 }, async (req) => { owner(req); return takeEvents(db, req.body || {}, { actor: webhookAccess(req).actor }); });
+  app.get('/api/calendar/google', async (req) => { owner(req); return googleCalendars(db); });
 
   app.post('/api/calendar/n8n-sync', async (req) => {
     owner(req);

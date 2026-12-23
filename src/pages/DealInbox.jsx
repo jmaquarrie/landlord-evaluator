@@ -830,7 +830,7 @@ function Inbox({ item }) {
   };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3 sm:space-y-4">
       <PageHeader
         title="Opportunities"
         info="Review Hermes findings before adding a Lead. Check the listing for changes and missing details."

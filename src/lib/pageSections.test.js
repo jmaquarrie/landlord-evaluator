@@ -61,18 +61,20 @@ describe('tabs and their sections', () => {
   });
 
   it('lets search jump to a section', () => {
-    expect(SECTION_LINKS.find((s) => s.title === 'Insurance')).toMatchObject({ path: '/finance/insurance', sub: 'Finance › Borrowing and insurance' });
+    expect(SECTION_LINKS.find((s) => s.title === 'Equity release')).toMatchObject({ path: '/finance/capital', sub: 'Finance › Borrowing' });
     for (const s of SECTION_LINKS) expect(DESTINATIONS.some((d) => d.ids.includes(s.nav))).toBe(true);
   });
 });
 
 describe('the main menu', () => {
-  it('has six pages at most in a group, with every Finance tab and the dashboards', () => {
+  it('has six pages at most in a group, with every Finance tab, and the dashboards on their own above Inbox (F-415)', () => {
     for (const d of DESTINATIONS) expect(d.ids.length).toBeLessThanOrEqual(6);
-    expect(DESTINATIONS.find((d) => d.label === 'Finance').ids).toEqual([...FINANCE_TABS.map((t) => t.nav), 'dashboards']);
+    expect(DESTINATIONS.find((d) => d.label === 'Finance').ids).toEqual(FINANCE_TABS.map((t) => t.nav));
+    expect(DESTINATIONS.slice(0, 2)).toMatchObject([{ label: null, ids: ['today', 'dashboards'] }, { label: 'Inbox' }]);
   });
   it('finds a home for pages that left the menu, and for groups that have gone', () => {
-    expect(['deal-inbox', 'rents', 'dashboards', 'growth'].map((id) => destinationOf(id).label)).toEqual(['Portfolio', 'Portfolio', 'Finance', 'Finance']);
+    expect(['deal-inbox', 'rents', 'growth'].map((id) => destinationOf(id).label)).toEqual(['Portfolio', 'Portfolio', 'Finance']);
+    expect(destinationOf('reports')).toBeNull();
     const all = DESTINATIONS.flatMap((d) => d.ids);
     for (const ids of Object.values(EARLIER_GROUPS)) for (const id of ids) expect(all).toContain(id);
   });

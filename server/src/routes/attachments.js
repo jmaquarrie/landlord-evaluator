@@ -11,7 +11,7 @@ import { RECORD_TYPES, RECORD_TYPE_PATHS } from '../domain/resources.js';
 import { getRecord, resource } from '../domain/records.js';
 import { assertCan, requireOwner } from '../domain/access.js';
 import { audit } from '../domain/audit.js';
-import { badRequest, notFound } from '../domain/errors.js';
+import { badRequest, HttpError, notFound } from '../domain/errors.js';
 import { newId } from '../domain/ids.js';
 import { accessOf, actorOf } from './records.js';
 import { fileHeaders } from '../domain/webSafety.js';
@@ -90,8 +90,14 @@ export default async function attachmentRoutes(app, { db, attachmentsDir, storag
     if (!files.length) throw badRequest('Pick at least one file');
     const tags = Array.isArray(req.body?.tags) ? req.body.tags.map(String).slice(0, 20) : [];
     const saved = [];
+    const refused = [];
     for (const f of files) {
-      const meta = await storage.driveFile(f.id);
+      let meta;
+      try { meta = await storage.driveFile(f.id); } catch (err) {
+        if (!(err instanceof HttpError)) throw err;
+        refused.push({ name: String(f.name || 'That file').slice(0, 120), err });
+        continue; // one file Google won't share doesn't lose the others
+      }
       const id = newId();
       const filename = safeName(meta.name);
       const key = path.join(recordType, recordId.replace(/[^\w-]/g, '_'), `${id}-${filename}`);
@@ -112,6 +118,10 @@ export default async function attachmentRoutes(app, { db, attachmentsDir, storag
         row.text_status = await Promise.race([reading, new Promise((done) => { setTimeout(() => done(null), READ_WAIT_MS).unref(); })]);
       }
       saved.push(row);
+    }
+    if (refused.length) {
+      const [{ name, err }] = refused;
+      throw new HttpError(err.status || 400, `${saved.length ? `${saved.length} attached. ` : ''}${refused.length === 1 ? name : `${name} and ${refused.length - 1} more`} could not be attached. ${err.message}`);
     }
     reply.code(201);
     return saved;

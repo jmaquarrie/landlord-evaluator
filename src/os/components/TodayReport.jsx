@@ -1,7 +1,7 @@
 // A report added to Today from Finance, a dashboard or the report builder (F-397). Each loads its own
 // figures, for the owner or entity chosen in the menu and the period last picked in Finance.
-import { Suspense, lazy } from 'react';
-import { Card, Heading, TextButton } from '../../components/ui.jsx';
+import { Suspense, lazy, useContext } from 'react';
+import { Card, CardCorner, Heading, TextButton } from '../../components/ui.jsx';
 import { customReportId } from '../../lib/todayCards.js';
 import { api, useLoad } from '../api.js';
 import { ErrorNotice, Loading } from '../components.jsx';
@@ -26,11 +26,17 @@ function CustomReport({ id }) {
 }
 
 export default function TodayReport({ card }) {
+  const corner = useContext(CardCorner);
   const custom = customReportId(card.id);
   const report = custom ? <CustomReport id={custom} /> : card.id.startsWith('finance:') ? <FinanceReport id={card.id} /> : <DashboardReport id={card.id} />;
   return (
     <Suspense fallback={<Card title={card.title}><Loading /></Card>}>
-      {card.bare ? <div><Heading as="h2" className="mb-2">{card.title}</Heading>{report}</div> : report}
+      {card.bare ? (
+        <div>
+          <header className="mb-1 flex items-center justify-between gap-1"><Heading as="h2">{card.title}</Heading><div className="flex shrink-0 items-center">{corner}</div></header>
+          <CardCorner.Provider value={null}>{report}</CardCorner.Provider>
+        </div>
+      ) : report}
     </Suspense>
   );
 }

@@ -1,6 +1,7 @@
 // Call record processing, phone normalization, contact/property matching,
 // triage rule evaluation, inbox actions, DNC enforcement, and retention purge.
 
+import { removedAmong } from '../removedImports.js';
 import { FULL_ACCESS } from '../access.js';
 import { chatJson } from '../ai.js';
 import { audit } from '../audit.js';
@@ -1284,7 +1285,8 @@ export async function syncVapiCalls(
   // A call that only ever arrives here (its webhook was lost) must still honour an opt-out.
   const optedOut = new Set();
   const contactFor = (call) => contacts.get(normalizePhone(call.direction === 'inbound' ? call.fromNumber : call.toNumber)) || null;
-  const parsedCalls = callList.map((raw) => (raw?.id ? parseVapiCallPayload(raw, { assistantMap, phoneMap }) : null));
+  const removed = await removedAmong(db, 'call', callList.map((c) => c?.id && `vapi:${c.id}`));
+  const parsedCalls = callList.map((raw) => (raw?.id && !removed.has(`vapi:${raw.id}`) ? parseVapiCallPayload(raw, { assistantMap, phoneMap }) : null));
   const fresh = parsedCalls.filter((c) => c && !c.rawQueued && !byId.has(c.providerCallId));
   const propertyFor = await propertyResolver(db, {
     contactIds: [...new Set(fresh.map((c) => contactFor(c)?.id).filter(Boolean))],

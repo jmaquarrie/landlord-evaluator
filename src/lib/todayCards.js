@@ -16,7 +16,7 @@ export const HIDDEN_AT_FIRST = ['Business briefing', 'weekly'];
 
 /** Reports that can be added from Finance and Dashboards. Your own are `custom:<report id>`. */
 export const REPORTS = {
-  'finance:figures': { title: 'Finance figures', wide: true },
+  'finance:figures': { title: 'Finance figures', wide: true, bare: true },
   'finance:months': { title: 'Money in and out by month' },
   'finance:properties': { title: 'Profit by property' },
   'finance:costs': { title: 'Biggest costs' },

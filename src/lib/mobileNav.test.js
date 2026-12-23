@@ -20,9 +20,9 @@ describe('mobileNav helpers', () => {
     expect(activeTab(DEFAULT_MOBILE_NAV, 'calls')).toBe('email');
     expect(activeTab(DEFAULT_MOBILE_NAV, 'deals')).toBe('portfolio');
     expect(activeTab(DEFAULT_MOBILE_NAV, 'viewings')).toBe('email');
-    expect(activeTab(DEFAULT_MOBILE_NAV, 'reports')).toBe('finance');
+    expect(activeTab(DEFAULT_MOBILE_NAV, 'finance-insurance')).toBe('finance');
     expect(activeTab(DEFAULT_MOBILE_NAV, 'deal-inbox')).toBe('portfolio');
-    expect(activeTab(['today', 'dashboards'], 'finance-borrowing')).toBe('dashboards'); // a bar saved before
+    expect(activeTab(['today', 'dashboards'], 'reports')).toBe('dashboards');
     expect(activeTab(['today', 'deals', 'portfolio'], 'deals')).toBe('deals');
     expect(activeTab(DEFAULT_MOBILE_NAV, 'settings')).toBeNull();
   });

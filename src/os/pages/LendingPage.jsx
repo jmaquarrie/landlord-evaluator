@@ -190,7 +190,7 @@ export function CapitalPlanner({ filter }) {
         </div>
         <p className="mt-3 text-xs text-muted">Rental cover needed: {plan.cfg.icrCompanyPercent}% for companies, {plan.cfg.icrPersonalPercent}% for personal names. Releases under {gbp(plan.cfg.minReleaseGbp)} are not counted.</p>
       </Card>
-      <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         <BigStat dark label="Available today" value={gbp(t.availableToday)} hint="After reserves and project costs" />
         <BigStat label="Project commitments" value={gbp(t.committed)} />
         <BigStat label="Potential release" value={gbp(t.release)} hint="After estimated refinancing costs" />

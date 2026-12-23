@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.js';
 import { connectMemory, migrate } from '../src/db.js';
 import { FULL_ACCESS } from '../src/domain/access.js';
-import { agentWatch, decideFinding, draftQuestions, findQuestions, rentOn, scanAgents } from '../src/domain/agentWatch.js';
+import { agentWatch, decideFinding, draftQuestions, findQuestions, rentOn, saveAgentTerms, scanAgents } from '../src/domain/agentWatch.js';
 import { dueItems } from '../src/domain/attention.js';
 import { runChasers } from '../src/domain/chasers.js';
 
@@ -134,6 +134,37 @@ describe('what it asks about', () => {
   });
 });
 
+describe('agencies (F-430)', () => {
+  it('judges an agency as one, whichever person there is named', async () => {
+    await q("INSERT INTO contacts (id, name, kind, email, created_at) VALUES ('ag2', 'Pat Sample', 'Letting agent', 'pat@example.com', now() + interval '1 day')");
+    // Statements that arrive from two people at the same agency are one run of months, not two with gaps.
+    await statement('08', good());
+    await statement('09', good(), { agent: 'ag2' });
+    await statement('10', good());
+    await statement('11', good(), { agent: 'ag2' });
+    await q("UPDATE properties SET letting_agent_id = 'ag2'");
+    expect(await findQuestions(db, { on: ON })).toEqual([]);
+    const { agents } = await agentWatch(db, { on: ON });
+    expect(agents.map((a) => [a.id, a.company, a.email])).toEqual([['ag', 'example.com', 'sam@example.com']]);
+  });
+
+  it('keeps one agreed fee, and what you had already dealt with', async () => {
+    await statement('09', good());
+    await statement('10', good('p1', 600));
+    await scanAgents(db, { on: ON });
+    const [f] = (await agentWatch(db, { on: ON })).agents[0].items;
+    await decideFinding(db, f.id, 'dismissed', { actor: 'test' });
+    // Someone who was there first is added: they stand for the agency from now on.
+    await q("INSERT INTO contacts (id, name, kind, email, created_at) VALUES ('first', 'Ali Sample', 'Letting agent', 'ali@example.com', now() - interval '1 day')");
+    await saveAgentTerms(db, 'ag', { fee_percent: 10 }, { actor: 'test' });
+    await scanAgents(db, { on: ON });
+    const { agents } = await agentWatch(db, { on: ON });
+    expect(agents).toHaveLength(1);
+    expect(agents[0]).toMatchObject({ id: 'first', fee_percent: 10 });
+    expect(agents[0].items.filter((i) => i.kind === 'rent').map((i) => [i.id, i.status])).toEqual([[f.id, 'dismissed']]);
+  });
+});
+
 describe('asking', () => {
   beforeEach(async () => {
     await statement('10', good());
@@ -146,7 +177,7 @@ describe('asking', () => {
     const list = await items();
     expect(list.map((i) => i.kind).sort()).toEqual(['rent', 'repair_limit']);
     const due = async (on) => (await dueItems(db, { access: FULL_ACCESS, now: new Date(`${on}T12:00:00Z`) })).filter((i) => i.type === 'agent_watch');
-    expect((await due(ON))[0].title).toBe('2 questions for Sam Sample');
+    expect((await due(ON))[0].title).toBe('2 questions for example.com');
     const a = await draftQuestions(db, list.map((i) => i.id), { actor: 'owner', on: ON });
     expect(a).toMatchObject({ status: 'pending', payload: { to: 'sam@example.com' } });
     expect(a.payload.body).toMatch(/Hi Sam,[\s\S]*£900\.00[\s\S]*£300\.00[\s\S]*29 December 2026/);
@@ -155,7 +186,7 @@ describe('asking', () => {
     await expect(draftQuestions(db, list.map((i) => i.id), { actor: 'owner', on: ON })).rejects.toThrow(/already in an email/);
     await q("UPDATE approvals SET status = 'done', executed_at = '2026-12-22T10:00:00Z' WHERE id = $1", [a.id]);
     expect((await items('2026-12-23')).every((i) => i.state === 'asked' && !i.overdue)).toBe(true);
-    expect((await due('2027-01-02'))[0].title).toBe('No answer from Sam Sample');
+    expect((await due('2027-01-02'))[0].title).toBe('No answer from example.com');
   });
 
   it('puts the questions back when the email is refused', async () => {

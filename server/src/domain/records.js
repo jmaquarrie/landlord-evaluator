@@ -1,3 +1,4 @@
+import { rememberRemoved } from './removedImports.js';
 import { calendarDay } from '../../../src/lib/calendar.js';
 import { recordRepair } from './floorPlan.js';
 import { checkTaskLinks, checkTaskDeletion } from './taskLinks.js';
@@ -302,6 +303,8 @@ export async function deleteRecord(db, path, id, { access = FULL_ACCESS, permane
     await db.query("DELETE FROM record_links WHERE record_type='task' AND record_id = $1", [id]);
   }
   if (path === 'contacts') await unlinkContact(db, id);
+  // An event from another calendar would come back at its next import.
+  if (path === 'viewings' && before.external_event_id && /^(ical|google):/.test(before.source || '')) await rememberRemoved(db, 'event', `${before.source}:${before.external_event_id}`);
   if (path === 'properties') await db.query('DELETE FROM property_ownership WHERE property_id = $1', [id]);
   await db.query(`DELETE FROM ${r.table} WHERE id = $1`, [id]);
   await audit(db, { actor, action: 'delete', recordType: path, recordId: id, before });

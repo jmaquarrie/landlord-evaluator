@@ -85,6 +85,10 @@ describe('buttons and menus follow docs/ui/STYLE-GUIDE.md', () => {
       .filter((c) => /(^|\s)(p[xy]?-|h-|text-(2xs|xs|sm)|leading-)/.test(c)).map((c) => `${f}: ${c.slice(0, 80)}`));
     expect(resized).toEqual([]);
   });
+  it('boxes on a page are all the same distance apart (F-434)', () => {
+    const pairs = files.flatMap(({ f, s }) => [...s.matchAll(/\b(gap|space-y)-([\d.]+) sm:\1-([\d.]+)/g)].filter((m) => Number(m[3]) > 2 && !(m[2] === '3' && m[3] === '4')).map((m) => `${f}: ${m[0]}`));
+    expect(pairs).toEqual([]);
+  });
   it('icons are Glyph, and orange classes are brand', () => {
     expect(each(['span', 'button', 'p'], (e) => /^[★☆✎☎✉⌂⧉◎☑⠿↻✓🛡📅🕒↑↓]$/u.test(e.body))).toEqual([]);
     expect(files.filter(({ s }) => /(text|bg|border|ring)-orange-/.test(s)).map(({ f }) => f)).toEqual([]);

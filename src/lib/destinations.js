@@ -2,11 +2,11 @@
 // button on every page, so it has no place in the menu.
 // The sidebar, phone menu, bottom bar, section bars and breadcrumbs all follow this one list.
 export const DESTINATIONS = [
-  { label: null, ids: ['today'] },
+  { label: null, ids: ['today', 'dashboards'] },
   { label: 'Inbox', ids: ['email', 'calls', 'viewings', 'scan'] },
   { label: 'Portfolio', ids: ['portfolio', 'deals', 'areas', 'rental-rules'] },
   { label: 'Work', ids: ['projects', 'maintenance'] },
-  { label: 'Finance', ids: ['finance', 'finance-transactions', 'finance-reports', 'finance-borrowing', 'finance-suppliers', 'dashboards'] },
+  { label: 'Finance', ids: ['finance', 'finance-transactions', 'finance-reports', 'finance-borrowing', 'finance-insurance', 'finance-suppliers'] },
   { label: 'Contacts', ids: ['contacts', 'companies', 'owners'], secondary: true },
   { label: 'Automations', ids: ['recipes', 'workflows', 'workshop'], secondary: true },
 ];
@@ -20,7 +20,7 @@ const PART_OF = {
 /** The page in the menu that this one belongs to. */
 export const menuPage = (id) => PART_OF[id] || id;
 
-/** The destination a page belongs to, or null for Today, Ask, History and Settings. */
+/** The destination a page belongs to, or null for Today, Dashboards, Ask, History and Settings. */
 export function destinationOf(id) {
   return DESTINATIONS.find((d) => d.label && d.ids.includes(menuPage(id))) || null;
 }
@@ -31,6 +31,7 @@ export function destinationOf(id) {
  */
 export function activeTab(tabIds, active) {
   if (tabIds.includes(active)) return active;
+  if (tabIds.includes(menuPage(active))) return menuPage(active);
   const home = destinationOf(active);
   return home ? tabIds.find((id) => destinationOf(id) === home) || null : null;
 }

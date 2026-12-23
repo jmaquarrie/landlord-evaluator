@@ -7,7 +7,10 @@ import SequenceBuilder, { TimelineStep } from '../components/SequenceBuilder.jsx
 import { registerDates, isSequence, sequenceFields, sequenceProblem } from '../../lib/sequence.js';
 import { describeStepRun } from '../../lib/stepSummary.js';
 import { recordTags, withRecordTags } from '../../lib/recipeTags.js';
-import { callHoursText, safetyScore as scoreOf, stepsToContinue } from '../../lib/recipeGuards.js';
+import { callHoursText, mergeChecks, safetyScore as scoreOf, stepsToContinue } from '../../lib/recipeGuards.js';
+import DuplicateRecipe from '../components/DuplicateRecipe.jsx';
+import { recordOptionLabel } from '../../lib/recordLabel.js';
+import { cloneRecipe } from '../duplicateRecipe.js';
 import { RefineBrief, SafetySummary, ScoreRing } from '../components/RecipeGuards.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Card, EmptyState, Info, Modal, Notice, Select, Tag, TextArea, TextInput, Toggle, cx, Chip, IconButton, TextButton, BackLink, Heading, tabClass, Input, Glyph, Caret } from '../../components/ui.jsx';
@@ -616,24 +619,6 @@ async function renameRecipe(recipe) {
   return true;
 }
 
-/** A copy to edit and run separately. It keeps the steps, limits and attached record, not the runs. */
-function cloneRecipe(r) {
-  return api.post('/api/recipes', {
-    name: `${r.name} (copy)`,
-    description: r.description,
-    slug: r.slug ? `${r.slug}-copy-${Date.now().toString(36)}` : undefined,
-    is_one_shot: r.is_one_shot,
-    attached_record_type: r.attached_record_type,
-    attached_record_id: r.attached_record_id,
-    trigger: r.trigger,
-    inputs: r.inputs,
-    limits: r.limits,
-    steps: r.steps,
-    tags: r.tags,
-    enabled: true,
-  });
-}
-
 function blankRecipe() {
   return {
     id: null,
@@ -666,17 +651,6 @@ const ATTACH_RECORD_TYPES = [
   {value:'',label:'None (general)'},
   ...Object.keys(activityTypes).map(value=>({value,label:value[0].toUpperCase()+value.slice(1).replaceAll('-',' ')})),
 ];
-
-function recordOptionLabel(type, r) {
-  if (!r) return '';
-  if (type === 'property') return [r.name, r.address, r.postcode].filter(Boolean).join(' · ') || r.id;
-  if (type === 'call') return r.contact_name || r.from_number || r.to_number || r.id;
-  if (type === 'deal') return r.data?.address || r.data?.name || r.stage || r.id;
-  if (type === 'contact') return [r.name, r.company, r.email || r.phone].filter(Boolean).join(' · ') || r.id;
-  return [r.name || r.title || r.subject || r.address || r.label || r.lender || r.insurer || r.rule_key || r.category ||
-    r.summary || r.body || r.description || r.tenants?.join(', ') || r.valued_on || r.id,
-    r.postcode || r.due_on || r.start_on || r.date].filter(Boolean).join(' · ').slice(0,140);
-}
 
 function RecordAttachmentField({ recordType, recordId, onChange, label = 'Attach to record (optional)' }) {
   const endpoint = Object.hasOwn(activityTypes,recordType) ? '/api/'+(recordType==='email'?'email':activityTypes[recordType]) : null;
@@ -1112,7 +1086,7 @@ export function StartRunModal({ recipeId: initialRecipeId, initialInputs = {}, r
                 </TimelineStep>)}</ol>
               <Notice>Each call and email needs approval. A dry run uses simulated providers.</Notice>
             </>}
-            <SafetySummary recipe={recipe} limits={{ ...recipe.limits, ...limits }} />
+            <SafetySummary recipe={recipe} local={validateRecipeLocally(recipe)} limits={{ ...recipe.limits, ...limits }} />
             <details><summary className="text-sm">Limits and simulation settings</summary>
             <div className="space-y-2 rounded-lg border border-line bg-paper/40 p-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -2382,6 +2356,7 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [limitsOpen, setLimitsOpen] = useState(false);
   const [rulesOpen, setRulesOpen] = useState(false);
+  const [duplicating, setDuplicating] = useState(false);
 
   useEffect(() => {
     if (load.data) {
@@ -2406,14 +2381,7 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
       api.post(`/api/recipes/${recipe.id}/validate`, { recipe })
         .then((res) => {
           if (!live || !res) return;
-          const serverErrors = (res.errors || []).map((e) => (typeof e === 'string' ? { message: e } : e));
-          const serverWarnings = (res.warnings || []).map((w) => (typeof w === 'string' ? { message: w } : w));
-          setValidation({
-            valid: res.valid ?? serverErrors.length === 0,
-            errors: serverErrors.length ? serverErrors : local.errors,
-            warnings: serverWarnings.length ? serverWarnings : local.warnings,
-            unguardedCommitStepId: res.unguardedCommitStepId || local.unguardedCommitStepId,
-          });
+          setValidation(mergeChecks(res, local));
         })
         .catch(() => {
           if (live) setValidation(local);
@@ -2543,19 +2511,6 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
     updateRecipe((prev) => ({ ...prev, steps: prev.steps.filter((_, j) => j !== idx) }));
   };
 
-  const cloneWholeRecipe = async () => {
-    setBusy(true);
-    setError(null);
-    try {
-      const created = await cloneRecipe(recipe);
-      navigate(`/recipes/${created.id}`);
-    } catch (e) {
-      setError(e);
-    } finally {
-      setBusy(false);
-    }
-  };
-
   const exportRecipeJson = () => {
     const blob = new Blob([JSON.stringify(recipe, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
@@ -2657,7 +2612,7 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
             { label: 'Details, trigger and record', onClick: () => setSettingsOpen(true) },
             { label: 'Budget and schedule limits', onClick: () => setLimitsOpen(true) },
             { label: recipe.enabled !== false ? 'Turn off recipe' : 'Turn on recipe', onClick: () => updateRecipe((r) => ({ ...r, enabled: r.enabled === false })) },
-            { label: 'Duplicate', onClick: cloneWholeRecipe },
+            recipe.id && { label: 'Duplicate', onClick: () => setDuplicating(true) },
             { label: 'Export JSON', onClick: exportRecipeJson },
             'divider',
             { label: 'Delete recipe', danger: true, onClick: deleteWholeRecipe },
@@ -2680,7 +2635,7 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
           onChange={({recordType,recordId})=>updateRecipe({attached_record_type:recordType,attached_record_id:recordId})}/>
       </Card>}
       {/* 2-Column Builder + Safety Limits */}
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="grid gap-3 sm:gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
         {/* Left Pane: Automation Recipe Builder */}
         <div className="panel p-4 sm:p-5">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -2968,6 +2923,7 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
       )}
 
       {rulesOpen && <LockedRulesModal onClose={() => setRulesOpen(false)} />}
+      {duplicating && <DuplicateRecipe recipe={recipe} onClose={() => setDuplicating(false)} />}
 
       {runTarget && (
         <StartRunModal
@@ -3019,6 +2975,7 @@ function RunTimelineView({ runId }) {
   const [expandedCalls, setExpandedCalls] = useState({});
   const [callDetail, setCallDetail] = useState(null);
   const [pickedChoice, setPickedChoice] = useState({});
+  const [duplicating, setDuplicating] = useState(false);
 
   const act = async (fn) => {
     setBusy(true);
@@ -3126,10 +3083,10 @@ function RunTimelineView({ runId }) {
   const stepName = (stepId) => stepDef(stepId)?.label || stepId;
 
   return (
-    <div className="space-y-2.5 sm:space-y-3">
+    <div className="space-y-3 sm:space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <BackLink href="#/recipes/runs">Runs</BackLink>
-        <Button size="sm" onClick={load.reload} disabled={busy}>Refresh</Button>
+        <IconButton boxed icon="refresh" busy={busy} disabled={busy} label={isFinished ? 'Refresh' : 'Check now'} onClick={() => (isFinished ? load.reload() : act(() => api.post(`/api/runs/${runId}/tick`, {})))} />
       </div>
 
       <ErrorNotice error={error || load.error} />
@@ -3170,16 +3127,6 @@ function RunTimelineView({ runId }) {
             )}
             {!isFinished && (
               <>
-                <Button
-                  size="sm"
-                  disabled={busy || !activeStepRun || recipe?.steps?.some(s => s.id === activeStepRun.step_id && s.type === 'approval.ask')}
-                  onClick={() => act(() => api.post(`/api/runs/${runId}/skip-step`, activeStepRun ? { stepRunId: activeStepRun.id } : {}))}
-                >
-                  Skip step
-                </Button>
-                <Button size="sm" disabled={busy} onClick={() => act(() => api.post(`/api/runs/${runId}/tick`, {}))}>
-                  Check now
-                </Button>
                 {run?.dry_run && (
                   <Button size="sm" variant="primary" disabled={busy} onClick={() => act(() => api.post(`/api/runs/${runId}/tick`, { advanceMinutes: 2880 }))}>
                     Skip 2 days (test)
@@ -3191,6 +3138,7 @@ function RunTimelineView({ runId }) {
             {run?.recipe_id && <ActionsMenu size="sm" items={[
               { label: 'Rename', onClick: () => act(() => renameRecipe({ ...recipe, id: run.recipe_id })) },
               { label: isFinished && run.one_shot ? 'Add steps or run again' : 'Edit steps', onClick: () => navigate(`/recipes/${run.recipe_id}`) },
+              { label: 'Duplicate', onClick: () => setDuplicating(true) },
               run.one_shot && { label: 'All one-shots', onClick: () => navigate('/recipes/one-shots') },
             ]} />}
           </div>
@@ -3326,8 +3274,11 @@ function RunTimelineView({ runId }) {
                         <Tag tone="accent">Item #{sr.item_index + 1}</Tag>
                       )}
                     </div>
-                    <span className="text-2xs tabular-nums text-muted">
+                    <span className="flex flex-wrap items-center gap-2 text-2xs tabular-nums text-muted">
                       {sr.finished_at ? formatLondonTime(sr.finished_at) : sr.started_at ? formatLondonTime(sr.started_at) : sr.wake_at ? `Wakes ${formatLondonTime(sr.wake_at)}` : ''}
+                      {!isFinished && sr.id === activeStepRun?.id && def?.type !== 'approval.ask' && (
+                        <Button size="sm" disabled={busy} onClick={() => act(() => api.post(`/api/runs/${runId}/skip-step`, { stepRunId: sr.id }))}>Skip step</Button>
+                      )}
                     </span>
                   </div>
 
@@ -3534,6 +3485,7 @@ function RunTimelineView({ runId }) {
         />
       </Card>
 
+      {duplicating && <DuplicateRecipe recipeId={run.recipe_id} onClose={() => setDuplicating(false)} />}
       {callDetail && (
         <Modal open wide title="Call record" onClose={() => setCallDetail(null)} footer={<Button onClick={() => setCallDetail(null)}>Close</Button>}>
           <pre className="max-h-96 overflow-auto rounded-lg bg-paper p-3 font-mono text-xs">{JSON.stringify(callDetail, null, 2)}</pre>
@@ -3546,6 +3498,7 @@ function RunTimelineView({ runId }) {
 // ================================================================= Runs List View
 
 function RunsListView() {
+  const [duplicating, setDuplicating] = useState(null);
   const [statusFilter, setStatusFilter] = useState('');
   const runsLoad = useLoad(
     () => api.get('/api/recipes/runs', statusFilter ? { status: statusFilter } : undefined),
@@ -3555,7 +3508,7 @@ function RunsListView() {
   const rows = Array.isArray(runsLoad.data) ? runsLoad.data : runsLoad.data?.runs || [];
 
   return (
-    <div className="space-y-2.5 sm:space-y-3">
+    <div className="space-y-3 sm:space-y-4">
       <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-0.5">
         <Chip active={!statusFilter}
           onClick={() => setStatusFilter('')}
@@ -3610,12 +3563,16 @@ function RunsListView() {
                 key: 'act',
                 label: '',
                 align: 'right',
-                render: (r) => <a href={`#/recipes/runs/${r.id}`} className="text-xs font-medium text-brand hover:underline" onClick={(e) => e.stopPropagation()}>Open</a>,
+                render: (r) => <ActionsMenu icon="more" label={`Actions for ${r.recipe_name || 'this run'}`} items={[
+                  { label: 'Open', onClick: () => navigate(`/recipes/runs/${r.id}`) },
+                  r.recipe_id && { label: 'Duplicate', onClick: () => setDuplicating(r.recipe_id) },
+                ]} />,
               },
             ]}
           />
         )}
       </Card>
+      {duplicating && <DuplicateRecipe recipeId={duplicating} onClose={() => setDuplicating(null)} />}
     </div>
   );
 }
@@ -3637,14 +3594,7 @@ function OneShotsView({ onOpenRun }) {
     window.addEventListener('focus', reload);
     return () => window.removeEventListener('focus', reload);
   }, [reload]);
-  const cloneOneShot = async (r) => {
-    setError(null);
-    try {
-      navigate(`/recipes/${(await cloneRecipe({ ...r, is_one_shot: true })).id}`);
-    } catch (e) {
-      setError(e);
-    }
-  };
+  const [duplicating, setDuplicating] = useState(null);
   const deleteOneShot = async (r) => {
     if (!(await confirmDialog({
       title: 'Delete one shot',
@@ -3662,7 +3612,7 @@ function OneShotsView({ onOpenRun }) {
   };
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-3 sm:space-y-4">
       <Card title="One shots" info="Build a recipe for one record and run it once.">
         <Button variant="primary" onClick={()=>navigate('/recipes/new?once=new')}>New one shot</Button>
         <ErrorNotice error={error}/>
@@ -3706,7 +3656,7 @@ function OneShotsView({ onOpenRun }) {
                   <ActionsMenu size="sm" items={[
                     { label: 'Edit steps', onClick: () => navigate(`/recipes/${r.id}`) },
                     { label: 'Rename', onClick: async () => { try { if (await renameRecipe(r)) reload(); } catch (e) { setError(e); } } },
-                    { label: 'Duplicate', onClick: () => cloneOneShot(r) },
+                    { label: 'Duplicate', onClick: () => setDuplicating(r) },
                     r.is_one_shot && 'divider',
                     r.is_one_shot && { label: 'Delete', danger: true, onClick: () => deleteOneShot(r) },
                   ]} />
@@ -3716,6 +3666,7 @@ function OneShotsView({ onOpenRun }) {
           </div>
         )}
       </Card>
+      {duplicating && <DuplicateRecipe recipe={{ ...duplicating, is_one_shot: true }} onClose={() => setDuplicating(null)} onDone={reload} />}
     </div>
   );
 }
@@ -3866,7 +3817,9 @@ export default function RecipesPage({ id, tab, initialTab, runId }) {
     }
   };
 
+  const [duplicating, setDuplicating] = useState(null);
   const duplicateRecipe = async (r) => {
+    if (!r.is_example) return setDuplicating(r);
     setBusy(true);
     setActionError(null);
     try {
@@ -3917,7 +3870,7 @@ export default function RecipesPage({ id, tab, initialTab, runId }) {
 
   return (
     <RequireServer title="Recipes">
-      <div className="space-y-2.5 sm:space-y-3">
+      <div className="space-y-3 sm:space-y-4">
         <PageHeader
           title="Recipes"
           actions={
@@ -3965,7 +3918,7 @@ export default function RecipesPage({ id, tab, initialTab, runId }) {
         ) : isRunsTab ? (
           <RunsListView />
         ) : (
-          <div className="space-y-4">
+          <div className="space-y-3 sm:space-y-4">
             <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
               <Input
                 type="search"
@@ -4064,6 +4017,7 @@ export default function RecipesPage({ id, tab, initialTab, runId }) {
             onSaved={() => { setQuickRecipe(null); recipesLoad.reload(); }}
           />
         )}
+        {duplicating && <DuplicateRecipe recipe={duplicating} onClose={() => setDuplicating(null)} onDone={recipesLoad.reload} />}
         {runModal && (
           <StartRunModal
             recipeId={runModal.recipeId}

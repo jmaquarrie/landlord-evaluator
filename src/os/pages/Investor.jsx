@@ -176,7 +176,7 @@ export function Business({ compact = false }) {
   for (const d of result.data.deals.filter((d) => d.agent)) agents.set(d.agent, [...(agents.get(d.agent) || []), d]);
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3 sm:space-y-4">
       {compact && (
         <Card
           title="Business briefing"
@@ -424,7 +424,7 @@ function MultiYearPlanner({ forecasts, netWorth }) {
   const propLeadOverIndex = final.propertyNetWorth - final.indexNetWorth;
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3 sm:space-y-4">
       <Card
         title="Multi-year wealth & income planner"
         actions={(
@@ -541,7 +541,7 @@ function MultiYearPlanner({ forecasts, netWorth }) {
         </div>
       </Card>
 
-      <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         <Stat
           dark={bestByNetWorth.id === 'property'}
           label={`Properties · Yr ${form.horizonYears}`}

@@ -1,4 +1,4 @@
-// Finance > Borrowing and insurance > Lender pack: what a lender or broker asks for, what is found,
+// Finance > Borrowing > Lender pack: what a lender or broker asks for, what is found,
 // what is missing, and one download. Server: server/src/domain/lenderPack.js. Nothing is sent from here.
 import { useRef, useState } from 'react';
 import { Button, Card, DataTable, Input, Notice, Picker, Select, Stat, Tag, TextButton } from '../../components/ui.jsx';
@@ -99,7 +99,7 @@ function Checklist({ entity, property, picker }) {
       <ErrorNotice error={error || r.error} />
       {saved && <Notice tone="success">Downloaded. Delete “FOR YOU ONLY - still to sort” before you send it on.</Notice>}
       {pack.property?.fix && <Refinance p={pack.property} on={pack.at} />}
-      <div className="grid grid-cols-2 gap-2 sm:gap-3">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4">
         <Stat label="Documents ready" value={`${ready} of ${pack.documents.length}`} tone={ready === pack.documents.length ? 'success' : 'warning'} />
         <Stat label="Figures to put right" value={must} tone={must ? 'danger' : 'success'} hint={pack.gaps.length > must ? `and ${pack.gaps.length - must} to check` : undefined} />
       </div>
@@ -199,7 +199,7 @@ export function LenderPackRules({ value, rules, canEdit, onSave }) {
   };
   const number = (i, key, label, min) => <Input type="number" min={min} aria-label={label} disabled={!canEdit} className="w-20" value={rows[i][key] ?? min} onChange={(e) => set(i, { [key]: Math.max(min, Math.round(Number(e.target.value)) || min) })} />;
   return (
-    <Card title="Lender pack documents" info="What Finance › Borrowing and insurance › Lender pack looks for"
+    <Card title="Lender pack documents" info="What Finance › Borrowing › Lender pack looks for"
       actions={canEdit && dirty && <Button variant="primary" onClick={() => onSave({ ...draft, documents: rows.filter((r) => r.label.trim()).map((r) => ({ ...r, words: (r.words || []).map((w) => w.trim()).filter(Boolean) })) })}>Save documents</Button>}>
       <DataTable flush>
         <thead><tr><th>Document</th><th>For</th><th>How many</th><th>Flag after (months, 0: never)</th><th>Words in the file name</th><th /></tr></thead>
