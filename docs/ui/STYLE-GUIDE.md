@@ -167,6 +167,8 @@ Both scroll sideways on a phone by themselves.
 
 Status, tag and count bubbles are `Tag`, or the `chip` class for a link: 20px tall, 11px text, everywhere ✓.
 
+A control for the next card's top right corner, such as Today's hide and move, goes through `CardCorner`: the ✕ first, then the dotted grip.
+
 Tinted boxes inside a card use `rounded-lg`. Nothing is rounder than 12px except pills ✓.
 
 ## Icons
@@ -218,7 +220,9 @@ Orange. Underlined inside a sentence; on their own, underlined on hover.
 
 ## Layout
 
-- Page padding 12px on phones, 24px on desktop. 12–16px between cards.
+- Page padding 12px on phones, 24px on desktop.
+- **One gap between boxes on a page**, up, down and across: 12px on a phone, 16px from 640px wide. That is
+  `space-y-3 sm:space-y-4`, `gap-3 sm:gap-4` or `mb-3 sm:mb-4`, and no other pair ✓. Inside a card, gaps are smaller.
 - `Stat` for headline figures (two across on phones).
 - Tabs, chips and stages are one row that scrolls sideways on phones. Tables scroll, cells don't wrap.
 - Loading: `useLoad` keeps the old data on screen. No full-page loader over data already showing.

@@ -192,8 +192,8 @@ function Requests({ d, reload, compact }) {
   return (
     <>
       <ErrorNotice error={error} />
-      {sent && <div className="mb-2"><Notice tone="success">{sent}</Notice></div>}
-      {live.length > 0 && <ul className="panel mb-3 divide-y divide-line">{live.map(row)}</ul>}
+      {sent && <div className="mb-3 sm:mb-4"><Notice tone="success">{sent}</Notice></div>}
+      {live.length > 0 && <ul className="panel mb-3 sm:mb-4 divide-y divide-line">{live.map(row)}</ul>}
       {!d.tenancies.length ? <EmptyState title="No tenancies recorded" body="Add a tenancy to a property to plan a rent increase or log a pet request." /> : (
         <ul className="panel divide-y divide-line">
           {d.tenancies.map((t) => {

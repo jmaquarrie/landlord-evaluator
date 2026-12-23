@@ -1,12 +1,14 @@
 import SourceEmails from '../components/SourceEmails.jsx';
-import { calendarDay, calendarRows } from '../../lib/calendar.js';
+import { calendarDay, calendarRows, calendarTime, daysShown, entryDays, isSynced, shiftDay } from '../../lib/calendar.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Card, Chip, Info, Modal, Notice, Segmented, Select, Tag, TextArea, TextInput, Toggle, cx, IconButton, TextButton, Heading, Input, Caret } from '../../components/ui.jsx';
+import { Button, Card, Chip, Modal, Notice, Segmented, Select, Tag, TextArea, TextInput, cx, IconButton, TextButton, Heading, Input, Caret } from '../../components/ui.jsx';
 import { uid } from '../../lib/format.js';
 import { useKept } from '../../lib/remembered.js';
 import { viewingChecklist } from '../../lib/viewing.js';
 import { api, loadAll, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
+import CalendarDays, { entryStyle } from '../components/CalendarDays.jsx';
+import CalendarSync from '../components/CalendarSync.jsx';
 import AgentReply from '../components/AgentReply.jsx';
 import ViewingChecklist, { RepairEstimate } from '../components/ViewingChecklist.jsx';
 import { ErrorNotice, Loading, PageHeader, RequireServer } from '../components.jsx';
@@ -21,10 +23,19 @@ const STATUS_TONE = {
   completed: 'success',
   cancelled: 'neutral',
 };
-const CALENDAR_OPTIONS = [
-  { value: 'work', label: 'Work calendar' },
-  { value: 'personal', label: 'Personal calendar' },
-];
+const VIEWS = [{ value: 'month', label: 'Month' }, { value: 'week', label: 'Week' }, { value: 'day', label: 'Day' }];
+const UPCOMING = 10;
+// An event belongs to an owner. Work or personal follows from what kind of owner it is.
+const ownerOptions = (entities) => [{ value: '', label: 'No owner' }, ...entities.map((e) => ({ value: e.id, label: e.name }))];
+const targetOf = (entity) => (['ltd_company', 'llp', 'partnership'].includes(entity?.kind) ? 'work' : 'personal');
+
+/** The words above a week or a day. */
+function periodTitle(days) {
+  const f = (iso, o) => new Date(`${iso}T12:00:00Z`).toLocaleDateString('en-GB', { timeZone: 'UTC', ...o });
+  if (days.length === 1) return f(days[0], { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' });
+  const [a, b] = [days[0], days.at(-1)];
+  return `${f(a, { day: 'numeric', ...(a.slice(0, 7) === b.slice(0, 7) ? {} : { month: 'short' }) })} to ${f(b, { day: 'numeric', month: 'short', year: 'numeric' })}`;
+}
 
 function monthGrid(ym) {
   const [y, m] = ym.split('-').map(Number);
@@ -61,19 +72,19 @@ function formatMonthTitle(ym) {
   });
 }
 
-function ScheduleModal({ initialType, emailId, dateIso, contacts, companies, properties, outboundEnabled, onClose, onCreated }) {
+function ScheduleModal({ initialType, emailId, dateIso, startTime, entities, contacts, companies, properties, outboundEnabled, onClose, onCreated }) {
   const { deals, mergeDeals } = useStore();
   const [eventType, setEventType] = useState(initialType || 'viewing');
   const [mode, setMode] = useState(deals.length ? 'existing' : 'custom');
   const [dealId, setDealId] = useState(deals[0]?.id || '');
   const [propertyId, setPropertyId] = useState('');
-  const [calendarTarget, setCalendarTarget] = useState(() => {
+  const [entityId, setEntityId] = useState(() => {
     const d = deals[0];
     const prop = d?.propertyId ? properties.find((p) => p.id === d.propertyId) : null;
-    return prop?.calendar_target === 'personal' ? 'personal' : 'work';
+    return prop?.entity_id || (entities.length === 1 ? entities[0].id : '');
   });
   const [date, setDate] = useState(dateIso || new Date().toISOString().slice(0, 10));
-  const [time, setTime] = useState('10:00');
+  const [time, setTime] = useState(startTime || '10:00');
   const [endTime, setEndTime] = useState('');
   const [title, setTitle] = useState('');
   const [address, setAddress] = useState('');
@@ -92,9 +103,7 @@ function ScheduleModal({ initialType, emailId, dateIso, contacts, companies, pro
   const handlePropertyChange = (nextPropId) => {
     setPropertyId(nextPropId);
     const prop = properties.find((p) => p.id === nextPropId);
-    if (prop?.calendar_target === 'personal' || prop?.calendar_target === 'work') {
-      setCalendarTarget(prop.calendar_target);
-    }
+    if (prop?.entity_id) setEntityId(prop.entity_id);
   };
 
   const handleDealChange = (nextDealId) => {
@@ -191,7 +200,8 @@ function ScheduleModal({ initialType, emailId, dateIso, contacts, companies, pro
         deal_id: targetDealId,
         property_id: targetPropertyId,
         event_type: eventType,
-        calendar_target: calendarTarget,
+        entity_id: entityId || null,
+        calendar_target: entityId ? targetOf(entities.find((e) => e.id === entityId)) : null,
         title: vTitle,
         address: vAddress || null,
         postcode: vPostcode || null,
@@ -228,10 +238,10 @@ function ScheduleModal({ initialType, emailId, dateIso, contacts, companies, pro
             ]}
           />
           <Select
-            aria-label="Calendar target"
-            value={calendarTarget}
-            onChange={setCalendarTarget}
-            options={CALENDAR_OPTIONS}
+            aria-label="Whose calendar"
+            value={entityId}
+            onChange={setEntityId}
+            options={ownerOptions(entities)}
             className="min-w-[170px]"
           />
         </div>
@@ -289,7 +299,7 @@ function ScheduleModal({ initialType, emailId, dateIso, contacts, companies, pro
               className="sm:col-span-2"
             />
             <Select
-              label="Property (optional — sets default calendar)"
+              label="Property (optional)"
               value={propertyId}
               onChange={handlePropertyChange}
               options={[{ value: '', label: 'None' }, ...properties.map((p) => ({ value: p.id, label: [p.name, p.postcode].filter(Boolean).join(' · ') }))]}
@@ -340,13 +350,14 @@ function ScheduleModal({ initialType, emailId, dateIso, contacts, companies, pro
   );
 }
 
-function ViewingDetailModal({ viewing, contacts, companies, projects, outboundEnabled, onClose, onUpdated, onDeleted }) {
+function ViewingDetailModal({ viewing, entities, contacts, companies, projects, outboundEnabled, onClose, onUpdated, onDeleted }) {
   const { deals, settings, updateDeal } = useStore();
   const session = useSession();
   const list = viewingChecklist(settings);
   const linkedDeal = deals.find((d) => d.id === viewing.deal_id);
   const isEvent = viewing.event_type === 'event';
-  const isIcal = String(viewing.source || '').startsWith('ical:');
+  const synced = isSynced(viewing);
+  const googleLink = viewing.custom?.google?.link;
 
   const initialAnswers = useMemo(() => {
     const vAns = viewing.checklist?.answers || (viewing.checklist && !viewing.checklist.answers ? viewing.checklist : {}) || {};
@@ -358,7 +369,7 @@ function ViewingDetailModal({ viewing, contacts, companies, projects, outboundEn
   const [answers, setAnswers] = useState(initialAnswers);
   const [notes, setNotes] = useState(viewing.notes ?? linkedDeal?.viewing?.notes ?? '');
   const [status, setStatus] = useState(viewing.status || 'scheduled');
-  const [calendarTarget, setCalendarTarget] = useState(viewing.calendar_target || 'work');
+  const [entityId, setEntityId] = useState(viewing.entity_id || '');
   const [contactId, setContactId] = useState(viewing.contact_id || '');
   const [companyId, setCompanyId] = useState(viewing.company_id || '');
   const [saving, setSaving] = useState(false);
@@ -399,7 +410,7 @@ function ViewingDetailModal({ viewing, contacts, companies, projects, outboundEn
           },
         });
       }
-      if (outboundEnabled && !isIcal) {
+      if (outboundEnabled && !synced) {
         api.post('/api/calendar/sync-outbound', {}).catch(() => {});
       }
       onUpdated(updated);
@@ -464,7 +475,7 @@ function ViewingDetailModal({ viewing, contacts, companies, projects, outboundEn
   const removeViewing = async () => {
     if (!(await confirmDialog({
       title: isEvent ? 'Delete event' : 'Delete viewing',
-      message: `Delete ${isEvent ? 'event' : 'viewing'} "${viewing.title}"?`,
+      message: `Delete ${isEvent ? 'event' : 'viewing'} "${viewing.title}"?${synced ? ' It stays in Google, and will not come back here.' : ''}`,
       confirmLabel: 'Delete',
       cancelLabel: 'Cancel',
       danger: true,
@@ -472,7 +483,7 @@ function ViewingDetailModal({ viewing, contacts, companies, projects, outboundEn
     setSaving(true);
     try {
       await api.del(`/api/viewings/${viewing.id}`);
-      if (outboundEnabled && !isIcal) {
+      if (outboundEnabled && !synced) {
         api.post('/api/calendar/sync-outbound', {}).catch(() => {});
       }
       onDeleted(viewing.id);
@@ -509,10 +520,8 @@ function ViewingDetailModal({ viewing, contacts, companies, projects, outboundEn
           <div>
             <div className="flex flex-wrap items-center gap-1.5">
               <Tag tone={isEvent ? 'info' : 'accent'}>{isEvent ? 'Event' : 'Viewing'}</Tag>
-              {viewing.calendar_target && (
-                <Tag tone="neutral" className="capitalize">{viewing.calendar_target}</Tag>
-              )}
-              {isIcal && <Tag tone="purple">Synced iCal</Tag>}
+              {entityId && <Tag tone="neutral">{entities.find((e) => e.id === entityId)?.name}</Tag>}
+              {synced && <Tag tone="purple">From Google</Tag>}
             </div>
             <div className="mt-1 font-medium text-ink">
               {new Date(viewing.scheduled_for).toLocaleString('en-GB', {
@@ -520,16 +529,18 @@ function ViewingDetailModal({ viewing, contacts, companies, projects, outboundEn
                 day: 'numeric',
                 month: 'short',
                 year: 'numeric',
-                hour: '2-digit',
-                minute: '2-digit',
+                ...(viewing.all_day ? {} : { hour: '2-digit', minute: '2-digit' }),
               })}
-              {viewing.end_at && ` – ${new Date(viewing.end_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`}
+              {viewing.all_day ? entryDays(viewing).length > 1 && ` to ${new Date(viewing.end_at).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })}`
+                : viewing.end_at && ` – ${new Date(viewing.end_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`}
+              {viewing.all_day && <span className="font-normal text-muted"> · All day</span>}
             </div>
             {(viewing.address || viewing.postcode) && (
               <div className="text-xs text-muted">{[viewing.address, viewing.postcode].filter(Boolean).join(' · ')}</div>
             )}
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            {googleLink && <Button size="sm" href={googleLink} target="_blank" rel="noreferrer">Open in Google</Button>}
             {viewing.deal_id && <Button size="sm" href={`#/deal/${viewing.deal_id}`}>Open deal</Button>}
             {viewing.property_id && <Button size="sm" href={`#/property/${viewing.property_id}`}>Open property</Button>}
             {mapAddress && <Button size="sm" href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(mapAddress)}`} target="_blank" rel="noreferrer">Maps</Button>}
@@ -553,13 +564,14 @@ function ViewingDetailModal({ viewing, contacts, companies, projects, outboundEn
             ]}
           />
           <Select
-            label="Calendar"
-            value={calendarTarget}
-            onChange={(nextTarget) => {
-              setCalendarTarget(nextTarget);
-              syncToServerAndDeal({ calendar_target: nextTarget });
+            label="Owner"
+            disabled={synced}
+            value={entityId}
+            onChange={(next) => {
+              setEntityId(next);
+              syncToServerAndDeal({ entity_id: next || null, calendar_target: next ? targetOf(entities.find((e) => e.id === next)) : null });
             }}
-            options={CALENDAR_OPTIONS}
+            options={ownerOptions(entities)}
           />
           <Select
             label="Contact"
@@ -686,154 +698,15 @@ function ViewingDetailModal({ viewing, contacts, companies, projects, outboundEn
   );
 }
 
-function CalendarSyncModal({ settings, onClose, onSynced }) {
-  const inbound = settings?.calendar_inbound_sync || {};
-  const outbound = settings?.calendar_sync || {};
-  const [enabled, setEnabled] = useState(Boolean(inbound.enabled));
-  const [personalUrl, setPersonalUrl] = useState(inbound.personalCalendarUrl || '');
-  const [workUrl, setWorkUrl] = useState(inbound.workCalendarUrl || '');
-  const [saving, setSaving] = useState(false);
-  const [syncing, setSyncing] = useState(false);
-  const [pushing, setPushing] = useState(false);
-  const [statusMsg, setStatusMsg] = useState(null);
-  const [error, setError] = useState(null);
-
-  const saveConfig = async (overrideEnabled = enabled) => {
-    const value = {
-      ...inbound,
-      enabled: Boolean(overrideEnabled),
-      personalCalendarUrl: personalUrl.trim(),
-      workCalendarUrl: workUrl.trim(),
-    };
-    await api.put('/api/config/settings/calendar_inbound_sync', { value });
-    return value;
-  };
-
-  const handleSave = async () => {
-    setSaving(true);
-    setError(null);
-    setStatusMsg(null);
-    try {
-      await saveConfig();
-      setStatusMsg('Inbound calendar sync settings saved.');
-      onSynced();
-    } catch (e) {
-      setError(e);
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const handleSyncInbound = async () => {
-    setSyncing(true);
-    setError(null);
-    setStatusMsg(null);
-    try {
-      const nextEnabled = enabled || Boolean(personalUrl.trim() || workUrl.trim());
-      if (nextEnabled && !enabled) setEnabled(true);
-      await saveConfig(nextEnabled);
-      const res = await api.post('/api/calendar/sync-inbound', {});
-      if (res?.skipped === 'disabled') {
-        setStatusMsg('Inbound sync is disabled. Enable it above and try again.');
-      } else {
-        setStatusMsg(`Synced ${res?.synced || 0} event${res?.synced === 1 ? '' : 's'} (Personal: ${res?.personal || 0}, Work: ${res?.work || 0}).`);
-      }
-      onSynced();
-    } catch (e) {
-      setError(e);
-    } finally {
-      setSyncing(false);
-    }
-  };
-
-  const handlePushOutbound = async () => {
-    setPushing(true);
-    setError(null);
-    setStatusMsg(null);
-    try {
-      const res = await api.post('/api/calendar/sync-outbound', {});
-      if (res?.skipped) {
-        setStatusMsg(res.reason || 'Outbound sync is disabled in Settings › Calendar.');
-      } else {
-        setStatusMsg(`Pushed ${res?.viewings || 0} viewings/events and ${res?.tasks || 0} tasks (HTTP ${res?.status || 200}).`);
-      }
-    } catch (e) {
-      setError(e);
-    } finally {
-      setPushing(false);
-    }
-  };
-
-  return (
-    <Modal
-      open
-      wide
-      title="Calendar sync settings"
-      onClose={onClose}
-      footer={
-        <>
-          <Button onClick={onClose}>Close</Button>
-          <Button onClick={handleSave} disabled={saving || syncing}>
-            {saving ? 'Saving…' : 'Save settings'}
-          </Button>
-          <Button variant="primary" onClick={handleSyncInbound} disabled={saving || syncing}>
-            {syncing ? 'Syncing…' : 'Sync calendars now'}
-          </Button>
-        </>
-      }
-    >
-      <div className="space-y-4">
-        <ErrorNotice error={error} />
-        {statusMsg && <Notice tone="success">{statusMsg}</Notice>}
-
-        <div className="space-y-3 rounded-lg border border-line bg-paper/50 p-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <Heading info="Brings upcoming events from your personal and work calendars (iCal/ICS links) into NectarOS.">Calendar feeds to import</Heading>
-            </div>
-            <Toggle label="Enabled" checked={enabled} onChange={setEnabled} />
-          </div>
-          <TextInput
-            label="Personal calendar iCal / ICS URL"
-            placeholder="https://calendar.google.com/calendar/ical/.../basic.ics"
-            value={personalUrl}
-            onChange={setPersonalUrl}
-          />
-          <TextInput
-            label="Work calendar iCal / ICS URL"
-            placeholder="https://outlook.office365.com/owa/calendar/.../reachcalendar.ics"
-            value={workUrl}
-            onChange={setWorkUrl}
-          />
-        </div>
-
-        <div className="panel-inset flex flex-wrap items-center justify-between gap-2 p-3">
-          <div>
-            <div className="flex items-center gap-2 text-sm font-semibold text-ink">
-              <span>Outbound webhook sync</span>
-              <Tag tone={outbound.enabled ? 'success' : 'neutral'}>{outbound.enabled ? 'Enabled' : 'Off'}</Tag>
-            </div>
-            <p className="mt-0.5 text-xs text-muted">
-              {outbound.webhookUrl ? `Target: ${outbound.webhookUrl}` : 'Configure outbound n8n webhook in Settings › Calendar.'}
-            </p>
-          </div>
-          <div className="flex items-center gap-2">
-            <a href="#/settings/calendar" onClick={onClose} className="text-xs font-medium text-brand hover:underline">
-              Settings
-            </a>
-            <Button size="sm" disabled={pushing || !outbound.enabled} onClick={handlePushOutbound}>
-              {pushing ? 'Pushing…' : 'Push outbound'}
-            </Button>
-          </div>
-        </div>
-      </div>
-    </Modal>
-  );
-}
-
 function CalendarView({ initialId = null }) {
   const session = useSession();
-  const [month, setMonth] = useState(() => calendarDay(Date.now()).slice(0, 7));
+  const [view, setView] = useKept('calendar:view', 'month');
+  const [focus, setFocus] = useState(() => calendarDay(Date.now())); // the date the view is about
+  const month = focus.slice(0, 7);
+  const days = useMemo(() => daysShown(view, focus), [view, focus]);
+  const move = (by) => setFocus((d) => (view === 'month' ? `${shiftMonth(d.slice(0, 7), by)}-01` : shiftDay(d, by * (view === 'week' ? 7 : 1))));
+  const [startTime, setStartTime] = useState(null);
+  const [shown, setShown] = useState(UPCOMING);
   const [eventShortcut,setEventShortcut] = useState(() => location.hash.includes('?event=1'));
   const [emailId, setEmailId] = useState(() => (eventShortcut && hashQuery().email) || null);
   const [scheduleDate, setScheduleDate] = useState(eventShortcut ? calendarDay(Date.now()) : null);
@@ -854,7 +727,7 @@ function CalendarView({ initialId = null }) {
   }, [initialId]);
 
   const data = useLoad(async () => {
-    const [viewings, contacts, companies, projects, properties, settings, tasks] = await Promise.all([
+    const [viewings, contacts, companies, projects, properties, settings, tasks, entities] = await Promise.all([
       loadAll('viewings',{sort:'scheduled_for',dir:'asc'}),
       api.get('/api/contacts', { limit: 5000, sort: 'name' }).catch(() => []),
       api.get('/api/companies', { limit: 5000, sort: 'name' }).catch(() => []),
@@ -862,17 +735,20 @@ function CalendarView({ initialId = null }) {
       api.get('/api/properties', { limit: 5000, sort: 'name' }).catch(() => []),
       api.get('/api/config/settings').catch(() => ({})),
       loadAll('tasks'),
+      api.get('/api/entities', { limit: 500, sort: 'name' }).catch(() => []),
     ]);
-    return { viewings, contacts, companies, projects, properties, settings, tasks };
+    return { viewings, contacts, companies, projects, properties, settings, tasks, entities };
   }, 'calendar-page');
 
-  const viewings = useMemo(() => calendarRows(data.data?.viewings, data.data?.tasks, data.data?.projects)
+  const viewings = useMemo(() => calendarRows(data.data?.viewings, data.data?.tasks, data.data?.projects, data.data?.properties)
     .filter(row => !hidden[row.category]), [data.data, hidden]);
   const openEntry = v => v.category === 'Tasks' ? location.hash = v.href : setActiveId(v.id);
   const contacts = data.data?.contacts || [];
   const companies = data.data?.companies || [];
   const projects = data.data?.projects || [];
   const properties = data.data?.properties || [];
+  const entities = data.data?.entities || [];
+  const ownerName = (id) => entities.find((e) => e.id === id)?.name;
   const serverSettings = data.data?.settings || {};
   const outboundEnabled = Boolean(serverSettings?.calendar_sync?.enabled);
   const activeViewing = viewings.find((v) => v.id === activeId) || null;
@@ -881,20 +757,18 @@ function CalendarView({ initialId = null }) {
   const byDate = useMemo(() => {
     const map = {};
     for (const v of viewings) {
-      const d = calendarDay(v.scheduled_for);
-      if (!d) continue;
-      if (!map[d]) map[d] = [];
-      map[d].push(v);
+      for (const d of entryDays(v)) (map[d] ||= []).push(v);
     }
     return map;
   }, [viewings]);
 
   const todayIso = calendarDay(Date.now());
+  const coming = viewings.filter((v) => entryDays(v).at(-1) >= todayIso && v.status !== 'cancelled');
 
   if (!session.isOwner) return <Notice>Only the owner can manage calendar events.</Notice>;
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3 sm:space-y-4">
       <PageHeader
         eyebrow="Workspace"
         title="Calendar"
@@ -920,19 +794,23 @@ function CalendarView({ initialId = null }) {
       <Card padded={false}>
         <div className="flex items-center justify-between gap-2 border-b border-line px-2.5 py-2 sm:px-4 sm:py-2.5">
           <div className="flex min-w-0 items-center gap-1 sm:gap-2">
-            <IconButton icon="left" label="Previous month" onClick={() => setMonth((m) => shiftMonth(m, -1))} />
+            <IconButton icon="left" label={`Previous ${view}`} onClick={() => move(-1)} />
             <Heading as="h2" className="truncate text-center sm:min-w-[160px]">
-              {formatMonthTitle(month)}
+              {view === 'month' ? formatMonthTitle(month) : periodTitle(days)}
             </Heading>
-            <IconButton icon="right" label="Next month" onClick={() => setMonth((m) => shiftMonth(m, 1))} />
+            <IconButton icon="right" label={`Next ${view}`} onClick={() => move(1)} />
           </div>
-          <Button size="sm" variant="ghost" onClick={() => setMonth(todayIso.slice(0, 7))}>
-            Today
-          </Button>
+          <div className="flex items-center gap-1 sm:gap-2">
+            <Button size="sm" variant="ghost" onClick={() => setFocus(todayIso)}>Today</Button>
+            <Segmented label="Calendar view" value={view} onChange={setView} options={VIEWS} />
+          </div>
         </div>
 
         {data.loading && !data.data ? (
           <Loading />
+        ) : view !== 'month' ? (
+          <CalendarDays days={days} rows={viewings} onOpen={openEntry} onDay={view === 'week' ? (iso) => { setFocus(iso); setView('day'); } : undefined}
+            onAdd={(iso, time) => { setStartTime(time); setScheduleDate(iso); }} />
         ) : (
           <div className="w-full overflow-hidden">
             <div className="grid grid-cols-7 border-b border-line bg-paper text-center text-2xs font-semibold uppercase tracking-wide text-muted">
@@ -991,7 +869,6 @@ function CalendarView({ initialId = null }) {
                     )}
                     <div className="hidden space-y-1 sm:block">
                       {list.map((v) => {
-                        const isEvent = v.event_type === 'event';
                         return (
                           <button
                             key={v.id}
@@ -1000,22 +877,10 @@ function CalendarView({ initialId = null }) {
                               e.stopPropagation();
                               openEntry(v);
                             }}
-                            className={cx(
-                              'block w-full truncate rounded-md border px-1.5 py-1 text-left text-xs transition',
-                              v.status === 'cancelled'
-                                ? 'border-line bg-paper text-muted line-through'
-                                : v.status === 'completed'
-                                  ? 'border-brand/30 bg-brand-soft text-brand'
-                                  : isEvent
-                                    ? 'border-sky-200 bg-sky-50/70 text-ink hover:border-brand'
-                                    : 'border-line bg-surface text-ink hover:border-brand',
-                            )}
+                            className={cx('block w-full truncate px-1.5 py-1', entryStyle(v))}
                           >
                             {v.project && <span className="block truncate text-2xs text-muted">{v.project}</span>}
-                            <span className="font-semibold tabular-nums">
-                              {v.category==='Tasks' ? 'Due' : new Date(v.scheduled_for).toLocaleTimeString('en-GB', { timeZone:'Europe/London',hour: '2-digit', minute: '2-digit' })}
-                            </span>{' '}
-                            {v.calendar_target === 'personal' && <span className="text-2xs font-semibold text-indigo-700">[P] </span>}
+                            {!v.all_day && <><span className="font-semibold tabular-nums">{v.category === 'Tasks' ? 'Due' : calendarTime(v.scheduled_for)}</span>{' '}</>}
                             {v.title}
                           </button>
                         );
@@ -1033,7 +898,7 @@ function CalendarView({ initialId = null }) {
         <Card collapsed={!upcoming} onHeaderClick={(e) => { if (!e.target.closest('button')) setUpcoming((v) => !v); }}
           title={<button type="button" aria-expanded={upcoming} className="flex w-full items-center gap-2 text-left" onClick={() => setUpcoming((v) => !v)}><Caret open={upcoming} />Upcoming calendar items</button>}>
           {upcoming && <div className="divide-y divide-line">
-            {viewings.filter(v=>calendarDay(v.scheduled_for)>=todayIso).slice(0, 15).map((v) => {
+            {coming.slice(0, shown).map((v) => {
               const isEvent = v.event_type === 'event';
               return (
                 <div
@@ -1046,15 +911,13 @@ function CalendarView({ initialId = null }) {
                       <TextButton onClick={() => openEntry(v)} className="text-left">{v.title}</TextButton>
                     </span>
                     <Tag tone={isEvent ? 'info' : 'accent'}>{v.category === 'Tasks' ? 'Task' : isEvent ? 'Event' : 'Viewing'}</Tag>
-                    {v.calendar_target && (
-                      <Tag tone="neutral" className="capitalize">{v.calendar_target}</Tag>
-                    )}
+                    {ownerName(v.entity_id) && <Tag tone="neutral">{ownerName(v.entity_id)}</Tag>}
                   </div>
                   <div className="flex items-center gap-2 text-xs text-muted">
                     <span>
                       {new Date(v.scheduled_for).toLocaleString('en-GB', {
                         day: 'numeric', month:'short',timeZone:'Europe/London',
-                        ...(v.category==='Tasks'?{}:{hour:'2-digit',minute:'2-digit'}),
+                        ...(v.category==='Tasks' || v.all_day ? {}:{hour:'2-digit',minute:'2-digit'}),
                       })}
                     </span>
                     <Tag tone={STATUS_TONE[v.status] || 'neutral'}>{v.status}</Tag>
@@ -1062,6 +925,8 @@ function CalendarView({ initialId = null }) {
                 </div>
               );
             })}
+            {coming.length > shown && <div className="pt-2"><TextButton onClick={() => setShown(shown + UPCOMING)}>Show more</TextButton></div>}
+            {!coming.length && <p className="text-sm text-muted">Nothing coming up.</p>}
           </div>}
         </Card>
       )}
@@ -1077,15 +942,15 @@ function CalendarView({ initialId = null }) {
       </Modal>}
       {scheduleDate && (
         <ScheduleModal
-          initialType={eventShortcut ? 'event' : 'viewing'} dateIso={scheduleDate}
+          initialType={eventShortcut ? 'event' : 'viewing'} dateIso={scheduleDate} startTime={startTime} entities={entities}
           contacts={contacts}
           companies={companies}
           properties={properties}
           outboundEnabled={outboundEnabled}
           emailId={emailId}
-          onClose={() => {setEventShortcut(false);setScheduleDate(null);setEmailId(null);}}
+          onClose={() => {setEventShortcut(false);setScheduleDate(null);setStartTime(null);setEmailId(null);}}
           onCreated={(created) => {
-            setEventShortcut(false); setScheduleDate(null); setEmailId(null);
+            setEventShortcut(false); setScheduleDate(null); setStartTime(null); setEmailId(null);
             data.reload();
             setActiveId(created.id);
           }}
@@ -1096,6 +961,7 @@ function CalendarView({ initialId = null }) {
         <ViewingDetailModal
           key={activeViewing.id}
           viewing={activeViewing}
+          entities={entities}
           contacts={contacts}
           companies={companies}
           projects={projects}
@@ -1110,7 +976,7 @@ function CalendarView({ initialId = null }) {
       )}
 
       {syncOpen && (
-        <CalendarSyncModal
+        <CalendarSync
           settings={serverSettings}
           onClose={() => setSyncOpen(false)}
           onSynced={() => data.reload()}

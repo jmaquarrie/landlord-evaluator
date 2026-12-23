@@ -5,6 +5,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { latestSettings, setting } from './settings.js';
 import { audit } from './audit.js';
 import { badRequest, HttpError } from './errors.js';
+import { askForGoogle } from './googleCalendars.js';
 import { newId } from './ids.js';
 
 const KEY = 'calendar_token';
@@ -60,7 +61,7 @@ export async function calendarEvents(db, { baseUrl = '' } = {}) {
   for (const c of await q('SELECT id, name, next_follow_up_on FROM contacts WHERE next_follow_up_on IS NOT NULL AND deleted_at IS NULL')) {
     ev.push({ uid: `followup-${c.id}`, date: c.next_follow_up_on, title: `Follow up · ${c.name}`, url: link(`/contact/${c.id}`), event_type: 'event', calendar_target: null });
   }
-  for (const v of await q("SELECT v.*, p.calendar_target AS prop_calendar_target FROM viewings v LEFT JOIN properties p ON p.id = v.property_id WHERE v.status <> 'cancelled' AND COALESCE(v.source, 'nectaros') NOT LIKE 'ical:%'")) {
+  for (const v of await q("SELECT v.*, p.calendar_target AS prop_calendar_target FROM viewings v LEFT JOIN properties p ON p.id = v.property_id WHERE v.status <> 'cancelled' AND COALESCE(v.source, 'nectaros') !~ '^(ical|google):'")) {
     const start = isoStr(v.scheduled_for);
     ev.push({
       uid: `viewing-${v.id}`,
@@ -120,13 +121,14 @@ export async function calendarSyncPayload(db, { baseUrl = '', days = 90, include
   const viewings = [];
   if (syncViewings) {
     const vRows = (await db.query(
-      `SELECT v.*, p.name AS property_name, p.calendar_target AS prop_calendar_target, c.name AS contact_name, co.name AS company_name
+      `SELECT v.*, en.name AS entity_name, p.name AS property_name, p.calendar_target AS prop_calendar_target, c.name AS contact_name, co.name AS company_name
          FROM viewings v
          LEFT JOIN properties p ON p.id = v.property_id
          LEFT JOIN contacts c ON c.id = v.contact_id
          LEFT JOIN companies co ON co.id = v.company_id
+         LEFT JOIN entities en ON en.id = v.entity_id
         WHERE ($1 OR v.status = 'scheduled')
-          AND COALESCE(v.source, 'nectaros') NOT LIKE 'ical:%'
+          AND COALESCE(v.source, 'nectaros') !~ '^(ical|google):'
           AND v.scheduled_for >= now() - interval '1 day'
           AND v.scheduled_for <= now() + ($2 || ' days')::interval
         ORDER BY v.scheduled_for ASC`,
@@ -154,6 +156,7 @@ export async function calendarSyncPayload(db, { baseUrl = '', days = 90, include
         deal_id: v.deal_id || null,
         contact_name: v.contact_name || null,
         company_name: v.company_name || null,
+        entity_name: v.entity_name || null,
         notes: v.notes || null,
         url: link(v.deal_id ? `/deal/${v.deal_id}` : v.property_id ? `/property/${v.property_id}` : '/viewings'),
       });
@@ -369,6 +372,9 @@ function normalizeFeedUrl(raw) {
 
 /** Fetch configured personal/work iCal feeds and upsert VEVENTs into viewings. */
 export async function syncInboundCalendars(db, { fetchImpl = fetch, actor = 'owner' } = {}) {
+  const google = await askForGoogle(db, { fetchImpl });
+  if (google.inUse || google.asked) return { ok: true, enabled: true, google: true, asked: google.asked, synced: 0, personal: 0, work: 0, results: [] };
+  // The two calendar links used before Google came in through n8n. They stop as soon as it does.
   const cfg = (await setting(db, 'calendar_inbound_sync')) || {};
   if (!cfg.enabled) {
     return { ok: true, enabled: false, skipped: 'disabled', synced: 0, personal: 0, work: 0, results: [] };

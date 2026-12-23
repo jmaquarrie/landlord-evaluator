@@ -297,6 +297,27 @@ describe('Google Drive storage', () => {
     await call('DELETE', `/api/attachments/file/${r.body[0].id}`);
     expect(deleted).toBe(0);
   });
+
+  it('keeps the files it can read when Google refuses one, and waits for a slow grant (F-435)', async () => {
+    let asked = 0;
+    on((u) => u.startsWith('https://www.googleapis.com/drive/v3/files/slowgrant123?fields='), () => (asked++ ? json({ id: 'slowgrant123', name: 'Boiler.jpg', mimeType: 'application/vnd.google-apps.document' }) : json({}, 404)));
+    on((u) => u.startsWith('https://www.googleapis.com/drive/v3/files/refused12345?fields='), () => json({}, 404));
+    const url = `/api/attachments/entity/${entityId}/drive`;
+    const r = await call('POST', url, { files: [{ id: 'refused12345', name: 'Meter.jpg' }, { id: 'slowgrant123', name: 'Boiler.jpg' }] });
+    expect(r.status).toBe(400);
+    expect(r.body.error).toMatch(/^1 attached\. Meter\.jpg could not be attached\./);
+    expect((await call('GET', `/api/attachments/entity/${entityId}`)).body.map((a) => a.filename)).toContain('Boiler.jpg');
+  });
+
+  it('gives the picker the project the sign-in belongs to, whatever was typed (F-435)', async () => {
+    const { driveConfig, createStorage } = await import('../src/domain/storage.js');
+    const env = { ...ENV, GDRIVE_CLIENT_ID: '123456789012-abc.apps.googleusercontent.com' };
+    expect(driveConfig(env).project).toBe('123456789012');
+    expect(await createStorage({ db, dir: '/tmp', env, fetchImpl: async () => json({ access_token: 'x', expires_in: 3600 }) }).pickerConfig()).toMatchObject({ appId: '123456789012', previews: false });
+    const wide = await createStorage({ db, dir: '/tmp', env }).connectUrl({ previews: true });
+    expect(new URL(wide).searchParams.get('scope')).toContain('drive.readonly');
+    expect(new URL(await createStorage({ db, dir: '/tmp', env }).connectUrl()).searchParams.get('scope')).toBe('https://www.googleapis.com/auth/drive.file');
+  });
 });
 
 describe('sign-in links and approval webhooks', () => {

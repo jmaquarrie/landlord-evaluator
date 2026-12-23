@@ -1,5 +1,5 @@
-// Settings > Email: one page for the owner's email accounts, what counts as property mail
-// (rules first, then optional AI triage), replies, and the optional Hermes mailbox job.
+// Settings > Email: one page for the owner's email accounts, what counts as urgent mail,
+// who to keep and ignore (rules first, then optional AI triage), replies, and the optional Hermes mailbox job.
 // Server: emailSettings() / emailAccounts() in server/src/domain/email.js, AI triage in
 // server/src/domain/emailTriage.js. n8n template: connectors/hermes-workshop/n8n-email-ingest.json.
 import { useEffect, useMemo, useState } from 'react';
@@ -97,7 +97,8 @@ export default function EmailSettingsSection() {
       <ErrorNotice error={error} />
       {dirty && <div className="flex items-center justify-between text-sm">Unsaved email settings<Button variant="primary" disabled={saving} onClick={()=>save()}>Save changes</Button></div>}
       <AccountsCard form={form} set={set} saveAccounts={accounts=>{set({accounts});save(accounts);}} canEdit={canEdit && !saving} lastEmail={lastEmail} properties={properties} />
-      <RulesCard form={form} set={set} canEdit={canEdit} types={lists.data?.email_domain_types || ['Letting agent', 'Tenant', 'Other']} />
+      <UrgentCard form={form} set={set} canEdit={canEdit} types={lists.data?.email_domain_types || ['Letting agent', 'Tenant', 'Other']} />
+      <RulesCard form={form} set={set} canEdit={canEdit} />
       {form.aiTriage && <SkippedCard onFollow={(address) => set({ contacts: [...new Set([...form.contacts, address])] })} />}
       <RepliesCard form={form} set={set} canEdit={canEdit} />
       {canEdit && <SendingCard form={form} set={set} saved={JSON.parse(saved)} />}
@@ -222,34 +223,14 @@ function ConnectGuide() {
   );
 }
 
-function RulesCard({ form, set, canEdit, types }) {
-  const contactsLoad = useLoad(() => api.get('/api/contacts', { sort: 'name', limit: 5000 }).catch(() => []), 'email-contacts-list');
-  const contactEmails = useMemo(() => [...new Set((contactsLoad.data || []).map(emailOf).filter((e) => ADDRESS.test(e)))], [contactsLoad.data]);
-  const [newContact, setNewContact] = useState('');
-  const [ignoreText, setIgnoreText] = useState((form.ignoreDomains || []).join(', '));
+/** Domains whose mail always needs attention (F-416). n8n brings the mail in; this says what to look at first. */
+function UrgentCard({ form, set, canEdit, types }) {
   const setRow = (i, patch) => set({ domains: form.domains.map((r, j) => (j === i ? { ...r, ...patch } : r)) });
-  const addContact = (e) => {
-    e.preventDefault();
-    const items = splitList(newContact).filter((a) => ADDRESS.test(a));
-    if (!items.length) return;
-    set({ contacts: [...new Set([...form.contacts, ...items])] });
-    setNewContact('');
-  };
   return (
-    <Card title="What counts as property mail" info="Mail that matches any rule comes in. Known properties, tenants and letting agents always count">
+    <Card title="What counts as urgent mail" info="New mail from these domains is marked as needing attention as it arrives. Emergencies, legal notices and deadlines are spotted too, whoever sends them">
       <div className="space-y-5">
-        <section className="rounded-lg border border-line p-3">
-          <Toggle label="Let AI decide for everything else" info={<>AI reads mail the rules miss, keeps what is about your property business and flags what is urgent. It uses the agent for Email scraping &amp; triage in <a className="underline" href="#/settings/ai">AI and Hermes</a>. With no agent set, unmatched mail is skipped.</>}
-            checked={form.aiTriage === true} onChange={(aiTriage) => canEdit && set({ aiTriage })} />
-          {form.aiTriage && (
-            <TextArea className="mt-3" rows={3} label="Tell the AI what else counts (optional)" disabled={!canEdit}
-              placeholder="I also run a short-let at the coast. Mail from my accountant and my broker counts. Ignore my football club."
-              value={form.triageNotes || ''} onChange={(triageNotes) => set({ triageNotes })} />
-          )}
-        </section>
-
         <section>
-          <Heading info="All mail from these domains and their subdomains. The type labels the email, and the sender if you add them to Contacts." className="mb-1.5">Domains</Heading>
+          <Heading info="Covers their subdomains too. The type labels the email, and the sender if you add them to Contacts." className="mb-1.5">Domains</Heading>
           <ul className="space-y-2">
             {form.domains.map((r, i) => (
               <li key={i} className="rounded-lg border border-line p-2.5">
@@ -269,8 +250,37 @@ function RulesCard({ form, set, canEdit, types }) {
           {canEdit && <Button className="mt-2" size="sm" onClick={() => set({ domains: [...form.domains, { domain: '', type: types[0] }] })}>Add domain</Button>}
         </section>
 
+        <section className="rounded-lg border border-line p-3">
+          <Toggle label="Let AI spot urgent mail from everyone else" info={<>AI reads each email and flags what needs you. For accounts that don&apos;t import every email it also decides what is about your property business. It uses the agent for Email scraping &amp; triage in <a className="underline" href="#/settings/ai">AI and Hermes</a>. With no agent set, key words such as leak or court are used instead.</>}
+            checked={form.aiTriage === true} onChange={(aiTriage) => canEdit && set({ aiTriage })} />
+          {form.aiTriage && (
+            <TextArea className="mt-3" rows={3} label="Tell the AI what matters to you (optional)" disabled={!canEdit}
+              placeholder="I also run a short-let at the coast. Mail from my accountant and my broker counts. Ignore my football club."
+              value={form.triageNotes || ''} onChange={(triageNotes) => set({ triageNotes })} />
+          )}
+        </section>
+      </div>
+    </Card>
+  );
+}
+
+function RulesCard({ form, set, canEdit }) {
+  const contactsLoad = useLoad(() => api.get('/api/contacts', { sort: 'name', limit: 5000 }).catch(() => []), 'email-contacts-list');
+  const contactEmails = useMemo(() => [...new Set((contactsLoad.data || []).map(emailOf).filter((e) => ADDRESS.test(e)))], [contactsLoad.data]);
+  const [newContact, setNewContact] = useState('');
+  const [ignoreText, setIgnoreText] = useState((form.ignoreDomains || []).join(', '));
+  const addContact = (e) => {
+    e.preventDefault();
+    const items = splitList(newContact).filter((a) => ADDRESS.test(a));
+    if (!items.length) return;
+    set({ contacts: [...new Set([...form.contacts, ...items])] });
+    setNewContact('');
+  };
+  return (
+    <Card title="Who to keep and who to ignore" info="Accounts set to Import every email bring in everything except the ignored ones. For the others, only mail that matches a rule here, a domain above, or a property, tenant or letting agent comes in">
+      <div className="space-y-5">
         <section>
-          <Heading info="Single addresses, without their whole domain." className="mb-1.5">People</Heading>
+          <Heading info="Single addresses, without their whole domain." className="mb-1.5">People to follow</Heading>
           {form.contacts.length > 0 && (
             <div className="mb-2 flex flex-wrap gap-1.5">
               {form.contacts.map((email) => (

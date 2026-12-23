@@ -24,7 +24,7 @@ export function safetyScore(validation) {
   return Math.max(50, 100 - (validation?.errors?.length || 0) * 20 - (validation?.warnings?.length || 0) * 10);
 }
 
-/** The guards that apply to this recipe: [{ label, detail }]. Only what its steps can do is listed. */
+/** The guards that apply to this recipe: [{ label, value, detail, icon, look? }]. Only what its steps can do is listed. `look` is worth a second look. */
 export function recipeGuards(recipe, { settings = {}, limits = recipe?.limits } = {}) {
   const steps = recipe?.steps || [];
   const has = (type) => steps.some((s) => typeOf(s) === type);
@@ -35,15 +35,17 @@ export function recipeGuards(recipe, { settings = {}, limits = recipe?.limits } 
   const cap = [limits?.maxCallsPerRun ?? 5, settings.defaultMaxCallsPerRun].filter((n) => Number(n) > 0);
   const minutes = [limits?.maxCallMinutes ?? 8, settings.defaultMaxCallMinutes].filter((n) => Number(n) > 0);
   const spend = Number(limits?.maxSpendGBP || 0);
+  const hours = callHoursText(settings, limits);
+  const days = limits?.expiresAfterDays ?? 14;
   return [
-    { label: 'Your approval', detail: approvals ? `Stops at ${approvals} step${approvals === 1 ? '' : 's'} until you say yes.` : 'No approval step. It runs through without asking you.' },
-    { label: 'Time to stop it', detail: 'Each action waits 20 seconds first, with buttons to pause, skip or cancel.' },
-    sends && { label: 'Who it can contact', detail: 'Only the attached record, people you picked, or contacts it finds in NectarOS.' },
-    calls && { label: 'Call hours', detail: `${callHoursText(settings, limits)}${callHoursText(settings, limits) === 'Any time' ? '. The hours are off in Settings.' : ', UK time. Later calls wait for the hours to open.'}` },
-    calls && { label: 'Call limits', detail: `Up to ${Math.min(...cap)} call${Math.min(...cap) === 1 ? '' : 's'}, ${Math.min(...minutes)} minutes each. Do-not-call contacts are skipped.` },
-    calls && { label: 'What the caller says', detail: 'It says it is an AI and may be recording. It never takes or gives card or bank details.' },
-    { label: 'Money', detail: `${spend > 0 ? `Up to £${spend}.` : 'No spending.'} ${limits?.mayCommit ? 'It may agree a booking once you approve.' : 'It cannot agree a price or booking.'}` },
-    { label: 'Stops by itself', detail: `After ${limits?.expiresAfterDays ?? 14} days, or at once if you pause all automations.` },
+    { label: 'Your approval', icon: 'check', look: sends && !approvals, value: approvals ? `Asked ${approvals === 1 ? 'once' : `${approvals} times`}` : 'Not asked', detail: approvals ? `Stops at ${approvals} step${approvals === 1 ? '' : 's'} until you say yes.` : 'No approval step. It runs through without asking you.' },
+    { label: 'Time to stop it', icon: 'clock', value: '20 seconds', detail: 'Each action waits 20 seconds first, with buttons to pause, skip or cancel.' },
+    sends && { label: 'Who it can contact', icon: 'people', value: 'People you picked', detail: 'Only the attached record, people you picked, or contacts it finds in NectarOS.' },
+    calls && { label: 'Call hours', icon: 'calendar', look: hours === 'Any time', value: hours.split(', and within')[0], detail: `${hours}${hours === 'Any time' ? '. The hours are off in Settings.' : ', UK time. Later calls wait for the hours to open.'}` },
+    calls && { label: 'Call limits', icon: 'phone', value: `${Math.min(...cap)} × ${Math.min(...minutes)} min`, detail: `Up to ${Math.min(...cap)} call${Math.min(...cap) === 1 ? '' : 's'}, ${Math.min(...minutes)} minutes each. Do-not-call contacts are skipped.` },
+    calls && { label: 'What the caller says', icon: 'ai', value: 'Says it is an AI', detail: 'It says it is an AI and may be recording. It never takes or gives card or bank details.' },
+    { label: 'Money', icon: 'money', value: spend > 0 ? `Up to £${spend}` : 'None', detail: `${spend > 0 ? `Up to £${spend}.` : 'No spending.'} ${limits?.mayCommit ? 'It may agree a booking once you approve.' : 'It cannot agree a price or booking.'}` },
+    { label: 'Stops by itself', icon: 'shield', value: `After ${days} day${days === 1 ? '' : 's'}`, detail: `After ${days} day${days === 1 ? '' : 's'}, or at once if you pause all automations.` },
   ].filter(Boolean);
 }
 

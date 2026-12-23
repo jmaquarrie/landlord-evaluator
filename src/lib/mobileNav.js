@@ -5,8 +5,8 @@ export const MAX_MOBILE_NAV_ITEMS = 5;
 
 export const MOBILE_NAV_CATALOG = [
   { id: 'today', label: 'Today', mobileLabel: 'Today', href: '#/', group: 'Today' },
-  { id: 'dashboards', label: 'Dashboards', mobileLabel: 'Dashboards', href: '#/dashboards', group: 'Finance' },
-  { id: 'reports', label: 'Custom reports', mobileLabel: 'Custom', href: '#/reports', group: 'Finance' },
+  { id: 'dashboards', label: 'Dashboards', mobileLabel: 'Dashboards', href: '#/dashboards', group: 'Dashboards' },
+  { id: 'reports', label: 'Custom reports', mobileLabel: 'Custom', href: '#/reports', group: 'Dashboards' },
   { id: 'history', label: 'History', mobileLabel: 'History', href: '#/history', group: 'System', ownerOnly: true },
   { id: 'email', label: 'Email', mobileLabel: 'Inbox', href: '#/email', group: 'Inbox' },
   { id: 'calls', label: 'Calls', mobileLabel: 'Calls', href: '#/calls', group: 'Inbox', ownerOnly: true },
@@ -25,7 +25,8 @@ export const MOBILE_NAV_CATALOG = [
   { id: 'finance', label: 'Finance', mobileLabel: 'Finance', href: '#/finance', group: 'Finance' },
   { id: 'finance-transactions', label: 'Transactions', mobileLabel: 'Money', href: '#/finance/transactions', group: 'Finance' },
   { id: 'finance-reports', label: 'Finance reports', mobileLabel: 'Reports', href: '#/finance/reports', group: 'Finance' },
-  { id: 'finance-borrowing', label: 'Borrowing and insurance', mobileLabel: 'Borrowing', href: '#/finance/borrowing', group: 'Finance' },
+  { id: 'finance-borrowing', label: 'Borrowing', mobileLabel: 'Borrowing', href: '#/finance/borrowing', group: 'Finance' },
+  { id: 'finance-insurance', label: 'Insurance', mobileLabel: 'Insurance', href: '#/finance/insurance', group: 'Finance' },
   { id: 'finance-suppliers', label: 'Agents and invoices', mobileLabel: 'Agents', href: '#/finance/suppliers', group: 'Finance' },
   { id: 'growth', label: 'Capital and growth', mobileLabel: 'Growth', href: '#/growth', group: 'Finance' },
   { id: 'chat', label: 'Chat', mobileLabel: 'Chat', href: '#/chat', group: 'Ask' },

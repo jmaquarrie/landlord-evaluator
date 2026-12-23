@@ -10,7 +10,7 @@ import { Button, Card, NumberInput, Segmented, Select, Tag, TextInput, Toggle, I
 function Section({ title, info, children }) {
   return (
     <Card title={title} info={info}>
-      <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-3">{children}</div>
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3">{children}</div>
     </Card>
   );
 }

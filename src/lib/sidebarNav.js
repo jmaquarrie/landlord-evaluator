@@ -87,6 +87,17 @@ function sortByOrder(list, getKey, order) {
   });
 }
 
+/** A page that joined the menu since it was arranged goes after the one it follows by default, not at the end. */
+function placeNew(sorted, base, order) {
+  if (!order?.length) return sorted;
+  const out = sorted.filter((e) => order.includes(e.key));
+  base.forEach((entry, i) => {
+    if (order.includes(entry.key)) return;
+    out.splice(i ? out.indexOf(base[i - 1]) + 1 : 0, 0, entry);
+  });
+  return out;
+}
+
 /**
  * Resolve sidebar entries for the Editor modal (includes hidden items with `hidden: true`)
  * preserving any newly added default items not yet in saved `order`.
@@ -95,7 +106,7 @@ export function resolveEditableSidebarEntries(groups, byId, sidebarNav, canNavig
   const prefs = currentLayout(sanitizeSidebarNav(sidebarNav), groups);
   const hiddenSet = new Set(prefs?.hidden || []);
   const base = buildDefaultEntries(groups, byId, canNavigate);
-  const ordered = sortByOrder(base, (e) => e.key, prefs?.order);
+  const ordered = placeNew(sortByOrder(base, (e) => e.key, prefs?.order), base, prefs?.order);
   return ordered.map((entry) => {
     if (entry.kind === 'item') {
       return { ...entry, hidden: hiddenSet.has(entry.id) };

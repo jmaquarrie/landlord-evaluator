@@ -1,6 +1,6 @@
 // File storage: local disk, optionally copied to Google Drive (owner only, except the callback).
 //   GET    /api/storage/status
-//   POST   /api/storage/gdrive/connect            -> { url } Google sign-in
+//   POST   /api/storage/gdrive/connect            { previews? } -> { url } Google sign-in
 //   GET    /api/storage/gdrive/callback           Google returns here; redirects to Settings
 //   POST   /api/storage/gdrive/push               copy files not yet in Drive; drop local copies if set (n8n nightly)
 //   DELETE /api/storage/gdrive                    forget the Drive sign-in (files stay in Drive)
@@ -14,7 +14,7 @@ import { accessOf, actorOf } from './records.js';
 export default async function storageRoutes(app, { storage }) {
   const owner = (req) => requireOwner(accessOf(req));
   app.get('/api/storage/status', async (req) => { owner(req); return storage.status(); });
-  app.post('/api/storage/gdrive/connect', async (req) => { owner(req); return { url: await storage.connectUrl() }; });
+  app.post('/api/storage/gdrive/connect', async (req) => { owner(req); return { url: await storage.connectUrl({ previews: req.body?.previews === true }) }; });
   app.get('/api/storage/gdrive/callback', async (req, reply) => {
     try {
       await storage.complete({ code: req.query.code, state: req.query.state });

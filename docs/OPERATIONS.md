@@ -225,14 +225,10 @@ directory throughout.
 
 ## Opening the n8n editor
 
-In **Settings › Workflows**, enter a trusted editor URL without credentials. The default
-is `http://localhost:5678`. The browser opens this address, so use the reachable server
-hostname when browsing from a different computer or a phone. Opening **Workflows** does
-not install n8n or start a job. It displays your existing editor for an owner. Sign in
-to n8n separately. Changes made inside the editor go straight to that instance.
-
-If the editor cannot be embedded, use **Open n8n in a new tab**. Keep n8n's own access
-controls enabled. Use HTTPS for a remote editor with a secure NectarOS installation.
+In **Settings › Workflows**, enter the address of your n8n editor, without credentials. The default
+is `https://192.168.1.152:5678/`. **Workflows** in the menu opens it in a new tab, for an owner. The
+browser opens this address, so use one that this computer or phone can reach. It does not install n8n
+or start a job, and you sign in to n8n separately.
 
 ## Google Drive and the document library
 
@@ -244,6 +240,15 @@ console. Enter the numeric project number and a browser API key restricted to Pi
 The owner can restore the server defaults `GDRIVE_APP_ID` and `GDRIVE_API_KEY` here. Keep the OAuth
 client secret on Debian. Never paste it into the browser key field. Protect the database, backup and
 encryption key as with Drive credentials.
+
+**"That Drive file could not be read":** Google only lets NectarOS read a picked file when the Picker is
+given the number of the same Google project as the sign-in. NectarOS now takes it from the OAuth client
+ID and tries again for a few seconds, as Google can take a moment to grant a new file.
+
+**No pictures in the Picker, only names:** the usual Drive sign-in only covers files you have picked, so
+Google has no previews to show for the rest. To see them, switch on **Show previews when choosing from
+Drive** under Settings › Google Drive and sign in again. That lets NectarOS read, not change, all your
+Drive files, and Google may warn that the app is not verified.
 
 **Files shared with NectarOS** uses [Drive file listing](https://developers.google.com/workspace/drive/api/reference/rest/v3/files/list)
 with the existing [per-file grant](https://developers.google.com/workspace/drive/api/guides/api-specific-auth).
@@ -293,6 +298,7 @@ Each person switches alerts on for their own phone or computer in **Settings ›
 - NectarOS must be opened at an `https://` address. Alerts can't be switched on over plain `http://`.
 - **iPhone and iPad** (iOS 16.4 or later): in Safari press Share, then Add to Home Screen. Open NectarOS from the new icon and switch alerts on there.
 - **Android and computers:** switch them on in the browser.
+- **Chrome on a Mac:** macOS hides Chrome's alerts unless both **Google Chrome** and **Google Chrome Helper (Alerts)** are allowed under System Settings › Notifications. Check that no Focus is on too. **Send a test** says whether the alert reached this computer, so if it did and nothing showed, look there.
 - The server needs to reach `web.push.apple.com`, `fcm.googleapis.com`, `updates.push.services.mozilla.com` or `*.notify.windows.com` on port 443, depending on the device. Nothing needs to reach the server.
 - Keep `APP_SECRET` the same. If it changes, delete the row `push:vapid` from `app_secrets` and switch alerts on again on each device.
 - `ALERT_WORKER=off` stops all alerts, for example on a test copy of the server. A restored copy would otherwise send them too.

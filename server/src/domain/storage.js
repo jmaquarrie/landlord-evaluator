@@ -3,7 +3,9 @@
 // copied into a "NectarOS" folder in the owner's Drive. If "keep a local copy" is off, the local
 // file is removed once it is safely in Drive and read, and fetched back from Drive when needed.
 //
-// Google sign-in uses the narrow `drive.file` scope: the app can only see files it created.
+// Google sign-in uses the narrow `drive.file` scope: the app can only see files it created or the
+// owner picked. Google shows no previews in its picker on that scope, so the owner can choose to also
+// allow `drive.readonly` (Settings > Google Drive). Nothing asks for it otherwise.
 // Server env: GDRIVE_CLIENT_ID, GDRIVE_CLIENT_SECRET, GDRIVE_REDIRECT_URI (…/api/storage/gdrive/callback).
 // Attaching a file that is already in Drive uses Google's file picker, which needs two more free
 // values from the same Cloud project: GDRIVE_API_KEY (an API key limited to the Picker API) and
@@ -26,6 +28,7 @@ const TOKEN = 'https://oauth2.googleapis.com/token';
 const FILES = 'https://www.googleapis.com/drive/v3/files';
 const UPLOAD = 'https://www.googleapis.com/upload/drive/v3/files';
 const SCOPE = 'https://www.googleapis.com/auth/drive.file';
+const READ_SCOPE = 'https://www.googleapis.com/auth/drive.readonly';
 const FOLDER_MIME = 'application/vnd.google-apps.folder';
 
 const clean = (value) => String(value || '').trim().replace(/^(['"])(.*)\1$/, '$2').trim();
@@ -41,6 +44,9 @@ export function driveConfig(env = process.env) {
   return {
     clientId: env.GDRIVE_CLIENT_ID, clientSecret: env.GDRIVE_CLIENT_SECRET, redirectUri: env.GDRIVE_REDIRECT_URI,
     apiKey: clean(env.GDRIVE_API_KEY), appId: clean(env.GDRIVE_APP_ID),
+    // A Google client ID starts with the number of its Cloud project. Picking a file only grants access
+    // to it when the picker is given that same number, so it is used over one typed in by hand.
+    project: /^(\d{6,})-/.exec(clean(env.GDRIVE_CLIENT_ID))?.[1] || null,
   };
 }
 
@@ -53,7 +59,7 @@ const MAX_FETCH = 60 * 1024 * 1024; // bigger files stay in Drive: reading one c
 
 const exists = async (file) => stat(file).then(() => true, () => false);
 
-export function createStorage({ db, dir, env = process.env, fetchImpl = fetch }) {
+export function createStorage({ db, dir, env = process.env, fetchImpl = fetch, pickWaits = env.VITEST ? [0] : [700, 1800] }) {
   const cfg = driveConfig(env);
   let access = null; // { token, until }
 
@@ -128,12 +134,14 @@ export function createStorage({ db, dir, env = process.env, fetchImpl = fetch })
 
   async function picker() {
     const stored = await secret('gdrive:picker');
-    const { apiKey, appId } = stored ? JSON.parse(stored) : (cfg || {});
+    const { apiKey, ...typed } = stored ? JSON.parse(stored) : (cfg || {});
+    const appId = cfg?.project || typed.appId;
     let problem = null;
     if (!apiKey || !appId) problem = 'Add a Google Picker key and the numeric Cloud project number.';
     else if (!/^\d+$/.test(appId) || /\s/.test(apiKey)) problem = 'Check the numeric project number and remove spaces from the Picker key.';
     return { apiKey, appId, problem, custom: Boolean(stored) };
   }
+  const previews = async () => !!(await secret('gdrive:previews'));
   const connected = async () => !!cfg && !!(await secret('gdrive:refresh'));
   const useDrive = async () => (await prefs()).mode === 'gdrive' && (await connected());
 
@@ -149,6 +157,7 @@ export function createStorage({ db, dir, env = process.env, fetchImpl = fetch })
       )).rows[0];
       return {
         configured: !!cfg, connected: await connected(), picker: !editor.problem, pickerIssue: editor.problem, pickerOverride: editor.custom,
+        previews: await previews(), projectKnown: !!cfg?.project,
         mode: p.mode, keepLocalCopy: p.keepLocalCopy !== false, ...counts,
       };
     },
@@ -221,14 +230,14 @@ export function createStorage({ db, dir, env = process.env, fetchImpl = fetch })
       const { apiKey, appId, problem } = await picker();
       if (problem) throw badRequest(problem);
       if (!(await connected())) throw badRequest('Connect Google Drive in Settings first');
-      return { token: await token(), apiKey, appId };
+      return { token: await token(), apiKey, appId, previews: await previews() };
     },
 
     async savePicker(body, actor) {
       if (body.useServer === true) {
         await db.query("DELETE FROM app_secrets WHERE name='gdrive:picker'");
       } else {
-        const appId = clean(body.appId);
+        const appId = cfg?.project || clean(body.appId);
         const apiKey = clean(body.apiKey);
         if (!/^\d{1,32}$/.test(appId) || !/^[A-Za-z0-9_-]{20,180}$/.test(apiKey)) {
           throw badRequest('Enter the numeric Google Cloud project number and the browser API key for the Picker API.');
@@ -266,8 +275,15 @@ export function createStorage({ db, dir, env = process.env, fetchImpl = fetch })
     /** Name, type and size of a Drive file or folder the person picked (checks the app can read it). */
     async driveFile(fileId) {
       if (!/^[\w-]{10,200}$/.test(String(fileId || ''))) throw badRequest('Not a Google Drive file id');
-      const res = await drive(`${FILES}/${encodeURIComponent(fileId)}?fields=id,name,mimeType,size,webViewLink&supportsAllDrives=true`);
-      if (res.status === 404) throw badRequest('That Drive file could not be read. Pick it again.');
+      const url = `${FILES}/${encodeURIComponent(fileId)}?fields=id,name,mimeType,size,webViewLink&supportsAllDrives=true`;
+      let res = await drive(url);
+      // The access that comes with picking a file can take a moment to reach Google's own servers.
+      for (const wait of pickWaits) {
+        if (res.status !== 404) break;
+        await new Promise((done) => { setTimeout(done, wait); });
+        res = await drive(url);
+      }
+      if (res.status === 404) throw badRequest('Google did not let NectarOS read it. In Settings › Google Drive, disconnect, connect again and pick it once more.');
       return res.json();
     },
 
@@ -330,12 +346,12 @@ export function createStorage({ db, dir, env = process.env, fetchImpl = fetch })
     },
 
     // ----- sign-in
-    async connectUrl() {
+    async connectUrl({ previews: wide = false } = {}) {
       if (!cfg) throw badRequest('Google Drive is not set up on the server (GDRIVE_CLIENT_ID, GDRIVE_CLIENT_SECRET, GDRIVE_REDIRECT_URI)');
       const state = randomBytes(24).toString('hex');
       await db.query("DELETE FROM app_secrets WHERE name LIKE 'gdrive:state:%' AND updated_at < now() - interval '1 hour'");
       await putSecret(`gdrive:state:${state}`, '1');
-      const q = new URLSearchParams({ client_id: cfg.clientId, redirect_uri: cfg.redirectUri, response_type: 'code', scope: SCOPE, access_type: 'offline', prompt: 'consent', state });
+      const q = new URLSearchParams({ client_id: cfg.clientId, redirect_uri: cfg.redirectUri, response_type: 'code', scope: wide ? `${SCOPE} ${READ_SCOPE}` : SCOPE, access_type: 'offline', prompt: 'consent', state });
       return `${AUTH}?${q}`;
     },
 
@@ -356,12 +372,15 @@ export function createStorage({ db, dir, env = process.env, fetchImpl = fetch })
       const t = await res.json();
       if (!t.refresh_token) throw badRequest('Google did not give a lasting sign-in. Remove the app at myaccount.google.com/permissions and connect again.');
       await putSecret('gdrive:refresh', t.refresh_token);
+      // What Google granted, not what was asked for: the owner can untick a box on its screen.
+      if (String(t.scope || '').split(' ').includes(READ_SCOPE)) await putSecret('gdrive:previews', '1');
+      else await db.query("DELETE FROM app_secrets WHERE name = 'gdrive:previews'");
       access = { token: t.access_token, until: Date.now() + (Number(t.expires_in) || 3600) * 1000 };
       return { connected: true };
     },
 
     async disconnect() {
-      await db.query("DELETE FROM app_secrets WHERE name IN ('gdrive:refresh', 'gdrive:folder')");
+      await db.query("DELETE FROM app_secrets WHERE name IN ('gdrive:refresh', 'gdrive:folder', 'gdrive:previews')");
       access = null;
       return { connected: false };
     },

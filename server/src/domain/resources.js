@@ -130,7 +130,7 @@ export const RESOURCES = {
   viewings: {
     scope: 'owner',
     table: 'viewings',
-    columns: ['deal_id', 'property_id', 'title', 'address', 'postcode', 'scheduled_for', 'end_at', 'event_type', 'calendar_target', 'external_event_id', 'source', 'status', 'checklist', 'notes', 'contact_id', 'company_id', 'custom'],
+    columns: ['deal_id', 'property_id', 'title', 'address', 'postcode', 'scheduled_for', 'end_at', 'event_type', 'calendar_target', 'external_event_id', 'source', 'status', 'checklist', 'notes', 'contact_id', 'company_id', 'entity_id', 'all_day', 'custom'],
     json: ['checklist', 'custom'],
     required: ['title', 'scheduled_for'],
     search: ['title', 'address', 'postcode', 'notes'],

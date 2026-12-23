@@ -4,7 +4,7 @@ import RecordRecipe from '../components/RecordRecipe.jsx';
 import { useStore } from '../../state/store.jsx';
 import { hashQuery, navigate } from '../../router.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Card, Modal, Notice, Row, Segmented, Select, Tag, TextArea, TextInput, cx, BackLink, Heading, Caret, TextBox, Toggle, Glyph } from '../../components/ui.jsx';
+import { Button, Card, Modal, Notice, Row, Segmented, Select, Tag, TextArea, TextInput, cx, BackLink, Heading, Caret, TextBox, Glyph } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 import { useSession } from '../session.jsx';
@@ -222,12 +222,16 @@ function Project({ id }) {
             <RecordRecipe type="project" record={p}>
               {canWrite && <Button onClick={() => setEditingProject(true)}>Edit project</Button>}
               {session.isOwner && repairActions(repair)}
+              {canWrite && <>
+                <Button onClick={() => showPart('hideBudget', !!p.data?.hideBudget)}>{p.data?.hideBudget ? 'Show budget' : 'Hide budget'}</Button>
+                <Button onClick={() => showPart('hideReview', !!p.data?.hideReview)}>{p.data?.hideReview ? 'Show review' : 'Hide review'}</Button>
+              </>}
             </RecordRecipe>
             {canWrite && <Button variant="primary" onClick={() => setEditingTask({ project_id: p.id, stage: prog.next?.stage || stageNames[0] || 'Tasks', work_state: 'todo' })}>Add task</Button>}
           </div>
         }
       />
-      <div className="mb-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-brand">
+      <div className="mb-3 sm:mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-brand">
         <a className="font-semibold" href={'#/tasks/'+id}>Manage tasks and subtasks</a>
         {p.deal_id && <a className="font-medium hover:underline" href={'#/deal/'+p.deal_id}>Original deal</a>}
         {p.deal_id && !p.property_id && <a href={'#/deal/'+p.deal_id+'?complete=1'} className="font-semibold underline">Record completion</a>}
@@ -237,7 +241,7 @@ function Project({ id }) {
       </div>
       {session.isOwner && <RepairNeeds {...repair} />}
       {prog.next && (
-        <Card className="mb-2.5" title={'Next · '+prog.next.name} subtitle={[prog.next.stage,prog.next.due_on && dayMonth(prog.next.due_on),contactName(prog.next.owner_contact_id)||prog.next.data?.owner].filter(Boolean).join(' · ')}>
+        <Card className="mb-3 sm:mb-4" title={'Next · '+prog.next.name} subtitle={[prog.next.stage,prog.next.due_on && dayMonth(prog.next.due_on),contactName(prog.next.owner_contact_id)||prog.next.data?.owner].filter(Boolean).join(' · ')}>
           {p.property_id && (
             <div className="flex flex-wrap gap-x-3.5 gap-y-1 text-xs font-medium text-brand">
               <a className="hover:underline" href={'#/property/'+p.property_id+'/compliance'}>Check certificates</a>
@@ -249,7 +253,7 @@ function Project({ id }) {
         </Card>
       )}
       {stageNames.length > 0 && (
-        <section className="panel mb-2.5 p-2.5">
+        <section className="panel mb-3 sm:mb-4 p-2.5">
           <ol ref={stripRef} className={cx('no-scrollbar -m-1 grid gap-2 overflow-x-auto p-1', strip.drag && 'select-none')} style={{ gridTemplateColumns: `repeat(${Math.max(stageNames.length, 1)}, minmax(92px, 1fr))` }}>
             {stageNames.map((s) => {
               const place = (strip.drag ? moveItem(stageNames, strip.drag.from, strip.drag.to) : stageNames).indexOf(s) + 1;
@@ -282,12 +286,12 @@ function Project({ id }) {
         </section>
       )}
       {prog.behind > 0 && (
-        <div className="mb-2.5"><Notice tone="warning"><strong>{prog.behind} days behind plan.</strong> {prog.late} task{prog.late > 1 ? 's are' : ' is'} past due. {monthlyCarry>0&&!p.data?.review?.refinancedOn&&<>If this extends the bridge by the same period, the original finance and holding assumptions imply {money(monthlyCarry*prog.behind/30.44)} extra.</>}</Notice></div>
+        <div className="mb-3 sm:mb-4"><Notice tone="warning"><strong>{prog.behind} days behind plan.</strong> {prog.late} task{prog.late > 1 ? 's are' : ' is'} past due. {monthlyCarry>0&&!p.data?.review?.refinancedOn&&<>If this extends the bridge by the same period, the original finance and holding assumptions imply {money(monthlyCarry*prog.behind/30.44)} extra.</>}</Notice></div>
       )}
       <ErrorNotice error={error || tasks.error} />
 
       {/* Task view switcher (List / Kanban / Calendar / Gantt) */}
-      <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+      <div className="mb-3 sm:mb-4 flex flex-wrap items-center justify-between gap-2">
         <Segmented
           size="sm"
           label="Project tasks view"
@@ -300,12 +304,6 @@ function Project({ id }) {
             { value: 'gantt', label: 'Gantt' },
           ]}
         />
-        {canWrite && (
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-            <Toggle label="Show budget" checked={!p.data?.hideBudget} onChange={(on) => showPart('hideBudget', on)} />
-            <Toggle label="Show review" checked={!p.data?.hideReview} onChange={(on) => showPart('hideReview', on)} />
-          </div>
-        )}
       </div>
 
       {taskView !== 'list' && (
@@ -357,9 +355,9 @@ function Project({ id }) {
         </div>
       )}
 
-      <div className="grid gap-2.5 lg:grid-cols-[minmax(0,1fr)_320px]">
-        <div className="space-y-2.5">
-          {taskView === 'list' && listedStages.length > 0 && <div ref={sectionsRef} className="space-y-2.5">{listedStages.map((s) => {
+      <div className="grid gap-3 sm:gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="space-y-3 sm:space-y-4">
+          {taskView === 'list' && listedStages.length > 0 && <div ref={sectionsRef} className="space-y-3 sm:space-y-4">{listedStages.map((s) => {
             const ts = list.filter((t) => stageLabel(t) === s);
             const doneCount = ts.filter((t) => t.done_at).length;
             const pct = Math.round((doneCount / ts.length) * 100);
@@ -471,7 +469,7 @@ function Project({ id }) {
           {!p.data?.hideBudget && <Budget budget={budget} changed={()=>refresh(v=>v+1)} p={p} canWrite={canWrite} onLinked={project.reload} />}
           {!p.data?.hideReview && <ProjectReview key={revision} p={p} canWrite={canWrite} onSaved={project.reload} />}
         </div>
-        <div className="space-y-2.5">
+        <div className="space-y-3 sm:space-y-4">
           {!p.data?.hideBudget && <ProjectBudgetDonut budget={budget} />}
           <Card title="Key dates">
             <Row label="Started" value={dayMonth(p.data?.startOn)} />

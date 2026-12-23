@@ -20,6 +20,15 @@ const BESIDE = {
 
 export const SECTION_BARS = [
   {
+    key: 'dashboards',
+    title: 'Dashboards',
+    tabs: [
+      page('dashboards', 'Dashboards', '#/dashboards', ['dashboards']),
+      page('reports', 'Custom reports', '#/reports', ['reports'], { hideWithId: true }),
+    ],
+    extras: [],
+  },
+  {
     key: 'inbox',
     title: 'Inbox',
     tabs: [
@@ -74,11 +83,7 @@ export const SECTION_BARS = [
     tabs: [...FINANCE_TABS.map((t) => ({ id: t.nav, label: t.label, pages: [
       { label: t.label, href: t.id === 'overview' ? '#/finance' : `#/finance/${t.id}`, sections: ['finance'], when: (id) => findSection(FINANCE_TABS, id).tab.id === t.id },
       ...(BESIDE[t.id] || []),
-    ] })),
-    { id: 'dashboards', label: 'Dashboards', pages: [
-      { label: 'Dashboards', href: '#/dashboards', sections: ['dashboards'] },
-      { label: 'Custom reports', href: '#/reports', sections: ['reports'], hideWithId: true },
-    ] }],
+    ] }))],
     extras: [{ label: 'FreeAgent settings', href: '#/settings/freeagent', ownerOnly: true, sections: ['finance', 'growth'] }],
   },
   {

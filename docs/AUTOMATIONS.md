@@ -337,11 +337,12 @@ Use your existing approvals executor from Settings › Email. After approval, ha
 
 Use the existing private n8n installation and the existing Email inbox. It leaves originals and read flags in Gmail alone. The listener reads all arriving messages in the chosen folder, including attachments. It sends sender, recipients, subject, identifiers and up to 100,000 characters of message text to your NectarOS server. NectarOS discards misses. Only matches proceed to attachment transfer and storage. Production execution history is disabled in the template. Keep n8n, logs and binary storage private. A manual test can display personal mail.
 
-Everything is set in **Settings → Email**, which has one list of **Email accounts** and one card, **What counts as property mail**:
+Everything is set in **Settings → Email**, which has one list of **Email accounts** and two cards of rules, **What counts as urgent mail** and **Who to keep and who to ignore**:
 
 - **Email accounts** (`settings.email.accounts`: `[{address, label, importAll, sent, propertyId?}]`). Add every address you use. `propertyId` is the property to link when nothing in the email names one; it never decides whether an email is imported. `importAll` means every message to that address is property mail (a dedicated property mailbox, or a plus alias such as `name+property@gmail.com`, matched on the mailbox or To/Cc/Delivered-To). `sent` means n8n also reads that account's Sent folder for follow-ups. The page shows when each account last delivered an email, so a broken workflow is easy to spot. Older settings (`ownAddresses`, `includeSent`, `dedicatedMailbox`, `propertyInbox`) are read as accounts until the page is saved (`emailAccounts()` in `server/src/domain/email.js`).
-- **Rules**: domains (with a type), single addresses, phrases such as `mortgage offer`, and **Never import from** domains (`ignoreDomains`, which beat every rule but a followed conversation). Known properties, tenants and letting agents always count.
-- **Let AI decide for everything else** (`aiTriage`, optional `triageNotes`). Mail the rules miss goes to the agent set for *Email scraping & triage* in Settings → AI and Hermes, which returns whether it is property business, needs action and is urgent (`server/src/domain/emailTriage.js`, through `chatJson()` so the AI cap applies). With AI on, it also sets urgency for matched mail. The verdict is stored per message in `email_triage` (sender and subject only, kept 30 days), so the check pass and the post with files cost one call. If no agent is set or it fails, unmatched mail is skipped, never imported. **Recently skipped by AI** lists what was left out, with **Follow sender** to always import it. This lets n8n read a whole mailbox.
+- **What counts as urgent mail**: new mail from a domain listed here, or its subdomains, is marked urgent and as needing attention, whatever AI or its words say (`urgentDomain()` in `email.js`). Automatic replies and senders on Always ignored are left out, and `*` only lets mail in. A listed domain is also always imported.
+- **Who to keep and who to ignore**: single addresses, phrases such as `mortgage offer`, and **Never import from** domains (`ignoreDomains`, which beat every rule but a followed conversation). Known properties, tenants and letting agents always count.
+- **Let AI spot urgent mail from everyone else** (`aiTriage`, optional `triageNotes`). Mail the rules miss goes to the agent set for *Email scraping & triage* in Settings → AI and Hermes, which returns whether it is property business, needs action and is urgent (`server/src/domain/emailTriage.js`, through `chatJson()` so the AI cap applies). With AI on, it also sets urgency for matched mail. The verdict is stored per message in `email_triage` (sender and subject only, kept 30 days), so the check pass and the post with files cost one call. If no agent is set or it fails, unmatched mail is skipped, never imported. **Recently skipped by AI** lists what was left out, with **Follow sender** to always import it. This lets n8n read a whole mailbox.
 
 1. In **Settings → Email**, add your accounts, then domains, people or phrases. Turn on AI if n8n reads a busy personal inbox.
 2. For complete separation, connect a dedicated property mailbox and set it to **Import every email**. A Gmail filter that labels property messages and an IMAP trigger monitoring only that label also reduce what n8n reads.
@@ -416,12 +417,21 @@ Replace the old create-only workflow with [the updated template](../connectors/h
 
 In **Settings → Calendar**, enable sync and select event types. Booking export is off by default. In a live recipe run review the start and end on your device, then approve times for sync. Test runs, unapproved bookings and cancelled runs are excluded. **Sync now** requests collection. The active workflow also pulls hourly. Confirm the result in Google Calendar. Changing approved times updates the same Google event. This is one-way sync. Removing an item from the feed does not remove an existing Google event. Reconcile events from older connector versions once as their IDs may differ.
 
-## 20. Embedding n8n in Workflows (iframe & reverse proxy)
+### Bringing Google calendars in
 
-The Workflows page defaults to `https://192.168.1.152:5678/` and fills the viewport beside the sidebar.
-If the embedded iframe is blocked by `X-Frame-Options`, `Content-Security-Policy: frame-ancestors`, or a self-signed LAN certificate:
-- **Option A (Trust LAN cert + direct headers on n8n)**: open `https://192.168.1.152:5678/` once in a new tab to accept the self-signed certificate, set `N8N_EDITOR_BASE_URL=https://192.168.1.152:5678/`, and strip `X-Frame-Options` / allow `frame-ancestors` in your reverse proxy.
-- **Option B (Built-in NectarOS reverse proxy)**: enable **Use built-in reverse proxy** in **Settings › Workflows** (or toggle **Try built-in proxy** from the bottom-right `n8n` pill), which proxies through `/api/hermes/n8n-proxy/`, strips framing restrictions, and accepts self-signed LAN TLS.
+[The import workflow](../connectors/hermes-workshop/n8n-google-calendar-import.json) reads your Google account every 15 minutes and replaces the old ICS links, one calendar for each owner:
+
+1. Under **Inbox → Calendar → Calendar sync**, download the workflow and import it into n8n.
+2. Choose a **Google Calendar OAuth2** sign-in on **List my calendars** and **Read its events**. A Gmail sign-in does not cover calendars. For a second Google account, make a second copy.
+3. Choose the Header Auth sign-in your other NectarOS workflows use on **Ask NectarOS which to read** and **Send to NectarOS**. Set `NECTAROS_URL` in n8n, or change the address in both.
+4. Run it once and switch it on. Your calendars then show in Calendar sync, where you pick one for each owner and which others to show.
+5. Optional: put the Production URL of its **Sync now** step in Calendar sync, so the button there works.
+
+Google stays the original. Events changed or removed there follow here; one you added a contact, a property, files or email to is cancelled instead of removed. Events NectarOS sent to Google are not read back. Once the workflow has run, the old ICS links stop being read and events they brought in are taken over. A calendar Google refuses keeps its events, and Calendar sync says so (`server/src/domain/googleCalendars.js`).
+
+## 20. Opening n8n from Workflows
+
+**Automations → Workflows** opens the n8n editor in a new tab. Set its address in **Settings → Workflows** (default `https://192.168.1.152:5678/`). An address on the home network only opens while you are on it. n8n is no longer shown inside NectarOS.
 
 ## 21. Recipes, Calls, Vapi & Twilio
 

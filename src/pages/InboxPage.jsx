@@ -69,7 +69,7 @@ export default function InboxPage() {
   const activeCount = rows.filter((r) => !isInactiveDeal(r.deal, settings)).length;
 
   return (
-    <div className="space-y-2 sm:space-y-2.5">
+    <div className="space-y-3 sm:space-y-4">
       <PageHeader title="Pipeline"
         info={<>Drag a card to change its stage. Use ⋯ on a column to rename, move or remove it. The <a className="underline" href="#/buy-box">buy box</a> decides which deals pass.</>}
         actions={<>

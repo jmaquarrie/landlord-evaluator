@@ -1,5 +1,5 @@
 import SourceEmails from '../components/SourceEmails.jsx';
-import {ActivityList} from '../components/Activity.jsx';
+import ContactTimeline from '../components/ContactTimeline.jsx';
 import { PropertyEdit } from './PropertyPage.jsx';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { Button, Card, Modal, Notice, Row, Select, Tag, IconButton, TextButton, BackLink, Heading, Input, Picker, TextBox, Glyph, QuickAction } from '../../components/ui.jsx';
@@ -341,13 +341,13 @@ function Contact({ id }) {
         </div>
       )}
       {c.deleted_at && (
-        <div className="mb-4"><Notice tone="warning">
+        <div className="mb-3 sm:mb-4"><Notice tone="warning">
           This contact was deleted on {dayMonth(c.deleted_at.slice(0, 10))} and is in the archive.
           {canWrite && <TextButton tone="inherit" disabled={busy} className="ml-2" onClick={() => act(async () => { await api.post(`/api/contacts/${c.id}/restore`); contact.reload(); })}>Restore</TextButton>}
         </Notice></div>
       )}
       <div className="grid gap-3 sm:gap-4 lg:grid-cols-[300px_minmax(0,1fr)] xl:grid-cols-[300px_minmax(0,1fr)_300px]">
-        <div className="space-y-4">
+        <div className="space-y-3 sm:space-y-4">
           <section className="panel p-3 sm:p-4 text-center">
             <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-brand-soft text-xl font-bold text-brand">{initials(c.name)}</span>
             <Heading as="h1" size="page" className="mt-3 flex flex-wrap items-center justify-center gap-1.5">
@@ -385,8 +385,8 @@ function Contact({ id }) {
             <TextButton onClick={() => setAllFields(true)} className="mt-3">View all properties</TextButton>
           </Card>
         </div>
-        <div className="space-y-4" id="contact-timeline">
-          <Timeline contactId={c.id} canWrite={canWrite} kinds={lists.data?.activity_kinds} onLogged={contact.reload} />
+        <div className="space-y-3 sm:space-y-4" id="contact-timeline">
+          <ContactTimeline contact={c} canWrite={canWrite && !c.deleted_at} kinds={lists.data?.activity_kinds} onLogged={contact.reload} />
         </div>
         <div className="space-y-4 lg:col-start-2 xl:col-start-3">
           <Card title="Works on" actions={canWrite && <Button size="sm" onClick={() => setLinking(true)}>Add</Button>}>
@@ -406,11 +406,6 @@ function Contact({ id }) {
           </Card>
           {session.isOwner && <ActiveRecipesCard contact={c} companyLabel={companyLabel} />}
           <AttachmentsPanel recordType="contact" recordId={c.id} canWrite={canWrite} title="Attachments" compact />
-          {session.isOwner && (
-            <Card title="Activity">
-              <ActivityList key={id} type="contact" id={id} short={5} all={`#/history?contact=${encodeURIComponent(id)}`} />
-            </Card>
-          )}
         </div>
       </div>
       {editing && (
@@ -469,79 +464,6 @@ function LinkModal({ contactId, onClose, onSaved }) {
           options={[{ value: '', label: '—' }, ...['Selling agent', 'Letting agent', 'Builder', 'Electrician', 'Plumber', 'Gas Safe engineer', 'Solicitor', 'Broker', 'Surveyor', 'Accountant', 'Vendor', 'JV partner'].map((r) => ({ value: r, label: r }))]} />
       </div>
     </Modal>
-  );
-}
-
-const KIND_ICON = { call: 'phone', email: 'mail', meeting: 'people', viewing: 'home', offer: 'money', message: 'edit', note: 'note' };
-
-/** Calls, emails, meetings, viewings and notes, newest first, with a quick log form. */
-function Timeline({ contactId, canWrite, kinds, onLogged }) {
-  const list = useLoad(() => api.get('/api/contact-activities', { contact_id: contactId, sort: 'happened_at', dir: 'desc', limit: 100 }), contactId);
-  const [form, setForm] = useState({ kind: 'call', summary: '', direction: 'out', next: '' });
-  const [error, setError] = useState(null);
-  const log = async () => {
-    if (!form.summary.trim()) return;
-    setError(null);
-    try {
-      await api.post('/api/contact-activities', { contact_id: contactId, kind: form.kind, summary: form.summary.trim(), direction: ['note'].includes(form.kind) ? null : form.direction });
-      // Logging a contact clears a one-off follow-up date unless a new one is given.
-      await api.patch(`/api/contacts/${contactId}`, { next_follow_up_on: form.next || null });
-      setForm((f) => ({ ...f, summary: '', next: '' }));
-      list.reload();
-      onLogged?.();
-    } catch (e) {
-      setError(e);
-    }
-  };
-  const remove = async (a) => {
-    await api.del(`/api/contact-activities/${a.id}`);
-    list.reload();
-  };
-  return (
-    <Card title="Timeline">
-      {canWrite && (
-        <div className="mb-4 space-y-2 rounded-lg bg-paper p-3">
-          <ErrorNotice error={error} />
-          <div className="flex flex-wrap gap-2">
-            <Picker aria-label="Kind"  value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value })}>
-              {(kinds || Object.keys(KIND_ICON)).map((k) => <option key={k} value={k}>{k[0].toUpperCase() + k.slice(1)}</option>)}
-            </Picker>
-            {form.kind !== 'note' && (
-              <Picker aria-label="Direction"  value={form.direction} onChange={(e) => setForm({ ...form, direction: e.target.value })}>
-                <option value="out">I contacted them</option>
-                <option value="in">They contacted me</option>
-              </Picker>
-            )}
-            <label className="flex items-center gap-1 text-xs text-muted">Next follow-up
-              <Input type="date"  value={form.next} onChange={(e) => setForm({ ...form, next: e.target.value })} />
-            </label>
-          </div>
-          <div className="flex gap-2">
-            <Input aria-label="What happened" placeholder="What happened?" className="min-w-0 flex-1" value={form.summary}
-              onChange={(e) => setForm({ ...form, summary: e.target.value })} onKeyDown={(e) => e.key === 'Enter' && log()} />
-            <Button variant="primary" onClick={log} disabled={!form.summary.trim()}>Log</Button>
-          </div>
-        </div>
-      )}
-      <ErrorNotice error={list.error} onRetry={list.reload} />
-      {(list.data || []).length === 0 ? <p className="text-sm text-muted">Nothing logged yet.</p> : (
-        <ol className="space-y-3">
-          {list.data.map((a) => (
-            <li key={a.id} className="flex gap-3 text-sm">
-              <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand-soft text-brand" aria-hidden="true"><Glyph name={KIND_ICON[a.kind] || 'note'} /></span>
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-baseline gap-x-2">
-                  <span className="font-medium">{a.kind[0].toUpperCase() + a.kind.slice(1)}{a.direction === 'in' ? ', from them' : a.direction === 'out' ? ', by me' : ''}</span>
-                  <span className="text-xs text-muted">{new Date(a.happened_at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}</span>
-                  {canWrite && <TextButton tone="muted" className="ml-auto" onClick={() => remove(a)}>Remove</TextButton>}
-                </div>
-                <p className="whitespace-pre-wrap text-ink">{a.summary}</p>
-              </div>
-            </li>
-          ))}
-        </ol>
-      )}
-    </Card>
   );
 }
 

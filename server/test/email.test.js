@@ -465,6 +465,16 @@ describe('email accounts and AI triage',()=>{
     expect((await ingest('ai-4',{checkOnly:true})).body.matched_by).toContain('followed_contact');
     expect((await call('POST','/api/email/follow-address',{address:'nope'})).status).toBe(400);
   });
+  it('marks mail from a listed domain as urgent, whatever AI or the words say (F-416)',async()=>{
+    const settings=domains=>call('PUT','/api/config/settings/email',{value:{accounts:[{address:'me@owner.test',importAll:true}],aiTriage:true,domains,ignoreSenders:['quiet@council.example']}});
+    const read=async(id,from,extra)=>{const r=await ingest(id,{from,subject:'Hello',bodyText:'Just saying hello',...extra});return (await call('GET','/api/email/'+r.body.id)).body.email;};
+    await settings([{domain:'council.example',type:'Other'},{domain:'*'}]);
+    expect(await read('urgent-1','clerk@housing.council.example')).toMatchObject({needs_attention:true,attention_level:'urgent',attention_reason:'From council.example, on your urgent list'});
+    expect(await read('urgent-2','someone@else.example')).toMatchObject({needs_attention:false}); // "*" lets mail in, no more
+    expect(await read('urgent-3','quiet@council.example')).toMatchObject({needs_attention:false});
+    await settings([]);
+    expect(await read('urgent-4','clerk@council.example')).toMatchObject({needs_attention:false});
+  });
 });
 
 describe('inbox housekeeping',()=>{

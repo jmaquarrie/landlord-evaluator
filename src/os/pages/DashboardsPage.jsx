@@ -195,7 +195,7 @@ function DashboardsRouter({ id }) {
   };
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-3 sm:space-y-4">
       <DashboardSwitcherBar
         customDashboards={customDashboards}
         activeMode={activeMode}
@@ -339,7 +339,7 @@ function FinanceDashboardView() {
         <div className="space-y-3 sm:space-y-4">
           <SyncBar books={b} onSynced={books.reload} />
           {on('kpis') && (
-            <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-3 xl:grid-cols-6">
+            <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3 xl:grid-cols-6">
               <KpiTile label={`Money in ${b.label}`} value={gbp(b.totals.income)} />
               <a href="#/finance/transactions?dir=out" className="block rounded-xl transition hover:ring-1 hover:ring-brand/40">
                 <KpiTile label="Costs" value={gbp(b.totals.costs)} />
@@ -696,7 +696,7 @@ function CustomDashboardView({ dashboardId, onListChanged, onOpenCreate }) {
   );
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-3 sm:space-y-4">
       <PageHeader
         eyebrow="Custom Dashboard"
         title={titleNode}

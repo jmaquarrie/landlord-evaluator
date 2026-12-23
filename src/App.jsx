@@ -5,6 +5,7 @@ import { Component, Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { SETTINGS_GROUPS, settingsSection } from './lib/settingsMenu.js';
 import { navigate } from './router.js';
+import { rememberSearch, useLastSearch } from './lib/lastSearch.js';
 import ObjectActions from './os/components/ObjectActions.jsx';
 import { api, openFile, useLoad } from './os/api.js';
 import { StoreProvider, useStore } from './state/store.jsx';
@@ -15,6 +16,7 @@ import { SessionProvider, useSession } from './os/session.jsx';
 import { logEvent } from './os/appLog.js';
 import { AccountMenu } from './os/Account.jsx';
 import { ActionsMenu, SectionBarContext, SignInLink } from './os/components.jsx';
+import { useWorkflowLinks } from './os/workflowLink.js';
 import { sectionBarFor } from './lib/sectionNav.js';
 import { FINANCE_TABS, SECTION_LINKS, findSection } from './lib/pageSections.js';
 import { DESTINATIONS, activeTab, menuPage } from './lib/destinations.js';
@@ -110,7 +112,8 @@ const NAV = [
   { id: 'finance', label: 'Finance', href: '#/finance', icon: icon(<path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />) },
   { id: 'finance-transactions', label: 'Transactions', href: '#/finance/transactions', icon: icon(<path d="M4 8h15m-4-4 4 4-4 4M20 16H5m4-4-4 4 4 4" />) },
   { id: 'finance-reports', label: 'Finance reports', href: '#/finance/reports', icon: icon(<><path d="M6 3h9l4 4v14H6z" /><path d="M9 17v-3M12 17v-6M15 17v-4" /></>) },
-  { id: 'finance-borrowing', label: 'Borrowing and insurance', href: '#/finance/borrowing', icon: icon(<><path d="M3 9 12 4l9 5H3ZM5 9v8M10 9v8M14 9v8M19 9v8M3 20h18" /></>) },
+  { id: 'finance-insurance', label: 'Insurance', href: '#/finance/insurance', icon: icon(<><path d="M12 3 5 6v5.5c0 4.4 3 7.7 7 9.5 4-1.8 7-5.1 7-9.5V6Z" /><path d="m9 12 2 2 4-4" /></>) },
+  { id: 'finance-borrowing', label: 'Borrowing', href: '#/finance/borrowing', icon: icon(<><path d="M3 9 12 4l9 5H3ZM5 9v8M10 9v8M14 9v8M19 9v8M3 20h18" /></>) },
   { id: 'finance-suppliers', label: 'Agents and invoices', href: '#/finance/suppliers', icon: icon(<><path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3Z" /><path d="M9 8h6M9 12h6" /></>) },
   { id: 'owners', label: 'Owners', href: '#/owners', icon: icon(<><circle cx="8" cy="15" r="4" /><path d="m11 12 8-8M16 7l3 3" /></>) },
   { id: 'workshop', label: 'Agents', href: '#/workshop', icon: icon(<><path d="M12 2v4m-7 4H2m20 0h-3M9 12h.1m5.9 0h.1M9 16h6"/><rect x="5" y="6" width="14" height="14" rx="4"/></>) },
@@ -172,9 +175,9 @@ const BREADCRUMB_LABELS = {
   finance: ['Finance', 'Overview'],
   statement: ['Finance', 'Agents and invoices', 'Statement'],
   growth: ['Finance', 'Capital and growth'],
-  'lender-pack': ['Finance', 'Borrowing and insurance', 'Lender pack'],
-  dashboards: ['Finance', 'Dashboards'],
-  reports: ['Finance', 'Custom reports'],
+  'lender-pack': ['Finance', 'Borrowing', 'Lender pack'],
+  dashboards: ['Home', 'Dashboards'],
+  reports: ['Home', 'Custom reports'],
   contacts: ['Contacts', 'People'],
   contact: ['Contacts', 'People', 'Contact'],
   companies: ['Contacts', 'Companies'],
@@ -190,7 +193,7 @@ const CRUMB_HREF = {
   Pipeline: '#/deals', Opportunities: '#/deal-inbox', Calendar: '#/viewings', 'Buy box': '#/buy-box', 'Area finder': '#/areas',
   Rents: '#/rents', 'Rental rules': '#/rental-rules', Outreach: '#/outreach', Assumptions: '#/buy-box', 'Projects & tasks': '#/tasks', Maintenance: '#/maintenance',
   Properties: '#/portfolio', Workflows: '#/workflows', Recipes: '#/recipes', Engagement: '#/engagement', Overview: '#/finance',
-  'Capital and growth': '#/growth', 'Agents and invoices': '#/finance/suppliers', 'Borrowing and insurance': '#/finance/borrowing', Owners: '#/owners', People: '#/contacts', Companies: '#/companies', Email: '#/email', Chat: '#/chat',
+  'Capital and growth': '#/growth', 'Agents and invoices': '#/finance/suppliers', Borrowing: '#/finance/borrowing', Owners: '#/owners', People: '#/contacts', Companies: '#/companies', Email: '#/email', Chat: '#/chat',
   'Search documents': '#/ask', Agents: '#/workshop', Settings: '#/settings',
 };
 /** @returns {Array<[string, string]>} breadcrumb labels with links for a route */
@@ -851,14 +854,15 @@ const SEARCH_TYPES = [
 
 const ALL_SEARCH_TYPES = SEARCH_TYPES.map((t) => t.id);
 
-function AdvancedSearchModal({ initialQuery = '', onClose, onSelect }) {
+/** `initial` is a search to carry on with, every filter as it was. `onSelect` gets the result and the search that found it. */
+function AdvancedSearchModal({ initialQuery = '', initial = null, onClose, onSelect }) {
   const session = useSession();
   const { deals } = useStore();
-  const [query, setQuery] = useState(initialQuery);
-  const [types, setTypes] = useState(ALL_SEARCH_TYPES);
-  const [dateFrom, setDateFrom] = useState('');
-  const [dateTo, setDateTo] = useState('');
-  const [statusFilter, setStatusFilter] = useState('');
+  const [query, setQuery] = useState(initial?.query ?? initialQuery);
+  const [types, setTypes] = useState(initial?.types || ALL_SEARCH_TYPES);
+  const [dateFrom, setDateFrom] = useState(initial?.dateFrom || '');
+  const [dateTo, setDateTo] = useState(initial?.dateTo || '');
+  const [statusFilter, setStatusFilter] = useState(initial?.statusFilter || '');
   const [results, setResults] = useState([]);
   const [loading, setLoading] = useState(false);
   const [nonce, setNonce] = useState(0);
@@ -1152,7 +1156,7 @@ function AdvancedSearchModal({ initialQuery = '', onClose, onSelect }) {
                 <button
                   key={r.id}
                   type="button"
-                  onClick={() => onSelect(r)}
+                  onClick={() => onSelect(r, { query, types, dateFrom, dateTo, statusFilter })}
                   className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left hover:bg-paper"
                 >
                   <div className="min-w-0 flex-1">
@@ -1184,6 +1188,7 @@ function SearchBox(props) {
 function RecordSearch({ autoFocus, onDone }) {
   const [preview,setPreview]=useState(null);
   const [advancedOpen, setAdvancedOpen] = useState(false);
+  const kept = useLastSearch();
   const session = useSession();
   const { deals } = useStore();
   const [q, setQ] = useState('');
@@ -1243,8 +1248,8 @@ function RecordSearch({ autoFocus, onDone }) {
   const runCalendarSync = async () => {
     setActionMsg('Syncing calendars…');
     try {
-      await api.post('/api/calendar/sync-inbound', {});
-      setActionMsg('Calendars synced.');
+      const r = await api.post('/api/calendar/sync-inbound', {});
+      setActionMsg(r?.asked ? 'n8n is reading your calendars.' : r?.google ? 'Google is read every 15 minutes. Add the Sync now address in Calendar sync to do it on demand.' : r?.skipped ? 'Set up Google in Calendar, Calendar sync first.' : 'Calendars synced.');
     } catch (err) {
       setActionMsg(err?.message || 'Could not sync calendars.');
     }
@@ -1254,7 +1259,7 @@ function RecordSearch({ autoFocus, onDone }) {
     { id: 'act-report', title: 'Build custom report', sub: 'Cross-object charts, tables & pivots', path: '/reports/new', ownerOnly: true, action: true },
     { id: 'act-recipe', title: 'Draft new recipe', sub: 'Open visual builder', path: '/recipes/new', ownerOnly: true, action: true },
     { id: 'act-call', title: 'New one-shot', sub: 'AI script or one-shot automation', path: '/call', ownerOnly: true, action: true },
-    { id: 'act-sync-cal', title: 'Sync calendars now', sub: 'Pull iCal events into Calendar', onSelect: runCalendarSync, ownerOnly: true, action: true },
+    { id: 'act-sync-cal', title: 'Sync calendars now', sub: 'Read your Google calendars again', onSelect: runCalendarSync, ownerOnly: true, action: true },
     { id: 'act-ai-agents', title: 'Configure AI agents', sub: 'Settings › AI and Hermes', path: '/settings/ai', ownerOnly: true, action: true },
     { id: 'act-deal-inbox', title: 'Open Deal Inbox', sub: 'New portal matches & map view', path: '/deal-inbox', ownerOnly: true, action: true },
     { id: 'act-telegram', title: 'Open Telegram approvals', sub: 'Settings › Recipes & calls', path: '/settings/recipes', ownerOnly: true, action: true },
@@ -1314,8 +1319,9 @@ function RecordSearch({ autoFocus, onDone }) {
         {advancedOpen && (
           <AdvancedSearchModal
             initialQuery={q}
+            initial={q ? null : kept}
             onClose={() => setAdvancedOpen(false)}
-            onSelect={(r) => go(r.path, r)}
+            onSelect={(r, search) => { rememberSearch(search, r.googleId || r.path.startsWith('file/') ? null : r.path); go(r.path, r); }}
           />
         )}
         <div className="relative flex items-center">
@@ -1329,10 +1335,11 @@ function RecordSearch({ autoFocus, onDone }) {
           {!q && <kbd className="panel-inset pointer-events-none absolute right-10 top-2 hidden px-1.5 text-xs text-muted lg:block">{/Mac/.test(navigator.platform) ? '⌘ K' : 'Ctrl K'}</kbd>}
           <button
             type="button"
-            aria-label="Advanced search"
-            title="Advanced search"
+            aria-label={kept ? 'Back to your search' : 'Advanced search'}
+            title={kept ? 'Back to your search' : 'Advanced search'}
             onClick={() => { setOpen(false); setAdvancedOpen(true); }}
-            className="absolute right-1.5 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-md text-muted hover:bg-surface hover:text-ink"
+            className={cx('absolute right-1.5 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-md',
+              kept ? 'bg-brand-bright text-onbright hover:brightness-95' : 'text-muted hover:bg-surface hover:text-ink')}
           >
             <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M4 6h16M7 12h10M10 18h4" />
@@ -1517,7 +1524,7 @@ function MobileMenu({active: here, close}) {
         <span className="h-1.5 w-12 rounded-full bg-ink/30"/>
       </button>
       <nav className="overflow-y-auto overscroll-contain" aria-label="Mobile pages">
-        {[...DESTINATIONS.filter(d=>d.label),{label:'More',ids:['chat','ask','history','settings']}].map(d=>{
+        {[{label:'Home',ids:DESTINATIONS.filter(d=>!d.label).flatMap(d=>d.ids)},...DESTINATIONS.filter(d=>d.label),{label:'More',ids:['chat','ask','history','settings']}].map(d=>{
           const pages=d.ids.map(id=>NAV.find(n=>n.id===id)).filter(n=>canNavigate(n.id,session.isOwner));
           return !!pages.length && <section key={d.label} aria-label={d.label} className="border-t border-line py-1.5 first:border-t-0">
             <Heading as="h2" size="label" className="px-1">{d.label}</Heading>
@@ -1608,7 +1615,7 @@ function SectionBar({ bar, setInfoSlot, setActionsSlot }) {
   const tabbed = bar.tabs.length > 1;
   const strip = useTabInView(bar.tabs.find((t) => t.active)?.href, window.location.hash);
   return (
-    <div className="sm:panel mb-3 space-y-2 no-print sm:flex sm:items-center sm:gap-x-3 sm:space-y-0 sm:px-3">
+    <div className="sm:panel mb-3 sm:mb-4 space-y-2 no-print sm:flex sm:items-center sm:gap-x-3 sm:space-y-0 sm:px-3">
       <div className="panel flex items-center gap-x-2 px-2.5 sm:contents">
       <Heading as="h1" size="title" className={cx('shrink-0 py-2', tabbed && 'hidden sm:block')}>{bar.title}</Heading>
       {tabbed && (
@@ -1660,6 +1667,8 @@ function Shell() {
   const [section, id, tab] = route;
   const [menuOpen, setMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+  const keptSearch = useLastSearch();
+  useWorkflowLinks(session.isOwner && session.status === 'ready');
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [feedbackSlot, setFeedbackSlot] = useState(null);
   const [infoSlot, setInfoSlot] = useState(null);
@@ -1786,8 +1795,7 @@ function Shell() {
     default: page = <TodayPage />;
   }
   const active = activePage(section, id);
-  const fullBleed = section === 'workflows';
-  const bar = fullBleed ? null : sectionBarFor(section, id, { canNavigate: (navId) => canNavigate(navId, session.isOwner), isOwner: session.status !== 'ready' || session.isOwner });
+  const bar = sectionBarFor(section, id, { canNavigate: (navId) => canNavigate(navId, session.isOwner), isOwner: session.status !== 'ready' || session.isOwner });
 
   const barContext = bar ? { title: bar.title, tab: bar.page, group: bar.tabs.find((t) => t.active)?.label, infoSlot, actionsSlot } : null;
 
@@ -1811,7 +1819,7 @@ function Shell() {
               onClick={() => setSearchOpen((o) => !o)}
               aria-expanded={searchOpen}
               aria-label="Search"
-              className={cx('flex h-9 w-9 items-center justify-center rounded-lg text-white hover:bg-white/10', searchOpen && 'bg-white/10 text-brand-bright')}
+              className={cx('flex h-9 w-9 items-center justify-center rounded-lg text-white hover:bg-white/10', keptSearch ? 'bg-brand-bright text-onbright' : searchOpen && 'bg-white/10 text-brand-bright')}
             >
               {icon(<><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></>)}
             </button>
@@ -1823,7 +1831,7 @@ function Shell() {
       {menuOpen && <MobileMenu active={active} close={() => setMenuOpen(false)} />}
       <div className="lg:ml-[216px]"><TopBar section={section} id={id} onOpenShortcuts={() => setShortcutsOpen(true)} /></div>
       {session.isOwner && session.status==="ready" && <Countdowns key={session.me?.user?.id}/>}
-      <main className={cx('lg:ml-[216px]', fullBleed ? 'p-0' : 'main-mobile-pad px-3.5 py-3 sm:px-5 sm:py-3.5 lg:px-6 lg:py-4')}>
+      <main className="main-mobile-pad px-3.5 py-3 sm:px-5 sm:py-3.5 lg:ml-[216px] lg:px-6 lg:py-4">
         {/* Every page uses the full width (F-258). */}
         <div className="w-full">
           {bar && <SectionBar bar={bar} setInfoSlot={setInfoSlot} setActionsSlot={setActionsSlot} />}
@@ -1843,7 +1851,7 @@ function Shell() {
           )}
         </div>
       </main>
-      {!fullBleed && <MobileBottomNav active={active} onOpenMore={() => setMenuOpen(true)} />}
+      <MobileBottomNav active={active} onOpenMore={() => setMenuOpen(true)} />
       {section !== 'chat' && <Suspense fallback={null}><ChatLauncher hideOnPhone={section === 'email' && !!id} /></Suspense>}
       <Suspense fallback={null}><FeedbackTab route={route} mobileSlot={feedbackSlot} /></Suspense>
       <NotificationCenterPanel />

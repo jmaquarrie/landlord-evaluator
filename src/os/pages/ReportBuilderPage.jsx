@@ -308,7 +308,7 @@ function ReportsLibrary({ schema, dashboards, reloadDashboards, onUseTemplate, o
             </div>
           </Card>
         ) : (
-          <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid gap-3 sm:gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {saved.map((r) => {
               const obj = objById[r.object_type];
               const cm = chartMeta(r.config?.chartType);
@@ -372,7 +372,7 @@ function ReportsLibrary({ schema, dashboards, reloadDashboards, onUseTemplate, o
         <Heading as="h2" size="label">
           Starter templates ({templates.length})
         </Heading>
-        <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        <div className="grid gap-3 sm:gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {templates.map((t) => {
             const obj = objById[t.object_type];
             const cm = chartMeta(t.config?.chartType);
@@ -638,7 +638,7 @@ function ReportStudio({ schema, dashboards = [], reloadDashboards = null, initia
   const showBreakdown = showGroupings && config.chartType !== 'donut';
 
   return (
-    <div className="space-y-2.5">
+    <div className="space-y-3 sm:space-y-4">
       {/* Top Studio Bar */}
       <div className="panel flex flex-wrap items-center justify-between gap-2 px-3 py-2">
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
@@ -794,7 +794,7 @@ function ReportStudio({ schema, dashboards = [], reloadDashboards = null, initia
         </aside>
 
         {/* CENTRE PANE: Visualisation Picker & Live Canvas */}
-        <section className={cx('flex min-w-0 flex-col gap-2.5', mobilePane !== 'preview' && 'hidden xl:flex')}>
+        <section className={cx('flex min-w-0 flex-col gap-3 sm:gap-4', mobilePane !== 'preview' && 'hidden xl:flex')}>
           {/* Chart Picker Bar */}
           <div className="panel flex flex-wrap items-center justify-between gap-2 px-2.5 py-2">
             <div className="flex flex-wrap gap-1" role="group" aria-label="Chart type">

@@ -41,7 +41,7 @@ const FoldContext = createContext(null);
 export function FoldingCards({ children, placeholder = 'Find a setting' }) {
   const [query, setQuery] = useState('');
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-3 sm:gap-4">
       <Input size="sm" type="search" aria-label={placeholder} placeholder={placeholder} value={query} onChange={(e) => setQuery(e.target.value)} className="w-full sm:w-72" />
       <FoldContext.Provider value={{ query: query.trim().toLowerCase() }}>{children}</FoldContext.Provider>
     </div>
@@ -116,27 +116,32 @@ export function Sections({ name, sections, wanted = null, children }) {
     setOpen(next);
   };
   return (
-    <div ref={box} className="space-y-2">
-      {sections.map((s) => (s.main ? <div key={s.id} className="pt-1">{children(s.id)}</div> : (
+    <div ref={box} className="space-y-3 sm:space-y-4">
+      {sections.map((s) => (s.main ? <div key={s.id}>{children(s.id)}</div> : (
         <section key={s.id} data-section={s.id} aria-label={s.label} className="scroll-mt-16">
           <button type="button" aria-expanded={open.has(s.id)} onClick={() => toggle(s.id)} className="panel flex min-h-[44px] w-full items-center gap-2 px-3 py-2 text-left hover:border-brand/30">
             <Caret open={open.has(s.id)} />
             <Heading as="h2" className="shrink-0">{s.label}</Heading>
             {s.hint && !open.has(s.id) && <span className="min-w-0 truncate text-xs text-muted">{s.hint}</span>}
           </button>
-          {open.has(s.id) && <SectionLabel.Provider value={s.label.toLowerCase()}><div className="mt-2">{children(s.id)}</div></SectionLabel.Provider>}
+          {open.has(s.id) && <SectionLabel.Provider value={s.label.toLowerCase()}><div className="mt-3 sm:mt-4">{children(s.id)}</div></SectionLabel.Provider>}
         </section>
       )))}
     </div>
   );
 }
 
+/** Controls for the top right corner of the next card down, such as Today's hide and move (F-413). Cards inside that card don't repeat them. A card headed by TableHeader shows them there. */
+export const CardCorner = createContext(null);
+
 function PlainCard({ title, subtitle, info, actions, children, className, padded = true, onHeaderClick, collapsed }) {
   if (useSaidAbove(title)) title = null;
+  const corner = useContext(CardCorner);
   return (
     <section onClick={collapsed ? onHeaderClick : undefined} className={cx('panel', collapsed && 'cursor-pointer self-start', padded && 'p-3 sm:p-3.5', className)}>
       {(title || actions || info || subtitle) && (
-        <header onClick={collapsed ? undefined : onHeaderClick} className={cx('flex flex-wrap items-center justify-between gap-x-2 gap-y-1',!collapsed && 'mb-2',onHeaderClick && 'cursor-pointer')}>
+        <header onClick={collapsed ? undefined : onHeaderClick} className={cx('flex items-start gap-1',!collapsed && 'mb-2',onHeaderClick && 'cursor-pointer')}>
+          <div className="flex min-h-[28px] min-w-0 flex-1 flex-wrap items-center justify-between gap-x-2 gap-y-1">
           <div className="min-w-0">
             {(title || info) && (
               <div className="flex items-center gap-1.5">
@@ -147,9 +152,11 @@ function PlainCard({ title, subtitle, info, actions, children, className, padded
             {subtitle && <p className="text-2xs leading-snug text-muted">{subtitle}</p>}
           </div>
           {actions && <div className="flex flex-wrap items-center gap-1.5"><Buttons size="sm">{actions}</Buttons></div>}
+          </div>
+          {corner && <div className="-mr-1.5 flex shrink-0 items-center">{corner}</div>}
         </header>
       )}
-      {children}
+      {corner && (title || actions || info || subtitle) ? <CardCorner.Provider value={null}>{children}</CardCorner.Provider> : children}
     </section>
   );
 }

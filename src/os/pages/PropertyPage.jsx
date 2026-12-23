@@ -159,7 +159,7 @@ function Value({ p, canWrite }) {
     <div className="space-y-3 sm:space-y-4">
       {nw.error && <ErrorNotice error={nw.error} />}
       {x && (
-        <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
           <Stat dark label="Value" value={money(x.value)} hint={x.valueSource ? `${x.valueSource}, ${dayMonth(x.valuedOn)}` : 'Add a valuation or the purchase price'} />
           <Stat label="Equity" value={money(x.equity)} hint={`Borrowing ${money(x.debt)}`} />
           <Stat label="Loan to value" value={x.ltv != null ? `${x.ltv}%` : '—'} hint={x.ltv != null && x.ltv > 75 ? 'Above 75%: fewer remortgage options' : 'Of current value'} />
@@ -836,7 +836,7 @@ function Compliance({ p, canWrite }) {
   };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3 sm:space-y-4">
       <ErrorNotice error={error || settings.error || items.error} />
       {canWrite && missing.length > 0 && items.data && (
         <Notice tone="warning">

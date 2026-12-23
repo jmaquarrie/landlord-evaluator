@@ -1,6 +1,6 @@
 // The safety score with what guards a run, and the AI helper for a call brief.
 import { useState } from 'react';
-import { Button, cx } from '../../components/ui.jsx';
+import { Button, Glyph, Heading, TextButton, cx } from '../../components/ui.jsx';
 import { recipeGuards, safetyScore } from '../../lib/recipeGuards.js';
 import { api, useLoad } from '../api.js';
 import { ErrorNotice } from '../components.jsx';
@@ -16,30 +16,55 @@ export function ScoreRing({ score }) {
 
 const text = (problem) => (typeof problem === 'string' ? problem : problem?.message);
 
-/** Shown before a run starts: the score, anything that lowers it, and how the run is held in check. */
+const RING = 2 * Math.PI * 15;
+function BigScore({ score }) {
+  const good = score >= 90;
+  return (
+    <span role="img" aria-label={`Safety score ${score}%`} className="relative inline-flex h-12 w-12 shrink-0 items-center justify-center">
+      <svg viewBox="0 0 36 36" className={cx('absolute inset-0 -rotate-90', good ? 'text-emerald-600' : 'text-amber-500')} fill="none" strokeWidth="3.5" aria-hidden="true">
+        <circle cx="18" cy="18" r="15" stroke="currentColor" opacity="0.2" />
+        <circle cx="18" cy="18" r="15" stroke="currentColor" strokeLinecap="round" strokeDasharray={`${(RING * score) / 100} ${RING}`} />
+      </svg>
+      <span className="text-sm font-bold tabular-nums text-ink">{score}</span>
+    </span>
+  );
+}
+
+/** Shown before a run starts: the score, anything to look at first, and what holds the run in check at a glance (F-428). */
 export function SafetySummary({ recipe, limits }) {
   const check = useLoad(() => api.post(`/api/recipes/${recipe.id}/validate`, {}), `validate:${recipe.id}:${recipe.version}`);
   const settings = useLoad(() => api.get('/api/settings/limits').catch(() => ({})), 'recipe-limits');
   const problems = [...(check.data?.errors || []), ...(check.data?.warnings || [])].map(text).filter(Boolean);
+  const guards = recipeGuards(recipe, { settings: settings.data || {}, limits });
   return (
-    <section aria-label="Safety" className="rounded-lg border border-line bg-paper/40 p-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        {check.data ? <ScoreRing score={safetyScore(check.data)} /> : <span className="text-xs text-muted">{check.error ? 'Score unavailable' : 'Checking…'}</span>}
-        <a href="#/settings/recipes" className="text-xs font-medium text-brand hover:underline">Change in Settings</a>
+    <section aria-label="Safety" className="rounded-lg border border-line p-3">
+      <div className="flex items-center gap-3">
+        {check.data && <BigScore score={safetyScore(check.data)} />}
+        <div className="min-w-0 flex-1">
+          <Heading>{!check.data ? (check.error ? 'Safety check unavailable' : 'Checking…') : problems.length ? `${problems.length} thing${problems.length === 1 ? '' : 's'} to check` : 'Safe to run'}</Heading>
+          {check.data && !problems.length && <p className="text-xs text-muted">Nothing in the steps needs fixing.</p>}
+        </div>
       </div>
       {problems.length > 0 && (
-        <ul className="mt-2 list-disc space-y-0.5 rounded-md bg-amber-50 py-1.5 pl-6 pr-2 text-xs text-amber-900">
-          {problems.map((p) => <li key={p}>{p}</li>)}
+        <ul className="mt-2 space-y-1 text-sm text-amber-800">
+          {problems.map((p) => <li key={p} className="flex gap-2"><span aria-hidden="true" className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" />{p}</li>)}
         </ul>
       )}
-      <dl className="mt-2 grid gap-x-4 gap-y-1.5 text-xs sm:grid-cols-2">
-        {recipeGuards(recipe, { settings: settings.data || {}, limits }).map((g) => (
-          <div key={g.label}>
-            <dt className="font-semibold text-ink">{g.label}</dt>
-            <dd className="leading-snug text-muted">{g.detail}</dd>
+      <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-3 border-t border-line pt-3 sm:grid-cols-4">
+        {guards.map((g) => (
+          <div key={g.label} className="min-w-0">
+            <dt className="flex items-center gap-1.5 text-2xs text-muted"><Glyph name={g.icon} className={g.look ? 'text-amber-600' : 'text-brand'} />{g.label}</dt>
+            <dd className={cx('mt-0.5 text-sm font-semibold leading-snug', g.look ? 'text-amber-800' : 'text-ink')}>{g.value}</dd>
           </div>
         ))}
       </dl>
+      <details className="mt-3 text-xs">
+        <summary>What these mean</summary>
+        <ul className="mt-1.5 space-y-1 text-muted">
+          {guards.map((g) => <li key={g.label}><strong className="font-semibold text-ink">{g.label}:</strong> {g.detail}</li>)}
+        </ul>
+        <TextButton href="#/settings/recipes" className="mt-1.5 inline-block">Change in Settings</TextButton>
+      </details>
     </section>
   );
 }

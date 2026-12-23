@@ -1,0 +1,382 @@
+{
+  "name": "NectarOS · Google Calendar import",
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "all"
+  },
+  "nodes": [
+    {
+      "name": "Every 15 minutes",
+      "id": "6b1d4e70-9a52-4c1e-8f10-000000000001",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 15
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Sync now",
+      "id": "6b1d4e70-9a52-4c1e-8f10-000000000002",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        200
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "nectaros/google-calendar-import",
+        "options": {}
+      },
+      "webhookId": "6b1d4e70-9a52-4c1e-8f10-0000000000a2"
+    },
+    {
+      "name": "List my calendars",
+      "id": "6b1d4e70-9a52-4c1e-8f10-000000000003",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        260,
+        100
+      ],
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleCalendarOAuth2Api",
+        "method": "GET",
+        "url": "https://www.googleapis.com/calendar/v3/users/me/calendarList",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "maxResults",
+              "value": "250"
+            },
+            {
+              "name": "fields",
+              "value": "items(id,summary,summaryOverride,primary,accessRole),nextPageToken"
+            }
+          ]
+        },
+        "options": {
+          "pagination": {
+            "pagination": {
+              "paginationMode": "updateAParameterInEachRequest",
+              "parameters": {
+                "parameters": [
+                  {
+                    "type": "qs",
+                    "name": "pageToken",
+                    "value": "={{ $response.body.nextPageToken }}"
+                  }
+                ]
+              },
+              "paginationCompleteWhen": "other",
+              "completeExpression": "={{ !$response.body.nextPageToken }}",
+              "limitPagesFetched": true,
+              "maxRequests": 50
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "One list",
+      "id": "6b1d4e70-9a52-4c1e-8f10-000000000004",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        500,
+        100
+      ],
+      "parameters": {
+        "jsCode": "return [{ json: { calendars: $input.all().flatMap((page) => page.json.items || []) } }];"
+      }
+    },
+    {
+      "name": "Ask NectarOS which to read",
+      "id": "6b1d4e70-9a52-4c1e-8f10-000000000005",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        740,
+        100
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ ($env.NECTAROS_URL || 'http://127.0.0.1:8787') + '/api/calendar/google/calendars' }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Actor",
+              "value": "n8n"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {}
+      }
+    },
+    {
+      "name": "Split calendars",
+      "id": "6b1d4e70-9a52-4c1e-8f10-000000000006",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        980,
+        100
+      ],
+      "parameters": {
+        "fieldToSplitOut": "calendars",
+        "options": {}
+      }
+    },
+    {
+      "name": "Each calendar",
+      "id": "6b1d4e70-9a52-4c1e-8f10-000000000007",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        1220,
+        100
+      ],
+      "parameters": {
+        "options": {}
+      }
+    },
+    {
+      "name": "Read its events",
+      "id": "6b1d4e70-9a52-4c1e-8f10-000000000008",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1460,
+        200
+      ],
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleCalendarOAuth2Api",
+        "method": "GET",
+        "url": "={{ 'https://www.googleapis.com/calendar/v3/calendars/' + encodeURIComponent($json.id) + '/events' }}",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "singleEvents",
+              "value": "true"
+            },
+            {
+              "name": "maxResults",
+              "value": "2500"
+            },
+            {
+              "name": "timeMin",
+              "value": "={{ $json.timeMin }}"
+            },
+            {
+              "name": "timeMax",
+              "value": "={{ $json.timeMax }}"
+            },
+            {
+              "name": "fields",
+              "value": "items(id,iCalUID,status,eventType,summary,description,location,start,end,htmlLink,attendees(self,responseStatus)),nextPageToken"
+            }
+          ]
+        },
+        "options": {
+          "pagination": {
+            "pagination": {
+              "paginationMode": "updateAParameterInEachRequest",
+              "parameters": {
+                "parameters": [
+                  {
+                    "type": "qs",
+                    "name": "pageToken",
+                    "value": "={{ $response.body.nextPageToken }}"
+                  }
+                ]
+              },
+              "paginationCompleteWhen": "other",
+              "completeExpression": "={{ !$response.body.nextPageToken }}",
+              "limitPagesFetched": true,
+              "maxRequests": 50
+            }
+          }
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "name": "Put the pages together",
+      "id": "6b1d4e70-9a52-4c1e-8f10-000000000009",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1700,
+        200
+      ],
+      "parameters": {
+        "jsCode": "const calendar = $('Each calendar').first().json;\nconst pages = $input.all().map((page) => page.json);\n// A page that failed must not look like an empty calendar, or its events would be removed.\nconst failed = pages.find((page) => page.error || !Array.isArray(page.items));\nreturn [{ json: {\n  calendar: calendar.id, timeMin: calendar.timeMin, timeMax: calendar.timeMax,\n  ...(failed ? { error: String(failed.error?.message || failed.error || 'Google did not answer') } : { events: pages.flatMap((page) => page.items) }),\n} }];"
+      }
+    },
+    {
+      "name": "Send to NectarOS",
+      "id": "6b1d4e70-9a52-4c1e-8f10-000000000010",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1940,
+        200
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ ($env.NECTAROS_URL || 'http://127.0.0.1:8787') + '/api/calendar/google/events' }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Actor",
+              "value": "n8n"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Every 15 minutes": {
+      "main": [
+        [
+          {
+            "node": "List my calendars",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sync now": {
+      "main": [
+        [
+          {
+            "node": "List my calendars",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "List my calendars": {
+      "main": [
+        [
+          {
+            "node": "One list",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "One list": {
+      "main": [
+        [
+          {
+            "node": "Ask NectarOS which to read",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ask NectarOS which to read": {
+      "main": [
+        [
+          {
+            "node": "Split calendars",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split calendars": {
+      "main": [
+        [
+          {
+            "node": "Each calendar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Each calendar": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Read its events",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read its events": {
+      "main": [
+        [
+          {
+            "node": "Put the pages together",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Put the pages together": {
+      "main": [
+        [
+          {
+            "node": "Send to NectarOS",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send to NectarOS": {
+      "main": [
+        [
+          {
+            "node": "Each calendar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

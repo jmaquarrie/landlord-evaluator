@@ -11,6 +11,7 @@
 // approval that Hermes or n8n carries out (executor), so nothing leaves without the owner.
 // Drafts learn: recent replies the owner sent for the same kind of sender (and how they changed the
 // AI's wording) and reasons for rejected drafts go into the next prompt.
+import { removedAmong } from './removedImports.js';
 import { SIGNATURE_LIMIT } from '../../../src/lib/emailSignature.js';
 import { linkEmail, recordsFromEmail } from './recordEmails.js';
 import { conversation, emailTimeline, recordDelivery, replyKind } from './emailThreads.js';
@@ -125,6 +126,14 @@ export function ruleFor(settings, address) {
     }
     return d === x || d.endsWith(`.${x}`);
   }) || null;
+}
+
+/** Settings > Email "What counts as urgent mail": the domain an address is listed under, or null (F-416). "*" only lets mail in. */
+export function urgentDomain(settings, address) {
+  if (alwaysIgnored(settings, address)) return null;
+  const domains = (settings?.domains || []).filter((r) => String(r?.domain || '').trim() !== '*');
+  const rule = ruleFor({ domains }, address);
+  return rule ? lower(rule.domain).replace(/^(\*@|@|\*\.)/, '') : null;
 }
 
 const nameFromAddress = (a) => a.split('@')[0].replace(/[._-]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()).trim();
@@ -288,6 +297,7 @@ export async function ingestEmail(db, body, { storage, actor = 'automation', not
   const counterpart = outgoing ? (recipients.length === 1 ? recipients[0] : null) : from;
   const rule = (counterpart && ruleFor(settings, counterpart)) || _forceRule || (tracked && {type:'Other',autoDraft:false});
   if (!rule && !outgoing) return { ignored: true, reason: `${domainOf(from)} is not in Settings > Email` };
+  if ((await removedAmong(db, 'email', [messageId])).size) return { ignored: true, reason: 'This email was removed in NectarOS' };
   const dup = await duplicateEmail(db,messageId,mailbox);
   if (dup) return { duplicate: true, id: dup.id };
 
@@ -440,13 +450,13 @@ export async function ingestEmail(db, body, { storage, actor = 'automation', not
     }
   }
   try {
-    if (_attention && !outgoing) {
+    if (_attention && !outgoing && !urgentDomain(settings, from)) {
       await db.query('UPDATE emails SET needs_attention=$2, attention_level=$3, attention_reason=$4 WHERE id=$1',
         [id, _attention.needs_attention, _attention.urgent ? 'urgent' : 'normal', _attention.needs_attention ? _attention.reason : null]);
     } else {
       await classifyEmailAttention(
       db,
-      { id, direction: outgoing ? 'out' : 'in', reply_kind: kind, subject: clip(body.subject, 500), body_text: text, status: outgoing ? 'read' : 'new', resolved: false },
+      { id, direction: outgoing ? 'out' : 'in', from_address: from, reply_kind: kind, subject: clip(body.subject, 500), body_text: text, status: outgoing ? 'read' : 'new', resolved: false },
       { ai, fetchImpl, persist: true, actor },
       );
     }
@@ -475,6 +485,7 @@ export async function ingestN8nEmail(db, body, { storage, actor = 'n8n', notify 
   if (mailbox?.length > 200 || body.spam === true || body.trash === true || (Array.isArray(body.labelIds) && body.labelIds.some(l=>['SPAM','TRASH'].includes(l)))) {
     return {ignored:true,relevant:false};
   }
+  if ((await removedAmong(db, 'email', [messageId])).size) return {ignored:true,relevant:false};
   const dup = await duplicateEmail(db,messageId,mailbox);
   if (dup) return { duplicate: true, id: dup.id, relevant: true };
   const settings = await emailSettings(db);
@@ -784,7 +795,7 @@ export async function clipEmail(db, body, { actor = 'extension' } = {}) {
   try {
     await classifyEmailAttention(
       db,
-      { id, direction: 'in', reply_kind: null, subject, body_text: bodyText, status: 'read', resolved: false },
+      { id, direction: 'in', from_address: senderEmail, reply_kind: null, subject, body_text: bodyText, status: 'read', resolved: false },
       { persist: true, actor },
     );
   } catch {
@@ -1005,8 +1016,12 @@ export async function classifyEmailAttention(db, emailOrId, { ai = null, env = p
 
   let result;
   let method = 'skip';
+  let listed;
   if (email.direction === 'out' || email.reply_kind === 'automatic' || email.resolved || ['done', 'ignored'].includes(email.status)) {
     result = { needs_attention: false, attention_level: 'normal', attention_reason: null };
+  } else if ((listed = urgentDomain(await emailSettings(db), email.from_address))) {
+    result = { needs_attention: true, attention_level: 'urgent', attention_reason: `From ${listed}, on your urgent list` };
+    method = 'domain';
   } else {
     const resolvedAi = resolveAi ? await resolveExtractAi(db, { ai, env, fn: 'email_sync' }) : (ai?.url && ai?.model ? ai : null);
     if (resolvedAi) {

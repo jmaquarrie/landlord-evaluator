@@ -1,7 +1,7 @@
 // Today's cards, two to a row, moved by dragging (F-397). While you drag, the card follows the
 // pointer, a dashed outline shows where it will land and the others move out of its way.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { IconButton, TextButton, cx } from '../../components/ui.jsx';
+import { CardCorner, IconButton, cx } from '../../components/ui.jsx';
 import { moveCard } from '../../lib/todayCards.js';
 import { EdgeControls } from './OnToday.jsx';
 
@@ -117,9 +117,17 @@ export default function TodayGrid({ cards, order, onOrder, onHide, onRemove, chi
   };
 
   return (
-    <div className="flex flex-wrap gap-3.5 sm:gap-4">
+    <div className="flex flex-wrap gap-3 sm:gap-4">
       {shown.map((card) => {
         const held = drag?.id === card.id;
+        // In the card's own top bar: the cross, then the handle to move it (F-413).
+        const controls = (
+          <>
+            <IconButton icon="close" label={`${card.added ? 'Remove' : 'Hide'} ${card.title}`} onClick={() => (card.added ? onRemove(card.id) : onHide(card.id))} />
+            <IconButton icon="grip" label={`Move ${card.title}. Drag it, or use the arrow keys`} className="cursor-grab touch-none"
+              onPointerDown={(e) => begin(e, card.id)} onKeyDown={(e) => nudge(e, card)} />
+          </>
+        );
         return (
           <div key={card.id} data-card={card.id} ref={(el) => { if (el) boxes.current.set(card.id, el); else boxes.current.delete(card.id); }}
             style={held ? { height: drag.height } : undefined}
@@ -127,15 +135,9 @@ export default function TodayGrid({ cards, order, onOrder, onHide, onRemove, chi
               held && 'rounded-xl border-2 border-dashed border-brand bg-brand-soft/40')}>
             <div data-body style={held ? { position: 'fixed', left: drag.x, top: drag.y, width: drag.width, height: drag.height } : undefined}
               className={cx('h-full [&>*]:h-full', held && 'pointer-events-none z-50 overflow-hidden rounded-xl opacity-90 shadow-float')}>
-              {children(card)}
+              {card.id === 'figures' ? children(card) : <CardCorner.Provider value={controls}>{children(card)}</CardCorner.Provider>}
             </div>
-            {!held && (
-              <EdgeControls onHeader={!card.bare && card.id !== 'figures'} className={drag ? 'invisible' : undefined}>
-                <IconButton icon="grip" label={`Move ${card.title}. Drag it, or use the arrow keys`} className="cursor-grab touch-none"
-                  onPointerDown={(e) => begin(e, card.id)} onKeyDown={(e) => nudge(e, card)} />
-                <TextButton tone="muted" aria-label={`${card.added ? 'Remove' : 'Hide'} ${card.title}`} onClick={() => (card.added ? onRemove(card.id) : onHide(card.id))}>{card.added ? 'Remove' : 'Hide'}</TextButton>
-              </EdgeControls>
-            )}
+            {!held && card.id === 'figures' && <EdgeControls className={drag ? 'invisible' : undefined}>{controls}</EdgeControls>}
           </div>
         );
       })}

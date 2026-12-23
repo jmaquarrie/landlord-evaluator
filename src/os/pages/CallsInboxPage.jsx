@@ -265,7 +265,7 @@ function CallsInboxView({ routeCallId }) {
   }
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-3 sm:space-y-4">
       <PageHeader
         title="Calls"
         actions={(
@@ -296,7 +296,7 @@ function CallsInboxView({ routeCallId }) {
       {notice && <Notice tone="success">{notice}</Notice>}
       <ErrorNotice error={error || callsLoad.error} onRetry={reloadAll} />
 
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 sm:grid-cols-4">
         <Stat label="Calls" value={summary.total} hint={`${summary.inbound} in · ${summary.outbound} out`} />
         <Stat label="Unread" value={summary.unread} tone={summary.unread > 0 ? 'accent' : 'neutral'} />
         <Stat label="Urgent" value={summary.urgent} tone={summary.urgent > 0 ? 'danger' : 'neutral'} />
@@ -357,7 +357,7 @@ function CallsInboxView({ routeCallId }) {
       </div>
 
       {/* Master-detail Inbox Layout */}
-      <div className="grid gap-3 lg:grid-cols-[380px_minmax(0,1fr)]">
+      <div className="grid gap-3 sm:gap-4 lg:grid-cols-[380px_minmax(0,1fr)]">
         {/* LEFT PANE: Call list */}
         <aside className={cx('min-w-0', selectedId && 'hidden lg:block')}>
           <div className="panel overflow-hidden lg:max-h-[calc(100vh-260px)] lg:overflow-y-auto">

@@ -44,7 +44,7 @@ function Report({ r, split }) {
   const fin = r.financeCategories.join(', ');
   return (
     <>
-      <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         <Big detail={'Revenue received · '+r.entities.map(e=>e.name+' '+gbp(e.totals.income)).join(' + ')} dark label="Income" value={gbp(r.household.income)} />
         <Big detail={'Revenue spending '+gbp(r.household.expenses+r.household.financeCosts)+' less finance '+gbp(r.household.financeCosts)} label="Running costs" value={gbp(r.household.expenses)} hint="Before finance costs" />
         <Big detail={'Revenue spending in '+fin} label="Finance costs" value={gbp(r.household.financeCosts)} hint={fin} />
@@ -159,7 +159,7 @@ export function NetWorth({ filter }) {
       <label className="flex items-center gap-2 text-sm text-muted">As at
         <Input type="date"  value={at} onChange={(e) => e.target.value && setAt(e.target.value)} />
       </label>
-      <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         <Big dark label="Equity" value={gbp(r.household.equity)} hint="Value − borrowing + cash" />
         <Big label="Property value" value={gbp(r.household.value)} />
         <Big label="Borrowing" value={gbp(r.household.debt)} hint={r.household.ltv != null ? `${r.household.ltv}% loan to value` : undefined} />

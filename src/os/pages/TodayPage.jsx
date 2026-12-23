@@ -1,7 +1,7 @@
 import {calendarRows,calendarDay,weekOf} from '../../lib/calendar.js';
 import LinkedText from '../components/LinkedText.jsx';
 import { createContext,lazy,Suspense,useContext,useEffect,useState } from 'react';
-import { Button, Card as BaseCard, Notice, Tag, cx, TextButton, Heading, Caret, DataTable, IconButton } from '../../components/ui.jsx';
+import { Button, Card as BaseCard, CardCorner, Notice, Tag, cx, TextButton, Heading, Caret, DataTable, IconButton } from '../../components/ui.jsx';
 import { useStore } from '../../state/store.jsx';
 import { api, useLoad } from '../api.js';
 import { entityFilter, useSession } from '../session.jsx';
@@ -12,7 +12,6 @@ import { useDealReport } from '../summaries.js';
 import { isInactiveDeal, milestoneStage } from '../../lib/defaults.js';
 import { useResearchSummary } from '../research.js';
 import DailyBrief from '../components/DailyBrief.jsx';
-import { EdgeControls } from '../components/OnToday.jsx';
 import TodayGrid from '../components/TodayGrid.jsx';
 import TodayReport from '../components/TodayReport.jsx';
 import { DEFAULT_CARDS, cardsInOrder } from '../../lib/todayCards.js';
@@ -642,7 +641,7 @@ function OfflineDealSummary() {
   const { deals, settings } = useStore();
   const active = deals.filter((d) => !isInactiveDeal(d, settings)).length;
   return (
-    <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+    <div className="grid grid-cols-2 gap-3 sm:gap-4 sm:grid-cols-4">
       <KpiLink href="#/deals" label="Active deals" value={String(active)} hint="Open pipeline" />
       <KpiLink href="#/deal-inbox" label="Deal inbox" value="—" hint="Connect server" />
       <KpiLink href="#/tasks" label="Projects and tasks" value="—" hint="Connect server" />
@@ -706,7 +705,7 @@ function Dashboard() {
   ];
   const parts = {
     figures: () => tiles.some((t) => !cards.removed.includes(t.label)) && (
-      <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">{tiles.map((t) => <KpiLink key={t.label} {...t} />)}</div>
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">{tiles.map((t) => <KpiLink key={t.label} {...t} />)}</div>
     ),
     [BRIEF]: () => (
       <DailyBrief Card={Card} section={BRIEF} title="Requires your attention" filter={filter} count={attention.length} asked={asked}>
@@ -724,17 +723,16 @@ function Dashboard() {
     .filter((c) => cards.removed.includes(c.id));
 
   return (
-    <div className="space-y-3.5 sm:space-y-4">
+    <div className="space-y-3 sm:space-y-4">
       {session.isOwner && <Suspense fallback={null}><PendingApprovalsStrip cards={cards} onChanged={data.reload} /></Suspense>}
       <ErrorNotice error={data.error} onRetry={data.reload} />
       <TodayGrid cards={shown} order={all.map((c) => c.id)} onOrder={cards.setOrder} onHide={cards.remove} onRemove={cards.dropReport}>
         {(card) => (card.added ? <TodayReport card={card} /> : parts[card.id]())}
       </TodayGrid>
       {!cards.removed.includes(LINKS) && (
-        <div className="group/card relative">
+        <CardCorner.Provider value={<IconButton icon="close" label={`Hide ${LINKS}`} onClick={() => cards.remove(LINKS)} />}>
           <QuickLinksStrip newListingsCount={newListingsCount} />
-          <EdgeControls onHeader><TextButton tone="muted" aria-label={`Hide ${LINKS}`} onClick={() => cards.remove(LINKS)}>Hide</TextButton></EdgeControls>
-        </div>
+        </CardCorner.Provider>
       )}
       {hiddenCards.length > 0 && (
         <div className="text-center">

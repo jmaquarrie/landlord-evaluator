@@ -40,6 +40,9 @@ export function attentionScope(access, entityId = null) {
   return picked ? picked.filter((id) => access.read?.has(id)) : [...(access.read || [])];
 }
 
+/** "Kitchen refit | 12 Sample Street", or just the project when it has no property or already names it (F-423). */
+const withProperty = (project, property) => (property && !String(project || '').includes(property) ? `${project} | ${property}` : project);
+
 /**
  * Every dated thing the owner has to deal with, soonest first.
  * @param {{ access: object, entityId?: string|null, propertyId?: string|null, now?: Date|number, settings?: object }} opts
@@ -69,8 +72,8 @@ export async function dueItems(db, { access, entityId = null, propertyId = null,
             FROM compliance_items c JOIN properties p ON p.id = c.property_id
            WHERE p.status <> 'sold' AND c.status <> 'not_needed' AND (c.status = 'missing' OR c.next_due <= $1)`,
       { entity: 'p.entity_id', property: 'c.property_id' }, [addDays(on, w.complianceDays)]),
-    rows(`SELECT t.id, t.project_id, t.name, t.due_on, t.priority, t.created_at, t.updated_at, j.name AS project_name, j.entity_id, j.property_id
-            FROM tasks t JOIN projects j ON j.id = t.project_id
+    rows(`SELECT t.id, t.project_id, t.name, t.due_on, t.priority, t.created_at, t.updated_at, j.name AS project_name, j.entity_id, j.property_id, p.name AS property_name
+            FROM tasks t JOIN projects j ON j.id = t.project_id LEFT JOIN properties p ON p.id = j.property_id
            WHERE j.deleted_at IS NULL AND t.done_at IS NULL AND t.due_on <= $1`,
       { entity: 'j.entity_id', property: 'j.property_id' }, [addDays(on, w.taskDays)]),
     rows(`SELECT l.id, l.entity_id, l.property_id, l.lender, l.fixed_until, l.term_end, l.created_at, l.updated_at, p.name AS property_name
@@ -139,7 +142,7 @@ export async function dueItems(db, { access, entityId = null, propertyId = null,
   }
   for (const t of tasks) {
     add('task_due', 'task', t, {
-      key: `task_due:${t.id}`, due_on: t.due_on, title: t.name, detail: t.project_name, priority: t.priority,
+      key: `task_due:${t.id}`, due_on: t.due_on, title: t.name, detail: withProperty(t.project_name, t.property_name), priority: t.priority,
       project_id: t.project_id, project_name: t.project_name, href: `${at('tasks', t.project_id)}/${encodeURIComponent(t.id)}`,
       tone: tone(t.due_on, 3), alert: within(t.due_on, 0),
     });

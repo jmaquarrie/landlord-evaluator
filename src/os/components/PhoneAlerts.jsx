@@ -5,7 +5,7 @@ import { api, useLoad } from '../api.js';
 import { ErrorNotice, Loading } from '../components.jsx';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 import { dayMonth } from '../format.js';
-import { pushProblem, thisDevice, turnOff, turnOn } from '../push.js';
+import { hiddenHelp, pushProblem, testHere, thisDevice, turnOff, turnOn } from '../push.js';
 import { useSession } from '../session.jsx';
 
 const PROBLEMS = {
@@ -99,6 +99,7 @@ export default function PhoneAlerts() {
       push.reload();
     }
   };
+  const secure = push.data?.secureUrl;
   const devices = push.data?.devices || [];
   const on = devices.some((d) => d.id === here && !d.stopped_at);
   const path = (d) => `/api/push/devices/${encodeURIComponent(d.id)}`;
@@ -107,15 +108,24 @@ export default function PhoneAlerts() {
     if (!await confirmDialog({ title: 'Remove this device?', message: `Alerts will stop on ${d.label}. You can turn them on again from that device.`, confirmLabel: 'Remove' })) return null;
     return run(() => api.del(path(d)), `Removed ${d.label}.`);
   };
+  const test = (d) => {
+    const send = () => api.post(`${path(d)}/test`);
+    if (d.id !== here) return run(send, 'Test sent. It should arrive in a few seconds.');
+    return run(async () => {
+      const r = await testHere(send);
+      if (r === 'lost') throw new Error('The test was sent but this browser never received it. A VPN, firewall or ad blocker can stop alerts. Turn alerts off and on again here, then try once more.');
+      if (r === 'blocked') throw new Error('The test arrived, but this browser refused to show it. Allow notifications for NectarOS in its site settings.');
+    }, `The test was shown on this device. ${hiddenHelp()}`);
+  };
   const forget = (l) => run(async () => { await api.del(`/api/brief/learned/${encodeURIComponent(l.kind)}`); lessons.reload(); }, `${l.label} will rank as normal again.`);
 
   return (
-    <Card title="Phone alerts" info="Alerts go only to devices you turn on here. They are never sent to anyone else.">
+    <Card title="Phone and computer alerts" info="Alerts go only to devices you turn on here. They are never sent to anyone else.">
       <ErrorNotice error={error || push.error} onRetry={push.error ? push.reload : undefined} />
       {status && <div className="mb-3"><Notice tone="success">{status}</Notice></div>}
       {push.loading && !push.data ? <Loading /> : push.data && (
         <div className="space-y-4">
-          {!on && (problem ? <Notice tone="warning">{PROBLEMS[problem]}</Notice> : (
+          {!on && (problem ? <Notice tone="warning">{PROBLEMS[problem]}{problem === 'https' && secure && <> <a className="underline" href={secure}>Open {new URL(secure).host}</a></>}</Notice> : (
             <div className="flex flex-wrap items-center justify-between gap-3">
               <p className="text-sm text-muted">Get your daily brief and anything urgent on this device.</p>
               <Button variant="primary" disabled={busy} onClick={() => run(() => turnOn(push.data.publicKey), 'Alerts are on. Send a test to check.')}>{busy ? 'Turning on…' : 'Turn on alerts here'}</Button>
@@ -126,7 +136,7 @@ export default function PhoneAlerts() {
               {devices.map((d) => (
                 <DeviceRow key={d.id} device={d} here={d.id === here} isOwner={session.isOwner} busy={busy} onRemove={() => remove(d)}
                   onChange={(patch) => run(() => api.patch(path(d), patch), 'Saved.')}
-                  onTest={() => run(() => api.post(`${path(d)}/test`), 'Test sent. It should arrive in a few seconds.')} />
+                  onTest={() => test(d)} />
               ))}
             </ul>
           )}

@@ -3,7 +3,7 @@ import ObjectActions from './components/ObjectActions.jsx';
 // Building blocks shared by the NectarOS screens.
 import { createPortal } from 'react-dom';
 import { Suspense, createContext, lazy, useContext, useEffect, useRef, useState } from 'react';
-import { Button, Card, cx, EmptyState, Info, Notice, Select, Spinner, Tag, TextInput, Toggle, Chip, IconButton, TextButton, Heading, Buttons, DataTable, Input, Glyph, useSaidAbove } from '../components/ui.jsx';
+import { Button, Card, CardCorner, cx, EmptyState, Info, Notice, Select, Spinner, Tag, TextInput, Toggle, Chip, IconButton, TextButton, Heading, Buttons, DataTable, Input, Glyph, useSaidAbove } from '../components/ui.jsx';
 // Drive picker loads only when opened, keeping it out of the first page load.
 const DriveFiles = lazy(() => import('./DriveFiles.jsx'));
 import { useStore } from '../state/store.jsx';
@@ -64,7 +64,7 @@ export function PageHeader({ eyebrow, title, subtitle, info, actions }) {
     );
   }
   return (
-    <div className="mb-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+    <div className="mb-3 sm:mb-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
       <div className="min-w-0">
         {eyebrow && <div className="text-2xs font-semibold uppercase tracking-wide text-brand">{eyebrow}</div>}
         <div className="flex items-center gap-1.5">
@@ -112,7 +112,8 @@ export function Loading() {
 /** Header row for a Card that holds a full-width table (Card padded={false}). */
 export function TableHeader({ title, subtitle, info, actions }) {
   const said = useSaidAbove(title);
-  if (said && !subtitle && !info && !actions) return null;
+  const corner = useContext(CardCorner);
+  if (said && !subtitle && !info && !actions && !corner) return null;
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 sm:px-3.5">
       <div className="min-w-0">
@@ -123,6 +124,7 @@ export function TableHeader({ title, subtitle, info, actions }) {
         {subtitle && <p className="text-2xs text-muted">{subtitle}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-1.5"><Buttons size="sm">{actions}</Buttons></div>}
+      {corner && <div className="-mr-1.5 flex shrink-0 items-center">{corner}</div>}
     </div>
   );
 }
