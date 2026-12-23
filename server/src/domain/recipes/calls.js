@@ -7,7 +7,8 @@ import { audit } from '../audit.js';
 import { badRequest, notFound } from '../errors.js';
 import { newId } from '../ids.js';
 import { normalizePhone } from '../phone.js';
-import { createRecord, ownerOn } from '../records.js';
+import { ownerOn } from '../records.js';
+import { sourceTask } from '../sourceTask.js';
 import { templateOfType, projectFromTemplate } from '../projects.js';
 import { setting } from '../settings.js';
 import { optOutIn, parseTranscriptMessages } from './transcript.js';
@@ -597,32 +598,22 @@ export async function archiveCall(db, id, actor = 'owner') {
 }
 
 export async function createTaskFromCall(db, id, { project_id, name, due_on = null, access = FULL_ACCESS } = {}) {
+  await db.query('SELECT id FROM call_records WHERE id=$1 FOR UPDATE',[id]);
   const call = await getCall(db, id);
   if (!project_id || !name?.trim()) throw badRequest('Choose a project and enter a task name.');
-  await db.query('SELECT id FROM call_records WHERE id=$1 FOR UPDATE',[id]);
-  const prior = (await db.query(`SELECT * FROM tasks WHERE data ? 'callId' AND data->>'callId'=$1
-    AND lower(name)=lower($2) AND done_at IS NULL`,[id,name.trim()])).rows[0];
-  if (prior) return prior;
   if (project_id === 'new-maintenance') {
     if (!call.property_id) throw badRequest('Choose a project to identify the property first.');
     const tpl = await templateOfType(db, 'maintenance');
     if (!tpl) throw badRequest('Add a Maintenance project template in Settings.');
-    const existing = (await db.query("SELECT id FROM projects WHERE property_id=$1 AND data->>'callId'=$2",[call.property_id,id])).rows[0];
+    const existing = (await db.query("SELECT id FROM projects WHERE property_id=$1 AND deleted_at IS NULL AND data->>'callId'=$2",[call.property_id,id])).rows[0];
     project_id = existing?.id || (await projectFromTemplate(db,{
       template_id:tpl.id, property_id:call.property_id, name:name.trim(),
       entity_id:await ownerOn(db,call.property_id,new Date().toISOString().slice(0,10)), data:{callId:id},
     },{access})).project.id;
   }
-  const project = (await db.query('SELECT property_id FROM projects WHERE id=$1',[project_id])).rows[0];
-  if (!project || (call.property_id && project.property_id !== call.property_id))
-    throw badRequest('Choose a project at the same property.');
-  const task = await createRecord(db, 'tasks', {
-    project_id,
-    name,
-    due_on,
-    owner_contact_id: call.contact_id || null,
-    data: { callId: id },
-  }, { access });
+  const {task,project,reused} = await sourceTask(db,{source:'call',record:call,
+    projectId:project_id,name,dueOn:due_on,access});
+  if (reused) return task;
   await db.query(`UPDATE call_records SET inbox_state = 'actioned', property_id=coalesce(property_id,$2), updated_at = now() WHERE id = $1`, [id,project.property_id]);
   await writeRecipeAudit(db, {
     runId: call.run_id,

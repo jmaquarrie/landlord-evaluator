@@ -123,6 +123,7 @@ triggers a drafted email to the letting agent for approval.
       and contingency warnings (setting `project_budget`)
 
 ## Phase 2: Money (FreeAgent, P&L, MTD)
+- [x] Share budget responses and use consistent project checks and duplicate handling for call and email tasks.
 
 **Done when:** each entity's P&L per property for a tax year matches FreeAgent, the person view
 shows each person's share for Self Assessment, and the MTD quarterly figures are produced.

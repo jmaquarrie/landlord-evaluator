@@ -9,7 +9,7 @@ import { FULL_ACCESS } from './access.js';
 import { badRequest } from './errors.js';
 import { getCall } from './recipes/calls.js';
 import { getEmail, maintenanceFromEmail, updateEmail } from './email.js';
-import { createRecord } from './records.js';
+import { sourceTask } from './sourceTask.js';
 
 const VALID_ACTIONS = new Set(['one_shot_recipe', 'email_reply', 'create_task', 'callback']);
 
@@ -415,6 +415,7 @@ export async function createTaskFromEmail(
   emailId,
   { project_id, name, due_on = null, mark_done = false, access = FULL_ACCESS } = {},
 ) {
+  await db.query('SELECT id FROM emails WHERE id=$1 FOR UPDATE',[emailId]);
   const { email } = await getEmail(db, emailId);
   const cleanName = String(name || '').trim();
   if (!project_id || !cleanName) throw badRequest('Choose a project and enter a task name.');
@@ -428,19 +429,10 @@ export async function createTaskFromEmail(
     return created;
   }
 
-  const project = (await db.query('SELECT id, property_id FROM projects WHERE id = $1', [project_id])).rows[0];
-  if (!project) throw badRequest('Project not found.');
-  if (email.property_id && project.property_id && project.property_id !== email.property_id) {
-    throw badRequest('Choose a project at the same property.');
-  }
-
-  const task = await createRecord(db, 'tasks', {
-    project_id,
-    name: cleanName.slice(0, 200),
-    due_on: due_on || null,
-    owner_contact_id: email.contact_id || null,
-    data: { emailId, emails: [{ id: emailId, subject: email.subject || '(no subject)', from: email.from_name || email.from_address || '', at: email.received_at }] },
-  }, { access });
+  const {task} = await sourceTask(db,{
+    source:'email', record:email, projectId:project_id, name:cleanName, dueOn:due_on, access,
+    data:{emails:[{id:emailId,subject:email.subject || '(no subject)',from:email.from_name || email.from_address || '',at:email.received_at}]},
+  });
   await linkEmail(db, { type: 'tasks', id: task.id, emailId });
 
   if (mark_done) {
