@@ -317,6 +317,7 @@ table > thead th button {
 @media (max-width: 1023px) {
   html:has([role="dialog"]), body:has([role="dialog"]) { touch-action: pan-y; overflow: hidden; overscroll-behavior: none; }
   .modal-overlay, [role="dialog"] { touch-action: pan-y; overscroll-behavior: contain; overflow-x: clip; }
-  [role="dialog"] :is(.overflow-auto, .overflow-x-auto) { overflow-x: hidden; }
-  [role="dialog"] :is(input,select,textarea) { font-size: max(16px, 1em); max-width: 100%; }
+  /* A scrolling box starts its own touch rules, so each one inside a dialog needs the lock as well. */
+  [role="dialog"] :is(.overflow-auto, .overflow-x-auto, .overflow-y-auto) { overflow-x: hidden; touch-action: pan-y; overscroll-behavior-x: none; }
+  [role="dialog"] :is(input,select,textarea) { font-size: max(16px, 1em); min-width: 0; max-width: 100%; }
 }

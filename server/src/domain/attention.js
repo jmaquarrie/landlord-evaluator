@@ -14,9 +14,11 @@ import { latestSettings } from './settings.js';
 
 const DEFAULTS = {
   complianceDays: 60, complianceAlertDays: 30, taskDays: 14, loanDays: 180, loanAlertDays: 90,
-  insuranceDays: 45, insuranceAlertDays: 30, tenancyAlertDays: 30, followUpDays: 3,
+  insuranceDays: 45, insuranceAlertDays: 30, tenancyAlertDays: 30, followUpDays: 3, emptyVisitDays: 14,
 };
+const VISIT_NOTICE_DAYS = 7; // a visit to an empty property shows this long before it is due
 const addDays = (iso, n) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
+const ukDate = (iso) => iso.split('-').reverse().join('/');
 const days = (value, fallback) => (Number.isFinite(Number(value ?? NaN)) ? Number(value) : fallback);
 
 export function attentionWindows(settings = {}) {
@@ -61,7 +63,7 @@ export async function dueItems(db, { access, entityId = null, propertyId = null,
   };
   const unsold = "(p.id IS NULL OR p.status <> 'sold')";
 
-  const [compliance, tasks, loans, insurance, entities, tenancies, repairs, contacts, payments, scans, legal, agents] = await Promise.all([
+  const [compliance, tasks, loans, insurance, entities, tenancies, repairs, contacts, payments, scans, legal, agents, empty] = await Promise.all([
     rows(`SELECT c.id, c.property_id, c.rule_key, c.next_due, c.status, c.created_at, c.updated_at, p.name AS property_name, p.entity_id
             FROM compliance_items c JOIN properties p ON p.id = c.property_id
            WHERE p.status <> 'sold' AND c.status <> 'not_needed' AND (c.status = 'missing' OR c.next_due <= $1)`,
@@ -101,6 +103,16 @@ export async function dueItems(db, { access, entityId = null, propertyId = null,
     rentalAttention(db, { ids, propertyId, on, settings: cfg }),
     // An agent's list covers every entity, so it only shows with none picked.
     owner && !entityId && !propertyId ? agentAttention(db, { on, settings: cfg }) : [],
+    // Owned with nobody living there today. "Let" with no tenancy ever recorded is a gap in the records, not an empty home.
+    w.emptyVisitDays > 0 ? rows(`SELECT p.id, p.id AS property_id, p.entity_id, p.name, p.acquired_on, p.created_at, p.updated_at,
+                 (SELECT max(v.visited_on) FROM property_visits v WHERE v.property_id = p.id AND v.visited_on <= $1) AS visited_on,
+                 (SELECT max(t.ended_on) FROM tenancies t WHERE t.property_id = p.id AND t.ended_on <= $1) AS emptied_on
+            FROM properties p
+           WHERE p.status <> 'sold' AND (p.acquired_on IS NULL OR p.acquired_on <= $1)
+             AND NOT EXISTS (SELECT 1 FROM tenancies t WHERE t.property_id = p.id AND t.status <> 'ended'
+                   AND (t.start_on <= $1 OR (t.start_on IS NULL AND t.status <> 'upcoming')) AND (t.ended_on IS NULL OR t.ended_on >= $1))
+             AND (p.status <> 'let' OR EXISTS (SELECT 1 FROM tenancies t WHERE t.property_id = p.id))`,
+      { entity: 'p.entity_id', property: 'p.id' }, [on]) : [],
   ]);
 
   const labels = Object.fromEntries((cfg.compliance_rules || []).map((r) => [r.key, r.label]));
@@ -183,6 +195,19 @@ export async function dueItems(db, { access, entityId = null, propertyId = null,
         tone: tone(t.fixed_term_end, w.tenancyAlertDays), alert: within(t.fixed_term_end, w.tenancyAlertDays), open: 'Open tenancy',
       });
     }
+  }
+  for (const p of empty) {
+    // Count from the last visit, or from the day it became empty if that is later.
+    const from = [p.visited_on, p.emptied_on, p.visited_on || p.emptied_on ? null : p.acquired_on].filter(Boolean).sort().at(-1) || calendarDay(p.created_at);
+    const next = addDays(from, w.emptyVisitDays);
+    // With no visit on record there is nothing to be late for, so the first one is simply due today.
+    const due = !p.visited_on && next < on ? on : next;
+    if (!within(due, VISIT_NOTICE_DAYS)) continue;
+    add('empty_visit', 'property', p, {
+      key: `empty_visit:${p.id}:${from}`, due_on: due, title: `Visit empty property · ${p.name}`,
+      detail: p.visited_on ? `Check its condition. Last visit ${ukDate(p.visited_on)}` : 'Check its condition. No visit recorded yet',
+      href: `${at('property', p.id)}/tenancy`, tone: tone(due, 0), alert: within(due, 0), open: 'Record visit',
+    });
   }
   for (const f of contacts) {
     add('follow_up', 'contact', { id: f.contact_id }, {

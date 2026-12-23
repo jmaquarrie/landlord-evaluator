@@ -201,6 +201,12 @@ export const RESOURCES = {
     columns: ['property_id', 'valued_on', 'amount', 'source', 'notes'],
     required: ['property_id', 'valued_on', 'amount'],
   },
+  'property-visits': {
+    scope: { via: 'properties', col: 'property_id' },
+    table: 'property_visits',
+    columns: ['property_id', 'visited_on', 'notes'],
+    required: ['property_id', 'visited_on'],
+  },
   tenancies: {
     scope: { via: 'properties', col: 'property_id' },
     table: 'tenancies',

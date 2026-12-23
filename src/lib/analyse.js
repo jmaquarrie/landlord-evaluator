@@ -104,3 +104,20 @@ export function analyseDeal(deal, A, buyBox, { option } = {}) {
     vsIndex10: y10.propertyWealth - y10.indexFund,
   };
 }
+
+/**
+ * The most to pay once the repairs found on a viewing are counted: the usual max offer, with `repairs`
+ * in place of the deal's refurb cost. Keeping the first mortgage has no max offer of its own (nothing
+ * is paid back out), so that plan is worked out as if you remortgaged after six months, and says so.
+ * @returns {{ missing: string[], before: number|null, after: number|null, assumed: boolean, contingencyPct: number }}
+ */
+export function offerAfterRepairs(deal, A, buyBox, repairs) {
+  const plain = analyseDeal(deal, A, buyBox);
+  const assumed = plain.brr.directMortgage;
+  const contingencyPct = plain.A.refurb.contingencyPct;
+  const missing = ['arv', 'rent'].filter((k) => !(plain.inputs[k] > 0));
+  if (missing.length) return { missing, before: null, after: null, assumed, contingencyPct };
+  const plan = assumed ? { ...deal, purchaseMode: 'remortgage', monthsToRefi: 6 } : deal;
+  const offer = (refurbCost) => analyseDeal({ ...plan, refurbCost }, A, buyBox).maxOffer;
+  return { missing, before: offer(deal.refurbCost), after: offer(repairs), assumed, contingencyPct };
+}

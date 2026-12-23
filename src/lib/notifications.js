@@ -134,6 +134,14 @@ export const NOTIFICATION_TYPES = [
     tone: 'warning',
   },
   {
+    id: 'empty_visit',
+    label: 'Empty properties to visit',
+    shortLabel: 'Visit',
+    description: 'A property with no active tenancy is due a visit to check its condition (Settings › Rules sets how often).',
+    group: 'portfolio',
+    tone: 'warning',
+  },
+  {
     id: 'maintenance',
     label: 'Repairs that need you',
     shortLabel: 'Repair',

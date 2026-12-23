@@ -59,12 +59,15 @@ export default async function emailRoutes(app, { db, readScan = () => {}, listen
   app.post('/api/email/compose', async req=>{
     human(req);
     const actor=actorOf(req);
-    const {contactId,mailbox,subject,body,to}=req.body || {};
+    const {contactId,mailbox,subject,body,to,emailId}=req.body || {};
     const settings=await emailSettings(db);
     const c=(await db.query('SELECT email FROM contacts WHERE id=$1 AND deleted_at IS NULL',[contactId])).rows[0];
     if(!c || !addressesIn(c.email).includes(to) || !sendingAddresses(settings).includes(mailbox)) throw badRequest('Check the contact address and sending mailbox.');
     if(!subject?.trim() || !body?.trim() || /[\r\n]/.test(subject)) throw badRequest('Enter a subject and message.');
-    const payload={action:'send_email',contactId,mailbox,account:mailbox,to:[to],subject,body,via:settings.sendVia};
+    // Answering an email keeps the conversation together, but only when it is from the person being written to.
+    const answering=emailId ? (await db.query('SELECT id,message_id FROM emails WHERE id=$1 AND lower(from_address)=$2',[String(emailId),to])).rows[0] : null;
+    if(emailId && !answering) throw badRequest('That email is from someone else. Reply from the email instead.');
+    const payload={action:'send_email',...(answering && {emailId:answering.id,inReplyTo:answering.message_id}),contactId,mailbox,account:mailbox,to:[to],subject,body,via:settings.sendVia};
     return db.transaction(async tx=>{
       const approval=await createApproval(tx,{kind:'email',executor:settings.sendVia || 'hermes',
         record_type:'contact',record_id:contactId,title:'Email '+to+' · '+subject,summary:body.slice(0,4000),payload},{actor});

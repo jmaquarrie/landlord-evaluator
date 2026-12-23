@@ -55,3 +55,14 @@ Press **Sync** once in Settings › FreeAgent after updating, so existing entrie
 
 - **F-361, F-362** Settings › Appearance: try each colour, font and size, then open the app on another device. Turn off Moving background. Set your phone to reduce motion and check it stays still.
 - **Call limit** With Max attempts / contact / day at 1, ring a contact twice from one-shots. Both should be placed. An automated recipe should be held back.
+
+### Viewing photos, repair costs and empty properties
+
+- **Photos** Open a viewing on your phone and press the camera beside an item. The camera should open and the photo should appear under that item. On a computer, press Upload instead.
+- **Size of fix** Press Needs work, then move the slider from 1 to 3. The cost at the bottom should follow.
+- **Your costs** Settings › Rules › Viewing repair costs: set a cost for a whole section and a different one for an item in it. The item's own cost should win.
+- **Max offer** On a viewing linked to a deal with a rent and a value after works, check the max offer after renovation. Bigger repairs should lower it.
+- **Empty properties** End a tenancy with an end date two weeks ago. Today should ask you to visit. Record the visit under Property › Tenancy and the reminder should go until two weeks later.
+- **One item's cost** Under the slider, press Edit and type your own figure. The total and max offer should use it. Use estimate puts it back.
+- **Reply to the agent** On a viewing with an agent under Contact, choose Make an offer. Check the offer, try Write with AI, then close and reopen the viewing: the draft should still be there. Nothing should send until you press Approve and send.
+- **Maps** On a viewing linked to a deal, press Maps beside Open deal. Google Maps should open at the deal's address.

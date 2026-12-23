@@ -61,9 +61,39 @@ describe('attention rules', () => {
     const { db } = await portfolio();
     const today = await todaySummary(db, FULL_ACCESS, {}, NOW);
     const bell = await listNotifications(db, { access: FULL_ACCESS, now: NOW, limit: 200 });
-    const dated = ['task_due', 'follow_up', 'compliance', 'renewal_due', 'maintenance', 'payment_missing', 'rental_rule', 'agent_watch'];
+    const dated = ['task_due', 'follow_up', 'compliance', 'renewal_due', 'maintenance', 'payment_missing', 'rental_rule', 'agent_watch', 'empty_visit'];
     expect(bell.items.filter((i) => dated.includes(i.type)).map((i) => i.id).sort())
       .toEqual(today.items.filter((i) => i.alert).map((i) => i.key).sort());
+  });
+
+  it('asks for a visit every two weeks while an owned property is empty', async () => {
+    const { db, co, house, other } = await portfolio();
+    const visits = async (opts = {}) => (await dueItems(db, { access: FULL_ACCESS, now: NOW, ...opts })).filter((i) => i.type === 'empty_visit')
+      .map(({ property_id, due_on, alert }) => ({ property_id, due_on, alert }));
+    expect(await visits()).toEqual([]); // one is let, the other sold
+    await db.query("UPDATE tenancies SET status = 'ended', ended_on = $2 WHERE property_id = $1", [house.id, inDays(-14)]);
+    const due = { property_id: house.id, due_on: inDays(0), alert: true };
+    expect(await visits()).toEqual([due]);
+    expect((await listNotifications(db, { access: FULL_ACCESS, now: NOW, limit: 200 })).items.some((i) => i.type === 'empty_visit')).toBe(true);
+    expect(await visits({ access: { isOwner: false, actor: 'member', read: new Set([other.id]), write: new Set() } })).toEqual([]);
+    // Recording a visit starts the two weeks again: quiet, then coming up, then late.
+    await createRecord(db, 'property-visits', { property_id: house.id, visited_on: inDays(0), notes: 'All fine' });
+    expect(await visits()).toEqual([]);
+    const on = (n) => ({ now: new Date(`${inDays(n)}T09:00:00Z`) });
+    expect(await visits(on(10))).toEqual([{ ...due, due_on: inDays(14), alert: false }]);
+    expect(await visits(on(20))).toEqual([{ ...due, due_on: inDays(14) }]);
+    // A tenancy that hasn't started leaves it empty; one that has stops the reminders.
+    const next = await createRecord(db, 'tenancies', { property_id: house.id, status: 'upcoming', start_on: inDays(30) });
+    expect(await visits(on(14))).toHaveLength(1);
+    await db.query("UPDATE tenancies SET status = 'current', start_on = $2 WHERE id = $1", [next.id, inDays(5)]);
+    expect(await visits(on(14))).toEqual([]);
+    // Marked let with no tenancy recorded is a gap in the records, not an empty home.
+    const gap = await createRecord(db, 'properties', { name: '14 Sample Street', entity_id: co.id, status: 'let', acquired_on: inDays(-400) });
+    expect(await visits()).toEqual([]);
+    await db.query("UPDATE properties SET status = 'void' WHERE id = $1", [gap.id]);
+    expect(await visits()).toEqual([{ property_id: gap.id, due_on: inDays(0), alert: true }]);
+    await db.query("UPDATE settings SET value = jsonb_set(value, '{emptyVisitDays}', '0') WHERE key = 'attention_windows'");
+    expect(await visits()).toEqual([]);
   });
 
   it('follows the windows in settings', async () => {

@@ -37,6 +37,7 @@ import importRoutes from './routes/imports.js';
 import recipeRoutes from './routes/recipes.js';
 import notificationRoutes from './routes/notifications.js';
 import briefRoutes from './routes/brief.js';
+import viewingReplyRoutes from './routes/viewingReply.js';
 import { sessionFromToken, usersExist } from './domain/auth.js';
 
 /**
@@ -191,6 +192,7 @@ export async function buildApp({ db, attachmentsDir, apiToken, staticDir, maxUpl
   });
   await app.register(notificationRoutes, { db });
   await app.register(briefRoutes, { db, runAlerts, ...(fetchImpl ? { fetchImpl } : {}) });
+  await app.register(viewingReplyRoutes, { db, env: agent.env || process.env, ...(fetchImpl ? { fetchImpl } : {}) });
   await app.register(recordRoutes, { db, fetchImpl, ...(companiesHouseKey !== undefined ? { companiesHouseKey } : {}) });
 
   if (staticDir && existsSync(staticDir)) {

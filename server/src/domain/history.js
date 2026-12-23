@@ -63,6 +63,7 @@ const RECORD_LABELS = {
   statements: 'statement',
   learned_wording: 'learned wording',
   valuations: 'valuation',
+  'property-visits': 'property visit',
   goals: 'goal',
   project_budget_lines: 'budget line',
   custom_reports: 'custom report',
