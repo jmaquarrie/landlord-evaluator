@@ -919,7 +919,8 @@ function ProvidersCard({ canEdit }) {
               onChange={(telegramChatId) => setForm({ ...form, telegramChatId })}
             />
             <SecretInput
-              label="Webhook secret (optional)"
+              label="Webhook secret"
+              hint="Needed for the buttons in Telegram to work. Give Telegram the same secret when you set the webhook."
               disabled={!canEdit}
               configured={isSecretConfigured(load.data, 'TELEGRAM_WEBHOOK_SECRET', 'telegramWebhookSecret')}
               value={secrets.TELEGRAM_WEBHOOK_SECRET}

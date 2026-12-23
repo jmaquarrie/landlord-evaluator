@@ -79,7 +79,8 @@ it('completes only open items in the confirmed batch and records the change once
   expect((await db.query("SELECT * FROM audit_log WHERE record_type='feedback' AND record_id='bulk'")).rows).toHaveLength(1);
 });
 it('keeps workflow credentials and executable URLs out of editor settings', async () => {
-  const save = url => call('PUT', '/api/config/settings/workflows', { value: { url } });
+  const owner = (await call('POST', '/api/auth/setup', { email: 'owner@example.test', name: 'Owner', password: 'long-enough-password' })).body.token;
+  const save = async url => ({ status: (await app.inject({ method: 'PUT', url: '/api/config/settings/workflows', payload: { value: { url } }, headers: { authorization: `Bearer ${owner}` } })).statusCode });
   expect((await call('GET','/api/config/settings')).body.workflows.url).toBe('http://localhost:5678');
   for (const url of ['https://name:password@invalid.example','javascript:alert(1)','https://example.test/?token=key','file:///tmp/private']) {
     expect((await save(url)).status).toBe(400);

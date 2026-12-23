@@ -46,7 +46,7 @@ import { skippedByAi } from '../domain/emailTriage.js';
 
 export default async function emailRoutes(app, { db, readScan = () => {}, listeners = new Set(), followJobs = async () => {}, storage, notify = null, fetchImpl = fetch, env = process.env, statementAi = aiConfig() }) {
   app.addHook('preHandler', async (req) => {
-    if (req.url.startsWith('/api/email')) requireOwner(accessOf(req));
+    if (req.routeOptions.url?.startsWith('/api/email')) requireOwner(accessOf(req));
   });
   const ask = async ({ system, user, job }) => askAgent(db, { system, user, job,agent:await defaultAgentFor(db,'email_drafts') }, { fetchImpl, env });
 

@@ -395,6 +395,8 @@ export default async function hermesRoutes(app, { db, storage = null, fetchImpl 
     const qsIdx = req.url.indexOf('?');
     const qs = qsIdx >= 0 ? req.url.slice(qsIdx) : '';
     const target = new URL(suffix + qs, base.href.endsWith('/') ? base.href : base.href + '/');
+    // Only ever n8n itself. A full address here would show another site as if it were this app.
+    if (target.origin !== base.origin) throw badRequest('That address is not part of the workflow editor.');
 
     const fwdHeaders = { ...req.headers };
     delete fwdHeaders.host;

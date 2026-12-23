@@ -88,3 +88,16 @@ Press **Sync** once in Settings › FreeAgent after updating, so existing entrie
 - [ ] Pick Match device, then switch your phone between light and dark. The app follows.
 - [ ] Open a property map and a chart with your own figures. Both are easy to read.
 - [ ] Print an offer pack or lender pack while in Dark. The paper is white.
+
+## Outside agents: recipe logs and what needs attention
+
+- [ ] Settings › Outside agents › Change access on your Claude key. Tick Needs your attention and Recipe logs, and save.
+- [ ] In Claude, ask what needs your attention in NectarOS. Compare it with Today.
+- [ ] Ask why a recipe failed. It should name the step and the error.
+## Security check
+
+- [ ] Sign in, open a few pages, a PDF and a photo. All should work as before.
+- [ ] Open a web page (.html) attached to an email. It should be saved, not opened.
+- [ ] If you approve from Telegram: Settings › Recipes and calls should show the Telegram webhook secret as Configured. Without it the buttons do nothing.
+- [ ] If you approve from an email or phone link: it now shows what you are approving, with a button to press.
+- [ ] If you show NectarOS inside another page, such as a Home Assistant dashboard, open it in its own tab instead.

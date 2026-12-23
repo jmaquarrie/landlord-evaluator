@@ -38,7 +38,7 @@ import { updateRecord } from '../domain/records.js';
 
 export default async function freeagentRoutes(app, { db, cfg = freeagentConfig(), fetchImpl, notify = null }) {
   app.addHook('preHandler', async (req) => {
-    if (req.url.startsWith('/api/freeagent/') && !req.url.startsWith('/api/freeagent/callback')) requireOwner(accessOf(req));
+    if (req.routeOptions.url?.startsWith('/api/freeagent/') && req.routeOptions.url !== '/api/freeagent/callback') requireOwner(accessOf(req));
   });
 
   app.get('/api/freeagent/status', async () => {

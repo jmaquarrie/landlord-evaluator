@@ -26,6 +26,19 @@ export async function verifyPassword(password, stored) {
   return timingSafeEqual(actual, expected);
 }
 
+// An account that doesn't exist takes as long to refuse as a wrong password, so guessing can't find emails.
+let nobody = null;
+/** The person, if the password is theirs. Null for a wrong password or no such account. */
+export async function checkSignIn(db, email, password) {
+  const user = (await db.query('SELECT * FROM users WHERE email = $1 AND NOT disabled', [email])).rows[0];
+  nobody ||= await hashPassword(randomBytes(24).toString('base64'));
+  const ok = await verifyPassword(password, user?.password_hash || nobody);
+  return user && ok ? user : null;
+}
+
+/** Compares two secrets without the time it takes giving anything away. */
+export const sameSecret = (a, b) => timingSafeEqual(createHash('sha256').update(String(a)).digest(), createHash('sha256').update(String(b)).digest());
+
 const sha256 = (s) => createHash('sha256').update(s).digest('hex');
 
 /** Creates a session and returns its token (only the hash is stored). */
@@ -38,6 +51,10 @@ export async function createSession(db, userId) {
 
 export async function endSession(db, token) {
   await db.query('DELETE FROM sessions WHERE token_hash = $1', [sha256(token)]);
+}
+
+export async function endOtherSessions(db, userId, token) {
+  await db.query('DELETE FROM sessions WHERE user_id = $1 AND token_hash <> $2', [userId, sha256(token)]);
 }
 
 export async function userFromToken(db, token) {
@@ -212,6 +229,8 @@ export function checkLoginRate(email) {
 }
 export function recordLoginFailure(email) {
   const now = Date.now();
+  // Made-up emails must not fill the memory.
+  if (failures.size > 5000) for (const [k, v] of failures) if (failures.size > 10000 || now - v.since > 15 * 60000) failures.delete(k);
   const f = failures.get(email);
   if (!f || now - f.since > 15 * 60000) failures.set(email, { since: now, count: 1 });
   else f.count++;
