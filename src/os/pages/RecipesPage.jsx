@@ -7,7 +7,7 @@ import SequenceBuilder, { TimelineStep } from '../components/SequenceBuilder.jsx
 import { registerDates, isSequence, sequenceFields, sequenceProblem } from '../../lib/sequence.js';
 import { describeStepRun } from '../../lib/stepSummary.js';
 import { recordTags, withRecordTags } from '../../lib/recipeTags.js';
-import { callHoursText, safetyScore as scoreOf, stepsToContinue } from '../../lib/recipeGuards.js';
+import { callHoursText, mergeChecks, safetyScore as scoreOf, stepsToContinue } from '../../lib/recipeGuards.js';
 import DuplicateRecipe from '../components/DuplicateRecipe.jsx';
 import { recordOptionLabel } from '../../lib/recordLabel.js';
 import { cloneRecipe } from '../duplicateRecipe.js';
@@ -1086,7 +1086,7 @@ export function StartRunModal({ recipeId: initialRecipeId, initialInputs = {}, r
                 </TimelineStep>)}</ol>
               <Notice>Each call and email needs approval. A dry run uses simulated providers.</Notice>
             </>}
-            <SafetySummary recipe={recipe} limits={{ ...recipe.limits, ...limits }} />
+            <SafetySummary recipe={recipe} local={validateRecipeLocally(recipe)} limits={{ ...recipe.limits, ...limits }} />
             <details><summary className="text-sm">Limits and simulation settings</summary>
             <div className="space-y-2 rounded-lg border border-line bg-paper/40 p-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -2381,14 +2381,7 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
       api.post(`/api/recipes/${recipe.id}/validate`, { recipe })
         .then((res) => {
           if (!live || !res) return;
-          const serverErrors = (res.errors || []).map((e) => (typeof e === 'string' ? { message: e } : e));
-          const serverWarnings = (res.warnings || []).map((w) => (typeof w === 'string' ? { message: w } : w));
-          setValidation({
-            valid: res.valid ?? serverErrors.length === 0,
-            errors: serverErrors.length ? serverErrors : local.errors,
-            warnings: serverWarnings.length ? serverWarnings : local.warnings,
-            unguardedCommitStepId: res.unguardedCommitStepId || local.unguardedCommitStepId,
-          });
+          setValidation(mergeChecks(res, local));
         })
         .catch(() => {
           if (live) setValidation(local);

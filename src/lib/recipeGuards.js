@@ -20,6 +20,16 @@ export function callHoursText(settings, limits) {
   return own || general || 'Any time';
 }
 
+/** What the server found, or this page's own check of the steps where the server found nothing. */
+export function mergeChecks(server, local) {
+  const list = (kind) => {
+    const found = (server?.[kind] || []).map((e) => (typeof e === 'string' ? { message: e } : e));
+    return found.length ? found : local?.[kind] || [];
+  };
+  const errors = list('errors');
+  return { valid: server?.valid ?? errors.length === 0, errors, warnings: list('warnings'), unguardedCommitStepId: server?.unguardedCommitStepId || local?.unguardedCommitStepId };
+}
+
 export function safetyScore(validation) {
   return Math.max(50, 100 - (validation?.errors?.length || 0) * 20 - (validation?.warnings?.length || 0) * 10);
 }

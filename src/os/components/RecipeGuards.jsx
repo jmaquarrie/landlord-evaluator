@@ -1,7 +1,7 @@
 // The safety score with what guards a run, and the AI helper for a call brief.
 import { useState } from 'react';
 import { Button, Glyph, Heading, TextButton, cx } from '../../components/ui.jsx';
-import { recipeGuards, safetyScore } from '../../lib/recipeGuards.js';
+import { mergeChecks, recipeGuards, safetyScore } from '../../lib/recipeGuards.js';
 import { api, useLoad } from '../api.js';
 import { ErrorNotice } from '../components.jsx';
 
@@ -31,8 +31,9 @@ function BigScore({ score }) {
 }
 
 /** Shown before a run starts: the score, anything to look at first, and what holds the run in check at a glance (F-428). */
-export function SafetySummary({ recipe, limits }) {
-  const check = useLoad(() => api.post(`/api/recipes/${recipe.id}/validate`, {}), `validate:${recipe.id}:${recipe.version}`);
+export function SafetySummary({ recipe, limits, local }) {
+  const server = useLoad(() => api.post(`/api/recipes/${recipe.id}/validate`, {}), `validate:${recipe.id}:${recipe.version}`);
+  const check = { error: server.error, data: server.data && mergeChecks(server.data, local) };
   const settings = useLoad(() => api.get('/api/settings/limits').catch(() => ({})), 'recipe-limits');
   const problems = [...(check.data?.errors || []), ...(check.data?.warnings || [])].map(text).filter(Boolean);
   const guards = recipeGuards(recipe, { settings: settings.data || {}, limits });
