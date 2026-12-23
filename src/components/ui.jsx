@@ -1,5 +1,6 @@
 import { createPortal } from 'react-dom';
 import { Info } from './Info.jsx';
+import { keep, readKept, useKept } from '../lib/remembered.js';
 
 export { Info };
 // Shared UI building blocks — ClickUp 3.0 inspired density, crisp micro-borders and mobile-friendly touch targets.
@@ -48,7 +49,7 @@ export function FoldingCards({ children, placeholder = 'Find a setting' }) {
 }
 
 function FoldedCard({ query, title, subtitle, info, actions, children, className, padded }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useKept(`card:${title}`, false);
   if (query && !`${title} ${typeof info === 'string' ? info : ''}`.toLowerCase().includes(query)) return null;
   return (
     <section className={cx('panel', className)}>
@@ -78,8 +79,7 @@ export const useSaidAbove = (title) => {
   const label = useContext(SectionLabel);
   return typeof title === 'string' && !!label && title.trim().toLowerCase() === label;
 };
-// What you opened and closed yourself, by page, until the app is reloaded: the next property looks the same.
-const leftOpen = new Map();
+// What you opened and closed yourself is kept by page, so the next property looks the same, and so does tomorrow.
 
 /**
  * The parts of one tab, in place of a second row of tabs. `main` parts always show; the others are
@@ -88,7 +88,7 @@ const leftOpen = new Map();
  * @param {{ name: string, sections: Array<{id: string, label: string, hint?: string, main?: boolean, open?: boolean}>, wanted?: string|null, children: (id: string) => any }} props
  */
 export function Sections({ name, sections, wanted = null, children }) {
-  const [open, setOpen] = useState(() => new Set(wanted ? [wanted] : leftOpen.get(name) || sections.filter((s) => s.open).map((s) => s.id)));
+  const [open, setOpen] = useState(() => new Set(wanted ? [wanted] : readKept(`sections:${name}`) || sections.filter((s) => s.open).map((s) => s.id)));
   const shown = useRef(wanted);
   if (wanted !== shown.current) { // the address changed while the page stayed up
     shown.current = wanted;
@@ -112,7 +112,7 @@ export function Sections({ name, sections, wanted = null, children }) {
   const toggle = (id) => {
     const next = new Set(open);
     if (!next.delete(id)) next.add(id);
-    leftOpen.set(name, next);
+    keep(`sections:${name}`, [...next]);
     setOpen(next);
   };
   return (

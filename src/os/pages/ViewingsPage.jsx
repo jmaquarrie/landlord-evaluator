@@ -864,7 +864,7 @@ function CalendarView({ initialId = null }) {
     return { viewings, contacts, companies, projects, properties, settings, tasks };
   }, 'calendar-page');
 
-  const viewings = useMemo(() => calendarRows(data.data?.viewings, data.data?.tasks)
+  const viewings = useMemo(() => calendarRows(data.data?.viewings, data.data?.tasks, data.data?.projects)
     .filter(row => !hidden[row.category]), [data.data, hidden]);
   const openEntry = v => v.category === 'Tasks' ? location.hash = v.href : setActiveId(v.id);
   const contacts = data.data?.contacts || [];
@@ -1009,6 +1009,7 @@ function CalendarView({ initialId = null }) {
                                     : 'border-line bg-white text-ink hover:border-brand',
                             )}
                           >
+                            {v.project && <span className="block truncate text-2xs text-muted">{v.project}</span>}
                             <span className="font-semibold tabular-nums">
                               {v.category==='Tasks' ? 'Due' : new Date(v.scheduled_for).toLocaleTimeString('en-GB', { timeZone:'Europe/London',hour: '2-digit', minute: '2-digit' })}
                             </span>{' '}
@@ -1037,11 +1038,10 @@ function CalendarView({ initialId = null }) {
                   className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm first:pt-0 last:pb-0"
                 >
                   <div className="flex min-w-0 flex-wrap items-center gap-2">
-                    <TextButton
-                      onClick={() => openEntry(v)} className="text-left"
-                    >
-                      {v.title}
-                    </TextButton>
+                    <span className="min-w-0">
+                      {v.project && <span className="block truncate text-xs text-muted">{v.project}</span>}
+                      <TextButton onClick={() => openEntry(v)} className="text-left">{v.title}</TextButton>
+                    </span>
                     <Tag tone={isEvent ? 'info' : 'accent'}>{v.category === 'Tasks' ? 'Task' : isEvent ? 'Event' : 'Viewing'}</Tag>
                     {v.calendar_target && (
                       <Tag tone="neutral" className="capitalize">{v.calendar_target}</Tag>
@@ -1067,6 +1067,7 @@ function CalendarView({ initialId = null }) {
         <div className="grid gap-2">
           {byDate[selectedDay]?.map(entry=><button key={entry.id} className="border-b border-line py-2 text-left text-sm"
             onClick={()=>{setSelectedDay(null);openEntry(entry);}}>
+            {entry.project && <span className="block truncate text-xs text-muted">{entry.project}</span>}
             <span className="mr-2 text-brand">{entry.category}</span>{entry.title}</button>)}
           <Button onClick={()=>{setScheduleDate(selectedDay);setSelectedDay(null);}}>New event</Button>
         </div>

@@ -636,8 +636,8 @@ function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged,
       {d.invoices?.map(inv=><Notice key={inv.id} tone="success">
         Invoice saved · {inv.contact_name} · {inv.reference || inv.dated_on} · £{Number(inv.total_value).toFixed(2)}
       </Notice>)}
-      {sessionOwner && <PendingApprovalsStrip key={id} recordPath={`/email/${id}`} onChanged={()=>{detail.reload();onChanged();}} />}
-      <EmailTimeline key={e.id} email={e} timeline={d.timeline} attachments={
+      {sessionOwner && <PendingApprovalsStrip key={'decisions-' + id} recordPath={`/email/${id}`} onChanged={()=>{detail.reload();onChanged();}} />}
+      <EmailTimeline key={'messages-' + id} email={e} timeline={d.timeline} attachments={
         <EmailFiles key={id} emailId={id} files={d.attachments} onInvoice={extractInvoice} invoiceBusy={extractingInvoice} onStatement={extractStatement} statementBusy={extractingStatement} />
       }>
         <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2.5">

@@ -1,4 +1,6 @@
 import { DecisionClock, DecisionDetails, DecisionSnooze, decisionDate } from './DecisionDetails.jsx';
+import DecisionModal, { decisionOutcome } from './DecisionModal.jsx';
+import LinkedText from './LinkedText.jsx';
 import EventLink from './EventLink.jsx';
 import { ActivityButton, ActivityList } from '../components/Activity.jsx';
 import TranscriptBubbles from '../components/TranscriptBubbles.jsx';
@@ -111,32 +113,6 @@ export function DirectionIcon({ direction }) {
   );
 }
 
-function optionKey(opt, index) {
-  if (opt && typeof opt === 'object') {
-    return String(opt.key ?? opt.id ?? opt.value ?? opt.label ?? index);
-  }
-  return String(opt ?? index);
-}
-
-function optionLabel(opt, index) {
-  if (opt && typeof opt === 'object') {
-    return opt.label ?? opt.title ?? opt.name ?? opt.contractor ?? opt.key ?? opt.value ?? `Option ${index + 1}`;
-  }
-  return String(opt);
-}
-
-function optionDetail(opt) {
-  if (!opt || typeof opt !== 'object') return null;
-  const parts = [];
-  if (opt.price != null) parts.push(`£${Number(opt.price).toLocaleString('en-GB')}`);
-  else if (opt.amount != null) parts.push(`£${Number(opt.amount).toLocaleString('en-GB')}`);
-  else if (opt.quote != null) parts.push(String(opt.quote));
-  if (opt.summary || opt.description || opt.note || opt.availability) {
-    parts.push(opt.summary || opt.description || opt.note || opt.availability);
-  }
-  return parts.filter(Boolean).join(' · ') || null;
-}
-
 /**
  * High-visibility strip at the very top of Today for pending approvals.
  * Renders null when there are no pending approvals.
@@ -145,7 +121,7 @@ export function PendingApprovalsStrip({ onChanged, cards, recordPath }) {
   const list = useLoad(() => api.get('/api/approvals', {
     status:'pending', limit:500, record_id:recordPath?.split('/').at(-1), view:recordPath ? undefined : 'today',
   }), 'pending-approvals-strip'+(recordPath || ''));
-  const [choices, setChoices] = useState({});
+  const [acting, setActing] = useState(null);
   const [busyId, setBusyId] = useState(null);
   const [error, setError] = useState(null);
   const [said, setSaid] = useState(null);
@@ -209,39 +185,26 @@ export function PendingApprovalsStrip({ onChanged, cards, recordPath }) {
   if (!list.error && pending.length === 0) return said ? <div className="mb-3">{said}</div> : null;
   if (list.loading && !list.data) return null;
 
-  const decide = async (approval, decision) => {
+  const decided = (res) => {
+    setSaid(decisionOutcome(res));
+    skipSelfEventRef.current = true;
+    window.dispatchEvent(new Event('nectar:approvals'));
+    reload();
+    onChanged?.();
+  };
+  const reject = async (approval) => {
     setBusyId(approval.id);
     setError(null);
     setSaid(null);
     try {
-      const options = Array.isArray(approval.payload?.options) ? approval.payload.options : null;
-      const selectedChoice = options?.length
-        ? (choices[approval.id] ?? optionKey(options[0], 0))
-        : undefined;
-      const res = await api.post(`/api/approvals/${approval.id}/decide`, {
-        decision,
-        ...(decision === 'approve' && selectedChoice !== undefined ? { choice: selectedChoice } : {}),
-      });
-      if (res?.status === 'failed') {
-        setError(new Error(res.result?.error || 'The approved action failed. Check approval history.'));
-      } else if (res?.payload?.action === 'place_call' && res.status === 'done') {
-        setSaid(res.result?.simulated
-          ? <Notice tone="warning">Nobody was rung. Calls are set to simulated in <a className="underline" href="#/settings/recipes">Settings › Recipes</a>.</Notice>
-          : <Notice tone="success">Calling {res.payload.name} now. The summary appears in <a className="underline" href={`#/calls/${res.result?.callId || ''}`}>Calls</a> when it ends.</Notice>);
-      } else if (res?.status === 'approved' && ['hermes', 'n8n'].includes(res.executor) && res.payload?.action !== 'send_email') {
-        // The app can't do these itself, so never leave a silent approval that looks finished.
-        setSaid(<Notice>Approved and left for {res.executor === 'n8n' ? 'n8n' : 'Hermes'} to carry out. It stays under Approved in <a className="underline" href="#/settings/ai">approval history</a> until it reports back.</Notice>);
-      }
-      skipSelfEventRef.current = true;
-      window.dispatchEvent(new Event('nectar:approvals'));
-      reload();
-      onChanged?.();
+      decided(await api.post(`/api/approvals/${approval.id}/decide`, { decision: 'reject' }));
     } catch (e) {
       setError(e);
     } finally {
       setBusyId(null);
     }
   };
+  const actionWindow = acting && <DecisionModal key={acting} id={acting} onClose={() => { setActing(null); reload(); }} onDone={decided} />;
 
   if (list.error && pending.length === 0) {
     return <ErrorNotice error={list.error} onRetry={reload} />;
@@ -271,6 +234,7 @@ export function PendingApprovalsStrip({ onChanged, cards, recordPath }) {
         </div>
       </div>
 
+      {actionWindow}
       {said && <div className="mb-2">{said}</div>}
       {snooze && pending.some(a => a.id === snooze.id) &&
         <DecisionSnooze item={snooze} busy={!!busyId} error={error} save={changeSnooze}
@@ -283,8 +247,6 @@ export function PendingApprovalsStrip({ onChanged, cards, recordPath }) {
 
       <div className="space-y-1.5">
         {items.map((a) => {
-          const options = Array.isArray(a.payload?.options) && a.payload.options.length > 0 ? a.payload.options : null;
-          const activeChoice = options ? (choices[a.id] ?? optionKey(options[0], 0)) : undefined;
           const question = typeof a.payload?.question === 'string' && a.payload.question !== a.title ? a.payload.question : null;
           const isBusy = busyId === a.id;
           const href = recordPath ? null : decisionHref(a);
@@ -320,61 +282,11 @@ export function PendingApprovalsStrip({ onChanged, cards, recordPath }) {
                 </div>
                 <div className="flex shrink-0 flex-wrap items-center gap-1.5">
                   {!recordPath && <DecisionClock item={a} disabled={!!busyId} onClick={() => { setError(null); setSnooze(a); }} />}
-                  <Button
-                    size="sm"
-                    variant="primary"
-                    disabled={!!busyId}
-                    onClick={() => decide(a, 'approve')}
-                  >
-                    {a.payload?.action === 'place_call' ? (isBusy ? 'Calling…' : 'Call now') : isBusy ? 'Saving…' : a.payload?.action === 'send_email' ? 'Send' : 'Approve'}
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    disabled={!!busyId}
-                    onClick={() => decide(a, 'reject')}
-                  >
-                    Reject
-                  </Button>
+                  <Button size="sm" disabled={!!busyId} onClick={() => reject(a)}>{isBusy ? 'Saving…' : 'Reject'}</Button>
+                  <Button size="sm" variant="primary" disabled={!!busyId} onClick={() => { setError(null); setSaid(null); setActing(a.id); }}>Action</Button>
                 </div>
               </div>
 
-              {options && (
-                <div
-                  role="radiogroup"
-                  aria-label={`Options for ${a.title}`}
-                  className="mt-2 grid gap-1.5 sm:grid-cols-2 lg:grid-cols-3"
-                >
-                  {options.map((opt, idx) => {
-                    const key = optionKey(opt, idx);
-                    const label = optionLabel(opt, idx);
-                    const detail = optionDetail(opt);
-                    const selected = activeChoice === key;
-                    return (
-                      <label
-                        key={key}
-                        className={cx(
-                          'flex cursor-pointer items-start gap-2 rounded-lg border px-2.5 py-1.5 text-xs transition',
-                          selected ? 'border-brand bg-brand-soft/50 text-ink' : 'border-line bg-paper/50 text-ink/80 hover:bg-paper',
-                        )}
-                      >
-                        <input
-                          type="radio"
-                          name={`approval-choice-${a.id}`}
-                          value={key}
-                          checked={selected}
-                          onChange={() => setChoices((prev) => ({ ...prev, [a.id]: key }))}
-                          className="mt-0.5 accent-brand"
-                        />
-                        <span className="min-w-0 flex-1">
-                          <span className="block font-medium text-ink">{label}</span>
-                          {detail && <span className="mt-0.5 block text-muted">{detail}</span>}
-                        </span>
-                      </label>
-                    );
-                  })}
-                </div>
-              )}
             </div>
           );
         })}
@@ -1445,7 +1357,7 @@ export function TranscriptModal({ callId, initialCall = null, onClose, onChanged
               {call.summary && (
                 <div>
                   <Heading size="label">AI summary</Heading>
-                  <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-ink">{call.summary}</p>
+                  <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-ink"><LinkedText>{call.summary}</LinkedText></p>
                 </div>
               )}
 
@@ -2074,7 +1986,7 @@ export function CallbackBuilder({call,close}) {
     <div className="space-y-3 text-sm">
       <ErrorNotice error={error}/>
       {(!phone || call.contact_do_not_call) && <Notice tone="danger">Check the phone number and do-not-call flag.</Notice>}
-      {call.summary && <p>{call.summary}</p>}
+      {call.summary && <p><LinkedText>{call.summary}</LinkedText></p>}
       <ActivityButton type="call" id={call.id} label="Review calls and activity"/>
       <label className="block">What should the assistant do?
         <TextBox className="mt-1 w-full" rows={4} value={goal} onChange={e=>setGoal(e.target.value)} placeholder="Ask whether Tuesday at 10 is still available and report back."/></label>

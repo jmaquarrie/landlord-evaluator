@@ -1,4 +1,5 @@
 import {activityTypes} from '../../lib/activityTypes.js';
+import LinkedText from '../components/LinkedText.jsx';
 import {ActivityButton} from '../components/Activity.jsx';
 import { hashQuery } from '../../router.js';
 import SequenceBuilder, { TimelineStep } from '../components/SequenceBuilder.jsx';
@@ -3215,7 +3216,7 @@ function RunTimelineView({ runId }) {
           }
         >
           <div className="space-y-1 text-xs sm:text-sm">
-            {run.ai_review.summary && <p className="text-ink">{run.ai_review.summary}</p>}
+            {run.ai_review.summary && <p className="text-ink"><LinkedText>{run.ai_review.summary}</LinkedText></p>}
             {run.ai_review.recommendedAction && (
               <p className="text-muted"><span className="font-semibold text-ink">Recommended next:</span> {run.ai_review.recommendedAction}</p>
             )}
@@ -3236,7 +3237,7 @@ function RunTimelineView({ runId }) {
                     <div className="text-sm font-semibold text-ink">{a.title}</div>
                     <Tag tone={a.status === 'pending' ? 'warning' : a.status === 'rejected' ? 'danger' : 'success'}>{a.status}</Tag>
                   </div>
-                  {a.summary && <p className="text-xs leading-snug text-ink/90 sm:text-sm">{a.summary}</p>}
+                  {a.summary && <p className="text-xs leading-snug text-ink/90 sm:text-sm"><LinkedText>{a.summary}</LinkedText></p>}
                   {pending && Array.isArray(options) && options.length > 0 && (
                     <div className="flex flex-wrap gap-1.5">
                       {options.map((opt, idx) => {
@@ -3360,7 +3361,7 @@ function RunTimelineView({ runId }) {
                     return (
                       <div className="rounded-lg border border-line/80 bg-paper/70 px-3 py-2 text-xs">
                         <div className="text-2xs font-semibold uppercase tracking-wide text-muted">Simplified Output</div>
-                        <p className="mt-0.5 leading-snug text-ink">{summary}</p>
+                        <p className="mt-0.5 leading-snug text-ink"><LinkedText>{summary}</LinkedText></p>
                       </div>
                     );
                   })()}
@@ -3443,7 +3444,7 @@ function RunTimelineView({ runId }) {
                             <Button size="sm" variant="ghost" onClick={() => inspectCall(c.id)}>Full call record</Button>
                           </div>
                         </div>
-                        {c.summary && <p className="text-ink">{c.summary}</p>}
+                        {c.summary && <p className="text-ink"><LinkedText>{c.summary}</LinkedText></p>}
                         {isOpen && (
                           <div className="space-y-2 border-t border-line pt-2">
                             {c.extracted && (

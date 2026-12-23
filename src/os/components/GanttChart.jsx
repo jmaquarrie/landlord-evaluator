@@ -10,6 +10,7 @@
 //  - Settings popover: highlight critical path (CPM), toggle dependency arrows/bar labels,
 //    and configure left-hand columns
 //  - Full-screen mode (Esc to exit) and Day / Week / Month zoom scales.
+import { useKeptSet } from '../../lib/remembered.js';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Button, Info, Segmented, Tag, Toggle, cx, IconButton, TextButton, Caret, Chip, Glyph } from '../../components/ui.jsx';
@@ -94,7 +95,7 @@ export default function GanttChart({
   const [settings, setSettings] = useState(() => loadGanttSettings());
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [fullScreen, setFullScreen] = useState(false);
-  const [collapsedGroups, setCollapsedGroups] = useState(() => new Set());
+  const [collapsedGroups, setCollapsedGroups] = useKeptSet('gantt:closedProjects');
   const [dragState, setDragState] = useState(null); // { type:'move'|'resize-start'|'resize-end', task, startX, deltaDays, moved }
   const [connectState, setConnectState] = useState(null); // { sourceTask, sourceEnd:'start'|'end', x1, y1, curX, curY, hoverTaskId }
   const [selectedEdge, setSelectedEdge] = useState(null); // { predId, succId, predName, succName, canWrite }

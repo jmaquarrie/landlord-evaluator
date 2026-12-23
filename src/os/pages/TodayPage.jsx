@@ -1,4 +1,5 @@
 import {calendarRows,calendarDay,weekOf} from '../../lib/calendar.js';
+import LinkedText from '../components/LinkedText.jsx';
 import { createContext,lazy,Suspense,useContext,useEffect,useState } from 'react';
 import { Button, Card as BaseCard, Notice, Tag, cx, TextButton, Heading, Caret, DataTable } from '../../components/ui.jsx';
 import { useStore } from '../../state/store.jsx';
@@ -27,7 +28,7 @@ function TodayLayout({children}) {
     return ()=>clearInterval(timer);
   },[]);
   const saved=session.preferences?.todayCards;
-  const hidden=saved?.day===day ? saved.hidden : [];
+  const hidden=saved?.hidden || []; // stays as you left it, day after day (F-373)
   async function toggle(id) {
     if(saving) return;
     setSaving(true);
@@ -246,7 +247,7 @@ function TodayBriefing() {
       {forecasts.some((f) => f.incomplete.length > 0) && (
         <div className="mt-2">
           <Notice tone="warning">
-            Some project costs are incomplete — <a href="#/projects" className="font-semibold underline">review projects</a> for exact available cash.
+            Some project costs are incomplete — <a href="#/tasks" className="font-semibold underline">review projects</a> for exact available cash.
           </Notice>
         </div>
       )}
@@ -378,7 +379,7 @@ function WeeklySummaryCard() {
               Showing the previous week&apos;s summary ({item.week_key}). This week&apos;s summary runs Friday at 6pm, or click Refresh to generate it now.
             </Notice>
           )}
-          <p className="whitespace-pre-wrap text-sm leading-relaxed text-ink/90">{item.summary}</p>
+          <p className="whitespace-pre-wrap text-sm leading-relaxed text-ink/90"><LinkedText>{item.summary}</LinkedText></p>
         </div>
       )}
       {(m.income != null || m.net != null || m.equity != null) && (
@@ -425,7 +426,7 @@ function RecipeNotices({ notices, onCleared }) {
     }
   };
   return (
-    <Card title={<span className="inline-flex items-center gap-1.5">From your recipes <Tag tone="accent" className="tabular-nums">{notices.length}</Tag></span>}>
+    <Card section="From your recipes" title={<span className="inline-flex items-center gap-1.5">From your recipes <Tag tone="accent" className="tabular-nums">{notices.length}</Tag></span>}>
       <ErrorNotice error={error} />
       <ul className="divide-y divide-line/80">
         {notices.map((n) => (
@@ -434,7 +435,7 @@ function RecipeNotices({ notices, onCleared }) {
               {n.run_id
                 ? <a href={`#/recipes/runs/${encodeURIComponent(n.run_id)}`} className="text-sm font-medium text-ink hover:text-brand hover:underline">{n.title}</a>
                 : <span className="text-sm font-medium text-ink">{n.title}</span>}
-              {n.message && <p className="whitespace-pre-line break-words text-xs text-muted">{n.message}</p>}
+              {n.message && <p className="whitespace-pre-line break-words text-xs text-muted"><LinkedText>{n.message}</LinkedText></p>}
             </div>
             <Button size="sm" disabled={busy === n.id} aria-label={`Clear ${n.title}`} onClick={() => clear(n.id)}>Clear</Button>
           </li>
@@ -522,7 +523,10 @@ function WeekAheadCard({ items, week, showCalendar }) {
                   <li key={v.id}>
                     <a href={v.href} className="group -mx-1 flex min-h-[44px] items-center gap-2 rounded-lg px-1 py-1.5 text-sm transition hover:bg-paper/70">
                       <DayIcon day={calendarDay(v.scheduled_for)} />
-                      <span className="min-w-0 flex-1 truncate font-medium text-ink group-hover:text-brand">{v.title}</span>
+                      <span className="min-w-0 flex-1">
+                        {v.project && <span className="block truncate text-2xs text-muted">{v.project}</span>}
+                        <span className="block truncate font-medium text-ink group-hover:text-brand">{v.title}</span>
+                      </span>
                       {v.category && <span className="shrink-0 text-2xs text-brand">{v.category}</span>}
                     </a>
                   </li>

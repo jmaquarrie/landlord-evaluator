@@ -1,6 +1,7 @@
 // Scans: photograph or upload something, check what was read, and save it to the right record.
 // Server: server/src/domain/captures.js. Nothing changes on a record until the main button is pressed.
 import { useEffect, useMemo, useRef, useState } from 'react';
+import LinkedText from '../components/LinkedText.jsx';
 import { BackLink, Button, Card, DataTable, EmptyState, Heading, Input, Notice, Segmented, Select, Tag, TextButton, TextInput, Toggle, cx } from '../../components/ui.jsx';
 import { KINDS, KIND_FIELDS, changeLabel, reminderFor } from '../../lib/captures.js';
 import { shrinkPhoto } from '../../lib/shrinkPhoto.js';
@@ -197,7 +198,7 @@ function Review({ scan, reload }) {
       'divider', { label: 'Remove', danger: true, onClick: remove }]} />}>
       <div className="space-y-3">
         {scan.problem && <Notice tone="warning">{scan.problem}</Notice>}
-        {scan.reading.summary && <p className="text-sm text-ink">{scan.reading.summary}</p>}
+        {scan.reading.summary && <p className="text-sm text-ink"><LinkedText>{scan.reading.summary}</LinkedText></p>}
         {scan.note && <p className="text-xs text-muted">Your note: {scan.note}</p>}
         <div className="grid gap-2.5 sm:grid-cols-2">
           <Select label="What is it?" value={r.kind} onChange={(kind) => change({ kind, fields: r.kind === kind ? r.fields : { ...scan.reading.fields } })} options={Object.entries(KINDS).map(([value, k]) => ({ value, label: k.label }))} />

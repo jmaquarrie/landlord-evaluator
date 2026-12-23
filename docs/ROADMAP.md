@@ -311,7 +311,9 @@ See [Investor workspace](INVESTOR.md) for assumptions and rollout notes.
 - [x] F-361, F-362. Settings › Appearance: colours, font, text size, menus and a moving background (`src/lib/appearance.js`).
 - [x] The daily call limit for each contact applies to automated recipes only.
 
-[Owner checks for F-311–F-362](DEC22-UAT.md)
+- [x] F-363–F-376. An Action window for every waiting decision (`decisionForms.js`, migration 069), names in AI summaries become links, Work › Maintenance, one Projects & tasks page, folds and views remembered, and phone fixes for tasks, projects and the top bar.
+
+[Owner checks for F-311–F-376](DEC22-UAT.md)
 
 ### Audit of 22 December: 0.2.0
 
