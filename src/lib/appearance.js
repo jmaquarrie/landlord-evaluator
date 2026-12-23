@@ -30,6 +30,23 @@ export const SCHEMES = [
 ];
 export const schemeOf = (look) => SCHEMES.find((s) => s.accent === look.accent && s.menu === look.menu)?.id ?? null;
 
+/** What is behind the cards (F-393). One colour, or several for a gradient from top left to bottom right.
+ *  Pale in light and deep in dark, so headings and help text sitting straight on it stay readable. */
+export const PAGES = [
+  { id: 'plain', label: 'Plain', light: [], dark: [] },
+  { id: 'white', label: 'White', light: ['#FFFFFF'], dark: ['#07090C'] },
+  { id: 'sand', label: 'Sand', light: ['#FBF5EA'], dark: ['#1C1710'] },
+  { id: 'sky', label: 'Sky', light: ['#EDF5FF'], dark: ['#0D1826'] },
+  { id: 'mint', label: 'Mint', light: ['#EBF9F3'], dark: ['#0C1C17'] },
+  { id: 'lilac', label: 'Lilac', light: ['#F6F0FD'], dark: ['#1A1326'] },
+  { id: 'sunrise', label: 'Sunrise', light: ['#FFF5E8', '#FFF2F6', '#F6F4FF'], dark: ['#24170E', '#23121B', '#161326'] },
+  { id: 'ocean', label: 'Ocean', light: ['#EAF8FC', '#EDF5FF', '#F4F3FF'], dark: ['#0A1E24', '#0D1828', '#15132A'] },
+  { id: 'meadow', label: 'Meadow', light: ['#F6F9E6', '#EBF9F3', '#EAF8FC'], dark: ['#181C0B', '#0B1D16', '#0A1B21'] },
+  { id: 'dusk', label: 'Dusk', light: ['#F1F5FF', '#FAF3FD', '#FFF3F5'], dark: ['#10142A', '#1F1230', '#29121C'] },
+];
+/** The CSS picture for a background. Always a gradient, so one colour and several work the same way. */
+export const pageImage = (stops) => (stops.length ? `linear-gradient(135deg, ${[...stops, ...(stops.length < 2 ? stops : [])].join(', ')})` : 'none');
+
 const FALLBACK = 'ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
 /** `web` is what to ask Google Fonts for; the standard pair is already in index.html. */
 export const FONTS = [
@@ -51,15 +68,16 @@ export const MODES = [
   { id: 'device', label: 'Match device' },
 ];
 
-export const DEFAULT_APPEARANCE = { mode: 'light', accent: 'orange', menu: 'ink', font: 'standard', text: 'standard', background: true };
-const CHOICES = { mode: MODES, accent: ACCENTS, menu: MENUS, font: FONTS, text: TEXT_SIZES };
+export const DEFAULT_APPEARANCE = { mode: 'light', accent: 'orange', menu: 'ink', font: 'standard', text: 'standard', page: 'plain', background: true, motion: false };
+const CHOICES = { mode: MODES, accent: ACCENTS, menu: MENUS, font: FONTS, text: TEXT_SIZES, page: PAGES };
 
 /** A full set of choices from whatever was saved. Anything unknown falls back to the default. */
 export function resolveAppearance(saved) {
   const from = saved && typeof saved === 'object' && !Array.isArray(saved) ? saved : {};
   const out = { ...DEFAULT_APPEARANCE };
   for (const [key, list] of Object.entries(CHOICES)) if (list.some((o) => o.id === from[key])) out[key] = from[key];
-  if (typeof from.background === 'boolean') out.background = from.background;
+  // `motion`: show the moving background even on a device set to reduce motion.
+  for (const key of ['background', 'motion']) if (typeof from[key] === 'boolean') out[key] = from[key];
   return out;
 }
 
@@ -67,12 +85,13 @@ export function resolveAppearance(saved) {
 export function appearanceVars(saved) {
   const chosen = resolveAppearance(saved);
   const pick = (key) => CHOICES[key].find((o) => o.id === chosen[key]);
-  const [accent, menu, font] = [pick('accent'), pick('menu'), pick('font')];
+  const [accent, menu, font, page] = [pick('accent'), pick('menu'), pick('font'), pick('page')];
   return {
     '--brand': channels(accent.main), '--brand-soft': channels(accent.soft), '--brand-bright': channels(accent.bright),
     '--dark-brand': channels(accent.bright), '--dark-brand-soft': channels(accent.dark),
     '--menu': channels(menu.main), '--menu-soft': channels(menu.soft),
     '--font-body': font.body, '--font-heading': font.heading,
+    '--page': pageImage(page.light), '--dark-page': pageImage(page.dark),
   };
 }
 

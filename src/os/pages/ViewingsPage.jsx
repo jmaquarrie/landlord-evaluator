@@ -1,8 +1,9 @@
 import SourceEmails from '../components/SourceEmails.jsx';
 import { calendarDay, calendarRows } from '../../lib/calendar.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Card, Chip, Info, Modal, Notice, Segmented, Select, Tag, TextArea, TextInput, Toggle, cx, IconButton, TextButton, Heading, Input } from '../../components/ui.jsx';
+import { Button, Card, Chip, Info, Modal, Notice, Segmented, Select, Tag, TextArea, TextInput, Toggle, cx, IconButton, TextButton, Heading, Input, Caret } from '../../components/ui.jsx';
 import { uid } from '../../lib/format.js';
+import { useKept } from '../../lib/remembered.js';
 import { viewingChecklist } from '../../lib/viewing.js';
 import { api, loadAll, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
@@ -837,6 +838,7 @@ function CalendarView({ initialId = null }) {
   const [emailId, setEmailId] = useState(() => (eventShortcut && hashQuery().email) || null);
   const [scheduleDate, setScheduleDate] = useState(eventShortcut ? calendarDay(Date.now()) : null);
   const [hidden,setHidden] = useState({});
+  const [upcoming, setUpcoming] = useKept('calendar:upcoming', true);
   const [selectedDay,setSelectedDay]=useState(null);
   useEffect(() => {
     if (eventShortcut) history.replaceState(null, '', '#/viewings');
@@ -1028,8 +1030,9 @@ function CalendarView({ initialId = null }) {
       </Card>
 
       {viewings.length > 0 && (
-        <Card title="Upcoming calendar items">
-          <div className="divide-y divide-line">
+        <Card collapsed={!upcoming} onHeaderClick={(e) => { if (!e.target.closest('button')) setUpcoming((v) => !v); }}
+          title={<button type="button" aria-expanded={upcoming} className="flex w-full items-center gap-2 text-left" onClick={() => setUpcoming((v) => !v)}><Caret open={upcoming} />Upcoming calendar items</button>}>
+          {upcoming && <div className="divide-y divide-line">
             {viewings.filter(v=>calendarDay(v.scheduled_for)>=todayIso).slice(0, 15).map((v) => {
               const isEvent = v.event_type === 'event';
               return (
@@ -1059,7 +1062,7 @@ function CalendarView({ initialId = null }) {
                 </div>
               );
             })}
-          </div>
+          </div>}
         </Card>
       )}
 

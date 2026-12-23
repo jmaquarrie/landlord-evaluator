@@ -13,6 +13,7 @@ const names = {
   ledger: 'coalesce(description,category)',
   compliance: "replace(rule_key,'_',' ')",
   tenancy: "'Tenancy from '||start_on",
+  service_charge: "'Service charge · '||charged_by",
 };
 
 export async function documentLibrary(db, access, { type = '', q = '', offset = 0 } = {}) {

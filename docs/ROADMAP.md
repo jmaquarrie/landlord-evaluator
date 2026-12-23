@@ -312,6 +312,8 @@ See [Investor workspace](INVESTOR.md) for assumptions and rollout notes.
 - [x] The daily call limit for each contact applies to automated recipes only.
 
 - [x] F-363–F-376. An Action window for every waiting decision (`decisionForms.js`, migration 069), names in AI summaries become links, Work › Maintenance, one Projects & tasks page, folds and views remembered, and phone fixes for tasks, projects and the top bar.
+- [x] F-377–F-388, F-391–F-393. Ask keeps one conversation on every page and loads older messages 20 at a time. Approved emails can be collected by n8n (`outbox.js`, migration 071, workflow in `connectors/hermes-workshop/n8n-email-send.json`) and one nobody collects is flagged. Bank lines are edited in place and saved in FreeAgent (`freeagentEdit.js`), with a date range; the ledger is read from the company's first accounting period. Today lists the last five recipe runs. Properties show tenancy status, home details, projects and service charges (migration 072). Page backgrounds in Settings › Appearance.
+- [ ] Try the n8n sending workflow and a FreeAgent bank line change with the real accounts.
 - [x] Dark mode: Settings › Appearance, Light, Dark or Match device (`themeColours.js`).
 - [x] New logo (a honeycomb building on plum) for the app, phone, browser tab and extension, and a Plum colour scheme in Settings › Appearance (`appearance.js`).
 - [x] Outside agents (MCP) can read what needs attention and recipe logs, and a key's access can be changed.
@@ -319,7 +321,7 @@ See [Investor workspace](INVESTOR.md) for assumptions and rollout notes.
 - [x] Second security check: every route tried as a person with one owner's records (`server/test/securityAccess.test.js`).
 - [x] Security check of sign-in, approvals, files, webhooks and outgoing requests (`server/test/security.test.js`).
 
-[Owner checks for F-311–F-376](DEC22-UAT.md)
+[Owner checks for F-311–F-393](DEC22-UAT.md)
 
 ### Audit of 22 December: 0.2.0
 

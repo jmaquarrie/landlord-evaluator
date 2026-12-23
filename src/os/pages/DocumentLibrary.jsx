@@ -21,6 +21,7 @@ const sections = {
   ledger: 'Transactions',
   compliance: 'Compliance',
   tenancy: 'Tenancies',
+  service_charge: 'Service charges',
 };
 
 function parent(a) {

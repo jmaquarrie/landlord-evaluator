@@ -29,6 +29,14 @@ body {
   @apply bg-paper text-ink font-sans text-sm leading-snug;
 }
 
+/* Settings › Appearance › Page background. Behind everything, and not printed. */
+.page-background {
+  background-image: var(--page, none);
+}
+[data-theme='dark'] .page-background {
+  background-image: var(--dark-page, none);
+}
+
 @layer components {
   /* Surfaces. panel: a card. panel-inset: a box or row inside one. panel-pop: floats over the page. */
   .panel {

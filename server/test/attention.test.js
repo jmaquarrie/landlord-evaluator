@@ -110,4 +110,27 @@ describe('attention rules', () => {
     expect(await dueItems(db, { access: member(other.id), entityId: co.id, now: NOW })).toEqual([]);
     expect((await dueItems(db, { access: member(co.id), now: NOW })).length).toBeGreaterThan(5);
   });
+
+  it('lists the last five recipes that ran, with what each did and what is next', async () => {
+    const { db, house, other } = await portfolio();
+    const steps = [{ id: 'a', name: 'Ask the agent', type: 'email.send' }, { id: 'b', name: 'Wait a week', type: 'wait.duration' }, { id: 'c', name: 'Chase', type: 'email.send' }];
+    await db.query("INSERT INTO recipes (id, slug, name, steps) VALUES ('r', 'gas-chase', 'Gas safety chase', $1)", [JSON.stringify(steps)]);
+    await db.query("INSERT INTO recipe_versions (id, recipe_id, version, snapshot) VALUES ('rv', 'r', 1, $1)", [JSON.stringify({ steps })]);
+    const run = (id, status, daysAgo, { step = null, dry = false, property = house.id } = {}) => db.query(
+      `INSERT INTO recipe_runs (id, recipe_id, recipe_version, status, started_at, current_step_id, dry_run, property_id) VALUES ($1, 'r', 1, $2, $3, $4, $5, $6)`,
+      [id, status, new Date(NOW - daysAgo * 86400000), step, dry, property]);
+    await run('practice', 'completed', 0, { dry: true });
+    await run('now', 'waiting', 1, { step: 'b' });
+    for (let i = 2; i < 8; i += 1) await run(`old${i}`, i === 2 ? 'failed' : 'completed', i);
+    await db.query(`INSERT INTO recipe_step_runs (id, run_id, step_id, status, output, error, created_at) VALUES
+      ('s1', 'now', 'a', 'succeeded', '{"to":"agent@example.test","subject":"Gas check"}', NULL, now() - interval '1 minute'), ('s2', 'now', 'b', 'waiting', NULL, NULL, now()),
+      ('s3', 'old2', 'a', 'failed', NULL, 'Mailbox refused it', now())`);
+    const { recent } = await todaySummary(db, FULL_ACCESS, {}, NOW);
+    expect(recent.map((r) => r.id)).toEqual(['now', 'old2', 'old3', 'old4', 'old5']);
+    expect(recent[0]).toMatchObject({ recipe_name: 'Gas safety chase', property_name: '12 Sample Street', status: 'waiting',
+      done: [{ name: 'Ask the agent', text: 'Sent email to agent@example.test with subject “Gas check”.' }], next: [{ name: 'Wait a week' }, { name: 'Chase', text: null }] });
+    expect(recent[1]).toMatchObject({ next: [], done: [{ failed: true, text: 'This step failed: Mailbox refused it' }] });
+    expect((await todaySummary(db, FULL_ACCESS, { entity_id: other.id }, NOW)).recent).toEqual([]);
+    expect((await todaySummary(db, { isOwner: false, actor: 'member', read: new Set([house.entity_id]), write: new Set() }, {}, NOW)).recent).toEqual([]);
+  });
 });

@@ -296,8 +296,13 @@ this server" is off, removes local copies that are safely in Drive.
    rejection reasons for the same type of sender go into later drafts, so they improve.
 5. n8n instead of Hermes: an IMAP trigger posts `POST /api/email/intake` with the automation token
    (`message_id, from, to, cc, subject, date, text, attachments[{filename, content_type,
-   data_base64}]`), and a schedule reads `GET /api/approvals?status=approved&executor=n8n`, sends
-   the `send_email` items and calls `POST /api/approvals/:id/complete`.
+   data_base64}]`). Sending is a second workflow: Settings › Email › Sending approved emails has it to
+   download ([the JSON](../connectors/hermes-workshop/n8n-email-send.json)) with the steps. Every minute it
+   calls `POST /api/email/outbox/claim` (`{ mailbox? }`, one copy per mailbox), which hands over each
+   approved email once, sends it by SMTP and calls `POST /api/approvals/:id/complete`. If you built your
+   own sender on `GET /api/approvals?status=approved&executor=n8n`, use one or the other, not both.
+6. An approved email nobody has reported sent after 15 minutes shows on Today, in the bell and in
+   Settings › Email. One approved more than 24 hours ago is not handed over until you press Send again.
 
 ## 16. Ideas for next recipes
 

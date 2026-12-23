@@ -156,13 +156,25 @@ export async function listConversations(db, { limit = 50 } = {}) {
   )).rows;
 }
 
-export async function getConversation(db, id) {
+/**
+ * One chat with its messages: all of them, or with `recent` the last 24 hours, or with `before` (a message
+ * id, or 'end') the 20 before that one (F-377). `more` says there are older ones still to load.
+ */
+export async function getConversation(db, id, { recent = false, before = null } = {}) {
   const c = (await db.query('SELECT * FROM chat_conversations WHERE id = $1', [id])).rows[0];
   if (!c) throw new HttpError(404, 'Conversation not found');
-  const messages = (await db.query('SELECT * FROM chat_messages WHERE conversation_id = $1 ORDER BY at, id', [id])).rows;
+  const messages = (before
+    ? (await db.query(`SELECT m.* FROM chat_messages m LEFT JOIN chat_messages b ON b.id = $2 AND b.conversation_id = $1
+        WHERE m.conversation_id = $1 AND ($2 = 'end' OR (m.at, m.id) < (b.at, b.id)) ORDER BY m.at DESC, m.id DESC LIMIT 20`, [id, before])).rows.reverse()
+    : (await db.query(`SELECT * FROM chat_messages WHERE conversation_id = $1${recent ? " AND at > now() - interval '24 hours'" : ''} ORDER BY at, id`, [id])).rows);
+  const first = messages[0]?.id || null;
+  const more = (await db.query(
+    `SELECT 1 FROM chat_messages m LEFT JOIN chat_messages f ON f.id = $2 WHERE m.conversation_id = $1 AND (f.id IS NULL OR (m.at, m.id) < (f.at, f.id)) LIMIT 1`,
+    [id, first],
+  )).rows.length > 0;
   const cards = await actionCards(db, { conversationId: id });
   const files = await messageFiles(db, messages);
-  return { ...c, messages: messages.map(({ file_ids: ids, ...m }) => {
+  return { ...c, more, messages: messages.map(({ file_ids: ids, ...m }) => {
     const actions = cards.filter((x) => x.message_id === m.id);
     const sent = (ids || []).map((f) => files.get(f)).filter(Boolean);
     return { ...m, ...(actions.length ? { actions } : {}), ...(sent.length ? { files: sent } : {}) };

@@ -1,9 +1,10 @@
 import {ActivityButton} from './components/Activity.jsx';
 // A generic list + add/edit form for any record type, driven by a field list.
 // Used for loans, insurance, compliance items, ledger lines, tasks and more.
-import { useState } from 'react';
-import { Button, Card, Modal, Select, TextArea, TextInput } from '../components/ui.jsx';
+import { useRef, useState } from 'react';
+import { Button, Card, Modal, Select, TextArea, TextInput, Heading, TextButton } from '../components/ui.jsx';
 import { api, useLoad } from './api.js';
+import { RecordFiles } from './DriveFiles.jsx';
 import { confirmDialog } from './ConfirmDialog.jsx';
 import { CustomFieldInputs, ErrorNotice, Loading, Table, TableHeader, formatCustom, useFieldDefs } from './components.jsx';
 
@@ -11,7 +12,7 @@ import { CustomFieldInputs, ErrorNotice, Loading, Table, TableHeader, formatCust
  * fields: [{ key, label, type: 'text'|'date'|'number'|'money'|'percent'|'select'|'textarea'|'list', options?, required?, hint? }]
  * 'percent' is stored as a number like 5.25 (rate %), 'list' as a text[] edited comma-separated.
  */
-export function RecordModal({ title, path, record, fields, defaults = {}, customType, onClose, onSaved, onDelete }) {
+export function RecordModal({ title, path, record, fields, defaults = {}, customType, fileType, onClose, onSaved, onDelete }) {
   const defs = useFieldDefs(customType || null);
   const [form, setForm] = useState(() => {
     const f = {};
@@ -23,6 +24,9 @@ export function RecordModal({ title, path, record, fields, defaults = {}, custom
   });
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [files, setFiles] = useState([]); // chosen before the record exists, sent once it does
+  const [made, setMade] = useState(null); // saved, but a file failed: Save again must not make a second one
+  const picker = useRef(null);
   const set = (k, v) => setForm((f) => ({ ...f, [k]: v }));
 
   const toBody = () => {
@@ -42,7 +46,15 @@ export function RecordModal({ title, path, record, fields, defaults = {}, custom
     setError(null);
     try {
       const body = toBody();
-      onSaved(record?.id ? await api.patch(`/api/${path}/${record.id}`, body) : await api.post(`/api/${path}`, body));
+      const id = record?.id || made?.id;
+      const saved = id ? await api.patch(`/api/${path}/${id}`, body) : await api.post(`/api/${path}`, body);
+      if (files.length) {
+        setMade(saved);
+        const parts = new FormData();
+        for (const f of files) parts.append('file', f, f.name);
+        await api.post(`/api/attachments/${fileType}/${saved.id}`, parts);
+      }
+      onSaved(saved);
     } catch (e) {
       setError(e);
     } finally {
@@ -107,6 +119,23 @@ export function RecordModal({ title, path, record, fields, defaults = {}, custom
           })}
         </div>
         {customType && <CustomFieldInputs defs={defs.data} value={form.custom} onChange={(custom) => set('custom', custom)} />}
+        {fileType && (record?.id ? <RecordFiles compact recordType={fileType} recordId={record.id} /> : (
+          <div className="space-y-1.5">
+            <Heading size="label">Files</Heading>
+            {files.length > 0 && (
+              <ul className="space-y-1">
+                {files.map((f, i) => (
+                  <li key={`${f.name}${i}`} className="flex items-center justify-between gap-2 text-sm">
+                    <span className="min-w-0 truncate">{f.name}</span>
+                    <TextButton tone="muted" aria-label={`Remove ${f.name}`} onClick={() => setFiles(files.filter((x) => x !== f))}>Remove</TextButton>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <Button size="sm" onClick={() => picker.current?.click()}>Choose files</Button>
+            <input ref={picker} type="file" multiple className="hidden" aria-label="Choose files" onChange={(e) => { setFiles([...files, ...e.target.files]); e.target.value = ''; }} />
+          </div>
+        ))}
       </div>
     </Modal>
   );
@@ -117,7 +146,7 @@ export function RecordModal({ title, path, record, fields, defaults = {}, custom
  * columns: Table columns. Custom fields for `customType` are added as extra columns automatically
  * when `showCustom` is true.
  */
-export function RecordSection({ title, subtitle, info, path, query, fields, defaults, customType, columns, canWrite = true, addLabel = 'Add', showCustom = false, empty = 'Nothing yet.', onChange }) {
+export function RecordSection({ title, subtitle, info, path, query, fields, defaults, customType, fileType, columns, canWrite = true, addLabel = 'Add', showCustom = false, empty = 'Nothing yet.', onChange }) {
   const list = useLoad(() => api.get(`/api/${path}`, query), JSON.stringify([path, query]));
   const defs = useFieldDefs(showCustom && customType ? customType : null);
   const [editing, setEditing] = useState(null);
@@ -145,6 +174,7 @@ export function RecordSection({ title, subtitle, info, path, query, fields, defa
           fields={fields}
           defaults={defaults}
           customType={customType}
+          fileType={fileType}
           onClose={() => setEditing(null)}
           onSaved={done}
           onDelete={done}

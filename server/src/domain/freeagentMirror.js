@@ -81,10 +81,21 @@ export function ledgerToLines(entries, categories, sources) {
   return out;
 }
 
+/**
+ * The first day FreeAgent's ledger covers. It refuses (400, "No accounting period includes the
+ * specified dates") anything earlier, which is every sync of a company younger than last tax year.
+ */
+async function booksStart(client) {
+  const { company = {} } = await client.get('/v2/company').catch(() => ({}));
+  const periods = (company.annual_accounting_periods || []).map((p) => p?.starts_on).filter(Boolean).sort();
+  return periods[0] || company.freeagent_start_date || company.company_start_date || null;
+}
+
 /** FreeAgent's ledger for the dates given. It answers for up to a year at a time. */
 async function readLedger(client, from, to) {
   const out = [];
-  for (let start = from; start <= to;) {
+  const first = await booksStart(client);
+  for (let start = first && first > from ? first : from; start <= to;) {
     const d = new Date(`${start}T00:00:00Z`);
     d.setUTCFullYear(d.getUTCFullYear() + 1);
     const next = d.toISOString().slice(0, 10);
@@ -99,8 +110,10 @@ async function readLedger(client, from, to) {
 /**
  * Mirror one entity's explanations from `from` to `to` (inclusive) into the ledger.
  * `accounts` are FreeAgent bank account objects (with url). Returns counts.
+ * `oneDay` re-reads a day just after a change (freeagentEdit.js): if the ledger can't be read then,
+ * the fuller lines already here are kept instead of being cut down to bank lines.
  */
-export async function mirrorExplanations(db, client, entityId, { accounts, from, to, fetchImpl, cfg, actor = 'owner' }) {
+export async function mirrorExplanations(db, client, entityId, { accounts, from, to, fetchImpl, cfg, actor = 'owner', oneDay = false }) {
   let cats = (await db.query('SELECT url, description, kind FROM freeagent_categories WHERE entity_id = $1', [entityId])).rows;
   if (!cats.length && cfg) {
     try {
@@ -138,6 +151,7 @@ export async function mirrorExplanations(db, client, entityId, { accounts, from,
     }
     lines = [...ledgerToLines(entries, categories, sources), ...fromBank.filter((l) => l.capital_or_revenue === 'capital')];
   } catch (err) {
+    if (oneDay && !(await db.query('SELECT books_note FROM freeagent_connections WHERE entity_id = $1', [entityId])).rows[0]?.books_note) throw err;
     note = `Bank lines only, so bills and out-of-pocket costs are missing: ${err.message}`;
   }
   for (const line of lines) {

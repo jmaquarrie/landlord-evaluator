@@ -16,11 +16,12 @@ import { useSession } from '../session.jsx';
 import { CustomFieldInputs, EntityChip, ErrorNotice, Loading, PageHeader, RequireServer, Table, TableHeader, formatCustom, useFieldDefs } from '../components.jsx';
 import DriveFiles from '../DriveFiles.jsx';
 import { RecordModal, RecordSection } from '../records.jsx';
-import { INSURANCE_FIELDS, LOAN_FIELDS, RENT_FREQUENCIES, complianceFields, money, monthlyRent, tenancyFields } from '../fields.js';
+import { HOME_FIELDS, INSURANCE_FIELDS, LOAN_FIELDS, RENT_FREQUENCIES, complianceFields, money, monthlyRent, tenancyFields } from '../fields.js';
 import { AreaFlags } from './PlanningPage.jsx';
 import { WhatToDo } from './AdvicePage.jsx';
 import { PROPERTY_TABS, findSection, tabsFor } from '../../lib/pageSections.js';
 import { PropertyArea } from './AreaPage.jsx';
+import { HomeDetails, PropertyProjects, ServiceCharges, TenancyStatus } from '../components/PropertyFacts.jsx';
 import { useBooks } from './Books.jsx';
 import { useFinancePeriod } from '../components/FinancePeriod.jsx';
 import { InvoicesPanel } from './Invoices.jsx';
@@ -50,6 +51,8 @@ function Property({ id, address }) {
   const { tab, section } = findSection(tabs, address);
   const parts = {
     overview: () => <Overview p={p} canWrite={canWrite} reload={prop.reload} />,
+    projects: () => <PropertyProjects p={p} />,
+    'service-charges': () => <ServiceCharges p={p} canWrite={canWrite} />,
     'floor-plan': () => <PropertyPlan property={p} canWrite={canWrite} />,
     area: () => <PropertyArea p={p} canWrite={canWrite} reload={prop.reload} />,
     tenancy: () => <><Tenancy p={p} canWrite={canWrite} />{p.nation === 'england' && <PropertyRentalRules propertyId={p.id} />}</>,
@@ -83,10 +86,7 @@ function Property({ id, address }) {
           ]} />
     ),
     invoices: () => (
-        <div className="space-y-3 sm:space-y-4">
-          <InvoicesPanel entityId={p.entity_id} propertyId={p.id} propertyName={p.name} />
-          <DriveFiles recordType="property" recordId={p.id} canWrite={canWrite} title="Service charges" tag="service-charge" empty="No service charge reports yet. Upload or drop them here." />
-        </div>
+        <InvoicesPanel entityId={p.entity_id} propertyId={p.id} propertyName={p.name} />
     ),
     documents: () => <DriveFiles recordType="property" recordId={p.id} canWrite={canWrite} />,
     emails: () => <PropertyEmails p={p} />,
@@ -203,7 +203,9 @@ function Overview({ p, canWrite, reload }) {
   return (
     <div className="grid gap-3 sm:gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
       <div className="space-y-3 sm:space-y-4">
-        <Card title="Details" actions={canWrite && <Button onClick={() => setEditing(true)}>Edit</Button>}>
+        <TenancyStatus p={p} />
+        <HomeDetails p={p} actions={canWrite && <Button onClick={() => setEditing(true)}>Edit</Button>} />
+        <Card title="Address and purchase" actions={canWrite && <Button onClick={() => setEditing(true)}>Edit</Button>}>
           <Row label="Address" value={p.address || '—'} />
           <Row label="Postcode" value={p.postcode || '—'} />
           <Row label="Tenure" value={p.tenure || '—'} />
@@ -906,13 +908,13 @@ function PropertyEditor({property,close,reload}) {
 }
 
 function EditPropertyModal({ p, defs, onClose, onSaved }) {
-  const [form, setForm] = useState({ name: p.name, address: p.address || '', postcode: p.postcode || '', nation: p.nation, tenure: p.tenure || '', strategy: p.strategy || 'single_let', beds: p.beds ?? '', status: p.status, acquired_on: p.acquired_on || '', uprn: p.uprn || '', purchase_price: p.purchase_price ?? '', purchase_costs: p.purchase_costs ?? '', letting_agent_id: p.letting_agent_id || '', calendar_target: p.calendar_target || '', custom: p.custom || {} });
+  const [form, setForm] = useState({ name: p.name, address: p.address || '', postcode: p.postcode || '', nation: p.nation, tenure: p.tenure || '', strategy: p.strategy || 'single_let', ...Object.fromEntries(HOME_FIELDS.map((f) => [f.key, p[f.key] ?? ''])), status: p.status, acquired_on: p.acquired_on || '', uprn: p.uprn || '', purchase_price: p.purchase_price ?? '', purchase_costs: p.purchase_costs ?? '', letting_agent_id: p.letting_agent_id || '', calendar_target: p.calendar_target || '', custom: p.custom || {} });
   const agents = useLoad(() => api.get('/api/contacts', { kind: 'Letting agent', sort: 'name', limit: 500 }), 'agents');
   const [error, setError] = useState(null);
   const set = (patch) => setForm((f) => ({ ...f, ...patch }));
   const save = async () => {
     try {
-      await api.patch(`/api/properties/${p.id}`, { ...form, beds: form.beds === '' ? null : Number(form.beds), letting_agent_id: form.letting_agent_id || null, calendar_target: form.calendar_target || null, acquired_on: form.acquired_on || null, purchase_price: form.purchase_price === '' ? null : Number(form.purchase_price), purchase_costs: form.purchase_costs === '' ? null : Number(form.purchase_costs) });
+      await api.patch(`/api/properties/${p.id}`, { ...form, ...Object.fromEntries(HOME_FIELDS.map((f) => [f.key, form[f.key] === '' ? null : ['whole', 'number'].includes(f.type) ? Number(form[f.key]) : form[f.key]])), letting_agent_id: form.letting_agent_id || null, calendar_target: form.calendar_target || null, acquired_on: form.acquired_on || null, purchase_price: form.purchase_price === '' ? null : Number(form.purchase_price), purchase_costs: form.purchase_costs === '' ? null : Number(form.purchase_costs) });
       onSaved();
     } catch (e) {
       setError(e);
@@ -929,7 +931,6 @@ function EditPropertyModal({ p, defs, onClose, onSaved }) {
           <Select label="Nation" value={form.nation} onChange={(v) => set({ nation: v })} options={NATIONS} />
           <TextInput label="Tenure" value={form.tenure} onChange={(v) => set({ tenure: v })} />
           <Select label="Strategy" info="Decides which compliance checks apply" value={form.strategy} onChange={(v) => set({ strategy: v })} options={STRATEGIES} />
-          <TextInput label="Bedrooms" inputMode="numeric" value={form.beds} onChange={(v) => set({ beds: v.replace(/\D/g, '') })} hint="Used to compare the rent with homes nearby" />
           <Select label="Status" value={form.status} onChange={(v) => set({ status: v })} options={['owned', 'refurb', 'let', 'void', 'for_sale', 'sold'].map((s) => ({ value: s, label: s.replace('_', ' ') }))} />
           <TextInput label="Bought on" type="date" value={form.acquired_on} onChange={(v) => set({ acquired_on: v })} />
           <TextInput label="UPRN" value={form.uprn} onChange={(v) => set({ uprn: v })} />
@@ -948,6 +949,13 @@ function EditPropertyModal({ p, defs, onClose, onSaved }) {
           />
           <TextInput label="Purchase price (£)" inputMode="decimal" value={form.purchase_price} onChange={(v) => set({ purchase_price: v.replace(/[^0-9.]/g, '') })} />
           <TextInput label="Buying costs (£)" info="Stamp duty, legal, survey" inputMode="decimal" value={form.purchase_costs} onChange={(v) => set({ purchase_costs: v.replace(/[^0-9.]/g, '') })} />
+        </div>
+        <Heading>Property details</Heading>
+        <div className="grid gap-3 sm:grid-cols-3">
+          {HOME_FIELDS.map((f) => (f.type === 'select'
+            ? <Select key={f.key} label={f.label} value={form[f.key]} onChange={(v) => set({ [f.key]: v })} options={[...new Set([...f.options, form[f.key]])].map((value) => ({ value, label: value || 'Not set' }))} />
+            : <TextInput key={f.key} label={f.label} info={f.hint} inputMode={f.type === 'text' ? undefined : 'decimal'} value={form[f.key]}
+                onChange={(v) => set({ [f.key]: f.type === 'whole' ? v.replace(/\D/g, '') : f.type === 'number' ? v.replace(/[^0-9.]/g, '') : v })} />))}
         </div>
         <CustomFieldInputs defs={defs} value={form.custom} onChange={(custom) => set({ custom })} />
       </div>

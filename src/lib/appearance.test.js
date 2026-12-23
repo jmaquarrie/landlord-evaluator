@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ACCENTS, DEFAULT_APPEARANCE, MENUS, SCHEMES, appearanceVars, resolveAppearance, schemeOf } from './appearance.js';
+import { ACCENTS, DEFAULT_APPEARANCE, MENUS, PAGES, SCHEMES, appearanceVars, resolveAppearance, schemeOf } from './appearance.js';
 import { DARK, HUES, LIGHT, channels } from './themeColours.js';
 
 const light = (hex) => {
@@ -34,6 +34,16 @@ describe('appearance', () => {
     }
     for (const a of ACCENTS) for (const behind of [DARK.surface, DARK.paper, a.dark]) expect(contrast(a.bright, behind), `${a.label} in dark`).toBeGreaterThanOrEqual(4.5);
     expect(Object.keys(DARK)).toEqual(Object.keys(LIGHT));
+  });
+
+  it('keeps text readable on every page background (F-393)', () => {
+    for (const p of PAGES) for (const [mode, c] of Object.entries({ light: LIGHT, dark: DARK })) for (const stop of p[mode]) {
+      expect(contrast(c.ink, stop), `${p.label} ${mode} text`).toBeGreaterThanOrEqual(7);
+      expect(contrast(c.muted, stop), `${p.label} ${mode} help text`).toBeGreaterThanOrEqual(4.5);
+      for (const a of ACCENTS) expect(contrast(mode === 'light' ? a.main : a.bright, stop), `${a.label} links on ${p.label} ${mode}`).toBeGreaterThanOrEqual(4.5);
+    }
+    expect(appearanceVars({ page: 'sky' })['--page']).toBe('linear-gradient(135deg, #EDF5FF, #EDF5FF)');
+    expect(appearanceVars({ page: 'red;}' })['--page']).toBe('none');
   });
 
   it('starts light, and keeps a saved choice of mode', () => {
