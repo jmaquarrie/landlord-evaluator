@@ -1,5 +1,5 @@
 import EmailTimeline from '../components/EmailTimeline.jsx';
-import { replyMailbox, targetName } from '../../lib/emailView.js';
+import { emailAfter, replyMailbox, targetName } from '../../lib/emailView.js';
 import RecordRecipe from '../components/RecordRecipe.jsx';
 // Email: mail from the domains in Settings > Email, with AI drafts, chat about an email, and
 // sending through the approval queue (Hermes or n8n sends). Server: server/src/routes/email.js.
@@ -169,6 +169,8 @@ function Email({ id }) {
     });
   }, [list.data, status]);
   const selected = id || null;
+  const openId = useRef(selected); // what is open when a change comes back, not when it was sent
+  openId.current = selected;
 
   const filterTags = useMemo(() => {
     const set = new Set([...(allTags.data || []), ...QUICK_TAGS]);
@@ -239,6 +241,12 @@ function Email({ id }) {
       const out = await api.post('/api/email/bulk', body);
       setUndo(body.action === 'restore' ? null : { message: `${out.updated} ${message}`, items: out.previous });
       setTicked(new Set());
+      const moved = (out.previous || []).map((e) => e.id);
+      // The open email was archived: on to the next one, or nothing when the list is empty.
+      if (body.action === 'archive' && moved.includes(openId.current)) {
+        const next = emailAfter(rows, openId.current, moved);
+        navigate(next ? `/email/${next}` : '/email');
+      }
       setVersion((v) => v + 1);
       reloadAll();
     } catch (e) {
@@ -455,7 +463,7 @@ function Email({ id }) {
           )}
         </Card>
         {selected ? <EmailDetail accounts={prefs.data?.accounts} accountError={prefs.error} id={selected} version={version} remindAt={prefs.data?.remindAt} onChanged={reloadAll} onBulk={bulk} bulkBusy={bulkBusy} /> : (
-          <div className="hidden min-h-[240px] items-center justify-center self-start rounded-lg border border-dashed border-line text-sm text-muted lg:flex">Pick an email to read it here</div>
+          <div className="hidden min-h-[240px] items-center justify-center self-start rounded-lg border border-dashed border-line text-sm text-muted lg:flex">Select an email to view</div>
         )}
       </div>
     </>

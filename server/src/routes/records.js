@@ -1,3 +1,4 @@
+import { contactFieldHistory, restoreContactField } from '../domain/fieldHistory.js';
 import { linkEmail } from '../domain/recordEmails.js';
 import { todaySummary } from '../domain/todayWork.js';
 import { floorPlanRoutes } from './floorPlan.js';
@@ -142,6 +143,12 @@ export default async function recordRoutes(app, { db, companiesHouseKey = proces
 
   // Everything with one contact, newest first, and which cards are put away (domain/contactTimeline.js).
   app.get('/api/contacts/:id/timeline', async (req) => contactTimeline(db, req.params.id, { access: accessOf(req), limit: req.query.limit, kind: req.query.kind, from: req.query.from, to: req.query.to }));
+  app.get('/api/contacts/:id/field-history', async (req) => contactFieldHistory(db, req.params.id, String(req.query.field || ''), { access: accessOf(req) }));
+  app.post('/api/contacts/:id/field-history/restore', async (req) => db.transaction(async (tx) => {
+    const contact = await restoreContactField(tx, req.params.id, req.body || {}, { access: accessOf(req) });
+    if (req.body?.field === 'email' && contact.email) await linkContactEmails(tx, contact.id, { actor: actorOf(req) });
+    return contact;
+  }));
   app.put('/api/contacts/:id/timeline', async (req) => hideOnTimeline(db, req.params.id, req.body?.key, req.body?.hidden === true, { access: accessOf(req) }));
 
   app.post('/api/contacts/purge-archived', async (req) => {

@@ -1,6 +1,7 @@
-// Copies a recipe or one-shot for other records: one copy each, with the same steps (F-431).
+// Copies a recipe or one-shot: one copy for each record picked, with the same steps (F-431).
+// The record it last ran for comes first, and is already ticked when you start from a run (F-460).
 import { useState } from 'react';
-import { Button, Input, Modal, Notice, Select } from '../../components/ui.jsx';
+import { Button, Input, Modal, Notice, Select, Tag } from '../../components/ui.jsx';
 import { activityTypes } from '../../lib/activityTypes.js';
 import { cloneRecipe, startsByHand, stepsNaming } from '../duplicateRecipe.js';
 import { recordOptionLabel } from '../../lib/recordLabel.js';
@@ -9,25 +10,32 @@ import { api, useLoad } from '../api.js';
 import { ErrorNotice, Loading } from '../components.jsx';
 
 const pathOf = (type) => `/api/${type === 'email' ? 'email' : activityTypes[type]}`;
+const SHOWN = 200;
 const nameOf = (type) => type[0].toUpperCase() + type.slice(1).replaceAll('-', ' ');
 
-export default function DuplicateRecipe({ recipe: given, recipeId, onClose, onDone }) {
+export default function DuplicateRecipe({ recipe: given, recipeId, run = null, onClose, onDone }) {
   const load = useLoad(() => (given ? Promise.resolve(given) : api.get(`/api/recipes/${recipeId}`)), `duplicate:${given?.id || recipeId}`);
   const recipe = given || load.data;
-  const from = recipe?.attached_record_type || null;
+  const ran = run?.record_id && activityTypes[run.record_type] ? { type: run.record_type, id: run.record_id } : null;
+  const last = ran || (recipe?.attached_record_id && activityTypes[recipe.attached_record_type] ? { type: recipe.attached_record_type, id: recipe.attached_record_id } : null);
+  const from = last?.type || null;
   const [picked, setPicked] = useState(null); // the type, once changed here
   const type = picked ?? from ?? (recipe?.is_one_shot ? 'contact' : '');
-  const [chosen, setChosen] = useState([]);
+  const [chosen, setChosen] = useState(ran ? [ran.id] : []);
   const [find, setFind] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
-  const records = useLoad(() => (type ? api.get(pathOf(type), { limit: 200 }) : Promise.resolve([])), `attach-records:${type || 'none'}`);
-  const oldRecord = useLoad(() => (from && recipe.attached_record_id ? api.get(`${pathOf(from)}/${recipe.attached_record_id}`).catch(() => null) : Promise.resolve(null)), `duplicate-from:${recipe?.id}:${recipe?.attached_record_id}`);
+  const records = useLoad(() => (type ? api.get(pathOf(type), { limit: 5000 }) : Promise.resolve([])), `attach-records:${type || 'none'}`);
+  const oldRecord = useLoad(() => (last ? api.get(`${pathOf(last.type)}/${last.id}`).catch(() => null) : Promise.resolve(null)), `duplicate-from:${last?.type}:${last?.id}`);
 
-  const rows = (Array.isArray(records.data) ? records.data : []).filter((r) => r.id !== recipe?.attached_record_id || type !== from);
+  const isLast = (r) => type === from && r.id === last?.id;
+  const others = Array.isArray(records.data) ? records.data : [];
+  const previous = type === from ? others.find(isLast) || oldRecord.data?.email || oldRecord.data : null;
+  const rows = [...(previous?.id ? [previous] : []), ...others.filter((r) => !isLast(r))
+    .sort((a, b) => recordOptionLabel(type, a).localeCompare(recordOptionLabel(type, b)))];
   const word = find.trim().toLowerCase();
   const shown = rows.filter((r) => !word || recordOptionLabel(type, r).toLowerCase().includes(word));
-  const fixed = recipe && oldRecord.data ? stepsNaming(recipe, oldRecord.data) : [];
+  const fixed = recipe && oldRecord.data && (type !== from || chosen.some((id) => id !== last.id)) ? stepsNaming(recipe, oldRecord.data) : [];
   const toggle = (id) => setChosen((c) => (c.includes(id) ? c.filter((x) => x !== id) : [...c, id]));
 
   const make = async () => {
@@ -39,7 +47,7 @@ export default function DuplicateRecipe({ recipe: given, recipeId, onClose, onDo
       if (!type) made.push(await cloneRecipe(recipe, { name: `${recipe.name} (copy)`, type: null, id: null }));
       while (left.length) {
         const row = rows.find((r) => r.id === left[0]);
-        made.push(await cloneRecipe(recipe, { name: `${recipe.name} · ${recordOptionLabel(type, row).split(' · ')[0]}`.slice(0, 200), type, id: left[0] }));
+        made.push(await cloneRecipe(recipe, { name: isLast(row) ? `${recipe.name} (copy)` : `${recipe.name} · ${recordOptionLabel(type, row).split(' · ')[0]}`.slice(0, 200), type, id: left[0] }));
         left.shift();
       }
       onClose();
@@ -73,12 +81,14 @@ export default function DuplicateRecipe({ recipe: given, recipeId, onClose, onDo
               <div className="space-y-2">
                 <Input type="search" className="w-full" aria-label="Find a record" placeholder="Find a record" value={find} onChange={(e) => setFind(e.target.value)} />
                 <div className="panel-inset max-h-64 overflow-y-auto p-1.5">
-                  {records.loading ? <Loading /> : shown.length === 0 ? <p className="p-2 text-sm text-muted">Nothing matches.</p> : shown.map((r) => (
+                  {records.loading ? <Loading /> : shown.length === 0 ? <p className="p-2 text-sm text-muted">Nothing matches.</p> : shown.slice(0, SHOWN).map((r) => (
                     <label key={r.id} className="flex min-h-[40px] cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 text-sm hover:bg-paper">
                       <input type="checkbox" className="accent-brand" checked={chosen.includes(r.id)} onChange={() => toggle(r.id)} />
                       <span className="min-w-0 break-words text-ink">{recordOptionLabel(type, r)}</span>
+                      {isLast(r) && <Tag>{ran ? 'Last run' : 'Current'}</Tag>}
                     </label>
                   ))}
+                  {shown.length > SHOWN && <p className="p-2 text-xs text-muted">Showing {SHOWN} of {shown.length}. Type a name to find the rest.</p>}
                 </div>
               </div>
             )}

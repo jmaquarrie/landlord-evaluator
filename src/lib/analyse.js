@@ -1,6 +1,6 @@
 // One place that turns a saved deal into every number the screens show.
 import { mergeAssumptions } from './defaults.js';
-import { PURCHASE_MODES, calcBrr, dealScore, holdYear, maxOffer, project } from './finance/deal.js';
+import { PURCHASE_MODES, calcBrr, dealScore, dealScoreParts, holdYear, maxOffer, project } from './finance/deal.js';
 import { applyStrategy } from './finance/strategy.js';
 import { ceilingCheck } from './evidence.js';
 import { postcodeSector } from './evidence.js';
@@ -64,7 +64,8 @@ export function analyseDeal(deal, A, buyBox, { option } = {}) {
   const proj = project(inputs, DA, { years: 10 });
   const y10 = proj.rows[10];
   const grossYield = inputs.purchasePrice > 0 ? (inputs.rent * 12) / inputs.purchasePrice : 0;
-  const score = dealScore({ brr, monthly, target, ceilingStatus: ceiling.status });
+  const scored = { brr, monthly, target, ceilingStatus: ceiling.status };
+  const score = dealScore(scored);
 
   const missing = ['purchasePrice','rent','arv'].filter(k=>!(inputs[k]>0));
   if (deal.research && !option) {
@@ -98,6 +99,7 @@ export function analyseDeal(deal, A, buyBox, { option } = {}) {
     maxOffer: brr.directMortgage ? null : maxOffer(inputs, DA, target),
     ceiling,
     score,
+    scoreParts: dealScoreParts(scored),
     checks,
     missing, needsAppraisal,
     passes: !needsAppraisal && checks.every((c) => c.pass),

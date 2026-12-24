@@ -87,6 +87,7 @@ import {
 import { openRecording } from '../domain/recipes/recordings.js';
 import { ensureExampleRecipes } from '../domain/recipes/seeds.js';
 import { autoFixRecipeApprovals, validateRecipe } from '../domain/recipes/validation.js';
+import { attachedRecord } from '../domain/runRecords.js';
 import { fileHeaders } from '../domain/webSafety.js';
 import { accessOf, actorOf } from './records.js';
 
@@ -814,7 +815,8 @@ export default async function recipeRoutes(
 
   app.get('/api/runs/:id', async (req) => {
     requireOwner(accessOf(req));
-    return formatRunResponse(await getRun(db, req.params.id));
+    const run = await getRun(db, req.params.id);
+    return formatRunResponse({ ...run, attached: await attachedRecord(db, run.record_type, run.record_id) });
   });
 
   app.post('/api/runs/:id/bookings/:eventId', async req => {

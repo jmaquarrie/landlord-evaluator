@@ -12,7 +12,7 @@ const RECORD_SECTIONS = new Set(['deal', 'property', 'entity', 'contact', 'proje
 
 const SECTION_LABELS = {
   '': 'Today', today: 'Today', dashboards: 'Dashboards', reports: 'Custom Reports', calls: 'Calls', history: 'History',
-  deals: 'Deals › Pipeline', 'buy-box': 'Deals › Buy box', 'deal-inbox': 'Deals › Opportunities', workflows: 'Workflows', workshop:'Agent Workshop', deal: 'Deal', areas: 'Deals › Area finder', rents: 'Deals › Rents', outreach: 'Deals › Outreach', assumptions: 'Deals › Assumptions',
+  deals: 'Deals › Pipeline', 'buy-box': 'Deals › Buy box', 'deal-inbox': 'Opportunities', workflows: 'Workflows', workshop:'Agent Workshop', deal: 'Deal', areas: 'Deals › Area finder', rents: 'Deals › Rents', outreach: 'Deals › Outreach', assumptions: 'Deals › Assumptions',
   projects: 'Projects', project: 'Project', portfolio: 'Portfolio', property: 'Property', entity: 'Entity',
   contacts: 'Contacts', contact: 'Contact', engagement:'Engagement', email: 'Email', chat: 'Chat', ask: 'Ask Docs',
   finance: 'Finance', growth: 'Growth', statement: 'Statement', settings: 'Settings',

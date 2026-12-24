@@ -19,6 +19,7 @@ import { forbidden, requireOwner } from '../domain/access.js';
 import { badRequest } from '../domain/errors.js';
 import { combineNotifiers, complete, createApproval, decide, homeAssistantNotifier, listApprovals, snoozeDecision, webhookNotifier } from '../domain/approvals.js';
 import { answeredDecision, decisionForm, suggestDecision } from '../domain/decisionForms.js';
+import { withRuns } from '../domain/runRecords.js';
 import { runAppExecutor } from '../domain/executors.js';
 import { afterRejected } from '../domain/freeagentBooks.js';
 import { freeagentConfig } from '../domain/freeagent.js';
@@ -120,8 +121,10 @@ export default async function agentRoutes(app, { db, runEngagement=false, attach
 
   app.get('/api/approvals', async (req) => {
     requireOwner(accessOf(req));
-    return listApprovals(db, { recordId: req.query.record_id, status: req.query.status || null, executor: req.query.executor || null, limit: req.query.limit,
+    const list = await listApprovals(db, { recordId: req.query.record_id, status: req.query.status || null, executor: req.query.executor || null, limit: req.query.limit,
       todayAccount: req.query.view === 'today' && !accessOf(req).automation ? todayAccount(req) : null });
+    // People see which run a decision came from and who it is for; an executor gets what it needs and no more.
+    return accessOf(req).automation ? list : withRuns(db, list);
   });
 
   // The Action window: what this item is, what can be done with it, and the settings for each choice.

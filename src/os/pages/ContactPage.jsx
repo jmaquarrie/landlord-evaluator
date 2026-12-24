@@ -1,4 +1,5 @@
 import SourceEmails from '../components/SourceEmails.jsx';
+import FieldHistory from '../components/FieldHistory.jsx';
 import ContactTimeline from '../components/ContactTimeline.jsx';
 import { PropertyEdit } from './PropertyPage.jsx';
 import { lazy, Suspense, useEffect, useState } from 'react';
@@ -261,6 +262,7 @@ function Contact({ id }) {
   const canEmail=session.isOwner && c.email && !c.deleted_at;
   const mailLink=canEmail ? <TextButton onClick={()=>setCompose(true)}>{c.email}</TextButton> : c.email;
   const editCore=canWrite && !c.deleted_at ? ()=>setEditing(true) : null;
+  const history = (field, def) => ({ contactId: c.id, field, def, canWrite: !!editCore, onRestored: contact.reload });
   const quick = [
     { label: 'Email', icon: 'mail', onClick: canEmail ? ()=>setCompose(true) : null },
     { label: 'Call', icon: 'phone', href: c.phone && !c.do_not_call ? `tel:${c.phone}` : null },
@@ -368,19 +370,19 @@ function Contact({ id }) {
             </div>
           </section>
           <Card title="About this contact">
-            <ContactField edit={editCore} label="Company" value={companyLabel ? (linkedCompany?.id ? <a className="text-brand underline" href={companyHref(linkedCompany)}>{companyLabel}</a> : companyLabel) : '—'} />
-            <ContactField edit={editCore} label="Email" value={c.email ? mailLink : '—'} />
-            <ContactField edit={editCore} label="Phone" value={c.do_not_call ? c.phone || '—' : c.phone ? <a className="text-brand underline" href={`tel:${c.phone}`}>{c.phone}</a> : '—'} />
-            <ContactField edit={editCore} label="Preferred channel" value={PREFERRED_CHANNEL_LABELS[c.preferred_channel] || 'No preference'} />
-            <ContactField edit={editCore}
+            <ContactField edit={editCore} history={history('company')} label="Company" value={companyLabel ? (linkedCompany?.id ? <a className="text-brand underline" href={companyHref(linkedCompany)}>{companyLabel}</a> : companyLabel) : '—'} />
+            <ContactField edit={editCore} history={history('email')} label="Email" value={c.email ? mailLink : '—'} />
+            <ContactField edit={editCore} history={history('phone')} label="Phone" value={c.do_not_call ? c.phone || '—' : c.phone ? <a className="text-brand underline" href={`tel:${c.phone}`}>{c.phone}</a> : '—'} />
+            <ContactField edit={editCore} history={history('preferred_channel')} label="Preferred channel" value={PREFERRED_CHANNEL_LABELS[c.preferred_channel] || 'No preference'} />
+            <ContactField edit={editCore} history={history('do_not_call')}
               label="Do not call"
               value={c.do_not_call ? <Tag tone="danger" title="Do not call (hard block)">DNC</Tag> : 'Allowed'}
             />
 
-            <ContactField edit={editCore} label="Trades" value={c.trades?.length ? <span className="flex flex-wrap justify-end gap-1">{c.trades.map((t) => <Tag key={t} tone="warning">{t}</Tag>)}</span> : '—'} />
-            <ContactField edit={editCore} label="Tags" value={c.tags?.length ? <span className="flex flex-wrap justify-end gap-1">{c.tags.map((t) => <Tag key={t}>{t}</Tag>)}</span> : '—'} />
-            {(defs.data || []).filter((d) => !d.archived && d.starred).map((d) => <ContactField edit={editCore && (()=>setAllFields(true))} key={d.key} label={d.label} value={formatCustom(d, c.custom?.[d.key])} />)}
-            <ContactField edit={editCore} label="Follow up" value={c.next_follow_up_on ? `On ${dayMonth(c.next_follow_up_on)}` : c.follow_up_days ? `Every ${c.follow_up_days} days` : 'Cadence for the type'} />
+            <ContactField edit={editCore} history={history('trades')} label="Trades" value={c.trades?.length ? <span className="flex flex-wrap justify-end gap-1">{c.trades.map((t) => <Tag key={t} tone="warning">{t}</Tag>)}</span> : '—'} />
+            <ContactField edit={editCore} history={history('tags')} label="Tags" value={c.tags?.length ? <span className="flex flex-wrap justify-end gap-1">{c.tags.map((t) => <Tag key={t}>{t}</Tag>)}</span> : '—'} />
+            {(defs.data || []).filter((d) => !d.archived && d.starred).map((d) => <ContactField edit={editCore && (()=>setAllFields(true))} history={history(`custom.${d.key}`, d)} key={d.key} label={d.label} value={formatCustom(d, c.custom?.[d.key])} />)}
+            <ContactField edit={editCore} history={history('follow_up')} label="Follow up" value={c.next_follow_up_on ? `On ${dayMonth(c.next_follow_up_on)}` : c.follow_up_days ? `Every ${c.follow_up_days} days` : 'Cadence for the type'} />
             <Row label="Added" value={dayMonth(c.created_at?.slice(0, 10))} />
             <TextButton onClick={() => setAllFields(true)} className="mt-3">View all properties</TextButton>
           </Card>
@@ -507,9 +509,10 @@ function ContactEmail({contact,close}) {
   </Modal>;
 }
 
-function ContactField({edit,label,...rest}) {
+function ContactField({edit,history,label,...rest}) {
   return <div className="group flex items-center gap-2 border-t border-line/80">
     <div className="min-w-0 flex-1"><Row label={label} {...rest}/></div>
+    <FieldHistory {...history} label={label} className="-mx-1" />
     {edit && <TextButton aria-label={'Edit '+label} className="sm:opacity-0 sm:group-hover:opacity-100 sm:focus:opacity-100" onClick={edit}>Edit</TextButton>}
   </div>;
 }

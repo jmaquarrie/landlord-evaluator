@@ -3,6 +3,7 @@
 Five phases, each useful on its own. Work top to bottom; one PR per item where possible.
 Tick items in the same PR that delivers them. Full reasoning: `docs/DESIGN.md`.
 
+- [x] F-457–F-470. Opportunities has its own menu item and count, and Deals counts open deals. Today shows opportunities to review and this month's profit, and a decision from a run links to the run and its record. Auction listings carry a tag. Deals gain a rent estimate from homes nearby (also in Evidence) and a score that explains itself. Contact fields keep a history with restore. Project reports hide one by one. A run page follows its run, duplicating offers the same contact again, and a failed search keeps a step by step log (`researchLog.js`). The EPC key is entered in Settings › Property data, and archiving the open email moves to the next.
 - [x] [Read-only access for outside AI agents](MCP.md) on its own port, with a key for each agent (`server/src/mcp`, migration 066).
 - [x] Call recordings play in Calls: NectarOS fetches them from Vapi with its key (F-389, `recipes/recordings.js`). Recipe calls and texts convert 07 numbers to +44 (`phone.js`), and calls with no saved assistant send a model. Archive sits beside Actions on a computer (F-390).
 - [x] Vapi calls work without a public address: NectarOS fetches each result itself (`collectFinishedCalls`).
@@ -174,7 +175,7 @@ move a lead to an offer in two taps, and every agent conversation is on the cont
       title, company, website, address), push them to Contacts and Companies (blank fields only),
       no company for personal domains (Settings > Rules > Contacts from email), optionally save the email
 - [x] Rent comparables from to-let alert emails; rent estimate per sector and beds (Deals > Rents)
-- [x] Free data: EPC register (`EPC_API_KEY`), planning constraints, ONS rents (CSV import) on the
+- [x] Free data: EPC register (key in Settings › Property data, or `EPC_API_KEY`), planning constraints, ONS rents (CSV import) on the
       property Area tab and the deal Evidence tab; Land Registry already in the deal finder
 - [x] Morning digest with buy-box score (Today > New listings; `/api/digest.txt` for n8n to email)
 - [x] "Which entity should buy?" comparison in the deal page (tab "Which entity buys")

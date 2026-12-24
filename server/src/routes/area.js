@@ -1,24 +1,50 @@
 // Free area data: EPC register, planning constraints, ONS rents.
 //   GET  /api/area?postcode=&address=&beds=        everything for one place (cached)
 //   GET  /api/area/status                          which sources are set up
+//   GET  /api/area/rent-analysis?postcode=&beds=&type=&property_id=  what homes nearby let for (owner, reads only)
+//   GET  /api/area/epc-key                         is a key set, and where from. Never the key (owner)
+//   PUT  /api/area/epc-key                         { key } save it from Settings, '' removes it (owner, signed in)
+//   POST /api/area/epc-key/check                   try it on the register (owner)
 //   POST /api/properties/:id/area-data             look up and keep on the property (owner, or a member who can edit it)
 //   POST /api/properties/:id/epc-compliance        { certificate } record a register EPC as the property's EPC check
 //   GET  /api/area/rents                           ONS areas imported
 //   POST /api/area/rents/import                    { text, preview? } ONS rents CSV (owner)
-import { assertCan, requireOwner } from '../domain/access.js';
+import { assertCan, forbidden, requireOwner } from '../domain/access.js';
 import { badRequest } from '../domain/errors.js';
 import { createRecord, getRecord, resource } from '../domain/records.js';
-import { areaReport, epcConfigured, importOnsRents, onsAreas, rentLookup } from '../domain/areaData.js';
+import { areaReport, checkEpcKey, epcStatus, importOnsRents, onsAreas, rentAnalysis, rentLookup, saveEpcKey } from '../domain/areaData.js';
 import { accessOf } from './records.js';
 
 export default async function areaRoutes(app, { db, fetchImpl = fetch, env = process.env }) {
-  app.get('/api/area/status', async () => ({ epc: epcConfigured(env), planning: true, postcodes: true, onsAreas: (await onsAreas(db)).length }));
+  app.get('/api/area/status', async () => ({ epc: (await epcStatus(db, env)).configured, planning: true, postcodes: true, onsAreas: (await onsAreas(db)).length }));
+
+  app.get('/api/area/epc-key', async (req) => {
+    requireOwner(accessOf(req));
+    return epcStatus(db, env);
+  });
+  app.put('/api/area/epc-key', async (req) => {
+    const access = accessOf(req);
+    requireOwner(access);
+    if (access.automation) throw forbidden('Sign in to change keys.');
+    if (typeof req.body?.key !== 'string') throw badRequest('Paste the key.');
+    return saveEpcKey(db, req.body.key, { actor: access.actor, env });
+  });
+  app.post('/api/area/epc-key/check', async (req) => {
+    requireOwner(accessOf(req));
+    return checkEpcKey(db, { fetchImpl, env });
+  });
 
   app.get('/api/area', async (req) => {
     accessOf(req);
     const { postcode, address, beds } = req.query;
     if (!postcode) throw badRequest('postcode is required');
     return areaReport(db, { postcode, address: address || null, beds: beds === undefined || beds === '' ? null : Number(beds) }, { fetchImpl, env });
+  });
+
+  app.get('/api/area/rent-analysis', async (req) => {
+    requireOwner(accessOf(req));
+    const { postcode, beds, type, property_id } = req.query;
+    return rentAnalysis(db, { postcode, beds: beds === undefined || beds === '' ? null : Number(beds), propertyType: type || null, excludePropertyId: property_id || null }, { fetchImpl });
   });
 
   const handleRentLookup = async (req) => {

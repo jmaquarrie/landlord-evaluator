@@ -31,6 +31,7 @@ import {
 // Sections that live in other pages' files load only when opened, so Settings starts small.
 const named = (load, name) => lazy(() => load().then((m) => ({ default: m[name] })));
 const FreeAgentSettings = named(() => import('./FreeAgentPage.jsx'), 'FreeAgentSettings');
+const PropertyDataSettings = lazy(() => import('./PropertyDataSettings.jsx'));
 const ResearchSettings = lazy(() => import('./ResearchSettings.jsx'));
 const HermesSettings = named(() => import('./ChatPage.jsx'), 'HermesSettings');
 const OnsRentsImport = named(() => import('./AreaPage.jsx'), 'OnsRentsImport');
@@ -81,6 +82,7 @@ export default function SettingsPage({ section = 'server' }) {
               {active === 'freeagent' && <FreeAgentSettings />}
               {active === 'email' && <EmailSettingsSection />}
               {active === 'research' && <ResearchSettings />}
+              {active === 'property-data' && <PropertyDataSettings />}
               {active === 'ai' && <FoldingCards><HermesSettings /><AssistantSettingsSection /></FoldingCards>}
               {active === 'calendar' && <><CalendarSettings /><CalendarN8nSyncCard /></>}
               {active === 'enhancements' && session.isOwner && <EnhancementsSettings />}

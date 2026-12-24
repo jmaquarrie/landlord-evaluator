@@ -4,7 +4,7 @@ import RecordRecipe from '../components/RecordRecipe.jsx';
 import { useStore } from '../../state/store.jsx';
 import { hashQuery, navigate } from '../../router.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Card, Modal, Notice, Row, Segmented, Select, Tag, TextArea, TextInput, cx, BackLink, Heading, Caret, TextBox, Glyph } from '../../components/ui.jsx';
+import { Button, Card, CardCorner, IconButton, Modal, Notice, Row, Segmented, Select, Tag, TextArea, TextInput, cx, BackLink, Heading, Caret, TextBox, Glyph } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 import { useSession } from '../session.jsx';
@@ -26,6 +26,8 @@ import TaskEditorModal from '../components/TaskEditorModal.jsx';
 import { measure, useDragSort } from '../useDragSort.js';
 import { moveItem } from '../../lib/reorder.js';
 import { moveStage, projectStages, stageLabel } from '../../lib/projectStages.js';
+import HiddenReports from '../components/HiddenReports.jsx';
+import { PROJECT_REPORTS, hiddenReports, withReport } from '../../lib/projectReports.js';
 import { CHART } from '../../lib/chartColours.js';
 
 export default function ProjectPage({ id }) {
@@ -47,7 +49,8 @@ function Project({ id }) {
   const session = useSession();
   const { syncNow } = useStore();
   const project = useLoad(() => api.get(`/api/projects/${id}`), id);
-  const budgetId = project.data && !project.data.deleted_at && !project.data.data?.hideBudget ? id : null;
+  const hidden = hiddenReports(project.data?.data);
+  const budgetId = project.data && !project.data.deleted_at && !(hidden.includes('budget') && hidden.includes('lines')) ? id : null;
   const budget = useLoad(() => budgetId ? api.get(`/api/projects/${budgetId}/budget`) : null, budgetId);
   const tasks = useLoad(() => api.get('/api/tasks', { project_id: id, sort: 'created_at', dir:'asc' }), id);
   const template = useLoad(() => (project.data?.template_id ? api.get(`/api/config/templates/${project.data.template_id}`) : Promise.resolve(null)), project.data?.template_id);
@@ -186,19 +189,26 @@ function Project({ id }) {
   const toggle = (t) => saveField(t, statusPatch(t, t.done_at ? 'todo' : 'done'));
   const changeTaskStatus = (t, next) => t && statusOf(t) !== next && saveField(t, statusPatch(t, next));
 
-  // Budget and review show or hide for this project, whichever view its tasks are in (F-333, F-337).
-  const showPart = async (key, show) => {
+  // Each report shows or hides for this project, whichever view its tasks are in (F-333, F-337, F-466).
+  const showReport = async (key, show) => {
     setError(null);
-    const data = { ...(p.data || {}), [key]: !show };
+    const was = p.data;
+    const data = withReport(was, key, show);
     project.setData((now) => ({ ...now, data }));
     try {
       const saved = await api.patch(`/api/projects/${p.id}`, { data });
       project.setData((now) => ({ ...now, data: saved.data }));
     } catch (e) {
       setError(e);
-      project.setData((now) => ({ ...now, data: { ...now.data, [key]: show } }));
+      project.setData((now) => ({ ...now, data: was }));
     }
   };
+  /** A report with its ✕, or nothing once it is hidden. */
+  const report = (key, body) => !hidden.includes(key) && (
+    <CardCorner.Provider value={canWrite ? <IconButton icon="close" label={`Hide ${PROJECT_REPORTS.find((r) => r.id === key).title}`} onClick={() => showReport(key, false)} /> : null}>
+      {body}
+    </CardCorner.Provider>
+  );
 
   const projectMap = new Map([[p.id, p]]);
   const projectCard = [{ p, tasks: list, prog }];
@@ -222,10 +232,6 @@ function Project({ id }) {
             <RecordRecipe type="project" record={p}>
               {canWrite && <Button onClick={() => setEditingProject(true)}>Edit project</Button>}
               {session.isOwner && repairActions(repair)}
-              {canWrite && <>
-                <Button onClick={() => showPart('hideBudget', !!p.data?.hideBudget)}>{p.data?.hideBudget ? 'Show budget' : 'Hide budget'}</Button>
-                <Button onClick={() => showPart('hideReview', !!p.data?.hideReview)}>{p.data?.hideReview ? 'Show review' : 'Hide review'}</Button>
-              </>}
             </RecordRecipe>
             {canWrite && <Button variant="primary" onClick={() => setEditingTask({ project_id: p.id, stage: prog.next?.stage || stageNames[0] || 'Tasks', work_state: 'todo' })}>Add task</Button>}
           </div>
@@ -466,11 +472,12 @@ function Project({ id }) {
               </section>
             );
           })}</div>}
-          {!p.data?.hideBudget && <Budget budget={budget} changed={()=>refresh(v=>v+1)} p={p} canWrite={canWrite} onLinked={project.reload} />}
-          {!p.data?.hideReview && <ProjectReview key={revision} p={p} canWrite={canWrite} onSaved={project.reload} />}
+          {report('budget', <Budget budget={budget} changed={()=>refresh(v=>v+1)} p={p} onLinked={project.reload} />)}
+          {report('lines', <BudgetLines budget={budget} p={p} canWrite={canWrite} />)}
+          {report('review', <ProjectReview key={revision} p={p} canWrite={canWrite} onSaved={project.reload} />)}
         </div>
         <div className="space-y-3 sm:space-y-4">
-          {!p.data?.hideBudget && <ProjectBudgetDonut budget={budget} />}
+          {report('budget', <ProjectBudgetDonut budget={budget} />)}
           <Card title="Key dates">
             <Row label="Started" value={dayMonth(p.data?.startOn)} />
             <Row label="Next task due" value={prog.next ? dayMonth(prog.next.due_on) : '—'} />
@@ -481,7 +488,12 @@ function Project({ id }) {
           <DriveFiles recordType="project" recordId={p.id} canWrite={canWrite} title="Photos and evidence" compact />
         </div>
       </div>
-      {canWrite && <Button disabled={busy} onClick={()=>archive(false)}>Archive project</Button>}
+      {canWrite && (
+        <div className="mt-3 space-y-3 sm:mt-4 sm:space-y-4">
+          <HiddenReports reports={PROJECT_REPORTS.filter((r) => hidden.includes(r.id))} onShow={(key) => showReport(key, true)} />
+          <Button disabled={busy} onClick={()=>archive(false)}>Archive project</Button>
+        </div>
+      )}
       {editingTask && (
         <TaskEditorModal
           key={editingTask.id || 'new'}
@@ -582,9 +594,28 @@ function ProjectBudgetDonut({ budget }) {
   );
 }
 
-// Allocation changes the local project reference only.
-function Budget({ budget, p, canWrite, changed, onLinked }) {
+function BudgetLines({ budget, p, canWrite }) {
   const lists = useLoad(() => api.get('/api/config/lists'), 'lists');
+  const catOptions = [{ value: '', label: 'Choose…' }, ...(lists.data?.cost_categories || []).map((c) => ({ value: c, label: c }))];
+  return (
+    <RecordSection title="Budget lines" path="project-budget" query={{ project_id: p.id, sort: 'position' }}
+      fields={[
+        { key: 'category', label: 'Category', type: 'select', required: true, options: catOptions },
+        { key: 'description', label: 'What for', hint: 'e.g. kitchen, rewire, skip hire' },
+        { key: 'amount', label: 'Budget (£)', type: 'money', required: true },
+        { key: 'capital_or_revenue', label: 'Capital or revenue', type: 'select', options: [{ value: '', label: 'Not set' }, { value: 'capital', label: 'Capital' }, { value: 'revenue', label: 'Revenue' }] },
+      ]}
+      defaults={{ project_id: p.id }} canWrite={canWrite} addLabel="Add budget line" onChange={budget.reload}
+      columns={[
+        { key: 'category', label: 'Category' },
+        { wrap: true, className: 'min-w-[200px]', key: 'description', label: 'What for', render: (b) => b.description || '—' },
+        { key: 'amount', label: 'Budget', align: 'right', render: (b) => money(b.amount) },
+      ]} />
+  );
+}
+
+// Allocation changes the local project reference only.
+function Budget({ budget, p, changed, onLinked }) {
   const [adding, setAdding] = useState(false);
   const {isOwner} = useSession();
   const [problem,setProblem] = useState(null);
@@ -626,8 +657,6 @@ function Budget({ budget, p, canWrite, changed, onLinked }) {
       await budget.reload();changed();
     } catch(e) { setProblem(e); } finally { setBusy(false); }
   }
-  const categories = lists.data?.cost_categories || [];
-  const catOptions = [{ value: '', label: 'Choose…' }, ...categories.map((c) => ({ value: c, label: c }))];
   if (budget.loading && !budget.data) return <Loading />;
   if (budget.error) return <ErrorNotice error={budget.error} onRetry={budget.reload} />;
   const { rows, totals, ledger, property: linkedProperty, freeagentConnected } = budget.data;
@@ -670,19 +699,6 @@ function Budget({ budget, p, canWrite, changed, onLinked }) {
           </details>
         )}
       </Card>
-      <RecordSection title="Budget lines" path="project-budget" query={{ project_id: p.id, sort: 'position' }}
-        fields={[
-          { key: 'category', label: 'Category', type: 'select', required: true, options: catOptions },
-          { key: 'description', label: 'What for', hint: 'e.g. kitchen, rewire, skip hire' },
-          { key: 'amount', label: 'Budget (£)', type: 'money', required: true },
-          { key: 'capital_or_revenue', label: 'Capital or revenue', type: 'select', options: [{ value: '', label: 'Not set' }, { value: 'capital', label: 'Capital' }, { value: 'revenue', label: 'Revenue' }] },
-        ]}
-        defaults={{ project_id: p.id }} canWrite={canWrite} addLabel="Add budget line" onChange={budget.reload}
-        columns={[
-          { key: 'category', label: 'Category' },
-          { wrap: true, className: 'min-w-[200px]', key: 'description', label: 'What for', render: (b) => b.description || '—' },
-          { key: 'amount', label: 'Budget', align: 'right', render: (b) => money(b.amount) },
-        ]} />
       {adding && <Card title="Allocate FreeAgent payments" info="Select only costs and refunds for this project. Amounts stay in FreeAgent.">
         <ErrorNotice error={problem} />
         {!effectivePropertyId && (

@@ -26,6 +26,14 @@ export function detectSignals(text) {
   return SIGNALS.filter((s) => s.words.some((w) => t.includes(w))).map((s) => s.id);
 }
 
+const saysAuction = (text) => /\bauction/i.test(String(text || '').replace(/\b(?:not|no|without|never)\b[^.;,]{0,25}\bauctions?\b/gi, ''));
+
+/** Is this listing sold by auction? The research agent's own answer, else the listing's words or an auction site's address. */
+export function isAuction(listing) {
+  if (!listing) return false;
+  return listing.auction === true || [listing.quote, listing.address].some(saysAuction) || /auction/i.test(listing.website || '');
+}
+
 // Lender red flags — these kill refinances.
 export function lenderFlags(deal) {
   const flags = [];

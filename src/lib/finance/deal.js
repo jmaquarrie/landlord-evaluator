@@ -545,10 +545,27 @@ export function stressTests(deal, A, target) {
  * cash stays in, cashflow after refinance, rental cover headroom, and whether
  * the ARV is backed by street evidence.
  */
-export function dealScore({ brr, monthly, target, ceilingStatus }) {
-  const leftScore = brr.cashIn > 0 ? Math.max(0, Math.min(1, 1 - (brr.moneyLeftIn - target) / Math.max(brr.cashIn * 0.5, 1))) : 0;
-  const cfScore = Math.max(0, Math.min(1, monthly / 300));
-  const icrScore = Math.max(0, Math.min(1, (brr.icrCover - 1) / 0.6));
-  const ceil = { within: 1, near: 0.6, over: 0.15 }[ceilingStatus] ?? 0.6;
-  return Math.round(leftScore * 40 + cfScore * 25 + icrScore * 15 + ceil * 20);
+export function dealScore(input) {
+  return Math.round(dealScoreParts(input).reduce((sum, p) => sum + p.points, 0));
+}
+
+const pounds = (n) => (n < 0 ? '-' : '') + '£' + Math.abs(Math.round(n)).toLocaleString('en-GB');
+const clamp01 = (n) => Math.max(0, Math.min(1, n));
+
+/** What the score is made of: { id, label, points, max, good, detail }. `good` is at least half its points. */
+export function dealScoreParts({ brr, monthly, target, ceilingStatus }) {
+  const part = (id, label, share, max, detail) => ({ id, label, points: share * max, max, good: share >= 0.5, detail });
+  const left = brr.cashIn > 0 ? clamp01(1 - (brr.moneyLeftIn - target) / Math.max(brr.cashIn * 0.5, 1)) : 0;
+  const ceiling = { within: 1, near: 0.6, over: 0.15 }[ceilingStatus] ?? 0.6;
+  return [
+    part('left', 'Money left in', left, 40, `${pounds(brr.moneyLeftIn)} stays in. Your target is ${pounds(target)} or less`),
+    part('cashflow', 'Monthly cashflow', clamp01(monthly / 300), 25, `${pounds(monthly)} a month after tax. £300 or more scores in full`),
+    part('cover', 'Rent cover', clamp01((brr.icrCover - 1) / 0.6), 15, `Rent is ${Number(brr.icrCover || 0).toFixed(2)} times what the lender needs. 1.60 or more scores in full`),
+    {
+      ...part('ceiling', 'Value after works', ceiling, 20, {
+        within: 'Within what homes on the street have sold for', near: 'Close to the most a home on the street has sold for', over: 'More than any home on the street has sold for',
+      }[ceilingStatus] || 'Not checked against sold prices on the street yet'),
+      good: ceilingStatus === 'within',
+    },
+  ];
 }

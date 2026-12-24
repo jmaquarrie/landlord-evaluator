@@ -4,7 +4,7 @@ import { FULL_ACCESS } from '../src/domain/access.js';
 import { dueItems } from '../src/domain/attention.js';
 import { listNotifications } from '../src/domain/notifications.js';
 import { createRecord } from '../src/domain/records.js';
-import { EXTRA_BOXES } from '../../src/lib/todayBoxes.js';
+import { EXTRA_BOXES, PROFIT_THIS_MONTH } from '../../src/lib/todayBoxes.js';
 import { todayBoxes } from '../src/domain/todayBoxes.js';
 import { todaySummary } from '../src/domain/todayWork.js';
 import { connectMemory, migrate } from '../src/db.js';
@@ -71,6 +71,23 @@ describe('attention rules', () => {
     expect((await todayBoxes(db, { ids: ['tasks:week'], access: FULL_ACCESS, entityId: co.id, propertyId: house.id, now: NOW }))['tasks:week']).toBe(2);
     const member = { isOwner: false, read: new Set([other.id]), write: new Set() };
     expect(await todayBoxes(db, { ids: ['tasks:week', 'recipes:active', 'properties:owned'], access: member, now: NOW })).toEqual({ 'tasks:week': 0, 'properties:owned': 0 });
+  });
+
+  it('gives the profit for this month, leaving out what was spent buying or improving (F-464)', async () => {
+    const { db, co, other, house } = await portfolio();
+    const profit = async (opts = {}) => (await todayBoxes(db, { ids: [PROFIT_THIS_MONTH], access: FULL_ACCESS, now: NOW, ...opts }))[PROFIT_THIS_MONTH];
+    expect(await profit()).toBeNull(); // nothing in the books yet is not a profit of £0
+    const add = (id, date, amount, capital, category) => db.query(
+      "INSERT INTO ledger_lines (id, entity_id, property_id, date, amount, category, capital_or_revenue, source) VALUES ($1, $2, $3, $4, $5, $6, $7, 'manual')",
+      [id, co.id, house.id, date, amount, category, capital]);
+    const month = inDays(0).slice(0, 7);
+    await add('l1', `${month}-01`, 900, 'revenue', 'Rent');
+    await add('l2', `${month}-01`, -250, 'revenue', 'Repairs');
+    await add('l3', `${month}-01`, -5000, 'capital', 'Kitchen');
+    await add('l4', inDays(-60), 400, 'revenue', 'Rent');
+    expect(await profit()).toBe(650);
+    expect(await profit({ propertyId: house.id })).toBe(650);
+    expect(await profit({ entityId: other.id })).toBeNull();
   });
 
   it('gives the bell and Today the same answer', async () => {

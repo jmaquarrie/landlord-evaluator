@@ -3,16 +3,19 @@
 // download). Lookups are cached in area_lookups for `cacheDays` (Settings > Rules: area_data).
 //
 // - EPC: the register's developer API (free; sign up at get-energy-performance-data.communities.gov.uk
-//   and put the token in EPC_API_KEY). The older epc.opendatacommunities.org API also works with
+//   and paste the token in Settings > Property data, or put it in EPC_API_KEY). The older epc.opendatacommunities.org API also works with
 //   EPC_LEGACY_EMAIL and EPC_LEGACY_KEY. Response fields differ between the two, so both are read.
 // - Planning: no key. Coverage depends on councils publishing data, so "none found" means none recorded.
 // - Location: postcodes.io (no key) for latitude, longitude and the local authority.
 import { csvObjects, money, pickHeader, ukDate } from '../../../src/lib/csv.js';
 import { postcodeSector } from '../../../src/lib/evidence.js';
+import { propertyKind } from '../../../src/lib/research.js';
 import { audit } from './audit.js';
 import { badRequest } from './errors.js';
 import { newId, today } from './ids.js';
+import { open, seal } from './secrets.js';
 import { setting } from './settings.js';
+import { monthlyRent } from './tenancies.js';
 
 const UA = 'NectarOS (self-hosted)';
 const LEGACY = 'https://epc.opendatacommunities.org/api/v1/domestic/search';
@@ -142,30 +145,81 @@ export function normaliseEpc(r) {
   };
 }
 
-export function epcConfigured(env = process.env) {
-  return !!env.EPC_API_KEY || !!(env.EPC_LEGACY_EMAIL && env.EPC_LEGACY_KEY);
+const EPC_SECRET = 'epc:key';
+const SAMPLE_POSTCODE = 'SW1A 2AA'; // a public building, only used to try a key
+
+/** The key to use and where it came from. One saved in Settings wins over the server's own. */
+async function epcKey(db, env = process.env) {
+  const row = (await db.query('SELECT value FROM app_secrets WHERE name = $1', [EPC_SECRET])).rows[0];
+  if (row) {
+    try {
+      return { key: open(row.value), source: 'settings' };
+    } catch {
+      return { key: null, source: 'unreadable' }; // APP_SECRET changed since it was saved
+    }
+  }
+  if (env.EPC_API_KEY) return { key: env.EPC_API_KEY, source: 'server' };
+  if (env.EPC_LEGACY_EMAIL && env.EPC_LEGACY_KEY) return { key: null, source: 'legacy' };
+  return { key: null, source: null };
+}
+
+/** { configured, source } and never the key itself. source: settings | server | legacy | unreadable | null */
+export async function epcStatus(db, env = process.env) {
+  const { source } = await epcKey(db, env);
+  return { configured: ['settings', 'server', 'legacy'].includes(source), source };
+}
+
+async function searchEpc(db, key, pc, fetchImpl) {
+  const cfg = (await setting(db, 'area_data')) || {};
+  const base = String(cfg.epcApiUrl || 'https://api.get-energy-performance-data.communities.gov.uk').replace(/\/$/, '');
+  const res = await fetchImpl(`${base}/api/domestic/search?${new URLSearchParams({ postcode: pc })}`, {
+    headers: { authorization: `Bearer ${key}`, accept: 'application/json', 'user-agent': UA },
+    signal: AbortSignal.timeout(15000),
+  });
+  if (res.status === 401 || res.status === 403) throw new Error('the EPC register refused the key. Check it in Settings › Property data');
+  if (res.status === 404) return [];
+  if (!res.ok) throw new Error(`the EPC register replied ${res.status}`);
+  const body = await res.json();
+  return Array.isArray(body) ? body : body.data || body.rows || body.results || body.certificates || [];
+}
+
+/** Save the key from Settings, encrypted, or remove it with an empty one. The key never goes in the history. */
+export async function saveEpcKey(db, key, { actor, env = process.env } = {}) {
+  const value = String(key ?? '').trim();
+  if (/\s/.test(value) || value.length > 4000) throw badRequest('That does not look like an EPC key. Paste the key on its own.');
+  await db.transaction(async (tx) => {
+    if (value) {
+      await tx.query(`INSERT INTO app_secrets (name, value) VALUES ($1, $2)
+        ON CONFLICT (name) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`, [EPC_SECRET, seal(value)]);
+    } else await tx.query('DELETE FROM app_secrets WHERE name = $1', [EPC_SECRET]);
+    await audit(tx, { actor, action: 'update', recordType: 'settings', recordId: 'epc_key', after: { saved: !!value } });
+  });
+  return epcStatus(db, env);
+}
+
+/** Try the key in use on the register: { ok, message }. */
+export async function checkEpcKey(db, { fetchImpl = fetch, env = process.env } = {}) {
+  const { key, source } = await epcKey(db, env);
+  if (!key) return { ok: false, message: source === 'legacy' ? 'The older email and key on the server are in use. Add a key here to replace them.' : 'Add a key first.' };
+  try {
+    await searchEpc(db, key, SAMPLE_POSTCODE, fetchImpl);
+    return { ok: true, message: 'The EPC register accepted the key.' };
+  } catch (err) {
+    const text = err?.message?.startsWith('the EPC register') ? err.message : 'the EPC register could not be reached from this server';
+    return { ok: false, message: `${text[0].toUpperCase()}${text.slice(1)}.` };
+  }
 }
 
 export async function epcByPostcode(db, postcode, { fetchImpl = fetch, env = process.env } = {}) {
   const pc = normalisePostcode(postcode);
   if (!pc) throw badRequest('That postcode does not look right');
-  if (!epcConfigured(env)) return { configured: false, certificates: [] };
+  const { key, source } = await epcKey(db, env);
+  if (!key && source !== 'legacy') return { configured: false, certificates: [] };
   const cfg = (await setting(db, 'area_data')) || {};
   return cached(db, `epc:${pc}`, 'epc', Number(cfg.cacheDays) || 30, async () => {
     let rows;
-    if (env.EPC_API_KEY) {
-      const base = String(cfg.epcApiUrl || 'https://api.get-energy-performance-data.communities.gov.uk').replace(/\/$/, '');
-      const res = await fetchImpl(`${base}/api/domestic/search?${new URLSearchParams({ postcode: pc })}`, {
-        headers: { authorization: `Bearer ${env.EPC_API_KEY}`, accept: 'application/json', 'user-agent': UA },
-        signal: AbortSignal.timeout(15000),
-      });
-      if (res.status === 401 || res.status === 403) throw new Error('the EPC register refused the key (EPC_API_KEY)');
-      if (res.status === 404) rows = [];
-      else if (!res.ok) throw new Error(`the EPC register replied ${res.status}`);
-      else {
-        const body = await res.json();
-        rows = Array.isArray(body) ? body : body.data || body.rows || body.results || body.certificates || [];
-      }
+    if (key) {
+      rows = await searchEpc(db, key, pc, fetchImpl);
     } else {
       const auth = Buffer.from(`${env.EPC_LEGACY_EMAIL}:${env.EPC_LEGACY_KEY}`).toString('base64');
       const res = await fetchImpl(`${LEGACY}?${new URLSearchParams({ postcode: pc, size: '100' })}`, {
@@ -469,6 +523,61 @@ function medianOf(nums) {
   return Math.round(sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2);
 }
 
+/** The published average for the place, never a particular home: { estimatedRent, benchmarkSource, period, areaLabel }, or null. */
+async function areaAverageRent(db, loc, bedsInt, pt) {
+  // Prefer imported ONS local authority dataset when available in area_rents
+  let localOns = null;
+  const candidateCodes = loc?.districtCodes?.length ? loc.districtCodes : loc?.districtCode ? [loc.districtCode] : [];
+  const candidateDistricts = loc?.districts?.length ? loc.districts : loc?.district ? [loc.district] : [];
+  const candidateRegions = loc?.regions?.length ? loc.regions : loc?.region ? [loc.region] : [];
+
+  for (const code of candidateCodes) {
+    localOns = await onsRent(db, { code, beds: bedsInt });
+    if (localOns) break;
+  }
+  if (!localOns) {
+    for (const name of candidateDistricts) {
+      localOns = await onsRent(db, { name, beds: bedsInt });
+      if (localOns) break;
+    }
+  }
+  if (!localOns) {
+    for (const name of candidateRegions) {
+      localOns = await onsRent(db, { name, beds: bedsInt });
+      if (localOns) break;
+    }
+  }
+
+  if (localOns?.beds?.rent || localOns?.all?.rent) {
+    const picked = localOns.beds || localOns.all;
+    const base = Number(picked.rent);
+    const bedFactor = !localOns.beds && bedsInt != null ? (ONS_BED_RATIO[Math.min(4, bedsInt)] || 1) : 1;
+    const estimatedRent = Math.round(base * bedFactor);
+    const benchmarkSource = localOns.beds
+      ? 'ONS local authority dataset (imported)'
+      : 'ONS local authority dataset (scaled by ONS bedroom ratio)';
+    const period = String(picked.month || '').slice(0, 7) || ONS_PIPR_PERIOD;
+    const areaLabel = localOns.area;
+    return { estimatedRent, benchmarkSource, period, areaLabel };
+  }
+  if (loc?.found) {
+    const regionPool = candidateRegions
+      .map((r) => ONS_REGION_RENTS[r])
+      .filter((v) => Number.isFinite(v));
+    const regionRent = regionPool.length
+      ? regionPool.reduce((s, v) => s + v, 0) / regionPool.length
+      : ONS_COUNTRY_RENTS[loc.country] ?? ONS_COUNTRY_RENTS.UK;
+    const bedFactor = bedsInt != null ? (ONS_BED_RATIO[Math.min(4, bedsInt)] ?? 1) : 1;
+    const typeFactor = pt && ONS_TYPE_RATIO[pt] ? (bedsInt != null ? 1 : ONS_TYPE_RATIO[pt]) : 1;
+    const estimatedRent = Math.round(regionRent * bedFactor * typeFactor);
+    const benchmarkSource = 'ONS/VOA Private Rental Market Statistics (Oct 2026 regional benchmark)';
+    const period = ONS_PIPR_PERIOD;
+    const areaLabel = candidateRegions.join(', ') || loc.country || 'UK';
+    return { estimatedRent, benchmarkSource, period, areaLabel };
+  }
+  return null;
+}
+
 export async function rentLookup(db, { postcode, beds = null, propertyType = null }, { fetchImpl = fetch, actor = 'owner' } = {}) {
   const parsed = parsePostcodeQuery(postcode);
   if (!parsed) throw badRequest('Enter a UK postcode, sector (e.g. FY3 7), district (FY3), or area (FY)');
@@ -507,66 +616,19 @@ export async function rentLookup(db, { postcode, beds = null, propertyType = nul
     .filter((n) => n > 0);
   const uniquePropIds = new Set(propRows.map((r) => r.id));
 
-  // Prefer imported ONS local authority dataset when available in area_rents
-  let localOns = null;
-  const candidateCodes = loc?.districtCodes?.length ? loc.districtCodes : loc?.districtCode ? [loc.districtCode] : [];
   const candidateDistricts = loc?.districts?.length ? loc.districts : loc?.district ? [loc.district] : [];
   const candidateRegions = loc?.regions?.length ? loc.regions : loc?.region ? [loc.region] : [];
-
-  for (const code of candidateCodes) {
-    localOns = await onsRent(db, { code, beds: bedsInt });
-    if (localOns) break;
+  let average = await areaAverageRent(db, loc, bedsInt, pt);
+  if (!average && (compRents.length || propRents.length)) {
+    average = {
+      estimatedRent: medianOf([...compRents, ...propRents]),
+      benchmarkSource: 'Aggregated saved comparables & portfolio rents',
+      period: today().slice(0, 7),
+      areaLabel: parsed.normalized,
+    };
   }
-  if (!localOns) {
-    for (const name of candidateDistricts) {
-      localOns = await onsRent(db, { name, beds: bedsInt });
-      if (localOns) break;
-    }
-  }
-  if (!localOns) {
-    for (const name of candidateRegions) {
-      localOns = await onsRent(db, { name, beds: bedsInt });
-      if (localOns) break;
-    }
-  }
-
-  let estimatedRent;
-  let benchmarkSource;
-  let period;
-  let areaLabel;
-
-  if (localOns?.beds?.rent || localOns?.all?.rent) {
-    const picked = localOns.beds || localOns.all;
-    const base = Number(picked.rent);
-    const bedFactor = !localOns.beds && bedsInt != null ? (ONS_BED_RATIO[Math.min(4, bedsInt)] || 1) : 1;
-    estimatedRent = Math.round(base * bedFactor);
-    benchmarkSource = localOns.beds
-      ? 'ONS local authority dataset (imported)'
-      : 'ONS local authority dataset (scaled by ONS bedroom ratio)';
-    period = String(picked.month || '').slice(0, 7) || ONS_PIPR_PERIOD;
-    areaLabel = localOns.area;
-  } else if (loc?.found) {
-    const regionPool = candidateRegions
-      .map((r) => ONS_REGION_RENTS[r])
-      .filter((v) => Number.isFinite(v));
-    const regionRent = regionPool.length
-      ? regionPool.reduce((s, v) => s + v, 0) / regionPool.length
-      : ONS_COUNTRY_RENTS[loc.country] ?? ONS_COUNTRY_RENTS.UK;
-    const bedFactor = bedsInt != null ? (ONS_BED_RATIO[Math.min(4, bedsInt)] ?? 1) : 1;
-    const typeFactor = pt && ONS_TYPE_RATIO[pt] ? (bedsInt != null ? 1 : ONS_TYPE_RATIO[pt]) : 1;
-    estimatedRent = Math.round(regionRent * bedFactor * typeFactor);
-    benchmarkSource = 'ONS/VOA Private Rental Market Statistics (Oct 2026 regional benchmark)';
-    period = ONS_PIPR_PERIOD;
-    areaLabel = candidateRegions.join(', ') || loc.country || 'UK';
-  } else if (compRents.length || propRents.length) {
-    const combined = [...compRents, ...propRents];
-    estimatedRent = medianOf(combined);
-    benchmarkSource = 'Aggregated saved comparables & portfolio rents';
-    period = today().slice(0, 7);
-    areaLabel = parsed.normalized;
-  } else {
-    throw badRequest('Postcode or area prefix not found on postcodes.io');
-  }
+  if (!average) throw badRequest('Postcode or area prefix not found on postcodes.io');
+  const { estimatedRent, benchmarkSource, period, areaLabel } = average;
 
   const sector = parsed.sector || parsed.normalized;
   const keyScope = loc?.districtCode || areaLabel.toLowerCase().replace(/[^a-z0-9]+/g, '-');
@@ -627,5 +689,59 @@ export async function rentLookup(db, { postcode, beds = null, propertyType = nul
       portfolioRentMedian: medianOf(propRents),
     },
     savedComparable,
+  };
+}
+
+/**
+ * What a home might let for, from homes nearby (F-469): saved asking rents and your own current tenancies with
+ * the same number of bedrooms. Looks in the postcode sector first, then the wider district, and at the same type
+ * of home first. With too few homes there is no middle rent, only the published average, which is marked as one.
+ * Reads only: nothing is saved.
+ */
+export async function rentAnalysis(db, { postcode, beds, propertyType = null, excludePropertyId = null }, { fetchImpl = fetch, on = today() } = {}) {
+  const pc = normalisePostcode(postcode);
+  if (!pc) throw badRequest('Add a full postcode to the deal first');
+  if (!Number.isInteger(beds) || beds < 0 || beds > 20) throw badRequest('Enter the number of bedrooms first');
+  const kind = propertyKind(propertyType);
+  const cfg = (await setting(db, 'listing_intake')) || {};
+  const need = Number(cfg.minRentComps) || 3;
+  const months = Number(cfg.rentCompMonths) || 12;
+  const since = new Date(Date.parse(`${on}T00:00:00Z`) - months * 30.44 * 86400000).toISOString().slice(0, 10);
+  const sector = postcodeSector(pc);
+  const district = pc.split(' ')[0];
+
+  // Area averages saved by the rent lookup are not homes.
+  const adverts = (await db.query(
+    `SELECT id, url, address, postcode, sector, property_type, rent_monthly, seen_on, let_agreed FROM rent_comparables
+      WHERE beds = $1 AND seen_on >= $2 AND rent_monthly > 0 AND split_part(sector, ' ', 1) = $3
+        AND COALESCE(listing_key, '') NOT LIKE 'ons-voa:%' ORDER BY seen_on DESC, id`, [beds, since, district])).rows
+    .map((r) => ({ id: r.id, from: 'advert', let_agreed: r.let_agreed, url: r.url, address: r.address, postcode: r.postcode, sector: r.sector, type: propertyKind(r.property_type), rent: Number(r.rent_monthly), on: r.seen_on }));
+  const own = (await db.query(
+    `SELECT p.id, p.name, p.postcode, p.property_type, t.rent, t.rent_frequency, t.start_on FROM properties p JOIN tenancies t ON t.property_id = p.id
+      WHERE p.status <> 'sold' AND p.beds = $1 AND t.rent > 0 AND t.status <> 'ended' AND (t.start_on <= $2 OR (t.start_on IS NULL AND t.status <> 'upcoming'))
+        AND (t.ended_on IS NULL OR t.ended_on >= $2) AND p.id IS DISTINCT FROM $3 ORDER BY p.name`, [beds, on, excludePropertyId])).rows
+    .map((r) => ({ id: r.id, from: 'own', address: r.name, postcode: normalisePostcode(r.postcode), type: propertyKind(r.property_type), rent: Math.round(monthlyRent(r)), on: r.start_on }))
+    .filter((r) => r.postcode?.split(' ')[0] === district)
+    .map((r) => ({ ...r, sector: postcodeSector(r.postcode) }));
+  const homes = [...adverts, ...own];
+
+  const near = homes.filter((h) => h.sector === sector);
+  const alike = (list) => (kind ? list.filter((h) => h.type === kind) : []);
+  const pools = [
+    { area: sector, sameType: true, list: alike(near) }, { area: sector, sameType: false, list: near },
+    { area: district, sameType: true, list: alike(homes) }, { area: district, sameType: false, list: homes },
+  ];
+  const pool = pools.find((p) => p.list.length >= need);
+  const used = new Set(pool?.list);
+  const rents = (pool?.list || []).map((h) => h.rent);
+  const loc = await locate(db, pc, { fetchImpl }).catch(() => null);
+  const average = await areaAverageRent(db, loc, beds, null);
+  return {
+    postcode: pc, beds, propertyType: kind, need, months, on,
+    basis: pool ? { area: pool.area, sameType: pool.sameType, wider: pool.area === district } : null,
+    count: rents.length, middle: medianOf(rents), low: rents.length ? Math.min(...rents) : null, high: rents.length ? Math.max(...rents) : null,
+    average: average && { rent: average.estimatedRent, area: average.areaLabel, period: average.period, source: average.benchmarkSource },
+    homes: homes.map((h) => ({ ...h, used: used.has(h) })).sort((x, y) => y.used - x.used || String(y.on || '').localeCompare(String(x.on || ''))).slice(0, 60),
+    found: homes.length,
   };
 }

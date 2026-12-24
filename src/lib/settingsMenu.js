@@ -9,6 +9,7 @@ export const SETTINGS_GROUPS = [
     { id: 'drive', label: 'Google Drive' },
     { id: 'calendar', label: 'Calendar' },
     { id: 'research', label: 'Deal research' },
+    { id: 'property-data', label: 'Property data' },
   ] },
   { label: 'Workspace', items: [
     { id: 'fields', label: 'Custom fields' },

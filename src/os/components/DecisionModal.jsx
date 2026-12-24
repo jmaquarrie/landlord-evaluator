@@ -7,7 +7,7 @@ import { matchPayments } from '../../lib/bankMatch.js';
 import { emailText } from '../../lib/emailView.js';
 import { api, openAttachment, useLoad } from '../api.js';
 import { ErrorNotice, Loading } from '../components.jsx';
-import { decisionDate } from './DecisionDetails.jsx';
+import { DecisionRun, decisionDate } from './DecisionDetails.jsx';
 
 const pence = (v) => (typeof v === 'number' ? v.toFixed(2) : v);
 const startValues = (outcome) => Object.fromEntries(outcome.fields.map((f) => [f.key,
@@ -165,13 +165,14 @@ export default function DecisionModal({ id, onClose, onDone }) {
             {form.question && <p className="font-medium text-ink">{form.question}</p>}
             <p className="text-ink">{form.reason}</p>
             {form.source?.email && <p className="text-muted">From {form.source.email.from} on {decisionDate(form.source.email.at)}</p>}
-            {(form.source?.file || form.source?.email || form.source?.link || form.href) && (
+            {(form.source?.file || form.source?.email || form.source?.link || (form.href && form.href !== form.run?.href)) && (
               <div className="flex flex-wrap gap-x-4 gap-y-1">
                 {form.source?.file && <TextButton onClick={() => openAttachment(form.source.file).catch(setError)}>Open {form.source.file.name}</TextButton>}
                 {form.source?.link ? <a className="text-xs font-medium text-brand hover:underline" href={form.source.link.href} onClick={onClose}>{form.source.link.label}</a>
-                  : form.href && <a className="text-xs font-medium text-brand hover:underline" href={form.href} onClick={onClose}>{form.source?.email ? 'Open email' : 'Open record'}</a>}
+                  : form.href && form.href !== form.run?.href && <a className="text-xs font-medium text-brand hover:underline" href={form.href} onClick={onClose}>{form.source?.email ? 'Open email' : 'Open record'}</a>}
               </div>
             )}
+            <DecisionRun run={form.run} onOpen={onClose} />
             {form.expires_at && <p className="font-medium text-amber-900">Expires {decisionDate(form.expires_at)} UK time</p>}
           </div>
           {busy === 'suggest' && <Spinner label={form.source?.file ? 'Reading the file' : 'Asking AI'} />}

@@ -1,7 +1,7 @@
 import { createReadStream } from 'node:fs';
 import { fileHeaders } from '../domain/webSafety.js';
 import { forbidden, requireOwner } from '../domain/access.js';
-import { researchWorker, saveSearch, searchOverview } from '../domain/research.js';
+import { researchWorker, runLog, saveSearch, searchOverview } from '../domain/research.js';
 import {
   blacklistPostcodePrefix,
   candidatePhotoPath,
@@ -62,6 +62,10 @@ export default async function researchRoutes(
     const run = await worker.start(req.params.id, access.actor, req.body?.retryRun);
     reply.code(202);
     return run;
+  });
+  app.get('/api/research/runs/:id/log', async (req) => {
+    owner(req, 'runs');
+    return runLog(db, req.params.id);
   });
   app.get('/api/research/inbox', async (req) => {
     owner(req, 'inbox');

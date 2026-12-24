@@ -3,6 +3,7 @@ import { badRequest, conflict, HttpError, notFound } from './errors.js';
 import { connections, parseAgent } from './hermes.js';
 import { newId } from './ids.js';
 import { setting } from './settings.js';
+import { runLogger } from './researchLog.js';
 import { discover } from './researchAgent.js';
 import { fetchPhotoBuffers, purgeExpiredDismissed, storeMatches } from './researchInbox.js';
 import { selectedAgent } from './workshop.js';
@@ -16,6 +17,8 @@ export async function searchOverview(db) {
       (SELECT * FROM deal_search_runs WHERE search_id=j.id ORDER BY started_at DESC LIMIT 5) r) history
     ORDER BY j.archived ASC,j.created_at DESC`)
   ).rows;
+  // The page asks every few seconds: the log is fetched on its own, when someone opens it.
+  for (const j of jobs) for (const r of j.runs) r.report = withoutLog(r.report);
   const { n } = (await db.query("SELECT count(*)::int AS n FROM deal_candidates WHERE status='new'")).rows[0];
   const savedDefaults = (await setting(db, 'deal_research')) || {};
   return {
@@ -25,9 +28,30 @@ export async function searchOverview(db) {
   };
 }
 
+const withoutLog = (report) => {
+  const { log: _log, setup: _setup, ...rest } = report || {};
+  return rest.sites ? { ...rest, sites: rest.sites.map(({ reply: _reply, ...site }) => site) } : rest;
+};
+
+/** Everything kept about one run, for finding out why it failed (F-458). */
+export async function runLog(db, id) {
+  const row = (await db.query(
+    `SELECT r.*, j.config->>'name' AS search_name FROM deal_search_runs r JOIN deal_searches j ON j.id=r.search_id WHERE r.id=$1`,
+    [id],
+  )).rows[0];
+  if (!row) throw notFound('That run is no longer kept.');
+  const { log, setup, ...report } = row.report || {};
+  return {
+    id: row.id, search: row.search_name, status: row.status, trigger: row.trigger_type, actor: row.actor, version: row.version,
+    started_at: row.started_at, finished_at: row.finished_at,
+    // Runs from before logs were kept only have their summary.
+    detailed: Array.isArray(log), setup: setup || null, log: log || [], report,
+  };
+}
+
 async function stopRun(tx, job, actor, status, error) {
   await tx.query(
-    `UPDATE deal_search_runs SET status=$2,report=$3,finished_at=now()
+    `UPDATE deal_search_runs SET status=$2,report=COALESCE(report::jsonb,'{}'::jsonb) || $3::jsonb,finished_at=now()
     WHERE id=$1 AND status='running'`,
     [job.running_id, status, JSON.stringify({ error })],
   );
@@ -221,7 +245,10 @@ export function researchWorker(db, { fetchImpl = fetch, env = process.env, logge
       30000,
     );
     heartbeat.unref();
+    const log = runLogger();
+    let latest = {};
     const progress = async (report) => {
+      latest = report;
       const state = await db.query(
         "UPDATE deal_search_runs SET report=$2 WHERE id=$1 AND status='running' RETURNING id",
         [job.running_id, JSON.stringify(report)],
@@ -229,7 +256,7 @@ export function researchWorker(db, { fetchImpl = fetch, env = process.env, logge
       if (!state.rows.length) controller.abort();
     };
     try {
-      const result = await discover(db, job, { fetchImpl, env, actor, signal, progress });
+      const result = await discover(db, job, { fetchImpl, env, actor, signal, progress, log });
       signal.throwIfAborted();
       await finish(db, job, actor, result, photoOpts);
     } catch (e) {
@@ -238,7 +265,8 @@ export function researchWorker(db, { fetchImpl = fetch, env = process.env, logge
           ? e.message
           : 'Search failed: ' + (e?.message || 'Check the connection and try again.');
       if (!(e instanceof HttpError) && !signal.aborted) logger.error(e);
-      await finish(db, job, actor, { report: { error }, matches: [] }, photoOpts);
+      log.error('The run stopped', e);
+      await finish(db, job, actor, { report: { ...latest, ...log.saved(), error }, matches: [] }, photoOpts);
     } finally {
       clearInterval(heartbeat);
     }

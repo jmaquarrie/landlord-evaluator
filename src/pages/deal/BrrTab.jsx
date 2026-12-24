@@ -5,6 +5,7 @@ import { purchaseTaxName } from '../../lib/finance/tax.js';
 import { lenderFlags } from '../../lib/signals.js';
 import { gbp, gbpK, pct } from '../../lib/format.js';
 import { Button, Card, Notice, NumberInput, Row, Segmented, Tag, cx, verdictTone, TextButton, DataTable } from '../../components/ui.jsx';
+import RentAnalysis from './RentAnalysis.jsx';
 import RefurbEstimator from '../../components/RefurbEstimator.jsx';
 import { useStore } from '../../state/store.jsx';
 import { api, serverConfigured } from '../../os/api.js';
@@ -28,6 +29,7 @@ const monthsText = (n) => `${n} month${n === 1 ? '' : 's'}`;
 export default function BrrTab({ deal, a, update, buyBox }) {
   const { settings } = useStore();
   const [showEstimator, setShowEstimator] = useState(false);
+  const [showRent, setShowRent] = useState(false);
   const [customOffer, setCustomOffer] = useState('');
   const [serverBrrTargets, setServerBrrTargets] = useState(null);
   const hasServer = serverConfigured();
@@ -158,15 +160,20 @@ export default function BrrTab({ deal, a, update, buyBox }) {
                     : undefined
               }
             />
-            <NumberInput
-              label={a.strategyIncome ? 'Long-let rent per month' : 'Rent per month'}
-              kind="money"
-              value={deal.rent}
-              onChange={(v) => update({ rent: v, estimated: { ...deal.estimated, rent: false } })}
-              hint={a.strategyIncome
-                ? `${a.strategyIncome.strategy === 'hmo' ? 'HMO' : 'SA'} income ${gbp(a.inputs.rent)}/mo is used (Strategy tab); lender counts ${gbp(b.refiRent)}/mo`
-                : deal.estimated?.rent ? 'Estimated — check local asking rents' : undefined}
-            />
+            <NumberInput label="Bedrooms" value={deal.beds} onChange={(v) => update({ beds: Math.round(v) })} min={0} max={20} step={1} />
+            <NumberInput label="Bathrooms" value={deal.baths} onChange={(v) => update({ baths: Math.round(v) })} min={0} max={20} step={1} />
+            <div>
+              <NumberInput
+                label={a.strategyIncome ? 'Long-let rent per month' : 'Rent per month'}
+                kind="money"
+                value={deal.rent}
+                onChange={(v) => update({ rent: v, estimated: { ...deal.estimated, rent: false } })}
+                hint={a.strategyIncome
+                  ? `${a.strategyIncome.strategy === 'hmo' ? 'HMO' : 'SA'} income ${gbp(a.inputs.rent)}/mo is used (Strategy tab); lender counts ${gbp(b.refiRent)}/mo`
+                  : deal.estimated?.rent ? 'Estimated — check local asking rents' : undefined}
+              />
+              {hasServer && <TextButton className="mt-1" onClick={() => setShowRent((s) => !s)}>{showRent ? 'Hide rent estimate' : 'Estimate rent'}</TextButton>}
+            </div>
             {purchaseMode !== 'mortgage' && (
               <NumberInput
                 label="Months to refinance"
@@ -197,6 +204,7 @@ export default function BrrTab({ deal, a, update, buyBox }) {
               </div>
             )}
           </div>
+          {showRent && <div className="mt-5 border-t border-line pt-4"><RentAnalysis deal={deal} update={update} onUsed={() => setShowRent(false)} /></div>}
           {showEstimator && (
             <div className="mt-5 border-t border-line pt-4">
               <RefurbEstimator
