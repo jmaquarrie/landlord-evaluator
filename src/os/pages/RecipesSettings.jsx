@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
-import { Button, Card, FoldingCards, Notice, Select, Tag, TextInput, Toggle, cx, Chip, IconButton, Heading, Input } from '../../components/ui.jsx';
+import { Button, Card, FoldingCards, Notice, Select, Tag, TextArea, TextInput, Toggle, cx, Chip, IconButton, Heading, Input } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 import { ErrorNotice, Loading } from '../components.jsx';
 import { useSession } from '../session.jsx';
+import { CALL_ROUTINE } from '../../lib/callRoutine.js';
 import { LOCKED_SAFETY_RULES, formatLondonTime } from './RecipesPage.jsx';
 
 const WEEKDAYS = [
@@ -1028,6 +1029,43 @@ function ProvidersCard({ canEdit }) {
   );
 }
 
+// ---------------------------------------------------------------- Call routine (F-437)
+
+/** What an AI does on every call, alongside the script written for that one call. */
+function CallRoutineCard() {
+  const load = useLoad(() => api.get('/api/settings/call-routine'), 'call-routine');
+  const [form, setForm] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const [saved, setSaved] = useState(false);
+  const value = form || load.data || {};
+  const save = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      load.setData(await api.put('/api/settings/call-routine', value));
+      setForm(null);
+      setSaved(true);
+    } catch (e) { setError(e); } finally { setBusy(false); }
+  };
+  return (
+    <Card title="How agents handle calls" info="Used on every AI call, with the script written for that call">
+      {load.loading && !load.data ? <Loading /> : (
+        <div className="space-y-3">
+          <ErrorNotice error={error || load.error} />
+          {saved && !form && <Notice tone="success">Saved. The next call uses it.</Notice>}
+          <p className="text-sm text-muted">Leave a box empty to let the agent decide. The AI always says it is an AI first, and your safety limits come before anything written here.</p>
+          {CALL_ROUTINE.map((part) => (
+            <TextArea key={part.key} label={part.label} rows={2} maxLength={1500} placeholder={`For example: ${part.placeholder}`}
+              value={value[part.key] || ''} onChange={(text) => { setSaved(false); setForm({ ...value, [part.key]: text }); }} />
+          ))}
+          <Button variant="primary" disabled={busy || !form} onClick={save}>{busy ? 'Saving…' : 'Save'}</Button>
+        </div>
+      )}
+    </Card>
+  );
+}
+
 // ---------------------------------------------------------------- Page Wrapper
 
 export default function RecipesSettings() {
@@ -1038,6 +1076,7 @@ export default function RecipesSettings() {
       <KillSwitchCard canEdit={canEdit} />
       <FoldingCards>
         <SafetyLimitsCard canEdit={canEdit} />
+        <CallRoutineCard />
         <TriageRulesCard canEdit={canEdit} />
         <ProvidersCard canEdit={canEdit} />
       </FoldingCards>

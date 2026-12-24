@@ -9,6 +9,9 @@
   margin: 14px 22px 14px 16px;
 }
 .nectar-map .leaflet-popup-content a {
+  color: rgb(var(--ink));
+}
+.nectar-map .leaflet-popup-content a.underline {
   color: rgb(var(--brand));
 }
 .nectar-map .leaflet-control-attribution {

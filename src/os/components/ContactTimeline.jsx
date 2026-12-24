@@ -1,6 +1,6 @@
 // The contact's full history, newest first (F-417 to F-420): one card for each thing that happened,
 // with its date to the left, the owner's replies beneath an email, and what to do with it on the right.
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Card, Glyph, Input, Picker, TextButton, cx } from '../../components/ui.jsx';
 import { emailText } from '../../lib/emailView.js';
 import { gbp } from '../../lib/format.js';
@@ -14,7 +14,7 @@ import TaskEditorModal from './TaskEditorModal.jsx';
 
 const ICONS = { call: 'phone', email: 'mail', meeting: 'people', viewing: 'home', offer: 'money', message: 'edit', letter: 'mail', note: 'note', task: 'check', file: 'clip', event: 'calendar', recipe: 'play', invoice: 'money', statement: 'money' };
 const NAMES = { file: 'Document', event: 'Event', recipe: 'Recipe' };
-const PAGE = 30;
+const PAGE = 10;
 const LONG = 280;
 
 const uk = (options) => new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', ...options });
@@ -22,7 +22,8 @@ const dayFmt = uk({ day: 'numeric', month: 'short' });
 const yearFmt = uk({ year: 'numeric' });
 const timeFmt = uk({ hour: '2-digit', minute: '2-digit' });
 const fullFmt = uk({ day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-const kindName = (i) => NAMES[i.kind] || `${i.kind[0].toUpperCase()}${i.kind.slice(1)}`;
+const nameOf = (kind) => NAMES[kind] || `${kind[0].toUpperCase()}${kind.slice(1)}`;
+const kindName = (i) => nameOf(i.kind);
 
 function Body({ text, email }) {
   const [all, setAll] = useState(false);
@@ -76,8 +77,8 @@ function Item({ item: i, last, canWrite, onHide, onRemove, onTask, onError }) {
             view && { label: 'View', onClick: view },
             canWrite && { label: 'Add task', onClick: () => onTask(i) },
             canWrite && { label: i.hidden ? 'Show' : 'Hide', onClick: () => onHide(i, !i.hidden) },
-            canWrite && 'divider',
-            canWrite && { label: 'Remove', danger: true, disabled: !i.remove, hint: i.remove ? undefined : i.keep, onClick: () => onRemove(i) },
+            canWrite && (i.remove || i.keep) && 'divider',
+            canWrite && (i.remove || i.keep) && { label: 'Remove', danger: true, disabled: !i.remove, hint: i.remove ? undefined : i.keep, onClick: () => onRemove(i) },
           ]} />
         </div>
         {!i.hidden && (
@@ -185,8 +186,16 @@ export default function ContactTimeline({ contact, canWrite, kinds, onLogged }) 
   const [limit, setLimit] = useState(PAGE);
   const [error, setError] = useState(null);
   const [task, setTask] = useState(null);
-  const list = useLoad(() => api.get(`/api/contacts/${encodeURIComponent(contact.id)}/timeline`, { limit }), `timeline:${contact.id}:${limit}`);
+  const [filter, setFilter] = useState({ kind: '', from: '', to: '' });
+  const list = useLoad(() => api.get(`/api/contacts/${encodeURIComponent(contact.id)}/timeline`, { limit, ...Object.fromEntries(Object.entries(filter).filter(([, v]) => v)) }), `timeline:${contact.id}`);
   const { items = [], total = 0 } = list.data || {};
+  // A new filter or more items reload in place, so what is on screen stays until they arrive.
+  const { reload } = list;
+  const asked = useRef(true);
+  useEffect(() => { if (asked.current) asked.current = false; else reload(); }, [reload, limit, filter]);
+  const narrow = (patch) => { setFilter((f) => ({ ...f, ...patch })); setLimit(PAGE); };
+  const narrowed = !!(filter.kind || filter.from || filter.to);
+  const types = [...new Set([...(list.data?.kinds || []), ...(filter.kind ? [filter.kind] : [])])];
   const act = async (fn) => { setError(null); try { await fn(); } catch (e) { setError(e); } };
   const hide = (i, hidden) => act(async () => {
     await api.put(`/api/contacts/${encodeURIComponent(contact.id)}/timeline`, { key: i.key, hidden });
@@ -201,14 +210,29 @@ export default function ContactTimeline({ contact, canWrite, kinds, onLogged }) 
       <Card title="Timeline" actions={session.isOwner && <TextButton href={`#/history?contact=${encodeURIComponent(contact.id)}`}>Change history</TextButton>}>
         {canWrite ? <LogForm contact={contact} kinds={kinds} onLogged={() => { list.reload(); onLogged?.(); }} /> : <p className="text-sm text-muted">Everything with {contact.name}, newest first.</p>}
       </Card>
+      {(types.length > 0 || narrowed) && (
+        <div role="group" aria-label="Filter timeline" className="flex flex-wrap items-center gap-2">
+          <Picker size="sm" aria-label="Type" value={filter.kind} onChange={(e) => narrow({ kind: e.target.value })}>
+            <option value="">All types</option>
+            {types.map((k) => <option key={k} value={k}>{nameOf(k)}</option>)}
+          </Picker>
+          <label className="flex items-center gap-1 text-xs text-muted">From
+            <Input size="sm" type="date" value={filter.from} max={filter.to || undefined} onChange={(e) => narrow({ from: e.target.value })} />
+          </label>
+          <label className="flex items-center gap-1 text-xs text-muted">To
+            <Input size="sm" type="date" value={filter.to} min={filter.from || undefined} onChange={(e) => narrow({ to: e.target.value })} />
+          </label>
+          {narrowed && <TextButton onClick={() => narrow({ kind: '', from: '', to: '' })}>Clear</TextButton>}
+        </div>
+      )}
       <ErrorNotice error={error} />
       <ErrorNotice error={list.error} onRetry={list.reload} />
-      {list.loading && !list.data ? <Loading /> : !items.length ? !list.error && <p className="text-sm text-muted">Nothing here yet. Emails, calls, tasks and files show here as they happen.</p> : (
+      {list.loading && !list.data ? <Loading /> : !items.length ? !list.error && <p className="text-sm text-muted">{narrowed ? 'Nothing matches these filters.' : 'Nothing here yet. Emails, calls, tasks and files show here as they happen.'}</p> : (
         <ol aria-label="Timeline, newest first" className="space-y-3 sm:space-y-4">
           {items.map((i, n) => <Item key={i.key} item={i} last={n === items.length - 1 && items.length === total} canWrite={canWrite} onHide={hide} onRemove={remove} onTask={setTask} onError={setError} />)}
         </ol>
       )}
-      {items.length < total && <Button disabled={list.loading} onClick={() => setLimit(limit + PAGE)}>Show more</Button>}
+      {items.length < total && <Button disabled={list.loading || list.refreshing} onClick={() => setLimit(limit + PAGE)}>Show more</Button>}
       {task && <NewTask key={task.key} contact={contact} item={task} onClose={() => setTask(null)} onSaved={() => { setTask(null); list.reload(); }} />}
     </>
   );

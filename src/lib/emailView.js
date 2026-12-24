@@ -17,7 +17,8 @@ export function emailText(text) {
 export function replyMailbox(email, accounts, saved) {
   const addresses = accounts.map(a => a.address);
   if (saved) return addresses.includes(saved) ? saved : '';
-  const matched = [email.mailbox, email.received_by].map(v => v?.toLowerCase()).find(v => addresses.includes(v));
+  // Following up on something you sent: it goes from the address that sent it (F-444).
+  const matched = [email.direction === 'out' && email.from_address, email.mailbox, email.received_by].map(v => (v || '').toLowerCase()).find(v => addresses.includes(v));
   return matched || (addresses.length === 1 ? addresses[0] : '');
 }
 

@@ -13,6 +13,7 @@ import { ActionsMenu, ErrorNotice, Loading, PageHeader, RequireServer, TableHead
 import { COSTS, CategoryList, INCOME, KpiTile, MonthsChart, PropertyTable, SyncBar, gbp, taxYears, useBooks } from './Books.jsx';
 import ReportChart from '../components/ReportChart.jsx';
 import OnToday from '../components/OnToday.jsx';
+import { useReportFilter } from '../components/ReportEdit.jsx';
 import { AddReportsToDashboardModal, DashboardFormModal } from '../components/CustomDashboardModals.jsx';
 import { navigate } from '../../router.js';
 import { CHART, SERIES, TOOLTIP } from '../../lib/chartColours.js';
@@ -29,8 +30,9 @@ const WIDGETS = [
 ];
 const AXIS = { fontSize: 12, fill: CHART.axis };
 
-export function SalesPipelineCard({ compact = false, dealStageMeta: propMeta = null }) {
+export function SalesPipelineCard({ compact = false, dealStageMeta: propMeta = null, entityId }) {
   const session = useSession();
+  const owner = entityId || session.entity?.id;
   const { deals, settings: storeSettings } = useStore();
   const metaLoad = useLoad(
     () => (propMeta ? Promise.resolve(propMeta) : api.get('/api/config/settings').then((all) => all.deal_stage_meta || {}).catch(() => ({}))),
@@ -55,7 +57,7 @@ export function SalesPipelineCard({ compact = false, dealStageMeta: propMeta = n
 
   const realDeals = deals.filter((d) => !d.sample);
   const scopedDeals = (realDeals.length || session.status === 'ready' ? realDeals : deals)
-    .filter((d) => !session.entity || !d.buyerId || d.buyerId === session.entity.id);
+    .filter((d) => !owner || !d.buyerId || d.buyerId === owner);
 
   let activeCount = 0;
   let closedCount = 0;
@@ -284,8 +286,8 @@ function SalesDashboardView() {
         title="Sales dashboard"
         actions={<Button onClick={() => navigate('/deals')}>Open pipeline</Button>}
       />
-      <OnToday id="dashboard:deals"><MonthlySales meta={meta} /></OnToday>
-      <OnToday id="dashboard:pipeline"><SalesPipelineCard dealStageMeta={meta} /></OnToday>
+      <OnToday editable id="dashboard:deals"><MonthlySales meta={meta} /></OnToday>
+      <OnToday editable id="dashboard:pipeline"><SalesPipelineCard dealStageMeta={meta} /></OnToday>
     </div>
   );
 }
@@ -354,21 +356,21 @@ function FinanceDashboardView() {
             <Notice tone="warning">{b.unexplained.count} bank line{b.unexplained.count === 1 ? '' : 's'} ({gbp(b.unexplained.total, 2)}) still to explain in FreeAgent. They join these figures once explained and fetched.</Notice>
           )}
           {(on('sales_pipeline') || !dashCfg.widgets) && (
-            <OnToday id="dashboard:pipeline"><SalesPipelineCard dealStageMeta={allSettings.data?.deal_stage_meta || {}} /></OnToday>
+            <OnToday editable id="dashboard:pipeline"><SalesPipelineCard dealStageMeta={allSettings.data?.deal_stage_meta || {}} /></OnToday>
           )}
           <div className="grid gap-3 sm:gap-4 xl:grid-cols-2">
-            {on('pnl_months') && <OnToday id="finance:months"><Card title="Money in and out by month" subtitle={`From your books, ${b.label}`}><MonthsChart months={b.months} /></Card></OnToday>}
-            {on('cashflow') && <OnToday id="dashboard:cashflow"><CashflowWidget data={flow.data} loading={flow.loading} /></OnToday>}
+            {on('pnl_months') && <OnToday editable id="finance:months"><Card title="Money in and out by month" subtitle={`From your books, ${b.label}`}><MonthsChart months={b.months} /></Card></OnToday>}
+            {on('cashflow') && <OnToday editable id="dashboard:cashflow"><CashflowWidget data={flow.data} loading={flow.loading} /></OnToday>}
           </div>
-          {on('freeagent_pnl') && session.isOwner && b.connected.length > 0 && <OnToday id="dashboard:freeagent"><FreeAgentPnl connected={b.connected} year={year} /></OnToday>}
+          {on('freeagent_pnl') && session.isOwner && b.connected.length > 0 && <OnToday editable id="dashboard:freeagent"><FreeAgentPnl connected={b.connected} year={year} /></OnToday>}
           <div className="grid gap-3 sm:gap-4 lg:grid-cols-3">
             {on('rent_by_property') && (
-              <OnToday id="finance:properties" className={cx(on('costs_by_category') ? 'lg:col-span-2' : 'lg:col-span-3')}><Card padded={false}>
+              <OnToday editable id="finance:properties" className={cx(on('costs_by_category') ? 'lg:col-span-2' : 'lg:col-span-3')}><Card padded={false}>
                 <TableHeader title="Profit by property" subtitle={b.label} actions={<a href="#/finance/pnl" className="text-sm font-medium text-brand hover:underline">Full P&amp;L</a>} />
                 <PropertyTable rows={b.properties} />
               </Card></OnToday>
             )}
-            {on('costs_by_category') && <OnToday id="finance:costs"><Card title="Biggest costs" info="By FreeAgent category"><CategoryList rows={b.categories} /></Card></OnToday>}
+            {on('costs_by_category') && <OnToday editable id="finance:costs"><Card title="Biggest costs" info="By FreeAgent category"><CategoryList rows={b.categories} /></Card></OnToday>}
           </div>
           <p className="text-xs text-muted">More: <a className="underline" href="#/reports">Custom report builder</a> · <a className="underline" href="#/finance/transactions">Transactions</a> · <a className="underline" href="#/finance/cashflow">Cashflow stress test</a> · <a className="underline" href="#/finance/networth">Net worth</a> · <a className="underline" href="#/finance/goals">Goals</a></p>
         </div>
@@ -379,36 +381,35 @@ function FinanceDashboardView() {
 
 /** A dashboard card by itself, on Today (F-397). */
 export function DashboardReport({ id }) {
-  const session = useSession();
-  const filter = entityFilter(session);
-  if (id === 'dashboard:pipeline') return <SalesPipelineCard compact />;
-  if (id === 'dashboard:cashflow') return <CashflowReport filter={filter} />;
-  if (id === 'dashboard:freeagent') return <FreeAgentReport filter={filter} />;
-  return <DealsReport />;
+  const { filter, period, months, entityId } = useReportFilter(id);
+  if (id === 'dashboard:pipeline') return <SalesPipelineCard compact entityId={entityId} />;
+  if (id === 'dashboard:cashflow') return <CashflowReport filter={filter} months={months || 12} />;
+  if (id === 'dashboard:freeagent') return <FreeAgentReport filter={filter} year={period?.key || taxYears()[0].value} />;
+  return <DealsReport months={months || 12} entityId={entityId} />;
 }
 
-function CashflowReport({ filter }) {
-  const flow = useLoad(() => api.get('/api/reports/cashflow', { ...filter, months: 12 }), `flow-${JSON.stringify(filter)}`);
+function CashflowReport({ filter, months }) {
+  const flow = useLoad(() => api.get('/api/reports/cashflow', { ...filter, months }), `flow-${JSON.stringify([filter, months])}`);
   if (flow.error) return <ErrorNotice error={flow.error} onRetry={flow.reload} />;
-  return <CashflowWidget data={flow.data} loading={flow.loading} />;
+  return <CashflowWidget data={flow.data} loading={flow.loading} span={months} />;
 }
 
-function FreeAgentReport({ filter }) {
-  const year = taxYears()[0].value;
+function FreeAgentReport({ filter, year }) {
   const books = useBooks(filter, year);
   if (books.error) return <ErrorNotice error={books.error} onRetry={books.reload} />;
   if (books.data?.connected.length) return <FreeAgentPnl connected={books.data.connected} year={year} />;
   return <Card title="Profit and loss in FreeAgent">{books.loading ? <Loading /> : <p className="text-sm text-muted">No FreeAgent account is connected.</p>}</Card>;
 }
 
-function DealsReport() {
+function DealsReport(props) {
   const all = useLoad(() => api.get('/api/config/settings').catch(() => ({})), 'dash-sales-cfg');
-  return <MonthlySales meta={all.data?.deal_stage_meta || {}} />;
+  return <MonthlySales meta={all.data?.deal_stage_meta || {}} {...props} />;
 }
 
-/** Next 12 months: rent in vs everything out, all selected entities added up (base case). */
-function CashflowWidget({ data, loading }) {
-  if (loading) return <Card title="Rental cashflow, next 12 months"><Loading /></Card>;
+/** The next months: rent in vs everything out, all selected entities added up (base case). */
+function CashflowWidget({ data, loading, span = 12 }) {
+  const title = `Rental cashflow, next ${span} months`;
+  if (loading) return <Card title={title}><Loading /></Card>;
   const months = new Map();
   for (const e of data || []) {
     for (const r of e.base?.rows || []) {
@@ -424,7 +425,7 @@ function CashflowWidget({ data, loading }) {
   }));
   const net = rows.reduce((t, r) => t + r.net, 0);
   return (
-    <Card title="Rental cashflow, next 12 months" subtitle={rows.length ? `Forecast net ${gbp(net)} · from tenancies, loans and policies` : 'Add tenancies and loans to forecast'}
+    <Card title={title} subtitle={rows.length ? `Forecast net ${gbp(net)} · from tenancies, loans and policies` : 'Add tenancies and loans to forecast'}
       actions={<a href="#/finance/cashflow" className="text-sm font-medium text-brand hover:underline">Stress test</a>}>
       {rows.length ? (
         <div className="h-48 sm:h-[260px]" role="img" aria-label="Forecast rent and outgoings by month">
@@ -480,16 +481,17 @@ function FreeAgentPnl({ connected, year }) {
   );
 }
 
-function MonthlySales({meta}) {
+function MonthlySales({meta, months=12, entityId}) {
   const {deals}=useStore();
   const session=useSession();
+  const owner=entityId || session.entity?.id;
   const now=new Date();
-  const data=Array.from({length:12},(_,i)=>{
-    const date=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth()-11+i,1));
+  const data=Array.from({length:months},(_,i)=>{
+    const date=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth()-months+1+i,1));
     return {month:date.toISOString().slice(0,7),added:0,won:0,lost:0,value:0};
   });
   for (const d of deals) {
-    if(d.sample || (session.entity && d.buyerId!==session.entity.id)) continue;
+    if(d.sample || (owner && d.buyerId!==owner)) continue;
     const created=data.find(m=>d.createdAt?.startsWith(m.month));
     if(created) created.added++;
     const decisions=d.decisions?.length ? d.decisions : [{to:d.stage,at:d.createdAt}];
@@ -501,7 +503,7 @@ function MonthlySales({meta}) {
       else if(stage.closed ?? closedByDefault(last.to)) row.lost++;
     }
   }
-  return <Card title="Deal performance" info="Last 12 months · Last stage change per deal each month. Won value uses purchase price or asking price.">
+  return <Card title="Deal performance" info={`Last ${months} months · Last stage change per deal each month. Won value uses purchase price or asking price.`}>
     <div className="h-56"><ResponsiveContainer width="100%" height="100%"><BarChart data={data}>
       <XAxis dataKey="month" tick={AXIS}/><YAxis allowDecimals={false}/><Tooltip/><Legend/>
       <Bar dataKey="added" name="New" fill={SERIES[1]}/><Bar dataKey="won" name="Won" fill={CHART.in}/><Bar dataKey="lost" name="Lost" fill="#c65154"/>

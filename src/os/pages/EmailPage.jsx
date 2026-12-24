@@ -286,22 +286,25 @@ function Email({ id }) {
           ]}
         />
         <Chip active={attentionOnly} count={attentionCount || undefined} onClick={() => setAttentionOnly((v) => !v)}>Needs attention</Chip>
-        {(prefs.data?.inboxes?.length > 1 || inbox) && (
-          <Picker size="sm" aria-label="Inbox" title="Show email sent to one of your inboxes" value={inbox} onChange={(e) => setInbox(e.target.value)}
-            className="max-w-[240px]">
-            <option value="">All inboxes</option>
-            {(prefs.data?.inboxes || []).map((a) => <option key={a.address} value={a.address}>{a.label ? `${a.label} · ${a.address}` : a.address}</option>)}
+        {/* One line on a phone (F-445). */}
+        <div className="flex w-full min-w-0 items-center gap-1.5 sm:contents">
+          {(prefs.data?.inboxes?.length > 1 || inbox) && (
+            <Picker size="sm" aria-label="Inbox" title="Show email sent to one of your inboxes" value={inbox} onChange={(e) => setInbox(e.target.value)}
+              className="min-w-0 flex-1 sm:max-w-[240px] sm:flex-none">
+              <option value="">All inboxes</option>
+              {(prefs.data?.inboxes || []).map((a) => <option key={a.address} value={a.address}>{a.label ? `${a.label} · ${a.address}` : a.address}</option>)}
+            </Picker>
+          )}
+          <Picker size="sm" aria-label="Sender type" value={type} onChange={(e) => setType(e.target.value)} className="min-w-0 flex-1 sm:flex-none">
+            <option value="">Every sender</option>
+            {(types.data?.email_domain_types || []).map((t) => <option key={t} value={t}>{t}</option>)}
           </Picker>
-        )}
-        <Picker size="sm" aria-label="Sender type" value={type} onChange={(e) => setType(e.target.value)} >
-          <option value="">Every sender</option>
-          {(types.data?.email_domain_types || []).map((t) => <option key={t} value={t}>{t}</option>)}
-        </Picker>
-        <Picker size="sm" aria-label="Filter by tag" value={tag} onChange={e => setTag(e.target.value)}
-          className="max-w-full">
-          <option value="">All tags</option>
-          {filterTags.map(t => <option key={t} value={t}>#{t}</option>)}
-        </Picker>
+          <Picker size="sm" aria-label="Filter by tag" value={tag} onChange={e => setTag(e.target.value)}
+            className="min-w-0 max-w-full flex-1 sm:flex-none">
+            <option value="">All tags</option>
+            {filterTags.map(t => <option key={t} value={t}>#{t}</option>)}
+          </Picker>
+        </div>
         <div className="relative flex min-w-0 basis-full items-center gap-1.5 lg:min-w-[260px] lg:flex-1">
           <Input size="sm" type="search" aria-label="Search email" placeholder="Search email" value={q} onChange={(e) => setQ(e.target.value)}
             className="min-w-0 flex-1" />
@@ -1021,7 +1024,7 @@ function DraftCard({ email, accounts, draft, onChanged }) {
   const [sender, setSender] = useState('');
   const mailbox = sender || replyMailbox(email, accounts || [], draft?.from_mailbox);
   const needsSender = !accounts || (!!accounts.length && !mailbox) || (!!draft?.from_mailbox && !mailbox);
-  const [form, setForm] = useState(() => ({ to: (draft?.to_addresses || []).join(', '), subject: draft?.subject || '', body: draft?.body || '' }));
+  const [form, setForm] = useState(() => ({ to: (draft?.to_addresses?.length ? draft.to_addresses : email.answer_to || []).join(', '), subject: draft?.subject || '', body: draft?.body || '' }));
   const [instruction, setInstruction] = useState('');
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState(null);

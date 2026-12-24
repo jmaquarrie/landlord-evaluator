@@ -1,5 +1,6 @@
 import AgentWatch from '../components/AgentWatch.jsx';
 import OnToday from '../components/OnToday.jsx';
+import { useReportFilter } from '../components/ReportEdit.jsx';
 import { REPORTS } from '../../lib/todayCards.js';
 import { useEffect, useMemo, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Cell, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
@@ -251,11 +252,12 @@ function VacancyReport({ filter, period }) {
   return <VacancyReportCard state={useVacancies(filter, period)} label={period.label} />;
 }
 
-/** A Finance report by itself, on Today (F-397). It uses the period last picked in Finance. */
+/** A Finance report by itself, on Today (F-397). It uses its own filters, or else the period last picked in Finance. */
 export function FinanceReport({ id }) {
-  const session = useSession();
-  const filter = entityFilter(session);
-  const { period } = useFinancePeriod();
+  const own = useReportFilter(id);
+  const { filter } = own;
+  const picked = useFinancePeriod();
+  const period = own.period || picked.period;
   if (id === 'finance:vacancies') return <VacancyReport {...{ filter, period }} />;
   if (id === 'finance:balance-sheet') return <BalanceSheet {...{ filter, period }} />;
   if (id === 'finance:cashflow') return <Cashflow filter={filter} />;

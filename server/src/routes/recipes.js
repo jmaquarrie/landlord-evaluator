@@ -10,6 +10,8 @@ import { freeagentConfig } from '../domain/freeagent.js';
 import { contactsWithoutAsking } from '../domain/recipes/askFirst.js';
 import { resolveAiForFunction } from '../domain/hermes.js';
 import { planCallNextStep } from '../domain/nextStepAi.js';
+import { callDetails } from '../domain/callDetails.js';
+import { CALL_ROUTINE_KEY, callRoutine, cleanCallRoutine } from '../domain/recipes/callRoutine.js';
 // Recipes, runs, calls & transcription inbox, settings, signed approvals, and public webhooks.
 import { timingSafeEqual } from 'node:crypto';
 import { forbidden, requireOwner } from '../domain/access.js';
@@ -1028,6 +1030,12 @@ export default async function recipeRoutes(
     });
   });
 
+  // F-442: what a call says about a task or an event, to fill the form in. Saves nothing.
+  app.post('/api/calls/:id/details', async (req) => {
+    requireOwner(accessOf(req));
+    return callDetails(db, req.params.id, { about: req.body?.about ? String(req.body.about).slice(0, 500) : null, askAi, env, fetchImpl, actor: actorOf(req) });
+  });
+
   app.get('/api/properties/:id/log', async (req) => {
     const access = accessOf(req);
     requireOwner(access);
@@ -1078,6 +1086,17 @@ export default async function recipeRoutes(
       await recheckHeldCalls(db, { actor: actorOf(req) });
     }
     return saved;
+  });
+
+  // F-437: how agents introduce themselves, hold the conversation and end a call.
+  app.get('/api/settings/call-routine', async (req) => {
+    requireOwner(accessOf(req));
+    return callRoutine(db);
+  });
+
+  app.put('/api/settings/call-routine', async (req) => {
+    personOnly(req); // It is what an AI says to people in the owner's name.
+    return saveSetting(db, CALL_ROUTINE_KEY, cleanCallRoutine(req.body), actorOf(req));
   });
 
   app.get('/api/settings/kill-switch', async (req) => {

@@ -1,6 +1,9 @@
 import { Button } from '../../components/ui.jsx';
 import { useSession } from '../session.jsx';
 
-export default function EventLink({ size = 'sm' }) {
-  return useSession().isOwner ? <Button size={size} href="#/viewings?event=1">New event</Button> : null;
+/** Opens a new calendar event. With `callId` it is filled in from that call, or from one follow-up of it (`about`). */
+export default function EventLink({ size = 'sm', variant, callId, about }) {
+  if (!useSession().isOwner) return null;
+  const from = callId ? `&call=${encodeURIComponent(callId)}${about ? `&about=${encodeURIComponent(about)}` : ''}` : '';
+  return <Button size={size} variant={variant} href={`#/viewings?event=1${from}`}>New event</Button>;
 }

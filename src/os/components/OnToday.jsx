@@ -1,8 +1,12 @@
 // Puts "Show on Today" on a report: it appears when you point at the report, or tap it on a touch screen (F-397, F-414).
-import { useEffect, useRef, useState } from 'react';
-import { Toggle, cx } from '../../components/ui.jsx';
+import { Suspense, lazy, useEffect, useRef, useState } from 'react';
+import { CardCorner, Toggle, cx } from '../../components/ui.jsx';
 import { ErrorNotice } from '../components.jsx';
+import { REPORTS } from '../../lib/todayCards.js';
 import { useTodayCards } from '../useTodayCards.js';
+import ReportEdit from './ReportEdit.jsx';
+
+const TodayReport = lazy(() => import('./TodayReport.jsx'));
 
 /** The small box of controls on a card's top edge. Clear of the card's own buttons. It can't be pressed until it shows. */
 export function EdgeControls({ shown, className, children }) {
@@ -25,14 +29,19 @@ export function useTapped(box) {
   return tapped;
 }
 
-export default function OnToday({ id, className, children }) {
+/** `editable` adds the pencil (F-455). Once the report has filters of its own it is drawn with those, not the page's. */
+export default function OnToday({ id, className, editable, children }) {
   const cards = useTodayCards();
   const box = useRef(null);
   const tapped = useTapped(box);
   const on = cards.reports.includes(id);
   return (
     <div ref={box} className={cx('group/card relative min-w-0 [&>section]:h-full', className)}>
-      {children}
+      {editable ? (
+        <CardCorner.Provider value={<ReportEdit id={id} title={REPORTS[id].title} />}>
+          {cards.filters[id] ? <Suspense fallback={children}><TodayReport card={{ id, ...REPORTS[id] }} /></Suspense> : children}
+        </CardCorner.Provider>
+      ) : children}
       <EdgeControls shown={tapped}><Toggle label="Show on Today" checked={on} onChange={() => (on ? cards.dropReport(id) : cards.addReport(id))} /></EdgeControls>
       <ErrorNotice error={cards.error} />
     </div>

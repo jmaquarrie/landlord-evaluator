@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button, Modal, Notice, Spinner, TextInput, cx, TextButton, Segmented, Heading, Caret, Input, Glyph } from '../components/ui.jsx';
 import { apiBase, getServerConfig } from '../state/sync.js';
+import { googlePickerBlocked } from '../lib/drivePicker.js';
 import { api, openAttachment, useLoad } from './api.js';
 import { ActionsMenu, Insights } from './components.jsx';
 import { confirmDialog } from './ConfirmDialog.jsx';
@@ -327,7 +328,7 @@ export function RecordFiles({
   };
   const fromDrive = () => {
     if (!drive.data?.connected) { window.location.hash = '#/settings/drive'; return; }
-    if (!drive.data.picker) { setDialog('shared'); return; }
+    if (!drive.data.picker || googlePickerBlocked()) { setDialog('shared'); return; }
     run('drive', async () => attachPicked(await pickFromDrive()));
   };
   const addLink = async ({ url, name }) => {
@@ -424,7 +425,7 @@ export function RecordFiles({
       </div>
       {dialog === 'link' && <LinkModal onClose={() => setDialog(null)} onSave={addLink} />}
       {dialog?.edit && <RenameModal file={dialog.edit} onClose={() => setDialog(null)} onSaved={() => { setDialog(null); files.reload(); }} />}
-      {dialog === 'shared' && <SharedDriveModal onClose={() => setDialog(null)} onPick={async (picked) => { await attachPicked(picked); files.reload(); }} />}
+      {dialog === 'shared' && <SharedDriveModal phone={drive.data.picker && googlePickerBlocked()} readsAll={drive.data.previews} onClose={() => setDialog(null)} onPick={async (picked) => { await attachPicked(picked); files.reload(); }} />}
     </section>
   );
 }
@@ -485,8 +486,12 @@ function RenameModal({ file, onClose, onSaved }) {
   );
 }
 
-/** Used until the Google picker is set up: files already open to NectarOS, or a folder by its link. */
-function SharedDriveModal({ onClose, onPick }) {
+/**
+ * NectarOS's own list of Drive files, read through the server's sign-in. Used until the Google picker is
+ * set up, and on iPhones and iPads, which block the picker (`phone`). It lists every file when NectarOS
+ * may read the Drive (`readsAll`), otherwise only those it saved or you picked before.
+ */
+function SharedDriveModal({ phone, readsAll, onClose, onPick }) {
   const [kind, setKind] = useState('file');
   const [input, setInput] = useState('');
   const [folderInput, setFolderInput] = useState('');
@@ -510,6 +515,14 @@ function SharedDriveModal({ onClose, onPick }) {
     }
   };
 
+  // Google's sign-in page replaces this one, and comes back to Settings › Google Drive.
+  const allowAll = async () => {
+    setBusy(true);
+    setError('');
+    try { window.location.href = (await api.post('/api/storage/gdrive/connect', { previews: true })).url; }
+    catch (e) { setError(e.message); setBusy(false); }
+  };
+
   const attachManualFolder = async (e) => {
     e.preventDefault();
     const id = extractDriveId(folderInput);
@@ -530,22 +543,17 @@ function SharedDriveModal({ onClose, onPick }) {
           </a>
         </div>
 
-        <p className="text-xs text-muted">
-          Items already accessible through your Google sign-in. To link any Drive folder directly, paste its URL or ID below.
-        </p>
-
-        <form className="flex items-end gap-2" onSubmit={attachManualFolder}>
-          <TextInput
-            className="min-w-0 flex-1"
-            label="Link Drive folder by URL or ID"
-            placeholder="https://drive.google.com/drive/folders/…"
-            value={folderInput}
-            onChange={setFolderInput}
-          />
-          <Button type="submit" size="sm" variant="primary" disabled={busy || !folderInput.trim()}>
-            Link folder
-          </Button>
-        </form>
+        {phone && !readsAll ? (
+          <Notice>
+            <p>iPhones and iPads block Google’s own file window, so this lists only files NectarOS saved or that you picked on a computer.</p>
+            <p className="mt-1">To see your whole Drive here, let NectarOS read it. Google asks you to agree first, and you can turn it off in Drive settings.</p>
+            <Button size="sm" className="mt-2" disabled={busy} onClick={allowAll}>Show my whole Drive</Button>
+          </Notice>
+        ) : !readsAll && (
+          <p className="text-xs text-muted">
+            Items already accessible through your Google sign-in. To link any Drive folder directly, paste its URL or ID at the bottom.
+          </p>
+        )}
 
         <form
           className="flex items-end gap-2"
@@ -556,7 +564,7 @@ function SharedDriveModal({ onClose, onPick }) {
         >
           <TextInput
             className="min-w-0 flex-1"
-            label={kind === 'folder' ? 'Find shared folder' : 'Find shared file'}
+            label={kind === 'folder' ? 'Find a folder by name' : 'Find a file by name'}
             value={input}
             onChange={setInput}
           />
@@ -605,6 +613,19 @@ function SharedDriveModal({ onClose, onPick }) {
             </div>
           </>
         )}
+
+        <form className="flex items-end gap-2" onSubmit={attachManualFolder}>
+          <TextInput
+            className="min-w-0 flex-1"
+            label="Link Drive folder by URL or ID"
+            placeholder="https://drive.google.com/drive/folders/…"
+            value={folderInput}
+            onChange={setFolderInput}
+          />
+          <Button type="submit" size="sm" variant="primary" disabled={busy || !folderInput.trim()}>
+            Link folder
+          </Button>
+        </form>
       </div>
     </Modal>
   );

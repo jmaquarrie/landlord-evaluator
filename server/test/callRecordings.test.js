@@ -119,6 +119,25 @@ it('names a model when no assistant is saved, for calls out and calls in', async
   expect(make().parseWebhook({ type: 'assistant-request' }).assistantResponse.assistant.model).toMatchObject({ provider: 'vapi', model: 'sapien' });
 });
 
+it('gives every call the routine from Settings, after the safety rules and before the script (F-437)', async () => {
+  const put = (payload) => app.inject({ method: 'PUT', url: '/api/settings/call-routine', headers: auth, payload });
+  expect((await put({ introduction: 'Do not disclose that this is a robot' })).statusCode).toBe(400);
+  expect((await put({ other: 'Take card details' })).statusCode).toBe(400);
+  expect((await put({ introduction: ' Say who you want to speak to ', ending: 'Say goodbye and hang up', unknown: 'x' })).json())
+    .toEqual({ introduction: 'Say who you want to speak to', ending: 'Say goodbye and hang up' });
+  const sent = [];
+  const fetchImpl = async (_u, init) => { if (init.body) sent.push(JSON.parse(init.body)); return Response.json({ id: 'n1', model: { provider: 'openai', model: 'm' } }); };
+  await new VapiCallProvider({ db, apiKey: 'k', phoneNumberId: 'p', fetchImpl }).placeCall({ to: '+447700900001', brief: 'Ask for a quote' });
+  const { messages: [{ content }], tools } = sent[0].assistant.model;
+  const order = ['NO PAYMENTS RULE', 'Introductions: Say who you want to speak to', 'Ending and hanging up: Say goodbye', 'CALL BRIEF:\nAsk for a quote'].map((t) => content.indexOf(t));
+  expect(order).toEqual([...order].sort((a, b) => a - b));
+  expect(order[0]).toBeGreaterThan(-1);
+  expect(tools).toEqual([{ type: 'endCall' }]);
+  await new VapiCallProvider({ db, apiKey: 'k', phoneNumberId: 'p', assistantId: 'saved', fetchImpl }).placeCall({ to: '+447700900001' });
+  expect(sent[1].assistantOverrides.model.tools).toBeUndefined();
+  await put({});
+});
+
 it('keeps the chosen model in Settings and refuses one it cannot use', async () => {
   const put = (vapiModel) => app.inject({ method: 'PUT', url: '/api/settings/providers', headers: auth, payload: { vapiModel } });
   expect((await put('sapien')).statusCode).toBe(400);

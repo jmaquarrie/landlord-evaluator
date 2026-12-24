@@ -1,5 +1,6 @@
 import ObjectActions from '../components/ObjectActions.jsx';
 import LinkedText from '../components/LinkedText.jsx';
+import AiCallModal from '../components/AiCallModal.jsx';
 import EventLink from '../components/EventLink.jsx';
 // Dedicated Calls Inbox (#/calls and #/calls/:id).
 // Shows all calls made through NectarOS or synced from Vapi in a master-detail inbox
@@ -9,7 +10,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Card, Modal, Notice, Segmented, Select, Stat, Tag, TextArea, TextInput, cx, Chip, BackLink, TextButton, Heading, DataTable, Input } from '../../components/ui.jsx';
 import { navigate, hashQuery } from '../../router.js';
 import { api, useLoad } from '../api.js';
-import { ErrorNotice, Loading, PageHeader, RequireServer } from '../components.jsx';
+import { ActionsMenu, ErrorNotice, Loading, PageHeader, RequireServer } from '../components.jsx';
 import { useSession, entityFilter } from '../session.jsx';
 import { ActivityList } from '../components/Activity.jsx';
 import CallRecording from '../components/CallRecording.jsx';
@@ -172,6 +173,7 @@ function CallsInboxView({ routeCallId }) {
   const [notice, setNotice] = useState(null);
   const [error, setError] = useState(null);
   const [logModalPrefill, setLogModalPrefill] = useState(null);
+  const [calling, setCalling] = useState(false);
 
   useEffect(() => {
     if (routeCallId) setSelectedId(routeCallId);
@@ -279,9 +281,11 @@ function CallsInboxView({ routeCallId }) {
             <Button size="sm" variant="ghost" disabled={!items.length} onClick={() => exportCallsCsv(items)}>
               Export CSV
             </Button>
-            <Button size="sm" variant="primary" onClick={() => navigate('/call')}>
-              New AI call
-            </Button>
+            <ActionsMenu size="sm" label="Action" buttonProps={{ variant: 'primary' }} items={[
+              { label: 'New one-shot', onClick: () => navigate('/recipes/new?once=new') },
+              { label: 'New recipe', onClick: () => navigate('/recipes/new') },
+              { label: 'AI call', onClick: () => setCalling(true) },
+            ]} />
           </>
         )}
       />
@@ -476,6 +480,9 @@ function CallsInboxView({ routeCallId }) {
         </main>
       </div>
 
+      {calling && (
+        <AiCallModal onClose={() => setCalling(false)} onPlaced={(name) => { setNotice(`Calling ${name}. The recording and summary show here when the call ends.`); reloadAll(); }} />
+      )}
       {logModalPrefill && (
         <LogDeviceCallModal
           prefill={logModalPrefill}
@@ -501,7 +508,7 @@ function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
 
   const [aiModalOpen, setAiModalOpen] = useState(false);
   const [callbackOpen, setCallbackOpen] = useState(false);
-  const [taskModalCall, setTaskModalCall] = useState(null);
+  const [taskFor, setTaskFor] = useState(null); // { about? } while the task form is open
   const [runModalOpen, setRunModalOpen] = useState(false);
   const [linkModalOpen, setLinkModalOpen] = useState(false);
   const markedReadRef = useRef(false);
@@ -660,9 +667,9 @@ function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
             >
               Log call
             </Button>
-            <Button size="sm" disabled={!!busy} onClick={() => setTaskModalCall(call)}>
+            <Button size="sm" disabled={!!busy} onClick={() => setTaskFor({})}>
               Add task
-            </Button><EventLink/>
+            </Button><EventLink callId={call.id} />
             <Button size="sm" disabled={!!busy} onClick={() => setRunModalOpen(true)}>
               Run recipe…
             </Button>
@@ -742,6 +749,13 @@ function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
                 </div>
               )}
 
+              <TranscriptBubbles
+                transcript={call.transcript}
+                contactName={callerTitle}
+                assistantName={call.assistant_name || 'AI Assistant'}
+                maxHeightClass="max-h-[520px]"
+              />
+
               {actionItems.length > 0 && (
                 <div className="space-y-1.5">
                   <div className="text-2xs font-semibold uppercase tracking-wide text-muted">Suggested follow-ups</div>
@@ -754,23 +768,17 @@ function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
                           <Button
                             size="sm"
                             variant="ghost"
-                            onClick={() => setTaskModalCall({ ...call, action_items: [label] })}
+                            onClick={() => setTaskFor({ about: label })}
                           >
                             Add task
-                          </Button><EventLink/>
+                          </Button>
+                          <EventLink variant="ghost" callId={call.id} about={label} />
                         </li>
                       );
                     })}
                   </ul>
                 </div>
               )}
-
-              <TranscriptBubbles
-                transcript={call.transcript}
-                contactName={callerTitle}
-                assistantName={call.assistant_name || 'AI Assistant'}
-                maxHeightClass="max-h-[520px]"
-              />
 
               {extractedEntries.length > 0 && (
                 <div className="overflow-hidden rounded-lg border border-line">
@@ -805,7 +813,10 @@ function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
                   <Heading size="label">Follow-up tasks ({linkedTasks.length})</Heading>
-                  <Button size="sm" variant="primary" onClick={() => setTaskModalCall(call)}>Add task</Button><EventLink/>
+                  <div className="flex items-center gap-1.5">
+                    <EventLink callId={call.id} />
+                    <Button size="sm" variant="primary" onClick={() => setTaskFor({})}>Add task</Button>
+                  </div>
                 </div>
                 {linkedTasks.length === 0 ? (
                   <p className="rounded-lg border border-dashed border-line bg-paper/40 p-3 text-xs text-muted">
@@ -896,10 +907,11 @@ function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
           }}
         />
       )}
-      {taskModalCall && (
+      {taskFor && (
         <CreateTaskModal
-          call={taskModalCall}
-          onClose={() => setTaskModalCall(null)}
+          call={call}
+          about={taskFor.about}
+          onClose={() => setTaskFor(null)}
           onCreated={() => {
             setNotice('Follow-up task created.');
             detail.reload();

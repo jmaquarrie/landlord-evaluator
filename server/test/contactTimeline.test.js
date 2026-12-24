@@ -59,6 +59,14 @@ describe('contact timeline', () => {
     expect((await call('GET', `/api/contacts/${contact}/timeline?limit=2`)).body).toMatchObject({ total: 8, items: [{ key: 'email:second' }, {}] });
   });
 
+  it('narrows by type and by UK day, and says which types there are (F-450)', async () => {
+    const some = async (q) => (await call('GET', `/api/contacts/${contact}/timeline?${q}`)).body;
+    const emails = await some('kind=email&limit=1');
+    expect(emails).toMatchObject({ total: 3, kinds: ['call', 'email', 'event', 'file', 'meeting', 'task'], items: [{ key: 'email:second' }] });
+    expect((await some('from=2026-12-05&to=2026-12-06')).items.map((i) => i.key)).toEqual(['call:c1', 'activity:met']);
+    expect((await some('kind=file&from=2026-12-03')).items).toEqual([]);
+  });
+
   it('shows another person only what they may read', async () => {
     const kinds = (await timeline(member)).items.map((i) => i.key);
     expect(kinds).toEqual(expect.arrayContaining(['activity:met', 'file:f2']));

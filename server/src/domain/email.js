@@ -834,6 +834,25 @@ export function externalRecipients(email, own) {
   return [...new Set(addressesIn(email.to_addresses))].filter((to) => !skip.has(to));
 }
 
+/**
+ * Who an answer to this email goes to (F-444). Mail received: its sender. Mail sent: the one person it
+ * went to; for a group, whoever of them last wrote in the conversation, and nobody if none has.
+ */
+async function answerTo(db, email) {
+  if (email.direction !== 'out') return [email.from_address].filter(Boolean);
+  const people = externalRecipients(email, await ownAddresses(db));
+  if (people.length === 1) return people;
+  const wrote = email.thread_ref?.trim() ? (await db.query(
+    `SELECT lower(from_address) AS address FROM emails WHERE thread_ref = $1 AND direction = 'in' AND id <> $2
+       AND lower(mailbox) IS NOT DISTINCT FROM lower($3::text) AND from_address IS NOT NULL ORDER BY received_at DESC`,
+    [email.thread_ref, email.id, email.mailbox])).rows.map((r) => r.address) : [];
+  const last = wrote.find((a) => !people.length || people.includes(a));
+  if (last) return [last];
+  // Sent only to another of the owner's own addresses.
+  const self = people.length ? [] : addressesIn(email.to_addresses).filter((a) => a !== lower(email.from_address));
+  return self.length === 1 ? self : [];
+}
+
 export async function waitingForReply(db, entityId) {
   const days = Number((await emailSettings(db)).followUpDays);
   const followUpDays = Number.isSafeInteger(days) && days >= 0 ? days : 0;
@@ -1227,7 +1246,7 @@ export async function getEmail(db, id) {
   const own = await ownAddresses(db);
   const [withContact] = await withContacts(db, [email], own);
   return {
-    email: { ...withContact, tags: email.tags || [], received_by: receivedBy(email, own), always_ignored: email.direction === 'in' && alwaysIgnored(await emailSettings(db), email.from_address) },
+    email: { ...withContact, tags: email.tags || [], received_by: receivedBy(email, own), answer_to: await answerTo(db, email), always_ignored: email.direction === 'in' && alwaysIgnored(await emailSettings(db), email.from_address) },
     maintenance: { words, projects, suggestions:projects.length ? [] : await suggestedJobs(db,email) },
     records: await recordsFromEmail(db, id),
     invoices: invoices.rows, attachments: attachments.rows, drafts: drafts.rows, thread: thread.rows,
@@ -1629,12 +1648,12 @@ export async function writeDraft(db, emailId, { instruction = null } = {}, { ask
 /** A draft the owner asked for (status draft). */
 export async function createDraft(db, emailId, { body, subject = null, to = null, source = 'ai' }, { actor }) {
   const { email } = await getEmail(db, emailId);
-  const recipients = email.direction === 'out' ? externalRecipients(email, await ownAddresses(db)) : [email.from_address];
+  const recipients = await answerTo(db, email);
   const id = newId();
   const row = (await db.query(
     `INSERT INTO email_drafts (id, email_id, to_addresses, subject, body, source, status, ai_body, domain_type)
      VALUES ($1, $2, $3, $4, $5, $6, 'draft', $7, $8) RETURNING *`,
-    [id, emailId, to ? addressesIn(to) : recipients.length === 1 ? recipients : [], clip(subject, 500) || reSubject(email.subject), String(body || ''), source,
+    [id, emailId, to ? addressesIn(to) : recipients, clip(subject, 500) || reSubject(email.subject), String(body || ''), source,
       source === 'ai' ? String(body || '') : null, email.domain_type],
   )).rows[0];
   await audit(db, { actor, action: 'draft', recordType: 'email_drafts', recordId: id, after: { email_id: emailId, source } });

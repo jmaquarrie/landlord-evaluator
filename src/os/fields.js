@@ -47,6 +47,17 @@ const PER_MONTH = { weekly: 52 / 12, four_weekly: 13 / 12, monthly: 1, quarterly
 /** Rent as a monthly amount (same maths as server/src/domain/tenancies.js). */
 export const monthlyRent = (t) => (t?.rent == null ? null : Math.round(Number(t.rent) * (PER_MONTH[t.rent_frequency] ?? 1) * 100) / 100);
 
+/** { property id: rent a month } from the tenancies running on `day`. Same rule as liveOn in server/src/domain/tenancies.js. */
+export function rentByProperty(tenancies, day) {
+  const out = {};
+  for (const t of tenancies) {
+    if (t.status === 'ended' || (t.start_on ? t.start_on > day : t.status === 'upcoming') || (t.ended_on && t.ended_on < day)) continue;
+    const rent = monthlyRent(t);
+    if (rent != null) out[t.property_id] = (out[t.property_id] || 0) + rent;
+  }
+  return out;
+}
+
 export function tenancyFields(schemes = [], agents = []) {
   return [
     { key: 'tenants', label: 'Tenants', type: 'list', hint: 'Names, separated by commas' },

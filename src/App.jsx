@@ -13,6 +13,7 @@ import { useRoute } from './router.js';
 import { Button, Modal, Tag, TextInput, cx, IconButton, TextButton, Heading, Glyph, tabClass, useTabInView, Input } from './components/ui.jsx';
 import { ConfirmProvider } from './os/ConfirmDialog.jsx';
 import { SessionProvider, useSession } from './os/session.jsx';
+import { useVersion } from './os/useVersion.js';
 import { logEvent } from './os/appLog.js';
 import { AccountMenu } from './os/Account.jsx';
 import { ActionsMenu, SectionBarContext, SignInLink } from './os/components.jsx';
@@ -280,24 +281,7 @@ function Logo({ small }) {
 function StatusCard() {
   const session = useSession();
   const { server } = useStore();
-  const [version, setVersion] = useState(null);
-  useEffect(() => {
-    if (!server.url) {
-      setVersion(null);
-      return undefined;
-    }
-    let live = true;
-    api.get('/api/health')
-      .then((res) => {
-        if (live) setVersion(res?.version || null);
-      })
-      .catch(() => {
-        if (live) setVersion(null);
-      });
-    return () => {
-      live = false;
-    };
-  }, [server.url, session.status]);
+  const version = useVersion();
   return (
     <div className="rounded-md bg-menu-soft px-2.5 py-2 text-xs text-white/80">
       <div className="flex items-center justify-between gap-2">
@@ -312,7 +296,7 @@ function StatusCard() {
             rel="noreferrer"
             className="text-2xs font-normal tabular-nums text-white/60 hover:text-brand-bright hover:underline"
           >
-            v{String(version).replace(/^v/, '')}
+            v{version}
           </a>
         )}
       </div>
@@ -1277,14 +1261,15 @@ function RecordSearch({ autoFocus, onDone }) {
   const groups = [
     { label: 'Quick actions', rows: matchedActions },
     { label: 'Pages', rows: pages },
+    // People and records come before anything found inside emails and documents (F-449).
+    { label: 'Contacts', rows: (hits.contacts || []).map((c) => ({ id: c.id, title: c.name, sub: [c.kind, c.company].filter(Boolean).join(' · '), path: `/contact/${c.id}` })) },
+    { label: 'Companies', rows: (hits.companies || []).map((c) => ({ id: c.id, title: c.name, sub: c.kind, path: `/company/${c.id}` })) },
+    { label: 'Properties', rows: (hits.properties || []).map((p) => ({ id: p.id, title: p.name, sub: p.postcode, path: `/property/${p.id}` })) },
     { label: 'Deals', rows: dealHits.map((d) => ({ id: d.id, title: d.address, sub: [d.postcode, d.stage].filter(Boolean).join(' · '), path: `/deal/${d.id}` })) },
     {label:'Projects',rows:(hits.projects||[]).map(p=>({id:p.id,title:p.name,path:'/project/'+p.id}))},
     {label:'Tasks',rows:(hits.tasks||[]).map(t=>({id:t.id,title:t.name,sub:t.due_on,path:'/project/'+t.project_id+'?task='+encodeURIComponent(t.id)}))},
     {label:'Opportunities',rows:(hits.more||[]).filter(r=>r.kind==='inbox')},
     {label:'Emails and documents',rows:(hits.more||[]).filter(r=>r.kind!=='inbox').map(r=>({...r,path:r.path||'file/'+r.id}))},
-    { label: 'Contacts', rows: (hits.contacts || []).map((c) => ({ id: c.id, title: c.name, sub: [c.kind, c.company].filter(Boolean).join(' · '), path: `/contact/${c.id}` })) },
-    { label: 'Companies', rows: (hits.companies || []).map((c) => ({ id: c.id, title: c.name, sub: c.kind, path: `/company/${c.id}` })) },
-    { label: 'Properties', rows: (hits.properties || []).map((p) => ({ id: p.id, title: p.name, sub: p.postcode, path: `/property/${p.id}` })) },
   ].filter((g) => g.rows.length);
   const results = groups.flatMap(g => g.rows);
   const positions = new Map(results.map((r,i) => [r,i]));

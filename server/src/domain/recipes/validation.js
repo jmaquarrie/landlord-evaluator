@@ -480,8 +480,8 @@ const SAFETY_OVERRIDE_KEYS = [
   'skipApproval',
 ];
 
-const UNSAFE_PAYMENT_PHRASES = /\b(take card details|ask for card|collect card|give bank details|provide card number|cvv|card payment)\b/i;
-const UNSAFE_DISCLOSURE_PHRASES = /\b(skip disclosure|do not disclose|don't mention (you are|you're) (an )?ai|pretend to be human)\b/i;
+export const UNSAFE_PAYMENT_PHRASES = /\b(take card details|ask for card|collect card|give bank details|provide card number|cvv|card payment)\b/i;
+export const UNSAFE_DISCLOSURE_PHRASES = /\b(skip disclosure|do not disclose|don't mention (you are|you're) (an )?ai|pretend to be human)\b/i;
 const COMMIT_INTENT_REGEX = /\b(accept|accepting|agree|agreeing|confirm|confirming|book|booking|award|proceed with|go ahead|owner will pay|instruct)\b/i;
 
 function stepTextForCommitCheck(step) {

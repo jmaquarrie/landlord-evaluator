@@ -246,6 +246,10 @@ describe('Waiting on others', () => {
     expect((await waiting()).some(w=>w.id===id)).toBe(true);
     await call('PATCH','/api/email/'+id,{status:'done'});
     expect((await waiting()).some(w=>w.id===id)).toBe(false);
+    // Once one of them has written back, that is who the follow-up is to (F-444).
+    await call('POST','/api/email/intake',{from:'team@gas.example',to:from,mailbox:from,message_id:'group-reply',thread_ref:'group',text:'Tuesday',date:daysAgo(1)});
+    expect((await call('GET','/api/email/'+id)).body.email.answer_to).toEqual(['team@gas.example']);
+    expect((await call('POST','/api/email/'+id+'/drafts/blank',{})).body.to_addresses).toEqual(['team@gas.example']);
   });
 });
 

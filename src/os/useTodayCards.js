@@ -38,6 +38,12 @@ export function useTodayCards() {
     show: (id) => change({ removed: without(now().removed, id) }),
     setOrder: (order) => change({ order }),
     addReport: (id) => change({ reports: withId(now().reports, id), order: without(now().order, id) }),
+    addBox: (id) => change({ boxes: withId(now().boxes, id) }),
+    dropBox: (id) => change({ boxes: without(now().boxes, id), folded: without(now().folded, id) }),
+    setFilter: (id, filter) => {
+      const { [id]: _, ...filters } = now().filters;
+      return change({ filters: filter ? { ...filters, [id]: filter } : filters });
+    },
     dropReport: (id) => change({ reports: without(now().reports, id), order: without(now().order, id) }),
   };
 }

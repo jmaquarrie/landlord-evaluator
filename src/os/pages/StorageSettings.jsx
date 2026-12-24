@@ -66,8 +66,8 @@ export function StorageSettings() {
               </div>
             </div>
           </details>
-          <Toggle checked={s.previews} onChange={connect} label="Show previews when choosing from Drive"
-            info="Google only shows pictures to an app that is allowed to read your Drive, so this signs in again and asks for that. Off: names only, and NectarOS sees just the files you pick." />
+          <Toggle checked={s.previews} onChange={connect} label="Let NectarOS read my whole Drive"
+            info="Shows previews when choosing from Drive, and lists every file on an iPhone or iPad. Google only shows pictures to an app that is allowed to read your Drive, so this signs in again and asks for that. Off: names only, and NectarOS sees just the files you pick on a computer." />
           <Toggle checked={s.mode === 'gdrive'} onChange={(v) => save({ mode: v ? 'gdrive' : 'local' })} label="Copy new files to Google Drive" />
           <Toggle checked={s.keepLocalCopy} onChange={(v) => save({ keepLocalCopy: v })} label="Keep a copy on this server too"
             info="Off saves disk; files come back from Drive" />

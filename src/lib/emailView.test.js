@@ -13,6 +13,7 @@ it('prefers a saved inbox, then the receiving account, and never guesses between
   expect(replyMailbox(email,accounts)).toBe('home@test.invalid');
   expect(replyMailbox(email,accounts,'removed@test.invalid')).toBe('');
   expect(replyMailbox({},accounts)).toBe('');
+  expect(replyMailbox({direction:'out',from_address:'Work@test.invalid',mailbox:'home@test.invalid'},accounts)).toBe('work@test.invalid');
 });
 
 it('shows postcodes once for listings and properties', () => {

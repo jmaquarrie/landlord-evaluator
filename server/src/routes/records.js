@@ -17,6 +17,7 @@ import { setting } from '../domain/settings.js';
 import { assertCan, requireOwner } from '../domain/access.js';
 import { moveTask } from '../domain/taskMove.js';
 import { contactTimeline, hideOnTimeline } from '../domain/contactTimeline.js';
+import { todayBoxes } from '../domain/todayBoxes.js';
 import { linkContactEmails } from '../domain/email.js';
 
 /** Who is asking. The sign-in check in app.js sets it; without it nobody is let in. */
@@ -30,6 +31,9 @@ export default async function recordRoutes(app, { db, companiesHouseKey = proces
   investorRoutes(app, db);
   floorPlanRoutes(app, db);
   app.get('/api/today', (req) => todaySummary(db, accessOf(req), req.query));
+  // The figure boxes a person added to Today (domain/todayBoxes.js).
+  app.get('/api/today/boxes', (req) => todayBoxes(db, { access: accessOf(req), ids: String(req.query.ids || '').split(',').slice(0, 40),
+    entityId: req.query.entity_id || null, propertyId: req.query.property_id || null }));
   // Company filing dates from Companies House, for one entity or (owner) every company.
   app.post('/api/entities/:id/companies-house', async (req) => {
     const access = accessOf(req);
@@ -137,7 +141,7 @@ export default async function recordRoutes(app, { db, companiesHouseKey = proces
   });
 
   // Everything with one contact, newest first, and which cards are put away (domain/contactTimeline.js).
-  app.get('/api/contacts/:id/timeline', async (req) => contactTimeline(db, req.params.id, { access: accessOf(req), limit: req.query.limit }));
+  app.get('/api/contacts/:id/timeline', async (req) => contactTimeline(db, req.params.id, { access: accessOf(req), limit: req.query.limit, kind: req.query.kind, from: req.query.from, to: req.query.to }));
   app.put('/api/contacts/:id/timeline', async (req) => hideOnTimeline(db, req.params.id, req.body?.key, req.body?.hidden === true, { access: accessOf(req) }));
 
   app.post('/api/contacts/purge-archived', async (req) => {

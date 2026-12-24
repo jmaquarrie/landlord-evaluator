@@ -1747,9 +1747,10 @@ function StepConfigModal({ step, allSteps, inputsList, recordType, onSave, onMov
             <div className="grid gap-3 sm:grid-cols-3">
               <Select
                 label="Event to wait for"
-                value={cfg.kind || cfg.eventKind || 'email.reply'}
+                value={cfg.kind || cfg.eventKind || ''}
                 onChange={(v) => setCfg('kind', v)}
                 options={[
+                  ...(cfg.kind || cfg.eventKind ? [] : [{ value: '', label: 'Any reply or call' }]),
                   { value: 'email.reply', label: 'Email reply' },
                   { value: 'sms.inbound', label: 'SMS reply' },
                   { value: 'call.completed', label: 'Call completed' },
@@ -3077,7 +3078,6 @@ function RunTimelineView({ runId }) {
 
   const waitingStep = stepRuns.find((sr) => (sr.status === 'waiting' || sr.status === 'pending') && sr.wake_at);
   const nextWake = waitingStep?.wake_at || run?.wake_at;
-  const activeStepRun = stepRuns.find((sr) => ['running', 'waiting', 'pending'].includes(sr.status));
   const isFinished = RUN_FINISHED.includes(run?.status);
   const stepDef = (stepId) => recipe?.steps?.find((s) => s.id === stepId);
   const stepName = (stepId) => stepDef(stepId)?.label || stepId;
@@ -3276,7 +3276,7 @@ function RunTimelineView({ runId }) {
                     </div>
                     <span className="flex flex-wrap items-center gap-2 text-2xs tabular-nums text-muted">
                       {sr.finished_at ? formatLondonTime(sr.finished_at) : sr.started_at ? formatLondonTime(sr.started_at) : sr.wake_at ? `Wakes ${formatLondonTime(sr.wake_at)}` : ''}
-                      {!isFinished && sr.id === activeStepRun?.id && def?.type !== 'approval.ask' && (
+                      {!isFinished && ['pending', 'running', 'waiting'].includes(sr.status) && def?.type !== 'approval.ask' && (
                         <Button size="sm" disabled={busy} onClick={() => act(() => api.post(`/api/runs/${runId}/skip-step`, { stepRunId: sr.id }))}>Skip step</Button>
                       )}
                     </span>
@@ -3506,6 +3506,20 @@ function RunsListView() {
   );
 
   const rows = Array.isArray(runsLoad.data) ? runsLoad.data : runsLoad.data?.runs || [];
+  const [skipping, setSkipping] = useState(null);
+  const [skipError, setSkipError] = useState(null);
+  const skip = async (r) => {
+    if (!(await confirmDialog({
+      title: 'Skip this step',
+      message: `“${r.recipe_name || 'This run'}” carries on from the step after ${r.current_step_id || 'this one'}.`,
+      confirmLabel: 'Skip', cancelLabel: 'Cancel',
+    }))) return;
+    setSkipping(r.id);
+    setSkipError(null);
+    try { await api.post(`/api/runs/${r.id}/skip-step`, { stepRunId: r.active_step_run_id }); } catch (e) { setSkipError(e); }
+    setSkipping(null);
+    runsLoad.reload();
+  };
 
   return (
     <div className="space-y-3 sm:space-y-4">
@@ -3525,10 +3539,10 @@ function RunsListView() {
         ))}
       </div>
 
-      <ErrorNotice error={runsLoad.error} onRetry={runsLoad.reload} />
+      <ErrorNotice error={skipError || runsLoad.error} onRetry={runsLoad.reload} />
 
       <Card padded={false}>
-        {runsLoad.loading ? (
+        {runsLoad.loading && !runsLoad.data ? (
           <Loading />
         ) : (
           <Table
@@ -3557,7 +3571,12 @@ function RunsListView() {
                 ),
               },
               { key: 'status', label: 'Status', render: (r) => <Tag tone={RUN_STATUS_TONES[r.status] || 'neutral'}>{r.status}</Tag> },
-              { key: 'step', label: 'Current step', render: (r) => r.current_step_id ? <code className="text-xs">{r.current_step_id}</code> : '—' },
+              { key: 'step', label: 'Current step', render: (r) => (
+                <div className="flex items-center gap-2">
+                  {r.current_step_id ? <code className="text-xs">{r.current_step_id}</code> : '—'}
+                  {r.active_step_run_id && <span onClick={(e) => e.stopPropagation()}><Button size="sm" disabled={skipping === r.id} onClick={() => skip(r)}>Skip</Button></span>}
+                </div>
+              ) },
               { key: 'started', label: 'Started (London)', render: (r) => formatLondonTime(r.started_at) },
               {
                 key: 'act',

@@ -6,7 +6,7 @@ const ids = (cards, owner) => cardsInOrder(cards, owner).map((c) => c.id);
 describe('cards on Today (F-397, F-401)', () => {
   it('starts with the standard cards and keeps what was folded before', () => {
     const cards = readCards({ day: '2026-12-23', hidden: ['weekly'] });
-    expect(cards).toEqual({ folded: ['weekly'], removed: HIDDEN_AT_FIRST, reports: [], order: [] });
+    expect(cards).toEqual({ folded: ['weekly'], removed: HIDDEN_AT_FIRST, reports: [], order: [], boxes: [], filters: {} });
     expect(ids(cards)).toEqual(DEFAULT_CARDS.map((c) => c.id));
     expect(ids(cards, false)).not.toContain('weekly');
     expect(readCards({ removed: [] }).removed).toEqual([]);

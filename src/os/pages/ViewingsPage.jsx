@@ -14,6 +14,7 @@ import ViewingChecklist, { RepairEstimate } from '../components/ViewingChecklist
 import { ErrorNotice, Loading, PageHeader, RequireServer } from '../components.jsx';
 import { useSession } from '../session.jsx';
 import { hashQuery } from '../../router.js';
+import { CALL_READ_NOTE, useCallDetails } from '../useCallDetails.js';
 import { useStore } from '../../state/store.jsx';
 import { apiBase, getServerConfig } from '../../state/sync.js';
 
@@ -72,7 +73,7 @@ function formatMonthTitle(ym) {
   });
 }
 
-function ScheduleModal({ initialType, emailId, dateIso, startTime, entities, contacts, companies, properties, outboundEnabled, onClose, onCreated }) {
+function ScheduleModal({ initialType, emailId, fromCall, dateIso, startTime, entities, contacts, companies, properties, outboundEnabled, onClose, onCreated }) {
   const { deals, mergeDeals } = useStore();
   const [eventType, setEventType] = useState(initialType || 'viewing');
   const [mode, setMode] = useState(deals.length ? 'existing' : 'custom');
@@ -124,6 +125,25 @@ function ScheduleModal({ initialType, emailId, dateIso, startTime, entities, con
       if (email.contact_id) setContactId((c) => c || email.contact_id);
     }).catch(() => {});
   }, [emailId]);
+
+  // Opened from a call: the form is filled in from what was said (F-442). Anything you have typed stays.
+  const read = useCallDetails(fromCall?.id, fromCall?.about, (d) => {
+    const deal = deals.find((x) => x.id === d.deal_id);
+    if (d.event.type === 'viewing' && deal) { setEventType('viewing'); setMode('existing'); setDealId(deal.id); }
+    const fill = (set, value, was = '') => value && set((now) => (now === was ? value : now));
+    fill(setTitle, d.event.title);
+    fill(setNotes, d.event.notes);
+    fill(setAddress, d.event.location);
+    fill(setDate, d.event.date, date);
+    fill(setTime, d.event.start, time);
+    fill(setEndTime, d.event.end);
+    fill(setContactId, d.contact_id);
+    fill(setCompanyId, d.company_id);
+    if (d.property_id) {
+      fill(setPropertyId, d.property_id);
+      fill(setEntityId, properties.find((p) => p.id === d.property_id)?.entity_id, entityId);
+    }
+  });
 
   const save = async (e) => {
     e.preventDefault();
@@ -227,6 +247,7 @@ function ScheduleModal({ initialType, emailId, dateIso, startTime, entities, con
   return (
     <Modal open wide title={eventType === 'viewing' ? 'Schedule viewing' : 'Add calendar event'} onClose={busy ? () => {} : onClose}>
       <form onSubmit={save} className="space-y-4">
+        {read && <p role="status" className="text-xs text-muted">{CALL_READ_NOTE[read]}</p>}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <Segmented
             label="Calendar item type"
@@ -709,6 +730,7 @@ function CalendarView({ initialId = null }) {
   const [shown, setShown] = useState(UPCOMING);
   const [eventShortcut,setEventShortcut] = useState(() => location.hash.includes('?event=1'));
   const [emailId, setEmailId] = useState(() => (eventShortcut && hashQuery().email) || null);
+  const [fromCall, setFromCall] = useState(() => { const q = eventShortcut ? hashQuery() : {}; return q.call ? { id: q.call, about: q.about || null } : null; });
   const [scheduleDate, setScheduleDate] = useState(eventShortcut ? calendarDay(Date.now()) : null);
   const [hidden,setHidden] = useState({});
   const [upcoming, setUpcoming] = useKept('calendar:upcoming', true);
@@ -948,9 +970,10 @@ function CalendarView({ initialId = null }) {
           properties={properties}
           outboundEnabled={outboundEnabled}
           emailId={emailId}
-          onClose={() => {setEventShortcut(false);setScheduleDate(null);setStartTime(null);setEmailId(null);}}
+          fromCall={fromCall}
+          onClose={() => {setEventShortcut(false);setScheduleDate(null);setStartTime(null);setEmailId(null);setFromCall(null);}}
           onCreated={(created) => {
-            setEventShortcut(false); setScheduleDate(null); setStartTime(null); setEmailId(null);
+            setEventShortcut(false); setScheduleDate(null); setStartTime(null); setEmailId(null); setFromCall(null);
             data.reload();
             setActiveId(created.id);
           }}

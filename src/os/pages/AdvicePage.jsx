@@ -104,14 +104,3 @@ export function WhatToDo({ p }) {
     </div>
   );
 }
-
-/** The answer for one property, in the Properties list. */
-export function AdviceTag({ advice: x, loading }) {
-  if (!x) return <span className="text-muted">{loading ? '…' : '—'}</span>;
-  return (
-    <a href={`#/property/${x.property_id}/sell`} title={x.why || `Add ${x.missing.join(', ')}`} onClick={(e) => e.stopPropagation()} className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-0.5 hover:underline">
-      <Tag tone={TONES[x.pick] || 'neutral'}>{x.label || 'Needs figures'}</Tag>
-      {x.gain > 0 && <span className="text-xs tabular-nums text-muted">{signed(x.gain)} over {x.years} years</span>}
-    </a>
-  );
-}

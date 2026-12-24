@@ -12,6 +12,7 @@ import { ownerOn } from '../records.js';
 import { sourceTask } from '../sourceTask.js';
 import { templateOfType, projectFromTemplate } from '../projects.js';
 import { setting } from '../settings.js';
+import { callRoutine, callRoutineText } from './callRoutine.js';
 import { optOutIn, parseTranscriptMessages } from './transcript.js';
 import { recordingOf } from './recordings.js';
 import { buildDisclosure, checkSafetyGate, resolveOwnerName, writeRecipeAudit } from './safety.js';
@@ -722,7 +723,7 @@ export async function draftCallScript(
       job: 'call_draft_script',
       actor,
       system: 'Draft a concise, polite UK English phone call script for an AI property assistant. Return strict JSON: {"script":string,"suggestedGuardrails":{"maxMinutes":number,"maxSpend":number,"mayCommit":boolean}}. Never request card/bank details or omit AI disclosure.',
-      user: JSON.stringify({ goal: cleanGoal, contactName, company, propertyContext, ownerName }),
+      user: JSON.stringify({ goal: cleanGoal, contactName, company, propertyContext, ownerName, ownersCallRoutine: callRoutineText(await callRoutine(db)) || undefined }),
     });
     if (aiRes && typeof aiRes.script === 'string' && aiRes.script.trim()) {
       return {

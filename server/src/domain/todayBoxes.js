@@ -1,0 +1,68 @@
+// The figures in the boxes added to Today (F-456). The list of boxes is src/lib/todayBoxes.js.
+import { calendarDay } from '../../../src/lib/calendar.js';
+import { boxById } from '../../../src/lib/todayBoxes.js';
+import { attentionScope } from './attention.js';
+import { followUps } from './prospecting.js';
+import { monthlyRent } from './tenancies.js';
+
+const plus = (iso, n) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
+
+const TASKS = 'FROM tasks t JOIN projects j ON j.id = t.project_id WHERE j.deleted_at IS NULL';
+const LOANS = "FROM loans l LEFT JOIN properties p ON p.id = l.property_id WHERE (p.id IS NULL OR p.status <> 'sold')";
+const LIVE = "t.status <> 'ended' AND (t.start_on <= $1 OR (t.start_on IS NULL AND t.status <> 'upcoming')) AND (t.ended_on IS NULL OR t.ended_on >= $1)";
+const OF_TASK = { entity: 'j.entity_id', property: 'j.property_id' };
+const OF_PROPERTY = { entity: 'p.entity_id', property: 'p.id' };
+const OF_LOAN = { entity: 'l.entity_id', property: 'l.property_id' };
+
+/**
+ * { id: number | null } for each box asked for. null: it can't be counted for what is picked,
+ * such as contacts for one property. Unknown ids, and owner-only ones for other people, are left out.
+ */
+export async function todayBoxes(db, { ids: wanted = [], access, entityId = null, propertyId = null, now = new Date() }) {
+  const on = calendarDay(now);
+  const scope = attentionScope(access, entityId);
+  const everything = !entityId && !propertyId; // contacts and opportunities belong to no one entity
+
+  /** Rows limited to the entities and property picked. */
+  const rows = async (sql, { entity, property }, params = []) => {
+    const values = [...params];
+    let where = '';
+    if (scope) where += ` AND ${entity} = ANY($${values.push(scope)})`;
+    if (propertyId) where += ` AND ${property} = $${values.push(propertyId)}`;
+    return (await db.query(sql + where, values)).rows;
+  };
+  const count = async (sql, of, params) => Number((await rows(`SELECT count(*) AS n ${sql}`, of, params))[0].n);
+  const countAll = async (sql, params) => (everything ? Number((await db.query(`SELECT count(*) AS n ${sql}`, params)).rows[0].n) : null);
+
+  const figures = {
+    'deals:viewings': () => count(`FROM viewings v LEFT JOIN properties p ON p.id = v.property_id LEFT JOIN deals d ON d.id = v.deal_id
+        WHERE v.status = 'scheduled' AND v.event_type = 'viewing' AND v.scheduled_for >= $1`,
+      { entity: 'coalesce(p.entity_id, d.entity_id)', property: 'v.property_id' }, [new Date(now).toISOString()]),
+    'deals:added': () => count('FROM deals d WHERE d.created_at >= $1', { entity: 'd.entity_id', property: 'd.property_id' }, [plus(on, -30)]),
+    'opportunities:new': () => countAll("FROM deal_candidates WHERE status = 'new'"),
+    'properties:owned': () => count("FROM properties p WHERE p.status <> 'sold'", OF_PROPERTY),
+    // The same meaning of empty as "Visit empty property" in attention.js.
+    'properties:empty': () => count(`FROM properties p WHERE p.status <> 'sold' AND (p.acquired_on IS NULL OR p.acquired_on <= $1)
+        AND NOT EXISTS (SELECT 1 FROM tenancies t WHERE t.property_id = p.id AND ${LIVE})
+        AND (p.status <> 'let' OR EXISTS (SELECT 1 FROM tenancies t WHERE t.property_id = p.id))`, OF_PROPERTY, [on]),
+    'compliance:due': () => count(`FROM compliance_items c JOIN properties p ON p.id = c.property_id
+        WHERE p.status <> 'sold' AND c.status <> 'not_needed' AND (c.status = 'missing' OR c.next_due <= $1)`, OF_PROPERTY, [plus(on, 60)]),
+    'tenancies:rent': async () => {
+      const live = await rows(`SELECT t.rent, t.rent_frequency FROM tenancies t JOIN properties p ON p.id = t.property_id WHERE p.status <> 'sold' AND ${LIVE}`, OF_PROPERTY, [on]);
+      return Math.round(live.reduce((sum, t) => sum + (monthlyRent(t) || 0), 0));
+    },
+    'tasks:overdue': () => count(`${TASKS} AND t.done_at IS NULL AND t.due_on < $1`, OF_TASK, [on]),
+    'tasks:week': () => count(`${TASKS} AND t.done_at IS NULL AND t.due_on BETWEEN $1 AND $2`, OF_TASK, [on, plus(on, 7)]),
+    'tasks:done': () => count(`${TASKS} AND t.done_at >= $1`, OF_TASK, [plus(on, -7)]),
+    'contacts:follow': async () => (everything ? (await followUps(db, { on, withinDays: 0 })).length : null),
+    'contacts:new': () => countAll('FROM contacts WHERE deleted_at IS NULL AND created_at >= $1', [plus(on, -30)]),
+    'loans:ending': () => count(`${LOANS} AND l.fixed_until BETWEEN $1 AND $2`, OF_LOAN, [on, plus(on, 183)]),
+    'loans:debt': async () => Math.round((await rows(`SELECT l.balance ${LOANS}`, OF_LOAN)).reduce((sum, l) => sum + (Number(l.balance) || 0), 0)),
+    'insurance:due': () => count("FROM insurance_policies i LEFT JOIN properties p ON p.id = i.property_id WHERE (p.id IS NULL OR p.status <> 'sold') AND i.renews_on <= $1",
+      { entity: 'i.entity_id', property: 'i.property_id' }, [plus(on, 60)]),
+    'recipes:active': () => count("FROM recipe_runs r LEFT JOIN properties p ON p.id = r.property_id WHERE NOT r.dry_run AND r.status IN ('running', 'waiting', 'awaiting_approval', 'paused')",
+      { entity: 'p.entity_id', property: 'r.property_id' }),
+  };
+  const asked = [...new Set(wanted)].filter((id) => figures[id] && (access.isOwner || !boxById(id)?.ownerOnly));
+  return Object.fromEntries(await Promise.all(asked.map(async (id) => [id, await figures[id]()])));
+}

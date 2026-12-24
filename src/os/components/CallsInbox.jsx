@@ -3,6 +3,7 @@ import { DecisionClock, DecisionDetails, DecisionSnooze, decisionDate } from './
 import DecisionModal, { decisionOutcome } from './DecisionModal.jsx';
 import LinkedText from './LinkedText.jsx';
 import EventLink from './EventLink.jsx';
+import { CALL_READ_NOTE, useCallDetails } from '../useCallDetails.js';
 import { ActivityButton, ActivityList } from '../components/Activity.jsx';
 import TranscriptBubbles from '../components/TranscriptBubbles.jsx';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -403,7 +404,8 @@ function buildOneShotSteps(title, summary, actions, fallbackContactName) {
   return { steps, count: valid.length };
 }
 
-export function CreateTaskModal({ call = null, email = null, onClose, onCreated }) {
+/** `about`: the one follow-up of the call this task is for, when it was opened from it. */
+export function CreateTaskModal({ call = null, email = null, about = null, onClose, onCreated }) {
   const isEmail = Boolean(email && !call);
   const item = call || email;
   const projects = useLoad(() => api.get('/api/projects', { limit: 100 }), `task-projects-${isEmail ? 'email' : 'call'}`);
@@ -413,6 +415,7 @@ export function CreateTaskModal({ call = null, email = null, onClose, onCreated 
       const subject = email?.subject || '(no subject)';
       return email?.property_name ? `${subject} · ${email.property_name}`.slice(0, 200) : subject.slice(0, 200);
     }
+    if (about) return about.slice(0, 200);
     const firstAction = Array.isArray(call?.action_items) && call.action_items[0];
     if (typeof firstAction === 'string' && firstAction.trim()) return firstAction.trim().slice(0, 200);
     if (firstAction && typeof firstAction === 'object') {
@@ -421,10 +424,15 @@ export function CreateTaskModal({ call = null, email = null, onClose, onCreated 
     }
     const who = call?.contact_name || call?.from_number || 'caller';
     return call?.summary ? `${who}: ${call.summary}`.slice(0, 200) : `Follow up call with ${who}`;
-  }, [call, email, isEmail]);
+  }, [call, email, isEmail, about]);
   const [name, setName] = useState(defaultName);
   const [dueOn, setDueOn] = useState('');
   const [markDone, setMarkDone] = useState(isEmail);
+  // What you have typed stays; only what is untouched is filled in.
+  const read = useCallDetails(isEmail ? null : call?.id, about, ({ task }) => {
+    setName((n) => (n === defaultName ? task.name || n : n));
+    setDueOn((d) => d || task.due_on || '');
+  });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
 
@@ -486,6 +494,7 @@ export function CreateTaskModal({ call = null, email = null, onClose, onCreated 
             ]}
           />
         )}
+        {read && <p role="status" className="text-xs text-muted">{CALL_READ_NOTE[read]}</p>}
         <TextInput label="Task name" maxLength={200} value={name} onChange={setName} autoFocus />
         <TextInput label="Due date (optional)" type="date" value={dueOn} onChange={setDueOn} />
         {isEmail && (
@@ -1221,7 +1230,7 @@ export function TranscriptModal({ callId, initialCall = null, onClose, onChanged
               <div className="flex flex-wrap items-center gap-1.5">
                 <Button size="sm" disabled={!!busyAction} onClick={() => setTaskModalOpen(true)}>
                   Add task
-                </Button><EventLink/>
+                </Button><EventLink callId={call.id} />
                 <Button
                   size="sm"
                   disabled={!!busyAction}

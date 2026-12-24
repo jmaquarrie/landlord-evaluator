@@ -27,7 +27,7 @@ export const REPORTS = {
   'finance:pnl': { title: 'Profit and loss', wide: true, bare: true },
   'dashboard:pipeline': { title: 'Sales & pipeline completion' },
   'dashboard:deals': { title: 'Deal performance' },
-  'dashboard:cashflow': { title: 'Rental cashflow, next 12 months' },
+  'dashboard:cashflow': { title: 'Rental cashflow' },
   'dashboard:freeagent': { title: 'Profit and loss in FreeAgent', wide: true },
 };
 
@@ -43,6 +43,8 @@ export function readCards(saved) {
     removed: Array.isArray(saved?.removed) ? list(saved.removed) : HIDDEN_AT_FIRST,
     reports: list(saved?.reports),
     order: list(saved?.order),
+    boxes: list(saved?.boxes), // figures added (todayBoxes.js)
+    filters: saved?.filters && typeof saved.filters === 'object' ? saved.filters : {}, // reportFilters.js
   };
 }
 
