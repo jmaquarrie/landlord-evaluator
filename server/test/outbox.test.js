@@ -55,7 +55,7 @@ describe('outbox', () => {
     await settings({ sendVia: 'n8n' });
     const one = await approved('One');
     const two = await approved('Two', SECOND);
-    expect(await claim(SECOND)).toMatchObject([{ approval_id: two, from: SECOND, to: 'jane@example.test', subject: 'Two', body: 'Hello' }]);
+    expect(await claim(SECOND)).toMatchObject([{ approval_id: two, from: SECOND, to: 'jane@example.test', subject: 'Two', body: expect.stringMatching(/^Hello\n\nRef: NOS-[0-9A-F]{10}$/) }]);
     expect(await claim('')).toMatchObject([{ approval_id: one, from: FIRST }]);
     expect(await claim('')).toEqual([]);
     expect((await call('GET', '/api/approvals?status=approved&executor=hermes')).body).toEqual([]);
@@ -70,6 +70,37 @@ describe('outbox', () => {
     expect(await claim('')).toMatchObject([{ approval_id: two }]);
     await call('POST', `/api/approvals/${two}/complete`, { ok: true });
     expect((await call('POST', `/api/email/outbox/${two}/send-again`)).status).toBe(400);
+  });
+
+  it('puts a code on every email sent, and always imports a reply that quotes it', async () => {
+    const other = { sendVia: 'n8n', ignoreDomains: ['example.test'] };
+    await settings(other);
+    const id = await approved('Coded', FIRST);
+    const [mail] = await claim(FIRST);
+    const code = mail.body.match(/NOS-[0-9A-F]{10}/)[0];
+    expect((await call('GET', '/api/approvals?status=approved')).body.find((a) => a.id === id).payload.body).toBe('Hello');
+    await call('POST', `/api/approvals/${id}/complete`, { ok: true, result: { sent: true, mailbox: FIRST, threadId: 'coded-thread', rfcMessageId: '<coded@example.test>' } });
+    // A new person, a new conversation and a domain that is never imported: only the code links it.
+    const reply = (messageId, text, extra) => call('POST', '/api/email/n8n-ingest', { from: 'colleague@example.test', subject: 'Hello', messageId, mailbox: FIRST, bodyText: text, ...extra });
+    expect((await reply('c1', 'Thanks', { checkOnly: true })).body.ignored).toBe(true);
+    expect((await reply('c2', 'Thanks\n> Ref: NOS-0123456789', { checkOnly: true })).body.ignored).toBe(true);
+    expect((await reply('c3', `Thanks\n> Hello\n> Ref: ${code}`, { checkOnly: true })).body).toMatchObject({ relevant: true, matched_by: ['reply_code'] });
+    const stored = await reply('c3', `Thanks\n> Hello\n> Ref: ${code}`);
+    expect(stored.status).toBe(201);
+    expect((await call('GET', `/api/email/${stored.body.id}`)).body.email).toMatchObject({ direction: 'in', thread_ref: 'coded-thread', following: true });
+    const elsewhere = await reply('c4', `Ref: ${code}`, { mailbox: SECOND, threadRef: 'theirs' });
+    expect((await call('GET', `/api/email/${elsewhere.body.id}`)).body.email.thread_ref).toBe('theirs');
+    expect((await reply('c5', `Ref: ${code}`, { labelIds: ['SPAM'] })).body.ignored).toBe(true);
+
+    // Hermes gets the code too, and the owner can turn it off.
+    await settings({ sendVia: 'hermes' });
+    const hermes = await approved('By Hermes');
+    const offered = async () => (await call('GET', '/api/approvals?status=approved&executor=hermes')).body.find((a) => a.id === hermes).payload.body;
+    expect(await offered()).toMatch(/^Hello\n\nRef: NOS-/);
+    await settings({ sendVia: 'hermes', replyCode: false });
+    expect(await offered()).toBe('Hello');
+    await call('POST', `/api/approvals/${hermes}/complete`, { ok: true });
+    await settings({ sendVia: 'n8n' });
   });
 
   it('does not send an old approval when a sender is first connected', async () => {
@@ -182,7 +213,9 @@ describe('outbox', () => {
     const mails = await claim('');
     expect(mails.find((m) => m.approval_id === plain).html).toBeUndefined();
     const mail = mails.find((m) => m.approval_id === signed);
-    expect(mail).toMatchObject({ body: 'Hello', html: '<div>Hello</div>\n<br>\n<div><table><tr><td><b>Sam Sample</b></td></tr></table></div>' });
+    const ref = mail.body.match(/Ref: NOS-[0-9A-F]{10}$/)[0];
+    expect(mail).toMatchObject({ body: `Hello\n\n${ref}`, html: expect.stringContaining('<div>Hello</div>\n<br>\n<div><table><tr><td><b>Sam Sample</b></td></tr></table></div>') });
+    expect(mail.html).toContain(`>${ref}</div>`);
 
     const w = JSON.parse(readFileSync(new URL('../../connectors/hermes-workshop/n8n-gmail-send.json', import.meta.url)));
     const code = w.nodes.find((n) => n.name === 'Write the email').parameters.jsCode;
@@ -194,7 +227,7 @@ describe('outbox', () => {
     expect(parts[3].trim()).toBe('--');
     const read = (p) => Buffer.from(p.split('\r\n\r\n')[1], 'base64').toString();
     expect(parts[1]).toContain('text/plain');
-    expect(read(parts[1])).toBe('Hello');
+    expect(read(parts[1])).toBe(`Hello\r\n\r\n${ref}`);
     expect(parts[2]).toContain('text/html');
     expect(read(parts[2])).toContain('<b>Sam Sample</b>');
   });

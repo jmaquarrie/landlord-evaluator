@@ -14,6 +14,7 @@
 import { removedAmong } from './removedImports.js';
 import { SIGNATURE_LIMIT } from '../../../src/lib/emailSignature.js';
 import { linkEmail, recordsFromEmail } from './recordEmails.js';
+import { codedReply } from './replyCode.js';
 import { conversation, emailTimeline, recordDelivery, replyKind } from './emailThreads.js';
 import { badRequest, notFound } from './errors.js';
 import { newId, today } from './ids.js';
@@ -296,7 +297,7 @@ export async function ingestEmail(db, body, { storage, actor = 'automation', not
   const mailbox = typeof body.mailbox === 'string' ? body.mailbox.trim() || null : null;
   if (mailbox?.length > 200) return { ignored:true, reason:'Invalid mailbox' };
   const ref = typeof body.thread_ref === 'string' ? body.thread_ref.trim() : null;
-  const tracked = _tracked === undefined ? await conversation(db,body,mailbox,ref) : _tracked;
+  const tracked = _tracked === undefined ? await conversation(db,body,mailbox,ref) || (body.sent_copy ? null : await codedReply(db,`${body.subject || ''}\n${body.text || ''}`,mailbox)) : _tracked;
   const thread = tracked?.thread || ref || messageId;
   const kind = outgoing ? null : replyKind(body);
   const recipients = externalRecipients({ from_address: from, mailbox, to_addresses: to }, own);
@@ -500,9 +501,10 @@ export async function ingestN8nEmail(db, body, { storage, actor = 'n8n', notify 
   const dup = await duplicateEmail(db,messageId,mailbox);
   if (dup) return { duplicate: true, id: dup.id, relevant: true };
   const settings = await emailSettings(db);
-  const tracked = await conversation(db,{...body,from},mailbox,ref);
+  const tracked = await conversation(db,{...body,from},mailbox,ref)
+    || (body.sent_copy ? null : await codedReply(db,`${subject}\n${bodyText}`,mailbox));
   const threadRef = tracked?.thread || ref || messageId;
-  const matchedBy = tracked ? ['conversation'] : [];
+  const matchedBy = tracked ? [tracked.code ? 'reply_code' : 'conversation'] : [];
   let matchedType = null;
   let propertyId = tracked?.property || null;
   if (body.sent_copy || (sendingAddresses(settings).includes(from) && !arrivedFromOwn(settings, { ...body, mailbox }, from))) {

@@ -361,6 +361,8 @@ function RepliesCard({ form, set, canEdit }) {
         <Toggle label="Draft a reply to each new email" checked={form.autoDraft !== false} onChange={(autoDraft) => canEdit && set({ autoDraft })} />
         <Toggle label="Propose a maintenance project when the linked letting agent reports a repair"
           checked={!!form.proposeMaintenance} onChange={(proposeMaintenance) => canEdit && set({ proposeMaintenance })} />
+        <Toggle label="Add a reference code to emails sent from NectarOS" info="A short line such as Ref: NOS-1A2B3C4D5E at the end. A reply that includes it is always imported."
+          checked={form.replyCode !== false} onChange={(replyCode) => canEdit && set({ replyCode })} />
         <TextArea label="How replies should sound" rows={3} disabled={!canEdit} value={form.replyInstructions || ''} onChange={(replyInstructions) => set({ replyInstructions })} />
         <TextArea label="Text signature" info="Drafts end with this. An account with its own HTML signature uses that instead in the email people see." rows={2} disabled={!canEdit} value={form.signature || ''} onChange={(signature) => set({ signature })} />
         <div className="grid gap-3 sm:grid-cols-3">
