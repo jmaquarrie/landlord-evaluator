@@ -186,7 +186,7 @@ function result(key, output) {
   return Object.keys(out).length ? out : null;
 }
 // People are named by their email address in the log. An agent only needs to know a person did it.
-const who = (actor) => (/^(engine|scheduler|safety|calls|automation|system)$/.test(actor) ? actor : 'person');
+const who = (actor) => (/^(engine|scheduler|safety|calls|automation|system)$/.test(actor) ? actor : String(actor).startsWith('agent: ') ? 'outside agent' : 'person');
 
 export async function getRecipeRun(db, key, { id }) {
   need(key, 'recipes');
@@ -195,13 +195,13 @@ export async function getRecipeRun(db, key, { id }) {
   const { recipe_id: recipeId, recipe_version: version } = (await db.query('SELECT recipe_id, recipe_version FROM recipe_runs WHERE id = $1', [id])).rows[0];
   const snapshot = (await db.query('SELECT snapshot FROM recipe_versions WHERE recipe_id = $1 AND version = $2', [recipeId, version])).rows[0]?.snapshot;
   const named = stepNames(snapshot?.steps);
-  const steps = (await db.query(`SELECT step_id, item_index, status, attempt, started_at, finished_at, wake_at, defer_reason, error, output
+  const steps = (await db.query(`SELECT id, step_id, item_index, status, attempt, started_at, finished_at, wake_at, defer_reason, error, output
     FROM recipe_step_runs WHERE run_id = $1 ORDER BY created_at, item_index NULLS FIRST LIMIT 201`, [id])).rows;
   const log = (await db.query('SELECT at, actor, type, detail FROM recipe_audit_events WHERE run_id = $1 ORDER BY at DESC, id LIMIT 201', [id])).rows;
   return {
     run: shapeRun(key, row),
     steps: steps.slice(0, 200).map((s) => drop({
-      step: s.step_id, name: clean(key, named.get(s.step_id)?.name, 200), type: named.get(s.step_id)?.type, item: s.item_index, status: s.status, attempt: s.attempt > 1 ? s.attempt : null,
+      step_run_id: s.id, step: s.step_id, name: clean(key, named.get(s.step_id)?.name, 200), type: named.get(s.step_id)?.type, item: s.item_index, status: s.status, attempt: s.attempt > 1 ? s.attempt : null,
       started_at: s.started_at, finished_at: s.finished_at, next_try_at: ['pending', 'waiting'].includes(s.status) ? s.wake_at : null, held_because: s.defer_reason, error: clean(key, s.error), result: result(key, s.output),
     })),
     log: log.slice(0, 200).reverse().map((e) => drop({

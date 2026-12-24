@@ -329,6 +329,7 @@ See [Investor workspace](INVESTOR.md) for assumptions and rollout notes.
 - [ ] Import the n8n sending workflows again so HTML signatures are sent, and check one in a real inbox.
 - [x] Outside agents (MCP) can read what needs attention and recipe logs, and a key's access can be changed.
 - [x] An outside agent can add and change the kinds of record chosen for its key (`server/src/mcp/edit.js`, migration 070).
+- [x] An outside agent can build recipes, saved off and with no messages in them, and skip waiting steps (`server/src/mcp/recipes.js`, migration 074).
 - [x] Second security check: every route tried as a person with one owner's records (`server/test/securityAccess.test.js`).
 - [x] Security check of sign-in, approvals, files, webhooks and outgoing requests (`server/test/security.test.js`).
 

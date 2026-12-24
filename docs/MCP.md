@@ -1,7 +1,7 @@
 # Access for outside agents (MCP)
 
 Lets an AI agent outside your network look things up in NectarOS using the Model Context Protocol. It can
-only read, unless you choose kinds of record it may change. This is separate from the [Hermes connector](../connectors/hermes-mcp/README.md), which runs on
+only read, unless you choose kinds of record it may change or let it build recipes. This is separate from the [Hermes connector](../connectors/hermes-mcp/README.md), which runs on
 your own network with the powerful `API_TOKEN` and can propose changes. Never expose that one.
 
 ## How it is kept apart
@@ -10,8 +10,8 @@ your own network with the powerful `API_TOKEN` and can propose changes. Never ex
   API and sign-in stay on `PORT` and are not served there.
 - It accepts only keys made in **Settings › Outside agents**. Sign-ins and `API_TOKEN` don't work on it, and its keys
   don't work on the app.
-- Reading tools run in a read-only database transaction. The two tools that change records exist only on a key you
-  allowed them on, and what they can touch is listed in `server/src/mcp/edit.js`.
+- Reading tools run in a read-only database transaction. Tools that change something exist only on a key you
+  allowed them on, and what they can touch is listed in `server/src/mcp/edit.js` and `recipes.js`.
 - Shared fields are listed one by one in `server/src/mcp/data.js`. New database columns are private until added.
 
 It runs in the same process and uses the same database login as the app. A flaw in Node or a library could
@@ -55,7 +55,7 @@ Each needs the area that reads it, and only fields the key can read can be set, 
 
 It can never:
 
-- send, approve or start anything, or change recipes, settings, people's access or files
+- send, approve or start anything, or change your recipes, settings, people's access or files
 - delete or archive, drop a deal, or bring a dropped one back (a dropped deal's files are deleted after two weeks)
 - move a record to another owner, or touch owners, bank lines or FreeAgent
 - replace a phone number, email or website that is already there, or clear **do not call**. Your next message could go to someone else
@@ -67,10 +67,26 @@ switched on, or part way through, calls or texts without asking you first, agent
 Every change is in **History** as `agent: ` and the key's name, with what was there before. A key can make 200 changes a day.
 An agent can be misled by text it reads, so allow only the kinds you need.
 
+## Letting an agent build recipes
+
+Two choices on a key, both off until you tick them. Each needs **Recipe logs**.
+
+**Build recipes.** The agent can make a recipe and change ones it made. Every one is saved switched off, tagged
+**Built by an agent** in Recipes, and can't run by timer, automation or Run until you open it and save it, or switch
+it on. After that it is yours and the agent can't see or change it. It can hold waits, conditions, approvals, AI
+decisions, contact searches, tentative calendar entries, notices to you and notes. It can't hold an email, text or
+call: the agent is told to put suggested wording in a notice, and you can add the sending step yourself.
+
+**Skip recipe steps.** The agent can skip a waiting step of a run it can see, and the run moves on to the next step.
+It can't skip an approval, a message or call already handed over, or any step where an email, text or call would then
+follow without asking you first. It can't start, resume, retry or cancel a run.
+
+Both count towards the 200 changes a day.
+
 ## Tools
 
 `about` (what the key covers), `list_records` and `get_record`. With Money, `profit_and_loss`. With Needs your attention,
-`needs_attention`. With Recipe logs, `list_recipe_runs` and `get_recipe_run`. With kinds of record it may change, `add_record` and `change_record`. None of them can approve, start or stop anything. Up to 50 records at a
+`needs_attention`. With Recipe logs, `list_recipe_runs` and `get_recipe_run`. With kinds of record it may change, `add_record` and `change_record`. With Build recipes, `list_built_recipes` and `save_recipe`. With Skip recipe steps, `skip_recipe_step`. None of them can approve or start anything. Up to 50 records at a
 time and 60 requests a minute for each key. Every request is in **History › Logs** for 24 hours, and each key shows
 when it was last used.
 

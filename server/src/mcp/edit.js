@@ -3,7 +3,7 @@
 // - Every field is listed by name, and a key must also be able to read a field to change it.
 // - It can't delete, archive, approve, send, or start anything, or move a record to another owner.
 // - Records a recipe uses to contact people stay locked while any recipe calls or texts without asking first.
-// - Bank and FreeAgent money, owners, users, settings and recipes are not here and can't be allowed.
+// - Bank and FreeAgent money, owners, users and settings are not here and can't be allowed. Recipes are in recipes.js.
 import { dealStages } from '../../../src/lib/defaults.js';
 import { isLossStage } from '../../../src/lib/dealRetention.js';
 import { newDeal } from '../../../src/lib/newDeal.js';
@@ -110,6 +110,11 @@ async function dealStage(tx, stage, before) {
   if (!stages.includes(stage)) throw badRequest(`stage: use one of ${stages.join(', ')}.`);
 }
 
+export async function checkChangesLeft(tx, actor) {
+  const { n } = (await tx.query("SELECT count(*)::int AS n FROM audit_log WHERE actor = $1 AND at > now() - interval '1 day'", [actor])).rows[0];
+  if (n >= MAX_CHANGES_A_DAY) throw new HttpError(429, `This key has made ${MAX_CHANGES_A_DAY} changes in a day. Try again tomorrow.`);
+}
+
 export async function saveRecord(tx, key, { type, id, fields }) {
   const adding = id === undefined;
   const e = EDITS[type];
@@ -126,8 +131,7 @@ export async function saveRecord(tx, key, { type, id, fields }) {
     if ((adding || name in values) && (values[name] ?? '') === '') throw badRequest(`${name} is needed.`);
   }
   const access = { ...accessOfKey(key), write: new Set(key.entity_ids) };
-  const { n } = (await tx.query("SELECT count(*)::int AS n FROM audit_log WHERE actor = $1 AND at > now() - interval '1 day'", [access.actor])).rows[0];
-  if (n >= MAX_CHANGES_A_DAY) throw new HttpError(429, `This key has made ${MAX_CHANGES_A_DAY} changes in a day. Try again tomorrow.`);
+  await checkChangesLeft(tx, access.actor);
   if (e.reaches) {
     const r = await recipeThatContacts(tx);
     if (r) throw forbidden(`${e.label} can't be changed from outside while the recipe "${r.name}" calls or texts people without asking first. The owner can add an approval step to it.`);

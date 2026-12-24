@@ -5,6 +5,10 @@ import { audit } from '../domain/audit.js';
 import { badRequest, notFound } from '../domain/errors.js';
 import { newId } from '../domain/ids.js';
 import { EDIT_LIST } from './edit.js';
+import { RECIPE_RIGHTS } from './recipes.js';
+
+/** Everything a key can be allowed to do beyond reading: records it can change, and recipes. */
+export const RIGHTS = [...EDIT_LIST, ...RECIPE_RIGHTS];
 
 export const MAX_DAYS = 365;
 export const AREAS = [
@@ -37,7 +41,7 @@ const readAreas = (body) => {
 };
 const readEdits = (body, areas) => {
   const edits = [...new Set(Array.isArray(body.edits) ? body.edits : [])];
-  if (edits.some((t) => !EDIT_LIST.some((e) => e.id === t && areas.includes(e.area)))) throw badRequest('An agent can only change what it can read.');
+  if (edits.some((t) => !RIGHTS.some((e) => e.id === t && areas.includes(e.area)))) throw badRequest('An agent can only change what it can read.');
   return edits;
 };
 async function readEntities(db, body) {

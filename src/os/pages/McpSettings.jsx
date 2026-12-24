@@ -24,7 +24,7 @@ export default function McpSettings() {
   };
   const data = list.data;
   return (
-    <Card title="Outside agents" info="Lets AI agents outside NectarOS look things up. They see only what their key allows, and change only the kinds of record you choose. They can never send anything, approve or delete. Every request is listed in History › Logs."
+    <Card title="Outside agents" info="Lets AI agents outside NectarOS look things up. They see only what their key allows, and change only the kinds of record you choose. They can never send anything, approve, delete or start a recipe. Every request is listed in History › Logs."
       actions={data && <Button variant="primary" onClick={() => setAdding(true)}>New key</Button>}>
       <ErrorNotice error={error || list.error} />
       {!data ? !list.error && <Loading /> : (
@@ -41,7 +41,7 @@ export default function McpSettings() {
                     <div className="min-w-0 flex-1 basis-60">
                       <div className="flex flex-wrap items-center gap-2 text-sm font-medium">{k.name}<Tag tone={tone}>{label}</Tag></div>
                       <div className="text-xs text-muted">{k.areas.map((a) => data.areas.find((x) => x.id === a)?.label || a).join(', ')} · {k.entity_ids.map((id) => session.entityById[id]?.name || 'removed owner').join(', ')}</div>
-                      <div className="text-xs text-muted">{k.edits.length ? `Can change ${k.edits.map((t) => data.edits.find((x) => x.id === t)?.label.toLowerCase() || t).join(', ')}` : 'Read only'}</div>
+                      <div className="text-xs text-muted">{allowed(k.edits, data.edits)}</div>
                       <div className="text-xs text-muted">Ends in {k.hint} · {label === 'Expired' ? 'Ran out' : 'Runs out'} {day(k.expires_at)} · {k.last_used_at ? `Last used ${day(k.last_used_at)}, ${k.uses} ${k.uses === 1 ? 'request' : 'requests'}` : 'Never used'}</div>
                     </div>
                     {label === 'Working' && <div className="flex gap-2"><Button size="sm" onClick={() => setChanging(k)}>Change access</Button><Button size="sm" onClick={() => cancel(k)}>Cancel key</Button></div>}
@@ -57,6 +57,11 @@ export default function McpSettings() {
   );
 }
 
+const allowed = (ids, rights) => {
+  const names = (does) => rights.filter((r) => ids.includes(r.id) && Boolean(r.does) === does).map((r) => r.label.toLowerCase()).join(', ');
+  return [names(false) && `Can change ${names(false)}`, names(true) && `Can ${names(true)}`].filter(Boolean).join(' · ') || 'Read only';
+};
+
 /** Makes a key, or changes what `existing` can read and change. */
 function KeyForm({ areas, editable, existing, onClose }) {
   const { entities } = useSession();
@@ -68,8 +73,10 @@ function KeyForm({ areas, editable, existing, onClose }) {
   const set = (patch) => setForm((f) => ({ ...f, ...patch }));
   const flip = (field, id, on) => set({ [field]: on ? [...form[field], id] : form[field].filter((x) => x !== id) });
   // Only what it can read can be changed, so turning an area off takes its records away here too.
-  const offered = editable.filter((e) => form.areas.includes(e.area));
-  const edits = offered.map((e) => e.id).filter((t) => form.edits.includes(t));
+  const allowable = editable.filter((e) => form.areas.includes(e.area));
+  const offered = allowable.filter((e) => !e.does);
+  const recipeRights = allowable.filter((e) => e.does);
+  const edits = allowable.map((e) => e.id).filter((t) => form.edits.includes(t));
   const save = async () => {
     setError(null);
     setBusy(true);
@@ -114,13 +121,22 @@ function KeyForm({ areas, editable, existing, onClose }) {
         {offered.length > 0 && (
           <div className="space-y-2">
             <div className="text-xs font-medium text-muted">What it can add and change</div>
-            <p className="text-xs text-muted">All off means read only. It can’t delete, send, approve or start anything, move a record to another owner, or replace a phone number or email address that is already there. Each change is in History. More kinds appear as you turn on areas above.</p>
+            <p className="text-xs text-muted">All off means read only. It can’t delete, send or approve anything, move a record to another owner, or replace a phone number or email address that is already there. Each change is in History. More kinds appear as you turn on areas above.</p>
             <div className="grid gap-x-4 gap-y-2 sm:grid-cols-2">
               {offered.map((e) => <Toggle key={e.id} label={e.label} checked={edits.includes(e.id)} onChange={(on) => flip('edits', e.id, on)} />)}
             </div>
-            {edits.length > 0 && <Notice tone="warning">An agent can be misled by text it reads, such as an email or listing. Allow only what you need, and check History now and then.</Notice>}
           </div>
         )}
+        {recipeRights.length > 0 && (
+          <div className="space-y-2">
+            <div className="text-xs font-medium text-muted">What it can do with recipes</div>
+            <p className="text-xs text-muted">It can never start a recipe or answer an approval.</p>
+            <div className="grid gap-x-4 gap-y-2 sm:grid-cols-2">
+              {recipeRights.map((e) => <Toggle key={e.id} label={e.label} hint={e.hint} checked={edits.includes(e.id)} onChange={(on) => flip('edits', e.id, on)} />)}
+            </div>
+          </div>
+        )}
+        {edits.length > 0 && <Notice tone="warning">An agent can be misled by text it reads, such as an email or listing. Allow only what you need, and check History now and then.</Notice>}
         <TextInput label="Your password" type="password" autoComplete="current-password" value={form.password} onChange={(password) => set({ password })} />
       </div>
     </Modal>

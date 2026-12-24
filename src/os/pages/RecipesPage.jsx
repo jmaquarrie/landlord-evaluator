@@ -3688,6 +3688,7 @@ function RecipeListCard({ r, busy, onEdit, onToggle, onRun, onDuplicate, onDelet
             </a>
             <Tag>v{r.version}</Tag>
             {r.is_example && <Tag tone="accent">Sample</Tag>}
+            {r.agent_key_id && <Tag tone="warning">Built by an agent · check it</Tag>}
             {r.attached_record_type && <Tag tone="info">Linked: {r.attached_record_type}</Tag>}
             {r.last_run?.status && (
               <Tag tone={RUN_STATUS_TONES[r.last_run.status] || 'neutral'}>
