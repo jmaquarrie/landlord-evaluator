@@ -473,26 +473,81 @@ describe('regular searches and recoverable failures', () => {
     await remote.close();
   });
 
-  it('stops a run that asks for approval without granting it or resubmitting', async () => {
-    const job = await save({ name: 'Read-only' });
-    const endpoints = [];
-    const remote = researchWorker(db, {
-      env,
-      fetchImpl: async (url, opts) => {
-        if (url.includes('postcodes.io')) return model(url, opts);
-        endpoints.push(url.split('/v1/')[1]);
-        if (url.endsWith('/capabilities'))
-          return Response.json({ features: { run_submission: true, run_status: true, run_stop: true } });
-        if (url.endsWith('/runs')) return Response.json({ run_id: 'run_control' });
-        return Response.json({ status: 'running', pending_controls: [{ id: 'secret' }] });
-      },
-    });
+  // A Hermes that waits for permission until it is told no, then ends the run as given.
+  const asking = (seen, { wait, end, events, approval = () => Response.json({ resolved: 1 }) }) => {
+    let declined = false;
+    return async (url, opts) => {
+      if (url.includes('postcodes.io')) return model(url, opts);
+      const at = url.split('/v1/')[1];
+      seen.push(at + (at.endsWith('/approval') ? ' ' + opts.body : ''));
+      if (at === 'capabilities')
+        return Response.json({ features: { run_submission: true, run_status: true, run_stop: true } });
+      if (at === 'runs') return Response.json({ run_id: 'run_control' });
+      if (at.endsWith('/events'))
+        return events ? new Response(events.map((e) => 'data: ' + JSON.stringify(e) + '\n\n').join('')) : new Response(null, { status: 404 });
+      if (at.endsWith('/approval')) {
+        const res = approval();
+        declined = res.ok;
+        return res;
+      }
+      if (at.endsWith('/stop')) return Response.json({});
+      return Response.json(declined && end ? end : wait);
+    };
+  };
+  const site = async (name, fetchImpl) => {
+    const job = await save({ name });
+    const remote = researchWorker(db, { env, fetchImpl });
     await remote.start(job.id);
     await remote.drain();
     await remote.close();
-    expect(endpoints).toEqual(['capabilities', 'runs', 'runs/run_control', 'runs/run_control/stop']);
-    expect((await current(job)).runs[0].report.sites[0].error).toContain('Nothing was approved');
+    return (await current(job)).runs[0];
+  };
+
+  it('declines a permission request, never grants it, and finishes with the web tools', async () => {
+    const seen = [];
+    const last = await site('Read-only', asking(seen, {
+      wait: { status: 'waiting_for_approval' },
+      end: { status: 'completed', output: JSON.stringify(results([])) },
+    }));
+    expect(last.status).toBe('complete');
+    expect(last.report.sites[0]).toMatchObject({ declined: 1 });
+    expect(last.report.sites[0].error).toBeUndefined();
+    expect(seen.filter((x) => x.includes('/approval'))).toEqual(['runs/run_control/approval {"choice":"deny","all":true}']);
+    expect(seen).not.toContain('runs/run_control/stop');
   });
+
+  it('answers the exact request on newer gateways and says what was asked when the site still fails', async () => {
+    const seen = [];
+    const last = await site('Newer gateway', asking(seen, {
+      wait: { status: 'running', pending_controls: [{ request_id: 'p1', execution_generation: 3, tool: 'execute_code' }] },
+      end: { status: 'completed', output: 'I was blocked and am waiting for you.' },
+    }));
+    expect(seen).toContain('runs/run_control/approval {"choice":"deny","request_id":"p1","execution_generation":3}');
+    expect(last.report.sites[0].error).toContain('unreadable answer');
+    expect(last.report.sites[0].error).toContain('asked for permission once (execute_code) and was told no');
+    expect(last.report.sites[0].diagnostic.status).toBeNull();
+  });
+
+  it('reads what was asked from the event stream, and stops the run when it cannot decline', async () => {
+    const seen = [];
+    const last = await site('Cannot decline', asking(seen, {
+      wait: { status: 'waiting_for_approval' },
+      events: [{ event: 'tool.started', tool: 'terminal' }, { event: 'approval.request', pattern_key: 'execute_code', description: 'script execution' }],
+      approval: () => new Response(null, { status: 404 }),
+    }));
+    expect(last.report.sites[0].error).toContain('Hermes needs manual input (execute_code: script execution)');
+    expect(last.report.sites[0].error).toContain('Nothing was approved');
+    expect(seen.at(-1)).toBe('runs/run_control/stop');
+  });
+
+  it('gives up after five requests and shows why a run failed', async () => {
+    const seen = [];
+    const stuck = await site('Keeps asking', asking(seen, { wait: { status: 'waiting_for_approval' } }));
+    expect(seen.filter((x) => x.includes('/approval'))).toHaveLength(5);
+    expect(stuck.report.sites[0].error).toContain('asked for permission 5 times');
+    const failed = await site('Fails', asking([], { wait: { status: 'failed', error: 'No credentials for model.' } }));
+    expect(failed.report.sites[0].error).toContain('Hermes reported “failed”: No credentials for model. Check the gateway run run_control');
+  }, 30000);
   it('recovers interrupted work after a restart and applies the model budget to research', async () => {
     const j = await save({ name: 'Recovery' });
     await db.query(
