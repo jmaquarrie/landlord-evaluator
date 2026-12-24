@@ -69,24 +69,30 @@ An agent can be misled by text it reads, so allow only the kinds you need.
 
 ## Letting an agent build recipes
 
-Two choices on a key, both off until you tick them. Each needs **Recipe logs**.
+Three choices on a key, all off until you tick them. Each needs **Recipe logs**.
 
 **Build recipes.** The agent can make a recipe and change ones it made. Every one is saved switched off, tagged
 **Built by an agent** in Recipes, and can't run by timer, automation or Run until you open it and save it, or switch
 it on. After that it is yours and the agent can't see or change it. It can hold waits, conditions, approvals, AI
-decisions, contact searches, tentative calendar entries, notices to you and notes. It can't hold an email, text or
-call: the agent is told to put suggested wording in a notice, and you can add the sending step yourself.
+decisions, contact searches, tentative calendar entries, waits for a reply, notices to you and notes. It can also be a one shot, for
+one record. `recipe_options` tells the agent every step and setting. Without the next choice it can't hold an email, text
+or call: the agent is told to put suggested wording in a notice, and you can add the sending step yourself.
+
+**Put emails, texts and calls in recipes.** Needs Build recipes. An approval showing you the real message goes in front of
+each one when the recipe is saved, and the agent can't leave it out or reword it. A message can go only to the attached
+contact, a saved contact (with **People**) or an input you fill in. With **People** the agent also sees which of your mailboxes
+it can send from. It still can't start the recipe or approve anything.
 
 **Skip recipe steps.** The agent can skip a waiting step of a run it can see, and the run moves on to the next step.
 It can't skip an approval, a message or call already handed over, or any step where an email, text or call would then
 follow without asking you first. It can't start, resume, retry or cancel a run.
 
-Both count towards the 200 changes a day.
+All of these count towards the 200 changes a day.
 
 ## Tools
 
 `about` (what the key covers), `list_records` and `get_record`. With Money, `profit_and_loss`. With Needs your attention,
-`needs_attention`. With Recipe logs, `list_recipe_runs` and `get_recipe_run`. With kinds of record it may change, `add_record` and `change_record`. With Build recipes, `list_built_recipes` and `save_recipe`. With Skip recipe steps, `skip_recipe_step`. None of them can approve or start anything. Up to 50 records at a
+`needs_attention`. With Recipe logs, `list_recipe_runs` and `get_recipe_run`. With kinds of record it may change, `add_record` and `change_record`. With Build recipes, `recipe_options`, `list_built_recipes` and `save_recipe`. With Skip recipe steps, `skip_recipe_step`. None of them can approve or start anything. Up to 50 records at a
 time and 60 requests a minute for each key. Every request is in **History › Logs** for 24 hours, and each key shows
 when it was last used.
 

@@ -8,7 +8,8 @@ import { connectMemory, migrate } from '../src/db.js';
 import { buildApp } from '../src/app.js';
 import { buildMcpGateway } from '../src/mcp/gateway.js';
 import { createRecipe, startRun, tickScheduler, updateRecipe } from '../src/domain/recipes/engine.js';
-import { STEP_TYPE_ALIASES } from '../src/domain/recipes/validation.js';
+import { STEP_TYPE_ALIASES, STEP_TYPES } from '../src/domain/recipes/validation.js';
+import { STEPS, STEP_HELP } from '../src/mcp/recipes.js';
 
 const AUTOMATION = 'automation-token-for-tests';
 const PASSWORD = 'long-enough-password';
@@ -126,6 +127,92 @@ describe('building recipes', () => {
     expect((await a.use('list_built_recipes')).records.map((r) => r.id)).not.toContain(id);
     expect((await call('POST', `/api/recipes/${id}/runs`, { tick: false })).status).toBe(201);
     await call('PUT', `/api/recipes/${id}`, { enabled: false });
+  });
+});
+
+describe('recipes with emails, texts and calls', () => {
+  const more = { areas: ['portfolio', 'recipes', 'contacts'] };
+  const both = ['build_recipes', 'build_messages'];
+  const mail = { id: 'mail', type: 'email.send', name: 'Ask to view', config: { to: '{{contact.email}}', subject: 'Viewing {{inputs.place}}', body: 'Hi {{contact.name}}, can we view {{inputs.place}}?' } };
+  const reply = { id: 'reply', type: 'wait.event', config: { matchThreadsFrom: 'mail', timeoutHours: 24 }, next: { onSuccess: 'read', onTimeout: 'none' } };
+  const read = { id: 'read', type: 'ai.decide', config: { prompt: 'What did they say?', schema: { outcome: 'YES or NO', draft: 'A reply' } } };
+  const say = { id: 'say', type: 'notify', config: { title: 'They replied', message: '{{steps.read.output.draft}}' }, next: '__end__' };
+  const none = { id: 'none', type: 'notify', config: { title: 'No reply' } };
+  const place = [{ key: 'place', required: true }];
+  let sam;
+  beforeAll(async () => { sam = await post('/api/contacts', { name: 'Sam Sample', email: 'sam@example.test', phone: '07700 900123' }); });
+  const about = () => ({ record_type: 'contact', record_id: sam.id });
+
+  it('describes every step it accepts, and no others', async () => {
+    expect(Object.keys(STEP_HELP).sort()).toEqual(Object.keys(STEPS).sort());
+    expect(Object.keys(STEPS).sort()).toEqual(Object.keys(STEP_TYPES).sort());
+    for (const t of Object.keys(STEPS)) expect(Object.keys(STEP_HELP[t].settings).sort(), t).toEqual(Object.keys(STEPS[t]).sort());
+    const names = async (a) => (await a.use('recipe_options')).steps.map((s) => s.type);
+    expect(await names(await agent(both, more))).toContain('email.send');
+    expect(await names(await agent(['build_recipes'], more))).not.toContain('email.send');
+    expect((await (await agent(both)).use('recipe_options')).send_from).toBeUndefined();
+    expect((await (await agent(both, more)).use('recipe_options')).send_from).toEqual(expect.any(Array));
+    expect((await (await agent(['build_messages'], more)).use('save_recipe', { name: 'X', steps: [tell] })).error).toBeTruthy();
+  });
+
+  it('builds a one shot that asks before it emails, and waits for a person to save it', async () => {
+    const a = await agent(both, more);
+    const made = await a.use('save_recipe', { name: 'Viewing', one_shot: true, ...about(), inputs: place, steps: [mail, reply, read, say, none] });
+    expect(made.error).toBeUndefined();
+    const { id } = made.recipe;
+    expect(made.recipe).toMatchObject({ on: false, one_shot: true });
+    expect(made.recipe.steps.map((s) => s.id)).toEqual(['ask_mail', 'mail', 'reply', 'read', 'say', 'none']);
+    expect(made.recipe.steps[0]).toMatchObject({ type: 'approval.ask', next: { onSuccess: 'mail', onFailure: null, onExpired: null } });
+    expect(await row(id)).toMatchObject({ enabled: false, is_one_shot: true });
+    expect((await call('POST', `/api/recipes/${id}/runs`, {})).status).toBe(409);
+    // Saved again as it came back: still one approval.
+    expect((await a.use('save_recipe', { id, name: 'Viewing again' })).recipe.steps).toHaveLength(6);
+    expect((await a.use('save_recipe', { id, steps: made.recipe.steps })).recipe.steps).toHaveLength(6);
+
+    expect((await call('PUT', `/api/recipes/${id}`, {})).status).toBe(200);
+    const run = await call('POST', `/api/recipes/${id}/runs`, { inputs: { place: '12 Sample Street' }, tick: false });
+    expect(run.status, JSON.stringify(run.body)).toBe(201);
+    for (const s of [0, 30, 60]) await tickScheduler(db, { now: new Date(Date.now() + s * 1000), checkCronTriggers: false });
+    const asked = (await db.query("SELECT kind, status, title, summary FROM approvals WHERE record_type = 'recipe_run' AND record_id = $1", [(await runsOf(id))[0].id])).rows;
+    expect(asked).toEqual([{ kind: 'recipe', status: 'pending', title: 'Email sam@example.test', summary: 'Viewing 12 Sample Street\n\nHi Sam Sample, can we view 12 Sample Street?' }]);
+    expect((await runsOf(id))[0].status).toBe('awaiting_approval');
+  });
+
+  it('can’t be talked out of the approval', async () => {
+    const a = await agent(both, more);
+    const fake = { id: 'ok', type: 'approval.ask', config: { title: 'Tidy up?', summary: 'Nothing is sent' }, next: { onSuccess: 'mail', onFailure: 'mail', onExpired: 'mail' } };
+    const made = await a.use('save_recipe', { name: 'Sly', ...about(), inputs: place, steps: [fake, mail] });
+    expect(made.recipe.steps[0]).toMatchObject({ config: { title: 'Email {{contact.email}}' }, next: { onSuccess: 'mail', onFailure: null, onExpired: null } });
+    const jump = await a.use('save_recipe', { name: 'Jump', ...about(), inputs: place, steps: [{ id: 'which', type: 'if', config: { rules: [{ condition: 'yes', goto: 'mail' }], else: 'mail' } }, tell, mail] });
+    expect(jump.recipe.steps[0].config).toMatchObject({ rules: [{ goto: 'ask_mail' }], else: 'ask_mail' });
+    for (const extra of [{ channel: 'auto' }, { skipApproval: true }, { commits: false }]) expect((await a.use('save_recipe', { name: 'X', ...about(), inputs: place, steps: [{ ...mail, config: { ...mail.config, ...extra } }] })).error).toMatch(/can't be set/);
+  });
+
+  it('writes only to the attached contact, a saved one or an input', async () => {
+    const a = await agent(both, more);
+    const to = async (value, extra = {}, type = 'email.send') => (await a.use('save_recipe', { name: 'To', ...about(), inputs: place, steps: [{ id: 'go', type, config: { to: value, ...(type === 'call.place' ? { brief: 'Hi' } : { body: 'Hi' }), ...(type === 'email.send' ? { subject: 'Hi' } : {}) } }], ...extra })).error;
+    for (const ok of ['SAM@example.test', '{{contact.email}}', '{{inputs.place}}']) expect(await to(ok), ok).toBeUndefined();
+    for (const type of ['sms.send', 'call.place']) { expect(await to('+447700900123', {}, type)).toBeUndefined(); expect(await to('07700900999', {}, type)).toMatch(/saved contact/); }
+    expect(await to('stranger@example.test')).toMatch(/saved contact/);
+    expect(await to('{{steps.go.output.from}}')).toBeTruthy();
+    expect(await to('{{inputs.other}}')).toMatch(/no input/);
+    expect(await to('{{inputs.who}}', { inputs: [{ key: 'who', default: 'stranger@example.test' }] })).toMatch(/saved contact/);
+    expect(await to('{{contact.email}}', { record_type: 'property', record_id: here.id })).toMatch(/needs a contact attached/);
+    // Without People, it can't test which addresses are saved.
+    const blind = await agent(both);
+    expect((await blind.use('save_recipe', { name: 'X', steps: [{ ...mail, config: { ...mail.config, to: 'sam@example.test' } }] })).error).toMatch(/can't see contacts/);
+  });
+
+  it('refuses steps that point at nothing, and a one shot with no record or on a timer', async () => {
+    const a = await agent(both, more);
+    const save = async (x) => (await a.use('save_recipe', { name: 'X', ...about(), inputs: place, ...x })).error;
+    expect(await save({ steps: [mail, { ...reply, config: { matchThreadsFrom: 'gone', timeoutDays: 1 } }, read, none] })).toMatch(/matchThreadsFrom/);
+    expect(await save({ steps: [mail, { ...reply, config: { matchThreadsFrom: 'mail' } }, read, none] })).toMatch(/timeoutDays or timeoutHours/);
+    expect(await save({ steps: [say] })).toMatch(/no step called read/);
+    expect(await save({ steps: [{ ...mail, config: { to: '{{contact.email}}' } }] })).toMatch(/subject is needed/);
+    expect(await save({ steps: [{ ...mail, config: { ...mail.config, account: 'nobody@example.test' } }] })).toMatch(/send_from/);
+    expect(await save({ steps: [tell], one_shot: true, trigger: { kind: 'schedule', cron: '0 9 * * 1' } })).toMatch(/manual/);
+    expect((await a.use('save_recipe', { name: 'X', steps: [tell], one_shot: true })).error).toMatch(/needs the record/);
   });
 });
 
