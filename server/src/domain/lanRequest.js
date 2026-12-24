@@ -37,3 +37,18 @@ export function lanRequest(targetUrl, method, headers, bodyBuf) {
     req.end();
   });
 }
+
+/**
+ * Posts JSON to a webhook, usually n8n's. n8n at home has its own certificate, which plain fetch refuses.
+ * A redirect counts as a failure: it means a sign-in page, not the workflow.
+ */
+export async function postWebhook(url, body, { fetchImpl = fetch, headers = {} } = {}) {
+  const sent = { 'content-type': 'application/json', ...headers };
+  if (fetchImpl !== fetch || url.protocol !== 'https:' || !isLocalOrPrivateHost(url.hostname)) {
+    return fetchImpl(url.href, { method: 'POST', headers: sent, body, signal: AbortSignal.timeout(15000), redirect: 'error' });
+  }
+  const bytes = Buffer.from(body);
+  const { status } = await lanRequest(url, 'POST', { ...sent, 'content-length': bytes.length }, bytes);
+  if (status >= 300 && status < 400) throw new Error('it sent NectarOS to another page');
+  return { status, ok: status >= 200 && status < 300 };
+}

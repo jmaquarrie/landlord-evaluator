@@ -6,6 +6,7 @@ import { latestSettings, setting } from './settings.js';
 import { audit } from './audit.js';
 import { badRequest, HttpError } from './errors.js';
 import { askForGoogle } from './googleCalendars.js';
+import { postWebhook } from './lanRequest.js';
 import { newId } from './ids.js';
 
 const KEY = 'calendar_token';
@@ -253,13 +254,7 @@ export async function pushCalendarSync(db, { webhookUrl = null, baseUrl = '', da
   const payload = await calendarSyncPayload(db, { baseUrl, days });
   let res;
   try {
-    res = await fetchImpl(parsed.href, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-nectaros-actor': actor },
-      body: JSON.stringify({ event: 'calendar.sync', ...payload }),
-      signal: AbortSignal.timeout(15000),
-      redirect: 'error',
-    });
+    res = await postWebhook(parsed, JSON.stringify({ event: 'calendar.sync', ...payload }), { fetchImpl, headers: { 'x-nectaros-actor': actor } });
   } catch (err) {
     throw new HttpError(502, `Could not reach calendar webhook: ${err.message}`);
   }

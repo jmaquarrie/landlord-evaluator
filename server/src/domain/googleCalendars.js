@@ -9,8 +9,11 @@
 import { audit } from './audit.js';
 import { badRequest, HttpError } from './errors.js';
 import { newId } from './ids.js';
+import { postWebhook } from './lanRequest.js';
+import { machineUrl, publicUrl } from './publicUrl.js';
 import { removedAmong } from './removedImports.js';
 import { setting } from './settings.js';
+import { DEFAULT_WORKFLOW_URL, workflowUrl } from '../../../src/lib/workflowUrl.js';
 
 const STATE = 'google_calendars';
 const DAY = 86400000;
@@ -154,7 +157,27 @@ export async function googleCalendars(db) {
   const accounts = Object.entries(state.accounts).map(([account, a]) => ({ account, seen_at: a.seen_at }));
   const calendars = [...new Map(Object.values(state.accounts).flatMap((a) => a.calendars).map((c) => [c.id, c])).values()]
     .map((c) => ({ ...c, on: !!wanted(cfg, c), entity_id: entityFor(cfg, c.id), last: state.runs[c.id] || null }));
-  return { accounts, calendars, entities: entities.map((e) => ({ ...e, calendar: cfg.entities?.[e.id] || null })), webhookUrl: cfg.webhookUrl || '' };
+  return { accounts, calendars, entities: entities.map((e) => ({ ...e, calendar: cfg.entities?.[e.id] || null })), webhookUrl: cfg.webhookUrl || '', suggestedUrl: await n8nCalendarAddress(db) };
+}
+
+/** A failed connection in words that say what to change. */
+function whyNot(e, url) {
+  const code = e?.cause?.code || e?.code || '';
+  const text = `${e?.message || ''} ${e?.cause?.message || ''}`;
+  if (/redirect|another page/i.test(text)) return 'it sent NectarOS to another page, such as a sign-in page. Use the address n8n has on your home network.';
+  if (/^(ECONNREFUSED|EHOSTUNREACH|ENETUNREACH)$/.test(code)) return 'nothing answers there. Check that n8n is running, and the number and port.';
+  if (/^(ENOTFOUND|EAI_AGAIN)$/.test(code)) return 'that name was not found. Use its number, such as 192.168.1.20.';
+  if (code === 'EPROTO' || /wrong version number/i.test(text)) return 'it does not use https. Start the address with http://.';
+  if (url.protocol === 'http:' && /^(ECONNRESET|UND_ERR_SOCKET)$/.test(code)) return 'it closed the connection, which n8n does when it uses https. Start the address with https://.';
+  if (/CERT|SELF_SIGNED|ERR_TLS/.test(code)) return 'its certificate is not trusted.';
+  if (/time(d )?out|abort/i.test(text)) return 'it took too long to answer.';
+  return 'check the address in Calendar sync.';
+}
+
+/** The import workflow's Sync now address on the n8n in Settings > Workflows. */
+async function n8nCalendarAddress(db, given = null) {
+  const editor = workflowUrl((await setting(db, 'workflows'))?.url) || DEFAULT_WORKFLOW_URL;
+  return new URL(given ? given.pathname : '/webhook/nectaros/google-calendar-import', editor).href;
 }
 
 /** Asks n8n to read Google now, if its address is set. It reads by itself every few minutes anyway. */
@@ -163,12 +186,17 @@ export async function askForGoogle(db, { fetchImpl = fetch } = {}) {
   const inUse = Object.keys(state.accounts).length > 0;
   const url = URL.canParse(cfg.webhookUrl || '') ? new URL(cfg.webhookUrl) : null;
   if (!url || !['http:', 'https:'].includes(url.protocol)) return { inUse, asked: false };
+  // n8n shows its webhooks at whatever WEBHOOK_URL says, so with that set to this app's domain the address leads back here.
+  if ([publicUrl(db), machineUrl(db)].some((own) => URL.canParse(own) && new URL(own).origin === url.origin)) {
+    throw badRequest(`The Sync now address leads to NectarOS, not n8n. In Calendar sync, change it to ${await n8nCalendarAddress(db, url)}`);
+  }
   let res;
   try {
-    res = await fetchImpl(url.href, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}', signal: AbortSignal.timeout(15000), redirect: 'error' });
-  } catch {
-    throw new HttpError(502, 'NectarOS could not reach n8n. Check the address in Calendar sync.');
+    res = await postWebhook(url, '{}', { fetchImpl });
+  } catch (e) {
+    throw new HttpError(502, `NectarOS could not reach n8n at ${url.origin}: ${whyNot(e, url)}`);
   }
-  if (!res.ok) throw new HttpError(502, `n8n answered ${res.status}. Check that the Google calendar workflow is switched on.`);
+  if (res.status === 404) throw new HttpError(502, `n8n answered at ${url.origin}, but the Google calendar workflow is not switched on there. Switch it on in n8n, and use its Production URL, not its Test URL.`);
+  if (!res.ok) throw new HttpError(502, `n8n answered ${res.status}. Open the Google calendar workflow in n8n and look at its last run.${url.protocol === 'http:' ? ' If you open n8n with https, use https here too.' : ''}`);
   return { inUse, asked: true };
 }
