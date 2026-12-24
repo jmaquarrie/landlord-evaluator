@@ -372,7 +372,7 @@ describe('analyseDeal direct mortgage mode', () => {
       const a = analyseDeal({ ...base, purchaseMode: 'remortgage', monthsToRefi: 6, earlyRepaymentPct: 0.03 }, own, box);
       expect(a.brr.purchaseMode).toBe('remortgage');
       expect(a.maxOffer).toBe(max('remortgage', 6, { earlyRepaymentPct: 0.03 }));
-      expect(analyseDeal({ ...base, purchaseMode: 'remortgage', monthsToRefi: 0 }, own, box).brr.months).toBe(6);
+      expect(analyseDeal({ ...base, purchaseMode: 'remortgage', monthsToRefi: 0 }, own, box).brr.months).toBe(24);
       expect(analyseDeal({ ...base, purchaseMode: 'mortgage' }, own, box).maxOffer).toBeNull();
       expect(stressTests({ ...base, purchaseMode: 'remortgage', monthsToRefi: 6 }, own, 10000).map((s) => s.id)).toContain('time');
     });

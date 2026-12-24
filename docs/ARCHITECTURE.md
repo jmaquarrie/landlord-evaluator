@@ -478,7 +478,7 @@ Routes are listed at the top of `routes/rentalLaw.js`. Members see and change on
 
 `domain/brief.js` takes everything that needs attention (`attention.js`, urgent calls, the best gain from `advice.js`, details not recorded),
 gives each a score from `daily_brief.points` and returns the top few. Certificates at one property are one item. At most two of a kind show while
-something else is waiting, except legal ones. `brief_feedback` holds each person's “Not now” and “Not useful”, with the date it ends.
+something else is waiting, except legal ones. `brief_feedback` holds each person's reminder dates, “Ignore” and “Not useful”. An ignored item keeps what it was made of in `parts`, and shows again when it has a part that isn't there.
 
 `domain/push.js` sends to `push_devices`. `runAlerts()` runs every minute (`ALERT_WORKER=off` stops it): the brief from `briefAt` for four hours,
 then urgent things and decisions outside quiet hours, all in UK time. `push_sent` records each thing before it is sent, so two servers or a restart

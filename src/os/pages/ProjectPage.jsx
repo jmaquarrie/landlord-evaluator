@@ -1,3 +1,4 @@
+import { BlockedBy, offerMove } from '../components/TaskChain.jsx';
 import SourceEmails from '../components/SourceEmails.jsx';
 import EventLink from '../components/EventLink.jsx';
 import RecordRecipe from '../components/RecordRecipe.jsx';
@@ -170,6 +171,8 @@ function Project({ id }) {
     if (session.isOwner && p.deal_id && saved.done_at && ['completion','refi-complete','refi'].includes(saved.data?.key))
       syncNow().catch(() => {});
     replaceTask(saved);
+    // Not awaited: the task's own popup closes first, then the question shows.
+    if (task.id) offerMove(task, saved, list, replaceTask).catch(setError);
     return saved;
   };
 
@@ -436,6 +439,7 @@ function Project({ id }) {
                           </label>
                           <button type="button" onClick={() => setEditingTask(t)} className="min-w-0 flex-1 py-0.5 text-left">
                             <div className={cx('truncate text-sm font-medium leading-snug', t.done_at ? 'text-muted line-through' : 'text-ink')}>{t.name}</div>
+                            <BlockedBy task={t} byId={new Map(list.map((x) => [x.id, x]))} />
                             {t.data?.evidence?.length > 0 && <div className="truncate text-2xs text-muted">Needs: {t.data.evidence.join(', ')}</div>}
                           </button>
                           <StatusBox task={t} disabled={!canWrite||busy} onChange={(next)=>changeTaskStatus(t,next)} className="w-[76px] shrink-0 sm:w-[104px]" />

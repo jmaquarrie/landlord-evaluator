@@ -210,7 +210,7 @@ export async function researchSummary(db, opts = {}) {
 
 /**
  * How many different properties the searches have ever found, dismissed ones included. Dismissed listings are
- * deleted after half an hour and may be found again, so this counts from the history of what was found.
+ * deleted after half an hour and may be found again, so this counts from the history of what was found, with what is listed now.
  */
 export async function propertiesFound(db, search = null) {
   const { rows } = await db.query(
@@ -218,7 +218,9 @@ export async function propertiesFound(db, search = null) {
        SELECT min(after->'match'->>'url') AS url FROM audit_log
         WHERE record_type = 'deal_candidates' AND action IN ('discover', 'refresh')
           AND ($1::text IS NULL OR after->'match'->>'searchId' = $1)
-        GROUP BY record_id) f`,
+        GROUP BY record_id
+       UNION ALL
+       SELECT listing->>'url' FROM deal_candidates WHERE ($1::text IS NULL OR matches ? $1)) f`,
     [search || null],
   );
   return rows[0].n;

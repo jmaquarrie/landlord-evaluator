@@ -701,7 +701,7 @@ const THRESHOLDS = {
     complianceDays: 'Show certificates due within (days)', complianceAlertDays: 'Alert on certificates due within (days)', taskDays: 'Show tasks due within (days)',
     loanDays: 'Show loan dates within (days)', loanAlertDays: 'Alert on loan dates within (days)', insuranceDays: 'Show insurance renewals within (days)', insuranceAlertDays: 'Alert on insurance renewals within (days)',
     tenancyAlertDays: 'Alert when a fixed term ends within (days)', followUpDays: 'Show contact follow-ups due within (days)', emptyVisitDays: 'Visit an empty property every (days, 0: never)' } },
-  daily_brief: { label: 'Daily brief', info: 'What Today shows first. Times and phones are in Settings › Notifications', fields: { items: 'Most things in the brief', urgentDays: 'Urgent when a legal or money deadline is within (days)', laterDays: '“Not now” brings it back after (days)', notUsefulDays: '“Not useful” lasts (days)', minGainGbp: 'Suggest a change to a property when it gains at least (£)' } },
+  daily_brief: { label: 'Daily brief', info: 'What Today shows first. Times and phones are in Settings › Notifications', fields: { items: 'Most things in the brief', urgentDays: 'Urgent when a legal or money deadline is within (days)', notUsefulDays: '“Not useful” lasts (days)', minGainGbp: 'Suggest a change to a property when it gains at least (£)' } },
   approval_limits: { label: 'Approval limits', fields: { repairGbp: 'Repairs above this need your yes (£)' } },
   letting_agent_fee: { label: 'Letting agent fee', fields: { percentOfRent: 'Fee as % of rent' } },
   reserves: { label: 'Reserves', fields: { perEntityGbp: 'Cash to keep in each entity (£)' } },

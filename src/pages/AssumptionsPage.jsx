@@ -1,3 +1,4 @@
+import { MAX_REMORTGAGE_MONTHS } from '../lib/defaults.js';
 import { useRef } from 'react';
 import { useStore } from '../state/store.jsx';
 import { requiredIcr } from '../lib/finance/deal.js';
@@ -179,10 +180,12 @@ export default function AssumptionsPage() {
       <Section title="Refurb">
         <NumberInput label="Contingency" kind="percent" value={A.refurb.contingencyPct} onChange={(v) => set('refurb', { contingencyPct: v })} />
         <NumberInput label="Holding costs while empty" kind="money" suffix="/mo" value={A.refurb.holdingPerMonth} onChange={(v) => set('refurb', { holdingPerMonth: v })} info="Council tax, insurance, utilities" />
+        <NumberInput label="Months before it is let" suffix="mo" min={0} max={60} value={A.refurb.lettingMonths} onChange={(v) => set('refurb', { lettingMonths: v })} info="For a deal that remortgages later. You pay the mortgage and holding costs until then" />
       </Section>
 
       <Section title="Refinance">
         <NumberInput label="LTV" kind="percent" value={A.refi.ltv} onChange={(v) => set('refi', { ltv: v })} />
+        <NumberInput label="Months before a remortgage" suffix="mo" min={1} max={MAX_REMORTGAGE_MONTHS} value={A.refi.remortgageMonths} onChange={(v) => set('refi', { remortgageMonths: v })} info="Where Remortgage later starts on a deal" />
         <NumberInput label="Mortgage rate" kind="percent" value={A.refi.rate} onChange={(v) => set('refi', { rate: v })} />
         <NumberInput label="Lender stress rate" kind="percent" value={A.refi.icrStressRate} onChange={(v) => set('refi', { icrStressRate: v })} info="Used for rental cover" />
         <Select

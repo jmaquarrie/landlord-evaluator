@@ -3,7 +3,9 @@ import { useEffect, useRef, useState } from 'react';
 import { Button, Notice, Tag, TextButton } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { ActionsMenu, ErrorNotice, Loading } from '../components.jsx';
-import { dayMonth, dueLabel } from '../format.js';
+import { dueLabel } from '../format.js';
+
+const fullDay = (iso) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 
 function BriefRow({ item, busy, onAnswer }) {
   return (
@@ -17,7 +19,11 @@ function BriefRow({ item, busy, onAnswer }) {
       </div>
       <div className="ml-auto flex shrink-0 items-center gap-1.5">
         <ActionsMenu icon="more" label={`More for ${item.title}`} disabled={busy} items={[
-          { label: 'Not now', hint: 'Comes back', onClick: () => onAnswer(item, 'later') },
+          { label: 'Remind me next week', onClick: () => onAnswer(item, 'week') },
+          { label: 'Remind me next month', onClick: () => onAnswer(item, 'month') },
+          { label: 'Remind me next year', onClick: () => onAnswer(item, 'year') },
+          { label: 'Ignore', hint: 'Unless there is more', onClick: () => onAnswer(item, 'ignore') },
+          !item.legal && 'divider',
           !item.legal && { label: 'Not useful', hint: 'Show fewer', onClick: () => onAnswer(item, 'not_useful') },
         ]} />
         <Button size="sm" href={item.action.href}>{item.action.label}</Button>
@@ -67,7 +73,8 @@ export default function DailyBrief({ Card, section, title, filter, count, asked 
       {said && (
         <div className="mb-2"><Notice>
           <span className="flex flex-wrap items-center justify-between gap-2">
-            <span>{said.choice === 'later' ? `“${said.title}” will be back on ${dayMonth(said.until)}.` : `“${said.title}” is hidden, and items like it will rank lower.`}</span>
+            <span>{said.choice === 'later' ? `“${said.title}” will be back on ${fullDay(said.until)}.${said.deadline ? ` Its legal deadline is before that, on ${fullDay(said.deadline)}.` : ''}`
+              : said.choice === 'ignore' ? `“${said.title}” is ignored. It comes back only if there is more to it, and stays in the full list.` : `“${said.title}” is hidden, and items like it will rank lower.`}</span>
             <TextButton onClick={undo} disabled={busy}>Undo</TextButton>
           </span>
         </Notice></div>

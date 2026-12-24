@@ -26,6 +26,7 @@ export const DEFAULT_ASSUMPTIONS = {
   refurb: {
     contingencyPct: 0.1,
     holdingPerMonth: 300, // council tax, empty-property insurance, utilities
+    lettingMonths: 6, // months empty before the first rent, when the first mortgage is kept for longer
   },
   refi: {
     ltv: 0.75,
@@ -37,6 +38,7 @@ export const DEFAULT_ASSUMPTIONS = {
     valuationFee: 450,
     legals: 900,
     icrStressRate: 0.055,
+    remortgageMonths: 24, // how long the first mortgage is kept before it is replaced
   },
   operating: {
     voidPct: 0.04,
@@ -57,6 +59,22 @@ export const DEFAULT_ASSUMPTIONS = {
     sellingPct: 0.015,
   },
 };
+
+/** Months to refinance on a new deal bought with a bridge or cash. */
+export const BRIDGE_MONTHS = 6;
+/** The longest a first mortgage can be kept in a remortgage plan: five years. */
+export const MAX_REMORTGAGE_MONTHS = 60;
+export const remortgageMonths = (A) => Number(A?.refi?.remortgageMonths) || DEFAULT_ASSUMPTIONS.refi.remortgageMonths;
+
+/**
+ * The months to use when a deal changes to `mode`. Months someone chose are kept. A default, or none,
+ * becomes the default of the new plan, because a bridge and a mortgage are kept for very different times.
+ */
+export function monthsForMode(mode, current, A) {
+  const own = Number(current) > 0 && ![BRIDGE_MONTHS, remortgageMonths(A)].includes(Number(current));
+  if (own) return Number(current);
+  return mode === 'remortgage' ? remortgageMonths(A) : BRIDGE_MONTHS;
+}
 
 export const DEFAULT_BUY_BOX = {
   areas: [],

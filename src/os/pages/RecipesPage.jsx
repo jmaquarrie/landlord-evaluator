@@ -3695,6 +3695,7 @@ function OneShotsView({ onOpenRun }) {
                     r.is_one_shot && 'divider',
                     r.is_one_shot && { label: 'Delete', danger: true, onClick: () => deleteOneShot(r) },
                   ]} />
+                  {r.is_one_shot && <IconButton icon="close" label={`Delete ${r.name}`} onClick={() => deleteOneShot(r)} />}
                 </div>
               </div>
             ))}
@@ -3747,12 +3748,13 @@ function RecipeListCard({ r, busy, onEdit, onToggle, onRun, onDuplicate, onDelet
 
         <div className="flex flex-wrap items-center gap-1.5 border-t border-line/70 pt-2 sm:justify-end sm:border-t-0 sm:pt-0">
           <Toggle label="Enabled" checked={r.enabled !== false} onChange={() => onToggle(r)} />
-          <Button size="sm" onClick={() => onEdit(r)}>Edit</Button>
           <Button size="sm" variant="primary" onClick={() => onRun(r)}>Review and run</Button>
-          <Button size="sm" variant="ghost" disabled={busy} onClick={() => onDuplicate(r)}>
-            {r.is_example ? 'Copy to My recipes' : 'Duplicate'}
-          </Button>
-          <Button size="sm" variant="danger" onClick={() => onDelete(r)}>Delete</Button>
+          <ActionsMenu size="sm" disabled={busy} items={[
+            { label: 'Edit', onClick: () => onEdit(r) },
+            { label: r.is_example ? 'Copy to My recipes' : 'Duplicate', onClick: () => onDuplicate(r) },
+            'divider',
+            { label: 'Delete', danger: true, onClick: () => onDelete(r) },
+          ]} />
         </div>
       </div>
     </Card>

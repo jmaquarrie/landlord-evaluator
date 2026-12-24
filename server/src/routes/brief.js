@@ -1,6 +1,6 @@
 // The daily brief and phone alerts (domain/brief.js, domain/push.js).
 //   GET    /api/brief?entity_id=&property_id=   the few things to do first, ranked by fixed rules
-//   POST   /api/brief/answer                    { key, choice: 'later' | 'not_useful' } for the signed-in person
+//   POST   /api/brief/answer                    { key, choice: 'week' | 'month' | 'year' | 'ignore' | 'not_useful' } for the signed-in person
 //   DELETE /api/brief/answer/:id                take that back
 //   GET    /api/brief/learned                   kinds that rank lower because of "Not useful"
 //   DELETE /api/brief/learned/:kind             forget that

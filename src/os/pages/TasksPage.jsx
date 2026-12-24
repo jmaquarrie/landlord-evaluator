@@ -1,3 +1,4 @@
+import { BlockedBy, offerMove } from '../components/TaskChain.jsx';
 import EventLink from '../components/EventLink.jsx';
 import { useMemo, useState } from 'react';
 import { Button, Card, EmptyState, Notice, Segmented, cx, BackLink, Heading, Caret, Input, Picker, Glyph } from '../../components/ui.jsx';
@@ -87,7 +88,6 @@ function Workspace({projectId,taskId,only}) {
   const byId = new Map(rows.map(t=>[t.id,t]));
   const due = t => t.due_on && !t.done_at && daysUntil(t.due_on)<0;
   const person = t => people.get(t.owner_contact_id) || t.data?.owner;
-  const blocked = t => t.depends_on?.some(id=>!byId.get(id)?.done_at);
   const matches = rows.filter(t=>
     (!hideDone || !t.done_at) &&
     (!status || (status==='late' ? due(t) : status==='open' ? !t.done_at : statusOf(t)===status)) &&
@@ -138,6 +138,8 @@ function Workspace({projectId,taskId,only}) {
   async function save(task,patch) {
     const saved = task.id ? await api.patch('/api/tasks/'+task.id,patch) : await api.post('/api/tasks',patch);
     replace(saved);
+    // Not awaited: the task's own popup closes first, then the question shows.
+    if (task.id) offerMove(task,saved,rows,replace).catch(setError);
     if (saved.done_at && session.isOwner && ['completion','refi','refi-complete'].includes(saved.data?.key)) syncNow().catch(()=>{});
     if (!task.id) {
       setCollapsed(prev=>{const next=new Set(prev);next.delete(saved.parent_id);return next;});
@@ -181,7 +183,7 @@ function Workspace({projectId,taskId,only}) {
   const cell = (field,t,shown) => <TaskField field={field} task={t} people={people} onSave={saveField}
     canWrite={session.canWrite(byProject.get(t.project_id).entity_id)}>{shown}</TaskField>;
   const hints = t => <span className="inline-flex flex-wrap items-center gap-1 text-2xs font-normal text-muted">
-    {blocked(t) && !t.done_at && <span className="text-amber-800">Blocked</span>}
+    <BlockedBy task={t} byId={byId}/>
     {t.checklist?.length>0 && <span><Glyph name="check" className="mr-0.5 inline !h-3 !w-3" />{t.checklist.filter(c=>c.done).length}/{t.checklist.length}</span>}
     {t.tags?.map(tag=><span key={tag} className="rounded-md bg-violet-50 px-1.5 py-0.5 text-violet-800">{tag}</span>)}
   </span>;

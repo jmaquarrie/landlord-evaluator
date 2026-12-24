@@ -1,6 +1,7 @@
 // Deals as a Kanban board, ClickUp 3.0 style: one column per stage, drag a card to move it.
 // Stages are the owner's own (Settings › Rules › Deal stages, or edited here): Lead first and
 // Dropped last are fixed, the ones between can be added, renamed, reordered and removed.
+import SideScroll from './SideScroll.jsx';
 import { useEffect, useState } from 'react';
 import { useStore } from '../state/store.jsx';
 import { closedByDefault, isLossStage } from '../lib/dealRetention.js';
@@ -288,7 +289,7 @@ export default function DealBoard({ rows }) {
   };
 
   return (
-    <div className="-mx-1 snap-x snap-mandatory overflow-x-auto pb-2">
+    <SideScroll label="Scroll the pipeline sideways" className="-mx-1 snap-x snap-mandatory pb-2 lg:snap-none">
       <div className="flex min-w-max gap-2.5 px-1">
         {stages.map((stage, idx) => {
           const meta = {closed:closedByDefault(stage), won:stage==='Refinanced', ...stageMeta?.[stage]};
@@ -425,6 +426,6 @@ export default function DealBoard({ rows }) {
           </form>
         </Modal>
       )}
-    </div>
+    </SideScroll>
   );
 }

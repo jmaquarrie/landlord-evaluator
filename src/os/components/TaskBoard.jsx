@@ -1,3 +1,4 @@
+import { BlockedBy } from './TaskChain.jsx';
 import EventLink from '../components/EventLink.jsx';
 // Reusable Kanban task board for single-project (ProjectPage) or multi-project (TasksPage) views.
 import { useState } from 'react';
@@ -39,7 +40,6 @@ export default function TaskBoard({
   const children = groupBy(allTasks, 'parent_id');
   const person = (t) => people.get(t.owner_contact_id) || t.data?.owner;
   const due = (t) => t.due_on && !t.done_at && daysUntil(t.due_on) < 0;
-  const blocked = (t) => t.depends_on?.some((id) => !byId.get(id)?.done_at);
 
   return (
     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -90,7 +90,7 @@ export default function TaskBoard({
                     </span>
                     <span className="block break-words text-sm font-semibold">{t.name}</span>
                     <span className="inline-flex flex-wrap items-center gap-1 text-2xs font-normal text-muted">
-                      {blocked(t) && !t.done_at && <span className="text-amber-800">Blocked</span>}
+                      <BlockedBy task={t} byId={byId} />
                       {t.checklist?.length > 0 && (
                         <span>
                           <Glyph name="check" className="mr-0.5 inline !h-3 !w-3" />{t.checklist.filter((c) => c.done).length}/{t.checklist.length}

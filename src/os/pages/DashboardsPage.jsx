@@ -1,9 +1,9 @@
 import {closedByDefault} from '../../lib/dealRetention.js';
 // Dashboards: HubSpot-style switcher across built-in Finance/Sales dashboards and
 // user-created Custom Dashboards housing saved custom reports.
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { Button, Card, Notice, Select, Tag, cx, TextButton, IconButton, DataTable, Input } from '../../components/ui.jsx';
+import { Button, Card, Notice, Select, Tag, cx, TextButton, IconButton, DataTable, Input, Caret } from '../../components/ui.jsx';
 import { dealStages } from '../../lib/defaults.js';
 import { useStore } from '../../state/store.jsx';
 import { api, useLoad } from '../api.js';
@@ -11,6 +11,7 @@ import { confirmDialog } from '../ConfirmDialog.jsx';
 import { entityFilter, useSession } from '../session.jsx';
 import { ActionsMenu, ErrorNotice, Loading, PageHeader, RequireServer, TableHeader } from '../components.jsx';
 import { COSTS, CategoryList, INCOME, KpiTile, MonthsChart, PropertyTable, SyncBar, gbp, taxYears, useBooks } from './Books.jsx';
+import { useFinancePeriod } from '../components/FinancePeriod.jsx';
 import ReportChart from '../components/ReportChart.jsx';
 import OnToday from '../components/OnToday.jsx';
 import { useReportFilter } from '../components/ReportEdit.jsx';
@@ -296,11 +297,11 @@ function FinanceDashboardView() {
   const session = useSession();
   const filter = entityFilter(session);
   const key = JSON.stringify(filter);
-  const [year, setYear] = useState(taxYears()[0].value);
+  const { period, picker } = useFinancePeriod();
   const [customising, setCustomising] = useState(false);
   const allSettings = useLoad(() => api.get('/api/config/settings').catch(() => ({})), 'dash-cfg');
   const dashCfg = allSettings.data?.dashboards || {};
-  const books = useBooks(filter, year);
+  const books = useBooks(filter, period);
   const worth = useLoad(() => api.get('/api/reports/net-worth', filter).catch(() => null), `worth-${key}`);
   const flow = useLoad(() => api.get('/api/reports/cashflow', { ...filter, months: 12 }).catch(() => []), `flow-${key}`);
   const on = (id) => (dashCfg.widgets || WIDGETS.map((w) => w.id)).includes(id);
@@ -322,7 +323,7 @@ function FinanceDashboardView() {
         eyebrow="Built-in Dashboard"
         title="Finance dashboard"
         actions={<>
-          <Select value={year} onChange={setYear} aria-label="Tax year" options={taxYears()} />
+          {picker}
           {session.isOwner && <Button onClick={() => setCustomising((c) => !c)} aria-expanded={customising}>{customising ? 'Done' : 'Customise'}</Button>}
         </>}
       />
@@ -342,7 +343,7 @@ function FinanceDashboardView() {
           <SyncBar books={b} onSynced={books.reload} />
           {on('kpis') && (
             <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3 xl:grid-cols-6">
-              <KpiTile label={`Money in ${b.label}`} value={gbp(b.totals.income)} />
+              <KpiTile label={`Money in ${period.label}`} value={gbp(b.totals.income)} />
               <a href="#/finance/transactions?dir=out" className="block rounded-xl transition hover:ring-1 hover:ring-brand/40">
                 <KpiTile label="Costs" value={gbp(b.totals.costs)} />
               </a>
@@ -359,14 +360,14 @@ function FinanceDashboardView() {
             <OnToday editable id="dashboard:pipeline"><SalesPipelineCard dealStageMeta={allSettings.data?.deal_stage_meta || {}} /></OnToday>
           )}
           <div className="grid gap-3 sm:gap-4 xl:grid-cols-2">
-            {on('pnl_months') && <OnToday editable id="finance:months"><Card title="Money in and out by month" subtitle={`From your books, ${b.label}`}><MonthsChart months={b.months} /></Card></OnToday>}
+            {on('pnl_months') && <OnToday editable id="finance:months"><Card title="Money in and out by month" subtitle={`From your books, ${period.label}`}><MonthsChart months={b.months} /></Card></OnToday>}
             {on('cashflow') && <OnToday editable id="dashboard:cashflow"><CashflowWidget data={flow.data} loading={flow.loading} /></OnToday>}
           </div>
-          {on('freeagent_pnl') && session.isOwner && b.connected.length > 0 && <OnToday editable id="dashboard:freeagent"><FreeAgentPnl connected={b.connected} year={year} /></OnToday>}
+          {on('freeagent_pnl') && session.isOwner && b.connected.length > 0 && <OnToday editable id="dashboard:freeagent"><FreeAgentPnl connected={b.connected} from={period.from} to={period.to} /></OnToday>}
           <div className="grid gap-3 sm:gap-4 lg:grid-cols-3">
             {on('rent_by_property') && (
               <OnToday editable id="finance:properties" className={cx(on('costs_by_category') ? 'lg:col-span-2' : 'lg:col-span-3')}><Card padded={false}>
-                <TableHeader title="Profit by property" subtitle={b.label} actions={<a href="#/finance/pnl" className="text-sm font-medium text-brand hover:underline">Full P&amp;L</a>} />
+                <TableHeader title="Profit by property" subtitle={period.label} actions={<a href="#/finance/pnl" className="text-sm font-medium text-brand hover:underline">Full P&amp;L</a>} />
                 <PropertyTable rows={b.properties} />
               </Card></OnToday>
             )}
@@ -397,7 +398,7 @@ function CashflowReport({ filter, months }) {
 function FreeAgentReport({ filter, year }) {
   const books = useBooks(filter, year);
   if (books.error) return <ErrorNotice error={books.error} onRetry={books.reload} />;
-  if (books.data?.connected.length) return <FreeAgentPnl connected={books.data.connected} year={year} />;
+  if (books.data?.connected.length) return <FreeAgentPnl connected={books.data.connected} from={`${year}-04-06`} to={`${Number(year) + 1}-04-05`} />;
   return <Card title="Profit and loss in FreeAgent">{books.loading ? <Loading /> : <p className="text-sm text-muted">No FreeAgent account is connected.</p>}</Card>;
 }
 
@@ -446,12 +447,10 @@ function CashflowWidget({ data, loading, span = 12 }) {
   );
 }
 
-/** FreeAgent's own P&L summary for each connected account, for the tax year. */
-function FreeAgentPnl({ connected, year }) {
-  const from = `${year}-04-06`;
-  const to = `${Number(year) + 1}-04-05`;
+/** FreeAgent's own P&L summary for each connected account, for the dates picked. */
+function FreeAgentPnl({ connected, from, to }) {
   const ids = connected.map((c) => c.entity_id).join(',');
-  const data = useLoad(() => Promise.all(connected.map((c) => api.get('/api/freeagent/pnl', { entity_id: c.entity_id, from, to }).catch((e) => ({ entity_id: c.entity_id, error: e.message })))), `fa-pnl-${ids}-${year}`);
+  const data = useLoad(() => Promise.all(connected.map((c) => api.get('/api/freeagent/pnl', { entity_id: c.entity_id, from, to }).catch((e) => ({ entity_id: c.entity_id, error: e.message })))), `fa-pnl-${ids}-${from}-${to}`);
   return (
     <Card padded={false}>
       <TableHeader title="Profit and loss in FreeAgent" info="Straight from each account's P&L summary" />
@@ -481,26 +480,31 @@ function FreeAgentPnl({ connected, year }) {
   );
 }
 
+const monthName = (m) => new Date(`${m}-01T00:00:00Z`).toLocaleDateString('en-GB', { month: 'short', year: 'numeric', timeZone: 'UTC' });
+
 function MonthlySales({meta, months=12, entityId}) {
+  const [open,setOpen]=useState(()=>new Set()); // months showing their deals (F-482)
+  const toggle=(m)=>setOpen(now=>{const next=new Set(now);if(!next.delete(m)) next.add(m);return next;});
   const {deals}=useStore();
   const session=useSession();
   const owner=entityId || session.entity?.id;
   const now=new Date();
   const data=Array.from({length:months},(_,i)=>{
     const date=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth()-months+1+i,1));
-    return {month:date.toISOString().slice(0,7),added:0,won:0,lost:0,value:0};
+    return {month:date.toISOString().slice(0,7),added:0,won:0,lost:0,value:0,deals:[]};
   });
   for (const d of deals) {
     if(d.sample || (owner && d.buyerId!==owner)) continue;
     const created=data.find(m=>d.createdAt?.startsWith(m.month));
-    if(created) created.added++;
+    const note=(row,what)=>{const seen=row.deals.find(x=>x.id===d.id);if(seen) seen.what.push(what);else row.deals.push({id:d.id,name:d.address || d.postcode || 'Unnamed deal',what:[what]});};
+    if(created) { created.added++;note(created,'New'); }
     const decisions=d.decisions?.length ? d.decisions : [{to:d.stage,at:d.createdAt}];
     for(const row of data) {
       const last=decisions.filter(x=>x.at?.startsWith(row.month)).at(-1);
       if(!last)continue;
       const stage=meta[last.to] || {};
-      if(stage.won ?? last.to==='Refinanced') { row.won++;row.value+=Number(d.purchasePrice || d.askingPrice || 0); }
-      else if(stage.closed ?? closedByDefault(last.to)) row.lost++;
+      if(stage.won ?? last.to==='Refinanced') { row.won++;note(row,'Won');row.value+=Number(d.purchasePrice || d.askingPrice || 0); }
+      else if(stage.closed ?? closedByDefault(last.to)) { row.lost++;note(row,'Lost'); }
     }
   }
   return <Card title="Deal performance" info={`Last ${months} months · Last stage change per deal each month. Won value uses purchase price or asking price.`}>
@@ -508,10 +512,15 @@ function MonthlySales({meta, months=12, entityId}) {
       <XAxis dataKey="month" tick={AXIS}/><YAxis allowDecimals={false}/><Tooltip/><Legend/>
       <Bar dataKey="added" name="New" fill={SERIES[1]}/><Bar dataKey="won" name="Won" fill={CHART.in}/><Bar dataKey="lost" name="Lost" fill="#c65154"/>
     </BarChart></ResponsiveContainer></div>
-    <div className="overflow-x-auto"><DataTable flush className="text-right"><thead><tr>{['Month','New','Won','Lost','Win rate','Won value'].map(h=><th key={h} className="p-2">{h}</th>)}</tr></thead>
-    <tbody>{[...data].reverse().map(r=><tr  key={r.month}>
-      {[r.month,r.added,r.won,r.lost,r.won+r.lost ? Math.round(100*r.won/(r.won+r.lost))+'%' : '—',gbp(r.value)].map((v,i)=><td className="p-2" key={i}>{v}</td>)}
-    </tr>)}</tbody></DataTable></div>
+    <div className="overflow-x-auto"><DataTable flush><thead><tr>{['Month','New','Won','Lost','Win rate','Won value'].map(h=><th key={h}>{h}</th>)}</tr></thead>
+    <tbody>{[...data].reverse().map(r=><Fragment key={r.month}><tr>
+      <td className="whitespace-nowrap">{r.deals.length ? <button type="button" aria-expanded={open.has(r.month)} onClick={()=>toggle(r.month)} className="flex items-center gap-1.5 text-left font-medium text-ink"><Caret open={open.has(r.month)}/>{monthName(r.month)}</button>
+        : <span className="pl-5">{monthName(r.month)}</span>}</td>
+      {[r.added,r.won,r.lost,r.won+r.lost ? Math.round(100*r.won/(r.won+r.lost))+'%' : '—',gbp(r.value)].map((v,i)=><td className="tabular-nums" key={i}>{v}</td>)}
+    </tr>{open.has(r.month) && <tr><td colSpan={6}><ul className="space-y-1.5 pl-5">
+      {r.deals.map(d=><li key={d.id} className="flex flex-wrap items-center gap-2"><a className="font-medium text-brand hover:underline" href={'#/deal/'+encodeURIComponent(d.id)}>{d.name}</a>
+        {d.what.map(w=><Tag key={w} tone={w==='Won' ? 'success' : w==='Lost' ? 'danger' : 'neutral'}>{w}</Tag>)}</li>)}
+    </ul></td></tr>}</Fragment>)}</tbody></DataTable></div>
   </Card>;
 }
 

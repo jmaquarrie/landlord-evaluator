@@ -40,13 +40,18 @@ export function OwnersPage({ section }) {
 
 const CELL = 'px-3 py-3 sm:px-4 sm:py-3.5';
 
+const Money = ({ value }) => (value == null ? '—' : <span className={value < 0 ? 'text-rose-700' : undefined}>{value < 0 && '−'}{money(Math.abs(value))}</span>);
+
 /** What one cell says. Anything without a rule of its own is shown as it is saved. */
-function cell(key, { rents, agents }) {
+function cell(key, { rents, agents, profits, equities }) {
   return {
     entity_id: (p) => <EntityChip id={p.entity_id} />,
     nation: (p) => NATIONS.find((n) => n.value === p.nation)?.label ?? p.nation,
     status: (p) => <Tag>{String(p.status).replace('_', ' ')}</Tag>,
     acquired_on: (p) => dayMonth(p.acquired_on),
+    purchased_year: (p) => (p.acquired_on ? String(p.acquired_on).slice(0, 4) : '—'),
+    profit_month: (p) => <Money value={profits.get(p.id)} />,
+    equity: (p) => <Money value={equities.get(p.id)} />,
     rent: (p) => (rents[p.id] ? money(rents[p.id]) : '—'),
     strategy: (p) => STRATEGIES.find((s) => s.value === p.strategy)?.label ?? '—',
     tenure: (p) => (p.tenure ? String(p.tenure).replaceAll('_', ' ').replace(/^./, (c) => c.toUpperCase()) : '—'),
@@ -72,6 +77,14 @@ function PropertiesTab() {
   // Loaded only when something on screen shows them.
   const wantRents = view === 'map' || has('rent');
   const tenancies = useLoad(() => (wantRents ? api.get('/api/tenancies', { limit: 5000 }) : Promise.resolve([])), `portfolio-rents-${wantRents}`);
+  // Profit is income less running costs from the books. Equity is the latest value less what is owed (F-476, F-477).
+  const wantProfit = view === 'list' && has('profit_month');
+  const month = todayIso().slice(0, 7);
+  const books = useLoad(() => (wantProfit ? api.get('/api/reports/books', { ...filter, from: `${month}-01`, to: todayIso() }) : Promise.resolve(null)), JSON.stringify(['portfolio-profit', wantProfit, filter, month]));
+  const profits = new Map((books.data?.properties || []).map((r) => [r.property_id, r.net]));
+  const wantEquity = view === 'list' && has('equity');
+  const worth = useLoad(() => (wantEquity ? api.get('/api/reports/net-worth', filter) : Promise.resolve(null)), JSON.stringify(['portfolio-equity', wantEquity, filter]));
+  const equities = new Map((worth.data?.entities || []).flatMap((e) => e.properties).map((r) => [r.property_id ?? r.id, r.equity]));
   const wantAgents = has('letting_agent_id');
   const contacts = useLoad(() => (wantAgents ? api.get('/api/contacts', { limit: 5000 }) : Promise.resolve([])), `portfolio-agents-${wantAgents}`);
   const rents = rentByProperty(tenancies.data || [], todayIso());
@@ -89,7 +102,7 @@ function PropertiesTab() {
           {view === 'list' && <Button onClick={() => setEditingColumns(true)}>Edit columns</Button>}
           {writable.length > 0 && <Button variant="primary" onClick={() => setAdding(true)}>New property</Button>}
         </>} />
-      <div className="px-3 sm:px-4"><ErrorNotice error={list.error} onRetry={list.reload} /></div>
+      <div className="px-3 sm:px-4"><ErrorNotice error={list.error} onRetry={list.reload} /><ErrorNotice error={books.error || worth.error} /></div>
       {list.loading ? <Loading /> : view === 'map' && list.data?.length ? (
         <Suspense fallback={<Loading />}><PropertyMap rows={mapRows} /></Suspense>
       ) : (
@@ -104,7 +117,7 @@ function PropertiesTab() {
                 <div><div className="font-medium text-ink">{p.name}</div>{p.postcode && <div className="text-xs text-muted">{p.postcode}</div>}</div>
               </div>
             ) },
-            ...shown.map((c) => ({ key: c.key, label: c.label, className: CELL, render: c.def ? (p) => formatCustom(c.def, p.custom?.[c.def.key]) : cell(c.key, { rents, agents }) })),
+            ...shown.map((c) => ({ key: c.key, label: c.label, className: CELL, render: c.def ? (p) => formatCustom(c.def, p.custom?.[c.def.key]) : cell(c.key, { rents, agents, profits, equities }) })),
             { key: 'edit', label: '', className: CELL, align: 'right', render: (p) => <PropertyEdit property={p} onSaved={list.reload} /> },
           ]}
         />

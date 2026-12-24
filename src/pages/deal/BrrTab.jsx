@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Bar, CartesianGrid, ComposedChart, Legend, Line, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { calcBrr, maxOffer, modelOfferPoints, stressTests } from '../../lib/finance/deal.js';
+import { MAX_REMORTGAGE_MONTHS, monthsForMode, remortgageMonths } from '../../lib/defaults.js';
 import { purchaseTaxName } from '../../lib/finance/tax.js';
 import { lenderFlags } from '../../lib/signals.js';
 import { gbp, gbpK, pct } from '../../lib/format.js';
@@ -27,7 +28,7 @@ const MODES = [
 const monthsText = (n) => `${n} month${n === 1 ? '' : 's'}`;
 
 export default function BrrTab({ deal, a, update, buyBox }) {
-  const { settings } = useStore();
+  const { settings, setBuyBox } = useStore();
   const [showEstimator, setShowEstimator] = useState(false);
   const [showRent, setShowRent] = useState(false);
   const [customOffer, setCustomOffer] = useState('');
@@ -61,7 +62,7 @@ export default function BrrTab({ deal, a, update, buyBox }) {
     deal.monthsToRefi !== '' &&
     Number.isFinite(Number(deal.monthsToRefi));
   const effectiveMonths =
-    purchaseMode === 'mortgage' ? 0 : purchaseMode === 'remortgage' ? a.inputs.monthsToRefi || 6 : hasExplicitMonths ? Math.max(0, Number(deal.monthsToRefi)) : a.inputs.monthsToRefi;
+    purchaseMode === 'mortgage' ? 0 : purchaseMode === 'remortgage' ? a.inputs.monthsToRefi || remortgageMonths(A) : hasExplicitMonths ? Math.max(0, Number(deal.monthsToRefi)) : a.inputs.monthsToRefi;
 
   const effectiveInputs = useMemo(
     () => ({ ...a.inputs, purchaseMode, monthsToRefi: effectiveMonths }),
@@ -73,14 +74,16 @@ export default function BrrTab({ deal, a, update, buyBox }) {
   // With the mortgage kept there is no refinance to work back from, so show the plans that have one.
   const plans = useMemo(() => {
     if (!b.directMortgage || !(b.arv > 0)) return [];
-    return [['remortgage', 'Remortgage after 6 months'], ['refinance', A.bridging.use ? 'Bridge, then refinance after 6 months' : 'Cash, then refinance after 6 months']].map(([mode, label]) => {
-      const inputs = { ...effectiveInputs, purchaseMode: mode, monthsToRefi: 6, earlyRepaymentPct: Number(deal.earlyRepaymentPct) || 0 };
+    return ['remortgage', 'refinance'].map((mode) => {
+      const months = monthsForMode(mode, deal.monthsToRefi, A);
+      const label = `${mode === 'remortgage' ? 'Remortgage' : A.bridging.use ? 'Bridge, then refinance' : 'Cash, then refinance'} after ${monthsText(months)}`;
+      const inputs = { ...effectiveInputs, purchaseMode: mode, monthsToRefi: months, earlyRepaymentPct: Number(deal.earlyRepaymentPct) || 0 };
       return { mode, label, left: calcBrr(inputs, A).moneyLeftIn, max: maxOffer(inputs, A, buyBox.maxLeftIn) };
     });
-  }, [b.directMortgage, b.arv, effectiveInputs, A, buyBox.maxLeftIn, deal.earlyRepaymentPct]);
+  }, [b.directMortgage, b.arv, effectiveInputs, A, buyBox.maxLeftIn, deal.earlyRepaymentPct, deal.monthsToRefi]);
   const setMode = (mode) => update(mode === 'mortgage'
     ? { purchaseMode: mode, monthsToRefi: 0, mortgageDeposit: deal.mortgageDeposit ?? 1 - A.refi.ltv }
-    : { purchaseMode: mode, monthsToRefi: deal.monthsToRefi > 0 ? deal.monthsToRefi : 6, ...(mode === 'remortgage' ? { mortgageDeposit: deal.mortgageDeposit ?? 1 - A.refi.ltv } : {}) });
+    : { purchaseMode: mode, monthsToRefi: monthsForMode(mode, deal.monthsToRefi, A), ...(mode === 'remortgage' ? { mortgageDeposit: deal.mortgageDeposit ?? 1 - A.refi.ltv } : {}) });
   const firstLoan = b.directMortgage ? b.refiLoan : b.bridge;
   const buysWithMortgage = purchaseMode !== 'refinance';
   const needsAppraisal = Boolean(
@@ -180,7 +183,7 @@ export default function BrrTab({ deal, a, update, buyBox }) {
                 value={purchaseMode === 'remortgage' ? effectiveMonths : deal.monthsToRefi}
                 onChange={(v) => update({ monthsToRefi: v })}
                 min={purchaseMode === 'remortgage' ? 1 : 0}
-                max={24}
+                max={purchaseMode === 'remortgage' ? MAX_REMORTGAGE_MONTHS : 24}
                 suffix="mo"
                 hint={effectiveMonths < 6 ? 'Most lenders want 6 months’ ownership first' : 'From buying to the new mortgage'}
               />
@@ -189,13 +192,15 @@ export default function BrrTab({ deal, a, update, buyBox }) {
               <NumberInput label="Early repayment charge" kind="percent" min={0} max={1} value={Number(deal.earlyRepaymentPct) || 0}
                 onChange={(v) => update({ earlyRepaymentPct: v })} hint={b.exitCharge > 0 ? `${gbp(b.exitCharge)} to leave the first mortgage` : 'Check the first mortgage has none, or add it'} />
             )}
+            <NumberInput label="Money to leave in" kind="money" min={0} value={buyBox.maxLeftIn} onChange={(v) => setBuyBox({ maxLeftIn: Number(v) || 0 })}
+              hint="Your target on every deal" />
             {deal.tenure === 'leasehold' ? (
               <NumberInput label="Service charge and ground rent" kind="money" suffix="/mo" value={deal.serviceCharge} onChange={(v) => update({ serviceCharge: v })} />
             ) : (
               <div className={cx('rounded-lg bg-paper px-3 py-2 text-xs text-muted', buysWithMortgage && 'sm:col-span-2')}>
                 {b.directMortgage
                   ? `Mortgage from day 1 · ${pct(b.price ? b.refiLoan/b.price : 0, 1)} LTV at ${pct(A.refi.rate, 1)}${A.refi.productFeePct ? ` · ${pct(A.refi.productFeePct, 1)} arrangement fee` : ''} · no bridge or refinance fees.`
-                  : purchaseMode === 'remortgage' ? `First mortgage at ${pct(A.refi.rate, 1)}, then ${pct(A.refi.ltv, 0)} of the value after works at the same rate. No rent is counted before the remortgage.`
+                  : purchaseMode === 'remortgage' ? `First mortgage at ${pct(A.refi.rate, 1)}, then ${pct(A.refi.ltv, 0)} of the value after works at the same rate. It is taken as empty for ${monthsText(b.emptyMonths)}${b.letMonths > 0 ? `, then let for ${monthsText(b.letMonths)}. Profit from that rent is not counted` : ''}.`
                   : !A.bridging.use ? `Bought with cash · refinance ${pct(A.refi.ltv, 0)} LTV at ${pct(A.refi.rate, 1)}.`
                   : `Bridging ${pct(A.bridging.ltv, 0)} at ${pct(A.bridging.monthlyRate, 2)}/mo · refinance ${pct(A.refi.ltv, 0)} LTV at ${pct(A.refi.rate, 1)}.`}{' '}
                 <a href="#/assumptions" className="font-medium text-brand hover:underline">
@@ -253,10 +258,11 @@ export default function BrrTab({ deal, a, update, buyBox }) {
               <Row label={b.bridge > 0 ? `Deposit (${pct(b.deposit / b.price, 0)})` : 'Purchase (cash)'} value={gbp(b.deposit)} hint={purchaseMode === 'remortgage' ? `${gbpK(b.bridge)} first mortgage` : undefined} />
               <Row label={purchaseTaxName(A.buyer.nation)} value={gbp(b.stampDuty)} hint={A.buyer.type === 'company' || A.buyer.ownsOtherHome ? 'incl. surcharge' : undefined} />
               <Row label="Legals, survey and fees" value={gbp(b.purchaseFees)} />
-              {b.bridge > 0 && <Row label={purchaseMode === 'remortgage' ? 'Mortgage interest until then' : 'Bridging fees and interest'} value={gbp(b.bridgeFees + b.bridgeInterest)} hint={purchaseMode === 'remortgage' ? monthsText(b.months) : `${gbpK(b.bridge)} loan`} />}
+              {b.bridge > 0 && <Row label={purchaseMode === 'remortgage' ? 'Mortgage interest while empty' : 'Bridging fees and interest'} value={gbp(b.bridgeFees + b.bridgeInterest)} hint={purchaseMode === 'remortgage' ? monthsText(b.emptyMonths) : `${gbpK(b.bridge)} loan`} />}
               {b.mortgageFee > 0 && <Row label={`First mortgage fee (${pct(A.refi.productFeePct, 1)})`} value={gbp(b.mortgageFee)} />}
               <Row label="Refurb with contingency" value={gbp(b.works)} />
-              <Row label="Holding costs" value={gbp(b.holding)} hint={monthsText(b.months)} />
+              <Row label="Holding costs" value={gbp(b.holding)} hint={monthsText(b.emptyMonths)} />
+              {b.letShortfall > 0 && <Row label="Rent shortfall until the remortgage" value={gbp(b.letShortfall)} hint={monthsText(b.letMonths)} tone="warning" />}
               <Row label="Total cash in" value={gbp(b.cashIn)} strong />
               <Row label={`Refinance at ${pct(A.refi.ltv, 0)} of ${gbpK(b.arv)}`} value={gbp(b.refiLoan)} hint={b.limitedBy === 'rent' ? 'capped by rent' : undefined} tone={b.limitedBy === 'rent' ? 'warning' : undefined} />
               {b.bridge > 0 && <Row label={purchaseMode === 'remortgage' ? 'Repay first mortgage' : 'Repay bridge'} value={gbp(-b.bridge)} />}

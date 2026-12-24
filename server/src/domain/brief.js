@@ -2,8 +2,8 @@
 //
 // Ranking is a fixed sum, not AI: points for the kind of thing (setting `daily_brief.points`), for how
 // close its deadline is and for the money at stake. "Not useful" takes points off that kind for the
-// person who said it. Anything with a legal deadline can be put off, but never past the deadline and
-// never hidden or pushed down.
+// person who said it, but never off anything with a legal deadline. Any item can be put off or ignored
+// (F-481): that only takes it out of the brief. The full list, the bell and the calendar still show it.
 import { calendarDay } from '../../../src/lib/calendar.js';
 import { portfolioAdvice } from './advice.js';
 import { attentionEmails, attentionRuns, attentionScope, dueItems } from './attention.js';
@@ -21,7 +21,7 @@ export const KIND_LABELS = {
   advice: 'What to do with a property', task: 'Tasks', details: 'Missing details', follow_up: 'Follow-ups',
 };
 const PER_KIND = 2;
-const NUMBERS = { items: 5, urgentDays: 3, laterDays: 3, notUsefulDays: 90, minGainGbp: 1000 };
+const NUMBERS = { items: 5, urgentDays: 3, notUsefulDays: 90, minGainGbp: 1000 };
 
 const addDays = (iso, n) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
 const gbp = (n) => `£${Math.round(n).toLocaleString('en-GB')}`;
@@ -36,7 +36,7 @@ export function briefConfig(settings = {}) {
   const n = Object.fromEntries(Object.entries(NUMBERS).map(([k, v]) => [k, raw[k] != null && Number(raw[k]) >= 0 ? Number(raw[k]) : v]));
   const time = (v, fallback) => (/^([01]\d|2[0-3]):[0-5]\d$/.test(v || '') ? v : fallback);
   return {
-    ...n, items: Math.max(1, Math.min(10, Math.round(n.items))), laterDays: Math.max(1, Math.round(n.laterDays)), notUsefulDays: Math.max(1, Math.round(n.notUsefulDays)),
+    ...n, items: Math.max(1, Math.min(10, Math.round(n.items))), notUsefulDays: Math.max(1, Math.round(n.notUsefulDays)),
     briefAt: time(raw.briefAt, '07:30'), quietFrom: time(raw.quietFrom, '21:00'), quietTo: time(raw.quietTo, '07:30'), points: raw.points || {},
   };
 }
@@ -62,6 +62,9 @@ function dueWhy(kind, i) {
   }
 }
 
+/** What an ignored item was about. A renewal or legal date that moves on is something new. */
+const partOf = (i) => (LEGAL.has(i.kind) || ['insurance', 'loan'].includes(i.kind) ? `${i.key}@${i.due_on || ''}` : i.key);
+
 /** One line for each property's certificates, so a new property doesn't fill the whole brief. */
 function certificates(items, day) {
   const groups = new Map();
@@ -74,6 +77,7 @@ function certificates(items, day) {
     const due = dates[0] || null;
     const first = g.find((i) => i.due_on === due && due);
     return {
+      group: `compliance:${g[0].property_id}`, parts: g.map((i) => `${i.rule_key}@${i.due_on || ''}`),
       key: `compliance:${g[0].property_id}:${g.map((i) => i.rule_key).sort().join('+')}`, kind: 'compliance', due_on: due,
       title: `${g.length > 2 ? `${g.length} certificates` : list(names.map((n, x) => (x ? lower(n) : n)))} · ${place}`,
       why: sentences('Legal check', missing && (g.length === 1 ? 'No certificate recorded' : `${missing} with no certificate recorded`),
@@ -160,6 +164,7 @@ async function planningCandidates(db, { ids, propertyId, day, cfg }) {
     ].filter(Boolean);
     if (!gaps.length) continue;
     out.push({
+      group: `details:${p.id}`, parts: gaps.map((g) => g[0]),
       key: `details:${p.id}:${gaps.map((g) => g[0]).sort().join('+')}`, kind: 'details', due_on: null, title: `Details missing · ${p.name}`,
       why: `Not recorded: ${list(gaps.map((g) => g[1]))}. Without ${gaps.length > 1 ? 'them' : 'it'} the app can’t warn you in time or work out your options.`,
       action: { label: 'Add details', href: `${at('property', p.id)}/${gaps[0][2]}` }, entity_id: p.entity_id, property_id: p.id,
@@ -210,16 +215,18 @@ export async function buildBrief(db, { access, user = null, entityId = null, pro
     dueCandidates(db, { access, entityId, propertyId, now, settings }, day),
     owner ? inboxCandidates(db, { ids, propertyId }) : [],
     owner && !quick && !nothing ? planningCandidates(db, { ids, propertyId, day, cfg }) : [],
-    db.query('SELECT item_key, kind, choice FROM brief_feedback WHERE user_key = $1 AND until > $2', [userKeyOf(access, user), day]).then((r) => r.rows),
+    db.query('SELECT item_key, kind, choice, group_key, parts FROM brief_feedback WHERE user_key = $1 AND until > $2', [userKeyOf(access, user), day]).then((r) => r.rows),
     owner ? pendingDecisions(db, { ids, account: user ? `user:${user.id}` : 'local-owner' }) : [],
   ]);
-  const hidden = new Set(said.map((s) => s.item_key));
+  const ignored = said.filter((s) => s.choice === 'ignore');
+  const putOff = new Set(said.filter((s) => s.choice !== 'ignore').map((s) => s.item_key));
   const lessons = {};
   for (const s of said) if (s.choice === 'not_useful') lessons[s.kind] = (lessons[s.kind] || 0) + 1;
   const all = [...due, ...inbox, ...planning]
+    .map((i) => ({ ...i, group: i.group || i.key, parts: i.parts || [partOf(i)] }))
     .map((i) => ({ ...i, legal: LEGAL.has(i.kind), urgent: isUrgent(i, day, cfg), score: scoreItem(i, { points: cfg.points, day, lessons }) }))
     .sort((a, b) => b.score - a.score || (a.due_on || '9999').localeCompare(b.due_on || '9999') || a.title.localeCompare(b.title));
-  const open = all.filter((i) => !hidden.has(i.key));
+  const open = all.filter((i) => !putOff.has(i.key) && !nothingNew(i, ignored));
   return { day, items: pickTop(open, cfg.items), all: open, total: open.length, putOff: all.length - open.length, decisions, cfg };
 }
 
@@ -242,26 +249,36 @@ export function briefView(b) {
   };
 }
 
-/** "Not now" or "Not useful" on an item that is in this person's list. */
+const LATER = { week: (day) => addDays(day, 7), month: (day) => sameDay(day, 1), year: (day) => sameDay(day, 12) };
+const FOREVER = '9999-12-31';
+
+/** The same day `months` on, or the last day of a shorter month. */
+function sameDay(iso, months) {
+  const [y, m, d] = iso.split('-').map(Number);
+  const last = new Date(Date.UTC(y, m + months, 0)).getUTCDate();
+  return new Date(Date.UTC(y, m - 1 + months, Math.min(d, last))).toISOString().slice(0, 10);
+}
+
+/** An ignored item stays away until there is something in it that was not there before: one more certificate, or a new expiry date. */
+const nothingNew = (item, ignored) => ignored.some((s) => s.group_key === item.group && (item.parts || []).every((p) => s.parts.includes(p)));
+
+/** Puts an item that is in this person's list off, ignores it, or says it is not useful. */
 export async function answerItem(db, { key, choice }, { access, user = null, actor = 'owner', now = new Date() }) {
-  if (!['later', 'not_useful'].includes(choice)) throw badRequest('Choose “Not now” or “Not useful”.');
+  if (!Object.hasOwn(LATER, choice) && !['ignore', 'not_useful'].includes(choice)) throw badRequest('Choose when to be reminded, or to ignore it.');
   const b = await buildBrief(db, { access, user, now });
   const item = b.all.find((i) => i.key === key);
   if (!item) throw notFound('That is no longer in your brief.');
-  let until = addDays(b.day, choice === 'later' ? b.cfg.laterDays : b.cfg.notUsefulDays);
-  if (item.legal) {
-    if (choice === 'not_useful') throw badRequest('This has a legal deadline, so it can’t be hidden. Choose “Not now”.');
-    // Late already: back tomorrow. Otherwise back by the deadline at the latest.
-    if (!item.due_on || item.due_on <= b.day) until = addDays(b.day, 1);
-    else if (item.due_on < until) until = item.due_on;
-  }
+  if (item.legal && choice === 'not_useful') throw badRequest('This has a legal deadline, so others like it can’t be ranked lower.');
+  const until = choice === 'ignore' ? FOREVER : choice === 'not_useful' ? addDays(b.day, b.cfg.notUsefulDays) : LATER[choice](b.day);
+  const kept = choice === 'ignore' || choice === 'not_useful' ? choice : 'later';
   const userKey = userKeyOf(access, user);
   const { rows: [row] } = await db.query(
-    `INSERT INTO brief_feedback (id, user_key, item_key, kind, title, choice, until) VALUES ($1, $2, $3, $4, $5, $6, $7)
-     ON CONFLICT (user_key, item_key) DO UPDATE SET choice = EXCLUDED.choice, until = EXCLUDED.until, kind = EXCLUDED.kind, title = EXCLUDED.title, created_at = now()
-     RETURNING id`, [newId(), userKey, item.key, item.kind, item.title.slice(0, 200), choice, until]);
-  await audit(db, { actor, action: choice === 'later' ? 'put_off' : 'not_useful', recordType: 'brief', recordId: item.key, after: { until, title: item.title } });
-  return { id: row.id, until, title: item.title, choice };
+    `INSERT INTO brief_feedback (id, user_key, item_key, kind, title, choice, until, group_key, parts) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+     ON CONFLICT (user_key, item_key) DO UPDATE SET choice = EXCLUDED.choice, until = EXCLUDED.until, kind = EXCLUDED.kind, title = EXCLUDED.title, group_key = EXCLUDED.group_key, parts = EXCLUDED.parts, created_at = now()
+     RETURNING id`, [newId(), userKey, item.key, item.kind, item.title.slice(0, 200), kept, until, item.group, item.parts]);
+  await audit(db, { actor, action: { later: 'put_off', ignore: 'ignore', not_useful: 'not_useful' }[kept], recordType: 'brief', recordId: item.key, after: { until, title: item.title } });
+  return { id: row.id, until: choice === 'ignore' ? null : until, title: item.title, choice: kept,
+    deadline: item.legal && item.due_on && item.due_on > b.day && item.due_on < until ? item.due_on : null };
 }
 
 /** Takes an answer back: one item, or everything said about a kind. Only the person's own. */

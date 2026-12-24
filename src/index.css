@@ -95,6 +95,17 @@ body {
   }
 }
 
+/* The pipeline's own scroll bar: thick enough to grab, and always drawn (a Mac hides plain ones). */
+.side-scroll::-webkit-scrollbar {
+  height: 12px;
+}
+.side-scroll::-webkit-scrollbar-thumb {
+  background: rgba(93, 103, 115, 0.55);
+  border: 2px solid transparent;
+  background-clip: padding-box;
+  border-radius: 9999px;
+}
+
 /* Safe area helpers and GPU-pinned mobile bottom nav bar */
 .pt-safe {
   padding-top: env(safe-area-inset-top);
@@ -163,6 +174,10 @@ body {
 }
 
 /* Horizontal strips (tabs, chips) scroll sideways on phones without a visible bar. */
+@media (min-width: 1024px) {
+  .lg\:no-scrollbar { scrollbar-width: none; }
+  .lg\:no-scrollbar::-webkit-scrollbar { display: none; }
+}
 .no-scrollbar {
   scrollbar-width: none;
 }
