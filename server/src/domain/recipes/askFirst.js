@@ -55,11 +55,11 @@ export function askFirst(recipe) {
   return out;
 }
 
-/** Calls and texts reachable from the start with no approval on the way. Emails queue their own approval. */
-export function contactsWithoutAsking(recipe) {
+/** Calls and texts reachable from the start with no approval on the way. Emails usually queue their own, so they count only when asked for. */
+export function contactsWithoutAsking(recipe, { from = null, emails = false } = {}) {
   const steps = Array.isArray(recipe?.steps) ? recipe.steps : [];
   const seen = new Set();
-  const queue = steps[0]?.id ? [steps[0].id] : [];
+  const queue = from ? [from] : steps[0]?.id ? [steps[0].id] : [];
   const found = [];
   while (queue.length) {
     const id = queue.shift();
@@ -74,7 +74,7 @@ export function contactsWithoutAsking(recipe) {
       for (const t of getStepTransitions(steps[i], i, steps)) if (/onFailure|onExpired|onTimeout/.test(t.via) && t.target !== yes) queue.push(t.target);
       continue;
     }
-    if (type === 'sms.send' || type === 'call.place' || (type === 'email.send' && steps[i].config?.channel && steps[i].config.channel !== 'email')) found.push(id);
+    if (type === 'sms.send' || type === 'call.place' || (type === 'email.send' && (emails || (steps[i].config?.channel && steps[i].config.channel !== 'email')))) found.push(id);
     for (const t of getStepTransitions(steps[i], i, steps)) queue.push(t.target);
   }
   return found;

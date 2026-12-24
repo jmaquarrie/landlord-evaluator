@@ -153,3 +153,4 @@ F-389 and F-390 are under Calls, above.
 - [ ] **F-399, F-400** Settings › Appearance: click Moving or Plain background. There are fewer moving bits.
 - [ ] **F-398** The browser tab shows the plum logo. If not, close the tab and open it again.
 - [ ] **Settings menu** Settings pages are in the left-hand menu. Back opens Today.
+- [ ] **Recipes from outside agents** Settings › Outside agents › Change access: tick Recipe logs, then Build recipes and Skip recipe steps. Reconnect the agent and ask it for a recipe. It appears in Recipes, off, tagged Built by an agent. Review and run is refused until you open and save it. Ask it to skip a wait before an email: it should be refused.

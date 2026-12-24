@@ -711,16 +711,22 @@ export default async function recipeRoutes(
 
   app.put('/api/recipes/:id', async (req) => {
     requireOwner(accessOf(req));
-    const next = { ...(await getRecipe(db, req.params.id)), ...(req.body || {}) };
+    const before = await getRecipe(db, req.params.id);
+    // Built by an outside agent: a person has to look at it first, not another automation.
+    if (before.agent_key_id) personOnly(req);
+    const next = { ...before, ...(req.body || {}) };
     if (next.enabled !== false) mustAskFirst(req, next);
-    return updateRecipe(db, req.params.id, req.body || {}, { actor: actorOf(req) });
+    return updateRecipe(db, req.params.id, req.body || {}, { actor: actorOf(req), takeOver: Boolean(before.agent_key_id) });
   });
 
   app.patch('/api/recipes/:id', async (req) => {
     requireOwner(accessOf(req));
-    const next = { ...(await getRecipe(db, req.params.id)), ...(req.body || {}) };
+    const before = await getRecipe(db, req.params.id);
+    // Built by an outside agent: a person has to look at it first, not another automation.
+    if (before.agent_key_id) personOnly(req);
+    const next = { ...before, ...(req.body || {}) };
     if (next.enabled !== false) mustAskFirst(req, next);
-    return updateRecipe(db, req.params.id, req.body || {}, { actor: actorOf(req) });
+    return updateRecipe(db, req.params.id, req.body || {}, { actor: actorOf(req), takeOver: Boolean(before.agent_key_id) });
   });
 
   app.delete('/api/recipes/:id', async (req) => {

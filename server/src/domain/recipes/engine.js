@@ -121,7 +121,8 @@ function recipeDetail(recipe) {
     recordType:activityType(recipe.attached_record_type),recordId:recipe.attached_record_id};
 }
 
-export async function createRecipe(db, body, { actor = 'owner' } = {}) {
+/** agentKeyId marks a recipe built by an outside agent, which stays off until a person saves it. */
+export async function createRecipe(db, body, { actor = 'owner', agentKeyId = null } = {}) {
   const check = validateRecipe(body);
   if (!check.valid) {
     throw badRequest(`Recipe validation failed: ${check.errors.map((e) => e.message).join('; ')}`, check);
@@ -137,8 +138,8 @@ export async function createRecipe(db, body, { actor = 'owner' } = {}) {
   const expiresAt = body.expires_at ?? body.expiresAt ?? null;
 
   const { rows } = await db.query(
-    `INSERT INTO recipes (id, slug, name, description, version, enabled, is_example, is_one_shot, attached_record_type, attached_record_id, hidden_after, expires_at, trigger, inputs, limits, steps, tags, created_by)
-     VALUES ($1, $2, $3, $4, 1, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
+    `INSERT INTO recipes (id, slug, name, description, version, enabled, is_example, is_one_shot, attached_record_type, attached_record_id, hidden_after, expires_at, trigger, inputs, limits, steps, tags, created_by, agent_key_id)
+     VALUES ($1, $2, $3, $4, 1, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
      RETURNING *`,
     [
       id,
@@ -156,7 +157,7 @@ export async function createRecipe(db, body, { actor = 'owner' } = {}) {
       JSON.stringify(body.inputs || []),
       JSON.stringify(limits),
       JSON.stringify(body.steps || []),
-      Array.isArray(body.tags) ? body.tags : [], actor,
+      Array.isArray(body.tags) ? body.tags : [], actor, agentKeyId,
     ],
   );
   const created = rows[0];
@@ -172,7 +173,8 @@ export async function createRecipe(db, body, { actor = 'owner' } = {}) {
   return created;
 }
 
-export async function updateRecipe(db, id, body, { actor = 'owner' } = {}) {
+/** takeOver: a person has saved it, so a recipe an outside agent built becomes theirs and can run. */
+export async function updateRecipe(db, id, body, { actor = 'owner', takeOver = false } = {}) {
   const before = await getRecipe(db, id);
   const next = {
     ...before,
@@ -204,7 +206,8 @@ export async function updateRecipe(db, id, body, { actor = 'owner' } = {}) {
     `UPDATE recipes SET
        slug = $2, name = $3, description = $4, version = $5, enabled = $6,
        is_one_shot = $7, attached_record_type = $8, attached_record_id = $9, hidden_after = $10, expires_at = $11,
-       trigger = $12, inputs = $13, limits = $14, steps = $15, tags = $16, updated_at = now()
+       trigger = $12, inputs = $13, limits = $14, steps = $15, tags = $16, updated_at = now(),
+       agent_key_id = CASE WHEN $17 THEN NULL ELSE agent_key_id END
      WHERE id = $1 RETURNING *`,
     [
       before.id,
@@ -223,6 +226,7 @@ export async function updateRecipe(db, id, body, { actor = 'owner' } = {}) {
       JSON.stringify(limits),
       JSON.stringify(next.steps || []),
       Array.isArray(next.tags) ? next.tags : [],
+      takeOver,
     ],
   );
   const updated = rows[0];
@@ -412,6 +416,7 @@ export async function startRun(
   } = {},
 ) {
   const recipe = await getRecipe(db, recipeId);
+  if (recipe.agent_key_id && !dryRun) throw conflict('An outside agent built this recipe. Open it, check the steps and save it before running it.');
   const globalLimits = (await setting(db, 'recipe_limits')) || {};
   const finalLimits = tightenLimits(recipe.limits || {}, limits || {}, globalLimits);
   const ownerName = await resolveOwnerName(db, { recipe_limits: globalLimits });
@@ -566,7 +571,7 @@ export async function listRuns(db, { status = null, recipeId = null, recordType 
   return rows;
 }
 
-async function getRunVersionSnapshot(db, run) {
+export async function getRunVersionSnapshot(db, run) {
   const ver = (await db.query(
     'SELECT snapshot FROM recipe_versions WHERE recipe_id = $1 AND version = $2',
     [run.recipe_id, run.recipe_version],
@@ -1174,7 +1179,7 @@ async function updateRunContextStep(db, run, stepId, output) {
   await db.query('UPDATE recipe_runs SET context = $2, updated_at = now() WHERE id = $1', [run.id, JSON.stringify(ctx)]);
 }
 
-function resolveNextStepId(step, outcome, steps) {
+export function resolveNextStepId(step, outcome, steps) {
   if (!step) return null;
   if (step.next && typeof step.next === 'object') {
     if (step.next[outcome] !== undefined) return step.next[outcome];

@@ -4,8 +4,7 @@
 import { forbidden, requireOwner } from '../domain/access.js';
 import { clearLoginFailures, takeTry, verifyPassword } from '../domain/auth.js';
 import { HttpError, badRequest } from '../domain/errors.js';
-import { EDIT_LIST } from '../mcp/edit.js';
-import { AREAS, MAX_DAYS, changeKey, createKey, isEnabled, listKeys, revokeKey, setEnabled } from '../mcp/keys.js';
+import { AREAS, MAX_DAYS, RIGHTS, changeKey, createKey, isEnabled, listKeys, revokeKey, setEnabled } from '../mcp/keys.js';
 import { accessOf } from './records.js';
 
 export default async function mcpRoutes(app, { db }) {
@@ -16,7 +15,7 @@ export default async function mcpRoutes(app, { db }) {
     if (!req.user || accessOf(req).automation) throw forbidden('Sign in as an owner to manage outside agents.');
     return req.user;
   };
-  const status = async () => ({ ...app.mcp, enabled: await isEnabled(db), keys: await listKeys(db), areas: AREAS, edits: EDIT_LIST, maxDays: MAX_DAYS });
+  const status = async () => ({ ...app.mcp, enabled: await isEnabled(db), keys: await listKeys(db), areas: AREAS, edits: RIGHTS, maxDays: MAX_DAYS });
 
   app.get('/api/mcp', async (req) => { owner(req); return status(); });
   app.put('/api/mcp', async (req) => {
