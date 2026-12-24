@@ -103,7 +103,7 @@ export const SECTION_BARS = [
       { id: 'recipes', label: 'Recipes', pages: [
         { label: 'Recipes', href: '#/recipes', sections: ['recipes', 'engagement'], when: (id) => !RECIPE_LISTS.includes(id) },
         { label: 'One-shots', href: '#/recipes/one-shots', sections: ['recipes', 'call'], when: (id) => !id || id === 'one-shots' },
-        { label: 'Runs', href: '#/recipes/runs', sections: ['recipes'], when: (id) => id === 'runs' },
+        { label: 'All runs', href: '#/recipes/runs', sections: ['recipes'], when: (id) => id === 'runs' },
       ] },
       page('workflows', 'Workflows', '#/workflows', ['workflows']),
       page('workshop', 'Agents', '#/workshop', ['workshop']),

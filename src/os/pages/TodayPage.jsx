@@ -727,9 +727,15 @@ function Dashboard() {
   };
   const parts = {
     figures: () => (boxIds.length > 0 || tiles.some((t) => !cards.removed.includes(t.label))) && (
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">{[...tiles, ...boxIds.map(addedTile)].map((t) => <KpiLink key={t.id || t.label} {...t} />)}
-        <AddBox added={boxIds} onAdd={cards.addBox} />
-      </div>
+      <section>
+        <button type="button" aria-expanded={!cards.hidden.includes('figures')} onClick={() => cards.toggle('figures')} className="flex min-h-[32px] items-center gap-2 text-left">
+          <Caret open={!cards.hidden.includes('figures')} /><Heading as="h2">Headline figures</Heading>
+        </button>
+        {!cards.hidden.includes('figures') && <div className="mt-1.5 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+          {[...tiles, ...boxIds.map(addedTile)].map((t) => <KpiLink key={t.id || t.label} {...t} />)}
+          <AddBox added={boxIds} onAdd={cards.addBox} />
+        </div>}
+      </section>
     ),
     [BRIEF]: () => (
       <DailyBrief Card={Card} section={BRIEF} title="Requires your attention" filter={filter} count={attention.length} asked={asked}>

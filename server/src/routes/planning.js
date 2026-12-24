@@ -14,9 +14,8 @@ import { goalProgress, metrics, sellVsHold } from '../domain/planning.js';
 import { calendarEvents, calendarToken, pushCalendarSync, syncInboundCalendars, toIcs, tokenMatches } from '../domain/calendar.js';
 import { setting } from '../domain/settings.js';
 import { areaFlags } from '../../../src/lib/areaRules.js';
+import { urlFor } from '../domain/publicUrl.js';
 import { accessOf, actorOf } from './records.js';
-
-const baseOf = (req) => (process.env.PUBLIC_URL || `${req.protocol}://${req.headers.host}`).replace(/\/$/, '');
 
 export default async function planningRoutes(app, { db, fetchImpl = fetch }) {
   app.get('/api/goals/progress', async (req) => {
@@ -68,19 +67,19 @@ export default async function planningRoutes(app, { db, fetchImpl = fetch }) {
   app.get('/api/calendar/link', async (req) => {
     requireOwner(accessOf(req));
     const token = await calendarToken(db);
-    return { url: `${baseOf(req)}/api/calendar/feed/${token}.ics`, events: (await calendarEvents(db)).length };
+    return { url: `${urlFor(db, process.env, req)}/api/calendar/feed/${token}.ics`, events: (await calendarEvents(db)).length };
   });
   app.post('/api/calendar/rotate', async (req) => {
     requireOwner(accessOf(req));
     const token = await calendarToken(db, { rotate: true });
-    return { url: `${baseOf(req)}/api/calendar/feed/${token}.ics` };
+    return { url: `${urlFor(db, process.env, req)}/api/calendar/feed/${token}.ics` };
   });
   app.get('/api/calendar/feed/:file', async (req, reply) => {
     const token = String(req.params.file).replace(/\.ics$/, '');
     if (!(await tokenMatches(db, token))) throw notFound();
     reply.header('content-type', 'text/calendar; charset=utf-8');
     reply.header('cache-control', 'private, max-age=900');
-    return toIcs(await calendarEvents(db, { baseUrl: baseOf(req) }));
+    return toIcs(await calendarEvents(db, { baseUrl: urlFor(db, process.env, req) }));
   });
   app.post('/api/calendar/sync-inbound', async (req) => {
     requireOwner(accessOf(req));
@@ -94,7 +93,7 @@ export default async function planningRoutes(app, { db, fetchImpl = fetch }) {
     }
     return pushCalendarSync(db, {
       webhookUrl: cfg.webhookUrl,
-      baseUrl: baseOf(req),
+      baseUrl: urlFor(db, process.env, req),
       days: req.body?.days ? Number(req.body.days) : 90,
       fetchImpl,
       actor: actorOf(req),

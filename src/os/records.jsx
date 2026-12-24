@@ -6,6 +6,7 @@ import { Button, Card, Modal, Select, TextArea, TextInput, Heading, TextButton }
 import { api, useLoad } from './api.js';
 import { RecordFiles } from './DriveFiles.jsx';
 import { confirmDialog } from './ConfirmDialog.jsx';
+import { useNewLink } from '../router.js';
 import { CustomFieldInputs, ErrorNotice, Loading, Table, TableHeader, formatCustom, useFieldDefs } from './components.jsx';
 
 /**
@@ -146,10 +147,16 @@ export function RecordModal({ title, path, record, fields, defaults = {}, custom
  * columns: Table columns. Custom fields for `customType` are added as extra columns automatically
  * when `showCustom` is true.
  */
-export function RecordSection({ title, subtitle, info, path, query, fields, defaults, customType, fileType, columns, canWrite = true, addLabel = 'Add', showCustom = false, empty = 'Nothing yet.', onChange }) {
+/** `newKind`: a link ending ?new=<newKind>&field=value opens the form with those fields filled in. */
+export function RecordSection({ newKind, title, subtitle, info, path, query, fields, defaults, customType, fileType, columns, canWrite = true, addLabel = 'Add', showCustom = false, empty = 'Nothing yet.', onChange }) {
   const list = useLoad(() => api.get(`/api/${path}`, query), JSON.stringify([path, query]));
   const defs = useFieldDefs(showCustom && customType ? customType : null);
   const [editing, setEditing] = useState(null);
+  const [start, setStart] = useState(null);
+  useNewLink(newKind, (query) => {
+    setStart(Object.fromEntries(Object.entries(query).filter(([k]) => fields.some((f) => f.key === k))));
+    setEditing({});
+  });
   const customCols = showCustom
     ? (defs.data || []).filter((d) => !d.archived).map((d) => ({ key: `custom.${d.key}`, label: d.label, render: (r) => formatCustom(d, r.custom?.[d.key]) }))
     : [];
@@ -160,7 +167,7 @@ export function RecordSection({ title, subtitle, info, path, query, fields, defa
   };
   return (
     <Card padded={false}>
-      <TableHeader title={title} subtitle={subtitle} info={info} actions={canWrite && <Button size="sm" variant="primary" onClick={() => setEditing({})}>{addLabel}</Button>} />
+      <TableHeader title={title} subtitle={subtitle} info={info} actions={canWrite && <Button size="sm" variant="primary" onClick={() => { setStart(null); setEditing({}); }}>{addLabel}</Button>} />
       <div className="px-3 sm:px-4"><ErrorNotice error={list.error} onRetry={list.reload} /></div>
       {list.loading ? <Loading /> : (
         <Table rows={list.data} onRowClick={canWrite ? setEditing : undefined} columns={[...columns, ...customCols]}
@@ -172,7 +179,7 @@ export function RecordSection({ title, subtitle, info, path, query, fields, defa
           path={path}
           record={editing.id ? editing : null}
           fields={fields}
-          defaults={defaults}
+          defaults={start ? { ...defaults, ...start } : defaults}
           customType={customType}
           fileType={fileType}
           onClose={() => setEditing(null)}

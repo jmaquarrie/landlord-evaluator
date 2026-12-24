@@ -29,7 +29,7 @@ async function test(settings) {
 
 $('save-server').addEventListener('click', async () => {
   let server;
-  try { server = cleanServer($('server').value); } catch { show('bad', 'That doesn\'t look like an address. Try http://192.168.1.152:8120'); return; }
+  try { server = cleanServer($('server').value); } catch { show('bad', 'That doesn\'t look like an address. Try http://192.168.1.152:8787'); return; }
   if (!server) { show('bad', 'Type the NectarOS address first.'); return; }
   // Chrome asks once to let the extension talk to this address.
   const ok = await chrome.permissions.request({ origins: [originPattern(server)] });

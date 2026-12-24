@@ -44,6 +44,7 @@ import rentalLawRoutes from './rentalLaw.js';
 import maintenanceRoutes from './maintenance.js';
 import captureRoutes, { scanReader } from './captures.js';
 import { advanceJobs, jobApprovalChanged } from '../domain/maintenance.js';
+import { publicUrl } from '../domain/publicUrl.js';
 
 const sameSecret = (a, b) => {
   const x = Buffer.from(String(a || ''));
@@ -61,7 +62,7 @@ export function askAiConfig(env = process.env) {
 export default async function agentRoutes(app, { db, runEngagement=false, attachmentsDir, storage = null, fetchImpl, notify, askAi = askAiConfig(), approvalToken = process.env.APPROVAL_TOKEN, freeagent = freeagentConfig(), env = null, statementAi }) {
   // New approvals are announced by webhook (n8n → Telegram, email, Hermes...) and/or Home Assistant.
   const notifier = notify !== undefined ? notify : combineNotifiers(
-    webhookNotifier({ url: process.env.APPROVAL_WEBHOOK_URL, secret: process.env.APPROVAL_WEBHOOK_SECRET, appUrl: process.env.PUBLIC_URL, fetchImpl }),
+    webhookNotifier({ url: process.env.APPROVAL_WEBHOOK_URL, secret: process.env.APPROVAL_WEBHOOK_SECRET, appUrl: () => publicUrl(db), fetchImpl }),
     homeAssistantNotifier({ url: process.env.HA_URL, token: process.env.HA_TOKEN, service: process.env.HA_NOTIFY_SERVICE, fetchImpl }),
   );
   await app.register(engagementRoutes,{db,runEngagement,notify:notifier,fetchImpl,env:env||process.env});

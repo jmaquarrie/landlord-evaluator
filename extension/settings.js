@@ -1,6 +1,6 @@
 // Settings shared by the popup and the options page. Kept in chrome.storage.local on this
 // computer only (not synced), because the sign-in token is in here.
-export const DEFAULT_SERVER = 'http://192.168.1.152:8120';
+export const DEFAULT_SERVER = 'http://192.168.1.152:8787';
 
 export async function loadSettings() {
   const s = await chrome.storage.local.get(['server', 'token', 'signedInAs']);
@@ -11,7 +11,7 @@ export async function saveSettings(patch) {
   await chrome.storage.local.set(patch);
 }
 
-/** "192.168.1.152:8120/" -> "http://192.168.1.152:8120" */
+/** "192.168.1.152:8787/" -> "http://192.168.1.152:8787" */
 export function cleanServer(raw) {
   let s = String(raw || '').trim().replace(/\/+$/, '');
   if (!s) return '';

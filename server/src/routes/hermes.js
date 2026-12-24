@@ -32,10 +32,10 @@ import { editEmail, undoAction } from '../domain/assistant.js';
 import { workflowUrl } from '../../../src/lib/workflowUrl.js';
 import { lanRequest } from '../domain/lanRequest.js';
 import { n8nStatus, saveN8n, checkN8n } from '../domain/n8nMail.js';
+import { machineUrl, urlFor } from '../domain/publicUrl.js';
 import { accessOf, actorOf } from './records.js';
 
 const DEFAULT_N8N_URL = 'https://192.168.1.152:5678/';
-const baseOf = (req, env) => (env?.PUBLIC_URL || `${req.protocol}://${req.headers.host}`).replace(/\/$/, '');
 
 function webhookAccess(req) {
   const access = accessOf(req);
@@ -115,7 +115,7 @@ export default async function hermesRoutes(app, { db, storage = null, fetchImpl 
     owner(req);
     const host = req.headers['x-forwarded-host'] || req.headers.host;
     const proto = req.headers['x-forwarded-proto'] || req.protocol || 'http';
-    return setupSnippet({ appUrl: env.PUBLIC_URL || (host ? `${proto}://${host}` : null) });
+    return setupSnippet({ appUrl: machineUrl(db, env) || (host ? `${proto}://${host}` : null) });
   });
 
   app.get('/api/hermes/conversations', async (req) => {
@@ -279,7 +279,7 @@ export default async function hermesRoutes(app, { db, storage = null, fetchImpl 
   app.get('/api/calendar/sync-payload', async (req) => {
     owner(req);
     return calendarSyncPayload(db, {
-      baseUrl: baseOf(req, env),
+      baseUrl: urlFor(db, env, req),
       days: req.query.days ? Number(req.query.days) : 90,
       includeCompleted: req.query.includeCompleted === 'true',
     });
@@ -294,7 +294,7 @@ export default async function hermesRoutes(app, { db, storage = null, fetchImpl 
     owner(req);
     const access = webhookAccess(req);
     const body = req.body || {};
-    const baseUrl = baseOf(req, env);
+    const baseUrl = urlFor(db, env, req);
     if (body.dryRun === true) {
       return {
         dryRun: true,

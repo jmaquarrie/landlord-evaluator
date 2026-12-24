@@ -17,3 +17,9 @@ export function financePeriods(today) {
   })));
   return {years,quarters,months};
 }
+
+/** Moving between years, quarters and months keeps the dates in view: the newest one inside them that has begun. */
+export function periodOfKind(groups, kind, current, today) {
+  const begun = groups[kind].filter(p=>p.from<=today);
+  return begun.find(p=>p.from<=current.to && p.to>=current.from) || begun[0] || groups[kind][0];
+}

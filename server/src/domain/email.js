@@ -31,6 +31,7 @@ import { createStatement, deleteStatement } from './statements.js';
 import { createHash } from 'node:crypto';
 import { projectFromTemplate, templateOfType } from './projects.js';
 import { ownerOn } from './records.js';
+import { dealContact, dealEmailsWhere } from './dealContact.js';
 import { chatJson } from './ai.js';
 import { triageEmail } from './emailTriage.js';
 import { resolveAiForFunction } from './hermes.js';
@@ -1143,7 +1144,9 @@ export async function emailCounts(db, { entity_id = null, property_id = null, wa
   return row || { drafts: 0, attention: 0, later: 0, open: 0 };
 }
 
-export async function listEmails(db, { status = null, type = null, q = null, limit = 100, contactId = null, domain = null, propertyId = null, tag = null, hasAttachment = null, from = null, needsAttention = null, entityId = null, inbox = null } = {}) {
+export async function listEmails(db, { status = null, type = null, q = null, limit = 100, contactId = null, domain = null, propertyId = null, tag = null, hasAttachment = null, from = null, needsAttention = null, entityId = null, inbox = null, dealId = null } = {}) {
+  const deal = dealId ? await dealContact(db, dealId) : null;
+  if (dealId && !deal) return [];
   const own = await ownAddresses(db);
   const parsed = parseEmailSearchQuery(q);
   const effectiveStatus = parsed.status || status;
@@ -1173,6 +1176,7 @@ export async function listEmails(db, { status = null, type = null, q = null, lim
   if (contactId) { params.push(contactId); where.push(`e.contact_id = $${params.length}`); }
   if (effectiveDomain) { params.push(String(effectiveDomain).toLowerCase()); where.push(`(e.domain = $${params.length} OR e.domain LIKE '%.' || $${params.length})`); }
   if (propertyId) { params.push(propertyId); where.push(`e.property_id = $${params.length}`); }
+  if (deal) where.push(dealEmailsWhere(deal, (v) => `$${params.push(v)}`));
   if (inbox) {
     params.push(own, lower(inbox));
     where.push(`${RECEIVED_BY(`$${params.length - 1}`)} = $${params.length}`);

@@ -554,11 +554,11 @@ export function Slider({ label, value, onChange, min, max, step = 1, format = (v
 
 export function Toggle({ checked, onChange, label, hint, info }) {
   const control = (
-    <label className="flex cursor-pointer items-start gap-2">
-      <span className="relative mt-0.5 inline-flex shrink-0">
+    <label className={cx('flex cursor-pointer gap-2', hint ? 'items-start' : 'items-center')}>
+      <span className="relative inline-flex shrink-0">
         <input type="checkbox" className="peer sr-only" checked={!!checked} onChange={(e) => onChange(e.target.checked)} />
-        <span className="h-5 w-9 rounded-full bg-line transition peer-checked:bg-brand peer-focus-visible:ring-2 peer-focus-visible:ring-brand/40" />
-        <span className="absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white/95 shadow-sm transition peer-checked:translate-x-4" />
+        <span className={cx('h-6 w-[46px] rounded-full transition peer-focus-visible:ring-2 peer-focus-visible:ring-brand/40', checked ? 'bg-emerald-600' : 'bg-rose-600')} />
+        <span aria-hidden="true" className={cx('absolute left-0.5 top-0.5 flex h-5 w-6 items-center justify-center rounded-full bg-white/95 text-2xs font-semibold leading-none text-onbright shadow-sm transition', checked && 'translate-x-[18px]')}>{checked ? 'On' : 'Off'}</span>
       </span>
       <span>
         <span className="block text-sm leading-snug text-ink">{label}</span>
@@ -619,10 +619,10 @@ export function useTabInView(active, page = active) {
   return strip;
 }
 
-export function Tabs({ tabs, active, onChange }) {
+export function Tabs({ tabs, active, onChange, label = 'Sections' }) {
   const strip = useTabInView(active);
   return (
-    <nav ref={strip} className="no-scrollbar -mb-px flex gap-0.5 overflow-x-auto border-b border-line" aria-label="Sections">
+    <nav ref={strip} className="no-scrollbar -mb-px flex gap-0.5 overflow-x-auto border-b border-line" aria-label={label}>
       {tabs.map((t) => (
         <button
           key={t.id}

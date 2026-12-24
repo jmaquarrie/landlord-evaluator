@@ -57,6 +57,7 @@ import {
   listRuns,
   listTodayNotices,
   onRecipeApprovalDecided,
+  prefillInputs,
   pauseRun,
   recheckHeldCalls,
   readSignedApprovalToken,
@@ -89,6 +90,7 @@ import { ensureExampleRecipes } from '../domain/recipes/seeds.js';
 import { autoFixRecipeApprovals, validateRecipe } from '../domain/recipes/validation.js';
 import { attachedRecord } from '../domain/runRecords.js';
 import { fileHeaders } from '../domain/webSafety.js';
+import { publicUrl, urlFor } from '../domain/publicUrl.js';
 import { accessOf, actorOf } from './records.js';
 
 const WEBHOOK_PATHS = {
@@ -222,10 +224,7 @@ export default async function recipeRoutes(
     });
   }
 
-  const baseUrlOf = (req) => {
-    const raw = env?.PUBLIC_URL || (req?.headers?.host ? `${req.protocol || 'http'}://${req.headers.host}` : '');
-    return String(raw || '').replace(/\/$/, '');
-  };
+  const baseUrlOf = (req) => urlFor(db, env, req);
 
   // Choices that repeat an action or lift a guard belong to a signed-in person, not to an automation.
   const personOnly = (req) => {
@@ -667,6 +666,7 @@ export default async function recipeRoutes(
     const res = await draftRecipeFromPrompt(db, req.body?.prompt, {
       providers: await createProviders({db,env,fetchImpl,askAi:builderAi,dryRun:true}),
       askAi: builderAi,
+      recordType: req.body?.record_type || null, recordId: req.body?.record_id || null,
     });
     return { ...res, recipe: res.draft };
   });
@@ -685,10 +685,10 @@ export default async function recipeRoutes(
       FROM call_records WHERE provider='vapi' AND status<>'queued'`);
     const status = {
       configured: Boolean(secrets.vapiApiKey), assistants: [], phoneNumbers: [],
-      callback: vapiCallback(env.PUBLIC_URL), last,
+      callback: vapiCallback(publicUrl(db, env)), last,
       checks: [
         ['Calls', cfg.calls === 'vapi' ? 'Live provider selected' : 'Simulated'],
-        ['Call results', vapiCallback(env.PUBLIC_URL) && secrets.vapiWebhookSecret ? 'Sent by Vapi' : runRecipes ? 'Fetched from Vapi' : 'Recipe worker is off'],
+        ['Call results', vapiCallback(publicUrl(db, env)) && secrets.vapiWebhookSecret ? 'Sent by Vapi' : runRecipes ? 'Fetched from Vapi' : 'Recipe worker is off'],
         ['Recipe worker', runRecipes ? 'Enabled' : 'Off'],
         ['Mail', cfg.email === 'hermes' && env.MAIL_WEBHOOK_URL ? 'Hermes webhook set' : 'Hermes approval queue'],
         ['Calendar', !calendar.enabled ? 'Sync off' : calendar.syncBookings ? 'Includes confirmed bookings' : 'Booking sync off'],
@@ -749,6 +749,14 @@ export default async function recipeRoutes(
       return { ...payload, fixedRecipe: autoFixRecipeApprovals(target) };
     }
     return payload;
+  });
+
+  // What the attached record already answers, so the Run window doesn't ask for it again.
+  app.post('/api/recipes/:id/prefill', async (req) => {
+    requireOwner(accessOf(req));
+    const { record_type: recordType, record_id: recordId } = req.body || {};
+    if (typeof recordType !== 'string' || typeof recordId !== 'string') throw badRequest('record_type and record_id are required');
+    return prefillInputs(db, req.params.id, { recordType, recordId });
   });
 
   app.post('/api/recipes/:id/runs', async (req, reply) => {
@@ -917,7 +925,7 @@ export default async function recipeRoutes(
   app.get('/api/calls', async (req) => {
     requireOwner(accessOf(req));
     const rows = await listCalls(db, {
-      entityId: req.query.entity_id, propertyId: req.query.property_id,
+      entityId: req.query.entity_id, propertyId: req.query.property_id, dealId: req.query.deal_id || null,
       inbox: req.query.inbox,
       urgency: req.query.urgency,
       category: req.query.category,
@@ -1588,7 +1596,7 @@ export default async function recipeRoutes(
         const proto = req.headers['x-forwarded-proto'] || req.protocol || 'http';
         const host = req.headers['x-forwarded-host'] || req.headers.host || 'localhost';
         const candidateUrls = [
-          env?.PUBLIC_URL ? `${String(env.PUBLIC_URL).replace(/\/$/, '')}${req.url}` : null,
+          publicUrl(db, env) ? `${publicUrl(db, env)}${req.url}` : null,
           `${proto}://${host}${req.url}`,
           `${req.protocol || 'http'}://${req.headers.host || 'localhost'}${req.url}`,
         ].filter(Boolean);
@@ -1775,7 +1783,7 @@ export default async function recipeRoutes(
         await tickScheduler(db, {
           providers,
           notify,
-          baseUrl: env?.PUBLIC_URL || '',
+          baseUrl: publicUrl(db, env),
           logger: app.log, checkCronTriggers:sweep,
         });
       } catch (err) {
@@ -1800,7 +1808,7 @@ export default async function recipeRoutes(
       try {
         if (!(await db.query("SELECT 1 FROM call_records WHERE provider = 'vapi' AND status = 'queued' AND started_at > now() - interval '1 day' LIMIT 1")).rows.length) return;
         const providers = await providersFor(false, null);
-        await collectFinishedCalls(db, { vapi: providers.calls, onReport: (r) => finishVapiCall(r, { providers, baseUrl: env?.PUBLIC_URL || '' }), onError: (err) => app.log?.warn?.(err, 'Could not get a call result from Vapi') });
+        await collectFinishedCalls(db, { vapi: providers.calls, onReport: (r) => finishVapiCall(r, { providers, baseUrl: publicUrl(db, env) }), onError: (err) => app.log?.warn?.(err, 'Could not get a call result from Vapi') });
       } catch (err) {
         app.log?.error?.(err, 'Checking for finished calls failed');
       } finally { collecting = false; }

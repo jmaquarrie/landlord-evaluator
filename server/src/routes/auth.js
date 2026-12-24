@@ -12,6 +12,7 @@ import { forbidden, requireOwner } from '../domain/access.js';
 import { audit } from '../domain/audit.js';
 import { badRequest, HttpError, notFound } from '../domain/errors.js';
 import { newId } from '../domain/ids.js';
+import { publicUrl } from '../domain/publicUrl.js';
 import { accessOf } from './records.js';
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -36,7 +37,7 @@ async function userWithAccess(db, id) {
 export default async function authRoutes(app, { db, env = process.env, fetchImpl = fetch }) {
   // The link's address must come from the server's own setting. A request can claim to come from any site,
   // and that site would then be sent the way in.
-  const linksOn = async () => !!env.SIGN_IN_WEBHOOK_URL && !!env.PUBLIC_URL?.trim() && ((await setting(db, 'sign_in')) || {}).magicLinks === true;
+  const linksOn = async () => !!env.SIGN_IN_WEBHOOK_URL && !!publicUrl(db, env) && ((await setting(db, 'sign_in')) || {}).magicLinks === true;
 
   // Ten wrong passwords for one email, or a hundred from one address trying many emails.
   const signIn = async (req, email) => {
@@ -64,7 +65,7 @@ export default async function authRoutes(app, { db, env = process.env, fetchImpl
     if (user) {
       const cfg = (await setting(db, 'sign_in')) || {};
       const { token, expires } = await createSignInLink(db, user, { minutes: cfg.linkMinutes });
-      const origin = env.PUBLIC_URL.trim().replace(/\/$/, '');
+      const origin = publicUrl(db, env);
       const url = `${origin}/#/sign-in-link?token=${encodeURIComponent(token)}`;
       try {
         await fetchImpl(env.SIGN_IN_WEBHOOK_URL, {

@@ -10,6 +10,7 @@ import { existsSync, readFileSync } from 'node:fs';
 
 const { version: APP_VERSION } = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));
 import { HttpError } from './domain/errors.js';
+import { loadDomain } from './domain/publicUrl.js';
 import recordRoutes from './routes/records.js';
 import configRoutes from './routes/config.js';
 import attachmentRoutes from './routes/attachments.js';
@@ -175,7 +176,8 @@ export async function buildApp({ db, attachmentsDir, apiToken, staticDir, maxUpl
 
   await app.register(authRoutes, { db, ...(agent.env ? { env: agent.env } : {}), ...(fetchImpl ? { fetchImpl } : {}) });
   await app.register(stateRoutes, { db });
-  await app.register(configRoutes, { db });
+  await loadDomain(db);
+  await app.register(configRoutes, { db, ...(agent.env ? { env: agent.env } : {}), ...(fetchImpl ? { fetchImpl } : {}) });
   const storage = createStorage({ db, dir: attachmentsDir, env: agent.env || process.env, ...(fetchImpl ? { fetchImpl } : {}) });
   app.decorate('cleanClosedFiles',()=>cleanClosedFiles(db,storage));
   await app.register(storageRoutes, { storage });

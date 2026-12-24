@@ -29,6 +29,11 @@ async function projectWork(db, { ids, propertyId, day, owner }) {
   return work;
 }
 
+// For a step with no name of its own.
+const STEP_WORDS = {
+  'email.send': 'Email', 'sms.send': 'Text message', 'call.place': 'AI call', 'wait.duration': 'Wait', 'wait.event': 'Wait for a reply', 'approval.ask': 'Your approval',
+  'calendar.add': 'Calendar event', log: 'Note on the record', 'ai.decide': 'AI decision', branch: 'Check a condition',
+};
 const RUN_OPEN = ['running', 'waiting', 'awaiting_approval', 'paused'];
 
 /**
@@ -57,8 +62,9 @@ export async function recentRuns(db, { ids, propertyId }, limit = 5) {
     const say = (s) => {
       const step = named.get(s.step_id);
       return {
-        key: s.id, name: step?.name || null, failed: s.status === 'failed',
-        text: describeStepRun(s, { stepType: step?.type, stepName: step?.name, calls: s.calls || [] }),
+        key: s.id, name: step?.name || STEP_WORDS[step?.type] || 'Step', failed: s.status === 'failed',
+        // Only why it stopped or what it is waiting for. What a call or an AI step wrote is on the run's page (F-509).
+        text: s.status === 'succeeded' ? null : describeStepRun(s, { stepType: step?.type, stepName: step?.name }),
       };
     };
     const mine = all.filter((s) => s.run_id === run.id);

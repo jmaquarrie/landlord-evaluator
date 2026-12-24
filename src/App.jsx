@@ -1255,7 +1255,7 @@ function RecordSearch({ autoFocus, onDone }) {
   const quickActions = [
     { id: 'act-report', title: 'Build custom report', sub: 'Cross-object charts, tables & pivots', path: '/reports/new', ownerOnly: true, action: true },
     { id: 'act-recipe', title: 'Draft new recipe', sub: 'Open visual builder', path: '/recipes/new', ownerOnly: true, action: true },
-    { id: 'act-call', title: 'New one-shot', sub: 'AI script or one-shot automation', path: '/call', ownerOnly: true, action: true },
+    { id: 'act-call', title: 'New one-shot', sub: 'AI script or one-shot automation', path: '/recipes/one-shots?new=one-shot', ownerOnly: true, action: true },
     { id: 'act-sync-cal', title: 'Sync calendars now', sub: 'Read your Google calendars again', onSelect: runCalendarSync, ownerOnly: true, action: true },
     { id: 'act-ai-agents', title: 'Configure AI agents', sub: 'Settings › AI and Hermes', path: '/settings/ai', ownerOnly: true, action: true },
     { id: 'act-deal-inbox', title: 'Open Deal Inbox', sub: 'New portal matches & map view', path: '/deal-inbox', ownerOnly: true, action: true },
@@ -1383,15 +1383,16 @@ function RecordSearch({ autoFocus, onDone }) {
   );
 }
 
+// Each opens its page with the form for a new one already up (F-494). Scan and report are forms themselves.
 const QUICK_CREATE_ITEMS = [
   { id: 'scan', label: 'New scan', href: '#/scan', ownerOnly: true, icon: icon(<><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1Z" /><circle cx="12" cy="13" r="3.5" /></>) },
-  { id: 'deal', label: 'New deal', href: '#/deals', icon: icon(<><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></>) },
-  { id: 'viewing', label: 'New event', href: '#/viewings', icon: icon(<><rect x="3" y="4" width="18" height="17" rx="2" /><path d="M8 2v4M16 2v4M3 10h18" /></>) },
-  { id: 'task', label: 'New task', href: '#/tasks', icon: icon(<><path d="m9 11 3 3L22 4" /><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" /></>) },
-  { id: 'project', label: 'New project', href: '#/tasks', icon: icon(<><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M9 4v16M15 4v16" /></>) },
-  { id: 'contact', label: 'New contact', href: '#/contacts', icon: icon(<><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20a6.5 6.5 0 0 1 13 0" /></>) },
-  { id: 'call', label: 'New one-shot', href: '#/call', ownerOnly: true, icon: icon(<><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z" /><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z" /></>) },
-  { id: 'recipe', label: 'New recipe', href: '#/recipes/new', ownerOnly: true, icon: icon(<><circle cx="6" cy="6" r="2.5" /><circle cx="18" cy="6" r="2.5" /><circle cx="12" cy="18" r="2.5" /><path d="M8.5 6h7M7.5 8l3.5 7.5M16.5 8l-3.5 7.5" /></>) },
+  { id: 'deal', label: 'New deal', href: '#/deals?new=deal', icon: icon(<><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></>) },
+  { id: 'viewing', label: 'New event', href: '#/viewings?new=event', icon: icon(<><rect x="3" y="4" width="18" height="17" rx="2" /><path d="M8 2v4M16 2v4M3 10h18" /></>) },
+  { id: 'task', label: 'New task', href: '#/tasks?new=task', icon: icon(<><path d="m9 11 3 3L22 4" /><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" /></>) },
+  { id: 'project', label: 'New project', href: '#/tasks?new=project', icon: icon(<><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M9 4v16M15 4v16" /></>) },
+  { id: 'contact', label: 'New contact', href: '#/contacts?new=contact', icon: icon(<><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20a6.5 6.5 0 0 1 13 0" /></>) },
+  { id: 'call', label: 'New one-shot', href: '#/recipes/one-shots?new=one-shot', ownerOnly: true, icon: icon(<><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z" /><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z" /></>) },
+  { id: 'recipe', label: 'New recipe', href: '#/recipes?new=recipe', ownerOnly: true, icon: icon(<><circle cx="6" cy="6" r="2.5" /><circle cx="18" cy="6" r="2.5" /><circle cx="12" cy="18" r="2.5" /><path d="M8.5 6h7M7.5 8l3.5 7.5M16.5 8l-3.5 7.5" /></>) },
   { id: 'report', label: 'New report', href: '#/reports/new', ownerOnly: true, icon: icon(<><path d="M3 3v18h18" /><rect x="7" y="12" width="3" height="6" rx="0.5" /><rect x="12" y="8" width="3" height="10" rx="0.5" /><rect x="17" y="5" width="3" height="13" rx="0.5" /></>) },
 ];
 

@@ -13,7 +13,7 @@ import AgentReply from '../components/AgentReply.jsx';
 import ViewingChecklist, { RepairEstimate } from '../components/ViewingChecklist.jsx';
 import { ErrorNotice, Loading, PageHeader, RequireServer } from '../components.jsx';
 import { useSession } from '../session.jsx';
-import { hashQuery } from '../../router.js';
+import { hashQuery, useNewLink } from '../../router.js';
 import { CALL_READ_NOTE, useCallDetails } from '../useCallDetails.js';
 import { useStore } from '../../state/store.jsx';
 import { apiBase, getServerConfig } from '../../state/sync.js';
@@ -732,6 +732,7 @@ function CalendarView({ initialId = null }) {
   const [emailId, setEmailId] = useState(() => (eventShortcut && hashQuery().email) || null);
   const [fromCall, setFromCall] = useState(() => { const q = eventShortcut ? hashQuery() : {}; return q.call ? { id: q.call, about: q.about || null } : null; });
   const [scheduleDate, setScheduleDate] = useState(eventShortcut ? calendarDay(Date.now()) : null);
+  useNewLink('event', () => { setEventShortcut(true); setScheduleDate(calendarDay(Date.now())); });
   const [hidden,setHidden] = useState({});
   const [upcoming, setUpcoming] = useKept('calendar:upcoming', true);
   const [selectedDay,setSelectedDay]=useState(null);

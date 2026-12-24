@@ -230,7 +230,7 @@ passages are sent to that AI endpoint. Use "Search only" to keep everything on t
 
 Settings › Calendar shows a private address. In Google Calendar: Other calendars › + › From URL,
 paste it. Google reads it every few hours, so the server must be reachable from the internet
-(set `PUBLIC_URL`); Apple Calendar on the home network works without that. No n8n needed.
+(set it in Settings › Domain, and let `/api/calendar/feed/*` past any sign-in page in front of it); Apple Calendar on the home network works without that. No n8n needed.
 Anyone with the address sees the dates (property names, no money), so use "New address" if it leaks.
 
 ## 10. Emails on contact timelines
@@ -441,7 +441,7 @@ Multi-step automations (3-quotes, compliance renewal, agent chasing, viewing boo
 
 ### Connected operations
 
-Apply migration 033 with the normal server update. Outgoing calls need no public address: NectarOS asks Vapi for the result of each call it placed, every 15 seconds for up to a day. Only recipes that start from an incoming call need `PUBLIC_URL` (an HTTPS public origin) and the webhook secret. In **Settings → Recipes & calls**, save the provider details and use **Check saved integrations**. The check lists available resources, configuration and last Vapi reports. It does not test public reachability or send anything. The inbound assistant selection applies to assistant requests. If using a saved inbound assistant, configure the disclosure, recording policy and restrictions there. For an authorised test number verify the call, transcript, property assignment and next step in the run. A shared agent without a specific property stays unassigned. Review failed dispatches against provider history before starting a replacement run.
+Apply migration 033 with the normal server update. Outgoing calls need no public address: NectarOS asks Vapi for the result of each call it placed, every 15 seconds for up to a day. Only recipes that start from an incoming call need an https address in Settings › Domain and the webhook secret. In **Settings → Recipes & calls**, save the provider details and use **Check saved integrations**. The check lists available resources, configuration and last Vapi reports. It does not test public reachability or send anything. The inbound assistant selection applies to assistant requests. If using a saved inbound assistant, configure the disclosure, recording policy and restrictions there. For an authorised test number verify the call, transcript, property assignment and next step in the run. A shared agent without a specific property stays unassigned. Review failed dispatches against provider history before starting a replacement run.
 
 For a direct Hermes mail webhook set `MAIL_WEBHOOK_URL`. Return JSON with `mailbox`, `threadId` and `rfcMessageId` after sending. For IMAP reply matching, `rfcMessageId` (or legacy `messageId`) must be the actual RFC Message-ID including angle brackets. Gmail's internal ID is different. When using the approvals executor return these same fields inside `result` on completion. A wait after an email can stop a sequence on a matching reply. The recipe worker checks imported replies on its next tick. Without a usable receipt, check the sent conversation manually.
 

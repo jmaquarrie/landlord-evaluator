@@ -710,12 +710,25 @@ export async function rentAnalysis(db, { postcode, beds, propertyType = null, ex
   const sector = postcodeSector(pc);
   const district = pc.split(' ')[0];
 
-  // Area averages saved by the rent lookup are not homes.
-  const adverts = (await db.query(
-    `SELECT id, url, address, postcode, sector, property_type, rent_monthly, seen_on, let_agreed FROM rent_comparables
-      WHERE beds = $1 AND seen_on >= $2 AND rent_monthly > 0 AND split_part(sector, ' ', 1) = $3
-        AND COALESCE(listing_key, '') NOT LIKE 'ons-voa:%' ORDER BY seen_on DESC, id`, [beds, since, district])).rows
-    .map((r) => ({ id: r.id, from: 'advert', let_agreed: r.let_agreed, url: r.url, address: r.address, postcode: r.postcode, sector: r.sector, type: propertyKind(r.property_type), rent: Number(r.rent_monthly), on: r.seen_on }));
+  // Saved rents are often typed in with part of a postcode ("AA1" or "AA1 1"), so the area comes from what
+  // was typed, not only from the sector stored with full postcodes. Rents that can't be counted are still
+  // returned with the reason, or a rent someone has just added would seem to have vanished (F-502).
+  const saved = (await db.query(
+    `SELECT id, url, address, postcode, sector, beds, property_type, rent_monthly, seen_on::text AS seen_on, let_agreed,
+            COALESCE(listing_key, '') LIKE 'ons-voa:%' AS average FROM rent_comparables
+      WHERE rent_monthly > 0 AND (replace(upper(postcode), ' ', '') LIKE $1 OR upper(sector) LIKE $1 OR (coalesce(postcode, '') = '' AND upper(address) LIKE $2))
+      ORDER BY seen_on DESC, id`, [`${district}%`, `%${district}%`])).rows
+    .map((r) => ({ ...r, ...rentArea(r, district) })).filter((r) => r.district === district);
+  const whyNot = (r) => (r.average ? 'Area average, not a home'
+    : r.beds === null ? 'No bedrooms entered'
+      : r.beds !== beds ? `${r.beds} bedroom${r.beds === 1 ? '' : 's'}`
+        : r.seen_on < since ? `Seen over ${months} months ago` : null);
+  const listed = saved.map((r) => ({
+    id: r.id, from: r.average ? 'average' : 'advert', let_agreed: r.let_agreed, url: r.url, address: r.address, postcode: r.postcode, sector: r.sector,
+    type: propertyKind(r.property_type), rent: Number(r.rent_monthly), on: r.seen_on, why: whyNot(r),
+  }));
+  const adverts = listed.filter((r) => !r.why);
+  const left = listed.filter((r) => r.why);
   const own = (await db.query(
     `SELECT p.id, p.name, p.postcode, p.property_type, t.rent, t.rent_frequency, t.start_on FROM properties p JOIN tenancies t ON t.property_id = p.id
       WHERE p.status <> 'sold' AND p.beds = $1 AND t.rent > 0 AND t.status <> 'ended' AND (t.start_on <= $2 OR (t.start_on IS NULL AND t.status <> 'upcoming'))
@@ -740,8 +753,21 @@ export async function rentAnalysis(db, { postcode, beds, propertyType = null, ex
     postcode: pc, beds, propertyType: kind, need, months, on,
     basis: pool ? { area: pool.area, sameType: pool.sameType, wider: pool.area === district } : null,
     count: rents.length, middle: medianOf(rents), low: rents.length ? Math.min(...rents) : null, high: rents.length ? Math.max(...rents) : null,
+    // One or two homes are too few for a fair figure, but they are what there is: offered, and marked as such.
+    guide: !pool && homes.length ? { count: homes.length, middle: medianOf(homes.map((h) => h.rent)) } : null,
     average: average && { rent: average.estimatedRent, area: average.areaLabel, period: average.period, source: average.benchmarkSource },
     homes: homes.map((h) => ({ ...h, used: used.has(h) })).sort((x, y) => y.used - x.used || String(y.on || '').localeCompare(String(x.on || ''))).slice(0, 60),
     found: homes.length,
+    // The nearest reasons first: a missing bedroom count can be put right, another size of home can't.
+    left: left.sort((x, y) => (x.why === 'No bedrooms entered' ? 0 : 1) - (y.why === 'No bedrooms entered' ? 0 : 1)).slice(0, 30),
+    leftOut: left.length,
   };
+}
+
+/** Where a saved rent is: its district, and its sector when enough was typed to know it. */
+function rentArea(r, district) {
+  // "AB12" is a district, or sector 2 of AB1 typed without its space. The district asked about wins.
+  if (String(r.postcode || '').replace(/\s/g, '').toUpperCase() === district) return { district, sector: null };
+  const p = parsePostcodeQuery(r.postcode) || parsePostcodeQuery(r.sector) || parsePostcodeQuery(String(r.address || '').toUpperCase().match(/\b[A-Z]{1,2}\d[A-Z\d]?(?: ?\d[A-Z]{2})?(?=\W*$)/)?.[0]);
+  return { district: p?.outcode || null, sector: r.sector || p?.sector || null };
 }

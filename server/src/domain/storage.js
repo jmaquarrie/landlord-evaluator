@@ -22,6 +22,7 @@ import { newId } from './ids.js';
 import { RECORD_TYPES } from './resources.js';
 import { open, seal } from './secrets.js';
 import { setting } from './settings.js';
+import { withDomain } from './publicUrl.js';
 
 const AUTH = 'https://accounts.google.com/o/oauth2/v2/auth';
 const TOKEN = 'https://oauth2.googleapis.com/token';
@@ -60,7 +61,7 @@ const MAX_FETCH = 60 * 1024 * 1024; // bigger files stay in Drive: reading one c
 const exists = async (file) => stat(file).then(() => true, () => false);
 
 export function createStorage({ db, dir, env = process.env, fetchImpl = fetch, pickWaits = env.VITEST ? [0] : [700, 1800] }) {
-  const cfg = driveConfig(env);
+  const cfg = withDomain(db, driveConfig(env), { secure: true });
   let access = null; // { token, until }
 
   const secret = async (name) => {

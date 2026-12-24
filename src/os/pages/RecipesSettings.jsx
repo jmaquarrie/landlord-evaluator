@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Button, Card, FoldingCards, Notice, Select, Tag, TextArea, TextInput, Toggle, cx, Chip, IconButton, Heading, Input } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
+import { useAppUrls } from '../appUrls.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 import { ErrorNotice, Loading } from '../components.jsx';
 import { useSession } from '../session.jsx';
@@ -461,7 +462,7 @@ function TriageRulesCard({ canEdit }) {
 
                   <div className="flex items-center gap-1.5">
                     <Toggle
-                      label="On"
+                      label="Enabled"
                       checked={r.enabled !== false}
                       onChange={(v) => canEdit && updateRule(idx, { enabled: v })}
                     />
@@ -655,6 +656,7 @@ function ProvidersCard({ canEdit }) {
     }
   };
 
+  const { app: origin } = useAppUrls();
   const copyText = async (key, text) => {
     await navigator.clipboard?.writeText(text);
     setCopiedKey(key);
@@ -667,7 +669,6 @@ function ProvidersCard({ canEdit }) {
   const allMock = form.calls === 'mock' && form.sms === 'mock' && form.email === 'mock' && form.notify === 'mock';
   const assistants = vapiStatus?.assistants || [];
   const phoneNumbers = vapiStatus?.phoneNumbers || [];
-  const origin = typeof window !== 'undefined' ? window.location.origin : '';
 
   const webhooks = [
     { id: 'vapi', label: 'Vapi calls webhook', path: '/webhooks/calls/vapi' },

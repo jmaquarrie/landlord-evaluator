@@ -13,11 +13,12 @@ import { forbidden } from '../domain/access.js';
 import { answerItem, briefConfig, briefView, buildBrief, learned, takeBack } from '../domain/brief.js';
 import { addDevice, editDevice, listDevices, pushKeys, removeDevice, runAlerts, testDevice } from '../domain/push.js';
 import { latestSettings } from '../domain/settings.js';
+import { publicUrl } from '../domain/publicUrl.js';
 import { accessOf, actorOf } from './records.js';
 
 // The https address this server is known by, for people who opened it at a plain http one.
-const secureUrl = (env) => {
-  for (const v of [env?.PUBLIC_URL, env?.GDRIVE_REDIRECT_URI]) if (/^https:\/\//.test(v || '') && URL.canParse(v)) return new URL(v).origin;
+const secureUrl = (db, env) => {
+  for (const v of [publicUrl(db, env), env?.PUBLIC_URL, env?.GDRIVE_REDIRECT_URI]) if (/^https:\/\//.test(v || '') && URL.canParse(v)) return new URL(v).origin;
   return null;
 };
 
@@ -48,7 +49,7 @@ export default async function briefRoutes(app, { db, env = process.env, fetchImp
   app.get('/api/push', async (req) => {
     const who = person(req);
     const { briefAt, quietFrom, quietTo } = briefConfig(await latestSettings(db));
-    return { publicKey: (await pushKeys(db)).publicKey, devices: await listDevices(db, who), briefAt, quietFrom, quietTo, secureUrl: secureUrl(env) };
+    return { publicKey: (await pushKeys(db)).publicKey, devices: await listDevices(db, who), briefAt, quietFrom, quietTo, secureUrl: secureUrl(db, env) };
   });
   app.post('/api/push/devices', async (req) => addDevice(db, req.body || {}, person(req)));
   app.patch('/api/push/devices/:id', async (req) => editDevice(db, req.params.id, req.body || {}, person(req)));

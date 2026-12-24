@@ -245,6 +245,7 @@ function Rents() {
       </Card>
       <RecordSection
         key={refreshKey}
+        newKind="rent"
         title="Rent comparables"
         info="Filled from forwarded to-rent alerts and public ONS/VOA lookups. You can add your own."
         path="rent-comparables"

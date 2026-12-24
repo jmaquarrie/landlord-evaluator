@@ -15,7 +15,7 @@ agent websites.
    **Load unpacked** and pick the `extension` folder.
 3. Pin it: click the jigsaw icon in the toolbar, then the pin next to **NectarOS deal capture**.
 4. Right-click the NectarOS button > **Options** (it also opens from the popup's **Settings** link):
-   - **NectarOS address**: `http://192.168.1.152:8120` (or wherever NectarOS runs), then
+   - **NectarOS address**: `http://192.168.1.152:8787` (or wherever NectarOS runs), then
      **Save and test**. Chrome asks once to let the extension reach that address: allow it.
    - **Sign in** with your NectarOS email and password. Only owners can add deals. The password is
      not stored; the extension keeps a 30-day sign-in on this computer. Or paste the server's
@@ -63,7 +63,7 @@ It only works while Chrome can reach the server: on your home network, or over y
 
 | Message | Fix |
 | --- | --- |
-| Can't reach NectarOS at … | Check you're on the home network and the server is up (`http://192.168.1.152:8120/api/health` should show `{"ok":true}`). |
+| Can't reach NectarOS at … | Check you're on the home network and the server is up (`http://192.168.1.152:8787/api/health` should show `{"ok":true}`). |
 | Chrome needs your OK to reach … | Click **Allow**. You changed the address, or the permission was removed. |
 | Sign in first / Session expired | Sign in again in Options (sign-ins last 30 days). |
 | Only an owner can do this | Sign in as an owner, or use the automation token. |

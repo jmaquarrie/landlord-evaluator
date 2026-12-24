@@ -3,6 +3,7 @@
 export const SETTINGS_GROUPS = [
   { label: 'You', items: [{ id: 'account', label: 'My account' }, { id: 'appearance', label: 'Appearance' }, { id: 'notifications', label: 'Notifications' }] },
   { label: 'Connections', items: [
+    { id: 'domain', label: 'Domain' },
     { id: 'email', label: 'Email' },
     { id: 'ai', label: 'AI and Hermes' },
     { id: 'freeagent', label: 'FreeAgent' },

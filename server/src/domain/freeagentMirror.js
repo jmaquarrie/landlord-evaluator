@@ -5,7 +5,8 @@
 //
 // - Category: the FreeAgent category's name (read from /v2/categories, kept per entity).
 // - Property: the explanation's `property` (landlord accounts) or `project` (companies), matched to
-//   the property whose `freeagent_ref` holds that address (Settings > FreeAgent > Properties).
+//   the property whose `freeagent_ref` holds that address (Settings > FreeAgent > Properties). When
+//   FreeAgent names none, the line's description may (lineProperty.js), or the owner chooses.
 // - Amounts come from FreeAgent's own ledger (/v2/accounting/transactions), the figures behind its
 //   profit and loss, so bills, out-of-pocket costs, VAT and refunds agree with it. If that can't be
 //   read, bank explanations alone are used and the connection says so (books_note).
@@ -15,6 +16,7 @@
 import { audit } from './audit.js';
 import { newId } from './ids.js';
 import { syncCategories } from './freeagentBooks.js';
+import { matchLinesByName } from './lineProperty.js';
 
 const round2 = (n) => Math.round(n * 100) / 100;
 
@@ -193,23 +195,28 @@ export async function mirrorExplanations(db, client, entityId, { accounts, from,
   return { lines_added: added, lines_updated: updated, lines_removed: stale.length, books_note: note };
 }
 
-/** Point mirrored lines at the property linked to their FreeAgent property or project. */
+/** Point mirrored lines at the property linked to their FreeAgent property or project, then at one their description names. */
 export async function retagProperties(db, entityId) {
   const r = await db.query(
-    `UPDATE ledger_lines l SET property_id = p.id, project_id = NULL, updated_at = now()
+    `UPDATE ledger_lines l SET property_id = p.id, property_by = NULL, project_id = CASE WHEN l.property_id = p.id THEN l.project_id END, updated_at = now()
        FROM properties p
       WHERE l.source = 'freeagent' AND l.entity_id = $1 AND l.external_target IS NOT NULL
         AND p.freeagent_ref = l.external_target AND p.entity_id = l.entity_id
-        AND l.property_id IS DISTINCT FROM p.id`,
+        AND (l.property_id IS DISTINCT FROM p.id OR l.property_by IS NOT NULL)`,
     [entityId],
   );
   await db.query(
     `UPDATE ledger_lines l SET property_id = NULL, project_id = NULL, updated_at = now()
-      WHERE l.source = 'freeagent' AND l.entity_id = $1 AND l.property_id IS NOT NULL
+      WHERE l.source = 'freeagent' AND l.entity_id = $1 AND l.property_id IS NOT NULL AND l.property_by IS NULL
         AND NOT EXISTS (SELECT 1 FROM properties p WHERE p.id = l.property_id AND p.freeagent_ref = l.external_target)`,
     [entityId],
   );
-  return r.rowCount || 0;
+  return (r.rowCount || 0) + await matchLinesByName(db, entityId);
+}
+
+/** At start-up, so lines read before a change to the matching are sorted without waiting for a sync. */
+export async function retagAll(db) {
+  for (const id of await booksEntities(db)) await retagProperties(db, id);
 }
 
 /** Is this line income? FreeAgent's category decides; without one, money in is income. */

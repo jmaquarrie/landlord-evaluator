@@ -11,6 +11,11 @@ const OLD = {
 };
 
 describe('tabs and their sections', () => {
+  it('gives a deal its own Emails and Calls tabs, and old Evidence links still open (F-503)', () => {
+    expect(DEAL_TABS.map((t) => t.label)).toEqual(['Numbers', 'Options', 'Viewing', 'Emails', 'Calls', 'Notes and files']);
+    expect(findSection(DEAL_TABS, 'evidence')).toMatchObject({ tab: { id: 'numbers' }, section: 'evidence' });
+  });
+
   it('has six tabs at most on every page', () => {
     for (const tabs of [PROPERTY_TABS, FINANCE_TABS, DEAL_TABS]) expect(tabs.length).toBeLessThanOrEqual(MAX_TABS);
   });

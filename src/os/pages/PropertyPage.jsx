@@ -1,12 +1,13 @@
-import { emailText } from '../../lib/emailView.js';
 import { fixedTermsApply } from '../../lib/rentalLaw.js';
 import { tenancyFlags } from '../summaries.js';
 import PropertyPlan from '../plan/PropertyPlan.jsx';
+import { RowTick, useTicked } from '../components/SelectRows.jsx';
+import RecordEmails, { emailWhen } from '../components/RecordEmails.jsx';
 import RecordRecipe from '../components/RecordRecipe.jsx';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { Button, Card, Modal, Notice, Row, Sections, Segmented, Select, Stat, Tabs, Tag, TextInput, cx, IconButton, TextButton, BackLink, Heading, Caret, Input } from '../../components/ui.jsx';
+import { Button, Card, Modal, Notice, Row, Sections, Select, Stat, Tabs, Tag, TextInput, cx, IconButton, TextButton, BackLink, Heading, Caret } from '../../components/ui.jsx';
 import { lookupPostcode } from '../../lib/data/postcodes.js';
 import { navigate } from '../../router.js';
 import { api, openAttachment, useLoad } from '../api.js';
@@ -88,7 +89,7 @@ function Property({ id, address }) {
         <InvoicesPanel entityId={p.entity_id} propertyId={p.id} propertyName={p.name} />
     ),
     documents: () => <DriveFiles recordType="property" recordId={p.id} canWrite={canWrite} />,
-    emails: () => <PropertyEmails p={p} />,
+    emails: () => <RecordEmails query={{ property_id: p.id }} name={p.name} />,
     activity: () => <><Journey p={p} /><PropertyLogCard propertyId={p.id} /></>,
   };
   const sections = (all) => <Sections key={tab.id} name={`property:${tab.id}`} sections={tab.sections} wanted={section}>{(part) => all[part]()}</Sections>;
@@ -238,136 +239,6 @@ function Overview({ p, canWrite, reload, children }) {
       {editing && <EditPropertyModal p={p} defs={defs.data} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); reload(); }} />}
       {transferring && <TransferModal p={p} onClose={() => setTransferring(false)} onSaved={() => { setTransferring(false); reload(); history.reload(); }} />}
     </div>
-  );
-}
-
-function PropertyEmails({ p }) {
-  const emails = useLoad(() => api.get('/api/email', { property_id: p.id, limit: 200 }), `prop-emails-${p.id}`);
-  const [filter, setFilter] = useState('all');
-  const [q, setQ] = useState('');
-  const [expanded, setExpanded] = useState({});
-  const [bodies, setBodies] = useState({});
-
-  const rows = useMemo(() => {
-    const list = emails.data || [];
-    const term = q.trim().toLowerCase();
-    return list.filter((e) => {
-      if (filter === 'in' && e.direction === 'out') return false;
-      if (filter === 'out' && e.direction !== 'out') return false;
-      if (filter === 'attention' && !(e.needs_attention && !e.resolved)) return false;
-      if (term) {
-        const hay = [
-          e.subject,
-          e.from_name,
-          e.from_address,
-          ...(e.to_addresses || []),
-          e.snippet,
-          ...(e.tags || []),
-        ].filter(Boolean).join(' ').toLowerCase();
-        if (!hay.includes(term)) return false;
-      }
-      return true;
-    });
-  }, [emails.data, filter, q]);
-
-  const toggleExpand = async (e) => {
-    const next = !expanded[e.id];
-    setExpanded((prev) => ({ ...prev, [e.id]: next }));
-    if (next && !bodies[e.id]) {
-      try {
-        const detail = await api.get(`/api/email/${e.id}`);
-        setBodies((prev) => ({ ...prev, [e.id]: detail?.email?.body_text ?? e.snippet ?? '' }));
-      } catch {
-        setBodies((prev) => ({ ...prev, [e.id]: e.snippet ?? '' }));
-      }
-    }
-  };
-
-  return (
-    <Card
-      padded={false}
-      className="[&>header]:px-4 [&>header]:pt-3"
-      title="Emails"
-      subtitle={`Linked to ${p.name}`}
-      actions={<a href="#/email" className="text-xs font-medium text-brand hover:underline">Open Email</a>}
-    >
-      <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2 sm:px-4">
-        <Input
-          type="search"
-          value={q}
-          onChange={(ev) => setQ(ev.target.value)}
-          placeholder="Search property emails"
-          aria-label="Search property emails"
-          className="min-w-[180px] flex-1"
-        />
-        <Segmented
-          size="sm"
-          label="Email filter"
-          value={filter}
-          onChange={setFilter}
-          options={[
-            { value: 'all', label: 'All' },
-            { value: 'in', label: 'Received' },
-            { value: 'out', label: 'Sent' },
-            { value: 'attention', label: 'Needs attention' },
-          ]}
-        />
-      </div>
-      <div className="px-3 sm:px-4"><ErrorNotice error={emails.error} onRetry={emails.reload} /></div>
-      {emails.loading ? (
-        <Loading />
-      ) : rows.length === 0 ? (
-        <p className="p-4 text-center text-sm text-muted">
-          {(emails.data || []).length ? 'No emails match these filters.' : 'No emails linked to this property yet.'}
-        </p>
-      ) : (
-        <ul className="divide-y divide-line">
-          {rows.map((e) => {
-            const isOpen = !!expanded[e.id];
-            const attentionActive = Boolean(e.needs_attention && !e.resolved);
-            const urgent = attentionActive && e.attention_level === 'urgent';
-            return (
-              <li key={e.id} className={cx('px-3 py-2.5 sm:px-4', urgent ? 'border-l-4 border-l-rose-500 bg-rose-50/30' : attentionActive ? 'border-l-4 border-l-amber-400 bg-amber-50/20' : '')}>
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <button type="button" onClick={() => toggleExpand(e)} aria-expanded={isOpen} className="min-w-0 flex-1 text-left">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="truncate text-sm font-medium text-ink">{e.subject || '(no subject)'}</span>
-                      <Tag tone={e.direction === 'out' ? 'accent' : 'neutral'}>{e.direction === 'out' ? 'Sent' : 'Received'}</Tag>
-                      {attentionActive && (
-                        <Tag tone={urgent ? 'danger' : 'warning'} title={e.attention_reason || ''}>
-                          {urgent ? 'Urgent' : 'Needs attention'}
-                        </Tag>
-                      )}
-                      {e.status === 'done' && <Tag tone="success">Done</Tag>}
-                      {e.files > 0 && <Tag>{e.files} file{e.files === 1 ? '' : 's'}</Tag>}
-                    </div>
-                    <div className="mt-0.5 truncate text-xs text-muted">
-                      {e.direction === 'out' ? `To ${(e.to_addresses || []).join(', ')}` : (e.from_name || e.from_address)}
-                      {' · '}{emailWhen(e.received_at)}
-                    </div>
-                  </button>
-                  <div className="flex shrink-0 items-center gap-1.5">
-                    <Button size="sm" variant="ghost" onClick={() => toggleExpand(e)}>
-                      {isOpen ? 'Hide' : 'Preview'}
-                    </Button>
-                    <a href={`#/email/${e.id}`} className="text-xs font-medium text-brand hover:underline">
-                      Open
-                    </a>
-                  </div>
-                </div>
-                {isOpen && (
-                  <div className="mt-2 rounded-lg border border-line bg-paper p-2.5 text-xs text-ink">
-                    <p className="whitespace-pre-wrap break-words leading-relaxed">
-                      {emailText(bodies[e.id] ?? e.snippet) || '(no message text)'}
-                    </p>
-                  </div>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-      )}
-    </Card>
   );
 }
 
@@ -628,7 +499,6 @@ function MainPhotoCard({ p, canWrite, reload }) {
 }
 
 const FREE_MAIL = ['gmail.com', 'googlemail.com', 'outlook.com', 'hotmail.com', 'hotmail.co.uk', 'live.com', 'live.co.uk', 'yahoo.com', 'yahoo.co.uk', 'icloud.com', 'me.com', 'btinternet.com', 'aol.com'];
-const emailWhen = (ts) => new Date(ts).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: '2-digit' });
 
 /** The property's letting agent and every email recorded from them (anyone at their domain). */
 function AgentCard({ p, agent, canWrite, onSet }) {
@@ -907,6 +777,7 @@ function Compliance({ p, canWrite }) {
 // Money for one property comes from the books (FreeAgent for connected entities). Read-only:
 // change it in FreeAgent. Link the property to its FreeAgent property/project in Settings > FreeAgent.
 function Money({ p }) {
+  const session = useSession();
   const {period,picker} = useFinancePeriod();
   const books = useBooks({property_id:p.id,detail:'property'},period);
   if(books.loading) return <Loading/>;
@@ -925,7 +796,7 @@ function Money({ p }) {
       </div>
       <Card padded={false}>
         <TableHeader title="Money in and out" subtitle={fromFa ? 'From FreeAgent. Change lines there.' : 'From posted agent statements. Connect FreeAgent in Settings to use your books.'} />
-        <Table rows={rows} empty={<p className="px-3 sm:px-4 pb-5 text-sm text-muted">{fromFa ? 'No FreeAgent lines in this period. Try another period. Link it to its FreeAgent property or project in Settings › FreeAgent.' : 'No entries for this period.'}</p>}
+        <Table rows={rows} empty={<p className="px-3 sm:px-4 pb-5 text-sm text-muted">{fromFa ? (books.data.untied?.length ? 'No FreeAgent lines are tied to this property in this period. Tie them below, or link it to its FreeAgent property or project in Settings › FreeAgent.' : 'No FreeAgent lines in this period. Try another period.') : 'No entries for this period.'}</p>}
           columns={[
             { key: 'date', label: 'Date', render: (l) => dayMonth(l.date) },
             { key: 'category', label: 'Category' },
@@ -935,7 +806,54 @@ function Money({ p }) {
             { key: 'amount', label: 'Amount', align: 'right', render: (l) => <span className={l.amount < 0 ? 'text-ink' : 'text-brand'}>{money(l.amount)}</span> },
           ]} />
       </Card>
+      {fromFa && books.data.untied?.length > 0 && <UntiedLines p={p} lines={books.data.untied} canChange={session.isOwner} onDone={books.reload} />}
     </div>
+  );
+}
+
+/**
+ * The owner's FreeAgent lines that name no property, so they are in no property's figures (F-499).
+ * Ticking them ties them to this one. It changes NectarOS only, not FreeAgent.
+ */
+function UntiedLines({ p, lines, canChange, onDone }) {
+  const ticked = useTicked(lines.map((l) => l.id));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const tie = async (propertyId) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await api.put('/api/freeagent/lines/property', { ids: ticked.ids, property_id: propertyId });
+      ticked.clear();
+      await onDone();
+    } catch (e) { setError(e); } finally { setBusy(false); }
+  };
+  const sum = (sign) => lines.filter((l) => l.amount * sign > 0).reduce((t, l) => t + Math.abs(l.amount), 0);
+  return (
+    <Card title="Not tied to a property" subtitle={`${money(sum(1))} in, ${money(sum(-1))} out`}
+      info="FreeAgent has these lines under the owner, with no property on them, so no property’s figures count them. Tie the ones that belong here. NectarOS remembers it, and FreeAgent is not changed.">
+      <ErrorNotice error={error} />
+      {canChange && <div className="flex flex-wrap items-center gap-2 border-b border-line pb-2.5">
+        <span className="mr-auto text-xs text-muted">{ticked.ids.length ? `${ticked.ids.length} selected` : 'Tick the lines that belong to this property'}</span>
+        {ticked.ids.length < lines.length ? <Button size="sm" onClick={ticked.all}>Select all</Button> : <Button size="sm" onClick={ticked.clear}>Clear</Button>}
+        <Button size="sm" disabled={busy || !ticked.ids.length} onClick={() => tie(null)}>Not for one property</Button>
+        <Button size="sm" variant="primary" disabled={busy || !ticked.ids.length} onClick={() => tie(p.id)}>Tie to {p.name}</Button>
+      </div>}
+      <ul className="max-h-96 divide-y divide-line overflow-y-auto">
+        {lines.map((l) => (
+          <li key={l.id}>
+            <label className="flex items-start gap-2.5 py-2 text-sm">
+              {canChange && <RowTick ticked={ticked} id={l.id} name={l.description || l.category} />}
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-ink">{l.description || l.category}</span>
+                <span className="block text-2xs text-muted">{[dayMonth(l.date), l.category].filter(Boolean).join(' · ')}</span>
+              </span>
+              <span className={cx('shrink-0 tabular-nums', l.amount > 0 && 'text-brand')}>{money(l.amount)}</span>
+            </label>
+          </li>
+        ))}
+      </ul>
+    </Card>
   );
 }
 

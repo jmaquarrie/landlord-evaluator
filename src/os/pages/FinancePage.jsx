@@ -161,9 +161,9 @@ function Finance({ address }) {
   // One month of bank lines, from a bar on the Overview chart.
   const month = tab.id === 'transactions' && filterFrom && filterTo;
   const parts = {
-    overview: () => <FinanceOverview filter={filter} period={period} />,
+    overview: () => <FinanceOverview filter={filter} period={period} picker={picker} />,
     goals: () => <Goals />,
-    transactions: () => <Transactions period={period} filter={filter} />,
+    transactions: () => <Transactions period={period} filter={filter} picker={picker} />,
     bank: () => <BankReconciliation />,
     pnl: () => <OnToday id="finance:pnl"><ProfitAndLoss period={period} filter={filter} /></OnToday>,
     'balance-sheet': () => <OnToday id="finance:balance-sheet"><BalanceSheet period={period} filter={filter} /></OnToday>,
@@ -194,7 +194,7 @@ function Finance({ address }) {
   return (
     <>
       <PageHeader title="Finance" info="Mirrored from FreeAgent"
-        actions={['overview', 'transactions', 'reports'].includes(tab.id) && picker} />
+        actions={tab.id === 'reports' && picker} />
       <Sections key={tab.id} name={`finance:${tab.id}`} sections={tab.sections} wanted={month ? null : section}>{(part) => parts[part]()}</Sections>
     </>
   );
@@ -267,18 +267,18 @@ export function FinanceReport({ id }) {
 }
 
 /** F-43 + F-58: Overview with compact header year selector and Vacancy report. */
-function FinanceOverview({ filter, period }) {
+function FinanceOverview({ filter, period, picker }) {
   const books = useBooks(filter, period);
   const vacancies = useVacancies(filter, period);
 
   if (books.loading) return <Loading />;
-  if (books.error) return <ErrorNotice error={books.error} onRetry={books.reload} />;
+  if (books.error) return <div className="space-y-3 sm:space-y-4">{picker}<ErrorNotice error={books.error} onRetry={books.reload} /></div>;
 
   const b = books.data;
   const report = (id, className) => <OnToday id={id} className={className}><BooksCard {...{ id, b, period, filter }} /></OnToday>;
   return (
     <div className="space-y-3 sm:space-y-4">
-      <SyncBar books={b} onSynced={() => { books.reload(); vacancies.reload(); }} />
+      <SyncBar books={b} onSynced={() => { books.reload(); vacancies.reload(); }}>{picker}</SyncBar>
       {report('finance:figures')}
       {b.unexplained.count > 0 && (
         <Notice tone="warning">{b.unexplained.count} bank line{b.unexplained.count === 1 ? '' : 's'} ({gbp2(b.unexplained.total)}) not yet explained in FreeAgent, so not in these figures. Explain them in FreeAgent, then Fetch now.</Notice>

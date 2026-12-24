@@ -1,5 +1,7 @@
 import { recordDelivery, replyKind } from '../emailThreads.js';
-import { sequenceFields, sequenceProblem } from '../../../../src/lib/sequence.js';
+import { isSequence, sequenceFields, sequenceProblem } from '../../../../src/lib/sequence.js';
+import { recordTagFields } from '../../../../src/lib/recipeTags.js';
+import { inputsFromRecord, useRecordTags } from '../../../../src/lib/recordInputs.js';
 // Recipe CRUD, durable step execution engine, scheduler tick,
 // signed approval tokens, inbound event matching, forEach fan-out, and dry-run runner.
 
@@ -277,6 +279,38 @@ function applyInputDefaults(recipeInputs, provided) {
   return out;
 }
 
+/** What a recipe's questions can be answered from: the record, and for a property its current letting agent. */
+async function answersFrom(db, type, hydrated) {
+  if (!hydrated) return null;
+  const { contact: _nested, ...fields } = hydrated.fields || {};
+  const known = Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== undefined && v !== null && v !== ''));
+  const out = { ...hydrated.record, ...known };
+  // A person's or company's own address and link are not a home's.
+  if (['contact', 'company', 'email', 'call'].includes(type)) for (const k of ['url', 'link', 'address']) delete out[k];
+  const propertyId = type === 'property' ? hydrated.recordId : hydrated.propertyId;
+  if (propertyId) {
+    const p = (await db.query('SELECT name, address, postcode, beds, bathrooms, property_type FROM properties WHERE id = $1', [propertyId])).rows[0];
+    for (const k of ['address', 'postcode', 'beds', 'bathrooms', 'property_type']) out[k] ??= p?.[k] ?? (k === 'address' ? p?.name : undefined);
+    // A deal is bought through its own agent, so a home's letting agent is never put in for that one.
+    const agent = type !== 'deal' && (await db.query(
+      `SELECT c.name, c.email, c.phone FROM tenancies t JOIN contacts c ON c.id = t.agent_contact_id AND c.deleted_at IS NULL
+        WHERE t.property_id = $1 AND t.status <> 'ended' ORDER BY t.start_on DESC NULLS LAST LIMIT 1`, [propertyId])).rows[0];
+    if (agent) { out.agentName ??= agent.name; out.agentEmail ??= agent.email; out.agentPhone ??= agent.phone; }
+  }
+  return out;
+}
+
+/** The questions a recipe would ask that this record already answers, for the Run window to fill in. */
+export async function prefillInputs(db, recipeId, { recordType, recordId }) {
+  const recipe = await getRecipe(db, recipeId);
+  const type = activityType(recordType) || recordType || null;
+  const hydrated = await hydrateRecordContext(db, type, recordId || null);
+  if (!hydrated) return { found: false, inputs: {} };
+  const inputs = inputsFromRecord(recipe.inputs, await answersFrom(db, type, hydrated));
+  if (isSequence(recipe)) for (const k of ['name', 'email', 'phone']) if (hydrated.fields?.[k] && (recipe.inputs || []).some((i) => i.key === k)) inputs[k] = hydrated.fields[k];
+  return { found: true, inputs };
+}
+
 async function hydrateRecordContext(db, recordType, recordId) {
   if (!db || !recordType || !recordId) return null;
   const type = activityType(String(recordType).toLowerCase());
@@ -339,6 +373,9 @@ async function hydrateRecordContext(db, recordType, recordId) {
           agentName:d.agentName||d.agent,agentEmail:d.agentEmail,agentPhone:d.agentPhone,
           dealId: row.id,
           address: d.address || d.name || row.custom?.address || '',
+          postcode: d.postcode || '',
+          beds: d.beds ?? null,
+          listingUrl: d.listingUrl || d.url || '',
           price: d.price ?? d.askingPrice ?? d.purchasePrice ?? null,
           stage: row.stage || '',
           ...(row.property_id ? { propertyId: row.property_id } : {}),
@@ -442,6 +479,10 @@ export async function startRun(
       if ((mergedInputs[k] === undefined || mergedInputs[k] === '') && v !== undefined && v !== null && v !== '') {
         mergedInputs[k] = v;
       }
+    }
+    // Then the recipe's own questions, whatever they are called.
+    for (const [k, v] of Object.entries(inputsFromRecord(recipe.inputs, await answersFrom(db, resolvedRecordType, hydrated)))) {
+      if (mergedInputs[k] === undefined || mergedInputs[k] === null || mergedInputs[k] === '') mergedInputs[k] = v;
     }
     if (resolvedRecordType && !mergedInputs.recordType) mergedInputs.recordType = resolvedRecordType;
     if (resolvedRecordId && !mergedInputs.recordId) mergedInputs.recordId = resolvedRecordId;
@@ -2887,9 +2928,14 @@ export async function runDryRun(
   return getRun(db, run.id);
 }
 
-export async function draftRecipeFromPrompt(db, prompt, { providers = null, askAi = null } = {}) {
+export async function draftRecipeFromPrompt(db, prompt, { providers = null, askAi = null, recordType = null, recordId = null } = {}) {
   const prov = providers || await createProviders({ db, askAi, dryRun: true });
-  const draft = await prov.llm.draftRecipe({ prompt });
+  const type = activityType(recordType) || recordType || null;
+  const hydrated = await hydrateRecordContext(db, type, recordId);
+  const values = recordTags(type, hydrated)[String(type).replaceAll('-', '_')] || {};
+  // Tags for what this record holds. With no particular record, every tag its kind has.
+  const known = recordTagFields(type).filter((f) => !hydrated || (values[f] !== undefined && values[f] !== null && values[f] !== ''));
+  const draft = useRecordTags(await prov.llm.draftRecipe({ prompt, recordType: known.length ? type : null, tags: known }), type, known);
   const validation = validateRecipe(draft);
   return { draft, validation };
 }

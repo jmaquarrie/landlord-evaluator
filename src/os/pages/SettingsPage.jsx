@@ -7,8 +7,8 @@ import { Button, Card, Modal, Notice, Select, Tag, TextInput, Toggle, cx, Foldin
 import { SETTINGS_GROUPS, settingsSection } from '../../lib/settingsMenu.js';
 import { useStore } from '../../state/store.jsx';
 import { navigate } from '../../router.js';
-import { apiBase, getServerConfig } from '../../state/sync.js';
 import { api, useLoad } from '../api.js';
+import { useAppUrls } from '../appUrls.js';
 import { confirmDialog, promptDialog } from '../ConfirmDialog.jsx';
 import { useSession } from '../session.jsx';
 import { ConnectPanel, ErrorNotice, Loading, PageHeader, Table, TableHeader } from '../components.jsx';
@@ -40,6 +40,7 @@ const N8nKeySettings = lazy(() => import('../components/N8nKeySettings.jsx'));
 const WorkflowSettings = named(() => import('./WorkflowsPage.jsx'), 'WorkflowSettings');
 const RecipesSettings = lazy(() => import('./RecipesSettings.jsx'));
 const AppearanceSettings = lazy(() => import('./AppearanceSettings.jsx'));
+const DomainSettings = lazy(() => import('./DomainSettings.jsx'));
 const McpSettings = lazy(() => import('./McpSettings.jsx'));
 const NotificationSettings = lazy(() => import('./NotificationSettings.jsx'));
 const EnhancementsSettings = named(() => import('../Feedback.jsx'), 'EnhancementsSettings');
@@ -80,6 +81,7 @@ export default function SettingsPage({ section = 'server' }) {
               {active === 'automations' && <AutomationsSection />}
               {active === 'users' && <UsersSection />}
               {active === 'mcp' && session.isOwner && <McpSettings />}
+              {active === 'domain' && session.isOwner && <DomainSettings />}
               {active === 'freeagent' && <FreeAgentSettings />}
               {active === 'email' && <EmailSettingsSection />}
               {active === 'research' && <ResearchSettings />}
@@ -981,7 +983,7 @@ function AutomationsSection() {
                 <div className="text-xs text-muted">When <code>{r.trigger}</code>{Object.keys(r.conditions || {}).length ? ` · ${JSON.stringify(r.conditions)}` : ''} → {r.action?.do?.replace(/_/g, ' ')}</div>
               </div>
               <Toggle label="Ask me first" checked={r.needs_approval} onChange={(v) => session.isOwner && patch(r, { needs_approval: v })} />
-              <Toggle label="On" checked={r.enabled} onChange={(v) => session.isOwner && patch(r, { enabled: v })} />
+              <Toggle label="Enabled" checked={r.enabled} onChange={(v) => session.isOwner && patch(r, { enabled: v })} />
             </li>
           ))}
         </ul>
@@ -1677,6 +1679,7 @@ function CalendarN8nSyncCard() {
   const [msg, setMsg] = useState(null);
   const [error, setError] = useState(null);
   const [copiedPayload, setCopiedPayload] = useState(false);
+  const appUrls = useAppUrls();
 
   useEffect(() => {
     if (settings.data && !form) {
@@ -1694,9 +1697,7 @@ function CalendarN8nSyncCard() {
   if (settings.loading || !form) return null;
 
   const canEdit = session.isOwner;
-  const base = apiBase(getServerConfig().url);
-  const originBase = base && base !== '' ? base : window.location.origin;
-  const syncPayloadUrl = `${originBase.replace(/\/$/, '')}/api/calendar/sync-payload`;
+  const syncPayloadUrl = `${appUrls.machine}/api/calendar/sync-payload`;
 
   const save = async () => {
     if (!canEdit) return;

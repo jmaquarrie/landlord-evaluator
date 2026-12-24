@@ -1,8 +1,9 @@
 import { BlockedBy, offerMove } from '../components/TaskChain.jsx';
 import EventLink from '../components/EventLink.jsx';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Button, Card, EmptyState, Notice, Segmented, cx, BackLink, Heading, Caret, Input, Picker, Glyph } from '../../components/ui.jsx';
-import { navigate } from '../../router.js';
+import { navigate, useNewLink } from '../../router.js';
+import { noticeDialog } from '../ConfirmDialog.jsx';
 import { useStore } from '../../state/store.jsx';
 import { api, loadAll, useLoad } from '../api.js';
 import { entityFilter, useSession } from '../session.jsx';
@@ -72,6 +73,9 @@ function Workspace({projectId,taskId,only}) {
   const [collapsedProjects,setCollapsedProjects] = useKeptSet('tasks:closedProjects');
   const [editor,setEditor] = useState(null);
   const [creating,setCreating] = useState(null); // null or { property_id, entity_id }
+  const [asked,setAsked] = useState(false); // a new task was asked for before the projects had loaded
+  useNewLink('task', ()=>setAsked(true));
+  useNewLink('project', ()=>setCreating({ property_id: session.property?.id || '', entity_id: session.entity?.id || '' }));
   const setOneShotTask=task=>navigate('/recipes/new?once=task&target='+encodeURIComponent(task.id));
   const [error,setError] = useState(null);
   const [busy,setBusy] = useState(false);
@@ -131,6 +135,14 @@ function Workspace({projectId,taskId,only}) {
   function add(project=writable[0], parent=null, state='todo', dates={}) {
     setEditor({project_id:project.id,parent_id:parent?.id || null, stage:parent?.stage || project.stage || 'Tasks', work_state:state, ...dates});
   }
+  useEffect(()=>{
+    if (!asked || !projects.data || !tasks.data) return;
+    setAsked(false);
+    // A task belongs to a project, so with none the first step is the project.
+    if (writable.length) add();
+    else if (entities.length) noticeDialog({title:'Start a project first',message:'A task belongs to a project. Create one, then add its tasks.'})
+      .then(()=>setCreating({ property_id: session.property?.id || '', entity_id: session.entity?.id || '' }));
+  });
   function replace(t) {
     if (projectId && t.project_id !== projectId) return tasks.setData(list=>list.filter(x=>x.id!==t.id));
     tasks.setData(list=>list.some(x=>x.id===t.id) ? list.map(x=>x.id===t.id ? t : x) : [t,...list]);

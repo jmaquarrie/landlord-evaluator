@@ -64,7 +64,7 @@ function reducer(state, action) {
                   ? {
                       decisions: [
                         ...(d.decisions || []),
-                        { at: action.at, from: d.stage, to: action.patch.stage, reason: d.decisionReason },
+                        { at: action.at, from: d.stage, to: action.patch.stage, reason: action.patch.dropReason ?? d.decisionReason },
                       ],
                     }
                   : {}),
