@@ -13,6 +13,8 @@ describe('describeStepRun', () => {
       .toBe('Waiting for your approval before the recipe continues.');
     expect(describeStepRun({ status: 'waiting', wake_at: '2026-12-22T09:00:00Z' }, { stepType: 'wait.duration' }))
       .toContain('Paused until');
+    expect(describeStepRun({ status: 'waiting', waiting_for: { eventKind: 'call.completed' } }, { stepType: 'wait.event' }))
+      .toBe('Waiting for a call in this recipe to finish.');
     expect(describeStepRun({ status: 'waiting', waiting_for: { eventKind: 'email.reply' } }, { stepType: 'wait.event' }))
       .toContain('Waiting for email reply');
   });

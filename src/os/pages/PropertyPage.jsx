@@ -9,7 +9,6 @@ import 'leaflet/dist/leaflet.css';
 import { Button, Card, Modal, Notice, Row, Sections, Segmented, Select, Stat, Tabs, Tag, TextInput, cx, IconButton, TextButton, BackLink, Heading, Caret, Input } from '../../components/ui.jsx';
 import { lookupPostcode } from '../../lib/data/postcodes.js';
 import { navigate } from '../../router.js';
-import { apiBase, getServerConfig } from '../../state/sync.js';
 import { api, openAttachment, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 import { useSession } from '../session.jsx';
@@ -23,6 +22,7 @@ import { PROPERTY_TABS, findSection, tabsFor } from '../../lib/pageSections.js';
 import { PropertyArea } from './AreaPage.jsx';
 import { HomeDetails, PropertyProjects, ServiceCharges, TenancyStatus } from '../components/PropertyFacts.jsx';
 import { useBooks } from './Books.jsx';
+import { useAuthImageUrl } from '../useAuthImage.js';
 import { useFinancePeriod } from '../components/FinancePeriod.jsx';
 import { InvoicesPanel } from './Invoices.jsx';
 import { STRATEGIES, rulesFor, NATIONS, dayMonth, daysUntil, dueLabel, dueTone, todayIso } from '../format.js';
@@ -564,33 +564,6 @@ function PropertyMapCard({ p }) {
       )}
     </Card>
   );
-}
-
-function useAuthImageUrl(att) {
-  const [url, setUrl] = useState(null);
-  const isImage = /^image\//.test(att?.mime || '') || /\.(png|jpe?g|gif|webp|avif)$/i.test(att?.filename || '');
-  useEffect(() => {
-    if (!att?.id || !isImage) return undefined;
-    let live = true;
-    let objectUrl = null;
-    const cfg = getServerConfig();
-    fetch(`${apiBase(cfg.url)}/api/attachments/file/${att.id}`, {
-      headers: cfg.token ? { authorization: `Bearer ${cfg.token}` } : {},
-    })
-      .then((r) => (r.ok ? r.blob() : null))
-      .then((b) => {
-        if (b && live) {
-          objectUrl = URL.createObjectURL(b);
-          setUrl(objectUrl);
-        }
-      })
-      .catch(() => {});
-    return () => {
-      live = false;
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
-    };
-  }, [att?.id, isImage]);
-  return url;
 }
 
 /** The photo that identifies the property, at the top of the right column (F-278). The file is also in Documents. */

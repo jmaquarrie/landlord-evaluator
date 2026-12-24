@@ -13,6 +13,7 @@ import { rememberRemoved } from './removedImports.js';
 import { RESOURCES } from './resources.js';
 
 const CAP = 500; // of each kind, newest first
+const ukDay = (v) => new Date(v).toLocaleDateString('en-CA', { timeZone: 'Europe/London' });
 const time = (v) => (v ? Date.parse(v) || 0 : 0);
 const iso = (v) => new Date(v).toISOString();
 const clip = (v, n) => (v && v.length > n ? `${v.slice(0, n - 1)}…` : v || '');
@@ -77,8 +78,11 @@ async function emailItems(db, contact) {
 
 const callText = (c) => [c.summary, ...(Array.isArray(c.action_items) ? c.action_items : []).map((a) => `• ${typeof a === 'string' ? a : a?.title || a?.text || a?.name || ''}`)].filter((x) => x && x !== '• ').join('\n');
 
-/** @returns {Promise<{ items: object[], total: number }>} */
-export async function contactTimeline(db, id, { access, limit = 30 } = {}) {
+/**
+ * kind, from and to (YYYY-MM-DD, UK days, both included) narrow it down (F-450); kinds lists what there is to pick from.
+ * @returns {Promise<{ items: object[], total: number, kinds: string[] }>}
+ */
+export async function contactTimeline(db, id, { access, limit = 30, kind = null, from = null, to = null } = {}) {
   const contact = await getRecord(db, 'contacts', id, { access });
   const size = Math.min(Math.max(Number.parseInt(limit, 10) || 30, 1), 2000);
   const owner = access.isOwner;
@@ -133,7 +137,7 @@ export async function contactTimeline(db, id, { access, limit = 30 } = {}) {
     })),
     ...runs.rows.map((r) => ({
       kind: 'recipe', id: r.id, at: r.started_at, title: r.name || (r.one_shot ? 'One shot' : 'Recipe run'), state: words(r.status),
-      href: `#/recipes/runs/${enc(r.id)}`, keep: 'Runs are kept as the record of what was sent',
+      href: `#/recipes/runs/${enc(r.id)}`,
     })),
     ...invoices.rows.map((v) => ({
       kind: 'invoice', id: v.id, at: day(v.dated_on), title: `Invoice ${v.reference || ''}`.trim(), state: words(v.status).toLowerCase() || null, amount: v.total_value,
@@ -152,7 +156,9 @@ export async function contactTimeline(db, id, { access, limit = 30 } = {}) {
   const out = items.map((i) => ({ ...i, at: iso(i.at), key: `${i.record || i.kind}:${i.id}` }))
     .map((i) => ({ ...i, hidden: away.has(i.key) }))
     .sort((a, b) => time(b.at) - time(a.at) || (a.key < b.key ? 1 : -1));
-  return { items: out.slice(0, size), total: out.length };
+  const kinds = [...new Set(out.map((i) => i.kind))].sort();
+  const shown = out.filter((i) => (!kind || i.kind === kind) && (!from || ukDay(i.at) >= from) && (!to || ukDay(i.at) <= to));
+  return { items: shown.slice(0, size), total: shown.length, kinds };
 }
 
 /** Puts one card away on this contact's timeline, or shows it again. The record itself is untouched. */

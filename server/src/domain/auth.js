@@ -131,7 +131,20 @@ export function validatePreferencesPatch(body = {}) {
     if(!/^\d{4}-\d{2}-\d{2}$/.test(day) || !Array.isArray(hidden) || hidden.length>40 ||
       hidden.some(key=>typeof key!=='string'||key.length>50)) throw badRequest('Invalid Today preferences');
     patch.todayCards={day,hidden};
-    for (const key of ['removed','reports','order']) {
+    // boxes: figure boxes added (F-456). filters: each report's own date range and owner (F-455).
+    const filters=body.todayCards.filters;
+    if (filters!==undefined) {
+      if (!filters || typeof filters!=='object' || Array.isArray(filters) || Object.keys(filters).length>40) throw badRequest('Invalid report filters');
+      patch.todayCards.filters={};
+      for (const [id,f] of Object.entries(filters)) {
+        const {period,entity,months}=f || {};
+        if (id.length>100 || (period!==undefined && !/^\d{4}(Q[1-4]|-\d{2})?$/.test(period)) ||
+          (entity!==undefined && (typeof entity!=='string' || entity.length>100)) ||
+          (months!==undefined && !(Number.isInteger(months) && months>=1 && months<=60))) throw badRequest('Invalid report filters');
+        patch.todayCards.filters[id]={...(period ? {period} : {}),...(entity ? {entity} : {}),...(months ? {months} : {})};
+      }
+    }
+    for (const key of ['removed','reports','order','boxes']) {
       const ids=body.todayCards[key];
       if (ids===undefined) continue;
       if (!Array.isArray(ids) || ids.length>80 || ids.some(id=>typeof id!=='string' || !id || id.length>100)) throw badRequest('Invalid Today preferences');
@@ -210,6 +223,14 @@ export function validatePreferencesPatch(body = {}) {
       }
       patch.notifications = { disabledTypes: normalizeDisabledNotificationTypes(rawDisabled) };
     }
+  }
+  if (Object.prototype.hasOwnProperty.call(body, 'portfolio')) {
+    // The columns this account shows in Portfolio, in order (F-447). null: the standard ones.
+    const columns = body.portfolio?.columns;
+    if (body.portfolio !== null && (!Array.isArray(columns) || columns.length > 60 || columns.some((k) => typeof k !== 'string' || !k || k.length > 80))) {
+      throw badRequest('Invalid Portfolio columns');
+    }
+    patch.portfolio = body.portfolio === null ? null : { columns: [...new Set(columns)] };
   }
   if (!Object.keys(patch).length) {
     throw badRequest('No valid preferences provided');

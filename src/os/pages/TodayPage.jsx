@@ -14,6 +14,9 @@ import { useResearchSummary } from '../research.js';
 import DailyBrief from '../components/DailyBrief.jsx';
 import TodayGrid from '../components/TodayGrid.jsx';
 import TodayReport from '../components/TodayReport.jsx';
+import AddBox from '../components/AddBox.jsx';
+import { boxById } from '../../lib/todayBoxes.js';
+import { useVersion } from '../useVersion.js';
 import { DEFAULT_CARDS, cardsInOrder } from '../../lib/todayCards.js';
 import { useTodayCards } from '../useTodayCards.js';
 // The chart library and the approvals strip load after the first paint, not before it.
@@ -64,12 +67,14 @@ function greeting() {
 export default function TodayPage() {
   const session = useSession();
   const name = session.me?.user?.name?.split(' ')[0];
+  const version = useVersion();
   const date = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
   return (
     <>
       <PageHeader
         eyebrow={`${date}${session.entity ? ` · ${session.entity.name}` : ''}`}
         title={`${greeting()}${name ? `, ${name}` : ''}.`}
+        actions={version && <span className="mt-4 block text-xs tabular-nums text-muted lg:hidden">v{version}</span>}
       />
       {session.status === 'ready' ? <TodayLayout><Dashboard /></TodayLayout> : (
         <div className="space-y-2.5">
@@ -94,9 +99,10 @@ function SparkleIcon() {
 }
 
 // The heading folds the box away; the figure opens what it counts.
-function KpiLink({ onOpen, href, label, value, hint, tone = 'neutral' }) {
+function KpiLink({ id, onOpen, href, label, value, hint, tone = 'neutral' }) {
   const cards=useContext(DayContext);
-  const closed=!!cards?.hidden.includes(label);
+  const key=id || label; // id: a figure you added, which the cross takes off again
+  const closed=!!cards?.hidden.includes(key);
   if (cards?.removed.includes(label)) return null;
   const valueTone = tone === 'danger' ? 'text-rose-700' : tone === 'accent' ? 'text-brand' : 'text-ink';
   const heading = <span className="truncate text-2xs font-semibold uppercase tracking-wide text-muted">{label}</span>;
@@ -104,10 +110,10 @@ function KpiLink({ onOpen, href, label, value, hint, tone = 'neutral' }) {
     <section className={cx('panel group min-w-0 px-3.5 py-2.5 transition hover:border-brand/50 hover:shadow-card-hover', closed && 'self-start')}>
       {cards ? (
         <div className="flex items-center gap-0.5">
-          <button type="button" aria-expanded={!closed} onClick={() => cards.toggle(label)} className="flex min-w-0 flex-1 items-center justify-between gap-1 text-left">
+          <button type="button" aria-expanded={!closed} onClick={() => cards.toggle(key)} className="flex min-w-0 flex-1 items-center justify-between gap-1 text-left">
             {heading}<Caret open={!closed} />
           </button>
-          <IconButton icon="close" label={`Hide ${label}`} onClick={() => cards.remove(label)}
+          <IconButton icon="close" label={`${id ? 'Remove' : 'Hide'} ${label}`} onClick={() => (id ? cards.dropBox(id) : cards.remove(label))}
             className="-my-1.5 -mr-2 opacity-0 focus:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-60" />
         </div>
       ) : heading}
@@ -662,8 +668,10 @@ function Dashboard() {
   const filter = { ...entityFilter(session), property_id: session.property?.id };
   // One request answers the whole screen; the server decides what needs attention (attention.js).
   const data = useLoad(() => api.get('/api/today', filter), `today-${JSON.stringify([filter, day])}`, { remember: true });
+  const boxIds = cards.boxes.filter((id) => boxById(id) && (session.isOwner || !boxById(id).ownerOnly));
+  const figures = useLoad(() => (boxIds.length ? api.get('/api/today/boxes', { ...filter, ids: boxIds.join(',') }) : Promise.resolve({})), `today-boxes-${JSON.stringify([filter, day, boxIds])}`);
   useEffect(()=>{
-    const refresh = () => { if(!document.hidden) data.reload(); };
+    const refresh = () => { if(!document.hidden) { data.reload(); figures.reload(); } };
     window.addEventListener('focus',refresh);
     const interval = setInterval(refresh,60000);
     return ()=>{window.removeEventListener('focus',refresh);clearInterval(interval);};
@@ -703,9 +711,20 @@ function Dashboard() {
       { label: 'Calls', href: '#/calls?unread=1', value: waiting?.calls ?? '—', hint: 'Unread calls' },
     ] : []),
   ];
+  const addedTile = (id) => {
+    const box = boxById(id);
+    const n = figures.data?.[id];
+    return {
+      id, label: box.label, href: box.href, tone: box.bad && n > 0 ? 'danger' : 'neutral',
+      value: n == null ? '—' : box.money ? money(n) : n.toLocaleString('en-GB'),
+      hint: figures.error ? 'Couldn’t load' : n === null ? 'Not counted for one owner' : box.hint,
+    };
+  };
   const parts = {
-    figures: () => tiles.some((t) => !cards.removed.includes(t.label)) && (
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">{tiles.map((t) => <KpiLink key={t.label} {...t} />)}</div>
+    figures: () => (boxIds.length > 0 || tiles.some((t) => !cards.removed.includes(t.label))) && (
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">{[...tiles, ...boxIds.map(addedTile)].map((t) => <KpiLink key={t.id || t.label} {...t} />)}
+        <AddBox added={boxIds} onAdd={cards.addBox} />
+      </div>
     ),
     [BRIEF]: () => (
       <DailyBrief Card={Card} section={BRIEF} title="Requires your attention" filter={filter} count={attention.length} asked={asked}>

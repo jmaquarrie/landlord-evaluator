@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { CardCorner, IconButton, cx } from '../../components/ui.jsx';
 import { moveCard } from '../../lib/todayCards.js';
 import { EdgeControls } from './OnToday.jsx';
+import ReportEdit from './ReportEdit.jsx';
 
 const START = 4; // pixels before a press counts as a drag
 const EDGE = 70; // scroll when the pointer is this close to the top or bottom of the window
@@ -120,9 +121,10 @@ export default function TodayGrid({ cards, order, onOrder, onHide, onRemove, chi
     <div className="flex flex-wrap gap-3 sm:gap-4">
       {shown.map((card) => {
         const held = drag?.id === card.id;
-        // In the card's own top bar: the cross, then the handle to move it (F-413).
+        // In the card's own top bar: the pencil on a report, the cross, then the handle to move it (F-413).
         const controls = (
           <>
+            {card.added && <ReportEdit id={card.id} title={card.title} />}
             <IconButton icon="close" label={`${card.added ? 'Remove' : 'Hide'} ${card.title}`} onClick={() => (card.added ? onRemove(card.id) : onHide(card.id))} />
             <IconButton icon="grip" label={`Move ${card.title}. Drag it, or use the arrow keys`} className="cursor-grab touch-none"
               onPointerDown={(e) => begin(e, card.id)} onKeyDown={(e) => nudge(e, card)} />

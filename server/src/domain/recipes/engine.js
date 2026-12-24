@@ -559,7 +559,12 @@ export async function listRuns(db, { status = null, recipeId = null, recordType 
   }
   const cap = Math.min(200, Math.max(1, Number(limit) || 50));
   const { rows } = await db.query(
-    `SELECT r.*, rec.name AS recipe_name, rec.slug AS recipe_slug, p.name AS property_name
+    `SELECT r.*, rec.name AS recipe_name, rec.slug AS recipe_slug, p.name AS property_name,
+       CASE WHEN r.status IN ('running', 'waiting') THEN
+         (SELECT s.id FROM recipe_step_runs s
+          WHERE s.run_id = r.id AND s.step_id = r.current_step_id AND s.parent_step_run_id IS NULL
+            AND s.status IN ('pending', 'waiting', 'running') AND s.waiting_for->>'approvalId' IS NULL
+          ORDER BY s.created_at DESC LIMIT 1) END AS active_step_run_id
      FROM recipe_runs r
      LEFT JOIN recipes rec ON rec.id = r.recipe_id
      LEFT JOIN properties p ON p.id = r.property_id
@@ -685,6 +690,12 @@ export async function skipStep(db, runId, stepRunId, { actor = 'owner', now = ne
   }
   await db.query(
     `UPDATE recipe_step_runs SET status = 'skipped', finished_at = $2, updated_at = $2 WHERE id = $1`,
+    [sr.id, now.toISOString()],
+  );
+  // Skipping a step that repeats for several people skips the ones still to do as well.
+  await db.query(
+    `UPDATE recipe_step_runs SET status = 'skipped', finished_at = $2, updated_at = $2
+     WHERE parent_step_run_id = $1 AND status IN ('pending', 'waiting', 'running')`,
     [sr.id, now.toISOString()],
   );
   await writeRecipeAudit(db, {
@@ -1095,6 +1106,28 @@ export async function handleInboundEvent(db, kind, payload = {}, { now = new Dat
   }
 
   return { eventId, matchedStepRunIds };
+}
+
+/**
+ * The finished call a "Call completed" wait is about, when it ended before the wait began (F-438).
+ * A call step only succeeds once its call is over, so the report a wait after it listens for has
+ * usually been and gone. A call another wait in this run already used is left out.
+ */
+async function finishedCallFor(db, runId) {
+  const { rows } = await db.query(
+    `SELECT c.* FROM call_records c
+     WHERE c.run_id = $1 AND c.status <> 'queued'
+       AND NOT EXISTS (SELECT 1 FROM recipe_step_runs w
+         WHERE w.run_id = $1 AND w.output->'event'->>'callId' = c.id)
+       AND NOT EXISTS (SELECT 1 FROM recipe_step_runs s
+         WHERE s.id = c.step_run_id AND s.status IN ('pending', 'waiting', 'running'))
+     ORDER BY c.created_at DESC LIMIT 1`,
+    [runId],
+  );
+  const c = rows[0];
+  if (!c) return null;
+  const event = { ...(c.extracted || {}), callId: c.id, providerCallId: c.provider_call_id, runId, status: c.status, summary: c.summary };
+  return { which: 'event', event, reply: event, replies: [event], noReply: [] };
 }
 
 async function completeWaitingEventStep(db, sr, output, { now }) {
@@ -1885,7 +1918,12 @@ async function executeStep(db, run, sr, step, { providers, now, baseUrl }) {
     }
 
     case 'wait.event': {
-      const eventKind = cfg.kind || (cfg.eventKind === 'email_reply' ? 'email.reply' : cfg.eventKind) || 'email.reply';
+      const chosenKind = cfg.kind || (cfg.eventKind === 'email_reply' ? 'email.reply' : cfg.eventKind);
+      // Nothing chosen: a wait after a call, in a run that has sent no email, can only mean the call.
+      const callDone = !chosenKind || chosenKind === 'call.completed' ? await finishedCallFor(db, run.id) : null;
+      const emailed = Object.values(ctx.steps || {}).some((s) => s?.output?.threadId || s?.output?.threads);
+      const eventKind = chosenKind || (callDone && !emailed && !cfg.matchThreadsFrom ? 'call.completed' : 'email.reply');
+      if (eventKind === 'call.completed' && callDone) return { status: 'succeeded', output: callDone };
       const timeoutMs = cfg.timeout
         ? parseDurationMs(cfg.timeout)
         : (Number(cfg.timeoutDays) ? Number(cfg.timeoutDays) * 86400000 : Number(cfg.timeoutHours || 24) * 3600000);
@@ -2552,6 +2590,17 @@ export async function tickScheduler(
       JOIN call_records c ON c.provider='vapi' AND c.provider_call_id=s.waiting_for->>'providerCallId'
       WHERE c.status<>'queued' AND s.status='waiting' AND r.status IN ('running','waiting') AND NOT r.dry_run`);
     for (const report of reports.rows) await handleCallStepWake(db,report,{providers,now,baseUrl});
+
+    // A wait for a call that had already ended when the wait began (F-438).
+    const missed = await db.query(`SELECT s.* FROM recipe_step_runs s
+      JOIN recipe_runs r ON r.id=s.run_id
+      WHERE s.status='waiting' AND s.waiting_for->>'eventKind'='call.completed'
+        AND s.waiting_for->>'providerCallId' IS NULL AND s.waiting_for->>'callId' IS NULL
+        AND r.status IN ('running','waiting') AND NOT r.dry_run`);
+    for (const sr of missed.rows) {
+      const output = await finishedCallFor(db, sr.run_id);
+      if (output) await completeWaitingEventStep(db, sr, output, { now: new Date(nowIso) });
+    }
   }
 
   // 3. Evaluate scheduled / relativeDate triggers

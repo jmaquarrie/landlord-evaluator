@@ -6,8 +6,8 @@ import path from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { connectMemory, migrate } from '../src/db.js';
 import { buildApp } from '../src/app.js';
-import { refineCallBrief } from '../src/domain/recipes/calls.js';
-import { continueRun, createRecipe, dismissTodayNotice, getRun, listRecipes, listTodayNotices, recheckHeldCalls, retryStep, runStepNow, startRun, tickScheduler, updateRecipe } from '../src/domain/recipes/engine.js';
+import { processCallEvent, refineCallBrief } from '../src/domain/recipes/calls.js';
+import { continueRun, createRecipe, dismissTodayNotice, getRun, handleCallStepWake, listRecipes, listTodayNotices, recheckHeldCalls, retryStep, runStepNow, startRun, tickScheduler, updateRecipe } from '../src/domain/recipes/engine.js';
 import { isWithinCallHours, nextAllowedCallTime } from '../src/domain/recipes/safety.js';
 
 let db, app, dir, token, contact;
@@ -136,6 +136,54 @@ describe('call hours', () => {
     expect((await api('PUT', '/api/settings/limits', { callHours: { start: '9am' } })).status).toBe(400);
     expect((await api('PUT', '/api/settings/limits', { callHours: { days: [] } })).status).toBe(400);
   });
+});
+
+describe('waiting for a call that has already finished (F-438)', () => {
+  const note = { id: 'after', type: 'log', config: { text: 'Call said {{steps.wait.output.event.summary}}' } };
+  const wait = (config) => ({ id: 'wait', type: 'wait.event', config: { timeout: '2d', ...config } });
+  const day = at('2026-12-22T11:00:00Z');
+  const report = async (run, n) => {
+    const step = (await getRun(db, run.id)).stepRuns.find((s) => s.step_id === 'call' && s.status === 'waiting');
+    await db.query("DELETE FROM call_records WHERE provider = 'test'"); // the stand-in numbers its calls from 1 in every test
+    const saved = await processCallEvent(db, {
+      provider: 'test', providerCallId: `call-${n}`, runId: run.id, stepRunId: step.id, direction: 'outbound', status: 'completed',
+      toNumber: '+447700900123', summary: `Sample summary ${n}`, transcript: [], actionItems: [], extracted: {}, triage: { urgency: 'normal', category: 'other', reasons: [] },
+    });
+    await handleCallStepWake(db, saved, { providers });
+  };
+  const step = async (run, id) => (await getRun(db, run.id)).stepRuns.find((s) => s.step_id === id);
+
+  for (const [name, config] of [['Call completed', { kind: 'call.completed' }], ['nothing chosen', {}]]) {
+    it(`moves on straight away (${name})`, async () => {
+      const run = await begin(await oneShot([callStep, wait(config), note]), day);
+      await report(run, 1);
+      await tick(run, later(day, 60));
+      expect(await step(run, 'wait')).toMatchObject({ status: 'succeeded', output: { which: 'event', event: { summary: 'Sample summary 1' } } });
+      expect(await step(run, 'after')).toBeTruthy();
+    });
+  }
+
+  it('frees a wait that is already stuck, and uses each call once', async () => {
+    const run = await begin(await oneShot([callStep, wait({ kind: 'call.completed' }), { ...wait({ kind: 'call.completed' }), id: 'second' }]), day);
+    await report(run, 1);
+    await db.query("UPDATE recipe_step_runs SET status = 'waiting', waiting_for = $2, wake_at = $3 WHERE run_id = $1 AND step_id = 'wait'",
+      [run.id, JSON.stringify({ eventKind: 'call.completed' }), later(day, 86400).toISOString()]);
+    await tickScheduler(db, { providers, now: later(day, 60) });
+    expect((await step(run, 'wait')).status).toBe('succeeded');
+    await tick(run, later(day, 61));
+    expect((await step(run, 'second')).status).toBe('waiting');
+  });
+});
+
+it('lists the step a run is on so it can be skipped there, but not an approval (F-439)', async () => {
+  const run = await begin(await oneShot([callStep, { id: 'after', type: 'log', config: { text: 'Done' } }]), at('2026-12-22T11:00:00Z'));
+  const row = async () => (await api('GET', '/api/recipes/runs')).body.find((r) => r.id === run.id);
+  const active = (await row()).active_step_run_id;
+  expect(active).toBe(run.stepRuns[0].id);
+  expect((await api('POST', `/api/runs/${run.id}/skip-step`, { stepRunId: active })).status).toBe(200);
+  expect((await row()).current_step_id).toBe('after');
+  await db.query("UPDATE recipe_step_runs SET status = 'waiting', waiting_for = '{\"approvalId\":\"a\"}' WHERE run_id = $1 AND step_id = 'after'", [run.id]);
+  expect((await row()).active_step_run_id).toBe(null);
 });
 
 describe('run now (F-301)', () => {

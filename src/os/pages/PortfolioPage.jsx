@@ -1,13 +1,20 @@
 import { PropertyEdit } from './PropertyPage.jsx';
-import { useState } from 'react';
-import { Button, Card, Modal, Sections, Select, Tag, TextInput, Toggle, Heading } from '../../components/ui.jsx';
+import { Suspense, lazy, useMemo, useState } from 'react';
+import { Button, Card, Modal, Sections, Segmented, Select, Tag, TextInput, Toggle, Heading } from '../../components/ui.jsx';
 import { OWNERS_SECTIONS } from '../../lib/pageSections.js';
-import { AdviceTag } from './AdvicePage.jsx';
+import { useKept } from '../../lib/remembered.js';
+import { money, rentByProperty } from '../fields.js';
+import { DEFAULT_COLUMNS, allColumns, shownColumns } from '../portfolioColumns.js';
+import ColumnEditor from '../components/ColumnEditor.jsx';
+import PropertyPhoto from '../components/PropertyPhoto.jsx';
 import { navigate } from '../../router.js';
 import { api, useLoad } from '../api.js';
 import { entityFilter, useSession } from '../session.jsx';
-import { CustomFieldInputs, EntityChip, EntityDot, ErrorNotice, Loading, PageHeader, RequireServer, SectionEmpty, Table, TableHeader, useFieldDefs } from '../components.jsx';
+import { CustomFieldInputs, EntityChip, EntityDot, ErrorNotice, Loading, PageHeader, RequireServer, SectionEmpty, Table, TableHeader, formatCustom, useFieldDefs } from '../components.jsx';
 import { ENTITY_KINDS, NATIONS, dayMonth, kindLabel, sharePct, todayIso, STRATEGIES } from '../format.js';
+
+// The map library loads only when the map is opened.
+const PropertyMap = lazy(() => import('../components/PropertyMap.jsx'));
 
 export default function PortfolioPage({ tab }) {
   if (OWNERS_SECTIONS.some((s) => s.id === tab)) return <OwnersPage section={tab} />;
@@ -31,6 +38,23 @@ export function OwnersPage({ section }) {
   );
 }
 
+const CELL = 'px-3 py-3 sm:px-4 sm:py-3.5';
+
+/** What one cell says. Anything without a rule of its own is shown as it is saved. */
+function cell(key, { rents, agents }) {
+  return {
+    entity_id: (p) => <EntityChip id={p.entity_id} />,
+    nation: (p) => NATIONS.find((n) => n.value === p.nation)?.label ?? p.nation,
+    status: (p) => <Tag>{String(p.status).replace('_', ' ')}</Tag>,
+    acquired_on: (p) => dayMonth(p.acquired_on),
+    rent: (p) => (rents[p.id] ? money(rents[p.id]) : '—'),
+    strategy: (p) => STRATEGIES.find((s) => s.value === p.strategy)?.label ?? '—',
+    tenure: (p) => (p.tenure ? String(p.tenure).replaceAll('_', ' ').replace(/^./, (c) => c.toUpperCase()) : '—'),
+    purchase_price: (p) => (p.purchase_price == null ? '—' : money(p.purchase_price)),
+    letting_agent_id: (p) => agents[p.letting_agent_id] || '—',
+  }[key] || ((p) => (p[key] === '' || p[key] == null ? '—' : String(p[key])));
+}
+
 function PropertiesTab() {
   const session = useSession();
   const filter = entityFilter(session);
@@ -39,28 +63,55 @@ function PropertiesTab() {
     return session.property ? rows.filter((p) => p.id === session.property.id) : rows;
   }, JSON.stringify([filter, session.property?.id]));
   const [adding, setAdding] = useState(false);
-  const advice = useLoad(async () => (session.isOwner ? Object.fromEntries((await api.get('/api/advice', filter)).map((x) => [x.property_id, x])) : {}), `advice-${JSON.stringify(filter)}`);
+  const [editingColumns, setEditingColumns] = useState(false);
+  const [view, setView] = useKept('portfolio:view', 'list');
+  const defs = useFieldDefs('property');
+  const all = allColumns(defs.data);
+  const shown = shownColumns(session.preferences?.portfolio, all);
+  const has = (key) => shown.some((c) => c.key === key);
+  // Loaded only when something on screen shows them.
+  const wantRents = view === 'map' || has('rent');
+  const tenancies = useLoad(() => (wantRents ? api.get('/api/tenancies', { limit: 5000 }) : Promise.resolve([])), `portfolio-rents-${wantRents}`);
+  const wantAgents = has('letting_agent_id');
+  const contacts = useLoad(() => (wantAgents ? api.get('/api/contacts', { limit: 5000 }) : Promise.resolve([])), `portfolio-agents-${wantAgents}`);
+  const rents = rentByProperty(tenancies.data || [], todayIso());
+  const agents = Object.fromEntries((contacts.data || []).map((c) => [c.id, c.company || c.name]));
+  const mapRows = useMemo(() => (list.data || []).map((p) => {
+    const owner = session.entityById[p.entity_id];
+    return { deal: p, owner: owner?.name, colour: owner?.color, rent: rentByProperty(tenancies.data || [], todayIso())[p.id] };
+  }), [list.data, tenancies.data, session.entityById]);
   const writable = session.entities.filter((e) => session.canWrite(e.id));
   return (
     <Card padded={false}>
       <TableHeader title="Properties" subtitle={`${list.data?.length ?? 0} ${session.entity ? `in ${session.entity.name}` : 'across all entities'}`}
-        actions={writable.length > 0 && <Button variant="primary" onClick={() => setAdding(true)}>New property</Button>} />
+        actions={<>
+          <Segmented size="sm" label="Show properties as" value={view} onChange={setView} options={[{ value: 'list', label: 'List' }, { value: 'map', label: 'Map' }]} />
+          {view === 'list' && <Button onClick={() => setEditingColumns(true)}>Edit columns</Button>}
+          {writable.length > 0 && <Button variant="primary" onClick={() => setAdding(true)}>New property</Button>}
+        </>} />
       <div className="px-3 sm:px-4"><ErrorNotice error={list.error} onRetry={list.reload} /></div>
-      {list.loading ? <Loading /> : (
+      {list.loading ? <Loading /> : view === 'map' && list.data?.length ? (
+        <Suspense fallback={<Loading />}><PropertyMap rows={mapRows} /></Suspense>
+      ) : (
         <Table
           rows={list.data}
           onRowClick={(p) => navigate(`/property/${p.id}`)}
           empty={<div className="p-3 sm:p-4"><SectionEmpty title="No properties yet" body={session.entities.length ? 'Add your first property, or switch to Household to see all of them.' : 'Create an owning entity first (Contacts › Owners), then add properties to it.'} /></div>}
           columns={[
-            { key: 'name', label: 'Property', render: (p) => <div><div className="font-medium text-ink">{p.name}</div>{p.postcode && <div className="text-xs text-muted">{p.postcode}</div>}</div> },
-            ...(session.isOwner ? [{ key: 'advice', label: 'What to do', render: (p) => <AdviceTag advice={advice.data?.[p.id]} loading={advice.loading} /> }] : []),
-            { key: 'entity_id', label: 'Owner', render: (p) => <EntityChip id={p.entity_id} /> },
-            { key: 'nation', label: 'Nation', render: (p) => NATIONS.find((n) => n.value === p.nation)?.label ?? p.nation },
-            { key: 'status', label: 'Status', render: (p) => <Tag>{p.status}</Tag> },
-            { key: 'acquired_on', label: 'Bought', render: (p) => dayMonth(p.acquired_on) },
-            { key:'edit', label:'',render:p=><PropertyEdit property={p} onSaved={list.reload}/> },
+            { key: 'name', label: 'Property', className: CELL, render: (p) => (
+              <div className="flex items-center gap-3">
+                <PropertyPhoto property={p} className="h-12 w-16" />
+                <div><div className="font-medium text-ink">{p.name}</div>{p.postcode && <div className="text-xs text-muted">{p.postcode}</div>}</div>
+              </div>
+            ) },
+            ...shown.map((c) => ({ key: c.key, label: c.label, className: CELL, render: c.def ? (p) => formatCustom(c.def, p.custom?.[c.def.key]) : cell(c.key, { rents, agents }) })),
+            { key: 'edit', label: '', className: CELL, align: 'right', render: (p) => <PropertyEdit property={p} onSaved={list.reload} /> },
           ]}
         />
+      )}
+      {editingColumns && (
+        <ColumnEditor all={all} shown={shown.map((c) => c.key)} standard={DEFAULT_COLUMNS} onClose={() => setEditingColumns(false)}
+          onSave={(columns) => session.updatePreferences({ portfolio: columns && { columns } })} />
       )}
       {adding && <AddPropertyModal entities={writable} defaultEntity={session.entity?.id} onClose={() => setAdding(false)} onSaved={(p) => navigate(`/property/${p.id}`)} />}
     </Card>

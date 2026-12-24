@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { connectMemory, migrate } from '../src/db.js';
 import { buildApp } from '../src/app.js';
+import { callDetails } from '../src/domain/callDetails.js';
 import { tickScheduler } from '../src/domain/recipes/engine.js';
 
 const API_TOKEN = 'test-next-step-token';
@@ -126,6 +127,27 @@ describe('AI next step for Calls and Urgent Emails', () => {
       await customApp.close();
       await tempDb.close();
     }
+  });
+
+  it('reads a call for the task or event being added, and never keeps a date it cannot trust (F-442)', async () => {
+    const plain = JSON.parse((await inject('POST', '/api/calls/call1/details', {})).body);
+    expect(plain).toMatchObject({ read_by: 'summary', contact_id: 'c1', property_id: 'p1',
+      task: { name: 'Send engineer availability request', due_on: '' }, event: { date: '', start: '', notes: 'Boiler pressure dropping on ground floor flat' } });
+
+    let answer;
+    const asked = [];
+    const fetchImpl = async (_url, init) => {
+      asked.push(JSON.parse(init.body));
+      return Response.json({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify(answer) } }] });
+    };
+    const read = (about) => callDetails(db, 'call3', { about, askAi: { url: 'http://mock-llm.local/v1', model: 'test-model' }, env: {}, fetchImpl });
+    await db.query(`INSERT INTO call_records (id, direction, provider, provider_call_id, to_number, contact_id, status, summary, transcript, started_at)
+      VALUES ('call3', 'outbound', 'mock', 'mock-call-3', '+447700900111', 'c1', 'completed', 'Viewing times offered', '[{"speaker":"user","text":"Monday at two or Wednesday at four next week"}]'::jsonb, '2026-12-23T23:01:00Z')`);
+    answer = { task: { name: 'Confirm the viewing', due_on: '2026-02-30' }, event: { type: 'viewing', title: 'Viewing', date: '2026-12-28', start: '14:00', end: '13:00', location: '12 Sample Street', notes: 'Wednesday 30 December at 16:00 was also offered. Not confirmed.' } };
+    expect(await read()).toMatchObject({ read_by: 'ai', task: { name: 'Confirm the viewing', due_on: '' }, event: { type: 'viewing', date: '2026-12-28', start: '14:00', end: '', location: '12 Sample Street' } });
+    expect(JSON.parse(asked[0].messages[1].content).calendar).toContain('Monday 28 December = 2026-12-28');
+    answer = { task: null, event: { date: '2025-01-01', start: '25:00' } }; // before the call, and not a time
+    expect(await read('Send the floor plan')).toMatchObject({ task: { name: 'Send the floor plan' }, event: { title: 'Send the floor plan', date: '', start: '' } });
   });
 
   it('creates a linked task from an email and optionally marks the email done', async () => {

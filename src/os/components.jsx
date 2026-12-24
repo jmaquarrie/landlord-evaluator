@@ -123,7 +123,7 @@ export function TableHeader({ title, subtitle, info, actions }) {
         </div>
         {subtitle && <p className="text-2xs text-muted">{subtitle}</p>}
       </div>
-      {actions && <div className="flex flex-wrap items-center gap-1.5"><Buttons size="sm">{actions}</Buttons></div>}
+      {actions && <div className="ml-auto flex flex-wrap items-center gap-1.5"><Buttons size="sm">{actions}</Buttons></div>}
       {corner && <div className="-mr-1.5 flex shrink-0 items-center">{corner}</div>}
     </div>
   );

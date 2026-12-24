@@ -12,6 +12,7 @@ import { newId } from '../ids.js';
 import { normalizePhone } from '../phone.js';
 import { open, seal } from '../secrets.js';
 import { setting } from '../settings.js';
+import { callRoutine, callRoutineText } from './callRoutine.js';
 import { recordingOf } from './recordings.js';
 import { buildCallGuardrails, buildDisclosure, resolveOwnerName, writeRecipeAudit } from './safety.js';
 import { STEP_TYPES } from './validation.js';
@@ -486,7 +487,8 @@ export class VapiCallProvider {
     const disclosure = req.disclosure || buildDisclosure(ownerName);
     const guardrails = buildCallGuardrails(req.limits || {}, ownerName);
     const maxDurationSeconds = Math.min(Math.max(60, Number(req.limits?.maxCallMinutes || 8) * 60), 1800);
-    const systemPrompt = `${guardrails}${req.brief ? `\n\nCALL BRIEF:\n${req.brief}` : ''}`;
+    const routine = await callRoutine(this.db);
+    const systemPrompt = [guardrails, callRoutineText(routine), req.brief && `CALL BRIEF:\n${req.brief}`].filter(Boolean).join('\n\n');
 
     const assistantOverrides = {
       firstMessage: disclosure,
@@ -497,6 +499,8 @@ export class VapiCallProvider {
       // assistant's own provider and model alongside the prompt.
       model: {
         ...(await this.assistantModel()),
+        // Without this tool the built-in assistant can say goodbye but not hang up. A saved assistant brings its own.
+        ...(routine.ending && !this.assistantId ? { tools: [{ type: 'endCall' }] } : {}),
         messages: [{ role: 'system', content: systemPrompt }],
       },
       metadata: {

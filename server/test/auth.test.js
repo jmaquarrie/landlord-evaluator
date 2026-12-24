@@ -217,6 +217,9 @@ describe('per-entity access', () => {
     expect((await call('POST', '/api/recipes/any/runs', { rerun: true }, 'automation-secret')).status).toBe(403);
     expect((await call('PUT', '/api/settings/limits', { callAnyTime: true }, 'automation-secret')).status).toBe(403);
     expect((await call('POST', '/api/recipes/calls/refine-brief', { brief: 'Ask for a quote' }, 'spouse')).status).toBe(403);
+    expect((await call('PUT', '/api/settings/call-routine', { other: 'Be brief' }, 'automation-secret')).status).toBe(403);
+    expect((await call('PUT', '/api/settings/call-routine', { other: 'Be brief' }, 'spouse')).status).toBe(403);
+    expect((await call('POST', '/api/calls/any/details', {}, 'spouse')).status).toBe(403);
     // Repairs: anyone who can read the project can read the job; only the owner, in person, changes the money.
     const repair = (entity_id, property_id) => call('POST', '/api/projects', { entity_id, property_id, name: 'Leak', data: { type: 'maintenance' } }, 'owner');
     const shared = (await repair(ids.joint, ids.houseA)).body.id;
@@ -230,7 +233,7 @@ describe('per-entity access', () => {
     expect((await call('POST', '/api/maintenance/run', {}, 'spouse')).status).toBe(403);
     for (const who of ['spouse', 'automation-secret']) expect((await call('PATCH', `/api/maintenance/${shared}`, { quote: 10 }, who)).status).toBe(403);
     expect((await call('POST', '/api/today-notices/one/dismiss', {}, 'spouse')).status).toBe(403);
-    for (const path of ['/api/today-notices', '/api/runs/countdowns','/api/recipes/vapi/status', '/api/recipes', '/api/runs', '/api/calls', '/api/settings/kill-switch', '/api/settings/triage', '/api/settings/limits', '/api/settings/providers']) {
+    for (const path of ['/api/today-notices', '/api/runs/countdowns','/api/recipes/vapi/status', '/api/recipes', '/api/runs', '/api/calls', '/api/settings/kill-switch', '/api/settings/triage', '/api/settings/call-routine', '/api/settings/limits', '/api/settings/providers']) {
       expect((await call('GET', path, null, 'spouse')).status).toBe(403);
     }
     expect((await call('POST', '/api/recipes', { name: 'Test', steps: [{ id: 'a', type: 'notify', config: {} }] }, 'spouse')).status).toBe(403);
@@ -406,10 +409,14 @@ describe('per-entity access', () => {
     expect((await call('GET','/api/auth/me',null,'owner')).body.preferences.todayCards).toEqual(todayCards);
     expect((await call('GET','/api/auth/me',null,'spouse')).body.preferences.todayCards).toBeUndefined();
     expect((await call('PATCH','/api/auth/preferences',{todayCards:{...todayCards,hidden:[{}]}},'owner')).status).toBe(400);
-    const more={...todayCards,removed:[],reports:['finance:months','custom:r1'],order:['weekly','finance:months']};
+    const more={...todayCards,removed:[],reports:['finance:months','custom:r1'],order:['weekly','finance:months'],
+      boxes:['tasks:overdue'],filters:{'finance:months':{period:'2026Q1',entity:'e1'},'dashboard:cashflow':{months:24}}};
     await call('PATCH','/api/auth/preferences',{todayCards:more},'owner');
     expect((await call('GET','/api/auth/me',null,'owner')).body.preferences.todayCards).toEqual(more);
     expect((await call('PATCH','/api/auth/preferences',{todayCards:{...more,reports:'finance:months'}},'owner')).status).toBe(400);
+    expect((await call('PATCH','/api/auth/preferences',{portfolio:{columns:['rent','custom.keys','rent']}},'owner')).body.preferences.portfolio).toEqual({columns:['rent','custom.keys']});
+    expect((await call('PATCH','/api/auth/preferences',{portfolio:{columns:'rent'}},'owner')).status).toBe(400);
+    for (const bad of [{period:'last week'},{months:0},{entity:7}]) expect((await call('PATCH','/api/auth/preferences',{todayCards:{...more,filters:{x:bad}}},'owner')).status).toBe(400);
   });
 
   it('snoozes pending decisions for Today only and respects expiry and access', async () => {

@@ -4,6 +4,8 @@ import { FULL_ACCESS } from '../src/domain/access.js';
 import { dueItems } from '../src/domain/attention.js';
 import { listNotifications } from '../src/domain/notifications.js';
 import { createRecord } from '../src/domain/records.js';
+import { EXTRA_BOXES } from '../../src/lib/todayBoxes.js';
+import { todayBoxes } from '../src/domain/todayBoxes.js';
 import { todaySummary } from '../src/domain/todayWork.js';
 import { connectMemory, migrate } from '../src/db.js';
 
@@ -55,6 +57,20 @@ describe('attention rules', () => {
     const one = await dueItems(db, { access: FULL_ACCESS, entityId: co.id, propertyId: house.id, now: NOW });
     expect(one.some((i) => i.record_type === 'entity')).toBe(false);
     expect(one.length).toBe(items.length - 1);
+  });
+
+  it('counts the boxes added to Today for what is picked and who is asking (F-456)', async () => {
+    const { db, co, other, house } = await portfolio();
+    await db.query("UPDATE tenancies SET rent = 100, rent_frequency = 'weekly'");
+    await db.query("INSERT INTO contacts (id, name, next_follow_up_on) VALUES ('c1', 'Sample Agent', '2026-06-10')");
+    const ids = EXTRA_BOXES.map((b) => b.id);
+    const all = await todayBoxes(db, { ids: [...ids, 'made:up'], access: FULL_ACCESS, now: NOW });
+    expect(Object.keys(all)).toEqual(ids);
+    expect(all).toMatchObject({ 'compliance:due': 2, 'tenancies:rent': 433, 'tasks:overdue': 0, 'tasks:week': 2, 'properties:owned': 1, 'properties:empty': 0, 'loans:ending': 1, 'contacts:follow': 1, 'insurance:due': 0 });
+    expect(await todayBoxes(db, { ids: ['tasks:week', 'contacts:follow'], access: FULL_ACCESS, entityId: other.id, now: NOW })).toEqual({ 'tasks:week': 0, 'contacts:follow': null });
+    expect((await todayBoxes(db, { ids: ['tasks:week'], access: FULL_ACCESS, entityId: co.id, propertyId: house.id, now: NOW }))['tasks:week']).toBe(2);
+    const member = { isOwner: false, read: new Set([other.id]), write: new Set() };
+    expect(await todayBoxes(db, { ids: ['tasks:week', 'recipes:active', 'properties:owned'], access: member, now: NOW })).toEqual({ 'tasks:week': 0, 'properties:owned': 0 });
   });
 
   it('gives the bell and Today the same answer', async () => {

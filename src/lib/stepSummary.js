@@ -103,6 +103,9 @@ export function describeStepRun(sr, { stepType = '', stepName = '', emails = [],
     if (type === 'approval.ask' || wf?.approvalId) {
       return 'Waiting for your approval before the recipe continues.';
     }
+    if (type === 'wait.event' && wf?.eventKind === 'call.completed') {
+      return `Waiting for a call in this recipe to finish${wakeLabel ? ` (times out ${wakeLabel})` : ''}.`;
+    }
     if (type === 'call.place' || wf?.eventKind === 'call.completed') {
       return 'Call placed — waiting for it to finish and send back the transcript.';
     }

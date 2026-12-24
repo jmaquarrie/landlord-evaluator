@@ -246,9 +246,13 @@ given the number of the same Google project as the sign-in. NectarOS now takes i
 ID and tries again for a few seconds, as Google can take a moment to grant a new file.
 
 **No pictures in the Picker, only names:** the usual Drive sign-in only covers files you have picked, so
-Google has no previews to show for the rest. To see them, switch on **Show previews when choosing from
-Drive** under Settings › Google Drive and sign in again. That lets NectarOS read, not change, all your
+Google has no previews to show for the rest. To see them, switch on **Let NectarOS read my whole Drive** under Settings › Google Drive and sign in again. That lets NectarOS read, not change, all your
 Drive files, and Google may warn that the app is not verified.
+
+**Google Drive on an iPhone or iPad:** these block Google's own file window, whichever browser you use
+and however often you sign in, so NectarOS shows its own list. Without **Let NectarOS read my whole
+Drive** it holds only files NectarOS saved or that you picked on a computer. Choose **Show my whole
+Drive** in that window, or switch it on under Settings › Google Drive, to see everything.
 
 **Files shared with NectarOS** uses [Drive file listing](https://developers.google.com/workspace/drive/api/reference/rest/v3/files/list)
 with the existing [per-file grant](https://developers.google.com/workspace/drive/api/guides/api-specific-auth).
