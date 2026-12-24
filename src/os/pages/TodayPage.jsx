@@ -1,3 +1,4 @@
+import HiddenReports from '../components/HiddenReports.jsx';
 import {calendarRows,calendarDay,weekOf} from '../../lib/calendar.js';
 import LinkedText from '../components/LinkedText.jsx';
 import { createContext,lazy,Suspense,useContext,useEffect,useState } from 'react';
@@ -15,7 +16,7 @@ import DailyBrief from '../components/DailyBrief.jsx';
 import TodayGrid from '../components/TodayGrid.jsx';
 import TodayReport from '../components/TodayReport.jsx';
 import AddBox from '../components/AddBox.jsx';
-import { boxById } from '../../lib/todayBoxes.js';
+import { PROFIT_THIS_MONTH, boxById } from '../../lib/todayBoxes.js';
 import { useVersion } from '../useVersion.js';
 import { DEFAULT_CARDS, cardsInOrder } from '../../lib/todayCards.js';
 import { useTodayCards } from '../useTodayCards.js';
@@ -657,7 +658,6 @@ function OfflineDealSummary() {
 }
 
 function Dashboard() {
-  const [listing, setListing] = useState(false);
   const cards=useContext(DayContext);
   const {day}=cards;
   const session = useSession();
@@ -669,7 +669,7 @@ function Dashboard() {
   // One request answers the whole screen; the server decides what needs attention (attention.js).
   const data = useLoad(() => api.get('/api/today', filter), `today-${JSON.stringify([filter, day])}`, { remember: true });
   const boxIds = cards.boxes.filter((id) => boxById(id) && (session.isOwner || !boxById(id).ownerOnly));
-  const figures = useLoad(() => (boxIds.length ? api.get('/api/today/boxes', { ...filter, ids: boxIds.join(',') }) : Promise.resolve({})), `today-boxes-${JSON.stringify([filter, day, boxIds])}`);
+  const figures = useLoad(() => api.get('/api/today/boxes', { ...filter, ids: [PROFIT_THIS_MONTH, ...boxIds].join(',') }), `today-boxes-${JSON.stringify([filter, day, boxIds])}`);
   useEffect(()=>{
     const refresh = () => { if(!document.hidden) { data.reload(); figures.reload(); } };
     window.addEventListener('focus',refresh);
@@ -692,6 +692,7 @@ function Dashboard() {
   const waitingCount = attention.length + notices.length;
   const activeDeals = deals.filter((d) => !isInactiveDeal(d, settings)).length;
   const newListingsCount = researchSummary.data?.newCount || 0;
+  const profit = figures.data?.[PROFIT_THIS_MONTH];
   const [start,end]=weekOf(day);
   const week=calendarRows(viewings,tasks).filter(v=>v.status!=='cancelled' && calendarDay(v.scheduled_for)>=start && calendarDay(v.scheduled_for)<end);
 
@@ -703,6 +704,10 @@ function Dashboard() {
         setAsked((n) => n + 1);
       },
       hint: overdue ? `${overdue} overdue` : emails.length ? `${emails.length} flagged email${emails.length === 1 ? '' : 's'}` : waitingCount ? 'Review items' : 'All clear' },
+    ...(session.isOwner ? [{ label: 'Opportunities to review', href: '#/deal-inbox?status=new', value: researchSummary.data ? newListingsCount.toLocaleString('en-GB') : '—', tone: newListingsCount > 0 ? 'accent' : 'neutral',
+      hint: researchSummary.error ? 'Couldn’t load' : 'Found and not looked at yet' }] : []),
+    { label: 'Profit this month', href: '#/finance', value: profit == null ? '—' : money(profit), tone: profit < 0 ? 'danger' : 'neutral',
+      hint: figures.error ? 'Couldn’t load' : profit === null ? 'Nothing in the books this month' : 'Income less running costs' },
     { label: 'Deal pipeline', href: '#/deals', value: String(activeDeals), tone: 'accent', hint: newListingsCount > 0 ? `${newListingsCount} new Opportunities` : 'Open board' },
     { label: 'Live projects', href: '#/tasks', value: String(work.live), hint: work.behind ? 'Some behind plan' : 'On plan' },
     { label: 'Calendar this week', href: session.isOwner ? '#/viewings' : '#/tasks', value: String(week.length), hint: week.find((v) => calendarDay(v.scheduled_for) >= day)?.title || 'Open calendar' },
@@ -753,20 +758,7 @@ function Dashboard() {
           <QuickLinksStrip newListingsCount={newListingsCount} />
         </CardCorner.Provider>
       )}
-      {hiddenCards.length > 0 && (
-        <div className="text-center">
-          <TextButton tone="muted" aria-expanded={listing} onClick={() => setListing(!listing)}>Hidden reports ({hiddenCards.length})</TextButton>
-          {listing && (
-            <ul className="panel mx-auto mt-2 max-w-md divide-y divide-line px-3 text-left">
-              {hiddenCards.map((c) => (
-                <li key={c.id} className="flex items-center justify-between gap-2 py-2 text-sm text-ink">
-                  {c.title}<Button size="sm" aria-label={`Show ${c.title}`} onClick={() => cards.show(c.id)}>Show</Button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      )}
+      <HiddenReports reports={hiddenCards} onShow={cards.show} />
 
       {session.entity && (
         <p className="text-xs text-muted">

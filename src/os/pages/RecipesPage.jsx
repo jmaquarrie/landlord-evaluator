@@ -2968,8 +2968,19 @@ function BookingReview({ev, runId, act, busy}) {
 }
 
 function RunTimelineView({ runId }) {
-  const load = useLoad(() => api.get(`/api/runs/${runId}`), `run:${runId}`);
+  // Remembered, so a refresh that fails keeps the last view on screen.
+  const load = useLoad(() => api.get(`/api/runs/${runId}`), `run:${runId}`, { remember: true });
   const [busy, setBusy] = useState(false);
+  // Follows the run while the page is open and in view (F-462). Slower once it has finished, for a late call report.
+  const live = !RUN_FINISHED.includes(load.data?.run?.status);
+  const { reload } = load;
+  useEffect(() => {
+    if (busy) return undefined;
+    const refresh = () => { if (document.visibilityState === 'visible') reload(); };
+    const timer = setInterval(refresh, live ? 4000 : 30000);
+    document.addEventListener('visibilitychange', refresh);
+    return () => { clearInterval(timer); document.removeEventListener('visibilitychange', refresh); };
+  }, [reload, live, busy]);
   const [error, setError] = useState(null);
   const [replyTarget, setReplyTarget] = useState(null);
   const [replyForm, setReplyForm] = useState({ from: '', subject: '', body: '' });
@@ -3101,7 +3112,11 @@ function RunTimelineView({ runId }) {
               {run?.dry_run && <Tag tone="warning">Dry run{run.mock_scenario ? ` · ${run.mock_scenario}` : ''}</Tag>}
               {run?.one_shot && <Tag tone="accent">One Shot</Tag>}
               {run?.record_type && run?.record_id && (
-                <Tag tone="info">{run.record_type}: {run.record_id}</Tag>
+                <Tag tone="info">
+                  {run.record_type}: {load.data.attached?.href
+                    ? <a className="hover:underline" href={load.data.attached.href}>{load.data.attached.label}</a>
+                    : load.data.attached?.label || run.record_id}
+                </Tag>
               )}
               <SafetyGatePill />
               <ActivityButton size="sm" type="recipe_run" id={run?.id}/>
@@ -3485,7 +3500,7 @@ function RunTimelineView({ runId }) {
         />
       </Card>
 
-      {duplicating && <DuplicateRecipe recipeId={run.recipe_id} onClose={() => setDuplicating(false)} />}
+      {duplicating && <DuplicateRecipe recipeId={run.recipe_id} run={run} onClose={() => setDuplicating(false)} />}
       {callDetail && (
         <Modal open wide title="Call record" onClose={() => setCallDetail(null)} footer={<Button onClick={() => setCallDetail(null)}>Close</Button>}>
           <pre className="max-h-96 overflow-auto rounded-lg bg-paper p-3 font-mono text-xs">{JSON.stringify(callDetail, null, 2)}</pre>
@@ -3584,14 +3599,14 @@ function RunsListView() {
                 align: 'right',
                 render: (r) => <ActionsMenu icon="more" label={`Actions for ${r.recipe_name || 'this run'}`} items={[
                   { label: 'Open', onClick: () => navigate(`/recipes/runs/${r.id}`) },
-                  r.recipe_id && { label: 'Duplicate', onClick: () => setDuplicating(r.recipe_id) },
+                  r.recipe_id && { label: 'Duplicate', onClick: () => setDuplicating(r) },
                 ]} />,
               },
             ]}
           />
         )}
       </Card>
-      {duplicating && <DuplicateRecipe recipeId={duplicating} onClose={() => setDuplicating(null)} />}
+      {duplicating && <DuplicateRecipe recipeId={duplicating.recipe_id} run={duplicating} onClose={() => setDuplicating(null)} />}
     </div>
   );
 }
@@ -3680,6 +3695,7 @@ function OneShotsView({ onOpenRun }) {
                     r.is_one_shot && 'divider',
                     r.is_one_shot && { label: 'Delete', danger: true, onClick: () => deleteOneShot(r) },
                   ]} />
+                  {r.is_one_shot && <IconButton icon="close" label={`Delete ${r.name}`} onClick={() => deleteOneShot(r)} />}
                 </div>
               </div>
             ))}
@@ -3732,12 +3748,13 @@ function RecipeListCard({ r, busy, onEdit, onToggle, onRun, onDuplicate, onDelet
 
         <div className="flex flex-wrap items-center gap-1.5 border-t border-line/70 pt-2 sm:justify-end sm:border-t-0 sm:pt-0">
           <Toggle label="Enabled" checked={r.enabled !== false} onChange={() => onToggle(r)} />
-          <Button size="sm" onClick={() => onEdit(r)}>Edit</Button>
           <Button size="sm" variant="primary" onClick={() => onRun(r)}>Review and run</Button>
-          <Button size="sm" variant="ghost" disabled={busy} onClick={() => onDuplicate(r)}>
-            {r.is_example ? 'Copy to My recipes' : 'Duplicate'}
-          </Button>
-          <Button size="sm" variant="danger" onClick={() => onDelete(r)}>Delete</Button>
+          <ActionsMenu size="sm" disabled={busy} items={[
+            { label: 'Edit', onClick: () => onEdit(r) },
+            { label: r.is_example ? 'Copy to My recipes' : 'Duplicate', onClick: () => onDuplicate(r) },
+            'divider',
+            { label: 'Delete', danger: true, onClick: () => onDelete(r) },
+          ]} />
         </div>
       </div>
     </Card>

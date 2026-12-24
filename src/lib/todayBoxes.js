@@ -2,7 +2,6 @@
 // The number comes from server/src/domain/todayBoxes.js under the same id.
 export const EXTRA_BOXES = [
   { id: 'deals:viewings', group: 'Deals', label: 'Viewings booked', hint: 'Still to come', href: '#/viewings', ownerOnly: true },
-  { id: 'opportunities:new', group: 'Deals', label: 'New opportunities', hint: 'Not looked at yet', href: '#/deal-inbox', ownerOnly: true },
   { id: 'properties:empty', group: 'Properties', label: 'Empty properties', hint: 'Owned, no tenancy today', href: '#/portfolio' },
   { id: 'compliance:due', group: 'Properties', label: 'Certificates due', hint: 'Missing or within 60 days', href: '#/portfolio' },
   { id: 'tenancies:rent', group: 'Tenancies', label: 'Monthly rent', hint: 'From current tenancies', href: '#/portfolio', money: true },
@@ -19,6 +18,9 @@ export const EXTRA_BOXES = [
   { id: 'contacts:new', group: 'Contacts', label: 'New contacts', hint: 'Added in the last 30 days', href: '#/contacts' },
   { id: 'deals:added', group: 'Deals', label: 'Deals added', hint: 'In the last 30 days', href: '#/deals', ownerOnly: true },
 ];
+
+/** The figure behind a box Today starts with, worked out with the added ones (F-464). */
+export const PROFIT_THIS_MONTH = 'profit:month';
 
 export const boxById = (id) => EXTRA_BOXES.find((b) => b.id === id) || null;
 

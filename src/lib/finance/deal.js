@@ -1,4 +1,5 @@
 import { corporationTax, gainsTax, marginalRate, personalPropertyTax, purchaseTax } from './tax.js';
+import { remortgageMonths } from '../defaults.js';
 
 // ---------------------------------------------------------------- helpers
 
@@ -151,8 +152,8 @@ export function calcBrr(deal, A) {
   const rawMonths = deal.monthsToRefi;
   const hasMonths = rawMonths !== undefined && rawMonths !== null && rawMonths !== '' && Number.isFinite(Number(rawMonths));
   const givenMonths = hasMonths ? Math.max(0, Number(rawMonths)) : 6;
-  // Buying with a mortgage and replacing it the same day isn't a plan, so no months means the usual six.
-  const months = explicitMode === 'mortgage' ? 0 : remortgage ? givenMonths || 6 : givenMonths;
+  // Buying with a mortgage and replacing it the same day isn't a plan, so no months means the usual wait.
+  const months = explicitMode === 'mortgage' ? 0 : remortgage ? givenMonths || remortgageMonths(A) : givenMonths;
   const directMortgage = explicitMode === 'mortgage' || (explicitMode === null && months === 0);
   const arv = Math.max(0, Number(deal.arv) || 0);
   const rent = Math.max(0, Number(deal.rent) || 0);
@@ -220,12 +221,18 @@ export function calcBrr(deal, A) {
   const bridge = first ? first.loan : A.bridging.use ? price * A.bridging.ltv : 0;
   const deposit = price - bridge;
   const bridgeFees = first ? 0 : bridge * (A.bridging.arrangementPct + A.bridging.exitPct);
-  // Rent before the refinance isn't counted, so the first loan's interest is all paid by you.
-  const bridgeInterest = bridge * (first ? A.refi.rate / 12 : A.bridging.monthlyRate) * months;
+  // While it is empty you pay the first loan's interest and the holding costs. A first mortgage can be kept for
+  // years, so after that it is let: a shortfall is added to your cash in, and a surplus is not counted.
+  const emptyMonths = first ? Math.min(months, (Number(A.refurb.lettingMonths) || 0) + (Number(deal.worksDelay) || 0)) : months;
+  const letMonths = months - emptyMonths;
+  const bridgeInterest = bridge * (first ? A.refi.rate / 12 : A.bridging.monthlyRate) * emptyMonths;
+  const letShortfall = letMonths > 0
+    ? Math.max(0, -holdYear({ monthlyRent: rent, loan: bridge, balance: bridge, rate: A.refi.rate, A, serviceCharge: Number(deal.serviceCharge) || 0 }).net / 12) * letMonths
+    : 0;
   const mortgageFee = first ? bridge * (A.refi.productFeePct || 0) : 0;
   const exitCharge = first ? bridge * Math.min(1, Math.max(0, Number(deal.earlyRepaymentPct) || 0)) : 0;
-  const holding = A.refurb.holdingPerMonth * months;
-  const cashIn = deposit + stampDuty + purchaseFees + mortgageFee + bridgeFees + bridgeInterest + works + holding;
+  const holding = A.refurb.holdingPerMonth * emptyMonths;
+  const cashIn = deposit + stampDuty + purchaseFees + mortgageFee + bridgeFees + bridgeInterest + works + holding + letShortfall;
 
   const ltvLoan = arv * A.refi.ltv;
   const refiLoan = Math.min(ltvLoan, icrLoan);
@@ -250,6 +257,9 @@ export function calcBrr(deal, A) {
     bridgeInterest,
     works,
     holding,
+    emptyMonths,
+    letMonths,
+    letShortfall,
     mortgageFee,
     exitCharge,
     cashIn,
@@ -523,7 +533,7 @@ export function stressTests(deal, A, target) {
     { id: 'base', label: 'Base case', deal, A },
     { id: 'arv', label: 'ARV down-valued 10%', deal: { ...deal, arv: deal.arv * 0.9 }, A },
     { id: 'refurb', label: 'Refurb overrun 20%', deal: { ...deal, refurbCost: deal.refurbCost * 1.2 }, A },
-    ...(!isDirect ? [{ id: 'time', label: 'Works take 3 months longer', deal: { ...deal, monthsToRefi: baseMonths + 3 }, A }] : []),
+    ...(!isDirect ? [{ id: 'time', label: 'Works take 3 months longer', deal: { ...deal, monthsToRefi: baseMonths + 3, worksDelay: 3 }, A }] : []),
     { id: 'rate', label: 'Mortgage rate 2% higher', deal, A: { ...A, refi: { ...A.refi, rate: A.refi.rate + 0.02, icrStressRate: A.refi.icrStressRate + 0.02 } } },
     { id: 'rent', label: 'Rent 10% lower', deal: { ...deal, rent: deal.rent * 0.9, ...(deal.refiRent ? { refiRent: deal.refiRent * 0.9 } : {}) }, A },
     { id: 'combo', label: 'ARV −10% and refurb +20%', deal: { ...deal, arv: deal.arv * 0.9, refurbCost: deal.refurbCost * 1.2 }, A },
@@ -545,10 +555,27 @@ export function stressTests(deal, A, target) {
  * cash stays in, cashflow after refinance, rental cover headroom, and whether
  * the ARV is backed by street evidence.
  */
-export function dealScore({ brr, monthly, target, ceilingStatus }) {
-  const leftScore = brr.cashIn > 0 ? Math.max(0, Math.min(1, 1 - (brr.moneyLeftIn - target) / Math.max(brr.cashIn * 0.5, 1))) : 0;
-  const cfScore = Math.max(0, Math.min(1, monthly / 300));
-  const icrScore = Math.max(0, Math.min(1, (brr.icrCover - 1) / 0.6));
-  const ceil = { within: 1, near: 0.6, over: 0.15 }[ceilingStatus] ?? 0.6;
-  return Math.round(leftScore * 40 + cfScore * 25 + icrScore * 15 + ceil * 20);
+export function dealScore(input) {
+  return Math.round(dealScoreParts(input).reduce((sum, p) => sum + p.points, 0));
+}
+
+const pounds = (n) => (n < 0 ? '-' : '') + '£' + Math.abs(Math.round(n)).toLocaleString('en-GB');
+const clamp01 = (n) => Math.max(0, Math.min(1, n));
+
+/** What the score is made of: { id, label, points, max, good, detail }. `good` is at least half its points. */
+export function dealScoreParts({ brr, monthly, target, ceilingStatus }) {
+  const part = (id, label, share, max, detail) => ({ id, label, points: share * max, max, good: share >= 0.5, detail });
+  const left = brr.cashIn > 0 ? clamp01(1 - (brr.moneyLeftIn - target) / Math.max(brr.cashIn * 0.5, 1)) : 0;
+  const ceiling = { within: 1, near: 0.6, over: 0.15 }[ceilingStatus] ?? 0.6;
+  return [
+    part('left', 'Money left in', left, 40, `${pounds(brr.moneyLeftIn)} stays in. Your target is ${pounds(target)} or less`),
+    part('cashflow', 'Monthly cashflow', clamp01(monthly / 300), 25, `${pounds(monthly)} a month after tax. £300 or more scores in full`),
+    part('cover', 'Rent cover', clamp01((brr.icrCover - 1) / 0.6), 15, `Rent is ${Number(brr.icrCover || 0).toFixed(2)} times what the lender needs. 1.60 or more scores in full`),
+    {
+      ...part('ceiling', 'Value after works', ceiling, 20, {
+        within: 'Within what homes on the street have sold for', near: 'Close to the most a home on the street has sold for', over: 'More than any home on the street has sold for',
+      }[ceilingStatus] || 'Not checked against sold prices on the street yet'),
+      good: ceilingStatus === 'within',
+    },
+  ];
 }

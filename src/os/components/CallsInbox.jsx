@@ -1,5 +1,5 @@
 import CallRecording from './CallRecording.jsx';
-import { DecisionClock, DecisionDetails, DecisionSnooze, decisionDate } from './DecisionDetails.jsx';
+import { DecisionClock, DecisionDetails, DecisionRun, DecisionSnooze, decisionDate } from './DecisionDetails.jsx';
 import DecisionModal, { decisionOutcome } from './DecisionModal.jsx';
 import LinkedText from './LinkedText.jsx';
 import EventLink from './EventLink.jsx';
@@ -280,6 +280,7 @@ export function PendingApprovalsStrip({ onChanged, cards, recordPath }) {
                       </div>)}
                     </div>}
                   {a.payload?.action === 'place_call' && <p className="mt-1 whitespace-pre-wrap text-sm">{a.payload.brief}</p>}
+                  <DecisionRun run={a.run} />
                   <DecisionDetails item={a}/>
                 </div>
                 <div className="flex shrink-0 flex-wrap items-center gap-1.5">

@@ -1,7 +1,8 @@
 // The figures in the boxes added to Today (F-456). The list of boxes is src/lib/todayBoxes.js.
 import { calendarDay } from '../../../src/lib/calendar.js';
-import { boxById } from '../../../src/lib/todayBoxes.js';
+import { PROFIT_THIS_MONTH, boxById } from '../../../src/lib/todayBoxes.js';
 import { attentionScope } from './attention.js';
+import { booksReport } from './books.js';
 import { followUps } from './prospecting.js';
 import { monthlyRent } from './tenancies.js';
 
@@ -16,7 +17,7 @@ const OF_LOAN = { entity: 'l.entity_id', property: 'l.property_id' };
 
 /**
  * { id: number | null } for each box asked for. null: it can't be counted for what is picked,
- * such as contacts for one property. Unknown ids, and owner-only ones for other people, are left out.
+ * such as contacts for one property, or the books have nothing in them yet. Unknown ids, and owner-only ones for other people, are left out.
  */
 export async function todayBoxes(db, { ids: wanted = [], access, entityId = null, propertyId = null, now = new Date() }) {
   const on = calendarDay(now);
@@ -39,7 +40,6 @@ export async function todayBoxes(db, { ids: wanted = [], access, entityId = null
         WHERE v.status = 'scheduled' AND v.event_type = 'viewing' AND v.scheduled_for >= $1`,
       { entity: 'coalesce(p.entity_id, d.entity_id)', property: 'v.property_id' }, [new Date(now).toISOString()]),
     'deals:added': () => count('FROM deals d WHERE d.created_at >= $1', { entity: 'd.entity_id', property: 'd.property_id' }, [plus(on, -30)]),
-    'opportunities:new': () => countAll("FROM deal_candidates WHERE status = 'new'"),
     'properties:owned': () => count("FROM properties p WHERE p.status <> 'sold'", OF_PROPERTY),
     // The same meaning of empty as "Visit empty property" in attention.js.
     'properties:empty': () => count(`FROM properties p WHERE p.status <> 'sold' AND (p.acquired_on IS NULL OR p.acquired_on <= $1)
@@ -60,6 +60,12 @@ export async function todayBoxes(db, { ids: wanted = [], access, entityId = null
     'loans:debt': async () => Math.round((await rows(`SELECT l.balance ${LOANS}`, OF_LOAN)).reduce((sum, l) => sum + (Number(l.balance) || 0), 0)),
     'insurance:due': () => count("FROM insurance_policies i LEFT JOIN properties p ON p.id = i.property_id WHERE (p.id IS NULL OR p.status <> 'sold') AND i.renews_on <= $1",
       { entity: 'i.entity_id', property: 'i.property_id' }, [plus(on, 60)]),
+    // Income less running costs, as Finance › Overview shows it: buying and improving a property is left out.
+    [PROFIT_THIS_MONTH]: async () => {
+      const books = await booksReport(db, { from: `${on.slice(0, 7)}-01`, to: on, ...(scope && { entityIds: scope }) });
+      const part = propertyId ? books.properties.find((p) => p.property_id === propertyId) : books.lineCount > 0 && books.totals;
+      return part ? part.net : null;
+    },
     'recipes:active': () => count("FROM recipe_runs r LEFT JOIN properties p ON p.id = r.property_id WHERE NOT r.dry_run AND r.status IN ('running', 'waiting', 'awaiting_approval', 'paused')",
       { entity: 'p.entity_id', property: 'r.property_id' }),
   };

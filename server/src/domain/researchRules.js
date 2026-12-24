@@ -268,6 +268,8 @@ export function listingFrom(raw, site, on) {
     quote,
     agent: clean(raw.agent, 120) || null, ...agentFields(raw),
     ...(photoUrls.length ? { photoUrls } : {}),
+    // Only what the listing says: true, false, or nothing at all.
+    ...(raw.auction === true || /\bauction\b/i.test(raw.status || '') ? { auction: true } : raw.auction === false ? { auction: false } : {}),
   };
 }
 

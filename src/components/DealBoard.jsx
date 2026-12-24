@@ -1,9 +1,11 @@
 // Deals as a Kanban board, ClickUp 3.0 style: one column per stage, drag a card to move it.
 // Stages are the owner's own (Settings › Rules › Deal stages, or edited here): Lead first and
 // Dropped last are fixed, the ones between can be added, renamed, reordered and removed.
+import SideScroll from './SideScroll.jsx';
 import { useEffect, useState } from 'react';
 import { useStore } from '../state/store.jsx';
 import { closedByDefault, isLossStage } from '../lib/dealRetention.js';
+import { readLocalStageMeta, writeLocalStageMeta } from '../os/stageMeta.js';
 import { dealStages } from '../lib/defaults.js';
 import { gbpK } from '../lib/format.js';
 import { navigate } from '../router.js';
@@ -11,12 +13,11 @@ import { api, serverConfigured } from '../os/api.js';
 import { useSession } from '../os/session.jsx';
 import { confirmDialog, promptDialog } from '../os/ConfirmDialog.jsx';
 import { ErrorNotice, ActionsMenu } from '../os/components.jsx';
+import { ScoreRing } from './DealScore.jsx';
 import SignalTags from './SignalTags.jsx';
 import { Button, Modal, Tag, TextInput, cx, IconButton, Glyph } from './ui.jsx';
-import { CHART, SERIES } from '../lib/chartColours.js';
 
 const FIXED = ['Lead', 'Dropped'];
-const META_STORAGE_KEY = 'nectaros:deal_stage_meta';
 
 const COLUMN_TINTS = [
   'bg-slate-50/80 border-slate-200/80',
@@ -27,24 +28,6 @@ const COLUMN_TINTS = [
   'bg-brand-50/50 border-brand-200/70',
   'bg-rose-50/50 border-rose-200/70',
 ];
-
-function readLocalStageMeta() {
-  try {
-    const raw = localStorage.getItem(META_STORAGE_KEY);
-    const parsed = raw ? JSON.parse(raw) : {};
-    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
-  } catch {
-    return {};
-  }
-}
-
-function writeLocalStageMeta(meta) {
-  try {
-    localStorage.setItem(META_STORAGE_KEY, JSON.stringify(meta));
-  } catch {
-    // Private browsing may limit storage.
-  }
-}
 
 function stageBadgeClass(stage) {
   const s = String(stage || '').toLowerCase();
@@ -80,55 +63,6 @@ function dealThumbUrl(deal) {
     if (first && typeof first.url === 'string' && first.url.trim()) return first.url.trim();
   }
   return null;
-}
-
-function ScoreRing({ score, needsAppraisal, overlaid = false }) {
-  const numeric = Number.isFinite(Number(score)) ? Math.max(0, Math.min(100, Number(score))) : 0;
-  const r = 13;
-  const circ = 2 * Math.PI * r;
-  const offset = needsAppraisal ? circ : circ * (1 - numeric / 100);
-  const strokeColor = needsAppraisal
-    ? SERIES[8]
-    : numeric >= 70
-      ? '#059669'
-      : numeric >= 50
-        ? 'rgb(var(--brand))'
-        : '#E11D48';
-  const textColor = needsAppraisal
-    ? 'text-muted'
-    : numeric >= 70
-      ? 'text-emerald-700'
-      : numeric >= 50
-        ? 'text-brand'
-        : 'text-rose-700';
-
-  return (
-    <span
-      title={needsAppraisal ? 'Needs appraisal' : `Deal score ${numeric}/100`}
-      className={cx(
-        'relative inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full',
-        overlaid ? 'bg-surface/95 shadow-sm ring-1 ring-black/5 backdrop-blur-[2px]' : 'bg-surface',
-      )}
-    >
-      <svg viewBox="0 0 32 32" className="h-8 w-8 -rotate-90" aria-hidden="true">
-        <circle cx="16" cy="16" r={r} fill="none" stroke={CHART.grid} strokeWidth="3" />
-        <circle
-          cx="16"
-          cy="16"
-          r={r}
-          fill="none"
-          stroke={strokeColor}
-          strokeWidth="3"
-          strokeLinecap="round"
-          strokeDasharray={circ}
-          strokeDashoffset={offset}
-        />
-      </svg>
-      <span className={cx('absolute text-2xs font-bold leading-none tabular-nums', textColor)}>
-        {needsAppraisal ? '—' : Math.round(numeric)}
-      </span>
-    </span>
-  );
 }
 
 function DealCard({ deal, a }) {
@@ -355,7 +289,7 @@ export default function DealBoard({ rows }) {
   };
 
   return (
-    <div className="-mx-1 snap-x snap-mandatory overflow-x-auto pb-2">
+    <SideScroll label="Scroll the pipeline sideways" className="-mx-1 snap-x snap-mandatory pb-2 lg:snap-none">
       <div className="flex min-w-max gap-2.5 px-1">
         {stages.map((stage, idx) => {
           const meta = {closed:closedByDefault(stage), won:stage==='Refinanced', ...stageMeta?.[stage]};
@@ -492,6 +426,6 @@ export default function DealBoard({ rows }) {
           </form>
         </Modal>
       )}
-    </div>
+    </SideScroll>
   );
 }

@@ -361,7 +361,10 @@ FreeAgent card on Finance › Profit and loss).
 ### Area data (`routes/area.js`, `domain/areaData.js`)
 
 `GET /api/area?postcode=&address=&beds=`, `POST /api/properties/:id/area-data` (kept in `properties.area_data`),
-`POST /api/properties/:id/epc-compliance`, `GET /api/area/rents`, `POST /api/area/rents/import`. Lookups cached in `area_lookups`;
+`POST /api/properties/:id/epc-compliance`, `GET /api/area/rents`, `POST /api/area/rents/import`. `GET /api/area/rent-analysis?postcode=&beds=&type=` (owner) works out a rent from saved adverts and your own tenancies, never from a guess.
+`GET/PUT /api/area/epc-key` and `POST /api/area/epc-key/check` (owner; changing it needs a signed-in person) keep the EPC key in `app_secrets`, ahead of `EPC_API_KEY`. The key is never returned.
+`GET /api/contacts/:id/field-history?field=` reads one field's past values from `audit_log`; `POST …/field-history/restore` `{ field, entry }` puts one back as an ordinary edit.
+`GET /api/research/runs/:id/log` (owner) is the step by step log of one property search run. Lookups cached in `area_lookups`;
 ONS rents in `area_rents`.
 
 ### Storage, sign-in links, approvals webhook
@@ -475,7 +478,7 @@ Routes are listed at the top of `routes/rentalLaw.js`. Members see and change on
 
 `domain/brief.js` takes everything that needs attention (`attention.js`, urgent calls, the best gain from `advice.js`, details not recorded),
 gives each a score from `daily_brief.points` and returns the top few. Certificates at one property are one item. At most two of a kind show while
-something else is waiting, except legal ones. `brief_feedback` holds each person's “Not now” and “Not useful”, with the date it ends.
+something else is waiting, except legal ones. `brief_feedback` holds each person's reminder dates, “Ignore” and “Not useful”. An ignored item keeps what it was made of in `parts`, and shows again when it has a part that isn't there.
 
 `domain/push.js` sends to `push_devices`. `runAlerts()` runs every minute (`ALERT_WORKER=off` stops it): the brief from `briefAt` for four hours,
 then urgent things and decisions outside quiet hours, all in UK time. `push_sent` records each thing before it is sent, so two servers or a restart

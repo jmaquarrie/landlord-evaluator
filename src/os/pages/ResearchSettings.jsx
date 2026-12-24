@@ -1,11 +1,12 @@
 import { useState } from 'react';
-import { Button, Card, Notice, Select, Tag, TextInput, Toggle, cx, IconButton, Heading, Chip } from '../../components/ui.jsx';
+import { Button, Card, Notice, Select, Tag, TextInput, TextButton, Toggle, cx, IconButton, Heading, Chip } from '../../components/ui.jsx';
 import { EPC_BANDS, PROPERTY_TYPES } from '../../lib/defaults.js';
 import { filters, filterName, propertyKind, summariseRules } from '../../lib/research.js';
 import { api, useLoad } from '../api.js';
 import { ErrorNotice, Loading } from '../components.jsx';
 import { intervalParts, intervalText, intervalUnits, siteName, useResearch, whenResearch } from '../research.js';
 import { useSession } from '../session.jsx';
+import ResearchRunLog from '../components/ResearchRunLog.jsx';
 
 const link = 'font-medium text-brand underline';
 const changeChoice = (list, v) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
@@ -440,7 +441,9 @@ function SearchForm({ initial, defaults, onClose, onSaved }) {
   );
 }
 
-function RunReport({ run }) {
+const needsLog = (run) => ['failed', 'partial', 'cancelled'].includes(run?.status);
+
+function RunReport({ run, openLog }) {
   const { report: r } = run;
   const reasonLabel = (k) => {
     const base = k.split(':').at(-1);
@@ -466,6 +469,7 @@ function RunReport({ run }) {
         <span>
           {whenResearch(run.started_at)} · {run.trigger_type} · v{run.version}
         </span>
+        {needsLog(run) && <TextButton onClick={() => openLog(run.id)}>Open log</TextButton>}
       </div>
       {r.transport && (
         <p className="text-muted">
@@ -479,6 +483,8 @@ function RunReport({ run }) {
           {site.seconds != null && <span className="ml-2 text-muted">{site.seconds}s</span>}
           {site.startedAt && site.seconds == null && run.status === 'running' ? (
             <p>Checking listings…</p>
+          ) : site.startedAt && site.seconds == null && !site.error ? (
+            <p>The run stopped while this site was being checked.</p>
           ) : site.error ? (
             <>
               <p className="text-rose-700">{site.error}</p>
@@ -520,6 +526,7 @@ function RunReport({ run }) {
 }
 
 function SearchCard({ job, edit, reload }) {
+  const [logOf, setLogOf] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const { config: c, enabled, runs } = job;
@@ -581,7 +588,7 @@ function SearchCard({ job, edit, reload }) {
             {last.report.added != null && ' · ' + last.report.added + ' new'}
           </summary>
           {runs.map((run) => (
-            <RunReport key={run.id} run={run} />
+            <RunReport key={run.id} run={run} openLog={setLogOf} />
           ))}
         </details>
       )}
@@ -595,10 +602,10 @@ function SearchCard({ job, edit, reload }) {
           {failedSites[0]?.diagnostic?.phase && (
             <div className="mt-1 text-xs opacity-80">
               Step: {failedSites[0].diagnostic.phase}
-              {failedSites[0].diagnostic.code ? ` (${failedSites[0].diagnostic.code})` : ''} · Open Latest run above for
-              full diagnostics.
+              {failedSites[0].diagnostic.code ? ` (${failedSites[0].diagnostic.code})` : ''}
             </div>
           )}
+          <TextButton className="mt-1" onClick={() => setLogOf(last.id)}>Open log</TextButton>
         </Notice>
       )}
       <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -638,6 +645,7 @@ function SearchCard({ job, edit, reload }) {
         </a>
       </div>
       <ErrorNotice error={error} />
+      {logOf && <ResearchRunLog runId={logOf} onClose={() => setLogOf(null)} />}
     </Card>
   );
 }

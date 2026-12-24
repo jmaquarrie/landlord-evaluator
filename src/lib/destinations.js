@@ -4,7 +4,7 @@
 export const DESTINATIONS = [
   { label: null, ids: ['today', 'dashboards'] },
   { label: 'Inbox', ids: ['email', 'calls', 'viewings', 'scan'] },
-  { label: 'Portfolio', ids: ['portfolio', 'deals', 'areas', 'rental-rules'] },
+  { label: 'Portfolio', ids: ['portfolio', 'deals', 'deal-inbox', 'areas', 'rental-rules'] },
   { label: 'Work', ids: ['projects', 'maintenance'] },
   { label: 'Finance', ids: ['finance', 'finance-transactions', 'finance-reports', 'finance-borrowing', 'finance-insurance', 'finance-suppliers'] },
   { label: 'Contacts', ids: ['contacts', 'companies', 'owners'], secondary: true },
@@ -13,7 +13,7 @@ export const DESTINATIONS = [
 
 /** Pages reached from inside another one count as that page. */
 const PART_OF = {
-  'deal-inbox': 'deals', rents: 'areas', reports: 'dashboards', growth: 'finance-borrowing',
+  rents: 'areas', reports: 'dashboards', growth: 'finance-borrowing',
   call: 'recipes', engagement: 'recipes',
 };
 

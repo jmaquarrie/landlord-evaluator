@@ -236,7 +236,7 @@ export function RepairEstimate({ list, answers, deal, onUse }) {
               <p>
                 Most you can pay and leave no more than {gbp(buyBox.maxLeftIn)} in the deal.
                 {offer.contingencyPct > 0 && ` Adds your ${Math.round(offer.contingencyPct * 100)}% contingency to the works.`}
-                {offer.assumed && ' This deal keeps its first mortgage, which has no max offer, so this assumes you remortgage after 6 months.'}
+                {offer.assumed && ` This deal keeps its first mortgage, which has no max offer, so this assumes you remortgage after ${offer.months} months.`}
               </p>
             )}
           </div>

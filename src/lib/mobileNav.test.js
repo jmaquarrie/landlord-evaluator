@@ -25,6 +25,7 @@ describe('mobileNav helpers', () => {
     expect(activeTab(['today', 'dashboards'], 'reports')).toBe('dashboards');
     expect(activeTab(['today', 'deals', 'portfolio'], 'deals')).toBe('deals');
     expect(activeTab(DEFAULT_MOBILE_NAV, 'settings')).toBeNull();
+    expect(activeTab(['today', 'deals', 'deal-inbox'], 'deal-inbox')).toBe('deal-inbox');
   });
 
   it('falls back to default items when saved prefs are empty or invalid', () => {

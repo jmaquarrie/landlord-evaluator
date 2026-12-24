@@ -37,6 +37,7 @@ export function scenario(deal, assumptions, buyBox, stress = {}, buyer) {
         {
           ...deal,
           monthsToRefi: base.inputs.monthsToRefi + (stress.delay || 0),
+          worksDelay: stress.delay || 0,
           refurbCost: (Number(deal.refurbCost) || 0) + (base.inputs.refurbCost * (stress.works || 0)) / 100,
           arv: base.inputs.arv * (1 - (stress.value || 0) / 100),
           overrides: {

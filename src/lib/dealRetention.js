@@ -7,3 +7,9 @@ export function isLossStage(stage) {
 export function closedByDefault(stage) {
   return isLossStage(stage) || stage === 'Refinanced';
 }
+
+/** Being worked on: past Lead, and not in a stage marked closed in its column settings (`meta`, by stage). */
+export function isOpenDeal(deal, meta = {}) {
+  const stage = deal?.stage || 'Lead';
+  return stage !== 'Lead' && !(meta?.[stage]?.closed ?? closedByDefault(stage));
+}

@@ -51,10 +51,10 @@ export const SECTION_BARS = [
       page('portfolio', 'Properties', '#/portfolio', ['portfolio'], { when: (id) => !OWNER_IDS.includes(id) }),
       { id: 'deals', label: 'Deals', pages: [
         { label: 'Pipeline', href: '#/deals', sections: ['deals'] },
-        { label: 'Opportunities', href: '#/deal-inbox', sections: ['deal-inbox'] },
         { label: 'Buy box & assumptions', href: '#/buy-box', sections: ['buy-box', 'assumptions'] },
         { label: 'Outreach', href: '#/outreach', sections: ['outreach'], hideWithId: true },
       ] },
+      page('deal-inbox', 'Opportunities', '#/deal-inbox', ['deal-inbox']),
       { id: 'areas', label: 'Research', pages: [
         { label: 'Area finder', href: '#/areas', sections: ['areas'] },
         { label: 'Rents', href: '#/rents', sections: ['rents'] },

@@ -8,13 +8,11 @@ describe('section bar (F-259)', () => {
   it('shows the section title with every page in it and marks the current one', () => {
     const bar = sectionBarFor('deal-inbox');
     expect(bar.title).toBe('Portfolio');
-    expect(bar.tabs.map((t) => t.label)).toEqual(['Properties', 'Deals', 'Research', 'Rental rules']);
+    expect(bar.tabs.map((t) => t.label)).toEqual(['Properties', 'Deals', 'Opportunities', 'Research', 'Rental rules']);
     expect(bar.page).toBe('Opportunities');
-    const deals = bar.tabs.find((t) => t.active);
-    expect(deals.label).toBe('Deals');
-    expect(deals.pages.map((p) => p.label)).toEqual(['Pipeline', 'Opportunities', 'Buy box & assumptions', 'Outreach']);
-    expect(deals.pages.find((p) => p.active).label).toBe('Opportunities');
-    expect(bar.tabs.filter((t) => t.pages)).toEqual([deals]); // only the tab you are on opens a menu
+    expect(bar.tabs.find((t) => t.active).label).toBe('Opportunities');
+    const deals = sectionBarFor('deals').tabs.find((t) => t.active);
+    expect(deals.pages.map((p) => p.label)).toEqual(['Pipeline', 'Buy box & assumptions', 'Outreach']);
     expect(bar.extras[0].href).toBe('#/settings/research');
   });
 

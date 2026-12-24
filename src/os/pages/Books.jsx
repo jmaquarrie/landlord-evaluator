@@ -118,7 +118,7 @@ export function MonthsChart({ months, height }) {
 export function PropertyTable({ rows }) {
   return (
     <Table rows={rows} rowKey={(r) => r.property_id || 'none'}
-      empty={<p className="px-3 sm:px-4 pb-5 text-sm text-muted">Nothing in the books for this year yet.</p>}
+      empty={<p className="px-3 sm:px-4 pb-5 text-sm text-muted">Nothing in the books for these dates yet.</p>}
       columns={[
         { key: 'name', label: 'Property', render: (r) => (r.property_id ? <a className="font-medium hover:underline" href={`#/property/${r.property_id}`}>{r.name}</a> : <span className="text-muted">{r.name}</span>) },
         { key: 'income', label: 'Money in', align: 'right', render: (r) => gbp2(r.income) },
@@ -132,7 +132,7 @@ export function PropertyTable({ rows }) {
 export function CategoryList({ rows, limit = 8 }) {
   const costs = rows.filter((c) => c.amount < 0).slice(0, limit);
   const max = Math.max(1, ...costs.map((c) => -c.amount));
-  if (!costs.length) return <p className="text-sm text-muted">No costs this year.</p>;
+  if (!costs.length) return <p className="text-sm text-muted">No costs for these dates.</p>;
   return (
     <ul className="space-y-1">
       {costs.map((c) => (

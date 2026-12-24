@@ -1,14 +1,17 @@
 // The columns Portfolio can show (F-447). The photo and the name always show and are not in the list.
 import { HOME_FIELDS } from './fields.js';
 
-export const DEFAULT_COLUMNS = ['entity_id', 'nation', 'status', 'acquired_on'];
+export const DEFAULT_COLUMNS = ['entity_id', 'nation', 'status', 'purchased_year', 'rent', 'profit_month', 'equity'];
 
 const BUILT_IN = [
   { key: 'entity_id', label: 'Owner' },
   { key: 'nation', label: 'Nation' },
   { key: 'status', label: 'Status' },
   { key: 'acquired_on', label: 'Bought' },
+  { key: 'purchased_year', label: 'Year bought' },
   { key: 'rent', label: 'Rent a month' },
+  { key: 'profit_month', label: 'Profit this month' },
+  { key: 'equity', label: 'Equity' },
   { key: 'strategy', label: 'Strategy' },
   { key: 'address', label: 'Address' },
   { key: 'letting_agent_id', label: 'Letting agent' },

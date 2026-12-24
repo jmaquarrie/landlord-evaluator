@@ -4,7 +4,7 @@ import { mkdir, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { detectSignals } from '../../../src/lib/signals.js';
+import { detectSignals, isAuction } from '../../../src/lib/signals.js';
 import { audit } from './audit.js';
 import { badRequest, conflict, notFound } from './errors.js';
 import { newId } from './ids.js';
@@ -208,6 +208,24 @@ export async function researchSummary(db, opts = {}) {
   return { ...counts, ...jobs };
 }
 
+/**
+ * How many different properties the searches have ever found, dismissed ones included. Dismissed listings are
+ * deleted after half an hour and may be found again, so this counts from the history of what was found, with what is listed now.
+ */
+export async function propertiesFound(db, search = null) {
+  const { rows } = await db.query(
+    `SELECT count(DISTINCT url)::int AS n FROM (
+       SELECT min(after->'match'->>'url') AS url FROM audit_log
+        WHERE record_type = 'deal_candidates' AND action IN ('discover', 'refresh')
+          AND ($1::text IS NULL OR after->'match'->>'searchId' = $1)
+        GROUP BY record_id
+       UNION ALL
+       SELECT listing->>'url' FROM deal_candidates WHERE ($1::text IS NULL OR matches ? $1)) f`,
+    [search || null],
+  );
+  return rows[0].n;
+}
+
 export async function inbox(db, { status = 'new', search, offset = '0', item } = {}, opts = {}) {
   if (!['new', 'shortlisted', 'dismissed', 'converted'].includes(status)) throw badRequest('Check the inbox status.');
   if (!/^\d{1,7}$/.test(offset)) throw badRequest('Check the inbox page.');
@@ -238,7 +256,7 @@ export async function inbox(db, { status = 'new', search, offset = '0', item } =
   const recentDismissBatch = batch
     ? { ...batch, expiresAt: new Date(new Date(batch.dismissedAt).getTime() + UNDO_MINUTES * 60 * 1000).toISOString() }
     : null;
-  return { items: rows, counts: Object.fromEntries(counts.map((r) => [r.status, r.n])), recentDismissBatch };
+  return { items: rows, counts: Object.fromEntries(counts.map((r) => [r.status, r.n])), found: await propertiesFound(db, search), recentDismissBatch };
 }
 
 // A deliberate owner action turns a candidate into a normal Lead. Never modify a
@@ -277,7 +295,7 @@ async function promote(tx, c, access) {
       quote: l.quote,
       daysOnMarket: l.daysOnMarket,
     },
-    signals: detectSignals(l.quote),
+    signals: [...new Set([...detectSignals(l.quote).filter((s) => s !== 'auction'), ...(isAuction(l) ? ['auction'] : [])])],
     notes: '',
     offers: [],
     refurbItems: [],

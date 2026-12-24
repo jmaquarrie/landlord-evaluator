@@ -4,6 +4,7 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import '../components/dealMap.css';
 import { Button, Card, Chip, EmptyState, Modal, Notice, Segmented, Select, Tag, cx, IconButton, TextButton, Heading } from '../components/ui.jsx';
+import { Info } from '../components/Info.jsx';
 import { gbp } from '../lib/format.js';
 import { filterName, marketAge, pointValid, postcodeOf, summariseRules } from '../lib/research.js';
 import { api, useLoad } from '../os/api.js';
@@ -11,6 +12,7 @@ import { ErrorNotice, Loading, PageHeader, RequireServer } from '../os/component
 import { useResearch, whenResearch } from '../os/research.js';
 import { useSession } from '../os/session.jsx';
 import { hashQuery, navigate } from '../router.js';
+import { isAuction } from '../lib/signals.js';
 import { useStore } from '../state/store.jsx';
 import { apiBase, getServerConfig } from '../state/sync.js';
 
@@ -126,6 +128,11 @@ function InboxPin({ count, status }) {
   );
 }
 
+/** Sold by auction: different fees, deposits and deadlines, so it is marked wherever a listing shows (F-468). */
+function AuctionTag({ listing }) {
+  return isAuction(listing) ? <Tag tone="warning" title="The listing says this is sold by auction">Auction</Tag> : null;
+}
+
 function InboxMapPopup({ rows, search, buyBox, onConvert, onDismiss, busyId }) {
   return (
     <div className="max-h-60 divide-y divide-line overflow-y-auto text-ink">
@@ -141,9 +148,10 @@ function InboxMapPopup({ rows, search, buyBox, onConvert, onDismiss, busyId }) {
           <div key={item.id} className="space-y-1.5 py-2 first:pt-0 last:pb-0">
             <div className="flex items-center justify-between gap-2 text-2xs text-muted">
               <span className="truncate">{l.website || 'Listing'}{m ? ` · ${miles(m.distance)}` : ''}</span>
-              <Tag tone={item.status === 'shortlisted' ? 'success' : 'neutral'}>
-                {item.status}
-              </Tag>
+              <span className="flex shrink-0 gap-1">
+                <AuctionTag listing={l} />
+                <Tag tone={item.status === 'shortlisted' ? 'success' : 'neutral'}>{item.status}</Tag>
+              </span>
             </div>
             <div className="break-words text-sm font-semibold leading-snug text-ink">{l.address || 'Listing'}</div>
             <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -461,6 +469,7 @@ function DealInboxMap({ items, search, reload }) {
                         {l.askingPrice ? gbp(l.askingPrice) : 'Price unknown'}
                       </span>
                       {scoreText && <span>· {scoreText}</span>}
+                      <AuctionTag listing={l} />
                     </div>
                   </div>
                 );
@@ -629,6 +638,7 @@ function Candidate({ item, search, reload, onBlacklisted }) {
         </div>
       </div>
       <div className="mt-3 flex flex-wrap items-center gap-1.5">
+        <AuctionTag listing={l} />
         <Tag tone="accent">
           {miles(m.distance)} · {m.postcode}
         </Tag>
@@ -860,7 +870,14 @@ function Inbox({ item }) {
         }
       />
       <Card>
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-[9rem]">
+            <div className="flex items-center gap-1 text-2xs font-semibold uppercase tracking-wide text-muted">
+              Number of opportunities
+              <Info>Every different property {search ? 'this search has' : 'your searches have'} found so far, including the ones you dismissed.</Info>
+            </div>
+            <div className="font-display text-xl font-bold tabular-nums text-ink">{items.data?.found == null ? '—' : items.data.found.toLocaleString('en-GB')}</div>
+          </div>
           <div className="flex flex-wrap gap-1.5" role="group" aria-label="Review status">
             {tabs.map(([key, name]) => (
               <Chip key={key} active={key === (item ? items.data?.items[0]?.status : status)} count={counts[key] || 0} onClick={() => go({ status: key })}>

@@ -6,8 +6,9 @@ const WIDTH = 260;
 /**
  * An (i) icon that shows a short explanation on hover, focus or tap. Use it for "how this works"
  * text so pages stay clean; keep anything the owner must act on (errors, missing setup) visible.
+ * `trigger` shows something else in place of the (i), such as the deal score.
  */
-export function Info({ children, label = 'More information' }) {
+export function Info({ children, label = 'More information', trigger = null, width: wanted = WIDTH }) {
   const id = useId();
   const button = useRef(null);
   const tip = useRef(null);
@@ -17,7 +18,7 @@ export function Info({ children, label = 'More information' }) {
   const show = () => {
     clearTimeout(timer.current);
     const r = button.current.getBoundingClientRect();
-    const width = Math.min(WIDTH, window.innerWidth - 16);
+    const width = Math.min(wanted, window.innerWidth - 16);
     const below = r.bottom < window.innerHeight * 0.7;
     setAt({
       width,
@@ -59,11 +60,11 @@ export function Info({ children, label = 'More information' }) {
         onFocus={(e) => { if (e.target.matches(':focus-visible')) show(); }}
         onBlur={hide}
         onClick={(e) => { e.preventDefault(); e.stopPropagation(); show(); }}
-        className="info-dot relative inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full align-middle text-muted/60 transition hover:text-brand no-print"
+        className={trigger ? 'inline-flex shrink-0 rounded-full' : 'info-dot relative inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full align-middle text-muted/60 transition hover:text-brand no-print'}
       >
-        <svg viewBox="0 0 16 16" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" aria-hidden="true">
+        {trigger || <svg viewBox="0 0 16 16" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" aria-hidden="true">
           <circle cx="8" cy="8" r="6.3" /><path d="M8 7.4v3.4M8 5.1v.1" />
-        </svg>
+        </svg>}
       </button>
       {at && createPortal(
         <div

@@ -103,22 +103,43 @@ describe('daily brief', () => {
     await takeBack(db, { id: a.id }, me);
     expect(await score('e2')).toBe(before);
 
-    const later = await answerItem(db, { key: 'email:e2', choice: 'later' }, { ...me, now: NOW });
-    expect(later.until).toBe(inDays(3));
+    const later = await answerItem(db, { key: 'email:e2', choice: 'week' }, { ...me, now: NOW });
+    expect(later.until).toBe(inDays(7));
     expect(await score('e2')).toBeUndefined();
-    expect((await brief({ now: new Date(NOW.getTime() + 3 * 86400000) })).all.some((i) => i.key === 'email:e2')).toBe(true);
+    expect((await brief({ now: new Date(NOW.getTime() + 7 * 86400000) })).all.some((i) => i.key === 'email:e2')).toBe(true);
     expect((await db.query("SELECT action FROM audit_log WHERE record_type = 'brief' ORDER BY id")).rows.map((r) => r.action)).toEqual(['not_useful', 'restore', 'put_off']);
   });
 
-  it('never hides a legal deadline for good, or past its date', async () => {
+  it('reminds next week, month or year, and says when a legal deadline comes first (F-481)', async () => {
     await cert('gas_safety', inDays(2));
     const key = `compliance:${house.id}:gas_safety`;
     await expect(answerItem(db, { key, choice: 'not_useful' }, { ...me, now: NOW })).rejects.toThrow('legal deadline');
-    expect((await answerItem(db, { key, choice: 'later' }, { ...me, now: NOW })).until).toBe(inDays(2));
-    const late = new Date(NOW.getTime() + 5 * 86400000);
-    expect((await answerItem(db, { key, choice: 'later' }, { ...me, now: late })).until).toBe(inDays(6));
-    await expect(answerItem(db, { key: 'made:up', choice: 'later' }, { ...me, now: NOW })).rejects.toThrow('no longer');
-    await expect(answerItem(db, { key, choice: 'delete' }, { ...me, now: NOW })).rejects.toThrow();
+    expect(await answerItem(db, { key, choice: 'week' }, { ...me, now: NOW })).toMatchObject({ until: inDays(7), deadline: inDays(2) });
+    const on = (iso) => ({ ...me, now: new Date(`${iso}T09:00:00Z`) });
+    await db.query('DELETE FROM brief_feedback');
+    expect((await answerItem(db, { key, choice: 'month' }, on('2027-01-31'))).until).toBe('2027-02-28');
+    await db.query('DELETE FROM brief_feedback');
+    expect((await answerItem(db, { key, choice: 'year' }, on('2027-03-10'))).until).toBe('2028-03-10');
+    await expect(answerItem(db, { key: 'made:up', choice: 'week' }, { ...me, now: NOW })).rejects.toThrow('no longer');
+    for (const choice of ['delete', 'later', 'constructor']) await expect(answerItem(db, { key, choice }, { ...me, now: NOW })).rejects.toThrow();
+  });
+
+  it('keeps an ignored item away until there is more to it', async () => {
+    const shown = async (now = NOW) => (await brief({ now })).all.filter((i) => i.kind === 'compliance').map((i) => i.key);
+    await cert('gas_safety', inDays(2));
+    await cert('eicr', inDays(3));
+    const [both] = await shown();
+    expect(both).toContain('+');
+    const { id } = await answerItem(db, { key: both, choice: 'ignore' }, { ...me, now: NOW });
+    expect(await shown()).toEqual([]);
+    expect(await shown(new Date(NOW.getTime() + 86400000))).toEqual([]);
+    // One of the two is dealt with: fewer than before, so still quiet.
+    await db.query("UPDATE compliance_items SET next_due = $1 WHERE rule_key = 'eicr'", [inDays(900)]);
+    expect(await shown()).toEqual([]);
+    // It is due again on a new date, which is something new.
+    await db.query("UPDATE compliance_items SET next_due = $1 WHERE rule_key = 'eicr'", [inDays(4)]);
+    expect((await shown()).length).toBe(1);
+    await takeBack(db, { id }, me);
   });
 
   it('shows a member only what they can read, and nothing from the inbox', async () => {
@@ -134,7 +155,7 @@ describe('daily brief', () => {
   });
 
   it('puts unusable settings right', () => {
-    expect(briefConfig({ daily_brief: { items: 900, briefAt: '7am', quietTo: '25:00', laterDays: 0 } })).toMatchObject({ items: 10, briefAt: '07:30', quietTo: '07:30', laterDays: 1, urgentDays: 3 });
+    expect(briefConfig({ daily_brief: { items: 900, briefAt: '7am', quietTo: '25:00' } })).toMatchObject({ items: 10, briefAt: '07:30', quietTo: '07:30', urgentDays: 3 });
   });
 });
 

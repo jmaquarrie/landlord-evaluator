@@ -88,11 +88,11 @@ function sortByOrder(list, getKey, order) {
 }
 
 /** A page that joined the menu since it was arranged goes after the one it follows by default, not at the end. */
-function placeNew(sorted, base, order) {
+function placeNew(sorted, base, order, keyOf = (e) => e.key) {
   if (!order?.length) return sorted;
-  const out = sorted.filter((e) => order.includes(e.key));
+  const out = sorted.filter((e) => order.includes(keyOf(e)));
   base.forEach((entry, i) => {
-    if (order.includes(entry.key)) return;
+    if (order.includes(keyOf(entry))) return;
     out.splice(i ? out.indexOf(base[i - 1]) + 1 : 0, 0, entry);
   });
   return out;
@@ -111,7 +111,9 @@ export function resolveEditableSidebarEntries(groups, byId, sidebarNav, canNavig
     if (entry.kind === 'item') {
       return { ...entry, hidden: hiddenSet.has(entry.id) };
     }
-    const orderedIds = sortByOrder(entry.itemIds, (id) => id, prefs?.itemOrder?.[entry.groupLabel]);
+    const order = prefs?.itemOrder?.[entry.groupLabel];
+    const self = (id) => id;
+    const orderedIds = placeNew(sortByOrder(entry.itemIds, self, order), entry.itemIds, order, self);
     const items = orderedIds.map((id) => ({
       id,
       label: byId[id].label,

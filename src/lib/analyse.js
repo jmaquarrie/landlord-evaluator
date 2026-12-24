@@ -1,6 +1,6 @@
 // One place that turns a saved deal into every number the screens show.
-import { mergeAssumptions } from './defaults.js';
-import { PURCHASE_MODES, calcBrr, dealScore, holdYear, maxOffer, project } from './finance/deal.js';
+import { mergeAssumptions, remortgageMonths } from './defaults.js';
+import { PURCHASE_MODES, calcBrr, dealScore, dealScoreParts, holdYear, maxOffer, project } from './finance/deal.js';
 import { applyStrategy } from './finance/strategy.js';
 import { ceilingCheck } from './evidence.js';
 import { postcodeSector } from './evidence.js';
@@ -11,7 +11,7 @@ export function dealAssumptions(deal, A) {
 }
 
 /** The numbers fed into the engine, for the base case or a value-add option. */
-export function dealInputs(deal, option) {
+export function dealInputs(deal, option, A) {
   const src = option ?? deal;
   const parseMonths = (val) => {
     if (val === undefined || val === null || val === '') return null;
@@ -33,7 +33,8 @@ export function dealInputs(deal, option) {
     mortgageDeposit: deal.mortgageDeposit,
     ...(purchaseMode === 'remortgage' ? { earlyRepaymentPct: Number(deal.earlyRepaymentPct) || 0 } : {}),
     purchaseMode,
-    monthsToRefi: purchaseMode === 'mortgage' ? 0 : purchaseMode === 'remortgage' ? resolvedMonths || 6 : resolvedMonths,
+    monthsToRefi: purchaseMode === 'mortgage' ? 0 : purchaseMode === 'remortgage' ? resolvedMonths || remortgageMonths(A) : resolvedMonths,
+    ...(Number(deal.worksDelay) > 0 ? { worksDelay: Number(deal.worksDelay) } : {}),
     serviceCharge: Number(deal.serviceCharge) || 0,
     nation: deal.nation,
   };
@@ -52,8 +53,9 @@ export function optionAssumptions(A, option) {
 
 export function analyseDeal(deal, A, buyBox, { option } = {}) {
   // A value-add option is its own scenario; otherwise an HMO or SA deal uses its room or nightly income.
-  const strat = option ? { inputs: dealInputs(deal, option), A: optionAssumptions(dealAssumptions(deal, A), option), income: null }
-    : applyStrategy(dealInputs(deal), dealAssumptions(deal, A), deal);
+  const own = dealAssumptions(deal, A);
+  const strat = option ? { inputs: dealInputs(deal, option, own), A: optionAssumptions(own, option), income: null }
+    : applyStrategy(dealInputs(deal, null, own), own, deal);
   const DA = strat.A;
   const inputs = strat.inputs;
   const brr = calcBrr(inputs, DA);
@@ -64,7 +66,8 @@ export function analyseDeal(deal, A, buyBox, { option } = {}) {
   const proj = project(inputs, DA, { years: 10 });
   const y10 = proj.rows[10];
   const grossYield = inputs.purchasePrice > 0 ? (inputs.rent * 12) / inputs.purchasePrice : 0;
-  const score = dealScore({ brr, monthly, target, ceilingStatus: ceiling.status });
+  const scored = { brr, monthly, target, ceilingStatus: ceiling.status };
+  const score = dealScore(scored);
 
   const missing = ['purchasePrice','rent','arv'].filter(k=>!(inputs[k]>0));
   if (deal.research && !option) {
@@ -98,6 +101,7 @@ export function analyseDeal(deal, A, buyBox, { option } = {}) {
     maxOffer: brr.directMortgage ? null : maxOffer(inputs, DA, target),
     ceiling,
     score,
+    scoreParts: dealScoreParts(scored),
     checks,
     missing, needsAppraisal,
     passes: !needsAppraisal && checks.every((c) => c.pass),
@@ -108,16 +112,17 @@ export function analyseDeal(deal, A, buyBox, { option } = {}) {
 /**
  * The most to pay once the repairs found on a viewing are counted: the usual max offer, with `repairs`
  * in place of the deal's refurb cost. Keeping the first mortgage has no max offer of its own (nothing
- * is paid back out), so that plan is worked out as if you remortgaged after six months, and says so.
- * @returns {{ missing: string[], before: number|null, after: number|null, assumed: boolean, contingencyPct: number }}
+ * is paid back out), so that plan is worked out as if you remortgaged after the usual wait (Assumptions), and says so.
+ * @returns {{ missing: string[], before: number|null, after: number|null, assumed: boolean, months: number, contingencyPct: number }}
  */
 export function offerAfterRepairs(deal, A, buyBox, repairs) {
   const plain = analyseDeal(deal, A, buyBox);
   const assumed = plain.brr.directMortgage;
   const contingencyPct = plain.A.refurb.contingencyPct;
+  const months = remortgageMonths(plain.A);
   const missing = ['arv', 'rent'].filter((k) => !(plain.inputs[k] > 0));
-  if (missing.length) return { missing, before: null, after: null, assumed, contingencyPct };
-  const plan = assumed ? { ...deal, purchaseMode: 'remortgage', monthsToRefi: 6 } : deal;
+  if (missing.length) return { missing, before: null, after: null, assumed, months, contingencyPct };
+  const plan = assumed ? { ...deal, purchaseMode: 'remortgage', monthsToRefi: months } : deal;
   const offer = (refurbCost) => analyseDeal({ ...plan, refurbCost }, A, buyBox).maxOffer;
-  return { missing, before: offer(deal.refurbCost), after: offer(repairs), assumed, contingencyPct };
+  return { missing, before: offer(deal.refurbCost), after: offer(repairs), assumed, months, contingencyPct };
 }

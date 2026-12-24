@@ -11,6 +11,8 @@ import { confirmDialog } from '../os/ConfirmDialog.jsx';
 import DealActions from './deal/DealActions.jsx';
 import { AreaFlags } from '../os/pages/PlanningPage.jsx';
 import { Button, Modal, TextInput, EmptyState, Notice, Sections, Stat, Tabs, Tag, cx, scoreTone, BackLink, Heading } from '../components/ui.jsx';
+import { DealScore } from '../components/DealScore.jsx';
+import RentAnalysis from './deal/RentAnalysis.jsx';
 import SignalTags from '../components/SignalTags.jsx';
 import { navigate } from '../router.js';
 import { DEAL_TABS, findSection } from '../lib/pageSections.js';
@@ -87,7 +89,7 @@ export default function DealPage({ id, tab = 'brr' }) {
     'value-add': () => <ValueAddTab {...props} />,
     'who-buys': () => <WhoBuysTab {...props} />,
     viewing: () => <ViewingTab {...props} />,
-    evidence: () => <><EvidenceTab {...props} /><div className="mt-5"><DealArea deal={deal} /></div></>,
+    evidence: () => <div className="space-y-3 sm:space-y-4"><EvidenceTab {...props} /><RentAnalysis deal={deal} update={update} card /><DealArea deal={deal} /></div>,
     notes: () => <NotesTab {...props} />,
     files: () => (serverConfigured() ? <AttachmentsPanel recordType="deal" recordId={deal.id} canWrite title="Files" /> : <Notice>Connect to NectarOS to attach files.</Notice>),
   };
@@ -146,13 +148,16 @@ export default function DealPage({ id, tab = 'brr' }) {
               </div>
             )}
           </div>
-          <div className="flex shrink-0 flex-wrap gap-2 no-print">
-            <RecordRecipe type="deal" record={deal}>
-            <DealActions deal={deal} needsAppraisal={a.needsAppraisal} />
-            <Button disabled={a.needsAppraisal} onClick={() => navigate(`/deal/${deal.id}/pack`)}>Offer pack</Button>
-            {serverConfigured() && <AgentDetails deal={deal} update={update}/>}
-            {!deal.projectId && !deal.propertyId && <Button variant="danger" onClick={remove}>Delete</Button>}
-            </RecordRecipe>
+          <div className="flex shrink-0 items-center gap-3 sm:flex-col sm:items-end">
+            <div className="flex flex-wrap gap-2 no-print">
+              <RecordRecipe type="deal" record={deal}>
+              <DealActions deal={deal} needsAppraisal={a.needsAppraisal} />
+              <Button disabled={a.needsAppraisal} onClick={() => navigate(`/deal/${deal.id}/pack`)}>Offer pack</Button>
+              {serverConfigured() && <AgentDetails deal={deal} update={update}/>}
+              {!deal.projectId && !deal.propertyId && <Button variant="danger" onClick={remove}>Delete</Button>}
+              </RecordRecipe>
+            </div>
+            <DealScore score={a.score} parts={a.scoreParts} needsAppraisal={a.needsAppraisal} />
           </div>
         </div>
       </div>

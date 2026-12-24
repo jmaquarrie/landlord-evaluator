@@ -19,6 +19,7 @@ import { badRequest, conflict, notFound } from './errors.js';
 import { categoryMapping } from './freeagentBooks.js';
 import { resolveAiForFunction } from './hermes.js';
 import { templateOfType } from './projects.js';
+import { withRuns } from './runRecords.js';
 import { statementDetail } from './statements.js';
 
 const gbp = (n) => Number(n).toLocaleString('en-GB', { style: 'currency', currency: 'GBP' });
@@ -240,7 +241,7 @@ async function pendingItem(db, id) {
 const buildForm = async (db, a) => {
   const form = await builderFor(a)(db, a);
   return { id: a.id, title: a.title, action: a.payload?.action || null, reason: decisionReason(a), question: typeof a.payload?.question === 'string' && a.payload.question !== a.title ? a.payload.question : null, summary: a.summary, requested_by: a.requested_by, created_at: a.created_at, expires_at: a.expires_at,
-    href: decisionHref(a), facts: [], notices: [], blocked: null, suggest: null, choice: false, outcome: form.outcomes[0].value, ...form };
+    run: (await withRuns(db, [a]))[0].run || null, href: decisionHref(a), facts: [], notices: [], blocked: null, suggest: null, choice: false, outcome: form.outcomes[0].value, ...form };
 };
 
 export const decisionForm = async (db, id) => buildForm(db, await pendingItem(db, id));

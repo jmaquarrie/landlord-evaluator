@@ -39,6 +39,8 @@ import {
 
 // Each page loads when first opened, so the first screen starts fast.
 import { useResearchSummary } from './os/research.js';
+import { useStageMeta } from './os/stageMeta.js';
+import { isOpenDeal } from './lib/dealRetention.js';
 const AgentWorkshop = lazy(() => import('./os/pages/AgentWorkshop.jsx'));
 const WorkflowsPage = lazy(() => import('./os/pages/WorkflowsPage.jsx'));
 const DealInbox = lazy(() => import('./pages/DealInbox.jsx'));
@@ -123,7 +125,7 @@ const NAV = [
   { id: 'settings', label: 'Settings', href: '#/settings', icon: icon(<><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0" /><circle cx="16" cy="6" r="2" /><circle cx="10" cy="12" r="2" /><circle cx="18" cy="18" r="2" /></>) },
 ];
 
-const canNavigate = (id, owner) => owner || !['workflows','workshop','engagement','recipes','call','calls','history','scan'].includes(id);
+const canNavigate = (id, owner) => owner || !['workflows','workshop','engagement','recipes','call','calls','history','scan','deal-inbox'].includes(id);
 
 const SECTION_NAV = {
   'buy-box': 'deals', workflows: 'workflows', recipes: 'recipes', call: 'call', calls: 'calls', deal: 'deals', deals: 'deals', 'deal-inbox': 'deal-inbox', viewings: 'viewings', owners: 'owners', calendar: 'viewings', areas: 'areas', rents: 'rents', 'rental-rules': 'rental-rules', outreach: 'deals', assumptions: 'deals',
@@ -697,7 +699,12 @@ function Sidebar({ active: here, settings, onNavigate }) {
   }, []);
   const summary=useResearchSummary(session.isOwner);
   const count=summary.data?.newCount || 0;
-  const badge=count>0 && <span className="chip ml-auto bg-brand-bright text-onbright">{count}</span>;
+  const { deals } = useStore();
+  const stageMeta = useStageMeta();
+  const openDeals = deals.filter((d) => isOpenDeal(d, stageMeta)).length;
+  const chip = (n, title) => n > 0 && <span className="chip ml-auto bg-brand-bright text-onbright" title={title}>{n}</span>;
+  const badge = chip(count, 'New opportunities to review');
+  const badges = { 'deal-inbox': badge, deals: chip(openDeals, 'Open deals past Lead') };
   const leave = () => { setMenu(null); onNavigate?.(); };
   const item = (n) => (
     <a
@@ -714,8 +721,8 @@ function Sidebar({ active: here, settings, onNavigate }) {
     >
       <span className={cx('shrink-0', active === n.id ? 'text-brand-bright' : 'text-white/60')}>{n.icon}</span>
       <span className="min-w-0 flex-1 truncate">{n.label}</span>
-      {n.id === 'deals' && badge}
-      {active === n.id && !(n.id === 'deals' && badge) && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-brand-bright" aria-hidden="true" />}
+      {badges[n.id]}
+      {active === n.id && !badges[n.id] && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-brand-bright" aria-hidden="true" />}
     </a>
   );
   const byId = Object.fromEntries(NAV.map((n) => [n.id, n]));
