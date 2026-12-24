@@ -50,6 +50,11 @@ choose to create from the inbox.
   that the agent can browse that page. If the site blocks access, use another permitted
   source. **Retry failed sites** makes new calls only for errors in the latest run of the
   current search version. It leaves all saved websites and the next scheduled run in place.
+- Nobody is there to answer when Hermes asks for permission, for example to run code. NectarOS
+  always says no, up to five times for each site, and lets the agent carry on with its web tools.
+  It never grants anything. If the site then fails, the report says what was asked for. To stop
+  the requests, turn off terminal and code execution for that profile's API server:
+  `hermes tools disable terminal code_execution --platform api_server`, then restart its gateway.
 - Run reports separate sites reporting no matches from blocked sites, failures, invalid
   records, duplicates and filter rejections. Each result needs a public listing URL on
   the chosen host, an address and a short reported excerpt. NectarOS applies the rules
