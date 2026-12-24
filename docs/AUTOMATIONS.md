@@ -427,7 +427,7 @@ In **Settings → Calendar**, enable sync and select event types. Booking export
 2. Choose a **Google Calendar OAuth2** sign-in on **List my calendars** and **Read its events**. A Gmail sign-in does not cover calendars. For a second Google account, make a second copy.
 3. Choose the Header Auth sign-in your other NectarOS workflows use on **Ask NectarOS which to read** and **Send to NectarOS**. Set `NECTAROS_URL` in n8n, or change the address in both.
 4. Run it once and switch it on. Your calendars then show in Calendar sync, where you pick one for each owner and which others to show.
-5. Optional: put the Production URL of its **Sync now** step in Calendar sync, so the button there works.
+5. Optional: put the Production URL of its **Sync now** step in Calendar sync, so the button there works. It must start with n8n's address, such as `https://192.168.1.20:5678`, not the NectarOS domain. n8n shows the start from its own `WEBHOOK_URL` setting, so if that names the NectarOS domain, correct it in n8n.
 
 Google stays the original. Events changed or removed there follow here; one you added a contact, a property, files or email to is cancelled instead of removed. Events NectarOS sent to Google are not read back. Once the workflow has run, the old ICS links stop being read and events they brought in are taken over. A calendar Google refuses keeps its events, and Calendar sync says so (`server/src/domain/googleCalendars.js`).
 

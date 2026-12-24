@@ -1,7 +1,14 @@
 // Google calendars brought in by n8n, one for each owner (F-425, F-426).
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import http from 'node:http';
+import https from 'node:https';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { connectMemory, migrate } from '../src/db.js';
-import { googleCalendars, takeCalendars, takeEvents } from '../src/domain/googleCalendars.js';
+import { loadDomain } from '../src/domain/publicUrl.js';
+import { askForGoogle, googleCalendars, takeCalendars, takeEvents } from '../src/domain/googleCalendars.js';
 import { calendarEvents, syncInboundCalendars } from '../src/domain/calendar.js';
 import { createRecord, deleteRecord } from '../src/domain/records.js';
 
@@ -79,5 +86,45 @@ describe('Google calendars', () => {
     await takeCalendars(db, { calendars: LIST }, { now });
     expect((await rows()).filter((v) => v.source === 'google:homes@example.com' && v.status === 'scheduled' && new Date(v.scheduled_for) > now)).toEqual([]);
     await expect(takeEvents(db, { calendar: 'other@example.com', events: [] }, { now })).rejects.toThrow('list of calendars');
+  });
+});
+
+describe('the Sync now address', () => {
+  it('works for n8n at home with its own certificate, and names the right address when it leads back here', async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'n8n-'));
+    execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', `${dir}/k`, '-out', `${dir}/c`, '-days', '2', '-subj', '/CN=n8n'], { stdio: 'ignore' });
+    const seen = [];
+    let status = 200;
+    const n8n = https.createServer({ key: readFileSync(`${dir}/k`), cert: readFileSync(`${dir}/c`) }, (req, res) => { seen.push(`${req.method} ${req.url}`); res.writeHead(status, { location: '/signin' }).end('{}'); });
+    await new Promise((done) => n8n.listen(0, '127.0.0.1', done));
+    try {
+      const base = `https://127.0.0.1:${n8n.address().port}`;
+      const hook = '/webhook/nectaros/google-calendar-import';
+      await saveSetting(db, 'calendar_google', { webhookUrl: base + hook });
+      expect(await askForGoogle(db)).toMatchObject({ asked: true });
+      expect(seen).toEqual([`POST ${hook}`]);
+      status = 302;
+      await expect(askForGoogle(db)).rejects.toThrow('sign-in page');
+      status = 404;
+      await expect(askForGoogle(db)).rejects.toThrow('not switched on');
+      await saveSetting(db, 'calendar_google', { webhookUrl: base.replace('https:', 'http:') + hook });
+      await expect(askForGoogle(db)).rejects.toThrow('Start the address with https://');
+      const plain = http.createServer((req, res) => res.end('{}'));
+      await new Promise((done) => plain.listen(0, '127.0.0.1', done));
+      const { port } = plain.address();
+      await saveSetting(db, 'calendar_google', { webhookUrl: `https://127.0.0.1:${port}${hook}` });
+      await expect(askForGoogle(db)).rejects.toThrow('Start the address with http://');
+      await new Promise((done) => plain.close(done));
+      await expect(askForGoogle(db)).rejects.toThrow('nothing answers there');
+      await saveSetting(db, 'workflows', { url: `${base}/` });
+      await saveSetting(db, 'domain', { address: 'https://app.example.com' });
+      await loadDomain(db);
+      await saveSetting(db, 'calendar_google', { webhookUrl: `https://app.example.com${hook}` });
+      await expect(askForGoogle(db, { fetchImpl: () => { throw new Error('must not fetch'); } })).rejects.toThrow(`change it to ${base}${hook}`);
+      expect((await googleCalendars(db)).suggestedUrl).toBe(base + hook);
+    } finally {
+      n8n.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

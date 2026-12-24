@@ -93,8 +93,9 @@ export default function CalendarSync({ settings, onClose, onSynced }) {
             )}
             {g.calendars.filter((c) => c.last?.error).map((c) => <Notice key={c.id} tone="warning">{c.name} could not be read on {when(c.last.at)}: {c.last.error}. Its events are as they were.</Notice>)}
             {connected && (
-              <TextInput label="Sync now address (optional)" placeholder="https://n8n.local/webhook/nectaros/google-calendar-import" value={form.webhookUrl} onChange={(webhookUrl) => setForm({ ...form, webhookUrl })}
-                info="The Production URL on the workflow’s Sync now step. Without it, calendars are still read every 15 minutes." />
+              <TextInput label="Sync now address (optional)" placeholder={g.suggestedUrl} value={form.webhookUrl} onChange={(webhookUrl) => setForm({ ...form, webhookUrl })}
+                hint={`Usually ${g.suggestedUrl}`}
+                info="n8n’s own address, never the NectarOS domain. It is the Production URL on the workflow’s Sync now step, but n8n can show the wrong start for it. Without it, calendars are still read every 15 minutes." />
             )}
           </>
         )}
