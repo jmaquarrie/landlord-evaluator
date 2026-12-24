@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <rect width="64" height="64" rx="16" fill="#3A1549"/>
+  <path d="M37.57 38.75L52.78 29.97L52.78 27.88L37.57 36.66z" fill="#FFC94A" fill-rule="evenodd"/>
+  <path d="M31.75 51.79L47.21 42.86L45.41 41.82L31.75 49.7z" fill="#FFC94A" fill-rule="evenodd"/>
+  <path d="M47.21 42.86L47.21 37.25L45.41 38.29L45.41 41.82z" fill="#FFB51F" fill-rule="evenodd"/>
+  <path d="M32 56L31.75 55.86L31.75 51.5L46.96 42.72L46.96 37.68L31.75 46.46L31.75 31.86L52.54 19.86L52.78 20L52.78 24.64L37.82 33.28L37.82 38.32L52.78 29.68L52.78 44z" fill="#D97F00" fill-rule="evenodd"/>
+  <path d="M17.04 47.36L16.79 47.22L16.79 30.13L18.8 31.29L18.8 46.34z" fill="#C46F00" fill-rule="evenodd"/>
+  <path d="M11.22 44L11.22 20L11.46 19.86L32 31.71L32 56L26.18 52.64L26.18 35.84L17.04 30.56L17.04 47.36z" fill="#FFB51F" fill-rule="evenodd"/>
+  <path d="M32 13.71L21.11 20L23.27 21.25L32 16.21z" fill="#C46F00" fill-rule="evenodd"/>
+  <path d="M32 13.71L42.89 20L40.73 21.25L32 16.21z" fill="#F0A313" fill-rule="evenodd"/>
+  <path d="M32 8L52.78 20L32 32L11.22 20zM32 14L21.61 20L32 26L42.39 20z" fill="#FFE08A" fill-rule="evenodd"/>
+</svg>
