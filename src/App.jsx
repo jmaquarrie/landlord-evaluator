@@ -262,7 +262,7 @@ function PageLoading() {
 function NectarMark({ className }) {
   return (
     <svg viewBox="4 2 56 60" className={className} aria-hidden="true">
-      <path d="M38.73 40.16L57.11 29.54L57.11 27.02L38.73 37.64z" fill="#FFC94A" />
+      <path d="M38.73 40.16L57.11 29.54L57.11 29.2L55.23 28.11L38.73 37.64z" fill="#FFC94A" />
       <path d="M31.7 55.92L50.38 45.13L48.2 43.87L31.7 53.39z" fill="#FFC94A" />
       <path d="M50.38 45.13L50.38 38.34L48.2 39.6L48.2 43.87z" fill="#FFB51F" />
       <path d="M32 61L31.7 60.83L31.7 55.57L50.08 44.95L50.08 38.86L31.7 49.48L31.7 31.83L56.81 17.33L57.11 17.5L57.11 23.11L39.03 33.55L39.03 39.64L57.11 29.2L57.11 46.5z" fill="#D97F00" />
