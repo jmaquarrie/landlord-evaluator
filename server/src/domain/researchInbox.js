@@ -161,11 +161,11 @@ export async function storeMatches(tx, job, matches, actor, at, opts = {}) {
       photos = await savePhotoBuffers(id, photoBuffers, opts);
     }
     await tx.query(
-      `INSERT INTO deal_candidates (id,listing_keys,address_key,listing,matches,price_history,photos,first_seen_at,last_seen_at)
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$8) ON CONFLICT(id) DO UPDATE SET listing_keys=EXCLUDED.listing_keys,
+      `INSERT INTO deal_candidates (id,listing_keys,address_key,listing,matches,price_history,photos,first_seen_at,last_seen_at,found_run)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$8,$9) ON CONFLICT(id) DO UPDATE SET listing_keys=EXCLUDED.listing_keys,
       address_key=COALESCE(deal_candidates.address_key,EXCLUDED.address_key), listing=EXCLUDED.listing,
       matches=EXCLUDED.matches,price_history=EXCLUDED.price_history,photos=EXCLUDED.photos,last_seen_at=EXCLUDED.last_seen_at,updated_at=now()`,
-      [id, keys, address, JSON.stringify(listing), JSON.stringify(linked), JSON.stringify(history.slice(-30)), JSON.stringify(photos), at],
+      [id, keys, address, JSON.stringify(listing), JSON.stringify(linked), JSON.stringify(history.slice(-30)), JSON.stringify(photos), at, job.running_id || null],
     );
     await audit(tx, {
       actor,
@@ -226,22 +226,26 @@ export async function propertiesFound(db, search = null) {
   return rows[0].n;
 }
 
-export async function inbox(db, { status = 'new', search, offset = '0', item } = {}, opts = {}) {
+export async function inbox(db, { status = 'new', search, run, offset = '0', item } = {}, opts = {}) {
   if (!['new', 'shortlisted', 'dismissed', 'converted'].includes(status)) throw badRequest('Check the inbox status.');
   if (!/^\d{1,7}$/.test(offset)) throw badRequest('Check the inbox page.');
   await purgeExpiredDismissed(db, opts);
   const { rows } = await db.query(
     `SELECT id,listing,matches,status,deal_id,price_history,photos,dismissed_at,dismiss_batch_id,first_seen_at,last_seen_at,updated_at
-    FROM deal_candidates WHERE (CASE WHEN $4::text IS NULL THEN status=$1 AND ($2::text IS NULL OR matches ? $2) ELSE id=$4 END)
+    FROM deal_candidates WHERE (CASE WHEN $4::text IS NULL THEN status=$1 AND ($2::text IS NULL OR matches ? $2) AND ($5::text IS NULL OR found_run=$5) ELSE id=$4 END)
     ORDER BY first_seen_at DESC,id LIMIT 40 OFFSET $3`,
-    [status, search || null, Number(offset), item || null],
+    [status, search || null, Number(offset), item || null, run || null],
   );
   const counts = (
     await db.query(
-      'SELECT status,count(*)::int AS n FROM deal_candidates WHERE ($1::text IS NULL OR matches ? $1) GROUP BY status',
-      [search || null],
+      'SELECT status,count(*)::int AS n FROM deal_candidates WHERE ($1::text IS NULL OR matches ? $1) AND ($2::text IS NULL OR found_run=$2) GROUP BY status',
+      [search || null, run || null],
     )
   ).rows;
+  const foundRun = run
+    ? (await db.query(`SELECT r.id, r.started_at, j.config->>'name' AS name FROM deal_search_runs r
+        JOIN deal_searches j ON j.id=r.search_id WHERE r.id=$1`, [run])).rows[0] || null
+    : null;
   const cutoff = new Date(Date.now() - UNDO_MINUTES * 60 * 1000).toISOString();
   const batch = (
     await db.query(
@@ -256,7 +260,7 @@ export async function inbox(db, { status = 'new', search, offset = '0', item } =
   const recentDismissBatch = batch
     ? { ...batch, expiresAt: new Date(new Date(batch.dismissedAt).getTime() + UNDO_MINUTES * 60 * 1000).toISOString() }
     : null;
-  return { items: rows, counts: Object.fromEntries(counts.map((r) => [r.status, r.n])), found: await propertiesFound(db, search), recentDismissBatch };
+  return { items: rows, counts: Object.fromEntries(counts.map((r) => [r.status, r.n])), run: foundRun, found: await propertiesFound(db, search), recentDismissBatch };
 }
 
 // A deliberate owner action turns a candidate into a normal Lead. Never modify a
@@ -354,16 +358,16 @@ export async function reviewCandidate(db, id, { status, updated_at }, access, op
   return res;
 }
 
-export async function dismissAllCandidates(db, { search = null } = {}, access, opts = {}) {
+export async function dismissAllCandidates(db, { search = null, run = null } = {}, access, opts = {}) {
   await purgeExpiredDismissed(db, opts);
   const { batchId, ids } = await db.transaction(async (tx) => {
     const batch = newId();
     const { rows } = await tx.query(
       `UPDATE deal_candidates
        SET status = 'dismissed', dismissed_at = now(), dismiss_batch_id = $1, photos = '[]'::jsonb, updated_at = now()
-       WHERE status = 'new' AND ($2::text IS NULL OR matches ? $2)
+       WHERE status = 'new' AND ($2::text IS NULL OR matches ? $2) AND ($3::text IS NULL OR found_run = $3)
        RETURNING id`,
-      [batch, search || null],
+      [batch, search || null, run || null],
     );
     if (rows.length) {
       await audit(tx, {
@@ -371,7 +375,7 @@ export async function dismissAllCandidates(db, { search = null } = {}, access, o
         action: 'dismiss_all',
         recordType: 'deal_candidates',
         recordId: batch,
-        after: { count: rows.length, search: search || null },
+        after: { count: rows.length, search: search || null, ...(run ? { run } : {}) },
       });
     }
     return { batchId: batch, ids: rows.map((r) => r.id) };

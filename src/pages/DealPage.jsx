@@ -5,12 +5,13 @@ import { useMemo, useState } from 'react';
 import { useStore } from '../state/store.jsx';
 import { analyseDeal } from '../lib/analyse.js';
 import { gbp, gbpK, pct } from '../lib/format.js';
+import { SQ_FT, pricePerSqFt } from '../lib/floorArea.js';
 import { dealStages } from '../lib/defaults.js';
 import { api,serverConfigured } from '../os/api.js';
 import { confirmDialog } from '../os/ConfirmDialog.jsx';
 import DealActions from './deal/DealActions.jsx';
 import { AreaFlags } from '../os/pages/PlanningPage.jsx';
-import { Button, Modal, TextInput, EmptyState, Notice, Sections, Stat, Tabs, Tag, cx, scoreTone, BackLink, Heading } from '../components/ui.jsx';
+import { Button, Modal, TextInput, EmptyState, Notice, Sections, Stat, Tabs, Tag, cx, BackLink, Heading } from '../components/ui.jsx';
 import { DealScore } from '../components/DealScore.jsx';
 import RentAnalysis from './deal/RentAnalysis.jsx';
 import SignalTags from '../components/SignalTags.jsx';
@@ -79,6 +80,7 @@ export default function DealPage({ id, tab = 'brr' }) {
   const update = (patch) => updateDeal(deal.id, patch);
   const stages = dealStages(settings);
   const stageIndex = stages.indexOf(deal.stage);
+  const perSqFt = pricePerSqFt(deal);
   const props = { deal, a, update, evidence, assumptions, buyBox };
   const { tab: activeTab, section } = findSection(DEAL_TABS, tab);
   const parts = {
@@ -230,7 +232,9 @@ export default function DealPage({ id, tab = 'brr' }) {
             hint={deal.askingPrice ? `${a.maxOffer >= deal.askingPrice ? 'At or above' : pct(1 - a.maxOffer / deal.askingPrice, 0) + ' below'} asking` : ''}
           />
         )}
-        <Stat label="Deal score" value={a.score} tone={scoreTone(a.score)} hint={a.ceiling.status === 'unknown' ? 'ARV not checked yet' : `ARV ${a.ceiling.status === 'over' ? 'over' : a.ceiling.status === 'near' ? 'near' : 'within'} street ceiling`} />
+        <Stat label="Price per sq ft" value={perSqFt ? gbp(perSqFt) : '—'}
+          hint={perSqFt ? `${Math.round(deal.floorArea * SQ_FT)} sq ft (${Number(deal.floorArea)} m²)`
+            : <a className="text-brand underline" href={`#/deal/${deal.id}/notes`}>Add the floor area</a>} />
       </div>}
 
       <Tabs tabs={DEAL_TABS} active={activeTab.id} onChange={(t) => navigate(`/deal/${deal.id}/${t}`)} />

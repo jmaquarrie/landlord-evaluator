@@ -4,7 +4,7 @@ import RecordRecipe from '../components/RecordRecipe.jsx';
 // Email: mail from the domains in Settings > Email, with AI drafts, chat about an email, and
 // sending through the approval queue (Hermes or n8n sends). Server: server/src/routes/email.js.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Card, Chip, Modal, Notice, Segmented, Select, Tag, TextArea, TextInput, cx, IconButton, TextButton, BackLink, Input, Picker } from '../../components/ui.jsx';
+import { Button, Card, Chip, Modal, Notice, Segmented, Select, Tag, TextArea, TextInput, cx, IconButton, TextButton, BackLink, Input, Picker, Heading } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 import { ActionsMenu, ErrorNotice, Loading, PageHeader, RequireServer } from '../components.jsx';
@@ -152,6 +152,23 @@ function Email({ id }) {
     catch(e){setProblem(e);sync.reload()}
     finally{setStarting(false)}
   };
+  // Sync: n8n's mail workflows look at the inboxes now, and what they find shows by itself as it arrives (F-492).
+  const n8n = useLoad(() => api.get('/api/hermes/n8n').catch(() => null), 'n8n-connection');
+  const [syncing, setSyncing] = useState(false);
+  const [synced, setSynced] = useState(null);
+  const syncNow = async () => {
+    setSyncing(true); setProblem(null); setSynced(null);
+    try {
+      if (n8n.data?.configured) await api.post('/api/email/sync/n8n', {});
+      setSynced(n8n.data?.configured ? 'n8n is checking your email. New messages show here as they arrive.' : 'setup');
+    } catch (e) { setProblem(e); }
+    finally { reloadAll(); setVersion((v) => v + 1); setSyncing(false); }
+  };
+  useEffect(() => {
+    if (!synced) return undefined;
+    const t = setTimeout(() => setSynced(null), 12000);
+    return () => clearTimeout(t);
+  }, [synced]);
   const types = useLoad(() => api.get('/api/config/lists'), 'lists');
   const rows = useMemo(() => {
     const items = list.data || [];
@@ -271,12 +288,15 @@ function Email({ id }) {
     <>
       <div className={selected ? 'hidden lg:block' : ''}>
       <PageHeader title="Email" info="Mail from your properties, tenants, agents and followed senders. Tick emails to archive them or set a reminder; hold shift to tick a run."
-        actions={showHermesCheck && <>
-          {run && <span role="status" title={run.error || undefined} className={cx('hidden text-xs sm:inline', run.error ? 'text-rose-700' : 'text-muted')}>
+        actions={<>
+          {showHermesCheck && run && <span role="status" title={run.error || undefined} className={cx('hidden text-xs sm:inline', run.error ? 'text-rose-700' : 'text-muted')}>
             {running ? `${run.agent} is checking…` : `${run.error ? 'Last check failed' : 'Checked'} ${when(run.finished_at)}${run.added ? ` · ${run.added} new` : ''}`}
           </span>}
-          <Button size="sm" disabled={starting||running} onClick={start}>{starting||running?'Checking…':'Check with Hermes'}</Button>
+          {showHermesCheck && <Button size="sm" disabled={starting||running} onClick={start}>{starting||running?'Checking…':'Check with Hermes'}</Button>}
+          <Button size="sm" disabled={syncing} onClick={syncNow}>{syncing ? 'Syncing…' : 'Sync'}</Button>
         </>} />
+      {synced && <p role="status" className="mb-2 text-xs text-muted">{synced === 'setup'
+        ? <>List refreshed. To make n8n check your email too, <a className="font-medium text-brand underline" href="#/settings/workflows">add its API key</a>.</> : synced}</p>}
       <ErrorNotice error={problem || sync.error} onRetry={showHermesCheck ? sync.reload : reloadAll}/>
       {run?.error && !running && <p className="mb-2 text-xs text-rose-700">{run.error}</p>}
       <div className="mb-2 flex flex-wrap items-center gap-2">
@@ -470,6 +490,7 @@ function Email({ id }) {
   );
 }
 
+/** The open email with its conversation. Every message that is expanded has its own actions (F-493). */
 function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged, onBulk, bulkBusy }) {
   const sessionOwner = useSession().isOwner;
   const detail = useLoad(() => api.get(`/api/email/${id}`, { timeline: 1 }), `email/${id}`);
@@ -489,6 +510,42 @@ function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged,
   }, [queued, reloadDetail]);
   const targets = useLoad(() => api.get('/api/email/property-options'), 'email-targets');
   const tagChoices = useLoad(() => api.get('/api/email/tags').catch(() => []), 'email-tags');
+  const d = detail.data?.email?.id === id ? detail.data : null;
+  if (detail.error) return <Card><ErrorNotice error={detail.error} onRetry={detail.reload} /></Card>;
+  if (!d) return <Card className="min-h-[320px]"><Loading /></Card>;
+  const e = d.email;
+  const changed = () => { detail.reload(); onChanged(); };
+  const active = d.drafts.find((x) => ['proposed', 'draft', 'failed'].includes(x.status));
+  return (
+    <div className="min-w-0 space-y-3">
+      <BackLink className="lg:hidden" onClick={() => navigate('/email')}>Email</BackLink>
+      {sessionOwner && <PendingApprovalsStrip key={'decisions-' + id} recordPath={`/email/${id}`} onChanged={changed} />}
+      <EmailTimeline key={'messages-' + id} email={e} timeline={d.timeline} renderMessage={(message, body) => (
+        <EmailMessage id={message.id} open={message.id === id ? detail : null} timeline={d.timeline} version={version}
+          targets={targets} tagChoices={tagChoices} remindAt={remindAt} onChanged={changed} onBulk={onBulk} bulkBusy={bulkBusy}>
+          {body}
+        </EmailMessage>
+      )} />
+      <ErrorNotice error={accountError} />
+      <DraftCard accounts={accounts} key={active?.id || 'none'} email={e} draft={active} onChanged={changed} />
+    </div>
+  );
+}
+
+/**
+ * One expanded message: its actions, its details, the text (`children`) and its files.
+ * `open` is the page's own loaded email. Any other message in the conversation loads itself.
+ */
+function EmailMessage({ id, open, timeline, version, targets, tagChoices, remindAt, onChanged, onBulk, bulkBusy, children }) {
+  const own = useLoad(() => (open ? Promise.resolve(null) : api.get(`/api/email/${id}`)), `email-message/${id}/${!!open}`);
+  const { reload: reloadOwn } = own;
+  const seen = useRef(version);
+  useEffect(() => {
+    if (seen.current !== version) reloadOwn(); // changed from the list, or by a new import
+    seen.current = version;
+  }, [version, reloadOwn]);
+  const detail = open || own;
+  const reload = () => { if (!open) own.reload(); onChanged(); };
   const [error, setError] = useState(null);
   const muted = useRef([]);
   const [chat, setChat] = useState(false);
@@ -505,17 +562,6 @@ function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged,
   const [extractingStatement, setExtractingStatement] = useState(false);
   const [statementResult, setStatementResult] = useState(null);
 
-  useEffect(() => {
-    setConvo(sessionStorage.getItem(`email-chat:${id}`) || null);
-    setChat(false);
-    setAddingContact(false);
-    setEditing(false);
-    setProposedInvoice(null);
-    setInvoiceSaved(null);
-    setStatementResult(null);
-    setError(null);
-    muted.current = [];
-  }, [id]);
 
   const d = detail.data;
   // Opening an email marks it read.
@@ -526,13 +572,12 @@ function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged,
     page: `#/email/${id}`, recordType: 'email', recordId: id, title: d.email.subject || '(no subject)',
     text: `From: ${d.email.from_name || ''} <${d.email.from_address}>\nSubject: ${d.email.subject || ''}\n\n${(d.email.body_text || '').slice(0, 7000)}`,
   } : null), [d, id]);
-  if (detail.loading && !d) return <Card className="min-h-[320px]"><Loading /></Card>;
-  if (detail.error) return <Card><ErrorNotice error={detail.error} onRetry={detail.reload} /></Card>;
+  if (!d) return <>{detail.error ? <ErrorNotice error={detail.error} onRetry={detail.reload} /> : <Loading />}{children}</>;
   const e = d.email;
   const emailTags = e.tags || [];
   const patch = async (body) => {
     setError(null);
-    try { await api.patch(`/api/email/${id}`, body); detail.reload(); onChanged(); } catch (x) { setError(x); }
+    try { await api.patch(`/api/email/${id}`, body); reload(); } catch (x) { setError(x); }
   };
 
   const alwaysIgnore = async (ignore) => {
@@ -542,7 +587,7 @@ function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged,
       // Undo also puts back the sender's other emails that were in To do.
       if (!ignore && muted.current.length) await api.post('/api/email/bulk', { action: 'restore', items: muted.current });
       muted.current = out.previous;
-      detail.reload(); onChanged(); } catch (x) { setError(x); }
+      reload(); } catch (x) { setError(x); }
   };
 
   const extractInvoice = async (fileId) => {
@@ -590,8 +635,7 @@ function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged,
       });
       setInvoiceSaved(res);
       setProposedInvoice(null);
-      detail.reload();
-      onChanged();
+      reload();
     } catch (x) {
       setError(x);
     } finally {
@@ -605,8 +649,7 @@ function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged,
     try {
       const res = await api.post(`/api/email/${id}/extract-statement`, typeof fileId === 'string' ? { attachment_id: fileId } : {});
       setStatementResult(res);
-      detail.reload();
-      onChanged();
+      reload();
     } catch (x) {
       setError(x);
     } finally {
@@ -629,17 +672,16 @@ function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged,
     await patch({ tags: emailTags.filter((x) => x !== t) });
   };
 
-  // Counted from the timeline below, so the whole conversation is what is on screen.
-  const inTodo = (d.timeline || []).filter((m) => ['new', 'read'].includes(m.status)).length;
-  const archived = (d.timeline || []).filter((m) => m.status === 'done').length;
+  // Counted from the timeline, so the whole conversation is what is on screen.
+  const inTodo = (timeline || []).filter((m) => ['new', 'read'].includes(m.status)).length;
+  const archived = (timeline || []).filter((m) => m.status === 'done').length;
   const reminder = e.remind_at && ['new', 'read'].includes(e.status)
     && (new Date(e.remind_at) > new Date() ? `Later · ${remindLabel(e.remind_at)}` : 'Reminder');
   const place = placeOf(e, targets.data);
   const archiveAll = () => onBulk({ ids: [id], action: 'archive', conversation: true }, 'archived');
-  const active = d.drafts.find((x) => ['proposed', 'draft', 'failed'].includes(x.status));
   return (
-    <div className="min-w-0 space-y-3">
-      <BackLink className="lg:hidden" onClick={() => navigate('/email')}>Email</BackLink>
+    <>
+      <div className="space-y-2 pb-2 empty:hidden">
       {d.records?.length > 0 && <Notice>
         <span className="flex flex-wrap gap-x-3 gap-y-1"><span>Made from this email:</span>
           {d.records.map((r) => <a key={r.type + r.id} className="font-medium text-brand underline" href={r.path}>{r.label} <span className="font-normal">({r.kind})</span></a>)}</span>
@@ -647,10 +689,7 @@ function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged,
       {d.invoices?.map(inv=><Notice key={inv.id} tone="success">
         Invoice saved · {inv.contact_name} · {inv.reference || inv.dated_on} · £{Number(inv.total_value).toFixed(2)}
       </Notice>)}
-      {sessionOwner && <PendingApprovalsStrip key={'decisions-' + id} recordPath={`/email/${id}`} onChanged={()=>{detail.reload();onChanged();}} />}
-      <EmailTimeline key={'messages-' + id} email={e} timeline={d.timeline} attachments={
-        <EmailFiles key={id} emailId={id} files={d.attachments} onInvoice={extractInvoice} invoiceBusy={extractingInvoice} onStatement={extractStatement} statementBusy={extractingStatement} />
-      }>
+      </div>
         <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2.5">
           <div className="flex min-w-0 items-center gap-2.5">
             {e.known_contact && <a href={`#/contact/${e.known_contact.id}`} className="rounded-full hover:ring-2 hover:ring-brand/30"><KnownContact contact={e.known_contact} /></a>}
@@ -677,6 +716,7 @@ function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged,
                 : <Button size="sm" disabled={bulkBusy} onClick={() => onBulk({ ids: [id], action: 'archive' }, 'archived')}>Archive</Button>}
             <RemindMenu remindAt={remindAt} onPick={(at) => patch({ remind_at: at })} />
             <RecordRecipe type="email" record={e} allowRecipe={e.direction!=='out'} size="sm">
+              {!open && <Button size="sm" onClick={() => navigate(`/email/${id}`)}>Reply to this email</Button>}
               <Button size="sm" onClick={() => setChat((c) => !c)}>{chat ? 'Hide chat' : 'Ask AI'}</Button>
               <Button size="sm" onClick={() => navigate(`/viewings?event=1&email=${encodeURIComponent(id)}`)}>New event or viewing</Button>
               <Button size="sm" onClick={() => setAddingTask(true)}>New task</Button>
@@ -839,8 +879,16 @@ function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged,
           </div>
         )}
 
-        <MaintenanceBar email={e} maintenance={d.maintenance} onCreated={() => { detail.reload(); onChanged(); }} />
-      </EmailTimeline>
+        <MaintenanceBar email={e} maintenance={d.maintenance} onCreated={() => { reload(); }} />
+        {children}
+        <EmailFiles emailId={id} files={d.attachments} onInvoice={extractInvoice} invoiceBusy={extractingInvoice} onStatement={extractStatement} statementBusy={extractingStatement} />
+        {chat && (
+          <div className="panel-inset mt-3 p-3">
+            <Heading className="mb-2">Ask AI about this email</Heading>
+            <Conversation compact conversationId={convo} context={context} placeholder="Ask about this email, or ask for a reply."
+              onConversation={(cid) => { sessionStorage.setItem(`email-chat:${id}`, cid); setConvo(cid); }} />
+          </div>
+        )}
 
       <Modal
         open={!!proposedInvoice}
@@ -887,21 +935,13 @@ function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged,
         )}
       </Modal>
 
-      {addingTask && <CreateTaskModal email={e} onClose={() => setAddingTask(false)} onCreated={() => { detail.reload(); onChanged(); }} />}
+      {addingTask && <CreateTaskModal email={e} onClose={() => setAddingTask(false)} onCreated={() => { reload(); }} />}
       {addingContact && (
         <AddContactModal email={e} onClose={() => setAddingContact(false)}
-          onSaved={() => { setAddingContact(false); detail.reload(); onChanged(); }} />
+          onSaved={() => { setAddingContact(false); reload(); }} />
       )}
 
-      {chat && (
-        <Card title="Ask AI about this email">
-          <Conversation compact conversationId={convo} context={context} placeholder="Ask about this email, or ask for a reply."
-            onConversation={(cid) => { sessionStorage.setItem(`email-chat:${id}`, cid); setConvo(cid); }} />
-        </Card>
-      )}
-      <ErrorNotice error={accountError} />
-      <DraftCard accounts={accounts} key={active?.id || 'none'} email={e} draft={active} onChanged={() => { detail.reload(); onChanged(); }} />
-    </div>
+    </>
   );
 }
 

@@ -15,8 +15,6 @@
 //   POST   /api/hermes/actions/:id/undo        put back one thing the assistant did (a person only)
 //   PUT    /api/hermes/emails/:id              { to, subject, body, mailbox } edit a drafted email (a person only)
 import { googleCalendars, takeCalendars, takeEvents } from '../domain/googleCalendars.js';
-import http from 'node:http';
-import https from 'node:https';
 import { requestPublish, saveAgent, workshopStatus } from '../domain/workshop.js';
 import { WORKSHOP_RESOURCE } from '../domain/resources.js';
 import { forbidden, requireOwner } from '../domain/access.js';
@@ -32,6 +30,8 @@ import {
 } from '../domain/hermes.js';
 import { editEmail, undoAction } from '../domain/assistant.js';
 import { workflowUrl } from '../../../src/lib/workflowUrl.js';
+import { lanRequest } from '../domain/lanRequest.js';
+import { n8nStatus, saveN8n, checkN8n } from '../domain/n8nMail.js';
 import { accessOf, actorOf } from './records.js';
 
 const DEFAULT_N8N_URL = 'https://192.168.1.152:5678/';
@@ -51,41 +51,6 @@ function validHttpUrl(raw) {
   } catch {
     return null;
   }
-}
-
-function isLocalOrPrivateHost(hostname) {
-  const h = String(hostname || '').toLowerCase().replace(/^\[|\]$/g, '');
-  if (!h) return false;
-  if (h === 'localhost' || h === '::1' || h.endsWith('.local') || h.endsWith('.lan') || h.endsWith('.internal')) return true;
-  const m = h.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
-  if (!m) return false;
-  const [a, b] = [Number(m[1]), Number(m[2])];
-  return a === 10 || a === 127 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 169 && b === 254);
-}
-
-function proxyRequest(targetUrl, method, headers, bodyBuf) {
-  return new Promise((resolve, reject) => {
-    const mod = targetUrl.protocol === 'https:' ? https : http;
-    const req = mod.request(
-      targetUrl,
-      {
-        method,
-        headers,
-        // Allow self-signed TLS certificates ONLY when n8n_url points to a local/RFC1918 host (F-80, F-118)
-        rejectUnauthorized: !isLocalOrPrivateHost(targetUrl.hostname),
-        timeout: 30000,
-      },
-      (res) => {
-        const chunks = [];
-        res.on('data', (c) => chunks.push(c));
-        res.on('end', () => resolve({ status: res.statusCode || 502, headers: res.headers, body: Buffer.concat(chunks) }));
-      },
-    );
-    req.on('timeout', () => { req.destroy(new Error('Upstream n8n timed out')); });
-    req.on('error', reject);
-    if (bodyBuf?.length && !['GET', 'HEAD'].includes(method.toUpperCase())) req.write(bodyBuf);
-    req.end();
-  });
 }
 
 export default async function hermesRoutes(app, { db, storage = null, fetchImpl = fetch, env = process.env }) {
@@ -110,6 +75,11 @@ export default async function hermesRoutes(app, { db, storage = null, fetchImpl 
     owner(req);
     return testConnection(db, req.params.id, { fetchImpl, env });
   });
+
+  // The n8n API key, for the Sync button in Email (F-492). Never sent back.
+  app.get('/api/hermes/n8n', async (req) => { owner(req); return n8nStatus(db); });
+  app.put('/api/hermes/n8n', async (req) => { personOnly(req); return saveN8n(db, req.body || {}, actorOf(req)); });
+  app.post('/api/hermes/n8n/check', async (req) => { personOnly(req); return checkN8n(db); });
 
   app.get('/api/hermes/agents', async (req) => {
     owner(req);
@@ -432,7 +402,7 @@ export default async function hermesRoutes(app, { db, storage = null, fetchImpl 
 
     let upstream;
     try {
-      upstream = await proxyRequest(target, req.method, fwdHeaders, bodyBuf);
+      upstream = await lanRequest(target, req.method, fwdHeaders, bodyBuf);
     } catch (err) {
       throw new HttpError(502, `Could not reach n8n at ${base.origin}: ${err.message}`);
     }

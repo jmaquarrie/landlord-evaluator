@@ -749,14 +749,15 @@ function Inbox({ item }) {
   const searches = useResearch();
   const query = hashQuery();
   const search = query.search || '';
+  const run = query.run || ''; // only what one run of a search found (F-490)
   const status = tabs.some(([k]) => k === query.status) ? query.status : 'new';
   const offset = /^\d{1,7}$/.test(query.offset) ? Number(query.offset) : 0;
-  const go = (changes) => navigate('/deal-inbox?' + new URLSearchParams({ search, status, offset: 0, ...changes }));
+  const go = (changes) => navigate('/deal-inbox?' + new URLSearchParams({ search, status, offset: 0, ...(run && { run }), ...changes }));
   const jobs = searches.data?.jobs || [];
   const stamp = jobs.map((j) => j.id + ':' + j.runs[0]?.finished_at).join(',');
   const items = useLoad(
-    () => api.get('/api/research/inbox', { search, status, offset, item }),
-    JSON.stringify([search, status, offset, stamp, item]),
+    () => api.get('/api/research/inbox', { search, status, offset, item, run: run || undefined }),
+    JSON.stringify([run, search, status, offset, stamp, item]),
   );
   const [busyAction, setBusyAction] = useState(false);
   const [actionError, setActionError] = useState(null);
@@ -796,7 +797,7 @@ function Inbox({ item }) {
     setBusyAction(true);
     setActionError(null);
     try {
-      const res = await api.post('/api/research/inbox/dismiss-all', { search: search || null });
+      const res = await api.post('/api/research/inbox/dismiss-all', { search: search || null, run: run || null });
       window.dispatchEvent(new Event('nectar:inbox'));
       if (res.dismissedCount > 0) {
         setUndoBanner({ batchId: res.batchId, count: res.dismissedCount, expiresAt: res.expiresAt });
@@ -909,6 +910,14 @@ function Inbox({ item }) {
               </span>
             ))}
           </div>
+        )}
+        {run && !item && (
+          <p className="mt-2 text-sm">
+            Found by {items.data?.run ? `${items.data.run.name}, ${whenResearch(items.data.run.started_at)}` : 'one search'}.{' '}
+            <a className={link} href="#/deal-inbox">
+              Show every search
+            </a>
+          </p>
         )}
         {item && (
           <p className="mt-2 text-sm">

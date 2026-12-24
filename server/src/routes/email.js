@@ -28,6 +28,7 @@ import { badRequest } from '../domain/errors.js';
 //   POST  /api/email/:id/contact {name?, kind?, company?, phone?}   Add Contact on an email (a person only)
 //   POST  /api/email/capture-contact {contact, company?}      add or complete the contact and company
 import {mailSync,latestSync} from '../domain/mailSync.js';
+import {runMailWorkflows} from '../domain/n8nMail.js';
 import {MAIL_SYNC_RESOURCE} from '../domain/resources.js';
 import { requireOwner } from '../domain/access.js';
 import { forbidden } from '../domain/access.js';
@@ -97,6 +98,8 @@ export default async function emailRoutes(app, { db, readScan = () => {}, listen
     reply.code(202);
     return result;
   });
+  // The Sync button: n8n's mail workflows check the inbox now. What they find arrives through n8n-ingest.
+  app.post('/api/email/sync/n8n',async req=>{human(req);return runMailWorkflows(db,actorOf(req),{logger:app.log})});
   app.get('/api/email/follow/:contactId',async req=>{
     human(req);
     return contactInbox(db,req.params.contactId);

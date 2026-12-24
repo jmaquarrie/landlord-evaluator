@@ -25,7 +25,11 @@ function useLook() {
 
 export default function DataBackground() {
   const { background, pattern, still } = useLook();
-  return background ? <Backdrop pattern={pattern} still={still} className="no-print fixed inset-0 -z-10" /> : null;
+  return background ? <>
+    <Backdrop pattern={pattern} still={still} className="no-print fixed inset-0 -z-10" />
+    {/* The plain page colour fades out over the top of the picture, so the page's titles stay easy to read (F-491). */}
+    <div aria-hidden="true" className="no-print pointer-events-none fixed inset-x-0 top-0 -z-10 h-72 bg-gradient-to-b from-paper from-25% to-transparent" />
+  </> : null;
 }
 
 /** Fills the window, or its box when `small` (the pictures in Settings). */
