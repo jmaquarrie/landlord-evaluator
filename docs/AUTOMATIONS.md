@@ -356,6 +356,8 @@ Everything is set in **Settings → Email**, which has one list of **Email accou
 
 In **Screen text only** set `account` to the primary Gmail address of the IMAP credential. Use one workflow per inbox. The account must match the mailbox sent by Hermes, including when using aliases. Keep the Inbox listener enabled for replies from new colleagues. A folder filtered by sender alone can miss these. For a busy personal inbox, a dedicated account limits what the listener reads. Set that account to **Import every email** in Settings → Email. Every incoming message there qualifies. Monitor Inbox and optionally Sent only, leaving Spam and Trash out.
 
+**Reference codes**: every email sent through n8n or Hermes ends with a line such as `Ref: NOS-1A2B3C4D5E`. An incoming email that quotes a real code is imported whoever it is from, even if the conversation was resolved or the domain is on the never-import list. Spam is still skipped. The code is worked out from the approval's id (`server/src/domain/replyCode.js`). Turn it off in **Settings → Email → Replies and follow-ups**. A reply that deletes the quoted text has no code, so the thread checks below still apply.
+
 **Follow conversation** tracks one thread without adding a sender rule. A confirmed NectarOS send starts tracking automatically. The listener checks the Gmail thread and all RFC references in that mailbox before the usual property rules. A colleague can take over by replying in the same thread. An unrelated fresh thread needs its own match. If the property, sender, mailbox and subject match an open maintenance job, confirm the suggested link yourself. This keeps separate threads intact. **Resolve conversation** removes the follow-up from Today and stops importing solely by thread. Other filters still apply. **Done** applies to one message. Manage running recipes separately.
 
 For **optional Sent monitoring**, turn on **Track sent mail** for the account in Settings → Email and duplicate the workflow for the Gmail Sent folder (often `[Gmail]/Sent Mail`). Set `sentCopy = true` and the same account on that copy only. The first pass omits sent body and subject. Personal sent copies qualify on tracked threads or when all external To and Cc recipients are followed. A dedicated mailbox accepts all external recipients. Sent attachments are skipped. The original Gmail messages stay in place.
@@ -381,7 +383,7 @@ Payload accepted by `POST /api/email/n8n-ingest`:
   ]
 }
 ```
-NectarOS checks each message against your properties (postcode, address, name), active tenants, letting agents, and `settings.email.domains` / `settings.email.contacts` (including wildcard domains like `*.agent.co.uk`), then AI if `aiTriage` is on. Unmatched personal mail returns `{ "ignored": true, "relevant": false }` without storing anything.
+NectarOS checks each message against your properties (postcode, address, name), active tenants, letting agents, and `settings.email.domains` / `settings.email.contacts` (including wildcard domains like `*.agent.co.uk`), then AI if `aiTriage` is on. Unmatched personal mail returns `{ "ignored": true, "relevant": false, "reason": "..." }` without storing anything. When nothing passes, n8n stops after **Only matches with their files**: open the output of **Check relevance** to read the reason. Mail from one of your own accounts to another counts as received in the inbox it arrived in. An account's own sent mail is only read by the Sent workflow.
 
 ## 18. Common n8n ↔ Hermes API / Webhook framework
 

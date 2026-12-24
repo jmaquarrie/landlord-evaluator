@@ -7,6 +7,7 @@ import { audit } from './audit.js';
 import { badRequest, conflict, notFound } from './errors.js';
 import { newId } from './ids.js';
 import { createFollowUp, isFollowUp, prepareFollowUp } from './followUps.js';
+import { withReplyCode } from './replyCode.js';
 import { setting } from './settings.js';
 import { editedCall, isCallRequest, prepareCall, replaceWaiting } from './callRequests.js';
 
@@ -108,11 +109,16 @@ export async function listApprovals(db, { recordId = null, status = null, execut
     : '';
   const extra = todayAccount ? ', s.until_at AS snoozed_until' : '';
   const order = todayAccount ? 'COALESCE(s.until_at > now(), false), ' : '';
-  return (await db.query(
+  const { rows } = await db.query(
     `SELECT a.*${extra} FROM approvals a ${join} ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
       ORDER BY ${order}created_at DESC LIMIT ${Math.min(500, Number(limit) || 100)}`,
     params,
-  )).rows;
+  );
+  if (executor !== 'hermes' || String(status) !== 'approved') return rows;
+  // Hermes sends the body it is given, so its copy carries the reply code. The approval itself doesn't change.
+  const settings = await setting(db, 'email');
+  return rows.map((a) => (a.kind === 'email' && a.payload?.action === 'send_email'
+    ? { ...a, payload: { ...a.payload, ...withReplyCode(settings, a.id, { body: a.payload.body }) } } : a));
 }
 
 export async function snoozeDecision(db, id, account, until, actor) {

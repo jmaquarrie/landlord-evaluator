@@ -4,6 +4,7 @@
 import { htmlEmail } from '../../../src/lib/emailSignature.js';
 import { audit } from './audit.js';
 import { emailSettings, senderFor } from './email.js';
+import { withReplyCode } from './replyCode.js';
 import { badRequest, conflict, notFound } from './errors.js';
 
 // Hermes looks every 15 minutes or so, so one of its emails is only late once it has missed two turns.
@@ -38,8 +39,8 @@ export async function claimOutbox(db, { mailbox = null, by = 'n8n' } = {}) {
   const signatures = new Map(settings.accounts.filter((a) => a.signatureHtml).map((a) => [a.address, a.signatureHtml]));
   return {
     emails: rows.map((a) => ({
-      approval_id: a.id, from: a.from, to: [].concat(a.payload.to).join(', '), subject: String(a.payload.subject || '').replace(/[\r\n]+/g, ' '), body: String(a.payload.body || ''),
-      ...(signatures.has(a.from) ? { html: htmlEmail(a.payload.body, signatures.get(a.from), settings.signature) } : {}),
+      approval_id: a.id, from: a.from, to: [].concat(a.payload.to).join(', '), subject: String(a.payload.subject || '').replace(/[\r\n]+/g, ' '),
+      ...withReplyCode(settings, a.id, { body: String(a.payload.body || ''), html: signatures.has(a.from) ? htmlEmail(a.payload.body, signatures.get(a.from), settings.signature) : null }),
       ...(a.payload.inReplyTo ? { inReplyTo: a.payload.inReplyTo } : {}),
     })),
   };
