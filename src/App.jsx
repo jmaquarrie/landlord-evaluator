@@ -258,13 +258,13 @@ function PageLoading() {
   return <div className="h-32 animate-pulse rounded-lg bg-surface/60" aria-busy="true" aria-label="Loading" />;
 }
 
-/** The logo: a honeycomb cell that is also a building. Its colours are fixed, whatever the key colour. */
+/** The logo: a honeycomb cell whose faces spell n, O and S. Its colours are fixed, whatever the key colour. */
 function NectarMark({ className }) {
   return (
     <svg viewBox="4 2 56 60" className={className} aria-hidden="true">
-      <path d="M32 3L57.11 17.5L32 32L6.89 17.5z" fill="#FFE08A" />
-      <path d="M6.89 46.5L6.89 17.5L32 32L32 61L25.22 57.09L25.22 37.95L13.67 31.27L13.67 50.41z" fill="#FFB51F" />
-      <path d="M32 32L57.11 17.5L57.11 46.5L32 61z" fill="#D97F00" />
+      <path d="M32 3L57.11 17.5L32 32L6.89 17.5zM32 11.12L20.95 17.5L32 23.88L43.05 17.5z" fill="#FFE08A" fillRule="evenodd" />
+      <path d="M6.89 46.5L6.89 17.5L32 32L32 61L24.97 56.94L24.97 36.64L13.92 30.26L13.92 50.56z" fill="#FFB51F" />
+      <path d="M32 61L32 55.2L49.58 45.05L49.58 39.25L32 49.4L32 32L57.11 17.5L57.11 23.3L39.53 33.45L39.53 39.25L57.11 29.1L57.11 46.5z" fill="#D97F00" />
     </svg>
   );
 }
