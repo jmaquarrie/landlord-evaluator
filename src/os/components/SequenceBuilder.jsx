@@ -27,7 +27,7 @@ export function TimelineStep({type, children}) {
   </li>;
 }
 
-export default function SequenceBuilder({record, recordType, recipe, onClose, onSaved}) {
+export default function SequenceBuilder({record, recordType, recipe, oneShot = false, onClose, onSaved}) {
   const [actions,setActions] = useState(() => recipe ? readActions(recipe) : []);
   const [name,setName] = useState(recipe?.name || '');
   const [prompt,setPrompt] = useState('');
@@ -75,6 +75,7 @@ export default function SequenceBuilder({record, recordType, recipe, onClose, on
         if (draft.inputs.some(f=>!fields.includes(f.key))) throw Error('Replace unavailable tags with fields from the date register.');
         draft.trigger = {...draft.trigger,kind:'relativeDate',source,offsetDays:-daysBefore,contactId:contactId || null};
       }
+      if (oneShot) draft.is_one_shot = true;
       if (record?.id && recordType) {
         draft.attached_record_type = recordType;
         draft.attached_record_id = record.id;
@@ -87,9 +88,9 @@ export default function SequenceBuilder({record, recordType, recipe, onClose, on
       onSaved(saved);
     });
   }
-  return <Modal open title={recipe ? 'Edit recipe' : 'New recipe'} onClose={onClose}
+  return <Modal open title={recipe ? 'Edit recipe' : oneShot ? 'New one-shot' : 'New recipe'} onClose={onClose}
     footer={<><Button onClick={onClose}>Cancel</Button>
-      <Button variant="primary" disabled={busy || !actions.length} onClick={save}>{record ? 'Save and review' : 'Save recipe'}</Button></>}>
+      <Button variant="primary" disabled={busy || !actions.length} onClick={save}>{record ? 'Save and review' : oneShot ? 'Save and choose a record' : 'Save recipe'}</Button></>}>
     <fieldset disabled={busy} className="min-w-0 space-y-4 text-left">
       <ActivityButton type={recordType || recipe?.attached_record_type} id={record?.id || recipe?.attached_record_id} label="Review calls and activity"/>
       <section className="space-y-2 rounded-lg bg-brand-soft p-3">

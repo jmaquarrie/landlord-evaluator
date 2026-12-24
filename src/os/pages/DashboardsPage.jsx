@@ -3,7 +3,7 @@ import {closedByDefault} from '../../lib/dealRetention.js';
 // user-created Custom Dashboards housing saved custom reports.
 import { Fragment, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { Button, Card, Notice, Select, Tag, cx, TextButton, IconButton, DataTable, Input, Caret } from '../../components/ui.jsx';
+import { Button, Card, Notice, Select, Tabs, Tag, cx, TextButton, IconButton, DataTable, Input, Caret } from '../../components/ui.jsx';
 import { dealStages } from '../../lib/defaults.js';
 import { useStore } from '../../state/store.jsx';
 import { api, useLoad } from '../api.js';
@@ -241,37 +241,19 @@ function DashboardsRouter({ id }) {
   );
 }
 
+/** Every dashboard by name in one row, which slides sideways when they don't all fit (F-497). */
 function DashboardSwitcherBar({ customDashboards, activeMode, activeCustomId, isOwner, onNewDashboard }) {
-
-  const selectValue = activeMode === 'custom' ? (activeCustomId || '') : activeMode;
-
+  const tabs = [
+    { id: 'finance', label: 'Finance' },
+    { id: 'sales', label: 'Sales' },
+    ...customDashboards.map((d) => ({ id: d.id, label: d.name })),
+  ];
   return (
-    <div className="panel flex flex-wrap items-center justify-between gap-2 px-2.5 py-2">
-      <div className="min-w-0 flex-1 sm:max-w-xs">
-        <Select
-          value={selectValue}
-          aria-label="Choose dashboard"
-          onChange={(val) => {
-            if (!val) return;
-            navigate(`/dashboards/${encodeURIComponent(val)}`);
-          }}
-          options={[
-            { value: 'finance', label: 'Finance', group: 'Built-in' },
-            { value: 'sales', label: 'Sales', group: 'Built-in' },
-            ...customDashboards.map((d) => ({
-              value: d.id,
-              label: `${d.name} (${d.report_count ?? 0})${d.is_default ? ', default' : ''}`,
-              group: 'Custom dashboards',
-            })),
-          ]}
-        />
+    <div className="flex items-center gap-2">
+      <div className="min-w-0 flex-1">
+        <Tabs tabs={tabs} label="Dashboards" active={activeMode === 'custom' ? activeCustomId : activeMode} onChange={(id) => navigate(`/dashboards/${encodeURIComponent(id)}`)} />
       </div>
-
-      <div className="flex shrink-0 items-center gap-1.5">
-        {isOwner && (
-          <Button size="sm" variant="primary" onClick={onNewDashboard}>New dashboard</Button>
-        )}
-      </div>
+      {isOwner && <Button size="sm" variant="primary" onClick={onNewDashboard}>New dashboard</Button>}
     </div>
   );
 }
@@ -323,7 +305,6 @@ function FinanceDashboardView() {
         eyebrow="Built-in Dashboard"
         title="Finance dashboard"
         actions={<>
-          {picker}
           {session.isOwner && <Button onClick={() => setCustomising((c) => !c)} aria-expanded={customising}>{customising ? 'Done' : 'Customise'}</Button>}
         </>}
       />
@@ -338,9 +319,9 @@ function FinanceDashboardView() {
           </div>
         </Card>
       )}
-      {books.error ? <ErrorNotice error={books.error} onRetry={books.reload} /> : (
+      {books.error ? <div className="space-y-3">{picker}<ErrorNotice error={books.error} onRetry={books.reload} /></div> : (
         <div className="space-y-3 sm:space-y-4">
-          <SyncBar books={b} onSynced={books.reload} />
+          <SyncBar books={b} onSynced={books.reload}>{picker}</SyncBar>
           {on('kpis') && (
             <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3 xl:grid-cols-6">
               <KpiTile label={`Money in ${period.label}`} value={gbp(b.totals.income)} />

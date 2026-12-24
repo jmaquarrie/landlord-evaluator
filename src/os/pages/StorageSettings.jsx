@@ -4,12 +4,14 @@ import { useState } from 'react';
 import { Button, Card, Notice, Toggle, TextInput } from '../../components/ui.jsx';
 import { hashQuery } from '../../router.js';
 import { api, useLoad } from '../api.js';
+import { useAppUrls } from '../appUrls.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 import { useSession } from '../session.jsx';
 import { ErrorNotice, Loading } from '../components.jsx';
 
 export function StorageSettings() {
   const session = useSession();
+  const appUrls = useAppUrls();
   const status = useLoad(() => api.get('/api/storage/status'), 'storage-status');
   const [busy, setBusy] = useState(null);
   const [msg, setMsg] = useState(null);
@@ -39,7 +41,7 @@ export function StorageSettings() {
       {!s.configured ? (
         <ol className="mt-3 list-decimal space-y-1.5 pl-5 text-sm">
           <li>In Google Cloud Console (free), create a project, turn on the Google Drive API and make an OAuth client of type "Web application".</li>
-          <li>Add the redirect address: your server's address followed by <code>/api/storage/gdrive/callback</code>.</li>
+          <li>Add the redirect address: <code>{appUrls.app}/api/storage/gdrive/callback</code>.</li>
           <li>Put <code>GDRIVE_CLIENT_ID</code>, <code>GDRIVE_CLIENT_SECRET</code> and <code>GDRIVE_REDIRECT_URI</code> in the server's <code>.env</code> and restart. The app only asks to see files it creates or you pick.</li>
           <li>To attach files already in Drive: turn on the Google Picker API, create an API key restricted to it, and set <code>GDRIVE_API_KEY</code> and <code>GDRIVE_APP_ID</code> (the project number). All free.</li>
         </ol>
@@ -53,7 +55,7 @@ export function StorageSettings() {
             <summary>Google Picker · {s.pickerOverride ? 'Saved key' : 'Server settings'}</summary>
             <div className="mt-3 space-y-3">
               <p>If Google says the developer key is invalid, check the Picker API is enabled in the same Google Cloud project as the Drive sign-in. Use its numeric project number and restrict the browser key to Google Picker and this website.</p>
-              <p className="break-all font-mono text-xs">{window.location.origin}/*</p>
+              <p className="break-all font-mono text-xs">{[...new Set([appUrls.app, window.location.origin])].map((a) => <span key={a} className="block">{a}/*</span>)}</p>
               {!s.projectKnown && <TextInput label="Google Cloud project number" inputMode="numeric" value={appId} onChange={setAppId}/>}
               <TextInput type="password" autoComplete="off" label="New Picker browser API key" value={apiKey} onChange={setApiKey}
                 info="Use a browser key, never the OAuth client secret." />

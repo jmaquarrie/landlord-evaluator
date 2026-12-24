@@ -9,12 +9,13 @@ import { useSession } from '../session.jsx';
 
 const Run = lazy(() => import('../pages/RecipesPage.jsx').then(m => ({default:m.StartRunModal})));
 
-export default function RecordRecipe({type, record, hideActivity = false, children, allowRecipe=true, size}) {
+// `children` come first in the menu and `last` after everything else: Delete always goes at the bottom (F-507).
+export default function RecordRecipe({type, record, hideActivity = false, children, last, allowRecipe=true, size}) {
   const {isOwner, status} = useSession();
   const [open,setOpen]=useState(false);
   const [calling,setCalling]=useState(false);
   const enabled=isOwner && status==='ready' && !record.deleted_at;
-  if(!enabled && !children) return null;
+  if(!enabled && !children && !last) return null;
   const contact = type === 'contact';
   const email = type === 'email';
   const initialInputs = {
@@ -36,6 +37,7 @@ export default function RecordRecipe({type, record, hideActivity = false, childr
       </>}
       {enabled && (allowRecipe || email) && <Button size="sm" onClick={()=>navigate('/recipes/new?once='+oneShotFor)}>New one-shot</Button>}
       {enabled && email && <Button size="sm" onClick={()=>setCalling(true)}>AI call</Button>}
+      {last}
     </ObjectActions>
     {calling && <AiCallModal onClose={()=>setCalling(false)} onPlaced={name=>noticeDialog({title:`Calling ${name}`,message:'The recording and summary show in Calls when the call ends.'})}
       start={{contactId:record.known_contact?.id, name:record.direction==='out' ? record.counterpart : record.from_name || record.from_address,

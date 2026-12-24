@@ -10,6 +10,7 @@ import { badRequest, notFound } from '../domain/errors.js';
 import { requireOwner } from '../domain/access.js';
 import { findListingDeal, ingestListings, ingestRents, parseAlertEmail, parseAlertWithAi, rentEstimate } from '../domain/listings.js';
 import { digest, digestText, followUps, whichEntity } from '../domain/prospecting.js';
+import { publicUrl } from '../domain/publicUrl.js';
 import { accessOf, actorOf } from './records.js';
 
 function emailOf(body) {
@@ -76,7 +77,7 @@ export default async function prospectingRoutes(app, { db, askAi = null, fetchIm
     requireOwner(accessOf(req));
     const d = await digest(db, { since: sinceOf(req.query), all: req.query.all === 'true' });
     reply.header('content-type', 'text/plain; charset=utf-8');
-    return digestText(d, String(req.query.base || process.env.PUBLIC_URL || '').replace(/\/$/, '') + '/');
+    return digestText(d, String(req.query.base || publicUrl(db)).replace(/\/$/, '') + '/');
   });
 
   app.get('/api/follow-ups', async (req) => {

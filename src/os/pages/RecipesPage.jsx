@@ -1,8 +1,9 @@
 import {activityTypes} from '../../lib/activityTypes.js';
 import LinkedText from '../components/LinkedText.jsx';
 import {ActivityButton} from '../components/Activity.jsx';
-import { hashQuery } from '../../router.js';
+import { hashQuery, useNewLink } from '../../router.js';
 import SendFrom from '../components/SendFrom.jsx';
+import { RowTick, TickedBar, useTicked } from '../components/SelectRows.jsx';
 import SequenceBuilder, { TimelineStep } from '../components/SequenceBuilder.jsx';
 import { registerDates, isSequence, sequenceFields, sequenceProblem } from '../../lib/sequence.js';
 import { describeStepRun } from '../../lib/stepSummary.js';
@@ -776,6 +777,25 @@ export function StartRunModal({ recipeId: initialRecipeId, initialInputs = {}, r
   useEffect(()=>{
     if (wantsSummary) setInputs(current=>({...current,record_last_call:lastCall.data?.summary || ''}));
   },[wantsSummary,lastCall.data,attachRecord.recordId,attachRecord.recordType]);
+  // Whatever the attached record already holds is filled in, so only what it lacks is asked for (F-504).
+  const attachedKey = selectedId && attachRecord.recordType && attachRecord.recordId ? `${selectedId}:${attachRecord.recordType}:${attachRecord.recordId}` : '';
+  const prefill = useLoad(() => (attachedKey ? api.post(`/api/recipes/${encodeURIComponent(selectedId)}/prefill`, { record_type: attachRecord.recordType, record_id: attachRecord.recordId }) : Promise.resolve(null)), `prefill:${attachedKey}`);
+  const filledIn = useRef({});
+  const [changing, setChanging] = useState(false);
+  useEffect(() => {
+    if (!recipe || contactsLoad.loading || prefill.loading) return;
+    const known = prefill.data?.inputs || {};
+    setInputs((current) => {
+      const next = { ...current };
+      for (const [k, v] of Object.entries(filledIn.current)) if (next[k] === v) next[k] = '';
+      const used = {};
+      for (const [k, v] of Object.entries(known)) if (next[k] === undefined || next[k] === null || next[k] === '') { next[k] = v; used[k] = v; }
+      filledIn.current = used;
+      if (isSequence(recipe) && Object.keys(used).length && !sequenceProblem(recipe, next)) setEditingRecipient(false);
+      return next;
+    });
+  }, [recipe?.id, contactsLoad.loading, prefill.loading, prefill.data]); // eslint-disable-line react-hooks/exhaustive-deps
+  const fromRecord = (recipe?.inputs || []).filter((f) => prefill.data?.inputs?.[f.key] !== undefined && String(inputs[f.key]) === String(prefill.data.inputs[f.key]));
   const contacts = contactsLoad.data || [];
   const properties = propsLoad.data || [];
 
@@ -1068,8 +1088,17 @@ export function StartRunModal({ recipeId: initialRecipeId, initialInputs = {}, r
             {showFields && (recipe.inputs || []).length > 0 && (
               <div className="space-y-3">
                 <div className="text-xs font-semibold uppercase tracking-wide text-muted">{simple ? 'Recipient and fields' : 'Inputs'}</div>
+                {!simple && !changing && fromRecord.length > 0 && (
+                  <div className="panel-inset flex items-start justify-between gap-3 p-3">
+                    <div className="min-w-0 text-sm">
+                      <div className="text-xs font-medium text-muted">From the {String(attachRecord.recordType || 'record').replaceAll(/[-_]/g, ' ')}</div>
+                      <dl>{fromRecord.map((f) => <div key={f.key} className="flex flex-wrap gap-x-1.5"><dt className="text-muted">{f.label || f.key}:</dt><dd className="min-w-0 break-all">{String(inputs[f.key])}</dd></div>)}</dl>
+                    </div>
+                    <TextButton onClick={() => setChanging(true)}>Change</TextButton>
+                  </div>
+                )}
                 <div className="space-y-3">
-                  {recipe.inputs.map(renderInputField)}
+                  {recipe.inputs.filter((f) => simple || changing || !fromRecord.includes(f)).map(renderInputField)}
                 </div>
               </div>
             )}
@@ -1179,7 +1208,7 @@ export function StartRunModal({ recipeId: initialRecipeId, initialInputs = {}, r
 
 // ================================================================= Draft with AI Modal
 
-function DraftWithAiModal({ onClose, onDrafted }) {
+function DraftWithAiModal({ attached = {}, onClose, onDrafted }) {
   const [prompt, setPrompt] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
@@ -1199,7 +1228,7 @@ function DraftWithAiModal({ onClose, onDrafted }) {
     setBusy(true);
     setError(null);
     try {
-      const draft = await api.post('/api/recipes/draft-from-prompt', { prompt: prompt.trim() });
+      const draft = await api.post('/api/recipes/draft-from-prompt', { prompt: prompt.trim(), record_type: attached.type || undefined, record_id: attached.id || undefined });
       onDrafted(draft?.recipe || draft);
     } catch (err) {
       setError(err);
@@ -2609,6 +2638,14 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
             {busy ? 'Saving…' : savedMsg && !dirty ? savedMsg : dirty ? 'Save*' : 'Save'}
           </Button>
 
+          <Button
+            size="sm" variant="primary"
+            disabled={busy}
+            onClick={stillGoing ? () => onOpenRun(lastRun.run.id) : newSteps.length ? continueRun : () => launchRunModal(false, Boolean(lastRun))}
+            title={newSteps.length ? `Run the ${newSteps.length === 1 ? 'step' : `${newSteps.length} steps`} added since the last run` : undefined}
+          >
+            {stillGoing ? 'View run' : newSteps.length ? 'Continue' : lastRun ? 'Run again' : 'Run'}
+          </Button>
           <ActionsMenu icon="more" label="Recipe actions" items={[
             { label: 'Details, trigger and record', onClick: () => setSettingsOpen(true) },
             { label: 'Budget and schedule limits', onClick: () => setLimitsOpen(true) },
@@ -2618,14 +2655,6 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
             'divider',
             { label: 'Delete recipe', danger: true, onClick: deleteWholeRecipe },
           ]} />
-          <Button
-            size="sm" variant="primary"
-            disabled={busy}
-            onClick={stillGoing ? () => onOpenRun(lastRun.run.id) : newSteps.length ? continueRun : () => launchRunModal(false, Boolean(lastRun))}
-            title={newSteps.length ? `Run the ${newSteps.length === 1 ? 'step' : `${newSteps.length} steps`} added since the last run` : undefined}
-          >
-            {stillGoing ? 'View run' : newSteps.length ? 'Continue' : lastRun ? 'Run again' : 'Run'}
-          </Button>
         </div>
       </div>
 
@@ -2909,7 +2938,7 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
         />
       )}
 
-      {draftOpen && <DraftWithAiModal onClose={()=>setDraftOpen(false)} onDrafted={draft=>{
+      {draftOpen && <DraftWithAiModal attached={{ type: recipe.attached_record_type, id: recipe.attached_record_id }} onClose={()=>setDraftOpen(false)} onDrafted={draft=>{
         setDraftOpen(false);
         updateRecipe(current=>({...current,...draft,id:current.id,is_one_shot:current.is_one_shot,
           attached_record_id:current.attached_record_id,attached_record_type:current.attached_record_type,
@@ -3096,7 +3125,7 @@ function RunTimelineView({ runId }) {
   return (
     <div className="space-y-3 sm:space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <BackLink href="#/recipes/runs">Runs</BackLink>
+        <BackLink href="#/recipes/runs">All runs</BackLink>
         <IconButton boxed icon="refresh" busy={busy} disabled={busy} label={isFinished ? 'Refresh' : 'Check now'} onClick={() => (isFinished ? load.reload() : act(() => api.post(`/api/runs/${runId}/tick`, {})))} />
       </div>
 
@@ -3613,7 +3642,25 @@ function RunsListView() {
 
 // ================================================================= One Shots View (F-130)
 
+/** Delete several after one question. What could not be deleted stays ticked, with the reason. */
+async function deleteRecipes(list, noun) {
+  const many = list.length > 1;
+  if (!(await confirmDialog({
+    title: many ? `Delete ${list.length} ${noun}s` : `Delete ${noun}`,
+    message: `${list.slice(0, 5).map((r) => `“${r.name}”`).join(', ')}${list.length > 5 ? ` and ${list.length - 5} more` : ''}. Past runs stay in the audit log.`,
+    confirmLabel: 'Delete', cancelLabel: 'Cancel', danger: true,
+  }))) return null;
+  const failed = [];
+  let error = null;
+  for (const r of list) {
+    try { await api.del(`/api/recipes/${r.id}`); } catch (e) { failed.push(r.id); error = e; }
+  }
+  return { failed, error };
+}
+
 function OneShotsView({ onOpenRun }) {
+  const [building, setBuilding] = useState(false);
+  useNewLink('one-shot', () => setBuilding(true));
   const [includeHidden, setIncludeHidden] = useState(false);
   const oneShotsLoad = useLoad(
     () => api.get('/api/recipes', { is_one_shot: 'true', ...(includeHidden ? { include_hidden: 'true' } : {}) }),
@@ -3629,6 +3676,19 @@ function OneShotsView({ onOpenRun }) {
     return () => window.removeEventListener('focus', reload);
   }, [reload]);
   const [duplicating, setDuplicating] = useState(null);
+  const ticked = useTicked(oneShots.filter((r) => r.is_one_shot).map((r) => r.id));
+  const [deleting, setDeleting] = useState(false);
+  const deleteTicked = async () => {
+    setDeleting(true);
+    setError(null);
+    try {
+      const result = await deleteRecipes(oneShots.filter((r) => ticked.ids.includes(r.id)), 'one-shot');
+      if (!result) return;
+      await reload();
+      ticked.set(result.failed);
+      setError(result.error);
+    } finally { setDeleting(false); }
+  };
   const deleteOneShot = async (r) => {
     if (!(await confirmDialog({
       title: 'Delete one shot',
@@ -3669,8 +3729,11 @@ function OneShotsView({ onOpenRun }) {
           />
         ) : (
           <div className="divide-y divide-line">
+            <TickedBar ticked={ticked} busy={deleting} total={oneShots.filter((r) => r.is_one_shot).length} onDelete={deleteTicked} />
             {oneShots.map((r) => (
               <div key={r.id} className="flex flex-col gap-2 py-2.5 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex min-w-0 gap-2.5">
+                {r.is_one_shot && <RowTick ticked={ticked} id={r.id} name={r.name} />}
                 <div className="min-w-0 space-y-0.5">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <a href={`#/recipes/${r.id}`} className="text-sm font-semibold text-ink hover:text-brand">{r.name}</a>
@@ -3685,6 +3748,7 @@ function OneShotsView({ onOpenRun }) {
                     {r.created_at && `Made ${formatLondonTime(r.created_at)} · `}{r.description || `${(r.steps || []).length} step${(r.steps || []).length === 1 ? '' : 's'}`}
                     {r.hidden_after && ` · Auto-hides ${formatLondonTime(r.hidden_after)}`}
                   </div>
+                </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5">
                   {r.last_run?.id && <Button size="sm" onClick={() => onOpenRun(r.last_run.id)}>View run</Button>}
@@ -3702,6 +3766,7 @@ function OneShotsView({ onOpenRun }) {
           </div>
         )}
       </Card>
+      {building && <SequenceBuilder oneShot onClose={() => setBuilding(false)} onSaved={(saved) => { setBuilding(false); navigate(`/recipes/${saved.id}`); }} />}
       {duplicating && <DuplicateRecipe recipe={{ ...duplicating, is_one_shot: true }} onClose={() => setDuplicating(null)} onDone={reload} />}
     </div>
   );
@@ -3709,10 +3774,12 @@ function OneShotsView({ onOpenRun }) {
 
 // ================================================================= Recipe List Card
 
-function RecipeListCard({ r, busy, onEdit, onToggle, onRun, onDuplicate, onDelete }) {
+function RecipeListCard({ r, ticked, busy, onEdit, onToggle, onRun, onDuplicate, onDelete }) {
   return (
     <Card>
       <div className="flex flex-col gap-2.5 sm:flex-row sm:items-start sm:justify-between">
+        <div className="flex min-w-0 flex-1 gap-2.5">
+        <RowTick ticked={ticked} id={r.id} name={r.name} />
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex flex-wrap items-center gap-1.5">
             <a
@@ -3744,6 +3811,7 @@ function RecipeListCard({ r, busy, onEdit, onToggle, onRun, onDuplicate, onDelet
             )}
             {r.updated_at && <span>Updated {formatLondonTime(r.updated_at)}</span>}
           </div>
+        </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5 border-t border-line/70 pt-2 sm:justify-end sm:border-t-0 sm:pt-0">
@@ -3782,6 +3850,7 @@ export default function RecipesPage({ id, tab, initialTab, runId }) {
   const [hashState, setHashState] = useState(parseRecipesHash);
   const [search, setSearch] = useState('');
   const [quickRecipe, setQuickRecipe] = useState(null);
+  useNewLink('recipe', () => setQuickRecipe({}));
   const [unsavedDraft, setUnsavedDraft] = useState(()=>{
     const q=hashQuery();
     return id==='new' && q.once ? {...blankRecipe(),is_one_shot:true,name:'One shot',
@@ -3904,6 +3973,19 @@ export default function RecipesPage({ id, tab, initialTab, runId }) {
   const showSamples = samplesOpen || !!search.trim(); // a search shows what it found
   const sampleRecipes = useMemo(() => filteredRecipes.filter((r) => r.is_example), [filteredRecipes]);
 
+  const ticked = useTicked([...myRecipes, ...(showSamples ? sampleRecipes : [])].map((r) => r.id));
+  const deleteTicked = async () => {
+    setBusy(true);
+    setActionError(null);
+    try {
+      const result = await deleteRecipes(allRecipes.filter((r) => ticked.ids.includes(r.id)), 'recipe');
+      if (!result) return;
+      await recipesLoad.reload();
+      ticked.set(result.failed);
+      setActionError(result.error);
+    } finally { setBusy(false); }
+  };
+
   const killEnabled = Boolean(killSwitchLoad.data?.enabled);
 
   return (
@@ -3990,6 +4072,7 @@ export default function RecipesPage({ id, tab, initialTab, runId }) {
               />
             ) : (
               <div className="space-y-5">
+                <TickedBar ticked={ticked} busy={busy} total={myRecipes.length + (showSamples ? sampleRecipes.length : 0)} onDelete={deleteTicked} />
                 {/* F-119: My recipes */}
                 <section className="space-y-2">
                   <div className="flex items-center justify-between">
@@ -4007,6 +4090,7 @@ export default function RecipesPage({ id, tab, initialTab, runId }) {
                         <RecipeListCard
                           key={r.id}
                           r={r}
+                          ticked={ticked}
                           busy={busy}
                           onEdit={(item) => (isSequence(item) ? setQuickRecipe(item) : navigate(`/recipes/${item.id}`))}
                           onToggle={toggleEnabled}
@@ -4032,6 +4116,7 @@ export default function RecipesPage({ id, tab, initialTab, runId }) {
                         <RecipeListCard
                           key={r.id}
                           r={r}
+                          ticked={ticked}
                           busy={busy}
                           onEdit={(item) => (isSequence(item) ? setQuickRecipe(item) : navigate(`/recipes/${item.id}`))}
                           onToggle={toggleEnabled}

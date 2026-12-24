@@ -2,7 +2,7 @@
 // star the core team, save views, act on many rows at once.
 import { useMemo, useState } from 'react';
 import { Button, Card, Modal, Notice, Segmented, Select, Tag, TextArea, TextInput, Toggle, cx, Chip, IconButton, TextButton, Heading, tabClass, DataTable, Input, Picker, Glyph, StarButton } from '../../components/ui.jsx';
-import { navigate } from '../../router.js';
+import { navigate, useNewLink } from '../../router.js';
 import ObjectActions from '../components/ObjectActions.jsx';
 import { api, useLoad } from '../api.js';
 import { confirmDialog, promptDialog } from '../ConfirmDialog.jsx';
@@ -85,6 +85,7 @@ function Contacts({ initialTab = 'contacts' }) {
   const [trade, setTrade] = useState(null);
   const [selected, setSelected] = useState(new Set());
   const [editing, setEditing] = useState(null);
+  useNewLink('contact', () => setEditing({}));
   const [error, setError] = useState(null);
   const [showArchive, setShowArchive] = useState(false);
   const [contactLayout, setContactLayout] = useState(defaultLayout);

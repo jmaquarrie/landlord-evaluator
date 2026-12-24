@@ -7,7 +7,7 @@ import { Button, Card, Chip, EmptyState, Segmented, Select, Tag, cx, DataTable }
 import DealBoard from '../components/DealBoard.jsx';
 import SignalTags from '../components/SignalTags.jsx';
 import AddDealModal from '../components/AddDealModal.jsx';
-import { navigate } from '../router.js';
+import { navigate, useNewLink } from '../router.js';
 import { PageHeader } from '../os/components.jsx';
 
 const DealMap = lazy(() => import('../components/DealMap.jsx'));
@@ -40,6 +40,7 @@ function useFilter(key, initial, persist = false) {
 export default function InboxPage() {
   const { deals, assumptions, buyBox, settings } = useStore();
   const [adding, setAdding] = useState(false);
+  useNewLink('deal', () => setAdding(true));
   const [onlyPassing, setOnlyPassing] = useFilter('passing',false);
   const [stage, setStage] = useFilter('stage','active');
   const [sort, setSort] = useFilter('sort','score');

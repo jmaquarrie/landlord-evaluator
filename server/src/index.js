@@ -3,6 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { connect, migrate } from './db.js';
 import { buildApp } from './app.js';
+import { retagAll } from './domain/freeagentMirror.js';
 import { purgeArchived } from './domain/records.js';
 import { buildMcpGateway } from './mcp/gateway.js';
 
@@ -40,6 +41,7 @@ const cleanDeals=()=>app.cleanClosedFiles().catch(e=>app.log.error(e));
 cleanDeals();
 setInterval(cleanDeals,12*3600*1000).unref();
 purge();
+retagAll(db).catch((e) => app.log.error(e));
 setInterval(purge, 12 * 3600 * 1000).unref();
 
 await app.listen({ host: env.HOST || '0.0.0.0', port: Number(env.PORT) || 8787 });

@@ -30,7 +30,7 @@ export async function recordCalls(db,type,id,limit=10,completedOnly=false) {
     FROM call_records c LEFT JOIN recipe_runs r ON r.id=c.run_id
     WHERE NOT coalesce(r.dry_run,false) AND c.provider<>'mock' AND (NOT $4::boolean OR c.status='completed')
       AND ((r.record_type=$1 AND r.record_id=$2)
-        OR ($1='contact' AND c.contact_id=$2) OR ($1='property' AND c.property_id=$2)
+        OR ($1='contact' AND c.contact_id=$2) OR ($1='property' AND c.property_id=$2) OR ($1='deal' AND c.deal_id=$2)
         OR ($1='call' AND c.id=$2)
         OR ($1='recipe' AND r.recipe_id=$2) OR ($1='recipe_run' AND r.id=$2)
         OR ($1='deal' AND EXISTS (SELECT 1 FROM recipe_audit_events a WHERE a.type='call.one_shot_placed'

@@ -4,7 +4,7 @@
 // Server: /api/reports/books, /api/reports/bank-lines, /api/freeagent/* (server/src/domain/books.js).
 import { useEffect, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { Button, Card, Notice, Select, Tag, cx, Stat, IconButton, Input, Picker } from '../../components/ui.jsx';
+import { Button, Card, Notice, Select, Tag, cx, Stat, IconButton, Info, Input, Picker } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { useSession } from '../session.jsx';
 import { EntityChip, ErrorNotice, Loading, Table, TableHeader } from '../components.jsx';
@@ -30,14 +30,15 @@ export function taxYears(n = 4) {
 }
 
 
-/** Condensed 1-line FreeAgent sync bar: updated date/time, sync button, settings cog. */
-export function SyncBar({ books, onSynced }) {
+/** One line: when FreeAgent was read, who isn't in it, the period (`children`), sync and settings. Wraps on a phone. */
+export function SyncBar({ books, onSynced, children }) {
   const session = useSession();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const [note, setNote] = useState(null);
   const connected = books?.connected || [];
   const notConnected = (books?.notConnected || []).filter((id) => session.entityById[id]);
+  const missing = notConnected.map((id) => session.entityById[id]?.name).join(', ');
   const fetchNow = async () => {
     setBusy(true);
     setError(null);
@@ -59,8 +60,8 @@ export function SyncBar({ books, onSynced }) {
   const errors = connected.filter((c) => c.last_error);
   return (
     <div className="space-y-2">
-      <div className="panel-inset flex items-center justify-between gap-2 px-3 py-1.5 text-xs">
-        <span className="flex min-w-0 items-center gap-2 truncate">
+      <div className="panel-inset flex flex-wrap items-center gap-x-3 gap-y-1.5 px-3 py-1.5 text-xs">
+        <span className="flex min-w-0 max-w-full items-center gap-2">
           <span className={cx('h-2 w-2 shrink-0 rounded-full', connected.length ? 'bg-brand' : 'bg-muted/40')} aria-hidden="true" />
           <span className="truncate text-muted">
             {connected.length
@@ -68,7 +69,14 @@ export function SyncBar({ books, onSynced }) {
               : 'FreeAgent · Not connected'}
           </span>
         </span>
-        <span className="flex shrink-0 items-center gap-1.5">
+        {connected.length > 0 && notConnected.length > 0 && (
+          <span className="flex min-w-0 flex-1 basis-40 items-center gap-1 text-muted">
+            <span className="truncate" title={missing}>Not in FreeAgent yet: {missing}</span>
+            <Info>Their figures come from posted agent statements until connected.</Info>
+          </span>
+        )}
+        <span className="ml-auto flex max-w-full flex-wrap items-center gap-1.5">
+          {children}
           {connected.length > 0 && session.isOwner && (
             <Button size="sm" variant="primary" disabled={busy} onClick={fetchNow}>
               {busy ? 'Syncing…' : 'Sync'}
@@ -83,9 +91,6 @@ export function SyncBar({ books, onSynced }) {
       {note && <Notice tone="success">{note}</Notice>}
       {connected.filter((c) => c.books_note).map((c) => <Notice key={`note-${c.entity_id}`} tone="warning">{c.company_name || 'FreeAgent'}: {c.books_note}{c.last_sync_at && `. From the sync on ${new Date(c.last_sync_at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}. Sync again to check it.`}</Notice>)}
       {errors.map((c) => <Notice key={c.entity_id} tone="danger">{c.company_name || 'FreeAgent'}: {c.last_error}</Notice>)}
-      {connected.length > 0 && notConnected.length > 0 && (
-        <Notice>Not in FreeAgent yet: {notConnected.map((id) => session.entityById[id]?.name).join(', ')}. Their figures come from posted agent statements until connected.</Notice>
-      )}
     </div>
   );
 }
@@ -166,7 +171,7 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const datesIn = (query) => ({ from: DAY.test(query.from || '') ? query.from : '', to: DAY.test(query.to || '') ? query.to : '' });
 
 /** Finance > Transactions: every bank line FreeAgent has. An owner can change how each is explained; it is saved in FreeAgent. */
-export function Transactions({ filter, period }) {
+export function Transactions({ picker, filter, period }) {
   const initialQuery = hashQuery();
   const session = useSession();
   // Dates typed here, or a month picked on the Overview chart, win over the page's own period (F-388).
@@ -215,7 +220,7 @@ export function Transactions({ filter, period }) {
   };
   return (
     <div className="space-y-4">
-      {books.data && <SyncBar books={books.data} onSynced={() => { books.reload(); lines.reload(); }} />}
+      {books.data ? <SyncBar books={books.data} onSynced={() => { books.reload(); lines.reload(); }}>{picker}</SyncBar> : picker}
       <Card padded={false}>
         <div className="flex flex-wrap items-center gap-2 border-b border-line p-4">
           <Input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search description or category" aria-label="Search transactions"

@@ -6,6 +6,7 @@ import { workflowUrl } from '../../../src/lib/workflowUrl.js';
 import { audit } from '../domain/audit.js';
 import { badRequest, notFound } from '../domain/errors.js';
 import { today } from '../domain/ids.js';
+import { DOMAIN_KEY, checkAddress, cleanDomain, loadDomain, machineUrl, publicUrl, savedDomain } from '../domain/publicUrl.js';
 import { latestSettings } from '../domain/settings.js';
 import { accessOf, actorOf } from './records.js';
 import { forbidden, requireOwner } from '../domain/access.js';
@@ -40,11 +41,22 @@ const KEYS = {
 };
 
 // Addresses that let anyone holding them read a calendar, and how the owner is reached. Only for owners.
-const OWNER_SETTINGS = ['calendar_google', 'calendar_inbound_sync', 'calendar_sync', 'owner_account_preferences', 'recipe_call_routine', 'recipe_limits', 'recipe_providers', 'hermes_chat', 'workflows'];
+const OWNER_SETTINGS = ['calendar_google', 'calendar_inbound_sync', 'calendar_sync', 'owner_account_preferences', 'recipe_call_routine', 'recipe_limits', 'recipe_providers', 'hermes_chat', 'workflows', DOMAIN_KEY];
 // Where keys and approvals are sent, and whose pages open inside the app. An automation can't redirect them.
-const PERSON_SETTINGS = ['calendar_google', 'workflows', 'hermes_chat', 'recipe_providers', 'recipe_call_routine', 'recipe_limits', 'recipe_kill_switch', 'recipe_triage', 'sign_in'];
+const PERSON_SETTINGS = ['calendar_google', 'workflows', 'hermes_chat', 'recipe_providers', 'recipe_call_routine', 'recipe_limits', 'recipe_kill_switch', 'recipe_triage', 'sign_in', DOMAIN_KEY];
 
-export default async function configRoutes(app, { db }) {
+export default async function configRoutes(app, { db, env = process.env, fetchImpl = fetch }) {
+  // ----- The app's own address (domain/publicUrl.js). Pages that show an address to copy read this -----
+  app.get('/api/domain', async (req) => {
+    requireOwner(accessOf(req));
+    return { ...savedDomain(db), using: publicUrl(db, env) || null, machine: machineUrl(db, env) || null, fromServer: !savedDomain(db).address && Boolean(publicUrl(db, env)) };
+  });
+  app.post('/api/domain/check', async (req) => {
+    requireOwner(accessOf(req));
+    if (accessOf(req).automation) throw forbidden('Sign in as an owner to check the domain.');
+    return checkAddress(req.body?.address, { fetchImpl });
+  });
+
   // ----- Templates: every save is a new version; running projects keep theirs -----
   app.get('/api/config/templates', async (req) => {
     const params = [];
@@ -114,7 +126,8 @@ export default async function configRoutes(app, { db }) {
   app.put('/api/config/settings/:key', async (req) => {
     requireOwner(accessOf(req));
     if (accessOf(req).automation && PERSON_SETTINGS.includes(req.params.key)) throw forbidden('Sign in as an owner to change this setting.');
-    const { value, effective_from = '1900-01-01' } = req.body || {};
+    const { value: sent, effective_from = '1900-01-01' } = req.body || {};
+    const value = req.params.key === DOMAIN_KEY && sent !== undefined ? cleanDomain(sent) : sent;
     if (value === undefined) throw badRequest('value is required');
     if (req.params.key === 'workflows' && !workflowUrl(value?.url)) throw badRequest('Enter a valid n8n editor address without credentials.');
     const { rows } = await db.query(
@@ -123,6 +136,7 @@ export default async function configRoutes(app, { db }) {
       [req.params.key, effective_from, JSON.stringify(value)],
     );
     await audit(db, { actor: actorOf(req), action: 'update', recordType: 'settings', recordId: `${req.params.key}@${effective_from}`, after: rows[0] });
+    if (req.params.key === DOMAIN_KEY) await loadDomain(db);
     return rows[0];
   });
 
@@ -160,6 +174,7 @@ export default async function configRoutes(app, { db }) {
       }
     }
     await audit(db, { actor: actorOf(req), action: 'import', recordType: 'config', recordId: 'all', after: counts });
+    await loadDomain(db);
     return counts;
   });
 }

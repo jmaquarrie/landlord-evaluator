@@ -36,10 +36,13 @@ import { openBankLine, saveBankLine } from '../domain/freeagentEdit.js';
 import { createInvoice, freeagentContacts, freeagentPnl, linkInvoice, listInvoices, markInvoiceSent, syncInvoices } from '../domain/invoices.js';
 import { accessOf, actorOf } from './records.js';
 import { freeagentTargets, retagProperties } from '../domain/freeagentMirror.js';
+import { tieLines } from '../domain/lineProperty.js';
 import { clientFor } from '../domain/freeagent.js';
 import { updateRecord } from '../domain/records.js';
+import { withDomain } from '../domain/publicUrl.js';
 
-export default async function freeagentRoutes(app, { db, cfg = freeagentConfig(), fetchImpl, notify = null }) {
+export default async function freeagentRoutes(app, { db, cfg: serverCfg = freeagentConfig(), fetchImpl, notify = null }) {
+  const cfg = withDomain(db, serverCfg);
   app.addHook('preHandler', async (req) => {
     if (req.routeOptions.url?.startsWith('/api/freeagent/') && req.routeOptions.url !== '/api/freeagent/callback') requireOwner(accessOf(req));
   });
@@ -175,6 +178,13 @@ export default async function freeagentRoutes(app, { db, cfg = freeagentConfig()
     const client = await clientFor(db, cfg, req.params.entityId, { fetchImpl });
     return freeagentTargets(db, client, req.params.entityId);
   });
+  // Which property a line is for, when FreeAgent doesn't say. Kept when FreeAgent is read again.
+  app.put('/api/freeagent/lines/property', async (req) => {
+    if (accessOf(req).automation) throw forbidden('Sign in as the owner to choose the property a line is for.');
+    if (req.body?.property_id === undefined) throw badRequest('Send property_id, or null when the lines are for no single property');
+    return tieLines(db, { ids: req.body?.ids, propertyId: req.body?.property_id || null }, { actor: actorOf(req) });
+  });
+
   app.put('/api/freeagent/properties/:propertyId', async (req) => {
     const ref = req.body?.freeagent_ref ? String(req.body.freeagent_ref) : null;
     const row = await updateRecord(db, 'properties', req.params.propertyId, { freeagent_ref: ref }, { access: accessOf(req) });

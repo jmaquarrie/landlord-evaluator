@@ -11,6 +11,7 @@ import { gbpK } from '../lib/format.js';
 import { navigate } from '../router.js';
 import { api, serverConfigured } from '../os/api.js';
 import { useSession } from '../os/session.jsx';
+import { dropPatch } from '../os/dropDeal.js';
 import { confirmDialog, promptDialog } from '../os/ConfirmDialog.jsx';
 import { ErrorNotice, ActionsMenu } from '../os/components.jsx';
 import { ScoreRing } from './DealScore.jsx';
@@ -280,12 +281,14 @@ export default function DealBoard({ rows }) {
     [next[i], next[j]] = [next[j], next[i]];
     saveMiddle(next);
   };
-  const drop = (e, stage) => {
+  const drop = async (e, stage) => {
     e.preventDefault();
     setOver(null);
     const id = e.dataTransfer.getData('text/deal');
     const deal = deals.find((d) => d.id === id);
-    if (deal && deal.stage !== stage) updateDeal(id, { stage });
+    if (!deal || deal.stage === stage) return;
+    const patch = stage === 'Dropped' ? await dropPatch(deal) : { stage };
+    if (patch) updateDeal(id, patch);
   };
 
   return (

@@ -9,9 +9,14 @@ import { SQ_FT, pricePerSqFt } from '../lib/floorArea.js';
 import { dealStages } from '../lib/defaults.js';
 import { api,serverConfigured } from '../os/api.js';
 import { confirmDialog } from '../os/ConfirmDialog.jsx';
+import { dropPatch, editDropReason } from '../os/dropDeal.js';
+import { useSession } from '../os/session.jsx';
+import ComposeEmail from '../os/components/ComposeEmail.jsx';
+import RecordEmails from '../os/components/RecordEmails.jsx';
+import RecordCalls from '../os/components/RecordCalls.jsx';
 import DealActions from './deal/DealActions.jsx';
 import { AreaFlags } from '../os/pages/PlanningPage.jsx';
-import { Button, Modal, TextInput, EmptyState, Notice, Sections, Stat, Tabs, Tag, cx, BackLink, Heading } from '../components/ui.jsx';
+import { Button, Modal, TextInput, EmptyState, Notice, Sections, Stat, Tabs, Tag, cx, BackLink, Heading, TextButton } from '../components/ui.jsx';
 import { DealScore } from '../components/DealScore.jsx';
 import RentAnalysis from './deal/RentAnalysis.jsx';
 import SignalTags from '../components/SignalTags.jsx';
@@ -30,35 +35,46 @@ import StrategyTab from './deal/StrategyTab.jsx';
 import { DealArea } from '../os/pages/AreaPage.jsx';
 
 
-function AgentDetails({deal,update}) {
-  const [draft,setDraft]=useState(null);
+const AGENT_FIELDS={agent:'Agency',agentName:'Contact name',agentEmail:'Email',agentPhone:'Phone',agentAddress:'Branch address',agentWebsite:'Website'};
+const savedAgent=deal=>{
+  const d=Object.fromEntries(Object.keys(AGENT_FIELDS).filter(k=>deal[k]).map(k=>[k,deal[k]]));
+  // Notes has one box for a phone or an email.
+  const typed=String(deal.agentContact||'').match(/[\w.+-]+@[\w.-]+\.[a-z]+/i);
+  return typed && !d.agentEmail ? {...d,agentEmail:typed[0]} : d;
+};
+
+/** Who is selling: found on the listing with AI, or typed in. `forEmail`: opened by Email agent with no address saved. */
+function ListingContact({deal,forEmail,onSave,close}) {
+  const [draft,setDraft]=useState(()=>savedAgent(deal));
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
-  const fields={agent:'Agency',agentName:'Contact name',agentEmail:'Email',agentPhone:'Phone',agentAddress:'Branch address',agentWebsite:'Website'};
   const url=deal.listingUrl||deal.url;
+  const noEmail=forEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(draft.agentEmail||'').trim());
   async function find(){
     setBusy(true);setError('');
     try{
       const found=await api.post('/api/ai/listing-contact',{url});
-      setDraft(current=>current && {...found,...current});
+      setDraft(current=>({...found,...current}));
     }catch(e){setError(e.message);}finally{setBusy(false);}
   }
-  return <>
-    <Button onClick={()=>{setError('');setDraft(Object.fromEntries(Object.keys(fields).filter(k=>deal[k]).map(k=>[k,deal[k]])));}}>Listing contact · Find with AI</Button>
-    {draft && <Modal open title="Listing contact" onClose={()=>setDraft(null)} footer={<Button variant="primary" disabled={busy} onClick={()=>{update(draft);setDraft(null);}}>Save details</Button>}>
-      <div className="space-y-3">
-        {url ? <Button disabled={busy} onClick={find}>{busy?'Checking listing…':'Find missing details with AI'}</Button> : <p>Add a listing URL for AI lookup.</p>}
-        <p className="text-xs text-muted">Check against the listing before saving. Recipes can use these fields as record tags.</p>
-        {error && <p role="alert">{error}</p>}
-        {Object.entries(fields).map(([key,label])=><TextInput key={key} label={label} value={draft[key]||''} onChange={v=>setDraft({...draft,[key]:v})}/>)}
-      </div>
-    </Modal>}
-  </>;
+  return <Modal open title="Listing contact" onClose={close} footer={<Button variant="primary" disabled={busy || noEmail} onClick={()=>onSave({...draft,...(draft.agentEmail && {agentEmail:draft.agentEmail.trim()})})}>{forEmail ? 'Save and write email' : 'Save details'}</Button>}>
+    <div className="space-y-3">
+      {forEmail && <p className="text-sm">Add the agent’s email address first. It is kept with the deal.</p>}
+      {url ? <Button disabled={busy} onClick={find}>{busy?'Checking listing…':'Find missing details with AI'}</Button> : <p>Add a listing URL for AI lookup.</p>}
+      <p className="text-xs text-muted">Check against the listing before saving. Recipes can use these fields as record tags.</p>
+      {error && <p role="alert">{error}</p>}
+      {Object.entries(AGENT_FIELDS).map(([key,label])=><TextInput key={key} label={label} value={draft[key]||''} onChange={v=>setDraft({...draft,[key]:v})}/>)}
+    </div>
+  </Modal>;
 }
 
-export default function DealPage({ id, tab = 'brr' }) {
+// With no part named in the address the page opens at the top, not scrolled down to BRR.
+export default function DealPage({ id, tab = 'numbers' }) {
   const store = useStore();
-  const { deals, assumptions, buyBox, updateDeal, deleteDeal, settings } = store;
+  const { deals, assumptions, buyBox, updateDeal, deleteDeal, settings, syncNow } = store;
+  const session = useSession();
+  const isOwner = serverConfigured() && session.status === 'ready' && session.isOwner;
+  const [contact, setContact] = useState(null); // 'details', 'ask' (an address is needed first) or 'email'
   const deal = deals.find((d) => d.id === id);
   const evidence = useDealEvidence(deal, updateDeal);
   const a = useMemo(() => (deal ? analyseDeal(deal, assumptions, buyBox) : null), [deal, assumptions, buyBox]);
@@ -83,6 +99,16 @@ export default function DealPage({ id, tab = 'brr' }) {
   const perSqFt = pricePerSqFt(deal);
   const props = { deal, a, update, evidence, assumptions, buyBox };
   const { tab: activeTab, section } = findSection(DEAL_TABS, tab);
+  const emailAgent = !deal.sample && <Button size="sm" onClick={() => setContact(deal.agentEmail ? 'email' : 'ask')}>Email agent</Button>;
+  const ownersOnly = (what) => <Notice>{serverConfigured() ? `Only account owners can see ${what}.` : `Connect to NectarOS to see ${what}.`}</Notice>;
+  const drop = async () => {
+    const patch = await dropPatch(deal);
+    if (patch) update(patch);
+  };
+  const editReason = async () => {
+    const patch = await editDropReason(deal);
+    if (patch) update(patch);
+  };
   const parts = {
     brr: () => <BrrTab {...props} />,
     cashflow: () => <CashflowTab {...props} />,
@@ -92,6 +118,8 @@ export default function DealPage({ id, tab = 'brr' }) {
     'who-buys': () => <WhoBuysTab {...props} />,
     viewing: () => <ViewingTab {...props} />,
     evidence: () => <div className="space-y-3 sm:space-y-4"><EvidenceTab {...props} /><RentAnalysis deal={deal} update={update} card /><DealArea deal={deal} /></div>,
+    emails: () => (isOwner ? <RecordEmails key={deal.id} query={{ deal_id: deal.id }} empty="No emails about this property yet. Ones to and from the agent that name its address show here." actions={emailAgent} /> : ownersOnly('emails')),
+    calls: () => (isOwner ? <RecordCalls key={deal.id} query={{ deal_id: deal.id }} empty="No calls about this property yet. Calls to or from the agent that mention its address show here." /> : ownersOnly('calls')),
     notes: () => <NotesTab {...props} />,
     files: () => (serverConfigured() ? <AttachmentsPanel recordType="deal" recordId={deal.id} canWrite title="Files" /> : <Notice>Connect to NectarOS to attach files.</Notice>),
   };
@@ -152,11 +180,13 @@ export default function DealPage({ id, tab = 'brr' }) {
           </div>
           <div className="flex shrink-0 items-center gap-3 sm:flex-col sm:items-end">
             <div className="flex flex-wrap gap-2 no-print">
-              <RecordRecipe type="deal" record={deal}>
+              <RecordRecipe type="deal" record={deal} last={<>
+                {isOwner && !deal.sample && <Button onClick={()=>setContact(deal.agentEmail ? 'email' : 'ask')}>Email agent</Button>}
+                {!deal.projectId && !deal.propertyId && <Button variant="danger" onClick={remove}>Delete</Button>}
+              </>}>
               <DealActions deal={deal} needsAppraisal={a.needsAppraisal} />
               <Button disabled={a.needsAppraisal} onClick={() => navigate(`/deal/${deal.id}/pack`)}>Offer pack</Button>
-              {serverConfigured() && <AgentDetails deal={deal} update={update}/>}
-              {!deal.projectId && !deal.propertyId && <Button variant="danger" onClick={remove}>Delete</Button>}
+              {serverConfigured() && <Button onClick={()=>setContact('details')}>Listing contact · Find with AI</Button>}
               </RecordRecipe>
             </div>
             <DealScore score={a.score} parts={a.scoreParts} needsAppraisal={a.needsAppraisal} />
@@ -188,13 +218,17 @@ export default function DealPage({ id, tab = 'brr' }) {
         <li className="ml-2 shrink-0">
           <button
             type="button"
-            onClick={() => update({ stage: deal.stage === 'Dropped' ? 'Lead' : 'Dropped' })}
+            onClick={() => (deal.stage === 'Dropped' ? update({ stage: 'Lead' }) : drop())}
             className={cx('shrink-0 whitespace-nowrap rounded-lg border px-2.5 py-1 font-medium', deal.stage === 'Dropped' ? 'border-rose-200 bg-rose-50 text-rose-700' : 'border-transparent text-muted hover:text-rose-700')}
           >
             {deal.stage === 'Dropped' ? 'Dropped · reopen' : 'Drop'}
           </button>
         </li>
       </ol>
+      {deal.stage === 'Dropped' && <p className="text-sm text-muted">
+        {deal.dropReason ? <>Dropped because: <span className="text-ink">{deal.dropReason}</span> </> : 'No reason given for dropping this deal. '}
+        <TextButton onClick={editReason}>{deal.dropReason ? 'Change' : 'Add a reason'}</TextButton>
+      </p>}
 
       {a.needsAppraisal?<Notice tone="warning">
         <a href={'#/deal/'+deal.id+'/brr'} className="font-semibold underline">Finish the appraisal</a> · Enter {a.missing.map(k=>({purchasePrice:'purchase price',rent:'monthly rent',arv:'value after works',refurbCost:'refurb cost',monthsToRefi:'months to refinance (under BRR › Deal inputs, or choose Keep mortgage)'})[k]).join(', ')}.
@@ -238,6 +272,12 @@ export default function DealPage({ id, tab = 'brr' }) {
       </div>}
 
       <Tabs tabs={DEAL_TABS} active={activeTab.id} onChange={(t) => navigate(`/deal/${deal.id}/${t}`)} />
+
+      {['details', 'ask'].includes(contact) && <ListingContact deal={deal} forEmail={contact === 'ask'} close={() => setContact(null)}
+        onSave={(details) => { update(details); setContact(contact === 'ask' ? 'email' : null); }} />}
+      {contact === 'email' && <ComposeEmail dealId={deal.id} name={deal.agentName || deal.agent || 'agent'} email={deal.agentEmail} beforeSend={() => syncNow()} close={() => setContact(null)}
+        startSubject={[deal.address, deal.postcode].filter((x, i) => x && (!i || !String(deal.address).includes(x))).join(', ')}
+        startBody={`Hello${deal.agentName ? ` ${deal.agentName.trim().split(/\s+/)[0]}` : ''},\n\n`} />}
 
       <Sections key={activeTab.id} name={`deal:${activeTab.id}`} sections={activeTab.sections} wanted={section}>{(part) => (
         a.needsAppraisal && ['cashflow','long-term','value-add','who-buys'].includes(part)

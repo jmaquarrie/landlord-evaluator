@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Button, Card, Notice, Tag, cx, Picker } from '../../components/ui.jsx';
 import { hashQuery } from '../../router.js';
 import { api, useLoad } from '../api.js';
+import { useAppUrls } from '../appUrls.js';
 import { confirmDialog, promptDialog } from '../ConfirmDialog.jsx';
 import { useSession } from '../session.jsx';
 import { EntityChip, EntityDot, ErrorNotice, Loading, Table, TableHeader } from '../components.jsx';
@@ -19,8 +20,8 @@ function RedirectCheck({ uri, environment }) {
   const [copied, setCopied] = useState(false);
   let host = null;
   try { host = new URL(uri).origin; } catch { /* shown as is */ }
-  const here = window.location.origin;
-  const mismatch = host && host !== here;
+  const { set } = useAppUrls();
+  const mismatch = host && !set && host !== window.location.origin;
   return (
     <Card title="Redirect address" info="Must match the app at dev.freeagent.com exactly">
       <div className="flex flex-wrap items-center gap-2">
@@ -30,11 +31,11 @@ function RedirectCheck({ uri, environment }) {
       {mismatch && (
         <div className="mt-3">
           <Notice tone="warning">
-            You opened the app at <code>{here}</code> but the server sends <code>{host}</code>. Set <code>FREEAGENT_REDIRECT_URI={here}/api/freeagent/callback</code> in <code>.env</code>, restart, and add that same address to the FreeAgent app.
+            You opened the app at <code>{window.location.origin}</code> but the server sends <code>{host}</code>. Set the address you use in <a className="underline" href="#/settings/domain">Settings › Domain</a>, then add the redirect address shown here to the FreeAgent app.
           </Notice>
         </div>
       )}
-      <p className="mt-2 text-xs text-muted">{environment === 'sandbox' ? 'Sandbox: use an app made for the sandbox.' : 'Live FreeAgent accounts.'} Local addresses with a port, like http://192.168.1.20:8787, are fine.</p>
+      <p className="mt-2 text-xs text-muted">{environment === 'sandbox' ? 'Sandbox: use an app made for the sandbox.' : 'Live FreeAgent accounts.'} {set && <>Taken from <a className="underline" href="#/settings/domain">Settings › Domain</a>. </>}Local addresses with a port, like http://192.168.1.20:8787, are fine.</p>
     </Card>
   );
 }
@@ -42,6 +43,7 @@ function RedirectCheck({ uri, environment }) {
 /** Settings > FreeAgent */
 export function FreeAgentSettings() {
   const session = useSession();
+  const appUrls = useAppUrls();
   const status = useLoad(() => api.get('/api/freeagent/status'), 'fa-status');
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState(null);
@@ -100,7 +102,7 @@ export function FreeAgentSettings() {
         <Card title="Set up FreeAgent" info="Free. Takes about five minutes, once.">
           <ol className="list-decimal space-y-1.5 pl-5 text-sm">
             <li>Sign in at <a className="text-brand underline" href="https://dev.freeagent.com" target="_blank" rel="noreferrer">dev.freeagent.com</a> and create an app.</li>
-            <li>Add this redirect address to the app: <code>{window.location.origin}/api/freeagent/callback</code></li>
+            <li>Add this redirect address to the app: <code>{appUrls.app}/api/freeagent/callback</code></li>
             <li>On the server, put the app's ID and secret in <code>.env</code> as <code>FREEAGENT_CLIENT_ID</code>, <code>FREEAGENT_CLIENT_SECRET</code> and <code>FREEAGENT_REDIRECT_URI</code> (the same address), and set <code>APP_SECRET</code> to a long random value so tokens are stored encrypted. Restart.</li>
             <li>Come back here and connect each company or landlord account.</li>
           </ol>

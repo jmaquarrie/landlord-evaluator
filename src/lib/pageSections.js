@@ -38,6 +38,7 @@ export const DEAL_TABS = [
   { id: 'numbers', label: 'Numbers', sections: [
     { id: 'cashflow', label: 'Monthly cashflow', hint: 'Rent against costs each month' },
     { id: 'long-term', label: 'Long-term vs index fund', hint: 'Against investing the money instead' },
+    { id: 'evidence', label: 'Evidence', hint: 'Sold prices, rents and the area' },
     { id: 'brr', label: 'BRR', hint: 'Buy, refurbish, refinance', open: true },
   ] },
   { id: 'options', label: 'Options', sections: [
@@ -46,7 +47,8 @@ export const DEAL_TABS = [
     { id: 'strategy', label: 'Strategy (HMO / SA)', hint: 'Other ways to let it', open: true },
   ] },
   { id: 'viewing', label: 'Viewing', sections: [{ id: 'viewing', label: 'Viewing', main: true }] },
-  { id: 'evidence', label: 'Evidence', sections: [{ id: 'evidence', label: 'Evidence', main: true }] },
+  { id: 'emails', label: 'Emails', sections: [{ id: 'emails', label: 'Emails', main: true }] },
+  { id: 'calls', label: 'Calls', sections: [{ id: 'calls', label: 'Calls', main: true }] },
   { id: 'paperwork', label: 'Notes and files', sections: [
     { id: 'notes', label: 'Notes and offers', hint: 'Notes, offers and their status', open: true },
     { id: 'files', label: 'Files', hint: 'Photos, surveys and quotes', open: true },

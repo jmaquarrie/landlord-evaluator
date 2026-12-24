@@ -1,9 +1,10 @@
 import SourceEmails from '../components/SourceEmails.jsx';
 import FieldHistory from '../components/FieldHistory.jsx';
+import ComposeEmail from '../components/ComposeEmail.jsx';
 import ContactTimeline from '../components/ContactTimeline.jsx';
 import { PropertyEdit } from './PropertyPage.jsx';
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { Button, Card, Modal, Notice, Row, Select, Tag, IconButton, TextButton, BackLink, Heading, Input, Picker, TextBox, Glyph, QuickAction } from '../../components/ui.jsx';
+import { Button, Card, Modal, Notice, Row, Select, Tag, IconButton, TextButton, BackLink, Heading, Glyph, QuickAction } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 import { FINISHED_RUN, contactRecipes } from '../../lib/contactRecipes.js';
@@ -320,7 +321,7 @@ function Contact({ id }) {
       </div>
       <SourceEmails type="contacts" id={c.id} className="mb-3" />
       <ErrorNotice error={err} />
-      {compose && <ContactEmail contact={c} close={()=>setCompose(false)}/>}
+      {compose && <ComposeEmail name={c.name} email={c.email} contactId={c.id} close={()=>setCompose(false)}/>}
       {recipeModal && (
         <Suspense fallback={<Card><Loading /></Card>}>
           <StartRunModal
@@ -467,46 +468,6 @@ function LinkModal({ contactId, onClose, onSaved }) {
       </div>
     </Modal>
   );
-}
-
-function ContactEmail({contact,close}) {
-  const settings=useLoad(()=>api.get('/api/email/settings').then(s=>(s.accounts || []).map(a=>a.address)),'sender-addresses');
-  const addresses=contact.email.toLowerCase().match(/[\w.+-]+@[\w.-]+\.[a-z]+/g) || [];
-  const [to,setTo]=useState(addresses[0]);
-  const [from,setFrom]=useState('');
-  const [subject,setSubject]=useState('');
-  const [body,setBody]=useState('');
-  const [busy,setBusy]=useState(false);
-  const [error,setError]=useState(null);
-  const [sent,setSent]=useState(false);
-  const mailbox=(from || settings.data?.[0] || '').trim().toLowerCase();
-  async function submit(draft) {
-    setBusy(true);setError(null);
-    try {
-      if(draft) {
-        const r=await api.post('/api/recipes/email-template',{topic:[subject,body].join('\n')});
-        setSubject(r.subject.replaceAll('{{name}}',contact.name));
-        setBody(r.body.replaceAll('{{name}}',contact.name));
-      } else {
-        await api.post('/api/email/compose',{mailbox,to,contactId:contact.id,subject,body});
-        setSent(true);
-      }
-    } catch(e){setError(e);} finally {setBusy(false);}
-  }
-  return <Modal open title={'Email '+contact.name} onClose={close} footer={sent ? <Button onClick={close}>Close</Button> : <>
-    <Button disabled={busy || !(subject || body).trim()} onClick={()=>submit(true)}>Help me draft</Button>
-    <Button variant="primary" disabled={busy || !to || !mailbox || !subject.trim() || !body.trim() || /\{\{/.test(subject+body)} onClick={()=>submit(false)}>Approve and send</Button>
-  </>}>
-    {sent ? <Notice tone="success">Queued for delivery from {mailbox}.</Notice> : <div className="space-y-3">
-      <ErrorNotice error={error || settings.error}/>
-      {error && <a href="#/settings/ai" className="text-sm underline">AI settings</a>}
-      <Select label="From" value={mailbox} onChange={setFrom} options={(settings.data || []).map(a=>({value:a.trim().toLowerCase(),label:a}))}/>
-      {!mailbox && <a href="#/settings/email" className="text-sm underline">Add your email accounts in Settings › Email</a>}
-      <Select label="To" value={to} onChange={setTo} options={addresses.map(a=>({value:a,label:a}))}/>
-      <Input aria-label="Subject" className="w-full" placeholder="Subject" value={subject} onChange={e=>setSubject(e.target.value)}/>
-      <TextBox aria-label="Message" className="w-full" rows={9} placeholder="Write your message or give AI a topic" value={body} onChange={e=>setBody(e.target.value)}/>
-    </div>}
-  </Modal>;
 }
 
 function ContactField({edit,history,label,...rest}) {

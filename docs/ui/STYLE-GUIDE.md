@@ -119,12 +119,15 @@ One main menu, one row of tabs, then the page. ✓ marks what the tests check.
 | Pick a filter or an answer | `Chip` | Soft colour when on. `tone` if the answer means good or bad |
 | Switch the view | `Segmented` | White when on. List, Board, Calendar, Gantt, in that order |
 | Move between parts of a page | `Tabs` ✓ | Orange underline |
-| On or off | `Toggle` | Orange when on |
+| On or off | `Toggle` | Green with “On” in the knob, red with “Off”. Don't label it “On” too |
+| Which dates a finance page covers | `useFinancePeriod` | Year, Quarter or Month, then which one, on the line with the FreeAgent sync (`SyncBar`) |
 
 - **Size is set for you:** small in the section bar and card headers, normal in record headers and
   dialogs. Pass `size="sm"` only inside a card, row or toolbar.
 - `className` on a control is for spacing. Never its size, colour or corners ✓.
 - A plain `<button>` is only for pressing a whole card or row ✓.
+- **Menus:** Delete is always last. `ActionsMenu` sorts it there; in `RecordRecipe` pass it as `last` ✓.
+- **“New” links** end `?new=<kind>`, and the page opens its form with `useNewLink`.
 - **Dialogs:** Delete far left, then Cancel, then the main button ✓.
 - **Decisions** are the one exception: Approve, then Reject, on every card. Habit must not press the
   wrong one.

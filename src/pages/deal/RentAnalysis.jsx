@@ -19,9 +19,11 @@ export default function RentAnalysis({ deal, update, onUsed, card = false }) {
   if (!serverConfigured() || !session.isOwner) return card ? null : <p className="text-sm text-muted">Connect to NectarOS as the owner to estimate the rent.</p>;
 
   const r = load.data;
-  const suggested = r?.middle ?? r?.average?.rent ?? null;
+  const suggested = r?.middle ?? r?.guide?.middle ?? r?.average?.rent ?? null;
+  const district = String(r?.postcode || '').split(' ')[0];
   const beds = `${deal.beds} bedroom${Number(deal.beds) === 1 ? '' : 's'}`;
-  const shown = r ? (all ? r.homes : r.homes.slice(0, FEW)) : [];
+  const homes = r ? [...r.homes, ...(r.left || [])] : [];
+  const shown = all ? homes : homes.slice(0, FEW);
   const use = () => {
     update({ rent: suggested, estimated: { ...deal.estimated, rent: true } });
     onUsed?.();
@@ -47,7 +49,8 @@ export default function RentAnalysis({ deal, update, onUsed, card = false }) {
         ) : (
           <Notice tone="warning">
             {r.found ? `Only ${r.found} home${r.found === 1 ? '' : 's'} with ${beds} found nearby` : `No homes with ${beds} found nearby`}, and at least {r.need} are needed for a fair estimate.
-            {' '}<a className="font-medium underline" href="#/rents">Add local rents</a>
+            {!!r.leftOut && ` ${r.leftOut} saved rent${r.leftOut === 1 ? '' : 's'} in ${district} ${r.leftOut === 1 ? 'is' : 'are'} not counted: see why below.`}
+            {' '}<a className="font-medium underline" href={`#/rents?new=rent&postcode=${encodeURIComponent(deal.postcode)}&beds=${encodeURIComponent(deal.beds)}`}>Add a local rent</a>
           </Notice>
         )}
         {r.average && (
@@ -59,7 +62,7 @@ export default function RentAnalysis({ deal, update, onUsed, card = false }) {
         {suggested !== null && (
           <div className="flex flex-wrap items-center gap-2">
             <Button size="sm" variant={r.basis ? 'primary' : 'secondary'} disabled={Number(deal.rent) === suggested} onClick={use}>
-              {Number(deal.rent) === suggested ? 'Used in this deal' : `Use ${gbp(suggested)} a month${r.basis ? '' : ' (area average)'}`}
+              {Number(deal.rent) === suggested ? 'Used in this deal' : `Use ${gbp(suggested)} a month${r.basis ? '' : r.guide ? ` (from ${r.guide.count} home${r.guide.count === 1 ? '' : 's'} only)` : ' (area average)'}`}
             </Button>
             {isSet(deal.rent) && Number(deal.rent) !== suggested && <span className="text-xs text-muted">The deal uses {gbp(deal.rent)} now.</span>}
           </div>
@@ -74,8 +77,8 @@ export default function RentAnalysis({ deal, update, onUsed, card = false }) {
                     {h.from === 'own' ? <a className="text-brand hover:underline" href={`#/property/${encodeURIComponent(h.id)}`}>{h.address}</a>
                       : /^https?:/.test(h.url || '') ? <a className="text-brand hover:underline" href={h.url} target="_blank" rel="noreferrer">{h.address || h.postcode} ↗</a> : h.address || h.postcode || 'Address not given'}
                     <span className="ml-1.5 inline-flex flex-wrap gap-1 align-middle">
-                      <Tag>{h.from === 'own' ? 'Your tenancy' : h.let_agreed ? 'Let agreed' : 'Advertised'}</Tag>
-                      {r.basis && !h.used && <Tag tone="warning">Not counted</Tag>}
+                      <Tag>{h.from === 'own' ? 'Your tenancy' : h.from === 'average' ? 'Published average' : h.let_agreed ? 'Let agreed' : 'Advertised'}</Tag>
+                      {h.why ? <Tag tone="warning">Not counted: {h.why.toLowerCase()}</Tag> : r.basis && !h.used && <Tag tone="warning">Not counted</Tag>}
                     </span>
                   </td>
                   <td>{h.type || '—'}</td>
@@ -86,7 +89,7 @@ export default function RentAnalysis({ deal, update, onUsed, card = false }) {
             </tbody>
           </DataTable>
         )}
-        {r.homes.length > FEW && <TextButton onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${r.homes.length}`}</TextButton>}
+        {homes.length > FEW && <TextButton onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${homes.length}`}</TextButton>}
       </div>
     );
   return card ? <Card title={TITLE} info="Saved asking rents and your own tenancies with the same number of bedrooms">{body}</Card>

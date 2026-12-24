@@ -278,13 +278,11 @@ function CallsInboxView({ routeCallId }) {
             <Button size="sm" onClick={() => setLogModalPrefill({})}>
               Log call
             </Button>
-            <Button size="sm" variant="ghost" disabled={!items.length} onClick={() => exportCallsCsv(items)}>
-              Export CSV
-            </Button>
             <ActionsMenu size="sm" label="Action" buttonProps={{ variant: 'primary' }} items={[
               { label: 'New one-shot', onClick: () => navigate('/recipes/new?once=new') },
               { label: 'New recipe', onClick: () => navigate('/recipes/new') },
               { label: 'AI call', onClick: () => setCalling(true) },
+              { label: 'Export CSV', disabled: !items.length, onClick: () => exportCallsCsv(items) },
             ]} />
           </>
         )}

@@ -1,3 +1,4 @@
+import { menuOrder } from '../lib/menuOrder.js';
 import { dayMonth } from './format.js';
 import ObjectActions from './components/ObjectActions.jsx';
 // Building blocks shared by the NectarOS screens.
@@ -543,7 +544,7 @@ function MenuList({ items, onPick, style }) {
 }
 
 function MenuItems({ items, onPick }) {
-  return items.filter(Boolean).map((it, i) => (it === 'divider' ? <hr key={`d${i}`} className="border-line" /> : (
+  return menuOrder(items).map((it, i) => (it === 'divider' ? <hr key={`d${i}`} className="border-line" /> : (
     <button key={it.label} type="button" role="menuitem" disabled={it.disabled} aria-current={it.selected || undefined}
       onClick={() => { onPick?.(); it.onClick(); }} className={it.danger ? 'text-rose-700' : undefined}>
       <span className="min-w-0 flex-1">{it.label}</span>

@@ -16,6 +16,7 @@ import { callRoutine, callRoutineText } from './callRoutine.js';
 import { recordingOf } from './recordings.js';
 import { buildCallGuardrails, buildDisclosure, resolveOwnerName, writeRecipeAudit } from './safety.js';
 import { STEP_TYPES } from './validation.js';
+import { publicUrl } from '../publicUrl.js';
 
 const SECRET_KEYS = {
   vapiApiKey: { dbKey: 'vapi:apiKey', envKey: 'VAPI_API_KEY' },
@@ -441,9 +442,9 @@ export async function recipeProviderSettings(db,env=process.env) {
 }
 
 export const vapiPath = '/webhooks/calls/vapi';
-export function vapiCallback(publicUrl) {
+export function vapiCallback(address) {
   try {
-    const url = new URL(publicUrl);
+    const url = new URL(address);
     if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash) return null;
     return url.href.replace(/\/$/, '') + vapiPath;
   } catch { return null; }
@@ -1431,12 +1432,12 @@ export function createLlmProvider({ db = null, askAi = null, fetchImpl = fetch, 
       return heuristicTriage({ transcript }).extracted;
     },
 
-    async draftRecipe({ prompt }) {
+    async draftRecipe({ prompt, recordType = null, tags = [] }) {
       if(!askAi?.url || !askAi?.model) throw badRequest('Choose a Recipe AI Builder agent in Settings › AI and Hermes.');
       const text=String(prompt||'').trim();
       if(!text || text.length>4000) throw badRequest('Describe your sequence in up to 4,000 characters.');
       const draft=await chatJson({db,ai:askAi,fetchImpl,actor,job:'recipe_draft',maxTokens:4000,
-        system:`Draft an editable NectarOS recipe as JSON with keys name, description, tags, trigger (kind manual), inputs (array of objects with key,label,type), limits and steps. Generate the full requested sequence. Each step has unique id, name, type, config and optional next (step id or null). Types: ${Object.keys(STEP_TYPES).join(', ')}. Use {{inputs.email}} or {{inputs.phone}} for recipients and {{record.name}} for the attached record. Use email.send config {to,subject,body}. For wait.event use config {kind:"email.reply",timeout:"2d",matchThreadsFrom:"previousEmailId"} and next {onSuccess,onTimeout}. Use __end__ for terminal routes. Use approval.ask before outbound or commit-capable actions. Never invent recipients or personal details. Do not run anything.`,
+        system:`Draft an editable NectarOS recipe as JSON with keys name, description, tags, trigger (kind manual), inputs (array of objects with key,label,type), limits and steps. Generate the full requested sequence. Each step has unique id, name, type, config and optional next (step id or null). Types: ${Object.keys(STEP_TYPES).join(', ')}. Use {{inputs.email}} or {{inputs.phone}} for recipients and {{record.name}} for the attached record. Use email.send config {to,subject,body}. For wait.event use config {kind:"email.reply",timeout:"2d",matchThreadsFrom:"previousEmailId"} and next {onSuccess,onTimeout}. Use __end__ for terminal routes. Use approval.ask before outbound or commit-capable actions. Never invent recipients or personal details. Do not run anything.${recordType ? ` The recipe is attached to a ${recordType} record, which already holds: ${tags.map((t) => `{{${String(recordType).replaceAll('-', '_')}.${t}}}`).join(', ')}. Use those tags in the steps, for recipients too, and never add an input for anything they cover.` : ''}`,
         user:text});
       if(!draft?.name || !Array.isArray(draft.steps) || !draft.steps.length || draft.steps.some(s=>!s?.id||!s?.type))
         throw badRequest('The agent returned an incomplete sequence. Try a more specific prompt.');
@@ -1471,7 +1472,7 @@ export async function createProviders({
         assistantId: cfg.vapiAssistantId || null,
         inboundAssistantId: cfg.vapiInboundAssistantId || null,
         model: cfg.vapiModel,
-        callbackUrl: vapiCallback(env.PUBLIC_URL),
+        callbackUrl: vapiCallback(publicUrl(db, env)),
         ownerName,
         fetchImpl,
       });

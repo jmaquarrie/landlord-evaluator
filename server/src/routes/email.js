@@ -30,6 +30,7 @@ import { badRequest } from '../domain/errors.js';
 import {mailSync,latestSync} from '../domain/mailSync.js';
 import {runMailWorkflows} from '../domain/n8nMail.js';
 import {MAIL_SYNC_RESOURCE} from '../domain/resources.js';
+import { dealRecipient } from '../domain/dealContact.js';
 import { requireOwner } from '../domain/access.js';
 import { forbidden } from '../domain/access.js';
 import { aiConfig } from '../domain/statements.js';
@@ -64,18 +65,22 @@ export default async function emailRoutes(app, { db, readScan = () => {}, listen
   app.post('/api/email/compose', async req=>{
     human(req);
     const actor=actorOf(req);
-    const {contactId,mailbox,subject,body,to,emailId}=req.body || {};
+    const {contactId:chosen,dealId,mailbox,subject,body,to,emailId}=req.body || {};
     const settings=await emailSettings(db);
-    const c=(await db.query('SELECT email FROM contacts WHERE id=$1 AND deleted_at IS NULL',[contactId])).rows[0];
-    if(!c || !addressesIn(c.email).includes(to) || !sendingAddresses(settings).includes(mailbox)) throw badRequest('Check the contact address and sending mailbox.');
+    // A deal's listing contact can be written to without first being added to Contacts (F-507).
+    if(dealId) await dealRecipient(db,dealId,to);
+    const known=dealId && !chosen ? (await db.query("SELECT id FROM contacts WHERE lower(email)=lower($1) AND deleted_at IS NULL LIMIT 1",[String(to)])).rows[0] : null;
+    const contactId=chosen || known?.id;
+    const c=chosen ? (await db.query('SELECT email FROM contacts WHERE id=$1 AND deleted_at IS NULL',[chosen])).rows[0] : null;
+    if(((chosen || !dealId) && !addressesIn(c?.email || '').includes(to)) || !sendingAddresses(settings).includes(mailbox)) throw badRequest('Check the contact address and sending mailbox.');
     if(!subject?.trim() || !body?.trim() || /[\r\n]/.test(subject)) throw badRequest('Enter a subject and message.');
     // Answering an email keeps the conversation together, but only when it is from the person being written to.
     const answering=emailId ? (await db.query('SELECT id,message_id FROM emails WHERE id=$1 AND lower(from_address)=$2',[String(emailId),to])).rows[0] : null;
     if(emailId && !answering) throw badRequest('That email is from someone else. Reply from the email instead.');
-    const payload={action:'send_email',...(answering && {emailId:answering.id,inReplyTo:answering.message_id}),contactId,mailbox,account:mailbox,to:[to],subject,body,via:settings.sendVia};
+    const payload={action:'send_email',...(answering && {emailId:answering.id,inReplyTo:answering.message_id}),...(contactId && {contactId}),...(dealId && {dealId}),mailbox,account:mailbox,to:[to],subject,body,via:settings.sendVia};
     return db.transaction(async tx=>{
       const approval=await createApproval(tx,{kind:'email',executor:settings.sendVia || 'hermes',
-        record_type:'contact',record_id:contactId,title:'Email '+to+' · '+subject,summary:body.slice(0,4000),payload},{actor});
+        record_type:dealId ? 'deal' : 'contact',record_id:dealId || contactId,title:'Email '+to+' · '+subject,summary:body.slice(0,4000),payload},{actor});
       await decide(tx,approval.id,{decision:'approve',payload},{actor});
       return {id:approval.id,status:'queued'};
     });
@@ -160,7 +165,7 @@ export default async function emailRoutes(app, { db, readScan = () => {}, listen
   });
   app.get('/api/email', async (req) => listEmails(db, {
     status: req.query.status || null, type: req.query.type || null, q: req.query.q || null, limit: req.query.limit,
-    contactId: req.query.contact_id || null, domain: req.query.domain || null, propertyId: req.query.property_id || null,
+    contactId: req.query.contact_id || null, domain: req.query.domain || null, propertyId: req.query.property_id || null, dealId: req.query.deal_id || null,
     tag: req.query.tag || null, hasAttachment: req.query.hasAttachment ?? req.query.has_attachment ?? null, from: req.query.from || null,
     entityId: req.query.entity_id, inbox: req.query.inbox || null,
     needsAttention: req.query.needs_attention ?? req.query.needsAttention ?? null,

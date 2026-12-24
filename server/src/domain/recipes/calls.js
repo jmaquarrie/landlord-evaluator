@@ -8,6 +8,7 @@ import { audit } from '../audit.js';
 import { badRequest, notFound } from '../errors.js';
 import { newId } from '../ids.js';
 import { normalizePhone } from '../phone.js';
+import { dealCallsWhere, dealContact } from '../dealContact.js';
 import { ownerOn } from '../records.js';
 import { sourceTask } from '../sourceTask.js';
 import { templateOfType, projectFromTemplate } from '../projects.js';
@@ -433,7 +434,7 @@ const CALL_JOINS = `
 export async function listCalls(
   db,
   {
-    entityId = null, propertyId = null, inbox = null,
+    entityId = null, propertyId = null, dealId = null, inbox = null,
     urgency = null,
     category = null,
     direction = null,
@@ -452,6 +453,11 @@ export async function listCalls(
     return `$${params.length}`;
   };
 
+  if (dealId) {
+    const deal = await dealContact(db, dealId);
+    if (!deal) return [];
+    where.push(dealCallsWhere(deal, add));
+  }
   if (propertyId) where.push(`c.property_id = ${add(propertyId)}`);
   if (entityId) where.push(`p.entity_id = ${add(entityId)}`);
   if (inbox) {

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 // Tiny hash router: #/deal/abc/cashflow → ['deal', 'abc', 'cashflow'].
 function parse() {
@@ -44,4 +44,24 @@ export function navigate(path) {
 export function hashQuery() {
   const q = window.location.hash.split('?')[1] || '';
   return Object.fromEntries(new URLSearchParams(q));
+}
+
+/**
+ * Opens a page's "new" form from a link: #/contacts?new=contact. `open` gets the rest of the query.
+ * The query is taken off the address, so going back or reloading doesn't open the form again.
+ */
+export function useNewLink(kind, open) {
+  const latest = useRef(open);
+  latest.current = open;
+  useEffect(() => {
+    const check = () => {
+      const { new: wanted, ...rest } = hashQuery();
+      if (wanted !== kind) return;
+      history.replaceState(null, '', window.location.hash.split('?')[0]);
+      latest.current(rest);
+    };
+    check();
+    window.addEventListener('hashchange', check);
+    return () => window.removeEventListener('hashchange', check);
+  }, [kind]);
 }

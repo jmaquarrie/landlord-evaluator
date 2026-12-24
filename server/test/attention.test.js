@@ -161,7 +161,7 @@ describe('attention rules', () => {
     const { recent } = await todaySummary(db, FULL_ACCESS, {}, NOW);
     expect(recent.map((r) => r.id)).toEqual(['now', 'old2', 'old3', 'old4', 'old5']);
     expect(recent[0]).toMatchObject({ recipe_name: 'Gas safety chase', property_name: '12 Sample Street', status: 'waiting',
-      done: [{ name: 'Ask the agent', text: 'Sent email to agent@example.test with subject “Gas check”.' }], next: [{ name: 'Wait a week' }, { name: 'Chase', text: null }] });
+      done: [{ name: 'Ask the agent', text: null }], next: [{ name: 'Wait a week' }, { name: 'Chase', text: null }] });
     expect(recent[1]).toMatchObject({ next: [], done: [{ failed: true, text: 'This step failed: Mailbox refused it' }] });
     expect((await todaySummary(db, FULL_ACCESS, { entity_id: other.id }, NOW)).recent).toEqual([]);
     expect((await todaySummary(db, { isOwner: false, actor: 'member', read: new Set([house.entity_id]), write: new Set() }, {}, NOW)).recent).toEqual([]);

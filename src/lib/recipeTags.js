@@ -5,12 +5,15 @@ const FIELDS = {
   contact: ['name', 'email', 'phone', 'company'],
   company: ['name', 'email', 'phone', 'address', 'website'],
   property: ['name', 'address', 'postcode'],
-  deal: ['address', 'price', 'stage', 'agentName', 'agentEmail', 'agentPhone'],
+  deal: ['address', 'postcode', 'price', 'beds', 'stage', 'listingUrl', 'agentName', 'agentEmail', 'agentPhone'],
   project: ['name', 'stage'],
   task: ['name', 'description', 'due_on'],
   email: ['subject', 'from_name', 'from_address'],
   call: ['summary', 'from_number', 'to_number'],
 };
+
+/** The fields a step can use for one kind of record. */
+export const recordTagFields = (recordType) => FIELDS[String(recordType || '').replaceAll('-', '_')] || [];
 const PERSON = {
   company: { name: 'name', email: 'email', phone: 'phone' },
   deal: { name: 'agentName', email: 'agentEmail', phone: 'agentPhone' },

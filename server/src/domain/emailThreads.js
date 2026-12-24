@@ -39,6 +39,9 @@ export async function recordDelivery(db, receipt, payload, actor) {
   const message = receipt?.rfcMessageId || receipt?.messageId;
   const property = original?.property_id || (payload.runId &&
     (await db.query('SELECT property_id FROM recipe_runs WHERE id=$1',[payload.runId])).rows[0]?.property_id);
+  // Written from a deal, or by a recipe running on one: it shows on the deal's Emails tab.
+  const dealId = property ? null : original?.deal_id || payload.dealId || (payload.runId &&
+    (await db.query("SELECT d.id FROM recipe_runs r JOIN deals d ON r.record_type='deal' AND d.id=r.record_id WHERE r.id=$1",[payload.runId])).rows[0]?.id) || null;
   // Provider thread IDs are scoped to the sending inbox. Keep the RFC reply header across accounts.
   const switched = mailbox && original?.mailbox && mailbox !== original.mailbox.toLowerCase();
   const thread = (!switched && original?.thread_ref) || receipt?.threadId || payload.threadId || message || original?.message_id;
@@ -55,7 +58,7 @@ export async function recordDelivery(db, receipt, payload, actor) {
     VALUES ($1,$2,$3,$4,'out',$5,$6,$7,$8,$9,'read',true,$10,$11,$12)
     ON CONFLICT DO NOTHING RETURNING id`,
     [id,messageId,thread,mailbox,mailbox || 'Hermes',to,
-      payload.subject,payload.body,property || null,receipt?.threadId || null,original?.deal_id || null,original?.candidate_id || null]);
+      payload.subject,payload.body,property || null,receipt?.threadId || null,dealId,original?.candidate_id || null]);
   if (result.rows.length) await audit(db,{actor,action:'create',recordType:'emails',recordId:id,after:{direction:'out',following:true}});
   if (result.rows.length) return id;
   // A Sent-folder import can reach the inbox before the provider receipt.

@@ -255,7 +255,7 @@ export function homeAssistantNotifier({ url, token, service, fetchImpl = fetch }
 export function webhookNotifier({ url, secret = null, appUrl = null, fetchImpl = fetch }) {
   if (!url) return null;
   return async (a) => {
-    const base = appUrl ? appUrl.replace(/\/$/, '') : '';
+    const base = String((typeof appUrl === 'function' ? appUrl() : appUrl) || '').replace(/\/$/, '');
     const res = await fetchImpl(url, {
       method: 'POST',
       headers: { 'content-type': 'application/json', ...(secret ? { 'x-webhook-secret': secret } : {}) },

@@ -148,11 +148,10 @@ function Company({ id }) {
       <div className="mb-3 flex items-center justify-between gap-3">
         <BackLink href="#/contacts" >Companies</BackLink>
         {canWrite && !co.deleted_at && (
-          <RecordRecipe type="company" record={co}>
+          <RecordRecipe type="company" record={co} last={<Button variant="danger" onClick={remove}>Delete</Button>}>
             <Button onClick={()=>setEditing(true)}>Edit details</Button>
             <Button onClick={()=>setAttaching(true)}>Attach contact</Button>
             <Button onClick={()=>setCreatingContact(true)}>New contact</Button>
-            <Button variant="danger" onClick={remove}>Delete</Button>
           </RecordRecipe>
         )}
       </div>
