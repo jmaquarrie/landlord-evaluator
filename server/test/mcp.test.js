@@ -340,7 +340,7 @@ describe('changing records', () => {
     expect((await rowOf('properties', here.id)).name).toBe('12 Sample Street');
     const body = { name: 'X', areas: ['portfolio'], entity_ids: [mine.id], days: 30, password: PASSWORD };
     for (const edits of [['tasks'], ['entities'], ['transactions'], ['users'], ['constructor']]) expect((await call('POST', '/api/mcp/keys', { ...body, edits })).status, edits[0]).toBe(400);
-    expect((await call('GET', '/api/mcp')).body.edits.map((e) => e.id).sort()).toEqual([...EDITS, 'build_recipes', 'skip_steps'].sort());
+    expect((await call('GET', '/api/mcp')).body.edits.map((e) => e.id).sort()).toEqual([...EDITS, 'build_messages', 'build_recipes', 'skip_steps'].sort());
   });
 
   it('is chosen one kind of record at a time, and can be taken away', async () => {

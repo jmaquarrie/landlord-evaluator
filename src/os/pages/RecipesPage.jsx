@@ -3641,6 +3641,7 @@ function OneShotsView({ onOpenRun }) {
                   <div className="flex flex-wrap items-center gap-1.5">
                     <a href={`#/recipes/${r.id}`} className="text-sm font-semibold text-ink hover:text-brand">{r.name}</a>
                     <Tag tone="accent">One Shot</Tag>
+                    {r.agent_key_id && <Tag tone="warning">Built by an agent · check it</Tag>}
                     {r.attached_record_type && <Tag tone="info">{r.attached_record_type}</Tag>}
                     {r.last_run?.status && (
                       <Tag tone={RUN_STATUS_TONES[r.last_run.status] || 'neutral'}>Last run: {r.last_run.status}</Tag>

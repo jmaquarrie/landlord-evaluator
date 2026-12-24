@@ -1,24 +1,30 @@
 // Recipes an outside agent can build, and steps it can skip, each when an owner has allowed it on its key.
 //
 // - What it builds is saved switched off. startRun and a database rule both refuse it until a person saves it.
-// - It can't hold an email, text or call. Steps and their settings are listed by name below.
+// - It can hold an email, text or call only with a further choice on the key. Each one then gets an approval in front
+//   of it, written from the message itself, and goes only to the attached contact, a saved one or an input.
+// - Steps and their settings are listed by name below. recipe_options gives the agent the same list in words.
 // - It can change only recipes it built that no person has saved since, and see only those.
 // - It can't start a run, answer an approval, or skip when an email, text or call would follow with nobody asked.
 import { forbidden } from '../domain/access.js';
 import { HttpError, badRequest, conflict, notFound } from '../domain/errors.js';
 import { recipeInWords } from '../domain/assistant.js';
-import { contactsWithoutAsking } from '../domain/recipes/askFirst.js';
+import { emailAccounts, emailSettings, senderFor } from '../domain/email.js';
+import { normalizePhone } from '../domain/phone.js';
+import { askFirst, contactsWithoutAsking } from '../domain/recipes/askFirst.js';
 import { createRecipe, getRunVersionSnapshot, resolveNextStepId, skipStep, updateRecipe } from '../domain/recipes/engine.js';
-import { canonicalStepType, validateRecipe } from '../domain/recipes/validation.js';
+import { autoFixRecipeApprovals, canonicalStepType, validateRecipe } from '../domain/recipes/validation.js';
 import { getRecipeRun } from './activity.js';
 import { accessOfKey, getRecord, typesFor } from './data.js';
 import { checkChangesLeft } from './edit.js';
 
 export const RECIPE_RIGHTS = [
-  { id: 'build_recipes', label: 'Build recipes', area: 'recipes', does: true, hint: 'Saved switched off, with no emails, texts or calls. Nothing runs until you open one and save it' },
+  { id: 'build_recipes', label: 'Build recipes', area: 'recipes', does: true, hint: 'Saved switched off. Nothing runs until you open one and save it' },
+  { id: 'build_messages', label: 'Put emails, texts and calls in recipes', area: 'recipes', does: true, hint: 'Needs Build recipes. Each one stops and shows you the message, and goes only if you approve it' },
   { id: 'skip_steps', label: 'Skip recipe steps', area: 'recipes', does: true, hint: 'Never an approval, and never when a message or call would follow without asking you' },
 ];
 export const canBuild = (key) => key.edits.includes('build_recipes') && key.areas.includes('recipes');
+export const canMessage = (key) => canBuild(key) && key.edits.includes('build_messages');
 export const canSkip = (key) => key.edits.includes('skip_steps') && key.areas.includes('recipes');
 
 const MESSAGES = ['email.send', 'sms.send', 'call.place'];
@@ -49,36 +55,129 @@ const rules = (where, v) => {
   });
 };
 const choose = { rules, else: text(60) };
+const schema = (where, v) => {
+  const fields = Object.entries(object(where, v));
+  if (!fields.length || fields.length > 12 || fields.some(([k]) => !/^[A-Za-z]\w{0,39}$/.test(k) || ['constructor', 'prototype'].includes(k))) bad(where, 'use 1 to 12 plain field names, each with what it should hold.');
+  return Object.fromEntries(fields.map(([k, x]) => [k, text(300)(`${where} ${k}`, x)]));
+};
 export const STEPS = {
+  'email.send': { to: text(200), subject: text(200), body: text(5000), account: text(200) },
+  'sms.send': { to: text(200), body: text(600) },
+  'call.place': { to: text(200), contactName: text(120), brief: text(2000) },
+  'wait.event': { kind: oneOf('email.reply'), matchThreadsFrom: text(60), timeoutDays: number(1, 60), timeoutHours: number(1, 1440) },
   'wait.duration': { days: number(0, 730), hours: number(0, 8760), minutes: number(0, 100000), until: text(100), offsetDays: number(-365, 365) },
   if: choose,
   branch: choose,
-  'approval.ask': { title: text(200), summary: text(2000), expiresInHours: number(1, 720) },
-  'ai.decide': { prompt: text(2000) },
+  // Long enough for the approvals made from a whole email, which come back when a recipe is changed.
+  'approval.ask': { title: text(300), summary: text(6000), expiresInHours: number(1, 720) },
+  'ai.decide': { prompt: text(2000), schema },
   'research.find': { trade: text(100), query: text(200), count: number(1, 20) },
   'calendar.add': { title: text(200), startAt: text(100), endAt: text(100), calendar: oneOf('work', 'personal') },
   notify: { title: text(200), message: text(2000), where: oneOf('today', 'push', 'both') },
   log: { text: text(2000) },
 };
-export const STEP_GUIDE = `Steps run in order. Each is {id, type, name, config, next?}. next is a step id, or {onSuccess, onFailure, onTimeout, onExpired}, with "__end__" to finish.
-wait.duration {days, hours, minutes, or until}. if and branch {rules: [{condition: "plain words" or when: "steps.x.output.count > 0", goto: "stepId"}], else: "stepId"}. approval.ask {title, summary, expiresInHours}. ai.decide {prompt}. research.find {trade, query, count}. calendar.add {title, startAt, endAt, calendar}: always tentative. notify {title, message, where: "today", "push" or "both"} tells the owner. log {text} writes a note on the attached record.
-Emails, texts and calls can't be included. If one is needed, use notify with the suggested wording, and tell the person they can add the sending step in NectarOS.`;
+const NEEDED = { 'email.send': ['to', 'subject', 'body'], 'sms.send': ['to', 'body'], 'call.place': ['to', 'brief'], 'wait.event': ['matchThreadsFrom'] };
 
-function step(s, i) {
+/** What each step does, in words. A test keeps the settings here the same as in STEPS. */
+export const STEP_HELP = {
+  'email.send': { does: 'Emails one person, after the owner approves it.', settings: { to: '{{contact.email}}, {{inputs.x}} or the address of a saved contact', subject: 'One line', body: 'The whole message', account: 'One of send_from. Leave out for the usual one' } },
+  'sms.send': { does: 'Texts one person, after the owner approves it.', settings: { to: '{{contact.phone}}, {{inputs.x}} or the number of a saved contact', body: 'The whole message' } },
+  'call.place': { does: 'An AI phones one person, after the owner approves it. It finishes when the call does, so no wait is needed after it.', settings: { to: 'As for sms.send', contactName: 'Who to ask for', brief: 'What to say and find out' }, gives: 'steps.ID.output.summary and .status' },
+  'wait.event': { does: 'Waits for a reply to an email sent earlier in the recipe. Use next {onSuccess, onTimeout}: without onTimeout, no reply ends the run.', settings: { kind: 'email.reply', matchThreadsFrom: 'The id of the email.send step', timeoutDays: 'Give this or timeoutHours', timeoutHours: 'Give this or timeoutDays' }, gives: 'steps.ID.output.reply.body, .subject and .from' },
+  'wait.duration': { does: 'Waits for a time.', settings: { days: 'Number', hours: 'Number', minutes: 'Number', until: 'A date and time, instead of a length', offsetDays: 'Days to add to until' } },
+  if: { does: 'Goes to the step of the first rule that is true, or to else.', settings: { rules: '[{condition: "plain words, checked by AI", or when: "steps.x.output.outcome == \'YES\'", goto: "stepId"}]', else: 'A step id or __end__' } },
+  branch: { does: 'The same as if.', settings: { rules: 'As for if', else: 'A step id or __end__' } },
+  'approval.ask': { does: 'Stops until the owner answers. next {onSuccess, onFailure, onExpired}. One is added by itself before every email, text and call.', settings: { title: 'The question', summary: 'What they need to know', expiresInHours: 'Number' } },
+  'ai.decide': { does: 'AI reads the inputs and every earlier step, replies included, and works something out. It can draft wording too.', settings: { prompt: 'What to work out', schema: 'The fields to give back: {outcome: "YES or NO", draft: "A reply to send"}' }, gives: 'steps.ID.output.FIELD for each field in schema' },
+  'research.find': { does: 'Finds saved contacts.', settings: { trade: 'Such as plumber', query: 'Words to look for', count: '1 to 20' }, gives: 'steps.ID.output.items and .count' },
+  'calendar.add': { does: 'Adds a tentative calendar entry.', settings: { title: 'Words', startAt: 'Date and time', endAt: 'Date and time', calendar: 'work or personal' } },
+  notify: { does: 'Tells the owner. It reaches nobody else.', settings: { title: 'Words', message: 'Words', where: 'today, push or both' } },
+  log: { does: 'Writes a note on the attached record.', settings: { text: 'Words' } },
+};
+export const STEP_GUIDE = `Call recipe_options first for every step, its settings and what it gives to later steps. Steps run in order. Each is {id, type, name, config, next?}. next is a step id, or {onSuccess, onFailure, onTimeout, onExpired}, with "__end__" to finish.`;
+export const messageGuide = (key) => (canMessage(key)
+  ? 'Emails, texts and calls can be included. An approval showing the owner the message is put before each one, and can\'t be left out.'
+  : "This key can't include emails, texts or calls. If one is needed, use notify with the suggested wording, and tell the person they can add the sending step in NectarOS, or allow it for this key in Settings › Outside agents.");
+
+/** Everything a recipe from this key can hold. */
+export async function recipeOptions(tx, key) {
+  if (!canBuild(key)) throw forbidden("This key can't build recipes.");
+  const allowed = Object.keys(STEPS).filter((t) => canMessage(key) || !MESSAGES.includes(t));
+  // The owner's own addresses are shared only with a key that can already read people.
+  const senders = canMessage(key) && key.areas.includes('contacts') ? emailAccounts(await emailSettings(tx)).map((a) => ({ address: a.address, ...(a.label ? { name: a.label } : {}) })) : null;
+  return {
+    steps: allowed.map((type) => ({ type, ...STEP_HELP[type], ...(NEEDED[type] ? { needed: NEEDED[type] } : {}) })),
+    messages: messageGuide(key), ...(senders ? { send_from: senders } : {}),
+    record_types: Object.keys(RECORDS).filter((r) => typesFor(key).includes(RECORDS[r])),
+    fill_ins: ['{{inputs.KEY}}: something asked when it is run', '{{contact.name}}, {{contact.email}}, {{contact.phone}}: the attached contact. Other records work the same way, such as {{property.name}} or {{deal.address}}',
+      '{{steps.ID.output.FIELD}}: what an earlier step gave', '{{owner.name}}, {{now}}'],
+    one_shot: 'one_shot: true makes a recipe for one record that is run once. It needs record_type, record_id and a manual trigger.',
+    triggers: ['manual', 'schedule'],
+    never: 'You can\'t switch on or run a recipe, or approve anything.',
+  };
+}
+
+const step = (key) => (s, i) => {
   const where = `Step ${i + 1}`;
   const type = object(where, s).type;
-  if (MESSAGES.includes(canonicalStepType(type))) throw forbidden(`${where}: a recipe built from outside can't email, text or call anyone. Use notify, and the owner can add the sending step in NectarOS.`);
+  if (MESSAGES.includes(canonicalStepType(type)) && !canMessage(key)) throw forbidden(`${where}: a recipe from this key can't email, text or call anyone. Use notify, and the owner can add the sending step in NectarOS, or allow it for this key in Settings › Outside agents.`);
   if (typeof type !== 'string' || !Object.hasOwn(STEPS, type)) bad(where, `type is one of ${Object.keys(STEPS).join(', ')}.`);
   const out = only(where, s, {
     id: (w, v) => (/^[A-Za-z][\w-]{0,59}$/.test(v) ? v : bad(w, 'use letters, numbers, - and _, starting with a letter.')),
-    type: () => type, name: text(120),
+    type: () => type, name: text(140),
     config: (w, v) => only(w, v, STEPS[type]),
     next: (w, v) => (v === null ? null : typeof v === 'string' ? text(60)(w, v) : only(w, v, Object.fromEntries(ROUTES.map((r) => [r, (a, x) => (x === null ? null : text(60)(a, x))])))),
   });
   const config = { ...(out.config || {}) };
   if (type === 'calendar.add') config.tentative = true;
   if (type === 'notify') config.where ||= 'today';
+  if (type === 'wait.event') {
+    config.kind = 'email.reply';
+    if (Boolean(config.timeoutDays) === Boolean(config.timeoutHours)) bad(where, 'give timeoutDays or timeoutHours, not both.');
+  }
+  for (const k of NEEDED[type] || []) if (!config[k]) bad(where, `${k} is needed.`);
+  if (/[\r\n]/.test(config.subject || '')) bad(where, 'put the subject on one line.');
   return { ...out, config };
+};
+
+/** Steps that name another step have to name a real one, or the run would quietly wait for nothing or say nothing. */
+function checkLinks(steps) {
+  const byId = new Map(steps.map((s) => [s.id, s]));
+  steps.forEach((s, i) => {
+    if (s.type === 'wait.event' && byId.get(s.config.matchThreadsFrom)?.type !== 'email.send') bad(`Step ${i + 1}`, 'matchThreadsFrom is the id of an email.send step in this recipe.');
+    for (const [, id] of JSON.stringify(s.config).matchAll(/\{\{\s*steps\.([\w-]+)/g)) if (!byId.has(id)) bad(`Step ${i + 1}`, `there is no step called ${id}.`);
+  });
+}
+
+/** Who a message goes to is plain before it is ever run: the attached contact, an input, or somebody already saved. */
+async function checkRecipient(tx, key, s, recipe) {
+  const where = `Step "${s.id}"`;
+  const email = canonicalStepType(s.type) === 'email.send';
+  const field = email ? 'email' : 'phone';
+  const saved = async (value) => {
+    if (!typesFor(key).includes('contacts')) bad(where, `this key can't see contacts, so attach the contact and use {{contact.${field}}}, or ask for it with an input.`);
+    const known = email
+      ? (await tx.query('SELECT 1 FROM contacts WHERE deleted_at IS NULL AND lower(email) = lower($1) LIMIT 1', [value])).rows.length
+      : (await tx.query("SELECT phone FROM contacts WHERE deleted_at IS NULL AND phone <> ''")).rows.some((r) => normalizePhone(value) && normalizePhone(r.phone) === normalizePhone(value));
+    if (!known) bad(where, `to is not the ${email ? 'email address' : 'phone number'} of a saved contact.`);
+  };
+  const to = s.config.to;
+  if (!to.includes('{{')) await saved(to);
+  else {
+    const [, from, name] = /^\{\{\s*(contact|inputs)\.(\w+)\s*\}\}$/.exec(to) || [];
+    if (from === 'contact') {
+      if (name !== field || recipe.attached_record_type !== 'contact') bad(where, `{{contact.${field}}} needs a contact attached with record_type and record_id.`);
+    } else if (from === 'inputs') {
+      const asked = recipe.inputs.find((i) => i.key === name);
+      if (!asked) bad(where, `there is no input called ${name}.`);
+      if (asked.default !== undefined && asked.default !== '') await saved(String(asked.default));
+    } else bad(where, `to is {{contact.${field}}}, one input, or a saved contact.`);
+  }
+  if (email && s.config.account) {
+    const settings = await emailSettings(tx);
+    const own = emailAccounts(settings).map((a) => a.address.toLowerCase());
+    if (!key.areas.includes('contacts') || !own.includes(senderFor(settings, s.config.account))) bad(where, 'account is one of send_from in recipe_options.');
+  }
 }
 
 function input(i, n) {
@@ -101,7 +200,7 @@ function trigger(t) {
 }
 
 const shape = (r) => ({
-  id: r.id, name: r.name, description: r.description, on: false, trigger: r.trigger, inputs: r.inputs, steps: r.steps, steps_in_words: recipeInWords(r),
+  id: r.id, name: r.name, description: r.description, on: false, one_shot: r.is_one_shot, trigger: r.trigger, inputs: r.inputs, steps: r.steps, steps_in_words: recipeInWords(r),
   ...(r.attached_record_id ? { record_type: r.attached_record_type, record_id: r.attached_record_id } : {}), updated_at: r.updated_at,
 });
 
@@ -111,7 +210,7 @@ export async function listBuiltRecipes(tx, key) {
   return { records: rows.map(shape), note: 'Only recipes this key built that no person has saved yet. Once someone saves one, it is theirs and leaves this list.' };
 }
 
-export async function saveBuiltRecipe(tx, key, { id, name, description, trigger: when, inputs, steps, record_type, record_id }) {
+export async function saveBuiltRecipe(tx, key, { id, name, description, trigger: when, inputs, steps, record_type, record_id, one_shot: once }) {
   if (!canBuild(key)) throw forbidden("This key can't build recipes.");
   const { actor } = accessOfKey(key);
   await checkChangesLeft(tx, actor);
@@ -120,15 +219,16 @@ export async function saveBuiltRecipe(tx, key, { id, name, description, trigger:
     before = (await tx.query('SELECT * FROM recipes WHERE id = $1 AND agent_key_id = $2 FOR UPDATE', [id, key.id])).rows[0];
     if (!before) throw notFound('No recipe this key can change has that ID. Once a person saves a recipe, only they can change it.');
   }
-  const recipe = {
+  let recipe = {
     name: name === undefined ? before?.name : text(120)('name', name),
     description: description === undefined ? before?.description || '' : text(1000)('description', description),
     trigger: when === undefined ? before?.trigger || { kind: 'manual' } : trigger(when),
     inputs: inputs === undefined ? before?.inputs || [] : inputs.map(input),
     // Checked again even when unchanged: the owner's assistant may have added a step.
-    steps: (steps ?? before?.steps ?? []).map((s) => (steps ? s : withoutDefaults(s))).map(step),
+    steps: (steps ?? before?.steps ?? []).map((s) => (steps ? s : withoutDefaults(s))).map(step(key)),
     limits: { mayCommit: false, maxSpendGBP: 0 },
-    is_example: false, is_one_shot: false, enabled: false,
+    is_example: false, is_one_shot: once ?? before?.is_one_shot ?? false, enabled: false,
+    attached_record_type: before?.attached_record_type ?? null, attached_record_id: before?.attached_record_id ?? null,
   };
   if (!recipe.name) throw badRequest('name is needed.');
   if ((record_type === undefined) !== (record_id === undefined)) throw badRequest('Give record_type and record_id together.');
@@ -142,8 +242,19 @@ export async function saveBuiltRecipe(tx, key, { id, name, description, trigger:
     recipe.attached_record_type = record_type;
     recipe.attached_record_id = record_id;
   }
+  if (recipe.is_one_shot) {
+    if (!recipe.attached_record_id) throw badRequest('A one shot needs the record it is for: give record_type and record_id.');
+    if (recipe.trigger.kind !== 'manual') throw badRequest('A one shot has a manual trigger.');
+    recipe.hidden_after = before?.hidden_after ?? new Date(Date.now() + 90 * 86400000).toISOString();
+  } else recipe.hidden_after = null;
+  checkLinks(recipe.steps);
+  for (const s of recipe.steps) if (MESSAGES.includes(s.type)) await checkRecipient(tx, key, s, recipe);
+  // Written from the step each time it is saved, so an approval can't say one thing and send another.
+  recipe = autoFixRecipeApprovals(askFirst(recipe));
+  if (recipe.steps.length > 40) throw badRequest('Use up to 40 steps, counting the approval added before each email, text and call.');
   const found = validateRecipe(recipe);
   if (!found.valid) throw badRequest(`Fix these and save again: ${found.errors.map((e) => e.message).join(' ')}`);
+  if (contactsWithoutAsking(recipe, { emails: true }).length) throw badRequest('Every email, text and call needs an approval before it.');
   const saved = before ? await updateRecipe(tx, before.id, recipe, { actor }) : await createRecipe(tx, recipe, { actor, agentKeyId: key.id });
   return { recipe: shape(saved), note: 'Saved and switched off. It can’t run until the owner opens it in NectarOS › Recipes, checks it and saves it. Tell them that.' };
 }
