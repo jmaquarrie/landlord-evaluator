@@ -8,10 +8,10 @@ export const MAX_TABS = 6;
 
 export const PROPERTY_TABS = [
   { id: 'overview', label: 'Overview', sections: [
+    { id: 'overview', label: 'Overview', main: true }, // the rest go at the bottom here (F-520)
     { id: 'floor-plan', label: 'Floor plan', hint: 'Rooms, sizes and condition' },
     { id: 'area', label: 'Area', hint: 'Prices, rents and local rules' },
     { id: 'projects', label: 'Projects', hint: 'Every project at this property' },
-    { id: 'overview', label: 'Overview', main: true },
   ] },
   { id: 'tenancy', label: 'Tenancy', sections: [
     { id: 'tenancy', label: 'Tenancy', main: true },

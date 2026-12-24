@@ -6,13 +6,14 @@
 //   PUT  /api/area/epc-key                         { key } save it from Settings, '' removes it (owner, signed in)
 //   POST /api/area/epc-key/check                   try it on the register (owner)
 //   POST /api/properties/:id/area-data             look up and keep on the property (owner, or a member who can edit it)
+//   GET  /api/properties/:id/local-rents           imported ONS rents for the property's own bedrooms
 //   POST /api/properties/:id/epc-compliance        { certificate } record a register EPC as the property's EPC check
 //   GET  /api/area/rents                           ONS areas imported
 //   POST /api/area/rents/import                    { text, preview? } ONS rents CSV (owner)
 import { assertCan, forbidden, requireOwner } from '../domain/access.js';
 import { badRequest } from '../domain/errors.js';
 import { createRecord, getRecord, resource } from '../domain/records.js';
-import { areaReport, checkEpcKey, epcStatus, importOnsRents, onsAreas, rentAnalysis, rentLookup, saveEpcKey } from '../domain/areaData.js';
+import { areaReport, checkEpcKey, epcStatus, importOnsRents, propertyRents, onsAreas, rentAnalysis, rentLookup, saveEpcKey } from '../domain/areaData.js';
 import { accessOf } from './records.js';
 
 export default async function areaRoutes(app, { db, fetchImpl = fetch, env = process.env }) {
@@ -67,10 +68,16 @@ export default async function areaRoutes(app, { db, fetchImpl = fetch, env = pro
     const p = await getRecord(db, 'properties', req.params.id, { access });
     await assertCan(db, resource('properties'), access, p, 'write');
     if (!p.postcode) throw badRequest('Add the postcode to the property first');
-    const beds = req.body?.beds ?? p.custom?.beds ?? null;
+    const beds = req.body?.beds ?? p.beds ?? null;
     const report = await areaReport(db, { postcode: p.postcode, address: p.address || p.name, beds: beds == null ? null : Number(beds) }, { fetchImpl, env });
     await db.query('UPDATE properties SET area_data = $2, updated_at = now() WHERE id = $1', [p.id, JSON.stringify(report)]);
     return report;
+  });
+
+  // The imported ONS rents as they are now, for the bedrooms on the property now (F-519).
+  app.get('/api/properties/:id/local-rents', async (req) => {
+    const p = await getRecord(db, 'properties', req.params.id, { access: accessOf(req) });
+    return propertyRents(db, p, { fetchImpl });
   });
 
   app.post('/api/properties/:id/epc-compliance', async (req, reply) => {

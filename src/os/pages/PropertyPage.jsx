@@ -23,7 +23,7 @@ import { PROPERTY_TABS, findSection, tabsFor } from '../../lib/pageSections.js';
 import { PropertyArea } from './AreaPage.jsx';
 import { HomeDetails, PropertyProjects, ServiceCharges, TenancyStatus } from '../components/PropertyFacts.jsx';
 import { useBooks } from './Books.jsx';
-import { useAuthImageUrl } from '../useAuthImage.js';
+import { usePhotoUrl } from '../useAuthImage.js';
 import { useFinancePeriod } from '../components/FinancePeriod.jsx';
 import { InvoicesPanel } from './Invoices.jsx';
 import { STRATEGIES, rulesFor, NATIONS, dayMonth, daysUntil, dueLabel, dueTone, todayIso } from '../format.js';
@@ -54,6 +54,7 @@ function Property({ id, address }) {
     projects: () => <PropertyProjects p={p} />,
     'service-charges': () => <ServiceCharges p={p} canWrite={canWrite} />,
     'floor-plan': () => <PropertyPlan property={p} canWrite={canWrite} />,
+    overview: () => <Overview p={p} canWrite={canWrite} reload={prop.reload} />,
     area: () => <PropertyArea p={p} canWrite={canWrite} reload={prop.reload} />,
     tenancy: () => <><Tenancy p={p} canWrite={canWrite} />{p.nation === 'england' && <PropertyRentalRules propertyId={p.id} />}</>,
     compliance: () => <Compliance p={p} canWrite={canWrite} />,
@@ -106,7 +107,7 @@ function Property({ id, address }) {
       <div className="mb-3">
         <Tabs tabs={tabs} active={tab.id} onChange={(t) => navigate(`/property/${id}/${t}`)} />
       </div>
-      {tab.id === 'overview' ? <Overview p={p} canWrite={canWrite} reload={prop.reload}>{(main) => sections({ ...parts, overview: () => main })}</Overview> : sections(parts)}
+      {sections(parts)}
     </>
   );
 }
@@ -195,7 +196,7 @@ function Value({ p, canWrite }) {
 }
 
 /** Two columns. `children` puts the foldable rows (floor plan, area, projects) above the main cards in the left one (F-406). */
-function Overview({ p, canWrite, reload, children }) {
+function Overview({ p, canWrite, reload }) {
   const session = useSession();
   const defs = useFieldDefs('property');
   const history = useLoad(() => api.get('/api/property-ownership', { property_id: p.id, sort: 'owned_from' }), p.id);
@@ -204,7 +205,7 @@ function Overview({ p, canWrite, reload, children }) {
   const [transferring, setTransferring] = useState(false);
   return (
     <div className="grid gap-3 sm:gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
-      <div className="min-w-0">{children(<div className="space-y-3 sm:space-y-4">
+      <div className="min-w-0 space-y-3 sm:space-y-4">
         <TenancyStatus p={p} />
         <HomeDetails p={p} actions={canWrite && <Button onClick={() => setEditing(true)}>Edit</Button>} />
         <Card title="Address and purchase" actions={canWrite && <Button onClick={() => setEditing(true)}>Edit</Button>}>
@@ -221,7 +222,7 @@ function Overview({ p, canWrite, reload, children }) {
           {(defs.data || []).filter((d) => !d.archived).map((d) => <Row key={d.key} label={d.label} value={formatCustom(d, p.custom?.[d.key])} />)}
         </Card>
         <PropertyLogCard propertyId={p.id} />
-      </div>)}</div>
+      </div>
       <div className="space-y-3 sm:space-y-4">
         <MainPhotoCard p={p} canWrite={canWrite} reload={reload} />
         <PropertyMapCard p={p} />
@@ -439,7 +440,7 @@ function PropertyMapCard({ p }) {
 
 /** The photo that identifies the property, at the top of the right column (F-278). The file is also in Documents. */
 function MainPhotoCard({ p, canWrite, reload }) {
-  const url = useAuthImageUrl(p.photo_id ? { id: p.photo_id, mime: 'image/*' } : null);
+  const url = usePhotoUrl(p.photo_id);
   const input = useRef(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);

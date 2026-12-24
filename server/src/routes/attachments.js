@@ -155,10 +155,34 @@ export default async function attachmentRoutes(app, { db, attachmentsDir, storag
     return row;
   };
 
+  // A file never changes under its id, so the browser may keep it. Private: only for this sign-in.
+  const keep = (reply) => reply.header('cache-control', 'private, max-age=604800').header('vary', 'authorization, cookie');
+
   app.get('/api/attachments/file/:id', async (req, reply) => {
     const row = await load(req, 'read');
     fileHeaders(reply, row.mime, row.filename);
+    if (/^image\//.test(row.mime || '')) keep(reply);
     return reply.send(createReadStream(await storage.localFile(row)));
+  });
+
+  // A small copy of a photo, made by the browser the first time it is shown (F-521): phone photos are 3 to
+  // 12 MB each, far too much for a list. 204 when there is none yet.
+  app.get('/api/attachments/file/:id/small', async (req, reply) => {
+    const row = await load(req, 'read');
+    const file = await storage.small(row);
+    if (!file) return reply.code(204).send();
+    fileHeaders(reply, 'image/jpeg', 'small.jpg');
+    keep(reply);
+    return reply.send(createReadStream(file));
+  });
+  app.put('/api/attachments/file/:id/small', async (req) => {
+    const row = await load(req, 'write');
+    if (!/^image\//.test(row.mime || '')) throw badRequest('Only photos have a small copy.');
+    const part = await req.file();
+    const buf = part && await part.toBuffer();
+    if (!buf?.length || buf.length > 500_000 || buf.readUInt16BE(0) !== 0xffd8) throw badRequest('Send a small JPEG.');
+    await storage.saveSmall(row, buf);
+    return { saved: true };
   });
 
   app.patch('/api/attachments/file/:id', async (req) => {

@@ -37,7 +37,7 @@ import { aiConfig } from '../domain/statements.js';
 import { askAgent,defaultAgentFor } from '../domain/hermes.js';
 import {
   addContactFromEmail, linkContactEmails,
-  classifyEmailAttention, classifyPendingAttention, contactInbox, clipEmail, confirmInvoiceFromEmail, createDraft, discardDraft, emailCounts,
+  classifyEmailAttention, classifyPendingAttention, contactInbox, clipEmail, confirmInvoiceFromEmail, createDraft, discardDraft, archiveDraft, restoreDraft, emailCounts,
   emailSettings, extractInvoiceFromEmail, extractStatementFromEmail, getEmail, ingestEmail, ingestN8nEmail, listEmails, listEmailTags,
   bulkUpdateEmails, maintenanceFromEmail, sendingAddresses, setFollowedSender, setIgnoredSender, rejectDraft, editReply, emailTargets, sendDraft, sendersByDomain, syncDraftWithApproval, updateEmail, writeDraft,
 } from '../domain/email.js';
@@ -297,6 +297,14 @@ export default async function emailRoutes(app, { db, readScan = () => {}, listen
     return editReply(db, req.params.id, req.body || {}, { actor: actorOf(req) });
   });
   app.delete('/api/email/drafts/:id', async (req) => discardDraft(db, req.params.id, { actor: actorOf(req) }));
+  app.post('/api/email/drafts/:id/archive', async (req) => {
+    human(req);
+    return archiveDraft(db, req.params.id, { actor: actorOf(req) });
+  });
+  app.post('/api/email/drafts/:id/restore', async (req) => {
+    human(req);
+    return restoreDraft(db, req.params.id, { actor: actorOf(req) });
+  });
   app.post('/api/email/drafts/:id/send', async (req) => {
     // Pressing Send is the owner's approval, so the automation token can't do it.
     if (accessOf(req).automation) throw forbidden('Sending needs a person');

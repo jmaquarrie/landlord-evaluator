@@ -4,7 +4,7 @@ import { useReportFilter } from '../components/ReportEdit.jsx';
 import { REPORTS } from '../../lib/todayCards.js';
 import { useEffect, useMemo, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Cell, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { Button, Card, Info, Notice, Sections, Segmented, Select, Stat, Tag, cx, Heading, DataTable, Input } from '../../components/ui.jsx';
+import { Button, Card, CornerBar, CornerControls, Info, Notice, Sections, Segmented, Select, Stat, Tag, cx, Heading, DataTable, Input } from '../../components/ui.jsx';
 import { FINANCE_TABS, findSection } from '../../lib/pageSections.js';
 import { groupAgencies } from '../../lib/agencies.js';
 import { hashQuery, navigate } from '../../router.js';
@@ -206,6 +206,7 @@ function FinanceFigures({ b, period, filter }) {
   const cash = b.bank.reduce((t, a) => t + (a.current_balance || 0), 0);
   return (
     <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+      <div className="absolute -top-5 right-1 z-10 empty:hidden"><CornerControls /></div>
       <KpiTile label={`Money in ${period.label}`} value={gbp(b.totals.income)} />
       <KpiTile label="Costs" value={gbp(b.totals.costs)} />
       <KpiTile label="Profit" value={gbp(b.totals.net)} tone={b.totals.net < 0 ? 'danger' : 'neutral'} hint="Before tax, revenue only" />
@@ -440,20 +441,16 @@ function BalanceSheet({ filter, period }) {
   const cellVal = (p, getter) => (p.isFuture || !p.assets ? <span className="text-muted">—</span> : gbp0(getter(p)));
 
   return (
-    <div className="space-y-3 sm:space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        {fullYear && <Segmented
-          label="Display period split"
-          value={granularity}
-          onChange={setSplit}
-          options={[
-            { value: 'full', label: 'Full year' },
-            { value: 'quarter', label: 'Split by quarter' },
-            { value: 'month', label: 'Split by month' },
-          ]}
-        />}
-      </div>
-
+    <CornerBar bar={fullYear && <Segmented
+        label="Display period split"
+        value={granularity}
+        onChange={setSplit}
+        options={[
+          { value: 'full', label: 'Full year' },
+          { value: 'quarter', label: 'Split by quarter' },
+          { value: 'month', label: 'Split by month' },
+        ]}
+      />}>
       <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         <Stat dark label="Net equity" value={gbp0(netEquity)} hint={`As at ${dayMonth(r.asAt)}`} />
         <Stat label="Total assets" value={gbp0(totalAssets)} hint={`Property ${gbp0(propVal)} · Cash ${gbp0(latest?.assets?.cash ?? 0)}`} />
@@ -608,7 +605,7 @@ function BalanceSheet({ filter, period }) {
         </Card>
       </div>
       <p className="text-xs text-muted">Past cash works back from today's balance. Loans show today's recorded balance.</p>
-    </div>
+    </CornerBar>
   );
 }
 

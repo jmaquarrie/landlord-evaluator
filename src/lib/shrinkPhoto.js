@@ -20,3 +20,22 @@ export async function shrinkPhoto(file) {
     return file;
   }
 }
+
+/** A small JPEG for lists and cards: about 60 KB in place of several MB (F-521). null when it can't be opened here. */
+export async function smallPhoto(blob, max = 640) {
+  try {
+    const bitmap = await createImageBitmap(blob, { imageOrientation: 'from-image' });
+    const scale = Math.min(1, max / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    const ink = canvas.getContext('2d');
+    ink.fillStyle = 'white'; // a see-through PNG would turn black
+    ink.fillRect(0, 0, canvas.width, canvas.height);
+    ink.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    bitmap.close?.();
+    return await new Promise((done) => canvas.toBlob(done, 'image/jpeg', 0.8));
+  } catch {
+    return null;
+  }
+}

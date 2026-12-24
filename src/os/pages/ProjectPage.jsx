@@ -250,16 +250,11 @@ function Project({ id }) {
       </div>
       {session.isOwner && <RepairNeeds {...repair} />}
       {prog.next && (
-        <Card className="mb-3 sm:mb-4" title={'Next · '+prog.next.name} subtitle={[prog.next.stage,prog.next.due_on && dayMonth(prog.next.due_on),contactName(prog.next.owner_contact_id)||prog.next.data?.owner].filter(Boolean).join(' · ')}>
-          {p.property_id && (
-            <div className="flex flex-wrap gap-x-3.5 gap-y-1 text-xs font-medium text-brand">
-              <a className="hover:underline" href={'#/property/'+p.property_id+'/compliance'}>Check certificates</a>
-              <a className="hover:underline" href={'#/property/'+p.property_id+'/tenancy'}>Record tenancy</a>
-              <a className="hover:underline" href={'#/lender-pack?entity='+p.entity_id}>Lender pack</a>
-              <a className="hover:underline" href={'#/property/'+p.property_id+'/loans'}>Record refinance</a>
-            </div>
-          )}
-        </Card>
+        <button type="button" onClick={() => setEditingTask(prog.next)} className="panel mb-3 flex w-full flex-wrap items-baseline gap-x-2 gap-y-0.5 px-3 py-2.5 text-left hover:border-brand/30 sm:mb-4">
+          <span className="text-xs text-muted">Next</span>
+          <span className="min-w-0 break-words text-sm font-semibold text-ink">{prog.next.name}</span>
+          <span className="text-xs text-muted">{[prog.next.stage, prog.next.due_on && dayMonth(prog.next.due_on), contactName(prog.next.owner_contact_id) || prog.next.data?.owner].filter(Boolean).join(' · ')}</span>
+        </button>
       )}
       {stageNames.length > 0 && (
         <section className="panel mb-3 sm:mb-4 p-2.5">
@@ -423,7 +418,8 @@ function Project({ id }) {
                           key={t.id}
                           ref={el=>{if(el && hashQuery().task===t.id)el.scrollIntoView({block:'center'});}}
                           className={cx(
-                            'flex items-center gap-2 px-3 py-1.5 transition hover:bg-paper/45',
+                            'flex items-center gap-2 px-3 py-1.5 transition',
+                            late ? 'bg-rose-50 hover:bg-rose-100/70' : 'hover:bg-paper/45',
                             hashQuery().task===t.id && 'bg-brand-soft/50',
                           )}
                         >

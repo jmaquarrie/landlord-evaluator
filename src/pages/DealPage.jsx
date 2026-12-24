@@ -180,13 +180,11 @@ export default function DealPage({ id, tab = 'numbers' }) {
           </div>
           <div className="flex shrink-0 items-center gap-3 sm:flex-col sm:items-end">
             <div className="flex flex-wrap gap-2 no-print">
-              <RecordRecipe type="deal" record={deal} last={<>
-                {isOwner && !deal.sample && <Button onClick={()=>setContact(deal.agentEmail ? 'email' : 'ask')}>Email agent</Button>}
-                {!deal.projectId && !deal.propertyId && <Button variant="danger" onClick={remove}>Delete</Button>}
-              </>}>
+              <RecordRecipe type="deal" record={deal} last={!deal.projectId && !deal.propertyId && <Button variant="danger" onClick={remove}>Delete</Button>}>
               <DealActions deal={deal} needsAppraisal={a.needsAppraisal} />
               <Button disabled={a.needsAppraisal} onClick={() => navigate(`/deal/${deal.id}/pack`)}>Offer pack</Button>
               {serverConfigured() && <Button onClick={()=>setContact('details')}>Listing contact · Find with AI</Button>}
+              {isOwner && !deal.sample && <Button onClick={()=>setContact(deal.agentEmail ? 'email' : 'ask')}>Email agent</Button>}
               </RecordRecipe>
             </div>
             <DealScore score={a.score} parts={a.scoreParts} needsAppraisal={a.needsAppraisal} />

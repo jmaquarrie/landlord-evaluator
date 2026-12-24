@@ -188,7 +188,18 @@ export function createStorage({ db, dir, env = process.env, fetchImpl = fetch, p
       return file;
     },
 
+    /** The small copy of a photo for lists (F-521), or null when none has been made. */
+    async small(att) {
+      const file = path.join(dir, 'small', `${att.id}.jpg`);
+      return (await exists(file)) ? file : null;
+    },
+    async saveSmall(att, buf) {
+      await mkdir(path.join(dir, 'small'), { recursive: true });
+      await writeFile(path.join(dir, 'small', `${att.id}.jpg`), buf);
+    },
+
     async remove(att) {
+      if (att.id) await unlink(path.join(dir, 'small', `${att.id}.jpg`)).catch(() => {});
       await unlink(path.join(dir, att.storage_key)).catch(() => {});
       if (att.storage === 'gdrive-link' || att.storage === 'gdrive-folder') return; // the person's own Drive file/folder: never deleted from here
       if (att.drive_file_id && (await connected())) {

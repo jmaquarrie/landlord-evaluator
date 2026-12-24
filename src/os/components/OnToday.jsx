@@ -1,6 +1,7 @@
-// Puts "Show on Today" on a report: it appears when you point at the report, or tap it on a touch screen (F-397, F-414).
+// Puts "Show on Today" on a report: a link at the right of the report's own top bar, there while
+// you point at the report, tap it on a touch screen or tab to it (F-397, F-414, F-526).
 import { Suspense, lazy, useEffect, useRef, useState } from 'react';
-import { CardCorner, Toggle, cx } from '../../components/ui.jsx';
+import { CardCorner, CardLink, TextButton, cx } from '../../components/ui.jsx';
 import { ErrorNotice } from '../components.jsx';
 import { REPORTS } from '../../lib/todayCards.js';
 import { useTodayCards } from '../useTodayCards.js';
@@ -8,11 +9,11 @@ import ReportEdit from './ReportEdit.jsx';
 
 const TodayReport = lazy(() => import('./TodayReport.jsx'));
 
-/** The small box of controls on a card's top edge. Clear of the card's own buttons. It can't be pressed until it shows. */
-export function EdgeControls({ shown, className, children }) {
+/** The small box of controls on a card's top edge. For Today's figures, which have no top bar. It can't be pressed until it shows. */
+export function EdgeControls({ className, children }) {
   return (
     <div className={cx('panel-pop absolute -top-6 right-3 z-20 flex items-center gap-1 px-2 py-0.5 transition no-print focus-within:pointer-events-auto focus-within:opacity-100',
-      shown ? 'opacity-100' : 'pointer-events-none opacity-0 [@media(hover:hover)]:hover:opacity-100 [@media(hover:hover)]:group-hover/card:pointer-events-auto [@media(hover:hover)]:group-hover/card:opacity-100', className)}>
+      'pointer-events-none opacity-0 [@media(hover:hover)]:hover:opacity-100 [@media(hover:hover)]:group-hover/card:pointer-events-auto [@media(hover:hover)]:group-hover/card:opacity-100', className)}>
       {children}
     </div>
   );
@@ -35,14 +36,20 @@ export default function OnToday({ id, className, editable, children }) {
   const box = useRef(null);
   const tapped = useTapped(box);
   const on = cards.reports.includes(id);
+  const link = (
+    <TextButton onClick={() => (on ? cards.dropReport(id) : cards.addReport(id))}
+      className={cx('whitespace-nowrap px-1.5 py-1 transition no-print focus-visible:pointer-events-auto focus-visible:opacity-100',
+        tapped ? 'opacity-100' : 'pointer-events-none opacity-0 [@media(hover:hover)]:group-hover/card:pointer-events-auto [@media(hover:hover)]:group-hover/card:opacity-100')}>
+      {on ? 'Remove from Today' : 'Show on Today'}
+    </TextButton>
+  );
   return (
     <div ref={box} className={cx('group/card relative min-w-0 [&>section]:h-full', className)}>
-      {editable ? (
-        <CardCorner.Provider value={<ReportEdit id={id} title={REPORTS[id].title} />}>
-          {cards.filters[id] ? <Suspense fallback={children}><TodayReport card={{ id, ...REPORTS[id] }} /></Suspense> : children}
+      <CardLink.Provider value={link}>
+        <CardCorner.Provider value={editable ? <ReportEdit id={id} title={REPORTS[id].title} /> : null}>
+          {editable && cards.filters[id] ? <Suspense fallback={children}><TodayReport card={{ id, ...REPORTS[id] }} /></Suspense> : children}
         </CardCorner.Provider>
-      ) : children}
-      <EdgeControls shown={tapped}><Toggle label="Show on Today" checked={on} onChange={() => (on ? cards.dropReport(id) : cards.addReport(id))} /></EdgeControls>
+      </CardLink.Provider>
       <ErrorNotice error={cards.error} />
     </div>
   );

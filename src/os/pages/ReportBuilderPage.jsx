@@ -4,7 +4,7 @@
 // saved report CRUD, starter templates, and pinning directly to Dashboards.
 import OnToday from '../components/OnToday.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Card, Notice, Segmented, Select, Tag, TextInput, cx, Chip, TextButton, BackLink, Heading, Input } from '../../components/ui.jsx';
+import { Button, Card, CornerControls, Notice, Segmented, Select, Tag, TextInput, cx, Chip, TextButton, BackLink, Heading, Input } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { apiBase, getServerConfig } from '../../state/sync.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
@@ -325,6 +325,7 @@ function ReportsLibrary({ schema, dashboards, reloadDashboards, onUseTemplate, o
                       >
                         {r.name}
                       </a>
+                      <div className="-mr-1.5 -mt-1 shrink-0"><CornerControls /></div>
                     </div>
                     {r.description && <p className="mt-1 line-clamp-2 text-xs text-muted">{r.description}</p>}
                     <div className="mt-2.5 flex flex-wrap items-center gap-1.5">

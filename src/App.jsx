@@ -4,7 +4,8 @@ import Countdowns from './os/components/Countdowns.jsx';
 import { Component, Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { SETTINGS_GROUPS, settingsSection } from './lib/settingsMenu.js';
-import { navigate } from './router.js';
+import { SettingsResults, useSettingsSearch } from './os/components/SettingsSearch.jsx';
+import { goBack, navigate } from './router.js';
 import { rememberSearch, useLastSearch } from './lib/lastSearch.js';
 import ObjectActions from './os/components/ObjectActions.jsx';
 import { api, openFile, useLoad } from './os/api.js';
@@ -667,12 +668,14 @@ function SettingsMenu({ section }) {
   const active = settingsSection(section);
   const row = 'flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-sm font-medium transition';
   const current = useRef(null);
+  const search = useSettingsSearch({ dark: true });
   useEffect(() => { current.current?.scrollIntoView({ block: 'nearest' }); }, [active]);
   return (
     <nav aria-label="Settings" className="flex min-h-0 flex-1 flex-col pt-1">
       <a href="#/" className={cx(row, 'mb-2 text-white/80 hover:bg-white/[0.07] hover:text-white')}><Glyph name="left" />Back</a>
+      <div className="mb-2.5 px-0.5">{search.box}</div>
       <div className="no-scrollbar min-h-0 flex-1 overflow-y-auto">
-      {SETTINGS_GROUPS.map((g) => (
+      {search.results ? <SettingsResults dark results={search.results} query={search.query} active={active} /> : SETTINGS_GROUPS.map((g) => (
         <div key={g.label} role="group" aria-label={g.label} className="mb-2.5 flex flex-col gap-0.5">
           <div className="px-2.5 pb-0.5 text-2xs font-semibold uppercase tracking-wide text-white/50">{g.label}</div>
           {g.items.map((s) => (
@@ -1472,6 +1475,7 @@ function TopBar({ section, id, onOpenShortcuts }) {
   const crumbs = breadcrumbs(section, id);
   return (
     <div className="sticky top-0 z-20 hidden h-11 items-center gap-3 border-b border-line bg-surface/95 px-4 backdrop-blur lg:flex lg:px-5 no-print">
+      <Button size="sm" variant="ghost" title="Back to the page you were on before" onClick={goBack}><Glyph name="left" />Back</Button>
       <nav aria-label="Breadcrumb" className="flex min-w-0 shrink-0 items-center gap-1.5 text-sm">
         {crumbs.map(([label, href], i) => (
           <span key={label + i} className="flex items-center gap-1.5">
@@ -1807,6 +1811,7 @@ function Shell() {
       </aside>
       <header className="sticky top-0 z-30 bg-menu pt-safe shadow-sm lg:hidden no-print">
         <div className="flex h-12 items-center gap-1.5 px-3">
+          <button type="button" aria-label="Go back" title="Back to the page you were on before" onClick={goBack} className="-ml-2 flex h-9 w-8 shrink-0 items-center justify-center rounded-lg text-white hover:bg-white/10"><Glyph name="left" className="!h-5 !w-5" /></button>
           <Logo small />
           <div className="ml-auto flex items-center gap-0.5">
             <div ref={setFeedbackSlot} />

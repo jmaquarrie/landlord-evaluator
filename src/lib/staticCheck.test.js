@@ -18,7 +18,7 @@ const GLOBALS = new Set([
   'isFinite', 'parseInt', 'parseFloat', 'NaN', 'Infinity', 'undefined', 'globalThis', 'Event', 'CustomEvent',
   'HTMLElement', 'FileList', 'Image', 'Audio', 'MutationObserver', 'ResizeObserver', 'IntersectionObserver',
   'Worker', 'MessageChannel', 'XMLHttpRequest', 'WebSocket', 'EventSource', 'process', 'Buffer', 'global',
-  'google', 'chrome', 'DOMParser', 'Node', 'NodeFilter', 'Element', 'HTMLInputElement',
+  'google', 'chrome', 'CSS', 'Highlight', 'Event', 'DOMParser', 'Node', 'NodeFilter', 'Element', 'HTMLInputElement',
 ]);
 
 function walk(dir) {

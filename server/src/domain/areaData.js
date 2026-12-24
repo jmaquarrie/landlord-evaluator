@@ -373,6 +373,20 @@ export async function onsRent(db, { code = null, name = null, beds = null }) {
   return { area: rows[0].area_name, all: rows.find((r) => r.bedrooms === 'all') || null, beds: key ? rows.find((r) => r.bedrooms === key) || null : null, byBeds: rows };
 }
 
+/** What homes with this property's bedrooms let for, from the ONS file in Settings. Never a guess: `missing` says what is needed. */
+export async function propertyRents(db, p, { fetchImpl = fetch } = {}) {
+  const beds = p.beds == null ? null : Number(p.beds);
+  const pc = normalisePostcode(p.postcode);
+  if (!pc) return { beds, rents: null, missing: 'postcode' };
+  if (!(await db.query('SELECT 1 FROM area_rents LIMIT 1')).rows.length) return { beds, rents: null, missing: 'file' };
+  let place = p.area_data?.postcode === pc && p.area_data.location?.found ? p.area_data.location : null;
+  if (!place) {
+    try { place = await locate(db, pc, { fetchImpl }); } catch { return { beds, rents: null, missing: 'location' }; }
+  }
+  const rents = place.found ? await onsRent(db, { code: place.districtCode, beds }) || await onsRent(db, { name: place.district, beds }) : null;
+  return { beds, district: place.district || null, rents, missing: !rents ? 'area' : beds == null ? 'beds' : !rents.beds ? 'size' : null };
+}
+
 export async function onsAreas(db) {
   return (await db.query(
     'SELECT area_name, area_code, max(month) AS latest, count(*)::int AS rows FROM area_rents GROUP BY area_name, area_code ORDER BY area_name',

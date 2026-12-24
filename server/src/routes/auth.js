@@ -145,7 +145,10 @@ export default async function authRoutes(app, { db, env = process.env, fetchImpl
 
   app.get('/api/auth/me', async (req) => {
     const access = accessOf(req);
-    const user = req.user ? publicUser(req.user) : null;
+    // Your own contact, so a task given to you is on it too (F-516).
+    const user = req.user ? { ...publicUser(req.user), contact_id: (await db.query(
+      'SELECT id FROM contacts WHERE deleted_at IS NULL AND lower($1) = ANY(regexp_split_to_array(lower(email), $2)) ORDER BY created_at LIMIT 1',
+      [req.user.email, '[,;[:space:]]+'])).rows[0]?.id || null } : null;
     const preferences = user
       ? user.preferences
       : ((await setting(db, 'owner_account_preferences')) || {});

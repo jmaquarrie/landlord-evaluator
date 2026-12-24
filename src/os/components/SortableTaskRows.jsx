@@ -12,6 +12,7 @@ import { measure, useDragSort } from '../useDragSort.js';
  * @param {boolean} props.canMove
  * @param {(task: object, patch: object) => Promise<void>} props.onUpdateTask
  * @param {(error: Error|null) => void} props.onError
+ * @param {(task: object) => string} props.rowClass  the row's look, such as red when it is overdue
  * @param {(row: object, handle: JSX.Element|null) => JSX.Element} props.renderRow
  */
 export default function SortableTaskRows({ rows, canMove, onUpdateTask, onError, rowClass, renderRow }) {
@@ -88,9 +89,9 @@ export default function SortableTaskRows({ rows, canMove, onUpdateTask, onError,
             key={task.id}
             data-task-row={task.id}
             style={drag ? { transform: `translateY(${moved.get(task.id) || 0}px)` } : undefined}
-            className={cx(rowClass, drag
+            className={cx(rowClass(task), drag
               ? mine ? 'relative z-10 bg-surface/95 shadow-float ring-1 ring-brand' : 'relative bg-surface transition-transform duration-150'
-              : 'hover:bg-paper/40')}
+              : '')}
           >
             {renderRow(row, canMove ? (
               <button

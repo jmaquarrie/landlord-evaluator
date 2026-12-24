@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Button, Modal, Notice, TextInput, IconButton, Picker } from '../components/ui.jsx';
+import { Button, Modal, Notice, TextInput, IconButton, Picker, Glyph } from '../components/ui.jsx';
 import { useSession } from './session.jsx';
 import { api } from './api.js';
 import { ErrorNotice } from './components.jsx';
@@ -33,6 +33,7 @@ export function PasswordButton({ className, menuItem = false }) {
           className={className}
           onClick={start}
         >
+          <Glyph name="shield" className="text-muted" />
           Change password
         </button>
       ) : (
@@ -264,6 +265,7 @@ export function AccountMenu() {
               href="#/settings/account"
               onClick={() => setOpen(false)}
             >
+              <Glyph name="settings" className="text-muted" />
               Account and mobile menu
             </a>
             <button
@@ -273,6 +275,7 @@ export function AccountMenu() {
                 setOpen(false);
               }}
             >
+              <Glyph name="people" className="text-muted" />
               Account details
             </button>
             <PasswordButton menuItem />
@@ -283,6 +286,7 @@ export function AccountMenu() {
                 setOpen(false);
               }}
             >
+              <Glyph name="refresh" className="text-muted" />
               Switch account
             </button>
             <button
@@ -292,6 +296,7 @@ export function AccountMenu() {
                 signOut();
               }}
             >
+              <Glyph name="external" className="text-muted" />
               Sign out
             </button>
           </div>

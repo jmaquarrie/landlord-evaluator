@@ -6,7 +6,7 @@ import { projectStages, stageMatches } from '../../lib/projectStages.js';
 // ProjectsPage, Calendar, Kanban, and Gantt chart.
 import { useEffect, useState } from 'react';
 import { Button, Modal, Select, TextArea, TextInput, IconButton, Heading, Input, Glyph } from '../../components/ui.jsx';
-import { priorities, states, statusOf, statusPatch } from '../../lib/taskWorkspace.js';
+import { assigneePatch, assigneeTop, assigneeValue, priorities, states, statusOf, statusPatch } from '../../lib/taskWorkspace.js';
 import { useSession } from '../session.jsx';
 import { api, useLoad } from '../api.js';
 import { AttachmentsPanel, ErrorNotice } from '../components.jsx';
@@ -37,7 +37,7 @@ export default function TaskEditorModal({
     parent_id: task.parent_id || '',
     name: task.name || '',
     stage: task.stage || '',
-    owner_contact_id: task.owner_contact_id || (self?.id && task.data?.ownerUserId === self.id ? 'me' : ''),
+    assignee: assigneeValue(task, self),
     start_on: task.start_on || '',
     due_on: task.due_on || '',
     priority: task.priority || 'normal',
@@ -97,7 +97,7 @@ export default function TaskEditorModal({
       setError(new Error('Start date cannot be after due date.'));
       return;
     }
-    const { state, tags, ...values } = form;
+    const { state, tags, assignee, ...values } = form;
     const patch = {
       ...values,
       name: values.name.trim(),
@@ -105,10 +105,7 @@ export default function TaskEditorModal({
       parent_id: values.parent_id || null,
       start_on: values.start_on || null,
       due_on: values.due_on || null,
-      owner_contact_id: values.owner_contact_id === 'me' ? null : values.owner_contact_id || null,
-      ...(values.owner_contact_id === 'me' || task.data?.ownerUserId ? {data:{...taskData,
-        ownerUserId: values.owner_contact_id === 'me' ? self.id : null,
-        owner: values.owner_contact_id === 'me' ? self.name || self.email : ''}} : {}),
+      ...(!task.id || assignee !== assigneeValue(task, self) ? assigneePatch({ data: taskData }, assignee, self) : {}),
       tags: [...new Set(tags.split(',').map((s) => s.trim()).filter(Boolean))],
       checklist: values.checklist.filter((c) => c.text.trim()),
       ...statusPatch(task, state),
@@ -161,12 +158,6 @@ export default function TaskEditorModal({
       footer={
         <>
           {task.id && (canWrite || isOwner) && <ObjectActions>
-          {task.id && canWrite && onDelete && (
-            <Button className="mr-auto" variant="danger" disabled={busy} onClick={remove}>
-              Delete
-            </Button>
-          )}
-          <ActivityButton type="task" id={task.id} />
           {task.id && isOwner && (
             <Button
               disabled={busy}
@@ -186,7 +177,10 @@ export default function TaskEditorModal({
               New one-shot
             </Button>
           )}
-          <EventLink/></ObjectActions>}
+          <EventLink/>
+          <ActivityButton type="task" id={task.id} />
+          {task.id && canWrite && onDelete && <Button variant="danger" disabled={busy} onClick={remove}>Delete</Button>}
+          </ObjectActions>}
           <Button onClick={close}>{canWrite ? 'Cancel' : 'Close'}</Button>
           {canWrite && (
             <Button variant="primary" disabled={busy || !form.name.trim()} onClick={save}>
@@ -230,11 +224,10 @@ export default function TaskEditorModal({
             <Select label="Priority" {...field('priority')} options={options(priorities)} />
             <Select
               label="Assignee"
-              {...field('owner_contact_id')}
+              {...field('assignee')}
               options={[
-                { value: '', label: 'Unassigned' },
-                ...(self?.id ? [{value:'me',label:'Me'}] : []),
-                ...[...people].map(([value, label]) => ({ value, label })),
+                ...assigneeTop(self),
+                ...[...people].filter(([id]) => id !== self?.contact_id).map(([value, label]) => ({ value, label })),
               ]}
             />
             <TextInput label="Start date" type="date" {...field('start_on')} />

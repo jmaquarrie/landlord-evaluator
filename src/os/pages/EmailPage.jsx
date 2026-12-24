@@ -23,7 +23,7 @@ const when = (ts) => {
   const today = new Date().toDateString() === d.toDateString();
   return d.toLocaleString('en-GB', today ? { hour: '2-digit', minute: '2-digit' } : { day: 'numeric', month: 'short' });
 };
-const DRAFT_TAG = { proposed: ['accent', 'Reply ready'], draft: ['neutral', 'Draft'], queued: ['warning', 'Sending'], sent: ['success', 'Replied'], failed: ['danger', 'Not sent'] };
+const DRAFT_TAG = { proposed: ['accent', 'Reply ready'], draft: ['neutral', 'Draft'], queued: ['warning', 'Sending'], sent: ['success', 'Replied'], failed: ['danger', 'Not sent'], archived: ['neutral', 'Draft archived'] };
 const QUICK_TAGS = ['invoice', 'statement', 'maintenance', 'urgent'];
 
 function ConversationTag({email}) {
@@ -256,7 +256,9 @@ function Email({ id }) {
     setProblem(null);
     try {
       const out = await api.post('/api/email/bulk', body);
-      setUndo(body.action === 'restore' ? null : { message: `${out.updated} ${message}`, items: out.previous });
+      const back = { restore: null, 'restore-drafts': null, 'archive-drafts': 'restore-drafts' };
+      const undoing = body.action in back ? back[body.action] : 'restore';
+      setUndo(undoing && { message: `${out.updated} ${message}`, items: out.previous, action: undoing });
       setTicked(new Set());
       const moved = (out.previous || []).map((e) => e.id);
       // The open email was archived: on to the next one, or nothing when the list is empty.
@@ -276,11 +278,12 @@ function Email({ id }) {
   const undoBar = undo && (
     <div role="status" className="flex items-center justify-between gap-2 border-b border-line bg-brand-soft px-3 py-1.5 text-xs text-ink">
       <span>{undo.message}</span>
-      <TextButton disabled={bulkBusy} onClick={() => bulk({ action: 'restore', items: undo.items })}>Undo</TextButton>
+      <TextButton disabled={bulkBusy} onClick={() => bulk({ action: undo.action, items: undo.items })}>Undo</TextButton>
     </div>
   );
   const laterCount = counts.data?.later || 0;
 
+  const onDrafts = ['drafts', 'drafts-archived'].includes(status);
   const draftsCount = counts.data?.drafts || 0;
   const attentionCount = counts.data?.attention || 0;
 
@@ -301,7 +304,7 @@ function Email({ id }) {
       {run?.error && !running && <p className="mb-2 text-xs text-rose-700">{run.error}</p>}
       <div className="mb-2 flex flex-wrap items-center gap-2">
         <Segmented
-          value={status}
+          value={onDrafts ? 'drafts' : status}
           onChange={setStatus}
           options={[
             { value: 'open', label: 'To do' },
@@ -313,6 +316,7 @@ function Email({ id }) {
             { value: 'all', label: 'All' },
           ]}
         />
+        {onDrafts && <Chip active={status === 'drafts-archived'} onClick={() => setStatus(status === 'drafts' ? 'drafts-archived' : 'drafts')}>Archived drafts</Chip>}
         <Chip active={attentionOnly} count={attentionCount || undefined} onClick={() => setAttentionOnly((v) => !v)}>Needs attention</Chip>
         {/* One line on a phone (F-445). */}
         <div className="flex w-full min-w-0 items-center gap-1.5 sm:contents">
@@ -377,7 +381,10 @@ function Email({ id }) {
               {picked.length > 0 ? (
                 <>
                   <span className="text-xs font-semibold tabular-nums text-ink">{picked.length}<span className="sr-only"> selected</span></span>
-                  {status === 'done'
+                  {/* On Drafts, Archive is about the draft; the email itself stays where it is (F-515). */}
+                  {status === 'drafts' ? <Button size="sm" disabled={bulkBusy} onClick={() => bulk({ ids: pickedIds, action: 'archive-drafts' }, 'archived from Drafts')}>Archive draft</Button>
+                    : status === 'drafts-archived' ? <Button size="sm" disabled={bulkBusy} onClick={() => bulk({ ids: pickedIds, action: 'restore-drafts' }, 'back in Drafts')}>Restore draft</Button>
+                    : status === 'done'
                     ? <Button size="sm" disabled={bulkBusy} onClick={() => bulk({ ids: pickedIds, action: 'reopen' }, 'moved to To do')}>Move to To do</Button>
                     : <Button size="sm" disabled={bulkBusy} onClick={() => bulk({ ids: pickedIds, action: 'archive' }, 'archived')}>Archive</Button>}
                   <RemindMenu disabled={bulkBusy} remindAt={prefs.data?.remindAt}
@@ -397,6 +404,7 @@ function Email({ id }) {
                 ? 'No emails match these filters.'
                 : status === 'drafts'
                   ? 'No saved or suggested drafts.'
+                  : status === 'drafts-archived' ? 'No archived drafts.'
                   : status === 'open'
                     ? 'All done.'
                     : status === 'later'
@@ -443,7 +451,7 @@ function Email({ id }) {
                         <span className="shrink-0 text-xs text-muted">{when(e.received_at)}</span>
                       </div>
                       <div className="truncate text-sm">{e.subject || '(no subject)'}</div>
-                      {status === 'drafts' && e.draft_snippet && (
+                      {onDrafts && e.draft_snippet && (
                         <div className="mt-0.5 truncate text-xs text-muted">Draft: {e.draft_snippet}</div>
                       )}
                       <div className="mt-1 flex flex-wrap items-center gap-1.5">
@@ -527,7 +535,7 @@ function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged,
         </EmailMessage>
       )} />
       <ErrorNotice error={accountError} />
-      <DraftCard accounts={accounts} key={active?.id || 'none'} email={e} draft={active} onChanged={changed} />
+      <DraftCard accounts={accounts} key={active?.id || 'none'} email={e} draft={active} archived={d.drafts.filter((x) => x.status === 'archived')} onChanged={changed} />
     </div>
   );
 }
@@ -715,7 +723,8 @@ function EmailMessage({ id, open, timeline, version, targets, tagChoices, remind
                   { label: `Whole conversation (${inTodo})`, onClick: archiveAll }]} />
                 : <Button size="sm" disabled={bulkBusy} onClick={() => onBulk({ ids: [id], action: 'archive' }, 'archived')}>Archive</Button>}
             <RemindMenu remindAt={remindAt} onPick={(at) => patch({ remind_at: at })} />
-            <RecordRecipe type="email" record={e} allowRecipe={e.direction!=='out'} size="sm">
+            <RecordRecipe type="email" record={e} allowRecipe={e.direction!=='out'} size="sm"
+              ignore={e.status !== 'ignored' && <Button size="sm" onClick={() => patch({ status: 'ignored' })}>Ignore</Button>}>
               {!open && <Button size="sm" onClick={() => navigate(`/email/${id}`)}>Reply to this email</Button>}
               <Button size="sm" onClick={() => setChat((c) => !c)}>{chat ? 'Hide chat' : 'Ask AI'}</Button>
               <Button size="sm" onClick={() => navigate(`/viewings?event=1&email=${encodeURIComponent(id)}`)}>New event or viewing</Button>
@@ -726,9 +735,7 @@ function EmailMessage({ id, open, timeline, version, targets, tagChoices, remind
                 ? <Button size="sm" onClick={() => patch({ resolved: false, following: true })}>Reopen conversation</Button>
                 : <Button size="sm" onClick={() => patch({ following: !e.following })}>{e.following ? 'Unfollow conversation' : 'Follow conversation'}</Button>}
               {!e.resolved && e.following && <Button size="sm" onClick={() => patch({ resolved: true })}>Resolve conversation</Button>}
-              {e.status !== 'ignored'
-                ? <Button size="sm" onClick={() => patch({ status: 'ignored' })}>Ignore</Button>
-                : <Button size="sm" onClick={() => patch({ status: 'read' })}>Move to To do</Button>}
+              {e.status === 'ignored' && <Button size="sm" onClick={() => patch({ status: 'read' })}>Move to To do</Button>}
             </RecordRecipe>
           </div>
         </div>
@@ -1068,7 +1075,7 @@ function MaintenanceBar({ email, maintenance, onCreated }) {
   );
 }
 
-function DraftCard({ email, accounts, draft, onChanged }) {
+function DraftCard({ email, accounts, draft, archived = [], onChanged }) {
   const [sender, setSender] = useState('');
   const mailbox = sender || replyMailbox(email, accounts || [], draft?.from_mailbox);
   const needsSender = !accounts || (!!accounts.length && !mailbox) || (!!draft?.from_mailbox && !mailbox);
@@ -1091,6 +1098,12 @@ function DraftCard({ email, accounts, draft, onChanged }) {
     return (
       <Card title={email.direction === 'out' ? 'Follow up' : 'Reply'}>
         <ErrorNotice error={error} />
+        {archived.map((a) => (
+          <div key={a.id} className="mb-2 flex items-center justify-between gap-2 border-b border-line pb-2 text-sm">
+            <span className="min-w-0 truncate text-muted">Archived draft: {a.body || a.subject || 'empty'}</span>
+            <TextButton disabled={!!busy} onClick={() => run('restore', () => api.post(`/api/email/drafts/${a.id}/restore`, {}))}>Restore</TextButton>
+          </div>
+        ))}
         <div className="flex flex-wrap items-end gap-2">
           <TextInput className="min-w-0 w-full sm:min-w-[220px] sm:flex-1" label="Tell the AI what to say (optional)" placeholder={email.direction === 'out' ? 'Ask when the quote will be ready' : 'Ask for the invoice'} value={instruction} onChange={setInstruction} />
           <Button variant="primary" disabled={!!busy} onClick={ask}>{busy === 'ai' ? 'Drafting…' : email.direction === 'out' ? 'Draft a follow-up' : 'Draft a reply'}</Button>
@@ -1119,23 +1132,25 @@ function DraftCard({ email, accounts, draft, onChanged }) {
         <div className="flex flex-wrap items-center gap-2">
           <Button variant="primary" disabled={!!busy || needsSender || !form.body.trim() || !form.to.trim()} onClick={() => run('send', () => api.post(`/api/email/drafts/${draft.id}/send`, body))}>{busy === 'send' ? 'Sending…' : 'Send'}</Button>
           <Button disabled={!!busy} onClick={() => run('save', async () => { await api.patch(`/api/email/drafts/${draft.id}`, body); window.dispatchEvent(new Event('nectar:approvals')); setSaved(true); })}>{saved ? 'Saved' : 'Save draft'}</Button>
+          {/* What was typed is kept with it. */}
+          <Button disabled={!!busy} onClick={() => run('archive', async () => { await api.patch(`/api/email/drafts/${draft.id}`, body); await api.post(`/api/email/drafts/${draft.id}/archive`, {}); window.dispatchEvent(new Event('nectar:approvals')); })}>{busy === 'archive' ? 'Archiving…' : 'Archive'}</Button>
+          <Button variant="ghost" disabled={!!busy} onClick={() => setRejecting((r) => !r)}>Reject</Button>
           <Button
             variant="danger"
             disabled={!!busy}
             onClick={async () => {
               if (!(await confirmDialog({
-                title: 'Discard draft',
-                message: 'Discard this draft? This cannot be undone.',
-                confirmLabel: 'Discard',
+                title: 'Delete draft',
+                message: 'Delete this draft for good? This cannot be undone. Archive keeps it instead.',
+                confirmLabel: 'Delete',
                 cancelLabel: 'Cancel',
                 danger: true,
               }))) return;
               await run('discard', () => api.del(`/api/email/drafts/${draft.id}`));
             }}
           >
-            {busy === 'discard' ? 'Discarding…' : 'Discard'}
+            {busy === 'discard' ? 'Deleting…' : 'Delete'}
           </Button>
-          <Button variant="ghost" disabled={!!busy} onClick={() => setRejecting((r) => !r)}>Reject</Button>
         </div>
         {rejecting && (
           <div className="flex flex-wrap items-end gap-2">

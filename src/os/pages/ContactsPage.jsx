@@ -665,12 +665,13 @@ function Contacts({ initialTab = 'contacts' }) {
                 <ObjectActions size="sm" label="Add column">
                   {allColumns.filter((c) => !view.columns.includes(c.key)).map((c) => (
                     <button key={c.key} type="button" onClick={() => toggleColumn(c.key)}>
+                      <Glyph name="add" className="text-muted" />
                       <span className="min-w-0 flex-1 truncate">{c.label}</span>
                       {c.def && <span className="text-xs font-normal text-muted">Custom</span>}
                     </button>
                   ))}
                   {allColumns.every((c) => view.columns.includes(c.key)) && <p className="px-2.5 py-1.5 text-xs text-muted">Every field is already shown.</p>}
-                  {session.isOwner && <><hr className="border-line" /><a href="#/settings/fields">New custom field</a></>}
+                  {session.isOwner && <><hr className="border-line" /><a href="#/settings/fields"><Glyph name="settings" className="text-muted" />New custom field</a></>}
                 </ObjectActions>
               )}
             </div>

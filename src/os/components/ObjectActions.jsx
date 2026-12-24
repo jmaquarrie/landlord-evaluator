@@ -1,6 +1,6 @@
 import {useEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
-import {Button,Glyph,IconButton} from '../../components/ui.jsx';
+import {Button,Glyph,IconButton,InMenu} from '../../components/ui.jsx';
 
 // The one dropdown menu (docs/ui/STYLE-GUIDE.md). `icon` shows a ⋯ or + button instead of the label;
 // `trigger` replaces the button for a tab. Keep child dialogs mounted when a choice opens one.
@@ -54,6 +54,6 @@ export default function ObjectActions({children,label='Actions',size,disabled,ic
         const rows=[...panel.current.querySelectorAll('button:not(:disabled),a')];
         rows[(rows.indexOf(document.activeElement)+(e.key==='ArrowDown'?1:-1)+rows.length)%rows.length]?.focus();
         e.preventDefault();
-      }}>{children}</div>,document.body)}
+      }}><InMenu.Provider value={true}>{children}</InMenu.Provider></div>,document.body)}
   </span>;
 }
