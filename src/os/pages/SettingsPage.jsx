@@ -36,6 +36,7 @@ const ResearchSettings = lazy(() => import('./ResearchSettings.jsx'));
 const HermesSettings = named(() => import('./ChatPage.jsx'), 'HermesSettings');
 const OnsRentsImport = named(() => import('./AreaPage.jsx'), 'OnsRentsImport');
 const StorageSettings = named(() => import('./StorageSettings.jsx'), 'StorageSettings');
+const N8nKeySettings = lazy(() => import('../components/N8nKeySettings.jsx'));
 const WorkflowSettings = named(() => import('./WorkflowsPage.jsx'), 'WorkflowSettings');
 const RecipesSettings = lazy(() => import('./RecipesSettings.jsx'));
 const AppearanceSettings = lazy(() => import('./AppearanceSettings.jsx'));
@@ -72,7 +73,7 @@ export default function SettingsPage({ section = 'server' }) {
               {active === 'lists' && <ListsSection />}
               {active === 'templates' && <TemplatesSection />}
               {active === 'rules' && <FoldingCards><RulesSection />{session.isOwner && <ChaserSettings />}</FoldingCards>}
-              {active === 'workflows' && session.isOwner && <><WorkflowSettings /><N8nHermesFrameworkCard /></>}
+              {active === 'workflows' && session.isOwner && <><WorkflowSettings /><N8nKeySettings /><N8nHermesFrameworkCard /></>}
               {active === 'recipes' && (
                 <RecipesSettings />
               )}

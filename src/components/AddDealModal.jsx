@@ -13,7 +13,7 @@ const EMPTY = {
   askingPrice: undefined,
   propertyType: 'terraced',
   beds: 3,
-  floorArea: 75,
+  floorArea: null, // left empty, so a price per square foot is never worked out from a guess
   epc: 'D',
   tenure: 'freehold',
   leaseYears: undefined,

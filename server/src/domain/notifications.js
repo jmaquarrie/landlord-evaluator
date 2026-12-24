@@ -601,25 +601,52 @@ export async function listNotifications(
     }
   }
 
-  // 10. New deal opportunities (owner only, recent 15)
+  // 10. New deal opportunities (owner only, recent 15). What one run of a search found is one item (F-490).
   if (enabled('opportunity_new') && !entityId) {
     const { rows } = await db.query(
-      `SELECT id, listing, first_seen_at
-         FROM deal_candidates
-        WHERE status = 'new'
-        ORDER BY first_seen_at DESC
+      `SELECT count(*)::int AS found, (array_agg(c.id ORDER BY c.id))[1] AS id, (array_agg(c.listing ORDER BY c.id))[1] AS listing,
+              max(c.first_seen_at) AS first_seen_at, c.found_run, max(j.config->>'name') AS search_name,
+              array_agg(c.listing->>'address' ORDER BY c.id) AS addresses
+         FROM deal_candidates c
+         LEFT JOIN deal_search_runs r ON r.id = c.found_run
+         LEFT JOIN deal_searches j ON j.id = r.search_id
+        WHERE c.status = 'new'
+        GROUP BY c.found_run, CASE WHEN c.found_run IS NULL THEN c.id END
+        ORDER BY max(c.first_seen_at) DESC
         LIMIT 15`,
     );
     for (const c of rows) {
+      const runKey = `opportunity_run:${c.found_run}`;
+      // Clearing the group also clears the last one left in it, once the others have been dealt with.
+      if (c.found > 1 || dismissedSet.has(runKey)) {
+        const href = `#/deal-inbox?run=${encodeURIComponent(c.found_run)}`;
+        const named = c.addresses.filter(Boolean).slice(0, 3);
+        rawItems.push(makeItem('opportunity_new', {
+          id: runKey,
+          title: `${c.found} ${c.found === 1 ? 'property' : 'properties'} found`,
+          subtitle: c.search_name || 'Deal search',
+          detail: named.join(' · ') + (c.found > named.length && named.length ? ` and ${c.found - named.length} more` : ''),
+          occurred_at: toIso(c.first_seen_at, now.toISOString()),
+          due_on: null,
+          href,
+          record_type: 'deal_search_run',
+          record_id: c.found_run,
+          entity_id: null,
+          can_write: isOwner && !access?.automation,
+          meta: { count: c.found },
+          actions: [{ id: 'open', label: 'Review', kind: 'navigate', href, variant: 'primary' }],
+        }));
+        continue;
+      }
       const l = c.listing || {};
       const title = l.address || l.title || 'New property opportunity';
-      const price = l.price ? `£${Number(l.price).toLocaleString('en-GB')}` : null;
+      const price = l.askingPrice ? `£${Number(l.askingPrice).toLocaleString('en-GB')}` : null;
       const href = `#/deal-inbox/${encodeURIComponent(c.id)}`;
       rawItems.push(makeItem('opportunity_new', {
         id: `opportunity_new:${c.id}`,
         title,
         subtitle: [price, l.postcode, l.beds ? `${l.beds} bed` : null].filter(Boolean).join(' · ') || 'New opportunity',
-        detail: l.source || '',
+        detail: l.website || '',
         occurred_at: toIso(c.first_seen_at, now.toISOString()),
         due_on: null,
         href,
