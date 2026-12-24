@@ -261,6 +261,17 @@ function sentAllowed(settings, body, own, tracked) {
     && (account.importAll || tracked || [...recipients,...addressesIn(body.cc)].every(a=>own.includes(a) || ruleFor(settings,a)));
 }
 
+/**
+ * Mail one of the owner's accounts sent to another, read from the inbox it arrived in. It counts as
+ * received there. Without a mailbox to say which side this copy is, it stays sent mail.
+ */
+function arrivedFromOwn(settings, body, from) {
+  const mailbox = lower(body.mailbox);
+  const own = sendingAddresses(settings);
+  return !body.sent_copy && !!mailbox && mailbox !== from && own.includes(from)
+    && addressesIn([body.to, body.cc, body.deliveredTo]).some((a) => a !== from && own.includes(a));
+}
+
 async function duplicateEmail(db,id,box) {
   return (await db.query("SELECT id FROM emails WHERE message_id=$1 AND lower(coalesce(mailbox,''))=lower(coalesce($2,''))",[id,box])).rows[0];
 }
@@ -279,7 +290,7 @@ export async function ingestEmail(db, body, { storage, actor = 'automation', not
   const messageId = clip(String(body.message_id || '').trim(), 500);
   if (!messageId) throw badRequest('message_id is required');
   const own = await ownAddresses(db);
-  const outgoing = sendingAddresses(settings).includes(from);
+  const outgoing = sendingAddresses(settings).includes(from) && !arrivedFromOwn(settings, body, from);
   const to = addressesIn(body.to);
   const cc = addressesIn(body.cc);
   const mailbox = typeof body.mailbox === 'string' ? body.mailbox.trim() || null : null;
@@ -483,9 +494,9 @@ export async function ingestN8nEmail(db, body, { storage, actor = 'n8n', notify 
   const mailbox = typeof body.mailbox === 'string' ? body.mailbox.trim() || null : null;
   const ref = clip(body.thread_ref || body.threadRef || body.threadId,500)?.trim() || null;
   if (mailbox?.length > 200 || body.spam === true || body.trash === true || (Array.isArray(body.labelIds) && body.labelIds.some(l=>['SPAM','TRASH'].includes(l)))) {
-    return {ignored:true,relevant:false};
+    return {ignored:true,relevant:false,reason:'Spam, deleted mail or an invalid mailbox.'};
   }
-  if ((await removedAmong(db, 'email', [messageId])).size) return {ignored:true,relevant:false};
+  if ((await removedAmong(db, 'email', [messageId])).size) return {ignored:true,relevant:false,reason:'This email was removed in NectarOS.'};
   const dup = await duplicateEmail(db,messageId,mailbox);
   if (dup) return { duplicate: true, id: dup.id, relevant: true };
   const settings = await emailSettings(db);
@@ -494,9 +505,11 @@ export async function ingestN8nEmail(db, body, { storage, actor = 'n8n', notify 
   const matchedBy = tracked ? ['conversation'] : [];
   let matchedType = null;
   let propertyId = tracked?.property || null;
-  if (body.sent_copy || sendingAddresses(settings).includes(from)) {
+  if (body.sent_copy || (sendingAddresses(settings).includes(from) && !arrivedFromOwn(settings, { ...body, mailbox }, from))) {
     if (!body.sent_copy || !sentAllowed(settings,{...body,from,thread_ref:threadRef},await ownAddresses(db),tracked)) {
-      return { ignored:true, relevant:false };
+      return { ignored:true, relevant:false, reason: body.sent_copy
+        ? 'Sent mail is only imported for an account with Track sent mail on, to people outside your own accounts.'
+        : 'Sent from this same email account, so it is not incoming mail.' };
     }
     matchedBy.push('sent');
   }

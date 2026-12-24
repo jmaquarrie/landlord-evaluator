@@ -381,7 +381,7 @@ Payload accepted by `POST /api/email/n8n-ingest`:
   ]
 }
 ```
-NectarOS checks each message against your properties (postcode, address, name), active tenants, letting agents, and `settings.email.domains` / `settings.email.contacts` (including wildcard domains like `*.agent.co.uk`), then AI if `aiTriage` is on. Unmatched personal mail returns `{ "ignored": true, "relevant": false }` without storing anything.
+NectarOS checks each message against your properties (postcode, address, name), active tenants, letting agents, and `settings.email.domains` / `settings.email.contacts` (including wildcard domains like `*.agent.co.uk`), then AI if `aiTriage` is on. Unmatched personal mail returns `{ "ignored": true, "relevant": false, "reason": "..." }` without storing anything. When nothing passes, n8n stops after **Only matches with their files**: open the output of **Check relevance** to read the reason. Mail from one of your own accounts to another counts as received in the inbox it arrived in. An account's own sent mail is only read by the Sent workflow.
 
 ## 18. Common n8n ↔ Hermes API / Webhook framework
 

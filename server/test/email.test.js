@@ -444,6 +444,21 @@ describe('email accounts and AI triage',()=>{
     expect((await ingest('acc-4',{...sentCopy,checkOnly:true})).body.ignored).toBe(true);
     expect((await ingest('acc-5',{...sentCopy,from:'lettings@owner.test',mailbox:'lettings@owner.test',checkOnly:true})).body.matched_by).toContain('sent');
   });
+  it('receives mail one of my accounts sent to another, and still skips what an account sent itself',async()=>{
+    await call('PUT','/api/config/settings/email',{value:{accounts:[
+      {address:'me@owner.test',importAll:true,sent:true},{address:'lettings@owner.test',importAll:true,sent:true},
+    ]}});
+    const mail={from:'me@owner.test',to:'lettings@owner.test',mailbox:'lettings@owner.test',threadRef:'own-1'};
+    expect((await ingest('own-1',{...mail,checkOnly:true})).body).toMatchObject({relevant:true,matched_by:['dedicated_mailbox']});
+    const stored=await ingest('own-1',mail);
+    expect(stored.status).toBe(201);
+    expect((await call('GET','/api/email/'+stored.body.id)).body.email).toMatchObject({direction:'in',status:'new',received_by:'lettings@owner.test'});
+    expect((await ingest('own-1',mail)).body.duplicate).toBe(true);
+    const skipped=async(id,extra)=>(await ingest(id,{...mail,checkOnly:true,...extra})).body;
+    expect(await skipped('own-2',{mailbox:'me@owner.test'})).toMatchObject({ignored:true,reason:expect.stringContaining('same email account')});
+    expect(await skipped('own-3',{mailbox:'me@owner.test',sent_copy:true})).toMatchObject({ignored:true,reason:expect.stringContaining('Track sent mail')});
+    expect((await skipped('own-4',{to:'x@agent.example'})).ignored).toBe(true);
+  });
   it('lets AI decide for mail the rules miss, once per message, and keeps the skipped list for review',async()=>{
     await call('PUT','/api/config/settings/email',{value:{accounts:[{address:'me@owner.test'}],aiTriage:true,triageNotes:'I also run a short-let',
       domains:[{domain:'agent.example',type:'Letting agent'}],ignoreDomains:['spam.test']}});
