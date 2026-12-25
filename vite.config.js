@@ -2,6 +2,7 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { readdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { settingsIndex } from './scripts/settings-index.mjs';
 import { brotliCompressSync, gzipSync, constants as zlib } from 'node:zlib';
 
 // Writes .br and .gz copies of the built text files so the server can send them as they are
@@ -27,8 +28,25 @@ function precompress() {
   };
 }
 
+// `virtual:settings-index`: the wording of every settings page, for the search in the Settings menu.
+function settingsSearch() {
+  const id = '\0virtual:settings-index';
+  let root;
+  return {
+    name: 'nectaros-settings-index',
+    configResolved(config) { root = config.root; },
+    resolveId: (name) => (name === 'virtual:settings-index' ? id : undefined),
+    load(name) {
+      if (name !== id) return undefined;
+      const { entries, files } = settingsIndex(root);
+      files.forEach((file) => this.addWatchFile(file));
+      return `export default ${JSON.stringify(entries)};`;
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), precompress()],
+  plugins: [react(), precompress(), settingsSearch()],
   // Each server test file starts its own database, so a busy machine needs more than the default 5s.
   test: { testTimeout: 20000, hookTimeout: 30000 },
   // `npm run dev` + `npm run server`: set Server address to "same-origin" in Assumptions.

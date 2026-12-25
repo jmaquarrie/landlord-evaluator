@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import { hashQuery } from '../../router.js';
-import { Button, Card, Field, Modal, Notice, Select, Tag, TextArea, TextInput, cx, Heading, Input, Picker, TextBox } from '../../components/ui.jsx';
+import { Button, Card, Field, Modal, Notice, Select, Tag, TextArea, TextInput, cx, Glyph, Heading, Input, Picker, TextBox } from '../../components/ui.jsx';
 import { dayAfter, expandMail } from '../../lib/engagement.js';
 import { useStore } from '../../state/store.jsx';
 import ObjectActions from '../components/ObjectActions.jsx';
@@ -445,7 +445,8 @@ function Composer({ data, agents, defaultAgent, autofillItems, onAutofillSaved, 
                             onMouseDown={(e) => e.preventDefault()}
                             onClick={() => insertToken(t.key)}
                           >
-                            <span className="truncate font-medium text-ink">{t.label}</span>
+                            <Glyph name="add" className="text-muted" />
+                            <span className="min-w-0 flex-1 truncate font-medium text-ink">{t.label}</span>
                             <span className="shrink-0 font-mono text-2xs text-muted">{`{{${t.key}}}`}</span>
                           </button>
                         ))

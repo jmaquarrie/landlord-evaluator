@@ -9,8 +9,8 @@ import { useSession } from '../session.jsx';
 
 const Run = lazy(() => import('../pages/RecipesPage.jsx').then(m => ({default:m.StartRunModal})));
 
-// `children` come first in the menu and `last` after everything else: Delete always goes at the bottom (F-507).
-export default function RecordRecipe({type, record, hideActivity = false, children, last, allowRecipe=true, size}) {
+// Every menu ends Ignore, Activity, Delete (F-514): `children` come first, `ignore` above Activity and `last` at the bottom.
+export default function RecordRecipe({type, record, hideActivity = false, children, ignore, last, allowRecipe=true, size}) {
   const {isOwner, status} = useSession();
   const [open,setOpen]=useState(false);
   const [calling,setCalling]=useState(false);
@@ -31,12 +31,13 @@ export default function RecordRecipe({type, record, hideActivity = false, childr
   return <>
     <ObjectActions size={size}>
       {children}
-      {enabled && !hideActivity && !['contact','company'].includes(type) && <ActivityButton type={type} id={record.id}/>}
       {enabled && allowRecipe && <>
         <Button size="sm" onClick={()=>setOpen(true)}>Attach recipe</Button>
       </>}
       {enabled && (allowRecipe || email) && <Button size="sm" onClick={()=>navigate('/recipes/new?once='+oneShotFor)}>New one-shot</Button>}
       {enabled && email && <Button size="sm" onClick={()=>setCalling(true)}>AI call</Button>}
+      {ignore}
+      {enabled && !hideActivity && !['contact','company'].includes(type) && <ActivityButton type={type} id={record.id}/>}
       {last}
     </ObjectActions>
     {calling && <AiCallModal onClose={()=>setCalling(false)} onPlaced={name=>noticeDialog({title:`Calling ${name}`,message:'The recording and summary show in Calls when the call ends.'})}

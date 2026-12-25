@@ -701,6 +701,7 @@ export async function setIgnoredSender(db, address, ignore, actor) {
  */
 export async function bulkUpdateEmails(db, body, { actor }) {
   const { action } = body || {};
+  if (['archive-drafts', 'restore-drafts'].includes(action)) return bulkDrafts(db, body, actor);
   const whole = body?.conversation === true && ['archive', 'reopen'].includes(action);
   let items = action === 'restore'
     ? (Array.isArray(body.items) ? body.items : []).filter((i) => i && typeof i.id === 'string')
@@ -1166,6 +1167,7 @@ export async function listEmails(db, { status = null, type = null, q = null, lim
   else if (effectiveStatus === 'open') where.push(`e.status IN ('new', 'read') AND NOT ${LATER}`);
   else if (effectiveStatus === 'later') where.push(`e.status IN ('new', 'read') AND ${LATER}`);
   else if (effectiveStatus === 'drafts') where.push("EXISTS (SELECT 1 FROM email_drafts d WHERE d.email_id = e.id AND d.status IN ('draft', 'proposed', 'failed'))");
+  else if (effectiveStatus === 'drafts-archived') where.push("EXISTS (SELECT 1 FROM email_drafts d WHERE d.email_id = e.id AND d.status = 'archived')");
   else if (effectiveStatus && effectiveStatus !== 'all') { params.push(effectiveStatus); where.push(`e.status = $${params.length}`); }
   if (needsAttention === true || needsAttention === 'true' || needsAttention === '1') {
     where.push(`e.needs_attention = true AND NOT e.resolved AND e.status NOT IN ('done', 'ignored')${effectiveStatus === 'later' ? '' : ` AND NOT ${LATER}`}`);
@@ -1202,7 +1204,7 @@ export async function listEmails(db, { status = null, type = null, q = null, lim
             left(e.body_text, 180) AS snippet, left(e.body_text, 4000) AS scan_text, coalesce(p.name, d.data->>'address', dc.listing->>'address') AS property_name,
             (SELECT count(*)::int FROM attachments a WHERE a.email_id = e.id) AS files,
             (SELECT d.status FROM email_drafts d WHERE d.email_id = e.id ORDER BY CASE WHEN d.status IN ('draft', 'proposed', 'failed') THEN 0 ELSE 1 END, d.updated_at DESC LIMIT 1) AS draft_status,
-            (SELECT left(d.body, 140) FROM email_drafts d WHERE d.email_id = e.id AND d.status IN ('draft', 'proposed', 'failed') ORDER BY d.updated_at DESC LIMIT 1) AS draft_snippet
+            (SELECT left(d.body, 140) FROM email_drafts d WHERE d.email_id = e.id AND d.status IN (${effectiveStatus === 'drafts-archived' ? "'archived'" : "'draft', 'proposed', 'failed'"}) ORDER BY d.updated_at DESC LIMIT 1) AS draft_snippet
        FROM emails e LEFT JOIN properties p ON p.id = e.property_id
        LEFT JOIN deals d ON d.id=e.deal_id LEFT JOIN deal_candidates dc ON dc.id=e.candidate_id
       ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
@@ -1770,15 +1772,48 @@ export async function rejectDraft(db, id, { feedback = null } = {}, { actor }) {
   return row;
 }
 
+/** Put a draft away without losing it (F-515). A reply waiting for approval stops waiting. */
+export async function archiveDraft(db, id, { actor }) {
+  return db.transaction(async (tx) => {
+    const d = await getDraft(tx, id);
+    if (!['draft', 'proposed', 'failed'].includes(d.status)) throw badRequest(`This draft is ${d.status}`);
+    if (d.approval_id) await withdrawDraftApproval(tx, d.approval_id, 'Draft archived', actor);
+    const row = (await tx.query("UPDATE email_drafts SET status = 'archived', updated_at = now() WHERE id = $1 RETURNING *", [id])).rows[0];
+    await audit(tx, { actor, action: 'archive', recordType: 'email_drafts', recordId: id, before: { status: d.status }, after: { status: 'archived', email_id: d.email_id } });
+    return row;
+  });
+}
+
+/** Back to Drafts, as a draft to send: an old approval is never brought back with it. */
+export async function restoreDraft(db, id, { actor }) {
+  const d = await getDraft(db, id);
+  if (d.status !== 'archived') throw badRequest(`This draft is ${d.status}`);
+  const row = (await db.query("UPDATE email_drafts SET status = 'draft', approval_id = NULL, updated_at = now() WHERE id = $1 RETURNING *", [id])).rows[0];
+  await audit(db, { actor, action: 'restore', recordType: 'email_drafts', recordId: id, before: { status: 'archived' }, after: { status: 'draft', email_id: d.email_id } });
+  return row;
+}
+
+/** Archive or restore the drafts of several emails, from the Drafts list. The emails stay where they are. */
+async function bulkDrafts(db, body, actor) {
+  const items = [...new Set((body.items || body.ids || []).map((i) => i?.id || i).filter((i) => typeof i === 'string'))];
+  if (!items.length) throw badRequest('Pick at least one email.');
+  if (items.length > MAX_BULK) throw badRequest(`Pick up to ${MAX_BULK} emails at a time.`);
+  const archive = body.action === 'archive-drafts';
+  // Undo names the drafts themselves, so it never brings back one archived earlier.
+  const { rows } = await db.query(`SELECT id, email_id FROM email_drafts WHERE status = ANY($2) AND ${body.items ? 'id' : 'email_id'} = ANY($1)`,
+    [items, archive ? ['draft', 'proposed', 'failed'] : ['archived']]);
+  for (const d of rows) await (archive ? archiveDraft : restoreDraft)(db, d.id, { actor });
+  return { updated: new Set(rows.map((d) => d.email_id)).size, previous: rows.map((d) => ({ id: d.id })) };
+}
+
+const withdrawDraftApproval = (db, approvalId, note, actor) => db.query(
+  "UPDATE approvals SET status = 'withdrawn', decision_note = $3, decided_by = $2, decided_at = now(), updated_at = now() WHERE id = $1 AND status = 'pending'",
+  [approvalId, actor, note]);
+
 export async function discardDraft(db, id, { actor }) {
   const d = await getDraft(db, id);
-  if (!['draft', 'proposed', 'failed'].includes(d.status)) throw badRequest(`This draft is ${d.status}`);
-  if (d.approval_id) {
-    await db.query(
-      "UPDATE approvals SET status = 'withdrawn', decision_note = 'Draft discarded', decided_by = $2, decided_at = now(), updated_at = now() WHERE id = $1 AND status = 'pending'",
-      [d.approval_id, actor],
-    );
-  }
+  if (!['draft', 'proposed', 'failed', 'archived'].includes(d.status)) throw badRequest(`This draft is ${d.status}`);
+  if (d.approval_id) await withdrawDraftApproval(db, d.approval_id, 'Draft discarded', actor);
   await db.query('DELETE FROM email_drafts WHERE id = $1', [id]);
   await audit(db, { actor, action: 'discard-draft', recordType: 'email_drafts', recordId: id, before: { email_id: d.email_id } });
   return { discarded: true, id, email_id: d.email_id };

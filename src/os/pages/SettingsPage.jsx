@@ -6,7 +6,9 @@ import { ChaserSettings } from './AssistantPage.jsx';
 import { Button, Card, Modal, Notice, Select, Tag, TextInput, Toggle, cx, FoldingCards, Chip, IconButton, TextButton, DataTable, Input, Picker, Glyph, StarButton } from '../../components/ui.jsx';
 import { SETTINGS_GROUPS, settingsSection } from '../../lib/settingsMenu.js';
 import { useStore } from '../../state/store.jsx';
-import { navigate } from '../../router.js';
+import { hashQuery, navigate } from '../../router.js';
+import { clearFound, showFound } from '../../lib/settingsSearch.js';
+import { FIND_AGAIN, SettingsResults, useSettingsSearch } from '../components/SettingsSearch.jsx';
 import { api, useLoad } from '../api.js';
 import { useAppUrls } from '../appUrls.js';
 import { confirmDialog, promptDialog } from '../ConfirmDialog.jsx';
@@ -51,6 +53,16 @@ const MEMBER_SECTIONS = ['account', 'appearance', 'notifications'];
 export default function SettingsPage({ section = 'server' }) {
   const session = useSession();
   const active = settingsSection(section);
+  const search = useSettingsSearch();
+  const page = useRef(null);
+  useEffect(() => {
+    let stop;
+    const show = () => { stop?.(); stop = null; const wanted = hashQuery(); if (wanted.find) stop = showFound(page.current, wanted); else clearFound(); };
+    show();
+    window.addEventListener('hashchange', show);
+    window.addEventListener(FIND_AGAIN, show);
+    return () => { stop?.(); clearFound(); window.removeEventListener('hashchange', show); window.removeEventListener(FIND_AGAIN, show); };
+  }, []);
   return (
     <>
       <PageHeader title="Settings" switcher={false} />
@@ -62,6 +74,12 @@ export default function SettingsPage({ section = 'server' }) {
             {SETTINGS_GROUPS.map((g) => <optgroup key={g.label} label={g.label}>{g.items.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}</optgroup>)}
           </Picker>
         </div>
+        <div className="space-y-2 lg:hidden">
+          {search.box}
+          {search.results && <Card><SettingsResults results={search.results} query={search.query} active={active} onPick={() => search.setQuery('')} /></Card>}
+        </div>
+        {/* Outside the Suspense, which takes its own contents away while a page loads. */}
+        <div ref={page}>
         <Suspense fallback={<Loading />}>
         <div className="min-w-0 space-y-3 sm:space-y-4">
           {active === 'server' ? <><ServerSection />{session.status === 'ready' && session.isOwner && <><ImportSection /><OnsRentsImport /></>}</> : active === 'appearance' ? <AppearanceSettings>{session.status === 'ready' && <MobileBottomNavSettingsCard />}</AppearanceSettings> : session.status !== 'ready' ? <ConnectPanel /> : (
@@ -93,6 +111,7 @@ export default function SettingsPage({ section = 'server' }) {
           )}
         </div>
         </Suspense>
+        </div>
       </div>
     </>
   );

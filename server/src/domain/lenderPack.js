@@ -11,9 +11,12 @@ import { packCsv, packPdf } from './lenderPdf.js';
 import { addMonths, latestSettings } from './settings.js';
 import { liveOn } from './tenancies.js';
 import { zip } from './zip.js';
+import { coverage, isPeriod, periodChoices, periodName, wantedMonths } from '../../../src/lib/packPeriods.js';
 
 const MAX_BYTES = 300 * 1024 * 1024;
 const TAG = 'pack:';
+const PERIOD = 'period:';
+const periodsOf = (f, kind) => (f.tags || []).filter((t) => t.startsWith(PERIOD)).map((t) => t.slice(PERIOD.length)).filter((p) => isPeriod(kind, p)).sort();
 const num = (v) => Number(v) || 0;
 const ukDate = (iso) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 const isCompany = (kind) => ['ltd_company', 'llp'].includes(kind);
@@ -27,7 +30,7 @@ const at = (path, id, tab) => `#/${path}/${encodeURIComponent(id)}${tab ? `/${ta
 const ONE_THING = ['loan', 'tenancy', 'insurance', 'certificate'];
 
 /** Which files answer one request: chosen by the owner, then named for it, then the newest on its own record. */
-export function pickFiles(item, own, loose) {
+export function pickFiles(item, own, loose, wanted = []) {
   const marks = (f) => (f.tags || []).filter((t) => t.startsWith(TAG));
   const chosen = [...own, ...loose].filter((f) => marks(f).includes(TAG + item.key));
   const free = (f) => !marks(f).length;
@@ -36,6 +39,12 @@ export function pickFiles(item, own, loose) {
   const count = Math.max(1, num(item.count));
   const found = [...chosen.map((f) => ({ ...f, how: 'chosen' })), ...named.map((f) => ({ ...f, how: 'name' }))];
   if (!found.length && ONE_THING.includes(item.place)) found.push(...filed.map((f) => ({ ...f, how: 'record' })));
+  // One statement can cover several months, or it can take many files, so a count of files says nothing:
+  // keep what was chosen and what covers a month that is needed, then a few with no month yet.
+  if (item.period) {
+    const useful = found.filter((f) => f.how === 'chosen' || periodsOf(f, item.period).some((p) => item.period === 'tax_year' || wanted.includes(p)));
+    return [...useful, ...found.filter((f) => !useful.includes(f) && !periodsOf(f, item.period).length).slice(0, Math.max(0, count - useful.length))];
+  }
   return found.slice(0, Math.max(count, chosen.length));
 }
 
@@ -151,19 +160,22 @@ export async function buildPack(db, { entityId, propertyId = null, on = today() 
   const sheet = figures.entities[0];
   if (!sheet) throw badRequest('This owner is archived.');
   const filesOn = (places) => d.files.filter((f) => places.some(([type, id]) => f.record_type === type && f.record_id === id));
-  const show = (f) => ({ id: f.id, filename: f.filename, size: f.size, added: f.created_at, how: f.how, googleOnly: googleOnly(f) });
+  const show = (item) => (f) => ({ ...(item.period ? { periods: periodsOf(f, item.period) } : {}), id: f.id, filename: f.filename, size: f.size, added: f.created_at, how: f.how, googleOnly: googleOnly(f) });
   const documents = requests(d, property ? [property] : d.properties, on).map(({ item, who, note, href, own, loose, problem }) => {
     const mine = filesOn(own);
     const others = filesOn(loose);
-    const files = pickFiles(item, mine, others);
     const need = Math.max(1, num(item.count));
-    const old = num(item.months) ? files.filter((f) => new Date(f.created_at) < new Date(`${addMonths(on, -num(item.months))}T00:00:00Z`)) : [];
+    const wanted = item.period === 'month' ? wantedMonths(need, on) : [];
+    const files = pickFiles(item, mine, others, wanted);
+    const got = coverage({ period: item.period, need, wanted }, files.map(show(item)));
+    const old = num(item.months) && item.period !== 'month' ? files.filter((f) => new Date(f.created_at) < new Date(`${addMonths(on, -num(item.months))}T00:00:00Z`)) : [];
     const [type, id] = own[0] || loose[0];
     return {
       key: `${item.key}:${type}:${id}${own.length ? '' : ':any'}`, item: item.key, label: item.label, who, note: note || null, href, need,
-      files: files.map(show), others: [...mine, ...others].filter((f) => !files.some((x) => x.id === f.id)).map(show),
+      ...(item.period ? { period: item.period, wanted, choices: periodChoices(item.period, on) } : {}),
+      files: files.map(show(item)), others: [...mine, ...others].filter((f) => !files.some((x) => x.id === f.id)).map(show(item)),
       upload: { type, id, tag: TAG + item.key },
-      missing: Math.max(0, need - files.length),
+      missing: Math.max(0, need - got.have),
       problem: problem || (old.length ? `Added more than ${item.months} months ago: check it is recent enough` : null),
     };
   });
@@ -178,10 +190,11 @@ export async function buildPack(db, { entityId, propertyId = null, on = today() 
 
 /** Plain words for every document still to find: used by the gap list and by Ask. */
 export const documentGaps = (pack, sent = null) => pack.documents.flatMap((x) => {
-  const have = x.files.filter((f) => !f.googleOnly && (!sent || sent.has(f.id))).length;
+  const { have, missing } = coverage(x, x.files.filter((f) => !f.googleOnly && (!sent || sent.has(f.id))));
+  const wants = missing.length ? `, needs ${missing.map(periodName).reverse().join(', ')}` : x.period === 'tax_year' ? ' tax years' : '';
   const name = `${x.label}${x.note ? ` (${x.note})` : ''}`;
   const lines = [];
-  if (have < x.need) lines.push({ who: x.who, text: x.need > 1 ? `${name}: ${have} of ${x.need}` : `${name}: missing`, href: x.href });
+  if (have < x.need) lines.push({ who: x.who, text: x.need > 1 ? `${name}: ${have} of ${x.need}${wants}` : `${name}: missing`, href: x.href });
   if (have && x.problem) lines.push({ who: x.who, text: `${name}: ${x.problem.charAt(0).toLowerCase()}${x.problem.slice(1)}`, href: x.href });
   return lines;
 });
@@ -216,7 +229,8 @@ export async function downloadPack(db, storage, { entityId, propertyId = null, o
     const row = (await db.query('SELECT * FROM attachments WHERE id = $1', [f.id])).rows[0];
     let data;
     try { data = await readFile(await storage.localFile(row)); } catch { failed.push(f.filename); continue; }
-    const base = `Documents/${safe(f.x.who)}/${safe(f.x.label)} - ${safe(f.filename)}`;
+    const covers = f.periods?.length ? ` ${f.periods.map((p) => periodName(p).replace('/', '-')).join(', ')}` : '';
+    const base = `Documents/${safe(f.x.who)}/${safe(f.x.label + covers)} - ${safe(f.filename)}`;
     let name = base;
     for (let n = 2; names.has(name.toLowerCase()); n++) name = base.replace(/(\.[^./]+)?$/, ` (${n})$1`);
     names.add(name.toLowerCase());
@@ -236,14 +250,20 @@ export async function downloadPack(db, storage, { entityId, propertyId = null, o
   return { data, name: `Lender pack - ${safe(pack.entity.name)} - ${on}.zip` };
 }
 
-/** Remember that a file answers a request (or no longer does), as a tag on the file. */
-export async function markFile(db, { entityId, propertyId = null, key, fileId, remove = false, actor }) {
+/**
+ * Remember that a file answers a request (or no longer does), as a tag on the file. `periods` are the
+ * months or tax years it covers, and replace the ones it had.
+ */
+export async function markFile(db, { entityId, propertyId = null, key, fileId, remove = false, periods = null, actor }) {
   const pack = await buildPack(db, { entityId, propertyId });
   const x = pack.documents.find((d) => d.key === key);
-  const from = remove ? x?.files : x?.others;
+  if (periods && (!x?.period || remove)) throw badRequest('This document is not kept by month or tax year.');
+  if (periods?.some((p) => !isPeriod(x.period, p))) throw badRequest(x.period === 'month' ? 'Choose months, such as 2026-11.' : 'Choose tax years, such as 2026/27.');
+  const from = periods ? [...x.files, ...x.others] : remove ? x?.files : x?.others;
   if (!from?.some((f) => f.id === fileId)) throw notFound('That file was not found here.');
   const before = (await db.query('SELECT id, record_type, record_id, tags FROM attachments WHERE id = $1', [fileId])).rows[0];
-  const tags = remove ? before.tags.filter((t) => t !== x.upload.tag) : [...before.tags, x.upload.tag];
+  const kept = periods ? before.tags.filter((t) => !t.startsWith(PERIOD) || !isPeriod(x.period, t.slice(PERIOD.length))) : before.tags;
+  const tags = remove ? kept.filter((t) => t !== x.upload.tag) : [...new Set([...kept, x.upload.tag, ...(periods || []).map((p) => PERIOD + p)])];
   await db.query('UPDATE attachments SET tags = $2 WHERE id = $1', [fileId, tags]);
   await audit(db, { actor, action: 'update', recordType: 'attachment', recordId: fileId, before, after: { ...before, tags } });
   return { id: fileId, tags };

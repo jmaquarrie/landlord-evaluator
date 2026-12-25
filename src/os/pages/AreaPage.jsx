@@ -11,7 +11,42 @@ const BAND_TONE = { A: 'success', B: 'success', C: 'success', D: 'warning', E: '
 const gbp = (n) => `£${Math.round(Number(n)).toLocaleString('en-GB')}`;
 const monthName = (iso) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB', { month: 'short', year: 'numeric', timeZone: 'UTC' });
 
-export function AreaReport({ data, onUseEpc, canWrite = false }) {
+const bedsName = (b) => (b === 'all' ? 'All homes' : b === '0' ? 'Studio' : `${b} bed`);
+
+/** ONS rents for one council. The size that matters is large; the others are there to compare. `missing` says why there is none. */
+function LocalRents({ rents, district, missing, beds }) {
+  const own = rents?.beds;
+  const others = (rents?.byBeds || []).filter((r) => r !== own && r.bedrooms !== own?.bedrooms);
+  const upload = <a className="text-brand underline" href="#/settings/server">Settings › Import</a>;
+  return (
+    <Card title="Local rents" subtitle={district ? `ONS private rents · ${district}` : 'ONS private rents'}>
+      {!rents ? (
+        <p className="text-sm text-muted">{missing === 'postcode' ? 'Add the postcode to see local rents.'
+          : missing === 'location' ? 'The council for this postcode could not be looked up. Try again later.'
+            : <>No ONS rents for {missing === 'area' && district ? district : 'this area'} yet. Upload the ONS “Price index of private rents” file in {upload}.</>}</p>
+      ) : (
+        <div className="space-y-3">
+          {own && <div>
+            <div className="text-xs text-muted">{bedsName(own.bedrooms)} · {monthName(own.month)}</div>
+            <div className="font-display text-2xl font-semibold">{gbp(own.rent)} <span className="text-sm font-normal text-muted">a month</span></div>
+          </div>}
+          {missing === 'beds' && <p className="text-sm text-muted">Add the number of bedrooms under Property details to see the rent for this size.</p>}
+          {missing === 'size' && <p className="text-sm text-muted">The ONS file has no figure for {beds} bedroom{beds === 1 ? '' : 's'} here.</p>}
+          {others.length > 0 && <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
+            {others.map((r) => (
+              <div key={r.bedrooms}>
+                <div className="text-xs text-muted">{bedsName(r.bedrooms)}</div>
+                <div className="text-muted">{gbp(r.rent)}</div>
+              </div>
+            ))}
+          </div>}
+        </div>
+      )}
+    </Card>
+  );
+}
+
+export function AreaReport({ data, onUseEpc, canWrite = false, ownRents = false }) {
   const [all, setAll] = useState(false);
   const epc = data.epc;
   const certs = epc?.certificates || [];
@@ -75,21 +110,7 @@ export function AreaReport({ data, onUseEpc, canWrite = false }) {
         </Card>
       </div>
 
-      <Card title="Local rents" subtitle={data.location?.district ? `ONS private rents · ${data.location.district}` : 'ONS private rents'}>
-        {!data.rents ? (
-          <p className="text-sm text-muted">No ONS rents for this area yet. Import the ONS "Price index of private rents" file in <a className="underline" href="#/settings/server">Settings › Import</a>.</p>
-        ) : (
-          <div className="flex flex-wrap gap-6 text-sm">
-            {data.rents.byBeds.map((r) => (
-              <div key={r.bedrooms} className={data.rents.beds?.bedrooms === r.bedrooms ? 'font-semibold' : ''}>
-                <div className="text-xs text-muted">{r.bedrooms === 'all' ? 'All homes' : r.bedrooms === '0' ? 'Studio' : `${r.bedrooms} bed`}</div>
-                <div className="font-display text-xl">{gbp(r.rent)}</div>
-                <div className="text-xs text-muted">{monthName(r.month)}</div>
-              </div>
-            ))}
-          </div>
-        )}
-      </Card>
+      {!ownRents && <LocalRents rents={data.rents} district={data.location?.district} />}
     </div>
   );
 }
@@ -100,6 +121,7 @@ export function PropertyArea({ p, canWrite, reload }) {
   const [error, setError] = useState(null);
   const [note, setNote] = useState(null);
   const data = p.area_data;
+  const rents = useLoad(() => api.get(`/api/properties/${p.id}/local-rents`), `local-rents:${p.id}:${p.beds}:${p.postcode}`);
   const lookUp = async () => {
     setBusy(true);
     setError(null);
@@ -118,7 +140,9 @@ export function PropertyArea({ p, canWrite, reload }) {
       {!p.postcode && <Notice>Add the postcode on the Overview tab first.</Notice>}
       <ErrorNotice error={error} />
       {note && <Notice tone="success">{note}</Notice>}
-      {data && <AreaReport data={data} onUseEpc={useEpc} canWrite={canWrite} />}
+      <ErrorNotice error={rents.error} onRetry={rents.reload} />
+      {rents.data && <LocalRents {...rents.data} />}
+      {data && <AreaReport data={data} onUseEpc={useEpc} canWrite={canWrite} ownRents />}
     </div>
   );
 }

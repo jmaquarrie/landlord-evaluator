@@ -1,7 +1,7 @@
 // One value of a task, shown as text that turns into its control when clicked (F-336).
 import { useEffect, useRef, useState } from 'react';
 import { Glyph, Input, Picker, cx } from '../../components/ui.jsx';
-import { assigneePatch, datePatch, priorities, statusOf, statusPatch, states, statusTone } from '../../lib/taskWorkspace.js';
+import { assigneePatch, assigneeTop, assigneeValue, datePatch, priorities, statusOf, statusPatch, states, statusTone } from '../../lib/taskWorkspace.js';
 import { useSession } from '../session.jsx';
 
 const NAMES = { status: 'Status', assignee: 'Assignee', priority: 'Priority', due_on: 'Due date', start_on: 'Start date' };
@@ -69,8 +69,7 @@ export default function TaskField({ field, task, people, canWrite, onSave, class
       onChange={(e) => setDate(e.target.value)} onBlur={done}
       onKeyDown={(e) => { if (e.key === 'Enter') done(); if (e.key === 'Escape') { e.stopPropagation(); setEditing(false); } }} />;
   }
-  const mine = me?.user?.id && task.data?.ownerUserId === me.user.id;
-  const value = field === 'status' ? statusOf(task) : field === 'priority' ? task.priority || 'normal' : task.owner_contact_id || (mine ? 'me' : '');
+  const value = field === 'status' ? statusOf(task) : field === 'priority' ? task.priority || 'normal' : assigneeValue(task, me?.user);
   const pick = (next) => {
     if (next === value) return setEditing(false);
     save(field === 'status' ? statusPatch(task, next) : field === 'priority' ? { priority: next } : assigneePatch(task, next, me.user));
@@ -80,9 +79,8 @@ export default function TaskField({ field, task, people, canWrite, onSave, class
       onChange={(e) => pick(e.target.value)} onBlur={() => setEditing(false)}
       onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setEditing(false); } }}>
       {field === 'assignee' ? <>
-        <option value="">Unassigned</option>
-        {me?.user?.id && <option value="me">Me</option>}
-        {[...(people || [])].map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+        {assigneeTop(me?.user).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+        {[...(people || [])].filter(([id]) => id !== me?.user?.contact_id).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
       </> : Object.entries(field === 'status' ? states : priorities).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
     </Picker>
   );

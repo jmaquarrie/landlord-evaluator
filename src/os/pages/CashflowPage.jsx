@@ -2,7 +2,7 @@
 // Server: server/src/domain/cashflow.js. Defaults for the stress test: Settings > Rules > cashflow.
 import { useState } from 'react';
 import { CartesianGrid, Legend, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { Button, Card, Notice, Tag, cx, DataTable, Input } from '../../components/ui.jsx';
+import { Button, Card, CornerDone, Notice, Tag, cx, DataTable, Input } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { EntityDot, ErrorNotice, Loading } from '../components.jsx';
 import { useSession } from '../session.jsx';
@@ -74,7 +74,7 @@ export function Cashflow({ filter }) {
         )}
       </Card>
       {data.loading && !data.data ? <Loading /> : data.error ? <ErrorNotice error={data.error} onRetry={data.reload} /> : (
-        data.data.map((f) => <EntityForecast key={f.entity_id} f={f} onCash={data.reload} />)
+        <CornerDone>{data.data.map((f) => <EntityForecast key={f.entity_id} f={f} onCash={data.reload} />)}</CornerDone>
       )}
       <p className="text-xs text-muted">Before tax. Rent from tenancies, costs from Settings, mortgages from loans.</p>
     </div>

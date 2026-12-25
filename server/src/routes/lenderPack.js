@@ -2,6 +2,7 @@
 // gathers ID, tax papers and bank statements. Members keep the figures: /api/reports/lender-pack.
 //   GET  /api/lender-pack?entity_id=&property_id=&at=                              the checklist
 //   POST /api/lender-pack/files { entity_id, property_id?, key, file_id, remove? }  use a file for a request
+//   POST /api/lender-pack/files { ..., periods: ['2026-11'] or ['2026/27'] }        the months or tax years it covers
 //   POST /api/lender-pack/download { entity_id, property_id?, at?, files: [id] }    one zip
 // Nothing is sent to anyone: the owner downloads it and sends it.
 import { requireOwner } from '../domain/access.js';
@@ -27,7 +28,8 @@ export default async function lenderPackRoutes(app, { db, storage }) {
   });
   app.post('/api/lender-pack/files', async (req) => {
     requireOwner(accessOf(req));
-    return markFile(db, { ...scope(req.body), key: String(req.body.key || ''), fileId: String(req.body.file_id || ''), remove: req.body.remove === true, actor: actorOf(req) });
+    if (req.body?.periods !== undefined && !Array.isArray(req.body.periods)) throw badRequest('periods must be a list');
+    return markFile(db, { ...scope(req.body), key: String(req.body.key || ''), fileId: String(req.body.file_id || ''), remove: req.body.remove === true, periods: req.body.periods?.map(String).slice(0, 40) || null, actor: actorOf(req) });
   });
   app.post('/api/lender-pack/download', async (req, reply) => {
     requireOwner(accessOf(req));

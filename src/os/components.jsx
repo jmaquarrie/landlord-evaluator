@@ -1,10 +1,11 @@
 import { menuOrder } from '../lib/menuOrder.js';
+import { menuIcon } from '../lib/menuIcons.js';
 import { dayMonth } from './format.js';
 import ObjectActions from './components/ObjectActions.jsx';
 // Building blocks shared by the NectarOS screens.
 import { createPortal } from 'react-dom';
 import { Suspense, createContext, lazy, useContext, useEffect, useRef, useState } from 'react';
-import { Button, Card, CardCorner, cx, EmptyState, Info, Notice, Select, Spinner, Tag, TextInput, Toggle, Chip, IconButton, TextButton, Heading, Buttons, DataTable, Input, Glyph, useSaidAbove } from '../components/ui.jsx';
+import { Button, Card, CardCorner, CardLink, cx, EmptyState, Info, Notice, Select, Spinner, Tag, TextInput, Toggle, Chip, IconButton, TextButton, Heading, Buttons, DataTable, Input, Glyph, useSaidAbove } from '../components/ui.jsx';
 // Drive picker loads only when opened, keeping it out of the first page load.
 const DriveFiles = lazy(() => import('./DriveFiles.jsx'));
 import { useStore } from '../state/store.jsx';
@@ -113,8 +114,8 @@ export function Loading() {
 /** Header row for a Card that holds a full-width table (Card padded={false}). */
 export function TableHeader({ title, subtitle, info, actions }) {
   const said = useSaidAbove(title);
-  const corner = useContext(CardCorner);
-  if (said && !subtitle && !info && !actions && !corner) return null;
+  const [link, corner] = [useContext(CardLink), useContext(CardCorner)];
+  if (said && !subtitle && !info && !actions && !corner && !link) return null;
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 sm:px-3.5">
       <div className="min-w-0">
@@ -124,7 +125,7 @@ export function TableHeader({ title, subtitle, info, actions }) {
         </div>
         {subtitle && <p className="text-2xs text-muted">{subtitle}</p>}
       </div>
-      {actions && <div className="ml-auto flex flex-wrap items-center gap-1.5"><Buttons size="sm">{actions}</Buttons></div>}
+      {(actions || link) && <div className="ml-auto flex flex-wrap items-center gap-1.5">{link}<Buttons size="sm">{actions}</Buttons></div>}
       {corner && <div className="-mr-1.5 flex shrink-0 items-center">{corner}</div>}
     </div>
   );
@@ -508,7 +509,7 @@ export function SectionEmpty({ title, body, action }) {
 }
 
 /**
- * Right-click menu. items: [{ label, onClick, danger?, disabled?, hint? } | 'divider'].
+ * Right-click menu. items: [{ label, onClick, danger?, disabled?, hint?, icon? } | 'divider'].
  * Open with openAt(event) from onContextMenu; closes on click elsewhere, Escape or scroll.
  */
 export function useContextMenu() {
@@ -547,6 +548,7 @@ function MenuItems({ items, onPick }) {
   return menuOrder(items).map((it, i) => (it === 'divider' ? <hr key={`d${i}`} className="border-line" /> : (
     <button key={it.label} type="button" role="menuitem" disabled={it.disabled} aria-current={it.selected || undefined}
       onClick={() => { onPick?.(); it.onClick(); }} className={it.danger ? 'text-rose-700' : undefined}>
+      <Glyph name={it.icon || menuIcon(it.label)} className={it.danger ? undefined : 'text-muted'} />
       <span className="min-w-0 flex-1">{it.label}</span>
       {it.hint && <span className="text-xs font-normal text-muted">{it.hint}</span>}
       {it.selected && <Glyph name="check" className="text-brand" />}

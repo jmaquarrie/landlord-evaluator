@@ -928,21 +928,23 @@ function CalendarView({ initialId = null }) {
                   key={v.id}
                   className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm first:pt-0 last:pb-0"
                 >
-                  <div className="flex min-w-0 flex-wrap items-center gap-2">
-                    <span className="min-w-0">
-                      {v.project && <span className="block truncate text-xs text-muted">{v.project}</span>}
-                      <TextButton onClick={() => openEntry(v)} className="text-left">{v.title}</TextButton>
-                    </span>
-                    <Tag tone={isEvent ? 'info' : 'accent'}>{v.category === 'Tasks' ? 'Task' : isEvent ? 'Event' : 'Viewing'}</Tag>
-                    {ownerName(v.entity_id) && <Tag tone="neutral">{ownerName(v.entity_id)}</Tag>}
-                  </div>
-                  <div className="flex items-center gap-2 text-xs text-muted">
-                    <span>
+                  <div className="flex min-w-0 items-center gap-3">
+                    <span className="w-24 shrink-0 text-xs tabular-nums text-muted">
                       {new Date(v.scheduled_for).toLocaleString('en-GB', {
                         day: 'numeric', month:'short',timeZone:'Europe/London',
                         ...(v.category==='Tasks' || v.all_day ? {}:{hour:'2-digit',minute:'2-digit'}),
                       })}
                     </span>
+                    <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                    <span className="min-w-0">
+                      {v.project && <span className="block truncate text-xs text-muted">{v.project}</span>}
+                      <TextButton onClick={() => openEntry(v)} className="text-left">{v.title}</TextButton>
+                    </span>
+                    {ownerName(v.entity_id) && <Tag tone="neutral">{ownerName(v.entity_id)}</Tag>}
+                    </div>
+                  </div>
+                  <div className="ml-auto flex items-center gap-1.5">
+                    <Tag tone={isEvent ? 'info' : 'accent'}>{v.category === 'Tasks' ? 'Task' : isEvent ? 'Event' : 'Viewing'}</Tag>
                     <Tag tone={STATUS_TONE[v.status] || 'neutral'}>{v.status}</Tag>
                   </div>
                 </div>

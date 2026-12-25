@@ -1,11 +1,12 @@
 // Finance > Borrowing > Lender pack: what a lender or broker asks for, what is found,
 // what is missing, and one download. Server: server/src/domain/lenderPack.js. Nothing is sent from here.
 import { useRef, useState } from 'react';
-import { Button, Card, DataTable, Input, Notice, Picker, Select, Stat, Tag, TextButton } from '../../components/ui.jsx';
+import { Button, Card, Chip, DataTable, Input, Notice, Picker, Select, Stat, Tag, TextButton } from '../../components/ui.jsx';
 import { hashQuery, navigate } from '../../router.js';
 import { api, openAttachment, saveFile, useLoad } from '../api.js';
 import { ErrorNotice, Loading, PageHeader, RequireServer, TableHeader } from '../components.jsx';
 import { useSession } from '../session.jsx';
+import { coverage, periodName } from '../../lib/packPeriods.js';
 
 const ukDate = (iso) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 const address = (entity, property) => `/lender-pack?${new URLSearchParams({ entity, ...(property ? { property } : {}) })}`;
@@ -61,7 +62,7 @@ function Checklist({ entity, property, picker }) {
   };
   const sending = (f) => !f.googleOnly && !left.has(f.id);
   const files = [...new Set(pack.documents.flatMap((d) => d.files.filter(sending).map((f) => f.id)))];
-  const ready = pack.documents.filter((d) => d.files.filter(sending).length >= d.need && !d.problem).length;
+  const ready = pack.documents.filter((d) => coverage(d, d.files.filter(sending)).have >= d.need && !d.problem).length;
   const must = pack.gaps.filter((g) => g.must).length;
   const download = () => run('download', async () => {
     setSaved(false);
@@ -70,6 +71,10 @@ function Checklist({ entity, property, picker }) {
   });
   const mark = (d, id, remove) => run(d.key, async () => {
     await api.post('/api/lender-pack/files', { ...query, key: d.key, file_id: id, remove });
+    await r.reload();
+  });
+  const cover = (d, id, periods) => run(d.key, async () => {
+    await api.post('/api/lender-pack/files', { ...query, key: d.key, file_id: id, periods });
     await r.reload();
   });
   const upload = (d, list) => run(d.key, async () => {
@@ -122,7 +127,7 @@ function Checklist({ entity, property, picker }) {
         <Card key={who} padded={false}>
           <TableHeader title={who} />
           <ul className="divide-y divide-line/80 border-t border-line">
-            {docs.map((d) => <Request key={d.key} d={d} busy={busy === d.key} sending={sending} onTick={tick} onMark={mark} onUpload={upload} onError={setError} />)}
+            {docs.map((d) => <Request key={d.key} d={d} busy={busy === d.key} sending={sending} onTick={tick} onMark={mark} onCover={cover} onUpload={upload} onError={setError} />)}
           </ul>
         </Card>
       ))}
@@ -131,15 +136,17 @@ function Checklist({ entity, property, picker }) {
   );
 }
 
-function Request({ d, busy, sending, onTick, onMark, onUpload, onError }) {
+function Request({ d, busy, sending, onTick, onMark, onCover, onUpload, onError }) {
   const input = useRef(null);
-  const have = d.files.filter(sending).length;
+  const { have, missing } = coverage(d, d.files.filter(sending));
   const status = have < d.need ? (d.need > 1 ? `${have} of ${d.need}` : d.files.length ? 'Left out' : 'Missing') : d.problem ? 'Check' : 'Ready';
   return (
     <li className="px-3 py-2.5 sm:px-4">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 text-sm">
           <span className="font-medium text-ink">{d.label}</span>{d.note && <span className="text-muted"> · {d.note}</span>}
+          {missing.length > 0 && <span className="block text-xs text-muted">Still needs {missing.map(periodName).reverse().join(', ')}</span>}
+          {d.period === 'tax_year' && have < d.need && <span className="block text-xs text-muted">Needs {d.need} different tax years</span>}
           {d.problem && <a href={d.href} className="block text-xs text-amber-800 underline">{d.problem}</a>}
         </div>
         <Tag tone={status === 'Ready' ? 'success' : status === 'Missing' ? 'danger' : 'warning'} className="shrink-0">{status}</Tag>
@@ -150,6 +157,7 @@ function Request({ d, busy, sending, onTick, onMark, onUpload, onError }) {
           <div className="min-w-0 flex-1">
             <TextButton className="max-w-full break-all text-left" onClick={() => openAttachment(f).catch(onError)}>{f.filename}</TextButton>
             <p className="text-2xs text-muted">{f.googleOnly ? 'A Google file. Save it as a PDF and upload that.' : `Added ${ukDate(f.added)}, ${FOUND[f.how]}`}</p>
+            {d.period && <Covers d={d} f={f} busy={busy} onCover={onCover} />}
           </div>
           {f.how === 'chosen' && <TextButton tone="muted" disabled={busy} onClick={() => onMark(d, f.id, true)}>Not this one</TextButton>}
         </div>
@@ -167,6 +175,25 @@ function Request({ d, busy, sending, onTick, onMark, onUpload, onError }) {
     </li>
   );
 }
+
+/** The months or tax years one file covers. Open until something is ticked, then one line with Change. */
+function Covers({ d, f, busy, onCover }) {
+  const [open, setOpen] = useState(!f.periods.length);
+  const toggle = (p) => onCover(d, f.id, f.periods.includes(p) ? f.periods.filter((x) => x !== p) : [...f.periods, p]);
+  const year = d.period === 'tax_year';
+  if (!open) return <p className="mt-0.5 text-xs text-ink">For {f.periods.map(periodName).join(', ')} <TextButton className="ml-1" onClick={() => setOpen(true)}>Change</TextButton></p>;
+  return (
+    <div role="group" aria-label={`${year ? 'Tax years' : 'Months'} ${f.filename} covers`} className="mt-1.5">
+      <p className="mb-1 text-xs text-muted">{year ? 'Which tax year is it for?' : 'Which months does it cover? Tick all that apply.'}</p>
+      <div className="flex flex-wrap items-center gap-1.5">
+        {[...new Set([...d.choices, ...f.periods])].map((p) => <Chip key={p} active={f.periods.includes(p)} disabled={busy} onClick={() => toggle(p)}>{periodName(p)}</Chip>)}
+        {f.periods.length > 0 && <TextButton onClick={() => setOpen(false)}>Done</TextButton>}
+      </div>
+    </div>
+  );
+}
+
+const COVERS = [['', 'Not dated'], ['month', 'Latest months'], ['tax_year', 'Tax years']];
 
 /** Why you are here when a fixed rate is ending: the date, and what a new mortgage is worth. */
 function Refinance({ p, on }) {
@@ -202,7 +229,7 @@ export function LenderPackRules({ value, rules, canEdit, onSave }) {
     <Card title="Lender pack documents" info="What Finance › Borrowing › Lender pack looks for"
       actions={canEdit && dirty && <Button variant="primary" onClick={() => onSave({ ...draft, documents: rows.filter((r) => r.label.trim()).map((r) => ({ ...r, words: (r.words || []).map((w) => w.trim()).filter(Boolean) })) })}>Save documents</Button>}>
       <DataTable flush>
-        <thead><tr><th>Document</th><th>For</th><th>How many</th><th>Flag after (months, 0: never)</th><th>Words in the file name</th><th /></tr></thead>
+        <thead><tr><th>Document</th><th>For</th><th>Covers</th><th>How many</th><th>Flag after (months, 0: never)</th><th>Words in the file name</th><th /></tr></thead>
         <tbody>
           {rows.map((r, i) => (
             <tr key={r.key}>
@@ -211,6 +238,7 @@ export function LenderPackRules({ value, rules, canEdit, onSave }) {
                 <Picker aria-label="For" disabled={!canEdit} className="w-36" value={r.place} onChange={(e) => set(i, { place: e.target.value, ...(e.target.value === 'certificate' ? { rule: r.rule || rules[0]?.key } : {}) })}>{PLACES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</Picker>
                 {r.place === 'certificate' && <Picker aria-label="Certificate" disabled={!canEdit} className="mt-1 w-36" value={r.rule || ''} onChange={(e) => set(i, { rule: e.target.value })}>{rules.map((x) => <option key={x.key} value={x.key}>{x.label}</option>)}</Picker>}
               </td>
+              <td><Picker aria-label="Covers" disabled={!canEdit} className="w-36" value={r.period || ''} onChange={(e) => set(i, { period: e.target.value || undefined })}>{COVERS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</Picker></td>
               <td>{number(i, 'count', 'How many', 1)}</td>
               <td>{number(i, 'months', 'Flag after months', 0)}</td>
               <td><Input aria-label="Words in the file name" disabled={!canEdit} className="w-52" value={(r.words || []).join(',')} onChange={(e) => set(i, { words: e.target.value.split(',') })} /></td>

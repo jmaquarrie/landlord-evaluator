@@ -50,8 +50,9 @@ describe('tabs and their sections', () => {
     for (const list of [RENTAL_RULES_SECTIONS, OWNERS_SECTIONS]) expect(list.some((s) => s.main || s.open)).toBe(true);
   });
 
-  it('puts closed parts first, so a long list never buries them', () => {
-    const lists = [PROPERTY_TABS, FINANCE_TABS, DEAL_TABS].flatMap((tabs) => tabs.map((t) => t.sections)).concat([RENTAL_RULES_SECTIONS, OWNERS_SECTIONS]);
+  it('puts closed parts first, so a long list never buries them, except on a property’s overview (F-520)', () => {
+    expect(PROPERTY_TABS[0].sections.map((s) => s.id)).toEqual(['overview', 'floor-plan', 'area', 'projects']);
+    const lists = [PROPERTY_TABS.slice(1), FINANCE_TABS, DEAL_TABS].flatMap((tabs) => tabs.map((t) => t.sections)).concat([RENTAL_RULES_SECTIONS, OWNERS_SECTIONS]);
     for (const list of lists) {
       const showing = list.map((s) => Boolean(s.main || s.open));
       expect([list.map((s) => s.id), showing]).toEqual([list.map((s) => s.id), [...showing].sort()]);

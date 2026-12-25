@@ -36,11 +36,31 @@ export const statusTone = {
   waiting: 'bg-amber-100 text-amber-900', done: 'bg-emerald-50 text-emerald-700',
 };
 
-/** What to save when someone picks a person in the assignee column: 'me', a contact id or '' for nobody. */
+// Who a task is for when it is not yet a named person (F-516). Project templates use the same words.
+export const ASSIGNEE_ROLES = ['Letting agent', 'Tradesperson', 'Broker'];
+const ROLE = 'role:';
+
+/** The choices above the list of contacts: nobody, you, then the roles. `me` is the signed-in user. */
+export const assigneeTop = (me) => [
+  { value: '', label: 'Unassigned' },
+  ...(me?.id ? [{ value: 'me', label: 'Me' }] : []),
+  ...ASSIGNEE_ROLES.map((r) => ({ value: ROLE + r, label: r })),
+];
+
+/** The choice a task has now: 'me', 'role:Broker', a contact id, or '' for nobody. */
+export function assigneeValue(task, me) {
+  if (me?.id && (task.data?.ownerUserId === me.id || (me.contact_id && task.owner_contact_id === me.contact_id))) return 'me';
+  if (task.owner_contact_id) return task.owner_contact_id;
+  return ASSIGNEE_ROLES.includes(task.data?.owner) ? ROLE + task.data.owner : '';
+}
+
+/** What to save for a choice. Yours is also tied to your own contact, when you have one with your email address. */
 export function assigneePatch(task, value, me) {
-  const patch = { owner_contact_id: value && value !== 'me' ? value : null };
+  const role = value?.startsWith(ROLE) ? value.slice(ROLE.length) : null;
+  const patch = { owner_contact_id: value === 'me' ? me.contact_id || null : role ? null : value || null };
   const data = task.data || {};
   if (value === 'me') patch.data = { ...data, ownerUserId: me.id, owner: me.name || me.email || 'Me' };
+  else if (role) patch.data = { ...data, ownerUserId: null, owner: role };
   else if (data.ownerUserId || data.owner) patch.data = { ...data, ownerUserId: null, owner: '' };
   return patch;
 }

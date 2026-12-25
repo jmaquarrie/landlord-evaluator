@@ -1,5 +1,5 @@
 import { it,expect } from 'vitest';
-import { assigneePatch,datePatch,outline,statusOf,statusPatch } from './taskWorkspace.js';
+import { assigneePatch, assigneeTop, assigneeValue, datePatch, outline, statusOf, statusPatch } from './taskWorkspace.js';
 
 it('keeps nested tasks together through sorting, collapse and filters', () => {
   const tasks = [{id:'c',parent_id:'b'},{id:'a'},{id:'d'},{id:'b',parent_id:'a'}];
@@ -26,4 +26,16 @@ it('never leaves a task due before it starts', () => {
   expect(datePatch(task,'due_on','2027-01-05')).toEqual({due_on:'2027-01-05',start_on:'2027-01-05'});
   expect(datePatch(task,'start_on','2027-02-01')).toEqual({start_on:'2027-02-01',due_on:'2027-02-01'});
   expect(datePatch(task,'due_on','')).toEqual({due_on:null});
+});
+
+it('gives a task to you as a contact, or to a role with no name yet (F-516)', () => {
+  const me = { id: 'u1', name: 'Sample Owner', contact_id: 'c1' };
+  expect(assigneeTop(me).map((o) => o.label)).toEqual(['Unassigned', 'Me', 'Letting agent', 'Tradesperson', 'Broker']);
+  const task = { data: { note: 'kept' }, owner_contact_id: 'c9' };
+  const role = { ...task, ...assigneePatch(task, 'role:Broker', me) };
+  expect(role).toEqual({ owner_contact_id: null, data: { note: 'kept', ownerUserId: null, owner: 'Broker' } });
+  expect(assigneeValue(role, me)).toBe('role:Broker');
+  const mine = { ...role, ...assigneePatch(role, 'me', me) };
+  expect([mine.owner_contact_id, assigneeValue(mine, me)]).toEqual(['c1', 'me']);
+  expect(assigneeValue({ ...mine, ...assigneePatch(mine, 'c9', me) }, me)).toBe('c9');
 });

@@ -43,3 +43,18 @@ export function useKeptSet(key) {
   const change = (next) => setList((prev) => [...(typeof next === 'function' ? next(new Set(prev)) : next)].slice(-MOST));
   return [new Set(Array.isArray(list) ? list : []), change];
 }
+
+const OPEN_CARD = 'nectar:open-card';
+
+/** Opens a folded card by its title, whether or not it is on the screen yet. */
+export function openCard(title) {
+  keep(`card:${title}`, true);
+  window.dispatchEvent(new CustomEvent(OPEN_CARD, { detail: title }));
+}
+
+/** Calls `open` with the title of each card openCard() asks for. Returns the way to stop. */
+export function onOpenCard(open) {
+  const heard = (e) => open(e.detail);
+  window.addEventListener(OPEN_CARD, heard);
+  return () => window.removeEventListener(OPEN_CARD, heard);
+}

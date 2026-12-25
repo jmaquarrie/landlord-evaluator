@@ -12,9 +12,9 @@ const MAX = 1500;
 /** Only the known fields, trimmed. Refuses text that would break the fixed safety rules. */
 export function cleanCallRoutine(body = {}) {
   const out = {};
-  for (const { key, label } of CALL_ROUTINE) {
+  for (const { key, label, max = MAX } of CALL_ROUTINE) {
     const text = String(body?.[key] ?? '').trim();
-    if (text.length > MAX) throw badRequest(`Keep “${label}” under ${MAX.toLocaleString('en-GB')} characters.`);
+    if (text.length > max) throw badRequest(`Keep “${label}” under ${max.toLocaleString('en-GB')} characters.`);
     if (UNSAFE_DISCLOSURE_PHRASES.test(text)) throw badRequest(`“${label}” can’t ask the agent to hide that it is an AI.`);
     if (UNSAFE_PAYMENT_PHRASES.test(text)) throw badRequest(`“${label}” can’t ask for card or bank details.`);
     if (text) out[key] = text;

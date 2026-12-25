@@ -12,7 +12,7 @@ import { dayMonth, daysUntil, initials } from '../format.js';
 import { NewProjectModal, ProjectsCalendar, projectProgress } from './ProjectsPage.jsx';
 import { useKept, useKeptSet } from '../../lib/remembered.js';
 import { rankOf } from '../../lib/reorder.js';
-import { states, priorities, groupBy, outline, statusOf, statusPatch, statusTone } from '../../lib/taskWorkspace.js';
+import {assigneeTop,assigneeValue, states, priorities, groupBy, outline, statusOf, statusPatch, statusTone } from '../../lib/taskWorkspace.js';
 import GanttChart from '../components/GanttChart.jsx';
 import SortableTaskRows from '../components/SortableTaskRows.jsx';
 import TaskBoard from '../components/TaskBoard.jsx';
@@ -95,7 +95,7 @@ function Workspace({projectId,taskId,only}) {
   const matches = rows.filter(t=>
     (!hideDone || !t.done_at) &&
     (!status || (status==='late' ? due(t) : status==='open' ? !t.done_at : statusOf(t)===status)) &&
-    (!owner || (owner==='me' ? !!session.me?.user?.id && t.data?.ownerUserId===session.me.user.id : owner==='none' ? !t.owner_contact_id && !t.data?.owner : t.owner_contact_id===owner)) &&
+    (!owner || (owner==='none' ? !t.owner_contact_id && !t.data?.owner : assigneeValue(t,session.me?.user)===owner)) &&
     [t.name,t.stage,t.description,person(t),byProject.get(t.project_id).name,...(t.tags||[])].join(' ').toLowerCase().includes(search.trim().toLowerCase()));
   if (sort==='mine') matches.sort((a,b)=>rankOf(a)-rankOf(b));
   if (sort==='created') matches.sort((a,b)=>Date.parse(a.created_at)-Date.parse(b.created_at));
@@ -221,8 +221,9 @@ function Workspace({projectId,taskId,only}) {
         {Object.entries(states).map(([k,v])=><option key={k} value={k}>{v}</option>)}
       </Picker>
       <Picker className="min-w-0 flex-1 md:max-w-[180px] md:flex-none" aria-label="Filter assignee" value={owner} onChange={e=>setOwner(e.target.value)}>
-        <option value="">All assignees</option>{session.me?.user?.id && <option value="me">Me</option>}<option value="none">Unassigned</option>
-        {[...new Set(rows.map(t=>t.owner_contact_id).filter(Boolean))].map(id=><option key={id} value={id}>{people.get(id)||'Contact'}</option>)}
+        <option value="">All assignees</option><option value="none">Unassigned</option>
+        {assigneeTop(session.me?.user).filter(o=>o.value).map(o=><option key={o.value} value={o.value}>{o.label}</option>)}
+        {[...new Set(rows.map(t=>t.owner_contact_id).filter(id=>id && id!==session.me?.user?.contact_id))].map(id=><option key={id} value={id}>{people.get(id)||'Contact'}</option>)}
       </Picker>
       <Picker className="min-w-0" aria-label="Sort tasks" value={sort} onChange={e=>setSort(e.target.value)}>
         <option value="mine">My order</option><option value="created">Oldest first</option><option value="due">Due date</option><option value="priority">Priority</option>
@@ -331,7 +332,7 @@ function Workspace({projectId,taskId,only}) {
                           <span className="hidden md:block">Due date</span><span className="hidden md:block">Priority</span><span className="hidden md:block" />
                         </div>}
                         <SortableTaskRows rows={outline(group,filtered?new Set():collapsed)} canMove={canWrite && sort==='mine'}
-                          onUpdateTask={save} onError={setError} rowClass={cx(grid,'border-b border-line py-2 text-sm last:border-0')}
+                          onUpdateTask={save} onError={setError} rowClass={t=>cx(grid,'border-b border-line py-2 text-sm last:border-0',due(t) ? 'bg-rose-50 hover:bg-rose-100/70' : 'hover:bg-paper/40')}
                           renderRow={({task:t,depth,count},handle)=><>
                             <div className="min-w-0" style={{paddingLeft:Math.min(depth,4)*18}}>
                               <div className="flex items-center gap-1.5">

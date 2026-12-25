@@ -366,3 +366,14 @@ table > thead th button {
   [data-theme="dark"] .recharts-tooltip-item { color: rgb(var(--ink)) !important; }
   [data-theme="dark"] .leaflet-tile-pane { filter: brightness(0.75); }
 }
+
+/* The words a settings search took you to (F-527). lib/settingsSearch.js marks them. */
+::highlight(settings-find) {
+  background-color: theme('colors.amber.300');
+  color: theme('colors.onbright');
+}
+.found-here {
+  outline: 2px solid theme('colors.brand.bright');
+  outline-offset: 3px;
+  border-radius: 0.25rem;
+}

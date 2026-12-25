@@ -1032,35 +1032,62 @@ function ProvidersCard({ canEdit }) {
 
 // ---------------------------------------------------------------- Call routine (F-437)
 
-/** What an AI does on every call, alongside the script written for that one call. */
-function CallRoutineCard() {
-  const load = useLoad(() => api.get('/api/settings/call-routine'), 'call-routine');
-  const [form, setForm] = useState(null);
+/** One part of the saved call routine being edited. Saving sends the whole routine, so the other card's boxes are kept. */
+function useRoutineForm(load) {
+  const [changed, setChanged] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const [saved, setSaved] = useState(false);
-  const value = form || load.data || {};
   const save = async () => {
     setBusy(true);
     setError(null);
     try {
-      load.setData(await api.put('/api/settings/call-routine', value));
-      setForm(null);
+      load.setData(await api.put('/api/settings/call-routine', { ...load.data, ...changed }));
+      setChanged(null);
       setSaved(true);
     } catch (e) { setError(e); } finally { setBusy(false); }
   };
+  return {
+    value: { ...load.data, ...changed },
+    set: (key, text) => { setSaved(false); setChanged({ ...changed, [key]: text }); },
+    notices: <><ErrorNotice error={error || load.error} />{saved && !changed && <Notice tone="success">Saved. The next call uses it.</Notice>}</>,
+    button: <Button variant="primary" disabled={busy || !changed || !load.data} onClick={save}>{busy ? 'Saving…' : 'Save'}</Button>,
+  };
+}
+
+/** The owner's own words to every AI caller: tone, opening, how to act (F-525). Always open, at the top. */
+function CallGuidanceCard({ load, canEdit }) {
+  const form = useRoutineForm(load);
+  const part = CALL_ROUTINE.find((p) => p.key === 'guidance');
+  return (
+    <Card title="Guidance for AI calls" info="Passed to the agent on every AI call, with the script written for that call">
+      {load.loading && !load.data ? <Loading /> : (
+        <div className="space-y-3">
+          {form.notices}
+          <TextArea label="How should the agent sound and act?" rows={5} maxLength={part.max} disabled={!canEdit} placeholder={`For example: ${part.placeholder}`}
+            hint="Tone, how to open, how to act. Not the message itself. The agent still says it is an AI first."
+            value={form.value.guidance || ''} onChange={(text) => form.set('guidance', text)} />
+          {canEdit && form.button}
+        </div>
+      )}
+    </Card>
+  );
+}
+
+/** What an AI does at each stage of a call, alongside the script written for that one call. */
+function CallRoutineCard({ load }) {
+  const form = useRoutineForm(load);
   return (
     <Card title="How agents handle calls" info="Used on every AI call, with the script written for that call">
       {load.loading && !load.data ? <Loading /> : (
         <div className="space-y-3">
-          <ErrorNotice error={error || load.error} />
-          {saved && !form && <Notice tone="success">Saved. The next call uses it.</Notice>}
+          {form.notices}
           <p className="text-sm text-muted">Leave a box empty to let the agent decide. The AI always says it is an AI first, and your safety limits come before anything written here.</p>
-          {CALL_ROUTINE.map((part) => (
+          {CALL_ROUTINE.filter((part) => part.key !== 'guidance').map((part) => (
             <TextArea key={part.key} label={part.label} rows={2} maxLength={1500} placeholder={`For example: ${part.placeholder}`}
-              value={value[part.key] || ''} onChange={(text) => { setSaved(false); setForm({ ...value, [part.key]: text }); }} />
+              value={form.value[part.key] || ''} onChange={(text) => form.set(part.key, text)} />
           ))}
-          <Button variant="primary" disabled={busy || !form} onClick={save}>{busy ? 'Saving…' : 'Save'}</Button>
+          {form.button}
         </div>
       )}
     </Card>
@@ -1072,12 +1099,14 @@ function CallRoutineCard() {
 export default function RecipesSettings() {
   const session = useSession();
   const canEdit = session.isOwner;
+  const routine = useLoad(() => api.get('/api/settings/call-routine'), 'call-routine');
   return (
-    <div className="space-y-4">
+    <div className="space-y-3 sm:space-y-4">
       <KillSwitchCard canEdit={canEdit} />
+      <CallGuidanceCard load={routine} canEdit={canEdit} />
       <FoldingCards>
         <SafetyLimitsCard canEdit={canEdit} />
-        <CallRoutineCard />
+        <CallRoutineCard load={routine} />
         <TriageRulesCard canEdit={canEdit} />
         <ProvidersCard canEdit={canEdit} />
       </FoldingCards>

@@ -853,7 +853,7 @@ function CustomDashboardTile({
                   ...(!isFirst ? [{ label: 'Move earlier', onClick: onMoveLeft }] : []),
                   ...(!isLast ? [{ label: 'Move later', onClick: onMoveRight }] : []),
                   { label: 'Edit report', onClick: () => navigate(`/reports/${encodeURIComponent(report.id)}`) },
-                  { label: 'Remove from dashboard', tone: 'danger', onClick: onRemove },
+                  { label: 'Remove from dashboard', danger: true, onClick: onRemove },
                 ]}
               />
             )}

@@ -1,7 +1,7 @@
 // A report added to Today from Finance, a dashboard or the report builder (F-397). Each loads its own
 // figures, for the owner or entity chosen in the menu and the period last picked in Finance.
 import { Suspense, lazy, useContext } from 'react';
-import { Card, CardCorner, Heading, TextButton } from '../../components/ui.jsx';
+import { Card, CardCorner, CornerDone, Heading, TextButton } from '../../components/ui.jsx';
 import { customReportId } from '../../lib/todayCards.js';
 import { api, useLoad } from '../api.js';
 import { ErrorNotice, Loading } from '../components.jsx';
@@ -34,7 +34,7 @@ export default function TodayReport({ card }) {
       {card.bare ? (
         <div>
           <header className="mb-1 flex items-center justify-between gap-1"><Heading as="h2">{card.title}</Heading><div className="flex shrink-0 items-center">{corner}</div></header>
-          <CardCorner.Provider value={null}>{report}</CardCorner.Provider>
+          <CornerDone>{report}</CornerDone>
         </div>
       ) : report}
     </Suspense>

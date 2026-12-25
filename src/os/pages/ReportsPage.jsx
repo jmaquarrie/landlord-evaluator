@@ -1,7 +1,7 @@
 // Finance > Profit and loss: per property, per entity, per person (Self Assessment share) and
 // the MTD quarterly figures. Server: server/src/domain/reports.js.
 import { useState } from 'react';
-import { Button, Card, Notice, Tag, cx, Segmented, Stat, DataTable, Input } from '../../components/ui.jsx';
+import { Button, Card, Notice, Tag, cx, Segmented, Stat, DataTable, Input, CornerBar } from '../../components/ui.jsx';
 import { api, openFile, useLoad } from '../api.js';
 import { useSession } from '../session.jsx';
 import { EntityDot, ErrorNotice, Loading, Table, TableHeader } from '../components.jsx';
@@ -23,12 +23,9 @@ export function ProfitAndLoss({ filter,period }) {
   const csv = () => openFile(`/api/reports/pnl.csv?${new URLSearchParams(Object.entries(query).filter(([, v]) => v))}`).catch(setError);
 
   return (
-    <div className="space-y-3 sm:space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <Segmented label="Profit breakdown" value={split} onChange={setSplit}
-          options={[{value:'month',label:'Monthly'},{value:'quarter',label:'Quarterly'}]}/>
-        <Button size="sm" onClick={csv}>Download CSV</Button>
-      </div>
+    <CornerBar actions={<Button size="sm" onClick={csv}>Download CSV</Button>}
+      bar={<Segmented label="Profit breakdown" value={split} onChange={setSplit}
+        options={[{value:'month',label:'Monthly'},{value:'quarter',label:'Quarterly'}]}/>}>
       <ErrorNotice error={error} />
       {session.isOwner && (
         <FreeAgentPnl key={filter.entity_id || 'all'} entityId={filter.entity_id || null} from={from} to={to} report={pnl.data} onSynced={() => { pnl.reload(); mtd.reload(); }} />
@@ -36,7 +33,7 @@ export function ProfitAndLoss({ filter,period }) {
       {pnl.loading ? <Loading /> : pnl.error ? <ErrorNotice error={pnl.error} onRetry={pnl.reload} /> : <Report r={pnl.data} split={split} />}
       {mtd.data && <Mtd m={mtd.data} />}
       <p className="text-xs text-muted">Working figures, not tax advice. Tax year 6 April to 5 April.</p>
-    </div>
+    </CornerBar>
   );
 }
 
@@ -155,10 +152,9 @@ export function NetWorth({ filter }) {
   const unvalued = r.entities.flatMap((e) => e.unvalued);
   const missingCash = r.entities.filter(e => !e.cashKnown).map(e => e.name);
   return (
-    <div className="space-y-3 sm:space-y-4">
-      <label className="flex items-center gap-2 text-sm text-muted">As at
-        <Input type="date"  value={at} onChange={(e) => e.target.value && setAt(e.target.value)} />
-      </label>
+    <CornerBar bar={<label className="flex items-center gap-2 text-sm text-muted">As at
+      <Input type="date" value={at} onChange={(e) => e.target.value && setAt(e.target.value)} />
+    </label>}>
       <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         <Big dark label="Equity" value={gbp(r.household.equity)} hint="Value − borrowing + cash" />
         <Big label="Property value" value={gbp(r.household.value)} />
@@ -201,6 +197,6 @@ export function NetWorth({ filter }) {
             ]} />
         </Card>
       )}
-    </div>
+    </CornerBar>
   );
 }

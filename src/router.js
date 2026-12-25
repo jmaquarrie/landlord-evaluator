@@ -19,7 +19,7 @@ export function useRoute() {
       setParts(parse());
       const y=positions.get(page)||0;
       window.scrollTo(0,0);
-      if(y&&!hashQuery().task&&!hashQuery().approval){
+      if(y&&!hashQuery().task&&!hashQuery().approval&&!hashQuery().find){
         observer=new ResizeObserver(()=>{
           if(document.documentElement.scrollHeight>=y+window.innerHeight){
             window.scrollTo(0,y);
@@ -36,6 +36,19 @@ export function useRoute() {
   return parts;
 }
 
+const MOVED = 'nectar:moved';
+if (typeof window !== 'undefined' && window.addEventListener) {
+  window.addEventListener('hashchange', () => { try { sessionStorage.setItem(MOVED, '1'); } catch { /* private window */ } });
+}
+
+/** The page you were on before, wherever that was (F-522). Home when this is the first one. */
+export function goBack() {
+  let moved = false;
+  try { moved = sessionStorage.getItem(MOVED) === '1'; } catch { moved = window.history.length > 1; }
+  if (moved) window.history.back();
+  else navigate('/');
+}
+
 export function navigate(path) {
   window.location.hash = path.startsWith('#') ? path : `#${path}`;
 }
@@ -45,6 +58,9 @@ export function hashQuery() {
   const q = window.location.hash.split('?')[1] || '';
   return Object.fromEntries(new URLSearchParams(q));
 }
+
+/** A list with no `kind` has no link of its own: without this check every page opened its form (F-523, F-524). */
+export const asksForNew = (kind, wanted) => Boolean(kind) && wanted === kind;
 
 /**
  * Opens a page's "new" form from a link: #/contacts?new=contact. `open` gets the rest of the query.
@@ -56,7 +72,7 @@ export function useNewLink(kind, open) {
   useEffect(() => {
     const check = () => {
       const { new: wanted, ...rest } = hashQuery();
-      if (wanted !== kind) return;
+      if (!asksForNew(kind, wanted)) return;
       history.replaceState(null, '', window.location.hash.split('?')[0]);
       latest.current(rest);
     };

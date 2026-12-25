@@ -1,10 +1,11 @@
 import { createPortal } from 'react-dom';
 import { Info } from './Info.jsx';
-import { keep, readKept, useKept } from '../lib/remembered.js';
+import { keep, onOpenCard, readKept, useKept } from '../lib/remembered.js';
+import { menuIcon } from '../lib/menuIcons.js';
 
 export { Info };
 // Shared UI building blocks — ClickUp 3.0 inspired density, crisp micro-borders and mobile-friendly touch targets.
-import { createContext, forwardRef, useContext, useEffect, useId, useRef, useState } from 'react';
+import { Children, createContext, forwardRef, isValidElement, useContext, useEffect, useId, useRef, useState } from 'react';
 
 export function cx(...parts) {
   return parts.filter(Boolean).join(' ');
@@ -40,6 +41,7 @@ const FoldContext = createContext(null);
  */
 export function FoldingCards({ children, placeholder = 'Find a setting' }) {
   const [query, setQuery] = useState('');
+  useEffect(() => onOpenCard(() => setQuery('')), []); // a card being opened by a search must not be filtered out
   return (
     <div className="flex flex-col gap-3 sm:gap-4">
       <Input size="sm" type="search" aria-label={placeholder} placeholder={placeholder} value={query} onChange={(e) => setQuery(e.target.value)} className="w-full sm:w-72" />
@@ -50,6 +52,7 @@ export function FoldingCards({ children, placeholder = 'Find a setting' }) {
 
 function FoldedCard({ query, title, subtitle, info, actions, children, className, padded }) {
   const [open, setOpen] = useKept(`card:${title}`, false);
+  useEffect(() => onOpenCard((wanted) => { if (wanted === title) setOpen(true); })); // from the settings search (F-527)
   if (query && !`${title} ${typeof info === 'string' ? info : ''}`.toLowerCase().includes(query)) return null;
   return (
     <section className={cx('panel', className)}>
@@ -133,13 +136,38 @@ export function Sections({ name, sections, wanted = null, children }) {
 
 /** Controls for the top right corner of the next card down, such as Today's hide and move (F-413). Cards inside that card don't repeat them. A card headed by TableHeader shows them there. */
 export const CardCorner = createContext(null);
+/** A link for the same top bar that shows only while you point at the card. It goes before the card's own buttons, so while it is hidden they stay at the edge. */
+export const CardLink = createContext(null);
+/** Inside the card that has shown them, nothing repeats them. */
+export const CornerDone = ({ children }) => <CardLink.Provider value={null}><CardCorner.Provider value={null}>{children}</CardCorner.Provider></CardLink.Provider>;
+
+/** Where both go when a report has no Card or TableHeader to head it. */
+export function CornerControls() {
+  const [link, corner] = [useContext(CardLink), useContext(CardCorner)];
+  return <>{link}{corner}</>;
+}
+
+/** A report made of several cards. `bar` and `actions` are its top row, which takes the corner controls once for all of them. */
+export function CornerBar({ bar, actions, children }) {
+  const [link, corner] = [useContext(CardLink), useContext(CardCorner)];
+  return (
+    <div className="space-y-3 sm:space-y-4">
+      <div className="flex flex-wrap items-center gap-2">
+        {bar}
+        <div className="ml-auto flex items-center gap-2">{link}{actions}{corner}</div>
+      </div>
+      <CornerDone>{children}</CornerDone>
+    </div>
+  );
+}
 
 function PlainCard({ title, subtitle, info, actions, children, className, padded = true, onHeaderClick, collapsed }) {
   if (useSaidAbove(title)) title = null;
-  const corner = useContext(CardCorner);
+  const [link, corner] = [useContext(CardLink), useContext(CardCorner)];
+  const headed = Boolean(title || actions || info || subtitle);
   return (
     <section onClick={collapsed ? onHeaderClick : undefined} className={cx('panel', collapsed && 'cursor-pointer self-start', padded && 'p-3 sm:p-3.5', className)}>
-      {(title || actions || info || subtitle) && (
+      {headed && (
         <header onClick={collapsed ? undefined : onHeaderClick} className={cx('flex items-start gap-1',!collapsed && 'mb-2',onHeaderClick && 'cursor-pointer')}>
           <div className="flex min-h-[28px] min-w-0 flex-1 flex-wrap items-center justify-between gap-x-2 gap-y-1">
           <div className="min-w-0">
@@ -151,12 +179,12 @@ function PlainCard({ title, subtitle, info, actions, children, className, padded
             )}
             {subtitle && <p className="text-2xs leading-snug text-muted">{subtitle}</p>}
           </div>
-          {actions && <div className="flex flex-wrap items-center gap-1.5"><Buttons size="sm">{actions}</Buttons></div>}
+          {(actions || link) && <div className="ml-auto flex flex-wrap items-center gap-1.5">{link}<Buttons size="sm">{actions}</Buttons></div>}
           </div>
           {corner && <div className="-mr-1.5 flex shrink-0 items-center">{corner}</div>}
         </header>
       )}
-      {corner && (title || actions || info || subtitle) ? <CardCorner.Provider value={null}>{children}</CardCorner.Provider> : children}
+      {(corner || link) && headed ? <CornerDone>{children}</CornerDone> : children}
     </section>
   );
 }
@@ -222,9 +250,18 @@ export function Metric({ label, value, hint, tone = 'neutral', size = 'md' }) {
 const ButtonSize = createContext(null);
 export const Buttons = ({ size, children }) => <ButtonSize.Provider value={size}>{children}</ButtonSize.Provider>;
 
+/** Inside a dropdown menu, where each button gets the picture for its words (lib/menuIcons.js, F-514). */
+export const InMenu = createContext(false);
+function withMenuIcon(children, danger) {
+  const parts = Children.toArray(children);
+  if (!parts.length || isValidElement(parts[0])) return children; // it already starts with one
+  return <><Glyph name={menuIcon(parts.filter((c) => !isValidElement(c)).join(''))} className={danger ? undefined : 'text-muted'} /><span className="min-w-0 flex-1 text-left">{children}</span></>;
+}
+
 /** Every button. Pass `href` for one that goes somewhere, so it is a real link that looks the same. */
 export function Button({ variant = 'secondary', size, className, children, href, ...props }) {
   const place = useContext(ButtonSize);
+  const inner = useContext(InMenu) ? withMenuIcon(children, variant === 'danger') : children;
   const styles = {
     primary: 'bg-brand-bright text-onbright hover:brightness-95 border-brand-bright font-semibold shadow-card',
     secondary: 'bg-surface text-ink hover:bg-paper border-line shadow-card',
@@ -238,8 +275,8 @@ export function Button({ variant = 'secondary', size, className, children, href,
     md: 'h-8 min-h-[34px] sm:min-h-0 px-2.5 text-sm',
   };
   const look = cx('inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border font-medium transition disabled:cursor-not-allowed disabled:opacity-50', styles[variant], sizes[place || size || 'md'], className);
-  if (href) return <a href={href} className={look} {...props}>{children}</a>;
-  return <button type="button" className={look} {...props}>{children}</button>;
+  if (href) return <a href={href} className={look} {...props}>{inner}</a>;
+  return <button type="button" className={look} {...props}>{inner}</button>;
 }
 
 const GLYPHS = {
@@ -247,6 +284,12 @@ const GLYPHS = {
   clip: 'm13 7.4-5.3 5.3a3.2 3.2 0 0 1-4.5-4.5l5.5-5.5a2.1 2.1 0 0 1 3 3l-5.4 5.4a1 1 0 0 1-1.5-1.5l4.9-4.9',
   camera: 'M2 5h2.6L5.8 3.2h4.4L11.4 5H14v7.8H2ZM10.3 8.8a2.3 2.3 0 1 1-4.6 0 2.3 2.3 0 0 1 4.6 0Z',
   close: 'm4 4 8 8M12 4l-8 8',
+  bin: 'M2.8 4.5h10.4M6 4.3V2.5h4v1.8M4.2 4.5l.6 9h6.4l.6-9M6.8 7v4M9.2 7v4',
+  archive: 'M2 3h12v3H2ZM3 6v7h10V6M6.4 8.8h3.2',
+  copy: 'M5.5 5.5h8v8h-8ZM10.5 5.3V2.5h-8v8h2.8',
+  eye: 'M1.8 8S4 3.8 8 3.8 14.2 8 14.2 8 12 12.2 8 12.2 1.8 8 1.8 8ZM9.8 8a1.8 1.8 0 1 1-3.6 0 1.8 1.8 0 0 1 3.6 0Z',
+  download: 'M8 2.5v7M5 7l3 3 3-3M2.8 13.2h10.4',
+  ban: 'M14 8A6 6 0 1 1 2 8a6 6 0 0 1 12 0ZM3.9 3.9l8.2 8.2',
   play: 'M5 3.2v9.6L12.5 8Z',
   more: 'M3.5 8h.01M8 8h.01M12.5 8h.01',
   add: 'M8 3v10M3 8h10',
@@ -554,11 +597,11 @@ export function Slider({ label, value, onChange, min, max, step = 1, format = (v
 
 export function Toggle({ checked, onChange, label, hint, info }) {
   const control = (
-    <label className={cx('flex cursor-pointer gap-2', hint ? 'items-start' : 'items-center')}>
-      <span className="relative inline-flex shrink-0">
+    <label className="flex cursor-pointer items-start gap-2">
+      <span className="relative mt-0.5 inline-flex shrink-0">
         <input type="checkbox" className="peer sr-only" checked={!!checked} onChange={(e) => onChange(e.target.checked)} />
-        <span className={cx('h-6 w-[46px] rounded-full transition peer-focus-visible:ring-2 peer-focus-visible:ring-brand/40', checked ? 'bg-emerald-600' : 'bg-rose-600')} />
-        <span aria-hidden="true" className={cx('absolute left-0.5 top-0.5 flex h-5 w-6 items-center justify-center rounded-full bg-white/95 text-2xs font-semibold leading-none text-onbright shadow-sm transition', checked && 'translate-x-[18px]')}>{checked ? 'On' : 'Off'}</span>
+        <span className="h-5 w-9 rounded-full bg-rose-200 transition peer-checked:bg-emerald-200 peer-focus-visible:ring-2 peer-focus-visible:ring-brand/40" />
+        <span className="absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white/95 shadow-sm transition peer-checked:translate-x-4" />
       </span>
       <span>
         <span className="block text-sm leading-snug text-ink">{label}</span>
@@ -691,8 +734,9 @@ export function Modal({ open, title, onClose, children, footer, wide, above }) {
     return () => window.removeEventListener('keydown', onKey);
   }, [open, onClose]);
   if (!open) return null;
+  // A dialog opened from a menu is not in it.
   return createPortal(
-    <div className={cx('modal-overlay fixed inset-0 flex items-end justify-center overflow-y-auto overscroll-contain bg-scrim/45 backdrop-blur-[1px] sm:items-start sm:p-6', above ? 'z-[120]' : 'z-[100]')} onMouseDown={onClose}>
+    <InMenu.Provider value={false}><div className={cx('modal-overlay fixed inset-0 flex items-end justify-center overflow-y-auto overscroll-contain bg-scrim/45 backdrop-blur-[1px] sm:items-start sm:p-6', above ? 'z-[120]' : 'z-[100]')} onMouseDown={onClose}>
       <div
         ref={panel}
         tabIndex={-1}
@@ -709,7 +753,7 @@ export function Modal({ open, title, onClose, children, footer, wide, above }) {
         <div className={cx('min-h-0 min-w-0 flex-1 overflow-auto px-4 py-3.5', !footer && 'pb-safe')}><Buttons size={null}>{children}</Buttons></div>
         {footer && <footer className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-line bg-paper/40 px-4 py-2.5 pb-safe"><Buttons size="md">{footer}</Buttons></footer>}
       </div>
-    </div>, document.body
+    </div></InMenu.Provider>, document.body
   );
 }
 

@@ -85,7 +85,8 @@ One main menu, one row of tabs, then the page. ✓ marks what the tests check.
   `src/lib/sectionNav.js` for the bar at the top, `src/lib/destinations.js` for the main menu.
 - **Sections** (`Sections`) are rows that open in place, with a few words saying what is inside. The
   part people come for is `main` (always showing) or starts open, and comes last ✓ so it never pushes
-  the other rows out of sight.
+  the other rows out of sight. A property's Overview is the exception: it comes first and Floor plan,
+  Area and Projects sit under it (F-520).
 - A section's id is its address, so any link can open it. Never remove an id ✓: old links, emails and
   calendar entries use them.
 - **A few full pages that belong together** share one tab. The tab you are on opens a small menu of
@@ -119,15 +120,18 @@ One main menu, one row of tabs, then the page. ✓ marks what the tests check.
 | Pick a filter or an answer | `Chip` | Soft colour when on. `tone` if the answer means good or bad |
 | Switch the view | `Segmented` | White when on. List, Board, Calendar, Gantt, in that order |
 | Move between parts of a page | `Tabs` ✓ | Orange underline |
-| On or off | `Toggle` | Green with “On” in the knob, red with “Off”. Don't label it “On” too |
+| On or off | `Toggle` | A plain white knob, with a faint green track when on and faint red when off. No words in it, and no stronger colours |
 | Which dates a finance page covers | `useFinancePeriod` | Year, Quarter or Month, then which one, on the line with the FreeAgent sync (`SyncBar`) |
 
 - **Size is set for you:** small in the section bar and card headers, normal in record headers and
   dialogs. Pass `size="sm"` only inside a card, row or toolbar.
 - `className` on a control is for spacing. Never its size, colour or corners ✓.
 - A plain `<button>` is only for pressing a whole card or row ✓.
-- **Menus:** Delete is always last. `ActionsMenu` sorts it there; in `RecordRecipe` pass it as `last` ✓.
-- **“New” links** end `?new=<kind>`, and the page opens its form with `useNewLink`.
+- **Menus** end the same way everywhere: Ignore, Activity, Delete ✓. `ActionsMenu` sorts them; in
+  `RecordRecipe` pass `ignore` and `last`. Every choice has a picture on its left, picked from its words in
+  `src/lib/menuIcons.js` ✓. Pass `icon` only when the words pick the wrong one.
+- **“New” links** end `?new=<kind>`, and the page opens its form with `useNewLink`. Only such a link
+  opens a form: going to a page never does ✓.
 - **Dialogs:** Delete far left, then Cancel, then the main button ✓.
 - **Decisions** are the one exception: Approve, then Reject, on every card. Habit must not press the
   wrong one.
@@ -174,7 +178,7 @@ Both scroll sideways on a phone by themselves.
 
 Status, tag and count bubbles are `Tag`, or the `chip` class for a link: 20px tall, 11px text, everywhere ✓.
 
-A control for the next card's top right corner, such as Today's hide and move, goes through `CardCorner`: the ✕ first, then the dotted grip.
+A control for the next card's top right corner, such as Today's hide and move, goes through `CardCorner`: the ✕ first, then the dotted grip. A link that shows only while you point at the card, such as Show on Today, goes through `CardLink`, which puts it before the card's own buttons. A report made of several cards starts with `CornerBar`, so both appear once. Never float a box of controls over a card's edge.
 
 Tinted boxes inside a card use `rounded-lg`. Nothing is rounder than 12px except pills ✓.
 
@@ -197,7 +201,7 @@ robot belongs to Ask.
 ## Things that open in place
 
 - `Caret` points right when closed and down when open ✓. `<details>` gets the same arrow by itself.
-- Long settings pages wrap their cards in `FoldingCards`, which adds a search.
+- Long settings pages wrap their cards in `FoldingCards`, which adds a search. The search above the Settings menu finds any card by its `title`, `label`, `hint`, `info` or text, so write those in the page itself, not only in data from the server.
 
 ## Words
 
