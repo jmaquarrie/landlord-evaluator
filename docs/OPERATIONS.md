@@ -180,8 +180,18 @@ to encrypt archives, especially before storing them off-site. Keep its private k
 separately. If configured, `RCLONE_REMOTE` copies the final archive using
 [rclone](https://rclone.org) and the backup user's remote configuration. Local retention
 is `KEEP_DAYS`, default 30. Off-site retention is separate. An existing timer or cron
-entry can run this same command. Verify its last successful run. No timer is installed
+entry can run this same command. No timer is installed
 by the app.
+
+A finished backup is noted in the database (`server_marks`), using `psql`. Settings › Server
+shows it, and Today warns when it is older than the days set in Settings › Rules (2 to start).
+
+## Being told the server has stopped
+
+The app can't warn anyone while it is off. In Settings › Server, under **Warn me if this
+server stops**, paste an https address from a monitoring service such as healthchecks.io.
+The app opens it every 5 minutes with nothing added. The service warns you when it goes
+quiet. Set it to expect a message every 5 minutes, with about 10 minutes' grace.
 
 ## Restore and rehearsal
 

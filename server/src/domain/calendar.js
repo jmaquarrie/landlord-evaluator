@@ -3,6 +3,7 @@
 // (calendar apps can't sign in); rotate it from Settings to cut off an old link.
 import { createHash, randomBytes } from 'node:crypto';
 import { latestSettings, setting } from './settings.js';
+import { certificateCounts } from './certificates.js';
 import { audit } from './audit.js';
 import { badRequest, HttpError } from './errors.js';
 import { askForGoogle } from './googleCalendars.js';
@@ -40,7 +41,7 @@ export async function calendarEvents(db, { baseUrl = '' } = {}) {
   const q = async (sql) => (await db.query(sql)).rows;
   const link = (path) => (baseUrl ? `${baseUrl}/#${path}` : '');
   const ev = [];
-  for (const c of await q("SELECT c.*, p.name AS pname, p.calendar_target FROM compliance_items c JOIN properties p ON p.id = c.property_id WHERE c.next_due IS NOT NULL AND c.status <> 'not_needed' AND p.status <> 'sold'")) {
+  for (const c of await q(`SELECT c.*, p.name AS pname, p.calendar_target FROM compliance_items c JOIN properties p ON p.id = c.property_id WHERE c.next_due IS NOT NULL AND c.status <> 'not_needed' AND p.status <> 'sold' AND ${certificateCounts('c')}`)) {
     ev.push({ uid: `compliance-${c.id}`, date: c.next_due, title: `${rules[c.rule_key] || c.rule_key} due · ${c.pname}`, url: link(`/property/${c.property_id}/compliance`), event_type: 'event', calendar_target: c.calendar_target || null });
   }
   for (const l of await q('SELECT l.*, p.name AS pname, p.calendar_target FROM loans l LEFT JOIN properties p ON p.id = l.property_id WHERE l.fixed_until IS NOT NULL')) {

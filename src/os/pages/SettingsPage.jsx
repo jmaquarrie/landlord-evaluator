@@ -5,6 +5,7 @@ import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { ChaserSettings } from './AssistantPage.jsx';
 import { Button, Card, Modal, Notice, Select, Tag, TextInput, Toggle, cx, FoldingCards, Chip, IconButton, TextButton, DataTable, Input, Picker, Glyph, StarButton } from '../../components/ui.jsx';
 import { SETTINGS_GROUPS, settingsSection } from '../../lib/settingsMenu.js';
+import { letOnly } from '../../lib/certificates.js';
 import { useStore } from '../../state/store.jsx';
 import { hashQuery, navigate } from '../../router.js';
 import { clearFound, showFound } from '../../lib/settingsSearch.js';
@@ -407,11 +408,52 @@ function ServerSection() {
           </div>
         </Card>
       )}
+      {session.status === 'ready' && session.isOwner && <ServerWatchCard />}
+    </>
+  );
+}
+
+/** The last backup, and an outside service that notices when this server stops. */
+function ServerWatchCard() {
+  const watch = useLoad(() => api.get('/api/server-watch'), 'server-watch');
+  const [url, setUrl] = useState('');
+  const [error, setError] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const save = async (value) => {
+    setBusy(true);
+    setError(null);
+    try { await api.put('/api/server-watch/heartbeat', { url: value }); setUrl(''); await watch.reload(); } catch (e) { setError(e); } finally { setBusy(false); }
+  };
+  if (watch.loading && !watch.data) return <Loading />;
+  if (watch.error) return <ErrorNotice error={watch.error} onRetry={watch.reload} />;
+  const { backup, heartbeat } = watch.data;
+  const at = (iso) => new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  return (
+    <>
       <Card title="Backups">
-        <p className="text-sm text-muted">
-          <code className="rounded-md bg-paper px-1">scripts/backup.sh</code> backs up nightly, encrypted, off-site.
-          Restore: <code className="rounded-md bg-paper px-1">scripts/restore.sh</code>.
+        <p className="text-sm">{backup ? <>Last backup finished <strong>{at(backup.at)}</strong>{backup.detail === 'copied' ? ', with a copy kept elsewhere' : ', kept on this server only'}.</> : 'No backup has been recorded yet.'}</p>
+        <p className="mt-1 text-xs text-muted">
+          <code className="rounded-md bg-paper px-1">scripts/backup.sh</code> makes one and <code className="rounded-md bg-paper px-1">scripts/restore.sh</code> puts one back.
+          Run it every night on the server. Today warns you when one is late: choose after how many days in <a className="text-brand hover:underline" href="#/settings/rules">Rules</a>.
         </p>
+      </Card>
+      <Card title="Warn me if this server stops" info="NectarOS can’t warn you while it is off, so an outside service has to notice.">
+        <ErrorNotice error={error} />
+        {heartbeat.host ? (
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            <Tag tone={heartbeat.last ? (heartbeat.last.ok ? 'success' : 'danger') : 'neutral'}>{heartbeat.last ? (heartbeat.last.ok ? 'Working' : 'Not working') : 'Starting'}</Tag>
+            <span className="min-w-0 flex-1">{heartbeat.last && !heartbeat.last.ok ? heartbeat.last.problem : `Tells ${heartbeat.host} it is running every ${heartbeat.minutes} minutes`}{heartbeat.last && <span className="block text-xs text-muted">Last tried {at(heartbeat.last.at)}</span>}</span>
+            <Button size="sm" disabled={busy} onClick={() => save('')}>Stop</Button>
+          </div>
+        ) : (
+          <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); save(url); }}>
+            <p className="text-sm text-muted">Make a free check with a service such as healthchecks.io, set to expect a message every {heartbeat.minutes} minutes, and paste its address. It is sent nothing about you or your properties.</p>
+            <div className="flex flex-wrap items-end gap-2">
+              <TextInput className="min-w-0 flex-1 basis-60" label="Address from the service" type="url" placeholder="https://" value={url} onChange={setUrl} />
+              <Button type="submit" variant="primary" disabled={busy || !url.trim()}>Start</Button>
+            </div>
+          </form>
+        )}
       </Card>
     </>
   );
@@ -722,7 +764,7 @@ const THRESHOLDS = {
   attention_windows: { label: 'What needs attention, and when', info: 'Used by Today, the bell and the weekly review', fields: {
     complianceDays: 'Show certificates due within (days)', complianceAlertDays: 'Alert on certificates due within (days)', taskDays: 'Show tasks due within (days)',
     loanDays: 'Show loan dates within (days)', loanAlertDays: 'Alert on loan dates within (days)', insuranceDays: 'Show insurance renewals within (days)', insuranceAlertDays: 'Alert on insurance renewals within (days)',
-    tenancyAlertDays: 'Alert when a fixed term ends within (days)', followUpDays: 'Show contact follow-ups due within (days)', emptyVisitDays: 'Visit an empty property every (days, 0: never)' } },
+    tenancyAlertDays: 'Alert when a fixed term ends within (days)', followUpDays: 'Show contact follow-ups due within (days)', emptyVisitDays: 'Visit an empty property every (days, 0: never)', backupDays: 'Warn when the last backup is older than (days, 0: never)' } },
   daily_brief: { label: 'Daily brief', info: 'What Today shows first. Times and phones are in Settings › Notifications', fields: { items: 'Most things in the brief', urgentDays: 'Urgent when a legal or money deadline is within (days)', notUsefulDays: '“Not useful” lasts (days)', minGainGbp: 'Suggest a change to a property when it gains at least (£)' } },
   approval_limits: { label: 'Approval limits', fields: { repairGbp: 'Repairs above this need your yes (£)' } },
   letting_agent_fee: { label: 'Letting agent fee', fields: { percentOfRent: 'Fee as % of rent' } },
@@ -875,7 +917,7 @@ function ComplianceRules({ rules, canEdit, onSave }) {
       actions={canEdit && dirty && <Button variant="primary" onClick={() => onSave(rows)}>Save rules</Button>}>
       <div className="overflow-x-auto">
         <DataTable flush>
-          <thead><tr><th>Check</th><th>Every (months)</th><th>Or</th><th>Nations</th><th>Only for</th><th>Remind (days before)</th><th /></tr></thead>
+          <thead><tr><th>Check</th><th>Every (months)</th><th>Or</th><th>Nations</th><th>Only for</th><th>Waits while empty</th><th>Remind (days before)</th><th /></tr></thead>
           <tbody>
             {rows.map((r, i) => (
               <tr key={r.key}>
@@ -898,6 +940,7 @@ function ComplianceRules({ rules, canEdit, onSave }) {
                     })}
                   </span>
                 </td>
+                <td><input type="checkbox" className="h-4 w-4 accent-brand" aria-label={`${r.label} waits while the property is empty`} disabled={!canEdit} checked={letOnly(r)} onChange={(e) => set(i, { letOnly: e.target.checked })} /></td>
                 <td><Input aria-label="Remind days" disabled={!canEdit} value={(r.remindDays || []).join(', ')} onChange={(e) => set(i, { remindDays: e.target.value.split(',').map((x) => Number(x.trim())).filter((x) => x > 0) })} className="w-28" /></td>
                 <td className="text-right">{canEdit && <IconButton icon="close" label={`Remove ${r.label}`} tone="danger" onClick={() => setRows(rows.filter((_, j) => j !== i))} />}</td>
               </tr>

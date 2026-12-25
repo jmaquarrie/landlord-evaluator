@@ -5,6 +5,7 @@
 // Wording: setting `chaser_templates`; timings: setting `chasers`.
 import { createApproval } from './approvals.js';
 import { latestSettings } from './settings.js';
+import { certificateCounts, certificateWaits, letOnlyKeys } from './certificates.js';
 import { today } from './ids.js';
 
 export const fill = (tpl, vars) => String(tpl || '').replace(/\{\{(\w+)\}\}/g, (_, k) => (vars[k] ?? ''));
@@ -44,14 +45,14 @@ export async function runChasers(db, { on = today(), dryRun = false, actor = 'ch
     `SELECT c.*, p.name AS property_name, p.letting_agent_id, a.name AS agent_name, a.email AS agent_email
        FROM compliance_items c JOIN properties p ON p.id = c.property_id
        LEFT JOIN contacts a ON a.id = p.letting_agent_id
-      WHERE p.status <> 'sold' AND c.status <> 'not_needed'
+      WHERE p.status <> 'sold' AND c.status <> 'not_needed' AND ${certificateCounts('c')} AND NOT ${certificateWaits('c', 'p', '$3', '$4')}
         AND NOT EXISTS (SELECT 1 FROM recipe_runs r WHERE NOT r.dry_run
           AND r.status IN ('running','waiting','awaiting_approval','paused')
           AND r.inputs->>'recordType'='compliance' AND r.inputs->>'recordId'=c.id)
         AND NOT (c.status = 'requested' AND c.updated_at > now() - make_interval(days => $2::int))
         AND (c.status = 'missing' OR (c.next_due IS NOT NULL AND c.next_due <= $1))
       ORDER BY p.name, c.next_due`,
-    [addDays(on, lead), repeat],
+    [addDays(on, lead), repeat, on, letOnlyKeys(settings.compliance_rules)],
   )).rows;
   const byAgent = new Map();
   for (const i of items) {

@@ -5,6 +5,8 @@
 // each looks is the `attention_windows` setting, plus tenancy_alerts and company_alerts.
 import { calendarDay } from '../../../src/lib/calendar.js';
 import { KINDS } from '../../../src/lib/captures.js';
+import { certificateCounts, certificateWaits, letOnlyKeys } from './certificates.js';
+import { backupProblem } from './serverWatch.js';
 import { fixedTermsApply } from '../../../src/lib/rentalLaw.js';
 import { agentAttention } from './agentWatch.js';
 import { rentalAttention } from './rentalLaw.js';
@@ -15,7 +17,7 @@ import { latestSettings } from './settings.js';
 
 const DEFAULTS = {
   complianceDays: 60, complianceAlertDays: 30, taskDays: 14, loanDays: 180, loanAlertDays: 90,
-  insuranceDays: 45, insuranceAlertDays: 30, tenancyAlertDays: 30, followUpDays: 3, emptyVisitDays: 14,
+  insuranceDays: 45, insuranceAlertDays: 30, tenancyAlertDays: 30, followUpDays: 3, emptyVisitDays: 14, backupDays: 2,
 };
 const VISIT_NOTICE_DAYS = 7; // a visit to an empty property shows this long before it is due
 const addDays = (iso, n) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
@@ -67,11 +69,12 @@ export async function dueItems(db, { access, entityId = null, propertyId = null,
   };
   const unsold = "(p.id IS NULL OR p.status <> 'sold')";
 
-  const [compliance, tasks, loans, insurance, entities, tenancies, repairs, contacts, payments, scans, legal, agents, empty, outgoing] = await Promise.all([
-    rows(`SELECT c.id, c.property_id, c.rule_key, c.next_due, c.status, c.created_at, c.updated_at, p.name AS property_name, p.entity_id
+  const [compliance, tasks, loans, insurance, entities, tenancies, repairs, contacts, payments, scans, legal, agents, empty, outgoing, backup] = await Promise.all([
+    rows(`SELECT c.id, c.property_id, c.rule_key, c.next_due, c.status, c.created_at, c.updated_at, p.name AS property_name, p.entity_id,
+                 ${certificateWaits('c', 'p', '$2', '$3')} AS waits
             FROM compliance_items c JOIN properties p ON p.id = c.property_id
-           WHERE p.status <> 'sold' AND c.status <> 'not_needed' AND (c.status = 'missing' OR c.next_due <= $1)`,
-      { entity: 'p.entity_id', property: 'c.property_id' }, [addDays(on, w.complianceDays)]),
+           WHERE p.status <> 'sold' AND c.status <> 'not_needed' AND (c.status = 'missing' OR c.next_due <= $1) AND ${certificateCounts('c')}`,
+      { entity: 'p.entity_id', property: 'c.property_id' }, [addDays(on, w.complianceDays), on, letOnlyKeys(cfg.compliance_rules)]),
     rows(`SELECT t.id, t.project_id, t.name, t.due_on, t.priority, t.created_at, t.updated_at, j.name AS project_name, j.entity_id, j.property_id, p.name AS property_name
             FROM tasks t JOIN projects j ON j.id = t.project_id LEFT JOIN properties p ON p.id = j.property_id
            WHERE j.deleted_at IS NULL AND t.done_at IS NULL AND t.due_on <= $1`,
@@ -118,6 +121,7 @@ export async function dueItems(db, { access, entityId = null, propertyId = null,
              AND (p.status <> 'let' OR EXISTS (SELECT 1 FROM tenancies t WHERE t.property_id = p.id))`,
       { entity: 'p.entity_id', property: 'p.id' }, [on]) : [],
     owner && !entityId && !propertyId ? outbox(db, { now: +new Date(now) }) : null,
+    owner && !entityId && !propertyId ? backupProblem(db, { days: w.backupDays, now: +new Date(now) }) : null,
   ]);
 
   const labels = Object.fromEntries((cfg.compliance_rules || []).map((r) => [r.key, r.label]));
@@ -129,15 +133,18 @@ export async function dueItems(db, { access, entityId = null, propertyId = null,
     created_at: r.created_at ?? null, updated_at: r.updated_at ?? null, ...fields,
   });
 
+  // A deposit with no protection date has its own alert, with the legal deadline.
+  const unprotectedAt = new Set(tenancies.filter((t) => Number(t.deposit) > 0 && !t.deposit_protected_on).map((t) => t.property_id));
   for (const c of compliance) {
+    if (c.rule_key === 'deposit' && unprotectedAt.has(c.property_id)) continue;
     const missing = c.status === 'missing';
     add('compliance', 'compliance', c, {
       key: `compliance:${c.id}`, due_on: c.next_due, status: c.status, rule_key: c.rule_key,
       title: `${labels[c.rule_key] || String(c.rule_key).replace(/_/g, ' ')} · ${c.property_name}`,
-      detail: missing ? 'Certificate missing' : c.status === 'requested' ? 'Requested from letting agent' : 'Certificate due',
+      detail: c.waits ? 'Empty: needed before the next let' : missing ? 'Certificate missing' : c.status === 'requested' ? 'Requested from letting agent' : 'Certificate due',
       href: `${at('property', c.property_id)}/compliance`,
-      tone: missing ? 'danger' : tone(c.next_due, w.complianceAlertDays),
-      alert: missing || within(c.next_due, w.complianceAlertDays),
+      tone: c.waits ? 'neutral' : missing ? 'danger' : tone(c.next_due, w.complianceAlertDays),
+      alert: !c.waits && (missing || within(c.next_due, w.complianceAlertDays)),
     });
   }
   for (const t of tasks) {
@@ -240,6 +247,12 @@ export async function dueItems(db, { access, entityId = null, propertyId = null,
     add('email_unsent', 'approvals', m, {
       key: `email_unsent:${m.id}`, due_on: null, title: `Email not sent · ${m.to.join(', ')}`, detail: m.why,
       href: '#/settings/email', tone: 'danger', alert: true, open: 'Fix sending',
+    });
+  }
+  if (backup) {
+    add('backup_late', 'server', { id: 'backup' }, {
+      key: `backup_late:${backup.at ? new Date(backup.at).toISOString().slice(0, 10) : 'never'}`, due_on: null, title: backup.at ? 'Backup is late' : 'Set up backups', detail: backup.detail,
+      href: '#/settings/server', tone: 'danger', alert: true, open: 'Open server settings',
     });
   }
   for (const s of scans) {

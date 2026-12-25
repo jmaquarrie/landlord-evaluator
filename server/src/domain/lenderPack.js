@@ -60,7 +60,7 @@ async function load(db, entityId, on) {
     q('SELECT * FROM loans WHERE entity_id = $1 ORDER BY lender', [entityId]),
     q('SELECT * FROM insurance_policies WHERE entity_id = $1 ORDER BY renews_on DESC NULLS LAST', [entityId]),
     q("SELECT * FROM tenancies WHERE property_id = ANY($1) AND status <> 'ended' ORDER BY start_on", [pids]),
-    q('SELECT * FROM compliance_items WHERE property_id = ANY($1) ORDER BY next_due DESC NULLS LAST', [pids]),
+    q("SELECT * FROM compliance_items WHERE property_id = ANY($1) ORDER BY (status <> 'missing') DESC, next_due DESC NULLS LAST", [pids]),
     latestSettings(db, on),
   ]);
   const on_ = { entity: [entityId], person: people.map((p) => p.id), property: pids, loan: loans.map((l) => l.id), insurance: policies.map((i) => i.id), tenancy: tenancies.map((t) => t.id), compliance: certificates.map((c) => c.id) };

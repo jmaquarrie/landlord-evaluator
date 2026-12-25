@@ -2,6 +2,8 @@ import { waitingForReply } from './email.js';
 import { incomeTaxSplit } from './ownership.js';
 import { readState } from './state.js';
 import { liveOn, monthlyRent } from './tenancies.js';
+import { certificateCounts, certificateWaits, letOnlyKeys } from './certificates.js';
+import { setting } from './settings.js';
 import { today } from './ids.js';
 import { capitalPlan } from './lending.js';
 import { forecastFor } from './cashflow.js';
@@ -191,11 +193,11 @@ export async function business(db, entityId) {
   );
   const health = await rows(
     `SELECT p.id,p.name,p.status,
-    (SELECT count(*)::int FROM compliance_items c WHERE c.property_id=p.id AND c.status<>'not_needed' AND (c.status='missing' OR c.next_due<current_date)) AS issues,
+    (SELECT count(*)::int FROM compliance_items c WHERE c.property_id=p.id AND c.status<>'not_needed' AND (c.status='missing' OR c.next_due<current_date) AND ${certificateCounts('c')} AND NOT ${certificateWaits('c','p','current_date','$2')}) AS issues,
     (SELECT count(*)::int FROM tenancies t WHERE t.property_id=p.id AND t.status<>'ended' AND (start_on IS NULL OR start_on<=current_date) AND (ended_on IS NULL OR ended_on>=current_date)) AS tenants,
     (SELECT min(fixed_until) FROM loans l WHERE l.property_id=p.id AND l.fixed_until>=current_date) AS expires
     FROM properties p WHERE p.entity_id=ANY($1) AND p.status<>'sold'`,
-    ids,
+    [...ids, letOnlyKeys(await setting(db, 'compliance_rules'))],
   );
   const tenancies = liveOn(
     await rows('SELECT * FROM tenancies WHERE property_id=ANY($1)', [health.map((h) => h.id)]),

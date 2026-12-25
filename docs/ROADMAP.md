@@ -360,6 +360,15 @@ See [Investor workspace](INVESTOR.md) for assumptions and rollout notes.
 
 [Owner checks for this audit](AUDIT-UAT.md)
 
+### Hands-off management (agreed 25 December)
+
+New reports, themes and menus wait until the first two are done. Nothing is sent without the owner's approval.
+
+- [x] Alerts to trust: one record counts for each certificate (`certificates.js`), a suggested property for costs with none (`UntiedLines.jsx`), outside agents see the books only, warnings for late backups and a stopped server (`serverWatch.js`, migration 079), and every test run on each pull request (`tests.yml`).
+- [ ] Three jobs followed from start to finish: a missing certificate, a remortgage and a new let.
+- [ ] Standing rules the owner switches on one at a time, a weekly summary and one off switch.
+- [ ] An administrative role: the owner gives a person properties, and chooses what they can see and do there.
+
 ### Joining things up (agreed 22 December)
 
 One pull request each, in this order. Each one makes something the app already knows lead to an action.

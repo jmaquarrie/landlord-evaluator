@@ -3,6 +3,8 @@ import { calendarDay } from '../../../src/lib/calendar.js';
 import { PROFIT_THIS_MONTH, boxById } from '../../../src/lib/todayBoxes.js';
 import { attentionScope } from './attention.js';
 import { booksReport } from './books.js';
+import { certificateCounts, certificateWaits, letOnlyKeys } from './certificates.js';
+import { setting } from './settings.js';
 import { followUps } from './prospecting.js';
 import { monthlyRent } from './tenancies.js';
 
@@ -45,8 +47,8 @@ export async function todayBoxes(db, { ids: wanted = [], access, entityId = null
     'properties:empty': () => count(`FROM properties p WHERE p.status <> 'sold' AND (p.acquired_on IS NULL OR p.acquired_on <= $1)
         AND NOT EXISTS (SELECT 1 FROM tenancies t WHERE t.property_id = p.id AND ${LIVE})
         AND (p.status <> 'let' OR EXISTS (SELECT 1 FROM tenancies t WHERE t.property_id = p.id))`, OF_PROPERTY, [on]),
-    'compliance:due': () => count(`FROM compliance_items c JOIN properties p ON p.id = c.property_id
-        WHERE p.status <> 'sold' AND c.status <> 'not_needed' AND (c.status = 'missing' OR c.next_due <= $1)`, OF_PROPERTY, [plus(on, 60)]),
+    'compliance:due': async () => count(`FROM compliance_items c JOIN properties p ON p.id = c.property_id
+        WHERE p.status <> 'sold' AND c.status <> 'not_needed' AND (c.status = 'missing' OR c.next_due <= $1) AND ${certificateCounts('c')} AND NOT ${certificateWaits('c', 'p', '$2', '$3')}`, OF_PROPERTY, [plus(on, 60), on, letOnlyKeys(await setting(db, 'compliance_rules'))]),
     'tenancies:rent': async () => {
       const live = await rows(`SELECT t.rent, t.rent_frequency FROM tenancies t JOIN properties p ON p.id = t.property_id WHERE p.status <> 'sold' AND ${LIVE}`, OF_PROPERTY, [on]);
       return Math.round(live.reduce((sum, t) => sum + (monthlyRent(t) || 0), 0));

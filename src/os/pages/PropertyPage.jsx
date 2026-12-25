@@ -673,6 +673,8 @@ function Compliance({ p, canWrite }) {
     }
   };
   const label = (k) => rules.find((r) => r.key === k)?.label ?? k;
+  // Left as missing while another record for the same check has a date. It raises no alert (certificates.js).
+  const replaced = (c) => c.status === 'missing' && (items.data || []).some((o) => o.id !== c.id && o.rule_key === c.rule_key && !['missing', 'not_needed'].includes(o.status));
   const toggleOpen = (id) => setExpanded((prev) => ({ ...prev, [id]: !prev[id] }));
   const doneEditing = () => {
     setEditing(null);
@@ -726,8 +728,8 @@ function Compliance({ p, canWrite }) {
                       {c.next_due ? <Tag tone={dueTone(c.next_due)}>{dueLabel(c.next_due)}</Tag> : <span className="text-sm text-muted">—</span>}
                     </span>
                     <span>
-                      <Tag tone={c.status === 'ok' ? 'success' : c.status === 'missing' ? 'danger' : 'neutral'}>
-                        {c.status.replace('_', ' ')}
+                      <Tag tone={c.status === 'ok' ? 'success' : c.status === 'missing' && !replaced(c) ? 'danger' : 'neutral'}>
+                        {replaced(c) ? 'replaced' : c.status.replace('_', ' ')}
                       </Tag>
                     </span>
                     <div className="flex items-center justify-end gap-1">

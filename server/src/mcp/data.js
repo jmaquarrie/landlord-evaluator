@@ -2,6 +2,7 @@
 // never shared until someone adds it. Not shared at all: emails, calls, documents, files, passwords,
 // settings, custom fields, policy numbers, deposit references, people's income, archived records.
 import { scopeCondition } from '../domain/access.js';
+import { booksWhere } from '../domain/freeagentMirror.js';
 import { badRequest, notFound } from '../domain/errors.js';
 import { profitAndLoss, taxYearOf } from '../domain/reports.js';
 import { resource } from '../domain/records.js';
@@ -17,7 +18,9 @@ export const TYPES = {
   insurance: { area: 'portfolio', fields: 'id entity_id property_id insurer renews_on', money: 'premium sum_insured rebuild_cost', notes: 'notes', date: 'renews_on' },
   loans: { area: 'money', fields: 'id entity_id property_id lender product balance rate rate_type revert_rate repayment_type monthly_payment fixed_until term_end', notes: 'notes', date: 'fixed_until' },
   valuations: { area: 'money', fields: 'id property_id valued_on amount source', notes: 'notes', date: 'valued_on' },
-  transactions: { path: 'ledger', area: 'money', fields: 'id entity_id property_id project_id date amount category capital_or_revenue', notes: 'description', date: 'date' },
+  transactions: { path: 'ledger', area: 'money', fields: 'id entity_id property_id project_id date amount category capital_or_revenue', notes: 'description', date: 'date',
+    // The books only, as every report does. A connected owner's agent statements repeat what the bank already shows.
+    where: booksWhere('ledger_lines') },
   projects: { area: 'work', fields: 'id entity_id property_id name stage', where: 'deleted_at IS NULL' },
   tasks: { area: 'work', fields: 'id project_id parent_id name stage work_state priority due_on done_at', notes: 'description', date: 'due_on', where: 'project_id IN (SELECT id FROM projects WHERE deleted_at IS NULL)' },
   deals: { area: 'deals', fields: 'id entity_id stage', data: 'address postcode askingPrice beds baths', dataNotes: 'notes' },

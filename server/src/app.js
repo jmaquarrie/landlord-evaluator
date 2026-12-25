@@ -38,6 +38,7 @@ import { createStorage } from './domain/storage.js';
 import importRoutes from './routes/imports.js';
 import recipeRoutes from './routes/recipes.js';
 import notificationRoutes from './routes/notifications.js';
+import serverWatchRoutes from './routes/serverWatch.js';
 import briefRoutes from './routes/brief.js';
 import viewingReplyRoutes from './routes/viewingReply.js';
 import { sameSecret, sessionFromToken, usersExist } from './domain/auth.js';
@@ -208,6 +209,7 @@ export async function buildApp({ db, attachmentsDir, apiToken, staticDir, maxUpl
     runRecipes,
   });
   await app.register(notificationRoutes, { db });
+  await app.register(serverWatchRoutes, { db, timer: runAlerts, ...(fetchImpl ? { fetchImpl } : {}) });
   await app.register(briefRoutes, { db, env: agent.env || process.env, runAlerts, ...(fetchImpl ? { fetchImpl } : {}) });
   await app.register(recordNameRoutes, { db });
   await app.register(viewingReplyRoutes, { db, env: agent.env || process.env, ...(fetchImpl ? { fetchImpl } : {}) });

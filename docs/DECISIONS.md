@@ -157,3 +157,7 @@ Settled with the owner in December 2026. Change them only if the owner asks.
 | 151 | An archived draft loses its place in the approval queue, and comes back as a plain draft | An old approval must never send an email that was put away |
 | 152 | The browser makes a photo's small copy the first time it is shown, and the server keeps it | Phone photos are 3 to 12 MB. No image library is needed on the server |
 | 153 | The settings search reads its wording from the source when the app is built | A list kept by hand would go out of date. Values you have typed in are not searched |
+| 154 | One certificate record counts for each check on a property: the one that runs longest. The tenancy answers "Deposit protected" | Two records for one check raised a false alarm beside a valid certificate |
+| 155 | Gas safety, EICR, alarms and deposit checks wait while a property is empty with no tenancy to come. The owner can change which | They are needed before the next let, not late today. An EPC doesn't wait, because it is needed to advertise |
+| 156 | A property is only suggested for a FreeAgent line. The owner saves it | A wrong guess would change a property's profit without anyone noticing |
+| 157 | An outside service notices when the server stops. The app opens the owner's address and sends nothing else | A stopped server can't send its own warning |
