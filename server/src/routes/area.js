@@ -12,7 +12,8 @@
 //   POST /api/area/rents/import                    { text, preview? } ONS rents CSV (owner)
 import { assertCan, forbidden, requireOwner } from '../domain/access.js';
 import { badRequest } from '../domain/errors.js';
-import { createRecord, getRecord, resource } from '../domain/records.js';
+import { certificateCounts } from '../domain/certificates.js';
+import { createRecord, getRecord, resource, updateRecord } from '../domain/records.js';
 import { areaReport, checkEpcKey, epcStatus, importOnsRents, propertyRents, onsAreas, rentAnalysis, rentLookup, saveEpcKey } from '../domain/areaData.js';
 import { accessOf } from './records.js';
 
@@ -86,11 +87,16 @@ export default async function areaRoutes(app, { db, fetchImpl = fetch, env = pro
     const certs = p.area_data?.epc?.certificates || [];
     const c = certs.find((x) => x.certificate && x.certificate === req.body?.certificate);
     if (!c) throw badRequest('Look the area data up again, then pick a certificate from the list');
+    const notes = `EPC ${c.band || ''}${c.score ? ` (${c.score})` : ''} from the register, certificate ${c.certificate}`.replace(/\s+/g, ' ');
+    const fields = { last_done: c.lodged, next_due: c.expires, status: 'ok' };
+    // The property's own EPC check is brought up to date. A second one would leave the first as missing.
+    const current = (await db.query(`SELECT c.* FROM compliance_items c WHERE c.property_id = $1 AND c.rule_key = 'epc' AND c.status <> 'not_needed' AND ${certificateCounts('c')}`, [p.id])).rows[0];
+    if (current) {
+      const kept = current.notes && !/^EPC .* from the register/.test(current.notes) ? `${current.notes}\n${notes}` : notes;
+      return updateRecord(db, 'compliance', current.id, { ...fields, notes: current.notes?.includes(c.certificate) ? current.notes : kept }, { access });
+    }
     reply.code(201);
-    return createRecord(db, 'compliance', {
-      property_id: p.id, rule_key: 'epc', last_done: c.lodged, next_due: c.expires, status: 'ok',
-      notes: `EPC ${c.band || ''}${c.score ? ` (${c.score})` : ''} from the register, certificate ${c.certificate}`.replace(/\s+/g, ' '),
-    }, { access });
+    return createRecord(db, 'compliance', { property_id: p.id, rule_key: 'epc', ...fields, notes }, { access });
   });
 
   app.get('/api/area/rents', async () => onsAreas(db));

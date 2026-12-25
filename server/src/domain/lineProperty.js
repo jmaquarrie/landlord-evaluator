@@ -104,3 +104,55 @@ export async function tieLines(db, { ids, propertyId = null }, { actor }) {
     return { changed: lines.length };
   });
 }
+
+// ---- Suggestions for lines with no property (nothing is tied until the owner agrees) ----
+
+/** A description without what changes from one payment to the next: numbers, dates and months. */
+const payeeOf = (description) => words(description).split(' ').filter((w) => w.length > 1 && !/\d/.test(w) && !MONTH.test(w)).join(' ');
+/** "sample" from "12 Sample Street". Only used when one property of that owner has it. */
+const streetOf = (p) => namesOf(p).map((n) => n.split(' ').slice(1).join(' ')).filter((s) => s.length >= 5);
+
+/**
+ * FreeAgent lines nobody has put with a property, each with the property it is probably for and why.
+ * Fixed rules only, in order: what the owner chose for the same payee, a street name, then the only
+ * property that owner had on the date. Payees the owner has put down as "not for one property" get none.
+ */
+export async function untiedLines(db, { entityId = null, limit = 200 } = {}) {
+  const params = entityId ? [entityId] : [];
+  const mine = entityId ? 'AND l.entity_id = $1' : '';
+  const cap = Math.min(500, Math.max(1, Math.trunc(Number(limit)) || 200));
+  const [lines, chosen, owned] = await Promise.all([
+    db.query(`SELECT l.id, l.entity_id, l.date::text AS date, l.description, l.category, l.amount, count(*) OVER ()::int AS total FROM ledger_lines l
+      WHERE l.source = 'freeagent' AND l.property_id IS NULL AND l.property_by IS DISTINCT FROM 'hand' ${mine}
+        AND EXISTS (SELECT 1 FROM property_ownership o WHERE o.entity_id = l.entity_id AND o.owned_from <= l.date AND (o.owned_to IS NULL OR o.owned_to >= l.date))
+      ORDER BY l.date DESC, l.id LIMIT ${cap}`, params),
+    db.query(`SELECT l.entity_id, l.property_id, l.description FROM ledger_lines l WHERE l.source = 'freeagent' AND l.property_by = 'hand' ${mine}`, params),
+    db.query(`SELECT o.entity_id, o.owned_from::text AS f, o.owned_to::text AS t, p.id, p.name, p.address FROM property_ownership o JOIN properties p ON p.id = o.property_id
+      ${entityId ? 'WHERE o.entity_id = $1' : ''}`, params),
+  ]);
+  const before = new Map(); // owner and payee -> the properties chosen for it (null: none)
+  for (const c of chosen.rows) {
+    const payee = payeeOf(c.description);
+    if (!payee) continue;
+    const key = `${c.entity_id}|${payee}`;
+    before.set(key, (before.get(key) || new Set()).add(c.property_id));
+  }
+  return {
+    total: lines.rows[0]?.total || 0,
+    lines: lines.rows.map(({ total: _n, ...l }) => {
+      const then = new Map(owned.rows.filter((o) => o.entity_id === l.entity_id && o.f <= l.date && (!o.t || o.t >= l.date)).map((o) => [o.id, o]));
+      const homes = [...then.values()];
+      const text = ` ${words(l.description)} `;
+      const past = before.get(`${l.entity_id}|${payeeOf(l.description)}`);
+      const streets = homes.filter((p) => streetOf(p).some((s) => text.includes(` ${s} `)));
+      let suggestion = null;
+      let why = null;
+      if (past) {
+        const [id] = past;
+        if (past.size === 1 && then.has(id)) { suggestion = id; why = 'You chose this for the same payee before'; }
+      } else if (streets.length === 1) { suggestion = streets[0].id; why = 'The description has the street name'; }
+      else if (homes.length === 1) { suggestion = homes[0].id; why = 'The only property this owner had then'; }
+      return { ...l, amount: Number(l.amount), properties: homes.map(({ id, name }) => ({ id, name })), suggestion, why };
+    }),
+  };
+}

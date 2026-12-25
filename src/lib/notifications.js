@@ -126,6 +126,15 @@ export const NOTIFICATION_TYPES = [
     tone: 'danger',
   },
   {
+    id: 'backup_late',
+    label: 'Backups',
+    shortLabel: 'Backup',
+    description: 'No backup of the server has finished lately (Settings › Rules sets how many days).',
+    group: 'automation',
+    ownerOnly: true,
+    tone: 'danger',
+  },
+  {
     id: 'agent_watch',
     label: 'Questions for letting agents',
     shortLabel: 'Agent',

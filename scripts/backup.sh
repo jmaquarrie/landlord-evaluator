@@ -74,4 +74,13 @@ if [ -n "${RCLONE_REMOTE:-}" ]; then
   echo "[$STAMP] copied to $RCLONE_REMOTE"
 fi
 
+# Tell the app a backup finished, so it can warn when one is late. This never fails the backup.
+MARK="INSERT INTO server_marks (name, detail) VALUES ('backup', '$([ -n "${RCLONE_REMOTE:-}" ] && echo copied || echo local)')
+  ON CONFLICT (name) DO UPDATE SET at = now(), detail = EXCLUDED.detail"
+if [[ "${USE_COMPOSE:-0}" != 1 ]]; then
+  psql -X -q -v ON_ERROR_STOP=1 --dbname="$DATABASE_URL" -c "$MARK" || echo 'The backup is fine, but the app could not be told about it.' >&2
+else
+  docker compose exec -T db psql -X -q -v ON_ERROR_STOP=1 -U property -d property -c "$MARK" || echo 'The backup is fine, but the app could not be told about it.' >&2
+fi
+
 find "$BACKUP_DIR" -maxdepth 1 -type f \( -name 'nectaros-*.tar.gz*' -o -name 'property-os-*.tar.gz*' \) -mtime +"$KEEP_DAYS" -print -delete

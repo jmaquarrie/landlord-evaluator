@@ -600,7 +600,7 @@ export function Toggle({ checked, onChange, label, hint, info }) {
     <label className="flex cursor-pointer items-start gap-2">
       <span className="relative mt-0.5 inline-flex shrink-0">
         <input type="checkbox" className="peer sr-only" checked={!!checked} onChange={(e) => onChange(e.target.checked)} />
-        <span className="h-5 w-9 rounded-full bg-rose-200 transition peer-checked:bg-emerald-200 peer-focus-visible:ring-2 peer-focus-visible:ring-brand/40" />
+        <span className="h-5 w-9 rounded-full bg-line transition peer-checked:bg-muted peer-focus-visible:ring-2 peer-focus-visible:ring-brand/40" />
         <span className="absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white/95 shadow-sm transition peer-checked:translate-x-4" />
       </span>
       <span>

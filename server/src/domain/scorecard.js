@@ -3,6 +3,7 @@
 import { agencies, agencyTerms } from './agencies.js';
 import { latestSettings } from './settings.js';
 import { liveOn, monthlyRent } from './tenancies.js';
+import { certificateCounts, certificateWaits, letOnlyKeys } from './certificates.js';
 import { today } from './ids.js';
 
 const round2 = (n) => Math.round(n * 100) / 100;
@@ -30,7 +31,7 @@ export async function agentScorecard(db, { on = today(), months = 12 } = {}) {
   if (!agentIds.length) return { from, to: on, months, agents: [] };
   const lines = statements.length ? (await db.query('SELECT * FROM statement_lines WHERE statement_id = ANY($1) AND NOT skip', [statements.map((s) => s.id)])).rows : [];
   const tenancies = (await db.query('SELECT * FROM tenancies')).rows;
-  const compliance = (await db.query("SELECT * FROM compliance_items WHERE status <> 'not_needed'")).rows;
+  const compliance = (await db.query(`SELECT c.* FROM compliance_items c JOIN properties p ON p.id = c.property_id WHERE c.status <> 'not_needed' AND ${certificateCounts('c')} AND NOT ${certificateWaits('c', 'p', '$1', '$2')}`, [on, letOnlyKeys(settings.compliance_rules)])).rows;
   const done = (await db.query("SELECT record_id, count(*)::int AS n FROM approvals WHERE status = 'done' AND record_type = 'contact' AND executed_at >= $1 GROUP BY record_id", [from])).rows;
 
   const agents = agentIds.map((id) => {

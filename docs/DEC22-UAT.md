@@ -154,3 +154,10 @@ F-389 and F-390 are under Calls, above.
 - [ ] **F-398** The browser tab shows the plum logo. If not, close the tab and open it again.
 - [ ] **Settings menu** Settings pages are in the left-hand menu. Back opens Today.
 - [ ] **Recipes from outside agents** Settings › Outside agents › Change access: tick Recipe logs, then Build recipes and Skip recipe steps. Reconnect the agent and ask it for a recipe. It appears in Recipes, off, tagged Built by an agent. Review and run is refused until you open and save it. Ask it to skip a wait before an email: it should be refused.
+
+## Alerts to trust
+
+- [ ] **Certificates** Property › Compliance: a check left as missing beside a valid one says Replaced, and Today no longer lists it. An empty property's gas and electrical checks are not listed as late.
+- [ ] **Costs with no property** Finance › Overview › Which property are these for? Change any wrong suggestion, then press Save. The property's Money page shows them.
+- [ ] **Backups** Run `scripts/backup.sh` on the server, then open Settings › Server: the date is there.
+- [ ] **Server stops** Settings › Server › Warn me if this server stops: paste an address from a monitoring service. It should say Working. Stop the app for 20 minutes: the service should warn you.

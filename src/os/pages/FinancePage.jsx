@@ -23,6 +23,7 @@ import { Goals } from './PlanningPage.jsx';
 import { Incorporation } from './ReviewPage.jsx';
 import { useFinancePeriod } from '../components/FinancePeriod.jsx';
 import { InvoicesPanel } from './Invoices.jsx';
+import { UntiedLines } from '../components/UntiedLines.jsx';
 import { COSTS, CategoryList, INCOME, KpiTile, PropertyTable, SyncBar, Transactions, gbp, useBooks } from './Books.jsx';
 import { CHART, TOOLTIP } from '../../lib/chartColours.js';
 
@@ -269,6 +270,7 @@ export function FinanceReport({ id }) {
 
 /** F-43 + F-58: Overview with compact header year selector and Vacancy report. */
 function FinanceOverview({ filter, period, picker }) {
+  const session = useSession();
   const books = useBooks(filter, period);
   const vacancies = useVacancies(filter, period);
 
@@ -284,6 +286,7 @@ function FinanceOverview({ filter, period, picker }) {
       {b.unexplained.count > 0 && (
         <Notice tone="warning">{b.unexplained.count} bank line{b.unexplained.count === 1 ? '' : 's'} ({gbp2(b.unexplained.total)}) not yet explained in FreeAgent, so not in these figures. Explain them in FreeAgent, then Fetch now.</Notice>
       )}
+      {session.isOwner && b.connected.length > 0 && <UntiedLines key={filter.entity_id || 'all'} entityId={filter.entity_id || null} onSaved={() => { books.reload(); vacancies.reload(); }} />}
       {report('finance:months')}
       <div className="grid gap-3 sm:gap-4 lg:grid-cols-3">
         {report('finance:properties', 'lg:col-span-2')}

@@ -11,6 +11,7 @@ import { complete, createApproval, decide } from '../approvals.js';
 import { badRequest, conflict, HttpError, notFound } from '../errors.js';
 import { resolveAiForFunction } from '../hermes.js';
 import { newId } from '../ids.js';
+import { certificateCounts } from '../certificates.js';
 import { setting } from '../settings.js';
 import {activityType,activityTypes} from '../../../../src/lib/activityTypes.js';
 import {recordCalls} from '../activity.js';
@@ -2339,7 +2340,7 @@ function cronMatchesLondon(cronExpr, parts) {
 // from a fixed set, never interpolated from a user-supplied table or column.
 const registerQueries = {
   compliance: `SELECT id,property_id,rule_key AS item,NULL::text AS agent FROM compliance_items
-    WHERE next_due=$1 AND status NOT IN ('not_needed','requested') AND NOT EXISTS (
+    WHERE next_due=$1 AND status NOT IN ('not_needed','requested') AND ${certificateCounts('compliance_items')} AND NOT EXISTS (
       SELECT 1 FROM approvals a WHERE a.status IN ('pending','approved')
         AND (a.payload->'onDone'->'complianceRequested') ? compliance_items.id)`,
   tenancy: `SELECT id,property_id,'Tenancy' AS item,agent_contact_id AS agent FROM tenancies WHERE fixed_term_end=$1 AND status<>'ended'`,

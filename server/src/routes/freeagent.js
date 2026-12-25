@@ -36,7 +36,7 @@ import { openBankLine, saveBankLine } from '../domain/freeagentEdit.js';
 import { createInvoice, freeagentContacts, freeagentPnl, linkInvoice, listInvoices, markInvoiceSent, syncInvoices } from '../domain/invoices.js';
 import { accessOf, actorOf } from './records.js';
 import { freeagentTargets, retagProperties } from '../domain/freeagentMirror.js';
-import { tieLines } from '../domain/lineProperty.js';
+import { tieLines, untiedLines } from '../domain/lineProperty.js';
 import { clientFor } from '../domain/freeagent.js';
 import { updateRecord } from '../domain/records.js';
 import { withDomain } from '../domain/publicUrl.js';
@@ -179,6 +179,7 @@ export default async function freeagentRoutes(app, { db, cfg: serverCfg = freeag
     return freeagentTargets(db, client, req.params.entityId);
   });
   // Which property a line is for, when FreeAgent doesn't say. Kept when FreeAgent is read again.
+  app.get('/api/freeagent/lines/untied', async (req) => untiedLines(db, { entityId: req.query.entity_id || null, limit: req.query.limit }));
   app.put('/api/freeagent/lines/property', async (req) => {
     if (accessOf(req).automation) throw forbidden('Sign in as the owner to choose the property a line is for.');
     if (req.body?.property_id === undefined) throw badRequest('Send property_id, or null when the lines are for no single property');
