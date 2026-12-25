@@ -17,6 +17,9 @@ export default async function eventRoutes(app) {
 
   app.get('/api/events', async (req, reply) => {
     const access = accessOf(req);
+    if (!String(req.headers.accept || '').includes('text/event-stream')) {
+      return reply.code(406).send({ error: 'Accept: text/event-stream required' });
+    }
     reply.hijack();
     const res = reply.raw;
     res.writeHead(200, {
