@@ -900,7 +900,7 @@ function Inbox({ item }) {
             </div>
             <div className="font-display text-xl font-bold tabular-nums text-ink">{items.data?.found == null ? '—' : items.data.found.toLocaleString('en-GB')}</div>
           </div>
-          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Review status">
+          <div className="no-scrollbar flex max-w-full flex-nowrap gap-1.5 overflow-x-auto pb-0.5 sm:flex-wrap sm:overflow-visible sm:pb-0" role="group" aria-label="Review status">
             {tabs.map(([key, name]) => (
               <Chip key={key} active={key === (item ? items.data?.items[0]?.status : status)} count={counts[key] || 0} onClick={() => go({ status: key })}>
                 {name}

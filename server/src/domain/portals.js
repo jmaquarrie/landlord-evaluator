@@ -296,12 +296,12 @@ export function renderPortalHtml(portal, { token = '', submitted = false, error 
 <html lang="en-GB">
 <head>
 <meta charset="utf-8" />
-<meta name="viewport" content="width=device-width,initial-scale=1" />
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
 <meta name="robots" content="noindex,nofollow" />
 <title>${esc(pageTitle)}</title>
 <style>
-  body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; background:#f3f2ec; color:#11161c; padding:24px 16px; }
-  .card { max-width:520px; margin:24px auto; background:#fff; border:1px solid #e2dfd5; border-radius:14px; padding:24px; box-shadow:0 4px 16px rgba(17,22,28,.06); }
+  body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; background:#f3f2ec; color:#11161c; padding:max(20px,env(safe-area-inset-top)) 16px max(24px,env(safe-area-inset-bottom)); -webkit-tap-highlight-color:transparent; }
+  .card { max-width:520px; margin:20px auto; background:#fff; border:1px solid #e2dfd5; border-radius:14px; padding:20px; box-shadow:0 4px 16px rgba(17,22,28,.06); }
   .brand { font-size:12px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:#b4690e; margin-bottom:8px; }
   h1 { font-size:20px; margin:0 0 6px; }
   p { font-size:14px; line-height:1.5; color:#4b5563; margin:0 0 14px; }
@@ -311,11 +311,24 @@ export function renderPortalHtml(portal, { token = '', submitted = false, error 
   .ok h1 { color:#065f46; }
   .error h1 { color:#991b1b; }
   label { display:block; font-size:13px; font-weight:600; margin:12px 0; color:#1f2937; }
-  label.chk { display:flex; align-items:center; gap:8px; font-weight:500; }
-  input, select, textarea { display:block; width:100%; box-sizing:border-box; margin-top:5px; padding:10px 12px; font:inherit; font-size:14px; border:1px solid #d1d5db; border-radius:8px; background:#fff; }
-  label.chk input { width:auto; margin:0; }
-  button { width:100%; margin-top:16px; padding:12px 16px; border:0; border-radius:10px; background:#11161c; color:#fff; font-weight:600; font-size:15px; cursor:pointer; }
+  label.chk { display:flex; align-items:center; gap:10px; font-weight:500; min-height:44px; }
+  input, select, textarea { display:block; width:100%; box-sizing:border-box; margin-top:6px; padding:10px 12px; min-height:44px; font:inherit; font-size:16px; border:1px solid #d1d5db; border-radius:8px; background:#fff; color:#11161c; }
+  label.chk input { width:20px; height:20px; min-height:20px; margin:0; }
+  button { width:100%; min-height:48px; margin-top:16px; padding:12px 16px; border:0; border-radius:10px; background:#11161c; color:#fff; font-weight:600; font-size:16px; cursor:pointer; }
   button:hover { background:#1f2937; }
+  @media (prefers-color-scheme: dark) {
+    body { background:#0e1318; color:#e8ecf0; }
+    .card { background:#171d25; border-color:#2b3541; }
+    p { color:#9ca8b5; }
+    .sub, label { color:#e8ecf0; }
+    .note { background:#0e1318; border-left-color:#ff7a59; color:#e8ecf0; }
+    .err { background:#3a1919; color:#fecaca; border-color:#7f1d1d; }
+    .ok h1 { color:#6ee7b7; }
+    .error h1 { color:#fca5a5; }
+    input, select, textarea { background:#0e1318; border-color:#2b3541; color:#e8ecf0; }
+    button { background:#ff7a59; color:#11161c; }
+    button:hover { opacity:0.92; background:#ff7a59; }
+  }
 </style>
 </head>
 <body>${body}</body>

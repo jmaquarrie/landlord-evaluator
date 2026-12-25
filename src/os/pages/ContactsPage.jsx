@@ -846,7 +846,7 @@ function Contacts({ initialTab = 'contacts' }) {
                             </button>
                             {/* Hide a column from its header (F-262). */}
                             {k !== 'name' && (
-                              <IconButton icon="close" label={`Hide ${allColumns.find((c) => c.key === k)?.label} column`} onClick={() => toggleColumn(k)} className="opacity-0 focus:opacity-100 group-hover:opacity-100" />
+                              <IconButton icon="close" label={`Hide ${allColumns.find((c) => c.key === k)?.label} column`} onClick={() => toggleColumn(k)} className="opacity-0 focus:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-60" />
                             )}
                           </span>
                         </th>

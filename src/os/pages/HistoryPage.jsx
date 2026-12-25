@@ -311,7 +311,7 @@ function HistoryView() {
             onChange={(e) => setSearchInput(e.target.value)}
             placeholder="Search actions, records, actors, AI models…"
             aria-label="Search history"
-            className="min-w-[200px] flex-1"
+            className="min-w-0 w-full sm:min-w-[200px] sm:flex-1"
           />
           <Segmented
             size="sm"
@@ -323,7 +323,7 @@ function HistoryView() {
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex min-w-0 basis-full flex-wrap items-center gap-1 sm:basis-auto">
+          <div className="no-scrollbar flex min-w-0 basis-full flex-nowrap items-center gap-1 overflow-x-auto pb-0.5 sm:basis-auto sm:flex-wrap sm:overflow-visible sm:pb-0">
             <Chip active={category === 'all'}
               onClick={() => setCategory('all')}
             >
@@ -342,8 +342,8 @@ function HistoryView() {
             })}
           </div>
 
-          <div className="flex shrink-0 items-center gap-1.5">
-            <div className="w-36">
+          <div className="flex w-full flex-wrap items-center gap-1.5 sm:w-auto sm:shrink-0">
+            <div className="min-w-0 flex-1 sm:w-36 sm:flex-none">
               <Select
                 value={days}
                 onChange={setDays}

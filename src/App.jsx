@@ -387,8 +387,8 @@ function SidebarWorkspaceCard({ onNavigate, top }) {
         <div
           role="menu"
           aria-label="Workspace scope"
-          className={cx('absolute z-50 overflow-y-auto rounded-xl border border-white/15 bg-menu-soft p-1 text-white shadow-float',
-            top ? '-right-16 top-full mt-2 max-h-[70dvh] w-64 text-sm' : 'bottom-full left-1 right-1 mb-1 max-h-72 text-xs')}
+          className={cx('z-50 overflow-y-auto rounded-xl border border-white/15 bg-menu-soft p-1 text-white shadow-float',
+            top ? 'fixed inset-x-3 top-[calc(3.5rem+env(safe-area-inset-top))] max-h-[70dvh] text-sm sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-64' : 'absolute bottom-full left-1 right-1 mb-1 max-h-72 text-xs')}
         >
           {hasEntities ? (
             <>
@@ -846,8 +846,8 @@ function QuickView({item,close,go}) {
     window.addEventListener('keydown',dismiss);
     return ()=>window.removeEventListener('keydown',dismiss);
   },[close]);
-  return <div className="fixed inset-0 z-50 bg-scrim/30" onClick={close}>
-    <aside role="dialog" aria-label="Quick view" className="ml-auto h-full w-full max-w-md overflow-y-auto bg-surface p-6 shadow-xl" onClick={e=>e.stopPropagation()}>
+  return <div className="fixed inset-0 z-[100] bg-scrim/30" onClick={close}>
+    <aside role="dialog" aria-label="Quick view" className="ml-auto h-full w-full max-w-md overflow-y-auto bg-surface p-5 pt-safe pb-safe shadow-xl sm:p-6" onClick={e=>e.stopPropagation()}>
       <IconButton label="Close" autoFocus className="float-right" onClick={close} />
       <p className="text-xs uppercase text-muted">{kind}</p><Heading as="h2" size="title" className="my-4">{item.title}</Heading>
       {result.loading?'Loading…':result.error?'Could not load this record.':r&&Object.entries(r).filter(([k,v])=>v&&typeof v!=='object'&&['address','postcode','stage','company','phone','email','status','strategy','from_address','body_text','notes','acquired_on','purchase_price','askingPrice','rent'].includes(k)).map(([k,v])=>
@@ -1095,7 +1095,7 @@ function AdvancedSearchModal({ initialQuery = '', initial = null, onClose, onSel
               placeholder="Address, name, postcode, subject, keyword…"
               value={query}
               onChange={setQuery}
-              className="min-w-[200px] flex-1"
+              className="min-w-0 w-full sm:min-w-[200px] sm:flex-1"
               autoFocus
             />
             <Button type="submit" variant="primary">
@@ -1532,30 +1532,73 @@ function MobileMenu({active: here, close}) {
   const session = useSession();
   const start = useRef(null);
   const menu = useRef(null);
+  const isDark = () => document.documentElement.dataset.theme === 'dark';
+  const [dark, setDark] = useState(isDark);
   useEffect(() => { menu.current.focus(); }, []);
+  useEffect(() => {
+    const sync = () => setDark(isDark());
+    sync();
+    window.addEventListener('nectar:appearance', sync);
+    return () => window.removeEventListener('nectar:appearance', sync);
+  }, []);
+  const swapMode = () => {
+    const appearance = applyAppearance({ ...savedAppearance(), mode: dark ? 'light' : 'dark' });
+    if (session.status === 'ready') session.updatePreferences({ appearance }).catch(() => {});
+  };
+  const quickCreate = QUICK_CREATE_ITEMS.filter((it) =>
+    ['scan', 'deal', 'task', 'viewing', 'contact'].includes(it.id) &&
+    (!it.ownerOnly || session.status !== 'ready' || session.isOwner),
+  );
   // On the page itself, not inside the app's own layer, so it covers the bottom bar and Ask (F-395).
   return createPortal(<div className="fixed inset-0 z-[100] flex items-end bg-scrim/45 backdrop-blur-sm lg:hidden no-print" onClick={close}>
     <section role="dialog" aria-label="All pages" aria-modal="true" tabIndex={-1} ref={menu}
-      onClick={e=>e.stopPropagation()} className="flex max-h-[88dvh] w-full flex-col rounded-t-3xl bg-surface px-3 pb-safe shadow-xl outline-none"
+      onClick={e=>e.stopPropagation()} className="flex max-h-[88dvh] w-full flex-col rounded-t-2xl bg-surface px-3 pb-safe shadow-xl outline-none"
       onTouchStart={e=>{start.current=e.target.closest('nav,[role="menu"]')?.scrollTop ? null : e.touches[0].clientY;}}
       onTouchEnd={e=>{if(start.current!=null && e.changedTouches[0].clientY-start.current>55) close();}}>
-      <button className="flex w-full shrink-0 justify-center py-4" aria-label="Close menu" onClick={close}>
-        <span className="h-1.5 w-12 rounded-full bg-ink/30"/>
+      <button type="button" className="flex w-full shrink-0 justify-center pt-2.5 pb-1" aria-label="Close menu" onClick={close}>
+        <span className="h-1 w-10 rounded-full bg-ink/25"/>
       </button>
-      <nav className="overflow-y-auto overscroll-contain" aria-label="Mobile pages">
+      <div className="flex shrink-0 items-center justify-between gap-2 px-1 pb-2">
+        <Heading as="h2" size="title">All pages</Heading>
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={swapMode}
+            aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'}
+            title={dark ? 'Light mode' : 'Dark mode'}
+            className="flex h-9 w-9 items-center justify-center rounded-lg border border-line bg-paper text-ink hover:border-brand/40"
+          >
+            {icon(dark
+              ? <><circle cx="12" cy="12" r="4" /><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4" /></>
+              : <path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z" />)}
+          </button>
+          <IconButton icon="close" label="Close menu" onClick={close} />
+        </div>
+      </div>
+      {quickCreate.length > 0 && (
+        <div className="no-scrollbar flex shrink-0 items-center gap-1.5 overflow-x-auto border-b border-line px-1 pb-2.5">
+          {quickCreate.map((it) => (
+            <Button key={it.id} size="sm" href={it.href} onClick={close}>
+              <span className="shrink-0 text-muted">{it.icon}</span>
+              {it.label}
+            </Button>
+          ))}
+        </div>
+      )}
+      <nav className="overflow-y-auto overscroll-contain pt-1" aria-label="Mobile pages">
         {[{label:'Home',ids:DESTINATIONS.filter(d=>!d.label).flatMap(d=>d.ids)},...DESTINATIONS.filter(d=>d.label),{label:'More',ids:['chat','ask','history','settings']}].map(d=>{
           const pages=d.ids.map(id=>NAV.find(n=>n.id===id)).filter(n=>canNavigate(n.id,session.isOwner));
-          return !!pages.length && <section key={d.label} aria-label={d.label} className="border-t border-line py-1.5 first:border-t-0">
-            <Heading as="h2" size="label" className="px-1">{d.label}</Heading>
-            <div className="grid grid-cols-4 gap-1">{pages.map(n=>
+          return !!pages.length && <section key={d.label} aria-label={d.label} className="border-t border-line py-2 first:border-t-0">
+            <Heading as="h2" size="label" className="mb-1 px-1">{d.label}</Heading>
+            <div className="grid grid-cols-3 gap-1.5 min-[400px]:grid-cols-4">{pages.map(n=>
               <a key={n.id} href={n.href} onClick={close} aria-current={active===n.id?'page':undefined}
-                 className={cx('flex flex-col items-center gap-1 rounded-xl px-0.5 py-1.5 text-center text-2xs font-medium leading-tight',active===n.id?'bg-brand-soft text-brand':'text-ink hover:bg-paper')}>
+                 className={cx('flex flex-col items-center gap-1 rounded-xl px-1 py-2 text-center text-2xs font-medium leading-tight',active===n.id?'bg-brand-soft text-brand':'text-ink hover:bg-paper')}>
                 <span className="rounded-xl bg-paper p-2 text-brand">{n.icon}</span>{n.label}
               </a>)}</div>
           </section>;
         })}
       </nav>
-      <a href="#/settings/appearance" onClick={close} className="block shrink-0 border-t border-line py-4 text-center text-sm font-semibold text-brand">Edit mobile menu</a>
+      <a href="#/settings/appearance" onClick={close} className="block shrink-0 border-t border-line py-3 text-center text-sm font-semibold text-brand">Edit mobile menu</a>
     </section>
   </div>, document.body);
 }
@@ -1593,10 +1636,10 @@ function MobileBottomNav({ active, onOpenMore }) {
       style={{touchAction:'none'}}
       onTouchStart={e=>{touch.current=e.touches[0].clientY;}}
       onTouchEnd={e=>{if(touch.current!=null && touch.current-e.changedTouches[0].clientY>30) onOpenMore();}}
-      className="mobile-bottom-nav z-30 border-t border-line bg-surface shadow-[0_-4px_16px_-6px_rgba(15,26,22,0.12)] lg:hidden pb-safe no-print"
+      className="mobile-bottom-nav z-30 border-t border-line bg-surface/95 backdrop-blur-md shadow-[0_-4px_16px_-6px_rgba(15,26,22,0.12)] lg:hidden pb-safe no-print"
     >
-      <button aria-label="Open all pages" onClick={onOpenMore} className="absolute -top-3 left-1/2 flex h-5 w-24 -translate-x-1/2 items-center justify-center rounded-t-xl border-t border-line bg-surface">
-        <span className="h-1 w-10 rounded-full bg-ink/30"/>
+      <button type="button" aria-label="Open all pages" onClick={onOpenMore} className="flex w-full items-center justify-center pt-1.5 pb-0.5">
+        <span className="h-1 w-10 rounded-full bg-ink/25"/>
       </button>
       <div className="flex items-stretch px-1">
         {tabs.map((t) => {
@@ -1607,7 +1650,7 @@ function MobileBottomNav({ active, onOpenMore }) {
               href={t.href}
               aria-current={isActive ? 'page' : undefined}
               className={cx(
-                'flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-1 py-2 text-2xs font-medium transition',
+                'flex min-h-[48px] min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-2xs font-medium transition',
                 isActive ? 'text-brand' : 'text-muted',
               )}
             >
@@ -1642,13 +1685,13 @@ function SectionBar({ bar, setInfoSlot, setActionsSlot }) {
           {bar.tabs.map((t) => (t.pages ? (
             <ActionsMenu key={t.href} label={`${t.label} pages`} items={t.pages.map((p) => ({ label: p.label, selected: p.active, onClick: () => navigate(p.href) }))}
               trigger={({ open, toggle }) => (
-                <button type="button" aria-current="page" aria-haspopup="true" aria-expanded={open} onClick={toggle} className={cx(tabClass(true), 'flex items-center gap-1 pt-2')}>
+                <button type="button" aria-current="page" aria-haspopup="true" aria-expanded={open} onClick={toggle} className={cx(tabClass(true), 'flex items-center gap-1 py-2.5 sm:py-2')}>
                   {bar.page === t.label ? t.label : `${t.label}: ${bar.page}`}<Glyph name="down" />
                 </button>
               )} />
           ) : (
             <a key={t.href} href={t.href} aria-current={t.active ? 'page' : undefined}
-              className={cx(tabClass(t.active), 'flex items-center pt-2')}>
+              className={cx(tabClass(t.active), 'flex items-center py-2.5 sm:py-2')}>
               {t.label}
             </a>
           )))}
@@ -1664,7 +1707,7 @@ function SectionBar({ bar, setInfoSlot, setActionsSlot }) {
         </span>
       )}
       </div>
-      <div ref={setActionsSlot} className="flex min-w-0 flex-wrap items-center justify-end gap-1.5 empty:hidden sm:shrink-0 sm:py-1.5" />
+      <div ref={setActionsSlot} className="flex min-w-0 flex-wrap items-center justify-start gap-1.5 empty:hidden sm:shrink-0 sm:justify-end sm:py-1.5" />
     </div>
   );
 }
@@ -1825,13 +1868,13 @@ function Shell() {
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-[216px] lg:block no-print">
         <Sidebar active={active} settings={id} />
       </aside>
-      <header className="sticky top-0 z-30 bg-menu pt-safe shadow-sm lg:hidden no-print">
-        <div className="flex h-12 items-center gap-1.5 px-3">
-          <button type="button" aria-label="Go back" title="Back to the page you were on before" onClick={goBack} className="-ml-2 flex h-9 w-8 shrink-0 items-center justify-center rounded-lg text-white hover:bg-white/10"><Glyph name="left" className="!h-5 !w-5" /></button>
+      <header className="sticky top-0 z-30 bg-menu/95 pt-safe shadow-sm backdrop-blur-md lg:hidden no-print">
+        <div className="flex h-[52px] items-center gap-1 px-2.5">
+          <button type="button" aria-label="Go back" title="Back to the page you were on before" onClick={goBack} className="-ml-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-white hover:bg-white/10"><Glyph name="left" className="!h-5 !w-5" /></button>
           <Logo small />
           <div className="ml-auto flex items-center gap-0.5">
             <div ref={setFeedbackSlot} />
-            {session.isOwner && <a href="#/scan" aria-label="Scan a photo or file" className="rounded-full p-2 text-white">{NAV.find(n=>n.id==='scan').icon}</a>}
+            {session.isOwner && <a href="#/scan" aria-label="Scan a photo or file" className="flex h-9 w-9 items-center justify-center rounded-lg text-white hover:bg-white/10">{NAV.find(n=>n.id==='scan').icon}</a>}
             <SidebarWorkspaceCard top />
             <NotificationBellButton mobile />
             <button
@@ -1851,7 +1894,7 @@ function Shell() {
       {menuOpen && <MobileMenu active={active} close={() => setMenuOpen(false)} />}
       <div className="lg:ml-[216px]"><TopBar section={section} id={id} onOpenShortcuts={() => setShortcutsOpen(true)} /></div>
       {session.isOwner && session.status==="ready" && <Countdowns key={session.me?.user?.id}/>}
-      <main className="main-mobile-pad px-3.5 py-3 sm:px-5 sm:py-3.5 lg:ml-[216px] lg:px-6 lg:py-4">
+      <main className="main-mobile-pad px-3 py-3 sm:px-5 sm:py-3.5 lg:ml-[216px] lg:px-6 lg:py-4">
         {/* Every page uses the full width (F-258). */}
         <div className="w-full">
           {bar && <SectionBar bar={bar} setInfoSlot={setInfoSlot} setActionsSlot={setActionsSlot} />}

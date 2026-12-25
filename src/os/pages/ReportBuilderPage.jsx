@@ -279,12 +279,12 @@ function ReportsLibrary({ schema, dashboards, reloadDashboards, onUseTemplate, o
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Search reports & templates…"
           aria-label="Search reports and templates"
-          className="min-w-[200px] flex-1"
+          className="min-w-0 w-full sm:min-w-[200px] sm:flex-1"
         />
-        <div className="w-52">
+        <div className="min-w-0 flex-1 sm:w-52 sm:flex-none">
           <Select value={objFilter} onChange={setObjFilter} aria-label="Filter by object type" options={objectOptions} />
         </div>
-        <div className="w-52">
+        <div className="min-w-0 flex-1 sm:w-52 sm:flex-none">
           <Select value={dashFilter} onChange={setDashFilter} aria-label="Filter by dashboard" options={dashboardFilterOptions} />
         </div>
       </div>

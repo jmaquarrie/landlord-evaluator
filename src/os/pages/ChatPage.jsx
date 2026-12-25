@@ -584,12 +584,14 @@ function ChatPageInner({ id }) {
   const list = useLoad(() => api.get('/api/hermes/conversations'), 'chats');
   const agentsLoad = useLoad(() => api.get('/api/hermes/agents').catch(() => ({ agents: [] })), 'chat-page-agents');
   const [current, setCurrent] = useState(id || null);
+  const [mobileListOpen, setMobileListOpen] = useState(false);
   const [, setRunTick] = useState(0);
 
   useEffect(() => subscribeChatRuns(() => setRunTick((t) => t + 1)), []);
   useEffect(() => {
     if (id) {
       setCurrent(id);
+      setMobileListOpen(false);
       return;
     }
     const draftRun = activeChatRuns.get('draft:main');
@@ -635,16 +637,26 @@ function ChatPageInner({ id }) {
     const draftRun = activeChatRuns.get('draft:main');
     if (draftRun && !draftRun.busy) activeChatRuns.delete('draft:main');
     setCurrent(null);
+    setMobileListOpen(false);
     window.location.hash = '#/chat';
   };
+
+  const chatCount = (list.data || []).length;
 
   return (
     <>
       <PageHeader title="Chat" switcher={false}
-        actions={<Button onClick={startNewChat}>New chat</Button>} />
+        actions={
+          <>
+            <Button className="lg:hidden" onClick={() => setMobileListOpen((v) => !v)}>
+              {mobileListOpen ? 'Back to chat' : `Recent (${chatCount})`}
+            </Button>
+            <Button onClick={startNewChat}>New chat</Button>
+          </>
+        } />
       {cfg.loading ? <Loading /> : cfg.error ? <ErrorNotice error={cfg.error} onRetry={cfg.reload} /> : !cfg.data?.agent && !cfg.data?.connections?.length ? <NotSetUp /> : (
         <div className="grid gap-3 sm:gap-4 lg:grid-cols-[320px_minmax(0,1fr)]">
-          <nav aria-label="Chats" className="w-full space-y-1 lg:w-80">
+          <nav aria-label="Chats" className={cx('w-full space-y-1 lg:w-80', !mobileListOpen && 'hidden lg:block')}>
             <p className="px-2 text-xs font-medium uppercase tracking-wide text-muted">Recent</p>
             {(list.data || []).map((c) => {
               const info = agentInfo(c.agent, agents, connections);
@@ -652,7 +664,7 @@ function ChatPageInner({ id }) {
               const isThinking = Boolean(activeChatRuns.get(`convo:${c.id}`)?.busy);
               return (
                 <div key={c.id} className={cx('group flex items-center gap-1 rounded-lg pr-1', current === c.id ? 'bg-surface shadow-sm ring-1 ring-line' : 'hover:bg-surface/60')}>
-                  <a href={`#/chat/${c.id}`} className="flex min-w-0 flex-1 items-center gap-2.5 px-2.5 py-2 text-sm" aria-current={current === c.id ? 'page' : undefined}>
+                  <a href={`#/chat/${c.id}`} onClick={() => setMobileListOpen(false)} className="flex min-w-0 flex-1 items-center gap-2.5 px-2.5 py-2 text-sm" aria-current={current === c.id ? 'page' : undefined}>
                     <span
                       aria-hidden="true"
                       className="grid h-6 w-6 shrink-0 place-items-center rounded-full text-xs font-semibold text-white"
@@ -672,13 +684,13 @@ function ChatPageInner({ id }) {
                       </span>
                     </span>
                   </a>
-                  <IconButton icon="close" label={`Delete ${c.title}`} onClick={() => remove(c)} className="opacity-0 group-hover:opacity-100 focus:opacity-100" />
+                  <IconButton icon="close" label={`Delete ${c.title}`} onClick={() => remove(c)} className="opacity-0 group-hover:opacity-100 focus:opacity-100 [@media(hover:none)]:opacity-60" />
                 </div>
               );
             })}
             {list.data && !list.data.length && <p className="px-3 text-sm text-muted">No chats yet.</p>}
           </nav>
-          <Card padded>
+          <Card padded className={cx(mobileListOpen && 'hidden lg:block')}>
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-line pb-2.5">
               <div className="flex min-w-0 items-center gap-2.5">
                 <span
@@ -789,24 +801,29 @@ function ContextChat({ hideOnPhone }) {
         document.body,
       )}
       {open && createPortal(
-        <section role="dialog" data-assistant="" onClick={followed} aria-label="Assistant" className="fixed inset-x-2 bottom-2 z-[110] flex h-[min(620px,calc(100dvh-16px))] flex-col rounded-lg bg-paper p-3 shadow-2xl ring-1 ring-line sm:left-auto sm:w-[420px] no-print">
-          <div className="mb-3 flex items-center justify-between gap-2">
-            <div>
-              <p className="flex items-center gap-1.5 font-display text-base font-bold"><Glyph name="ai" filled className="!h-4 !w-4 text-brand" />Assistant</p>
-              {cfg?.agent && <p className="text-xs text-muted">{cfg.sendPageContext === false ? 'page sharing off' : 'page sharing available'}</p>}
+        <div
+          className="fixed inset-0 z-[110] flex items-end bg-scrim/45 backdrop-blur-[1px] sm:pointer-events-none sm:block sm:bg-transparent sm:backdrop-blur-none no-print"
+          onClick={() => setOpen(false)}
+        >
+          <section role="dialog" data-assistant="" onClick={(e) => { e.stopPropagation(); followed(e); }} aria-label="Assistant" className="flex h-[90dvh] w-full flex-col rounded-t-2xl bg-paper p-3 pb-safe shadow-2xl ring-1 ring-line sm:pointer-events-auto sm:fixed sm:bottom-3 sm:right-3 sm:h-[min(620px,calc(100dvh-24px))] sm:w-[420px] sm:rounded-xl sm:pb-3">
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <div>
+                <p className="flex items-center gap-1.5 font-display text-base font-bold"><Glyph name="ai" filled className="!h-4 !w-4 text-brand" />Assistant</p>
+                {cfg?.agent && <p className="text-xs text-muted">{cfg.sendPageContext === false ? 'page sharing off' : 'page sharing available'}</p>}
+              </div>
+              <div className="flex items-center gap-1">
+                {convo && <Button size="sm" onClick={() => setConvo(null)}>New</Button>}
+                <a data-leave="" href={convo ? `#/chat/${convo}` : '#/chat'} onClick={() => setOpen(false)} className="whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-medium text-muted hover:bg-surface">Full page</a>
+                <IconButton icon="close" label="Close chat" onClick={() => setOpen(false)} />
+              </div>
             </div>
-            <div className="flex items-center gap-1">
-              {convo && <Button size="sm" onClick={() => setConvo(null)}>New</Button>}
-              <a data-leave="" href={convo ? `#/chat/${convo}` : '#/chat'} onClick={() => setOpen(false)} className="whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-medium text-muted hover:bg-surface">Full page</a>
-              <IconButton icon="close" label="Close chat" onClick={() => setOpen(false)} />
-            </div>
-          </div>
-          {problem ? <ErrorNotice error={problem} onRetry={load}/> : !cfg ? <Loading /> : !cfg.agent && !cfg.connections?.length ? <NotSetUp /> : (
-            <div className="min-h-0 flex-1">
-              <Conversation key={task?.recordId || "screen"} context={cfg.sendPageContext === false ? null : task} conversationId={convo} onConversation={setConvo} onMissing={() => setConvo(null)} compact withContext={cfg.sendPageContext !== false} reviewPlan={reviewPlan} />
-            </div>
-          )}
-        </section>, document.body
+            {problem ? <ErrorNotice error={problem} onRetry={load}/> : !cfg ? <Loading /> : !cfg.agent && !cfg.connections?.length ? <NotSetUp /> : (
+              <div className="min-h-0 flex-1">
+                <Conversation key={task?.recordId || "screen"} context={cfg.sendPageContext === false ? null : task} conversationId={convo} onConversation={setConvo} onMissing={() => setConvo(null)} compact withContext={cfg.sendPageContext !== false} reviewPlan={reviewPlan} />
+              </div>
+            )}
+          </section>
+        </div>, document.body
       )}
     </Fragment>
   );

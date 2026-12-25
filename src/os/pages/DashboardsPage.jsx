@@ -672,7 +672,7 @@ function CustomDashboardView({ dashboardId, onListChanged, onOpenCreate }) {
         }}
         autoFocus
         aria-label="Dashboard name"
-        className="min-w-[200px]"
+        className="min-w-0 w-full sm:w-auto sm:min-w-[200px]"
       />
       <Button size="sm" variant="primary" type="submit" disabled={busy || !renameDraft.trim()}>Save</Button>
       <Button size="sm" variant="ghost" onClick={() => setInlineRenaming(false)}>Cancel</Button>

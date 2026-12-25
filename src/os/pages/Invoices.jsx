@@ -179,13 +179,13 @@ export function InvoiceModal({ entityId, propertyId, propertyName, onClose, onSa
           <TextInput label="Due in (days)" inputMode="numeric" value={form.payment_terms_in_days} onChange={(v) => set({ payment_terms_in_days: v.replace(/[^0-9]/g, '') })} />
           <TextInput label="Reference" info="Blank: FreeAgent numbers it" value={form.reference} onChange={(v) => set({ reference: v })} />
         </div>
-        <div className="space-y-2">
+        <div className="space-y-2.5 sm:space-y-2">
           {lines.map((l, i) => (
-            <div key={i} className="grid grid-cols-[minmax(0,1fr)_70px_100px_70px_auto] items-end gap-2">
-              <TextInput label={i === 0 ? 'Description' : undefined} aria-label="Description" value={l.description} onChange={(v) => setLine(i, { description: v })} />
-              <TextInput label={i === 0 ? 'Qty' : undefined} aria-label="Quantity" inputMode="decimal" value={l.quantity} onChange={(v) => setLine(i, { quantity: v.replace(/[^0-9.]/g, '') })} />
-              <TextInput label={i === 0 ? 'Price (£)' : undefined} aria-label="Price" inputMode="decimal" value={l.price} onChange={(v) => setLine(i, { price: v.replace(/[^0-9.-]/g, '') })} />
-              <TextInput label={i === 0 ? 'VAT %' : undefined} aria-label="VAT rate" inputMode="decimal" value={l.sales_tax_rate} onChange={(v) => setLine(i, { sales_tax_rate: v.replace(/[^0-9.]/g, '') })} />
+            <div key={i} className="panel-inset grid grid-cols-[1fr_1.3fr_1fr_auto] items-end gap-2 p-2.5 sm:grid-cols-[minmax(0,1fr)_70px_100px_70px_auto] sm:border-0 sm:bg-transparent sm:p-0">
+              <TextInput className="col-span-full sm:col-span-1" label="Description" aria-label="Description" value={l.description} onChange={(v) => setLine(i, { description: v })} />
+              <TextInput label="Qty" aria-label="Quantity" inputMode="decimal" value={l.quantity} onChange={(v) => setLine(i, { quantity: v.replace(/[^0-9.]/g, '') })} />
+              <TextInput label="Price (£)" aria-label="Price" inputMode="decimal" value={l.price} onChange={(v) => setLine(i, { price: v.replace(/[^0-9.-]/g, '') })} />
+              <TextInput label="VAT %" aria-label="VAT rate" inputMode="decimal" value={l.sales_tax_rate} onChange={(v) => setLine(i, { sales_tax_rate: v.replace(/[^0-9.]/g, '') })} />
               <IconButton icon="close" label="Remove line" disabled={lines.length === 1} onClick={() => setLines((ls) => ls.filter((_, j) => j !== i))} tone="danger" />
             </div>
           ))}
