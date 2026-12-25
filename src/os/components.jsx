@@ -12,6 +12,7 @@ import { useStore } from '../state/store.jsx';
 import { api, openAttachment, useLoad } from './api.js';
 import { confirmDialog } from './ConfirmDialog.jsx';
 import { useSession } from './session.jsx';
+import { passkeysSupported } from '../lib/webauthn.js';
 
 export const FALLBACK_COLOR = '#5B6660';
 
@@ -446,6 +447,11 @@ export function ConnectPanel() {
               <TextInput label="Password" type="password" value={password} onChange={setPassword} autoComplete="current-password" />
               <div className="flex flex-wrap items-center gap-3">
                 <Button type="submit" variant="primary" disabled={busy}>Sign in</Button>
+                {passkeysSupported() && (
+                  <Button type="button" disabled={busy} onClick={() => run(() => session.signInWithPasskey(email))}>
+                    Sign in with passkey
+                  </Button>
+                )}
                 {session.magicLinks && (
                   <TextButton disabled={busy || !email.trim()}
                     onClick={() => run(async () => setLinkSent((await session.requestLink(email)).message))}>

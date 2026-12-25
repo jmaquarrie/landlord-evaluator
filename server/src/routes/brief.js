@@ -10,8 +10,11 @@
 //   DELETE /api/push/devices/:id
 //   POST   /api/push/devices/:id/test           send a test alert to that device
 import { forbidden } from '../domain/access.js';
+import { decide, snoozeDecision } from '../domain/approvals.js';
 import { answerItem, briefConfig, briefView, buildBrief, learned, takeBack } from '../domain/brief.js';
-import { addDevice, editDevice, listDevices, pushKeys, removeDevice, runAlerts, testDevice } from '../domain/push.js';
+import { badRequest } from '../domain/errors.js';
+import { addDevice, editDevice, listDevices, pushKeys, removeDevice, runAlerts, testDevice, verifyPushAction } from '../domain/push.js';
+import { userKeyOf } from '../domain/notifications.js';
 import { latestSettings } from '../domain/settings.js';
 import { publicUrl } from '../domain/publicUrl.js';
 import { accessOf, actorOf } from './records.js';
@@ -55,4 +58,21 @@ export default async function briefRoutes(app, { db, env = process.env, fetchImp
   app.patch('/api/push/devices/:id', async (req) => editDevice(db, req.params.id, req.body || {}, person(req)));
   app.delete('/api/push/devices/:id', async (req) => removeDevice(db, req.params.id, person(req)));
   app.post('/api/push/devices/:id/test', async (req) => testDevice(db, req.params.id, person(req), { fetchImpl }));
+  app.post('/api/push/action', async (req) => {
+    const who = person(req);
+    if (!who.access.isOwner) throw forbidden('Owner access required');
+    const data = verifyPushAction(req.body?.token);
+    if (!data) throw badRequest('This notification action has expired or is invalid.');
+    if (data.userId && who.user?.id && data.userId !== who.user.id) {
+      throw forbidden('This notification belongs to another user.');
+    }
+    if (data.action === 'snooze') {
+      const until = new Date(Date.now() + 24 * 3600 * 1000).toISOString();
+      await snoozeDecision(db, data.approvalId, userKeyOf(who), until, who.actor);
+      return { ok: true, action: 'snooze', message: 'Snoozed for 1 day.' };
+    }
+    const decision = data.action === 'cancel' ? 'reject' : 'approve';
+    await decide(db, data.approvalId, { decision, note: 'From phone alert' }, { actor: who.actor });
+    return { ok: true, action: data.action, message: decision === 'approve' ? 'Approved.' : 'Cancelled.' };
+  });
 }

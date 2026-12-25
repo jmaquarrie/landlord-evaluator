@@ -602,7 +602,7 @@ function AutofillEditorModal({ items, onClose, onSaved }) {
       wide
       title="Auto-fill item editor"
       onClose={onClose}
-      footer={<Button onClick={onClose}>Done</Button>}
+      footer={<Button onClick={onClose}>Close</Button>}
     >
       <div className="space-y-4">
         <ErrorNotice error={error} />

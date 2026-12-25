@@ -299,7 +299,7 @@ function Contact({ id }) {
   return (
     <>
       <div className="mb-3 flex items-center justify-between gap-3">
-        <BackLink href="#/contacts">Contacts</BackLink>
+        <BackLink className="lg:hidden" href="#/contacts">Contacts</BackLink>
         {canWrite && !c.deleted_at && (
           <ActionsMenu items={[
             { label: 'Edit details', onClick: () => setEditing(true) },

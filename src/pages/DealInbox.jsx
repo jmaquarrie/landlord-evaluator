@@ -840,8 +840,29 @@ function Inbox({ item }) {
     }
   };
 
+  const sharedQuery = hashQuery();
+  const clipUrl = sharedQuery.clipUrl || '';
+  const clipTitle = sharedQuery.clipTitle || '';
+  const [sharedDismissed, setSharedDismissed] = useState(false);
+
   return (
     <div className="space-y-3 sm:space-y-4">
+      {clipUrl && !sharedDismissed && (
+        <Notice tone="info">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="min-w-0 flex-1 break-all text-xs">
+              Shared link: <strong>{clipTitle || clipUrl}</strong>
+            </span>
+            <div className="flex items-center gap-2">
+              <Button size="sm" variant="primary" onClick={() => { navigate(`/deals?newUrl=${encodeURIComponent(clipUrl)}`); setSharedDismissed(true); }}>
+                Add to deals
+              </Button>
+              <Button size="sm" onClick={() => { window.open(clipUrl, '_blank', 'noreferrer'); }}>Open</Button>
+              <Button size="sm" variant="ghost" onClick={() => setSharedDismissed(true)}>Close</Button>
+            </div>
+          </div>
+        </Notice>
+      )}
       <PageHeader
         title="Opportunities"
         info="Review Hermes findings before adding a Lead. Check the listing for changes and missing details."

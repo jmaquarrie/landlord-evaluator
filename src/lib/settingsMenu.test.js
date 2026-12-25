@@ -7,6 +7,6 @@ describe('the settings menu', () => {
     expect(new Set(ids).size).toBe(ids.length);
   });
   it('opens old addresses, and the server page for anything unknown', () => {
-    expect(['appearance', 'hermes', 'assistant', 'import', undefined, 'nope'].map(settingsSection)).toEqual(['appearance', 'ai', 'ai', 'server', 'server', 'server']);
+    expect(['appearance', 'hermes', 'assistant', 'import', 'automations', 'property-data', undefined, 'nope'].map(settingsSection)).toEqual(['appearance', 'ai', 'ai', 'server', 'autopilot', 'research', 'server', 'server']);
   });
 });

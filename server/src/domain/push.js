@@ -4,7 +4,7 @@
 // Alerts only ever go to the signed-in person's own devices, which they switched on themselves. This is
 // not a way to contact anyone else, so it doesn't go through approvals. No email address or name is
 // sent to the push services.
-import { createHash } from 'node:crypto';
+import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import * as webpush from 'web-push';
 import { calendarDay } from '../../../src/lib/calendar.js';
 import { accessFor } from './auth.js';
@@ -16,6 +16,36 @@ import { newId } from './ids.js';
 import { duePhrase, userKeyOf } from './notifications.js';
 import { open, seal } from './secrets.js';
 import { latestSettings } from './settings.js';
+
+const pushActionSecret = () => process.env.APP_SECRET || process.env.API_TOKEN || 'nectaros-push-action-local';
+
+export function signPushAction({ approvalId, action, userId = null, ttlMs = 24 * 3600 * 1000 }) {
+  const payload = Buffer.from(JSON.stringify({
+    approvalId: String(approvalId),
+    action: String(action),
+    userId: userId || null,
+    exp: Date.now() + ttlMs,
+  }), 'utf8').toString('base64url');
+  const sig = createHmac('sha256', pushActionSecret()).update(payload).digest('base64url');
+  return `${payload}.${sig}`;
+}
+
+export function verifyPushAction(token) {
+  const parts = String(token || '').split('.');
+  if (parts.length !== 2) return null;
+  const [payload, sig] = parts;
+  const expected = createHmac('sha256', pushActionSecret()).update(payload).digest();
+  const actual = Buffer.from(sig, 'base64url');
+  if (expected.length !== actual.length || !timingSafeEqual(expected, actual)) return null;
+  try {
+    const data = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+    if (!data?.approvalId || !data?.action || !data?.exp || Date.now() > Number(data.exp)) return null;
+    if (!['approve', 'cancel', 'snooze'].includes(data.action)) return null;
+    return data;
+  } catch {
+    return null;
+  }
+}
 
 const KEY = 'push:vapid';
 const CHOICES = ['brief', 'urgent', 'decisions', 'details'];
@@ -158,13 +188,31 @@ export function briefMessage(b, details) {
   return { title, body, href: '#/', tag: `brief-${b.day}` };
 }
 
-export function alertMessage({ urgent, decisions }, details, day) {
+export function alertMessage({ urgent, decisions }, details, day, { userId = null } = {}) {
   const one = urgent.length + decisions.length === 1 ? urgent[0] || decisions[0] : null;
   if (one && urgent.length) {
     return details ? { title: one.title, body: sentences(duePhrase(one.due_on, day), one.why), href: one.action.href, tag: one.key.slice(0, 100) }
       : { title: 'Something needs you now', body: `${KIND_LABELS[one.kind]}. Open NectarOS to see it.`, href: one.action.href, tag: one.key.slice(0, 100) };
   }
-  if (one) return { title: 'A decision is waiting', body: details ? one.title : 'Open NectarOS to approve or reject it.', href: '#/', tag: 'decisions' };
+  if (one) {
+    const approvalId = one.id || (String(one.key || '').startsWith('decision:') ? String(one.key).slice(9) : null);
+    const isUndo = one.autonomy_tier === 'undo' || Boolean(one.auto_approve_at);
+    const actions = approvalId
+      ? (isUndo
+        ? [{ action: 'cancel', title: 'Cancel send' }, { action: 'approve', title: 'Send now' }]
+        : [{ action: 'approve', title: 'Approve' }, { action: 'snooze', title: 'Snooze 1d' }])
+      : [];
+    const actionTokens = approvalId
+      ? Object.fromEntries(actions.map((a) => [a.action, signPushAction({ approvalId, action: a.action, userId })]))
+      : null;
+    return {
+      title: isUndo ? 'Auto-sending soon' : 'A decision is waiting',
+      body: details ? one.title : 'Open NectarOS to approve or reject it.',
+      href: '#/',
+      tag: isUndo ? `undo-${approvalId}` : 'decisions',
+      ...(actions.length ? { actions, actionTokens } : {}),
+    };
+  }
   const parts = [urgent.length && `${unique(urgent.map((i) => KIND_LABELS[i.kind])).join(', ')}.`, decisions.length && `${plural(decisions.length, 'decision')} waiting for you.`].filter(Boolean);
   return {
     title: urgent.length ? `${plural(urgent.length, 'thing needs', 'things need')} you now` : `${decisions.length} decisions are waiting`,
@@ -229,7 +277,7 @@ export async function runAlerts(db, { now = new Date(), fetchImpl = fetch, log =
     if (!fresh.keys.length) continue;
     const parts = (d) => ({ urgent: d.urgent ? fresh.urgent : [], decisions: d.decisions ? fresh.decisions : [] });
     const wanting = mine.filter((d) => parts(d).urgent.length + parts(d).decisions.length);
-    if (wanting.length && !await deliver(wanting, (d) => alertMessage(parts(d), d.details, day), 'high')) await release(fresh.keys);
+    if (wanting.length && !await deliver(wanting, (d) => alertMessage(parts(d), d.details, day, { userId: who.user?.id || null }), 'high')) await release(fresh.keys);
   }
   return out;
 }

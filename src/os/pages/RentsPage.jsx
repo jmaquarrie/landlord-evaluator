@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { Button, Card, Tag, Input, Picker } from '../../components/ui.jsx';
 import { api } from '../api.js';
-import { RequireServer } from '../components.jsx';
+import { PageHeader, RequireServer } from '../components.jsx';
 import { RecordSection } from '../records.jsx';
 import { money } from '../fields.js';
 import { dayMonth } from '../format.js';
@@ -22,6 +22,7 @@ const FIELDS = [
 export default function RentsPage() {
   return (
     <RequireServer title="Rents">
+      <PageHeader title="Rents" info="Asking rents from to-let emails or added by hand, grouped by postcode sector." />
       <Rents />
     </RequireServer>
   );

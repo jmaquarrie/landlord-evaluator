@@ -7,6 +7,7 @@ import { LINE_ITEMS } from '../../lib/refurb.js';
 import { api, serverConfigured, useLoad } from '../../os/api.js';
 import ViewingChecklist, { RepairEstimate } from '../../os/components/ViewingChecklist.jsx';
 import { AttachmentsPanel } from '../../os/components.jsx';
+import VoiceNoteButton from '../../os/components/VoiceNoteButton.jsx';
 
 export default function ViewingTab({ deal, update }) {
   const { settings } = useStore();
@@ -34,7 +35,19 @@ export default function ViewingTab({ deal, update }) {
             </div>
           </Card>
           <ViewingChecklist list={list} answers={answers} onAnswer={answer} floorArea={deal.floorArea} photosOn={server ? { type: 'deal', id: deal.id } : null} alsoFrom={visits} />
-          <Card title="Overall">
+          <Card
+            title="Overall"
+            actions={server && (
+              <VoiceNoteButton
+                contextType="viewing"
+                contextLabel={deal.address}
+                onResult={(res) => {
+                  const extra = [res.summary, res.notes && res.notes !== res.summary ? res.notes : '', res.repairs?.length ? `Repairs: ${res.repairs.join('; ')}` : ''].filter(Boolean).join('\n');
+                  set({ notes: [viewing.notes, extra].filter(Boolean).join('\n\n') });
+                }}
+              />
+            )}
+          >
             <TextArea label="Notes" rows={4} value={viewing.notes || ''} onChange={(v) => set({ notes: v })} placeholder="First impressions, what the agent said, offers already made…" />
           </Card>
           <RepairEstimate list={list} answers={answers} deal={deal} onUse={(refurbCost) => update({ refurbCost })} />

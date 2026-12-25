@@ -137,7 +137,7 @@ export default function DealPage({ id, tab = 'numbers' }) {
   };
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-3 sm:space-y-4">
       <div>
         <BackLink className="lg:hidden" href="#/deals">Deals</BackLink>
         <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
@@ -183,6 +183,19 @@ export default function DealPage({ id, tab = 'numbers' }) {
               <RecordRecipe type="deal" record={deal} last={!deal.projectId && !deal.propertyId && <Button variant="danger" onClick={remove}>Delete</Button>}>
               <DealActions deal={deal} needsAppraisal={a.needsAppraisal} />
               <Button disabled={a.needsAppraisal} onClick={() => navigate(`/deal/${deal.id}/pack`)}>Offer pack</Button>
+              {serverConfigured() && !deal.projectId && (
+                <Button
+                  onClick={async () => {
+                    try {
+                      const proj = await api.post('/api/projects', { name: `Purchase & refurb · ${deal.address}`, deal_id: deal.id, stage: 'planning' });
+                      update({ projectId: proj.id });
+                      navigate(`/project/${proj.id}`);
+                    } catch { /* surfaced by API toast if needed */ }
+                  }}
+                >
+                  Start project
+                </Button>
+              )}
               {serverConfigured() && <Button onClick={()=>setContact('details')}>Listing contact · Find with AI</Button>}
               {isOwner && !deal.sample && <Button onClick={()=>setContact(deal.agentEmail ? 'email' : 'ask')}>Email agent</Button>}
               </RecordRecipe>

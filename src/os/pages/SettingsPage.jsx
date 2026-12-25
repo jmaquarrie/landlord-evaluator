@@ -15,7 +15,7 @@ import { useAppUrls } from '../appUrls.js';
 import { confirmDialog, promptDialog } from '../ConfirmDialog.jsx';
 import { useSession } from '../session.jsx';
 import { ConnectPanel, ErrorNotice, Loading, PageHeader, Table, TableHeader } from '../components.jsx';
-import { NATIONS, STRATEGIES, todayIso } from '../format.js';
+import { NATIONS, STRATEGIES, dayMonth, todayIso } from '../format.js';
 import { LenderPackRules } from './LenderPackPage.jsx';
 import { AreaRulesEditor, CalendarSettings, DealStagesEditor } from './PlanningPage.jsx';
 import { ViewingChecklistEditor } from './ReviewPage.jsx';
@@ -42,12 +42,14 @@ const StorageSettings = named(() => import('./StorageSettings.jsx'), 'StorageSet
 const N8nKeySettings = lazy(() => import('../components/N8nKeySettings.jsx'));
 const WorkflowSettings = named(() => import('./WorkflowsPage.jsx'), 'WorkflowSettings');
 const RecipesSettings = lazy(() => import('./RecipesSettings.jsx'));
+const AutopilotSettings = lazy(() => import('./AutopilotSettings.jsx'));
 const AppearanceSettings = lazy(() => import('./AppearanceSettings.jsx'));
 const DomainSettings = lazy(() => import('./DomainSettings.jsx'));
 const McpSettings = lazy(() => import('./McpSettings.jsx'));
 const NotificationSettings = lazy(() => import('./NotificationSettings.jsx'));
 const EnhancementsSettings = named(() => import('../Feedback.jsx'), 'EnhancementsSettings');
 const EmailSettingsSection = lazy(() => import('./EmailSettings.jsx'));
+import { createPasskeyCredential, passkeysSupported } from '../../lib/webauthn.js';
 
 const MEMBER_SECTIONS = ['account', 'appearance', 'notifications'];
 
@@ -97,14 +99,13 @@ export default function SettingsPage({ section = 'server' }) {
               {active === 'recipes' && (
                 <RecipesSettings />
               )}
-              {active === 'automations' && <AutomationsSection />}
+              {active === 'autopilot' && session.isOwner && <FoldingCards placeholder="Find an autopilot setting"><AutopilotSettings /><AutomationsSection /></FoldingCards>}
               {active === 'users' && <UsersSection />}
               {active === 'mcp' && session.isOwner && <McpSettings />}
-              {active === 'domain' && session.isOwner && <DomainSettings />}
+              {active === 'domain' && session.isOwner && <FoldingCards placeholder="Find a domain setting"><DomainSettings /></FoldingCards>}
               {active === 'freeagent' && <FreeAgentSettings />}
               {active === 'email' && <EmailSettingsSection />}
-              {active === 'research' && <ResearchSettings />}
-              {active === 'property-data' && <PropertyDataSettings />}
+              {active === 'research' && <FoldingCards placeholder="Find a deal research setting"><ResearchSettings /><PropertyDataSettings /></FoldingCards>}
               {active === 'ai' && <FoldingCards><HermesSettings /><AssistantSettingsSection /></FoldingCards>}
               {active === 'calendar' && <><CalendarSettings /><CalendarN8nSyncCard /></>}
               {active === 'enhancements' && session.isOwner && <EnhancementsSettings />}
@@ -150,7 +151,85 @@ function AccountSection() {
           </p>
         )}
       </Card>
+      {user && <PasskeysCard />}
     </div>
+  );
+}
+
+function PasskeysCard() {
+  const list = useLoad(() => api.get('/api/auth/passkeys'), 'passkeys');
+  const [label, setLabel] = useState('');
+  const [busy, setBusy] = useState('');
+  const [error, setError] = useState(null);
+  const [message, setMessage] = useState('');
+  const supported = passkeysSupported();
+
+  const register = async () => {
+    setBusy('add');
+    setError(null);
+    setMessage('');
+    try {
+      const options = await api.post('/api/auth/passkeys/register/options', {});
+      const credential = await createPasskeyCredential(options);
+      await api.post('/api/auth/passkeys/register/verify', {
+        credential,
+        label: label.trim() || 'My device',
+      });
+      setLabel('');
+      setMessage('Passkey added.');
+      list.reload();
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy('');
+    }
+  };
+
+  const remove = async (id, name) => {
+    if (!await confirmDialog({ title: `Remove passkey "${name}"?`, body: 'You will no longer be able to sign in with it.', confirmLabel: 'Remove', danger: true })) return;
+    setBusy(id);
+    setError(null);
+    try {
+      await api.delete(`/api/auth/passkeys/${id}`);
+      list.reload();
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy('');
+    }
+  };
+
+  return (
+    <Card title="Passkeys (Face ID / Touch ID)" info="Sign in quickly and securely over HTTPS without typing a password.">
+      <div className="space-y-3 text-sm">
+        <ErrorNotice error={error || list.error} />
+        {message && <Notice tone="success">{message}</Notice>}
+        {!supported && <Notice tone="warning">This browser does not support passkeys on the current address.</Notice>}
+        <div className="flex flex-wrap items-end gap-2">
+          <TextInput label="Device name" value={label} onChange={setLabel} placeholder="e.g. iPhone or MacBook" className="w-56" />
+          <Button variant="primary" size="sm" disabled={!supported || busy === 'add'} onClick={register}>
+            {busy === 'add' ? 'Waiting for device…' : 'Add passkey'}
+          </Button>
+        </div>
+        {(list.data || []).length > 0 && (
+          <DataTable>
+            <thead><tr><th>Device</th><th>Added</th><th>Last used</th><th /></tr></thead>
+            <tbody>
+              {(list.data || []).map((pk) => (
+                <tr key={pk.id}>
+                  <td className="font-semibold text-ink">{pk.label}</td>
+                  <td className="text-xs text-muted">{dayMonth(pk.created_at)}</td>
+                  <td className="text-xs text-muted">{pk.last_used_at ? dayMonth(pk.last_used_at) : 'Never'}</td>
+                  <td className="text-right">
+                    <Button size="sm" variant="danger" disabled={busy === pk.id} onClick={() => remove(pk.id, pk.label)}>Remove</Button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </DataTable>
+        )}
+      </div>
+    </Card>
   );
 }
 

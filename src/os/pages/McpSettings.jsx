@@ -91,7 +91,7 @@ function KeyForm({ areas, editable, existing, onClose }) {
     try { await navigator.clipboard.writeText(made.key); setCopied(true); } catch { setError(new Error('Couldn’t copy. Select the key and copy it by hand.')); }
   };
   if (made) return (
-    <Modal open title="Copy the key now" onClose={onClose} footer={<><Button onClick={copy}>{copied ? 'Copied' : 'Copy key'}</Button><Button variant="primary" onClick={onClose}>Done</Button></>}>
+    <Modal open title="Copy the key now" onClose={onClose} footer={<><Button onClick={copy}>{copied ? 'Copied' : 'Copy key'}</Button><Button variant="primary" onClick={onClose}>Close</Button></>}>
       <div className="space-y-3">
         <ErrorNotice error={error} />
         <p className="text-sm">It is shown only once. Treat it like a password: anyone who has it can read{edits.length ? ' and change' : ''} what you chose.</p>

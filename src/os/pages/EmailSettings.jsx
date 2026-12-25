@@ -6,7 +6,7 @@ import { useEffect, useMemo, useState } from 'react';
 import inboxWorkflow from '../../../connectors/hermes-workshop/n8n-email-ingest.json?url';
 import sendWorkflow from '../../../connectors/hermes-workshop/n8n-email-send.json?url';
 import gmailWorkflow from '../../../connectors/hermes-workshop/n8n-gmail-send.json?url';
-import { Button, Card, Notice, Info, Segmented, Select, TextArea, TextInput, Toggle, IconButton, TextButton, Heading } from '../../components/ui.jsx';
+import { Button, Card, FoldingCards, Notice, Info, Segmented, Select, TextArea, TextInput, Toggle, IconButton, TextButton, Heading } from '../../components/ui.jsx';
 import { SIGNATURE_LIMIT, cleanSignature, signatureHasLocalImages } from '../../lib/emailSignature.js';
 import { api, useLoad } from '../api.js';
 import { useSession } from '../session.jsx';
@@ -96,14 +96,16 @@ export default function EmailSettingsSection() {
     <div className="space-y-3 pb-16 sm:space-y-4">
       <ErrorNotice error={error} />
       {dirty && <div className="flex items-center justify-between text-sm">Unsaved email settings<Button variant="primary" disabled={saving} onClick={()=>save()}>Save changes</Button></div>}
-      <AccountsCard form={form} set={set} saveAccounts={accounts=>{set({accounts});save(accounts);}} canEdit={canEdit && !saving} lastEmail={lastEmail} properties={properties} />
-      <UrgentCard form={form} set={set} canEdit={canEdit} types={lists.data?.email_domain_types || ['Letting agent', 'Tenant', 'Other']} />
-      <RulesCard form={form} set={set} canEdit={canEdit} />
-      {form.aiTriage && <SkippedCard onFollow={(address) => set({ contacts: [...new Set([...form.contacts, address])] })} />}
-      <RepliesCard form={form} set={set} canEdit={canEdit} />
-      {canEdit && <SendingCard form={form} set={set} saved={JSON.parse(saved)} />}
-      <HermesJobCard form={form} set={set} canEdit={canEdit} />
-      <TimelineCard settings={all.data} canEdit={canEdit} onSaved={all.reload} />
+      <FoldingCards placeholder="Find an email setting">
+        <AccountsCard form={form} set={set} saveAccounts={accounts=>{set({accounts});save(accounts);}} canEdit={canEdit && !saving} lastEmail={lastEmail} properties={properties} />
+        <UrgentCard form={form} set={set} canEdit={canEdit} types={lists.data?.email_domain_types || ['Letting agent', 'Tenant', 'Other']} />
+        <RulesCard form={form} set={set} canEdit={canEdit} />
+        {form.aiTriage && <SkippedCard onFollow={(address) => set({ contacts: [...new Set([...form.contacts, address])] })} />}
+        <RepliesCard form={form} set={set} canEdit={canEdit} />
+        {canEdit && <SendingCard form={form} set={set} saved={JSON.parse(saved)} />}
+        <HermesJobCard form={form} set={set} canEdit={canEdit} />
+        <TimelineCard settings={all.data} canEdit={canEdit} onSaved={all.reload} />
+      </FoldingCards>
       {canEdit && (dirty || msg) && (
         <div className="panel sticky bottom-3 z-10 flex items-center justify-end gap-3 px-3.5 py-2.5">
           {msg && !dirty ? <span className="text-sm text-muted">{msg}</span> : <span className="text-sm text-muted">Unsaved changes</span>}
@@ -397,10 +399,16 @@ function SendingCard({ form, set, saved }) {
       actions={via === 'n8n' && <TextButton onClick={() => setGuide((g) => !g)}>{guide ? 'Hide setup' : 'How to connect'}</TextButton>}>
       <ErrorNotice error={error || box.error} onRetry={box.reload} />
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <Select className="w-44" label="Sent by" value={via} onChange={(sendVia) => { set({ sendVia }); setGuide(sendVia === 'n8n'); }}
-          options={[{ value: 'n8n', label: 'n8n' }, { value: 'hermes', label: 'Hermes' }]} />
+        <Select className="w-56" label="Sent by" value={via} onChange={(sendVia) => { set({ sendVia }); setGuide(sendVia === 'n8n'); }}
+          options={[{ value: 'google', label: 'Google Direct (NectarOS)' }, { value: 'n8n', label: 'n8n' }, { value: 'hermes', label: 'Hermes' }]} />
         {box.data && <p className="text-xs text-muted">{box.data.last_sent_at ? `Last sent ${new Date(box.data.last_sent_at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : 'Nothing has been sent yet'}</p>}
       </div>
+      {via === 'google' && (
+        <p className="mt-2 text-xs text-muted">
+          Approved emails send immediately from your connected Google account without n8n or Hermes. Connect Google in{' '}
+          <a className="font-medium text-brand underline" href="#/settings/autopilot">Settings › Autopilot &amp; rules</a>.
+        </p>
+      )}
       {via === 'n8n' && form.accounts.some((a) => a.signatureHtml) && (
         <p className="mt-2 text-xs text-muted">Signatures need the sending workflow from 23 December 2026 or later. If yours is older, <a className="font-medium text-brand underline" download="nectaros-send-gmail.json" href={gmailWorkflow}>download the Gmail one</a> or <a className="font-medium text-brand underline" download="nectaros-send.json" href={sendWorkflow}>the SMTP one</a> and import it again. Until then emails go as plain text.</p>
       )}

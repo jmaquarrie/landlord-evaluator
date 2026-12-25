@@ -81,11 +81,13 @@ export default async function authRoutes(app, { db, env = process.env, fetchImpl
     return { ok: true, message: 'If that email has an account, a sign-in link is on its way.' };
   });
 
-  app.post('/api/auth/link/redeem', async (req) => {
+  app.post('/api/auth/link/redeem', async (req, reply) => {
     const user = await redeemSignInLink(db, req.body?.token);
     if (!user) throw new HttpError(401, 'This sign-in link has expired or was already used. Ask for a new one.');
     await audit(db, { actor: user.email, action: 'sign-in', recordType: 'users', recordId: user.id, after: { via: 'link' } });
-    return { token: await createSession(db, user.id), user: publicUser(user) };
+    const token = await createSession(db, user.id);
+    setSessionCookie(reply, token, req);
+    return { token, user: publicUser(user) };
   });
 
   app.post('/api/auth/setup', async (req, reply) => {
@@ -103,14 +105,18 @@ export default async function authRoutes(app, { db, env = process.env, fetchImpl
       )).rows[0];
     });
     await audit(db, { actor: user.email, action: 'setup', recordType: 'users', recordId: user.id });
+    const token = await createSession(db, user.id);
+    setSessionCookie(reply, token, req);
     reply.code(201);
-    return { token: await createSession(db, user.id), user: publicUser(user) };
+    return { token, user: publicUser(user) };
   });
 
-  app.post('/api/auth/login', async (req) => {
+  app.post('/api/auth/login', async (req, reply) => {
     const email = cleanEmail(req.body?.email);
     const user = await signIn(req, email);
-    return { token: await createSession(db, user.id), user: publicUser(user) };
+    const token = await createSession(db, user.id);
+    setSessionCookie(reply, token, req);
+    return { token, user: publicUser(user) };
   });
 
   const clearN8nCookie = (req, reply) => {
@@ -128,6 +134,7 @@ export default async function authRoutes(app, { db, env = process.env, fetchImpl
   app.post('/api/auth/logout', async (req, reply) => {
     const token = req.headers.authorization?.replace(/^Bearer /, '');
     if (token) await endSession(db, token);
+    clearSessionCookie(reply, req);
     clearN8nCookie(req, reply);
     return { ok: true };
   });
@@ -139,6 +146,7 @@ export default async function authRoutes(app, { db, env = process.env, fetchImpl
     const oldToken = req.headers.authorization?.replace(/^Bearer /, '');
     if (oldToken && req.user) await endSession(db, oldToken);
     clearN8nCookie(req, reply);
+    setSessionCookie(reply, token, req);
     await audit(db, { actor: user.email, action: 'sign-in', recordType: 'users', recordId: user.id, after: { via: 'switch', from: req.user?.email || null } });
     return { token, user: publicUser(user) };
   });
@@ -274,4 +282,35 @@ export default async function authRoutes(app, { db, env = process.env, fetchImpl
     return before;
   });
 
+}
+
+function appendSetCookie(reply, cookieStr) {
+  const prev = reply.getHeader('set-cookie');
+  if (!prev) reply.header('set-cookie', [cookieStr]);
+  else if (Array.isArray(prev)) reply.header('set-cookie', [...prev, cookieStr]);
+  else reply.header('set-cookie', [String(prev), cookieStr]);
+}
+
+export function setSessionCookie(reply, token, req) {
+  const isHttps = req?.protocol === 'https' || req?.headers?.['x-forwarded-proto'] === 'https';
+  appendSetCookie(reply, [
+    `nectar_session=${encodeURIComponent(token)}`,
+    'Path=/',
+    'HttpOnly',
+    'SameSite=Lax',
+    `Max-Age=${30 * 86400}`,
+    ...(isHttps ? ['Secure'] : []),
+  ].join('; '));
+}
+
+export function clearSessionCookie(reply, req) {
+  const isHttps = req?.protocol === 'https' || req?.headers?.['x-forwarded-proto'] === 'https';
+  appendSetCookie(reply, [
+    'nectar_session=',
+    'Path=/',
+    'HttpOnly',
+    'SameSite=Lax',
+    'Max-Age=0',
+    ...(isHttps ? ['Secure'] : []),
+  ].join('; '));
 }

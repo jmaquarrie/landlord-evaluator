@@ -366,6 +366,7 @@ function summariseTrigger(trigger) {
   }
   if (trigger.kind === 'inboundCall') return `Inbound call${trigger.match?.intent ? ` (${trigger.match.intent})` : ''}`;
   if (trigger.kind === 'inboundEmail') return `Inbound email${trigger.match?.subjectContains ? ` ("${trigger.match.subjectContains}")` : ''}`;
+  if (trigger.kind === 'event') return `Event: ${trigger.event || 'select event'}`;
   return String(trigger.kind);
 }
 
@@ -1963,7 +1964,7 @@ function RecipeSettingsModal({ recipe, onChange, onClose }) {
   const trigger = recipe.trigger || { kind: 'manual' };
   const update = (fn) => onChange(fn);
   return (
-    <Modal open wide title="Recipe details, trigger & record link" onClose={onClose} footer={<Button variant="primary" onClick={onClose}>Done</Button>}>
+    <Modal open wide title="Recipe details, trigger & record link" onClose={onClose} footer={<Button variant="primary" onClick={onClose}>Close</Button>}>
       <div className="space-y-4">
         <div className="grid gap-3 sm:grid-cols-2">
           <TextInput label="Recipe name" value={recipe.name || ''} onChange={(v) => update((r) => ({ ...r, name: v }))} />
@@ -1999,8 +2000,44 @@ function RecipeSettingsModal({ recipe, onChange, onClose }) {
                 { value: 'relativeDate', label: 'Relative to property/tenancy date' },
                 { value: 'inboundCall', label: 'Inbound call' },
                 { value: 'inboundEmail', label: 'Inbound email' },
+                { value: 'event', label: 'When something happens (Event)' },
               ]}
             />
+            {trigger.kind === 'event' && (
+              <>
+                <Select
+                  label="Event"
+                  value={trigger.event || 'email.received'}
+                  onChange={(event) => update((r) => ({ ...r, trigger: { ...trigger, kind: 'event', event } }))}
+                  options={[
+                    { value: 'email.received', label: 'Email received' },
+                    { value: 'call.completed', label: 'Call completed' },
+                    { value: 'scan.created', label: 'Scan created' },
+                    { value: 'scan.filed', label: 'Scan filed' },
+                    { value: 'maintenance.created', label: 'Maintenance job created' },
+                    { value: 'rent.overdue', label: 'Rent overdue' },
+                    { value: 'compliance.expiring', label: 'Certificate expiring or missing' },
+                    { value: 'deal.stage_changed', label: 'Deal stage changed' },
+                    { value: 'freeagent.unmatched', label: 'FreeAgent line unmatched' },
+                  ]}
+                />
+                {trigger.event === 'deal.stage_changed' ? (
+                  <TextInput
+                    label="Only stage (optional)"
+                    placeholder="e.g. offer_accepted"
+                    value={trigger.filter?.stage || ''}
+                    onChange={(stage) => update((r) => ({ ...r, trigger: { ...trigger, filter: { ...(trigger.filter || {}), stage: stage || undefined } } }))}
+                  />
+                ) : (
+                  <TextInput
+                    label="Property ID (optional)"
+                    placeholder="Leave blank for all"
+                    value={trigger.filter?.propertyId || ''}
+                    onChange={(propertyId) => update((r) => ({ ...r, trigger: { ...trigger, filter: { ...(trigger.filter || {}), propertyId: propertyId || undefined } } }))}
+                  />
+                )}
+              </>
+            )}
             {trigger.kind === 'schedule' && (
               <TextInput
                 label="Cron expression"
@@ -2130,7 +2167,7 @@ function RecipeLimitsModal({ recipe, onChange, onClose }) {
   const callHours = limits.callHours || { start: '09:00', end: '18:00', days: [1, 2, 3, 4, 5, 6] };
   const update = (fn) => onChange(fn);
   return (
-    <Modal open title="Budget & schedule guards" onClose={onClose} footer={<Button variant="primary" onClick={onClose}>Done</Button>}>
+    <Modal open title="Budget & schedule guards" onClose={onClose} footer={<Button variant="primary" onClick={onClose}>Close</Button>}>
       <div className="space-y-3">
         <div className="grid gap-2.5 sm:grid-cols-2">
           <TextInput

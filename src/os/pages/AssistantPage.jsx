@@ -51,7 +51,7 @@ function Ask() {
           {session.isOwner && <> <a className="underline" href="#/settings/ai">Settings › AI and Hermes</a></>}
         </p>
       </Card>
-      <div className="mt-5 space-y-4">
+      <div className="mt-5 space-y-3 sm:space-y-4">
         {state?.loading && <Loading />}
         {state?.error && <ErrorNotice error={state.error} />}
         {state?.r && (

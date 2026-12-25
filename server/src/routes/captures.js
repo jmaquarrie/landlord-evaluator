@@ -102,4 +102,48 @@ export default async function captureRoutes(app, { db, storage, read }) {
     person(req);
     return dismissCapture(db, req.params.id, { storage, actor: actorOf(req) });
   });
+
+  // PWA Web Share Target: shared files go to Scans; shared links go to Deal Inbox.
+  app.post('/api/share-target', async (req, reply) => {
+    requireOwner(accessOf(req));
+    let title = '';
+    let text = '';
+    let sharedUrl = '';
+    const files = [];
+    for await (const part of req.parts()) {
+      if (part.type === 'file') {
+        const mime = part.mimetype || '';
+        const buf = await part.toBuffer();
+        if (buf.length && READABLE.test(mime)) files.push({ mime, buf, filename: safeName(part.filename) });
+      } else if (part.fieldname === 'title') title = String(part.value || '');
+      else if (part.fieldname === 'text') text = String(part.value || '');
+      else if (part.fieldname === 'url') sharedUrl = String(part.value || '');
+    }
+    if (files.length) {
+      const id = newId();
+      const ids = [];
+      for (const f of files.slice(0, MAX_FILES)) {
+        const attId = newId();
+        const key = path.join('capture', id, `${attId}-${f.filename}`);
+        const where = await storage.save({ id: attId, record_type: 'capture', record_id: id, filename: f.filename, mime: f.mime, storage_key: key }, f.buf);
+        await db.query(
+          `INSERT INTO attachments (id, record_type, record_id, filename, mime, size, storage, storage_key, tags, drive_file_id)
+           VALUES ($1, 'capture', $2, $3, $4, $5, $6, $7, '{scan,share}', $8)`,
+          [attId, id, f.filename, f.mime, f.buf.length, where.storage, key, where.drive_file_id],
+        );
+        ids.push(attId);
+      }
+      const note = [title, text].filter(Boolean).join(' — ').slice(0, 500) || null;
+      await createCapture(db, { id, note, attachmentIds: ids, actor: actorOf(req) });
+      read(id, actorOf(req));
+      return reply.redirect(`/#/scan/${id}`);
+    }
+    const found = (sharedUrl && /^https?:\/\//i.test(sharedUrl.trim()) ? sharedUrl.trim() : '')
+      || (String(text).match(/https?:\/\/[^\s<>'"]+/i)?.[0] || '');
+    if (found) {
+      const qs = new URLSearchParams({ clipUrl: found, ...(title ? { clipTitle: title.slice(0, 160) } : {}) });
+      return reply.redirect(`/#/deal-inbox?${qs.toString()}`);
+    }
+    return reply.redirect('/#/scan');
+  });
 }

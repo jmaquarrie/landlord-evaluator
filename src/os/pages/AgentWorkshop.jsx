@@ -74,7 +74,7 @@ function Editor({ initial, inventory: { options, styles }, close, done }) {
           </Button>
         }
       >
-        <div className="space-y-4">
+        <div className="space-y-3 sm:space-y-4">
           <div className="flex items-end gap-3">
             <Pip agent={draft} />
             <TextInput
@@ -255,7 +255,7 @@ function Workshop() {
     return 'Review the ' + destinations[target] + ' sync on Today. No instructions are shared until approval.';
   };
   return (
-    <div className="space-y-4">
+    <div className="space-y-3 sm:space-y-4">
       <PageHeader
         title="Agents"
         actions={

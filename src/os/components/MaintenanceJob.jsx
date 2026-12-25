@@ -4,6 +4,8 @@ import { useState } from 'react';
 import { Button, Modal, Notice, TextInput, Toggle } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { ErrorNotice } from '../components.jsx';
+import PortalLinkButton from './PortalLinkButton.jsx';
+import VoiceNoteButton from './VoiceNoteButton.jsx';
 
 /** The job's state and how to change it. `on` is false for a project that is not a repair. */
 export function useRepair(projectId, { on, revision, onChange }) {
@@ -24,16 +26,20 @@ export function useRepair(projectId, { on, revision, onChange }) {
       setBusy(false);
     }
   };
-  return { job: job.data, busy, error: error || (on ? job.error : null), send, asking, setAsking };
+  return { job: job.data, busy, error: error || (on ? job.error : null), send, asking, setAsking, projectId };
 }
 
 /** Choices for the project's Actions menu. */
-export function repairActions({ job, busy, send, setAsking }) {
+export function repairActions({ job, busy, send, setAsking, projectId }) {
   if (!job) return null;
   if (!job.following) return <Button disabled={busy} title="Reads the agent's emails and drafts the quote request, go-ahead and chasers for you to approve" onClick={() => send('post', {})}>Follow repair by email</Button>;
   if (job.closed_at) return null;
   return <>
     {!job.accepted && <Button onClick={() => setAsking('quote')}>{job.quote ? 'Change quote' : 'Record quote'}</Button>}
+    {projectId && <PortalLinkButton kind="contractor_job" projectId={projectId} label="Contractor link" />}
+    {projectId && <VoiceNoteButton contextType="maintenance" contextLabel="Repair" label="Voice note" onResult={(res) => {
+      if (res?.summary) api.post('/api/maintenance/' + projectId + '/note', { note: res.notes || res.summary }).catch(() => {});
+    }} />}
     <Button disabled={busy} onClick={() => send('patch', { paused: !job.paused })}>{job.paused ? 'Resume chasing the agent' : 'Pause chasing the agent'}</Button>
   </>;
 }
