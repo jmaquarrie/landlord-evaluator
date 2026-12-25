@@ -10,7 +10,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Card, Modal, Notice, Segmented, Select, Stat, Tag, TextArea, TextInput, cx, Chip, BackLink, TextButton, Heading, DataTable, Input } from '../../components/ui.jsx';
 import { navigate, hashQuery } from '../../router.js';
 import { api, useLoad } from '../api.js';
-import { ActionsMenu, ErrorNotice, Loading, PageHeader, RequireServer } from '../components.jsx';
+import { ActionsMenu, ErrorNotice, Loading, PageHeader, RequireServer, SkeletonList } from '../components.jsx';
+import { showToast } from '../toast.js';
 import { useSession, entityFilter } from '../session.jsx';
 import { ActivityList } from '../components/Activity.jsx';
 import CallRecording from '../components/CallRecording.jsx';
@@ -365,7 +366,7 @@ function CallsInboxView({ routeCallId }) {
         <aside className={cx('min-w-0', selectedId && 'hidden lg:block')}>
           <div className="panel overflow-hidden lg:max-h-[calc(100vh-260px)] lg:overflow-y-auto">
             {callsLoad.loading && !callsLoad.data ? (
-              <div className="p-4"><Loading /></div>
+              <SkeletonList rows={5} className="border-0 shadow-none" />
             ) : items.length === 0 ? (
               <div className="px-4 py-10 text-center">
                 <p className="font-display text-sm font-bold text-ink">No calls found</p>
@@ -531,16 +532,20 @@ function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
   }, [call, detail, onChanged]);
 
   const patchCall = async (patch, msg) => {
+    const prev = call;
     setBusy('patch');
     setError(null);
     setNotice(null);
+    if (prev) detail.setData({ ...prev, ...patch });
     try {
       const updated = await api.patch(`/api/calls/${encodeURIComponent(callId)}`, patch);
       detail.setData(updated);
       if (msg) setNotice(msg);
       await onChanged?.();
     } catch (e) {
+      if (prev) detail.setData(prev);
       setError(e);
+      showToast(e?.message || 'Could not update call.', { tone: 'danger' });
     } finally {
       setBusy(null);
     }

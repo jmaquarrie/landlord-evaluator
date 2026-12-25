@@ -11,6 +11,36 @@
     { "src": "/icon-512.png?v=3", "sizes": "512x512", "type": "image/png" },
     { "src": "/icon-maskable-512.png?v=3", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ],
+  "shortcuts": [
+    {
+      "name": "Take scan",
+      "short_name": "Scan",
+      "description": "Photograph or upload a certificate, letter or bill",
+      "url": "/#/scan",
+      "icons": [{ "src": "/icon-192.png?v=3", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "New deal",
+      "short_name": "New deal",
+      "description": "Add a property listing to evaluate",
+      "url": "/#/deals?new=deal",
+      "icons": [{ "src": "/icon-192.png?v=3", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Calls",
+      "short_name": "Calls",
+      "description": "Open calls inbox and transcripts",
+      "url": "/#/calls",
+      "icons": [{ "src": "/icon-192.png?v=3", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Today",
+      "short_name": "Today",
+      "description": "Open daily briefing and approvals",
+      "url": "/#/",
+      "icons": [{ "src": "/icon-192.png?v=3", "sizes": "192x192", "type": "image/png" }]
+    }
+  ],
   "share_target": {
     "action": "/api/share-target",
     "method": "POST",

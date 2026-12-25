@@ -152,6 +152,7 @@ function AccountSection() {
         )}
       </Card>
       {user && <PasskeysCard />}
+      {user && <ActiveSessionsCard />}
     </div>
   );
 }
@@ -190,7 +191,7 @@ function PasskeysCard() {
     setBusy(id);
     setError(null);
     try {
-      await api.delete(`/api/auth/passkeys/${id}`);
+      await api.del(`/api/auth/passkeys/${id}`);
       list.reload();
     } catch (e) {
       setError(e);
@@ -222,6 +223,102 @@ function PasskeysCard() {
                   <td className="text-xs text-muted">{pk.last_used_at ? dayMonth(pk.last_used_at) : 'Never'}</td>
                   <td className="text-right">
                     <Button size="sm" variant="danger" disabled={busy === pk.id} onClick={() => remove(pk.id, pk.label)}>Remove</Button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </DataTable>
+        )}
+      </div>
+    </Card>
+  );
+}
+
+function ActiveSessionsCard() {
+  const list = useLoad(() => api.get('/api/auth/sessions'), 'auth-sessions');
+  const [busy, setBusy] = useState('');
+  const [error, setError] = useState(null);
+  const [message, setMessage] = useState('');
+  const sessions = list.data || [];
+  const otherCount = sessions.filter((s) => !s.current).length;
+
+  const revokeOne = async (s) => {
+    if (!await confirmDialog({
+      title: `Sign out ${s.device || 'this device'}?`,
+      body: 'That session will immediately lose access and need to sign in again.',
+      confirmLabel: 'Sign out',
+      danger: true,
+    })) return;
+    setBusy(s.id);
+    setError(null);
+    setMessage('');
+    try {
+      await api.del(`/api/auth/sessions/${encodeURIComponent(s.id)}`);
+      setMessage('Device signed out.');
+      list.reload();
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy('');
+    }
+  };
+
+  const revokeOthers = async () => {
+    if (!await confirmDialog({
+      title: 'Sign out all other devices?',
+      body: 'Only this browser will remain signed in.',
+      confirmLabel: 'Sign out others',
+      danger: true,
+    })) return;
+    setBusy('others');
+    setError(null);
+    setMessage('');
+    try {
+      const res = await api.post('/api/auth/sessions/revoke-others', {});
+      setMessage(res?.revoked ? `Signed out ${res.revoked} other ${res.revoked === 1 ? 'device' : 'devices'}.` : 'No other active devices.');
+      list.reload();
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy('');
+    }
+  };
+
+  return (
+    <Card
+      title="Active devices"
+      info="Browsers and devices currently signed in to your account."
+      actions={otherCount > 0 && (
+        <Button size="sm" variant="danger" disabled={busy === 'others'} onClick={revokeOthers}>
+          {busy === 'others' ? 'Signing out…' : 'Sign out other devices'}
+        </Button>
+      )}
+    >
+      <div className="space-y-3 text-sm">
+        <ErrorNotice error={error || list.error} onRetry={list.reload} />
+        {message && <Notice tone="success">{message}</Notice>}
+        {list.loading && !list.data ? <Loading /> : sessions.length === 0 ? (
+          <p className="text-xs text-muted">No active sessions found.</p>
+        ) : (
+          <DataTable>
+            <thead><tr><th>Device</th><th>Last active</th><th>IP</th><th /></tr></thead>
+            <tbody>
+              {sessions.map((s) => (
+                <tr key={s.id}>
+                  <td>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="font-semibold text-ink">{s.device || 'Browser'}</span>
+                      {s.current && <Tag tone="success">This device</Tag>}
+                    </div>
+                  </td>
+                  <td className="text-xs text-muted">{s.last_seen_at ? dayMonth(s.last_seen_at) : (s.created_at ? dayMonth(s.created_at) : '—')}</td>
+                  <td className="text-xs tabular-nums text-muted">{s.ip || '—'}</td>
+                  <td className="text-right">
+                    {!s.current && (
+                      <Button size="sm" variant="danger" disabled={busy === s.id} onClick={() => revokeOne(s)}>
+                        Sign out
+                      </Button>
+                    )}
                   </td>
                 </tr>
               ))}

@@ -1,5 +1,7 @@
 // WebAuthn Passkey routes (registration requires sign-in; login routes are public).
 import { forbidden } from '../domain/access.js';
+import { takeTry } from '../domain/auth.js';
+import { HttpError } from '../domain/errors.js';
 import {
   beginLogin,
   beginRegistration,
@@ -15,6 +17,9 @@ export default async function passkeyRoutes(app, { db, env = process.env }) {
   const needUser = (req) => {
     if (!req.user) throw forbidden('Sign in with your account first.');
     return req.user;
+  };
+  const limitPasskey = (req) => {
+    if (!takeTry(`passkey:${req.ip}`, 30)) throw new HttpError(429, 'Too many attempts. Try again in 15 minutes.');
   };
 
   app.get('/api/auth/passkeys', async (req) => {
@@ -38,11 +43,16 @@ export default async function passkeyRoutes(app, { db, env = process.env }) {
   });
 
   app.post('/api/auth/passkeys/login/options', async (req) => {
+    limitPasskey(req);
     return beginLogin(db, { email: req.body?.email || null }, rpConfig(db, env, req));
   });
 
   app.post('/api/auth/passkeys/login/verify', async (req, reply) => {
-    const result = await finishLogin(db, req.body?.credential, rpConfig(db, env, req));
+    limitPasskey(req);
+    const result = await finishLogin(db, req.body?.credential, rpConfig(db, env, req), {
+      userAgent: req.headers['user-agent'] || null,
+      ip: req.ip || null,
+    });
     setSessionCookie(reply, result.token, req);
     return result;
   });

@@ -15,6 +15,8 @@ import { Button, Modal, Tag, TextInput, cx, IconButton, TextButton, Heading, Gly
 import { ConfirmProvider } from './os/ConfirmDialog.jsx';
 import { SessionProvider, useSession } from './os/session.jsx';
 import { useVersion } from './os/useVersion.js';
+import { useLiveEvents } from './os/liveEvents.js';
+import AppStatusBar from './os/components/AppStatusBar.jsx';
 import { logEvent } from './os/appLog.js';
 import { AccountMenu } from './os/Account.jsx';
 import { ActionsMenu, SectionBarContext, SignInLink } from './os/components.jsx';
@@ -1731,6 +1733,7 @@ function Shell() {
   const [searchOpen, setSearchOpen] = useState(false);
   const keptSearch = useLastSearch();
   useWorkflowLinks(session.isOwner && session.status === 'ready');
+  useLiveEvents(session.status === 'ready');
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [feedbackSlot, setFeedbackSlot] = useState(null);
   const [infoSlot, setInfoSlot] = useState(null);
@@ -1897,6 +1900,7 @@ function Shell() {
       <main className="main-mobile-pad px-3 py-3 sm:px-5 sm:py-3.5 lg:ml-[216px] lg:px-6 lg:py-4">
         {/* Every page uses the full width (F-258). */}
         <div className="w-full">
+          <AppStatusBar />
           {bar && <SectionBar bar={bar} setInfoSlot={setInfoSlot} setActionsSlot={setActionsSlot} />}
           {server.status === 'error' && <div role="alert" className="mb-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">Deals could not be saved. {server.error}</div>}
           <PageErrorBoundary key={pageKey(route)} resetKey={route.join('/')}>

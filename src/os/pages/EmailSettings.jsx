@@ -11,6 +11,7 @@ import { SIGNATURE_LIMIT, cleanSignature, signatureHasLocalImages } from '../../
 import { api, useLoad } from '../api.js';
 import { useSession } from '../session.jsx';
 import { ErrorNotice, Loading } from '../components.jsx';
+import { useUnsavedGuard } from '../../lib/useUnsavedGuard.js';
 
 const ADDRESS = /^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i;
 // Older keys the accounts list replaces. Dropped when the page is saved.
@@ -57,8 +58,9 @@ export default function EmailSettingsSection() {
     }
   }, [all.data, resolved.data]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const dirty = Boolean(form && saved !== null && JSON.stringify(form) !== saved);
+  useUnsavedGuard(dirty);
   if (all.loading || resolved.loading || !form) return <><ErrorNotice error={all.error || resolved.error} /><Loading /></>;
-  const dirty = JSON.stringify(form) !== saved;
   const set = (patch) => { setForm((f) => ({ ...f, ...patch })); setMsg(null); };
   const lastEmail = Object.fromEntries((resolved.data.accounts || []).map((a) => [a.address, a.last_email]));
 

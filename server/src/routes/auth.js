@@ -5,7 +5,7 @@
 // Owners manage users and their per-entity access under /api/users.
 import {
   checkSignIn, clearLoginFailures, createSession, createSignInLink, endOtherSessions, endSession, hashPassword,
-  publicUser, redeemSignInLink, takeTry, usersExist, validatePreferencesPatch, verifyPassword,
+  listUserSessions, publicUser, redeemSignInLink, revokeUserSession, takeTry, usersExist, validatePreferencesPatch, verifyPassword,
 } from '../domain/auth.js';
 import { setting } from '../domain/settings.js';
 import { forbidden, requireOwner } from '../domain/access.js';
@@ -81,11 +81,14 @@ export default async function authRoutes(app, { db, env = process.env, fetchImpl
     return { ok: true, message: 'If that email has an account, a sign-in link is on its way.' };
   });
 
+  const sessionMeta = (req) => ({ userAgent: req.headers['user-agent'] || null, ip: req.ip || null });
+  const currentTokenOf = (req) => req.sessionToken || req.headers.authorization?.replace(/^Bearer /, '') || null;
+
   app.post('/api/auth/link/redeem', async (req, reply) => {
     const user = await redeemSignInLink(db, req.body?.token);
     if (!user) throw new HttpError(401, 'This sign-in link has expired or was already used. Ask for a new one.');
     await audit(db, { actor: user.email, action: 'sign-in', recordType: 'users', recordId: user.id, after: { via: 'link' } });
-    const token = await createSession(db, user.id);
+    const token = await createSession(db, user.id, sessionMeta(req));
     setSessionCookie(reply, token, req);
     return { token, user: publicUser(user) };
   });
@@ -105,7 +108,7 @@ export default async function authRoutes(app, { db, env = process.env, fetchImpl
       )).rows[0];
     });
     await audit(db, { actor: user.email, action: 'setup', recordType: 'users', recordId: user.id });
-    const token = await createSession(db, user.id);
+    const token = await createSession(db, user.id, sessionMeta(req));
     setSessionCookie(reply, token, req);
     reply.code(201);
     return { token, user: publicUser(user) };
@@ -114,7 +117,7 @@ export default async function authRoutes(app, { db, env = process.env, fetchImpl
   app.post('/api/auth/login', async (req, reply) => {
     const email = cleanEmail(req.body?.email);
     const user = await signIn(req, email);
-    const token = await createSession(db, user.id);
+    const token = await createSession(db, user.id, sessionMeta(req));
     setSessionCookie(reply, token, req);
     return { token, user: publicUser(user) };
   });
@@ -132,7 +135,7 @@ export default async function authRoutes(app, { db, env = process.env, fetchImpl
   };
 
   app.post('/api/auth/logout', async (req, reply) => {
-    const token = req.headers.authorization?.replace(/^Bearer /, '');
+    const token = currentTokenOf(req);
     if (token) await endSession(db, token);
     clearSessionCookie(reply, req);
     clearN8nCookie(req, reply);
@@ -142,8 +145,8 @@ export default async function authRoutes(app, { db, env = process.env, fetchImpl
   app.post('/api/auth/switch', async (req, reply) => {
     const email = cleanEmail(req.body?.email);
     const user = await signIn(req, email);
-    const token = await createSession(db, user.id);
-    const oldToken = req.headers.authorization?.replace(/^Bearer /, '');
+    const token = await createSession(db, user.id, sessionMeta(req));
+    const oldToken = currentTokenOf(req);
     if (oldToken && req.user) await endSession(db, oldToken);
     clearN8nCookie(req, reply);
     setSessionCookie(reply, token, req);
@@ -210,9 +213,30 @@ export default async function authRoutes(app, { db, env = process.env, fetchImpl
     clearLoginFailures(tries);
     await db.query('UPDATE users SET password_hash = $2, updated_at = now() WHERE id = $1', [req.user.id, await hashPassword(req.body?.next)]);
     // Anyone else signed in as this person is signed out. This device stays signed in.
-    await endOtherSessions(db, req.user.id, req.headers.authorization.slice(7));
+    const current = currentTokenOf(req);
+    if (current) await endOtherSessions(db, req.user.id, current);
     await audit(db, { actor: req.user.email, action: 'password', recordType: 'users', recordId: req.user.id });
     return { ok: true };
+  });
+
+  app.get('/api/auth/sessions', async (req) => {
+    if (!req.user) throw forbidden('Sign in with your account first.');
+    return listUserSessions(db, req.user.id, currentTokenOf(req));
+  });
+
+  app.post('/api/auth/sessions/revoke-others', async (req) => {
+    if (!req.user) throw forbidden('Sign in with your account first.');
+    const current = currentTokenOf(req);
+    const revoked = current ? await endOtherSessions(db, req.user.id, current) : 0;
+    await audit(db, { actor: req.user.email, action: 'revoke_other_sessions', recordType: 'users', recordId: req.user.id });
+    return { ok: true, revoked };
+  });
+
+  app.delete('/api/auth/sessions/:id', async (req) => {
+    if (!req.user) throw forbidden('Sign in with your account first.');
+    const res = await revokeUserSession(db, req.user.id, req.params.id);
+    await audit(db, { actor: req.user.email, action: 'revoke_session', recordType: 'sessions', recordId: res.id });
+    return res;
   });
 
   // ----- Owners manage users -----

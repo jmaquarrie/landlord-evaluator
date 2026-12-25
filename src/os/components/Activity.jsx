@@ -1,10 +1,12 @@
-import {lazy,Suspense,useState} from 'react';
+import {lazy,Suspense,useEffect,useState} from 'react';
 import LinkedText from './LinkedText.jsx';
 import { Button, Modal, TextButton, TextBox } from '../../components/ui.jsx';
 import {historyType} from '../../lib/activityTypes.js';
+import {enqueueOfflineItem} from '../../lib/offlineQueue.js';
 import {api,useLoad} from '../api.js';
 import {ErrorNotice,Loading} from '../components.jsx';
 import {useSession} from '../session.jsx';
+import {showToast} from '../toast.js';
 
 const Transcript=lazy(()=>import('./CallsInbox.jsx').then(m=>({default:m.TranscriptModal})));
 const labels={create:'Added',update:'Updated',archive:'Archived',restore:'Restored',note:'Note'};
@@ -38,12 +40,26 @@ export function ActivityList({type,id,short,all}) {
   const [call,setCall]=useState(null);
   const [limit,setLimit]=useState(short || 20);
   const history=useLoad(()=>api.post('/api/agent/activity',{type,id,limit}),[type,id,limit].join('/'));
+  useEffect(()=>{
+    const onSynced=()=>history.reload();
+    window.addEventListener('nectar:offline-synced',onSynced);
+    return ()=>window.removeEventListener('nectar:offline-synced',onSynced);
+  },[history.reload]);
   async function save() {
+    const noteText=text;
     setBusy(true);setError(null);
     try {
-      await api.post('/api/agent/activity/note',{type,id,text});
+      await api.post('/api/agent/activity/note',{type,id,text:noteText});
       setText('');await history.reload();
-    } catch(e) {setError(e);} finally {setBusy(false);}
+    } catch(e) {
+      if (e?.status===0 || (typeof navigator!=='undefined' && navigator.onLine===false)) {
+        await enqueueOfflineItem({method:'POST',path:'/api/agent/activity/note',body:{type,id,text:noteText},label:'Activity note'});
+        setText('');
+        showToast('Saved offline. Will sync when you reconnect.',{tone:'warning'});
+      } else {
+        setError(e);
+      }
+    } finally {setBusy(false);}
   }
   return <div className="space-y-3 break-words text-left">
     <ErrorNotice error={error || history.error}/>

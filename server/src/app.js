@@ -46,6 +46,7 @@ import notificationRoutes from './routes/notifications.js';
 import serverWatchRoutes from './routes/serverWatch.js';
 import briefRoutes from './routes/brief.js';
 import viewingReplyRoutes from './routes/viewingReply.js';
+import eventRoutes from './routes/events.js';
 import { sameSecret, sessionFromToken, usersExist } from './domain/auth.js';
 import { pagePolicy } from './domain/webSafety.js';
 
@@ -158,6 +159,7 @@ export async function buildApp({ db, attachmentsDir, apiToken, staticDir, maxUpl
         }
         req.user = session.user;
         req.access = session.access;
+        req.sessionToken = token;
         return;
       }
     }
@@ -251,6 +253,7 @@ export async function buildApp({ db, attachmentsDir, apiToken, staticDir, maxUpl
   await app.register(passkeyRoutes, { db, env: agent.env || process.env });
   await app.register(recordNameRoutes, { db });
   await app.register(viewingReplyRoutes, { db, env: agent.env || process.env, ...(fetchImpl ? { fetchImpl } : {}) });
+  await app.register(eventRoutes);
   await app.register(recordRoutes, { db, fetchImpl, ...(companiesHouseKey !== undefined ? { companiesHouseKey } : {}) });
 
   if (staticDir && existsSync(staticDir)) {

@@ -1,9 +1,12 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
+import { readFileSync } from 'node:fs';
 import { readdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { settingsIndex } from './scripts/settings-index.mjs';
 import { brotliCompressSync, gzipSync, constants as zlib } from 'node:zlib';
+
+const { version: APP_VERSION } = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'));
 
 // Writes .br and .gz copies of the built text files so the server can send them as they are
 // (@fastify/static preCompressed) instead of compressing on every request.
@@ -47,6 +50,22 @@ function settingsSearch() {
 
 export default defineConfig({
   plugins: [react(), precompress(), settingsSearch()],
+  define: {
+    __APP_VERSION__: JSON.stringify(APP_VERSION),
+  },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (!id.includes('node_modules')) return undefined;
+          if (/node_modules\/(react|react-dom|scheduler)\//.test(id)) return 'react-vendor';
+          if (/node_modules\/(recharts|d3-|victory-vendor)/.test(id)) return 'charts-vendor';
+          if (/node_modules\/leaflet\//.test(id)) return 'map-vendor';
+          return undefined;
+        },
+      },
+    },
+  },
   // Each server test file starts its own database, so a busy machine needs more than the default 5s.
   test: { testTimeout: 20000, hookTimeout: 30000 },
   // `npm run dev` + `npm run server`: set Server address to "same-origin" in Assumptions.

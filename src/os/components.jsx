@@ -112,6 +112,39 @@ export function Loading() {
   );
 }
 
+/** Pulsing row placeholder shown while lists load for the first time. */
+export function SkeletonList({ rows = 4, className }) {
+  return (
+    <div aria-hidden="true" className={cx('panel divide-y divide-line overflow-hidden', className)}>
+      {Array.from({ length: rows }).map((_, i) => (
+        <div key={i} className="flex items-center gap-3 px-3 py-3 sm:px-3.5 animate-pulse">
+          <div className="h-4 w-4 shrink-0 rounded-md bg-line/60" />
+          <div className="min-w-0 flex-1 space-y-1.5">
+            <div className={cx('h-3.5 rounded-md bg-line/60', i % 3 === 0 ? 'w-3/5' : i % 3 === 1 ? 'w-4/5' : 'w-1/2')} />
+            <div className={cx('h-2.5 rounded-md bg-paper', i % 2 === 0 ? 'w-2/5' : 'w-1/3')} />
+          </div>
+          <div className="hidden h-5 w-14 shrink-0 rounded-full bg-paper sm:block" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** Pulsing card grid placeholder shown while dashboards load for the first time. */
+export function SkeletonCards({ count = 4, className }) {
+  return (
+    <div aria-hidden="true" className={cx('grid gap-3 sm:grid-cols-2 sm:gap-4', className)}>
+      {Array.from({ length: count }).map((_, i) => (
+        <div key={i} className="panel space-y-2.5 p-3 sm:p-3.5 animate-pulse">
+          <div className="h-3 w-1/3 rounded-md bg-line/60" />
+          <div className="h-6 w-1/2 rounded-md bg-line/60" />
+          <div className="h-2.5 w-3/4 rounded-md bg-paper" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
 /** Header row for a Card that holds a full-width table (Card padded={false}). */
 export function TableHeader({ title, subtitle, info, actions }) {
   const said = useSaidAbove(title);

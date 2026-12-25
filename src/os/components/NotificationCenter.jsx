@@ -11,13 +11,14 @@ import { ErrorNotice } from '../components.jsx';
 import { addDays, todayIso } from '../format.js';
 import { listenForAlerts } from '../push.js';
 import { entityFilter, useSession } from '../session.jsx';
+import { showToast } from '../toast.js';
 
 const DecisionModal = lazy(() => import('./DecisionModal.jsx'));
 const CreateTaskModal = lazy(() => import('./CallsInbox.jsx').then((m) => ({ default: m.CreateTaskModal })));
 
 const NotificationCenterContext = createContext(null);
 
-const POLL_INTERVAL_MS = 60000;
+const POLL_INTERVAL_MS = 180000;
 
 function TypeIcon({ type, tone }) {
   const toneCls =
@@ -190,6 +191,21 @@ export function NotificationCenterProvider({ children }) {
     };
   }, [session.status, load, showDismissed]);
 
+  // Sync native PWA Home Screen badge count when supported (iOS 16.4+, Chromium).
+  useEffect(() => {
+    if (typeof navigator === 'undefined') return;
+    const total = data?.total || 0;
+    try {
+      if (total > 0 && typeof navigator.setAppBadge === 'function') {
+        Promise.resolve(navigator.setAppBadge(total)).catch(() => {});
+      } else if (typeof navigator.clearAppBadge === 'function') {
+        Promise.resolve(navigator.clearAppBadge()).catch(() => {});
+      }
+    } catch {
+      // Badging API unavailable or rejected.
+    }
+  }, [data?.total]);
+
   const value = useMemo(
     () => ({
       open,
@@ -327,15 +343,33 @@ export function NotificationCenterPanel() {
     navigate(target);
   };
 
+  const removeOptimistic = (item) => {
+    const prev = nc.data;
+    if (!prev) return prev;
+    const itemsList = (prev.items || []).filter((i) => i.id !== item.id);
+    const wasUrgent = item.tone === 'danger' || item.type === 'approval';
+    nc.setData({
+      ...prev,
+      items: itemsList,
+      total: Math.max(0, (prev.total || 0) - 1),
+      urgentCount: wasUrgent ? Math.max(0, (prev.urgentCount || 0) - 1) : (prev.urgentCount || 0),
+    });
+    return prev;
+  };
+
   const dismissOne = async (item) => {
+    const snapshot = removeOptimistic(item);
     setBusyKey(`dismiss:${item.id}`);
     setActionError(null);
+    setUndoItem({ id: item.id, title: item.title });
     try {
       await api.post('/api/notifications/dismiss', { item_key: item.id });
-      setUndoItem({ id: item.id, title: item.title });
-      await nc.reload({ silent: true });
+      nc.reload({ silent: true });
     } catch (err) {
+      if (snapshot) nc.setData(snapshot);
+      setUndoItem(null);
       setActionError(err);
+      showToast(err?.message || 'Could not dismiss notification.', { tone: 'danger' });
     } finally {
       setBusyKey(null);
     }
@@ -386,6 +420,8 @@ export function NotificationCenterPanel() {
     }
   };
 
+  const OPTIMISTIC_ACTIONS = new Set(['task_done', 'email_done', 'call_read', 'call_archive', 'reject']);
+
   const runAction = async (item, action) => {
     if (action.kind === 'navigate') {
       go(action.href || item.href);
@@ -420,6 +456,8 @@ export function NotificationCenterPanel() {
     }
 
     const key = `${action.id}:${item.id}`;
+    const isOptimistic = OPTIMISTIC_ACTIONS.has(action.id);
+    const snapshot = isOptimistic ? removeOptimistic(item) : null;
     setBusyKey(key);
     setActionError(null);
     try {
@@ -451,9 +489,11 @@ export function NotificationCenterPanel() {
           status: 'shortlisted',
         });
       }
-      await nc.reload({ silent: true });
+      nc.reload({ silent: true });
     } catch (err) {
+      if (snapshot) nc.setData(snapshot);
       setActionError(err);
+      showToast(err?.message || 'Could not update item.', { tone: 'danger' });
     } finally {
       setBusyKey(null);
     }

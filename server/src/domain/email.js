@@ -29,6 +29,7 @@ import { officeKind } from './officeText.js';
 import { certificateInEmail, createCapture } from './captures.js';
 import { createStatement, deleteStatement, maybeAutoPostStatement } from './statements.js';
 import { emitRecipeEvent } from './recipes/engine.js';
+import { publishEvent } from './events.js';
 import { createHash } from 'node:crypto';
 import { projectFromTemplate, templateOfType } from './projects.js';
 import { ownerOn } from './records.js';
@@ -493,6 +494,7 @@ export async function ingestEmail(db, body, { storage, actor = 'automation', not
       from,
     }).catch(() => {});
   }
+  publishEvent('email', { id, direction: outgoing ? 'out' : 'in', propertyId: propertyId || null, urgent: urgentDomain(settings, from) || Boolean(_attention?.urgent) });
   return { id, contact_id: contact?.id || null, property_id: propertyId, proposed: proposed.map((a) => a.id), draft_id: draft?.id || null, ...(captures.length ? { captures } : {}) };
 }
 

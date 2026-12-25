@@ -2,12 +2,35 @@
 import { MOBILE_NAV_CATALOG } from '../../../src/lib/mobileNav.js';
 import { createHash, randomBytes, scrypt as scryptCb, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
-import { badRequest } from './errors.js';
+import { badRequest, notFound } from './errors.js';
+import { newId } from './ids.js';
 import { NOTIFICATION_TYPE_SET, normalizeDisabledNotificationTypes } from '../../../src/lib/notifications.js';
 
 const scrypt = promisify(scryptCb);
 const SESSION_DAYS = 30;
 export const MIN_PASSWORD = 10;
+
+const lastSeenTouched = new Map();
+const LAST_SEEN_TOUCH_MS = 5 * 60 * 1000;
+
+export function describeUserAgent(ua) {
+  const s = String(ua || '');
+  if (!s) return 'Web browser';
+  const os = /iPhone/i.test(s) ? 'iPhone'
+    : /iPad/i.test(s) ? 'iPad'
+    : /Android/i.test(s) ? 'Android'
+    : /Mac OS X|Macintosh/i.test(s) ? 'Mac'
+    : /Windows/i.test(s) ? 'Windows'
+    : /Linux/i.test(s) ? 'Linux'
+    : '';
+  const browser = /Edg\//i.test(s) ? 'Edge'
+    : /OPR\/|Opera/i.test(s) ? 'Opera'
+    : /Firefox\//i.test(s) ? 'Firefox'
+    : /CriOS\/|Chrome\//i.test(s) ? 'Chrome'
+    : /Safari\//i.test(s) ? 'Safari'
+    : '';
+  return [os, browser].filter(Boolean).join(' · ') || 'Web browser';
+}
 
 export async function hashPassword(password) {
   if (typeof password !== 'string' || password.length < MIN_PASSWORD) {
@@ -40,21 +63,64 @@ export async function checkSignIn(db, email, password) {
 export const sameSecret = (a, b) => Boolean(a && b) && timingSafeEqual(createHash('sha256').update(String(a)).digest(), createHash('sha256').update(String(b)).digest());
 
 const sha256 = (s) => createHash('sha256').update(s).digest('hex');
+export const tokenHash = (token) => (token ? sha256(String(token)) : null);
 
 /** Creates a session and returns its token (only the hash is stored). */
-export async function createSession(db, userId) {
+export async function createSession(db, userId, { userAgent = null, ip = null } = {}) {
   const token = randomBytes(32).toString('base64url');
   const expires = new Date(Date.now() + SESSION_DAYS * 86400000).toISOString();
-  await db.query('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES ($1, $2, $3)', [sha256(token), userId, expires]);
+  const ua = userAgent ? String(userAgent).slice(0, 240) : null;
+  const addr = ip ? String(ip).slice(0, 64) : null;
+  await db.query(
+    'INSERT INTO sessions (id, token_hash, user_id, expires_at, user_agent, ip, last_seen_at) VALUES ($1, $2, $3, $4, $5, $6, now())',
+    [newId(), sha256(token), userId, expires, ua, addr],
+  );
   return token;
 }
 
 export async function endSession(db, token) {
-  await db.query('DELETE FROM sessions WHERE token_hash = $1', [sha256(token)]);
+  const hash = sha256(token);
+  lastSeenTouched.delete(hash);
+  await db.query('DELETE FROM sessions WHERE token_hash = $1', [hash]);
 }
 
 export async function endOtherSessions(db, userId, token) {
-  await db.query('DELETE FROM sessions WHERE user_id = $1 AND token_hash <> $2', [userId, sha256(token)]);
+  const { rows } = await db.query(
+    'DELETE FROM sessions WHERE user_id = $1 AND token_hash <> $2 RETURNING token_hash',
+    [userId, sha256(token)],
+  );
+  for (const r of rows) lastSeenTouched.delete(r.token_hash);
+  return rows.length;
+}
+
+export async function listUserSessions(db, userId, currentToken = null) {
+  const currentHash = currentToken ? sha256(currentToken) : null;
+  const { rows } = await db.query(
+    `SELECT id, token_hash, user_agent, ip, created_at, COALESCE(last_seen_at, created_at) AS last_seen_at, expires_at
+       FROM sessions
+      WHERE user_id = $1 AND expires_at > now()
+      ORDER BY COALESCE(last_seen_at, created_at) DESC`,
+    [userId],
+  );
+  return rows.map((r) => ({
+    id: r.id || r.token_hash.slice(0, 16),
+    device: describeUserAgent(r.user_agent),
+    ip: r.ip || null,
+    created_at: r.created_at,
+    last_seen_at: r.last_seen_at,
+    expires_at: r.expires_at,
+    current: Boolean(currentHash && r.token_hash === currentHash),
+  }));
+}
+
+export async function revokeUserSession(db, userId, sessionId) {
+  const { rows } = await db.query(
+    'DELETE FROM sessions WHERE user_id = $1 AND (id = $2 OR substr(token_hash, 1, 16) = $2) RETURNING id, token_hash',
+    [userId, String(sessionId || '')],
+  );
+  if (!rows[0]) throw notFound('Session not found');
+  lastSeenTouched.delete(rows[0].token_hash);
+  return { ok: true, id: rows[0].id || String(sessionId) };
 }
 
 export async function userFromToken(db, token) {
@@ -68,14 +134,25 @@ export async function userFromToken(db, token) {
 
 /** The signed-in user and their entity access in one round trip (runs on every API call). */
 export async function sessionFromToken(db, token) {
+  const hash = sha256(token);
   const { rows } = await db.query(
     `SELECT u.*, COALESCE((SELECT json_agg(json_build_object('entity_id', a.entity_id, 'level', a.level))
         FROM user_entity_access a WHERE a.user_id = u.id), '[]'::json) AS _access
        FROM sessions s JOIN users u ON u.id = s.user_id
       WHERE s.token_hash = $1 AND s.expires_at > now() AND NOT u.disabled`,
-    [sha256(token)],
+    [hash],
   );
   if (!rows[0]) return null;
+  const now = Date.now();
+  const prev = lastSeenTouched.get(hash) || 0;
+  if (now - prev > LAST_SEEN_TOUCH_MS) {
+    if (lastSeenTouched.size > 500) {
+      const oldest = lastSeenTouched.keys().next().value;
+      if (oldest) lastSeenTouched.delete(oldest);
+    }
+    lastSeenTouched.set(hash, now);
+    db.query('UPDATE sessions SET last_seen_at = now() WHERE token_hash = $1', [hash]).catch(() => {});
+  }
   const { _access, ...user } = rows[0];
   const list = typeof _access === 'string' ? JSON.parse(_access) : _access;
   return { user, access: accessFromRows(user, list) };
