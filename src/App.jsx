@@ -1575,8 +1575,14 @@ function MobileMenu({active: here, close}) {
           <IconButton icon="close" label="Close menu" onClick={close} />
         </div>
       </div>
-      {quickCreate.length > 0 && (
+      {(quickCreate.length > 0 || (session.status === 'ready' && session.isOwner)) && (
         <div className="no-scrollbar flex shrink-0 items-center gap-1.5 overflow-x-auto border-b border-line px-1 pb-2.5">
+          {session.status === 'ready' && session.isOwner && (
+            <Button size="sm" onClick={() => { close(); window.dispatchEvent(new Event('nectar:feedback')); }}>
+              <span className="shrink-0 text-muted">{icon(<path d="M4 4h16v12H9l-5 4zM8 8h8m-8 4h5" />)}</span>
+              Add new feedback
+            </Button>
+          )}
           {quickCreate.map((it) => (
             <Button key={it.id} size="sm" href={it.href} onClick={close}>
               <span className="shrink-0 text-muted">{it.icon}</span>
@@ -1732,7 +1738,6 @@ function Shell() {
   const keptSearch = useLastSearch();
   useWorkflowLinks(session.isOwner && session.status === 'ready');
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
-  const [feedbackSlot, setFeedbackSlot] = useState(null);
   const [infoSlot, setInfoSlot] = useState(null);
   const [actionsSlot, setActionsSlot] = useState(null);
   // Signed in, your account's look wins over the one last used on this device.
@@ -1873,8 +1878,6 @@ function Shell() {
           <button type="button" aria-label="Go back" title="Back to the page you were on before" onClick={goBack} className="-ml-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-white hover:bg-white/10"><Glyph name="left" className="!h-5 !w-5" /></button>
           <Logo small />
           <div className="ml-auto flex items-center gap-0.5">
-            <div ref={setFeedbackSlot} />
-            {session.isOwner && <a href="#/scan" aria-label="Scan a photo or file" className="flex h-9 w-9 items-center justify-center rounded-lg text-white hover:bg-white/10">{NAV.find(n=>n.id==='scan').icon}</a>}
             <SidebarWorkspaceCard top />
             <NotificationBellButton mobile />
             <button
@@ -1916,7 +1919,7 @@ function Shell() {
       </main>
       <MobileBottomNav active={active} onOpenMore={() => setMenuOpen(true)} />
       {section !== 'chat' && <Suspense fallback={null}><ChatLauncher hideOnPhone={section === 'email' && !!id} /></Suspense>}
-      <Suspense fallback={null}><FeedbackTab route={route} mobileSlot={feedbackSlot} /></Suspense>
+      <Suspense fallback={null}><FeedbackTab route={route} /></Suspense>
       <NotificationCenterPanel />
       <ShortcutsModal open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
     </div>
