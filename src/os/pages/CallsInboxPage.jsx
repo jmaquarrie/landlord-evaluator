@@ -15,6 +15,7 @@ import { useSession, entityFilter } from '../session.jsx';
 import { ActivityList } from '../components/Activity.jsx';
 import CallRecording from '../components/CallRecording.jsx';
 import TranscriptBubbles from '../components/TranscriptBubbles.jsx';
+import VoiceNoteButton from '../components/VoiceNoteButton.jsx';
 import {
   AiNextStepModal,
   CATEGORY_TONE,
@@ -287,6 +288,11 @@ function CallsInboxView({ routeCallId }) {
           </>
         )}
       />
+      <div className="flex flex-wrap gap-1.5">
+        <Button size="sm" href="#/email">Email</Button>
+        <Button size="sm" variant="primary" href="#/calls">Calls</Button>
+        <Button size="sm" href="#/scan">Scans</Button>
+      </div>
 
       {vapiStatus.data && !vapiStatus.data.configured && (
         <Notice tone="neutral">
@@ -1056,7 +1062,19 @@ function LogDeviceCallModal({ prefill = {}, onClose, onSaved }) {
           />
         </div>
         <TextInput label="Summary" value={summary} onChange={setSummary} placeholder="Short 1-line summary of the call" />
-        <TextArea label="Notes (optional)" value={notes} onChange={setNotes} rows={3} placeholder="Detailed call notes, quotes, next steps…" />
+        <div className="space-y-1.5">
+          <div className="flex justify-end">
+            <VoiceNoteButton
+              contextType="call"
+              contextLabel={summary || 'Call'}
+              onResult={(res) => {
+                if (!summary && res.summary) setSummary(res.summary.slice(0, 140));
+                setNotes((prev) => [prev, res.notes || res.summary].filter(Boolean).join('\n\n'));
+              }}
+            />
+          </div>
+          <TextArea label="Notes (optional)" value={notes} onChange={setNotes} rows={3} placeholder="Detailed call notes, quotes, next steps…" />
+        </div>
       </form>
     </Modal>
   );

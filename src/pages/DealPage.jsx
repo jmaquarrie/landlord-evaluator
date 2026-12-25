@@ -183,6 +183,20 @@ export default function DealPage({ id, tab = 'numbers' }) {
               <RecordRecipe type="deal" record={deal} last={!deal.projectId && !deal.propertyId && <Button variant="danger" onClick={remove}>Delete</Button>}>
               <DealActions deal={deal} needsAppraisal={a.needsAppraisal} />
               <Button disabled={a.needsAppraisal} onClick={() => navigate(`/deal/${deal.id}/pack`)}>Offer pack</Button>
+              {serverConfigured() && !deal.projectId && (
+                <Button
+                  variant={/accept/i.test(String(deal.stage || '')) ? 'primary' : 'secondary'}
+                  onClick={async () => {
+                    try {
+                      const proj = await api.post('/api/projects', { name: `Purchase & refurb · ${deal.address}`, deal_id: deal.id, stage: 'planning' });
+                      update({ projectId: proj.id });
+                      navigate(`/project/${proj.id}`);
+                    } catch { /* surfaced by API toast if needed */ }
+                  }}
+                >
+                  Start project
+                </Button>
+              )}
               {serverConfigured() && <Button onClick={()=>setContact('details')}>Listing contact · Find with AI</Button>}
               {isOwner && !deal.sample && <Button onClick={()=>setContact(deal.agentEmail ? 'email' : 'ask')}>Email agent</Button>}
               </RecordRecipe>

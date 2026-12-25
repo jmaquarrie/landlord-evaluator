@@ -2439,6 +2439,79 @@ async function checkTriggers(db, { now = new Date() } = {}) {
   return triggered;
 }
 
+/** Check whether an emitted event payload satisfies a recipe's optional trigger.filter. */
+export function matchesEventFilter(filter, payload = {}) {
+  if (!filter || typeof filter !== 'object') return true;
+  if (filter.propertyId && payload.propertyId !== filter.propertyId) return false;
+  if (filter.senderType && String(payload.senderType || '').toLowerCase() !== String(filter.senderType).toLowerCase()) return false;
+  if (filter.tag) {
+    const tags = Array.isArray(payload.tags) ? payload.tags.map((t) => String(t).toLowerCase()) : [];
+    if (!tags.includes(String(filter.tag).toLowerCase())) return false;
+  }
+  if (filter.urgentOnly === true && !payload.urgent) return false;
+  if (filter.direction && payload.direction !== filter.direction) return false;
+  if (filter.kind && payload.kind !== filter.kind) return false;
+  if (filter.ruleKey && payload.ruleKey !== filter.ruleKey) return false;
+  if (filter.stage && String(payload.stage || '').toLowerCase() !== String(filter.stage).toLowerCase()) return false;
+  if (filter.minAmount != null && Number(filter.minAmount) > 0) {
+    if (Number(payload.amount || 0) < Number(filter.minAmount)) return false;
+  }
+  return true;
+}
+
+/** Fire-and-forget safe emitter for event-driven recipe triggers. */
+export async function emitRecipeEvent(db, eventName, payload = {}, { dedupeKey = null, now = new Date() } = {}) {
+  if (!eventName) return { triggered: 0, runIds: [] };
+  const ks = await setting(db, 'recipe_kill_switch');
+  if (ks?.enabled === true) return { triggered: 0, runIds: [], skipped: 'kill_switch' };
+
+  const { rows: recipes } = await db.query(
+    `SELECT * FROM recipes WHERE enabled = true AND NOT is_example AND trigger->>'kind' = 'event' AND trigger->>'event' = $1`,
+    [String(eventName)],
+  );
+  if (!recipes.length) return { triggered: 0, runIds: [] };
+
+  let triggered = 0;
+  const runIds = [];
+  for (const recipe of recipes) {
+    if (!matchesEventFilter(recipe.trigger?.filter, payload)) continue;
+    const baseId = payload.recordId || payload.id || '';
+    const key = dedupeKey
+      ? `${recipe.id}:${dedupeKey}`
+      : (baseId ? `${recipe.id}:${eventName}:${baseId}` : null);
+    if (key) {
+      const ins = await db.query(
+        'INSERT INTO recipe_event_dedupe (event_key, recipe_id) VALUES ($1, $2) ON CONFLICT DO NOTHING RETURNING event_key',
+        [String(key).slice(0, 500), recipe.id],
+      );
+      if (!ins.rows.length) continue;
+    }
+    try {
+      const run = await startRun(db, recipe.id, {
+        propertyId: payload.propertyId || null,
+        inputs: { ...payload, event: eventName },
+        actor: 'event-trigger',
+        now,
+      });
+      if (key) {
+        await db.query('UPDATE recipe_event_dedupe SET run_id = $2 WHERE event_key = $1', [String(key).slice(0, 500), run?.id || null]);
+      }
+      await writeRecipeAudit(db, {
+        actor: 'event-trigger',
+        recipeId: recipe.id,
+        runId: run?.id || null,
+        type: 'trigger.event',
+        payload: { event: eventName, recordId: baseId || null, propertyId: payload.propertyId || null },
+      });
+      triggered += 1;
+      if (run?.id) runIds.push(run.id);
+    } catch {
+      if (key) await db.query('DELETE FROM recipe_event_dedupe WHERE event_key = $1', [String(key).slice(0, 500)]).catch(() => {});
+    }
+  }
+  return { triggered, runIds };
+}
+
 export async function aiStageReview(db, { run, recipe, step, stepRun, output, askAi = null, providers = null, baseUrl = '', fetchImpl = fetch, now = new Date() }) {
   try {
     if (run?.inputs?.enableAiReview === false || recipe?.limits?.enableAiReview === false) return null;

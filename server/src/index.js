@@ -33,6 +33,7 @@ const app = await buildApp({
   runScheduled: env.DEAL_RESEARCH_WORKER !== 'off',
   runRecipes: env.RECIPE_WORKER !== 'off',
   runAlerts: env.ALERT_WORKER !== 'off',
+  runAutopilot: env.AUTOPILOT_WORKER !== 'off',
 });
 
 // Contacts archived longer than Settings > archive.contactDays are deleted for good, twice a day.

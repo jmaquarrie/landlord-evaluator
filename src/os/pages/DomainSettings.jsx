@@ -50,9 +50,12 @@ export default function DomainSettings() {
     ['Vapi call results', `${app}/webhooks/calls/vapi`],
     ['Twilio texts', `${app}/webhooks/sms/twilio`],
     ['Incoming email', `${app}/webhooks/email`],
+    ['Google Gmail push', `${app}/webhooks/google/gmail`],
     ['Telegram approvals', `${app}/api/recipes/webhooks/telegram`],
+    ['Magic-link portals (contractors, tenants, certificates)', `${app}/portal/<token>`],
     ['FreeAgent sign-in', `${app}/api/freeagent/callback`],
     ['Google Drive sign-in', `${app}/api/storage/gdrive/callback`],
+    ['Google Gmail & Calendar sign-in', `${app}/api/google/callback`],
     ['Hermes (APP_URL) and n8n (NECTAROS_URL)', machine],
   ];
 
@@ -84,12 +87,17 @@ export default function DomainSettings() {
           </tbody>
         </DataTable>
       </Card>
-      <Card title="If the domain has its own sign-in page">
-        <div className="space-y-2 text-sm">
-          <p>Cloudflare Access, for example, asks people to sign in before they reach NectarOS. Services such as Vapi and Twilio can't do that, so let these paths through without a sign-in. In Cloudflare, add an Access application for each path with a Bypass policy for everyone:</p>
-          <ul className="list-disc space-y-1 pl-5 font-mono text-xs"><li>/webhooks/*</li><li>/api/recipes/webhooks/*</li><li>/api/calendar/feed/*</li></ul>
-          <p>NectarOS still checks the secret or signature on each of them. Keep everything else behind the sign-in.</p>
-          <p>Hermes, n8n and the Chrome extension also can't get past it. Fill in the home network address above for Hermes and n8n, and keep that address in the extension's own settings.</p>
+      <Card title="Cloudflare Zero Trust setup">
+        <div className="space-y-3 text-sm">
+          <p>Keep NectarOS itself behind Cloudflare Access. Add a separate Access application with a <strong>Bypass (Everyone)</strong> policy for <strong>only</strong> these four path prefixes — each verifies its own secret, signature, or 256-bit expiring token inside NectarOS:</p>
+          <ul className="list-disc space-y-1 pl-5 font-mono text-xs">
+            <li>/webhooks/* — Vapi, Twilio, email ingest, and Gmail push</li>
+            <li>/api/recipes/webhooks/* — Telegram approval buttons</li>
+            <li>/api/calendar/feed/* — private calendar subscription feed</li>
+            <li>/portal/* — expiring upload links for contractors, tenants, and certificates</li>
+          </ul>
+          <p><strong>Keep protected behind Cloudflare Access (never bypass):</strong> <code className="font-mono text-xs">/</code> and <code className="font-mono text-xs">/api/*</code>. FreeAgent/Google OAuth callbacks, Passkeys, Push Actions, and PWA Share Target all run from your own signed-in browser or phone, so they work behind Access without bypassing it.</p>
+          <p>Hermes, n8n and the Chrome extension cannot get past Cloudflare Access. Fill in the home network address above for Hermes and n8n, and keep that address in the extension's own settings.</p>
         </div>
       </Card>
     </>

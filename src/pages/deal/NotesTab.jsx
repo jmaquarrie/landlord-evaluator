@@ -14,6 +14,8 @@ const OFFER_STATUS = [
 
 import { useStore } from '../../state/store.jsx';
 import { nextMilestone } from '../../lib/defaults.js';
+import { serverConfigured } from '../../os/api.js';
+import VoiceNoteButton from '../../os/components/VoiceNoteButton.jsx';
 export default function NotesTab({ deal, a, update }) {
   const {settings}=useStore();
   const [amount, setAmount] = useState(a.maxOffer || deal.askingPrice);
@@ -76,7 +78,16 @@ export default function NotesTab({ deal, a, update }) {
           </div>
         </Card>
 
-        <Card title="Notes">
+        <Card
+          title="Notes"
+          actions={serverConfigured() && (
+            <VoiceNoteButton
+              contextType="deal"
+              contextLabel={deal.address}
+              onResult={(res) => update({ decisionReason: [deal.decisionReason, res.notes || res.summary].filter(Boolean).join('\n\n') })}
+            />
+          )}
+        >
           <TextArea label="Decision and reasons" rows={3} value={deal.decisionReason||''} onChange={decisionReason=>update({decisionReason})}/>
           {(deal.decisions||[]).map((d,i)=><p className="text-xs text-muted" key={i}>{d.at?.slice(0,10)} · {d.from} → {d.to} {d.reason}</p>)}
           <TextArea rows={8} value={deal.notes} onChange={(v) => update({ notes: v })} placeholder="Viewing notes, what the agent said about the seller, works spotted…" />

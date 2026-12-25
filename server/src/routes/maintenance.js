@@ -5,6 +5,7 @@
 //   POST  /api/maintenance/run          check every open job now (owner or automation)
 import { forbidden, requireOwner } from '../domain/access.js';
 import { advanceJobs, editJob, jobStatus, startJob } from '../domain/maintenance.js';
+import { newId } from '../domain/ids.js';
 import { getRecord } from '../domain/records.js';
 import { accessOf, actorOf } from './records.js';
 
@@ -41,6 +42,18 @@ export default async function maintenanceRoutes(app, { db, notify = null, timer 
     await startJob(db, req.params.projectId, { actor: actorOf(req) });
     await advanceJobs(db, { projectId: req.params.projectId, notify });
     return status(req);
+  });
+  app.post('/api/maintenance/:projectId/note', async (req) => {
+    person(req);
+    const project = await getRecord(db, 'projects', req.params.projectId, { access: accessOf(req) });
+    const note = String(req.body?.note || '').trim().slice(0, 2000);
+    if (note && project.property_id) {
+      await db.query(
+        "INSERT INTO property_log_entries (id, property_id, entry_type, text, created_by) VALUES ($1,$2,'maintenance',$3,$4)",
+        [newId(), project.property_id, `${project.name}: ${note}`.slice(0, 2000), actorOf(req)],
+      );
+    }
+    return { ok: true };
   });
   app.patch('/api/maintenance/:projectId', async (req) => {
     person(req);

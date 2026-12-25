@@ -325,6 +325,15 @@ export async function processCallEvent(
     return { ...existing.rows[0], duplicate: true };
   }
 
+  import('./engine.js').then(({ emitRecipeEvent }) => emitRecipeEvent(db, 'call.completed', {
+    recordType: 'call',
+    recordId: savedCall.id,
+    propertyId: savedCall.property_id || null,
+    direction: savedCall.direction || null,
+    urgent: savedCall.triage?.urgency === 'urgent',
+    status: savedCall.status || null,
+  })).catch(() => {});
+
   if (actions.includes('push')) {
     const pushPayload = {
       title: triage.urgency === 'urgent' ? 'Urgent call received' : 'Call update',

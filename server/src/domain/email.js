@@ -27,7 +27,8 @@ import { indexAttachment } from './documents.js';
 import { unreadable, withText } from './emailFiles.js';
 import { officeKind } from './officeText.js';
 import { certificateInEmail, createCapture } from './captures.js';
-import { createStatement, deleteStatement } from './statements.js';
+import { createStatement, deleteStatement, maybeAutoPostStatement } from './statements.js';
+import { emitRecipeEvent } from './recipes/engine.js';
 import { createHash } from 'node:crypto';
 import { projectFromTemplate, templateOfType } from './projects.js';
 import { ownerOn } from './records.js';
@@ -417,11 +418,14 @@ export async function ingestEmail(db, body, { storage, actor = 'automation', not
       try {
         const st = await createStatement(db, { text: att.text_content, filename: att.filename, attachment_id: att.id, agent_contact_id: contact?.id, received_on: when.slice(0, 10), parser: ai ? 'ai' : 'rules', ai, fetchImpl, actor });
         if (st.lines.length) {
-          await propose({
-            kind: 'ledger', executor: 'app', title: `Post agent statement ${att.filename}`,
-            summary: `${st.lines.length} lines read from the statement${st.statement.stated_payout != null ? `, paid out £${Number(st.statement.stated_payout).toFixed(2)}` : ''}. Check it in Finance › Statements before approving.`,
-            payload: { action: 'post_statement', statementId: st.statement.id, emailId: id }, dedupe_key: `statement:${st.statement.id}`,
-          });
+          const autoPost = await maybeAutoPostStatement(db, st.statement.id);
+          if (!autoPost.autoPosted) {
+            await propose({
+              kind: 'ledger', executor: 'app', title: `Post agent statement ${att.filename}`,
+              summary: `${st.lines.length} lines read from the statement${st.statement.stated_payout != null ? `, paid out £${Number(st.statement.stated_payout).toFixed(2)}` : ''}. Check it in Finance › Statements before approving.`,
+              payload: { action: 'post_statement', statementId: st.statement.id, emailId: id }, dedupe_key: `statement:${st.statement.id}`,
+            });
+          }
           continue;
         }
         await deleteStatement(db, st.statement.id, { actor });
@@ -477,6 +481,18 @@ export async function ingestEmail(db, body, { storage, actor = 'automation', not
     // Non-fatal: attention triage falls back cleanly.
   }
   await audit(db, { actor, action: 'receive', recordType: 'emails', recordId: id, after: { from, subject: body.subject, attachments: saved.length } });
+  if (!outgoing && !kind) {
+    emitRecipeEvent(db, 'email.received', {
+      recordType: 'email',
+      recordId: id,
+      propertyId: propertyId || null,
+      senderType: rule?.type || null,
+      urgent: urgentDomain(settings, from) || Boolean(_attention?.urgent),
+      direction: 'in',
+      subject: clip(body.subject, 200),
+      from,
+    }).catch(() => {});
+  }
   return { id, contact_id: contact?.id || null, property_id: propertyId, proposed: proposed.map((a) => a.id), draft_id: draft?.id || null, ...(captures.length ? { captures } : {}) };
 }
 

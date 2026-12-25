@@ -8,6 +8,7 @@ import { latestSettings } from './settings.js';
 import { createRecord, ownerOn } from './records.js';
 import { parseWithAi, parseWithRules } from './statementParser.js';
 import { rentChecks } from './tenancies.js';
+import { getAutopilotSettings } from './autopilot.js';
 
 const round2 = (n) => Math.round(Number(n) * 100) / 100;
 
@@ -303,4 +304,21 @@ export async function postStatement(db, id, { force = false, actor }) {
   await db.query("UPDATE statements SET status = 'posted', posted_at = now(), updated_at = now() WHERE id = $1", [id]);
   await audit(db, { actor, action: 'post', recordType: 'statement', recordId: id, after: { posted, forced: force } });
   return { ...(await statementDetail(db, id)), posted };
+}
+
+/** Auto-post a clean letting-agent statement with zero errors/warnings when enabled in Autopilot settings. */
+export async function maybeAutoPostStatement(db, id) {
+  try {
+    const auto = await getAutopilotSettings(db);
+    if (!auto.autoPostCleanStatements) return { autoPosted: false };
+    const detail = await statementDetail(db, id);
+    if (detail.statement.status !== 'draft') return { autoPosted: false };
+    const blocking = (detail.statement.problems || []).filter((p) => p.level === 'error' || p.level === 'warning');
+    const live = detail.lines.filter((l) => !l.skip);
+    if (blocking.length > 0 || !live.length || live.some((l) => !l.property_id)) return { autoPosted: false };
+    const posted = await postStatement(db, id, { force: false, actor: 'autopilot' });
+    return { autoPosted: true, posted: posted.posted };
+  } catch {
+    return { autoPosted: false };
+  }
 }

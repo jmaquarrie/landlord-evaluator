@@ -21,6 +21,11 @@ export default function PortfolioPage({ tab }) {
   return (
     <RequireServer title="Portfolio">
       <PageHeader title="Portfolio" />
+      <div className="mb-3 flex flex-wrap gap-1.5">
+        <Button size="sm" variant="primary" href="#/portfolio">Properties</Button>
+        <Button size="sm" href="#/rents">Rents</Button>
+        <Button size="sm" href="#/rental-rules">Rental rules</Button>
+      </div>
       <PropertiesTab />
     </RequireServer>
   );

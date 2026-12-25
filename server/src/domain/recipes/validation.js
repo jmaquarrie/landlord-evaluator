@@ -1,6 +1,19 @@
 // Recipe schema metadata, graph validation, auto-fix approval insertion,
 // monotonic limit tightening, safe template interpolation, and safe expression evaluation.
 
+export const RECIPE_EVENT_TYPES = [
+  { key: 'email.received', label: 'Email received' },
+  { key: 'call.completed', label: 'Call completed' },
+  { key: 'scan.created', label: 'Scan created' },
+  { key: 'scan.filed', label: 'Scan filed' },
+  { key: 'maintenance.created', label: 'Maintenance job created' },
+  { key: 'rent.overdue', label: 'Rent overdue' },
+  { key: 'compliance.expiring', label: 'Certificate expiring or missing' },
+  { key: 'deal.stage_changed', label: 'Deal stage changed' },
+  { key: 'freeagent.unmatched', label: 'FreeAgent line unmatched' },
+];
+export const RECIPE_EVENT_SET = new Set(RECIPE_EVENT_TYPES.map((e) => e.key));
+
 export const STEP_TYPES = {
   'email.send': {
     type: 'email.send',
@@ -580,6 +593,13 @@ export function validateRecipe(recipe) {
 
   if (!recipe.name || !String(recipe.name).trim()) {
     addIssue('error', 'missing_name', 'Recipe name is required.');
+  }
+
+  if (recipe.trigger?.kind === 'event') {
+    const evt = String(recipe.trigger.event || '').trim();
+    if (!RECIPE_EVENT_SET.has(evt)) {
+      addIssue('error', 'invalid_event_trigger', `Unknown event trigger "${evt || '(empty)'}".`);
+    }
   }
 
   const steps = Array.isArray(recipe.steps) ? recipe.steps : [];

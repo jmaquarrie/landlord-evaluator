@@ -18,6 +18,9 @@ import { IMAGE } from './ocr.js';
 import { createRecord, updateRecord } from './records.js';
 import { latestSettings, setting } from './settings.js';
 import { KINDS, KIND_FIELDS } from '../../../src/lib/captures.js';
+import { FULL_ACCESS } from './access.js';
+import { getAutopilotSettings } from './autopilot.js';
+import { emitRecipeEvent } from './recipes/engine.js';
 
 const MAX_TEXT = 18000;
 const MAX_IMAGES = 4;
@@ -172,6 +175,7 @@ export async function readCapture(db, id, { storage, ai = null, env = process.en
     "UPDATE captures SET status = 'review', reading = $2, problem = $3, updated_at = now() WHERE id = $1 AND status IN ('reading', 'review') RETURNING id",
     [id, JSON.stringify({ ...reading, checks, by, partial: text.length > MAX_TEXT || undefined, read_at: new Date().toISOString() }), problem]);
   if (!saved.rows.length) throw conflict('This has already been dealt with.');
+  await maybeAutoFileCapture(db, id);
   return getCapture(db, id);
 }
 
@@ -303,7 +307,34 @@ export async function createCapture(db, { id = newId(), source = 'upload', note 
     `INSERT INTO captures (id, source, note, email_id, attachment_ids, reading, created_by) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`,
     [id, source, clip(note, 1000) || null, emailId, attachmentIds, JSON.stringify(reading), actor])).rows[0];
   await audit(db, { actor, action: 'capture', recordType: 'captures', recordId: id, after: { source, files: attachmentIds.length } });
+  emitRecipeEvent(db, 'scan.created', {
+    recordType: 'capture',
+    recordId: id,
+    propertyId: reading?.property_id || null,
+    kind: reading?.kind || null,
+    ruleKey: reading?.rule_key || null,
+    source,
+  }).catch(() => {});
   return kept;
+}
+
+/** Auto-file a high-confidence certificate scan when enabled in Autopilot settings. */
+export async function maybeAutoFileCapture(db, id) {
+  try {
+    const auto = await getAutopilotSettings(db);
+    if (!auto.autoFileCertificates) return { autoFiled: false };
+    const cap = await row(db, id);
+    if (cap.status !== 'review' || !['email', 'portal'].includes(cap.source)) return { autoFiled: false };
+    if (cap.reading?.kind !== 'certificate') return { autoFiled: false };
+    const plan = await planFor(db, cap.reading);
+    if (!plan.property || plan.missing.length > 0 || plan.change?.type !== 'compliance') return { autoFiled: false };
+    const nextDue = plan.change.changes.find((c) => c.field === 'next_due')?.to;
+    if (!nextDue || !isDate(nextDue) || nextDue <= today()) return { autoFiled: false };
+    const result = await applyCapture(db, id, { reading: cap.reading, key: plan.key }, { access: { ...FULL_ACCESS, actor: 'autopilot' } });
+    return { autoFiled: true, result };
+  } catch {
+    return { autoFiled: false };
+  }
 }
 
 /** A file that came by email, opened as a scan. The same file is never offered twice. */
@@ -324,7 +355,7 @@ export async function certificateInEmail(db, att) {
 /** The owner's button. `key` is the plan they saw: if a record moved since, nothing is saved. */
 export async function applyCapture(db, id, { reading, key, fileOnly = false, reminder = null }, { access }) {
   const actor = access.actor;
-  return db.transaction(async (tx) => {
+  const result = await db.transaction(async (tx) => {
     const cap = await row(tx, id, ' FOR UPDATE');
     if (cap.status !== 'review') throw conflict(cap.status === 'reading' ? 'This is still being read.' : 'This has already been dealt with.');
     const plan = await planFor(tx, reading || cap.reading);
@@ -333,26 +364,33 @@ export async function applyCapture(db, id, { reading, key, fileOnly = false, rem
       if (plan.missing.length) throw badRequest(`Still needed: ${plan.missing.join(', ')}. Or save the file only.`);
       if (plan.key !== key) throw conflict('The record changed while this was open. Check the update again.');
     }
-    const result = { property_id: plan.property.id };
-    if (!fileOnly) Object.assign(result, await savePlan(tx, plan, { access }));
-    if (cap.email_id && result.id && result.operation === 'create') await linkEmail(tx, { type: result.type, id: result.id, emailId: cap.email_id });
+    const out = { property_id: plan.property.id };
+    if (!fileOnly) Object.assign(out, await savePlan(tx, plan, { access }));
+    if (cap.email_id && out.id && out.operation === 'create') await linkEmail(tx, { type: out.type, id: out.id, emailId: cap.email_id });
     if (reminder?.text) {
       if (!isDate(reminder.on)) throw badRequest('Choose a date for the reminder.');
       const event = await createRecord(tx, 'viewings', {
         title: clip(reminder.text, 200), property_id: plan.property.id, event_type: 'event', source: 'nectaros',
         scheduled_for: nineOnThe(reminder.on), notes: `From a scan: #/scan/${id}`,
       }, { access });
-      result.reminder_id = event.id;
+      out.reminder_id = event.id;
       if (cap.email_id) await linkEmail(tx, { type: 'viewings', id: event.id, emailId: cap.email_id });
     }
     await tx.query(
       `UPDATE attachments SET record_type = 'property', record_id = $2, tags = (SELECT array_agg(DISTINCT t) FROM unnest(tags || $3::text[]) t) WHERE id = ANY($1)`,
       [cap.attachment_ids, plan.property.id, [plan.reading.rule_key || plan.reading.kind]]);
     await tx.query("UPDATE captures SET status = 'filed', reading = reading || $2::jsonb, result = $3, updated_at = now() WHERE id = $1",
-      [id, JSON.stringify(plan.reading), JSON.stringify(result)]);
-    await audit(tx, { actor, action: 'file', recordType: 'captures', recordId: id, after: result });
-    return result;
+      [id, JSON.stringify(plan.reading), JSON.stringify(out)]);
+    await audit(tx, { actor, action: 'file', recordType: 'captures', recordId: id, after: out });
+    return out;
   });
+  emitRecipeEvent(db, 'scan.filed', {
+    recordType: 'capture',
+    recordId: id,
+    propertyId: result.property_id || null,
+    kind: result.type || null,
+  }).catch(() => {});
+  return result;
 }
 
 /** Saves the change a plan worked out, if it has one. */

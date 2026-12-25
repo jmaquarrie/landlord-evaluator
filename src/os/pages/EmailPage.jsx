@@ -298,6 +298,11 @@ function Email({ id }) {
           {showHermesCheck && <Button size="sm" disabled={starting||running} onClick={start}>{starting||running?'Checking…':'Check with Hermes'}</Button>}
           <Button size="sm" disabled={syncing} onClick={syncNow}>{syncing ? 'Syncing…' : 'Sync'}</Button>
         </>} />
+      <div className="mb-3 flex flex-wrap gap-1.5">
+        <Button size="sm" variant="primary" href="#/email">Email</Button>
+        <Button size="sm" href="#/calls">Calls</Button>
+        <Button size="sm" href="#/scan">Scans</Button>
+      </div>
       {synced && <p role="status" className="mb-2 text-xs text-muted">{synced === 'setup'
         ? <>List refreshed. To make n8n check your email too, <a className="font-medium text-brand underline" href="#/settings/workflows">add its API key</a>.</> : synced}</p>}
       <ErrorNotice error={problem || sync.error} onRetry={showHermesCheck ? sync.reload : reloadAll}/>

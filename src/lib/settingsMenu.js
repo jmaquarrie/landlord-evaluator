@@ -19,6 +19,7 @@ export const SETTINGS_GROUPS = [
     { id: 'rules', label: 'Rules and thresholds' },
   ] },
   { label: 'Automation', items: [
+    { id: 'autopilot', label: 'Autopilot & Google' },
     { id: 'automations', label: 'Automations' },
     { id: 'workflows', label: 'Workflows' },
     { id: 'recipes', label: 'Recipes & calls' },

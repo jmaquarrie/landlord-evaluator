@@ -10,7 +10,12 @@ import { existsSync, readFileSync } from 'node:fs';
 
 const { version: APP_VERSION } = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));
 import { HttpError } from './domain/errors.js';
-import { loadDomain } from './domain/publicUrl.js';
+import { loadDomain, publicUrl } from './domain/publicUrl.js';
+import autopilotRoutes from './routes/autopilot.js';
+import googleDirectRoutes from './routes/googleDirect.js';
+import portalRoutes from './routes/portals.js';
+import voiceRoutes from './routes/voice.js';
+import passkeyRoutes from './routes/passkeys.js';
 import recordRoutes from './routes/records.js';
 import configRoutes from './routes/config.js';
 import attachmentRoutes from './routes/attachments.js';
@@ -58,7 +63,7 @@ import { pagePolicy } from './domain/webSafety.js';
  * @param {boolean} [opts.runRecipes]        run the 60s recipe scheduler worker
  * @param {boolean} [opts.runAlerts]         send the daily brief and urgent alerts to people's phones
  */
-export async function buildApp({ db, attachmentsDir, apiToken, staticDir, maxUploadMb = 50, logger = false, statementAi, fetchImpl, companiesHouseKey, freeagent, agent = {}, runScheduled = false, runEngagement = false, runRecipes = false, runAlerts = false }) {
+export async function buildApp({ db, attachmentsDir, apiToken, staticDir, maxUploadMb = 50, logger = false, statementAi, fetchImpl, companiesHouseKey, freeagent, agent = {}, runScheduled = false, runEngagement = false, runRecipes = false, runAlerts = false, runAutopilot = false }) {
   const logs = createLogs(db);
   const app = Fastify({ logger: logger === true ? jobLogger(logs) : logger, bodyLimit: 20 * 1024 * 1024 });
   watchServer(app, logs);
@@ -98,7 +103,7 @@ export async function buildApp({ db, attachmentsDir, apiToken, staticDir, maxUpl
 
   // Who is calling. Order: automation token, then a user's session token. With no users and no
   // automation token set, the server is open (first run / local use) and acts as the owner.
-  const PUBLIC = new Set(['/api/health', '/api/auth/status', '/api/auth/setup', '/api/auth/login', '/api/auth/link', '/api/auth/link/redeem', '/api/freeagent/callback', '/api/storage/gdrive/callback', '/api/recipes/webhooks/telegram', '/api/calendar/feed/:file', '/api/approvals/signed/:token']);
+  const PUBLIC = new Set(['/api/health', '/api/auth/status', '/api/auth/setup', '/api/auth/login', '/api/auth/link', '/api/auth/link/redeem', '/api/auth/passkeys/login/options', '/api/auth/passkeys/login/verify', '/api/freeagent/callback', '/api/storage/gdrive/callback', '/api/google/callback', '/api/recipes/webhooks/telegram', '/api/calendar/feed/:file', '/api/approvals/signed/:token']);
   const readCookie = (header, name) => {
     if (!header) return null;
     for (const part of String(header).split(';')) {
@@ -114,14 +119,29 @@ export async function buildApp({ db, attachmentsDir, apiToken, staticDir, maxUpl
     }
     return null;
   };
+  const sameOriginForCookie = (req) => {
+    const origin = req.headers.origin;
+    if (!origin) return true;
+    try {
+      const o = new URL(origin);
+      if (req.headers.host && o.host === req.headers.host) return true;
+      const pub = publicUrl(db, agent.env || process.env);
+      if (pub && URL.canParse(pub) && o.origin === new URL(pub).origin) return true;
+      return false;
+    } catch {
+      return false;
+    }
+  };
   app.addHook('onRequest', async (req, reply) => {
     // Go by the route that will run, not by the address as typed: /%61pi/users is also /api/users.
     const url = req.routeOptions?.url || req.url.split('?')[0];
     if (!url.startsWith('/api/') && !req.url.startsWith('/api/')) return;
     const bearer = req.headers.authorization?.startsWith('Bearer ') ? req.headers.authorization.slice(7) : null;
     const isN8nProxy = ['/api/hermes/n8n-proxy', '/api/hermes/n8n-proxy/*'].includes(url);
-    const cookieToken = !bearer && isN8nProxy ? readCookie(req.headers.cookie, 'nectar_n8n_session') : null;
-    const token = bearer || cookieToken;
+    const n8nCookie = !bearer && isN8nProxy ? readCookie(req.headers.cookie, 'nectar_n8n_session') : null;
+    const sessionCookie = !bearer && !n8nCookie ? readCookie(req.headers.cookie, 'nectar_session') : null;
+    const token = bearer || n8nCookie || sessionCookie;
+    const usedSessionCookie = Boolean(sessionCookie && !bearer && !n8nCookie);
     // The name an automation gives itself for History. It can't be a person's, or an outside agent's.
     const named = String(req.headers['x-actor'] || '').slice(0, 60);
     const xActor = /@|^agent:/i.test(named) ? '' : named;
@@ -132,6 +152,9 @@ export async function buildApp({ db, attachmentsDir, apiToken, staticDir, maxUpl
     if (token) {
       const session = await sessionFromToken(db, token);
       if (session) {
+        if (usedSessionCookie && !['GET', 'HEAD', 'OPTIONS'].includes(req.method) && !sameOriginForCookie(req)) {
+          return reply.code(403).send({ error: 'Cross-origin request refused' });
+        }
         req.user = session.user;
         req.access = session.access;
         return;
@@ -148,10 +171,20 @@ export async function buildApp({ db, attachmentsDir, apiToken, staticDir, maxUpl
   // Other sites can't show the app inside their own page, and browsers don't guess at file types.
   // The n8n editor is passed through as it is.
   app.addHook('onSend', async (req, reply, payload) => {
-    if (req.routeOptions?.url?.startsWith('/api/hermes/n8n-proxy')) return payload;
+    const routeUrl = req.routeOptions?.url || '';
+    if (routeUrl.startsWith('/api/hermes/n8n-proxy')) return payload;
+    if (routeUrl.startsWith('/portal/')) {
+      if (req.protocol === 'https' || req.headers['x-forwarded-proto'] === 'https') {
+        reply.header('strict-transport-security', 'max-age=31536000; includeSubDomains');
+      }
+      return payload;
+    }
     reply.header('x-content-type-options', 'nosniff');
     reply.header('x-frame-options', 'SAMEORIGIN');
     reply.header('referrer-policy', 'strict-origin-when-cross-origin');
+    if (req.protocol === 'https' || req.headers['x-forwarded-proto'] === 'https') {
+      reply.header('strict-transport-security', 'max-age=31536000; includeSubDomains');
+    }
     return payload;
   });
 
@@ -209,6 +242,11 @@ export async function buildApp({ db, attachmentsDir, apiToken, staticDir, maxUpl
   });
   await app.register(notificationRoutes, { db });
   await app.register(briefRoutes, { db, env: agent.env || process.env, runAlerts, ...(fetchImpl ? { fetchImpl } : {}) });
+  await app.register(autopilotRoutes, { db, env: agent.env || process.env, fetchImpl, storage, freeagentCfg: freeagent, runAutopilot });
+  await app.register(googleDirectRoutes, { db, env: agent.env || process.env, fetchImpl, storage });
+  await app.register(portalRoutes, { db, storage, env: agent.env || process.env, fetchImpl });
+  await app.register(voiceRoutes, { db, env: agent.env || process.env, fetchImpl });
+  await app.register(passkeyRoutes, { db, env: agent.env || process.env });
   await app.register(recordNameRoutes, { db });
   await app.register(viewingReplyRoutes, { db, env: agent.env || process.env, ...(fetchImpl ? { fetchImpl } : {}) });
   await app.register(recordRoutes, { db, fetchImpl, ...(companiesHouseKey !== undefined ? { companiesHouseKey } : {}) });

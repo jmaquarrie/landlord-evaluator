@@ -4,6 +4,7 @@ import { useStore } from '../state/store.jsx';
 import { apiBase } from '../state/sync.js';
 import { api, request, useLoad } from './api.js';
 import { turnOff } from './push.js';
+import { getPasskeyAssertion } from '../lib/webauthn.js';
 
 const SessionContext = createContext(null);
 const ENTITY_KEY = 'property-os:entity';
@@ -132,6 +133,17 @@ export function SessionProvider({ children }) {
     [server.url, setServerSettings],
   );
 
+  const signInWithPasskey = useCallback(
+    async (email = '') => {
+      const options = await request('POST', '/api/auth/passkeys/login/options', { email: email.trim() || undefined }, { cfg: { url: server.url } });
+      const credential = await getPasskeyAssertion(options);
+      const res = await request('POST', '/api/auth/passkeys/login/verify', { credential }, { cfg: { url: server.url } });
+      if (res.user) setSavedAccounts(upsertSavedAccount(server.url, res.user));
+      setServerSettings({ url: server.url, token: res.token });
+    },
+    [server.url, setServerSettings],
+  );
+
   const switchAccount = useCallback(
     async (email, password) => {
       const res = await request(
@@ -243,13 +255,14 @@ export function SessionProvider({ children }) {
       savedAccounts: accountsForServer,
       removeSavedAccount,
       signIn,
+      signInWithPasskey,
       switchAccount,
       signOut,
       setup,
       requestLink,
       redeemLink,
     };
-  }, [state, load, portfolio.data, propertyId, entityId, server.url, savedAccounts, removeSavedAccount, setEntityId, updatePreferences, signIn, switchAccount, signOut, setup, requestLink, redeemLink]);
+  }, [state, load, portfolio.data, propertyId, entityId, server.url, savedAccounts, removeSavedAccount, setEntityId, updatePreferences, signIn, signInWithPasskey, switchAccount, signOut, setup, requestLink, redeemLink]);
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }

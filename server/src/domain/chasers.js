@@ -36,7 +36,7 @@ export async function runChasers(db, { on = today(), dryRun = false, actor = 'ch
   const queue = async (draft) => {
     if (await alreadyChased(db, draft.dedupe_key, repeat)) { out.skipped.push({ title: draft.title, reason: 'already chased' }); return; }
     if (dryRun) { out.drafted.push(draft); return; }
-    out.drafted.push(await createApproval(db, { ...draft, executor }, { actor, notify }));
+    out.drafted.push(await createApproval(db, { ...draft, executor, autonomyCategory: 'routineChasers' }, { actor, notify }));
   };
 
   // ---- Certificates ----

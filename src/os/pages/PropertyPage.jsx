@@ -4,6 +4,7 @@ import PropertyPlan from '../plan/PropertyPlan.jsx';
 import { RowTick, useTicked } from '../components/SelectRows.jsx';
 import RecordEmails, { emailWhen } from '../components/RecordEmails.jsx';
 import RecordRecipe from '../components/RecordRecipe.jsx';
+import PortalLinkButton from '../components/PortalLinkButton.jsx';
 import { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
@@ -101,7 +102,7 @@ function Property({ id, address }) {
         title={p.name}
         subtitle={[p.address, p.postcode, NATIONS.find((n) => n.value === p.nation)?.label, p.strategy && p.strategy !== 'single_let' ? STRATEGIES.find((s) => s.value === p.strategy)?.label : null].filter(Boolean).join(' · ')}
         switcher={false}
-        actions={<><EntityChip id={p.entity_id} /><RecordRecipe type="property" record={p}/></>}
+        actions={<><EntityChip id={p.entity_id} />{canWrite && <PortalLinkButton kind="tenant_repair" propertyId={p.id} label="Tenant repair link" />}<RecordRecipe type="property" record={p}/></>}
       />
       {tab.id !== 'maintenance' && p.postcode && <div className="-mt-1.5 mb-3"><AreaFlags postcode={p.postcode} /></div>}
       <div className="mb-3">
@@ -692,7 +693,7 @@ function Compliance({ p, canWrite }) {
         <TableHeader
           title="Compliance"
           info="Rules and intervals are set in Settings > Rules · expand a check for certificates and Drive folders"
-          actions={canWrite && <Button variant="primary" onClick={() => setEditing({})}>Add check</Button>}
+          actions={canWrite && <div className="flex flex-wrap items-center gap-2"><PortalLinkButton kind="compliance_upload" propertyId={p.id} label="Upload link" /><Button variant="primary" onClick={() => setEditing({})}>Add check</Button></div>}
         />
         {items.loading ? (
           <Loading />

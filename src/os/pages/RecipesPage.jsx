@@ -366,6 +366,7 @@ function summariseTrigger(trigger) {
   }
   if (trigger.kind === 'inboundCall') return `Inbound call${trigger.match?.intent ? ` (${trigger.match.intent})` : ''}`;
   if (trigger.kind === 'inboundEmail') return `Inbound email${trigger.match?.subjectContains ? ` ("${trigger.match.subjectContains}")` : ''}`;
+  if (trigger.kind === 'event') return `Event: ${trigger.event || 'select event'}`;
   return String(trigger.kind);
 }
 
@@ -1999,8 +2000,44 @@ function RecipeSettingsModal({ recipe, onChange, onClose }) {
                 { value: 'relativeDate', label: 'Relative to property/tenancy date' },
                 { value: 'inboundCall', label: 'Inbound call' },
                 { value: 'inboundEmail', label: 'Inbound email' },
+                { value: 'event', label: 'When something happens (Event)' },
               ]}
             />
+            {trigger.kind === 'event' && (
+              <>
+                <Select
+                  label="Event"
+                  value={trigger.event || 'email.received'}
+                  onChange={(event) => update((r) => ({ ...r, trigger: { ...trigger, kind: 'event', event } }))}
+                  options={[
+                    { value: 'email.received', label: 'Email received' },
+                    { value: 'call.completed', label: 'Call completed' },
+                    { value: 'scan.created', label: 'Scan created' },
+                    { value: 'scan.filed', label: 'Scan filed' },
+                    { value: 'maintenance.created', label: 'Maintenance job created' },
+                    { value: 'rent.overdue', label: 'Rent overdue' },
+                    { value: 'compliance.expiring', label: 'Certificate expiring or missing' },
+                    { value: 'deal.stage_changed', label: 'Deal stage changed' },
+                    { value: 'freeagent.unmatched', label: 'FreeAgent line unmatched' },
+                  ]}
+                />
+                {trigger.event === 'deal.stage_changed' ? (
+                  <TextInput
+                    label="Only stage (optional)"
+                    placeholder="e.g. offer_accepted"
+                    value={trigger.filter?.stage || ''}
+                    onChange={(stage) => update((r) => ({ ...r, trigger: { ...trigger, filter: { ...(trigger.filter || {}), stage: stage || undefined } } }))}
+                  />
+                ) : (
+                  <TextInput
+                    label="Property ID (optional)"
+                    placeholder="Leave blank for all"
+                    value={trigger.filter?.propertyId || ''}
+                    onChange={(propertyId) => update((r) => ({ ...r, trigger: { ...trigger, filter: { ...(trigger.filter || {}), propertyId: propertyId || undefined } } }))}
+                  />
+                )}
+              </>
+            )}
             {trigger.kind === 'schedule' && (
               <TextInput
                 label="Cron expression"
@@ -3995,6 +4032,8 @@ export default function RecipesPage({ id, tab, initialTab, runId }) {
           title="Recipes"
           actions={
             <div className="flex flex-wrap items-center gap-1.5">
+              <Button size="sm" href="#/engagement">Engagement</Button>
+              <Button size="sm" href="#/settings/autopilot">Autopilot</Button>
               {!killEnabled && !isEditor && !resolvedRunId && <SafetyGatePill />}
               <Button size="sm" variant={killEnabled ? 'danger' : 'secondary'} disabled={busy || !killSwitchLoad.data} onClick={toggleKillSwitch}>
                 <span className={cx('h-2 w-2 rounded-full', !killSwitchLoad.data ? 'bg-muted' : killEnabled ? 'bg-rose-600' : 'bg-emerald-600')} />

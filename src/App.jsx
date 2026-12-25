@@ -534,6 +534,17 @@ function EditMenuModal({ open, onClose, byId, currentPref, onSaved }) {
   };
 
   const handleReset = () => persist(null);
+  const handleStreamlined = () => {
+    const STREAMLINE_HIDE = new Set(['outreach', 'engagement', 'workflows', 'rental-rules', 'rents', 'areas']);
+    const next = entries.map((e) => ({
+      ...e,
+      hidden: STREAMLINE_HIDE.has(e.id || e.key),
+      ...(e.kind === 'group' ? {
+        items: e.items.map((it) => ({ ...it, hidden: STREAMLINE_HIDE.has(it.id) })),
+      } : {}),
+    }));
+    setEntries(next);
+  };
   const handleSave = () => persist(entriesToPreference(entries));
 
   return (
@@ -543,9 +554,14 @@ function EditMenuModal({ open, onClose, byId, currentPref, onSaved }) {
       onClose={onClose}
       footer={(
         <div className="flex w-full flex-wrap items-center justify-between gap-2">
-          <Button size="sm" variant="ghost" disabled={saving} onClick={handleReset}>
-            Reset to default
-          </Button>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Button size="sm" variant="ghost" disabled={saving} onClick={handleReset}>
+              Reset to default
+            </Button>
+            <Button size="sm" variant="ghost" disabled={saving} onClick={handleStreamlined}>
+              Streamlined layout
+            </Button>
+          </div>
           <div className="flex items-center gap-2">
             <Button size="sm" disabled={saving} onClick={onClose}>Cancel</Button>
             <Button size="sm" variant="primary" disabled={saving} onClick={handleSave}>

@@ -41,12 +41,14 @@ const StorageSettings = named(() => import('./StorageSettings.jsx'), 'StorageSet
 const N8nKeySettings = lazy(() => import('../components/N8nKeySettings.jsx'));
 const WorkflowSettings = named(() => import('./WorkflowsPage.jsx'), 'WorkflowSettings');
 const RecipesSettings = lazy(() => import('./RecipesSettings.jsx'));
+const AutopilotSettings = lazy(() => import('./AutopilotSettings.jsx'));
 const AppearanceSettings = lazy(() => import('./AppearanceSettings.jsx'));
 const DomainSettings = lazy(() => import('./DomainSettings.jsx'));
 const McpSettings = lazy(() => import('./McpSettings.jsx'));
 const NotificationSettings = lazy(() => import('./NotificationSettings.jsx'));
 const EnhancementsSettings = named(() => import('../Feedback.jsx'), 'EnhancementsSettings');
 const EmailSettingsSection = lazy(() => import('./EmailSettings.jsx'));
+import { createPasskeyCredential, passkeysSupported } from '../../lib/webauthn.js';
 
 const MEMBER_SECTIONS = ['account', 'appearance', 'notifications'];
 
@@ -96,6 +98,7 @@ export default function SettingsPage({ section = 'server' }) {
               {active === 'recipes' && (
                 <RecipesSettings />
               )}
+              {active === 'autopilot' && session.isOwner && <AutopilotSettings />}
               {active === 'automations' && <AutomationsSection />}
               {active === 'users' && <UsersSection />}
               {active === 'mcp' && session.isOwner && <McpSettings />}
@@ -149,7 +152,85 @@ function AccountSection() {
           </p>
         )}
       </Card>
+      {user && <PasskeysCard />}
     </div>
+  );
+}
+
+function PasskeysCard() {
+  const list = useLoad(() => api.get('/api/auth/passkeys'), 'passkeys');
+  const [label, setLabel] = useState('');
+  const [busy, setBusy] = useState('');
+  const [error, setError] = useState(null);
+  const [message, setMessage] = useState('');
+  const supported = passkeysSupported();
+
+  const register = async () => {
+    setBusy('add');
+    setError(null);
+    setMessage('');
+    try {
+      const options = await api.post('/api/auth/passkeys/register/options', {});
+      const credential = await createPasskeyCredential(options);
+      await api.post('/api/auth/passkeys/register/verify', {
+        credential,
+        label: label.trim() || 'My device',
+      });
+      setLabel('');
+      setMessage('Passkey added.');
+      list.reload();
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy('');
+    }
+  };
+
+  const remove = async (id, name) => {
+    if (!await confirmDialog({ title: `Remove passkey "${name}"?`, body: 'You will no longer be able to sign in with it.', confirmLabel: 'Remove', danger: true })) return;
+    setBusy(id);
+    setError(null);
+    try {
+      await api.delete(`/api/auth/passkeys/${id}`);
+      list.reload();
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy('');
+    }
+  };
+
+  return (
+    <Card title="Passkeys (Face ID / Touch ID)" info="Sign in quickly and securely over HTTPS without typing a password.">
+      <div className="space-y-3 text-sm">
+        <ErrorNotice error={error || list.error} />
+        {message && <Notice tone="success">{message}</Notice>}
+        {!supported && <Notice tone="warning">This browser does not support passkeys on the current address.</Notice>}
+        <div className="flex flex-wrap items-end gap-2">
+          <TextInput label="Device name" value={label} onChange={setLabel} placeholder="e.g. iPhone or MacBook" className="w-56" />
+          <Button variant="primary" size="sm" disabled={!supported || busy === 'add'} onClick={register}>
+            {busy === 'add' ? 'Waiting for device…' : 'Add passkey'}
+          </Button>
+        </div>
+        {(list.data || []).length > 0 && (
+          <DataTable>
+            <thead><tr><th>Device</th><th>Added</th><th>Last used</th><th /></tr></thead>
+            <tbody>
+              {(list.data || []).map((pk) => (
+                <tr key={pk.id}>
+                  <td className="font-semibold text-ink">{pk.label}</td>
+                  <td className="text-xs text-muted">{new Date(pk.created_at).toLocaleDateString('en-GB')}</td>
+                  <td className="text-xs text-muted">{pk.last_used_at ? new Date(pk.last_used_at).toLocaleDateString('en-GB') : 'Never'}</td>
+                  <td className="text-right">
+                    <Button size="sm" variant="danger" disabled={busy === pk.id} onClick={() => remove(pk.id, pk.label)}>Remove</Button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </DataTable>
+        )}
+      </div>
+    </Card>
   );
 }
 

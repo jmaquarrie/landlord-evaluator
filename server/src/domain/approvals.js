@@ -10,6 +10,8 @@ import { createFollowUp, isFollowUp, prepareFollowUp } from './followUps.js';
 import { withReplyCode } from './replyCode.js';
 import { setting } from './settings.js';
 import { editedCall, isCallRequest, prepareCall, replaceWaiting } from './callRequests.js';
+import { isKillSwitchOn, resolveAutonomyTier } from './autopilot.js';
+import { sendDirectGmail } from './googleDirect.js';
 
 const KINDS = ['email', 'message', 'ledger', 'freeagent', 'task', 'payment', 'call', 'recipe', 'other'];
 
@@ -75,15 +77,36 @@ async function insertApproval(db, body, actor, cfg) {
         : null;
   const payload = body.payload && typeof body.payload === 'object' ? body.payload : {};
   if (JSON.stringify(payload).length > 200000) throw badRequest('payload is too big');
+  let autonomyTier = null;
+  let autoApproveAt = null;
+  if (body.autonomyCategory) {
+    const { tier, undoWindowMinutes } = await resolveAutonomyTier(db, body.autonomyCategory, { quoteAmount: body.quoteAmount });
+    autonomyTier = tier;
+    if (tier === 'undo') {
+      autoApproveAt = new Date(Date.now() + undoWindowMinutes * 60000).toISOString();
+    }
+  }
+  const summaryText = body.summary ? String(body.summary).slice(0, 4000) : null;
+  const finalSummary = autonomyTier === 'undo' && summaryText
+    ? `${summaryText}\n\n(Auto-approves in ${Math.max(1, Math.round((Date.parse(autoApproveAt) - Date.now()) / 60000))} min unless cancelled.)`.slice(0, 4000)
+    : summaryText;
   const { rows } = await db.query(
-    `INSERT INTO approvals (id, kind, title, summary, payload, record_type, record_id, entity_id, executor, requested_by, expires_at, dedupe_key)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::timestamptz, $12) RETURNING *`,
-    [newId(), kind, title.slice(0, 200), body.summary ? String(body.summary).slice(0, 4000) : null, JSON.stringify(payload),
+    `INSERT INTO approvals (id, kind, title, summary, payload, record_type, record_id, entity_id, executor, requested_by, expires_at, dedupe_key, autonomy_tier, auto_approve_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::timestamptz, $12, $13, $14::timestamptz) RETURNING *`,
+    [newId(), kind, title.slice(0, 200), finalSummary, JSON.stringify(payload),
       body.record_type ? String(body.record_type).slice(0, 40) : null, body.record_id ? String(body.record_id).slice(0, 80) : null,
-      body.entity_id || null, String(body.executor || 'n8n').slice(0, 40), actor, expiresAt, body.dedupe_key ? String(body.dedupe_key).slice(0, 2000) : null],
+      body.entity_id || null, String(body.executor || 'n8n').slice(0, 40), actor, expiresAt, body.dedupe_key ? String(body.dedupe_key).slice(0, 2000) : null,
+      autonomyTier, autoApproveAt],
   );
   const a = rows[0];
   await audit(db, { actor, action: 'propose', recordType: 'approvals', recordId: a.id, after: a });
+  if (autonomyTier === 'auto' && !(await isKillSwitchOn(db))) {
+    try {
+      return await decide(db, a.id, { decision: 'approve', note: 'Auto-approved by autonomy tier' }, { actor: 'autopilot' });
+    } catch {
+      return a;
+    }
+  }
   return a;
 }
 
@@ -193,7 +216,29 @@ export async function decide(db, id, { decision, note = null, payload = undefine
     });
   }
   if (status === 'approved' && isFollowUp({payload:nextPayload})) throw badRequest('Queue a new project task.');
-  return saveDecision(db,before,status,actor,note,{...before,payload:nextPayload},decision);
+  const saved = await saveDecision(db,before,status,actor,note,{...before,payload:nextPayload},decision);
+  if (status === 'approved' && saved.kind === 'email' && saved.payload?.action === 'send_email') {
+    const emailCfg = await setting(db, 'email');
+    if (emailCfg?.sendVia === 'google' || saved.executor === 'google') {
+      try {
+        const withCode = { ...saved.payload, ...withReplyCode(emailCfg, saved.id, { body: saved.payload.body }) };
+        const result = await sendDirectGmail(db, process.env, {
+          to: withCode.to,
+          cc: withCode.cc,
+          subject: withCode.subject,
+          body: withCode.body,
+          html: withCode.html,
+          inReplyTo: withCode.inReplyTo,
+          references: withCode.references,
+          from: withCode.mailbox,
+        });
+        return complete(db, id, { ok: true, result }, { actor: 'google' });
+      } catch (err) {
+        return complete(db, id, { ok: false, result: { error: err?.message || 'Google send failed' } }, { actor: 'google' });
+      }
+    }
+  }
+  return saved;
 }
 
 async function saveDecision(db,before,status,actor,note,proposal,decision) {
