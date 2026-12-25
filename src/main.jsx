@@ -9,6 +9,22 @@ startAppLog();
 applyAppearance(savedAppearance()); // before the first paint, so the colours don't change under you
 followDevice();
 
+// After a new deploy, an open tab may ask for a hashed JS chunk that no longer exists.
+// Reload once (with a 30s cooldown so a real network outage can never loop).
+window.addEventListener('vite:preloadError', (event) => {
+  event.preventDefault();
+  try {
+    const key = 'nectar:chunk-reload';
+    const last = Number(sessionStorage.getItem(key) || 0);
+    if (Date.now() - last > 30000) {
+      sessionStorage.setItem(key, String(Date.now()));
+      window.location.reload();
+    }
+  } catch {
+    window.location.reload();
+  }
+});
+
 createRoot(document.getElementById('root')).render(
   <StrictMode>
     <App />

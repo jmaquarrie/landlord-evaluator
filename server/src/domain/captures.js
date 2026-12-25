@@ -21,6 +21,7 @@ import { KINDS, KIND_FIELDS } from '../../../src/lib/captures.js';
 import { FULL_ACCESS } from './access.js';
 import { getAutopilotSettings } from './autopilot.js';
 import { emitRecipeEvent } from './recipes/engine.js';
+import { publishEvent } from './events.js';
 
 const MAX_TEXT = 18000;
 const MAX_IMAGES = 4;
@@ -315,6 +316,7 @@ export async function createCapture(db, { id = newId(), source = 'upload', note 
     ruleKey: reading?.rule_key || null,
     source,
   }).catch(() => {});
+  publishEvent('scan', { id, source, propertyId: reading?.property_id || null });
   return kept;
 }
 

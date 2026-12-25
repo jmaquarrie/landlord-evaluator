@@ -7,7 +7,7 @@ import { noticeDialog } from '../ConfirmDialog.jsx';
 import { useStore } from '../../state/store.jsx';
 import { api, loadAll, useLoad } from '../api.js';
 import { entityFilter, useSession } from '../session.jsx';
-import { ErrorNotice, Loading, PageHeader, RequireServer, ActionsMenu } from '../components.jsx';
+import { ErrorNotice, PageHeader, RequireServer, ActionsMenu, SkeletonList } from '../components.jsx';
 import { dayMonth, daysUntil, initials } from '../format.js';
 import { NewProjectModal, ProjectsCalendar, projectProgress } from './ProjectsPage.jsx';
 import { useKept, useKeptSet } from '../../lib/remembered.js';
@@ -161,11 +161,16 @@ function Workspace({projectId,taskId,only}) {
   }
   async function saveField(t,patch) {
     if (!t || busy || !session.canWrite(byProject.get(t.project_id).entity_id)) return;
+    const prev = t;
     setBusy(true);setError(null);
+    replace({ ...t, ...patch });
     try {
       await save(t,patch);
       if (patch.done_at) offerUndo(`“${t.name}” is done.`,()=>saveField(t,statusPatch(t,t.work_state || 'todo')));
-    } catch(e){setError(e);} finally {setBusy(false);}
+    } catch(e){
+      replace(prev);
+      setError(e);
+    } finally {setBusy(false);}
   }
   const change = (t,state) => t && statusOf(t)!==state && saveField(t,statusPatch(t,state));
   const toggleProjectCollapse = (pid) => {
@@ -176,7 +181,7 @@ function Workspace({projectId,taskId,only}) {
       return next;
     });
   };
-  if (projects.loading || tasks.loading) return <Loading/>;
+  if (projects.loading || tasks.loading) return <SkeletonList rows={5} />;
   if (projects.error || tasks.error) return <ErrorNotice error={projects.error || tasks.error} onRetry={()=>{projects.reload();tasks.reload();}}/>;
   if (projectId && !current) return <Card>Project unavailable in this workspace. <a className="text-brand underline" href="#/tasks">All tasks</a></Card>;
 

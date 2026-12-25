@@ -7,7 +7,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Card, Chip, Modal, Notice, Segmented, Select, Tag, TextArea, TextInput, cx, IconButton, TextButton, BackLink, Input, Picker, Heading } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
-import { ActionsMenu, ErrorNotice, Loading, PageHeader, RequireServer } from '../components.jsx';
+import { ActionsMenu, ErrorNotice, Loading, PageHeader, RequireServer, SkeletonList } from '../components.jsx';
 import EmailFiles from '../components/EmailFiles.jsx';
 import RemindMenu from '../components/RemindMenu.jsx';
 import { initials } from '../format.js';
@@ -398,7 +398,7 @@ function Email({ id }) {
             </div>
           )}
           {undoBar}
-          {list.loading ? <div className="p-3 sm:p-4"><Loading /></div> : rows.length === 0 ? (
+          {list.loading ? <SkeletonList rows={6} className="border-0 shadow-none" /> : rows.length === 0 ? (
             <p className="p-3 sm:p-4 text-sm text-muted">
               {filtered
                 ? 'No emails match these filters.'

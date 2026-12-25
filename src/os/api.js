@@ -66,9 +66,13 @@ async function send(url, method, body, cfg, signal) {
       body: body === undefined ? undefined : isForm ? body : JSON.stringify(body),
     });
   } catch (e) {
-    if (e?.name !== 'AbortError') logEvent(`Couldn't reach the server: ${method} ${url.split('?')[0]}`, { level: 'error', details: { reason: e?.message } });
+    if (e?.name !== 'AbortError') {
+      if (typeof window !== 'undefined') window.dispatchEvent(new Event('nectar:network-offline'));
+      logEvent(`Couldn't reach the server: ${method} ${url.split('?')[0]}`, { level: 'error', details: { reason: e?.message } });
+    }
     throw new ApiError(0, "Can't reach the server. Check the address and that it's running.");
   }
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event('nectar:network-online'));
   return { ok: res.ok, status: res.status, text: await res.text() };
 }
 

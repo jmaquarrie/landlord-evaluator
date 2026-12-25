@@ -12,6 +12,7 @@ import { setting } from './settings.js';
 import { editedCall, isCallRequest, prepareCall, replaceWaiting } from './callRequests.js';
 import { isKillSwitchOn, resolveAutonomyTier } from './autopilot.js';
 import { sendDirectGmail } from './googleDirect.js';
+import { publishEvent } from './events.js';
 
 const KINDS = ['email', 'message', 'ledger', 'freeagent', 'task', 'payment', 'call', 'recipe', 'other'];
 
@@ -100,6 +101,7 @@ async function insertApproval(db, body, actor, cfg) {
   );
   const a = rows[0];
   await audit(db, { actor, action: 'propose', recordType: 'approvals', recordId: a.id, after: a });
+  publishEvent('approval', { id: a.id, status: a.status, kind: a.kind });
   if (autonomyTier === 'auto' && !(await isKillSwitchOn(db))) {
     try {
       return await decide(db, a.id, { decision: 'approve', note: 'Auto-approved by autonomy tier' }, { actor: 'autopilot' });
@@ -250,6 +252,7 @@ async function saveDecision(db,before,status,actor,note,proposal,decision) {
   );
   if (!rows[0]) throw conflict('Decided by someone else just now');
   await audit(db, { actor, action: decision, recordType: 'approvals', recordId: id, before, after: rows[0] });
+  publishEvent('approval', { id, status: rows[0].status, kind: rows[0].kind });
   return rows[0];
 }
 

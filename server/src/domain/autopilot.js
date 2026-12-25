@@ -12,6 +12,7 @@ import { decide } from './approvals.js';
 import { advanceJobs } from './maintenance.js';
 import { scanAgents } from './agentWatch.js';
 import { warmRegions } from './rentalLaw.js';
+import { publishEvent } from './events.js';
 
 export const AUTOPILOT_KEY = 'autopilot';
 
@@ -336,6 +337,8 @@ export async function runAutopilotJob(db, jobKey, { env = process.env, fetchImpl
   } catch (err) {
     await recordAutopilotRun(db, jobKey, { ok: false, error: err?.message || String(err) }).catch(() => {});
     throw err;
+  } finally {
+    publishEvent('autopilot', { job: jobKey });
   }
 }
 

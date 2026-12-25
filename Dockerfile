@@ -22,6 +22,10 @@ COPY --from=build /app/src/state/changes.js ./src/state/changes.js
 COPY --from=build /app/connectors ./connectors
 # Catch missing runtime imports during the image build, without starting a server.
 RUN node --input-type=module -e "await import('./server/src/app.js'); await import('./connectors/hermes-mcp/server.js')"
+RUN mkdir -p /data/attachments && chown -R node:node /data /app
+USER node
 EXPOSE 8787
 VOLUME /data
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
+  CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||8787)+'/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 CMD ["node", "server/src/index.js"]

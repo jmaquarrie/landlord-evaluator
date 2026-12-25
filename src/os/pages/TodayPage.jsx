@@ -6,7 +6,7 @@ import { Button, Card as BaseCard, CardCorner, Notice, Tag, cx, TextButton, Head
 import { useStore } from '../../state/store.jsx';
 import { api, useLoad } from '../api.js';
 import { entityFilter, useSession } from '../session.jsx';
-import { ConnectPanel, EntityChip, ErrorNotice, Loading, PageHeader } from '../components.jsx';
+import { ConnectPanel, EntityChip, ErrorNotice, Loading, PageHeader, SkeletonCards } from '../components.jsx';
 import { dayMonth, dueLabel } from '../format.js';
 import { money } from '../fields.js';
 import { useDealReport } from '../summaries.js';
@@ -135,7 +135,7 @@ function TodayBriefing() {
   const nw = useLoad(() => api.get('/api/reports/net-worth', filter), `today-nw-${JSON.stringify(filter)}`);
   const books = useLoad(() => api.get('/api/reports/books', filter).catch(() => null), `today-books-${JSON.stringify(filter)}`);
   const { deals, settings } = useStore();
-  if (result.loading) return <Card title="Business briefing"><Loading /></Card>;
+  if (result.loading) return <SkeletonCards count={4} />;
   if (result.error) return <ErrorNotice error={result.error} onRetry={result.reload} />;
 
   const { health, forecasts, projects, waiting } = result.data;

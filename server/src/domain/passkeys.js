@@ -183,7 +183,7 @@ export async function beginLogin(db, { email = null } = {}, rp) {
   };
 }
 
-export async function finishLogin(db, credential, rp) {
+export async function finishLogin(db, credential, rp, meta = {}) {
   const resp = credential?.response;
   const credId = String(credential?.id || '');
   if (!credId || !resp?.clientDataJSON || !resp?.authenticatorData || !resp?.signature) {
@@ -222,7 +222,7 @@ export async function finishLogin(db, credential, rp) {
     }
   }
   await db.query('UPDATE passkeys SET sign_count = $2, last_used_at = now() WHERE id = $1', [passkey.id, authData.signCount]);
-  const token = await createSession(db, passkey.user_id);
+  const token = await createSession(db, passkey.user_id, meta);
   await audit(db, { actor: passkey.email, action: 'login_passkey', recordType: 'passkeys', recordId: passkey.id });
   return {
     token,

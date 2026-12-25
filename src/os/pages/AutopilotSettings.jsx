@@ -4,6 +4,7 @@ import { confirmDialog } from '../ConfirmDialog.jsx';
 import { api, useLoad } from '../api.js';
 import { ErrorNotice, Loading, TableHeader } from '../components.jsx';
 import { dayMonth } from '../format.js';
+import { useUnsavedGuard } from '../../lib/useUnsavedGuard.js';
 
 const TIER_LABELS = {
   ask: 'Always ask first',
@@ -39,6 +40,7 @@ export default function AutopilotSettings() {
   const [message, setMessage] = useState('');
   const [error, setError] = useState(null);
   const [newSecret, setNewSecret] = useState('');
+  useUnsavedGuard(Boolean(draft));
 
   if (auto.loading) return <Loading />;
   if (!auto.data) return <ErrorNotice error={auto.error} onRetry={auto.reload} />;
@@ -76,7 +78,7 @@ export default function AutopilotSettings() {
   const disconnectGoogle = async () => {
     if (!await confirmDialog({ title: 'Disconnect Google Gmail & Calendar?', body: 'Direct syncing will stop until you reconnect.', confirmLabel: 'Disconnect', danger: true })) return;
     await act('google-disconnect', async () => {
-      await api.delete('/api/google/disconnect');
+      await api.del('/api/google/disconnect');
       google.reload();
       setMessage('Google Gmail & Calendar disconnected.');
     });
@@ -85,7 +87,7 @@ export default function AutopilotSettings() {
   const revokePortal = async (id) => {
     if (!await confirmDialog({ title: 'Revoke upload link?', body: 'Anyone using this link will immediately lose access.', confirmLabel: 'Revoke', danger: true })) return;
     await act(`revoke:${id}`, async () => {
-      await api.delete(`/api/portals/${id}`);
+      await api.del(`/api/portals/${id}`);
       portals.reload();
       setMessage('Upload link revoked.');
     });
