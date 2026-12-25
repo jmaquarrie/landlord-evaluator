@@ -120,7 +120,7 @@ One main menu, one row of tabs, then the page. ✓ marks what the tests check.
 | Pick a filter or an answer | `Chip` | Soft colour when on. `tone` if the answer means good or bad |
 | Switch the view | `Segmented` | White when on. List, Board, Calendar, Gantt, in that order |
 | Move between parts of a page | `Tabs` ✓ | Orange underline |
-| On or off | `Toggle` | A plain white knob, with a faint green track when on and faint red when off. No words in it, and no stronger colours |
+| On or off | `Toggle` | A plain white knob on a grey track: light when off, dark when on. No words in it, and no colour |
 | Which dates a finance page covers | `useFinancePeriod` | Year, Quarter or Month, then which one, on the line with the FreeAgent sync (`SyncBar`) |
 
 - **Size is set for you:** small in the section bar and card headers, normal in record headers and
