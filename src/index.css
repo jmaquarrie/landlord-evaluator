@@ -16,7 +16,9 @@
 html,
 body {
   overflow-x: clip;
+  overscroll-behavior-x: none;
   touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
 }
 
 html {
@@ -115,11 +117,18 @@ body {
   padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
 }
 
+.px-safe {
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
+}
+
 .mobile-bottom-nav {
   position: fixed;
   left: 0;
   right: 0;
   bottom: 0;
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
   transform: translate3d(0, 0, 0);
   -webkit-transform: translate3d(0, 0, 0);
   will-change: transform;
@@ -141,12 +150,18 @@ body {
   }
 }
 
-/* Subtle touch feedback on mobile buttons/links */
-@media (max-width: 1023px) {
-  button:active,
+/* Subtle touch feedback on touch devices only */
+@media (hover: none) {
+  button:active:not(:disabled),
   a:active {
-    opacity: 0.85;
+    opacity: 0.78;
   }
+}
+
+.info-dot::after {
+  content: '';
+  position: absolute;
+  inset: -0.625rem;
 }
 
 @media print {
@@ -345,10 +360,18 @@ table > thead th button {
 }
 
 @media (max-width: 1023px) {
+  .action-menu > button,
+  .action-menu > a,
+  .action-menu > span > button,
+  .action-menu > span > a {
+    min-height: 44px;
+    padding: 0.625rem 0.75rem;
+  }
   html:has([role="dialog"]), body:has([role="dialog"]) { touch-action: pan-y; overflow: hidden; overscroll-behavior: none; }
   .modal-overlay, [role="dialog"] { touch-action: pan-y; overscroll-behavior: contain; overflow-x: clip; }
-  /* A scrolling box starts its own touch rules, so each one inside a dialog needs the lock as well. */
-  [role="dialog"] :is(.overflow-auto, .overflow-x-auto, .overflow-y-auto) { overflow-x: hidden; touch-action: pan-y; overscroll-behavior-x: none; }
+  /* A vertically scrolling box inside a dialog keeps horizontal overflow locked; tables/strips keep pan-x. */
+  [role="dialog"] .overflow-y-auto { overflow-x: hidden; touch-action: pan-y; overscroll-behavior-x: none; }
+  [role="dialog"] :is(.overflow-auto, .overflow-x-auto) { touch-action: pan-x pan-y; overscroll-behavior-x: contain; }
   [role="dialog"] :is(input,select,textarea) { font-size: max(16px, 1em); min-width: 0; max-width: 100%; }
 }
 

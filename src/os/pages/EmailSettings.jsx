@@ -107,7 +107,7 @@ export default function EmailSettingsSection() {
         <TimelineCard settings={all.data} canEdit={canEdit} onSaved={all.reload} />
       </FoldingCards>
       {canEdit && (dirty || msg) && (
-        <div className="panel sticky bottom-3 z-10 flex items-center justify-end gap-3 px-3.5 py-2.5">
+        <div className="panel sticky bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-10 flex items-center justify-end gap-3 px-3.5 py-2.5 lg:bottom-3">
           {msg && !dirty ? <span className="text-sm text-muted">{msg}</span> : <span className="text-sm text-muted">Unsaved changes</span>}
           {dirty && <Button variant="primary" disabled={saving} onClick={()=>save()}>{saving ? 'Saving…' : 'Save email settings'}</Button>}
         </div>

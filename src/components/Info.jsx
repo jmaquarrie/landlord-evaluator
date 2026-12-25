@@ -59,7 +59,7 @@ export function Info({ children, label = 'More information', trigger = null, wid
         onPointerLeave={(e) => { if (e.pointerType === 'mouse') hideSoon(); }}
         onFocus={(e) => { if (e.target.matches(':focus-visible')) show(); }}
         onBlur={hide}
-        onClick={(e) => { e.preventDefault(); e.stopPropagation(); show(); }}
+        onClick={(e) => { e.preventDefault(); e.stopPropagation(); if (at) hide(); else show(); }}
         className={trigger ? 'inline-flex shrink-0 rounded-full' : 'info-dot relative inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full align-middle text-muted/60 transition hover:text-brand no-print'}
       >
         {trigger || <svg viewBox="0 0 16 16" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" aria-hidden="true">

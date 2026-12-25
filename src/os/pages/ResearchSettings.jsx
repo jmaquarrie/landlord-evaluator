@@ -428,7 +428,7 @@ function SearchForm({ initial, defaults, onClose, onSaved }) {
         </div>
       </Card>
       <ErrorNotice error={error} />
-      <div className="panel sticky bottom-2 z-10 flex flex-wrap items-center gap-2 p-3">
+      <div className="panel sticky bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-10 flex flex-wrap items-center gap-2 p-3 lg:bottom-2">
         <Button type="submit" variant="primary" disabled={saving}>
           {saving ? 'Saving…' : 'Save search'}
         </Button>

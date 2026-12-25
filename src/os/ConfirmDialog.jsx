@@ -112,7 +112,7 @@ export function ConfirmProvider({ children }) {
       {/* In the body and above every other popup, so a question asked from a popup is never behind it. */}
       {current && createPortal(
         <div
-          className="fixed inset-0 z-[120] flex items-center justify-center overflow-y-auto bg-scrim/40 p-4"
+          className="fixed inset-0 z-[120] flex items-end justify-center overflow-y-auto bg-scrim/40 p-0 sm:items-center sm:p-4"
           onMouseDown={() => dismiss()}
         >
           <div
@@ -120,7 +120,7 @@ export function ConfirmProvider({ children }) {
             role="dialog"
             aria-modal="true"
             aria-label={current.title}
-            className="panel-pop w-full max-w-md"
+            className="panel-pop w-full rounded-t-2xl sm:max-w-md sm:rounded-xl"
             onMouseDown={(e) => e.stopPropagation()}
           >
             <header className="flex items-center justify-between border-b border-line px-4 py-3">
@@ -144,7 +144,7 @@ export function ConfirmProvider({ children }) {
                 {problem && <p id="prompt-problem" role="alert" className="mt-1.5 text-xs text-rose-700">{problem}</p>}
               </form>
             )}
-            <footer className="flex flex-wrap justify-end gap-2 border-t border-line bg-paper/40 px-4 py-2.5 rounded-b-lg">
+            <footer className="flex flex-wrap justify-end gap-2 border-t border-line bg-paper/40 px-4 py-3 pb-safe sm:rounded-b-xl sm:py-2.5">
               {current.cancelLabel && <Button data-confirm-cancel onClick={() => dismiss()}>
                 {current.cancelLabel}
               </Button>}

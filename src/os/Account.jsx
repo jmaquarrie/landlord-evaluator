@@ -250,15 +250,15 @@ export function AccountMenu() {
       <button
         ref={button}
         type="button"
-        className="flex h-8 w-8 items-center justify-center rounded-full bg-brand-soft text-xs font-bold text-brand"
+        className="flex h-9 w-9 items-center justify-center rounded-full bg-brand-soft text-xs font-bold text-brand lg:h-8 lg:w-8"
         aria-label="Account menu"
         aria-expanded={open}
-        onClick={() => setOpen(true)}
+        onClick={() => setOpen((o) => !o)}
       >
         {initials}
       </button>
       {open && (
-        <div className="absolute right-0 top-full z-50 w-60 pt-1">
+        <div className="absolute right-0 top-full z-50 w-60 max-w-[calc(100vw-1.5rem)] pt-1">
           <div className="panel-pop action-menu p-1.5 text-left">
             <div className="break-words px-2.5 py-1.5 font-semibold">{user.name}</div>
             <a
@@ -266,7 +266,14 @@ export function AccountMenu() {
               onClick={() => setOpen(false)}
             >
               <Glyph name="settings" className="text-muted" />
-              Account and mobile menu
+              Account settings
+            </a>
+            <a
+              href="#/settings/appearance"
+              onClick={() => setOpen(false)}
+            >
+              <Glyph name="home" className="text-muted" />
+              Appearance and mobile menu
             </a>
             <button
               type="button"
@@ -323,7 +330,7 @@ export function AccountMenu() {
             </ul>
             <div className="border-t border-line pt-2.5">
               <a
-                href="#/settings/account"
+                href="#/settings/appearance"
                 onClick={() => setDetails(false)}
                 className="text-xs font-medium text-brand hover:underline"
               >

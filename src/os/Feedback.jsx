@@ -171,11 +171,11 @@ export default function FeedbackTab({ route, mobileSlot }) {
     <Fragment>
       {mobileSlot && createPortal(
         <button type="button" aria-label="Feedback" title="Feedback" aria-expanded={open}
-          onClick={() => setOpen(!open)} className="relative grid h-10 w-10 place-items-center rounded-md text-white hover:bg-white/10">
-          <svg aria-hidden="true" className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round">
+          onClick={() => setOpen(!open)} className="relative flex h-9 w-9 items-center justify-center rounded-lg text-white hover:bg-white/10">
+          <svg aria-hidden="true" className="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinejoin="round">
             <path d="M4 4h16v12H9l-5 4zM8 8h8m-8 4h5" />
           </svg>
-          {openCount > 0 && <span className="absolute right-0 top-0 rounded-full bg-brand-bright px-1 text-xs text-onbright">{openCount}</span>}
+          {openCount > 0 && <span className="absolute -right-0.5 -top-0.5 flex min-w-[16px] items-center justify-center rounded-full bg-brand-bright px-1 text-2xs font-bold leading-[16px] text-onbright ring-2 ring-menu">{openCount}</span>}
         </button>, mobileSlot)}
       {!open && (
         <button type="button" onClick={() => setOpen(true)} aria-label={`Feedback${openCount ? `, ${openCount} open on this page` : ''}`}
@@ -185,34 +185,40 @@ export default function FeedbackTab({ route, mobileSlot }) {
         </button>
       )}
       {open && (
-        <section role="dialog" aria-label="Feedback on this page"
-          className="fixed inset-x-3 top-1/2 z-50 flex max-h-[min(640px,calc(100dvh-24px))] -translate-y-1/2 flex-col rounded-xl bg-surface p-4 shadow-2xl ring-1 ring-line sm:left-auto sm:right-3 sm:w-[360px] no-print">
-          <div className="mb-3 flex items-start justify-between gap-2">
-            <div className="min-w-0">
-              <p className="font-display text-base font-bold text-ink">Feedback</p>
-              <p className="truncate text-xs text-muted">{where.title}</p>
+        <div
+          className="fixed inset-0 z-[100] flex items-end bg-scrim/45 backdrop-blur-[1px] sm:pointer-events-none sm:block sm:bg-transparent sm:backdrop-blur-none no-print"
+          onClick={() => setOpen(false)}
+        >
+          <section role="dialog" aria-label="Feedback on this page"
+            onClick={(e) => e.stopPropagation()}
+            className="flex max-h-[85dvh] w-full flex-col rounded-t-2xl bg-surface p-4 pb-safe shadow-2xl ring-1 ring-line sm:pointer-events-auto sm:fixed sm:right-3 sm:top-1/2 sm:max-h-[min(640px,calc(100dvh-24px))] sm:w-[360px] sm:-translate-y-1/2 sm:rounded-xl sm:pb-4">
+            <div className="mb-3 flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <p className="font-display text-base font-bold text-ink">Feedback</p>
+                <p className="truncate text-xs text-muted">{where.title}</p>
+              </div>
+              <IconButton icon="close" label="Close feedback" onClick={() => setOpen(false)} />
             </div>
-            <IconButton icon="close" label="Close feedback" onClick={() => setOpen(false)} />
-          </div>
-          <TextBox ref={input} value={draft} onChange={(e) => setDraft(e.target.value)} rows={3} aria-label="New feedback"
-            placeholder="What should change here?"
-            onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) add(); }}
-            className="w-full resize-y" />
-          <div className="mt-2 flex items-center justify-between">
-            <span className="text-2xs text-muted">Ctrl + Enter to save</span>
-            <Button size="sm" variant="primary" onClick={add} disabled={busy || !draft.trim()}>Add</Button>
-          </div>
-          {error && <p className="mt-1 text-xs text-rose-700">{error}</p>}
-          <ul className="-mx-2 mt-3 min-h-0 flex-1 space-y-0.5 overflow-y-auto border-t border-line px-2 pt-2">
-            {openCount === 0 && <li className="px-2 py-2 text-sm text-muted">Nothing on this page yet.</li>}
-            {items.filter(it=>it.status==="open").map((it) => (
-              <FeedbackItem key={it.id+it.updated_at} item={it}
-                onSaved={(row) => setItems((xs) => xs.map((x) => (x.id === row.id ? row : x)))}
-                onDeleted={(id) => setItems((xs) => xs.filter((x) => x.id !== id))} />
-            ))}
-          </ul>
-          <a href="#/settings/enhancements" onClick={() => setOpen(false)} className="mt-3 text-xs font-medium text-brand hover:underline">All feedback and download</a>
-        </section>
+            <TextBox ref={input} value={draft} onChange={(e) => setDraft(e.target.value)} rows={3} aria-label="New feedback"
+              placeholder="What should change here?"
+              onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) add(); }}
+              className="w-full resize-y" />
+            <div className="mt-2 flex items-center justify-between gap-2">
+              <span className="hidden text-2xs text-muted sm:inline">Ctrl + Enter to save</span>
+              <Button size="sm" variant="primary" className="ml-auto" onClick={add} disabled={busy || !draft.trim()}>Add</Button>
+            </div>
+            {error && <p className="mt-1 text-xs text-rose-700">{error}</p>}
+            <ul className="-mx-2 mt-3 min-h-0 flex-1 space-y-0.5 overflow-y-auto border-t border-line px-2 pt-2">
+              {openCount === 0 && <li className="px-2 py-2 text-sm text-muted">Nothing on this page yet.</li>}
+              {items.filter(it=>it.status==="open").map((it) => (
+                <FeedbackItem key={it.id+it.updated_at} item={it}
+                  onSaved={(row) => setItems((xs) => xs.map((x) => (x.id === row.id ? row : x)))}
+                  onDeleted={(id) => setItems((xs) => xs.filter((x) => x.id !== id))} />
+              ))}
+            </ul>
+            <a href="#/settings/enhancements" onClick={() => setOpen(false)} className="mt-3 text-xs font-medium text-brand hover:underline">All feedback and download</a>
+          </section>
+        </div>
       )}
     </Fragment>
   );

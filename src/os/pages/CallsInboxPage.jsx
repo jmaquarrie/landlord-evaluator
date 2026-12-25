@@ -299,7 +299,7 @@ function CallsInboxView({ routeCallId }) {
       {notice && <Notice tone="success">{notice}</Notice>}
       <ErrorNotice error={error || callsLoad.error} onRetry={reloadAll} />
 
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 sm:grid-cols-4">
+      <div className={cx('grid grid-cols-2 gap-3 sm:gap-4 sm:grid-cols-4', selectedId && 'hidden lg:grid')}>
         <Stat label="Calls" value={summary.total} hint={`${summary.inbound} in · ${summary.outbound} out`} />
         <Stat label="Unread" value={summary.unread} tone={summary.unread > 0 ? 'accent' : 'neutral'} />
         <Stat label="Urgent" value={summary.urgent} tone={summary.urgent > 0 ? 'danger' : 'neutral'} />
@@ -308,7 +308,7 @@ function CallsInboxView({ routeCallId }) {
       </div>
 
       {/* Filter Bar */}
-      <div className="panel space-y-2 p-2">
+      <div className={cx('panel space-y-2 p-2', selectedId && 'hidden lg:block')}>
         <div className="flex flex-wrap items-center gap-2">
           <Input
             type="search"
@@ -316,7 +316,7 @@ function CallsInboxView({ routeCallId }) {
             onChange={(e) => setSearchInput(e.target.value)}
             placeholder="Search callers, phones, summaries, transcripts, properties…"
             aria-label="Search calls"
-            className="min-w-[200px] flex-1"
+            className="min-w-0 w-full sm:min-w-[200px] sm:flex-1"
           />
           <Segmented
             size="sm"
@@ -331,7 +331,7 @@ function CallsInboxView({ routeCallId }) {
           />
         </div>
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-1 overflow-x-auto pb-0.5 sm:flex-wrap sm:overflow-visible sm:pb-0">
+          <div className="no-scrollbar flex items-center gap-1 overflow-x-auto pb-0.5 sm:flex-wrap sm:overflow-visible sm:pb-0">
             {[
               { id: 'active', label: 'Active' },
               { id: 'unread', label: `Unread (${summary.unread})` },
@@ -347,11 +347,11 @@ function CallsInboxView({ routeCallId }) {
               </Chip>
             ))}
           </div>
-          <div className="flex shrink-0 flex-wrap items-center gap-1.5">
-            <div className="w-36">
+          <div className="flex w-full items-center gap-1.5 sm:w-auto sm:shrink-0">
+            <div className="min-w-0 flex-1 sm:w-36 sm:flex-none">
               <Select value={provider} onChange={setProvider} aria-label="Filter by source" options={PROVIDER_OPTIONS} />
             </div>
-            <div className="w-36">
+            <div className="min-w-0 flex-1 sm:w-36 sm:flex-none">
               <Select value={category} onChange={setCategory} aria-label="Filter by category" options={CATEGORY_OPTIONS} />
             </div>
             {hasFilters && <Button size="sm" variant="ghost" onClick={resetFilters}>Reset</Button>}

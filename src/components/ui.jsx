@@ -29,7 +29,7 @@ export function Heading({ as: As = 'h3', size = 'section', info, className, chil
 }
 
 /** The look of one tab, for strips that need links or extras. Otherwise use Tabs. */
-export const tabClass = (active) => cx('whitespace-nowrap border-b-2 px-2 py-1.5 text-xs font-semibold transition',
+export const tabClass = (active) => cx('whitespace-nowrap border-b-2 px-2.5 py-2.5 text-xs font-semibold transition sm:px-2 sm:py-1.5',
   active ? 'border-brand text-ink' : 'border-transparent text-muted hover:text-ink');
 
 const FoldContext = createContext(null);
@@ -271,8 +271,8 @@ export function Button({ variant = 'secondary', size, className, children, href,
     inverse: 'bg-white/10 text-white hover:bg-white/20 border-white/10',
   };
   const sizes = {
-    sm: 'h-7 min-h-[30px] sm:min-h-0 px-2 text-xs',
-    md: 'h-8 min-h-[34px] sm:min-h-0 px-2.5 text-sm',
+    sm: 'h-9 px-2.5 text-xs sm:h-7 sm:px-2',
+    md: 'h-10 px-3 text-sm sm:h-8 sm:px-2.5',
   };
   const look = cx('inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border font-medium transition disabled:cursor-not-allowed disabled:opacity-50', styles[variant], sizes[place || size || 'md'], className);
   if (href) return <a href={href} className={look} {...props}>{inner}</a>;
@@ -358,7 +358,7 @@ export function Caret({ open, className }) {
  */
 export function IconButton({ icon = 'close', label, tone = 'neutral', boxed, busy, href, className, ...props }) {
   const look = cx('icon-button inline-flex shrink-0 items-center justify-center text-muted transition disabled:cursor-not-allowed disabled:opacity-40',
-    boxed ? 'h-8 w-8 rounded-lg border border-line bg-surface shadow-card' : 'h-7 w-7 rounded-md',
+    boxed ? 'h-10 w-10 sm:h-8 sm:w-8 rounded-lg border border-line bg-surface shadow-card' : 'h-9 w-9 sm:h-7 sm:w-7 rounded-md',
     tone === 'danger' ? 'hover:bg-rose-50 hover:text-rose-700' : 'hover:bg-paper hover:text-ink', className);
   const inner = <Glyph name={icon} className={cx(boxed && '!h-4 !w-4', busy && 'animate-spin')} />;
   if (href) return <a href={href} aria-label={label} title={label} className={look} {...props}>{inner}</a>;
@@ -380,7 +380,7 @@ export function TextButton({ tone = 'brand', className, children, href, ...props
 
 /** The way back to the list a record came from. Names the list, not "Back". */
 export function BackLink({ className, children, href, ...props }) {
-  const look = cx('mb-1 inline-flex items-center gap-1 text-xs font-medium text-muted hover:text-ink', className);
+  const look = cx('mb-1 inline-flex min-h-[36px] items-center gap-1 pr-2 text-xs font-medium text-muted hover:text-ink sm:min-h-0 sm:pr-0', className);
   const inner = <><Glyph name="left" className="h-3 w-3" />{children}</>;
   if (href) return <a href={href} className={look} {...props}>{inner}</a>;
   return <button type="button" className={look} {...props}>{inner}</button>;
@@ -388,7 +388,7 @@ export function BackLink({ className, children, href, ...props }) {
 
 export function Segmented({ value, onChange, options, size = 'md', label }) {
   return (
-    <div role="radiogroup" aria-label={label} className="inline-flex max-w-full overflow-x-auto rounded-lg border border-line bg-paper p-0.5">
+    <div role="radiogroup" aria-label={label} className="no-scrollbar inline-flex max-w-full overflow-x-auto rounded-lg border border-line bg-paper p-0.5">
       {options.map((o) => (
         <button
           key={o.value}
@@ -398,7 +398,7 @@ export function Segmented({ value, onChange, options, size = 'md', label }) {
           onClick={() => onChange(o.value)}
           className={cx(
             'whitespace-nowrap rounded-md font-medium transition',
-            size === 'sm' ? 'px-2 py-1 text-2xs sm:py-0.5 sm:text-xs' : 'px-2.5 py-1 text-xs sm:text-sm',
+            size === 'sm' ? 'min-h-[32px] px-2.5 py-1.5 text-xs sm:min-h-0 sm:px-2 sm:py-0.5' : 'min-h-[36px] px-3 py-1.5 text-xs sm:min-h-0 sm:px-2.5 sm:py-1 sm:text-sm',
             value === o.value ? 'bg-surface text-ink shadow-sm ring-1 ring-line/80' : 'text-muted hover:text-ink',
           )}
         >
@@ -429,7 +429,7 @@ const FIELD = 'rounded-lg border text-ink placeholder:text-muted/70 focus:border
 const fieldClass = ({ size = 'md', look = 'plain', tall } = {}) => look === 'bare' ? 'focus:outline-none focus:ring-2 focus:ring-brand-soft' : cx(FIELD,
   look === 'quiet' ? 'border-transparent bg-transparent hover:border-line focus:bg-surface disabled:hover:border-transparent' : 'border-line bg-surface disabled:bg-paper',
   size === 'sm' ? 'px-2 text-xs' : size === 'title' ? 'px-2.5 font-display text-lg font-bold' : 'px-2.5 text-sm',
-  tall ? 'py-1.5' : size === 'sm' ? 'h-8 sm:h-7' : 'h-9 sm:h-8');
+  tall ? 'py-2 sm:py-1.5' : size === 'sm' ? 'h-9 sm:h-7' : 'h-10 sm:h-8');
 const inputClass = cx(fieldClass(), 'w-full');
 
 /**
@@ -597,7 +597,7 @@ export function Slider({ label, value, onChange, min, max, step = 1, format = (v
 
 export function Toggle({ checked, onChange, label, hint, info }) {
   const control = (
-    <label className="flex cursor-pointer items-start gap-2">
+    <label className="flex cursor-pointer items-start gap-2 py-1 sm:py-0">
       <span className="relative mt-0.5 inline-flex shrink-0">
         <input type="checkbox" className="peer sr-only" checked={!!checked} onChange={(e) => onChange(e.target.checked)} />
         <span className="h-5 w-9 rounded-full bg-line transition peer-checked:bg-muted peer-focus-visible:ring-2 peer-focus-visible:ring-brand/40" />
@@ -627,7 +627,7 @@ export function Chip({ active, tone = 'brand', count, className, children, ...pr
       type="button"
       aria-pressed={!!active}
       className={cx(
-        'inline-flex h-7 min-h-[30px] shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border px-2.5 text-xs font-medium transition disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-0',
+        'inline-flex h-9 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border px-3 text-xs font-medium transition disabled:cursor-not-allowed disabled:opacity-50 sm:h-7 sm:px-2.5',
         active ? CHIP_ON[tone] : 'border-line bg-surface text-muted hover:border-brand/30 hover:text-ink',
         className,
       )}
@@ -717,6 +717,16 @@ export function Row({ label, value, strong, tone, hint, info }) {
 /** `above`: opened from the chat panel, which itself sits over other dialogs. */
 export function Modal({ open, title, onClose, children, footer, wide, above }) {
   const panel = useRef(null);
+  const swipeStartY = useRef(null);
+  const onHandleStart = (e) => {
+    swipeStartY.current = e.touches?.[0]?.clientY ?? null;
+  };
+  const onHandleEnd = (e) => {
+    const startY = swipeStartY.current;
+    swipeStartY.current = null;
+    const endY = e.changedTouches?.[0]?.clientY;
+    if (startY != null && endY != null && endY - startY > 60) onClose();
+  };
   useEffect(() => {
     if (!open) return;
     const previous = document.activeElement;
@@ -736,22 +746,34 @@ export function Modal({ open, title, onClose, children, footer, wide, above }) {
   if (!open) return null;
   // A dialog opened from a menu is not in it.
   return createPortal(
-    <InMenu.Provider value={false}><div className={cx('modal-overlay fixed inset-0 flex items-end justify-center overflow-y-auto overscroll-contain bg-scrim/45 backdrop-blur-[1px] sm:items-start sm:p-6', above ? 'z-[120]' : 'z-[100]')} onMouseDown={onClose}>
+    <InMenu.Provider value={false}><div className={cx('modal-overlay fixed inset-0 flex items-end justify-center overflow-y-auto overscroll-contain bg-scrim/45 pt-safe backdrop-blur-[1px] sm:items-start sm:p-6', above ? 'z-[120]' : 'z-[100]')} onMouseDown={onClose}>
       <div
         ref={panel}
         tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className={cx('flex min-w-0 max-h-[90dvh] w-full flex-col rounded-t-2xl bg-surface text-left shadow-float outline-none sm:mt-4 sm:max-h-[calc(100dvh-3rem)] sm:rounded-xl', wide ? 'sm:max-w-3xl' : 'sm:max-w-lg')}
+        className={cx('flex min-w-0 max-h-[92dvh] w-full flex-col rounded-t-2xl bg-surface text-left shadow-float outline-none sm:mt-4 sm:max-h-[calc(100dvh-3rem)] sm:rounded-xl', wide ? 'sm:max-w-3xl' : 'sm:max-w-lg')}
         onMouseDown={(e) => e.stopPropagation()}
       >
-        <header className="flex shrink-0 items-center justify-between border-b border-line px-4 py-3">
+        <div
+          className="flex shrink-0 justify-center pt-2 pb-1 sm:hidden"
+          onTouchStart={onHandleStart}
+          onTouchEnd={onHandleEnd}
+          aria-hidden="true"
+        >
+          <span className="h-1 w-10 rounded-full bg-ink/25" />
+        </div>
+        <header
+          className="flex shrink-0 items-center justify-between gap-2 border-b border-line px-4 py-2.5 sm:py-3"
+          onTouchStart={onHandleStart}
+          onTouchEnd={onHandleEnd}
+        >
           <Heading as="h2" size="title" className="truncate">{title}</Heading>
           <IconButton label="Close" onClick={onClose} />
         </header>
         <div className={cx('min-h-0 min-w-0 flex-1 overflow-auto px-4 py-3.5', !footer && 'pb-safe')}><Buttons size={null}>{children}</Buttons></div>
-        {footer && <footer className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-line bg-paper/40 px-4 py-2.5 pb-safe"><Buttons size="md">{footer}</Buttons></footer>}
+        {footer && <footer className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-line bg-paper/40 px-4 py-3 pb-safe sm:py-2.5"><Buttons size="md">{footer}</Buttons></footer>}
       </div>
     </div></InMenu.Provider>, document.body
   );

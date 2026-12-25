@@ -462,7 +462,7 @@ export function NotificationCenterPanel() {
   return createPortal(
     <>
       <div
-        className="fixed inset-0 z-50 flex justify-end bg-scrim/30 backdrop-blur-[1px] no-print"
+        className="fixed inset-0 z-[100] flex justify-end bg-scrim/30 backdrop-blur-[1px] no-print"
         onClick={nc.close}
       >
         <aside
@@ -471,10 +471,11 @@ export function NotificationCenterPanel() {
           aria-modal="true"
           aria-label="Notification center"
           onClick={(e) => e.stopPropagation()}
-          className="flex h-full w-full max-w-[440px] flex-col border-l border-line bg-paper shadow-float"
+          className="flex h-full h-[100dvh] w-full max-w-[440px] flex-col border-l border-line bg-paper shadow-float"
         >
           {/* Header */}
-          <div className="flex items-center justify-between gap-2 border-b border-line bg-surface px-4 py-3">
+          <div className="border-b border-line bg-surface pt-safe">
+            <div className="flex items-center justify-between gap-2 px-4 py-3">
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <Heading as="h2" size="title">
@@ -496,6 +497,7 @@ export function NotificationCenterPanel() {
               )}
               <IconButton boxed icon="settings" label="Notification settings" onClick={() => go('/settings/notifications')} />
               <IconButton label="Close notifications" onClick={nc.close} />
+            </div>
             </div>
           </div>
 
@@ -684,7 +686,7 @@ export function NotificationCenterPanel() {
           </div>
 
           {/* Footer */}
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line bg-surface px-4 py-2.5 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line bg-surface px-4 py-2.5 pb-safe text-xs">
             <TextButton
               onClick={() => go('/settings/notifications')}
             >

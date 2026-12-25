@@ -470,7 +470,7 @@ function ServerSection() {
               {session.me?.user && <Button onClick={session.signOut}>Sign out</Button>}
               <PasswordButton />
               <Button href="#/settings/account">
-                Account and mobile menu
+                My account
               </Button>
             </div>
           </div>
