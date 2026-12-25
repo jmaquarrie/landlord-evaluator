@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Button, Modal, Notice, TextArea, TextInput } from '../../components/ui.jsx';
 import { api } from '../api.js';
+import { dayMonth } from '../format.js';
 
 const KIND_LABELS = {
   contractor_job: 'Contractor upload link',
@@ -73,17 +74,17 @@ export default function PortalLinkButton({
         title={KIND_LABELS[kind] || 'Create upload link'}
         onClose={() => setOpen(false)}
         footer={created ? (
-          <div className="flex items-center justify-end gap-2">
-            <Button onClick={copy} variant="primary">{copied ? 'Copied' : 'Copy link'}</Button>
-            <Button onClick={() => setOpen(false)}>Done</Button>
-          </div>
+          <>
+            <Button onClick={() => setOpen(false)}>Close</Button>
+            <Button variant="primary" onClick={copy}>{copied ? 'Copied' : 'Copy link'}</Button>
+          </>
         ) : (
-          <div className="flex items-center justify-end gap-2">
+          <>
             <Button onClick={() => setOpen(false)}>Cancel</Button>
             <Button variant="primary" disabled={busy} onClick={create}>
               {busy ? 'Creating…' : 'Create link'}
             </Button>
-          </div>
+          </>
         )}
       >
         <div className="space-y-3">
@@ -94,11 +95,11 @@ export default function PortalLinkButton({
           {created ? (
             <div className="space-y-2">
               <Notice tone="success">Link created. Share this URL securely — it is only shown once.</Notice>
-              <div className="rounded-lg border border-line bg-paper p-2.5 font-mono text-xs break-all text-ink">
+              <div className="panel-inset p-2.5 font-mono text-xs break-all text-ink">
                 {created.url}
               </div>
               <p className="text-2xs text-muted">
-                Expires {new Date(created.expires_at).toLocaleDateString('en-GB')}. You can revoke it any time in Settings › Autopilot &amp; Google.
+                Expires {dayMonth(created.expires_at)}. You can revoke it any time in Settings › Autopilot &amp; rules.
               </p>
             </div>
           ) : (

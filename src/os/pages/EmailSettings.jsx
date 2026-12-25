@@ -6,7 +6,7 @@ import { useEffect, useMemo, useState } from 'react';
 import inboxWorkflow from '../../../connectors/hermes-workshop/n8n-email-ingest.json?url';
 import sendWorkflow from '../../../connectors/hermes-workshop/n8n-email-send.json?url';
 import gmailWorkflow from '../../../connectors/hermes-workshop/n8n-gmail-send.json?url';
-import { Button, Card, Notice, Info, Segmented, Select, TextArea, TextInput, Toggle, IconButton, TextButton, Heading } from '../../components/ui.jsx';
+import { Button, Card, FoldingCards, Notice, Info, Segmented, Select, TextArea, TextInput, Toggle, IconButton, TextButton, Heading } from '../../components/ui.jsx';
 import { SIGNATURE_LIMIT, cleanSignature, signatureHasLocalImages } from '../../lib/emailSignature.js';
 import { api, useLoad } from '../api.js';
 import { useSession } from '../session.jsx';
@@ -96,14 +96,16 @@ export default function EmailSettingsSection() {
     <div className="space-y-3 pb-16 sm:space-y-4">
       <ErrorNotice error={error} />
       {dirty && <div className="flex items-center justify-between text-sm">Unsaved email settings<Button variant="primary" disabled={saving} onClick={()=>save()}>Save changes</Button></div>}
-      <AccountsCard form={form} set={set} saveAccounts={accounts=>{set({accounts});save(accounts);}} canEdit={canEdit && !saving} lastEmail={lastEmail} properties={properties} />
-      <UrgentCard form={form} set={set} canEdit={canEdit} types={lists.data?.email_domain_types || ['Letting agent', 'Tenant', 'Other']} />
-      <RulesCard form={form} set={set} canEdit={canEdit} />
-      {form.aiTriage && <SkippedCard onFollow={(address) => set({ contacts: [...new Set([...form.contacts, address])] })} />}
-      <RepliesCard form={form} set={set} canEdit={canEdit} />
-      {canEdit && <SendingCard form={form} set={set} saved={JSON.parse(saved)} />}
-      <HermesJobCard form={form} set={set} canEdit={canEdit} />
-      <TimelineCard settings={all.data} canEdit={canEdit} onSaved={all.reload} />
+      <FoldingCards placeholder="Find an email setting">
+        <AccountsCard form={form} set={set} saveAccounts={accounts=>{set({accounts});save(accounts);}} canEdit={canEdit && !saving} lastEmail={lastEmail} properties={properties} />
+        <UrgentCard form={form} set={set} canEdit={canEdit} types={lists.data?.email_domain_types || ['Letting agent', 'Tenant', 'Other']} />
+        <RulesCard form={form} set={set} canEdit={canEdit} />
+        {form.aiTriage && <SkippedCard onFollow={(address) => set({ contacts: [...new Set([...form.contacts, address])] })} />}
+        <RepliesCard form={form} set={set} canEdit={canEdit} />
+        {canEdit && <SendingCard form={form} set={set} saved={JSON.parse(saved)} />}
+        <HermesJobCard form={form} set={set} canEdit={canEdit} />
+        <TimelineCard settings={all.data} canEdit={canEdit} onSaved={all.reload} />
+      </FoldingCards>
       {canEdit && (dirty || msg) && (
         <div className="panel sticky bottom-3 z-10 flex items-center justify-end gap-3 px-3.5 py-2.5">
           {msg && !dirty ? <span className="text-sm text-muted">{msg}</span> : <span className="text-sm text-muted">Unsaved changes</span>}
@@ -404,7 +406,7 @@ function SendingCard({ form, set, saved }) {
       {via === 'google' && (
         <p className="mt-2 text-xs text-muted">
           Approved emails send immediately from your connected Google account without n8n or Hermes. Connect Google in{' '}
-          <a className="font-medium text-brand underline" href="#/settings/autopilot">Settings › Autopilot &amp; Google</a>.
+          <a className="font-medium text-brand underline" href="#/settings/autopilot">Settings › Autopilot &amp; rules</a>.
         </p>
       )}
       {via === 'n8n' && form.accounts.some((a) => a.signatureHtml) && (

@@ -146,7 +146,7 @@ function Company({ id }) {
   return (
     <>
       <div className="mb-3 flex items-center justify-between gap-3">
-        <BackLink href="#/contacts" >Companies</BackLink>
+        <BackLink className="lg:hidden" href="#/companies">Companies</BackLink>
         {canWrite && !co.deleted_at && (
           <RecordRecipe type="company" record={co} last={<Button variant="danger" onClick={remove}>Delete</Button>}>
             <Button onClick={()=>setEditing(true)}>Edit details</Button>
@@ -185,7 +185,7 @@ function Company({ id }) {
       )}
 
       <div className="grid gap-3 sm:gap-4 lg:grid-cols-[300px_minmax(0,1fr)]">
-        <div className="space-y-4">
+        <div className="space-y-3 sm:space-y-4">
           <section className="panel p-3 text-center sm:p-4">
             <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-brand-soft text-xl font-bold text-brand">
               {initials(co.name)}
@@ -274,7 +274,7 @@ function Company({ id }) {
           </Card>
         </div>
 
-        <div className="space-y-4">
+        <div className="space-y-3 sm:space-y-4">
           <Card
             title="Attached contacts"
             subtitle={`${attached.length} ${attached.length === 1 ? 'person' : 'people'} linked to ${co.name}`}

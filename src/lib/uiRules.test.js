@@ -44,6 +44,9 @@ describe('buttons and menus follow docs/ui/STYLE-GUIDE.md', () => {
     const wrong = (t) => t.split(/\s+/).slice(1).some((w) => /^[A-Z][a-z]+$/.test(w) && !names.test(w));
     expect(each(['Button', 'TextButton', 'BackLink'], (e) => labels(e.body).some((t) => t.length < 60 && !/[.·›]/.test(t) && wrong(t)))).toEqual([]);
   });
+  it('buttons use Cancel or Reject instead of Discard', () => {
+    expect(each(['Button'], (e) => labels(e.body).some((t) => t === 'Discard'))).toEqual([]);
+  });
   it('headings use Heading, except stage badges and printed pages', () => {
     const printed = ['pages/OfferPackPage.jsx', 'os/pages/LendingPage.jsx', 'os/pages/OutreachPage.jsx'];
     expect(each(['h1', 'h2', 'h3', 'h4'], (e, f) => ![...SHARED, ...printed].includes(f) && !/stageBadgeClass|statusTone\[/.test(e.tag))).toEqual([]);

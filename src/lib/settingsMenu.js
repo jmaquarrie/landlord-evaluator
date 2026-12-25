@@ -9,8 +9,7 @@ export const SETTINGS_GROUPS = [
     { id: 'freeagent', label: 'FreeAgent' },
     { id: 'drive', label: 'Google Drive' },
     { id: 'calendar', label: 'Calendar' },
-    { id: 'research', label: 'Deal research' },
-    { id: 'property-data', label: 'Property data' },
+    { id: 'research', label: 'Deal research & data' },
   ] },
   { label: 'Workspace', items: [
     { id: 'fields', label: 'Custom fields' },
@@ -19,8 +18,7 @@ export const SETTINGS_GROUPS = [
     { id: 'rules', label: 'Rules and thresholds' },
   ] },
   { label: 'Automation', items: [
-    { id: 'autopilot', label: 'Autopilot & Google' },
-    { id: 'automations', label: 'Automations' },
+    { id: 'autopilot', label: 'Autopilot & rules' },
     { id: 'workflows', label: 'Workflows' },
     { id: 'recipes', label: 'Recipes & calls' },
   ] },
@@ -32,8 +30,8 @@ export const SETTINGS_GROUPS = [
   ] },
 ];
 
-// Old links (#/settings/ai, /assistant, /import) open the merged page.
-const ALIASES = { hermes: 'ai', assistant: 'ai', import: 'server' };
+// Old links (#/settings/ai, /assistant, /import, /automations, /property-data) open the merged page.
+const ALIASES = { hermes: 'ai', assistant: 'ai', import: 'server', automations: 'autopilot', 'property-data': 'research' };
 const IDS = SETTINGS_GROUPS.flatMap((g) => g.items.map((s) => s.id));
 
 /** The settings page an address opens. Anything unknown opens the server page. */

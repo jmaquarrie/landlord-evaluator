@@ -858,7 +858,7 @@ function Inbox({ item }) {
                 Add to deals
               </Button>
               <Button size="sm" onClick={() => { window.open(clipUrl, '_blank', 'noreferrer'); }}>Open</Button>
-              <Button size="sm" variant="ghost" onClick={() => setSharedDismissed(true)}>Dismiss</Button>
+              <Button size="sm" variant="ghost" onClick={() => setSharedDismissed(true)}>Close</Button>
             </div>
           </div>
         </Notice>

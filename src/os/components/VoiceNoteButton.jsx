@@ -104,25 +104,25 @@ export default function VoiceNoteButton({
         title={`Voice note${contextLabel ? ` · ${contextLabel}` : ''}`}
         onClose={() => { stop(); setOpen(false); }}
         footer={(
-          <div className="flex flex-wrap items-center justify-end gap-2">
+          <>
             <Button onClick={() => { stop(); setOpen(false); }}>Cancel</Button>
             <Button disabled={busy || !transcript.trim()} onClick={organise}>
-              {busy ? 'Organising…' : 'Structure with AI'}
+              {busy ? 'Organising…' : 'Organise'}
             </Button>
             <Button variant="primary" disabled={!transcript.trim()} onClick={apply}>
               Insert note
             </Button>
-          </div>
+          </>
         )}
       >
         <div className="space-y-3">
           {error && <Notice tone="warning">{error}</Notice>}
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Button variant={listening ? 'danger' : 'primary'} size="sm" onClick={listening ? stop : start}>
-              {listening ? 'Stop dictation' : 'Start dictation'}
+              {listening ? 'Stop' : 'Record'}
             </Button>
             <span className="text-xs text-muted">
-              {listening ? 'Listening (en-GB)… speak clearly.' : 'Tap Start dictation or type directly below.'}
+              {listening ? 'Listening (en-GB)… speak clearly.' : 'Tap Record or type directly below.'}
             </span>
           </div>
           <TextArea
@@ -133,7 +133,7 @@ export default function VoiceNoteButton({
             placeholder="Walk around the property and talk through condition, repairs needed, and next steps…"
           />
           {structured && (
-            <div className="space-y-2 rounded-lg border border-line bg-paper p-3 text-xs">
+            <div className="panel-inset space-y-2 p-3 text-xs">
               <div className="font-semibold text-ink">Structured summary</div>
               <p className="text-ink">{structured.summary}</p>
               {structured.repairs?.length > 0 && (

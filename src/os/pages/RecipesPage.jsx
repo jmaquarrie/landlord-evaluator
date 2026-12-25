@@ -1964,7 +1964,7 @@ function RecipeSettingsModal({ recipe, onChange, onClose }) {
   const trigger = recipe.trigger || { kind: 'manual' };
   const update = (fn) => onChange(fn);
   return (
-    <Modal open wide title="Recipe details, trigger & record link" onClose={onClose} footer={<Button variant="primary" onClick={onClose}>Done</Button>}>
+    <Modal open wide title="Recipe details, trigger & record link" onClose={onClose} footer={<Button variant="primary" onClick={onClose}>Close</Button>}>
       <div className="space-y-4">
         <div className="grid gap-3 sm:grid-cols-2">
           <TextInput label="Recipe name" value={recipe.name || ''} onChange={(v) => update((r) => ({ ...r, name: v }))} />
@@ -2167,7 +2167,7 @@ function RecipeLimitsModal({ recipe, onChange, onClose }) {
   const callHours = limits.callHours || { start: '09:00', end: '18:00', days: [1, 2, 3, 4, 5, 6] };
   const update = (fn) => onChange(fn);
   return (
-    <Modal open title="Budget & schedule guards" onClose={onClose} footer={<Button variant="primary" onClick={onClose}>Done</Button>}>
+    <Modal open title="Budget & schedule guards" onClose={onClose} footer={<Button variant="primary" onClick={onClose}>Close</Button>}>
       <div className="space-y-3">
         <div className="grid gap-2.5 sm:grid-cols-2">
           <TextInput
@@ -4032,8 +4032,6 @@ export default function RecipesPage({ id, tab, initialTab, runId }) {
           title="Recipes"
           actions={
             <div className="flex flex-wrap items-center gap-1.5">
-              <Button size="sm" href="#/engagement">Engagement</Button>
-              <Button size="sm" href="#/settings/autopilot">Autopilot</Button>
               {!killEnabled && !isEditor && !resolvedRunId && <SafetyGatePill />}
               <Button size="sm" variant={killEnabled ? 'danger' : 'secondary'} disabled={busy || !killSwitchLoad.data} onClick={toggleKillSwitch}>
                 <span className={cx('h-2 w-2 rounded-full', !killSwitchLoad.data ? 'bg-muted' : killEnabled ? 'bg-rose-600' : 'bg-emerald-600')} />

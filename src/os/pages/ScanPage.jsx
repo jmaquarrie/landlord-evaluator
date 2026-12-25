@@ -55,11 +55,6 @@ function Scans() {
   return (
     <>
       <PageHeader title="Scans" info="Take a photo of a certificate, letter, bill, policy or meter, or add a file. It is read, matched to a property, and you check the update before anything is saved. Certificates that arrive by email show here too." />
-      <div className="mb-3 flex flex-wrap gap-1.5">
-        <Button size="sm" href="#/email">Email</Button>
-        <Button size="sm" href="#/calls">Calls</Button>
-        <Button size="sm" variant="primary" href="#/scan">Scans</Button>
-      </div>
       <ErrorNotice error={error} />
       <Card className="mb-3">
         <Input aria-label="Note" placeholder="Note, such as the property (optional)" value={note} onChange={(e) => setNote(e.target.value)} className="w-full" />

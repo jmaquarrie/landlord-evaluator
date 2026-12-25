@@ -104,7 +104,7 @@ export default function AppearanceSettings({ children }) {
       <ErrorNotice error={error} />
       <Card title="Colours and text" info="Only you see these. Green, amber and red keep their meaning everywhere, and chart colours don't follow your key colour. Printed pages are always light."
         actions={<Button size="sm" disabled={standard} onClick={() => change(DEFAULT_APPEARANCE)}>Reset to default</Button>}>
-        <div className="space-y-4">
+        <div className="space-y-3 sm:space-y-4">
           <Field label="Light or dark"><Segmented value={look.mode} onChange={(mode) => change({ mode })} options={MODES.map((m) => ({ value: m.id, label: m.label }))} /></Field>
           <Field label="Colour scheme" hint="Sets the key and menu colours together. You can still change either one below."><Schemes look={look} onChange={change} /></Field>
           <Field label="Key colour"><Swatches options={ACCENTS} value={look.accent} onChange={(accent) => change({ accent })} colour="bright" /></Field>

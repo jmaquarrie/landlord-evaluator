@@ -219,7 +219,7 @@ export function Transactions({ picker, filter, period }) {
     books.reload();
   };
   return (
-    <div className="space-y-4">
+    <div className="space-y-3 sm:space-y-4">
       {books.data ? <SyncBar books={books.data} onSynced={() => { books.reload(); lines.reload(); }}>{picker}</SyncBar> : picker}
       <Card padded={false}>
         <div className="flex flex-wrap items-center gap-2 border-b border-line p-4">

@@ -134,7 +134,7 @@ export function PropertyArea({ p, canWrite, reload }) {
   return (
     <div className="space-y-3 sm:space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-muted">{data?.checked_at ? `Checked ${new Date(data.checked_at).toLocaleDateString('en-GB')}` : 'Free government data for this postcode.'}</p>
+        <p className="text-sm text-muted">{data?.checked_at ? `Checked ${dayMonth(data.checked_at)}` : 'Free government data for this postcode.'}</p>
         {canWrite && <Button variant="primary" onClick={lookUp} disabled={busy || !p.postcode}>{busy ? 'Looking up…' : data ? 'Check again' : 'Look up'}</Button>}
       </div>
       {!p.postcode && <Notice>Add the postcode on the Overview tab first.</Notice>}

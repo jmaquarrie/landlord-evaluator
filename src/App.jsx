@@ -535,7 +535,7 @@ function EditMenuModal({ open, onClose, byId, currentPref, onSaved }) {
 
   const handleReset = () => persist(null);
   const handleStreamlined = () => {
-    const STREAMLINE_HIDE = new Set(['outreach', 'engagement', 'workflows', 'rental-rules', 'rents', 'areas']);
+    const STREAMLINE_HIDE = new Set(['workflows', 'workshop', 'areas', 'rental-rules', 'finance-insurance', 'finance-reports']);
     const next = entries.map((e) => ({
       ...e,
       hidden: STREAMLINE_HIDE.has(e.id || e.key),

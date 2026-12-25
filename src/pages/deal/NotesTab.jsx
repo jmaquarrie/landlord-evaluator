@@ -14,6 +14,7 @@ const OFFER_STATUS = [
 
 import { useStore } from '../../state/store.jsx';
 import { nextMilestone } from '../../lib/defaults.js';
+import { dayMonth } from '../../os/format.js';
 import { serverConfigured } from '../../os/api.js';
 import VoiceNoteButton from '../../os/components/VoiceNoteButton.jsx';
 export default function NotesTab({ deal, a, update }) {
@@ -52,7 +53,7 @@ export default function NotesTab({ deal, a, update }) {
               {offers.map((o) => (
                 <li key={o.id} className="flex items-center justify-between gap-3 py-2 text-sm">
                   <span className="font-medium tabular-nums">{gbp(o.amount)}</span>
-                  <span className="text-muted">{new Date(o.date).toLocaleDateString('en-GB')}</span>
+                  <span className="text-muted">{dayMonth(o.date)}</span>
                   <Picker size="sm"
                     
                     value={o.status}

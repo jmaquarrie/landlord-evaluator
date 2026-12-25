@@ -3,6 +3,7 @@ import { Button, Card, DataTable, Notice, NumberInput, Select, Tag, Toggle } fro
 import { confirmDialog } from '../ConfirmDialog.jsx';
 import { api, useLoad } from '../api.js';
 import { ErrorNotice, Loading, TableHeader } from '../components.jsx';
+import { dayMonth } from '../format.js';
 
 const TIER_LABELS = {
   ask: 'Always ask first',
@@ -23,7 +24,9 @@ const JOBS = [
 
 function fmtTime(iso) {
   if (!iso) return 'Never run';
-  return new Date(iso).toLocaleString('en-GB', { dateStyle: 'short', timeStyle: 'short' });
+  const d = new Date(iso);
+  const time = d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+  return `${dayMonth(iso)}, ${time}`;
 }
 
 export default function AutopilotSettings() {
@@ -91,12 +94,12 @@ export default function AutopilotSettings() {
   const g = google.data;
 
   return (
-    <div className="space-y-4">
+    <>
       <ErrorNotice error={error} />
       {message && <Notice tone="success">{message}</Notice>}
 
-      <Card title="Autopilot schedules & rules" info="Runs inside NectarOS without needing n8n cron workflows. Offers and legal notices always ask first.">
-        <div className="space-y-4">
+      <Card title="Autopilot schedules and rules" info="Runs inside NectarOS without needing n8n cron workflows. Offers and legal notices always ask first.">
+        <div className="space-y-3 sm:space-y-4">
           <div className="grid gap-3 sm:grid-cols-2">
             <Toggle
               checked={cfg.freeagentSyncEnabled}
@@ -104,36 +107,42 @@ export default function AutopilotSettings() {
               label="Built-in FreeAgent sync"
               hint="Syncs connected entities automatically on a schedule."
             />
-            <NumberInput
-              label="FreeAgent sync interval (hours)"
-              min={1} max={168}
-              value={cfg.freeagentSyncHours}
-              onChange={(freeagentSyncHours) => set({ freeagentSyncHours })}
-            />
+            <div className={!cfg.freeagentSyncEnabled ? 'opacity-50 pointer-events-none' : undefined}>
+              <NumberInput
+                label="FreeAgent sync interval (hours)"
+                min={1} max={168}
+                value={cfg.freeagentSyncHours}
+                onChange={(freeagentSyncHours) => set({ freeagentSyncHours })}
+              />
+            </div>
             <Toggle
               checked={cfg.chasersEnabled}
               onChange={(chasersEnabled) => set({ chasersEnabled })}
               label="Daily certificate & repair chasers"
               hint="Runs once a day in UK time."
             />
-            <NumberInput
-              label="Chaser hour (UK, 0–23)"
-              min={0} max={23}
-              value={cfg.chasersHourUk}
-              onChange={(chasersHourUk) => set({ chasersHourUk })}
-            />
+            <div className={!cfg.chasersEnabled ? 'opacity-50 pointer-events-none' : undefined}>
+              <NumberInput
+                label="Chaser hour (UK, 0–23)"
+                min={0} max={23}
+                value={cfg.chasersHourUk}
+                onChange={(chasersHourUk) => set({ chasersHourUk })}
+              />
+            </div>
             <Toggle
               checked={cfg.googleSyncEnabled}
               onChange={(googleSyncEnabled) => set({ googleSyncEnabled })}
               label="Direct Google Gmail & Calendar sync"
               hint="Syncs when connected below."
             />
-            <NumberInput
-              label="Google sync interval (minutes)"
-              min={2} max={1440}
-              value={cfg.googleSyncMinutes}
-              onChange={(googleSyncMinutes) => set({ googleSyncMinutes })}
-            />
+            <div className={!cfg.googleSyncEnabled ? 'opacity-50 pointer-events-none' : undefined}>
+              <NumberInput
+                label="Google sync interval (minutes)"
+                min={2} max={1440}
+                value={cfg.googleSyncMinutes}
+                onChange={(googleSyncMinutes) => set({ googleSyncMinutes })}
+              />
+            </div>
             <Toggle
               checked={cfg.autoFileCertificates}
               onChange={(autoFileCertificates) => set({ autoFileCertificates })}
@@ -150,7 +159,7 @@ export default function AutopilotSettings() {
               checked={cfg.maintenanceAiFallback}
               onChange={(maintenanceAiFallback) => set({ maintenanceAiFallback })}
               label="AI fallback for unclear repair emails"
-              hint="Only used when word-lists find ambiguous quotes (confidence ≥ 80%)."
+              hint="Only used when word lists find ambiguous quotes (confidence ≥ 80%)."
             />
             <NumberInput
               label="Small repair undo-window cap (£)"
@@ -198,11 +207,11 @@ export default function AutopilotSettings() {
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center justify-end gap-2">
+            {draft && <Button onClick={() => setDraft(null)}>Cancel</Button>}
             <Button variant="primary" disabled={!draft || busy === 'save'} onClick={save}>
-              {busy === 'save' ? 'Saving…' : 'Save autopilot settings'}
+              {busy === 'save' ? 'Saving…' : 'Save'}
             </Button>
-            {draft && <Button onClick={() => setDraft(null)}>Discard</Button>}
           </div>
         </div>
       </Card>
@@ -248,7 +257,7 @@ export default function AutopilotSettings() {
         </DataTable>
       </Card>
 
-      <Card title="Direct Google Gmail & Calendar (no n8n)" info="Connect your Google account directly over HTTPS. Reuses GOOGLE_CLIENT_ID/SECRET or GDRIVE_CLIENT_ID/SECRET.">
+      <Card title="Direct Google Gmail and Calendar" info="Connect your Google account directly over HTTPS. Reuses GOOGLE_CLIENT_ID/SECRET or GDRIVE_CLIENT_ID/SECRET.">
         {google.loading ? <Loading /> : g ? (
           <div className="space-y-3 text-sm">
             {!g.configured && (
@@ -257,9 +266,10 @@ export default function AutopilotSettings() {
               </Notice>
             )}
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <div className="font-semibold text-ink">
-                  {g.connected ? `Connected: ${g.email || 'Google account'}` : 'Not connected'}
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Tag tone={g.connected ? 'success' : 'neutral'}>{g.connected ? 'Connected' : 'Not connected'}</Tag>
+                  {g.connected && g.email && <span className="font-semibold text-ink">{g.email}</span>}
                 </div>
                 <div className="text-2xs text-muted">
                   Redirect URI: <span className="font-mono">{g.redirectUri || '(set Domain first)'}</span>
@@ -283,7 +293,7 @@ export default function AutopilotSettings() {
                 )}
               </div>
             </div>
-            <div className="rounded-lg border border-line bg-paper p-3 text-xs space-y-1.5">
+            <div className="panel-inset p-3 text-xs space-y-1.5">
               <div><strong>Optional Gmail Pub/Sub push URL:</strong> <span className="font-mono break-all">{g.webhookUrl || '(set Domain first)'}</span></div>
               <div className="flex flex-wrap items-center gap-2">
                 <span>Secret configured: <strong>{g.hasPubsubSecret ? 'Yes' : 'No'}</strong></span>
@@ -292,7 +302,7 @@ export default function AutopilotSettings() {
                   setNewSecret(res.secret);
                   google.reload();
                 })}>
-                  {g.hasPubsubSecret ? 'Rotate push secret' : 'Generate push secret'}
+                  {g.hasPubsubSecret ? 'Rotate secret' : 'Create secret'}
                 </Button>
               </div>
               {newSecret && (
@@ -306,7 +316,7 @@ export default function AutopilotSettings() {
       </Card>
 
       <Card padded={false}>
-        <TableHeader title="Active magic-link portals" info="External upload links shared with contractors, tenants, or letting agents." />
+        <TableHeader title="Active upload links" info="External magic-link portals shared with contractors, tenants, or letting agents." />
         {portals.loading ? <div className="p-4"><Loading /></div> : (
           <DataTable>
             <thead>
@@ -320,7 +330,7 @@ export default function AutopilotSettings() {
             </thead>
             <tbody>
               {(portals.data || []).length === 0 ? (
-                <tr><td colSpan={5} className="text-center text-xs text-muted">No portal links created yet.</td></tr>
+                <tr><td colSpan={5} className="text-center text-xs text-muted">No upload links created yet.</td></tr>
               ) : (portals.data || []).map((p) => (
                 <tr key={p.id}>
                   <td>
@@ -330,7 +340,7 @@ export default function AutopilotSettings() {
                   <td className="text-xs text-muted">{p.property_name || p.project_name || '—'}</td>
                   <td className="text-xs tabular-nums">{p.submissions_count} / {p.max_submissions}</td>
                   <td className="text-xs text-muted">
-                    {p.revoked_at ? <Tag tone="neutral">Revoked</Tag> : new Date(p.expires_at).toLocaleDateString('en-GB')}
+                    {p.revoked_at ? <Tag tone="neutral">Revoked</Tag> : dayMonth(p.expires_at)}
                   </td>
                   <td className="text-right">
                     {!p.revoked_at && (
@@ -345,6 +355,6 @@ export default function AutopilotSettings() {
           </DataTable>
         )}
       </Card>
-    </div>
+    </>
   );
 }

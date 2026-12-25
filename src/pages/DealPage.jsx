@@ -137,7 +137,7 @@ export default function DealPage({ id, tab = 'numbers' }) {
   };
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-3 sm:space-y-4">
       <div>
         <BackLink className="lg:hidden" href="#/deals">Deals</BackLink>
         <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
@@ -185,7 +185,6 @@ export default function DealPage({ id, tab = 'numbers' }) {
               <Button disabled={a.needsAppraisal} onClick={() => navigate(`/deal/${deal.id}/pack`)}>Offer pack</Button>
               {serverConfigured() && !deal.projectId && (
                 <Button
-                  variant={/accept/i.test(String(deal.stage || '')) ? 'primary' : 'secondary'}
                   onClick={async () => {
                     try {
                       const proj = await api.post('/api/projects', { name: `Purchase & refurb · ${deal.address}`, deal_id: deal.id, stage: 'planning' });

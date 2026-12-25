@@ -102,7 +102,7 @@ function Property({ id, address }) {
         title={p.name}
         subtitle={[p.address, p.postcode, NATIONS.find((n) => n.value === p.nation)?.label, p.strategy && p.strategy !== 'single_let' ? STRATEGIES.find((s) => s.value === p.strategy)?.label : null].filter(Boolean).join(' · ')}
         switcher={false}
-        actions={<><EntityChip id={p.entity_id} />{canWrite && <PortalLinkButton kind="tenant_repair" propertyId={p.id} label="Tenant repair link" />}<RecordRecipe type="property" record={p}/></>}
+        actions={<><EntityChip id={p.entity_id} /><RecordRecipe type="property" record={p}>{canWrite && <PortalLinkButton kind="tenant_repair" propertyId={p.id} label="Tenant repair link" />}</RecordRecipe></>}
       />
       {tab.id !== 'maintenance' && p.postcode && <div className="-mt-1.5 mb-3"><AreaFlags postcode={p.postcode} /></div>}
       <div className="mb-3">

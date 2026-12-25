@@ -72,7 +72,7 @@ function Card({ card, onChange }) {
         <>
           {!now.email.from && <p className="mt-2 text-xs text-amber-800">Add a sending inbox in <a className="underline" href="#/settings/email">Settings › Email</a> before sending.</p>}
           <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
-            <Button size="sm" disabled={busy} onClick={() => run(async () => { await api.post(`/api/approvals/${now.approval_id}/decide`, { decision: 'reject', note: 'Discarded in chat' }); return { state: 'discarded' }; })}>Discard</Button>
+            <Button size="sm" disabled={busy} onClick={() => run(async () => { await api.post(`/api/approvals/${now.approval_id}/decide`, { decision: 'reject', note: 'Rejected in chat' }); return { state: 'rejected' }; })}>Reject</Button>
             <Button size="sm" disabled={busy} onClick={() => setEditing(true)}>Edit</Button>
             <Button size="sm" variant="primary" disabled={busy || !now.email.from || !now.email.to.length} onClick={() => run(async () => { await api.post(`/api/approvals/${now.approval_id}/decide`, { decision: 'approve' }); return { state: 'queued' }; })}>{busy ? 'Working…' : 'Send'}</Button>
           </div>

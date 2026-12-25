@@ -288,11 +288,6 @@ function CallsInboxView({ routeCallId }) {
           </>
         )}
       />
-      <div className="flex flex-wrap gap-1.5">
-        <Button size="sm" href="#/email">Email</Button>
-        <Button size="sm" variant="primary" href="#/calls">Calls</Button>
-        <Button size="sm" href="#/scan">Scans</Button>
-      </div>
 
       {vapiStatus.data && !vapiStatus.data.configured && (
         <Notice tone="neutral">
@@ -796,7 +791,7 @@ function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
           )}
 
           {tab === 'tasks' && (
-            <div className="space-y-4">
+            <div className="space-y-3 sm:space-y-4">
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
                   <Heading size="label">Follow-up tasks ({linkedTasks.length})</Heading>

@@ -14,7 +14,7 @@ import { useAppUrls } from '../appUrls.js';
 import { confirmDialog, promptDialog } from '../ConfirmDialog.jsx';
 import { useSession } from '../session.jsx';
 import { ConnectPanel, ErrorNotice, Loading, PageHeader, Table, TableHeader } from '../components.jsx';
-import { NATIONS, STRATEGIES, todayIso } from '../format.js';
+import { NATIONS, STRATEGIES, dayMonth, todayIso } from '../format.js';
 import { LenderPackRules } from './LenderPackPage.jsx';
 import { AreaRulesEditor, CalendarSettings, DealStagesEditor } from './PlanningPage.jsx';
 import { ViewingChecklistEditor } from './ReviewPage.jsx';
@@ -98,15 +98,13 @@ export default function SettingsPage({ section = 'server' }) {
               {active === 'recipes' && (
                 <RecipesSettings />
               )}
-              {active === 'autopilot' && session.isOwner && <AutopilotSettings />}
-              {active === 'automations' && <AutomationsSection />}
+              {active === 'autopilot' && session.isOwner && <FoldingCards placeholder="Find an autopilot setting"><AutopilotSettings /><AutomationsSection /></FoldingCards>}
               {active === 'users' && <UsersSection />}
               {active === 'mcp' && session.isOwner && <McpSettings />}
-              {active === 'domain' && session.isOwner && <DomainSettings />}
+              {active === 'domain' && session.isOwner && <FoldingCards placeholder="Find a domain setting"><DomainSettings /></FoldingCards>}
               {active === 'freeagent' && <FreeAgentSettings />}
               {active === 'email' && <EmailSettingsSection />}
-              {active === 'research' && <ResearchSettings />}
-              {active === 'property-data' && <PropertyDataSettings />}
+              {active === 'research' && <FoldingCards placeholder="Find a deal research setting"><ResearchSettings /><PropertyDataSettings /></FoldingCards>}
               {active === 'ai' && <FoldingCards><HermesSettings /><AssistantSettingsSection /></FoldingCards>}
               {active === 'calendar' && <><CalendarSettings /><CalendarN8nSyncCard /></>}
               {active === 'enhancements' && session.isOwner && <EnhancementsSettings />}
@@ -219,8 +217,8 @@ function PasskeysCard() {
               {(list.data || []).map((pk) => (
                 <tr key={pk.id}>
                   <td className="font-semibold text-ink">{pk.label}</td>
-                  <td className="text-xs text-muted">{new Date(pk.created_at).toLocaleDateString('en-GB')}</td>
-                  <td className="text-xs text-muted">{pk.last_used_at ? new Date(pk.last_used_at).toLocaleDateString('en-GB') : 'Never'}</td>
+                  <td className="text-xs text-muted">{dayMonth(pk.created_at)}</td>
+                  <td className="text-xs text-muted">{pk.last_used_at ? dayMonth(pk.last_used_at) : 'Never'}</td>
                   <td className="text-right">
                     <Button size="sm" variant="danger" disabled={busy === pk.id} onClick={() => remove(pk.id, pk.label)}>Remove</Button>
                   </td>
