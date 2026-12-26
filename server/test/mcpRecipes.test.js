@@ -146,7 +146,7 @@ describe('recipes with emails, texts and calls', () => {
   it('describes every step it accepts, and no others', async () => {
     expect(Object.keys(STEP_HELP).sort()).toEqual(Object.keys(STEPS).sort());
     // Steps that change the owner's records stay the owner's: an agent has its own edit access for that.
-    const ownersOnly = ['task.add', 'record.update', 'file.save', 'recipe.start'];
+    const ownersOnly = ['task.add', 'record.update', 'record.create', 'record.associate', 'webhook.send', 'file.save', 'recipe.start'];
     expect([...Object.keys(STEPS), ...ownersOnly].sort()).toEqual(Object.keys(STEP_TYPES).sort());
     for (const t of Object.keys(STEPS)) expect(Object.keys(STEP_HELP[t].settings).sort(), t).toEqual(Object.keys(STEPS[t]).sort());
     const names = async (a) => (await a.use('recipe_options')).steps.map((s) => s.type);
