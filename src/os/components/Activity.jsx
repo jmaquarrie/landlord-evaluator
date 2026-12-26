@@ -2,7 +2,8 @@ import {lazy,Suspense,useEffect,useState} from 'react';
 import LinkedText from './LinkedText.jsx';
 import { Button, Modal, TextButton, TextBox } from '../../components/ui.jsx';
 import {historyType} from '../../lib/activityTypes.js';
-import {enqueueOfflineItem} from '../../lib/offlineQueue.js';
+import {useStore} from '../../state/store.jsx';
+import {captureScope,enqueueOfflineItem} from '../../lib/offlineQueue.js';
 import {api,useLoad} from '../api.js';
 import {ErrorNotice,Loading} from '../components.jsx';
 import {useSession} from '../session.jsx';
@@ -34,6 +35,7 @@ function ActivityEntry({entry:e,openCall}) {
 
 /** `short` shows that many and links to `all`, the full list, in place of loading more here. */
 export function ActivityList({type,id,short,all}) {
+  const scope=captureScope(useSession(),useStore().server);
   const [text,setText]=useState('');
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState(null);
@@ -53,7 +55,9 @@ export function ActivityList({type,id,short,all}) {
       setText('');await history.reload();
     } catch(e) {
       if (e?.status===0 || (typeof navigator!=='undefined' && navigator.onLine===false)) {
-        await enqueueOfflineItem({method:'POST',path:'/api/agent/activity/note',body:{type,id,text:noteText},label:'Activity note'});
+        if (!scope) return setError(e);
+        try { await enqueueOfflineItem({scope,method:'POST',path:'/api/agent/activity/note',body:{type,id,text:noteText},label:'Activity note'}); }
+        catch (error) { return setError(error); }
         setText('');
         showToast('Saved offline. Will sync when you reconnect.',{tone:'warning'});
       } else {

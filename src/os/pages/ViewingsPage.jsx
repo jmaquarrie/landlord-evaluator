@@ -5,7 +5,9 @@ import { Button, Card, Chip, Modal, Notice, Segmented, Select, Tag, TextArea, Te
 import { uid } from '../../lib/format.js';
 import { useKept } from '../../lib/remembered.js';
 import { viewingChecklist } from '../../lib/viewing.js';
-import { api, loadAll, useLoad } from '../api.js';
+import { captureScope, pendingViewing, saveInspection } from '../../lib/offlineQueue.js';
+import { showToast } from '../toast.js';
+import { api, loadAll, useLoad, request } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 import CalendarDays, { entryStyle } from '../components/CalendarDays.jsx';
 import CalendarSync from '../components/CalendarSync.jsx';
@@ -372,8 +374,10 @@ function ScheduleModal({ initialType, emailId, fromCall, dateIso, startTime, ent
 }
 
 function ViewingDetailModal({ viewing, entities, contacts, companies, projects, outboundEnabled, onClose, onUpdated, onDeleted }) {
-  const { deals, settings, updateDeal } = useStore();
+  const { deals, settings, updateDeal, server } = useStore();
   const session = useSession();
+  const scope = captureScope(session, server);
+  const path = `/api/viewings/${viewing.id}`;
   const list = viewingChecklist(settings);
   const linkedDeal = deals.find((d) => d.id === viewing.deal_id);
   const isEvent = viewing.event_type === 'event';
@@ -395,6 +399,17 @@ function ViewingDetailModal({ viewing, entities, contacts, companies, projects, 
   const [companyId, setCompanyId] = useState(viewing.company_id || '');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
+
+  const edited = useRef(false);
+  useEffect(() => {
+    let active = true;
+    pendingViewing(scope, path).then(draft => {
+      if (!active || edited.current) return;
+      if (draft.checklist) setAnswers(draft.checklist.answers);
+      if (draft.notes != null) setNotes(draft.notes);
+    }).catch(e => { if (active) setError(e); });
+    return () => { active = false; };
+  }, [scope, path]);
 
   // Follow-up tasks state
   const [taskName, setTaskName] = useState('');
@@ -420,7 +435,12 @@ function ViewingDetailModal({ viewing, entities, contacts, companies, projects, 
     setSaving(true);
     setError(null);
     try {
-      const updated = await api.patch(`/api/viewings/${viewing.id}`, patch);
+      const send = () => request('PATCH', path, patch, {cfg: server});
+      const updated = !isEvent && patch.checklist ? await saveInspection(scope, path, patch, send) : await send();
+      if (!updated) {
+        showToast('Viewing saved on this device for sync.', { tone: 'warning' });
+        return;
+      }
       if (viewing.deal_id && deal) {
         updateDeal(viewing.deal_id, {
           viewing: {
@@ -443,6 +463,7 @@ function ViewingDetailModal({ viewing, entities, contacts, companies, projects, 
   };
 
   const setAnswer = (key, patch) => {
+    edited.current = true;
     const next = { ...answers, [key]: { ...(answers[key] || {}), ...patch } };
     setAnswers(next);
     if (patch.value !== undefined || patch.size !== undefined || patch.cost !== undefined || patch.budgetMode !== undefined || patch.allowance !== undefined) {
@@ -619,7 +640,7 @@ function ViewingDetailModal({ viewing, entities, contacts, companies, projects, 
             label={isEvent ? 'Event notes' : 'Viewing notes'}
             rows={3}
             value={notes}
-            onChange={setNotes}
+            onChange={value => { edited.current = true; setNotes(value); }}
             placeholder="First impressions, agenda, agent contact..."
           />
           <div className="flex items-center justify-between">
@@ -762,6 +783,11 @@ function CalendarView({ initialId = null }) {
     ]);
     return { viewings, contacts, companies, projects, properties, settings, tasks, entities };
   }, 'calendar-page');
+  useEffect(() => {
+    const reload = () => data.reload();
+    window.addEventListener('nectar:offline-synced', reload);
+    return () => window.removeEventListener('nectar:offline-synced', reload);
+  }, [data.reload]);
 
   const viewings = useMemo(() => calendarRows(data.data?.viewings, data.data?.tasks, data.data?.projects, data.data?.properties)
     .filter(row => !hidden[row.category]), [data.data, hidden]);

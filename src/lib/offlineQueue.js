@@ -45,11 +45,7 @@ function readFallback() {
 }
 
 function writeFallback(items) {
-  try {
-    localStorage.setItem(FALLBACK_KEY, JSON.stringify(items));
-  } catch {
-    // Storage quota full or unavailable.
-  }
+  localStorage.setItem(FALLBACK_KEY, JSON.stringify(items));
 }
 
 function newQueueId() {
@@ -88,39 +84,43 @@ async function idbDelete(id) {
   });
 }
 
-export async function listOfflineItems() {
+export async function listOfflineItems(scope) {
   let items;
   if (hasIndexedDB()) {
     try {
-      items = await idbAll();
+      items = [...await idbAll(), ...readFallback()];
     } catch {
       items = readFallback();
     }
   } else {
     items = readFallback();
   }
-  return [...items].sort((a, b) => String(a.createdAt || '').localeCompare(String(b.createdAt || '')));
+  return items.filter(x => x.scope ? x.scope === scope : !scope).sort((a, b) => String(a.createdAt || '').localeCompare(String(b.createdAt || '')));
 }
 
 export async function enqueueOfflineItem(item) {
   const entry = {
     id: item.id || newQueueId(),
+    scope: item.scope,
+    file: item.file,
     method: item.method || 'POST',
     path: item.path,
     body: item.body,
     label: item.label || 'Offline item',
     createdAt: item.createdAt || new Date().toISOString(),
   };
-  if (hasIndexedDB()) {
+  if (hasIndexedDB() && !readFallback().some(x => x.id === entry.id)) {
     try {
       await idbPut(entry);
       notify();
       return entry;
-    } catch {
+    } catch (error) {
+      if (item.file || item.id) throw error;
       // Fall through to localStorage.
     }
   }
-  const items = readFallback();
+  if (item.file) throw new Error("Cannot save this photo offline. Keep the original and retry when connected.");
+  const items = readFallback().filter(x => x.id !== entry.id);
   items.push(entry);
   writeFallback(items);
   notify();
@@ -128,49 +128,88 @@ export async function enqueueOfflineItem(item) {
 }
 
 export async function removeOfflineItem(id) {
-  if (hasIndexedDB()) {
-    try {
-      await idbDelete(id);
-      notify();
-      return;
-    } catch {
-      // Fall through to localStorage.
-    }
-  }
-  writeFallback(readFallback().filter((x) => x.id !== id));
+  const local = readFallback();
+  if (local.some(x => x.id === id)) writeFallback(local.filter(x => x.id !== id));
+  else if (hasIndexedDB()) await idbDelete(id);
   notify();
 }
 
-export async function offlineQueueCount() {
-  const items = await listOfflineItems();
+export async function offlineQueueCount(scope) {
+  const items = await listOfflineItems(scope);
   return items.length;
 }
 
 /**
  * Flush queued items in order using `sendFn(entry)`.
  * Items that fail with a network error (status === 0) or 5xx stay queued;
- * permanent 4xx errors are dropped so they do not block the queue.
+ * Keep account-bound captures for retry, even if permissions or validation failed.
  */
-export async function flushOfflineQueue(sendFn) {
-  const items = await listOfflineItems();
+export async function flushOfflineQueue(sendFn, scope) {
+  const items = await listOfflineItems(scope);
   let sent = 0;
   let failed = 0;
+  const blocked = new Set();
   for (const item of items) {
+    if (blocked.has(item.path)) continue;
     try {
       await sendFn(item);
       await removeOfflineItem(item.id);
       sent += 1;
     } catch (e) {
       const status = e?.status;
-      if (typeof status === 'number' && status >= 400 && status < 500 && status !== 401 && status !== 429) {
+      if (!item.scope && typeof status === 'number' && status >= 400 && status < 500 && status !== 401 && status !== 429) {
         await removeOfflineItem(item.id);
         failed += 1;
       } else {
         failed += 1;
+        if (item.method === 'PATCH') blocked.add(item.path);
         // Stop on network outage or auth error so we preserve order.
         if (status === 0 || status === 401 || status === undefined) break;
       }
     }
   }
-  return { sent, failed, remaining: await offlineQueueCount() };
+  return { sent, failed, remaining: await offlineQueueCount(scope) };
+}
+
+// Serialise replay with fresh checklist saves so a late retry cannot overwrite a newer edit.
+let pending = Promise.resolve();
+export function withQueueLock(work) {
+  if (globalThis.navigator?.locks) return navigator.locks.request('nectar:offline-sync', work);
+  const result = pending.then(work);
+  pending = result.catch(() => {});
+  return result;
+}
+
+export function captureScope(session, server) {
+  const id = session.status === 'ready' && session.me?.user?.id;
+  return id && server.url ? JSON.stringify([server.url, id]) : null;
+}
+
+export function offlineBody(item) {
+  if (!item.file) return item.body;
+  const form = new FormData();
+  form.append('file', item.file, item.file.name);
+  return form;
+}
+
+export async function pendingViewing(scope, path) {
+  if (!scope) return {};
+  const items = await listOfflineItems(scope);
+  return Object.assign({}, ...items.filter(x => x.scope === scope && x.path === path && x.method === 'PATCH').map(x => x.body));
+}
+
+export function saveInspection(scope, path, body, send) {
+  return withQueueLock(async () => {
+    const queued = await pendingViewing(scope, path);
+    if (!queued.checklist) {
+      try { return await send(); }
+      catch (e) { if (e.status !== 0 || !scope) throw e; }
+    }
+    // Each checklist is a full snapshot. Keep only the newest, including any explicitly saved notes.
+    await enqueueOfflineItem({
+      id: JSON.stringify([scope, path]), scope, method: 'PATCH', path,
+      body: { ...queued, ...body }, label: 'Viewing checklist',
+    });
+    return null;
+  });
 }

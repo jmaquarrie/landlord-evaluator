@@ -1,8 +1,11 @@
 // App-wide status banners (offline / queued sync, new release available) and toast stack.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button, IconButton, TextButton, cx } from '../../components/ui.jsx';
-import { flushOfflineQueue, offlineQueueCount } from '../../lib/offlineQueue.js';
-import { api } from '../api.js';
+import { captureScope, offlineBody, withQueueLock, flushOfflineQueue, offlineQueueCount } from '../../lib/offlineQueue.js';
+import { confirmDialog } from '../ConfirmDialog.jsx';
+import { request } from '../api.js';
+import { useSession } from '../session.jsx';
+import { useStore } from '../../state/store.jsx';
 import { showToast } from '../toast.js';
 import { useAppUpdate } from '../useVersion.js';
 
@@ -16,48 +19,73 @@ const TOAST_TONE = {
 export default function AppStatusBar() {
   const { updateAvailable, serverVersion } = useAppUpdate();
   const [online, setOnline] = useState(() => (typeof navigator === 'undefined' ? true : navigator.onLine !== false));
+  const [legacy, setLegacy] = useState(0);
   const [queued, setQueued] = useState(0);
   const [syncing, setSyncing] = useState(false);
   const [toasts, setToasts] = useState([]);
   const timers = useRef(new Map());
 
+  const store = useStore();
+  const account = captureScope(useSession(), store.server);
+  const scope = store.server.status === 'loading' ? null : account;
+  const current = useRef();
+  current.current = { scope, store };
+  const running = useRef(false);
   const refreshQueue = useCallback(() => {
-    offlineQueueCount().then(setQueued).catch(() => {});
-  }, []);
+    if (scope) offlineQueueCount(scope).then(setQueued).catch(() => {});
+  }, [scope]);
 
-  const syncNow = useCallback(async () => {
-    if (syncing) return;
+  const syncNow = useCallback(async (legacyOnly = false) => {
+    if (!scope || running.current || current.current.scope !== scope) return;
+    running.current = true;
     setSyncing(true);
     try {
-      const res = await flushOfflineQueue((item) => {
-        const method = String(item.method || 'POST').toUpperCase();
-        if (method === 'PATCH') return api.patch(item.path, item.body);
-        if (method === 'PUT') return api.put(item.path, item.body);
-        if (method === 'DELETE') return api.del(item.path);
-        return api.post(item.path, item.body);
-      });
-      setQueued(res.remaining);
+      const res = await withQueueLock(() => flushOfflineQueue(async item => {
+        if (scope !== current.current.scope) throw new Error('Account changed');
+        const saved = await request(item.method, item.path, offlineBody(item), {cfg: current.current.store.server});
+        if (saved?.deal_id && item.body?.checklist && scope === current.current.scope) {
+          const { deals, updateDeal } = current.current.store;
+          const deal = deals.find(d => d.id === saved.deal_id);
+          if (deal) updateDeal(deal.id, { viewing: {
+            ...deal.viewing, answers: item.body.checklist.answers,
+            notes: saved.notes ?? deal.viewing?.notes,
+            on: saved.scheduled_for?.slice(0, 10) || deal.viewing?.on,
+          } });
+        }
+      }, legacyOnly ? undefined : scope));
+      if (scope !== current.current.scope) return;
+      if (legacyOnly) setLegacy(res.remaining);
+      else setQueued(res.remaining);
       if (res.sent > 0) {
         showToast(res.sent === 1 ? 'Synced 1 offline item' : `Synced ${res.sent} offline items`, { tone: 'success' });
         window.dispatchEvent(new Event('nectar:offline-synced'));
       } else if (res.failed > 0) {
         showToast('Some offline items could not sync yet.', { tone: 'warning' });
       }
+    } catch {
+      showToast('Could not access offline storage.', { tone: 'warning' });
     } finally {
+      running.current = false;
       setSyncing(false);
     }
-  }, [syncing]);
+  }, [scope]);
 
   useEffect(() => {
-    refreshQueue();
-    const onOffline = () => setOnline(false);
-    const onOnline = () => {
+    if (!scope) { setQueued(0); return; }
+    offlineQueueCount().then(setLegacy).catch(() => {});
+    let disconnected = navigator.onLine === false;
+    const onOffline = () => { disconnected = true; setOnline(false); };
+    const onOnline = (event) => {
+      if (!disconnected && event?.type === 'nectar:network-online') return;
+      disconnected = false;
       setOnline(true);
-      offlineQueueCount().then((n) => {
+      offlineQueueCount(scope).then((n) => {
         setQueued(n);
         if (n > 0) syncNow();
       }).catch(() => {});
     };
+    if (disconnected) refreshQueue();
+    else onOnline();
     const onQueue = () => refreshQueue();
     window.addEventListener('offline', onOffline);
     window.addEventListener('online', onOnline);
@@ -71,7 +99,7 @@ export default function AppStatusBar() {
       window.removeEventListener('nectar:network-online', onOnline);
       window.removeEventListener('nectar:offline-queue', onQueue);
     };
-  }, [refreshQueue, syncNow]);
+  }, [refreshQueue, syncNow, scope]);
 
   const dismissToast = useCallback((id) => {
     const t = timers.current.get(id);
@@ -100,6 +128,14 @@ export default function AppStatusBar() {
 
   return (
     <>
+      {scope && legacy > 0 && online && (
+        <div role="status" className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-warn/30 bg-warn-soft p-3 text-xs text-ink">
+          Older offline notes without an account · {legacy}
+          <Button size="sm" disabled={syncing} onClick={async () => {
+            if (await confirmDialog({ title: 'Sync older notes?', message: 'Only continue if the offline notes saved before this update belong to your current account and server.', confirmLabel: 'Sync to this account' })) await syncNow(true);
+          }}>Review sync</Button>
+        </div>
+      )}
       {(!online || queued > 0) && (
         <div role="status" className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-warn/30 bg-warn-soft px-3 py-2 text-xs text-ink">
           <div className="min-w-0 flex-1">
@@ -110,7 +146,7 @@ export default function AppStatusBar() {
               : `${queued} offline ${queued === 1 ? 'item is' : 'items are'} waiting to sync.`}
           </div>
           {online && queued > 0 && (
-            <Button size="sm" variant="secondary" disabled={syncing} onClick={syncNow}>
+            <Button size="sm" variant="secondary" disabled={syncing} onClick={() => syncNow()}>
               {syncing ? 'Syncing…' : 'Sync now'}
             </Button>
           )}
