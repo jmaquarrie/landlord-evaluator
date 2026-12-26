@@ -65,14 +65,18 @@ export default async function emailRoutes(app, { db, readScan = () => {}, listen
   app.post('/api/email/compose', async req=>{
     human(req);
     const actor=actorOf(req);
-    const {contactId:chosen,dealId,mailbox,subject,body,to,emailId}=req.body || {};
+    const {contactId:chosen,dealId,mailbox,subject,body,emailId}=req.body || {};
+    // A blank new email (F-574): the owner typed the address, so it needn't be saved anywhere first.
+    const blank=req.body?.blank===true && !chosen && !dealId && !emailId;
+    const to=blank ? addressesIn(req.body.to)[0] : req.body?.to;
+    if(blank && !to) throw badRequest('Enter a full email address.');
     const settings=await emailSettings(db);
     // A deal's listing contact can be written to without first being added to Contacts (F-507).
     if(dealId) await dealRecipient(db,dealId,to);
-    const known=dealId && !chosen ? (await db.query("SELECT id FROM contacts WHERE lower(email)=lower($1) AND deleted_at IS NULL LIMIT 1",[String(to)])).rows[0] : null;
+    const known=(dealId || blank) && !chosen ? (await db.query("SELECT id FROM contacts WHERE lower(email)=lower($1) AND deleted_at IS NULL LIMIT 1",[String(to)])).rows[0] : null;
     const contactId=chosen || known?.id;
     const c=chosen ? (await db.query('SELECT email FROM contacts WHERE id=$1 AND deleted_at IS NULL',[chosen])).rows[0] : null;
-    if(((chosen || !dealId) && !addressesIn(c?.email || '').includes(to)) || !sendingAddresses(settings).includes(mailbox)) throw badRequest('Check the contact address and sending mailbox.');
+    if((!blank && (chosen || !dealId) && !addressesIn(c?.email || '').includes(to)) || !sendingAddresses(settings).includes(mailbox)) throw badRequest('Check the contact address and sending mailbox.');
     if(!subject?.trim() || !body?.trim() || /[\r\n]/.test(subject)) throw badRequest('Enter a subject and message.');
     // Answering an email keeps the conversation together, but only when it is from the person being written to.
     const answering=emailId ? (await db.query('SELECT id,message_id FROM emails WHERE id=$1 AND lower(from_address)=$2',[String(emailId),to])).rows[0] : null;
@@ -80,7 +84,7 @@ export default async function emailRoutes(app, { db, readScan = () => {}, listen
     const payload={action:'send_email',...(answering && {emailId:answering.id,inReplyTo:answering.message_id}),...(contactId && {contactId}),...(dealId && {dealId}),mailbox,account:mailbox,to:[to],subject,body,via:settings.sendVia};
     return db.transaction(async tx=>{
       const approval=await createApproval(tx,{kind:'email',executor:settings.sendVia || 'hermes',
-        record_type:dealId ? 'deal' : 'contact',record_id:dealId || contactId,title:'Email '+to+' · '+subject,summary:body.slice(0,4000),payload},{actor});
+        record_type:dealId ? 'deal' : contactId ? 'contact' : null,record_id:dealId || contactId || null,title:'Email '+to+' · '+subject,summary:body.slice(0,4000),payload},{actor});
       await decide(tx,approval.id,{decision:'approve',payload},{actor});
       return {id:approval.id,status:'queued'};
     });

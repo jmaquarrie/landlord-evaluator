@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { ENROL_RECORD_BY_KEY, enrolOperator, getFieldValue } from '../../../src/lib/recipeEnrolment.js';
 import { belongs, changes, fieldsFor, withinHours } from '../../../src/lib/dataAutomation.js';
 import { profiles } from './dataProfiles.js';
-import { badRequest } from './errors.js';
+import { badRequest, notFound } from './errors.js';
 import { newId } from './ids.js';
 import { setting } from './settings.js';
 import { audit } from './audit.js';
@@ -229,11 +229,11 @@ export async function runPlaybook(db, ruleId, recordId, access, snapshot = null)
 }
 
 // A row lock makes membership and run creation atomic even with concurrent schedulers.
-export async function refreshLists(db, now = new Date()) {
+export async function refreshLists(db, now = new Date(), { force = false } = {}) {
   const due = (
     await db.query(
-      "SELECT id FROM data_rules WHERE kind='list' AND (checked_at IS NULL OR checked_at <= $1::timestamptz - interval '1 minute')",
-      [now],
+      "SELECT id FROM data_rules WHERE kind='list' AND ($2 OR checked_at IS NULL OR checked_at <= $1::timestamptz - interval '1 minute')",
+      [now, force],
     )
   ).rows;
   if (!due.length || (await setting(db, 'recipe_kill_switch'))?.enabled) return 0;
@@ -245,8 +245,8 @@ export async function refreshLists(db, now = new Date()) {
       started += await db.transaction(async (tx) => {
         const rule = (
           await tx.query(
-            "SELECT * FROM data_rules WHERE id=$1 AND (checked_at IS NULL OR checked_at <= $2::timestamptz - interval '1 minute') FOR UPDATE SKIP LOCKED",
-            [id, now],
+            "SELECT * FROM data_rules WHERE id=$1 AND ($3 OR checked_at IS NULL OR checked_at <= $2::timestamptz - interval '1 minute') FOR UPDATE SKIP LOCKED",
+            [id, now, force],
           )
         ).rows[0];
         if (!rule) return 0;
@@ -290,6 +290,41 @@ export async function refreshLists(db, now = new Date()) {
     }
   }
   return started;
+}
+
+/** One smart list and everything on it now, with a value for every column it can show (F-568). */
+export async function listRows(db, id) {
+  const rules = await rulesOf(db);
+  const list = rules.find((r) => r.id === id && r.kind === 'list');
+  if (!list) throw notFound('That list was not found.');
+  const type = list.record_type;
+  const custom = (
+    await db.query('SELECT key,label FROM field_definitions WHERE record_type=$1 AND NOT archived ORDER BY position', [type])
+  ).rows;
+  const fields = [...fieldsFor(type, rules), ...custom.map((f) => ({ key: 'custom.' + f.key, label: f.label }))].map(
+    ({ key, label }) => ({ key, label: label.replace(/ ID$/, '') }),
+  );
+  const found = [...(await profiles(db, type, rules, calendarDay(new Date()))).values()].filter((r) => belongs(list.spec, r));
+  // A saved link is an id, so show the name of what it points to.
+  const linked = {};
+  for (const [key, table, name] of [['entity_id', 'entities', 'name'], ['property_id', 'properties', 'name'], ['deal_id', 'deals', "data->>'address'"]])
+    if (fields.some((f) => f.key === key))
+      linked[key] = new Map((await db.query(`SELECT id,${name} AS name FROM ${table}`)).rows.map((r) => [r.id, r.name]));
+  const rows = found
+    .map((r) => ({
+      id: r.id,
+      name: r.label,
+      ...(type === 'task' && { project_id: r.project_id }),
+      ...(['tenancy', 'compliance'].includes(type) && { property_id: r.property_id }),
+      values: Object.fromEntries(
+        fields.map(({ key }) => {
+          const value = getFieldValue(r, key) ?? null;
+          return [key, linked[key] ? linked[key].get(value) || null : value];
+        }),
+      ),
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name, 'en-GB'));
+  return { list, fields, rows };
 }
 
 export async function guardStep(db, run, step, now) {

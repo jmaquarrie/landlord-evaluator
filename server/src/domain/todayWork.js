@@ -103,7 +103,7 @@ export async function todaySummary(db, access, { entity_id: entityId = null, pro
     work,
     emails: emails.map(({ id, subject, from_name, from_address, attention_reason, attention_level }) => ({ id, subject, from_name, from_address, attention_reason, attention_level })),
     runs: runs.map(({ id, status, recipe_name, property_name, ai_review }) => ({ id, status, recipe_name, property_name, summary: ai_review?.summary || ai_review?.recommendation || null })),
-    notices: notices.map(({ id, run_id, title, message }) => ({ id, run_id, title, message })),
+    notices: notices.map(({ id, run_id, title, message, record_type, record_id }) => ({ id, run_id, title, message, call_id: record_type === 'call' ? record_id : null })),
     waiting,
     recent,
   };

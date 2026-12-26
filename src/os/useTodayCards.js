@@ -37,6 +37,7 @@ export function useTodayCards() {
     remove: (id) => change({ removed: withId(now().removed, id) }),
     show: (id) => change({ removed: without(now().removed, id) }),
     setOrder: (order) => change({ order }),
+    setFigures: (figures) => change({ figures }),
     addReport: (id) => change({ reports: withId(now().reports, id), order: without(now().order, id) }),
     addBox: (id) => change({ boxes: withId(now().boxes, id) }),
     dropBox: (id) => change({ boxes: without(now().boxes, id), folded: without(now().folded, id) }),

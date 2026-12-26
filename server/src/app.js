@@ -41,6 +41,7 @@ import areaRoutes from './routes/area.js';
 import storageRoutes from './routes/storage.js';
 import { createStorage } from './domain/storage.js';
 import importRoutes from './routes/imports.js';
+import directCallRoutes from './routes/directCalls.js';
 import recipeRoutes from './routes/recipes.js';
 import notificationRoutes from './routes/notifications.js';
 import serverWatchRoutes from './routes/serverWatch.js';
@@ -235,8 +236,10 @@ export async function buildApp({ db, attachmentsDir, apiToken, staticDir, maxUpl
   await app.register(hermesRoutes, { db, storage, ...(fetchImpl ? { fetchImpl } : {}), ...(agent.env ? { env: agent.env } : {}) });
   await app.register(agentRoutes, { db, runEngagement, attachmentsDir, storage, fetchImpl, ...(freeagent !== undefined ? { freeagent } : {}), ...(statementAi !== undefined ? { statementAi } : {}), ...agent });
   await app.register(freeagentRoutes, { db, fetchImpl, ...(freeagent !== undefined ? { cfg: freeagent } : {}) });
+  await app.register(directCallRoutes, { db, attachmentsDir, env: agent.env || process.env, ...(fetchImpl ? { fetchImpl } : {}) });
   await app.register(recipeRoutes, {
     db,
+    attachmentsDir,
     env: agent.env || process.env,
     fetchImpl,
     askAi: agent.askAi !== undefined ? agent.askAi : askAiConfig(),

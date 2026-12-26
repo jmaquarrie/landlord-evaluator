@@ -691,7 +691,7 @@ create_record {type,fields,email_id?,allow_duplicate?}. One for each record. Giv
 update_record {type,id,fields}: only the fields to change.
 add_note {type,id,text}.
 draft_email {contact_id or company_id,to?,subject,body}, or {reply_to_email_id,body}, or {draft_id,subject?,body?} to change a draft from this chat. Plain text, UK English, signed off as the owner would. No placeholders.
-request_call {contact_id,brief,property_id?}: sets up one phone call by the AI caller to a saved contact. The brief is what to say, what to ask and what to find out, with the facts needed. The owner presses Call now to ring them.
+request_call {contact_id,brief,property_id?}: sets up one phone call by the AI caller to a saved contact. The brief is what to say, what to ask and what to find out, with the facts needed. The owner presses Call now to ring them. What came of the call shows on their Today page by itself: never draft them an email about it.
 save_recipe {id?,name,description,trigger?,inputs?,steps?,record_type?,record_id?}.
 report_fields {object_type?} then save_report {id?,name,description,object_type,config}.
 

@@ -71,10 +71,11 @@ export const SECTION_BARS = [
     title: 'Work',
     tabs: [
       page('projects', 'Projects & tasks', '#/tasks', ['tasks']),
-      page('maintenance', 'Maintenance', '#/maintenance', ['maintenance']),
+      page('tenant-projects', 'Tenant projects', '#/tenant-projects', ['tenant-projects']),
+      page('maintenance', 'Maintenance projects', '#/maintenance', ['maintenance']),
     ],
     extras: [
-      { label: 'Project templates', href: '#/settings/templates', ownerOnly: true, sections: ['tasks', 'maintenance'] },
+      { label: 'Project templates', href: '#/settings/templates', ownerOnly: true, sections: ['tasks', 'tenant-projects', 'maintenance'] },
     ],
   },
   {
@@ -91,6 +92,7 @@ export const SECTION_BARS = [
     title: 'Contacts',
     tabs: [
       page('contacts', 'Contacts', '#/contacts', ['contacts']),
+      page('lists', 'Smart lists', '#/lists', ['lists']),
       page('companies', 'Companies', '#/companies', ['companies']),
       page('owners', 'Owners', '#/owners', ['owners', 'portfolio'], { when: (id) => !id || OWNER_IDS.includes(id) }),
     ],
@@ -107,7 +109,7 @@ export const SECTION_BARS = [
       ] },
       page('recipes', 'Recipe Marketplace', '#/recipes/marketplace', ['recipes'], {when:id=>id==='marketplace'}),
       page('recipes', 'Data automation', '#/recipes/data', ['recipes'], {when:id=>id==='data'}),
-      page('workflows', 'Workflows', '#/workflows', ['workflows']),
+      page('workflows', 'n8n', '#/workflows', ['workflows']),
       page('workshop', 'Agents', '#/workshop', ['workshop']),
     ],
     extras: [

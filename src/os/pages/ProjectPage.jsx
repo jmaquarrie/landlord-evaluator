@@ -2,6 +2,7 @@ import { BlockedBy, offerMove } from '../components/TaskChain.jsx';
 import SourceEmails from '../components/SourceEmails.jsx';
 import EventLink from '../components/EventLink.jsx';
 import RecordRecipe from '../components/RecordRecipe.jsx';
+import { chooseOneShot } from '../components/OneShotChooser.jsx';
 import { useStore } from '../../state/store.jsx';
 import { hashQuery, navigate } from '../../router.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -503,7 +504,7 @@ function Project({ id }) {
           people={people}
           canWrite={canWrite}
           isOwner={session.isOwner}
-          onOneShot={editingTask.id ? () => navigate('/recipes/new?once=task&target=' + encodeURIComponent(editingTask.id)) : null}
+          onOneShot={editingTask.id ? () => chooseOneShot({ type: 'task', id: editingTask.id, name: editingTask.name }) : null}
           onClose={() => setEditingTask(null)}
           onSave={async (patch) => {
             if (Object.keys(patch).length) await saveTask(editingTask, patch);

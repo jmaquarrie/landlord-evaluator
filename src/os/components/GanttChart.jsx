@@ -572,8 +572,11 @@ export default function GanttChart({
     };
   }, [connectActive, allTasks, taskById, projectById, canWriteProject, onUpdateTask, showToast]);
 
+  // A finger on a bar scrolls the chart or opens the task. Only the dotted handle moves things on a phone (F-554).
+  const byFinger = useRef(false);
   const startBarGesture = (e, task, project, type) => {
-    if (e.button !== 0) return;
+    byFinger.current = e.pointerType === 'touch';
+    if (e.button !== 0 || byFinger.current) return;
     e.stopPropagation();
     const writable = canWriteProject(project);
     if (!writable) {
@@ -591,7 +594,7 @@ export default function GanttChart({
   };
 
   const startDependencyDrag = (e, task, project, sourceEnd, bar) => {
-    if (e.button !== 0) return;
+    if (e.button !== 0 || e.pointerType === 'touch') return;
     e.stopPropagation();
     e.preventDefault();
     if (!canWriteProject(project)) {
@@ -1310,6 +1313,7 @@ export default function GanttChart({
                       )}
                       title={`${effTask.name} (${formatShortRange(bar.span.start, bar.span.end)} · ${bar.span.durationDays}d)${isCritical ? ' · Critical path' : ''}`}
                       onPointerDown={(e) => startBarGesture(e, row.task, project, 'move')}
+                      onClick={(e) => { if (byFinger.current) { e.stopPropagation(); onTaskClick?.(row.task); } }}
                     >
                       {/* Left resize handle */}
                       {writable && (

@@ -5,8 +5,9 @@ import { Button, Card, Notice, Tag, cx, Segmented, Stat, DataTable, Input, Corne
 import { api, openFile, useLoad } from '../api.js';
 import { useSession } from '../session.jsx';
 import { EntityDot, ErrorNotice, Loading, Table, TableHeader } from '../components.jsx';
-import { todayIso } from '../format.js';
+import { fullDate, todayIso } from '../format.js';
 import { shortDate } from '../../lib/format.js';
+import ExportPdf from '../components/ExportPdf.jsx';
 import { FreeAgentPnl } from './Invoices.jsx';
 
 const gbp = (n) => (n == null ? '—' : `${n < 0 ? '−' : ''}£${Math.abs(Number(n)).toLocaleString('en-GB', { maximumFractionDigits: 0 })}`);
@@ -23,7 +24,7 @@ export function ProfitAndLoss({ filter,period }) {
   const csv = () => openFile(`/api/reports/pnl.csv?${new URLSearchParams(Object.entries(query).filter(([, v]) => v))}`).catch(setError);
 
   return (
-    <CornerBar actions={<Button size="sm" onClick={csv}>Download CSV</Button>}
+    <CornerBar actions={<><Button size="sm" onClick={csv}>Download CSV</Button><ExportPdf title="Profit and loss" about={period.label} disabled={!pnl.data} /></>}
       bar={<Segmented label="Profit breakdown" value={split} onChange={setSplit}
         options={[{value:'month',label:'Monthly'},{value:'quarter',label:'Quarterly'}]}/>}>
       <ErrorNotice error={error} />
@@ -152,7 +153,7 @@ export function NetWorth({ filter }) {
   const unvalued = r.entities.flatMap((e) => e.unvalued);
   const missingCash = r.entities.filter(e => !e.cashKnown).map(e => e.name);
   return (
-    <CornerBar bar={<label className="flex items-center gap-2 text-sm text-muted">As at
+    <CornerBar actions={<ExportPdf title="Net worth" about={`As at ${fullDate(at)}`} />} bar={<label className="flex items-center gap-2 text-sm text-muted">As at
       <Input type="date" value={at} onChange={(e) => e.target.value && setAt(e.target.value)} />
     </label>}>
       <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">

@@ -3,6 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { CardCorner, IconButton, cx } from '../../components/ui.jsx';
 import { moveCard } from '../../lib/todayCards.js';
+import { afterHold } from '../../lib/holdToDrag.js';
 import { EdgeControls } from './OnToday.jsx';
 import ReportEdit from './ReportEdit.jsx';
 
@@ -44,8 +45,13 @@ export default function TodayGrid({ cards, order, onOrder, onHide, onRemove, chi
     if (event.button) return;
     event.preventDefault();
     cleanup.current?.();
+    cleanup.current = null;
+    const giveUp = afterHold(event, (from) => carry(event, id, from));
+    cleanup.current ||= giveUp; // a mouse has already begun, and has its own
+  };
+
+  const carry = (event, id, from) => {
     const rect = boxes.current.get(id).getBoundingClientRect();
-    const from = { x: event.clientX, y: event.clientY };
     let at = from;
     let now = ids;
     let moved = false;
@@ -101,6 +107,7 @@ export default function TodayGrid({ cards, order, onOrder, onHide, onRemove, chi
       cancelAnimationFrame(frame);
       cleanup.current = null;
     };
+    if (event.pointerType === 'touch') { moved = true; update(); } // lift it, so you can see it has been picked up
   };
 
   const nudge = (event, card) => {

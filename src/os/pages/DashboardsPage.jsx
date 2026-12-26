@@ -3,7 +3,7 @@ import {closedByDefault} from '../../lib/dealRetention.js';
 // user-created Custom Dashboards housing saved custom reports.
 import { Fragment, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { Button, Card, Notice, Select, Tabs, Tag, cx, TextButton, IconButton, DataTable, Input, Caret } from '../../components/ui.jsx';
+import { Button, Card, Notice, Select, Tabs, Tag, cx, TextButton, IconButton, DataTable, Input, Caret, Heading } from '../../components/ui.jsx';
 import { dealStages } from '../../lib/defaults.js';
 import { useStore } from '../../state/store.jsx';
 import { api, useLoad } from '../api.js';
@@ -11,10 +11,12 @@ import { confirmDialog } from '../ConfirmDialog.jsx';
 import { entityFilter, useSession } from '../session.jsx';
 import { ActionsMenu, ErrorNotice, Loading, PageHeader, RequireServer, TableHeader } from '../components.jsx';
 import { COSTS, CategoryList, INCOME, KpiTile, MonthsChart, PropertyTable, SyncBar, gbp, taxYears, useBooks } from './Books.jsx';
-import { useFinancePeriod } from '../components/FinancePeriod.jsx';
+import { DefaultDates, DefaultDatesModal, useFinancePeriod } from '../components/FinancePeriod.jsx';
 import ReportChart from '../components/ReportChart.jsx';
 import OnToday from '../components/OnToday.jsx';
 import { useReportFilter } from '../components/ReportEdit.jsx';
+import { DEFAULT_DATES, defaultPeriod } from '../../lib/financePeriods.js';
+import { todayIso } from '../format.js';
 import { AddReportsToDashboardModal, DashboardFormModal } from '../components/CustomDashboardModals.jsx';
 import { navigate } from '../../router.js';
 import { CHART, SERIES, TOOLTIP } from '../../lib/chartColours.js';
@@ -253,7 +255,7 @@ function DashboardSwitcherBar({ customDashboards, activeMode, activeCustomId, is
       <div className="min-w-0 flex-1">
         <Tabs tabs={tabs} label="Dashboards" active={activeMode === 'custom' ? activeCustomId : activeMode} onChange={(id) => navigate(`/dashboards/${encodeURIComponent(id)}`)} />
       </div>
-      {isOwner && <Button size="sm" variant="primary" onClick={onNewDashboard}>New dashboard</Button>}
+      {isOwner && <Button size="sm" variant={activeMode === 'custom' ? 'secondary' : 'primary'} onClick={onNewDashboard}>New dashboard</Button>}
     </div>
   );
 }
@@ -279,7 +281,7 @@ function FinanceDashboardView() {
   const session = useSession();
   const filter = entityFilter(session);
   const key = JSON.stringify(filter);
-  const { period, picker } = useFinancePeriod();
+  const { period, picker, useDefault: openDefault } = useFinancePeriod();
   const [customising, setCustomising] = useState(false);
   const allSettings = useLoad(() => api.get('/api/config/settings').catch(() => ({})), 'dash-cfg');
   const dashCfg = allSettings.data?.dashboards || {};
@@ -309,7 +311,9 @@ function FinanceDashboardView() {
         </>}
       />
       {customising && (
-        <Card title="Show on this dashboard" className="mb-3">
+        <Card title="Customise" className="mb-3">
+          <DefaultDates className="mb-3 max-w-xs" onSaved={openDefault} />
+          <Heading size="label">Show on this dashboard</Heading>
           <div className="flex flex-wrap gap-x-5 gap-y-2">
             {WIDGETS.map((w) => (
               <label key={w.id} className="inline-flex items-center gap-2 text-sm">
@@ -511,7 +515,11 @@ function CustomDashboardView({ dashboardId, onListChanged, onOpenCreate }) {
     () => api.get(`/api/report-builder/dashboards/${encodeURIComponent(dashboardId)}`),
     `custom-dash-${dashboardId}`,
   );
-  const [datePreset, setDatePreset] = useState('');
+  const savedDates = DEFAULT_DATES.find((d) => d.value === session.preferences?.reportDates) || null;
+  const [picked, setDatePreset] = useState(null); // null: the saved default, or else each report's own dates
+  const datePreset = picked ?? (savedDates ? 'mine' : '');
+  const mine = savedDates && defaultPeriod(savedDates.value, todayIso());
+  const [datesOpen, setDatesOpen] = useState(false);
   const [editingLayout, setEditingLayout] = useState(false);
   const [inlineRenaming, setInlineRenaming] = useState(false);
   const [renameDraft, setRenameDraft] = useState('');
@@ -700,17 +708,14 @@ function CustomDashboardView({ dashboardId, onListChanged, onOpenCreate }) {
                 value={datePreset}
                 onChange={setDatePreset}
                 aria-label="Dashboard date range override"
-                options={DATE_OVERRIDE_OPTIONS}
+                options={[...(savedDates ? [{ value: 'mine', label: `Default: ${savedDates.label}` }] : []), ...DATE_OVERRIDE_OPTIONS]}
               />
             </div>
-            <Button size="sm" onClick={() => setRefreshNonce((n) => n + 1)} disabled={busy}>
-              Refresh
-            </Button>
+            <Button onClick={() => setRefreshNonce((n) => n + 1)} disabled={busy}>Refresh</Button>
             {session.isOwner && (
               <>
                 {reports.length > 0 && (
                   <Button
-                    size="sm"
                     aria-pressed={editingLayout} onClick={() => setEditingLayout((v) => !v)}
                   >
                     {editingLayout ? 'Done' : 'Edit layout'}
@@ -720,6 +725,7 @@ function CustomDashboardView({ dashboardId, onListChanged, onOpenCreate }) {
                   label="Dashboard actions"
                   items={[
                     { label: 'Edit details', onClick: () => setEditModalOpen(true) },
+                    { label: 'Default dates', onClick: () => setDatesOpen(true) },
                     { label: 'Duplicate dashboard', onClick: duplicateDashboard },
                     { label: dashboard.is_default ? 'Unset default' : 'Set as default', onClick: toggleDefault },
                     { label: 'New report', onClick: () => navigate(`/reports/new?dashboard=${encodeURIComponent(dashboard.id)}`) },
@@ -728,7 +734,7 @@ function CustomDashboardView({ dashboardId, onListChanged, onOpenCreate }) {
                     { label: 'Delete dashboard', danger: true, onClick: deleteDashboard },
                   ]}
                 />
-                <Button size="sm" variant="primary" onClick={() => setAddReportsOpen(true)} disabled={busy}>
+                <Button variant="primary" onClick={() => setAddReportsOpen(true)} disabled={busy}>
                   Add report
                 </Button>
               </>
@@ -770,7 +776,7 @@ function CustomDashboardView({ dashboardId, onListChanged, onOpenCreate }) {
             <CustomDashboardTile
               key={rep.id}
               report={rep}
-              datePreset={datePreset}
+              dates={datePreset === 'mine' ? { preset: 'custom', from: mine.from, to: mine.to } : datePreset ? { preset: datePreset } : null}
               refreshNonce={refreshNonce}
               editingLayout={editingLayout}
               isOwner={session.isOwner}
@@ -786,6 +792,7 @@ function CustomDashboardView({ dashboardId, onListChanged, onOpenCreate }) {
         </div>
       )}
 
+      {datesOpen && <DefaultDatesModal onClose={() => setDatesOpen(false)} onSaved={() => setDatePreset(null)} />}
       <DashboardFormModal
         open={editModalOpen}
         dashboard={dashboard}
@@ -804,7 +811,7 @@ function CustomDashboardView({ dashboardId, onListChanged, onOpenCreate }) {
 
 function CustomDashboardTile({
   report,
-  datePreset,
+  dates,
   refreshNonce,
   editingLayout,
   isOwner,
@@ -822,9 +829,9 @@ function CustomDashboardTile({
   const runLoad = useLoad(
     () => api.post(`/api/report-builder/reports/${encodeURIComponent(report.id)}/run`, {
       entity_id: entityId,
-      ...(datePreset ? { dateRangeOverride: { preset: datePreset } } : {}),
+      ...(dates ? { dateRangeOverride: dates } : {}),
     }),
-    `cd-rep-${report.id}-${entityId || 'all'}-${datePreset || 'default'}-${refreshNonce}`,
+    `cd-rep-${report.id}-${entityId || 'all'}-${dates ? JSON.stringify(dates) : 'default'}-${refreshNonce}`,
   );
   const result = runLoad.data?.result;
 

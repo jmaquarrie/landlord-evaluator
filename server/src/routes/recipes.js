@@ -10,6 +10,9 @@ import { runAppExecutor } from '../domain/executors.js';
 import { freeagentConfig } from '../domain/freeagent.js';
 import { checkEnrol, enrolRecords, previewEnrolment } from '../domain/recipes/enrol.js';
 import { getRecipeHistory } from '../domain/recipes/history.js';
+import { openDirectRecording, removeDirectRecording, tidyDirectCalls } from '../domain/directCalls.js';
+import { stepsTaken } from '../domain/stepsTaken.js';
+import { recipeSummary } from '../domain/recipes/summary.js';
 import { contactsWithoutAsking } from '../domain/recipes/askFirst.js';
 import { resolveAiForFunction } from '../domain/hermes.js';
 import { planCallNextStep } from '../domain/nextStepAi.js';
@@ -218,7 +221,7 @@ async function saveSetting(db, key, value, actor) {
 
 export default async function recipeRoutes(
   app,
-  { db, env = process.env, fetchImpl = fetch, askAi = null, notify = null, runRecipes = false } = {},
+  { db, attachmentsDir = null, env = process.env, fetchImpl = fetch, askAi = null, notify = null, runRecipes = false } = {},
 ) {
   if (!app.hasContentTypeParser('application/x-www-form-urlencoded')) {
     app.addContentTypeParser('application/x-www-form-urlencoded', { parseAs: 'string' }, (req, body, done) => {
@@ -747,6 +750,13 @@ export default async function recipeRoutes(
     return getRecipe(db, req.params.id);
   });
 
+  // What it does, in plain words, for the top of its page (F-551).
+  app.post('/api/recipes/:id/summary', async (req) => {
+    requireOwner(accessOf(req));
+    const ai = await resolveAiForFunction(db, 'recipes_builder', { fallbackAi: askAi, env }).catch(() => null);
+    return recipeSummary(db, req.params.id, { ai, fetchImpl, actor: actorOf(req) });
+  });
+
   app.get('/api/recipes/:id/history', async (req) => {
     requireOwner(accessOf(req));
     const q = req.query || {};
@@ -1107,11 +1117,17 @@ export default async function recipeRoutes(
     return formatCallRow(await getCall(db, req.params.id));
   });
 
+  // What was done about a call or an email, for its timeline (F-563).
+  app.get('/api/steps-taken/:type/:id', async (req) => {
+    requireOwner(accessOf(req));
+    return stepsTaken(db, req.params.type, req.params.id);
+  });
+
   app.get('/api/calls/:id/recording', async (req, reply) => {
     requireOwner(accessOf(req));
     const call = await getCall(db, req.params.id);
     const { vapiApiKey } = await getProviderSecrets(db, env);
-    const sound = await openRecording(db, call, { apiKey: vapiApiKey, fetchImpl });
+    const sound = await openDirectRecording(call, { dir: attachmentsDir }) || await openRecording(db, call, { apiKey: vapiApiKey, fetchImpl });
     fileHeaders(reply, sound.type, `call-${String(call.id).slice(0, 8)}`);
     reply.header('cache-control', 'private, no-store');
     if (sound.size) reply.header('content-length', sound.size);
@@ -1125,7 +1141,10 @@ export default async function recipeRoutes(
 
   app.delete('/api/calls/:id', async (req) => {
     personOnly(req);
-    return db.transaction((tx) => removeCall(tx, req.params.id, { access: accessOf(req) }));
+    const call = (await db.query('SELECT recording_url FROM call_records WHERE id = $1', [req.params.id])).rows[0];
+    const out = await db.transaction((tx) => removeCall(tx, req.params.id, { access: accessOf(req) }));
+    await removeDirectRecording(call, { dir: attachmentsDir });
+    return out;
   });
 
   app.post('/api/calls/:id/read', async (req) => {
@@ -1934,6 +1953,7 @@ export default async function recipeRoutes(
 
     const runPurge = async () => {
       try {
+        await tidyDirectCalls(db, { dir: attachmentsDir });
         await purgeExpiredRecordings(db);
       } catch (err) {
         app.log?.error?.(err, 'Expired recording purge failed');

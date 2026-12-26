@@ -168,3 +168,9 @@ Settled with the owner in December 2026. Change them only if the owner asks.
 | 162 | Two-step sign-in is a choice for each person, and a passkey doesn't ask for a code | Forcing it could lock the only owner out. A passkey is already tied to a device |
 | 163 | A backup that isn't encrypted is never copied off the server, and Today says so. The nightly backup on the server still runs | A readable copy elsewhere gives everything away, but no backup at all is worse |
 | 164 | The app doesn't encrypt the database or uploaded files itself. Settings › Server says it can't see whether the disk is encrypted | Losing the key would lose every document. Encrypting the server's disk covers both |
+| 165 | Calls the owner makes in the browser go over Telnyx whether recorded or not. The browser makes the recording and the server keeps it | Vapi's assistant leaves a call once it is transferred, and its docs give no way to record two people talking. Nothing is paid to Vapi, but there is no automatic transcript |
+| 166 | The browser gets a short-lived Telnyx sign-in, never the API key. Only a signed-in owner can start a call, and never to someone marked do not call | The key could be used to run up a bill. An automation must still ask before it calls anyone |
+| 167 | The result of an AI call is a notice on Today. It only becomes an email when a recipe step writes one | An email to approve after every call was more work than the call |
+| 168 | The steps on an email's or call's timeline are read from the audit log, runs and links, with no table of their own | A second record of the same facts would drift from the first |
+| 169 | A minimised window keeps its page loaded in the background. Yes or no questions can't be minimised | What you had typed must still be there when you come back |
+| 170 | A PDF report is made in the browser from what is on screen | It always matches the report, filters included, and works without the server |

@@ -161,12 +161,16 @@ Never the browser's own pop-ups ✓. All three are in `src/os/ConfirmDialog.jsx`
   explains a wrong answer without closing. Two or more values need a `Modal`.
 - It went wrong and there is nowhere on the page to say so: `noticeDialog`.
 
+## Windows
+
+- `Modal` has a down arrow beside the ✕ that minimises it to the bottom right, next to Ask. What was typed stays, even on another page. Leave it on; pass `canFold={false}` only when leaving the window would lose something outside it.
+
 ## Tables
 
 `Table` when rows are plain data; `DataTable` when you need your own rows ✓. Lines, padding and the
 header come with it, so cells set only alignment, colour and wrapping. Numbers go right, with `tabular-nums`.
 Use `flush` inside a padded card, `tight` when cells hold fields, `size="sm"` for long lists of figures.
-Both scroll sideways on a phone by themselves.
+Both scroll sideways on a phone by themselves. Split one list under headings with `Table`'s `groups`, not a table for each, so the columns line up.
 
 ## Boxes
 
@@ -236,13 +240,16 @@ Orange. Underlined inside a sentence; on their own, underlined on hover.
   `space-y-3 sm:space-y-4`, `gap-3 sm:gap-4` or `mb-3 sm:mb-4`, and no other pair ✓. Inside a card, gaps are smaller.
 - `Stat` for headline figures (two across on phones).
 - Tabs, chips and stages are one row that scrolls sideways on phones. Tables scroll, cells don't wrap.
-- Loading: `useLoad` keeps the old data on screen. No full-page loader over data already showing.
+- Dragging by a dotted handle on a phone starts after a one second hold (`useDragSort`, `holdToDrag`), so scrolling never moves anything.
+- Loading: `Spinner` or `Loading`, which draw the logo's outline ✓. `useLoad` keeps the old data on screen. No full-page loader over data already showing.
 - New page: first see "Finding your way". Most new things are a section, not a page.
 
 ## Charts
 
 - Money in `CHART.in`, costs `CHART.out`. Other series use `SERIES` in order, all from
   `src/lib/chartColours.js` and checked for colour blindness in light and dark. One hue from light to dark for low to high.
+- In the report builder, say X-axis, Y-axis and Split by. Never "break".
+- A report page has Export PDF in its `CornerBar`, inside an element marked `data-report`.
 - Two or more series need a legend. Every chart has a tooltip. Never two y-axes.
 
 ## Before you finish a screen

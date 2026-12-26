@@ -1,3 +1,4 @@
+import ComposeEmail from '../components/ComposeEmail.jsx';
 import EmailTimeline from '../components/EmailTimeline.jsx';
 import { emailAfter, replyMailbox, targetName } from '../../lib/emailView.js';
 import RecordRecipe from '../components/RecordRecipe.jsx';
@@ -84,6 +85,7 @@ function Email({ id }) {
   const [ticked, setTicked] = useState(() => new Set());
   const anchor = useRef(null);
   const [bulkBusy, setBulkBusy] = useState(false);
+  const [writing, setWriting] = useState(false);
   const [undo, setUndo] = useState(null);
   const [version, setVersion] = useState(0);
   const prefs = useLoad(() => api.get('/api/email/settings'), 'email-prefs');
@@ -289,6 +291,7 @@ function Email({ id }) {
 
   return (
     <>
+      {writing && <ComposeEmail close={() => { setWriting(false); reloadAll(); }} />}
       <div className={selected ? 'hidden lg:block' : ''}>
       <PageHeader title="Email" info="Mail from your properties, tenants, agents and followed senders. Tick emails to archive them or set a reminder; hold shift to tick a run."
         actions={<>
@@ -375,11 +378,11 @@ function Email({ id }) {
       <ErrorNotice error={list.error} onRetry={list.reload} />
       <div className="grid gap-3 sm:gap-4 lg:grid-cols-[minmax(0,360px)_minmax(0,1fr)]">
         <Card padded={false} className={cx('self-start lg:sticky lg:top-14 lg:max-h-[calc(100dvh-4.5rem)] lg:overflow-y-auto', selected && 'hidden lg:block')}>
-          {rows.length > 0 && (
+          {(rows.length > 0 || session.isOwner) && (
             <div className="no-scrollbar sticky top-0 z-10 flex min-h-[42px] flex-nowrap items-center gap-2 overflow-x-auto rounded-t-xl border-b border-line bg-surface px-3 py-1.5">
-              <input type="checkbox" aria-label="Select every email in the list" className="h-4 w-4 accent-brand"
+              {rows.length > 0 && <input type="checkbox" aria-label="Select every email in the list" className="h-4 w-4 accent-brand"
                 checked={picked.length === rows.length} ref={(el) => { if (el) el.indeterminate = picked.length > 0 && picked.length < rows.length; }}
-                onChange={() => setTicked(picked.length === rows.length ? new Set() : new Set(rows.map((e) => e.id)))} />
+                onChange={() => setTicked(picked.length === rows.length ? new Set() : new Set(rows.map((e) => e.id)))} />}
               {picked.length > 0 ? (
                 <>
                   <span className="text-xs font-semibold tabular-nums text-ink">{picked.length}<span className="sr-only"> selected</span></span>
@@ -396,7 +399,10 @@ function Email({ id }) {
                     : { label: 'Archive whole conversations', onClick: () => bulk({ ids: pickedIds, action: 'archive', conversation: true }, 'archived') }]} />
                   <IconButton icon="close" label="Clear selection" className="ml-auto"  onClick={() => setTicked(new Set())} />
                 </>
-              ) : <span className="text-xs text-muted">{rows.length} email{rows.length === 1 ? '' : 's'}</span>}
+              ) : <>
+                <span className="text-xs text-muted">{rows.length} email{rows.length === 1 ? '' : 's'}</span>
+                {session.isOwner && <TextButton className="ml-auto" onClick={() => setWriting(true)}>New</TextButton>}
+              </>}
             </div>
           )}
           {undoBar}

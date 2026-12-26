@@ -9,7 +9,7 @@ import { captureScope, pendingViewing, saveInspection } from '../../lib/offlineQ
 import { showToast } from '../toast.js';
 import { api, loadAll, useLoad, request } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
-import CalendarDays, { entryStyle } from '../components/CalendarDays.jsx';
+import CalendarDays, { entryStyle, KINDS } from '../components/CalendarDays.jsx';
 import CalendarSync from '../components/CalendarSync.jsx';
 import AgentReply from '../components/AgentReply.jsx';
 import ViewingChecklist, { RepairEstimate } from '../components/ViewingChecklist.jsx';
@@ -118,7 +118,7 @@ function ScheduleModal({ initialType, emailId, fromCall, dateIso, startTime, ent
   };
 
   // Opened from an email: what is made links back to it, and its subject is a starting title.
-  const fromEmail = emailId ? `?from_email=${encodeURIComponent(emailId)}` : '';
+  const fromEmail = emailId ? `?from_email=${encodeURIComponent(emailId)}` : fromCall ? `?from_call=${encodeURIComponent(fromCall.id)}` : '';
   useEffect(() => {
     if (!emailId) return;
     api.get(`/api/email/${encodeURIComponent(emailId)}`).then(({ email }) => {
@@ -755,7 +755,7 @@ function CalendarView({ initialId = null }) {
   const [scheduleDate, setScheduleDate] = useState(eventShortcut ? calendarDay(Date.now()) : null);
   useNewLink('event', () => { setEventShortcut(true); setScheduleDate(calendarDay(Date.now())); });
   const [hidden,setHidden] = useState({});
-  const [upcoming, setUpcoming] = useKept('calendar:upcoming', true);
+  const [upcoming, setUpcoming] = useKept('calendar:upcomingOpen', false);
   const [selectedDay,setSelectedDay]=useState(null);
   useEffect(() => {
     if (eventShortcut) history.replaceState(null, '', '#/viewings');
@@ -836,8 +836,8 @@ function CalendarView({ initialId = null }) {
       <ErrorNotice error={data.error} onRetry={data.reload} />
 
       <div className="flex flex-wrap gap-1.5" role="group" aria-label="Show on the calendar">
-        {['Tasks', 'Viewings', 'Synced', 'Manual'].map((key) => (
-          <Chip key={key} active={!hidden[key]} onClick={() => setHidden({ ...hidden, [key]: !hidden[key] })}>{key}</Chip>
+        {Object.entries(KINDS).map(([key, { chip }]) => (
+          <Chip key={key} tone={chip} active={!hidden[key]} onClick={() => setHidden({ ...hidden, [key]: !hidden[key] })}>{key}</Chip>
         ))}
       </div>
       <Card padded={false}>
@@ -909,7 +909,7 @@ function CalendarView({ initialId = null }) {
                             key={v.id}
                             className={cx(
                               'h-1.5 w-1.5 rounded-full',
-                              v.status === 'cancelled' ? 'bg-muted/40' : v.event_type === 'event' ? 'bg-sky-500' : 'bg-brand',
+                              v.status === 'cancelled' ? 'bg-muted/40' : (KINDS[v.category] || KINDS.Manual).dot,
                             )}
                           />
                         ))}
@@ -970,7 +970,7 @@ function CalendarView({ initialId = null }) {
                     </div>
                   </div>
                   <div className="ml-auto flex items-center gap-1.5">
-                    <Tag tone={isEvent ? 'info' : 'accent'}>{v.category === 'Tasks' ? 'Task' : isEvent ? 'Event' : 'Viewing'}</Tag>
+                    <Tag tone={{ Tasks: 'purple', Viewings: 'accent', Synced: 'info' }[v.category] || 'success'}>{v.category === 'Tasks' ? 'Task' : isEvent ? 'Event' : 'Viewing'}</Tag>
                     <Tag tone={STATUS_TONE[v.status] || 'neutral'}>{v.status}</Tag>
                   </div>
                 </div>

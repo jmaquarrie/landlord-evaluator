@@ -44,6 +44,7 @@ export function readCards(saved) {
     reports: list(saved?.reports),
     order: list(saved?.order),
     boxes: list(saved?.boxes), // figures added (todayBoxes.js)
+    figures: list(saved?.figures), // the order of the headline figures (F-570)
     filters: saved?.filters && typeof saved.filters === 'object' ? saved.filters : {}, // reportFilters.js
   };
 }
@@ -67,3 +68,9 @@ export function moveCard(ids, id, over) {
 
 export const without = (ids, id) => ids.filter((x) => x !== id);
 export const withId = (ids, id) => (ids.includes(id) ? ids : [...ids, id]);
+
+/** Items in the saved order of their ids. Ones not placed yet keep their own order at the end. */
+export function inOrder(items, order, idOf) {
+  const place = (x) => { const i = order.indexOf(idOf(x)); return i < 0 ? order.length : i; };
+  return items.map((x, i) => [x, i]).sort(([a, i], [b, j]) => place(a) - place(b) || i - j).map(([x]) => x);
+}

@@ -1,5 +1,6 @@
 import SourceEmails from '../components/SourceEmails.jsx';
 import FieldHistory from '../components/FieldHistory.jsx';
+import { startCall } from '../components/DirectCall.jsx';
 import ComposeEmail from '../components/ComposeEmail.jsx';
 import ContactTimeline from '../components/ContactTimeline.jsx';
 import { PropertyEdit } from './PropertyPage.jsx';
@@ -11,6 +12,7 @@ import { FINISHED_RUN, contactRecipes } from '../../lib/contactRecipes.js';
 import { useSession } from '../session.jsx';
 import { ActionsMenu, AttachmentsPanel, ErrorNotice, Loading, RequireServer, formatCustom, useFieldDefs } from '../components.jsx';
 import { navigate } from '../../router.js';
+import { chooseOneShot } from '../components/OneShotChooser.jsx';
 import { dayMonth, initials } from '../format.js';
 import { ContactModal, companyHref, resolveCompany } from './ContactsPage.jsx';
 import { AllFieldsModal } from './ContactFields.jsx';
@@ -133,7 +135,7 @@ function ActiveRecipesCard({ contact, companyLabel }) {
   return (
     <>
       <Card
-        title="Active recipes"
+        title="Active Recipes / One-Shots"
         actions={!contact.deleted_at && (
           <Button size="sm" onClick={() => { setSelectedRecipeId(null); setAttachOpen(true); }}>
             Attach recipe
@@ -268,7 +270,7 @@ function Contact({ id }) {
   const history = (field, def) => ({ contactId: c.id, field, def, canWrite: !!editCore, onRestored: contact.reload });
   const quick = [
     { label: 'Email', icon: 'mail', onClick: canEmail ? ()=>setCompose(true) : null },
-    { label: 'Call', icon: 'phone', href: c.phone && !c.do_not_call ? `tel:${c.phone}` : null },
+    { label: 'Call', icon: 'phone', onClick: session.isOwner && c.phone && !c.do_not_call ? () => startCall({ contactId: c.id, name: c.name, phone: c.phone, onEnded: contact.reload }) : null, href: !session.isOwner && c.phone && !c.do_not_call ? `tel:${c.phone}` : null },
     { label: 'Log', icon: 'edit', onClick: () => document.getElementById('contact-timeline')?.scrollIntoView({ behavior: 'smooth' }) },
     { label: 'Link', icon: 'link', onClick: () => setLinking(true), hide: !canWrite },
     {
@@ -310,7 +312,7 @@ function Contact({ id }) {
               'divider',
               { label: 'Attach recipe', onClick: () => setRecipeModal(true) },
               { label: 'Enrol several in a recipe', onClick: () => setEnrolling(true) },
-              { label: 'New one-shot', onClick: () => navigate(`/recipes/new?once=contact&target=${encodeURIComponent(c.id)}`) },
+              { label: 'Enrol in a one-shot', onClick: () => chooseOneShot({ type: 'contact', id: c.id, name: c.name, record: c }) },
               'divider',
             ] : []),
             { label: c.core_team ? 'Remove from core team' : 'Add to core team', onClick: () => act(async () => { await api.patch(`/api/contacts/${c.id}`, { core_team: !c.core_team }); contact.reload(); }) },

@@ -6,7 +6,8 @@ import { chatJson } from '../domain/ai.js';
 import { fieldsFor, belongs } from '../../../src/lib/dataAutomation.js';
 import { ENROL_RECORD_BY_KEY, ENROL_OPERATORS, getFieldValue } from '../../../src/lib/recipeEnrolment.js';
 import { profiles } from '../domain/dataProfiles.js';
-import { rulesOf, saveRule, removeRule, runPlaybook, validateRule } from '../domain/dataRules.js';
+import { setting } from '../domain/settings.js';
+import { listRows, refreshLists, rulesOf, saveRule, removeRule, runPlaybook, validateRule } from '../domain/dataRules.js';
 import { mergeDuplicates, configureChecks, quality, applyQuality, undoChange } from '../domain/dataQuality.js';
 
 const base = '/api/data-automation';
@@ -132,6 +133,16 @@ export function dataRoutes(app, { db, personOnly, env, askAi, fetchImpl }) {
   app.post(base + '/rules', (req) => {
     personOnly(req);
     return db.transaction((tx) => saveRule(tx, req.body, actorOf(req)));
+  });
+  app.get(base + '/lists/:id', (req) => {
+    personOnly(req);
+    return listRows(db, req.params.id);
+  });
+  // The same check that runs every minute, so a list that starts recipes starts them now.
+  app.post(base + '/refresh', async (req) => {
+    personOnly(req);
+    if ((await setting(db, 'recipe_kill_switch'))?.enabled) throw badRequest('Recipes are paused, so lists are not being checked. Turn recipes back on first.');
+    return { started: await refreshLists(db, new Date(), { force: true }) };
   });
   app.delete(base + '/rules/:id', (req) => {
     personOnly(req);

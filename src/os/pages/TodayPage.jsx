@@ -18,7 +18,7 @@ import TodayReport from '../components/TodayReport.jsx';
 import AddBox from '../components/AddBox.jsx';
 import { PROFIT_THIS_MONTH, boxById } from '../../lib/todayBoxes.js';
 import { useVersion } from '../useVersion.js';
-import { DEFAULT_CARDS, cardsInOrder } from '../../lib/todayCards.js';
+import { DEFAULT_CARDS, cardsInOrder, inOrder, moveCard } from '../../lib/todayCards.js';
 import { useTodayCards } from '../useTodayCards.js';
 // The chart library and the approvals strip load after the first paint, not before it.
 const MonthsChart = lazy(() => import('./Books.jsx').then((m) => ({ default: m.MonthsChart })));
@@ -100,7 +100,7 @@ function SparkleIcon() {
 }
 
 // The heading folds the box away; the figure opens what it counts.
-function KpiLink({ id, onOpen, href, label, value, hint, tone = 'neutral' }) {
+function KpiLink({ id, onOpen, href, label, value, hint, tone = 'neutral', drag }) {
   const cards=useContext(DayContext);
   const key=id || label; // id: a figure you added, which the cross takes off again
   const closed=!!cards?.hidden.includes(key);
@@ -108,14 +108,16 @@ function KpiLink({ id, onOpen, href, label, value, hint, tone = 'neutral' }) {
   const valueTone = tone === 'danger' ? 'text-rose-700' : tone === 'accent' ? 'text-brand' : 'text-ink';
   const heading = <span className="truncate text-2xs font-semibold uppercase tracking-wide text-muted">{label}</span>;
   return (
-    <section className={cx('panel group min-w-0 px-3.5 py-2.5 transition hover:border-brand/50 hover:shadow-card-hover', closed && 'self-start')}>
+    <section {...drag?.target(key)} className={cx('panel group min-w-0 px-3.5 py-2.5 transition hover:border-brand/50 hover:shadow-card-hover', closed && 'self-start', drag?.held === key && 'border-dashed !border-brand opacity-60')}>
       {cards ? (
         <div className="flex items-center gap-0.5">
           <button type="button" aria-expanded={!closed} onClick={() => cards.toggle(key)} className="flex min-w-0 flex-1 items-center justify-between gap-1 text-left">
             {heading}<Caret open={!closed} />
           </button>
           <IconButton icon="close" label={`${id ? 'Remove' : 'Hide'} ${label}`} onClick={() => (id ? cards.dropBox(id) : cards.remove(label))}
-            className="-my-1.5 -mr-2 opacity-0 focus:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-60" />
+            className={cx('-my-1.5 opacity-0 focus:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-60', drag ? '-mr-1 [@media(hover:none)]:-mr-2' : '-mr-2')} />
+          {drag && <IconButton icon="grip" label={`Move ${label}. Drag it, or use the arrow keys`} {...drag.handle(key, label)}
+            className="-my-1.5 -mr-2 cursor-grab opacity-0 focus:opacity-100 group-hover:opacity-100 [@media(hover:none)]:hidden" />}
         </div>
       ) : heading}
       {!closed && <a className="block" href={href} onClick={onOpen ? (e) => { e.preventDefault(); onOpen(); } : undefined}>
@@ -125,6 +127,50 @@ function KpiLink({ id, onOpen, href, label, value, hint, tone = 'neutral' }) {
       {hint && <div className="truncate text-2xs text-muted">{hint}</div>}
       </a>}
     </section>
+  );
+}
+
+/** The headline figures, put in any order by dragging their dotted handle. Computers only (F-570). */
+function Figures({ tiles, children }) {
+  const cards = useContext(DayContext);
+  const [move, setMove] = useState(null); // { id, order } while one is being dragged
+  const [said, setSaid] = useState('');
+  const idOf = (t) => t.id || t.label;
+  const shown = inOrder(tiles, move?.order || cards.figures, idOf);
+  const ids = shown.map(idOf);
+  const drag = {
+    held: move?.id,
+    handle: (id, label) => ({
+      draggable: true,
+      onDragStart: (e) => {
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/figure', id);
+        e.dataTransfer.setDragImage(e.currentTarget.closest('section'), 20, 20);
+        setMove({ id, order: ids });
+      },
+      onDragEnd: () => setMove(null),
+      onKeyDown: (e) => {
+        const step = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[e.key];
+        if (!step) return;
+        e.preventDefault();
+        const seen = ids.filter((x) => !cards.removed.includes(x));
+        const over = seen[seen.indexOf(id) + step];
+        if (!over) return;
+        cards.setFigures(moveCard(ids, id, over));
+        setSaid(`${label} moved to place ${seen.indexOf(over) + 1} of ${seen.length}`);
+      },
+    }),
+    target: (id) => ({
+      onDragOver: (e) => { if (move) { e.preventDefault(); if (id !== move.id) setMove((m) => m && { ...m, order: moveCard(m.order, m.id, id) }); } },
+      onDrop: (e) => { if (move) { e.preventDefault(); cards.setFigures(move.order); setMove(null); } },
+    }),
+  };
+  return (
+    <div className="mt-1.5 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+      {shown.map((t) => <KpiLink key={idOf(t)} {...t} drag={drag} />)}
+      {children}
+      <p role="status" className="sr-only">{said}</p>
+    </div>
   );
 }
 
@@ -473,6 +519,7 @@ function NoticeList({ notices, busy, onClear }) {
           <div className="min-w-0 flex-1">
             <span className="text-sm font-medium text-ink">{n.title}</span>
             {n.message && <p className="whitespace-pre-line break-words text-xs text-muted"><LinkedText>{n.message}</LinkedText></p>}
+            {n.call_id && <TextButton href={`#/calls/${encodeURIComponent(n.call_id)}`}>Open the call</TextButton>}
           </div>
           <Button size="sm" disabled={busy === n.id} aria-label={`Clear ${n.title}`} onClick={() => onClear(n.id)}>Clear</Button>
         </li>
@@ -481,7 +528,7 @@ function NoticeList({ notices, busy, onClear }) {
   );
 }
 
-/** The last five recipes to run (F-379), plus notes left by runs older than those. */
+/** The last five recipes to run (F-379), what came of single AI calls (F-566), and notes left by older runs. */
 function RecipeRuns({ runs, notices, onCleared }) {
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState(null);
@@ -501,7 +548,7 @@ function RecipeRuns({ runs, notices, onCleared }) {
   const shown = new Set(runs.map((r) => r.id));
   const loose = notices.filter((n) => !shown.has(n.run_id));
   return (
-    <Card section="From your recipes" title="From your recipes" actions={<TextButton href="#/recipes/runs">All runs</TextButton>}>
+    <Card section="From your recipes" title="From your recipes and calls" actions={<TextButton href="#/recipes/runs">All runs</TextButton>}>
       <ErrorNotice error={error} />
       {runs.length > 0 && (
         <ul className="divide-y divide-line/80">
@@ -731,10 +778,9 @@ function Dashboard() {
         <button type="button" aria-expanded={!cards.hidden.includes('figures')} onClick={() => cards.toggle('figures')} className="flex min-h-[32px] items-center gap-2 text-left">
           <Caret open={!cards.hidden.includes('figures')} /><Heading as="h2">Headline figures</Heading>
         </button>
-        {!cards.hidden.includes('figures') && <div className="mt-1.5 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-          {[...tiles, ...boxIds.map(addedTile)].map((t) => <KpiLink key={t.id || t.label} {...t} />)}
+        {!cards.hidden.includes('figures') && <Figures tiles={[...tiles, ...boxIds.map(addedTile)]}>
           <AddBox added={boxIds} onAdd={cards.addBox} />
-        </div>}
+        </Figures>}
       </section>
     ),
     [BRIEF]: () => (

@@ -18,7 +18,7 @@ const RULES = [
   [/core team|default|^pin\b|^unpin\b/, 'star'],
   [/^(new event|event|calendar|viewing|book)|^add (event|viewing)/, 'calendar'],
   [/^(add|new|attach contact|create)\b/, 'add'],
-  [/^(attach recipe|start|run|play|turn on)\b/, 'play'],
+  [/^(attach recipe|enrol|start|run|play|turn on)\b/, 'play'],
   [/^(attach|upload)\b/, 'clip'],
   [/^(rename|edit|update|change|record|merge)\b/, 'edit'],
   [/^(follow|unfollow|show|view|preview|open)\b/, 'eye'],

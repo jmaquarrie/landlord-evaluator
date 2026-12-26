@@ -4,8 +4,8 @@ import { Button, Modal, Notice, Segmented, Select, TextArea, TextInput } from '.
 import { api, useLoad } from '../api.js';
 import { ErrorNotice, Loading } from '../components.jsx';
 
-/** `start` fills the form in: { contactId, name, phone, propertyId, goal }. */
-export default function AiCallModal({ start = {}, onClose, onPlaced }) {
+/** `source` is the email or call it is made from, { type, id }. `start` fills the form in: { contactId, name, phone, propertyId, goal }. */
+export default function AiCallModal({ start = {}, source = null, onClose, onPlaced }) {
   const data = useLoad(async () => {
     const [contacts, properties, paused] = await Promise.all([
       api.get('/api/contacts', { limit: 5000, sort: 'name' }),
@@ -45,6 +45,7 @@ export default function AiCallModal({ start = {}, onClose, onPlaced }) {
   const place = () => run('call', async () => {
     const res = await api.post('/api/recipes/calls/one-shot', {
       ...(contact ? { contactId: contact.id, phone: contact.phone || phone.trim() } : { newContact: { name: name.trim(), phone: phone.trim() } }),
+      ...(source && { source }),
       propertyId: propertyId || null, goal: goal.trim(), script: script.trim(),
       guardrails: { maxMinutes: Number(minutes), mayCommit: false, autoBookCalendar: false },
     });

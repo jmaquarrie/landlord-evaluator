@@ -179,7 +179,31 @@ body {
   }
 }
 
+/* Loading: the logo's outline is drawn clockwise from the top, then starts again. */
+.logo-loader-line { stroke-dasharray: 100; animation: logo-draw 2.4s ease-in-out infinite; }
+@keyframes logo-draw {
+  0% { stroke-dashoffset: 100; opacity: 1; }
+  80% { stroke-dashoffset: 0; opacity: 1; }
+  100% { stroke-dashoffset: 0; opacity: 0; }
+}
+
+/* Folded windows, in a row to the left of the Ask button. */
+.modal-dock {
+  position: fixed;
+  right: 6.25rem;
+  bottom: calc(4.75rem + env(safe-area-inset-bottom));
+  z-index: 30;
+  display: flex;
+  max-width: calc(100vw - 7rem);
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+.modal-dock:empty { display: none; }
+body:has([role="dialog"][aria-modal="true"]) .modal-dock { z-index: 115; }
+@media (min-width: 1024px) { .modal-dock { bottom: 1rem; } }
+
 @media (prefers-reduced-motion: reduce) {
+  .logo-loader-line { stroke-dasharray: none; animation: none; }
   *,
   *::before,
   *::after {

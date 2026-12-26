@@ -154,25 +154,16 @@ function PropertiesTab() {
           <TickedBar ticked={ticked} total={list.data?.length || 0}><Button size="sm" variant="primary" onClick={() => setEnrolling(true)}>Enrol in a recipe</Button></TickedBar>
         </div>
         {useGrouping ? (
-          <div className="divide-y divide-line">
-            {groups.map((g) => (
-              <section key={g.id}>
-                <div className="flex items-center justify-between gap-2 bg-paper/70 px-3 py-2 sm:px-4">
-                  <div className="flex min-w-0 items-center gap-2">
-                    {g.entity && <EntityDot entity={g.entity} className="h-2.5 w-2.5 shrink-0" />}
-                    <span className="truncate text-xs font-semibold uppercase tracking-wide text-ink">{g.name}</span>
-                  </div>
-                  <Tag tone="neutral" className="shrink-0 tabular-nums">{g.properties.length} propert{g.properties.length === 1 ? 'y' : 'ies'}</Tag>
-                </div>
-                <Table
-                  rows={g.properties}
-                  onRowClick={(p) => navigate(`/property/${p.id}`)}
-                  empty={emptyState}
-                  columns={makeColumns(true)}
-                />
-              </section>
-            ))}
-          </div>
+          <Table
+            groups={groups.map((g) => ({ id: g.id, rows: g.properties, head: <>
+              {g.entity && <EntityDot entity={g.entity} className="h-2.5 w-2.5 shrink-0" />}
+              <span className="truncate text-xs font-semibold text-ink">{g.name}</span>
+              <Tag tone="neutral" className="shrink-0 tabular-nums">{g.properties.length} propert{g.properties.length === 1 ? 'y' : 'ies'}</Tag>
+            </> }))}
+            onRowClick={(p) => navigate(`/property/${p.id}`)}
+            empty={emptyState}
+            columns={makeColumns(true)}
+          />
         ) : (
           <Table
             rows={list.data}

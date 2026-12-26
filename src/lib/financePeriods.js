@@ -23,3 +23,20 @@ export function periodOfKind(groups, kind, current, today) {
   const begun = groups[kind].filter(p=>p.from<=today);
   return begun.find(p=>p.from<=current.to && p.to>=current.from) || begun[0] || groups[kind][0];
 }
+
+/** The choices for "Default dates" (F-553). They roll on by themselves, so "This month" is always this month. */
+export const DEFAULT_DATES = [
+  { value: 'years:0', label: 'This tax year' },
+  { value: 'years:1', label: 'Last tax year' },
+  { value: 'quarters:0', label: 'This quarter' },
+  { value: 'quarters:1', label: 'Last quarter' },
+  { value: 'months:0', label: 'This month' },
+  { value: 'months:1', label: 'Last month' },
+];
+
+/** The dates a saved default means today, or null when none is saved. */
+export function defaultPeriod(choice, today) {
+  if (!DEFAULT_DATES.some((d) => d.value === choice)) return null;
+  const [kind, back] = choice.split(':');
+  return financePeriods(today)[kind].filter((p) => p.from <= today)[Number(back)] || null;
+}

@@ -25,6 +25,7 @@ import { useFinancePeriod } from '../components/FinancePeriod.jsx';
 import { InvoicesPanel } from './Invoices.jsx';
 import { UntiedLines } from '../components/UntiedLines.jsx';
 import { COSTS, CategoryList, INCOME, KpiTile, PropertyTable, SyncBar, Transactions, gbp, useBooks } from './Books.jsx';
+import ExportPdf from '../components/ExportPdf.jsx';
 import { CHART, TOOLTIP } from '../../lib/chartColours.js';
 
 const gbp2 = (n) => gbp(n, 2);
@@ -444,7 +445,7 @@ function BalanceSheet({ filter, period }) {
   const cellVal = (p, getter) => (p.isFuture || !p.assets ? <span className="text-muted">—</span> : gbp0(getter(p)));
 
   return (
-    <CornerBar bar={fullYear && <Segmented
+    <CornerBar actions={<ExportPdf title="Balance sheet" about={`${period.label}, as at ${dayMonth(r.asAt)}`} />} bar={fullYear && <Segmented
         label="Display period split"
         value={granularity}
         onChange={setSplit}

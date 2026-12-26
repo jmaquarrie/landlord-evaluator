@@ -375,7 +375,10 @@ describe('Phase 2 acceptance: Today transcription inbox, triage rules, signed si
     const urgent = await req('POST', '/api/dev/mock/inbound-call', { scenario: 'urgent' });
     expect(urgent.status).toBe(201);
     expect(urgent.body.inbox_state).toBe('new');
-    expect(urgent.body.forwarded_to).toBeTruthy();
+    // A summary goes to Today, never to an email waiting for approval (F-566).
+    expect(urgent.body.forwarded_to).toBeNull();
+    const notices = (await req('GET', '/api/today-notices')).body;
+    expect(notices.filter((n) => n.record_type === 'call' && n.record_id === urgent.body.id)).toHaveLength(1);
 
     const spam = await req('POST', '/api/dev/mock/inbound-call', { scenario: 'spam' });
     expect(spam.status).toBe(201);

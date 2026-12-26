@@ -42,7 +42,7 @@ The receiver listens on 127.0.0.1:8769. Set `HERMES_WORKSHOP_URL=http://127.0.0.
 
 ## Optional n8n publishing
 
-The browser editor address under Workflows and the server's publish URL serve different purposes.
+The browser editor address under n8n and the server's publish URL serve different purposes.
 
 1. In the n8n project create a private [data table](https://docs.n8n.io/integrations/builtin/core-nodes/n8n-nodes-base.datatable/) named `NectarAgents`. Add string columns `agentKey`, `definition`, and a number column `revision`.
 2. Import the inactive [receiver template](../connectors/hermes-workshop/n8n-receiver.json). Select that table in Store profile if necessary. In the [Webhook node](https://docs.n8n.io/integrations/builtin/core-nodes/n8n-nodes-base.webhook/) assign a Header Auth credential with name `Authorization` and value `Bearer <separate random secret>`. Use a different secret of at least 24 characters. Check the node settings against your version before enabling. Restrict access to this workflow, its execution data and the table.

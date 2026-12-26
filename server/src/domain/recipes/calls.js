@@ -33,7 +33,7 @@ function transcriptToText(transcript) {
   return '';
 }
 
-async function findContactByPhone(db, phone) {
+export async function findContactByPhone(db, phone) {
   const norm = normalizePhone(phone);
   if (!norm) return null;
   const { rows } = await db.query('SELECT * FROM contacts WHERE deleted_at IS NULL AND phone IS NOT NULL');
@@ -106,6 +106,17 @@ export async function queueCall(db,result,{phone,contactId,propertyId,dealId=nul
     RETURNING *`,[newId(),result.provider || 'vapi',result.providerCallId,normalizePhone(phone) || null,contactId || null,
       propertyId || null,dealId || null,companyId || null,initiatedBy || null,assistantName || null,runId || null,stepRunId || null,now]);
   return rows[0];
+}
+
+/** One notice on Today for each call, however often its report arrives. */
+async function noticeFromCall(db, call, { who }) {
+  const failed = !['completed', 'transferred'].includes(call.status);
+  await db.query(
+    `INSERT INTO today_notices (id, title, message, run_id, record_type, record_id)
+     SELECT $1, $2, $3, $4, 'call', $5
+     WHERE NOT EXISTS (SELECT 1 FROM today_notices WHERE record_type = 'call' AND record_id = $5)`,
+    [newId(), `${failed ? 'Call not completed' : 'Call finished'}: ${who || 'unknown number'}`.slice(0, 200), String(call.summary || '').slice(0, 2000), call.run_id || null, call.id],
+  );
 }
 
 export async function processCallEvent(
@@ -258,11 +269,7 @@ export async function processCallEvent(
   const actions = matchedRule?.actions || [];
 
   let inboxState = 'new';
-  let forwardedTo = null;
   let retainUntil = null;
-  const forwardEmail = limitsCfg.forwardEmail || null;
-
-  if (actions.includes('forward') && forwardEmail && providers?.email?.forward) forwardedTo = forwardEmail;
   if (actions.includes('archiveSilent')) {
     inboxState = 'archived';
     const retainDays = Number(matchedRule?.retainDays ?? 7) || 7;
@@ -316,7 +323,7 @@ export async function processCallEvent(
       runId, stepRunId, startedAt, durationSec,
       status, recordingUrl, recordingExpiresAt, JSON.stringify(transcript), summary,
       JSON.stringify(actionItems), extracted ? JSON.stringify(extracted) : null,
-      JSON.stringify(triage), inboxState, forwardedTo, retainUntil, event.verifiedReport ? now.toISOString() : null,
+      JSON.stringify(triage), inboxState, null, retainUntil, event.verifiedReport ? now.toISOString() : null,
     ],
   );
   const savedCall = rows[0];
@@ -349,14 +356,10 @@ export async function processCallEvent(
     }
   }
 
-  if (actions.includes('forward') && forwardEmail && providers?.email?.forward) {
-    await providers.email.forward({
-      to: forwardEmail,
-      subject: `[${triage.urgency.toUpperCase()}] Call from ${contact?.name || targetPhone || 'Unknown'}`,
-      body: `${summary}\n\nCategory: ${triage.category}\nFrom: ${fromNumber || 'n/a'}\nTo: ${toNumber || 'n/a'}\n\nTranscript:\n${transcript.map((t) => `[${t.speaker}] ${t.text}`).join('\n')}`,
-      runId,
-      idempotencyKey: `call-forward:${provider}:${providerCallId}:${matchedRule?.id || 'rule'}`,
-    }).catch(() => {});
+  // What came of a call is shown on Today, never emailed. An email is a step the owner puts in a recipe
+  // or one-shot (F-566), and a recipe that made the call reports it there.
+  if (actions.includes('forward') || (direction === 'outbound' && !runId && !stepRunId)) {
+    await noticeFromCall(db, savedCall, { who: contact?.name || targetPhone });
   }
 
   if (actions.includes('logProperty') && propertyId) {
@@ -900,6 +903,12 @@ export async function placeOneShotCall(
     );
   } else {
     callRecord = await queueCall(db,providerResult,{phone,contactId:contact?.id,propertyId,dealId:dealId || null,companyId:contact?.company_id || null,initiatedBy:actor,now});
+  }
+
+  // Placed while looking at an email or a call: that record's timeline shows it (F-563).
+  const from = { email: ['emails', 'emails'], call: ['call_records', 'calls'] }[body.source?.type];
+  if (from && typeof body.source.id === 'string' && (await db.query(`SELECT 1 FROM ${from[0]} WHERE id = $1`, [body.source.id])).rows.length) {
+    await audit(db, { actor, action: 'ai-call', recordType: from[1], recordId: body.source.id, after: { call_id: callRecord?.id || null, who: contact?.name || phone } });
   }
 
   const actionsTaken = [];

@@ -136,6 +136,13 @@ function saveAs(url, name) {
   a.remove();
 }
 
+/** Saves a file made in the browser. */
+export function saveBlob(blob, name) {
+  const url = URL.createObjectURL(blob);
+  saveAs(url, name);
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+
 /** Asks the server to make a file, then saves it under the name the server gives it. */
 export async function saveFile(path, body, fallback) {
   const cfg = getServerConfig();

@@ -1,5 +1,6 @@
 // Passwords, sessions and loading a signed-in person's access.
 import { MOBILE_NAV_CATALOG } from '../../../src/lib/mobileNav.js';
+import { DEFAULT_DATES } from '../../../src/lib/financePeriods.js';
 import { createHash, randomBytes, scrypt as scryptCb, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import { badRequest, notFound } from './errors.js';
@@ -221,7 +222,7 @@ export function validatePreferencesPatch(body = {}) {
         patch.todayCards.filters[id]={...(period ? {period} : {}),...(entity ? {entity} : {}),...(months ? {months} : {})};
       }
     }
-    for (const key of ['removed','reports','order','boxes']) {
+    for (const key of ['removed','reports','order','boxes','figures']) {
       const ids=body.todayCards[key];
       if (ids===undefined) continue;
       if (!Array.isArray(ids) || ids.length>80 || ids.some(id=>typeof id!=='string' || !id || id.length>100)) throw badRequest('Invalid Today preferences');
@@ -308,6 +309,19 @@ export function validatePreferencesPatch(body = {}) {
       throw badRequest('Invalid Portfolio columns');
     }
     patch.portfolio = body.portfolio === null ? null : { columns: [...new Set(columns)] };
+  }
+  if (Object.prototype.hasOwnProperty.call(body, 'reportDates')) {
+    // The dates every report opens with (F-553). null: each page's own.
+    if (body.reportDates !== null && !DEFAULT_DATES.some((d) => d.value === body.reportDates)) throw badRequest('Unknown default dates');
+    patch.reportDates = body.reportDates;
+  }
+  if (Object.prototype.hasOwnProperty.call(body, 'listColumns')) {
+    // The columns shown on each smart list, by list id, and on the page of lists itself (F-557, F-568).
+    const raw = body.listColumns;
+    const keys = (v) => Array.isArray(v) && v.length <= 60 && v.every((k) => typeof k === 'string' && k && k.length <= 120);
+    if (raw !== null && (!raw || typeof raw !== 'object' || Array.isArray(raw) || Object.keys(raw).length > 200 ||
+      Object.entries(raw).some(([id, v]) => id.length > 100 || !keys(v)))) throw badRequest('Invalid list columns');
+    patch.listColumns = raw === null ? null : Object.fromEntries(Object.entries(raw).map(([id, v]) => [id, [...new Set(v)]]));
   }
   if (!Object.keys(patch).length) {
     throw badRequest('No valid preferences provided');
