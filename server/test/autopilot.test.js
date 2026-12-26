@@ -37,6 +37,8 @@ describe('Autopilot, Autonomy Tiers, Auto-Filing & Auto-Posting', () => {
       tiers: { routineChasers: 'undo', repairSmallQuotes: 'undo' },
     });
     expect(saved.undoWindowMinutes).toBe(15);
+    expect(saved.tiers.recipeComms).toBe('ask');
+    await expect(saveAutopilotSettings(db,{tiers:{recipeComms:'undo'}})).rejects.toThrow('not allowed');
     expect(saved.autoFileCertificates).toBe(true);
     expect(saved.tiers.routineChasers).toBe('undo');
 

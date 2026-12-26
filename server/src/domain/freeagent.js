@@ -166,6 +166,7 @@ export async function syncEntity(db, cfg, entityId, { fetchImpl = fetch, fromDat
   try {
     const client = await clientFor(db, cfg, entityId, { fetchImpl });
     const accounts = await client.all('/v2/bank_accounts', 'bank_accounts');
+    const insertedIds = [];
     let added = 0;
     const firstDay = `${taxYearOf(today()).startYear - 1}-04-06`;
     // First fetch: from the start of last tax year. Later: the last 60 days, as FreeAgent lines are
@@ -186,17 +187,30 @@ export async function syncEntity(db, cfg, entityId, { fetchImpl = fetch, fromDat
           `INSERT INTO bank_transactions (id, entity_id, bank_account_id, external_url, dated_on, amount, description, unexplained_amount, fa_explained)
            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
            ON CONFLICT (external_url) DO UPDATE SET dated_on = $5, amount = $6, description = $7, unexplained_amount = $8, fa_explained = $9, fetched_at = now()
-           RETURNING (xmax = 0) AS inserted`,
+           RETURNING id, (xmax = 0) AS inserted`,
           [newId(), entityId, acc.id, t.url, t.dated_on, Number(t.amount), t.full_description || t.description || null,
             t.unexplained_amount !== undefined ? Number(t.unexplained_amount) : null,
             t.unexplained_amount !== undefined && Math.abs(Number(t.unexplained_amount)) < 0.005],
         );
-        if (r.rows[0]?.inserted) added++;
+        if (r.rows[0]?.inserted) { insertedIds.push(r.rows[0].id); added++; }
       }
     }
     const books = await mirrorExplanations(db, client, entityId, { accounts, from, to: today(), fetchImpl, cfg, actor });
     await db.query('UPDATE freeagent_connections SET last_sync_at = now(), last_error = NULL, books_note = $2::text, books_from = CASE WHEN $2::text IS NULL AND (books_from IS NOT NULL OR $4) THEN least(books_from, $3::date) ELSE books_from END WHERE entity_id = $1', [entityId, books.books_note, from, from <= firstDay]);
     const matched = await autoMatch(db, entityId);
+    // Ignore refreshed rows, explained lines and matches made by this very sync.
+    if (insertedIds.length && (await db.query(`SELECT 1 FROM recipes WHERE enabled AND NOT is_example
+      AND trigger->>'kind'='event' AND trigger->>'event'='freeagent.unmatched' LIMIT 1`)).rows.length) {
+      const {emitRecipeEvent} = await import('./recipes/engine.js');
+      const lines = await db.query(`SELECT id, amount, dated_on FROM bank_transactions
+        WHERE entity_id=$1 AND id=ANY($2) AND match_status='unmatched' AND NOT fa_explained`,[entityId,insertedIds]);
+      for (const line of lines.rows) {
+        await emitRecipeEvent(db,'freeagent.unmatched',{
+          recordId:line.id,entityId,amount:Math.abs(Number(line.amount)),
+          direction:Number(line.amount)<0?'out':'in',date:line.dated_on,
+        });
+      }
+    }
     const fetched = (await db.query('SELECT count(*)::int AS n FROM bank_transactions WHERE entity_id = $1 AND dated_on >= $2', [entityId, from])).rows[0].n;
     await audit(db, { actor, action: 'freeagent-sync', recordType: 'entity', recordId: entityId, after: { accounts: accounts.length, added, matched, ...books } });
     return { entity_id: entityId, from, accounts: accounts.length, added, fetched, matched, ...books };

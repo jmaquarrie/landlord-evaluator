@@ -200,12 +200,7 @@ export default function AutopilotSettings() {
                 onChange={(v) => setTier('repairSmallQuotes', v)}
                 options={['ask', 'undo'].map((v) => ({ value: v, label: TIER_LABELS[v] }))}
               />
-              <Select
-                label="Recipe communications"
-                value={cfg.tiers.recipeComms}
-                onChange={(v) => setTier('recipeComms', v)}
-                options={['ask', 'undo'].map((v) => ({ value: v, label: TIER_LABELS[v] }))}
-              />
+              <p className="text-sm text-muted">Recipe outreach requires approval. The undo timer does not approve calls, texts or emails from recipes.</p>
             </div>
           </div>
 

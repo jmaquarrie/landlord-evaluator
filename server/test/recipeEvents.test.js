@@ -1,3 +1,4 @@
+import { saveEdits, writeState } from '../src/domain/state.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { connectMemory, migrate } from '../src/db.js';
 import { emitRecipeEvent, matchesEventFilter } from '../src/domain/recipes/engine.js';
@@ -39,6 +40,29 @@ describe('Event-driven recipe triggers', () => {
     expect(matchesEventFilter({ stage: 'offer_accepted' }, { stage: 'viewed' })).toBe(false);
     expect(matchesEventFilter({ minAmount: 250 }, { amount: 100 })).toBe(false);
     expect(matchesEventFilter({ minAmount: 250 }, { amount: 400 })).toBe(true);
+  });
+
+  it('fires on each board transition, including re-entry, but not a replay, rollback or import', async () => {
+    await db.query("INSERT INTO deals (id,stage,data) VALUES ('sample','Lead','{}')");
+    await db.query(`INSERT INTO recipes (id,slug,name,version,enabled,is_example,trigger,steps)
+      VALUES ('board','board','Board',1,true,false,$1,$2)`, [
+      JSON.stringify({kind:'event',event:'deal.stage_changed',filter:{stage:'Viewed'}}),
+      JSON.stringify([{id:'log',type:'log',name:'Log'}]),
+    ]);
+    const count = async () => (await db.query("SELECT id FROM recipe_runs WHERE recipe_id='board'")).rows.length;
+    const move = (before,after) => saveEdits(db,{values:{},deals:[{id:'sample',edits:[{key:'stage',before,after}]}]},'owner');
+    const write = (tx,mode) => writeState(tx,{deals:[{id:'sample',stage:'Viewed'}]},{mode});
+    await expect(db.transaction(async tx=>{await write(tx,'replace'); throw Error('abort');})).rejects.toThrow('abort');
+    expect(await count()).toBe(0);
+    await move('Lead','Viewed');
+    await move('Lead','Viewed');
+    expect(await count()).toBe(1);
+    await move('Viewed','Lead');
+    await move('Lead','Viewed');
+    expect(await count()).toBe(2);
+    await move('Viewed','Lead');
+    await db.transaction(tx=>write(tx,'merge'));
+    expect(await count()).toBe(2);
   });
 
   it('starts matching enabled non-example recipes and deduplicates events', async () => {

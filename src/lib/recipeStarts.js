@@ -15,6 +15,7 @@ export const RECIPE_EVENT_TYPES = [
   { key: 'email.received', record: 'email', label: 'Email received' },
   { key: 'call.completed', record: 'call', label: 'Call completed' },
   { key: 'deal.stage_changed', record: 'deal', label: 'Deal stage changed', stage: true },
+  { key: 'freeagent.unmatched', label: 'New unmatched FreeAgent bank line', amount: true, hint: 'After matching, for newly imported lines still unexplained. The minimum uses the absolute amount.' },
   { key: 'scan.created', label: 'Scan added' },
   { key: 'scan.filed', label: 'Scan filed' },
 ];

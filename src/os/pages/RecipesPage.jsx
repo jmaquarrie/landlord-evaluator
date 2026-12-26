@@ -2141,18 +2141,18 @@ function RecipeSettingsModal({ recipe, onChange, onClose }) {
                 <Select
                   label="Event"
                   value={trigger.event || 'email.received'}
-                  onChange={(event) => update((r) => ({ ...r, trigger: { ...trigger, kind: 'event', event } }))}
+                  onChange={(event) => update((r) => ({ ...r, trigger: { kind: 'event', event } }))}
                   hint={eventType(trigger.event)?.hint}
                   options={RECIPE_EVENT_TYPES.map((e) => ({ value: e.key, label: e.label }))}
                 />
                 {trigger.event === 'deal.stage_changed' ? (
                   <TextInput
                     label="Only stage (optional)"
-                    placeholder="e.g. offer_accepted"
+                    placeholder="e.g. Viewed"
                     value={trigger.filter?.stage || ''}
                     onChange={(stage) => update((r) => ({ ...r, trigger: { ...trigger, filter: { ...(trigger.filter || {}), stage: stage || undefined } } }))}
                   />
-                ) : (
+                ) : trigger.event === 'freeagent.unmatched' ? null : (
                   <EventPropertyField value={trigger.filter?.propertyId || ''}
                     onChange={(propertyId) => update((r) => ({ ...r, trigger: { ...trigger, filter: { ...(trigger.filter || {}), propertyId: propertyId || undefined } } }))} />
                 )}
