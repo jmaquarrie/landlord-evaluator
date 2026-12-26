@@ -5,6 +5,7 @@ import { api, useLoad } from '../api.js';
 import { ErrorNotice } from '../components.jsx';
 import SendFrom from './SendFrom.jsx';
 import { registerDates, readActions, sequenceFields, sequenceRecipe } from '../../lib/sequence.js';
+import { buildTemplateVariableGroups, normalizeObjectKey } from '../../lib/recipeTags.js';
 
 const labels = {'call.place':'AI call', 'email.send':'Email', 'wait.duration':'Wait'};
 const blank = type => ({type, days:1, stopOnReply:true, topic:'', subject:'', body:''});
@@ -45,11 +46,31 @@ export default function SequenceBuilder({record, recordType, recipe, oneShot = f
   const [source,setSource] = useState(recipe?.trigger?.source || '');
   const [daysBefore,setDaysBefore] = useState(Math.abs(recipe?.trigger?.offsetDays ?? 0));
   const [contactId,setContactId] = useState(recipe?.trigger?.contactId || '');
+  const activeType = recordType || recipe?.attached_record_type || null;
+  const [varObject, setVarObject] = useState(() => normalizeObjectKey(activeType) || 'all');
   const contacts = useLoad(()=>source ? api.get('/api/contacts',{limit:2000,sort:'name',fields:'summary'}) : Promise.resolve([]),source);
+  const customDefs = useLoad(() => api.get('/api/field-definitions', { limit: 500 }).catch(() => []), 'recipe-custom-fields');
   const needsContact = ['loan','insurance'].includes(source);
   const recordKeys = source ? ['record_address','record_due','record_item'] : [...Object.keys(sequenceFields(record)).sort(),...(record?.id ? ['record_last_call'] : [])];
   const fields = ['name','email','phone',...recordKeys];
-  const options = [{value:'', label:'Insert field…'}, ...fields.map(key => ({value:key,label:key.replace(/_/g,' ')}))];
+  const varGroups = buildTemplateVariableGroups({
+    recordType: activeType,
+    customFields: customDefs.data || [],
+    isOneShot: oneShot,
+    attachedRecord: record,
+  });
+  const varFilterOptions = [{ value: 'all', label: 'All objects' }, ...varGroups.map((g) => ({ value: g.id, label: g.label }))];
+  const filteredVars = varObject === 'all'
+    ? varGroups.flatMap((g) => g.items)
+    : (varGroups.find((g) => g.id === varObject)?.items || []);
+  const options = [
+    { value: '', label: 'Insert field…' },
+    ...fields.map((key) => ({ value: key, label: key.replace(/_/g, ' ') })),
+    ...filteredVars.map((v) => ({
+      value: v.token.replace(/^\{\{|\}\}$/g, ''),
+      label: `${v.label}${v.custom ? ' (custom)' : ''} · ${v.object}`,
+    })),
+  ];
   function generate() {
     request(async () => {
       const draft = await api.post('/api/recipes/draft-sequence',{prompt, fields:recordKeys});
@@ -109,8 +130,11 @@ export default function SequenceBuilder({record, recordType, recipe, oneShot = f
           placeholder="Email the sender to arrange a viewing, wait two days, then call to confirm a time."
           className="block w-full resize-y"/>
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <Select aria-label="Insert field in prompt" value="" options={options}
-            onChange={key => setPrompt((prompt+' {{'+key+'}}').trimStart())}/>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Select aria-label="Filter variables by object" value={varObject} options={varFilterOptions} onChange={setVarObject} />
+            <Select aria-label="Insert field in prompt" value="" options={options}
+              onChange={key => setPrompt((prompt+' {{'+key+'}}').trimStart())}/>
+          </div>
           <div className="flex items-center gap-2">
             <a href="#/settings/ai" className="text-xs font-medium text-brand hover:underline">Configure AI agent</a>
             <Button variant="primary" disabled={!prompt.trim() || busy} onClick={generate}>

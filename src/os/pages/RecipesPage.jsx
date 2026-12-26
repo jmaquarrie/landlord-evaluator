@@ -8,7 +8,9 @@ import { RowTick, TickedBar, useTicked } from '../components/SelectRows.jsx';
 import SequenceBuilder, { TimelineStep } from '../components/SequenceBuilder.jsx';
 import { registerDates, isSequence, sequenceFields, sequenceProblem } from '../../lib/sequence.js';
 import { describeStepRun } from '../../lib/stepSummary.js';
-import { recordTags, withRecordTags } from '../../lib/recipeTags.js';
+import { withRecordTags } from '../../lib/recipeTags.js';
+import { objectLabelFor, objectStepPresetsFor, STEP_OBJECT_FILTER_OPTIONS } from '../../lib/recipeObjectSteps.js';
+import TemplateVariablePicker from '../components/TemplateVariablePicker.jsx';
 import { callHoursText, mergeChecks, safetyScore as scoreOf, stepsToContinue } from '../../lib/recipeGuards.js';
 import { dealStages } from '../../lib/defaults.js';
 import { summariseEnrolment } from '../../lib/recipeEnrolment.js';
@@ -1362,11 +1364,56 @@ function DraftWithAiModal({ attached = {}, onClose, onDrafted }) {
 
 // ================================================================= Step Picker Modal
 
-function StepPickerModal({ onPick, onClose }) {
+function StepPickerModal({ recordType, onPick, onClose }) {
+  const [objectFilter, setObjectFilter] = useState(recordType || '');
   const ifType = STEP_TYPES.find((s) => s.type === 'if');
+  const activeObject = objectFilter || recordType || '';
+  const presets = objectStepPresetsFor(activeObject);
+  const objectLabel = objectLabelFor(activeObject);
   return (
     <Modal open wide title="Add step" onClose={onClose} footer={<Button onClick={onClose}>Cancel</Button>}>
       <div className="space-y-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-paper/50 p-2.5">
+          <div className="min-w-0 text-xs text-muted">
+            {objectLabel
+              ? `Showing actions for ${objectLabel}. Global, contact, and AI steps are always available below.`
+              : 'Pick an object to see tailored actions. Global, contact, and AI steps are always available below.'}
+          </div>
+          <Select
+            aria-label="Filter object actions"
+            value={objectFilter}
+            onChange={setObjectFilter}
+            options={STEP_OBJECT_FILTER_OPTIONS}
+            className="w-44"
+          />
+        </div>
+
+        {presets.length > 0 && (
+          <div className="space-y-1.5">
+            <Heading size="label">Actions for {objectLabel}</Heading>
+            <div className="grid gap-2 sm:grid-cols-2">
+              {presets.map((p) => {
+                const theme = stepTheme(p.type);
+                const base = stepMeta(p.type);
+                return (
+                  <button
+                    key={`${activeObject}:${p.label}`}
+                    type="button"
+                    onClick={() => onPick({ ...base, ...p, defaultConfig: { ...(base.defaultConfig || {}), ...(p.defaultConfig || {}) } })}
+                    className="panel flex min-h-[52px] items-start gap-2.5 border-brand/30 p-2.5 text-left transition hover:border-brand hover:shadow-card-hover"
+                  >
+                    <span className={cx('mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg', theme.iconBox)}>{base.icon}</span>
+                    <div className="min-w-0">
+                      <div className="text-sm font-semibold text-ink">{p.label}</div>
+                      <div className="text-xs leading-snug text-muted">{p.description}</div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
         {ifType && (
           <button
             type="button"
@@ -1381,7 +1428,7 @@ function StepPickerModal({ onPick, onClose }) {
               </div>
             </div>
             <span className="chip shrink-0 bg-surface text-amber-800 ring-1 ring-amber-300">
-              + Insert
+              Insert
             </span>
           </button>
         )}
@@ -1515,12 +1562,13 @@ function IfRulesEditor({ rules = [], onChange, otherStepOptions }) {
   );
 }
 
-function StepConfigModal({ step, allSteps, inputsList, recordType, recipeId, onSave, onMove, onDuplicate, onDelete, onClose }) {
+function StepConfigModal({ step, allSteps, inputsList, recordType, isOneShot = false, recipeId, onSave, onMove, onDuplicate, onDelete, onClose }) {
   const [form, setForm] = useState(() => {
     const copy = JSON.parse(JSON.stringify(step));
     if (!copy.name && copy.label) copy.name = copy.label;
     return copy;
   });
+  const customDefs = useLoad(() => api.get('/api/field-definitions', { limit: 500 }).catch(() => []), 'recipe-custom-fields');
   const [drafting,setDrafting]=useState(false);
   const [draftError,setDraftError]=useState(null);
   const activeFieldRef = useRef({ el: null, field: null, setter: null });
@@ -1565,19 +1613,6 @@ function StepConfigModal({ step, allSteps, inputsList, recordType, recipeId, onS
     { value:'__end__',label:'End recipe' },
     { value: '', label: 'Next step in recipe (or end)' },
     ...allSteps.filter((s) => s.id !== form.id).map((s) => ({ value: s.id, label: `${s.name || s.label || s.id} (${s.id})` })),
-  ];
-
-  const chips = [
-    ...(inputsList || []).map((i) => ({ label: `inputs.${i.key}`, token: `{{inputs.${i.key}}}` })),
-    { label:'Last call summary',token:'{{lastCall.summary}}' },
-    { label:'Last call actions',token:'{{lastCall.actionItems}}' },
-    { label:'Last call date',token:'{{lastCall.at}}' },
-    ...recordTags(recordType, [...earlierSteps, form]).map((token) => ({ label: token, token })),
-    { label: 'owner.name', token: '{{owner.name}}' },
-    { label: 'now', token: '{{now}}' },
-    ...earlierSteps.flatMap((s) => [
-      { label: `steps.${s.id}.output`, token: `{{steps.${s.id}.output.summary}}` },
-    ]),
   ];
 
   const cfg = form.config || {};
@@ -1637,24 +1672,14 @@ function StepConfigModal({ step, allSteps, inputsList, recordType, recipeId, onS
           />
         </div>
 
-        <div className="rounded-lg border border-line bg-paper/50 p-2.5">
-          <div className="mb-1.5 text-2xs font-semibold uppercase tracking-wide text-muted">
-            Insert template variable (click a field first, then click a chip)
-          </div>
-          <div className="flex flex-wrap gap-1.5">
-            {chips.map((c) => (
-              <button
-                key={c.token}
-                type="button"
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => insertToken(c.token)}
-                className="panel-inset px-2 py-0.5 font-mono text-2xs text-brand hover:border-brand hover:bg-brand-soft/40"
-              >
-                {c.token}
-              </button>
-            ))}
-          </div>
-        </div>
+        <TemplateVariablePicker
+          recordType={recordType}
+          customFields={customDefs.data || []}
+          inputsList={inputsList}
+          earlierSteps={earlierSteps}
+          isOneShot={isOneShot}
+          onInsert={insertToken}
+        />
 
         <TextInput
           label="Repeat for each item (forEach, optional)"
@@ -3334,7 +3359,11 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
       )}
 
       {pickerIndex !== null && (
-        <StepPickerModal onPick={(s) => insertStepAt(pickerIndex, s)} onClose={() => setPickerIndex(null)} />
+        <StepPickerModal
+          recordType={recipe.attached_record_type || (trigger.kind === 'event' ? (eventType(trigger.event)?.record || trigger.recordType) : null)}
+          onPick={(s) => insertStepAt(pickerIndex, s)}
+          onClose={() => setPickerIndex(null)}
+        />
       )}
 
       {editingStepIdx !== null && steps[editingStepIdx] && (
@@ -3343,6 +3372,7 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
           allSteps={steps}
           inputsList={recipe.inputs || []}
           recordType={recipe.attached_record_type || (trigger.kind === 'event' ? (eventType(trigger.event)?.record || trigger.recordType) : null)}
+          isOneShot={Boolean(recipe.is_one_shot)}
           recipeId={recipe.id}
           onClose={() => setEditingStepIdx(null)}
           onMove={(dir) => {
