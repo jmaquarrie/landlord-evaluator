@@ -1,10 +1,10 @@
 // The viewing checklist, used on a booked viewing and on a deal's Viewing tab: an answer, a note, photos
 // and the size of the fix for each item, then what the repairs might cost and the most to pay after them.
 import { useEffect, useRef, useState } from 'react';
-import { Button, Chip, Heading, IconButton, Input, Slider, TextButton } from '../../components/ui.jsx';
+import { Button, Chip, Heading, IconButton, Input, NumberInput, Select, Slider, TextButton } from '../../components/ui.jsx';
 import { offerAfterRepairs } from '../../lib/analyse.js';
 import { gbp } from '../../lib/format.js';
-import { FIX_SIZES, VIEWING_ANSWERS, answerCost, fixCost, fixSize, repairEstimate } from '../../lib/viewing.js';
+import { FIX_SIZES, VIEWING_ANSWERS, answerCost, fixCost, fixSize, repairEstimate, viewingBudget } from '../../lib/viewing.js';
 import { apiBase, getServerConfig } from '../../state/sync.js';
 import { useStore } from '../../state/store.jsx';
 import { api, openAttachment, useLoad } from '../api.js';
@@ -168,6 +168,11 @@ export default function ViewingChecklist({ list, answers, onAnswer, onNoteDone, 
                     <div className="mt-2 max-w-sm">
                       <Slider label="Size of fix (1 to 3)" min={1} max={3} value={fixSize(a)} format={(n) => `${n} ${sizeName(n)}`} onChange={(size) => onAnswer(q.key, { size })} />
                       <FixCost question={q} answer={a} floorArea={floorArea} onChange={(cost) => onAnswer(q.key, { cost })} />
+                      <Select label="Refurb budget" value={a.budgetMode || 'extra'}
+                        options={[{value:'extra',label:'Add to budget'},{value:'included',label:'Already included'},{value:'replace',label:'Replace an allowance'}]}
+                        onChange={budgetMode => onAnswer(q.key,{budgetMode})} />
+                      {a.budgetMode === 'replace' && <NumberInput label="Existing allowance" kind="money" min={0}
+                        value={a.allowance} onChange={allowance=>onAnswer(q.key,{allowance})}/>}
                     </div>
                   )}
                   {(a.value === 'issue' || a.value === 'unknown' || a.note) && (
@@ -198,7 +203,8 @@ const MISSING = { arv: 'the value after works', rent: 'the rent' };
 export function RepairEstimate({ list, answers, deal, onUse }) {
   const { assumptions, buyBox, settings } = useStore();
   const est = repairEstimate(answers, list, settings.viewingCosts, { floorArea: deal?.floorArea, regionFactor: settings.regionFactor });
-  const offer = deal && est.lines.length > 0 ? offerAfterRepairs(deal, assumptions, buyBox, est.total) : null;
+  const budget = viewingBudget(deal, est, answers);
+  const offer = deal && est.lines.length && !budget.problems.length ? offerAfterRepairs(deal, assumptions, buyBox, budget.total) : null;
   const price = (n) => (n > 0 ? gbp(n) : 'No price works');
   const current = Number(deal?.refurbCost) || 0;
   return (
@@ -218,7 +224,13 @@ export function RepairEstimate({ list, answers, deal, onUse }) {
             ))}
           </ul>
           <dl className="mt-2 space-y-1.5 border-t border-line pt-2">
-            <div className="flex justify-between gap-3 font-semibold"><dt>Estimated renovation cost</dt><dd className="tabular-nums">{gbp(est.total)}</dd></div>
+            <div className="flex justify-between gap-3 font-semibold"><dt>Repairs identified</dt><dd className="tabular-nums">{gbp(est.total)}</dd></div>
+            {deal && <>
+              <div className="flex justify-between"><dt>Original budget</dt><dd>{gbp(budget.base)}</dd></div>
+              <div className="flex justify-between"><dt>Added costs</dt><dd>+{gbp(budget.additions)}</dd></div>
+              {budget.replaced > 0 && <div className="flex justify-between"><dt>Allowances removed</dt><dd>−{gbp(budget.replaced)}</dd></div>}
+              {!budget.problems.length && <div className="flex justify-between font-semibold"><dt>Revised budget</dt><dd>{gbp(budget.total)}</dd></div>}
+            </>}
             {offer?.after != null && (
               <>
                 <div className="flex justify-between gap-3 text-muted"><dt>Max offer with the deal’s own refurb cost ({gbp(current)})</dt><dd className="shrink-0 tabular-nums">{price(offer.before)}</dd></div>
@@ -227,7 +239,8 @@ export function RepairEstimate({ list, answers, deal, onUse }) {
             )}
           </dl>
           <div className="mt-2 space-y-1 text-xs text-muted">
-            {est.unpriced.length > 0 && <p className="text-amber-800">Not in the total, as no cost is set: {est.unpriced.join(', ')}.</p>}
+            {deal && budget.problems.map((problem,i)=><p key={i} className="text-warn">{problem}</p>)}
+            {!deal && est.unpriced.length > 0 && <p className="text-amber-800">Not in the total, as no cost is set: {est.unpriced.join(', ')}.</p>}
             {est.unsure.length > 0 && <p>Not in the total, as you weren’t sure: {est.unsure.join(', ')}.</p>}
             {est.starting && <p>Some figures are starting estimates, not quotes. Set your own in Settings.</p>}
             {!deal && <p>Link this viewing to a deal to see the max offer.</p>}
@@ -240,9 +253,9 @@ export function RepairEstimate({ list, answers, deal, onUse }) {
               </p>
             )}
           </div>
-          {onUse && est.total > 0 && (
-            <Button size="sm" className="mt-3" disabled={current === est.total} onClick={() => onUse(est.total)}>
-              {current === est.total ? 'This is the deal’s refurb cost' : `Use ${gbp(est.total)} as the deal’s refurb cost`}
+          {onUse && !budget.problems.length && (
+            <Button size="sm" className="mt-3" disabled={current === budget.total} onClick={() => onUse(budget.patch)}>
+              {current === budget.total ? 'This is the deal’s refurb cost' : `Use ${gbp(budget.total)} as the deal’s refurb cost`}
             </Button>
           )}
         </>

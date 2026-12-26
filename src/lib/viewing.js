@@ -107,3 +107,28 @@ export function repairEstimate(answers, list, costs, home) {
     starting: lines.some((l) => l.from === 'start'),
   };
 }
+
+// Keep the budget before this inspection so applying the same answers twice never adds them twice.
+export function viewingBudget(deal, estimate, answers) {
+  const current = Number(deal?.refurbCost) || 0;
+  const saved = deal?.viewingBudget;
+  const base = saved?.total === current && Number.isFinite(saved.base) ? saved.base : current;
+  let additions = 0, replaced = 0;
+  const problems = [];
+  for (const {key, cost, label} of estimate.lines) {
+    const a = answers[key];
+    if (a.budgetMode === 'included') continue;
+    if (cost == null) {
+      problems.push('Set a cost for ' + label + ' or mark it as included.');
+      continue;
+    }
+    if (a.budgetMode === 'replace') {
+      if (!(Number.isFinite(a.allowance) && a.allowance > 0)) problems.push('Enter the existing allowance for ' + label + '.');
+      else replaced += a.allowance;
+    }
+    additions += cost;
+  }
+  if (replaced > base) problems.push('The allowances to replace exceed the original budget.');
+  const total = base + additions - replaced;
+  return {base, additions, replaced, total, problems, patch: {refurbCost: total, viewingBudget: {base, total}}};
+}
