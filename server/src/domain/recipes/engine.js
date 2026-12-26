@@ -132,7 +132,7 @@ function recipeDetail(recipe) {
 }
 
 /** agentKeyId marks a recipe built by an outside agent, which stays off until a person saves it. */
-export async function createRecipe(db, body, { actor = 'owner', agentKeyId = null } = {}) {
+export async function createRecipe(db, body, { actor = 'owner', agentKeyId = null, marketplaceSource = null } = {}) {
   const check = validateRecipe(body);
   if (!check.valid) {
     throw badRequest(`Recipe validation failed: ${check.errors.map((e) => e.message).join('; ')}`, check);
@@ -148,15 +148,15 @@ export async function createRecipe(db, body, { actor = 'owner', agentKeyId = nul
   const expiresAt = body.expires_at ?? body.expiresAt ?? null;
 
   const { rows } = await db.query(
-    `INSERT INTO recipes (id, slug, name, description, version, enabled, is_example, is_one_shot, attached_record_type, attached_record_id, hidden_after, expires_at, trigger, inputs, limits, steps, tags, created_by, agent_key_id)
-     VALUES ($1, $2, $3, $4, 1, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
+    `INSERT INTO recipes (id, slug, name, description, version, enabled, is_example, is_one_shot, attached_record_type, attached_record_id, hidden_after, expires_at, trigger, inputs, limits, steps, tags, created_by, agent_key_id, marketplace_source)
+     VALUES ($1, $2, $3, $4, 1, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
      RETURNING *`,
     [
       id,
       slug,
       String(body.name).trim(),
       String(body.description || ''),
-      body.enabled !== false,
+      !body.is_example && !marketplaceSource && body.enabled !== false,
       Boolean(body.is_example),
       isOneShot,
       attachedRecordType,
@@ -167,7 +167,7 @@ export async function createRecipe(db, body, { actor = 'owner', agentKeyId = nul
       JSON.stringify(body.inputs || []),
       JSON.stringify(limits),
       JSON.stringify(body.steps || []),
-      Array.isArray(body.tags) ? body.tags : [], actor, agentKeyId,
+      Array.isArray(body.tags) ? body.tags : [], actor, agentKeyId, marketplaceSource,
     ],
   );
   const created = rows[0];
@@ -186,6 +186,7 @@ export async function createRecipe(db, body, { actor = 'owner', agentKeyId = nul
 /** takeOver: a person has saved it, so a recipe an outside agent built becomes theirs and can run. */
 export async function updateRecipe(db, id, body, { actor = 'owner', takeOver = false } = {}) {
   const before = await getRecipe(db, id);
+  if (before.is_example) throw conflict('Marketplace examples are read-only. Copy one to My recipes first.');
   const next = {
     ...before,
     ...body,
@@ -254,6 +255,7 @@ export async function updateRecipe(db, id, body, { actor = 'owner', takeOver = f
 
 export async function deleteRecipe(db, id, { actor = 'owner' } = {}) {
   const before = await getRecipe(db, id);
+  if (before.is_example) throw conflict('Marketplace examples are read-only. Copy one to My recipes first.');
   await db.query('DELETE FROM recipes WHERE id = $1', [before.id]);
   await writeRecipeAudit(db, {
     actor,
@@ -501,6 +503,8 @@ export async function startRun(
   } = {},
 ) {
   const recipe = await getRecipe(db, recipeId);
+  if (dryRun !== true && (recipe.is_example || (recipe.marketplace_source && !recipe.enabled)))
+    throw conflict('Copy this example to My recipes, review it and turn on your copy before a live run.');
   if (recipe.agent_key_id && !dryRun) throw conflict('An outside agent built this recipe. Open it, check the steps and save it before running it.');
   const globalLimits = (await setting(db, 'recipe_limits')) || {};
   const finalLimits = tightenLimits(recipe.limits || {}, limits || {}, globalLimits);
@@ -1719,6 +1723,11 @@ async function executeStep(db, run, sr, step, { providers, now, baseUrl }) {
   const hoursRule = askedNow ? false : undefined;
 
   switch (stepType) {
+    case 'data.read':
+    case 'data.process': {
+      const { executeDataStep } = await import('./dataSteps.js');
+      return {status:'succeeded', output:await executeDataStep(db,{run,cfg,stepType,now})};
+    }
     case 'research.find': {
       const count = Math.max(1, Math.min(20, Number(cfg.count) || 3));
       const trade = String(cfg.trade || '').trim();
@@ -2226,7 +2235,8 @@ async function executeStep(db, run, sr, step, { providers, now, baseUrl }) {
     }
 
     case 'ai.decide': {
-      const result = await providers.llm.decide({
+      const result = cfg.requireResult && run.dry_run ? {summary:'Dry run · AI review skipped.'} : await providers.llm.decide({
+        requireResult: cfg.requireResult === true,
         prompt: cfg.prompt || step.name,
         context: ctx,
         options: cfg.options || null,
@@ -2579,6 +2589,7 @@ export async function emitRecipeEvent(db, eventName, payload = {}, { dedupeKey =
   let skippedRunning = 0;
   const runIds = [];
   for (const recipe of recipes) {
+    if (eventName === 'connector.received' && payload.connectorRecipeId !== recipe.id) continue;
     // Prevent a recipe's own record.update step from re-enrolling itself infinitely.
     if (payload.sourceRecipeId && payload.sourceRecipeId === recipe.id) continue;
 

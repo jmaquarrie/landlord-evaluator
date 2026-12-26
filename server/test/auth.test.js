@@ -615,6 +615,11 @@ describe('per-entity access', () => {
 });
 
 it('keeps data automation reads, changes and AI drafts restricted to signed-in owners',async()=>{
+  expect((await call('POST','/api/recipes/example/incoming',{},'spouse')).status).toBe(403);
+  for(const who of ['spouse','automation-secret']){
+    expect((await call('GET','/api/recipes/marketplace',null,who)).status).toBe(403);
+    expect((await call('POST','/api/recipes/marketplace/example/install',{},who)).status).toBe(403);
+  }
   const base='/api/data-automation';
   for(const who of ['spouse','automation-secret']) {
     for(const url of ['','/quality','/records?type=property']) expect((await call('GET',base+url,null,who)).status).toBe(403);

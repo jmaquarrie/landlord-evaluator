@@ -15,12 +15,12 @@ import { summariseEnrolment } from '../../lib/recipeEnrolment.js';
 import DuplicateRecipe from '../components/DuplicateRecipe.jsx';
 import { CHANGEABLE, RECORD_RELATIONS, eventType, isResultWait, RECIPE_EVENT_TYPES, RESULT_WAITS } from '../../lib/recipeStarts.js';
 import { recordOptionLabel } from '../../lib/recordLabel.js';
-import { cloneRecipe } from '../duplicateRecipe.js';
+import { DATA_STEPS } from '../../lib/workflowSteps.js';
 import { RefineBrief, SafetySummary, ScoreRing } from '../components/RecipeGuards.jsx';
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Card, EmptyState, Info, Modal, Notice, Segmented, Select, Tag, TextArea, TextInput, Toggle, cx, Chip, IconButton, TextButton, BackLink, Heading, tabClass, Input, Glyph, Caret } from '../../components/ui.jsx';
 import { navigate } from '../../router.js';
-import { useKept } from '../../lib/remembered.js';
+import WorkflowFields from './WorkflowFields.jsx';
 import { api, useLoad } from '../api.js';
 import { confirmDialog, promptDialog } from '../ConfirmDialog.jsx';
 import { ErrorNotice, Loading, PageHeader, RequireServer, Table, ActionsMenu } from '../components.jsx';
@@ -130,6 +130,7 @@ export const STEP_CATEGORIES = [
 ];
 
 export const STEP_TYPES = [
+  ...DATA_STEPS.map(d=>({...d,category:'records',pill:d.type,icon:stepSvg(<path d="M4 5h16v14H4zM4 10h16M10 10v9"/>)})),
   {
     type: 'research.find',
     category: 'records',
@@ -776,7 +777,7 @@ export function StartRunModal({ recipeId: initialRecipeId, initialInputs = {}, r
   const recipesLoad = useLoad(() => api.get('/api/recipes'), 'start-run-recipes');
   const contactsLoad = useLoad(() => api.get('/api/contacts', { limit: 200 }).catch(() => []), 'start-run-contacts');
 
-  const recipes = useMemo(() => (recipesLoad.data || []).filter((r) => r.is_one_shot ? r.id===initialRecipeId : initialRecipeId || r.enabled || r.is_example), [recipesLoad.data, initialRecipeId]);
+  const recipes = useMemo(() => (recipesLoad.data || []).filter((r) => r.is_one_shot ? r.id===initialRecipeId : initialRecipeId || r.enabled), [recipesLoad.data, initialRecipeId]);
   const [selectedId, setSelectedId] = useState(initialRecipeId || '');
   useEffect(() => {
     if (initialRecipeId) setSelectedId(initialRecipeId);
@@ -1126,7 +1127,7 @@ export function StartRunModal({ recipeId: initialRecipeId, initialInputs = {}, r
             label="Recipe"
             value={selectedId}
             onChange={setSelectedId}
-            options={recipes.map((r) => ({ value: r.id, label: `${r.name} (v${r.version})${!r.enabled ? ' [Sample · disabled]' : ''}` }))}
+            options={recipes.map((r) => ({ value: r.id, label: `${r.name} (v${r.version})${!r.enabled ? ' [disabled]' : ''}` }))}
           />
         )}
         {!record && recipe && !recipe.is_one_shot && (
@@ -1996,6 +1997,7 @@ function StepConfigModal({ step, allSteps, inputsList, recordType, recipeId, onS
           </div>
         )}
 
+        {canon.startsWith('data.') && <WorkflowFields type={canon} cfg={cfg} set={setCfg} />}
         {['task.add', 'record.update', 'file.save', 'recipe.start'].includes(canon) && (
           <RecordStepFields type={canon} cfg={cfg} setCfg={setCfg} recordType={recordType} recipeId={recipeId} earlierSteps={earlierSteps} registerFocus={registerFocus} />
         )}
@@ -3016,7 +3018,7 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
           <Button size="sm" disabled={busy} onClick={save}>
             {busy ? 'Saving…' : savedMsg && !dirty ? savedMsg : dirty ? 'Save*' : 'Save'}
           </Button>
-          {!recipe.is_one_shot && <Button size="sm" disabled={busy} onClick={openEnrol}>Enrol</Button>}
+          {!recipe.is_one_shot && <Button size="sm" disabled={busy || Boolean(recipe.marketplace_source && !recipe.enabled)} onClick={openEnrol}>Enrol</Button>}
           {recipe.is_one_shot ? (
             <Button
               size="sm" variant="primary"
@@ -3048,7 +3050,7 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
             </Button>
           )}
           <ActionsMenu icon="more" label="Recipe actions" items={[
-            !recipe.is_one_shot && { label: stillGoing ? 'View run' : lastRun ? 'Run again' : 'Run now', onClick: stillGoing ? () => onOpenRun(lastRun.run.id) : () => launchRunModal(false, Boolean(lastRun)) },
+            !recipe.is_one_shot && (!recipe.marketplace_source || recipe.enabled || stillGoing) && { label: stillGoing ? 'View run' : lastRun ? 'Run again' : 'Run now', onClick: stillGoing ? () => onOpenRun(lastRun.run.id) : () => launchRunModal(false, Boolean(lastRun)) },
             { label: 'Details, trigger and record', onClick: () => setSettingsOpen(true) },
             { label: 'Budget and schedule limits', onClick: () => setLimitsOpen(true) },
             recipe.id && { label: 'Duplicate', onClick: () => setDuplicating(true) },
@@ -3059,6 +3061,8 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
         </div>
       </div>
 
+      {recipe.marketplace_source && !recipe.enabled && <Card><p className="text-sm">This Marketplace copy is off. Check its trigger, inputs and steps, then dry run it. Choose Turn on when you’re ready to go live.</p></Card>}
+      {recipe.trigger?.event==='connector.received' && recipe.id && <Card><p className="break-all text-sm">Authenticated POST /api/recipes/{recipe.id}/incoming · Send a unique eventId and a payload object.</p></Card>}
       <ErrorNotice error={error} />
 
       <div className="flex flex-nowrap items-center justify-between gap-2 overflow-x-auto no-scrollbar">
@@ -4283,12 +4287,12 @@ function RecipeListCard({ r, ticked, busy, onEdit, onToggle, onRun, onEnrol, onD
             { label: 'Edit', onClick: () => onEdit(r) },
             !r.is_example && { label: 'History', onClick: () => navigate(`/recipes/${r.id}?tab=history`) },
             !r.is_example && { label: 'Errors and blocked', onClick: () => navigate(`/recipes/${r.id}?tab=errors`) },
-            !r.is_example && { label: 'Enrol', onClick: () => onEnrol(r) },
+            (!r.marketplace_source || r.enabled) && { label: 'Enrol', onClick: () => onEnrol(r) },
             { label: r.is_example ? 'Copy to My recipes' : 'Duplicate', onClick: () => onDuplicate(r) },
             'divider',
             { label: 'Delete', danger: true, onClick: () => onDelete(r) },
           ]} />
-          <Button size="sm" variant="primary" onClick={() => onRun(r)}>Review and run</Button>
+          <Button size="sm" variant="primary" disabled={Boolean(r.marketplace_source && !r.enabled)} onClick={() => onRun(r)}>Review and run</Button>
         </div>
       </div>
     </Card>
@@ -4371,19 +4375,6 @@ export default function RecipesPage({ id, tab, initialTab, runId }) {
     }
   };
 
-  const seedExamples = async () => {
-    setBusy(true);
-    setActionError(null);
-    try {
-      await api.post('/api/recipes/seed-examples', {});
-      await recipesLoad.reload();
-    } catch (e) {
-      setActionError(e);
-    } finally {
-      setBusy(false);
-    }
-  };
-
   const toggleEnabled = async (r) => {
     setActionError(null);
     try {
@@ -4395,21 +4386,7 @@ export default function RecipesPage({ id, tab, initialTab, runId }) {
   };
 
   const [duplicating, setDuplicating] = useState(null);
-  const duplicateRecipe = async (r) => {
-    if (!r.is_example) return setDuplicating(r);
-    setBusy(true);
-    setActionError(null);
-    try {
-      const created = await cloneRecipe(r);
-      await recipesLoad.reload();
-      if (created?.id) navigate(`/recipes/${created.id}`);
-    } catch (e) {
-      setActionError(e);
-    } finally {
-      setBusy(false);
-    }
-  };
-
+  const duplicateRecipe = setDuplicating;
   const deleteRecipe = async (r) => {
     if (!(await confirmDialog({
       title: 'Delete recipe',
@@ -4432,18 +4409,14 @@ export default function RecipesPage({ id, tab, initialTab, runId }) {
   const filteredRecipes = useMemo(() => {
     const q = search.trim().toLowerCase();
     return allRecipes.filter((r) => {
-      if (r.is_one_shot) return false;
+      if (r.is_one_shot || r.is_example) return false;
       if (!q) return true;
       return [r.name, r.description, r.attached_record_type].some((x) => String(x || '').toLowerCase().includes(q));
     });
   }, [allRecipes, search]);
 
-  const myRecipes = useMemo(() => filteredRecipes.filter((r) => !r.is_example), [filteredRecipes]);
-  const [samplesOpen, setSamplesOpen] = useKept('recipes:samples', false); // closed until you open it (F-404)
-  const showSamples = samplesOpen || !!search.trim(); // a search shows what it found
-  const sampleRecipes = useMemo(() => filteredRecipes.filter((r) => r.is_example), [filteredRecipes]);
-
-  const ticked = useTicked([...myRecipes, ...(showSamples ? sampleRecipes : [])].map((r) => r.id));
+  const myRecipes = filteredRecipes;
+  const ticked = useTicked(myRecipes.map((r) => r.id));
   const deleteTicked = async () => {
     setBusy(true);
     setActionError(null);
@@ -4522,7 +4495,7 @@ export default function RecipesPage({ id, tab, initialTab, runId }) {
               <div className="flex flex-wrap items-center gap-2">
                 <Button size="sm" onClick={() => { setUnsavedDraft(blankRecipe()); navigate('/recipes/new'); }}>Visual builder</Button>
                 <Button size="sm" disabled={busy} onClick={() => navigate("/recipes/new?draft=ai")}>Draft with AI</Button>
-                <Button size="sm" variant="ghost" disabled={busy} onClick={seedExamples}>Add sample recipes</Button>
+                <Button size="sm" variant="ghost" href="#/recipes/marketplace">Browse marketplace</Button>
                 <Button size="sm" variant="primary" onClick={() => setQuickRecipe({})}>New recipe</Button>
               </div>
             </div>
@@ -4536,13 +4509,13 @@ export default function RecipesPage({ id, tab, initialTab, runId }) {
                 title={allRecipes.length === 0 ? 'No recipes yet' : 'No matching recipes'}
                 body={
                   allRecipes.length === 0
-                    ? 'Create a recipe of emails, AI calls, conditions, and waits — or seed sample recipes to explore.'
+                    ? 'Create a recipe or browse the Recipe Marketplace for an example to customise.'
                     : 'Try clearing your search.'
                 }
               />
             ) : (
               <div className="space-y-5">
-                <TickedBar ticked={ticked} busy={busy} total={myRecipes.length + (showSamples ? sampleRecipes.length : 0)} onDelete={deleteTicked} />
+                <TickedBar ticked={ticked} busy={busy} total={myRecipes.length} onDelete={deleteTicked} />
                 {/* F-119: My recipes */}
                 <section className="space-y-2">
                   <div className="flex items-center justify-between">
@@ -4551,7 +4524,7 @@ export default function RecipesPage({ id, tab, initialTab, runId }) {
                   {myRecipes.length === 0 ? (
                     <Card>
                       <p className="text-xs text-muted">
-                        No custom recipes yet. Click <strong>+ New recipe</strong>, open the <strong>Visual builder</strong>, or copy a sample recipe below.
+                        No custom recipes yet. Click <strong>+ New recipe</strong>, open the <strong>Visual builder</strong>, or choose an example from the Recipe Marketplace.
                       </p>
                     </Card>
                   ) : (
@@ -4574,32 +4547,7 @@ export default function RecipesPage({ id, tab, initialTab, runId }) {
                   )}
                 </section>
 
-                {/* F-119: Sample recipes (disabled by default) */}
-                {sampleRecipes.length > 0 && (
-                  <section className="space-y-2">
-                    <Heading as="h2" info="Off until you enable one. Copy a sample to My recipes to change it.">
-                      <button type="button" aria-expanded={showSamples} onClick={() => setSamplesOpen(!samplesOpen)} className="flex items-center gap-1.5 text-left">
-                        <Caret open={showSamples} />Sample recipes ({sampleRecipes.length})
-                      </button>
-                    </Heading>
-                    {showSamples && <div className="grid gap-2">
-                      {sampleRecipes.map((r) => (
-                        <RecipeListCard
-                          key={r.id}
-                          r={r}
-                          ticked={ticked}
-                          busy={busy}
-                          onEdit={(item) => (isSequence(item) ? setQuickRecipe(item) : navigate(`/recipes/${item.id}`))}
-                          onToggle={toggleEnabled}
-                          onRun={(item) => setRunModal({ recipeId: item.id })}
-                          onEnrol={setEnrolling}
-                          onDuplicate={duplicateRecipe}
-                          onDelete={deleteRecipe}
-                        />
-                      ))}
-                    </div>}
-                  </section>
-                )}
+
               </div>
             )}
           </div>
