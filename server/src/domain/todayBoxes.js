@@ -68,7 +68,7 @@ export async function todayBoxes(db, { ids: wanted = [], access, entityId = null
       const part = propertyId ? books.properties.find((p) => p.property_id === propertyId) : books.lineCount > 0 && books.totals;
       return part ? part.net : null;
     },
-    'recipes:active': () => count("FROM recipe_runs r LEFT JOIN properties p ON p.id = r.property_id WHERE NOT r.dry_run AND r.status IN ('running', 'waiting', 'awaiting_approval', 'paused')",
+    'recipes:active': () => count("FROM recipe_runs r LEFT JOIN properties p ON p.id = r.property_id WHERE NOT r.dry_run AND r.parent_run_id IS NULL AND r.status IN ('running', 'waiting', 'awaiting_approval', 'paused')",
       { entity: 'p.entity_id', property: 'r.property_id' }),
   };
   const asked = [...new Set(wanted)].filter((id) => figures[id] && (access.isOwner || !boxById(id)?.ownerOnly));

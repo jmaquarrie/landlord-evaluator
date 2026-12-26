@@ -1,6 +1,7 @@
 // Checks a recipe as it is being built, in plain words.
 import { canonicalType } from './recipeTypes.js';
 import { tableProblem } from './dataTables.js';
+import { getStepTransitions, listProblems } from './recipeLists.js';
 import { plainName } from './recipeDetails.js';
 
 /** Does this step book, buy or agree something? */
@@ -36,6 +37,7 @@ export function stepTargetIds(step) {
     if (cfg.else) targets.push(cfg.else);
     if (cfg.defaultNext) targets.push(cfg.defaultNext);
   }
+  if (t === 'for_each' && cfg.start) targets.push(cfg.start);
   return targets.filter(id=>id!=='__end__');
 }
 
@@ -71,8 +73,8 @@ export function validateRecipeLocally(recipe) {
       if (idx === -1) continue;
       reachable.add(curId);
       const s = steps[idx];
-      const targets = stepTargetIds(s);
       const t = canonicalType(s.type);
+      const targets = t === 'for_each' ? getStepTransitions(s, idx, steps).map((x) => x.target).filter((id) => id !== '__end__') : stepTargetIds(s);
       if (targets.length === 0 && t !== 'branch' && idx + 1 < steps.length && s.next !== null && s.config?.end !== true) {
         targets.push(steps[idx + 1].id);
       }
@@ -88,6 +90,8 @@ export function validateRecipeLocally(recipe) {
       }
     }
   }
+
+  for (const p of listProblems(steps)) errors.push({ stepId: p.stepId, message: p.message });
 
   for (const s of steps) {
     const t = canonicalType(s.type);
@@ -115,7 +119,7 @@ export function validateRecipeLocally(recipe) {
   let unguardedCommitStepId = null;
   for (let i = 0; i < steps.length; i++) {
     if (isCommitStep(steps[i])) {
-      const hasEarlierApproval = steps.slice(0, i).some((prev) => prev.type === 'approval.ask');
+      const hasEarlierApproval = steps.slice(0, i).some((prev) => ['approval.ask', 'ask.choice'].includes(prev.type));
       if (!hasEarlierApproval) {
         unguardedCommitStepId = steps[i].id;
         warnings.push({

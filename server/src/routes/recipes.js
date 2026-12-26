@@ -1,3 +1,4 @@
+import { listEmailApprovals, withdrawEmailApproval } from '../domain/recipes/emailApprovals.js';
 import { tableRoutes } from './dataTables.js';
 import { dataRoutes } from './dataAutomation.js';
 import { removeCall } from '../domain/contactTimeline.js';
@@ -757,6 +758,18 @@ export default async function recipeRoutes(
     requireOwner(accessOf(req));
     const ai = await resolveAiForFunction(db, 'recipes_builder', { fallbackAi: askAi, env }).catch(() => null);
     return recipeSummary(db, req.params.id, { ai, fetchImpl, actor: actorOf(req) });
+  });
+
+  // Emails approved once for everyone they go to and for later runs.
+  app.get('/api/recipes/:id/email-approvals', async (req) => {
+    requireOwner(accessOf(req));
+    return listEmailApprovals(db, await getRecipe(db, req.params.id));
+  });
+  app.delete('/api/recipes/:id/email-approvals/:stepId', async (req, reply) => {
+    requireOwner(accessOf(req));
+    personOnly(req);
+    await withdrawEmailApproval(db, req.params.id, req.params.stepId, { actor: actorOf(req) });
+    reply.code(204);
   });
 
   app.get('/api/recipes/:id/history', async (req) => {

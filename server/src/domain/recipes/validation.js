@@ -9,6 +9,7 @@ export { RECIPE_EVENT_TYPES };
 export const RECIPE_EVENT_SET = new Set(RECIPE_EVENT_TYPES.map((e) => e.key));
 
 import { tableProblem } from '../../../../src/lib/dataTables.js';
+import { getStepTransitions, listProblems } from '../../../../src/lib/recipeLists.js';
 import { DATA_STEPS, dataProblem } from '../../../../src/lib/workflowSteps.js';
 export const STEP_TYPES = {
   ...Object.fromEntries(DATA_STEPS.map(d=>[d.type,{...d,category:'records',canCommit:false}])),
@@ -101,6 +102,11 @@ export const STEP_TYPES = {
   'record.update': { type: 'record.update', label: 'Update the record', description: 'Change one detail on the attached record.', category: 'records', canCommit: false },
   'file.save': { type: 'file.save', label: 'Save files to the property', description: 'File the attachments of a reply on the property.', category: 'records', canCommit: false },
   'recipe.start': { type: 'recipe.start', label: 'Add to recipe', description: 'Add this record to another recipe.', category: 'records', canCommit: false },
+  for_each: { type: 'for_each', label: 'For each one in a list', description: 'Do the same steps for every person or thing in a list, each at their own pace.', category: 'flow', canCommit: false },
+  'wait.all': { type: 'wait.all', label: 'Wait for everyone', description: 'Wait until everyone in a list has replied or finished, or until time runs out.', category: 'flow', canCommit: false },
+  'ask.choice': { type: 'ask.choice', label: 'Ask me to choose', description: 'Ask the owner to pick one from a list, or to type an answer.', category: 'flow', canCommit: false },
+  'table.write': { type: 'table.write', label: 'Write to a table', description: 'Add or update a row in a data table, making the table if there isn’t one.', category: 'records', canCommit: false },
+  'research.web': { type: 'research.web', label: 'Find people online', description: 'Look on the web for businesses near a place, by rating and distance.', category: 'data', canCommit: false },
   log: {
     type: 'log',
     label: 'Log to record',
@@ -530,50 +536,7 @@ function isCommitCapableStep(step, recipeLimits = {}) {
   return false;
 }
 
-export function getStepTransitions(step, idx, steps) {
-  const targets = [];
-  const nextStep = idx + 1 < steps.length ? steps[idx + 1].id : null;
-  const cfg = step?.config || {};
-  const type = canonicalStepType(step?.type);
-
-  if (type === 'branch' || type === 'if') {
-    for (const rule of cfg.rules || []) {
-      const target = rule?.goto ?? rule?.next ?? rule?.target;
-      if (typeof target === 'string' && target) targets.push({ via: `${type}.rule`, target });
-    }
-    const elseTarget = cfg.else !== undefined ? cfg.else : (cfg.defaultNext !== undefined ? cfg.defaultNext : step.next);
-    if (typeof elseTarget === 'string' && elseTarget) {
-      targets.push({ via: `${type}.else`, target: elseTarget });
-    } else if ((elseTarget === undefined || elseTarget === '') && cfg.end !== true && nextStep) {
-      targets.push({ via: 'sequential', target: nextStep });
-    }
-    return targets;
-  }
-
-  if (typeof step.next === 'string' && step.next) {
-    targets.push({ via: 'next', target: step.next });
-    return targets;
-  }
-
-  if (step.next && typeof step.next === 'object') {
-    let hasSuccess = false;
-    for (const key of ['onSuccess', 'onFailure', 'onTimeout', 'onExpired', 'else', 'default']) {
-      if (key === 'onSuccess' && step.next[key] !== undefined) hasSuccess = true;
-      if (typeof step.next[key] === 'string' && step.next[key]) {
-        targets.push({ via: `next.${key}`, target: step.next[key] });
-      }
-    }
-    if (!hasSuccess && step.next.onSuccess !== null && cfg.end !== true && nextStep) {
-      targets.push({ via: 'sequential', target: nextStep });
-    }
-    return targets;
-  }
-
-  if (step.next !== null && cfg.end !== true && nextStep) {
-    targets.push({ via: 'sequential', target: nextStep });
-  }
-  return targets;
-}
+export { getStepTransitions };
 
 export function validateRecipe(recipe) {
   const issues = [];
@@ -714,6 +677,8 @@ export function validateRecipe(recipe) {
     adj.set(step.id, validTargets);
   }
 
+  for (const p of listProblems(steps, { limit: recipe.is_example !== true })) addIssue('error', p.code, p.message, p.stepId);
+
   // Reachability from steps[0]
   const reachable = new Set();
   if (steps[0]?.id && stepIds.has(steps[0].id)) {
@@ -747,6 +712,12 @@ export function validateRecipe(recipe) {
       reachableWithoutApproval.add(cur);
       const node = stepById.get(cur);
       if (node?.type === 'approval.ask') continue; // approval.ask guards everything downstream on this path
+      if (node?.type === 'ask.choice') {
+        // Picking one is saying yes. "None of these" and running out of time are not.
+        const at = steps.indexOf(node);
+        for (const t of getStepTransitions(node, at, steps)) if (/onFailure|onExpired/.test(t.via) && !reachableWithoutApproval.has(t.target)) queue.push(t.target);
+        continue;
+      }
       for (const nxt of adj.get(cur) || []) {
         if (!reachableWithoutApproval.has(nxt)) queue.push(nxt);
       }
@@ -807,7 +778,8 @@ export function autoFixRecipeApprovals(recipe) {
           if (s.next[k] === targetId) s.next[k] = approvalId;
         }
       }
-      if (s.type === 'branch' && s.config) {
+      if (s.type === 'for_each' && s.config?.start === targetId) s.config.start = approvalId;
+      if (['branch', 'if'].includes(s.type) && s.config) {
         for (const rule of s.config.rules || []) {
           if (rule.goto === targetId) rule.goto = approvalId;
           if (rule.next === targetId) rule.next = approvalId;

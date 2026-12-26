@@ -19,6 +19,7 @@ import DetailField, { Details } from '../DetailField.jsx';
 import { RefineBrief } from '../RecipeGuards.jsx';
 import { TablePick } from '../TableEditor.jsx';
 import SendFrom from '../SendFrom.jsx';
+import ListStepFields, { LIST_STEPS } from './ListStepFields.jsx';
 import { STEP_GROUPS, STEP_TYPES, stepMeta, stepTheme } from './stepCatalogue.jsx';
 
 // ------------------------------------------------------------------ choosing a step
@@ -77,9 +78,9 @@ function DateField({ label, value, onChange }) {
 }
 
 /** Who gets the message or call. Picking "Everyone found by …" sends each person their own. */
-function Who({ step, setStep, earlier, inputs, recordType }) {
+function Who({ step, setStep, earlier, inputs, recordType, steps }) {
   const field = sendsTo(step);
-  const choices = peopleChoices(step, earlier, inputs, recordType);
+  const choices = peopleChoices(step, earlier, inputs, recordType, steps);
   const matched = chosenPerson(step, choices, earlier);
   const [other, setOther] = useState(matched === 'other');
   const key = other ? 'other' : matched;
@@ -186,7 +187,7 @@ function TableFields({ cfg, setAll, setCfg, tables }) {
   );
 }
 
-export default function StepEditor({ step, allSteps, inputsList = [], recordType, recipeId, onSave, onMove, onDuplicate, onDelete, onClose }) {
+export default function StepEditor({ step, allSteps, inputsList = [], recordType, recipeId, onSave, onMove, onDuplicate, onDelete, onAfterList, onClose }) {
   const [form, setForm] = useState(() => {
     const copy = JSON.parse(JSON.stringify(step));
     if (!copy.name && copy.label) copy.name = copy.label;
@@ -215,7 +216,7 @@ export default function StepEditor({ step, allSteps, inputsList = [], recordType
   };
   const repeats = sendsTo(form) ? [] : repeatChoices(form, earlier, inputsList);
   const list = cfg.forEach ?? form.forEach ?? '';
-  const splits = ['if', 'branch', 'wait.event', 'approval.ask'].includes(type);
+  const splits = ['if', 'branch', 'wait.event', 'approval.ask', 'ask.choice', 'for_each'].includes(type);
   const answer = cfg.brief ?? cfg.goal ?? cfg.purpose ?? '';
   const waitingFor = cfg.kind || (cfg.eventKind === 'email_reply' ? 'email.reply' : cfg.eventKind) || '';
   const reply = !waitingFor || waitingFor === 'email.reply';
@@ -230,6 +231,7 @@ export default function StepEditor({ step, allSteps, inputsList = [], recordType
               onMove && { label: 'Move up', disabled: at <= 0, onClick: () => onMove(-1) },
               onMove && { label: 'Move down', disabled: at >= allSteps.length - 1, onClick: () => onMove(1) },
               onDuplicate && { label: 'Duplicate', onClick: onDuplicate },
+              onAfterList && { label: 'Do once, after the list', onClick: onAfterList },
               onDelete && 'divider',
               onDelete && { label: 'Delete step', danger: true, onClick: onDelete },
             ]} />
@@ -249,7 +251,7 @@ export default function StepEditor({ step, allSteps, inputsList = [], recordType
             </div>
           )}
 
-          {sendsTo(form) && <Who step={form} setStep={setForm} earlier={earlier} inputs={inputsList} recordType={recordType} />}
+          {sendsTo(form) && <Who step={form} setStep={setForm} earlier={earlier} inputs={inputsList} recordType={recordType} steps={allSteps} />}
 
           {type === 'email.send' && (
             <>
@@ -341,6 +343,15 @@ export default function StepEditor({ step, allSteps, inputsList = [], recordType
             </>
           )}
 
+          {LIST_STEPS.includes(type) && <ListStepFields type={type} step={form} cfg={cfg} setCfg={setCfg} setAll={setAll} earlier={earlier} steps={allSteps} inputs={inputsList} tables={tables} />}
+          {type === 'for_each' && routeSelect(cfg.waitForAll === false ? 'Meanwhile, carry on with' : 'When everyone has finished', 'onSuccess')}
+          {type === 'ask.choice' && (
+            <div className="grid gap-3 sm:grid-cols-2">
+              {routeSelect(cfg.options?.length ? 'When you choose' : 'When you answer', 'onSuccess')}
+              {routeSelect('If it is none of these', ['onFailure', 'onExpired'], { carryOn: false })}
+            </div>
+          )}
+
           {type === 'calendar.add' && (
             <>
               <DetailField label="What is it?" value={cfg.title || ''} onChange={(v) => setCfg('title', v)} placeholder="Viewing at 12 Sample Street" />
@@ -349,6 +360,9 @@ export default function StepEditor({ step, allSteps, inputsList = [], recordType
                 <DateField label="Ends (optional)" value={cfg.endAt || ''} onChange={(v) => setCfg('endAt', v)} />
               </div>
               <Select label="Which calendar?" value={cfg.calendar || 'work'} onChange={(v) => setCfg('calendar', v)} options={[{ value: 'work', label: 'Work' }, { value: 'personal', label: 'Personal' }]} />
+              <Select label="Remind me" value={String(cfg.reminders?.[0] ?? '')} onChange={(v) => setCfg('reminders', v === '' ? undefined : [Number(v)])}
+                options={[{ value: '', label: 'No reminder' }, { value: '60', label: 'An hour before' }, { value: '1440', label: 'The day before' }, { value: '10080', label: 'A week before' },
+                  ...(cfg.reminders?.length && !['60', '1440', '10080'].includes(String(cfg.reminders[0])) ? [{ value: String(cfg.reminders[0]), label: `${cfg.reminders[0]} minutes before` }] : [])]} />
               <Toggle label="Pencil it in for now" info="It is marked as not certain yet. Turn this off to book it, which needs Ask me first before it." checked={cfg.tentative !== false} onChange={(v) => setCfg('tentative', v)} />
             </>
           )}
@@ -379,6 +393,8 @@ export default function StepEditor({ step, allSteps, inputsList = [], recordType
                     <SendFrom value={cfg.account} onChange={(v) => setCfg('account', v)} />
                     <Select label="How should it reach them?" value={cfg.channel || 'email'} onChange={(v) => setCfg('channel', v)} options={[{ value: 'email', label: 'Always email' }, { value: 'auto', label: 'Email or call, whichever suits them' }]} />
                   </div>
+                  <Select label="Send it as a reply to" value={cfg.replyTo || ''} onChange={(v) => setCfg('replyTo', v || undefined)}
+                    options={[{ value: '', label: 'Nothing, start a new conversation' }, ...earlier.filter((s) => ['email.send', 'wait.event'].includes(canonicalType(s.type))).map((s) => ({ value: s.id, label: stepName(s) }))]} />
                   <Toggle label="This email agrees to pay for or book something" info="It then needs Ask me first before it." checked={Boolean(cfg.commits)} onChange={(v) => setCfg('commits', v)} />
                 </>
               )}

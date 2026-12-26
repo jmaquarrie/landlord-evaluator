@@ -40,6 +40,7 @@ const reasons = {
   file_document: 'Confirm where this attachment should be filed.',
   project_follow_up: 'Confirm whether to add the suggested follow-up to the project.',
   publish_agent: 'Check the agent instructions and settings before sharing them with another service.',
+  approve_emails: 'Check who this email goes to and what it says before the recipe sends it.',
   page_change: 'Check the current and proposed values before applying this change.',
   send_email: 'Review the recipient and draft before this email is sent.',
   email: 'Check the draft and recipient before allowing this email to be sent.',
@@ -67,6 +68,7 @@ export function decisionReason(item) {
       return 'Check the draft before it goes to ' + recipient + more + '.';
     }
   }
+  if (p.mustChoose) return p.options?.length ? 'The recipe is waiting for you to choose.' : 'The recipe is waiting for your answer.';
   if (p.action === 'place_call') return `NectarOS rings ${p.name} as soon as you press Call now.`;
   if (p.action === 'record_change')
     return p.operation === 'create'

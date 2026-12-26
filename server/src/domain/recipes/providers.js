@@ -6,6 +6,7 @@ import {badRequest} from '../errors.js';
 
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { chatJson } from '../ai.js';
+import { COVERS } from './emailApprovals.js';
 import { createApproval } from '../approvals.js';
 import { emailSettings, senderFor } from '../email.js';
 import { newId } from '../ids.js';
@@ -856,7 +857,7 @@ export class HermesEmailProvider {
     this.fetchImpl = fetchImpl;
   }
 
-  async send({ runId = null, stepRunId = null, account = null, to, subject, body, threadId = null, idempotencyKey = null }) {
+  async send({ runId = null, stepRunId = null, account = null, to, subject, body, threadId = null, idempotencyKey = null, inReplyTo = null, standing = null }) {
     if (idempotencyKey) {
       const cached = await getCachedIdempotency(this.db, idempotencyKey);
       if (cached) return cached;
@@ -870,7 +871,7 @@ export class HermesEmailProvider {
         const res = await this.fetchImpl(this.webhookUrl, {
           method: 'POST', signal:AbortSignal.timeout(15000),
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ event: 'email.send', account: account || 'personal', to: recipients, subject, body, threadId: resolvedThreadId, idempotencyKey }),
+          body: JSON.stringify({ event: 'email.send', account: account || 'personal', to: recipients, subject, body, threadId: resolvedThreadId, ...(inReplyTo ? { inReplyTo } : {}), idempotencyKey }),
         });
         if (!res.ok) throw new Error(`Hermes mail webhook failed (${res.status})`);
         const receipt = await res.json?.().catch(() => null);
@@ -887,8 +888,8 @@ export class HermesEmailProvider {
       const approval = await createApproval(this.db, {
         kind: 'email',
         title: `Send email: ${subject || '(no subject)'}`,
-        summary: `To: ${recipients.join(', ')}`,
-        payload: { action: 'send_email', account: account || 'personal', ...(mailbox ? { mailbox } : {}), to: recipients, subject, body, threadId: resolvedThreadId, runId, stepRunId },
+        summary: [`To: ${recipients.join(', ')}`, standing && COVERS].filter(Boolean).join('\n\n'),
+        payload: { action: 'send_email', account: account || 'personal', ...(mailbox ? { mailbox } : {}), to: recipients, subject, body, threadId: resolvedThreadId, runId, stepRunId, ...(inReplyTo ? { inReplyTo } : {}), ...(standing ? { standing } : {}) },
         record_type: runId ? 'recipe_run' : null,
         record_id: runId || null,
         executor: 'hermes',

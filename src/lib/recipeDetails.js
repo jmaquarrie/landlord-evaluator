@@ -1,6 +1,7 @@
 // The details a recipe can fill in by itself, in everyday words. A recipe still stores {{contact.email}},
 // which the engine, the Marketplace and outside agents all read. People see and pick "Contact’s email".
 import { recordTagFields } from './recipeTags.js';
+import { listAround } from './recipeLists.js';
 import { canonicalType } from './recipeTypes.js';
 
 export const TAG = /\{\{\s*([^{}]+?)\s*\}\}/g;
@@ -17,6 +18,10 @@ const fieldWords = (key) => FIELD_WORDS[key] || words(String(key).replace(/(.)(_
 // What each step leaves behind for the steps after it: [part of the output, in words].
 const RESULTS = {
   'research.find': [['items', 'everyone found'], ['count', 'how many were found']],
+  'research.web': [['items', 'everyone found'], ['count', 'how many were found']],
+  for_each: [['items', 'everyone in the list'], ['summary', 'who has replied']],
+  'wait.all': [['items', 'everyone in the list'], ['summary', 'who has replied'], ['missing', 'people who haven’t answered']],
+  'ask.choice': [['choice.name', 'name of the one you picked'], ['choice.email', 'email of the one you picked'], ['choice.phone', 'phone number of the one you picked'], ['label', 'what you picked'], ['text', 'what you typed']],
   'call.place': [['summary', 'what was said'], ['priceGBP', 'price they gave'], ['startAt', 'date and time agreed'], ['availability', 'when they are free']],
   'wait.event': [['reply.body', 'their reply'], ['reply.subject', 'subject of their reply'], ['reply.summary', 'what was said on the call'], ['noReply', 'people who haven’t answered']],
   'approval.ask': [['choice', 'your answer'], ['selected.name', 'name of the one you picked']],
@@ -95,6 +100,7 @@ export function goesToMany(step, earlier = []) {
 /** Leaves out results a step can't have, such as a subject line on a text. */
 function fits(step, kind, key) {
   const cfg = step.config || {};
+  if (kind === 'ask.choice') return key === 'text' ? cfg.allowText === true : Boolean(cfg.options?.length) && (typeof cfg.options === 'string' || key === 'label');
   if (kind === 'approval.ask') return key === 'choice' || Boolean(cfg.choicesFrom || cfg.options?.some((o) => o && typeof o === 'object'));
   if (kind !== 'wait.event') return true;
   if (String(cfg.kind || '').startsWith('result.')) return false;
@@ -106,7 +112,8 @@ function fits(step, kind, key) {
 export function detailGroups({ step = null, earlier = [], inputs = [], recordType = null, steps = earlier, tables = [] } = {}) {
   const recipe = { steps, inputs, tables };
   const type = recordType ? String(recordType).replaceAll('-', '_') : '';
-  const many = goesToMany(step, earlier);
+  const around = step?.id ? listAround(steps, step.id) : null;
+  const many = goesToMany(step, earlier) || Boolean(around);
   // A whole list reads as code in a message, so only the steps that work on lists offer one.
   const lists = String(canonicalType(step?.type)).startsWith('data.');
   const groups = [];
@@ -119,7 +126,7 @@ export function detailGroups({ step = null, earlier = [], inputs = [], recordTyp
   add('From earlier steps', earlier.flatMap((s) => {
     const kind = canonicalType(s.type);
     const asked = kind === 'ai.decide' && s.config?.schema && typeof s.config.schema === 'object' ? Object.keys(s.config.schema) : [];
-    const found = (RESULTS[kind] || []).map(([key]) => key).filter((key) => fits(s, kind, key) && (lists || !['items', 'noReply'].includes(key)));
+    const found = (RESULTS[kind] || []).map(([key]) => key).filter((key) => fits(s, kind, key) && (lists || !['items', 'noReply', 'missing'].includes(key)));
     return [...new Set([...asked, ...found])].map((key) => `steps.${s.id}.output.${key}`);
   }));
   const filled = new Set(earlier.flatMap((s) => [s.config?.saveTo, s.config?.tableId]).filter(Boolean));

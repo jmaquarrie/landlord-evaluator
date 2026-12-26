@@ -298,7 +298,9 @@ export async function attentionRuns(db, { ids = null, propertyId = null, limit =
     `SELECT rr.id, rr.status, rr.ai_review, rr.property_id, rr.started_at, rr.updated_at, r.name AS recipe_name,
             p.name AS property_name, p.entity_id AS property_entity_id
        FROM recipe_runs rr LEFT JOIN recipes r ON r.id = rr.recipe_id LEFT JOIN properties p ON p.id = rr.property_id
-      WHERE rr.status NOT IN ('cancelled', 'expired')
-        AND (rr.status = 'awaiting_approval' OR rr.ai_review->>'important' = 'true')${scope}
+      WHERE rr.status NOT IN ('cancelled', 'expired') AND rr.parent_run_id IS NULL
+        AND (rr.status = 'awaiting_approval' OR rr.ai_review->>'important' = 'true'
+          OR EXISTS (SELECT 1 FROM recipe_runs b WHERE b.parent_run_id = rr.id AND b.status NOT IN ('cancelled', 'expired')
+            AND (b.status = 'awaiting_approval' OR b.ai_review->>'important' = 'true')))${scope}
       ORDER BY rr.updated_at DESC LIMIT ${limit}`, params)).rows;
 }

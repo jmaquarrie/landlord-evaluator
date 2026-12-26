@@ -46,6 +46,10 @@ export async function getTable(db, id) {
   return table;
 }
 
+/** A table by the name the owner gave it. */
+export const tableByName = async (db, name) => (await db.query(
+  'SELECT id, name, columns, created_at, updated_at FROM data_tables WHERE lower(name) = lower($1) AND deleted_at IS NULL ORDER BY created_at LIMIT 1', [String(name || '').trim()])).rows[0] || null;
+
 export const tableRows = async (db, id, { runId = null } = {}) => (await db.query(
   `SELECT ${COLUMNS} FROM data_table_rows WHERE table_id = $1 AND deleted_at IS NULL AND ($2::text IS NULL OR run_id = $2) ORDER BY created_at, id LIMIT ${MAX_ROWS}`,
   [id, runId],
@@ -158,13 +162,15 @@ export async function saveReply(db, { tableId, runId, key, label, text, source, 
 }
 
 /** One reply a waiting step was told to keep. */
-export function saveWaitReply(db, stepRun, payload, now) {
+export async function saveWaitReply(db, stepRun, payload, now) {
   const wf = stepRun.waiting_for || {};
+  // A branch's rows belong to the run that started it, so the whole list reads as one table.
+  const run = (await db.query('SELECT id, parent_run_id, item_label FROM recipe_runs WHERE id = $1', [stepRun.run_id])).rows[0] || {};
   const who = (wf.expectedThreads || []).find((t) => t.threadId && t.threadId === payload.threadId);
   const person = who?.item || {};
   return saveReply(db, {
-    tableId: wf.saveTo, runId: stepRun.run_id, key: payload.threadId || payload.from || stepRun.id,
-    label: person.company || person.name || payload.fromName || payload.from,
+    tableId: wf.saveTo, runId: run.parent_run_id || stepRun.run_id, key: payload.threadId || payload.from || stepRun.id,
+    label: person.company || person.name || run.item_label || payload.fromName || payload.from,
     text: [payload.subject && `Subject: ${payload.subject}`, payload.body || payload.text || payload.summary].filter(Boolean).join('\n\n'),
     source: { kind: 'reply', emailId: payload.emailId || null, threadId: payload.threadId || null, from: payload.from || null },
     at: payload.receivedAt ? new Date(payload.receivedAt).toISOString() : now.toISOString(),
@@ -229,7 +235,7 @@ export async function tablesForStep(db, ids, { run, steps = {} }) {
       out[id] = { run: text, all: text };
       continue;
     }
-    const rows = await tableRows(db, id, { runId: run.id });
+    const rows = await tableRows(db, id, { runId: run.parent_run_id || run.id });
     // Someone who answered a later reminder has a row by now.
     const answered = new Set(rows.flatMap((r) => [r.label, r.source?.from]).filter(Boolean).map((v) => v.toLowerCase()));
     const waits = Object.values(steps).filter((s) => s?.output?.tableId === id && Array.isArray(s.output.noReply));
@@ -263,8 +269,56 @@ export async function addToTable(db, { run, stepRun, cfg, item = null, llm }) {
     `INSERT INTO data_table_rows (id, table_id, label, "values", status, raw, run_id, row_key, source) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, '{"kind":"step"}')
      ON CONFLICT (table_id, run_id, row_key) WHERE row_key IS NOT NULL
      DO UPDATE SET "values" = excluded."values", status = excluded.status, raw = excluded.raw, updated_at = now() RETURNING id`,
-    [newId(), table.id, label, JSON.stringify(values), status, text || null, run.id, `step:${stepRun.id}`],
+    [newId(), table.id, label, JSON.stringify(values), status, text || null, run.parent_run_id || run.id, `step:${stepRun.id}`],
   );
   await audit(db, { actor: 'recipe', action: 'create', recordType: 'data_table_row', recordId: rows[0].id, after: { table: table.name, values } });
   return { table: table.name, tableId: table.id, rowId: rows[0].id, values, unread: status === 'failed' || undefined };
+}
+
+/**
+ * The "Write to a table" step. The table is found by name, or made the first time. A row with the same key in the
+ * same run is updated rather than added again, so one person keeps one row as more is learnt about them.
+ */
+export async function writeToTable(db, { run, cfg, item = null }) {
+  const name = nameFrom(cfg.table);
+  const typeOf = new Map((Array.isArray(cfg.columns) ? cfg.columns : []).map((c) => [String(c?.label ?? c).trim().toLowerCase(), c?.type]));
+  const given = Object.entries(cfg.row || {}).map(([label, value]) => [String(label).trim().slice(0, 60), value]).filter(([label]) => label);
+  const labels = [...new Map([...(Array.isArray(cfg.columns) ? cfg.columns.map((c) => String(c?.label ?? c).trim().slice(0, 60)) : []), ...given.map(([l]) => l)].filter(Boolean).map((l) => [l.toLowerCase(), l])).values()];
+  if (!labels.length) throw stop('Say what to write in the row.');
+  if (run.dry_run) return { table: name, values: Object.fromEntries(given), dryRun: true };
+  return db.transaction(async (tx) => {
+    // Several branches can reach this at once, and only one of them should make the table.
+    await tx.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`data-table:${name.toLowerCase()}`]);
+    let table = await tableByName(tx, name);
+    const wanted = (l) => ({ label: l, type: typeOf.get(l.toLowerCase()) || 'text' });
+    if (!table) table = await createTable(tx, { name, columns: labels.map(wanted) }, { actor: 'recipe' });
+    const missing = labels.filter((l) => !table.columns.some((c) => c.label.toLowerCase() === l.toLowerCase() || c.key === l));
+    if (missing.length) {
+      const before = table;
+      const columns = columnsFrom([...table.columns, ...missing.map(wanted)]);
+      table = { ...table, columns };
+      await tx.query('UPDATE data_tables SET columns = $2, updated_at = now() WHERE id = $1', [table.id, JSON.stringify(columns)]);
+      await audit(tx, { actor: 'recipe', action: 'update', recordType: 'data_table', recordId: table.id, before, after: table });
+    }
+    const column = (l) => table.columns.find((c) => c.label.toLowerCase() === l.toLowerCase() || c.key === l);
+    const written = Object.fromEntries(given.filter(([, v]) => v !== null && v !== undefined && String(v).trim() !== '').map(([l, v]) => [column(l).key, typeof v === 'object' ? JSON.stringify(v) : v]));
+    const values = Object.fromEntries(Object.entries(valuesFor(table.columns, written)).filter(([, v]) => v !== null));
+    // Said plainly rather than guessed at: "about two grand" is not a price.
+    const didNotFit = Object.keys(written).filter((k) => values[k] === undefined).map((k) => table.columns.find((c) => c.key === k).label);
+    const label = labelFrom(cfg.label) || labelFrom(item?.name || item?.company) || labelFrom(run.item_label);
+    const key = cfg.key ? column(String(cfg.key))?.key : null;
+    if (cfg.key && (!key || values[key] === undefined)) throw stop(`The row has nothing in “${cfg.key}”, which is what tells one row from another.`);
+    await hasRoom(tx, table.id);
+    const owner = run.parent_run_id || run.id;
+    const rowKey = key ? `key:${String(values[key]).trim().toLowerCase()}`.slice(0, 400) : null;
+    const { rows } = await tx.query(
+      `INSERT INTO data_table_rows (id, table_id, label, "values", run_id, row_key, source) VALUES ($1, $2, $3, $4, $5, $6, '{"kind":"step"}')
+       ON CONFLICT (table_id, run_id, row_key) WHERE row_key IS NOT NULL
+       DO UPDATE SET "values" = data_table_rows."values" || excluded."values", label = coalesce(excluded.label, data_table_rows.label), updated_at = now()
+       RETURNING id, "values", (xmax = 0) AS added`,
+      [newId(), table.id, label, JSON.stringify(values), owner, rowKey],
+    );
+    await audit(tx, { actor: 'recipe', action: rows[0].added ? 'create' : 'update', recordType: 'data_table_row', recordId: rows[0].id, after: { table: table.name, values } });
+    return { table: table.name, tableId: table.id, rowId: rows[0].id, values: rows[0].values, added: rows[0].added, ...(didNotFit.length ? { didNotFit } : {}) };
+  });
 }

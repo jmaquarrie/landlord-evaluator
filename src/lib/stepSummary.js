@@ -100,6 +100,8 @@ export function describeStepRun(sr, { stepType = '', stepName = '', emails = [],
   }
   if (status === 'waiting' || status === 'pending') {
     const wf = sr.waiting_for && typeof sr.waiting_for === 'object' ? sr.waiting_for : null;
+    if (wf?.branchesOf) return `Waiting for everyone in the list to ${wf.until === 'replied' ? 'reply' : 'finish'}${wakeLabel ? ` (carries on ${wakeLabel})` : ''}.`;
+    if (type === 'ask.choice') return 'Waiting for you to answer.';
     if (type === 'approval.ask' || wf?.approvalId) {
       return 'Waiting for your approval before the recipe continues.';
     }
@@ -133,6 +135,14 @@ export function describeStepRun(sr, { stepType = '', stepName = '', emails = [],
     const extra = sample.length ? ` (e.g. ${sample.join(', ')})` : '';
     return `Found ${count} matching item${count === 1 ? '' : 's'}${extra}.`;
   }
+
+  if (type === 'research.web') return `Found ${out?.count || 0} online${out?.items?.length ? `: ${truncate(out.items.map((i) => i.name).join(', '), 120)}` : ''}.${out?.dropped?.length ? ` Left out ${out.dropped.length} that did not pass the checks.` : ''}`;
+  if (type === 'for_each' || type === 'wait.all') {
+    if (out?.started) return `Started for ${out.count}. The recipe carries on meanwhile.`;
+    return `${out?.which === 'timeout' ? 'Time ran out. ' : ''}${out?.finished ?? 0} of ${out?.count ?? 0} finished, ${out?.replied ?? 0} replied.`;
+  }
+  if (type === 'ask.choice') return out?.approved ? `You chose “${truncate(out.label, 120)}”.` : 'You chose none of them.';
+  if (type === 'table.write') return `${dryRun ? 'Would fill in' : 'Filled in'} a row in “${truncate(out?.table, 80)}”.${out?.didNotFit?.length ? ` Left empty because it did not fit: ${out.didNotFit.join(', ')}.` : ''}`;
 
   if (type === 'email.send' || channel === 'email') {
     const em = emails[0];
@@ -186,6 +196,8 @@ export function describeStepRun(sr, { stepType = '', stepName = '', emails = [],
     return 'Evaluated branch conditions.';
   }
 
+  if (type === 'approval.ask' && out?.saved) return 'You approved this email before, so it was not asked about again.';
+  if (type === 'approval.ask' && out?.decision === 'left_out') return 'You left this person out.';
   if (type === 'approval.ask') {
     const decision = out?.decision || out?.status || 'completed';
     const note = truncate(out?.note || out?.comment, 100);

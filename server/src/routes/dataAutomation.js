@@ -25,7 +25,7 @@ export function dataRoutes(app, { db, personOnly, env, askAi, fetchImpl }) {
       count(x.id)::int AS runs, count(x.id) FILTER(WHERE x.status='completed')::int AS completed,
       count(x.id) FILTER(WHERE x.status IN ('expired','failed'))::int AS failed,
       count(x.id) FILTER(WHERE x.status='awaiting_approval')::int AS pending
-      FROM recipes r LEFT JOIN recipe_runs x ON x.recipe_id=r.id AND NOT x.dry_run
+      FROM recipes r LEFT JOIN recipe_runs x ON x.recipe_id=r.id AND NOT x.dry_run AND x.parent_run_id IS NULL
       WHERE NOT r.is_example AND NOT r.is_one_shot GROUP BY r.id ORDER BY r.name`)
     ).rows;
     const templates = (
