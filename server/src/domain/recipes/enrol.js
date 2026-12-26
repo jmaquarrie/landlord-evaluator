@@ -62,11 +62,21 @@ export async function checkEnrol(db, recipeId, { recordType, recordIds, inputs =
   const questions = (recipe.inputs || []).filter((q) => q?.key);
   const ask = new Map();
   const records = [];
+  const { isRecordSuppressed, checkEnrolmentCap } = await import('./hubspotFeatures.js');
   for (const id of ids) {
     const start = await recordStart(db, recipe, { recordType: type, recordId: id, inputs });
     if (!start) { records.push({ id, name: 'No longer there', status: 'gone' }); continue; }
     const row = { id, name: String(recordOptionLabel(type, start.record) || id).slice(0, 200) };
     if (already.has(id)) { records.push({ ...row, status: 'running' }); continue; }
+    if (await isRecordSuppressed(db, recipe, type, id)) {
+      records.push({ ...row, status: 'missing', reason: 'On a suppression list for this recipe.' });
+      continue;
+    }
+    const cap = await checkEnrolmentCap(db, recipe, type, id);
+    if (!cap.allowed) {
+      records.push({ ...row, status: 'missing', reason: cap.reason });
+      continue;
+    }
     const missing = questions.filter((q) => q.required && blank(start.inputs[q.key]));
     for (const q of missing) if (SHAREABLE.includes(q.type)) ask.set(q.key, { key: q.key, label: q.label || q.key, type: q.type || 'text', options: q.options });
     const wants = [...missing.map((q) => q.label || q.key), ...noAddress(recipe, start.context)];

@@ -19,7 +19,9 @@ import {activityType,activityTypes} from '../../../../src/lib/activityTypes.js';
 import {recordCalls} from '../activity.js';
 import {getRecord} from '../records.js';
 import { sendsWithoutAsking } from './askFirst.js';
-import { addTask, changeRecord, saveFiles, startAnother } from './recordSteps.js';
+import { addTask, associateRecord, changeRecord, createLinkedRecord, saveFiles, startAnother } from './recordSteps.js';
+import { computeDateWake, computeScheduleWake, isBlackoutDay, nextNonBlackoutDate } from '../../../../src/lib/workflowHelpers.js';
+import { checkActiveGoalsForRecord, checkEnrolmentCap, isGoalMet, isRecordSuppressed, markRunGoalMet, sendWebhookStep } from './hubspotFeatures.js';
 import { resultFound, resultWanted } from './results.js';
 import { evaluateEnrolment, isStageProgression } from '../../../../src/lib/recipeEnrolment.js';
 import { isResultWait, RECORD_RELATIONS } from '../../../../src/lib/recipeStarts.js';
@@ -147,9 +149,10 @@ export async function createRecipe(db, body, { actor = 'owner', agentKeyId = nul
   const hiddenAfter = body.hidden_after ?? body.hiddenAfter ?? (isOneShot ? new Date(Date.now() + 90 * 86400000).toISOString() : null);
   const expiresAt = body.expires_at ?? body.expiresAt ?? null;
 
+  const folder = String(body.folder || '').trim().slice(0, 80) || null;
   const { rows } = await db.query(
-    `INSERT INTO recipes (id, slug, name, description, version, enabled, is_example, is_one_shot, attached_record_type, attached_record_id, hidden_after, expires_at, trigger, inputs, limits, steps, tags, created_by, agent_key_id)
-     VALUES ($1, $2, $3, $4, 1, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
+    `INSERT INTO recipes (id, slug, name, description, version, enabled, is_example, is_one_shot, attached_record_type, attached_record_id, hidden_after, expires_at, trigger, inputs, limits, steps, tags, created_by, agent_key_id, folder)
+     VALUES ($1, $2, $3, $4, 1, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
      RETURNING *`,
     [
       id,
@@ -167,7 +170,7 @@ export async function createRecipe(db, body, { actor = 'owner', agentKeyId = nul
       JSON.stringify(body.inputs || []),
       JSON.stringify(limits),
       JSON.stringify(body.steps || []),
-      Array.isArray(body.tags) ? body.tags : [], actor, agentKeyId,
+      Array.isArray(body.tags) ? body.tags : [], actor, agentKeyId, folder,
     ],
   );
   const created = rows[0];
@@ -211,13 +214,17 @@ export async function updateRecipe(db, id, body, { actor = 'owner', takeOver = f
   const expiresAt = next.expires_at !== undefined
     ? next.expires_at
     : (next.expiresAt !== undefined ? next.expiresAt : before.expires_at);
+  const folder = body.folder !== undefined
+    ? (String(body.folder || '').trim().slice(0, 80) || null)
+    : (before.folder || null);
 
   const { rows } = await db.query(
     `UPDATE recipes SET
        slug = $2, name = $3, description = $4, version = $5, enabled = $6,
        is_one_shot = $7, attached_record_type = $8, attached_record_id = $9, hidden_after = $10, expires_at = $11,
        trigger = $12, inputs = $13, limits = $14, steps = $15, tags = $16, updated_at = now(),
-       agent_key_id = CASE WHEN $17 THEN NULL ELSE agent_key_id END
+       agent_key_id = CASE WHEN $17 THEN NULL ELSE agent_key_id END,
+       folder = $18
      WHERE id = $1 RETURNING *`,
     [
       before.id,
@@ -237,6 +244,7 @@ export async function updateRecipe(db, id, body, { actor = 'owner', takeOver = f
       JSON.stringify(next.steps || []),
       Array.isArray(next.tags) ? next.tags : [],
       takeOver,
+      folder,
     ],
   );
   const updated = rows[0];
@@ -1669,6 +1677,24 @@ async function executeStep(db, run, sr, step, { providers, now, baseUrl }) {
     now: now.toISOString(),
   };
 
+  // Defer execution on configured blackout dates (unless this is a dry run).
+  if (!run.dry_run) {
+    const blackoutDates = Array.isArray(run.limits?.blackoutDates) ? run.limits.blackoutDates : [];
+    if (blackoutDates.length && isBlackoutDay(now, blackoutDates) && !['wait.duration', 'wait.event'].includes(canonicalStepType(step.type))) {
+      const nextWake = nextNonBlackoutDate(new Date(now.getTime() + 86400000), blackoutDates);
+      nextWake.setUTCHours(9, 0, 0, 0);
+      return { status: 'waiting', waitingFor: { blackout: true }, wakeAt: nextWake.toISOString() };
+    }
+    // Check recipe goal before running the next step.
+    if (run.recipe_id && ctx.record) {
+      const snapRecipe = await getRunVersionSnapshot(db, run).catch(() => null);
+      if (snapRecipe && await isGoalMet(db, snapRecipe, ctx.record)) {
+        await markRunGoalMet(db, run, { actor: 'engine', now });
+        return { status: 'cancelled', output: { goalMet: true } };
+      }
+    }
+  }
+
   // Fan-out if config.forEach (or step.forEach) is defined on a root step run
   // {{contact.…}} is the attached contact; without one it is the person this step is dealing with.
   const attachedContact = ctx.contact;
@@ -1997,23 +2023,48 @@ async function executeStep(db, run, sr, step, { providers, now, baseUrl }) {
     }
 
     case 'wait.duration': {
-      let wakeAtMs = null;
-      if (cfg.until) {
-        const parsed = Date.parse(String(cfg.until));
-        if (Number.isFinite(parsed)) {
-          wakeAtMs = parsed + (Number(cfg.offsetDays) || 0) * 86400000;
+      const blackout = Array.isArray(run.limits?.blackoutDates) ? run.limits.blackoutDates : [];
+      if (cfg.recheckOnWake && Array.isArray(cfg.recheckConditions) && cfg.recheckConditions.length && sr.output?.waitedOnce) {
+        const checkTarget = ctx.record || ctx;
+        const ok = evaluateEnrolment({ match: 'all', conditions: cfg.recheckConditions }, { record: checkTarget }).matched;
+        if (!ok) {
+          return { status: 'succeeded', output: { waited: true, rechecked: true, matched: false, skipped: true } };
         }
       }
-      if (wakeAtMs == null) {
+      let wakeAtDate = null;
+      if (cfg.mode === 'untilDate' && cfg.dateField) {
+        const baseDate = getByPath(ctx, String(cfg.dateField)) ?? getByPath(ctx.record, String(cfg.dateField));
+        wakeAtDate = computeDateWake({
+          baseDate,
+          offsetDays: cfg.offsetDays ?? 0,
+          timeOfDay: cfg.timeOfDay || '09:00',
+          blackoutDates: blackout,
+        });
+      } else if (cfg.mode === 'untilSchedule') {
+        wakeAtDate = computeScheduleWake(now, {
+          dayOfWeek: cfg.dayOfWeek ?? 'any',
+          timeOfDay: cfg.timeOfDay || '09:00',
+          blackoutDates: blackout,
+        });
+      }
+      if (!wakeAtDate && cfg.until) {
+        const parsed = Date.parse(String(cfg.until));
+        if (Number.isFinite(parsed)) {
+          wakeAtDate = nextNonBlackoutDate(new Date(parsed + (Number(cfg.offsetDays) || 0) * 86400000), blackout);
+        }
+      }
+      if (!wakeAtDate) {
+        let wakeAtMs = null;
         if (cfg.days != null) wakeAtMs = now.getTime() + Number(cfg.days) * 86400000;
         else if (cfg.hours != null) wakeAtMs = now.getTime() + Number(cfg.hours) * 3600000;
         else if (cfg.minutes != null) wakeAtMs = now.getTime() + Number(cfg.minutes) * 60000;
         else wakeAtMs = now.getTime() + Number(cfg.fallbackDays || 1) * 86400000;
+        wakeAtDate = nextNonBlackoutDate(new Date(Math.max(now.getTime(), wakeAtMs)), blackout);
       }
-      const wakeAt = new Date(Math.max(now.getTime(), wakeAtMs)).toISOString();
+      const wakeAt = new Date(Math.max(now.getTime(), wakeAtDate.getTime())).toISOString();
       return {
         status: 'waiting',
-        waitingFor: { timer: true },
+        waitingFor: { timer: true, ...(cfg.recheckOnWake ? { recheckOnWake: true } : {}) },
         wakeAt,
       };
     }
@@ -2348,7 +2399,13 @@ async function executeStep(db, run, sr, step, { providers, now, baseUrl }) {
     case 'task.add':
       return { status: 'succeeded', output: await addTask(db, { run, stepRun: sr, cfg, now }) };
     case 'record.update':
-      return { status: 'succeeded', output: await changeRecord(db, { run, cfg }) };
+      return { status: 'succeeded', output: await changeRecord(db, { run, cfg, context: ctx }) };
+    case 'record.create':
+      return { status: 'succeeded', output: await createLinkedRecord(db, { run, stepRun: sr, cfg, now }) };
+    case 'record.associate':
+      return { status: 'succeeded', output: await associateRecord(db, { run, cfg }) };
+    case 'webhook.send':
+      return { status: 'succeeded', output: await sendWebhookStep({ run, cfg }) };
     case 'file.save':
       return { status: 'succeeded', output: await saveFiles(db, { run, cfg, steps: ctx.steps }) };
     case 'recipe.start':
@@ -2547,6 +2604,14 @@ export function matchesEventFilter(filter, payload = {}, { stages = null } = {})
 export async function emitRecipeEvent(db, eventName, payload = {}, { dedupeKey = null, now = new Date() } = {}) {
   if (!eventName) return { triggered: 0, runIds: [], excluded: 0, skippedRunning: 0 };
 
+  // Auto-unenrol any active runs whose recipe goal is now met by this record update.
+  const goalRecord = payload.record || payload;
+  const goalType = activityType(payload.recordType) || payload.recordType || null;
+  const goalId = payload.recordId || payload.id || null;
+  if (goalType && goalId && ['record.updated', 'deal.stage_changed', 'deal.stage_progressed'].includes(String(eventName))) {
+    await checkActiveGoalsForRecord(db, goalType, goalId, goalRecord, { before: payload.before || null, now }).catch(() => {});
+  }
+
   const { rows: recipes } = await db.query(
     `SELECT * FROM recipes
       WHERE enabled = true AND NOT is_example
@@ -2632,6 +2697,18 @@ export async function emitRecipeEvent(db, eventName, payload = {}, { dedupeKey =
 
     const baseId = payload.recordId || payload.id || '';
     const recType = activityType(payload.recordType) || payload.recordType || null;
+
+    if (recType && baseId) {
+      if (await isRecordSuppressed(db, recipe, recType, baseId).catch(() => false)) {
+        excluded += 1;
+        continue;
+      }
+      const cap = await checkEnrolmentCap(db, recipe, recType, baseId, now).catch(() => ({ allowed: true }));
+      if (!cap.allowed) {
+        excluded += 1;
+        continue;
+      }
+    }
 
     // Prevent parallel runs on the same record when enrolment rules are configured.
     if (enrolment && enrolment.skipIfRunning !== false && recType && baseId) {

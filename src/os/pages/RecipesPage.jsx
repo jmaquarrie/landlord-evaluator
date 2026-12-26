@@ -11,6 +11,10 @@ import { describeStepRun } from '../../lib/stepSummary.js';
 import { withRecordTags } from '../../lib/recipeTags.js';
 import { objectLabelFor, objectStepPresetsFor, STEP_OBJECT_FILTER_OPTIONS } from '../../lib/recipeObjectSteps.js';
 import TemplateVariablePicker from '../components/TemplateVariablePicker.jsx';
+import RecipeVersionsPanel from '../components/RecipeVersionsPanel.jsx';
+import RecipeMetricsBar from '../components/RecipeMetricsBar.jsx';
+import RecipeWorkflowSettings from '../components/RecipeWorkflowSettings.jsx';
+import { CREATABLE_RECORD_TYPES, TAG_MODES, VALUE_TRANSFORMS, WEEKDAYS as DELAY_WEEKDAYS } from '../../lib/workflowHelpers.js';
 import { callHoursText, mergeChecks, safetyScore as scoreOf, stepsToContinue } from '../../lib/recipeGuards.js';
 import { dealStages } from '../../lib/defaults.js';
 import { summariseEnrolment } from '../../lib/recipeEnrolment.js';
@@ -263,9 +267,36 @@ export const STEP_TYPES = [
     category: 'records',
     label: 'Update record properties',
     pill: 'record.update',
-    description: 'Set or clear one or more properties on the record, such as stage, status, tags, follow-up date, or notes.',
+    description: 'Set, append, remove, copy, or transform built-in and custom properties on the record.',
     icon: stepSvg(<><path d="M4 20h4L19 9l-4-4L4 16v4Z" /><path d="m13 7 4 4" /></>),
     defaultConfig: { field: '', value: '', updates: [] },
+  },
+  {
+    type: 'record.create',
+    category: 'records',
+    label: 'Create a record',
+    pill: 'record.create',
+    description: 'Create a linked task, project, deal, contact, company, viewing, or activity note.',
+    icon: stepSvg(<><rect x="3" y="3" width="18" height="18" rx="3" /><path d="M12 8v8M8 12h8" /></>),
+    defaultConfig: { recordType: 'task', name: '', stage: '', notes: '' },
+  },
+  {
+    type: 'record.associate',
+    category: 'records',
+    label: 'Associate records',
+    pill: 'record.associate',
+    description: 'Link a contact with the attached record (property, deal, project, or task).',
+    icon: stepSvg(<><path d="M10 13a5 5 0 0 0 7.07 0l2.83-2.83a5 5 0 0 0-7.07-7.07L11 4.93" /><path d="M14 11a5 5 0 0 0-7.07 0L4.1 13.83a5 5 0 0 0 7.07 7.07L13 19.07" /></>),
+    defaultConfig: { contactId: '', targetType: '', targetId: '' },
+  },
+  {
+    type: 'webhook.send',
+    category: 'flow',
+    label: 'Send webhook',
+    pill: 'webhook.send',
+    description: 'Send a signed HTTPS POST/PUT/PATCH webhook to n8n, Zapier, Slack, or another service.',
+    icon: stepSvg(<><path d="M4 12h6m4 0h6" /><circle cx="12" cy="12" r="3" /><path d="M12 4v5m0 6v5" /></>),
+    defaultConfig: { url: '', method: 'POST', secretEnv: '', body: '' },
   },
   {
     type: 'file.save',
@@ -1846,28 +1877,84 @@ function StepConfigModal({ step, allSteps, inputsList, recordType, isOneShot = f
         )}
 
         {canon === 'wait.duration' && (
+          <div className="space-y-3 rounded-lg border border-line p-3">
+            <Select
+              label="Delay mode"
+              value={cfg.mode || 'duration'}
+              onChange={(mode) => setCfg('mode', mode)}
+              options={[
+                { value: 'duration', label: 'Wait a set duration' },
+                { value: 'untilDate', label: 'Wait until a property date (± offset)' },
+                { value: 'untilSchedule', label: 'Wait until day of week & time' },
+              ]}
+            />
+            {(cfg.mode || 'duration') === 'duration' && (
+              <div className="grid gap-3 sm:grid-cols-3">
+                <TextInput label="Days" type="number" min="0" value={cfg.days ?? ''} onChange={(v) => setCfg('days', v === '' ? undefined : Number(v))} />
+                <TextInput label="Hours" type="number" min="0" value={cfg.hours ?? ''} onChange={(v) => setCfg('hours', v === '' ? undefined : Number(v))} />
+                <TextInput label="Minutes" type="number" min="0" value={cfg.minutes ?? ''} onChange={(v) => setCfg('minutes', v === '' ? undefined : Number(v))} />
+              </div>
+            )}
+            {cfg.mode === 'untilDate' && (
+              <div className="grid gap-3 sm:grid-cols-3">
+                <TextInput label="Date field path" placeholder="e.g. fixed_term_end or custom.renewal_on" value={cfg.dateField || ''} onFocus={registerFocus('dateField', (v) => setCfg('dateField', v))} onChange={(v) => setCfg('dateField', v)} />
+                <TextInput label="Offset days (− before)" type="number" value={cfg.offsetDays ?? 0} onChange={(v) => setCfg('offsetDays', Number(v) || 0)} />
+                <TextInput label="Time (UK)" type="time" value={cfg.timeOfDay || '09:00'} onChange={(v) => setCfg('timeOfDay', v)} />
+              </div>
+            )}
+            {cfg.mode === 'untilSchedule' && (
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Select label="Day of week" value={cfg.dayOfWeek ?? 'any'} onChange={(v) => setCfg('dayOfWeek', v === 'any' ? 'any' : Number(v))} options={DELAY_WEEKDAYS} />
+                <TextInput label="Time (UK)" type="time" value={cfg.timeOfDay || '09:00'} onChange={(v) => setCfg('timeOfDay', v)} />
+              </div>
+            )}
+            <label className="flex items-center gap-2 text-xs text-muted">
+              <input type="checkbox" checked={Boolean(cfg.recheckOnWake)} onChange={(e) => setCfg('recheckOnWake', e.target.checked)} />
+              Re-check record conditions before continuing after this wait
+            </label>
+          </div>
+        )}
+
+        {canon === 'record.create' && (
+          <div className="space-y-3 rounded-lg border border-line p-3">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Select label="Record type" value={cfg.recordType || 'task'} onChange={(v) => setCfg('recordType', v)} options={CREATABLE_RECORD_TYPES} />
+              <TextInput label="Name / title / address" placeholder="e.g. Follow up {{contact.name}}" value={cfg.name || ''} onFocus={registerFocus('name', (v) => setCfg('name', v))} onChange={(v) => setCfg('name', v)} />
+            </div>
+            <div className="grid gap-3 sm:grid-cols-3">
+              {['deal', 'project'].includes(cfg.recordType) && (
+                <TextInput label="Stage (optional)" value={cfg.stage || ''} onChange={(v) => setCfg('stage', v)} />
+              )}
+              {['contact', 'company'].includes(cfg.recordType) && (
+                <>
+                  <TextInput label="Email" value={cfg.email || ''} onFocus={registerFocus('email', (v) => setCfg('email', v))} onChange={(v) => setCfg('email', v)} />
+                  <TextInput label="Phone" value={cfg.phone || ''} onFocus={registerFocus('phone', (v) => setCfg('phone', v))} onChange={(v) => setCfg('phone', v)} />
+                </>
+              )}
+              {cfg.recordType === 'task' && (
+                <TextInput label="Due in days" type="number" min="0" value={cfg.dueInDays ?? 7} onChange={(v) => setCfg('dueInDays', v === '' ? null : Number(v))} />
+              )}
+            </div>
+            <TextArea label="Description / notes" rows={2} value={cfg.notes || cfg.description || ''} onFocus={registerFocus('notes', (v) => setCfg('notes', v))} onChange={(v) => setCfg('notes', v)} />
+          </div>
+        )}
+
+        {canon === 'record.associate' && (
           <div className="grid gap-3 rounded-lg border border-line p-3 sm:grid-cols-3">
-            <TextInput
-              label="Days"
-              type="number"
-              min="0"
-              value={cfg.days ?? ''}
-              onChange={(v) => setCfg('days', v === '' ? undefined : Number(v))}
-            />
-            <TextInput
-              label="Hours"
-              type="number"
-              min="0"
-              value={cfg.hours ?? ''}
-              onChange={(v) => setCfg('hours', v === '' ? undefined : Number(v))}
-            />
-            <TextInput
-              label="Minutes"
-              type="number"
-              min="0"
-              value={cfg.minutes ?? ''}
-              onChange={(v) => setCfg('minutes', v === '' ? undefined : Number(v))}
-            />
+            <TextInput label="Contact ID or template" placeholder="e.g. {{contact.id}}" value={cfg.contactId || ''} onFocus={registerFocus('contactId', (v) => setCfg('contactId', v))} onChange={(v) => setCfg('contactId', v)} />
+            <TextInput label="Target type (optional)" placeholder={recordType || 'property'} value={cfg.targetType || ''} onChange={(v) => setCfg('targetType', v)} />
+            <TextInput label="Target ID (optional)" placeholder="Defaults to attached record" value={cfg.targetId || ''} onFocus={registerFocus('targetId', (v) => setCfg('targetId', v))} onChange={(v) => setCfg('targetId', v)} />
+          </div>
+        )}
+
+        {canon === 'webhook.send' && (
+          <div className="space-y-3 rounded-lg border border-line p-3">
+            <div className="grid gap-3 sm:grid-cols-3">
+              <TextInput className="sm:col-span-2" label="Public HTTPS URL" placeholder="https://example.com/webhook" value={cfg.url || ''} onFocus={registerFocus('url', (v) => setCfg('url', v))} onChange={(v) => setCfg('url', v)} />
+              <Select label="Method" value={cfg.method || 'POST'} onChange={(v) => setCfg('method', v)} options={[{ value: 'POST', label: 'POST' }, { value: 'PUT', label: 'PUT' }, { value: 'PATCH', label: 'PATCH' }]} />
+            </div>
+            <TextInput label="Signing secret env var (optional)" placeholder="RECIPE_WEBHOOK_SECRET" hint="HMAC-SHA256 sent in X-NectarOS-Signature" value={cfg.secretEnv || ''} onChange={(v) => setCfg('secretEnv', v.toUpperCase().replace(/[^A-Z0-9_]/g, ''))} />
+            <TextArea label="Payload note or JSON body (optional)" rows={3} placeholder="Leave blank to send run & record summary JSON" value={typeof cfg.body === 'string' ? cfg.body : JSON.stringify(cfg.body || '', null, 2)} onFocus={registerFocus('body', (v) => setCfg('body', v))} onChange={(v) => setCfg('body', v)} />
           </div>
         )}
 
@@ -2114,6 +2201,10 @@ function RecordStepFields({ type, cfg, setCfg, recordType, recipeId, earlierStep
       setCfg('field', first.field || '');
       setCfg('value', first.clear ? '' : (first.value ?? ''));
       setCfg('clear', Boolean(first.clear));
+      setCfg('mode', first.mode || 'set');
+      setCfg('sourceField', first.sourceField || '');
+      setCfg('transform', first.transform || 'none');
+      setCfg('transformValue', first.transformValue ?? '');
     };
     const updateRow = (idx, patch) => {
       const next = rows.map((row, i) => (i === idx ? { ...row, ...patch } : row));
@@ -2126,16 +2217,22 @@ function RecordStepFields({ type, cfg, setCfg, recordType, recipeId, earlierStep
           options={[{value:'',label:'Attached record'},...related.map(value=>({value,label:'Linked '+value}))]}
           onChange={value=>{setCfg('related',value);syncRows([{field:'',value:'',clear:false}]);}}/>}
         {rows.map((row, idx) => {
-          const field = fields.find((f) => f.key === row.field);
+          const isCustom = String(row.field || '').startsWith('custom.');
+          const field = fields.find((f) => f.key === row.field) || (isCustom ? { key: row.field, label: row.field, type: 'text' } : null);
           const pickOptions = field?.options || (target === 'deal' && field?.key === 'stage' ? stages : null);
+          const isNumTransform = ['add', 'subtract', 'multiply'].includes(row.transform);
           return (
             <div key={idx} className="space-y-2 rounded-lg border border-line bg-paper/40 p-2.5">
               <div className="grid gap-2.5 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end">
                 <Select
                   label="Property to change"
-                  value={row.field || ''}
-                  onChange={(v) => updateRow(idx, { field: v, value: '', clear: false })}
-                  options={[{ value: '', label: 'Choose property' }, ...fields.map((f) => ({ value: f.key, label: f.label }))]}
+                  value={isCustom ? '__custom__' : (row.field || '')}
+                  onChange={(v) => updateRow(idx, { field: v === '__custom__' ? 'custom.' : v, value: '', clear: false })}
+                  options={[
+                    { value: '', label: 'Choose property' },
+                    ...fields.map((f) => ({ value: f.key, label: f.label })),
+                    { value: '__custom__', label: 'Custom property (custom.…)' },
+                  ]}
                 />
                 {row.clear ? (
                   <div className="pb-2 text-xs text-muted">Value will be cleared</div>
@@ -2173,6 +2270,26 @@ function RecordStepFields({ type, cfg, setCfg, recordType, recipeId, earlierStep
                   </div>
                 )}
               </div>
+              {isCustom && (
+                <TextInput
+                  label="Custom property key"
+                  placeholder="custom.my_field_key"
+                  value={row.field}
+                  onChange={(v) => updateRow(idx, { field: v.startsWith('custom.') ? v : `custom.${v.replace(/^custom\./, '')}` })}
+                />
+              )}
+              {row.field && !row.clear && (
+                <div className="grid gap-2 sm:grid-cols-3">
+                  {field?.type === 'tags' && (
+                    <Select label="Tag mode" value={row.mode || 'set'} onChange={(mode) => updateRow(idx, { mode })} options={TAG_MODES} />
+                  )}
+                  <TextInput label="Copy from field (optional)" placeholder="e.g. contact.company" value={row.sourceField || ''} onChange={(sourceField) => updateRow(idx, { sourceField })} />
+                  <Select label="Transform (optional)" value={row.transform || 'none'} onChange={(transform) => updateRow(idx, { transform })} options={VALUE_TRANSFORMS} />
+                  {isNumTransform && (
+                    <TextInput label="Amount" type="number" value={row.transformValue ?? ''} onChange={(v) => updateRow(idx, { transformValue: v })} />
+                  )}
+                </div>
+              )}
               {row.field && (
                 <Toggle
                   label="Clear this property instead"
@@ -2422,6 +2539,8 @@ function RecipeSettingsModal({ recipe, onChange, onClose }) {
             )}
           </div>
         </div>
+
+        <RecipeWorkflowSettings recipe={recipe} onChange={update} />
 
         <div className="space-y-2 rounded-lg border border-line p-3">
           <div className="flex items-center justify-between gap-2">
@@ -2770,6 +2889,10 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
     return t === 'history' || t === 'errors' ? t : 'steps';
   });
   const [historyCounts, setHistoryCounts] = useState(null);
+  const metricsLoad = useLoad(
+    () => (recipe?.id && viewTab === 'metrics' ? api.get(`/api/recipes/${encodeURIComponent(recipe.id)}/metrics`).catch(() => null) : Promise.resolve(null)),
+    `recipe-metrics:${recipe?.id || 'new'}:${viewTab}`,
+  );
   useEffect(() => {
     const onHash = () => {
       const t = hashQuery().tab;
@@ -3092,6 +3215,8 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
           onChange={setViewTab}
           options={[
             { value: 'steps', label: 'Steps' },
+            { value: 'metrics', label: 'Metrics' },
+            { value: 'versions', label: 'Versions' },
             { value: 'history', label: historyCounts?.actions ? `History (${historyCounts.actions})` : 'History' },
             { value: 'errors', label: historyCounts?.totalErrors ? `Errors (${historyCounts.totalErrors})` : 'Errors' },
           ]}
@@ -3101,7 +3226,13 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
         )}
       </div>
 
-      {viewTab !== 'steps' ? (
+      {viewTab === 'versions' && recipe?.id ? (
+        <RecipeVersionsPanel
+          recipeId={recipe.id}
+          currentVersion={recipe.version || 1}
+          onRestored={(updated) => updateRecipe(() => updated)}
+        />
+      ) : (viewTab === 'history' || viewTab === 'errors') ? (
         <Suspense fallback={<Loading />}>
           <RecipeHistoryPanel
             recipeId={recipe.id}
@@ -3112,6 +3243,9 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
         </Suspense>
       ) : (
       <>
+      {viewTab === 'metrics' && recipe?.id && (
+        <RecipeMetricsBar recipeId={recipe.id} metrics={metricsLoad.data} onTransferred={metricsLoad.reload} />
+      )}
       {recipe.is_one_shot && <Card title="One shot" info="Pick one record. Test it as often as you like, then run it. Afterwards you can add steps at the bottom and press Continue, or run it all again.">
         <RecordAttachmentField label="Target type" recordType={recipe.attached_record_type} recordId={recipe.attached_record_id}
           onChange={({recordType,recordId})=>updateRecipe({attached_record_type:recordType,attached_record_id:recordId})}/>
@@ -3202,6 +3336,23 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
                                   forEach
                                 </span>
                               )}
+                              {typeof s.next === 'string' && s.next && s.next !== '__end__' && (
+                                <Tag tone="info">Goes to {stepRefLabel(s.next, steps)}</Tag>
+                              )}
+                              {s.next === '__end__' && (
+                                <Tag tone="neutral">Ends workflow</Tag>
+                              )}
+                              {viewTab === 'metrics' && metricsLoad.data?.steps?.[s.id] && (() => {
+                                const m = metricsLoad.data.steps[s.id];
+                                return (
+                                  <>
+                                    <Tag tone="accent" className="tabular-nums">{m.reached} reached</Tag>
+                                    <Tag tone="success" className="tabular-nums">{m.succeeded} ok</Tag>
+                                    {m.failed > 0 && <Tag tone="danger" className="tabular-nums">{m.failed} fail</Tag>}
+                                    {m.dropOffPct > 0 && <Tag tone="warning" className="tabular-nums">{m.dropOffPct}% drop</Tag>}
+                                  </>
+                                );
+                              })()}
                             </div>
                             <p className="mt-0.5 truncate text-xs text-muted">{summariseStep(s, steps)}</p>
                           </div>
@@ -4286,6 +4437,7 @@ function RecipeListCard({ r, ticked, busy, onEdit, onToggle, onRun, onEnrol, onD
             {r.is_example && <Tag tone="accent">Sample</Tag>}
             {r.agent_key_id && <Tag tone="warning">Built by an agent · check it</Tag>}
             {r.attached_record_type && <Tag tone="info">Linked: {r.attached_record_type}</Tag>}
+            {r.folder && <Tag tone="info">{r.folder}</Tag>}
             {r.last_run?.status && (
               <Tag tone={RUN_STATUS_TONES[r.last_run.status] || 'neutral'}>
                 Last run: {r.last_run.status}
@@ -4311,6 +4463,8 @@ function RecipeListCard({ r, ticked, busy, onEdit, onToggle, onRun, onEnrol, onD
           <div className="mr-auto sm:mr-0"><Toggle label="Enabled" checked={r.enabled !== false} onChange={() => onToggle(r)} /></div>
           <ActionsMenu size="sm" disabled={busy} items={[
             { label: 'Edit', onClick: () => onEdit(r) },
+            !r.is_example && { label: 'Metrics', onClick: () => navigate(`/recipes/${r.id}?tab=metrics`) },
+            !r.is_example && { label: 'Versions', onClick: () => navigate(`/recipes/${r.id}?tab=versions`) },
             !r.is_example && { label: 'History', onClick: () => navigate(`/recipes/${r.id}?tab=history`) },
             !r.is_example && { label: 'Errors and blocked', onClick: () => navigate(`/recipes/${r.id}?tab=errors`) },
             !r.is_example && { label: 'Enrol', onClick: () => onEnrol(r) },
@@ -4572,7 +4726,31 @@ export default function RecipesPage({ id, tab, initialTab, runId }) {
               />
             ) : (
               <div className="space-y-5">
-                <TickedBar ticked={ticked} busy={busy} total={myRecipes.length + (showSamples ? sampleRecipes.length : 0)} onDelete={deleteTicked} />
+                <TickedBar ticked={ticked} busy={busy} total={myRecipes.length + (showSamples ? sampleRecipes.length : 0)} onDelete={deleteTicked}>
+                  <Button
+                    size="sm"
+                    disabled={busy}
+                    onClick={async () => {
+                      const folder = await promptDialog({
+                        title: 'Move to folder',
+                        label: 'Folder name',
+                        hint: 'Leave blank to remove from folder.',
+                        optional: true,
+                        confirmLabel: 'Move',
+                      });
+                      if (folder === null) return;
+                      try {
+                        await api.post('/api/recipes/bulk-move', { recipeIds: ticked.ids, folder });
+                        ticked.clear();
+                        recipesLoad.reload();
+                      } catch (e) {
+                        setActionError(e);
+                      }
+                    }}
+                  >
+                    Move to folder
+                  </Button>
+                </TickedBar>
                 {/* F-119: My recipes */}
                 <section className="space-y-2">
                   <div className="flex items-center justify-between">

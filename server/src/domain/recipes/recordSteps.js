@@ -2,12 +2,15 @@
 // attachments and add the record to another recipe. None of them reaches anybody outside.
 import { CHANGEABLE, RECORD_RELATIONS } from '../../../../src/lib/recipeStarts.js';
 import { activityType, activityTypes } from '../../../../src/lib/activityTypes.js';
+import { applyValueTransform } from '../../../../src/lib/workflowHelpers.js';
 import { FULL_ACCESS } from '../access.js';
 import { audit } from '../audit.js';
 import { badRequest } from '../errors.js';
+import { newId } from '../ids.js';
 import { createRecord, updateRecord, getRecord } from '../records.js';
 import { sendsWithoutAsking } from './askFirst.js';
 import { checkEnrol, enrolRecords } from './enrol.js';
+import { getByPath } from './validation.js';
 
 const ACCESS = { ...FULL_ACCESS, actor: 'recipe' };
 const MAX_CHAIN = 3;
@@ -81,44 +84,112 @@ function coerceFieldValue(field, rawValue, clear) {
   return value.slice(0, 4000);
 }
 
-export async function changeRecord(db, { run, cfg }) {
+const CUSTOM_TYPE_MAP = { text: 'text', textarea: 'text', number: 'number', date: 'date', boolean: 'boolean', select: 'text', multiselect: 'tags' };
+
+async function loadCustomFieldDef(db, recordType, key) {
+  const plural = activityTypes[recordType] || recordType;
+  const { rows } = await db.query(
+    `SELECT key, label, type, options FROM field_definitions
+      WHERE (record_type = $1 OR record_type = $2) AND key = $3 AND NOT archived LIMIT 1`,
+    [recordType, plural, key],
+  );
+  const def = rows[0];
+  if (!def) return null;
+  return {
+    key: def.key,
+    label: def.label || def.key,
+    type: CUSTOM_TYPE_MAP[def.type] || 'text',
+    ...(Array.isArray(def.options) && def.options.length ? { options: def.options } : {}),
+  };
+}
+
+export async function changeRecord(db, { run, cfg, context = null }) {
   const source = activityType(run.record_type);
   const type = cfg.related || source;
   const relation = RECORD_RELATIONS[source]?.[type];
-  if (cfg.related && (!Object.hasOwn(RECORD_RELATIONS[source] || {},type) || !relation)) throw stop('Choose a linked record.');
+  if (cfg.related && (!Object.hasOwn(RECORD_RELATIONS[source] || {}, type) || !relation)) throw stop('Choose a linked record.');
   const allowed = CHANGEABLE[type] || [];
   if (!type || !run.record_id) throw stop('Attach the record this step should change.');
   const items = Array.isArray(cfg.updates) && cfg.updates.length
     ? cfg.updates
-    : (cfg.field ? [{ field: cfg.field, value: cfg.value, clear: cfg.clear }] : []);
+    : (cfg.field ? [{ field: cfg.field, value: cfg.value, clear: cfg.clear, mode: cfg.mode, sourceField: cfg.sourceField, transform: cfg.transform, transformValue: cfg.transformValue }] : []);
   if (!items.length) throw stop('Choose at least one property to change.');
-  const patch = {};
-  const changes = [];
-  for (const item of items) {
-    const field = allowed.find((f) => f.key === item?.field);
-    if (!field) throw stop(`A recipe can’t change that detail on a ${String(type).replaceAll('-', ' ')}.`);
-    const nextVal = coerceFieldValue(field, item.value, Boolean(item.clear));
-    patch[field.key] = nextVal;
-    changes.push({
-      key: field.key,
-      field: field.label,
-      value: item.clear ? null : (Array.isArray(nextVal) ? nextVal.join(', ') : String(nextVal).slice(0, 200)),
-      ...(item.clear ? { cleared: true } : {}),
-    });
-  }
-  const apply = async tx => {
+
+  const apply = async (tx) => {
     let id = run.record_id;
+    let targetRecord = null;
     if (relation) {
-      const attached = await getRecord(tx,activityTypes[source],id);
+      const attached = await getRecord(tx, activityTypes[source], id);
       id = attached[relation];
-      if (!id) throw stop('There is no linked '+type+'.');
-      const target = await getRecord(tx,activityTypes[type],id);
-      if (target.deleted_at || attached.deleted_at || (attached.entity_id && target.entity_id && attached.entity_id !== target.entity_id)) throw stop('Review the linked record before continuing.');
+      if (!id) throw stop('There is no linked ' + type + '.');
+      targetRecord = await getRecord(tx, activityTypes[type], id);
+      if (targetRecord.deleted_at || attached.deleted_at || (attached.entity_id && targetRecord.entity_id && attached.entity_id !== targetRecord.entity_id)) {
+        throw stop('Review the linked record before continuing.');
+      }
+    } else {
+      targetRecord = await getRecord(tx, activityTypes[type], id).catch(() => null);
+    }
+
+    const patch = {};
+    const customPatch = {};
+    const changes = [];
+    const ctx = context || run.context || {};
+
+    for (const item of items) {
+      const rawKey = String(item?.field || '').trim();
+      const isCustom = rawKey.startsWith('custom.');
+      const customKey = isCustom ? rawKey.slice(7) : null;
+      const field = isCustom
+        ? await loadCustomFieldDef(tx, type, customKey)
+        : allowed.find((f) => f.key === rawKey);
+      if (!field) throw stop(`A recipe can’t change “${rawKey}” on a ${String(type).replaceAll('-', ' ')}.`);
+
+      let rawVal = item.value;
+      if (item.sourceField) {
+        const copied = getByPath(ctx, String(item.sourceField)) ?? getByPath(targetRecord, String(item.sourceField));
+        if (copied !== undefined) rawVal = copied;
+      }
+      if (!item.clear && item.transform && item.transform !== 'none') {
+        rawVal = applyValueTransform(rawVal, item.transform, item.transformValue);
+      }
+
+      let nextVal;
+      if (field.type === 'tags' && !item.clear && ['append', 'remove'].includes(item.mode)) {
+        const existingArr = isCustom
+          ? (Array.isArray(targetRecord?.custom?.[customKey]) ? targetRecord.custom[customKey] : [])
+          : (Array.isArray(targetRecord?.[field.key]) ? targetRecord[field.key] : []);
+        const delta = coerceFieldValue(field, rawVal, false);
+        if (item.mode === 'append') {
+          nextVal = [...new Set([...existingArr, ...delta])].slice(0, 30);
+        } else {
+          const removeSet = new Set(delta.map((s) => s.toLowerCase()));
+          nextVal = existingArr.filter((s) => !removeSet.has(String(s).toLowerCase()));
+        }
+      } else {
+        nextVal = coerceFieldValue(field, rawVal, Boolean(item.clear));
+      }
+
+      if (isCustom) customPatch[customKey] = nextVal;
+      else patch[field.key] = nextVal;
+
+      changes.push({
+        key: rawKey,
+        field: field.label,
+        value: item.clear ? null : (Array.isArray(nextVal) ? nextVal.join(', ') : String(nextVal).slice(0, 200)),
+        ...(item.clear ? { cleared: true } : {}),
+        ...(item.mode && item.mode !== 'set' ? { mode: item.mode } : {}),
+        ...(item.transform && item.transform !== 'none' ? { transform: item.transform } : {}),
+      });
+    }
+
+    if (Object.keys(customPatch).length) {
+      patch.custom = { ...(targetRecord?.custom || {}), ...customPatch };
     }
     if (!run.dry_run) await updateRecord(tx, activityTypes[type], id, patch, { access: { ...ACCESS, recipeId: run.recipe_id } });
-    return id;
+    return { id, changes };
   };
-  const changedId = run.dry_run ? await apply(db) : await db.transaction(apply);
+
+  const { id: changedId, changes } = run.dry_run ? await apply(db) : await db.transaction(apply);
   const first = changes[0];
   return {
     changed: true,
@@ -128,6 +199,110 @@ export async function changeRecord(db, { run, cfg }) {
     ...(changes.length > 1 ? { changes } : {}),
     ...(run.dry_run ? { dryRun: true } : {}),
   };
+}
+
+/** Create a new record (task, project, deal, contact, company, viewing, or note) from a workflow step. */
+export async function createLinkedRecord(db, { run, stepRun, cfg, now }) {
+  const targetType = String(cfg.recordType || '').trim().toLowerCase();
+  const title = String(cfg.name || cfg.title || cfg.subject || '').trim().slice(0, 200);
+  if (!targetType) throw stop('Choose which kind of record to create.');
+  if (targetType === 'task') return addTask(db, { run, stepRun, cfg: { ...cfg, name: title || cfg.name }, now });
+  if (targetType === 'note') {
+    const text = String(cfg.description || cfg.text || title).trim().slice(0, 4000);
+    if (!text) throw stop('Add note text.');
+    if (run.dry_run) return { created: true, recordType: 'note', text, dryRun: true };
+    const id = newId();
+    if (run.property_id) {
+      await db.query(
+        `INSERT INTO property_log_entries (id, property_id, run_id, entry_type, text, created_by)
+         VALUES ($1, $2, $3, 'note', $4, 'recipe')`,
+        [id, run.property_id, run.id, text],
+      );
+    }
+    await audit(db, { actor: 'recipe', action: 'note', recordType: run.record_type || 'recipe', recordId: run.record_id || run.id, after: { text, run_id: run.id } });
+    return { created: true, recordType: 'note', id, text };
+  }
+  if (!title) throw stop(`Give the new ${targetType} a name.`);
+  if (run.dry_run) return { created: true, recordType: targetType, name: title, dryRun: true };
+
+  return db.transaction(async (tx) => {
+    const home = run.property_id
+      ? (await tx.query('SELECT id, entity_id FROM properties WHERE id = $1', [run.property_id])).rows[0]
+      : null;
+    const entityId = cfg.entityId || home?.entity_id || null;
+    let row = null;
+    if (targetType === 'project') {
+      if (!entityId) throw stop('Attach a property so the new project has an owning entity.');
+      row = await createRecord(tx, 'projects', {
+        name: title,
+        entity_id: entityId,
+        property_id: run.property_id || null,
+        stage: cfg.stage || undefined,
+      }, { access: ACCESS });
+    } else if (targetType === 'deal') {
+      const data = { address: title, stage: cfg.stage || 'Lead', ...(cfg.notes ? { notes: String(cfg.notes).slice(0, 4000) } : {}) };
+      row = await createRecord(tx, 'deals', {
+        stage: cfg.stage || 'Lead',
+        property_id: run.property_id || null,
+        entity_id: entityId,
+        data,
+      }, { access: ACCESS });
+    } else if (targetType === 'contact') {
+      row = await createRecord(tx, 'contacts', {
+        name: title,
+        email: cfg.email || null,
+        phone: cfg.phone || null,
+        company: cfg.company || null,
+        kind: cfg.kind || 'Other',
+        notes: cfg.notes || null,
+      }, { access: ACCESS });
+    } else if (targetType === 'company') {
+      row = await createRecord(tx, 'companies', {
+        name: title,
+        email: cfg.email || null,
+        phone: cfg.phone || null,
+        website: cfg.website || null,
+        kind: cfg.kind || null,
+        notes: cfg.notes || null,
+      }, { access: ACCESS });
+    } else if (targetType === 'viewing') {
+      row = await createRecord(tx, 'viewings', {
+        title,
+        property_id: run.property_id || null,
+        deal_id: run.record_type === 'deal' ? run.record_id : null,
+        contact_id: run.record_type === 'contact' ? run.record_id : null,
+        status: cfg.status || 'scheduled',
+        notes: cfg.notes || null,
+      }, { access: ACCESS });
+    } else {
+      throw stop(`Cannot create record type “${targetType}” from a recipe.`);
+    }
+    // Auto-associate with attached contact via record_links when applicable.
+    if (row?.id && run.record_type === 'contact' && run.record_id && ['project', 'deal', 'task', 'property'].includes(targetType)) {
+      await tx.query(
+        `INSERT INTO record_links (id, record_type, record_id, contact_id) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING`,
+        [newId(), targetType, row.id, run.record_id],
+      ).catch(() => {});
+    }
+    return { created: true, recordType: targetType, recordId: row.id, name: title };
+  });
+}
+
+/** Associate the attached record with a contact or related record via record_links. */
+export async function associateRecord(db, { run, cfg }) {
+  const contactId = cfg.contactId || null;
+  const targetType = cfg.targetType || activityType(run.record_type);
+  const targetId = cfg.targetId || run.record_id;
+  if (!contactId || !targetType || !targetId) {
+    throw stop('Choose a contact and target record to associate.');
+  }
+  if (run.dry_run) return { associated: true, recordType: targetType, recordId: targetId, contactId, dryRun: true };
+  await db.query(
+    `INSERT INTO record_links (id, record_type, record_id, contact_id) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING`,
+    [newId(), targetType, String(targetId), String(contactId)],
+  );
+  await audit(db, { actor: 'recipe', action: 'link', recordType: targetType, recordId: String(targetId), after: { contact_id: contactId, run_id: run.id } });
+  return { associated: true, recordType: targetType, recordId: targetId, contactId };
 }
 
 export async function saveFiles(db, { run, cfg, steps }) {
