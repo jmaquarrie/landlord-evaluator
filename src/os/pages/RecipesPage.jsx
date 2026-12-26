@@ -5,6 +5,7 @@ import { hashQuery, useNewLink } from '../../router.js';
 import SendFrom from '../components/SendFrom.jsx';
 import EnrolRecords from '../components/EnrolRecords.jsx';
 import { EventEnrolmentEditor } from '../components/EventEnrolmentEditor.jsx';
+import RecipeHistoryPanel from '../components/RecipeHistoryPanel.jsx';
 import { RowTick, TickedBar, useTicked } from '../components/SelectRows.jsx';
 import SequenceBuilder, { TimelineStep } from '../components/SequenceBuilder.jsx';
 import { registerDates, isSequence, sequenceFields, sequenceProblem } from '../../lib/sequence.js';
@@ -19,7 +20,7 @@ import { recordOptionLabel } from '../../lib/recordLabel.js';
 import { cloneRecipe } from '../duplicateRecipe.js';
 import { RefineBrief, SafetySummary, ScoreRing } from '../components/RecipeGuards.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Card, EmptyState, Info, Modal, Notice, Select, Tag, TextArea, TextInput, Toggle, cx, Chip, IconButton, TextButton, BackLink, Heading, tabClass, Input, Glyph, Caret } from '../../components/ui.jsx';
+import { Button, Card, EmptyState, Info, Modal, Notice, Segmented, Select, Tag, TextArea, TextInput, Toggle, cx, Chip, IconButton, TextButton, BackLink, Heading, tabClass, Input, Glyph, Caret } from '../../components/ui.jsx';
 import { navigate } from '../../router.js';
 import { useKept } from '../../lib/remembered.js';
 import { api, useLoad } from '../api.js';
@@ -2664,6 +2665,28 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
   const [rulesOpen, setRulesOpen] = useState(false);
   const [duplicating, setDuplicating] = useState(false);
   const [enrolling, setEnrolling] = useState(null);
+  const [viewTab, setViewTab] = useState(() => {
+    const t = hashQuery().tab;
+    return t === 'history' || t === 'errors' ? t : 'steps';
+  });
+  const [historyCounts, setHistoryCounts] = useState(null);
+  useEffect(() => {
+    const onHash = () => {
+      const t = hashQuery().tab;
+      if (t === 'history' || t === 'errors' || t === 'steps') setViewTab(t);
+    };
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
+  useLoad(
+    async () => {
+      if (isNew) return null;
+      const data = await api.get(`/api/recipes/${encodeURIComponent(recipeId)}/history`, { include_dry_run: 'false', limit: 150 });
+      if (data?.counts) setHistoryCounts(data.counts);
+      return data;
+    },
+    `recipe-history-counts:${recipeId}`,
+  );
 
   useEffect(() => {
     if (load.data) {
@@ -2942,6 +2965,30 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
 
       <ErrorNotice error={error} />
 
+      <div className="flex flex-nowrap items-center justify-between gap-2 overflow-x-auto no-scrollbar">
+        <Segmented
+          value={viewTab}
+          onChange={setViewTab}
+          options={[
+            { value: 'steps', label: 'Steps' },
+            { value: 'history', label: historyCounts?.actions ? `History (${historyCounts.actions})` : 'History' },
+            { value: 'errors', label: historyCounts?.totalErrors ? `Errors (${historyCounts.totalErrors})` : 'Errors' },
+          ]}
+        />
+        {historyCounts?.blocked > 0 && viewTab !== 'errors' && (
+          <Tag tone="danger">{historyCounts.blocked} blocked</Tag>
+        )}
+      </div>
+
+      {viewTab !== 'steps' ? (
+        <RecipeHistoryPanel
+          recipeId={recipe.id}
+          mode={viewTab}
+          onOpenRun={onOpenRun}
+          onCountsChange={setHistoryCounts}
+        />
+      ) : (
+      <>
       {recipe.is_one_shot && <Card title="One shot" info="Pick one record. Test it as often as you like, then run it. Afterwards you can add steps at the bottom and press Continue, or run it all again.">
         <RecordAttachmentField label="Target type" recordType={recipe.attached_record_type} recordId={recipe.attached_record_id}
           onChange={({recordType,recordId})=>updateRecipe({attached_record_type:recordType,attached_record_id:recordId})}/>
@@ -3185,6 +3232,8 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
           </div>
         </div>
       </div>
+      </>
+      )}
 
       {pickerIndex !== null && (
         <StepPickerModal onPick={(s) => insertStepAt(pickerIndex, s)} onClose={() => setPickerIndex(null)} />
@@ -4038,6 +4087,8 @@ function OneShotsView({ onOpenRun }) {
                   {r.last_run?.id && <Button size="sm" onClick={() => onOpenRun(r.last_run.id)}>View run</Button>}
                   <ActionsMenu size="sm" items={[
                     { label: 'Edit steps', onClick: () => navigate(`/recipes/${r.id}`) },
+                    { label: 'History', onClick: () => navigate(`/recipes/${r.id}?tab=history`) },
+                    { label: 'Errors and blocked', onClick: () => navigate(`/recipes/${r.id}?tab=errors`) },
                     { label: 'Rename', onClick: async () => { try { if (await renameRecipe(r)) reload(); } catch (e) { setError(e); } } },
                     { label: 'Duplicate', onClick: () => setDuplicating(r) },
                     r.is_one_shot && 'divider',
@@ -4102,6 +4153,8 @@ function RecipeListCard({ r, ticked, busy, onEdit, onToggle, onRun, onEnrol, onD
           <div className="mr-auto sm:mr-0"><Toggle label="Enabled" checked={r.enabled !== false} onChange={() => onToggle(r)} /></div>
           <ActionsMenu size="sm" disabled={busy} items={[
             { label: 'Edit', onClick: () => onEdit(r) },
+            !r.is_example && { label: 'History', onClick: () => navigate(`/recipes/${r.id}?tab=history`) },
+            !r.is_example && { label: 'Errors and blocked', onClick: () => navigate(`/recipes/${r.id}?tab=errors`) },
             !r.is_example && { label: 'Enrol records', onClick: () => onEnrol(r) },
             { label: r.is_example ? 'Copy to My recipes' : 'Duplicate', onClick: () => onDuplicate(r) },
             'divider',

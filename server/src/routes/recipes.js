@@ -8,6 +8,7 @@ import { checkCall } from '../domain/callRequests.js';
 import { runAppExecutor } from '../domain/executors.js';
 import { freeagentConfig } from '../domain/freeagent.js';
 import { checkEnrol, enrolRecords, previewEnrolment } from '../domain/recipes/enrol.js';
+import { getRecipeHistory } from '../domain/recipes/history.js';
 import { contactsWithoutAsking } from '../domain/recipes/askFirst.js';
 import { resolveAiForFunction } from '../domain/hermes.js';
 import { planCallNextStep } from '../domain/nextStepAi.js';
@@ -711,6 +712,18 @@ export default async function recipeRoutes(
   app.get('/api/recipes/:id', async (req) => {
     requireOwner(accessOf(req));
     return getRecipe(db, req.params.id);
+  });
+
+  app.get('/api/recipes/:id/history', async (req) => {
+    requireOwner(accessOf(req));
+    const q = req.query || {};
+    return getRecipeHistory(db, req.params.id, {
+      includeDryRun: q.include_dry_run === 'true' || q.include_dry_run === '1',
+      recordType: q.record_type || null,
+      recordId: q.record_id || null,
+      q: q.q || '',
+      limit: q.limit,
+    });
   });
 
   app.put('/api/recipes/:id', async (req) => {
