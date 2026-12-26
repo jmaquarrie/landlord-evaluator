@@ -445,7 +445,7 @@ function ViewingDetailModal({ viewing, entities, contacts, companies, projects, 
   const setAnswer = (key, patch) => {
     const next = { ...answers, [key]: { ...(answers[key] || {}), ...patch } };
     setAnswers(next);
-    if (patch.value !== undefined || patch.size !== undefined || patch.cost !== undefined) {
+    if (patch.value !== undefined || patch.size !== undefined || patch.cost !== undefined || patch.budgetMode !== undefined || patch.allowance !== undefined) {
       syncToServerAndDeal({ checklist: { answers: next } }, next, notes);
     }
   };
@@ -529,7 +529,7 @@ function ViewingDetailModal({ viewing, entities, contacts, companies, projects, 
         alsoFrom={viewing.deal_id ? [{ type: 'deal', id: viewing.deal_id }] : []}
       />
       <RepairEstimate list={list} answers={answers} deal={linkedDeal}
-        onUse={linkedDeal ? (refurbCost) => updateDeal(linkedDeal.id, { refurbCost }) : null} />
+        onUse={linkedDeal ? (patch) => updateDeal(linkedDeal.id, patch) : null} />
     </div>
   );
 

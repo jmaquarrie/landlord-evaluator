@@ -50,7 +50,7 @@ export default function ViewingTab({ deal, update }) {
           >
             <TextArea label="Notes" rows={4} value={viewing.notes || ''} onChange={(v) => set({ notes: v })} placeholder="First impressions, what the agent said, offers already made…" />
           </Card>
-          <RepairEstimate list={list} answers={answers} deal={deal} onUse={(refurbCost) => update({ refurbCost })} />
+          <RepairEstimate list={list} answers={answers} deal={deal} onUse={update} />
         </div>
         <div className="space-y-3 sm:space-y-4">
           <Card title="Summary">

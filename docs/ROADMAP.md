@@ -161,6 +161,7 @@ shows each person's share for Self Assessment, and the MTD quarterly figures are
       LTV, capped by the lender's rental cover test; what-if inputs (setting `capital_planner`)
 
 ## Phase 3: Prospecting and CRM
+- [x] Keep planned works in viewing offers and distinguish extra, included and replacement costs.
 
 **Done when:** listings arrive in a morning digest scored against the buy box, the owner can
 move a lead to an offer in two taps, and every agent conversation is on the contact.

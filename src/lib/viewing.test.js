@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { offerAfterRepairs, analyseDeal } from './analyse.js';
 import { DEFAULT_ASSUMPTIONS, DEFAULT_BUY_BOX } from './defaults.js';
-import { answerCost, fixCost, repairEstimate, startingCost } from './viewing.js';
+import { answerCost, fixCost, repairEstimate, startingCost, viewingBudget } from './viewing.js';
 
 const roof = { key: 'roof', section: 'Outside', label: 'Roof', job: 'roof' };
 const walls = { key: 'walls', section: 'Outside', label: 'Walls' };
@@ -49,4 +49,21 @@ describe('max offer after repairs', () => {
     expect(kept.after).toBeGreaterThan(0);
     expect(offerAfterRepairs({ ...deal, arv: 0 }, DEFAULT_ASSUMPTIONS, DEFAULT_BUY_BOX, 1)).toMatchObject({ missing: ['arv'], after: null });
   });
+});
+
+it('keeps planned work, excludes included repairs and replaces only named allowances', () => {
+  const deal = {refurbCost:20000};
+  const answers = {roof:{value:'issue',cost:5000},walls:{value:'issue',cost:3000,budgetMode:'included'}};
+  const calculate = d => viewingBudget(d,repairEstimate(answers,list,{}),answers);
+  const first = calculate(deal);
+  expect(first.total).toBe(25000);
+  expect(calculate(first.patch).total).toBe(25000);
+  answers.roof.cost = 6000;
+  expect(calculate(first.patch).total).toBe(26000);
+  answers.roof.budgetMode='replace';
+  expect(calculate(deal).problems).toHaveLength(1);
+  answers.roof.allowance=2000;
+  expect(calculate(deal).total).toBe(24000);
+  answers.roof.allowance=21000;
+  expect(calculate(deal).problems).toHaveLength(1);
 });

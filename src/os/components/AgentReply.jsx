@@ -5,7 +5,7 @@ import { Button, Chip, Heading, Notice, NumberInput, Select, TextArea, TextButto
 import { REPLY_KINDS, otherAmounts, replyTemplate, startingOffer } from '../../lib/agentReply.js';
 import { offerAfterRepairs } from '../../lib/analyse.js';
 import { gbp } from '../../lib/format.js';
-import { repairEstimate } from '../../lib/viewing.js';
+import { repairEstimate, viewingBudget } from '../../lib/viewing.js';
 import { useStore } from '../../state/store.jsx';
 import { api, useLoad } from '../api.js';
 import { ErrorNotice } from '../components.jsx';
@@ -22,7 +22,8 @@ export default function AgentReply({ viewing, contact, deal, answers, list, onSa
   const [error, setError] = useState(null);
 
   const est = repairEstimate(answers, list, settings.viewingCosts, { floorArea: deal?.floorArea, regionFactor: settings.regionFactor });
-  const max = deal ? offerAfterRepairs(deal, assumptions, buyBox, est.lines.length ? est.total : deal.refurbCost).after : null;
+  const budget = viewingBudget(deal, est, answers);
+  const max = deal && !budget.problems.length ? offerAfterRepairs(deal, assumptions, buyBox, est.lines.length ? budget.total : deal.refurbCost).after : null;
   const place = deal?.address || viewing.address || viewing.title;
   const repairs = est.lines.map((l) => l.label);
   const tos = addresses(contact?.email);
@@ -90,7 +91,7 @@ export default function AgentReply({ viewing, contact, deal, answers, list, onSa
                   <NumberInput kind="money" min={0} label="Your offer" value={form.offer} onChange={(offer) => setting({ offer })} />
                   <p className="mt-1 text-xs text-muted">
                     {max > 0 ? `Your max after renovation is ${gbp(max)}. Start lower if you want room to negotiate. The email never mentions your max or your costs.`
-                      : max != null ? 'No price works for this deal after renovation.' : 'Add the value after works and the rent on a linked deal to see your max.'}
+                      : budget.problems.length ? 'Resolve the repair budget above before estimating an offer.' : max != null ? 'No price works for this deal after renovation.' : 'Add the value after works and the rent on a linked deal to see your max.'}
                   </p>
                 </div>
               )}
