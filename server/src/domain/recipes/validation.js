@@ -1,6 +1,7 @@
 // Recipe schema metadata, graph validation, auto-fix approval insertion,
 // monotonic limit tightening, safe template interpolation, and safe expression evaluation.
 
+import { validateEnrolment } from '../../../../src/lib/recipeEnrolment.js';
 import { isResultWait, RECIPE_EVENT_TYPES } from '../../../../src/lib/recipeStarts.js';
 import { contactsWithoutAsking } from './askFirst.js';
 
@@ -596,6 +597,11 @@ export function validateRecipe(recipe) {
     const evt = String(recipe.trigger.event || '').trim();
     if (!RECIPE_EVENT_SET.has(evt)) {
       addIssue('error', 'invalid_event_trigger', `Unknown event trigger "${evt || '(empty)'}".`);
+    }
+    if (recipe.trigger.enrolment) {
+      for (const msg of validateEnrolment(recipe.trigger.enrolment)) {
+        addIssue('error', 'invalid_enrolment', msg);
+      }
     }
     // Nobody is watching when these start, so a call or text must stop for the owner first.
     for (const id of contactsWithoutAsking(recipe)) {

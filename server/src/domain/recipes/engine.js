@@ -19,6 +19,8 @@ import {getRecord} from '../records.js';
 import { sendsWithoutAsking } from './askFirst.js';
 import { addTask, changeRecord, saveFiles, startAnother } from './recordSteps.js';
 import { resultFound, resultWanted } from './results.js';
+import { dealStages } from '../../../../src/lib/defaults.js';
+import { evaluateEnrolment, isStageProgression } from '../../../../src/lib/recipeEnrolment.js';
 import { isResultWait } from '../../../../src/lib/recipeStarts.js';
 import { processCallEvent, queueCall } from './calls.js';
 import { createProviders } from './providers.js';
@@ -2492,8 +2494,9 @@ async function checkTriggers(db, { now = new Date() } = {}) {
 }
 
 /** Check whether an emitted event payload satisfies a recipe's optional trigger.filter. */
-export function matchesEventFilter(filter, payload = {}) {
+export function matchesEventFilter(filter, payload = {}, { stages = null } = {}) {
   if (!filter || typeof filter !== 'object') return true;
+  if (filter.recordType && payload.recordType && activityType(filter.recordType) !== activityType(payload.recordType)) return false;
   if (filter.propertyId && payload.propertyId !== filter.propertyId) return false;
   if (filter.senderType && String(payload.senderType || '').toLowerCase() !== String(filter.senderType).toLowerCase()) return false;
   if (filter.tag) {
@@ -2504,7 +2507,12 @@ export function matchesEventFilter(filter, payload = {}) {
   if (filter.direction && payload.direction !== filter.direction) return false;
   if (filter.kind && payload.kind !== filter.kind) return false;
   if (filter.ruleKey && payload.ruleKey !== filter.ruleKey) return false;
+  if (filter.fromStage && String(payload.previousStage ?? payload.before?.stage ?? '').toLowerCase() !== String(filter.fromStage).toLowerCase()) return false;
   if (filter.stage && String(payload.stage || '').toLowerCase() !== String(filter.stage).toLowerCase()) return false;
+  if (filter.progressedOnly === true) {
+    const progressed = payload.progressed ?? isStageProgression(payload.previousStage ?? payload.before?.stage, payload.stage ?? payload.record?.stage, stages);
+    if (!progressed) return false;
+  }
   if (filter.minAmount != null && Number(filter.minAmount) > 0) {
     if (Number(payload.amount || 0) < Number(filter.minAmount)) return false;
   }
@@ -2513,26 +2521,75 @@ export function matchesEventFilter(filter, payload = {}) {
 
 /** Fire-and-forget safe emitter for event-driven recipe triggers. */
 export async function emitRecipeEvent(db, eventName, payload = {}, { dedupeKey = null, now = new Date() } = {}) {
-  if (!eventName) return { triggered: 0, runIds: [] };
+  if (!eventName) return { triggered: 0, runIds: [], excluded: 0, skippedRunning: 0 };
   const ks = await setting(db, 'recipe_kill_switch');
-  if (ks?.enabled === true) return { triggered: 0, runIds: [], skipped: 'kill_switch' };
+  if (ks?.enabled === true) return { triggered: 0, runIds: [], excluded: 0, skippedRunning: 0, skipped: 'kill_switch' };
 
   const { rows: recipes } = await db.query(
     `SELECT * FROM recipes WHERE enabled = true AND NOT is_example AND trigger->>'kind' = 'event' AND trigger->>'event' = $1`,
     [String(eventName)],
   );
-  if (!recipes.length) return { triggered: 0, runIds: [] };
+  if (!recipes.length) return { triggered: 0, runIds: [], excluded: 0, skippedRunning: 0 };
+
+  // Resolve pipeline stages once when any matching recipe inspects deal stage progression.
+  let stages = null;
+  const needsStages = eventName === 'deal.stage_progressed'
+    || recipes.some((r) => r.trigger?.filter?.progressedOnly || r.trigger?.enrolment?.conditions?.some((c) => c?.op === 'progressed') || r.trigger?.enrolment?.exclusions?.some((c) => c?.op === 'progressed'));
+  if (needsStages) {
+    const appSettings = (await setting(db, 'assumptions').catch(() => null)) || (await setting(db, 'app').catch(() => null)) || {};
+    stages = dealStages(appSettings);
+  }
 
   let triggered = 0;
+  let excluded = 0;
+  let skippedRunning = 0;
   const runIds = [];
   for (const recipe of recipes) {
-    if (!matchesEventFilter(recipe.trigger?.filter, payload)) continue;
+    // Prevent a recipe's own record.update step from re-enrolling itself infinitely.
+    if (payload.sourceRecipeId && payload.sourceRecipeId === recipe.id) continue;
+
+    // Optional record-type scoping for generic record.created / record.updated triggers.
+    const scopedType = recipe.trigger?.recordType ? activityType(recipe.trigger.recordType) : null;
+    if (scopedType && payload.recordType && activityType(payload.recordType) !== scopedType) continue;
+
+    if (!matchesEventFilter(recipe.trigger?.filter, payload, { stages })) continue;
+
+    // HubSpot-style inclusion + exclusion criteria.
+    const enrolment = recipe.trigger?.enrolment || null;
+    if (enrolment) {
+      const targetRecord = payload.record || payload;
+      const decision = evaluateEnrolment(enrolment, { record: targetRecord, before: payload.before || null, stages });
+      if (!decision.matched) {
+        if (decision.excluded) excluded += 1;
+        continue;
+      }
+    }
+
     // Saved before this was checked: it stays still until an approval step is added.
     if (sendsWithoutAsking(recipe)) continue;
+
     const baseId = payload.recordId || payload.id || '';
-    const key = dedupeKey
-      ? `${recipe.id}:${dedupeKey}`
-      : (baseId ? `${recipe.id}:${eventName}:${baseId}` : null);
+    const recType = activityType(payload.recordType) || payload.recordType || null;
+
+    // Prevent parallel runs on the same record when enrolment rules are configured.
+    if (enrolment && enrolment.skipIfRunning !== false && recType && baseId) {
+      const { rows: running } = await db.query(
+        `SELECT 1 FROM recipe_runs WHERE recipe_id = $1 AND record_type = $2 AND record_id = $3
+           AND NOT dry_run AND NOT (status = ANY($4)) LIMIT 1`,
+        [recipe.id, recType, baseId, FINISHED],
+      );
+      if (running.length) {
+        skippedRunning += 1;
+        continue;
+      }
+    }
+
+    // Dedupe key: "enrol once per record" uses a stable per-record key; re-enrol uses the event key.
+    const key = enrolment?.reEnrol === false && baseId
+      ? `${recipe.id}:once:${recType || eventName}:${baseId}`
+      : (dedupeKey
+        ? `${recipe.id}:${dedupeKey}`
+        : (baseId ? `${recipe.id}:${eventName}:${baseId}` : null));
     if (key) {
       const ins = await db.query(
         'INSERT INTO recipe_event_dedupe (event_key, recipe_id) VALUES ($1, $2) ON CONFLICT DO NOTHING RETURNING event_key',
@@ -2541,9 +2598,12 @@ export async function emitRecipeEvent(db, eventName, payload = {}, { dedupeKey =
       if (!ins.rows.length) continue;
     }
     try {
+      const { record: _rec, before: _bef, ...safePayload } = payload;
       const run = await startRun(db, recipe.id, {
-        propertyId: payload.propertyId || null,
-        inputs: { ...payload, event: eventName },
+        recordType: recType,
+        recordId: baseId || null,
+        propertyId: payload.propertyId || (recType === 'property' ? baseId : null) || null,
+        inputs: { ...safePayload, event: eventName },
         actor: 'event-trigger',
         now,
       });
@@ -2555,7 +2615,7 @@ export async function emitRecipeEvent(db, eventName, payload = {}, { dedupeKey =
         recipeId: recipe.id,
         runId: run?.id || null,
         type: 'trigger.event',
-        payload: { event: eventName, recordId: baseId || null, propertyId: payload.propertyId || null },
+        payload: { event: eventName, recordType: recType, recordId: baseId || null, propertyId: payload.propertyId || null },
       });
       triggered += 1;
       if (run?.id) runIds.push(run.id);
@@ -2563,7 +2623,7 @@ export async function emitRecipeEvent(db, eventName, payload = {}, { dedupeKey =
       if (key) await db.query('DELETE FROM recipe_event_dedupe WHERE event_key = $1', [String(key).slice(0, 500)]).catch(() => {});
     }
   }
-  return { triggered, runIds };
+  return { triggered, runIds, excluded, skippedRunning };
 }
 
 export async function aiStageReview(db, { run, recipe, step, stepRun, output, askAi = null, providers = null, baseUrl = '', fetchImpl = fetch, now = new Date() }) {

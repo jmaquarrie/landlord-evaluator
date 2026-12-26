@@ -1,9 +1,13 @@
 // Many records into one recipe at once. Each record gets its own run with its own approvals, so
 // enrolling ten contacts never means ten emails go out on one decision.
 import { activityType } from '../../../../src/lib/activityTypes.js';
+import { dealStages } from '../../../../src/lib/defaults.js';
+import { ENROL_RECORD_BY_KEY, evaluateEnrolment } from '../../../../src/lib/recipeEnrolment.js';
 import { recordOptionLabel } from '../../../../src/lib/recordLabel.js';
 import { sequenceProblem } from '../../../../src/lib/sequence.js';
 import { badRequest, conflict } from '../errors.js';
+import { resource } from '../records.js';
+import { setting } from '../settings.js';
 import { sendsWithoutAsking } from './askFirst.js';
 import { getRecipe, recordStart, startRun } from './engine.js';
 import { writeRecipeAudit } from './safety.js';
@@ -101,4 +105,45 @@ export async function enrolRecords(db, recipeId, { recordType, recordIds, inputs
     detail: { recipeId: checked.recipe.id, recordType: checked.record_type, chosen: records.length, started },
   });
   return { ...checked, records, started, ready: 0 };
+}
+
+/** Preview which existing records match (or are excluded by) HubSpot-style enrolment rules. Starts nothing. */
+export async function previewEnrolment(db, { recordType, enrolment = null, filter = null, limit = 100 } = {}) {
+  const type = activityType(recordType);
+  const meta = type ? ENROL_RECORD_BY_KEY[type] : null;
+  if (!type || !meta) throw badRequest('Choose a supported record type to preview.');
+  const max = Math.min(Math.max(Number(limit) || 100, 1), 500);
+  const r = resource(meta.path);
+  const where = r.softDelete ? 'WHERE deleted_at IS NULL' : '';
+  const { rows } = await db.query(`SELECT * FROM ${r.table} ${where} LIMIT $1`, [max]);
+  const appSettings = (await setting(db, 'assumptions').catch(() => null)) || (await setting(db, 'app').catch(() => null)) || {};
+  const stages = dealStages(appSettings);
+
+  let matched = 0;
+  let excluded = 0;
+  const matchedIds = [];
+  const sample = [];
+  for (const rec of rows) {
+    if (filter?.stage && String(rec.stage || '').toLowerCase() !== String(filter.stage).toLowerCase()) continue;
+    if (filter?.propertyId && (type === 'property' ? rec.id : rec.property_id) !== filter.propertyId) continue;
+    const decision = evaluateEnrolment(enrolment, { record: rec, before: null, stages });
+    const label = String(recordOptionLabel(type, rec) || rec.name || rec.title || rec.id).slice(0, 160);
+    if (decision.matched) {
+      matched += 1;
+      matchedIds.push(rec.id);
+      if (sample.length < 30) sample.push({ id: rec.id, label, status: 'matched', reason: decision.reason });
+    } else if (decision.excluded) {
+      excluded += 1;
+      if (sample.length < 30) sample.push({ id: rec.id, label, status: 'excluded', reason: decision.reason });
+    }
+  }
+  return {
+    record_type: type,
+    total: rows.length,
+    matched,
+    excluded,
+    matched_ids: matchedIds.slice(0, MAX_ENROL),
+    sample,
+    truncated: rows.length >= max,
+  };
 }

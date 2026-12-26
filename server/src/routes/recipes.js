@@ -7,7 +7,7 @@ import { createApproval, decide } from '../domain/approvals.js';
 import { checkCall } from '../domain/callRequests.js';
 import { runAppExecutor } from '../domain/executors.js';
 import { freeagentConfig } from '../domain/freeagent.js';
-import { checkEnrol, enrolRecords } from '../domain/recipes/enrol.js';
+import { checkEnrol, enrolRecords, previewEnrolment } from '../domain/recipes/enrol.js';
 import { contactsWithoutAsking } from '../domain/recipes/askFirst.js';
 import { resolveAiForFunction } from '../domain/hermes.js';
 import { planCallNextStep } from '../domain/nextStepAi.js';
@@ -760,6 +760,13 @@ export default async function recipeRoutes(
     return prefillInputs(db, req.params.id, { recordType, recordId });
   });
 
+  // Preview which existing records match HubSpot-style enrolment criteria + exclusions.
+  app.post('/api/recipes/enrol-preview', async (req) => {
+    requireOwner(accessOf(req));
+    const { record_type: recordType, enrolment = null, filter = null, limit = 100 } = req.body || {};
+    return previewEnrolment(db, { recordType, enrolment, filter, limit });
+  });
+
   // Many records at once. `check` says which are ready and starts nothing.
   app.post('/api/recipes/:id/enrol', async (req, reply) => {
     personOnly(req);
@@ -769,6 +776,32 @@ export default async function recipeRoutes(
     if (check) return checkEnrol(db, req.params.id, chosen);
     reply.code(201);
     return enrolRecords(db, req.params.id, chosen, { actor: actorOf(req) });
+  });
+
+  // Enrol all existing records that match this recipe's saved event enrolment rules (and aren't excluded).
+  app.post('/api/recipes/:id/enrol-matching', async (req, reply) => {
+    personOnly(req);
+    const recipe = await getRecipe(db, req.params.id);
+    const trigger = recipe.trigger || {};
+    const recordType = req.body?.record_type || trigger.recordType || recipe.attached_record_type || null;
+    if (!recordType) throw badRequest('Choose a record type on the recipe trigger first.');
+    const preview = await previewEnrolment(db, {
+      recordType,
+      enrolment: trigger.enrolment || null,
+      filter: trigger.filter || null,
+      limit: 500,
+    });
+    if (!preview.matched_ids.length) {
+      return { ...preview, started: 0, records: [] };
+    }
+    const result = await enrolRecords(
+      db,
+      recipe.id,
+      { recordType, recordIds: preview.matched_ids, inputs: req.body?.inputs || {} },
+      { actor: actorOf(req) },
+    );
+    reply.code(201);
+    return { ...result, total: preview.total, excluded: preview.excluded };
   });
 
   app.post('/api/recipes/:id/runs', async (req, reply) => {

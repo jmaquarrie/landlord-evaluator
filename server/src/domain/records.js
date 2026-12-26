@@ -10,6 +10,7 @@ import { validateCustom } from './customFields.js';
 import { audit } from './audit.js';
 import { badRequest, notFound } from './errors.js';
 import { newId, today } from './ids.js';
+import { ENROL_RECORD_BY_PATH } from '../../../src/lib/recipeEnrolment.js';
 import { FULL_ACCESS, assertCan, forbidden, requireOwner, scopeCondition } from './access.js';
 
 const IDENT = /^[a-z_][a-z0-9_]*$/;
@@ -194,6 +195,18 @@ export async function createRecord(db, path, body, { access = FULL_ACCESS, purch
     );
   }
   await audit(db, { actor, action: 'create', recordType: path, recordId: created.id, after: created });
+  const createdType = ENROL_RECORD_BY_PATH[path]?.key;
+  if (createdType) {
+    const propertyId = createdType === 'property' ? created.id : (created.property_id || null);
+    import('./recipes/engine.js').then(({ emitRecipeEvent }) => emitRecipeEvent(db, 'record.created', {
+      recordType: createdType,
+      recordId: created.id,
+      propertyId,
+      record: created,
+      sourceRecipeId: access.recipeId || null,
+      title: created.name || created.title || created.address || created.data?.address || created.id,
+    }, { dedupeKey: `record.created:${path}:${created.id}` })).catch(() => {});
+  }
   return hidePrivate(r, access, created);
 }
 
@@ -270,9 +283,26 @@ export async function updateRecord(db, path, id, body, { access = FULL_ACCESS, a
   );
   if (path === 'tasks' && rows[0].plan_location && !before.done_at && rows[0].done_at)
     await recordRepair(db,rows[0],actor);
-  if (path === 'deals') await recordDealEdit(db, actor, before, rows[0]);
-  else await audit(db, { actor, action: 'update', recordType: path, recordId: id, before, after: rows[0] });
-  return hidePrivate(r, access, rows[0]);
+  const updated = rows[0];
+  if (path === 'deals') await recordDealEdit(db, actor, before, updated, { sourceRecipeId: access.recipeId || null });
+  else await audit(db, { actor, action: 'update', recordType: path, recordId: id, before, after: updated });
+  const updatedAt = updated.updated_at ? new Date(updated.updated_at).toISOString() : new Date().toISOString();
+  const updatedType = ENROL_RECORD_BY_PATH[path]?.key;
+  if (updatedType) {
+    const updatedPropId = updatedType === 'property' ? updated.id : (updated.property_id || null);
+    const updatedTitle = updated.name || updated.title || updated.address || updated.data?.address || id;
+    import('./recipes/engine.js').then(({ emitRecipeEvent }) => emitRecipeEvent(db, 'record.updated', {
+      recordType: updatedType,
+      recordId: id,
+      propertyId: updatedPropId,
+      record: updated,
+      before,
+      changedFields: cols,
+      sourceRecipeId: access.recipeId || null,
+      title: updatedTitle,
+    }, { dedupeKey: `record.updated:${path}:${id}:${updatedAt}` })).catch(() => {});
+  }
+  return hidePrivate(r, access, updated);
 }
 
 export async function deleteRecord(db, path, id, { access = FULL_ACCESS, permanent = false } = {}) {
