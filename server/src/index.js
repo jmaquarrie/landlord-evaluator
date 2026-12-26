@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { connect, migrate } from './db.js';
 import { buildApp } from './app.js';
 import { retagAll } from './domain/freeagentMirror.js';
+import { sealStored } from './domain/protection.js';
 import { purgeArchived } from './domain/records.js';
 import { buildMcpGateway } from './mcp/gateway.js';
 
@@ -42,6 +43,7 @@ const cleanDeals=()=>app.cleanClosedFiles().catch(e=>app.log.error(e));
 cleanDeals();
 setInterval(cleanDeals,12*3600*1000).unref();
 purge();
+sealStored(db).then((n) => n && app.log.info(`Encrypted ${n} saved keys`)).catch((e) => app.log.error(e));
 retagAll(db).catch((e) => app.log.error(e));
 setInterval(purge, 12 * 3600 * 1000).unref();
 

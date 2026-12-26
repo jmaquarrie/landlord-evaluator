@@ -5,8 +5,9 @@
 // Owners manage users and their per-entity access under /api/users.
 import {
   checkSignIn, clearLoginFailures, createSession, createSignInLink, endOtherSessions, endSession, hashPassword,
-  listUserSessions, publicUser, redeemSignInLink, revokeUserSession, takeTry, usersExist, validatePreferencesPatch, verifyPassword,
+  listUserSessions, publicUser, redeemSignInLink, revokeUserSession, signInLinkUser, takeTry, usersExist, validatePreferencesPatch, verifyPassword,
 } from '../domain/auth.js';
+import { beginTwoStep, checkSecondStep, confirmTwoStep, removeTwoStep, twoStepStatus } from '../domain/twoStep.js';
 import { setting } from '../domain/settings.js';
 import { forbidden, requireOwner } from '../domain/access.js';
 import { audit } from '../domain/audit.js';
@@ -31,7 +32,7 @@ async function userWithAccess(db, id) {
   const user = (await db.query('SELECT * FROM users WHERE id = $1', [id])).rows[0];
   if (!user) throw notFound('User not found');
   const access = (await db.query('SELECT entity_id, level FROM user_entity_access WHERE user_id = $1 ORDER BY entity_id', [id])).rows;
-  return { ...publicUser(user), access };
+  return { ...publicUser(user), access, two_step: (await twoStepStatus(db, id)).on };
 }
 
 export default async function authRoutes(app, { db, env = process.env, fetchImpl = fetch }) {
@@ -47,6 +48,7 @@ export default async function authRoutes(app, { db, env = process.env, fetchImpl
     if (!user) throw new HttpError(401, 'Wrong email or password');
     clearLoginFailures(email);
     clearLoginFailures(from);
+    await checkSecondStep(db, user, req.body?.code);
     return user;
   };
 
@@ -85,7 +87,10 @@ export default async function authRoutes(app, { db, env = process.env, fetchImpl
   const currentTokenOf = (req) => req.sessionToken || req.headers.authorization?.replace(/^Bearer /, '') || null;
 
   app.post('/api/auth/link/redeem', async (req, reply) => {
-    const user = await redeemSignInLink(db, req.body?.token);
+    // The link is only used up once the code is right, so a mistyped code doesn't need a new email.
+    const whose = await signInLinkUser(db, req.body?.token);
+    if (whose) await checkSecondStep(db, whose, req.body?.code);
+    const user = whose && await redeemSignInLink(db, req.body?.token);
     if (!user) throw new HttpError(401, 'This sign-in link has expired or was already used. Ask for a new one.');
     await audit(db, { actor: user.email, action: 'sign-in', recordType: 'users', recordId: user.id, after: { via: 'link' } });
     const token = await createSession(db, user.id, sessionMeta(req));
@@ -219,6 +224,36 @@ export default async function authRoutes(app, { db, env = process.env, fetchImpl
     return { ok: true };
   });
 
+  // ----- Two-step sign-in, for your own account -----
+  // Turning it on or off needs the password again, so a device left signed in can't do either.
+  const samePerson = async (req) => {
+    if (!req.user) throw forbidden('Sign in with your account first.');
+    const tries = `password:${req.user.id}`;
+    if (!takeTry(tries)) throw new HttpError(429, 'Too many attempts. Try again in 15 minutes.');
+    if (!(await verifyPassword(req.body?.password, req.user.password_hash))) throw new HttpError(403, 'That password is wrong.');
+    clearLoginFailures(tries);
+    return req.user;
+  };
+  app.get('/api/auth/two-step', async (req) => {
+    if (!req.user) throw forbidden('Sign in with your account first.');
+    return twoStepStatus(db, req.user.id);
+  });
+  app.post('/api/auth/two-step/begin', async (req) => beginTwoStep(db, await samePerson(req)));
+  app.post('/api/auth/two-step/confirm', async (req) => {
+    if (!req.user) throw forbidden('Sign in with your account first.');
+    const done = await confirmTwoStep(db, req.user, req.body?.code);
+    const current = currentTokenOf(req);
+    if (current) await endOtherSessions(db, req.user.id, current); // anyone already in has to pass it too
+    await audit(db, { actor: req.user.email, action: 'two_step_on', recordType: 'users', recordId: req.user.id });
+    return done;
+  });
+  app.post('/api/auth/two-step/off', async (req) => {
+    const user = await samePerson(req);
+    await checkSecondStep(db, user, req.body?.code).catch((e) => { throw e.status === 401 ? new HttpError(403, e.message, e.details) : e; });
+    if (await removeTwoStep(db, user.id)) await audit(db, { actor: user.email, action: 'two_step_off', recordType: 'users', recordId: user.id });
+    return twoStepStatus(db, user.id);
+  });
+
   app.get('/api/auth/sessions', async (req) => {
     if (!req.user) throw forbidden('Sign in with your account first.');
     return listUserSessions(db, req.user.id, currentTokenOf(req));
@@ -295,6 +330,15 @@ export default async function authRoutes(app, { db, env = process.env, fetchImpl
     const after = await userWithAccess(db, req.params.id);
     await audit(db, { actor: accessOf(req).actor, action: 'update', recordType: 'users', recordId: req.params.id, before, after });
     return after;
+  });
+
+  // For someone who has lost their phone and their recovery codes. Never for yourself.
+  app.delete('/api/users/:id/two-step', async (req) => {
+    person(req);
+    if (req.user?.id === req.params.id) throw badRequest('Turn off your own in My account.');
+    const before = await userWithAccess(db, req.params.id);
+    if (await removeTwoStep(db, before.id)) await audit(db, { actor: accessOf(req).actor, action: 'two_step_off', recordType: 'users', recordId: before.id });
+    return userWithAccess(db, before.id);
   });
 
   app.delete('/api/users/:id', async (req) => {

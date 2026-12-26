@@ -125,8 +125,8 @@ export function SessionProvider({ children }) {
   }, []);
 
   const signIn = useCallback(
-    async (email, password) => {
-      const res = await request('POST', '/api/auth/login', { email, password }, { cfg: { url: server.url } });
+    async (email, password, code) => {
+      const res = await request('POST', '/api/auth/login', { email, password, code }, { cfg: { url: server.url } });
       if (res.user) setSavedAccounts(upsertSavedAccount(server.url, res.user));
       setServerSettings({ url: server.url, token: res.token });
     },
@@ -145,11 +145,11 @@ export function SessionProvider({ children }) {
   );
 
   const switchAccount = useCallback(
-    async (email, password) => {
+    async (email, password, code) => {
       const res = await request(
         'POST',
         '/api/auth/switch',
-        { email, password },
+        { email, password, code },
         { cfg: { url: server.url, token: server.token } },
       );
       if (res.user) setSavedAccounts(upsertSavedAccount(server.url, res.user));
@@ -188,9 +188,9 @@ export function SessionProvider({ children }) {
     [server.url],
   );
   const redeemLink = useCallback(
-    async (token) => {
+    async (token, code) => {
       const url = server.url || 'same-origin';
-      const res = await request('POST', '/api/auth/link/redeem', { token }, { cfg: { url } });
+      const res = await request('POST', '/api/auth/link/redeem', { token, code }, { cfg: { url } });
       if (res.user) setSavedAccounts(upsertSavedAccount(url, res.user));
       setServerSettings({ url, token: res.token });
     },

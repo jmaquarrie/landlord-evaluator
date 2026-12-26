@@ -367,6 +367,12 @@ export async function createSignInLink(db, user, { minutes = 15 } = {}) {
   return { token, expires };
 }
 
+/** Whose link this is, without using it up. */
+export async function signInLinkUser(db, token) {
+  return (await db.query(`SELECT u.* FROM sign_in_links l JOIN users u ON u.id = l.user_id
+    WHERE l.token_hash = $1 AND l.used_at IS NULL AND l.expires_at > now() AND NOT u.disabled`, [sha256(String(token || ''))])).rows[0] || null;
+}
+
 export async function redeemSignInLink(db, token) {
   const row = (await db.query(
     `UPDATE sign_in_links SET used_at = now()

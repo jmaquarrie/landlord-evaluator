@@ -186,6 +186,33 @@ by the app.
 A finished backup is noted in the database (`server_marks`), using `psql`. Settings › Server
 shows it, and Today warns when it is older than the days set in Settings › Rules (2 to start).
 
+## Protecting the data
+
+Settings › Server › **Is my data protected?** lists what is weak. In order of how much each one helps:
+
+1. **Two-step sign-in** for every owner, in Settings › My account. Keep the recovery codes away
+   from your password. If the only owner loses both their phone and the codes, whoever runs the
+   server can turn it off: `DELETE FROM user_two_step USING users WHERE users.id = user_id AND users.email = 'you@example.org';`
+2. **No open ports.** Only the outside agents' port should be reachable from the internet, through
+   its tunnel ([MCP.md](MCP.md)). Never forward port 8787 on your router.
+3. **https** at the address you open, so a password can't be read on the way.
+4. **`APP_SECRET`** set to a long random value. Keys saved before it was set are encrypted at the next start.
+5. **Encrypted backups**, below, with a copy elsewhere.
+6. **An encrypted disk** on the machine that runs the server. This covers the database and uploaded
+   files if the machine or its disk is stolen. It doesn't stop someone who is already signed in.
+
+### Encrypting backups
+
+An archive that isn't encrypted is never copied off the server. Make a key **on another computer**:
+
+```bash
+age-keygen -o nectaros-backup-key.txt
+```
+
+Put the `age1…` public key in `AGE_RECIPIENT` on the server. Keep the file itself off the server, in
+two safe places: without it an encrypted backup can't be opened. If your rclone remote encrypts files
+itself (a crypt remote), set `RCLONE_ENCRYPTED=1` instead.
+
 ## Being told the server has stopped
 
 The app can't warn anyone while it is off. In Settings › Server, under **Warn me if this

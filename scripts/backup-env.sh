@@ -13,7 +13,7 @@ read_backup_settings() {
   fi
   while IFS='=' read -r key value || [[ -n "$key" ]]; do
     case "$key" in
-      DATABASE_URL|ATTACHMENTS_DIR|BACKUP_DIR|KEEP_DAYS|AGE_RECIPIENT|AGE_IDENTITY|RCLONE_REMOTE) ;;
+      DATABASE_URL|ATTACHMENTS_DIR|BACKUP_DIR|KEEP_DAYS|AGE_RECIPIENT|AGE_IDENTITY|RCLONE_REMOTE|RCLONE_ENCRYPTED) ;;
       *) continue ;;
     esac
     [[ -z "${!key+x}" ]] || continue

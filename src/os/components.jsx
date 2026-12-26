@@ -426,6 +426,7 @@ export function ConnectPanel() {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [code, setCode] = useState(null); // asked for only when the account has two-step on
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   const [linkSent, setLinkSent] = useState(null);
@@ -475,9 +476,13 @@ export function ConnectPanel() {
             </form>
           )}
           {status === 'signin' && (
-            <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); run(() => session.signIn(email, password)); }}>
-              <TextInput label="Email" type="email" value={email} onChange={setEmail} autoComplete="email" />
+            <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); run(() => session.signIn(email, password, code || undefined).catch((err) => {
+              if (err.details?.twoStep && code === null) setCode('');
+              else throw err;
+            })); }}>
+              <TextInput label="Email" type="email" value={email} onChange={(v) => { setEmail(v); setCode(null); }} autoComplete="email" />
               <TextInput label="Password" type="password" value={password} onChange={setPassword} autoComplete="current-password" />
+              {code !== null && <TextInput label="Code from your authenticator app" hint="Or one of your recovery codes" autoComplete="one-time-code" autoFocus value={code} onChange={setCode} />}
               <div className="flex flex-wrap items-center gap-3">
                 <Button type="submit" variant="primary" disabled={busy}>Sign in</Button>
                 {passkeysSupported() && (
@@ -511,10 +516,18 @@ export function ConnectPanel() {
 export function SignInLink() {
   const session = useSession();
   const [error, setError] = useState(null);
-  useEffect(() => {
+  const [code, setCode] = useState(null);
+  const redeem = () => {
     const token = new URLSearchParams(window.location.hash.split('?')[1] || '').get('token');
     if (!token) { setError(new Error('This link has no token in it.')); return; }
-    session.redeemLink(token).then(() => { window.location.hash = '#/'; }).catch(setError);
+    setError(null);
+    session.redeemLink(token, code || undefined).then(() => { window.location.hash = '#/'; }).catch((e) => {
+      if (e.details?.twoStep && code === null) setCode('');
+      else setError(e);
+    });
+  };
+  useEffect(() => {
+    redeem();
     // Run once for the token in the address.
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   return (
@@ -523,9 +536,15 @@ export function SignInLink() {
         {error ? (
           <>
             <ErrorNotice error={error} />
-            <a className="mt-3 inline-block text-sm font-medium text-brand underline" href="#/">Go to sign in</a>
+            {code === null && <a className="mt-3 inline-block text-sm font-medium text-brand underline" href="#/">Go to sign in</a>}
           </>
-        ) : <Spinner label="Checking the link" />}
+        ) : code === null && <Spinner label="Checking the link" />}
+        {code !== null && (
+          <form className="mt-3 space-y-3" onSubmit={(e) => { e.preventDefault(); redeem(); }}>
+            <TextInput label="Code from your authenticator app" hint="Or one of your recovery codes" autoComplete="one-time-code" autoFocus value={code} onChange={setCode} />
+            <Button type="submit" variant="primary" disabled={!code.trim()}>Sign in</Button>
+          </form>
+        )}
       </Card>
     </div>
   );

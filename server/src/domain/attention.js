@@ -251,7 +251,7 @@ export async function dueItems(db, { access, entityId = null, propertyId = null,
   }
   if (backup) {
     add('backup_late', 'server', { id: 'backup' }, {
-      key: `backup_late:${backup.at ? new Date(backup.at).toISOString().slice(0, 10) : 'never'}`, due_on: null, title: backup.at ? 'Backup is late' : 'Set up backups', detail: backup.detail,
+      key: `backup_late:${backup.title ? 'plain' : backup.at ? new Date(backup.at).toISOString().slice(0, 10) : 'never'}`, due_on: null, title: backup.title || (backup.at ? 'Backup is late' : 'Set up backups'), detail: backup.detail,
       href: '#/settings/server', tone: 'danger', alert: true, open: 'Open server settings',
     });
   }

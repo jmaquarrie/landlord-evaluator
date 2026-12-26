@@ -366,7 +366,7 @@ New reports, themes and menus wait until the first two are done. Nothing is sent
 
 - [x] Alerts to trust: one record counts for each certificate (`certificates.js`), a suggested property for costs with none (`UntiedLines.jsx`), outside agents see the books only, warnings for late backups and a stopped server (`serverWatch.js`, migration 079), and every test run on each pull request (`tests.yml`).
 - [x] Recipes, first part: enrol many records at once (`recipes/enrol.js`), start when something happens, wait for a result (`recipes/results.js`), and steps that add tasks, change a detail, save files or add the record to another recipe (`recipes/recordSteps.js`). The lists are in `src/lib/recipeStarts.js`.
-- [ ] Encryption: say truthfully what is encrypted, and close the gaps in saved keys and backups.
+- [x] Protection against intruders: two-step sign-in (`twoStep.js`, migration 081), saved keys encrypted once `APP_SECRET` is set, no readable backup leaves the server, and Settings › Server says what is and isn't protected (`protection.js`).
 - [ ] Recipes, second part: choose people by role, such as this property's tenant or your usual plumber, and attach documents to recipe emails.
 - [ ] Three jobs followed from start to finish: a missing certificate, a remortgage and a new let.
 - [ ] Standing rules the owner switches on one at a time, a weekly summary and one off switch.
