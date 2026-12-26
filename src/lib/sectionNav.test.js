@@ -19,7 +19,7 @@ describe('section bar (F-259)', () => {
   it('puts recipes, workflows and agents together', () => {
     expect(sectionBarFor('recipes').title).toBe('Automations');
     expect(sectionBarFor('recipes', 'runs').tabs.find((t) => t.active).label).toBe('Recipes');
-    expect([['recipes'], ['recipes', 'some-id'], ['recipes', 'runs'], ['call'], ['engagement']].map((r) => sectionBarFor(...r).page)).toEqual(['Recipes', 'Recipes', 'All runs', 'One-shots', 'Engagement']);
+    expect([['recipes'], ['recipes', 'some-id'], ['recipes', 'runs'], ['call'], ['engagement']].map((r) => sectionBarFor(...r).page)).toEqual(['Recipes', 'Recipes', 'All runs', 'One-shots', 'Recipes']);
     expect(sectionBarFor('workflows').title).toBe('Automations');
   });
 

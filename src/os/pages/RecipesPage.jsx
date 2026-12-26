@@ -400,23 +400,28 @@ function StepConnector({ onInsert, top = true, bottom = true, label = 'Insert st
 }
 
 function summariseTrigger(trigger) {
-  if (!trigger || !trigger.kind || trigger.kind === 'manual') return 'Manual start';
-  if (trigger.kind === 'schedule') return `Schedule: ${trigger.cron || '0 9 * * 1'}`;
+  if (!trigger || !trigger.kind || trigger.kind === 'manual') {
+    const extras = Array.isArray(trigger?.triggers) ? trigger.triggers.length : 0;
+    return extras ? `Manual start (+${extras} more)` : 'Manual start';
+  }
+  const extras = Array.isArray(trigger?.triggers) ? trigger.triggers.length : 0;
+  const suffix = extras ? ` (+${extras} more)` : '';
+  if (trigger.kind === 'schedule') return `Schedule: ${trigger.cron || '0 9 * * 1'}${suffix}`;
   if (trigger.kind === 'relativeDate') {
     const days = Number(trigger.offsetDays ?? 0);
     const dir = days < 0 ? `${Math.abs(days)} days before` : days > 0 ? `${days} days after` : 'on';
-    return `Date trigger: ${dir} ${registerDates[trigger.source] || trigger.field || 'due date'}`;
+    return `Date trigger: ${dir} ${registerDates[trigger.source] || trigger.field || 'due date'}${suffix}`;
   }
-  if (trigger.kind === 'inboundCall') return `Inbound call${trigger.match?.intent ? ` (${trigger.match.intent})` : ''}`;
-  if (trigger.kind === 'inboundEmail') return `Inbound email${trigger.match?.subjectContains ? ` ("${trigger.match.subjectContains}")` : ''}`;
+  if (trigger.kind === 'inboundCall') return `Inbound call${trigger.match?.intent ? ` (${trigger.match.intent})` : ''}${suffix}`;
+  if (trigger.kind === 'inboundEmail') return `Inbound email${trigger.match?.subjectContains ? ` ("${trigger.match.subjectContains}")` : ''}${suffix}`;
   if (trigger.kind === 'event') {
     const evt = eventType(trigger.event);
     const base = evt?.label || 'Choose what starts it';
     const scope = evt?.recordScoped && trigger.recordType ? ` (${trigger.recordType.replaceAll('-', ' ')})` : '';
     const rules = summariseEnrolment(trigger.enrolment);
-    return `${base}${scope}${rules ? ` · ${rules}` : ''}`;
+    return `${base}${scope}${rules ? ` · ${rules}` : ''}${suffix}`;
   }
-  return String(trigger.kind);
+  return `${String(trigger.kind)}${suffix}`;
 }
 
 function stepRefLabel(id, steps) {
@@ -2325,10 +2330,72 @@ function RecipeSettingsModal({ recipe, onChange, onClose }) {
               <EventEnrolmentEditor
                 trigger={trigger}
                 recipeId={recipe.id || null}
-                onChange={(nextTrigger) => update((r) => ({ ...r, trigger: nextTrigger }))}
+                onChange={(nextTrigger) => update((r) => ({ ...r, trigger: { ...nextTrigger, ...(trigger.triggers ? { triggers: trigger.triggers } : {}) } }))}
               />
             </Suspense>
           )}
+          <div className="space-y-2 border-t border-line/70 pt-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="text-2xs font-semibold uppercase tracking-wide text-muted">Additional enrolment triggers</div>
+              <Button
+                size="sm"
+                onClick={() => update((r) => ({
+                  ...r,
+                  trigger: {
+                    ...(r.trigger || { kind: 'manual' }),
+                    triggers: [...(Array.isArray(r.trigger?.triggers) ? r.trigger.triggers : []), { kind: 'event', event: 'record.updated', recordType: 'contact' }],
+                  },
+                }))}
+              >
+                Add trigger
+              </Button>
+            </div>
+            {(Array.isArray(trigger.triggers) ? trigger.triggers : []).length === 0 ? (
+              <p className="text-xs text-muted">Add extra event triggers to enrol records from more than one event.</p>
+            ) : (
+              <div className="space-y-2">
+                {trigger.triggers.map((extra, idx) => (
+                  <div key={idx} className="space-y-2 rounded-lg border border-line bg-surface p-2.5">
+                    <div className="flex flex-wrap items-end justify-between gap-2">
+                      <Select
+                        label={`Trigger ${idx + 2} event`}
+                        className="min-w-[14rem] flex-1"
+                        value={extra.event || 'record.updated'}
+                        onChange={(event) => update((r) => {
+                          const next = [...(r.trigger?.triggers || [])];
+                          const nextEvt = eventType(event);
+                          next[idx] = { ...extra, kind: 'event', event, ...(nextEvt?.recordScoped ? { recordType: extra.recordType || 'contact' } : {}) };
+                          return { ...r, trigger: { ...r.trigger, triggers: next } };
+                        })}
+                        options={RECIPE_EVENT_TYPES.map((e) => ({ value: e.key, label: e.label }))}
+                      />
+                      <Button
+                        size="sm"
+                        variant="danger"
+                        onClick={() => update((r) => ({
+                          ...r,
+                          trigger: { ...r.trigger, triggers: (r.trigger?.triggers || []).filter((_, i) => i !== idx) },
+                        }))}
+                      >
+                        Remove
+                      </Button>
+                    </div>
+                    <Suspense fallback={<Loading />}>
+                      <EventEnrolmentEditor
+                        trigger={extra}
+                        recipeId={recipe.id || null}
+                        onChange={(nextExtra) => update((r) => {
+                          const next = [...(r.trigger?.triggers || [])];
+                          next[idx] = { ...nextExtra, kind: 'event' };
+                          return { ...r, trigger: { ...r.trigger, triggers: next } };
+                        })}
+                      />
+                    </Suspense>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
 
         <div className="space-y-2 rounded-lg border border-line p-3">
@@ -2941,7 +3008,6 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
         <div className="flex flex-wrap items-center gap-2">
           <RecipeQuickSearch currentId={recipe.id} />
           <SafetyGatePill />
-          {recipe.id && <ActivityButton size="sm" type="recipe" id={recipe.id}/>}
           {isNew && <Button size="sm" onClick={()=>setDraftOpen(true)}>Build sequence with AI</Button>}
           <Button size="sm" disabled={busy} onClick={() => launchRunModal(true)}>
             Dry run
@@ -2950,19 +3016,41 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
           <Button size="sm" disabled={busy} onClick={save}>
             {busy ? 'Saving…' : savedMsg && !dirty ? savedMsg : dirty ? 'Save*' : 'Save'}
           </Button>
-          {!recipe.is_one_shot && <Button size="sm" disabled={busy} onClick={openEnrol}>Enrol records</Button>}
-          <Button
-            size="sm" variant="primary"
-            disabled={busy}
-            onClick={stillGoing ? () => onOpenRun(lastRun.run.id) : newSteps.length ? continueRun : () => launchRunModal(false, Boolean(lastRun))}
-            title={newSteps.length ? `Run the ${newSteps.length === 1 ? 'step' : `${newSteps.length} steps`} added since the last run` : undefined}
-          >
-            {stillGoing ? 'View run' : newSteps.length ? 'Continue' : lastRun ? 'Run again' : 'Run'}
-          </Button>
+          {!recipe.is_one_shot && <Button size="sm" disabled={busy} onClick={openEnrol}>Enrol</Button>}
+          {recipe.is_one_shot ? (
+            <Button
+              size="sm" variant="primary"
+              disabled={busy}
+              onClick={stillGoing ? () => onOpenRun(lastRun.run.id) : newSteps.length ? continueRun : () => launchRunModal(false, Boolean(lastRun))}
+              title={newSteps.length ? `Run the ${newSteps.length === 1 ? 'step' : `${newSteps.length} steps`} added since the last run` : undefined}
+            >
+              {stillGoing ? 'View run' : newSteps.length ? 'Continue' : lastRun ? 'Run again' : 'Run'}
+            </Button>
+          ) : (
+            <Button
+              size="sm"
+              variant={recipe.enabled !== false ? 'secondary' : 'primary'}
+              disabled={busy}
+              onClick={async () => {
+                const nextEnabled = recipe.enabled === false;
+                updateRecipe((r) => ({ ...r, enabled: nextEnabled }));
+                if (recipe.id) {
+                  try {
+                    await api.put(`/api/recipes/${recipe.id}`, { ...recipe, enabled: nextEnabled });
+                  } catch (e) {
+                    updateRecipe((r) => ({ ...r, enabled: !nextEnabled }));
+                    setError(e);
+                  }
+                }
+              }}
+            >
+              {recipe.enabled !== false ? 'Turn off' : 'Turn on'}
+            </Button>
+          )}
           <ActionsMenu icon="more" label="Recipe actions" items={[
+            !recipe.is_one_shot && { label: stillGoing ? 'View run' : lastRun ? 'Run again' : 'Run now', onClick: stillGoing ? () => onOpenRun(lastRun.run.id) : () => launchRunModal(false, Boolean(lastRun)) },
             { label: 'Details, trigger and record', onClick: () => setSettingsOpen(true) },
             { label: 'Budget and schedule limits', onClick: () => setLimitsOpen(true) },
-            { label: recipe.enabled !== false ? 'Turn off recipe' : 'Turn on recipe', onClick: () => updateRecipe((r) => ({ ...r, enabled: r.enabled === false })) },
             recipe.id && { label: 'Duplicate', onClick: () => setDuplicating(true) },
             { label: 'Export JSON', onClick: exportRecipeJson },
             'divider',
@@ -3360,6 +3448,20 @@ function RunTimelineView({ runId }) {
   const [callDetail, setCallDetail] = useState(null);
   const [pickedChoice, setPickedChoice] = useState({});
   const [duplicating, setDuplicating] = useState(false);
+  const [summary, setSummary] = useState(null);
+  const [summaryLoading, setSummaryLoading] = useState(false);
+  const runStatus = load.data?.run?.status;
+
+  useEffect(() => {
+    if (!runId || !runStatus) return undefined;
+    let cancelled = false;
+    setSummaryLoading(true);
+    api.post(`/api/runs/${encodeURIComponent(runId)}/summary`, {})
+      .then((res) => { if (!cancelled && res?.summary) setSummary(res); })
+      .catch(() => {})
+      .finally(() => { if (!cancelled) setSummaryLoading(false); });
+    return () => { cancelled = true; };
+  }, [runId, runStatus]);
 
   const act = async (fn) => {
     setBusy(true);
@@ -3536,6 +3638,22 @@ function RunTimelineView({ runId }) {
           </p>
         )}
       </Card>
+
+      {(summary?.summary || summaryLoading) && (
+        <Card>
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0 flex-1 space-y-1">
+              <div className="flex items-center gap-2">
+                <Heading size="label">Workflow summary</Heading>
+                {summary?.source === 'ai' && <Tag tone="accent">AI</Tag>}
+              </div>
+              <p className="text-sm leading-relaxed text-ink">
+                {summary?.summary || 'Generating summary…'}
+              </p>
+            </div>
+          </div>
+        </Card>
+      )}
 
       {/* F-126 AI Stage Review */}
       {run?.ai_review && (
@@ -4165,7 +4283,7 @@ function RecipeListCard({ r, ticked, busy, onEdit, onToggle, onRun, onEnrol, onD
             { label: 'Edit', onClick: () => onEdit(r) },
             !r.is_example && { label: 'History', onClick: () => navigate(`/recipes/${r.id}?tab=history`) },
             !r.is_example && { label: 'Errors and blocked', onClick: () => navigate(`/recipes/${r.id}?tab=errors`) },
-            !r.is_example && { label: 'Enrol records', onClick: () => onEnrol(r) },
+            !r.is_example && { label: 'Enrol', onClick: () => onEnrol(r) },
             { label: r.is_example ? 'Copy to My recipes' : 'Duplicate', onClick: () => onDuplicate(r) },
             'divider',
             { label: 'Delete', danger: true, onClick: () => onDelete(r) },
@@ -4201,8 +4319,11 @@ export default function RecipesPage({ id, tab, initialTab, runId }) {
   useNewLink('recipe', () => setQuickRecipe({}));
   const [unsavedDraft, setUnsavedDraft] = useState(()=>{
     const q=hashQuery();
-    return id==='new' && q.once ? {...blankRecipe(),is_one_shot:true,name:'One shot',
-      attached_record_type:q.once==='new'?null:q.once,attached_record_id:q.target || null} : null;
+    if (!(id === 'new' && q.once)) return null;
+    const typeLabel = q.once === 'new' ? 'Record' : `${q.once[0].toUpperCase()}${q.once.slice(1).replaceAll('-', ' ')}`;
+    const today = new Date().toISOString().slice(0, 10);
+    return { ...blankRecipe(), is_one_shot: true, name: `${typeLabel} - ${today}`,
+      attached_record_type: q.once === 'new' ? null : q.once, attached_record_id: q.target || null };
   });
   const [runModal, setRunModal] = useState(null);
   const [enrolling, setEnrolling] = useState(null);

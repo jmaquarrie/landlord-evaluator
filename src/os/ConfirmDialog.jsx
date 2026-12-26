@@ -2,7 +2,7 @@
 // noticeDialog() says something went wrong. useConfirm is the hook form of the first.
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Button, IconButton, Heading, Field, Input } from '../components/ui.jsx';
+import { Button, IconButton, Heading, Field, Input, Select } from '../components/ui.jsx';
 
 const ConfirmContext = createContext(null);
 let imperativeHandler = null;
@@ -22,9 +22,9 @@ export function confirmDialog(options) {
  * Ask for one value. Resolves to the trimmed text, or null when cancelled.
  * `validate` returns a message to show, or nothing when the value is fine. `optional` allows blank.
  */
-export function promptDialog({ title, label, value = '', type = 'text', hint, message, confirmLabel = 'Save', optional = false, validate }) {
+export function promptDialog({ title, label, value = '', type = 'text', hint, message, confirmLabel = 'Save', optional = false, validate, choices }) {
   if (!imperativeHandler) return Promise.resolve(window.prompt(label || title, value));
-  return imperativeHandler({ title, message, confirmLabel, danger: false, input: { label: label || title, value, type, hint, optional, validate } });
+  return imperativeHandler({ title, message, confirmLabel, danger: false, input: { label: label || title, value, type, hint, optional, validate, choices } });
 }
 
 /** Tell the owner something, with one button to close it. */
@@ -44,6 +44,7 @@ export function ConfirmProvider({ children }) {
   const [queue, setQueue] = useState([]);
   const dialogRef = useRef(null);
   const [answer, setAnswer] = useState('');
+  const [choice, setChoice] = useState('');
   const [problem, setProblem] = useState(null);
   const current = queue[0] || null;
 
@@ -83,7 +84,8 @@ export function ConfirmProvider({ children }) {
   const dismiss = useCallback(() => finish(current?.input ? null : false), [current, finish]);
   const accept = () => {
     if (!current.input) return finish(true);
-    const text = answer.trim();
+    const hasChoices = Array.isArray(current.input.choices) && current.input.choices.length > 0;
+    const text = hasChoices ? (choice === '__other__' ? answer.trim() : choice.trim()) : answer.trim();
     const wrong = promptProblem(current.input, text);
     if (wrong) return setProblem(wrong);
     return finish(text);
@@ -91,7 +93,16 @@ export function ConfirmProvider({ children }) {
 
   useEffect(() => {
     if (!current) return undefined;
-    setAnswer(current.input?.value ?? '');
+    const initial = current.input?.value ?? '';
+    const choices = current.input?.choices;
+    if (Array.isArray(choices) && choices.length > 0) {
+      if (!initial) { setChoice(''); setAnswer(''); }
+      else if (choices.includes(initial)) { setChoice(initial); setAnswer(''); }
+      else { setChoice('__other__'); setAnswer(initial); }
+    } else {
+      setChoice('');
+      setAnswer(initial);
+    }
     setProblem(null);
     dialogRef.current?.querySelector(current.input ? '[data-prompt-input]' : '[data-confirm-cancel]')?.focus();
     const onKey = (e) => {
@@ -133,14 +144,39 @@ export function ConfirmProvider({ children }) {
               </div>
             )}
             {current.input && (
-              <form id="prompt-form" noValidate className="px-4 py-3.5" onSubmit={(e) => { e.preventDefault(); accept(); }}>
-                <Field label={current.input.label} hint={current.input.hint}>
-                  {(id) => (
-                    <Input id={id} data-prompt-input type={current.input.type} value={answer} className="w-full"
-                      aria-invalid={!!problem} aria-describedby={problem ? 'prompt-problem' : undefined}
-                      onChange={(e) => { setAnswer(e.target.value); setProblem(null); }} />
-                  )}
-                </Field>
+              <form id="prompt-form" noValidate className="space-y-3 px-4 py-3.5" onSubmit={(e) => { e.preventDefault(); accept(); }}>
+                {Array.isArray(current.input.choices) && current.input.choices.length > 0 ? (
+                  <>
+                    <Select
+                      label={current.input.label}
+                      hint={current.input.hint}
+                      value={choice}
+                      onChange={(v) => { setChoice(v); setProblem(null); }}
+                      options={[
+                        { value: '', label: 'Select a reason…' },
+                        ...current.input.choices.map((opt) => ({ value: opt, label: opt })),
+                        { value: '__other__', label: 'Other (type your own)' },
+                      ]}
+                    />
+                    {choice === '__other__' && (
+                      <Field label="Custom reason">
+                        {(id) => (
+                          <Input id={id} autoFocus type={current.input.type} value={answer} placeholder="Type your reason…" className="w-full"
+                            aria-invalid={!!problem} aria-describedby={problem ? 'prompt-problem' : undefined}
+                            onChange={(e) => { setAnswer(e.target.value); setProblem(null); }} />
+                        )}
+                      </Field>
+                    )}
+                  </>
+                ) : (
+                  <Field label={current.input.label} hint={current.input.hint}>
+                    {(id) => (
+                      <Input id={id} data-prompt-input type={current.input.type} value={answer} className="w-full"
+                        aria-invalid={!!problem} aria-describedby={problem ? 'prompt-problem' : undefined}
+                        onChange={(e) => { setAnswer(e.target.value); setProblem(null); }} />
+                    )}
+                  </Field>
+                )}
                 {problem && <p id="prompt-problem" role="alert" className="mt-1.5 text-xs text-rose-700">{problem}</p>}
               </form>
             )}

@@ -150,12 +150,15 @@ export function CornerControls() {
 /** A report made of several cards. `bar` and `actions` are its top row, which takes the corner controls once for all of them. */
 export function CornerBar({ bar, actions, children }) {
   const [link, corner] = [useContext(CardLink), useContext(CardCorner)];
+  const hasTop = Boolean(bar || actions || link || corner);
   return (
     <div className="space-y-3 sm:space-y-4">
-      <div className="flex flex-wrap items-center gap-2">
-        {bar}
-        <div className="ml-auto flex items-center gap-2">{link}{actions}{corner}</div>
-      </div>
+      {hasTop && (
+        <div className="flex flex-wrap items-center gap-2">
+          {bar}
+          {(link || actions || corner) && <div className="ml-auto flex items-center gap-2">{link}{actions}{corner}</div>}
+        </div>
+      )}
       <CornerDone>{children}</CornerDone>
     </div>
   );
@@ -265,7 +268,7 @@ export function Button({ variant = 'secondary', size, className, children, href,
   const styles = {
     primary: 'bg-brand-bright text-onbright hover:brightness-95 border-brand-bright font-semibold shadow-card',
     secondary: 'bg-surface text-ink hover:bg-paper border-line shadow-card',
-    ghost: 'bg-transparent text-ink/80 hover:bg-paper border-transparent',
+    ghost: 'bg-surface text-ink/80 hover:bg-paper border-line',
     danger: 'bg-surface text-rose-700 hover:bg-rose-50 border-rose-200',
     dangerSolid: 'bg-rose-600 text-white hover:brightness-95 border-rose-600 font-semibold',
     inverse: 'bg-white/10 text-white hover:bg-white/20 border-white/10',

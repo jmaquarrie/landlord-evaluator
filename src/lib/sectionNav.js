@@ -101,10 +101,9 @@ export const SECTION_BARS = [
     title: 'Automations',
     tabs: [
       { id: 'recipes', label: 'Recipes', pages: [
-        { label: 'Recipes', href: '#/recipes', sections: ['recipes'], when: (id) => !RECIPE_LISTS.includes(id) },
+        { label: 'Recipes', href: '#/recipes', sections: ['recipes', 'engagement'], when: (id) => !RECIPE_LISTS.includes(id) },
         { label: 'One-shots', href: '#/recipes/one-shots', sections: ['recipes', 'call'], when: (id) => !id || id === 'one-shots' },
         { label: 'All runs', href: '#/recipes/runs', sections: ['recipes'], when: (id) => id === 'runs' },
-        { label: 'Engagement', href: '#/engagement', sections: ['engagement'] },
       ] },
       page('recipes', 'Data automation', '#/recipes/data', ['recipes'], {when:id=>id==='data'}),
       page('workflows', 'Workflows', '#/workflows', ['workflows']),

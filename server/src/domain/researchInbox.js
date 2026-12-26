@@ -15,6 +15,13 @@ import { setting } from './settings.js';
 const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
 const MAX_PHOTOS_PER_LISTING = 5;
 const UNDO_MINUTES = 30;
+const DISMISS_RETENTION_DAYS = 90;
+
+const looseAddressKey = (row) => {
+  const raw = String(row?.address || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  // Require at least a leading house/flat number + street name so bare streets never collide.
+  return /\d/.test(raw) && raw.split(' ').length >= 3 ? `addr:${raw}` : null;
+};
 
 export function resolveAttachmentsDir(attachmentsDir, env = process.env) {
   if (attachmentsDir) return attachmentsDir;
@@ -91,15 +98,15 @@ async function savePhotoBuffers(candidateId, buffers, { attachmentsDir, env } = 
   return meta;
 }
 
-// Only compare strong identifiers. The same street name is not enough.
+// Only compare strong identifiers (listing URL/id, postcode+address, or numbered full address).
 async function dealLookup(db) {
   const index = new Map();
   const { rows } = await db.query(`SELECT id,listing_key,data->>'url' AS url,data->>'listingUrl' AS listing_url,
     data->>'address' AS address,data->>'postcode' AS postcode FROM deals WHERE data->>'sample' IS DISTINCT FROM 'true'`);
   for (const d of rows)
-    for (const k of [d.listing_key, listingKey(d.listing_url), listingKey(d.url), addressKey(d)])
+    for (const k of [d.listing_key, listingKey(d.listing_url), listingKey(d.url), addressKey(d), looseAddressKey(d)])
       if (k) index.set(k, d.id);
-  return (keys, address) => [...keys, address].map((k) => index.get(k)).find(Boolean);
+  return (keys, address, loose) => [...keys, address, loose].filter(Boolean).map((k) => index.get(k)).find(Boolean);
 }
 
 export async function storeMatches(tx, job, matches, actor, at, opts = {}) {
@@ -112,6 +119,19 @@ export async function storeMatches(tx, job, matches, actor, at, opts = {}) {
     ...(Array.isArray(defaults.blacklistedPostcodes) ? defaults.blacklistedPostcodes : []),
     ...(Array.isArray(job.config?.excludedPostcodes) ? job.config.excludedPostcodes : []),
   ];
+  const recentDismissedByAddr = new Map();
+  const dismissedRows = (
+    await tx.query(
+      `SELECT id, address_key, listing->>'address' AS address, listing->>'postcode' AS postcode
+       FROM deal_candidates
+       WHERE status = 'dismissed' AND (dismissed_at IS NULL OR dismissed_at >= now() - interval '90 days')`,
+    )
+  ).rows;
+  for (const row of dismissedRows) {
+    for (const k of [row.address_key, addressKey(row), looseAddressKey(row)]) {
+      if (k) recentDismissedByAddr.set(k, row.id);
+    }
+  }
   for (const { listing, site, ignored, report, photoBuffers } of matches) {
     if (isPostcodeExcluded(listing.postcode, excludedPostcodes)) {
       report.filtered++;
@@ -119,13 +139,18 @@ export async function storeMatches(tx, job, matches, actor, at, opts = {}) {
     }
     const key = listingKey(listing.url);
     const address = addressKey(listing);
-    if (existing([key], address)) {
+    const loose = looseAddressKey(listing);
+    if (existing([key], address, loose)) {
       report.inPipeline++;
+      continue;
+    }
+    if ((address && recentDismissedByAddr.has(address)) || (loose && recentDismissedByAddr.has(loose))) {
+      report.reviewed++;
       continue;
     }
     const before = (
       await tx.query(
-        `SELECT * FROM deal_candidates WHERE $1=ANY(listing_keys) OR address_key=$2
+        `SELECT * FROM deal_candidates WHERE $1=ANY(listing_keys) OR ($2::text IS NOT NULL AND address_key=$2)
       ORDER BY first_seen_at LIMIT 1 FOR UPDATE`,
         [key, address],
       )
@@ -181,7 +206,7 @@ export async function storeMatches(tx, job, matches, actor, at, opts = {}) {
 }
 
 export async function purgeExpiredDismissed(db, opts = {}) {
-  const cutoff = new Date(Date.now() - UNDO_MINUTES * 60 * 1000).toISOString();
+  const cutoff = new Date(Date.now() - DISMISS_RETENTION_DAYS * 24 * 60 * 60 * 1000).toISOString();
   const { rows } = await db.query(
     "SELECT id FROM deal_candidates WHERE status = 'dismissed' AND dismissed_at IS NOT NULL AND dismissed_at < $1",
     [cutoff],
@@ -209,18 +234,13 @@ export async function researchSummary(db, opts = {}) {
 }
 
 /**
- * How many different properties the searches have ever found, dismissed ones included. Dismissed listings are
- * deleted after half an hour and may be found again, so this counts from the history of what was found, with what is listed now.
+ * How many active opportunities are waiting (new and shortlisted only, F-544).
  */
 export async function propertiesFound(db, search = null) {
   const { rows } = await db.query(
-    `SELECT count(DISTINCT url)::int AS n FROM (
-       SELECT min(after->'match'->>'url') AS url FROM audit_log
-        WHERE record_type = 'deal_candidates' AND action IN ('discover', 'refresh')
-          AND ($1::text IS NULL OR after->'match'->>'searchId' = $1)
-        GROUP BY record_id
-       UNION ALL
-       SELECT listing->>'url' FROM deal_candidates WHERE ($1::text IS NULL OR matches ? $1)) f`,
+    `SELECT count(*)::int AS n FROM deal_candidates
+      WHERE status IN ('new', 'shortlisted')
+        AND ($1::text IS NULL OR matches ? $1)`,
     [search || null],
   );
   return rows[0].n;
@@ -242,6 +262,7 @@ export async function inbox(db, { status = 'new', search, run, offset = '0', ite
       [search || null, run || null],
     )
   ).rows;
+  const countsMap = Object.fromEntries(counts.map((r) => [r.status, r.n]));
   const foundRun = run
     ? (await db.query(`SELECT r.id, r.started_at, j.config->>'name' AS name FROM deal_search_runs r
         JOIN deal_searches j ON j.id=r.search_id WHERE r.id=$1`, [run])).rows[0] || null
@@ -260,7 +281,7 @@ export async function inbox(db, { status = 'new', search, run, offset = '0', ite
   const recentDismissBatch = batch
     ? { ...batch, expiresAt: new Date(new Date(batch.dismissedAt).getTime() + UNDO_MINUTES * 60 * 1000).toISOString() }
     : null;
-  return { items: rows, counts: Object.fromEntries(counts.map((r) => [r.status, r.n])), run: foundRun, found: await propertiesFound(db, search), recentDismissBatch };
+  return { items: rows, counts: countsMap, run: foundRun, found: (countsMap.new || 0) + (countsMap.shortlisted || 0), recentDismissBatch };
 }
 
 // A deliberate owner action turns a candidate into a normal Lead. Never modify a

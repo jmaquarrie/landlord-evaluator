@@ -888,6 +888,53 @@ export default async function recipeRoutes(
     return formatRunResponse({ ...run, attached: await attachedRecord(db, run.record_type, run.record_id) });
   });
 
+  app.post('/api/runs/:id/summary', async (req) => {
+    requireOwner(accessOf(req));
+    const data = await getRun(db, req.params.id);
+    const run = data.run || data;
+    const recipe = data.recipe || null;
+    const stepRuns = data.step_runs || data.stepRuns || [];
+    const total = stepRuns.length;
+    const done = stepRuns.filter((s) => s.status === 'succeeded' || s.status === 'completed' || s.status === 'done').length;
+    const failed = stepRuns.filter((s) => s.status === 'failed' || s.status === 'blocked' || s.status === 'expired').length;
+    const waiting = stepRuns.filter((s) => ['waiting', 'pending', 'running', 'awaiting_approval'].includes(s.status)).length;
+    const name = recipe?.name || run.recipe_id || 'Workflow';
+    const fallback = `${name} (${run.status || 'unknown'}): ${done} of ${total} step${total === 1 ? '' : 's'} completed`
+      + (waiting ? `, ${waiting} waiting or in progress` : '')
+      + (failed ? `, ${failed} failed or blocked` : '')
+      + '.';
+    try {
+      const builderAi = await resolveAiForFunction(db, 'recipes_builder', { fallbackAi: askAi, env });
+      if (builderAi?.url && builderAi?.model) {
+        const compactSteps = stepRuns.slice(0, 25).map((sr) => {
+          const def = (recipe?.steps || []).find((s) => s.id === sr.step_id);
+          return {
+            step: def?.name || def?.label || sr.step_id,
+            type: def?.type || sr.type,
+            status: sr.status,
+            error: sr.error || sr.output?.error || undefined,
+          };
+        });
+        const draft = await chatJson({
+          db,
+          ai: builderAi,
+          fetchImpl,
+          job: 'recipe_summary',
+          actor: actorOf(req),
+          maxTokens: 250,
+          system: 'Write a concise 2-3 sentence UK English summary of this workflow run for the landlord owner. Focus on what happened, what is waiting, and any errors. Return JSON {"summary":"..."}.',
+          user: JSON.stringify({ recipe: name, status: run.status, dryRun: Boolean(run.dry_run), steps: compactSteps }),
+        });
+        if (typeof draft?.summary === 'string' && draft.summary.trim()) {
+          return { summary: draft.summary.trim(), source: 'ai' };
+        }
+      }
+    } catch {
+      // Fall back to deterministic summary if AI is unavailable or fails.
+    }
+    return { summary: fallback, source: 'fallback' };
+  });
+
   app.post('/api/runs/:id/bookings/:eventId', async req => {
     const access = accessOf(req);
     requireOwner(access);

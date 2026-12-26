@@ -373,30 +373,48 @@ function usePicker(load, open) {
   return { q, setQ, hits };
 }
 
-/** Emails attached to a task: the five most recent are offered, or search for any (F-254). */
+/** Emails attached to a task: checkboxes let you pick multiple recent or searched emails at once (F-254, F-535). */
 function TaskEmails({ data, canWrite, onChange }) {
   const linked = data.emails || [];
   const [open, setOpen] = useState(false);
+  const [selected, setSelected] = useState(() => new Map());
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
   const { q, setQ, hits } = usePicker(
-    (term) => api.get('/api/email', { ...(term ? { q: term } : {}), status: 'all', limit: 5 }),
+    (term) => api.get('/api/email', { ...(term ? { q: term } : {}), status: 'all', limit: 20 }),
     open,
   );
+  const linkedIds = new Set(linked.map((x) => x.id));
   const save = async (next) => {
     setError(null);
-    try { await onChange(next); } catch (e) { setError(e); }
+    setSaving(true);
+    try { await onChange(next); } catch (e) { setError(e); } finally { setSaving(false); }
   };
-  const add = (e) => {
-    if (!linked.some((x) => x.id === e.id))
-      save([...linked, { id: e.id, subject: e.subject || '(no subject)', from: e.from_name || e.from_address || '', at: e.received_at }]);
+  const toggleItem = (e) => {
+    setSelected((prev) => {
+      const next = new Map(prev);
+      if (next.has(e.id)) next.delete(e.id);
+      else next.set(e.id, { id: e.id, subject: e.subject || '(no subject)', from: e.from_name || e.from_address || '', at: e.received_at });
+      return next;
+    });
+  };
+  const applySelected = async () => {
+    const toAdd = [...selected.values()].filter((x) => !linkedIds.has(x.id));
+    if (toAdd.length > 0) await save([...linked, ...toAdd]);
+    setSelected(new Map());
     setOpen(false);
+    setQ('');
+  };
+  const closePicker = () => {
+    setOpen(false);
+    setSelected(new Map());
     setQ('');
   };
   return (
     <section className="mt-3 border-t border-line pt-3">
       <div className="mb-1.5 flex items-center justify-between">
         <Heading as="h4">Emails</Heading>
-        {canWrite && <Button size="sm" onClick={() => setOpen((v) => !v)}>{open ? 'Close' : 'Attach email'}</Button>}
+        {canWrite && <Button size="sm" onClick={() => (open ? closePicker() : setOpen(true))}>{open ? 'Close' : 'Attach email'}</Button>}
       </div>
       <ErrorNotice error={error} />
       {linked.length === 0 && !open && <p className="text-xs text-muted">No emails attached.</p>}
@@ -414,14 +432,32 @@ function TaskEmails({ data, canWrite, onChange }) {
           <Input type="search" autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search email by subject, sender or text"
             aria-label="Search email" className="mb-1.5 w-full" />
           <p className="px-2 pb-1 text-2xs font-semibold uppercase tracking-wide text-muted">{q.trim() ? 'Results' : 'Recent'}</p>
-          {hits.loading ? <p className="px-2 py-1 text-xs text-muted">Loading…</p> : (hits.data || []).length === 0 ? (
-            <p className="px-2 py-1 text-xs text-muted">No emails found.</p>
-          ) : (hits.data || []).map((e) => (
-            <button key={e.id} type="button" className={pickRow} onClick={() => add(e)}>
-              <span className="min-w-0 truncate">{e.subject || '(no subject)'}</span>
-              <span className="shrink-0 text-xs text-muted">{e.from_name || e.from_address} · {when(e.received_at)}</span>
-            </button>
-          ))}
+          <div className="max-h-60 overflow-y-auto">
+            {hits.loading ? <p className="px-2 py-1 text-xs text-muted">Loading…</p> : (hits.data || []).length === 0 ? (
+              <p className="px-2 py-1 text-xs text-muted">No emails found.</p>
+            ) : (hits.data || []).map((e) => {
+              const already = linkedIds.has(e.id);
+              const checked = already || selected.has(e.id);
+              return (
+                <label key={e.id} className={`${pickRow} cursor-pointer ${already ? 'opacity-60' : ''}`}>
+                  <span className="flex min-w-0 items-center gap-2">
+                    <input type="checkbox" checked={checked} disabled={already} onChange={() => toggleItem(e)} />
+                    <span className="min-w-0 truncate">{e.subject || '(no subject)'}</span>
+                  </span>
+                  <span className="shrink-0 text-xs text-muted">{already ? 'Attached' : `${e.from_name || e.from_address} · ${when(e.received_at)}`}</span>
+                </label>
+              );
+            })}
+          </div>
+          <div className="mt-2 flex items-center justify-between gap-2 border-t border-line pt-2">
+            <span className="text-xs text-muted">{selected.size} selected</span>
+            <div className="flex items-center gap-2">
+              <Button size="sm" onClick={closePicker}>Cancel</Button>
+              <Button size="sm" variant="primary" disabled={selected.size === 0 || saving} onClick={applySelected}>
+                {saving ? 'Attaching…' : `Attach selected${selected.size > 0 ? ` (${selected.size})` : ''}`}
+              </Button>
+            </div>
+          </div>
         </div>
       )}
     </section>

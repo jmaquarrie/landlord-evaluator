@@ -27,9 +27,16 @@ export function TimelineStep({type, children}) {
   </li>;
 }
 
+const defaultOneShotName = (recordType, record) => {
+  const typeLabel = recordType ? `${recordType[0].toUpperCase()}${recordType.slice(1).replaceAll('-', ' ')}` : 'Record';
+  const recName = record?.name || record?.address || record?.subject || record?.title || record?.company || '';
+  const date = new Date().toISOString().slice(0, 10);
+  return [typeLabel, recName, date].filter(Boolean).join(' - ');
+};
+
 export default function SequenceBuilder({record, recordType, recipe, oneShot = false, onClose, onSaved}) {
   const [actions,setActions] = useState(() => recipe ? readActions(recipe) : []);
-  const [name,setName] = useState(recipe?.name || '');
+  const [name,setName] = useState(() => recipe?.name || (oneShot ? defaultOneShotName(recordType, record) : ''));
   const [prompt,setPrompt] = useState('');
   const [expanded,setExpanded] = useState(null);
   const [previous,setPrevious] = useState(null);

@@ -855,13 +855,32 @@ function LettingAgentsByCompany({ properties }) {
   return <div className="space-y-3 sm:space-y-4">{groups.map((g) => <AgencyCard key={g.key} g={g} />)}</div>;
 }
 
+const FREE_MAIL_DOMAINS = new Set(['gmail.com', 'googlemail.com', 'outlook.com', 'hotmail.com', 'hotmail.co.uk', 'live.com', 'yahoo.com', 'yahoo.co.uk', 'icloud.com', 'me.com', 'btinternet.com', 'sky.com', 'aol.com']);
+
 function AgencyCard({ g }) {
+  const session = useSession();
   const sc = g.score;
   const pct = (n) => (n == null ? '—' : `${n}%`);
   const tone = (s) => (s >= 80 ? 'bg-emerald-100 text-emerald-800' : s >= 50 ? 'bg-amber-100 text-amber-800' : 'bg-rose-100 text-rose-800');
   const email = g.company?.email || g.lead?.email;
   const phone = g.company?.phone || g.lead?.phone;
   const site = g.company?.website;
+  const [selectedPropertyId, setSelectedPropertyId] = useState('');
+  const [showEmails, setShowEmails] = useState(false);
+  const rawDomain = String(g.domain || email || '').toLowerCase().split(/[,;\s]+/)[0].split('@').pop() || '';
+  const domain = rawDomain && !FREE_MAIL_DOMAINS.has(rawDomain) ? rawDomain : '';
+  const primaryContactId = g.lead?.id || g.members[0]?.id || '';
+  const canLoadEmails = session.isOwner && showEmails && (domain || primaryContactId);
+  const emailsRes = useLoad(
+    () => (canLoadEmails
+      ? api.get('/api/email', {
+          ...(domain ? { domain } : { contact_id: primaryContactId }),
+          ...(selectedPropertyId ? { property_id: selectedPropertyId } : {}),
+          limit: 50,
+        })
+      : Promise.resolve([])),
+    `agency-emails:${g.key}:${domain}:${primaryContactId}:${selectedPropertyId}:${showEmails}`,
+  );
   return (
     <Card>
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -906,6 +925,47 @@ function AgencyCard({ g }) {
       )}
       {g.members.length > 0 && (
         <p className="mt-2 text-xs text-muted">People there: {g.members.map((c, i) => <span key={c.id}>{i > 0 && ', '}<a href={`#/contact/${c.id}`} className="text-brand hover:underline">{c.name}</a></span>)}</p>
+      )}
+      {session.isOwner && (domain || primaryContactId) && (
+        <div className="mt-3 border-t border-line pt-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <Button size="sm" onClick={() => setShowEmails((v) => !v)}>
+              {showEmails ? 'Hide emails' : 'Show emails'}
+            </Button>
+            {showEmails && g.managed.length > 0 && (
+              <div className="no-scrollbar flex max-w-full flex-nowrap items-center gap-1 overflow-x-auto">
+                <Button size="sm" variant={selectedPropertyId === '' ? 'primary' : 'ghost'} onClick={() => setSelectedPropertyId('')}>All properties</Button>
+                {g.managed.map((p) => (
+                  <Button key={p.id} size="sm" variant={selectedPropertyId === p.id ? 'primary' : 'ghost'} onClick={() => setSelectedPropertyId(p.id)}>{p.name}</Button>
+                ))}
+              </div>
+            )}
+          </div>
+          {showEmails && (
+            <div className="mt-2">
+              <ErrorNotice error={emailsRes.error} onRetry={emailsRes.reload} />
+              {emailsRes.loading ? <Loading /> : (emailsRes.data || []).length === 0 ? (
+                <p className="text-xs text-muted">No emails found for this selection.</p>
+              ) : (
+                <ul className="max-h-72 divide-y divide-line overflow-y-auto">
+                  {emailsRes.data.map((e) => (
+                    <li key={e.id}>
+                      <a href={`#/email/${e.id}`} className="block py-2 text-sm hover:bg-paper">
+                        <div className="flex justify-between gap-2">
+                          <span className="truncate font-medium">{e.subject || '(no subject)'}</span>
+                          <span className="shrink-0 text-xs text-muted">{e.received_at ? dayMonth(e.received_at) : ''}</span>
+                        </div>
+                        <div className="truncate text-xs text-muted">
+                          {e.direction === 'out' ? 'To them' : e.from_name || e.from_address}{e.property_name ? ` · ${e.property_name}` : ''}
+                        </div>
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
+        </div>
       )}
     </Card>
   );

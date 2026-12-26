@@ -171,9 +171,9 @@ export async function dismissNotifications(db, itemKeys, { access, user = null }
   const unique = [...new Set(list)].slice(0, 200);
   const uKey = userKeyOf(access, user);
   await db.query(
-    `INSERT INTO notification_dismissals (user_key, item_key)
-     SELECT $1, unnest($2::text[])
-     ON CONFLICT (user_key, item_key) DO NOTHING`,
+    `INSERT INTO notification_dismissals (user_key, item_key, snoozed_until)
+     SELECT $1, unnest($2::text[]), NULL
+     ON CONFLICT (user_key, item_key) DO UPDATE SET snoozed_until = NULL, dismissed_at = now()`,
     [uKey, unique],
   );
   await audit(db, {
@@ -184,6 +184,31 @@ export async function dismissNotifications(db, itemKeys, { access, user = null }
     after: { user_key: uKey, item_keys: unique },
   });
   return { ok: true, dismissed: unique };
+}
+
+/** Snoozes a notification item until a future timestamp (reappears automatically when due). */
+export async function snoozeNotification(db, itemKey, until, { access, user = null } = {}) {
+  const key = String(itemKey || '').trim();
+  if (!key || key.length > 200) throw badRequest('item_key is required');
+  const iso = toIso(until, null);
+  if (!iso || Date.parse(iso) <= Date.now()) {
+    throw badRequest('until must be a valid future date or timestamp');
+  }
+  const uKey = userKeyOf(access, user);
+  await db.query(
+    `INSERT INTO notification_dismissals (user_key, item_key, snoozed_until, dismissed_at)
+     VALUES ($1, $2, $3, now())
+     ON CONFLICT (user_key, item_key) DO UPDATE SET snoozed_until = EXCLUDED.snoozed_until, dismissed_at = now()`,
+    [uKey, key, iso],
+  );
+  await audit(db, {
+    actor: access?.actor || 'owner',
+    action: 'snooze',
+    recordType: 'notifications',
+    recordId: key,
+    after: { user_key: uKey, item_key: key, snoozed_until: iso },
+  });
+  return { ok: true, item_key: key, snoozed_until: iso };
 }
 
 /** Restores a single dismissed notification (or all dismissed notifications when itemKey is null). */
@@ -262,7 +287,7 @@ export async function listNotifications(
 
   const [prefsResult, dismissalsRes, cfg] = await Promise.all([
     getNotificationSettings(db, { access, user }),
-    db.query('SELECT item_key FROM notification_dismissals WHERE user_key = $1', [uKey]),
+    db.query('SELECT item_key FROM notification_dismissals WHERE user_key = $1 AND (snoozed_until IS NULL OR snoozed_until > now())', [uKey]),
     latestSettings(db),
   ]);
 

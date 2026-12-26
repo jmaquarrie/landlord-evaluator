@@ -7,7 +7,7 @@ import { Button, Tag, cx, TextButton, Segmented, IconButton, Heading } from '../
 import { formatNotificationTime } from '../../lib/notifications.js';
 import { navigate } from '../../router.js';
 import { api } from '../api.js';
-import { ErrorNotice } from '../components.jsx';
+import { ActionsMenu, ErrorNotice } from '../components.jsx';
 import { addDays, todayIso } from '../format.js';
 import { listenForAlerts } from '../push.js';
 import { entityFilter, useSession } from '../session.jsx';
@@ -376,6 +376,25 @@ export function NotificationCenterPanel() {
     }
   };
 
+  const snoozeOne = async (item, days, label) => {
+    const until = `${addDays(todayIso(), days)}T09:00:00.000Z`;
+    const snapshot = removeOptimistic(item);
+    setBusyKey(`snooze:${item.id}`);
+    setActionError(null);
+    setUndoItem({ id: item.id, title: item.title, snoozedLabel: label });
+    try {
+      await api.post('/api/notifications/snooze', { item_key: item.id, until });
+      nc.reload({ silent: true });
+    } catch (err) {
+      if (snapshot) nc.setData(snapshot);
+      setUndoItem(null);
+      setActionError(err);
+      showToast(err?.message || 'Could not snooze notification.', { tone: 'danger' });
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
   const dismissAllVisible = async () => {
     const keys = visibleItems.filter((i) => !i.dismissed).map((i) => i.id);
     if (!keys.length) return;
@@ -581,7 +600,9 @@ export function NotificationCenterPanel() {
                 className="mb-2.5 flex items-center justify-between gap-2 rounded-lg border border-brand/25 bg-brand-soft px-3 py-2 text-xs text-ink"
               >
                 <span className="min-w-0 truncate">
-                  Dismissed from notifications (record unchanged).
+                  {undoItem.snoozedLabel
+                    ? `Snoozed until ${undoItem.snoozedLabel} (record unchanged).`
+                    : 'Dismissed from notifications (record unchanged).'}
                 </span>
                 <TextButton
                   onClick={() => restoreOne(undoItem.id)} className="shrink-0"
@@ -662,7 +683,7 @@ export function NotificationCenterPanel() {
                                 </Tag>
                               )}
                             </div>
-                            <div className="flex shrink-0 items-center gap-1">
+                            <div className="relative flex shrink-0 items-center gap-1">
                               <time
                                 dateTime={item.occurred_at}
                                 title={item.occurred_at ? new Date(item.occurred_at).toLocaleString('en-GB') : ''}
@@ -671,7 +692,19 @@ export function NotificationCenterPanel() {
                                 {formatNotificationTime(item.occurred_at)}
                               </time>
                               {!item.dismissed ? (
-                                <IconButton label={`Dismiss ${item.title}`} disabled={Boolean(busyKey)} onClick={() => dismissOne(item)} />
+                                <>
+                                  <ActionsMenu
+                                    icon="clock"
+                                    label={`Remind me later about ${item.title}`}
+                                    disabled={Boolean(busyKey)}
+                                    items={[
+                                      { label: 'Tomorrow', onClick: () => snoozeOne(item, 1, 'tomorrow') },
+                                      { label: 'Next week', onClick: () => snoozeOne(item, 7, 'next week') },
+                                      { label: 'Next month', onClick: () => snoozeOne(item, 30, 'next month') },
+                                    ]}
+                                  />
+                                  <IconButton label={`Dismiss ${item.title}`} disabled={Boolean(busyKey)} onClick={() => dismissOne(item)} />
+                                </>
                               ) : (
                                 <TextButton
                                   disabled={Boolean(busyKey)}
