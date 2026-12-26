@@ -34,6 +34,7 @@ export default function ContactPage({ id }) {
   );
 }
 
+const EnrolRecords = lazy(() => import('../components/EnrolRecords.jsx'));
 const StartRunModal = lazy(() => import('./RecipesPage.jsx').then((m) => ({ default: m.StartRunModal })));
 
 const RUN_TONE = {
@@ -203,6 +204,7 @@ function Contact({ id }) {
   const [linking, setLinking] = useState(false);
   const [allFields, setAllFields] = useState(false);
   const [recipeModal, setRecipeModal] = useState(false);
+  const [enrolling, setEnrolling] = useState(false);
   const [followBusy, setFollowBusy] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(null);
@@ -307,7 +309,7 @@ function Contact({ id }) {
             ...(session.isOwner ? [
               'divider',
               { label: 'Attach recipe', onClick: () => setRecipeModal(true) },
-
+              { label: 'Enrol several in a recipe', onClick: () => setEnrolling(true) },
               { label: 'New one-shot', onClick: () => navigate(`/recipes/new?once=contact&target=${encodeURIComponent(c.id)}`) },
               'divider',
             ] : []),
@@ -322,6 +324,7 @@ function Contact({ id }) {
       <SourceEmails type="contacts" id={c.id} className="mb-3" />
       <ErrorNotice error={err} />
       {compose && <ComposeEmail name={c.name} email={c.email} contactId={c.id} close={()=>setCompose(false)}/>}
+      {enrolling && <Suspense fallback={null}><EnrolRecords recordType="contact" recordIds={[c.id]} onClose={() => setEnrolling(false)} /></Suspense>}
       {recipeModal && (
         <Suspense fallback={<Card><Loading /></Card>}>
           <StartRunModal

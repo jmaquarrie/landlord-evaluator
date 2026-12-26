@@ -161,3 +161,7 @@ Settled with the owner in December 2026. Change them only if the owner asks.
 | 155 | Gas safety, EICR, alarms and deposit checks wait while a property is empty with no tenancy to come. The owner can change which | They are needed before the next let, not late today. An EPC doesn't wait, because it is needed to advertise |
 | 156 | A property is only suggested for a FreeAgent line. The owner saves it | A wrong guess would change a property's profit without anyone noticing |
 | 157 | An outside service notices when the server stops. The app opens the owner's address and sends nothing else | A stopped server can't send its own warning |
+| 158 | Enrolling many records is for a signed-in owner, up to 100 at a time, and never for a recipe that contacts someone before asking | One press must not become many calls |
+| 159 | A recipe that starts by itself must ask before it calls or texts. One saved without an approval stays still | Nobody is watching when it starts |
+| 160 | A late rent event waits until FreeAgent has been read since the rent was due | A late sync is not a late tenant |
+| 161 | Recipe steps can change a short list of details, never money, owners or certificate dates. Outside agents can't use these steps | A wrong run must be easy to put right, and an agent's edit access is set for its own key |

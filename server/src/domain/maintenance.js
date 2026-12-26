@@ -145,6 +145,7 @@ export async function advanceJobs(db, { projectId = null, now = Date.now(), noti
   for (const id of ids) {
     try {
       const done = await db.transaction((tx) => advanceJob(tx, id, Number(now)));
+      if (done?.quoted) emitRecipeEvent(db, 'quote.received', done.quoted, { dedupeKey: `quote:${id}:${done.quoted.emailId || 'hand'}:${done.quoted.amount}` }).catch(() => {});
       if (done?.closed) out.closed += 1;
       for (const a of done?.proposed || []) {
         out.proposed.push({ id: a.id, title: a.title });
@@ -350,7 +351,11 @@ async function advanceJob(db, projectId, now) {
       [projectId, JSON.stringify(state), needs, closed]);
     await audit(db, { actor: 'maintenance', action: closed ? 'close' : 'update', recordType: 'maintenance_jobs', recordId: projectId, before: { state: row.state, needs: row.needs }, after: { state, needs } });
   }
-  return { closed, proposed: closed ? [] : proposed };
+  const fresh = state.quote && state.quote.emailId && state.quote.emailId !== row.state?.quote?.emailId;
+  return {
+    closed, proposed: closed ? [] : proposed,
+    quoted: fresh ? { recordType: 'project', recordId: projectId, propertyId: project.property_id, emailId: state.quote.emailId, amount: payable(state.quote), title: project.name } : null,
+  };
 }
 
 /** What a decided or sent message means for its job. `sentId` is the outgoing email, once sent. */

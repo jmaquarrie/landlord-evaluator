@@ -1,17 +1,10 @@
 // Recipe schema metadata, graph validation, auto-fix approval insertion,
 // monotonic limit tightening, safe template interpolation, and safe expression evaluation.
 
-export const RECIPE_EVENT_TYPES = [
-  { key: 'email.received', label: 'Email received' },
-  { key: 'call.completed', label: 'Call completed' },
-  { key: 'scan.created', label: 'Scan created' },
-  { key: 'scan.filed', label: 'Scan filed' },
-  { key: 'maintenance.created', label: 'Maintenance job created' },
-  { key: 'rent.overdue', label: 'Rent overdue' },
-  { key: 'compliance.expiring', label: 'Certificate expiring or missing' },
-  { key: 'deal.stage_changed', label: 'Deal stage changed' },
-  { key: 'freeagent.unmatched', label: 'FreeAgent line unmatched' },
-];
+import { isResultWait, RECIPE_EVENT_TYPES } from '../../../../src/lib/recipeStarts.js';
+import { contactsWithoutAsking } from './askFirst.js';
+
+export { RECIPE_EVENT_TYPES };
 export const RECIPE_EVENT_SET = new Set(RECIPE_EVENT_TYPES.map((e) => e.key));
 
 export const STEP_TYPES = {
@@ -99,6 +92,10 @@ export const STEP_TYPES = {
     category: 'comms',
     canCommit: false,
   },
+  'task.add': { type: 'task.add', label: 'Add a task', description: 'Add a task to the attached project or property.', category: 'records', canCommit: false },
+  'record.update': { type: 'record.update', label: 'Update the record', description: 'Change one detail on the attached record.', category: 'records', canCommit: false },
+  'file.save': { type: 'file.save', label: 'Save files to the property', description: 'File the attachments of a reply on the property.', category: 'records', canCommit: false },
+  'recipe.start': { type: 'recipe.start', label: 'Add to recipe', description: 'Add this record to another recipe.', category: 'records', canCommit: false },
   log: {
     type: 'log',
     label: 'Log to record',
@@ -600,6 +597,10 @@ export function validateRecipe(recipe) {
     if (!RECIPE_EVENT_SET.has(evt)) {
       addIssue('error', 'invalid_event_trigger', `Unknown event trigger "${evt || '(empty)'}".`);
     }
+    // Nobody is watching when these start, so a call or text must stop for the owner first.
+    for (const id of contactsWithoutAsking(recipe)) {
+      addIssue('error', 'event_contact', `"${(recipe.steps || []).find((s) => s.id === id)?.name || id}" calls or texts someone. A recipe that starts by itself must ask you first: add an approval step before it.`, id);
+    }
   }
 
   const steps = Array.isArray(recipe.steps) ? recipe.steps : [];
@@ -658,6 +659,7 @@ export function validateRecipe(recipe) {
       if (!hasTimeout) {
         addIssue('error', 'wait_without_timeout', `wait.event step "${step.id}" must declare a timeout.`, step.id);
       }
+      if (String(cfg.kind || '').startsWith('result.') && !isResultWait(cfg.kind)) addIssue('error', 'unknown_wait', `Step "${step.id}" waits for something NectarOS can't look for.`, step.id);
     }
   }
 

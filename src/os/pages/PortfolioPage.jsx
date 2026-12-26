@@ -1,3 +1,5 @@
+import EnrolRecords from '../components/EnrolRecords.jsx';
+import { RowTick, TickedBar, useTicked } from '../components/SelectRows.jsx';
 import { PropertyEdit } from './PropertyPage.jsx';
 import { Suspense, lazy, useMemo, useState } from 'react';
 import { Button, Card, Modal, Sections, Segmented, Select, Tag, TextInput, Toggle, Heading } from '../../components/ui.jsx';
@@ -68,6 +70,8 @@ function PropertiesTab() {
     return session.property ? rows.filter((p) => p.id === session.property.id) : rows;
   }, JSON.stringify([filter, session.property?.id]));
   const [adding, setAdding] = useState(false);
+  const [enrolling, setEnrolling] = useState(false);
+  const ticked = useTicked((list.data || []).map((p) => p.id));
   const [editingColumns, setEditingColumns] = useState(false);
   const [view, setView] = useKept('portfolio:view', 'list');
   const defs = useFieldDefs('property');
@@ -106,11 +110,16 @@ function PropertiesTab() {
       {list.loading ? <Loading /> : view === 'map' && list.data?.length ? (
         <Suspense fallback={<Loading />}><PropertyMap rows={mapRows} /></Suspense>
       ) : (
+        <>
+        <div className="px-3 pb-2 empty:hidden sm:px-4">
+          <TickedBar ticked={ticked} total={list.data?.length || 0}><Button size="sm" variant="primary" onClick={() => setEnrolling(true)}>Enrol in a recipe</Button></TickedBar>
+        </div>
         <Table
           rows={list.data}
           onRowClick={(p) => navigate(`/property/${p.id}`)}
           empty={<div className="p-3 sm:p-4"><SectionEmpty title="No properties yet" body={session.entities.length ? 'Add your first property, or switch to Household to see all of them.' : 'Create an owning entity first (Contacts › Owners), then add properties to it.'} /></div>}
           columns={[
+            ...(session.isOwner ? [{ key: 'tick', label: '', render: (p) => <span onClick={(e) => e.stopPropagation()}><RowTick ticked={ticked} id={p.id} name={p.name} /></span> }] : []),
             { key: 'name', label: 'Property', className: CELL, render: (p) => (
               <div className="flex items-center gap-3">
                 <PropertyPhoto property={p} className="h-12 w-16" />
@@ -121,7 +130,9 @@ function PropertiesTab() {
             { key: 'edit', label: '', className: CELL, align: 'right', render: (p) => <PropertyEdit property={p} onSaved={list.reload} /> },
           ]}
         />
+        </>
       )}
+      {enrolling && <EnrolRecords recordType="property" recordIds={ticked.ids} onClose={() => setEnrolling(false)} onDone={ticked.clear} />}
       {editingColumns && (
         <ColumnEditor all={all} shown={shown.map((c) => c.key)} standard={DEFAULT_COLUMNS} onClose={() => setEditingColumns(false)}
           onSave={(columns) => session.updatePreferences({ portfolio: columns && { columns } })} />

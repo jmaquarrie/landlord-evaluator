@@ -7,12 +7,14 @@ import AiCallModal from './AiCallModal.jsx';
 import { noticeDialog } from '../ConfirmDialog.jsx';
 import { useSession } from '../session.jsx';
 
+const EnrolRecords = lazy(() => import('./EnrolRecords.jsx'));
 const Run = lazy(() => import('../pages/RecipesPage.jsx').then(m => ({default:m.StartRunModal})));
 
 // Every menu ends Ignore, Activity, Delete (F-514): `children` come first, `ignore` above Activity and `last` at the bottom.
 export default function RecordRecipe({type, record, hideActivity = false, children, ignore, last, allowRecipe=true, size}) {
   const {isOwner, status} = useSession();
   const [open,setOpen]=useState(false);
+  const [enrolling,setEnrolling]=useState(false);
   const [calling,setCalling]=useState(false);
   const enabled=isOwner && status==='ready' && !record.deleted_at;
   if(!enabled && !children && !last) return null;
@@ -33,6 +35,7 @@ export default function RecordRecipe({type, record, hideActivity = false, childr
       {children}
       {enabled && allowRecipe && <>
         <Button size="sm" onClick={()=>setOpen(true)}>Attach recipe</Button>
+        <Button size="sm" onClick={()=>setEnrolling(true)}>Enrol several in a recipe</Button>
       </>}
       {enabled && (allowRecipe || email) && <Button size="sm" onClick={()=>navigate('/recipes/new?once='+oneShotFor)}>New one-shot</Button>}
       {enabled && email && <Button size="sm" onClick={()=>setCalling(true)}>AI call</Button>}
@@ -43,6 +46,7 @@ export default function RecordRecipe({type, record, hideActivity = false, childr
     {calling && <AiCallModal onClose={()=>setCalling(false)} onPlaced={name=>noticeDialog({title:`Calling ${name}`,message:'The recording and summary show in Calls when the call ends.'})}
       start={{contactId:record.known_contact?.id, name:record.direction==='out' ? record.counterpart : record.from_name || record.from_address,
         propertyId:record.property_id, goal:record.subject ? `Follow up on the email “${record.subject.replace(/^((re|fw|fwd):\s*)+/i,'')}”` : ''}}/>}
+    {enrolling && <Suspense fallback={null}><EnrolRecords recordType={type} recordIds={[record.id]} onClose={()=>setEnrolling(false)}/></Suspense>}
     {open && <Suspense fallback="Loading recipes…"><Run key={record.id} record={record} recordType={type} initialInputs={initialInputs} onClose={() => setOpen(false)}/></Suspense>}
   </>;
 }

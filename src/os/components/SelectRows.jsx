@@ -22,7 +22,8 @@ export function RowTick({ ticked, id, name }) {
     checked={ticked.has(id)} onChange={(e) => ticked.toggle(id, e.nativeEvent.shiftKey)} />;
 }
 
-export function TickedBar({ ticked, busy, total, onDelete }) {
+/** `children` are the choices for the ticked rows; `onDelete` adds the usual red one last. */
+export function TickedBar({ ticked, busy, total, onDelete, children }) {
   const n = ticked.ids.length;
   if (!n) return null;
   return (
@@ -30,7 +31,8 @@ export function TickedBar({ ticked, busy, total, onDelete }) {
       <span role="status" className="mr-1 text-xs font-semibold text-brand-bright">{n} selected</span>
       {n < total && <Button size="sm" variant="inverse" onClick={ticked.all}>Select all {total}</Button>}
       <Button size="sm" variant="inverse" onClick={ticked.clear}>Clear</Button>
-      <Button size="sm" variant="danger" disabled={busy} onClick={onDelete}>{busy ? 'Deleting…' : 'Delete selected'}</Button>
+      {children}
+      {onDelete && <Button size="sm" variant="danger" disabled={busy} onClick={onDelete}>{busy ? 'Deleting…' : 'Delete selected'}</Button>}
     </div>
   );
 }

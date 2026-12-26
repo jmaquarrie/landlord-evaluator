@@ -7,6 +7,7 @@ import { createApproval, decide } from '../domain/approvals.js';
 import { checkCall } from '../domain/callRequests.js';
 import { runAppExecutor } from '../domain/executors.js';
 import { freeagentConfig } from '../domain/freeagent.js';
+import { checkEnrol, enrolRecords } from '../domain/recipes/enrol.js';
 import { contactsWithoutAsking } from '../domain/recipes/askFirst.js';
 import { resolveAiForFunction } from '../domain/hermes.js';
 import { planCallNextStep } from '../domain/nextStepAi.js';
@@ -757,6 +758,17 @@ export default async function recipeRoutes(
     const { record_type: recordType, record_id: recordId } = req.body || {};
     if (typeof recordType !== 'string' || typeof recordId !== 'string') throw badRequest('record_type and record_id are required');
     return prefillInputs(db, req.params.id, { recordType, recordId });
+  });
+
+  // Many records at once. `check` says which are ready and starts nothing.
+  app.post('/api/recipes/:id/enrol', async (req, reply) => {
+    personOnly(req);
+    const { record_type: recordType, record_ids: recordIds, inputs = {}, check = false } = req.body || {};
+    if (!inputs || typeof inputs !== 'object' || Array.isArray(inputs)) throw badRequest('inputs must be an object');
+    const chosen = { recordType, recordIds, inputs };
+    if (check) return checkEnrol(db, req.params.id, chosen);
+    reply.code(201);
+    return enrolRecords(db, req.params.id, chosen, { actor: actorOf(req) });
   });
 
   app.post('/api/recipes/:id/runs', async (req, reply) => {

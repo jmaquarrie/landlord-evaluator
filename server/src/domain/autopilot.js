@@ -7,6 +7,8 @@ import { latestSettings, setting } from './settings.js';
 import { runChasers } from './chasers.js';
 import { syncEntity, freeagentConfig } from './freeagent.js';
 import { emitRecipeEvent } from './recipes/engine.js';
+import { rentSince } from './recipes/results.js';
+import { certificateCounts, certificateWaits, letOnlyKeys, standsEmpty } from './certificates.js';
 import { syncDirectCalendar, syncDirectGmail, googleDirectStatus } from './googleDirect.js';
 import { decide } from './approvals.js';
 import { advanceJobs } from './maintenance.js';
@@ -205,8 +207,9 @@ async function runDailyEvents(db, { now = new Date() } = {}) {
       WHERE p.status <> 'sold'
         AND c.status <> 'not_needed'
         AND (c.status = 'missing' OR (c.next_due IS NOT NULL AND c.next_due <= $1))
+        AND ${certificateCounts('c')} AND NOT ${certificateWaits('c', 'p', '$2::date', '$3')}
       LIMIT 100`,
-    [cutoff],
+    [cutoff, day, letOnlyKeys(settings.compliance_rules)],
   )).rows;
   for (const c of certs) {
     const r = await emitRecipeEvent(db, 'compliance.expiring', {
@@ -217,32 +220,32 @@ async function runDailyEvents(db, { now = new Date() } = {}) {
       ruleKey: c.rule_key,
       status: c.status,
       dueOn: c.next_due,
-    }, { dedupeKey: `evt:compliance.expiring:${c.id}:${day}`, now }).catch(() => ({ triggered: 0 }));
+    }, { dedupeKey: `evt:compliance.expiring:${c.id}:${c.next_due || 'missing'}`, now }).catch(() => ({ triggered: 0 }));
     emitted += r.triggered || 0;
   }
 
-  // Overdue rent (current tenancies with due_day passed >= 5 days ago and no matching Rent line this month)
+  // Overdue rent: the rent day passed at least 5 days ago and no rent is in the books this month.
+  // An owner whose books come from FreeAgent is left alone until FreeAgent has been read since then,
+  // so a late sync never looks like a late tenant.
   const monthStart = `${day.slice(0, 7)}-01`;
   const dom = Number(day.slice(8, 10));
-  const overdueTenancies = (await db.query(
+  const dueByNow = (await db.query(
     `SELECT t.id, t.property_id, t.rent, t.rent_due_day, p.name AS property_name
        FROM tenancies t
        JOIN properties p ON p.id = t.property_id
+       LEFT JOIN freeagent_connections f ON f.entity_id = p.entity_id
       WHERE t.status IN ('current', 'periodic')
         AND p.status <> 'sold'
+        AND (t.start_on IS NULL OR t.start_on <= $2::date + (t.rent_due_day - 1))
+        AND (t.ended_on IS NULL OR t.ended_on >= $2::date + (t.rent_due_day - 1))
         AND coalesce(t.rent, 0) > 0
-        AND t.rent_due_day IS NOT NULL
         AND t.rent_due_day <= $1
-        AND NOT EXISTS (
-          SELECT 1 FROM ledger_lines l
-           WHERE l.property_id = t.property_id
-             AND l.category = 'Rent'
-             AND l.date >= $2
-             AND l.amount > 0
-        )
-      LIMIT 50`,
+        AND (f.entity_id IS NULL OR f.last_sync_at >= $2::date + (t.rent_due_day + 4))
+      LIMIT 200`,
     [Math.max(0, dom - 5), monthStart],
   )).rows;
+  const overdueTenancies = [];
+  for (const t of dueByNow) if (!(await rentSince(db, t.property_id, monthStart)).total) overdueTenancies.push(t);
   for (const t of overdueTenancies) {
     const r = await emitRecipeEvent(db, 'rent.overdue', {
       recordType: 'tenancy',
@@ -252,6 +255,29 @@ async function runDailyEvents(db, { now = new Date() } = {}) {
       amount: Number(t.rent),
       dueDay: t.rent_due_day,
     }, { dedupeKey: `evt:rent.overdue:${t.id}:${day.slice(0, 7)}`, now }).catch(() => ({ triggered: 0 }));
+    emitted += r.triggered || 0;
+  }
+
+  // Someone has said they are leaving: an end date on a tenancy that is still running.
+  const leaving = (await db.query(
+    `SELECT t.id, t.property_id, t.ended_on, p.name AS property_name FROM tenancies t JOIN properties p ON p.id = t.property_id
+      WHERE t.status IN ('current', 'periodic') AND t.ended_on >= $1 AND p.status <> 'sold' LIMIT 100`, [day])).rows;
+  for (const t of leaving) {
+    const r = await emitRecipeEvent(db, 'tenancy.ending', {
+      recordType: 'tenancy', recordId: t.id, propertyId: t.property_id, propertyName: t.property_name, endsOn: t.ended_on,
+    }, { dedupeKey: `evt:tenancy.ending:${t.id}:${t.ended_on}`, now }).catch(() => ({ triggered: 0 }));
+    emitted += r.triggered || 0;
+  }
+
+  // Newly empty: the last tenancy ended in the past fortnight and nothing follows it.
+  const empty = (await db.query(
+    `SELECT p.id, p.name, last.id AS tenancy_id, last.ended_on FROM properties p
+       JOIN LATERAL (SELECT id, ended_on FROM tenancies t WHERE t.property_id = p.id AND t.ended_on IS NOT NULL ORDER BY t.ended_on DESC LIMIT 1) last ON true
+      WHERE p.status <> 'sold' AND last.ended_on < $1::date AND last.ended_on >= $1::date - 14 AND ${standsEmpty('p', '$1::date')} LIMIT 100`, [day])).rows;
+  for (const p of empty) {
+    const r = await emitRecipeEvent(db, 'property.empty', {
+      recordType: 'property', recordId: p.id, propertyId: p.id, propertyName: p.name, emptySince: p.ended_on,
+    }, { dedupeKey: `evt:property.empty:${p.id}:${p.tenancy_id}`, now }).catch(() => ({ triggered: 0 }));
     emitted += r.triggered || 0;
   }
 

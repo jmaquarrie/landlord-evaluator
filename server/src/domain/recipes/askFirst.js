@@ -79,3 +79,6 @@ export function contactsWithoutAsking(recipe, { from = null, emails = false } = 
   }
   return found;
 }
+
+/** The same, as this server is set up: emails wait for the owner unless a mail address is set that sends at once. */
+export const sendsWithoutAsking = (recipe) => contactsWithoutAsking(recipe, { emails: Boolean(process.env.MAIL_WEBHOOK_URL) }).length > 0;
