@@ -608,6 +608,21 @@ export function validateRecipe(recipe) {
       addIssue('error', 'event_contact', `"${(recipe.steps || []).find((s) => s.id === id)?.name || id}" calls or texts someone. A recipe that starts by itself must ask you first: add an approval step before it.`, id);
     }
   }
+  if (Array.isArray(recipe.trigger?.triggers)) {
+    for (const [idx, extra] of recipe.trigger.triggers.entries()) {
+      if (extra?.kind === 'event') {
+        const evt = String(extra.event || '').trim();
+        if (!RECIPE_EVENT_SET.has(evt)) {
+          addIssue('error', 'invalid_event_trigger', `Additional trigger #${idx + 1}: unknown event "${evt || '(empty)'}".`);
+        }
+        if (extra.enrolment) {
+          for (const msg of validateEnrolment(extra.enrolment)) {
+            addIssue('error', 'invalid_enrolment', `Additional trigger #${idx + 1}: ${msg}`);
+          }
+        }
+      }
+    }
+  }
 
   const steps = Array.isArray(recipe.steps) ? recipe.steps : [];
   if (!steps.length) {

@@ -62,12 +62,16 @@ function Times({ value, onSaved }) {
       onSaved();
     } catch (e) { setError(e); } finally { setBusy(false); }
   };
-  const field = (key, label) => <TextInput type="time" required label={label} value={form[key]} onChange={(v) => setForm({ ...form, [key]: v })} />;
+  const field = (key, label) => (
+    <div className="min-w-0">
+      <TextInput type="time" required label={label} value={form[key]} onChange={(v) => setForm({ ...form, [key]: v })} className="w-full min-w-0" />
+    </div>
+  );
   return (
     <div className="space-y-3 border-t border-line pt-3">
       <Heading size="label">Times (UK)</Heading>
       <ErrorNotice error={error} />
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         {field('briefAt', 'Daily brief at')}
         {field('quietFrom', 'No alerts from')}
         {field('quietTo', 'Until')}

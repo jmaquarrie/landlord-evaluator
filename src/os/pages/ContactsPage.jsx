@@ -12,6 +12,7 @@ import { CustomFieldInputs, ErrorNotice, Loading, PageHeader, RequireServer, for
 import { dayMonth, initials } from '../format.js';
 
 import { companyLookup, tradeCounts } from '../../lib/contactDirectory.js';
+import ContactListsTab from '../components/ContactListsTab.jsx';
 
 const collator = new Intl.Collator('en-GB', { numeric:true });
 const PAGE_SIZE = 50;
@@ -90,6 +91,7 @@ function Contacts({ initialTab = 'contacts' }) {
   useNewLink('contact', () => setEditing({}));
   const [error, setError] = useState(null);
   const [showArchive, setShowArchive] = useState(false);
+  const [showLists, setShowLists] = useState(false);
   const [contactLayout, setContactLayout] = useState(defaultLayout);
   const [companyLayout, setCompanyLayout] = useState(defaultLayout);
   const [companyQ, setCompanyQ] = useState('');
@@ -576,10 +578,15 @@ function Contacts({ initialTab = 'contacts' }) {
         title="Contacts"
         actions={
           <>
-            <Button size="sm" onClick={() => setShowArchive((a) => !a)} aria-pressed={showArchive}>
+            {session.isOwner && (
+              <Button size="sm" onClick={() => { setShowLists((v) => !v); setShowArchive(false); }} aria-pressed={showLists}>
+                {showLists ? 'All contacts' : 'Lists'}
+              </Button>
+            )}
+            <Button size="sm" onClick={() => { setShowArchive((a) => !a); setShowLists(false); }} aria-pressed={showArchive}>
               {showArchive ? 'All contacts' : 'Archive'}
             </Button>
-            {canWrite && !showArchive && (
+            {canWrite && !showArchive && !showLists && (
               <Button size="sm" variant="primary" onClick={() => setEditing({})}>
                 New contact
               </Button>
@@ -597,7 +604,9 @@ function Contacts({ initialTab = 'contacts' }) {
           </Notice>
         </div>
       )}
-      {showArchive ? (
+      {showLists ? (
+        <ContactListsTab canWrite={canWrite} />
+      ) : showArchive ? (
         <ArchivedContacts canWrite={canWrite} onChanged={contacts.reload} />
       ) : (
         <>

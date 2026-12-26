@@ -253,6 +253,9 @@ export function listingFrom(raw, site, on) {
   if (raw.propertyType != null && typeof raw.propertyType !== 'string') return null;
   const rawPhotos = Array.isArray(raw.photos) ? raw.photos : Array.isArray(raw.images) ? raw.images : [];
   const photoUrls = [...new Set(rawPhotos.map((u) => website(u)?.href).filter(Boolean))].slice(0, 6);
+  const rawScore = Number(raw.buyBoxScore ?? raw.score);
+  const buyBoxScore = Number.isFinite(rawScore) && rawScore >= 0 && rawScore <= 100 ? Math.round(rawScore) : null;
+  const buyBoxReason = clean(raw.buyBoxReason, 220) || null;
   return {
     url: url.href,
     website: cleanHost(url.hostname),
@@ -268,6 +271,8 @@ export function listingFrom(raw, site, on) {
     quote,
     agent: clean(raw.agent, 120) || null, ...agentFields(raw),
     ...(photoUrls.length ? { photoUrls } : {}),
+    ...(buyBoxScore != null ? { buyBoxScore } : {}),
+    ...(buyBoxReason ? { buyBoxReason } : {}),
     // Only what the listing says: true, false, or nothing at all.
     ...(raw.auction === true || /\bauction\b/i.test(raw.status || '') ? { auction: true } : raw.auction === false ? { auction: false } : {}),
   };

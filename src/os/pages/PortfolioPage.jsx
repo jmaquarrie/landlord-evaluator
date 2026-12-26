@@ -74,6 +74,7 @@ function PropertiesTab() {
   const ticked = useTicked((list.data || []).map((p) => p.id));
   const [editingColumns, setEditingColumns] = useState(false);
   const [view, setView] = useKept('portfolio:view', 'list');
+  const [groupMode, setGroupMode] = useKept('portfolio:group', 'entity');
   const defs = useFieldDefs('property');
   const all = allColumns(defs.data);
   const shown = shownColumns(session.preferences?.portfolio, all);
@@ -97,12 +98,50 @@ function PropertiesTab() {
     const owner = session.entityById[p.entity_id];
     return { deal: p, owner: owner?.name, colour: owner?.color, rent: rentByProperty(tenancies.data || [], todayIso())[p.id] };
   }), [list.data, tenancies.data, session.entityById]);
+  const groups = useMemo(() => {
+    const byEntity = new Map();
+    for (const p of list.data || []) {
+      const id = p.entity_id || 'unassigned';
+      if (!byEntity.has(id)) {
+        const entity = session.entityById[p.entity_id] || null;
+        byEntity.set(id, { id, entity, name: entity?.name || 'Unassigned', properties: [] });
+      }
+      byEntity.get(id).properties.push(p);
+    }
+    return [...byEntity.values()].sort((a, b) => a.name.localeCompare(b.name));
+  }, [list.data, session.entityById]);
   const writable = session.entities.filter((e) => session.canWrite(e.id));
+  const useGrouping = view === 'list' && groupMode === 'entity' && groups.length > 0 && !session.entity;
+  const makeColumns = (omitEntity = false) => [
+    ...(session.isOwner ? [{ key: 'tick', label: '', className: 'hidden w-10 sm:table-cell', render: (p) => <span onClick={(e) => e.stopPropagation()}><RowTick ticked={ticked} id={p.id} name={p.name} /></span> }] : []),
+    { key: 'name', label: 'Property', className: `${CELL} min-w-[200px]`, render: (p) => (
+      <div className="flex min-w-0 items-center gap-3">
+        <PropertyPhoto property={p} className="h-12 w-16 shrink-0" />
+        <div className="min-w-0">
+          <div className="truncate font-medium text-ink">{p.name}</div>
+          {p.postcode && <div className="truncate text-xs text-muted">{p.postcode}</div>}
+        </div>
+      </div>
+    ) },
+    ...shown
+      .filter((c) => !(omitEntity && c.key === 'entity_id'))
+      .map((c) => ({
+        key: c.key,
+        label: c.label,
+        className: `${CELL} ${c.key === 'entity_id' ? 'whitespace-nowrap' : ''}`,
+        render: c.def ? (p) => formatCustom(c.def, p.custom?.[c.def.key]) : cell(c.key, { rents, agents, profits, equities }),
+      })),
+    { key: 'edit', label: '', className: CELL, align: 'right', render: (p) => <PropertyEdit property={p} onSaved={list.reload} /> },
+  ];
+  const emptyState = <div className="p-3 sm:p-4"><SectionEmpty title="No properties yet" body={session.entities.length ? 'Add your first property, or switch to Household to see all of them.' : 'Create an owning entity first (Contacts › Owners), then add properties to it.'} /></div>;
   return (
     <Card padded={false}>
       <TableHeader title="Properties" subtitle={`${list.data?.length ?? 0} ${session.entity ? `in ${session.entity.name}` : 'across all entities'}`}
         actions={<>
           <Segmented size="sm" label="Show properties as" value={view} onChange={setView} options={[{ value: 'list', label: 'List' }, { value: 'map', label: 'Map' }]} />
+          {view === 'list' && !session.entity && (
+            <Segmented size="sm" label="Group properties" value={groupMode} onChange={setGroupMode} options={[{ value: 'entity', label: 'By entity' }, { value: 'flat', label: 'All' }]} />
+          )}
           {view === 'list' && <Button onClick={() => setEditingColumns(true)}>Edit columns</Button>}
           {writable.length > 0 && <Button variant="primary" onClick={() => setAdding(true)}>New property</Button>}
         </>} />
@@ -111,25 +150,37 @@ function PropertiesTab() {
         <Suspense fallback={<Loading />}><PropertyMap rows={mapRows} /></Suspense>
       ) : (
         <>
-        <div className="px-3 pb-2 empty:hidden sm:px-4">
+        <div className="hidden px-3 pb-2 empty:hidden sm:block sm:px-4">
           <TickedBar ticked={ticked} total={list.data?.length || 0}><Button size="sm" variant="primary" onClick={() => setEnrolling(true)}>Enrol in a recipe</Button></TickedBar>
         </div>
-        <Table
-          rows={list.data}
-          onRowClick={(p) => navigate(`/property/${p.id}`)}
-          empty={<div className="p-3 sm:p-4"><SectionEmpty title="No properties yet" body={session.entities.length ? 'Add your first property, or switch to Household to see all of them.' : 'Create an owning entity first (Contacts › Owners), then add properties to it.'} /></div>}
-          columns={[
-            ...(session.isOwner ? [{ key: 'tick', label: '', render: (p) => <span onClick={(e) => e.stopPropagation()}><RowTick ticked={ticked} id={p.id} name={p.name} /></span> }] : []),
-            { key: 'name', label: 'Property', className: CELL, render: (p) => (
-              <div className="flex items-center gap-3">
-                <PropertyPhoto property={p} className="h-12 w-16" />
-                <div><div className="font-medium text-ink">{p.name}</div>{p.postcode && <div className="text-xs text-muted">{p.postcode}</div>}</div>
-              </div>
-            ) },
-            ...shown.map((c) => ({ key: c.key, label: c.label, className: CELL, render: c.def ? (p) => formatCustom(c.def, p.custom?.[c.def.key]) : cell(c.key, { rents, agents, profits, equities }) })),
-            { key: 'edit', label: '', className: CELL, align: 'right', render: (p) => <PropertyEdit property={p} onSaved={list.reload} /> },
-          ]}
-        />
+        {useGrouping ? (
+          <div className="divide-y divide-line">
+            {groups.map((g) => (
+              <section key={g.id}>
+                <div className="flex items-center justify-between gap-2 bg-paper/70 px-3 py-2 sm:px-4">
+                  <div className="flex min-w-0 items-center gap-2">
+                    {g.entity && <EntityDot entity={g.entity} className="h-2.5 w-2.5 shrink-0" />}
+                    <span className="truncate text-xs font-semibold uppercase tracking-wide text-ink">{g.name}</span>
+                  </div>
+                  <Tag tone="neutral" className="shrink-0 tabular-nums">{g.properties.length} propert{g.properties.length === 1 ? 'y' : 'ies'}</Tag>
+                </div>
+                <Table
+                  rows={g.properties}
+                  onRowClick={(p) => navigate(`/property/${p.id}`)}
+                  empty={emptyState}
+                  columns={makeColumns(true)}
+                />
+              </section>
+            ))}
+          </div>
+        ) : (
+          <Table
+            rows={list.data}
+            onRowClick={(p) => navigate(`/property/${p.id}`)}
+            empty={emptyState}
+            columns={makeColumns(false)}
+          />
+        )}
         </>
       )}
       {enrolling && <EnrolRecords recordType="property" recordIds={ticked.ids} onClose={() => setEnrolling(false)} onDone={ticked.clear} />}

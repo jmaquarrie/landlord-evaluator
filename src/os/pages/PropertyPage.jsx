@@ -508,7 +508,7 @@ function AgentCard({ p, agent, canWrite, onSet }) {
   const at = String(agent?.email || '').toLowerCase().split(/[,;\s]+/)[0].split('@')[1] || '';
   // A personal mailbox domain would pull in everyone's mail, so fall back to this contact only.
   const domain = FREE_MAIL.includes(at) ? '' : at;
-  const [mine, setMine] = useState(false);
+  const [mine, setMine] = useState(true);
   const emails = useLoad(
     () => (agent && session.isOwner ? api.get('/api/email', { ...(domain ? { domain } : { contact_id: agent.id }), ...(mine ? { property_id: p.id } : {}), limit: 50 }) : Promise.resolve([])),
     `${agent?.id}:${domain}:${mine}`,

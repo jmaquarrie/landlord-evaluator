@@ -99,18 +99,71 @@ async function geocodeInboxItems(list, { signal } = {}) {
   return { known, failed };
 }
 
-function candidateScoreLabel(item, buyBox) {
-  const rawScore = item.score ?? item.listing?.score;
-  if (rawScore != null && Number.isFinite(Number(rawScore))) {
-    return `Score ${Math.round(Number(rawScore))}`;
+function buyBoxScoreOf(item, buyBox) {
+  const aiScore = item.score ?? item.listing?.buyBoxScore ?? item.listing?.score;
+  if (aiScore != null && Number.isFinite(Number(aiScore))) {
+    return { score: Math.max(0, Math.min(100, Math.round(Number(aiScore)))), source: 'AI', reason: item.listing?.buyBoxReason || null };
   }
-  const price = Number(item.listing?.askingPrice) || 0;
+  const l = item.listing || {};
+  const parts = [];
+  let earned = 0;
+  let possible = 0;
+  const price = Number(l.askingPrice) || 0;
   if (price > 0 && buyBox?.maxPrice > 0) {
-    return price <= buyBox.maxPrice
-      ? 'Within buy box price'
-      : `${gbp(price - buyBox.maxPrice)} over buy box`;
+    possible += 45;
+    if (price <= buyBox.maxPrice) {
+      earned += 45;
+      parts.push('Within max price');
+    } else {
+      const over = (price - buyBox.maxPrice) / buyBox.maxPrice;
+      earned += Math.max(0, Math.round(45 * (1 - over * 2)));
+      parts.push(`${gbp(price - buyBox.maxPrice)} over max price`);
+    }
   }
+  if (buyBox?.areas?.length && l.postcode) {
+    possible += 30;
+    const pc = String(l.postcode).toUpperCase().replace(/\s+/g, '');
+    const match = buyBox.areas.some((a) => pc.startsWith(String(a).toUpperCase().replace(/\s+/g, '')));
+    if (match) { earned += 30; parts.push('In target area'); }
+    else parts.push('Outside target areas');
+  }
+  if (l.epc) {
+    possible += 15;
+    if (['A', 'B', 'C'].includes(l.epc)) { earned += 15; parts.push(`EPC ${l.epc}`); }
+    else if (['D', 'E'].includes(l.epc)) { earned += 9; parts.push(`EPC ${l.epc}`); }
+    else { earned += 3; parts.push(`EPC ${l.epc}`); }
+  }
+  if (l.beds != null) {
+    possible += 10;
+    earned += l.beds >= 2 ? 10 : 6;
+  }
+  if (possible === 0) return null;
+  return { score: Math.max(0, Math.min(100, Math.round((earned / possible) * 100))), source: 'Buy box', reason: parts.join(' · ') || null };
+}
+
+function candidateScoreLabel(item, buyBox) {
+  const s = buyBoxScoreOf(item, buyBox);
+  if (s) return `Score ${s.score}`;
   return null;
+}
+
+const SCORE_RING_C = 2 * Math.PI * 15;
+function BuyBoxScoreRing({ score, reason, source }) {
+  const tone = score >= 75 ? 'text-emerald-600' : score >= 45 ? 'text-amber-500' : 'text-rose-600';
+  return (
+    <span
+      role="img"
+      aria-label={`${source || 'Buy box'} score ${score} out of 100`}
+      title={reason ? `${source || 'Buy box'} score ${score}/100 · ${reason}` : `${source || 'Buy box'} score ${score}/100`}
+      className="relative inline-flex h-11 w-11 shrink-0 items-center justify-center"
+    >
+      <svg viewBox="0 0 36 36" className={cx('absolute inset-0 -rotate-90', tone)} fill="none" strokeWidth="3.5" aria-hidden="true">
+        <circle cx="18" cy="18" r="15" stroke="currentColor" opacity="0.2" />
+        <circle cx="18" cy="18" r="15" stroke="currentColor" strokeLinecap="round" strokeDasharray={`${(SCORE_RING_C * score) / 100} ${SCORE_RING_C}`} />
+      </svg>
+      <span className="text-xs font-bold tabular-nums text-ink">{score}</span>
+    </span>
+  );
 }
 
 function InboxPin({ count, status }) {
@@ -590,6 +643,7 @@ function Candidate({ item, search, reload, onBlacklisted }) {
   const converted = created || item.deal_id;
   const reduction = item.price_history.at(-1);
   const prefix = postcodePrefix(l.postcode);
+  const matchScore = buyBoxScoreOf(item, buyBox);
   return (
     <Card className="min-w-0 break-words">
       {photos.length > 0 && (
@@ -606,7 +660,7 @@ function Candidate({ item, search, reload, onBlacklisted }) {
         </div>
       )}
       <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1">
           <div className="text-xs text-muted">
             {l.website} · Found {whenResearch(item.first_seen_at)}
           </div>
@@ -623,18 +677,26 @@ function Candidate({ item, search, reload, onBlacklisted }) {
               .join(' · ')}
           </p>
         </div>
-        <div className="sm:text-right">
-          <strong className="font-display text-xl tabular-nums">
-            {l.askingPrice ? gbp(l.askingPrice) : 'Price unknown'}
-          </strong>
-          {reduction && <div className="text-xs text-muted">Previously {gbp(reduction.was)}</div>}
-          {l.askingPrice > 0 && buyBox.maxPrice > 0 && (
-            <div className="text-xs text-muted">
-              {l.askingPrice > buyBox.maxPrice
-                ? gbp(l.askingPrice - buyBox.maxPrice) + ' above buy box'
-                : 'Within buy box price'}
-            </div>
+        <div className="flex items-start gap-2.5 sm:text-right">
+          {matchScore && (
+            <BuyBoxScoreRing score={matchScore.score} source={matchScore.source} reason={matchScore.reason} />
           )}
+          <div>
+            <strong className="font-display text-xl tabular-nums">
+              {l.askingPrice ? gbp(l.askingPrice) : 'Price unknown'}
+            </strong>
+            {reduction && <div className="text-xs text-muted">Previously {gbp(reduction.was)}</div>}
+            {matchScore?.reason && (
+              <div className="text-xs text-muted">{matchScore.reason}</div>
+            )}
+            {!matchScore?.reason && l.askingPrice > 0 && buyBox.maxPrice > 0 && (
+              <div className="text-xs text-muted">
+                {l.askingPrice > buyBox.maxPrice
+                  ? gbp(l.askingPrice - buyBox.maxPrice) + ' above buy box'
+                  : 'Within buy box price'}
+              </div>
+            )}
+          </div>
         </div>
       </div>
       <div className="mt-3 flex flex-wrap items-center gap-1.5">
@@ -896,7 +958,7 @@ function Inbox({ item }) {
           <div className="min-w-[9rem]">
             <div className="flex items-center gap-1 text-2xs font-semibold uppercase tracking-wide text-muted">
               Number of opportunities
-              <Info>Every different property {search ? 'this search has' : 'your searches have'} found so far, including the ones you dismissed.</Info>
+              <Info>Current new and shortlisted opportunities {search ? 'for this search.' : 'across all searches.'}</Info>
             </div>
             <div className="font-display text-xl font-bold tabular-nums text-ink">{items.data?.found == null ? '—' : items.data.found.toLocaleString('en-GB')}</div>
           </div>

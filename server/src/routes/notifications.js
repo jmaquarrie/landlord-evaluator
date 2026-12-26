@@ -1,6 +1,7 @@
 // Notification center routes:
 //   GET    /api/notifications                time-ordered items needing attention (top = most recent)
 //   POST   /api/notifications/dismiss        hide one or more items (does not alter underlying records)
+//   POST   /api/notifications/snooze         hide one item until a future date/time
 //   DELETE /api/notifications/dismiss/:key   restore one dismissed item
 //   DELETE /api/notifications/dismiss        restore all dismissed items
 //   GET    /api/notifications/settings       current user's enabled/disabled item types
@@ -11,6 +12,7 @@ import {
   listNotifications,
   restoreNotifications,
   saveNotificationSettings,
+  snoozeNotification,
 } from '../domain/notifications.js';
 import { accessOf } from './records.js';
 
@@ -31,6 +33,12 @@ export default async function notificationRoutes(app, { db }) {
     const body = req.body || {};
     const keys = body.item_keys !== undefined ? body.item_keys : body.item_key;
     return dismissNotifications(db, keys, { access, user: req.user || null });
+  });
+
+  app.post('/api/notifications/snooze', async (req) => {
+    const access = accessOf(req);
+    const body = req.body || {};
+    return snoozeNotification(db, body.item_key, body.until, { access, user: req.user || null });
   });
 
   app.delete('/api/notifications/dismiss', async (req) => {

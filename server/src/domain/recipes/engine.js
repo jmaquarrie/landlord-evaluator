@@ -2532,7 +2532,17 @@ export async function emitRecipeEvent(db, eventName, payload = {}, { dedupeKey =
   if (!eventName) return { triggered: 0, runIds: [], excluded: 0, skippedRunning: 0 };
 
   const { rows: recipes } = await db.query(
-    `SELECT * FROM recipes WHERE enabled = true AND NOT is_example AND trigger->>'kind' = 'event' AND trigger->>'event' = $1`,
+    `SELECT * FROM recipes
+      WHERE enabled = true AND NOT is_example
+        AND (
+          (trigger->>'kind' = 'event' AND trigger->>'event' = $1)
+          OR EXISTS (
+            SELECT 1 FROM jsonb_array_elements(
+              CASE WHEN jsonb_typeof(trigger->'triggers') = 'array' THEN trigger->'triggers' ELSE '[]'::jsonb END
+            ) t
+            WHERE t->>'kind' = 'event' AND t->>'event' = $1
+          )
+        )`,
     [String(eventName)],
   );
   if (!recipes.length) return { triggered: 0, runIds: [], excluded: 0, skippedRunning: 0 };
@@ -2540,10 +2550,26 @@ export async function emitRecipeEvent(db, eventName, payload = {}, { dedupeKey =
   const ks = await setting(db, 'recipe_kill_switch');
   if (ks?.enabled === true) return { triggered: 0, runIds: [], excluded: 0, skippedRunning: 0, skipped: 'kill_switch' };
 
+  const matchingTriggersOf = (recipe) => {
+    const primary = recipe.trigger?.kind === 'event' && recipe.trigger?.event === String(eventName) ? [recipe.trigger] : [];
+    const extra = Array.isArray(recipe.trigger?.triggers)
+      ? recipe.trigger.triggers.filter((t) => t?.kind === 'event' && t?.event === String(eventName))
+      : [];
+    const all = [...primary, ...extra];
+    // Deduplicate identical object references if trigger.triggers[0] mirrors primary trigger.
+    const seen = new Set();
+    return all.filter((t) => {
+      const k = JSON.stringify(t);
+      if (seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    });
+  };
+
   // Resolve pipeline stages once when any matching recipe inspects deal stage progression.
   let stages = null;
   const needsStages = eventName === 'deal.stage_progressed'
-    || recipes.some((r) => r.trigger?.filter?.progressedOnly || r.trigger?.enrolment?.conditions?.some((c) => c?.op === 'progressed') || r.trigger?.enrolment?.exclusions?.some((c) => c?.op === 'progressed'));
+    || recipes.some((r) => matchingTriggersOf(r).some((t) => t?.filter?.progressedOnly || t?.enrolment?.conditions?.some((c) => c?.op === 'progressed') || t?.enrolment?.exclusions?.some((c) => c?.op === 'progressed')));
   if (needsStages) {
     stages = await loadDealStages(db).catch(() => null);
   }
@@ -2556,22 +2582,34 @@ export async function emitRecipeEvent(db, eventName, payload = {}, { dedupeKey =
     // Prevent a recipe's own record.update step from re-enrolling itself infinitely.
     if (payload.sourceRecipeId && payload.sourceRecipeId === recipe.id) continue;
 
-    // Optional record-type scoping for generic record.created / record.updated triggers.
-    const scopedType = recipe.trigger?.recordType ? activityType(recipe.trigger.recordType) : null;
-    if (scopedType && payload.recordType && activityType(payload.recordType) !== scopedType) continue;
+    const candidates = matchingTriggersOf(recipe);
+    if (!candidates.length) continue;
 
-    if (!matchesEventFilter(recipe.trigger?.filter, payload, { stages })) continue;
+    let matchedTrigger = null;
+    let sawExcluded = false;
+    for (const trig of candidates) {
+      // Optional record-type scoping for generic record.created / record.updated triggers.
+      const scopedType = trig?.recordType ? activityType(trig.recordType) : null;
+      if (scopedType && payload.recordType && activityType(payload.recordType) !== scopedType) continue;
+      if (!matchesEventFilter(trig?.filter, payload, { stages })) continue;
 
-    // HubSpot-style inclusion + exclusion criteria.
-    const enrolment = recipe.trigger?.enrolment || null;
-    if (enrolment) {
-      const targetRecord = payload.record || payload;
-      const decision = evaluateEnrolment(enrolment, { record: targetRecord, before: payload.before || null, stages });
-      if (!decision.matched) {
-        if (decision.excluded) excluded += 1;
-        continue;
+      const enr = trig?.enrolment || null;
+      if (enr) {
+        const targetRecord = payload.record || payload;
+        const decision = evaluateEnrolment(enr, { record: targetRecord, before: payload.before || null, stages });
+        if (!decision.matched) {
+          if (decision.excluded) sawExcluded = true;
+          continue;
+        }
       }
+      matchedTrigger = trig;
+      break;
     }
+    if (!matchedTrigger) {
+      if (sawExcluded) excluded += 1;
+      continue;
+    }
+    const enrolment = matchedTrigger?.enrolment || null;
 
     // Saved before this was checked: it stays still until an approval step is added.
     if (sendsWithoutAsking(recipe)) continue;
