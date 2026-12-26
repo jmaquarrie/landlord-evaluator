@@ -2,6 +2,7 @@
 // people never need is under More options, so nothing the engine can do is lost.
 import { useMemo, useState } from 'react';
 import { Button, Heading, IconButton, Input, Modal, Notice, Select, TextButton, TextInput, Toggle, Chip, cx } from '../../../components/ui.jsx';
+import { MAX_RETRIES, retriesOf } from '../../../lib/callRetries.js';
 import { dealStages } from '../../../lib/defaults.js';
 import { describeDetail, detailGroups, plainCheck, stepName } from '../../../lib/recipeDetails.js';
 import { chosenPerson, peopleChoices, sendsTo, withPerson } from '../../../lib/recipePeople.js';
@@ -275,6 +276,11 @@ export default function StepEditor({ step, allSteps, inputsList = [], recordType
               <DetailField label="What should the AI say and find out?" rows={6} value={answer} onChange={(v) => setCfg('brief', v)} placeholder="Ask if they can come and look at the roof this week, and what it would cost."
                 info="It always says it is an AI. What was said is saved for you. Only add details you are happy for them to hear." />
               <RefineBrief value={answer} onChange={(v) => setCfg('brief', v)} />
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Select label="If nobody answers" value={String(retriesOf(cfg))} onChange={(v) => setCfg('retries', Number(v))}
+                  options={[{ value: '0', label: 'Don’t ring again' }, ...Array.from({ length: MAX_RETRIES }, (_, i) => ({ value: String(i + 1), label: `Ring up to ${i + 1} more time${i ? 's' : ''}` }))]} />
+                {retriesOf(cfg) > 0 && <TextInput label="Hours between tries" type="number" min="1" max="168" placeholder="As in Settings" value={cfg.retryHours ?? ''} onChange={(v) => setCfg('retryHours', v === '' ? undefined : Number(v))} />}
+              </div>
             </>
           )}
 

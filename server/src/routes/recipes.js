@@ -1258,6 +1258,7 @@ export default async function recipeRoutes(
       ...body,
       ...(body.callHours ? { callHours: { ...(current.callHours || {}), ...body.callHours } } : {}),
     };
+    if (body.callRetryHours !== undefined && !(Number(body.callRetryHours) >= 1 && Number(body.callRetryHours) <= 168)) throw badRequest('Choose a gap between tries of 1 to 168 hours.');
     if (body.callAnyTime !== undefined) {
       next.callAnyTime = Boolean(body.callAnyTime);
     }

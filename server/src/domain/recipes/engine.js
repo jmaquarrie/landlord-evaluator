@@ -25,6 +25,7 @@ import { addTask, changeRecord, saveFiles, startAnother } from './recordSteps.js
 import { resultFound, resultWanted } from './results.js';
 import { evaluateEnrolment, isStageProgression } from '../../../../src/lib/recipeEnrolment.js';
 import { isResultWait } from '../../../../src/lib/recipeStarts.js';
+import { UNANSWERED, retriesOf, retryHours } from '../../../../src/lib/callRetries.js';
 import { MAX_PASSES } from '../../../../src/lib/recipeLimits.js';
 import { FINISHED, branchResults, branchesReady, listBranches, openBranches, rootId, startBranches, stopBranches } from './branches.js';
 import { approvalFor, asksEachTime, emailFingerprint, mayUseSaved } from './emailApprovals.js';
@@ -1290,6 +1291,26 @@ async function completeWaitingEventStep(db, sr, given, { now }) {
   await enqueueStep(db, run, nextStep, { now });
 }
 
+/** Nobody answered and the step may ring again: puts it back for later. Returns true when it did. */
+async function ringAgain(db, run, sr, status, { now }) {
+  if (!UNANSWERED.includes(status)) return false;
+  const step = ((await getRunVersionSnapshot(db, run)).steps || []).find((s) => s.id === sr.step_id);
+  if (canonicalStepType(step?.type) !== 'call.place' || !retriesOf(step.config)) return false;
+  const made = (await db.query("SELECT count(*)::int AS n FROM call_records WHERE step_run_id = $1 AND direction = 'outbound'", [sr.id])).rows[0].n;
+  if (made > retriesOf(step.config)) return false;
+  const wakeAt = new Date(now.getTime() + retryHours(step.config, await setting(db, 'recipe_limits')) * 3600000).toISOString();
+  const why = `${{ busy: 'The line was busy', voicemail: 'It went to voicemail' }[status] || 'No answer'}. Ringing again, try ${made + 1} of ${retriesOf(step.config) + 1}.`;
+  // A new key, or the call service would hand back the call that nobody answered.
+  const { rows } = await db.query(
+    `UPDATE recipe_step_runs SET status = 'pending', waiting_for = NULL, wake_at = $2, error = $3, defer_reason = 'call_retry', run_now_at = NULL, lease_until = NULL,
+       idempotency_key = $4, updated_at = $5 WHERE id = $1 AND status = 'waiting' RETURNING id`,
+    [sr.id, wakeAt, why, `${sr.idempotency_key || sr.id}:try-${made + 1}`, now.toISOString()]);
+  if (!rows.length) return false;
+  await keepAlive(db, run, wakeAt);
+  await writeRecipeAudit(db, { runId: run.id, stepRunId: sr.id, actor: 'engine', type: 'call.retry_scheduled', detail: { stepId: sr.step_id, status, attempt: made + 1, retryAt: wakeAt } });
+  return true;
+}
+
 export async function handleCallStepWake(db, callRecord, { providers = null, now = new Date(), baseUrl = '' } = {}) {
   if (!callRecord?.step_run_id && !callRecord?.provider_call_id) return null;
   const sr = callRecord.step_run_id
@@ -1303,6 +1324,7 @@ export async function handleCallStepWake(db, callRecord, { providers = null, now
 
   const run = (await db.query('SELECT * FROM recipe_runs WHERE id = $1', [sr.run_id])).rows[0];
   if (!run || !['running','waiting'].includes(run.status)) return null;
+  if (await ringAgain(db, run, sr, callRecord.status, { now })) return { retrying: true, runId: run.id };
 
   const output = {
     callId: callRecord.id,
@@ -2087,6 +2109,13 @@ async function executeStep(db, run, sr, step, { providers, now, baseUrl, steps =
         if (gate.code === 'outside_call_hours' && gate.deferUntil) {
           return { status: 'deferred', wakeAt: gate.deferUntil, error: gate.reason, reason: 'call_hours' };
         }
+        // On a second try, a limit on calls is no reason to fail: a daily one is waited out, and the run's own ends the tries.
+        const last = (await db.query("SELECT * FROM call_records WHERE step_run_id = $1 AND direction = 'outbound' AND status = ANY($2) ORDER BY started_at DESC LIMIT 1", [sr.id, UNANSWERED])).rows[0];
+        if (last && ['contact_daily_limit', 'daily_call_limit'].includes(gate.code)) {
+          const p = londonParts(now);
+          return { status: 'deferred', wakeAt: londonLocalToUtcDate(p.year, p.month, p.day + 1, 0, 5).toISOString(), error: `${gate.reason} Ringing again tomorrow.`, reason: 'call_retry' };
+        }
+        if (last && gate.code === 'max_calls_per_run') return { status: 'succeeded', output: { callId: last.id, providerCallId: last.provider_call_id, status: last.status, summary: last.summary } };
         throw new SafetyBlockError(gate.code, gate.reason);
       }
 
@@ -3212,7 +3241,7 @@ export async function tickScheduler(
         // A run must not expire while its call waits for the hours to open.
         await db.query(`UPDATE recipe_runs SET status = 'waiting', updated_at = $2,
             expires_at = CASE WHEN $3::boolean AND expires_at <= $4::timestamptz THEN $4::timestamptz + interval '1 day' ELSE expires_at END
-          WHERE id = $1 AND status IN ('running','waiting')`, [run.id, nowIso, outcome.reason === 'call_hours', outcome.wakeAt]);
+          WHERE id = $1 AND status IN ('running','waiting')`, [run.id, nowIso, ['call_hours', 'call_retry'].includes(outcome.reason), outcome.wakeAt]);
         continue;
       }
 
