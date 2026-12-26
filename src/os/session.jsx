@@ -77,7 +77,7 @@ export function SessionProvider({ children }) {
 
   const [propertyId, selectProperty] = useState(null);
   const portfolio = useLoad(() => state.status === 'ready'
-    ? api.get('/api/properties', { sort: 'name', limit: 5000 })
+    ? api.get('/api/properties', { sort: 'name', limit: 5000, fields: 'summary' })
     : Promise.resolve([]), JSON.stringify([state.status, state.me?.user?.id, server.url]));
   useEffect(() => {
     window.addEventListener('nectar:properties', portfolio.reload);

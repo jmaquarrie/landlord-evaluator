@@ -170,14 +170,12 @@ export async function dismissNotifications(db, itemKeys, { access, user = null }
   if (!list.length) throw badRequest('Provide item_key or item_keys to dismiss');
   const unique = [...new Set(list)].slice(0, 200);
   const uKey = userKeyOf(access, user);
-  for (const key of unique) {
-    await db.query(
-      `INSERT INTO notification_dismissals (user_key, item_key)
-       VALUES ($1, $2)
-       ON CONFLICT (user_key, item_key) DO NOTHING`,
-      [uKey, key],
-    );
-  }
+  await db.query(
+    `INSERT INTO notification_dismissals (user_key, item_key)
+     SELECT $1, unnest($2::text[])
+     ON CONFLICT (user_key, item_key) DO NOTHING`,
+    [uKey, unique],
+  );
   await audit(db, {
     actor: access?.actor || 'owner',
     action: 'dismiss',

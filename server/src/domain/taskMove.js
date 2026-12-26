@@ -51,10 +51,20 @@ export async function moveTask(db, id, projectId, { access }) {
     );
     changed.push({ before: t, after, parent });
   }
-  for (const c of changed) {
-    if (c.parent && c.after.parent_id !== c.parent) {
-      c.after = (await db.query('UPDATE tasks SET parent_id = $2 WHERE id = $1 RETURNING *', [c.after.id, c.parent])).rows[0];
+  const toReparent = changed.filter((c) => c.parent && c.after.parent_id !== c.parent);
+  if (toReparent.length) {
+    const { rows: updatedRows } = await db.query(
+      `UPDATE tasks t SET parent_id = v.parent_id
+       FROM unnest($1::text[], $2::text[]) AS v(id, parent_id)
+       WHERE t.id = v.id RETURNING t.*`,
+      [toReparent.map((c) => c.after.id), toReparent.map((c) => c.parent)],
+    );
+    const byId = new Map(updatedRows.map((row) => [row.id, row]));
+    for (const c of toReparent) {
+      if (byId.has(c.after.id)) c.after = byId.get(c.after.id);
     }
+  }
+  for (const c of changed) {
     await audit(db, { actor: access.actor, action: 'update', recordType: 'tasks', recordId: c.after.id, before: c.before, after: c.after });
   }
   const moved = changed.find((c) => c.after.id === id).after;

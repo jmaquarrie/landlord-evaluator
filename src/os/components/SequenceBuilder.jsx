@@ -38,7 +38,7 @@ export default function SequenceBuilder({record, recordType, recipe, oneShot = f
   const [source,setSource] = useState(recipe?.trigger?.source || '');
   const [daysBefore,setDaysBefore] = useState(Math.abs(recipe?.trigger?.offsetDays ?? 0));
   const [contactId,setContactId] = useState(recipe?.trigger?.contactId || '');
-  const contacts = useLoad(()=>source ? api.get('/api/contacts',{limit:2000,sort:'name'}) : Promise.resolve([]),source);
+  const contacts = useLoad(()=>source ? api.get('/api/contacts',{limit:2000,sort:'name',fields:'summary'}) : Promise.resolve([]),source);
   const needsContact = ['loan','insurance'].includes(source);
   const recordKeys = source ? ['record_address','record_due','record_item'] : [...Object.keys(sequenceFields(record)).sort(),...(record?.id ? ['record_last_call'] : [])];
   const fields = ['name','email','phone',...recordKeys];

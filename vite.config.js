@@ -25,7 +25,7 @@ function precompress() {
     },
     async closeBundle() {
       const names = (await readdir(outDir, { recursive: true }))
-        .filter((name) => /\.(js|css|html|svg|json|webmanifest|txt|map)$/.test(name));
+        .filter((name) => /\.(js|css|html|svg|json|webmanifest|txt)$/.test(name));
       const concurrency = Math.max(2, Math.min(8, os.availableParallelism?.() || 4));
       let next = 0;
       const worker = async () => {

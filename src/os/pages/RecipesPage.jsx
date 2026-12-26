@@ -4,8 +4,6 @@ import {ActivityButton} from '../components/Activity.jsx';
 import { hashQuery, useNewLink } from '../../router.js';
 import SendFrom from '../components/SendFrom.jsx';
 import EnrolRecords from '../components/EnrolRecords.jsx';
-import { EventEnrolmentEditor } from '../components/EventEnrolmentEditor.jsx';
-import RecipeHistoryPanel from '../components/RecipeHistoryPanel.jsx';
 import { RowTick, TickedBar, useTicked } from '../components/SelectRows.jsx';
 import SequenceBuilder, { TimelineStep } from '../components/SequenceBuilder.jsx';
 import { registerDates, isSequence, sequenceFields, sequenceProblem } from '../../lib/sequence.js';
@@ -19,7 +17,7 @@ import { CHANGEABLE, RECORD_RELATIONS, eventType, isResultWait, RECIPE_EVENT_TYP
 import { recordOptionLabel } from '../../lib/recordLabel.js';
 import { cloneRecipe } from '../duplicateRecipe.js';
 import { RefineBrief, SafetySummary, ScoreRing } from '../components/RecipeGuards.jsx';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Card, EmptyState, Info, Modal, Notice, Segmented, Select, Tag, TextArea, TextInput, Toggle, cx, Chip, IconButton, TextButton, BackLink, Heading, tabClass, Input, Glyph, Caret } from '../../components/ui.jsx';
 import { navigate } from '../../router.js';
 import { useKept } from '../../lib/remembered.js';
@@ -27,6 +25,9 @@ import { api, useLoad } from '../api.js';
 import { confirmDialog, promptDialog } from '../ConfirmDialog.jsx';
 import { ErrorNotice, Loading, PageHeader, RequireServer, Table, ActionsMenu } from '../components.jsx';
 import { useSession } from '../session.jsx';
+
+const EventEnrolmentEditor = lazy(() => import('../components/EventEnrolmentEditor.jsx').then((m) => ({ default: m.EventEnrolmentEditor })));
+const RecipeHistoryPanel = lazy(() => import('../components/RecipeHistoryPanel.jsx'));
 
 const LONDON_TZ = 'Europe/London';
 const RUN_FINISHED = ['completed', 'failed', 'cancelled', 'expired'];
@@ -2320,11 +2321,13 @@ function RecipeSettingsModal({ recipe, onChange, onClose }) {
             )}
           </div>
           {trigger.kind === 'event' && (
-            <EventEnrolmentEditor
-              trigger={trigger}
-              recipeId={recipe.id || null}
-              onChange={(nextTrigger) => update((r) => ({ ...r, trigger: nextTrigger }))}
-            />
+            <Suspense fallback={<Loading />}>
+              <EventEnrolmentEditor
+                trigger={trigger}
+                recipeId={recipe.id || null}
+                onChange={(nextTrigger) => update((r) => ({ ...r, trigger: nextTrigger }))}
+              />
+            </Suspense>
           )}
         </div>
 
@@ -2986,12 +2989,14 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
       </div>
 
       {viewTab !== 'steps' ? (
-        <RecipeHistoryPanel
-          recipeId={recipe.id}
-          mode={viewTab}
-          onOpenRun={onOpenRun}
-          onCountsChange={setHistoryCounts}
-        />
+        <Suspense fallback={<Loading />}>
+          <RecipeHistoryPanel
+            recipeId={recipe.id}
+            mode={viewTab}
+            onOpenRun={onOpenRun}
+            onCountsChange={setHistoryCounts}
+          />
+        </Suspense>
       ) : (
       <>
       {recipe.is_one_shot && <Card title="One shot" info="Pick one record. Test it as often as you like, then run it. Afterwards you can add steps at the bottom and press Continue, or run it all again.">

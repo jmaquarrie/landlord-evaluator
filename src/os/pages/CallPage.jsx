@@ -100,8 +100,8 @@ function OneShotCallScreen() {
 
   const data = useLoad(async () => {
     const [contacts, properties, runs, calls, killSwitch] = await Promise.all([
-      api.get('/api/contacts', { limit: 5000, sort: 'name' }).catch(() => []),
-      api.get('/api/properties', { limit: 5000, sort: 'name' }).catch(() => []),
+      api.get('/api/contacts', { limit: 5000, sort: 'name', fields: 'summary' }).catch(() => []),
+      api.get('/api/properties', { limit: 5000, sort: 'name', fields: 'summary' }).catch(() => []),
       api.get('/api/runs', { one_shot: 'true', limit: 30 }).catch(() => []),
       api.get('/api/calls', { direction: 'outbound', limit: 30 }).catch(() => []),
       api.get('/api/settings/kill-switch').catch(() => ({ enabled: false })),

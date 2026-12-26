@@ -127,7 +127,7 @@ const n = (v) => (v === '' || v == null ? 0 : Number(v));
 export function InvoiceModal({ entityId, propertyId, propertyName, onClose, onSaved }) {
   const [to, setTo] = useState('freeagent');
   const faContacts = useLoad(() => api.get('/api/freeagent/contacts', { entity_id: entityId }), `fac:${entityId}`);
-  const contacts = useLoad(() => api.get('/api/contacts', { sort: 'name', limit: 1000 }), 'contacts-all');
+  const contacts = useLoad(() => api.get('/api/contacts', { sort: 'name', limit: 1000, fields: 'summary' }), 'contacts-all');
   const [form, setForm] = useState({ freeagent_contact: '', contact_id: '', dated_on: todayIso(), payment_terms_in_days: '30', reference: '', comments: '' });
   const [lines, setLines] = useState([{ ...blankLine(), description: propertyName ? `${propertyName}: ` : '' }]);
   const [error, setError] = useState(null);

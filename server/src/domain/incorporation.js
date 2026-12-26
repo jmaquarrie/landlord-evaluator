@@ -27,21 +27,44 @@ export async function incorporationCheck(db, { on = today(), nw = null } = {}) {
   const worth = nw || await netWorth(db, { at: on });
   const out = [];
 
-  for (const e of worth.entities.filter((x) => PERSONAL.has(x.kind))) {
+  const personalEntities = worth.entities.filter((x) => PERSONAL.has(x.kind));
+  const propIds = [...new Set(personalEntities.flatMap((e) => e.properties.map((p) => p.property_id)))];
+  const [propsRows, tenanciesRows, loansRows, insuranceRows] = propIds.length
+    ? await Promise.all([
+      db.query('SELECT * FROM properties WHERE id = ANY($1)', [propIds]).then((r) => r.rows),
+      db.query("SELECT * FROM tenancies WHERE property_id = ANY($1) AND status <> 'ended'", [propIds]).then((r) => r.rows),
+      db.query('SELECT * FROM loans WHERE property_id = ANY($1)', [propIds]).then((r) => r.rows),
+      db.query('SELECT property_id, COALESCE(SUM(premium), 0)::float8 AS total FROM insurance_policies WHERE property_id = ANY($1) GROUP BY property_id', [propIds]).then((r) => r.rows),
+    ])
+    : [[], [], [], []];
+  const propsById = new Map(propsRows.map((x) => [x.id, x]));
+  const tenanciesByProp = new Map();
+  for (const t of tenanciesRows) {
+    if (!tenanciesByProp.has(t.property_id)) tenanciesByProp.set(t.property_id, []);
+    tenanciesByProp.get(t.property_id).push(t);
+  }
+  const loansByProp = new Map();
+  for (const l of loansRows) {
+    if (!loansByProp.has(l.property_id)) loansByProp.set(l.property_id, []);
+    loansByProp.get(l.property_id).push(l);
+  }
+  const insuranceByProp = new Map(insuranceRows.map((x) => [x.property_id, Number(x.total) || 0]));
+
+  for (const e of personalEntities) {
     const owners = (e.owners.length ? e.owners : [{ person_id: null, share: 1 }]).map((o) => ({
       share: o.share, name: people.get(o.person_id)?.name || 'Owner', otherIncome: Number(people.get(o.person_id)?.other_income) || 0,
     }));
     for (const p of e.properties) {
-      const prop = (await db.query('SELECT * FROM properties WHERE id = $1', [p.property_id])).rows[0];
-      const tenancies = (await db.query("SELECT * FROM tenancies WHERE property_id = $1 AND status <> 'ended'", [p.property_id])).rows;
+      const prop = propsById.get(p.property_id);
+      const tenancies = tenanciesByProp.get(p.property_id) || [];
       const rent = liveOn(tenancies, on).reduce((t, x) => t + (monthlyRent(x) || 0), 0) * 12;
       const missing = [];
       if (p.value == null) missing.push('a value');
       if (!rent) missing.push('the rent');
       if (missing.length) { out.push({ property_id: p.property_id, name: p.name, entity: e.name, missing }); continue; }
 
-      const loans = (await db.query('SELECT * FROM loans WHERE property_id = $1', [p.property_id])).rows;
-      const insurance = (await db.query('SELECT premium FROM insurance_policies WHERE property_id = $1', [p.property_id])).rows.reduce((t, i) => t + (Number(i.premium) || 0), 0);
+      const loans = loansByProp.get(p.property_id) || [];
+      const insurance = insuranceByProp.get(p.property_id) || 0;
       const debt = p.debt || 0;
       const rate = debt ? loans.reduce((t, l) => t + (Number(l.balance) || 0) * (Number(l.revert_rate ?? l.rate) || 0), 0) / debt / 100 : 0;
       const costs = (await runningCosts(db, prop, { on, settings, yearRent: rent, insurance })).total;
