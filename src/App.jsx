@@ -11,12 +11,14 @@ import ObjectActions from './os/components/ObjectActions.jsx';
 import { api, openFile, useLoad } from './os/api.js';
 import { StoreProvider, useStore } from './state/store.jsx';
 import { useRoute } from './router.js';
-import { Button, Modal, Tag, TextInput, cx, IconButton, TextButton, Heading, Glyph, tabClass, useTabInView, Input } from './components/ui.jsx';
+import { Button, Modal, Segmented, Tag, TextInput, cx, IconButton, TextButton, Heading, Glyph, tabClass, useTabInView, Input } from './components/ui.jsx';
 import { ConfirmProvider } from './os/ConfirmDialog.jsx';
 import { SessionProvider, useSession } from './os/session.jsx';
 import { useVersion } from './os/useVersion.js';
 import { useLiveEvents } from './os/liveEvents.js';
 import AppStatusBar from './os/components/AppStatusBar.jsx';
+import { WalkthroughProvider, useWalkthrough } from './os/components/Walkthrough.jsx';
+import { WALKTHROUGH_GROUPS, availableWalkthroughs, walkthroughForSection } from './lib/walkthroughs.js';
 import { logEvent } from './os/appLog.js';
 import { AccountMenu } from './os/Account.jsx';
 import { ActionsMenu, SectionBarContext, SignInLink } from './os/components.jsx';
@@ -358,7 +360,7 @@ function SidebarWorkspaceCard({ onNavigate, top }) {
   };
 
   return (
-    <div ref={boxRef} className={cx('relative', !top && 'px-1')}>
+    <div ref={boxRef} data-tour={top ? 'workspace-mobile' : 'workspace'} className={cx('relative', !top && 'px-1')}>
       {top ? (
         <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} title={label}
           aria-label={`Showing ${label}. Change household, owner or property`}
@@ -1423,14 +1425,16 @@ function QuickCreateMenu() {
     (item) => !item.ownerOnly || session.status !== 'ready' || session.isOwner,
   );
   return (
-    <ObjectActions label="New">
-      {items.map((item) => (
-        <a key={item.id} href={item.href}>
-          <span className="shrink-0 text-muted">{item.icon}</span>
-          <span>{item.label}</span>
-        </a>
-      ))}
-    </ObjectActions>
+    <div data-tour="quick-create">
+      <ObjectActions label="New">
+        {items.map((item) => (
+          <a key={item.id} href={item.href}>
+            <span className="shrink-0 text-muted">{item.icon}</span>
+            <span>{item.label}</span>
+          </a>
+        ))}
+      </ObjectActions>
+    </div>
   );
 }
 
@@ -1450,39 +1454,132 @@ const SHORTCUT_CHORDS = [
   { key: 's', id: 'settings', path: '/settings', label: 'Settings' },
 ];
 
-function ShortcutsModal({ open, onClose }) {
+function ShortcutsModal({ open, onClose, section = '' }) {
+  const session = useSession();
+  const walkthrough = useWalkthrough();
+  const [tab, setTab] = useState('walkthroughs');
+  const isOwner = session.status !== 'ready' || session.isOwner;
+  const tours = availableWalkthroughs({ isOwner });
+  const currentTour = walkthroughForSection(section, { isOwner });
+  const progress = walkthrough?.progress || {};
+  const hasProgress = Object.keys(progress).length > 0;
+
+  const launch = (id) => {
+    onClose();
+    walkthrough?.startTour(id);
+  };
+
+  const footer = (
+    <div className="flex w-full flex-nowrap items-center justify-between gap-2">
+      <div>
+        {tab === 'walkthroughs' && hasProgress && (
+          <TextButton tone="muted" onClick={() => walkthrough?.resetProgress()}>
+            Reset progress
+          </TextButton>
+        )}
+      </div>
+      <Button onClick={onClose}>Close</Button>
+    </div>
+  );
+
   return (
-    <Modal open={open} title="Keyboard shortcuts" onClose={onClose} footer={<Button onClick={onClose}>Close</Button>}>
+    <Modal open={open} wide title="Help & walkthroughs" onClose={onClose} footer={footer}>
       <div className="space-y-4 text-left text-xs">
-        <div>
-          <Heading size="label" className="mb-1.5">Global</Heading>
-          <div className="divide-y divide-line rounded-xl border border-line bg-paper/40">
-            {[
-              { keys: '⌘K / Ctrl+K', label: 'Command palette & quick actions' },
-              { keys: '?', label: 'Show / hide keyboard shortcuts' },
-              { keys: 'Esc', label: 'Close modal, drawer, or search' },
-            ].map((row) => (
-              <div key={row.keys} className="flex items-center justify-between gap-2 px-3 py-2">
-                <span className="text-ink">{row.label}</span>
-                <kbd className="rounded-md border border-line bg-surface px-1.5 py-0.5 font-mono text-2xs font-medium text-ink shadow-sm">{row.keys}</kbd>
+        <Segmented
+          size="sm"
+          label="Help section"
+          value={tab}
+          onChange={setTab}
+          options={[
+            { value: 'walkthroughs', label: 'Walkthroughs' },
+            { value: 'shortcuts', label: 'Shortcuts' },
+          ]}
+        />
+
+        {tab === 'walkthroughs' ? (
+          <div className="space-y-4">
+            {currentTour && (
+              <div className="panel-inset flex flex-nowrap items-center justify-between gap-3 border-brand/25 bg-brand-soft/60 px-3 py-2.5">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <Tag tone="accent">This page</Tag>
+                    <span className="font-semibold text-ink">{currentTour.title}</span>
+                    <span className="text-2xs tabular-nums text-muted">{currentTour.steps.length} steps</span>
+                  </div>
+                  <p className="mt-0.5 truncate text-xs text-muted">{currentTour.summary}</p>
+                </div>
+                <Button size="sm" variant="primary" onClick={() => launch(currentTour.id)}>
+                  {progress[currentTour.id]?.status === 'done' ? 'Replay' : 'Start tutorial'}
+                </Button>
               </div>
-            ))}
+            )}
+
+            <div className="space-y-3">
+              {WALKTHROUGH_GROUPS.map((group) => {
+                const items = tours.filter((t) => t.group === group);
+                if (!items.length) return null;
+                return (
+                  <div key={group}>
+                    <Heading size="label" className="mb-1.5">{group}</Heading>
+                    <div className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-paper/40">
+                      {items.map((t) => {
+                        const state = progress[t.id]?.status;
+                        return (
+                          <div key={t.id} className="flex flex-nowrap items-center justify-between gap-2.5 px-3 py-2">
+                            <div className="min-w-0 flex-1">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="font-semibold text-ink">{t.title}</span>
+                                <span className="text-2xs tabular-nums text-muted">{t.steps.length} {t.steps.length === 1 ? 'step' : 'steps'}</span>
+                                {state === 'done' && <Tag tone="success">Done</Tag>}
+                                {state === 'skipped' && <Tag>Skipped</Tag>}
+                              </div>
+                              <p className="truncate text-2xs text-muted">{t.summary}</p>
+                            </div>
+                            <Button size="sm" variant={state ? 'secondary' : 'primary'} onClick={() => launch(t.id)}>
+                              {state === 'done' ? 'Replay' : 'Start'}
+                            </Button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
           </div>
-        </div>
-        <div>
-          <Heading size="label" className="mb-1.5">Go to (press g, then key)</Heading>
-          <div className="grid gap-1.5 sm:grid-cols-2">
-            {SHORTCUT_CHORDS.map((c) => (
-              <div key={c.key} className="panel-inset flex items-center justify-between gap-2 px-2.5 py-1.5">
-                <span className="text-ink">{c.label}</span>
-                <span className="inline-flex items-center gap-1">
-                  <kbd className="rounded-md border border-line bg-paper px-1.5 py-0.5 font-mono text-2xs text-muted">g</kbd>
-                  <kbd className="rounded-md border border-line bg-paper px-1.5 py-0.5 font-mono text-2xs font-semibold text-ink">{c.key}</kbd>
-                </span>
+        ) : (
+          <div className="space-y-4">
+            <div>
+              <Heading size="label" className="mb-1.5">Global</Heading>
+              <div className="divide-y divide-line rounded-xl border border-line bg-paper/40">
+                {[
+                  { keys: '⌘K / Ctrl+K', label: 'Command palette & quick actions' },
+                  { keys: '?', label: 'Open help, walkthroughs & shortcuts' },
+                  { keys: 'Esc', label: 'Close modal, drawer, or skip walkthrough' },
+                ].map((row) => (
+                  <div key={row.keys} className="flex items-center justify-between gap-2 px-3 py-2">
+                    <span className="text-ink">{row.label}</span>
+                    <kbd className="rounded-md border border-line bg-surface px-1.5 py-0.5 font-mono text-2xs font-medium text-ink shadow-sm">{row.keys}</kbd>
+                  </div>
+                ))}
               </div>
-            ))}
+            </div>
+            <div>
+              <Heading size="label" className="mb-1.5">Go to (press g, then key)</Heading>
+              <div className="grid gap-1.5 sm:grid-cols-2">
+                {SHORTCUT_CHORDS.map((c) => (
+                  <div key={c.key} className="panel-inset flex items-center justify-between gap-2 px-2.5 py-1.5">
+                    <span className="text-ink">{c.label}</span>
+                    <span className="inline-flex items-center gap-1">
+                      <kbd className="rounded-md border border-line bg-paper px-1.5 py-0.5 font-mono text-2xs text-muted">g</kbd>
+                      <kbd className="rounded-md border border-line bg-paper px-1.5 py-0.5 font-mono text-2xs font-semibold text-ink">{c.key}</kbd>
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
           </div>
-        </div>
+        )}
       </div>
     </Modal>
   );
@@ -1508,7 +1605,7 @@ function TopBar({ section, id, onOpenShortcuts }) {
           </span>
         ))}
       </nav>
-      <div className="mx-auto flex w-full max-w-md justify-center">
+      <div data-tour="search" className="mx-auto flex w-full max-w-md justify-center">
         <SearchBox />
       </div>
       <div className="flex shrink-0 items-center gap-2 text-sm">
@@ -1516,9 +1613,10 @@ function TopBar({ section, id, onOpenShortcuts }) {
         <NotificationBellButton />
         <button
           type="button"
+          data-tour="help"
           onClick={onOpenShortcuts}
-          aria-label="Keyboard shortcuts"
-          title="Keyboard shortcuts (?)"
+          aria-label="Help, walkthroughs & shortcuts"
+          title="Help, walkthroughs & shortcuts (?)"
           className="flex h-8 w-8 items-center justify-center rounded-lg border border-line bg-surface text-xs font-bold text-muted shadow-card transition hover:border-brand/40 hover:bg-paper hover:text-ink"
         >
           ?
@@ -1529,7 +1627,7 @@ function TopBar({ section, id, onOpenShortcuts }) {
   );
 }
 
-function MobileMenu({active: here, close}) {
+function MobileMenu({active: here, close, onOpenHelp}) {
   const active = menuPage(here);
   const session = useSession();
   const start = useRef(null);
@@ -1563,6 +1661,17 @@ function MobileMenu({active: here, close}) {
       <div className="flex shrink-0 items-center justify-between gap-2 px-1 pb-2">
         <Heading as="h2" size="title">All pages</Heading>
         <div className="flex items-center gap-1">
+          {onOpenHelp && (
+            <button
+              type="button"
+              onClick={() => { close(); onOpenHelp(); }}
+              aria-label="Help & walkthroughs"
+              title="Help & walkthroughs"
+              className="flex h-9 w-9 items-center justify-center rounded-lg border border-line bg-paper text-ink hover:border-brand/40"
+            >
+              {icon(<><circle cx="12" cy="12" r="9" /><path d="M9.5 9.5a2.5 2.5 0 0 1 5 .5c0 1.5-2.5 2-2.5 3.5M12 17h.01" /></>)}
+            </button>
+          )}
           <button
             type="button"
             onClick={swapMode}
@@ -1646,7 +1755,7 @@ function MobileBottomNav({ active, onOpenMore }) {
       onTouchEnd={e=>{if(touch.current!=null && touch.current-e.changedTouches[0].clientY>30) onOpenMore();}}
       className="mobile-bottom-nav z-30 border-t border-line bg-surface/95 backdrop-blur-md shadow-[0_-4px_16px_-6px_rgba(15,26,22,0.12)] lg:hidden pb-safe no-print"
     >
-      <button type="button" aria-label="Open all pages" onClick={onOpenMore} className="flex w-full items-center justify-center pt-1.5 pb-0.5">
+      <button type="button" data-tour="mobile-more" aria-label="Open all pages" onClick={onOpenMore} className="flex w-full items-center justify-center pt-1.5 pb-0.5">
         <span className="h-1 w-10 rounded-full bg-ink/25"/>
       </button>
       <div className="flex items-stretch px-1">
@@ -1685,7 +1794,7 @@ function SectionBar({ bar, setInfoSlot, setActionsSlot }) {
   const tabbed = bar.tabs.length > 1;
   const strip = useTabInView(bar.tabs.find((t) => t.active)?.href, window.location.hash);
   return (
-    <div className="sm:panel mb-3 sm:mb-4 space-y-2 no-print sm:flex sm:items-center sm:gap-x-3 sm:space-y-0 sm:px-3">
+    <div data-tour="section-bar" className="sm:panel mb-3 sm:mb-4 space-y-2 no-print sm:flex sm:items-center sm:gap-x-3 sm:space-y-0 sm:px-3">
       <div className="panel flex items-center gap-x-2 px-2.5 sm:contents">
       <Heading as="h1" size="title" className={cx('shrink-0 py-2', tabbed && 'hidden sm:block')}>{bar.title}</Heading>
       {tabbed && (
@@ -1715,7 +1824,7 @@ function SectionBar({ bar, setInfoSlot, setActionsSlot }) {
         </span>
       )}
       </div>
-      <div ref={setActionsSlot} className="no-scrollbar flex min-w-0 flex-nowrap items-center gap-1.5 overflow-x-auto empty:hidden sm:shrink-0 sm:justify-end sm:overflow-visible sm:py-1.5" />
+      <div ref={setActionsSlot} data-tour="section-actions" className="no-scrollbar flex min-w-0 flex-nowrap items-center gap-1.5 overflow-x-auto empty:hidden sm:shrink-0 sm:justify-end sm:overflow-visible sm:py-1.5" />
     </div>
   );
 }
@@ -1885,6 +1994,7 @@ function Shell() {
             <NotificationBellButton mobile />
             <button
               type="button"
+              data-tour="search-mobile"
               onClick={() => setSearchOpen((o) => !o)}
               aria-expanded={searchOpen}
               aria-label="Search"
@@ -1897,7 +2007,7 @@ function Shell() {
         </div>
         {searchOpen && <div className="px-3 pb-2.5"><SearchBox autoFocus onDone={() => setSearchOpen(false)} /></div>}
       </header>
-      {menuOpen && <MobileMenu active={active} close={() => setMenuOpen(false)} />}
+      {menuOpen && <MobileMenu active={active} close={() => setMenuOpen(false)} onOpenHelp={() => setShortcutsOpen(true)} />}
       <div className="lg:ml-[216px]"><TopBar section={section} id={id} onOpenShortcuts={() => setShortcutsOpen(true)} /></div>
       {session.isOwner && session.status==="ready" && <Countdowns key={session.me?.user?.id}/>}
       <main className="main-mobile-pad px-3 py-3 sm:px-5 sm:py-3.5 lg:ml-[216px] lg:px-6 lg:py-4">
@@ -1925,7 +2035,7 @@ function Shell() {
       {section !== 'chat' && <Suspense fallback={null}><ChatLauncher hideOnPhone={section === 'email' && !!id} /></Suspense>}
       <Suspense fallback={null}><FeedbackTab route={route} /></Suspense>
       <NotificationCenterPanel />
-      <ShortcutsModal open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
+      <ShortcutsModal open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} section={section} />
     </div>
   );
 }
@@ -1936,7 +2046,9 @@ export default function App() {
       <SessionProvider>
         <NotificationCenterProvider>
           <ConfirmProvider>
-            <Shell />
+            <WalkthroughProvider>
+              <Shell />
+            </WalkthroughProvider>
           </ConfirmProvider>
         </NotificationCenterProvider>
       </SessionProvider>
