@@ -25,7 +25,7 @@ import { tablesIn } from '../../../../src/lib/dataTables.js';
 import { addTask, changeRecord, saveFiles, startAnother } from './recordSteps.js';
 import { resultFound, resultWanted } from './results.js';
 import { evaluateEnrolment, isStageProgression } from '../../../../src/lib/recipeEnrolment.js';
-import { isResultWait } from '../../../../src/lib/recipeStarts.js';
+import { isResultWait, RECORD_RELATIONS } from '../../../../src/lib/recipeStarts.js';
 import { UNANSWERED, retriesOf, retryHours } from '../../../../src/lib/callRetries.js';
 import { MAX_PASSES } from '../../../../src/lib/recipeLimits.js';
 import { FINISHED, branchResults, branchesReady, listBranches, openBranches, rootId, startBranches, stopBranches } from './branches.js';
@@ -614,12 +614,28 @@ export async function startRun(
     const {rulesOf}=await import('../dataRules.js');
     metrics=(await profiles(db,resolvedRecordType,await rulesOf(db),calendarDay(now))).get(resolvedRecordId)?.metrics;
   }
+  // Hydrate any linked objects explicitly referenced by templates (e.g. {{company.name}}, {{project.name}}, {{deal.address}}, {{contact.email}}).
+  const linkedTags = {};
+  const stepsJson = JSON.stringify(recipe.steps || []);
+  const relations = RECORD_RELATIONS[resolvedRecordType] || {};
+  for (const [relType, fkCol] of Object.entries(relations)) {
+    const relKey = String(relType).replaceAll('-', '_');
+    if (relKey === 'property' && propertyRow) continue;
+    if (relKey === resolvedRecordType) continue;
+    const fkVal = hydrated?.record?.[fkCol];
+    if (!fkVal) continue;
+    if (!new RegExp(`\\{\\{\\s*${relKey}\\.`).test(stepsJson)) continue;
+    const relHydrated = await hydrateRecordContext(db, relType, fkVal).catch(() => null);
+    if (relHydrated) Object.assign(linkedTags, recordTags(relType, relHydrated));
+  }
+
   const context = {
     ...(link || {}),
     ...(metrics ? {metrics} : {}),
     ...(lastCall ? {lastCall:{summary:lastCall.summary,at:lastCall.at,actionItems:lastCall.action_items}} : {}),
     inputs: resolvedInputs,
     property: propertyRow,
+    ...linkedTags,
     ...recordTags(resolvedRecordType, hydrated),
     record: hydrated?.record || null,
     owner: { name: ownerName, email: ownerEmail },
