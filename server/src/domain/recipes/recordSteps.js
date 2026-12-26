@@ -6,7 +6,7 @@ import { FULL_ACCESS } from '../access.js';
 import { audit } from '../audit.js';
 import { badRequest } from '../errors.js';
 import { createRecord, updateRecord } from '../records.js';
-import { contactsWithoutAsking } from './askFirst.js';
+import { sendsWithoutAsking } from './askFirst.js';
 
 const ACCESS = { ...FULL_ACCESS, actor: 'recipe' };
 const MAX_CHAIN = 3;
@@ -83,7 +83,7 @@ export async function startAnother(db, { run, stepRun, cfg, now, start, find }) 
   if (!next) throw stop('The recipe to start is no longer there.');
   if (next.id === run.recipe_id) throw stop('A recipe can’t start itself.');
   if (next.is_one_shot || next.is_example || next.agent_key_id || next.enabled === false) throw stop(`“${next.name}” can’t be started. Check it is turned on and saved by you.`);
-  if (contactsWithoutAsking(next).length) throw stop(`“${next.name}” calls or texts someone without asking you first. Add an approval step to it.`);
+  if (sendsWithoutAsking(next)) throw stop(`“${next.name}” contacts someone without asking you first. Add an approval step to it.`);
   const chain = Number(run.context?.chain || 0) + 1;
   if (chain > MAX_CHAIN) throw stop('Too many recipes have started one another. Check they don’t go round in a circle.');
   if (run.dry_run) return { started: true, recipe: next.name, dryRun: true };

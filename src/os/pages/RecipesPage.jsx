@@ -2055,7 +2055,7 @@ function RecordStepFields({ type, cfg, setCfg, recordType, recipeId, earlierStep
     const field = fields.find((f) => f.key === cfg.field);
     if (!fields.length) return <Notice>Choose a record type in the recipe’s details first: {Object.keys(CHANGEABLE).join(', ')}.</Notice>;
     return (
-      <div className={cx(box, 'grid gap-3 space-y-0 sm:grid-cols-2')}>
+      <div className={'grid gap-3 rounded-lg border border-line p-3 sm:grid-cols-2'}>
         <Select label="What to change" value={cfg.field || ''} onChange={(v) => { setCfg('field', v); setCfg('value', ''); }}
           options={[{ value: '', label: 'Choose' }, ...fields.map((f) => ({ value: f.key, label: f.label }))]} />
         {field?.options
@@ -2066,7 +2066,7 @@ function RecordStepFields({ type, cfg, setCfg, recordType, recipeId, earlierStep
     );
   }
   if (type === 'file.save') return (
-    <div className={cx(box, 'grid gap-3 space-y-0 sm:grid-cols-2')}>
+    <div className={'grid gap-3 rounded-lg border border-line p-3 sm:grid-cols-2'}>
       <Select label="Files from" value={cfg.fromStep || ''} onChange={(v) => setCfg('fromStep', v)}
         options={[{ value: '', label: 'The latest reply' }, ...earlierSteps.filter((s) => canonicalType(s.type) === 'wait.event').map((s) => ({ value: s.id, label: s.name || s.id }))]} />
       <TextInput label="Tag (optional)" placeholder="e.g. quote" value={cfg.tag || ''} onChange={(v) => setCfg('tag', v)} />
@@ -2387,12 +2387,12 @@ function stepRoutesForCard(step, allSteps) {
     routes.push({
       badge: 'Route A', target:ok||undefined,
       tone: 'emerald',
-      text: `Reply received → ${ok ? stepRefLabel(ok, allSteps) : 'Next step'}`,
+      text: `${isResultWait(cfg.kind) ? 'It happens' : cfg.kind === 'call.completed' ? 'Call finished' : 'Reply received'} → ${ok ? stepRefLabel(ok, allSteps) : 'Next step'}`,
     });
     routes.push({
       badge: 'Route B', target:to||'__end__',
       tone: 'amber',
-      text: `No reply → ${to ? stepRefLabel(to, allSteps) : 'End'}`,
+      text: `${isResultWait(cfg.kind) || cfg.kind === 'call.completed' ? 'Not by the deadline' : 'No reply'} → ${to ? stepRefLabel(to, allSteps) : 'End'}`,
     });
   } else if (t === 'if' || t === 'branch') {
     const rules = Array.isArray(cfg.rules) ? cfg.rules : [];

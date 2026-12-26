@@ -140,6 +140,15 @@ describe('Recipes that start by themselves', () => {
     await db.query('DELETE FROM freeagent_connections');
   });
 
+  it('leaves a recipe still if its emails would go at once', async () => {
+    const recipe = await createRecipe(db, { name: 'Mail', trigger: { kind: 'event', event: 'statement.received' }, steps: [{ id: 'm', type: 'email.send', config: { to: 'a@example.com', subject: 'Hi', body: 'Hi' } }] });
+    process.env.MAIL_WEBHOOK_URL = 'https://mail.example.test';
+    try { await emitRecipeEvent(db, 'statement.received', {}, { dedupeKey: 's1' }); } finally { delete process.env.MAIL_WEBHOOK_URL; }
+    expect(await runsOf(recipe.id)).toHaveLength(0);
+    await emitRecipeEvent(db, 'statement.received', {}, { dedupeKey: 's2' });
+    expect(await runsOf(recipe.id)).toHaveLength(1);
+  });
+
   it('starts only for quotes from the amount chosen', async () => {
     const big = await on('quote.received', { minAmount: 250 });
     await emitRecipeEvent(db, 'quote.received', { recordType: 'property', recordId: 'home-1', propertyId: 'home-1', amount: 200 }, { dedupeKey: 'q1' });

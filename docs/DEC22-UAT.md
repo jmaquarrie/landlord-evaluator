@@ -161,3 +161,12 @@ F-389 and F-390 are under Calls, above.
 - [ ] **Costs with no property** Finance › Overview › Which property are these for? Change any wrong suggestion, then press Save. The property's Money page shows them.
 - [ ] **Backups** Run `scripts/backup.sh` on the server, then open Settings › Server: the date is there.
 - [ ] **Server stops** Settings › Server › Warn me if this server stops: paste an address from a monitoring service. It should say Working. Stop the app for 20 minutes: the service should warn you.
+
+## Recipes: many records, starts, waits and record steps
+
+- [ ] **Enrol from the builder** Open a recipe › Enrol records. Tick a few, press Next, check who is ready, then Enrol. Each gets its own run.
+- [ ] **Enrol from a record** Actions › Enrol several in a recipe on a contact or property. It is ticked already; add others.
+- [ ] **Enrol from a list** Tick rows in Contacts or Portfolio › Enrol in a recipe.
+- [ ] **Start by itself** Recipe › Details, trigger and record › When something happens. Try Quote received with an amount. A recipe that calls or texts won't save without an approval step.
+- [ ] **Wait for a result** Add Wait for reply or event › A new certificate is filed, with a deadline. File a certificate: the run moves on within about a minute.
+- [ ] **Update records** Add a task, change a tenancy's end date, save a reply's files to the property and start another recipe, each as a step.

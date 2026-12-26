@@ -72,7 +72,7 @@ export default function EnrolRecords({ recipe, recordType, recordIds = [], onClo
         {checked ? <>
           <Notice tone={done && checked.started ? 'success' : 'neutral'}>
             {done ? `${count(checked.started, type)} enrolled. Each has its own run in Recipes › Runs.`
-              : `${count(checked.ready, type)} ready to enrol. Emails wait for your approval, one for each record.`}
+              : `${count(checked.ready, type)} ready to enrol.${(checked.recipe?.contacts) ? ' Messages wait for your approval, one for each record.' : ''}`}
           </Notice>
           {!done && checked.ask.map((q) => (
             <TextInput key={q.key} label={`${q.label} (for all that need it)`} type={['number', 'date', 'url', 'email'].includes(q.type) ? q.type : 'text'}

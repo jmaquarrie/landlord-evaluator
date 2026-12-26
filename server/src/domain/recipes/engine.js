@@ -16,7 +16,7 @@ import { setting } from '../settings.js';
 import {activityType,activityTypes} from '../../../../src/lib/activityTypes.js';
 import {recordCalls} from '../activity.js';
 import {getRecord} from '../records.js';
-import { contactsWithoutAsking } from './askFirst.js';
+import { sendsWithoutAsking } from './askFirst.js';
 import { addTask, changeRecord, saveFiles, startAnother } from './recordSteps.js';
 import { resultFound, resultWanted } from './results.js';
 import { isResultWait } from '../../../../src/lib/recipeStarts.js';
@@ -2528,7 +2528,7 @@ export async function emitRecipeEvent(db, eventName, payload = {}, { dedupeKey =
   for (const recipe of recipes) {
     if (!matchesEventFilter(recipe.trigger?.filter, payload)) continue;
     // Saved before this was checked: it stays still until an approval step is added.
-    if (contactsWithoutAsking(recipe).length) continue;
+    if (sendsWithoutAsking(recipe)) continue;
     const baseId = payload.recordId || payload.id || '';
     const key = dedupeKey
       ? `${recipe.id}:${dedupeKey}`

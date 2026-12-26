@@ -4,7 +4,7 @@ import { activityType } from '../../../../src/lib/activityTypes.js';
 import { recordOptionLabel } from '../../../../src/lib/recordLabel.js';
 import { sequenceProblem } from '../../../../src/lib/sequence.js';
 import { badRequest, conflict } from '../errors.js';
-import { contactsWithoutAsking } from './askFirst.js';
+import { sendsWithoutAsking } from './askFirst.js';
 import { getRecipe, recordStart, startRun } from './engine.js';
 import { writeRecipeAudit } from './safety.js';
 import { canonicalStepType, getByPath } from './validation.js';
@@ -36,7 +36,7 @@ async function enrolTarget(db, recipeId, recordType, recordIds) {
   if (recipe.is_example) throw badRequest('This is a sample with made-up contacts. Copy it to My recipes first.');
   if (recipe.enabled === false) throw badRequest('Turn this recipe on before enrolling records.');
   // One press must not become many calls. Emails stop for the owner by themselves, unless a mail address is set to send at once.
-  if (contactsWithoutAsking(recipe, { emails: Boolean(process.env.MAIL_WEBHOOK_URL) }).length) throw badRequest('This recipe contacts someone without asking you first. Add an approval step before it, then enrol records.');
+  if (sendsWithoutAsking(recipe)) throw badRequest('This recipe contacts someone without asking you first. Add an approval step before it, then enrol records.');
   const type = activityType(recordType);
   if (!type) throw badRequest('Choose what kind of record to enrol.');
   if (!Array.isArray(recordIds) || recordIds.some((id) => typeof id !== 'string' || !id)) throw badRequest('record_ids must be a list of records');
@@ -70,7 +70,8 @@ export async function checkEnrol(db, recipeId, { recordType, recordIds, inputs =
     const problem = !wants.length && sequenceProblem(recipe, start.inputs);
     records.push(wants.length || problem ? { ...row, status: 'missing', reason: problem || `Needs ${[...new Set(wants)].join(', ')}` } : { ...row, status: 'ready' });
   }
-  return { recipe: { id: recipe.id, name: recipe.name }, record_type: type, records, ask: [...ask.values()], ready: records.filter((r) => r.status === 'ready').length };
+  const contacts = recipe.steps.some((s) => ['email.send', 'sms.send', 'call.place'].includes(canonicalStepType(s.type)));
+  return { recipe: { id: recipe.id, name: recipe.name, contacts }, record_type: type, records, ask: [...ask.values()], ready: records.filter((r) => r.status === 'ready').length };
 }
 
 /** Starts a run for every record that is ready, and says what happened to each one. */
