@@ -1,6 +1,6 @@
 // Object-specific quick-action step presets for the recipe & one-shot builder.
-// Every preset maps to a real, supported backend step type (record.update, task.add,
-// log, file.save, calendar.add) with pre-filled defaults tailored to that object.
+// Every preset maps to a real, supported backend step type (record.update, record.create,
+// record.associate, task.add, log, file.save, calendar.add, webhook.send) with pre-filled defaults tailored to that object.
 // Global / contact-based / AI steps remain visible regardless of object type.
 
 export const OBJECT_LABELS = {

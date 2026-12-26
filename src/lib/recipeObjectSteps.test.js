@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { OBJECT_STEP_PRESETS, objectLabelFor, objectStepPresetsFor } from './recipeObjectSteps.js';
 import { buildTemplateVariableGroups, normalizeObjectKey, objectPropertyDefs } from './recipeTags.js';
 
-const SUPPORTED_TYPES = new Set(['record.update', 'task.add', 'log', 'file.save', 'calendar.add']);
+const SUPPORTED_TYPES = new Set(['record.update', 'record.create', 'record.associate', 'task.add', 'log', 'file.save', 'calendar.add', 'webhook.send']);
 
 describe('object-specific recipe steps', () => {
   it('maps every preset to a real supported backend step type', () => {
