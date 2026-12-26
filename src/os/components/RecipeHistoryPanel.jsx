@@ -124,6 +124,7 @@ export default function RecipeHistoryPanel({
 }) {
   const [includeDryRun, setIncludeDryRun] = useState(false);
   const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [recordType, setRecordType] = useState('');
   const [errorFilter, setErrorFilter] = useState('all');
   const [expanded, setExpanded] = useState({});
@@ -131,16 +132,21 @@ export default function RecipeHistoryPanel({
   const [actionError, setActionError] = useState(null);
   const [actionMsg, setActionMsg] = useState('');
 
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedSearch(search.trim()), 250);
+    return () => clearTimeout(t);
+  }, [search]);
+
   const load = useLoad(
     () => (recipeId
       ? api.get(`/api/recipes/${encodeURIComponent(recipeId)}/history`, {
         include_dry_run: includeDryRun ? 'true' : 'false',
         ...(recordType ? { record_type: recordType } : {}),
-        ...(search.trim() ? { q: search.trim() } : {}),
+        ...(debouncedSearch ? { q: debouncedSearch } : {}),
         limit: 150,
       })
       : Promise.resolve(null)),
-    `recipe-history:${recipeId}:${includeDryRun}:${recordType}:${search.trim()}`,
+    `recipe-history:${recipeId}:${includeDryRun}:${recordType}:${debouncedSearch}`,
   );
 
   const data = load.data;

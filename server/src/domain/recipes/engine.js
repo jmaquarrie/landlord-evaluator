@@ -12,14 +12,13 @@ import { badRequest, conflict, HttpError, notFound } from '../errors.js';
 import { resolveAiForFunction } from '../hermes.js';
 import { newId } from '../ids.js';
 import { certificateCounts } from '../certificates.js';
-import { setting } from '../settings.js';
+import { loadDealStages, setting } from '../settings.js';
 import {activityType,activityTypes} from '../../../../src/lib/activityTypes.js';
 import {recordCalls} from '../activity.js';
 import {getRecord} from '../records.js';
 import { sendsWithoutAsking } from './askFirst.js';
 import { addTask, changeRecord, saveFiles, startAnother } from './recordSteps.js';
 import { resultFound, resultWanted } from './results.js';
-import { dealStages } from '../../../../src/lib/defaults.js';
 import { evaluateEnrolment, isStageProgression } from '../../../../src/lib/recipeEnrolment.js';
 import { isResultWait } from '../../../../src/lib/recipeStarts.js';
 import { processCallEvent, queueCall } from './calls.js';
@@ -2522,8 +2521,6 @@ export function matchesEventFilter(filter, payload = {}, { stages = null } = {})
 /** Fire-and-forget safe emitter for event-driven recipe triggers. */
 export async function emitRecipeEvent(db, eventName, payload = {}, { dedupeKey = null, now = new Date() } = {}) {
   if (!eventName) return { triggered: 0, runIds: [], excluded: 0, skippedRunning: 0 };
-  const ks = await setting(db, 'recipe_kill_switch');
-  if (ks?.enabled === true) return { triggered: 0, runIds: [], excluded: 0, skippedRunning: 0, skipped: 'kill_switch' };
 
   const { rows: recipes } = await db.query(
     `SELECT * FROM recipes WHERE enabled = true AND NOT is_example AND trigger->>'kind' = 'event' AND trigger->>'event' = $1`,
@@ -2531,13 +2528,15 @@ export async function emitRecipeEvent(db, eventName, payload = {}, { dedupeKey =
   );
   if (!recipes.length) return { triggered: 0, runIds: [], excluded: 0, skippedRunning: 0 };
 
+  const ks = await setting(db, 'recipe_kill_switch');
+  if (ks?.enabled === true) return { triggered: 0, runIds: [], excluded: 0, skippedRunning: 0, skipped: 'kill_switch' };
+
   // Resolve pipeline stages once when any matching recipe inspects deal stage progression.
   let stages = null;
   const needsStages = eventName === 'deal.stage_progressed'
     || recipes.some((r) => r.trigger?.filter?.progressedOnly || r.trigger?.enrolment?.conditions?.some((c) => c?.op === 'progressed') || r.trigger?.enrolment?.exclusions?.some((c) => c?.op === 'progressed'));
   if (needsStages) {
-    const appSettings = (await setting(db, 'assumptions').catch(() => null)) || (await setting(db, 'app').catch(() => null)) || {};
-    stages = dealStages(appSettings);
+    stages = await loadDealStages(db).catch(() => null);
   }
 
   let triggered = 0;

@@ -719,6 +719,7 @@ export default async function recipeRoutes(
     const q = req.query || {};
     return getRecipeHistory(db, req.params.id, {
       includeDryRun: q.include_dry_run === 'true' || q.include_dry_run === '1',
+      countsOnly: q.counts_only === 'true' || q.counts_only === '1',
       recordType: q.record_type || null,
       recordId: q.record_id || null,
       q: q.q || '',

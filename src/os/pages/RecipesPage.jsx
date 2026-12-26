@@ -2680,12 +2680,12 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
   }, []);
   useLoad(
     async () => {
-      if (isNew) return null;
-      const data = await api.get(`/api/recipes/${encodeURIComponent(recipeId)}/history`, { include_dry_run: 'false', limit: 150 });
+      if (isNew || viewTab !== 'steps') return null;
+      const data = await api.get(`/api/recipes/${encodeURIComponent(recipeId)}/history`, { include_dry_run: 'false', counts_only: 'true' });
       if (data?.counts) setHistoryCounts(data.counts);
       return data;
     },
-    `recipe-history-counts:${recipeId}`,
+    `recipe-history-counts:${recipeId}:${viewTab === 'steps'}`,
   );
 
   useEffect(() => {

@@ -1,13 +1,12 @@
 // Many records into one recipe at once. Each record gets its own run with its own approvals, so
 // enrolling ten contacts never means ten emails go out on one decision.
 import { activityType } from '../../../../src/lib/activityTypes.js';
-import { dealStages } from '../../../../src/lib/defaults.js';
 import { ENROL_RECORD_BY_KEY, evaluateEnrolment } from '../../../../src/lib/recipeEnrolment.js';
 import { recordOptionLabel } from '../../../../src/lib/recordLabel.js';
 import { sequenceProblem } from '../../../../src/lib/sequence.js';
 import { badRequest, conflict } from '../errors.js';
 import { resource } from '../records.js';
-import { setting } from '../settings.js';
+import { loadDealStages } from '../settings.js';
 import { sendsWithoutAsking } from './askFirst.js';
 import { getRecipe, recordStart, startRun } from './engine.js';
 import { writeRecipeAudit } from './safety.js';
@@ -115,9 +114,10 @@ export async function previewEnrolment(db, { recordType, enrolment = null, filte
   const max = Math.min(Math.max(Number(limit) || 100, 1), 500);
   const r = resource(meta.path);
   const where = r.softDelete ? 'WHERE deleted_at IS NULL' : '';
-  const { rows } = await db.query(`SELECT * FROM ${r.table} ${where} LIMIT $1`, [max]);
-  const appSettings = (await setting(db, 'assumptions').catch(() => null)) || (await setting(db, 'app').catch(() => null)) || {};
-  const stages = dealStages(appSettings);
+  const [{ rows }, stages] = await Promise.all([
+    db.query(`SELECT * FROM ${r.table} ${where} LIMIT $1`, [max]),
+    loadDealStages(db).catch(() => null),
+  ]);
 
   let matched = 0;
   let excluded = 0;

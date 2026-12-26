@@ -84,8 +84,61 @@ export async function getRecipeHistory(db, recipeId, {
   recordId = null,
   q = '',
   limit = 100,
+  countsOnly = false,
 } = {}) {
   const recipe = await getRecipe(db, recipeId);
+  if (countsOnly) {
+    const dryClause = includeDryRun ? '' : 'AND NOT r.dry_run';
+    const [runAgg, stepAgg, auditAgg] = await Promise.all([
+      db.query(
+        `SELECT COUNT(*)::int AS runs,
+                COUNT(*) FILTER (WHERE r.status IN ('cancelled', 'expired'))::int AS warnings,
+                COUNT(DISTINCT COALESCE(r.record_type || ':' || r.record_id, r.property_id, r.id))::int AS records
+         FROM recipe_runs r WHERE r.recipe_id = $1 ${dryClause}`,
+        [recipe.id],
+      ).then((res) => res.rows[0] || { runs: 0, warnings: 0, records: 0 }),
+      db.query(
+        `SELECT COUNT(*)::int AS actions,
+                COUNT(*) FILTER (WHERE s.status = 'failed' OR s.error IS NOT NULL)::int AS failed
+         FROM recipe_step_runs s
+         JOIN recipe_runs r ON r.id = s.run_id
+         WHERE r.recipe_id = $1 ${dryClause}`,
+        [recipe.id],
+      ).then((res) => res.rows[0] || { actions: 0, failed: 0 }),
+      db.query(
+        `SELECT a.type, a.detail FROM (
+           SELECT ev.id, ev.type, ev.detail
+           FROM recipe_audit_events ev
+           JOIN recipe_runs r ON r.id = ev.run_id
+           WHERE r.recipe_id = $1 ${dryClause}
+           UNION
+           SELECT ev.id, ev.type, ev.detail
+           FROM recipe_audit_events ev
+           WHERE ev.detail->>'recipeId' = $1
+         ) a`,
+        [recipe.id],
+      ).then((res) => res.rows),
+    ]);
+    let blocked = 0;
+    let auditFailed = 0;
+    for (const ev of auditAgg) {
+      const cls = classifyAudit(ev);
+      if (cls.blocked) blocked += 1;
+      else if (cls.errored) auditFailed += 1;
+    }
+    const failed = stepAgg.failed + auditFailed;
+    return {
+      recipe: { id: recipe.id, name: recipe.name, is_one_shot: Boolean(recipe.is_one_shot) },
+      counts: {
+        records: runAgg.records,
+        runs: runAgg.runs,
+        actions: stepAgg.actions + auditAgg.length,
+        failed,
+        blocked,
+        totalErrors: failed + blocked + runAgg.warnings,
+      },
+    };
+  }
   const stepsById = new Map((recipe.steps || []).map((s) => [s.id, s]));
   const cap = Math.min(300, Math.max(1, Number(limit) || 100));
 
@@ -121,15 +174,24 @@ export async function getRecipeHistory(db, recipeId, {
         [runIds],
       ).then((res) => res.rows)
       : Promise.resolve([]),
-    db.query(
-      `SELECT * FROM recipe_audit_events
-       WHERE ($1::text[] IS NOT NULL AND run_id = ANY($1))
-          OR detail->>'recipeId' = $2
-          OR detail->>'recipe_id' = $2
-       ORDER BY at DESC
-       LIMIT 500`,
-      [runIds.length ? runIds : null, recipe.id],
-    ).then((res) => res.rows),
+    runIds.length
+      ? db.query(
+        `SELECT * FROM (
+           SELECT * FROM recipe_audit_events WHERE run_id = ANY($1)
+           UNION
+           SELECT * FROM recipe_audit_events WHERE detail->>'recipeId' = $2
+         ) ev
+         ORDER BY ev.at DESC
+         LIMIT 500`,
+        [runIds, recipe.id],
+      ).then((res) => res.rows)
+      : db.query(
+        `SELECT * FROM recipe_audit_events
+         WHERE detail->>'recipeId' = $1
+         ORDER BY at DESC
+         LIMIT 500`,
+        [recipe.id],
+      ).then((res) => res.rows),
   ]);
 
   const groups = new Map();

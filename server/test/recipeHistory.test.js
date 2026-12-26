@@ -89,10 +89,16 @@ describe('Recipe and one-shot history & errors', () => {
     expect(filtered.records[0].record_id).toBe('c-joe');
     expect(filtered.errors.every((e) => e.message.includes('SMTP'))).toBe(true);
 
-    // API route enforces owner-only access.
+    // API route enforces owner-only access and supports counts_only fast path.
     const okRes = await call('GET', `/api/recipes/${recipe.id}/history`, null, owner);
     expect(okRes.status).toBe(200);
     expect(okRes.body.counts.records).toBe(2);
+    const countsRes = await call('GET', `/api/recipes/${recipe.id}/history?counts_only=true`, null, owner);
+    expect(countsRes.status).toBe(200);
+    expect(countsRes.body.counts.runs).toBe(2);
+    expect(countsRes.body.counts.blocked).toBe(2);
+    expect(countsRes.body.records).toBeUndefined();
+    expect(countsRes.body.errors).toBeUndefined();
     const forbiddenRes = await call('GET', `/api/recipes/${recipe.id}/history`, null, helper);
     expect(forbiddenRes.status).toBe(403);
   });
