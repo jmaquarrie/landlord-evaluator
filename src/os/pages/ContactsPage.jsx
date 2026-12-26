@@ -643,14 +643,14 @@ function Contacts({ initialTab = 'contacts' }) {
           </div>}
 
           <Card padded={false}>
-            <div className="flex flex-wrap items-center gap-1.5 border-b border-line px-2.5 py-2">
+            <div className="no-scrollbar flex flex-nowrap items-center gap-1.5 overflow-x-auto border-b border-line px-2.5 py-2">
               <Input
                 type="search"
                 value={q}
                 onChange={(e) => { setQ(e.target.value); setContactLimit(PAGE_SIZE); setSelected(new Set()); }}
                 placeholder="Search contacts"
                 aria-label="Search contacts"
-                className="min-w-[160px] flex-1"
+                className="min-w-0 flex-1"
               />
               {(q || trade || view.name !== 'All') && <Button size="sm" variant="ghost" onClick={() => {setQ(''); applyView(DEFAULT_VIEW);}}>Reset</Button>}
               <Segmented
@@ -679,17 +679,14 @@ function Contacts({ initialTab = 'contacts' }) {
               )}
             </div>
             {selected.size > 0 && canWrite && (
-              <div className="flex flex-wrap items-center gap-2 bg-solid px-3 py-2">
-                <span className="mr-1 text-xs font-semibold text-brand-bright">{selected.size} selected</span>
-                <Button size="sm" variant="primary" onClick={() => patchMany(() => ({ core_team: true }))}>
-                  Add to core team
-                </Button>
+              <div className="no-scrollbar flex flex-nowrap items-center gap-2 overflow-x-auto bg-solid px-3 py-2">
+                <span className="mr-1 shrink-0 whitespace-nowrap text-xs font-semibold text-brand-bright">{selected.size} selected</span>
                 <Button size="sm" variant="inverse" onClick={() => patchMany(() => ({ core_team: false }))}>
                   Remove from core team
                 </Button>
                 <Picker look="bare"
                   aria-label="Tag trade"
-                  className="h-7 rounded-lg border-0 bg-white/10 px-2 text-xs text-white"
+                  className="h-7 shrink-0 rounded-lg border-0 bg-white/10 px-2 text-xs text-white"
                   value=""
                   onChange={(e) => {
                     const t = e.target.value;
@@ -720,6 +717,11 @@ function Contacts({ initialTab = 'contacts' }) {
                 <Button size="sm" variant="danger" onClick={() => archive([...selected])}>
                   Delete
                 </Button>
+                <div className="ml-auto shrink-0">
+                  <Button size="sm" variant="primary" onClick={() => patchMany(() => ({ core_team: true }))}>
+                    Add to core team
+                  </Button>
+                </div>
               </div>
             )}
             {enrolling && <EnrolRecords recordType="contact" recordIds={[...selected]} onClose={() => setEnrolling(false)} />}

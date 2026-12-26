@@ -674,8 +674,8 @@ function CustomDashboardView({ dashboardId, onListChanged, onOpenCreate }) {
         aria-label="Dashboard name"
         className="min-w-0 w-full sm:w-auto sm:min-w-[200px]"
       />
-      <Button size="sm" variant="primary" type="submit" disabled={busy || !renameDraft.trim()}>Save</Button>
       <Button size="sm" variant="ghost" onClick={() => setInlineRenaming(false)}>Cancel</Button>
+      <Button size="sm" variant="primary" type="submit" disabled={busy || !renameDraft.trim()}>Save</Button>
     </form>
   ) : (
     <span className="inline-flex flex-wrap items-center gap-2">
@@ -755,8 +755,8 @@ function CustomDashboardView({ dashboardId, onListChanged, onOpenCreate }) {
               </p>
             </div>
             {session.isOwner && (
-              <div className="flex flex-wrap items-center justify-center gap-2">
-                <Button variant="primary" size="sm" onClick={() => setAddReportsOpen(true)}>Add existing report</Button>
+              <div className="flex flex-nowrap items-center justify-center gap-2">
+                <Button size="sm" onClick={() => setAddReportsOpen(true)}>Add existing report</Button>
                 <Button variant="primary" size="sm" onClick={() => navigate(`/reports/new?dashboard=${encodeURIComponent(dashboard.id)}`)}>
                   New report
                 </Button>

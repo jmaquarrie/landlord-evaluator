@@ -3983,9 +3983,8 @@ function RecipeListCard({ r, ticked, busy, onEdit, onToggle, onRun, onEnrol, onD
         </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5 border-t border-line/70 pt-2 sm:justify-end sm:border-t-0 sm:pt-0">
-          <Toggle label="Enabled" checked={r.enabled !== false} onChange={() => onToggle(r)} />
-          <Button size="sm" variant="primary" onClick={() => onRun(r)}>Review and run</Button>
+        <div className="flex flex-nowrap items-center gap-1.5 border-t border-line/70 pt-2 sm:justify-end sm:border-t-0 sm:pt-0">
+          <div className="mr-auto sm:mr-0"><Toggle label="Enabled" checked={r.enabled !== false} onChange={() => onToggle(r)} /></div>
           <ActionsMenu size="sm" disabled={busy} items={[
             { label: 'Edit', onClick: () => onEdit(r) },
             !r.is_example && { label: 'Enrol records', onClick: () => onEnrol(r) },
@@ -3993,6 +3992,7 @@ function RecipeListCard({ r, ticked, busy, onEdit, onToggle, onRun, onEnrol, onD
             'divider',
             { label: 'Delete', danger: true, onClick: () => onDelete(r) },
           ]} />
+          <Button size="sm" variant="primary" onClick={() => onRun(r)}>Review and run</Button>
         </div>
       </div>
     </Card>

@@ -75,15 +75,15 @@ export function SyncBar({ books, onSynced, children }) {
             <Info>Their figures come from posted agent statements until connected.</Info>
           </span>
         )}
-        <span className="ml-auto flex max-w-full flex-wrap items-center gap-1.5">
+        <span className="no-scrollbar ml-auto flex max-w-full flex-nowrap items-center gap-1.5 overflow-x-auto">
           {children}
+          {session.isOwner && (
+            <IconButton boxed icon="settings" href="#/settings/freeagent" label={connected.length ? 'FreeAgent settings' : 'Connect FreeAgent'} />
+          )}
           {connected.length > 0 && session.isOwner && (
             <Button size="sm" variant="primary" disabled={busy} onClick={fetchNow}>
               {busy ? 'Syncing…' : 'Sync'}
             </Button>
-          )}
-          {session.isOwner && (
-            <IconButton boxed icon="settings" href="#/settings/freeagent" label={connected.length ? 'FreeAgent settings' : 'Connect FreeAgent'} />
           )}
         </span>
       </div>

@@ -1582,7 +1582,7 @@ function MobileMenu({active: here, close}) {
           {session.status === 'ready' && session.isOwner && (
             <Button size="sm" onClick={() => { close(); window.dispatchEvent(new Event('nectar:feedback')); }}>
               <span className="shrink-0 text-muted">{icon(<path d="M4 4h16v12H9l-5 4zM8 8h8m-8 4h5" />)}</span>
-              Add new feedback
+              New feedback
             </Button>
           )}
           {quickCreate.map((it) => (
@@ -1715,7 +1715,7 @@ function SectionBar({ bar, setInfoSlot, setActionsSlot }) {
         </span>
       )}
       </div>
-      <div ref={setActionsSlot} className="flex min-w-0 flex-wrap items-center justify-start gap-1.5 empty:hidden sm:shrink-0 sm:justify-end sm:py-1.5" />
+      <div ref={setActionsSlot} className="no-scrollbar flex min-w-0 flex-nowrap items-center gap-1.5 overflow-x-auto empty:hidden sm:shrink-0 sm:justify-end sm:overflow-visible sm:py-1.5" />
     </div>
   );
 }

@@ -286,10 +286,10 @@ export function EnhancementsSettings() {
           <Heading as="h2" size="title">Enhancements</Heading>
           <p className="text-sm text-muted">Feedback from every page. Export the selected status for review.</p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="no-scrollbar flex max-w-full flex-nowrap items-center gap-1.5 overflow-x-auto">
           <Button size="sm" onClick={complete} disabled={busy || (filter==='uat' ? !count('uat') || shown.some(i=>i.uat_result!=='pass') : !count('open'))}>{filter==='uat'?'Move passed batch to Done':'Mark all ready for UAT'}</Button>
-          <Button size="sm" variant="primary" onClick={() => download('md')}>Download .md</Button>
           <Button size="sm" onClick={() => download('json')}>.json</Button>
+          <Button size="sm" variant="primary" onClick={() => download('md')}>Download .md</Button>
         </div>
       </div>
       <div className="px-5 py-4">

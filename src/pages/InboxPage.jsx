@@ -95,11 +95,11 @@ export default function InboxPage() {
 
       {!board && !map && (
         <Card padded={false}>
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-2.5 py-2">
-            <span className="text-xs font-medium text-muted tabular-nums">
+          <div className="no-scrollbar flex flex-nowrap items-center justify-between gap-2 overflow-x-auto border-b border-line px-2.5 py-2">
+            <span className="shrink-0 whitespace-nowrap text-xs font-medium text-muted tabular-nums">
               {visible.length} {visible.length === 1 ? 'deal' : 'deals'} shown
             </span>
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex min-w-0 flex-nowrap items-center gap-1.5">
               <Select
                 aria-label="Filter stage"
                 value={stage}

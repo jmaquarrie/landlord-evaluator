@@ -310,7 +310,7 @@ function CallsInboxView({ routeCallId }) {
 
       {/* Filter Bar */}
       <div className={cx('panel space-y-2 p-2', selectedId && 'hidden lg:block')}>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-2">
           <Input
             type="search"
             value={searchInput}
@@ -319,20 +319,22 @@ function CallsInboxView({ routeCallId }) {
             aria-label="Search calls"
             className="min-w-0 w-full sm:min-w-[200px] sm:flex-1"
           />
-          <Segmented
-            size="sm"
-            label="Call direction"
-            value={direction}
-            onChange={setDirection}
-            options={[
-              { value: 'all', label: 'All' },
-              { value: 'inbound', label: 'Inbound' },
-              { value: 'outbound', label: 'Outbound' },
-            ]}
-          />
+          <div className="no-scrollbar max-w-full overflow-x-auto sm:shrink-0">
+            <Segmented
+              size="sm"
+              label="Call direction"
+              value={direction}
+              onChange={setDirection}
+              options={[
+                { value: 'all', label: 'All' },
+                { value: 'inbound', label: 'Inbound' },
+                { value: 'outbound', label: 'Outbound' },
+              ]}
+            />
+          </div>
         </div>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="no-scrollbar flex items-center gap-1 overflow-x-auto pb-0.5 sm:flex-wrap sm:overflow-visible sm:pb-0">
+        <div className="flex flex-col gap-1.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-2">
+          <div className="no-scrollbar flex w-full flex-nowrap items-center gap-1 overflow-x-auto pb-0.5 sm:w-auto sm:flex-wrap sm:overflow-visible sm:pb-0">
             {[
               { id: 'active', label: 'Active' },
               { id: 'unread', label: `Unread (${summary.unread})` },
@@ -348,7 +350,7 @@ function CallsInboxView({ routeCallId }) {
               </Chip>
             ))}
           </div>
-          <div className="flex w-full items-center gap-1.5 sm:w-auto sm:shrink-0">
+          <div className="flex w-full flex-nowrap items-center gap-1.5 sm:w-auto sm:shrink-0">
             <div className="min-w-0 flex-1 sm:w-36 sm:flex-none">
               <Select value={provider} onChange={setProvider} aria-label="Filter by source" options={PROVIDER_OPTIONS} />
             </div>
@@ -375,7 +377,7 @@ function CallsInboxView({ routeCallId }) {
                     ? 'Try adjusting or resetting your filters.'
                     : 'Sync your Vapi call history, log a device call, or place an AI call.'}
                 </p>
-                <div className="mt-3 flex flex-wrap justify-center gap-1.5">
+                <div className="mt-3 flex flex-nowrap items-center justify-center gap-1.5">
                   {hasFilters && <Button size="sm" onClick={resetFilters}>Reset filters</Button>}
                   <Button size="sm" variant="primary" onClick={handleSyncVapi} disabled={syncing}>Sync calls</Button>
                 </div>
@@ -643,7 +645,7 @@ function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
               <SparkleGlyph />
               AI next step
             </Button>
-            <Button size="sm" variant="primary" disabled={!!busy} onClick={() => setCallbackOpen(true)}>
+            <Button size="sm" disabled={!!busy} onClick={() => setCallbackOpen(true)}>
               AI callback
             </Button>
             {dialHref && <Button size="sm" href={dialHref}>Call from device</Button>}
@@ -677,7 +679,7 @@ function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
           </div>
 
           {/* Related Objects Bar */}
-          <div className="flex flex-wrap items-center gap-1.5 text-xs">
+          <div className="no-scrollbar flex flex-nowrap items-center gap-1.5 overflow-x-auto text-xs sm:flex-wrap sm:overflow-visible">
             <span className="text-2xs font-semibold uppercase tracking-wide text-muted">Related:</span>
             {call.contact_id && (
               <Button size="sm" href={`#/contact/${encodeURIComponent(call.contact_id)}`}>

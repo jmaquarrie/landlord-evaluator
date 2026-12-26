@@ -129,10 +129,10 @@ export function FreeAgentSettings() {
                 const c = conn(e.id);
                 if (!session.isOwner) return null;
                 return c ? (
-                  <span className="flex justify-end gap-2">
-                    <Button size="sm" variant="primary" disabled={!!busy} onClick={() => sync(e.id)}>{busy === `s${e.id}` ? 'Fetching…' : 'Fetch now'}</Button>
-                    <Button size="sm" disabled={!!busy} onClick={() => syncFrom(e.id)}>Fetch from…</Button>
+                  <span className="flex flex-nowrap justify-end gap-1.5">
                     <Button size="sm" variant="ghost" disabled={!!busy} onClick={() => disconnect(e.id)}>Disconnect</Button>
+                    <Button size="sm" disabled={!!busy} onClick={() => syncFrom(e.id)}>Fetch from…</Button>
+                    <Button size="sm" variant="primary" disabled={!!busy} onClick={() => sync(e.id)}>{busy === `s${e.id}` ? 'Fetching…' : 'Fetch now'}</Button>
                   </span>
                 ) : <Button size="sm" variant="primary" disabled={!!busy} onClick={() => connect(e.id)}>Connect</Button>;
               } },
