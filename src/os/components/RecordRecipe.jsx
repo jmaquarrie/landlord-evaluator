@@ -1,3 +1,4 @@
+import { ENROL_RECORD_BY_KEY } from '../../lib/recipeEnrolment.js';
 import ObjectActions from './ObjectActions.jsx';
 import {ActivityButton} from '../components/Activity.jsx';
 import { lazy, Suspense, useState } from 'react';
@@ -37,6 +38,7 @@ export default function RecordRecipe({type, record, hideActivity = false, childr
         <Button size="sm" onClick={()=>setOpen(true)}>Attach recipe</Button>
         <Button size="sm" onClick={()=>setEnrolling(true)}>Enrol several in a recipe</Button>
       </>}
+      {enabled && ENROL_RECORD_BY_KEY[type] && <Button size="sm" href={'#/recipes/data?type='+type+'&record='+encodeURIComponent(record.id)}>Automations</Button>}
       {enabled && (allowRecipe || email) && <Button size="sm" onClick={()=>navigate('/recipes/new?once='+oneShotFor)}>New one-shot</Button>}
       {enabled && email && <Button size="sm" onClick={()=>setCalling(true)}>AI call</Button>}
       {ignore}

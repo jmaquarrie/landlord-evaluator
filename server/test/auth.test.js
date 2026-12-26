@@ -613,3 +613,13 @@ describe('per-entity access', () => {
     expect((await call('PATCH', `/api/users/${owner.id}`, { role: 'member' }, 'owner')).status).toBe(400);
   });
 });
+
+it('keeps data automation reads, changes and AI drafts restricted to signed-in owners',async()=>{
+  const base='/api/data-automation';
+  for(const who of ['spouse','automation-secret']) {
+    for(const url of ['','/quality','/records?type=property']) expect((await call('GET',base+url,null,who)).status).toBe(403);
+    for(const url of ['/preview','/draft','/rules','/start','/apply','/checks','/merge','/undo']) expect((await call('POST',base+url,{},who)).status).toBe(403);
+    expect((await call('DELETE',base+'/rules/test',null,who)).status).toBe(403);
+  }
+  for(const url of ['','/quality','/records?type=property','/records?type=contact&id=sample']) expect((await call('GET',base+url,null,'owner')).status).toBe(200);
+});

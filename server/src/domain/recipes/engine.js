@@ -1,3 +1,5 @@
+import { calendarDay } from '../../../../src/lib/calendar.js';
+import { ENROL_RECORD_BY_KEY } from '../../../../src/lib/recipeEnrolment.js';
 import { recordDelivery, replyKind } from '../emailThreads.js';
 import { isSequence, sequenceFields, sequenceProblem } from '../../../../src/lib/sequence.js';
 import { recordTagFields } from '../../../../src/lib/recipeTags.js';
@@ -541,8 +543,15 @@ export async function startRun(
   const firstStep = Array.isArray(recipe.steps) ? recipe.steps[0] : null;
   const runId = newId();
   const isOneShotRun = Boolean(oneShot || one_shot || recipe.is_one_shot);
+  let metrics=link?.metrics;
+  if (!metrics && resolvedRecordId && ENROL_RECORD_BY_KEY[resolvedRecordType] && /\bmetrics\./.test(JSON.stringify(recipe.steps))) {
+    const {profiles}=await import('../dataProfiles.js');
+    const {rulesOf}=await import('../dataRules.js');
+    metrics=(await profiles(db,resolvedRecordType,await rulesOf(db),calendarDay(now))).get(resolvedRecordId)?.metrics;
+  }
   const context = {
     ...(link || {}),
+    ...(metrics ? {metrics} : {}),
     ...(lastCall ? {lastCall:{summary:lastCall.summary,at:lastCall.at,actionItems:lastCall.action_items}} : {}),
     inputs: resolvedInputs,
     property: propertyRow,
@@ -2847,6 +2856,12 @@ export async function tickScheduler(
   // 3. Evaluate scheduled / relativeDate triggers
   if (checkCronTriggers) {
     stats.triggeredRuns = await checkTriggers(db, { now });
+    if (!onlyRunId && !providers?.dryRun) {
+      const { automaticChecks } = await import('../dataQuality.js');
+      await automaticChecks(db,now);
+      const { refreshLists } = await import('../dataRules.js');
+      stats.triggeredRuns += await refreshLists(db, now);
+    }
   }
 
   // 4. Process due step runs using transaction-safe leasing
@@ -2889,6 +2904,10 @@ export async function tickScheduler(
     }
 
     try {
+      if (leased.status === 'pending' && run.record_id && !run.dry_run) {
+        const { guardStep } = await import('../dataRules.js');
+        if (await guardStep(db, run, leased, now)) continue;
+      }
       // Handle waking timers (wait.duration / wait.event timeout / async call timeout)
       if (leased.status === 'waiting') {
         const wf = leased.waiting_for || {};
