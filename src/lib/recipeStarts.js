@@ -94,3 +94,15 @@ export const CHANGEABLE = {
     text('notes', 'Notes'),
   ],
 };
+
+// Only single, explicit associations. The server resolves these links again before each write.
+export const RECORD_RELATIONS = {
+  property:{contact:'letting_agent_id'},
+  deal:{property:'property_id'},
+  contact:{company:'company_id'},
+  viewing:{deal:'deal_id',contact:'contact_id',property:'property_id',company:'company_id'},
+  task:{project:'project_id',contact:'owner_contact_id'},
+  project:{property:'property_id',deal:'deal_id'},
+  compliance:{property:'property_id'},
+  tenancy:{property:'property_id',contact:'agent_contact_id'},
+};
