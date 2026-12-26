@@ -1,6 +1,5 @@
 // Feedback: a tab on the right edge of every screen. Notes are saved on the server against the
 // screen they were written on, and Settings > Enhancements downloads them all as one file.
-import { createPortal } from 'react-dom';
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { Button, Segmented, cx, IconButton, Heading, TextBox } from '../components/ui.jsx';
 import { api } from './api.js';
@@ -122,7 +121,7 @@ export function FeedbackItem({ item, onSaved, onDeleted, showPage = false }) {
 }
 
 /** The right-edge tab and its panel. `route` is useRoute()'s parts. */
-export default function FeedbackTab({ route, mobileSlot }) {
+export default function FeedbackTab({ route }) {
   const session = useSession();
   const where = pageOf(route);
   const [open, setOpen] = useState(false);
@@ -142,6 +141,12 @@ export default function FeedbackTab({ route, mobileSlot }) {
       .catch(() => {});
     return () => controller.abort();
   }, [ready, where.page]);
+  useEffect(() => {
+    if (!ready) return undefined;
+    const onOpen = () => setOpen(true);
+    window.addEventListener('nectar:feedback', onOpen);
+    return () => window.removeEventListener('nectar:feedback', onOpen);
+  }, [ready]);
   useEffect(() => {
     if (!open) return undefined;
     const onKey = (e) => { if (e.key === 'Escape') setOpen(false); };
@@ -169,14 +174,6 @@ export default function FeedbackTab({ route, mobileSlot }) {
 
   return (
     <Fragment>
-      {mobileSlot && createPortal(
-        <button type="button" aria-label="Feedback" title="Feedback" aria-expanded={open}
-          onClick={() => setOpen(!open)} className="relative flex h-9 w-9 items-center justify-center rounded-lg text-white hover:bg-white/10">
-          <svg aria-hidden="true" className="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinejoin="round">
-            <path d="M4 4h16v12H9l-5 4zM8 8h8m-8 4h5" />
-          </svg>
-          {openCount > 0 && <span className="absolute -right-0.5 -top-0.5 flex min-w-[16px] items-center justify-center rounded-full bg-brand-bright px-1 text-2xs font-bold leading-[16px] text-onbright ring-2 ring-menu">{openCount}</span>}
-        </button>, mobileSlot)}
       {!open && (
         <button type="button" onClick={() => setOpen(true)} aria-label={`Feedback${openCount ? `, ${openCount} open on this page` : ''}`}
           className="fixed right-0 top-1/2 z-40 hidden lg:flex -translate-y-1/2 flex-col items-center gap-1.5 rounded-l-lg bg-solid px-0.5 py-2.5 text-2xs font-semibold text-white shadow-lg hover:bg-solid-soft no-print">
