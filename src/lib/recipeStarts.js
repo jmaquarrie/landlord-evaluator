@@ -16,6 +16,9 @@ export const RECIPE_EVENT_TYPES = [
   { key: 'call.completed', record: 'call', label: 'Call completed' },
   { key: 'deal.stage_changed', record: 'deal', label: 'Deal stage changed', stage: true },
   { key: 'freeagent.unmatched', label: 'New unmatched FreeAgent bank line', amount: true, hint: 'After matching, for newly imported lines still unexplained. The minimum uses the absolute amount.' },
+  { key: 'deal.stage_progressed', record: 'deal', label: 'Deal stage progressed', stage: true, hint: 'Only when a deal moves forward to a later stage (not backwards or to Dropped).' },
+  { key: 'record.created', label: 'Record created', recordScoped: true, hint: 'Automatically enrol a new contact, deal, property, task, or other record matching your rules.' },
+  { key: 'record.updated', label: 'Record updated / property changed', recordScoped: true, hint: 'Automatically enrol a record when a property changes or matches your criteria.' },
   { key: 'scan.created', label: 'Scan added' },
   { key: 'scan.filed', label: 'Scan filed' },
 ];
@@ -30,13 +33,64 @@ export const isResultWait = (kind) => RESULT_WAITS.some((w) => w.key === kind);
 
 const text = (key, label) => ({ key, label, type: 'text' });
 const date = (key, label) => ({ key, label, type: 'date' });
+const num = (key, label) => ({ key, label, type: 'number' });
+const bool = (key, label) => ({ key, label, type: 'boolean' });
+const tags = (key, label) => ({ key, label, type: 'tags' });
 const pick = (key, label, options) => ({ key, label, type: 'select', options });
 /** The only details an "Update the record" step can change. Money, owners and certificate dates are left out. */
 export const CHANGEABLE = {
-  contact: [date('next_follow_up_on', 'Next follow-up'), text('notes', 'Notes')],
-  property: [text('status', 'Status')],
+  contact: [
+    text('kind', 'Kind'),
+    text('company', 'Company'),
+    pick('preferred_channel', 'Preferred channel', ['email', 'sms', 'call']),
+    num('follow_up_days', 'Follow-up days'),
+    date('next_follow_up_on', 'Next follow-up'),
+    tags('tags', 'Tags'),
+    tags('trades', 'Trades'),
+    bool('core_team', 'Core team'),
+    text('notes', 'Notes'),
+  ],
+  company: [
+    text('kind', 'Kind'),
+    text('website', 'Website'),
+    text('email', 'Email'),
+    text('phone', 'Phone'),
+    text('address', 'Address'),
+    tags('tags', 'Tags'),
+    text('notes', 'Notes'),
+  ],
+  property: [
+    text('status', 'Status'),
+    text('strategy', 'Strategy'),
+    text('furnishing', 'Furnishing'),
+    text('parking', 'Parking'),
+    text('outside_space', 'Outside space'),
+    text('council_tax_band', 'Council tax band'),
+    text('calendar_target', 'Calendar target'),
+  ],
   deal: [text('stage', 'Stage')],
-  project: [text('stage', 'Stage')],
-  task: [pick('work_state', 'Status', ['todo', 'active', 'waiting']), pick('priority', 'Priority', ['urgent', 'high', 'normal', 'low']), date('due_on', 'Due date'), text('description', 'Description')],
-  tenancy: [pick('status', 'Status', ['upcoming', 'current', 'periodic', 'ended']), date('ended_on', 'End date'), text('notes', 'Notes')],
+  project: [text('stage', 'Stage'), text('name', 'Name')],
+  task: [
+    pick('work_state', 'Status', ['todo', 'active', 'waiting']),
+    pick('priority', 'Priority', ['urgent', 'high', 'normal', 'low']),
+    text('stage', 'Stage'),
+    date('due_on', 'Due date'),
+    tags('tags', 'Tags'),
+    text('description', 'Description'),
+  ],
+  tenancy: [
+    pick('status', 'Status', ['upcoming', 'current', 'periodic', 'ended']),
+    date('fixed_term_end', 'Fixed term end'),
+    date('ended_on', 'End date'),
+    text('notes', 'Notes'),
+  ],
+  viewing: [
+    text('status', 'Status'),
+    text('event_type', 'Event type'),
+    text('notes', 'Notes'),
+  ],
+  compliance: [
+    text('status', 'Status'),
+    text('notes', 'Notes'),
+  ],
 };

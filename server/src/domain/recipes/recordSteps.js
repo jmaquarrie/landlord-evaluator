@@ -50,17 +50,72 @@ export async function addTask(db, { run, stepRun, cfg, now }) {
   });
 }
 
-export async function changeRecord(db, { run, cfg }) {
-  const type = activityType(run.record_type);
-  const field = (CHANGEABLE[type] || []).find((f) => f.key === cfg.field);
-  if (!type || !run.record_id) throw stop('Attach the record this step should change.');
-  if (!field) throw stop(`A recipe can’t change that detail on a ${String(type).replaceAll('-', ' ')}.`);
-  const value = String(cfg.value ?? '').trim();
+function coerceFieldValue(field, rawValue, clear) {
+  if (clear) {
+    if (field.type === 'tags') return [];
+    if (field.type === 'boolean') return false;
+    return null;
+  }
+  if (field.type === 'tags') {
+    const list = Array.isArray(rawValue)
+      ? rawValue
+      : String(rawValue ?? '').split(',');
+    return [...new Set(list.map((s) => String(s).trim().slice(0, 60)).filter(Boolean))].slice(0, 30);
+  }
+  if (field.type === 'boolean') {
+    if (typeof rawValue === 'boolean') return rawValue;
+    const norm = String(rawValue ?? '').trim().toLowerCase();
+    if (['true', 'yes', '1', 'on'].includes(norm)) return true;
+    if (['false', 'no', '0', 'off'].includes(norm)) return false;
+    throw stop(`${field.label} needs yes/no or true/false.`);
+  }
+  const value = String(rawValue ?? '').trim();
   if (!value) throw stop(`There was nothing to put in ${field.label}.`);
+  if (field.type === 'number') {
+    const num = Number(value);
+    if (!Number.isFinite(num)) throw stop(`${field.label} needs a number, not “${value.slice(0, 60)}”.`);
+    return num;
+  }
   if (field.type === 'date' && !isDate(value)) throw stop(`${field.label} needs a date such as 2026-03-31, not “${value.slice(0, 60)}”.`);
   if (field.options && !field.options.includes(value)) throw stop(`${field.label} is one of ${field.options.join(', ')}.`);
-  if (!run.dry_run) await db.transaction((tx) => updateRecord(tx, activityTypes[type], run.record_id, { [field.key]: value.slice(0, 4000) }, { access: ACCESS }));
-  return { changed: true, field: field.label, value: value.slice(0, 200) };
+  return value.slice(0, 4000);
+}
+
+export async function changeRecord(db, { run, cfg }) {
+  const type = activityType(run.record_type);
+  const allowed = CHANGEABLE[type] || [];
+  if (!type || !run.record_id) throw stop('Attach the record this step should change.');
+  const items = Array.isArray(cfg.updates) && cfg.updates.length
+    ? cfg.updates
+    : (cfg.field ? [{ field: cfg.field, value: cfg.value, clear: cfg.clear }] : []);
+  if (!items.length) throw stop('Choose at least one property to change.');
+  const patch = {};
+  const changes = [];
+  for (const item of items) {
+    const field = allowed.find((f) => f.key === item?.field);
+    if (!field) throw stop(`A recipe can’t change that detail on a ${String(type).replaceAll('-', ' ')}.`);
+    const nextVal = coerceFieldValue(field, item.value, Boolean(item.clear));
+    patch[field.key] = nextVal;
+    changes.push({
+      key: field.key,
+      field: field.label,
+      value: item.clear ? null : (Array.isArray(nextVal) ? nextVal.join(', ') : String(nextVal).slice(0, 200)),
+      ...(item.clear ? { cleared: true } : {}),
+    });
+  }
+  if (!run.dry_run) {
+    await db.transaction((tx) => updateRecord(tx, activityTypes[type], run.record_id, patch, {
+      access: { ...ACCESS, recipeId: run.recipe_id },
+    }));
+  }
+  const first = changes[0];
+  return {
+    changed: true,
+    field: first.field,
+    value: first.value,
+    ...(changes.length > 1 ? { changes } : {}),
+    ...(run.dry_run ? { dryRun: true } : {}),
+  };
 }
 
 export async function saveFiles(db, { run, cfg, steps }) {

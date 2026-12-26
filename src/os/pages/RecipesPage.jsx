@@ -4,12 +4,15 @@ import {ActivityButton} from '../components/Activity.jsx';
 import { hashQuery, useNewLink } from '../../router.js';
 import SendFrom from '../components/SendFrom.jsx';
 import EnrolRecords from '../components/EnrolRecords.jsx';
+import { EventEnrolmentEditor } from '../components/EventEnrolmentEditor.jsx';
 import { RowTick, TickedBar, useTicked } from '../components/SelectRows.jsx';
 import SequenceBuilder, { TimelineStep } from '../components/SequenceBuilder.jsx';
 import { registerDates, isSequence, sequenceFields, sequenceProblem } from '../../lib/sequence.js';
 import { describeStepRun } from '../../lib/stepSummary.js';
 import { recordTags, withRecordTags } from '../../lib/recipeTags.js';
 import { callHoursText, mergeChecks, safetyScore as scoreOf, stepsToContinue } from '../../lib/recipeGuards.js';
+import { dealStages } from '../../lib/defaults.js';
+import { summariseEnrolment } from '../../lib/recipeEnrolment.js';
 import DuplicateRecipe from '../components/DuplicateRecipe.jsx';
 import { CHANGEABLE, eventType, isResultWait, RECIPE_EVENT_TYPES, RESULT_WAITS } from '../../lib/recipeStarts.js';
 import { recordOptionLabel } from '../../lib/recordLabel.js';
@@ -254,11 +257,11 @@ export const STEP_TYPES = [
   {
     type: 'record.update',
     category: 'records',
-    label: 'Update the record',
+    label: 'Update record properties',
     pill: 'record.update',
-    description: 'Change one detail on the attached record, such as a stage, a status or an end date.',
+    description: 'Set or clear one or more properties on the record, such as stage, status, tags, follow-up date, or notes.',
     icon: stepSvg(<><path d="M4 20h4L19 9l-4-4L4 16v4Z" /><path d="m13 7 4 4" /></>),
-    defaultConfig: { field: '', value: '' },
+    defaultConfig: { field: '', value: '', updates: [] },
   },
   {
     type: 'file.save',
@@ -404,7 +407,13 @@ function summariseTrigger(trigger) {
   }
   if (trigger.kind === 'inboundCall') return `Inbound call${trigger.match?.intent ? ` (${trigger.match.intent})` : ''}`;
   if (trigger.kind === 'inboundEmail') return `Inbound email${trigger.match?.subjectContains ? ` ("${trigger.match.subjectContains}")` : ''}`;
-  if (trigger.kind === 'event') return eventType(trigger.event)?.label || 'Choose what starts it';
+  if (trigger.kind === 'event') {
+    const evt = eventType(trigger.event);
+    const base = evt?.label || 'Choose what starts it';
+    const scope = evt?.recordScoped && trigger.recordType ? ` (${trigger.recordType.replaceAll('-', ' ')})` : '';
+    const rules = summariseEnrolment(trigger.enrolment);
+    return `${base}${scope}${rules ? ` · ${rules}` : ''}`;
+  }
   return String(trigger.kind);
 }
 
@@ -474,8 +483,17 @@ function summariseStep(step, allSteps) {
       return `Log ${cfg.entryType || 'note'} to the record${cfg.text ? `: "${String(cfg.text).slice(0, 60)}"` : ''}`;
     case 'task.add':
       return `Add task: ${cfg.name || 'no name yet'}${cfg.dueInDays !== '' && cfg.dueInDays != null ? ` · due in ${cfg.dueInDays} day${Number(cfg.dueInDays) === 1 ? '' : 's'}` : ''}`;
-    case 'record.update':
-      return cfg.field ? `Set ${cfg.field.replaceAll('_', ' ')} to ${cfg.value || '…'}` : 'Choose what to change';
+    case 'record.update': {
+      const items = Array.isArray(cfg.updates) && cfg.updates.length
+        ? cfg.updates
+        : (cfg.field ? [{ field: cfg.field, value: cfg.value, clear: cfg.clear }] : []);
+      if (!items.length) return 'Choose what to change';
+      const first = items[0];
+      const desc = first.clear
+        ? `Clear ${String(first.field || '').replaceAll('_', ' ')}`
+        : `Set ${String(first.field || '').replaceAll('_', ' ')} to ${first.value || '…'}`;
+      return items.length > 1 ? `${desc} (+${items.length - 1} more)` : desc;
+    }
     case 'file.save':
       return `Save attached files to the property${cfg.tag ? ` · tag: ${cfg.tag}` : ''}`;
     case 'recipe.start':
@@ -2052,16 +2070,87 @@ function RecordStepFields({ type, cfg, setCfg, recordType, recipeId, earlierStep
   );
   if (type === 'record.update') {
     const fields = CHANGEABLE[recordType] || [];
-    const field = fields.find((f) => f.key === cfg.field);
-    if (!fields.length) return <Notice>Choose a record type in the recipe’s details first: {Object.keys(CHANGEABLE).join(', ')}.</Notice>;
+    if (!fields.length) return <Notice>Choose a record type in the recipe’s details or event trigger first: {Object.keys(CHANGEABLE).join(', ')}.</Notice>;
+    const rows = Array.isArray(cfg.updates) && cfg.updates.length
+      ? cfg.updates
+      : [{ field: cfg.field || '', value: cfg.value || '', clear: Boolean(cfg.clear) }];
+    const syncRows = (next) => {
+      const first = next[0] || { field: '', value: '', clear: false };
+      setCfg('updates', next);
+      setCfg('field', first.field || '');
+      setCfg('value', first.clear ? '' : (first.value ?? ''));
+      setCfg('clear', Boolean(first.clear));
+    };
+    const updateRow = (idx, patch) => {
+      const next = rows.map((row, i) => (i === idx ? { ...row, ...patch } : row));
+      syncRows(next);
+    };
+    const stages = dealStages();
     return (
-      <div className={'grid gap-3 rounded-lg border border-line p-3 sm:grid-cols-2'}>
-        <Select label="What to change" value={cfg.field || ''} onChange={(v) => { setCfg('field', v); setCfg('value', ''); }}
-          options={[{ value: '', label: 'Choose' }, ...fields.map((f) => ({ value: f.key, label: f.label }))]} />
-        {field?.options
-          ? <Select label="Change it to" value={cfg.value || ''} onChange={(v) => setCfg('value', v)} options={[{ value: '', label: 'Choose' }, ...field.options.map((o) => ({ value: o, label: o.replace(/^./, (c) => c.toUpperCase()) }))]} />
-          : <TextInput label="Change it to" placeholder={field?.type === 'date' ? '2026-03-31, or a tag from an earlier step' : undefined} value={cfg.value || ''}
-            onFocus={registerFocus('value', (v) => setCfg('value', v))} onChange={(v) => setCfg('value', v)} />}
+      <div className="space-y-2.5 rounded-lg border border-line p-3">
+        {rows.map((row, idx) => {
+          const field = fields.find((f) => f.key === row.field);
+          const pickOptions = field?.options || (recordType === 'deal' && field?.key === 'stage' ? stages : null);
+          return (
+            <div key={idx} className="space-y-2 rounded-lg border border-line bg-paper/40 p-2.5">
+              <div className="grid gap-2.5 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end">
+                <Select
+                  label="Property to change"
+                  value={row.field || ''}
+                  onChange={(v) => updateRow(idx, { field: v, value: '', clear: false })}
+                  options={[{ value: '', label: 'Choose property' }, ...fields.map((f) => ({ value: f.key, label: f.label }))]}
+                />
+                {row.clear ? (
+                  <div className="pb-2 text-xs text-muted">Value will be cleared</div>
+                ) : field?.type === 'boolean' ? (
+                  <Select
+                    label="Set value to"
+                    value={row.value === '' || row.value == null ? '' : String(row.value)}
+                    onChange={(v) => updateRow(idx, { value: v })}
+                    options={[{ value: '', label: 'Choose' }, { value: 'true', label: 'Yes' }, { value: 'false', label: 'No' }]}
+                  />
+                ) : pickOptions ? (
+                  <Select
+                    label="Set value to"
+                    value={row.value || ''}
+                    onChange={(v) => updateRow(idx, { value: v })}
+                    options={[{ value: '', label: 'Choose' }, ...pickOptions.map((o) => ({ value: o, label: o.replace(/^./, (c) => c.toUpperCase()) }))]}
+                  />
+                ) : (
+                  <TextInput
+                    label="Set value to"
+                    type={field?.type === 'number' ? 'number' : 'text'}
+                    placeholder={
+                      field?.type === 'date' ? '2026-03-31, or a tag from an earlier step'
+                        : field?.type === 'tags' ? 'Comma-separated tags, e.g. vip, urgent'
+                          : undefined
+                    }
+                    value={row.value ?? ''}
+                    onFocus={idx === 0 ? registerFocus('value', (v) => updateRow(0, { value: v })) : undefined}
+                    onChange={(v) => updateRow(idx, { value: v })}
+                  />
+                )}
+                {rows.length > 1 && (
+                  <div className="flex justify-end pb-0.5">
+                    <IconButton icon="close" label={`Remove property ${idx + 1}`} onClick={() => syncRows(rows.filter((_, i) => i !== idx))} />
+                  </div>
+                )}
+              </div>
+              {row.field && (
+                <Toggle
+                  label="Clear this property instead"
+                  checked={Boolean(row.clear)}
+                  onChange={(clear) => updateRow(idx, { clear, ...(clear ? { value: '' } : {}) })}
+                />
+              )}
+            </div>
+          );
+        })}
+        <div className="flex justify-start">
+          <Button size="sm" onClick={() => syncRows([...rows, { field: '', value: '', clear: false }])}>
+            Add another property
+          </Button>
+        </div>
       </div>
     );
   }
@@ -2141,21 +2230,40 @@ function RecipeSettingsModal({ recipe, onChange, onClose }) {
                 <Select
                   label="Event"
                   value={trigger.event || 'email.received'}
-                  onChange={(event) => update((r) => ({ ...r, trigger: { kind: 'event', event } }))}
+                  onChange={(event) => {
+                    const nextEvt = eventType(event);
+                    update((r) => ({
+                      ...r,
+                      trigger: {
+                        ...trigger,
+                        kind: 'event',
+                        event,
+                        ...(nextEvt?.recordScoped ? { recordType: trigger.recordType || 'contact' } : {}),
+                      },
+                    }));
+                  }}
                   hint={eventType(trigger.event)?.hint}
                   options={RECIPE_EVENT_TYPES.map((e) => ({ value: e.key, label: e.label }))}
                 />
-                {trigger.event === 'deal.stage_changed' ? (
-                  <TextInput
-                    label="Only stage (optional)"
-                    placeholder="e.g. Viewed"
-                    value={trigger.filter?.stage || ''}
-                    onChange={(stage) => update((r) => ({ ...r, trigger: { ...trigger, filter: { ...(trigger.filter || {}), stage: stage || undefined } } }))}
-                  />
-                ) : trigger.event === 'freeagent.unmatched' ? null : (
+                {['deal.stage_changed', 'deal.stage_progressed'].includes(trigger.event) ? (
+                  <>
+                    <Select
+                      label="To stage (optional)"
+                      value={trigger.filter?.stage || ''}
+                      onChange={(stage) => update((r) => ({ ...r, trigger: { ...trigger, filter: { ...(trigger.filter || {}), stage: stage || undefined } } }))}
+                      options={[{ value: '', label: 'Any stage' }, ...dealStages().map((s) => ({ value: s, label: s }))]}
+                    />
+                    <Select
+                      label="From stage (optional)"
+                      value={trigger.filter?.fromStage || ''}
+                      onChange={(fromStage) => update((r) => ({ ...r, trigger: { ...trigger, filter: { ...(trigger.filter || {}), fromStage: fromStage || undefined } } }))}
+                      options={[{ value: '', label: 'Any stage' }, ...dealStages().map((s) => ({ value: s, label: s }))]}
+                    />
+                  </>
+                ) : (trigger.event !== 'freeagent.unmatched' && !eventType(trigger.event)?.recordScoped) ? (
                   <EventPropertyField value={trigger.filter?.propertyId || ''}
                     onChange={(propertyId) => update((r) => ({ ...r, trigger: { ...trigger, filter: { ...(trigger.filter || {}), propertyId: propertyId || undefined } } }))} />
-                )}
+                ) : null}
                 {eventType(trigger.event)?.amount && (
                   <TextInput label="Only from this amount (£, optional)" type="number" min="0" value={trigger.filter?.minAmount ?? ''}
                     onChange={(v) => update((r) => ({ ...r, trigger: { ...trigger, filter: { ...(trigger.filter || {}), minAmount: v === '' ? undefined : Number(v) } } }))} />
@@ -2205,6 +2313,13 @@ function RecipeSettingsModal({ recipe, onChange, onClose }) {
               />
             )}
           </div>
+          {trigger.kind === 'event' && (
+            <EventEnrolmentEditor
+              trigger={trigger}
+              recipeId={recipe.id || null}
+              onChange={(nextTrigger) => update((r) => ({ ...r, trigger: nextTrigger }))}
+            />
+          )}
         </div>
 
         <div className="space-y-2 rounded-lg border border-line p-3">
@@ -3080,7 +3195,7 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
           step={steps[editingStepIdx]}
           allSteps={steps}
           inputsList={recipe.inputs || []}
-          recordType={recipe.attached_record_type || (trigger.kind === 'event' ? eventType(trigger.event)?.record : null)}
+          recordType={recipe.attached_record_type || (trigger.kind === 'event' ? (eventType(trigger.event)?.record || trigger.recordType) : null)}
           recipeId={recipe.id}
           onClose={() => setEditingStepIdx(null)}
           onMove={(dir) => {
