@@ -43,7 +43,7 @@ const TIER_ALLOWED = {
   routineChasers: new Set(['ask', 'undo', 'auto']),
   repairFollowUps: new Set(['ask', 'undo']),
   repairSmallQuotes: new Set(['ask', 'undo']),
-  recipeComms: new Set(['ask', 'undo']),
+  recipeComms: new Set(['ask']),
 };
 
 const clampInt = (val, min, max, fallback) => {

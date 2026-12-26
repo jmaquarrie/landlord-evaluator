@@ -1,3 +1,4 @@
+import { recordDealEdit } from './dealStage.js';
 // Bridges the browser app (one JSON state object) and the database.
 // Deals go to the deals table (the whole deal object in `data`); everything else to app_state.
 import { audit } from './audit.js';
@@ -134,7 +135,7 @@ export async function writeState(db, state, { actor = 'owner', mode = 'replace',
         'UPDATE deals SET stage = $2, data = $3, updated_at = now() WHERE id = $1 RETURNING *',
         [deal.id, stage, JSON.stringify(deal)],
       );
-      await audit(db, { actor, action: 'update', recordType: 'deals', recordId: deal.id, before, after: rows[0] });
+      await recordDealEdit(db, actor, before, rows[0], { importing: mode === 'merge' });
       counts.updated++;
     } else {
       counts.unchanged++;

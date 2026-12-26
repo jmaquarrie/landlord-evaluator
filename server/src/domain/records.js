@@ -1,3 +1,4 @@
+import { recordDealEdit } from './dealStage.js';
 import { rememberRemoved } from './removedImports.js';
 import { calendarDay } from '../../../src/lib/calendar.js';
 import { recordRepair } from './floorPlan.js';
@@ -269,16 +270,8 @@ export async function updateRecord(db, path, id, body, { access = FULL_ACCESS, a
   );
   if (path === 'tasks' && rows[0].plan_location && !before.done_at && rows[0].done_at)
     await recordRepair(db,rows[0],actor);
-  await audit(db, { actor, action: 'update', recordType: path, recordId: id, before, after: rows[0] });
-  if (path === 'deals' && patch.stage && patch.stage !== before.stage) {
-    import('./recipes/engine.js').then(({ emitRecipeEvent }) => emitRecipeEvent(db, 'deal.stage_changed', {
-      recordType: 'deal',
-      recordId: id,
-      stage: rows[0].stage,
-      previousStage: before.stage,
-      title: rows[0].address || rows[0].title || id,
-    }, { dedupeKey: `deal.stage:${id}:${rows[0].stage}:${new Date(rows[0].updated_at).toISOString()}` })).catch(() => {});
-  }
+  if (path === 'deals') await recordDealEdit(db, actor, before, rows[0]);
+  else await audit(db, { actor, action: 'update', recordType: path, recordId: id, before, after: rows[0] });
   return hidePrivate(r, access, rows[0]);
 }
 

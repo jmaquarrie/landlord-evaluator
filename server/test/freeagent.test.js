@@ -165,6 +165,9 @@ describe('FreeAgent', () => {
 
   it('imports bank transactions and matches each entity\'s share of the agent payment', async () => {
     await connect(company.id, 'tok-company');
+    await db.query(`INSERT INTO recipes (id,slug,name,version,enabled,is_example,trigger,steps)
+      VALUES ('bank','bank','Review',1,true,false,$1,$2)`,[
+      JSON.stringify({kind:'event',event:'freeagent.unmatched'}),JSON.stringify([{id:'log',type:'log',name:'Log'}])]);
     const a = await call('POST', `/api/freeagent/${joint.id}/sync`, { from_date: '2026-11-01' });
     expect(a.body).toMatchObject({ accounts: 1, added: 2, matched: 1 });
     const again = await call('POST', `/api/freeagent/${joint.id}/sync`, { from_date: '2026-11-01' });
@@ -172,6 +175,8 @@ describe('FreeAgent', () => {
     // Two identical amounts in the window: ambiguous, so left for a person.
     const b = await call('POST', `/api/freeagent/${company.id}/sync`, { from_date: '2026-11-01' });
     expect(b.body).toMatchObject({ added: 2, matched: 0 });
+    const runs = (await db.query("SELECT inputs FROM recipe_runs WHERE recipe_id='bank'")).rows;
+    expect(runs.map(r=>r.inputs.entityId)).toEqual([company.id,company.id]);
 
     const rec = (await call('GET', '/api/freeagent/reconciliation')).body;
     expect(rec.find((r) => r.entity_id === joint.id)).toMatchObject({ amount: 193.2, status: 'paid' });
