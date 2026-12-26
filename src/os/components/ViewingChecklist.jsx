@@ -11,6 +11,10 @@ import { api, openAttachment, useLoad } from '../api.js';
 import { ErrorNotice } from '../components.jsx';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 
+import { captureScope, enqueueOfflineItem } from '../../lib/offlineQueue.js';
+import { useSession } from '../session.jsx';
+import { showToast } from '../toast.js';
+
 const sizeName = (n) => FIX_SIZES.find((s) => s.value === n)?.label;
 
 function PhotoThumb({ att, onDelete }) {
@@ -97,11 +101,17 @@ function FixCost({ question, answer, floorArea, onChange }) {
  *   `photosOn` is the record new photos are saved to (null without a server); `alsoFrom` are others whose photos show too.
  */
 export default function ViewingChecklist({ list, answers, onAnswer, onNoteDone, floorArea, photosOn, alsoFrom = [] }) {
+  const scope = captureScope(useSession(), useStore().server);
   const places = photosOn ? [photosOn, ...alsoFrom] : [];
   const photos = useLoad(
     async () => (await Promise.all(places.map((p) => api.get(`/api/attachments/${p.type}/${encodeURIComponent(p.id)}`)))).flat(),
     `checklist-photos-${places.map((p) => p.type + p.id).join()}`,
   );
+  useEffect(() => {
+    const reload = () => photos.reload();
+    window.addEventListener('nectar:offline-synced', reload);
+    return () => window.removeEventListener('nectar:offline-synced', reload);
+  }, [photos.reload]);
   const [busy, setBusy] = useState([]);
   const [failed, setFailed] = useState({}); // photos that didn't get through, kept so none has to be taken again
   const [error, setError] = useState(null);
@@ -115,9 +125,21 @@ export default function ViewingChecklist({ list, answers, onAnswer, onNoteDone, 
     for (const f of files) {
       const form = new FormData();
       form.append('file', f, f.name);
+      const path = `/api/attachments/${photosOn.type}/${encodeURIComponent(photosOn.id)}?tags=${encodeURIComponent(`checklist:${key}`)}`;
       try {
-        await api.post(`/api/attachments/${photosOn.type}/${encodeURIComponent(photosOn.id)}?tags=${encodeURIComponent(`checklist:${key}`)}`, form);
+        await api.post(path, form);
       } catch (e) {
+        if (scope && e.status === 0) {
+          try {
+            await enqueueOfflineItem({ scope, path, file: f, label: 'Viewing photo' });
+            showToast('Photo saved on this device for sync.', { tone: 'warning' });
+            continue;
+          } catch (storageError) {
+            left.push(f);
+            setError(storageError);
+            continue;
+          }
+        }
         left.push(f);
         setError(e);
       }

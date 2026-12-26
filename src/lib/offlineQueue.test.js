@@ -60,3 +60,41 @@ describe('offlineQueue', () => {
     expect(remaining[0].body.text).toBe('Later');
   });
 });
+
+describe('viewing captures', () => {
+  beforeEach(() => {
+    globalThis.localStorage = createMemoryStorage();
+    globalThis.window = new EventTarget();
+  });
+
+  it('retains the latest checklist and saved notes only for their server and account', async () => {
+    const { saveInspection, pendingViewing, captureScope } = await import('./offlineQueue.js');
+    const scope = (id, url) => captureScope({status: 'ready', me: {user: {id}}}, {url});
+    const account = scope('a', 'server'), path = '/api/viewings/1';
+    const body = n => ({ checklist: { answers: { roof: n } } });
+    const offline = () => { throw Object.assign(new Error(), {status: 0}); };
+    await saveInspection(account, path, { ...body(1), notes: 'Leak' }, offline);
+    await saveInspection(account, path, body(2), () => { throw new Error('Out of order'); });
+    expect(await offlineQueueCount(account)).toBe(1);
+    expect(await pendingViewing(account, path)).toEqual({ ...body(2), notes: 'Leak' });
+    expect(await offlineQueueCount(scope('b','server'))).toBe(0);
+    expect(await offlineQueueCount(scope('a','other'))).toBe(0);
+    expect((await flushOfflineQueue(offline, account)).remaining).toBe(1);
+    expect((await flushOfflineQueue(async () => {}, account)).sent).toBe(1);
+  });
+
+  it('keeps a rejected queued save and surfaces direct validation errors', async () => {
+    const { saveInspection } = await import('./offlineQueue.js');
+    const reject = () => { throw Object.assign(new Error('Invalid'), {status: 422}); };
+    await expect(saveInspection('a','/test',{},reject)).rejects.toThrow('Invalid');
+    expect(await offlineQueueCount('a')).toBe(0);
+    await enqueueOfflineItem({ scope: 'a', path: '/test' });
+    expect((await flushOfflineQueue(reject, 'a')).remaining).toBe(1);
+  });
+
+  it('reports unavailable photo storage and full text storage', async () => {
+    await expect(enqueueOfflineItem({scope: 'a', file: new Blob(['image'])})).rejects.toThrow('photo');
+    localStorage.setItem = () => { throw new Error('Full'); };
+    await expect(enqueueOfflineItem({scope: 'a', body: {notes:'note'}})).rejects.toThrow('Full');
+  });
+});

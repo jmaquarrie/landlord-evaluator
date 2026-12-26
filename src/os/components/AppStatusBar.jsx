@@ -1,8 +1,10 @@
 // App-wide status banners (offline / queued sync, new release available) and toast stack.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button, IconButton, TextButton, cx } from '../../components/ui.jsx';
-import { flushOfflineQueue, offlineQueueCount } from '../../lib/offlineQueue.js';
-import { api } from '../api.js';
+import { captureScope, offlineBody, withQueueLock, flushOfflineQueue, offlineQueueCount } from '../../lib/offlineQueue.js';
+import { request } from '../api.js';
+import { useSession } from '../session.jsx';
+import { useStore } from '../../state/store.jsx';
 import { showToast } from '../toast.js';
 import { useAppUpdate } from '../useVersion.js';
 
@@ -21,21 +23,35 @@ export default function AppStatusBar() {
   const [toasts, setToasts] = useState([]);
   const timers = useRef(new Map());
 
+  const store = useStore();
+  const account = captureScope(useSession(), store.server);
+  const scope = store.server.status === 'loading' ? null : account;
+  const current = useRef();
+  current.current = { scope, store };
+  const running = useRef(false);
   const refreshQueue = useCallback(() => {
-    offlineQueueCount().then(setQueued).catch(() => {});
-  }, []);
+    if (scope) offlineQueueCount(scope).then(setQueued).catch(() => {});
+  }, [scope]);
 
   const syncNow = useCallback(async () => {
-    if (syncing) return;
+    if (!scope || running.current || current.current.scope !== scope) return;
+    running.current = true;
     setSyncing(true);
     try {
-      const res = await flushOfflineQueue((item) => {
-        const method = String(item.method || 'POST').toUpperCase();
-        if (method === 'PATCH') return api.patch(item.path, item.body);
-        if (method === 'PUT') return api.put(item.path, item.body);
-        if (method === 'DELETE') return api.del(item.path);
-        return api.post(item.path, item.body);
-      });
+      const res = await withQueueLock(() => flushOfflineQueue(async item => {
+        if (scope !== current.current.scope) throw new Error('Account changed');
+        const saved = await request(item.method, item.path, offlineBody(item), {cfg: current.current.store.server});
+        if (saved?.deal_id && item.body?.checklist && scope === current.current.scope) {
+          const { deals, updateDeal } = current.current.store;
+          const deal = deals.find(d => d.id === saved.deal_id);
+          if (deal) updateDeal(deal.id, { viewing: {
+            ...deal.viewing, answers: item.body.checklist.answers,
+            notes: saved.notes ?? deal.viewing?.notes,
+            on: saved.scheduled_for?.slice(0, 10) || deal.viewing?.on,
+          } });
+        }
+      }, scope));
+      if (scope !== current.current.scope) return;
       setQueued(res.remaining);
       if (res.sent > 0) {
         showToast(res.sent === 1 ? 'Synced 1 offline item' : `Synced ${res.sent} offline items`, { tone: 'success' });
@@ -43,21 +59,29 @@ export default function AppStatusBar() {
       } else if (res.failed > 0) {
         showToast('Some offline items could not sync yet.', { tone: 'warning' });
       }
+    } catch {
+      showToast('Could not access offline storage.', { tone: 'warning' });
     } finally {
+      running.current = false;
       setSyncing(false);
     }
-  }, [syncing]);
+  }, [scope]);
 
   useEffect(() => {
-    refreshQueue();
-    const onOffline = () => setOnline(false);
-    const onOnline = () => {
+    if (!scope) { setQueued(0); return; }
+    let disconnected = navigator.onLine === false;
+    const onOffline = () => { disconnected = true; setOnline(false); };
+    const onOnline = (event) => {
+      if (!disconnected && event?.type === 'nectar:network-online') return;
+      disconnected = false;
       setOnline(true);
-      offlineQueueCount().then((n) => {
+      offlineQueueCount(scope).then((n) => {
         setQueued(n);
         if (n > 0) syncNow();
       }).catch(() => {});
     };
+    if (disconnected) refreshQueue();
+    else onOnline();
     const onQueue = () => refreshQueue();
     window.addEventListener('offline', onOffline);
     window.addEventListener('online', onOnline);
@@ -71,7 +95,7 @@ export default function AppStatusBar() {
       window.removeEventListener('nectar:network-online', onOnline);
       window.removeEventListener('nectar:offline-queue', onQueue);
     };
-  }, [refreshQueue, syncNow]);
+  }, [refreshQueue, syncNow, scope]);
 
   const dismissToast = useCallback((id) => {
     const t = timers.current.get(id);
