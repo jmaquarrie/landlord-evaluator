@@ -1,4 +1,4 @@
-// HubSpot-style event enrolment rule builder: inclusion criteria, exclusions, re-enrolment, and live preview.
+// Which records an automatic start is for: rules to fit, rules to leave out, and a preview of who fits.
 import { useState } from 'react';
 import { Button, Heading, IconButton, Notice, Segmented, Select, Tag, TextInput, Toggle } from '../../components/ui.jsx';
 import { dealStages } from '../../lib/defaults.js';
@@ -31,7 +31,7 @@ function RuleRow({ rule, fields, stages, onChange, onRemove, removeLabel }) {
   const showSelect = needsValue && !isListOp && (fieldMeta?.type === 'boolean' || (stageOpts && stageOpts.length));
 
   const fieldOptions = [
-    { value: '', label: 'Choose property' },
+    { value: '', label: 'Choose one' },
     ...fields.map((f) => ({ value: f.key, label: f.label })),
     ...(rule.field && !fieldMeta ? [{ value: rule.field, label: rule.field }] : []),
   ];
@@ -39,7 +39,7 @@ function RuleRow({ rule, fields, stages, onChange, onRemove, removeLabel }) {
   return (
     <div className="grid gap-2 rounded-lg border border-line bg-surface p-2.5 sm:grid-cols-[minmax(0,1fr)_minmax(0,170px)_minmax(0,1fr)_auto] sm:items-end">
       <Select
-        label="Property"
+        label="Which detail?"
         value={rule.field || ''}
         onChange={(field) => {
           const nextMeta = fields.find((f) => f.key === field);
@@ -49,7 +49,7 @@ function RuleRow({ rule, fields, stages, onChange, onRemove, removeLabel }) {
         options={fieldOptions}
       />
       <Select
-        label="Condition"
+        label="Must be"
         value={rule.op || 'eq'}
         onChange={(op) => onChange({ ...rule, op, ...(enrolOperator(op)?.needsValue === false ? { value: '' } : {}) })}
         options={operators.map((o) => ({ value: o.key, label: o.label }))}
@@ -67,13 +67,13 @@ function RuleRow({ rule, fields, stages, onChange, onRemove, removeLabel }) {
         ) : (
           <TextInput
             label="Value"
-            placeholder={isListOp ? 'Comma-separated values' : fieldMeta?.type === 'date' ? 'YYYY-MM-DD' : 'e.g. Joe'}
+            placeholder={isListOp ? 'vip, urgent' : fieldMeta?.type === 'date' ? 'YYYY-MM-DD' : 'Joe'}
             value={rule.value ?? ''}
             onChange={(value) => onChange({ ...rule, value })}
           />
         )
       ) : (
-        <div className="pb-2 text-xs text-muted">No value needed</div>
+        <div className="pb-2 text-xs text-muted">Nothing more to choose</div>
       )}
       <div className="flex justify-end pb-0.5">
         <IconButton icon="close" label={removeLabel} onClick={onRemove} />
@@ -171,7 +171,7 @@ export function EventEnrolmentEditor({
       const res = await api.post(`/api/recipes/${encodeURIComponent(recipeId)}/enrol-matching`, {
         record_type: effectiveRecordType,
       });
-      setEnrolledMsg(`Enrolled ${res.started || 0} matching record${res.started === 1 ? '' : 's'}${res.excluded ? ` (${res.excluded} excluded)` : ''}.`);
+      setEnrolledMsg(`Started for ${res.started || 0} record${res.started === 1 ? '' : 's'}${res.excluded ? `, ${res.excluded} left out` : ''}.`);
       onEnrolled?.(res);
     } catch (e) {
       setError(e);
@@ -186,15 +186,15 @@ export function EventEnrolmentEditor({
     <div className="space-y-3 rounded-lg border border-line bg-paper/40 p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <Heading as="h4" size="section">Event enrolment rules</Heading>
+          <Heading as="h4" size="section">Only for some of them?</Heading>
           <p className="text-2xs text-muted">
-            {summary || 'Optionally restrict which records automatically enrol, and exclude records that should never enter.'}
+            {summary || 'Add a rule if it should start for some records and not others.'}
           </p>
         </div>
         {evt?.recordScoped && (
           <div className="w-full sm:w-48">
             <Select
-              label="Record type"
+              label="What kind?"
               value={effectiveRecordType}
               onChange={(recordType) => {
                 setPreview(null);
@@ -215,24 +215,24 @@ export function EventEnrolmentEditor({
       </div>
 
       {!fields.length ? (
-        <Notice>Property filters and exclusions are available for Contact, Company, Deal, Property, Project, Task, Tenancy, Viewing, and Compliance events.</Notice>
+        <Notice>This kind of start has no rules to add.</Notice>
       ) : (
         <>
           {/* Inclusion criteria */}
           <div className="space-y-2 rounded-lg border border-line bg-surface/60 p-2.5">
             <div className="flex flex-nowrap items-center justify-between gap-2 overflow-x-auto no-scrollbar">
-              <span className="shrink-0 text-xs font-semibold text-ink">Enrol when</span>
+              <span className="shrink-0 text-xs font-semibold text-ink">Start only if</span>
               <Segmented
                 value={enrolment.match || 'all'}
                 onChange={(match) => patchEnrolment({ match })}
                 options={[
-                  { value: 'all', label: 'All match (AND)' },
-                  { value: 'any', label: 'Any match (OR)' },
+                  { value: 'all', label: 'All are true' },
+                  { value: 'any', label: 'Any is true' },
                 ]}
               />
             </div>
             {conditions.length === 0 ? (
-              <p className="text-2xs text-muted">Every qualifying event will enrol the record unless excluded below.</p>
+              <p className="text-2xs text-muted">No rule yet, so it starts every time.</p>
             ) : (
               <div className="space-y-2">
                 {conditions.map((cond, idx) => (
@@ -241,7 +241,7 @@ export function EventEnrolmentEditor({
                     rule={cond}
                     fields={fields}
                     stages={stages}
-                    removeLabel={`Remove condition ${idx + 1}`}
+                    removeLabel={`Remove rule ${idx + 1}`}
                     onChange={(next) => updateList('conditions', idx, next)}
                     onRemove={() => removeFromList('conditions', idx)}
                   />
@@ -253,7 +253,7 @@ export function EventEnrolmentEditor({
                 size="sm"
                 onClick={() => patchEnrolment({ conditions: [...conditions, { ...EMPTY_RULE, field: fields[0]?.key || '' }] })}
               >
-                Add condition
+                Add a rule
               </Button>
             </div>
           </div>
@@ -261,18 +261,18 @@ export function EventEnrolmentEditor({
           {/* Exclusions */}
           <div className="space-y-2 rounded-lg border border-line bg-surface/60 p-2.5">
             <div className="flex flex-nowrap items-center justify-between gap-2 overflow-x-auto no-scrollbar">
-              <span className="shrink-0 text-xs font-semibold text-ink">Exclude when</span>
+              <span className="shrink-0 text-xs font-semibold text-ink">Never start if</span>
               <Segmented
                 value={enrolment.exclusionMatch || 'any'}
                 onChange={(exclusionMatch) => patchEnrolment({ exclusionMatch })}
                 options={[
-                  { value: 'any', label: 'Any match (OR)' },
-                  { value: 'all', label: 'All match (AND)' },
+                  { value: 'any', label: 'Any is true' },
+                  { value: 'all', label: 'All are true' },
                 ]}
               />
             </div>
             {exclusions.length === 0 ? (
-              <p className="text-2xs text-muted">No exclusions set. Add rules to block VIPs, Do Not Call contacts, or specific stages.</p>
+              <p className="text-2xs text-muted">Nothing is left out.</p>
             ) : (
               <div className="space-y-2">
                 {exclusions.map((rule, idx) => (
@@ -293,7 +293,7 @@ export function EventEnrolmentEditor({
                 size="sm"
                 onClick={() => patchEnrolment({ exclusions: [...exclusions, { ...EMPTY_RULE, field: fields[0]?.key || '' }] })}
               >
-                Add exclusion
+                Leave some out
               </Button>
             </div>
           </div>
@@ -303,12 +303,12 @@ export function EventEnrolmentEditor({
       {/* Re-enrolment controls */}
       <div className="grid gap-2.5 rounded-lg border border-line bg-surface/60 p-2.5 sm:grid-cols-2">
         <Toggle
-          label="Allow re-enrolment when it matches again"
+          label="Start again if it happens again"
           checked={Boolean(enrolment.reEnrol)}
           onChange={(reEnrol) => patchEnrolment({ reEnrol })}
         />
         <Toggle
-          label="Skip if already running in this recipe"
+          label="Not while it is already running for the same one"
           checked={enrolment.skipIfRunning !== false}
           onChange={(skipIfRunning) => patchEnrolment({ skipIfRunning })}
         />
@@ -319,11 +319,11 @@ export function EventEnrolmentEditor({
         <div className="space-y-2">
           <div className="flex flex-nowrap items-center justify-between gap-2 overflow-x-auto no-scrollbar">
             <Button size="sm" disabled={previewBusy} onClick={runPreview}>
-              {previewBusy ? 'Checking…' : 'Preview matching records'}
+              {previewBusy ? 'Checking…' : 'See who this fits'}
             </Button>
             {recipeId && preview && preview.matched > 0 && (
               <Button size="sm" variant="primary" disabled={enrolBusy} onClick={runEnrolMatching}>
-                {enrolBusy ? 'Enrolling…' : `Enrol ${Math.min(preview.matched, 100)} matching`}
+                {enrolBusy ? 'Starting…' : `Start for these ${Math.min(preview.matched, 100)}`}
               </Button>
             )}
           </div>
@@ -332,8 +332,8 @@ export function EventEnrolmentEditor({
           {preview && (
             <div className="space-y-2 rounded-lg border border-line bg-surface p-2.5">
               <div className="flex flex-wrap items-center gap-2 text-xs">
-                <Tag tone="accent">{preview.matched} matched</Tag>
-                <Tag tone={preview.excluded > 0 ? 'warn' : 'muted'}>{preview.excluded} excluded</Tag>
+                <Tag tone="accent">{preview.matched} fit</Tag>
+                <Tag tone={preview.excluded > 0 ? 'warn' : 'muted'}>{preview.excluded} left out</Tag>
                 <span className="text-muted">of {preview.total} checked{preview.truncated ? ' (first 200)' : ''}</span>
               </div>
               {preview.sample?.length > 0 && (
@@ -342,7 +342,7 @@ export function EventEnrolmentEditor({
                     <li key={`${row.status}-${row.id}`} className="flex items-center justify-between gap-2 border-t border-line/60 pt-1">
                       <span className="min-w-0 truncate text-ink">{row.label}</span>
                       <Tag tone={row.status === 'matched' ? 'ok' : 'warn'}>
-                        {row.status === 'matched' ? 'Match' : 'Excluded'}
+                        {row.status === 'matched' ? 'Fits' : 'Left out'}
                       </Tag>
                     </li>
                   ))}

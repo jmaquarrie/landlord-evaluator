@@ -152,6 +152,9 @@ One main menu, one row of tabs, then the page. ✓ marks what the tests check.
 
 `className` sets width and spacing only ✓. Labels sit above, 12px, and optional fields say so.
 
+- A box whose text can hold `{{details}}`, such as an email in a recipe, is a `DetailField` inside a `Details` provider.
+  It shows each one as a named label with an "Add a detail" menu. Never show or ask for the code itself.
+
 ## Asking a question
 
 Never the browser's own pop-ups ✓. All three are in `src/os/ConfirmDialog.jsx`.
@@ -228,6 +231,10 @@ robot belongs to Ask.
 - While busy, the button is off and says so: "Saving…". Use … for nothing else on a button.
 - Errors say what happened and what to do. Empty lists say what goes there and offer the first step.
 - Dates use `dayMonth` (22 Dec). Never raw ISO dates. Missing values are "—".
+
+- Recipes speak like a person: When, If they reply, Who gets it?, Carry on, Stop here. Never trigger, branch, condition,
+  payload, cron, for each or a step's code. Wording comes from `recipeDetails.js`, `recipePeople.js`, `recipeTiming.js` and
+  `recipeRoutes.js`; `recipeWords.test.js` reads all the examples and fails if code shows. Rare settings go under More options.
 
 ## Links
 

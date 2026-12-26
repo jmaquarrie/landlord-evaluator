@@ -1,4 +1,5 @@
-// "How many times?" on a recipe step (F-552). The engine still reads config.forEach; the owner picks a list by name.
+// Doing a step once for each person or thing on a list (F-552). Messages choose this with "Who gets it?"
+// (recipePeople.js); any other step has it under More options. The engine still reads config.forEach.
 const nameOf = (s) => s?.name || s?.label || s?.id;
 
 const STEP_LISTS = {
@@ -10,7 +11,7 @@ const STEP_LISTS = {
 export function repeatChoices(step, earlierSteps = [], inputs = []) {
   const current = step.config?.forEach ?? step.forEach ?? '';
   const choices = [
-    { value: '', label: 'Once' },
+    { value: '', label: 'Just once' },
     ...inputs.filter((i) => ['contacts', 'timeslots'].includes(i.type)).map((i) => ({ value: `{{inputs.${i.key}}}`, label: `Once for each of ${i.label || i.key}` })),
     ...earlierSteps.flatMap((s) => (STEP_LISTS[s.type] || []).map(([key, words]) => ({
       value: `{{steps.${s.id}.output.${key}}}`,

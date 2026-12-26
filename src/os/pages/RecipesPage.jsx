@@ -6,30 +6,32 @@ import SendFrom from '../components/SendFrom.jsx';
 import EnrolRecords from '../components/EnrolRecords.jsx';
 import { RowTick, TickedBar, useTicked } from '../components/SelectRows.jsx';
 import SequenceBuilder, { TimelineStep } from '../components/SequenceBuilder.jsx';
-import { registerDates, isSequence, sequenceFields, sequenceProblem } from '../../lib/sequence.js';
+import { isSequence, sequenceFields, sequenceProblem } from '../../lib/sequence.js';
 import { describeStepRun } from '../../lib/stepSummary.js';
-import { recordTags, withRecordTags } from '../../lib/recipeTags.js';
+import { withRecordTags } from '../../lib/recipeTags.js';
+import { isCommitStep, stepTargetIds, validateRecipeLocally } from '../../lib/recipeCheck.js';
+import { firstChoice, sendsTo, withPerson } from '../../lib/recipePeople.js';
+import { routesForCard } from '../../lib/recipeRoutes.js';
+import { summariseTrigger } from '../../lib/recipeStartText.js';
+import RecipeStart from '../components/recipe/RecipeStart.jsx';
+import StepEditor, { StepPicker } from '../components/recipe/StepEditor.jsx';
+import { stepMeta, stepTheme } from '../components/recipe/stepCatalogue.jsx';
 import { callHoursText, mergeChecks, safetyScore as scoreOf, stepsToContinue } from '../../lib/recipeGuards.js';
 import { dealStages } from '../../lib/defaults.js';
-import { summariseEnrolment } from '../../lib/recipeEnrolment.js';
 import DuplicateRecipe from '../components/DuplicateRecipe.jsx';
-import { CHANGEABLE, RECORD_RELATIONS, eventType, isResultWait, RECIPE_EVENT_TYPES, RESULT_WAITS } from '../../lib/recipeStarts.js';
+import { eventType } from '../../lib/recipeStarts.js';
 import { recordOptionLabel } from '../../lib/recordLabel.js';
-import { DATA_STEPS } from '../../lib/workflowSteps.js';
-import { canonicalType, stepRefLabel, summariseStep } from '../../lib/recipeSteps.js';
-import { repeatChoices, withRepeat } from '../../lib/recipeRepeat.js';
+import { canonicalType, ruleAction, ruleWords, summariseStep } from '../../lib/recipeSteps.js';
 import { chooseOneShot } from '../components/OneShotChooser.jsx';
-import { RefineBrief, SafetySummary, ScoreRing } from '../components/RecipeGuards.jsx';
+import { SafetySummary, ScoreRing } from '../components/RecipeGuards.jsx';
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Card, EmptyState, Info, Modal, Notice, Segmented, Select, Tag, TextArea, TextInput, Toggle, cx, Chip, IconButton, TextButton, BackLink, Heading, tabClass, Input, Glyph, Caret } from '../../components/ui.jsx';
 import { navigate } from '../../router.js';
-import WorkflowFields from './WorkflowFields.jsx';
 import { api, useLoad } from '../api.js';
 import { confirmDialog, promptDialog } from '../ConfirmDialog.jsx';
 import { ErrorNotice, Loading, PageHeader, RequireServer, Table, ActionsMenu } from '../components.jsx';
 import { useSession } from '../session.jsx';
 
-const EventEnrolmentEditor = lazy(() => import('../components/EventEnrolmentEditor.jsx').then((m) => ({ default: m.EventEnrolmentEditor })));
 const RecipeHistoryPanel = lazy(() => import('../components/RecipeHistoryPanel.jsx'));
 
 const LONDON_TZ = 'Europe/London';
@@ -66,14 +68,14 @@ export const LOCKED_SAFETY_RULES = [
 ];
 
 const MOCK_SCENARIOS = [
-  { value: 'booked', label: 'booked — Contact agrees and books slot' },
-  { value: 'quote_given', label: 'quote_given — Contractor gives a price quote' },
-  { value: 'over_budget', label: 'over_budget — Quote exceeds budget limit' },
-  { value: 'no_answer', label: 'no_answer — Call rings out with no answer' },
-  { value: 'voicemail', label: 'voicemail — Reaches voicemail' },
-  { value: 'callback_requested', label: 'callback_requested — Asks for a callback later' },
-  { value: 'refused', label: 'refused — Contact declines request' },
-  { value: 'do_not_call', label: 'do_not_call — Contact asks not to be called' },
+  { value: 'booked', label: 'Contact agrees and books slot' },
+  { value: 'quote_given', label: 'Contractor gives a price quote' },
+  { value: 'over_budget', label: 'Quote exceeds budget limit' },
+  { value: 'no_answer', label: 'Call rings out with no answer' },
+  { value: 'voicemail', label: 'Reaches voicemail' },
+  { value: 'callback_requested', label: 'Asks for a callback later' },
+  { value: 'refused', label: 'Contact declines request' },
+  { value: 'do_not_call', label: 'Contact asks not to be called' },
 ];
 
 const RUN_STATUS_TONES = {
@@ -98,17 +100,6 @@ const STEP_STATUS_TONES = {
 
 const RUN_STATUSES = ['running', 'waiting', 'awaiting_approval', 'paused', 'completed', 'failed', 'cancelled', 'expired'];
 
-const INPUT_TYPES = [
-  { value: 'text', label: 'Text' },
-  { value: 'number', label: 'Number' },
-  { value: 'date', label: 'Date' },
-  { value: 'url', label: 'URL' },
-  { value: 'property', label: 'Property' },
-  { value: 'contact', label: 'Contact' },
-  { value: 'contacts', label: 'Multiple contacts' },
-  { value: 'timeslots', label: 'Time slots' },
-];
-
 const WEEKDAYS = [
   { value: 1, label: 'Mon' },
   { value: 2, label: 'Tue' },
@@ -119,261 +110,6 @@ const WEEKDAYS = [
   { value: 0, label: 'Sun' },
 ];
 
-const stepSvg = (d) => (
-  <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    {d}
-  </svg>
-);
-
-export const STEP_CATEGORIES = [
-  { id: 'communicate', label: 'Communicate' },
-  { id: 'flow', label: 'Wait & branching' },
-  { id: 'human', label: 'Approvals & calendar' },
-  { id: 'records', label: 'Records & AI' },
-];
-
-export const STEP_TYPES = [
-  ...DATA_STEPS.map(d=>({...d,category:'records',pill:d.type,icon:stepSvg(<path d="M4 5h16v14H4zM4 10h16M10 10v9"/>)})),
-  {
-    type: 'research.find',
-    category: 'records',
-    label: 'Find contacts / suppliers',
-    pill: 'research.find',
-    description: 'Find matching local tradespeople or contacts.',
-    icon: stepSvg(<><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></>),
-    defaultConfig: { trade: 'roofer', query: '{{inputs.trade}} {{inputs.location}}', count: 3 },
-  },
-  {
-    type: 'email.send',
-    category: 'communicate',
-    label: 'Send email',
-    pill: 'email.send',
-    description: 'Send an email via Hermes or mock mail.',
-    icon: stepSvg(<><rect x="3" y="5" width="18" height="14" rx="2" /><path d="m3 7 9 6 9-6" /></>),
-    defaultConfig: { to: '{{contact.email}}', subject: '', body: '', commits: false },
-  },
-  {
-    type: 'sms.send',
-    category: 'communicate',
-    label: 'Send SMS',
-    pill: 'sms.send',
-    description: 'Send a text message via Twilio or mock SMS.',
-    icon: stepSvg(<path d="M4 5h16v11H8l-4 4V5Z" />),
-    defaultConfig: { to: '{{contact.phone}}', body: '' },
-  },
-  {
-    type: 'call.place',
-    category: 'communicate',
-    label: 'Place AI phone call',
-    pill: 'Vapi · Auto-disclosure',
-    description: 'Call a contact with mandatory AI disclosure and structured extraction.',
-    icon: stepSvg(<path d="M22 16.9v3a2 2 0 0 1-2.2 2A19.8 19.8 0 0 1 3 5.2 2 2 0 0 1 5 3h3a2 2 0 0 1 2 1.7c.1 1 .4 2 .7 2.9a2 2 0 0 1-.4 2.1L9 11a16 16 0 0 0 4 4l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.9.6 2.9.7a2 2 0 0 1 1.7 2.9Z" />),
-    defaultConfig: { to: '{{contact.phone}}', contactName: '{{contact.name}}', brief: '', gatherInfoOnly: true },
-  },
-  {
-    type: 'notify',
-    category: 'communicate',
-    label: 'Push notification',
-    pill: 'notify',
-    description: 'Send a summary alert to the owner via ntfy.',
-    icon: stepSvg(<><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" /><path d="M13.7 21a2 2 0 0 1-3.4 0" /></>),
-    defaultConfig: { title: '', message: '', priority: 'default' },
-  },
-  {
-    type: 'notify',
-    category: 'communicate',
-    label: 'Show on Today',
-    pill: 'notify',
-    description: 'Put a notice on your Today page until you clear it.',
-    icon: stepSvg(<><rect x="3" y="4" width="18" height="17" rx="2" /><path d="M3 9h18M8 2v4M16 2v4M8 14h8" /></>),
-    defaultConfig: { where: 'today', title: '', message: '' },
-  },
-  {
-    type: 'wait.duration',
-    category: 'flow',
-    label: 'Wait / delay',
-    pill: 'wait.duration',
-    description: 'Pause execution for a number of minutes, hours, or days.',
-    icon: stepSvg(<><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>),
-    defaultConfig: { days: 1 },
-  },
-  {
-    type: 'wait.event',
-    category: 'flow',
-    label: 'Wait for reply or event',
-    pill: 'wait.event',
-    description: 'Pause until an email reply, SMS reply, or call finishes, with a timeout route.',
-    icon: stepSvg(<><path d="M12 6v6l4 2" /><path d="M21 12a9 9 0 1 1-3-6.7" /><path d="M21 3v5h-5" /></>),
-    defaultConfig: { kind: 'email.reply', timeout: '2d' },
-  },
-  {
-    type: 'if',
-    category: 'flow',
-    label: 'If condition (AI)',
-    pill: 'If · AI',
-    description: 'Evaluate plain-English conditions with AI and trigger calendar, property, draft, or notification actions.',
-    icon: stepSvg(<><path d="M12 3l2.2 5.3L20 10l-5.3 2.2L12 18l-2.2-5.3L4 10l5.3-2.2L12 3Z" /></>),
-    defaultConfig: { rules: [{ condition: 'contact agrees to a viewing', action: 'update_calendar_viewing', note: '' }], else: '' },
-  },
-  {
-    type: 'branch',
-    category: 'flow',
-    label: 'Branch / condition',
-    pill: 'branch',
-    description: 'Route to different steps based on previous outputs or inputs.',
-    icon: stepSvg(<><circle cx="6" cy="6" r="2" /><circle cx="18" cy="6" r="2" /><circle cx="18" cy="18" r="2" /><path d="M8 6h8M6 8v4a4 4 0 0 0 4 4h6" /></>),
-    defaultConfig: { rules: [{ label: 'Matches condition', when: '', goto: '' }], else: '' },
-  },
-  {
-    type: 'approval.ask',
-    category: 'human',
-    label: 'Ask owner approval',
-    pill: '1-tap push link',
-    description: 'Pause and ask the owner to approve, reject, or pick an option.',
-    icon: stepSvg(<><path d="M12 2.5 4.5 5.5v4.5c0 4.1 3 7.7 7.5 9 4.5-1.3 7.5-4.9 7.5-9V5.5L12 2.5Z" /><path d="m9 12 2 2 4-4" /></>),
-    defaultConfig: { title: 'Approve next action', summary: '', expiresInHours: 48, options: [] },
-  },
-  {
-    type: 'calendar.add',
-    category: 'human',
-    label: 'Add calendar event',
-    pill: 'calendar.add',
-    description: 'Hold a tentative slot or confirm a booking on personal or work calendar.',
-    icon: stepSvg(<><rect x="3" y="4" width="18" height="18" rx="2" /><path d="M16 2v4M8 2v4M3 10h18" /></>),
-    defaultConfig: { calendar: 'work', title: '', startAt: '', endAt: '', tentative: true },
-  },
-  {
-    type: 'log',
-    category: 'records',
-    label: 'Log to record',
-    pill: 'log',
-    description: 'Save a note or call outcome on the attached record.',
-    icon: stepSvg(<><path d="m3 11 9-7 9 7" /><path d="M5 10v10h14V10" /></>),
-    defaultConfig: { entryType: 'note', text: '' },
-  },
-  {
-    type: 'task.add',
-    category: 'records',
-    label: 'Add a task',
-    pill: 'task.add',
-    description: 'Add a task to the attached project, or to the property’s open project.',
-    icon: stepSvg(<><rect x="4" y="4" width="16" height="16" rx="2" /><path d="m8 12 3 3 5-6" /></>),
-    defaultConfig: { name: '', description: '', dueInDays: 7 },
-  },
-  {
-    type: 'record.update',
-    category: 'records',
-    label: 'Update record properties',
-    pill: 'record.update',
-    description: 'Set or clear one or more properties on the record, such as stage, status, tags, follow-up date, or notes.',
-    icon: stepSvg(<><path d="M4 20h4L19 9l-4-4L4 16v4Z" /><path d="m13 7 4 4" /></>),
-    defaultConfig: { field: '', value: '', updates: [] },
-  },
-  {
-    type: 'file.save',
-    category: 'records',
-    label: 'Save files to the property',
-    pill: 'file.save',
-    description: 'File what was attached to a reply under the property.',
-    icon: stepSvg(<><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z" /><path d="M12 10v6M9 13l3 3 3-3" /></>),
-    defaultConfig: { fromStep: '', tag: '' },
-  },
-  {
-    type: 'recipe.start',
-    category: 'flow',
-    label: 'Add to recipe',
-    pill: 'recipe.start',
-    description: 'Put this record into another of your recipes.',
-    icon: stepSvg(<><circle cx="12" cy="12" r="9" /><path d="m10 8 6 4-6 4V8Z" /></>),
-    defaultConfig: { recipeId: '' },
-  },
-  {
-    type: 'ai.decide',
-    category: 'records',
-    label: 'AI decide / compare',
-    pill: 'ai.decide',
-    description: 'Use NectarOS AI to compare quotes, extract fields, or evaluate rules.',
-    icon: stepSvg(<path d="M12 3l2.2 5.3L20 10l-5.3 2.2L12 18l-2.2-5.3L4 10l5.3-2.2L12 3Z" />),
-    defaultConfig: { prompt: '', rules: [] },
-  },
-];
-
-function stepMeta(type) {
-  const normalized = canonicalType(type);
-  return STEP_TYPES.find((s) => s.type === normalized) || {
-    type,
-    category: 'records',
-    label: type || 'Custom step',
-    pill: type || 'custom',
-    description: 'Custom recipe step',
-    icon: stepSvg(<circle cx="12" cy="12" r="4" />),
-    defaultConfig: {},
-  };
-}
-
-function stepTheme(type) {
-  const t = canonicalType(String(type || ''));
-  if (t.startsWith('research')) {
-    return {
-      iconBox: 'bg-indigo-50 text-indigo-700 ring-1 ring-inset ring-indigo-500/20',
-      badge: 'bg-indigo-50 text-indigo-700 ring-1 ring-inset ring-indigo-500/20',
-      tagTone: 'purple',
-    };
-  }
-  if (t === 'email.send' || t === 'sms.send' || t === 'notify') {
-    return {
-      iconBox: 'bg-sky-50 text-sky-700 ring-1 ring-inset ring-sky-500/20',
-      badge: 'bg-sky-50 text-sky-700 ring-1 ring-inset ring-sky-500/20',
-      tagTone: 'info',
-    };
-  }
-  if (t.startsWith('wait') || t === 'branch' || t === 'if') {
-    return {
-      iconBox: 'bg-amber-50 text-amber-700 ring-1 ring-inset ring-amber-500/20',
-      badge: 'bg-amber-50 text-amber-700 ring-1 ring-inset ring-amber-500/20',
-      tagTone: 'warning',
-    };
-  }
-  if (t === 'call.place') {
-    return {
-      iconBox: 'bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-600/20',
-      badge: 'bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-600/20',
-      tagTone: 'success',
-    };
-  }
-  if (t === 'ai.decide') {
-    return {
-      iconBox: 'bg-violet-50 text-violet-700 ring-1 ring-inset ring-violet-500/20',
-      badge: 'bg-violet-50 text-violet-700 ring-1 ring-inset ring-violet-500/20',
-      tagTone: 'purple',
-    };
-  }
-  if (t === 'approval.ask') {
-    return {
-      iconBox: 'bg-rose-50 text-rose-700 ring-1 ring-inset ring-rose-500/20',
-      badge: 'bg-rose-50 text-rose-700 ring-1 ring-inset ring-rose-500/20',
-      tagTone: 'danger',
-    };
-  }
-  return {
-    iconBox: 'bg-brand-soft text-brand ring-1 ring-inset ring-brand/20',
-    badge: 'bg-brand-soft text-brand ring-1 ring-inset ring-brand/20',
-    tagTone: 'accent',
-  };
-}
-
-function SafetyGatePill({ className, label = 'Safety gate active' }) {
-  return (
-    <span className={cx('chip bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-600/20', className)}>
-      <svg viewBox="0 0 20 20" className="h-3.5 w-3.5 shrink-0 text-emerald-700" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-        <path d="M10 2.5 4 5v4.5c0 3.7 2.5 6.8 6 8 3.5-1.2 6-4.3 6-8V5l-6-2.5Z" />
-        <path d="m7.5 10 1.7 1.7 3.3-3.4" />
-      </svg>
-      {label}
-    </span>
-  );
-}
-
 function StepConnector({ onInsert, top = true, bottom = true, label = 'Insert step' }) {
   return (
     <div className="flex flex-col items-center">
@@ -382,160 +118,6 @@ function StepConnector({ onInsert, top = true, bottom = true, label = 'Insert st
       {bottom && <span className="h-3 w-px bg-line" aria-hidden="true" />}
     </div>
   );
-}
-
-function summariseTrigger(trigger) {
-  if (!trigger || !trigger.kind || trigger.kind === 'manual') {
-    const extras = Array.isArray(trigger?.triggers) ? trigger.triggers.length : 0;
-    return extras ? `Manual start (+${extras} more)` : 'Manual start';
-  }
-  const extras = Array.isArray(trigger?.triggers) ? trigger.triggers.length : 0;
-  const suffix = extras ? ` (+${extras} more)` : '';
-  if (trigger.kind === 'schedule') return `Schedule: ${trigger.cron || '0 9 * * 1'}${suffix}`;
-  if (trigger.kind === 'relativeDate') {
-    const days = Number(trigger.offsetDays ?? 0);
-    const dir = days < 0 ? `${Math.abs(days)} days before` : days > 0 ? `${days} days after` : 'on';
-    return `Date trigger: ${dir} ${registerDates[trigger.source] || trigger.field || 'due date'}${suffix}`;
-  }
-  if (trigger.kind === 'inboundCall') return `Inbound call${trigger.match?.intent ? ` (${trigger.match.intent})` : ''}${suffix}`;
-  if (trigger.kind === 'inboundEmail') return `Inbound email${trigger.match?.subjectContains ? ` ("${trigger.match.subjectContains}")` : ''}${suffix}`;
-  if (trigger.kind === 'event') {
-    const evt = eventType(trigger.event);
-    const base = evt?.label || 'Choose what starts it';
-    const scope = evt?.recordScoped && trigger.recordType ? ` (${trigger.recordType.replaceAll('-', ' ')})` : '';
-    const rules = summariseEnrolment(trigger.enrolment);
-    return `${base}${scope}${rules ? ` · ${rules}` : ''}${suffix}`;
-  }
-  return `${String(trigger.kind)}${suffix}`;
-}
-
-function isCommitStep(step) {
-  if (!step) return false;
-  const t = canonicalType(step.type);
-  if (step.type === 'calendar.confirm' || step.type === 'calendar.book') return true;
-  if (t === 'calendar.add' && (step.config?.tentative === false || step.config?.confirmed === true)) return true;
-  if (step.requiresCommit || step.config?.commits) return true;
-  return false;
-}
-
-function stepTargetIds(step) {
-  const cfg = step?.config || {};
-  const targets = [];
-  if (typeof step.next === 'string' && step.next) targets.push(step.next);
-  if (step.next && typeof step.next === 'object') {
-    for (const k of ['onSuccess', 'onFailure', 'onTimeout', 'onExpired', 'else', 'default']) {
-      if (typeof step.next[k] === 'string' && step.next[k]) targets.push(step.next[k]);
-    }
-  }
-  if (step.onSuccess) targets.push(step.onSuccess);
-  if (step.onTimeout) targets.push(step.onTimeout);
-  if (step.onExpired) targets.push(step.onExpired);
-  if (step.onRejected) targets.push(step.onRejected);
-  const t = canonicalType(step.type);
-  if (t === 'branch' || t === 'if') {
-    for (const r of cfg.rules || []) {
-      const gt = r.goto || r.next || r.target;
-      if (gt) targets.push(gt);
-    }
-    if (cfg.else) targets.push(cfg.else);
-    if (cfg.defaultNext) targets.push(cfg.defaultNext);
-  }
-  return targets.filter(id=>id!=='__end__');
-}
-
-function validateRecipeLocally(recipe) {
-  const errors = [];
-  const warnings = [];
-  const steps = recipe?.steps || [];
-  const ids = new Set();
-  const duplicateIds = new Set();
-
-  for (const s of steps) {
-    if (!s.id || !String(s.id).trim()) {
-      errors.push({ message: 'Every step must have a non-empty step ID.' });
-    } else if (ids.has(s.id)) {
-      duplicateIds.add(s.id);
-    } else {
-      ids.add(s.id);
-    }
-  }
-  for (const d of duplicateIds) {
-    errors.push({ stepId: d, message: `Duplicate step ID "${d}".` });
-  }
-
-  // Check reachability from first step
-  const reachable = new Set();
-  if (steps.length > 0) {
-    const queue = [steps[0].id];
-    while (queue.length) {
-      const curId = queue.shift();
-      if (!curId || reachable.has(curId)) continue;
-      const idx = steps.findIndex((s) => s.id === curId);
-      if (idx === -1) continue;
-      reachable.add(curId);
-      const s = steps[idx];
-      const targets = stepTargetIds(s);
-      const t = canonicalType(s.type);
-      if (targets.length === 0 && t !== 'branch' && idx + 1 < steps.length && s.next !== null && s.config?.end !== true) {
-        targets.push(steps[idx + 1].id);
-      }
-      if ((t === 'if' || t === 'branch') && !s.config?.else && !s.config?.defaultNext && !s.next && idx + 1 < steps.length) {
-        targets.push(steps[idx + 1].id);
-      }
-      for (const target of targets) {
-        if (!ids.has(target)) {
-          errors.push({ stepId: s.id, message: `Step "${s.name || s.label || s.id}" routes to missing step "${target}".` });
-        } else if (!reachable.has(target)) {
-          queue.push(target);
-        }
-      }
-    }
-  }
-
-  for (const s of steps) {
-    const t = canonicalType(s.type);
-    if (s.id && !reachable.has(s.id)) {
-      warnings.push({ stepId: s.id, message: `Step "${s.name || s.label || s.id}" (${s.id}) is unreachable from the start.` });
-    }
-    if (t === 'wait.event') {
-      const cfg = s.config || {};
-      if (!cfg.timeout && !cfg.timeoutMinutes && !cfg.timeoutHours && !cfg.timeoutDays) {
-        errors.push({ stepId: s.id, message: `Wait step "${s.name || s.label || s.id}" must set a timeout.` });
-      }
-    }
-    if (t === 'wait.duration') {
-      const cfg = s.config || {};
-      if (!cfg.minutes && !cfg.hours && !cfg.days && !cfg.until) {
-        warnings.push({ stepId: s.id, message: `Delay step "${s.name || s.label || s.id}" has no duration set.` });
-      }
-    }
-    if (s.config?.bypassSafety || s.config?.skipDisclosure || s.config?.ignoreDoNotCall) {
-      errors.push({ stepId: s.id, message: `Safety bypass flags are forbidden on "${s.name || s.label || s.id}".` });
-    }
-  }
-
-  let unguardedCommitStepId = null;
-  for (let i = 0; i < steps.length; i++) {
-    if (isCommitStep(steps[i])) {
-      const hasEarlierApproval = steps.slice(0, i).some((prev) => prev.type === 'approval.ask');
-      if (!hasEarlierApproval) {
-        unguardedCommitStepId = steps[i].id;
-        warnings.push({
-          stepId: steps[i].id,
-          code: 'unguarded_commit',
-          message: `Commit step "${steps[i].name || steps[i].label || steps[i].id}" has no preceding approval step.`,
-        });
-        break;
-      }
-    }
-  }
-
-  return {
-    valid: errors.length === 0,
-    errors,
-    warnings,
-    unguardedCommitStepId,
-  };
 }
 
 function autoFixInsertApproval(recipe, targetStepId) {
@@ -573,6 +155,13 @@ function autoFixInsertApproval(recipe, targetStepId) {
   steps.splice(insertAt, 0, approvalStep);
   return { ...recipe, steps };
 }
+
+/** Points everything that used a step's old reference at its new one. */
+const renameStep = (steps, was, now) => JSON.parse(JSON.stringify(steps), (key, value) => {
+  if (typeof value !== 'string') return value;
+  if (value === was && !['id', 'type', 'name', 'label'].includes(key)) return now;
+  return value.split(`steps.${was}.`).join(`steps.${now}.`);
+});
 
 const UNNAMED = ['', 'one shot', 'untitled recipe'];
 const isUnnamed = (name) => UNNAMED.includes(String(name || '').trim().toLowerCase());
@@ -638,7 +227,7 @@ async function startingDraft(draft) {
 // ================================================================= RecordAttachmentField
 
 const ATTACH_RECORD_TYPES = [
-  {value:'',label:'None (general)'},
+  {value:'',label:'Nothing in particular'},
   ...Object.keys(activityTypes).map(value=>({value,label:value[0].toUpperCase()+value.slice(1).replaceAll('-',' ')})),
 ];
 
@@ -669,7 +258,7 @@ function RecordAttachmentField({ recordType, recordId, onChange, label = 'Attach
         />
       ) : (
         <div className="flex items-end pb-1 text-xs text-muted">
-          Choose a record to keep calls and recipe updates together.
+          Choose one to fill in its details and keep everything together.
         </div>
       )}
       <ErrorNotice error={load.error}/>
@@ -1061,7 +650,7 @@ export function StartRunModal({ recipeId: initialRecipeId, initialInputs = {}, r
           <>
             {simple && !showFields && <div className="flex flex-wrap items-center justify-between gap-2">
               <strong className="break-all text-sm">{inputs.name || inputs.email || inputs.phone}</strong>
-              <Button size="sm" onClick={() => setEditingRecipient(true)}>Edit recipient or fields</Button>
+              <Button size="sm" onClick={() => setEditingRecipient(true)}>Change</Button>
             </div>}
             {simple && showFields && <Select label={initialInputs.recordType === 'email' ? 'Recipient · email sender' : 'Recipient'}
               value={inputs.contactId || ''} options={[{value:'', label:'Enter details below'}, ...contacts.map(c => ({value:c.id,label:c.name}))]}
@@ -1076,7 +665,7 @@ export function StartRunModal({ recipeId: initialRecipeId, initialInputs = {}, r
               }}/>}
             {showFields && (recipe.inputs || []).length > 0 && (
               <div className="space-y-3">
-                <div className="text-xs font-semibold uppercase tracking-wide text-muted">{simple ? 'Recipient and fields' : 'Inputs'}</div>
+                <div className="text-xs font-semibold uppercase tracking-wide text-muted">{simple ? 'Who it goes to' : 'Questions'}</div>
                 {!simple && !changing && fromRecord.length > 0 && (
                   <div className="panel-inset flex items-start justify-between gap-3 p-3">
                     <div className="min-w-0 text-sm">
@@ -1102,53 +691,53 @@ export function StartRunModal({ recipeId: initialRecipeId, initialInputs = {}, r
                     <div className="whitespace-pre-wrap text-muted">{preview(config.brief || config.body || '')}</div>
                   </div>
                 </TimelineStep>)}</ol>
-              <Notice>Each call and email needs approval. A dry run uses simulated providers.</Notice>
+              <Notice>You check each call and email before it goes. A dry run sends nothing.</Notice>
             </>}
             <SafetySummary recipe={recipe} local={validateRecipeLocally(recipe)} limits={{ ...recipe.limits, ...limits }} />
-            <details><summary className="text-sm">Limits and simulation settings</summary>
+            <details><summary className="text-sm">Limits and dry run settings</summary>
             <div className="space-y-2 rounded-lg border border-line bg-paper/40 p-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs font-semibold uppercase tracking-wide text-muted">Tighten-only limits</span>
-                <span className="text-2xs text-muted">Can only be equal to or stricter than the recipe defaults</span>
+                <span className="text-xs font-semibold uppercase tracking-wide text-muted">Limits for this run</span>
+                <span className="text-2xs text-muted">You can lower them, not raise them</span>
               </div>
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 <TextInput
-                  label="Max spend (£)"
+                  label="Most to spend (£)"
                   type="number"
                   min="0"
-                  hint={recipe.limits?.maxSpendGBP !== undefined ? `Recipe max: £${recipe.limits.maxSpendGBP}` : undefined}
+                  hint={recipe.limits?.maxSpendGBP !== undefined ? `Recipe’s limit: £${recipe.limits.maxSpendGBP}` : undefined}
                   value={limits.maxSpendGBP ?? ''}
                   onChange={(v) => tightenNum('maxSpendGBP', v, 0)}
                 />
                 <TextInput
-                  label="Max calls / run"
+                  label="Most calls"
                   type="number"
                   min="0"
-                  hint={recipe.limits?.maxCallsPerRun !== undefined ? `Recipe max: ${recipe.limits.maxCallsPerRun}` : undefined}
+                  hint={recipe.limits?.maxCallsPerRun !== undefined ? `Recipe’s limit: ${recipe.limits.maxCallsPerRun}` : undefined}
                   value={limits.maxCallsPerRun ?? ''}
                   onChange={(v) => tightenNum('maxCallsPerRun', v, 5)}
                 />
                 <TextInput
-                  label="Max call mins"
+                  label="Longest call (minutes)"
                   type="number"
                   min="1"
-                  hint={recipe.limits?.maxCallMinutes !== undefined ? `Recipe max: ${recipe.limits.maxCallMinutes}m` : undefined}
+                  hint={recipe.limits?.maxCallMinutes !== undefined ? `Recipe’s limit: ${recipe.limits.maxCallMinutes}m` : undefined}
                   value={limits.maxCallMinutes ?? ''}
                   onChange={(v) => tightenNum('maxCallMinutes', v, 8)}
                 />
                 <TextInput
-                  label="Expires after (days)"
+                  label="Stop after (days)"
                   type="number"
                   min="1"
-                  hint={recipe.limits?.expiresAfterDays !== undefined ? `Recipe max: ${recipe.limits.expiresAfterDays}d` : undefined}
+                  hint={recipe.limits?.expiresAfterDays !== undefined ? `Recipe’s limit: ${recipe.limits.expiresAfterDays}d` : undefined}
                   value={limits.expiresAfterDays ?? ''}
                   onChange={(v) => tightenNum('expiresAfterDays', v, 14)}
                 />
               </div>
               <div className="pt-1">
                 <Toggle
-                  label="Allow commitments after approval"
-                  hint={recipe.limits?.mayCommit ? 'Turn off to force read/quote-only for this run' : 'Locked off by recipe defaults'}
+                  label="Can book or accept a price, once you say yes"
+                  hint={recipe.limits?.mayCommit ? 'Turn off so this run can’t agree to anything' : 'Turned off in the recipe’s limits'}
                   checked={Boolean(recipe.limits?.mayCommit && limits.mayCommit)}
                   onChange={(v) => {
                     if (!recipe.limits?.mayCommit) return;
@@ -1160,7 +749,7 @@ export function StartRunModal({ recipeId: initialRecipeId, initialInputs = {}, r
 
             {!simple && firstTwo.length > 0 && (
               <div className="space-y-1.5">
-                <div className="text-2xs font-semibold uppercase tracking-wide text-muted">Preview of first steps</div>
+                <div className="text-2xs font-semibold uppercase tracking-wide text-muted">What happens first</div>
                 <ol className="space-y-1.5">
                   {firstTwo.map((s, idx) => {
                     const meta = stepMeta(s.type);
@@ -1169,8 +758,8 @@ export function StartRunModal({ recipeId: initialRecipeId, initialInputs = {}, r
                       <li key={s.id || idx} className="panel flex items-start gap-2.5 px-2.5 py-2 text-xs">
                         <span className={cx('mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg', theme.iconBox)}>{meta.icon}</span>
                         <div className="min-w-0">
-                          <div className="font-semibold text-ink">{idx + 1}. {s.label || meta.label}</div>
-                          <div className="text-muted">{summariseStep(s, recipe.steps)}</div>
+                          <div className="font-semibold text-ink">{idx + 1}. {s.name || s.label || meta.label}</div>
+                          <div className="text-muted">{summariseStep(s, recipe.steps, { inputs: recipe.inputs || [], recordType: recipe.attached_record_type })}</div>
                         </div>
                       </li>
                     );
@@ -1181,8 +770,8 @@ export function StartRunModal({ recipeId: initialRecipeId, initialInputs = {}, r
 
             <div className="rounded-lg border border-brand/20 bg-brand-soft/40 p-3">
               <Select
-                label="Dry-run mock scenario"
-                info="Only used when clicking Dry run — runs immediately with simulated replies and calls."
+                label="In a dry run, pretend that"
+                info="A dry run sends nothing and makes up the replies, so you can see what would happen."
                 value={mockScenario}
                 onChange={setMockScenario}
                 options={MOCK_SCENARIOS}
@@ -1230,32 +819,32 @@ function DraftWithAiModal({ attached = {}, onClose, onDrafted }) {
     <Modal
       open
       wide
-      title="Draft recipe with AI"
+      title="Describe what you want"
       onClose={onClose}
       footer={
         <>
           <Button onClick={onClose} disabled={busy}>Cancel</Button>
           <Button variant="primary" disabled={busy || !prompt.trim()} onClick={submit}>
-            {busy ? 'Drafting…' : 'Generate draft'}
+            {busy ? 'Building…' : 'Build it'}
           </Button>
         </>
       }
     >
       <form onSubmit={submit} className="space-y-3">
         <Notice tone="neutral">
-          Generating a draft replaces the steps in this editor. Review before saving or running. <a className="text-brand underline" href="#/settings/ai">Choose Recipe AI Builder agent</a>
+          AI builds the steps for you to check. It replaces any steps already here. <a className="text-brand underline" href="#/settings/ai">Choose which AI does this</a>
         </Notice>
         <ErrorNotice error={error} />
         <TextArea
-          label="Describe what you want automated in plain English"
+          label="What should happen?"
           rows={4}
-          placeholder="e.g. Get quotes from 3 plumbers for 12 Sample Street, follow up after 48 hours, and ask for my approval before booking."
+          placeholder="Get quotes from 3 plumbers for 12 Sample Street, follow up after 48 hours, and ask for my approval before booking."
           value={prompt}
           onChange={setPrompt}
           autoFocus
         />
         <div className="space-y-1.5">
-          <div className="text-xs font-medium text-muted">Example prompts</div>
+          <div className="text-xs font-medium text-muted">Or start from one of these</div>
           <div className="grid gap-1.5 sm:grid-cols-2 lg:grid-cols-3">
             {examples.map((ex, i) => (
               <button
@@ -1274,679 +863,13 @@ function DraftWithAiModal({ attached = {}, onClose, onDrafted }) {
   );
 }
 
-// ================================================================= Step Picker Modal
-
-function StepPickerModal({ onPick, onClose }) {
-  const ifType = STEP_TYPES.find((s) => s.type === 'if');
-  return (
-    <Modal open wide title="Add step" onClose={onClose} footer={<Button onClick={onClose}>Cancel</Button>}>
-      <div className="space-y-3.5">
-        {ifType && (
-          <button
-            type="button"
-            onClick={() => onPick(ifType)}
-            className="flex w-full items-center justify-between gap-3 rounded-xl border border-amber-300/80 bg-amber-50/70 p-3 text-left shadow-sm transition hover:border-amber-400"
-          >
-            <div className="flex min-w-0 items-center gap-2.5">
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-amber-500 text-white">{ifType.icon}</span>
-              <div className="min-w-0">
-                <div className="text-sm font-semibold text-ink">Quick add · If (AI Condition)</div>
-                <div className="truncate text-xs text-muted">Branch on replies using AI — book viewings, file invoices, notify, or draft replies</div>
-              </div>
-            </div>
-            <span className="chip shrink-0 bg-surface text-amber-800 ring-1 ring-amber-300">
-              + Insert
-            </span>
-          </button>
-        )}
-        {STEP_CATEGORIES.map((cat) => (
-          <div key={cat.id} className="space-y-1.5">
-            <Heading size="label">{cat.label}</Heading>
-            <div className="grid gap-2 sm:grid-cols-2">
-              {STEP_TYPES.filter((s) => s.category === cat.id).map((s) => {
-                const theme = stepTheme(s.type);
-                return (
-                  <button
-                    key={s.label}
-                    type="button"
-                    onClick={() => onPick(s)}
-                    className="panel flex min-h-[52px] items-start gap-2.5 p-2.5 text-left transition hover:border-brand/50 hover:shadow-card-hover"
-                  >
-                    <span className={cx('mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg', theme.iconBox)}>{s.icon}</span>
-                    <div className="min-w-0">
-                      <div className="text-sm font-semibold text-ink">{s.label}</div>
-                      <div className="text-xs leading-snug text-muted">{s.description}</div>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        ))}
-      </div>
-    </Modal>
-  );
-}
-
-// ================================================================= Step Config Modal / Drawer
-
-const IF_PRESETS = [
-  { label: 'Agrees to viewing → Calendar', condition: 'contact agrees to a viewing', action: 'update_calendar_viewing', note: 'Book tentative viewing' },
-  { label: 'Sends invoice → Attach to property', condition: 'contact sends an invoice', action: 'attach_invoice_to_property', note: 'Invoice received' },
-  { label: 'Price agreed → Notify', condition: 'price agreed within budget', action: 'notify_owner', note: 'Price agreed within budget' },
-  { label: 'Disagrees → Save draft reply', condition: 'contact disagrees or declines', action: 'draft_reply_to_drafts', note: 'Draft polite follow-up reply' },
-];
-
-const IF_ACTIONS = [
-  { value: 'update_calendar_viewing', label: 'Update calendar viewing' },
-  { value: 'attach_invoice_to_property', label: 'Attach invoice to property' },
-  { value: 'notify_owner', label: 'Notify owner' },
-  { value: 'draft_reply_to_drafts', label: 'Save draft reply to Drafts' },
-  { value: 'custom', label: 'Route to step / custom' },
-];
-
-function IfRulesEditor({ rules = [], onChange, otherStepOptions }) {
-  const list = Array.isArray(rules) ? rules : [];
-  const addPreset = (p) => {
-    onChange([...list, { condition: p.condition, action: p.action, note: p.note, goto: '' }]);
-  };
-  return (
-    <div className="space-y-3 rounded-lg border border-line p-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-xs font-semibold text-ink">AI-powered If conditions</span>
-        <Button size="sm" onClick={() => onChange([...list, { condition: '', action: 'notify_owner', note: '', goto: '' }])}>
-          Add condition
-        </Button>
-      </div>
-      <div className="flex flex-wrap gap-1.5">
-        {IF_PRESETS.map((p) => (
-          <Chip key={p.label} onClick={() => addPreset(p)}>{p.label}</Chip>
-        ))}
-      </div>
-      {list.length === 0 ? (
-        <p className="text-xs text-muted">No If conditions yet. Click a preset pill above or add your own plain-English condition.</p>
-      ) : (
-        <div className="space-y-2">
-          {list.map((r, i) => (
-            <div key={i} className="space-y-2 rounded-lg border border-line bg-paper/40 p-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-2xs font-semibold uppercase tracking-wide text-muted">Rule {i + 1}</span>
-                <TextButton tone="danger"
-                  onClick={() => onChange(list.filter((_, j) => j !== i))}
-                >
-                  Remove
-                </TextButton>
-              </div>
-              <div className="grid gap-2 sm:grid-cols-2">
-                <TextInput
-                  label="If (plain English)"
-                  placeholder="e.g. contact agrees to a viewing"
-                  value={r.condition ?? r.when ?? r.if ?? ''}
-                  onChange={(v) => {
-                    const next = [...list];
-                    next[i] = { ...r, condition: v, when: undefined };
-                    onChange(next);
-                  }}
-                />
-                <Select
-                  label="Then action"
-                  value={r.action || 'custom'}
-                  onChange={(v) => {
-                    const next = [...list];
-                    next[i] = { ...r, action: v };
-                    onChange(next);
-                  }}
-                  options={IF_ACTIONS}
-                />
-              </div>
-              <div className="grid gap-2 sm:grid-cols-2">
-                <TextInput
-                  label="Note / title (optional)"
-                  placeholder="e.g. Viewing confirmed with agent"
-                  value={r.note || ''}
-                  onChange={(v) => {
-                    const next = [...list];
-                    next[i] = { ...r, note: v };
-                    onChange(next);
-                  }}
-                />
-                <Select
-                  label="And go to step (optional)"
-                  value={r.goto || r.next || ''}
-                  onChange={(v) => {
-                    const next = [...list];
-                    next[i] = { ...r, goto: v || '', next: undefined };
-                    onChange(next);
-                  }}
-                  options={otherStepOptions}
-                />
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
-function StepConfigModal({ step, allSteps, inputsList, recordType, recipeId, onSave, onMove, onDuplicate, onDelete, onClose }) {
-  const [form, setForm] = useState(() => {
-    const copy = JSON.parse(JSON.stringify(step));
-    if (!copy.name && copy.label) copy.name = copy.label;
-    return copy;
-  });
-  const [drafting,setDrafting]=useState(false);
-  const [draftError,setDraftError]=useState(null);
-  const activeFieldRef = useRef({ el: null, field: null, setter: null });
-
-  const registerFocus = (field, setter) => (e) => {
-    activeFieldRef.current = { el: e.target, field, setter };
-  };
-
-  const insertToken = (token) => {
-    const active = activeFieldRef.current;
-    if (active?.el && active?.setter) {
-      const el = active.el;
-      const start = typeof el.selectionStart === 'number' ? el.selectionStart : (el.value || '').length;
-      const end = typeof el.selectionEnd === 'number' ? el.selectionEnd : start;
-      const val = String(el.value ?? '');
-      const nextVal = val.slice(0, start) + token + val.slice(end);
-      active.setter(nextVal);
-      requestAnimationFrame(() => {
-        try {
-          el.focus();
-          el.setSelectionRange(start + token.length, start + token.length);
-        } catch { /* element may have unmounted */ }
-      });
-      return;
-    }
-    const cfg = form.config || {};
-    const fallbackKey = ['body', 'message', 'text', 'brief', 'goal', 'prompt', 'summary', 'subject', 'title'].find((k) => k in cfg);
-    if (fallbackKey) {
-      setCfg(fallbackKey, `${cfg[fallbackKey] || ''}${token}`);
-    } else {
-      navigator.clipboard?.writeText(token);
-    }
-  };
-
-  const setCfg = (key, val) => {
-    setForm((f) => ({ ...f, config: { ...(f.config || {}), [key]: val } }));
-  };
-
-  const currentIdx = allSteps.findIndex((s) => s.id === step.id);
-  const earlierSteps = currentIdx > 0 ? allSteps.slice(0, currentIdx) : [];
-  const otherStepOptions = [
-    { value:'__end__',label:'End recipe' },
-    { value: '', label: 'Next step in recipe (or end)' },
-    ...allSteps.filter((s) => s.id !== form.id).map((s) => ({ value: s.id, label: `${s.name || s.label || s.id} (${s.id})` })),
-  ];
-
-  const chips = [
-    ...(inputsList || []).map((i) => ({ label: `inputs.${i.key}`, token: `{{inputs.${i.key}}}` })),
-    { label:'Last call summary',token:'{{lastCall.summary}}' },
-    { label:'Last call actions',token:'{{lastCall.actionItems}}' },
-    { label:'Last call date',token:'{{lastCall.at}}' },
-    ...recordTags(recordType, [...earlierSteps, form]).map((token) => ({ label: token, token })),
-    { label: 'owner.name', token: '{{owner.name}}' },
-    { label: 'now', token: '{{now}}' },
-    ...earlierSteps.flatMap((s) => [
-      { label: `steps.${s.id}.output`, token: `{{steps.${s.id}.output.summary}}` },
-    ]),
-  ];
-
-  const cfg = form.config || {};
-  const canon = canonicalType(form.type);
-  const meta = stepMeta(form.type);
-  const nextObj = form.next && typeof form.next === 'object' ? form.next : null;
-  const repeats = repeatChoices(form, earlierSteps, inputsList);
-
-  return (
-    <Modal
-      open
-      wide
-      title={`Edit step: ${form.name || form.label || meta.label}`}
-      onClose={onClose}
-      footer={
-        <div className="flex w-full flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-1.5">
-            {onMove && (
-              <>
-                <Button size="sm" disabled={currentIdx <= 0} onClick={() => onMove(-1)}>Move up</Button>
-                <Button size="sm" disabled={currentIdx >= allSteps.length - 1} onClick={() => onMove(1)}>Move down</Button>
-              </>
-            )}
-            {onDuplicate && <Button size="sm" onClick={() => onDuplicate()}>Duplicate</Button>}
-            {onDelete && <Button size="sm" variant="danger" onClick={() => onDelete()}>Delete step</Button>}
-          </div>
-          <div className="flex items-center gap-2">
-            <Button onClick={onClose}>Cancel</Button>
-            <Button
-              variant="primary"
-              disabled={!String(form.id || '').trim()}
-              onClick={() => onSave(form)}
-            >
-              Save step
-            </Button>
-          </div>
-        </div>
-      }
-    >
-      <div className="space-y-4">
-        <div className="grid gap-3 sm:grid-cols-3">
-          <TextInput
-            label="Step title"
-            placeholder={meta.label}
-            value={form.name ?? form.label ?? ''}
-            onChange={(v) => setForm({ ...form, name: v, label: v })}
-          />
-          <Select
-            label="Step type"
-            value={canon}
-            onChange={(v) => setForm({ ...form, type: v, config: { ...withRecordTags(stepMeta(v).defaultConfig, recordType, earlierSteps), ...(form.config || {}) } })}
-            options={STEP_TYPES.filter((t) => t.defaultConfig?.where !== 'today').map((t) => ({ value: t.type, label: t.type === 'notify' ? 'Notify me' : t.label }))}
-          />
-          <TextInput
-            label="Step ID"
-            value={form.id}
-            onChange={(v) => setForm({ ...form, id: v.replace(/\s+/g, '_') })}
-          />
-        </div>
-
-        <div className="rounded-lg border border-line bg-paper/50 p-2.5">
-          <div className="mb-1.5 text-2xs font-semibold uppercase tracking-wide text-muted">
-            Insert template variable (click a field first, then click a chip)
-          </div>
-          <div className="flex flex-wrap gap-1.5">
-            {chips.map((c) => (
-              <button
-                key={c.token}
-                type="button"
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => insertToken(c.token)}
-                className="panel-inset px-2 py-0.5 font-mono text-2xs text-brand hover:border-brand hover:bg-brand-soft/40"
-              >
-                {c.token}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {repeats.length > 1 && (
-          <Select
-            label="How many times?"
-            info="Choose a list to do this step once for each person or thing on it. Everyone gets their own message or call."
-            value={cfg.forEach ?? form.forEach ?? ''}
-            onChange={(v) => setForm((f) => withRepeat(f, v))}
-            options={repeats}
-          />
-        )}
-
-        {canon === 'research.find' && (
-          <div className="grid gap-3 rounded-lg border border-line p-3 sm:grid-cols-3">
-            <TextInput label="Trade / category" value={cfg.trade || ''} onFocus={registerFocus('trade', (v) => setCfg('trade', v))} onChange={(v) => setCfg('trade', v)} />
-            <TextInput label="Search query" value={cfg.query || ''} onFocus={registerFocus('query', (v) => setCfg('query', v))} onChange={(v) => setCfg('query', v)} />
-            <TextInput label="Count" type="number" min="1" max="20" value={cfg.count ?? 3} onChange={(v) => setCfg('count', Number(v) || 3)} />
-          </div>
-        )}
-
-        {canon === 'email.send' && (
-          <div className="space-y-3 rounded-lg border border-line p-3">
-            <div className="grid gap-3 sm:grid-cols-3">
-              <SendFrom value={cfg.account} onChange={(v) => setCfg('account', v)} />
-              <Select
-                label="Channel"
-                value={cfg.channel || 'email'}
-                onChange={(v) => setCfg('channel', v)}
-                options={[{ value: 'email', label: 'Email' }, { value: 'auto', label: 'Auto (email / call)' }]}
-              />
-              <TextInput
-                label="To"
-                value={cfg.to || ''}
-                onFocus={registerFocus('to', (v) => setCfg('to', v))}
-                onChange={(v) => setCfg('to', v)}
-              />
-            </div>
-            <TextInput
-              label="Subject"
-              value={cfg.subject || ''}
-              onFocus={registerFocus('subject', (v) => setCfg('subject', v))}
-              onChange={(v) => setCfg('subject', v)}
-            />
-            <TextArea
-              label="Body"
-              rows={10}
-              value={cfg.body || ''}
-              onFocus={registerFocus('body', (v) => setCfg('body', v))}
-              onChange={(v) => setCfg('body', v)}
-            />
-            <Button disabled={drafting || !(cfg.subject || cfg.body)} onClick={async()=>{
-              setDrafting(true);setDraftError(null);
-              try {
-                const draft=await api.post('/api/recipes/email-template',{topic:[cfg.subject,cfg.body].join('\n')});
-                setCfg('subject',draft.subject);setCfg('body',draft.body);
-              } catch(e){setDraftError(e);} finally{setDrafting(false);}
-            }}>{drafting?'Drafting…':'Draft email with AI'}</Button>
-            <ErrorNotice error={draftError}/>
-            {/^\{\{(item|contact)\.email\}\}$/.test(cfg.to || '') && !cfg.forEach && earlierSteps.some((s) => s.type === 'research.find') && <p className="text-xs text-muted">Uses each supplier from a single earlier search, or the attached contact when there is no search.</p>}
-            <Toggle
-              label="Commits to spend / booking (requires prior approval step)"
-              checked={Boolean(cfg.commits)}
-              onChange={(v) => setCfg('commits', v)}
-            />
-          </div>
-        )}
-
-        {canon === 'sms.send' && (
-          <div className="space-y-3 rounded-lg border border-line p-3">
-            <TextInput
-              label="To phone number"
-              value={cfg.to || ''}
-              onFocus={registerFocus('to', (v) => setCfg('to', v))}
-              onChange={(v) => setCfg('to', v)}
-            />
-            <TextArea
-              label="SMS text"
-              rows={3}
-              value={cfg.body || ''}
-              onFocus={registerFocus('body', (v) => setCfg('body', v))}
-              onChange={(v) => setCfg('body', v)}
-            />
-          </div>
-        )}
-
-        {canon === 'call.place' && (
-          <div className="space-y-3 rounded-lg border border-line p-3">
-            <Notice tone="neutral">
-              The AI identifies itself. The call outcome is logged automatically. Only insert prior call details you want shared with the recipient.
-            </Notice>
-            <div className="grid gap-3 sm:grid-cols-3">
-              <TextInput
-                label="Phone number"
-                value={cfg.to || ''}
-                onFocus={registerFocus('to', (v) => setCfg('to', v))}
-                onChange={(v) => setCfg('to', v)}
-              />
-              <TextInput
-                label="Contact name"
-                value={cfg.contactName || ''}
-                onFocus={registerFocus('contactName', (v) => setCfg('contactName', v))}
-                onChange={(v) => setCfg('contactName', v)}
-              />
-              <TextInput
-                label="Max minutes"
-                type="number"
-                min="1"
-                value={cfg.maxMinutes ?? 6}
-                onChange={(v) => setCfg('maxMinutes', v === '' ? '' : Number(v))}
-              />
-            </div>
-            <TextArea
-              label="Call brief / script & questions to ask"
-              rows={7}
-              value={cfg.brief ?? cfg.goal ?? cfg.purpose ?? ''}
-              onFocus={registerFocus('brief', (v) => setCfg('brief', v))}
-              onChange={(v) => setCfg('brief', v)}
-            />
-            <RefineBrief value={cfg.brief ?? cfg.goal ?? cfg.purpose ?? ''} onChange={(v) => setCfg('brief', v)} />
-            <Toggle
-              label="Gather info only (do not commit on call)"
-              checked={cfg.gatherInfoOnly !== false}
-              onChange={(v) => setCfg('gatherInfoOnly', v)}
-            />
-          </div>
-        )}
-
-        {canon === 'notify' && (
-          <div className="space-y-3 rounded-lg border border-line p-3">
-            <div className="grid gap-3 sm:grid-cols-2">
-              <TextInput
-                label="Notification title"
-                value={cfg.title || ''}
-                onFocus={registerFocus('title', (v) => setCfg('title', v))}
-                onChange={(v) => setCfg('title', v)}
-              />
-              <Select
-                label="Where"
-                value={cfg.where || 'push'}
-                onChange={(v) => setCfg('where', v)}
-                options={[
-                  { value: 'push', label: 'Push notification' },
-                  { value: 'today', label: 'Today page' },
-                  { value: 'both', label: 'Push and Today page' },
-                ]}
-              />
-              {cfg.where !== 'today' && <Select
-                label="Priority"
-                value={cfg.priority || 'default'}
-                onChange={(v) => setCfg('priority', v)}
-                options={[
-                  { value: 'low', label: 'Low' },
-                  { value: 'default', label: 'Normal' },
-                  { value: 'high', label: 'High' },
-                  { value: 'urgent', label: 'Urgent' },
-                ]}
-              />}
-            </div>
-            <TextArea
-              label="Message"
-              rows={3}
-              value={cfg.message || ''}
-              onFocus={registerFocus('message', (v) => setCfg('message', v))}
-              onChange={(v) => setCfg('message', v)}
-            />
-          </div>
-        )}
-
-        {canon === 'wait.duration' && (
-          <div className="grid gap-3 rounded-lg border border-line p-3 sm:grid-cols-3">
-            <TextInput
-              label="Days"
-              type="number"
-              min="0"
-              value={cfg.days ?? ''}
-              onChange={(v) => setCfg('days', v === '' ? undefined : Number(v))}
-            />
-            <TextInput
-              label="Hours"
-              type="number"
-              min="0"
-              value={cfg.hours ?? ''}
-              onChange={(v) => setCfg('hours', v === '' ? undefined : Number(v))}
-            />
-            <TextInput
-              label="Minutes"
-              type="number"
-              min="0"
-              value={cfg.minutes ?? ''}
-              onChange={(v) => setCfg('minutes', v === '' ? undefined : Number(v))}
-            />
-          </div>
-        )}
-
-        {canon === 'wait.event' && (
-          <div className="space-y-3 rounded-lg border border-line p-3">
-            <div className="grid gap-3 sm:grid-cols-3">
-              <Select
-                label="Event to wait for"
-                value={cfg.kind || cfg.eventKind || ''}
-                onChange={(v) => setCfg('kind', v)}
-                options={[
-                  ...(cfg.kind || cfg.eventKind ? [] : [{ value: '', label: 'Any reply or call' }]),
-                  { value: 'email.reply', label: 'Email reply' },
-                  { value: 'sms.inbound', label: 'SMS reply' },
-                  { value: 'call.completed', label: 'Call completed' },
-                  ...RESULT_WAITS.map((w) => ({ value: w.key, label: w.label })),
-                ]}
-              />
-              <TextInput
-                label="Timeout (e.g. 2d, 48h)"
-                value={cfg.timeout || (cfg.timeoutDays ? `${cfg.timeoutDays}d` : cfg.timeoutHours ? `${cfg.timeoutHours}h` : '2d')}
-                onChange={(v) => setCfg('timeout', v)}
-              />
-              {!isResultWait(cfg.kind) && <TextInput
-                label="Match threads from step ID"
-                placeholder="e.g. sendEmails"
-                value={cfg.matchThreadsFrom || ''}
-                onChange={(v) => setCfg('matchThreadsFrom', v)}
-              />}
-              {(!cfg.kind || cfg.kind === 'email.reply') && <TextInput
-                label="Replies needed" type="number" min="1" placeholder="1"
-                info="When you emailed several people. For two quotes out of three, enter 2."
-                value={cfg.atLeast ?? ''} onChange={(v) => setCfg('atLeast', v === '' ? undefined : Number(v))} />}
-              {cfg.kind === 'result.certificate' && <CertificateField value={cfg.ruleKey || ''} onChange={(v) => setCfg('ruleKey', v)} />}
-            </div>
-            {cfg.kind === 'result.rent' && <p className="text-xs text-muted">Counts rent dated from the first of the month the recipe began, once it comes to a full month’s rent.</p>}
-            <div className="grid gap-3 sm:grid-cols-2">
-              <Select
-                label="Route A · On event received (onSuccess)"
-                value={nextObj?.onSuccess || form.onSuccess || ''}
-                onChange={(v) => setForm({ ...form, next: { ...(nextObj || {}), onSuccess: v || undefined } })}
-                options={otherStepOptions}
-              />
-              <Select
-                label="Route B · On timeout (onTimeout)"
-                value={nextObj?.onTimeout || form.onTimeout || ''}
-                onChange={(v) => setForm({ ...form, next: { ...(nextObj || {}), onTimeout: v || undefined } })}
-                options={otherStepOptions}
-              />
-            </div>
-          </div>
-        )}
-
-        {canon === 'if' && (
-          <div className="space-y-3">
-            <IfRulesEditor rules={cfg.rules || []} onChange={(rules) => setCfg('rules', rules)} otherStepOptions={otherStepOptions} />
-            <Select label="Otherwise (Route B fallback step)" value={cfg.else ?? cfg.defaultNext ?? ''} onChange={(v) => setCfg('else', v || '')} options={otherStepOptions} />
-          </div>
-        )}
-
-        {canon === 'branch' && (
-          <div className="space-y-3">
-            <IfRulesEditor rules={cfg.rules || []} onChange={(rules) => setCfg('rules', rules)} otherStepOptions={otherStepOptions} />
-            <Select label="Otherwise (Route B fallback step)" value={cfg.else ?? cfg.defaultNext ?? ''} onChange={(v) => setCfg('else', v || '')} options={otherStepOptions} />
-          </div>
-        )}
-
-        {canon === 'approval.ask' && (
-          <div className="space-y-3 rounded-lg border border-line p-3">
-            <div className="grid gap-3 sm:grid-cols-2">
-              <TextInput
-                label="Approval title"
-                value={cfg.title || ''}
-                onFocus={registerFocus('title', (v) => setCfg('title', v))}
-                onChange={(v) => setCfg('title', v)}
-              />
-              <TextInput
-                label="Expires after (hours)"
-                type="number"
-                min="1"
-                value={cfg.expiresInHours ?? cfg.timeoutHours ?? 48}
-                onChange={(v) => setCfg('expiresInHours', v === '' ? '' : Number(v))}
-              />
-            </div>
-            <TextArea
-              label="Summary shown to owner"
-              rows={2}
-              value={cfg.summary || ''}
-              onFocus={registerFocus('summary', (v) => setCfg('summary', v))}
-              onChange={(v) => setCfg('summary', v)}
-            />
-            <TextInput
-              label="Choices (comma separated, optional)"
-              placeholder="e.g. Option A, Option B"
-              value={Array.isArray(cfg.options) ? cfg.options.map((o) => (typeof o === 'string' ? o : o.label || o.key)).join(', ') : ''}
-              onChange={(v) => setCfg('options', v.split(',').map((x) => x.trim()).filter(Boolean))}
-            />
-            <div className="grid gap-3 sm:grid-cols-2">
-              <Select
-                label="On approved (onSuccess)"
-                value={nextObj?.onSuccess || form.onSuccess || ''}
-                onChange={(v) => setForm({ ...form, next: { ...(nextObj || {}), onSuccess: v || undefined } })}
-                options={otherStepOptions}
-              />
-              <Select
-                label="On rejected / expired"
-                value={nextObj?.onFailure || form.onRejected || ''}
-                onChange={(v) => setForm({ ...form, next: { ...(nextObj || {}), onFailure: v || undefined, onExpired: v || undefined } })}
-                options={otherStepOptions}
-              />
-            </div>
-          </div>
-        )}
-
-        {canon === 'calendar.add' && (
-          <div className="space-y-3 rounded-lg border border-line p-3">
-            <div className="grid gap-3 sm:grid-cols-2">
-              <Select
-                label="Calendar"
-                value={cfg.calendar || 'work'}
-                onChange={(v) => setCfg('calendar', v)}
-                options={[{ value: 'personal', label: 'Personal' }, { value: 'work', label: 'Work' }]}
-              />
-              <TextInput
-                label="Event title"
-                value={cfg.title || ''}
-                onFocus={registerFocus('title', (v) => setCfg('title', v))}
-                onChange={(v) => setCfg('title', v)}
-              />
-            </div>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <TextInput label="Start time" value={cfg.startAt || ''} onFocus={registerFocus('startAt', (v) => setCfg('startAt', v))} onChange={(v) => setCfg('startAt', v)} />
-              <TextInput label="End time" value={cfg.endAt || ''} onFocus={registerFocus('endAt', (v) => setCfg('endAt', v))} onChange={(v) => setCfg('endAt', v)} />
-            </div>
-            <Toggle
-              label="Tentative hold (requires confirmation before syncing)"
-              checked={cfg.tentative !== false}
-              onChange={(v) => setCfg('tentative', v)}
-            />
-          </div>
-        )}
-
-        {canon === 'log' && (
-          <div className="space-y-3 rounded-lg border border-line p-3">
-            <div className="grid gap-3 sm:grid-cols-2">
-              <TextInput label="Property ID (optional)" value={cfg.propertyId || ''} onFocus={registerFocus('propertyId', (v) => setCfg('propertyId', v))} onChange={(v) => setCfg('propertyId', v)} />
-              <TextInput label="Entry type" value={cfg.entryType || 'note'} onChange={(v) => setCfg('entryType', v)} />
-            </div>
-            <p className="text-xs text-muted">Saved to the attached record on live runs. Use an earlier call step’s output to log its summary.</p>
-            <TextArea label="Log text"  rows={3} value={cfg.text || ''} onFocus={registerFocus('text', (v) => setCfg('text', v))} onChange={(v) => setCfg('text', v)} />
-          </div>
-        )}
-
-        {canon.startsWith('data.') && <WorkflowFields type={canon} cfg={cfg} set={setCfg} />}
-        {['task.add', 'record.update', 'file.save', 'recipe.start'].includes(canon) && (
-          <RecordStepFields type={canon} cfg={cfg} setCfg={setCfg} recordType={recordType} recipeId={recipeId} earlierSteps={earlierSteps} registerFocus={registerFocus} />
-        )}
-
-        {canon === 'ai.decide' && (
-          <div className="space-y-3">
-            <div className="space-y-3 rounded-lg border border-line p-3">
-              <TextArea label="AI prompt / evaluation instructions" rows={3} value={cfg.prompt || ''} onFocus={registerFocus('prompt', (v) => setCfg('prompt', v))} onChange={(v) => setCfg('prompt', v)} />
-            </div>
-            <IfRulesEditor rules={cfg.rules || []} onChange={(rules) => setCfg('rules', rules)} otherStepOptions={otherStepOptions} />
-          </div>
-        )}
-
-        {!nextObj && canon !== 'branch' && canon !== 'if' && (
-          <Select
-            label="Next step (leave blank for next in list)"
-            value={typeof form.next === 'string' ? form.next : ''}
-            onChange={(v) => setForm({ ...form, next: v || undefined })}
-            options={otherStepOptions}
-          />
-        )}
-      </div>
-    </Modal>
-  );
-}
-
 // ================================================================= Recipe Editor View
 
 function LockedRulesModal({ onClose }) {
   return (
-    <Modal open wide title="Locked platform safety rules" onClose={onClose} footer={<Button onClick={onClose}>Close</Button>}>
+    <Modal open wide title="Rules that are always on" onClose={onClose} footer={<Button onClick={onClose}>Close</Button>}>
       <p className="mb-3 text-xs text-muted">
-        Mandatory safety guards enforced on every recipe run. These cannot be weakened or bypassed by any recipe configuration.
+        Every recipe follows these. No recipe can switch them off.
       </p>
       <ul className="space-y-1.5 text-xs">
         {LOCKED_SAFETY_RULES.map((rule, i) => (
@@ -1963,469 +886,37 @@ function LockedRulesModal({ onClose }) {
   );
 }
 
-function CertificateField({ value, onChange }) {
-  const settings = useLoad(() => api.get('/api/settings'), 'certificate-rules');
-  const rules = settings.data?.compliance_rules?.value || settings.data?.compliance_rules || [];
-  return <Select label="Certificate" value={value} onChange={onChange}
-    options={[{ value: '', label: 'The one attached, or any' }, ...(Array.isArray(rules) ? rules : []).map((r) => ({ value: r.key, label: r.label || r.key }))]} />;
-}
-
-function EventPropertyField({ value, onChange }) {
-  const homes = useLoad(() => api.get('/api/properties', { sort: 'name', limit: 1000 }), 'event-properties');
-  return (
-    <Select label="Property" value={value} onChange={onChange}
-      options={[{ value: '', label: 'Any property' }, ...(homes.data || []).map((p) => ({ value: p.id, label: p.name })),
-        ...(value && homes.data && !homes.data.some((p) => p.id === value) ? [{ value, label: 'A property no longer listed' }] : [])]} />
-  );
-}
-
-/** Settings for the steps that keep your own records up to date. */
-function RecordStepFields({ type, cfg, setCfg, recordType, recipeId, earlierSteps, registerFocus }) {
-  const recipes = useLoad(() => (type === 'recipe.start' ? api.get('/api/recipes') : Promise.resolve([])), `start-another:${type}`);
-  const box = 'space-y-3 rounded-lg border border-line p-3';
-  if (type === 'task.add') return (
-    <div className={box}>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <TextInput label="Task" value={cfg.name || ''} onFocus={registerFocus('name', (v) => setCfg('name', v))} onChange={(v) => setCfg('name', v)} />
-        <TextInput label="Due in days (optional)" type="number" min="0" value={cfg.dueInDays ?? ''} onChange={(v) => setCfg('dueInDays', v === '' ? '' : Number(v))} />
-      </div>
-      <TextArea label="Details" rows={3} value={cfg.description || ''} onFocus={registerFocus('description', (v) => setCfg('description', v))} onChange={(v) => setCfg('description', v)} />
-      <p className="text-xs text-muted">It goes in the attached project, or the newest open project at the property. If there is none, a project is made for it.</p>
-    </div>
-  );
-  if (type === 'record.update') {
-    const target = cfg.related || recordType;
-    const related = Object.keys(RECORD_RELATIONS[recordType] || {});
-    const fields = CHANGEABLE[target] || [];
-    if (!fields.length) return <Notice>Choose a record type in the recipe’s details or event trigger first: {Object.keys(CHANGEABLE).join(', ')}.</Notice>;
-    const rows = Array.isArray(cfg.updates) && cfg.updates.length
-      ? cfg.updates
-      : [{ field: cfg.field || '', value: cfg.value || '', clear: Boolean(cfg.clear) }];
-    const syncRows = (next) => {
-      const first = next[0] || { field: '', value: '', clear: false };
-      setCfg('updates', next);
-      setCfg('field', first.field || '');
-      setCfg('value', first.clear ? '' : (first.value ?? ''));
-      setCfg('clear', Boolean(first.clear));
-    };
-    const updateRow = (idx, patch) => {
-      const next = rows.map((row, i) => (i === idx ? { ...row, ...patch } : row));
-      syncRows(next);
-    };
-    const stages = dealStages();
-    return (
-      <div className="space-y-2.5 rounded-lg border border-line p-3">
-        {related.length>0 && <Select label="Record to update" value={cfg.related||''}
-          options={[{value:'',label:'Attached record'},...related.map(value=>({value,label:'Linked '+value}))]}
-          onChange={value=>{setCfg('related',value);syncRows([{field:'',value:'',clear:false}]);}}/>}
-        {rows.map((row, idx) => {
-          const field = fields.find((f) => f.key === row.field);
-          const pickOptions = field?.options || (target === 'deal' && field?.key === 'stage' ? stages : null);
-          return (
-            <div key={idx} className="space-y-2 rounded-lg border border-line bg-paper/40 p-2.5">
-              <div className="grid gap-2.5 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end">
-                <Select
-                  label="Property to change"
-                  value={row.field || ''}
-                  onChange={(v) => updateRow(idx, { field: v, value: '', clear: false })}
-                  options={[{ value: '', label: 'Choose property' }, ...fields.map((f) => ({ value: f.key, label: f.label }))]}
-                />
-                {row.clear ? (
-                  <div className="pb-2 text-xs text-muted">Value will be cleared</div>
-                ) : field?.type === 'boolean' ? (
-                  <Select
-                    label="Set value to"
-                    value={row.value === '' || row.value == null ? '' : String(row.value)}
-                    onChange={(v) => updateRow(idx, { value: v })}
-                    options={[{ value: '', label: 'Choose' }, { value: 'true', label: 'Yes' }, { value: 'false', label: 'No' }]}
-                  />
-                ) : pickOptions ? (
-                  <Select
-                    label="Set value to"
-                    value={row.value || ''}
-                    onChange={(v) => updateRow(idx, { value: v })}
-                    options={[{ value: '', label: 'Choose' }, ...pickOptions.map((o) => ({ value: o, label: o.replace(/^./, (c) => c.toUpperCase()) }))]}
-                  />
-                ) : (
-                  <TextInput
-                    label="Set value to"
-                    type={field?.type === 'number' ? 'number' : 'text'}
-                    placeholder={
-                      field?.type === 'date' ? '2026-03-31, or a tag from an earlier step'
-                        : field?.type === 'tags' ? 'Comma-separated tags, e.g. vip, urgent'
-                          : undefined
-                    }
-                    value={row.value ?? ''}
-                    onFocus={idx === 0 ? registerFocus('value', (v) => updateRow(0, { value: v })) : undefined}
-                    onChange={(v) => updateRow(idx, { value: v })}
-                  />
-                )}
-                {rows.length > 1 && (
-                  <div className="flex justify-end pb-0.5">
-                    <IconButton icon="close" label={`Remove property ${idx + 1}`} onClick={() => syncRows(rows.filter((_, i) => i !== idx))} />
-                  </div>
-                )}
-              </div>
-              {row.field && (
-                <Toggle
-                  label="Clear this property instead"
-                  checked={Boolean(row.clear)}
-                  onChange={(clear) => updateRow(idx, { clear, ...(clear ? { value: '' } : {}) })}
-                />
-              )}
-            </div>
-          );
-        })}
-        <div className="flex justify-start">
-          <Button size="sm" onClick={() => syncRows([...rows, { field: '', value: '', clear: false }])}>
-            Add another property
-          </Button>
-        </div>
-      </div>
-    );
-  }
-  if (type === 'file.save') return (
-    <div className={'grid gap-3 rounded-lg border border-line p-3 sm:grid-cols-2'}>
-      <Select label="Files from" value={cfg.fromStep || ''} onChange={(v) => setCfg('fromStep', v)}
-        options={[{ value: '', label: 'The latest reply' }, ...earlierSteps.filter((s) => canonicalType(s.type) === 'wait.event').map((s) => ({ value: s.id, label: s.name || s.id }))]} />
-      <TextInput label="Tag (optional)" placeholder="e.g. quote" value={cfg.tag || ''} onChange={(v) => setCfg('tag', v)} />
-    </div>
-  );
-  const usable = (recipes.data || []).filter((r) => r.id !== recipeId && r.enabled && !r.is_one_shot && !r.is_example && !r.agent_key_id);
-  const fits = (r) => !r.attached_record_type || !recordType || r.attached_record_type === recordType;
-  const chosen = usable.find((r) => r.id === cfg.recipeId);
-  const questions = (chosen?.inputs || []).filter((q) => q.required && ['text', 'textarea', 'number', 'date', 'url', 'email', 'phone', 'select', undefined, ''].includes(q.type));
-  return (
-    <div className={box}>
-      <ErrorNotice error={recipes.error} />
-      <Select label="Recipe to add it to" value={cfg.recipeId || ''}
-        onChange={(v) => { setCfg('recipeId', v); setCfg('recipeName', usable.find((r) => r.id === v)?.name || ''); setCfg('inputs', {}); }}
-        options={[{ value: '', label: recipes.loading ? 'Loading…' : usable.length ? 'Choose a recipe' : 'No other recipes are turned on' },
-          ...[...usable].sort((a, b) => fits(b) - fits(a)).map((r) => ({ value: r.id, label: fits(r) ? r.name : `${r.name} (made for a ${r.attached_record_type.replaceAll('_', ' ')})` })),
-          ...(cfg.recipeId && recipes.data && !chosen ? [{ value: cfg.recipeId, label: `${cfg.recipeName || 'The chosen recipe'} (not available)` }] : [])]} />
-      {questions.map((q) => {
-        const set = (v) => setCfg('inputs', { ...(cfg.inputs || {}), [q.key]: v });
-        return <TextInput key={q.key} label={`${q.label || q.key} (if the record has none)`} value={cfg.inputs?.[q.key] || ''} onFocus={registerFocus(`inputs.${q.key}`, set)} onChange={set} />;
-      })}
-      <p className="text-xs text-muted">This record gets its own run there, and this one carries on. If it is already in that recipe, it isn’t added twice. A recipe that calls or texts someone needs its own approval step.</p>
-    </div>
-  );
-}
-
-function RecipeSettingsModal({ recipe, onChange, onClose }) {
-  const trigger = recipe.trigger || { kind: 'manual' };
-  const update = (fn) => onChange(fn);
-  return (
-    <Modal open wide title="Recipe details, trigger & record link" onClose={onClose} footer={<Button variant="primary" onClick={onClose}>Close</Button>}>
-      <div className="space-y-4">
-        <div className="grid gap-3 sm:grid-cols-2">
-          <TextInput label="Recipe name" value={recipe.name || ''} onChange={(v) => update((r) => ({ ...r, name: v }))} />
-          <div className="flex items-end pb-1">
-            <Toggle label="Recipe enabled" checked={recipe.enabled !== false} onChange={(v) => update((r) => ({ ...r, enabled: v }))} />
-          </div>
-        </div>
-        <TextArea label="Description" rows={2} value={recipe.description || ''} onChange={(v) => update((r) => ({ ...r, description: v }))} />
-
-        {!recipe.is_one_shot && <div className="rounded-lg border border-line bg-paper/40 p-3">
-          <RecordAttachmentField
-            label="Attach recipe to record (optional)"
-            recordType={recipe.attached_record_type || null}
-            recordId={recipe.attached_record_id || null}
-            onChange={({ recordType, recordId }) => update((r) => ({
-              ...r,
-              attached_record_type: recordType || null,
-              attached_record_id: recordId || null,
-            }))}
-          />
-        </div>}
-
-        <div className="space-y-2.5 rounded-lg border border-line bg-paper/50 p-3">
-          <div className="text-xs font-semibold text-ink">Trigger</div>
-          <div className="grid gap-2.5 sm:grid-cols-3">
-            <Select
-              label="Trigger type"
-              value={trigger.kind || 'manual'}
-              onChange={(kind) => update((r) => ({ ...r, trigger: { kind, ...(kind === 'event' ? { event: 'rent.overdue' } : {}) } }))}
-              options={[
-                { value: 'manual', label: 'Manual start' },
-                { value: 'schedule', label: 'Schedule (cron)' },
-                { value: 'relativeDate', label: 'Relative to property/tenancy date' },
-                { value: 'inboundCall', label: 'Inbound call' },
-                { value: 'inboundEmail', label: 'Inbound email' },
-                { value: 'event', label: 'When something happens' },
-              ]}
-            />
-            {trigger.kind === 'event' && (
-              <>
-                <Select
-                  label="Event"
-                  value={trigger.event || 'email.received'}
-                  onChange={(event) => {
-                    const nextEvt = eventType(event);
-                    update((r) => ({
-                      ...r,
-                      trigger: {
-                        ...trigger,
-                        kind: 'event',
-                        event,
-                        ...(nextEvt?.recordScoped ? { recordType: trigger.recordType || 'contact' } : {}),
-                      },
-                    }));
-                  }}
-                  hint={eventType(trigger.event)?.hint}
-                  options={RECIPE_EVENT_TYPES.map((e) => ({ value: e.key, label: e.label }))}
-                />
-                {['deal.stage_changed', 'deal.stage_progressed'].includes(trigger.event) ? (
-                  <>
-                    <Select
-                      label="To stage (optional)"
-                      value={trigger.filter?.stage || ''}
-                      onChange={(stage) => update((r) => ({ ...r, trigger: { ...trigger, filter: { ...(trigger.filter || {}), stage: stage || undefined } } }))}
-                      options={[{ value: '', label: 'Any stage' }, ...dealStages().map((s) => ({ value: s, label: s }))]}
-                    />
-                    <Select
-                      label="From stage (optional)"
-                      value={trigger.filter?.fromStage || ''}
-                      onChange={(fromStage) => update((r) => ({ ...r, trigger: { ...trigger, filter: { ...(trigger.filter || {}), fromStage: fromStage || undefined } } }))}
-                      options={[{ value: '', label: 'Any stage' }, ...dealStages().map((s) => ({ value: s, label: s }))]}
-                    />
-                  </>
-                ) : (trigger.event !== 'freeagent.unmatched' && !eventType(trigger.event)?.recordScoped) ? (
-                  <EventPropertyField value={trigger.filter?.propertyId || ''}
-                    onChange={(propertyId) => update((r) => ({ ...r, trigger: { ...trigger, filter: { ...(trigger.filter || {}), propertyId: propertyId || undefined } } }))} />
-                ) : null}
-                {eventType(trigger.event)?.amount && (
-                  <TextInput label="Only from this amount (£, optional)" type="number" min="0" value={trigger.filter?.minAmount ?? ''}
-                    onChange={(v) => update((r) => ({ ...r, trigger: { ...trigger, filter: { ...(trigger.filter || {}), minAmount: v === '' ? undefined : Number(v) } } }))} />
-                )}
-              </>
-            )}
-            {trigger.kind === 'schedule' && (
-              <TextInput
-                label="Cron expression"
-                placeholder="0 9 * * 1"
-                hint="e.g. 0 9 * * 1 (Mondays 09:00 Europe/London)"
-                value={trigger.cron || ''}
-                onChange={(cron) => update((r) => ({ ...r, trigger: { ...trigger, cron } }))}
-              />
-            )}
-            {trigger.kind === 'relativeDate' && (
-              <>
-                <TextInput
-                  label="Date field"
-                  placeholder="gas_safety_due"
-                  value={trigger.field || ''}
-                  onChange={(field) => update((r) => ({ ...r, trigger: { ...trigger, field } }))}
-                />
-                <TextInput
-                  label="Offset days"
-                  type="number"
-                  hint="-30 = 30 days before"
-                  value={trigger.offsetDays ?? -30}
-                  onChange={(v) => update((r) => ({ ...r, trigger: { ...trigger, offsetDays: Number(v) || 0 } }))}
-                />
-              </>
-            )}
-            {trigger.kind === 'inboundCall' && (
-              <TextInput
-                label="Match intent / number"
-                placeholder="guest_enquiry or cottageNumber"
-                value={trigger.match?.intent || ''}
-                onChange={(intent) => update((r) => ({ ...r, trigger: { ...trigger, match: { ...(trigger.match || {}), intent } } }))}
-              />
-            )}
-            {trigger.kind === 'inboundEmail' && (
-              <TextInput
-                label="Subject contains"
-                placeholder="e.g. Viewing request"
-                value={trigger.match?.subjectContains || ''}
-                onChange={(subjectContains) => update((r) => ({ ...r, trigger: { ...trigger, match: { ...(trigger.match || {}), subjectContains } } }))}
-              />
-            )}
-          </div>
-          {trigger.kind === 'event' && (
-            <Suspense fallback={<Loading />}>
-              <EventEnrolmentEditor
-                trigger={trigger}
-                recipeId={recipe.id || null}
-                onChange={(nextTrigger) => update((r) => ({ ...r, trigger: { ...nextTrigger, ...(trigger.triggers ? { triggers: trigger.triggers } : {}) } }))}
-              />
-            </Suspense>
-          )}
-          <div className="space-y-2 border-t border-line/70 pt-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <div className="text-2xs font-semibold uppercase tracking-wide text-muted">Additional enrolment triggers</div>
-              <Button
-                size="sm"
-                onClick={() => update((r) => ({
-                  ...r,
-                  trigger: {
-                    ...(r.trigger || { kind: 'manual' }),
-                    triggers: [...(Array.isArray(r.trigger?.triggers) ? r.trigger.triggers : []), { kind: 'event', event: 'record.updated', recordType: 'contact' }],
-                  },
-                }))}
-              >
-                Add trigger
-              </Button>
-            </div>
-            {(Array.isArray(trigger.triggers) ? trigger.triggers : []).length === 0 ? (
-              <p className="text-xs text-muted">Add extra event triggers to enrol records from more than one event.</p>
-            ) : (
-              <div className="space-y-2">
-                {trigger.triggers.map((extra, idx) => (
-                  <div key={idx} className="space-y-2 rounded-lg border border-line bg-surface p-2.5">
-                    <div className="flex flex-wrap items-end justify-between gap-2">
-                      <Select
-                        label={`Trigger ${idx + 2} event`}
-                        className="min-w-[14rem] flex-1"
-                        value={extra.event || 'record.updated'}
-                        onChange={(event) => update((r) => {
-                          const next = [...(r.trigger?.triggers || [])];
-                          const nextEvt = eventType(event);
-                          next[idx] = { ...extra, kind: 'event', event, ...(nextEvt?.recordScoped ? { recordType: extra.recordType || 'contact' } : {}) };
-                          return { ...r, trigger: { ...r.trigger, triggers: next } };
-                        })}
-                        options={RECIPE_EVENT_TYPES.map((e) => ({ value: e.key, label: e.label }))}
-                      />
-                      <Button
-                        size="sm"
-                        variant="danger"
-                        onClick={() => update((r) => ({
-                          ...r,
-                          trigger: { ...r.trigger, triggers: (r.trigger?.triggers || []).filter((_, i) => i !== idx) },
-                        }))}
-                      >
-                        Remove
-                      </Button>
-                    </div>
-                    <Suspense fallback={<Loading />}>
-                      <EventEnrolmentEditor
-                        trigger={extra}
-                        recipeId={recipe.id || null}
-                        onChange={(nextExtra) => update((r) => {
-                          const next = [...(r.trigger?.triggers || [])];
-                          next[idx] = { ...nextExtra, kind: 'event' };
-                          return { ...r, trigger: { ...r.trigger, triggers: next } };
-                        })}
-                      />
-                    </Suspense>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
-
-        <div className="space-y-2 rounded-lg border border-line p-3">
-          <div className="flex items-center justify-between gap-2">
-            <div>
-              <div className="text-xs font-semibold text-ink">Inputs</div>
-              <div className="text-2xs text-muted">Fields prompted when someone starts this recipe</div>
-            </div>
-            <Button
-              size="sm"
-              onClick={() => update((r) => ({
-                ...r,
-                inputs: [...(r.inputs || []), { key: `input_${(r.inputs || []).length + 1}`, label: 'New input', type: 'text', required: false }],
-              }))}
-            >
-              Add input
-            </Button>
-          </div>
-          {(recipe.inputs || []).length === 0 ? (
-            <p className="text-xs text-muted">No inputs defined yet. Add inputs for properties, contacts, budgets, or timeslots.</p>
-          ) : (
-            <div className="space-y-2">
-              {recipe.inputs.map((inp, idx) => (
-                <div key={idx} className="grid items-end gap-2 rounded-lg border border-line bg-paper/40 p-2.5 sm:grid-cols-12">
-                  <TextInput
-                    className="sm:col-span-3"
-                    label="Key"
-                    value={inp.key}
-                    onChange={(key) => update((r) => {
-                      const next = [...r.inputs];
-                      next[idx] = { ...inp, key: key.replace(/[^a-zA-Z0-9_]/g, '') };
-                      return { ...r, inputs: next };
-                    })}
-                  />
-                  <TextInput
-                    className="sm:col-span-4"
-                    label="Label"
-                    value={inp.label}
-                    onChange={(label) => update((r) => {
-                      const next = [...r.inputs];
-                      next[idx] = { ...inp, label };
-                      return { ...r, inputs: next };
-                    })}
-                  />
-                  <Select
-                    className="sm:col-span-3"
-                    label="Type"
-                    value={inp.type || 'text'}
-                    onChange={(type) => update((r) => {
-                      const next = [...r.inputs];
-                      next[idx] = { ...inp, type };
-                      return { ...r, inputs: next };
-                    })}
-                    options={INPUT_TYPES}
-                  />
-                  <div className="flex items-center justify-between gap-2 pb-0.5 sm:col-span-2">
-                    <label className="flex min-h-[32px] cursor-pointer items-center gap-1.5 text-xs text-ink sm:min-h-0">
-                      <input
-                        type="checkbox"
-                        checked={Boolean(inp.required)}
-                        onChange={(e) => update((r) => {
-                          const next = [...r.inputs];
-                          next[idx] = { ...inp, required: e.target.checked };
-                          return { ...r, inputs: next };
-                        })}
-                        className="h-4 w-4 accent-brand"
-                      />
-                      Req
-                    </label>
-                    <TextButton tone="danger" aria-label={`Remove input ${inp.label}`} onClick={() => update((r) => ({ ...r, inputs: r.inputs.filter((_, j) => j !== idx) }))}>Remove</TextButton>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
-    </Modal>
-  );
-}
-
 function RecipeLimitsModal({ recipe, onChange, onClose }) {
   const limits = recipe.limits || {};
   const callHours = limits.callHours || { start: '09:00', end: '18:00', days: [1, 2, 3, 4, 5, 6] };
   const update = (fn) => onChange(fn);
   return (
-    <Modal open title="Budget & schedule guards" onClose={onClose} footer={<Button variant="primary" onClick={onClose}>Close</Button>}>
+    <Modal open title="Limits for this recipe" onClose={onClose} footer={<Button variant="primary" onClick={onClose}>Close</Button>}>
       <div className="space-y-3">
         <div className="grid gap-2.5 sm:grid-cols-2">
           <TextInput
-            label="Max spend (£ / run)"
+            label="Most it can agree to spend (£)"
             type="number"
             min="0"
             value={limits.maxSpendGBP ?? 0}
             onChange={(v) => update((r) => ({ ...r, limits: { ...(r.limits || {}), maxSpendGBP: Number(v) || 0 } }))}
           />
           <TextInput
-            label="Max calls per run"
+            label="Most calls it can make"
             type="number"
             min="0"
             value={limits.maxCallsPerRun ?? 5}
             onChange={(v) => update((r) => ({ ...r, limits: { ...(r.limits || {}), maxCallsPerRun: Number(v) || 0 } }))}
           />
           <TextInput
-            label="Max call minutes"
+            label="Longest call, in minutes"
             type="number"
             min="1"
             value={limits.maxCallMinutes ?? 8}
             onChange={(v) => update((r) => ({ ...r, limits: { ...(r.limits || {}), maxCallMinutes: Number(v) || 1 } }))}
           />
           <TextInput
-            label="Expires after (days)"
+            label="Stop by itself after, in days"
             type="number"
             min="1"
             value={limits.expiresAfterDays ?? 14}
@@ -2433,7 +924,7 @@ function RecipeLimitsModal({ recipe, onChange, onClose }) {
           />
         </div>
         <Toggle
-          label="May commit (book slots or accept quotes after approval)"
+          label="Can book or accept a price, once you say yes"
           checked={Boolean(limits.mayCommit)}
           onChange={(mayCommit) => update((r) => ({ ...r, limits: { ...(r.limits || {}), mayCommit } }))}
         />
@@ -2493,64 +984,6 @@ function estimateRecipeCost(steps) {
     else if (t === 'email.send') total += 0.02 * mult;
   }
   return Math.max(0.1, Number(total.toFixed(2)));
-}
-
-function stepRoutesForCard(step, allSteps) {
-  const cfg = step?.config || {};
-  const t = canonicalType(step?.type);
-  const nextObj = step?.next && typeof step.next === 'object' ? step.next : null;
-  const routes = [];
-  if (t === 'wait.event') {
-    const ok = nextObj?.onSuccess || step.onSuccess;
-    const to = nextObj?.onTimeout || step.onTimeout;
-    routes.push({
-      badge: 'Route A', target:ok||undefined,
-      tone: 'emerald',
-      text: `${isResultWait(cfg.kind) ? 'It happens' : cfg.kind === 'call.completed' ? 'Call finished' : 'Reply received'} → ${ok ? stepRefLabel(ok, allSteps) : 'Next step'}`,
-    });
-    routes.push({
-      badge: 'Route B', target:to||'__end__',
-      tone: 'amber',
-      text: `${isResultWait(cfg.kind) || cfg.kind === 'call.completed' ? 'Not by the deadline' : 'No reply'} → ${to ? stepRefLabel(to, allSteps) : 'End'}`,
-    });
-  } else if (t === 'if' || t === 'branch') {
-    const rules = Array.isArray(cfg.rules) ? cfg.rules : [];
-    rules.forEach((r, idx) => {
-      const cond = r.condition || r.label || (r.field ? `${r.field} ${r.op || '=='} ${r.value ?? ''}` : r.when) || `Rule ${idx + 1}`;
-      const target = r.goto || r.next || r.target;
-      const actLabel = r.action ? r.action.replace(/_/g, ' ') : null;
-      const dest = target ? stepRefLabel(target, allSteps) : (actLabel || 'Next step');
-      routes.push({
-        badge: `Route ${String.fromCharCode(65 + idx)}`,
-        tone: idx === 0 ? 'emerald' : 'amber',
-        target:target||undefined, text: `${cond} → ${dest}`,
-      });
-    });
-    const fallback = cfg.else || cfg.defaultNext || nextObj?.else || nextObj?.default;
-    if (fallback || rules.length <= 1) {
-      routes.push({
-        badge: `Route ${String.fromCharCode(65 + Math.max(1, rules.length))}`,
-        tone: 'amber',
-        target:fallback||undefined, text: `Otherwise → ${fallback ? stepRefLabel(fallback, allSteps) : 'Next step'}`,
-      });
-    }
-  } else if (t === 'approval.ask') {
-    const ok = nextObj?.onSuccess || step.onSuccess;
-    const fail = nextObj?.onFailure || nextObj?.onExpired || step.onRejected || step.onExpired;
-    if (ok || fail) {
-      routes.push({
-        badge: 'Route A', target:ok||undefined,
-        tone: 'emerald',
-        text: `Approved → ${ok ? stepRefLabel(ok, allSteps) : 'Continue'}`,
-      });
-      routes.push({
-        badge: 'Route B',
-        tone: 'amber',
-        target:fail||'__end__', text: `Declined → ${fail ? stepRefLabel(fail, allSteps) : 'Stop'}`,
-      });
-    }
-  }
-  return routes;
 }
 
 function RecipeQuickSearch({ currentId }) {
@@ -2733,7 +1166,7 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
   const save = async (launch=false) => {
     if (!recipe) return null;
     if(recipe.is_one_shot && (!recipe.attached_record_type || !recipe.attached_record_id)) {
-      setError(new Error('Choose one target before saving.'));return null;
+      setError(new Error('Choose what it is for before saving.'));return null;
     }
     let toSave = recipe;
     if (isUnnamed(recipe.name)) {
@@ -2795,6 +1228,7 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
     }
   };
 
+  const forType = recipe?.attached_record_type || (recipe?.trigger?.kind === 'event' ? (eventType(recipe.trigger.event)?.record || recipe.trigger.recordType) : null) || null;
   const insertStepAt = (idx, stepDef) => {
     const existingIds = new Set((recipe.steps || []).map((s) => s.id));
     const base = stepDef.type.split('.')[0];
@@ -2804,9 +1238,17 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
       id: `${base}_${n}`,
       type: stepDef.type,
       name: stepDef.label,
-      label: stepDef.label,
-      config: withRecordTags(JSON.parse(JSON.stringify(stepDef.defaultConfig || {})), recipe.attached_record_type, (recipe.steps || []).slice(0, idx)),
+      config: withRecordTags(JSON.parse(JSON.stringify(stepDef.defaultConfig || {})), forType, (recipe.steps || []).slice(0, idx)),
     };
+    // Two steps with the same name can't be told apart when a later one points back at them.
+    const names = new Set((recipe.steps || []).map((s) => s.name || s.label));
+    for (let again = 2; names.has(newStep.name); again += 1) newStep.name = `${stepDef.label} ${again}`;
+    newStep.label = newStep.name;
+    const earlier = (recipe.steps || []).slice(0, idx);
+    if (sendsTo(newStep)) newStep.config = withPerson(newStep, firstChoice(newStep, earlier, recipe.inputs || [], forType)).config;
+    // After a message to several people, wait for their replies and nobody else's.
+    const sent = earlier.filter((s) => canonicalType(s.type) === 'email.send').at(-1);
+    if (newStep.type === 'wait.event' && sent?.config?.forEach) newStep.config.matchThreadsFrom = sent.id;
     updateRecipe((prev) => {
       const steps = [...(prev.steps || [])];
       steps.splice(idx, 0, newStep);
@@ -2895,10 +1337,12 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
   if (recipe.is_example) return <Card>Examples have moved to the Recipe Marketplace. <Button href="#/recipes/marketplace">Browse marketplace</Button></Card>;
 
   const steps = recipe.steps || [];
+  const words = { steps, inputs: recipe.inputs || [], recordType: forType };
+  const routesOf = (step) => routesForCard(step, steps, { check: (r) => ruleWords(r, words), action: ruleAction });
   const visible = new Set();
   const source = steps.findIndex(s=>s.id===focus?.id);
   if(source>=0) {
-    const route = stepRoutesForCard(steps[source],steps)[focus.index];
+    const route = routesOf(steps[source])[focus.index];
     const pending = [route?.target ?? steps[source+1]?.id];
     while(pending.length) {
       const id=pending.pop();
@@ -2915,7 +1359,6 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
   const limits = recipe.limits || {};
   const estCost = estimateRecipeCost(steps);
   const maxSpend = Number(limits.maxSpendGBP || 0);
-  const estPct = maxSpend > 0 ? Math.min(100, Math.max(8, Math.round((estCost / maxSpend) * 100))) : 18;
   const errCount = validation?.errors?.length || 0;
   const warnCount = validation?.warnings?.length || 0;
 
@@ -2943,8 +1386,7 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
 
         <div className="flex flex-wrap items-center gap-2">
           <RecipeQuickSearch currentId={recipe.id} />
-          <SafetyGatePill />
-          {isNew && <Button size="sm" onClick={()=>setDraftOpen(true)}>Build sequence with AI</Button>}
+          {isNew && <Button size="sm" onClick={()=>setDraftOpen(true)}>Describe it</Button>}
           <Button size="sm" disabled={busy} onClick={() => launchRunModal(true)}>
             Dry run
           </Button>
@@ -2985,18 +1427,18 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
           )}
           <ActionsMenu icon="more" label="Recipe actions" items={[
             !recipe.is_one_shot && (!recipe.marketplace_source || recipe.enabled || stillGoing) && { label: stillGoing ? 'View run' : lastRun ? 'Run again' : 'Run now', onClick: stillGoing ? () => onOpenRun(lastRun.run.id) : () => launchRunModal(false, Boolean(lastRun)) },
-            { label: 'Details, trigger and record', onClick: () => setSettingsOpen(true) },
-            { label: 'Budget and schedule limits', onClick: () => setLimitsOpen(true) },
+            { label: recipe.is_one_shot ? 'Change questions and details' : 'Change when it starts', onClick: () => setSettingsOpen(true) },
+            { label: 'Change limits', onClick: () => setLimitsOpen(true) },
             recipe.id && { label: 'Duplicate', onClick: () => setDuplicating(true) },
-            { label: 'Export JSON', onClick: exportRecipeJson },
+            { label: 'Export', onClick: exportRecipeJson },
             'divider',
             { label: 'Delete recipe', danger: true, onClick: deleteWholeRecipe },
           ]} />
         </div>
       </div>
 
-      {recipe.marketplace_source && !recipe.enabled && <Card><p className="text-sm">This Marketplace copy is off. Check its trigger, inputs and steps, then dry run it. Choose Turn on when you’re ready to go live.</p></Card>}
-      {recipe.trigger?.event==='connector.received' && recipe.id && <Card><p className="break-all text-sm">Authenticated POST /api/recipes/{recipe.id}/incoming · Send a unique eventId and a payload object.</p></Card>}
+      {recipe.marketplace_source && !recipe.enabled && <Card><p className="text-sm">This Marketplace copy is off. Check when it starts, its questions and its steps, then do a dry run. Choose Turn on when you’re happy with it.</p></Card>}
+      {recipe.trigger?.event==='connector.received' && recipe.id && <Card><p className="break-all text-sm">For the app that sends to it: authenticated POST /api/recipes/{recipe.id}/incoming, with a unique eventId and a payload object.</p></Card>}
       <ErrorNotice error={error} />
 
       <div className="flex flex-nowrap items-center justify-between gap-2 overflow-x-auto no-scrollbar">
@@ -3028,24 +1470,13 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
       ) : (
       <>
       {recipe.is_one_shot && <Card title="One shot" info="Pick one record. Test it as often as you like, then run it. Afterwards you can add steps at the bottom and press Continue, or run it all again.">
-        <RecordAttachmentField label="Target type" recordType={recipe.attached_record_type} recordId={recipe.attached_record_id}
+        <RecordAttachmentField label="What is it for?" recordType={recipe.attached_record_type} recordId={recipe.attached_record_id}
           onChange={({recordType,recordId})=>updateRecipe({attached_record_type:recordType,attached_record_id:recordId})}/>
       </Card>}
       {/* 2-Column Builder + Safety Limits */}
       <div className="grid gap-3 sm:gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
         {/* Left Pane: Automation Recipe Builder */}
         <div className="panel p-4 sm:p-5">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <Heading as="h2">Steps</Heading>
-            <div className="flex flex-wrap items-center gap-1.5">
-              <Chip onClick={() => setSettingsOpen(true)}>{summariseTrigger(trigger)}</Chip>
-              {recipe.attached_record_type && (
-                <Chip active onClick={() => setSettingsOpen(true)}>Linked: {recipe.attached_record_type}</Chip>
-              )}
-              <Chip onClick={() => setSettingsOpen(true)}>{(recipe.inputs || []).length} input{(recipe.inputs || []).length === 1 ? '' : 's'}</Chip>
-            </div>
-          </div>
-
           {validation && (errCount > 0 || warnCount > 0) && (
             <div className={cx(
               'mb-3 rounded-lg border px-3 py-2 text-xs',
@@ -3053,7 +1484,7 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
             )}>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="font-semibold">
-                  {errCount > 0 ? `${errCount} validation error${errCount === 1 ? '' : 's'}` : `${warnCount} safety warning${warnCount === 1 ? '' : 's'}`}
+                  {errCount > 0 ? `${errCount} thing${errCount === 1 ? '' : 's'} to fix` : `${warnCount} thing${warnCount === 1 ? '' : 's'} to check`}
                 </span>
                 {validation.unguardedCommitStepId && (
                   <Button
@@ -3061,22 +1492,40 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
                     variant="primary"
                     onClick={() => updateRecipe((r) => autoFixInsertApproval(r, validation.unguardedCommitStepId))}
                   >
-                    Auto-fix: insert approval
+                    Add “Ask me first”
                   </Button>
                 )}
               </div>
               <ul className="mt-1 list-disc space-y-0.5 pl-4">
-                {validation.errors.map((e, i) => <li key={`e-${i}`}>{e.message}</li>)}
-                {validation.warnings.map((w, i) => <li key={`w-${i}`}>{w.message}</li>)}
+                {[...validation.errors, ...validation.warnings].map((p, i) => {
+                  const at = steps.findIndex((s) => p.stepId && s.id === p.stepId);
+                  return <li key={i}>{p.message}{at >= 0 && <> <TextButton tone="inherit" onClick={() => setEditingStepIdx(at)}>Open it</TextButton></>}</li>;
+                })}
               </ul>
             </div>
           )}
 
           <div className="rounded-lg bg-paper/45 p-3 sm:p-4">
+            <button type="button" onClick={() => setSettingsOpen(true)} className="panel group flex w-full items-center gap-3 px-4 py-3 text-left transition hover:border-brand/50">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand-soft text-brand"><Glyph name="play" className="!h-4 !w-4" /></span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-xs font-medium text-muted">When</span>
+                <span className="block text-sm font-semibold text-ink group-hover:text-brand">{recipe.is_one_shot ? 'I press Run, once' : summariseTrigger(trigger)}</span>
+                <span className="block text-xs text-muted">{[
+                  !recipe.is_one_shot && recipe.attached_record_type && `For a ${recipe.attached_record_type.replaceAll(/[-_]/g, ' ')}`,
+                  (recipe.inputs || []).length ? `Asks first: ${recipe.inputs.map((i) => i.label || 'a question').join(', ')}` : 'Asks no questions first',
+                ].filter(Boolean).join(' · ')}</span>
+              </span>
+              <Glyph name="edit" className="text-muted" />
+            </button>
+            {steps.length > 0 && <StepConnector onInsert={() => setPickerIndex(0)} label="Add a step here" />}
             {steps.length === 0 ? (
-              <div className="flex flex-col items-center gap-2 py-8 text-center">
-                <StepConnector top={false} bottom={false} onInsert={() => setPickerIndex(0)} label="Add first step" />
-                <span className="text-xs text-muted">Choose Add step to add your first recipe step</span>
+              <div className="flex flex-col items-center gap-3 py-8 text-center">
+                <p className="max-w-sm text-sm text-muted">Say what you want in your own words, or build it one step at a time.</p>
+                <div className="flex flex-wrap justify-center gap-2">
+                  <Button onClick={() => setDraftOpen(true)}>Describe it</Button>
+                  <Button variant="primary" onClick={() => setPickerIndex(0)}>Add the first step</Button>
+                </div>
               </div>
             ) : (
               <div className="flex flex-col">
@@ -3084,7 +1533,7 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
                   if(source>=0 && idx>source && !visible.has(s.id)) return null;
                   const meta = stepMeta(s.type);
                   const theme = stepTheme(s.type);
-                  const routes = stepRoutesForCard(s, steps);
+                  const routes = routesOf(s);
                   const isLoop = Boolean(s.forEach || s.config?.forEach);
                   return (
                     <div key={`${s.id}-${idx}`} className="flex flex-col">
@@ -3109,16 +1558,10 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
                               <span className="text-sm font-semibold leading-snug text-ink group-hover:text-brand">
                                 {s.name || s.label || meta.label}
                               </span>
-                              <span className="rounded-md border border-line bg-paper/70 px-1.5 py-0.5 text-2xs font-medium text-muted">
-                                {meta.pill || meta.label}
-                              </span>
-                              {isLoop && (
-                                <span className="rounded-md border border-sky-200 bg-sky-50 px-1.5 py-0.5 text-2xs font-medium text-sky-700">
-                                  Repeats
-                                </span>
-                              )}
+                              {!String(s.name || s.label || meta.label).startsWith(meta.label) && <Tag>{meta.label}</Tag>}
+                              {isLoop && <Tag tone="info">One each</Tag>}
                             </div>
-                            <p className="mt-0.5 truncate text-xs text-muted">{summariseStep(s, steps)}</p>
+                            <p className="mt-0.5 line-clamp-2 break-words text-xs text-muted">{summariseStep(s, steps, words)}</p>
                           </div>
                         </div>
 
@@ -3133,11 +1576,11 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
                             <button type="button" aria-pressed={source===idx && focus?.index===ri}
                               onClick={()=>setFocus(source===idx && focus?.index===ri ? null : {id:s.id,index:ri})}
                               key={ri}
-                              className="panel inline-flex items-center gap-1.5 px-2.5 py-1.5 text-2xs aria-pressed:ring-2 aria-pressed:ring-brand"
+                              className="panel inline-flex max-w-full items-center gap-1.5 px-2.5 py-1.5 text-left text-2xs aria-pressed:ring-2 aria-pressed:ring-brand"
                             >
                               <span className={cx(
                                 'rounded-md px-1.5 py-0.5 text-2xs font-semibold text-white',
-                                rt.tone === 'emerald' ? 'bg-emerald-600' : 'bg-amber-500',
+                                rt.tone === 'good' ? 'bg-emerald-600' : 'bg-amber-500',
                               )}>
                                 {rt.badge}
                               </span>
@@ -3152,7 +1595,7 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
                           top
                           bottom
                           onInsert={() => setPickerIndex(idx + 1)}
-                          label={`Insert step after ${s.name || s.label || s.id}`}
+                          label={`Add a step after ${s.name || s.label || meta.label}`}
                         />
                       )}
                     </div>
@@ -3161,112 +1604,35 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
               </div>
             )}
 
-            <Button className="mt-3 w-full" onClick={() => setPickerIndex(steps.length)}>Add step</Button>
+            {steps.length > 0 && <Button className="mt-3 w-full" onClick={() => setPickerIndex(steps.length)}>Add step</Button>}
           </div>
         </div>
 
-        {/* Right Pane: Safety Limits & Live Run Timeline */}
-        <div className="panel space-y-3 p-4">
-          <Heading>Safety and preview</Heading>
-
-          {/* Locked Safety Rules */}
-          <div className="space-y-2.5 rounded-lg border border-line bg-paper/30 p-3.5">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5 text-xs font-semibold text-ink">
-                <Glyph name="shield" className="text-emerald-700" />
-                Locked safety rules
-              </div>
-              <TextButton onClick={() => setRulesOpen(true)}>
-                All {LOCKED_SAFETY_RULES.length} rules
-              </TextButton>
-            </div>
-            <div className="flex flex-wrap gap-1.5">
-              {[
-                'AI Disclosure',
-                'No Payments / Card Holds',
-                'Do-Not-Call Registry Check',
-                'Instant Kill Switch',
-                'Full Audio & Text Audit',
-              ].map((pill) => (
-                <Tag key={pill}>
-                  <Glyph name="check" className="!h-3 !w-3 text-emerald-700" />
-                  {pill}
-                </Tag>
-              ))}
-            </div>
-          </div>
-
-          {/* Budget & Schedule Guards */}
-          <div className="space-y-2.5 rounded-lg border border-line bg-paper/30 p-3.5">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5 text-xs font-semibold text-ink">
-                <Glyph name="calendar" className="text-brand" />
-                Budget and schedule
-              </div>
-              <TextButton onClick={() => setLimitsOpen(true)}>
-                Edit
-              </TextButton>
-            </div>
-            <div className="flex flex-wrap gap-1.5">
-              <Tag>
-                Max £{maxSpend} / run
-              </Tag>
-              <Tag>
-                Calls: {callHoursText(settingsLoad.data, limits)}
-              </Tag>
-              <Tag>
-                {limits.mayCommit ? 'Commit enabled (gated)' : 'Info only'}
-              </Tag>
-            </div>
-            <div className="space-y-1 pt-0.5">
-              <div className="flex items-center justify-between text-2xs">
-                <span className="text-muted">Estimated run cost:</span>
-                <span className="font-semibold tabular-nums text-ink">£{estCost.toFixed(2)}</span>
-              </div>
-              <div className="h-1.5 w-full overflow-hidden rounded-full bg-paper">
-                <div className="h-full rounded-full bg-emerald-600 transition-all" style={{ width: `${estPct}%` }} />
-              </div>
-            </div>
-          </div>
-
-          {/* Live Run Timeline (Preview) */}
-          <div className="space-y-2.5 rounded-lg border border-line bg-paper/30 p-3.5">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-ink">
-              <Glyph name="clock" className="text-brand" />
-              Run preview
-            </div>
-            <div className="space-y-2.5">
-              <div className="flex items-start gap-2.5 text-2xs">
-                <span className="w-11 shrink-0 tabular-nums text-muted">09:00</span>
-                <span className="mt-1 h-2 w-2 shrink-0 rounded-full bg-emerald-600" aria-hidden="true" />
-                <span className="text-ink">Triggered: {summariseTrigger(trigger)}</span>
-              </div>
-              {steps.slice(0, 6).map((s, idx) => {
-                const t = canonicalType(s.type);
-                const dotColor = t.startsWith('wait') || t === 'if' || t === 'branch' || t === 'approval.ask'
-                  ? 'bg-amber-500'
-                  : idx <= 1
-                    ? 'bg-emerald-600'
-                    : 'bg-line';
-                return (
-                  <div key={`${s.id}-pv-${idx}`} className="flex items-start gap-2.5 text-2xs">
-                    <span className="w-11 shrink-0 tabular-nums text-muted">09:0{Math.min(9, idx + 1)}</span>
-                    <span className={cx('mt-1 h-2 w-2 shrink-0 rounded-full', dotColor)} aria-hidden="true" />
-                    <span className="min-w-0 truncate text-ink">
-                      Step {idx + 1}: {s.name || s.label || stepMeta(s.type).label}
-                    </span>
-                  </div>
-                );
-              })}
-              {steps.length > 6 && (
-                <div className="pl-[62px] text-2xs text-muted">+{steps.length - 6} more step{steps.length - 6 === 1 ? '' : 's'}</div>
-              )}
-            </div>
-          </div>
-
-          {/* Bottom Safety Score Pill */}
-          <div className="panel flex items-center gap-2.5 px-3.5 py-2.5">
+        {/* What keeps it safe, in a few words */}
+        <div className="panel space-y-3 self-start p-4">
+          <div className="flex items-center justify-between gap-2">
+            <Heading>Keeping it safe</Heading>
             <ScoreRing score={scoreOf(validation)} />
+          </div>
+          <ul className="space-y-1.5 text-sm">
+            {['You can stop everything at once', 'Every call says it is an AI', 'Never calls anyone marked do not call', 'Never pays or gives card details', 'Keeps a record of every step'].map((rule) => (
+              <li key={rule} className="flex items-start gap-2"><Glyph name="check" className="mt-1 text-emerald-700" />{rule}</li>
+            ))}
+          </ul>
+          <TextButton onClick={() => setRulesOpen(true)}>See all {LOCKED_SAFETY_RULES.length} rules</TextButton>
+          <div className="space-y-1.5 border-t border-line pt-3 text-sm">
+            <div className="flex items-center justify-between gap-2">
+              <Heading size="label">Limits for this recipe</Heading>
+              <TextButton onClick={() => setLimitsOpen(true)}>Change</TextButton>
+            </div>
+            <dl className="space-y-1">
+              {[
+                ['Most it can spend', maxSpend ? `£${maxSpend}` : 'Nothing'],
+                ['Can book things', limits.mayCommit ? 'After you say yes' : 'No'],
+                ['Can call people', callHoursText(settingsLoad.data, limits)],
+                ['Cost to run', `About £${estCost.toFixed(2)}`],
+              ].map(([k, v]) => <div key={k} className="flex justify-between gap-3"><dt className="text-muted">{k}</dt><dd className="text-right">{v}</dd></div>)}
+            </dl>
           </div>
         </div>
       </div>
@@ -3274,15 +1640,15 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
       )}
 
       {pickerIndex !== null && (
-        <StepPickerModal onPick={(s) => insertStepAt(pickerIndex, s)} onClose={() => setPickerIndex(null)} />
+        <StepPicker onPick={(s) => insertStepAt(pickerIndex, s)} onClose={() => setPickerIndex(null)} />
       )}
 
       {editingStepIdx !== null && steps[editingStepIdx] && (
-        <StepConfigModal
+        <StepEditor
           step={steps[editingStepIdx]}
           allSteps={steps}
           inputsList={recipe.inputs || []}
-          recordType={recipe.attached_record_type || (trigger.kind === 'event' ? (eventType(trigger.event)?.record || trigger.recordType) : null)}
+          recordType={forType}
           recipeId={recipe.id}
           onClose={() => setEditingStepIdx(null)}
           onMove={(dir) => {
@@ -3299,9 +1665,9 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
           }}
           onSave={(updated) => {
             updateRecipe((r) => {
-              const next = [...(r.steps || [])];
-              next[editingStepIdx] = updated;
-              return { ...r, steps: next };
+              const was = r.steps[editingStepIdx].id;
+              const next = r.steps.map((s, i) => (i === editingStepIdx ? updated : s));
+              return { ...r, steps: was === updated.id ? next : renameStep(next, was, updated.id) };
             });
             setEditingStepIdx(null);
           }}
@@ -3315,7 +1681,9 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
           trigger:current.is_one_shot ? {kind:'manual'} : draft.trigger || current.trigger}));
       }}/>}
       {settingsOpen && (
-        <RecipeSettingsModal recipe={recipe} onChange={updateRecipe} onClose={() => setSettingsOpen(false)} />
+        <RecipeStart recipe={recipe} onChange={updateRecipe} onClose={() => setSettingsOpen(false)}
+          forWhat={!recipe.is_one_shot && <RecordAttachmentField label="What is it for? (optional)" recordType={recipe.attached_record_type || null} recordId={recipe.attached_record_id || null}
+            onChange={({ recordType, recordId }) => updateRecipe((r) => ({ ...r, attached_record_type: recordType || null, attached_record_id: recordId || null }))} />} />
       )}
 
       {limitsOpen && (
@@ -3532,7 +1900,7 @@ function RunTimelineView({ runId }) {
                     : load.data.attached?.label || run.record_id}
                 </Tag>
               )}
-              <SafetyGatePill />
+              <Tag tone="success">Safety rules on</Tag>
               <ActivityButton size="sm" type="recipe_run" id={run?.id}/>
             </div>
             <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted">
@@ -4384,7 +2752,7 @@ export default function RecipesPage({ id, tab, initialTab, runId }) {
           title="Recipes"
           actions={
             <div className="flex flex-wrap items-center gap-1.5">
-              {!killEnabled && !isEditor && !resolvedRunId && <SafetyGatePill />}
+              {!killEnabled && !isEditor && !resolvedRunId && <Tag tone="success">Safety rules on</Tag>}
               <Button size="sm" variant={killEnabled ? 'danger' : 'secondary'} disabled={busy || !killSwitchLoad.data} onClick={toggleKillSwitch}>
                 <span className={cx('h-2 w-2 rounded-full', !killSwitchLoad.data ? 'bg-muted' : killEnabled ? 'bg-rose-600' : 'bg-emerald-600')} />
                 {killSwitchLoad.error ? 'Status unavailable' : !killSwitchLoad.data ? 'Checking status…' : killEnabled ? 'Resume automations' : 'Pause all automations'}

@@ -64,7 +64,7 @@ describe('recipeEnrolment helpers', () => {
       match: 'all',
       conditions: [{ field: 'name', op: 'eq', value: 'Joe' }],
       exclusions: [{ field: 'do_not_call', op: 'eq', value: 'true' }],
-    })).toBe('if name equals “Joe” · excluding 1 rule');
+    })).toBe('if name is “Joe” · leaving some out');
     expect(ENROL_FIELDS.contact.some((f) => f.key === 'name')).toBe(true);
     expect(ENROL_FIELDS.deal.some((f) => f.key === 'stage' && f.ordered)).toBe(true);
   });

@@ -3,6 +3,8 @@
 Five phases, each useful on its own. Work top to bottom; one PR per item where possible.
 Tick items in the same PR that delivers them. Full reasoning: `docs/DESIGN.md`.
 
+- [x] Plain-language recipe and one-shot builder. When, who and what happens next are picked from menus, details show as named labels instead of `{{code}}`, and rare settings sit under More options (decision 171).
+- [ ] Data tables: named tables with their own columns, filled by a recipe step or as each reply arrives, and sent in an email.
 - [x] [Recipe Marketplace](RECIPE-MARKETPLACE.md) with inactive examples, personal copies, local report and data steps and authenticated incoming events. Migration 085 keeps the original examples off.
 - [x] Update a directly linked record from the existing multi-field recipe step. Resolve the link at execution and honour dry runs.
 - [x] Trigger recipes on real board transitions and new unmatched FreeAgent lines. Keep recipe outreach approval explicit.

@@ -1,110 +1,91 @@
 // What a recipe step does, in words. Shared by the recipe pages and the one-shot chooser.
 import { RESULT_WAITS } from './recipeStarts.js';
 import { repeatText } from './recipeRepeat.js';
+import { canonicalType } from './recipeTypes.js';
+import { plainCheck, plainDetails, stepName } from './recipeDetails.js';
+import { peopleText } from './recipePeople.js';
+import { deadline, lengthText, waitLength } from './recipeTiming.js';
+import { OPERATIONS, SOURCES } from './workflowSteps.js';
 
-const CANONICAL_STEP_MAP = {
-  email: 'email.send',
-  sms: 'sms.send',
-  call: 'call.place',
-  'call.outbound': 'call.place',
-  'wait.delay': 'wait.duration',
-  wait: 'wait.duration',
-  'calendar.hold': 'calendar.add',
-  'calendar.tentative': 'calendar.add',
-  'calendar.book': 'calendar.add',
-  'calendar.confirm': 'calendar.add',
-  'property.log': 'log',
-  'ai.extract': 'ai.decide',
-};
+export { canonicalType };
 
-export function canonicalType(type) {
-  return CANONICAL_STEP_MAP[type] || type;
-}
+/** What an "If" rule can do by itself when it matches. */
+export const IF_ACTIONS = [
+  { value: 'custom', label: 'Nothing extra', short: '' },
+  { value: 'notify_owner', label: 'Tell me', short: 'tell me' },
+  { value: 'update_calendar_viewing', label: 'Put the viewing in my calendar', short: 'put the viewing in my calendar' },
+  { value: 'attach_invoice_to_property', label: 'Save the invoice to the property', short: 'save the invoice to the property' },
+  { value: 'draft_reply_to_drafts', label: 'Write a reply for me to check', short: 'write a reply for me to check' },
+];
+export const ruleAction = (rule) => IF_ACTIONS.find((a) => a.value === rule?.action)?.short || '';
+/** What an "If" rule looks for. An exact check wins over plain words, as it does when the recipe runs. */
+export const ruleWords = (rule, recipe) => (rule.when ? plainCheck(rule.when, recipe) : plainDetails(rule.condition || rule.if || rule.label || '', recipe))
+  || (rule.field ? `${rule.field} ${rule.op || '=='} ${rule.value ?? ''}` : '');
 
-export function stepRefLabel(id, steps) {
-  if(id==='__end__') return 'End recipe';
-  if (!id) return null;
-  const found = (steps || []).find((s) => s.id === id);
-  return found ? (found.name || found.label || found.id) : `${id}`;
-}
+const short = (text, max = 90) => (text.length > max ? `${text.slice(0, max).trim()}…` : text);
 
-export function summariseStep(step, allSteps) {
+/** One line for a step card. `name` stands in for the record’s own name where it is known. */
+export function summariseStep(step, steps = [], { inputs = [], recordType = null, name } = {}) {
   const cfg = step.config || {};
-  const t = canonicalType(step.type);
-  const forEachExpr = cfg.forEach || step.forEach;
-  const loop = forEachExpr ? ` · ${repeatText(forEachExpr, allSteps)}` : '';
-  switch (t) {
+  const recipe = { steps: steps || [], inputs };
+  const say = (text) => plainDetails(text, recipe, name).replace(/\s+/g, ' ').trim();
+  const quote = (text) => (say(text) ? `“${short(say(text))}”` : '');
+  const list = cfg.forEach || step.forEach;
+  const who = () => peopleText(step, steps || [], { inputs, recordType }) || 'nobody chosen yet';
+  switch (canonicalType(step.type)) {
     case 'research.find':
-      return `Count: ${cfg.count || 3} · Trade: ${cfg.trade || 'contacts'} · Extract business & contact info`;
+      return `Finds up to ${cfg.count || 3} of your contacts${say(cfg.trade || cfg.query) ? ` who match ${quote(cfg.trade || cfg.query)}` : ''}`;
     case 'email.send':
-      return `${cfg.subject ? `Subject: "${cfg.subject}" · ` : ''}To: ${cfg.to || 'recipient'}${loop}`;
     case 'sms.send':
-      return `SMS to ${cfg.to || 'recipient'}${loop}`;
+      return `To ${who()}${quote(cfg.subject || cfg.body) ? ` · ${quote(cfg.subject || cfg.body)}` : ' · nothing written yet'}`;
     case 'call.place':
-      return `Call ${cfg.contactName || cfg.to || 'contact'}${cfg.brief || cfg.goal || cfg.purpose ? ` · ${String(cfg.brief || cfg.goal || cfg.purpose).slice(0, 70)}` : ''}`;
+      return `Calls ${who()}${quote(cfg.brief || cfg.goal || cfg.purpose) ? ` · ${quote(cfg.brief || cfg.goal || cfg.purpose)}` : ''}`;
     case 'notify':
-      return `${{ today: 'Show on Today', both: 'Push and Today' }[cfg.where] || 'Notify owner'}: ${cfg.title || cfg.message || 'no text yet'}`;
+      return `${{ today: 'On Today', both: 'On your phone and Today' }[cfg.where] || 'On your phone'} · ${quote(cfg.title || cfg.message) || 'nothing written yet'}`;
     case 'wait.duration': {
-      const mins = Number(cfg.minutes || 0);
-      const hrs = Number(cfg.hours || 0);
-      const days = Number(cfg.days || 0);
-      if (cfg.until) return `Wait until promised date${cfg.offsetDays ? ` + ${cfg.offsetDays}d` : ''}`;
-      if (days) return `Wait ${days} day${days === 1 ? '' : 's'}`;
-      if (hrs) return `Wait ${hrs} hour${hrs === 1 ? '' : 's'}`;
-      if (mins) return `Wait ${mins} minute${mins === 1 ? '' : 's'}`;
-      return 'Wait before continuing';
+      if (cfg.until) return `Until ${say(cfg.until)}${Number(cfg.offsetDays) ? ` ${Number(cfg.offsetDays) > 0 ? 'plus' : 'minus'} ${lengthText({ amount: Math.abs(cfg.offsetDays), unit: 'days' })}` : ''}`;
+      const length = waitLength(cfg);
+      return length.amount === '' ? 'Choose how long' : `For ${say(lengthText(length))}`;
     }
     case 'wait.event': {
-      const dur = cfg.timeout
-        ? cfg.timeout
-        : cfg.timeoutDays
-          ? `${cfg.timeoutDays} day${cfg.timeoutDays === 1 ? '' : 's'}`
-          : cfg.timeoutHours
-            ? `${cfg.timeoutHours} hours`
-            : `${cfg.timeoutMinutes || 60} mins`;
       const result = RESULT_WAITS.find((w) => w.key === cfg.kind);
-      if (result) return `Wait up to ${dur} until: ${result.label.toLowerCase()}`;
-      if (Number(cfg.atLeast) > 1) return `Wait up to ${dur} for ${cfg.atLeast} email replies`;
-      const kind = (cfg.kind || cfg.eventKind || 'email reply').replace(/[._]/g, ' ');
-      return `Condition: Wait up to ${dur} for ${kind}`;
+      const what = result ? `until ${result.label.replace(/^(A|The)\b/, (w) => w.toLowerCase())}`
+        : Number(cfg.atLeast) > 1 ? `for ${cfg.atLeast} email replies`
+          : { 'sms.inbound': 'for a text back', 'call.completed': 'for the call to finish', 'email.reply': 'for an email reply' }[cfg.kind || cfg.eventKind] || 'for a reply or a call';
+      const time = lengthText(deadline(cfg));
+      return `Waits ${time ? `up to ${time} ` : ''}${what}`;
     }
-    case 'if': {
-      const count = (cfg.rules || []).length;
-      const firstCond = cfg.rules?.[0]?.condition || cfg.rules?.[0]?.when;
-      return firstCond
-        ? `If ${firstCond}${count > 1 ? ` (+${count - 1} more)` : ''}`
-        : `Evaluate ${count} AI condition rule${count === 1 ? '' : 's'}`;
-    }
+    case 'if':
     case 'branch': {
-      const count = (cfg.rules || []).length;
-      return `Check ${count} branch rule${count === 1 ? '' : 's'} and route accordingly`;
+      const rules = (cfg.rules || []).filter((r) => ruleWords(r, recipe));
+      return rules.length ? `If ${short(ruleWords(rules[0], recipe))}${rules.length > 1 ? `, or ${rules.length - 1} more` : ''}` : 'Choose what to look for';
     }
     case 'approval.ask':
-      return `Ask owner in Today banner & Telegram (1-tap): "${cfg.title || step.name || step.label || 'Approve'}"`;
+      return `Asks you ${quote(cfg.title || stepName(step))} and waits for your answer`;
     case 'calendar.add':
-      return `${cfg.tentative === false || step.type === 'calendar.confirm' ? 'Confirm' : 'Tentative'} ${cfg.calendar || 'work'} calendar${cfg.title ? `: "${cfg.title}"` : ''}`;
+      return `${cfg.tentative === false || step.type === 'calendar.confirm' ? 'Books' : 'Pencils in'} ${quote(cfg.title) || 'an event'} on your ${cfg.calendar || 'work'} calendar`;
     case 'log':
-      return `Log ${cfg.entryType || 'note'} to the record${cfg.text ? `: "${String(cfg.text).slice(0, 60)}"` : ''}`;
+      return quote(cfg.text) || 'Nothing written yet';
     case 'task.add':
-      return `Add task: ${cfg.name || 'no name yet'}${cfg.dueInDays !== '' && cfg.dueInDays != null ? ` · due in ${cfg.dueInDays} day${Number(cfg.dueInDays) === 1 ? '' : 's'}` : ''}`;
+      return `${quote(cfg.name) || 'No name yet'}${cfg.dueInDays !== '' && cfg.dueInDays != null ? ` · due in ${lengthText({ amount: cfg.dueInDays, unit: 'days' })}` : ''}`;
     case 'record.update': {
-      const items = Array.isArray(cfg.updates) && cfg.updates.length
-        ? cfg.updates
-        : (cfg.field ? [{ field: cfg.field, value: cfg.value, clear: cfg.clear }] : []);
-      if (!items.length) return 'Choose what to change';
+      const items = Array.isArray(cfg.updates) && cfg.updates.length ? cfg.updates : [{ field: cfg.field, value: cfg.value, clear: cfg.clear }];
       const first = items[0];
-      const desc = first.clear
-        ? `Clear ${String(first.field || '').replaceAll('_', ' ')}`
-        : `Set ${String(first.field || '').replaceAll('_', ' ')} to ${first.value || '…'}`;
-      return items.length > 1 ? `${desc} (+${items.length - 1} more)` : desc;
+      if (!first.field) return 'Choose what to change';
+      const field = String(first.field).replaceAll('_', ' ');
+      return `${first.clear ? `Empties ${field}` : `Changes ${field} to ${quote(String(first.value ?? '')) || '…'}`}${items.length > 1 ? `, and ${items.length - 1} more` : ''}`;
     }
     case 'file.save':
-      return `Save attached files to the property${cfg.tag ? ` · tag: ${cfg.tag}` : ''}`;
+      return `Saves attached files to the property${cfg.tag ? `, tagged ${cfg.tag}` : ''}`;
     case 'recipe.start':
-      return cfg.recipeId ? `Add this record to ${cfg.recipeName ? `“${cfg.recipeName}”` : 'another recipe'}` : 'Choose the recipe to add it to';
+      return cfg.recipeId ? `Starts ${cfg.recipeName ? `“${cfg.recipeName}”` : 'another recipe'}` : 'Choose the recipe to start';
     case 'ai.decide':
-      return `AI Evaluation · ${cfg.prompt ? String(cfg.prompt).slice(0, 75) : 'Compare, extract & summarise'}`;
+      return quote(cfg.prompt) || 'Nothing asked yet';
+    case 'data.read':
+      return (cfg.sources || []).map((k) => SOURCES[k] || k).join(', ') || 'Choose what to look up';
+    case 'data.process':
+      return `${OPERATIONS[cfg.operation] || 'Choose what to do'}${quote(cfg.value) ? ` · ${quote(cfg.value)}` : ''}`;
     default:
-      return step.name || step.label || step.type;
+      return list ? repeatText(list, steps) : stepName(step);
   }
 }

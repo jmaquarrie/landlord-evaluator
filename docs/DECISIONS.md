@@ -174,3 +174,4 @@ Settled with the owner in December 2026. Change them only if the owner asks.
 | 168 | The steps on an email's or call's timeline are read from the audit log, runs and links, with no table of their own | A second record of the same facts would drift from the first |
 | 169 | A minimised window keeps its page loaded in the background. Yes or no questions can't be minimised | What you had typed must still be there when you come back |
 | 170 | A PDF report is made in the browser from what is on screen | It always matches the report, filters included, and works without the server |
+| 171 | The recipe builder shows plain words and keeps the stored recipe as it was: `{{tags}}`, `forEach`, `next` and cron are written for you. "Who gets it?" sets the recipient and the repeat together | Saved recipes, the Marketplace, agents and the engine all read the same data, so nothing needed converting and nothing was taken away |

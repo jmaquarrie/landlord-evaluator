@@ -1675,7 +1675,7 @@ async function executeStep(db, run, sr, step, { providers, now, baseUrl }) {
   if (!forEachExpr && sr.item_index===null && canonicalStepType(step.type)==='email.send' &&
       (attachedContact ? /^\{\{\s*item\.email\s*\}\}$/ : /^\{\{\s*(item|contact)\.email\s*\}\}$/).test(rawConfig.to || '')) {
     const sources=Object.values(ctx.steps || {}).filter(s=>s.output?.source==='research.find');
-    if(sources.length>1) throw badRequest('Choose which contact search to use under How many times?');
+    if(sources.length>1) throw badRequest('Choose who gets it: there is more than one search for people');
     if(sources.length===1) {
       const matches=sources[0].output.items;
       if(!matches.length || matches.some(c=>!c.email && !(rawConfig.channel==='auto' && c.phone)))

@@ -413,7 +413,7 @@ export function Segmented({ value, onChange, options, size = 'md', label }) {
   );
 }
 
-export function Field({ label, hint, info, children, className }) {
+export function Field({ label, hint, info, action, children, className }) {
   const id = useId();
   return (
     <div className={cx('flex flex-col gap-0.5', className)}>
@@ -421,6 +421,7 @@ export function Field({ label, hint, info, children, className }) {
         <div className="flex items-center gap-1">
           <label htmlFor={id} className="text-xs font-medium text-muted">{label}</label>
           {info && <Info>{info}</Info>}
+          {action && <span className="ml-auto">{action}</span>}
         </div>
       )}
       {typeof children === 'function' ? children(id) : children}
@@ -430,7 +431,7 @@ export function Field({ label, hint, info, children, className }) {
 }
 
 const FIELD = 'rounded-lg border text-ink placeholder:text-muted/70 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand-soft disabled:text-muted';
-const fieldClass = ({ size = 'md', look = 'plain', tall } = {}) => look === 'bare' ? 'focus:outline-none focus:ring-2 focus:ring-brand-soft' : cx(FIELD,
+export const fieldClass = ({ size = 'md', look = 'plain', tall } = {}) => look === 'bare' ? 'focus:outline-none focus:ring-2 focus:ring-brand-soft' : cx(FIELD,
   look === 'quiet' ? 'border-transparent bg-transparent hover:border-line focus:bg-surface disabled:hover:border-transparent' : 'border-line bg-surface disabled:bg-paper',
   size === 'sm' ? 'px-2 text-xs' : size === 'title' ? 'px-2.5 font-display text-lg font-bold' : 'px-2.5 text-sm',
   tall ? 'py-2 sm:py-1.5' : size === 'sm' ? 'h-9 sm:h-7' : 'h-10 sm:h-8');

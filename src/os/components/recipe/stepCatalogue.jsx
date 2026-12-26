@@ -1,0 +1,229 @@
+// Every kind of step, in the words people see. A new step starts from its defaultConfig.
+import { DATA_STEPS } from '../../../lib/workflowSteps.js';
+import { canonicalType } from '../../../lib/recipeTypes.js';
+
+const stepSvg = (d) => (
+  <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    {d}
+  </svg>
+);
+
+export const STEP_GROUPS = [
+  { id: 'contact', label: 'Contact someone' },
+  { id: 'wait', label: 'Wait and decide' },
+  { id: 'me', label: 'Tell or ask me' },
+  { id: 'records', label: 'Keep things up to date' },
+  { id: 'find', label: 'Find things out' },
+  { id: 'more', label: 'More', folded: true },
+];
+
+export const STEP_TYPES = [
+  ...DATA_STEPS.map((d) => ({ ...d, group: 'more', icon:stepSvg(<path d="M4 5h16v14H4zM4 10h16M10 10v9"/>) })),
+  {
+    type: 'research.find',
+    group: 'find',
+    label: 'Find people',
+    description: 'Look through your contacts, such as three roofers.',
+    icon: stepSvg(<><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></>),
+    defaultConfig: { trade: '', count: 3 },
+  },
+  {
+    type: 'email.send',
+    group: 'contact',
+    label: 'Send an email',
+    description: 'Write it once. Names and addresses fill themselves in.',
+    icon: stepSvg(<><rect x="3" y="5" width="18" height="14" rx="2" /><path d="m3 7 9 6 9-6" /></>),
+    defaultConfig: { to: '{{contact.email}}', subject: '', body: '', commits: false },
+  },
+  {
+    type: 'sms.send',
+    group: 'contact',
+    label: 'Send a text',
+    description: 'A short message to their phone.',
+    icon: stepSvg(<path d="M4 5h16v11H8l-4 4V5Z" />),
+    defaultConfig: { to: '{{contact.phone}}', body: '' },
+  },
+  {
+    type: 'call.place',
+    group: 'contact',
+    label: 'Make a phone call',
+    description: 'An AI rings them, says what you want and tells you what was said.',
+    icon: stepSvg(<path d="M22 16.9v3a2 2 0 0 1-2.2 2A19.8 19.8 0 0 1 3 5.2 2 2 0 0 1 5 3h3a2 2 0 0 1 2 1.7c.1 1 .4 2 .7 2.9a2 2 0 0 1-.4 2.1L9 11a16 16 0 0 0 4 4l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.9.6 2.9.7a2 2 0 0 1 1.7 2.9Z" />),
+    defaultConfig: { to: '{{contact.phone}}', contactName: '{{contact.name}}', brief: '', gatherInfoOnly: true },
+  },
+  {
+    type: 'notify',
+    group: 'me',
+    label: 'Send me an alert',
+    description: 'Pops up on your phone.',
+    icon: stepSvg(<><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" /><path d="M13.7 21a2 2 0 0 1-3.4 0" /></>),
+    defaultConfig: { title: '', message: '', priority: 'default' },
+  },
+  {
+    type: 'notify',
+    group: 'me',
+    label: 'Put a note on Today',
+    description: 'Stays on your Today page until you clear it.',
+    icon: stepSvg(<><rect x="3" y="4" width="18" height="17" rx="2" /><path d="M3 9h18M8 2v4M16 2v4M8 14h8" /></>),
+    defaultConfig: { where: 'today', title: '', message: '' },
+  },
+  {
+    type: 'wait.duration',
+    group: 'wait',
+    label: 'Wait a while',
+    description: 'Pause for some hours or days.',
+    icon: stepSvg(<><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>),
+    defaultConfig: { days: 1 },
+  },
+  {
+    type: 'wait.event',
+    group: 'wait',
+    label: 'Wait for a reply',
+    description: 'Carry on when they answer, or do something else if they don’t.',
+    icon: stepSvg(<><path d="M12 6v6l4 2" /><path d="M21 12a9 9 0 1 1-3-6.7" /><path d="M21 3v5h-5" /></>),
+    defaultConfig: { kind: 'email.reply', timeout: '2d' },
+  },
+  {
+    type: 'if',
+    group: 'wait',
+    label: 'If this, then that',
+    description: 'Do different things depending on what happened.',
+    icon: stepSvg(<><path d="M12 3l2.2 5.3L20 10l-5.3 2.2L12 18l-2.2-5.3L4 10l5.3-2.2L12 3Z" /></>),
+    defaultConfig: { rules: [{ condition: '', action: 'custom', note: '', goto: '' }], else: '' },
+  },
+  {
+    type: 'branch',
+    group: 'more',
+    label: 'Pick one path',
+    description: 'Like “If this, then that”, but only the first match counts.',
+    icon: stepSvg(<><circle cx="6" cy="6" r="2" /><circle cx="18" cy="6" r="2" /><circle cx="18" cy="18" r="2" /><path d="M8 6h8M6 8v4a4 4 0 0 0 4 4h6" /></>),
+    defaultConfig: { rules: [{ condition: '', action: 'custom', goto: '' }], else: '' },
+  },
+  {
+    type: 'approval.ask',
+    group: 'me',
+    label: 'Ask me first',
+    description: 'Stop until you say yes or no.',
+    icon: stepSvg(<><path d="M12 2.5 4.5 5.5v4.5c0 4.1 3 7.7 7.5 9 4.5-1.3 7.5-4.9 7.5-9V5.5L12 2.5Z" /><path d="m9 12 2 2 4-4" /></>),
+    defaultConfig: { title: 'Is this OK to go ahead?', summary: '', expiresInHours: 48, options: [] },
+  },
+  {
+    type: 'calendar.add',
+    group: 'records',
+    label: 'Add to my calendar',
+    description: 'Pencil in a time, or book it.',
+    icon: stepSvg(<><rect x="3" y="4" width="18" height="18" rx="2" /><path d="M16 2v4M8 2v4M3 10h18" /></>),
+    defaultConfig: { calendar: 'work', title: '', startAt: '', endAt: '', tentative: true },
+  },
+  {
+    type: 'log',
+    group: 'records',
+    label: 'Write a note',
+    description: 'Keep a note on the record.',
+    icon: stepSvg(<><path d="m3 11 9-7 9 7" /><path d="M5 10v10h14V10" /></>),
+    defaultConfig: { entryType: 'note', text: '' },
+  },
+  {
+    type: 'task.add',
+    group: 'records',
+    label: 'Add a task',
+    description: 'Put a job on your task list.',
+    icon: stepSvg(<><rect x="4" y="4" width="16" height="16" rx="2" /><path d="m8 12 3 3 5-6" /></>),
+    defaultConfig: { name: '', description: '', dueInDays: 7 },
+  },
+  {
+    type: 'record.update',
+    group: 'records',
+    label: 'Change a detail',
+    description: 'Such as a stage, a tag or a follow-up date.',
+    icon: stepSvg(<><path d="M4 20h4L19 9l-4-4L4 16v4Z" /><path d="m13 7 4 4" /></>),
+    defaultConfig: { field: '', value: '', updates: [] },
+  },
+  {
+    type: 'file.save',
+    group: 'records',
+    label: 'Save their files',
+    description: 'Keep what they attached with the property.',
+    icon: stepSvg(<><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z" /><path d="M12 10v6M9 13l3 3 3-3" /></>),
+    defaultConfig: { fromStep: '', tag: '' },
+  },
+  {
+    type: 'recipe.start',
+    group: 'records',
+    label: 'Start another recipe',
+    description: 'Put this record into another of your recipes.',
+    icon: stepSvg(<><circle cx="12" cy="12" r="9" /><path d="m10 8 6 4-6 4V8Z" /></>),
+    defaultConfig: { recipeId: '' },
+  },
+  {
+    type: 'ai.decide',
+    group: 'find',
+    label: 'Ask AI',
+    description: 'Compare quotes, pull out a date, or write something for you.',
+    icon: stepSvg(<path d="M12 3l2.2 5.3L20 10l-5.3 2.2L12 18l-2.2-5.3L4 10l5.3-2.2L12 3Z" />),
+    defaultConfig: { prompt: '', rules: [] },
+  },
+];
+
+export function stepMeta(type) {
+  const normalized = canonicalType(type);
+  return STEP_TYPES.find((s) => s.type === normalized) || {
+    type,
+    group: 'more',
+    label: 'Something else',
+    description: 'A step made outside the builder.',
+    icon: stepSvg(<circle cx="12" cy="12" r="4" />),
+    defaultConfig: {},
+  };
+}
+
+export function stepTheme(type) {
+  const t = canonicalType(String(type || ''));
+  if (t.startsWith('research')) {
+    return {
+      iconBox: 'bg-indigo-50 text-indigo-700 ring-1 ring-inset ring-indigo-500/20',
+      badge: 'bg-indigo-50 text-indigo-700 ring-1 ring-inset ring-indigo-500/20',
+      tagTone: 'purple',
+    };
+  }
+  if (t === 'email.send' || t === 'sms.send' || t === 'notify') {
+    return {
+      iconBox: 'bg-sky-50 text-sky-700 ring-1 ring-inset ring-sky-500/20',
+      badge: 'bg-sky-50 text-sky-700 ring-1 ring-inset ring-sky-500/20',
+      tagTone: 'info',
+    };
+  }
+  if (t.startsWith('wait') || t === 'branch' || t === 'if') {
+    return {
+      iconBox: 'bg-amber-50 text-amber-700 ring-1 ring-inset ring-amber-500/20',
+      badge: 'bg-amber-50 text-amber-700 ring-1 ring-inset ring-amber-500/20',
+      tagTone: 'warning',
+    };
+  }
+  if (t === 'call.place') {
+    return {
+      iconBox: 'bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-600/20',
+      badge: 'bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-600/20',
+      tagTone: 'success',
+    };
+  }
+  if (t === 'ai.decide') {
+    return {
+      iconBox: 'bg-violet-50 text-violet-700 ring-1 ring-inset ring-violet-500/20',
+      badge: 'bg-violet-50 text-violet-700 ring-1 ring-inset ring-violet-500/20',
+      tagTone: 'purple',
+    };
+  }
+  if (t === 'approval.ask') {
+    return {
+      iconBox: 'bg-rose-50 text-rose-700 ring-1 ring-inset ring-rose-500/20',
+      badge: 'bg-rose-50 text-rose-700 ring-1 ring-inset ring-rose-500/20',
+      tagTone: 'danger',
+    };
+  }
+  return {
+    iconBox: 'bg-brand-soft text-brand ring-1 ring-inset ring-brand/20',
+    badge: 'bg-brand-soft text-brand ring-1 ring-inset ring-brand/20',
+    tagTone: 'accent',
+  };
+}

@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Button, Heading, Input, Modal, Segmented, Tag } from '../../components/ui.jsx';
 import { eventType } from '../../lib/recipeStarts.js';
 import { canonicalType, summariseStep } from '../../lib/recipeSteps.js';
-import { plainTags, chooserRows } from '../../lib/oneShotChoices.js';
+import { chooserRows } from '../../lib/oneShotChoices.js';
 import { navigate } from '../../router.js';
 import { api, useLoad } from '../api.js';
 import { ErrorNotice, Loading } from '../components.jsx';
@@ -54,7 +54,7 @@ function Chooser({ target, onClose }) {
                   <span className="chip shrink-0 tabular-nums">{i + 1}</span>
                   <div className="min-w-0">
                     <div className="font-semibold">{s.name || s.label || s.type}</div>
-                    <div className="break-words text-xs text-muted">{plainTags(summariseStep(s, seen.steps), target)}</div>
+                    <div className="break-words text-xs text-muted">{summariseStep(s, seen.steps, { inputs: seen.inputs, recordType: target?.type, name: target?.name })}</div>
                   </div>
                 </li>
               ))}
@@ -71,7 +71,7 @@ function Chooser({ target, onClose }) {
   }
 
   return (
-    <Modal open wide title={target?.name ? `Enrol in a one-shot · ${target.name}` : 'Enrol in a one-shot'} onClose={onClose}
+    <Modal open wide title={target?.name ? `Enrol in a one-shot · ${target.name}` : 'New one-shot'} onClose={onClose}
       footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" onClick={() => { onClose(); navigate(newAddress(target)); }}>Create new</Button></>}>
       <div className="space-y-3 sm:space-y-4">
         <ErrorNotice error={mine.error || market.error} />

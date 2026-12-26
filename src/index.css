@@ -424,3 +424,20 @@ table > thead th button {
   outline-offset: 3px;
   border-radius: 0.25rem;
 }
+
+/* A detail a recipe fills in by itself, shown by name inside the box you type in (DetailField.jsx). */
+.detail-field { white-space: pre-wrap; overflow-wrap: anywhere; cursor: text; line-height: 1.45; }
+.detail-field[data-empty]::before { content: attr(data-placeholder); color: rgb(var(--muted) / 0.7); float: left; height: 0; pointer-events: none; }
+.detail-pill {
+  border-radius: 0.375rem;
+  background: rgb(var(--brand-soft));
+  color: rgb(var(--brand));
+  padding: 0.0625rem 0.375rem;
+  margin: 0 0.0625rem;
+  font-weight: 600;
+  cursor: pointer;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+.detail-pill::selection { background: rgb(var(--brand)); color: rgb(var(--surface)); }
+@media (max-width: 639px) { [role="dialog"] .detail-field { font-size: 16px; } }
