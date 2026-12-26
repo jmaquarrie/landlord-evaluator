@@ -6,7 +6,7 @@ import { dealStages } from '../../../lib/defaults.js';
 import { describeDetail, detailGroups, plainCheck, stepName } from '../../../lib/recipeDetails.js';
 import { chosenPerson, peopleChoices, sendsTo, withPerson } from '../../../lib/recipePeople.js';
 import { repeatChoices, withRepeat } from '../../../lib/recipeRepeat.js';
-import { END, routeOf, routeOptions, ruleCarriesOn, withRoute } from '../../../lib/recipeRoutes.js';
+import { END, routeOf, routeOptions, ruleCarriesOn, timeoutCarriesOn, withRoute } from '../../../lib/recipeRoutes.js';
 import { CHANGEABLE, RECORD_RELATIONS, RESULT_WAITS, isResultWait } from '../../../lib/recipeStarts.js';
 import { IF_ACTIONS } from '../../../lib/recipeSteps.js';
 import { canonicalType } from '../../../lib/recipeTypes.js';
@@ -17,6 +17,7 @@ import { ActionsMenu, ErrorNotice } from '../../components.jsx';
 import WorkflowFields from '../../pages/WorkflowFields.jsx';
 import DetailField, { Details } from '../DetailField.jsx';
 import { RefineBrief } from '../RecipeGuards.jsx';
+import { TablePick } from '../TableEditor.jsx';
 import SendFrom from '../SendFrom.jsx';
 import { STEP_GROUPS, STEP_TYPES, stepMeta, stepTheme } from './stepCatalogue.jsx';
 
@@ -165,6 +166,26 @@ function Rules({ step, setCfg, steps, inputs, goes = true }) {
 
 // ------------------------------------------------------------------ the step itself
 
+const NONE = [];
+
+/** "Add to a table": the table, what to read, and any column written here instead of by AI. */
+function TableFields({ cfg, setAll, setCfg, tables }) {
+  const table = tables.find((t) => t.id === cfg.tableId);
+  const written = cfg.values || {};
+  const [own, setOwn] = useState(() => Object.values(written).some((v) => String(v ?? '').trim()));
+  return (
+    <>
+      <TablePick value={cfg.tableId} name={cfg.tableName} onChange={(t) => setAll((c) => ({ ...c, tableId: t?.id || '', tableName: t?.name || '', values: t?.id === c.tableId ? c.values : {} }))} />
+      <DetailField label="What should AI read?" rows={3} value={cfg.text || ''} onChange={(v) => setCfg('text', v)} placeholder="Add a detail, such as their reply or the answer from Ask AI."
+        hint="It copies what it finds into the columns, and leaves the rest empty." />
+      <DetailField label="Who is it from? (optional)" value={cfg.label || ''} onChange={(v) => setCfg('label', v)} />
+      {table && (own
+        ? table.columns.map((c) => <DetailField key={c.key} label={`${c.label} (leave empty for AI)`} value={String(written[c.key] ?? '')} onChange={(v) => setCfg('values', { ...written, [c.key]: v })} />)
+        : <TextButton onClick={() => setOwn(true)}>Fill in some columns myself</TextButton>)}
+    </>
+  );
+}
+
 export default function StepEditor({ step, allSteps, inputsList = [], recordType, recipeId, onSave, onMove, onDuplicate, onDelete, onClose }) {
   const [form, setForm] = useState(() => {
     const copy = JSON.parse(JSON.stringify(step));
@@ -182,10 +203,11 @@ export default function StepEditor({ step, allSteps, inputsList = [], recordType
   const setCfg = (key, value) => setForm((f) => ({ ...f, config: { ...(f.config || {}), [key]: value } }));
   const setAll = (fn) => setForm((f) => ({ ...f, config: fn(f.config || {}) }));
 
+  const tables = useLoad(() => api.get('/api/tables').catch(() => []), 'data-tables').data || NONE;
   const context = useMemo(() => ({
-    groups: detailGroups({ step: form, earlier, inputs: inputsList, recordType, steps: allSteps }),
-    describe: (path) => describeDetail(path, { steps: allSteps, inputs: inputsList }),
-  }), [form, allSteps, inputsList, recordType]); // eslint-disable-line react-hooks/exhaustive-deps
+    groups: detailGroups({ step: form, earlier, inputs: inputsList, recordType, steps: allSteps, tables }),
+    describe: (path) => describeDetail(path, { steps: allSteps, inputs: inputsList, tables }),
+  }), [form, allSteps, inputsList, recordType, tables]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const routeSelect = (label, outcomes, options) => {
     const first = [outcomes].flat()[0];
@@ -278,7 +300,7 @@ export default function StepEditor({ step, allSteps, inputsList = [], recordType
 
           {type === 'wait.event' && (
             <>
-              <Select label="What are you waiting for?" value={waitingFor} onChange={(v) => setCfg('kind', v)}
+              <Select label="What are you waiting for?" value={waitingFor} onChange={(v) => setAll(({ saveTo, saveToName, ...c }) => ({ ...c, kind: v, ...(saveTo && v === 'email.reply' ? { saveTo, saveToName } : {}) }))}
                 options={[
                   ...(waitingFor ? [] : [{ value: '', label: 'Any reply or call' }]),
                   { value: 'email.reply', label: 'An email reply' },
@@ -288,10 +310,15 @@ export default function StepEditor({ step, allSteps, inputsList = [], recordType
                 ]} />
               {cfg.kind === 'result.certificate' && <CertificateField value={cfg.ruleKey || ''} onChange={(v) => setCfg('ruleKey', v)} />}
               {cfg.kind === 'result.rent' && <p className="text-xs text-muted">Counts rent dated from the first of the month the recipe began, once it comes to a full month’s rent.</p>}
-              <Length label="Give up after" value={deadline(cfg)} onChange={(v) => setAll((c) => withDeadline(c, v))} />
+              {reply && (
+                <TablePick label="Save each reply to a table (optional)" none="Don’t save them" value={cfg.saveTo} name={cfg.saveToName}
+                  hint={cfg.saveTo ? 'A row is added as each reply arrives. AI fills in the columns, and a newer reply from the same person updates their row.' : undefined}
+                  onChange={(t) => setAll(({ saveTo: _id, saveToName: _name, ...c }) => (t ? { ...c, kind: 'email.reply', saveTo: t.id, saveToName: t.name } : c))} />
+              )}
+              <Length label={cfg.saveTo ? 'Collect replies for' : 'Give up after'} value={deadline(cfg)} onChange={(v) => setAll((c) => withDeadline(c, v))} />
               <div className="grid gap-3 sm:grid-cols-2">
-                {routeSelect(isResultWait(cfg.kind) || cfg.kind === 'call.completed' ? 'When it happens' : 'If they reply', 'onSuccess')}
-                {routeSelect(isResultWait(cfg.kind) || cfg.kind === 'call.completed' ? 'If it doesn’t happen in time' : 'If they don’t reply in time', 'onTimeout', { carryOn: false })}
+                {routeSelect(isResultWait(cfg.kind) || cfg.kind === 'call.completed' ? 'When it happens' : cfg.saveTo ? 'When everyone has replied' : 'If they reply', 'onSuccess')}
+                {routeSelect(isResultWait(cfg.kind) || cfg.kind === 'call.completed' ? 'If it doesn’t happen in time' : cfg.saveTo ? 'When time runs out' : 'If they don’t reply in time', 'onTimeout', { carryOn: timeoutCarriesOn(form) })}
               </div>
             </>
           )}
@@ -327,6 +354,8 @@ export default function StepEditor({ step, allSteps, inputsList = [], recordType
           )}
 
           {type === 'log' && <DetailField label="What should the note say?" rows={3} value={cfg.text || ''} onChange={(v) => setCfg('text', v)} hint="It is saved on the record this recipe is for." />}
+
+          {type === 'table.add' && <TableFields cfg={cfg} setAll={setAll} setCfg={setCfg} tables={tables} />}
 
           {type.startsWith('data.') && <WorkflowFields type={type} cfg={cfg} set={setCfg} earlier={earlier} />}
           {['task.add', 'record.update', 'file.save', 'recipe.start'].includes(type) && (
@@ -364,7 +393,7 @@ export default function StepEditor({ step, allSteps, inputsList = [], recordType
                   options={[{ value: 'low', label: 'Low' }, { value: 'default', label: 'Normal' }, { value: 'high', label: 'High' }, { value: 'urgent', label: 'Urgent' }]} />
               )}
               {type === 'wait.event' && reply && (
-                <TextInput className="sm:w-48" label="How many replies?" type="number" min="1" placeholder="1" info="When you emailed several people. For two quotes out of three, put 2." value={cfg.atLeast ?? ''} onChange={(v) => setCfg('atLeast', v === '' ? undefined : Number(v))} />
+                <TextInput className="sm:w-48" label="How many replies?" type="number" min="1" placeholder={cfg.saveTo ? 'Everyone' : '1'} info="When you emailed several people. For two quotes out of three, put 2." value={cfg.atLeast ?? ''} onChange={(v) => setCfg('atLeast', v === '' ? undefined : Number(v))} />
               )}
               {type === 'wait.event' && !isResultWait(cfg.kind) && (
                 <Select label="A reply to which message?" value={cfg.matchThreadsFrom || ''} onChange={(v) => setCfg('matchThreadsFrom', v)}

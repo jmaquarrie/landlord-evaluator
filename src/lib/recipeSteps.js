@@ -53,7 +53,7 @@ export function summariseStep(step, steps = [], { inputs = [], recordType = null
         : Number(cfg.atLeast) > 1 ? `for ${cfg.atLeast} email replies`
           : { 'sms.inbound': 'for a text back', 'call.completed': 'for the call to finish', 'email.reply': 'for an email reply' }[cfg.kind || cfg.eventKind] || 'for a reply or a call';
       const time = lengthText(deadline(cfg));
-      return `Waits ${time ? `up to ${time} ` : ''}${what}`;
+      return `Waits ${time ? `up to ${time} ` : ''}${cfg.saveTo && !Number(cfg.atLeast) ? 'for email replies' : what}${cfg.saveTo ? ` and saves each one to ${cfg.saveToName ? `“${cfg.saveToName}”` : 'a table'}` : ''}`;
     }
     case 'if':
     case 'branch': {
@@ -66,6 +66,8 @@ export function summariseStep(step, steps = [], { inputs = [], recordType = null
       return `${cfg.tentative === false || step.type === 'calendar.confirm' ? 'Books' : 'Pencils in'} ${quote(cfg.title) || 'an event'} on your ${cfg.calendar || 'work'} calendar`;
     case 'log':
       return quote(cfg.text) || 'Nothing written yet';
+    case 'table.add':
+      return cfg.tableId ? `Adds a row to ${cfg.tableName ? `“${cfg.tableName}”` : 'a table'}` : 'Choose a table';
     case 'task.add':
       return `${quote(cfg.name) || 'No name yet'}${cfg.dueInDays !== '' && cfg.dueInDays != null ? ` · due in ${lengthText({ amount: cfg.dueInDays, unit: 'days' })}` : ''}`;
     case 'record.update': {

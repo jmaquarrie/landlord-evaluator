@@ -132,6 +132,14 @@ export const STEP_TYPES = [
     defaultConfig: { name: '', description: '', dueInDays: 7 },
   },
   {
+    type: 'table.add',
+    group: 'records',
+    label: 'Add to a table',
+    description: 'AI reads something and fills in a row.',
+    icon: stepSvg(<><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M3 9.5h18M3 15h18M9 9.5V20" /></>),
+    defaultConfig: { tableId: '', text: '', values: {} },
+  },
+  {
     type: 'record.update',
     group: 'records',
     label: 'Change a detail',

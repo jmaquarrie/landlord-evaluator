@@ -43,7 +43,7 @@ describe('who gets it', () => {
   const list = '{{steps.find.output.items}}';
   it('sets the address and the list together', () => {
     const choices = peopleChoices(mail, [find, wait], [{ key: 'people', type: 'contacts', label: 'Trades' }], 'contact');
-    expect(choices.map((c) => c.label)).toEqual(['The contact this is for', 'Everyone found by “Find roofers”', 'Everyone who hasn’t replied (Wait for quotes)', 'Everyone in “Trades”']);
+    expect(choices.map((c) => c.label)).toEqual(['The contact this is for', 'Everyone found by “Find roofers”', 'Everyone who hasn’t replied (Wait for quotes)', 'Me', 'Everyone in “Trades”']);
     const step = withPerson(mail, choices[1]);
     expect(step.config).toEqual({ to: '{{item.email}}', forEach: list });
     expect(chosenPerson(step, choices, [find])).toBe('found:find');

@@ -102,6 +102,7 @@ export function recipeInWords(recipe) {
       'call.place': () => `Call ${tidy(c.to)} to: ${tidy(c.brief || c.goal).slice(0, 160)}`,
       'wait.duration': () => `Wait ${span(c)}`,
       'wait.event': () => `Wait up to ${span(c)} for ${{ 'result.certificate': 'a new certificate to be filed', 'result.rent': 'the rent to reach your books' }[c.kind] || (/call/.test(c.kind || '') ? 'the call result' : Number(c.atLeast) > 1 ? `${c.atLeast} replies` : 'a reply')}`,
+      'table.add': () => 'Add a row to one of your tables',
       'task.add': () => `Add a task: ${tidy(c.name || s.name)}`,
       'record.update': () => `Change ${String(c.field || 'a detail').replaceAll('_', ' ')} to “${tidy(c.value)}”`,
       'file.save': () => 'Save the attached files to the property',

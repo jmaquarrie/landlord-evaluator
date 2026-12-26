@@ -45,10 +45,15 @@ const ALONE = { 'owner.name': 'My name', 'josh.name': 'My name', now: 'Today’s
  * One detail in words: 'contact.email' is "Contact’s email".
  * @param {{ steps?: object[], inputs?: object[] }} [recipe] for the names of its steps and questions
  */
-export function describeDetail(path, { steps = [], inputs = [] } = {}) {
+export function describeDetail(path, { steps = [], inputs = [], tables = [] } = {}) {
   const clean = String(path || '').trim();
   if (ALONE[clean]) return ALONE[clean];
   const [root, ...rest] = clean.split('.');
+  if (root === 'tables') {
+    const used = steps.find((s) => s.config?.tableId === rest[0] || s.config?.saveTo === rest[0]);
+    const name = tables.find((t) => t.id === rest[0])?.name || (used?.config.saveTo === rest[0] ? used.config.saveToName : used?.config.tableName) || 'Your table';
+    return `${name}: ${rest[1] === 'run' ? 'what this recipe added' : 'every row'}`;
+  }
   if (root === 'steps') {
     const [id, , ...output] = rest;
     const step = steps.find((s) => s.id === id);
@@ -98,8 +103,8 @@ function fits(step, kind, key) {
 }
 
 /** Everything a step can fill in by itself, in short named groups: [{ name, options: [{ tag, label }] }]. */
-export function detailGroups({ step = null, earlier = [], inputs = [], recordType = null, steps = earlier } = {}) {
-  const recipe = { steps, inputs };
+export function detailGroups({ step = null, earlier = [], inputs = [], recordType = null, steps = earlier, tables = [] } = {}) {
+  const recipe = { steps, inputs, tables };
   const type = recordType ? String(recordType).replaceAll('-', '_') : '';
   const many = goesToMany(step, earlier);
   // A whole list reads as code in a message, so only the steps that work on lists offer one.
@@ -117,6 +122,8 @@ export function detailGroups({ step = null, earlier = [], inputs = [], recordTyp
     const found = (RESULTS[kind] || []).map(([key]) => key).filter((key) => fits(s, kind, key) && (lists || !['items', 'noReply'].includes(key)));
     return [...new Set([...asked, ...found])].map((key) => `steps.${s.id}.output.${key}`);
   }));
+  const filled = new Set(earlier.flatMap((s) => [s.config?.saveTo, s.config?.tableId]).filter(Boolean));
+  add('Tables', [...[...filled].map((id) => `tables.${id}.run`), ...tables.map((t) => `tables.${t.id}.all`)]);
   add('Last call', ['lastCall.summary', 'lastCall.actionItems', 'lastCall.at']);
   add('Me and today', ['owner.name', 'now']);
   return groups;

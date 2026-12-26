@@ -34,6 +34,7 @@ export function peopleChoices(step, earlier = [], inputs = [], recordType = null
   for (const s of earlier.filter((x) => kind(x) === 'approval.ask' && (x.config?.choicesFrom || x.config?.options?.some((o) => o && typeof o === 'object')))) {
     choices.push({ key: `picked:${s.id}`, label: `The one I pick in “${stepName(s)}”`, to: tag(`steps.${s.id}.output.selected.${field}`), name: tag(`steps.${s.id}.output.selected.name`), forEach: '' });
   }
+  if (field === 'email') choices.push({ key: 'me', label: 'Me', to: tag('owner.email'), name: tag('owner.name'), forEach: '' });
   for (const i of inputs) {
     const label = i.label || describeDetail(`inputs.${i.key}`);
     if (i.type === 'contacts') choices.push(each(`list:${i.key}`, `Everyone in “${label}”`, `inputs.${i.key}`));
@@ -81,5 +82,5 @@ export function peopleText(step, steps = [], { inputs = [], recordType = null } 
   const key = chosenPerson(step, choices, earlier);
   const found = choices.find((c) => c.key === key);
   const text = found ? found.label : plainDetails(step.config?.to, { steps, inputs });
-  return text ? text.replace(/^(The|Everyone|Whoever)\b/, (w) => w.toLowerCase()) : '';
+  return text ? text.replace(/^(The|Everyone|Whoever|Me)\b/, (w) => w.toLowerCase()) : '';
 }

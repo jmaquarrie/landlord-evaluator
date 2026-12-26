@@ -6,6 +6,9 @@ import { plainName } from './recipeDetails.js';
 export const END = '__end__';
 const objectOf = (step) => (step?.next && typeof step.next === 'object' ? step.next : null);
 
+/** Does running out of time carry on when nothing was chosen? As resolveNextStepId in engine.js. */
+export const timeoutCarriesOn = (step) => Boolean(step?.config?.saveTo);
+
 /** Where a step goes: a step id, '' to carry on in order, or '__end__' to stop. */
 export function routeOf(step, outcome) {
   const next = objectOf(step);
@@ -13,6 +16,8 @@ export function routeOf(step, outcome) {
     const target = next ? next.onSuccess : step?.next;
     return target === undefined && step?.config?.end !== true ? '' : target || END;
   }
+  // Replies saved to a table are worth going on with, so time running out carries on there too.
+  if (outcome === 'onTimeout' && timeoutCarriesOn(step) && next?.onTimeout === undefined && next?.onFailure === undefined) return '';
   // No answer in time, or a no, stops the recipe unless a step was chosen.
   const target = next ? (next[outcome] !== undefined ? next[outcome] : next.onFailure) : null;
   return target || END;
@@ -61,7 +66,7 @@ export function routesForCard(step, steps, { check = (r) => r.condition || r.whe
   const row = (badge, tone, words, target, blank) => ({ badge, tone, target: target || undefined, text: `${words}${words ? ': ' : ''}${said(target, steps, blank)}` });
   if (type === 'wait.event') {
     const reply = !cfg.kind || /reply|inbound/.test(cfg.kind);
-    return [row('Yes', 'good', reply ? 'They reply' : 'It happens', routeOf(step, 'onSuccess'), 'carry on'), row('No', 'look', reply ? 'No reply in time' : 'Not in time', routeOf(step, 'onTimeout'), 'stop')];
+    return [row('Yes', 'good', cfg.saveTo ? 'Everyone has replied' : reply ? 'They reply' : 'It happens', routeOf(step, 'onSuccess'), 'carry on'), row('No', 'look', cfg.saveTo ? 'Time runs out' : reply ? 'No reply in time' : 'Not in time', routeOf(step, 'onTimeout'), 'carry on')];
   }
   if (type === 'if' || type === 'branch') {
     const blank = ruleCarriesOn(step) ? 'carry on' : 'stop';

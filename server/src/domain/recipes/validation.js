@@ -8,6 +8,7 @@ import { contactsWithoutAsking } from './askFirst.js';
 export { RECIPE_EVENT_TYPES };
 export const RECIPE_EVENT_SET = new Set(RECIPE_EVENT_TYPES.map((e) => e.key));
 
+import { tableProblem } from '../../../../src/lib/dataTables.js';
 import { DATA_STEPS, dataProblem } from '../../../../src/lib/workflowSteps.js';
 export const STEP_TYPES = {
   ...Object.fromEntries(DATA_STEPS.map(d=>[d.type,{...d,category:'records',canCommit:false}])),
@@ -95,6 +96,7 @@ export const STEP_TYPES = {
     category: 'comms',
     canCommit: false,
   },
+  'table.add': { type: 'table.add', label: 'Add to a table', description: 'Add a row to one of the owner’s data tables. AI fills in the columns from the text.', category: 'records', canCommit: false },
   'task.add': { type: 'task.add', label: 'Add a task', description: 'Add a task to the attached project or property.', category: 'records', canCommit: false },
   'record.update': { type: 'record.update', label: 'Update the record', description: 'Change one detail on the attached record.', category: 'records', canCommit: false },
   'file.save': { type: 'file.save', label: 'Save files to the property', description: 'File the attachments of a reply on the property.', category: 'records', canCommit: false },
@@ -664,7 +666,7 @@ export function validateRecipe(recipe) {
     }
 
     const cfg = step.config || {};
-    const problem = dataProblem(canon,cfg);
+    const problem = dataProblem(canon,cfg) || tableProblem(canon,cfg);
     if (problem) addIssue('error','invalid_data_step',problem,step.id);
     for (const key of SAFETY_OVERRIDE_KEYS) {
       if (cfg[key]) {

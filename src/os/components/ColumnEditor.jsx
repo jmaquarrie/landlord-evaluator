@@ -5,7 +5,7 @@ import { ErrorNotice } from '../components.jsx';
 import { useSession } from '../session.jsx';
 
 /** all: [{ key, label }]. shown: keys in order. onSave(keys, or null for the standard ones) may be async. */
-export default function ColumnEditor({ all, shown, standard, onSave, onClose }) {
+export default function ColumnEditor({ all, shown, standard, onSave, onClose, ownFields = true }) {
   const { isOwner } = useSession();
   const [keys, setKeys] = useState(shown);
   const [busy, setBusy] = useState(false);
@@ -39,7 +39,7 @@ export default function ColumnEditor({ all, shown, standard, onSave, onClose }) 
                 </li>
               ))}
             </ul>
-          ) : <p className="text-sm text-muted">Only the photo and name.</p>}
+          ) : <p className="text-sm text-muted">{ownFields ? 'Only the photo and name.' : 'Only who it is from.'}</p>}
         </div>
         <div>
           <Heading size="label" className="mb-1.5">Add a column</Heading>
@@ -47,7 +47,7 @@ export default function ColumnEditor({ all, shown, standard, onSave, onClose }) 
             {free.map((c) => <Chip key={c.key} onClick={() => setKeys([...keys, c.key])}>{c.label}</Chip>)}
           </div>
           {!free.length && <p className="text-sm text-muted">Every column is shown.</p>}
-          {isOwner && <p className="mt-2 text-xs text-muted">Need something else? <a href="#/settings/fields" className="text-brand underline">Add your own field</a> and it shows here.</p>}
+          {isOwner && ownFields && <p className="mt-2 text-xs text-muted">Need something else? <a href="#/settings/fields" className="text-brand underline">Add your own field</a> and it shows here.</p>}
         </div>
       </div>
     </Modal>

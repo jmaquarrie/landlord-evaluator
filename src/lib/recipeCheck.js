@@ -1,5 +1,6 @@
 // Checks a recipe as it is being built, in plain words.
 import { canonicalType } from './recipeTypes.js';
+import { tableProblem } from './dataTables.js';
 import { plainName } from './recipeDetails.js';
 
 /** Does this step book, buy or agree something? */
@@ -90,6 +91,7 @@ export function validateRecipeLocally(recipe) {
 
   for (const s of steps) {
     const t = canonicalType(s.type);
+    if (tableProblem(t, s.config)) errors.push({ stepId: s.id, message: tableProblem(t, s.config) });
     if (s.id && !reachable.has(s.id)) {
       warnings.push({ stepId: s.id, message: `Nothing leads to “${plainName(s)}”, so it will never run.` });
     }

@@ -8,6 +8,7 @@ import { navigate, useNewLink } from '../../router.js';
 import { api, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 import ColumnEditor from '../components/ColumnEditor.jsx';
+import { useColumns } from '../components/useColumns.js';
 import EnrolRecords from '../components/EnrolRecords.jsx';
 import { ActionsMenu, ErrorNotice, Loading, PageHeader, RequireServer, SectionEmpty, Table, TableHeader } from '../components.jsx';
 import { money } from '../fields.js';
@@ -47,17 +48,6 @@ function shown(value, label) {
   if (typeof value === 'number' && /£|price|rent$/i.test(label)) return `${value < 0 ? '−' : ''}${money(Math.abs(value))}`;
   if (typeof value === 'number') return value.toLocaleString('en-GB');
   return String(value);
-}
-
-function useColumns(id, all, standard) {
-  const session = useSession();
-  const saved = session.preferences?.listColumns?.[id];
-  const keys = (saved || standard).filter((k) => all.some((c) => c.key === k));
-  const save = (next) => {
-    const { [id]: _, ...rest } = session.preferences?.listColumns || {};
-    return session.updatePreferences({ listColumns: next ? { ...rest, [id]: next } : rest });
-  };
-  return { keys, columns: keys.map((k) => all.find((c) => c.key === k)), save };
 }
 
 /** Saving, deleting and checking lists, shared by both pages. */
