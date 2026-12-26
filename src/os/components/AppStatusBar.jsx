@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button, IconButton, TextButton, cx } from '../../components/ui.jsx';
 import { captureScope, offlineBody, withQueueLock, flushOfflineQueue, offlineQueueCount } from '../../lib/offlineQueue.js';
+import { confirmDialog } from '../ConfirmDialog.jsx';
 import { request } from '../api.js';
 import { useSession } from '../session.jsx';
 import { useStore } from '../../state/store.jsx';
@@ -18,6 +19,7 @@ const TOAST_TONE = {
 export default function AppStatusBar() {
   const { updateAvailable, serverVersion } = useAppUpdate();
   const [online, setOnline] = useState(() => (typeof navigator === 'undefined' ? true : navigator.onLine !== false));
+  const [legacy, setLegacy] = useState(0);
   const [queued, setQueued] = useState(0);
   const [syncing, setSyncing] = useState(false);
   const [toasts, setToasts] = useState([]);
@@ -33,7 +35,7 @@ export default function AppStatusBar() {
     if (scope) offlineQueueCount(scope).then(setQueued).catch(() => {});
   }, [scope]);
 
-  const syncNow = useCallback(async () => {
+  const syncNow = useCallback(async (legacyOnly = false) => {
     if (!scope || running.current || current.current.scope !== scope) return;
     running.current = true;
     setSyncing(true);
@@ -50,9 +52,10 @@ export default function AppStatusBar() {
             on: saved.scheduled_for?.slice(0, 10) || deal.viewing?.on,
           } });
         }
-      }, scope));
+      }, legacyOnly ? undefined : scope));
       if (scope !== current.current.scope) return;
-      setQueued(res.remaining);
+      if (legacyOnly) setLegacy(res.remaining);
+      else setQueued(res.remaining);
       if (res.sent > 0) {
         showToast(res.sent === 1 ? 'Synced 1 offline item' : `Synced ${res.sent} offline items`, { tone: 'success' });
         window.dispatchEvent(new Event('nectar:offline-synced'));
@@ -69,6 +72,7 @@ export default function AppStatusBar() {
 
   useEffect(() => {
     if (!scope) { setQueued(0); return; }
+    offlineQueueCount().then(setLegacy).catch(() => {});
     let disconnected = navigator.onLine === false;
     const onOffline = () => { disconnected = true; setOnline(false); };
     const onOnline = (event) => {
@@ -124,6 +128,14 @@ export default function AppStatusBar() {
 
   return (
     <>
+      {scope && legacy > 0 && online && (
+        <div role="status" className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-warn/30 bg-warn-soft p-3 text-xs text-ink">
+          Older offline notes without an account · {legacy}
+          <Button size="sm" disabled={syncing} onClick={async () => {
+            if (await confirmDialog({ title: 'Sync older notes?', message: 'Only continue if the offline notes saved before this update belong to your current account and server.', confirmLabel: 'Sync to this account' })) await syncNow(true);
+          }}>Review sync</Button>
+        </div>
+      )}
       {(!online || queued > 0) && (
         <div role="status" className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-warn/30 bg-warn-soft px-3 py-2 text-xs text-ink">
           <div className="min-w-0 flex-1">
@@ -134,7 +146,7 @@ export default function AppStatusBar() {
               : `${queued} offline ${queued === 1 ? 'item is' : 'items are'} waiting to sync.`}
           </div>
           {online && queued > 0 && (
-            <Button size="sm" variant="secondary" disabled={syncing} onClick={syncNow}>
+            <Button size="sm" variant="secondary" disabled={syncing} onClick={() => syncNow()}>
               {syncing ? 'Syncing…' : 'Sync now'}
             </Button>
           )}
