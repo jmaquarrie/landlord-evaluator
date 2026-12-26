@@ -1103,6 +1103,7 @@ export default function RecipesSettings() {
   return (
     <div className="space-y-3 sm:space-y-4">
       <KillSwitchCard canEdit={canEdit} />
+      {canEdit && <Button href="#/recipes/data">Manage data automation</Button>}
       <CallGuidanceCard load={routine} canEdit={canEdit} />
       <FoldingCards>
         <SafetyLimitsCard canEdit={canEdit} />

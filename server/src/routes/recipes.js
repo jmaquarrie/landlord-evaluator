@@ -1,3 +1,4 @@
+import { dataRoutes } from './dataAutomation.js';
 import { removeCall } from '../domain/contactTimeline.js';
 import {website,agentFields} from '../domain/researchRules.js';
 import { z } from 'zod';
@@ -234,6 +235,7 @@ export default async function recipeRoutes(
     if (accessOf(req).automation) throw forbidden('Sign in to do this.');
   };
   // An automation can't set a call or text going unless the recipe asks the owner first.
+  dataRoutes(app,{db,personOnly,env,askAi,fetchImpl});
   const mustAskFirst = (req, recipe) => {
     if (accessOf(req).automation && contactsWithoutAsking(recipe).length)
       throw forbidden('This recipe calls or texts someone without asking the owner first. Add an approval step before it, or sign in to run it.');

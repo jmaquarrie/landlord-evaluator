@@ -86,6 +86,7 @@ const ChatLauncher = lazy(() => import('./os/pages/ChatPage.jsx').then((m) => ({
 const FeedbackTab = lazy(() => import('./os/Feedback.jsx'));
 const OutreachPage = lazy(() => import('./os/pages/OutreachPage.jsx'));
 const OutreachLetters = lazy(() => import('./os/pages/OutreachPage.jsx').then((m) => ({ default: m.OutreachLetters })));
+const DataAutomationPage = lazy(() => import('./os/pages/DataAutomationPage.jsx'));
 const RecipesPage = lazy(() => import('./os/pages/RecipesPage.jsx'));
 
 const icon = (d) => (
@@ -1932,7 +1933,7 @@ function Shell() {
     case 'lender-pack': page = <LenderPackPage />; break;
     case 'workshop': page=<AgentWorkshop/>; break;
     case 'workflows': page = <WorkflowsPage />; break;
-    case 'recipes': page = <RecipesPage id={id} tab={id === 'runs' ? 'runs' : undefined} initialTab={id === 'runs' ? 'runs' : undefined} runId={id === 'runs' ? tab : undefined} />; break;
+    case 'recipes': page = id==='data' ? <DataAutomationPage key={window.location.hash} /> : <RecipesPage id={id} tab={id === 'runs' ? 'runs' : undefined} initialTab={id === 'runs' ? 'runs' : undefined} runId={id === 'runs' ? tab : undefined} />; break;
     case 'call': page = <RecipesPage id="one-shots" />; break;
     case 'buy-box': page = <AssumptionsPage />; break;
     case 'deals': page = <InboxPage />; break;
