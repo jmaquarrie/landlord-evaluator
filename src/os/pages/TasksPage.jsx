@@ -218,22 +218,26 @@ function Workspace({projectId,taskId,only}) {
       <a href={'#/project/'+current.id} className="hover:underline">Project details</a>
     </div>}
     <ErrorNotice error={error || contacts.error || propertiesLoad.error}/>
-    {scope.length>0 && <div className="flex flex-wrap items-center gap-2">
-      <label className="flex items-center gap-1.5 text-xs"><input type="checkbox" checked={hideDone} onChange={e=>{setHideDone(e.target.checked); if(status==='done') setStatus('');}}/>Hide completed</label>
-      <Input className="min-w-0 flex-1 basis-full md:basis-48" type="search" aria-label="Search tasks" placeholder="Search tasks, tags or people" value={search} onChange={e=>setSearch(e.target.value)}/>
-      <Picker className="min-w-0 flex-1 md:flex-none" aria-label="Filter status" value={status} onChange={e=>{setStatus(e.target.value); if(e.target.value==='done') setHideDone(false);}}>
-        <option value="">All statuses</option><option value="open">Open</option><option value="late">Overdue</option>
-        {Object.entries(states).map(([k,v])=><option key={k} value={k}>{v}</option>)}
-      </Picker>
-      <Picker className="min-w-0 flex-1 md:max-w-[180px] md:flex-none" aria-label="Filter assignee" value={owner} onChange={e=>setOwner(e.target.value)}>
-        <option value="">All assignees</option><option value="none">Unassigned</option>
-        {assigneeTop(session.me?.user).filter(o=>o.value).map(o=><option key={o.value} value={o.value}>{o.label}</option>)}
-        {[...new Set(rows.map(t=>t.owner_contact_id).filter(id=>id && id!==session.me?.user?.contact_id))].map(id=><option key={id} value={id}>{people.get(id)||'Contact'}</option>)}
-      </Picker>
-      <Picker className="min-w-0" aria-label="Sort tasks" value={sort} onChange={e=>setSort(e.target.value)}>
-        <option value="mine">My order</option><option value="created">Oldest first</option><option value="due">Due date</option><option value="priority">Priority</option>
-      </Picker>
-      {filtered && <Button onClick={()=>{setSearch('');setOwner('');setStatus('');}}>Clear</Button>}
+    {scope.length>0 && <div className="flex flex-col gap-1.5 md:flex-row md:items-center md:gap-2">
+      <div className="flex flex-nowrap items-center gap-1.5 md:min-w-0 md:flex-1">
+        <Input className="min-w-0 flex-1" type="search" aria-label="Search tasks" placeholder="Search tasks, tags or people" value={search} onChange={e=>setSearch(e.target.value)}/>
+        {filtered && <Button size="sm" variant="ghost" onClick={()=>{setSearch('');setOwner('');setStatus('');}}>Clear</Button>}
+      </div>
+      <div className="no-scrollbar flex flex-nowrap items-center gap-1.5 overflow-x-auto md:overflow-visible">
+        <Picker className="min-w-0 shrink-0" aria-label="Filter status" value={status} onChange={e=>{setStatus(e.target.value); if(e.target.value==='done') setHideDone(false);}}>
+          <option value="">All statuses</option><option value="open">Open</option><option value="late">Overdue</option>
+          {Object.entries(states).map(([k,v])=><option key={k} value={k}>{v}</option>)}
+        </Picker>
+        <Picker className="min-w-0 max-w-[160px] shrink-0" aria-label="Filter assignee" value={owner} onChange={e=>setOwner(e.target.value)}>
+          <option value="">All assignees</option><option value="none">Unassigned</option>
+          {assigneeTop(session.me?.user).filter(o=>o.value).map(o=><option key={o.value} value={o.value}>{o.label}</option>)}
+          {[...new Set(rows.map(t=>t.owner_contact_id).filter(id=>id && id!==session.me?.user?.contact_id))].map(id=><option key={id} value={id}>{people.get(id)||'Contact'}</option>)}
+        </Picker>
+        <Picker className="min-w-0 shrink-0" aria-label="Sort tasks" value={sort} onChange={e=>setSort(e.target.value)}>
+          <option value="mine">My order</option><option value="created">Oldest first</option><option value="due">Due date</option><option value="priority">Priority</option>
+        </Picker>
+        <label className="flex shrink-0 items-center gap-1.5 whitespace-nowrap text-xs"><input type="checkbox" checked={hideDone} onChange={e=>{setHideDone(e.target.checked); if(status==='done') setStatus('');}}/>Hide completed</label>
+      </div>
     </div>}
     {!scope.length ? <EmptyState title={only ? 'No maintenance projects' : 'Start your first project'} body={entities.length?'Create a blank project or use a template to schedule your tasks.':'A project needs an owning entity with write access.'}
       action={entities.length ? <Button variant="primary" onClick={()=>setCreating({ property_id: session.property?.id || '', entity_id: session.entity?.id || '' })}>New project</Button> : session.isOwner && <a href="#/settings/entities" className="text-brand underline">Manage entities</a>}/> :

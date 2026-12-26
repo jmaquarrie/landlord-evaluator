@@ -304,7 +304,7 @@ function HistoryView() {
             <TextButton onClick={() => navigate('/history')}>Show everything</TextButton>
           </div>
         )}
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-2">
           <Input
             type="search"
             value={searchInput}
@@ -313,17 +313,19 @@ function HistoryView() {
             aria-label="Search history"
             className="min-w-0 w-full sm:min-w-[200px] sm:flex-1"
           />
-          <Segmented
-            size="sm"
-            label="Filter by AI usage"
-            value={ai}
-            onChange={setAi}
-            options={AI_OPTIONS}
-          />
+          <div className="no-scrollbar max-w-full overflow-x-auto sm:shrink-0">
+            <Segmented
+              size="sm"
+              label="Filter by AI usage"
+              value={ai}
+              onChange={setAi}
+              options={AI_OPTIONS}
+            />
+          </div>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="no-scrollbar flex min-w-0 basis-full flex-nowrap items-center gap-1 overflow-x-auto pb-0.5 sm:basis-auto sm:flex-wrap sm:overflow-visible sm:pb-0">
+        <div className="flex flex-col gap-1.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-2">
+          <div className="no-scrollbar flex w-full min-w-0 flex-nowrap items-center gap-1 overflow-x-auto pb-0.5 sm:w-auto sm:flex-wrap sm:overflow-visible sm:pb-0">
             <Chip active={category === 'all'}
               onClick={() => setCategory('all')}
             >
@@ -342,7 +344,7 @@ function HistoryView() {
             })}
           </div>
 
-          <div className="flex w-full flex-wrap items-center gap-1.5 sm:w-auto sm:shrink-0">
+          <div className="flex w-full flex-nowrap items-center gap-1.5 sm:w-auto sm:shrink-0">
             <div className="min-w-0 flex-1 sm:w-36 sm:flex-none">
               <Select
                 value={days}

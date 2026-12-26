@@ -179,7 +179,7 @@ function PlainCard({ title, subtitle, info, actions, children, className, padded
             )}
             {subtitle && <p className="text-2xs leading-snug text-muted">{subtitle}</p>}
           </div>
-          {(actions || link) && <div className="ml-auto flex flex-wrap items-center gap-1.5">{link}<Buttons size="sm">{actions}</Buttons></div>}
+          {(actions || link) && <div className="no-scrollbar ml-auto flex max-w-full flex-nowrap items-center gap-1.5 overflow-x-auto sm:flex-wrap sm:overflow-visible">{link}<Buttons size="sm">{actions}</Buttons></div>}
           </div>
           {corner && <div className="-mr-1.5 flex shrink-0 items-center">{corner}</div>}
         </header>

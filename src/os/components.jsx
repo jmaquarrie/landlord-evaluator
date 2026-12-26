@@ -77,7 +77,7 @@ export function PageHeader({ eyebrow, title, subtitle, info, actions }) {
         {subtitle && <p className="break-words text-xs text-muted">{subtitle}</p>}
       </div>
       {actions && (
-        <div className="flex max-w-full flex-wrap items-center gap-2">
+        <div className="no-scrollbar ml-auto flex max-w-full flex-nowrap items-center gap-1.5 overflow-x-auto sm:flex-wrap sm:overflow-visible">
           <Buttons size="md">{actions}</Buttons>
         </div>
       )}
@@ -159,7 +159,7 @@ export function TableHeader({ title, subtitle, info, actions }) {
         </div>
         {subtitle && <p className="text-2xs text-muted">{subtitle}</p>}
       </div>
-      {(actions || link) && <div className="ml-auto flex flex-wrap items-center gap-1.5">{link}<Buttons size="sm">{actions}</Buttons></div>}
+      {(actions || link) && <div className="no-scrollbar ml-auto flex max-w-full flex-nowrap items-center gap-1.5 overflow-x-auto sm:flex-wrap sm:overflow-visible">{link}<Buttons size="sm">{actions}</Buttons></div>}
       {corner && <div className="-mr-1.5 flex shrink-0 items-center">{corner}</div>}
     </div>
   );

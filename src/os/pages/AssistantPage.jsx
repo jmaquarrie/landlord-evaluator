@@ -41,10 +41,10 @@ function Ask() {
     <>
       <PageHeader title="Ask docs" info="Searches your uploaded documents" switcher={false} />
       <Card>
-        <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); run(true); }}>
+        <form className="flex flex-nowrap items-center gap-1.5" onSubmit={(e) => { e.preventDefault(); run(true); }}>
           <Input aria-label="Question" className="min-w-0 flex-1" placeholder="When does the gas certificate at 12 Sample Street run out?" value={q} onChange={(e) => setQ(e.target.value)} />
-          <Button variant="primary" type="submit" disabled={!q.trim() || state?.loading}>{ai ? 'Ask' : 'Search'}</Button>
           {ai && <Button type="button" onClick={() => run(false)} disabled={!q.trim() || state?.loading}>Search only</Button>}
+          <Button variant="primary" type="submit" disabled={!q.trim() || state?.loading}>{ai ? 'Ask' : 'Search'}</Button>
         </form>
         <p className="mt-2 text-xs text-muted">
           {ai ? `Answered by ${cfg.data.aiModel}. Counts towards the AI cap.` : 'No AI model set, so this shows matching passages.'}

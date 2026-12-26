@@ -58,11 +58,11 @@ function Scans() {
       <ErrorNotice error={error} />
       <Card className="mb-3">
         <Input aria-label="Note" placeholder="Note, such as the property (optional)" value={note} onChange={(e) => setNote(e.target.value)} className="w-full" />
-        <div className="mt-2.5 flex flex-wrap items-center gap-2">
+        <div className="mt-2.5 flex flex-nowrap items-center justify-between gap-2">
           <Button size="md" disabled={busy} onClick={() => picker.current.click()}>Choose files</Button>
           <Button size="md" variant="primary" disabled={busy} onClick={() => camera.current.click()}>{busy ? 'Sending…' : 'Take photo'}</Button>
-          <span className="text-xs text-muted">Pages sent together are read as one document.</span>
         </div>
+        <p className="mt-1.5 text-xs text-muted">Pages sent together are read as one document.</p>
         <input ref={camera} type="file" accept="image/*" capture="environment" className="hidden" aria-label="Take photo" onChange={(e) => send(e.target)} />
         <input ref={picker} type="file" accept={ACCEPT} multiple className="hidden" aria-label="Choose files" onChange={(e) => send(e.target)} />
       </Card>

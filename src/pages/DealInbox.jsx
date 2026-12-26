@@ -853,12 +853,12 @@ function Inbox({ item }) {
             <span className="min-w-0 flex-1 break-all text-xs">
               Shared link: <strong>{clipTitle || clipUrl}</strong>
             </span>
-            <div className="flex items-center gap-2">
+            <div className="ml-auto flex shrink-0 flex-nowrap items-center gap-1.5">
+              <Button size="sm" variant="ghost" onClick={() => setSharedDismissed(true)}>Close</Button>
+              <Button size="sm" onClick={() => { window.open(clipUrl, '_blank', 'noreferrer'); }}>Open</Button>
               <Button size="sm" variant="primary" onClick={() => { navigate(`/deals?newUrl=${encodeURIComponent(clipUrl)}`); setSharedDismissed(true); }}>
                 Add to deals
               </Button>
-              <Button size="sm" onClick={() => { window.open(clipUrl, '_blank', 'noreferrer'); }}>Open</Button>
-              <Button size="sm" variant="ghost" onClick={() => setSharedDismissed(true)}>Close</Button>
             </div>
           </div>
         </Notice>

@@ -302,24 +302,26 @@ function Email({ id }) {
         ? <>List refreshed. To make n8n check your email too, <a className="font-medium text-brand underline" href="#/settings/workflows">add its API key</a>.</> : synced}</p>}
       <ErrorNotice error={problem || sync.error} onRetry={showHermesCheck ? sync.reload : reloadAll}/>
       {run?.error && !running && <p className="mb-2 text-xs text-rose-700">{run.error}</p>}
-      <div className="mb-2 flex flex-wrap items-center gap-2">
-        <Segmented
-          value={onDrafts ? 'drafts' : status}
-          onChange={setStatus}
-          options={[
-            { value: 'open', label: 'To do' },
-            { value: 'unread', label: 'Unread' },
-            { value: 'later', label: laterCount > 0 ? `Later (${laterCount})` : 'Later' },
-            { value: 'drafts', label: draftsCount > 0 ? `Drafts (${draftsCount})` : 'Drafts' },
-            { value: 'sent', label: 'Sent' },
-            { value: 'done', label: 'Archived' },
-            { value: 'all', label: 'All' },
-          ]}
-        />
-        {onDrafts && <Chip active={status === 'drafts-archived'} onClick={() => setStatus(status === 'drafts' ? 'drafts-archived' : 'drafts')}>Archived drafts</Chip>}
-        <Chip active={attentionOnly} count={attentionCount || undefined} onClick={() => setAttentionOnly((v) => !v)}>Needs attention</Chip>
+      <div className="mb-2 flex flex-col gap-1.5 lg:flex-row lg:flex-wrap lg:items-center lg:gap-2">
+        <div className="no-scrollbar flex w-full flex-nowrap items-center gap-1.5 overflow-x-auto lg:w-auto lg:overflow-visible">
+          <Segmented
+            value={onDrafts ? 'drafts' : status}
+            onChange={setStatus}
+            options={[
+              { value: 'open', label: 'To do' },
+              { value: 'unread', label: 'Unread' },
+              { value: 'later', label: laterCount > 0 ? `Later (${laterCount})` : 'Later' },
+              { value: 'drafts', label: draftsCount > 0 ? `Drafts (${draftsCount})` : 'Drafts' },
+              { value: 'sent', label: 'Sent' },
+              { value: 'done', label: 'Archived' },
+              { value: 'all', label: 'All' },
+            ]}
+          />
+          {onDrafts && <Chip active={status === 'drafts-archived'} onClick={() => setStatus(status === 'drafts' ? 'drafts-archived' : 'drafts')}>Archived drafts</Chip>}
+          <Chip active={attentionOnly} count={attentionCount || undefined} onClick={() => setAttentionOnly((v) => !v)}>Needs attention</Chip>
+        </div>
         {/* One line on a phone (F-445). */}
-        <div className="flex w-full min-w-0 items-center gap-1.5 sm:contents">
+        <div className="flex w-full min-w-0 flex-nowrap items-center gap-1.5 sm:contents">
           {(prefs.data?.inboxes?.length > 1 || inbox) && (
             <Picker size="sm" aria-label="Inbox" title="Show email sent to one of your inboxes" value={inbox} onChange={(e) => setInbox(e.target.value)}
               className="min-w-0 flex-1 sm:max-w-[240px] sm:flex-none">
@@ -337,12 +339,13 @@ function Email({ id }) {
             {filterTags.map(t => <option key={t} value={t}>#{t}</option>)}
           </Picker>
         </div>
-        <div className="relative flex min-w-0 basis-full items-center gap-1.5 lg:min-w-[260px] lg:flex-1">
+        <div className="relative flex w-full min-w-0 flex-nowrap items-center gap-1.5 lg:min-w-[260px] lg:flex-1">
           <Input size="sm" type="search" aria-label="Search email" placeholder="Search email" value={q} onChange={(e) => setQ(e.target.value)}
             className="min-w-0 flex-1" />
           <Button size="sm" onClick={() => setBuilderOpen((o) => !o)} aria-expanded={builderOpen}>
             Filters
           </Button>
+          {filtered && <Button size="sm" variant="ghost" onClick={clearQueryBuilder}>Clear</Button>}
           {builderOpen && (
             <div className="panel-pop absolute right-0 top-full z-20 mt-1.5 w-80 max-w-[calc(100vw-2rem)] p-3 space-y-2.5">
               <div className="flex items-center justify-between">
@@ -365,7 +368,6 @@ function Email({ id }) {
             </div>
           )}
         </div>
-        {filtered && <Button size="sm" variant="ghost" onClick={clearQueryBuilder}>Clear filters</Button>}
       </div>
       </div>
       {/* On a phone the list is hidden behind the open email, so its messages show here. */}
@@ -374,7 +376,7 @@ function Email({ id }) {
       <div className="grid gap-3 sm:gap-4 lg:grid-cols-[minmax(0,360px)_minmax(0,1fr)]">
         <Card padded={false} className={cx('self-start lg:sticky lg:top-14 lg:max-h-[calc(100dvh-4.5rem)] lg:overflow-y-auto', selected && 'hidden lg:block')}>
           {rows.length > 0 && (
-            <div className="sticky top-0 z-10 flex min-h-[42px] flex-wrap items-center gap-2 rounded-t-xl border-b border-line bg-surface px-3 py-1.5">
+            <div className="no-scrollbar sticky top-0 z-10 flex min-h-[42px] flex-nowrap items-center gap-2 overflow-x-auto rounded-t-xl border-b border-line bg-surface px-3 py-1.5">
               <input type="checkbox" aria-label="Select every email in the list" className="h-4 w-4 accent-brand"
                 checked={picked.length === rows.length} ref={(el) => { if (el) el.indeterminate = picked.length > 0 && picked.length < rows.length; }}
                 onChange={() => setTicked(picked.length === rows.length ? new Set() : new Set(rows.map((e) => e.id)))} />
@@ -1106,8 +1108,10 @@ function DraftCard({ email, accounts, draft, archived = [], onChanged }) {
         ))}
         <div className="flex flex-wrap items-end gap-2">
           <TextInput className="min-w-0 w-full sm:min-w-[220px] sm:flex-1" label="Tell the AI what to say (optional)" placeholder={email.direction === 'out' ? 'Ask when the quote will be ready' : 'Ask for the invoice'} value={instruction} onChange={setInstruction} />
-          <Button variant="primary" disabled={!!busy} onClick={ask}>{busy === 'ai' ? 'Drafting…' : email.direction === 'out' ? 'Draft a follow-up' : 'Draft a reply'}</Button>
-          <Button disabled={!!busy} onClick={() => run('blank', () => api.post(`/api/email/${email.id}/drafts/blank`, {}))}>Write my own</Button>
+          <div className="ml-auto flex shrink-0 flex-nowrap items-center gap-1.5">
+            <Button disabled={!!busy} onClick={() => run('blank', () => api.post(`/api/email/${email.id}/drafts/blank`, {}))}>Write my own</Button>
+            <Button variant="primary" disabled={!!busy} onClick={ask}>{busy === 'ai' ? 'Drafting…' : email.direction === 'out' ? 'Draft a follow-up' : 'Draft a reply'}</Button>
+          </div>
         </div>
       </Card>
     );
@@ -1129,7 +1133,7 @@ function DraftCard({ email, accounts, draft, archived = [], onChanged }) {
           <TextInput label="Subject" value={form.subject} onChange={(v) => { setForm({ ...form, subject: v }); setSaved(false); }} />
         </div>
         <TextArea label="Message" rows={15} style={{ height: 'auto' }} value={form.body} onChange={(v) => { setForm({ ...form, body: v }); setSaved(false); }} />
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="no-scrollbar flex flex-nowrap items-center gap-1.5 overflow-x-auto sm:flex-wrap sm:overflow-visible">
           <Button variant="primary" disabled={!!busy || needsSender || !form.body.trim() || !form.to.trim()} onClick={() => run('send', () => api.post(`/api/email/drafts/${draft.id}/send`, body))}>{busy === 'send' ? 'Sending…' : 'Send'}</Button>
           <Button disabled={!!busy} onClick={() => run('save', async () => { await api.patch(`/api/email/drafts/${draft.id}`, body); window.dispatchEvent(new Event('nectar:approvals')); setSaved(true); })}>{saved ? 'Saved' : 'Save draft'}</Button>
           {/* What was typed is kept with it. */}
