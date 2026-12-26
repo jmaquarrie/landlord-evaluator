@@ -1529,6 +1529,9 @@ export async function confirmInvoiceFromEmail(db, id, body = {}, { actor = 'owne
     await audit(tx, { actor, action: 'extract-invoice', recordType: 'invoices', recordId: invId, after: { email_id: id, supplier, total_value: rounded, property_id: propertyId, attached: attached.length } });
     return { invoice: row, attached };
   });
+  emitRecipeEvent(db, 'invoice.received', {
+    recordType: 'email', recordId: id, propertyId, invoiceId: invoice.invoice.id, amount: rounded, supplier, reference,
+  }, { dedupeKey: `invoice:${invoice.invoice.id}` }).catch(() => {});
 
   return invoice;
 }

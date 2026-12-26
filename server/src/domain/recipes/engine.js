@@ -16,6 +16,10 @@ import { setting } from '../settings.js';
 import {activityType,activityTypes} from '../../../../src/lib/activityTypes.js';
 import {recordCalls} from '../activity.js';
 import {getRecord} from '../records.js';
+import { contactsWithoutAsking } from './askFirst.js';
+import { addTask, changeRecord, saveFiles, startAnother } from './recordSteps.js';
+import { resultFound, resultWanted } from './results.js';
+import { isResultWait } from '../../../../src/lib/recipeStarts.js';
 import { processCallEvent, queueCall } from './calls.js';
 import { createProviders } from './providers.js';
 import {
@@ -433,6 +437,45 @@ async function hydrateRecordContext(db, recordType, recordId) {
   return null;
 }
 
+/** The answers given, then whatever the record itself holds. Nothing already answered is changed. */
+async function answeredInputs(db, recipe, { type, id, hydrated, inputs }) {
+  const merged = { ...(inputs && typeof inputs === 'object' ? inputs : {}) };
+  const blank = (k) => merged[k] === undefined || merged[k] === null || merged[k] === '';
+  if (!hydrated?.fields) return merged;
+  for (const [k, v] of Object.entries(hydrated.fields)) {
+    if (blank(k) && v !== undefined && v !== null && v !== '') merged[k] = v;
+  }
+  // Then the recipe's own questions, whatever they are called.
+  for (const [k, v] of Object.entries(inputsFromRecord(recipe.inputs, await answersFrom(db, type, hydrated)))) {
+    if (blank(k)) merged[k] = v;
+  }
+  if (type && !merged.recordType) merged.recordType = type;
+  if (id && !merged.recordId) merged.recordId = id;
+  return merged;
+}
+
+/** What a run on this record would begin with, or null when the record is gone. Starts nothing. */
+export async function recordStart(db, recipe, { recordType, recordId, inputs = {} }) {
+  const type = activityType(recordType) || recordType;
+  const hydrated = await hydrateRecordContext(db, type, recordId);
+  if (!hydrated?.record || hydrated.record.deleted_at) return null;
+  // The record's own answers come first here: a detail given for everyone only fills the gaps.
+  const own = await answeredInputs(db, recipe, { type, id: recordId, hydrated, inputs: {} });
+  const propertyId = own.propertyId || hydrated.propertyId || null;
+  for (const q of recipe.inputs || []) {
+    if (!q?.key || (own[q.key] !== undefined && own[q.key] !== null && own[q.key] !== '')) continue;
+    if (q.type === 'property' && propertyId) own[q.key] = propertyId;
+    else if (['contact', 'contacts'].includes(q.type) && type === 'contact') {
+      const { id, name, email, phone } = hydrated.record;
+      own[q.key] = q.type === 'contacts' ? [{ id, name, email, phone }] : { id, name, email, phone };
+    }
+  }
+  const filled = Object.fromEntries(Object.entries(own).filter(([, v]) => v !== undefined && v !== null && v !== ''));
+  const all = applyInputDefaults(recipe.inputs, { ...inputs, ...filled, recordType: type, recordId });
+  const property = propertyId ? (await db.query('SELECT * FROM properties WHERE id = $1', [propertyId])).rows[0] || null : null;
+  return { record: hydrated.record, inputs: all, propertyId, context: { inputs: all, property, ...recordTags(type, hydrated), record: hydrated.record } };
+}
+
 export async function startRun(
   db,
   recipeId,
@@ -449,6 +492,7 @@ export async function startRun(
     oneShot = false,
     one_shot = false,
     rerun = false,
+    link = null,
     actor = 'owner',
     now = new Date(),
   } = {},
@@ -474,20 +518,7 @@ export async function startRun(
     // Two clicks give the same id, so only one of them starts a run.
     singleUseId = earlier.length ? `${recipe.id}:${earlier.length + 1}` : recipe.id;
   }
-  const mergedInputs = { ...(inputs && typeof inputs === 'object' ? inputs : {}) };
-  if (hydrated?.fields) {
-    for (const [k, v] of Object.entries(hydrated.fields)) {
-      if ((mergedInputs[k] === undefined || mergedInputs[k] === '') && v !== undefined && v !== null && v !== '') {
-        mergedInputs[k] = v;
-      }
-    }
-    // Then the recipe's own questions, whatever they are called.
-    for (const [k, v] of Object.entries(inputsFromRecord(recipe.inputs, await answersFrom(db, resolvedRecordType, hydrated)))) {
-      if (mergedInputs[k] === undefined || mergedInputs[k] === null || mergedInputs[k] === '') mergedInputs[k] = v;
-    }
-    if (resolvedRecordType && !mergedInputs.recordType) mergedInputs.recordType = resolvedRecordType;
-    if (resolvedRecordId && !mergedInputs.recordId) mergedInputs.recordId = resolvedRecordId;
-  }
+  const mergedInputs = await answeredInputs(db, recipe, { type: resolvedRecordType, id: resolvedRecordId, hydrated, inputs });
 
   // Only fetch prior call evidence when an owner has included a call tag.
   const wantsCallSummary=recipe.inputs?.some(f=>f.key==='record_last_call');
@@ -509,6 +540,7 @@ export async function startRun(
   const runId = newId();
   const isOneShotRun = Boolean(oneShot || one_shot || recipe.is_one_shot);
   const context = {
+    ...(link || {}),
     ...(lastCall ? {lastCall:{summary:lastCall.summary,at:lastCall.at,actionItems:lastCall.action_items}} : {}),
     inputs: resolvedInputs,
     property: propertyRow,
@@ -1131,7 +1163,8 @@ export async function handleInboundEvent(db, kind, payload = {}, { now = new Dat
         .filter((t) => !matchedSet.has(t.threadId))
         .map((t) => t.item || { email: Array.isArray(t.to) ? t.to[0] : t.to });
 
-      if (expected.length > 0 && noReply.length > 0) {
+      const enough = wf.atLeast && matchedSet.size >= Math.min(wf.atLeast, expected.length || wf.atLeast);
+      if ((expected.length ? noReply.length > 0 : wf.atLeast) && !enough) {
         await db.query(
           `UPDATE recipe_step_runs SET waiting_for = $2, updated_at = $3 WHERE id = $1`,
           [sr.id, JSON.stringify({ ...wf, matchedReplies: replies }), now.toISOString()],
@@ -1139,7 +1172,7 @@ export async function handleInboundEvent(db, kind, payload = {}, { now = new Dat
         continue;
       }
 
-      const output = { which: 'event', replies, noReply: [] };
+      const output = { which: 'event', replies, noReply };
       await completeWaitingEventStep(db, sr, output, { now });
     } else {
       const output = { which: 'event', event: payload, reply: payload, replies: [payload], noReply: [] };
@@ -1965,6 +1998,14 @@ async function executeStep(db, run, sr, step, { providers, now, baseUrl }) {
       const callDone = !chosenKind || chosenKind === 'call.completed' ? await finishedCallFor(db, run.id) : null;
       const emailed = Object.values(ctx.steps || {}).some((s) => s?.output?.threadId || s?.output?.threads);
       const eventKind = chosenKind || (callDone && !emailed && !cfg.matchThreadsFrom ? 'call.completed' : 'email.reply');
+      if (isResultWait(eventKind)) {
+        const want = await resultWanted(db, run, eventKind, cfg, now);
+        if (!want && !run.dry_run) throw Object.assign(badRequest('Attach a property, or a record linked to one, so this step knows what to wait for.'), { noRetry: true });
+        const ms = cfg.timeout ? parseDurationMs(cfg.timeout) : (Number(cfg.timeoutDays) ? Number(cfg.timeoutDays) * 86400000 : Number(cfg.timeoutHours || 24) * 3600000);
+        const already = !run.dry_run && await resultFound(db, eventKind, want);
+        if (already) return { status: 'succeeded', output: { which: 'event', ...already } };
+        return { status: 'waiting', waitingFor: { eventKind, want }, wakeAt: new Date(now.getTime() + ms).toISOString() };
+      }
       if (eventKind === 'call.completed' && callDone) return { status: 'succeeded', output: callDone };
       const timeoutMs = cfg.timeout
         ? parseDurationMs(cfg.timeout)
@@ -1998,7 +2039,8 @@ async function executeStep(db, run, sr, step, { providers, now, baseUrl }) {
         status: 'waiting',
         waitingFor: {
           eventKind,
-          all: Boolean(cfg.all),
+          all: Boolean(cfg.all) || Number(cfg.atLeast) > 1,
+          ...(Number(cfg.atLeast) > 1 ? { atLeast: Math.floor(Number(cfg.atLeast)) } : {}),
           requireThread: Boolean(source),
           threadIds,
           expectedThreads,
@@ -2277,6 +2319,15 @@ async function executeStep(db, run, sr, step, { providers, now, baseUrl }) {
       return { status: 'succeeded', output: { ...res, ...(where === 'both' ? { today: true } : {}) } };
     }
 
+    case 'task.add':
+      return { status: 'succeeded', output: await addTask(db, { run, stepRun: sr, cfg, now }) };
+    case 'record.update':
+      return { status: 'succeeded', output: await changeRecord(db, { run, cfg }) };
+    case 'file.save':
+      return { status: 'succeeded', output: await saveFiles(db, { run, cfg, steps: ctx.steps }) };
+    case 'recipe.start':
+      return { status: 'succeeded', output: await startAnother(db, { run, stepRun: sr, cfg, now, start: startRun, find: getRecipe }) };
+
     case 'log': {
       const text = String(cfg.text || step.name || 'Workflow logged');
       const attached = !!(run.record_type && run.record_id && run.context?.record);
@@ -2476,6 +2527,8 @@ export async function emitRecipeEvent(db, eventName, payload = {}, { dedupeKey =
   const runIds = [];
   for (const recipe of recipes) {
     if (!matchesEventFilter(recipe.trigger?.filter, payload)) continue;
+    // Saved before this was checked: it stays still until an approval step is added.
+    if (contactsWithoutAsking(recipe).length) continue;
     const baseId = payload.recordId || payload.id || '';
     const key = dedupeKey
       ? `${recipe.id}:${dedupeKey}`
@@ -2718,6 +2771,19 @@ export async function tickScheduler(
     }
   }
 
+  // Results that turn up in your own records. Each wait looks once a minute.
+  if (checkCronTriggers && !onlyRunId && !providers?.dryRun) {
+    const { rows: watching } = await db.query(
+      `UPDATE recipe_step_runs s SET waiting_for = jsonb_set(s.waiting_for, '{lookedAt}', to_jsonb($1::text)) FROM recipe_runs r
+        WHERE r.id = s.run_id AND s.status = 'waiting' AND s.waiting_for->>'eventKind' LIKE 'result.%'
+          AND r.status IN ('running', 'waiting') AND NOT r.dry_run
+          AND coalesce((s.waiting_for->>'lookedAt')::timestamptz, '-infinity') < $1::timestamptz - interval '60 seconds' RETURNING s.*`, [nowIso]);
+    for (const sr of watching) {
+      const found = await resultFound(db, sr.waiting_for.eventKind, sr.waiting_for.want).catch(() => null);
+      if (found) await completeWaitingEventStep(db, sr, { which: 'event', ...found }, { now: new Date(nowIso) });
+    }
+  }
+
   // 3. Evaluate scheduled / relativeDate triggers
   if (checkCronTriggers) {
     stats.triggeredRuns = await checkTriggers(db, { now });
@@ -2824,6 +2890,8 @@ export async function tickScheduler(
           `UPDATE recipe_step_runs SET status = 'waiting', waiting_for = $2, wake_at = $3, lease_until = NULL, updated_at = $4 WHERE id = $1`,
           [leased.id, JSON.stringify(outcome.waitingFor || {}), outcome.wakeAt || null, nowIso],
         );
+        // A run must not expire before the deadline of the result it is waiting for.
+        if (outcome.waitingFor?.want !== undefined) await db.query("UPDATE recipe_runs SET expires_at = greatest(expires_at, $2::timestamptz + interval '1 day') WHERE id = $1", [run.id, outcome.wakeAt]);
         if (!outcome.pauseRunTransition) {
           await db.query(`UPDATE recipe_runs SET status = 'waiting', updated_at = $2 WHERE id = $1`, [run.id, nowIso]);
         }

@@ -9,6 +9,7 @@ import { createRecord, ownerOn } from './records.js';
 import { parseWithAi, parseWithRules } from './statementParser.js';
 import { rentChecks } from './tenancies.js';
 import { getAutopilotSettings } from './autopilot.js';
+import { emitRecipeEvent } from './recipes/engine.js';
 
 const round2 = (n) => Math.round(Number(n) * 100) / 100;
 
@@ -179,6 +180,11 @@ export async function createStatement(db, { text, filename = null, attachment_id
     await db.query('UPDATE statements SET problems = $2 WHERE id = $1', [id, JSON.stringify([...notes, ...statement.problems])]);
   }
   await audit(db, { actor, action: 'create', recordType: 'statement', recordId: id, after: { filename, parser: read.parser, lines: read.lines.length } });
+  const homes = (await db.query('SELECT DISTINCT property_id FROM statement_lines WHERE statement_id = $1 AND property_id IS NOT NULL', [id])).rows;
+  emitRecipeEvent(db, 'statement.received', {
+    statementId: id, amount: read.stated_payout, filename, propertyId: homes.length === 1 ? homes[0].property_id : null,
+    ...(agent_contact_id ? { recordType: 'contact', recordId: agent_contact_id } : {}),
+  }, { dedupeKey: `statement:${id}` }).catch(() => {});
   return statementDetail(db, id);
 }
 

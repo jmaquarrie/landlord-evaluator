@@ -3,6 +3,7 @@ import LinkedText from '../components/LinkedText.jsx';
 import {ActivityButton} from '../components/Activity.jsx';
 import { hashQuery, useNewLink } from '../../router.js';
 import SendFrom from '../components/SendFrom.jsx';
+import EnrolRecords from '../components/EnrolRecords.jsx';
 import { RowTick, TickedBar, useTicked } from '../components/SelectRows.jsx';
 import SequenceBuilder, { TimelineStep } from '../components/SequenceBuilder.jsx';
 import { registerDates, isSequence, sequenceFields, sequenceProblem } from '../../lib/sequence.js';
@@ -10,6 +11,7 @@ import { describeStepRun } from '../../lib/stepSummary.js';
 import { recordTags, withRecordTags } from '../../lib/recipeTags.js';
 import { callHoursText, mergeChecks, safetyScore as scoreOf, stepsToContinue } from '../../lib/recipeGuards.js';
 import DuplicateRecipe from '../components/DuplicateRecipe.jsx';
+import { CHANGEABLE, eventType, isResultWait, RECIPE_EVENT_TYPES, RESULT_WAITS } from '../../lib/recipeStarts.js';
 import { recordOptionLabel } from '../../lib/recordLabel.js';
 import { cloneRecipe } from '../duplicateRecipe.js';
 import { RefineBrief, SafetySummary, ScoreRing } from '../components/RecipeGuards.jsx';
@@ -241,6 +243,42 @@ export const STEP_TYPES = [
     defaultConfig: { entryType: 'note', text: '' },
   },
   {
+    type: 'task.add',
+    category: 'records',
+    label: 'Add a task',
+    pill: 'task.add',
+    description: 'Add a task to the attached project, or to the property’s open project.',
+    icon: stepSvg(<><rect x="4" y="4" width="16" height="16" rx="2" /><path d="m8 12 3 3 5-6" /></>),
+    defaultConfig: { name: '', description: '', dueInDays: 7 },
+  },
+  {
+    type: 'record.update',
+    category: 'records',
+    label: 'Update the record',
+    pill: 'record.update',
+    description: 'Change one detail on the attached record, such as a stage, a status or an end date.',
+    icon: stepSvg(<><path d="M4 20h4L19 9l-4-4L4 16v4Z" /><path d="m13 7 4 4" /></>),
+    defaultConfig: { field: '', value: '' },
+  },
+  {
+    type: 'file.save',
+    category: 'records',
+    label: 'Save files to the property',
+    pill: 'file.save',
+    description: 'File what was attached to a reply under the property.',
+    icon: stepSvg(<><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z" /><path d="M12 10v6M9 13l3 3 3-3" /></>),
+    defaultConfig: { fromStep: '', tag: '' },
+  },
+  {
+    type: 'recipe.start',
+    category: 'flow',
+    label: 'Start another recipe',
+    pill: 'recipe.start',
+    description: 'Start another of your recipes on the same record.',
+    icon: stepSvg(<><circle cx="12" cy="12" r="9" /><path d="m10 8 6 4-6 4V8Z" /></>),
+    defaultConfig: { recipeId: '' },
+  },
+  {
     type: 'ai.decide',
     category: 'records',
     label: 'AI decide / compare',
@@ -366,7 +404,7 @@ function summariseTrigger(trigger) {
   }
   if (trigger.kind === 'inboundCall') return `Inbound call${trigger.match?.intent ? ` (${trigger.match.intent})` : ''}`;
   if (trigger.kind === 'inboundEmail') return `Inbound email${trigger.match?.subjectContains ? ` ("${trigger.match.subjectContains}")` : ''}`;
-  if (trigger.kind === 'event') return `Event: ${trigger.event || 'select event'}`;
+  if (trigger.kind === 'event') return eventType(trigger.event)?.label || 'Choose what starts it';
   return String(trigger.kind);
 }
 
@@ -411,6 +449,9 @@ function summariseStep(step, allSteps) {
           : cfg.timeoutHours
             ? `${cfg.timeoutHours} hours`
             : `${cfg.timeoutMinutes || 60} mins`;
+      const result = RESULT_WAITS.find((w) => w.key === cfg.kind);
+      if (result) return `Wait up to ${dur} until: ${result.label.toLowerCase()}`;
+      if (Number(cfg.atLeast) > 1) return `Wait up to ${dur} for ${cfg.atLeast} email replies`;
       const kind = (cfg.kind || cfg.eventKind || 'email reply').replace(/[._]/g, ' ');
       return `Condition: Wait up to ${dur} for ${kind}`;
     }
@@ -431,6 +472,14 @@ function summariseStep(step, allSteps) {
       return `${cfg.tentative === false || step.type === 'calendar.confirm' ? 'Confirm' : 'Tentative'} ${cfg.calendar || 'work'} calendar${cfg.title ? `: "${cfg.title}"` : ''}`;
     case 'log':
       return `Log ${cfg.entryType || 'note'} to the record${cfg.text ? `: "${String(cfg.text).slice(0, 60)}"` : ''}`;
+    case 'task.add':
+      return `Add task: ${cfg.name || 'no name yet'}${cfg.dueInDays !== '' && cfg.dueInDays != null ? ` · due in ${cfg.dueInDays} day${Number(cfg.dueInDays) === 1 ? '' : 's'}` : ''}`;
+    case 'record.update':
+      return cfg.field ? `Set ${cfg.field.replaceAll('_', ' ')} to ${cfg.value || '…'}` : 'Choose what to change';
+    case 'file.save':
+      return `Save attached files to the property${cfg.tag ? ` · tag: ${cfg.tag}` : ''}`;
+    case 'recipe.start':
+      return cfg.recipeId ? 'Start another recipe on this record' : 'Choose the recipe to start';
     case 'ai.decide':
       return `AI Evaluation · ${cfg.prompt ? String(cfg.prompt).slice(0, 75) : 'Compare, extract & summarise'}`;
     default:
@@ -1441,7 +1490,7 @@ function IfRulesEditor({ rules = [], onChange, otherStepOptions }) {
   );
 }
 
-function StepConfigModal({ step, allSteps, inputsList, recordType, onSave, onMove, onDuplicate, onDelete, onClose }) {
+function StepConfigModal({ step, allSteps, inputsList, recordType, recipeId, onSave, onMove, onDuplicate, onDelete, onClose }) {
   const [form, setForm] = useState(() => {
     const copy = JSON.parse(JSON.stringify(step));
     if (!copy.name && copy.label) copy.name = copy.label;
@@ -1784,6 +1833,7 @@ function StepConfigModal({ step, allSteps, inputsList, recordType, onSave, onMov
                   { value: 'email.reply', label: 'Email reply' },
                   { value: 'sms.inbound', label: 'SMS reply' },
                   { value: 'call.completed', label: 'Call completed' },
+                  ...RESULT_WAITS.map((w) => ({ value: w.key, label: w.label })),
                 ]}
               />
               <TextInput
@@ -1791,13 +1841,19 @@ function StepConfigModal({ step, allSteps, inputsList, recordType, onSave, onMov
                 value={cfg.timeout || (cfg.timeoutDays ? `${cfg.timeoutDays}d` : cfg.timeoutHours ? `${cfg.timeoutHours}h` : '2d')}
                 onChange={(v) => setCfg('timeout', v)}
               />
-              <TextInput
+              {!isResultWait(cfg.kind) && <TextInput
                 label="Match threads from step ID"
                 placeholder="e.g. sendEmails"
                 value={cfg.matchThreadsFrom || ''}
                 onChange={(v) => setCfg('matchThreadsFrom', v)}
-              />
+              />}
+              {(!cfg.kind || cfg.kind === 'email.reply') && <TextInput
+                label="Replies needed" type="number" min="1" placeholder="1"
+                info="When you emailed several people. For two quotes out of three, enter 2."
+                value={cfg.atLeast ?? ''} onChange={(v) => setCfg('atLeast', v === '' ? undefined : Number(v))} />}
+              {cfg.kind === 'result.certificate' && <CertificateField value={cfg.ruleKey || ''} onChange={(v) => setCfg('ruleKey', v)} />}
             </div>
+            {cfg.kind === 'result.rent' && <p className="text-xs text-muted">Counts rent dated from the first of the month the recipe began, once it comes to a full month’s rent.</p>}
             <div className="grid gap-3 sm:grid-cols-2">
               <Select
                 label="Route A · On event received (onSuccess)"
@@ -1915,6 +1971,10 @@ function StepConfigModal({ step, allSteps, inputsList, recordType, onSave, onMov
           </div>
         )}
 
+        {['task.add', 'record.update', 'file.save', 'recipe.start'].includes(canon) && (
+          <RecordStepFields type={canon} cfg={cfg} setCfg={setCfg} recordType={recordType} recipeId={recipeId} earlierSteps={earlierSteps} registerFocus={registerFocus} />
+        )}
+
         {canon === 'ai.decide' && (
           <div className="space-y-3">
             <div className="space-y-3 rounded-lg border border-line p-3">
@@ -1960,6 +2020,69 @@ function LockedRulesModal({ onClose }) {
   );
 }
 
+function CertificateField({ value, onChange }) {
+  const settings = useLoad(() => api.get('/api/settings'), 'certificate-rules');
+  const rules = settings.data?.compliance_rules?.value || settings.data?.compliance_rules || [];
+  return <Select label="Certificate" value={value} onChange={onChange}
+    options={[{ value: '', label: 'The one attached, or any' }, ...(Array.isArray(rules) ? rules : []).map((r) => ({ value: r.key, label: r.label || r.key }))]} />;
+}
+
+function EventPropertyField({ value, onChange }) {
+  const homes = useLoad(() => api.get('/api/properties', { sort: 'name', limit: 1000 }), 'event-properties');
+  return (
+    <Select label="Property" value={value} onChange={onChange}
+      options={[{ value: '', label: 'Any property' }, ...(homes.data || []).map((p) => ({ value: p.id, label: p.name })),
+        ...(value && homes.data && !homes.data.some((p) => p.id === value) ? [{ value, label: 'A property no longer listed' }] : [])]} />
+  );
+}
+
+/** Settings for the steps that keep your own records up to date. */
+function RecordStepFields({ type, cfg, setCfg, recordType, recipeId, earlierSteps, registerFocus }) {
+  const recipes = useLoad(() => (type === 'recipe.start' ? api.get('/api/recipes') : Promise.resolve([])), `start-another:${type}`);
+  const box = 'space-y-3 rounded-lg border border-line p-3';
+  if (type === 'task.add') return (
+    <div className={box}>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <TextInput label="Task" value={cfg.name || ''} onFocus={registerFocus('name', (v) => setCfg('name', v))} onChange={(v) => setCfg('name', v)} />
+        <TextInput label="Due in days (optional)" type="number" min="0" value={cfg.dueInDays ?? ''} onChange={(v) => setCfg('dueInDays', v === '' ? '' : Number(v))} />
+      </div>
+      <TextArea label="Details" rows={3} value={cfg.description || ''} onFocus={registerFocus('description', (v) => setCfg('description', v))} onChange={(v) => setCfg('description', v)} />
+      <p className="text-xs text-muted">It goes in the attached project, or the newest open project at the property. If there is none, a project is made for it.</p>
+    </div>
+  );
+  if (type === 'record.update') {
+    const fields = CHANGEABLE[recordType] || [];
+    const field = fields.find((f) => f.key === cfg.field);
+    if (!fields.length) return <Notice>Choose a record type in the recipe’s details first: {Object.keys(CHANGEABLE).join(', ')}.</Notice>;
+    return (
+      <div className={cx(box, 'grid gap-3 space-y-0 sm:grid-cols-2')}>
+        <Select label="What to change" value={cfg.field || ''} onChange={(v) => { setCfg('field', v); setCfg('value', ''); }}
+          options={[{ value: '', label: 'Choose' }, ...fields.map((f) => ({ value: f.key, label: f.label }))]} />
+        {field?.options
+          ? <Select label="Change it to" value={cfg.value || ''} onChange={(v) => setCfg('value', v)} options={[{ value: '', label: 'Choose' }, ...field.options.map((o) => ({ value: o, label: o.replace(/^./, (c) => c.toUpperCase()) }))]} />
+          : <TextInput label="Change it to" placeholder={field?.type === 'date' ? '2026-03-31, or a tag from an earlier step' : undefined} value={cfg.value || ''}
+            onFocus={registerFocus('value', (v) => setCfg('value', v))} onChange={(v) => setCfg('value', v)} />}
+      </div>
+    );
+  }
+  if (type === 'file.save') return (
+    <div className={cx(box, 'grid gap-3 space-y-0 sm:grid-cols-2')}>
+      <Select label="Files from" value={cfg.fromStep || ''} onChange={(v) => setCfg('fromStep', v)}
+        options={[{ value: '', label: 'The latest reply' }, ...earlierSteps.filter((s) => canonicalType(s.type) === 'wait.event').map((s) => ({ value: s.id, label: s.name || s.id }))]} />
+      <TextInput label="Tag (optional)" placeholder="e.g. quote" value={cfg.tag || ''} onChange={(v) => setCfg('tag', v)} />
+    </div>
+  );
+  const usable = (recipes.data || []).filter((r) => r.id !== recipeId && r.enabled && !r.is_one_shot && !r.is_example && !r.agent_key_id);
+  return (
+    <div className={box}>
+      <ErrorNotice error={recipes.error} />
+      <Select label="Recipe" value={cfg.recipeId || ''} onChange={(v) => setCfg('recipeId', v)}
+        options={[{ value: '', label: recipes.loading ? 'Loading…' : 'Choose a recipe' }, ...usable.map((r) => ({ value: r.id, label: r.name }))]} />
+      <p className="text-xs text-muted">It runs on the same record. A recipe that calls or texts someone needs its own approval step.</p>
+    </div>
+  );
+}
+
 function RecipeSettingsModal({ recipe, onChange, onClose }) {
   const trigger = recipe.trigger || { kind: 'manual' };
   const update = (fn) => onChange(fn);
@@ -1993,14 +2116,14 @@ function RecipeSettingsModal({ recipe, onChange, onClose }) {
             <Select
               label="Trigger type"
               value={trigger.kind || 'manual'}
-              onChange={(kind) => update((r) => ({ ...r, trigger: { kind } }))}
+              onChange={(kind) => update((r) => ({ ...r, trigger: { kind, ...(kind === 'event' ? { event: 'rent.overdue' } : {}) } }))}
               options={[
                 { value: 'manual', label: 'Manual start' },
                 { value: 'schedule', label: 'Schedule (cron)' },
                 { value: 'relativeDate', label: 'Relative to property/tenancy date' },
                 { value: 'inboundCall', label: 'Inbound call' },
                 { value: 'inboundEmail', label: 'Inbound email' },
-                { value: 'event', label: 'When something happens (Event)' },
+                { value: 'event', label: 'When something happens' },
               ]}
             />
             {trigger.kind === 'event' && (
@@ -2009,17 +2132,8 @@ function RecipeSettingsModal({ recipe, onChange, onClose }) {
                   label="Event"
                   value={trigger.event || 'email.received'}
                   onChange={(event) => update((r) => ({ ...r, trigger: { ...trigger, kind: 'event', event } }))}
-                  options={[
-                    { value: 'email.received', label: 'Email received' },
-                    { value: 'call.completed', label: 'Call completed' },
-                    { value: 'scan.created', label: 'Scan created' },
-                    { value: 'scan.filed', label: 'Scan filed' },
-                    { value: 'maintenance.created', label: 'Maintenance job created' },
-                    { value: 'rent.overdue', label: 'Rent overdue' },
-                    { value: 'compliance.expiring', label: 'Certificate expiring or missing' },
-                    { value: 'deal.stage_changed', label: 'Deal stage changed' },
-                    { value: 'freeagent.unmatched', label: 'FreeAgent line unmatched' },
-                  ]}
+                  hint={eventType(trigger.event)?.hint}
+                  options={RECIPE_EVENT_TYPES.map((e) => ({ value: e.key, label: e.label }))}
                 />
                 {trigger.event === 'deal.stage_changed' ? (
                   <TextInput
@@ -2029,12 +2143,12 @@ function RecipeSettingsModal({ recipe, onChange, onClose }) {
                     onChange={(stage) => update((r) => ({ ...r, trigger: { ...trigger, filter: { ...(trigger.filter || {}), stage: stage || undefined } } }))}
                   />
                 ) : (
-                  <TextInput
-                    label="Property ID (optional)"
-                    placeholder="Leave blank for all"
-                    value={trigger.filter?.propertyId || ''}
-                    onChange={(propertyId) => update((r) => ({ ...r, trigger: { ...trigger, filter: { ...(trigger.filter || {}), propertyId: propertyId || undefined } } }))}
-                  />
+                  <EventPropertyField value={trigger.filter?.propertyId || ''}
+                    onChange={(propertyId) => update((r) => ({ ...r, trigger: { ...trigger, filter: { ...(trigger.filter || {}), propertyId: propertyId || undefined } } }))} />
+                )}
+                {eventType(trigger.event)?.amount && (
+                  <TextInput label="Only from this amount (£, optional)" type="number" min="0" value={trigger.filter?.minAmount ?? ''}
+                    onChange={(v) => update((r) => ({ ...r, trigger: { ...trigger, filter: { ...(trigger.filter || {}), minAmount: v === '' ? undefined : Number(v) } } }))} />
                 )}
               </>
             )}
@@ -2424,6 +2538,7 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
   const [limitsOpen, setLimitsOpen] = useState(false);
   const [rulesOpen, setRulesOpen] = useState(false);
   const [duplicating, setDuplicating] = useState(false);
+  const [enrolling, setEnrolling] = useState(null);
 
   useEffect(() => {
     if (load.data) {
@@ -2497,6 +2612,11 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
       targetId = saved.id;
     }
     setRunTarget({ id: targetId, defaultDryRun: dryRunMode, rerun: !dryRunMode && rerun });
+  };
+
+  const openEnrol = async () => {
+    const saved = recipe?.id && !dirty ? recipe : await save(true);
+    if (saved?.id) setEnrolling(saved);
   };
 
   const lastRun = recipe?.is_one_shot ? oneShotRun.data : null;
@@ -2674,7 +2794,7 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
           <Button size="sm" disabled={busy} onClick={save}>
             {busy ? 'Saving…' : savedMsg && !dirty ? savedMsg : dirty ? 'Save*' : 'Save'}
           </Button>
-
+          {!recipe.is_one_shot && <Button size="sm" disabled={busy} onClick={openEnrol}>Enrol records</Button>}
           <Button
             size="sm" variant="primary"
             disabled={busy}
@@ -2950,7 +3070,8 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
           step={steps[editingStepIdx]}
           allSteps={steps}
           inputsList={recipe.inputs || []}
-          recordType={recipe.attached_record_type}
+          recordType={recipe.attached_record_type || (trigger.kind === 'event' ? eventType(trigger.event)?.record : null)}
+          recipeId={recipe.id}
           onClose={() => setEditingStepIdx(null)}
           onMove={(dir) => {
             const nextIdx = editingStepIdx + dir;
@@ -2991,6 +3112,7 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
 
       {rulesOpen && <LockedRulesModal onClose={() => setRulesOpen(false)} />}
       {duplicating && <DuplicateRecipe recipe={recipe} onClose={() => setDuplicating(false)} />}
+      {enrolling && <EnrolRecords recipe={enrolling} onClose={() => { setEnrolling(null); if (isNew && recipe.id) onSaved(recipe); }} />}
 
       {runTarget && (
         <StartRunModal
@@ -3811,7 +3933,7 @@ function OneShotsView({ onOpenRun }) {
 
 // ================================================================= Recipe List Card
 
-function RecipeListCard({ r, ticked, busy, onEdit, onToggle, onRun, onDuplicate, onDelete }) {
+function RecipeListCard({ r, ticked, busy, onEdit, onToggle, onRun, onEnrol, onDuplicate, onDelete }) {
   return (
     <Card>
       <div className="flex flex-col gap-2.5 sm:flex-row sm:items-start sm:justify-between">
@@ -3856,6 +3978,7 @@ function RecipeListCard({ r, ticked, busy, onEdit, onToggle, onRun, onDuplicate,
           <Button size="sm" variant="primary" onClick={() => onRun(r)}>Review and run</Button>
           <ActionsMenu size="sm" disabled={busy} items={[
             { label: 'Edit', onClick: () => onEdit(r) },
+            !r.is_example && { label: 'Enrol records', onClick: () => onEnrol(r) },
             { label: r.is_example ? 'Copy to My recipes' : 'Duplicate', onClick: () => onDuplicate(r) },
             'divider',
             { label: 'Delete', danger: true, onClick: () => onDelete(r) },
@@ -3894,6 +4017,7 @@ export default function RecipesPage({ id, tab, initialTab, runId }) {
       attached_record_type:q.once==='new'?null:q.once,attached_record_id:q.target || null} : null;
   });
   const [runModal, setRunModal] = useState(null);
+  const [enrolling, setEnrolling] = useState(null);
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState(null);
 
@@ -4132,6 +4256,7 @@ export default function RecipesPage({ id, tab, initialTab, runId }) {
                           onEdit={(item) => (isSequence(item) ? setQuickRecipe(item) : navigate(`/recipes/${item.id}`))}
                           onToggle={toggleEnabled}
                           onRun={(item) => setRunModal({ recipeId: item.id })}
+                          onEnrol={setEnrolling}
                           onDuplicate={duplicateRecipe}
                           onDelete={deleteRecipe}
                         />
@@ -4158,6 +4283,7 @@ export default function RecipesPage({ id, tab, initialTab, runId }) {
                           onEdit={(item) => (isSequence(item) ? setQuickRecipe(item) : navigate(`/recipes/${item.id}`))}
                           onToggle={toggleEnabled}
                           onRun={(item) => setRunModal({ recipeId: item.id })}
+                          onEnrol={setEnrolling}
                           onDuplicate={duplicateRecipe}
                           onDelete={deleteRecipe}
                         />
@@ -4178,6 +4304,7 @@ export default function RecipesPage({ id, tab, initialTab, runId }) {
           />
         )}
         {duplicating && <DuplicateRecipe recipe={duplicating} onClose={() => setDuplicating(null)} onDone={recipesLoad.reload} />}
+        {enrolling && <EnrolRecords recipe={enrolling} onClose={() => setEnrolling(null)} onDone={recipesLoad.reload} />}
         {runModal && (
           <StartRunModal
             recipeId={runModal.recipeId}

@@ -277,7 +277,7 @@ export async function updateRecord(db, path, id, body, { access = FULL_ACCESS, a
       stage: rows[0].stage,
       previousStage: before.stage,
       title: rows[0].address || rows[0].title || id,
-    })).catch(() => {});
+    }, { dedupeKey: `deal.stage:${id}:${rows[0].stage}:${new Date(rows[0].updated_at).toISOString()}` })).catch(() => {});
   }
   return hidePrivate(r, access, rows[0]);
 }

@@ -386,6 +386,9 @@ export async function applyCapture(db, id, { reading, key, fileOnly = false, rem
     await audit(tx, { actor, action: 'file', recordType: 'captures', recordId: id, after: out });
     return out;
   });
+  if (result.type === 'compliance' && result.id) {
+    emitRecipeEvent(db, 'certificate.received', { recordType: 'compliance', recordId: result.id, propertyId: result.property_id, ruleKey: reading?.rule_key || result.rule_key || null }, { dedupeKey: `certificate:${id}` }).catch(() => {});
+  }
   emitRecipeEvent(db, 'scan.filed', {
     recordType: 'capture',
     recordId: id,

@@ -110,6 +110,8 @@ export function describeStepRun(sr, { stepType = '', stepName = '', emails = [],
       return 'Call placed — waiting for it to finish and send back the transcript.';
     }
     if (type === 'wait.event' || wf?.eventKind) {
+      const result = { 'result.certificate': 'a new certificate to be filed', 'result.rent': 'the rent to reach your books' }[wf?.eventKind];
+      if (result) return `Waiting for ${result}${wakeLabel ? ` (times out ${wakeLabel})` : ''}.`;
       const ev = String(wf?.eventKind || cfg?.kind || 'an event').replace(/[._]/g, ' ');
       return wakeLabel ? `Waiting for ${ev} (times out ${wakeLabel}).` : `Waiting for ${ev}.`;
     }
@@ -226,9 +228,16 @@ export function describeStepRun(sr, { stepType = '', stepName = '', emails = [],
   }
 
   if (type === 'wait.event') {
+    if (out?.certificateId) return `The new certificate is on file${out.expires ? `, valid until ${out.expires}` : ''}.`;
+    if (out?.on && out?.amount) return `Rent of £${Number(out.amount).toLocaleString('en-GB')} is in the books, dated ${out.on}.`;
     const replyText = truncate(out?.summary || out?.reply?.body || out?.body, 110);
     return replyText ? `Received the expected event: “${replyText}”.` : 'Expected event arrived — moved on to the next step.';
   }
+
+  if (type === 'task.add') return `Added the task “${truncate(out?.name || cfg?.name, 80)}”.`;
+  if (type === 'record.update') return `Changed ${out?.field || 'the record'} to “${truncate(out?.value, 80)}”.`;
+  if (type === 'file.save') return out?.saved ? `Saved ${out.saved} file${out.saved === 1 ? '' : 's'} to the property: ${truncate(firstList(out.files), 100)}.` : 'There were no new files to save.';
+  if (type === 'recipe.start') return `Started “${truncate(out?.recipe, 80)}”.`;
 
   const generic = summariseGeneric(out);
   if (generic) return generic;

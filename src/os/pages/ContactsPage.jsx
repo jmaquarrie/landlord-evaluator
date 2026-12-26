@@ -1,5 +1,6 @@
 // CRM table, HubSpot style: choose columns (custom fields included), sort, filter by trade,
 // star the core team, save views, act on many rows at once.
+import EnrolRecords from '../components/EnrolRecords.jsx';
 import { useMemo, useState } from 'react';
 import { Button, Card, Modal, Notice, Segmented, Select, Tag, TextArea, TextInput, Toggle, cx, Chip, IconButton, TextButton, Heading, tabClass, DataTable, Input, Picker, Glyph, StarButton } from '../../components/ui.jsx';
 import { navigate, useNewLink } from '../../router.js';
@@ -84,6 +85,7 @@ function Contacts({ initialTab = 'contacts' }) {
   const [q, setQ] = useState('');
   const [trade, setTrade] = useState(null);
   const [selected, setSelected] = useState(new Set());
+  const [enrolling, setEnrolling] = useState(false);
   const [editing, setEditing] = useState(null);
   useNewLink('contact', () => setEditing({}));
   const [error, setError] = useState(null);
@@ -124,6 +126,7 @@ function Contacts({ initialTab = 'contacts' }) {
         'divider',
         canWrite && { label: 'Add to core team', onClick: () => patchMany(() => ({ core_team: true })) },
         canWrite && { label: 'Remove from core team', onClick: () => patchMany(() => ({ core_team: false })) },
+        session.isOwner && { label: 'Enrol in a recipe', onClick: () => setEnrolling(true) },
         { label: 'Export CSV', onClick: exportCsv },
         canWrite && 'divider',
         canWrite && { label: `Delete ${selected.size} contacts`, danger: true, onClick: () => archive([...selected]) },
@@ -710,6 +713,7 @@ function Contacts({ initialTab = 'contacts' }) {
                 >
                   Add tag
                 </Button>
+                {session.isOwner && <Button size="sm" variant="inverse" onClick={() => setEnrolling(true)}>Enrol in a recipe</Button>}
                 <Button size="sm" variant="inverse" onClick={exportCsv}>
                   Export CSV
                 </Button>
@@ -718,6 +722,7 @@ function Contacts({ initialTab = 'contacts' }) {
                 </Button>
               </div>
             )}
+            {enrolling && <EnrolRecords recordType="contact" recordIds={[...selected]} onClose={() => setEnrolling(false)} />}
             <div className="px-2.5">
               <ErrorNotice error={error || contacts.error} />
             </div>
