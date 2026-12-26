@@ -111,16 +111,39 @@ export async function markSent(db, campaignId, targetIds, { on = today(), actor 
   const max = Number(cfg.maxSends) || 3;
   const days = Number(cfg.followUpDays) || 42;
   const rows = (await db.query('SELECT * FROM outreach_targets WHERE campaign_id = $1 AND id = ANY($2)', [campaignId, targetIds || []])).rows;
-  for (const t of rows) {
-    const sends = (t.sends || 0) + 1;
+  if (rows.length) {
+    const ids = [];
+    const sendsList = [];
+    const followUps = [];
+    const actIds = [];
+    const actContacts = [];
+    const actSummaries = [];
+    const actDeals = [];
+    for (const t of rows) {
+      const sends = (t.sends || 0) + 1;
+      ids.push(t.id);
+      sendsList.push(sends);
+      followUps.push(sends < max ? addDays(on, days) : null);
+      if (t.contact_id) {
+        actIds.push(newId());
+        actContacts.push(t.contact_id);
+        actSummaries.push(`Letter ${sends} about ${t.address}`);
+        actDeals.push(t.deal_id || null);
+      }
+    }
     await db.query(
-      "UPDATE outreach_targets SET status = 'sent', sends = $2, sent_on = $3, follow_up_on = $4, updated_at = now() WHERE id = $1",
-      [t.id, sends, on, sends < max ? addDays(on, days) : null],
+      `UPDATE outreach_targets o
+       SET status = 'sent', sends = v.sends, sent_on = $4, follow_up_on = v.follow_up, updated_at = now()
+       FROM unnest($1::text[], $2::int[], $3::date[]) AS v(id, sends, follow_up)
+       WHERE o.id = v.id`,
+      [ids, sendsList, followUps, on],
     );
-    if (t.contact_id) {
+    if (actIds.length) {
       await db.query(
-        "INSERT INTO contact_activities (id, contact_id, kind, direction, happened_at, summary, deal_id, created_by) VALUES ($1, $2, 'letter', 'out', $3, $4, $5, $6)",
-        [newId(), t.contact_id, `${on}T12:00:00Z`, `Letter ${sends} about ${t.address}`, t.deal_id, actor],
+        `INSERT INTO contact_activities (id, contact_id, kind, direction, happened_at, summary, deal_id, created_by)
+         SELECT v.id, v.contact_id, 'letter', 'out', $5, v.summary, v.deal_id, $6
+         FROM unnest($1::text[], $2::text[], $3::text[], $4::text[]) AS v(id, contact_id, summary, deal_id)`,
+        [actIds, actContacts, actSummaries, actDeals, `${on}T12:00:00Z`, actor],
       );
     }
   }

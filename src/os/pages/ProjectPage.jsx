@@ -55,7 +55,7 @@ function Project({ id }) {
   const budget = useLoad(() => budgetId ? api.get(`/api/projects/${budgetId}/budget`) : null, budgetId);
   const tasks = useLoad(() => api.get('/api/tasks', { project_id: id, sort: 'created_at', dir:'asc' }), id);
   const template = useLoad(() => (project.data?.template_id ? api.get(`/api/config/templates/${project.data.template_id}`) : Promise.resolve(null)), project.data?.template_id);
-  const contacts = useLoad(() => api.get('/api/contacts', { sort: 'name', limit: 2000 }), 'contacts');
+  const contacts = useLoad(() => api.get('/api/contacts', { sort: 'name', limit: 2000, fields: 'summary' }), 'contacts');
   const [revision,refresh]=useState(0);
   const [editingTask, setEditingTask] = useState(null);
   const [editingProject, setEditingProject] = useState(false);

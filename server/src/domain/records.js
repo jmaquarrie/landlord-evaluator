@@ -87,9 +87,19 @@ function hidePrivate(r, access, row) {
   return out;
 }
 
+const SUMMARY_COLUMNS = {
+  contacts: ['id', 'name', 'kind', 'company', 'company_id', 'email', 'phone', 'trades', 'tags', 'core_team', 'do_not_call', 'preferred_channel'],
+  companies: ['id', 'name', 'kind', 'email', 'phone', 'tags'],
+  properties: ['id', 'entity_id', 'name', 'address', 'postcode', 'status', 'strategy', 'beds', 'letting_agent_id', 'photo_id'],
+  projects: ['id', 'entity_id', 'property_id', 'deal_id', 'name', 'stage'],
+  tenancies: ['id', 'property_id', 'tenants', 'status', 'start_on', 'fixed_term_end', 'ended_on', 'rent', 'rent_frequency', 'rent_due_day', 'agent_contact_id'],
+  deals: ['id', 'entity_id', 'property_id', 'stage'],
+  entities: ['id', 'name', 'kind', 'color', 'archived_at'],
+};
+
 /**
  * List with filters. Query: any column = value (array columns match if they contain it),
- * q= text search, sort=column, dir=asc|desc, limit, offset, custom.<key>=value.
+ * q= text search, sort=column, dir=asc|desc, limit, offset, custom.<key>=value, fields=summary.
  */
 export async function listRecords(db, path, query = {}, { access = FULL_ACCESS } = {}) {
   const r = resource(path);
@@ -102,7 +112,7 @@ export async function listRecords(db, path, query = {}, { access = FULL_ACCESS }
   const hidden = access.isOwner ? [] : r.ownerOnlyColumns || [];
   const allCols = new Set([...r.columns, 'id', 'created_at'].filter((c) => !hidden.includes(c)));
   for (const [k, raw] of Object.entries(query)) {
-    if (['q', 'sort', 'dir', 'limit', 'offset', 'archived'].includes(k)) continue;
+    if (['q', 'sort', 'dir', 'limit', 'offset', 'archived', 'fields'].includes(k)) continue;
     if (k.startsWith('custom.')) {
       const key = k.slice(7);
       if (!IDENT.test(key)) throw badRequest(`Bad custom field: ${key}`);
@@ -133,7 +143,10 @@ export async function listRecords(db, path, query = {}, { access = FULL_ACCESS }
   }
   const limit = Math.min(Number(query.limit) || 500, 5000);
   const offset = Number(query.offset) || 0;
-  const sql = `SELECT * FROM ${r.table} ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
+  const selectCols = query.fields === 'summary' && SUMMARY_COLUMNS[path]
+    ? SUMMARY_COLUMNS[path].filter((c) => !hidden.includes(c)).join(', ')
+    : '*';
+  const sql = `SELECT ${selectCols} FROM ${r.table} ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
                ORDER BY ${order}, id LIMIT ${limit} OFFSET ${offset}`;
   return (await db.query(sql, params)).rows.map((row) => hidePrivate(r, access, row));
 }

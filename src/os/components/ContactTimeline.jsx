@@ -111,8 +111,8 @@ function Item({ item: i, last, canWrite, onHide, onRemove, onTask, onError }) {
 /** A new task about something on the timeline, linked back to the contact so it shows here too. */
 function NewTask({ contact, item, onClose, onSaved }) {
   const session = useSession();
-  const projects = useLoad(() => api.get('/api/projects', { sort: 'name', limit: 500 }), 'timeline-task-projects');
-  const contacts = useLoad(() => api.get('/api/contacts', { sort: 'name', limit: 5000 }), 'timeline-task-people');
+  const projects = useLoad(() => api.get('/api/projects', { sort: 'name', limit: 500, fields: 'summary' }), 'timeline-task-projects');
+  const contacts = useLoad(() => api.get('/api/contacts', { sort: 'name', limit: 5000, fields: 'summary' }), 'timeline-task-people');
   const people = useMemo(() => new Map((contacts.data || []).map((c) => [c.id, c.name])), [contacts.data]);
   const writable = (projects.data || []).filter((p) => session.canWrite(p.entity_id));
   const [made, setMade] = useState(null); // kept if linking fails, so a second press doesn't add it twice

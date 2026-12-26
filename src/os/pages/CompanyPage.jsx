@@ -31,7 +31,7 @@ export default function CompanyPage({ id }) {
 function Company({ id }) {
   const session = useSession();
   const company = useLoad(() => api.get(`/api/companies/${id}`), id);
-  const contacts = useLoad(() => api.get('/api/contacts', { sort: 'name', limit: 5000 }), 'contacts');
+  const contacts = useLoad(() => api.get('/api/contacts', { sort: 'name', limit: 5000, fields: 'summary' }), 'contacts');
   const defs = useFieldDefs('company');
   const contactDefs = useFieldDefs('contact');
   const lists = useLoad(() => api.get('/api/config/lists'), 'lists');

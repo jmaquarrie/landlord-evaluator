@@ -4,7 +4,7 @@
 // This is a working view for you and your accountant, not tax advice.
 import { incomeTaxSplit, lookThrough, splitAmount } from './ownership.js';
 import { latestSettings } from './settings.js';
-import { booksEntities, booksLines, isIncome } from './freeagentMirror.js';
+import { booksEntities, booksLines, booksWhere, isIncome } from './freeagentMirror.js';
 import { cashPositions } from './capital.js';
 import { today } from './ids.js';
 import { monthlyRent } from './tenancies.js';
@@ -261,21 +261,63 @@ export async function balanceSheet(db, { from, to, startYear = null, granularity
     'SELECT id, entity_id, name, currency, current_balance, updated_at::date AS on_date FROM bank_accounts WHERE entity_id = ANY($1) ORDER BY name',
     [ids],
   )).rows;
-  const bankTx = (await db.query('SELECT entity_id, dated_on, amount FROM bank_transactions WHERE entity_id = ANY($1) ORDER BY dated_on', [ids])).rows;
   const connected = await booksEntities(db);
-  const ledgerAll = booksLines(
-    (await db.query('SELECT entity_id, property_id, date, amount, capital_or_revenue, source FROM ledger_lines WHERE entity_id = ANY($1)', [ids])).rows,
-    connected,
-  );
+  const asAtDates = [...new Set(periods.filter((p) => !p.isFuture).map((p) => p.asAt))];
+  const refDates = new Map(entities.map((e) => [e.id, positions.get(e.id)?.cashOn || asOfToday]));
+  const deltaPairs = [];
+  for (const e of entities) {
+    const refDate = refDates.get(e.id);
+    for (const asAt of asAtDates) {
+      if (asAt < refDate) deltaPairs.push({ entityId: e.id, asAt, refDate });
+    }
+  }
+  const pIds = deltaPairs.map((p) => p.entityId);
+  const pAt = deltaPairs.map((p) => p.asAt);
+  const pRef = deltaPairs.map((p) => p.refDate);
+
+  const [capAgg, bankTxAgg, ledgerDeltaAgg] = await Promise.all([
+    asAtDates.length
+      ? db.query(
+        `SELECT l.property_id, d.as_at::text AS as_at, COALESCE(SUM(-l.amount), 0)::float8 AS cap_spend
+         FROM ledger_lines l
+         JOIN unnest($2::date[]) AS d(as_at) ON l.date <= d.as_at
+         WHERE l.entity_id = ANY($1) AND l.capital_or_revenue = 'capital' AND ${booksWhere('l')}
+         GROUP BY l.property_id, d.as_at`,
+        [ids, asAtDates],
+      ).then((r) => r.rows)
+      : Promise.resolve([]),
+    deltaPairs.length
+      ? db.query(
+        `SELECT p.entity_id, p.as_at::text AS as_at, COALESCE(SUM(t.amount), 0)::float8 AS delta
+         FROM unnest($1::text[], $2::date[], $3::date[]) AS p(entity_id, as_at, ref_date)
+         LEFT JOIN bank_transactions t
+           ON t.entity_id = p.entity_id AND t.dated_on > p.as_at AND t.dated_on <= p.ref_date
+         GROUP BY p.entity_id, p.as_at`,
+        [pIds, pAt, pRef],
+      ).then((r) => r.rows)
+      : Promise.resolve([]),
+    deltaPairs.length
+      ? db.query(
+        `SELECT p.entity_id, p.as_at::text AS as_at, COALESCE(SUM(l.amount), 0)::float8 AS delta
+         FROM unnest($1::text[], $2::date[], $3::date[]) AS p(entity_id, as_at, ref_date)
+         LEFT JOIN ledger_lines l
+           ON l.entity_id = p.entity_id AND l.date > p.as_at AND l.date <= p.ref_date AND ${booksWhere('l')}
+         GROUP BY p.entity_id, p.as_at`,
+        [pIds, pAt, pRef],
+      ).then((r) => r.rows)
+      : Promise.resolve([]),
+  ]);
+  const capByKey = new Map(capAgg.map((r) => [`${r.property_id}|${r.as_at}`, Number(r.cap_spend) || 0]));
+  const bankDeltaByKey = new Map(bankTxAgg.map((r) => [`${r.entity_id}|${r.as_at}`, Number(r.delta) || 0]));
+  const ledgerDeltaByKey = new Map(ledgerDeltaAgg.map((r) => [`${r.entity_id}|${r.as_at}`, Number(r.delta) || 0]));
+  const bankEntityIds = new Set(bankAccounts.map((b) => b.entity_id));
 
   const entitySnap = (e, at) => {
     const mine = properties.filter((p) => p.entity_id === e.id && (!p.acquired_on || p.acquired_on <= at));
     const propDetails = mine.map((p) => {
       const v = valuations.find((x) => x.property_id === p.id && x.valued_on <= at);
       const value = v ? Number(v.amount) : p.purchase_price != null ? Number(p.purchase_price) : null;
-      const capSpend = ledgerAll
-        .filter((l) => l.property_id === p.id && l.capital_or_revenue === 'capital' && l.date <= at)
-        .reduce((s, l) => s + (-Number(l.amount) || 0), 0);
+      const capSpend = capByKey.get(`${p.id}|${at}`) || 0;
       const cost = p.purchase_price != null ? round2(Number(p.purchase_price) + (Number(p.purchase_costs) || 0) + capSpend) : null;
       const debt = round2(
         loans
@@ -305,15 +347,11 @@ export async function balanceSheet(db, { from, to, startYear = null, granularity
       const refDate = pos.cashOn || asOfToday;
       if (at >= refDate) {
         cash = pos.cash;
-      } else if (connected.has(e.id) || bankAccounts.some((b) => b.entity_id === e.id)) {
-        const delta = bankTx
-          .filter((t) => t.entity_id === e.id && t.dated_on > at && t.dated_on <= refDate)
-          .reduce((s, t) => s + (Number(t.amount) || 0), 0);
+      } else if (connected.has(e.id) || bankEntityIds.has(e.id)) {
+        const delta = bankDeltaByKey.get(`${e.id}|${at}`) || 0;
         cash = round2(pos.cash - delta);
       } else {
-        const delta = ledgerAll
-          .filter((l) => l.entity_id === e.id && l.date > at && l.date <= refDate)
-          .reduce((s, l) => s + (Number(l.amount) || 0), 0);
+        const delta = ledgerDeltaByKey.get(`${e.id}|${at}`) || 0;
         cash = round2(pos.cash - delta);
       }
     }

@@ -337,11 +337,18 @@ export async function runAutopilotJob(db, jobKey, { env = process.env, fetchImpl
     }
     if (jobKey === 'daily_events') {
       const r = await runDailyEvents(db, { now });
+      // Prune stale event dedupe entries (never removing permanent :once: per-record enrolment guards).
+      const cutoff = new Date(now.getTime() - 90 * 86400000).toISOString();
+      const pruned = (await db.query(
+        `DELETE FROM recipe_event_dedupe
+         WHERE created_at < $1 AND event_key NOT LIKE '%:once:%'`,
+        [cutoff],
+      ).catch(() => ({ rowCount: 0 }))).rowCount || 0;
       await recordAutopilotRun(db, jobKey, {
         ok: true,
-        summary: `Checked ${r.checkedCerts} certificates and ${r.checkedTenancies} tenancies; started ${r.emitted} recipe${r.emitted === 1 ? '' : 's'}.`,
+        summary: `Checked ${r.checkedCerts} certificates and ${r.checkedTenancies} tenancies; started ${r.emitted} recipe${r.emitted === 1 ? '' : 's'}${pruned ? `; pruned ${pruned} old dedupe key${pruned === 1 ? '' : 's'}` : ''}.`,
       });
-      return r;
+      return { ...r, prunedDedupe: pruned };
     }
     if (jobKey === 'maintenance') {
       const r = await advanceJobs(db, { now: now.getTime() });

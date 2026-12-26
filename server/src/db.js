@@ -19,7 +19,13 @@ export async function connectPostgres(connectionString) {
   const pg = (await import('pg')).default;
   pg.types.setTypeParser(DATE_OID, (v) => v);
   pg.types.setTypeParser(NUMERIC_OID, parseNumeric);
-  const pool = new pg.Pool({ connectionString });
+  const pool = new pg.Pool({
+    connectionString,
+    max: Number(process.env.PG_POOL_MAX) || 15,
+    idleTimeoutMillis: Number(process.env.PG_IDLE_TIMEOUT_MS) || 30_000,
+    connectionTimeoutMillis: Number(process.env.PG_CONN_TIMEOUT_MS) || 10_000,
+    statement_timeout: Number(process.env.PG_STATEMENT_TIMEOUT_MS) || 30_000,
+  });
   return {
     kind: 'postgres',
     async transaction(run) {

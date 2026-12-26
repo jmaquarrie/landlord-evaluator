@@ -210,7 +210,7 @@ export function NewProjectModal({ entities, defaultEntity, onClose, onSaved, def
   const props = useLoad(() => (form.entity_id ? api.get('/api/properties', { entity_id: form.entity_id, sort: 'name' }) : Promise.resolve([])), form.entity_id);
   const [error, setError] = useState(null);
   const set = (patch) => setForm((f) => ({ ...f, ...patch }));
-  const team=useLoad(()=>defaults.investment?api.get('/api/contacts',{limit:5000,sort:'name'}):Promise.resolve([]),'team');
+  const team=useLoad(()=>defaults.investment?api.get('/api/contacts',{limit:5000,sort:'name',fields:'summary'}):Promise.resolve([]),'team');
   const deal = defaults.investment?.deal;
   const preferred = deal && templates.data?.find(t => t.name === (deal.strategy === 'hmo' ? 'HMO conversion' : 'BRR purchase to let'));
   const linked = props.data?.find(p => p.id === form.property_id);

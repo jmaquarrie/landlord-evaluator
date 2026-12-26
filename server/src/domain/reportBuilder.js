@@ -1767,12 +1767,13 @@ async function syncReportDashboards(db, reportId, dashboardIds) {
       [reportId, toRemove],
     );
   }
-  for (const dashId of toAdd) {
+  if (toAdd.length) {
     await db.query(
       `INSERT INTO custom_dashboard_reports (dashboard_id, report_id, position, width)
-       VALUES ($1, $2, COALESCE((SELECT MAX(position) + 1 FROM custom_dashboard_reports WHERE dashboard_id = $1), 0), 1)
+       SELECT d.id, $2, COALESCE((SELECT MAX(r.position) + 1 FROM custom_dashboard_reports r WHERE r.dashboard_id = d.id), 0), 1
+       FROM unnest($1::text[]) AS d(id)
        ON CONFLICT (dashboard_id, report_id) DO NOTHING`,
-      [dashId, reportId],
+      [toAdd, reportId],
     );
   }
   const touched = [...new Set([...toRemove, ...toAdd])];
@@ -2231,12 +2232,15 @@ export async function updateDashboardLayout(db, dashboardId, body, { access = FU
       }
 
       const toAdd = validIds.filter((rid) => !existingSet.has(rid));
-      for (const rid of toAdd) {
+      if (toAdd.length) {
         await tx.query(
           `INSERT INTO custom_dashboard_reports (dashboard_id, report_id, position, width)
-           VALUES ($1, $2, COALESCE((SELECT MAX(position) + 1 FROM custom_dashboard_reports WHERE dashboard_id = $1), 0), 1)
+           SELECT $1, v.rid,
+                  COALESCE((SELECT MAX(r.position) + 1 FROM custom_dashboard_reports r WHERE r.dashboard_id = $1), 0) + (v.ord - 1),
+                  1
+           FROM unnest($2::text[]) WITH ORDINALITY AS v(rid, ord)
            ON CONFLICT (dashboard_id, report_id) DO NOTHING`,
-          [dashboardId, rid],
+          [dashboardId, toAdd],
         );
       }
     } else {

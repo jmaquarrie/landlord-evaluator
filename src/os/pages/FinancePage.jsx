@@ -818,8 +818,8 @@ function LoansAndGuarantees({ filter, properties, propName }) {
 /** Finance > Letting agents: one card for each agency, with everything it manages together (F-50, F-430). */
 function LettingAgentsByCompany({ properties }) {
   const session = useSession();
-  const companiesRes = useLoad(() => api.get('/api/companies', { limit: 1000 }), 'companies-list');
-  const contactsRes = useLoad(() => api.get('/api/contacts', { limit: 5000 }), 'contacts-all');
+  const companiesRes = useLoad(() => api.get('/api/companies', { limit: 1000, fields: 'summary' }), 'companies-list');
+  const contactsRes = useLoad(() => api.get('/api/contacts', { limit: 5000, fields: 'summary' }), 'contacts-all');
   const scorecardRes = useLoad(
     () => (session.isOwner ? api.get('/api/reports/agent-scorecard', { months: 12 }) : Promise.resolve(null)),
     `agent-scorecard-${session.isOwner}`,

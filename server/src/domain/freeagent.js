@@ -182,17 +182,33 @@ export async function syncEntity(db, cfg, entityId, { fetchImpl = fetch, fromDat
           a.current_balance != null && String(a.current_balance).trim() && Number.isFinite(Number(a.current_balance)) ? Number(a.current_balance) : null],
       )).rows[0];
       const txs = await client.all('/v2/bank_transactions', 'bank_transactions', { bank_account: a.url, from_date: from, to_date: today() });
-      for (const t of txs) {
-        const r = await db.query(
+      for (let i = 0; i < txs.length; i += 250) {
+        const chunk = txs.slice(i, i + 250);
+        const ids = chunk.map(() => newId());
+        const urls = chunk.map((t) => t.url);
+        const dates = chunk.map((t) => t.dated_on);
+        const amounts = chunk.map((t) => Number(t.amount));
+        const descs = chunk.map((t) => t.full_description || t.description || null);
+        const unexp = chunk.map((t) => (t.unexplained_amount !== undefined ? Number(t.unexplained_amount) : null));
+        const explained = chunk.map((t) => t.unexplained_amount !== undefined && Math.abs(Number(t.unexplained_amount)) < 0.005);
+        const { rows: upserted } = await db.query(
           `INSERT INTO bank_transactions (id, entity_id, bank_account_id, external_url, dated_on, amount, description, unexplained_amount, fa_explained)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-           ON CONFLICT (external_url) DO UPDATE SET dated_on = $5, amount = $6, description = $7, unexplained_amount = $8, fa_explained = $9, fetched_at = now()
+           SELECT v.id, $1, $2, v.url, v.dated_on, v.amount, v.description, v.unexp, v.explained
+           FROM unnest($3::text[], $4::text[], $5::date[], $6::numeric[], $7::text[], $8::numeric[], $9::boolean[])
+             AS v(id, url, dated_on, amount, description, unexp, explained)
+           ON CONFLICT (external_url) DO UPDATE SET
+             dated_on = EXCLUDED.dated_on,
+             amount = EXCLUDED.amount,
+             description = EXCLUDED.description,
+             unexplained_amount = EXCLUDED.unexplained_amount,
+             fa_explained = EXCLUDED.fa_explained,
+             fetched_at = now()
            RETURNING id, (xmax = 0) AS inserted`,
-          [newId(), entityId, acc.id, t.url, t.dated_on, Number(t.amount), t.full_description || t.description || null,
-            t.unexplained_amount !== undefined ? Number(t.unexplained_amount) : null,
-            t.unexplained_amount !== undefined && Math.abs(Number(t.unexplained_amount)) < 0.005],
+          [entityId, acc.id, ids, urls, dates, amounts, descs, unexp, explained],
         );
-        if (r.rows[0]?.inserted) { insertedIds.push(r.rows[0].id); added++; }
+        for (const row of upserted) {
+          if (row.inserted) { insertedIds.push(row.id); added++; }
+        }
       }
     }
     const books = await mirrorExplanations(db, client, entityId, { accounts, from, to: today(), fetchImpl, cfg, actor });
