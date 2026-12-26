@@ -1106,7 +1106,7 @@ export function StartRunModal({ recipeId: initialRecipeId, initialInputs = {}, r
           <Button variant={defaultDryRun ? 'primary' : 'secondary'} onClick={() => submit(true)} disabled={busy || !recipe || !!problem || contactsLoad.loading}>
             {busy ? 'Running…' : 'Dry run'}
           </Button>
-          <Button variant={defaultDryRun ? 'secondary' : 'primary'} onClick={() => submit(false)} disabled={busy || !recipe || !!problem || contactsLoad.loading}>
+          <Button variant={defaultDryRun ? 'secondary' : 'primary'} onClick={() => submit(false)} disabled={busy || !recipe || !!problem || contactsLoad.loading || Boolean(recipe.marketplace_source && !recipe.enabled)}>
             {busy ? 'Starting…' : rerun ? 'Run again' : 'Run'}
           </Button>
         </>
@@ -1136,7 +1136,7 @@ export function StartRunModal({ recipeId: initialRecipeId, initialInputs = {}, r
               recordType={attachRecord.recordType}
               recordId={attachRecord.recordId}
               onChange={setAttachRecord}
-              label="Attach run to record (optional)"
+              label={recipe.marketplace_source && recipe.attached_record_type ? 'Attach run to record' : 'Attach run to record (optional)'}
             />
           </div>
         )}
@@ -2959,6 +2959,7 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
   if (load.loading && !recipe) return <Loading />;
   if (load.error && !recipe) return <ErrorNotice error={load.error} onRetry={load.reload} />;
   if (!recipe) return null;
+  if (recipe.is_example) return <Card>Examples have moved to the Recipe Marketplace. <Button href="#/recipes/marketplace">Browse marketplace</Button></Card>;
 
   const steps = recipe.steps || [];
   const visible = new Set();
@@ -3833,6 +3834,16 @@ function RunTimelineView({ runId }) {
                     </details>
                   )}
 
+                  {def?.type==='data.process' && def.config?.operation==='document' && typeof sr.output?.value==='string' && (
+                    <Button size="sm" onClick={()=>{
+                      const url=URL.createObjectURL(new Blob([sr.output.value],{type:'text/markdown'}));
+                      const link=document.createElement('a');
+                      link.href=url;
+                      link.download='recipe-report.md';
+                      link.click();
+                      setTimeout(()=>URL.revokeObjectURL(url),1000);
+                    }}>Download report</Button>
+                  )}
                   {sr.output && (
                     <details className="text-xs">
                       <summary>Raw output (JSON)</summary>
@@ -4495,7 +4506,6 @@ export default function RecipesPage({ id, tab, initialTab, runId }) {
               <div className="flex flex-wrap items-center gap-2">
                 <Button size="sm" onClick={() => { setUnsavedDraft(blankRecipe()); navigate('/recipes/new'); }}>Visual builder</Button>
                 <Button size="sm" disabled={busy} onClick={() => navigate("/recipes/new?draft=ai")}>Draft with AI</Button>
-                <Button size="sm" variant="ghost" href="#/recipes/marketplace">Browse marketplace</Button>
                 <Button size="sm" variant="primary" onClick={() => setQuickRecipe({})}>New recipe</Button>
               </div>
             </div>
@@ -4509,7 +4519,7 @@ export default function RecipesPage({ id, tab, initialTab, runId }) {
                 title={allRecipes.length === 0 ? 'No recipes yet' : 'No matching recipes'}
                 body={
                   allRecipes.length === 0
-                    ? 'Create a recipe or browse the Recipe Marketplace for an example to customise.'
+                    ? 'Create a recipe or choose an example in Recipe Marketplace.'
                     : 'Try clearing your search.'
                 }
               />

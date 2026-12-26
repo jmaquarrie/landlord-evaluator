@@ -3,6 +3,7 @@
 Five phases, each useful on its own. Work top to bottom; one PR per item where possible.
 Tick items in the same PR that delivers them. Full reasoning: `docs/DESIGN.md`.
 
+- [x] [Recipe Marketplace](RECIPE-MARKETPLACE.md) with inactive examples, personal copies, local report and data steps and authenticated incoming events. Migration 085 keeps the original examples off.
 - [x] Update a directly linked record from the existing multi-field recipe step. Resolve the link at execution and honour dry runs.
 - [x] Trigger recipes on real board transitions and new unmatched FreeAgent lines. Keep recipe outreach approval explicit.
 - [x] F-457–F-470. Opportunities has its own menu item and count, and Deals counts open deals. Today shows opportunities to review and this month's profit, and a decision from a run links to the run and its record. Auction listings carry a tag. Deals gain a rent estimate from homes nearby (also in Evidence) and a score that explains itself. Contact fields keep a history with restore. Project reports hide one by one. A run page follows its run, duplicating offers the same contact again, and a failed search keeps a step by step log (`researchLog.js`). The EPC key is entered in Settings › Property data, and archiving the open email moves to the next.

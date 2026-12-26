@@ -199,6 +199,11 @@ export async function updateRecipe(db, id, body, { actor = 'owner', takeOver = f
   }
   const globalLimits = (await setting(db, 'recipe_limits')) || {};
   const limits = tightenLimits(next.limits || {}, {}, globalLimits);
+  if (before.marketplace_source && next.enabled && next.steps.every(s => s.next === undefined)) {
+    const waitDays = next.steps.reduce((n,s)=>n+(s.type==='wait.duration'?Number(s.config?.days||0):0),0);
+    if (waitDays && waitDays >= limits.expiresAfterDays)
+      throw badRequest('The waits would outlast the run. Shorten them or increase both recipe and global expiry limits beyond ' + waitDays + ' days.');
+  }
   const isOneShot = Boolean(next.is_one_shot ?? next.isOneShot);
   const attachedRecordType = next.attached_record_type !== undefined
     ? next.attached_record_type
@@ -533,6 +538,11 @@ export async function startRun(
     ? (await recordCalls(db,resolvedRecordType,resolvedRecordId,1,true))[0] : null;
   if (wantsCallSummary && lastCall && !mergedInputs.record_last_call) mergedInputs.record_last_call=lastCall.summary;
   const resolvedInputs = applyInputDefaults(recipe.inputs, mergedInputs);
+  if (recipe.marketplace_source && !dryRun) {
+    const required = recipe.inputs?.find(f => f.required && !String(resolvedInputs[f.key] ?? '').trim());
+    if (required) throw badRequest('Complete the required input: ' + (required.label || required.key));
+    if (recipe.attached_record_type && !resolvedRecordId) throw badRequest('Choose a record for this recipe.');
+  }
   const problem = sequenceProblem(recipe, resolvedInputs);
   if (problem) throw badRequest(problem);
   const targetPropertyId = propertyId || resolvedInputs.propertyId || hydrated?.propertyId || (resolvedRecordType === 'property' ? resolvedRecordId : null) || null;
@@ -2238,7 +2248,10 @@ async function executeStep(db, run, sr, step, { providers, now, baseUrl }) {
       const result = cfg.requireResult && run.dry_run ? {summary:'Dry run · AI review skipped.'} : await providers.llm.decide({
         requireResult: cfg.requireResult === true,
         prompt: cfg.prompt || step.name,
-        context: ctx,
+        context: cfg.requireResult ? {
+          inputs:ctx.inputs, record:ctx.record,
+          steps:Object.fromEntries(Object.entries(ctx.steps || {}).map(([key,s])=>[key,{output:s.output?.value ?? s.output}])),
+        } : ctx,
         options: cfg.options || null,
         schema: cfg.schema || null,
       });
@@ -2919,7 +2932,8 @@ export async function tickScheduler(
       const { rows } = await tx.query(
         `SELECT * FROM recipe_step_runs
          WHERE ($2::text IS NULL OR run_id = $2)
-           AND run_id IN (SELECT id FROM recipe_runs WHERE status IN ('running', 'waiting') AND (NOT $3::boolean OR dry_run))
+           AND run_id IN (SELECT id FROM recipe_runs WHERE status IN ('running', 'waiting') AND (NOT $3::boolean OR dry_run)
+             AND (dry_run OR NOT EXISTS (SELECT 1 FROM recipes WHERE recipes.id=recipe_runs.recipe_id AND is_example)))
            AND (
              (status = 'pending' AND (wake_at IS NULL OR wake_at <= $1))
              OR

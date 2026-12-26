@@ -755,7 +755,7 @@ describe('connected operations', () => {
     const installed=await req('POST','/api/recipes/marketplace/generic-booking/install',{});
     expect(installed.status).toBe(201);
     await req('PUT','/api/recipes/'+installed.body.id,{enabled:true});
-    const run = await startRun(db,installed.body.id);
+    const run = await startRun(db,installed.body.id,{inputs:{business:{name:'Sample inspections'}}});
     const test = await startRun(db,'generic-booking',{dryRun:true});
     for(const id of [run.id,test.id]) await db.query("INSERT INTO recipe_calendar_events(id,run_id,title) VALUES ($1,$1,'Inspection')",[id]);
     await db.query("UPDATE settings SET value=$1 WHERE key='calendar_sync'",[JSON.stringify({enabled:true,syncBookings:true})]);
@@ -1324,7 +1324,7 @@ describe('Recipe Marketplace',()=>{
   it('keeps examples read-only, distinct from personal copies and out of the active library',async()=>{
     const base='/api/recipes/marketplace';
     const catalogue=(await req('GET',base)).body;
-    expect(catalogue.length).toBeGreaterThanOrEqual(76);
+    expect(catalogue.length).toBeGreaterThanOrEqual(80);
     expect(new Set(catalogue.map(r=>r.key)).size).toBe(catalogue.length);
     for(const example of catalogue){
       expect(example.enabled).toBe(false);
@@ -1362,4 +1362,18 @@ describe('Recipe Marketplace',()=>{
     expect(processValue({operation:'aggregate',method:'sum',value:[{a:1},{a:2}],field:'a'})).toBe(3);
     expect(()=>processValue({operation:'calculate',method:'/',value:1,other:0})).toThrow();
   });
+});
+
+it('executes copied marketplace chains while disabled in dry runs without calling AI or the postcode service',async()=>{
+  for(const [key,expected] of [['viewing-route','AI review skipped'],['jobs-digest','Outstanding jobs'],['asset-sheet','Property fact sheet'],['rent-check','£50']]){
+    const installed=await req('POST','/api/recipes/marketplace/'+key+'/install',{});
+    expect(installed.status,key).toBe(201);
+    const run=await runDryRun(db,installed.body.id,{
+      inputs:{current:750,proposed:800},
+      ...(key==='asset-sheet'?{recordType:'property',recordId:ids.property}:{}),
+      fetchImpl:()=>{throw new Error('Unexpected network access')},
+    });
+    expect(run.status,JSON.stringify(run.stepRuns.map(s=>[s.step_id,s.error]))).toBe('completed');
+    expect(JSON.stringify(run.stepRuns.at(-1).output)).toContain(expected);
+  }
 });

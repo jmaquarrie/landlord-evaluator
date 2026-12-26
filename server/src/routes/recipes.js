@@ -344,7 +344,8 @@ export default async function recipeRoutes(
     if (!event.success || JSON.stringify(event.data.payload).length > 16000)
       throw badRequest('Supply an eventId and a JSON payload up to 16,000 characters.');
     const recipe = await getRecipe(db,req.params.id);
-    if (!recipe.enabled || recipe.is_example || recipe.trigger?.kind !== 'event' || recipe.trigger.event !== 'connector.received')
+    const triggers = [recipe.trigger, ...(Array.isArray(recipe.trigger?.triggers) ? recipe.trigger.triggers : [])];
+    if (!recipe.enabled || recipe.is_example || !triggers.some(t => t?.kind === 'event' && t.event === 'connector.received'))
       throw badRequest('Choose an enabled incoming webhook recipe.');
     mustAskFirst(req,recipe);
     const { emitRecipeEvent } = await import('../domain/recipes/engine.js');
