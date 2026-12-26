@@ -94,7 +94,10 @@ export const STEP_TYPES = {
     canCommit: false,
   },
   'task.add': { type: 'task.add', label: 'Add a task', description: 'Add a task to the attached project or property.', category: 'records', canCommit: false },
-  'record.update': { type: 'record.update', label: 'Update the record', description: 'Change one detail on the attached record.', category: 'records', canCommit: false },
+  'record.update': { type: 'record.update', label: 'Update the record', description: 'Change details, tags, or custom properties on the attached record.', category: 'records', canCommit: false },
+  'record.create': { type: 'record.create', label: 'Create a record', description: 'Create a task, project, deal, contact, company, viewing, or note.', category: 'records', canCommit: false },
+  'record.associate': { type: 'record.associate', label: 'Associate records', description: 'Link a contact with the attached record.', category: 'records', canCommit: false },
+  'webhook.send': { type: 'webhook.send', label: 'Send webhook', description: 'Send a signed HTTPS POST/PUT/PATCH webhook to an external tool.', category: 'data', canCommit: true },
   'file.save': { type: 'file.save', label: 'Save files to the property', description: 'File the attachments of a reply on the property.', category: 'records', canCommit: false },
   'recipe.start': { type: 'recipe.start', label: 'Add to recipe', description: 'Add this record to another recipe.', category: 'records', canCommit: false },
   log: {
