@@ -145,8 +145,13 @@ describe('recipes with emails, texts and calls', () => {
 
   it('describes every step it accepts, and no others', async () => {
     expect(Object.keys(STEP_HELP).sort()).toEqual(Object.keys(STEPS).sort());
-    // Steps that change the owner's records stay the owner's: an agent has its own edit access for that.
-    const ownersOnly = ['task.add', 'record.update', 'file.save', 'recipe.start'];
+    // Record writes and portfolio-wide data adapters stay outside a scoped agent's step set.
+    const ownersOnly = ['task.add', 'record.update', 'file.save', 'recipe.start', 'data.read', 'data.process'];
+    const scoped = await agent(both, more);
+    for (const type of ['data.read', 'data.process']) {
+      const config = type === 'data.read' ? {sources:['books']} : {operation:'store',value:'example'};
+      expect((await scoped.use('save_recipe', {name:'Scope check',steps:[{id:'read',type,config}]})).error).toBeTruthy();
+    }
     expect([...Object.keys(STEPS), ...ownersOnly].sort()).toEqual(Object.keys(STEP_TYPES).sort());
     for (const t of Object.keys(STEPS)) expect(Object.keys(STEP_HELP[t].settings).sort(), t).toEqual(Object.keys(STEPS[t]).sort());
     const names = async (a) => (await a.use('recipe_options')).steps.map((s) => s.type);

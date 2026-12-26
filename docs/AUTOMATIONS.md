@@ -1,5 +1,7 @@
 # Automations
 
+For native workflows, see [Recipe Marketplace](RECIPE-MARKETPLACE.md).
+
 Recipes for n8n (self-hosted, free) and other tools that talk to the NectarOS server.
 Every recipe uses the automation token:
 

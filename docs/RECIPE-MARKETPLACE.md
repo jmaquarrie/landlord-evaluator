@@ -1,0 +1,35 @@
+# Recipe Marketplace
+
+Open **Automations → Recipe Marketplace** at `#/recipes/marketplace` as a signed-in owner. Search by purpose or filter by category and trigger. Preview shows the start, inputs, setup and steps. **Copy to My recipes** opens an independent, disabled recipe. Replace any fictional details, check the sender, recipients, approvals and limits, and try **Dry run** before choosing **Turn on**. Manual recipes still need a start. Scheduled recipes use London time. Keep the existing recipe worker running.
+
+The catalogue includes the ten original recipes and 70 more examples. Migration 085 disables any previously enabled originals, retaining records, versions and history. Existing personal recipes remain separate. Browsing does not seed records. Copies record their source in `marketplace_source` and follow normal versioning and audit rules. A later catalogue change leaves installed copies alone.
+
+## What runs locally
+
+The existing recipe scheduler handles triggers, waits, branches, loops, approvals, linked recipes, retries and action history. No extra n8n installation is required for those steps. Try the **Without AI** category first.
+
+- **Read data** runs up to five named adapters together. Pick a record type and optionally a smart list to find records. A single source returns its result directly. Multiple sources return an object keyed by source name. For a step named `evidence`, use `{{steps.evidence.output.value}}` or, for example, `{{steps.evidence.output.value.metrics}}`. Array results also have `items` and `count`.
+- **Process data** stores a variable, calculates, compares, merges, transforms text, aggregates, groups duplicates, classifies by keyword, orders stops or generates Markdown. Download a generated report from the step in run history.
+- Reads use snapshots of available data. Limits include 100 records or transactions, 80 open jobs, 25 viewings in the next week, 12 recent linked messages and five indexed documents with up to 3,500 characters each. Split a read if the result exceeds 80,000 characters. Run history retains evidence, including during dry runs.
+- The rejected-offer sequence needs both global and recipe expiry limits longer than 90 days. Check these before enabling. A shorter test sequence can use shorter waits.
+- AI examples pass record details, inputs and step evidence to the configured provider. Review relevant privacy settings, enrolment filters and budgets first. The new review steps skip AI in dry runs and require a real summary in live runs. Most suggest actions on Today. Only explicit action steps carry them out.
+- Photo and voice examples use annotations, indexed text or supplied transcripts. Market monitoring relies on saved research or an incoming feed. The route planner sends UK postcodes to postcodes.io on live runs and estimates proximity, without traffic or driving times. Dry runs use sample coordinates. Outbound calls and mail still need configured providers.
+
+## Incoming feed
+
+Install **Off-market opportunity finder** or choose **Incoming webhook**. Review and enable the copy. From a trusted server-side connector use HTTPS, the existing automation bearer token and the X-Actor header described in [Automations](AUTOMATIONS.md). Keep this credential private. It grants broader access than a single recipe.
+
+```http
+POST /api/recipes/<copy-id>/incoming
+Content-Type: application/json
+Authorization: Bearer <API_TOKEN>
+X-Actor: n8n
+
+{"eventId":"sample-feed-001","payload":{"source":"Example feed","reference":"EX-001"}}
+```
+
+Send a stable event ID of 1–100 characters and a JSON object of up to 16,000 serialised characters. Retries with the same ID are de-duplicated per recipe. The payload is available as JSON text in `{{inputs.payload}}`. It cannot set the run record or address a different recipe. Check `triggered` and `runIds` in the response. A successful request does not guarantee a run started. Check the kill switch, filters, repeated event IDs and run history.
+
+## Extending the catalogue
+
+Register new adapters and operations in `src/lib/workflowSteps.js` and implement them in `server/src/domain/recipes/dataSteps.js`. Use named sources with bounded reads. Add examples in `server/src/domain/recipes/marketplace.js` with unique stable slugs. Include setup instructions for inputs or dependencies. Run the recipe, permissions and UI rule tests before publishing.

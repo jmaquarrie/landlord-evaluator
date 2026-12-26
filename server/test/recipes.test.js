@@ -107,7 +107,7 @@ describe('recipe seeds, validation, auto-fix & limit tightening', () => {
     expect(second.seeded).toBe(0);
     expect(second.total).toBe(10);
 
-    const list = (await req('GET', '/api/recipes')).body;
+    const list = (await req('GET', '/api/recipes?isExample=true')).body;
     expect(list.length).toBeGreaterThanOrEqual(10);
     for (const r of EXAMPLE_RECIPES) {
       const check = validateRecipe(r);
@@ -752,7 +752,10 @@ describe('connected operations', () => {
 
   it('only exports approved live bookings and keeps their identity when rescheduled', async () => {
     const {calendarSyncPayload} = await import('../src/domain/calendar.js');
-    const run = await startRun(db,'generic-booking');
+    const installed=await req('POST','/api/recipes/marketplace/generic-booking/install',{});
+    expect(installed.status).toBe(201);
+    await req('PUT','/api/recipes/'+installed.body.id,{enabled:true});
+    const run = await startRun(db,installed.body.id,{inputs:{business:{name:'Sample inspections'}}});
     const test = await startRun(db,'generic-booking',{dryRun:true});
     for(const id of [run.id,test.id]) await db.query("INSERT INTO recipe_calendar_events(id,run_id,title) VALUES ($1,$1,'Inspection')",[id]);
     await db.query("UPDATE settings SET value=$1 WHERE key='calendar_sync'",[JSON.stringify({enabled:true,syncBookings:true})]);
@@ -768,7 +771,7 @@ describe('connected operations', () => {
   });
 
   it('defaults seeded example recipes to disabled (F-119) and supports /api/recipes/runs (F-100)', async () => {
-    const listRes = await req('GET', '/api/recipes');
+    const listRes = await req('GET', '/api/recipes?isExample=true');
     expect(listRes.status).toBe(200);
     const examples = listRes.body.filter((r) => r.is_example);
     expect(examples.length).toBeGreaterThan(0);
@@ -1315,4 +1318,62 @@ describe('Telegram owner approvals and Workshop agent routing', () => {
       await tempDb.close();
     }
   });
+});
+
+describe('Recipe Marketplace',()=>{
+  it('keeps examples read-only, distinct from personal copies and out of the active library',async()=>{
+    const base='/api/recipes/marketplace';
+    const catalogue=(await req('GET',base)).body;
+    expect(catalogue.length).toBeGreaterThanOrEqual(80);
+    expect(new Set(catalogue.map(r=>r.key)).size).toBe(catalogue.length);
+    for(const example of catalogue){
+      expect(example.enabled).toBe(false);
+      expect(validateRecipe(example).errors,example.key).toEqual([]);
+    }
+    expect((await req('GET','/api/recipes')).body.some(r=>r.is_example)).toBe(false);
+    const original=(await req('GET','/api/recipes?isExample=true')).body[0];
+    await expect(startRun(db,original.id)).rejects.toThrow();
+    expect((await req('PATCH','/api/recipes/'+original.id,{enabled:true})).status).toBe(409);
+    const copies=[];
+    for(let i=0;i<2;i++){
+      const installed=await req('POST',base+'/off-market/install',{});
+      expect(installed.body).toMatchObject({enabled:false,is_example:false,marketplace_source:'off-market'});
+      await expect(startRun(db,installed.body.id)).rejects.toThrow();
+      copies.push('/api/recipes/'+installed.body.id);
+    }
+    const event={eventId:'example',payload:{recordId:'ignored',amount:1}};
+    expect((await req('POST',copies[0]+'/incoming',event)).status).toBe(400);
+    for(const path of copies) expect((await req('PATCH',path,{enabled:true})).status).toBe(200);
+    expect((await req('POST',copies[0]+'/incoming',event)).body.triggered).toBe(1);
+    expect((await req('POST',copies[0]+'/incoming',event)).body.triggered).toBe(0);
+  });
+  it('reads the existing registers and reports without external calls',async()=>{
+    const {executeDataStep,processValue}=await import('../src/domain/recipes/dataSteps.js');
+    const {SOURCES}=await import('../../src/lib/workflowSteps.js');
+    const failures=[];
+    for(const key of Object.keys(SOURCES)){
+      const run={dry_run:true,record_type:({inspection:'viewing',message:'email'})[key]||'property',record_id:ids.property,property_id:ids.property,context:{record:{entity_id:ids.entity}}};
+      try{
+        await executeDataStep(db,{run,cfg:{sources:[key],allowPostcodes:true,recordType:'contact'},stepType:'data.read',now:new Date(),fetchImpl:()=>{throw Error('Unexpected network call')}});
+      }catch(e){failures.push([key,e.message]);}
+    }
+    expect(failures).toEqual([]);
+    expect(processValue({operation:'calculate',value:100,method:'*',other:0.85})).toBe(85);
+    expect(processValue({operation:'aggregate',method:'sum',value:[{a:1},{a:2}],field:'a'})).toBe(3);
+    expect(()=>processValue({operation:'calculate',method:'/',value:1,other:0})).toThrow();
+  });
+});
+
+it('executes copied marketplace chains while disabled in dry runs without calling AI or the postcode service',async()=>{
+  for(const [key,expected] of [['viewing-route','AI review skipped'],['jobs-digest','Outstanding jobs'],['asset-sheet','Property fact sheet'],['rent-check','£50']]){
+    const installed=await req('POST','/api/recipes/marketplace/'+key+'/install',{});
+    expect(installed.status,key).toBe(201);
+    const run=await runDryRun(db,installed.body.id,{
+      inputs:{current:750,proposed:800},
+      ...(key==='asset-sheet'?{recordType:'property',recordId:ids.property}:{}),
+      fetchImpl:()=>{throw new Error('Unexpected network access')},
+    });
+    expect(run.status,JSON.stringify(run.stepRuns.map(s=>[s.step_id,s.error]))).toBe('completed');
+    expect(JSON.stringify(run.stepRuns.at(-1).output)).toContain(expected);
+  }
 });

@@ -3,6 +3,7 @@
 
 /** `record` is the kind of record the recipe then runs on. `amount` and `stage` say which extra filter makes sense. */
 export const RECIPE_EVENT_TYPES = [
+  { key:'connector.received', label:'Incoming webhook', hint:'An authenticated connector sends an event to this recipe.' },
   { key: 'rent.overdue', record: 'tenancy', label: 'Rent not received', hint: 'Five days after the rent day, when no rent for the property is in your books this month.' },
   { key: 'maintenance.created', record: 'project', label: 'Repair reported' },
   { key: 'quote.received', record: 'project', label: 'Quote received for a repair', amount: true },

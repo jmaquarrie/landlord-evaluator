@@ -309,7 +309,7 @@ export default async function recipeRoutes(
       } else {
         matches = true;
       }
-      if (!matches || (recipe.is_example && savedCall.provider !== 'mock')) continue;
+      if (!matches || recipe.is_example) continue;
 
       const isMock = savedCall.provider === 'mock';
       const run = await startRun(db, recipe.id, {
@@ -338,12 +338,41 @@ export default async function recipeRoutes(
 
   // ================================================================= Owner-only Recipes CRUD & Validation
 
+  app.post('/api/recipes/:id/incoming', async req => {
+    requireOwner(accessOf(req));
+    const event = z.object({eventId:z.string().trim().min(1).max(100),payload:z.record(z.string(),z.unknown())}).strict().safeParse(req.body);
+    if (!event.success || JSON.stringify(event.data.payload).length > 16000)
+      throw badRequest('Supply an eventId and a JSON payload up to 16,000 characters.');
+    const recipe = await getRecipe(db,req.params.id);
+    const triggers = [recipe.trigger, ...(Array.isArray(recipe.trigger?.triggers) ? recipe.trigger.triggers : [])];
+    if (!recipe.enabled || recipe.is_example || !triggers.some(t => t?.kind === 'event' && t.event === 'connector.received'))
+      throw badRequest('Choose an enabled incoming webhook recipe.');
+    mustAskFirst(req,recipe);
+    const { emitRecipeEvent } = await import('../domain/recipes/engine.js');
+    return emitRecipeEvent(db,'connector.received',{
+      connectorRecipeId:recipe.id, payload:JSON.stringify(event.data.payload),
+    },{dedupeKey:'incoming:'+event.data.eventId});
+  });
+
+  app.get('/api/recipes/marketplace', async req => {
+    personOnly(req);
+    const { catalogue } = await import('../domain/recipes/marketplace.js');
+    return catalogue(db);
+  });
+  app.post('/api/recipes/marketplace/:key/install', async (req,reply) => {
+    personOnly(req);
+    const { installExample } = await import('../domain/recipes/marketplace.js');
+    const created = await db.transaction(tx=>installExample(tx,req.params.key,actorOf(req)));
+    reply.code(201);
+    return created;
+  });
+
   app.get('/api/recipes', async (req) => {
     requireOwner(accessOf(req));
     const isOneShotParam = req.query.is_one_shot ?? req.query.isOneShot;
     return listRecipes(db, {
       enabled: req.query.enabled !== undefined ? req.query.enabled === 'true' : null,
-      isExample: req.query.isExample !== undefined ? req.query.isExample === 'true' : null,
+      isExample: req.query.isExample === 'true',
       isOneShot: isOneShotParam !== undefined ? isOneShotParam === 'true' : null,
       attachedRecordType: req.query.attached_record_type || req.query.attachedRecordType || null,
       attachedRecordId: req.query.attached_record_id || req.query.attachedRecordId || null,
@@ -405,6 +434,8 @@ export default async function recipeRoutes(
     let recipe = null;
     if (body.templateId || body.recipeId) {
       const base = await getRecipe(db, body.templateId || body.recipeId);
+      if (!dryRun && (base.is_example || (base.marketplace_source && !base.enabled)))
+        throw badRequest('Enable a personal copy before running this recipe.');
       recipe = await createRecipe(
         db,
         {

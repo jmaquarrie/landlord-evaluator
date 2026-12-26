@@ -8,7 +8,9 @@ import { contactsWithoutAsking } from './askFirst.js';
 export { RECIPE_EVENT_TYPES };
 export const RECIPE_EVENT_SET = new Set(RECIPE_EVENT_TYPES.map((e) => e.key));
 
+import { DATA_STEPS, dataProblem } from '../../../../src/lib/workflowSteps.js';
 export const STEP_TYPES = {
+  ...Object.fromEntries(DATA_STEPS.map(d=>[d.type,{...d,category:'records',canCommit:false}])),
   'email.send': {
     type: 'email.send',
     label: 'Send email',
@@ -661,6 +663,8 @@ export function validateRecipe(recipe) {
     }
 
     const cfg = step.config || {};
+    const problem = dataProblem(canon,cfg);
+    if (problem) addIssue('error','invalid_data_step',problem,step.id);
     for (const key of SAFETY_OVERRIDE_KEYS) {
       if (cfg[key]) {
         addIssue('error', 'safety_override', `Step "${step.id}" cannot set ${key}.`, step.id);
