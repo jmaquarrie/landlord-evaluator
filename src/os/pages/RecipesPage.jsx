@@ -15,7 +15,7 @@ import { callHoursText, mergeChecks, safetyScore as scoreOf, stepsToContinue } f
 import { dealStages } from '../../lib/defaults.js';
 import { summariseEnrolment } from '../../lib/recipeEnrolment.js';
 import DuplicateRecipe from '../components/DuplicateRecipe.jsx';
-import { CHANGEABLE, eventType, isResultWait, RECIPE_EVENT_TYPES, RESULT_WAITS } from '../../lib/recipeStarts.js';
+import { CHANGEABLE, RECORD_RELATIONS, eventType, isResultWait, RECIPE_EVENT_TYPES, RESULT_WAITS } from '../../lib/recipeStarts.js';
 import { recordOptionLabel } from '../../lib/recordLabel.js';
 import { cloneRecipe } from '../duplicateRecipe.js';
 import { RefineBrief, SafetySummary, ScoreRing } from '../components/RecipeGuards.jsx';
@@ -2070,7 +2070,9 @@ function RecordStepFields({ type, cfg, setCfg, recordType, recipeId, earlierStep
     </div>
   );
   if (type === 'record.update') {
-    const fields = CHANGEABLE[recordType] || [];
+    const target = cfg.related || recordType;
+    const related = Object.keys(RECORD_RELATIONS[recordType] || {});
+    const fields = CHANGEABLE[target] || [];
     if (!fields.length) return <Notice>Choose a record type in the recipe’s details or event trigger first: {Object.keys(CHANGEABLE).join(', ')}.</Notice>;
     const rows = Array.isArray(cfg.updates) && cfg.updates.length
       ? cfg.updates
@@ -2089,9 +2091,12 @@ function RecordStepFields({ type, cfg, setCfg, recordType, recipeId, earlierStep
     const stages = dealStages();
     return (
       <div className="space-y-2.5 rounded-lg border border-line p-3">
+        {related.length>0 && <Select label="Record to update" value={cfg.related||''}
+          options={[{value:'',label:'Attached record'},...related.map(value=>({value,label:'Linked '+value}))]}
+          onChange={value=>{setCfg('related',value);syncRows([{field:'',value:'',clear:false}]);}}/>}
         {rows.map((row, idx) => {
           const field = fields.find((f) => f.key === row.field);
-          const pickOptions = field?.options || (recordType === 'deal' && field?.key === 'stage' ? stages : null);
+          const pickOptions = field?.options || (target === 'deal' && field?.key === 'stage' ? stages : null);
           return (
             <div key={idx} className="space-y-2 rounded-lg border border-line bg-paper/40 p-2.5">
               <div className="grid gap-2.5 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end">

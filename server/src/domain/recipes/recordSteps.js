@@ -1,11 +1,11 @@
 // The steps that keep your own records up to date: add a task, change a detail, file an email's
 // attachments and add the record to another recipe. None of them reaches anybody outside.
-import { CHANGEABLE } from '../../../../src/lib/recipeStarts.js';
+import { CHANGEABLE, RECORD_RELATIONS } from '../../../../src/lib/recipeStarts.js';
 import { activityType, activityTypes } from '../../../../src/lib/activityTypes.js';
 import { FULL_ACCESS } from '../access.js';
 import { audit } from '../audit.js';
 import { badRequest } from '../errors.js';
-import { createRecord, updateRecord } from '../records.js';
+import { createRecord, updateRecord, getRecord } from '../records.js';
 import { sendsWithoutAsking } from './askFirst.js';
 import { checkEnrol, enrolRecords } from './enrol.js';
 
@@ -82,7 +82,10 @@ function coerceFieldValue(field, rawValue, clear) {
 }
 
 export async function changeRecord(db, { run, cfg }) {
-  const type = activityType(run.record_type);
+  const source = activityType(run.record_type);
+  const type = cfg.related || source;
+  const relation = RECORD_RELATIONS[source]?.[type];
+  if (cfg.related && (!Object.hasOwn(RECORD_RELATIONS[source] || {},type) || !relation)) throw stop('Choose a linked record.');
   const allowed = CHANGEABLE[type] || [];
   if (!type || !run.record_id) throw stop('Attach the record this step should change.');
   const items = Array.isArray(cfg.updates) && cfg.updates.length
@@ -103,14 +106,23 @@ export async function changeRecord(db, { run, cfg }) {
       ...(item.clear ? { cleared: true } : {}),
     });
   }
-  if (!run.dry_run) {
-    await db.transaction((tx) => updateRecord(tx, activityTypes[type], run.record_id, patch, {
-      access: { ...ACCESS, recipeId: run.recipe_id },
-    }));
-  }
+  const apply = async tx => {
+    let id = run.record_id;
+    if (relation) {
+      const attached = await getRecord(tx,activityTypes[source],id);
+      id = attached[relation];
+      if (!id) throw stop('There is no linked '+type+'.');
+      const target = await getRecord(tx,activityTypes[type],id);
+      if (target.deleted_at || attached.deleted_at || (attached.entity_id && target.entity_id && attached.entity_id !== target.entity_id)) throw stop('Review the linked record before continuing.');
+    }
+    if (!run.dry_run) await updateRecord(tx, activityTypes[type], id, patch, { access: { ...ACCESS, recipeId: run.recipe_id } });
+    return id;
+  };
+  const changedId = run.dry_run ? await apply(db) : await db.transaction(apply);
   const first = changes[0];
   return {
     changed: true,
+    ...(relation ? { related: type, recordId: changedId } : {}),
     field: first.field,
     value: first.value,
     ...(changes.length > 1 ? { changes } : {}),

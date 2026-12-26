@@ -182,4 +182,20 @@ describe('HubSpot-style event enrolment and multi-property updates', () => {
       notes: null,
     });
   });
+
+  it('updates a linked company only through the current association',async()=>{
+    const {changeRecord}=await import('../src/domain/recipes/recordSteps.js');
+    const company=await createRecord(db,'companies',{name:'Example Company'});
+    const c=await createRecord(db,'contacts',{name:'Example',company_id:company.id});
+    const run={record_type:'contact',record_id:c.id};
+    const cfg={related:'company',updates:[{field:'kind',value:'Agent'},{field:'notes',value:'Discussed'}]};
+    await changeRecord(db,{run:{...run,dry_run:true},cfg});
+    const read=async()=>(await db.query('SELECT * FROM companies WHERE id=$1',[company.id])).rows[0];
+    expect((await read()).kind).not.toBe('Agent');
+    await changeRecord(db,{run,cfg});
+    expect(await read()).toMatchObject({kind:'Agent',notes:'Discussed'});
+    await updateRecord(db,'contacts',c.id,{company_id:null});
+    await expect(changeRecord(db,{run,cfg})).rejects.toThrow('no linked');
+    await expect(changeRecord(db,{run,cfg:{...cfg,related:'property'}})).rejects.toThrow('linked record');
+  });
 });
