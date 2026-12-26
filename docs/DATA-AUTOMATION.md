@@ -4,7 +4,7 @@ Open Automations → Data automation as a signed-in owner. On supported records 
 
 ## Try a mortgage renewal list
 
-1. Open Smart lists, select Property and choose New list.
+1. Open Contacts → Smart lists, choose New list and select Property.
 2. Match all conditions. Set days to next fixed rate end to at most 180 and the next expiring rate to less than 4. Rates are in percentage points. Both fields refer to the same upcoming fixed loan. Without an upcoming end date neither comparison matches.
 3. Preview matches. You can instead draft a list with your Workshop recipe builder agent. This sends the prompt and field catalogue through the existing metered AI service. The draft cannot select a recipe or playbook. Review every condition.
 4. Optionally choose Mortgage renewal as the entry playbook. Review the project template and choose any required fields and recipes before enabling it. To arrange a call, use a recipe with owner approval before contact.

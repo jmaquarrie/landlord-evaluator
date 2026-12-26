@@ -5,7 +5,7 @@ import ObjectActions from './components/ObjectActions.jsx';
 // Building blocks shared by the NectarOS screens.
 import { createPortal } from 'react-dom';
 import { Suspense, createContext, lazy, useContext, useEffect, useRef, useState } from 'react';
-import { Button, Card, CardCorner, CardLink, cx, EmptyState, Info, Notice, Select, Spinner, Tag, TextInput, Toggle, Chip, IconButton, TextButton, Heading, Buttons, DataTable, Input, Glyph, useSaidAbove } from '../components/ui.jsx';
+import { Button, Card, CardCorner, CardLink, cx, EmptyState, Info, Notice, Select, LogoLoader, Spinner, Tag, TextInput, Toggle, Chip, IconButton, TextButton, Heading, Buttons, DataTable, Input, Glyph, useSaidAbove } from '../components/ui.jsx';
 // Drive picker loads only when opened, keeping it out of the first page load.
 const DriveFiles = lazy(() => import('./DriveFiles.jsx'));
 import { useStore } from '../state/store.jsx';
@@ -106,8 +106,8 @@ export function ErrorNotice({ error, onRetry }) {
 
 export function Loading() {
   return (
-    <div className="py-4 text-center">
-      <Spinner />
+    <div className="flex justify-center py-6" role="status" aria-label="Loading">
+      <LogoLoader />
     </div>
   );
 }
@@ -166,8 +166,10 @@ export function TableHeader({ title, subtitle, info, actions }) {
 }
 
 /** A plain table in the design's style. Cells don't wrap (the table scrolls sideways on phones) unless the column sets wrap. columns: [{ key, label, render?, className?, align?, wrap? }] */
-export function Table({ columns, rows, onRowClick, empty, rowKey = (r) => r.id }) {
-  if (!rows?.length) return empty ?? null;
+/** `groups` ([{ id, head, rows }]) puts rows under headings in one table, so every group's columns line up. */
+export function Table({ columns, rows, groups, onRowClick, empty, rowKey = (r) => r.id }) {
+  const parts = groups?.filter((g) => g.rows.length) || (rows?.length ? [{ id: 'all', rows }] : []);
+  if (!parts.length) return empty ?? null;
   return (
     <div className="overflow-x-auto">
       <DataTable>
@@ -180,8 +182,13 @@ export function Table({ columns, rows, onRowClick, empty, rowKey = (r) => r.id }
             ))}
           </tr>
         </thead>
-        <tbody>
-          {rows.map((r) => (
+        {parts.map((part) => <tbody key={part.id}>
+          {part.head && (
+            <tr>
+              <th scope="colgroup" colSpan={columns.length} className="border-t border-line bg-paper/70 text-left"><div className="sticky left-3 inline-flex max-w-[85vw] items-center gap-2 normal-case sm:left-4">{part.head}</div></th>
+            </tr>
+          )}
+          {part.rows.map((r) => (
             <tr
               key={rowKey(r)}
               tabIndex={onRowClick ? 0 : undefined}
@@ -198,7 +205,7 @@ export function Table({ columns, rows, onRowClick, empty, rowKey = (r) => r.id }
               ))}
             </tr>
           ))}
-        </tbody>
+        </tbody>)}
       </DataTable>
     </div>
   );

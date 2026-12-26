@@ -16,6 +16,9 @@ import DuplicateRecipe from '../components/DuplicateRecipe.jsx';
 import { CHANGEABLE, RECORD_RELATIONS, eventType, isResultWait, RECIPE_EVENT_TYPES, RESULT_WAITS } from '../../lib/recipeStarts.js';
 import { recordOptionLabel } from '../../lib/recordLabel.js';
 import { DATA_STEPS } from '../../lib/workflowSteps.js';
+import { canonicalType, stepRefLabel, summariseStep } from '../../lib/recipeSteps.js';
+import { repeatChoices, withRepeat } from '../../lib/recipeRepeat.js';
+import { chooseOneShot } from '../components/OneShotChooser.jsx';
 import { RefineBrief, SafetySummary, ScoreRing } from '../components/RecipeGuards.jsx';
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Card, EmptyState, Info, Modal, Notice, Segmented, Select, Tag, TextArea, TextInput, Toggle, cx, Chip, IconButton, TextButton, BackLink, Heading, tabClass, Input, Glyph, Caret } from '../../components/ui.jsx';
@@ -295,25 +298,6 @@ export const STEP_TYPES = [
   },
 ];
 
-const CANONICAL_STEP_MAP = {
-  email: 'email.send',
-  sms: 'sms.send',
-  call: 'call.place',
-  'call.outbound': 'call.place',
-  'wait.delay': 'wait.duration',
-  wait: 'wait.duration',
-  'calendar.hold': 'calendar.add',
-  'calendar.tentative': 'calendar.add',
-  'calendar.book': 'calendar.add',
-  'calendar.confirm': 'calendar.add',
-  'property.log': 'log',
-  'ai.extract': 'ai.decide',
-};
-
-function canonicalType(type) {
-  return CANONICAL_STEP_MAP[type] || type;
-}
-
 function stepMeta(type) {
   const normalized = canonicalType(type);
   return STEP_TYPES.find((s) => s.type === normalized) || {
@@ -423,94 +407,6 @@ function summariseTrigger(trigger) {
     return `${base}${scope}${rules ? ` · ${rules}` : ''}${suffix}`;
   }
   return `${String(trigger.kind)}${suffix}`;
-}
-
-function stepRefLabel(id, steps) {
-  if(id==='__end__') return 'End recipe';
-  if (!id) return null;
-  const found = (steps || []).find((s) => s.id === id);
-  return found ? (found.name || found.label || found.id) : `${id}`;
-}
-
-function summariseStep(step, allSteps) {
-  const cfg = step.config || {};
-  const t = canonicalType(step.type);
-  const forEachExpr = cfg.forEach || step.forEach;
-  const loop = forEachExpr ? ` · Loop: ${forEachExpr}` : '';
-  switch (t) {
-    case 'research.find':
-      return `Count: ${cfg.count || 3} · Trade: ${cfg.trade || 'contacts'} · Extract business & contact info`;
-    case 'email.send':
-      return `${cfg.subject ? `Subject: "${cfg.subject}" · ` : ''}To: ${cfg.to || 'recipient'}${loop}`;
-    case 'sms.send':
-      return `SMS to ${cfg.to || 'recipient'}${loop}`;
-    case 'call.place':
-      return `Call ${cfg.contactName || cfg.to || 'contact'}${cfg.brief || cfg.goal || cfg.purpose ? ` · ${String(cfg.brief || cfg.goal || cfg.purpose).slice(0, 70)}` : ''}`;
-    case 'notify':
-      return `${{ today: 'Show on Today', both: 'Push and Today' }[cfg.where] || 'Notify owner'}: ${cfg.title || cfg.message || 'no text yet'}`;
-    case 'wait.duration': {
-      const mins = Number(cfg.minutes || 0);
-      const hrs = Number(cfg.hours || 0);
-      const days = Number(cfg.days || 0);
-      if (cfg.until) return `Wait until promised date${cfg.offsetDays ? ` + ${cfg.offsetDays}d` : ''}`;
-      if (days) return `Wait ${days} day${days === 1 ? '' : 's'}`;
-      if (hrs) return `Wait ${hrs} hour${hrs === 1 ? '' : 's'}`;
-      if (mins) return `Wait ${mins} minute${mins === 1 ? '' : 's'}`;
-      return 'Wait before continuing';
-    }
-    case 'wait.event': {
-      const dur = cfg.timeout
-        ? cfg.timeout
-        : cfg.timeoutDays
-          ? `${cfg.timeoutDays} day${cfg.timeoutDays === 1 ? '' : 's'}`
-          : cfg.timeoutHours
-            ? `${cfg.timeoutHours} hours`
-            : `${cfg.timeoutMinutes || 60} mins`;
-      const result = RESULT_WAITS.find((w) => w.key === cfg.kind);
-      if (result) return `Wait up to ${dur} until: ${result.label.toLowerCase()}`;
-      if (Number(cfg.atLeast) > 1) return `Wait up to ${dur} for ${cfg.atLeast} email replies`;
-      const kind = (cfg.kind || cfg.eventKind || 'email reply').replace(/[._]/g, ' ');
-      return `Condition: Wait up to ${dur} for ${kind}`;
-    }
-    case 'if': {
-      const count = (cfg.rules || []).length;
-      const firstCond = cfg.rules?.[0]?.condition || cfg.rules?.[0]?.when;
-      return firstCond
-        ? `If ${firstCond}${count > 1 ? ` (+${count - 1} more)` : ''}`
-        : `Evaluate ${count} AI condition rule${count === 1 ? '' : 's'}`;
-    }
-    case 'branch': {
-      const count = (cfg.rules || []).length;
-      return `Check ${count} branch rule${count === 1 ? '' : 's'} and route accordingly`;
-    }
-    case 'approval.ask':
-      return `Ask owner in Today banner & Telegram (1-tap): "${cfg.title || step.name || step.label || 'Approve'}"`;
-    case 'calendar.add':
-      return `${cfg.tentative === false || step.type === 'calendar.confirm' ? 'Confirm' : 'Tentative'} ${cfg.calendar || 'work'} calendar${cfg.title ? `: "${cfg.title}"` : ''}`;
-    case 'log':
-      return `Log ${cfg.entryType || 'note'} to the record${cfg.text ? `: "${String(cfg.text).slice(0, 60)}"` : ''}`;
-    case 'task.add':
-      return `Add task: ${cfg.name || 'no name yet'}${cfg.dueInDays !== '' && cfg.dueInDays != null ? ` · due in ${cfg.dueInDays} day${Number(cfg.dueInDays) === 1 ? '' : 's'}` : ''}`;
-    case 'record.update': {
-      const items = Array.isArray(cfg.updates) && cfg.updates.length
-        ? cfg.updates
-        : (cfg.field ? [{ field: cfg.field, value: cfg.value, clear: cfg.clear }] : []);
-      if (!items.length) return 'Choose what to change';
-      const first = items[0];
-      const desc = first.clear
-        ? `Clear ${String(first.field || '').replaceAll('_', ' ')}`
-        : `Set ${String(first.field || '').replaceAll('_', ' ')} to ${first.value || '…'}`;
-      return items.length > 1 ? `${desc} (+${items.length - 1} more)` : desc;
-    }
-    case 'file.save':
-      return `Save attached files to the property${cfg.tag ? ` · tag: ${cfg.tag}` : ''}`;
-    case 'recipe.start':
-      return cfg.recipeId ? `Add this record to ${cfg.recipeName ? `“${cfg.recipeName}”` : 'another recipe'}` : 'Choose the recipe to add it to';
-    case 'ai.decide':
-      return `AI Evaluation · ${cfg.prompt ? String(cfg.prompt).slice(0, 75) : 'Compare, extract & summarise'}`;
-    default:
-      return step.name || step.label || step.type;
-  }
 }
 
 function isCommitStep(step) {
@@ -719,6 +615,23 @@ function blankRecipe() {
     },
     steps: [],
     tags: [],
+  };
+}
+
+/** A new recipe, or a one-shot that starts from a Marketplace recipe picked in the chooser. Nothing is saved yet. */
+async function startingDraft(draft) {
+  if (!draft?.from) return draft || blankRecipe();
+  const { from, ...blank } = draft;
+  const example = (await api.get('/api/recipes/marketplace')).find((r) => r.key === from);
+  if (!example) return blank;
+  return {
+    ...blank,
+    name: `${example.name} - ${new Date().toISOString().slice(0, 10)}`,
+    description: example.description || '',
+    attached_record_type: blank.attached_record_type || example.target || null,
+    inputs: example.inputs,
+    steps: example.steps,
+    limits: { ...blank.limits, ...example.limits },
   };
 }
 
@@ -1585,6 +1498,7 @@ function StepConfigModal({ step, allSteps, inputsList, recordType, recipeId, onS
   const canon = canonicalType(form.type);
   const meta = stepMeta(form.type);
   const nextObj = form.next && typeof form.next === 'object' ? form.next : null;
+  const repeats = repeatChoices(form, earlierSteps, inputsList);
 
   return (
     <Modal
@@ -1657,13 +1571,15 @@ function StepConfigModal({ step, allSteps, inputsList, recordType, recipeId, onS
           </div>
         </div>
 
-        <TextInput
-          label="Repeat for each item (forEach, optional)"
-          placeholder="e.g. {{steps.find.output.items}}"
-          value={cfg.forEach ?? form.forEach ?? ''}
-          onFocus={registerFocus('forEach', (v) => setCfg('forEach', v))}
-          onChange={(v) => setForm((f) => ({ ...f, forEach: undefined, config: { ...(f.config || {}), forEach: v || undefined } }))}
-        />
+        {repeats.length > 1 && (
+          <Select
+            label="How many times?"
+            info="Choose a list to do this step once for each person or thing on it. Everyone gets their own message or call."
+            value={cfg.forEach ?? form.forEach ?? ''}
+            onChange={(v) => setForm((f) => withRepeat(f, v))}
+            options={repeats}
+          />
+        )}
 
         {canon === 'research.find' && (
           <div className="grid gap-3 rounded-lg border border-line p-3 sm:grid-cols-3">
@@ -2712,12 +2628,29 @@ function RecipeQuickSearch({ currentId }) {
   );
 }
 
+/** What the saved recipe does, in plain words. Written again after a save that changes it (F-551). */
+function RecipeSummary({ recipe, dirty }) {
+  const load = useLoad(() => api.post(`/api/recipes/${encodeURIComponent(recipe.id)}/summary`, {}), `recipe-summary:${recipe.id}:${recipe.version}`);
+  const summary = load.data || recipe.ai_summary;
+  if (!summary?.text && !load.loading) return null;
+  return (
+    <Card>
+      <div className="flex items-center gap-2">
+        <Heading as="h2" size="label">What this does</Heading>
+        {summary?.source === 'ai' && <Tag tone="accent">AI</Tag>}
+        {(load.loading || dirty) && summary?.text && <span className="text-xs text-muted">{load.loading ? 'Updating…' : 'Updates when you save'}</span>}
+      </div>
+      <p className="mt-1 text-sm leading-relaxed text-ink">{summary?.text || 'Writing a summary…'}</p>
+    </Card>
+  );
+}
+
 function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
   const isNew = !recipeId || recipeId === 'new';
   const [focus,setFocus]=useState(null);
   const [draftOpen,setDraftOpen]=useState(()=>isNew && hashQuery().draft==='ai');
   const load = useLoad(
-    () => (isNew ? Promise.resolve(initialDraft || blankRecipe()) : api.get(`/api/recipes/${recipeId}`)),
+    () => (isNew ? startingDraft(initialDraft) : api.get(`/api/recipes/${recipeId}`)),
     `${recipeId || 'new'}:${initialDraft ? 'draft' : 'std'}`,
   );
 
@@ -3032,7 +2965,7 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
           ) : (
             <Button
               size="sm"
-              variant={recipe.enabled !== false ? 'secondary' : 'primary'}
+              variant={recipe.enabled !== false ? 'danger' : 'primary'}
               disabled={busy}
               onClick={async () => {
                 const nextEnabled = recipe.enabled === false;
@@ -3080,6 +3013,8 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
           <Tag tone="danger">{historyCounts.blocked} blocked</Tag>
         )}
       </div>
+
+      {viewTab === 'steps' && recipe.id && steps.length > 0 && <RecipeSummary recipe={recipe} dirty={dirty} />}
 
       {viewTab !== 'steps' ? (
         <Suspense fallback={<Loading />}>
@@ -3179,7 +3114,7 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
                               </span>
                               {isLoop && (
                                 <span className="rounded-md border border-sky-200 bg-sky-50 px-1.5 py-0.5 text-2xs font-medium text-sky-700">
-                                  forEach
+                                  Repeats
                                 </span>
                               )}
                             </div>
@@ -4184,7 +4119,7 @@ function OneShotsView({ onOpenRun }) {
   return (
     <div className="space-y-3 sm:space-y-4">
       <Card title="One shots" info="Build a recipe for one record and run it once.">
-        <Button variant="primary" onClick={()=>navigate('/recipes/new?once=new')}>New one shot</Button>
+        <Button variant="primary" onClick={()=>chooseOneShot()}>New one-shot</Button>
         <ErrorNotice error={error}/>
       </Card>
 
@@ -4337,7 +4272,7 @@ export default function RecipesPage({ id, tab, initialTab, runId }) {
     if (!(id === 'new' && q.once)) return null;
     const typeLabel = q.once === 'new' ? 'Record' : `${q.once[0].toUpperCase()}${q.once.slice(1).replaceAll('-', ' ')}`;
     const today = new Date().toISOString().slice(0, 10);
-    return { ...blankRecipe(), is_one_shot: true, name: `${typeLabel} - ${today}`,
+    return { ...blankRecipe(), is_one_shot: true, from: q.from || null, name: `${typeLabel} - ${today}`,
       attached_record_type: q.once === 'new' ? null : q.once, attached_record_id: q.target || null };
   });
   const [runModal, setRunModal] = useState(null);

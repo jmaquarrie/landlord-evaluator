@@ -9,11 +9,18 @@ const HOURS = Array.from({ length: 24 }, (_, i) => i);
 const names = new Intl.DateTimeFormat('en-GB', { weekday: 'short', timeZone: 'UTC' });
 const hourLabel = (h) => `${String(h).padStart(2, '0')}:00`;
 
+/** Each kind of entry has one colour: on its filter button, in the month and in the hours (F-559). */
+export const KINDS = {
+  Tasks: { chip: 'purple', dot: 'bg-indigo-500', box: 'border-indigo-200 bg-indigo-50' },
+  Viewings: { chip: 'brand', dot: 'bg-brand', box: 'border-brand/30 bg-brand-soft' },
+  Synced: { chip: 'info', dot: 'bg-sky-500', box: 'border-sky-200 bg-sky-50' },
+  Manual: { chip: 'success', dot: 'bg-emerald-500', box: 'border-emerald-200 bg-emerald-50' },
+};
+
 /** One look for an entry in every view. */
 export const entryStyle = (v) => cx('rounded-md border text-left text-xs transition',
   v.status === 'cancelled' ? 'border-line bg-paper text-muted line-through'
-    : v.status === 'completed' ? 'border-brand/30 bg-brand-soft text-brand'
-      : v.event_type === 'event' ? 'border-sky-200 bg-sky-50 text-ink hover:border-brand' : 'border-line bg-surface text-ink hover:border-brand');
+    : cx((KINDS[v.category] || KINDS.Manual).box, 'text-ink hover:border-brand', v.status === 'completed' && 'opacity-60'));
 
 function Now() {
   const [minute, setMinute] = useState(() => { const [h, m] = calendarTime(Date.now()).split(':').map(Number); return h * 60 + m; });

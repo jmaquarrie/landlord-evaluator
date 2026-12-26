@@ -433,9 +433,9 @@ In **Settings → Calendar**, enable sync and select event types. Booking export
 
 Google stays the original. Events changed or removed there follow here; one you added a contact, a property, files or email to is cancelled instead of removed. Events NectarOS sent to Google are not read back. Once the workflow has run, the old ICS links stop being read and events they brought in are taken over. A calendar Google refuses keeps its events, and Calendar sync says so (`server/src/domain/googleCalendars.js`).
 
-## 20. Opening n8n from Workflows
+## 20. Opening n8n
 
-**Automations → Workflows** opens the n8n editor in a new tab. Set its address in **Settings → Workflows** (default `https://192.168.1.152:5678/`). An address on the home network only opens while you are on it. n8n is no longer shown inside NectarOS.
+**Automations → n8n** opens the n8n editor in a new tab. Set its address in **Settings → n8n** (default `https://192.168.1.152:5678/`). An address on the home network only opens while you are on it. n8n is no longer shown inside NectarOS.
 
 ## 21. Recipes, Calls, Vapi & Twilio
 
@@ -510,3 +510,14 @@ sent until you approve it. With no answer after 10 days (Settings) it comes back
 
 **Portfolio › Rental rules** can draft two emails to the letting agent: serve Form 4A for a rent increase, and pass on an answer to a pet
 request. Both wait in Approvals and are sent like any other. The wording is in Settings › Assistant (`rentSubject`, `rentBody`, `petSubject`, `petBody`).
+
+## 22. Calls you make yourself
+
+**Call** on Calls, a contact, a call or an email rings someone without an AI. On a phone you can use the phone itself, which opens the dialler. In the browser the call goes over your own Telnyx number, so it costs Telnyx's rate for the call and nothing from Vapi.
+
+1. In Telnyx, create a **SIP Credential Connection** and give it an outbound voice profile that allows the United Kingdom.
+2. Give the connection your number, or use a number you have verified as caller ID.
+3. In **Settings → Recipes & calls → Calls you make in the browser**, save the API key, the connection ID and the number. The key is stored encrypted and never sent back. `TELNYX_API_KEY` in `.env` works too.
+4. Open NectarOS at its https address. Browsers only allow the microphone there or on localhost, so this doesn't work from a plain `http://` address on the home network.
+
+Choose **Record call** to keep the sound. Tell the other person first. The browser records both sides and the server keeps the file with the call, for as long as your call recordings are kept. There is no automatic transcript, so write what was agreed in the notes when the call ends.

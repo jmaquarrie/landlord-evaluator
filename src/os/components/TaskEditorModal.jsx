@@ -174,7 +174,7 @@ export default function TaskEditorModal({
                 onOneShot();
               }}
             >
-              New one-shot
+              Enrol in a one-shot
             </Button>
           )}
           <EventLink/>

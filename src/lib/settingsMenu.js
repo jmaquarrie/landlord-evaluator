@@ -19,7 +19,7 @@ export const SETTINGS_GROUPS = [
   ] },
   { label: 'Automation', items: [
     { id: 'autopilot', label: 'Autopilot & rules' },
-    { id: 'workflows', label: 'Workflows' },
+    { id: 'workflows', label: 'n8n' },
     { id: 'recipes', label: 'Recipes & calls' },
   ] },
   { label: 'Admin', items: [

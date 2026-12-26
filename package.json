@@ -17,6 +17,7 @@
     "@fastify/multipart": "^10.1.10",
     "@fastify/static": "^11.0.0",
     "@modelcontextprotocol/sdk": "^1.32.2",
+    "@telnyx/webrtc": "^2.29.0",
     "fastify": "^5.12.9",
     "leaflet": "1.9.4",
     "pdf-lib": "^1.17.1",

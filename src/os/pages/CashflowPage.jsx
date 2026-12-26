@@ -2,11 +2,12 @@
 // Server: server/src/domain/cashflow.js. Defaults for the stress test: Settings > Rules > cashflow.
 import { useState } from 'react';
 import { CartesianGrid, Legend, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { Button, Card, CornerDone, Notice, Tag, cx, DataTable, Input } from '../../components/ui.jsx';
+import { Button, Card, CornerBar, Notice, Tag, cx, DataTable, Input } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { EntityDot, ErrorNotice, Loading } from '../components.jsx';
 import { useSession } from '../session.jsx';
 import { todayIso } from '../format.js';
+import ExportPdf from '../components/ExportPdf.jsx';
 import { CHART } from '../../lib/chartColours.js';
 
 const BASE = CHART.in;
@@ -34,7 +35,7 @@ export function Cashflow({ filter }) {
     ? `+${val('rateRisePoints')} pts rates · ${val('voidMonthsPerProperty')} void mo · ${val('rentDropPercent')}% rent drop · ${gbp(val('bigRepairGbp'))} repair${stressFixed ? ' · incl. fixed' : ''}`
     : "How long each entity's cash lasts";
   return (
-    <div className="space-y-3 sm:space-y-4">
+    <CornerBar actions={<ExportPdf title="Cashflow" about="Next 12 months" disabled={!data.data} />}>
       <Card
         title="Stress test"
         subtitle={stressOpen ? "How long each entity's cash lasts" : summary}
@@ -74,10 +75,10 @@ export function Cashflow({ filter }) {
         )}
       </Card>
       {data.loading && !data.data ? <Loading /> : data.error ? <ErrorNotice error={data.error} onRetry={data.reload} /> : (
-        <CornerDone>{data.data.map((f) => <EntityForecast key={f.entity_id} f={f} onCash={data.reload} />)}</CornerDone>
+        data.data.map((f) => <EntityForecast key={f.entity_id} f={f} onCash={data.reload} />)
       )}
       <p className="text-xs text-muted">Before tax. Rent from tenancies, costs from Settings, mortgages from loans.</p>
-    </div>
+    </CornerBar>
   );
 }
 
@@ -149,7 +150,7 @@ function EntityForecast({ f, onCash }) {
 
 function Figure({ label, value, hint, danger }) {
   return (
-    <div className="rounded-lg bg-paper px-4 py-3">
+    <div data-figure="" className="rounded-lg bg-paper px-4 py-3">
       <div className="text-xs font-medium text-muted">{label}</div>
       <div className={cx('mt-0.5 text-xl font-semibold tabular-nums', danger ? 'text-rose-700' : 'text-ink')}>{value}</div>
       {hint && <div className="mt-0.5 text-xs text-muted">{hint}</div>}

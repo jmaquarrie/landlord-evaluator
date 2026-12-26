@@ -2,6 +2,7 @@ import { createPortal } from 'react-dom';
 import { Info } from './Info.jsx';
 import { keep, onOpenCard, readKept, useKept } from '../lib/remembered.js';
 import { menuIcon } from '../lib/menuIcons.js';
+import { dock, dockRow, PageOwner } from '../lib/dockedModals.js';
 
 export { Info };
 // Shared UI building blocks — ClickUp 3.0 inspired density, crisp micro-borders and mobile-friendly touch targets.
@@ -92,9 +93,9 @@ export const useSaidAbove = (title) => {
  */
 export function Sections({ name, sections, wanted = null, children }) {
   const [open, setOpen] = useState(() => new Set(wanted ? [wanted] : readKept(`sections:${name}`) || sections.filter((s) => s.open).map((s) => s.id)));
-  const shown = useRef(wanted);
-  if (wanted !== shown.current) { // the address changed while the page stayed up
-    shown.current = wanted;
+  const [shown, setShown] = useState(wanted);
+  if (wanted !== shown) { // the address changed while the page stayed up
+    setShown(wanted);
     if (wanted) setOpen(new Set([wanted]));
   }
   const box = useRef(null);
@@ -152,7 +153,7 @@ export function CornerBar({ bar, actions, children }) {
   const [link, corner] = [useContext(CardLink), useContext(CardCorner)];
   const hasTop = Boolean(bar || actions || link || corner);
   return (
-    <div className="space-y-3 sm:space-y-4">
+    <div className="space-y-3 sm:space-y-4" data-report="">
       {hasTop && (
         <div className="flex flex-wrap items-center gap-2">
           {bar}
@@ -220,7 +221,7 @@ export const TONE_TEXT = {
 /** Headline figure card, compact ClickUp bento style. All cards share a uniform white style (F-121). */
 export function Stat({ label, value, hint, info, dark: _dark, tone = 'neutral' }) {
   return (
-    <div className="panel h-full min-w-0 px-3 py-2">
+    <div data-figure="" className="panel h-full min-w-0 px-3 py-2">
       <div className="flex items-center gap-1">
         <span className="truncate text-2xs font-semibold uppercase tracking-wide text-muted">{label}</span>
         {info && <Info>{info}</Info>}
@@ -621,6 +622,8 @@ const CHIP_ON = {
   warning: 'border-amber-500/50 bg-amber-50 text-amber-800',
   danger: 'border-rose-300 bg-rose-50 text-rose-700',
   neutral: 'border-ink/30 bg-paper text-ink',
+  info: 'border-sky-500/40 bg-sky-50 text-sky-700',
+  purple: 'border-indigo-500/40 bg-indigo-50 text-indigo-700',
 };
 
 /** One filter or choice in a row of pills. `tone` colours it when on, for answers with a meaning. */
@@ -718,8 +721,17 @@ export function Row({ label, value, strong, tone, hint, info }) {
 }
 
 /** `above`: opened from the chat panel, which itself sits over other dialogs. */
-export function Modal({ open, title, onClose, children, footer, wide, above }) {
+export function Modal({ open, title, onClose, children, footer, wide, above, canFold = true }) {
   const panel = useRef(null);
+  // Folded down beside the Ask button. Everything in it stays as it is (F-562).
+  const [folded, setFolded] = useState(false);
+  // Its page stays loaded until the window is closed, not just until it is opened again.
+  const [kept, setKept] = useState(false);
+  const [dockId, owner] = [useId(), useContext(PageOwner)];
+  useEffect(() => { if (!open) { setFolded(false); setKept(false); } }, [open]);
+  useEffect(() => (open && kept ? dock(dockId, owner) : undefined), [open, kept, dockId, owner]);
+  const fold = () => { setKept(true); setFolded(true); };
+  const reopen = () => { setFolded(false); requestAnimationFrame(() => panel.current?.focus({ preventScroll: true })); };
   const swipeStartY = useRef(null);
   const onHandleStart = (e) => {
     swipeStartY.current = e.touches?.[0]?.clientY ?? null;
@@ -748,13 +760,17 @@ export function Modal({ open, title, onClose, children, footer, wide, above }) {
   }, [open, onClose]);
   if (!open) return null;
   // A dialog opened from a menu is not in it.
-  return createPortal(
-    <InMenu.Provider value={false}><div className={cx('modal-overlay fixed inset-0 flex items-end justify-center overflow-y-auto overscroll-contain bg-scrim/45 pt-safe backdrop-blur-[1px] sm:items-start sm:p-6', above ? 'z-[120]' : 'z-[100]')} onMouseDown={onClose}>
+  return <>{folded && createPortal(
+    <button type="button" onClick={reopen} aria-label={`Open ${title} again`} title={`Open ${title} again`}
+      className="panel-pop flex h-11 min-w-0 max-w-[13rem] items-center gap-2 px-3 text-sm font-semibold text-ink hover:border-brand">
+      <Glyph name="up" className="text-muted" /><span className="truncate">{title}</span>
+    </button>, dockRow())}{createPortal(
+    <InMenu.Provider value={false}><div className={cx('modal-overlay fixed inset-0 flex items-end justify-center overflow-y-auto overscroll-contain bg-scrim/45 pt-safe backdrop-blur-[1px] sm:items-start sm:p-6', above ? 'z-[120]' : 'z-[100]')} style={folded ? { display: 'none' } : undefined} onMouseDown={onClose}>
       <div
         ref={panel}
         tabIndex={-1}
-        role="dialog"
-        aria-modal="true"
+        role={folded ? undefined : 'dialog'}
+        aria-modal={folded ? undefined : 'true'}
         aria-label={title}
         className={cx('flex min-w-0 max-h-[92dvh] w-full flex-col rounded-t-2xl bg-surface text-left shadow-float outline-none sm:mt-4 sm:max-h-[calc(100dvh-3rem)] sm:rounded-xl', wide ? 'sm:max-w-3xl' : 'sm:max-w-lg')}
         onMouseDown={(e) => e.stopPropagation()}
@@ -773,19 +789,35 @@ export function Modal({ open, title, onClose, children, footer, wide, above }) {
           onTouchEnd={onHandleEnd}
         >
           <Heading as="h2" size="title" className="truncate">{title}</Heading>
-          <IconButton label="Close" onClick={onClose} />
+          <div className="flex shrink-0 items-center gap-0.5">
+            {canFold && <IconButton icon="down" label="Minimise" onClick={fold} />}
+            <IconButton label="Close" onClick={onClose} />
+          </div>
         </header>
         <div className={cx('min-h-0 min-w-0 flex-1 overflow-auto px-4 py-3.5', !footer && 'pb-safe')}><Buttons size={null}>{children}</Buttons></div>
         {footer && <footer className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-line bg-paper/40 px-4 py-3 pb-safe sm:py-2.5"><Buttons size="md">{footer}</Buttons></footer>}
       </div>
     </div></InMenu.Provider>, document.body
+  )}</>;
+}
+
+/** The logo's outline in soft grey, drawn round clockwise while something loads (F-564). */
+export function LogoLoader({ size = 'md', className }) {
+  const cell = 'M32 3 57.1 17.5v29L32 61 6.9 46.5v-29Z';
+  return (
+    <svg viewBox="2 0 60 64" aria-hidden="true" fill="none" strokeLinejoin="round" strokeLinecap="round"
+      className={cx('logo-loader shrink-0', size === 'sm' ? 'h-4 w-4' : 'h-10 w-10', className)} strokeWidth={size === 'sm' ? 7 : 3.5}>
+      <path d={cell} className="stroke-line" />
+      {size !== 'sm' && <path d="M6.9 17.5 32 32l25.1-14.5M32 32v29" className="stroke-line" />}
+      <path d={cell} pathLength="100" className="logo-loader-line stroke-muted/70" />
+    </svg>
   );
 }
 
 export function Spinner({ label = 'Loading' }) {
   return (
     <span className="inline-flex items-center gap-2 text-xs text-muted">
-      <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-line border-t-brand" aria-hidden="true" />
+      <LogoLoader size="sm" />
       {label}
     </span>
   );

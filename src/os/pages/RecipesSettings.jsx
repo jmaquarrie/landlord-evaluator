@@ -20,7 +20,7 @@ const WEEKDAYS = [
 
 const TRIAGE_ACTIONS = [
   { id: 'push', label: 'Push alert' },
-  { id: 'forward', label: 'Forward' },
+  { id: 'forward', label: 'Show on Today' },
   { id: 'logProperty', label: 'Log to property' },
   { id: 'archiveSilent', label: 'Archive silently' },
   { id: 'inbox', label: 'Calls inbox' },
@@ -232,7 +232,7 @@ function SafetyLimitsCard({ canEdit }) {
             label="Forwarding email"
             type="email"
             placeholder="owner@example.com"
-            info="Personal email used when call triage rules forward calls or summaries."
+            info="Used only when you press Forward on a call. Summaries of AI calls show on Today and are never emailed unless a recipe says so."
             disabled={!canEdit}
             value={form.forwardEmail}
             onChange={(forwardEmail) => { setForm({ ...form, forwardEmail }); setSavedMsg(''); }}
@@ -513,6 +513,51 @@ function TriageRulesCard({ canEdit }) {
           </div>
         )}
       </div>
+    </Card>
+  );
+}
+
+// ---------------------------------------------------------------- Calls you make in the browser (F-565)
+
+function DirectCallsCard({ canEdit }) {
+  const load = useLoad(() => api.get('/api/settings/direct-calls'), 'direct-calls-settings');
+  const [form, setForm] = useState(null);
+  const [apiKey, setApiKey] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const [saved, setSaved] = useState(false);
+  useEffect(() => { if (load.data) setForm({ connectionId: load.data.connectionId, fromNumber: load.data.fromNumber }); }, [load.data]);
+  const save = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    setSaved(false);
+    try {
+      load.setData(await api.put('/api/settings/direct-calls', { ...form, apiKey }));
+      setApiKey('');
+      setSaved(true);
+    } catch (x) { setError(x); } finally { setBusy(false); }
+  };
+  const change = (key) => (v) => { setForm({ ...form, [key]: v }); setSaved(false); };
+  return (
+    <Card title="Calls you make in the browser" info="Rings people from NectarOS over your own Telnyx number, with no AI on the line. Telnyx charges for the minutes only. Recordings are made in your browser and kept on this server for the recording retention days.">
+      {!form ? <Loading /> : (
+        <form onSubmit={save} className="space-y-3">
+          <ErrorNotice error={error || load.error} />
+          {saved && <Notice tone="success">{load.data?.ready ? 'Saved. Calls in the browser are ready.' : `Saved. Still needed: ${load.data?.missing.join(', ')}.`}</Notice>}
+          <ol className="list-decimal space-y-1 pl-5 text-xs text-muted">
+            <li>In Telnyx, open Call Connections and create a SIP Credential Connection.</li>
+            <li>Give that connection an outbound voice profile that allows the United Kingdom, and give it your number.</li>
+            <li>Copy the connection ID, your number and an API key here.</li>
+          </ol>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <SecretInput label="Telnyx API key" disabled={!canEdit} configured={load.data?.hasKey} value={apiKey} onChange={(v) => { setApiKey(v); setSaved(false); }} />
+            <TextInput label="Connection ID" inputMode="numeric" disabled={!canEdit} value={form.connectionId} onChange={change('connectionId')} />
+            <TextInput label="Your Telnyx number" type="tel" placeholder="+44" disabled={!canEdit} value={form.fromNumber} onChange={change('fromNumber')} />
+          </div>
+          <div className="flex justify-end"><Button type="submit" variant="primary" disabled={!canEdit || busy}>{busy ? 'Saving' : 'Save'}</Button></div>
+        </form>
+      )}
     </Card>
   );
 }
@@ -1110,6 +1155,7 @@ export default function RecipesSettings() {
         <CallRoutineCard load={routine} />
         <TriageRulesCard canEdit={canEdit} />
         <ProvidersCard canEdit={canEdit} />
+        <DirectCallsCard canEdit={canEdit} />
       </FoldingCards>
     </div>
   );

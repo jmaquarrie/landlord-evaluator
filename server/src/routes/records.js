@@ -10,6 +10,7 @@ import { updateProjectTask } from '../domain/purchases.js';
 import { projectFromTemplate } from '../domain/projects.js';
 import { HttpError, badRequest, notFound } from '../domain/errors.js';
 import { audit } from '../domain/audit.js';
+import { describeRecord } from '../domain/agentRecords.js';
 import { today } from '../domain/ids.js';
 import { refreshEntity } from '../domain/companiesHouse.js';
 import { budgetVsActual } from '../domain/budgets.js';
@@ -185,6 +186,17 @@ export default async function recordRoutes(app, { db, companiesHouseKey = proces
       return db.transaction(async (tx) => {
         const saved = await createRecord(tx, req.params.type, req.body || {}, { access: accessOf(req) });
         await linkEmail(tx, { type: req.params.type, id: saved.id, emailId: req.query.from_email });
+        return saved;
+      });
+    }
+    // ?from_call=ID: made while looking at a call, so the call's timeline shows it (F-563).
+    if (req.query.from_call) {
+      requireOwner(accessOf(req));
+      return db.transaction(async (tx) => {
+        if (!(await tx.query('SELECT 1 FROM call_records WHERE id = $1', [String(req.query.from_call)])).rows.length) throw notFound('That call is no longer here.');
+        const saved = await createRecord(tx, req.params.type, req.body || {}, { access: accessOf(req) });
+        const { kind, label, path } = describeRecord(req.params.type, saved);
+        await audit(tx, { actor: actorOf(req), action: 'made', recordType: 'calls', recordId: String(req.query.from_call), after: { kind: saved.event_type === 'event' ? 'event' : kind, name: label, path } });
         return saved;
       });
     }

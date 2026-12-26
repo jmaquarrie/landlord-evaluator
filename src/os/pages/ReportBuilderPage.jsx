@@ -11,6 +11,7 @@ import { confirmDialog } from '../ConfirmDialog.jsx';
 import { ErrorNotice, Loading, PageHeader, RequireServer } from '../components.jsx';
 import { useSession } from '../session.jsx';
 import { hashQuery, navigate } from '../../router.js';
+import { withMeasure } from '../../lib/reportMeasure.js';
 import ReportChart, { formatReportValue } from '../components/ReportChart.jsx';
 import { AddToDashboardModal } from '../components/CustomDashboardModals.jsx';
 
@@ -768,16 +769,16 @@ function ReportStudio({ schema, dashboards = [], reloadDashboards = null, initia
                             </Chip>
                           )}
                           {showBreakdown && (
-                            <Chip active={inBreak} onClick={() => updateConfig({ breakDownBy: inBreak ? null : field.key })}>Break</Chip>
+                            <Chip active={inBreak} title={`Split each bar or line by ${field.label}, one colour each`} onClick={() => updateConfig({ breakDownBy: inBreak ? null : field.key })}>Split by</Chip>
                           )}
-                          {['number', 'currency', 'percent'].includes(field.type) && (
-                            <Chip onClick={() => addMetric(field.key, 'sum')}>Sum</Chip>
+                          {config.chartType !== 'table' && (
+                            <Chip active={inMetric} title={`Measure ${field.label} up the side of the chart`} onClick={() => setConfig((prev) => withMeasure(prev, field))}>{showGroupings ? 'Y-axis' : 'Figure'}</Chip>
                           )}
                           {config.chartType === 'table' && (
                             <Chip active={inCol}
                               onClick={() => toggleColumn(field.key)}
                             >
-                              Col
+                              Column
                             </Chip>
                           )}
                           <Chip onClick={() => addFilter(field.key)}>Filter</Chip>
@@ -901,7 +902,7 @@ function ReportStudio({ schema, dashboards = [], reloadDashboards = null, initia
               {showGroupings && (
                 <div className="space-y-2 rounded-lg border border-line bg-paper/40 p-2.5">
                   <Select
-                    label="Group by (X-axis / Rows)"
+                    label="X-axis (group by)"
                     value={config.groupBy || ''}
                     onChange={(val) => {
                       const f = fieldsByKey[val];
@@ -929,7 +930,8 @@ function ReportStudio({ schema, dashboards = [], reloadDashboards = null, initia
               {showBreakdown && (
                 <div className="space-y-2 rounded-lg border border-line bg-paper/40 p-2.5">
                   <Select
-                    label="Breakdown (Stack / Columns)"
+                    label="Split by"
+                    info="Splits each bar or line into one colour for each value, such as income split by property. Choose None for one plain bar or line."
                     value={config.breakDownBy || ''}
                     onChange={(val) => updateConfig({ breakDownBy: val || null })}
                     options={[
@@ -939,7 +941,7 @@ function ReportStudio({ schema, dashboards = [], reloadDashboards = null, initia
                   />
                   {isBreakFieldDate && (
                     <Select
-                      label="Breakdown date grouping"
+                      label="Split dates by"
                       value={config.breakDownBucket || 'month'}
                       onChange={(val) => updateConfig({ breakDownBucket: val })}
                       options={(schema.dateBuckets || []).map((b) => ({ value: b.id, label: b.label }))}
@@ -951,7 +953,7 @@ function ReportStudio({ schema, dashboards = [], reloadDashboards = null, initia
               {config.chartType !== 'table' && (
                 <div className="space-y-2 rounded-lg border border-line bg-paper/40 p-2.5">
                   <div className="flex items-center justify-between">
-                    <span className="text-2xs font-semibold uppercase tracking-wide text-muted">Metrics (Y-axis)</span>
+                    <span className="text-2xs font-semibold uppercase tracking-wide text-muted">{showGroupings ? 'Y-axis (what to measure)' : 'Figures'}</span>
                     <TextButton
                       onClick={() => addMetric(numericFields[0]?.key || 'id', numericFields[0] ? 'sum' : 'count')}
                       disabled={(config.metrics || []).length >= 5}
@@ -996,7 +998,7 @@ function ReportStudio({ schema, dashboards = [], reloadDashboards = null, initia
                     );
                   })}
                   {config.breakDownBy && (config.metrics || []).length > 1 && (
-                    <p className="text-2xs text-muted">Breakdown charts plot Metric 1 across breakdown series.</p>
+                    <p className="text-2xs text-muted">With Split by on, the chart shows Metric 1 only.</p>
                   )}
                 </div>
               )}

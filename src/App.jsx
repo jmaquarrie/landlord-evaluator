@@ -11,8 +11,11 @@ import ObjectActions from './os/components/ObjectActions.jsx';
 import { api, openFile, useLoad } from './os/api.js';
 import { StoreProvider, useStore } from './state/store.jsx';
 import { useRoute } from './router.js';
-import { Button, Modal, Segmented, Tag, TextInput, cx, IconButton, TextButton, Heading, Glyph, tabClass, useTabInView, Input } from './components/ui.jsx';
+import { Button, Modal, Segmented, Tag, TextInput, cx, IconButton, TextButton, Heading, Glyph, tabClass, useTabInView, Input, LogoLoader } from './components/ui.jsx';
+import { PageOwner, usePagesWithDocked } from './lib/dockedModals.js';
 import { ConfirmProvider } from './os/ConfirmDialog.jsx';
+import { DirectCallHost } from './os/components/DirectCall.jsx';
+import { OneShotHost } from './os/components/OneShotChooser.jsx';
 import { SessionProvider, useSession } from './os/session.jsx';
 import { useVersion } from './os/useVersion.js';
 import { useLiveEvents } from './os/liveEvents.js';
@@ -61,6 +64,7 @@ const PropertyPage = lazy(() => import('./os/pages/PropertyPage.jsx'));
 const OwnersPage = lazy(() => import('./os/pages/PortfolioPage.jsx').then((m) => ({ default: m.OwnersPage })));
 const EntityPage = lazy(() => import('./os/pages/EntityPage.jsx'));
 const ContactsPage = lazy(() => import('./os/pages/ContactsPage.jsx'));
+const ListsPage = lazy(() => import('./os/pages/ListsPage.jsx'));
 const ContactPage = lazy(() => import('./os/pages/ContactPage.jsx'));
 const CompanyPage = lazy(() => import('./os/pages/CompanyPage.jsx'));
 const ViewingsPage = lazy(() => import('./os/pages/ViewingsPage.jsx'));
@@ -111,9 +115,11 @@ const NAV = [
   { id: 'rental-rules', label: 'Rental rules', href: '#/rental-rules', icon: icon(<><path d="M12 4v16M7 20h10M5 7h14" /><path d="M5 7l-2.5 6h5L5 7ZM19 7l-2.5 6h5L19 7Z" /></>) },
   { id: 'viewings', label: 'Calendar', href: '#/viewings', icon: icon(<><rect x="3" y="4" width="18" height="17" rx="2" /><path d="M8 2v4M16 2v4M3 10h18" /><path d="m9 15 2 2 4-4" /></>) },
   { id: 'projects', label: 'Projects and tasks', href: '#/tasks', icon: icon(<><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M9 4v16M15 4v16" /></>) },
-  { id: 'maintenance', label: 'Maintenance', href: '#/maintenance', icon: icon(<path d="M14.7 6.3a4 4 0 0 0-5.4 5.2L3.5 17.3a2.1 2.1 0 0 0 3 3l5.8-5.8a4 4 0 0 0 5.2-5.4l-2.7 2.7-2.5-.6-.6-2.5Z" />) },
+  { id: 'tenant-projects', label: 'Tenant projects', href: '#/tenant-projects', icon: icon(<><circle cx="8" cy="8" r="3" /><path d="M2.5 19a5.5 5.5 0 0 1 11 0" /><path d="M15 12h7m-3-3 3 3-3 3" /></>) },
+  { id: 'maintenance', label: 'Maintenance projects', href: '#/maintenance', icon: icon(<path d="M14.7 6.3a4 4 0 0 0-5.4 5.2L3.5 17.3a2.1 2.1 0 0 0 3 3l5.8-5.8a4 4 0 0 0 5.2-5.4l-2.7 2.7-2.5-.6-.6-2.5Z" />) },
   { id: 'portfolio', label: 'Portfolio', href: '#/portfolio', icon: icon(<><path d="m3 11 9-7 9 7" /><path d="M5 10v10h14V10" /></>) },
   { id: 'contacts', label: 'Contacts', href: '#/contacts', icon: icon(<><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20a6.5 6.5 0 0 1 13 0" /><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6 6 0 0 1 3.5 6" /></>) },
+  { id: 'lists', label: 'Smart lists', href: '#/lists', icon: icon(<><path d="M4 6h10M4 11h7M4 16h5" /><path d="M20 8h-6l2.4 4.2V18l1.2-1v-4.8L20 8Z" /></>) },
   { id: 'companies', label: 'Companies', href: '#/companies', icon: icon(<><rect x="4" y="3" width="16" height="18" rx="2" /><path d="M9 7h2M13 7h2M9 11h2M13 11h2M9 15h2M13 15h2M10 21v-3h4v3" /></>) },
   { id: 'email', label: 'Email', href: '#/email', icon: icon(<><rect x="3" y="5" width="18" height="14" rx="2" /><path d="m3 7 9 6 9-6" /></>) },
   { id: 'scan', label: 'Scans', href: '#/scan', icon: icon(<><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1Z" /><circle cx="12" cy="13" r="3.5" /></>) },
@@ -127,18 +133,18 @@ const NAV = [
   { id: 'finance-suppliers', label: 'Agents and invoices', href: '#/finance/suppliers', icon: icon(<><path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3Z" /><path d="M9 8h6M9 12h6" /></>) },
   { id: 'owners', label: 'Owners', href: '#/owners', icon: icon(<><circle cx="8" cy="15" r="4" /><path d="m11 12 8-8M16 7l3 3" /></>) },
   { id: 'workshop', label: 'Agents', href: '#/workshop', icon: icon(<><path d="M12 2v4m-7 4H2m20 0h-3M9 12h.1m5.9 0h.1M9 16h6"/><rect x="5" y="6" width="14" height="14" rx="4"/></>) },
-  { id: 'workflows', label: 'Workflows', href: '#/workflows', icon: icon(<><rect x="3" y="3" width="6" height="6" rx="1"/><path d="M6 9v9h9m-3-3 3 3-3 3"/><rect x="15" y="15" width="6" height="6" rx="1"/></>) },
+  { id: 'workflows', label: 'n8n', href: '#/workflows', icon: icon(<><rect x="3" y="3" width="6" height="6" rx="1"/><path d="M6 9v9h9m-3-3 3 3-3 3"/><rect x="15" y="15" width="6" height="6" rx="1"/></>) },
   { id: 'recipes', label: 'Recipes', href: '#/recipes', icon: icon(<><circle cx="6" cy="6" r="2.5" /><circle cx="18" cy="6" r="2.5" /><circle cx="12" cy="18" r="2.5" /><path d="M8.5 6h7M7.5 8l3.5 7.5M16.5 8l-3.5 7.5" /></>) },
   { id: 'settings', label: 'Settings', href: '#/settings', icon: icon(<><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0" /><circle cx="16" cy="6" r="2" /><circle cx="10" cy="12" r="2" /><circle cx="18" cy="18" r="2" /></>) },
 ];
 
-const canNavigate = (id, owner) => owner || !['workflows','workshop','engagement','recipes','call','calls','history','scan','deal-inbox'].includes(id);
+const canNavigate = (id, owner) => owner || !['workflows','workshop','engagement','recipes','call','calls','history','scan','deal-inbox','lists'].includes(id);
 
 const SECTION_NAV = {
   'buy-box': 'deals', workflows: 'workflows', recipes: 'recipes', call: 'call', calls: 'calls', deal: 'deals', deals: 'deals', 'deal-inbox': 'deal-inbox', viewings: 'viewings', owners: 'owners', calendar: 'viewings', areas: 'areas', rents: 'rents', 'rental-rules': 'rental-rules', outreach: 'deals', assumptions: 'deals',
-  project: 'projects', projects: 'projects', tasks: 'projects', maintenance: 'maintenance',
+  project: 'projects', projects: 'projects', tasks: 'projects', maintenance: 'maintenance', 'tenant-projects': 'tenant-projects',
   portfolio: 'portfolio', property: 'portfolio', entity: 'owners',
-  contacts: 'contacts', contact: 'contacts', companies: 'companies', company: 'companies', engagement:'engagement',
+  lists: 'lists', contacts: 'contacts', contact: 'contacts', companies: 'companies', company: 'companies', engagement:'engagement',
   growth:'growth', 'lender-pack': 'finance-borrowing', finance: 'finance', statement: 'finance-suppliers', dashboards: 'dashboards', reports: 'reports', history: 'history', settings: 'settings', ask: 'ask', chat: 'chat', workshop:'workshop', email: 'email', scan: 'scan',
 };
 
@@ -175,7 +181,8 @@ const BREADCRUMB_LABELS = {
   rents: ['Portfolio', 'Rents'],
   'rental-rules': ['Portfolio', 'Rental rules'],
   tasks: ['Work', 'Projects & tasks'],
-  maintenance: ['Work', 'Maintenance'],
+  maintenance: ['Work', 'Maintenance projects'],
+  'tenant-projects': ['Work', 'Tenant projects'],
   project: ['Work', 'Projects & tasks', 'Project'],
   viewings: ['Inbox', 'Calendar'],
   calendar: ['Inbox', 'Calendar'],
@@ -190,19 +197,20 @@ const BREADCRUMB_LABELS = {
   reports: ['Home', 'Custom reports'],
   contacts: ['Contacts', 'People'],
   contact: ['Contacts', 'People', 'Contact'],
+  lists: ['Contacts', 'Smart lists'],
   companies: ['Contacts', 'Companies'],
   company: ['Contacts', 'Companies', 'Company'],
   chat: ['Ask', 'Chat'],
   ask: ['Ask', 'Search documents'],
   workshop: ['Automations', 'Agents'],
-  workflows: ['Automations', 'Workflows'],
+  workflows: ['Automations', 'n8n'],
   settings: ['System', 'Settings'],
 };
 const CRUMB_HREF = {
   Today: '#/', Dashboards: '#/dashboards', 'Custom reports': '#/reports', Calls: '#/calls', History: '#/history',
   Pipeline: '#/deals', Opportunities: '#/deal-inbox', Calendar: '#/viewings', 'Buy box': '#/buy-box', 'Area finder': '#/areas',
-  Rents: '#/rents', 'Rental rules': '#/rental-rules', Outreach: '#/outreach', Assumptions: '#/buy-box', 'Projects & tasks': '#/tasks', Maintenance: '#/maintenance',
-  Properties: '#/portfolio', Workflows: '#/workflows', Recipes: '#/recipes', Engagement: '#/engagement', Overview: '#/finance',
+  Rents: '#/rents', 'Rental rules': '#/rental-rules', Outreach: '#/outreach', Assumptions: '#/buy-box', 'Projects & tasks': '#/tasks', 'Maintenance projects': '#/maintenance', 'Tenant projects': '#/tenant-projects', 'Smart lists': '#/lists',
+  Properties: '#/portfolio', n8n: '#/workflows', Recipes: '#/recipes', Engagement: '#/engagement', Overview: '#/finance',
   'Capital and growth': '#/growth', 'Agents and invoices': '#/finance/suppliers', Borrowing: '#/finance/borrowing', Owners: '#/owners', People: '#/contacts', Companies: '#/companies', Email: '#/email', Chat: '#/chat',
   'Search documents': '#/ask', Agents: '#/workshop', Settings: '#/settings',
 };
@@ -262,7 +270,7 @@ function Redirect({ to }) {
 }
 
 function PageLoading() {
-  return <div className="h-32 animate-pulse rounded-lg bg-surface/60" aria-busy="true" aria-label="Loading" />;
+  return <div className="flex h-40 items-center justify-center" role="status" aria-busy="true" aria-label="Loading"><LogoLoader /></div>;
 }
 
 /** The logo: a honeycomb cell whose openings (a door, a skylight and windows) spell n, O and S. Its colours are fixed, whatever the key colour. */
@@ -1852,6 +1860,8 @@ function Shell() {
   useWorkflowLinks(session.isOwner && session.status === 'ready');
   useLiveEvents(session.status === 'ready');
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const withDocked = usePagesWithDocked();
+  const pages = useRef(new Map()); // page key -> what was last drawn for it
   const [infoSlot, setInfoSlot] = useState(null);
   const [actionsSlot, setActionsSlot] = useState(null);
   // Signed in, your account's look wins over the one last used on this device.
@@ -1955,12 +1965,14 @@ function Shell() {
     case 'assumptions': page = <AssumptionsPage />; break;
     case 'tasks': page = <TasksPage projectId={id} taskId={tab} />; break;
     case 'maintenance': page = <TasksPage only="maintenance" />; break;
+    case 'tenant-projects': page = <TasksPage only="tenant" />; break;
     case 'projects': page = <Redirect to="/tasks" />; break; // the old projects list (F-366)
     case 'project': page = <ProjectPage key={id} id={id} />; break;
     case 'portfolio': page = <PortfolioPage tab={id} />; break;
     case 'owners': page = <OwnersPage section={id} />; break;
     case 'property': page = <PropertyPage key={id} id={id} tab={tab} />; break;
     case 'entity': page = <EntityPage id={id} />; break;
+    case 'lists': page = <ListsPage id={id} />; break;
     case 'contacts': page = <ContactsPage initialTab="contacts" />; break;
     case 'companies': page = <ContactsPage initialTab="companies" />; break;
     case 'contact': page = <ContactPage id={id} />; break;
@@ -1975,6 +1987,10 @@ function Shell() {
     case 'settings': page = <SettingsPage section={id} />; break;
     default: page = <TodayPage />;
   }
+  const here = pageKey(route);
+  for (const k of pages.current.keys()) if (!withDocked.includes(k)) pages.current.delete(k);
+  pages.current.set(here, page);
+  const decisions = session.isOwner && id && (['property','deal','contact','company','project','entity','statement','viewings','calls','tasks'].includes(section) || (section==='recipes' && id==='runs' && tab));
   const active = activePage(section, id);
   const bar = sectionBarFor(section, id, { canNavigate: (navId) => canNavigate(navId, session.isOwner), isOwner: session.status !== 'ready' || session.isOwner });
 
@@ -2018,14 +2034,19 @@ function Shell() {
           <AppStatusBar />
           {bar && <SectionBar bar={bar} setInfoSlot={setInfoSlot} setActionsSlot={setActionsSlot} />}
           {server.status === 'error' && <div role="alert" className="mb-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">Deals could not be saved. {server.error}</div>}
-          <PageErrorBoundary key={pageKey(route)} resetKey={route.join('/')}>
-            <SectionBarContext.Provider value={barContext}>
-              {session.isOwner && id && (['property','deal','contact','company','project','entity','statement','viewings','calls','tasks'].includes(section) ||
-                (section==='recipes' && id==='runs' && tab)) &&
-                <Suspense fallback={null}><RecordDecisions recordPath={section==='recipes' ? '/recipes/runs/'+tab : '/'+section+'/'+id}/></Suspense>}
-              <Suspense fallback={<PageLoading />}>{page}</Suspense>
-            </SectionBarContext.Provider>
-          </PageErrorBoundary>
+          {/* The page, and behind it any page with a window folded beside Ask (F-562). */}
+          {[...new Set([here, ...withDocked])].filter((k) => k === here || pages.current.has(k)).sort().map((k) => (
+            <div key={k} hidden={k !== here}>
+              <PageOwner.Provider value={k}>
+                <PageErrorBoundary resetKey={k === here ? route.join('/') : k}>
+                  <SectionBarContext.Provider value={k === here ? barContext : null}>
+                    {k === here && decisions && <Suspense fallback={null}><RecordDecisions recordPath={section==='recipes' ? '/recipes/runs/'+tab : '/'+section+'/'+id}/></Suspense>}
+                    <Suspense fallback={<PageLoading />}>{k === here ? page : pages.current.get(k)}</Suspense>
+                  </SectionBarContext.Provider>
+                </PageErrorBoundary>
+              </PageOwner.Provider>
+            </div>
+          ))}
           {['deal', 'areas'].includes(section) && (
             <footer className="mt-4 text-2xs leading-snug text-muted no-print">
               Sold prices: HM Land Registry, © Crown copyright, OGL v3.0. Postcodes: postcodes.io. Estimates for screening, not financial or tax advice.
@@ -2050,6 +2071,8 @@ export default function App() {
           <ConfirmProvider>
             <WalkthroughProvider>
               <Shell />
+              <OneShotHost />
+              <DirectCallHost />
             </WalkthroughProvider>
           </ConfirmProvider>
         </NotificationCenterProvider>

@@ -1,3 +1,4 @@
+import { chooseOneShot } from '../components/OneShotChooser.jsx';
 import ObjectActions from '../components/ObjectActions.jsx';
 import LinkedText from '../components/LinkedText.jsx';
 import AiCallModal from '../components/AiCallModal.jsx';
@@ -13,6 +14,8 @@ import { api, useLoad } from '../api.js';
 import { ActionsMenu, ErrorNotice, Loading, PageHeader, RequireServer, SkeletonList } from '../components.jsx';
 import { showToast } from '../toast.js';
 import { useSession, entityFilter } from '../session.jsx';
+import { startCall } from '../components/DirectCall.jsx';
+import StepsTaken from '../components/StepsTaken.jsx';
 import { ActivityList } from '../components/Activity.jsx';
 import CallRecording from '../components/CallRecording.jsx';
 import TranscriptBubbles from '../components/TranscriptBubbles.jsx';
@@ -34,6 +37,7 @@ import {
 const PROVIDER_META = {
   vapi: { label: 'Vapi', cls: 'bg-brand-soft text-brand border-brand/25' },
   device: { label: 'Device', cls: 'bg-sky-50 text-sky-700 border-sky-200' },
+  telnyx: { label: 'Browser', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
   mock: { label: 'Simulated', cls: 'bg-paper text-muted border-line' },
 };
 
@@ -52,6 +56,7 @@ const CATEGORY_OPTIONS = [
 const PROVIDER_OPTIONS = [
   { value: '', label: 'All sources' },
   { value: 'vapi', label: 'Vapi (AI voice)' },
+  { value: 'telnyx', label: 'Browser calls' },
   { value: 'device', label: 'Device calls' },
   { value: 'mock', label: 'Simulated' },
 ];
@@ -81,7 +86,7 @@ function telHref(phone) {
 
 function callerAttribution(call) {
   const prov = String(call?.provider || 'mock').toLowerCase();
-  const provLabel = prov === 'vapi' ? 'Vapi' : prov === 'device' ? 'Device' : 'Simulated';
+  const provLabel = prov === 'vapi' ? 'Vapi' : prov === 'device' ? 'Device' : prov === 'telnyx' ? 'Browser' : 'Simulated';
   if (call?.direction === 'inbound') {
     const handler = call?.assistant_name || (prov === 'vapi' ? 'Vapi AI' : prov === 'device' ? (call?.resolved_initiated_by || 'You') : 'Simulated AI');
     return { verb: 'Answered by', who: handler, source: provLabel };
@@ -277,11 +282,12 @@ function CallsInboxView({ routeCallId }) {
             <Button size="sm" onClick={handleSyncVapi} disabled={syncing}>
               {syncing ? 'Syncing…' : 'Sync'}
             </Button>
+            <Button size="sm" onClick={() => startCall({ onEnded: reloadAll })}>Call</Button>
             <Button size="sm" onClick={() => setLogModalPrefill({})}>
               Log call
             </Button>
             <ActionsMenu size="sm" label="Action" buttonProps={{ variant: 'primary' }} items={[
-              { label: 'New one-shot', onClick: () => navigate('/recipes/new?once=new') },
+              { label: 'New one-shot', onClick: () => chooseOneShot() },
               { label: 'New recipe', onClick: () => navigate('/recipes/new') },
               { label: 'AI call', onClick: () => setCalling(true) },
               { label: 'Export CSV', disabled: !items.length, onClick: () => exportCallsCsv(items) },
@@ -648,7 +654,7 @@ function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
             <Button size="sm" disabled={!!busy} onClick={() => setCallbackOpen(true)}>
               AI callback
             </Button>
-            {dialHref && <Button size="sm" href={dialHref}>Call from device</Button>}
+            {dialHref && !call.contact_do_not_call && <Button size="sm" onClick={() => startCall({ contactId: call.contact_id, name: callerTitle, phone, propertyId: call.property_id, dealId: call.resolved_deal_id, source: { type: 'call', id: call.id }, onEnded: onChanged })}>Call</Button>}
             <Button
               size="sm"
               disabled={!!busy}
@@ -715,6 +721,11 @@ function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
           </div>
 
           <CallRecording key={call.id} call={call} />
+
+          <StepsTaken key={`steps-${call.id}`} type="call" id={call.id} start={{
+            at: call.started_at, icon: 'phone', text: call.direction === 'inbound' ? `${callerTitle} called` : `Call to ${callerTitle}`,
+            state: { completed: 'Finished', failed: 'Failed', no_answer: 'No answer', voicemail: 'Voicemail', busy: 'Busy', queued: 'Running' }[call.status],
+          }} />
 
           {/* Detail Sub-tabs */}
           <Segmented

@@ -35,7 +35,7 @@ export function WorkflowSettings() {
     }
   }
   return (
-    <Card title="n8n editor" info="Workflows in the menu opens this address in a new tab">
+    <Card title="n8n editor" info="n8n in the menu opens this address in a new tab">
       <div className="space-y-3">
         <ErrorNotice error={error || config.error} />
         <TextInput
@@ -61,7 +61,7 @@ export function WorkflowSettings() {
   );
 }
 
-/** Links to Workflows open n8n straight away. This is for a bookmark, or when the address could not be read. */
+/** Links to n8n open n8n straight away. This is for a bookmark, or when the address could not be read. */
 function OpenEditor() {
   const cfg = useWorkflows();
   const url = workflowUrl(cfg.data?.url) || DEFAULT_WORKFLOW_URL;
@@ -83,8 +83,8 @@ function OpenEditor() {
 export default function WorkflowsPage() {
   const s = useSession();
   return (
-    <RequireServer title="Workflows">
-      <PageHeader title="Workflows" />
+    <RequireServer title="n8n">
+      <PageHeader title="n8n" />
       {s.isOwner ? <OpenEditor /> : <Notice>Only an owner can open the workflow editor.</Notice>}
     </RequireServer>
   );

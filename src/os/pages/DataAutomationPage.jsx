@@ -1,41 +1,32 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Button, Card, Heading, Select, TextButton, TextInput } from '../../components/ui.jsx';
 import { ENROL_RECORD_TYPES, ENROL_OPERATORS, enrolOperator } from '../../lib/recipeEnrolment.js';
-import { fieldsFor } from '../../lib/dataAutomation.js';
+import { fieldsFor, recordHref } from '../../lib/dataAutomation.js';
 import { hashQuery } from '../../router.js';
 import { api, useLoad } from '../api.js';
 import { useSession } from '../session.jsx';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 import { ErrorNotice, Loading, RequireServer } from '../components.jsx';
-import EnrolRecords from '../components/EnrolRecords.jsx';
 import { showToast } from '../toast.js';
 
 const base = '/api/data-automation';
 const names = {
   overview: 'Overview',
-  list: 'Smart lists',
   quality: 'Quality and enrichment',
-  records: 'Records and scores',
   formula: 'Calculated fields',
   score: 'Scoring rules',
-  playbook: 'Playbooks',
-  guard: 'Workflow rules',
   history: 'Changes',
 };
-const singular = { list: 'list', formula: 'calculation', score: 'score', playbook: 'playbook', guard: 'workflow rule' };
+const singular = { formula: 'calculation', score: 'score' };
+const ruleWord = { ...singular, list: 'list' };
 const options = (items) => items.map((r) => ({ value: r.key || r.id, label: r.label || r.name }));
 const empty = [{ label: 'None', value: '' }];
 const grid = 'grid gap-3 sm:grid-cols-2';
 const line = 'flex flex-wrap items-center justify-between gap-3 border-b border-line py-3 last:border-0';
 const url = (view, type, extra = {}) => '#/recipes/data?' + new URLSearchParams({ view, type, ...extra });
 const date = (value) => new Date(value).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
-const link = (type, id) =>
-  '#/' +
-  ({ viewing: 'viewings', task: 'tasks', compliance: 'compliance', tenancy: 'tenancies' }[type] || type) +
-  '/' +
-  encodeURIComponent(id);
 const comparison = options(ENROL_OPERATORS.filter((o) => !o.changeOnly));
-const initial = (kind, type) => ({
+export const initial = (kind, type) => ({
   name: '',
   kind,
   record_type: type,
@@ -48,36 +39,20 @@ const check = (label, value, onChange) => (
   </label>
 );
 
-function RuleEditor({ value, set, save, data, act, busy }) {
+/** The form for a smart list, a calculated field or a score. Contacts › Smart lists uses it too. */
+export function RuleEditor({ value, set, save, data, act, busy }) {
   const [prompt, setPrompt] = useState('');
   const [preview, setPreview] = useState(null);
   const { kind, record_type: type, spec } = value;
   const fields = fieldsFor(type, kind === 'list' ? data.rules : []);
   const choices = options(fields);
   const recipes = options(data.recipes.filter((r) => r.available));
-  const lists = options(data.rules.filter((r) => r.kind === 'list' && r.record_type === type));
   const patch = (update) => {
     setPreview(null);
     set({ ...value, spec: { ...spec, ...update } });
   };
   const pick = (key, label, opts) => (
     <Select label={label} options={[...empty, ...opts]} value={spec[key] || ''} onChange={(v) => patch({ [key]: v })} />
-  );
-  const many = (key, label, opts) => (
-    <details className="panel-inset p-3">
-      <summary className="cursor-pointer font-medium">
-        {label} ({spec[key]?.length || 0})
-      </summary>
-      <div className={grid + ' mt-3'}>
-        {opts.map((o) => (
-          <div key={o.value}>
-            {check(o.label, spec[key]?.includes(o.value), (v) =>
-              patch({ [key]: v ? [...(spec[key] || []), o.value] : spec[key].filter((x) => x !== o.value) }),
-            )}
-          </div>
-        ))}
-      </div>
-    </details>
   );
   const conditions = (key) => {
     const items = spec[key] || [];
@@ -119,7 +94,7 @@ function RuleEditor({ value, set, save, data, act, busy }) {
     );
   };
   return (
-    <Card title={(value.id ? 'Edit ' : 'New ') + singular[kind]}>
+    <Card title={(value.id ? 'Edit ' : 'New ') + ruleWord[kind]}>
       <div className="space-y-4">
         {kind === 'list' && (
           <div className="panel-inset space-y-2 p-3">
@@ -177,7 +152,7 @@ function RuleEditor({ value, set, save, data, act, busy }) {
               {pick('enter', 'Start on entering', recipes)}
               {pick('leave', 'Start on leaving', recipes)}
             </div>
-            {['deal', 'property'].includes(type) &&
+            {spec.playbook &&
               pick(
                 'playbook',
                 'Start a playbook on entering',
@@ -219,51 +194,6 @@ function RuleEditor({ value, set, save, data, act, busy }) {
             {pick('right', 'Second value', choices)}
           </div>
         )}
-        {kind === 'playbook' && (
-          <>
-            {pick(
-              'template',
-              'Project template',
-              data.templates.map((t) => ({ value: t.id, label: t.name + ' · v' + t.version })),
-            )}
-            {many('recipes', 'Recipes to start', recipes)}
-            {many('required', 'Fields required before starting', choices)}
-            <p className="text-xs text-muted">
-              Creates a linked project with the tasks and evidence requirements from this version. A missing recipe input
-              stops the whole start.
-            </p>
-          </>
-        )}
-        {kind === 'guard' && (
-          <>
-            <div className={grid}>
-              {pick('recipe', 'Apply to recipe', recipes)}
-              {pick('waitFor', 'Wait until on list', lists)}
-              {pick('goal', 'Stop when goal reached', lists)}
-              {pick('suppress', 'Stop for suppressed records', lists)}
-            </div>
-            {check('Weekdays only, London time', spec.hours, (hours) => patch({ hours }))}
-            {spec.hours && (
-              <div className={grid}>
-                {['start', 'end'].map((k) => (
-                  <TextInput
-                    key={k}
-                    type="number"
-                    min="0"
-                    max="24"
-                    label={k === 'start' ? 'First hour' : 'Stop before hour'}
-                    value={spec[k]}
-                    onChange={(v) => patch({ [k]: Number(v) })}
-                  />
-                ))}
-              </div>
-            )}
-            <p className="text-xs text-muted">
-              Checked before each pending step on linked records. Existing expiry dates still apply. Stopping a run leaves
-              completed actions in place.
-            </p>
-          </>
-        )}
         <div className="flex flex-wrap justify-end gap-2">
           <Button onClick={() => set(null)}>Cancel</Button>
           <Button
@@ -273,7 +203,7 @@ function RuleEditor({ value, set, save, data, act, busy }) {
             }
             onClick={() => save(value)}
           >
-            Save {singular[kind]}
+            Save {ruleWord[kind]}
           </Button>
         </div>
       </div>
@@ -281,154 +211,14 @@ function RuleEditor({ value, set, save, data, act, busy }) {
   );
 }
 
-function Records({ type, data, act, busy, record, list, book }) {
-  const load = useLoad(() => api.get(base + '/records', { type, id: record }), type + record);
-  const [search, setSearch] = useState('');
-  const [enrol, setEnrol] = useState(null);
-  const [limit, setLimit] = useState(50);
-  const fields = fieldsFor(type, data.rules);
-  const label = (key) => fields.find((f) => f.key === key)?.label || key;
-  const rows = (load.data?.rows || []).filter(
-    (r) => (!list || r.lists.includes(list)) && r.label.toLowerCase().includes(search.toLowerCase()),
-  );
-  const books = data.rules.filter((r) => r.kind === 'playbook' && r.record_type === type && (!book || book === r.id));
-  const start = (b, r) =>
-    act(async () => {
-      if (
-        !(await confirmDialog({
-          title: 'Start ' + b.name + '?',
-          message: 'Create a project for ' + r.label + ' and start ' + b.spec.recipes.length + ' linked recipes?',
-          confirmLabel: 'Start playbook',
-        }))
-      )
-        return;
-      const result = await api.post(base + '/start', { id: b.id, record: r.id });
-      window.location.hash = '/project/' + result.project;
-    });
-  if (load.error) return <ErrorNotice error={load.error} />;
-  if (!load.data) return <Loading />;
-  return (
-    <>
-      <Card
-        title={
-          record
-            ? rows[0]?.label
-            : (data.rules.find((r) => r.id === (list || book))?.name || 'Records') + ' · ' + rows.length
-        }
-      >
-        {!record && (
-          <div className={grid}>
-            <TextInput label="Find a record" value={search} onChange={setSearch} />
-            {list && rows.length > 0 && (
-              <Button disabled={rows.length > 100} onClick={() => setEnrol(rows.map((r) => r.id))}>
-                {rows.length > 100 ? 'Narrow to 100 to enrol' : 'Enrol these matches'}
-              </Button>
-            )}
-          </div>
-        )}
-        {!rows.length && <p className="py-4 text-muted">No matching records.</p>}
-        {rows.slice(0, limit).map((r) => (
-          <div className="space-y-3 border-b border-line py-4 last:border-0" key={r.id}>
-            {!record && (
-              <div className={line}>
-                <TextButton
-                  onClick={() => {
-                    window.location.hash = url('records', type, { record: r.id });
-                  }}
-                >
-                  {r.label}
-                </TextButton>
-                <span className="text-xs text-muted">{r.lists.length} lists</span>
-              </div>
-            )}
-            {record && (
-              <>
-                <div className="flex flex-wrap gap-2">
-                  <Button size="sm" onClick={() => setEnrol([r.id])}>
-                    Attach recipe
-                  </Button>
-                  {r.lists.map((id) => (
-                    <Button key={id} size="sm" href={url('records', type, { list: id })}>
-                      {data.rules.find((l) => l.id === id)?.name}
-                    </Button>
-                  ))}
-                </div>
-                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                  {Object.entries(r.metrics).map(([key, v]) => (
-                    <div className="panel-inset break-words p-3" key={key}>
-                      <div className="text-xs text-muted">{label('metrics.' + key)}</div>
-                      <div className="text-lg font-semibold tabular-nums">{v ?? 'Unknown'}</div>
-                      {r.reasons[key] && (
-                        <details className="text-xs">
-                          <summary className="cursor-pointer text-brand">Why this score?</summary>
-                          {r.reasons[key].map((why, i) => (
-                            <p className="mt-1" key={i}>
-                              {typeof why === 'string'
-                                ? why
-                                : label(why.field) +
-                                  ' ' +
-                                  enrolOperator(why.op)?.label +
-                                  ' ' +
-                                  (why.value ?? '') +
-                                  ' · ' +
-                                  (why.actual ?? 'Unknown') +
-                                  ' · ' +
-                                  (why.earned ?? 'Excluded') +
-                                  ' / ' +
-                                  why.weight}
-                            </p>
-                          ))}
-                        </details>
-                      )}
-                      <code className="text-xs text-muted">{'{{metrics.' + key + '}}'}</code>
-                    </div>
-                  ))}
-                </div>
-                <p className="text-xs text-muted">
-                  Metrics use the latest saved data. Copy a tag into a recipe to use the value at the start of the run.
-                </p>
-              </>
-            )}
-            {(book || record) &&
-              books.map((b) => (
-                <Button key={b.id} size="sm" disabled={busy} onClick={() => start(b, r)}>
-                  Start {b.name}
-                </Button>
-              ))}
-          </div>
-        ))}
-        {limit < rows.length && <Button onClick={() => setLimit(limit + 50)}>Show more</Button>}
-      </Card>
-      {record && (
-        <Card title="Recent runs">
-          {load.data.runs.length === 0
-            ? 'No live runs yet.'
-            : load.data.runs.map((r) => (
-                <div className={line} key={r.id}>
-                  <a className="text-brand" href={'#/recipes/runs/' + r.id}>
-                    {r.name}
-                  </a>
-                  <span>
-                    {r.status} · {r.next_at ? 'Next ' + date(r.next_at) : date(r.started_at)}
-                  </span>
-                </div>
-              ))}
-        </Card>
-      )}
-      {record && <History rows={load.data.history} act={act} reload={load.reload} />}
-      {enrol && <EnrolRecords recordType={type} recordIds={enrol} onClose={() => setEnrol(null)} onDone={load.reload} />}
-    </>
-  );
-}
-
 function History({ rows, act, reload }) {
   return (
     <Card title="Recent changes">
-      {!rows.length && <p>List changes, playbooks and corrections will appear here.</p>}
+      {!rows.length && <p>List changes and corrections will appear here.</p>}
       {rows.map((r) => (
         <div key={r.id} className={line}>
           <div>
-            <a href={url('records', r.record_type, { record: r.record_id })} className="font-medium text-brand">
+            <a href={recordHref(r.record_type, { id: r.record_id })} className="font-medium text-brand">
               {r.source}
             </a>
             <p className="text-xs text-muted">
@@ -507,7 +297,6 @@ function Quality({ act, busy, reload, data }) {
     <>
       <div className="flex flex-wrap gap-2">
         <Button href="#/finance/transactions">Unexplained bank lines ({data.totals.unmatched})</Button>
-        <Button href="#/recipes/data?view=records&type=compliance">Overdue compliance items ({data.totals.overdue})</Button>
       </div>
       <Card
         title="Automatic corrections"
@@ -561,13 +350,13 @@ function Quality({ act, busy, reload, data }) {
         {issues.data.slice(0, limit).map((i, n) => (
           <div key={n} className={line}>
             <div className="min-w-0 break-words">
-              <a className="font-medium text-brand" href={link(i.type, i.id)}>
+              <a className="font-medium text-brand" href={recordHref(i.type, i)}>
                 {i.label}
               </a>
               <p>{i.source}</p>
               {i.verified && <p className="text-xs text-muted">Source last seen · {date(i.verified)}</p>}
               {i.other && (
-                <a className="text-brand" href={link('contact', i.other)}>
+                <a className="text-brand" href={recordHref('contact', { id: i.other })}>
                   Review other contact
                 </a>
               )}
@@ -620,7 +409,7 @@ function Quality({ act, busy, reload, data }) {
 
 function Centre() {
   const q = hashQuery(),
-    view = q.record ? 'records' : Object.hasOwn(names, q.view) ? q.view : 'overview';
+    view = Object.hasOwn(names, q.view) ? q.view : 'overview';
   const type = ENROL_RECORD_TYPES.some((t) => t.key === q.type) ? q.type : 'property';
   const load = useLoad(() => api.get(base), 'automation-centre');
   const [editor, set] = useState(null);
@@ -643,20 +432,12 @@ function Centre() {
   if (!data) return <Loading />;
   const props = { act, busy, data, type, reload: load.reload };
   const rules = data.rules.filter((r) => r.kind === view && r.record_type === type);
+  // Working hours, goals and playbooks are no longer set here. Any made before still apply, so they can be seen and removed.
+  const earlier = data.rules.filter((r) => r.kind === 'guard');
   const save = (value) =>
     act(async () => {
-      if (
-        value.kind === 'list' &&
-        (value.spec.enter || value.spec.leave || value.spec.playbook) &&
-        !(await confirmDialog({
-          title: 'Activate automatic starts?',
-          message: 'Future changes can create projects or start recipes. Existing matches will stay as they are.',
-          confirmLabel: 'Activate',
-        }))
-      )
-        return;
-      const result = await api.post(base + '/rules', value);
-      showToast(view === 'list' ? 'List saved with ' + result.count + ' matches.' : 'Saved.', { tone: 'success' });
+      await api.post(base + '/rules', value);
+      showToast('Saved.', { tone: 'success' });
       set(null);
       await load.reload();
     });
@@ -675,7 +456,7 @@ function Centre() {
       await load.reload();
     });
   const go = (v, t) => {
-    window.location.hash = url(v, v === 'playbook' && !['property', 'deal'].includes(t) ? 'property' : t);
+    window.location.hash = url(v, t);
   };
   return (
     <div className="space-y-4 text-sm text-ink">
@@ -687,11 +468,11 @@ function Centre() {
           value={view}
           onChange={(v) => go(v, type)}
         />
-        {(singular[view] || view === 'records') && (
+        {singular[view] && (
           <Select
             label="Record type"
             disabled={!!editor}
-            options={options(ENROL_RECORD_TYPES.filter((r) => view !== 'playbook' || ['property', 'deal'].includes(r.key)))}
+            options={options(ENROL_RECORD_TYPES)}
             value={type}
             onChange={(t) => go(view, t)}
           />
@@ -703,27 +484,18 @@ function Centre() {
         )}
       </div>
       <ErrorNotice error={error} />
-      {view === 'playbook' && !editor && (
-        <a className="inline-block text-brand" href="#/settings/templates">
-          Edit project templates
-        </a>
-      )}
       {view === 'overview' && (
         <>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            {['list', 'quality', 'playbook', 'guard'].map((k, i) => (
-              <a key={k} href={url(k, type)} className="panel-inset p-4 hover:border-brand">
-                <Heading>{names[k]}</Heading>
-                <p className="mt-1 text-muted">
-                  {
-                    [
-                      'React when records join or leave a list',
-                      'Review missing details and links',
-                      'Start projects and recipes together',
-                      'Set working hours, goals and exclusions',
-                    ][i]
-                  }
-                </p>
+          <div className="grid gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-4">
+            {[
+              [url('quality', type), names.quality, 'Review missing details and links'],
+              ['#/lists', 'Smart lists', 'Under Contacts. React when records join or leave'],
+              [url('formula', type), names.formula, 'Work out a figure from two others'],
+              [url('score', type), names.score, 'Weigh up several fields as one score'],
+            ].map(([href, title, body]) => (
+              <a key={href} href={href} className="panel-inset p-4 hover:border-brand">
+                <Heading>{title}</Heading>
+                <p className="mt-1 text-muted">{body}</p>
               </a>
             ))}
           </div>
@@ -736,10 +508,17 @@ function Centre() {
             ))}
           <div className="flex flex-wrap gap-2">
             <Button href={url('history', type)}>Data changes in 24 hours ({data.totals.changes})</Button>
-            <Button href={url('records', type)}>Records and scores</Button>
-            <Button href={url('formula', type)}>Calculated fields</Button>
-            <Button href={url('score', type)}>Scoring rules</Button>
           </div>
+          {earlier.length > 0 && (
+            <Card title="Working hours and goals set earlier" info="These still hold back or stop the recipes they were made for. New ones are set in each recipe instead.">
+              {earlier.map((r) => (
+                <div key={r.id} className={line}>
+                  <Heading>{r.name}</Heading>
+                  <TextButton onClick={() => remove(r)}>Remove</TextButton>
+                </div>
+              ))}
+            </Card>
+          )}
           <Card
             title="Recipe performance"
             subtitle="All live runs, excluding examples, one-shots and tests."
@@ -772,24 +551,9 @@ function Centre() {
               <div key={r.id} className={line}>
                 <div>
                   <Heading>{r.name}</Heading>
-                  {r.kind === 'list' && (
-                    <p className="text-muted">
-                      {r.count} at last check · {date(r.checked_at)}
-                    </p>
-                  )}
                   {r.last_error && <p className="text-bad">{r.last_error}</p>}
                 </div>
                 <div className="flex flex-wrap gap-2">
-                  {r.kind === 'list' && (
-                    <Button size="sm" href={url('records', type, { list: r.id })}>
-                      View matches
-                    </Button>
-                  )}
-                  {r.kind === 'playbook' && (
-                    <Button size="sm" href={url('records', type, { book: r.id })}>
-                      Choose record
-                    </Button>
-                  )}
                   <Button size="sm" onClick={() => set({ ...r, spec: { ...initial(view, type).spec, ...r.spec } })}>
                     Edit
                   </Button>
@@ -800,14 +564,22 @@ function Centre() {
           </Card>
         )
       )}
-      {view === 'records' && <Records {...props} record={q.record} list={q.list} book={q.book} />}
       {view === 'quality' && <Quality {...props} />}
       {view === 'history' && <History {...props} rows={data.history} />}
     </div>
   );
 }
+/** Smart lists moved to Contacts, and single records open on their own page (F-568, F-569). */
+function movedTo({ view, list, record, type }) {
+  if (record) return recordHref(type, { id: record });
+  if (list) return '#/lists/' + encodeURIComponent(list);
+  return view === 'list' ? '#/lists' : null;
+}
 export default function DataAutomationPage() {
   const { isOwner } = useSession();
+  const to = movedTo(hashQuery());
+  useEffect(() => { if (to) window.location.replace(to); }, [to]);
+  if (to) return <Loading />;
   return (
     <RequireServer title="Data automation">
       {isOwner ? <Centre /> : <p>Only an owner can manage automations.</p>}

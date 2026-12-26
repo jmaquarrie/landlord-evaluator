@@ -644,6 +644,8 @@ function Candidate({ item, search, reload, onBlacklisted }) {
   const reduction = item.price_history.at(-1);
   const prefix = postcodePrefix(l.postcode);
   const matchScore = buyBoxScoreOf(item, buyBox);
+  const overBox = l.askingPrice - buyBox.maxPrice;
+  const priceNote = matchScore?.reason || (l.askingPrice > 0 && buyBox.maxPrice > 0 ? (overBox > 0 ? `${gbp(overBox)} above buy box` : 'Within buy box price') : null);
   return (
     <Card className="min-w-0 break-words">
       {photos.length > 0 && (
@@ -659,7 +661,8 @@ function Candidate({ item, search, reload, onBlacklisted }) {
           ))}
         </div>
       )}
-      <div className="flex flex-wrap items-start justify-between gap-2">
+      {/* On a phone the price sits under the score, so the address gets the rest of the width (F-555). */}
+      <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
           <div className="text-xs text-muted">
             {l.website} · Found {whenResearch(item.first_seen_at)}
@@ -677,7 +680,7 @@ function Candidate({ item, search, reload, onBlacklisted }) {
               .join(' · ')}
           </p>
         </div>
-        <div className="flex items-start gap-2.5 sm:text-right">
+        <div className="flex max-w-[45%] shrink-0 flex-col items-end gap-1 text-right sm:max-w-[50%] sm:flex-row sm:items-start sm:gap-2.5">
           {matchScore && (
             <BuyBoxScoreRing score={matchScore.score} source={matchScore.source} reason={matchScore.reason} />
           )}
@@ -686,19 +689,11 @@ function Candidate({ item, search, reload, onBlacklisted }) {
               {l.askingPrice ? gbp(l.askingPrice) : 'Price unknown'}
             </strong>
             {reduction && <div className="text-xs text-muted">Previously {gbp(reduction.was)}</div>}
-            {matchScore?.reason && (
-              <div className="text-xs text-muted">{matchScore.reason}</div>
-            )}
-            {!matchScore?.reason && l.askingPrice > 0 && buyBox.maxPrice > 0 && (
-              <div className="text-xs text-muted">
-                {l.askingPrice > buyBox.maxPrice
-                  ? gbp(l.askingPrice - buyBox.maxPrice) + ' above buy box'
-                  : 'Within buy box price'}
-              </div>
-            )}
+            {priceNote && <div className="hidden text-xs text-muted sm:block">{priceNote}</div>}
           </div>
         </div>
       </div>
+      {priceNote && <p className="mt-1.5 text-xs text-muted sm:hidden">{priceNote}</p>}
       <div className="mt-3 flex flex-wrap items-center gap-1.5">
         <AuctionTag listing={l} />
         <Tag tone="accent">
