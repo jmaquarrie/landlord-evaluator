@@ -105,7 +105,7 @@ export function recipeInWords(recipe) {
       'task.add': () => `Add a task: ${tidy(c.name || s.name)}`,
       'record.update': () => `Change ${String(c.field || 'a detail').replaceAll('_', ' ')} to “${tidy(c.value)}”`,
       'file.save': () => 'Save the attached files to the property',
-      'recipe.start': () => 'Start another recipe on the same record',
+      'recipe.start': () => 'Add this record to another recipe',
       notify: () => `Tell you: ${tidy(c.title || c.message || s.name).slice(0, 160)}`,
       log: () => `Write a note: ${tidy(c.text || s.name).slice(0, 160)}`,
       'calendar.add': () => `Add to the calendar: ${tidy(c.title || s.name)}`,

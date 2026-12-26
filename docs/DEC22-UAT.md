@@ -169,4 +169,5 @@ F-389 and F-390 are under Calls, above.
 - [ ] **Enrol from a list** Tick rows in Contacts or Portfolio › Enrol in a recipe.
 - [ ] **Start by itself** Recipe › Details, trigger and record › When something happens. Try Quote received with an amount. A recipe that calls or texts won't save without an approval step.
 - [ ] **Wait for a result** Add Wait for reply or event › A new certificate is filed, with a deadline. File a certificate: the run moves on within about a minute.
-- [ ] **Update records** Add a task, change a tenancy's end date, save a reply's files to the property and start another recipe, each as a step.
+- [ ] **Update records** Add a task, change a tenancy's end date, and save a reply's files to the property, each as a step.
+- [ ] **Add to recipe** In a recipe or a one shot, add the step Add to recipe and choose another recipe. The record gets its own run there, once.

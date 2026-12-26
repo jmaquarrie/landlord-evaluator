@@ -272,9 +272,9 @@ export const STEP_TYPES = [
   {
     type: 'recipe.start',
     category: 'flow',
-    label: 'Start another recipe',
+    label: 'Add to recipe',
     pill: 'recipe.start',
-    description: 'Start another of your recipes on the same record.',
+    description: 'Put this record into another of your recipes.',
     icon: stepSvg(<><circle cx="12" cy="12" r="9" /><path d="m10 8 6 4-6 4V8Z" /></>),
     defaultConfig: { recipeId: '' },
   },
@@ -479,7 +479,7 @@ function summariseStep(step, allSteps) {
     case 'file.save':
       return `Save attached files to the property${cfg.tag ? ` · tag: ${cfg.tag}` : ''}`;
     case 'recipe.start':
-      return cfg.recipeId ? 'Start another recipe on this record' : 'Choose the recipe to start';
+      return cfg.recipeId ? `Add this record to ${cfg.recipeName ? `“${cfg.recipeName}”` : 'another recipe'}` : 'Choose the recipe to add it to';
     case 'ai.decide':
       return `AI Evaluation · ${cfg.prompt ? String(cfg.prompt).slice(0, 75) : 'Compare, extract & summarise'}`;
     default:
@@ -2073,12 +2073,22 @@ function RecordStepFields({ type, cfg, setCfg, recordType, recipeId, earlierStep
     </div>
   );
   const usable = (recipes.data || []).filter((r) => r.id !== recipeId && r.enabled && !r.is_one_shot && !r.is_example && !r.agent_key_id);
+  const fits = (r) => !r.attached_record_type || !recordType || r.attached_record_type === recordType;
+  const chosen = usable.find((r) => r.id === cfg.recipeId);
+  const questions = (chosen?.inputs || []).filter((q) => q.required && ['text', 'textarea', 'number', 'date', 'url', 'email', 'phone', 'select', undefined, ''].includes(q.type));
   return (
     <div className={box}>
       <ErrorNotice error={recipes.error} />
-      <Select label="Recipe" value={cfg.recipeId || ''} onChange={(v) => setCfg('recipeId', v)}
-        options={[{ value: '', label: recipes.loading ? 'Loading…' : 'Choose a recipe' }, ...usable.map((r) => ({ value: r.id, label: r.name }))]} />
-      <p className="text-xs text-muted">It runs on the same record. A recipe that calls or texts someone needs its own approval step.</p>
+      <Select label="Recipe to add it to" value={cfg.recipeId || ''}
+        onChange={(v) => { setCfg('recipeId', v); setCfg('recipeName', usable.find((r) => r.id === v)?.name || ''); setCfg('inputs', {}); }}
+        options={[{ value: '', label: recipes.loading ? 'Loading…' : usable.length ? 'Choose a recipe' : 'No other recipes are turned on' },
+          ...[...usable].sort((a, b) => fits(b) - fits(a)).map((r) => ({ value: r.id, label: fits(r) ? r.name : `${r.name} (made for a ${r.attached_record_type.replaceAll('_', ' ')})` })),
+          ...(cfg.recipeId && recipes.data && !chosen ? [{ value: cfg.recipeId, label: `${cfg.recipeName || 'The chosen recipe'} (not available)` }] : [])]} />
+      {questions.map((q) => {
+        const set = (v) => setCfg('inputs', { ...(cfg.inputs || {}), [q.key]: v });
+        return <TextInput key={q.key} label={`${q.label || q.key} (if the record has none)`} value={cfg.inputs?.[q.key] || ''} onFocus={registerFocus(`inputs.${q.key}`, set)} onChange={set} />;
+      })}
+      <p className="text-xs text-muted">This record gets its own run there, and this one carries on. If it is already in that recipe, it isn’t added twice. A recipe that calls or texts someone needs its own approval step.</p>
     </div>
   );
 }

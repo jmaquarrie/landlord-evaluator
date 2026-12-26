@@ -95,7 +95,7 @@ export const STEP_TYPES = {
   'task.add': { type: 'task.add', label: 'Add a task', description: 'Add a task to the attached project or property.', category: 'records', canCommit: false },
   'record.update': { type: 'record.update', label: 'Update the record', description: 'Change one detail on the attached record.', category: 'records', canCommit: false },
   'file.save': { type: 'file.save', label: 'Save files to the property', description: 'File the attachments of a reply on the property.', category: 'records', canCommit: false },
-  'recipe.start': { type: 'recipe.start', label: 'Start another recipe', description: 'Start another recipe on the same record.', category: 'records', canCommit: false },
+  'recipe.start': { type: 'recipe.start', label: 'Add to recipe', description: 'Add this record to another recipe.', category: 'records', canCommit: false },
   log: {
     type: 'log',
     label: 'Log to record',

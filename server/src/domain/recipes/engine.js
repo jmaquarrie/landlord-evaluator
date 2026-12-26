@@ -2326,7 +2326,7 @@ async function executeStep(db, run, sr, step, { providers, now, baseUrl }) {
     case 'file.save':
       return { status: 'succeeded', output: await saveFiles(db, { run, cfg, steps: ctx.steps }) };
     case 'recipe.start':
-      return { status: 'succeeded', output: await startAnother(db, { run, stepRun: sr, cfg, now, start: startRun, find: getRecipe }) };
+      return { status: 'succeeded', output: await startAnother(db, { run, stepRun: sr, cfg, now, find: getRecipe }) };
 
     case 'log': {
       const text = String(cfg.text || step.name || 'Workflow logged');

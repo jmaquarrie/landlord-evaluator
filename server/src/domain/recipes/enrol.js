@@ -75,7 +75,7 @@ export async function checkEnrol(db, recipeId, { recordType, recordIds, inputs =
 }
 
 /** Starts a run for every record that is ready, and says what happened to each one. */
-export async function enrolRecords(db, recipeId, { recordType, recordIds, inputs = {} }, { actor = 'owner', now = new Date() } = {}) {
+export async function enrolRecords(db, recipeId, { recordType, recordIds, inputs = {} }, { actor = 'owner', now = new Date(), link = null } = {}) {
   const checked = await checkEnrol(db, recipeId, { recordType, recordIds, inputs });
   const records = [];
   for (const r of checked.records) {
@@ -88,7 +88,7 @@ export async function enrolRecords(db, recipeId, { recordType, recordIds, inputs
           `SELECT 1 FROM recipe_runs WHERE recipe_id = $1 AND record_type = $2 AND record_id = $3 AND NOT dry_run AND NOT (status = ANY($4)) LIMIT 1`,
           [checked.recipe.id, checked.record_type, r.id, FINISHED])).rows[0];
         const start = !going && recipe && await recordStart(tx, recipe, { recordType: checked.record_type, recordId: r.id, inputs });
-        return start ? startRun(tx, recipe.id, { inputs: start.inputs, propertyId: start.propertyId, recordType: checked.record_type, recordId: r.id, actor, now }) : null;
+        return start ? startRun(tx, recipe.id, { inputs: start.inputs, propertyId: start.propertyId, recordType: checked.record_type, recordId: r.id, actor, now, link }) : null;
       });
       records.push(run ? { ...r, status: 'started', run_id: run.id } : { ...r, status: 'running' });
     } catch (err) {

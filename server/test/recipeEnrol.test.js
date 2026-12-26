@@ -260,6 +260,21 @@ describe('Steps that update your records', () => {
     expect((await runsOf(a.id)).length + (await runsOf(b.id)).length).toBe(4);
   });
 
+  it('adds a one shot’s record to a recipe, with answers, and never twice', async () => {
+    const next = await createRecipe(db, { name: 'Follow up', attached_record_type: 'contact', inputs: [{ key: 'topic', label: 'Topic', type: 'text', required: true }], steps: [{ id: 'w', type: 'wait.duration', config: { days: 5 } }] });
+    const shot = async (inputs) => {
+      const once = await createRecipe(db, { name: 'Once', is_one_shot: true, attached_record_type: 'contact', attached_record_id: 'con-2', steps: [{ id: 'add', type: 'recipe.start', config: { recipeId: next.id, inputs } }] });
+      const run = await startRun(db, once.id, { now: NOW });
+      await go();
+      return (await getRun(db, run.id)).stepRuns[0];
+    };
+    expect((await shot({})).error).toMatch(/Needs Topic/);
+    expect((await shot({ topic: 'About {{contact.name}}' })).output).toMatchObject({ started: true, recipe: 'Follow up' });
+    expect((await shot({ topic: 'Again' })).output).toMatchObject({ started: false, already: true });
+    const runs = await runsOf(next.id);
+    expect(runs.map((r) => [r.record_type, r.record_id, r.inputs.topic])).toEqual([['contact', 'con-2', 'About Alex Sample']]);
+  });
+
   it('changes nothing in a dry run', async () => {
     const tasks = (await db.query('SELECT count(*)::int AS n FROM tasks')).rows[0].n;
     await one({ type: 'task.add', config: { name: 'Pretend' } }, ['property', 'home-3'], true);

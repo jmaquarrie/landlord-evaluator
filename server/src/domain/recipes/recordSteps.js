@@ -1,5 +1,5 @@
 // The steps that keep your own records up to date: add a task, change a detail, file an email's
-// attachments and start another recipe. None of them reaches anybody outside.
+// attachments and add the record to another recipe. None of them reaches anybody outside.
 import { CHANGEABLE } from '../../../../src/lib/recipeStarts.js';
 import { activityType, activityTypes } from '../../../../src/lib/activityTypes.js';
 import { FULL_ACCESS } from '../access.js';
@@ -7,6 +7,7 @@ import { audit } from '../audit.js';
 import { badRequest } from '../errors.js';
 import { createRecord, updateRecord } from '../records.js';
 import { sendsWithoutAsking } from './askFirst.js';
+import { checkEnrol, enrolRecords } from './enrol.js';
 
 const ACCESS = { ...FULL_ACCESS, actor: 'recipe' };
 const MAX_CHAIN = 3;
@@ -76,21 +77,25 @@ export async function saveFiles(db, { run, cfg, steps }) {
   return { saved: rows.length, files: rows.map((f) => f.filename) };
 }
 
-/** Starts another recipe on the same record. It must ask before it contacts anyone, whatever this one does. */
-export async function startAnother(db, { run, stepRun, cfg, now, start, find }) {
-  if (!cfg.recipeId) throw stop('Choose the recipe to start.');
+/** Adds this run's record to another recipe, unless it is in it already. That recipe must ask before it contacts anyone, whatever this one does. */
+export async function startAnother(db, { run, stepRun, cfg, now, find }) {
+  if (!cfg.recipeId) throw stop('Choose the recipe to add it to.');
+  if (!activityType(run.record_type) || !run.record_id) throw stop('Attach a record, so there is something to add to the other recipe.');
   const next = await find(db, cfg.recipeId).catch(() => null);
-  if (!next) throw stop('The recipe to start is no longer there.');
-  if (next.id === run.recipe_id) throw stop('A recipe can’t start itself.');
-  if (next.is_one_shot || next.is_example || next.agent_key_id || next.enabled === false) throw stop(`“${next.name}” can’t be started. Check it is turned on and saved by you.`);
+  if (!next) throw stop('The recipe to add it to is no longer there.');
+  if (next.id === run.recipe_id) throw stop('A recipe can’t add a record to itself.');
+  if (next.is_one_shot || next.is_example || next.agent_key_id || next.enabled === false) throw stop(`“${next.name}” can’t be used. Check it is turned on and saved by you.`);
   if (sendsWithoutAsking(next)) throw stop(`“${next.name}” contacts someone without asking you first. Add an approval step to it.`);
   const chain = Number(run.context?.chain || 0) + 1;
   if (chain > MAX_CHAIN) throw stop('Too many recipes have started one another. Check they don’t go round in a circle.');
-  if (run.dry_run) return { started: true, recipe: next.name, dryRun: true };
   const prior = (await db.query("SELECT id FROM recipe_runs WHERE context->>'startedBy' = $1", [stepRun.id])).rows[0];
   if (prior) return { started: true, recipe: next.name, runId: prior.id };
-  const made = await start(db, next.id, {
-    propertyId: run.property_id, recordType: run.record_type, recordId: run.record_id, actor: 'recipe', now, link: { chain, startedBy: stepRun.id },
-  });
-  return { started: true, recipe: next.name, runId: made.id };
+  const chosen = { recordType: run.record_type, recordIds: [run.record_id], inputs: cfg.inputs && typeof cfg.inputs === 'object' ? cfg.inputs : {} };
+  const result = run.dry_run ? await checkEnrol(db, next.id, chosen)
+    : await enrolRecords(db, next.id, chosen, { actor: 'recipe', now, link: { chain, startedBy: stepRun.id } });
+  const [record] = result.records;
+  if (record.status === 'running') return { started: false, already: true, recipe: next.name };
+  if (record.status === 'gone') throw stop('The record is no longer there.');
+  if (!['started', 'ready'].includes(record.status)) throw stop(`${record.name} couldn’t be added to “${next.name}”. ${record.reason}`);
+  return { started: true, recipe: next.name, record: record.name, ...(run.dry_run ? { dryRun: true } : { runId: record.run_id }) };
 }

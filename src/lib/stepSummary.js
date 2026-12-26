@@ -237,7 +237,8 @@ export function describeStepRun(sr, { stepType = '', stepName = '', emails = [],
   if (type === 'task.add') return `Added the task “${truncate(out?.name || cfg?.name, 80)}”.`;
   if (type === 'record.update') return `Changed ${out?.field || 'the record'} to “${truncate(out?.value, 80)}”.`;
   if (type === 'file.save') return out?.saved ? `Saved ${out.saved} file${out.saved === 1 ? '' : 's'} to the property: ${truncate(firstList(out.files), 100)}.` : 'There were no new files to save.';
-  if (type === 'recipe.start') return `Started “${truncate(out?.recipe, 80)}”.`;
+  if (type === 'recipe.start' && out?.already) return `Already in “${truncate(out.recipe, 80)}”, so it wasn’t added again.`;
+  if (type === 'recipe.start') return `Added to “${truncate(out?.recipe, 80)}”.`;
 
   const generic = summariseGeneric(out);
   if (generic) return generic;
