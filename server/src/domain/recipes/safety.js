@@ -167,7 +167,7 @@ function normalizeDays(days) {
   return new Set(arr.map((d) => (Number(d) === 0 ? 7 : Number(d))));
 }
 
-function londonLocalToUtcDate(year, month, day, hour, minute) {
+export function londonLocalToUtcDate(year, month, day, hour, minute) {
   let ms = Date.UTC(year, month - 1, day, hour, minute, 0, 0);
   for (let i = 0; i < 3; i += 1) {
     const p = londonParts(new Date(ms));
@@ -354,8 +354,9 @@ export async function checkSafetyGate(
     const maxCallsPerRun = Number(runLimits.maxCallsPerRun ?? globalLimits.defaultMaxCallsPerRun ?? DEFAULT_LIMITS.maxCallsPerRun);
     if (db && run?.id && maxCallsPerRun > 0) {
       const { rows } = await db.query(
-        `SELECT count(*)::int AS cnt FROM call_records WHERE run_id = $1 AND direction = 'outbound'`,
-        [run.id],
+        // Calls made for everyone in a list count towards the one run.
+        `SELECT count(*)::int AS cnt FROM call_records WHERE (run_id = $1 OR run_id IN (SELECT id FROM recipe_runs WHERE parent_run_id = $1)) AND direction = 'outbound'`,
+        [run.parent_run_id || run.id],
       );
       if ((rows[0]?.cnt || 0) >= maxCallsPerRun) {
         return block('max_calls_per_run', `Run call limit reached (${maxCallsPerRun}).`);

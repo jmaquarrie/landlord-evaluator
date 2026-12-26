@@ -29,6 +29,17 @@ Automations › Tables holds named tables with your own columns: words, numbers,
 - **Add to a table** does the same with any text, such as an answer from Ask AI. Columns you fill in yourself aren't sent to AI.
 - Recipes add and change rows. Only a signed-in owner can delete them. Dry runs save nothing.
 
+## One recipe for many people
+
+1. Add a question that asks for **Several people**, or a **Find people online** step.
+2. Add **For each person** and choose the list. Steps added straight after it are done for each person, at their own pace.
+3. Add **Wait for everyone** to bring them back together, when they have all replied or time runs out.
+4. Add **Ask me to choose** to pick one. Later steps can write to the one you picked.
+
+- An email's approval lists everyone and every finished message, and you can leave people out. **Send, and don't ask again** covers later runs until the wording, sender or list changes. Withdraw it on the recipe's page. People found online are shown to you in every run.
+- **Do once, after the list**, in a step's Actions, takes the last step out of the list.
+- **Find people online** needs a research agent with web search or a browser in Settings. Anyone without a web page behind them, closing down, or marked do not call is left out.
+
 ## Incoming feed
 
 Install **Off-market opportunity finder** or choose **Another app sends something** under When it starts. Review and enable the copy. From a trusted server-side connector use HTTPS, the existing automation bearer token and the X-Actor header described in [Automations](AUTOMATIONS.md). Keep this credential private. It grants broader access than a single recipe.

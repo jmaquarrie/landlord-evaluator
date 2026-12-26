@@ -28,6 +28,14 @@ export const STEP_TYPES = [
     defaultConfig: { trade: '', count: 3 },
   },
   {
+    type: 'research.web',
+    group: 'find',
+    label: 'Find people online',
+    description: 'Such as five electricians near you, by rating and distance.',
+    icon: stepSvg(<><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18" /></>),
+    defaultConfig: { what: '', near: '', withinMiles: 15, count: 5, saveAsContacts: true },
+  },
+  {
     type: 'email.send',
     group: 'contact',
     label: 'Send an email',
@@ -84,6 +92,22 @@ export const STEP_TYPES = [
     defaultConfig: { kind: 'email.reply', timeout: '2d' },
   },
   {
+    type: 'for_each',
+    group: 'wait',
+    label: 'For each person',
+    description: 'Do the same steps for everyone in a list, each at their own pace.',
+    icon: stepSvg(<><circle cx="6" cy="6" r="2" /><circle cx="6" cy="12" r="2" /><circle cx="6" cy="18" r="2" /><path d="M11 6h9M11 12h9M11 18h9" /></>),
+    defaultConfig: { items: '', as: '', start: '', waitForAll: true },
+  },
+  {
+    type: 'wait.all',
+    group: 'wait',
+    label: 'Wait for everyone',
+    description: 'Carry on when everyone in a list has replied, or time runs out.',
+    icon: stepSvg(<><circle cx="9" cy="8" r="3" /><path d="M3 20c0-4 2.5-6 6-6 1.5 0 2.8.4 3.8 1.1" /><circle cx="17" cy="16" r="4.5" /><path d="M17 14v2l1.5 1" /></>),
+    defaultConfig: { for: '', until: 'replied', timeoutDays: 5 },
+  },
+  {
     type: 'if',
     group: 'wait',
     label: 'If this, then that',
@@ -106,6 +130,14 @@ export const STEP_TYPES = [
     description: 'Stop until you say yes or no.',
     icon: stepSvg(<><path d="M12 2.5 4.5 5.5v4.5c0 4.1 3 7.7 7.5 9 4.5-1.3 7.5-4.9 7.5-9V5.5L12 2.5Z" /><path d="m9 12 2 2 4-4" /></>),
     defaultConfig: { title: 'Is this OK to go ahead?', summary: '', expiresInHours: 48, options: [] },
+  },
+  {
+    type: 'ask.choice',
+    group: 'me',
+    label: 'Ask me to choose',
+    description: 'Pick one from a list, or type an answer. It waits until you do.',
+    icon: stepSvg(<><path d="M9 6h11M9 12h11M9 18h11" /><path d="m3 6 1 1 2-2M3 12l1 1 2-2" /><circle cx="4.5" cy="18" r="1" /></>),
+    defaultConfig: { title: '', summary: '', options: '', optionLabel: '', remindEveryDays: 7 },
   },
   {
     type: 'calendar.add',
@@ -138,6 +170,14 @@ export const STEP_TYPES = [
     description: 'AI reads something and fills in a row.',
     icon: stepSvg(<><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M3 9.5h18M3 15h18M9 9.5V20" /></>),
     defaultConfig: { tableId: '', text: '', values: {} },
+  },
+  {
+    type: 'table.write',
+    group: 'records',
+    label: 'Fill in a table',
+    description: 'Write a row yourself, and update it as you learn more.',
+    icon: stepSvg(<><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M3 9.5h18M9 9.5V20M12.5 16h5" /></>),
+    defaultConfig: { table: '', key: '', row: {}, columns: [] },
   },
   {
     type: 'record.update',
@@ -201,7 +241,7 @@ export function stepTheme(type) {
       tagTone: 'info',
     };
   }
-  if (t.startsWith('wait') || t === 'branch' || t === 'if') {
+  if (t.startsWith('wait') || ['branch', 'if', 'for_each'].includes(t)) {
     return {
       iconBox: 'bg-amber-50 text-amber-700 ring-1 ring-inset ring-amber-500/20',
       badge: 'bg-amber-50 text-amber-700 ring-1 ring-inset ring-amber-500/20',
@@ -222,7 +262,7 @@ export function stepTheme(type) {
       tagTone: 'purple',
     };
   }
-  if (t === 'approval.ask') {
+  if (t === 'approval.ask' || t === 'ask.choice') {
     return {
       iconBox: 'bg-rose-50 text-rose-700 ring-1 ring-inset ring-rose-500/20',
       badge: 'bg-rose-50 text-rose-700 ring-1 ring-inset ring-rose-500/20',

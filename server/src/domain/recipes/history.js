@@ -91,8 +91,8 @@ export async function getRecipeHistory(db, recipeId, {
     const dryClause = includeDryRun ? '' : 'AND NOT r.dry_run';
     const [runAgg, stepAgg, auditAgg] = await Promise.all([
       db.query(
-        `SELECT COUNT(*)::int AS runs,
-                COUNT(*) FILTER (WHERE r.status IN ('cancelled', 'expired'))::int AS warnings,
+        `SELECT COUNT(*) FILTER (WHERE r.parent_run_id IS NULL)::int AS runs,
+                COUNT(*) FILTER (WHERE r.parent_run_id IS NULL AND r.status IN ('cancelled', 'expired'))::int AS warnings,
                 COUNT(DISTINCT COALESCE(r.record_type || ':' || r.record_id, r.property_id, r.id))::int AS records
          FROM recipe_runs r WHERE r.recipe_id = $1 ${dryClause}`,
         [recipe.id],

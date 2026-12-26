@@ -5,6 +5,8 @@ Tick items in the same PR that delivers them. Full reasoning: `docs/DESIGN.md`.
 
 - [x] Plain-language recipe and one-shot builder. When, who and what happens next are picked from menus, details show as named labels instead of `{{code}}`, and rare settings sit under More options (decision 171).
 - [x] Data tables (Automations › Tables, migration 087): your own columns, a row for each reply as it arrives or from an Add to a table step, and the table as a detail in an email. AI fills in the columns (`server/src/domain/dataTables.js`). See [Tables](RECIPE-MARKETPLACE.md#tables).
+- [x] One recipe for many people (migration 088): For each person, Wait for everyone, Ask me to choose, Fill in a table and Find people online. An email is approved once for everyone and for later runs, a recipe can go back to an earlier step, calendar entries can remind you, and the limit is 60 steps. See [One recipe for many people](RECIPE-MARKETPLACE.md#one-recipe-for-many-people).
+- [ ] Try Find people online with the owner's research agent, and a reminder in a real Google Calendar.
 - [ ] Try a table with real replies and the owner's AI model.
 - [x] [Recipe Marketplace](RECIPE-MARKETPLACE.md) with inactive examples, personal copies, local report and data steps and authenticated incoming events. Migration 085 keeps the original examples off.
 - [x] Update a directly linked record from the existing multi-field recipe step. Resolve the link at execution and honour dry runs.

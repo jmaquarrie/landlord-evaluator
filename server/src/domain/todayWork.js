@@ -42,7 +42,7 @@ const RUN_OPEN = ['running', 'waiting', 'awaiting_approval', 'paused'];
  */
 export async function recentRuns(db, { ids, propertyId }, limit = 5) {
   const params = [limit];
-  const where = ['NOT rr.dry_run'];
+  const where = ['NOT rr.dry_run', 'rr.parent_run_id IS NULL'];
   if (ids) where.push(`(rr.property_id IS NULL OR p.entity_id = ANY($${params.push(ids)}))`);
   if (propertyId) where.push(`rr.property_id = $${params.push(propertyId)}`);
   const runs = (await db.query(

@@ -131,7 +131,7 @@ export async function needsAttention(db, key, { entity_id, limit = 25 } = {}) {
 
 // ---- Recipe runs and their logs ----
 const RUN_COLUMNS = `r.id, rec.name AS recipe, r.status, r.dry_run, r.one_shot, r.started_at, r.finished_at, r.property_id, r.record_type, r.record_id,
-  (r.status = 'awaiting_approval' OR r.ai_review->>'important' = 'true') AS needs_you, r.ai_review->>'summary' AS review,
+  (r.status = 'awaiting_approval' OR EXISTS (SELECT 1 FROM recipe_runs b WHERE b.parent_run_id = r.id AND b.status = 'awaiting_approval') OR r.ai_review->>'important' = 'true') AS needs_you, r.ai_review->>'summary' AS review,
   (SELECT s.error FROM recipe_step_runs s WHERE s.run_id = r.id AND s.status = 'failed' ORDER BY s.updated_at DESC LIMIT 1) AS error`;
 const shapeRun = (key, r) => drop({
   id: r.id, recipe: clean(key, r.recipe, 200), status: r.status, test_run: r.dry_run || null, one_shot: r.one_shot || null, started_at: r.started_at, finished_at: r.finished_at,
@@ -155,7 +155,7 @@ export async function listRecipeRuns(db, key, { recipe, status, property_id, fro
   const n = Math.min(Math.max(Math.trunc(limit), 1), MAX_ROWS);
   const start = Math.max(0, Math.trunc(offset));
   const rows = await runList(db, key, await scopeOf(db, key), (add) => {
-    const where = [];
+    const where = ['r.parent_run_id IS NULL'];
     const day = "(r.started_at AT TIME ZONE 'Europe/London')::date";
     if (recipe?.trim()) where.push(`strpos(lower(rec.name), lower(${add(recipe.trim())})) > 0`);
     if (status) where.push(`r.status = ${add(status)}`);
@@ -198,8 +198,11 @@ export async function getRecipeRun(db, key, { id }) {
   const steps = (await db.query(`SELECT id, step_id, item_index, status, attempt, started_at, finished_at, wake_at, defer_reason, error, output
     FROM recipe_step_runs WHERE run_id = $1 ORDER BY created_at, item_index NULLS FIRST LIMIT 201`, [id])).rows;
   const log = (await db.query('SELECT at, actor, type, detail FROM recipe_audit_events WHERE run_id = $1 ORDER BY at DESC, id LIMIT 201', [id])).rows;
+  const branches = (await db.query('SELECT id, item_label, status, current_step_id FROM recipe_runs WHERE parent_run_id = $1 ORDER BY started_at, id LIMIT 60', [id])).rows;
   return {
     run: shapeRun(key, row),
+    // Each person in a list has a run of their own. Look one up with its id.
+    ...(branches.length ? { for_each: branches.map((b) => drop({ id: b.id, name: clean(key, b.item_label, 200), status: b.status, step: b.current_step_id })) } : {}),
     steps: steps.slice(0, 200).map((s) => drop({
       step_run_id: s.id, step: s.step_id, name: clean(key, named.get(s.step_id)?.name, 200), type: named.get(s.step_id)?.type, item: s.item_index, status: s.status, attempt: s.attempt > 1 ? s.attempt : null,
       started_at: s.started_at, finished_at: s.finished_at, next_try_at: ['pending', 'waiting'].includes(s.status) ? s.wake_at : null, held_because: s.defer_reason, error: clean(key, s.error), result: result(key, s.output),

@@ -91,9 +91,35 @@ function LinesField({ field, value, onChange }) {
   );
 }
 
+/** Everyone an email goes to, each with their finished message to read. */
+function PeopleField({ field, value, onChange }) {
+  return (
+    <fieldset>
+      <legend className="mb-1.5 text-sm font-semibold text-ink">{field.label}</legend>
+      <ul className="space-y-1.5">
+        {field.options.map((p) => (
+          <li key={p.value} className="rounded-lg border border-line px-2.5 py-2 text-sm">
+            <label className="flex items-start gap-2">
+              <input type="checkbox" className="mt-1 accent-brand" checked={value.includes(p.value)} disabled={field.options.length === 1}
+                onChange={(e) => onChange(e.target.checked ? [...value, p.value] : value.filter((k) => k !== p.value))} />
+              <span className="min-w-0"><span className="block font-medium text-ink">{p.label}</span>{p.to !== p.label && <span className="block break-all text-xs text-muted">{p.to || 'No email address'}</span>}</span>
+            </label>
+            <details className="mt-1 pl-6" open={field.options.length === 1}>
+              <summary className="text-xs">Read the message</summary>
+              <p className="mt-1 font-medium text-ink">{p.subject}</p>
+              <p className="mt-1 whitespace-pre-wrap text-ink">{p.body}</p>
+            </details>
+          </li>
+        ))}
+      </ul>
+    </fieldset>
+  );
+}
+
 function FormField({ field: f, value, onChange }) {
   const label = f.required ? f.label : `${f.label} (optional)`;
   if (f.type === 'lines') return <div className="sm:col-span-2"><LinesField field={f} value={value} onChange={onChange} /></div>;
+  if (f.type === 'people') return <div className="sm:col-span-2"><PeopleField field={f} value={value} onChange={onChange} /></div>;
   if (f.type === 'long') return <TextArea className="sm:col-span-2" label={label} hint={f.help} rows={f.key === 'body' ? 10 : 4} value={value} onChange={onChange} />;
   if (f.type === 'select') {
     const owner = f.options.find((o) => o.value === value)?.owner;
@@ -132,6 +158,8 @@ export default function DecisionModal({ id, onClose, onDone }) {
     suggest();
   }, [form?.suggest]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // A question has nothing chosen to begin with, so the first in the list isn't picked by accident.
+  const undecided = Boolean(form?.unpicked) && picked === null;
   const outcome = form && (form.outcomes.find((o) => o.value === (picked ?? form.outcome)) || form.outcomes[0]);
   const values = outcome ? { ...startValues(outcome), ...answers[outcome.value] } : {};
   const set = (key, v) => setAnswers((all) => ({ ...all, [outcome.value]: { ...all[outcome.value], [key]: v } }));
@@ -156,8 +184,8 @@ export default function DecisionModal({ id, onClose, onDone }) {
   return (
     <Modal open wide title={form?.title || 'Decision'} onClose={() => { if (!busy || busy === 'suggest') onClose(); }}
       footer={form && <>
-        <Button disabled={!!busy && busy !== 'suggest'} onClick={() => decide('reject')}>{busy === 'reject' ? 'Rejecting…' : 'Reject'}</Button>
-        <Button variant="primary" disabled={!!busy || !!form.blocked} onClick={() => decide('approve')}>{busy === 'approve' ? 'Working…' : outcome.button}</Button>
+        <Button disabled={!!busy && busy !== 'suggest'} onClick={() => decide('reject')}>{busy === 'reject' ? 'Rejecting…' : form.unpicked ? 'None of these' : 'Reject'}</Button>
+        <Button variant="primary" disabled={!!busy || !!form.blocked || undecided} onClick={() => decide('approve')}>{busy === 'approve' ? 'Working…' : outcome.button}</Button>
       </>}>
       {load.loading ? <Loading /> : !form ? <ErrorNotice error={load.error} onRetry={load.reload} /> : (
         <div className="space-y-4 break-words">
@@ -184,9 +212,9 @@ export default function DecisionModal({ id, onClose, onDone }) {
               {form.facts.map((f, i) => <div key={i} className="sm:contents"><dt className="text-muted">{f.label}</dt><dd className="whitespace-pre-wrap text-ink">{f.value}</dd></div>)}
             </dl>
           )}
-          {!form.facts.length && form.summary && !outcome.fields.some((f) => f.type === 'long') && form.summary !== form.reason && <p className="whitespace-pre-wrap text-sm text-ink">{form.action === 'send_email' ? emailText(form.summary) : form.summary}</p>}
-          <ChooseOutcome form={form} value={outcome.value} onChange={setPicked} disabled={!!busy && busy !== 'suggest'} />
-          {!!outcome.fields.length && (
+          {!form.facts.length && form.summary && !outcome.fields.some((f) => ['long', 'people'].includes(f.type) && !form.choice) && form.summary !== form.reason && <p className="whitespace-pre-wrap text-sm text-ink">{form.action === 'send_email' ? emailText(form.summary) : form.summary}</p>}
+          <ChooseOutcome form={form} value={undecided ? null : outcome.value} onChange={setPicked} disabled={!!busy && busy !== 'suggest'} />
+          {!!outcome.fields.length && !undecided && (
             <div className="grid gap-3 sm:grid-cols-2" key={outcome.value}>
               {outcome.fields.filter((f) => !(f.unless && values[f.unless])).map((f) => (f.type === 'bank'
                 ? <div key={f.key} className="sm:col-span-2"><PaymentField field={f} values={{ ...values, property }} onChange={(v) => set(f.key, v)} /></div>

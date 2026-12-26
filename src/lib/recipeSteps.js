@@ -35,6 +35,18 @@ export function summariseStep(step, steps = [], { inputs = [], recordType = null
   switch (canonicalType(step.type)) {
     case 'research.find':
       return `Finds up to ${cfg.count || 3} of your contacts${say(cfg.trade || cfg.query) ? ` who match ${quote(cfg.trade || cfg.query)}` : ''}`;
+    case 'research.web':
+      return say(cfg.what) ? `Looks online for ${quote(cfg.what)}${say(cfg.near) ? ` near ${say(cfg.near)}` : ''}, best ${cfg.count || 5}` : 'Say what to look for';
+    case 'for_each':
+      return cfg.table ? `Everyone in the table “${cfg.table}”` : say(cfg.items) ? `Everyone in ${quote(cfg.items)}` : 'Choose the list';
+    case 'wait.all': {
+      const each = (steps || []).find((s) => s.id === cfg.for);
+      return each ? `Up to ${lengthText(deadline(cfg)) || 'no time at all'} for everyone in “${stepName(each)}” to ${cfg.until === 'replied' ? 'reply' : 'finish'}` : 'Choose who to wait for';
+    }
+    case 'ask.choice':
+      return `Asks you ${quote(cfg.title || stepName(step))} and waits until you ${cfg.options?.length ? 'choose' : 'answer'}`;
+    case 'table.write':
+      return cfg.table ? `Writes ${Object.keys(cfg.row || {}).slice(0, 4).join(', ') || 'nothing yet'} in “${cfg.table}”` : 'Name the table';
     case 'email.send':
     case 'sms.send':
       return `To ${who()}${quote(cfg.subject || cfg.body) ? ` · ${quote(cfg.subject || cfg.body)}` : ' · nothing written yet'}`;

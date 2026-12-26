@@ -7,7 +7,7 @@ export const END = '__end__';
 const objectOf = (step) => (step?.next && typeof step.next === 'object' ? step.next : null);
 
 /** Does running out of time carry on when nothing was chosen? As resolveNextStepId in engine.js. */
-export const timeoutCarriesOn = (step) => Boolean(step?.config?.saveTo);
+export const timeoutCarriesOn = (step) => Boolean(step?.config?.saveTo) || ['for_each', 'wait.all'].includes(step?.type);
 
 /** Where a step goes: a step id, '' to carry on in order, or '__end__' to stop. */
 export function routeOf(step, outcome) {
@@ -26,7 +26,7 @@ export function routeOf(step, outcome) {
 /** The step with one or more outcomes changed. The other outcomes stay as they are. */
 export function withRoute(step, outcomes, target) {
   // A plain step keeps its one way out as a plain step id.
-  if (outcomes === 'onSuccess' && !objectOf(step) && !['wait.event', 'approval.ask'].includes(canonicalType(step.type))) return { ...step, next: target || undefined };
+  if (outcomes === 'onSuccess' && !objectOf(step) && !['wait.event', 'approval.ask', 'ask.choice', 'wait.all'].includes(canonicalType(step.type))) return { ...step, next: target || undefined };
   const current = objectOf(step) || (typeof step.next === 'string' && step.next ? { onSuccess: step.next } : step.next === null ? { onSuccess: null } : {});
   const next = { ...current };
   for (const outcome of [outcomes].flat()) {
@@ -78,6 +78,8 @@ export function routesForCard(step, steps, { check = (r) => r.condition || r.whe
     const otherwise = cfg.else || cfg.defaultNext || (cfg.else === undefined && cfg.defaultNext === undefined && typeof step.next === 'string' ? step.next : '');
     return [...rules, row('If not', 'look', '', otherwise, blank)];
   }
+  if (type === 'for_each') return [row('Each', 'good', 'For each one', cfg.start, 'choose a first step'), row('Then', 'look', cfg.waitForAll === false ? 'Meanwhile' : 'When they have all finished', routeOf(step, 'onSuccess'), 'carry on')];
+  if (type === 'ask.choice') return [row('Yes', 'good', cfg.options?.length ? 'You choose' : 'You answer', routeOf(step, 'onSuccess'), 'carry on'), row('No', 'look', 'None of these', routeOf(step, 'onFailure'), 'stop')];
   if (type === 'approval.ask') return [row('Yes', 'good', 'You say yes', routeOf(step, 'onSuccess'), 'carry on'), row('No', 'look', 'You say no', routeOf(step, 'onFailure'), 'stop')];
   return [];
 }

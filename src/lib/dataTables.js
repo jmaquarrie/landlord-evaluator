@@ -117,4 +117,12 @@ export function tableCsv(columns, rows) {
 export const tablesIn = (value) => [...new Set([...JSON.stringify(value ?? '').matchAll(/\{\{\s*tables\.([\w-]+)\.(?:run|all)\s*\}\}/g)].map((m) => m[1]))];
 
 /** What stops a table step from working, or null. Used by the builder and the server. */
-export const tableProblem = (type, cfg = {}) => (type === 'table.add' && !cfg.tableId ? 'Choose which table to add to.' : null);
+export const tableProblem = (type, cfg = {}) => {
+  if (type === 'table.add' && !cfg.tableId) return 'Choose which table to add to.';
+  if (type !== 'table.write') return null;
+  if (!String(cfg.table || '').trim()) return 'Give the table a name.';
+  const row = cfg.row && typeof cfg.row === 'object' && !Array.isArray(cfg.row) ? Object.keys(cfg.row).filter((k) => k.trim()) : [];
+  if (!row.length) return 'Say what to write in the row.';
+  if (row.length > MAX_COLUMNS) return `A table can have up to ${MAX_COLUMNS} columns.`;
+  return cfg.key && !row.some((k) => k.trim().toLowerCase() === String(cfg.key).trim().toLowerCase()) ? `“${cfg.key}” has to be one of the columns this step writes.` : null;
+};

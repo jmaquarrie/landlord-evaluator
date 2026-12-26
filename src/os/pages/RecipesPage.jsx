@@ -10,6 +10,8 @@ import { isSequence, sequenceFields, sequenceProblem } from '../../lib/sequence.
 import { describeStepRun } from '../../lib/stepSummary.js';
 import { withRecordTags } from '../../lib/recipeTags.js';
 import { isCommitStep, stepTargetIds, validateRecipeLocally } from '../../lib/recipeCheck.js';
+import DecisionModal from '../components/DecisionModal.jsx';
+import { afterList, placeStep } from '../../lib/recipeLists.js';
 import { firstChoice, sendsTo, withPerson } from '../../lib/recipePeople.js';
 import { routesForCard } from '../../lib/recipeRoutes.js';
 import { summariseTrigger } from '../../lib/recipeStartText.js';
@@ -1078,6 +1080,29 @@ function RecipeSummary({ recipe, dirty }) {
   );
 }
 
+/** Emails you approved once. Each can be withdrawn, and then it asks again. */
+function EmailApprovals({ recipe }) {
+  const load = useLoad(() => api.get(`/api/recipes/${encodeURIComponent(recipe.id)}/email-approvals`).catch(() => []), `email-approvals:${recipe.id}:${recipe.version}`);
+  const [error, setError] = useState(null);
+  const given = (load.data || []).filter((e) => e.approved);
+  if (!given.length) return null;
+  return (
+    <div className="space-y-1.5 border-t border-line pt-3 text-sm">
+      <Heading size="label">Emails you have approved</Heading>
+      <p className="text-xs text-muted">These go out in later runs without asking, until you change their wording.</p>
+      <ul className="space-y-1">
+        {given.map((e) => (
+          <li key={e.step_id} className="flex justify-between gap-3">
+            <span className="min-w-0 break-words">{e.name}</span>
+            <TextButton onClick={async () => { setError(null); try { await api.del(`/api/recipes/${encodeURIComponent(recipe.id)}/email-approvals/${encodeURIComponent(e.step_id)}`); load.reload(); } catch (err) { setError(err); } }}>Ask me again</TextButton>
+          </li>
+        ))}
+      </ul>
+      <ErrorNotice error={error} />
+    </div>
+  );
+}
+
 function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
   const isNew = !recipeId || recipeId === 'new';
   const [focus,setFocus]=useState(null);
@@ -1245,15 +1270,11 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
     for (let again = 2; names.has(newStep.name); again += 1) newStep.name = `${stepDef.label} ${again}`;
     newStep.label = newStep.name;
     const earlier = (recipe.steps || []).slice(0, idx);
-    if (sendsTo(newStep)) newStep.config = withPerson(newStep, firstChoice(newStep, earlier, recipe.inputs || [], forType)).config;
+    if (sendsTo(newStep)) newStep.config = withPerson(newStep, firstChoice(newStep, earlier, recipe.inputs || [], forType, placeStep(recipe.steps || [], idx, newStep))).config;
     // After a message to several people, wait for their replies and nobody else's.
     const sent = earlier.filter((s) => canonicalType(s.type) === 'email.send').at(-1);
     if (newStep.type === 'wait.event' && sent?.config?.forEach) newStep.config.matchThreadsFrom = sent.id;
-    updateRecipe((prev) => {
-      const steps = [...(prev.steps || [])];
-      steps.splice(idx, 0, newStep);
-      return { ...prev, steps };
-    });
+    updateRecipe((prev) => ({ ...prev, steps: placeStep(prev.steps || [], idx, newStep) }));
     setPickerIndex(null);
     setEditingStepIdx(idx);
   };
@@ -1634,6 +1655,7 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
               ].map(([k, v]) => <div key={k} className="flex justify-between gap-3"><dt className="text-muted">{k}</dt><dd className="text-right">{v}</dd></div>)}
             </dl>
           </div>
+          {recipe.id && <EmailApprovals recipe={recipe} />}
         </div>
       </div>
       </>
@@ -1658,6 +1680,7 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
             setEditingStepIdx(nextIdx);
           }}
           onDuplicate={() => duplicateStep(editingStepIdx)}
+          onAfterList={afterList(steps, steps[editingStepIdx].id) ? () => { const { id } = steps[editingStepIdx]; updateRecipe((r) => ({ ...r, steps: afterList(r.steps, id) || r.steps })); setEditingStepIdx(null); } : null}
           onDelete={() => {
             const idx = editingStepIdx;
             setEditingStepIdx(null);
@@ -1756,6 +1779,7 @@ function RunTimelineView({ runId }) {
   const [callDetail, setCallDetail] = useState(null);
   const [pickedChoice, setPickedChoice] = useState({});
   const [duplicating, setDuplicating] = useState(false);
+  const [deciding, setDeciding] = useState(null);
   const [summary, setSummary] = useState(null);
   const [summaryLoading, setSummaryLoading] = useState(false);
   const runStatus = load.data?.run?.status;
@@ -1867,6 +1891,7 @@ function RunTimelineView({ runId }) {
     calendarEvents = [],
     auditEvents = [],
     propertyLog = [],
+    branches = [],
   } = load.data;
 
   const waitingStep = stepRuns.find((sr) => (sr.status === 'waiting' || sr.status === 'pending') && sr.wake_at);
@@ -1878,7 +1903,7 @@ function RunTimelineView({ runId }) {
   return (
     <div className="space-y-3 sm:space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <BackLink href="#/recipes/runs">All runs</BackLink>
+        {run?.parent_run_id ? <BackLink href={`#/recipes/runs/${run.parent_run_id}`}>Everyone in this run</BackLink> : <BackLink href="#/recipes/runs">All runs</BackLink>}
         <IconButton boxed icon="refresh" busy={busy} disabled={busy} label={isFinished ? 'Refresh' : 'Check now'} onClick={() => (isFinished ? load.reload() : act(() => api.post(`/api/runs/${runId}/tick`, {})))} />
       </div>
 
@@ -1888,7 +1913,7 @@ function RunTimelineView({ runId }) {
         <div className="flex flex-col gap-2.5 sm:flex-row sm:items-start sm:justify-between">
           <div className="min-w-0 space-y-1">
             <div className="flex flex-wrap items-center gap-1.5">
-              <Heading as="h2" size="title">{recipe?.name || run?.recipe_id}</Heading>
+              <Heading as="h2" size="title">{[recipe?.name || run?.recipe_id, run?.item_label].filter(Boolean).join(' · ')}</Heading>
               <Tag tone={RUN_STATUS_TONES[run?.status] || 'neutral'}>{run?.status}</Tag>
               <Tag>v{run?.recipe_version}</Tag>
               {run?.dry_run && <Tag tone="warning">Dry run{run.mock_scenario ? ` · ${run.mock_scenario}` : ''}</Tag>}
@@ -1990,7 +2015,9 @@ function RunTimelineView({ runId }) {
         <Card title="Approvals" info="Action required before the recipe proceeds">
           <div className="space-y-2">
             {approvals.map((a) => {
-              const options = a.payload?.options || a.payload?.choices || [];
+              // These have more to look at than a button, so they open the same window as on Today.
+              const opens = a.payload?.mustChoose || a.payload?.action === 'approve_emails';
+              const options = opens ? [] : a.payload?.options || a.payload?.choices || [];
               const pending = a.status === 'pending';
               return (
                 <div key={a.id} className="space-y-2 rounded-lg border border-amber-200 bg-amber-50/70 p-2.5 sm:p-3">
@@ -1998,7 +2025,7 @@ function RunTimelineView({ runId }) {
                     <div className="text-sm font-semibold text-ink">{a.title}</div>
                     <Tag tone={a.status === 'pending' ? 'warning' : a.status === 'rejected' ? 'danger' : 'success'}>{a.status}</Tag>
                   </div>
-                  {a.summary && <p className="text-xs leading-snug text-ink/90 sm:text-sm"><LinkedText>{a.summary}</LinkedText></p>}
+                  {a.summary && <p className="whitespace-pre-line text-xs leading-snug text-ink/90 sm:text-sm"><LinkedText>{a.summary}</LinkedText></p>}
                   {pending && Array.isArray(options) && options.length > 0 && (
                     <div className="flex flex-wrap gap-1.5">
                       {options.map((opt, idx) => {
@@ -2016,7 +2043,8 @@ function RunTimelineView({ runId }) {
                       })}
                     </div>
                   )}
-                  {pending && (
+                  {pending && opens && <Button size="sm" variant="primary" disabled={busy} onClick={() => setDeciding(a.id)}>{a.payload.mustChoose ? 'Answer' : 'Check and send'}</Button>}
+                  {pending && !opens && (
                     <div className="flex flex-wrap gap-1.5 pt-0.5">
                       <Button size="sm" variant="primary" disabled={busy} onClick={() => decideApproval(a, 'approve')}>
                         {pickedChoice[a.id] ? `Approve (${pickedChoice[a.id]})` : 'Approve'}
@@ -2030,6 +2058,22 @@ function RunTimelineView({ runId }) {
               );
             })}
           </div>
+        </Card>
+      )}
+
+      {branches.length > 0 && (
+        <Card title="For each person" subtitle={`${branches.filter((b) => RUN_FINISHED.includes(b.status)).length} of ${branches.length} finished`}>
+          <ul className="divide-y divide-line text-sm">
+            {branches.map((b) => (
+              <li key={b.id} className="flex flex-wrap items-center justify-between gap-2 py-2 first:pt-0 last:pb-0">
+                <span className="min-w-0">
+                  <a className="font-medium text-brand hover:underline" href={`#/recipes/runs/${b.id}`}>{b.item_label}</a>
+                  <span className="block text-xs text-muted">{b.status === 'failed' && b.error ? b.error : b.current_step_id && !RUN_FINISHED.includes(b.status) ? `At “${stepName(b.current_step_id)}”` : 'Nothing left to do'}</span>
+                </span>
+                <Tag tone={RUN_STATUS_TONES[b.status] || 'neutral'}>{b.status.replaceAll('_', ' ')}</Tag>
+              </li>
+            ))}
+          </ul>
         </Card>
       )}
 
@@ -2083,13 +2127,14 @@ function RunTimelineView({ runId }) {
                       <code className="rounded-md bg-paper px-1.5 py-0.5 text-2xs text-muted">{sr.step_id}</code>
                       <Tag tone={STEP_STATUS_TONES[sr.status] || 'neutral'}>{sr.status}</Tag>
                       <Tag>Attempt #{sr.attempt || 1}</Tag>
+                      {sr.pass > 1 && <Tag tone="info">Time {sr.pass}</Tag>}
                       {sr.item_index !== null && sr.item_index !== undefined && (
                         <Tag tone="accent">Item #{sr.item_index + 1}</Tag>
                       )}
                     </div>
                     <span className="flex flex-wrap items-center gap-2 text-2xs tabular-nums text-muted">
                       {sr.finished_at ? formatLondonTime(sr.finished_at) : sr.started_at ? formatLondonTime(sr.started_at) : sr.wake_at ? `Wakes ${formatLondonTime(sr.wake_at)}` : ''}
-                      {!isFinished && ['pending', 'running', 'waiting'].includes(sr.status) && def?.type !== 'approval.ask' && (
+                      {!isFinished && ['pending', 'running', 'waiting'].includes(sr.status) && !['approval.ask', 'ask.choice'].includes(def?.type) && (
                         <Button size="sm" disabled={busy} onClick={() => act(() => api.post(`/api/runs/${runId}/skip-step`, { stepRunId: sr.id }))}>Skip step</Button>
                       )}
                     </span>
@@ -2309,6 +2354,7 @@ function RunTimelineView({ runId }) {
       </Card>
 
       {duplicating && <DuplicateRecipe recipeId={run.recipe_id} run={run} onClose={() => setDuplicating(false)} />}
+      {deciding && <DecisionModal id={deciding} onClose={() => setDeciding(null)} onDone={() => load.reload()} />}
       {callDetail && (
         <Modal open wide title="Call record" onClose={() => setCallDetail(null)} footer={<Button onClick={() => setCallDetail(null)}>Close</Button>}>
           <pre className="max-h-96 overflow-auto rounded-lg bg-paper p-3 font-mono text-xs">{JSON.stringify(callDetail, null, 2)}</pre>

@@ -35,10 +35,10 @@ export async function withRuns(db, approvals) {
   const ids = [...new Set(approvals.map(runIdOf).filter(Boolean))];
   if (!ids.length) return approvals;
   const { rows } = await db.query(
-    `SELECT r.id, r.status, r.dry_run, r.record_type, r.record_id, r.property_id, r.inputs, rec.name
+    `SELECT r.id, r.status, r.dry_run, r.record_type, r.record_id, r.property_id, r.inputs, rec.name, r.item_label
        FROM recipe_runs r LEFT JOIN recipes rec ON rec.id = r.recipe_id WHERE r.id = ANY($1)`, [ids]);
   const runs = new Map(await Promise.all(rows.map(async (r) => [r.id, {
-    id: r.id, name: r.name || 'Deleted recipe', status: r.status, test: r.dry_run, href: page('recipes/runs', r.id),
+    id: r.id, name: [r.name || 'Deleted recipe', r.item_label].filter(Boolean).join(' · '), status: r.status, test: r.dry_run, href: page('recipes/runs', r.id),
     // A run started for a property may name only the property.
     record: await attachedRecord(db, r.record_type || r.inputs?.recordType, r.record_id || r.inputs?.recordId)
       || await attachedRecord(db, 'property', r.property_id),

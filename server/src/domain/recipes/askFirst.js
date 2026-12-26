@@ -15,6 +15,7 @@ function rewire(steps, from, to) {
     else if (s.next && typeof s.next === 'object') for (const k of ROUTES) if (s.next[k] === from) s.next[k] = to;
     const cfg = s.config || {};
     for (const rule of cfg.rules || []) for (const k of ['goto', 'next', 'target']) if (rule?.[k] === from) rule[k] = to;
+    if (cfg.start === from && s.type === 'for_each') cfg.start = to;
     for (const k of ['else', 'defaultNext']) if (cfg[k] === from) cfg[k] = to;
   }
 }
@@ -47,10 +48,13 @@ export function askFirst(recipe) {
       ask = { id, type: 'approval.ask', next: {} };
       out.steps.splice(at, 0, ask);
     }
-    const no = (k) => (ask.next && typeof ask.next === 'object' && ask.next[k] && ask.next[k] !== step.id ? ask.next[k] : null);
+    // Saying no goes where the message step goes when it can't be sent, unless the approval says otherwise.
+    const from = (s, k) => (s.next && typeof s.next === 'object' && s.next[k] && s.next[k] !== step.id && s.next[k] !== ask.id ? s.next[k] : null);
+    const no = (k) => from(ask, k) || from(step, k) || (k === 'onExpired' ? from(step, 'onFailure') : null);
     ask.next = { onSuccess: step.id, onFailure: no('onFailure'), onExpired: no('onExpired') };
     ask.name = `Ask me: ${step.name || approvalText(step).title}`;
-    ask.config = { ...approvalText(step), expiresInHours: 72 };
+    // An email's approval shows the finished message, and once given it can cover everyone and later runs.
+    ask.config = { ...approvalText(step), expiresInHours: 72, ...(typeOf(step) === 'email.send' ? { approves: step.id } : {}) };
   }
   return out;
 }
