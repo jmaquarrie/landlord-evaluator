@@ -4,7 +4,12 @@ import { readFileSync } from 'node:fs';
 import { readdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { settingsIndex } from './scripts/settings-index.mjs';
-import { brotliCompressSync, gzipSync, constants as zlib } from 'node:zlib';
+import { brotliCompress, gzip, constants as zlib } from 'node:zlib';
+import { promisify } from 'node:util';
+import os from 'node:os';
+
+const brotliAsync = promisify(brotliCompress);
+const gzipAsync = promisify(gzip);
 
 const { version: APP_VERSION } = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'));
 
@@ -19,14 +24,27 @@ function precompress() {
       outDir = path.resolve(config.root, config.build.outDir);
     },
     async closeBundle() {
-      for (const name of await readdir(outDir, { recursive: true })) {
-        const file = path.join(outDir, name);
-        if (!/\.(js|css|html|svg|json|webmanifest|txt|map)$/.test(file)) continue;
-        const buf = await readFile(file);
-        if (buf.length < 1024) continue;
-        await writeFile(`${file}.br`, brotliCompressSync(buf, { params: { [zlib.BROTLI_PARAM_QUALITY]: 11, [zlib.BROTLI_PARAM_SIZE_HINT]: buf.length } }));
-        await writeFile(`${file}.gz`, gzipSync(buf, { level: 9 }));
-      }
+      const names = (await readdir(outDir, { recursive: true }))
+        .filter((name) => /\.(js|css|html|svg|json|webmanifest|txt|map)$/.test(name));
+      const concurrency = Math.max(2, Math.min(8, os.availableParallelism?.() || 4));
+      let next = 0;
+      const worker = async () => {
+        while (next < names.length) {
+          const name = names[next++];
+          const file = path.join(outDir, name);
+          const buf = await readFile(file);
+          if (buf.length < 1024) continue;
+          const [br, gz] = await Promise.all([
+            brotliAsync(buf, { params: { [zlib.BROTLI_PARAM_QUALITY]: 11, [zlib.BROTLI_PARAM_SIZE_HINT]: buf.length } }),
+            gzipAsync(buf, { level: 9 }),
+          ]);
+          await Promise.all([
+            writeFile(`${file}.br`, br),
+            writeFile(`${file}.gz`, gz),
+          ]);
+        }
+      };
+      await Promise.all(Array.from({ length: Math.min(concurrency, names.length) }, worker));
     },
   };
 }
