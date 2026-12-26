@@ -234,6 +234,7 @@ export function describeStepRun(sr, { stepType = '', stepName = '', emails = [],
     return replyText ? `Received the expected event: “${replyText}”.` : 'Expected event arrived — moved on to the next step.';
   }
 
+  if (type === 'table.add') return `${dryRun ? 'Would add' : 'Added'} a row to “${truncate(out?.table, 80)}”${out?.unread ? ', but AI couldn’t read the text' : ''}.`;
   if (type === 'task.add') return `Added the task “${truncate(out?.name || cfg?.name, 80)}”.`;
   if (type === 'record.update') return `Changed ${out?.field || 'the record'} to “${truncate(out?.value, 80)}”.`;
   if (type === 'file.save') return out?.saved ? `Saved ${out.saved} file${out.saved === 1 ? '' : 's'} to the property: ${truncate(firstList(out.files), 100)}.` : 'There were no new files to save.';

@@ -7,8 +7,8 @@ import { getRecipe } from './engine.js';
 const STEP_WORDS = {
   'research.find': 'finds contacts', 'research.start': 'starts research', 'email.send': 'sends an email', 'sms.send': 'sends a text',
   'call.place': 'makes an AI call', notify: 'tells you', 'wait.duration': 'waits', 'wait.event': 'waits for an answer',
-  if: 'checks a condition', branch: 'checks a condition', 'approval.ask': 'asks for your approval', 'calendar.add': 'adds a calendar event',
-  'calendar.confirm': 'confirms a calendar event', log: 'writes a note', 'task.add': 'adds a task', 'record.update': 'changes the record',
+  if: 'decides what to do next', branch: 'decides what to do next', 'approval.ask': 'asks for your approval', 'calendar.add': 'adds a calendar event',
+  'calendar.confirm': 'confirms a calendar event', log: 'writes a note', 'task.add': 'adds a task', 'table.add': 'adds to a table', 'record.update': 'changes the record',
   'file.save': 'saves files', 'recipe.start': 'starts another recipe', 'ai.decide': 'asks AI to review', 'data.read': 'reads your records',
   'data.process': 'works out the results',
 };

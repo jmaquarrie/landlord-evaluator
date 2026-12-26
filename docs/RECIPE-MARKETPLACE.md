@@ -8,16 +8,30 @@ The catalogue includes the ten original recipes and 70 more examples. Migration 
 
 The existing recipe scheduler handles triggers, waits, branches, loops, approvals, linked recipes, retries and action history. No extra n8n installation is required for those steps. Try the **Without AI** category first.
 
-- **Read data** runs up to five named adapters together. Pick a record type and optionally a smart list to find records. A single source returns its result directly. Multiple sources return an object keyed by source name. For a step named `evidence`, use `{{steps.evidence.output.value}}` or, for example, `{{steps.evidence.output.value.metrics}}`. Array results also have `items` and `count`.
-- **Process data** stores a variable, calculates, compares, merges, transforms text, aggregates, groups duplicates, classifies by keyword, orders stops or generates Markdown. Download a generated report from the step in run history.
+- **Look things up** (a `data.read` step) runs up to five named adapters together. Pick a record type and optionally a smart list to find records. A single source returns its result directly. Multiple sources return an object keyed by source name. For a step named `evidence`, use `{{steps.evidence.output.value}}` or, for example, `{{steps.evidence.output.value.metrics}}`. Array results also have `items` and `count`.
+- **Work something out** (`data.process`) stores a variable, calculates, compares, merges, transforms text, aggregates, groups duplicates, classifies by keyword, orders stops or generates Markdown. Download a generated report from the step in run history.
 - Reads use snapshots of available data. Limits include 100 records or transactions, 80 open jobs, 25 viewings in the next week, 12 recent linked messages and five indexed documents with up to 3,500 characters each. Split a read if the result exceeds 80,000 characters. Run history retains evidence, including during dry runs.
 - The rejected-offer sequence needs both global and recipe expiry limits longer than 90 days. Check these before enabling. A shorter test sequence can use shorter waits.
 - AI examples pass record details, inputs and step evidence to the configured provider. Review relevant privacy settings, enrolment filters and budgets first. The new review steps skip AI in dry runs and require a real summary in live runs. Most suggest actions on Today. Only explicit action steps carry them out.
 - Photo and voice examples use annotations, indexed text or supplied transcripts. Market monitoring relies on saved research or an incoming feed. The route planner sends UK postcodes to postcodes.io on live runs and estimates proximity, without traffic or driving times. Dry runs use sample coordinates. Outbound calls and mail still need configured providers.
 
+## Tables
+
+Automations › Tables holds named tables with your own columns: words, numbers, money, dates, or yes and no. To compare quotes:
+
+1. **Find people**, then **Send an email** to everyone found.
+2. **Wait for a reply**. Under Save each reply to a table choose a table or New table, and say how long to collect replies for.
+3. **Send an email** to Me. Choose Add a detail, then Tables, then the table's "what this recipe added".
+
+- A row appears as soon as a reply is matched. AI then fills in the columns, using the Recipe runtime model in Settings › AI and Hermes. What wasn't said stays empty, and a value that doesn't fit its column is left out.
+- A newer email from the same person in the same conversation updates their row while the run is going. The next step waits until every reply has been read. After three failed tries a row says it couldn't be read, and you can fill it in or have it read again.
+- The recipe goes on when everyone has replied or time runs out. The email says who hasn't replied. Rows from other runs stay in the table but aren't in that email, unless you choose "every row".
+- **Add to a table** does the same with any text, such as an answer from Ask AI. Columns you fill in yourself aren't sent to AI.
+- Recipes add and change rows. Only a signed-in owner can delete them. Dry runs save nothing.
+
 ## Incoming feed
 
-Install **Off-market opportunity finder** or choose **Incoming webhook**. Review and enable the copy. From a trusted server-side connector use HTTPS, the existing automation bearer token and the X-Actor header described in [Automations](AUTOMATIONS.md). Keep this credential private. It grants broader access than a single recipe.
+Install **Off-market opportunity finder** or choose **Another app sends something** under When it starts. Review and enable the copy. From a trusted server-side connector use HTTPS, the existing automation bearer token and the X-Actor header described in [Automations](AUTOMATIONS.md). Keep this credential private. It grants broader access than a single recipe.
 
 ```http
 POST /api/recipes/<copy-id>/incoming

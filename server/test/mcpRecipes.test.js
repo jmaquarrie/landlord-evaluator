@@ -146,7 +146,7 @@ describe('recipes with emails, texts and calls', () => {
   it('describes every step it accepts, and no others', async () => {
     expect(Object.keys(STEP_HELP).sort()).toEqual(Object.keys(STEPS).sort());
     // Record writes and portfolio-wide data adapters stay outside a scoped agent's step set.
-    const ownersOnly = ['task.add', 'record.update', 'file.save', 'recipe.start', 'data.read', 'data.process'];
+    const ownersOnly = ['table.add', 'task.add', 'record.update', 'file.save', 'recipe.start', 'data.read', 'data.process'];
     const scoped = await agent(both, more);
     for (const type of ['data.read', 'data.process']) {
       const config = type === 'data.read' ? {sources:['books']} : {operation:'store',value:'example'};

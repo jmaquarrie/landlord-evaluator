@@ -19,6 +19,8 @@ import {activityType,activityTypes} from '../../../../src/lib/activityTypes.js';
 import {recordCalls} from '../activity.js';
 import {getRecord} from '../records.js';
 import { sendsWithoutAsking } from './askFirst.js';
+import { addToTable, readRows, saveWaitReply, stillReading, tablesForStep } from '../dataTables.js';
+import { tablesIn } from '../../../../src/lib/dataTables.js';
 import { addTask, changeRecord, saveFiles, startAnother } from './recordSteps.js';
 import { resultFound, resultWanted } from './results.js';
 import { evaluateEnrolment, isStageProgression } from '../../../../src/lib/recipeEnrolment.js';
@@ -514,6 +516,7 @@ export async function startRun(
   const globalLimits = (await setting(db, 'recipe_limits')) || {};
   const finalLimits = tightenLimits(recipe.limits || {}, limits || {}, globalLimits);
   const ownerName = await resolveOwnerName(db, { recipe_limits: globalLimits });
+  const ownerEmail = (await db.query("SELECT email FROM users WHERE role = 'owner' AND NOT disabled ORDER BY created_at LIMIT 1")).rows[0]?.email || null;
 
   const rawRecordType = recordType || record_type || inputs?.recordType || inputs?.record_type || recipe.attached_record_type || null;
   const resolvedRecordType = activityType(rawRecordType) || rawRecordType;
@@ -570,7 +573,7 @@ export async function startRun(
     property: propertyRow,
     ...recordTags(resolvedRecordType, hydrated),
     record: hydrated?.record || null,
-    owner: { name: ownerName },
+    owner: { name: ownerName, email: ownerEmail },
     josh: { name: ownerName },
     run: { id: runId, dryRun: Boolean(dryRun), limits: finalLimits },
     steps: {},
@@ -1176,6 +1179,7 @@ export async function handleInboundEvent(db, kind, payload = {}, { now = new Dat
       [eventId, sr.id, now.toISOString()],
     );
     matchedStepRunIds.push(sr.id);
+    if (wf.saveTo) await saveWaitReply(db, sr, payload, now);
 
     if (wf.all) {
       const replies = Array.isArray(wf.matchedReplies) ? [...wf.matchedReplies] : [];
@@ -1229,7 +1233,8 @@ async function finishedCallFor(db, runId) {
   return { which: 'event', event, reply: event, replies: [event], noReply: [] };
 }
 
-async function completeWaitingEventStep(db, sr, output, { now }) {
+async function completeWaitingEventStep(db, sr, given, { now }) {
+  const output = sr.waiting_for?.saveTo ? { ...given, tableId: sr.waiting_for.saveTo } : given;
   const run = (await db.query('SELECT * FROM recipe_runs WHERE id = $1', [sr.run_id])).rows[0];
   if (!run) return;
   const recipe = await getRunVersionSnapshot(db, run);
@@ -1313,6 +1318,8 @@ async function updateRunContextStep(db, run, stepId, output) {
 
 export function resolveNextStepId(step, outcome, steps) {
   if (!step) return null;
+  // A wait that fills a table has something to show when time runs out, so it carries on unless told where to go.
+  if (outcome === 'onTimeout' && step.config?.saveTo && step.next?.onTimeout === undefined && step.next?.onFailure === undefined) outcome = 'onSuccess';
   if (step.next && typeof step.next === 'object') {
     if (step.next[outcome] !== undefined) return step.next[outcome];
     if ((outcome === 'onTimeout' || outcome === 'onExpired') && step.next.onFailure !== undefined) {
@@ -1675,7 +1682,7 @@ async function executeStep(db, run, sr, step, { providers, now, baseUrl }) {
   if (!forEachExpr && sr.item_index===null && canonicalStepType(step.type)==='email.send' &&
       (attachedContact ? /^\{\{\s*item\.email\s*\}\}$/ : /^\{\{\s*(item|contact)\.email\s*\}\}$/).test(rawConfig.to || '')) {
     const sources=Object.values(ctx.steps || {}).filter(s=>s.output?.source==='research.find');
-    if(sources.length>1) throw badRequest('Choose which contact search to use under How many times?');
+    if(sources.length>1) throw badRequest('Choose who gets it: there is more than one search for people');
     if(sources.length===1) {
       const matches=sources[0].output.items;
       if(!matches.length || matches.some(c=>!c.email && !(rawConfig.channel==='auto' && c.phone)))
@@ -1710,6 +1717,10 @@ async function executeStep(db, run, sr, step, { providers, now, baseUrl }) {
       /lastCall|record_last_call|(record|call)[.](summary|action_items)/.test(JSON.stringify([rawConfig.to,rawConfig.phone,rawConfig.contactId]))) {
     throw badRequest('Choose a recipient independently of call history.');
   }
+  // Replies still being read into a table are waited for, so the steps after see all of them.
+  if (!run.dry_run && await stillReading(db, run.id)) return { status: 'deferred', wakeAt: new Date(now.getTime() + 15000).toISOString(), error: 'Reading the replies into your table.', reason: 'reading' };
+  const tableIds = tablesIn(rawConfig);
+  if (tableIds.length) ctx.tables = await tablesForStep(db, tableIds, { run, steps: ctx.steps });
   const cfg = resolveTemplates(rawConfig, ctx);
   sr.resolved_config = cfg;
   await db.query(
@@ -2068,7 +2079,9 @@ async function executeStep(db, run, sr, step, { providers, now, baseUrl }) {
         status: 'waiting',
         waitingFor: {
           eventKind,
-          all: Boolean(cfg.all) || Number(cfg.atLeast) > 1,
+          // Replies kept in a table are waited for from everyone, unless a number was asked for.
+          all: Boolean(cfg.all) || Number(cfg.atLeast) > 1 || Boolean(cfg.saveTo && !Number(cfg.atLeast)),
+          ...(cfg.saveTo && !run.dry_run ? { saveTo: String(cfg.saveTo) } : {}),
           ...(Number(cfg.atLeast) > 1 ? { atLeast: Math.floor(Number(cfg.atLeast)) } : {}),
           requireThread: Boolean(source),
           threadIds,
@@ -2352,6 +2365,8 @@ async function executeStep(db, run, sr, step, { providers, now, baseUrl }) {
       return { status: 'succeeded', output: { ...res, ...(where === 'both' ? { today: true } : {}) } };
     }
 
+    case 'table.add':
+      return { status: 'succeeded', output: await addToTable(db, { run, stepRun: sr, cfg, item: ctx.item, llm: providers.llm }) };
     case 'task.add':
       return { status: 'succeeded', output: await addTask(db, { run, stepRun: sr, cfg, now }) };
     case 'record.update':
@@ -2861,7 +2876,7 @@ export async function tickScheduler(
   if (checkCronTriggers && !onlyRunId && !providers?.dryRun) {
     const { rows } = await db.query(`
       SELECT DISTINCT ON (sr.id,e.thread_ref) sr.run_id, e.id, e.thread_ref, e.from_address, e.mailbox,
-        e.subject, left(e.body_text, 12000) AS body
+        e.subject, e.received_at, left(e.body_text, 12000) AS body
       FROM recipe_step_runs sr JOIN recipe_runs r ON r.id=sr.run_id
       CROSS JOIN LATERAL jsonb_array_elements(sr.waiting_for->'expectedThreads') t
       JOIN emails e ON e.thread_ref=t->>'threadId' AND e.direction='in'
@@ -2877,8 +2892,13 @@ export async function tickScheduler(
       ORDER BY sr.id,e.thread_ref,e.received_at DESC`, [nowIso]);
     for (const e of rows) {
       await handleInboundEvent(db, 'email.reply', { runId:e.run_id, threadId:e.thread_ref,
-        from:e.from_address, mailbox:e.mailbox, emailId:e.id, subject:e.subject, body:e.body }, {now});
+        from:e.from_address, mailbox:e.mailbox, emailId:e.id, subject:e.subject, body:e.body, receivedAt:e.received_at }, {now});
     }
+  }
+
+  // Replies saved for a table are read by AI before the steps that use them.
+  if (!onlyRunId && !providers?.dryRun) {
+    await readRows(db, async () => (providers || await createProviders({ db, askAi, fetchImpl, dryRun: false, webhookBaseUrl: baseUrl })).llm, { now: new Date(nowIso) });
   }
 
   // Recover reports received while the call step was still being saved or paused.

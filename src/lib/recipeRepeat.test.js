@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { repeatChoices, repeatText, withRepeat } from './recipeRepeat.js';
-import { chooserRows, plainTags } from './oneShotChoices.js';
+import { chooserRows } from './oneShotChoices.js';
 
 const find = { id: 'find', type: 'research.find', name: 'Find plumbers', config: {} };
 const wait = { id: 'wait', type: 'wait.event', name: 'Wait for quotes', config: {} };
@@ -8,7 +8,7 @@ const wait = { id: 'wait', type: 'wait.event', name: 'Wait for quotes', config: 
 it('offers the lists a step can go through, by name', () => {
   const step = { id: 'mail', type: 'email.send', config: {} };
   expect(repeatChoices(step, [find, wait], [{ key: 'people', type: 'contacts', label: 'People to ask' }, { key: 'job', type: 'text' }]).map((c) => c.label)).toEqual([
-    'Once', 'Once for each of People to ask', 'Once for each contact found by “Find plumbers”', 'Once for each person who hasn’t answered (Wait for quotes)',
+    'Just once', 'Once for each of People to ask', 'Once for each contact found by “Find plumbers”', 'Once for each person who hasn’t answered (Wait for quotes)',
   ]);
   expect(repeatChoices(step, [])).toHaveLength(1);
 });
@@ -33,8 +33,4 @@ it('lists recipes that suit the record, yours first', () => {
   expect(chooserRows({ mine, market, type: 'task' }).map((r) => r.key)).toEqual(['a', 'm']);
   expect(chooserRows({ mine, market, type: 'task', search: 'trades repair' }).map((r) => r.key)).toEqual(['m']);
   expect(chooserRows({ mine, market, where: 'mine' }).map((r) => r.key)).toEqual(['a', 'c']);
-});
-
-it('puts tags into words', () => {
-  expect(plainTags('To: {{item.email}}, {{record.name}}', { name: 'Sample contact' })).toBe('To: the email, Sample contact');
 });

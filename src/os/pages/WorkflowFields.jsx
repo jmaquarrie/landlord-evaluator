@@ -1,30 +1,31 @@
-import { Select, TextInput, Toggle } from '../../components/ui.jsx';
+import { Select, Toggle } from '../../components/ui.jsx';
 import { SOURCES, OPERATIONS } from '../../lib/workflowSteps.js';
 import { ENROL_RECORD_TYPES } from '../../lib/recipeEnrolment.js';
 import { api, useLoad } from '../api.js';
+import DetailField from '../components/DetailField.jsx';
 const choices = (values) => Object.entries(values).map(([value, label]) => ({ value, label }));
 function Records({ cfg, set }) {
   const load = useLoad(() => api.get('/api/data-automation'), 'recipe-lists');
   return (
     <>
       <Select
-        label="Record type"
+        label="Which records?"
         value={cfg.recordType || ''}
         onChange={(v) => {
           set('recordType', v);
           set('listId', '');
         }}
         options={[
-          { value: '', label: 'Choose records' },
+          { value: '', label: 'Choose one' },
           ...ENROL_RECORD_TYPES.map((t) => ({ value: t.key, label: t.label })),
         ]}
       />
       <Select
-        label="Smart list"
+        label="From which list?"
         value={cfg.listId || ''}
         onChange={(v) => set('listId', v)}
         options={[
-          { value: '', label: 'All records (up to 100)' },
+          { value: '', label: 'All of them (up to 100)' },
           ...(load.data?.rules || [])
             .filter((r) => r.kind === 'list' && r.record_type === cfg.recordType)
             .map((r) => ({ value: r.id, label: r.name })),
@@ -33,6 +34,7 @@ function Records({ cfg, set }) {
     </>
   );
 }
+const METHOD_WORDS = { '+': 'Add', '-': 'Take away', '*': 'Multiply', '/': 'Divide', '%': 'What is left over after dividing', sum: 'Total', count: 'How many', min: 'Smallest', max: 'Biggest', average: 'Average', trim: 'Remove extra spaces', upper: 'All capitals', lower: 'All small letters' };
 const methods = {
   calculate: ['+', '-', '*', '/', '%'],
   aggregate: ['sum', 'count', 'min', 'max', 'average'],
@@ -40,7 +42,7 @@ const methods = {
 };
 export default function WorkflowFields({ type, cfg, set }) {
   const field = (key, label, placeholder) => (
-    <TextInput key={key} label={label} value={cfg[key]} placeholder={placeholder} onChange={(v) => set(key, v)} />
+    <DetailField key={key} label={label} value={cfg[key]} placeholder={placeholder} onChange={(v) => set(key, v)} />
   );
   const sources = cfg.sources || [],
     op = cfg.operation;
@@ -48,7 +50,7 @@ export default function WorkflowFields({ type, cfg, set }) {
     return (
       <>
         <p className="text-sm">
-          Choose up to five sources to read together. Results are stored under this step’s output.value.
+          Pick up to five. A later step, such as Ask AI, can then use what was found.
         </p>
         <div className="grid gap-2 sm:grid-cols-2">
           {Object.entries(SOURCES).map(([key, label]) => (
@@ -64,17 +66,17 @@ export default function WorkflowFields({ type, cfg, set }) {
         {sources.includes('locations') && (
           <Toggle
             checked={cfg.allowPostcodes === true}
-            label="Allow live lookups of viewing postcodes at postcodes.io"
+            label="Look up postcodes at postcodes.io"
             onChange={(v) => set('allowPostcodes', v)}
           />
         )}
         {sources.includes('stress') && (
           <>
-            {field('rateRisePoints', 'Rate rise in percentage points')}
-            {field('voidMonthsPerProperty', 'Empty months per home')}
-            {field('rentDropPercent', 'Rent drop (%)')}
-            {field('bigRepairGbp', 'Unexpected repair (£)')}
-            <Toggle label="Include fixed rates" checked={cfg.stressFixed === true} onChange={(v) => set('stressFixed', v)} />
+            {field('rateRisePoints', 'Interest rates go up by (%)')}
+            {field('voidMonthsPerProperty', 'Months each home is empty')}
+            {field('rentDropPercent', 'Rent goes down by (%)')}
+            {field('bigRepairGbp', 'A surprise repair costs (£)')}
+            <Toggle label="Raise fixed rates too" checked={cfg.stressFixed === true} onChange={(v) => set('stressFixed', v)} />
           </>
         )}
       </>
@@ -82,7 +84,7 @@ export default function WorkflowFields({ type, cfg, set }) {
   return (
     <>
       <Select
-        label="Operation"
+        label="What should it do?"
         value={op}
         options={choices(OPERATIONS)}
         onChange={(v) => {
@@ -90,22 +92,22 @@ export default function WorkflowFields({ type, cfg, set }) {
           set('method', methods[v]?.[0] || '');
         }}
       />
-      {field('value', 'Value or previous step tag', '{{steps.evidence.output.value}}')}
+      {field('value', 'What should it use?', 'Type something, or add a detail from an earlier step')}
       {methods[op] && (
         <Select
-          label="Method"
+          label="How?"
           value={cfg.method}
           onChange={(v) => set('method', v)}
-          options={methods[op].map((value) => ({ value, label: value }))}
+          options={methods[op].map((value) => ({ value, label: METHOD_WORDS[value] }))}
         />
       )}
       {['calculate', 'compare', 'merge', 'classify'].includes(op) &&
-        field('other', op === 'classify' ? 'Keywords, separated by commas' : 'Second value')}
-      {['aggregate', 'duplicates'].includes(op) && field('field', 'Field in each row')}
+        field('other', op === 'classify' ? 'Keywords, with commas between them' : 'And the second one')}
+      {['aggregate', 'duplicates'].includes(op) && field('field', 'Which part of each item?')}
       {op === 'compare' && (
-        <Toggle label="Require numbers" checked={cfg.numericOnly === true} onChange={(v) => set('numericOnly', v)} />
+        <Toggle label="Only compare numbers" checked={cfg.numericOnly === true} onChange={(v) => set('numericOnly', v)} />
       )}
-      {op === 'document' && field('title', 'Report title')}
+      {op === 'document' && field('title', 'Title of the report')}
     </>
   );
 }

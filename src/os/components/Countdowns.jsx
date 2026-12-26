@@ -2,6 +2,7 @@ import {useState,useEffect} from 'react';
 import {createPortal} from 'react-dom';
 import {api} from '../api.js';
 import {Button,IconButton} from '../../components/ui.jsx';
+import {stepMeta} from './recipe/stepCatalogue.jsx';
 
 // An action waits 20 seconds before it runs, so a quiet screen still checks often enough to leave
 // time to pause one that started elsewhere. One started here shows at once (`nectar:actions`).
@@ -50,7 +51,7 @@ export default function Countdowns(){
       return <section key={item.id} className="panel-pop p-3 text-sm">
         <div className="flex items-start gap-2">
         <details className="min-w-0 flex-1">
-          <summary>{item.step_type} · {left ? Math.ceil(left/1000)+'s' : 'Queued'}</summary>
+          <summary>{stepMeta(item.step_type).label} · {left ? Math.ceil(left/1000)+'s' : 'Queued'}</summary>
           <a className="block text-brand underline" href={'#/recipes/runs/'+item.run_id}>{item.name} · {item.step_id}</a>
           <p className="break-words">{[item.recipient,item.subject].filter(Boolean).join(' · ')}</p>
         </details>
