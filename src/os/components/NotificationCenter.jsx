@@ -248,6 +248,7 @@ export function NotificationBellButton({ mobile = false }) {
   return (
     <button
       type="button"
+      data-tour={mobile ? 'notifications-mobile' : 'notifications'}
       onClick={nc.toggle}
       aria-expanded={nc.open}
       aria-haspopup="dialog"
