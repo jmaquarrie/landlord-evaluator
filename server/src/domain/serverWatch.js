@@ -28,6 +28,7 @@ export async function backupProblem(db, { days, now = Date.now() }) {
   const mark = await lastBackup(db);
   if (!mark) return db.kind === 'postgres' ? { at: null, detail: 'No backup has been recorded. Set one up, or it can’t be restored if the server fails' } : null;
   const old = (Number(now) - new Date(mark.at).getTime()) / 86400000;
+  if (old <= days && /^skipped/.test(mark.detail)) return { at: mark.at, title: 'Backups aren’t leaving the server', detail: 'They aren’t encrypted, so no copy was made elsewhere. Set AGE_RECIPIENT on the server' };
   return old > days ? { at: mark.at, detail: `The last one was ${Math.floor(old)} days ago. Check the backup job on the server` } : null;
 }
 

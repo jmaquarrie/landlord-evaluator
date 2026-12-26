@@ -93,6 +93,7 @@ function SwitchAccountModal({ onClose }) {
   const otherAccounts = (savedAccounts || []).filter((a) => a.email !== currentEmail);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [code, setCode] = useState(null); // asked for only when the account has two-step on
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   const formRef = useRef(null);
@@ -100,6 +101,7 @@ function SwitchAccountModal({ onClose }) {
   const pickAccount = (accountEmail) => {
     setEmail(accountEmail);
     setPassword('');
+    setCode(null);
     setError(null);
     setTimeout(() => formRef.current?.querySelector('input[type="password"]')?.focus(), 0);
   };
@@ -110,10 +112,11 @@ function SwitchAccountModal({ onClose }) {
     setBusy(true);
     setError(null);
     try {
-      await switchAccount(email.trim(), password);
+      await switchAccount(email.trim(), password, code || undefined);
       onClose();
     } catch (err) {
-      setError(err);
+      if (err.details?.twoStep && code === null) setCode('');
+      else setError(err);
     } finally {
       setBusy(false);
     }
@@ -192,6 +195,7 @@ function SwitchAccountModal({ onClose }) {
             onChange={setPassword}
             autoComplete="current-password"
           />
+          {code !== null && <TextInput label="Code from your authenticator app" autoComplete="one-time-code" autoFocus value={code} onChange={setCode} />}
         </form>
       </div>
     </Modal>

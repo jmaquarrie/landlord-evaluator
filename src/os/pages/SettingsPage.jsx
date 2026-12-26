@@ -44,6 +44,8 @@ const WorkflowSettings = named(() => import('./WorkflowsPage.jsx'), 'WorkflowSet
 const RecipesSettings = lazy(() => import('./RecipesSettings.jsx'));
 const AutopilotSettings = lazy(() => import('./AutopilotSettings.jsx'));
 const AppearanceSettings = lazy(() => import('./AppearanceSettings.jsx'));
+const TwoStepCard = lazy(() => import('../components/TwoStepCard.jsx'));
+const ProtectionCard = lazy(() => import('../components/ProtectionCard.jsx'));
 const DomainSettings = lazy(() => import('./DomainSettings.jsx'));
 const McpSettings = lazy(() => import('./McpSettings.jsx'));
 const NotificationSettings = lazy(() => import('./NotificationSettings.jsx'));
@@ -151,6 +153,7 @@ function AccountSection() {
           </p>
         )}
       </Card>
+      {user && <TwoStepCard />}
       {user && <PasskeysCard />}
       {user && <ActiveSessionsCard />}
     </div>
@@ -584,7 +587,7 @@ function ServerSection() {
           </div>
         </Card>
       )}
-      {session.status === 'ready' && session.isOwner && <ServerWatchCard />}
+      {session.status === 'ready' && session.isOwner && <><ProtectionCard /><ServerWatchCard /></>}
     </>
   );
 }
@@ -607,7 +610,7 @@ function ServerWatchCard() {
   return (
     <>
       <Card title="Backups">
-        <p className="text-sm">{backup ? <>Last backup finished <strong>{at(backup.at)}</strong>{backup.detail === 'copied' ? ', with a copy kept elsewhere' : ', kept on this server only'}.</> : 'No backup has been recorded yet.'}</p>
+        <p className="text-sm">{backup ? <>Last backup finished <strong>{at(backup.at)}</strong>{/^copied/.test(backup.detail) ? ', with a copy kept elsewhere' : ', kept on this server only'}{/plain$/.test(backup.detail) ? '. It isn’t encrypted' : ''}.</> : 'No backup has been recorded yet.'}</p>
         <p className="mt-1 text-xs text-muted">
           <code className="rounded-md bg-paper px-1">scripts/backup.sh</code> makes one and <code className="rounded-md bg-paper px-1">scripts/restore.sh</code> puts one back.
           Run it every night on the server. Today warns you when one is late: choose after how many days in <a className="text-brand hover:underline" href="#/settings/rules">Rules</a>.
@@ -1270,6 +1273,7 @@ function UsersSection() {
             { key: 'name', label: 'Name', render: (u) => <div><div className="font-medium">{u.name}</div><div className="text-xs text-muted">{u.email}</div></div> },
             { key: 'role', label: 'Role', render: (u) => <Tag tone={u.role === 'owner' ? 'success' : 'neutral'}>{u.role}</Tag> },
             { key: 'access', label: 'Access', render: (u) => (u.role === 'owner' ? 'Everything' : u.access.length ? u.access.map((a) => `${session.entityById[a.entity_id]?.name ?? '?'} (${a.level})`).join(', ') : 'Nothing yet') },
+            { key: 'two_step', label: 'Two-step', render: (u) => <Tag tone={u.two_step ? 'success' : 'neutral'}>{u.two_step ? 'On' : 'Off'}</Tag> },
             { key: 'disabled', label: '', render: (u) => (u.disabled ? <Tag tone="danger">disabled</Tag> : '') },
           ]} />
       )}
@@ -1315,6 +1319,19 @@ function UserModal({ user, onClose, onSaved }) {
       setError(e);
     }
   };
+  const resetTwoStep = async () => {
+    if (!(await confirmDialog({
+      title: 'Turn off two-step sign-in',
+      message: `${user.name} will be able to sign in with just a password. Do this only if you know it is them asking and they have lost their phone.`,
+      confirmLabel: 'Turn off', cancelLabel: 'Cancel', danger: true,
+    }))) return;
+    try {
+      await api.del(`/api/users/${user.id}/two-step`);
+      onSaved();
+    } catch (e) {
+      setError(e);
+    }
+  };
   return (
     <Modal open wide title={user ? `Edit ${user.name}` : 'New person'} onClose={onClose}
       footer={<>{user && <Button variant="danger" className="mr-auto" onClick={remove}>Delete</Button>}<Button onClick={onClose}>Cancel</Button><Button variant="primary" onClick={save} disabled={!form.name || (!user && (!form.email || !form.password))}>Save</Button></>}>
@@ -1326,6 +1343,9 @@ function UserModal({ user, onClose, onSaved }) {
           <TextInput label={user ? 'New password (optional)' : 'Temporary password'} type="password" hint="At least 10 characters. They can change it in Settings." value={form.password} onChange={(v) => set({ password: v })} autoComplete="new-password" />
           <Select label="Role" value={form.role} onChange={(v) => set({ role: v })} options={[{ value: 'member', label: 'Member: only chosen entities' }, { value: 'owner', label: 'Owner: everything, including settings' }]} />
         </div>
+        {user?.two_step && user.id !== session.me?.user?.id && (
+          <div className="flex flex-wrap items-center justify-between gap-2 text-sm"><span>Two-step sign-in is on.</span><Button size="sm" onClick={resetTwoStep}>Lost their phone</Button></div>
+        )}
         {form.role === 'member' && (
           <div>
             <div className="mb-2 text-xs font-medium text-muted">Access by entity</div>

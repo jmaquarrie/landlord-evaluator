@@ -8,6 +8,8 @@
 #   KEEP_DAYS         delete local archives older than this (default 30)
 #   AGE_RECIPIENT     an age public key (age1...): encrypt the archive (recommended off-site)
 #   RCLONE_REMOTE     an rclone remote path (e.g. gdrive:property-backups): copy the archive there
+#                     An archive that isn't encrypted is never copied off this server.
+#   RCLONE_ENCRYPTED  set to 1 if that remote encrypts files itself (an rclone crypt remote)
 #   DATABASE_URL      direct PostgreSQL connection for pg_dump
 #   ATTACHMENTS_DIR   local directory containing uploaded files
 #   NECTAROS_ENV_FILE optional settings path instead of .env
@@ -69,13 +71,23 @@ fi
 mv "$WORK/$NAME" "$ARCHIVE"
 echo "[$STAMP] wrote $ARCHIVE ($(du -h "$ARCHIVE" | cut -f1))"
 
+LOCK=plain
+[ -n "${AGE_RECIPIENT:-}" ] && LOCK=encrypted
+WHERE=local
 if [ -n "${RCLONE_REMOTE:-}" ]; then
-  rclone copy "$ARCHIVE" "$RCLONE_REMOTE"
-  echo "[$STAMP] copied to $RCLONE_REMOTE"
+  # Everything about the properties and tenants is in here. It doesn't leave this server readable.
+  if [[ "$LOCK" == encrypted || "${RCLONE_ENCRYPTED:-0}" == 1 ]]; then
+    rclone copy "$ARCHIVE" "$RCLONE_REMOTE"
+    WHERE=copied
+    echo "[$STAMP] copied to $RCLONE_REMOTE"
+  else
+    WHERE=skipped
+    echo "[$STAMP] NOT copied off this server: set AGE_RECIPIENT to encrypt backups first (docs/OPERATIONS.md)" >&2
+  fi
 fi
 
 # Tell the app a backup finished, so it can warn when one is late. This never fails the backup.
-MARK="INSERT INTO server_marks (name, detail) VALUES ('backup', '$([ -n "${RCLONE_REMOTE:-}" ] && echo copied || echo local)')
+MARK="INSERT INTO server_marks (name, detail) VALUES ('backup', '$WHERE $LOCK')
   ON CONFLICT (name) DO UPDATE SET at = now(), detail = EXCLUDED.detail"
 if [[ "${USE_COMPOSE:-0}" != 1 ]]; then
   psql -X -q -v ON_ERROR_STOP=1 --dbname="$DATABASE_URL" -c "$MARK" || echo 'The backup is fine, but the app could not be told about it.' >&2

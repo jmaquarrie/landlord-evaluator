@@ -101,7 +101,10 @@ their record.
 | --- | --- | --- |
 | GET | `/api/auth/status` | `{ usersExist, signedIn }` (no auth) |
 | POST | `/api/auth/setup` | `{ name, email, password }`: first owner, only while no users exist |
-| POST | `/api/auth/login` | `{ email, password }` → `{ token, user }` (10 failures per 15 min per email) |
+| POST | `/api/auth/login` | `{ email, password, code? }` → `{ token, user }` (10 failures per 15 min per email). 401 with `details.twoStep` means a code is needed |
+| GET, POST | `/api/auth/two-step`, `/begin`, `/confirm`, `/off` | Two-step sign-in for your own account. `/begin` and `/off` need the password |
+| DELETE | `/api/users/:id/two-step` | Turn it off for someone who lost their phone (owner, in person, not yourself) |
+| GET | `/api/protection` | What is and isn't protected (owner, in person) |
 | POST | `/api/auth/logout` | Ends this session |
 | GET | `/api/auth/me` | `{ user, actor, isOwner, read[], write[] }` |
 | POST | `/api/auth/password` | `{ current, next }` |

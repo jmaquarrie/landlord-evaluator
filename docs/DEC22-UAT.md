@@ -171,3 +171,10 @@ F-389 and F-390 are under Calls, above.
 - [ ] **Wait for a result** Add Wait for reply or event › A new certificate is filed, with a deadline. File a certificate: the run moves on within about a minute.
 - [ ] **Update records** Add a task, change a tenancy's end date, and save a reply's files to the property, each as a step.
 - [ ] **Add to recipe** In a recipe or a one shot, add the step Add to recipe and choose another recipe. The record gets its own run there, once.
+
+## Protection against intruders
+
+- [ ] **Two-step sign-in** Settings › My account › Two-step sign-in › Turn on. Scan the code, type the six digits and save the recovery codes. Sign out and in: it asks for a code after your password.
+- [ ] **Recovery code** Sign in once with a recovery code in place of the six digits. The same one doesn't work again.
+- [ ] **What is protected** Settings › Server › Is my data protected? Work through anything that says Not protected.
+- [ ] **Backups** With `RCLONE_REMOTE` set and no `AGE_RECIPIENT`, the backup stays on the server and Today says so. Set the key and run it again: the copy is made.

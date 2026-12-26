@@ -165,3 +165,6 @@ Settled with the owner in December 2026. Change them only if the owner asks.
 | 159 | A recipe that starts by itself must ask before it calls or texts. One saved without an approval stays still | Nobody is watching when it starts |
 | 160 | A late rent event waits until FreeAgent has been read since the rent was due | A late sync is not a late tenant |
 | 161 | Recipe steps can change a short list of details, never money, owners or certificate dates. Outside agents can't use these steps | A wrong run must be easy to put right, and an agent's edit access is set for its own key |
+| 162 | Two-step sign-in is a choice for each person, and a passkey doesn't ask for a code | Forcing it could lock the only owner out. A passkey is already tied to a device |
+| 163 | A backup that isn't encrypted is never copied off the server, and Today says so. The nightly backup on the server still runs | A readable copy elsewhere gives everything away, but no backup at all is worse |
+| 164 | The app doesn't encrypt the database or uploaded files itself. Settings › Server says it can't see whether the disk is encrypted | Losing the key would lose every document. Encrypting the server's disk covers both |
