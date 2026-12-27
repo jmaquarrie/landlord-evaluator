@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Button, Card, Notice, Select, TextInput, Tag, cx, Heading, TextBox, Glyph } from '../../components/ui.jsx';
+import { Button, Card, Notice, Select, TextInput, Tag, cx, Heading, TextBox, Glyph, TextButton } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { ErrorNotice, Loading, PageHeader, RequireServer } from '../components.jsx';
 import { useSession } from '../session.jsx';
@@ -258,25 +258,8 @@ function Workshop() {
     <div className="space-y-3 sm:space-y-4">
       <PageHeader
         title="Agents"
-        actions={
-          !editing && (
-            <div className="flex flex-wrap gap-2">
-              <Button onClick={data.reload} disabled={data.loading}>
-                Refresh from Hermes
-              </Button>
-              <Button
-                variant="primary"
-                disabled={!options.length}
-                onClick={() => {
-                  tell('');
-                  edit({});
-                }}
-              >
-                New agent
-              </Button>
-            </div>
-          )
-        }
+        refresh={!editing && { label: 'Refresh from Hermes', busy: data.loading, onClick: data.reload }}
+        main={!editing && { label: 'New agent', disabled: !options.length, onClick: () => { tell(''); edit({}); } }}
       />
       <ErrorNotice error={error || data.error} />
       {msg && <Notice tone="success">{msg}</Notice>}
@@ -292,9 +275,7 @@ function Workshop() {
           <Card
             title="Connected profiles"
             actions={
-              <a className="text-sm text-brand underline" href="#/settings/ai">
-                Manage connections
-              </a>
+              <TextButton href="#/settings/ai">Manage connections</TextButton>
             }
           >
             <div className="flex flex-wrap gap-2">
@@ -347,7 +328,7 @@ function Workshop() {
                           )}
                         </>
                       )}
-                      <Button size="sm" variant="ghost" disabled={busy} onClick={() => act(() => archive(row))}>
+                      <Button size="sm" disabled={busy} onClick={() => act(() => archive(row))}>
                         {row.archived ? 'Restore' : 'Archive'}
                       </Button>
                     </div>

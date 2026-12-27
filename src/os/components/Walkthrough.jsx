@@ -264,7 +264,7 @@ function WalkthroughOverlay({ tour, stepIndex, onPrev, onNext, onSkip, onFinish 
 
         {/* Single-line footer: Skip on far left, Back + Next/Done primary on far right */}
         <div className="flex flex-nowrap items-center justify-between gap-2 border-t border-line pt-2.5">
-          <Button size="sm" variant="ghost" onClick={onSkip}>Skip</Button>
+          <Button size="sm" onClick={onSkip}>Skip</Button>
           <div className="flex flex-nowrap items-center gap-1.5">
             {!isFirst && (
               <Button size="sm" onClick={onPrev}>Back</Button>

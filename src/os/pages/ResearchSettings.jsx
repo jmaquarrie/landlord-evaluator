@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Button, Card, Notice, Select, Tag, TextInput, TextButton, Toggle, cx, IconButton, Heading, Chip } from '../../components/ui.jsx';
+import { Button, Card, Notice, Select, Tag, TextInput, TextButton, Toggle, cx, IconButton, Heading, Chip, RefreshButton } from '../../components/ui.jsx';
 import { EPC_BANDS, PROPERTY_TYPES } from '../../lib/defaults.js';
 import { filters, filterName, propertyKind, summariseRules } from '../../lib/research.js';
 import { api, useLoad } from '../api.js';
@@ -341,9 +341,7 @@ function SearchForm({ initial, defaults, onClose, onSaved }) {
               onChange={(agent) => update({ agent })}
               options={[{ value: '', label: agents.loading ? 'Finding agents…' : 'Choose an agent' }, ...options]}
             />
-            <Button disabled={agents.loading} onClick={agents.reload}>
-              Refresh agents
-            </Button>
+            <RefreshButton label="Refresh agents" busy={agents.loading} onClick={agents.reload} />
           </div>
           <a className={link+' text-sm'} href="#/workshop" target="_blank" rel="noreferrer">Create an agent in Agents ↗</a>
           <ErrorNotice error={agents.error} />
@@ -635,7 +633,7 @@ function SearchCard({ job, edit, reload }) {
             <Button disabled={busy} onClick={() => act({ enabled: job.running_id ? false : !enabled })}>
               {job.running_id ? (enabled ? 'Stop and pause' : 'Stop run') : enabled ? 'Pause' : 'Enable schedule'}
             </Button>
-            <Button variant="ghost" disabled={busy} onClick={() => act({ archived: true })}>
+            <Button disabled={busy} onClick={() => act({ archived: true })}>
               Archive
             </Button>
           </>
@@ -687,7 +685,7 @@ export default function ResearchSettings() {
         title="Deal research"
         info="Search by postcode. New listings stay in your inbox until you choose to create a deal."
         actions={
-          <Button variant="primary" onClick={() => edit({})}>
+          <Button onClick={() => edit({})}>
             New search
           </Button>
         }

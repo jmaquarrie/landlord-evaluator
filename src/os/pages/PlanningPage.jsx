@@ -1,7 +1,7 @@
 // Goals and pace (Finance > Goals, Today card), sell vs hold (property tab), area rule flags and
 // editor, calendar feed link, deal stages editor. Server: server/src/routes/planning.js.
 import { useState } from 'react';
-import { Button, Card, Notice, Select, Tag, cx, TextButton, DataTable, Input, Picker } from '../../components/ui.jsx';
+import { Button, Card, Select, Tag, cx, TextButton, DataTable, Input, Picker } from '../../components/ui.jsx';
 import { useStore } from '../../state/store.jsx';
 import { AREA_RULE_KINDS } from '../../lib/areaRules.js';
 import { dealStages, inactiveFrom, milestoneStage } from '../../lib/defaults.js';

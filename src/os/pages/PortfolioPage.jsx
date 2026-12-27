@@ -23,7 +23,6 @@ export default function PortfolioPage({ tab }) {
   if (OWNERS_SECTIONS.some((s) => s.id === tab)) return <OwnersPage section={tab} />;
   return (
     <RequireServer title="Portfolio">
-      <PageHeader title="Portfolio" />
       <PropertiesTab />
     </RequireServer>
   );
@@ -33,7 +32,6 @@ export default function PortfolioPage({ tab }) {
 export function OwnersPage({ section }) {
   return (
     <RequireServer title="Owners">
-      <PageHeader title="Owners" />
       <Sections name="owners" sections={OWNERS_SECTIONS} wanted={section === 'people' ? 'people' : null}>
         {(id) => (id === 'people' ? <PeopleTab /> : <EntitiesTab />)}
       </Sections>
@@ -136,6 +134,10 @@ function PropertiesTab() {
   ];
   const emptyState = <div className="p-3 sm:p-4"><SectionEmpty title="No properties yet" body={session.entities.length ? 'Add your first property, or switch to Household to see all of them.' : 'Create an owning entity first (Contacts › Owners), then add properties to it.'} /></div>;
   return (
+    <>
+    <PageHeader title="Properties"
+      menu={[view === 'list' && { label: 'Edit columns', onClick: () => setEditingColumns(true) }]}
+      main={writable.length > 0 && { label: 'New property', onClick: () => setAdding(true) }} />
     <Card padded={false}>
       <TableHeader title="Properties" subtitle={`${list.data?.length ?? 0} ${session.entity ? `in ${session.entity.name}` : 'across all entities'}`}
         actions={<>
@@ -143,8 +145,6 @@ function PropertiesTab() {
           {view === 'list' && !session.entity && (
             <Segmented size="sm" label="Group properties" value={groupMode} onChange={setGroupMode} options={[{ value: 'entity', label: 'By entity' }, { value: 'flat', label: 'All' }]} />
           )}
-          {view === 'list' && <Button onClick={() => setEditingColumns(true)}>Edit columns</Button>}
-          {writable.length > 0 && <Button variant="primary" onClick={() => setAdding(true)}>New property</Button>}
         </>} />
       <div className="px-3 sm:px-4"><ErrorNotice error={list.error} onRetry={list.reload} /><ErrorNotice error={books.error || worth.error} /></div>
       {list.loading ? <Loading /> : view === 'map' && list.data?.length ? (
@@ -182,6 +182,7 @@ function PropertiesTab() {
       )}
       {adding && <AddPropertyModal entities={writable} defaultEntity={session.entity?.id} onClose={() => setAdding(false)} onSaved={(p) => navigate(`/property/${p.id}`)} />}
     </Card>
+    </>
   );
 }
 
@@ -230,9 +231,7 @@ function EntitiesTab() {
   const personName = (id) => people.data?.find((p) => p.id === id)?.name ?? '…';
   return (
     <div className="space-y-4">
-      <div className="flex justify-end">
-        {session.isOwner && <Button variant="primary" onClick={() => setAdding(true)}>New entity</Button>}
-      </div>
+      <PageHeader title="Owners" main={session.isOwner && { label: 'New entity', onClick: () => setAdding(true) }} />
       <ErrorNotice error={ownership.error} />
       {session.entities.length === 0 && (
         <SectionEmpty title="No owning entities yet" body="An entity is whatever holds title: a joint personal holding, a sole holding, or a limited company. Add one for each." />
@@ -320,7 +319,7 @@ function PeopleTab() {
   const people = useLoad(() => api.get('/api/people', { sort: 'name' }), 'people');
   const [editing, setEditing] = useState(null);
   return (
-    <Card title="People" actions={session.isOwner && <Button variant="primary" onClick={() => setEditing({})}>New person</Button>}>
+    <Card title="People" actions={session.isOwner && <Button onClick={() => setEditing({})}>New person</Button>}>
       <ErrorNotice error={people.error} />
       {people.loading ? <Loading /> : (
         <Table rows={people.data} onRowClick={session.isOwner ? setEditing : undefined}

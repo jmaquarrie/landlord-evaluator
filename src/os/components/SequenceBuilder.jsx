@@ -179,7 +179,7 @@ export default function SequenceBuilder({record, recordType, recipe, oneShot = f
               <div className="flex flex-wrap gap-1">
                 <Button size="sm" disabled={!i} onClick={() => move(i,-1)}>Move up</Button>
                 <Button size="sm" disabled={i === actions.length-1} onClick={() => move(i,1)}>Move down</Button>
-                <Button size="sm" variant="ghost" className="ml-auto" onClick={() => {
+                <Button size="sm" className="ml-auto" onClick={() => {
                   setActions(actions.filter((_,j) => j!==i)); setExpanded(null);
                 }}>Remove</Button>
               </div>

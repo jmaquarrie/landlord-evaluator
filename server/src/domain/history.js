@@ -138,6 +138,7 @@ const VERB_PAST = {
   'bank-match': 'Matched bank line',
   'freeagent-disconnect': 'Disconnected FreeAgent on',
   create_version: 'Created version of',
+  create_tasks: 'Added tasks to',
 };
 
 function isPlainObject(v) {
@@ -349,7 +350,7 @@ function extractLabel(after, before) {
   return '';
 }
 
-function formatAuditEvent(row) {
+export function formatAuditEvent(row) {
   const at = row.at instanceof Date ? row.at.toISOString() : String(row.at || '');
   const actor = String(row.actor || 'system');
   const action = String(row.action || 'action');

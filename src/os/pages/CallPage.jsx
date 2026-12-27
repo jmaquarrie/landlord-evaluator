@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Button, Card, Notice, Segmented, Select, Tag, TextArea, TextInput, Toggle, cx } from '../../components/ui.jsx';
+import { Button, Card, Notice, Segmented, Select, Tag, TextArea, TextInput, Toggle, cx, RefreshButton } from '../../components/ui.jsx';
 import { useStore } from '../../state/store.jsx';
 import { api, useLoad } from '../api.js';
 import { ErrorNotice, Loading, PageHeader, RequireServer } from '../components.jsx';
@@ -457,7 +457,7 @@ function OneShotCallScreen() {
           <Card
             title="2. Call goal & script"
             actions={
-              <Button size="sm" variant="primary" disabled={drafting || !goal.trim()} onClick={handleDraftWithAi}>
+              <Button size="sm" disabled={drafting || !goal.trim()} onClick={handleDraftWithAi}>
                 {drafting ? 'Drafting…' : 'Draft script with AI'}
               </Button>
             }
@@ -576,9 +576,7 @@ function OneShotCallScreen() {
       <Card
         title="Recent one-shot calls"
         actions={
-          <Button size="sm" onClick={data.reload} disabled={data.loading}>
-            {data.loading ? 'Refreshing…' : 'Refresh'}
-          </Button>
+          <RefreshButton busy={data.loading} onClick={data.reload} />
         }
       >
         {data.loading && !data.data ? (

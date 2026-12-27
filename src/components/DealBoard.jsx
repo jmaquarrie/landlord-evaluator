@@ -371,7 +371,7 @@ export default function DealBoard({ rows }) {
             </section>
           );
         })}
-        <Button variant="ghost" onClick={addStage}>Add stage</Button>
+        <Button onClick={addStage}>Add stage</Button>
       </div>
 
       {editingCol && (

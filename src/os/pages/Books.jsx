@@ -4,7 +4,7 @@
 // Server: /api/reports/books, /api/reports/bank-lines, /api/freeagent/* (server/src/domain/books.js).
 import { useEffect, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { Button, Card, Notice, Select, Tag, cx, Stat, IconButton, Info, Input, Picker } from '../../components/ui.jsx';
+import { Button, Card, Notice, Select, Tag, cx, Stat, IconButton, Info, Input, Picker, RefreshButton } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { useSession } from '../session.jsx';
 import { EntityChip, ErrorNotice, Loading, Table, TableHeader } from '../components.jsx';
@@ -81,9 +81,7 @@ export function SyncBar({ books, onSynced, children }) {
             <IconButton boxed icon="settings" href="#/settings/freeagent" label={connected.length ? 'FreeAgent settings' : 'Connect FreeAgent'} />
           )}
           {connected.length > 0 && session.isOwner && (
-            <Button size="sm" variant="primary" disabled={busy} onClick={fetchNow}>
-              {busy ? 'Refreshing…' : 'Refresh'}
-            </Button>
+            <RefreshButton busy={busy} onClick={fetchNow} />
           )}
         </span>
       </div>
@@ -236,7 +234,7 @@ export function Transactions({ picker, filter, period }) {
             {dir && <Tag tone="accent">{dir === 'out' ? 'Costs only' : 'Income only'}</Tag>}
             {category && <Tag tone="accent">Category: {category}</Tag>}
             {(dates.from || dates.to) && <Tag tone="accent">{dates.from && dates.to ? `${dayMonth(dates.from)} to ${dayMonth(dates.to)}` : dates.from ? `From ${dayMonth(dates.from)}` : `Up to ${dayMonth(dates.to)}`}</Tag>}
-            <Button size="sm" variant="ghost" onClick={() => { setDir(''); setCategory(''); setDates({ from: '', to: '' }); if (window.location.hash.includes('?')) navigate('/finance/transactions'); }}>Clear</Button>
+            <Button size="sm" onClick={() => { setDir(''); setCategory(''); setDates({ from: '', to: '' }); if (window.location.hash.includes('?')) navigate('/finance/transactions'); }}>Clear</Button>
           </div>
         )}
         <ErrorNotice error={problem || lines.error} onRetry={problem ? undefined : lines.reload} />

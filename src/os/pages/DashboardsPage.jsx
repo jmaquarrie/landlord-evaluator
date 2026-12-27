@@ -257,7 +257,7 @@ function DashboardSwitcherBar({ customDashboards, activeMode, activeCustomId, is
       <div className="min-w-0 flex-1">
         <Tabs tabs={tabs} label="Dashboards" active={activeMode === 'custom' ? activeCustomId : activeMode} onChange={(id) => navigate(`/dashboards/${encodeURIComponent(id)}`)} />
       </div>
-      {isOwner && <Button size="sm" variant={activeMode === 'custom' ? 'secondary' : 'primary'} onClick={onNewDashboard}>New dashboard</Button>}
+      {isOwner && <IconButton boxed icon="add" label="New dashboard" onClick={onNewDashboard} />}
     </div>
   );
 }
@@ -268,10 +268,7 @@ function SalesDashboardView() {
   const meta = allSettings.data?.deal_stage_meta || {};
   return (
     <div className="space-y-3 sm:space-y-4">
-      <PageHeader
-        title="Sales dashboard"
-        actions={<Button onClick={() => navigate('/deals')}>Open pipeline</Button>}
-      />
+      <PageHeader title="Sales dashboard" />
       <OnToday editable id="dashboard:pipeline"><SalesPipelineCard dealStageMeta={meta} /></OnToday>
       <OnToday editable id="dashboard:deals"><MonthlySales meta={meta} /></OnToday>
     </div>
@@ -306,9 +303,7 @@ function FinanceDashboardView() {
     <>
       <PageHeader
         title="Finance dashboard"
-        actions={<>
-          {session.isOwner && <Button onClick={() => setCustomising((c) => !c)} aria-expanded={customising}>{customising ? 'Done' : 'Customise'}</Button>}
-        </>}
+        menu={[session.isOwner && { label: customising ? 'Done' : 'Customise', onClick: () => setCustomising((c) => !c) }]}
       />
       {customising && (
         <Card title="Customise" className="mb-3">
@@ -684,7 +679,7 @@ function CustomDashboardView({ dashboardId, onListChanged, onOpenCreate }) {
         aria-label="Dashboard name"
         className="min-w-0 w-full sm:w-auto sm:min-w-[200px]"
       />
-      <Button size="sm" variant="ghost" onClick={() => setInlineRenaming(false)}>Cancel</Button>
+      <Button size="sm" onClick={() => setInlineRenaming(false)}>Cancel</Button>
       <Button size="sm" variant="primary" type="submit" disabled={busy || !renameDraft.trim()}>Save</Button>
     </form>
   ) : (
@@ -729,7 +724,7 @@ function CustomDashboardView({ dashboardId, onListChanged, onOpenCreate }) {
                     { label: 'Delete dashboard', danger: true, onClick: deleteDashboard },
                   ]}
                 />
-                <Button variant="primary" onClick={() => setAddReportsOpen(true)} disabled={busy}>
+                <Button onClick={() => setAddReportsOpen(true)} disabled={busy}>
                   Add report
                 </Button>
               </>
@@ -758,7 +753,7 @@ function CustomDashboardView({ dashboardId, onListChanged, onOpenCreate }) {
             {session.isOwner && (
               <div className="flex flex-nowrap items-center justify-center gap-2">
                 <Button size="sm" onClick={() => setAddReportsOpen(true)}>Add existing report</Button>
-                <Button variant="primary" size="sm" onClick={() => navigate(`/reports/new?dashboard=${encodeURIComponent(dashboard.id)}`)}>
+                <Button size="sm" onClick={() => navigate(`/reports/new?dashboard=${encodeURIComponent(dashboard.id)}`)}>
                   New report
                 </Button>
               </div>

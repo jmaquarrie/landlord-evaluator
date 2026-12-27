@@ -43,7 +43,7 @@ export function Cashflow({ filter }) {
         actions={(
           <>
             {hasOverrides && (
-              <Button size="sm" variant="ghost" onClick={() => { setStress({}); setStressFixed(false); }}>
+              <Button size="sm" onClick={() => { setStress({}); setStressFixed(false); }}>
                 Reset
               </Button>
             )}

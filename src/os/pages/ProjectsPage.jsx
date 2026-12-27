@@ -104,7 +104,7 @@ export function ProjectsCalendar({ cards, onTask }) {
           <IconButton icon="left" label="Previous month" onClick={() => shiftMonth(-1)} />
           <Heading as="h2" className="min-w-[136px] text-center">{monthLabel}</Heading>
           <IconButton icon="right" label="Next month" onClick={() => shiftMonth(1)} />
-          <Button size="sm" variant="ghost" onClick={() => setCalMonth({ year: now.getFullYear(), month: now.getMonth() })}>Today</Button>
+          <Button size="sm" onClick={() => setCalMonth({ year: now.getFullYear(), month: now.getMonth() })}>Today</Button>
         </div>
 
         <div className="flex flex-wrap items-center gap-3 text-xs">

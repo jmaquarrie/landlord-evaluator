@@ -12,8 +12,7 @@ import {
   Tag,
   TextButton,
   Toggle,
-  cx,
-} from '../../components/ui.jsx';
+  cx, RefreshButton } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { ErrorNotice, Loading } from '../components.jsx';
 
@@ -217,7 +216,7 @@ export default function RecipeHistoryPanel({
             <Tag tone={counts.failed > 0 ? 'danger' : 'neutral'}>{counts.failed} failed</Tag>
             <Tag tone={counts.blocked > 0 ? 'danger' : 'neutral'}>{counts.blocked} blocked</Tag>
           </div>
-          <Button size="sm" disabled={load.loading} onClick={load.reload}>Refresh</Button>
+          <RefreshButton busy={load.loading} onClick={load.reload} />
         </div>
 
         <div className="flex flex-nowrap items-center gap-2 overflow-x-auto no-scrollbar">

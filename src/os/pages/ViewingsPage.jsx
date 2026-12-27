@@ -1,7 +1,7 @@
 import SourceEmails from '../components/SourceEmails.jsx';
 import { calendarDay, calendarRows, calendarTime, daysShown, entryDays, isSynced, shiftDay } from '../../lib/calendar.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Card, Chip, Modal, Notice, Segmented, Select, Tag, TextArea, TextInput, cx, IconButton, TextButton, Heading, Input, Caret } from '../../components/ui.jsx';
+import { Button, Card, Chip, Modal, Notice, Segmented, Select, Tag, TextArea, TextInput, cx, IconButton, TextButton, Heading, Caret } from '../../components/ui.jsx';
 import { uid } from '../../lib/format.js';
 import { dayMonth } from '../format.js';
 import { useKept } from '../../lib/remembered.js';
@@ -820,18 +820,9 @@ function CalendarView({ initialId = null }) {
   return (
     <div className="space-y-3 sm:space-y-4">
       <PageHeader
-        eyebrow="Workspace"
         title="Calendar"
-        actions={
-          <>
-            <Button onClick={() => setSyncOpen(true)}>
-              Calendar sync
-            </Button>
-            <Button variant="primary" onClick={() => setScheduleDate(todayIso)}>
-              New event
-            </Button>
-          </>
-        }
+        menu={[{ label: 'Calendar sync', onClick: () => setSyncOpen(true) }]}
+        main={{ label: 'New event', onClick: () => setScheduleDate(todayIso) }}
       />
 
       <ErrorNotice error={data.error} onRetry={data.reload} />
@@ -851,7 +842,7 @@ function CalendarView({ initialId = null }) {
             <IconButton icon="right" label={`Next ${view}`} onClick={() => move(1)} />
           </div>
           <div className="flex items-center gap-1 sm:gap-2">
-            <Button size="sm" variant="ghost" onClick={() => setFocus(todayIso)}>Today</Button>
+            <Button size="sm" onClick={() => setFocus(todayIso)}>Today</Button>
             <Segmented label="Calendar view" value={view} onChange={setView} options={VIEWS} />
           </div>
         </div>

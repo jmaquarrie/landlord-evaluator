@@ -89,10 +89,8 @@ function Checklist({ entity, property, picker }) {
   return (
     <div className="space-y-3 sm:space-y-4">
       <PageHeader title="Lender pack" info="Fixed rules find these files and gaps, not AI. Change what is asked for in Settings › Rules and thresholds."
-        actions={<>
-          <Button href={`#/lender-pack/print?entity=${encodeURIComponent(entity)}`}>View figures</Button>
-          <Button variant="primary" disabled={busy === 'download'} onClick={download}>{busy === 'download' ? 'Preparing…' : 'Download pack'}</Button>
-        </>} />
+        actions={<Button href={`#/lender-pack/print?entity=${encodeURIComponent(entity)}`}>View figures</Button>}
+        main={{ label: busy === 'download' ? 'Preparing…' : 'Download pack', disabled: busy === 'download', onClick: download }} />
       <Card>
         <div className="flex flex-wrap items-end gap-3">
           {picker}

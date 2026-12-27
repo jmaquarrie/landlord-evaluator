@@ -1,7 +1,7 @@
 // Invoices in FreeAgent (one account per entity) and the FreeAgent profit and loss for an entity.
 // Server: server/src/domain/invoices.js, routes under /api/freeagent/.
 import { useMemo, useState } from 'react';
-import { Button, Card, Modal, Notice, Segmented, Select, Tag, TextInput, TextArea, TextButton, IconButton, Picker } from '../../components/ui.jsx';
+import { Button, Card, Modal, Notice, Segmented, Select, Tag, TextInput, TextArea, TextButton, IconButton, Picker, RefreshButton } from '../../components/ui.jsx';
 import { navigate } from '../../router.js';
 import { api, openAttachment, useLoad } from '../api.js';
 import { useSession } from '../session.jsx';
@@ -71,8 +71,8 @@ export function InvoicesPanel({ entityId, propertyId = null, propertyName = null
               {fa.connected.map((c) => <option key={c.entity_id} value={c.entity_id}>{c.name}</option>)}
             </Picker>
           )}
-          {fa.isConnected && !propertyId && <Button size="sm" disabled={!!busy} onClick={sync}>{busy === 'sync' ? 'Refreshing…' : 'Refresh'}</Button>}
-          {fa.isConnected && <Button size="sm" variant="primary" onClick={() => setAdding(true)}>New invoice</Button>}
+          {fa.isConnected && !propertyId && <RefreshButton busy={busy === 'sync'} disabled={!!busy} onClick={sync} />}
+          {fa.isConnected && <Button onClick={() => setAdding(true)}>New invoice</Button>}
         </div>} />
       <div className="px-3 sm:px-4">
         <ErrorNotice error={error || list.error} />
@@ -89,7 +89,7 @@ export function InvoicesPanel({ entityId, propertyId = null, propertyName = null
             { key: 'due_value', label: 'Due', align: 'right', render: (r) => (r.status === 'Paid' ? '—' : money(r.due_value)) },
             { key: 'act', label: '', align: 'right', render: (r) => (
               <span onClick={e=>e.stopPropagation()} className="flex justify-end gap-1 whitespace-nowrap">
-                {r.status === 'Draft' && <Button size="sm" variant="ghost" disabled={!!busy} onClick={() => run(r.id, () => api.post(`/api/freeagent/invoices/${r.id}/mark-sent`, {}))}>{busy === r.id ? '…' : 'Mark sent'}</Button>}
+                {r.status === 'Draft' && <Button size="sm" disabled={!!busy} onClick={() => run(r.id, () => api.post(`/api/freeagent/invoices/${r.id}/mark-sent`, {}))}>{busy === r.id ? '…' : 'Mark sent'}</Button>}
                 {r.web_url && <a className="px-2 text-sm text-brand underline" href={r.web_url} target="_blank" rel="noreferrer">Open</a>}
               </span>
             ) },
@@ -190,7 +190,7 @@ export function InvoiceModal({ entityId, propertyId, propertyName, onClose, onSa
             </div>
           ))}
           <div className="flex items-center justify-between">
-            <Button size="sm" variant="ghost" onClick={() => setLines((ls) => [...ls, blankLine()])}>Add line</Button>
+            <Button size="sm" onClick={() => setLines((ls) => [...ls, blankLine()])}>Add line</Button>
             <span className="text-sm font-semibold">Total {money(Math.round(total * 100) / 100)}</span>
           </div>
         </div>
@@ -239,7 +239,7 @@ export function FreeAgentPnl({ entityId, from, to, report, onSynced }) {
   return (
     <Card padded={false}>
       <TableHeader title="FreeAgent check" subtitle="FreeAgent's total, with NectarOS underneath" info="Both use FreeAgent's own profit and loss for these dates. NectarOS updates its copy when you sync."
-        actions={<Button size="sm" onClick={sync} disabled={busy}>{busy ? 'Refreshing…' : 'Refresh'}</Button>} />
+        actions={<RefreshButton busy={busy} onClick={sync} />} />
       <div className="px-3 sm:px-4"><ErrorNotice error={error || totals.error} /></div>
       {totals.loading && !totals.data ? <Loading /> : (
         <Table rows={rows} columns={[

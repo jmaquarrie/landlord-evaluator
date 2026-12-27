@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { Button, Card, DataTable, Notice, NumberInput, Select, Tag, Toggle } from '../../components/ui.jsx';
+import { Button, Card, DataTable, Notice, RefreshButton, NumberInput, Select, Tag, Toggle } from '../../components/ui.jsx';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 import { api, useLoad } from '../api.js';
-import { ErrorNotice, Loading, TableHeader } from '../components.jsx';
+import { ErrorNotice, Loading } from '../components.jsx';
 import { dayMonth } from '../format.js';
 import { useUnsavedGuard } from '../../lib/useUnsavedGuard.js';
 
@@ -213,8 +213,7 @@ export default function AutopilotSettings() {
         </div>
       </Card>
 
-      <Card padded={false}>
-        <TableHeader title="Background jobs" info="One place to check when each automated loop last ran or trigger it right now." />
+      <Card padded={false} title="Background jobs" subtitle="When each one last ran" info="Run one now if you don't want to wait for its next turn.">
         <DataTable>
           <thead>
             <tr>
@@ -275,12 +274,10 @@ export default function AutopilotSettings() {
               <div className="flex flex-wrap gap-2">
                 {g.connected ? (
                   <>
-                    <Button size="sm" disabled={Boolean(busy)} onClick={() => act('google-sync', async () => {
+                    <RefreshButton disabled={Boolean(busy)} onClick={() => act('google-sync', async () => {
                       const res = await api.post('/api/google/sync', {});
                       setMessage(`Synced Gmail (${res.mail?.imported || 0} new) and Calendar (${res.cal?.calendars || 0} calendars).`);
-                    })}>
-                      {busy === 'google-sync' ? 'Refreshing…' : 'Refresh'}
-                    </Button>
+                    })} busy={busy === 'google-sync'} />
                     <Button size="sm" variant="danger" disabled={Boolean(busy)} onClick={disconnectGoogle}>Disconnect</Button>
                   </>
                 ) : (
@@ -312,8 +309,7 @@ export default function AutopilotSettings() {
         ) : <ErrorNotice error={google.error} onRetry={google.reload} />}
       </Card>
 
-      <Card padded={false}>
-        <TableHeader title="Active upload links" info="External magic-link portals shared with contractors, tenants, or letting agents." />
+      <Card padded={false} title="Active upload links" subtitle="Shared with contractors, tenants and agents" info="Each link expires by itself. Turn one off here.">
         {portals.loading ? <div className="p-4"><Loading /></div> : (
           <DataTable>
             <thead>

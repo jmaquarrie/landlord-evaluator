@@ -1765,7 +1765,7 @@ export function CallsInboxPanel({ emails = null, onEmailsChanged = null, onOpenR
                         <Button size="sm" disabled={!!busyKey} onClick={() => setRunTarget({ kind: 'email', item: e })}>
                           Run recipe
                         </Button>
-                        <Button size="sm" variant="ghost" disabled={!!busyKey} onClick={() => markEmailDone(e)}>
+                        <Button size="sm" disabled={!!busyKey} onClick={() => markEmailDone(e)}>
                           {busyKey === `done:${e.id}` ? 'Saving…' : 'Mark done'}
                         </Button>
                       </div>
@@ -1891,7 +1891,7 @@ export function CallsInboxPanel({ emails = null, onEmailsChanged = null, onOpenR
                         {busyKey === `callback:${c.id}` ? 'Calling…' : 'Call back'}
                       </Button>
                       {!isArchivedView && c.inbox_state !== 'archived' && (
-                        <Button size="sm" variant="ghost" disabled={!!busyKey} onClick={() => archiveCall(c)}>
+                        <Button size="sm" disabled={!!busyKey} onClick={() => archiveCall(c)}>
                           {busyKey === `archive:${c.id}` ? 'Archiving…' : 'Archive'}
                         </Button>
                       )}

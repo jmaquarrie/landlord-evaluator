@@ -571,10 +571,10 @@ function EditMenuModal({ open, onClose, byId, currentPref, onSaved }) {
       footer={(
         <div className="flex w-full flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-1.5">
-            <Button size="sm" variant="ghost" disabled={saving} onClick={handleReset}>
+            <Button size="sm" disabled={saving} onClick={handleReset}>
               Reset to default
             </Button>
-            <Button size="sm" variant="ghost" disabled={saving} onClick={handleStreamlined}>
+            <Button size="sm" disabled={saving} onClick={handleStreamlined}>
               Streamlined layout
             </Button>
           </div>
@@ -1602,7 +1602,7 @@ function TopBar({ section, id, onOpenShortcuts }) {
   const crumbs = breadcrumbs(section, id);
   return (
     <div className="sticky top-0 z-20 hidden h-11 items-center gap-3 border-b border-line bg-surface/95 px-4 backdrop-blur lg:flex lg:px-5 no-print">
-      <Button size="sm" variant="ghost" title="Back to the page you were on before" onClick={goBack}><Glyph name="left" />Back</Button>
+      <Button size="sm" title="Back to the page you were on before" onClick={goBack}><Glyph name="left" />Back</Button>
       <nav aria-label="Breadcrumb" className="flex min-w-0 shrink-0 items-center gap-1.5 text-sm">
         {crumbs.map(([label, href], i) => (
           <span key={label + i} className="flex items-center gap-1.5">

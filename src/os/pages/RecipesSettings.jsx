@@ -139,7 +139,7 @@ function KillSwitchCard({ canEdit }) {
             onChange={(reason) => { setForm({ ...form, reason }); setSavedMsg(''); }}
           />
           {canEdit && (
-            <Button variant="primary" disabled={busy} onClick={() => save()}>
+            <Button disabled={busy} onClick={() => save()}>
               {busy ? 'Saving…' : 'Save note'}
             </Button>
           )}
@@ -1148,7 +1148,6 @@ export default function RecipesSettings() {
   return (
     <div className="space-y-3 sm:space-y-4">
       <KillSwitchCard canEdit={canEdit} />
-      {canEdit && <Button href="#/recipes/data">Manage data automation</Button>}
       <CallGuidanceCard load={routine} canEdit={canEdit} />
       <FoldingCards>
         <SafetyLimitsCard canEdit={canEdit} />

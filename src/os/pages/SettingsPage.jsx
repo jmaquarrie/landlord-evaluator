@@ -3,7 +3,7 @@
 import ViewingCosts from '../components/ViewingCosts.jsx';
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { ChaserSettings } from './AssistantPage.jsx';
-import { Button, Card, Modal, Notice, Select, Tag, TextInput, Toggle, cx, FoldingCards, Chip, IconButton, TextButton, DataTable, Input, Picker, Glyph, StarButton } from '../../components/ui.jsx';
+import { Button, Card, Modal, Notice, Select, Tag, TextInput, Toggle, cx, FoldingCards, Chip, IconButton, TextButton, DataTable, Input, Picker, Glyph, StarButton, RefreshButton } from '../../components/ui.jsx';
 import { SETTINGS_GROUPS, settingsSection } from '../../lib/settingsMenu.js';
 import { letOnly } from '../../lib/certificates.js';
 import { useStore } from '../../state/store.jsx';
@@ -211,7 +211,7 @@ function PasskeysCard() {
         {!supported && <Notice tone="warning">This browser does not support passkeys on the current address.</Notice>}
         <div className="flex flex-wrap items-end gap-2">
           <TextInput label="Device name" value={label} onChange={setLabel} placeholder="e.g. iPhone or MacBook" className="w-56" />
-          <Button variant="primary" size="sm" disabled={!supported || busy === 'add'} onClick={register}>
+          <Button size="sm" disabled={!supported || busy === 'add'} onClick={register}>
             {busy === 'add' ? 'Waiting for device…' : 'Add passkey'}
           </Button>
         </div>
@@ -567,8 +567,6 @@ function ServerSection() {
             <p className="text-muted">Deals and assumptions: {server.status === 'synced' ? `synced ${server.lastSync ? new Date(server.lastSync).toLocaleTimeString('en-GB') : ''}` : server.status === 'error' ? `not synced (${server.error})` : server.status}.</p>
             {!session.me?.usersExist && <OwnerSetup />}
             <div className="flex flex-wrap gap-2 pt-2">
-              {session.me?.user && <Button onClick={session.signOut}>Sign out</Button>}
-              <PasswordButton />
               <Button href="#/settings/account">
                 My account
               </Button>
@@ -577,7 +575,7 @@ function ServerSection() {
         </Card>
       )}
       {session.status === 'ready' && session.isOwner && (
-        <Card title="Settings file">
+        <Card fold title="Settings file" subtitle="Copy your settings to another server">
           <ErrorNotice error={error} />
           {msg && <Notice tone="success">{msg}</Notice>}
           <div className="mt-2 flex flex-wrap gap-2">
@@ -696,7 +694,7 @@ function FieldsSection() {
   return (
     <Card padded={false}>
       <TableHeader title="Custom fields" info="Starred fields show by default"
-        actions={session.isOwner && <Button variant="primary" onClick={() => setEditing({})}>Add field</Button>} />
+        actions={session.isOwner && <Button onClick={() => setEditing({})}>Add field</Button>} />
       <div className="flex flex-wrap gap-1.5 px-3 sm:px-4 pb-4">
         {Object.entries(RECORD_TYPE_LABELS).map(([k, label]) => (
           <Chip active={type === k} key={k} onClick={() => setType(k)}>{label}</Chip>
@@ -719,8 +717,8 @@ function FieldsSection() {
                 <span className="flex justify-end gap-1 whitespace-nowrap">
                   <IconButton icon="up" label="Move up" onClick={() => move(d, -1)} />
                   <IconButton icon="down" label="Move down" onClick={() => move(d, 1)} />
-                  <Button size="sm" variant="ghost" onClick={() => setEditing(d)}>Edit</Button>
-                  <Button size="sm" variant="ghost" onClick={() => toggleArchive(d)}>{d.archived ? 'Restore' : 'Archive'}</Button>
+                  <Button size="sm" onClick={() => setEditing(d)}>Edit</Button>
+                  <Button size="sm" onClick={() => toggleArchive(d)}>{d.archived ? 'Restore' : 'Archive'}</Button>
                 </span>
               ),
             }] : []),
@@ -891,7 +889,7 @@ function TemplateEditor({ template, versions, canEdit, onPick, onSaved }) {
               <label className="flex items-center gap-1 text-xs text-muted">Expected days
                 <Input aria-label="Expected days" disabled={!editable} type="number" className="w-16" value={s.expectedDays ?? ''} onChange={(e) => update((n) => { n[si].expectedDays = Number(e.target.value) || 0; })} />
               </label>
-              {editable && <Button size="sm" variant="ghost" className="ml-auto" onClick={async () => {
+              {editable && <Button size="sm" className="ml-auto" onClick={async () => {
                 if (!(await confirmDialog({
                   title: 'Remove stage',
                   message: `Remove stage "${s.name}" and its tasks?`,
@@ -1266,7 +1264,7 @@ function UsersSection() {
     <SignInLinksCard />
     <Card padded={false}>
       <TableHeader title="People and access"
-        actions={<Button variant="primary" onClick={() => setEditing({})}>New person</Button>} />
+        actions={<Button onClick={() => setEditing({})}>New person</Button>} />
       <div className="px-3 sm:px-4"><ErrorNotice error={users.error} /></div>
       {!session.me?.usersExist && <div className="px-3 sm:px-4 pb-4"><Notice tone="warning">Create the owner account first (sign-in screen) before adding others.</Notice></div>}
       {users.loading ? <Loading /> : (
@@ -1466,9 +1464,7 @@ function AgentDefaultsCard() {
           <Button size="sm" href="#/workshop">
             Agent workshop ({workshopCount})
           </Button>
-          <Button size="sm" onClick={agentsLoad.reload} disabled={agentsLoad.loading}>
-            {agentsLoad.loading ? 'Refreshing…' : 'Refresh agents'}
-          </Button>
+          <RefreshButton label="Refresh agents" busy={agentsLoad.loading} onClick={agentsLoad.reload} />
         </div>
       }
     >
@@ -1801,9 +1797,7 @@ function ModelCostsCard({ savedCosts, budgetData, canEdit, onSaved }) {
       info="Cost per 1M input and output tokens (£ or $), synced from Hermes and AI logs"
       actions={
         <div className="flex flex-wrap gap-2">
-          <Button size="sm" onClick={hermesModels.reload} disabled={hermesModels.loading}>
-            {hermesModels.loading ? 'Refreshing…' : 'Refresh'}
-          </Button>
+          <RefreshButton busy={hermesModels.loading} onClick={hermesModels.reload} />
           <Button size="sm" variant="primary" onClick={save} disabled={!canEdit || saving}>
             {saving ? 'Saving…' : 'Save costs'}
           </Button>
@@ -2013,6 +2007,7 @@ function CalendarN8nSyncCard() {
   };
 
   return (
+    <>
     <Card
       title="n8n work calendar sync"
       info="Push scheduled viewings and open project tasks to your work calendar via n8n"
@@ -2059,8 +2054,11 @@ function CalendarN8nSyncCard() {
             onChange={(syncTasks) => { if (canEdit) { setForm({ ...form, syncTasks }); setMsg(null); } }}
           />
         </div>
-        <div className="space-y-2 rounded-lg border border-line bg-paper/60 p-3 text-xs">
-          <div className="font-semibold text-ink">n8n pull endpoint &amp; recipe</div>
+      </div>
+    </Card>
+    <Card fold title="Let n8n collect the calendar" subtitle="For a workflow that reads from NectarOS on a schedule">
+      <div>
+        <div className="space-y-2 text-xs">
           <div className="flex flex-wrap items-center gap-2">
             <code className="panel-inset min-w-0 flex-1 break-all px-2.5 py-1.5 font-mono text-xs">
               GET {syncPayloadUrl}
@@ -2083,6 +2081,7 @@ function CalendarN8nSyncCard() {
         </div>
       </div>
     </Card>
+    </>
   );
 }
 
@@ -2180,7 +2179,9 @@ function N8nHermesFrameworkCard() {
 
   return (
     <Card
-      title="Common n8n ↔ Hermes API & Webhook framework"
+      fold
+      title="Connecting other programs"
+      subtitle="Addresses, headers and examples for n8n and Hermes"
       info="Connect n8n workflows directly to Hermes agents and NectarOS records"
     >
       <div className="space-y-4 text-sm">
@@ -2203,9 +2204,9 @@ function N8nHermesFrameworkCard() {
                   <code className="font-mono font-semibold text-ink">{ep.method} {ep.path}</code>
                   <p className="text-muted">{ep.summary}</p>
                 </div>
-                <Button size="sm" variant={selectedId === ep.id ? 'primary' : 'secondary'} onClick={() => setSelectedId(ep.id)}>
+                <Chip active={selectedId === ep.id} onClick={() => setSelectedId(ep.id)}>
                   {ep.payload ? 'Payload' : 'Inspect'}
-                </Button>
+                </Chip>
               </li>
             ))}
           </ul>

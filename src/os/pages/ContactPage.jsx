@@ -5,7 +5,7 @@ import ComposeEmail from '../components/ComposeEmail.jsx';
 import ContactTimeline from '../components/ContactTimeline.jsx';
 import { PropertyEdit } from './PropertyPage.jsx';
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { Button, Card, Modal, Notice, Row, Select, Tag, IconButton, TextButton, BackLink, Heading, Glyph, QuickAction } from '../../components/ui.jsx';
+import { Button, Card, Modal, Notice, Row, Select, Tag, IconButton, TextButton, BackLink, Glyph, QuickAction } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 import { FINISHED_RUN, contactRecipes } from '../../lib/contactRecipes.js';
@@ -60,15 +60,15 @@ function RecipeRow({ item, busy, onRun, onRemove }) {
           {recipe?.name || run?.recipe_name || run?.recipe_slug || 'Recipe run'}
         </a>
         <span className="text-xs text-muted">
-          {[run?.dry_run && 'Dry run', oneShot ? 'One shot' : !run && 'Attached recipe', run?.started_at && dayMonth(run.started_at.slice(0, 10))].filter(Boolean).join(' · ')}
+          {[run?.dry_run && 'Dry run', oneShot ? 'One-shot' : !run && 'Attached recipe', run?.started_at && dayMonth(run.started_at.slice(0, 10))].filter(Boolean).join(' · ')}
         </span>
       </div>
       <div className="flex items-center gap-1.5">
         {run
           ? <Tag tone={RUN_TONE[run.status] || 'neutral'}>{String(run.status || 'running').replace(/_/g, ' ')}</Tag>
           : <Tag tone={recipe.enabled ? 'accent' : 'neutral'}>{!recipe.enabled ? 'Paused' : oneShot ? 'Not run yet' : 'Attached'}</Tag>}
-        {onRun && <Button size="sm" variant="ghost" onClick={onRun}>Run</Button>}
-        {onRemove && <Button size="sm" variant="ghost" disabled={busy} onClick={onRemove} aria-label={`Remove from ${recipe?.name || run?.recipe_name || 'recipe'}`}>Remove</Button>}
+        {onRun && <Button size="sm" onClick={onRun}>Run</Button>}
+        {onRemove && <Button size="sm" disabled={busy} onClick={onRemove} aria-label={`Remove from ${recipe?.name || run?.recipe_name || 'recipe'}`}>Remove</Button>}
       </div>
     </li>
   );
@@ -135,7 +135,7 @@ function ActiveRecipesCard({ contact, companyLabel }) {
   return (
     <>
       <Card
-        title="Active Recipes / One-Shots"
+        title="Active recipes and one-shots"
         actions={!contact.deleted_at && (
           <Button size="sm" onClick={() => { setSelectedRecipeId(null); setAttachOpen(true); }}>
             Attach recipe

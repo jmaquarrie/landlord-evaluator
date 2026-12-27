@@ -6,7 +6,7 @@ import { useEffect, useMemo, useState } from 'react';
 import inboxWorkflow from '../../../connectors/hermes-workshop/n8n-email-ingest.json?url';
 import sendWorkflow from '../../../connectors/hermes-workshop/n8n-email-send.json?url';
 import gmailWorkflow from '../../../connectors/hermes-workshop/n8n-gmail-send.json?url';
-import { Button, Card, FoldingCards, Notice, Info, Segmented, Select, TextArea, TextInput, Toggle, IconButton, TextButton, Heading } from '../../components/ui.jsx';
+import { Button, Card, FoldingCards, Notice, Segmented, Select, TextArea, TextInput, Toggle, IconButton, TextButton, Heading, RefreshButton } from '../../components/ui.jsx';
 import { SIGNATURE_LIMIT, cleanSignature, signatureHasLocalImages } from '../../lib/emailSignature.js';
 import { api, useLoad } from '../api.js';
 import { useSession } from '../session.jsx';
@@ -155,7 +155,7 @@ function AccountsCard({ form, set, saveAccounts, canEdit, lastEmail, properties 
                   ...(a.propertyId && !(properties.data || []).some((p) => p.id === a.propertyId) ? [{ value: a.propertyId, label: properties.data ? 'Deleted property' : 'Loading…' }] : [])]} />
               <Toggle label="Import every email" checked={!!a.importAll} onChange={(importAll) => canEdit && setRow(i, { importAll })} />
               <Toggle label="Track sent mail" checked={!!a.sent} onChange={(sent) => canEdit && setRow(i, { sent })} />
-              {canEdit && <Button size="sm" variant="ghost" onClick={() => saveAccounts(form.accounts.filter((_, j) => j !== i))}>Remove</Button>}
+              {canEdit && <Button size="sm" onClick={() => saveAccounts(form.accounts.filter((_, j) => j !== i))}>Remove</Button>}
               <div className="basis-full 2xl:col-span-full">
                 <TextButton aria-expanded={signing === a.address} onClick={() => setSigning(signing === a.address ? null : a.address)}>
                   {signing === a.address ? 'Close signature' : a.signatureHtml ? 'Edit signature' : 'Add signature'}
@@ -241,7 +241,7 @@ function UrgentCard({ form, set, canEdit, types }) {
                 <div className="flex flex-wrap items-end gap-2">
                   <TextInput className="min-w-[180px] flex-1" placeholder="lettingagent.co.uk" disabled={!canEdit} value={r.domain || ''} onChange={(domain) => setRow(i, { domain })} />
                   <Select disabled={!canEdit} value={r.type || types[0]} onChange={(type) => setRow(i, { type })} options={types.map((t) => ({ value: t, label: t }))} />
-                  {canEdit && <Button size="sm" variant="ghost" onClick={() => set({ domains: form.domains.filter((_, j) => j !== i) })}>Remove</Button>}
+                  {canEdit && <Button size="sm" onClick={() => set({ domains: form.domains.filter((_, j) => j !== i) })}>Remove</Button>}
                 </div>
                 <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1.5">
                   <Toggle label="Draft replies" checked={r.autoDraft !== false} onChange={(v) => canEdit && setRow(i, { autoDraft: v })} />
@@ -339,7 +339,7 @@ function SkippedCard({ onFollow }) {
   const rows = skipped.data || [];
   return (
     <Card title="Recently skipped by AI" info="Sender and subject only. Follow a sender to always import them"
-      actions={<Button size="sm" onClick={skipped.reload} disabled={skipped.loading}>Refresh</Button>}>
+      actions={<RefreshButton busy={skipped.loading} onClick={skipped.reload} />}>
       <ErrorNotice error={skipped.error} />
       {skipped.loading ? <Loading /> : rows.length === 0 ? <p className="text-sm text-muted">Nothing skipped in the last 30 days.</p> : (
         <ul className="divide-y divide-line">
@@ -441,7 +441,7 @@ function SendingCard({ form, set, saved }) {
                 <p className={m.late ? 'text-xs text-rose-700' : 'text-xs text-muted'}>{m.why || 'On its way'}</p>
               </div>
               {m.late && <Button size="sm" disabled={busy === m.id} onClick={() => act(m.id, () => api.post(`/api/email/outbox/${m.id}/send-again`))}>Send again</Button>}
-              <Button size="sm" variant="ghost" disabled={busy === m.id} onClick={() => act(m.id, () => api.post(`/api/approvals/${m.id}/complete`, { ok: false, result: { error: 'Cancelled before it was sent' } }))}>Don&apos;t send</Button>
+              <Button size="sm" disabled={busy === m.id} onClick={() => act(m.id, () => api.post(`/api/approvals/${m.id}/complete`, { ok: false, result: { error: 'Cancelled before it was sent' } }))}>Don&apos;t send</Button>
             </li>
           ))}
         </ul>

@@ -128,8 +128,20 @@ describe('buttons and menus follow docs/ui/STYLE-GUIDE.md', () => {
     expect(readFileSync(path.join(root, '../index.html'), 'utf8')).not.toMatch(/user-scalable|maximum-scale/);
     expect(files.filter(({ s }) => /role=(\{folded[^}]*\}|"dialog") *\n? *aria-modal=/.test(s) && !/useDialogFocus\(/.test(s)).map(({ f }) => f)).toEqual([]);
   });
-  it('reading again from another service is Refresh', () => {
-    expect(each(['Button'], (e) => labels(e.body).some((t) => /^(Sync|Fetch now|Fetching…)$/.test(t)))).toEqual([]);
+  it('page buttons go through refresh, menu and main, so they sit in one order everywhere', () => {
+    expect(each(['PageHeader'], (e) => /variant="primary"|RefreshButton|icon="refresh"/.test(e.tag))).toEqual([]);
+    expect(each(['Button'], (e) => /variant="ghost"/.test(e.tag))).toEqual([]);
+  });
+  it('buttons in card corners and empty lists are white, except Save and the way off a dead end', () => {
+    const wrong = files.flatMap(({ f, s }) => [...s.matchAll(/\b(actions?|empty)=\{/g)].flatMap((m) => {
+      let i = m.index + m[0].length;
+      for (let depth = 1; depth && i < s.length; i++) depth += s[i] === '{' ? 1 : s[i] === '}' ? -1 : 0;
+      return elements(s.slice(m.index, i), 'Button').filter((e) => /variant="primary"/.test(e.tag) && !/\bSav(e|ing)\b|^Back to/.test(e.body)).map((e) => `${f}: ${e.body.slice(0, 60)}`);
+    }));
+    expect([...new Set(wrong)]).toEqual([]);
+  });
+  it('reading again from another service is the Refresh icon', () => {
+    expect(each(['Button'], (e) => labels(e.body).some((t) => /^(Refresh|Refreshing…|Sync|Fetch now|Fetching…)$/.test(t)))).toEqual([]);
   });
   it('the style guide lists the colours the app uses', async () => {
     const guide = readFileSync(path.join(root, '../docs/ui/STYLE-GUIDE.md'), 'utf8');

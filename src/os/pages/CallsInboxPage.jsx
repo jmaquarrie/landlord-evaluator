@@ -8,10 +8,10 @@ import EventLink from '../components/EventLink.jsx';
 // with chat-style transcript bubbles, caller attribution, related object links,
 // inline notes, follow-up tasks, AI next-step one-shots, AI callbacks, and tel: device calling.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Card, Modal, Notice, Segmented, Select, Stat, Tag, TextArea, TextInput, cx, Chip, BackLink, TextButton, Heading, DataTable, Input } from '../../components/ui.jsx';
+import { Button, Card, Modal, Notice, Segmented, Select, Stat, Tag, TextArea, TextInput, cx, Chip, BackLink, TextButton, Heading, DataTable, Input, FilterBar } from '../../components/ui.jsx';
 import { navigate, hashQuery } from '../../router.js';
 import { api, useLoad } from '../api.js';
-import { ActionsMenu, ErrorNotice, Loading, PageHeader, RequireServer, SkeletonList } from '../components.jsx';
+import { ErrorNotice, Loading, PageHeader, RequireServer, SkeletonList } from '../components.jsx';
 import { showToast } from '../toast.js';
 import { useSession, entityFilter } from '../session.jsx';
 import { startCall } from '../components/DirectCall.jsx';
@@ -277,30 +277,21 @@ function CallsInboxView({ routeCallId }) {
     <div className="space-y-3 sm:space-y-4">
       <PageHeader
         title="Calls"
-        actions={(
-          <>
-            <Button size="sm" onClick={handleSyncVapi} disabled={syncing}>
-              {syncing ? 'Refreshing…' : 'Refresh'}
-            </Button>
-            <Button size="sm" onClick={() => startCall({ onEnded: reloadAll })}>Call</Button>
-            <Button size="sm" onClick={() => setLogModalPrefill({})}>
-              Log call
-            </Button>
-            <ActionsMenu size="sm" label="More" buttonProps={{ variant: 'primary' }} items={[
-              { label: 'New one-shot', onClick: () => chooseOneShot() },
-              { label: 'New recipe', onClick: () => navigate('/recipes/new') },
-              { label: 'AI call', onClick: () => setCalling(true) },
-              { label: 'Export CSV', disabled: !items.length, onClick: () => exportCallsCsv(items) },
-            ]} />
-          </>
-        )}
+        refresh={{ busy: syncing, onClick: handleSyncVapi }}
+        menu={[
+          { label: 'AI call', onClick: () => setCalling(true) },
+          { label: 'Log call', onClick: () => setLogModalPrefill({}) },
+          { label: 'New one-shot', onClick: () => chooseOneShot() },
+          { label: 'New recipe', onClick: () => navigate('/recipes/new') },
+          { label: 'Export CSV', disabled: !items.length, onClick: () => exportCallsCsv(items) },
+        ]}
+        main={{ label: 'Call', onClick: () => startCall({ onEnded: reloadAll }) }}
       />
 
       {vapiStatus.data && !vapiStatus.data.configured && (
         <Notice tone="neutral">
-          Vapi is not connected yet — showing local and simulated calls. Connect your Vapi API key in{' '}
-          <a href="#/settings/recipes" className="font-medium text-brand underline">Settings › Recipes &amp; calls</a>{' '}
-          to sync live call history.
+          AI calls are not connected, so only calls made or logged here show.{' '}
+          <a href="#/settings/recipes" className="font-medium text-brand underline">Connect Vapi</a>
         </Notice>
       )}
       {notice && <Notice tone="success">{notice}</Notice>}
@@ -314,59 +305,19 @@ function CallsInboxView({ routeCallId }) {
           hint={summary.lastSyncedAt ? `Synced ${formatCallShortTime(summary.lastSyncedAt)}` : 'Not synced yet'} />
       </div>
 
-      {/* Filter Bar */}
-      <div className={cx('panel space-y-2 p-2', selectedId && 'hidden lg:block')}>
-        <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-2">
-          <Input
-            type="search"
-            value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
-            placeholder="Search callers, phones, summaries, transcripts, properties…"
-            aria-label="Search calls"
-            className="min-w-0 w-full sm:min-w-[200px] sm:flex-1"
-          />
-          <div className="no-scrollbar max-w-full overflow-x-auto sm:shrink-0">
-            <Segmented
-              size="sm"
-              label="Call direction"
-              value={direction}
-              onChange={setDirection}
-              options={[
-                { value: 'all', label: 'All' },
-                { value: 'inbound', label: 'Inbound' },
-                { value: 'outbound', label: 'Outbound' },
-              ]}
-            />
-          </div>
-        </div>
-        <div className="flex flex-col gap-1.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-2">
-          <div className="no-scrollbar flex w-full flex-nowrap items-center gap-1 overflow-x-auto pb-0.5 sm:w-auto sm:flex-wrap sm:overflow-visible sm:pb-0">
-            {[
-              { id: 'active', label: 'Active' },
-              { id: 'unread', label: `Unread (${summary.unread})` },
-              { id: 'urgent', label: `Urgent (${summary.urgent})` },
-              { id: 'archived', label: 'Archived' },
-              { id: 'all', label: 'All calls' },
-            ].map((tab) => (
-              <Chip active={bucket === tab.id}
-                key={tab.id}
-                onClick={() => setBucket(tab.id)}
-              >
-                {tab.label}
-              </Chip>
-            ))}
-          </div>
-          <div className="flex w-full flex-nowrap items-center gap-1.5 sm:w-auto sm:shrink-0">
-            <div className="min-w-0 flex-1 sm:w-36 sm:flex-none">
-              <Select value={provider} onChange={setProvider} aria-label="Filter by source" options={PROVIDER_OPTIONS} />
-            </div>
-            <div className="min-w-0 flex-1 sm:w-36 sm:flex-none">
-              <Select value={category} onChange={setCategory} aria-label="Filter by category" options={CATEGORY_OPTIONS} />
-            </div>
-            {hasFilters && <Button size="sm" variant="ghost" onClick={resetFilters}>Reset</Button>}
-          </div>
-        </div>
-      </div>
+      <FilterBar className={cx(selectedId && 'hidden lg:block')} count={[direction !== 'all', provider, category].filter(Boolean).length} onClear={hasFilters && resetFilters}
+        chips={[
+          { id: 'active', label: 'Active' },
+          { id: 'unread', label: `Unread (${summary.unread})` },
+          { id: 'urgent', label: `Urgent (${summary.urgent})` },
+          { id: 'archived', label: 'Archived' },
+          { id: 'all', label: 'All calls' },
+        ].map((tab) => <Chip key={tab.id} active={bucket === tab.id} onClick={() => setBucket(tab.id)}>{tab.label}</Chip>)}
+        search={<Input size="sm" type="search" className="w-full" aria-label="Search calls" placeholder="Search calls" value={searchInput} onChange={(e) => setSearchInput(e.target.value)} />}>
+        <Select label="Direction" value={direction} onChange={setDirection} options={[{ value: 'all', label: 'In and out' }, { value: 'inbound', label: 'Inbound' }, { value: 'outbound', label: 'Outbound' }]} />
+        <Select label="Source" value={provider} onChange={setProvider} options={PROVIDER_OPTIONS} />
+        <Select label="Category" value={category} onChange={setCategory} options={CATEGORY_OPTIONS} />
+      </FilterBar>
 
       {/* Master-detail Inbox Layout */}
       <div className="grid gap-3 sm:gap-4 lg:grid-cols-[380px_minmax(0,1fr)]">
@@ -381,11 +332,10 @@ function CallsInboxView({ routeCallId }) {
                 <p className="mt-1 text-xs text-muted">
                   {hasFilters
                     ? 'Try adjusting or resetting your filters.'
-                    : 'Sync your Vapi call history, log a device call, or place an AI call.'}
+                    : 'Calls you make, take or log are kept here.'}
                 </p>
                 <div className="mt-3 flex flex-nowrap items-center justify-center gap-1.5">
                   {hasFilters && <Button size="sm" onClick={resetFilters}>Reset filters</Button>}
-                  <Button size="sm" variant="primary" onClick={handleSyncVapi} disabled={syncing}>Sync calls</Button>
                 </div>
               </div>
             ) : (
@@ -767,12 +717,12 @@ function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
                           <span className="min-w-0 flex-1">{label}</span>
                           <Button
                             size="sm"
-                            variant="ghost"
+                           
                             onClick={() => setTaskFor({ about: label })}
                           >
                             Add task
                           </Button>
-                          <EventLink variant="ghost" callId={call.id} about={label} />
+                          <EventLink callId={call.id} about={label} />
                         </li>
                       );
                     })}

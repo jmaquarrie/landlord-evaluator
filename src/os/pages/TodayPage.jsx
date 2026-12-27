@@ -413,7 +413,7 @@ function WeeklySummaryCard() {
         <div className="flex items-center gap-2">
           <a href="#/dashboards" className="text-xs font-medium text-brand hover:underline">Full analytics</a>
           <Button size="sm" disabled={refreshing || summary.loading} onClick={() => refresh(Boolean(hasCurrentWeek))}>
-            {refreshing ? 'Generating…' : hasCurrentWeek ? 'Refresh' : 'Generate'}
+            {refreshing ? 'Writing…' : hasCurrentWeek ? 'Write again' : 'Write it now'}
           </Button>
         </div>
       }

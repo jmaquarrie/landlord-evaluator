@@ -12,6 +12,7 @@ import { projectFunding } from './capital.js';
 import { analyseDeal } from '../../../src/lib/analyse.js';
 import { DEFAULT_ASSUMPTIONS, DEFAULT_BUY_BOX, mergeAssumptions, milestoneStage } from '../../../src/lib/defaults.js';
 import { badRequest } from './errors.js';
+import { formatAuditEvent } from './history.js';
 
 export async function investorSearch(db, q) {
   if (!q?.trim()) return [];
@@ -60,11 +61,12 @@ export async function propertyHistory(db, id) {
   const deals = await rows(
     `SELECT id, data->>'address' AS address,stage FROM deals WHERE property_id=$1 OR data->>'propertyId'=$1 OR id IN (SELECT deal_id FROM projects WHERE property_id=$1)`,
   );
-  const events = await rows(`WITH linked AS (SELECT id FROM projects WHERE property_id=$1)
-    SELECT at, action || ' · ' || record_type || ' · ' || actor AS title, NULL AS path FROM audit_log
-      WHERE (record_type IN ('property','properties') AND record_id=$1) OR after->>'property_id'=$1 OR
-        after->>'project_id' IN (SELECT id FROM linked) OR (record_type='deals' AND after->'data'->>'propertyId'=$1)
-    UNION ALL SELECT happened_at,summary,'/contact/'||contact_id FROM contact_activities WHERE property_id=$1
+  const changes = await rows(`SELECT * FROM audit_log
+    WHERE (record_type IN ('property','properties') AND record_id=$1) OR after->>'property_id'=$1 OR
+      after->>'project_id' IN (SELECT id FROM projects WHERE property_id=$1) OR (record_type='deals' AND after->'data'->>'propertyId'=$1)
+    ORDER BY at DESC LIMIT 150`);
+  const other = await rows(`WITH linked AS (SELECT id FROM projects WHERE property_id=$1)
+    SELECT happened_at AS at,summary AS title,'/contact/'||contact_id AS path FROM contact_activities WHERE property_id=$1
     UNION ALL SELECT started_at,'Call · '||status||' · '||summary,'call/'||id
       FROM call_records WHERE property_id=$1 AND provider<>'mock'
     UNION ALL SELECT r.started_at,'Recipe · '||coalesce(rec.name,'Archived')||' · '||replace(r.status,'_',' '),'/recipes/runs/'||r.id
@@ -78,6 +80,8 @@ export async function propertyHistory(db, id) {
     UNION ALL SELECT date::timestamptz,category || ' · £' || amount,'/property/'||$1||'/money' FROM ledger_lines WHERE property_id=$1 AND source='freeagent'
     UNION ALL SELECT done_at,name,'/project/'||project_id||'?task='||id FROM tasks WHERE project_id IN (SELECT id FROM linked) AND done_at IS NOT NULL
     ORDER BY 1 DESC LIMIT 150`);
+  const events = [...changes.map((row) => ({ at: row.at, title: formatAuditEvent(row).summary, path: null })), ...other]
+    .sort((a, b) => new Date(b.at) - new Date(a.at)).slice(0, 150);
   const templates = await rows(`SELECT p.id, tpl.body->'stages' AS stages FROM projects p
     JOIN templates tpl ON p.template_id = tpl.id WHERE p.property_id=$1 AND p.deal_id IS NOT NULL AND EXISTS
     (SELECT 1 FROM tasks c WHERE c.project_id=p.id AND c.data->>'key'='completion' AND c.done_at IS NOT NULL)`);

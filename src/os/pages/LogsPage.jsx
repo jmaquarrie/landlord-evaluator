@@ -56,10 +56,8 @@ function Logs() {
   return (
     <div className="space-y-3">
       <PageHeader title="Logs" info="Everything the app and the server did in the last 24 hours. Older lines are deleted automatically. What you type is never logged, only which fields were sent. Saved changes stay in Activity for good."
-        actions={<>
-          {items.length > 0 && <Button onClick={() => setOpen(open.size ? new Set() : new Set(items.map((i) => i.id)))}>{open.size ? 'Close all' : 'Open all'}</Button>}
-          <Button disabled={busy} onClick={() => load()}>{busy ? 'Refreshing…' : 'Refresh'}</Button>
-        </>} />
+        refresh={{ busy, onClick: () => load() }}
+        menu={[{ label: open.size ? 'Close all' : 'Open all', disabled: !items.length, onClick: () => setOpen(open.size ? new Set() : new Set(items.map((i) => i.id))) }]} />
       <div className="flex flex-wrap items-center gap-2">
         <Input type="search" aria-label="Search logs" placeholder="Search logs" className="min-w-0 basis-full sm:flex-1 sm:basis-auto" value={typed} onChange={(e) => setTyped(e.target.value)} />
         <div className="w-44"><Select aria-label="Show" value={filter.source} onChange={(source) => setFilter((f) => ({ ...f, source }))} options={OPTIONS} /></div>

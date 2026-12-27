@@ -94,7 +94,7 @@ export function RefineBrief({ value, onChange }) {
         <Button disabled={busy || !String(value || '').trim()} onClick={refine}>{busy ? 'Refining…' : 'Refine with AI'}</Button>
         {before && value === before.to && !busy && (
           <>
-            <Button variant="ghost" onClick={() => { onChange(before.from); setBefore(null); }}>Undo</Button>
+            <Button onClick={() => { onChange(before.from); setBefore(null); }}>Undo</Button>
             <span className="text-xs text-muted">Check it before you save.</span>
           </>
         )}

@@ -16,6 +16,7 @@ for (const screen of SCREENS) {
   test(screen, async ({ page, open, ids }) => {
     const errors = await open(screen.replace(/:(\w+)/, (_, key) => ids[key]));
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), 'the page is wider than the screen').toBeLessThanOrEqual(0);
+    expect(await page.locator('main .bg-brand-bright:is(button, a):not(:disabled):visible').allInnerTexts().then((all) => (all.length > 1 ? all : [])), 'more than one orange button').toEqual([]);
     expect(await barriers(page)).toEqual([]);
     expect(errors).toEqual([]);
   });

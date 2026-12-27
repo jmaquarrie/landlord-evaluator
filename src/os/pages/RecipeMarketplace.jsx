@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { Button, Card, Heading, Modal, Select, Tag, TextInput } from '../../components/ui.jsx';
 import { eventType } from '../../lib/recipeStarts.js';
+import { timetableText } from '../../lib/recipeTiming.js';
 import { navigate } from '../../router.js';
 import { api, useLoad } from '../api.js';
 import { useSession } from '../session.jsx';
-import { ErrorNotice, Loading, RequireServer } from '../components.jsx';
+import { ErrorNotice, Loading, RequireServer, PageHeader } from '../components.jsx';
 
 const base = '/api/recipes/marketplace';
 const starts = {
@@ -21,7 +22,8 @@ const schedules = {
   '0 9 1 * *': 'First of each month at 9 am',
   '0 9 1 1,4,7,10 *': 'First of each quarter at 9 am',
 };
-const triggerLabel = ({ kind, event, cron }) => eventType(event)?.label || schedules[cron] || cron || starts[kind] || kind;
+const sentence = (text) => text[0].toUpperCase() + text.slice(1);
+const triggerLabel = ({ kind, event, cron }) => eventType(event)?.label || schedules[cron] || (cron && sentence(timetableText(cron))) || starts[kind] || kind;
 const usesAI = (r) => r.steps.some((s) => /^(ai\.|call\.|research\.)/.test(s.type) || s.config?.useAi);
 function Marketplace() {
   const load = useLoad(() => api.get(base), 'recipe-marketplace');
@@ -57,13 +59,7 @@ function Marketplace() {
   }
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <Heading as="h1" size="page">
-          Recipe Marketplace
-        </Heading>
-        <Button href="#/recipes">My recipes</Button>
-      </div>
-      <p className="text-sm text-muted">Preview an example, then copy it to My recipes. Every copy starts switched off.</p>
+      <PageHeader title="Recipe Marketplace" info="Preview an example, then copy it to your recipes. Every copy starts switched off." />
       <div className="grid gap-3 sm:grid-cols-[2fr_1fr_1fr]">
         <TextInput label="Search examples" value={query} onChange={search} placeholder="Try repairs, viewings or rent" />
         <Select

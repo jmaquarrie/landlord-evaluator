@@ -434,9 +434,8 @@ function Contacts({ initialTab = 'contacts' }) {
                     </div>
                   )}
                   {canWrite && (
-                    <div className="mt-auto flex items-center justify-end gap-1 border-t border-line/60 pt-1.5">
-                      <Button size="sm" variant="ghost" onClick={() => setEditingCompany(co)}>Edit</Button>
-                      <Button size="sm" variant="danger" onClick={() => deleteCompany(co)}>Delete</Button>
+                    <div className="mt-auto flex items-center justify-end">
+                      <IconButton icon="more" label={`Actions for ${co.name}`} onClick={(e) => companyMenu(e, co)} />
                     </div>
                   )}
                 </article>
@@ -516,10 +515,7 @@ function Contacts({ initialTab = 'contacts' }) {
                     </td>
                     {canWrite && (
                       <td className="whitespace-nowrap text-right">
-                        <span className="inline-flex items-center gap-1">
-                          <Button size="sm" variant="ghost" onClick={() => setEditingCompany(co)}>Edit</Button>
-                          <Button size="sm" variant="danger" onClick={() => deleteCompany(co)}>Delete</Button>
-                        </span>
+                        <IconButton icon="more" label={`Actions for ${co.name}`} onClick={(e) => companyMenu(e, co)} />
                       </td>
                     )}
                   </tr>
@@ -547,13 +543,7 @@ function Contacts({ initialTab = 'contacts' }) {
       <>
         <PageHeader
           title="Companies"
-          actions={
-            canWrite && (
-              <Button size="sm" variant="primary" onClick={() => setEditingCompany({})}>
-                New company
-              </Button>
-            )
-          }
+          main={canWrite && { label: 'New company', onClick: () => setEditingCompany({}) }}
         />
         {companiesCard}
         {menu.element}
@@ -574,18 +564,8 @@ function Contacts({ initialTab = 'contacts' }) {
     <>
       <PageHeader
         title="Contacts"
-        actions={
-          <>
-            <Button size="sm" onClick={() => setShowArchive((a) => !a)} aria-pressed={showArchive}>
-              {showArchive ? 'All contacts' : 'Archive'}
-            </Button>
-            {canWrite && !showArchive && (
-              <Button size="sm" variant="primary" onClick={() => setEditing({})}>
-                New contact
-              </Button>
-            )}
-          </>
-        }
+        menu={[{ label: showArchive ? 'All contacts' : 'Archive', onClick: () => setShowArchive((a) => !a) }]}
+        main={canWrite && !showArchive && { label: 'New contact', onClick: () => setEditing({}) }}
       />
       {companyToast && (
         <div className="mb-2">
@@ -652,7 +632,7 @@ function Contacts({ initialTab = 'contacts' }) {
                 aria-label="Search contacts"
                 className="min-w-0 flex-1"
               />
-              {(q || trade || view.name !== 'All') && <Button size="sm" variant="ghost" onClick={() => {setQ(''); applyView(DEFAULT_VIEW);}}>Reset</Button>}
+              {(q || trade || view.name !== 'All') && <Button size="sm" onClick={() => {setQ(''); applyView(DEFAULT_VIEW);}}>Reset</Button>}
               <Segmented
                 size="sm"
                 label="Contacts layout"
@@ -858,6 +838,7 @@ function Contacts({ initialTab = 'contacts' }) {
                           </span>
                         </th>
                       ))}
+                      <th className="w-9"><span className="sr-only">Actions</span></th>
                     </tr>
                   </thead>
                   <tbody>
@@ -907,6 +888,9 @@ function Contacts({ initialTab = 'contacts' }) {
                             {renderCell(c, k)}
                           </td>
                         ))}
+                        <td className="text-right">
+                          <IconButton icon="more" label={`Actions for ${c.name}`} onClick={(e) => rowMenu(e, c)} />
+                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -921,7 +905,7 @@ function Contacts({ initialTab = 'contacts' }) {
             <div className="flex justify-between border-t border-line px-2.5 py-1.5 text-2xs text-muted">
               <span className="tabular-nums" role="status">{contactLimit < rows.length ? contactLimit+' of ' : ''}{rows.length} contact{rows.length === 1 ? "" : "s"}</span>
               {contactLimit < rows.length && <Button size="sm" onClick={() => setContactLimit(n => n+PAGE_SIZE)}>Show more contacts</Button>}
-              <span className="hidden sm:inline">Click a column name to sort · right-click a row for actions</span>
+              <span className="hidden sm:inline">Click a column name to sort</span>
             </div>
           </Card>
         </>

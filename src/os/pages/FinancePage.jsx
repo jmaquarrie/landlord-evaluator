@@ -4,7 +4,7 @@ import { useReportFilter } from '../components/ReportEdit.jsx';
 import { REPORTS } from '../../lib/todayCards.js';
 import { useEffect, useMemo, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Cell, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { Button, Card, CornerBar, CornerControls, Info, Notice, Sections, Segmented, Select, Stat, Tag, cx, Heading, DataTable, Input } from '../../components/ui.jsx';
+import { Button, Card, CornerBar, CornerControls, Notice, Sections, Segmented, Stat, Tag, cx, Heading, DataTable, Chip } from '../../components/ui.jsx';
 import { FINANCE_TABS, findSection } from '../../lib/pageSections.js';
 import { groupAgencies } from '../../lib/agencies.js';
 import { hashQuery, navigate } from '../../router.js';
@@ -682,7 +682,7 @@ function LoansAndGuarantees({ filter, properties, propName }) {
         <TableHeader
           title="Loans"
           subtitle={`${allLoans.length} loan${allLoans.length === 1 ? '' : 's'} · total borrowing ${money(totalDebt)}`}
-          actions={<><Button href={`#/lender-pack${session.entity ? `?entity=${encodeURIComponent(session.entity.id)}` : ''}`}>Lender pack</Button>{canAdd && <Button variant="primary" onClick={() => setEditing({})}>Add loan</Button>}</>}
+          actions={<><Button href={`#/lender-pack${session.entity ? `?entity=${encodeURIComponent(session.entity.id)}` : ''}`}>Lender pack</Button>{canAdd && <Button onClick={() => setEditing({})}>Add loan</Button>}</>}
         />
         <Table
           rows={allLoans}
@@ -935,9 +935,9 @@ function AgencyCard({ g }) {
             </Button>
             {showEmails && g.managed.length > 0 && (
               <div className="no-scrollbar flex max-w-full flex-nowrap items-center gap-1 overflow-x-auto">
-                <Button size="sm" variant={selectedPropertyId === '' ? 'primary' : 'ghost'} onClick={() => setSelectedPropertyId('')}>All properties</Button>
+                <Chip active={selectedPropertyId === ''} onClick={() => setSelectedPropertyId('')}>All properties</Chip>
                 {g.managed.map((p) => (
-                  <Button key={p.id} size="sm" variant={selectedPropertyId === p.id ? 'primary' : 'ghost'} onClick={() => setSelectedPropertyId(p.id)}>{p.name}</Button>
+                  <Chip key={p.id} active={selectedPropertyId === p.id} onClick={() => setSelectedPropertyId(p.id)}>{p.name}</Chip>
                 ))}
               </div>
             )}

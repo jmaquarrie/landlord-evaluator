@@ -817,7 +817,7 @@ export default function GanttChart({
             onChange={(scale) => updateSettings({ scale })}
             options={GANTT_SCALES.map((s) => ({ value: s.id, label: s.label }))}
           />
-          <Button size="sm" variant="ghost" onClick={() => scrollToToday(true)}>
+          <Button size="sm" onClick={() => scrollToToday(true)}>
             Today
           </Button>
           <Chip tone="danger" active={settings.showCriticalPath} title="Highlight tasks and dependency links on the critical path"

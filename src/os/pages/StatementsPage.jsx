@@ -1,12 +1,12 @@
 // Letting agent statements: upload the monthly PDF, review what was read, post it to the ledger.
 // Server side: server/src/routes/statements.js. The n8n recipe in docs/AUTOMATIONS.md sends them in by email.
 import { useEffect, useRef, useState } from 'react';
-import { Button, Card, Info, Notice, Tag, cx, TextButton, Heading, DataTable, Input, Picker } from '../../components/ui.jsx';
+import { Button, Card, Notice, Tag, cx, Heading, DataTable, IconButton, Input, Picker } from '../../components/ui.jsx';
 import { navigate } from '../../router.js';
 import { api, openFile, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 import { useSession } from '../session.jsx';
-import { EntityDot, ErrorNotice, Loading, PageHeader, RequireServer, Table, TableHeader } from '../components.jsx';
+import { EntityDot, ErrorNotice, Loading, PageHeader, RequireServer, Table, TableHeader, ActionsMenu } from '../components.jsx';
 import { dayMonth } from '../format.js';
 import { Stat } from './PropertyPage.jsx';
 
@@ -74,7 +74,7 @@ export function StatementsList() {
             </Picker>
           </label>
           <input ref={input} type="file" accept=".pdf,.docx,.xlsx,.csv" multiple className="hidden" onChange={(e) => upload(e.target.files)} />
-          <Button variant="primary" disabled={busy} onClick={() => input.current?.click()}>{busy ? 'Reading…' : 'Upload doc'}</Button>
+          <Button variant="primary" disabled={busy} onClick={() => input.current?.click()}>{busy ? 'Reading…' : 'Upload document'}</Button>
         </div>
         {error && <div className="mt-3"><ErrorNotice error={error} /></div>}
       </Card>
@@ -219,7 +219,8 @@ function Statement({ id }) {
             actions={editable && (
               <>
                 <Button size="sm" disabled={busy} onClick={() => act(() => api.post(`/api/statements/${id}/lines`, { amount: 0, description: 'New line' }))}>Add line</Button>
-                <Button size="sm" disabled={busy} onClick={async () => {
+                <ActionsMenu items={[
+                  { label: 'Read again', disabled: busy, onClick: async () => {
                   if (!(await confirmDialog({
                     title: 'Read PDF again',
                     message: 'Read the PDF again? Your edits to lines will be lost.',
@@ -228,9 +229,8 @@ function Statement({ id }) {
                     danger: true,
                   }))) return;
                   act(() => api.post(`/api/statements/${id}/reparse`, { parser: 'rules' }));
-                }}>Read again</Button>
-                {cfg.data?.aiAvailable && (
-                  <Button size="sm" disabled={busy} onClick={async () => {
+                  } },
+                  cfg.data?.aiAvailable && { label: 'Read with AI', icon: 'ai', disabled: busy, onClick: async () => {
                     if (!(await confirmDialog({
                       title: 'Read again with AI',
                       message: 'Read again with the AI reader? The statement text is sent to the AI service set on the server.',
@@ -239,8 +239,8 @@ function Statement({ id }) {
                       danger: false,
                     }))) return;
                     act(() => api.post(`/api/statements/${id}/reparse`, { parser: 'ai' }));
-                  }}>Read with AI</Button>
-                )}
+                  } },
+                ].filter(Boolean)} />
               </>
             )} />
           <div className="overflow-x-auto">
@@ -359,7 +359,7 @@ function LineRow({ line, number, editable, problems, propOptions, categories, pr
         <input type="checkbox" aria-label={`Include line ${number}`} className="mt-2 h-4 w-4 accent-brand" disabled={!editable} checked={!line.skip} onChange={(e) => onSave({ skip: !e.target.checked })} />
       </td>
       <td className="align-top">
-        {editable && <TextButton tone="danger" className="mt-1" onClick={onDelete} aria-label={`Delete line ${number}`}>Delete</TextButton>}
+        {editable && <IconButton icon="bin" className="mt-1" onClick={onDelete} label={`Delete line ${number}`} />}
       </td>
     </tr>
   );

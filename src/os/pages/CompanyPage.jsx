@@ -2,7 +2,7 @@ import SourceEmails from '../components/SourceEmails.jsx';
 import {ActivityList} from '../components/Activity.jsx';
 import RecordRecipe from '../components/RecordRecipe.jsx';
 import { useEffect, useMemo, useState } from 'react';
-import { Button, Card, Modal, Notice, Row, Select, Tag, TextArea, TextButton, BackLink, Heading, Glyph, QuickAction } from '../../components/ui.jsx';
+import { Button, Card, Modal, Notice, Row, Select, Tag, TextArea, TextButton, BackLink, Glyph, QuickAction } from '../../components/ui.jsx';
 import { navigate } from '../../router.js';
 import { api, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
@@ -279,7 +279,7 @@ function Company({ id }) {
                   <Button size="sm" onClick={() => setAttaching(true)}>
                     Attach contact
                   </Button>
-                  <Button size="sm" variant="primary" onClick={() => setCreatingContact(true)}>
+                  <Button onClick={() => setCreatingContact(true)}>
                     New contact
                   </Button>
                 </>
@@ -330,7 +330,7 @@ function Company({ id }) {
                             Confirm link
                           </Button>
                         ) : (
-                          <Button size="sm" variant="ghost" disabled={busy} onClick={() => detachContact(c)}>
+                          <Button size="sm" disabled={busy} onClick={() => detachContact(c)}>
                             Detach
                           </Button>
                         )}
@@ -373,9 +373,7 @@ function Company({ id }) {
             actions={
               <>
                 {session.isOwner && (
-                  <a href="#/settings/fields" className="text-xs font-medium text-brand underline">
-                    Manage fields
-                  </a>
+                  <TextButton href="#/settings/fields">Manage fields</TextButton>
                 )}
                 {canWrite && customDirty && (
                   <Button size="sm" variant="primary" disabled={busy} onClick={saveCustom}>

@@ -62,7 +62,7 @@ function FoldedCard({ query, title, subtitle, info, actions, children, className
         <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex min-h-[40px] min-w-0 flex-1 items-center gap-2 px-3 py-1.5 text-left">
           <Caret open={open} />
           <Heading as="h2" className="shrink-0">{title}</Heading>
-          {subtitle && <span className="min-w-0 truncate text-2xs text-muted">{subtitle}</span>}
+          {subtitle && !open && <span className="min-w-0 truncate text-xs text-muted">{subtitle}</span>}
         </button>
         {info && <Info>{info}</Info>}
         {open && <Buttons size="sm">{actions}</Buttons>}
@@ -72,9 +72,10 @@ function FoldedCard({ query, title, subtitle, info, actions, children, className
   );
 }
 
+/** `fold` makes one closed row of it: set-up details and fine tuning that most visits don't need. Say what is inside in `subtitle`. */
 export function Card(props) {
   const fold = useContext(FoldContext);
-  if (fold && typeof props.title === 'string' && !props.onHeaderClick) return <FoldedCard {...props} query={fold.query} padded={props.padded !== false} />;
+  if ((fold || props.fold) && typeof props.title === 'string' && !props.onHeaderClick) return <FoldedCard {...props} query={fold?.query} padded={props.padded !== false} />;
   return <PlainCard {...props} />;
 }
 
@@ -229,10 +230,11 @@ export function Stat({ label, value, hint, info, dark: _dark, tone = 'neutral' }
   );
 }
 
+/** A status word straight from the server (“awaiting_approval”) is shown as words (“Awaiting approval”). */
 export function Tag({ tone = 'neutral', children, className, title }) {
   return (
     <span title={title} className={cx('chip', TONES[tone] || TONES.neutral, className)}>
-      {children}
+      {typeof children === 'string' && /^[a-z][a-z_ ]*$/.test(children) ? children[0].toUpperCase() + children.slice(1).replaceAll('_', ' ') : children}
     </span>
   );
 }
@@ -266,7 +268,6 @@ export function Button({ variant = 'secondary', size, className, children, href,
   const styles = {
     primary: 'bg-brand-bright text-onbright hover:brightness-95 border-brand-bright font-semibold shadow-card',
     secondary: 'bg-surface text-ink hover:bg-paper border-line shadow-card',
-    ghost: 'bg-surface text-ink/80 hover:bg-paper border-line',
     danger: 'bg-surface text-rose-700 hover:bg-rose-50 border-rose-200',
     dangerSolid: 'bg-rose-600 text-white hover:brightness-95 border-rose-600 font-semibold',
     inverse: 'bg-white/10 text-white hover:bg-white/20 border-white/10',
@@ -358,13 +359,19 @@ export function Caret({ open, className }) {
  * stands beside boxed buttons. `busy` spins it. `href` makes it a link.
  */
 export function IconButton({ icon = 'close', label, tone = 'neutral', boxed, busy, href, className, ...props }) {
+  const small = useContext(ButtonSize) === 'sm'; // as tall as the buttons beside it
   const look = cx('icon-button inline-flex shrink-0 items-center justify-center text-muted transition disabled:cursor-not-allowed disabled:opacity-40',
-    boxed ? 'h-10 w-10 sm:h-8 sm:w-8 rounded-lg border border-line bg-surface shadow-card' : 'h-9 w-9 sm:h-7 sm:w-7 rounded-md',
+    boxed ? cx(small ? 'h-9 w-9 sm:h-7 sm:w-7' : 'h-10 w-10 sm:h-8 sm:w-8', 'rounded-lg border border-line bg-surface shadow-card') : 'h-9 w-9 sm:h-7 sm:w-7 rounded-md',
     tone === 'danger' ? 'hover:bg-rose-50 hover:text-rose-700' : 'hover:bg-paper hover:text-ink', className);
   const inner = <Glyph name={icon} className={cx(boxed && '!h-4 !w-4', busy && 'animate-spin')} />;
   if (href) return <a href={href} aria-label={label} title={label} className={look} {...props}>{inner}</a>;
   return <button type="button" aria-label={label} title={label} className={look} {...props}>{inner}</button>;
 }
+
+/** Read something again: always this icon, never a word, so it looks the same on every page. Say what is read when the page has two. */
+export const RefreshButton = ({ label = 'Refresh', busy, disabled, ...props }) => (
+  <IconButton boxed icon="refresh" label={busy ? 'Refreshing…' : label} busy={busy} disabled={busy || disabled} {...props} />
+);
 
 /** A small action inside text, a card or a list row that doesn't deserve a box. `inherit` for notices. */
 export function TextButton({ tone = 'brand', className, children, href, ...props }) {
@@ -385,6 +392,27 @@ export function BackLink({ className, children, href, ...props }) {
   const inner = <><Glyph name="left" className="h-3 w-3" />{children}</>;
   if (href) return <a href={href} className={look} {...props}>{inner}</a>;
   return <button type="button" className={look} {...props}>{inner}</button>;
+}
+
+/** Search first, with the rest of the filters behind one Filters button. `count` is how many of the hidden ones are set. */
+export function FilterBar({ search, chips, count = 0, onClear, children, className }) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  return (
+    <div className={cx('panel space-y-2 p-2', className)}>
+      <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+        {chips && <div className="no-scrollbar flex w-full items-center gap-1 overflow-x-auto sm:w-auto">{chips}</div>}
+        <div className="flex min-w-0 flex-1 items-center gap-1.5 sm:min-w-[240px]">
+          <div className="min-w-0 flex-1">{search}</div>
+          <Button size="sm" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>{count ? `Filters (${count})` : 'Filters'}</Button>
+          {onClear && <Button size="sm" onClick={onClear}>Clear</Button>}
+        </div>
+      </div>
+      <div id={id} hidden={!open} className="border-t border-line pt-2">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">{children}</div>
+      </div>
+    </div>
+  );
 }
 
 export function Segmented({ value, onChange, options, size = 'md', label }) {
@@ -697,6 +725,24 @@ export function Tabs({ tabs, active, onChange, label = 'Sections' }) {
         </button>
       ))}
     </nav>
+  );
+}
+
+/**
+ * What most people never need: set-up details, addresses for other programs, fine tuning. One closed row,
+ * the same on every page, last in its card or page. It stays as you left it. `name` keeps it apart from others.
+ */
+export function Advanced({ name, hint, label = 'Advanced', children }) {
+  const [open, setOpen] = useKept(`advanced:${name}`, false);
+  return (
+    <section aria-label={label} className="panel-inset">
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex min-h-[40px] w-full items-center gap-2 px-3 py-1.5 text-left">
+        <Caret open={open} />
+        <span className="shrink-0 text-sm font-medium text-ink">{label}</span>
+        {hint && !open && <span className="min-w-0 truncate text-xs text-muted">{hint}</span>}
+      </button>
+      {open && <div className="space-y-3 border-t border-line p-3 sm:space-y-4">{children}</div>}
+    </section>
   );
 }
 

@@ -8,7 +8,7 @@ import PortalLinkButton from '../components/PortalLinkButton.jsx';
 import { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { Button, Card, Modal, Notice, Row, Sections, Select, Stat, Tabs, Tag, TextInput, cx, IconButton, TextButton, BackLink, Heading, Caret } from '../../components/ui.jsx';
+import { Button, Card, Modal, Notice, Row, Sections, Select, Stat, Tabs, Tag, TextInput, cx, TextButton, BackLink, Heading, Caret } from '../../components/ui.jsx';
 import { lookupPostcode } from '../../lib/data/postcodes.js';
 import { navigate } from '../../router.js';
 import { api, openAttachment, useLoad } from '../api.js';
@@ -267,16 +267,13 @@ function PropertyLogCard({ propertyId }) {
   );
   const [openCallId, setOpenCallId] = useState(null);
   const entries = Array.isArray(log.data) ? log.data : [];
+  if (!entries.length && !log.error) return null; // only once a recipe or call has written something
 
   return (
     <>
       <Card title="Property log">
         <ErrorNotice error={log.error} onRetry={log.reload} />
-        {log.loading ? (
-          <Loading />
-        ) : entries.length === 0 ? (
-          <p className="text-sm text-muted">No automated recipe or call log entries yet.</p>
-        ) : (
+        {entries.length > 0 && (
           <ul className="divide-y divide-line">
             {entries.map((entry) => (
               <li key={entry.id} className="space-y-1.5 py-2.5 first:pt-0 last:pb-0">
@@ -476,7 +473,7 @@ function MainPhotoCard({ p, canWrite, reload }) {
       actions={canWrite && p.photo_id && (
         <div className="flex gap-1">
           <Button size="sm" disabled={busy} onClick={() => input.current?.click()}>{busy ? 'Saving…' : 'Change'}</Button>
-          <Button size="sm" variant="ghost" disabled={busy} title="The file stays in Documents" onClick={() => run(() => api.patch(`/api/properties/${p.id}`, { photo_id: null }))}>Clear</Button>
+          <Button size="sm" disabled={busy} title="The file stays in Documents" onClick={() => run(() => api.patch(`/api/properties/${p.id}`, { photo_id: null }))}>Clear</Button>
         </div>
       )}
     >
@@ -524,7 +521,7 @@ function AgentCard({ p, agent, canWrite, onSet }) {
   }
   if (!agent) return <Card title="Letting agent"><Loading /></Card>;
   return (
-    <Card title="Letting agent" actions={canWrite && <Button size="sm" variant="ghost" onClick={onSet}>Change</Button>}>
+    <Card title="Letting agent" actions={canWrite && <Button size="sm" onClick={onSet}>Change</Button>}>
       <a href={`#/contact/${agent.id}`} className="font-medium text-brand hover:underline">{agent.company || agent.name}</a>
       <div className="mt-1 text-sm text-muted">{[agent.company ? agent.name : null, agent.email, agent.phone].filter(Boolean).join(' · ')}</div>
       {session.isOwner && (
@@ -696,7 +693,7 @@ function Compliance({ p, canWrite }) {
         <TableHeader
           title="Compliance"
           info="Rules and intervals are set in Settings > Rules · expand a check for certificates and Drive folders"
-          actions={canWrite && <div className="flex flex-wrap items-center gap-2"><PortalLinkButton kind="compliance_upload" propertyId={p.id} label="Upload link" /><Button variant="primary" onClick={() => setEditing({})}>Add check</Button></div>}
+          actions={canWrite && <div className="flex flex-wrap items-center gap-2"><PortalLinkButton kind="compliance_upload" propertyId={p.id} label="Upload link" /><Button onClick={() => setEditing({})}>Add check</Button></div>}
         />
         {items.loading ? (
           <Loading />
@@ -735,7 +732,7 @@ function Compliance({ p, canWrite }) {
                       </Tag>
                     </span>
                     <div className="flex items-center justify-end gap-1">
-                      <Button size="sm" variant="ghost" onClick={() => toggleOpen(c.id)}>
+                      <Button size="sm" onClick={() => toggleOpen(c.id)}>
                         {isOpen ? 'Hide files' : 'Files'}
                       </Button>
                       {canWrite && (

@@ -4,11 +4,11 @@
 // saved report CRUD, starter templates, and pinning directly to Dashboards.
 import OnToday from '../components/OnToday.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Card, CornerControls, Notice, Segmented, Select, Tag, TextInput, cx, Chip, TextButton, BackLink, Heading, Input } from '../../components/ui.jsx';
+import { Button, Card, CornerControls, Notice, Segmented, Select, Tag, TextInput, cx, Chip, TextButton, BackLink, Heading, Input, Advanced, Buttons } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { apiBase, getServerConfig } from '../../state/sync.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
-import { ActionsMenu, ErrorNotice, Loading, PageHeader, RequireServer } from '../components.jsx';
+import { ActionsMenu, ErrorNotice, Loading, PageHeader, RequireServer, PageActions } from '../components.jsx';
 import { useSession } from '../session.jsx';
 import { hashQuery, navigate } from '../../router.js';
 import { withMeasure } from '../../lib/reportMeasure.js';
@@ -266,9 +266,7 @@ function ReportsLibrary({ schema, dashboards, reloadDashboards, onUseTemplate, o
       <PageHeader
         title="Custom reports"
         info={`Charts, tables and pivots across ${schema.objects.length} kinds of record.`}
-        actions={(
-          session.isOwner && <Button size="sm" variant="primary" onClick={onStartBlank}>New report</Button>
-        )}
+        main={session.isOwner && { label: 'New report', onClick: onStartBlank }}
       />
 
       <ErrorNotice error={err || reportsLoad.error} />
@@ -304,7 +302,7 @@ function ReportsLibrary({ schema, dashboards, reloadDashboards, onUseTemplate, o
                 <p className="text-xs text-muted">Start a new one, or pick a template below.</p>
               </div>
               {session.isOwner && (
-                <Button variant="primary" size="sm" onClick={onStartBlank}>New report</Button>
+                <Button size="sm" onClick={onStartBlank}>New report</Button>
               )}
             </div>
           </Card>
@@ -637,49 +635,32 @@ function ReportStudio({ schema, dashboards = [], reloadDashboards = null, initia
       {/* Top Studio Bar */}
       <Heading as="h1" className="sr-only">{name || 'Custom report'}</Heading>
       <div className="panel flex flex-wrap items-center justify-between gap-2 px-3 py-2">
-        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+        <div className="flex w-full min-w-0 sm:w-auto sm:flex-1 flex-wrap items-center gap-2">
           <BackLink onClick={() => navigate('/reports')}>Reports</BackLink>
           <Input size="title" look="quiet"
             type="text"
             value={name}
             onChange={(e) => setName(e.target.value)}
             aria-label="Report name"
-            className="min-w-[180px] flex-1 sm:max-w-sm"
+            className="min-w-0 flex-1 sm:min-w-[180px] sm:max-w-sm"
           />
           <Tag tone="neutral">{activeObj?.label}</Tag>
           {session.entity && <Tag tone="accent">For {session.entity.name}</Tag>}
-          {selectedDashboardIds.length > 0 && (
-            <a
-              href={`#/dashboards/${encodeURIComponent(selectedDashboardIds[0])}`}
-              className="text-xs font-medium text-brand hover:underline"
-            >
-              Open dashboard
-            </a>
-          )}
           {toast && <Tag tone="success">{toast}</Tag>}
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
-          <Button size="sm" onClick={() => runNow()} disabled={running}>
-            {running ? 'Running…' : 'Refresh'}
-          </Button>
-          <Button size="sm" onClick={exportCsv}>Export CSV</Button>
-          {session.isOwner && (
-            <>
-              <Chip active={selectedDashboardIds.length > 0}
-                onClick={() => setDashModalOpen(true)}
-              >
-                {selectedDashboardIds.length > 0
-                  ? `Dashboards (${selectedDashboardIds.length})`
-                  : 'Add to dashboard'}
-              </Chip>
-              {reportId && (
-                <Button size="sm" onClick={() => saveReport({ asNew: true })} disabled={saving}>Save copy</Button>
-              )}
-              <Button size="sm" variant="primary" onClick={() => saveReport()} disabled={saving}>
-                {saving ? 'Saving…' : 'Save'}
-              </Button>
-            </>
-          )}
+          <Buttons size="sm">
+            <PageActions
+              refresh={{ busy: running, onClick: () => runNow() }}
+              menu={[
+                session.isOwner && { label: selectedDashboardIds.length > 0 ? `Change dashboards (${selectedDashboardIds.length})` : 'Add to dashboard', onClick: () => setDashModalOpen(true) },
+                selectedDashboardIds.length > 0 && { label: 'Open dashboard', onClick: () => navigate(`/dashboards/${encodeURIComponent(selectedDashboardIds[0])}`) },
+                { label: 'Export CSV', onClick: exportCsv },
+                session.isOwner && reportId && { label: 'Save as a copy', icon: 'copy', disabled: saving, onClick: () => saveReport({ asNew: true }) },
+              ]}
+              main={session.isOwner && { label: saving ? 'Saving…' : 'Save', disabled: saving, onClick: () => saveReport() }}
+            />
+          </Buttons>
         </div>
       </div>
 
@@ -710,16 +691,6 @@ function ReportStudio({ schema, dashboards = [], reloadDashboards = null, initia
             onChange={changeObject}
             options={objectOptions}
           />
-          {activeObj?.associations?.length > 0 && (
-            <div className="flex flex-wrap items-center gap-1">
-              <span className="text-2xs font-semibold uppercase tracking-wide text-muted">Also has:</span>
-              {activeObj.associations.map((a) => (
-                <span key={a.key} className="rounded-md bg-brand-soft/70 px-1.5 py-0.5 text-2xs font-medium text-brand">
-                  {a.label}
-                </span>
-              ))}
-            </div>
-          )}
           <Input size="sm"
             type="search"
             value={fieldQuery}
@@ -742,7 +713,7 @@ function ReportStudio({ schema, dashboards = [], reloadDashboards = null, initia
                       <li
                         key={field.key}
                         className={cx(
-                          'rounded-lg border px-2 py-1.5 transition',
+                          'rounded-lg border py-0.5 pl-2 pr-0.5 transition',
                           inGroup || inBreak || inMetric ? 'border-brand/40 bg-brand-soft/25' : 'border-line/70 bg-paper/30 hover:border-line hover:bg-paper/70',
                         )}
                       >
@@ -753,29 +724,17 @@ function ReportStudio({ schema, dashboards = [], reloadDashboards = null, initia
                           <span className="min-w-0 flex-1 truncate text-xs font-medium text-ink" title={field.label}>
                             {field.label}
                           </span>
-                        </div>
-                        <div className="mt-1 flex flex-wrap gap-1">
-                          {showGroupings && (
-                            <Chip active={inGroup}
-                              onClick={() => updateConfig({ groupBy: field.key, dateBucket: field.type === 'date' ? 'month' : config.dateBucket })}
-                            >
-                              X-axis
-                            </Chip>
-                          )}
-                          {showBreakdown && (
-                            <Chip active={inBreak} title={`Split each bar or line by ${field.label}, one colour each`} onClick={() => updateConfig({ breakDownBy: inBreak ? null : field.key })}>Split by</Chip>
-                          )}
-                          {config.chartType !== 'table' && (
-                            <Chip active={inMetric} title={`Measure ${field.label} up the side of the chart`} onClick={() => setConfig((prev) => withMeasure(prev, field))}>{showGroupings ? 'Y-axis' : 'Figure'}</Chip>
-                          )}
-                          {config.chartType === 'table' && (
-                            <Chip active={inCol}
-                              onClick={() => toggleColumn(field.key)}
-                            >
-                              Column
-                            </Chip>
-                          )}
-                          <Chip onClick={() => addFilter(field.key)}>Filter</Chip>
+                          {inGroup && <Tag tone="accent">X-axis</Tag>}
+                          {inBreak && <Tag tone="accent">Split</Tag>}
+                          {inMetric && config.chartType !== 'table' && <Tag tone="accent">{showGroupings ? 'Y-axis' : 'Figure'}</Tag>}
+                          {inCol && config.chartType === 'table' && <Tag tone="accent">Column</Tag>}
+                          <ActionsMenu icon="add" label={`Use ${field.label}`} items={[
+                            showGroupings && { label: 'X-axis', hint: 'group by', selected: inGroup, icon: 'right', onClick: () => updateConfig({ groupBy: field.key, dateBucket: field.type === 'date' ? 'month' : config.dateBucket }) },
+                            showBreakdown && { label: 'Split by', hint: 'a colour each', selected: inBreak, icon: 'note', onClick: () => updateConfig({ breakDownBy: inBreak ? null : field.key }) },
+                            config.chartType !== 'table' && { label: showGroupings ? 'Y-axis' : 'Figure', hint: 'measure', selected: inMetric, icon: 'up', onClick: () => setConfig((prev) => withMeasure(prev, field)) },
+                            config.chartType === 'table' && { label: 'Column', selected: inCol, icon: 'note', onClick: () => toggleColumn(field.key) },
+                            { label: 'Filter', icon: 'settings', onClick: () => addFilter(field.key) },
+                          ].filter(Boolean)} />
                         </div>
                       </li>
                     );
@@ -1019,7 +978,7 @@ function ReportStudio({ schema, dashboards = [], reloadDashboards = null, initia
                 </div>
               )}
 
-              <div className="space-y-2 rounded-lg border border-line bg-paper/40 p-2.5">
+              <Advanced name="report-order" hint="Order and row limit">
                 <div className="grid grid-cols-2 gap-1.5">
                   <Select
                     label="Sort by"
@@ -1050,7 +1009,7 @@ function ReportStudio({ schema, dashboards = [], reloadDashboards = null, initia
                   onChange={(val) => updateConfig({ limit: Number(val) })}
                   options={[10, 25, 50, 100, 250, 500].map((n) => ({ value: String(n), label: `Top ${n}` }))}
                 />
-              </div>
+              </Advanced>
             </div>
           )}
 
