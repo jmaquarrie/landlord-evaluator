@@ -149,12 +149,12 @@ export function NetWorth({ filter }) {
       <Input type="date" value={at} onChange={(e) => e.target.value && setAt(e.target.value)} />
     </label>}>
       <FigureRow label="Net worth in figures">
-        <Stat dark label="Equity" value={gbp(r.household.equity)} hint="Value − borrowing + cash" />
+        <Stat dark label="Net worth" value={gbp(r.household.equity)} hint="Value − borrowing + cash" />
         <Stat label="Property value" value={gbp(r.household.value)} />
         <Stat label="Borrowing" value={gbp(r.household.debt)} hint={r.household.ltv != null ? `${r.household.ltv}% loan to value` : undefined} />
         <Stat label={missingCash.length ? "Known cash" : "Cash"} value={gbp(r.household.cash)} />
       </FigureRow>
-      {missingCash.length>0 && <Notice tone="warning">Equity and cash totals exclude unknown balances for {missingCash.join(', ')}.</Notice>}
+      {missingCash.length>0 && <Notice tone="warning">Net worth and cash totals exclude unknown balances for {missingCash.join(', ')}.</Notice>}
       {unvalued.length > 0 && <Notice tone="warning">No value for {unvalued.join(', ')}. Add a valuation or the purchase price on the property's Value tab.</Notice>}
       <Card padded={false}>
         <TableHeader title="By property" info="Latest valuation, else price paid" />
@@ -177,16 +177,16 @@ export function NetWorth({ filter }) {
             { key: 'value', label: 'Value', align: 'right', render: (e) => gbp(e.value) },
             { key: 'debt', label: 'Borrowing', align: 'right', render: (e) => gbp(e.debt) },
             { key: 'cash', label: 'Cash', align: 'right', render: (e) => e.cashKnown ? gbp(e.cash) : 'Unknown' },
-            { key: 'equity', label: 'Equity', align: 'right', render: (e) => <strong>{gbp(e.equity)}</strong> },
+            { key: 'equity', label: 'Net worth', align: 'right', render: (e) => <strong>{gbp(e.equity)}</strong> },
           ]} />
       </Card>
       {r.persons.length > 0 && (
         <Card padded={false}>
-          <TableHeader title="By person" info="Company equity before extraction tax" />
+          <TableHeader title="By person" info="Company money before the tax on taking it out" />
           <Table rows={r.persons} rowKey={(p) => p.person_id}
             columns={[
               { key: 'name', label: 'Person', render: (p) => <div><div className="font-medium">{p.name}</div><div className="text-xs text-muted">{p.parts.map((x) => `${x.name} ${Math.round(x.share * 1000) / 10}%`).join(' · ')}</div></div> },
-              { key: 'equity', label: 'Equity', align: 'right', render: (p) => <strong>{gbp(p.equity)}</strong> },
+              { key: 'equity', label: 'Net worth', align: 'right', render: (p) => <strong>{gbp(p.equity)}</strong> },
             ]} />
         </Card>
       )}

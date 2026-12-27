@@ -60,10 +60,16 @@ describe('running costs', () => {
   it('reads other names for rent and interest, and adds an agent fee the books leave out', async () => {
     const agent = await made('/api/contacts', { name: 'Sample Agent', kind: 'Letting agent' });
     const p = await home({ letting_agent_id: agent.id });
-    for (let m = 1; m <= 12; m++) { const d = `2026-${String(m).padStart(2, '0')}-05`; await line(p, d, 'Rental income', 780); await line(p, d, 'Repairs', -40); await line(p, d, 'Loan interest payable', -250); }
+    for (let m = 1; m <= 12; m++) { const d = `2026-${String(m).padStart(2, '0')}-05`; await line(p, d, 'Rental income', 740 + m * 3); await line(p, d, 'Repairs', -40); await line(p, d, 'Loan interest payable', -250); }
     const r = await advise(p);
     expect(r.figures.costs.categories).toEqual([{ category: 'Letting agent fees', amount: Math.round(10800 * 0.144), estimated: true }, { category: 'Repairs', amount: 480 }]);
     expect(r.checks.map((c) => c.text).join()).toContain('Letting agent fees estimated');
+  });
+  it('reads the agent fee from the rent when the same amount arrives each month, and leaves out company costs', async () => {
+    const agent = await made('/api/contacts', { name: 'Ten Percent Agent', kind: 'Letting agent' });
+    const p = await home({ letting_agent_id: agent.id });
+    for (let m = 1; m <= 12; m++) { const d = `2026-${String(m).padStart(2, '0')}-05`; await line(p, d, 'Rental income', 810); await line(p, d, 'Repairs', -40); await line(p, d, 'Computer Software', -25); }
+    expect((await advise(p)).figures.costs.categories).toEqual([{ category: 'Letting agent fees', amount: 1080, estimated: false }, { category: 'Repairs', amount: 480 }]);
   });
   it('estimates, and says so, until there are enough months', async () => {
     const p = await home(); await line(p, '2026-11-05', 'Repairs', -4000);

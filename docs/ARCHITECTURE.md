@@ -235,6 +235,7 @@ tokens. Use it for any new AI feature.
 | GET | `/api/goals/progress` | Owner. Each goal with current, expected (straight line), progress %, onPace, projected date. Goals are a generic resource (`/api/goals`) |
 | GET | `/api/metrics?entity_id=` | Owner. Properties, equity, portfolio value, rent, cashflow, debt, LTV, cash |
 | GET | `/api/properties/:id/sell-vs-hold?years=` | Owner. Sell now (costs, ERC, CGT per owner by share and other income, or corporation tax) vs hold N years then sell |
+| GET | `/api/reports/performance?entity_id=` | Finance area. The whole portfolio for the next 12 months: totals, verdict, checks, each property's returns, what would help most, what is missing and the monthly trend |
 | GET | `/api/properties/:id/advice?years=&newRate=` | Owner. One recommendation (keep, rent, refinance, sell, company), each option's gain after tax, what would change it, and what to check (`advice.js`, settings `property_advice`) |
 | GET | `/api/advice?entity_id=` | Owner. The same in a line for each property, most to gain first |
 | GET | `/api/area-flags?postcode=` | Any user. Licensing and Article 4 rules matching a postcode (`src/lib/areaRules.js`, setting `area_rules`) |

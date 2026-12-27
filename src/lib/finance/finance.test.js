@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { corporationTax, gainsTax, incomeTax, personalPropertyTax, purchaseTax } from './tax.js';
-import { balanceAfter, brrOfferIrr, calcBrr, computeIrr, holdYear, maxOffer, modelOfferPoints, monthlyPayment, project, requiredIcr, stressTests, xirr } from './deal.js';
+import { balanceAfter, brrOfferIrr, calcBrr, computeIrr, dealIrr, holdYear, maxOffer, modelOfferPoints, monthlyPayment, project, requiredIcr, stressTests, xirr } from './deal.js';
 import { DEFAULT_ASSUMPTIONS, DEFAULT_BUY_BOX, mergeAssumptions } from '../defaults.js';
 import { analyseDeal, dealInputs } from '../analyse.js';
 import { ceilingCheck, excludeBulk, rankSectors, streetStats, postcodeSector } from '../evidence.js';
@@ -173,10 +173,19 @@ describe('BRR', () => {
     expect(computeIrr([])).toBeNull();
     expect(computeIrr([-1000, 500])).toBeCloseTo(-0.5, 6);
   });
+  it('has one IRR for a deal, however it is bought, on the BRR and the long-term pages', () => {
+    for (const x of [deal, { ...deal, purchasePrice: 67000, refurbCost: 12000, arv: 95000, rent: 795 }, { ...deal, purchaseMode: 'mortgage' }, { ...deal, purchaseMode: 'remortgage', monthsToRefi: 24 }]) {
+      expect(brrOfferIrr(x, A).irr).toBeCloseTo(dealIrr(x, A, 10), 9);
+    }
+    // All the cash back out is still a rate, because it was in for six months first.
+    const out = brrOfferIrr({ ...deal, purchasePrice: 60000 }, A);
+    expect(out.brr.moneyLeftIn).toBeLessThan(0);
+    expect(out).toMatchObject({ irrInfinite: false });
+    expect(out.irr).toBeGreaterThan(0.2);
+  });
   it('models 10-year BRR offer IRR and compares against target IRR', () => {
     const res = brrOfferIrr(deal, A, { holdYears: 10 });
-    expect(res.irr).not.toBeNull();
-    expect(res.irr).toBeGreaterThan(0.1);
+    expect(res.irr).toBeCloseTo(0.0923, 4); // every pound in for six months, then the refinance
     const modelled = modelOfferPoints(
       deal,
       A,

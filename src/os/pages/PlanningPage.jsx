@@ -13,7 +13,7 @@ import { dayMonth } from '../format.js';
 
 export const METRICS = [
   { value: 'properties', label: 'Number of properties', money: false },
-  { value: 'equity', label: 'Equity (value − borrowing + cash)', money: true },
+  { value: 'equity', label: 'Net worth (value − borrowing + cash)', money: true },
   { value: 'portfolio_value', label: 'Portfolio value', money: true },
   { value: 'monthly_rent', label: 'Rent a month', money: true },
   { value: 'monthly_cashflow', label: 'Rent less mortgages, a month', money: true },

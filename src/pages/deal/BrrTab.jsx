@@ -384,7 +384,7 @@ export default function BrrTab({ deal, a, update, buyBox }) {
                     <th className="text-right">Cash left in</th>
                     <th className="text-right">Cashflow</th>
                     <th className="text-right">ROI %</th>
-                    <th className="text-right" title="10-year annualised IRR on equity left in, including net sale proceeds at year 10">10y IRR</th>
+                    <th className="text-right" title="Yearly return over 10 years on all the cash you put in, counting when it comes back, and the sale at year 10">10y IRR</th>
                     <th className="text-right">Yield %</th>
                     <th className="text-right"><span className="sr-only">Amount</span></th>
                   </tr>
@@ -420,7 +420,7 @@ export default function BrrTab({ deal, a, update, buyBox }) {
                               : 'text-muted',
                         )}
                       >
-                        {r.irrInfinite ? 'Infinite' : r.irrPct != null ? `${r.irrPct.toFixed(1)}%` : '—'}
+                        {r.irrInfinite ? 'All cash out' : r.irrPct != null ? `${r.irrPct.toFixed(1)}%` : '—'}
                       </td>
                       <td className="text-right tabular-nums">{pct(r.grossYield, 1)}</td>
                       <td className="text-right">

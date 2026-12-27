@@ -4,8 +4,9 @@
 // This is a working view for you and your accountant, not tax advice.
 import { incomeTaxSplit, lookThrough, splitAmount } from './ownership.js';
 import { latestSettings } from './settings.js';
-import { booksEntities, booksLines, booksWhere, isIncome } from './freeagentMirror.js';
+import { booksEntities, booksLines, booksWhere, isBorrowing, isIncome } from './freeagentMirror.js';
 import { cashPositions } from './capital.js';
+import { CAPITAL_SPEND } from './networth.js';
 import { today } from './ids.js';
 import { monthlyRent } from './tenancies.js';
 
@@ -37,7 +38,7 @@ function emptyTotals() {
 function add(t, line, financeCats) {
   const amount = Number(line.amount);
   if (line.capital_or_revenue === 'capital') {
-    t.capital += -amount;
+    if (!isBorrowing(line)) t.capital += -amount;
     return;
   }
   t.byCategory[line.category] = round2((t.byCategory[line.category] || 0) + amount);
@@ -281,7 +282,8 @@ export async function balanceSheet(db, { from, to, startYear = null, granularity
         `SELECT l.property_id, d.as_at::text AS as_at, COALESCE(SUM(-l.amount), 0)::float8 AS cap_spend
          FROM ledger_lines l
          JOIN unnest($2::date[]) AS d(as_at) ON l.date <= d.as_at
-         WHERE l.entity_id = ANY($1) AND l.capital_or_revenue = 'capital' AND ${booksWhere('l')}
+         LEFT JOIN properties p ON p.id = l.property_id
+         WHERE l.entity_id = ANY($1) AND ${CAPITAL_SPEND} AND ${booksWhere('l')}
          GROUP BY l.property_id, d.as_at`,
         [ids, asAtDates],
       ).then((r) => r.rows)

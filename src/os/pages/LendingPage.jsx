@@ -49,7 +49,7 @@ function LenderPack() {
               <Fig label="Total value" value={gbp(pack.household.value)} />
               <Fig label="Total borrowing" value={gbp(pack.household.debt)} />
               <Fig label="Loan to value" value={pct(pack.household.ltv)} />
-              <Fig label="Net equity" value={gbp(pack.household.equity)} />
+              <Fig label="Net worth" value={gbp(pack.household.equity)} />
             </dl>
           )}
         </header>

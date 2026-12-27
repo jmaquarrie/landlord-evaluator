@@ -17,6 +17,7 @@ import { dayMonth, dueTone } from '../format.js';
 import { StatementsList } from './StatementsPage.jsx';
 import { BankReconciliation } from './FreeAgentPage.jsx';
 import { NetWorth, ProfitAndLoss } from './ReportsPage.jsx';
+import Performance from './PerformancePage.jsx';
 import { Cashflow } from './CashflowPage.jsx';
 import { CapitalPlanner } from './LendingPage.jsx';
 import { Goals } from './PlanningPage.jsx';
@@ -167,8 +168,14 @@ function Finance({ address }) {
     goals: () => <Goals />,
     transactions: () => <Transactions period={period} filter={filter} picker={picker} />,
     bank: () => <BankReconciliation />,
-    pnl: () => <OnToday id="finance:pnl"><ProfitAndLoss period={period} filter={filter} /></OnToday>,
-    'balance-sheet': () => <OnToday id="finance:balance-sheet"><BalanceSheet period={period} filter={filter} /></OnToday>,
+    performance: () => (
+      <>
+        <OnToday id="finance:performance"><Performance filter={filter} /></OnToday>
+        <Heading as="h2" className="mt-5">For your accountant</Heading>
+      </>
+    ),
+    pnl: () => <div className="space-y-3 sm:space-y-4">{picker}<OnToday id="finance:pnl"><ProfitAndLoss period={period} filter={filter} /></OnToday></div>,
+    'balance-sheet': () => <div className="space-y-3 sm:space-y-4">{picker}<OnToday id="finance:balance-sheet"><BalanceSheet period={period} filter={filter} /></OnToday></div>,
     cashflow: () => <OnToday id="finance:cashflow"><Cashflow filter={filter} /></OnToday>,
     networth: () => <OnToday id="finance:networth"><NetWorth filter={filter} /></OnToday>,
     loans: () => <LoansAndGuarantees filter={filter} properties={props.data || []} propName={propName} />,
@@ -195,8 +202,7 @@ function Finance({ address }) {
   };
   return (
     <>
-      <PageHeader title="Finance" info="Mirrored from FreeAgent"
-        actions={tab.id === 'reports' && picker} />
+      <PageHeader title="Finance" info="Mirrored from FreeAgent" />
       <Sections key={tab.id} name={`finance:${tab.id}`} sections={tab.sections} wanted={month ? null : section}>{(part) => parts[part]()}</Sections>
     </>
   );
@@ -266,6 +272,7 @@ export function FinanceReport({ id }) {
   const { filter } = own;
   const picked = useFinancePeriod();
   const period = own.period || picked.period;
+  if (id === 'finance:performance') return <Performance filter={filter} brief />;
   if (id === 'finance:vacancies') return <VacancyReport {...{ filter, period }} />;
   if (id === 'finance:balance-sheet') return <BalanceSheet {...{ filter, period }} />;
   if (id === 'finance:cashflow') return <Cashflow filter={filter} />;
@@ -466,7 +473,7 @@ function BalanceSheet({ filter, period }) {
         ]}
       />}>
       <FigureRow label="Balance sheet in figures">
-        <Stat dark label="Net equity" value={gbp0(netEquity)} hint={`As at ${dayMonth(r.asAt)}`} />
+        <Stat dark label="Net worth" value={gbp0(netEquity)} hint={`As at ${dayMonth(r.asAt)}`} />
         <Stat label="Total assets" value={gbp0(totalAssets)} hint={`Property ${gbp0(propVal)} · Cash ${gbp0(latest?.assets?.cash ?? 0)}`} />
         <Stat label="Total liabilities" value={gbp0(totalLiabilities)} hint="Mortgages and loans" />
         <Stat label="Portfolio LTV" value={ltv != null ? `${ltv}%` : '—'} hint={ltv != null && ltv > 75 ? 'High gearing (>75%)' : 'Liabilities ÷ property value'} />
@@ -491,7 +498,7 @@ function BalanceSheet({ filter, period }) {
                 <Legend wrapperStyle={{ fontSize: 12 }} />
                 <Bar dataKey="assets" name="Total assets" fill={CHART.in} radius={[3, 3, 0, 0]} isAnimationActive={false} />
                 <Bar dataKey="liabilities" name="Total liabilities" fill={CHART.out} radius={[3, 3, 0, 0]} isAnimationActive={false} />
-                <Bar dataKey="equity" name="Net equity" fill={CHART.ink} radius={[3, 3, 0, 0]} isAnimationActive={false} />
+                <Bar dataKey="equity" name="Net worth" fill={CHART.ink} radius={[3, 3, 0, 0]} isAnimationActive={false} />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -553,7 +560,7 @@ function BalanceSheet({ filter, period }) {
               </tr>
 
               <tr className="bg-brand-soft/50 font-semibold text-ink">
-                <td className="sticky left-0 bg-brand-soft">Net equity (Assets − Liabilities)</td>
+                <td className="sticky left-0 bg-brand-soft">Net worth (Assets − Liabilities)</td>
                 {r.periods.map((p) => (
                   <td key={p.key} className={cx('whitespace-nowrap text-right', !p.isFuture && p.equity?.net < 0 && 'text-rose-700')}>
                     {cellVal(p, (x) => x.equity.net)}
@@ -581,7 +588,7 @@ function BalanceSheet({ filter, period }) {
               { key: 'cash', label: 'Cash', align: 'right', render: (e) => e.cashKnown ? gbp0(e.periods.filter((p) => !p.isFuture && p.assets).at(-1)?.assets.cash) : 'Unknown' },
               { key: 'assets', label: 'Total assets', align: 'right', render: (e) => gbp0(e.periods.filter((p) => !p.isFuture && p.assets).at(-1)?.assets.total) },
               { key: 'liab', label: 'Liabilities', align: 'right', render: (e) => gbp0(e.periods.filter((p) => !p.isFuture && p.liabilities).at(-1)?.liabilities.total) },
-              { key: 'eq', label: 'Net equity', align: 'right', render: (e) => <strong>{gbp0(e.periods.filter((p) => !p.isFuture && p.equity).at(-1)?.equity.net)}</strong> },
+              { key: 'eq', label: 'Net worth', align: 'right', render: (e) => <strong>{gbp0(e.periods.filter((p) => !p.isFuture && p.equity).at(-1)?.equity.net)}</strong> },
             ]}
           />
         </Card>
