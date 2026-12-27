@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Button, Modal, Notice, Spinner, TextInput, cx, TextButton, Segmented, Heading, Caret, Input, Glyph } from '../components/ui.jsx';
+import { Button, Modal, Notice, Spinner, TextInput, cx, TextButton, Segmented, Heading, Caret, Input, Glyph, RefreshButton } from '../components/ui.jsx';
 import { apiBase, getServerConfig } from '../state/sync.js';
 import { googlePickerBlocked } from '../lib/drivePicker.js';
 import { api, openAttachment, useLoad } from './api.js';
@@ -212,17 +212,13 @@ function FolderRow({ att, isOwner, menu }) {
           ) : !contents?.length ? (
             <div className="flex items-center justify-between text-xs text-muted">
               <span>No files found in this folder.</span>
-              <TextButton onClick={loadFolder}>
-                Refresh
-              </TextButton>
+              <RefreshButton onClick={loadFolder} />
             </div>
           ) : (
             <div>
               <div className="mb-1 flex items-center justify-between text-2xs text-muted">
                 <span>{contents.length} item{contents.length === 1 ? '' : 's'}</span>
-                <TextButton onClick={loadFolder}>
-                  Refresh
-                </TextButton>
+                <RefreshButton onClick={loadFolder} />
               </div>
               <ul className="max-h-48 divide-y divide-line/70 overflow-y-auto">
                 {contents.map((item) => {
@@ -279,7 +275,7 @@ export function RecordFiles({
 }) {
   const session = useSession();
   const files = useLoad(() => api.get(`/api/attachments/${recordType}/${recordId}`), `${recordType}/${recordId}`);
-  const drive = useLoad(() => (session.isOwner && canWrite ? api.get('/api/storage/status').catch(() => null) : Promise.resolve(null)), 'storage-status');
+  const drive = useLoad(() => (session.isAdmin && canWrite ? api.get('/api/storage/status').catch(() => null) : Promise.resolve(null)), 'storage-status');
   const readable = session.isOwner && files.data?.some((a) => READ.includes(a.text_status));
   const ai = useLoad(() => (readable ? api.get('/api/documents/config').catch(() => null) : Promise.resolve(null)), `files-ai${readable}`);
   const uploadRef = useRef(null);
@@ -379,7 +375,7 @@ export function RecordFiles({
       {canWrite && (
         <div className={"mt-2 grid grid-cols-[repeat(auto-fit,minmax(7.5rem,1fr))] gap-1.5"}>
           {add('upload', 'clip', 'Upload', () => uploadRef.current?.click())}
-          {session.isOwner && add('drive', 'external', 'Google Drive', fromDrive)}
+          {session.isAdmin && add('drive', 'external', 'Google Drive', fromDrive)}
           {add('link', 'link', 'Add link', () => setDialog('link'))}
           {add('photo', 'camera', 'Take photo', () => photoRef.current?.click())}
           <input ref={uploadRef} type="file" multiple className="hidden" onChange={(e) => { upload([...e.target.files]); e.target.value = ''; }} />
@@ -406,7 +402,7 @@ export function RecordFiles({
           : rows.length ? (
             <ul className="divide-y divide-line">
               {rows.map((a) => (isDriveFolder(a)
-                ? <FolderRow key={a.id} att={a} isOwner={session.isOwner} menu={menu(a)} />
+                ? <FolderRow key={a.id} att={a} isOwner={session.isAdmin} menu={menu(a)} />
                 : (
                   <li key={a.id} className="py-1.5">
                     <div className="flex items-center gap-2">

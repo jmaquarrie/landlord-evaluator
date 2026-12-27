@@ -8,13 +8,13 @@ import PortalLinkButton from '../components/PortalLinkButton.jsx';
 import { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { Button, Card, Modal, Notice, Row, Sections, Select, Stat, Tabs, Tag, TextInput, cx, IconButton, TextButton, BackLink, Heading, Caret } from '../../components/ui.jsx';
+import { Button, Card, Modal, Notice, Row, Sections, Select, Stat, Tabs, Tag, TextInput, cx, TextButton, BackLink, Heading, Caret } from '../../components/ui.jsx';
 import { lookupPostcode } from '../../lib/data/postcodes.js';
 import { navigate } from '../../router.js';
 import { api, openAttachment, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 import { useSession } from '../session.jsx';
-import { CustomFieldInputs, EntityChip, ErrorNotice, Loading, PageHeader, RequireServer, Table, TableHeader, formatCustom, useFieldDefs } from '../components.jsx';
+import { CustomFieldInputs, EntityChip, ErrorNotice, RecordError, Loading, PageHeader, RequireServer, Table, TableHeader, formatCustom, useFieldDefs } from '../components.jsx';
 import DriveFiles from '../DriveFiles.jsx';
 import { RecordModal, RecordSection } from '../records.jsx';
 import { HOME_FIELDS, INSURANCE_FIELDS, LOAN_FIELDS, RENT_FREQUENCIES, complianceFields, money, monthlyRent, tenancyFields } from '../fields.js';
@@ -28,6 +28,7 @@ import { usePhotoUrl } from '../useAuthImage.js';
 import { useFinancePeriod } from '../components/FinancePeriod.jsx';
 import { InvoicesPanel } from './Invoices.jsx';
 import { STRATEGIES, rulesFor, NATIONS, dayMonth, daysUntil, dueLabel, dueTone, todayIso } from '../format.js';
+import { stored } from '../../lib/format.js';
 
 import { PropertyRentalRules } from './RentalRulesPage.jsx';
 import { Journey } from './Investor.jsx';
@@ -46,10 +47,10 @@ function Property({ id, address }) {
   const session = useSession();
   const prop = useLoad(() => api.get(`/api/properties/${id}`), id);
   if (prop.loading) return <Loading />;
-  if (prop.error) return <ErrorNotice error={prop.error} />;
+  if (prop.error) return <RecordError error={prop.error} name="Property" onRetry={prop.reload} back={{ label: 'properties', href: '#/portfolio' }} />;
   const p = prop.data;
   const canWrite = session.canWrite(p.entity_id);
-  const tabs = tabsFor(PROPERTY_TABS, session.isOwner);
+  const tabs = tabsFor(PROPERTY_TABS, session);
   const { tab, section } = findSection(tabs, address);
   const parts = {
     projects: () => <PropertyProjects p={p} />,
@@ -132,7 +133,7 @@ function Tenancy({ p, canWrite }) {
             <div className="mt-1 flex flex-wrap gap-1">{tenancyFlags(t, alerts, p.nation).map((f) => <Tag key={f.text} tone={f.tone}>{f.text}</Tag>)}</div>
           </div>
         ) },
-        { key: 'status', label: 'Status', render: (t) => <Tag tone={t.status === 'ended' ? 'neutral' : 'success'}>{t.status}</Tag> },
+        { key: 'status', label: 'Status', render: (t) => <Tag tone={t.status === 'ended' ? 'neutral' : 'success'}>{stored(t.status)}</Tag> },
         { key: 'term', label: 'Term', render: (t) => `${t.start_on ? dayMonth(t.start_on) : '?'} to ${t.ended_on ? dayMonth(t.ended_on) : t.fixed_term_end && fixedTermsApply(p.nation, todayIso()) ? dayMonth(t.fixed_term_end) : 'rolling'}` },
         { key: 'rent', label: 'Rent', align: 'right', render: (t) => (t.rent == null ? '—' : <div>{money(t.rent)} <span className="text-xs text-muted">{freq(t.rent_frequency)}</span>{t.rent_frequency !== 'monthly' && <div className="text-xs text-muted">{money(monthlyRent(t))} a month</div>}</div>) },
         { key: 'deposit', label: 'Deposit', align: 'right', render: (t) => (t.deposit == null ? '—' : <div>{money(t.deposit)}<div className="text-xs text-muted">{t.deposit_scheme || ''}</div></div>) },
@@ -200,6 +201,7 @@ function Value({ p, canWrite }) {
 function Overview({ p, canWrite, reload }) {
   const session = useSession();
   const defs = useFieldDefs('property');
+  const prices = session.can('finance');
   const history = useLoad(() => api.get('/api/property-ownership', { property_id: p.id, sort: 'owned_from' }), p.id);
   const agent = useLoad(() => (p.letting_agent_id ? api.get(`/api/contacts/${p.letting_agent_id}`) : Promise.resolve(null)), p.letting_agent_id || 'none');
   const [editing, setEditing] = useState(false);
@@ -212,11 +214,11 @@ function Overview({ p, canWrite, reload }) {
         <Card title="Address and purchase" actions={canWrite && <Button onClick={() => setEditing(true)}>Edit</Button>}>
           <Row label="Address" value={p.address || '—'} />
           <Row label="Postcode" value={p.postcode || '—'} />
-          <Row label="Tenure" value={p.tenure || '—'} />
+          <Row label="Tenure" value={stored(p.tenure)} />
           <Row label="Strategy" value={STRATEGIES.find((s) => s.value === (p.strategy || 'single_let'))?.label} />
-          <Row label="Status" value={p.status} />
+          <Row label="Status" value={stored(p.status)} />
           <Row label="Bought" value={dayMonth(p.acquired_on)} />
-          <Row label="Purchase price" value={money(p.purchase_price)} />
+          {prices && <Row label="Purchase price" value={money(p.purchase_price)} />}
           <Row label="UPRN" value={p.uprn || '—'} />
           <Row label="Letting agent" value={agent.data ? <a className="text-brand underline" href={`#/contact/${agent.data.id}`}>{agent.data.company || agent.data.name}</a> : p.letting_agent_id ? '…' : 'Not set'} />
           <Row label="Calendar" value={p.calendar_target === 'personal' ? 'Personal' : p.calendar_target === 'work' ? 'Work' : 'Default'} />
@@ -228,7 +230,7 @@ function Overview({ p, canWrite, reload }) {
         <MainPhotoCard p={p} canWrite={canWrite} reload={reload} />
         <PropertyMapCard p={p} />
         <AgentCard p={p} agent={agent.data} canWrite={canWrite} onSet={() => setEditing(true)} />
-        <Card title="Ownership history" info="Money is booked to whoever owned the property on the day" actions={session.isOwner && <Button size="sm" onClick={() => setTransferring(true)}>Transfer</Button>}>
+        {session.can('owners') && <Card title="Ownership history" info="Money is booked to whoever owned the property on the day" actions={session.isOwner && <Button size="sm" onClick={() => setTransferring(true)}>Transfer</Button>}>
           <ErrorNotice error={history.error} />
           {(history.data || []).map((h) => (
             <div key={h.id} className="flex items-center justify-between gap-2 border-t border-line py-2 text-sm first:border-t-0">
@@ -236,7 +238,7 @@ function Overview({ p, canWrite, reload }) {
               <span className="text-muted">{h.owned_from === '1900-01-01' ? 'from the start' : dayMonth(h.owned_from)} – {h.owned_to ? dayMonth(h.owned_to) : 'now'}</span>
             </div>
           ))}
-        </Card>
+        </Card>}
       </div>
       {editing && <EditPropertyModal p={p} defs={defs.data} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); reload(); }} />}
       {transferring && <TransferModal p={p} onClose={() => setTransferring(false)} onSaved={() => { setTransferring(false); reload(); history.reload(); }} />}
@@ -266,16 +268,13 @@ function PropertyLogCard({ propertyId }) {
   );
   const [openCallId, setOpenCallId] = useState(null);
   const entries = Array.isArray(log.data) ? log.data : [];
+  if (!entries.length && !log.error) return null; // only once a recipe or call has written something
 
   return (
     <>
       <Card title="Property log">
         <ErrorNotice error={log.error} onRetry={log.reload} />
-        {log.loading ? (
-          <Loading />
-        ) : entries.length === 0 ? (
-          <p className="text-sm text-muted">No automated recipe or call log entries yet.</p>
-        ) : (
+        {entries.length > 0 && (
           <ul className="divide-y divide-line">
             {entries.map((entry) => (
               <li key={entry.id} className="space-y-1.5 py-2.5 first:pt-0 last:pb-0">
@@ -475,7 +474,7 @@ function MainPhotoCard({ p, canWrite, reload }) {
       actions={canWrite && p.photo_id && (
         <div className="flex gap-1">
           <Button size="sm" disabled={busy} onClick={() => input.current?.click()}>{busy ? 'Saving…' : 'Change'}</Button>
-          <Button size="sm" variant="ghost" disabled={busy} title="The file stays in Documents" onClick={() => run(() => api.patch(`/api/properties/${p.id}`, { photo_id: null }))}>Clear</Button>
+          <Button size="sm" disabled={busy} title="The file stays in Documents" onClick={() => run(() => api.patch(`/api/properties/${p.id}`, { photo_id: null }))}>Clear</Button>
         </div>
       )}
     >
@@ -505,13 +504,14 @@ const FREE_MAIL = ['gmail.com', 'googlemail.com', 'outlook.com', 'hotmail.com', 
 /** The property's letting agent and every email recorded from them (anyone at their domain). */
 function AgentCard({ p, agent, canWrite, onSet }) {
   const session = useSession();
+  const mail = session.isOwner && session.can('email');
   const at = String(agent?.email || '').toLowerCase().split(/[,;\s]+/)[0].split('@')[1] || '';
   // A personal mailbox domain would pull in everyone's mail, so fall back to this contact only.
   const domain = FREE_MAIL.includes(at) ? '' : at;
   const [mine, setMine] = useState(true);
   const emails = useLoad(
-    () => (agent && session.isOwner ? api.get('/api/email', { ...(domain ? { domain } : { contact_id: agent.id }), ...(mine ? { property_id: p.id } : {}), limit: 50 }) : Promise.resolve([])),
-    `${agent?.id}:${domain}:${mine}`,
+    () => (agent && mail ? api.get('/api/email', { ...(domain ? { domain } : { contact_id: agent.id }), ...(mine ? { property_id: p.id } : {}), limit: 50 }) : Promise.resolve([])),
+    `${agent?.id}:${domain}:${mine}:${mail}`,
   );
   if (!p.letting_agent_id) {
     return (
@@ -523,10 +523,10 @@ function AgentCard({ p, agent, canWrite, onSet }) {
   }
   if (!agent) return <Card title="Letting agent"><Loading /></Card>;
   return (
-    <Card title="Letting agent" actions={canWrite && <Button size="sm" variant="ghost" onClick={onSet}>Change</Button>}>
+    <Card title="Letting agent" actions={canWrite && <Button size="sm" onClick={onSet}>Change</Button>}>
       <a href={`#/contact/${agent.id}`} className="font-medium text-brand hover:underline">{agent.company || agent.name}</a>
       <div className="mt-1 text-sm text-muted">{[agent.company ? agent.name : null, agent.email, agent.phone].filter(Boolean).join(' · ')}</div>
-      {session.isOwner && (
+      {mail && (
         <div className="mt-4">
           <div className="mb-2 flex items-center justify-between gap-2">
             <Heading>Emails</Heading>
@@ -574,6 +574,7 @@ function PropertyEditor({property,close,reload}) {
 }
 
 function EditPropertyModal({ p, defs, onClose, onSaved }) {
+  const prices = useSession().can('finance');
   const [form, setForm] = useState({ name: p.name, address: p.address || '', postcode: p.postcode || '', nation: p.nation, tenure: p.tenure || '', strategy: p.strategy || 'single_let', ...Object.fromEntries(HOME_FIELDS.map((f) => [f.key, p[f.key] ?? ''])), status: p.status, acquired_on: p.acquired_on || '', uprn: p.uprn || '', purchase_price: p.purchase_price ?? '', purchase_costs: p.purchase_costs ?? '', letting_agent_id: p.letting_agent_id || '', calendar_target: p.calendar_target || '', custom: p.custom || {} });
   const agents = useLoad(() => api.get('/api/contacts', { kind: 'Letting agent', sort: 'name', limit: 500, fields: 'summary' }), 'agents');
   const [error, setError] = useState(null);
@@ -613,8 +614,8 @@ function EditPropertyModal({ p, defs, onClose, onSaved }) {
               { value: 'work', label: 'Work' },
             ]}
           />
-          <TextInput label="Purchase price (£)" inputMode="decimal" value={form.purchase_price} onChange={(v) => set({ purchase_price: v.replace(/[^0-9.]/g, '') })} />
-          <TextInput label="Buying costs (£)" info="Stamp duty, legal, survey" inputMode="decimal" value={form.purchase_costs} onChange={(v) => set({ purchase_costs: v.replace(/[^0-9.]/g, '') })} />
+          {prices && <><TextInput label="Purchase price (£)" inputMode="decimal" value={form.purchase_price} onChange={(v) => set({ purchase_price: v.replace(/[^0-9.]/g, '') })} />
+          <TextInput label="Buying costs (£)" info="Stamp duty, legal, survey" inputMode="decimal" value={form.purchase_costs} onChange={(v) => set({ purchase_costs: v.replace(/[^0-9.]/g, '') })} /></>}
         </div>
         <Heading>Property details</Heading>
         <div className="grid gap-3 sm:grid-cols-3">
@@ -695,7 +696,7 @@ function Compliance({ p, canWrite }) {
         <TableHeader
           title="Compliance"
           info="Rules and intervals are set in Settings > Rules · expand a check for certificates and Drive folders"
-          actions={canWrite && <div className="flex flex-wrap items-center gap-2"><PortalLinkButton kind="compliance_upload" propertyId={p.id} label="Upload link" /><Button variant="primary" onClick={() => setEditing({})}>Add check</Button></div>}
+          actions={canWrite && <div className="flex flex-wrap items-center gap-2"><PortalLinkButton kind="compliance_upload" propertyId={p.id} label="Upload link" /><Button onClick={() => setEditing({})}>Add check</Button></div>}
         />
         {items.loading ? (
           <Loading />
@@ -734,7 +735,7 @@ function Compliance({ p, canWrite }) {
                       </Tag>
                     </span>
                     <div className="flex items-center justify-end gap-1">
-                      <Button size="sm" variant="ghost" onClick={() => toggleOpen(c.id)}>
+                      <Button size="sm" onClick={() => toggleOpen(c.id)}>
                         {isOpen ? 'Hide files' : 'Files'}
                       </Button>
                       {canWrite && (

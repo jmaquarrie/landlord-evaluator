@@ -1,7 +1,7 @@
 // Automations > Tables: every data table, and each one as rows with your own columns. Recipes fill them in,
 // and you can add or correct a row by hand.
 import { useState } from 'react';
-import { BackLink, Button, Card, Input, Modal, Notice, Picker, Select, Tag, TextArea, TextButton, TextInput } from '../../components/ui.jsx';
+import { BackLink, Button, Card, Input, Modal, Notice, Picker, Select, Tag, TextArea, TextButton, TextInput, RefreshButton } from '../../components/ui.jsx';
 import { showValue, sortRows, tableCsv } from '../../lib/dataTables.js';
 import { navigate, useNewLink } from '../../router.js';
 import { api, saveBlob, useLoad } from '../api.js';
@@ -30,17 +30,17 @@ function AllTables() {
   const [search, setSearch] = useState('');
   useNewLink('table', () => setEditing({}));
   const rows = (load.data || []).filter((t) => t.name.toLowerCase().includes(search.trim().toLowerCase()));
-  const newTable = <Button size="sm" variant="primary" onClick={() => setEditing({})}>New table</Button>;
+  const newTable = () => setEditing({});
   return (
     <>
-      <PageHeader title="Tables" info="Keep answers side by side. A recipe can add a row for each reply it gets, with AI filling in the columns, and email you the table." actions={newTable} />
+      <PageHeader title="Tables" info="Keep answers side by side. A recipe can add a row for each reply it gets, with AI filling in the columns, and email you the table." main={{ label: 'New table', onClick: newTable }} />
       <ErrorNotice error={error || load.error} onRetry={load.error ? load.reload : undefined} />
       {!load.data ? !load.error && <Loading /> : (
         <Card padded={false}>
           <TableHeader title="Your tables" subtitle={`${rows.length} ${rows.length === 1 ? 'table' : 'tables'}`} actions={
             <Input size="sm" type="search" aria-label="Find a table" placeholder="Find a table" value={search} onChange={(e) => setSearch(e.target.value)} className="w-36 sm:w-48" />} />
           <Table rows={rows} onRowClick={(t) => navigate(`/recipes/tables/${t.id}`)}
-            empty={<div className="p-3 sm:p-4"><SectionEmpty title={search ? 'No table has that name' : 'No tables yet'} body={search ? undefined : 'Make one for things you compare, such as quotes. Then choose it in a recipe.'} action={search ? undefined : newTable} /></div>}
+            empty={<div className="p-3 sm:p-4"><SectionEmpty title={search ? 'No table has that name' : 'No tables yet'} body={search ? undefined : 'Make one for things you compare, such as quotes. Then choose it in a recipe.'} action={search ? undefined : <Button size="sm" onClick={newTable}>New table</Button>} /></div>}
             columns={[
               { key: 'name', label: 'Name', render: (t) => <span className="font-medium text-ink">{t.name}</span> },
               { key: 'columns', label: 'Columns', render: (t) => <span className="block max-w-[360px] truncate">{t.columns.map((c) => c.label).join(', ')}</span> },
@@ -81,7 +81,7 @@ function RowEditor({ table, row, onSaved, onClose }) {
         ]} /> : <span />}
         <div className="flex gap-2">
           <Button disabled={busy} onClick={onClose}>Cancel</Button>
-          <Button variant="primary" disabled={busy} onClick={() => act(() => (row.id ? api.patch(`${path}/${row.id}`, { label, values }) : api.post(path, { label, values })))}>{busy ? 'Saving…' : row.id ? 'Save' : 'Add row'}</Button>
+          <Button variant="primary" disabled={busy} onClick={() => act(() => (row.id ? api.patch(`${path}/${row.id}`, { label, values }) : api.post(path, { label, values })))}>{busy ? 'Saving…' : 'Save'}</Button>
         </div>
       </div>
     )}>
@@ -136,14 +136,14 @@ function OneTable({ id }) {
             <option value="">Every run</option>
             {load.data.runs.map((r) => <option key={r.id} value={r.id}>{r.name}, {dayMonth(String(r.started_at).slice(0, 10))}</option>)}
           </Picker>}
-          {reading && <Button onClick={load.reload}>Refresh</Button>}
+          {reading && <RefreshButton onClick={load.reload} />}
           <Button onClick={() => setEditing(true)}>Edit columns</Button>
           <ActionsMenu label="Actions" items={[
             { label: 'Show or hide columns', onClick: () => setChoosing(true) },
             { label: 'Export CSV', disabled: !rows.length, onClick: () => saveBlob(new Blob(['\ufeff', tableCsv(columns, rows)], { type: 'text/csv' }), `${table.name}.csv`) },
             { label: 'Delete', danger: true, onClick: async () => { try { if (await removeTable(table)) navigate('/recipes/tables'); } catch (e) { setError(e); } } },
           ]} />
-          <Button variant="primary" onClick={() => setRow({})}>Add row</Button>
+          <Button onClick={() => setRow({})}>Add row</Button>
         </>} />
         <Table rows={rows.slice(0, limit)} onRowClick={setRow}
           empty={<div className="p-3 sm:p-4"><SectionEmpty title={words || runId ? 'Nothing matches' : 'No rows yet'} body={words || runId ? undefined : 'In a recipe, open Wait for a reply and choose this table under “Save each reply to a table”.'} /></div>}

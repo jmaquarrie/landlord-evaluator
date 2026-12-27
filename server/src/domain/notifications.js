@@ -1,5 +1,5 @@
 import { calendarDay } from '../../../src/lib/calendar.js';
-import { decisionHref } from '../../../src/lib/decisions.js';
+import { decisionHref, decisionVerb } from '../../../src/lib/decisions.js';
 // Unified Notification Center domain logic.
 // Aggregates items needing attention across NectarOS in reverse chronological order
 // (most recent first), filters by per-user disabled types and hide-only dismissals,
@@ -10,6 +10,8 @@ import {
   availableNotificationTypes,
   normalizeDisabledNotificationTypes,
 } from '../../../src/lib/notifications.js';
+import { getsAlert } from '../../../src/lib/areas.js';
+import { approvalArea, can } from './areaRules.js';
 import { audit } from './audit.js';
 import { expireOld } from './approvals.js';
 import { badRequest } from './errors.js';
@@ -78,6 +80,8 @@ export function userKeyOf(access, user = null) {
   return 'owner';
 }
 
+const allowedType = (access, type) => !access?.manager || getsAlert((area) => can(access, area), type);
+
 /** Reads the current user's notification preferences ({ disabledTypes }). */
 export async function getNotificationSettings(db, { access, user = null } = {}) {
   let prefs = null;
@@ -89,7 +93,7 @@ export async function getNotificationSettings(db, { access, user = null } = {}) 
   }
   const raw = prefs && typeof prefs === 'object' && !Array.isArray(prefs) ? prefs.notifications : null;
   const disabledTypes = normalizeDisabledNotificationTypes(raw?.disabledTypes);
-  const available = availableNotificationTypes(Boolean(access?.isOwner));
+  const available = availableNotificationTypes(Boolean(access?.isOwner)).filter((t) => allowedType(access, t.id));
   const allowedIds = new Set(available.map((t) => t.id));
   return {
     disabledTypes: disabledTypes.filter((id) => allowedIds.has(id)),
@@ -297,6 +301,7 @@ export async function listNotifications(
     const def = NOTIFICATION_TYPE_BY_ID[typeId];
     if (!def) return false;
     if (def.ownerOnly && !isOwner) return false;
+    if (!allowedType(access, typeId)) return false;
     return !disabledSet.has(typeId);
   };
 
@@ -320,10 +325,11 @@ export async function listNotifications(
       params,
     );
     for (const a of rows) {
+      if (!can(access, approvalArea(a))) continue;
       const href = approvalHref(a);
       const actions = [];
       if (!access?.automation) {
-        actions.push({ id: 'act', label: 'Action', kind: 'modal', variant: 'primary' });
+        actions.push({ id: 'act', label: decisionVerb(a), kind: 'modal', variant: 'primary' });
         actions.push({ id: 'reject', label: 'Reject', kind: 'api', variant: 'secondary' });
       }
       if (href !== '#/' || !actions.length) {

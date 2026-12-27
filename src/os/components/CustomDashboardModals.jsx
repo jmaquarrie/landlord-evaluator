@@ -4,6 +4,7 @@
 // - AddReportsToDashboardModal: pick saved reports to display on a custom dashboard
 import { useEffect, useMemo, useState } from 'react';
 import { Button, Modal, Tag, TextInput, cx, TextButton, Input } from '../../components/ui.jsx';
+import { stored } from '../../lib/format.js';
 import { api, useLoad } from '../api.js';
 import { ErrorNotice, Loading } from '../components.jsx';
 import { navigate } from '../../router.js';
@@ -60,7 +61,7 @@ export function DashboardFormModal({ open, dashboard = null, onClose, onSaved })
         <>
           <Button onClick={onClose} disabled={saving}>Cancel</Button>
           <Button variant="primary" onClick={submit} disabled={saving || !name.trim()}>
-            {saving ? 'Saving…' : isEdit ? 'Save changes' : 'Create dashboard'}
+            {saving ? 'Saving…' : 'Save'}
           </Button>
         </>
       )}
@@ -89,7 +90,7 @@ export function DashboardFormModal({ open, dashboard = null, onClose, onSaved })
           />
           <span>
             <span className="block font-semibold">Set as default dashboard</span>
-            <span className="text-muted">Opening Dashboards will land directly on this dashboard.</span>
+            <span className="text-muted">Dashboards opens on this one.</span>
           </span>
         </label>
       </form>
@@ -190,7 +191,7 @@ export function AddToDashboardModal({
           )}
           <Button onClick={onClose} disabled={saving}>Cancel</Button>
           <Button variant="primary" onClick={save} disabled={saving}>
-            {saving ? 'Saving…' : isSaved ? 'Save dashboards' : 'Apply selection'}
+            {saving ? 'Saving…' : 'Save'}
           </Button>
         </>
       )}
@@ -200,7 +201,7 @@ export function AddToDashboardModal({
 
         {dashboards.length === 0 ? (
           <div className="rounded-lg border border-dashed border-line bg-paper/40 p-3 text-xs text-muted">
-            No custom dashboards yet. Create your first dashboard below.
+            No dashboards of your own yet. Name one below.
           </div>
         ) : (
           <div className="max-h-64 space-y-1.5 overflow-y-auto pr-0.5">
@@ -235,7 +236,7 @@ export function AddToDashboardModal({
 
         <div className="border-t border-line pt-3">
           <div className="mb-1.5 text-2xs font-semibold uppercase tracking-wide text-muted">
-            + Create new dashboard
+            New dashboard
           </div>
           <div className="flex items-center gap-2">
             <Input
@@ -334,7 +335,7 @@ export function AddReportsToDashboardModal({ open, dashboard, onClose, onSaved }
           )}
           <Button onClick={onClose} disabled={saving}>Cancel</Button>
           <Button variant="primary" onClick={save} disabled={saving || reportsLoad.loading}>
-            {saving ? 'Saving…' : `Save reports (${checked.length})`}
+            {saving ? 'Saving…' : `Save (${checked.length})`}
           </Button>
         </>
       )}
@@ -355,7 +356,7 @@ export function AddReportsToDashboardModal({ open, dashboard, onClose, onSaved }
         ) : filtered.length === 0 ? (
           <div className="rounded-lg border border-dashed border-line bg-paper/40 p-4 text-center text-xs text-muted">
             {(reportsLoad.data || []).length === 0
-              ? 'No saved custom reports yet. Click "+ Build new report" to create one.'
+              ? 'No saved reports yet. Press New report to make one.'
               : 'No reports match your search.'}
           </div>
         ) : (
@@ -383,8 +384,8 @@ export function AddReportsToDashboardModal({ open, dashboard, onClose, onSaved }
                     </span>
                   </span>
                   <span className="flex shrink-0 items-center gap-1.5">
-                    <Tag tone="neutral">{r.object_type}</Tag>
-                    <Tag tone="info">{r.config?.chartType || 'bar'}</Tag>
+                    <Tag tone="neutral">{stored(r.object_type)}</Tag>
+                    <Tag tone="info">{stored(r.config?.chartType || 'bar')}</Tag>
                   </span>
                 </label>
               );

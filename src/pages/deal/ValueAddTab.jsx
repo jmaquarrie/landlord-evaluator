@@ -197,7 +197,7 @@ export default function ValueAddTab({ deal, a, update, evidence, assumptions, bu
               </Button>
               <Button
                 size="sm"
-                variant="ghost"
+               
                 onClick={() => {
                   saveOptions(options.filter((o) => o.id !== current.id));
                   setSelected('base');

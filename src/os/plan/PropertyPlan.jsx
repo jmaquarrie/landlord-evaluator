@@ -322,7 +322,7 @@ function Editor({ property, canWrite: mayWrite, data, refresh, updated }) {
             </Picker>
             {canWrite && (
               <>
-                <Button size="sm" variant="ghost" onClick={() => show({ title: 'Rename floor', name: floor.name })}>
+                <Button size="sm" onClick={() => show({ title: 'Rename floor', name: floor.name })}>
                   Rename
                 </Button>
                 <Button size="sm" onClick={() => show({ title: 'Add floor', add: true, name: '' })}>
@@ -556,7 +556,7 @@ function Inspector({ label, note, wall, opening, linked, canWrite, finish, openi
             {note?.colour || 'None'}
           </label>
           {note?.colour && (
-            <Button size="sm" variant="ghost" onClick={() => finish({ colour: null })}>
+            <Button size="sm" onClick={() => finish({ colour: null })}>
               Clear
             </Button>
           )}
@@ -589,7 +589,7 @@ function Inspector({ label, note, wall, opening, linked, canWrite, finish, openi
                 {canWrite && (
                   <Button
                     size="sm"
-                    variant="ghost"
+                   
                     onClick={() => remove(openingKey(o.id))}
                   >
                     Remove

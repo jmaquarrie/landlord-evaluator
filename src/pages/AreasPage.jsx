@@ -151,7 +151,7 @@ export default function AreasPage() {
         </Card>
       )}
 
-      {state.status === 'idle' && <EmptyState title="Pick the councils you invest in" body="Uses every house sale recorded by HM Land Registry. Larger councils take a few seconds." action={<Button variant="primary" onClick={() => search()}>Find areas</Button>} />}
+      {state.status === 'idle' && <EmptyState title="Pick the councils you invest in" body="Uses every house sale recorded by HM Land Registry. Larger councils take a few seconds." action={<Button onClick={() => search()}>Find areas</Button>} />}
       {state.status === 'loading' && <Spinner label={`Loading sales for ${state.districts.join(', ')}`} />}
       {state.status === 'error' && <Notice tone="danger">Couldn't reach Land Registry ({state.message}). Try again in a moment.</Notice>}
       {state.status === 'ready' && state.empty.length > 0 && (
@@ -250,7 +250,7 @@ export default function AreasPage() {
                       onClick={() => setSelected(s.sector)}
                       className={cx('cursor-pointer text-right tabular-nums hover:bg-paper', sel?.sector === s.sector && 'bg-paper')}
                     >
-                      <td className="text-left text-muted/70">{i + 1}</td>
+                      <td className="text-left text-muted">{i + 1}</td>
                       <td className="text-left font-medium text-ink">
                         {s.sector} {buyBox.areas.includes(s.sector) && <Tag tone="accent">Buy box</Tag>}
                       </td>

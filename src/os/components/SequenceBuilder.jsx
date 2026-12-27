@@ -1,3 +1,4 @@
+import { OwnerOnly } from '../session.jsx';
 import {ActivityButton} from '../components/Activity.jsx';
 import { useMemo, useState } from 'react';
 import { Button, Modal, Select, TextInput, Input } from '../../components/ui.jsx';
@@ -104,7 +105,7 @@ export default function SequenceBuilder({record, recordType, recipe, oneShot = f
   }
   return <Modal open title={recipe ? 'Edit recipe' : oneShot ? 'New one-shot' : 'New recipe'} onClose={onClose}
     footer={<><Button onClick={onClose}>Cancel</Button>
-      <Button variant="primary" disabled={busy || !actions.length} onClick={save}>{record ? 'Save and check' : oneShot ? 'Save and choose a record' : 'Save recipe'}</Button></>}>
+      <Button variant="primary" disabled={busy || !actions.length} onClick={save}>{record ? 'Save and check' : oneShot ? 'Save and choose a record' : 'Save'}</Button></>}>
     <Details.Provider value={details}><fieldset disabled={busy} className="min-w-0 space-y-4 text-left">
       <ActivityButton type={recordType || recipe?.attached_record_type} id={record?.id || recipe?.attached_record_id} label="Review calls and activity"/>
       <section className="space-y-2 rounded-lg bg-brand-soft p-3">
@@ -112,7 +113,7 @@ export default function SequenceBuilder({record, recordType, recipe, oneShot = f
           placeholder="Email them to arrange a viewing, wait two days, then call to agree a time."/>
         <div className="flex flex-wrap items-center justify-end gap-2">
           <div className="flex items-center gap-2">
-            <a href="#/settings/ai" className="text-xs font-medium text-brand hover:underline">Choose which AI does this</a>
+            <OwnerOnly><a href="#/settings/ai" className="text-xs font-medium text-brand hover:underline">Choose which AI does this</a></OwnerOnly>
             <Button variant="primary" disabled={!prompt.trim() || busy} onClick={generate}>
               {busy ? 'Building…' : actions.length ? 'Build it again' : 'Build it'}
             </Button>
@@ -179,7 +180,7 @@ export default function SequenceBuilder({record, recordType, recipe, oneShot = f
               <div className="flex flex-wrap gap-1">
                 <Button size="sm" disabled={!i} onClick={() => move(i,-1)}>Move up</Button>
                 <Button size="sm" disabled={i === actions.length-1} onClick={() => move(i,1)}>Move down</Button>
-                <Button size="sm" variant="ghost" className="ml-auto" onClick={() => {
+                <Button size="sm" className="ml-auto" onClick={() => {
                   setActions(actions.filter((_,j) => j!==i)); setExpanded(null);
                 }}>Remove</Button>
               </div>

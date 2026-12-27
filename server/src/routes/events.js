@@ -1,8 +1,10 @@
 // Server-Sent Events stream for real-time UI updates (GET /api/events).
 // Authenticated via app.js onRequest hook (returns 401 when signed out).
 import { subscribeEvents } from '../domain/events.js';
+import { approvalArea, can } from '../domain/areaRules.js';
 import { accessOf } from './records.js';
 
+const EVENT_AREA = { email: 'email', scan: 'scans' };
 const PING_MS = 25000;
 
 export default async function eventRoutes(app) {
@@ -40,6 +42,7 @@ export default async function eventRoutes(app) {
 
     const unsub = subscribeEvents((evt) => {
       if (evt.ownerOnly && !access.isOwner) return;
+      if (access.manager && !can(access, EVENT_AREA[evt.type] || (evt.type === 'approval' ? approvalArea(evt.payload) : 'owner-only'))) return;
       const safeType = String(evt.type || 'update').replace(/[^a-zA-Z0-9_.:-]/g, '');
       write(`event: ${safeType}\ndata: ${JSON.stringify({ ...evt.payload, at: evt.at })}\n\n`);
     });

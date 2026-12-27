@@ -1,3 +1,4 @@
+import { useSession } from '../session.jsx';
 import CallRecording from './CallRecording.jsx';
 import { DecisionClock, DecisionDetails, DecisionRun, DecisionSnooze, decisionDate } from './DecisionDetails.jsx';
 import DecisionModal, { decisionOutcome } from './DecisionModal.jsx';
@@ -8,7 +9,7 @@ import { ActivityButton, ActivityList } from '../components/Activity.jsx';
 import TranscriptBubbles from '../components/TranscriptBubbles.jsx';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Card, Modal, Notice, Segmented, Select, Tag, TextInput, cx, TextButton, Heading, Caret, DataTable, Input, TextBox } from '../../components/ui.jsx';
-import { decisionHref } from '../../lib/decisions.js';
+import { decisionHref, decisionVerb } from '../../lib/decisions.js';
 import { navigate } from '../../router.js';
 import { api, useLoad } from '../api.js';
 import { ErrorNotice, Loading, ActionsMenu } from '../components.jsx';
@@ -92,6 +93,7 @@ export function DirectionIcon({ direction }) {
   return (
     <span
       title={inbound ? 'Inbound call' : 'Outbound call'}
+      role="img"
       aria-label={inbound ? 'Inbound call' : 'Outbound call'}
       className={cx(
         'inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full',
@@ -120,6 +122,7 @@ export function DirectionIcon({ direction }) {
  * Renders null when there are no pending approvals.
  */
 export function PendingApprovalsStrip({ onChanged, cards, recordPath }) {
+  const { isAdmin } = useSession();
   const list = useLoad(() => api.get('/api/approvals', {
     status:'pending', limit:500, record_id:recordPath?.split('/').at(-1), view:recordPath ? undefined : 'today',
   }), 'pending-approvals-strip'+(recordPath || ''));
@@ -226,14 +229,11 @@ export function PendingApprovalsStrip({ onChanged, cards, recordPath }) {
           <Tag tone="warning" className="tabular-nums">{items.length}</Tag>
           {!!sleeping.length && <span className="text-xs text-muted">{sleeping.length} snoozed</span>}
         </div>
-        <div className="flex flex-wrap items-center gap-3 text-xs">
-          <a href="#/settings/recipes" className="text-amber-900/75 hover:text-ink hover:underline">
-            Mirrored to Telegram when configured
-          </a>
+        {isAdmin && <div className="flex flex-wrap items-center gap-3 text-xs">
           <a href="#/settings/ai" className="font-medium text-brand hover:underline">
             Approval history
           </a>
-        </div>
+        </div>}
       </div>
 
       {actionWindow}
@@ -286,7 +286,7 @@ export function PendingApprovalsStrip({ onChanged, cards, recordPath }) {
                 <div className="flex shrink-0 flex-wrap items-center gap-1.5">
                   {!recordPath && <DecisionClock item={a} disabled={!!busyId} onClick={() => { setError(null); setSnooze(a); }} />}
                   <Button size="sm" disabled={!!busyId} onClick={() => reject(a)}>{isBusy ? 'Saving…' : 'Reject'}</Button>
-                  <Button size="sm" variant="primary" disabled={!!busyId} onClick={() => { setError(null); setSaid(null); setActing(a.id); }}>Action</Button>
+                  <Button size="sm" variant="primary" disabled={!!busyId} onClick={() => { setError(null); setSaid(null); setActing(a.id); }}>{decisionVerb(a)}</Button>
                 </div>
               </div>
 
@@ -472,7 +472,7 @@ export function CreateTaskModal({ call = null, email = null, about = null, onClo
         <>
           <Button onClick={onClose} disabled={busy}>Cancel</Button>
           <Button variant="primary" disabled={busy || !projectId || !name.trim()} onClick={submit}>
-            {busy ? 'Creating…' : 'Create task'}
+            {busy ? 'Saving…' : 'Save'}
           </Button>
         </>
       }
@@ -1155,6 +1155,7 @@ export function RunRecipePickerModal({ call = null, email = null, onClose, onSta
 }
 
 export function TranscriptModal({ callId, initialCall = null, onClose, onChanged, onOpenRunModal }) {
+  const { can, isAdmin } = useSession();
   const detail = useLoad(() => api.get(`/api/calls/${callId}`), `call-detail-${callId}`);
   const [busyAction, setBusyAction] = useState(null);
   const [error, setError] = useState(null);
@@ -1229,10 +1230,10 @@ export function TranscriptModal({ callId, initialCall = null, onClose, onChanged
           call ? (
             <div className="flex w-full flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-1.5">
-                <Button size="sm" disabled={!!busyAction} onClick={() => setTaskModalOpen(true)}>
+                {can('work') && <Button size="sm" disabled={!!busyAction} onClick={() => setTaskModalOpen(true)}>
                   Add task
-                </Button><EventLink callId={call.id} />
-                <Button
+                </Button>}<EventLink callId={call.id} />
+                {can('recipes') && <Button
                   size="sm"
                   disabled={!!busyAction}
                   onClick={() => {
@@ -1241,10 +1242,10 @@ export function TranscriptModal({ callId, initialCall = null, onClose, onChanged
                   }}
                 >
                   Run recipe
-                </Button>
-                <Button size="sm" disabled={!!busyAction} onClick={handleCallback}>
+                </Button>}
+                {can('recipes') && <Button size="sm" disabled={!!busyAction} onClick={handleCallback}>
                   {busyAction === 'callback' ? 'Calling…' : 'AI callback'}
-                </Button>
+                </Button>}
                 {callerNumber && (
                   <Button size="sm" href={`tel:${String(callerNumber).replace(/[^\d+]/g, '')}`}>Call from device</Button>
                 )}
@@ -1254,7 +1255,7 @@ export function TranscriptModal({ callId, initialCall = null, onClose, onChanged
                   </Button>
                 )}
               </div>
-              <Button size="sm" variant="primary" disabled={!!busyAction} onClick={() => setAiModalOpen(true)}><SparkleGlyph />AI next step</Button>
+              {can('recipes') && <Button size="sm" variant="primary" disabled={!!busyAction} onClick={() => setAiModalOpen(true)}><SparkleGlyph />AI next step</Button>}
               </div>
           ) : (
             <Button size="sm" onClick={onClose}>Close</Button>
@@ -1423,14 +1424,14 @@ export function TranscriptModal({ callId, initialCall = null, onClose, onChanged
                 />
               </div>
 
-              <details className="panel-inset p-3">
+              {isAdmin && <details className="panel-inset p-3">
                 <summary className="text-xs">
                   Notes & activity
                 </summary>
                 <div className="mt-3">
                   <ActivityList type="call" id={call.id} />
                 </div>
-              </details>
+              </details>}
             </>
           )}
         </div>
@@ -1767,7 +1768,7 @@ export function CallsInboxPanel({ emails = null, onEmailsChanged = null, onOpenR
                         <Button size="sm" disabled={!!busyKey} onClick={() => setRunTarget({ kind: 'email', item: e })}>
                           Run recipe
                         </Button>
-                        <Button size="sm" variant="ghost" disabled={!!busyKey} onClick={() => markEmailDone(e)}>
+                        <Button size="sm" disabled={!!busyKey} onClick={() => markEmailDone(e)}>
                           {busyKey === `done:${e.id}` ? 'Saving…' : 'Mark done'}
                         </Button>
                       </div>
@@ -1893,7 +1894,7 @@ export function CallsInboxPanel({ emails = null, onEmailsChanged = null, onOpenR
                         {busyKey === `callback:${c.id}` ? 'Calling…' : 'Call back'}
                       </Button>
                       {!isArchivedView && c.inbox_state !== 'archived' && (
-                        <Button size="sm" variant="ghost" disabled={!!busyKey} onClick={() => archiveCall(c)}>
+                        <Button size="sm" disabled={!!busyKey} onClick={() => archiveCall(c)}>
                           {busyKey === `archive:${c.id}` ? 'Archiving…' : 'Archive'}
                         </Button>
                       )}

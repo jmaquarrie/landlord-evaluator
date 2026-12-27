@@ -1,7 +1,7 @@
 // Contact page: every contact field in one place, HubSpot-style. Starring a custom field shows it on
 // every contact's left panel, for every user (the star lives on the field definition).
 import { useState } from 'react';
-import { Button, Modal, cx, TextButton, Input, Glyph, StarButton } from '../../components/ui.jsx';
+import { Button, Modal, TextButton, Input, Glyph, StarButton } from '../../components/ui.jsx';
 import { api } from '../api.js';
 import { useSession } from '../session.jsx';
 import { CustomFieldInputs, ErrorNotice, Loading, useFieldDefs } from '../components.jsx';

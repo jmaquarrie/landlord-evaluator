@@ -1,6 +1,6 @@
 // Today's cards, two to a row, moved by dragging (F-397). While you drag, the card follows the
 // pointer, a dashed outline shows where it will land and the others move out of its way.
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { CardCorner, IconButton, cx } from '../../components/ui.jsx';
 import { moveCard } from '../../lib/todayCards.js';
 import { afterHold } from '../../lib/holdToDrag.js';
@@ -10,12 +10,13 @@ import ReportEdit from './ReportEdit.jsx';
 const START = 4; // pixels before a press counts as a drag
 const EDGE = 70; // scroll when the pointer is this close to the top or bottom of the window
 const SLIDE = 180; // milliseconds a card takes to move aside
+const together = (a, b) => Boolean(b) && (a.after === b.id || b.after === a.id); // in either order
 
 /**
- * @param {{ cards: Array<{id: string, title: string, wide?: boolean, added?: boolean, closed?: boolean, fixed?: boolean}>, order: string[], onOrder: Function, onHide: Function, onRemove: Function, children: (card: object) => any }} props
- * `order` is every card's id, hidden ones too, so they keep their place.
+ * @param {{ cards: Array<{id: string, title: string, wide?: boolean, added?: boolean, closed?: boolean, fixed?: boolean}>, order: string[], onOrder: Function, onHide: Function, onRemove: Function, tools?: object, children: (card: object) => any }} props
+ * `order` is every card's id, hidden ones too, so they keep their place. `tools` are a card's own controls, by its id.
  */
-export default function TodayGrid({ cards, order, onOrder, onHide, onRemove, children }) {
+export default function TodayGrid({ cards, order, onOrder, onHide, onRemove, tools = {}, children }) {
   const boxes = useRef(new Map());
   const places = useRef(new Map());
   const cleanup = useRef(null);
@@ -126,11 +127,14 @@ export default function TodayGrid({ cards, order, onOrder, onHide, onRemove, chi
 
   return (
     <div className="flex flex-wrap gap-3 sm:gap-4">
-      {shown.map((card) => {
+      {shown.map((card, i) => {
         const held = drag?.id === card.id;
+        const starts = together(card, shown[i + 1]);
+        const paired = starts || together(card, shown[i - 1]);
         // In the card's own top bar: the pencil on a report, the cross, then the handle to move it (F-413).
         const controls = (
           <>
+            {tools[card.id]}
             {card.added && <ReportEdit id={card.id} title={card.title} />}
             <IconButton icon="close" label={`${card.added ? 'Remove' : 'Hide'} ${card.title}`} onClick={() => (card.added ? onRemove(card.id) : onHide(card.id))} />
             <IconButton icon="grip" label={`Move ${card.title}. Drag it, or use the arrow keys`} className="cursor-grab touch-none"
@@ -138,9 +142,12 @@ export default function TodayGrid({ cards, order, onOrder, onHide, onRemove, chi
           </>
         );
         return (
-          <div key={card.id} data-card={card.id} ref={(el) => { if (el) boxes.current.set(card.id, el); else boxes.current.delete(card.id); }}
+          <Fragment key={card.id}>
+          {/* Two that belong together start a row, so they always sit side by side. */}
+          {starts && <div aria-hidden="true" className="hidden basis-full lg:block" />}
+          <div data-card={card.id} ref={(el) => { if (el) boxes.current.set(card.id, el); else boxes.current.delete(card.id); }}
             style={held ? { height: drag.height } : undefined}
-            className={cx('group/card relative min-w-0 grow basis-full has-[>[data-body]:empty]:hidden', !card.wide && 'lg:basis-[calc(50%-0.5rem)]', card.closed && 'self-start',
+            className={cx('group/card relative min-w-0 grow basis-full has-[>[data-body]:empty]:hidden', !card.wide && 'lg:basis-[calc(50%-0.5rem)]', card.closed && 'self-start', paired && 'lg:-mt-4', // the row break above has a gap of its own
               held && 'rounded-xl border-2 border-dashed border-brand bg-brand-soft/40')}>
             <div data-body style={held ? { position: 'fixed', left: drag.x, top: drag.y, width: drag.width, height: drag.height } : undefined}
               className={cx('h-full [&>*]:h-full', held && 'pointer-events-none z-50 overflow-hidden rounded-xl opacity-90 shadow-float')}>
@@ -148,6 +155,7 @@ export default function TodayGrid({ cards, order, onOrder, onHide, onRemove, chi
             </div>
             {!held && card.id === 'figures' && <EdgeControls className={drag ? 'invisible' : undefined}>{controls}</EdgeControls>}
           </div>
+          </Fragment>
         );
       })}
       <p role="status" className="sr-only">{said}</p>

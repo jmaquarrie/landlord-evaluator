@@ -34,3 +34,6 @@ export function uid() {
 export function titleCase(text) {
   return (text || '').toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
 }
+
+/** A value kept as a key, such as for_sale, as a person would write it: For sale. */
+export const stored = (v) => (v ? String(v).replaceAll('_', ' ').replace(/^./, (c) => c.toUpperCase()) : '—');

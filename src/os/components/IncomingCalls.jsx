@@ -76,7 +76,7 @@ export default function IncomingCalls({ busy, onAnswer }) {
   const [caller, setCaller] = useState(null);
   const [record, setRecord] = useState(false);
   const now = useRef(null); // the caller on screen, for the phone line's own callbacks
-  const allowed = session.status === 'ready' && session.isOwner;
+  const allowed = session.status === 'ready' && session.isAdmin;
 
   useEffect(() => {
     if (!allowed || cannotCall()) { setOn(false); return undefined; }

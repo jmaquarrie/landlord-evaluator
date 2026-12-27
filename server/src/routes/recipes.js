@@ -280,7 +280,10 @@ export default async function recipeRoutes(
     }
     if (token) {
       const user = await userFromToken(db, token);
-      if (user) return accessFor(db, user);
+      if (user) {
+        const access = await accessFor(db, user);
+        return access.manager ? { ...access, isOwner: false } : access;
+      }
     }
     if (!apiToken && !(await usersExist(db))) {
       return { actor: xActor || 'owner', isOwner: true, read: new Set(), write: new Set() };

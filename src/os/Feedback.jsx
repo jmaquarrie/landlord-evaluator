@@ -110,8 +110,8 @@ export function FeedbackItem({ item, onSaved, onDeleted, showPage = false }) {
         <div className="ml-auto flex items-center gap-1">
           {confirm
             ? <Button size="sm" variant="danger" onClick={remove} disabled={busy}>Confirm delete</Button>
-            : <Button size="sm" variant="ghost" onClick={() => setConfirm(true)} disabled={busy}>Delete</Button>}
-          <Button size="sm" variant="ghost" onClick={() => { setOpen(false); setConfirm(false); setBody(item.body); setStatus(item.status); }}>Cancel</Button>
+            : <Button size="sm" onClick={() => setConfirm(true)} disabled={busy}>Delete</Button>}
+          <Button size="sm" onClick={() => { setOpen(false); setConfirm(false); setBody(item.body); setStatus(item.status); }}>Cancel</Button>
           <Button size="sm" variant="primary" onClick={save} disabled={busy || !body.trim()}>Save</Button>
         </div>
       </div>
@@ -130,7 +130,7 @@ export default function FeedbackTab({ route }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const input = useRef(null);
-  const ready = session.status === 'ready' && session.isOwner;
+  const ready = session.status === 'ready' && session.isAdmin;
 
   useEffect(() => {
     if (!ready) return;

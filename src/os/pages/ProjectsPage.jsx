@@ -104,7 +104,7 @@ export function ProjectsCalendar({ cards, onTask }) {
           <IconButton icon="left" label="Previous month" onClick={() => shiftMonth(-1)} />
           <Heading as="h2" className="min-w-[136px] text-center">{monthLabel}</Heading>
           <IconButton icon="right" label="Next month" onClick={() => shiftMonth(1)} />
-          <Button size="sm" variant="ghost" onClick={() => setCalMonth({ year: now.getFullYear(), month: now.getMonth() })}>Today</Button>
+          <Button size="sm" onClick={() => setCalMonth({ year: now.getFullYear(), month: now.getMonth() })}>Today</Button>
         </div>
 
         <div className="flex flex-wrap items-center gap-3 text-xs">
@@ -151,7 +151,7 @@ export function ProjectsCalendar({ cards, onTask }) {
                     key={cell.iso}
                     className={cx(
                       'min-h-[76px] border-b border-r border-line p-1 align-top sm:min-h-[88px] [&:nth-child(7n)]:border-r-0',
-                      !cell.inMonth && 'bg-paper/45 text-muted/70',
+                      !cell.inMonth && 'bg-paper/45 text-muted',
                       isToday && 'bg-brand-soft/25',
                     )}
                   >
@@ -236,7 +236,7 @@ export function NewProjectModal({ entities, defaultEntity, onClose, onSaved, def
     }
   };
   return (
-    <Modal open title={deal ? 'Start purchase' : 'New project'} onClose={busy ? () => {} : onClose} footer={<><Button onClick={onClose} disabled={busy}>Cancel</Button><Button variant="primary" onClick={save} disabled={busy || !form.name.trim() || (!!defaults.investment && !tplId) || !form.start_on || !form.entity_id || (!!form.property_id && !linked)}>{busy ? 'Creating…' : 'Create project'}</Button></>}>
+    <Modal open title={deal ? 'Start purchase' : 'New project'} onClose={busy ? () => {} : onClose} footer={<><Button onClick={onClose} disabled={busy}>Cancel</Button><Button variant="primary" onClick={save} disabled={busy || !form.name.trim() || (!!defaults.investment && !tplId) || !form.start_on || !form.entity_id || (!!form.property_id && !linked)}>{busy ? 'Saving…' : deal ? 'Start purchase' : 'Save'}</Button></>}>
       <div className="space-y-3">
         <ErrorNotice error={error || templates.error || props.error} />
         {deal && <div className="rounded-md bg-paper p-3 text-sm">

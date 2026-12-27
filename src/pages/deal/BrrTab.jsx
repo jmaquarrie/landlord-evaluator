@@ -288,7 +288,7 @@ export default function BrrTab({ deal, a, update, buyBox }) {
               <div>
                 Max offer for ≤ {gbpK(buyBox.maxLeftIn)} left in: <strong className="tabular-nums">{effMaxOffer ? gbp(effMaxOffer) : 'not achievable at these numbers'}</strong>
                 {effMaxOffer > 0 && deal.purchasePrice !== effMaxOffer && (
-                  <Button size="sm" variant="ghost" className="ml-2" onClick={() => update({ purchasePrice: effMaxOffer })}>
+                  <Button size="sm" className="ml-2" onClick={() => update({ purchasePrice: effMaxOffer })}>
                     Use as purchase price
                   </Button>
                 )}
@@ -386,7 +386,7 @@ export default function BrrTab({ deal, a, update, buyBox }) {
                     <th className="text-right">ROI %</th>
                     <th className="text-right" title="10-year annualised IRR on equity left in, including net sale proceeds at year 10">10y IRR</th>
                     <th className="text-right">Yield %</th>
-                    <th className="text-right" />
+                    <th className="text-right"><span className="sr-only">Amount</span></th>
                   </tr>
                 </thead>
                 <tbody>
@@ -425,7 +425,7 @@ export default function BrrTab({ deal, a, update, buyBox }) {
                       <td className="text-right tabular-nums">{pct(r.grossYield, 1)}</td>
                       <td className="text-right">
                         {!r.isCurrent && (
-                          <Button size="sm" variant="ghost" onClick={() => update({ purchasePrice: r.offerPrice })}>
+                          <Button size="sm" onClick={() => update({ purchasePrice: r.offerPrice })}>
                             Use
                           </Button>
                         )}

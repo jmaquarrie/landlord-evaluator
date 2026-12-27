@@ -26,7 +26,7 @@ export default function TableEditor({ table = null, onSaved, onClose }) {
   return (
     <Modal open title={table ? 'Edit table' : 'New table'} onClose={onClose} footer={<>
       <Button disabled={busy} onClick={onClose}>Cancel</Button>
-      <Button variant="primary" disabled={busy || !name.trim()} onClick={save}>{busy ? 'Saving…' : table ? 'Save' : 'Create table'}</Button>
+      <Button variant="primary" disabled={busy || !name.trim()} onClick={save}>{busy ? 'Saving…' : 'Save'}</Button>
     </>}>
       <div className="space-y-3 sm:space-y-4">
         <TextInput label="Name" placeholder="Roof quotes" value={name} onChange={setName} />

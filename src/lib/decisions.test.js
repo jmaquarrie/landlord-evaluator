@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { decisionPresets, decisionTime, decisionReason, decisionHref } from './decisions.js';
+import { decisionPresets, decisionTime, decisionReason, decisionHref, decisionVerb } from './decisions.js';
 
 const presets = (iso) =>
   decisionPresets(Date.parse(iso)).map((p) => p.time && new Date(p.time).toISOString().slice(0, 16));
@@ -39,5 +39,14 @@ describe('opening the record behind a decision (F-282)', () => {
     expect(decisionHref({ payload: { action: 'record_change', references: { property_id: { id: 'p1' } } } })).toBe('#/property/p1');
     expect(decisionHref({ record_type: 'mystery', record_id: 'x', entity_id: 'en' })).toBe('#/entity/en');
     expect(decisionHref({ payload: {} })).toBeNull();
+  });
+});
+
+describe('decisionVerb', () => {
+  it('names what the button leads to', () => {
+    expect(decisionVerb({ kind: 'other', payload: { action: 'file_document' } })).toBe('File it');
+    expect(decisionVerb({ kind: 'email', payload: { to: 'a@example.com' } })).toBe('Check email');
+    expect(decisionVerb({ kind: 'recipe', payload: { mustChoose: true } })).toBe('Answer');
+    expect(decisionVerb({ kind: 'other' })).toBe('Review');
   });
 });

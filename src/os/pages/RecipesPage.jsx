@@ -27,7 +27,7 @@ import { canonicalType, ruleAction, ruleWords, summariseStep } from '../../lib/r
 import { chooseOneShot } from '../components/OneShotChooser.jsx';
 import { SafetySummary, ScoreRing } from '../components/RecipeGuards.jsx';
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Card, EmptyState, Info, Modal, Notice, Segmented, Select, Tag, TextArea, TextInput, Toggle, cx, Chip, IconButton, TextButton, BackLink, Heading, tabClass, Input, Glyph, Caret } from '../../components/ui.jsx';
+import { Button, Card, EmptyState, Modal, Notice, Segmented, Select, Tag, TextArea, TextInput, Toggle, cx, Chip, IconButton, TextButton, BackLink, Heading, Input, Glyph } from '../../components/ui.jsx';
 import { navigate } from '../../router.js';
 import { api, useLoad } from '../api.js';
 import { confirmDialog, promptDialog } from '../ConfirmDialog.jsx';
@@ -169,7 +169,7 @@ const UNNAMED = ['', 'one shot', 'untitled recipe'];
 const isUnnamed = (name) => UNNAMED.includes(String(name || '').trim().toLowerCase());
 
 /** Asks for a name. The suggestion is what the first step does, so just pressing Save is still useful. */
-function askName(recipe, title = recipe.is_one_shot ? 'Name this one shot' : 'Name this recipe') {
+function askName(recipe, title = recipe.is_one_shot ? 'Name this one-shot' : 'Name this recipe') {
   const first = recipe.steps?.[0];
   return promptDialog({ title, label: 'Name', value: isUnnamed(recipe.name) ? (first?.name || first?.label || '') : recipe.name,
     validate: (v) => (isUnnamed(v) ? 'Enter a name you will recognise later.' : undefined) });
@@ -569,7 +569,7 @@ export function StartRunModal({ recipeId: initialRecipeId, initialInputs = {}, r
                 }}
                 className="flex-1"
               />
-              <Button size="sm" variant="ghost" onClick={() => setVal(slots.filter((_, j) => j !== idx))}>Remove</Button>
+              <Button size="sm" onClick={() => setVal(slots.filter((_, j) => j !== idx))}>Remove</Button>
             </div>
           ))}
         </div>
@@ -1390,7 +1390,7 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           <a href={recipe.is_one_shot ? '#/recipes/one-shots' : '#/recipes'} className="text-xs font-medium text-muted hover:text-brand">{recipe.is_one_shot ? 'One-shots' : 'Recipes'}</a>
           <span className="text-xs text-muted">/</span>
-          <Input size="sm" aria-label="Name" placeholder={recipe.is_one_shot ? 'Name this one shot' : 'Name this recipe'} maxLength={160}
+          <Input size="sm" aria-label="Name" placeholder={recipe.is_one_shot ? 'Name this one-shot' : 'Name this recipe'} maxLength={160}
             value={isUnnamed(recipe.name) ? '' : recipe.name} onChange={(e) => updateRecipe({ name: e.target.value })} className="w-56 max-w-full font-semibold sm:w-72" />
           <span className="text-xs text-muted">v{recipe.version || 1}</span>
           <span className={cx(
@@ -1490,7 +1490,7 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
         </Suspense>
       ) : (
       <>
-      {recipe.is_one_shot && <Card title="One shot" info="Pick one record. Test it as often as you like, then run it. Afterwards you can add steps at the bottom and press Continue, or run it all again.">
+      {recipe.is_one_shot && <Card title="One-shot" info="Pick one record. Test it as often as you like, then run it. Afterwards you can add steps at the bottom and press Continue, or run it all again.">
         <RecordAttachmentField label="What is it for?" recordType={recipe.attached_record_type} recordId={recipe.attached_record_id}
           onChange={({recordType,recordId})=>updateRecipe({attached_record_type:recordType,attached_record_id:recordId})}/>
       </Card>}
@@ -1599,12 +1599,7 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
                               key={ri}
                               className="panel inline-flex max-w-full items-center gap-1.5 px-2.5 py-1.5 text-left text-2xs aria-pressed:ring-2 aria-pressed:ring-brand"
                             >
-                              <span className={cx(
-                                'rounded-md px-1.5 py-0.5 text-2xs font-semibold text-white',
-                                rt.tone === 'good' ? 'bg-emerald-600' : 'bg-amber-500',
-                              )}>
-                                {rt.badge}
-                              </span>
+                              <Tag tone={rt.tone === 'good' ? 'success' : 'warning'}>{rt.badge}</Tag>
                               <span className="font-medium text-ink">{rt.text}</span>
                             </button>
                           ))}
@@ -2178,7 +2173,7 @@ function RunTimelineView({ runId }) {
                   {sr.resolved_config && (
                     <details className="text-xs">
                       <summary>Resolved config</summary>
-                      <pre className="mt-1 max-h-40 overflow-auto rounded-lg bg-paper p-2 font-mono text-2xs">{JSON.stringify(sr.resolved_config, null, 2)}</pre>
+                      <pre tabIndex={0} className="mt-1 max-h-40 overflow-auto rounded-lg bg-paper p-2 font-mono text-2xs">{JSON.stringify(sr.resolved_config, null, 2)}</pre>
                     </details>
                   )}
 
@@ -2195,7 +2190,7 @@ function RunTimelineView({ runId }) {
                   {sr.output && (
                     <details className="text-xs">
                       <summary>Raw output (JSON)</summary>
-                      <pre className="mt-1 max-h-48 overflow-auto rounded-lg bg-paper p-2 font-mono text-2xs">{JSON.stringify(sr.output, null, 2)}</pre>
+                      <pre tabIndex={0} className="mt-1 max-h-48 overflow-auto rounded-lg bg-paper p-2 font-mono text-2xs">{JSON.stringify(sr.output, null, 2)}</pre>
                     </details>
                   )}
 
@@ -2260,7 +2255,7 @@ function RunTimelineView({ runId }) {
                             <Button size="sm" onClick={() => setExpandedCalls((e) => ({ ...e, [c.id]: !e[c.id] }))}>
                               {isOpen ? 'Hide transcript' : 'Transcript & fields'}
                             </Button>
-                            <Button size="sm" variant="ghost" onClick={() => inspectCall(c.id)}>Full call record</Button>
+                            <Button size="sm" onClick={() => inspectCall(c.id)}>Full call record</Button>
                           </div>
                         </div>
                         {c.summary && <p className="text-ink"><LinkedText>{c.summary}</LinkedText></p>}
@@ -2269,7 +2264,7 @@ function RunTimelineView({ runId }) {
                             {c.extracted && (
                               <div>
                                 <div className="font-semibold text-muted">Extracted fields</div>
-                                <pre className="mt-1 overflow-auto rounded-lg bg-surface p-2 font-mono text-2xs">{JSON.stringify(c.extracted, null, 2)}</pre>
+                                <pre tabIndex={0} className="mt-1 overflow-auto rounded-lg bg-surface p-2 font-mono text-2xs">{JSON.stringify(c.extracted, null, 2)}</pre>
                               </div>
                             )}
                             <div>
@@ -2357,7 +2352,7 @@ function RunTimelineView({ runId }) {
       {deciding && <DecisionModal id={deciding} onClose={() => setDeciding(null)} onDone={() => load.reload()} />}
       {callDetail && (
         <Modal open wide title="Call record" onClose={() => setCallDetail(null)} footer={<Button onClick={() => setCallDetail(null)}>Close</Button>}>
-          <pre className="max-h-96 overflow-auto rounded-lg bg-paper p-3 font-mono text-xs">{JSON.stringify(callDetail, null, 2)}</pre>
+          <pre tabIndex={0} className="max-h-96 overflow-auto rounded-lg bg-paper p-3 font-mono text-xs">{JSON.stringify(callDetail, null, 2)}</pre>
         </Modal>
       )}
     </div>
@@ -2403,7 +2398,7 @@ function RunsListView() {
             key={s}
             onClick={() => setStatusFilter(s)}
           >
-            {s.replace(/_/g, ' ')}
+            {s === 'awaiting_approval' ? 'Needs approval' : s[0].toUpperCase() + s.slice(1)}
           </Chip>
         ))}
       </div>
@@ -2516,7 +2511,7 @@ function OneShotsView({ onOpenRun }) {
   };
   const deleteOneShot = async (r) => {
     if (!(await confirmDialog({
-      title: 'Delete one shot',
+      title: 'Delete one-shot',
       message: `Remove "${r.name}"?`,
       confirmLabel: 'Delete',
       cancelLabel: 'Cancel',
@@ -2532,14 +2527,10 @@ function OneShotsView({ onOpenRun }) {
 
   return (
     <div className="space-y-3 sm:space-y-4">
-      <Card title="One shots" info="Build a recipe for one record and run it once.">
-        <Button variant="primary" onClick={()=>chooseOneShot()}>New one-shot</Button>
-        <ErrorNotice error={error}/>
-      </Card>
-
+      <ErrorNotice error={error}/>
       <Card
         title="Recent one-shots"
-        info="Each one is hidden 90 days after you make it. Turn on Show archived to see them."
+        info="A recipe for one record, run once. Each one is hidden 90 days after you make it: turn on Show archived to see them."
         actions={
           <Toggle label="Show archived (>90 days)" checked={includeHidden} onChange={setIncludeHidden} />
         }
@@ -2549,8 +2540,8 @@ function OneShotsView({ onOpenRun }) {
           <Loading />
         ) : oneShots.length === 0 ? (
           <EmptyState
-            title="No active one shots"
-            body="Press New one shot. It stays here for 90 days after you make it."
+            title="No active one-shots"
+            body="Press New one-shot. It stays here for 90 days after you make it."
           />
         ) : (
           <div className="divide-y divide-line">
@@ -2790,21 +2781,21 @@ export default function RecipesPage({ id, tab, initialTab, runId }) {
   };
 
   const killEnabled = Boolean(killSwitchLoad.data?.enabled);
+  const onList = !resolvedRunId && !isEditor && !isOneShotsTab && !isRunsTab;
 
   return (
     <RequireServer title="Recipes">
       <div className="space-y-3 sm:space-y-4">
         <PageHeader
           title="Recipes"
-          actions={
-            <div className="flex flex-wrap items-center gap-1.5">
-              {!killEnabled && !isEditor && !resolvedRunId && <Tag tone="success">Safety rules on</Tag>}
-              <Button size="sm" variant={killEnabled ? 'danger' : 'secondary'} disabled={busy || !killSwitchLoad.data} onClick={toggleKillSwitch}>
-                <span className={cx('h-2 w-2 rounded-full', !killSwitchLoad.data ? 'bg-muted' : killEnabled ? 'bg-rose-600' : 'bg-emerald-600')} />
-                {killSwitchLoad.error ? 'Status unavailable' : !killSwitchLoad.data ? 'Checking status…' : killEnabled ? 'Resume automations' : 'Pause all automations'}
-              </Button>
-            </div>
-          }
+          actions={killSwitchLoad.data && !isEditor && !resolvedRunId && <Tag tone={killEnabled ? 'danger' : 'success'}>{killEnabled ? 'Paused' : 'Running'}</Tag>}
+          menu={[
+            onList && { label: 'Visual builder', icon: 'edit', onClick: () => { setUnsavedDraft(blankRecipe()); navigate('/recipes/new'); } },
+            onList && { label: 'Draft with AI', icon: 'ai', disabled: busy, onClick: () => navigate('/recipes/new?draft=ai') },
+            onList && 'divider',
+            { label: killEnabled ? 'Resume automations' : 'Pause all automations', icon: killEnabled ? 'play' : 'ban', disabled: busy || !killSwitchLoad.data, onClick: toggleKillSwitch },
+          ]}
+          main={onList ? { label: 'New recipe', onClick: () => setQuickRecipe({}) } : isOneShotsTab && !isEditor && !resolvedRunId && { label: 'New one-shot', onClick: () => chooseOneShot() }}
         />
 
         {killEnabled && (
@@ -2842,22 +2833,14 @@ export default function RecipesPage({ id, tab, initialTab, runId }) {
           <RunsListView />
         ) : (
           <div className="space-y-3 sm:space-y-4">
-            <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-              <Input
-                type="search"
-                aria-label="Search recipes"
-                placeholder="Search recipes by name or description…"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                className="w-full sm:max-w-xs"
-              />
-
-              <div className="flex flex-wrap items-center gap-2">
-                <Button size="sm" onClick={() => { setUnsavedDraft(blankRecipe()); navigate('/recipes/new'); }}>Visual builder</Button>
-                <Button size="sm" disabled={busy} onClick={() => navigate("/recipes/new?draft=ai")}>Draft with AI</Button>
-                <Button size="sm" variant="primary" onClick={() => setQuickRecipe({})}>New recipe</Button>
-              </div>
-            </div>
+            <Input
+              type="search"
+              aria-label="Search recipes"
+              placeholder="Search recipes by name or description…"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="w-full sm:max-w-xs"
+            />
 
             <ErrorNotice error={recipesLoad.error} onRetry={recipesLoad.reload} />
 
@@ -2883,7 +2866,7 @@ export default function RecipesPage({ id, tab, initialTab, runId }) {
                   {myRecipes.length === 0 ? (
                     <Card>
                       <p className="text-xs text-muted">
-                        No custom recipes yet. Click <strong>+ New recipe</strong>, open the <strong>Visual builder</strong>, or choose an example from the Recipe Marketplace.
+                        No recipes of your own yet. Press New recipe, or choose an example from the Recipe Marketplace.
                       </p>
                     </Card>
                   ) : (

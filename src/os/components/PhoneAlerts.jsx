@@ -144,7 +144,7 @@ export default function PhoneAlerts() {
               ))}
             </ul>
           )}
-          {session.isOwner && <Times key={[push.data.briefAt, push.data.quietFrom, push.data.quietTo].join()} value={{ briefAt: push.data.briefAt, quietFrom: push.data.quietFrom, quietTo: push.data.quietTo }} onSaved={push.reload} />}
+          {session.isAdmin && <Times key={[push.data.briefAt, push.data.quietFrom, push.data.quietTo].join()} value={{ briefAt: push.data.briefAt, quietFrom: push.data.quietFrom, quietTo: push.data.quietTo }} onSaved={push.reload} />}
           {lessons.data?.length > 0 && (
             <div className="space-y-1 border-t border-line pt-3">
               <Heading size="label">Ranked lower in your brief</Heading>

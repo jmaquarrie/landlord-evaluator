@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { Button, Card, DataTable, Notice, TextInput } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
-import { ErrorNotice, Loading, TableHeader } from '../components.jsx';
+import { ErrorNotice, Loading } from '../components.jsx';
 
 const FOUND = {
   ok: ['success', (r) => `${r.address} opens NectarOS with nothing in the way.`],
@@ -80,8 +80,7 @@ export default function DomainSettings() {
           </div>
         </form>
       </Card>
-      <Card padded={false}>
-        <TableHeader title="Addresses in use" info="FreeAgent, Google, Twilio and Telegram keep their own copy, so change it there too when the domain changes." />
+      <Card padded={false} title="Addresses in use" subtitle="What to give each service" info="FreeAgent, Google, Twilio and Telegram keep their own copy, so change it there too when the domain changes.">
         <DataTable>
           <tbody>
             {uses.map(([label, value]) => <tr key={label}><td>{label}</td><td className="break-all font-mono text-xs">{value}</td></tr>)}

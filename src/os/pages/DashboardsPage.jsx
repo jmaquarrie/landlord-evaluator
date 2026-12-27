@@ -150,7 +150,7 @@ export function SalesPipelineCard({ compact = false, dealStageMeta: propMeta = n
 }
 
 const DATE_OVERRIDE_OPTIONS = [
-  { value: '', label: 'Range: Report default' },
+  { value: '', label: 'Own dates' },
   { value: 'last_7_days', label: 'Last 7 days' },
   { value: 'last_30_days', label: 'Last 30 days' },
   { value: 'last_90_days', label: 'Last 90 days' },
@@ -172,7 +172,7 @@ export default function DashboardsPage({ id = null }) {
 
 function DashboardsRouter({ id }) {
   const session = useSession();
-  const dashListLoad = useLoad(() => api.get('/api/report-builder/dashboards').catch(() => []), 'custom-dashboards-list');
+  const dashListLoad = useLoad(() => api.get('/api/report-builder/dashboards'), 'custom-dashboards-list');
   const [createOpen, setCreateOpen] = useState(false);
 
   const customDashboards = dashListLoad.data || [];
@@ -192,6 +192,7 @@ function DashboardsRouter({ id }) {
 
   const missingCustom = activeMode === 'custom'
     && !dashListLoad.loading
+    && !dashListLoad.error
     && !customDashboards.some((d) => d.id === activeCustomId);
 
   const handleCreated = (created) => {
@@ -209,6 +210,7 @@ function DashboardsRouter({ id }) {
         onNewDashboard={() => setCreateOpen(true)}
       />
 
+      <ErrorNotice error={dashListLoad.error} onRetry={dashListLoad.reload} />
       {activeMode === 'finance' && <FinanceDashboardView />}
       {activeMode === 'sales' && <SalesDashboardView />}
       {activeMode === 'custom' && missingCustom && (
@@ -255,7 +257,7 @@ function DashboardSwitcherBar({ customDashboards, activeMode, activeCustomId, is
       <div className="min-w-0 flex-1">
         <Tabs tabs={tabs} label="Dashboards" active={activeMode === 'custom' ? activeCustomId : activeMode} onChange={(id) => navigate(`/dashboards/${encodeURIComponent(id)}`)} />
       </div>
-      {isOwner && <Button size="sm" variant={activeMode === 'custom' ? 'secondary' : 'primary'} onClick={onNewDashboard}>New dashboard</Button>}
+      {isOwner && <IconButton boxed icon="add" label="New dashboard" onClick={onNewDashboard} />}
     </div>
   );
 }
@@ -266,13 +268,9 @@ function SalesDashboardView() {
   const meta = allSettings.data?.deal_stage_meta || {};
   return (
     <div className="space-y-3 sm:space-y-4">
-      <PageHeader
-        eyebrow="Built-in Dashboard"
-        title="Sales dashboard"
-        actions={<Button onClick={() => navigate('/deals')}>Open pipeline</Button>}
-      />
-      <OnToday editable id="dashboard:deals"><MonthlySales meta={meta} /></OnToday>
+      <PageHeader title="Sales dashboard" />
       <OnToday editable id="dashboard:pipeline"><SalesPipelineCard dealStageMeta={meta} /></OnToday>
+      <OnToday editable id="dashboard:deals"><MonthlySales meta={meta} /></OnToday>
     </div>
   );
 }
@@ -286,8 +284,8 @@ function FinanceDashboardView() {
   const allSettings = useLoad(() => api.get('/api/config/settings').catch(() => ({})), 'dash-cfg');
   const dashCfg = allSettings.data?.dashboards || {};
   const books = useBooks(filter, period);
-  const worth = useLoad(() => api.get('/api/reports/net-worth', filter).catch(() => null), `worth-${key}`);
-  const flow = useLoad(() => api.get('/api/reports/cashflow', { ...filter, months: 12 }).catch(() => []), `flow-${key}`);
+  const worth = useLoad(() => api.get('/api/reports/net-worth', filter), `worth-${key}`);
+  const flow = useLoad(() => api.get('/api/reports/cashflow', { ...filter, months: 12 }), `flow-${key}`);
   const on = (id) => (dashCfg.widgets || WIDGETS.map((w) => w.id)).includes(id);
   const toggle = async (id) => {
     const cur = dashCfg.widgets || WIDGETS.map((w) => w.id);
@@ -304,11 +302,8 @@ function FinanceDashboardView() {
   return (
     <>
       <PageHeader
-        eyebrow="Built-in Dashboard"
         title="Finance dashboard"
-        actions={<>
-          {session.isOwner && <Button onClick={() => setCustomising((c) => !c)} aria-expanded={customising}>{customising ? 'Done' : 'Customise'}</Button>}
-        </>}
+        menu={[session.isOwner && { label: customising ? 'Done' : 'Customise', onClick: () => setCustomising((c) => !c) }]}
       />
       {customising && (
         <Card title="Customise" className="mb-3">
@@ -334,19 +329,19 @@ function FinanceDashboardView() {
               </a>
               <KpiTile label="Profit" value={gbp(b.totals.net)} tone={b.totals.net < 0 ? 'danger' : 'neutral'} hint={b.totals.income ? `${Math.round((b.totals.net / b.totals.income) * 100)}% margin` : 'Before tax'} />
               <KpiTile label="Cash in bank" value={b.bank.length ? gbp(cash) : '—'} hint="FreeAgent balances" />
-              <KpiTile label="Portfolio value" value={h ? gbp(h.value) : '—'} hint={h?.ltv != null ? `LTV ${h.ltv}%` : 'Add valuations'} />
-              <KpiTile label="Equity" value={h ? gbp(h.equity) : '—'} hint={h ? `Debt ${gbp(h.debt)}` : ''} />
+              <KpiTile label="Portfolio value" value={h ? gbp(h.value) : '—'} hint={worth.error ? 'Couldn’t load' : worth.loading ? '' : h?.ltv != null ? `LTV ${h.ltv}%` : 'Add valuations'} />
+              <KpiTile label="Equity" value={h ? gbp(h.equity) : '—'} hint={worth.error ? 'Couldn’t load' : h ? `Debt ${gbp(h.debt)}` : ''} />
             </div>
           )}
           {on('unexplained') && b.unexplained.count > 0 && (
-            <Notice tone="warning">{b.unexplained.count} bank line{b.unexplained.count === 1 ? '' : 's'} ({gbp(b.unexplained.total, 2)}) still to explain in FreeAgent. They join these figures once explained and fetched.</Notice>
+            <Notice tone="warning">{b.unexplained.count} bank line{b.unexplained.count === 1 ? '' : 's'} ({gbp(b.unexplained.total, 2)}) still to explain in FreeAgent. They join these figures once explained there and refreshed here.</Notice>
           )}
           {(on('sales_pipeline') || !dashCfg.widgets) && (
             <OnToday editable id="dashboard:pipeline"><SalesPipelineCard dealStageMeta={allSettings.data?.deal_stage_meta || {}} /></OnToday>
           )}
           <div className="grid gap-3 sm:gap-4 xl:grid-cols-2">
             {on('pnl_months') && <OnToday editable id="finance:months"><Card title="Money in and out by month" subtitle={`From your books, ${period.label}`}><MonthsChart months={b.months} /></Card></OnToday>}
-            {on('cashflow') && <OnToday editable id="dashboard:cashflow"><CashflowWidget data={flow.data} loading={flow.loading} /></OnToday>}
+            {on('cashflow') && <OnToday editable id="dashboard:cashflow">{flow.error ? <ErrorNotice error={flow.error} onRetry={flow.reload} /> : <CashflowWidget data={flow.data} loading={flow.loading} />}</OnToday>}
           </div>
           {on('freeagent_pnl') && session.isOwner && b.connected.length > 0 && <OnToday editable id="dashboard:freeagent"><FreeAgentPnl connected={b.connected} from={period.from} to={period.to} /></OnToday>}
           <div className="grid gap-3 sm:gap-4 lg:grid-cols-3">
@@ -466,6 +461,7 @@ function FreeAgentPnl({ connected, from, to }) {
 }
 
 const monthName = (m) => new Date(`${m}-01T00:00:00Z`).toLocaleDateString('en-GB', { month: 'short', year: 'numeric', timeZone: 'UTC' });
+const shortMonth = (m) => new Date(`${m}-01T00:00:00Z`).toLocaleDateString('en-GB', { month: 'short', timeZone: 'UTC' });
 
 function MonthlySales({meta, months=12, entityId}) {
   const [open,setOpen]=useState(()=>new Set()); // months showing their deals (F-482)
@@ -493,15 +489,16 @@ function MonthlySales({meta, months=12, entityId}) {
     }
   }
   return <Card title="Deal performance" info={`Last ${months} months · Last stage change per deal each month. Won value uses purchase price or asking price.`}>
-    <div className="h-56"><ResponsiveContainer width="100%" height="100%"><BarChart data={data}>
-      <XAxis dataKey="month" tick={AXIS}/><YAxis allowDecimals={false}/><Tooltip/><Legend/>
-      <Bar dataKey="added" name="New" fill={SERIES[1]}/><Bar dataKey="won" name="Won" fill={CHART.in}/><Bar dataKey="lost" name="Lost" fill="#c65154"/>
+    <div className="h-56" role="img" aria-label="New, won and lost deals each month, as in the table below"><ResponsiveContainer width="100%" height="100%"><BarChart data={data} barGap={2} margin={{top:8,right:8,left:0,bottom:0}}>
+      <CartesianGrid stroke={CHART.grid} vertical={false}/><XAxis dataKey="month" tickFormatter={shortMonth} tick={AXIS} axisLine={{stroke:CHART.grid}} tickLine={false}/><YAxis allowDecimals={false} tick={AXIS} axisLine={false} tickLine={false} width={32}/>
+      <Tooltip labelFormatter={monthName} cursor={{fill:CHART.hover}} contentStyle={TOOLTIP}/><Legend iconType="square" iconSize={10} wrapperStyle={{fontSize:12,color:CHART.ink}}/>
+      <Bar dataKey="added" name="New" fill={SERIES[1]} maxBarSize={24} radius={[4,4,0,0]} isAnimationActive={false}/><Bar dataKey="won" name="Won" fill={CHART.in} maxBarSize={24} radius={[4,4,0,0]} isAnimationActive={false}/><Bar dataKey="lost" name="Lost" fill="#c65154" maxBarSize={24} radius={[4,4,0,0]} isAnimationActive={false}/>
     </BarChart></ResponsiveContainer></div>
-    <div className="overflow-x-auto"><DataTable flush><thead><tr>{['Month','New','Won','Lost','Win rate','Won value'].map(h=><th key={h}>{h}</th>)}</tr></thead>
+    <div className="overflow-x-auto"><DataTable flush><thead><tr>{['Month','New','Won','Lost','Win rate','Won value'].map((h,i)=><th key={h} className={i ? 'text-right' : undefined}>{h}</th>)}</tr></thead>
     <tbody>{[...data].reverse().map(r=><Fragment key={r.month}><tr>
       <td className="whitespace-nowrap">{r.deals.length ? <button type="button" aria-expanded={open.has(r.month)} onClick={()=>toggle(r.month)} className="flex items-center gap-1.5 text-left font-medium text-ink"><Caret open={open.has(r.month)}/>{monthName(r.month)}</button>
         : <span className="pl-5">{monthName(r.month)}</span>}</td>
-      {[r.added,r.won,r.lost,r.won+r.lost ? Math.round(100*r.won/(r.won+r.lost))+'%' : '—',gbp(r.value)].map((v,i)=><td className="tabular-nums" key={i}>{v}</td>)}
+      {[r.added,r.won,r.lost,r.won+r.lost ? Math.round(100*r.won/(r.won+r.lost))+'%' : '—',gbp(r.value)].map((v,i)=><td className="text-right tabular-nums" key={i}>{v}</td>)}
     </tr>{open.has(r.month) && <tr><td colSpan={6}><ul className="space-y-1.5 pl-5">
       {r.deals.map(d=><li key={d.id} className="flex flex-wrap items-center gap-2"><a className="font-medium text-brand hover:underline" href={'#/deal/'+encodeURIComponent(d.id)}>{d.name}</a>
         {d.what.map(w=><Tag key={w} tone={w==='Won' ? 'success' : w==='Lost' ? 'danger' : 'neutral'}>{w}</Tag>)}</li>)}
@@ -682,7 +679,7 @@ function CustomDashboardView({ dashboardId, onListChanged, onOpenCreate }) {
         aria-label="Dashboard name"
         className="min-w-0 w-full sm:w-auto sm:min-w-[200px]"
       />
-      <Button size="sm" variant="ghost" onClick={() => setInlineRenaming(false)}>Cancel</Button>
+      <Button size="sm" onClick={() => setInlineRenaming(false)}>Cancel</Button>
       <Button size="sm" variant="primary" type="submit" disabled={busy || !renameDraft.trim()}>Save</Button>
     </form>
   ) : (
@@ -698,32 +695,25 @@ function CustomDashboardView({ dashboardId, onListChanged, onOpenCreate }) {
   return (
     <div className="space-y-3 sm:space-y-4">
       <PageHeader
-        eyebrow="Custom Dashboard"
         title={titleNode}
-        subtitle={dashboard.description || `${reports.length} ${reports.length === 1 ? 'report' : 'reports'} · Live cross-object data`}
+        subtitle={dashboard.description || `${reports.length} ${reports.length === 1 ? 'report' : 'reports'}`}
         actions={(
           <>
-            <div className="w-44">
+            <div className="w-36 shrink-0 sm:w-44">
               <Select
                 value={datePreset}
                 onChange={setDatePreset}
-                aria-label="Dashboard date range override"
+                aria-label="Dates for every report"
                 options={[...(savedDates ? [{ value: 'mine', label: `Default: ${savedDates.label}` }] : []), ...DATE_OVERRIDE_OPTIONS]}
               />
             </div>
-            <Button onClick={() => setRefreshNonce((n) => n + 1)} disabled={busy}>Refresh</Button>
             {session.isOwner && (
               <>
-                {reports.length > 0 && (
-                  <Button
-                    aria-pressed={editingLayout} onClick={() => setEditingLayout((v) => !v)}
-                  >
-                    {editingLayout ? 'Done' : 'Edit layout'}
-                  </Button>
-                )}
+                {editingLayout && <Button onClick={() => setEditingLayout(false)}>Done</Button>}
                 <ActionsMenu
-                  label="Dashboard actions"
                   items={[
+                    { label: 'Refresh', onClick: () => setRefreshNonce((n) => n + 1) },
+                    ...(reports.length > 0 && !editingLayout ? [{ label: 'Edit layout', onClick: () => setEditingLayout(true) }] : []),
                     { label: 'Edit details', onClick: () => setEditModalOpen(true) },
                     { label: 'Default dates', onClick: () => setDatesOpen(true) },
                     { label: 'Duplicate dashboard', onClick: duplicateDashboard },
@@ -734,7 +724,7 @@ function CustomDashboardView({ dashboardId, onListChanged, onOpenCreate }) {
                     { label: 'Delete dashboard', danger: true, onClick: deleteDashboard },
                   ]}
                 />
-                <Button variant="primary" onClick={() => setAddReportsOpen(true)} disabled={busy}>
+                <Button onClick={() => setAddReportsOpen(true)} disabled={busy}>
                   Add report
                 </Button>
               </>
@@ -747,7 +737,7 @@ function CustomDashboardView({ dashboardId, onListChanged, onOpenCreate }) {
 
       {editingLayout && reports.length > 0 && (
         <Notice tone="info">
-          Layout mode: use the arrow buttons to reorder tiles, toggle <strong>Half / Full width</strong>, or remove reports from this dashboard. Removing a tile keeps the saved report.
+          Move reports with the arrows, make them half or full width, or take them off. The report itself is kept.
         </Notice>
       )}
 
@@ -757,13 +747,13 @@ function CustomDashboardView({ dashboardId, onListChanged, onOpenCreate }) {
             <div className="max-w-md space-y-1">
               <p className="font-display text-base font-bold text-ink">No reports on this dashboard yet</p>
               <p className="text-xs text-muted">
-                Add any saved custom report from your library, or build a new cross-object chart, table, or pivot directly for this dashboard.
+                Add a saved report, or make a new one.
               </p>
             </div>
             {session.isOwner && (
               <div className="flex flex-nowrap items-center justify-center gap-2">
                 <Button size="sm" onClick={() => setAddReportsOpen(true)}>Add existing report</Button>
-                <Button variant="primary" size="sm" onClick={() => navigate(`/reports/new?dashboard=${encodeURIComponent(dashboard.id)}`)}>
+                <Button size="sm" onClick={() => navigate(`/reports/new?dashboard=${encodeURIComponent(dashboard.id)}`)}>
                   New report
                 </Button>
               </div>
@@ -839,7 +829,7 @@ function CustomDashboardTile({
     <OnToday id={`custom:${report.id}`} className={cx(isFull && 'xl:col-span-2')}>
       <Card
         title={report.name}
-        subtitle={result ? `${result.objectLabel} · ${(result.totals?.totalRecords ?? 0).toLocaleString('en-GB')} records` : undefined}
+        subtitle={result ? `${result.objectLabel} · ${(result.totals?.totalRecords ?? 0).toLocaleString('en-GB')} ${result.totals?.totalRecords === 1 ? 'record' : 'records'}` : undefined}
         actions={editingLayout ? (
           <div className="flex flex-wrap items-center gap-1">
             <IconButton icon="left" label="Move earlier" disabled={busy || isFirst} onClick={onMoveLeft} />
@@ -851,15 +841,15 @@ function CustomDashboardTile({
           </div>
         ) : (
           <div className="flex items-center gap-2">
-            <a href={`#/reports/${encodeURIComponent(report.id)}`} className="text-xs font-medium text-brand hover:underline">Edit</a>
+            {!isOwner && <a href={`#/reports/${encodeURIComponent(report.id)}`} className="text-xs font-medium text-brand hover:underline">Open</a>}
             {isOwner && (
-              <ActionsMenu
+              <ActionsMenu icon="more"
                 label={`Actions for ${report.name}`}
                 items={[
+                  { label: 'Edit report', onClick: () => navigate(`/reports/${encodeURIComponent(report.id)}`) },
                   { label: isFull ? 'Half width' : 'Full width', onClick: onToggleWidth },
                   ...(!isFirst ? [{ label: 'Move earlier', onClick: onMoveLeft }] : []),
                   ...(!isLast ? [{ label: 'Move later', onClick: onMoveRight }] : []),
-                  { label: 'Edit report', onClick: () => navigate(`/reports/${encodeURIComponent(report.id)}`) },
                   { label: 'Remove from dashboard', danger: true, onClick: onRemove },
                 ]}
               />

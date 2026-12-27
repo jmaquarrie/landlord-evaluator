@@ -34,6 +34,33 @@ jobs:
         run: npm ci --no-audit --no-fund
       - name: Test
         run: npx vitest run --shard=${{ matrix.shard }}/4
+  screens:
+    name: Screens, ${{ matrix.project }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [desktop light, desktop dark, phone light, phone dark]
+    steps:
+      - name: Get the code
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REF: ${{ github.ref }}
+        run: |
+          set -eu
+          git init -q .
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          git -c "http.extraheader=AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)" fetch -q --depth 1 origin "$REF"
+          git checkout -q --detach FETCH_HEAD
+      - name: Install
+        run: npm ci --no-audit --no-fund
+      - name: Get the browser
+        run: npx playwright install --with-deps chromium
+      - name: Open every screen
+        env:
+          PROJECT: ${{ matrix.project }}
+        run: npm run test:e2e -- --project "$PROJECT"
   build:
     name: Build
     runs-on: ubuntu-latest

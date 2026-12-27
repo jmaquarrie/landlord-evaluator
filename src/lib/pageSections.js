@@ -2,6 +2,7 @@
 // (docs/ui/STYLE-GUIDE.md, "Finding your way"). A section's id is also its address, so
 // #/finance/capital opens the right tab with Equity release open, and old links never break.
 // Closed parts come first, as short rows, then what is already showing: a long list never buries them.
+//   area  hidden from a manager without it (areas.js)     adminOnly  only an owner, never a manager
 //   main  always showing, at the top of its tab     open  starts open     hint  shown while closed
 
 export const MAX_TABS = 6;
@@ -11,14 +12,14 @@ export const PROPERTY_TABS = [
     { id: 'overview', label: 'Overview', main: true }, // the rest go at the bottom here (F-520)
     { id: 'floor-plan', label: 'Floor plan', hint: 'Rooms, sizes and condition' },
     { id: 'area', label: 'Area', hint: 'Prices, rents and local rules' },
-    { id: 'projects', label: 'Projects', hint: 'Every project at this property' },
+    { id: 'projects', area: 'work', label: 'Projects', hint: 'Every project at this property' },
   ] },
   { id: 'tenancy', label: 'Tenancy', sections: [
     { id: 'tenancy', label: 'Tenancy', main: true },
     { id: 'compliance', label: 'Compliance', hint: 'Gas, electrics, EPC and other certificates', open: true },
   ] },
-  { id: 'maintenance', label: 'Repairs', sections: [{ id: 'maintenance', label: 'Repairs', main: true }] },
-  { id: 'finances', label: 'Money', sections: [
+  { id: 'maintenance', area: 'work', label: 'Repairs', sections: [{ id: 'maintenance', label: 'Repairs', main: true }] },
+  { id: 'finances', area: 'finance', label: 'Money', sections: [
     { id: 'sell', label: 'What to do', hint: 'Keep, raise the rent, refinance, sell or move to a company', ownerOnly: true },
     { id: 'value', label: 'Value', hint: 'Valuations, equity and base cost' },
     { id: 'loans', label: 'Loans', hint: 'Rates and when they end' },
@@ -29,8 +30,8 @@ export const PROPERTY_TABS = [
   ] },
   { id: 'documents', label: 'Documents', sections: [{ id: 'documents', label: 'Documents', main: true }] },
   { id: 'timeline', label: 'Activity', ownerOnly: true, sections: [
-    { id: 'emails', label: 'Emails', hint: 'Mail linked to this property', ownerOnly: true },
-    { id: 'activity', label: 'Activity', hint: 'Everything that happened here', open: true },
+    { id: 'emails', area: 'email', label: 'Emails', hint: 'Mail linked to this property' },
+    { id: 'activity', label: 'Activity', hint: 'Everything that happened here', open: true, adminOnly: true },
   ] },
 ];
 
@@ -47,8 +48,8 @@ export const DEAL_TABS = [
     { id: 'strategy', label: 'Strategy (HMO / SA)', hint: 'Other ways to let it', open: true },
   ] },
   { id: 'viewing', label: 'Viewing', sections: [{ id: 'viewing', label: 'Viewing', main: true }] },
-  { id: 'emails', label: 'Emails', sections: [{ id: 'emails', label: 'Emails', main: true }] },
-  { id: 'calls', label: 'Calls', sections: [{ id: 'calls', label: 'Calls', main: true }] },
+  { id: 'emails', area: 'email', label: 'Emails', sections: [{ id: 'emails', label: 'Emails', main: true }] },
+  { id: 'calls', area: 'calls', label: 'Calls', sections: [{ id: 'calls', label: 'Calls', main: true }] },
   { id: 'paperwork', label: 'Notes and files', sections: [
     { id: 'notes', label: 'Notes and offers', hint: 'Notes, offers and their status', open: true },
     { id: 'files', label: 'Files', hint: 'Photos, surveys and quotes', open: true },
@@ -98,10 +99,11 @@ export const OWNERS_SECTIONS = [
 
 const ALIASES = { ledger: 'transactions', guarantees: 'loans' };
 
-/** The tabs this person sees, without the sections they may not. */
-export const tabsFor = (tabs, isOwner = true) => tabs
-  .filter((t) => isOwner || !t.ownerOnly)
-  .map((t) => ({ ...t, sections: t.sections.filter((s) => isOwner || !s.ownerOnly) }));
+/** The tabs this person (the session) sees, without the sections they may not. */
+export function tabsFor(tabs, { isOwner, isAdmin, can }) {
+  const shown = (x) => (isOwner || !x.ownerOnly) && (isAdmin || !x.adminOnly) && (!x.area || can(x.area));
+  return tabs.filter(shown).map((t) => ({ ...t, sections: t.sections.filter(shown) })).filter((t) => t.sections.length);
+}
 
 /**
  * Which tab an address means, and which of its sections was asked for by name (null for the tab
