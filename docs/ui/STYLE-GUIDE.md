@@ -137,6 +137,7 @@ One main menu, one row of tabs, then the page. ✓ marks what the tests check.
   `src/lib/dialogFocus.js`). A panel you draw yourself uses it too ✓. Anything you press is at least 24px each way, and two
   fingers can always zoom ✓.
 - **Dialogs:** Delete far left, then Cancel, then the main button ✓.
+- **Today** says each thing once: no figure for something that has its own block, and no links the menu already has.
 - **Decisions** are the one exception: Reject, then a button that names the decision (“File it”, “Check email”), on every
   card. It opens the decision’s window. The words come from `decisionVerb` in `src/lib/decisions.js`.
 - An open item has at most three buttons on one line on a phone, the last being Actions. Facts you can

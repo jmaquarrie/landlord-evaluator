@@ -228,9 +228,6 @@ export function PendingApprovalsStrip({ onChanged, cards, recordPath }) {
           {!!sleeping.length && <span className="text-xs text-muted">{sleeping.length} snoozed</span>}
         </div>
         <div className="flex flex-wrap items-center gap-3 text-xs">
-          <a href="#/settings/recipes" className="text-amber-900/75 hover:text-ink hover:underline">
-            Mirrored to Telegram when configured
-          </a>
           <a href="#/settings/ai" className="font-medium text-brand hover:underline">
             Approval history
           </a>

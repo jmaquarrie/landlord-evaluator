@@ -14,7 +14,7 @@ describe('cards on Today (F-397, F-401)', () => {
   it('adds a report at the end, and keeps the order you dragged cards into', () => {
     expect(ids(readCards({ reports: ['finance:costs', 'custom:r1', 'gone:x'] })).slice(-2)).toEqual(['finance:costs', 'custom:r1']);
     const cards = readCards({ reports: ['finance:costs', 'custom:r1'], order: ['finance:costs', 'Coming up', 'figures', 'Do these first', 'From your recipes', 'Business briefing', 'weekly'] });
-    expect(ids(cards).slice(0, 3)).toEqual(['finance:costs', 'Coming up', 'figures']);
+    expect(ids(cards).slice(0, 4)).toEqual(['finance:costs', 'Coming up', 'Calendar', 'figures']); // Calendar was part of Coming up
     expect(ids(cards).at(-1)).toBe('custom:r1');
   });
   it('moves a card either way', () => {

@@ -6,7 +6,8 @@ export const DEFAULT_CARDS = [
   { id: 'figures', title: 'Headline figures', wide: true },
   { id: 'Do these first', title: 'Requires your attention' },
   { id: 'From your recipes', title: 'From your recipes' },
-  { id: 'Coming up', title: 'Tasks and coming up', wide: true },
+  { id: 'Coming up', title: 'Tasks' },
+  { id: 'Calendar', title: 'Calendar', after: 'Coming up' }, // until 27 Dec one card with Tasks, so an order saved before then doesn't name it
   { id: 'Business briefing', title: 'Business briefing', ownerOnly: true },
   { id: 'weekly', title: 'AI weekly performance summary', ownerOnly: true },
 ];
@@ -52,7 +53,7 @@ export function readCards(saved) {
 /** Every card in the order to show it, hidden ones included. Anything not placed yet goes at the end. */
 export function cardsInOrder({ order, reports }, isOwner = true) {
   const all = [...DEFAULT_CARDS.filter((c) => isOwner || !c.ownerOnly), ...reports.map(reportCard).filter(Boolean)];
-  const place = (c) => { const i = order.indexOf(c.id); return i < 0 ? order.length : i; };
+  const place = (c) => { const i = order.indexOf(c.id); return i >= 0 ? i : c.after ? place({ id: c.after }) : order.length; };
   return all.map((c, i) => [c, i]).sort(([a, i], [b, j]) => place(a) - place(b) || i - j).map(([c]) => c);
 }
 

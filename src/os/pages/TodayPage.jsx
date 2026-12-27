@@ -1,8 +1,8 @@
 import HiddenReports from '../components/HiddenReports.jsx';
-import {calendarRows,calendarDay,weekOf} from '../../lib/calendar.js';
+import { calendarDay, calendarRows, calendarTime, shiftDay } from '../../lib/calendar.js';
 import LinkedText from '../components/LinkedText.jsx';
 import { createContext,lazy,Suspense,useContext,useEffect,useState } from 'react';
-import { Button, Card as BaseCard, CardCorner, Notice, Tag, cx, TextButton, Heading, Caret, DataTable, IconButton } from '../../components/ui.jsx';
+import { Button, Card as BaseCard, Notice, Tag, cx, TextButton, Heading, Caret, DataTable, IconButton } from '../../components/ui.jsx';
 import { useStore } from '../../state/store.jsx';
 import { api, useLoad } from '../api.js';
 import { entityFilter, useSession } from '../session.jsx';
@@ -25,7 +25,6 @@ const MonthsChart = lazy(() => import('./Books.jsx').then((m) => ({ default: m.M
 const PendingApprovalsStrip = lazy(() => import('../components/CallsInbox.jsx').then((m) => ({ default: m.PendingApprovalsStrip })));
 
 const BRIEF = 'Do these first'; // its saved name; the heading is Requires your attention (F-405)
-const LINKS = 'Reports and workspaces';
 const DayContext=createContext(null);
 function TodayLayout({children}) {
   const cards=useTodayCards();
@@ -100,27 +99,31 @@ function SparkleIcon() {
 }
 
 // The heading folds the box away; the figure opens what it counts.
-function KpiLink({ id, onOpen, href, label, value, hint, tone = 'neutral', drag }) {
+function KpiLink({ id, href, label, name = label, value, hint, tone = 'neutral', drag }) {
   const cards=useContext(DayContext);
   const key=id || label; // id: a figure you added, which the cross takes off again
   const closed=!!cards?.hidden.includes(key);
   if (cards?.removed.includes(label)) return null;
   const valueTone = tone === 'danger' ? 'text-rose-700' : tone === 'accent' ? 'text-brand' : 'text-ink';
-  const heading = <span className="min-w-0 text-2xs font-semibold uppercase tracking-wide text-muted sm:truncate">{label}</span>;
+  const heading = <span className="min-w-0 truncate text-2xs font-semibold uppercase tracking-wide text-muted">{name}</span>;
+  const control = 'opacity-0 focus:opacity-100 group-hover:opacity-100';
   return (
-    <section {...drag?.target(key)} className={cx('panel group min-w-0 px-3.5 py-2.5 transition hover:border-brand/50 hover:shadow-card-hover', closed && 'self-start', drag?.held === key && 'border-dashed !border-brand opacity-60')}>
+    <section {...drag?.target(key)} className={cx('panel group relative min-w-0 px-3 py-2 transition hover:border-brand/50 hover:shadow-card-hover', closed && 'self-start', drag?.held === key && 'border-dashed !border-brand opacity-60')}>
       {cards ? (
-        <div className="flex items-center gap-0.5">
-          <button type="button" aria-expanded={!closed} onClick={() => cards.toggle(key)} className="flex min-h-6 min-w-0 flex-1 items-center justify-between gap-1 text-left">
-            {heading}<Caret open={!closed} />
+        <>
+          <button type="button" aria-expanded={!closed} onClick={() => cards.toggle(key)} className="flex min-h-6 w-full min-w-0 items-center gap-1 text-left [@media(hover:none)]:pr-5">
+            {closed && <Caret open={false} />}{heading}
           </button>
-          <IconButton icon="close" label={`${id ? 'Remove' : 'Hide'} ${label}`} onClick={() => (id ? cards.dropBox(id) : cards.remove(label))}
-            className={cx('-my-1.5 opacity-0 focus:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-60', drag ? '-mr-1 [@media(hover:none)]:-mr-2' : '-mr-2')} />
-          {drag && <IconButton icon="grip" label={`Move ${label}. Drag it, or use the arrow keys`} {...drag.handle(key, label)}
-            className="-my-1.5 -mr-2 cursor-grab opacity-0 focus:opacity-100 group-hover:opacity-100 [@media(hover:none)]:hidden" />}
-        </div>
+          {/* Over the end of the name while you point at it, so the name has the whole width the rest of the time. */}
+          <div className="absolute right-0.5 top-0.5 flex items-center rounded-md group-hover:bg-surface">
+            <IconButton icon="close" label={`${id ? 'Remove' : 'Hide'} ${name}`} onClick={() => (id ? cards.dropBox(id) : cards.remove(label))}
+              className={cx(control, '[@media(hover:none)]:opacity-60')} />
+            {drag && <IconButton icon="grip" label={`Move ${name}. Drag it, or use the arrow keys`} {...drag.handle(key, name)}
+              className={cx(control, 'cursor-grab [@media(hover:none)]:hidden')} />}
+          </div>
+        </>
       ) : heading}
-      {!closed && <a className="block" href={href} onClick={onOpen ? (e) => { e.preventDefault(); onOpen(); } : undefined}>
+      {!closed && <a className="block" href={href}>
       <div className={cx('mt-0.5 truncate font-display text-xl font-bold leading-tight tabular-nums', valueTone)}>
         {value}
       </div>
@@ -166,7 +169,7 @@ function Figures({ tiles }) {
     }),
   };
   return (
-    <div className="mt-1.5 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+    <div className="mt-1.5 grid grid-cols-2 gap-2 sm:grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] sm:gap-3">
       {shown.map((t) => <KpiLink key={idOf(t)} {...t} drag={drag} />)}
       <p role="status" className="sr-only">{said}</p>
     </div>
@@ -596,96 +599,45 @@ function DayIcon({ day }) {
 }
 
 /** One card for the week ahead: tasks and due dates on the left, calendar entries on the right (F-267). */
-function WeekAheadCard({ items, week, showCalendar }) {
-  const [showAll, setShowAll] = useState(false);
-  const [showAllCal, setShowAllCal] = useState(false);
-  const visible = showAll ? items : items.slice(0, 6);
-  const cal = showAllCal ? week : week.slice(0, 6);
+const SHOWN = 5;
+
+/** A short list with the rest behind "Show all". */
+function ShortList({ items, empty, children }) {
+  const [all, setAll] = useState(false);
+  if (!items.length) return <p className="text-sm text-muted">{empty}</p>;
   return (
-    <Card
-      section="Coming up"
-      title="Tasks and coming up"
-      actions={
-        <div className="flex items-center gap-2 text-xs font-medium">
-          <a href="#/tasks" className="text-brand hover:underline">Tasks</a>
-          {showCalendar && <a href="#/viewings" className="text-brand hover:underline">Calendar</a>}
-        </div>
-      }
-    >
-      <div className={cx('grid gap-x-5 gap-y-3', showCalendar && 'lg:grid-cols-2')}>
-        <div className="min-w-0">
-          <Heading size="label" className="mb-1">Tasks and due dates</Heading>
-          {items.length === 0 ? (
-            <p className="text-sm text-muted">Nothing else coming up. Compliance dates and tasks appear here automatically.</p>
-          ) : (
-            <ul className="divide-y divide-line/80">{visible.map((i) => <DueRow key={i.key} i={i} />)}</ul>
-          )}
-          {items.length > 6 && (
-            <TextButton onClick={() => setShowAll((v) => !v)} className="mt-2">
-              {showAll ? 'Show less' : `Show all (${items.length})`}
-            </TextButton>
-          )}
-        </div>
-        {showCalendar && (
-          <div className="min-w-0 lg:border-l lg:border-line lg:pl-5">
-            <Heading size="label" className="mb-1">Calendar this week</Heading>
-            {week.length === 0 ? (
-              <p className="text-sm text-muted">No calendar entries this week.</p>
-            ) : (
-              <ul className="divide-y divide-line/80">
-                {cal.map((v) => (
-                  <li key={v.id}>
-                    <a href={v.href} className="group -mx-1 flex min-h-[44px] items-center gap-2 rounded-lg px-1 py-1.5 text-sm transition hover:bg-paper/70">
-                      <DayIcon day={calendarDay(v.scheduled_for)} />
-                      <span className="min-w-0 flex-1">
-                        {v.project && <span className="block truncate text-2xs text-muted">{v.project}</span>}
-                        <span className="block truncate font-medium text-ink group-hover:text-brand">{v.title}</span>
-                      </span>
-                      {v.category && <span className="shrink-0 text-2xs text-brand">{v.category}</span>}
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {week.length > 6 && (
-              <TextButton onClick={() => setShowAllCal((v) => !v)} className="mt-2">
-                {showAllCal ? 'Show less' : `Show all (${week.length})`}
-              </TextButton>
-            )}
-          </div>
-        )}
-      </div>
+    <>
+      <ul className="divide-y divide-line/80">{(all ? items : items.slice(0, SHOWN)).map(children)}</ul>
+      {items.length > SHOWN && <TextButton onClick={() => setAll((v) => !v)} className="mt-2">{all ? 'Show less' : `Show all (${items.length})`}</TextButton>}
+    </>
+  );
+}
+
+function TasksCard({ items }) {
+  return (
+    <Card section="Coming up" title="Tasks" actions={<TextButton href="#/tasks">All tasks</TextButton>}>
+      <ShortList items={items} empty="Nothing due soon.">{(i) => <DueRow key={i.key} i={i} />}</ShortList>
     </Card>
   );
 }
 
-function QuickLinksStrip({ newListingsCount }) {
-  const {isOwner}=useSession();
-  const links = [
-    {href:'#/calls',title:'Calls',sub:'Review phone calls'},
-    {href:'#/email',title:'Email',sub:'Inbox and replies'},
-    { href: '#/dashboards', title: 'Sales & Analytics', sub: 'Pipeline completion & custom widgets' },
-    { href: '#/deal-inbox', title: 'Deal Inbox', sub: newListingsCount ? `${newListingsCount} new matches` : 'Portal searches & map view' },
-    { href: '#/growth', title: 'Capital Planner', sub: 'Growth forecasts & goals' },
-    { href: '#/recipes/runs', title: 'Recipe Runs', sub: 'Automations & AI stage reviews' },
-    { href: '#/finance', title: 'Finance', sub: 'Bank transactions & statements' },
-  ];
+function CalendarCard({ entries }) {
   return (
-    <Card title={LINKS}>
-      <div className="flex flex-wrap gap-2">
-        {links.filter(l=>isOwner||!['#/calls','#/recipes/runs'].includes(l.href)).map((l) => (
-          <a
-            key={l.href}
-            href={l.href}
-            className="panel group px-3 py-2 transition hover:border-brand/50 hover:shadow-card-hover"
-          >
-            <div className="flex items-center justify-between gap-1 text-sm font-semibold text-ink group-hover:text-brand">
-              <span className="truncate">{l.title}</span>
-            </div>
-
-          </a>
-        ))}
-      </div>
+    <Card section="Calendar" title="Calendar" actions={<TextButton href="#/viewings">Open calendar</TextButton>}>
+      <ShortList items={entries} empty="Nothing in the next 7 days.">
+        {(v) => (
+          <li key={v.id}>
+            <a href={v.href} className="group -mx-1 flex min-h-[44px] items-center gap-2 rounded-lg px-1 py-1.5 text-sm transition hover:bg-paper/70">
+              <DayIcon day={calendarDay(v.scheduled_for)} />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate font-medium text-ink group-hover:text-brand">{v.title}</span>
+                {v.project && <span className="block truncate text-2xs text-muted">{v.project}</span>}
+              </span>
+              {v.category !== 'Tasks' && !v.all_day && <span className="shrink-0 text-xs tabular-nums text-muted">{calendarTime(v.scheduled_for)}</span>}
+            </a>
+          </li>
+        )}
+      </ShortList>
     </Card>
   );
 }
@@ -708,8 +660,6 @@ function Dashboard() {
   const {day}=cards;
   const session = useSession();
   const { deals, settings } = useStore();
-  // Counts presses of "Needs attention", so each one brings the full list into view.
-  const [asked, setAsked] = useState(0);
   const researchSummary = useResearchSummary(session.isOwner);
   const filter = { ...entityFilter(session), property_id: session.property?.id };
   // One request answers the whole screen; the server decides what needs attention (attention.js).
@@ -739,24 +689,18 @@ function Dashboard() {
   const activeDeals = deals.filter((d) => !isInactiveDeal(d, settings)).length;
   const newListingsCount = researchSummary.data?.newCount || 0;
   const profit = figures.data?.[PROFIT_THIS_MONTH];
-  const [start,end]=weekOf(day);
-  const week=calendarRows(viewings,tasks).filter(v=>v.status!=='cancelled' && calendarDay(v.scheduled_for)>=start && calendarDay(v.scheduled_for)<end);
+  // The next 7 days. A task already listed beside it, or under Requires your attention, is not said twice.
+  const listed = new Set(items.map((i) => i.key));
+  const coming = calendarRows(viewings, tasks.filter((t) => !t.done_at && !listed.has(`task_due:${t.id}`)))
+    .filter((v) => v.status !== 'cancelled' && calendarDay(v.scheduled_for) >= day && calendarDay(v.scheduled_for) < shiftDay(day, 7));
 
   const tiles = [
-    { label: 'Needs attention', href: '#/', value: String(waitingCount), tone: overdue > 0 || emails.length > 0 ? 'danger' : 'neutral',
-      onOpen: () => {
-        if (cards.removed.includes(BRIEF)) cards.show(BRIEF);
-        if (cards.hidden.includes(BRIEF)) cards.toggle(BRIEF);
-        setAsked((n) => n + 1);
-      },
-      hint: overdue ? `${overdue} overdue` : emails.length ? `${emails.length} flagged email${emails.length === 1 ? '' : 's'}` : waitingCount ? 'Review items' : 'All clear' },
-    ...(session.isOwner ? [{ label: 'Opportunities to review', href: '#/deal-inbox?status=new', value: researchSummary.data ? newListingsCount.toLocaleString('en-GB') : '—', tone: newListingsCount > 0 ? 'accent' : 'neutral',
-      hint: researchSummary.error ? 'Couldn’t load' : 'Found and not looked at yet' }] : []),
+    ...(session.isOwner ? [{ label: 'Opportunities to review', name: 'New opportunities', href: '#/deal-inbox?status=new', value: researchSummary.data ? newListingsCount.toLocaleString('en-GB') : '—', tone: newListingsCount > 0 ? 'accent' : 'neutral',
+      hint: researchSummary.error ? 'Couldn’t load' : 'Not looked at yet' }] : []),
     { label: 'Profit this month', href: '#/finance', value: profit == null ? '—' : money(profit), tone: profit < 0 ? 'danger' : 'neutral',
-      hint: figures.error ? 'Couldn’t load' : profit === null ? 'Nothing in the books this month' : 'Income less running costs' },
-    { label: 'Deal pipeline', href: '#/deals', value: String(activeDeals), tone: 'accent', hint: newListingsCount > 0 ? `${newListingsCount} new Opportunities` : 'Open board' },
+      hint: figures.error ? 'Couldn’t load' : profit === null ? 'Nothing booked yet' : 'Income less running costs' },
+    { label: 'Deal pipeline', href: '#/deals', value: String(activeDeals), tone: 'accent', hint: 'Open board' },
     { label: 'Live projects', href: '#/tasks', value: String(work.live), hint: work.behind ? 'Some behind plan' : 'On plan' },
-    { label: 'Calendar this week', href: session.isOwner ? '#/viewings' : '#/tasks', value: String(week.length), hint: week.find((v) => calendarDay(v.scheduled_for) >= day)?.title || 'Open calendar' },
     ...(session.isOwner ? [
       { label: 'Emails waiting', href: '#/email?unread=1', value: waiting?.emails ?? '—', hint: 'Unread emails' },
       { label: 'Calls', href: '#/calls?unread=1', value: waiting?.calls ?? '—', hint: 'Unread calls' },
@@ -784,18 +728,19 @@ function Dashboard() {
       </section>
     ),
     [BRIEF]: () => (
-      <DailyBrief Card={Card} section={BRIEF} title="Requires your attention" filter={filter} count={attention.length} asked={asked}>
+      <DailyBrief Card={Card} section={BRIEF} title="Requires your attention" filter={filter} count={attention.length}>
         <ul className="divide-y divide-line/80">{attention.map((i) => <DueRow key={i.key} i={i} />)}</ul>
       </DailyBrief>
     ),
     'From your recipes': () => <RecipeRuns runs={recent} notices={notices} onCleared={(id) => data.setData((d) => ({ ...d, notices: d.notices.filter((n) => n.id !== id) }))} />,
-    'Coming up': () => <WeekAheadCard items={items.filter((i) => !i.alert)} week={week} showCalendar />,
+    'Coming up': () => <TasksCard items={items.filter((i) => !i.alert)} />,
+    Calendar: () => <CalendarCard entries={coming} />,
     'Business briefing': () => <TodayBriefing key={session.entityId} />,
     weekly: () => <WeeklySummaryCard />,
   };
   const all = cardsInOrder(cards, session.isOwner);
   const shown = all.filter((c) => c.added || !cards.removed.includes(c.id)).map((c) => ({ ...c, closed: cards.hidden.includes(c.id) }));
-  const hiddenCards = [...DEFAULT_CARDS.filter((c) => session.isOwner || !c.ownerOnly).map((c) => ({ id: c.id, title: c.title })), ...tiles.map((t) => ({ id: t.label, title: t.label })), { id: LINKS, title: LINKS }]
+  const hiddenCards = [...DEFAULT_CARDS.filter((c) => session.isOwner || !c.ownerOnly).map((c) => ({ id: c.id, title: c.title })), ...tiles.map((t) => ({ id: t.label, title: t.label }))]
     .filter((c) => cards.removed.includes(c.id));
 
   return (
@@ -806,11 +751,6 @@ function Dashboard() {
         tools={{ figures: <AddBox added={boxIds} onAdd={cards.addBox} /> }}>
         {(card) => (card.added ? <TodayReport card={card} /> : parts[card.id]())}
       </TodayGrid>
-      {!cards.removed.includes(LINKS) && (
-        <CardCorner.Provider value={<IconButton icon="close" label={`Hide ${LINKS}`} onClick={() => cards.remove(LINKS)} />}>
-          <QuickLinksStrip newListingsCount={newListingsCount} />
-        </CardCorner.Provider>
-      )}
       <HiddenReports reports={hiddenCards} onShow={cards.show} />
 
       {session.entity && (
