@@ -239,15 +239,16 @@ export function Table({ columns, rows, groups, onRowClick, empty, rowKey = (r) =
 }
 
 /** Inputs for the custom fields defined in Settings > Fields for one record type. */
-export function CustomFieldInputs({ defs, value = {}, onChange }) {
-  const active = (defs || []).filter((d) => !d.archived).sort((a, b) => a.position - b.position);
+/** `only`: 'needed' for the required ones, which stay in sight, and 'rest' for the others, which wait in More details. */
+export function CustomFieldInputs({ defs, value = {}, onChange, only }) {
+  const active = (defs || []).filter((d) => !d.archived && (!only || (only === 'needed') === !!d.required)).sort((a, b) => a.position - b.position);
   if (!active.length) return null;
   const set = (k, v) => onChange({ ...value, [k]: v === '' ? null : v });
   const opts = (d) => (d.options || []).map((o) => (typeof o === 'string' ? { value: o, label: o } : { value: o.value, label: o.label ?? o.value }));
   return (
     <div className="grid gap-3 sm:grid-cols-2">
       {active.map((d) => {
-        const label = `${d.label}${d.required ? ' *' : ''}`;
+        const { label } = d;
         const v = value[d.key];
         switch (d.type) {
           case 'boolean':
@@ -261,7 +262,7 @@ export function CustomFieldInputs({ defs, value = {}, onChange }) {
           case 'date':
             return <TextInput key={d.key} label={label} type="date" value={v ?? ''} onChange={(x) => set(d.key, x)} />;
           case 'select':
-            return <Select key={d.key} label={label} value={v ?? ''} onChange={(x) => set(d.key, x)} options={[{ value: '', label: '—' }, ...opts(d)]} />;
+            return <Select key={d.key} label={label} value={v ?? ''} onChange={(x) => set(d.key, x)} options={[{ value: '', label: 'Not set' }, ...opts(d)]} />;
           case 'multiselect':
             return (
               <fieldset key={d.key} className="flex flex-col gap-1">
@@ -351,7 +352,7 @@ function ProposeTask({ finding, attachment, projectId }) {
   return open ? (
     <div className="mt-2 space-y-2">
       <TextInput label="Task" maxLength={200} value={name} onChange={setName} />
-      <TextInput label="Due date (optional)" type="date" value={due} onChange={setDue} />
+      <TextInput label="Due date" type="date" value={due} onChange={setDue} />
       <ErrorNotice error={error} />
       <div className="flex flex-wrap gap-2">
         <Button variant="primary" disabled={busy || !name.trim()} onClick={submit}>

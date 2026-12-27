@@ -1,10 +1,10 @@
 // Make or change a data table: its name and columns. Also the "Which table?" choice used by recipe steps.
 import { useState } from 'react';
-import { Button, IconButton, Modal, Select, TextInput } from '../../components/ui.jsx';
+import { Button, IconButton, Select, TextInput, Heading } from '../../components/ui.jsx';
 import { COLUMN_TYPES, MAX_COLUMNS, NEW_COLUMNS, cleanColumns } from '../../lib/dataTables.js';
 import { api, useLoad } from '../api.js';
 import { ErrorNotice } from '../components.jsx';
-import { OwnerField } from './RecordOwner.jsx';
+import FormModal from './FormModal.jsx';
 
 /** `table` is null for a new one. onSaved(table) gets what was saved. */
 export default function TableEditor({ table = null, onSaved, onClose }) {
@@ -27,28 +27,21 @@ export default function TableEditor({ table = null, onSaved, onClose }) {
     } catch (e) { setError(e); setBusy(false); }
   };
   return (
-    <Modal open title={table ? 'Edit table' : 'New table'} onClose={onClose} footer={<>
-      <Button disabled={busy} onClick={onClose}>Cancel</Button>
-      <Button variant="primary" disabled={busy || !name.trim()} onClick={save}>{busy ? 'Saving…' : 'Save'}</Button>
-    </>}>
-      <div className="space-y-3 sm:space-y-4">
-        <TextInput label="Name" placeholder="Roof quotes" value={name} onChange={setName} />
+    <FormModal title={table ? 'Edit table' : 'New table'} owner={{ value: owner, onChange: setOwner }} onClose={onClose} save={save} busy={busy} error={error} needs={!name.trim() && 'a name'}>
+      <TextInput label="Name" placeholder="Roof quotes" value={name} onChange={setName} />
         <div className="space-y-2" role="group" aria-label="Columns">
+          <Heading size="label" info="AI uses the names to know what to look for, so “Price including VAT” works better than “Cost”. Every row also says who it is from and when it was added.">Columns</Heading>
           {columns.map((c, i) => (
             <div key={c.row} className="flex items-end gap-1.5">
-              <TextInput className="min-w-0 flex-1" label={i ? undefined : 'Column'} aria-label={`Column ${i + 1}`} placeholder="Start date" value={c.label} onChange={(label) => patch(i, { label })} />
-              <Select className="w-28 sm:w-32" label={i ? undefined : 'Holds'} aria-label={`What column ${i + 1} holds`} value={c.type} onChange={(type) => patch(i, { type })} options={COLUMN_TYPES} />
+              <TextInput className="min-w-0 flex-1" aria-label={`Column ${i + 1}`} placeholder="Start date" value={c.label} onChange={(label) => patch(i, { label })} />
+              <Select className="w-28 sm:w-32" aria-label={`What column ${i + 1} holds`} value={c.type} onChange={(type) => patch(i, { type })} options={COLUMN_TYPES} />
               <IconButton icon="up" label={`Move ${c.label || 'column'} up`} disabled={!i} onClick={() => move(i, -1)} />
               <IconButton icon="close" label={`Remove ${c.label || 'column'}`} disabled={columns.length === 1} onClick={() => setColumns(columns.filter((_, j) => j !== i))} />
             </div>
           ))}
           <Button size="sm" disabled={columns.length >= MAX_COLUMNS} onClick={() => { setColumns([...columns, { label: '', type: 'text', row: next }]); setNext(next + 1); }}>Add column</Button>
         </div>
-        <OwnerField value={owner} onChange={setOwner} />
-        <p className="text-xs text-muted">Every row also says who it is from and when it was added. AI uses the column names to know what to look for, so “Price including VAT” works better than “Cost”.</p>
-        <ErrorNotice error={error} />
-      </div>
-    </Modal>
+    </FormModal>
   );
 }
 

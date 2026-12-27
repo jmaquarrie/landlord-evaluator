@@ -622,8 +622,8 @@ function ChatPageInner({ id }) {
 
   const remove = async (c) => {
     if (!(await confirmDialog({
-      title: 'Delete conversation',
-      message: `Delete "${c.title}"? Files in it that you haven't saved to a record go too.`,
+      title: `Delete “${c.title}”?`,
+      message: 'Files in it that you haven’t saved to a record go too.',
       confirmLabel: 'Delete',
       cancelLabel: 'Cancel',
       danger: true,

@@ -2,13 +2,13 @@ import EnrolRecords from '../components/EnrolRecords.jsx';
 import { RowTick, TickedBar, useTicked } from '../components/SelectRows.jsx';
 import { PropertyEdit } from './PropertyPage.jsx';
 import { Suspense, lazy, useMemo, useState } from 'react';
-import { Button, Card, Modal, Sections, Segmented, Select, Tag, TextInput, Toggle, Heading, FigureRow, Stat } from '../../components/ui.jsx';
+import { Button, Card, Sections, Segmented, Select, Tag, TextInput, Toggle, Heading, FigureRow, Stat } from '../../components/ui.jsx';
 import { toastSaved } from '../toast.js';
 import { OWNERS_SECTIONS } from '../../lib/pageSections.js';
 import { useKept } from '../../lib/remembered.js';
 import { money, rentByProperty } from '../fields.js';
 import { DEFAULT_COLUMNS, MONEY_COLUMNS, RETURN_COLUMNS, allColumns, shownColumns } from '../portfolioColumns.js';
-import { OwnerField, ownerName } from '../components/RecordOwner.jsx';
+import { ownerName } from '../components/RecordOwner.jsx';
 import ColumnEditor from '../components/ColumnEditor.jsx';
 import PropertyPhoto from '../components/PropertyPhoto.jsx';
 import { navigate } from '../../router.js';
@@ -17,6 +17,8 @@ import { entityFilter, useSession } from '../session.jsx';
 import { CustomFieldInputs, EntityChip, EntityDot, ErrorNotice, Loading, PageHeader, RequireServer, SectionEmpty, Table, TableHeader, formatCustom, useFieldDefs } from '../components.jsx';
 import { ENTITY_KINDS, NATIONS, dayMonth, kindLabel, sharePct, todayIso, STRATEGIES } from '../format.js';
 import { stored } from '../../lib/format.js';
+import FormModal, { Fields, More } from '../components/FormModal.jsx';
+import { needsOwnFields } from '../../lib/formWords.js';
 
 // The map library loads only when the map is opened.
 const PropertyMap = lazy(() => import('../components/PropertyMap.jsx'));
@@ -221,33 +223,39 @@ export function AddPropertyModal({ entities, defaultEntity, onClose, onSaved }) 
   const [form, setForm] = useState({ entity_id: defaultEntity || entities[0]?.id || '', name: '', address: '', postcode: '', nation: 'england', tenure: 'freehold', acquired_on: '', custom: {} });
   const [error, setError] = useState(null);
   const set = (patch) => setForm((f) => ({ ...f, ...patch }));
+  const [busy, setBusy] = useState(false);
   const save = async () => {
+    setBusy(true);
     setError(null);
     try {
       const body = { ...form, acquired_on: form.acquired_on || null };
       onSaved(await api.post('/api/properties', body));
     } catch (e) {
       setError(e);
+    } finally {
+      setBusy(false);
     }
   };
   return (
-    <Modal open title="New property" onClose={onClose} wide footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" onClick={save} disabled={!form.name || !form.entity_id}>Save</Button></>}>
-      <div className="space-y-4">
-        <ErrorNotice error={error} />
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Select label="Owned by" value={form.entity_id} onChange={(v) => set({ entity_id: v })} options={entities.map((e) => ({ value: e.id, label: e.name }))} />
-          <TextInput label="Short name" placeholder="12 Sample Street" value={form.name} onChange={(v) => set({ name: v })} />
-          <TextInput label="Address" value={form.address} onChange={(v) => set({ address: v })} />
-          <TextInput label="Postcode" value={form.postcode} onChange={(v) => set({ postcode: v.toUpperCase() })} />
-          <Select label="Nation" value={form.nation} onChange={(v) => set({ nation: v })} options={NATIONS} />
-          <Select label="Strategy" value={form.strategy || 'single_let'} onChange={(v) => set({ strategy: v })} options={STRATEGIES} />
-          <Select label="Tenure" value={form.tenure} onChange={(v) => set({ tenure: v })} options={[{ value: 'freehold', label: 'Freehold' }, { value: 'leasehold', label: 'Leasehold' }, { value: 'share_of_freehold', label: 'Share of freehold' }]} />
+    <FormModal title="New property" owner={{ value: form.owner_user_id, onChange: (v) => set({ owner_user_id: v }) }} onClose={onClose} save={save} busy={busy} error={error}
+      needs={[!form.name.trim() && 'a name', !form.entity_id && 'an owner', ...needsOwnFields(defs.data, form.custom)]}>
+      <Fields>
+        <TextInput label="Short name" placeholder="12 Sample Street" value={form.name} onChange={(v) => set({ name: v })} />
+        <Select label="Owned by" value={form.entity_id} onChange={(v) => set({ entity_id: v })} options={entities.map((e) => ({ value: e.id, label: e.name }))} />
+        <TextInput label="Address" value={form.address} onChange={(v) => set({ address: v })} />
+        <TextInput label="Postcode" value={form.postcode} onChange={(v) => set({ postcode: v.toUpperCase() })} />
+      </Fields>
+      <CustomFieldInputs only="needed" defs={defs.data} value={form.custom} onChange={(custom) => set({ custom })} />
+      <More name="property" hint="Bought on, strategy, nation, tenure">
+        <Fields>
           <TextInput label="Bought on" type="date" info="Starts the ownership history" value={form.acquired_on} onChange={(v) => set({ acquired_on: v })} />
-          <OwnerField value={form.owner_user_id} onChange={(v) => set({ owner_user_id: v })} />
-        </div>
-        <CustomFieldInputs defs={defs.data} value={form.custom} onChange={(custom) => set({ custom })} />
-      </div>
-    </Modal>
+          <Select label="Strategy" info="Decides which compliance checks apply" value={form.strategy || 'single_let'} onChange={(v) => set({ strategy: v })} options={STRATEGIES} />
+          <Select label="Nation" value={form.nation} onChange={(v) => set({ nation: v })} options={NATIONS} />
+          <Select label="Tenure" value={form.tenure} onChange={(v) => set({ tenure: v })} options={[{ value: 'freehold', label: 'Freehold' }, { value: 'leasehold', label: 'Leasehold' }, { value: 'share_of_freehold', label: 'Share of freehold' }]} />
+        </Fields>
+        <CustomFieldInputs only="rest" defs={defs.data} value={form.custom} onChange={(custom) => set({ custom })} />
+      </More>
+    </FormModal>
   );
 }
 
@@ -306,7 +314,9 @@ export function EntityModal({ entity, onClose, onSaved }) {
   const [error, setError] = useState(null);
   const set = (patch) => setForm((f) => ({ ...f, ...patch }));
   const palette = colors.data?.entity_colors || [];
+  const [busy, setBusy] = useState(false);
   const save = async () => {
+    setBusy(true);
     setError(null);
     try {
       const used = new Set(session.allEntities.map((x) => x.color));
@@ -316,22 +326,26 @@ export function EntityModal({ entity, onClose, onSaved }) {
       onSaved(kept);
     } catch (e) {
       setError(e);
+    } finally {
+      setBusy(false);
     }
   };
   return (
-    <Modal open title={entity ? 'Edit entity' : 'New owning entity'} onClose={onClose} wide footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" onClick={save} disabled={!form.name}>Save</Button></>}>
-      <div className="space-y-4">
-        <ErrorNotice error={error} />
-        <div className="grid gap-3 sm:grid-cols-2">
-          <TextInput label="Name" placeholder="Joint holding A, or Example Properties Ltd" value={form.name} onChange={(v) => set({ name: v })} />
-          <Select label="Type" value={form.kind} onChange={(v) => set({ kind: v })} options={ENTITY_KINDS} />
-          {['ltd_company', 'llp'].includes(form.kind) && <TextInput label="Company number" value={form.company_number} onChange={(v) => set({ company_number: v })} />}
+    <FormModal title={entity ? 'Edit entity' : 'New owning entity'} owner={{ value: form.owner_user_id, onChange: (v) => set({ owner_user_id: v }) }} onClose={onClose} save={save} busy={busy} error={error}
+      needs={[!form.name.trim() && 'a name', ...(entity ? [] : needsOwnFields(defs.data, form.custom))]}>
+      <TextInput label="Name" placeholder="Joint holding A, or Example Properties Ltd" value={form.name} onChange={(v) => set({ name: v })} />
+      <Fields>
+        <Select label="Type" value={form.kind} onChange={(v) => set({ kind: v })} options={ENTITY_KINDS} />
+        {['ltd_company', 'llp'].includes(form.kind) && <TextInput label="Company number" value={form.company_number} onChange={(v) => set({ company_number: v })} />}
+      </Fields>
+      {form.kind === 'joint' && (
+        <Toggle label="Held by a married couple or civil partners" info="Split 50/50 unless a Form 17 date is recorded" checked={form.married_couple} onChange={(v) => set({ married_couple: v })} />
+      )}
+      <CustomFieldInputs only="needed" defs={defs.data} value={form.custom} onChange={(custom) => set({ custom })} />
+      <More name="entity" hint="FreeAgent account, colour, notes" values={entity ? [form.freeagent_account, form.notes, ...Object.values(form.custom)] : []}>
+        <Fields>
           <TextInput label="FreeAgent account" info="Which FreeAgent login holds this entity's books" value={form.freeagent_account} onChange={(v) => set({ freeagent_account: v })} />
-          <OwnerField value={form.owner_user_id} onChange={(v) => set({ owner_user_id: v })} />
-        </div>
-        {form.kind === 'joint' && (
-          <Toggle label="Held by a married couple or civil partners" info="Split 50/50 unless a Form 17 date is recorded" checked={form.married_couple} onChange={(v) => set({ married_couple: v })} />
-        )}
+        </Fields>
         <div>
           <div className="mb-1 text-xs font-medium text-muted">Colour</div>
           <div className="flex flex-wrap gap-2">
@@ -342,9 +356,9 @@ export function EntityModal({ entity, onClose, onSaved }) {
           </div>
         </div>
         <TextInput label="Notes" value={form.notes} onChange={(v) => set({ notes: v })} />
-        <CustomFieldInputs defs={defs.data} value={form.custom} onChange={(custom) => set({ custom })} />
-      </div>
-    </Modal>
+        <CustomFieldInputs only="rest" defs={defs.data} value={form.custom} onChange={(custom) => set({ custom })} />
+      </More>
+    </FormModal>
   );
 }
 
@@ -368,7 +382,9 @@ function PeopleTab() {
 export function PersonModal({ person, onClose, onSaved }) {
   const [form, setForm] = useState({ name: person?.name || '', email: person?.email || '', phone: person?.phone || '', notes: person?.notes || '', other_income: person?.other_income ?? '', owner_user_id: person ? person.owner_user_id ?? null : undefined });
   const [error, setError] = useState(null);
+  const [busy, setBusy] = useState(false);
   const save = async () => {
+    setBusy(true);
     try {
       const body = { ...form, other_income: form.other_income === '' || form.other_income === null ? null : Number(String(form.other_income).replace(/[^0-9.]/g, '')) };
       const kept = person ? await api.patch(`/api/people/${person.id}`, body) : await api.post('/api/people', body);
@@ -376,19 +392,22 @@ export function PersonModal({ person, onClose, onSaved }) {
       onSaved(kept);
     } catch (e) {
       setError(e);
+    } finally {
+      setBusy(false);
     }
   };
+  const box = (key) => ({ value: String(form[key] ?? ''), onChange: (v) => setForm((x) => ({ ...x, [key]: v })) });
   return (
-    <Modal open title={person ? 'Edit person' : 'New person'} onClose={onClose} footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" onClick={save} disabled={!form.name}>Save</Button></>}>
-      <div className="space-y-3">
-        <ErrorNotice error={error} />
-        <TextInput label="Name" value={form.name} onChange={(v) => setForm({ ...form, name: v })} />
-        <TextInput label="Email" type="email" value={form.email} onChange={(v) => setForm({ ...form, email: v })} />
-        <TextInput label="Phone" value={form.phone} onChange={(v) => setForm({ ...form, phone: v })} />
-        <TextInput label="Other taxable income a year (£)" inputMode="decimal" info="Salary, pensions and other profits" value={String(form.other_income ?? '')} onChange={(v) => setForm({ ...form, other_income: v })} />
-        <TextInput label="Notes" value={form.notes} onChange={(v) => setForm({ ...form, notes: v })} />
-        <OwnerField value={form.owner_user_id} onChange={(v) => setForm({ ...form, owner_user_id: v })} />
-      </div>
-    </Modal>
+    <FormModal title={person ? 'Edit person' : 'New person'} owner={{ value: form.owner_user_id, onChange: (v) => setForm({ ...form, owner_user_id: v }) }} onClose={onClose} save={save} busy={busy} error={error} needs={!form.name.trim() && 'a name'}>
+      <TextInput label="Name" {...box('name')} />
+      <Fields>
+        <TextInput label="Phone" type="tel" {...box('phone')} />
+        <TextInput label="Email" type="email" {...box('email')} />
+      </Fields>
+      <More name="person" hint="Other income, notes" values={person ? [form.other_income, form.notes] : []}>
+        <TextInput label="Other taxable income a year (£)" inputMode="decimal" info="Salary, pensions and other profits" {...box('other_income')} />
+        <TextInput label="Notes" {...box('notes')} />
+      </More>
+    </FormModal>
   );
 }

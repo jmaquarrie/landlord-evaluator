@@ -99,6 +99,13 @@ describe('buttons and menus follow docs/ui/STYLE-GUIDE.md', () => {
   it('questions use confirmDialog, promptDialog or noticeDialog, never the browser pop-ups', () => {
     expect(files.filter(({ f, s }) => f !== 'os/ConfirmDialog.jsx' && /(window\.|[^\w.])(prompt|alert|confirm)\(/.test(s)).map(({ f }) => f)).toEqual([]);
   });
+  it('a question gives its consequence as message, or it never shows', () => {
+    const calls = files.flatMap(({ f, s }) => [...s.matchAll(/(confirmDialog|noticeDialog|promptDialog)\(\{[^]*?\}\)/g)].map((m) => [f, m[0]]));
+    expect(calls.filter(([, c]) => /[{,\s]body:/.test(c)).map(([f]) => f)).toEqual([]);
+  });
+  it('boxes in a popup have no asterisk or “(optional)”: it says what it still needs beside Save', () => {
+    expect(files.filter(({ f }) => f.startsWith('os/components')).flatMap(({ f, s }) => s.split('\n').flatMap((line, i) => (/\(optional\)|label="[^"]* \*"|\? ' \*' :/.test(line) ? [`${f}:${i + 1}`] : [])))).toEqual([]);
+  });
   it('there is one dropdown menu', () => {
     const allowed = ['os/components.jsx', 'os/components/ObjectActions.jsx', 'App.jsx', 'os/Account.jsx'];
     expect(files.filter(({ f, s }) => !allowed.includes(f) && /role="menu(item)?"/.test(s)).map(({ f }) => f)).toEqual([]);

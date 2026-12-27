@@ -6,12 +6,12 @@ import { chooseOneShot } from '../components/OneShotChooser.jsx';
 import { useStore } from '../../state/store.jsx';
 import { hashQuery, navigate } from '../../router.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Card, CardCorner, IconButton, Modal, Notice, Segmented, Select, Tag, TextArea, TextInput, cx, BackLink, Heading, Caret, TextBox, Glyph, Answer, LinePicture, Stat } from '../../components/ui.jsx';
+import { Button, Card, CardCorner, IconButton, Notice, Segmented, Select, Tag, TextArea, TextInput, cx, BackLink, Heading, Caret, TextBox, Glyph, Answer, LinePicture, Stat } from '../../components/ui.jsx';
 import { toastSaved } from '../toast.js';
 import { api, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 import { useSession } from '../session.jsx';
-import RecordOwner, { OwnerField } from '../components/RecordOwner.jsx';
+import RecordOwner from '../components/RecordOwner.jsx';
 import { EntityChip, ErrorNotice, RecordError, Loading, PageHeader, RequireServer } from '../components.jsx';
 import DriveFiles from '../DriveFiles.jsx';
 import { RecordSection } from '../records.jsx';
@@ -33,6 +33,7 @@ import { moveStage, projectStages, stageLabel } from '../../lib/projectStages.js
 import HiddenReports from '../components/HiddenReports.jsx';
 import { PROJECT_REPORTS, hiddenReports, withReport } from '../../lib/projectReports.js';
 import { CHART } from '../../lib/chartColours.js';
+import FormModal, { Fields } from '../components/FormModal.jsx';
 
 export default function ProjectPage({ id }) {
   return (
@@ -104,8 +105,8 @@ function Project({ id }) {
   const canWrite = session.canWrite(p.entity_id);
   const list = [...(tasks.data || [])].sort((a,b)=>Date.parse(a.created_at)-Date.parse(b.created_at));
   const archive = async permanent => {
-    if (!await confirmDialog({title:permanent?'Delete permanently':'Archive project',
-      message:permanent?'Permanently delete this project, tasks and budgets? This cannot be undone.':'Hide this project and its tasks until restored?',
+    if (!await confirmDialog({title:permanent ? 'Delete this project for good?' : 'Archive this project?',
+      message:permanent ? 'Its tasks and budgets go too. You can’t undo this.' : 'It and its tasks are hidden until you bring them back.',
       confirmLabel:permanent?'Delete permanently':'Archive',danger:true})) return;
     setBusy(true);
     try {
@@ -623,10 +624,10 @@ function BudgetLines({ budget, p, canWrite }) {
   return (
     <RecordSection title="Budget lines" path="project-budget" query={{ project_id: p.id, sort: 'position' }}
       fields={[
-        { key: 'category', label: 'Category', type: 'select', required: true, options: catOptions },
-        { key: 'description', label: 'What for', hint: 'e.g. kitchen, rewire, skip hire' },
-        { key: 'amount', label: 'Budget (£)', type: 'money', required: true },
-        { key: 'capital_or_revenue', label: 'Capital or revenue', type: 'select', options: [{ value: '', label: 'Not set' }, { value: 'capital', label: 'Capital' }, { value: 'revenue', label: 'Revenue' }] },
+        { key: 'category', label: 'Category', type: 'select', required: true, need: 'a category', options: catOptions },
+        { key: 'description', label: 'What for', full: true, hint: 'e.g. kitchen, rewire, skip hire' },
+        { key: 'amount', label: 'Budget (£)', type: 'money', required: true, need: 'an amount' },
+        { key: 'capital_or_revenue', more: true, label: 'Capital or revenue', type: 'select', options: [{ value: '', label: 'Not set' }, { value: 'capital', label: 'Capital' }, { value: 'revenue', label: 'Revenue' }] },
       ]}
       defaults={{ project_id: p.id }} canWrite={canWrite} addLabel="Add budget line" onChange={budget.reload}
       columns={[
@@ -667,8 +668,8 @@ function Budget({ budget, p, changed, onLinked }) {
   async function allocate(line) {
     const refund = !line.project_id && line.amount > 0;
     if (refund && !(await confirmDialog({
-      title: 'Confirm refund',
-      message: `Confirm ${money(line.amount)} is a refund for this project. It will reduce the recorded spend.`,
+      title: `Is ${money(line.amount)} a refund for this project?`,
+      message: 'It comes off what the project has spent.',
       confirmLabel: 'Confirm',
       cancelLabel: 'Cancel',
       danger: false,
@@ -825,7 +826,6 @@ function EditProjectModal({ project, onClose, onSaved }) {
   const set = (k) => (v) => setForm((f) => ({ ...f, [k]: v }));
   const properties = (session.properties || []).filter((x) => x.entity_id === project.entity_id);
   const save = async () => {
-    if (!form.name.trim()) return setError({ message: 'Give the project a name.' });
     setBusy(true);
     setError(null);
     try {
@@ -845,20 +845,15 @@ function EditProjectModal({ project, onClose, onSaved }) {
     }
   };
   return (
-    <Modal open title="Edit project" onClose={onClose}
-      footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={busy} onClick={save}>{busy ? 'Saving…' : 'Save project'}</Button></>}>
-      <div className="space-y-3">
-        <ErrorNotice error={error} />
-        <TextInput label="Project name" value={form.name} onChange={set('name')} autoFocus />
-        <div className="grid gap-3 sm:grid-cols-2">
-          <TextInput label="Stage" value={form.stage} onChange={set('stage')} placeholder="e.g. Refurb" />
-          <TextInput label="Start date" type="date" value={form.startOn} onChange={set('startOn')} />
-        </div>
-        <Select label="Property" value={form.property_id} onChange={set('property_id')}
-          options={[{ value: '', label: 'No property yet' }, ...properties.map((x) => ({ value: x.id, label: x.name }))]} />
-        <OwnerField value={form.owner_user_id} onChange={set('owner_user_id')} />
-        <TextArea label="Description" rows={4} value={form.description} onChange={set('description')} />
-      </div>
-    </Modal>
+    <FormModal title="Edit project" owner={{ value: form.owner_user_id, onChange: set('owner_user_id') }} onClose={onClose} save={save} busy={busy} error={error} needs={!form.name.trim() && 'a name'}>
+      <TextInput label="Name" value={form.name} onChange={set('name')} autoFocus />
+      <Fields>
+        <TextInput label="Stage" value={form.stage} onChange={set('stage')} placeholder="Refurb" />
+        <TextInput label="Start date" type="date" value={form.startOn} onChange={set('startOn')} />
+      </Fields>
+      <Select label="Property" value={form.property_id} onChange={set('property_id')}
+        options={[{ value: '', label: 'No property yet' }, ...properties.map((x) => ({ value: x.id, label: x.name }))]} />
+      <TextArea label="Description" rows={3} value={form.description} onChange={set('description')} />
+    </FormModal>
   );
 }

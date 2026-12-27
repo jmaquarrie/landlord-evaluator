@@ -5,7 +5,7 @@ import { useReportFilter } from '../components/ReportEdit.jsx';
 import { REPORTS, wholeReport } from '../../lib/todayCards.js';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { Button, Card, CornerControls, Notice, Sections, Segmented, Stat, Tag, cx, Heading, DataTable, Chip, FigureRow, Answer, Modal, TextButton } from '../../components/ui.jsx';
+import { Button, Card, CornerControls, Notice, Sections, Segmented, Stat, Tag, cx, Heading, DataTable, Chip, FigureRow, Answer, Modal, TextButton, Toggle } from '../../components/ui.jsx';
 import { FINANCE_TABS, findSection } from '../../lib/pageSections.js';
 import { groupAgencies, isLettingCompany } from '../../lib/agencies.js';
 import { hashQuery } from '../../router.js';
@@ -232,13 +232,11 @@ function FinanceOverview({ filter, period, picker, onDefaultDates }) {
         {session.isOwner && b.connected.length > 0 && show('freeagent_pnl', 'dashboard:freeagent', true, <FreeAgentPnl connected={b.connected} from={period.from} to={period.to} />)}
       </div>
       {customising && (
-        <Modal open title="Customise Overview" onClose={() => setCustomising(false)} footer={<Button variant="primary" onClick={() => setCustomising(false)}>Done</Button>}>
+        <Modal open title="Customise Overview" onClose={() => setCustomising(false)}>
           <fieldset>
             <legend className="mb-1 text-sm font-medium">Show</legend>
             {OVERVIEW_REPORTS.map((r) => (
-              <label key={r.id} className="flex min-h-[32px] items-center gap-2 text-sm">
-                <input type="checkbox" className="h-4 w-4 accent-brand" checked={!hidden.includes(r.id)} onChange={() => toggle(r.id)} />{r.label}
-              </label>
+              <div key={r.id} className="py-1"><Toggle label={r.label} checked={!hidden.includes(r.id)} onChange={() => toggle(r.id)} /></div>
             ))}
           </fieldset>
           <DefaultDates className="mt-3 border-t border-line pt-3" onSaved={onDefaultDates} />

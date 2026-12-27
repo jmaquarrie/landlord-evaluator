@@ -1,13 +1,14 @@
 import { Suspense, lazy, useState, useEffect, useRef } from 'react';
-import { Button, Modal, NumberInput, Select, TextInput } from '../../components/ui.jsx';
+import { Button, NumberInput, Select, TextInput } from '../../components/ui.jsx';
 import { api, serverConfigured, useLoad } from '../../os/api.js';
 import { useSession } from '../../os/session.jsx';
-import { ErrorNotice } from '../../os/components.jsx';
 import { todayIso } from '../../os/format.js';
 import { money } from '../../os/fields.js';
 import { milestoneStage } from '../../lib/defaults.js';
 import { useStore } from '../../state/store.jsx';
 import { hashQuery, navigate } from '../../router.js';
+import FormModal, { Fields, More } from '../../os/components/FormModal.jsx';
+import { stored } from '../../lib/format.js';
 
 const NewProjectModal = lazy(() =>
   import('../../os/pages/ProjectsPage.jsx').then((m) => ({ default: m.NewProjectModal })),
@@ -128,92 +129,38 @@ function AddToPortfolio({ deal, entities, defaultEntity, onClose, onSaved }) {
     }
   };
   return (
-    <Modal
-      open
-      title={deal.projectId ? 'Record completion' : 'Add to portfolio'}
-      onClose={busy ? () => {} : onClose}
-      footer={
-        <>
-          <Button disabled={busy} onClick={onClose}>
-            Cancel
-          </Button>
-          <Button variant="primary" disabled={busy || !valid || !form.entity_id || choices.loading} onClick={save}>
-            {busy ? 'Saving…' : existing ? 'Link property' : 'Create property'}
-          </Button>
-        </>
-      }
-    >
-      <div className="space-y-3">
-        <ErrorNotice error={error || choices.error} />
-        <p className="text-sm text-muted">
-          Record the actual purchase once it completes. Until then the purchase stays in the project forecast.
-        </p>
-        <Select
-          label="Owning entity"
-          disabled={!!deal.buyerId}
-          value={form.entity_id}
-          onChange={(v) => {
-            set({ entity_id: v });
-            setExisting('');
-          }}
-          options={entities.map((e) => ({ value: e.id, label: e.name }))}
-        />
+    <FormModal title={deal.projectId ? 'Record completion' : 'Add to portfolio'} onClose={onClose} save={save} busy={busy} error={error || choices.error}
+      saveLabel={existing ? 'Link property' : 'Save'} disabled={!valid || choices.loading}
+      needs={[!form.entity_id && 'an owner', !existing && !form.name.trim() && 'a name', !existing && !form.acquired_on && 'the completion date', !existing && !(form.purchase_price > 0) && 'the price']}>
+      <Fields>
+        <Select label="Owning entity" disabled={!!deal.buyerId} value={form.entity_id} onChange={(v) => { set({ entity_id: v }); setExisting(''); }}
+          options={entities.map((e) => ({ value: e.id, label: e.name }))} />
         {(existing || choices.data?.length > 0) && (
-          <Select
-            label="Portfolio record"
-            value={existing}
-            disabled={!!deal.propertyId}
-            onChange={setExisting}
-            options={[
-              { value: '', label: 'Add a new property' },
-              ...(choices.data || []).filter((p) => p.status !== 'sold').map((p) => ({ value: p.id, label: p.name })),
-            ]}
-          />
+          <Select label="Property" value={existing} disabled={!!deal.propertyId} onChange={setExisting}
+            options={[{ value: '', label: 'Add a new one' }, ...(choices.data || []).filter((p) => p.status !== 'sold').map((p) => ({ value: p.id, label: p.name }))]} />
         )}
-        {existing ? (
-          <div className="rounded-md bg-paper p-3 text-sm">
-            {property && (
-              <p>
-                {property.address || property.name} · {property.acquired_on || 'No completion date'} ·{' '}
-                {money(property.purchase_price)}
-              </p>
-            )}
-            {!choices.loading && !valid && (
-              <a className="text-brand underline" href={'#/property/' + existing}>
-                Check the purchase date and price in the property overview
-              </a>
-            )}
-            {valid && <p className="mt-1">This links the existing record and keeps its purchase figures.</p>}
-          </div>
-        ) : (
-          <>
+      </Fields>
+      {existing ? (
+        <div className="rounded-md bg-paper p-3 text-sm">
+          {property && <p>{property.address || property.name} · {property.acquired_on || 'No completion date'} · {money(property.purchase_price)}</p>}
+          {!choices.loading && !valid && <a className="text-brand underline" href={'#/property/' + existing}>Check its purchase date and price first</a>}
+          {valid && <p className="mt-1 text-muted">Keeps its own purchase figures.</p>}
+        </div>
+      ) : (
+        <>
+          <Fields>
+            <TextInput label="Completed on" type="date" info="Until it completes, the purchase stays in the project forecast" max={todayIso()} value={form.acquired_on} onChange={(v) => set({ acquired_on: v })} />
+            <NumberInput label="Purchase price" kind="money" value={form.purchase_price} onChange={(v) => set({ purchase_price: v })} />
+          </Fields>
+          <More name="add-to-portfolio" hint="Name, postcode and status, taken from the deal">
             <TextInput label="Name" value={form.name} onChange={(v) => set({ name: v })} />
-            <div className="grid gap-3 sm:grid-cols-2">
+            <Fields>
               <TextInput label="Postcode" value={form.postcode} onChange={(v) => set({ postcode: v })} />
-              <NumberInput
-                label="Purchase price"
-                kind="money"
-                value={form.purchase_price}
-                onChange={(v) => set({ purchase_price: v })}
-              />
-              <TextInput
-                label="Completed on"
-                type="date"
-                required
-                max={todayIso()}
-                value={form.acquired_on}
-                onChange={(v) => set({ acquired_on: v })}
-              />
-              <Select
-                label="Status"
-                value={form.status}
-                onChange={(v) => set({ status: v })}
-                options={STATUSES.map((s) => ({ value: s, label: s.replace('_', ' ') }))}
-              />
-            </div>
-          </>
-        )}
-      </div>
-    </Modal>
+              <Select label="Status" value={form.status} onChange={(v) => set({ status: v })} options={STATUSES.map((s) => ({ value: s, label: stored(s) }))} />
+            </Fields>
+          </More>
+        </>
+      )}
+    </FormModal>
   );
 }

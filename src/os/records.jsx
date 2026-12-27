@@ -2,19 +2,24 @@ import {ActivityButton} from './components/Activity.jsx';
 // A generic list + add/edit form for any record type, driven by a field list.
 // Used for loans, insurance, compliance items, ledger lines, tasks and more.
 import { useRef, useState } from 'react';
-import { Button, Card, Modal, Select, TextArea, TextInput, Heading, TextButton } from '../components/ui.jsx';
+import { Button, Card, Select, TextArea, TextInput, Heading, TextButton } from '../components/ui.jsx';
 import { toastSaved } from './toast.js';
 import { api, useLoad } from './api.js';
 import { RecordFiles } from './DriveFiles.jsx';
 import { confirmDialog } from './ConfirmDialog.jsx';
 import { useNewLink } from '../router.js';
 import { hasOwner } from '../lib/recordOwners.js';
-import { OwnerField } from './components/RecordOwner.jsx';
+import { filledIn, needsOwnFields, thingIn } from '../lib/formWords.js';
+import FormModal, { Fields, More, Rows } from './components/FormModal.jsx';
+import { useSession } from './session.jsx';
 import { CustomFieldInputs, ErrorNotice, Loading, Table, TableHeader, formatCustom, useFieldDefs } from './components.jsx';
 
 /**
  * fields: [{ key, label, type: 'text'|'date'|'number'|'money'|'percent'|'select'|'textarea'|'list', options?, required?, hint? }]
  * 'percent' is stored as a number like 5.25 (rate %), 'list' as a text[] edited comma-separated.
+ * Keep the boxes most people fill in at the top. `more: true` puts one behind "More details", `group: 'Deposit'` behind
+ * a closed row of that name, and `when: (form, record) => bool` shows one only when it matters. `need` is how a
+ * required one is named beside Save: 'a lender'. `full` takes the whole line.
  */
 export function RecordModal({ title, path, record, fields, defaults = {}, customType, fileType, onClose, onSaved, onDelete }) {
   const defs = useFieldDefs(customType || null);
@@ -23,7 +28,9 @@ export function RecordModal({ title, path, record, fields, defaults = {}, custom
   const [form, setForm] = useState(() => {
     const f = {};
     for (const fd of fields) {
-      const v = record?.[fd.key] ?? defaults[fd.key];
+      // A new record keeps the choice its list opens on, or it would show one and save none.
+      const first = fd.type === 'select' && !record?.id ? fd.options?.[0]?.value : undefined;
+      const v = record?.[fd.key] ?? defaults[fd.key] ?? first;
       f[fd.key] = fd.type === 'list' ? (v || []).join(', ') : v ?? '';
     }
     return { ...f, custom: record?.custom || {} };
@@ -69,14 +76,9 @@ export function RecordModal({ title, path, record, fields, defaults = {}, custom
       setBusy(false);
     }
   };
+  const thing = thingIn(title);
   const remove = async () => {
-    if (!(await confirmDialog({
-      title: 'Delete record',
-      message: 'Delete this record? This is recorded in the audit log.',
-      confirmLabel: 'Delete',
-      cancelLabel: 'Cancel',
-      danger: true,
-    }))) return;
+    if (!(await confirmDialog({ title: `Delete this ${thing}?`, message: 'You can’t undo this.', confirmLabel: 'Delete' }))) return;
     try {
       await api.del(`/api/${path}/${record.id}`);
       toastSaved('Deleted');
@@ -85,69 +87,68 @@ export function RecordModal({ title, path, record, fields, defaults = {}, custom
       setError(e);
     }
   };
-  const missing = fields.some((f) => f.required && (form[f.key] === '' || form[f.key] === null));
+  const { accounts } = useSession();
+  const empty = (f) => !filledIn([form[f.key]]);
+  // A box that only matters sometimes still shows when it holds something.
+  const shown = fields.filter((f) => !f.when || !empty(f) || f.when(form, record));
+  const own = (defs.data || []).filter((d) => !d.archived);
+  const ownRest = own.filter((d) => !d.required);
+  const rest = shown.filter((f) => f.more);
+  const groups = [...new Set(shown.map((f) => f.group).filter(Boolean))];
+  const showOwner = owned && accounts.length > 0;
+  const words = (list) => list.map((f) => f.short || f.label.replace(/ \(.*\)$/, '')).join(', ');
+  const boxes = (list) => list.map((fd) => <RecordField key={fd.key} field={fd} value={form[fd.key]} onChange={(v) => set(fd.key, v)} />);
 
   return (
-    <Modal
-      open
-      wide
-      title={title}
-      onClose={onClose}
-      footer={
-        <>
-          {record?.id && onDelete && <Button variant="danger" className="mr-auto" onClick={remove}>Delete</Button>}
-          <ActivityButton type={path} id={record?.id}/>
-          <Button onClick={onClose}>Cancel</Button>
-          <Button variant="primary" onClick={save} disabled={busy || missing}>Save</Button>
-        </>
-      }
-    >
-      <div className="space-y-4">
-        <ErrorNotice error={error} />
-        <div className="grid gap-3 sm:grid-cols-2">
-          {fields.map((fd) => {
-            const label = `${fd.label}${fd.required ? ' *' : ''}`;
-            if (fd.type === 'select') {
-              return <Select key={fd.key} label={label} info={fd.hint} value={form[fd.key]} onChange={(v) => set(fd.key, v)} options={fd.options} />;
-            }
-            if (fd.type === 'textarea') {
-              return <TextArea key={fd.key} label={label} className="sm:col-span-2" rows={3} value={form[fd.key]} onChange={(v) => set(fd.key, v)} />;
-            }
-            return (
-              <TextInput
-                key={fd.key}
-                label={label}
-                info={fd.hint}
-                placeholder={fd.type === 'list' ? 'Separate with commas' : undefined}
-                type={fd.type === 'date' ? 'date' : 'text'}
-                inputMode={['number', 'money', 'percent'].includes(fd.type) ? 'decimal' : undefined}
-                value={form[fd.key]}
-                onChange={(v) => set(fd.key, v)}
-              />
-            );
-          })}
-          {owned && <OwnerField value={owner} onChange={setOwner} />}
+    <FormModal title={title} owner={showOwner ? { value: owner, onChange: setOwner } : undefined} onClose={onClose} save={save} busy={busy} error={error}
+      needs={[...fields.filter((f) => f.required && empty(f)).map((f) => f.need || `the ${words([f]).toLowerCase()}`), ...(record?.id ? [] : needsOwnFields(own, form.custom))]}
+      left={record?.id && <>{onDelete && <Button variant="danger" onClick={remove}>Delete</Button>}<ActivityButton type={path} id={record.id} /></>}>
+      <Fields>{boxes(shown.filter((f) => !f.more && !f.group))}</Fields>
+      <CustomFieldInputs only="needed" defs={own} value={form.custom} onChange={(custom) => set('custom', custom)} />
+      {fileType && (record?.id ? <RecordFiles compact recordType={fileType} recordId={record.id} /> : (
+        <div className="space-y-1.5">
+          <Heading size="label">Files</Heading>
+          {files.length > 0 && (
+            <ul className="space-y-1">
+              {files.map((f, i) => (
+                <li key={`${f.name}${i}`} className="flex items-center justify-between gap-2 text-sm">
+                  <span className="min-w-0 truncate">{f.name}</span>
+                  <TextButton tone="muted" aria-label={`Remove ${f.name}`} onClick={() => setFiles(files.filter((x) => x !== f))}>Remove</TextButton>
+                </li>
+              ))}
+            </ul>
+          )}
+          <Button size="sm" onClick={() => picker.current?.click()}>Choose files</Button>
+          <input ref={picker} type="file" multiple className="hidden" aria-label="Choose files" onChange={(e) => { setFiles([...files, ...e.target.files]); e.target.value = ''; }} />
         </div>
-        {customType && <CustomFieldInputs defs={defs.data} value={form.custom} onChange={(custom) => set('custom', custom)} />}
-        {fileType && (record?.id ? <RecordFiles compact recordType={fileType} recordId={record.id} /> : (
-          <div className="space-y-1.5">
-            <Heading size="label">Files</Heading>
-            {files.length > 0 && (
-              <ul className="space-y-1">
-                {files.map((f, i) => (
-                  <li key={`${f.name}${i}`} className="flex items-center justify-between gap-2 text-sm">
-                    <span className="min-w-0 truncate">{f.name}</span>
-                    <TextButton tone="muted" aria-label={`Remove ${f.name}`} onClick={() => setFiles(files.filter((x) => x !== f))}>Remove</TextButton>
-                  </li>
-                ))}
-              </ul>
-            )}
-            <Button size="sm" onClick={() => picker.current?.click()}>Choose files</Button>
-            <input ref={picker} type="file" multiple className="hidden" aria-label="Choose files" onChange={(e) => { setFiles([...files, ...e.target.files]); e.target.value = ''; }} />
-          </div>
-        ))}
-      </div>
-    </Modal>
+      ))}
+      <Rows>
+        {groups.map((g) => {
+          const list = shown.filter((f) => f.group === g);
+          return <More key={g} name={`${path}:${g}`} label={g} hint={words(list)} values={list.map((f) => form[f.key])}><Fields>{boxes(list)}</Fields></More>;
+        })}
+        {(rest.length > 0 || ownRest.length > 0) && (
+          <More name={path} hint={words([...rest, ...ownRest])}
+            values={record?.id ? [...rest.map((f) => form[f.key]), ...ownRest.map((d) => form.custom[d.key])] : []}>
+            <Fields>{boxes(rest)}</Fields>
+            <CustomFieldInputs only="rest" defs={own} value={form.custom} onChange={(custom) => set('custom', custom)} />
+          </More>
+        )}
+      </Rows>
+    </FormModal>
+  );
+}
+
+/** One box, by its type. */
+function RecordField({ field: fd, value, onChange }) {
+  if (fd.type === 'select') return <Select label={fd.label} info={fd.hint} value={value} onChange={onChange} options={fd.options} />;
+  if (fd.type === 'textarea') return <TextArea label={fd.label} info={fd.hint} className="sm:col-span-2" rows={3} value={value} onChange={onChange} />;
+  return (
+    <TextInput label={fd.label} info={fd.hint} className={fd.full ? 'sm:col-span-2' : undefined}
+      placeholder={fd.type === 'list' ? 'Separate names with commas' : undefined}
+      type={fd.type === 'date' ? 'date' : 'text'}
+      inputMode={['number', 'money', 'percent'].includes(fd.type) ? 'decimal' : undefined}
+      value={value} onChange={onChange} />
   );
 }
 
@@ -184,7 +185,7 @@ export function RecordSection({ newKind, title, subtitle, info, path, query, fie
       )}
       {editing && (
         <RecordModal
-          title={editing.id ? `Edit ${title.toLowerCase()}` : `${addLabel}`}
+          title={editing.id ? `Edit ${thingIn(addLabel)}` : addLabel}
           path={path}
           record={editing.id ? editing : null}
           fields={fields}

@@ -76,7 +76,7 @@ export default function AutopilotSettings() {
   });
 
   const disconnectGoogle = async () => {
-    if (!await confirmDialog({ title: 'Disconnect Google Gmail & Calendar?', body: 'Direct syncing will stop until you reconnect.', confirmLabel: 'Disconnect', danger: true })) return;
+    if (!await confirmDialog({ title: 'Disconnect Google Gmail & Calendar?', message: 'Direct syncing will stop until you reconnect.', confirmLabel: 'Disconnect', danger: true })) return;
     await act('google-disconnect', async () => {
       await api.del('/api/google/disconnect');
       google.reload();
@@ -85,7 +85,7 @@ export default function AutopilotSettings() {
   };
 
   const revokePortal = async (id) => {
-    if (!await confirmDialog({ title: 'Revoke upload link?', body: 'Anyone using this link will immediately lose access.', confirmLabel: 'Revoke', danger: true })) return;
+    if (!await confirmDialog({ title: 'Turn off this upload link?', message: 'It stops working straight away for anyone who has it.', confirmLabel: 'Turn off', danger: true })) return;
     await act(`revoke:${id}`, async () => {
       await api.del(`/api/portals/${id}`);
       portals.reload();

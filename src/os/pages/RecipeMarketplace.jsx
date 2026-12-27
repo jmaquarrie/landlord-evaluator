@@ -5,6 +5,8 @@ import { timetableText } from '../../lib/recipeTiming.js';
 import { navigate } from '../../router.js';
 import { api, useLoad } from '../api.js';
 import { useSession } from '../session.jsx';
+import { summariseStep } from '../../lib/recipeSteps.js';
+import { stepMeta } from '../components/recipe/stepCatalogue.jsx';
 import { ErrorNotice, Loading, RequireServer, PageHeader } from '../components.jsx';
 
 const base = '/api/recipes/marketplace';
@@ -133,38 +135,29 @@ function Marketplace() {
           onClose={() => {
             if (!busy) preview(null);
           }}
-          footer={
-            <Button variant="primary" onClick={install} disabled={busy}>
-              {busy ? 'Copying…' : 'Copy to My recipes'}
-            </Button>
-          }
+          footer={<>
+            <Button onClick={() => preview(null)} disabled={busy}>Cancel</Button>
+            <Button variant="primary" onClick={install} disabled={busy}>{busy ? 'Copying…' : 'Copy to My recipes'}</Button>
+          </>}
         >
           <div className="space-y-3 text-sm">
-            <Tag>Inactive example</Tag> {triggerLabel(item.trigger)} {item.target && ' · ' + item.target}
+            <ErrorNotice error={error} />
             <p>{item.description}</p>
-            {item.group === 'Original recipes' && (
-              <p>Replace any sample contacts, addresses and budgets with your own before enabling.</p>
-            )}
+            <p className="text-muted">{triggerLabel(item.trigger)}{item.target && ' · ' + item.target}</p>
             {item.setup && <p className="font-medium">{item.setup}</p>}
-            {item.inputs.length > 0 && <p>Inputs · {item.inputs.map((i) => i.label || i.key).join(', ')}</p>}
-            {usesAI(item) && <p>Live runs may share linked evidence with your configured AI provider and use credits.</p>}
+            {item.inputs.length > 0 && <p>It asks for: {item.inputs.map((i) => i.label || i.key).join(', ')}.</p>}
             <ol className="space-y-2">
               {item.steps.map((step, i) => (
                 <li key={step.id} className="border-l-2 border-accent pl-3">
-                  <strong>
-                    {i + 1}. {step.name || step.type}
-                  </strong>
-                  <details>
-                    <summary className="cursor-pointer text-muted">{step.type} · Settings</summary>
-                    <pre className="whitespace-pre-wrap break-words text-xs">
-                      {JSON.stringify({ ...step.config, next: step.next }, null, 2)}
-                    </pre>
-                  </details>
+                  <strong>{i + 1}. {step.name || stepMeta(step.type).label}</strong>
+                  <p className="break-words text-muted">{summariseStep(step, item.steps, { inputs: item.inputs, recordType: item.attached_record_type })}</p>
                 </li>
               ))}
             </ol>
-            <p>Check records, recipients and approvals before enabling your copy.</p>
-            <ErrorNotice error={error} />
+            <p className="text-xs text-muted">
+              Your copy starts switched off. {item.group === 'Original recipes' ? 'Put in your own contacts, addresses and budgets before you turn it on.' : 'Check who it contacts before you turn it on.'}
+              {usesAI(item) && ' It uses AI, which can cost credits and reads the records it is linked to.'}
+            </p>
           </div>
         </Modal>
       )}

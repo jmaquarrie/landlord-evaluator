@@ -8,7 +8,7 @@ import PortalLinkButton from '../components/PortalLinkButton.jsx';
 import { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { Button, Card, Modal, Notice, Row, Sections, Select, Stat, Tabs, Tag, TextInput, cx, TextButton, BackLink, Heading, Caret, FigureRow } from '../../components/ui.jsx';
+import { Button, Card, Notice, Row, Sections, Select, Stat, Tabs, Tag, TextInput, cx, TextButton, BackLink, Heading, Caret, FigureRow } from '../../components/ui.jsx';
 import { toastSaved } from '../toast.js';
 import { lookupPostcode } from '../../lib/data/postcodes.js';
 import { navigate } from '../../router.js';
@@ -16,7 +16,7 @@ import { api, openAttachment, useLoad } from '../api.js';
 import { useAgencyChoices } from '../agencyChoices.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 import { useSession } from '../session.jsx';
-import { OwnerField, ownerName } from '../components/RecordOwner.jsx';
+import { ownerName } from '../components/RecordOwner.jsx';
 import { CustomFieldInputs, EntityChip, ErrorNotice, RecordError, Loading, PageHeader, RequireServer, Table, TableHeader, formatCustom, useFieldDefs } from '../components.jsx';
 import DriveFiles from '../DriveFiles.jsx';
 import LinkedRecords from '../components/LinkedRecords.jsx';
@@ -38,6 +38,7 @@ import { stored } from '../../lib/format.js';
 import { PropertyRentalRules } from './RentalRulesPage.jsx';
 import { Journey } from './Investor.jsx';
 import { TranscriptModal, formatLondonDateTime } from '../components/CallsInbox.jsx';
+import FormModal, { Fields, More, Rows } from '../components/FormModal.jsx';
 
 export { tenancyFlags };
 export default function PropertyPage({ id, tab }) {
@@ -151,7 +152,7 @@ function Tenancy({ p, canWrite }) {
       path="property-visits" query={{ property_id: p.id, sort: 'visited_on', dir: 'desc' }} defaults={{ property_id: p.id, visited_on: todayIso() }}
       canWrite={canWrite} addLabel="Record visit" empty="No visits recorded."
       fields={[
-        { key: 'visited_on', label: 'Date', type: 'date', required: true },
+        { key: 'visited_on', label: 'Date', type: 'date', required: true, need: 'a date' },
         { key: 'notes', label: 'What you found', type: 'textarea' },
       ]}
       columns={[
@@ -183,8 +184,8 @@ function Value({ p, canWrite }) {
         query={{ property_id: p.id, sort: 'valued_on', dir: 'desc' }} defaults={{ property_id: p.id, valued_on: todayIso(), source: 'estimate' }} canWrite={canWrite}
         addLabel="Add valuation" onChange={nw.reload}
         fields={[
-          { key: 'valued_on', label: 'Date', type: 'date', required: true },
-          { key: 'amount', label: 'Value (£)', type: 'money', required: true },
+          { key: 'valued_on', label: 'Date', type: 'date', required: true, need: 'a date' },
+          { key: 'amount', label: 'Value (£)', type: 'money', required: true, need: 'a value' },
           { key: 'source', label: 'Source', type: 'select', options: SOURCES.map(([value, label]) => ({ value, label })) },
           { key: 'notes', label: 'Notes', type: 'textarea' },
         ]}
@@ -590,56 +591,61 @@ function EditPropertyModal({ p, defs, onClose, onSaved }) {
   const agents = useAgencyChoices([p.letting_agent_id]);
   const [error, setError] = useState(null);
   const set = (patch) => setForm((f) => ({ ...f, ...patch }));
+  const [busy, setBusy] = useState(false);
   const save = async () => {
+    setBusy(true);
     try {
       await api.patch(`/api/properties/${p.id}`, { ...form, ...Object.fromEntries(HOME_FIELDS.map((f) => [f.key, form[f.key] === '' ? null : ['whole', 'number'].includes(f.type) ? Number(form[f.key]) : form[f.key]])), letting_agent_id: form.letting_agent_id || null, calendar_target: form.calendar_target || null, acquired_on: form.acquired_on || null, purchase_price: form.purchase_price === '' ? null : Number(form.purchase_price), purchase_costs: form.purchase_costs === '' ? null : Number(form.purchase_costs) });
       toastSaved();
       onSaved();
     } catch (e) {
       setError(e);
+    } finally {
+      setBusy(false);
     }
   };
+  const box = (key) => ({ value: form[key], onChange: (v) => set({ [key]: v }) });
+  const pounds = (key) => ({ inputMode: 'decimal', value: form[key], onChange: (v) => set({ [key]: v.replace(/[^0-9.]/g, '') }) });
   return (
-    <Modal open wide title="Edit property" onClose={onClose} footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" onClick={save}>Save</Button></>}>
-      <div className="space-y-4">
-        <ErrorNotice error={error} />
-        <div className="grid gap-3 sm:grid-cols-2">
-          <TextInput label="Short name" value={form.name} onChange={(v) => set({ name: v })} />
-          <TextInput label="Address" value={form.address} onChange={(v) => set({ address: v })} />
-          <TextInput label="Postcode" value={form.postcode} onChange={(v) => set({ postcode: v.toUpperCase() })} />
-          <Select label="Nation" value={form.nation} onChange={(v) => set({ nation: v })} options={NATIONS} />
-          <TextInput label="Tenure" value={form.tenure} onChange={(v) => set({ tenure: v })} />
-          <Select label="Strategy" info="Decides which compliance checks apply" value={form.strategy} onChange={(v) => set({ strategy: v })} options={STRATEGIES} />
-          <Select label="Status" value={form.status} onChange={(v) => set({ status: v })} options={['owned', 'refurb', 'let', 'void', 'for_sale', 'sold'].map((s) => ({ value: s, label: s.replace('_', ' ') }))} />
-          <TextInput label="Bought on" type="date" value={form.acquired_on} onChange={(v) => set({ acquired_on: v })} />
-          <TextInput label="UPRN" value={form.uprn} onChange={(v) => set({ uprn: v })} />
-          <Select label="Letting agent" hint={agents.data?.length ? null : 'Add a contact with type Letting agent first'} value={form.letting_agent_id} onChange={(v) => set({ letting_agent_id: v })}
-            options={[{ value: '', label: 'None' }, ...(agents.data || []).map((c) => ({ value: c.id, label: c.company ? `${c.company} (${c.name})` : c.name }))]} />
-          <Select
-            label="Calendar"
-            info="Target calendar for viewings and events"
-            value={form.calendar_target}
-            onChange={(v) => set({ calendar_target: v })}
-            options={[
-              { value: '', label: 'Default' },
-              { value: 'personal', label: 'Personal' },
-              { value: 'work', label: 'Work' },
-            ]}
-          />
-          <OwnerField value={form.owner_user_id} onChange={(v) => set({ owner_user_id: v })} />
-          {prices && <><TextInput label="Purchase price (£)" inputMode="decimal" value={form.purchase_price} onChange={(v) => set({ purchase_price: v.replace(/[^0-9.]/g, '') })} />
-          <TextInput label="Buying costs (£)" info="Stamp duty, legal, survey" inputMode="decimal" value={form.purchase_costs} onChange={(v) => set({ purchase_costs: v.replace(/[^0-9.]/g, '') })} /></>}
-        </div>
-        <Heading>Property details</Heading>
-        <div className="grid gap-3 sm:grid-cols-3">
-          {HOME_FIELDS.map((f) => (f.type === 'select'
-            ? <Select key={f.key} label={f.label} value={form[f.key]} onChange={(v) => set({ [f.key]: v })} options={[...new Set([...f.options, form[f.key]])].map((value) => ({ value, label: value || 'Not set' }))} />
-            : <TextInput key={f.key} label={f.label} info={f.hint} inputMode={f.type === 'text' ? undefined : 'decimal'} value={form[f.key]}
-                onChange={(v) => set({ [f.key]: f.type === 'whole' ? v.replace(/\D/g, '') : f.type === 'number' ? v.replace(/[^0-9.]/g, '') : v })} />))}
-        </div>
-        <CustomFieldInputs defs={defs} value={form.custom} onChange={(custom) => set({ custom })} />
-      </div>
-    </Modal>
+    <FormModal title="Edit property" owner={{ value: form.owner_user_id, onChange: (v) => set({ owner_user_id: v }) }} onClose={onClose} save={save} busy={busy} error={error} needs={!form.name.trim() && 'a name'}>
+      <Fields>
+        <TextInput label="Short name" {...box('name')} />
+        <Select label="Status" {...box('status')} options={['owned', 'refurb', 'let', 'void', 'for_sale', 'sold'].map((s) => ({ value: s, label: stored(s) }))} />
+        <TextInput label="Address" {...box('address')} />
+        <TextInput label="Postcode" value={form.postcode} onChange={(v) => set({ postcode: v.toUpperCase() })} />
+        <Select label="Strategy" info="Decides which compliance checks apply" {...box('strategy')} options={STRATEGIES} />
+        <Select label="Letting agent" hint={agents.data?.length ? null : 'Add a contact with type Letting agent first'} {...box('letting_agent_id')}
+          options={[{ value: '', label: 'None' }, ...(agents.data || []).map((c) => ({ value: c.id, label: c.company ? `${c.company} (${c.name})` : c.name }))]} />
+      </Fields>
+      <CustomFieldInputs only="needed" defs={defs} value={form.custom} onChange={(custom) => set({ custom })} />
+      <Rows>
+        <More name="edit-property:home" label="The home" hint="Type, bedrooms, floor area, parking" values={HOME_FIELDS.map((f) => form[f.key])}>
+          <Fields>
+            {HOME_FIELDS.map((f) => (f.type === 'select'
+              ? <Select key={f.key} label={f.label} {...box(f.key)} options={[...new Set([...f.options, form[f.key]])].map((value) => ({ value, label: value || 'Not set' }))} />
+              : <TextInput key={f.key} label={f.label} info={f.hint} inputMode={f.type === 'text' ? undefined : 'decimal'} value={form[f.key]}
+                  onChange={(v) => set({ [f.key]: f.type === 'whole' ? v.replace(/\D/g, '') : f.type === 'number' ? v.replace(/[^0-9.]/g, '') : v })} />))}
+          </Fields>
+        </More>
+        <More name="edit-property:buying" label="Buying it" hint={prices ? 'Date, price, costs, tenure' : 'Date, tenure'} values={[form.acquired_on, form.tenure, ...(prices ? [form.purchase_price, form.purchase_costs] : [])]}>
+          <Fields>
+            <TextInput label="Bought on" type="date" {...box('acquired_on')} />
+            <TextInput label="Tenure" {...box('tenure')} />
+            {prices && <TextInput label="Purchase price (£)" {...pounds('purchase_price')} />}
+            {prices && <TextInput label="Buying costs (£)" info="Stamp duty, legal, survey" {...pounds('purchase_costs')} />}
+          </Fields>
+        </More>
+        <More name="edit-property" hint="Nation, UPRN, calendar" values={[form.nation, form.uprn, form.calendar_target, ...Object.values(form.custom)]}>
+          <Fields>
+            <Select label="Nation" {...box('nation')} options={NATIONS} />
+            <TextInput label="UPRN" info="The official number for this address" {...box('uprn')} />
+            <Select label="Calendar" info="Where its viewings and events go" {...box('calendar_target')}
+              options={[{ value: '', label: 'Default' }, { value: 'personal', label: 'Personal' }, { value: 'work', label: 'Work' }]} />
+          </Fields>
+          <CustomFieldInputs only="rest" defs={defs} value={form.custom} onChange={(custom) => set({ custom })} />
+        </More>
+      </Rows>
+    </FormModal>
   );
 }
 
@@ -659,14 +665,13 @@ function TransferModal({ p, onClose, onSaved }) {
     }
   };
   return (
-    <Modal open title="Transfer to another entity" onClose={onClose} footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" onClick={save} disabled={!entityId}>Transfer</Button></>}>
-      <div className="space-y-3">
-        <ErrorNotice error={error} />
-        <Notice tone="warning">Stamp duty and CGT may apply. Past records stay with the old owner.</Notice>
+    <FormModal title="Transfer to another entity" onClose={onClose} save={save} saveLabel="Transfer" error={error} enter={false} needs={!entityId && 'a new owner'}>
+      <Fields>
         <Select label="New owner" value={entityId} onChange={setEntityId} options={others.map((e) => ({ value: e.id, label: e.name }))} />
         <TextInput label="From" type="date" value={date} onChange={setDate} />
-      </div>
-    </Modal>
+      </Fields>
+      <Notice tone="warning">Stamp duty and capital gains tax may apply. Past records stay with the old owner.</Notice>
+    </FormModal>
   );
 }
 
@@ -779,7 +784,7 @@ function Compliance({ p, canWrite }) {
       </Card>
       {editing && (
         <RecordModal
-          title={editing.id ? 'Edit compliance' : 'Add check'}
+          title={editing.id ? 'Edit check' : 'Add check'}
           path="compliance"
           record={editing.id ? editing : null}
           fields={complianceFields(rules)}

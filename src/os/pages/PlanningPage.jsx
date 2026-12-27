@@ -68,13 +68,13 @@ export function Goals() {
       )}
       {editing && <RecordModal title={editing.id ? 'Edit goal' : 'Add goal'} path="goals" record={editing.id ? editing : null}
         fields={[
-          { key: 'label', label: 'Goal' },
-          { key: 'metric', label: 'Measure', type: 'select', options: METRICS.map((m) => ({ value: m.value, label: m.label })) },
-          { key: 'target', label: 'Target', type: 'number' },
-          { key: 'start_value', label: 'Starting value', type: 'number', hint: 'Blank: today\'s value' },
-          { key: 'start_on', label: 'Start date', type: 'date' },
-          { key: 'target_on', label: 'Target date', type: 'date' },
-          { key: 'entity_id', label: 'Entity', type: 'select', options: [{ value: '', label: 'Household (all)' }, ...session.entities.map((e) => ({ value: e.id, label: e.name }))] },
+          { key: 'label', label: 'Goal', required: true, need: 'a name for the goal', full: true },
+          { key: 'metric', label: 'Measure', type: 'select', full: true, options: METRICS.map((m) => ({ value: m.value, label: m.label })) },
+          { key: 'target', label: 'Target', type: 'number', required: true, need: 'a target' },
+          { key: 'start_value', more: true, label: 'Starting value', type: 'number', hint: 'Blank: today\'s value' },
+          { key: 'start_on', more: true, label: 'Start date', type: 'date' },
+          { key: 'target_on', label: 'By', type: 'date', required: true, need: 'a date' },
+          { key: 'entity_id', more: true, label: 'Entity', type: 'select', options: [{ value: '', label: 'Household (all)' }, ...session.entities.map((e) => ({ value: e.id, label: e.name }))] },
           { key: 'notes', label: 'Notes', type: 'textarea' },
         ]}
         defaults={{ metric: 'properties', start_on: new Date().toISOString().slice(0, 10) }}

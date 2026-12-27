@@ -5,6 +5,7 @@ import workflow from '../../../connectors/hermes-workshop/n8n-google-calendar-im
 import { Button, Heading, Modal, Notice, RefreshButton, Select, Tag, TextInput, Toggle } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { ErrorNotice, Loading } from '../components.jsx';
+import { More } from './FormModal.jsx';
 
 const when = (iso) => new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/London' });
 
@@ -93,13 +94,13 @@ export default function CalendarSync({ settings, onClose, onSynced }) {
             )}
             {g.calendars.filter((c) => c.last?.error).map((c) => <Notice key={c.id} tone="warning">{c.name} could not be read on {when(c.last.at)}: {c.last.error}. Its events are as they were.</Notice>)}
             {connected && (
-              <TextInput label="Sync now address (optional)" placeholder={g.suggestedUrl} value={form.webhookUrl} onChange={(webhookUrl) => setForm({ ...form, webhookUrl })}
+              <More name="calendar-sync" label="Sync now address" hint={form.webhookUrl || undefined}><TextInput label="Sync now address" placeholder={g.suggestedUrl} value={form.webhookUrl} onChange={(webhookUrl) => setForm({ ...form, webhookUrl })}
                 hint={`Usually ${g.suggestedUrl}`}
-                info="n8n’s own address, never the NectarOS domain. It is the Production URL on the workflow’s Sync now step, but n8n can show the wrong start for it. Without it, calendars are still read every 15 minutes." />
+                info="n8n’s own address, never the NectarOS domain. It is the Production URL on the workflow’s Sync now step, but n8n can show the wrong start for it. Without it, calendars are still read every 15 minutes." /></More>
             )}
           </>
         )}
-        <div className="panel-inset flex flex-wrap items-center justify-between gap-2 p-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
           <div>
             <div className="flex items-center gap-2 text-sm font-semibold text-ink">
               <span>Send NectarOS events to Google</span>

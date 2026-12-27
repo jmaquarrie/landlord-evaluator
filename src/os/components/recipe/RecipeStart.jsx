@@ -97,7 +97,7 @@ export default function RecipeStart({ recipe, onChange, onClose, forWhat = null 
   const nextKey = () => { let n = inputs.length + 1; while (inputs.some((i) => i.key === `question_${n}`)) n += 1; return `question_${n}`; };
 
   return (
-    <Modal open wide title={recipe.is_one_shot ? 'Questions and details' : 'When it starts'} onClose={onClose} footer={<Button variant="primary" onClick={onClose}>Close</Button>}>
+    <Modal open wide title={recipe.is_one_shot ? 'Questions and details' : 'When it starts'} onClose={onClose}>
       <div className="space-y-4">
         {!recipe.is_one_shot && (
           <section className="space-y-3">
@@ -105,7 +105,7 @@ export default function RecipeStart({ recipe, onChange, onClose, forWhat = null 
               options={[...STARTS, ...(kind === 'inboundEmail' ? [{ value: 'inboundEmail', label: 'An email arrives (older kind)' }] : [])]} />
             {kind === 'schedule' && <Timetable value={trigger.cron} onChange={(cron) => set({ cron })} />}
             {kind === 'relativeDate' && <AroundADate trigger={trigger} onChange={set} />}
-            {kind === 'inboundCall' && <TextInput label="Only calls about (optional)" placeholder="guest enquiry" value={(trigger.match?.intent || '').replaceAll('_', ' ')} onChange={(v) => set({ match: { ...(trigger.match || {}), intent: v.replace(/\s/g, '_') } })} />}
+            {kind === 'inboundCall' && <TextInput label="Only calls about" placeholder="guest enquiry" value={(trigger.match?.intent || '').replaceAll('_', ' ')} onChange={(v) => set({ match: { ...(trigger.match || {}), intent: v.replace(/\s/g, '_') } })} />}
             {kind === 'inboundEmail' && <TextInput label="Only if the subject says" value={trigger.match?.subjectContains || ''} onChange={(subjectContains) => set({ match: { ...(trigger.match || {}), subjectContains } })} hint="To start from any email, choose Something happens, then Email received." />}
             {kind === 'event' && (
               <>
@@ -117,7 +117,7 @@ export default function RecipeStart({ recipe, onChange, onClose, forWhat = null 
                       <Select label="To stage" value={trigger.filter?.stage || ''} onChange={(v) => filter({ stage: v || undefined })} options={[{ value: '', label: 'Any' }, ...dealStages().map((s) => ({ value: s, label: s }))]} />
                     </div>
                   ) : (trigger.event !== 'freeagent.unmatched' && !event?.recordScoped) && <PropertyPick value={trigger.filter?.propertyId || ''} onChange={(v) => filter({ propertyId: v || undefined })} />}
-                  {event?.amount && <TextInput label="Only from this amount (£, optional)" type="number" min="0" value={trigger.filter?.minAmount ?? ''} onChange={(v) => filter({ minAmount: v === '' ? undefined : Number(v) })} />}
+                  {event?.amount && <TextInput label="Only from this amount (£)" type="number" min="0" value={trigger.filter?.minAmount ?? ''} onChange={(v) => filter({ minAmount: v === '' ? undefined : Number(v) })} />}
                 </div>
                 <Suspense fallback={<Loading />}>
                   <EventEnrolmentEditor trigger={trigger} recipeId={recipe.id || null} onChange={(next) => onChange((r) => ({ ...r, trigger: { ...next, ...(extras.length ? { triggers: extras } : {}) } }))} />

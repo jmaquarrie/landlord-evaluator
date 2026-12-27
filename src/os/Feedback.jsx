@@ -237,8 +237,8 @@ export function EnhancementsSettings() {
     const ids = items.filter((i) => i.status === (finish?'uat':'open')).map((i) => i.id);
     if (!ids.length) return;
     if (!(await confirmDialog({
-      title: finish ? 'Complete testing' : 'Ready for UAT',
-      message: finish ? 'Move all passed items to Done?' : 'Move all open items to user acceptance testing?',
+      title: finish ? 'Finish testing?' : 'Start testing?',
+      message: finish ? 'Everything that passed moves to Done.' : 'All open items move to testing.',
       confirmLabel: finish ? 'Move to Done' : 'Ready for UAT',
       cancelLabel: 'Cancel',
       danger: false,

@@ -202,8 +202,8 @@ function Statement({ id }) {
               <Button onClick={() => saveStatement({ status: 'draft' })}>Back to draft</Button>
               <Button variant="danger" onClick={async () => {
                 if (!(await confirmDialog({
-                  title: 'Delete statement',
-                  message: 'Delete this statement and its PDF?',
+                  title: 'Delete this statement?',
+                  message: 'Its PDF goes too.',
                   confirmLabel: 'Delete',
                   cancelLabel: 'Cancel',
                   danger: true,
@@ -218,8 +218,8 @@ function Statement({ id }) {
               {errors.length > 0 && errors.every((p) => p.code === 'total_mismatch') && (
                 <Button disabled={busy} onClick={async () => {
                   if (!(await confirmDialog({
-                    title: 'Post statement anyway',
-                    message: 'Post even though the lines do not add up to the amount paid?',
+                    title: 'Post it anyway?',
+                    message: 'The lines don’t add up to the amount paid.',
                     confirmLabel: 'Post anyway',
                     cancelLabel: 'Cancel',
                     danger: true,
@@ -253,8 +253,8 @@ function Statement({ id }) {
                 <ActionsMenu items={[
                   { label: 'Read again', disabled: busy, onClick: async () => {
                   if (!(await confirmDialog({
-                    title: 'Read PDF again',
-                    message: 'Read the PDF again? Your edits to lines will be lost.',
+                    title: 'Read the PDF again?',
+                    message: 'Your changes to the lines will be lost.',
                     confirmLabel: 'Read again',
                     cancelLabel: 'Cancel',
                     danger: true,
@@ -263,8 +263,8 @@ function Statement({ id }) {
                   } },
                   cfg.data?.aiAvailable && { label: 'Read with AI', icon: 'ai', disabled: busy, onClick: async () => {
                     if (!(await confirmDialog({
-                      title: 'Read again with AI',
-                      message: 'Read again with the AI reader? The statement text is sent to the AI service set on the server.',
+                      title: 'Read it again with AI?',
+                      message: 'The statement’s text is sent to the AI service you chose.',
                       confirmLabel: 'Read with AI',
                       cancelLabel: 'Cancel',
                       danger: false,

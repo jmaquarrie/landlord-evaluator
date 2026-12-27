@@ -70,8 +70,8 @@ export default function AssumptionsPage() {
       const data = JSON.parse(await file.text());
       if (!Array.isArray(data.deals)) throw new Error('No deals in file');
       if (await confirmDialog({
-        title: 'Replace current data',
-        message: `Replace your current data with ${data.deals.length} deals from this file?`,
+        title: 'Replace what is here?',
+        message: `The ${data.deals.length} deals in this file take the place of yours.`,
         confirmLabel: 'Replace',
         cancelLabel: 'Cancel',
         danger: true,
@@ -86,8 +86,8 @@ export default function AssumptionsPage() {
       <PageHeader title="Buy box & assumptions" info="Defaults for every deal. Changes apply straight away." menu={[
         { label: 'Reset to defaults', onClick: async () => {
           if (!(await confirmDialog({
-            title: 'Reset assumptions',
-            message: 'Reset all assumptions to the defaults? Your deals and buy box are kept.',
+            title: 'Reset every assumption?',
+            message: 'They go back to the defaults. Your deals and buy box are kept.',
             confirmLabel: 'Reset',
             cancelLabel: 'Cancel',
             danger: true,

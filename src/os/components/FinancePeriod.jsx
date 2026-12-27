@@ -1,4 +1,4 @@
-import { Button, Modal, Picker, Select } from '../../components/ui.jsx';
+import { Modal, Picker, Select } from '../../components/ui.jsx';
 import { useState } from 'react';
 import { DEFAULT_DATES, defaultPeriod, financePeriods, periodOfKind } from '../../lib/financePeriods.js';
 import { todayIso } from '../format.js';
@@ -51,7 +51,7 @@ export function DefaultDates({ onSaved, className }) {
 }
 
 export function DefaultDatesModal({ onClose, onSaved }) {
-  return <Modal open title="Default dates" onClose={onClose} footer={<Button variant="primary" onClick={onClose}>Done</Button>}>
+  return <Modal open title="Default dates" onClose={onClose}>
     <DefaultDates onSaved={onSaved}/>
   </Modal>;
 }

@@ -258,7 +258,7 @@ function ReadField({ def, value, onChange, check }) {
   // Not in the text word for word, or read from the photo alone.
   const hint = check === false ? 'Not in the text exactly as shown. Check it.' : check === null && value !== undefined ? 'Read from the photo. Check it.' : undefined;
   const shared = { label: def.label, hint };
-  if (def.type === 'select') return <Select {...shared} value={value || ''} onChange={(v) => onChange(v || undefined)} options={[{ value: '', label: '—' }, ...def.options]} />;
+  if (def.type === 'select') return <Select {...shared} value={value || ''} onChange={(v) => onChange(v || undefined)} options={[{ value: '', label: 'Not set' }, ...def.options]} />;
   if (def.type === 'date') return <TextInput {...shared} type="date" value={value || ''} onChange={(v) => onChange(v || undefined)} />;
   if (def.type === 'number') return <TextInput {...shared} inputMode="decimal" value={value ?? ''} onChange={(v) => onChange(v === '' ? undefined : v)} />;
   return <TextInput {...shared} value={Array.isArray(value) ? value.join(', ') : value || ''} onChange={(v) => onChange(v || undefined)} />;

@@ -1,8 +1,8 @@
 // CRM table, HubSpot style: choose columns (custom fields included), sort, filter by trade,
 // star the core team, save views, act on many rows at once.
 import EnrolRecords from '../components/EnrolRecords.jsx';
-import { useMemo, useState } from 'react';
-import { Button, Card, Modal, Notice, Segmented, Select, Tag, TextArea, TextInput, Toggle, cx, Chip, IconButton, TextButton, Heading, tabClass, DataTable, Input, Picker, Glyph, StarButton } from '../../components/ui.jsx';
+import { useMemo, useRef, useState } from 'react';
+import { Button, Card, Notice, Segmented, Select, Tag, TextArea, TextInput, Toggle, cx, Chip, IconButton, TextButton, Heading, tabClass, DataTable, Input, Picker, Glyph, StarButton, Info } from '../../components/ui.jsx';
 import { toastSaved } from '../toast.js';
 import { navigate, useNewLink } from '../../router.js';
 import ObjectActions from '../components/ObjectActions.jsx';
@@ -11,9 +11,11 @@ import { confirmDialog, promptDialog } from '../ConfirmDialog.jsx';
 import { useSession } from '../session.jsx';
 import { CustomFieldInputs, ErrorNotice, Loading, PageHeader, RequireServer, formatCustom, useContextMenu, useFieldDefs } from '../components.jsx';
 import { dayMonth, initials } from '../format.js';
-import { OwnerField, ownerName } from '../components/RecordOwner.jsx';
+import { ownerName } from '../components/RecordOwner.jsx';
 
 import { companyLookup, tradeCounts } from '../../lib/contactDirectory.js';
+import FormModal, { Fields, More, Rows } from '../components/FormModal.jsx';
+import { needsOwnFields } from '../../lib/formWords.js';
 
 const collator = new Intl.Collator('en-GB', { numeric:true });
 const PAGE_SIZE = 50;
@@ -108,8 +110,8 @@ function Contacts({ initialTab = 'contacts' }) {
   const archive = async (ids) => {
     const names = ids.map((id) => contactById.get(id)?.name).filter(Boolean);
     if (!(await confirmDialog({
-      title: names.length === 1 ? 'Delete contact' : 'Delete contacts',
-      message: `Delete ${names.length === 1 ? names[0] : `${names.length} contacts`}? ${names.length === 1 ? 'It goes' : 'They go'} to the archive and can be restored for 90 days.`,
+      title: `Delete ${names.length === 1 ? names[0] : `${names.length} contacts`}?`,
+      message: 'You can bring them back from the Contacts archive for 90 days.',
       confirmLabel: 'Delete',
       cancelLabel: 'Cancel',
       danger: true,
@@ -220,8 +222,8 @@ function Contacts({ initialTab = 'contacts' }) {
   const sortCompaniesBy = (key) => setCompanySort((s) => ({ key, dir: s.key === key && s.dir === 'asc' ? 'desc' : 'asc' }));
   const deleteCompany = async (co) => {
     if (!(await confirmDialog({
-      title: 'Delete company',
-      message: `Delete ${co.name}? Attached contacts will stay in Contacts.`,
+      title: `Delete ${co.name}?`,
+      message: 'The people in it stay in Contacts.',
       confirmLabel: 'Delete',
       cancelLabel: 'Cancel',
       danger: true,
@@ -990,8 +992,8 @@ function ArchivedContacts({ canWrite, onChanged }) {
                         <Button size="sm" onClick={() => run(() => api.post(`/api/contacts/${c.id}/restore`))}>Restore</Button>
                         <Button size="sm" variant="danger" onClick={async () => {
                           if (!(await confirmDialog({
-                            title: 'Delete permanently',
-                            message: `Delete ${c.name} for good? This can't be undone.`,
+                            title: `Delete ${c.name} for good?`,
+                            message: 'You can’t undo this.',
                             confirmLabel: 'Delete',
                             cancelLabel: 'Cancel',
                             danger: true,
@@ -1017,22 +1019,20 @@ export function ContactModal({ contact, lists, defs, companies: companiesProp, o
     companiesProp !== undefined ? 'provided' : 'modal-companies',
   );
   const companyList = companiesProp ?? loadedCompanies.data ?? [];
-  const companyOptions = useMemo(() => [{ value:'', label:'— None —' }, ...companyList.map(co => ({
-    value:co.id, label:co.kind ? co.name+' · '+co.kind : co.name,
-  }))], [companyList]);
   const {isOwner}=useSession();
   const isEdit = Boolean(contact?.id);
   const [scanning,setScanning]=useState(false);
+  const photo=useRef(null);
   async function scan(file){
     if(!file) return;
     setScanning(true);setError(null);
     try{
-      const photo=await window.createImageBitmap(file);
-      const factor=Math.min(1,1500/Math.max(photo.width,photo.height));
+      const shot=await window.createImageBitmap(file);
+      const factor=Math.min(1,1500/Math.max(shot.width,shot.height));
       const canvas=document.createElement('canvas');
-      canvas.width=photo.width*factor;canvas.height=photo.height*factor;
-      canvas.getContext('2d').drawImage(photo,0,0,canvas.width,canvas.height);
-      photo.close();
+      canvas.width=shot.width*factor;canvas.height=shot.height*factor;
+      canvas.getContext('2d').drawImage(shot,0,0,canvas.width,canvas.height);
+      shot.close();
       const result=await api.post('/api/ai/scan-contact',{image:canvas.toDataURL('image/jpeg',0.82)});
       setForm(current=>({...current,...Object.fromEntries(Object.entries(result).filter(([key])=>!current[key]))}));
     }catch(e){setError(e);} finally {setScanning(false);}
@@ -1049,14 +1049,6 @@ export function ContactModal({ contact, lists, defs, companies: companiesProp, o
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const set = (patch) => setForm((f) => ({ ...f, ...patch }));
-  const pickCompany = (companyId) => {
-    const picked = companyList.find((x) => x.id === companyId);
-    const prev = companyList.find((x) => x.id === form.company_id);
-    set({
-      company_id: companyId,
-      company: picked ? picked.name : form.company === prev?.name ? '' : form.company,
-    });
-  };
   const save = async () => {
     setBusy(true);
     setError(null);
@@ -1106,75 +1098,57 @@ export function ContactModal({ contact, lists, defs, companies: companiesProp, o
       setBusy(false);
     }
   };
+  const typedCompany = (v) => set({ company: v, company_id: companyList.find((x) => x.name?.trim().toLowerCase() === v.trim().toLowerCase())?.id || '' });
   return (
-    <Modal open wide title={isEdit ? 'Edit contact' : 'New contact'} onClose={onClose}
-      footer={<><Button onClick={onClose} disabled={busy}>Cancel</Button><Button variant="primary" onClick={save} disabled={busy || !form.name.trim()}>{busy ? 'Saving…' : 'Save'}</Button></>}>
-      <div className="space-y-4">
-        <ErrorNotice error={error} />
-        <div className="grid gap-3 sm:grid-cols-2">
-          {!isEdit && isOwner && <label className="cursor-pointer rounded-lg border border-dashed border-brand p-3 text-sm text-brand sm:col-span-2">
-            {scanning?'Reading photo…':'Scan contact with AI'} · Send photo to your selected agent and review before saving
-            <input className="block w-full text-xs" type="file" accept="image/*" capture="environment" disabled={scanning} onChange={e=>scan(e.target.files[0])}/>
-          </label>}
-          <TextInput label="Name" value={form.name} onChange={(v) => set({ name: v })} />
-          <Select label="Type" value={form.kind} onChange={(v) => set({ kind: v })} options={(lists?.contact_kinds || ['Other']).map((k) => ({ value: k, label: k }))} />
-          <Select
-            label="Attached company"
-            value={form.company_id}
-            onChange={pickCompany}
-            options={companyOptions}
-          />
-          <div>
-            <TextInput
-              label="Company name"
-              list="contact-company-options"
-              info="Matches existing company or creates a new one automatically"
-              value={form.company}
-              onChange={(v) => {
-                const match = companyList.find((x) => x.name?.trim().toLowerCase() === v.trim().toLowerCase());
-                set({ company: v, company_id: match ? match.id : '' });
-              }}
-            />
-            <datalist id="contact-company-options">
-              {companyList.map((co) => <option key={co.id} value={co.name} />)}
-            </datalist>
-          </div>
-          <TextInput label="Email" type="email" value={form.email} onChange={(v) => set({ email: v })} />
-          <TextInput label="Phone" value={form.phone} onChange={(v) => set({ phone: v })} />
-          <Select
-            label="Preferred channel"
-            value={form.preferred_channel}
-            onChange={(v) => set({ preferred_channel: v })}
-            options={[
-              { value: '', label: 'No preference' },
-              { value: 'email', label: 'Email' },
-              { value: 'sms', label: 'SMS' },
-              { value: 'call', label: 'Phone call' },
-            ]}
-          />
-          <TextInput label="Tags" hint="Separate with commas" value={form.tags} onChange={(v) => set({ tags: v })} />
-          {isEdit && <><TextInput label="Follow up every (days)" info="Blank uses the cadence for this type (Settings > Rules)" inputMode="numeric" value={String(form.follow_up_days ?? '')} onChange={(v) => set({ follow_up_days: v.replace(/[^0-9]/g, '') })} />
-          <TextInput label="Next follow-up on" type="date" info="Overrides the cadence once" value={form.next_follow_up_on} onChange={(v) => set({ next_follow_up_on: v })} /></>}
-          <OwnerField value={form.owner_user_id} onChange={(v) => set({ owner_user_id: v })} />
+    <FormModal title={isEdit ? 'Edit contact' : 'New contact'} owner={{ value: form.owner_user_id, onChange: (v) => set({ owner_user_id: v }) }} onClose={onClose} save={save} busy={busy} error={error}
+      needs={[!form.name.trim() && 'a name', ...(isEdit ? [] : needsOwnFields(defs, form.custom))]}>
+      <TextInput label="Name" value={form.name} onChange={(v) => set({ name: v })} />
+      <Fields>
+        <Select label="Type" value={form.kind} onChange={(v) => set({ kind: v })} options={(lists?.contact_kinds || ['Other']).map((k) => ({ value: k, label: k }))} />
+        <div>
+          <TextInput label="Company" list="contact-company-options" info="Pick one you have, or type a new name to add it" value={form.company} onChange={typedCompany} />
+          <datalist id="contact-company-options">{companyList.map((co) => <option key={co.id} value={co.name} />)}</datalist>
         </div>
-        <fieldset>
-          <legend className="mb-1 text-xs font-medium text-muted">Trades</legend>
-          <div className="flex flex-wrap gap-1.5">
-            {(lists?.trades || []).map((t) => {
-              const on = form.trades.includes(t);
-              return (
-                <Chip active={on} key={t} onClick={() => set({ trades: on ? form.trades.filter((x) => x !== t) : [...form.trades, t] })}>
-                  {t}
-                </Chip>
-              );
-            })}
-          </div>
-        </fieldset>
-        <Toggle label="Core team" info="People you use again and again. Starred in the table." checked={form.core_team} onChange={(v) => set({ core_team: v })} />
-        <Toggle label="Do not call (hard block)" info="Blocks automated outbound calls to this contact." checked={form.do_not_call} onChange={(v) => set({ do_not_call: v })} />
-        <CustomFieldInputs defs={defs} value={form.custom} onChange={(custom) => set({ custom })} />
-      </div>
-    </Modal>
+        <TextInput label="Phone" type="tel" value={form.phone} onChange={(v) => set({ phone: v })} />
+        <TextInput label="Email" type="email" value={form.email} onChange={(v) => set({ email: v })} />
+      </Fields>
+      <CustomFieldInputs only="needed" defs={defs} value={form.custom} onChange={(custom) => set({ custom })} />
+      {!isEdit && isOwner && (
+        <div className="flex items-center gap-2">
+          <Button size="sm" disabled={scanning} onClick={() => photo.current?.click()}>{scanning ? 'Reading photo…' : 'Fill in from a photo'}</Button>
+          <Info>Take a photo of a business card or van. AI reads it, and you check it before saving.</Info>
+          <input ref={photo} type="file" className="hidden" aria-label="Fill in from a photo" accept="image/*" capture="environment" onChange={(e) => scan(e.target.files[0])} />
+        </div>
+      )}
+      <Rows>
+        <More name="contact:reach" label="Contacting them" hint={form.do_not_call ? 'Do not call' : isEdit ? 'Preferred way, do not call, follow-ups' : 'Preferred way, do not call'}
+          values={[form.preferred_channel, form.follow_up_days, form.next_follow_up_on]}>
+          <Fields>
+            <Select label="Preferred way" value={form.preferred_channel} onChange={(v) => set({ preferred_channel: v })}
+              options={[{ value: '', label: 'No preference' }, { value: 'email', label: 'Email' }, { value: 'sms', label: 'Text message' }, { value: 'call', label: 'Phone call' }]} />
+            {isEdit && <TextInput label="Follow up every (days)" info="Blank uses the usual gap for this type (Settings > Rules)" inputMode="numeric" value={String(form.follow_up_days ?? '')} onChange={(v) => set({ follow_up_days: v.replace(/[^0-9]/g, '') })} />}
+            {isEdit && <TextInput label="Next follow-up" type="date" info="Used once instead of the usual gap" value={form.next_follow_up_on} onChange={(v) => set({ next_follow_up_on: v })} />}
+          </Fields>
+          <Toggle label="Do not call" info="Automated calls to this contact are always blocked" checked={form.do_not_call} onChange={(v) => set({ do_not_call: v })} />
+        </More>
+        <More name="contact" hint="Trades, core team, tags" values={isEdit ? [form.trades, form.core_team, form.tags, ...Object.values(form.custom)] : []}>
+          <fieldset>
+            <legend className="mb-1 text-xs font-medium text-muted">Trades</legend>
+            <div className="flex flex-wrap gap-1.5">
+              {(lists?.trades || []).map((t) => {
+                const on = form.trades.includes(t);
+                return <Chip active={on} key={t} onClick={() => set({ trades: on ? form.trades.filter((x) => x !== t) : [...form.trades, t] })}>{t}</Chip>;
+              })}
+            </div>
+          </fieldset>
+          <Toggle label="Core team" info="People you use again and again. Starred in the table." checked={form.core_team} onChange={(v) => set({ core_team: v })} />
+          <Fields>
+            <TextInput label="Tags" placeholder="Separate with commas" value={form.tags} onChange={(v) => set({ tags: v })} />
+          </Fields>
+          <CustomFieldInputs only="rest" defs={defs} value={form.custom} onChange={(custom) => set({ custom })} />
+        </More>
+      </Rows>
+    </FormModal>
   );
 }
 
@@ -1221,28 +1195,27 @@ export function CompanyModal({ company, lists, defs, onClose, onSaved }) {
     }
   };
   return (
-    <Modal open wide title={isEdit ? 'Edit company' : 'New company'} onClose={onClose}
-      footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" onClick={save} disabled={busy || !form.name.trim()}>{busy ? 'Saving…' : 'Save'}</Button></>}>
-      <div className="space-y-4">
-        <ErrorNotice error={error} />
-        <div className="grid gap-3 sm:grid-cols-2">
-          <TextInput label="Company name" value={form.name} onChange={(v) => set({ name: v })} />
-          <div>
-            <TextInput label="Type" list="company-kind-options" placeholder="e.g. Estate agent, Contractor" value={form.kind} onChange={(v) => set({ kind: v })} />
-            <datalist id="company-kind-options">
-              {kindSuggestions.map((k) => <option key={k} value={k} />)}
-            </datalist>
-          </div>
-          <TextInput label="Email" type="email" value={form.email} onChange={(v) => set({ email: v })} />
-          <TextInput label="Phone" value={form.phone} onChange={(v) => set({ phone: v })} />
-          <TextInput label="Website" placeholder="https://example.co.uk" value={form.website} onChange={(v) => set({ website: v })} />
-          <TextInput label="Tags" hint="Separate with commas" value={form.tags} onChange={(v) => set({ tags: v })} />
-          <OwnerField value={form.owner_user_id} onChange={(v) => set({ owner_user_id: v })} />
-          <TextInput className="sm:col-span-2" label="Address" value={form.address} onChange={(v) => set({ address: v })} />
+    <FormModal title={isEdit ? 'Edit company' : 'New company'} owner={{ value: form.owner_user_id, onChange: (v) => set({ owner_user_id: v }) }} onClose={onClose} save={save} busy={busy} error={error}
+      needs={[!form.name.trim() && 'a name', ...(isEdit ? [] : needsOwnFields(defs, form.custom))]}>
+      <TextInput label="Company name" value={form.name} onChange={(v) => set({ name: v })} />
+      <Fields>
+        <div>
+          <TextInput label="Type" list="company-kind-options" placeholder="Estate agent" value={form.kind} onChange={(v) => set({ kind: v })} />
+          <datalist id="company-kind-options">{kindSuggestions.map((k) => <option key={k} value={k} />)}</datalist>
         </div>
+        <TextInput label="Phone" type="tel" value={form.phone} onChange={(v) => set({ phone: v })} />
+        <TextInput label="Email" type="email" value={form.email} onChange={(v) => set({ email: v })} />
+        <TextInput label="Website" placeholder="https://example.co.uk" value={form.website} onChange={(v) => set({ website: v })} />
+      </Fields>
+      <CustomFieldInputs only="needed" defs={defs} value={form.custom} onChange={(custom) => set({ custom })} />
+      <More name="company" hint="Address, notes, tags" values={isEdit ? [form.address, form.notes, form.tags, ...Object.values(form.custom)] : []}>
+        <TextInput label="Address" value={form.address} onChange={(v) => set({ address: v })} />
         <TextArea label="Notes" rows={3} value={form.notes} onChange={(v) => set({ notes: v })} />
-        <CustomFieldInputs defs={defs} value={form.custom} onChange={(custom) => set({ custom })} />
-      </div>
-    </Modal>
+        <Fields>
+          <TextInput label="Tags" placeholder="Separate with commas" value={form.tags} onChange={(v) => set({ tags: v })} />
+        </Fields>
+        <CustomFieldInputs only="rest" defs={defs} value={form.custom} onChange={(custom) => set({ custom })} />
+      </More>
+    </FormModal>
   );
 }
