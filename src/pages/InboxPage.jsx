@@ -78,8 +78,8 @@ export default function InboxPage() {
           <Chip active={onlyPassing} count={passing} onClick={() => setOnlyPassing(!onlyPassing)}>Pass buy box</Chip>
           <Segmented size="sm" label="Layout" value={layout} onChange={setLayout}
             options={[{ value: 'board', label: 'Board' }, { value: 'map', label: 'Map' }, { value: 'table', label: 'Table' }]} />
-          <Button size="sm" onClick={() => setAdding(true)}>New deal</Button>
-        </>} />
+        </>}
+        main={{ label: 'New deal', onClick: () => setAdding(true) }} />
 
       {map && (
         <Suspense fallback={<p className="text-sm text-muted">Loading map…</p>}>

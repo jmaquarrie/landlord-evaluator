@@ -129,7 +129,7 @@ describe('buttons and menus follow docs/ui/STYLE-GUIDE.md', () => {
     expect(files.filter(({ s }) => /role=(\{folded[^}]*\}|"dialog") *\n? *aria-modal=/.test(s) && !/useDialogFocus\(/.test(s)).map(({ f }) => f)).toEqual([]);
   });
   it('page buttons go through refresh, menu and main, so they sit in one order everywhere', () => {
-    expect(each(['PageHeader'], (e) => /variant="primary"|RefreshButton|icon="refresh"/.test(e.tag))).toEqual([]);
+    expect(each(['PageHeader'], (e) => /variant="primary"|RefreshButton|icon="refresh"/.test(e.tag) || (!/<RecordRecipe/.test(e.tag) && />New [a-z ]+<\/Button>/.test(e.tag)))).toEqual([]);
     expect(each(['Button'], (e) => /variant="ghost"/.test(e.tag))).toEqual([]);
   });
   it('buttons in card corners and empty lists are white, except Save and the way off a dead end', () => {

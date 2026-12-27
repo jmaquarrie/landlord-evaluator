@@ -648,13 +648,11 @@ function ChatPageInner({ id }) {
     <>
       <PageHeader title="Chat" switcher={false}
         actions={
-          <>
-            <Button className="lg:hidden" onClick={() => setMobileListOpen((v) => !v)}>
-              {mobileListOpen ? 'Back to chat' : `Recent (${chatCount})`}
-            </Button>
-            <Button onClick={startNewChat}>New chat</Button>
-          </>
-        } />
+          <Button className="lg:hidden" onClick={() => setMobileListOpen((v) => !v)}>
+            {mobileListOpen ? 'Back to chat' : `Recent (${chatCount})`}
+          </Button>
+        }
+        main={{ label: 'New chat', onClick: startNewChat }} />
       {cfg.loading ? <Loading /> : cfg.error ? <ErrorNotice error={cfg.error} onRetry={cfg.reload} /> : !cfg.data?.agent && !cfg.data?.connections?.length ? <NotSetUp /> : (
         <div className="grid gap-3 sm:gap-4 lg:grid-cols-[320px_minmax(0,1fr)]">
           <nav aria-label="Chats" className={cx('w-full space-y-1 lg:w-80', !mobileListOpen && 'hidden lg:block')}>
