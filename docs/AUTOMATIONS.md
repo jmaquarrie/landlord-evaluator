@@ -521,3 +521,17 @@ request. Both wait in Approvals and are sent like any other. The wording is in S
 4. Open NectarOS at its https address. Browsers only allow the microphone there or on localhost, so this doesn't work from a plain `http://` address on the home network.
 
 Choose **Record call** to keep the sound. Tell the other person first. The browser records both sides and the server keeps the file with the call, for as long as your call recordings are kept. There is no automatic transcript, so write what was agreed in the notes when the call ends.
+
+## 23. Answering your number in the browser
+
+A call to your Telnyx number rings in every browser where a signed-in owner has NectarOS open, one tab in each. **Answer** picks it up. **Send to assistant**, no answer, or no browser open passes it to your Vapi assistant. A call you answer is kept in Calls with your notes, and the sound if you chose to record it.
+
+Set it up in **Settings → Recipes & calls → Answer incoming calls in the browser**. The card has the steps, the webhook address and the backup instructions to copy.
+
+- Telnyx has to reach `/webhooks/telnyx/voice` at your https address. Behind Cloudflare Access that path needs the Bypass rule in Settings → Domain. Every request is checked against your Telnyx public key.
+- The SIP connection must accept SIP URI calls from your own connections. Without it the browser never rings (SIP 403) and calls go to Vapi.
+- Put the backup instructions in a TeXML Bin and use its address as the TeXML application's failover URL. Telnyx uses them when NectarOS is off or refuses the request.
+- Moving the number to the TeXML application takes it off the connection it was on. Calls out still show it, because it is still on your account. If Vapi was answering the number directly, test an AI call out afterwards too.
+- A caller who rings off before anyone answers is kept in Calls as a missed call. One who rings off after the call has gone to Vapi is only known to Vapi.
+- "Someone calls" recipes start from the calls Vapi took, not ones you answered yourself.
+- The microphone needs the https address. A phone rings only while NectarOS is on its screen.

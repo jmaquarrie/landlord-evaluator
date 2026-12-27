@@ -1,4 +1,4 @@
-import {parseTranscriptMessages} from './transcript.js';
+import { parseTranscriptMessages, vapiCaller } from './transcript.js';
 import {badRequest} from '../errors.js';
 // Telephony (Mock / Vapi), SMS (Mock / Twilio), Email (Mock / Hermes),
 // Notifications (Mock / Telegram / ntfy / webhook), LLM (chatJson with heuristic fallback),
@@ -637,7 +637,7 @@ export class VapiCallProvider {
       else if (/error|failed/i.test(endedReason)) status = 'failed';
 
       const direction = call.type === 'inboundPhoneCall' ? 'inbound' : 'outbound';
-      const customer = call.customer?.number || msg.customer?.number || null;
+      const customer = vapiCaller(call.customer) || vapiCaller(msg.customer);
       const line = call.phoneNumber?.number || msg.phoneNumber?.number || null;
       const durationSec = Math.round(Number(msg.durationSeconds ?? call.durationSeconds ?? 0) || 0);
       const metadata = call.metadata || msg.metadata || {};

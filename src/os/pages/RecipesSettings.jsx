@@ -5,6 +5,7 @@ import { useAppUrls } from '../appUrls.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 import { ErrorNotice, Loading } from '../components.jsx';
 import { useSession } from '../session.jsx';
+import IncomingCallsCard from '../components/IncomingCallsCard.jsx';
 import { CALL_ROUTINE } from '../../lib/callRoutine.js';
 import { LOCKED_SAFETY_RULES, formatLondonTime } from './RecipesPage.jsx';
 
@@ -1156,6 +1157,7 @@ export default function RecipesSettings() {
         <TriageRulesCard canEdit={canEdit} />
         <ProvidersCard canEdit={canEdit} />
         <DirectCallsCard canEdit={canEdit} />
+        <IncomingCallsCard canEdit={canEdit} />
       </FoldingCards>
     </div>
   );

@@ -401,4 +401,5 @@ One pull request each, in this order. Each one makes something the app already k
 - [x] Photos and repair costs on viewings: a photo on each checklist item (camera on a phone, upload on a computer), a 1 to 3 size for anything that needs work, your own costs in Settings › Rules, then the estimated renovation cost and the max offer after it (`viewing.js`, `ViewingChecklist.jsx`, `ViewingCosts.jsx`).
 - [x] Visits to empty properties: Today and the bell ask for a condition visit every two weeks while an owned property has no active tenancy. Record visits under Property › Tenancy (`attention.js`, migration 068).
 - [x] Reply to the agent from a viewing: make an offer, decline, say you are thinking it over or ask to view again. Edit it yourself or have AI reword it, then approve and send (`agentReply.js`, `AgentReply.jsx`, `viewingReply.js`).
+- [x] Answer incoming calls in the browser before they go to Vapi: every open browser rings, with Record, notes and missed calls kept in Calls (`incomingCalls.js`, `IncomingCalls.jsx`, migration 089). Not yet tried with a real Telnyx number.
 

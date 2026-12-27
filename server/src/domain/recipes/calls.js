@@ -14,7 +14,7 @@ import { sourceTask } from '../sourceTask.js';
 import { templateOfType, projectFromTemplate } from '../projects.js';
 import { setting } from '../settings.js';
 import { callRoutine, callRoutineText } from './callRoutine.js';
-import { optOutIn, parseTranscriptMessages } from './transcript.js';
+import { optOutIn, parseTranscriptMessages, vapiCaller } from './transcript.js';
 import { recordingOf } from './recordings.js';
 import { buildDisclosure, checkSafetyGate, resolveOwnerName, writeRecipeAudit } from './safety.js';
 
@@ -1186,7 +1186,7 @@ function mapVapiStatus(call) {
 
 export function parseVapiCallPayload(call = {}, { assistantMap = new Map(), phoneMap = new Map() } = {}) {
   const direction = call.type === 'inboundPhoneCall' ? 'inbound' : 'outbound';
-  const customer = call.customer?.number || null;
+  const customer = vapiCaller(call.customer);
   const line = call.phoneNumber?.number || phoneMap.get(call.phoneNumberId) || null;
   const startedAt = call.startedAt || call.createdAt || new Date().toISOString();
   const endedAtMs = call.endedAt ? Date.parse(call.endedAt) : NaN;

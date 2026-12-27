@@ -48,6 +48,7 @@ export default function DomainSettings() {
   const uses = [
     ['Links in emails, alerts, calendars and sign-in links', app],
     ['Vapi call results', `${app}/webhooks/calls/vapi`],
+    ['Telnyx incoming calls', `${app}/webhooks/telnyx/voice`],
     ['Twilio texts', `${app}/webhooks/sms/twilio`],
     ['Incoming email', `${app}/webhooks/email`],
     ['Google Gmail push', `${app}/webhooks/google/gmail`],
@@ -91,7 +92,7 @@ export default function DomainSettings() {
         <div className="space-y-3 text-sm">
           <p>Keep NectarOS itself behind Cloudflare Access. Add a separate Access application with a <strong>Bypass (Everyone)</strong> policy for <strong>only</strong> these four path prefixes — each verifies its own secret, signature, or 256-bit expiring token inside NectarOS:</p>
           <ul className="list-disc space-y-1 pl-5 font-mono text-xs">
-            <li>/webhooks/* — Vapi, Twilio, email ingest, and Gmail push</li>
+            <li>/webhooks/* — Vapi, Telnyx, Twilio, email ingest, and Gmail push</li>
             <li>/api/recipes/webhooks/* — Telegram approval buttons</li>
             <li>/api/calendar/feed/* — private calendar subscription feed</li>
             <li>/portal/* — expiring upload links for contractors, tenants, and certificates</li>
