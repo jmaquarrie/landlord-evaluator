@@ -6,7 +6,8 @@ import { chooseOneShot } from '../components/OneShotChooser.jsx';
 import { useStore } from '../../state/store.jsx';
 import { hashQuery, navigate } from '../../router.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Card, CardCorner, IconButton, Modal, Notice, Row, Segmented, Select, Tag, TextArea, TextInput, cx, BackLink, Heading, Caret, TextBox, Glyph } from '../../components/ui.jsx';
+import { Button, Card, CardCorner, IconButton, Modal, Notice, Segmented, Select, Tag, TextArea, TextInput, cx, BackLink, Heading, Caret, TextBox, Glyph, Answer, LinePicture, Stat } from '../../components/ui.jsx';
+import { toastSaved } from '../toast.js';
 import { api, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 import { useSession } from '../session.jsx';
@@ -14,7 +15,7 @@ import { EntityChip, ErrorNotice, RecordError, Loading, PageHeader, RequireServe
 import DriveFiles from '../DriveFiles.jsx';
 import { RecordSection } from '../records.jsx';
 import { money } from '../fields.js';
-import { dayMonth, daysUntil } from '../format.js';
+import { dayMonth, daysUntil, dueLabel } from '../format.js';
 import { statusOf, statusPatch } from '../../lib/taskWorkspace.js';
 import { useKept } from '../../lib/remembered.js';
 import { ProjectsCalendar, projectProgress } from './ProjectsPage.jsx';
@@ -214,6 +215,18 @@ function Project({ id }) {
     </CardCorner.Provider>
   );
 
+  const finished = prog.total > 0 && prog.done === prog.total;
+  const startOn = p.data?.startOn;
+  const finishOn = list.map((t) => t.due_on).filter(Boolean).sort().at(-1);
+  const length = startOn && finishOn ? daysUntil(finishOn) - daysUntil(startOn) : 0;
+  const timePct = length > 0 ? Math.max(0, Math.min(100, Math.round((-daysUntil(startOn) / length) * 100))) : null;
+  const carry = monthlyCarry > 0 && !p.data?.review?.refinancedOn ? money(monthlyCarry * prog.behind / 30.44) : null;
+  const standing = finished ? { tone: 'success', figure: 'Finished', title: 'Every task is done' }
+    : prog.behind > 0 ? {
+      tone: 'warning', figure: prog.behind, unit: `day${prog.behind === 1 ? '' : 's'} behind`, title: `${prog.late} task${prog.late === 1 ? ' is' : 's are'} late`,
+      body: carry && `If the bridge runs on for as long, the original finance and holding assumptions imply ${carry} extra.`,
+    } : { tone: 'success', figure: 'On time', title: 'Nothing is late' };
+
   const projectMap = new Map([[p.id, p]]);
   const projectCard = [{ p, tasks: list, prog }];
 
@@ -228,9 +241,6 @@ function Project({ id }) {
         switcher={false}
         actions={
           <div className="flex flex-wrap items-center gap-1.5">
-            <Tag tone={overallPct === 100 && prog.total> 0 ? 'success' : overallPct > 0 ? 'accent' : 'neutral'} className="tabular-nums">
-              {overallPct}% complete · {prog.done}/{prog.total}
-            </Tag>
             {p.entity_id && <EntityChip id={p.entity_id} />}
             <RecordRecipe type="project" record={p}>
               {canWrite && <EventLink />}
@@ -250,12 +260,31 @@ function Project({ id }) {
         {p.data?.baseline && <span className="text-muted">Appraisal saved {dayMonth(p.data.baseline.on)} · {money(p.data.baseline.brr.cashIn)} required · {p.data.baseline.monthly == null ? 'Rent or valuation missing' : money(p.data.baseline.monthly)+'/mo estimated'}</span>}
       </div>
       {session.isOwner && <RepairNeeds {...repair} />}
-      {prog.next && (
-        <button type="button" onClick={() => setEditingTask(prog.next)} className="panel mb-3 flex w-full flex-wrap items-baseline gap-x-2 gap-y-0.5 px-3 py-2.5 text-left hover:border-brand/30 sm:mb-4">
-          <span className="text-xs text-muted">Next</span>
-          <span className="min-w-0 break-words text-sm font-semibold text-ink">{prog.next.name}</span>
-          <span className="text-xs text-muted">{[prog.next.stage, prog.next.due_on && dayMonth(prog.next.due_on), contactName(prog.next.owner_contact_id) || prog.next.data?.owner].filter(Boolean).join(' · ')}</span>
-        </button>
+      {list.length > 0 && (
+        <div className="mb-3 sm:mb-4">
+          <Answer label="Against the plan" {...standing}
+            picture={!finished && <LinePicture max={100} fill={overallPct}
+              says={`${overallPct}% of the tasks are done${timePct == null ? '' : ` and ${timePct}% of the time has gone`}.`}
+              marks={[timePct != null && { at: timePct, label: 'Time gone', value: `${timePct}%` }, { at: overallPct, label: 'Tasks done', value: `${overallPct}%`, below: true }].filter(Boolean)} />}
+            figures={<>
+              <Stat label="Tasks done" value={`${prog.done} of ${prog.total}`} hint={prog.late ? `${prog.late} late` : null} />
+              {!hidden.includes('budget') && <Stat label="Spent" value={money(budget.data?.totals?.actual || 0)} hint={budget.data?.totals?.budget ? `of ${money(budget.data.totals.budget)}` : 'No budget set'}
+                tone={budget.data?.totals?.budget && budget.data.totals.actual > budget.data.totals.budget ? 'danger' : 'neutral'} />}
+              <Stat label="Started" value={dayMonth(startOn)} />
+              <Stat label="Planned finish" value={dayMonth(finishOn)} hint={!finished && finishOn && daysUntil(finishOn) <= 60 ? dueLabel(finishOn) : null} />
+            </>}>
+            {prog.next && (
+              <div className="flex items-center justify-between gap-3 border-t border-line bg-surface px-3 py-2 sm:px-4">
+                <button type="button" onClick={() => setEditingTask(prog.next)} className="group min-w-0 flex-1 text-left">
+                  <span className="block text-xs text-muted">Next</span>
+                  <span className="block break-words text-sm font-semibold text-ink group-hover:text-brand">{prog.next.name}</span>
+                  <span className="block text-xs text-muted">{[prog.next.stage, prog.next.due_on && dayMonth(prog.next.due_on), contactName(prog.next.owner_contact_id) || prog.next.data?.owner].filter(Boolean).join(' · ')}</span>
+                </button>
+                {canWrite && <Button size="sm" disabled={busy} aria-label={`Mark ${prog.next.name} done`} onClick={() => toggle(prog.next)}>Mark done</Button>}
+              </div>
+            )}
+          </Answer>
+        </div>
       )}
       {stageNames.length > 0 && (
         <section className="panel mb-3 sm:mb-4 p-2.5">
@@ -289,9 +318,6 @@ function Project({ id }) {
             })}
           </ol>
         </section>
-      )}
-      {prog.behind > 0 && (
-        <div className="mb-3 sm:mb-4"><Notice tone="warning"><strong>{prog.behind} days behind plan.</strong> {prog.late} task{prog.late > 1 ? 's are' : ' is'} past due. {monthlyCarry>0&&!p.data?.review?.refinancedOn&&<>If this extends the bridge by the same period, the original finance and holding assumptions imply {money(monthlyCarry*prog.behind/30.44)} extra.</>}</Notice></div>
       )}
       <ErrorNotice error={error || tasks.error} />
 
@@ -479,12 +505,6 @@ function Project({ id }) {
         </div>
         <div className="space-y-3 sm:space-y-4">
           {report('budget', <ProjectBudgetDonut budget={budget} />)}
-          <Card title="Key dates">
-            <Row label="Started" value={dayMonth(p.data?.startOn)} />
-            <Row label="Next task due" value={prog.next ? dayMonth(prog.next.due_on) : '—'} />
-            <Row label="Planned finish" value={dayMonth(list.map((t) => t.due_on).filter(Boolean).sort().at(-1))} />
-            <Row label="Tasks done" value={`${prog.done} of ${prog.total}`} />
-          </Card>
           <ProjectNotes key={p.id + (p.updated_at || '')} project={p} canWrite={canWrite} reload={project.reload}/>
           <DriveFiles recordType="project" recordId={p.id} canWrite={canWrite} title="Photos and evidence" compact />
         </div>
@@ -812,6 +832,7 @@ function EditProjectModal({ project, onClose, onSaved }) {
         property_id: form.property_id || null,
         data: { ...project.data, startOn: form.startOn || null, description: form.description },
       });
+      toastSaved();
       onSaved(saved);
     } catch (e) {
       setError(e);

@@ -216,16 +216,107 @@ export const TONE_TEXT = {
   purple: 'text-indigo-700',
 };
 
-/** Headline figure card, compact ClickUp bento style. All cards share a uniform white style (F-121). */
-export function Stat({ label, value, hint, info, dark: _dark, tone = 'neutral' }) {
+const InRow = createContext(false);
+
+/** Figures side by side in one box, split by thin lines. Put `Stat`s in it: they drop their own box and fill the width. */
+export function FigureRow({ label = 'Figures', children, className }) {
   return (
-    <div data-figure="" className="panel h-full min-w-0 px-3 py-2">
+    <div role="group" aria-label={label} className={cx('panel overflow-hidden', className)}>
+      <FigureCells>{children}</FigureCells>
+    </div>
+  );
+}
+
+// Each figure draws the line above and to its left; the first of each kind falls outside the box, so none shows at the edge.
+const FigureCells = ({ children }) => (
+  <InRow.Provider value>
+    <div className="-ml-px -mt-px flex flex-wrap">{children}</div>
+  </InRow.Provider>
+);
+
+/** One headline figure. In a `FigureRow` or an `Answer` it is part of the row; by itself it has its own box (F-121). */
+export function Stat({ label, value, hint, info, href, dark: _dark, tone = 'neutral' }) {
+  const inRow = useContext(InRow);
+  const Box = href ? 'a' : 'div';
+  return (
+    <Box data-figure="" href={href} className={cx('min-w-0 px-3 py-2', inRow ? 'grow basis-[40%] border-l border-t border-line bg-surface sm:basis-[8.5rem]' : 'panel h-full', href && 'block hover:bg-paper/60')}>
       <div className="flex items-center gap-1">
         <span className="truncate text-2xs font-semibold uppercase tracking-wide text-muted">{label}</span>
         {info && <Info>{info}</Info>}
       </div>
       <div className={cx('mt-0.5 truncate font-display text-lg font-bold leading-tight tabular-nums sm:text-xl', TONE_TEXT[tone] || 'text-ink')}>{value}</div>
       {hint && <div className="truncate text-2xs leading-tight text-muted" title={typeof hint === 'string' ? hint : undefined}>{hint}</div>}
+    </Box>
+  );
+}
+
+const ANSWER_LOOK = {
+  neutral: ['border-line bg-surface', 'text-ink'],
+  success: ['border-emerald-200 bg-emerald-50', 'text-emerald-800'],
+  warning: ['border-amber-200 bg-amber-50', 'text-amber-900'],
+  danger: ['border-rose-200 bg-rose-50', 'text-rose-800'],
+};
+
+/**
+ * What the page is for, said first and biggest: one figure or a few words, what it means in colour and in words, a
+ * picture if that is quicker than reading, and what to do about it. One to a page. `figures` are the `Stat`s behind it.
+ */
+export function Answer({ label, tone = 'neutral', figure, unit, title, info, body, picture, actions, figures, children }) {
+  const [box, words] = ANSWER_LOOK[tone] || ANSWER_LOOK.neutral;
+  return (
+    <section aria-label={label} data-answer="" className={cx('overflow-hidden rounded-xl border shadow-card', box)}>
+      <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-3 p-3 sm:p-4">
+        <div className="min-w-0 grow basis-72">
+          <div className="flex items-center gap-1 text-xs font-medium text-ink/70">{label}{info && <Info>{info}</Info>}</div>
+          {figure != null && (
+            <p className={cx('mt-0.5 break-words font-display text-4xl font-bold leading-none tabular-nums tracking-tight', words)}>
+              {figure}{unit && <span className="ml-1.5 text-base font-semibold tracking-normal">{unit}</span>}
+            </p>
+          )}
+          {title && <p className={cx('font-display font-bold leading-tight', words, figure != null ? 'mt-1.5 text-base' : 'mt-0.5 text-xl')}>{title}</p>}
+          {body && <div className="mt-1 max-w-2xl text-sm text-ink/80">{body}</div>}
+          {actions && <div className="no-print mt-3 flex flex-wrap items-center gap-2">{actions}</div>}
+        </div>
+        {picture && <div className="min-w-0 grow basis-64 sm:max-w-sm">{picture}</div>}
+      </div>
+      {children}
+      {figures && <div className="overflow-hidden border-t border-line"><FigureCells>{figures}</FigureCells></div>}
+    </section>
+  );
+}
+
+const TICK = { ink: 'bg-ink/90', muted: 'bg-muted' };
+
+/**
+ * A line from `min` to `max`: green up to `limit`, red past it. `marks` are [{ at, label, value, below }], one above the
+ * line and one below, so their words never meet. `says` is the same thing in a sentence, for people who can't see it.
+ */
+export function LinePicture({ min = 0, max, limit, marks = [], says, fill }) {
+  const at = (n) => Math.max(0, Math.min(100, ((n - min) / ((max - min) || 1)) * 100));
+  const words = (m) => {
+    const x = at(m.at);
+    return (
+      <span key={m.label} className={cx('absolute whitespace-nowrap text-xs', m.below ? 'top-0' : 'bottom-0')}
+        style={{ left: `${x}%`, transform: `translateX(-${x}%)` }}>
+        <span className="text-ink/70">{m.label}</span> <strong className="tabular-nums text-ink">{m.value}</strong>
+      </span>
+    );
+  };
+  return (
+    <div role="img" aria-label={says} data-line="">
+      {marks.some((m) => !m.below) && <div className="relative h-5">{marks.filter((m) => !m.below).map(words)}</div>}
+      <div className="relative my-1.5">
+        {limit != null ? (
+          <div className="flex h-2 gap-0.5">
+            <div className="rounded-l-full bg-emerald-600" style={{ width: `${at(limit)}%` }} />
+            <div className="flex-1 rounded-r-full bg-rose-500" />
+          </div>
+        ) : (
+          <div className="h-2 overflow-hidden rounded-full bg-ink/10"><div className="h-full rounded-full bg-emerald-600" style={{ width: `${at(fill)}%` }} /></div>
+        )}
+        {marks.map((m) => <span key={m.label} className={cx('absolute -top-1 h-4 w-1 -translate-x-1/2 rounded-full ring-2 ring-surface', TICK[m.below ? 'muted' : 'ink'])} style={{ left: `${at(m.at)}%` }} />)}
+      </div>
+      {marks.some((m) => m.below) && <div className="relative h-5">{marks.filter((m) => m.below).map(words)}</div>}
     </div>
   );
 }
@@ -290,11 +381,13 @@ const GLYPHS = {
   archive: 'M2 3h12v3H2ZM3 6v7h10V6M6.4 8.8h3.2',
   copy: 'M5.5 5.5h8v8h-8ZM10.5 5.3V2.5h-8v8h2.8',
   eye: 'M1.8 8S4 3.8 8 3.8 14.2 8 14.2 8 12 12.2 8 12.2 1.8 8 1.8 8ZM9.8 8a1.8 1.8 0 1 1-3.6 0 1.8 1.8 0 0 1 3.6 0Z',
+  print: 'M4.5 6V2.5h7V6M4.5 11h-2V6h11v5h-2M4.5 9.2h7v4.3h-7Z',
   download: 'M8 2.5v7M5 7l3 3 3-3M2.8 13.2h10.4',
   ban: 'M14 8A6 6 0 1 1 2 8a6 6 0 0 1 12 0ZM3.9 3.9l8.2 8.2',
   play: 'M5 3.2v9.6L12.5 8Z',
   more: 'M3.5 8h.01M8 8h.01M12.5 8h.01',
   add: 'M8 3v10M3 8h10',
+  minus: 'M3 8h10',
   up: 'm4 10 4-4 4 4',
   down: 'm4 6 4 4 4-4',
   left: 'm10 4-4 4 4 4',
@@ -623,6 +716,31 @@ export function NumberInput({ label, hint, info, value, onChange, kind = 'number
         </div>
       )}
     </Field>
+  );
+}
+
+/**
+ * One big amount in pounds that a whole window is about, with a step down and up either side. Tapping it selects
+ * the lot, so the next figure is typed straight over it. `className` sets the text colour.
+ */
+export function FigureInput({ label, value, onChange, step = 500, className }) {
+  const shown = Number.isFinite(value) && value > 0 ? `£${Math.round(value).toLocaleString('en-GB')}` : '';
+  const [text, setText] = useState(null); // only while typing
+  const type = (raw) => {
+    setText(raw);
+    const digits = raw.replace(/[^0-9.]/g, '');
+    onChange(digits && Number.isFinite(Number(digits)) ? Number(digits) : null);
+  };
+  const by = (n) => onChange(Math.max(step, (value || 0) + n));
+  return (
+    <div className="flex items-center gap-2">
+      <IconButton boxed icon="minus" label={`£${step} less`} disabled={!(value > step)} onClick={() => by(-step)} />
+      <input aria-label={label} inputMode="decimal" autoComplete="off" value={text ?? shown} placeholder="£"
+        className={cx(fieldClass({ look: 'bare' }), 'figure-input h-12 min-w-0 flex-1 rounded-lg bg-transparent text-center font-display text-4xl font-bold tabular-nums tracking-tight placeholder:text-muted/70', className)}
+        onFocus={(e) => { setText(shown); const box = e.target; requestAnimationFrame(() => box.select()); }}
+        onBlur={() => setText(null)} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} onChange={(e) => type(e.target.value)} />
+      <IconButton boxed icon="add" label={`£${step} more`} onClick={() => by(step)} />
+    </div>
   );
 }
 

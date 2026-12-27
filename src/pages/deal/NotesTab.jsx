@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { gbp, uid } from '../../lib/format.js';
+import { gbp } from '../../lib/format.js';
 import { EPC_BANDS, PROPERTY_TYPES } from '../../lib/defaults.js';
 import { SIGNALS } from '../../lib/signals.js';
 import { Button, Card, NumberInput, Select, TextArea, TextInput, Tag, Chip, Picker } from '../../components/ui.jsx';
@@ -13,38 +13,28 @@ const OFFER_STATUS = [
 ];
 
 import { useStore } from '../../state/store.jsx';
-import { nextMilestone } from '../../lib/defaults.js';
+import { offerPatch, offerStatusPatch } from '../../lib/negotiate.js';
 import { dayMonth } from '../../os/format.js';
 import { serverConfigured } from '../../os/api.js';
+import { showToast } from '../../os/toast.js';
 import VoiceNoteButton from '../../os/components/VoiceNoteButton.jsx';
-export default function NotesTab({ deal, a, update }) {
+export default function NotesTab({ deal, a, update, negotiate }) {
   const {settings}=useStore();
   const [amount, setAmount] = useState(a.maxOffer || deal.askingPrice);
   const offers = deal.offers || [];
   const addOffer = () => {
-    if (!(amount > 0)) return;
-    update({ offers: [{ id: uid(), amount, date: new Date().toISOString().slice(0, 10), status: 'pending' }, ...offers], stage: deal.stage === 'Lead' || deal.stage === 'Viewed' ? 'Offered' : deal.stage });
-  };
-  const setOffer = (id, patch) => {
-    const accepted = patch.status === 'accepted';
-    const price = offers.find((o) => o.id === id)?.amount;
-    update({
-      ...(accepted && price > 0 && !deal.projectId && !deal.propertyId
-        ? { purchasePrice: price, stage: nextMilestone(deal, settings, 'accepted') }
-        : {}),
-      offers: offers.map((o) => o.id === id ? { ...o, ...patch }
-        : accepted && o.status === 'accepted' ? { ...o, status: 'superseded' } : o),
-    });
+    if (amount > 0) update(offerPatch(deal, amount, settings));
   };
   const toggleSignal = (id) => update({ signals: (deal.signals || []).includes(id) ? deal.signals.filter((s) => s !== id) : [...(deal.signals || []), id] });
 
   return (
     <div className="grid gap-3 sm:gap-4 lg:grid-cols-2">
       <div className="space-y-3 sm:space-y-4">
-        <Card title="Offers" subtitle={a.brr.directMortgage ? 'No max offer: this plan has no refinance.' : `Your max offer is ${a.maxOffer ? gbp(a.maxOffer) : '—'}.`}>
+        <Card title="Offers" subtitle={a.brr.directMortgage ? 'No max offer: this plan has no refinance.' : `Your max offer is ${a.maxOffer ? gbp(a.maxOffer) : '—'}.`}
+          actions={negotiate && <Button onClick={negotiate}>Negotiate price</Button>}>
           <div className="flex items-end gap-2">
             <NumberInput className="flex-1" label="Offer amount" kind="money" value={amount} onChange={setAmount} />
-            <Button variant="primary" onClick={addOffer}>
+            <Button variant="primary" onClick={() => { addOffer(); if (amount > 0) showToast(`Offer of ${gbp(amount)} logged`, { tone: 'success' }); }}>
               Log offer
             </Button>
           </div>
@@ -57,7 +47,7 @@ export default function NotesTab({ deal, a, update }) {
                   <Picker size="sm"
                     
                     value={o.status}
-                    onChange={(e) => setOffer(o.id, { status: e.target.value })}
+                    onChange={(e) => update(offerStatusPatch(deal, o.id, e.target.value, settings))}
                     aria-label="Offer status"
                   >
                     {OFFER_STATUS.map((s) => (

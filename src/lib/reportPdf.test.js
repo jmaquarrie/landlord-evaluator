@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PDFDocument } from 'pdf-lib';
+import { extractText, getDocumentProxy } from 'unpdf';
 import { drawReport, pdfName, plain } from './reportPdf.js';
 
 const cell = (text, over = {}) => ({ text, span: 1, ...over });
@@ -15,6 +16,12 @@ describe('a report as a PDF', () => {
     const long = await PDFDocument.load(await drawReport({ title: 'Cashflow', about: 'All owners', blocks: [{ type: 'heading', text: 'By property' }, { type: 'figures', items: [{ label: 'Rent', value: '£10' }] }, { type: 'table', head, rows }] }));
     expect(long.getPageCount()).toBeGreaterThan(2);
     expect(long.getPage(0).getWidth()).toBeLessThan(long.getPage(0).getHeight());
+    // 37 rows leave the total alone on page two unless the row before goes with it.
+    const text = async (bytes) => (await extractText(await getDocumentProxy(bytes))).text;
+    for (let n = 36; n < 48; n++) {
+      const pages = await text(await drawReport({ title: 'Rents', blocks: [{ type: 'table', head, rows: [...rows.slice(0, n), [cell('Total'), cell('£1')]] }] }));
+      if (pages.length > 1) expect(pages[1]).toContain('Sample Street');
+    }
     const months = Array.from({ length: 13 }, (_, i) => cell(`Month number ${i}`));
     const wide = await PDFDocument.load(await drawReport({ title: 'Balance sheet', blocks: [{ type: 'table', head: months, rows: [months, [cell('Group', { span: 13 })]] }] }));
     expect(wide.getPage(0).getWidth()).toBeGreaterThan(wide.getPage(0).getHeight());

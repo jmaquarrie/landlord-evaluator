@@ -29,12 +29,12 @@ const secret = async (db, name) => {
 const keep = (db, name, value) => db.query(
   'INSERT INTO app_secrets (name, value) VALUES ($1, $2) ON CONFLICT (name) DO UPDATE SET value = EXCLUDED.value, updated_at = now()', [name, seal(value)]);
 
-const apiKey = async (db, env) => (await secret(db, KEY)) || env.TELNYX_API_KEY || null;
+export const telnyxKey = async (db, env) => (await secret(db, KEY)) || env.TELNYX_API_KEY || null;
 
 /** Whether calls can be made in the browser, and what is still to be filled in. Never the key itself. */
 export async function directCallSettings(db, env = process.env) {
   const s = (await setting(db, SETTING)) || {};
-  const hasKey = Boolean(await apiKey(db, env));
+  const hasKey = Boolean(await telnyxKey(db, env));
   const missing = [!hasKey && 'the Telnyx API key', !s.connectionId && 'the connection ID', !s.fromNumber && 'your Telnyx number'].filter(Boolean);
   return { connectionId: s.connectionId || '', fromNumber: s.fromNumber || '', hasKey, ready: !missing.length, missing };
 }
@@ -54,11 +54,11 @@ export async function saveDirectCallSettings(db, body = {}, { actor, env = proce
   return directCallSettings(db, env);
 }
 
-async function telnyx(url, key, body, fetchImpl) {
+async function telnyx(url, key, body, fetchImpl, method = 'POST') {
   let res;
   try {
     res = await fetchImpl(url, {
-      method: 'POST', signal: AbortSignal.timeout(15000),
+      method, signal: AbortSignal.timeout(15000),
       headers: { authorization: `Bearer ${key}`, ...(body ? { 'content-type': 'application/json' } : {}) },
       ...(body ? { body: JSON.stringify(body) } : {}),
     });
@@ -74,21 +74,33 @@ async function telnyx(url, key, body, fetchImpl) {
   throw badRequest(`Telnyx would not start a call (${res.status}).${why ? ` It said: ${text(why, 200)}` : ''}`);
 }
 
-/** A sign-in for one browser, good for up to a day. */
+/** A token for a saved sign-in, good for up to a day, or null when Telnyx no longer has that sign-in. */
+export async function telnyxToken(credentialId, { key, fetchImpl }) {
+  const out = await telnyx(`${API}/${encodeURIComponent(credentialId)}/token`, key, null, fetchImpl);
+  return out.missing ? null : out.said.trim();
+}
+
+/** Makes a sign-in on the connection. `sipUsername` is where it can be rung. */
+export async function telnyxLogin({ key, connectionId, name, fetchImpl }) {
+  const made = await telnyx(API, key, { connection_id: connectionId, name }, fetchImpl);
+  let data = null;
+  try { data = JSON.parse(made.said).data; } catch { /* below */ }
+  if (made.missing || !data?.id) throw badRequest('Telnyx does not know that connection. Check the connection ID in Settings › Recipes & calls.');
+  return { id: data.id, sipUsername: data.sip_username || null };
+}
+
+export const removeTelnyxLogin = (id, { key, fetchImpl }) => telnyx(`${API}/${encodeURIComponent(id)}`, key, null, fetchImpl, 'DELETE').catch(() => null);
+
+/** A sign-in for calls out. */
 async function browserToken(db, { key, connectionId, fetchImpl }) {
   const [connection, saved] = String((await secret(db, LOGIN)) || '').split(' ');
-  if (saved && connection === connectionId) {
-    const out = await telnyx(`${API}/${encodeURIComponent(saved)}/token`, key, null, fetchImpl);
-    if (!out.missing) return out.said.trim();
-  }
-  const made = await telnyx(API, key, { connection_id: connectionId, name: 'NectarOS browser calls' }, fetchImpl);
-  let id = null;
-  try { id = JSON.parse(made.said).data.id; } catch { /* below */ }
-  if (made.missing || !id) throw badRequest('Telnyx does not know that connection. Check the connection ID in Settings › Recipes & calls.');
+  const token = saved && connection === connectionId ? await telnyxToken(saved, { key, fetchImpl }) : null;
+  if (token) return token;
+  const { id } = await telnyxLogin({ key, connectionId, name: 'NectarOS browser calls', fetchImpl });
   await keep(db, LOGIN, `${connectionId} ${id}`);
-  const out = await telnyx(`${API}/${encodeURIComponent(id)}/token`, key, null, fetchImpl);
-  if (out.missing) throw badRequest('Telnyx did not give a sign-in for the call. Try again.');
-  return out.said.trim();
+  const fresh = await telnyxToken(id, { key, fetchImpl });
+  if (!fresh) throw badRequest('Telnyx did not give a sign-in for the call. Try again.');
+  return fresh;
 }
 
 /** Checks who is being rung, saves the call and, for a call in the browser, gives what it needs to dial. */
@@ -107,7 +119,7 @@ export async function startDirectCall(db, body = {}, { actor, env = process.env,
   if (by === 'browser') {
     const s = await directCallSettings(db, env);
     if (!s.ready) throw badRequest(`Calls in the browser need ${s.missing.join(', ')}. Add it in Settings › Recipes & calls.`);
-    line = { token: await browserToken(db, { key: await apiKey(db, env), connectionId: s.connectionId, fetchImpl }), from: s.fromNumber };
+    line = { token: await browserToken(db, { key: await telnyxKey(db, env), connectionId: s.connectionId, fetchImpl }), from: s.fromNumber };
   }
   const id = newId();
   const who = known?.name || text(body.name, 120) || to;
@@ -135,7 +147,7 @@ export async function finishDirectCall(db, id, body = {}, { actor }) {
   const status = RESULTS.includes(body.status) ? body.status : call.status === 'queued' ? 'completed' : call.status;
   const seconds = body.durationSec === undefined ? call.duration_sec : Math.min(86400, Math.max(0, Math.round(Number(body.durationSec) || 0)));
   const notes = text(body.notes, 4000);
-  const plain = { completed: 'You called and spoke.', no_answer: 'You called. No answer.', voicemail: 'You called and got voicemail.', busy: 'You called. The line was busy.', failed: 'The call did not connect.' }[status];
+  const plain = call.direction === 'inbound' ? (status === 'completed' ? 'They called and you spoke.' : 'They called. The call did not connect.') : { completed: 'You called and spoke.', no_answer: 'You called. No answer.', voicemail: 'You called and got voicemail.', busy: 'You called. The line was busy.', failed: 'The call did not connect.' }[status];
   const { rows } = await db.query('UPDATE call_records SET status = $2, duration_sec = $3, summary = $4, updated_at = now() WHERE id = $1 RETURNING *',
     [id, status, seconds, notes || (call.status === 'queued' || body.status ? plain : call.summary)]);
   await audit(db, { actor, action: 'update', recordType: 'calls', recordId: id, before: { status: call.status, duration_sec: call.duration_sec }, after: { status, duration_sec: seconds, ...(notes ? { notes } : {}) } });

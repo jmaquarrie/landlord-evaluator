@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 // App-wide status banners (offline / queued sync, new release available) and toast stack.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button, IconButton, TextButton, cx } from '../../components/ui.jsx';
@@ -164,10 +165,11 @@ export default function AppStatusBar() {
         </div>
       )}
 
-      {toasts.length > 0 && (
+      {/* On the page itself, clear of the Ask button, in the same place as the Undo bar. */}
+      {toasts.length > 0 && createPortal(
         <div
           aria-live="polite"
-          className="pointer-events-none fixed right-3 left-3 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-50 flex flex-col items-end gap-2 sm:left-auto lg:bottom-5 lg:right-5"
+          className="pointer-events-none fixed left-3 right-28 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-[90] flex flex-col items-start gap-2 lg:inset-x-3 lg:bottom-6 lg:items-center"
         >
           {toasts.map((t) => (
             <div
@@ -189,7 +191,7 @@ export default function AppStatusBar() {
               </div>
             </div>
           ))}
-        </div>
+        </div>, document.body,
       )}
     </>
   );

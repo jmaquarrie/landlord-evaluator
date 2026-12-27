@@ -1,13 +1,13 @@
 // Finance > Profit and loss: per property, per entity, per person (Self Assessment share) and
 // the MTD quarterly figures. Server: server/src/domain/reports.js.
 import { useState } from 'react';
-import { Button, Card, Notice, Tag, cx, Segmented, Stat, DataTable, Input, CornerBar } from '../../components/ui.jsx';
+import { Button, Card, Notice, Tag, cx, Segmented, Stat, DataTable, Input, CornerBar, FigureRow } from '../../components/ui.jsx';
 import { api, openFile, useLoad } from '../api.js';
 import { useSession } from '../session.jsx';
 import { EntityDot, ErrorNotice, Loading, Table, TableHeader } from '../components.jsx';
 import { fullDate, todayIso } from '../format.js';
 import { shortDate } from '../../lib/format.js';
-import ExportPdf from '../components/ExportPdf.jsx';
+import ReportMenu from '../components/ReportMenu.jsx';
 import { FreeAgentPnl } from './Invoices.jsx';
 
 const gbp = (n) => (n == null ? '—' : `${n < 0 ? '−' : ''}£${Math.abs(Number(n)).toLocaleString('en-GB', { maximumFractionDigits: 0 })}`);
@@ -24,7 +24,7 @@ export function ProfitAndLoss({ filter,period }) {
   const csv = () => openFile(`/api/reports/pnl.csv?${new URLSearchParams(Object.entries(query).filter(([, v]) => v))}`).catch(setError);
 
   return (
-    <CornerBar actions={<><Button size="sm" onClick={csv}>Download CSV</Button><ExportPdf title="Profit and loss" about={period.label} disabled={!pnl.data} /></>}
+    <CornerBar actions={<ReportMenu title="Profit and loss" about={period.label} disabled={!pnl.data} items={[{ label: 'Export CSV', onClick: csv }]} />}
       bar={<Segmented label="Profit breakdown" value={split} onChange={setSplit}
         options={[{value:'month',label:'Monthly'},{value:'quarter',label:'Quarterly'}]}/>}>
       <ErrorNotice error={error} />
@@ -43,12 +43,12 @@ function Report({ r, split, label }) {
   const fin = r.financeCategories.join(', ');
   return (
     <>
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-        <Big detail={'Revenue received · '+r.entities.map(e=>e.name+' '+gbp(e.totals.income)).join(' + ')} dark label="Income" value={gbp(r.household.income)} />
-        <Big detail={'Revenue spending '+gbp(r.household.expenses+r.household.financeCosts)+' less finance '+gbp(r.household.financeCosts)} label="Running costs" value={gbp(r.household.expenses)} hint="Before finance costs" />
-        <Big detail={'Revenue spending in '+fin} label="Finance costs" value={gbp(r.household.financeCosts)} hint={fin} />
-        <Big detail={`${gbp(r.household.income)} income − ${gbp(r.household.expenses)} running costs − ${gbp(r.household.financeCosts)} finance`} label="Profit" value={gbp(r.household.profit)} hint={`Capital spend ${gbp(r.household.capital)} kept out`} />
-      </div>
+      <FigureRow label="Profit in figures">
+        <Stat info={'Revenue received · '+r.entities.map(e=>e.name+' '+gbp(e.totals.income)).join(' + ')} dark label="Income" value={gbp(r.household.income)} />
+        <Stat info={'Revenue spending '+gbp(r.household.expenses+r.household.financeCosts)+' less finance '+gbp(r.household.financeCosts)} label="Running costs" value={gbp(r.household.expenses)} hint="Before finance costs" />
+        <Stat info={'Revenue spending in '+fin} label="Finance costs" value={gbp(r.household.financeCosts)} hint={fin} />
+        <Stat info={`${gbp(r.household.income)} income − ${gbp(r.household.expenses)} running costs − ${gbp(r.household.financeCosts)} finance`} label="Profit" value={gbp(r.household.profit)} hint={`Capital spend ${gbp(r.household.capital)} kept out`} />
+      </FigureRow>
       {!empty && <Card padded={false}>
         <TableHeader title={split==='month'?'Monthly breakdown':'Tax quarter breakdown'} subtitle="Only dates inside the selected period are included"/>
         <Table rows={r.breakdown[split]} rowKey={p=>p.label} columns={[
@@ -134,15 +134,6 @@ function Mtd({ m }) {
   );
 }
 
-/** Same look as Stat on every page. */
-function Big({detail,...props}) {
-  if (!detail) return <Stat {...props} />;
-  return <div tabIndex={0} className="group relative min-w-0">
-    <Stat {...props} />
-    <div role="tooltip" className="absolute inset-x-0 top-full z-20 hidden rounded-lg bg-solid p-3 text-xs text-white shadow-lg group-hover:block group-focus:block">{detail}</div>
-  </div>;
-}
-
 /** Finance > Net worth: value, borrowing, cash and equity per entity and per person. */
 export function NetWorth({ filter }) {
   const [at, setAt] = useState(todayIso());
@@ -154,15 +145,15 @@ export function NetWorth({ filter }) {
   const unvalued = r.entities.flatMap((e) => e.unvalued);
   const missingCash = r.entities.filter(e => !e.cashKnown).map(e => e.name);
   return (
-    <CornerBar actions={<ExportPdf title="Net worth" about={`As at ${fullDate(at)}`} />} bar={<label className="flex items-center gap-2 text-sm text-muted">As at
+    <CornerBar actions={<ReportMenu title="Net worth" about={`As at ${fullDate(at)}`} />} bar={<label className="flex items-center gap-2 text-sm text-muted">As at
       <Input type="date" value={at} onChange={(e) => e.target.value && setAt(e.target.value)} />
     </label>}>
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-        <Big dark label="Equity" value={gbp(r.household.equity)} hint="Value − borrowing + cash" />
-        <Big label="Property value" value={gbp(r.household.value)} />
-        <Big label="Borrowing" value={gbp(r.household.debt)} hint={r.household.ltv != null ? `${r.household.ltv}% loan to value` : undefined} />
-        <Big label={missingCash.length ? "Known cash" : "Cash"} value={gbp(r.household.cash)} />
-      </div>
+      <FigureRow label="Net worth in figures">
+        <Stat dark label="Equity" value={gbp(r.household.equity)} hint="Value − borrowing + cash" />
+        <Stat label="Property value" value={gbp(r.household.value)} />
+        <Stat label="Borrowing" value={gbp(r.household.debt)} hint={r.household.ltv != null ? `${r.household.ltv}% loan to value` : undefined} />
+        <Stat label={missingCash.length ? "Known cash" : "Cash"} value={gbp(r.household.cash)} />
+      </FigureRow>
       {missingCash.length>0 && <Notice tone="warning">Equity and cash totals exclude unknown balances for {missingCash.join(', ')}.</Notice>}
       {unvalued.length > 0 && <Notice tone="warning">No value for {unvalued.join(', ')}. Add a valuation or the purchase price on the property's Value tab.</Notice>}
       <Card padded={false}>

@@ -11,7 +11,8 @@ import { checkCall } from '../domain/callRequests.js';
 import { runAppExecutor } from '../domain/executors.js';
 import { freeagentConfig } from '../domain/freeagent.js';
 import { checkEnrol, enrolRecords, previewEnrolment } from '../domain/recipes/enrol.js';
-import { getRecipeHistory } from '../domain/recipes/history.js';
+import { getRecipeHistory, resolveRecordLabel } from '../domain/recipes/history.js';
+import { keepMissedCalls, numberRung, tidyLines } from '../domain/incomingCalls.js';
 import { openDirectRecording, removeDirectRecording, tidyDirectCalls } from '../domain/directCalls.js';
 import { stepsTaken } from '../domain/stepsTaken.js';
 import { recipeSummary } from '../domain/recipes/summary.js';
@@ -405,13 +406,13 @@ export default async function recipeRoutes(
   // F-100: Alias /api/recipes/runs before /api/recipes/:id so 'runs' is never treated as a recipe ID.
   app.get('/api/recipes/runs', async (req) => {
     requireOwner(accessOf(req));
-    return listRuns(db, {
+    return (await listRuns(db, {
       status: req.query.status,
       recipeId: req.query.recipeId || req.query.recipe_id,
       recordType: req.query.recordType || req.query.record_type,
       recordId: req.query.recordId || req.query.record_id,
       limit: req.query.limit,
-    });
+    })).map((r) => ({ ...r, record_label: resolveRecordLabel(r) }));
   });
 
   app.get('/api/recipes/runs/:id', async (req) => {
@@ -1261,6 +1262,7 @@ export default async function recipeRoutes(
       ...body,
       ...(body.callHours ? { callHours: { ...(current.callHours || {}), ...body.callHours } } : {}),
     };
+    if (body.callRetryHours !== undefined && !(Number(body.callRetryHours) >= 1 && Number(body.callRetryHours) <= 168)) throw badRequest('Choose a gap between tries of 1 to 168 hours.');
     if (body.callAnyTime !== undefined) {
       next.callAnyTime = Boolean(body.callAnyTime);
     }
@@ -1659,7 +1661,8 @@ export default async function recipeRoutes(
   // ================================================================= Public Signature-Verified Webhooks
 
   /** What happens when a Vapi call ends, whether Vapi told us or we asked. */
-  const finishVapiCall = async (report, { providers, baseUrl, req = null }) => {
+  const finishVapiCall = async (sent, { providers, baseUrl, req = null }) => {
+    const report = sent.direction === 'inbound' && !sent.toNumber ? { ...sent, toNumber: await numberRung(db, sent) } : sent;
     const saved = await processCallEvent(db, report, {
       providers,
       notify,
@@ -1972,6 +1975,7 @@ export default async function recipeRoutes(
     const runPurge = async () => {
       try {
         await tidyDirectCalls(db, { dir: attachmentsDir });
+        await tidyLines(db, { env, ...(fetchImpl ? { fetchImpl } : {}) });
         await purgeExpiredRecordings(db);
       } catch (err) {
         app.log?.error?.(err, 'Expired recording purge failed');
@@ -1983,6 +1987,7 @@ export default async function recipeRoutes(
       if (collecting) return;
       collecting = true;
       try {
+        await keepMissedCalls(db);
         if (!(await db.query("SELECT 1 FROM call_records WHERE provider = 'vapi' AND status = 'queued' AND started_at > now() - interval '1 day' LIMIT 1")).rows.length) return;
         const providers = await providersFor(false, null);
         await collectFinishedCalls(db, { vapi: providers.calls, onReport: (r) => finishVapiCall(r, { providers, baseUrl: publicUrl(db, env) }), onError: (err) => app.log?.warn?.(err, 'Could not get a call result from Vapi') });

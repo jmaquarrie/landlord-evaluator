@@ -3,6 +3,7 @@ import {ActivityButton} from './components/Activity.jsx';
 // Used for loans, insurance, compliance items, ledger lines, tasks and more.
 import { useRef, useState } from 'react';
 import { Button, Card, Modal, Select, TextArea, TextInput, Heading, TextButton } from '../components/ui.jsx';
+import { toastSaved } from './toast.js';
 import { api, useLoad } from './api.js';
 import { RecordFiles } from './DriveFiles.jsx';
 import { confirmDialog } from './ConfirmDialog.jsx';
@@ -55,6 +56,7 @@ export function RecordModal({ title, path, record, fields, defaults = {}, custom
         for (const f of files) parts.append('file', f, f.name);
         await api.post(`/api/attachments/${fileType}/${saved.id}`, parts);
       }
+      toastSaved();
       onSaved(saved);
     } catch (e) {
       setError(e);
@@ -72,6 +74,7 @@ export function RecordModal({ title, path, record, fields, defaults = {}, custom
     }))) return;
     try {
       await api.del(`/api/${path}/${record.id}`);
+      toastSaved('Deleted');
       onDelete?.();
     } catch (e) {
       setError(e);

@@ -6,6 +6,7 @@
 // - Steps and their settings are listed by name below. recipe_options gives the agent the same list in words.
 // - It can change only recipes it built that no person has saved since, and see only those.
 // - It can't start a run, answer an approval, or skip when an email, text or call would follow with nobody asked.
+import { MAX_RETRIES } from '../../../src/lib/callRetries.js';
 import { MAX_LIST, MAX_STEPS } from '../../../src/lib/recipeLimits.js';
 import { branchSteps } from '../../../src/lib/recipeLists.js';
 import { COLUMN_TYPES, MAX_COLUMNS } from '../../../src/lib/dataTables.js';
@@ -75,7 +76,7 @@ const column = (where, v) => only(where, v, { label: text(60), type: oneOf(...CO
 export const STEPS = {
   'email.send': { to: text(200), subject: text(200), body: text(5000), account: text(200), replyTo: text(60) },
   'sms.send': { to: text(200), body: text(600) },
-  'call.place': { to: text(200), contactName: text(120), brief: text(2000) },
+  'call.place': { to: text(200), contactName: text(120), brief: text(2000), retries: number(0, MAX_RETRIES), retryHours: number(1, 168) },
   'wait.event': { kind: oneOf('email.reply'), matchThreadsFrom: text(60), timeoutDays: number(1, 60), timeoutHours: number(1, 1440) },
   'wait.duration': { days: number(0, 730), hours: number(0, 8760), minutes: number(0, 100000), until: text(100), offsetDays: number(-365, 365) },
   if: choose,
@@ -100,7 +101,7 @@ export const STEP_HELP = {
   'email.send': { does: 'Emails one person, after the owner approves it.', settings: { to: '{{contact.email}}, {{inputs.x}}, the address of a saved contact, {{item.email}} inside a for_each, or {{steps.ID.output.choice.email}} from an ask.choice', subject: 'One line', body: 'The whole message', account: 'One of send_from. Leave out for the usual one', replyTo: 'The id of an earlier email.send or wait.event, to answer in the same conversation' },
     note: 'Inside a for_each, the owner approves everyone at once. If the wording is fixed (only inputs, the item, or what the owner chose), that approval also covers later runs. Wording from ai.decide asks each time.' },
   'sms.send': { does: 'Texts one person, after the owner approves it.', settings: { to: '{{contact.phone}}, {{inputs.x}} or the number of a saved contact', body: 'The whole message' } },
-  'call.place': { does: 'An AI phones one person, after the owner approves it. It finishes when the call does, so no wait is needed after it.', settings: { to: 'As for sms.send', contactName: 'Who to ask for', brief: 'What to say and find out' }, gives: 'steps.ID.output.summary and .status' },
+  'call.place': { does: 'An AI phones one person, after the owner approves it. It finishes when the call does, so no wait is needed after it.', settings: { to: 'As for sms.send', contactName: 'Who to ask for', brief: 'What to say and find out', retries: `How many more times to ring if nobody answers, 0 to ${MAX_RETRIES}. The one approval covers them`, retryHours: 'Hours between tries. Leave out for the gap in Settings, usually 4' }, gives: 'steps.ID.output.summary and .status' },
   'wait.event': { does: 'Waits for a reply to an email sent earlier in the recipe. Use next {onSuccess, onTimeout}: without onTimeout, no reply ends the run.', settings: { kind: 'email.reply', matchThreadsFrom: 'The id of the email.send step', timeoutDays: 'Give this or timeoutHours', timeoutHours: 'Give this or timeoutDays' }, gives: 'steps.ID.output.reply.body, .subject and .from' },
   'wait.duration': { does: 'Waits for a time.', settings: { days: 'Number', hours: 'Number', minutes: 'Number', until: 'A date and time, instead of a length', offsetDays: 'Days to add to until' } },
   if: { does: 'Goes to the step of the first rule that is true, or to else.', settings: { rules: '[{condition: "plain words, checked by AI", or when: "steps.x.output.outcome == \'YES\'", goto: "stepId"}]', else: 'A step id or __end__' } },

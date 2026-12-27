@@ -531,9 +531,9 @@ function Centre() {
                   {r.name}
                 </a>
                 <div>
-                  {r.completed} of {r.runs} finished · {r.pending} awaiting approval ·{' '}
-                  <a className="text-brand" href={'#/recipes/' + r.id + '?tab=errors'}>
-                    {r.failed} expired or failed
+                  {r.completed} of {r.runs} finished · {r.pending} need you ·{' '}
+                  <a className="text-brand underline" href={'#/recipes/' + r.id + '?tab=errors'}>
+                    {r.failed} went wrong
                   </a>
                 </div>
               </div>

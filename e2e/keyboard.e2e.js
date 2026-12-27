@@ -83,3 +83,20 @@ test.describe('on a computer', () => {
     await expect(page.getByRole('dialog', { name: 'New event' })).toBeVisible();
   });
 });
+
+test('a move says so and can be undone, and a save says so', async ({ page, open }) => {
+  await open('/deals');
+  await page.goto(page.url().replace(/#.*/, '#/deals'));
+  const { ids } = JSON.parse(await (await import('node:fs/promises')).readFile(new URL('./.state.json', import.meta.url)));
+  await open(`/deal/${ids.deal}`);
+  const stage = page.getByLabel('Deal stage').locator('[aria-current="step"]');
+  const was = await stage.innerText();
+  await page.getByLabel('Deal stage').getByRole('button', { name: 'Offered', exact: true }).click();
+  await expect(stage).toHaveText('Offered');
+  await page.getByRole('status').filter({ hasText: 'Moved to Offered' }).getByRole('button', { name: 'Undo' }).click();
+  await expect(stage).toHaveText(was);
+  await open(`/property/${ids.property}`);
+  await page.getByRole('button', { name: 'Edit', exact: true }).first().click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Saved' })).toBeVisible();
+});

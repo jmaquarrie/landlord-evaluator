@@ -96,6 +96,7 @@ export default function ReportChart({ result, chartTypeOverride = null, height =
         {metrics.map((m, idx) => (
           <div
             key={m.key}
+            data-figure=""
             className="flex flex-col justify-center rounded-lg border border-line bg-paper/60 px-4 py-4"
           >
             <div className="truncate text-2xs font-semibold uppercase tracking-wide text-muted">{m.label}</div>
@@ -116,7 +117,7 @@ export default function ReportChart({ result, chartTypeOverride = null, height =
     if (!rows.length) {
       return <p className="py-8 text-center text-xs text-muted">No matching records for the current filters and date range.</p>;
     }
-    const maxRows = compact ? rows.slice(0, 8) : rows;
+    const shown = compact ? 8 : rows.length; // the rest are there for a printed report, which has every row
     return (
       <div className="overflow-x-auto">
         <DataTable>
@@ -133,12 +134,13 @@ export default function ReportChart({ result, chartTypeOverride = null, height =
             </tr>
           </thead>
           <tbody>
-            {maxRows.map((row, rIdx) => {
+            {rows.map((row, rIdx) => {
               const href = result.recordHref && row.__id ? result.recordHref.replace('{id}', encodeURIComponent(row.__id)) : null;
               const clickable = Boolean(href || onRecordClick);
               return (
                 <tr
                   key={row.__id || rIdx}
+                  hidden={rIdx >= shown}
                   onClick={clickable ? () => {
                     if (onRecordClick) onRecordClick(row, href);
                     else if (href) window.location.hash = href.replace(/^#/, '');
@@ -163,9 +165,14 @@ export default function ReportChart({ result, chartTypeOverride = null, height =
             })}
           </tbody>
         </DataTable>
-        {compact && rows.length > maxRows.length && (
-          <div className="border-t border-line px-3 py-1.5 text-2xs text-muted">
-            Showing {maxRows.length} of {rows.length} rows — open the report to view all.
+        {result.totals?.totalRecords > rows.length && (
+          <p data-print="" hidden={compact} className="border-t border-line px-3 py-1.5 text-2xs text-muted">
+            The first {rows.length} of {result.totals.totalRecords.toLocaleString('en-GB')} records.
+          </p>
+        )}
+        {compact && rows.length > shown && (
+          <div className="no-print border-t border-line px-3 py-1.5 text-2xs text-muted">
+            Showing {shown} of {rows.length} rows — open the report to view all.
           </div>
         )}
       </div>

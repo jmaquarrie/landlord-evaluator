@@ -6,9 +6,14 @@ import { cannotCall, placeBrowserCall } from '../../lib/browserPhone.js';
 import { api, useLoad } from '../api.js';
 import { ErrorNotice, Loading } from '../components.jsx';
 import { confirmDialog } from '../ConfirmDialog.jsx';
+import IncomingCalls from './IncomingCalls.jsx';
 
 let open = null;
-/** `who`: { contactId?, name?, phone?, propertyId?, dealId?, source?: { type: 'email'|'call', id }, onEnded? }. Leave it out to choose. */
+let callsOn = 0;
+/** Whether someone is on a call here, so another caller isn't put through on top of it. */
+export const onACall = () => callsOn > 0;
+/** `who`: { contactId?, name?, phone?, propertyId?, dealId?, source?: { type: 'email'|'call', id }, onEnded? }.
+ *  A call being answered (IncomingCalls.jsx) comes with `answer` and `record` too. Leave it out to choose. */
 export const startCall = (who = {}) => open?.(who);
 
 const onPhone = () => window.matchMedia?.('(hover: none) and (pointer: coarse)').matches;
@@ -21,16 +26,17 @@ const RESULTS = [
 
 function CallWindow({ who, onClose }) {
   const data = useLoad(async () => {
+    if (who.answer) return { line: null, contacts: [] };
     const [line, contacts] = await Promise.all([api.get('/api/settings/direct-calls'), api.get('/api/contacts', { limit: 5000, sort: 'name' })]);
     return { line, contacts };
   }, 'direct-call');
   const mobile = onPhone();
-  const [by, setBy] = useState(mobile ? 'phone' : 'browser');
-  const [record, setRecord] = useState('no');
+  const [by, setBy] = useState(mobile && !who.answer ? 'phone' : 'browser');
+  const [record, setRecord] = useState(who.record ? 'yes' : 'no');
   const [contactId, setContactId] = useState(who.contactId || '');
   const [phone, setPhone] = useState(who.phone || '');
-  const [stage, setStage] = useState('setup'); // setup, connecting, ringing, active, ended
-  const [call, setCall] = useState(null);
+  const [stage, setStage] = useState(who.answer ? 'connecting' : 'setup'); // setup, connecting, ringing, active, ended
+  const [call, setCall] = useState(who.answer ? { who: who.name, to: who.phone } : null);
   const [seconds, setSeconds] = useState(0);
   const [muted, setMuted] = useState(false);
   const [keys, setKeys] = useState(false);
@@ -57,6 +63,7 @@ function CallWindow({ who, onClose }) {
     const timer = setInterval(() => setSeconds(Math.round((Date.now() - started) / 1000)), 500);
     return () => clearInterval(timer);
   }, [stage]);
+  useEffect(() => { if (!live) return undefined; callsOn += 1; return () => { callsOn -= 1; }; }, [live]);
   // Closing the page would cut the call off, or lose a recording still being saved.
   useEffect(() => {
     if (!live && !busy) return undefined;
@@ -65,6 +72,25 @@ function CallWindow({ who, onClose }) {
     return () => window.removeEventListener('beforeunload', warn);
   }, [live, busy]);
   useEffect(() => () => line.current?.hangUp(), []);
+  // Picking up: the call is kept from the moment it connects, which is also what stops it going on to Vapi.
+  useEffect(() => {
+    if (!who.answer) return undefined;
+    const timer = setTimeout(() => {
+      let kept = null;
+      const keep = () => { kept ||= who.answered().then((c) => { setCall((now) => ({ ...now, ...c })); return c; }); return kept; };
+      line.current = who.answer({
+        record: record === 'yes', audioElement: sound.current, onProblem: setProblem,
+        onState: async (next, detail) => {
+          if (next === 'active') keep().catch(setError);
+          if (next !== 'ended') { setStage(next === 'ringing' ? 'connecting' : next); return; }
+          if (!kept) { setStatus(detail.status); setStage('ended'); return; }
+          try { await finished((await keep()).id, detail); } catch (e) { setSeconds(detail.durationSec); setStage('ended'); setError(e); }
+        },
+      });
+    });
+    return () => clearTimeout(timer);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const saveSound = async (id, blob) => {
     const form = new FormData();
@@ -136,11 +162,11 @@ function CallWindow({ who, onClose }) {
     <Button variant="danger" onClick={() => line.current?.hangUp()}>Hang up</Button>
   </> : <>
     <Button disabled={busy} onClick={onClose}>Close</Button>
-    <Button variant="primary" disabled={busy} onClick={save}>{busy ? 'Saving' : 'Save'}</Button>
+    {call?.id && <Button variant="primary" disabled={busy} onClick={save}>{busy ? 'Saving' : 'Save'}</Button>}
   </>;
 
   return (
-    <Modal open title={live || stage === 'ended' ? `Call to ${call?.who || name}` : name ? `Call ${name}` : 'New call'} onClose={close} footer={footer}>
+    <Modal open title={live || stage === 'ended' ? `Call ${who.answer ? 'from' : 'to'} ${call?.who || name}` : name ? `Call ${name}` : 'New call'} onClose={close} footer={footer}>
       <audio ref={sound} autoPlay className="hidden" />
       <div className="space-y-3">
         <ErrorNotice error={error || data.error} />
@@ -171,8 +197,10 @@ function CallWindow({ who, onClose }) {
         {stage === 'ended' && <>
           {by === 'browser' && <p className="text-sm text-muted">Call ended · {clock(seconds)}{busy ? ' · saving' : ''}</p>}
           {saved && <Notice tone="success">{saved}</Notice>}
-          <Select label="How it went" value={status} onChange={setStatus} options={RESULTS} />
-          <TextArea label="Notes (optional)" rows={4} value={notes} onChange={setNotes} />
+          {(call?.id || !who.answer) && <>
+            <Select label="How it went" value={status} onChange={setStatus} options={RESULTS} />
+            <TextArea label="Notes (optional)" rows={4} value={notes} onChange={setNotes} />
+          </>}
         </>}
       </div>
     </Modal>
@@ -186,5 +214,10 @@ export function DirectCallHost() {
   const [who, setWho] = useState(null);
   // A call that is on stays: a second one waits until it is over.
   useEffect(() => { open = (next) => setWho((now) => now || { ...next, key: Date.now() }); return () => { open = null; }; }, []);
-  return who ? <CallWindow key={who.key} who={who} onClose={() => setWho(null)} /> : null;
+  const [answered, setAnswered] = useState(null);
+  return <>
+    {who && <CallWindow key={who.key} who={who} onClose={() => setWho(null)} />}
+    {answered && <CallWindow key={answered.key} who={answered} onClose={() => setAnswered(null)} />}
+    <IncomingCalls busy={onACall} onAnswer={(next) => setAnswered({ ...next, key: Date.now() })} />
+  </>;
 }

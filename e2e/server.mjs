@@ -55,6 +55,19 @@ for (const [id, address, stage, price] of [['d1', 'Alpha Avenue', 'Viewed', 9000
 await add('viewings', { deal_id: 'd1', title: 'Viewing: Alpha Avenue', address: 'Alpha Avenue', postcode: 'FY3 9AB', scheduled_for: `${day(0)}T14:00:00Z`, contact_id: agent.id });
 await add('approvals', { kind: 'email', title: 'Chase the EICR for 12 Sample Street', summary: 'Email to Priya', payload: { action: 'send_email', to: 'priya@agent.example', subject: 'EICR', body: 'Could you send the current EICR?' } });
 await add('recipes/seed-examples', {});
+const recipe = await add('recipes', { name: 'Get a roof quote', description: 'Emails a contractor, waits for the reply and tells you the price.', enabled: true, trigger: { kind: 'manual' }, limits: { maxSpendGBP: 0 },
+  inputs: [{ key: 'contact', label: 'Contractor', type: 'contact', required: true }],
+  steps: [
+    { id: 'ask', type: 'approval.ask', name: 'Check the email', config: { title: 'Send this email?', summary: 'Asking for a price.' } },
+    { id: 'mail', type: 'email.send', name: 'Ask for a quote', config: { to: '{{inputs.contact.email}}', subject: 'Roof quote', body: 'Could you quote for the roof?' } },
+    { id: 'reply', type: 'wait.event', name: 'Wait for the reply', config: { kind: 'email.reply', timeoutDays: 5 } },
+    { id: 'tell', type: 'notify', name: 'Tell me the price', config: { title: 'Quote is in', message: 'Have a look', where: 'today' } },
+  ] });
+const recipeRun = (await add(`recipes/${recipe.id}/dry-run`, { mockScenario: 'quote_given', inputs: { contact: { id: agent.id, name: agent.name, email: agent.email } } }));
+// Its question is answered, so the run has something done, something it waits for and something still to come.
+const recipeRunId = recipeRun.run?.id || recipeRun.id;
+for (const a of (await call('GET', `/api/runs/${recipeRunId}`)).approvals) await add(`approvals/${a.id}/decide`, { decision: 'approve' });
+await add(`runs/${recipeRunId}/tick`, {});
 await add('email/intake', { message_id: 'm1', mailbox: 'sam@example.com', from: 'Priya Agent <priya@agent.example>', to: ['sam@example.com'], subject: 'EICR for 12 Sample Street', text: 'The electrician can test on Tuesday.', date: `${day(-1)}T07:40:00Z` });
 const { statement } = await add('statements', { text: ['Statement period: 01/11/2026 to 30/11/2026', '12 Sample Street, FY3 9AA', '01/11/2026 Rent received 795.00', '01/11/2026 Management fee (79.50)', 'Total paid to you 715.50'].join('\n') });
 // A dashboard with one report of each shape.
@@ -76,6 +89,6 @@ const managerCookie = login.headers.get('set-cookie').split(';')[0];
 
 await writeFile(path.join(import.meta.dirname, '.state.json'), JSON.stringify({ cookie, managerCookie, ids: {
   property: property.id, project: project.project?.id || project.id, contact: agent.id, company: company.id, entity: entity.id, statement: statement.id, deal: 'd1', dashboard: dashboard.id, report: madeReports[0].id, pivot: rates.id,
-  email: first(await call('GET', '/api/email?status=all')), recipe: first(await call('GET', '/api/recipes')),
+  email: first(await call('GET', '/api/email?status=all')), recipe: recipe.id, run: recipeRunId,
 } }));
 seeded = true;

@@ -6,6 +6,7 @@ import ContactTimeline from '../components/ContactTimeline.jsx';
 import { PropertyEdit } from './PropertyPage.jsx';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { Button, Card, Modal, Notice, Row, Select, Tag, IconButton, TextButton, BackLink, Glyph, QuickAction } from '../../components/ui.jsx';
+import { toastSaved } from '../toast.js';
 import { api, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 import { FINISHED_RUN, contactRecipes } from '../../lib/contactRecipes.js';
@@ -62,7 +63,7 @@ function RecipeRow({ item, busy, onRun, onRemove }) {
           {recipe?.name || run?.recipe_name || run?.recipe_slug || 'Recipe run'}
         </a>
         <span className="text-xs text-muted">
-          {[run?.dry_run && 'Dry run', oneShot ? 'One-shot' : !run && 'Attached recipe', run?.started_at && dayMonth(run.started_at.slice(0, 10))].filter(Boolean).join(' · ')}
+          {[run?.dry_run && 'Test', oneShot ? 'One-shot' : !run && 'Attached recipe', run?.started_at && dayMonth(run.started_at.slice(0, 10))].filter(Boolean).join(' · ')}
         </span>
       </div>
       <div className="flex items-center gap-1.5">
@@ -459,6 +460,7 @@ function LinkModal({ contactId, onClose, onSaved }) {
   const save = async () => {
     try {
       await api.post('/api/record-links', { contact_id: contactId, record_type: type, record_id: recordId, role: role || null });
+      toastSaved();
       onSaved();
     } catch (e) {
       setError(e);

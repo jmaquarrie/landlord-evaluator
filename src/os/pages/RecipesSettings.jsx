@@ -5,8 +5,10 @@ import { useAppUrls } from '../appUrls.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 import { ErrorNotice, Loading } from '../components.jsx';
 import { useSession } from '../session.jsx';
+import IncomingCallsCard from '../components/IncomingCallsCard.jsx';
 import { CALL_ROUTINE } from '../../lib/callRoutine.js';
-import { LOCKED_SAFETY_RULES, formatLondonTime } from './RecipesPage.jsx';
+import { LOCKED_SAFETY_RULES } from './RecipesPage.jsx';
+import { londonTime } from '../../lib/runWords.js';
 
 const WEEKDAYS = [
   { value: 1, label: 'Mon' },
@@ -147,7 +149,7 @@ function KillSwitchCard({ canEdit }) {
 
         {(load.data?.updatedAt || load.data?.updatedBy) && (
           <p className="text-xs text-muted">
-            Last updated {load.data.updatedAt ? formatLondonTime(load.data.updatedAt, { year: true }) : ''}
+            Last updated {load.data.updatedAt ? londonTime(load.data.updatedAt, { year: true }) : ''}
             {load.data.updatedBy ? ` by ${load.data.updatedBy}` : ''}
           </p>
         )}
@@ -172,6 +174,7 @@ function SafetyLimitsCard({ canEdit }) {
         forwardEmail: '',
         maxCallsPerDay: 10,
         maxAttemptsPerContactPerDay: 2,
+        callRetryHours: 4,
         defaultMaxCallsPerRun: 5,
         defaultMaxCallMinutes: 8,
         defaultExpiresAfterDays: 14,
@@ -242,6 +245,7 @@ function SafetyLimitsCard({ canEdit }) {
         <div className="grid gap-3 sm:grid-cols-3">
           <TextInput label="Max calls per day" type="number" min="0" disabled={!canEdit} value={form.maxCallsPerDay} onChange={(v) => setNum('maxCallsPerDay', v)} />
           <TextInput label="Max attempts / contact / day" hint="Automated recipes only. One-shots and single calls aren’t held to it." type="number" min="1" disabled={!canEdit} value={form.maxAttemptsPerContactPerDay} onChange={(v) => setNum('maxAttemptsPerContactPerDay', v)} />
+          <TextInput label="Hours between tries" hint="When nobody answers and the call step allows another try." type="number" min="1" max="168" disabled={!canEdit} value={form.callRetryHours} onChange={(v) => setNum('callRetryHours', v)} />
           <TextInput label="Default max calls / run" type="number" min="0" disabled={!canEdit} value={form.defaultMaxCallsPerRun} onChange={(v) => setNum('defaultMaxCallsPerRun', v)} />
           <TextInput label="Default max call minutes" type="number" min="1" disabled={!canEdit} value={form.defaultMaxCallMinutes} onChange={(v) => setNum('defaultMaxCallMinutes', v)} />
           <TextInput label="Default run expiry (days)" type="number" min="1" disabled={!canEdit} value={form.defaultExpiresAfterDays} onChange={(v) => setNum('defaultExpiresAfterDays', v)} />
@@ -732,7 +736,7 @@ function ProvidersCard({ canEdit }) {
         {savedMsg && <Notice tone="success">{savedMsg}</Notice>}
         {allMock && (
           <Notice tone="neutral">
-            Calls, SMS and notifications are simulated. Live emails require Hermes approval. Dry runs simulate every channel.
+            Pretend calls, texts and alerts are used until you add an account. Real emails still wait for approval in Hermes. A test never sends anything.
           </Notice>
         )}
 
@@ -1155,6 +1159,7 @@ export default function RecipesSettings() {
         <TriageRulesCard canEdit={canEdit} />
         <ProvidersCard canEdit={canEdit} />
         <DirectCallsCard canEdit={canEdit} />
+        <IncomingCallsCard canEdit={canEdit} />
       </FoldingCards>
     </div>
   );

@@ -1,5 +1,4 @@
-// Pure helper that turns a recipe step run record into a short, human-readable
-// "Simplified Output" sentence for the Step timeline.
+// Turns one step of a recipe run into a sentence that says what happened.
 
 function truncate(text, max = 140) {
   const s = String(text ?? '').replace(/\s+/g, ' ').trim();
@@ -22,6 +21,12 @@ function fmtTime(iso) {
 function firstList(val) {
   if (Array.isArray(val)) return val.filter(Boolean).join(', ');
   return val ? String(val) : '';
+}
+
+export function callLength(seconds) {
+  const s = Number(seconds);
+  if (seconds == null || !Number.isFinite(s)) return '';
+  return s < 60 ? `${s} second${s === 1 ? '' : 's'}` : `${Math.round(s / 60)} minute${Math.round(s / 60) === 1 ? '' : 's'}`;
 }
 
 function summariseGeneric(output) {
@@ -62,9 +67,10 @@ function summariseGeneric(output) {
  * @param {Array}  [opts.emails] mock/outbound emails linked to this step_run
  * @param {Array}  [opts.calls] calls linked to this step_run
  * @param {boolean}[opts.dryRun] whether the parent run is a dry run
+ * @param {(id: string) => string} [opts.nameOf] the name of another step, for "went on to"
  * @returns {string}
  */
-export function describeStepRun(sr, { stepType = '', stepName = '', emails = [], calls = [], dryRun = false } = {}) {
+export function describeStepRun(sr, { stepType = '', stepName = '', emails = [], calls = [], dryRun = false, nameOf = null } = {}) {
   if (!sr) return 'No step details recorded yet.';
 
   const out = sr.output && typeof sr.output === 'object' ? sr.output : null;
@@ -73,18 +79,21 @@ export function describeStepRun(sr, { stepType = '', stepName = '', emails = [],
   const type = String(stepType || '').toLowerCase();
   const channel = String(out?.channel || '').toLowerCase();
   const wakeLabel = fmtTime(sr.wake_at);
-  const dryPrefix = dryRun || out?.dryRun || out?.simulated ? 'dry-run ' : '';
+  const test = Boolean(dryRun || out?.dryRun || out?.simulated);
+  const next = (id) => (id && id !== '__end__' ? `“${nameOf ? nameOf(id) : String(id).replaceAll('_', ' ')}”` : '');
+  const until = wakeLabel ? `, until ${wakeLabel} at the latest` : '';
 
   if (status === 'failed') {
     const err = truncate(sr.error, 140);
-    return err ? `This step failed: ${err}` : 'This step failed without an error message.';
+    return err ? `This didn’t work: ${err}` : 'This didn’t work, and it didn’t say why.';
   }
   if (status === 'cancelled_by_dnc') {
-    return 'Stopped before contacting because this person is marked Do Not Call.';
+    return 'Nobody was contacted, because this person is marked “do not call”.';
   }
   if (status === 'cancelled') {
-    return 'This step was cancelled before completing.';
+    return 'Stopped before it finished.';
   }
+  if (status === 'skipped') return 'This step was skipped.';
   if (status === 'deferred') {
     const reason = truncate(sr.error, 110);
     if (wakeLabel && reason) return `Paused until ${wakeLabel} (${reason}).`;
@@ -92,48 +101,48 @@ export function describeStepRun(sr, { stepType = '', stepName = '', emails = [],
     return reason ? `Paused: ${reason}.` : 'Paused and will retry later.';
   }
   if (status === 'running') {
-    return stepName ? `Currently running “${stepName}”…` : 'Currently running this step…';
+    return stepName ? `Doing “${stepName}” now.` : 'Doing this now.';
   }
   if (status === 'pending' && sr.defer_reason === 'delivery') return truncate(sr.error, 140);
   if (status === 'pending' && wakeLabel) {
-    return `${sr.defer_reason ? 'Held until' : 'Queued to run at'} ${wakeLabel}.`;
+    return `${sr.defer_reason ? 'Waits until' : 'Starts'} ${wakeLabel}.`;
   }
   if (status === 'waiting' || status === 'pending') {
     const wf = sr.waiting_for && typeof sr.waiting_for === 'object' ? sr.waiting_for : null;
-    if (wf?.branchesOf) return `Waiting for everyone in the list to ${wf.until === 'replied' ? 'reply' : 'finish'}${wakeLabel ? ` (carries on ${wakeLabel})` : ''}.`;
+    if (wf?.branchesOf) return `Waiting for everyone in the list to ${wf.until === 'replied' ? 'reply' : 'finish'}${until}.`;
     if (type === 'ask.choice') return 'Waiting for you to answer.';
     if (type === 'approval.ask' || wf?.approvalId) {
-      return 'Waiting for your approval before the recipe continues.';
+      return 'Waiting for your answer before it carries on.';
     }
     if (type === 'wait.event' && wf?.eventKind === 'call.completed') {
-      return `Waiting for a call in this recipe to finish${wakeLabel ? ` (times out ${wakeLabel})` : ''}.`;
+      return `Waiting for a call to finish${until}.`;
     }
     if (type === 'call.place' || wf?.eventKind === 'call.completed') {
-      return 'Call placed — waiting for it to finish and send back the transcript.';
+      return 'On the phone. What was said shows here once the call ends.';
     }
     if (type === 'wait.event' || wf?.eventKind) {
       const result = { 'result.certificate': 'a new certificate to be filed', 'result.rent': 'the rent to reach your books' }[wf?.eventKind];
-      if (result) return `Waiting for ${result}${wakeLabel ? ` (times out ${wakeLabel})` : ''}.`;
-      const ev = String(wf?.eventKind || cfg?.kind || 'an event').replace(/[._]/g, ' ');
-      return wakeLabel ? `Waiting for ${ev} (times out ${wakeLabel}).` : `Waiting for ${ev}.`;
+      if (result) return `Waiting for ${result}${until}.`;
+      const what = { 'email.reply': 'a reply to the email', 'email.inbound': 'an email', 'sms.inbound': 'a text back', 'call.inbound': 'a call back' }[wf?.eventKind || cfg?.kind] || 'an answer';
+      return `Waiting for ${what}${until}.`;
     }
     if (type === 'wait.duration' || wf?.timer) {
-      return wakeLabel ? `Paused until ${wakeLabel} before moving to the next step.` : 'Waiting for the timer to expire.';
+      return wakeLabel ? `Waiting until ${wakeLabel}, then it carries on.` : 'Waiting before it carries on.';
     }
-    return wakeLabel ? `Queued to run at ${wakeLabel}.` : 'Waiting to start this step.';
+    return wakeLabel ? `Starts ${wakeLabel}.` : 'Starts in a moment.';
   }
 
   // Completed / succeeded / post_call_approval
-  const postCallNote = status === 'post_call_approval' ? ' Needs your approval before acting on what was promised.' : '';
+  const postCallNote = status === 'post_call_approval' ? ' It needs your answer before anything is agreed.' : '';
 
   if (type === 'research.find' || out?.source === 'research.find') {
     const count = Number.isFinite(Number(out?.count)) ? Number(out.count) : Array.isArray(out?.items) ? out.items.length : 0;
     const sample = Array.isArray(out?.items)
       ? out.items.slice(0, 2).map((it) => it?.name || it?.title || it?.address || it?.email).filter(Boolean)
       : [];
-    if (count === 0) return 'Searched for matching items, but found none.';
-    const extra = sample.length ? ` (e.g. ${sample.join(', ')})` : '';
-    return `Found ${count} matching item${count === 1 ? '' : 's'}${extra}.`;
+    if (count === 0) return 'Looked for a match and found nobody.';
+    const extra = sample.length ? `: ${sample.join(', ')}${count > sample.length ? ` and ${count - sample.length} more` : ''}` : '';
+    return `Found ${count}${extra}.`;
   }
 
   if (type === 'research.web') return `Found ${out?.count || 0} online${out?.items?.length ? `: ${truncate(out.items.map((i) => i.name).join(', '), 120)}` : ''}.${out?.dropped?.length ? ` Left out ${out.dropped.length} that did not pass the checks.` : ''}`;
@@ -148,69 +157,55 @@ export function describeStepRun(sr, { stepType = '', stepName = '', emails = [],
     const em = emails[0];
     const to = firstList(out?.to || em?.to_addresses || cfg?.to);
     const subject = truncate(out?.subject || em?.subject || cfg?.subject, 80);
-    if (to && subject) return `Sent ${dryPrefix}email to ${to} with subject “${subject}”.`;
-    if (to) return `Sent ${dryPrefix}email to ${to}.`;
-    if (subject) return `Sent ${dryPrefix}email with subject “${subject}”.`;
-    return `Sent ${dryPrefix}email.`;
+    return `${test ? 'Test only, not sent: an email' : 'Emailed'}${to ? `${test ? ' to' : ''} ${to}` : test ? '' : ' them'}${subject ? ` about “${subject}”` : ''}.`;
   }
 
   if (type === 'sms.send' || channel === 'sms') {
     const to = firstList(out?.to || cfg?.to);
     const body = truncate(out?.body || out?.message || cfg?.body || cfg?.message, 90);
-    if (to && body) return `Sent ${dryPrefix}text to ${to}: “${body}”.`;
-    if (to) return `Sent ${dryPrefix}text message to ${to}.`;
-    return `Sent ${dryPrefix}text message.`;
+    return `${test ? 'Test only, not sent: a text' : 'Texted'}${to ? `${test ? ' to' : ''} ${to}` : test ? '' : ' them'}${body ? `: “${body}”` : ''}.`;
   }
 
   if (type === 'call.place' || channel === 'call' || calls.length > 0) {
     const c = calls[0];
     const to = firstList(out?.to || c?.to_number || cfg?.to || cfg?.phone);
-    const callStatus = out?.status || c?.status || '';
-    const dur = c?.duration_sec != null ? `${c.duration_sec}s` : '';
+    const answered = { no_answer: 'nobody answered', voicemail: 'it went to voicemail', busy: 'the line was busy', failed: 'the call didn’t go through' }[out?.status || c?.status];
+    const length = !answered && callLength(c?.duration_sec);
     const summary = truncate(out?.summary || c?.summary, 130);
-    const meta = [callStatus, dur].filter(Boolean).join(', ');
-    const target = to ? ` to ${to}` : '';
-    const metaStr = meta ? ` (${meta})` : '';
-    if (summary) return `Completed ${dryPrefix}call${target}${metaStr}: ${summary}${postCallNote}`;
-    return `Completed ${dryPrefix}call${target}${metaStr}.${postCallNote}`;
+    const who = test ? `Test only, nobody was called${to ? `: a call to ${to}` : ''}` : `Called ${to || 'them'}`;
+    return `${who}${length ? ` for ${length}` : ''}${answered ? `, but ${answered}` : ''}.${summary ? ` ${summary}${/[.!?…]$/.test(summary) ? '' : '.'}` : ''}${postCallNote}`;
   }
 
   if (type === 'if') {
     const matched = Boolean(out?.matched);
     const rules = Array.isArray(out?.matchedRules) ? out.matchedRules.filter(Boolean) : [];
-    const actions = Array.isArray(out?.actionsTaken) ? out.actionsTaken.length : 0;
-    const goto = out?.goto;
-    const rulePart = matched
-      ? `matched ${rules.length ? `“${rules.join(', ')}”` : 'a condition'}`
-      : 'no conditions matched';
-    const nextPart = goto ? `, then moved to ${goto}` : '';
-    const actPart = actions ? ` (${actions} action${actions === 1 ? '' : 's'} taken)` : '';
-    return `Checked conditions: ${rulePart}${nextPart}${actPart}.`;
+    const goto = next(out?.goto);
+    return `${matched ? `Yes: ${rules.length ? `“${rules.join('”, “')}”` : 'it matched'}` : 'Nothing matched'}${goto ? `, so it went on to ${goto}` : ''}.`;
   }
 
   if (type === 'branch') {
     const matched = out?.matched;
-    const goto = out?.goto;
-    if (matched === 'else') return `No branch condition matched, so followed the default path${goto ? ` to ${goto}` : ''}.`;
-    if (matched) return `Matched “${truncate(matched, 80)}”${goto ? ` and moved to ${goto}` : ''}.`;
-    return 'Evaluated branch conditions.';
+    const goto = next(out?.goto);
+    if (matched && matched !== 'else') return `Yes: “${truncate(matched, 80)}”${goto ? `, so it went on to ${goto}` : ''}.`;
+    return `Nothing matched${goto ? `, so it went on to ${goto}` : ''}.`;
   }
 
   if (type === 'approval.ask' && out?.saved) return 'You approved this email before, so it was not asked about again.';
   if (type === 'approval.ask' && out?.decision === 'left_out') return 'You left this person out.';
   if (type === 'approval.ask') {
-    const decision = out?.decision || out?.status || 'completed';
+    const decision = String(out?.decision || out?.status || '');
     const note = truncate(out?.note || out?.comment, 100);
-    return `Approval ${decision}${note ? ` — “${note}”` : ''}.`;
+    const answer = /^(approve|yes)/.test(decision) ? 'You said yes' : /^(reject|no$|declin)/.test(decision) ? 'You said no' : /expir/.test(decision) ? 'You didn’t answer in time' : 'You answered';
+    return `${answer}${note ? `: “${note}”` : ''}.`;
   }
 
   if (type === 'ai.decide') {
     const msg = truncate(out?.summary || out?.decision || out?.choice || out?.reason || out?.text, 140);
     const rules = Array.isArray(out?.matchedRules) && out.matchedRules.length
-      ? ` Matched: ${out.matchedRules.join(', ')}.`
+      ? ` It matched ${out.matchedRules.join(', ')}.`
       : '';
     if (msg) return `AI decided: ${msg}${rules}`;
-    return `AI finished reviewing this step.${rules}`;
+    return `AI has read it.${rules}`;
   }
 
   if (type.startsWith('calendar.')) {
@@ -219,31 +214,31 @@ export function describeStepRun(sr, { stepType = '', stepName = '', emails = [],
     const cal = ev.calendar || cfg?.calendar || 'personal';
     const tentative = out?.tentative ?? ev.tentative;
     const when = fmtTime(ev.start_at || cfg?.startAt);
-    return `${tentative === false ? 'Confirmed' : 'Added tentative'} event “${title}” on your ${cal} calendar${when ? ` for ${when}` : ''}.`;
+    return `${tentative === false ? 'Booked' : 'Pencilled in'} “${title}” on your ${cal} calendar${when ? ` for ${when}` : ''}.`;
   }
 
   if (type === 'notify') {
     const title = truncate(out?.title || cfg?.title || stepName || 'Notification', 80);
     const msg = truncate(out?.message || cfg?.message, 100);
     if (cfg?.where === 'today') return msg ? `Put “${title}” on Today: ${msg}` : `Put “${title}” on Today.`;
-    return msg ? `Sent notification “${title}”: ${msg}` : `Sent notification “${title}”.`;
+    return `${test ? 'Test only: an alert' : 'Sent you an alert'}, “${title}”${msg ? `: ${msg}` : '.'}`;
   }
 
   if (type === 'log') {
     const kind = cfg?.entryType || 'note';
     const text = truncate(out?.text || cfg?.text, 120);
-    return text ? `Logged a ${kind}: “${text}”.` : `Logged a ${kind} entry.`;
+    return text ? `Saved a ${kind}: “${text}”.` : `Saved a ${kind}.`;
   }
 
   if (type === 'wait.duration') {
-    return 'Wait finished — moved on to the next step.';
+    return 'Finished waiting and carried on.';
   }
 
   if (type === 'wait.event') {
     if (out?.certificateId) return `The new certificate is on file${out.expires ? `, valid until ${out.expires}` : ''}.`;
     if (out?.on && out?.amount) return `Rent of £${Number(out.amount).toLocaleString('en-GB')} is in the books, dated ${out.on}.`;
     const replyText = truncate(out?.summary || out?.reply?.body || out?.body, 110);
-    return replyText ? `Received the expected event: “${replyText}”.` : 'Expected event arrived — moved on to the next step.';
+    return replyText ? `They answered: “${replyText}”` : /timeout|expired/.test(String(out?.which || out?.status || '')) ? 'Nobody answered in time.' : 'It arrived, so the recipe carried on.';
   }
 
   if (type === 'table.add') return `${dryRun ? 'Would add' : 'Added'} a row to “${truncate(out?.table, 80)}”${out?.unread ? ', but AI couldn’t read the text' : ''}.`;
@@ -255,5 +250,5 @@ export function describeStepRun(sr, { stepType = '', stepName = '', emails = [],
 
   const generic = summariseGeneric(out);
   if (generic) return generic;
-  return status === 'succeeded' ? 'Step completed.' : status ? `Step status: ${status}.` : 'No output recorded.';
+  return status === 'succeeded' ? 'Done.' : 'Nothing to show yet.';
 }

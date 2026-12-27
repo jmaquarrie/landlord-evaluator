@@ -3,7 +3,7 @@
 // filterable by category, AI usage, status, date range, and search query, with
 // expandable verbose descriptions, field diffs, AI token/cost stats, and record links.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Card, Notice, Select, Stat, Tag, cx, Heading, DataTable, Input, TextButton, FilterBar } from '../../components/ui.jsx';
+import { Button, Card, Notice, Select, Stat, Tag, cx, Heading, DataTable, Input, TextButton, FilterBar, FigureRow } from '../../components/ui.jsx';
 import { hashQuery, navigate } from '../../router.js';
 import { api, useLoad } from '../api.js';
 import { ErrorNotice, Loading, PageHeader, RequireServer } from '../components.jsx';
@@ -278,12 +278,12 @@ function HistoryView() {
         ]}
       />
 
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 sm:grid-cols-4">
+      <FigureRow label="History in figures">
         <Stat label="Events" value={stats.matched.toLocaleString('en-GB')} hint={`${items.length.toLocaleString('en-GB')} shown`} />
         <Stat label="AI actions" value={(stats.aiCount || 0).toLocaleString('en-GB')} hint={`${(stats.aiCallCount || 0).toLocaleString('en-GB')} model calls`} />
         <Stat label="AI tokens" value={formatTokens(stats.aiTokens)} hint={`£${(stats.aiCostGbp || 0).toFixed(2)} estimated`} />
         <Stat label="Failures" value={(stats.errorCount || 0).toLocaleString('en-GB')} tone={stats.errorCount > 0 ? 'danger' : 'neutral'} />
-      </div>
+      </FigureRow>
 
       {contactId && (
         <div className="flex flex-wrap items-center gap-2 text-sm">

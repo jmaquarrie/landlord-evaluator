@@ -15,6 +15,7 @@ import { api, useLoad } from '../api.js';
 import { useAppUrls } from '../appUrls.js';
 import { confirmDialog, promptDialog } from '../ConfirmDialog.jsx';
 import { useSession } from '../session.jsx';
+import { toastSaved } from '../toast.js';
 import { ConnectPanel, ErrorNotice, Loading, PageHeader, Table, TableHeader } from '../components.jsx';
 import { NATIONS, STRATEGIES, dayMonth, todayIso } from '../format.js';
 import { LenderPackRules } from './LenderPackPage.jsx';
@@ -1324,6 +1325,7 @@ function UserModal({ user, onClose, onSaved }) {
       } else {
         await api.post('/api/users', { name: form.name, email: form.email, password: form.password, role: form.role, areas: form.areas, access });
       }
+      toastSaved();
       onSaved();
     } catch (e) {
       setError(e);
@@ -1339,6 +1341,7 @@ function UserModal({ user, onClose, onSaved }) {
     }))) return;
     try {
       await api.del(`/api/users/${user.id}`);
+      toastSaved();
       onSaved();
     } catch (e) {
       setError(e);
@@ -1352,6 +1355,7 @@ function UserModal({ user, onClose, onSaved }) {
     }))) return;
     try {
       await api.del(`/api/users/${user.id}/two-step`);
+      toastSaved();
       onSaved();
     } catch (e) {
       setError(e);
@@ -1808,6 +1812,7 @@ function ModelCostsCard({ savedCosts, budgetData, canEdit, onSaved }) {
       }
       await api.put('/api/config/settings/model_costs', { value: next });
       setMsg('Model token costs saved.');
+      toastSaved();
       onSaved();
     } catch (e) {
       setError(e);

@@ -4,7 +4,7 @@ import { useReportFilter } from '../components/ReportEdit.jsx';
 import { REPORTS } from '../../lib/todayCards.js';
 import { useEffect, useMemo, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Cell, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { Button, Card, CornerBar, CornerControls, Notice, Sections, Segmented, Stat, Tag, cx, Heading, DataTable, Chip } from '../../components/ui.jsx';
+import { Button, Card, CornerBar, CornerControls, Notice, Sections, Segmented, Stat, Tag, cx, Heading, DataTable, Chip, FigureRow, Answer } from '../../components/ui.jsx';
 import { FINANCE_TABS, findSection } from '../../lib/pageSections.js';
 import { groupAgencies } from '../../lib/agencies.js';
 import { hashQuery, navigate } from '../../router.js';
@@ -24,8 +24,8 @@ import { Incorporation } from './ReviewPage.jsx';
 import { useFinancePeriod } from '../components/FinancePeriod.jsx';
 import { InvoicesPanel } from './Invoices.jsx';
 import { UntiedLines } from '../components/UntiedLines.jsx';
-import { COSTS, CategoryList, INCOME, KpiTile, PropertyTable, SyncBar, Transactions, gbp, useBooks } from './Books.jsx';
-import ExportPdf from '../components/ExportPdf.jsx';
+import { COSTS, CategoryList, INCOME, PropertyTable, SyncBar, Transactions, gbp, useBooks } from './Books.jsx';
+import ReportMenu from '../components/ReportMenu.jsx';
 import { CHART, TOOLTIP } from '../../lib/chartColours.js';
 
 const gbp2 = (n) => gbp(n, 2);
@@ -206,14 +206,19 @@ function FinanceFigures({ b, period, filter }) {
   const loans = useLoad(() => api.get('/api/loans', filter), `loans-${JSON.stringify(filter)}`);
   const debt = (loans.data || []).reduce((t, l) => t + (Number(l.balance) || 0), 0);
   const cash = b.bank.reduce((t, a) => t + (a.current_balance || 0), 0);
+  const { income, costs, net } = b.totals;
   return (
-    <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+    <>
       <div className="absolute -top-5 right-1 z-10 empty:hidden"><CornerControls /></div>
-      <KpiTile label={`Money in ${period.label}`} value={gbp(b.totals.income)} />
-      <KpiTile label="Costs" value={gbp(b.totals.costs)} />
-      <KpiTile label="Profit" value={gbp(b.totals.net)} tone={b.totals.net < 0 ? 'danger' : 'neutral'} hint="Before tax, revenue only" />
-      <KpiTile label="Cash in bank" value={b.bank.length ? gbp(cash) : '—'} hint={debt ? `Borrowing ${gbp(debt)}` : `${b.bank.length} account${b.bank.length === 1 ? '' : 's'}`} />
-    </div>
+      <Answer label={`Profit ${period.label}`} info="Before tax, revenue only" tone={net < 0 ? 'danger' : income || costs ? 'success' : 'neutral'} figure={gbp(net)}
+        title={net < 0 ? 'Costs are more than the money in' : income > 0 ? `You keep ${Math.round((net / income) * 100)}p of every £1 that comes in` : 'Nothing booked yet'}
+        figures={<>
+          <Stat label="Money in" value={gbp(income)} />
+          <Stat label="Costs" value={gbp(costs)} href="#/finance/transactions?dir=out" />
+          <Stat label="Cash in bank" value={b.bank.length ? gbp(cash) : '—'} hint={b.bank.length ? `${b.bank.length} account${b.bank.length === 1 ? '' : 's'}` : 'No bank account yet'} />
+          <Stat label="Borrowing" value={gbp(debt)} hint={`${(loans.data || []).length} loan${loans.data?.length === 1 ? '' : 's'}`} />
+        </>} />
+    </>
   );
 }
 
@@ -283,16 +288,21 @@ function FinanceOverview({ filter, period, picker }) {
   return (
     <div className="space-y-3 sm:space-y-4">
       <SyncBar books={b} onSynced={() => { books.reload(); vacancies.reload(); }}>{picker}</SyncBar>
-      {report('finance:figures')}
-      {b.unexplained.count > 0 && (
-        <Notice tone="warning">{b.unexplained.count} bank line{b.unexplained.count === 1 ? '' : 's'} ({gbp2(b.unexplained.total)}) not yet explained in FreeAgent, so not in these figures. Explain them in FreeAgent, then press Refresh.</Notice>
-      )}
-      {session.isOwner && b.connected.length > 0 && <UntiedLines key={filter.entity_id || 'all'} entityId={filter.entity_id || null} onSaved={() => { books.reload(); vacancies.reload(); }} />}
-      {report('finance:months')}
-      <div className="grid gap-3 sm:gap-4 lg:grid-cols-3">
-        {report('finance:properties', 'lg:col-span-2')}
-        {report('finance:costs')}
-      </div>
+      {!b.connected.length && !b.totals.income && !b.totals.costs ? (
+        <Answer label="Your money" title="Connect FreeAgent to see your profit, costs and cash" body="Your books stay in FreeAgent and are read from there."
+          actions={session.isOwner && <Button href="#/settings/freeagent">Connect FreeAgent</Button>} />
+      ) : <>
+        {report('finance:figures')}
+        {b.unexplained.count > 0 && (
+          <Notice tone="warning">{b.unexplained.count} bank line{b.unexplained.count === 1 ? '' : 's'} ({gbp2(b.unexplained.total)}) not yet explained in FreeAgent, so not in these figures. Explain them in FreeAgent, then press Refresh.</Notice>
+        )}
+        {session.isOwner && b.connected.length > 0 && <UntiedLines key={filter.entity_id || 'all'} entityId={filter.entity_id || null} onSaved={() => { books.reload(); vacancies.reload(); }} />}
+        {report('finance:months')}
+        <div className="grid gap-3 sm:gap-4 lg:grid-cols-3">
+          {report('finance:properties', 'lg:col-span-2')}
+          {report('finance:costs')}
+        </div>
+      </>}
       <OnToday id="finance:vacancies"><VacancyReportCard state={vacancies} label={b.label} /></OnToday>
     </div>
   );
@@ -372,7 +382,7 @@ function VacancyReportCard({ state, label }) {
             {
               key: 'voidMonths',
               label: 'Void months',
-              wrap: true,
+              wrap: true, className: 'min-w-[220px]',
               render: (r) => (
                 r.voidMonths === 0
                   ? <span className="text-muted">0</span>
@@ -445,7 +455,7 @@ function BalanceSheet({ filter, period }) {
   const cellVal = (p, getter) => (p.isFuture || !p.assets ? <span className="text-muted">—</span> : gbp0(getter(p)));
 
   return (
-    <CornerBar actions={<ExportPdf title="Balance sheet" about={`${period.label}, as at ${dayMonth(r.asAt)}`} />} bar={fullYear && <Segmented
+    <CornerBar actions={<ReportMenu title="Balance sheet" about={`${period.label}, as at ${dayMonth(r.asAt)}`} />} bar={fullYear && <Segmented
         label="Display period split"
         value={granularity}
         onChange={setSplit}
@@ -455,12 +465,12 @@ function BalanceSheet({ filter, period }) {
           { value: 'month', label: 'Split by month' },
         ]}
       />}>
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+      <FigureRow label="Balance sheet in figures">
         <Stat dark label="Net equity" value={gbp0(netEquity)} hint={`As at ${dayMonth(r.asAt)}`} />
         <Stat label="Total assets" value={gbp0(totalAssets)} hint={`Property ${gbp0(propVal)} · Cash ${gbp0(latest?.assets?.cash ?? 0)}`} />
         <Stat label="Total liabilities" value={gbp0(totalLiabilities)} hint="Mortgages and loans" />
         <Stat label="Portfolio LTV" value={ltv != null ? `${ltv}%` : '—'} hint={ltv != null && ltv > 75 ? 'High gearing (>75%)' : 'Liabilities ÷ property value'} />
-      </div>
+      </FigureRow>
 
       {r.missingCash.length > 0 && (
         <Notice tone="warning">Cash balances are unknown for {r.missingCash.join(', ')} — treated as £0 until bank balances or opening cash are set.</Notice>
@@ -763,7 +773,7 @@ function LoansAndGuarantees({ filter, properties, propName }) {
             <Heading as="h2" info="Exposure per person across all guaranteed loans. Edit a loan above to change its guarantors.">Personal guarantees</Heading>
           </div>
         </div>
-        <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+        <FigureRow label="Personal guarantees">
           {guaranteeStats.map((p) => (
             <Stat
               key={p.name}
@@ -773,7 +783,7 @@ function LoansAndGuarantees({ filter, properties, propName }) {
             />
           ))}
           {!guaranteeStats.length && <Stat label="Personal guarantees" value="None" hint="No loan has a guarantor recorded" />}
-        </div>
+        </FigureRow>
         <Card padded={false}>
           <TableHeader title="Guaranteed loans" info="Each guarantor can owe the whole balance" />
           <Table

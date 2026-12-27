@@ -1,7 +1,7 @@
 // Finance > Borrowing > Lender pack: what a lender or broker asks for, what is found,
 // what is missing, and one download. Server: server/src/domain/lenderPack.js. Nothing is sent from here.
 import { useRef, useState } from 'react';
-import { Button, Card, Chip, DataTable, Input, Notice, Picker, Select, Stat, Tag, TextButton } from '../../components/ui.jsx';
+import { Button, Card, Chip, DataTable, Input, Notice, Picker, Select, Tag, TextButton, Answer, LinePicture } from '../../components/ui.jsx';
 import { hashQuery, navigate } from '../../router.js';
 import { api, openAttachment, saveFile, useLoad } from '../api.js';
 import { ErrorNotice, Loading, PageHeader, RequireServer, TableHeader } from '../components.jsx';
@@ -63,6 +63,7 @@ function Checklist({ entity, property, picker }) {
   const sending = (f) => !f.googleOnly && !left.has(f.id);
   const files = [...new Set(pack.documents.flatMap((d) => d.files.filter(sending).map((f) => f.id)))];
   const ready = pack.documents.filter((d) => coverage(d, d.files.filter(sending)).have >= d.need && !d.problem).length;
+  const asked = pack.documents.length;
   const must = pack.gaps.filter((g) => g.must).length;
   const download = () => run('download', async () => {
     setSaved(false);
@@ -97,15 +98,15 @@ function Checklist({ entity, property, picker }) {
           <Select label="Documents for" className="min-w-0 flex-1 sm:max-w-xs" value={property} onChange={(v) => navigate(address(entity, v))}
             options={[{ value: '', label: 'All properties' }, ...pack.properties.map((p) => ({ value: p.id, label: p.name }))]} />
         </div>
-        <p className="mt-3 text-xs text-muted">The schedule always lists every property {pack.entity.name} owns. Nothing is sent from here: you download the pack and send it.</p>
+        <p className="mt-3 text-xs text-muted">The schedule always lists every property {pack.entity.name} owns.</p>
       </Card>
       <ErrorNotice error={error || r.error} />
       {saved && <Notice tone="success">Downloaded. Delete “FOR YOU ONLY - still to sort” before you send it on.</Notice>}
       {pack.property?.fix && <Refinance p={pack.property} on={pack.at} />}
-      <div className="grid grid-cols-2 gap-3 sm:gap-4">
-        <Stat label="Documents ready" value={`${ready} of ${pack.documents.length}`} tone={ready === pack.documents.length ? 'success' : 'warning'} />
-        <Stat label="Figures to put right" value={must} tone={must ? 'danger' : 'success'} hint={pack.gaps.length > must ? `and ${pack.gaps.length - must} to check` : undefined} />
-      </div>
+      <Answer label="Documents ready" figure={`${ready} of ${asked}`} tone={must ? 'danger' : ready < asked ? 'warning' : 'success'}
+        title={must ? `${must} figure${must === 1 ? '' : 's'} to put right before you send it` : ready < asked ? `${asked - ready} still to find` : 'Ready to download and send'}
+        body="Nothing is sent from here: you download the pack and send it."
+        picture={asked > 0 && <LinePicture max={asked} fill={ready} says={`${ready} of ${asked} documents are ready.`} />} />
       {pack.gaps.length > 0 && (
         <Card title="Check the figures" subtitle="A lender is likely to ask about these">
           <ul className="divide-y divide-line/80">

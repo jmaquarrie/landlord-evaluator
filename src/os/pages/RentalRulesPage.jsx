@@ -2,6 +2,7 @@
 // have, and ending a tenancy. Dates: src/lib/rentalLaw.js. Server: server/src/domain/rentalLaw.js.
 import { useState } from 'react';
 import { Button, Card, DataTable, EmptyState, Modal, Notice, Sections, Select, Tag, TextButton, TextInput, cx } from '../../components/ui.jsx';
+import { toastSaved } from '../toast.js';
 import { addMonths, groundDates, noticeBy, petReplyBy, registerFee, rentIncrease } from '../../lib/rentalLaw.js';
 import { RENTAL_RULES_SECTIONS } from '../../lib/pageSections.js';
 import { api, useLoad } from '../api.js';
@@ -113,7 +114,7 @@ function useSave(onSaved) {
   const save = async (fn) => {
     setBusy(true);
     setError(null);
-    try { onSaved(await fn()); } catch (e) { setError(e); setBusy(false); }
+    try { const kept = await fn(); toastSaved(); onSaved(kept); } catch (e) { setError(e); setBusy(false); }
   };
   return { busy, error, save };
 }

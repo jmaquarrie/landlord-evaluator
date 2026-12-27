@@ -1,11 +1,13 @@
 import RecordRecipe from '../components/RecordRecipe.jsx';
 import { useState } from 'react';
-import { Button, Card, Modal, Notice, Row, Select, Tag, TextInput, BackLink } from '../../components/ui.jsx';
+import { Button, Card, Modal, Notice, Row, Select, Tag, TextInput, BackLink, FigureRow, Stat } from '../../components/ui.jsx';
+import { toastSaved } from '../toast.js';
 import { navigate } from '../../router.js';
 import { api, useLoad } from '../api.js';
 import { confirmDialog, promptDialog } from '../ConfirmDialog.jsx';
 import { useSession } from '../session.jsx';
 import { AttachmentsPanel, EntityDot, ErrorNotice, RecordError, Loading, PageHeader, RequireServer, Table, TableHeader, formatCustom, useFieldDefs } from '../components.jsx';
+import { money } from '../fields.js';
 import { dayMonth, dueLabel, dueTone, kindLabel, sharePct, todayIso } from '../format.js';
 import { EntityModal, PersonModal } from './PortfolioPage.jsx';
 
@@ -32,6 +34,7 @@ function Entity({ id }) {
   const shares = useLoad(() => api.get('/api/entity-shares', { entity_id: id, sort: 'effective_from' }), id);
   const people = useLoad(() => api.get('/api/people', { sort: 'name' }), 'people');
   const properties = useLoad(() => api.get('/api/properties', { entity_id: id, sort: 'name' }), id);
+  const worth = useLoad(() => api.get('/api/reports/net-worth', { entity_id: id }).catch(() => null), `entity-worth-${id}`);
   const defs = useFieldDefs('entity');
   const [editing, setEditing] = useState(false);
   const [addingShare, setAddingShare] = useState(false);
@@ -40,6 +43,7 @@ function Entity({ id }) {
   if (entity.loading) return <Loading />;
   if (entity.error) return <RecordError error={entity.error} name="Owner" onRetry={entity.reload} back={{ label: 'owners', href: '#/owners' }} />;
   const e = entity.data;
+  const owns = worth.data?.entities?.find((x) => x.entity_id === id);
   const name = (pid) => people.data?.find((p) => p.id === pid)?.name ?? '…';
   const reloadAll = () => {
     shares.reload();
@@ -90,6 +94,14 @@ function Entity({ id }) {
       <div className="grid gap-3 sm:gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
         <div className="space-y-3 sm:space-y-4">
           <ErrorNotice error={error || shares.error} />
+          {owns?.properties.length > 0 && (
+            <FigureRow label="What it owns, in figures">
+              <Stat label="Properties" value={owns.properties.length} />
+              <Stat label="Value" value={money(owns.value)} hint={owns.unvalued.length ? `${owns.unvalued.length} not valued` : 'Latest valuations'} />
+              <Stat label="Borrowing" value={money(owns.debt)} hint={owns.ltv != null ? `${owns.ltv}% of value` : null} />
+              <Stat label="Equity" value={money(owns.value - owns.debt)} tone={owns.value < owns.debt ? 'danger' : 'neutral'} hint="Value less borrowing" />
+            </FigureRow>
+          )}
           <Card padded={false}>
             <TableHeader
               title="Shares"
@@ -170,7 +182,9 @@ function CompanyAdmin({ e, canWrite, onSaved }) {
     setBusy(true);
     setError(null);
     try {
-      onSaved(await fn());
+      const kept = await fn();
+      toastSaved();
+      onSaved(kept);
     } catch (err) {
       setError(err);
     } finally {
@@ -220,6 +234,7 @@ function ShareModal({ entity, people, onClose, onSaved }) {
         effective_from: form.effective_from,
         form17_signed_on: form.form17_signed_on || null,
       });
+      toastSaved();
       onSaved();
     } catch (e) {
       setError(e);

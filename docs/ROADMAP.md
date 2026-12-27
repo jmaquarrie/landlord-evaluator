@@ -3,9 +3,13 @@
 Five phases, each useful on its own. Work top to bottom; one PR per item where possible.
 Tick items in the same PR that delivers them. Full reasoning: `docs/DESIGN.md`.
 
+- [x] Negotiate price on a deal: set your limit before you ring, then see at each price whether to say yes, what it does to your cash and what would have to change. Prices from both sides are noted on the deal (`src/lib/negotiate.js`, decision 178).
+- [x] Print and Save as PDF on every dashboard, custom report and Finance report (`ReportMenu.jsx`, `reportPdf.js`, `printPdf.js`, decision 176).
+- [ ] Try Print on a real iPhone, a Mac and in Firefox.
 - [x] Plain-language recipe and one-shot builder. When, who and what happens next are picked from menus, details show as named labels instead of `{{code}}`, and rare settings sit under More options (decision 171).
 - [x] Data tables (Automations › Tables, migration 087): your own columns, a row for each reply as it arrives or from an Add to a table step, and the table as a detail in an email. AI fills in the columns (`server/src/domain/dataTables.js`). See [Tables](RECIPE-MARKETPLACE.md#tables).
 - [x] One recipe for many people (migration 088): For each person, Wait for everyone, Ask me to choose, Fill in a table and Find people online. An email is approved once for everyone and for later runs, a recipe can go back to an earlier step, calendar entries can remind you, and the limit is 60 steps. See [One recipe for many people](RECIPE-MARKETPLACE.md#one-recipe-for-many-people).
+- [x] A call step can ring again when nobody answers. The usual gap is in Settings › Recipes (`src/lib/callRetries.js`).
 - [ ] Try Find people online with the owner's research agent, and a reminder in a real Google Calendar.
 - [ ] Try a table with real replies and the owner's AI model.
 - [x] [Recipe Marketplace](RECIPE-MARKETPLACE.md) with inactive examples, personal copies, local report and data steps and authenticated incoming events. Migration 085 keeps the original examples off.
@@ -408,4 +412,6 @@ One pull request each, in this order. Each one makes something the app already k
 - [x] Photos and repair costs on viewings: a photo on each checklist item (camera on a phone, upload on a computer), a 1 to 3 size for anything that needs work, your own costs in Settings › Rules, then the estimated renovation cost and the max offer after it (`viewing.js`, `ViewingChecklist.jsx`, `ViewingCosts.jsx`).
 - [x] Visits to empty properties: Today and the bell ask for a condition visit every two weeks while an owned property has no active tenancy. Record visits under Property › Tenancy (`attention.js`, migration 068).
 - [x] Reply to the agent from a viewing: make an offer, decline, say you are thinking it over or ask to view again. Edit it yourself or have AI reword it, then approve and send (`agentReply.js`, `AgentReply.jsx`, `viewingReply.js`).
+- [x] Answer incoming calls in the browser before they go to Vapi: every open browser rings, with Record, notes and missed calls kept in Calls (`incomingCalls.js`, `IncomingCalls.jsx`, migration 089). Not yet tried with a real Telnyx number.
 
+- [x] Recipes easy to manage: a run says where it is, what went wrong and how to fix it, in plain words (`runWords.js`, `RecipeRunPage.jsx`). Lists of runs filter by Needs you, Went wrong, Still going and Finished. "Dry run" is now Test it.

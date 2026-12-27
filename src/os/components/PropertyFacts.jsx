@@ -1,46 +1,84 @@
 // Parts of the property page: is it let, what the home is like, its projects and its service charges.
-import { Card, Notice, Row, Tag, TextButton, cx } from '../../components/ui.jsx';
+import { useState } from 'react';
+import { Answer, Button, Card, Heading, LinePicture, Row, Stat, Tag, TextButton, cx } from '../../components/ui.jsx';
 import { tenancyState } from '../../lib/tenancyState.js';
 import { api, loadAll, useLoad } from '../api.js';
 import { ErrorNotice, Loading } from '../components.jsx';
 import DriveFiles from '../DriveFiles.jsx';
-import { HOME_FIELDS, RENT_FREQUENCIES, SERVICE_CHARGE_FIELDS, SERVICE_CHARGE_KINDS, money } from '../fields.js';
-import { dayMonth, daysUntil, dueTone, todayIso } from '../format.js';
+import { HOME_FIELDS, RENT_FREQUENCIES, SERVICE_CHARGE_FIELDS, SERVICE_CHARGE_KINDS, money, monthlyRent } from '../fields.js';
+import { dayMonth, daysUntil, dueLabel, dueTone, todayIso } from '../format.js';
 import { RecordSection } from '../records.jsx';
 import { projectProgress } from '../summaries.js';
 
-/** Tenanted or vacant, at a glance (F-382). */
-export function TenancyStatus({ p }) {
+const USUAL_LTV = 75; // most buy-to-let lenders stop here
+
+/**
+ * The property in one box (F-382): let or empty first, then what it is worth, then what to put right, most pressing first.
+ * The jobs come from the same ranked list as Today.
+ */
+export function PropertyAnswer({ p, canWrite }) {
   const list = useLoad(() => api.get('/api/tenancies', { property_id: p.id }), `tenancy-status-${p.id}`);
+  const worth = useLoad(() => api.get('/api/reports/net-worth', { entity_id: p.entity_id }), `nw${p.id}`);
+  const brief = useLoad(() => api.get('/api/brief', { property_id: p.id }).catch(() => null), `property-brief-${p.id}`);
+  const [all, setAll] = useState(false);
   if (list.error) return <ErrorNotice error={list.error} onRetry={list.reload} />;
   if (!list.data) return <Loading />;
-  const { current, next, emptySince } = tenancyState(list.data, todayIso());
+  const today = todayIso();
+  const { current, next, emptySince } = tenancyState(list.data, today);
   const sold = p.status === 'sold';
-  const often = RENT_FREQUENCIES.find((f) => f.value === current?.rent_frequency)?.label.toLowerCase();
-  const says = current
-    ? [current.tenants?.join(', '), current.rent != null && `${money(current.rent)} ${often || ''}`.trim(), current.start_on && `since ${dayMonth(current.start_on)}`]
-    : sold ? [] : [emptySince ? `Empty since ${dayMonth(emptySince)}` : 'No current tenancy recorded', next && `next tenancy starts ${dayMonth(next.start_on)}`];
+  const x = worth.data?.entities?.flatMap((e) => e.properties).find((r) => r.property_id === p.id);
+  const jobs = brief.data?.items || [];
+  const days = emptySince ? -daysUntil(emptySince) : null;
+  const often = current && current.rent_frequency && current.rent_frequency !== 'monthly' && current.rent != null
+    ? `${money(current.rent)} ${RENT_FREQUENCIES.find((f) => f.value === current.rent_frequency)?.label.toLowerCase()}` : null;
+  const says = current ? {
+    tone: 'success', figure: current.rent == null ? 'Tenanted' : money(monthlyRent(current)), unit: current.rent == null ? null : 'a month',
+    title: current.rent == null ? 'No rent recorded' : 'Tenanted',
+    body: [current.tenants?.join(', '), current.start_on && `since ${dayMonth(current.start_on)}`, often].filter(Boolean).join(' · '),
+  } : sold ? { tone: 'neutral', figure: 'Sold' } : {
+    tone: 'warning', figure: 'Vacant',
+    title: emptySince ? `Empty since ${dayMonth(emptySince)}${days > 0 ? `, ${days} day${days === 1 ? '' : 's'}` : ''}` : 'No current tenancy recorded',
+    body: next ? `Next tenancy starts ${dayMonth(next.start_on)}` : p.status === 'let' ? 'This property is marked as let. Add its tenancy so the two agree.' : null,
+  };
   return (
-    <Card title="Tenancy status" actions={<TextButton href={`#/property/${p.id}/tenancy`}>Tenancies</TextButton>}>
-      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sm">
-        <Tag tone={current ? 'success' : sold ? 'neutral' : 'warning'}>{current ? 'Tenanted' : sold ? 'Sold' : 'Vacant'}</Tag>
-        <span className="min-w-0 break-words text-ink">{says.filter(Boolean).join(' · ')}</span>
-      </div>
-      {!current && p.status === 'let' && <div className="mt-2"><Notice tone="warning">This property is marked as let. Add its tenancy so the two agree.</Notice></div>}
-    </Card>
+    <Answer label="Right now" {...says}
+      picture={x?.ltv != null && <LinePicture max={100} limit={USUAL_LTV} says={`Borrowing is ${x.ltv}% of the value. ${USUAL_LTV}% is the usual limit for a remortgage.`}
+        marks={[{ at: x.ltv, label: 'Borrowed', value: `${x.ltv}%` }, { at: USUAL_LTV, label: 'Usual remortgage limit', value: `${USUAL_LTV}%`, below: true }]} />}
+      actions={<Button href={`#/property/${p.id}/tenancy`}>{current || sold || !canWrite ? 'Tenancies' : 'Add tenancy'}</Button>}
+      figures={x && <>
+        <Stat label="Value" value={money(x.value)} hint={x.valueSource ? `${x.valueSource}, ${dayMonth(x.valuedOn)}` : <a className="text-brand underline" href={`#/property/${p.id}/value`}>Add a valuation</a>} />
+        <Stat label="Equity" value={money(x.equity)} tone={x.equity < 0 ? 'danger' : 'neutral'} hint="Value less borrowing" />
+        <Stat label="Borrowing" value={money(x.debt)} hint={x.ltv != null ? `${x.ltv}% of value` : 'No value to compare with'} />
+      </>}>
+      {jobs.length > 0 && (
+        <div className="border-t border-line bg-surface px-3 py-2 sm:px-4">
+          <Heading size="label">To put right</Heading>
+          <ul className="divide-y divide-line/80">
+            {(all ? jobs : jobs.slice(0, 3)).map((job) => (
+              <li key={job.key}>
+                <a href={job.action.href} className="group flex min-h-[44px] items-center justify-between gap-3 py-1.5 text-sm">
+                  <span className="min-w-0 truncate font-medium text-ink group-hover:text-brand">{job.title.replace(` · ${p.name}`, '')}</span>
+                  <Tag tone={job.urgent ? 'danger' : job.legal || (job.due_on && job.due_on < today) ? 'warning' : 'neutral'} className="shrink-0">{job.due_on ? dueLabel(job.due_on) : job.label}</Tag>
+                </a>
+              </li>
+            ))}
+          </ul>
+          {jobs.length > 3 && <TextButton onClick={() => setAll((v) => !v)} className="py-1.5">{all ? 'Show fewer' : `Show all ${jobs.length}`}</TextButton>}
+        </div>
+      )}
+    </Answer>
   );
 }
 
-/** Beds, bathrooms and the rest (F-382). */
-export function HomeDetails({ p, actions }) {
+/** Beds, bathrooms and the rest (F-382), then `children`: the address and purchase rows. */
+export function HomeDetails({ p, actions, children }) {
   const known = HOME_FIELDS.filter((f) => p[f.key] != null && p[f.key] !== '');
   return (
     <Card title="Property details" actions={actions}>
-      {known.length ? (
-        <div className="grid gap-x-6 sm:grid-cols-2 [&>*]:border-t-0">
-          {known.map((f) => <Row key={f.key} label={f.label.replace(' (m²)', '')} value={f.key === 'floor_area' ? `${Number(p[f.key])} m²` : p[f.key]} />)}
-        </div>
-      ) : <p className="text-sm text-muted">No bedrooms, bathrooms or other details yet. Add them with Edit.</p>}
+      <div className="grid gap-x-8 sm:grid-cols-2 [&>*]:border-t-0">
+        {known.map((f) => <Row key={f.key} label={f.label.replace(' (m²)', '')} value={f.key === 'floor_area' ? `${Number(p[f.key])} m²` : p[f.key]} />)}
+        {children}
+      </div>
     </Card>
   );
 }
