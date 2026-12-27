@@ -142,7 +142,7 @@ export function Loading() {
 /** Pulsing row placeholder shown while lists load for the first time. */
 export function SkeletonList({ rows = 4, className }) {
   return (
-    <div aria-hidden="true" className={cx('panel divide-y divide-line overflow-hidden', className)}>
+    <div role="status" aria-busy="true" aria-label="Loading" className={cx('panel divide-y divide-line overflow-hidden', className)}>
       {Array.from({ length: rows }).map((_, i) => (
         <div key={i} className="flex items-center gap-3 px-3 py-3 sm:px-3.5 animate-pulse">
           <div className="h-4 w-4 shrink-0 rounded-md bg-line/60" />
@@ -160,7 +160,7 @@ export function SkeletonList({ rows = 4, className }) {
 /** Pulsing card grid placeholder shown while dashboards load for the first time. */
 export function SkeletonCards({ count = 4, className }) {
   return (
-    <div aria-hidden="true" className={cx('grid gap-3 sm:grid-cols-2 sm:gap-4', className)}>
+    <div role="status" aria-busy="true" aria-label="Loading" className={cx('grid gap-3 sm:grid-cols-2 sm:gap-4', className)}>
       {Array.from({ length: count }).map((_, i) => (
         <div key={i} className="panel space-y-2.5 p-3.5 sm:p-4 animate-pulse">
           <div className="h-3 w-1/3 rounded-md bg-line/60" />
@@ -175,7 +175,7 @@ export function SkeletonCards({ count = 4, className }) {
 /** Pulsing KPI stat strip placeholder shown while summary figures load. */
 export function SkeletonStats({ count = 4, className }) {
   return (
-    <div aria-hidden="true" className={cx('grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4', className)}>
+    <div role="status" aria-busy="true" aria-label="Loading" className={cx('grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4', className)}>
       {Array.from({ length: count }).map((_, i) => (
         <div key={i} className="panel space-y-2 px-3 py-2.5 animate-pulse">
           <div className="h-2.5 w-1/2 rounded-md bg-line/60" />
@@ -189,7 +189,7 @@ export function SkeletonStats({ count = 4, className }) {
 /** Pulsing table placeholder matching DataTable layout while records load. */
 export function SkeletonTable({ rows = 6, cols = 5, className }) {
   return (
-    <div aria-hidden="true" className={cx('panel overflow-hidden', className)}>
+    <div role="status" aria-busy="true" aria-label="Loading" className={cx('panel overflow-hidden', className)}>
       <div className="flex items-center gap-3 border-b border-line bg-paper/75 px-3 py-2.5 animate-pulse">
         {Array.from({ length: cols }).map((_, i) => (
           <div key={i} className={cx('h-2.5 rounded-md bg-line/70', i === 0 ? 'w-28' : 'flex-1')} />
@@ -211,7 +211,7 @@ export function SkeletonTable({ rows = 6, cols = 5, className }) {
 /** Pulsing detail-page placeholder (header, stats strip, two content cards). */
 export function SkeletonDetail({ className }) {
   return (
-    <div aria-hidden="true" className={cx('space-y-3 sm:space-y-4', className)}>
+    <div role="status" aria-busy="true" aria-label="Loading" className={cx('space-y-3 sm:space-y-4', className)}>
       <div className="panel space-y-2.5 p-3.5 sm:p-4 animate-pulse">
         <div className="h-5 w-1/3 rounded-md bg-line/70" />
         <div className="h-3 w-1/2 rounded-md bg-paper" />
