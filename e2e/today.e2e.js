@@ -35,6 +35,11 @@ test('an entry on a contact’s timeline folds to its title', async ({ page, ope
 test('on a phone the background starts beneath the top bar, Ask is only its sign, and buttons sit beside what needs you', async ({ page, open, isMobile }) => {
   test.skip(!isMobile, 'the phone’s layout');
   await open('/');
+  await page.evaluate(() => {
+    localStorage.setItem('nectaros:appearance', JSON.stringify({ mode: 'device', background: true }));
+    window.dispatchEvent(new Event('nectar:appearance'));
+  });
+  await expect(page.locator('[data-background]')).toBeVisible();
   const box = (l) => l.boundingBox();
   const bar = await box(page.getByRole('banner').first());
   expect((await box(page.locator('[data-background]'))).y).toBeGreaterThanOrEqual(bar.y + bar.height);
