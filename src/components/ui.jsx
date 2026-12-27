@@ -216,16 +216,107 @@ export const TONE_TEXT = {
   purple: 'text-indigo-700',
 };
 
-/** Headline figure card, compact ClickUp bento style. All cards share a uniform white style (F-121). */
-export function Stat({ label, value, hint, info, dark: _dark, tone = 'neutral' }) {
+const InRow = createContext(false);
+
+/** Figures side by side in one box, split by thin lines. Put `Stat`s in it: they drop their own box and fill the width. */
+export function FigureRow({ label = 'Figures', children, className }) {
   return (
-    <div data-figure="" className="panel h-full min-w-0 px-3 py-2">
+    <div role="group" aria-label={label} className={cx('panel overflow-hidden', className)}>
+      <FigureCells>{children}</FigureCells>
+    </div>
+  );
+}
+
+// Each figure draws the line above and to its left; the first of each kind falls outside the box, so none shows at the edge.
+const FigureCells = ({ children }) => (
+  <InRow.Provider value>
+    <div className="-ml-px -mt-px flex flex-wrap">{children}</div>
+  </InRow.Provider>
+);
+
+/** One headline figure. In a `FigureRow` or an `Answer` it is part of the row; by itself it has its own box (F-121). */
+export function Stat({ label, value, hint, info, href, dark: _dark, tone = 'neutral' }) {
+  const inRow = useContext(InRow);
+  const Box = href ? 'a' : 'div';
+  return (
+    <Box data-figure="" href={href} className={cx('min-w-0 px-3 py-2', inRow ? 'grow basis-[40%] border-l border-t border-line bg-surface sm:basis-[8.5rem]' : 'panel h-full', href && 'block hover:bg-paper/60')}>
       <div className="flex items-center gap-1">
         <span className="truncate text-2xs font-semibold uppercase tracking-wide text-muted">{label}</span>
         {info && <Info>{info}</Info>}
       </div>
       <div className={cx('mt-0.5 truncate font-display text-lg font-bold leading-tight tabular-nums sm:text-xl', TONE_TEXT[tone] || 'text-ink')}>{value}</div>
       {hint && <div className="truncate text-2xs leading-tight text-muted" title={typeof hint === 'string' ? hint : undefined}>{hint}</div>}
+    </Box>
+  );
+}
+
+const ANSWER_LOOK = {
+  neutral: ['border-line bg-surface', 'text-ink'],
+  success: ['border-emerald-200 bg-emerald-50', 'text-emerald-800'],
+  warning: ['border-amber-200 bg-amber-50', 'text-amber-900'],
+  danger: ['border-rose-200 bg-rose-50', 'text-rose-800'],
+};
+
+/**
+ * What the page is for, said first and biggest: one figure or a few words, what it means in colour and in words, a
+ * picture if that is quicker than reading, and what to do about it. One to a page. `figures` are the `Stat`s behind it.
+ */
+export function Answer({ label, tone = 'neutral', figure, unit, title, info, body, picture, actions, figures, children }) {
+  const [box, words] = ANSWER_LOOK[tone] || ANSWER_LOOK.neutral;
+  return (
+    <section aria-label={label} data-answer="" className={cx('overflow-hidden rounded-xl border shadow-card', box)}>
+      <div className="flex flex-col gap-3 p-3 sm:p-4 md:flex-row md:items-center md:gap-8">
+        <div className="min-w-0 md:flex-1">
+          <div className="flex items-center gap-1 text-xs font-medium text-ink/70">{label}{info && <Info>{info}</Info>}</div>
+          {figure != null && (
+            <p className={cx('mt-0.5 break-words font-display text-4xl font-bold leading-none tabular-nums tracking-tight', words)}>
+              {figure}{unit && <span className="ml-1.5 text-base font-semibold tracking-normal">{unit}</span>}
+            </p>
+          )}
+          {title && <p className={cx('font-display font-bold leading-tight', words, figure != null ? 'mt-1.5 text-base' : 'mt-0.5 text-xl')}>{title}</p>}
+          {body && <div className="mt-1 max-w-2xl text-sm text-ink/80">{body}</div>}
+          {actions && <div className="no-print mt-3 flex flex-wrap items-center gap-2">{actions}</div>}
+        </div>
+        {picture && <div className="min-w-0 md:w-[22rem] md:shrink-0">{picture}</div>}
+      </div>
+      {children}
+      {figures && <div className="overflow-hidden border-t border-line"><FigureCells>{figures}</FigureCells></div>}
+    </section>
+  );
+}
+
+const TICK = { ink: 'bg-ink/90', muted: 'bg-muted' };
+
+/**
+ * A line from `min` to `max`: green up to `limit`, red past it. `marks` are [{ at, label, value, below }], one above the
+ * line and one below, so their words never meet. `says` is the same thing in a sentence, for people who can't see it.
+ */
+export function LinePicture({ min = 0, max, limit, marks = [], says, fill }) {
+  const at = (n) => Math.max(0, Math.min(100, ((n - min) / ((max - min) || 1)) * 100));
+  const words = (m) => {
+    const x = at(m.at);
+    return (
+      <span key={m.label} className={cx('absolute whitespace-nowrap text-xs', m.below ? 'top-0' : 'bottom-0')}
+        style={{ left: `${x}%`, transform: `translateX(-${x}%)` }}>
+        <span className="text-ink/70">{m.label}</span> <strong className="tabular-nums text-ink">{m.value}</strong>
+      </span>
+    );
+  };
+  return (
+    <div role="img" aria-label={says} data-line="">
+      {marks.some((m) => !m.below) && <div className="relative h-5">{marks.filter((m) => !m.below).map(words)}</div>}
+      <div className="relative my-1.5">
+        {limit != null ? (
+          <div className="flex h-2 gap-0.5">
+            <div className="rounded-l-full bg-emerald-600" style={{ width: `${at(limit)}%` }} />
+            <div className="flex-1 rounded-r-full bg-rose-500" />
+          </div>
+        ) : (
+          <div className="h-2 overflow-hidden rounded-full bg-ink/10"><div className="h-full rounded-full bg-emerald-600" style={{ width: `${at(fill)}%` }} /></div>
+        )}
+        {marks.map((m) => <span key={m.label} className={cx('absolute -top-1 h-4 w-1 -translate-x-1/2 rounded-full ring-2 ring-surface', TICK[m.below ? 'muted' : 'ink'])} style={{ left: `${at(m.at)}%` }} />)}
+      </div>
+      {marks.some((m) => m.below) && <div className="relative h-5">{marks.filter((m) => m.below).map(words)}</div>}
     </div>
   );
 }

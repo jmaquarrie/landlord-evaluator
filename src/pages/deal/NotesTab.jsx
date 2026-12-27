@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { gbp, uid } from '../../lib/format.js';
+import { showToast } from '../../os/toast.js';
 import { EPC_BANDS, PROPERTY_TYPES } from '../../lib/defaults.js';
 import { SIGNALS } from '../../lib/signals.js';
 import { Button, Card, NumberInput, Select, TextArea, TextInput, Tag, Chip, Picker } from '../../components/ui.jsx';
@@ -23,6 +24,7 @@ export default function NotesTab({ deal, a, update }) {
   const offers = deal.offers || [];
   const addOffer = () => {
     if (!(amount > 0)) return;
+    showToast(`Offer of ${gbp(amount)} logged`, { tone: 'success' });
     update({ offers: [{ id: uid(), amount, date: new Date().toISOString().slice(0, 10), status: 'pending' }, ...offers], stage: deal.stage === 'Lead' || deal.stage === 'Viewed' ? 'Offered' : deal.stage });
   };
   const setOffer = (id, patch) => {

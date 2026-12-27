@@ -2,6 +2,7 @@
 // Server: server/src/domain/invoices.js, routes under /api/freeagent/.
 import { useMemo, useState } from 'react';
 import { Button, Card, Modal, Notice, Segmented, Select, Tag, TextInput, TextArea, TextButton, IconButton, Picker, RefreshButton } from '../../components/ui.jsx';
+import { toastSaved } from '../toast.js';
 import { navigate } from '../../router.js';
 import { api, openAttachment, useLoad } from '../api.js';
 import { useSession } from '../session.jsx';
@@ -152,6 +153,7 @@ export function InvoiceModal({ entityId, propertyId, propertyName, onClose, onSa
           ...(l.sales_tax_rate !== '' ? { sales_tax_rate: n(l.sales_tax_rate) } : {}),
         })),
       });
+      toastSaved();
       onSaved();
     } catch (e) {
       setError(e);

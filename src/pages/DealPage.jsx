@@ -16,11 +16,12 @@ import RecordEmails from '../os/components/RecordEmails.jsx';
 import RecordCalls from '../os/components/RecordCalls.jsx';
 import DealActions from './deal/DealActions.jsx';
 import { AreaFlags } from '../os/pages/PlanningPage.jsx';
-import { Button, Modal, TextInput, EmptyState, Notice, Sections, Stat, Tabs, Tag, cx, BackLink, Heading, TextButton } from '../components/ui.jsx';
+import { Button, Modal, TextInput, EmptyState, Notice, Sections, Stat, Answer, LinePicture, Tabs, Tag, cx, BackLink, Heading, TextButton } from '../components/ui.jsx';
 import { DealScore } from '../components/DealScore.jsx';
 import RentAnalysis from './deal/RentAnalysis.jsx';
 import SignalTags from '../components/SignalTags.jsx';
 import { navigate } from '../router.js';
+import { showToast } from '../os/toast.js';
 import { DEAL_TABS, findSection } from '../lib/pageSections.js';
 import { useDealEvidence } from '../lib/data/useDealEvidence.js';
 import BrrTab from './deal/BrrTab.jsx';
@@ -68,6 +69,68 @@ function ListingContact({deal,forEmail,onSave,close}) {
   </Modal>;
 }
 
+const MISSING = {
+  purchasePrice: 'purchase price', rent: 'monthly rent', arv: 'value after works', refurbCost: 'refurb cost',
+  monthsToRefi: 'months to refinance (under BRR › Deal inputs, or choose Keep mortgage)',
+};
+
+/** What to do about this deal: the most to offer, or what it pays each month when the first mortgage is kept. */
+function DealAnswer({ deal, a, buyBox, perSqFt, actions }) {
+  if (a.needsAppraisal) {
+    return (
+      <Answer label="Before you offer" tone="warning" title="Finish the appraisal"
+        body={<>Enter {a.missing.map((k) => MISSING[k]).join(', ')}. Check any missing listing details before making an offer.</>}
+        actions={<Button href={`#/deal/${deal.id}/brr`}>Add the figures</Button>} />
+    );
+  }
+  const { brr, monthly, maxOffer: most } = a;
+  const asking = Number(deal.askingPrice) || 0;
+  const price = a.inputs.purchasePrice;
+  const target = buyBox.maxLeftIn;
+  const monthlyTone = monthly >= buyBox.minCashflow ? 'success' : monthly >= 0 ? 'warning' : 'danger';
+  const sqFt = <Stat label="Price per sq ft" value={perSqFt ? gbp(perSqFt) : '—'}
+    hint={perSqFt ? `${Math.round(deal.floorArea * SQ_FT)} sq ft (${Number(deal.floorArea)} m²)`
+      : <a className="text-brand underline" href={`#/deal/${deal.id}/notes`}>Add the floor area</a>} />;
+
+  if (brr.directMortgage) {
+    return (
+      <Answer label="Left each month, after tax" tone={monthlyTone} figure={gbp(monthly)} unit="a month"
+        title={monthly >= buyBox.minCashflow ? `Meets your target of ${gbp(buyBox.minCashflow)}` : monthly >= 0 ? `Under your target of ${gbp(buyBox.minCashflow)}` : 'It costs you money every month'}
+        body={`Mortgage kept, no refinance. ${gbpK(brr.moneyLeftIn)} of your money stays in at ${gbp(price)}.`}
+        actions={actions}
+        figures={<>
+          <Stat label="Money left in" value={gbpK(brr.moneyLeftIn)} hint="Mortgage kept, no refinance" />
+          <Stat label="Equity after works" value={gbpK(brr.equityAfterRefi)} hint={`${gbpK(brr.refiLoan)} day-1 loan`} />
+          <Stat label="Gross yield" value={pct(a.grossYield, 1)} tone={a.grossYield >= buyBox.minYield ? 'success' : 'warning'} hint={`Target ≥ ${pct(buyBox.minYield, 1)}`} />
+          {sqFt}
+        </>} />
+    );
+  }
+
+  const against = asking || price;
+  const name = asking ? 'the asking price' : 'your price';
+  const under = against > 0 ? 1 - most / against : 0;
+  const tone = !most ? 'danger' : under <= 0 ? 'success' : under <= 0.15 ? 'warning' : 'danger';
+  const ends = [most, against].filter(Boolean);
+  return (
+    <Answer label="Most to offer" tone={tone} figure={most ? gbp(most) : 'No price works'}
+      info={`The highest price that leaves no more than ${gbp(target)} of your money in after the refinance.`}
+      title={!most ? 'Even a very low price leaves too much of your money in'
+        : under <= 0 ? `${asking ? 'The asking price' : 'Your price'} works` : `${pct(under, 0)} under ${name}${under <= 0.15 ? ', so haggle' : ', a long way off'}`}
+      body={`At ${gbp(price)} it leaves ${gbpK(brr.moneyLeftIn)} in. Your target is ${gbpK(target)} or less.`}
+      picture={most > 0 && <LinePicture min={Math.min(...ends) * 0.7} max={Math.max(...ends) * 1.08} limit={most}
+        says={`The most to offer is ${gbp(most)}. ${asking ? 'The asking price' : 'Your price'} is ${gbp(against)}.`}
+        marks={[{ at: against, label: asking ? 'Asking' : 'Your price', value: gbp(against) }, { at: most, label: 'Most to offer', value: gbp(most), below: true }]} />}
+      actions={actions}
+      figures={<>
+        <Stat label="Money left in" value={gbpK(brr.moneyLeftIn)} tone={brr.moneyLeftIn <= target ? 'success' : 'danger'} hint={`Target ≤ ${gbpK(target)}`} />
+        <Stat label="Capital recycled" value={pct(brr.recycledPct, 0)} hint={`${gbpK(brr.released)} of ${gbpK(brr.cashIn)} back`} />
+        <Stat label="Cashflow after refi" value={`${gbpK(monthly)}/mo`} tone={monthlyTone} hint="After tax" />
+        {sqFt}
+      </>} />
+  );
+}
+
 // With no part named in the address the page opens at the top, not scrolled down to BRR.
 export default function DealPage({ id, tab = 'numbers' }) {
   const store = useStore();
@@ -104,6 +167,12 @@ export default function DealPage({ id, tab = 'numbers' }) {
   const drop = async () => {
     const patch = await dropPatch(deal);
     if (patch) update(patch);
+  };
+  const moveTo = (stage) => {
+    if (stage === deal.stage) return;
+    const was = deal.stage;
+    update({ stage });
+    showToast(`Moved to ${stage}`, { tone: 'success', action: { label: 'Undo', onClick: () => updateDeal(deal.id, { stage: was }) } });
   };
   const editReason = async () => {
     const patch = await editDropReason(deal);
@@ -210,7 +279,7 @@ export default function DealPage({ id, tab = 'numbers' }) {
           <li key={s} className="flex shrink-0 items-center gap-1">
             <button
               type="button"
-              onClick={() => update({ stage: s })}
+              onClick={() => moveTo(s)}
               aria-current={deal.stage === s ? 'step' : undefined}
               className={cx(
                 'shrink-0 whitespace-nowrap rounded-lg border px-2.5 py-1 font-medium transition',
@@ -241,46 +310,10 @@ export default function DealPage({ id, tab = 'numbers' }) {
         <TextButton onClick={editReason}>{deal.dropReason ? 'Change' : 'Add a reason'}</TextButton>
       </p>}
 
-      {a.needsAppraisal?<Notice tone="warning">
-        <a href={'#/deal/'+deal.id+'/brr'} className="font-semibold underline">Finish the appraisal</a> · Enter {a.missing.map(k=>({purchasePrice:'purchase price',rent:'monthly rent',arv:'value after works',refurbCost:'refurb cost',monthsToRefi:'months to refinance (under BRR › Deal inputs, or choose Keep mortgage)'})[k]).join(', ')}.
-        {' '}Check any missing listing details before making an offer.
-      </Notice>:<div className="grid grid-cols-2 gap-2 md:grid-cols-5">
-        <Stat
-          dark
-          label="Money left in"
-          value={gbpK(a.brr.moneyLeftIn)}
-          tone={a.brr.directMortgage ? 'neutral' : (a.brr.moneyLeftIn <= buyBox.maxLeftIn ? 'success' : 'danger')}
-          hint={a.brr.directMortgage ? 'Mortgage kept, no refinance' : `Target ≤ ${gbpK(buyBox.maxLeftIn)}`}
-        />
-        {a.brr.directMortgage ? (
-          <Stat
-            label="Equity after works"
-            value={gbpK(a.brr.equityAfterRefi)}
-            hint={`${gbpK(a.brr.refiLoan)} day-1 loan`}
-          />
-        ) : (
-          <Stat label="Capital recycled" value={pct(a.brr.recycledPct, 0)} hint={`${gbpK(a.brr.released)} of ${gbpK(a.brr.cashIn)} back`} />
-        )}
-        <Stat label={a.brr.directMortgage ? 'Monthly cashflow' : 'Cashflow after refi'} value={`${gbpK(a.monthly)}/mo`} tone={a.monthly >= buyBox.minCashflow ? 'success' : a.monthly >= 0 ? 'warning' : 'danger'} hint="After tax" />
-        {a.brr.directMortgage ? (
-          <Stat
-            label="Gross yield"
-            value={pct(a.grossYield, 1)}
-            tone={a.grossYield >= buyBox.minYield ? 'success' : 'warning'}
-            hint={`Target ≥ ${pct(buyBox.minYield, 1)}`}
-          />
-        ) : (
-          <Stat
-            label="Max offer"
-            value={a.maxOffer ? gbp(a.maxOffer) : '—'}
-            tone={a.maxOffer >= (deal.askingPrice || 0) ? 'success' : 'neutral'}
-            hint={deal.askingPrice ? `${a.maxOffer >= deal.askingPrice ? 'At or above' : pct(1 - a.maxOffer / deal.askingPrice, 0) + ' below'} asking` : ''}
-          />
-        )}
-        <Stat label="Price per sq ft" value={perSqFt ? gbp(perSqFt) : '—'}
-          hint={perSqFt ? `${Math.round(deal.floorArea * SQ_FT)} sq ft (${Number(deal.floorArea)} m²)`
-            : <a className="text-brand underline" href={`#/deal/${deal.id}/notes`}>Add the floor area</a>} />
-      </div>}
+      <DealAnswer deal={deal} a={a} buyBox={buyBox} perSqFt={perSqFt} actions={deal.stage !== 'Dropped' && <>
+        <Button href={`#/deal/${deal.id}/notes`}>Log offer</Button>
+        {isOwner && !deal.sample && <Button onClick={() => setContact(deal.agentEmail ? 'email' : 'ask')}>Email agent</Button>}
+      </>} />
 
       <Tabs tabs={DEAL_TABS} active={activeTab.id} onChange={(t) => navigate(`/deal/${deal.id}/${t}`)} />
 

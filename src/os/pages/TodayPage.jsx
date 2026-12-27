@@ -98,6 +98,9 @@ function SparkleIcon() {
   );
 }
 
+/** The figures share one box, split by thin lines, like `FigureRow` on every other page. */
+const KpiRow = ({ children }) => <div className="panel overflow-hidden"><div className="-ml-px -mt-px flex flex-wrap">{children}</div></div>;
+
 // The heading folds the box away; the figure opens what it counts.
 function KpiLink({ id, href, label, name = label, value, hint, tone = 'neutral', drag }) {
   const cards=useContext(DayContext);
@@ -108,7 +111,7 @@ function KpiLink({ id, href, label, name = label, value, hint, tone = 'neutral',
   const heading = <span className="min-w-0 truncate text-2xs font-semibold uppercase tracking-wide text-muted">{name}</span>;
   const control = 'opacity-0 focus:opacity-100 group-hover:opacity-100';
   return (
-    <section {...drag?.target(key)} className={cx('panel group relative min-w-0 px-3 py-2 transition hover:border-brand/50 hover:shadow-card-hover', closed && 'self-start', drag?.held === key && 'border-dashed !border-brand opacity-60')}>
+    <section {...drag?.target(key)} className={cx('group relative min-w-0 grow basis-[40%] border-l border-t border-line bg-surface px-3 py-2 transition hover:bg-paper/60 sm:basis-[8.5rem]', drag?.held === key && 'bg-brand-soft opacity-60')}>
       {cards ? (
         <>
           <button type="button" aria-expanded={!closed} onClick={() => cards.toggle(key)} className="flex min-h-6 w-full min-w-0 items-center gap-1 text-left [@media(hover:none)]:pr-5">
@@ -169,8 +172,8 @@ function Figures({ tiles }) {
     }),
   };
   return (
-    <div className="mt-1.5 grid grid-cols-2 gap-2 sm:grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] sm:gap-3">
-      {shown.map((t) => <KpiLink key={idOf(t)} {...t} drag={drag} />)}
+    <div className="mt-1.5">
+      <KpiRow>{shown.map((t) => <KpiLink key={idOf(t)} {...t} drag={drag} />)}</KpiRow>
       <p role="status" className="sr-only">{said}</p>
     </div>
   );
@@ -646,12 +649,12 @@ function OfflineDealSummary() {
   const { deals, settings } = useStore();
   const active = deals.filter((d) => !isInactiveDeal(d, settings)).length;
   return (
-    <div className="grid grid-cols-2 gap-3 sm:gap-4 sm:grid-cols-4">
+    <KpiRow>
       <KpiLink href="#/deals" label="Active deals" value={String(active)} hint="Open pipeline" />
       <KpiLink href="#/deal-inbox" label="Deal inbox" value="—" hint="Connect server" />
       <KpiLink href="#/tasks" label="Projects and tasks" value="—" hint="Connect server" />
       <KpiLink href="#/portfolio" label="Portfolio" value="—" hint="Connect server" />
-    </div>
+    </KpiRow>
   );
 }
 
@@ -745,6 +748,10 @@ function Dashboard() {
 
   return (
     <div className="space-y-3 sm:space-y-4">
+      <p data-answer="" className={cx('font-display text-xl font-bold leading-tight', !waitingCount ? 'text-emerald-700' : overdue ? 'text-rose-700' : 'text-ink')}>
+        {waitingCount ? `${waitingCount} thing${waitingCount === 1 ? ' needs' : 's need'} you` : 'Nothing needs you today'}
+        {overdue > 0 && <span className="text-base font-semibold">, {overdue} {overdue === 1 ? 'is' : 'are'} late</span>}
+      </p>
       {session.isOwner && <Suspense fallback={null}><PendingApprovalsStrip cards={cards} onChanged={data.reload} /></Suspense>}
       <ErrorNotice error={data.error} onRetry={data.reload} />
       <TodayGrid cards={shown} order={all.map((c) => c.id)} onOrder={cards.setOrder} onHide={cards.remove} onRemove={cards.dropReport}

@@ -8,7 +8,8 @@ import PortalLinkButton from '../components/PortalLinkButton.jsx';
 import { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { Button, Card, Modal, Notice, Row, Sections, Select, Stat, Tabs, Tag, TextInput, cx, TextButton, BackLink, Heading, Caret } from '../../components/ui.jsx';
+import { Button, Card, Modal, Notice, Row, Sections, Select, Stat, Tabs, Tag, TextInput, cx, TextButton, BackLink, Heading, Caret, FigureRow } from '../../components/ui.jsx';
+import { toastSaved } from '../toast.js';
 import { lookupPostcode } from '../../lib/data/postcodes.js';
 import { navigate } from '../../router.js';
 import { api, openAttachment, useLoad } from '../api.js';
@@ -22,7 +23,7 @@ import { AreaFlags } from './PlanningPage.jsx';
 import { WhatToDo } from './AdvicePage.jsx';
 import { PROPERTY_TABS, findSection, tabsFor } from '../../lib/pageSections.js';
 import { PropertyArea } from './AreaPage.jsx';
-import { HomeDetails, PropertyProjects, ServiceCharges, TenancyStatus } from '../components/PropertyFacts.jsx';
+import { HomeDetails, PropertyProjects, ServiceCharges, PropertyAnswer } from '../components/PropertyFacts.jsx';
 import { useBooks } from './Books.jsx';
 import { usePhotoUrl } from '../useAuthImage.js';
 import { useFinancePeriod } from '../components/FinancePeriod.jsx';
@@ -163,12 +164,12 @@ function Value({ p, canWrite }) {
     <div className="space-y-3 sm:space-y-4">
       {nw.error && <ErrorNotice error={nw.error} />}
       {x && (
-        <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+        <FigureRow label="Value and borrowing">
           <Stat dark label="Value" value={money(x.value)} hint={x.valueSource ? `${x.valueSource}, ${dayMonth(x.valuedOn)}` : 'Add a valuation or the purchase price'} />
           <Stat label="Equity" value={money(x.equity)} hint={`Borrowing ${money(x.debt)}`} />
           <Stat label="Loan to value" value={x.ltv != null ? `${x.ltv}%` : '—'} hint={x.ltv != null && x.ltv > 75 ? 'Above 75%: fewer remortgage options' : 'Of current value'} />
           <Stat label="Capital gains base cost" value={money(x.baseCost)} hint={x.baseCost != null ? `Gain if sold at value ${money(x.gain)}` : 'Add the purchase price (Overview › Edit)'} />
-        </div>
+        </FigureRow>
       )}
       <RecordSection title="Valuations" info="Latest drives equity and LTV" path="valuations"
         query={{ property_id: p.id, sort: 'valued_on', dir: 'desc' }} defaults={{ property_id: p.id, valued_on: todayIso(), source: 'estimate' }} canWrite={canWrite}
@@ -208,9 +209,8 @@ function Overview({ p, canWrite, reload }) {
   return (
     <div className="grid gap-3 sm:gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
       <div className="min-w-0 space-y-3 sm:space-y-4">
-        <TenancyStatus p={p} />
-        <HomeDetails p={p} actions={canWrite && <Button onClick={() => setEditing(true)}>Edit</Button>} />
-        <Card title="Address and purchase" actions={canWrite && <Button onClick={() => setEditing(true)}>Edit</Button>}>
+        <PropertyAnswer p={p} canWrite={canWrite} />
+        <HomeDetails p={p} actions={canWrite && <Button onClick={() => setEditing(true)}>Edit</Button>}>
           <Row label="Address" value={p.address || '—'} />
           <Row label="Postcode" value={p.postcode || '—'} />
           <Row label="Tenure" value={stored(p.tenure)} />
@@ -222,7 +222,7 @@ function Overview({ p, canWrite, reload }) {
           <Row label="Letting agent" value={agent.data ? <a className="text-brand underline" href={`#/contact/${agent.data.id}`}>{agent.data.company || agent.data.name}</a> : p.letting_agent_id ? '…' : 'Not set'} />
           <Row label="Calendar" value={p.calendar_target === 'personal' ? 'Personal' : p.calendar_target === 'work' ? 'Work' : 'Default'} />
           {(defs.data || []).filter((d) => !d.archived).map((d) => <Row key={d.key} label={d.label} value={formatCustom(d, p.custom?.[d.key])} />)}
-        </Card>
+        </HomeDetails>
         <PropertyLogCard propertyId={p.id} />
       </div>
       <div className="space-y-3 sm:space-y-4">
@@ -579,6 +579,7 @@ function EditPropertyModal({ p, defs, onClose, onSaved }) {
   const save = async () => {
     try {
       await api.patch(`/api/properties/${p.id}`, { ...form, ...Object.fromEntries(HOME_FIELDS.map((f) => [f.key, form[f.key] === '' ? null : ['whole', 'number'].includes(f.type) ? Number(form[f.key]) : form[f.key]])), letting_agent_id: form.letting_agent_id || null, calendar_target: form.calendar_target || null, acquired_on: form.acquired_on || null, purchase_price: form.purchase_price === '' ? null : Number(form.purchase_price), purchase_costs: form.purchase_costs === '' ? null : Number(form.purchase_costs) });
+      toastSaved();
       onSaved();
     } catch (e) {
       setError(e);
@@ -636,6 +637,7 @@ function TransferModal({ p, onClose, onSaved }) {
   const save = async () => {
     try {
       await api.post(`/api/properties/${p.id}/transfer`, { entity_id: entityId, date });
+      toastSaved();
       onSaved();
     } catch (e) {
       setError(e);
@@ -791,11 +793,11 @@ function Money({ p }) {
   return (
     <div className="space-y-3 sm:space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">{picker} {period.from} to {period.to}</div>
-      <div className="grid gap-4 sm:grid-cols-3">
+      <FigureRow label="Money in figures">
         <Stat label={`Income ${period.label}`} value={money(mine.income)} />
         <Stat label={`Running costs ${period.label}`} value={money(mine.costs)} />
         <Stat label="Capital spent this period" value={money(capital)} hint="Adds to the base cost for capital gains" />
-      </div>
+      </FigureRow>
       <Card padded={false}>
         <TableHeader title="Money in and out" subtitle={fromFa ? 'From FreeAgent. Change lines there.' : 'From posted agent statements. Connect FreeAgent in Settings to use your books.'} />
         <Table rows={rows} empty={<p className="px-3 sm:px-4 pb-5 text-sm text-muted">{fromFa ? (books.data.untied?.length ? 'No FreeAgent lines are tied to this property in this period. Tie them below, or link it to its FreeAgent property or project in Settings › FreeAgent.' : 'No FreeAgent lines in this period. Try another period.') : 'No entries for this period.'}</p>}

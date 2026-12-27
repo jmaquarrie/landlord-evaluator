@@ -4,6 +4,7 @@ import ViewingCosts from '../components/ViewingCosts.jsx';
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { ChaserSettings } from './AssistantPage.jsx';
 import { Button, Card, Modal, Notice, Select, Tag, TextInput, Toggle, cx, FoldingCards, Chip, IconButton, TextButton, DataTable, Input, Picker, Glyph, StarButton, RefreshButton } from '../../components/ui.jsx';
+import { toastSaved } from '../toast.js';
 import { SETTINGS_GROUPS, settingsSection } from '../../lib/settingsMenu.js';
 import { letOnly } from '../../lib/certificates.js';
 import { useStore } from '../../state/store.jsx';
@@ -1299,6 +1300,7 @@ function UserModal({ user, onClose, onSaved }) {
       } else {
         await api.post('/api/users', { name: form.name, email: form.email, password: form.password, role: form.role, access });
       }
+      toastSaved();
       onSaved();
     } catch (e) {
       setError(e);
@@ -1314,6 +1316,7 @@ function UserModal({ user, onClose, onSaved }) {
     }))) return;
     try {
       await api.del(`/api/users/${user.id}`);
+      toastSaved();
       onSaved();
     } catch (e) {
       setError(e);
@@ -1327,6 +1330,7 @@ function UserModal({ user, onClose, onSaved }) {
     }))) return;
     try {
       await api.del(`/api/users/${user.id}/two-step`);
+      toastSaved();
       onSaved();
     } catch (e) {
       setError(e);
@@ -1782,6 +1786,7 @@ function ModelCostsCard({ savedCosts, budgetData, canEdit, onSaved }) {
       }
       await api.put('/api/config/settings/model_costs', { value: next });
       setMsg('Model token costs saved.');
+      toastSaved();
       onSaved();
     } catch (e) {
       setError(e);

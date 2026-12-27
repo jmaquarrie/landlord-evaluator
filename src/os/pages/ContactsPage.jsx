@@ -3,6 +3,7 @@
 import EnrolRecords from '../components/EnrolRecords.jsx';
 import { useMemo, useState } from 'react';
 import { Button, Card, Modal, Notice, Segmented, Select, Tag, TextArea, TextInput, Toggle, cx, Chip, IconButton, TextButton, Heading, tabClass, DataTable, Input, Picker, Glyph, StarButton } from '../../components/ui.jsx';
+import { toastSaved } from '../toast.js';
 import { navigate, useNewLink } from '../../router.js';
 import ObjectActions from '../components/ObjectActions.jsx';
 import { api, useLoad } from '../api.js';
@@ -1089,6 +1090,7 @@ export function ContactModal({ contact, lists, defs, companies: companiesProp, o
         next_follow_up_on: form.next_follow_up_on || null,
       };
       const saved = isEdit ? await api.patch(`/api/contacts/${contact.id}`, body) : await api.post('/api/contacts', body);
+      toastSaved();
       onSaved(saved, { createdCompany });
     } catch (e) {
       setError(e);
@@ -1199,7 +1201,9 @@ export function CompanyModal({ company, lists, defs, onClose, onSaved }) {
         notes: form.notes.trim() || null,
         tags: form.tags.split(',').map((t) => t.trim()).filter(Boolean),
       };
-      onSaved(isEdit ? await api.patch(`/api/companies/${company.id}`, body) : await api.post('/api/companies', body));
+      const kept = isEdit ? await api.patch(`/api/companies/${company.id}`, body) : await api.post('/api/companies', body);
+      toastSaved();
+      onSaved(kept);
     } catch (e) {
       setError(e);
     } finally {

@@ -75,6 +75,7 @@ Text sizes ✓. Never write a size in pixels.
 | `text-xs` | 12px | Field labels, help, small buttons, dense tables |
 | `text-sm` | 13.5px | Everything else |
 | `text-base` and up | 16px+ | Names and figures, through `Heading`, `Stat` or `size="title"` |
+| `text-4xl` | 36px | The figure in `Answer`, once on a page |
 
 ## Finding your way
 
@@ -95,11 +96,32 @@ One main menu, one row of tabs, then the page. ✓ marks what the tests check.
 - A few words on a list row beat a new page: show the answer there and link to the detail.
 - `Segmented` is for seeing the same things another way (list, board), never for moving to other content.
 
+## The answer first
+
+A page about one thing (a deal, a property, a project, a statement) opens with `Answer`: the one figure or word the page
+is for, in the biggest type on the screen, with its status in colour **and** in words, and the jobs for it one tap away ✓.
+
+| Part | Rule |
+| --- | --- |
+| `figure`, `unit` | The answer itself: "£74,500", "30 days behind", "Vacant". 36px, nothing else on the page is as big |
+| `tone`, `title` | Green is fine, amber needs a look, red needs doing. `title` says the same in words, never colour alone |
+| `body` | One line on why. How it is worked out goes in `info`, behind the (i) |
+| `picture` | `LinePicture`, only when a line is quicker than reading: a price against a limit, borrowing against 75%, tasks against time. One mark above the line, one below. `says` puts it in a sentence for a screen reader |
+| `actions` | The one or two things done next. The rest stay in **Actions** |
+| `figures` | The `Stat`s behind the answer, in one row at the foot of the box |
+
+- One answer to a page. With nothing to show yet, the answer is what to do about it ("Connect FreeAgent to see your
+  profit"), never empty charts or a row of £0.
+- Lists and reports have no single answer. They open with a `FigureRow`: `Stat`s in one box, split by thin lines.
+  Never a row of separate boxes ✓.
+- Today says how many things need you, in words under your name, and has no box for it.
+- After a save, delete or move the screen says so: `toastSaved()`, or `showToast` with **Undo** when it can be put back.
+
 ## What shows and what waits
 
 Every page is built the same way, so once you know one you know them all:
 
-1. What needs doing, or the facts the page is for.
+1. The answer: what needs doing, or the fact the page is for.
 2. The list or record itself.
 3. Everything used now and then, out of sight but in the same place each time:
    - page jobs such as Export, Import and Edit columns: the **Actions** menu, top right
@@ -273,7 +295,7 @@ Orange. Underlined inside a sentence; on their own, underlined on hover.
 - Page padding 12px on phones, 24px on desktop.
 - **One gap between boxes on a page**, up, down and across: 12px on a phone, 16px from 640px wide. That is
   `space-y-3 sm:space-y-4`, `gap-3 sm:gap-4` or `mb-3 sm:mb-4`, and no other pair ✓. Inside a card, gaps are smaller.
-- `Stat` for headline figures (two across on phones).
+- `Stat` for headline figures, in a `FigureRow` or an `Answer` (two across on phones).
 - Tabs, chips and stages are one row that scrolls sideways on phones. Tables scroll, cells don't wrap.
 - Dragging by a dotted handle on a phone starts after a one second hold (`useDragSort`, `holdToDrag`), so scrolling never moves anything.
 - Loading: `Spinner` or `Loading`, which draw the logo's outline ✓. `useLoad` keeps the old data on screen. No full-page loader over data already showing.

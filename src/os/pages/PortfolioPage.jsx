@@ -2,7 +2,8 @@ import EnrolRecords from '../components/EnrolRecords.jsx';
 import { RowTick, TickedBar, useTicked } from '../components/SelectRows.jsx';
 import { PropertyEdit } from './PropertyPage.jsx';
 import { Suspense, lazy, useMemo, useState } from 'react';
-import { Button, Card, Modal, Sections, Segmented, Select, Tag, TextInput, Toggle, Heading } from '../../components/ui.jsx';
+import { Button, Card, Modal, Sections, Segmented, Select, Tag, TextInput, Toggle, Heading, FigureRow, Stat } from '../../components/ui.jsx';
+import { toastSaved } from '../toast.js';
 import { OWNERS_SECTIONS } from '../../lib/pageSections.js';
 import { useKept } from '../../lib/remembered.js';
 import { money, rentByProperty } from '../fields.js';
@@ -78,16 +79,14 @@ function PropertiesTab() {
   const all = allColumns(defs.data);
   const shown = shownColumns(session.preferences?.portfolio, all);
   const has = (key) => shown.some((c) => c.key === key);
-  // Loaded only when something on screen shows them.
-  const wantRents = view === 'map' || has('rent');
-  const tenancies = useLoad(() => (wantRents ? api.get('/api/tenancies', { limit: 5000 }) : Promise.resolve([])), `portfolio-rents-${wantRents}`);
+  // Rent and equity are in the totals at the top. The rest load only when a column shows them.
+  const tenancies = useLoad(() => api.get('/api/tenancies', { limit: 5000 }), 'portfolio-rents');
   // Profit is income less running costs from the books. Equity is the latest value less what is owed (F-476, F-477).
   const wantProfit = view === 'list' && has('profit_month');
   const month = todayIso().slice(0, 7);
   const books = useLoad(() => (wantProfit ? api.get('/api/reports/books', { ...filter, from: `${month}-01`, to: todayIso() }) : Promise.resolve(null)), JSON.stringify(['portfolio-profit', wantProfit, filter, month]));
   const profits = new Map((books.data?.properties || []).map((r) => [r.property_id, r.net]));
-  const wantEquity = view === 'list' && has('equity');
-  const worth = useLoad(() => (wantEquity ? api.get('/api/reports/net-worth', filter) : Promise.resolve(null)), JSON.stringify(['portfolio-equity', wantEquity, filter]));
+  const worth = useLoad(() => api.get('/api/reports/net-worth', filter), JSON.stringify(['portfolio-equity', filter]));
   const equities = new Map((worth.data?.entities || []).flatMap((e) => e.properties).map((r) => [r.property_id ?? r.id, r.equity]));
   const wantAgents = has('letting_agent_id');
   const contacts = useLoad(() => (wantAgents ? api.get('/api/contacts', { limit: 5000 }) : Promise.resolve([])), `portfolio-agents-${wantAgents}`);
@@ -109,6 +108,14 @@ function PropertiesTab() {
     }
     return [...byEntity.values()].sort((a, b) => a.name.localeCompare(b.name));
   }, [list.data, session.entityById]);
+  const totals = useMemo(() => {
+    const mine = new Set((list.data || []).filter((p) => p.status !== 'sold').map((p) => p.id));
+    const worths = (worth.data?.entities || []).flatMap((e) => e.properties).filter((r) => mine.has(r.property_id));
+    const sum = (key) => worths.reduce((t, r) => t + (Number(r[key]) || 0), 0);
+    const rent = rentByProperty(tenancies.data || [], todayIso());
+    const tenanted = [...mine].filter((id) => id in rent);
+    return { count: mine.size, let: tenanted.length, rent: tenanted.reduce((t, id) => t + rent[id], 0), value: sum('value'), debt: sum('debt'), equity: sum('equity'), unvalued: worths.filter((r) => r.value == null).length };
+  }, [list.data, worth.data, tenancies.data]);
   const writable = session.entities.filter((e) => session.canWrite(e.id));
   const useGrouping = view === 'list' && groupMode === 'entity' && groups.length > 0 && !session.entity;
   const makeColumns = (omitEntity = false) => [
@@ -138,6 +145,14 @@ function PropertiesTab() {
     <PageHeader title="Properties"
       menu={[view === 'list' && { label: 'Edit columns', onClick: () => setEditingColumns(true) }]}
       main={writable.length > 0 && { label: 'New property', onClick: () => setAdding(true) }} />
+    {totals.count > 0 && tenancies.data && worth.data && (
+      <FigureRow label="Portfolio in figures" className="mb-3 sm:mb-4">
+        <Stat label="Rent a month" value={money(totals.rent)} hint={totals.let === totals.count ? 'All let' : `${totals.let} of ${totals.count} let`} />
+        <Stat label="Value" value={money(totals.value)} hint={totals.unvalued ? `${totals.unvalued} not valued` : 'Latest valuations'} />
+        <Stat label="Equity" value={money(totals.equity)} tone={totals.equity < 0 ? 'danger' : 'neutral'} hint={`After ${money(totals.debt)} of borrowing`} />
+        <Stat label="Loan to value" value={totals.value > 0 ? `${Math.round((totals.debt / totals.value) * 100)}%` : '—'} tone={totals.value > 0 && totals.debt / totals.value > 0.75 ? 'warning' : 'neutral'} hint="75% is the usual limit" />
+      </FigureRow>
+    )}
     <Card padded={false}>
       <TableHeader title="Properties" subtitle={`${list.data?.length ?? 0} ${session.entity ? `in ${session.entity.name}` : 'across all entities'}`}
         actions={<>
@@ -280,7 +295,9 @@ export function EntityModal({ entity, onClose, onSaved }) {
     try {
       const used = new Set(session.allEntities.map((x) => x.color));
       const body = { ...form, color: form.color || palette.find((c) => !used.has(c)) || palette[0] || null };
-      onSaved(entity ? await api.patch(`/api/entities/${entity.id}`, body) : await api.post('/api/entities', body));
+      const kept = entity ? await api.patch(`/api/entities/${entity.id}`, body) : await api.post('/api/entities', body);
+      toastSaved();
+      onSaved(kept);
     } catch (e) {
       setError(e);
     }
@@ -337,7 +354,9 @@ export function PersonModal({ person, onClose, onSaved }) {
   const save = async () => {
     try {
       const body = { ...form, other_income: form.other_income === '' || form.other_income === null ? null : Number(String(form.other_income).replace(/[^0-9.]/g, '')) };
-      onSaved(person ? await api.patch(`/api/people/${person.id}`, body) : await api.post('/api/people', body));
+      const kept = person ? await api.patch(`/api/people/${person.id}`, body) : await api.post('/api/people', body);
+      toastSaved();
+      onSaved(kept);
     } catch (e) {
       setError(e);
     }
