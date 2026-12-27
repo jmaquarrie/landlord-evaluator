@@ -3,12 +3,12 @@
 import ViewingCosts from '../components/ViewingCosts.jsx';
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { ChaserSettings } from './AssistantPage.jsx';
-import { Button, Card, Notice, Select, Tag, TextInput, Toggle, cx, FoldingCards, Chip, IconButton, TextButton, DataTable, Input, Picker, Glyph, StarButton, RefreshButton, Info, Heading } from '../../components/ui.jsx';
+import { Button, Card, Notice, Select, Tag, TextInput, Toggle, cx, FoldingCards, Chip, IconButton, TextButton, DataTable, Input, Picker, Glyph, StarButton, RefreshButton, Info, Heading, BackLink } from '../../components/ui.jsx';
 import { settingsGroups, settingsSection } from '../../lib/settingsMenu.js';
 import { AREAS, AREA_GROUPS, AREA_IDS } from '../../lib/areas.js';
 import { letOnly } from '../../lib/certificates.js';
 import { useStore } from '../../state/store.jsx';
-import { hashQuery, navigate } from '../../router.js';
+import { hashQuery } from '../../router.js';
 import { clearFound, showFound } from '../../lib/settingsSearch.js';
 import { FIND_AGAIN, SettingsResults, useSettingsSearch } from '../components/SettingsSearch.jsx';
 import { api, useLoad } from '../api.js';
@@ -76,19 +76,24 @@ export default function SettingsPage({ section }) {
   }, []);
   return (
     <>
-      <PageHeader title={groups.flatMap((g) => g.items).find((s) => s.id === active)?.label || 'Settings'} switcher={false} />
-      <div className="space-y-3">
-        {/* On a computer the side menu lists these pages instead (App.jsx). */}
-        <div className="flex items-center gap-2 lg:hidden">
-          <IconButton icon="left" label="Back to Today" onClick={() => navigate('/')} />
-          <Picker aria-label="Settings page" className="w-full" value={active} onChange={(e) => navigate(`/settings/${e.target.value}`)}>
-            {groups.map((g) => <optgroup key={g.label} label={g.label}>{g.items.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}</optgroup>)}
-          </Picker>
-        </div>
-        <div className="space-y-2 lg:hidden">
+      {/* On a phone Settings opens on its headings, and a page goes back to them. On a computer they are the side menu (App.jsx). */}
+      {!section && (
+        <div className="space-y-3 lg:hidden">
+          <Heading as="h1" className="sr-only">Settings</Heading>
           {search.box}
-          {search.results && <Card><SettingsResults results={search.results} query={search.query} active={active} onPick={() => search.setQuery('')} /></Card>}
+          {search.results ? <Card><SettingsResults results={search.results} query={search.query} active={null} /></Card> : groups.map((g) => (
+            <section key={g.label} className="space-y-1.5">
+              <Heading as="h2" size="label">{g.label}</Heading>
+              <ul className="panel divide-y divide-line overflow-hidden">
+                {g.items.map((s) => <li key={s.id}><a href={`#/settings/${s.id}`} className="flex min-h-[48px] items-center gap-2 px-3 text-sm font-medium text-ink hover:bg-paper"><span className="flex-1">{s.label}</span><Glyph name="right" className="text-muted" /></a></li>)}
+              </ul>
+            </section>
+          ))}
         </div>
+      )}
+      <div className={cx('space-y-3', !section && 'hidden lg:block')}>
+        {section && <div className="-mb-2 lg:hidden"><BackLink href="#/settings">All settings</BackLink></div>}
+        <PageHeader title={groups.flatMap((g) => g.items).find((s) => s.id === active)?.label || 'Settings'} switcher={false} />
         {/* Outside the Suspense, which takes its own contents away while a page loads. */}
         <div ref={page} className="max-w-5xl">
         <Suspense fallback={<SkeletonList rows={5} />}>

@@ -281,7 +281,7 @@ const prompts={
   growth:['Explain the funding gap and the earliest purchase dates in this plan.','How does the stress case change monthly net income and the reserve?','Compare the selected deals and identify the assumptions to check.'],
   finance:['Explain the largest changes and cite records.','Check liquidity by entity.']
 };
-export function Conversation({ conversationId, onConversation, compact = false, withContext = false, context = null, placeholder = null, reviewPlan = false, scopeKey = null, onMissing = null }) {
+export function Conversation({ conversationId, onConversation, compact = false, withContext = false, context = null, placeholder = null, reviewPlan = false, scopeKey = null, onMissing = null, ask = null }) {
   const session = useSession();
   const {syncNow} = useStore();
   const resolvedScope = scopeKey || (context?.recordId ? `ctx:${context.recordType}:${context.recordId}` : compact ? 'panel' : 'main');
@@ -436,6 +436,14 @@ export function Conversation({ conversationId, onConversation, compact = false, 
     return () => clearInterval(timer);
   }, [sending, busy, conversationId]);
 
+  // A question typed in the search box is sent once the agent is known. With none chosen it waits in the box.
+  const asked = useRef(false);
+  useEffect(() => {
+    if (!ask || asked.current || directory.loading) return;
+    asked.current = true;
+    if (chosen) send(ask.text); else setDraft(ask.text);
+  });
+
   // The server keeps working if a phone drops the connection, so Stop has to tell it.
   const stop = async () => {
     const cid = activeRun?.conversationId;
@@ -444,10 +452,10 @@ export function Conversation({ conversationId, onConversation, compact = false, 
   };
   const updateCard = (card) => setMessages((list) => list.map((m) => (m.actions?.some((x) => x.id === card.id) ? { ...m, actions: m.actions.map((x) => (x.id === card.id ? card : x)) } : m)));
 
-  const send = () => {
+  const send = (typed = draft) => {
     if (!chosen && !directory.loading && !directory.error) { setError(new Error('Choose the agent to answer.')); return; }
     const files = attach.files;
-    const text = draft.trim() || (files.length ? `What ${files.length === 1 ? 'is this' : 'are these'}, and what should I do with ${files.length === 1 ? 'it' : 'them'}?` : '');
+    const text = typed.trim() || (files.length ? `What ${files.length === 1 ? 'is this' : 'are these'}, and what should I do with ${files.length === 1 ? 'it' : 'them'}?` : '');
     if (!text || busy || attach.uploading) return;
     setDraft('');
     attach.clear();
@@ -745,6 +753,7 @@ const LAST_CHAT = 'nectar:last-chat';
 function ContextChat({ hideOnPhone }) {
   const [task,setTask] = useState(null);
   const [reviewPlan,setReviewPlan] = useState(false);
+  const [question,setQuestion] = useState(null); // asked from the search box: { id, text }
   const [problem,setProblem] = useState(null);
   const [open, setOpen] = useState(false);
   const [convo, keepConvo] = useState(() => { try { return localStorage.getItem(LAST_CHAT); } catch { return null; } });
@@ -788,12 +797,17 @@ function ContextChat({ hideOnPhone }) {
     window.addEventListener('nectar:plan-review',review);
     return () => window.removeEventListener('nectar:plan-review',review);
   }, []);
+  useEffect(() => {
+    const asked = (e) => { setTask(null); setReviewPlan(false); setConvo(null); setQuestion({ id: Date.now(), text: e.detail }); setOpen(true); };
+    window.addEventListener('nectar:ask', asked);
+    return () => window.removeEventListener('nectar:ask', asked);
+  }, [setConvo]);
   // Beside the page on a computer, so Tab can still leave it.
   const panel = useRef(null);
   const launcher = useRef(null);
   useDialogFocus(panel, open, { trap: false, back: launcher });
   const keyboardOpen = useMobileKeyboardOpen();
-  const launch = () => { setTask(null); setReviewPlan(false); setOpen(true); };
+  const launch = () => { setQuestion(null); setTask(null); setReviewPlan(false); setOpen(true); };
   return (
     <Fragment>
       {!open && !keyboardOpen && createPortal(
@@ -822,7 +836,7 @@ function ContextChat({ hideOnPhone }) {
             </div>
             {problem ? <ErrorNotice error={problem} onRetry={load}/> : !cfg ? <Loading /> : !cfg.agent && !cfg.connections?.length ? <NotSetUp /> : (
               <div className="min-h-0 flex-1">
-                <Conversation key={task?.recordId || "screen"} context={cfg.sendPageContext === false ? null : task} conversationId={convo} onConversation={setConvo} onMissing={() => setConvo(null)} compact withContext={cfg.sendPageContext !== false} reviewPlan={reviewPlan} />
+                <Conversation key={question?.id || task?.recordId || "screen"} ask={question} context={cfg.sendPageContext === false ? null : task} conversationId={convo} onConversation={setConvo} onMissing={() => setConvo(null)} compact withContext={cfg.sendPageContext !== false} reviewPlan={reviewPlan} />
               </div>
             )}
           </section>

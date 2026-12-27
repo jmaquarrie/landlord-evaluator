@@ -13,7 +13,7 @@ import { FINISHED_RUN, contactRecipes } from '../../lib/contactRecipes.js';
 import { useSession } from '../session.jsx';
 import { ownerName } from '../components/RecordOwner.jsx';
 import { ActionsMenu, AttachmentsPanel, ErrorNotice, PageHeader, RecordError, Loading, RequireServer, SkeletonDetail, formatCustom, useFieldDefs } from '../components.jsx';
-import { navigate } from '../../router.js';
+import { navigate, useNewLink } from '../../router.js';
 import { chooseOneShot } from '../components/OneShotChooser.jsx';
 import { dayMonth, initials } from '../format.js';
 import { ContactModal, companyHref, resolveCompany } from './ContactsPage.jsx';
@@ -194,6 +194,7 @@ function ActiveRecipesCard({ contact, companyLabel }) {
 
 function Contact({ id }) {
   const [compose,setCompose]=useState(false);
+  useNewLink('email', ()=>setCompose(true));
   const session = useSession();
   const contact = useLoad(() => api.get(`/api/contacts/${id}`), id);
   const companyId = contact.data?.company_id;

@@ -168,7 +168,6 @@ function OneList({ id }) {
   return (
     <>
       <PageHeader title="Smart lists" />
-      <BackLink href="#/lists">Smart lists</BackLink>
       <ErrorNotice error={lists.error} />
       {lists.editing ? (centre.data ? <Editor data={centre.data} lists={lists} /> : <Loading />) : (
         <Card padded={false}>

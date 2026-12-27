@@ -75,13 +75,14 @@ export const SECTION_BARS = [
     key: 'work',
     title: 'Work',
     tabs: [
-      page('projects', 'Projects & tasks', '#/tasks', ['tasks']),
-      page('tenant-projects', 'Tenant projects', '#/tenant-projects', ['tenant-projects']),
-      page('maintenance', 'Maintenance projects', '#/maintenance', ['maintenance']),
+      // One list. Which kind of project shows is a choice on the page, and each choice keeps its address.
+      { id: 'projects', label: 'Projects & tasks', pages: [
+        { label: 'Projects & tasks', href: '#/tasks', sections: ['tasks'] },
+        { label: 'Tenant projects', href: '#/tenant-projects', sections: ['tenant-projects'] },
+        { label: 'Maintenance projects', href: '#/maintenance', sections: ['maintenance'] },
+      ] },
     ],
-    extras: [
-      { label: 'Project templates', href: '#/settings/templates', ownerOnly: true, sections: ['tasks', 'tenant-projects', 'maintenance'] },
-    ],
+    extras: [], // Project templates is in the page's Actions menu
   },
   {
     key: 'finance',
@@ -95,6 +96,7 @@ export const SECTION_BARS = [
   {
     key: 'contacts',
     title: 'Contacts',
+    ownTabs: true, // its views, companies and smart lists are one row (ContactViews.jsx)
     tabs: [
       page('contacts', 'Contacts', '#/contacts', ['contacts']),
       page('lists', 'Smart lists', '#/lists', ['lists']),
@@ -164,6 +166,7 @@ export function sectionBarFor(section, id, { canNavigate = () => true, isOwner =
       key: bar.key,
       title: bar.title,
       page: current.label,
+      ownTabs: Boolean(bar.ownTabs),
       tabs: bar.tabs.filter((t) => canNavigate(t.id)).map((t) => ({
         label: t.label,
         href: t.pages[0].href,

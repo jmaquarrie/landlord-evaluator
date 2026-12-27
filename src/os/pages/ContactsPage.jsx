@@ -1,12 +1,12 @@
 // CRM table, HubSpot style: choose columns (custom fields included), sort, filter by trade,
 // star the core team, save views, act on many rows at once.
 import EnrolRecords from '../components/EnrolRecords.jsx';
-import { useMemo, useRef, useState } from 'react';
-import { Button, Card, EmptyState, Notice, Segmented, Select, Tag, TextArea, TextInput, Toggle, cx, Chip, IconButton, TextButton, Heading, tabClass, DataTable, Input, Picker, Glyph, StarButton, Info } from '../../components/ui.jsx';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Button, Card, EmptyState, Notice, Segmented, Select, Tag, TextArea, TextInput, Toggle, cx, Chip, IconButton, Heading, DataTable, Input, Picker, Glyph, StarButton, Info } from '../../components/ui.jsx';
 import { toastSaved } from '../toast.js';
 import InlineCell from '../components/InlineCell.jsx';
 import RecordDrawer from '../components/RecordDrawer.jsx';
-import { navigate, useNewLink } from '../../router.js';
+import { hashQuery, navigate, useNewLink } from '../../router.js';
 import ObjectActions from '../components/ObjectActions.jsx';
 import { api, useLoad } from '../api.js';
 import { confirmDialog, promptDialog } from '../ConfirmDialog.jsx';
@@ -18,11 +18,10 @@ import { ownerName } from '../components/RecordOwner.jsx';
 import { companyLookup, tradeCounts } from '../../lib/contactDirectory.js';
 import FormModal, { Fields, More, Rows } from '../components/FormModal.jsx';
 import { needsOwnFields } from '../../lib/formWords.js';
+import { DEFAULT_VIEW, countViews, deleteView, saveView, savedViews, viewHref, viewNamed } from '../../lib/contactViews.js';
 
 const collator = new Intl.Collator('en-GB', { numeric:true });
 const PAGE_SIZE = 50;
-const VIEWS_KEY = 'property-os:contact-views';
-const PROFESSIONALS = ['Solicitor', 'Broker', 'Accountant', 'Surveyor', 'Lender'];
 
 const BUILT_IN_COLUMNS = [
   { key: 'kind', label: 'Type' },
@@ -35,29 +34,12 @@ const BUILT_IN_COLUMNS = [
   { key: 'updated_at', label: 'Last updated' },
   { key: 'created_at', label: 'Added' },
 ];
-const DEFAULT_VIEW = { name: 'All', columns: ['kind', 'trades', 'company', 'phone', 'updated_at'], sort: 'name', dir: 'asc', filter: {} };
-const PRESET_VIEWS = [
-  DEFAULT_VIEW,
-  { ...DEFAULT_VIEW, name: 'Core team', filter: { core: true } },
-  { ...DEFAULT_VIEW, name: 'Trades', filter: { kinds: ['Tradesperson'] } },
-  { ...DEFAULT_VIEW, name: 'Professionals', filter: { kinds: PROFESSIONALS } },
-  { ...DEFAULT_VIEW, name: 'Estate agents', filter: { kinds: ['Estate agent', 'Letting agent'] } },
-];
-
 const KIND_TONE = {
   'Estate agent': 'bg-brand-soft text-brand',
   'Letting agent': 'bg-sky-50 text-sky-800',
   Tradesperson: 'bg-amber-50 text-amber-800',
   'JV partner': 'bg-violet-50 text-violet-800',
 };
-
-function loadViews() {
-  try {
-    return JSON.parse(localStorage.getItem(VIEWS_KEY) || '[]');
-  } catch {
-    return [];
-  }
-}
 
 export default function ContactsPage({ initialTab = 'contacts' }) {
   return (
@@ -87,10 +69,10 @@ function Contacts({ initialTab = 'contacts' }) {
   const defs = useFieldDefs('contact');
   const companyDefs = useFieldDefs('company');
   const lists = useLoad(() => api.get('/api/config/lists'), 'lists');
-  const [view, setView] = useState(DEFAULT_VIEW);
-  const [savedViews, setSavedViews] = useState(loadViews);
+  const wanted = viewNamed(isCompanies ? null : hashQuery().view); // the view in the address (lib/contactViews.js)
+  const [view, setView] = useState(wanted);
   const [q, setQ] = useState('');
-  const [trade, setTrade] = useState(null);
+  const [trade, setTrade] = useState(wanted.trade ?? null);
   const [selected, setSelected] = useState(new Set());
   const [enrolling, setEnrolling] = useState(false);
   const [editing, setEditing] = useState(null);
@@ -256,31 +238,24 @@ function Contacts({ initialTab = 'contacts' }) {
   };
 
   const counts = useMemo(() => tradeCounts(contacts.data || []), [contacts.data]);
-  const viewCounts = useMemo(() => new Map(PRESET_VIEWS.map(v => [v.name, (contacts.data || []).filter(
-    c => (!v.filter.core || c.core_team) && (!v.filter.kinds || v.filter.kinds.includes(c.kind))
-  ).length])), [contacts.data]);
+  useEffect(() => { if (contacts.data) countViews(contacts.data); }, [contacts.data]);
 
   const sortBy = (key) => setView((v) => ({ ...v, sort: key, dir: v.sort === key && v.dir === 'asc' ? 'desc' : 'asc' }));
   const toggleColumn = (key) => setView((v) => ({ ...v, columns: v.columns.includes(key) ? v.columns.filter((k) => k !== key) : [...v.columns, key] }));
-  const saveView = async () => {
+  const keepView = async () => {
     const name = await promptDialog({ title: 'Save this view', label: 'View name', value: view.name === 'All' ? '' : view.name, confirmLabel: 'Save view' });
     if (!name) return;
-    const next = [...savedViews.filter((v) => v.name !== name), { ...view, name, trade }];
-    setSavedViews(next);
-    localStorage.setItem(VIEWS_KEY, JSON.stringify(next));
-    setView({ ...view, name });
+    saveView({ ...view, name, trade });
+    navigate(viewHref(name).slice(1));
   };
-  const deleteView = (name) => {
-    const next = savedViews.filter((v) => v.name !== name);
-    setSavedViews(next);
-    localStorage.setItem(VIEWS_KEY, JSON.stringify(next));
-  };
+  const dropView = () => { deleteView(view.name); navigate('/contacts'); };
   const applyView = (v) => {
     setView(v);
     setContactLimit(PAGE_SIZE);
     setTrade(v.trade ?? null);
     setSelected(new Set());
   };
+  if (wanted.name !== view.name) applyView(wanted); // another view was picked in the bar
 
   const patchMany = async (fn) => {
     setError(null);
@@ -489,11 +464,6 @@ function Contacts({ initialTab = 'contacts' }) {
                       )}
                     </div>
                   )}
-                  {canWrite && (
-                    <div className="mt-auto flex items-center justify-end">
-                      <IconButton icon="more" label={`Actions for ${co.name}`} onClick={(e) => companyMenu(e, co)} />
-                    </div>
-                  )}
                 </article>
               );
             })}
@@ -649,7 +619,11 @@ function Contacts({ initialTab = 'contacts' }) {
     <>
       <PageHeader
         title="Contacts"
-        menu={[{ label: showArchive ? 'All contacts' : 'Archive', onClick: () => setShowArchive((a) => !a) }]}
+        menu={[
+          !showArchive && { label: 'Save this view', icon: 'star', onClick: keepView },
+          !showArchive && savedViews().some((v) => v.name === view.name) && { label: 'Delete this view', danger: true, onClick: dropView },
+          { label: showArchive ? 'All contacts' : 'Archive', onClick: () => setShowArchive((a) => !a) },
+        ]}
         main={canWrite && !showArchive && { label: 'New contact', onClick: () => setEditing({}) }}
       />
       {companyToast && (
@@ -666,29 +640,6 @@ function Contacts({ initialTab = 'contacts' }) {
         <ArchivedContacts canWrite={canWrite} onChanged={contacts.reload} />
       ) : (
         <>
-          <div className="no-scrollbar mb-1.5 flex items-center gap-0.5 overflow-x-auto border-b border-line">
-            {[...PRESET_VIEWS, ...savedViews].map((v) => {
-              const on = view.name === v.name;
-              const saved = savedViews.some((s) => s.name === v.name);
-              return (
-                <span key={v.name} className="inline-flex shrink-0 items-center">
-                  <button
-                    type="button"
-                    onClick={() => applyView(v)}
-                    aria-pressed={on}
-                    className={cx('-mb-px', tabClass(on))}
-                  >
-                    {v.name} {!saved && <span className="text-2xs tabular-nums text-muted">{viewCounts.get(v.name)}</span>}
-                  </button>
-                  {saved && on && (
-                    <IconButton label={`Delete view ${v.name}`} onClick={() => deleteView(v.name)} />
-                  )}
-                </span>
-              );
-            })}
-            <TextButton className="shrink-0 whitespace-nowrap px-2.5" onClick={saveView}>Save view</TextButton>
-          </div>
-
           {/* Trade chips only matter on the Trades view (F-261). */}
           {(view.filter?.kinds?.includes('Tradesperson') || trade) && <div className="no-scrollbar mb-2 flex items-center gap-1 overflow-x-auto sm:flex-wrap">
             <span className="mr-1 shrink-0 text-xs font-medium text-muted">Trade</span>
@@ -717,7 +668,7 @@ function Contacts({ initialTab = 'contacts' }) {
                 aria-label="Search contacts"
                 className="min-w-0 flex-1"
               />
-              {(q || trade || view.name !== 'All') && <Button size="sm" onClick={() => {setQ(''); applyView(DEFAULT_VIEW);}}>Reset</Button>}
+              {(q || trade || view.name !== 'All') && <Button size="sm" onClick={() => { setQ(''); applyView(DEFAULT_VIEW); navigate('/contacts'); }}>Reset</Button>}
               <Segmented
                 size="sm"
                 label="Contacts layout"
