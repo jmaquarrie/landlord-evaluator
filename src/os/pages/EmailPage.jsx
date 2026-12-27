@@ -162,18 +162,18 @@ function Email({ id }) {
   // Sync: n8n's mail workflows look at the inboxes now, and what they find shows by itself as it arrives (F-492).
   const n8n = useLoad(() => (session.isAdmin ? api.get('/api/hermes/n8n').catch(() => null) : Promise.resolve(null)), 'n8n-connection');
   const [syncing, setSyncing] = useState(false);
-  const [synced, setSynced] = useState(null);
+  const [synced, setSynced] = useState(false);
   const syncNow = async () => {
-    setSyncing(true); setProblem(null); setSynced(null);
+    setSyncing(true); setProblem(null); setSynced(false);
     try {
       if (n8n.data?.configured) await api.post('/api/email/sync/n8n', {});
-      setSynced(n8n.data?.configured ? 'n8n is checking your email. New messages show here as they arrive.' : 'setup');
+      else setSynced(true); // only said when there is something to set up (F-608)
     } catch (e) { setProblem(e); }
     finally { reloadAll(); setVersion((v) => v + 1); setSyncing(false); }
   };
   useEffect(() => {
     if (!synced) return undefined;
-    const t = setTimeout(() => setSynced(null), 12000);
+    const t = setTimeout(() => setSynced(false), 12000);
     return () => clearTimeout(t);
   }, [synced]);
   const types = useLoad(() => api.get('/api/config/lists'), 'lists');
@@ -307,8 +307,7 @@ function Email({ id }) {
         refresh={{ busy: syncing, onClick: syncNow }}
         menu={[showHermesCheck && { label: starting || running ? 'Checking…' : 'Check with Hermes', icon: 'refresh', disabled: starting || running, onClick: start }]}
         main={session.isOwner && { label: 'New email', onClick: () => setWriting(true) }} />
-      {synced && <p role="status" className="mb-2 text-xs text-muted">{synced === 'setup'
-        ? <>List refreshed.{session.isAdmin && <> To make n8n check your email too, <a className="font-medium text-brand underline" href="#/settings/workflows">add its API key</a>.</>}</> : synced}</p>}
+      {synced && <p role="status" className="mb-2 text-xs text-muted">List refreshed.{session.isAdmin && <> To make n8n check your email too, <a className="font-medium text-brand underline" href="#/settings/workflows">add its API key</a>.</>}</p>}
       <ErrorNotice error={problem || sync.error} onRetry={showHermesCheck ? sync.reload : reloadAll}/>
       {run?.error && !running && <p className="mb-2 text-xs text-rose-700">{run.error}</p>}
       <div className="mb-2 flex flex-col gap-1.5 lg:flex-row lg:flex-wrap lg:items-center lg:gap-2">

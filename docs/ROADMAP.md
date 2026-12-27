@@ -4,6 +4,7 @@ Five phases, each useful on its own. Work top to bottom; one PR per item where p
 Tick items in the same PR that delivers them. Full reasoning: `docs/DESIGN.md`.
 
 - [x] Record owners: every record says whose it is, new ones are yours, and Settings › People and access chooses who can change that (migration 093, decision 187).
+- [x] F-598 to F-609, except F-604 (decisions 195 to 199): letting agents chosen by company, one card of a report on Today at a time, the month so far beside the greeting (migration 094), Owners under Portfolio, One-shots beside Recipes, Report Marketplace, My Properties, and a contact timeline that folds.
 - [x] F-580–F-596. Press a bar, an area or a figure to see the records behind it (`Behind.jsx`, decision 188). Drag a report's corner for half or full width. Reminders for a whole project, counts on Inbox, a Data menu, an Attached tab on a property and the age of a listing. F-577 to F-579 came with F-550.
 - [ ] Record owners on custom reports, dashboards, call records and invoices, which have none yet.
 - [x] Negotiate price on a deal: set your limit before you ring, then see at each price whether to say yes, what it does to your cash and what would have to change. Prices from both sides are noted on the deal (`src/lib/negotiate.js`, decision 178).

@@ -16,6 +16,7 @@ import { SIGNATURE_LIMIT } from '../../../src/lib/emailSignature.js';
 import { linkEmail, recordsFromEmail } from './recordEmails.js';
 import { codedReply } from './replyCode.js';
 import { conversation, emailTimeline, recordDelivery, replyKind } from './emailThreads.js';
+import { agencies } from './agencies.js';
 import { badRequest, notFound } from './errors.js';
 import { newId, today } from './ids.js';
 import { setting } from './settings.js';
@@ -390,7 +391,7 @@ export async function ingestEmail(db, body, { storage, actor = 'automation', not
       maintenanceHits([body.subject,text].join(' '),await maintenanceWords(db)).length) {
     // A sender name or a keyword alone must never authorise works.
     const linked = (await db.query(`SELECT entity_id FROM properties WHERE id=$1 AND status<>'sold'
-      AND letting_agent_id=$2`,[propertyId,contact.id])).rows[0];
+      AND letting_agent_id=ANY($2)`,[propertyId,(await agencies(db)).members(contact.id)])).rows[0];
     if (linked) {
       const existing = await maintenanceJobs(db,{id,property_id:propertyId,mailbox,thread_ref:thread});
       const pending = thread && mailbox && (await db.query(`SELECT a.id FROM approvals a JOIN emails e ON e.id=a.record_id
@@ -560,7 +561,11 @@ export async function ingestN8nEmail(db, body, { storage, actor = 'n8n', notify 
        WHERE c.deleted_at IS NULL AND (c.kind = 'Letting agent' OR p.id IS NOT NULL
          OR EXISTS (SELECT 1 FROM tenancies t WHERE t.agent_contact_id = c.id AND t.status <> 'ended'))`,
   )).rows;
-  const agentProperties = new Set(agents.filter(a=>addressesIn(a.email).includes(from)).map(a=>a.property_id).filter(Boolean));
+  // The agent is the company, so anyone saved there speaks for the properties it manages (F-600).
+  const senders = agents.filter(a=>addressesIn(a.email).includes(from));
+  const agency = senders.length ? await agencies(db) : null;
+  const colleagues = new Set(senders.flatMap(a=>agency.members(a.id)));
+  const agentProperties = new Set(agents.filter(a=>colleagues.has(a.id)).map(a=>a.property_id).filter(Boolean));
   for (const a of agents) {
     const addrs = addressesIn(a.email);
     if (addrs.includes(from)) {

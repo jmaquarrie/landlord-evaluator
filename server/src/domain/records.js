@@ -9,10 +9,14 @@ import { RESOURCES } from './resources.js';
 import { validateCustom } from './customFields.js';
 import { audit } from './audit.js';
 import { checkOwnerChange, ownerForNew } from './recordOwners.js';
+import { agentContact } from './agencies.js';
 import { badRequest, notFound } from './errors.js';
 import { newId, today } from './ids.js';
 import { ENROL_RECORD_BY_PATH } from '../../../src/lib/recipeEnrolment.js';
 import { FULL_ACCESS, assertCan, forbidden, requireOwner, scopeCondition } from './access.js';
+
+/** Columns that hold a letting agent, which people choose by company. */
+const AGENT_COLUMN = { properties: 'letting_agent_id', tenancies: 'agent_contact_id' };
 
 const IDENT = /^[a-z_][a-z0-9_]*$/;
 
@@ -90,7 +94,7 @@ function hidePrivate(r, access, row) {
 
 const SUMMARY_COLUMNS = {
   contacts: ['id', 'name', 'kind', 'company', 'company_id', 'email', 'phone', 'trades', 'tags', 'core_team', 'do_not_call', 'preferred_channel', 'owner_user_id'],
-  companies: ['id', 'name', 'kind', 'email', 'phone', 'tags', 'owner_user_id'],
+  companies: ['id', 'name', 'kind', 'website', 'email', 'phone', 'tags', 'owner_user_id'],
   properties: ['id', 'entity_id', 'name', 'address', 'postcode', 'status', 'strategy', 'beds', 'letting_agent_id', 'photo_id', 'owner_user_id'],
   projects: ['id', 'entity_id', 'property_id', 'deal_id', 'name', 'stage', 'owner_user_id'],
   tenancies: ['id', 'property_id', 'tenants', 'status', 'start_on', 'fixed_term_end', 'ended_on', 'rent', 'rent_frequency', 'rent_due_day', 'agent_contact_id'],
@@ -196,6 +200,7 @@ export async function createRecord(db, path, body, { access = FULL_ACCESS, purch
   const id = body.id || newId();
   await assertCan(db, r, access, { ...row, id }, 'write');
   if (path === 'tasks') await checkTaskLinks(db, {...row,id});
+  if (row[AGENT_COLUMN[path]]) row[AGENT_COLUMN[path]] = await agentContact(db, row[AGENT_COLUMN[path]], access);
   const cols = ['id', ...Object.keys(row)];
   const vals = [id, ...Object.keys(row).map((c) => toParam(r, c, row[c]))];
   const { rows } = await db.query(
@@ -289,6 +294,7 @@ export async function updateRecord(db, path, id, body, { access = FULL_ACCESS, a
       throw badRequest('Choose a date fixed within the property ownership period, up to today.');
   }
   if (path === 'tasks') await checkTaskLinks(db, {...before,...patch}, before);
+  if (patch[AGENT_COLUMN[path]]) patch[AGENT_COLUMN[path]] = await agentContact(db, patch[AGENT_COLUMN[path]], access);
   const cols = Object.keys(patch);
   if (!cols.length) return hidePrivate(r, access, before);
   const sets = cols.map((c, i) => `${c} = $${i + 2}`);

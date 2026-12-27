@@ -1,6 +1,7 @@
 // Letting agent statements: save what a reader found, check it, and post it to the ledger.
 // Flow: upload (draft) -> review and fix lines -> post (ledger lines created) | reject.
 import { activeWording, applyWording, learnFromCorrection } from './learning.js';
+import { agencies } from './agencies.js';
 import { badRequest, HttpError, notFound } from './errors.js';
 import { newId, today } from './ids.js';
 import { audit } from './audit.js';
@@ -98,9 +99,9 @@ export async function checkStatement(db, statement, lines) {
   for (const l of live) if (l.property_id && l.category === 'Rent') rentByProperty[l.property_id] = round2((rentByProperty[l.property_id] || 0) + Number(l.amount));
   const tenancies = (await db.query("SELECT * FROM tenancies WHERE status <> 'ended'")).rows;
   const props = (await db.query('SELECT id, name, letting_agent_id FROM properties')).rows;
-  const agentPropertyIds = statement.agent_contact_id
-    ? props.filter((p) => p.letting_agent_id === statement.agent_contact_id || tenancies.some((t) => t.property_id === p.id && t.agent_contact_id === statement.agent_contact_id)).map((p) => p.id)
-    : [];
+  // Whoever at the agency it came from, the statement is the company's.
+  const agency = (await agencies(db)).members(statement.agent_contact_id);
+  const agentPropertyIds = props.filter((p) => agency.includes(p.letting_agent_id) || tenancies.some((t) => t.property_id === p.id && agency.includes(t.agent_contact_id))).map((p) => p.id);
   problems.push(...rentChecks({
     statement, rentByProperty, tenancies, agentPropertyIds,
     propertyNames: Object.fromEntries(props.map((p) => [p.id, p.name])),
@@ -109,8 +110,8 @@ export async function checkStatement(db, statement, lines) {
   const dup = (await db.query(
     `SELECT id FROM statements WHERE id <> $1 AND status <> 'rejected'
        AND period_start IS NOT DISTINCT FROM $2 AND period_end IS NOT DISTINCT FROM $3
-       AND agent_contact_id IS NOT DISTINCT FROM $4 AND period_start IS NOT NULL`,
-    [statement.id, statement.period_start, statement.period_end, statement.agent_contact_id],
+       AND (agent_contact_id = ANY($4) OR (agent_contact_id IS NULL AND cardinality($4::text[]) = 0)) AND period_start IS NOT NULL`,
+    [statement.id, statement.period_start, statement.period_end, agency],
   )).rows[0];
   if (dup) problems.push({ level: 'warning', code: 'duplicate', other_id: dup.id, message: 'Another statement from this agent covers the same period. Is this a duplicate?' });
   return problems;
@@ -152,11 +153,12 @@ export async function listStatements(db, { status } = {}) {
   const params = [];
   const where = status ? `WHERE s.status = $${params.push(status)}` : '';
   return (await db.query(
-    `SELECT s.id, s.agent_contact_id, c.name AS agent_name, s.period_start, s.period_end, s.received_on, s.filename,
+    `SELECT s.id, s.agent_contact_id, coalesce(co.name, nullif(c.company, ''), c.name) AS agent_name, s.period_start, s.period_end, s.received_on, s.filename,
             s.status, s.parser, s.stated_payout, s.problems, s.posted_at, s.created_at,
             (SELECT count(*)::int FROM statement_lines l WHERE l.statement_id = s.id) AS line_count,
             (SELECT coalesce(sum(amount), 0) FROM statement_lines l WHERE l.statement_id = s.id AND NOT l.skip) AS total
        FROM statements s LEFT JOIN contacts c ON c.id = s.agent_contact_id
+         LEFT JOIN companies co ON co.id = c.company_id AND co.deleted_at IS NULL
        ${where} ORDER BY coalesce(s.period_end, s.received_on) DESC, s.created_at DESC`,
     params,
   )).rows;

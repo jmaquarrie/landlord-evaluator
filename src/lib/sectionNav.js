@@ -24,7 +24,7 @@ export const SECTION_BARS = [
     title: 'Dashboards',
     tabs: [
       page('dashboards', 'Dashboards', '#/dashboards', ['dashboards']),
-      page('reports', 'Custom reports', '#/reports', ['reports'], { hideWithId: true }),
+      page('reports', 'Report Marketplace', '#/reports', ['reports'], { hideWithId: true }),
     ],
     extras: [],
   },
@@ -48,7 +48,7 @@ export const SECTION_BARS = [
     key: 'portfolio',
     title: 'Portfolio',
     tabs: [
-      page('portfolio', 'Properties', '#/portfolio', ['portfolio'], { when: (id) => !OWNER_IDS.includes(id) }),
+      page('portfolio', 'My Properties', '#/portfolio', ['portfolio'], { when: (id) => !OWNER_IDS.includes(id) }),
       { id: 'deals', label: 'Deals', pages: [
         { label: 'Pipeline', href: '#/deals', sections: ['deals'] },
         { label: 'Buy box & assumptions', href: '#/buy-box', sections: ['buy-box', 'assumptions'] },
@@ -60,6 +60,7 @@ export const SECTION_BARS = [
         { label: 'Rents', href: '#/rents', sections: ['rents'] },
       ] },
       page('rental-rules', 'Rental rules', '#/rental-rules', ['rental-rules']),
+      page('owners', 'Owners', '#/owners', ['owners', 'portfolio'], { when: (id) => !id || OWNER_IDS.includes(id) }),
     ],
     extras: [
       { label: 'Rules and thresholds', href: '#/settings/rules', ownerOnly: true, sections: ['portfolio', 'rental-rules'] },
@@ -94,7 +95,6 @@ export const SECTION_BARS = [
       page('contacts', 'Contacts', '#/contacts', ['contacts']),
       page('lists', 'Smart lists', '#/lists', ['lists']),
       page('companies', 'Companies', '#/companies', ['companies']),
-      page('owners', 'Owners', '#/owners', ['owners', 'portfolio'], { when: (id) => !id || OWNER_IDS.includes(id) }),
     ],
     extras: [{ label: 'Custom fields', href: '#/settings/fields', ownerOnly: true }],
   },
@@ -104,9 +104,9 @@ export const SECTION_BARS = [
     tabs: [
       { id: 'recipes', label: 'Recipes', pages: [
         { label: 'Recipes', href: '#/recipes', sections: ['recipes', 'engagement'], when: (id) => !RECIPE_LISTS.includes(id) },
-        { label: 'One-shots', href: '#/recipes/one-shots', sections: ['recipes', 'call'], when: (id) => !id || id === 'one-shots' },
         { label: 'All runs', href: '#/recipes/runs', sections: ['recipes'], when: (id) => id === 'runs' },
       ] },
+      page('one-shots', 'One-shots', '#/recipes/one-shots', ['recipes', 'call'], { when: (id) => id === 'one-shots' || !id }),
       page('marketplace', 'Recipe Marketplace', '#/recipes/marketplace', ['recipes'], {when:id=>id==='marketplace'}),
     ],
     extras: [

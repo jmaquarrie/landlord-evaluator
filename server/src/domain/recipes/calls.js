@@ -5,6 +5,7 @@ import { removedAmong } from '../removedImports.js';
 import { FULL_ACCESS } from '../access.js';
 import { chatJson } from '../ai.js';
 import { audit } from '../audit.js';
+import { agencies } from '../agencies.js';
 import { badRequest, notFound } from '../errors.js';
 import { newId } from '../ids.js';
 import { normalizePhone } from '../phone.js';
@@ -51,10 +52,10 @@ async function resolvePropertyForCall(db, { contactId, runId, explicitPropertyId
 
   // A shared agent's phone number alone cannot identify a property.
   const { rows } = await db.query(`
-    SELECT id FROM properties WHERE letting_agent_id = $1
-    UNION SELECT property_id FROM tenancies WHERE agent_contact_id = $1
+    SELECT id FROM properties WHERE letting_agent_id = ANY($2)
+    UNION SELECT property_id FROM tenancies WHERE agent_contact_id = ANY($2)
     UNION SELECT record_id FROM record_links WHERE contact_id = $1 AND record_type = 'property'
-    LIMIT 2`, [contactId]);
+    LIMIT 2`, [contactId, (await agencies(db)).members(contactId)]);
   return rows.length === 1 ? rows[0].id : null;
 }
 
@@ -62,12 +63,16 @@ async function resolvePropertyForCall(db, { contactId, runId, explicitPropertyId
 async function propertyResolver(db, { contactIds, runIds }) {
   const runs = runIds.length
     ? (await db.query('SELECT id, property_id FROM recipe_runs WHERE id = ANY($1) AND property_id IS NOT NULL', [runIds])).rows : [];
+  const agency = contactIds.length ? await agencies(db) : null;
+  // Each caller with everyone at their agency, themselves included.
+  const pairs = contactIds.flatMap((id) => agency.members(id).map((member) => ({ id, member })));
   const linked = contactIds.length ? (await db.query(`
+    WITH agent AS (SELECT * FROM unnest($2::text[], $3::text[]) AS a (contact_id, member))
     SELECT contact_id, min(property_id) AS property_id FROM (
-      SELECT letting_agent_id AS contact_id, id AS property_id FROM properties WHERE letting_agent_id = ANY($1)
-      UNION SELECT agent_contact_id, property_id FROM tenancies WHERE agent_contact_id = ANY($1)
+      SELECT a.contact_id, p.id AS property_id FROM properties p JOIN agent a ON a.member = p.letting_agent_id
+      UNION SELECT a.contact_id, t.property_id FROM tenancies t JOIN agent a ON a.member = t.agent_contact_id
       UNION SELECT contact_id, record_id FROM record_links WHERE contact_id = ANY($1) AND record_type = 'property'
-    ) links GROUP BY contact_id HAVING count(*) = 1`, [contactIds])).rows : [];
+    ) links GROUP BY contact_id HAVING count(*) = 1`, [contactIds, pairs.map((x) => x.id), pairs.map((x) => x.member)])).rows : [];
   const byRun = new Map(runs.map((r) => [r.id, r.property_id]));
   const byContact = new Map(linked.map((r) => [r.contact_id, r.property_id]));
   return (call, contact) => call.propertyId || byRun.get(call.runId) || byContact.get(contact?.id) || null;

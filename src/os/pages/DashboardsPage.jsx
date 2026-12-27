@@ -429,7 +429,7 @@ function CustomDashboardView({ dashboardId, onListChanged, onOpenCreate }) {
   const deleteDashboard = async () => {
     const ok = await confirmDialog({
       title: `Delete "${dashboard.name}"?`,
-      message: 'This removes the dashboard only. All saved custom reports will remain available in Custom Reports.',
+      message: 'This removes the dashboard only. All saved custom reports will remain available in Report Marketplace.',
       confirmLabel: 'Delete dashboard',
       tone: 'danger',
     });

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { domainOf, groupAgencies } from './agencies.js';
+import { agencyChoices, domainOf, groupAgencies, officeOf } from './agencies.js';
 
 it('reads the domain of an address or website, but not a personal mailbox', () => {
   expect(['jo@www.lets.example', 'https://www.lets.example/team', 'jo@gmail.com', '', null].map(domainOf)).toEqual(['lets.example', 'lets.example', '', '', '']);
@@ -21,4 +21,16 @@ it('joins everyone at one agency, however they were saved (F-430)', () => {
     ['Example Lets', ['b', 'c', 'd', 'a']], ['new.example', ['g']], ['On Their Own', ['f']], ['Other Lets', ['e']],
   ]);
   expect(groups[0].lead.id).toBe('b');
+});
+
+it('offers one letting agent for each company, keeping the contact already chosen (F-600)', () => {
+  const companies = [{ id: 'co', name: 'Example Lets', website: 'lets.example' }, { id: 'new', name: 'Another Lettings', kind: 'Letting agent' }, { id: 'trade', name: 'Sample Plumbing', kind: 'Contractor' }];
+  const contacts = [
+    { id: 'a', kind: 'Letting agent', name: 'Alex', company_id: 'co', email: 'a@lets.example', created_at: '2026-01-01' },
+    { id: 'b', kind: 'Letting agent', name: 'Billie', email: 'b@lets.example', created_at: '2026-02-01' },
+    { id: 'c', kind: 'Contractor', name: 'Casey', company_id: 'trade' },
+  ];
+  expect(agencyChoices(contacts, companies)).toEqual([{ id: 'company:new', name: 'Another Lettings' }, { id: 'a', name: 'Example Lets' }]);
+  expect(agencyChoices(contacts, companies, ['b', null]).map((x) => x.id)).toEqual(['company:new', 'b']);
+  expect([officeOf('company:new'), officeOf('b'), officeOf(null)]).toEqual(['new', null, null]);
 });

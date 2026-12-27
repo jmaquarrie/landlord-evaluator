@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Button, Card, Notice, Tag, cx, Heading, DataTable, IconButton, Input, Picker, Answer, Stat } from '../../components/ui.jsx';
 import { navigate } from '../../router.js';
 import { api, openFile, useLoad } from '../api.js';
+import { useAgencyChoices } from '../agencyChoices.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 import { useSession } from '../session.jsx';
 import { EntityDot, ErrorNotice, Loading, PageHeader, RequireServer, Table, TableHeader, ActionsMenu } from '../components.jsx';
@@ -20,7 +21,7 @@ export function StatementsList() {
   const session = useSession();
   const list = useLoad(() => api.get('/api/statements'), 'statements');
   const cfg = useLoad(() => api.get('/api/statements/config'), 'statements-config');
-  const agents = useLoad(() => api.get('/api/contacts', { kind: 'Letting agent', sort: 'name' }), 'agents');
+  const agents = useAgencyChoices();
   const input = useRef(null);
   const [agent, setAgent] = useState('');
   const [parser, setParser] = useState('rules');

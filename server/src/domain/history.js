@@ -100,6 +100,7 @@ const AI_JOB_LABELS = {
   alert_email: 'Listing alert email',
   'engagement-template': 'Engagement template',
   'weekly-summary': 'Weekly summary',
+  'month-so-far': 'Month so far, on Today',
   'n8n-webhook': 'n8n AI webhook',
 };
 

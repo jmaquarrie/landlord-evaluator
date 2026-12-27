@@ -1,12 +1,13 @@
 import AgentWatch from '../components/AgentWatch.jsx';
 import OnToday from '../components/OnToday.jsx';
+import ReportPart, { OnePart, PartLayout, ReportFrame, WholeOnly, WholeReport, useOnlyPart } from '../components/ReportPart.jsx';
 import { useReportFilter } from '../components/ReportEdit.jsx';
-import { REPORTS } from '../../lib/todayCards.js';
+import { REPORTS, wholeReport } from '../../lib/todayCards.js';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { Button, Card, CornerBar, CornerControls, Notice, Sections, Segmented, Stat, Tag, cx, Heading, DataTable, Chip, FigureRow, Answer, Modal, TextButton, Toggle } from '../../components/ui.jsx';
+import { Button, Card, CornerControls, Notice, Sections, Segmented, Stat, Tag, cx, Heading, DataTable, Chip, FigureRow, Answer, Modal, TextButton, Toggle } from '../../components/ui.jsx';
 import { FINANCE_TABS, findSection } from '../../lib/pageSections.js';
-import { groupAgencies } from '../../lib/agencies.js';
+import { groupAgencies, isLettingCompany } from '../../lib/agencies.js';
 import { hashQuery } from '../../router.js';
 import { api, useLoad } from '../api.js';
 import { entityFilter, useSession } from '../session.jsx';
@@ -79,13 +80,13 @@ function Finance({ address }) {
     bank: () => <BankReconciliation />,
     performance: () => (
       <>
-        <OnToday id="finance:performance"><Performance filter={filter} /></OnToday>
+        <WholeReport id="finance:performance"><Performance filter={filter} /></WholeReport>
         <Heading as="h2" className="mt-5">For your accountant</Heading>
       </>
     ),
-    pnl: () => <div className="space-y-3 sm:space-y-4">{picker}<OnToday id="finance:pnl"><ProfitAndLoss period={period} filter={filter} /></OnToday></div>,
-    'balance-sheet': () => <div className="space-y-3 sm:space-y-4">{picker}<OnToday id="finance:balance-sheet"><BalanceSheet period={period} filter={filter} /></OnToday></div>,
-    cashflow: () => <OnToday id="finance:cashflow"><Cashflow filter={filter} /></OnToday>,
+    pnl: () => <div className="space-y-3 sm:space-y-4">{picker}<WholeReport id="finance:pnl"><ProfitAndLoss period={period} filter={filter} /></WholeReport></div>,
+    'balance-sheet': () => <div className="space-y-3 sm:space-y-4">{picker}<WholeReport id="finance:balance-sheet"><BalanceSheet period={period} filter={filter} /></WholeReport></div>,
+    cashflow: () => <WholeReport id="finance:cashflow"><Cashflow filter={filter} /></WholeReport>,
     loans: () => <LoansAndGuarantees filter={filter} properties={props.data || []} propName={propName} />,
     insurance: () => (
         <div className="space-y-3">
@@ -177,11 +178,10 @@ export function FinanceReport({ id }) {
   const { filter } = own;
   const picked = useFinancePeriod();
   const period = own.period || picked.period;
-  if (id === 'finance:performance') return <Performance filter={filter} brief />;
   if (id === 'finance:vacancies') return <VacancyReport {...{ filter, period }} />;
-  if (id === 'finance:balance-sheet') return <BalanceSheet {...{ filter, period }} />;
   if (id === 'finance:cashflow') return <Cashflow filter={filter} />;
-  if (id === 'finance:pnl') return <ProfitAndLoss {...{ filter, period }} />;
+  const Report = { 'finance:performance': Performance, 'finance:balance-sheet': BalanceSheet, 'finance:cashflow': Cashflow, 'finance:pnl': ProfitAndLoss }[wholeReport(id)];
+  if (Report) return <OnePart id={id}><Report {...{ filter, period }} /></OnePart>;
   return <BooksReport {...{ id, filter, period }} />;
 }
 
@@ -370,7 +370,8 @@ function BalanceSheet({ filter, period }) {
   const [picked, setPicked] = useState(null); // the period open over the page
   const close = useCallback(() => setPicked(null), []);
   const fullYear = period.key.length===4;
-  const granularity = fullYear ? split : 'full';
+  const only = useOnlyPart(); // on Today, the chart by quarter or by month keeps its own split
+  const granularity = fullYear ? (only?.startsWith('by-') ? only.slice(3) : split) : 'full';
   const query = { ...filter, from:period.from, to:period.to, granularity };
   const bs = useLoad(() => api.get('/api/reports/balance-sheet', query), JSON.stringify(query));
 
@@ -397,7 +398,7 @@ function BalanceSheet({ filter, period }) {
   const cellVal = (p, getter) => (p.isFuture || !p.assets ? <span className="text-muted">—</span> : gbp0(getter(p)));
 
   return (
-    <CornerBar actions={<ReportMenu title="Balance sheet" about={`${period.label}, as at ${dayMonth(r.asAt)}`} />} bar={fullYear && <Segmented
+    <ReportFrame actions={<ReportMenu title="Balance sheet" about={`${period.label}, as at ${dayMonth(r.asAt)}`} />} bar={fullYear && <Segmented
         label="Display period split"
         value={granularity}
         onChange={setSplit}
@@ -407,22 +408,22 @@ function BalanceSheet({ filter, period }) {
           { value: 'month', label: 'Split by month' },
         ]}
       />}>
-      <FigureRow label="Balance sheet in figures">
+      <ReportPart id="figures"><FigureRow label="Balance sheet in figures">
         <Stat dark label="Net worth" value={gbp0(netEquity)} hint={`As at ${dayMonth(r.asAt)}`} />
         <Stat label="Total assets" value={gbp0(totalAssets)} hint={`Property ${gbp0(propVal)} · Cash ${gbp0(latest?.assets?.cash ?? 0)}`} />
         <Stat label="Total liabilities" value={gbp0(totalLiabilities)} hint="Mortgages and loans" />
         <Stat label="Portfolio LTV" value={ltv != null ? `${ltv}%` : '—'} hint={ltv != null && ltv > 75 ? 'High gearing (>75%)' : 'Liabilities ÷ property value'} />
-      </FigureRow>
+      </FigureRow></ReportPart>
 
-      {r.missingCash.length > 0 && (
+      <WholeOnly>{r.missingCash.length > 0 && (
         <Notice tone="warning">Cash balances are unknown for {r.missingCash.join(', ')} — treated as £0 until bank balances or opening cash are set.</Notice>
       )}
       {r.unvalued.length > 0 && (
         <Notice tone="warning">No valuation or purchase price recorded for {r.unvalued.join(', ')}.</Notice>
-      )}
+      )}</WholeOnly>
 
       {granularity !== 'full' && chartData.length > 1 && (
-        <Card title="Balance sheet trajectory" subtitle={`${period.label} · ${granularity === 'quarter' ? 'by quarter' : 'by month'}`}>
+        <ReportPart id={`by-${granularity}`}><Card title="Balance sheet trajectory" subtitle={`${period.label} · ${granularity === 'quarter' ? 'by quarter' : 'by month'}`}>
           <div className="h-52 sm:h-64" role="img" aria-label="Assets, liabilities and net equity over the fiscal year">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={chartData} barGap={2} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
@@ -437,10 +438,10 @@ function BalanceSheet({ filter, period }) {
               </BarChart>
             </ResponsiveContainer>
           </div>
-        </Card>
+        </Card></ReportPart>
       )}
 
-      <Card padded={false}>
+      <ReportPart id="statement"><Card padded={false}>
         <TableHeader
           title={`Balance sheet · ${period.label}`}
           subtitle={granularity === 'full' ? `Position as at ${dayMonth(r.asAt)}` : 'Period-end snapshots (future periods shown as —)'}
@@ -509,10 +510,10 @@ function BalanceSheet({ filter, period }) {
             </tbody>
           </DataTable>
         </div>
-      </Card>
+      </Card></ReportPart>
 
       {r.entities.length > 0 && (
-        <Card padded={false}>
+        <ReportPart id="entities"><Card padded={false}>
           <TableHeader title="By entity" subtitle={`Snapshot as at ${dayMonth(r.asAt)}`} />
           <Table
             rows={r.entities}
@@ -526,11 +527,11 @@ function BalanceSheet({ filter, period }) {
               { key: 'eq', label: 'Net worth', align: 'right', render: (e) => <strong>{gbp0(e.periods.filter((p) => !p.isFuture && p.equity).at(-1)?.equity.net)}</strong> },
             ]}
           />
-        </Card>
+        </Card></ReportPart>
       )}
 
-      <div className="grid gap-3 sm:gap-4">
-        <Card padded={false}>
+      <PartLayout className="grid gap-3 sm:gap-4">
+        <ReportPart id="properties"><Card padded={false}>
           <TableHeader title="Property assets" subtitle={`Owned as at ${dayMonth(r.asAt)}`} />
           <Table
             rows={r.entities.flatMap((e) => e.properties.map((p) => ({ ...p, entity: e })))}
@@ -546,8 +547,8 @@ function BalanceSheet({ filter, period }) {
               { key: 'equity', label: 'Equity', align: 'right', render: (p) => <strong>{gbp0(p.equity)}</strong> },
             ]}
           />
-        </Card>
-        <Card padded={false}>
+        </Card></ReportPart>
+        <ReportPart id="loans"><Card padded={false}>
           <TableHeader title="Loans & liabilities" subtitle={`Active balances as at ${dayMonth(r.asAt)}`} />
           <Table
             rows={r.entities.flatMap((e) => e.loans.map((l) => ({ ...l, entity: e })))}
@@ -560,21 +561,21 @@ function BalanceSheet({ filter, period }) {
               { key: 'balance', label: 'Balance', align: 'right', render: (l) => <strong>{gbp0(l.balance)}</strong> },
             ]}
           />
-        </Card>
-      </div>
+        </Card></ReportPart>
+      </PartLayout>
       {r.persons.length > 0 && (
-        <Card padded={false}>
+        <ReportPart id="people"><Card padded={false}>
           <TableHeader title="By person" info="Company money before the tax on taking it out" />
           <Table rows={r.persons} rowKey={(p) => p.person_id}
             columns={[
               { key: 'name', label: 'Person', render: (p) => <div><div className="font-medium">{p.name}</div><div className="text-xs text-muted">{p.parts.map((x) => `${x.name} ${Math.round(x.share * 1000) / 10}%`).join(' · ')}</div></div> },
               { key: 'equity', label: 'Net worth', align: 'right', render: (p) => <strong>{gbp0(p.equity)}</strong> },
             ]} />
-        </Card>
+        </Card></ReportPart>
       )}
       {picked && <PeriodBehind r={r} period={picked} onClose={close} />}
-      <p className="text-xs text-muted">Past cash works back from today's balance. Loans show today's recorded balance.</p>
-    </CornerBar>
+      <WholeOnly><p className="text-xs text-muted">Past cash works back from today's balance. Loans show today's recorded balance.</p></WholeOnly>
+    </ReportFrame>
   );
 }
 
@@ -819,7 +820,7 @@ function LettingAgentsByCompany({ properties }) {
     });
     // Letting companies with nobody saved at them yet.
     const shown = new Set(agencies.map((g) => g.company?.id));
-    const empty = companies.filter((co) => !shown.has(co.id) && (/letting/i.test(co.kind || '') || (co.tags || []).some((t) => /letting/i.test(t))))
+    const empty = companies.filter((co) => !shown.has(co.id) && isLettingCompany(co))
       .map((co) => ({ key: co.id, name: co.name, company: co, domain: '', members: [], managed: [], score: null }));
     return [...agencies, ...empty].sort((a, b) => b.managed.length - a.managed.length || a.name.localeCompare(b.name));
   }, [companiesRes.data, contactsRes.data, scorecardRes.data, properties]);

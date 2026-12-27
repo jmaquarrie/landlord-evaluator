@@ -104,7 +104,8 @@ describe('managers', () => {
         if (area === 'email' && url.startsWith('/api/email/changes')) continue; // it waits 25 seconds for new mail
         const r = await call('GET', url);
         if (r.status >= 500) wrong.push(`${area}: ${r.status} ${url}`);
-        const raw = ['email', 'calls', 'recipes'].includes(area) ? r.raw.replaceAll('zzcontacts@example.test', '') : r.raw;
+        const sent = r.body?.publicKey ? r.raw.replace(r.body.publicKey, '') : r.raw; // random letters for phone alerts, which can hold "zz" by chance
+        const raw = ['email', 'calls', 'recipes'].includes(area) ? sent.replaceAll('zzcontacts@example.test', '') : sent;
         for (const mark of new Set(raw.match(/ZZ[a-z]+/gi) || [])) {
           const from = mark.slice(2).toLowerCase();
           seen.add(from);
@@ -116,6 +117,13 @@ describe('managers', () => {
     }
     expect(wrong).toEqual([]);
   }, 300000);
+
+  it('doesn’t get the summary of the month, which reads across every area (F-603)', async () => {
+    await give(['finance']);
+    expect((await call('GET', '/api/review/month-so-far')).status).toBe(403);
+    expect((await call('POST', '/api/review/month-so-far', {})).status).toBe(403);
+    expect((await call('GET', '/api/review/month-so-far', undefined, owner)).status).toBe(200);
+  });
 
   it('can’t change anything outside its areas, or any setting with every area on', async () => {
     const tables = ['entities', 'properties', 'projects', 'tasks', 'tenancies', 'loans', 'insurance_policies', 'compliance_items', 'ledger_lines', 'valuations', 'deals', 'viewings', 'people', 'contacts', 'users', 'settings', 'recipes', 'approvals', 'attachments', 'mcp_keys', 'record_links', 'emails', 'call_records', 'automation_rules', 'field_definitions', 'pipelines', 'templates', 'lists'];

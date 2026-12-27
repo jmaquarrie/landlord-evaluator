@@ -8,7 +8,7 @@ describe('section bar (F-259)', () => {
   it('shows the section title with every page in it and marks the current one', () => {
     const bar = sectionBarFor('deal-inbox');
     expect(bar.title).toBe('Portfolio');
-    expect(bar.tabs.map((t) => t.label)).toEqual(['Properties', 'Deals', 'Opportunities', 'Research', 'Rental rules']);
+    expect(bar.tabs.map((t) => t.label)).toEqual(['My Properties', 'Deals', 'Opportunities', 'Research', 'Rental rules', 'Owners']);
     expect(bar.page).toBe('Opportunities');
     expect(bar.tabs.find((t) => t.active).label).toBe('Opportunities');
     const deals = sectionBarFor('deals').tabs.find((t) => t.active);
@@ -19,6 +19,7 @@ describe('section bar (F-259)', () => {
   it('keeps every recipe page under Automations', () => {
     expect(sectionBarFor('recipes').title).toBe('Automations');
     expect(sectionBarFor('recipes', 'runs').tabs.find((t) => t.active).label).toBe('Recipes');
+    expect(sectionBarFor('recipes', 'one-shots').tabs.find((t) => t.active).label).toBe('One-shots'); // F-601
     expect([['recipes'], ['recipes', 'some-id'], ['recipes', 'runs'], ['call'], ['engagement']].map((r) => sectionBarFor(...r).page)).toEqual(['Recipes', 'Recipes', 'All runs', 'One-shots', 'Recipes']);
     for (const s of ['workflows', 'workshop']) expect(sectionBarFor(s)).toBeNull(); // both are in Settings
   });
@@ -27,7 +28,7 @@ describe('section bar (F-259)', () => {
     const bar = sectionBarFor('recipes', 'tables');
     expect([bar.title, bar.tabs.map((t) => t.label)]).toEqual(['Data', ['Tables', 'Data automation']]);
     expect(sectionBarFor('recipes', 'data').page).toBe('Data automation');
-    expect(sectionBarFor('recipes').tabs.map((t) => t.label)).toEqual(['Recipes', 'Recipe Marketplace']);
+    expect(sectionBarFor('recipes').tabs.map((t) => t.label)).toEqual(['Recipes', 'One-shots', 'Recipe Marketplace']);
   });
 
   it('never has more than six tabs', () => {
@@ -41,20 +42,20 @@ describe('section bar (F-259)', () => {
     expect(tab('finance', 'insurance')).toBe('Insurance');
     expect(tab('finance', 'balance-sheet')).toBe('Reports');
     expect(tab('dashboards')).toBe('Dashboards');
-    expect(sectionBarFor('reports')).toMatchObject({ page: 'Custom reports' });
+    expect(sectionBarFor('reports')).toMatchObject({ page: 'Report Marketplace' });
     expect(sectionBarFor('growth')).toMatchObject({ page: 'Capital and growth' });
   });
 
-  it('keeps old links to owners and people working, under Contacts', () => {
+  it('keeps old links to owners and people working, under Portfolio (F-607)', () => {
     for (const [s, id] of [['owners'], ['owners', 'people'], ['portfolio', 'entities'], ['portfolio', 'people']]) {
-      expect(sectionBarFor(s, id)).toMatchObject({ title: 'Contacts', page: 'Owners' });
+      expect(sectionBarFor(s, id)).toMatchObject({ title: 'Portfolio', page: 'Owners' });
     }
     expect(sectionBarFor('portfolio', 'properties').title).toBe('Portfolio');
   });
 
   it('gives every menu page a bar named after its destination, with one settings link at most', () => {
     const sections = { projects: 'tasks' };
-    const inside = { tables: ['recipes', 'tables'], 'data-automation': ['recipes', 'data'] };
+    const inside = { 'one-shots': ['recipes', 'one-shots'], tables: ['recipes', 'tables'], 'data-automation': ['recipes', 'data'] };
     const barFor = (id) => { const [s, sub] = inside[id] || (id.startsWith('finance-') ? ['finance', FINANCE_TABS.find((t) => t.nav === id).id] : [sections[id] || id]); return sectionBarFor(s, sub); };
     for (const d of DESTINATIONS.filter((x) => x.label)) {
       for (const id of d.ids) {

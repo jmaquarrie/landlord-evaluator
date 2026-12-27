@@ -227,8 +227,8 @@ export function isFriday6pmOrLater(now = new Date()) {
   return weekday === 'Fri' ? hour >= 18 : weekday === 'Sat' || weekday === 'Sun';
 }
 
-async function resolveSummaryAi(db, env = process.env) {
-  for (const fn of ['weekly','finance','chat']) {
+export async function resolveSummaryAi(db, env = process.env, first = 'weekly') {
+  for (const fn of [first,'finance','chat']) {
     const agentId = await defaultAgentFor(db, fn).catch(() => null);
     if (agentId) {
       try {
@@ -253,7 +253,7 @@ export function normalizeScope(scopeType, scopeId) {
   return { scopeType: type, scopeId: id };
 }
 
-async function monthlyPerformanceMetrics(db, { on = today(), scopeType = 'all', scopeId = '' } = {}) {
+export async function monthlyPerformanceMetrics(db, { on = today(), scopeType = 'all', scopeId = '' } = {}) {
   const scope = normalizeScope(scopeType, scopeId);
   const month = on.slice(0, 7);
   const monthStart = `${month}-01`;

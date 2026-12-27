@@ -2,11 +2,12 @@
 // Every figure and every judgement comes from the server (server/src/domain/performance.js).
 import { Fragment, useCallback, useState } from 'react';
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { Answer, Button, Card, Caret, CornerBar, DataTable, LinePicture, Notice, Stat, Tag, TextButton, cx } from '../../components/ui.jsx';
+import { Answer, Button, Card, Caret, DataTable, LinePicture, Notice, Stat, Tag, TextButton, cx } from '../../components/ui.jsx';
 import { CHART, TOOLTIP } from '../../lib/chartColours.js';
 import { api, useLoad } from '../api.js';
 import { EntityDot, ErrorNotice, Loading, Table } from '../components.jsx';
 import { Behind } from '../components/Behind.jsx';
+import ReportPart, { PartLayout, ReportFrame, WholeOnly } from '../components/ReportPart.jsx';
 import ReportMenu from '../components/ReportMenu.jsx';
 import { fullDate } from '../format.js';
 import { useSession } from '../session.jsx';
@@ -244,34 +245,33 @@ export function PropertyPerformance({ p }) {
   );
 }
 
-/** `brief` is just the answer, for Today. */
-export default function Performance({ filter, brief }) {
+export default function Performance({ filter }) {
   const state = useLoad(() => api.get('/api/reports/performance', filter), `performance-${JSON.stringify(filter)}`);
   if (state.error) return <ErrorNotice error={state.error} onRetry={state.reload} />;
   if (!state.data) return <Loading />;
   const r = state.data;
-  if (brief || !r.properties.length) return <Overall r={r} />;
+  if (!r.properties.length) return <ReportPart id="overall"><Overall r={r} /></ReportPart>;
   return (
-    <CornerBar actions={<ReportMenu title="Performance" about={`Next 12 months from ${fullDate(r.on)}, before tax`} />}>
-      <Overall r={r} />
-      {r.leftOut.length > 0 && <Notice tone="warning">{list(r.leftOut)} {r.leftOut.length > 1 ? 'have' : 'has'} no value, so {r.leftOut.length > 1 ? 'they are' : 'it is'} not in these figures.</Notice>}
-      <PropertyReturns r={r} />
-      <div className="grid items-start gap-3 sm:gap-4 lg:grid-cols-2">
-        <Growing r={r} />
-        <Card title="Is it safe?" info="The limits are in Settings › Rules › Performance.">
+    <ReportFrame actions={<ReportMenu title="Performance" about={`Next 12 months from ${fullDate(r.on)}, before tax`} />}>
+      <ReportPart id="overall"><Overall r={r} /></ReportPart>
+      <WholeOnly>{r.leftOut.length > 0 && <Notice tone="warning">{list(r.leftOut)} {r.leftOut.length > 1 ? 'have' : 'has'} no value, so {r.leftOut.length > 1 ? 'they are' : 'it is'} not in these figures.</Notice>}</WholeOnly>
+      <ReportPart id="properties"><PropertyReturns r={r} /></ReportPart>
+      <PartLayout className="grid items-start gap-3 sm:gap-4 lg:grid-cols-2">
+        <ReportPart id="growing"><Growing r={r} /></ReportPart>
+        <ReportPart id="safe"><Card title="Is it safe?" info="The limits are in Settings › Rules › Performance.">
           {r.checks.map((c) => <Fact key={c.id} title={c.label} detail={c.detail} value={c.value} tone={c.tone} href={c.href} />)}
-        </Card>
-      </div>
+        </Card></ReportPart>
+      </PartLayout>
       {r.moves.length > 0 && (
-        <Card title="What would move it most?">
+        <ReportPart id="moves"><Card title="What would move it most?">
           {r.moves.map((m) => <Fact key={m.id} title={m.title} detail={m.detail} href={m.href} value={<span className="text-emerald-700">{m.upTo ? `Up to ${gbp(m.gain)}` : plus(m.gain)} a year</span>} />)}
-        </Card>
+        </Card></ReportPart>
       )}
-      {r.missing.length > 0 && (
+      <WholeOnly>{r.missing.length > 0 && (
         <Card fold title="What is missing" subtitle={[...new Set(r.missing.map((m) => m.short))].join(', ')}>
           {r.missing.map((m) => <Fact key={m.property + m.text} title={m.property} detail={m.text} href={m.href} />)}
         </Card>
-      )}
-    </CornerBar>
+      )}</WholeOnly>
+    </ReportFrame>
   );
 }

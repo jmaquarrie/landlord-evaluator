@@ -4,18 +4,18 @@
 export const DESTINATIONS = [
   { label: null, ids: ['today', 'dashboards'] },
   { label: 'Inbox', ids: ['email', 'calls', 'viewings', 'scan'] },
-  { label: 'Portfolio', ids: ['portfolio', 'deals', 'deal-inbox', 'areas', 'rental-rules'] },
+  { label: 'Portfolio', ids: ['portfolio', 'deals', 'deal-inbox', 'areas', 'rental-rules', 'owners'] },
   { label: 'Work', ids: ['projects', 'tenant-projects', 'maintenance'] },
   { label: 'Finance', ids: ['finance', 'finance-transactions', 'finance-reports', 'finance-borrowing', 'finance-insurance', 'finance-suppliers'] },
-  { label: 'Contacts', ids: ['contacts', 'lists', 'companies', 'owners'], secondary: true },
-  { label: 'Automations', ids: ['recipes'], secondary: true },
+  { label: 'Contacts', ids: ['contacts', 'lists', 'companies'], secondary: true },
+  { label: 'Automations', ids: ['recipes', 'one-shots'], secondary: true },
   { label: 'Data', ids: ['tables', 'data-automation'], secondary: true },
 ];
 
 /** Pages reached from inside another one count as that page. */
 const PART_OF = {
   rents: 'areas', reports: 'dashboards', growth: 'finance-borrowing',
-  call: 'recipes', engagement: 'recipes',
+  call: 'one-shots', engagement: 'recipes',
 };
 
 /** The page in the menu that this one belongs to. */

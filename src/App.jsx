@@ -106,7 +106,7 @@ const NAV = [
   { id: 'growth', label: 'Capital and growth', href: '#/growth', icon: icon(<path d="M2 18l7-7 4 4 9-10M14 5h8v8" />) },
   { id: 'today', label: 'Today', href: '#/', icon: icon(<path d="M3 12h4l3-8 4 16 3-8h4" />) },
   { id: 'dashboards', label: 'Dashboards', href: '#/dashboards', icon: icon(<><rect x="3" y="3" width="7" height="9" rx="1.5" /><rect x="14" y="3" width="7" height="5" rx="1.5" /><rect x="14" y="12" width="7" height="9" rx="1.5" /><rect x="3" y="16" width="7" height="5" rx="1.5" /></>) },
-  { id: 'reports', label: 'Custom reports', href: '#/reports', icon: icon(<><path d="M3 3v18h18" /><rect x="7" y="12" width="3" height="6" rx="0.5" /><rect x="12" y="8" width="3" height="10" rx="0.5" /><rect x="17" y="5" width="3" height="13" rx="0.5" /></>) },
+  { id: 'reports', label: 'Report Marketplace', href: '#/reports', icon: icon(<><path d="M3 3v18h18" /><rect x="7" y="12" width="3" height="6" rx="0.5" /><rect x="12" y="8" width="3" height="10" rx="0.5" /><rect x="17" y="5" width="3" height="13" rx="0.5" /></>) },
   { id: 'calls', label: 'Calls', href: '#/calls', icon: icon(<path d="M22 16.9v3a2 2 0 0 1-2.2 2A19.8 19.8 0 0 1 3 5.2 2 2 0 0 1 5 3h3a2 2 0 0 1 2 1.7c.1 1 .4 2 .7 2.9a2 2 0 0 1-.4 2.1L9 11a16 16 0 0 0 4 4l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.9.6 2.9.7a2 2 0 0 1 1.7 2.9Z" />) },
   { id: 'history', label: 'History', href: '#/history', icon: icon(<><path d="M3 12a9 9 0 1 0 3-6.7L3 8" /><path d="M3 3v5h5" /><path d="M12 7v5l3 2" /></>) },
   { id: 'deal-inbox', label: 'Opportunities', href: '#/deal-inbox', icon: icon(<><path d="M3 12h4l2 3h6l2-3h4" /><path d="M5.4 5h13.2a2 2 0 0 1 2 1.7L22 12v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-6l1.4-5.3A2 2 0 0 1 5.4 5Z" /></>) },
@@ -118,7 +118,7 @@ const NAV = [
   { id: 'projects', label: 'Projects and tasks', href: '#/tasks', icon: icon(<><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M9 4v16M15 4v16" /></>) },
   { id: 'tenant-projects', label: 'Tenant projects', href: '#/tenant-projects', icon: icon(<><circle cx="8" cy="8" r="3" /><path d="M2.5 19a5.5 5.5 0 0 1 11 0" /><path d="M15 12h7m-3-3 3 3-3 3" /></>) },
   { id: 'maintenance', label: 'Maintenance projects', href: '#/maintenance', icon: icon(<path d="M14.7 6.3a4 4 0 0 0-5.4 5.2L3.5 17.3a2.1 2.1 0 0 0 3 3l5.8-5.8a4 4 0 0 0 5.2-5.4l-2.7 2.7-2.5-.6-.6-2.5Z" />) },
-  { id: 'portfolio', label: 'Portfolio', href: '#/portfolio', icon: icon(<><path d="m3 11 9-7 9 7" /><path d="M5 10v10h14V10" /></>) },
+  { id: 'portfolio', label: 'My Properties', href: '#/portfolio', icon: icon(<><path d="m3 11 9-7 9 7" /><path d="M5 10v10h14V10" /></>) },
   { id: 'contacts', label: 'Contacts', href: '#/contacts', icon: icon(<><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20a6.5 6.5 0 0 1 13 0" /><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6 6 0 0 1 3.5 6" /></>) },
   { id: 'lists', label: 'Smart lists', href: '#/lists', icon: icon(<><path d="M4 6h10M4 11h7M4 16h5" /><path d="M20 8h-6l2.4 4.2V18l1.2-1v-4.8L20 8Z" /></>) },
   { id: 'companies', label: 'Companies', href: '#/companies', icon: icon(<><rect x="4" y="3" width="16" height="18" rx="2" /><path d="M9 7h2M13 7h2M9 11h2M13 11h2M9 15h2M13 15h2M10 21v-3h4v3" /></>) },
@@ -134,24 +134,26 @@ const NAV = [
   { id: 'finance-suppliers', label: 'Agents and invoices', href: '#/finance/suppliers', icon: icon(<><path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3Z" /><path d="M9 8h6M9 12h6" /></>) },
   { id: 'owners', label: 'Owners', href: '#/owners', icon: icon(<><circle cx="8" cy="15" r="4" /><path d="m11 12 8-8M16 7l3 3" /></>) },
   { id: 'recipes', label: 'Recipes', href: '#/recipes', icon: icon(<><circle cx="6" cy="6" r="2.5" /><circle cx="18" cy="6" r="2.5" /><circle cx="12" cy="18" r="2.5" /><path d="M8.5 6h7M7.5 8l3.5 7.5M16.5 8l-3.5 7.5" /></>) },
+  { id: 'one-shots', label: 'One-shots', href: '#/recipes/one-shots', icon: icon(<><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z" /><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z" /></>) },
   { id: 'tables', label: 'Tables', href: '#/recipes/tables', icon: icon(<><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M3 9.5h18M3 14.5h18M9 9.5V20" /></>) },
   { id: 'data-automation', label: 'Data automation', href: '#/recipes/data', icon: icon(<><ellipse cx="12" cy="5.5" rx="7.5" ry="2.5" /><path d="M4.5 5.5v13c0 1.4 3.4 2.5 7.5 2.5s7.5-1.1 7.5-2.5v-13M4.5 12c0 1.4 3.4 2.5 7.5 2.5s7.5-1.1 7.5-2.5" /></>) },
   { id: 'settings', label: 'Settings', href: '#/settings', icon: icon(<><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0" /><circle cx="16" cy="6" r="2" /><circle cx="10" cy="12" r="2" /><circle cx="18" cy="18" r="2" /></>) },
 ];
 
 const SECTION_NAV = {
-  'buy-box': 'deals', workflows: 'settings', recipes: 'recipes', call: 'call', calls: 'calls', deal: 'deals', deals: 'deals', 'deal-inbox': 'deal-inbox', viewings: 'viewings', owners: 'owners', calendar: 'viewings', areas: 'areas', rents: 'rents', 'rental-rules': 'rental-rules', outreach: 'deals', assumptions: 'deals',
+  'buy-box': 'deals', workflows: 'settings', recipes: 'recipes', call: 'one-shots', calls: 'calls', deal: 'deals', deals: 'deals', 'deal-inbox': 'deal-inbox', viewings: 'viewings', owners: 'owners', calendar: 'viewings', areas: 'areas', rents: 'rents', 'rental-rules': 'rental-rules', outreach: 'deals', assumptions: 'deals',
   project: 'projects', projects: 'projects', tasks: 'projects', maintenance: 'maintenance', 'tenant-projects': 'tenant-projects',
   portfolio: 'portfolio', property: 'portfolio', entity: 'owners',
   lists: 'lists', contacts: 'contacts', contact: 'contacts', companies: 'companies', company: 'companies', engagement:'engagement',
   growth:'growth', 'lender-pack': 'finance-borrowing', finance: 'finance', statement: 'finance-suppliers', dashboards: 'dashboards', reports: 'reports', history: 'history', settings: 'settings', ask: 'ask', chat: 'chat', workshop: 'settings', email: 'email', scan: 'scan',
 };
 
-const DATA_PAGES = { tables: 'tables', data: 'data-automation' };
+// Pages of their own whose addresses start #/recipes, so links saved earlier still open them.
+const UNDER_RECIPES = { tables: 'tables', data: 'data-automation', 'one-shots': 'one-shots' };
 
 /** The menu page an address belongs to. */
 function activePage(section, id) {
-  if (section === 'recipes' && DATA_PAGES[id]) return DATA_PAGES[id];
+  if (section === 'recipes' && UNDER_RECIPES[id]) return UNDER_RECIPES[id];
   if (section === 'finance') return findSection(FINANCE_TABS, id).tab.nav;
   if (section === 'portfolio' && ['entities', 'people'].includes(id)) return 'owners';
   return SECTION_NAV[section] ?? 'today';
@@ -169,10 +171,10 @@ const BREADCRUMB_LABELS = {
   email: ['Inbox', 'Email'],
   calls: ['Inbox', 'Calls'],
   scan: ['Inbox', 'Scans'],
-  portfolio: ['Portfolio', 'Properties'],
-  property: ['Portfolio', 'Properties', 'Property'],
-  entity: ['Contacts', 'Owners', 'Entity'],
-  owners: ['Contacts', 'Owners'],
+  portfolio: ['Portfolio', 'My Properties'],
+  property: ['Portfolio', 'My Properties', 'Property'],
+  entity: ['Portfolio', 'Owners', 'Entity'],
+  owners: ['Portfolio', 'Owners'],
   deals: ['Portfolio', 'Pipeline'],
   deal: ['Portfolio', 'Pipeline', 'Deal'],
   'deal-inbox': ['Portfolio', 'Opportunities'],
@@ -192,13 +194,14 @@ const BREADCRUMB_LABELS = {
   tables: ['Data', 'Tables'],
   data: ['Data', 'Data automation'],
   engagement: ['Automations', 'Engagement'],
-  call: ['Automations', 'Recipes', 'One-shot'],
+  'one-shots': ['Automations', 'One-shots'],
+  call: ['Automations', 'One-shots'],
   finance: ['Finance', 'Overview'],
   statement: ['Finance', 'Agents and invoices', 'Statement'],
   growth: ['Finance', 'Capital and growth'],
   'lender-pack': ['Finance', 'Borrowing', 'Lender pack'],
   dashboards: ['Home', 'Dashboards'],
-  reports: ['Home', 'Custom reports'],
+  reports: ['Home', 'Report Marketplace'],
   contacts: ['Contacts', 'People'],
   contact: ['Contacts', 'People', 'Contact'],
   lists: ['Contacts', 'Smart lists'],
@@ -209,10 +212,10 @@ const BREADCRUMB_LABELS = {
   settings: ['System', 'Settings'],
 };
 const CRUMB_HREF = {
-  Today: '#/', Dashboards: '#/dashboards', 'Custom reports': '#/reports', Calls: '#/calls', History: '#/history',
+  Today: '#/', Dashboards: '#/dashboards', 'Report Marketplace': '#/reports', Calls: '#/calls', History: '#/history',
   Pipeline: '#/deals', Opportunities: '#/deal-inbox', Calendar: '#/viewings', 'Buy box': '#/buy-box', 'Area finder': '#/areas',
   Rents: '#/rents', 'Rental rules': '#/rental-rules', Outreach: '#/outreach', Assumptions: '#/buy-box', 'Projects & tasks': '#/tasks', 'Maintenance projects': '#/maintenance', 'Tenant projects': '#/tenant-projects', 'Smart lists': '#/lists',
-  Properties: '#/portfolio', Recipes: '#/recipes', Tables: '#/recipes/tables', 'Data automation': '#/recipes/data', Engagement: '#/engagement', Overview: '#/finance',
+  'My Properties': '#/portfolio', Recipes: '#/recipes', 'One-shots': '#/recipes/one-shots', Tables: '#/recipes/tables', 'Data automation': '#/recipes/data', Engagement: '#/engagement', Overview: '#/finance',
   'Capital and growth': '#/growth', 'Agents and invoices': '#/finance/suppliers', Borrowing: '#/finance/borrowing', Owners: '#/owners', People: '#/contacts', Companies: '#/companies', Email: '#/email', Chat: '#/chat',
   'Search documents': '#/ask', Settings: '#/settings',
 };
@@ -223,7 +226,7 @@ function breadcrumbs(section, id) {
     return [['Finance', '#/finance'], [tab.label, tab.id === 'overview' ? '#/finance' : `#/finance/${tab.id}`]];
   }
   const owners = section === 'portfolio' && ['entities', 'people'].includes(id);
-  const labels = BREADCRUMB_LABELS[owners ? 'owners' : section === 'recipes' && DATA_PAGES[id] ? id : section || ''] || ['Home', section || 'Today'];
+  const labels = BREADCRUMB_LABELS[owners ? 'owners' : section === 'recipes' && UNDER_RECIPES[id] ? id : section || ''] || ['Home', section || 'Today'];
   return labels.map((label, i) => {
     if (i === 0) return [label, GROUP_HOME[label] || '#/'];
     // The last part of a record page links to the record itself.
@@ -1354,11 +1357,11 @@ const SHORTCUT_CHORDS = [
   { key: 'i', id: 'deal-inbox', path: '/deal-inbox', label: 'Deal inbox' },
   { key: 'c', id: 'viewings', path: '/viewings', label: 'Calendar' },
   { key: 'p', id: 'projects', path: '/tasks', label: 'Projects and tasks' },
-  { key: 'o', id: 'portfolio', path: '/portfolio', label: 'Portfolio' },
+  { key: 'o', id: 'portfolio', path: '/portfolio', label: 'My Properties' },
   { key: 'e', id: 'email', path: '/email', label: 'Email' },
   { key: 'v', id: 'calls', path: '/calls', label: 'Calls inbox' },
   { key: 'r', id: 'recipes', path: '/recipes', label: 'Recipes' },
-  { key: 'b', id: 'reports', path: '/reports', label: 'Custom reports' },
+  { key: 'b', id: 'reports', path: '/reports', label: 'Report Marketplace' },
   { key: 'h', id: 'history', path: '/history', label: 'History' },
   { key: 'l', id: 'call', path: '/call', label: 'New one-shot' },
   { key: 's', id: 'settings', path: '/settings', label: 'Settings' },
@@ -1367,11 +1370,13 @@ const SHORTCUT_CHORDS = [
 function ShortcutsModal({ open, onClose, section = '' }) {
   const session = useSession();
   const walkthrough = useWalkthrough();
-  const [tab, setTab] = useState('walkthroughs');
+  const [tab, setTab] = useState('shortcuts');
   const tours = availableWalkthroughs(session.canOpen);
   const currentTour = walkthroughForSection(section, session.canOpen);
   const progress = walkthrough?.progress || {};
   const hasProgress = Object.keys(progress).length > 0;
+
+  useEffect(() => { if (open) setTab('shortcuts'); }, [open]);
 
   const launch = (id) => {
     onClose();
@@ -1400,8 +1405,8 @@ function ShortcutsModal({ open, onClose, section = '' }) {
           value={tab}
           onChange={setTab}
           options={[
-            { value: 'walkthroughs', label: 'Walkthroughs' },
             { value: 'shortcuts', label: 'Shortcuts' },
+            { value: 'walkthroughs', label: 'Walkthroughs' },
           ]}
         />
 
