@@ -19,15 +19,15 @@ export function ProjectToo({ project, busy, onYes, onNo }) {
 
 function BriefRow({ item, busy, onAnswer }) {
   return (
-    <li className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2 py-2.5 first:pt-0 last:pb-0">
-      <div className="min-w-0 flex-1 basis-40 sm:basis-64">
+    <li className="flex items-start gap-2 py-2.5 first:pt-0 last:pb-0">
+      <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <span className="text-sm font-medium text-ink">{item.title}</span>
           <Tag tone={item.urgent ? 'danger' : item.legal ? 'warning' : 'neutral'}>{item.due_on ? dueLabel(item.due_on) : item.label}</Tag>
         </div>
         {item.why && <p className="mt-0.5 text-xs text-muted">{item.why}</p>}
       </div>
-      <div className="ml-auto flex shrink-0 items-center gap-1.5">
+      <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
         <ActionsMenu icon="more" label={`More for ${item.title}`} disabled={busy} items={[
           { label: 'Remind me next week', onClick: () => onAnswer(item, 'week') },
           { label: 'Remind me next month', onClick: () => onAnswer(item, 'month') },

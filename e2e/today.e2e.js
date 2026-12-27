@@ -31,3 +31,17 @@ test('an entry on a contact’s timeline folds to its title', async ({ page, ope
   await title.click();
   await expect(title).toHaveAttribute('aria-expanded', 'false');
 });
+
+test('on a phone the background starts beneath the top bar, Ask is only its sign, and buttons sit beside what needs you', async ({ page, open, isMobile }) => {
+  test.skip(!isMobile, 'the phone’s layout');
+  await open('/');
+  const box = (l) => l.boundingBox();
+  const bar = await box(page.getByRole('banner').first());
+  expect((await box(page.locator('[data-background]'))).y).toBeGreaterThanOrEqual(bar.y + bar.height);
+  await expect(page.getByRole('button', { name: 'Ask the assistant' }).getByText('Ask')).toBeHidden();
+  const row = page.locator('li', { has: page.getByRole('button', { name: /^More for/ }) }).first();
+  const [text, more, action] = [await box(row.locator('div').first()), await box(row.getByRole('button', { name: /^More for/ })), await box(row.getByRole('link'))];
+  expect(more.x).toBeGreaterThanOrEqual(text.x + text.width);
+  expect(action.x).toBeGreaterThanOrEqual(more.x + more.width);
+  expect(Math.abs(action.y - text.y)).toBeLessThan(12);
+});
