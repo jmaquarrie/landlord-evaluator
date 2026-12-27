@@ -98,7 +98,8 @@ export default function DealPage({ id, tab = 'numbers' }) {
   const stageIndex = stages.indexOf(deal.stage);
   const perSqFt = pricePerSqFt(deal);
   const props = { deal, a, update, evidence, assumptions, buyBox };
-  const { tab: activeTab, section } = findSection(DEAL_TABS, tab);
+  const tabs = DEAL_TABS.filter((t) => !t.area || session.can(t.area));
+  const { tab: activeTab, section } = findSection(tabs, tab);
   const emailAgent = !deal.sample && <Button size="sm" onClick={() => setContact(deal.agentEmail ? 'email' : 'ask')}>Email agent</Button>;
   const ownersOnly = (what) => <Notice>{serverConfigured() ? `Only account owners can see ${what}.` : `Connect to NectarOS to see ${what}.`}</Notice>;
   const drop = async () => {
@@ -183,7 +184,7 @@ export default function DealPage({ id, tab = 'numbers' }) {
               <RecordRecipe type="deal" record={deal} last={!deal.projectId && !deal.propertyId && <Button variant="danger" onClick={remove}>Delete</Button>}>
               <DealActions deal={deal} needsAppraisal={a.needsAppraisal} />
               <Button disabled={a.needsAppraisal} onClick={() => navigate(`/deal/${deal.id}/pack`)}>Offer pack</Button>
-              {serverConfigured() && !deal.projectId && (
+              {serverConfigured() && session.can('work') && !deal.projectId && (
                 <Button
                   onClick={async () => {
                     try {
@@ -197,7 +198,7 @@ export default function DealPage({ id, tab = 'numbers' }) {
                 </Button>
               )}
               {serverConfigured() && <Button onClick={()=>setContact('details')}>Listing contact · Find with AI</Button>}
-              {isOwner && !deal.sample && <Button onClick={()=>setContact(deal.agentEmail ? 'email' : 'ask')}>Email agent</Button>}
+              {isOwner && session.can('email') && !deal.sample && <Button onClick={()=>setContact(deal.agentEmail ? 'email' : 'ask')}>Email agent</Button>}
               </RecordRecipe>
             </div>
             <DealScore score={a.score} parts={a.scoreParts} needsAppraisal={a.needsAppraisal} />
@@ -282,7 +283,7 @@ export default function DealPage({ id, tab = 'numbers' }) {
             : <a className="text-brand underline" href={`#/deal/${deal.id}/notes`}>Add the floor area</a>} />
       </div>}
 
-      <Tabs tabs={DEAL_TABS} active={activeTab.id} onChange={(t) => navigate(`/deal/${deal.id}/${t}`)} />
+      <Tabs tabs={tabs} active={activeTab.id} onChange={(t) => navigate(`/deal/${deal.id}/${t}`)} />
 
       {['details', 'ask'].includes(contact) && <ListingContact deal={deal} forEmail={contact === 'ask'} close={() => setContact(null)}
         onSave={(details) => { update(details); setContact(contact === 'ask' ? 'email' : null); }} />}

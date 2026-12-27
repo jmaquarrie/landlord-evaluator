@@ -6,8 +6,8 @@ import { useSession } from '../session.jsx';
 
 export default function AddBox({ added, onAdd, className }) {
   const [open, setOpen] = useState(false);
-  const { isOwner } = useSession();
-  const groups = boxesToAdd(added, isOwner);
+  const session = useSession();
+  const groups = boxesToAdd(added, session);
   if (!groups.length && !open) return null;
   return (
     <>

@@ -464,3 +464,21 @@ table > thead th button {
 }
 .detail-pill::selection { background: rgb(var(--brand)); color: rgb(var(--surface)); }
 @media (max-width: 639px) { [role="dialog"] .detail-field { font-size: 16px; } }
+
+/* A link to something this person can't open is plain text (session.jsx says what that is). */
+[data-without~='settings'] a[href^='#/settings/']:not([href*='/account'], [href*='/appearance'], [href*='/notifications']),
+[data-without~='email'] a[href^='#/email'],
+[data-without~='calls'] a[href^='#/calls'],
+[data-without~='calendar'] a[href^='#/viewings'],
+[data-without~='scans'] a[href^='#/scan'],
+[data-without~='properties'] a:is([href^='#/property/'], [href^='#/portfolio']),
+[data-without~='work'] a:is([href^='#/project/'], [href^='#/tasks'], [href^='#/maintenance'], [href^='#/tenant-projects']),
+[data-without~='deals'] a[href^='#/deal'],
+[data-without~='contacts'] a:is([href^='#/contact'], [href^='#/compan']),
+[data-without~='owners'] a:is([href^='#/entity/'], [href^='#/owners']),
+[data-without~='finance'] a:is([href^='#/finance'], [href^='#/statement'], [href^='#/growth'], [href^='#/lender-pack']),
+[data-without~='recipes'] a[href^='#/recipes'] {
+  color: inherit;
+  text-decoration: none;
+  pointer-events: none;
+}

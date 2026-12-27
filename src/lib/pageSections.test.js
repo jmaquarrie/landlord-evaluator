@@ -60,10 +60,16 @@ describe('tabs and their sections', () => {
   });
 
   it('hides owner-only parts from members', () => {
-    const tabs = tabsFor(PROPERTY_TABS, false);
+    const tabs = tabsFor(PROPERTY_TABS, { isOwner: false, isAdmin: false, can: () => true });
     expect(tabs.map((t) => t.id)).not.toContain('timeline');
     expect(findSection(tabs, 'sell').tab.id).toBe('overview');
     expect(findSection(tabs, 'loans').section).toBe('loans');
+  });
+
+  it('gives a manager the parts in their areas', () => {
+    const manager = (...areas) => tabsFor(PROPERTY_TABS, { isOwner: true, isAdmin: false, can: (a) => areas.includes(a) }).map((t) => t.id);
+    expect(manager('properties')).toEqual(['overview', 'tenancy', 'documents']);
+    expect(manager('properties', 'work', 'email')).toEqual(['overview', 'tenancy', 'maintenance', 'documents', 'timeline']);
   });
 
   it('lets search jump to a section', () => {

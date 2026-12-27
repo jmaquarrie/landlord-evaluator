@@ -167,6 +167,8 @@ export async function accessFor(db, user) {
 function accessFromRows(user, rows) {
   const read = new Set(rows.map((r) => r.entity_id));
   const write = new Set(rows.filter((r) => r.level === 'write').map((r) => r.entity_id));
+  // Inside the areas switched on for them a manager does what an owner can. managerMay() (areaRules.js) stops everything else first.
+  if (user.role === 'manager') return { actor: user.email, userId: user.id, isOwner: true, manager: true, areas: new Set(user.areas || []), read, write };
   return { actor: user.email, userId: user.id, isOwner: user.role === 'owner', read, write };
 }
 

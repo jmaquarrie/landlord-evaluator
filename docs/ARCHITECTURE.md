@@ -72,7 +72,7 @@ All ids are text (UUIDs, or ids carried over from the browser). Most tables have
 | `automation_rules` | Automations | trigger, conditions, action, needs_approval, enabled |
 | `app_state` | Browser app non-deal state | key (`assumptions`, `buyBox`, `settings`, `areaRents`) |
 | `audit_log` | Every change | actor, action, record_type, record_id, before, after |
-| `users` | People who sign in | email, name, role (`owner`/`member`), password_hash (scrypt), disabled |
+| `users` | People who sign in | email, name, role (`owner`/`manager`/`member`), areas (what a manager may open, `src/lib/areas.js`), password_hash (scrypt), disabled |
 | `user_entity_access` | What a member sees | user_id, entity_id, level (`read`/`write`) |
 | `sessions` | Sign-in sessions (30 days) | token_hash (sha256), user_id, expires_at |
 

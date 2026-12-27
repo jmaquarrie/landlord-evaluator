@@ -12,8 +12,9 @@ const FIRST = 6;
 
 /** The steps, oldest first. They load again after anything is changed in the app. */
 export function useSteps(type, id) {
-  const { isOwner } = useSession();
-  const steps = useLoad(() => (isOwner && id ? api.get(`/api/steps-taken/${type}/${encodeURIComponent(id)}`) : Promise.resolve([])), `steps/${type}/${id}/${isOwner}`);
+  const { isOwner, can } = useSession();
+  const on = isOwner && can('recipes');
+  const steps = useLoad(() => (on && id ? api.get(`/api/steps-taken/${type}/${encodeURIComponent(id)}`) : Promise.resolve([])), `steps/${type}/${id}/${on}`);
   const { reload } = steps;
   useEffect(() => {
     let timer;

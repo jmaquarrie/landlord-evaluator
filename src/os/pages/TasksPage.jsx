@@ -248,7 +248,7 @@ function Workspace({projectId,taskId,only}) {
       </div>
     </div>}
     {!scope.length ? <EmptyState title={only ? PROJECT_KINDS[only].empty : 'Start your first project'} body={entities.length?'Create a blank project or use a template to schedule your tasks.':'A project needs an owning entity with write access.'}
-      action={entities.length ? <Button onClick={newProject}>New project</Button> : session.isOwner && <a href="#/settings/entities" className="text-brand underline">Manage entities</a>}/> :
+      action={entities.length ? <Button onClick={newProject}>New project</Button> : session.can('owners') && session.isOwner && <a href="#/owners" className="text-brand underline">Manage entities</a>}/> :
     filtered && !matches.length && !project ? <EmptyState title="No matching tasks" body="Try another search or clear the filters."/> :
     view==='Gantt' ? <GanttChart
       cards={cards}
@@ -275,7 +275,7 @@ function Workspace({projectId,taskId,only}) {
         <TaskAddMenu
           taskName={t.name}
           canSubtask={proj ? session.canWrite(proj.entity_id) : false}
-          canOneShot={session.isOwner}
+          canOneShot={session.isOwner && session.can('recipes')}
           onSubtask={() => add(proj, t)}
           onOneShot={() => setOneShotTask(t)}
         />
@@ -374,7 +374,7 @@ function Workspace({projectId,taskId,only}) {
                               <TaskAddMenu
                                 taskName={t.name}
                                 canSubtask={canWrite}
-                                canOneShot={session.isOwner}
+                                canOneShot={session.isOwner && session.can('recipes')}
                                 onSubtask={() => add(p, t)}
                                 onOneShot={() => setOneShotTask(t)}
                               />
@@ -413,7 +413,7 @@ function Workspace({projectId,taskId,only}) {
       onSaved={()=>{setCreating(null); projects.reload();}}/>}
     {edit && <TaskEditorModal key={edit.id||'new'} task={edit} projects={edit.id?scope:writable} rows={rows} people={people}
       canWrite={session.canWrite(byProject.get(edit.project_id).entity_id)} isOwner={session.isOwner}
-      onOneShot={edit.id ? () => setOneShotTask(edit) : null}
+      onOneShot={edit.id && session.can('recipes') ? () => setOneShotTask(edit) : null}
       onClose={close}
       onSave={async patch=>{if (Object.keys(patch).length) await save(edit,patch);close();}}
       onDelete={async()=>{await api.del('/api/tasks/'+edit.id);tasks.setData(list=>list.filter(t=>t.id!==edit.id));close();}}

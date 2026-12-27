@@ -56,7 +56,9 @@ roughly 90% of routine work automated and approved with one tap.
    from localStorage exactly as before.
 8. **Access control.** Members only see the entities they were given. Every new resource needs a
    `scope` in `resources.js`, and every new route must check `req.access` (see
-   `server/src/domain/access.js`). Add a test in `server/test/auth.test.js` for anything new.
+   `server/src/domain/access.js`). A manager only gets the areas an owner switched on: every new route
+   needs a line in `server/src/domain/areaRules.js` and every new menu page a place in
+   `src/lib/areas.js`, or it stays shut to them. Add a test in `server/test/auth.test.js` for anything new.
 9. **Privacy.** This repository is public. Never commit real names, addresses, account numbers,
    statements, certificates or `.env`. Use sample data like "12 Sample Street".
 

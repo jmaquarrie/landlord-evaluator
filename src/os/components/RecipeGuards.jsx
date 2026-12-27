@@ -1,4 +1,5 @@
 // The safety score with what guards a run, and the AI helper for a call brief.
+import { OwnerOnly } from '../session.jsx';
 import { useState } from 'react';
 import { Button, Glyph, Heading, TextButton, cx } from '../../components/ui.jsx';
 import { mergeChecks, recipeGuards, safetyScore } from '../../lib/recipeGuards.js';
@@ -64,7 +65,7 @@ export function SafetySummary({ recipe, limits, local }) {
         <ul className="mt-1.5 space-y-1 text-muted">
           {guards.map((g) => <li key={g.label}><strong className="font-semibold text-ink">{g.label}:</strong> {g.detail}</li>)}
         </ul>
-        <TextButton href="#/settings/recipes" className="mt-1.5 inline-block">Change in Settings</TextButton>
+        <OwnerOnly><TextButton href="#/settings/recipes" className="mt-1.5 inline-block">Change in Settings</TextButton></OwnerOnly>
       </details>
     </section>
   );

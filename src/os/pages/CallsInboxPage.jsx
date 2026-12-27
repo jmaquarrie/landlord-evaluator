@@ -213,7 +213,7 @@ function CallsInboxView({ routeCallId }) {
     'calls-page-summary',
   );
   const vapiStatus = useLoad(
-    () => (session.isOwner ? api.get('/api/recipes/vapi/status').catch(() => null) : Promise.resolve(null)),
+    () => (session.isOwner && session.can('recipes') ? api.get('/api/recipes/vapi/status').catch(() => null) : Promise.resolve(null)),
     'calls-page-vapi-status',
   );
 
@@ -279,10 +279,10 @@ function CallsInboxView({ routeCallId }) {
         title="Calls"
         refresh={{ busy: syncing, onClick: handleSyncVapi }}
         menu={[
-          { label: 'AI call', onClick: () => setCalling(true) },
+          session.can('recipes') && { label: 'AI call', onClick: () => setCalling(true) },
           { label: 'Log call', onClick: () => setLogModalPrefill({}) },
-          { label: 'New one-shot', onClick: () => chooseOneShot() },
-          { label: 'New recipe', onClick: () => navigate('/recipes/new') },
+          session.can('recipes') && { label: 'New one-shot', onClick: () => chooseOneShot() },
+          session.can('recipes') && { label: 'New recipe', onClick: () => navigate('/recipes/new') },
           { label: 'Export CSV', disabled: !items.length, onClick: () => exportCallsCsv(items) },
         ]}
         main={{ label: 'Call', onClick: () => startCall({ onEnded: reloadAll }) }}
@@ -291,7 +291,7 @@ function CallsInboxView({ routeCallId }) {
       {vapiStatus.data && !vapiStatus.data.configured && (
         <Notice tone="neutral">
           AI calls are not connected, so only calls made or logged here show.{' '}
-          <a href="#/settings/recipes" className="font-medium text-brand underline">Connect Vapi</a>
+          {session.isAdmin && <a href="#/settings/recipes" className="font-medium text-brand underline">Connect Vapi</a>}
         </Notice>
       )}
       {notice && <Notice tone="success">{notice}</Notice>}
@@ -458,6 +458,7 @@ function CallsInboxView({ routeCallId }) {
 }
 
 function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
+  const { can } = useSession();
   const detail = useLoad(() => api.get(`/api/calls/${encodeURIComponent(callId)}`), `calls-detail-${callId}`);
   const [tab, setTab] = useState('transcript');
   const [busy, setBusy] = useState(null);
@@ -597,13 +598,13 @@ function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
           <div className="flex items-center gap-1.5">
           <ObjectActions>
 
-            <Button size="sm" variant="primary" disabled={!!busy} onClick={() => setAiModalOpen(true)}>
+            {can('recipes') && <Button size="sm" variant="primary" disabled={!!busy} onClick={() => setAiModalOpen(true)}>
               <SparkleGlyph />
               AI next step
-            </Button>
-            <Button size="sm" disabled={!!busy} onClick={() => setCallbackOpen(true)}>
+            </Button>}
+            {can('recipes') && <Button size="sm" disabled={!!busy} onClick={() => setCallbackOpen(true)}>
               AI callback
-            </Button>
+            </Button>}
             {dialHref && !call.contact_do_not_call && <Button size="sm" onClick={() => startCall({ contactId: call.contact_id, name: callerTitle, phone, propertyId: call.property_id, dealId: call.resolved_deal_id, source: { type: 'call', id: call.id }, onEnded: onChanged })}>Call</Button>}
             <Button
               size="sm"
@@ -619,12 +620,12 @@ function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
             >
               Log call
             </Button>
-            <Button size="sm" disabled={!!busy} onClick={() => setTaskFor({})}>
+            {can('work') && <Button size="sm" disabled={!!busy} onClick={() => setTaskFor({})}>
               Add task
-            </Button><EventLink callId={call.id} />
-            <Button size="sm" disabled={!!busy} onClick={() => setRunModalOpen(true)}>
+            </Button>}<EventLink callId={call.id} />
+            {can('recipes') && <Button size="sm" disabled={!!busy} onClick={() => setRunModalOpen(true)}>
               Run recipe…
-            </Button>
+            </Button>}
             <Button size="sm" disabled={!!busy} onClick={() => patchCall({ inbox_state: call.inbox_state === 'new' ? 'read' : 'new' })}>
               {call.inbox_state === 'new' ? 'Mark read' : 'Mark unread'}
             </Button>
