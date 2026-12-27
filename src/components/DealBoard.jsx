@@ -184,7 +184,7 @@ export default function DealBoard({ rows }) {
   const persistStageMeta = async (nextMeta) => {
     setStageMeta(nextMeta);
     writeLocalStageMeta(nextMeta);
-    if (hasServer && session.status === 'ready' && session.isOwner) {
+    if (hasServer && session.status === 'ready' && session.isAdmin) {
       await api.put('/api/config/settings/deal_stage_meta', { value: nextMeta });
     }
   };

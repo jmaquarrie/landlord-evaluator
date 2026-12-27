@@ -99,6 +99,7 @@ function Contacts({ initialTab = 'contacts' }) {
   const [companyToast, setCompanyToast] = useState('');
   const menu = useContextMenu();
   const canWrite = session.isOwner || session.me?.write?.length > 0;
+  const recipes = session.isOwner && session.can('recipes');
 
   // Delete = archive. Archived contacts are deleted for good after Settings > archive.contactDays.
   const archive = async (ids) => {
@@ -126,7 +127,7 @@ function Contacts({ initialTab = 'contacts' }) {
         'divider',
         canWrite && { label: 'Add to core team', onClick: () => patchMany(() => ({ core_team: true })) },
         canWrite && { label: 'Remove from core team', onClick: () => patchMany(() => ({ core_team: false })) },
-        session.isOwner && { label: 'Enrol in a recipe', onClick: () => setEnrolling(true) },
+        recipes && { label: 'Enrol in a recipe', onClick: () => setEnrolling(true) },
         { label: 'Export CSV', onClick: exportCsv },
         canWrite && 'divider',
         canWrite && { label: `Delete ${selected.size} contacts`, danger: true, onClick: () => archive([...selected]) },
@@ -615,7 +616,7 @@ function Contacts({ initialTab = 'contacts' }) {
                 {t} <span className="opacity-70">{counts.get(t) || 0}</span>
               </Chip>
             ))}
-            {session.isOwner && (
+            {session.isAdmin && (
               <a href="#/settings/lists" className="ml-1 shrink-0 whitespace-nowrap text-xs font-medium text-brand underline">
                 Edit
               </a>
@@ -654,7 +655,7 @@ function Contacts({ initialTab = 'contacts' }) {
                     </button>
                   ))}
                   {allColumns.every((c) => view.columns.includes(c.key)) && <p className="px-2.5 py-1.5 text-xs text-muted">Every field is already shown.</p>}
-                  {session.isOwner && <><hr className="border-line" /><a href="#/settings/fields"><Glyph name="settings" className="text-muted" />New custom field</a></>}
+                  {session.isAdmin && <><hr className="border-line" /><a href="#/settings/fields"><Glyph name="settings" className="text-muted" />New custom field</a></>}
                 </ObjectActions>
               )}
             </div>
@@ -690,7 +691,7 @@ function Contacts({ initialTab = 'contacts' }) {
                 >
                   Add tag
                 </Button>
-                {session.isOwner && <Button size="sm" variant="inverse" onClick={() => setEnrolling(true)}>Enrol in a recipe</Button>}
+                {recipes && <Button size="sm" variant="inverse" onClick={() => setEnrolling(true)}>Enrol in a recipe</Button>}
                 <Button size="sm" variant="inverse" onClick={exportCsv}>
                   Export CSV
                 </Button>

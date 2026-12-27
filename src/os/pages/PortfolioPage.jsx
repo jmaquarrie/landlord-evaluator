@@ -75,7 +75,7 @@ function PropertiesTab() {
   const [view, setView] = useKept('portfolio:view', 'list');
   const [groupMode, setGroupMode] = useKept('portfolio:group', 'entity');
   const defs = useFieldDefs('property');
-  const all = allColumns(defs.data);
+  const all = allColumns(defs.data).filter((c) => session.can('finance') || !['profit_month', 'equity'].includes(c.key));
   const shown = shownColumns(session.preferences?.portfolio, all);
   const has = (key) => shown.some((c) => c.key === key);
   // Loaded only when something on screen shows them.

@@ -871,7 +871,8 @@ function AgencyCard({ g }) {
   const rawDomain = String(g.domain || email || '').toLowerCase().split(/[,;\s]+/)[0].split('@').pop() || '';
   const domain = rawDomain && !FREE_MAIL_DOMAINS.has(rawDomain) ? rawDomain : '';
   const primaryContactId = g.lead?.id || g.members[0]?.id || '';
-  const canLoadEmails = session.isOwner && showEmails && (domain || primaryContactId);
+  const mail = session.isOwner && session.can('email');
+  const canLoadEmails = mail && showEmails && (domain || primaryContactId);
   const emailsRes = useLoad(
     () => (canLoadEmails
       ? api.get('/api/email', {
@@ -927,7 +928,7 @@ function AgencyCard({ g }) {
       {g.members.length > 0 && (
         <p className="mt-2 text-xs text-muted">People there: {g.members.map((c, i) => <span key={c.id}>{i > 0 && ', '}<a href={`#/contact/${c.id}`} className="text-brand hover:underline">{c.name}</a></span>)}</p>
       )}
-      {session.isOwner && (domain || primaryContactId) && (
+      {mail && (domain || primaryContactId) && (
         <div className="mt-3 border-t border-line pt-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <Button size="sm" onClick={() => setShowEmails((v) => !v)}>

@@ -23,7 +23,7 @@ export function useSettingsSearch({ dark = false } = {}) {
     <Input type="search" size={dark ? 'sm' : 'md'} aria-label="Search settings" placeholder="Search settings" value={query}
       onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') setQuery(''); }} className="w-full" />
   );
-  const results = wanted ? searchSettings(index, query, { isOwner: session.isOwner }) : null;
+  const results = wanted ? searchSettings(index, query, { isAdmin: session.isAdmin }) : null;
   return { query, setQuery, box, results };
 }
 

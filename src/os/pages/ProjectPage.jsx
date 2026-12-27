@@ -504,7 +504,7 @@ function Project({ id }) {
           people={people}
           canWrite={canWrite}
           isOwner={session.isOwner}
-          onOneShot={editingTask.id ? () => chooseOneShot({ type: 'task', id: editingTask.id, name: editingTask.name }) : null}
+          onOneShot={editingTask.id && session.can('recipes') ? () => chooseOneShot({ type: 'task', id: editingTask.id, name: editingTask.name }) : null}
           onClose={() => setEditingTask(null)}
           onSave={async (patch) => {
             if (Object.keys(patch).length) await saveTask(editingTask, patch);
@@ -618,7 +618,7 @@ function BudgetLines({ budget, p, canWrite }) {
 // Allocation changes the local project reference only.
 function Budget({ budget, p, changed, onLinked }) {
   const [adding, setAdding] = useState(false);
-  const {isOwner} = useSession();
+  const {isOwner, can} = useSession();
   const [problem,setProblem] = useState(null);
   const [busy,setBusy] = useState(false);
   const [selectedPropId, setSelectedPropId] = useState('');
@@ -667,7 +667,7 @@ function Budget({ budget, p, changed, onLinked }) {
   return (
     <>
       <Card title="Budget vs actual" subtitle={`Spent ${money(totals.actual)} of ${money(totals.budget)}${totals.contingency ? `, plus ${money(totals.contingency)} contingency` : ''}`}
-        actions={isOwner && <Button onClick={() => setAdding(!adding)}>{adding ? "Close payments" : "Allocate payments"}</Button>}>
+        actions={isOwner && can('finance') && <Button onClick={() => setAdding(!adding)}>{adding ? "Close payments" : "Allocate payments"}</Button>}>
         {totals.overWithContingency && <div className="mb-2.5"><Notice tone="danger">Over budget, even after contingency, by {money(totals.actual - totals.budget - totals.contingency)}.</Notice></div>}
         {!totals.overWithContingency && totals.overBudget && <div className="mb-2.5"><Notice tone="warning">Over the budget by {money(totals.actual - totals.budget)}, inside the contingency.</Notice></div>}
         {rows.length === 0 ? <p className="text-xs text-muted">Set a budget below, then allocate payments from FreeAgent.</p> : (
@@ -766,7 +766,7 @@ function Budget({ budget, p, changed, onLinked }) {
 }
 
 function ProjectNotes({project,canWrite,reload}) {
-  const {isOwner} = useSession();
+  const {isOwner, can} = useSession();
   const [description,setDescription]=useState(project.data?.description || '');
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState(null);

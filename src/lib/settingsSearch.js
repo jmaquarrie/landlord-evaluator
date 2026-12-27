@@ -1,9 +1,8 @@
 // The search box above the Settings menu (F-527): which pages hold the words, and marking them on the page.
 // The wording comes from `virtual:settings-index`, read from the source when the app is built.
-import { SETTINGS_GROUPS } from './settingsMenu.js';
+import { settingsGroups } from './settingsMenu.js';
 import { openCard } from './remembered.js';
 
-const OWNER_PAGES = ['workflows', 'mcp', 'domain', 'enhancements']; // empty for a member
 const SHOWN = 3;
 const plain = (text) => text.toLowerCase().replace(/\s+/g, ' ').trim();
 const cut = (text) => String(text).toLowerCase(); // same length as the text, so places in it match
@@ -29,9 +28,9 @@ export function placesOf(text, terms) {
 export const findHref = (page, query, card = '') => `#/settings/${page}?${new URLSearchParams({ find: query.trim(), ...(card && { card }) })}`;
 
 /** The pages that match, those named so first: [{ id, label, href, hits: [{ card, text, href }], more }]. */
-export function searchSettings(index, query, { isOwner = true } = {}) {
+export function searchSettings(index, query, { isAdmin = true } = {}) {
   if (plain(query).length < 2) return [];
-  const pages = SETTINGS_GROUPS.flatMap((g) => g.items).filter((s) => isOwner || !OWNER_PAGES.includes(s.id)).flatMap((s) => {
+  const pages = settingsGroups(isAdmin).flatMap((g) => g.items).flatMap((s) => {
     const found = index.filter((e) => e.page === s.id && termsIn(e.text, query).length);
     if (!found.length && !termsIn(s.label, query).length) return [];
     // One line for each card and text, headings first: they say most about where you will land.

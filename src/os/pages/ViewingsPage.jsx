@@ -821,7 +821,7 @@ function CalendarView({ initialId = null }) {
     <div className="space-y-3 sm:space-y-4">
       <PageHeader
         title="Calendar"
-        menu={[{ label: 'Calendar sync', onClick: () => setSyncOpen(true) }]}
+        menu={[session.isAdmin && { label: 'Calendar sync', onClick: () => setSyncOpen(true) }]}
         main={{ label: 'New event', onClick: () => setScheduleDate(todayIso) }}
       />
 

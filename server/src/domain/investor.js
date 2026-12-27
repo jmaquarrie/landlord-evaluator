@@ -22,7 +22,7 @@ export async function investorSearch(db, q) {
     term,
   );
   const docs = await db.query(
-    "SELECT id,filename AS title FROM attachments WHERE filename ILIKE $1 OR search @@ websearch_to_tsquery('english',$2::text) ORDER BY created_at DESC LIMIT 5",
+    "SELECT id,filename AS title,record_type FROM attachments WHERE filename ILIKE $1 OR search @@ websearch_to_tsquery('english',$2::text) ORDER BY created_at DESC LIMIT 5",
     [...term, q.trim()],
   );
   const candidates = await db.query(

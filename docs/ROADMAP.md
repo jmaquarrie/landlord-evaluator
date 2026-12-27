@@ -385,7 +385,8 @@ New reports, themes and menus wait until the first two are done. Nothing is sent
 - [ ] Recipes, second part: choose people by role, such as this property's tenant or your usual plumber, and attach documents to recipe emails.
 - [ ] Three jobs followed from start to finish: a missing certificate, a remortgage and a new let.
 - [ ] Standing rules the owner switches on one at a time, a weekly summary and one off switch.
-- [ ] An administrative role: the owner gives a person properties, and chooses what they can see and do there.
+- [x] Manager accounts: an owner switches on the areas a person can open in Settings › People and access. The server refuses the rest, and menus, search, Today and alerts leave it out (`areas.js`, `areaRules.js`, migration 090).
+- [ ] Managers for chosen properties only, or able to look but not change.
 
 ### Route to v1 (from 27 December): no new features until then
 

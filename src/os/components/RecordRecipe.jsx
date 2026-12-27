@@ -13,12 +13,14 @@ const Run = lazy(() => import('../pages/RecipesPage.jsx').then(m => ({default:m.
 
 // Every menu ends Ignore, Activity, Delete (F-514): `children` come first, `ignore` above Activity and `last` at the bottom.
 export default function RecordRecipe({type, record, hideActivity = false, children, ignore, last, allowRecipe=true, size}) {
-  const {isOwner, status} = useSession();
+  const {isOwner, isAdmin, can, status} = useSession();
   const [open,setOpen]=useState(false);
   const [enrolling,setEnrolling]=useState(false);
   const [calling,setCalling]=useState(false);
   const enabled=isOwner && status==='ready' && !record.deleted_at;
-  if(!enabled && !children && !last) return null;
+  const recipes=enabled && can('recipes');
+  const calls=enabled && can('calls');
+  if(!recipes && !(calls && type==='email') && !(enabled && isAdmin) && !children && !ignore && !last) return null;
   const contact = type === 'contact';
   const email = type === 'email';
   const initialInputs = {
@@ -34,15 +36,15 @@ export default function RecordRecipe({type, record, hideActivity = false, childr
   return <>
     <ObjectActions size={size}>
       {children}
-      {enabled && allowRecipe && <>
+      {recipes && allowRecipe && <>
         <Button size="sm" onClick={()=>setOpen(true)}>Attach recipe</Button>
         <Button size="sm" onClick={()=>setEnrolling(true)}>Enrol several in a recipe</Button>
       </>}
-      {enabled && (allowRecipe || email) && <Button size="sm" onClick={()=>chooseOneShot(oneShotFor)}>Enrol in a one-shot</Button>}
-      {enabled && email && record.known_contact && <Button size="sm" onClick={()=>startCall({contactId:record.known_contact.id,name:record.known_contact.name,propertyId:record.property_id,source:{type:'email',id:record.id}})}>Call</Button>}
-      {enabled && email && <Button size="sm" onClick={()=>setCalling(true)}>AI call</Button>}
+      {recipes && (allowRecipe || email) && <Button size="sm" onClick={()=>chooseOneShot(oneShotFor)}>Enrol in a one-shot</Button>}
+      {calls && email && record.known_contact && <Button size="sm" onClick={()=>startCall({contactId:record.known_contact.id,name:record.known_contact.name,propertyId:record.property_id,source:{type:'email',id:record.id}})}>Call</Button>}
+      {calls && recipes && email && <Button size="sm" onClick={()=>setCalling(true)}>AI call</Button>}
       {ignore}
-      {enabled && !hideActivity && !['contact','company'].includes(type) && <ActivityButton type={type} id={record.id}/>}
+      {enabled && isAdmin && !hideActivity && !['contact','company'].includes(type) && <ActivityButton type={type} id={record.id}/>}
       {last}
     </ObjectActions>
     {calling && <AiCallModal source={{type:'email',id:record.id}} onClose={()=>setCalling(false)} onPlaced={name=>noticeDialog({title:`Calling ${name}`,message:'The recording and summary show in Calls when the call ends.'})}

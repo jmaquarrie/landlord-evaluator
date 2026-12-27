@@ -106,8 +106,8 @@ export function PageHeader({ eyebrow, title, subtitle, info, actions, refresh, m
 }
 
 export function ErrorNotice({ error, onRetry }) {
-  if (!error) return null;
-  const details = error.details && typeof error.details === 'object'
+  if (!error || error.quiet) return null;
+  const details = error.details && typeof error.details === 'object' && !error.details.noAccess
     ? Object.entries(error.details).map(([k, v]) => `${k}: ${v}`).join('; ')
     : null;
   return (

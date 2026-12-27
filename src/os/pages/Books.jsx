@@ -77,7 +77,7 @@ export function SyncBar({ books, onSynced, children }) {
         )}
         <span className="no-scrollbar ml-auto flex max-w-full flex-nowrap items-center gap-1.5 overflow-x-auto">
           {children}
-          {session.isOwner && (
+          {session.isAdmin && (
             <IconButton boxed icon="settings" href="#/settings/freeagent" label={connected.length ? 'FreeAgent settings' : 'Connect FreeAgent'} />
           )}
           {connected.length > 0 && session.isOwner && (
