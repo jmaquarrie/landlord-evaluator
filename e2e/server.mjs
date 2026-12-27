@@ -70,6 +70,12 @@ for (const a of (await call('GET', `/api/runs/${recipeRunId}`)).approvals) await
 await add(`runs/${recipeRunId}/tick`, {});
 await add('email/intake', { message_id: 'm1', mailbox: 'sam@example.com', from: 'Priya Agent <priya@agent.example>', to: ['sam@example.com'], subject: 'EICR for 12 Sample Street', text: 'The electrician can test on Tuesday.', date: `${day(-1)}T07:40:00Z` });
 const { statement } = await add('statements', { text: ['Statement period: 01/11/2026 to 30/11/2026', '12 Sample Street, FY3 9AA', '01/11/2026 Rent received 795.00', '01/11/2026 Management fee (79.50)', 'Total paid to you 715.50'].join('\n') });
+// What the deal for the sample property said, and three months of figures, so Reports has something to compare.
+await db.query("INSERT INTO deals (id, stage, data, property_id) VALUES ('d0', 'Refinanced', $1, $2)", [JSON.stringify({ id: 'd0', createdAt: '2024-01-10T10:00:00Z', address: '12 Sample Street', postcode: 'FY3 9AA', propertyId: property.id,
+  askingPrice: 70000, purchasePrice: 67000, refurbCost: 12000, arv: 92000, rent: 750, monthsToRefi: 6, serviceCharge: 0, offers: [], signals: [], refurbItems: [] }), property.id]);
+for (const [month, value] of [['2026-10', 90000], ['2026-11', 93000], ['2026-12', 95000]]) {
+  await db.query('INSERT INTO performance_months (entity_id, month, taken_on, value, debt, income, growth) VALUES ($1, $2, $3, $4, 48000, 3900, 2800)', [entity.id, month, `${month}-28`, value]);
+}
 // A dashboard with one report of each shape.
 const dashboard = await add('report-builder/dashboards', { name: 'My numbers' });
 const { templates } = await call('GET', '/api/report-builder/schema');

@@ -25,7 +25,6 @@ export const REPORTS = {
   'finance:vacancies': { title: 'Vacancy report', wide: true },
   'finance:balance-sheet': { title: 'Balance sheet', wide: true, bare: true },
   'finance:cashflow': { title: 'Cashflow', wide: true, bare: true },
-  'finance:networth': { title: 'Net worth', wide: true, bare: true },
   'finance:pnl': { title: 'Profit and loss', wide: true, bare: true },
   'dashboard:pipeline': { title: 'Sales & pipeline completion' },
   'dashboard:deals': { title: 'Deal performance' },
@@ -37,14 +36,16 @@ export const customReportId = (id) => (id.startsWith('custom:') ? id.slice(7) : 
 export const reportCard = (id) => (REPORTS[id] ? { id, added: true, ...REPORTS[id] } : customReportId(id) ? { id, added: true, title: 'Custom report' } : null);
 
 const list = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []);
+const MERGED = { 'finance:networth': 'finance:balance-sheet' }; // reports that became one
+const places = (v) => [...new Set(list(v).map((id) => MERGED[id] || id))];
 
 /** Saved choices with every list present. `removed` starts as HIDDEN_AT_FIRST until something is hidden or shown. */
 export function readCards(saved) {
   return {
     folded: list(saved?.hidden),
     removed: Array.isArray(saved?.removed) ? list(saved.removed) : HIDDEN_AT_FIRST,
-    reports: list(saved?.reports),
-    order: list(saved?.order),
+    reports: places(saved?.reports),
+    order: places(saved?.order),
     boxes: list(saved?.boxes), // figures added (todayBoxes.js)
     figures: list(saved?.figures), // the order of the headline figures (F-570)
     widths: saved?.widths && typeof saved.widths === 'object' ? saved.widths : {}, // reportWidths.js

@@ -12,6 +12,20 @@ export const AFTER_PURCHASE = '(p.acquired_on IS NULL OR p.purchase_price IS NUL
 export const CAPITAL_SPEND = `l.capital_or_revenue = 'capital' AND COALESCE(l.category, '') !~* '\\m(loan|mortgage)s?\\M' AND ${AFTER_PURCHASE}`;
 const round2 = (n) => Math.round(n * 100) / 100;
 
+/** Each person's part of what their entities are worth. `rows` have `owners` (lookThrough) and `equity`; `people` is id to name. */
+export function perPerson(rows, people) {
+  const persons = new Map();
+  for (const e of rows) {
+    for (const o of e.owners) {
+      if (!persons.has(o.person_id)) persons.set(o.person_id, { person_id: o.person_id, name: people.get(o.person_id) || 'Unknown', equity: 0, parts: [] });
+      const p = persons.get(o.person_id);
+      p.equity += e.equity * o.share;
+      p.parts.push({ entity_id: e.entity_id, name: e.name, share: o.share, equity: round2(e.equity * o.share) });
+    }
+  }
+  return [...persons.values()].map((p) => ({ ...p, equity: round2(p.equity) })).sort((a, b) => a.name.localeCompare(b.name));
+}
+
 export async function netWorth(db, { at, entityIds = null }) {
   const entities = (await db.query('SELECT * FROM entities WHERE archived_at IS NULL ORDER BY name')).rows
     .filter((e) => !entityIds || entityIds.includes(e.id));
@@ -67,22 +81,14 @@ export async function netWorth(db, { at, entityIds = null }) {
     };
   });
 
-  const persons = new Map();
-  for (const e of entityRows) {
-    for (const o of e.owners) {
-      if (!persons.has(o.person_id)) persons.set(o.person_id, { person_id: o.person_id, name: people.get(o.person_id) || 'Unknown', equity: 0, parts: [] });
-      const p = persons.get(o.person_id);
-      p.equity += e.equity * o.share;
-      p.parts.push({ entity_id: e.entity_id, name: e.name, share: o.share, equity: round2(e.equity * o.share) });
-    }
-  }
+  const persons = perPerson(entityRows, people);
   const household = entityRows.reduce((t, e) => ({ value: t.value + e.value, debt: t.debt + e.debt, cash: t.cash + e.cash, equity: t.equity + e.equity }), { value: 0, debt: 0, cash: 0, equity: 0 });
   for (const k of Object.keys(household)) household[k] = round2(household[k]);
   household.ltv = household.value ? Math.round(((household.debt) / household.value) * 1000) / 10 : null;
   return {
     at,
     entities: entityRows,
-    persons: [...persons.values()].map((p) => ({ ...p, equity: round2(p.equity) })).sort((a, b) => a.name.localeCompare(b.name)),
+    persons,
     household,
   };
 }

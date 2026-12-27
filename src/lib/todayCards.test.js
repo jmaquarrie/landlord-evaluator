@@ -21,6 +21,11 @@ describe('cards on Today (F-397, F-401)', () => {
     expect(ids(cards).slice(0, 4)).toEqual(['finance:costs', 'Coming up', 'Calendar', 'figures']); // Calendar was part of Coming up
     expect(ids(cards).at(-1)).toBe('custom:r1');
   });
+  it('turns a saved Net worth card into Balance sheet, once', () => {
+    const cards = readCards({ reports: ['finance:networth', 'finance:balance-sheet'], order: ['finance:networth', 'figures'] });
+    expect(cards.reports).toEqual(['finance:balance-sheet']);
+    expect(ids(cards)[0]).toBe('finance:balance-sheet');
+  });
   it('moves a card either way', () => {
     expect(moveCard(['a', 'b', 'c', 'd'], 'a', 'c')).toEqual(['b', 'c', 'a', 'd']);
     expect(moveCard(['a', 'b', 'c', 'd'], 'd', 'b')).toEqual(['a', 'd', 'b', 'c']);

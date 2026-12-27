@@ -19,3 +19,35 @@ test('Settings opens on your own account', async ({ page, open }) => {
   await open('/settings');
   await expect(page.getByRole('heading', { level: 1, name: 'My account' })).toBeAttached();
 });
+
+test('a point on a Finance chart opens the month behind it', async ({ page, open }) => {
+  await open('/finance/reports');
+  await page.locator('main').getByRole('button', { name: 'Each month' }).click();
+  await expect(page.getByRole('dialog', { name: 'Month by month' }).getByRole('row')).toHaveCount(4);
+  await open('/finance/cashflow');
+  await page.locator('[data-section="cashflow"] .recharts-surface').first().click();
+  await expect(page.getByRole('dialog', { name: /^Sample Homes Ltd, / }).getByRole('row', { name: /^Rent/ })).toBeVisible();
+});
+
+test('a property shows its returns against the deal', async ({ page, open, ids }) => {
+  await open(`/property/${ids.property}/returns`);
+  await expect(page.getByRole('row', { name: /^Rent a month/ })).toContainText('£795');
+});
+
+test('the old Finance dashboard and Net worth open where they are now', async ({ page, open }) => {
+  await open('/dashboards/finance');
+  await expect(page).toHaveURL(/#\/finance$/);
+  await open('/finance/networth');
+  await expect(page.locator('[data-section="balance-sheet"]').getByText('Total assets').first()).toBeVisible();
+});
+
+test('a report is made by finishing a sentence', async ({ page, open }) => {
+  await open('/reports/new');
+  const say = page.getByRole('region', { name: 'What this report shows' });
+  await say.getByLabel('Records').selectOption({ label: 'loans & mortgages' });
+  await say.getByLabel('Measure').selectOption({ label: 'total balance' });
+  await say.getByLabel('Group by').selectOption({ label: 'lender' });
+  await say.getByLabel('Shown as').selectOption({ label: 'a table of figures' });
+  await expect(page.getByLabel('Report name')).toHaveValue('Total balance of loans & mortgages by lender');
+  await expect(page.getByRole('row', { name: /Sample Bank/ }).first()).toContainText('£48,000');
+});

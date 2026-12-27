@@ -131,7 +131,7 @@ triggers a drafted email to the letting agent for approval.
       fees vs agreed, repairs and over-limit repairs, certificates overdue or missing, statement
       timing, chasers sent; 0-100 score with reasons. Days to fix repairs needs repair jobs logged
 - [x] Loans with fixed-rate end alerts (Finance and Today), ERC, personal guarantees
-- [x] LTV from valuations (property Value tab, Finance > Net worth)
+- [x] LTV from valuations (property Value tab, Finance > Reports > Balance sheet)
 - [x] Insurance register: renewal dates, sum insured vs rebuild cost flag
 - [x] Personal guarantees: recorded on each loan; Finance > Guarantees totals what each person
       has guaranteed across every entity
@@ -255,7 +255,7 @@ page or Home Assistant, with token spend under the monthly cap.
       three-column contact record with quick actions
 - [x] Deals as a Kanban board (Board/Map/Table toggle), drag between stages, add/rename/reorder/remove stages on the board
 - [x] Dashboards in the left menu: books KPIs, money in/out by month, FreeAgent P&L per account, rental cashflow
-      forecast, profit by property, biggest costs; tiles chosen with Customise (`dashboards.widgets`)
+      forecast, profit by property, biggest costs; tiles chosen with Customise (now on Finance › Overview, `dashboards.hidden`)
 - [x] Google Drive: own Settings page; attach files already in Drive with Google's picker (`GDRIVE_API_KEY`, `GDRIVE_APP_ID`)
 - [ ] Next: open the exact FreeAgent bank line from Transactions (needs FreeAgent's web URL pattern); saved
       dashboard layouts per user; drag to reorder dashboard tiles
@@ -400,6 +400,7 @@ New reports, themes and menus wait until the first two are done. Nothing is sent
 - [x] Browser tests: `npm run test:e2e` opens every screen on a computer and a phone, light and dark, and fails on faults, sideways scrolling or barriers to use.
 - [x] How the portfolio is doing (the owner's exception to the pause): Finance › Reports opens with one return, a verdict and four questions, with the accountant's reports under them (`performance.js`, `returns.js`, `PerformancePage.jsx`, migration 091). Month-end figures are kept from now on for the trend.
 - [x] The same returns on Portfolio (columns, weakest first), Property › Money › Returns, and a row under a deal's answer (`dealReturns`), using the same sums.
+- [x] The rest of the reports (decisions 191 to 194): one Finance page, one balance sheet, pressing the Cashflow, Balance sheet and equity charts, a property's returns against its deal, and custom reports made by finishing a sentence.
 - [ ] Next: one ranked list of what to do, and honest messages when something can't be reached.
 
 ### Joining things up (agreed 22 December)

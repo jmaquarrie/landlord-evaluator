@@ -80,7 +80,8 @@ export default async function reportRoutes(app, { db }) {
     if (!['full', 'month', 'quarter'].includes(granularity)) throw badRequest('granularity must be full, month or quarter');
     let entityIds = req.query.entity_id ? [String(req.query.entity_id)] : null;
     if (!access.isOwner) entityIds = (entityIds || [...access.read]).filter((id) => access.read.has(id));
-    return balanceSheet(db, { from: range.from, to: range.to, startYear: range.startYear, granularity, entityIds });
+    const r = await balanceSheet(db, { from: range.from, to: range.to, startYear: range.startYear, granularity, entityIds });
+    return access.isOwner && !req.query.entity_id ? r : { ...r, persons: [] }; // as net worth: no per-person view for members
   });
 
   app.get('/api/reports/performance', async (req) => performance(db, { entityIds: await readable(req) }));

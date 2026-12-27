@@ -315,7 +315,8 @@ Orange. Underlined inside a sentence; on their own, underlined on hover.
 
 - Money in `CHART.in`, costs `CHART.out`. Other series use `SERIES` in order, all from
   `src/lib/chartColours.js` and checked for colour blindness in light and dark. One hue from light to dark for low to high.
-- In the report builder, say X-axis, Y-axis and Split by. Never "break".
+- A custom report is made by finishing its sentence (`ReportSentence`). Anything the sentence can't say waits under All settings.
+- In the report builder's settings, say X-axis, Y-axis and Split by. Never "break".
 - Every report and dashboard has Print and Save as PDF first in its Actions menu: `ReportMenu` in a `CornerBar`, or the
   `items` of `useReport` in a `PageHeader`, with its `area` on what to print. Mark a headline figure `data-figure` and a
   name with its figure `data-line`. `no-print` keeps something off paper, and `data-print` with `hidden` is only on paper.

@@ -414,4 +414,27 @@ describe('Custom Report Builder', () => {
     await inject('DELETE', `/api/report-builder/reports/${repProps.id}`);
     await inject('DELETE', `/api/report-builder/reports/${repDeals.id}`);
   });
+
+  it('starts a new dashboard with four reports, and uses the ones you have next time', async () => {
+    const make = async (name) => JSON.parse((await inject('POST', '/api/report-builder/dashboards', { name, starter: true })).body);
+    const first = await make('First');
+    expect(first.reports.map((r) => r.name)).toEqual(['Rent roll by property', 'Deals by stage', 'Loan balance by lender', 'Late tasks']);
+    const second = await make('Second');
+    expect(second.reports.map((r) => r.id)).toEqual(first.reports.map((r) => r.id));
+    for (const d of [first, second]) await inject('DELETE', `/api/report-builder/dashboards/${d.id}`);
+    for (const r of first.reports) await inject('DELETE', `/api/report-builder/reports/${r.id}`);
+  });
+
+  it('finds dates that have passed, whichever day it is run', async () => {
+    const names = async (filters) => JSON.parse((await inject('POST', '/api/report-builder/run', { object_type: 'tasks', config: { chartType: 'table', columns: ['name'], filters } })).body).rows.map((r) => r.name);
+    const day = (n) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
+    const project = (await db.query("INSERT INTO projects (id, entity_id, name) SELECT 'late-p', id, 'Late' FROM entities LIMIT 1 RETURNING id")).rows[0].id;
+    for (const [id, due] of [['late-a', day(-3)], ['late-b', day(3)], ['late-c', null]]) await db.query('INSERT INTO tasks (id, project_id, name, due_on) VALUES ($1, $2, $1, $3)', [id, project, due]);
+    const found = await names([{ field: 'due_on', op: 'has_passed' }]);
+    expect(found).toContain('late-a');
+    expect(found).not.toContain('late-b');
+    expect(found).not.toContain('late-c');
+    await db.query("DELETE FROM tasks WHERE project_id = 'late-p'");
+    await db.query("DELETE FROM projects WHERE id = 'late-p'");
+  });
 });

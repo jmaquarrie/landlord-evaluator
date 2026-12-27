@@ -113,3 +113,19 @@ it('answers on its own address, for one owner or all', async () => {
   expect((await get('')).properties).toHaveLength(2);
   expect((await get(`?entity_id=${co.id}`)).properties.map((p) => p.name)).toEqual(['12 Sample Street']);
 });
+
+it('puts what the deal said beside what the property does', async () => {
+  const forecast = async () => (await performance(db, { on: ON, entityIds: [co.id] })).properties.find((x) => x.property_id === let_.id).forecast;
+  expect(await forecast()).toBeNull();
+  const deal = { id: 'd1', purchasePrice: 70000, refurbCost: 6000, arv: 95000, rent: 750, monthsToRefi: 6 };
+  await db.query("INSERT INTO deals (id, stage, data, property_id) VALUES ('d1', 'Refinanced', $1, $2)", [JSON.stringify(deal), let_.id]);
+  const linked = await forecast();
+  expect(linked).toMatchObject({ on: null, monthRent: 750, value: 95000 });
+  expect(linked.netYield).toBeGreaterThan(5);
+  // The appraisal kept at the purchase is what was promised, so it comes before the deal as it is now.
+  await db.query("INSERT INTO projects (id, entity_id, property_id, name, data) VALUES ('p1', $1, $2, 'Buy it', $3)", [co.id, let_.id, JSON.stringify({ baseline: { on: '2025-12-01', inputs: { ...deal, rent: 780 }, assumptions: {}, missing: [] } })]);
+  expect(await forecast()).toMatchObject({ on: '2025-12-01', monthRent: 780 });
+  // One without the figures to judge by says nothing.
+  await db.query("UPDATE projects SET data = $1 WHERE id = 'p1'", [JSON.stringify({ baseline: { on: '2025-12-01', inputs: { ...deal, arv: 0 }, missing: ['arv'] } })]);
+  expect(await forecast()).toBeNull();
+});
