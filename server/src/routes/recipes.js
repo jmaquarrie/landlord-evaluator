@@ -12,6 +12,7 @@ import { runAppExecutor } from '../domain/executors.js';
 import { freeagentConfig } from '../domain/freeagent.js';
 import { checkEnrol, enrolRecords, previewEnrolment } from '../domain/recipes/enrol.js';
 import { getRecipeHistory, resolveRecordLabel } from '../domain/recipes/history.js';
+import { keepMissedCalls, numberRung, tidyLines } from '../domain/incomingCalls.js';
 import { openDirectRecording, removeDirectRecording, tidyDirectCalls } from '../domain/directCalls.js';
 import { stepsTaken } from '../domain/stepsTaken.js';
 import { recipeSummary } from '../domain/recipes/summary.js';
@@ -1659,7 +1660,8 @@ export default async function recipeRoutes(
   // ================================================================= Public Signature-Verified Webhooks
 
   /** What happens when a Vapi call ends, whether Vapi told us or we asked. */
-  const finishVapiCall = async (report, { providers, baseUrl, req = null }) => {
+  const finishVapiCall = async (sent, { providers, baseUrl, req = null }) => {
+    const report = sent.direction === 'inbound' && !sent.toNumber ? { ...sent, toNumber: await numberRung(db, sent) } : sent;
     const saved = await processCallEvent(db, report, {
       providers,
       notify,
@@ -1972,6 +1974,7 @@ export default async function recipeRoutes(
     const runPurge = async () => {
       try {
         await tidyDirectCalls(db, { dir: attachmentsDir });
+        await tidyLines(db, { env, ...(fetchImpl ? { fetchImpl } : {}) });
         await purgeExpiredRecordings(db);
       } catch (err) {
         app.log?.error?.(err, 'Expired recording purge failed');
@@ -1983,6 +1986,7 @@ export default async function recipeRoutes(
       if (collecting) return;
       collecting = true;
       try {
+        await keepMissedCalls(db);
         if (!(await db.query("SELECT 1 FROM call_records WHERE provider = 'vapi' AND status = 'queued' AND started_at > now() - interval '1 day' LIMIT 1")).rows.length) return;
         const providers = await providersFor(false, null);
         await collectFinishedCalls(db, { vapi: providers.calls, onReport: (r) => finishVapiCall(r, { providers, baseUrl: publicUrl(db, env) }), onError: (err) => app.log?.warn?.(err, 'Could not get a call result from Vapi') });

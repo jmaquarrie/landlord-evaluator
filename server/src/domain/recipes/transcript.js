@@ -62,3 +62,6 @@ export function optOutIn(transcript, extracted = null) {
   if (extracted?.doNotCall || unknown.some((t) => OPT_OUT.test(plainQuotes(t.text)))) return 'possible';
   return null;
 }
+
+/** The caller's number. A call passed on over SIP may only carry it as sip:+44...@host. */
+export const vapiCaller = (customer) => customer?.number || /^sips?:(\+\d{8,15})@/i.exec(customer?.sipUri || '')?.[1] || null;

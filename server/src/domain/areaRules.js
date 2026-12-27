@@ -77,6 +77,7 @@ const RULES = [
   [null, /^\/api\/(users|domain|config|autopilot|google|mcp|server-watch|protection|storage|logs|audit|history|feedback|portals|chasers|agent|ai\/(budget|allowance|usage)|import|data-automation|documents|digest|digest\.txt|dev|approvals|automation-rules)(\/|$)/, 'owner'],
   [null, /^\/api\/settings\/(triage|limits|call-routine|kill-switch|providers|incoming-calls)$/, 'owner'],
   ['PUT', /^\/api\/settings\/direct-calls$/, 'owner'],
+  [null, /^\/api\/(settings\/)?incoming-calls(\/|$)/, 'owner'], // the owner's own number only rings the owner
   [null, /^\/api\/calendar\/(link|rotate|google|n8n-sync|sync-payload|feed)(\/|$)/, 'owner'],
   [null, /^\/api\/freeagent\/(connect|callback|categories\/map)$/, 'owner'],
   ['DELETE', /^\/api\/freeagent\/:entityId$/, 'owner'],
@@ -92,7 +93,7 @@ const RULES = [
   [null, /^\/api\/email\/(:id\/contact|capture-contact)$/, both('email', 'contacts')],
   ['POST', /^\/api\/calls\/:id\/task$/, both('calls', 'work')],
   [null, /^\/api\/email(\/|$)/, 'email'],
-  [null, /^\/api\/(calls|direct-calls|incoming-calls|settings\/direct-calls)(\/|$)/, 'calls'],
+  [null, /^\/api\/(calls|direct-calls|settings\/direct-calls)(\/|$)/, 'calls'],
   [null, /^\/api\/(calendar|viewings\/:id\/reply)(\/|$)/, 'calendar'],
   [null, /^\/api\/(captures|share-target)(\/|$)/, 'scans'],
 
