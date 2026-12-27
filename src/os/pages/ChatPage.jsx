@@ -798,8 +798,8 @@ function ContextChat({ hideOnPhone }) {
     <Fragment>
       {!open && !keyboardOpen && createPortal(
         <button ref={launcher} type="button" onClick={launch} aria-label="Ask the assistant" title="Ask the assistant"
-          className={cx('fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] right-3.5 z-30 h-11 items-center justify-center gap-1.5 rounded-full rounded-br-md bg-solid px-4 text-sm font-semibold text-white shadow-float hover:bg-solid-soft lg:bottom-4 no-print', hideOnPhone ? 'hidden lg:flex' : 'flex')}>
-          <Glyph name="ai" filled className="!h-5 !w-5 text-brand-bright" />Ask
+          className={cx('fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] right-3.5 z-30 h-11 w-11 items-center justify-center gap-1.5 rounded-full rounded-br-md bg-solid text-sm font-semibold text-white shadow-float hover:bg-solid-soft lg:bottom-4 lg:w-auto lg:px-4 no-print', hideOnPhone ? 'hidden lg:flex' : 'flex')}>
+          <Glyph name="ai" filled className="!h-5 !w-5 text-brand-bright" /><span className="hidden lg:inline">Ask</span>
         </button>,
         document.body,
       )}

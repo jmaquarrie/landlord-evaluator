@@ -1918,7 +1918,8 @@ function Shell() {
       <aside aria-label="Side menu" className="fixed inset-y-0 left-0 z-30 hidden w-[216px] lg:block no-print">
         <Sidebar active={active} settings={id} />
       </aside>
-      <header className="sticky top-0 z-30 bg-menu/95 pt-safe shadow-sm backdrop-blur-md lg:hidden no-print">
+      {/* Solid, and its colour carries on above it, so nothing shows through or over it when the page is pulled down. */}
+      <header className="sticky top-0 z-30 bg-menu pt-safe shadow-sm before:absolute before:inset-x-0 before:bottom-full before:h-screen before:bg-menu lg:hidden no-print">
         <div className="flex h-[52px] items-center gap-1 px-2.5">
           <button type="button" aria-label="Go back" title="Back to the page you were on before" onClick={goBack} className="-ml-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-white hover:bg-white/10"><Glyph name="left" className="!h-5 !w-5" /></button>
           <Logo small />
