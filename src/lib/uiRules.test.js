@@ -124,8 +124,8 @@ describe('buttons and menus follow docs/ui/STYLE-GUIDE.md', () => {
   it('white words are not put on green, blue or amber, where they are too faint', () => {
     expect(files.filter(({ s }) => /bg-(emerald|sky|amber)-(400|500|600)(\/\d+)?(?= )[^'"`]*text-white|text-white[^'"`]*bg-(emerald|sky|amber)-(400|500|600)(?![\w-])/.test(s)).map(({ f }) => f)).toEqual([]);
   });
-  it('two fingers can zoom, and panels in front use useDialogFocus', () => {
-    expect(readFileSync(path.join(root, '../index.html'), 'utf8')).not.toMatch(/user-scalable|maximum-scale/);
+  it('a phone never pinch zooms, and panels in front use useDialogFocus', () => {
+    expect(readFileSync(path.join(root, '../index.html'), 'utf8')).toMatch(/maximum-scale=1\.0, user-scalable=no/);
     expect(files.filter(({ s }) => /role=(\{folded[^}]*\}|"dialog") *\n? *aria-modal=/.test(s) && !/useDialogFocus\(/.test(s)).map(({ f }) => f)).toEqual([]);
   });
   it('page buttons go through refresh, menu and main, so they sit in one order everywhere', () => {

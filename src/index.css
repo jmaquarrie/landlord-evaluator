@@ -256,13 +256,16 @@ html { scroll-padding-top: 3.5rem; }
   outline: 2px solid rgb(var(--brand));
   outline-offset: -2px;
 }
+/* A phone or tablet screen never pinch zooms (main.jsx does the same for iPhones, which can ignore this). */
+@media (max-width: 639px), (pointer: coarse) {
+  html { touch-action: pan-x pan-y; }
+}
 @media (max-width: 639px) {
   input:not([type="checkbox"], [type="radio"]), textarea, select {
     font-size: 16px !important;
     max-width: 100%;
     min-width: 0;
   }
-  html { touch-action: pan-x pan-y pinch-zoom; }
   [role="dialog"] { max-width: 100vw; min-width: 0; overflow-wrap: anywhere; }
   [role="dialog"] :is(form, fieldset, label, .grid > *) { min-width: 0; }
 }
@@ -411,11 +414,11 @@ table > thead th button {
     min-height: 44px;
     padding: 0.625rem 0.75rem;
   }
-  html:has([role="dialog"]), body:has([role="dialog"]) { touch-action: pan-y pinch-zoom; overflow: hidden; overscroll-behavior: none; }
-  .modal-overlay, [role="dialog"] { touch-action: pan-y pinch-zoom; overscroll-behavior: contain; overflow-x: hidden; }
-  /* Keep every popup locked to vertical scrolling on mobile; only explicit horizontal scrollers pan sideways. Two fingers always zoom. */
-  [role="dialog"] :is(.overflow-y-auto, .overflow-auto) { overflow-x: hidden; touch-action: pan-y pinch-zoom; overscroll-behavior-x: none; }
-  [role="dialog"] .overflow-x-auto { touch-action: pan-x pan-y pinch-zoom; overscroll-behavior-x: contain; }
+  html:has([role="dialog"]), body:has([role="dialog"]) { touch-action: pan-y; overflow: hidden; overscroll-behavior: none; }
+  .modal-overlay, [role="dialog"] { touch-action: pan-y; overscroll-behavior: contain; overflow-x: hidden; }
+  /* Keep every popup locked to vertical scrolling on mobile; only explicit horizontal scrollers pan sideways. */
+  [role="dialog"] :is(.overflow-y-auto, .overflow-auto) { overflow-x: hidden; touch-action: pan-y; overscroll-behavior-x: none; }
+  [role="dialog"] .overflow-x-auto { touch-action: pan-x pan-y; overscroll-behavior-x: contain; }
   [role="dialog"] :is(input,select,textarea) { font-size: max(16px, 1em); min-width: 0; max-width: 100%; }
 }
 

@@ -1,13 +1,23 @@
-// Getting about without a mouse, zooming, and what the app says when there is nothing to show.
+// Getting about without a mouse, no pinch zoom, and what the app says when there is nothing to show.
 import { expect, test } from './app.mjs';
 
 const inside = (page, name) => page.evaluate((label) => !!document.activeElement.closest(`[role="dialog"][aria-label="${label}"]`), name);
 const desktopOnly = ({ isMobile }) => isMobile;
 
-test('two fingers can zoom', async ({ page, open }) => {
-  await open('/tasks');
-  expect(await page.locator('meta[name="viewport"]').getAttribute('content')).not.toMatch(/user-scalable|maximum-scale/);
-  expect(await page.evaluate(() => window.getComputedStyle(document.documentElement).touchAction)).toMatch(/pinch-zoom|manipulation/);
+test('a phone does not pinch zoom', async ({ page, open, isMobile }) => {
+  test.skip(!isMobile, 'phones only');
+  const touch = await page.context().newCDPSession(page);
+  const fingers = (type, apart) => touch.send('Input.dispatchTouchEvent', { type, touchPoints: apart ? [{ x: 190 - apart, y: 400, id: 1 }, { x: 190 + apart, y: 400, id: 2 }] : [] });
+  for (const screen of ['/', '/tasks', '/contacts?new=contact']) {
+    await open(screen);
+    await fingers('touchStart', 30);
+    for (let apart = 40; apart <= 150; apart += 10) await fingers('touchMove', apart);
+    await fingers('touchEnd');
+    await page.waitForTimeout(300);
+    expect(await page.evaluate(() => window.visualViewport.scale), screen).toBe(1);
+  }
+  // An iPhone's own pinch, which ignores the page's setting.
+  expect(await page.evaluate(() => document.body.dispatchEvent(new Event('gesturestart', { bubbles: true, cancelable: true })))).toBe(false);
 });
 
 test('an address that opens nothing says so, with a way back', async ({ page, open }) => {

@@ -387,7 +387,7 @@ New reports, themes and menus wait until the first two are done. Nothing is sent
 
 ### Route to v1 (from 27 December): no new features until then
 
-- [x] Stage 1, small fixes: pinch zoom, a skip link, dialogs that hold the keyboard, 24px targets, readable colours in both modes, one size of page title, one word for each thing, friendly pages for records that are gone, and custom reports with right totals and readable labels.
+- [x] Stage 1, small fixes: a skip link, dialogs that hold the keyboard, 24px targets, readable colours in both modes, one size of page title, one word for each thing, friendly pages for records that are gone, and custom reports with right totals and readable labels.
 - [x] Browser tests: `npm run test:e2e` opens every screen on a computer and a phone, light and dark, and fails on faults, sideways scrolling or barriers to use.
 - [ ] Next: one ranked list of what to do, and honest messages when something can't be reached.
 

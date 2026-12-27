@@ -31,9 +31,10 @@ export const test = base.extend({
 
 /** What axe finds that would stop someone using the page. */
 export async function barriers(page) {
+  // meta-viewport is off: no pinch zoom on a phone is Josh's choice.
   // No half-faded colours: a button can still be changing when the check runs.
   await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; animation: none !important; }' });
   await page.addScriptTag({ path: AXE });
-  return page.evaluate(async () => (await window.axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'], resultTypes: ['violations'] }))
+  return page.evaluate(async () => (await window.axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'], rules: { 'meta-viewport': { enabled: false } }, resultTypes: ['violations'] }))
     .violations.map((v) => `${v.id}: ${v.nodes.slice(0, 4).map((n) => n.html.slice(0, 160)).join('\n   ')}`));
 }
