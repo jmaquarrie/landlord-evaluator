@@ -2,7 +2,9 @@ import EnrolRecords from '../components/EnrolRecords.jsx';
 import { RowTick, TickedBar, useTicked } from '../components/SelectRows.jsx';
 import { PropertyEdit } from './PropertyPage.jsx';
 import { Suspense, lazy, useMemo, useState } from 'react';
-import { Button, Card, Sections, Segmented, Select, Tag, TextInput, Toggle, Heading, FigureRow, Stat } from '../../components/ui.jsx';
+import { Button, Card, IconButton, Sections, Segmented, Select, Tag, TextInput, Toggle, Heading, FigureRow, Stat } from '../../components/ui.jsx';
+import InlineCell from '../components/InlineCell.jsx';
+import RecordDrawer from '../components/RecordDrawer.jsx';
 import { toastSaved } from '../toast.js';
 import { OWNERS_SECTIONS } from '../../lib/pageSections.js';
 import { useKept } from '../../lib/remembered.js';
@@ -86,6 +88,7 @@ function PropertiesTab() {
   }, JSON.stringify([filter, session.property?.id]));
   const [adding, setAdding] = useState(false);
   const [enrolling, setEnrolling] = useState(false);
+  const [peekId, setPeekId] = useState(null);
   const ticked = useTicked((list.data || []).map((p) => p.id));
   const [editingColumns, setEditingColumns] = useState(false);
   const [view, setView] = useKept('portfolio:view', 'list');
@@ -138,6 +141,19 @@ function PropertiesTab() {
   }, [list.data, worth.data, tenancies.data]);
   const writable = session.entities.filter((e) => session.canWrite(e.id));
   const useGrouping = view === 'list' && groups.length > 0 && !session.entity;
+  const statusOptions = [
+    { value: 'active', label: 'Active' },
+    { value: 'refurb', label: 'Refurb' },
+    { value: 'void', label: 'Void' },
+    { value: 'pipeline', label: 'Pipeline' },
+    { value: 'sold', label: 'Sold' },
+  ];
+  const strategyOptions = [{ value: '', label: 'Not set' }, ...STRATEGIES];
+  const saveInline = async (p, patch) => {
+    await api.patch(`/api/properties/${p.id}`, patch);
+    list.reload();
+    toastSaved('Property updated');
+  };
   const makeColumns = (omitEntity = false) => [
     ...(session.isOwner ? [{ key: 'tick', label: '', className: 'hidden w-10 sm:table-cell', render: (p) => <span onClick={(e) => e.stopPropagation()}><RowTick ticked={ticked} id={p.id} name={p.name} /></span> }] : []),
     { key: 'name', label: 'Property', className: `${CELL} min-w-[200px]`, render: (p) => (
@@ -155,8 +171,43 @@ function PropertiesTab() {
         key: c.key,
         label: c.label,
         className: `${CELL} ${c.key === 'entity_id' ? 'whitespace-nowrap' : ''}`,
-        render: c.def ? (p) => formatCustom(c.def, p.custom?.[c.def.key]) : cell(c.key, { ownerOf: (id) => ownerName(session, id), rents, agents, profits, equities, returns }),
+        render: c.def
+          ? (p) => formatCustom(c.def, p.custom?.[c.def.key])
+          : c.key === 'status'
+            ? (p) => (
+                <InlineCell
+                  field="status"
+                  type="select"
+                  label={`${p.name} status`}
+                  value={p.status || 'active'}
+                  display={<Tag>{String(p.status || 'active').replace('_', ' ')}</Tag>}
+                  options={statusOptions}
+                  canEdit={session.canWrite(p.entity_id)}
+                  onSave={(patch) => saveInline(p, patch)}
+                />
+              )
+            : c.key === 'strategy'
+              ? (p) => (
+                  <InlineCell
+                    field="strategy"
+                    type="select"
+                    label={`${p.name} strategy`}
+                    value={p.strategy || ''}
+                    display={STRATEGIES.find((s) => s.value === p.strategy)?.label ?? '—'}
+                    options={strategyOptions}
+                    canEdit={session.canWrite(p.entity_id)}
+                    onSave={(patch) => saveInline(p, patch)}
+                  />
+                )
+              : cell(c.key, { ownerOf: (id) => ownerName(session, id), rents, agents, profits, equities, returns }),
       })),
+    { key: '_peek', label: '', className: `${CELL} w-9`, align: 'right', render: (p) => (
+      <IconButton
+        icon="eye"
+        label={`Quick peek ${p.name}`}
+        onClick={(e) => { e.stopPropagation(); setPeekId(p.id); }}
+      />
+    ) },
     { key: 'edit', label: '', className: CELL, align: 'right', render: (p) => <PropertyEdit property={p} onSaved={list.reload} /> },
   ];
   const emptyState = <div className="p-3 sm:p-4"><SectionEmpty title="No properties yet" body={session.entities.length ? 'Add your first property, or switch to Household to see all of them.' : 'Create an owning entity first (Contacts › Owners), then add properties to it.'} /></div>;
@@ -213,6 +264,14 @@ function PropertiesTab() {
           onSave={(columns) => session.updatePreferences({ portfolio: columns && { columns } })} />
       )}
       {adding && <AddPropertyModal entities={writable} defaultEntity={session.entity?.id} onClose={() => setAdding(false)} onSaved={(p) => navigate(`/property/${p.id}`)} />}
+      <RecordDrawer
+        type="property"
+        id={peekId}
+        ids={(list.data || []).map((p) => p.id)}
+        onClose={() => setPeekId(null)}
+        onPickId={setPeekId}
+        onSaved={() => list.reload()}
+      />
     </Card>
     </>
   );

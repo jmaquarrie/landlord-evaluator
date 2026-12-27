@@ -4,6 +4,8 @@ import EnrolRecords from '../components/EnrolRecords.jsx';
 import { useMemo, useRef, useState } from 'react';
 import { Button, Card, EmptyState, Notice, Segmented, Select, Tag, TextArea, TextInput, Toggle, cx, Chip, IconButton, TextButton, Heading, tabClass, DataTable, Input, Picker, Glyph, StarButton, Info } from '../../components/ui.jsx';
 import { toastSaved } from '../toast.js';
+import InlineCell from '../components/InlineCell.jsx';
+import RecordDrawer from '../components/RecordDrawer.jsx';
 import { navigate, useNewLink } from '../../router.js';
 import ObjectActions from '../components/ObjectActions.jsx';
 import { api, useLoad } from '../api.js';
@@ -102,6 +104,7 @@ function Contacts({ initialTab = 'contacts' }) {
   const [editingCompany, setEditingCompany] = useState(null);
   const [companyError, setCompanyError] = useState(null);
   const [companyToast, setCompanyToast] = useState('');
+  const [peek, setPeek] = useState(null);
   const menu = useContextMenu();
   const canWrite = session.isOwner || session.me?.write?.length > 0;
   const recipes = session.isOwner && session.can('recipes');
@@ -140,6 +143,7 @@ function Contacts({ initialTab = 'contacts' }) {
       return;
     }
     menu.openAt(e, [
+      { label: 'Quick peek', onClick: () => setPeek({ type: 'contact', id: c.id }) },
       { label: 'Open', onClick: () => navigate(`/contact/${c.id}`) },
       { label: 'Open in new tab', onClick: () => window.open(`#/contact/${c.id}`, '_blank') },
       canWrite && { label: 'Edit', onClick: () => setEditing(c) },
@@ -239,6 +243,7 @@ function Contacts({ initialTab = 'contacts' }) {
   };
   const companyMenu = (e, co) => {
     menu.openAt(e, [
+      { label: 'Quick peek', onClick: () => setPeek({ type: 'company', id: co.id }) },
       { label: 'Open', onClick: () => navigate(`/company/${co.id}`) },
       { label: 'Open in new tab', onClick: () => window.open(`#/company/${co.id}`, '_blank') },
       canWrite && { label: 'Edit', onClick: () => setEditingCompany(co) },
@@ -317,6 +322,17 @@ function Contacts({ initialTab = 'contacts' }) {
     URL.revokeObjectURL(url);
   };
 
+  const saveContactInline = async (c, patch) => {
+    await api.patch(`/api/contacts/${c.id}`, patch);
+    contacts.reload();
+    toastSaved('Contact updated');
+  };
+  const saveCompanyInline = async (co, patch) => {
+    await api.patch(`/api/companies/${co.id}`, patch);
+    companies.reload();
+    toastSaved('Company updated');
+  };
+
   const renderCell = (c, key) => {
     const col = allColumns.find((x) => x.key === key);
     if (col?.def) return formatCustom(col.def, c.custom?.[col.def.key]);
@@ -336,9 +352,41 @@ function Contacts({ initialTab = 'contacts' }) {
         );
       }
       case 'email':
-        return c.email ? <a href={'mailto:'+c.email} className="text-brand hover:underline">{c.email}</a> : '—';
+        return (
+          <InlineCell
+            field="email"
+            type="email"
+            label={`${c.name} email`}
+            value={c.email || ''}
+            display={c.email ? <a href={`mailto:${c.email}`} onClick={(e) => e.stopPropagation()} className="text-brand hover:underline">{c.email}</a> : '—'}
+            canEdit={canWrite}
+            onSave={(patch) => saveContactInline(c, patch)}
+          />
+        );
       case 'phone':
-        return c.phone && !c.do_not_call ? <a href={'tel:'+c.phone} className="text-brand hover:underline">{c.phone}</a> : c.phone || '—';
+        return (
+          <InlineCell
+            field="phone"
+            type="tel"
+            label={`${c.name} phone`}
+            value={c.phone || ''}
+            display={c.phone && !c.do_not_call ? <a href={`tel:${c.phone}`} onClick={(e) => e.stopPropagation()} className="text-brand hover:underline">{c.phone}</a> : c.phone || '—'}
+            canEdit={canWrite}
+            onSave={(patch) => saveContactInline(c, patch)}
+          />
+        );
+      case 'next_follow_up_on':
+        return (
+          <InlineCell
+            field="next_follow_up_on"
+            type="date"
+            label={`${c.name} next follow-up`}
+            value={c.next_follow_up_on || ''}
+            display={c.next_follow_up_on ? dayMonth(c.next_follow_up_on) : '—'}
+            canEdit={canWrite}
+            onSave={(patch) => saveContactInline(c, patch)}
+          />
+        );
       case 'trades':
       case 'tags':
         return c[key]?.length ? (
@@ -503,10 +551,26 @@ function Contacts({ initialTab = 'contacts' }) {
                       </a>
                     </td>
                     <td className="whitespace-nowrap">
-                      {co.email ? <a href={`mailto:${co.email}`} className="text-brand hover:underline">{co.email}</a> : '—'}
+                      <InlineCell
+                        field="email"
+                        type="email"
+                        label={`${co.name} email`}
+                        value={co.email || ''}
+                        display={co.email ? <a href={`mailto:${co.email}`} onClick={(e) => e.stopPropagation()} className="text-brand hover:underline">{co.email}</a> : '—'}
+                        canEdit={canWrite}
+                        onSave={(patch) => saveCompanyInline(co, patch)}
+                      />
                     </td>
                     <td className="whitespace-nowrap">
-                      {co.phone ? <a href={`tel:${co.phone}`} className="text-brand hover:underline">{co.phone}</a> : '—'}
+                      <InlineCell
+                        field="phone"
+                        type="tel"
+                        label={`${co.name} phone`}
+                        value={co.phone || ''}
+                        display={co.phone ? <a href={`tel:${co.phone}`} onClick={(e) => e.stopPropagation()} className="text-brand hover:underline">{co.phone}</a> : '—'}
+                        canEdit={canWrite}
+                        onSave={(patch) => saveCompanyInline(co, patch)}
+                      />
                     </td>
                     <td className="whitespace-nowrap">
                       {co.website ? (
@@ -525,7 +589,10 @@ function Contacts({ initialTab = 'contacts' }) {
                     {session.accounts.length > 1 && <td className="whitespace-nowrap">{ownerName(session, co.owner_user_id) || '—'}</td>}
                     {canWrite && (
                       <td className="whitespace-nowrap text-right">
-                        <IconButton icon="more" label={`Actions for ${co.name}`} onClick={(e) => companyMenu(e, co)} />
+                        <span className="inline-flex items-center gap-0.5">
+                          <IconButton icon="eye" label={`Quick peek ${co.name}`} onClick={() => setPeek({ type: 'company', id: co.id })} />
+                          <IconButton icon="more" label={`Actions for ${co.name}`} onClick={(e) => companyMenu(e, co)} />
+                        </span>
                       </td>
                     )}
                   </tr>
@@ -566,6 +633,14 @@ function Contacts({ initialTab = 'contacts' }) {
             onSaved={() => { setEditingCompany(null); companies.reload(); contacts.reload(); }}
           />
         )}
+        <RecordDrawer
+          type={peek?.type}
+          id={peek?.id}
+          ids={companyRows.map((x) => x.id)}
+          onClose={() => setPeek(null)}
+          onPickId={(nextId) => setPeek((p) => (p ? { ...p, id: nextId } : null))}
+          onSaved={() => { companies.reload(); contacts.reload(); }}
+        />
       </>
     );
   }
@@ -899,7 +974,10 @@ function Contacts({ initialTab = 'contacts' }) {
                           </td>
                         ))}
                         <td className="text-right">
-                          <IconButton icon="more" label={`Actions for ${c.name}`} onClick={(e) => rowMenu(e, c)} />
+                          <span className="inline-flex items-center gap-0.5">
+                            <IconButton icon="eye" label={`Quick peek ${c.name}`} onClick={() => setPeek({ type: 'contact', id: c.id })} />
+                            <IconButton icon="more" label={`Actions for ${c.name}`} onClick={(e) => rowMenu(e, c)} />
+                          </span>
                         </td>
                       </tr>
                     ))}
@@ -944,6 +1022,14 @@ function Contacts({ initialTab = 'contacts' }) {
           }}
         />
       )}
+      <RecordDrawer
+        type={peek?.type}
+        id={peek?.id}
+        ids={visible.map((x) => x.id)}
+        onClose={() => setPeek(null)}
+        onPickId={(nextId) => setPeek((p) => (p ? { ...p, id: nextId } : null))}
+        onSaved={() => { contacts.reload(); companies.reload(); }}
+      />
     </>
   );
 }

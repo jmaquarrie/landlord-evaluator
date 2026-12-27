@@ -377,7 +377,7 @@ See [Investor workspace](INVESTOR.md) for assumptions and rollout notes.
 - [x] The same for fields, tables, boxes, text sizes, icons and pop-ups; no browser pop-ups left.
 - [x] Email: one row of buttons, with property, tags and status below (one short line with Edit on a phone). A whole conversation can be archived, with Undo.
 - [ ] Tasks page: load long lists in pages.
-- [ ] Side panels: open a record beside its list.
+- [x] Side panels: open a record beside its list.
 
 [Owner checks for this audit](AUDIT-UAT.md)
 
