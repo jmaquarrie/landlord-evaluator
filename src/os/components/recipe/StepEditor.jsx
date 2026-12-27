@@ -152,7 +152,7 @@ function Rules({ step, setCfg, steps, inputs, goes = true }) {
             <Select label="Then" value={r.action || 'custom'} onChange={(action) => patch(i, { action })} options={IF_ACTIONS} />
             {goes && <Select label="And after that" value={shown(r.goto ?? r.next ?? r.target)} onChange={(goto) => patch(i, { goto, next: undefined, target: undefined })} options={options} />}
           </div>
-          {r.action && r.action !== 'custom' && <TextInput label="What should it say? (optional)" value={r.note || ''} onChange={(note) => patch(i, { note })} />}
+          {r.action && r.action !== 'custom' && <TextInput label="What should it say?" value={r.note || ''} onChange={(note) => patch(i, { note })} />}
         </div>
       ))}
       <div className="flex flex-wrap items-center gap-1.5">
@@ -180,7 +180,7 @@ function TableFields({ cfg, setAll, setCfg, tables }) {
       <TablePick value={cfg.tableId} name={cfg.tableName} onChange={(t) => setAll((c) => ({ ...c, tableId: t?.id || '', tableName: t?.name || '', values: t?.id === c.tableId ? c.values : {} }))} />
       <DetailField label="What should AI read?" rows={3} value={cfg.text || ''} onChange={(v) => setCfg('text', v)} placeholder="Add a detail, such as their reply or the answer from Ask AI."
         hint="It copies what it finds into the columns, and leaves the rest empty." />
-      <DetailField label="Who is it from? (optional)" value={cfg.label || ''} onChange={(v) => setCfg('label', v)} />
+      <DetailField label="Who is it from?" value={cfg.label || ''} onChange={(v) => setCfg('label', v)} />
       {table && (own
         ? table.columns.map((c) => <DetailField key={c.key} label={`${c.label} (leave empty for AI)`} value={String(written[c.key] ?? '')} onChange={(v) => setCfg('values', { ...written, [c.key]: v })} />)
         : <TextButton onClick={() => setOwn(true)}>Fill in some columns myself</TextButton>)}
@@ -238,7 +238,7 @@ export default function StepEditor({ step, allSteps, inputsList = [], recordType
             ]} />
             <div className="flex items-center gap-2">
               <Button onClick={onClose}>Cancel</Button>
-              <Button variant="primary" disabled={!String(form.id || '').trim()} onClick={save}>Save step</Button>
+              <Button variant="primary" disabled={!String(form.id || '').trim()} onClick={save}>Save</Button>
             </div>
           </div>
         )}>
@@ -300,7 +300,7 @@ export default function StepEditor({ step, allSteps, inputsList = [], recordType
               {cfg.until !== undefined ? (
                 <div className="grid gap-3 sm:grid-cols-2">
                   <DateField label="Which date?" value={cfg.until} onChange={(v) => setCfg('until', v)} />
-                  <TextInput label="Days after it (optional)" info="Use a minus number for days before." type="number" value={cfg.offsetDays ?? ''} onChange={(v) => setCfg('offsetDays', v === '' ? undefined : Number(v))} />
+                  <TextInput label="Days after it" info="Use a minus number for days before." type="number" value={cfg.offsetDays ?? ''} onChange={(v) => setCfg('offsetDays', v === '' ? undefined : Number(v))} />
                 </div>
               ) : <Length label="How long?" value={waitLength(cfg)} onChange={(v) => setAll((c) => withWaitLength(c, v))} />}
             </>
@@ -319,7 +319,7 @@ export default function StepEditor({ step, allSteps, inputsList = [], recordType
               {cfg.kind === 'result.certificate' && <CertificateField value={cfg.ruleKey || ''} onChange={(v) => setCfg('ruleKey', v)} />}
               {cfg.kind === 'result.rent' && <p className="text-xs text-muted">Counts rent dated from the first of the month the recipe began, once it comes to a full month’s rent.</p>}
               {reply && (
-                <TablePick label="Save each reply to a table (optional)" none="Don’t save them" value={cfg.saveTo} name={cfg.saveToName}
+                <TablePick label="Save each reply to a table" none="Don’t save them" value={cfg.saveTo} name={cfg.saveToName}
                   hint={cfg.saveTo ? 'A row is added as each reply arrives. AI fills in the columns, and a newer reply from the same person updates their row.' : undefined}
                   onChange={(t) => setAll(({ saveTo: _id, saveToName: _name, ...c }) => (t ? { ...c, kind: 'email.reply', saveTo: t.id, saveToName: t.name } : c))} />
               )}
@@ -338,7 +338,7 @@ export default function StepEditor({ step, allSteps, inputsList = [], recordType
               <DetailField label="What should it ask you?" value={cfg.title || ''} onChange={(v) => setCfg('title', v)} />
               <DetailField label="What do you need to know to decide?" rows={3} value={cfg.summary || ''} onChange={(v) => setCfg('summary', v)} />
               {cfg.choicesFrom ? <p className="text-xs text-muted">You pick from the list made by an earlier step.</p> : (
-                <TextInput label="Choices to pick from (optional)" placeholder="Morning, Afternoon" hint="Put a comma between them. Leave empty for a plain yes or no."
+                <TextInput label="Choices to pick from" placeholder="Morning, Afternoon" hint="Put a comma between them. Leave empty for a plain yes or no."
                   value={Array.isArray(cfg.options) ? cfg.options.map((o) => (typeof o === 'string' ? o : o.label || o.name || o.key)).join(', ') : ''}
                   onChange={(v) => setCfg('options', v.split(',').map((x) => x.trimStart()).filter((x, i, all) => x || i === all.length - 1))} />
               )}
@@ -363,7 +363,7 @@ export default function StepEditor({ step, allSteps, inputsList = [], recordType
               <DetailField label="What is it?" value={cfg.title || ''} onChange={(v) => setCfg('title', v)} placeholder="Viewing at 12 Sample Street" />
               <div className="grid gap-3 sm:grid-cols-2">
                 <DateField label="Starts" value={cfg.startAt || ''} onChange={(v) => setCfg('startAt', v)} />
-                <DateField label="Ends (optional)" value={cfg.endAt || ''} onChange={(v) => setCfg('endAt', v)} />
+                <DateField label="Ends" value={cfg.endAt || ''} onChange={(v) => setCfg('endAt', v)} />
               </div>
               <Select label="Which calendar?" value={cfg.calendar || 'work'} onChange={(v) => setCfg('calendar', v)} options={[{ value: 'work', label: 'Work' }, { value: 'personal', label: 'Personal' }]} />
               <Select label="Remind me" value={String(cfg.reminders?.[0] ?? '')} onChange={(v) => setCfg('reminders', v === '' ? undefined : [Number(v)])}
@@ -423,7 +423,7 @@ export default function StepEditor({ step, allSteps, inputsList = [], recordType
                     ...(cfg.matchThreadsFrom && !earlier.some((s) => s.id === cfg.matchThreadsFrom) ? [{ value: cfg.matchThreadsFrom, label: 'A step that is no longer before this one' }] : [])]} />
               )}
               {type === 'approval.ask' && <TextInput className="sm:w-48" label="Stop asking after, in hours" type="number" min="1" value={cfg.expiresInHours ?? cfg.timeoutHours ?? 48} onChange={(v) => setCfg('expiresInHours', v === '' ? '' : Number(v))} />}
-              {type === 'research.find' && <DetailField label="Other words to look for (optional)" placeholder="Leeds slate" value={cfg.query || ''} onChange={(v) => setCfg('query', v)} />}
+              {type === 'research.find' && <DetailField label="Other words to look for" placeholder="Leeds slate" value={cfg.query || ''} onChange={(v) => setCfg('query', v)} />}
               {type === 'log' && (
                 <div className="grid gap-3 sm:grid-cols-2">
                   <PropertyPick label="Save it to another property" none="The one this recipe is for" value={cfg.propertyId || ''} onChange={(v) => setCfg('propertyId', v)} />
@@ -471,7 +471,7 @@ function RecordStepFields({ type, cfg, setCfg, recordType, recipeId, earlierStep
     <div className={box}>
       <div className="grid gap-3 sm:grid-cols-2">
         <DetailField label="What needs doing?" value={cfg.name || ''} onChange={(v) => setCfg('name', v)} />
-        <TextInput label="Due in how many days? (optional)" type="number" min="0" value={cfg.dueInDays ?? ''} onChange={(v) => setCfg('dueInDays', v === '' ? '' : Number(v))} />
+        <TextInput label="Due in how many days?" type="number" min="0" value={cfg.dueInDays ?? ''} onChange={(v) => setCfg('dueInDays', v === '' ? '' : Number(v))} />
       </div>
       <DetailField label="Details" rows={3} value={cfg.description || ''} onChange={(v) => setCfg('description', v)} />
       <p className="text-xs text-muted">It goes in the project this is for, or the property’s newest open project. If there is none, one is made.</p>
@@ -570,7 +570,7 @@ function RecordStepFields({ type, cfg, setCfg, recordType, recipeId, earlierStep
     <div className="grid gap-3 sm:grid-cols-2">
       <Select label="Files from which reply?" value={cfg.fromStep || ''} onChange={(v) => setCfg('fromStep', v)}
         options={[{ value: '', label: 'The latest reply' }, ...earlierSteps.filter((s) => canonicalType(s.type) === 'wait.event').map((s) => ({ value: s.id, label: s.name || s.id }))]} />
-      <TextInput label="Tag them (optional)" placeholder="quote" value={cfg.tag || ''} onChange={(v) => setCfg('tag', v)} />
+      <TextInput label="Tag them" placeholder="quote" value={cfg.tag || ''} onChange={(v) => setCfg('tag', v)} />
     </div>
   );
   const usable = (recipes.data || []).filter((r) => r.id !== recipeId && r.enabled && !r.is_one_shot && !r.is_example && !r.agent_key_id);

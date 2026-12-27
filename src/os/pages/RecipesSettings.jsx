@@ -398,8 +398,8 @@ function TriageRulesCard({ canEdit }) {
   const removeRule = async (idx) => {
     const r = rules[idx];
     if (!(await confirmDialog({
-      title: 'Delete triage rule',
-      message: `Remove triage rule "${r.label}"?`,
+      title: `Remove “${r.label}”?`,
+      message: 'Emails stop being sorted by this rule.',
       confirmLabel: 'Remove',
       cancelLabel: 'Cancel',
       danger: true,

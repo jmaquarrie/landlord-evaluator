@@ -1,12 +1,13 @@
 // Property › Attached: the people, projects, deals, events and recipes joined to a property, in one list (F-582).
 import { useState } from 'react';
-import { Button, Card, Heading, IconButton, Modal, Select, Tag } from '../../components/ui.jsx';
+import { Button, Card, Heading, IconButton, Select, Tag } from '../../components/ui.jsx';
 import { stored } from '../../lib/format.js';
 import { api, useLoad } from '../api.js';
 import { ErrorNotice, Loading } from '../components.jsx';
 import { dayMonth } from '../format.js';
 import { useSession } from '../session.jsx';
 import { toastSaved } from '../toast.js';
+import FormModal, { Fields } from './FormModal.jsx';
 
 const ROLES = ['Letting agent', 'Builder', 'Electrician', 'Plumber', 'Gas Safe engineer', 'Solicitor', 'Broker', 'Surveyor', 'Accountant', 'Selling agent', 'Vendor'];
 
@@ -82,12 +83,11 @@ function AddContact({ p, contacts, onClose, onSaved }) {
     } catch (e) { setError(e); }
   };
   return (
-    <Modal open title="Add contact" onClose={onClose} footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!form.contact_id} onClick={save}>Save</Button></>}>
-      <div className="space-y-3">
-        <ErrorNotice error={error} />
+    <FormModal title="Add contact" onClose={onClose} save={save} error={error} needs={!form.contact_id && 'a contact'}>
+      <Fields>
         <Select label="Contact" value={form.contact_id} onChange={(contact_id) => setForm({ ...form, contact_id })} options={[{ value: '', label: 'Choose…' }, ...contacts.map((c) => ({ value: c.id, label: [c.name, c.company].filter(Boolean).join(', ') }))]} />
-        <Select label="Role" value={form.role} onChange={(role) => setForm({ ...form, role })} options={[{ value: '', label: '—' }, ...ROLES.map((r) => ({ value: r, label: r }))]} />
-      </div>
-    </Modal>
+        <Select label="Role" value={form.role} onChange={(role) => setForm({ ...form, role })} options={[{ value: '', label: 'Not set' }, ...ROLES.map((r) => ({ value: r, label: r }))]} />
+      </Fields>
+    </FormModal>
   );
 }

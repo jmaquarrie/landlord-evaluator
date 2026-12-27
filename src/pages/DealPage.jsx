@@ -19,7 +19,7 @@ import RecordEmails from '../os/components/RecordEmails.jsx';
 import RecordCalls from '../os/components/RecordCalls.jsx';
 import DealActions from './deal/DealActions.jsx';
 import { AreaFlags } from '../os/pages/PlanningPage.jsx';
-import { Button, Modal, TextInput, EmptyState, Notice, Sections, Stat, Answer, LinePicture, Tabs, Tag, cx, BackLink, Heading, FigureRow, TextButton } from '../components/ui.jsx';
+import { Button, TextInput, EmptyState, Notice, Sections, Stat, Answer, LinePicture, Tabs, Tag, cx, BackLink, Heading, FigureRow, TextButton, Info } from '../components/ui.jsx';
 import { DealScore } from '../components/DealScore.jsx';
 import RentAnalysis from './deal/RentAnalysis.jsx';
 import SignalTags from '../components/SignalTags.jsx';
@@ -38,6 +38,7 @@ import WhoBuysTab from './deal/WhoBuysTab.jsx';
 import ViewingTab from './deal/ViewingTab.jsx';
 import StrategyTab from './deal/StrategyTab.jsx';
 import { DealArea } from '../os/pages/AreaPage.jsx';
+import FormModal, { Fields, More } from '../os/components/FormModal.jsx';
 
 
 const AGENT_FIELDS={agent:'Agency',agentName:'Contact name',agentEmail:'Email',agentPhone:'Phone',agentAddress:'Branch address',agentWebsite:'Website'};
@@ -52,25 +53,23 @@ const savedAgent=deal=>{
 function ListingContact({deal,forEmail,onSave,close}) {
   const [draft,setDraft]=useState(()=>savedAgent(deal));
   const [busy,setBusy]=useState(false);
-  const [error,setError]=useState('');
+  const [error,setError]=useState(null);
   const url=deal.listingUrl||deal.url;
   const noEmail=forEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(draft.agentEmail||'').trim());
   async function find(){
-    setBusy(true);setError('');
+    setBusy(true);setError(null);
     try{
       const found=await api.post('/api/ai/listing-contact',{url});
       setDraft(current=>({...found,...current}));
-    }catch(e){setError(e.message);}finally{setBusy(false);}
+    }catch(e){setError(e);}finally{setBusy(false);}
   }
-  return <Modal open title="Listing contact" onClose={close} footer={<Button variant="primary" disabled={busy || noEmail} onClick={()=>onSave({...draft,...(draft.agentEmail && {agentEmail:draft.agentEmail.trim()})})}>{forEmail ? 'Save and write email' : 'Save details'}</Button>}>
-    <div className="space-y-3">
-      {forEmail && <p className="text-sm">Add the agent’s email address first. It is kept with the deal.</p>}
-      {url ? <Button disabled={busy} onClick={find}>{busy?'Checking listing…':'Find missing details with AI'}</Button> : <p>Add a listing URL for AI lookup.</p>}
-      <p className="text-xs text-muted">Check against the listing before saving. Recipes can use these fields as record tags.</p>
-      {error && <p role="alert">{error}</p>}
-      {Object.entries(AGENT_FIELDS).map(([key,label])=><TextInput key={key} label={label} value={draft[key]||''} onChange={v=>setDraft({...draft,[key]:v})}/>)}
-    </div>
-  </Modal>;
+  const box=key=><TextInput key={key} label={AGENT_FIELDS[key]} type={key==='agentEmail' ? 'email' : key==='agentPhone' ? 'tel' : 'text'} value={draft[key]||''} onChange={v=>setDraft({...draft,[key]:v})}/>;
+  return <FormModal title="Listing contact" onClose={close} busy={busy} busyLabel="Checking…" error={error} needs={noEmail && 'the agent’s email address'}
+    save={()=>onSave({...draft,...(draft.agentEmail && {agentEmail:draft.agentEmail.trim()})})} saveLabel={forEmail ? 'Save and write email' : 'Save'}>
+    <Fields>{['agent','agentName','agentEmail','agentPhone'].map(box)}</Fields>
+    {url && <div className="flex items-center gap-2"><Button size="sm" disabled={busy} onClick={find}>{busy?'Checking listing…':'Find with AI'}</Button><Info>Fills in what is missing from the listing. Check it before saving.</Info></div>}
+    <More name="listing-contact" hint="Branch address, website" values={[draft.agentAddress,draft.agentWebsite]}>{['agentAddress','agentWebsite'].map(box)}</More>
+  </FormModal>;
 }
 
 const MISSING = {
@@ -217,8 +216,8 @@ export default function DealPage({ id, tab = 'numbers' }) {
 
   const remove = async () => {
     if (!(await confirmDialog({
-      title: 'Delete deal',
-      message: `Delete ${deal.address}? This can't be undone.`,
+      title: `Delete ${deal.address}?`,
+      message: 'You can’t undo this.',
       confirmLabel: 'Delete',
       cancelLabel: 'Cancel',
       danger: true,

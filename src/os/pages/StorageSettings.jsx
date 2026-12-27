@@ -81,8 +81,8 @@ export function StorageSettings() {
             )}
             <Button disabled={!!busy} onClick={async () => {
               if (!(await confirmDialog({
-                title: 'Disconnect Google Drive',
-                message: 'Disconnect Google Drive? Files already there stay there.',
+                title: 'Disconnect Google Drive?',
+                message: 'Files already there stay there.',
                 confirmLabel: 'Disconnect',
                 cancelLabel: 'Cancel',
                 danger: true,

@@ -200,7 +200,8 @@ broken or waiting for a decision, and never hide the only way to finish what the
 | Edit in place, no border until pointed at | `look="quiet"` |
 | A coloured task status | `Picker look="bare"` with `statusTone`, the same colours on every screen |
 
-`className` sets width and spacing only ✓. Labels sit above, 12px, and optional fields say so.
+`className` sets width and spacing only ✓. Labels sit above, 12px. On a page, optional fields say so. In a popup
+there are no asterisks and no “(optional)” ✓: it says beside Save what it still needs. An empty choice reads `Choose…` when one is needed, otherwise `None` or `Not set`.
 
 - A box whose text can hold `{{details}}`, such as an email in a recipe, is a `DetailField` inside a `Details` provider.
   It shows each one as a named label with an "Add a detail" menu. Never show or ask for the code itself.
@@ -211,12 +212,31 @@ Never the browser's own pop-ups ✓. All three are in `src/os/ConfirmDialog.jsx`
 
 - Yes or no: `useConfirm` or `confirmDialog`.
 - One value, such as a name or a date: `promptDialog`. It gives back null on Cancel, and `validate`
-  explains a wrong answer without closing. Two or more values need a `Modal`.
+  explains a wrong answer without closing. Two or more values need a `FormModal`.
 - It went wrong and there is nowhere on the page to say so: `noticeDialog`.
+- The title asks the question and names the record (“Delete 12 Sample Street?”). `message` ✓ is one line on what follows from
+  yes. The button says what it does (“Delete”), never OK.
 
-## Windows
+## Popups
 
-- `Modal` has a down arrow beside the ✕ that minimises it to the bottom right, next to Ask. What was typed stays, even on another page. Leave it on; pass `canFold={false}` only when leaving the window would lose something outside it.
+Anything you fill in is a `FormModal` (`src/os/components/FormModal.jsx`); anything you only read or pick from is a `Modal`.
+
+- **Only what most people need shows.** Six boxes or so, two to a line on a computer (`Fields`). A new record starts with the boxes it
+  can't do without. Everything else waits in closed rows (`More` inside `Rows`), which name what is in them and say how many are
+  filled in. A row stays open or closed as you left it. Nothing is taken away to make a popup shorter.
+- **Title:** the thing and what you are doing: New task, Edit property, Add loan. No sentence under it; put a word of help in `info`.
+- **Owner:** set in the top bar beside the ✕, never among the boxes (`owner` on `FormModal`). It reads “Owner” until someone is
+  chosen, then shows their initials in a circle.
+- **Foot, the same every time:** Delete or an Actions menu on the left, then what is still needed, Cancel, and one orange button. It
+  says Save unless it does something else, such as Send or Start purchase. A `Modal` with no `footer` gets a Close button.
+- **Errors** show beside the buttons, so they are never scrolled out of sight.
+- **Enter** saves. Pass `enter={false}` where the button sends, calls or spends.
+- **Closing** with something typed asks first. Cancel doesn't.
+- **Narrow** unless it holds a table, a picture or a long message (`wide`). It should fit a phone without scrolling at rest.
+- Yes or no is a `Toggle`. Tick boxes are only for picking from a list.
+- Add a new popup to `e2e/popups.mjs`, and the browser tests check it on a computer and a phone.
+
+- It has a down arrow beside the ✕ that minimises it to the bottom right, next to Ask. What was typed stays, even on another page. Leave it on; pass `canFold={false}` only when leaving the window would lose something outside it.
 
 ## Tables
 
@@ -241,7 +261,7 @@ The bottom right corner of a report resizes it (`ResizeCorner`): half or full wi
 
 A chart, or a figure that adds up records, opens them when pressed: `Behind` over the page, never a new page. A button whose words belong in a PDF has `data-reads`, or the PDF leaves it out.
 
-Whose a record is: `OwnerField` in a form, `RecordOwner` at the top of a page, `OwnerMark` for initials where there is no room for a name. Call it "Record owner", never "Owner", which is the entity that owns a property.
+Whose a record is: `owner` on a `FormModal`, `RecordOwner` at the top of a page, `OwnerMark` for initials in a list. The entity that owns a property is “Owned by” or “Owning entity”, so the two are never mixed up.
 
 Tinted boxes inside a card use `rounded-lg`. Nothing is rounder than 12px except pills ✓.
 

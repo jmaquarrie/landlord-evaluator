@@ -50,6 +50,7 @@ function loadPicker() {
 }
 
 import { presentPicker } from './presentPicker.js';
+import FormModal from './components/FormModal.jsx';
 /** Google's own file picker. Files and folders can both be chosen. */
 async function pickFromDrive() {
   const cfg = await api.get('/api/storage/gdrive/picker');
@@ -335,8 +336,8 @@ export function RecordFiles({
   const remove = async (att) => {
     const elsewhere = ['gdrive-link', 'gdrive-folder'].includes(att.storage);
     if (!(await confirmDialog({
-      title: elsewhere || att.storage === 'link' ? 'Remove from this record' : 'Delete file',
-      message: elsewhere ? `Remove "${att.filename}" from this record? It stays in your Google Drive.` : att.storage === 'link' ? `Remove the link "${att.filename}"?` : `Delete "${att.filename}"?`,
+      title: `${elsewhere || att.storage === 'link' ? 'Remove' : 'Delete'} “${att.filename}”?`,
+      message: elsewhere ? 'It stays in your Google Drive.' : att.storage === 'link' ? 'Only the link goes. What it opens stays where it is.' : 'You can’t undo this.',
       confirmLabel: elsewhere || att.storage === 'link' ? 'Remove' : 'Delete', cancelLabel: 'Cancel', danger: true,
     }))) return;
     run('remove', () => api.del(`/api/attachments/file/${att.id}`));
@@ -457,13 +458,10 @@ function LinkModal({ onClose, onSave }) {
   const [name, setName] = useState('');
   const { busy, error, save } = useSave(async () => { await onSave({ url: url.trim(), name: name.trim() }); onClose(); });
   return (
-    <Modal open title="Add link" onClose={onClose} footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={busy || !url.trim()} onClick={save}>{busy ? 'Adding…' : 'Add'}</Button></>}>
-      <div className="space-y-3">
-        <TextInput label="Web address" type="url" inputMode="url" placeholder="https://" value={url} onChange={setUrl} autoFocus />
-        <TextInput label="Name (optional)" value={name} onChange={setName} />
-        {error && <Notice tone="danger">{error.message}</Notice>}
-      </div>
-    </Modal>
+    <FormModal title="Add link" onClose={onClose} save={save} busy={busy} error={error} needs={!url.trim() && 'a web address'}>
+      <TextInput label="Web address" type="url" inputMode="url" placeholder="https://" value={url} onChange={setUrl} autoFocus />
+      <TextInput label="Name" placeholder="Taken from the address if blank" value={name} onChange={setName} />
+    </FormModal>
   );
 }
 
@@ -472,13 +470,10 @@ function RenameModal({ file, onClose, onSaved }) {
   const [tags, setTags] = useState((file.tags || []).join(', '));
   const { busy, error, save } = useSave(async () => { await api.patch(`/api/attachments/file/${file.id}`, { filename: name, tags: tags.split(',') }); onSaved(); });
   return (
-    <Modal open title="Rename" onClose={onClose} footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={busy || !name.trim()} onClick={save}>{busy ? 'Saving…' : 'Save'}</Button></>}>
-      <div className="space-y-3">
-        <TextInput label="Name" value={name} onChange={setName} autoFocus />
-        <TextInput label="Tags (optional, with commas between)" placeholder="certificate, gas" value={tags} onChange={setTags} />
-        {error && <Notice tone="danger">{error.message}</Notice>}
-      </div>
-    </Modal>
+    <FormModal title="Rename" onClose={onClose} save={save} busy={busy} error={error} needs={!name.trim() && 'a name'}>
+      <TextInput label="Name" value={name} onChange={setName} autoFocus />
+      <TextInput label="Tags" placeholder="Separate with commas" value={tags} onChange={setTags} />
+    </FormModal>
   );
 }
 

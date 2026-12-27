@@ -1,7 +1,7 @@
 import { OwnerOnly } from '../session.jsx';
 import {ActivityButton} from '../components/Activity.jsx';
 import { useMemo, useState } from 'react';
-import { Button, Modal, Select, TextInput, Input } from '../../components/ui.jsx';
+import { Button, Modal, Select, TextInput, Input, Toggle } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { ErrorNotice } from '../components.jsx';
 import { describeDetail, plainDetails } from '../../lib/recipeDetails.js';
@@ -105,7 +105,7 @@ export default function SequenceBuilder({record, recordType, recipe, oneShot = f
   }
   return <Modal open title={recipe ? 'Edit recipe' : oneShot ? 'New one-shot' : 'New recipe'} onClose={onClose}
     footer={<><Button onClick={onClose}>Cancel</Button>
-      <Button variant="primary" disabled={busy || !actions.length} onClick={save}>{record ? 'Save and check' : oneShot ? 'Save and choose a record' : 'Save'}</Button></>}>
+      <Button variant={actions.length ? 'primary' : 'secondary'} disabled={busy || !actions.length} onClick={save}>{record ? 'Save and check' : oneShot ? 'Save and choose a record' : 'Save'}</Button></>}>
     <Details.Provider value={details}><fieldset disabled={busy} className="min-w-0 space-y-4 text-left">
       <ActivityButton type={recordType || recipe?.attached_record_type} id={record?.id || recipe?.attached_record_id} label="Review calls and activity"/>
       <section className="space-y-2 rounded-lg bg-brand-soft p-3">
@@ -114,7 +114,7 @@ export default function SequenceBuilder({record, recordType, recipe, oneShot = f
         <div className="flex flex-wrap items-center justify-end gap-2">
           <div className="flex items-center gap-2">
             <OwnerOnly><a href="#/settings/ai" className="text-xs font-medium text-brand hover:underline">Choose which AI does this</a></OwnerOnly>
-            <Button variant="primary" disabled={!prompt.trim() || busy} onClick={generate}>
+            <Button variant={actions.length ? 'secondary' : 'primary'} disabled={!prompt.trim() || busy} onClick={generate}>
               {busy ? 'Building…' : actions.length ? 'Build it again' : 'Build it'}
             </Button>
           </div>
@@ -125,7 +125,7 @@ export default function SequenceBuilder({record, recordType, recipe, oneShot = f
         setActions(previous.actions); setName(previous.name); setPrevious(null); setExpanded(null);
       }}>Undo redraft</Button>}
       {actions.length > 0 && <>
-        <Input size="title" look="quiet" aria-label="Recipe name" placeholder="Recipe name (optional)" value={name}
+        <Input size="title" look="quiet" aria-label="Recipe name" placeholder="Recipe name" value={name}
           onChange={e => setName(e.target.value)} className="w-full"/>
         {!record && <details open={!!source} className="rounded-lg border border-line p-3 text-sm">
           <summary>{source ? 'Starts by itself · '+registerDates[source] : 'Starts when I press Run'}</summary>
@@ -158,15 +158,12 @@ export default function SequenceBuilder({record, recordType, recipe, oneShot = f
             {open && <div className="space-y-2 border-t border-line p-3">
           {a.type === 'wait.duration' ? <>
               <TextInput type="number" min="1" label="How many days?" value={a.days} onChange={days => patch(i,{days})}/>
-              {actions[i-1]?.type === 'email.send' && <label className="flex items-center gap-2 text-sm">
-                <input type="checkbox" checked={!!a.stopOnReply} onChange={e=>patch(i,{stopOnReply:e.target.checked})}/>
-                Stop if they reply before then
-              </label>}
+              {actions[i-1]?.type === 'email.send' && <Toggle label="Stop if they reply before then" checked={a.stopOnReply} onChange={stopOnReply=>patch(i,{stopOnReply})}/>}
             </> :
             <>
               {email && <>
                 <SendFrom value={a.account} onChange={account => patch(i,{account})}/>
-                <DetailField label="What should the AI write about? (optional)" placeholder="Ask for a viewing next week" value={a.topic} onChange={topic => patch(i,{topic})}/>
+                <DetailField label="What should the AI write about?" placeholder="Ask for a viewing next week" value={a.topic} onChange={topic => patch(i,{topic})}/>
                 <div className="flex items-center gap-2">
                   <Button size="sm" disabled={!a.topic?.trim() || busy} onClick={() => request(async () => {
                     patch(i,await api.post('/api/recipes/email-template',{topic:a.topic}));

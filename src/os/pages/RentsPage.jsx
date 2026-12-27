@@ -9,14 +9,14 @@ import { money } from '../fields.js';
 import { dayMonth } from '../format.js';
 
 const FIELDS = [
-  { key: 'address', label: 'Address' },
+  { key: 'address', full: true, label: 'Address' },
   { key: 'postcode', label: 'Postcode' },
   { key: 'beds', label: 'Bedrooms', type: 'number' },
-  { key: 'property_type', label: 'Type', type: 'select', options: [{ value: '', label: '—' }, ...['terraced', 'semi-detached', 'detached', 'flat', 'bungalow'].map((v) => ({ value: v, label: v[0].toUpperCase() + v.slice(1) }))] },
-  { key: 'rent_monthly', label: 'Rent a month (£)', type: 'money' },
-  { key: 'seen_on', label: 'Seen on', type: 'date' },
-  { key: 'url', label: 'Link' },
-  { key: 'notes', label: 'Notes', type: 'textarea' },
+  { key: 'rent_monthly', full: true, required: true, need: 'the rent', label: 'Rent a month (£)', type: 'money' },
+  { key: 'property_type', more: true, label: 'Type', type: 'select', options: [{ value: '', label: 'Not set' }, ...['terraced', 'semi-detached', 'detached', 'flat', 'bungalow'].map((v) => ({ value: v, label: v[0].toUpperCase() + v.slice(1) }))] },
+  { key: 'seen_on', more: true, label: 'Seen on', type: 'date' },
+  { key: 'url', more: true, label: 'Link' },
+  { key: 'notes', more: true, label: 'Notes', type: 'textarea' },
 ];
 
 export default function RentsPage() {

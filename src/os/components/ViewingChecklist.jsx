@@ -149,7 +149,7 @@ export default function ViewingChecklist({ list, answers, onAnswer, onNoteDone, 
     photos.reload();
   };
   const remove = async (att) => {
-    if (!(await confirmDialog({ title: 'Delete photo', message: `Delete ${att.filename}?`, confirmLabel: 'Delete', cancelLabel: 'Cancel', danger: true }))) return;
+    if (!(await confirmDialog({ title: 'Delete this photo?', message: 'You can’t undo this.', confirmLabel: 'Delete', cancelLabel: 'Cancel', danger: true }))) return;
     try {
       await api.del(`/api/attachments/file/${att.id}`);
       photos.reload();

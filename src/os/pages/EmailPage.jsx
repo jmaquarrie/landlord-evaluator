@@ -5,7 +5,7 @@ import RecordRecipe from '../components/RecordRecipe.jsx';
 // Email: mail from the domains in Settings > Email, with AI drafts, chat about an email, and
 // sending through the approval queue (Hermes or n8n sends). Server: server/src/routes/email.js.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Card, Chip, Modal, Notice, Segmented, Select, Tag, TextArea, TextInput, cx, IconButton, TextButton, BackLink, Input, Picker, Heading } from '../../components/ui.jsx';
+import { Button, Card, Chip, Notice, Segmented, Select, Tag, TextArea, TextInput, cx, IconButton, TextButton, BackLink, Input, Picker, Heading } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 import { ActionsMenu, ErrorNotice, Loading, PageHeader, RequireServer, SkeletonList } from '../components.jsx';
@@ -19,6 +19,7 @@ import { navigate, hashQuery } from '../../router.js';
 import { remindLabel } from '../../lib/remind.js';
 import { toggleSelection } from '../../lib/selection.js';
 import { Conversation } from './ChatPage.jsx';
+import FormModal, { Fields, More } from '../components/FormModal.jsx';
 
 const when = (ts) => {
   const d = new Date(ts);
@@ -912,50 +913,8 @@ function EmailMessage({ id, open, timeline, version, targets, tagChoices, remind
           </div>
         )}
 
-      <Modal
-        open={!!proposedInvoice}
-        title="Confirm extracted invoice"
-        onClose={() => setProposedInvoice(null)}
-        footer={
-          <>
-            <Button onClick={() => setProposedInvoice(null)}>Cancel</Button>
-            <Button variant="primary" disabled={confirmingInvoice} onClick={confirmInvoice}>
-              {confirmingInvoice ? 'Saving…' : 'Confirm & save invoice'}
-            </Button>
-          </>
-        }
-      >
-        {proposedInvoice && (
-          <div className="space-y-3">
-            <ErrorNotice error={error} />
-            {proposedInvoice.unread?.length > 0 && <Notice tone="warning">Could not read {proposedInvoice.unread.join(', ')}, so check the details against the file.</Notice>}
-            <TextInput label="Supplier" value={proposedInvoice.supplier} onChange={(v) => setProposedInvoice({ ...proposedInvoice, supplier: v })} />
-            <div className="grid gap-3 sm:grid-cols-2">
-              <TextInput label="Amount (£)" type="number" step="0.01" value={proposedInvoice.amount} onChange={(v) => setProposedInvoice({ ...proposedInvoice, amount: v })} />
-              <TextInput label="Invoice date" type="date" value={proposedInvoice.date} onChange={(v) => setProposedInvoice({ ...proposedInvoice, date: v })} />
-            </div>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <TextInput label="Reference" value={proposedInvoice.reference} onChange={(v) => setProposedInvoice({ ...proposedInvoice, reference: v })} />
-              <Select label="Property" value={proposedInvoice.property_id} onChange={(v) => setProposedInvoice({ ...proposedInvoice, property_id: v })}
-                options={[{ value: '', label: 'Select property…' }, ...(targets.data?.properties || []).map((p) => ({ value: p.id, label: p.name }))]} />
-            </div>
-            <TextInput label="Description" value={proposedInvoice.description} onChange={(v) => setProposedInvoice({ ...proposedInvoice, description: v })} />
-            {proposedInvoice.lines.length>0 && <div className="rounded-lg bg-paper p-3 text-sm">
-              <strong>Invoice breakdown</strong>
-              {proposedInvoice.lines.map((l,i)=><div key={i} className="flex justify-between gap-2 py-1">
-                <span>{l.description}</span><span>£{l.amount.toFixed(2)}</span>
-              </div>)}
-              <Button size="sm" onClick={()=>setProposedInvoice({...proposedInvoice,lines:[]})}>Use total only</Button>
-            </div>}
-            <TextArea label="Notes" rows={2} value={proposedInvoice.notes} onChange={(v) => setProposedInvoice({ ...proposedInvoice, notes: v })} />
-            {proposedInvoice.attachments?.length > 0 && (
-              <p className="text-xs text-muted">
-                Confirming will also attach {proposedInvoice.attachments.map((a) => a.filename).join(', ')} to the selected property.
-              </p>
-            )}
-          </div>
-        )}
-      </Modal>
+      {proposedInvoice && <ProposedInvoice invoice={proposedInvoice} set={(patch) => setProposedInvoice({ ...proposedInvoice, ...patch })} properties={targets.data?.properties || []}
+        busy={confirmingInvoice} error={error} save={confirmInvoice} onClose={() => setProposedInvoice(null)} />}
 
       {addingTask && <CreateTaskModal email={e} onClose={() => setAddingTask(false)} onCreated={() => { reload(); }} />}
       {addingContact && (
@@ -964,6 +923,33 @@ function EmailMessage({ id, open, timeline, version, targets, tagChoices, remind
       )}
 
     </>
+  );
+}
+
+/** An invoice AI read from an email, to check against the file before it is saved. */
+function ProposedInvoice({ invoice: x, set, properties, busy, error, save, onClose }) {
+  const box = (key) => ({ value: x[key], onChange: (v) => set({ [key]: v }) });
+  return (
+    <FormModal title="Check this invoice" onClose={onClose} save={save} busy={busy} error={error}>
+      {x.unread?.length > 0 && <Notice tone="warning">Could not read {x.unread.join(', ')}, so check the details against the file.</Notice>}
+      <TextInput label="Supplier" {...box('supplier')} />
+      <Fields>
+        <TextInput label="Amount (£)" type="number" step="0.01" {...box('amount')} />
+        <TextInput label="Invoice date" type="date" {...box('date')} />
+        <Select label="Property" info={x.attachments?.length > 0 ? `${x.attachments.map((a) => a.filename).join(', ')} is kept with it too` : undefined} {...box('property_id')}
+          options={[{ value: '', label: 'Choose…' }, ...properties.map((p) => ({ value: p.id, label: p.name }))]} />
+        <TextInput label="Reference" {...box('reference')} />
+      </Fields>
+      {x.lines.length > 0 && <div className="rounded-lg bg-paper p-3 text-sm">
+        <Heading size="label">What it is for</Heading>
+        {x.lines.map((l, i) => <div key={i} className="flex justify-between gap-2 py-1"><span>{l.description}</span><span>£{l.amount.toFixed(2)}</span></div>)}
+        <Button size="sm" onClick={() => set({ lines: [] })}>Use total only</Button>
+      </div>}
+      <More name="email-invoice" hint="Description, notes" values={[x.description, x.notes]}>
+        <TextInput label="Description" {...box('description')} />
+        <TextArea label="Notes" rows={2} {...box('notes')} />
+      </More>
+    </FormModal>
   );
 }
 
@@ -978,8 +964,7 @@ function AddContactModal({ email, onClose, onSaved }) {
   const set = (patch) => setForm((f) => ({ ...f, ...patch }));
   const kind = form.kind ?? (kinds.includes(email.domain_type) ? email.domain_type : 'Other');
   const company = form.company ?? (found.data?.company?.name || '');
-  const save = async (ev) => {
-    ev.preventDefault();
+  const save = async () => {
     setBusy(true);
     setError(null);
     try {
@@ -991,19 +976,15 @@ function AddContactModal({ email, onClose, onSaved }) {
     }
   };
   return (
-    <Modal open title="Add contact" onClose={onClose}
-      footer={<><Button onClick={onClose} disabled={busy}>Cancel</Button><Button variant="primary" type="submit" form="add-contact" disabled={busy || !form.name.trim()}>{busy ? 'Saving…' : 'Save'}</Button></>}>
-      <form id="add-contact" className="space-y-3" onSubmit={save}>
-        <ErrorNotice error={error} />
-        <p className="break-words text-sm text-muted">{email.counterpart}</p>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <TextInput label="Name" value={form.name} onChange={(name) => set({ name })} />
-          <Select label="Type" value={kind} onChange={(v) => set({ kind: v })} options={[...new Set([...kinds, kind])].map((k) => ({ value: k, label: k }))} />
-          <TextInput label="Company (optional)" value={company} onChange={(v) => set({ company: v })} />
-          <TextInput label="Phone (optional)" type="tel" value={form.phone} onChange={(phone) => set({ phone })} />
-        </div>
-      </form>
-    </Modal>
+    <FormModal title="Add contact" onClose={onClose} save={save} busy={busy} error={error} needs={!form.name.trim() && 'a name'}>
+      <p className="break-words text-sm text-muted">{email.counterpart}</p>
+      <Fields>
+        <TextInput label="Name" value={form.name} onChange={(name) => set({ name })} />
+        <Select label="Type" value={kind} onChange={(v) => set({ kind: v })} options={[...new Set([...kinds, kind])].map((k) => ({ value: k, label: k }))} />
+        <TextInput label="Company" value={company} onChange={(v) => set({ company: v })} />
+        <TextInput label="Phone" type="tel" value={form.phone} onChange={(phone) => set({ phone })} />
+      </Fields>
+    </FormModal>
   );
 }
 
@@ -1158,8 +1139,8 @@ function DraftCard({ email, accounts, draft, archived = [], onChanged }) {
             disabled={!!busy}
             onClick={async () => {
               if (!(await confirmDialog({
-                title: 'Delete draft',
-                message: 'Delete this draft for good? This cannot be undone. Archive keeps it instead.',
+                title: 'Delete this draft for good?',
+                message: 'You can’t undo this. Archive keeps it instead.',
                 confirmLabel: 'Delete',
                 cancelLabel: 'Cancel',
                 danger: true,

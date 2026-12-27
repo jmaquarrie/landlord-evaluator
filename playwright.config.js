@@ -16,9 +16,9 @@ export default defineConfig({
   use: { baseURL: `http://127.0.0.1:${PORT}`, locale: 'en-GB', timezoneId: 'Europe/London', bypassCSP: true, serviceWorkers: 'block' },
   projects: [
     { name: 'desktop light', use: { ...desktop, colorScheme: 'light' } },
-    { name: 'desktop dark', testMatch: 'screens.e2e.js', use: { ...desktop, colorScheme: 'dark' } },
+    { name: 'desktop dark', testMatch: ['screens.e2e.js', 'popups.e2e.js'], use: { ...desktop, colorScheme: 'dark' } },
     { name: 'phone light', use: { ...phone, colorScheme: 'light' } },
-    { name: 'phone dark', testMatch: 'screens.e2e.js', use: { ...phone, colorScheme: 'dark' } },
+    { name: 'phone dark', testMatch: ['screens.e2e.js', 'popups.e2e.js'], use: { ...phone, colorScheme: 'dark' } },
   ],
   webServer: {
     command: 'npm run build && node e2e/server.mjs',

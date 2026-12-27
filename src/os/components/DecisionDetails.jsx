@@ -109,7 +109,7 @@ export function DecisionSnooze({ item, close, save, busy, error }) {
             Cancel
           </Button>
           <Button variant="primary" disabled={busy || !allowed(chosen)} onClick={() => save(item, chosen)}>
-            Use custom time
+            Snooze
           </Button>
         </>
       }
@@ -122,13 +122,13 @@ export function DecisionSnooze({ item, close, save, busy, error }) {
             Choose a time before this decision expires on {decisionDate(expiry)}.
           </p>
         )}
-        <div className="divide-y divide-line rounded-lg border border-line">
+        <div className="divide-y divide-line">
           {decisionPresets(now).map(({ label, time }) => (
             <button
               key={label}
               disabled={busy || !allowed(time)}
               onClick={() => save(item, time)}
-              className="flex w-full flex-wrap items-center justify-between gap-1 px-3 py-3 text-left enabled:hover:bg-paper disabled:opacity-50"
+              className="flex w-full flex-wrap items-center justify-between gap-1 py-2.5 text-left enabled:hover:bg-paper disabled:opacity-50"
             >
               <span className="font-semibold">{label}</span>
               <span className="text-xs">
@@ -137,7 +137,7 @@ export function DecisionSnooze({ item, close, save, busy, error }) {
             </button>
           ))}
         </div>
-        <TextInput type="datetime-local" label="Custom date and time" value={custom} onChange={setCustom} />
+        <TextInput type="datetime-local" label="Or choose a time" value={custom} onChange={setCustom} />
         {custom && !allowed(chosen) && (
           <p role="alert" className="text-xs text-rose-700">
             Choose a valid future UK time{item.expires_at ? ' before expiry' : ''}.

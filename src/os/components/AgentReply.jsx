@@ -108,7 +108,7 @@ export default function AgentReply({ viewing, contact, deal, answers, list, onSa
               </div>
               {offerNotIn && <p className="text-xs text-amber-800">{form.offer > 0 ? `Check the figures: the message should offer ${gbp(form.offer)} and no other amount.` : 'Enter your offer.'}</p>}
               <div className="flex flex-wrap items-end gap-2">
-                <div className="min-w-0 flex-1 basis-56" onBlur={(e) => e.stopPropagation()}><TextInput label="Ask AI to change it (optional)" value={ask} onChange={setAsk} placeholder="Warmer, shorter, mention I can move quickly" /></div>
+                <div className="min-w-0 flex-1 basis-56" onBlur={(e) => e.stopPropagation()}><TextInput label="Ask AI to change it" value={ask} onChange={setAsk} placeholder="Warmer, shorter, mention I can move quickly" /></div>
                 <Button disabled={!!busy} onClick={write}>{busy === 'ai' ? 'Writing…' : 'Write with AI'}</Button>
               </div>
               <div className="flex flex-wrap items-center justify-end gap-2">

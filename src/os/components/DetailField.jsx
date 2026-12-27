@@ -42,7 +42,7 @@ export function DetailMenu({ onPick, groups, label = 'Add a detail' }) {
   if (!groups.some((g) => g.options.length)) return null;
   return (
     <ObjectActions label={label} trigger={({ open, toggle }) => (
-      <TextButton className="whitespace-nowrap" aria-haspopup="true" aria-expanded={open} onMouseDown={(e) => e.preventDefault()} onClick={toggle}>{label}</TextButton>
+      <TextButton className="whitespace-nowrap py-1" aria-haspopup="true" aria-expanded={open} onMouseDown={(e) => e.preventDefault()} onClick={toggle}>{label}</TextButton>
     )}>
       {groups.map((g) => (
         <span key={g.name} role="group" aria-label={g.name} className="flex flex-col">

@@ -903,8 +903,11 @@ export function Row({ label, value, strong, tone, hint, info }) {
   );
 }
 
-/** `above`: opened from the chat panel, which itself sits over other dialogs. */
-export function Modal({ open, title, onClose, children, footer, wide, above, canFold = true }) {
+/**
+ * `above`: opened from the chat panel, which itself sits over other dialogs. With no `footer` it gets a Close button,
+ * so every popup ends the same way. For anything you fill in, use FormModal. `corner`: sits before Minimise and Close.
+ */
+export function Modal({ open, title, onClose, children, footer = <Button onClick={onClose}>Close</Button>, wide, above, canFold = true, corner }) {
   const panel = useRef(null);
   // Folded down beside the Ask button. Everything in it stays as it is (F-562).
   const [folded, setFolded] = useState(false);
@@ -968,6 +971,7 @@ export function Modal({ open, title, onClose, children, footer, wide, above, can
         >
           <Heading as="h2" size="title" className="truncate">{title}</Heading>
           <div className="flex shrink-0 items-center gap-0.5">
+            {corner}
             {canFold && <IconButton icon="down" label="Minimise" onClick={fold} />}
             <IconButton label="Close" onClick={onClose} />
           </div>

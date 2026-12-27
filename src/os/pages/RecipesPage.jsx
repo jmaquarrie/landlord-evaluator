@@ -31,6 +31,8 @@ import { Button, Card, EmptyState, Modal, Notice, Segmented, Select, Tag, TextAr
 import { navigate } from '../../router.js';
 import { api, useLoad } from '../api.js';
 import { confirmDialog, promptDialog } from '../ConfirmDialog.jsx';
+import FormModal, { More, Rows } from '../components/FormModal.jsx';
+import { thingIn } from '../../lib/formWords.js';
 import { ErrorNotice, Loading, PageHeader, RequireServer, Table, ActionsMenu } from '../components.jsx';
 import { useSession } from '../session.jsx';
 import RecordOwner from '../components/RecordOwner.jsx';
@@ -176,7 +178,7 @@ const ATTACH_RECORD_TYPES = [
   ...Object.keys(activityTypes).map(value=>({value,label:value[0].toUpperCase()+value.slice(1).replaceAll('-',' ')})),
 ];
 
-function RecordAttachmentField({ recordType, recordId, onChange, label = 'What is it about? (optional)' }) {
+function RecordAttachmentField({ recordType, recordId, onChange, label = 'What is it about?' }) {
   const endpoint = Object.hasOwn(activityTypes,recordType) ? '/api/'+(recordType==='email'?'email':activityTypes[recordType]) : null;
   const load = useLoad(
     () => (endpoint ? api.get(endpoint, { limit: 200 }) : Promise.resolve([])),
@@ -385,7 +387,7 @@ export function StartRunModal({ recipeId: initialRecipeId, initialInputs = {}, r
   };
 
   const renderInputField = (f) => {
-    const label = `${f.label || f.key}${f.required ? ' *' : ''}`;
+    const label = `${f.label || f.key}`;
     const val = inputs[f.key];
     const setVal = (v) => setInputs((prev) => ({ ...prev, [f.key]: v }));
 
@@ -537,38 +539,24 @@ export function StartRunModal({ recipeId: initialRecipeId, initialInputs = {}, r
   }}/>;
   const simple = isSequence(recipe);
   const problem = sequenceProblem(recipe, inputs);
+  const missing = simple ? [] : (recipe?.inputs || []).filter((f) => f.required && (inputs[f.key] == null || inputs[f.key] === '' || inputs[f.key].length === 0)).map((f) => thingIn(f.label || f.key));
+  const blocked = !recipe || !!problem || contactsLoad.loading;
+  const notOn = Boolean(recipe?.marketplace_source && !recipe.enabled);
+  const runLabel = rerun ? 'Run again' : 'Run';
   const showFields = !simple || editingRecipient || !!problem;
   const preview = value => String(value || '').replace(/\{\{inputs\.([\w-]+)\}\}/g, (_,key) => inputs[key] || '['+key+']');
   const firstTwo = (recipe?.steps || []).slice(0, 2);
 
   return (
-    <Modal
-      open
-      wide
+    <FormModal
       title={record ? 'Add recipe · ' + (record.name || record.subject || record.address || initialInputs.recordType) : recipe?.name || 'Run a recipe'}
-      onClose={onClose}
-      footer={
-        <>
-          <Button onClick={onClose} disabled={busy}>Cancel</Button>
-          <Button variant={defaultDryRun ? 'primary' : 'secondary'} onClick={() => submit(true)} disabled={busy || !recipe || !!problem || contactsLoad.loading}>
-            {busy ? 'Starting…' : 'Test it'}
-          </Button>
-          <Button variant={defaultDryRun ? 'secondary' : 'primary'} onClick={() => submit(false)} disabled={busy || !recipe || !!problem || contactsLoad.loading || Boolean(recipe.marketplace_source && !recipe.enabled)}>
-            {busy ? 'Starting…' : rerun ? 'Run again' : 'Run'}
-          </Button>
-        </>
-      }
+      onClose={onClose} enter={false} save={() => submit(defaultDryRun)} busy={busy} busyLabel="Starting…"
+      saveLabel={defaultDryRun ? 'Test it' : runLabel} disabled={blocked || (!defaultDryRun && notOn)} needs={blocked ? [] : missing}
+      more={<Button onClick={() => submit(!defaultDryRun)} disabled={busy || blocked || missing.length > 0 || (defaultDryRun && notOn)}>{defaultDryRun ? runLabel : 'Test it'}</Button>}
+      error={error || recipesLoad.error || propsLoad.error || history.error || lastCall.error}
     >
-      <div className="space-y-4">
-        <ErrorNotice error={error || recipesLoad.error || propsLoad.error || history.error || lastCall.error} />
-        {history.data?.length > 0 && <details>
-          <summary className="text-sm">What has run here before</summary>
-          {history.data.map(run => <a key={run.id} className="block text-sm text-brand" href={'#/recipes/runs/'+run.id}>
-            {run.recipe_name} · {run.dry_run ? 'Test · ' : ''}{runState(run.status).label}
-          </a>)}
-        </details>}
         {(record || recipe?.is_one_shot) && <ActivityButton type={attachRecord.recordType} id={attachRecord.recordId} label="Review calls and activity"/>}
-        {record && <Button variant="primary"  onClick={() => setBuilding(true)} disabled={recipesLoad.loading}>New recipe</Button>}
+        {record && <Button onClick={() => setBuilding(true)} disabled={recipesLoad.loading}>New recipe</Button>}
         {!initialRecipeId && recipes.length > 0 && (
           <Select
             label="Recipe"
@@ -578,14 +566,7 @@ export function StartRunModal({ recipeId: initialRecipeId, initialInputs = {}, r
           />
         )}
         {!record && recipe && !recipe.is_one_shot && (
-          <div className="rounded-lg border border-line bg-paper/40 p-3">
-            <RecordAttachmentField
-              recordType={attachRecord.recordType}
-              recordId={attachRecord.recordId}
-              onChange={setAttachRecord}
-              label={recipe.marketplace_source && recipe.attached_record_type ? 'What is it about?' : 'What is it about? (optional)'}
-            />
-          </div>
+          <RecordAttachmentField recordType={attachRecord.recordType} recordId={attachRecord.recordId} onChange={setAttachRecord} label="What is it about?" />
         )}
         {recipesLoad.loading && !recipe ? (
           <Loading />
@@ -610,7 +591,7 @@ export function StartRunModal({ recipeId: initialRecipeId, initialInputs = {}, r
               }}/>}
             {showFields && (recipe.inputs || []).length > 0 && (
               <div className="space-y-3">
-                <div className="text-xs font-semibold uppercase tracking-wide text-muted">{simple ? 'Who it goes to' : 'Questions'}</div>
+                {simple && <Heading size="label">Who it goes to</Heading>}
                 {!simple && !changing && fromRecord.length > 0 && (
                   <div className="panel-inset flex items-start justify-between gap-3 p-3">
                     <div className="min-w-0 text-sm">
@@ -639,13 +620,15 @@ export function StartRunModal({ recipeId: initialRecipeId, initialInputs = {}, r
               <Notice>You check each call and email before it goes. Test it sends nothing.</Notice>
             </>}
             <SafetySummary recipe={recipe} local={validateRecipeLocally(recipe)} limits={{ ...recipe.limits, ...limits }} />
-            <details><summary className="text-sm">Limits and test settings</summary>
-            <div className="space-y-2 rounded-lg border border-line bg-paper/40 p-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs font-semibold uppercase tracking-wide text-muted">Limits for this run</span>
-                <span className="text-2xs text-muted">You can lower them, not raise them</span>
-              </div>
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <Rows>
+            {history.data?.length > 0 && <More name="recipe-history" label="What has run here before" hint={String(history.data.length)}>
+              {history.data.map(run => <a key={run.id} className="block text-sm text-brand" href={'#/recipes/runs/'+run.id}>
+                {run.recipe_name} · {run.dry_run ? 'Test · ' : ''}{runState(run.status).label}
+              </a>)}
+            </More>}
+            <More name="recipe-limits" label="Limits and test settings">
+              <Heading size="label" info="You can lower them here, not raise them.">Limits for this run</Heading>
+              <div className="grid gap-3 sm:grid-cols-2">
                 <TextInput
                   label="Most to spend (£)"
                   type="number"
@@ -690,7 +673,6 @@ export function StartRunModal({ recipeId: initialRecipeId, initialInputs = {}, r
                   }}
                 />
               </div>
-            </div>
 
             {!simple && firstTwo.length > 0 && (
               <div className="space-y-1.5">
@@ -713,7 +695,6 @@ export function StartRunModal({ recipeId: initialRecipeId, initialInputs = {}, r
               </div>
             )}
 
-            <div className="rounded-lg border border-brand/20 bg-brand-soft/40 p-3">
               <Select
                 label="In a test, pretend that"
                 info="A test sends nothing and makes up the replies, so you can see what would happen."
@@ -721,11 +702,11 @@ export function StartRunModal({ recipeId: initialRecipeId, initialInputs = {}, r
                 onChange={setMockScenario}
                 options={MOCK_SCENARIOS}
               />
-            </div></details>
+            </More>
+            </Rows>
           </>
         )}
-      </div>
-    </Modal>
+    </FormModal>
   );
 }
 
@@ -745,9 +726,7 @@ function DraftWithAiModal({ attached = {}, onClose, onDrafted }) {
     '30 days before landlord insurance renews, email the broker for 3 quotes, wait 5 days for replies, compare them, and put the cheapest matching cover on Today for me to approve.',
   ];
 
-  const submit = async (e) => {
-    e.preventDefault();
-    if (!prompt.trim()) return;
+  const submit = async () => {
     setBusy(true);
     setError(null);
     try {
@@ -761,25 +740,7 @@ function DraftWithAiModal({ attached = {}, onClose, onDrafted }) {
   };
 
   return (
-    <Modal
-      open
-      wide
-      title="Describe what you want"
-      onClose={onClose}
-      footer={
-        <>
-          <Button onClick={onClose} disabled={busy}>Cancel</Button>
-          <Button variant="primary" disabled={busy || !prompt.trim()} onClick={submit}>
-            {busy ? 'Building…' : 'Build it'}
-          </Button>
-        </>
-      }
-    >
-      <form onSubmit={submit} className="space-y-3">
-        <Notice tone="neutral">
-          AI builds the steps for you to check. It replaces any steps already here. <a className="text-brand underline" href="#/settings/ai">Choose which AI does this</a>
-        </Notice>
-        <ErrorNotice error={error} />
+    <FormModal title="Describe what you want" onClose={onClose} save={submit} busy={busy} saveLabel="Build it" busyLabel="Building…" needs={[!prompt.trim() && 'what should happen']} error={error}>
         <TextArea
           label="What should happen?"
           rows={4}
@@ -788,23 +749,15 @@ function DraftWithAiModal({ attached = {}, onClose, onDrafted }) {
           onChange={setPrompt}
           autoFocus
         />
-        <div className="space-y-1.5">
-          <div className="text-xs font-medium text-muted">Or start from one of these</div>
-          <div className="grid gap-1.5 sm:grid-cols-2 lg:grid-cols-3">
-            {examples.map((ex, i) => (
-              <button
-                key={i}
-                type="button"
-                onClick={() => setPrompt(ex)}
-                className="rounded-md border border-line bg-paper/60 px-2.5 py-1.5 text-left text-xs text-ink hover:border-brand hover:bg-surface"
-              >
-                {ex}
-              </button>
+        <More name="recipe-examples" label="Examples">
+          <ul className="divide-y divide-line">
+            {examples.map((ex) => (
+              <li key={ex}><button type="button" onClick={() => setPrompt(ex)} className="w-full py-2 text-left text-sm text-ink hover:text-brand">{ex}</button></li>
             ))}
-          </div>
-        </div>
-      </form>
-    </Modal>
+          </ul>
+        </More>
+        <p className="text-xs text-muted">You check the steps before anything runs. They replace any steps already here. <a className="text-brand underline" href="#/settings/ai">Choose which AI does this</a></p>
+    </FormModal>
   );
 }
 
@@ -812,13 +765,11 @@ function DraftWithAiModal({ attached = {}, onClose, onDrafted }) {
 
 function LockedRulesModal({ onClose }) {
   return (
-    <Modal open wide title="Rules that are always on" onClose={onClose} footer={<Button onClick={onClose}>Close</Button>}>
-      <p className="mb-3 text-xs text-muted">
-        Every recipe follows these. No recipe can switch them off.
-      </p>
-      <ul className="space-y-1.5 text-xs">
+    <Modal open wide title="Rules that are always on" onClose={onClose}>
+      <p className="mb-2 text-sm text-muted">Every recipe follows these. No recipe can switch them off.</p>
+      <ul className="divide-y divide-line text-sm">
         {LOCKED_SAFETY_RULES.map((rule, i) => (
-          <li key={rule.id} className="flex items-start gap-2 rounded-lg border border-line bg-paper/60 px-3 py-2">
+          <li key={rule.id} className="flex items-start gap-2 py-2">
             <Glyph name="check" className="mt-0.5 text-emerald-700" />
             <div className="min-w-0">
               <div className="font-semibold text-ink">{i + 1}. {rule.title}</div>
@@ -836,7 +787,7 @@ function RecipeLimitsModal({ recipe, onChange, onClose }) {
   const callHours = limits.callHours || { start: '09:00', end: '18:00', days: [1, 2, 3, 4, 5, 6] };
   const update = (fn) => onChange(fn);
   return (
-    <Modal open title="Limits for this recipe" onClose={onClose} footer={<Button variant="primary" onClick={onClose}>Close</Button>}>
+    <Modal open title="Limits for this recipe" onClose={onClose}>
       <div className="space-y-3">
         <div className="grid gap-2.5 sm:grid-cols-2">
           <TextInput
@@ -1253,8 +1204,8 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
   const deleteStep = async (idx) => {
     const s = recipe.steps[idx];
     if (!(await confirmDialog({
-      title: 'Delete step',
-      message: `Remove step "${s.name || s.label || s.id}"?`,
+      title: `Delete “${s.name || s.label || s.id}”?`,
+      message: 'The steps after it move up.',
       confirmLabel: 'Delete',
       cancelLabel: 'Cancel',
       danger: true,
@@ -1278,8 +1229,8 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
       return;
     }
     if (!(await confirmDialog({
-      title: 'Delete recipe',
-      message: `Delete "${recipe.name}"? What it has already done stays under All runs.`,
+      title: `Delete “${recipe.name}”?`,
+      message: 'What it has already done stays under All runs.',
       confirmLabel: 'Delete',
       cancelLabel: 'Cancel',
       danger: true,
@@ -1621,7 +1572,7 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
       }}/>}
       {settingsOpen && (
         <RecipeStart recipe={recipe} onChange={updateRecipe} onClose={() => setSettingsOpen(false)}
-          forWhat={!recipe.is_one_shot && <RecordAttachmentField label="What is it for? (optional)" recordType={recipe.attached_record_type || null} recordId={recipe.attached_record_id || null}
+          forWhat={!recipe.is_one_shot && <RecordAttachmentField label="What is it for?" recordType={recipe.attached_record_type || null} recordId={recipe.attached_record_id || null}
             onChange={({ recordType, recordId }) => updateRecipe((r) => ({ ...r, attached_record_type: recordType || null, attached_record_id: recordId || null }))} />} />
       )}
 
@@ -1760,7 +1711,7 @@ function LastRun({ run }) {
 async function deleteRecipes(list, noun) {
   const many = list.length > 1;
   if (!(await confirmDialog({
-    title: many ? `Delete ${list.length} ${noun}s` : `Delete ${noun}`,
+    title: many ? `Delete ${list.length} ${noun}s?` : `Delete this ${noun}?`,
     message: `${list.slice(0, 5).map((r) => `“${r.name}”`).join(', ')}${list.length > 5 ? ` and ${list.length - 5} more` : ''}. What they have already done stays under All runs.`,
     confirmLabel: 'Delete', cancelLabel: 'Cancel', danger: true,
   }))) return null;
@@ -1805,8 +1756,8 @@ function OneShotsView({ onOpenRun }) {
   };
   const deleteOneShot = async (r) => {
     if (!(await confirmDialog({
-      title: 'Delete one-shot',
-      message: `Remove "${r.name}"?`,
+      title: `Delete “${r.name}”?`,
+      message: 'You can’t undo this.',
       confirmLabel: 'Delete',
       cancelLabel: 'Cancel',
       danger: true,
@@ -2023,8 +1974,8 @@ export default function RecipesPage({ id, tab, initialTab, runId }) {
   const duplicateRecipe = setDuplicating;
   const deleteRecipe = async (r) => {
     if (!(await confirmDialog({
-      title: 'Delete recipe',
-      message: `Delete "${r.name}"? What it has already done stays under All runs.`,
+      title: `Delete “${r.name}”?`,
+      message: 'What it has already done stays under All runs.',
       confirmLabel: 'Delete',
       cancelLabel: 'Cancel',
       danger: true,
