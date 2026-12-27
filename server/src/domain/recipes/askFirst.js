@@ -1,6 +1,7 @@
 // Nothing reaches another person without the owner's say-so.
 //   askFirst()              puts an approval, showing the real message, before every email, text or call
 //   contactsWithoutAsking() the calls and texts a recipe could make with nobody asked
+import { retryText } from '../../../../src/lib/callRetries.js';
 import { badRequest } from '../errors.js';
 import { canonicalStepType, getStepTransitions } from './validation.js';
 
@@ -27,7 +28,7 @@ export function approvalText(step) {
   const text = c.body || c.message || c.brief || c.goal || c.script || '';
   const type = typeOf(step);
   if (type === 'email.send') return { title: `Email ${to}`, summary: `${c.subject || '(no subject)'}\n\n${text}` };
-  return { title: `${type === 'call.place' ? 'Call' : 'Text'} ${to}`, summary: text };
+  return { title: `${type === 'call.place' ? 'Call' : 'Text'} ${to}`, summary: [text, type === 'call.place' && retryText(c)].filter(Boolean).join('\n\n') };
 }
 
 export function askFirst(recipe) {
