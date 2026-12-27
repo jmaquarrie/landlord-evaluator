@@ -83,6 +83,7 @@ Text sizes ✓. Never write a size in pixels.
 
 One main menu, one row of tabs, then the page. ✓ marks what the tests check.
 
+- **A new settings page goes under one of the six headings** in `settingsMenu.js`. Servers, keys and other programs go under Advanced. A new thing to do goes in the search box too (`quickActions` in `App.jsx`).
 - **One row of tabs, never two.** A page that only narrows another page's list is a filter or a view of it, not a tab. A section whose views sit in the bar itself says `ownTabs` in `sectionNav.js` (Contacts).
 - **The menu has ten items**: Today, Dashboards, Inbox, Portfolio, Deals, Work, Finance, then under More: Contacts, Automations, Data. A new page is a
   tab in one of them. Pages and records you use most are **pinned** with the star beside the name (`src/lib/pinned.js`).

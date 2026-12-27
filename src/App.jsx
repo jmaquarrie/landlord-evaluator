@@ -643,6 +643,9 @@ function SettingsMenu({ section }) {
   const active = settingsSection(section, session.status !== 'ready' || session.isAdmin);
   const row = 'flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-sm font-medium transition';
   const current = useRef(null);
+  const groups = settingsGroups(session.status !== 'ready' || session.isAdmin);
+  const mine = groups.find((g) => g.items.some((s) => s.id === active))?.label;
+  const [open, setOpen] = useState(null); // a heading opened to look inside; the one you are in is always open
   const search = useSettingsSearch({ dark: true });
   useEffect(() => { current.current?.scrollIntoView({ block: 'nearest' }); }, [active]);
   return (
@@ -650,12 +653,15 @@ function SettingsMenu({ section }) {
       <a href="#/" className={cx(row, 'mb-2 text-menu-ink/80 hover:bg-menu-soft hover:text-menu-ink')}><Glyph name="left" />Back</a>
       <div className="mb-2.5 px-0.5">{search.box}</div>
       <div className="no-scrollbar min-h-0 flex-1 overflow-y-auto">
-      {search.results ? <SettingsResults dark results={search.results} query={search.query} active={active} /> : settingsGroups(session.status !== 'ready' || session.isAdmin).map((g) => (
-        <div key={g.label} role="group" aria-label={g.label} className="mb-2.5 flex flex-col gap-0.5">
-          <div className="px-2.5 pb-0.5 text-xs font-medium text-menu-ink/70">{g.label}</div>
-          {g.items.map((s) => (
+      {search.results ? <SettingsResults dark results={search.results} query={search.query} active={active} /> : groups.map((g) => (
+        <div key={g.label} role="group" aria-label={g.label} className="mb-1 flex flex-col gap-0.5">
+          <button type="button" aria-expanded={g.label === mine || g.label === open} disabled={g.label === mine} onClick={() => setOpen(open === g.label ? null : g.label)}
+            className={cx(row, 'text-left text-menu-ink enabled:hover:bg-menu-soft')}>
+            <span className="min-w-0 flex-1 truncate">{g.label}</span>{g.label !== mine && <Glyph name={open === g.label ? 'down' : 'right'} className="!h-3 !w-3 text-menu-ink/70" />}
+          </button>
+          {(g.label === mine || g.label === open) && g.items.map((s) => (
             <a key={s.id} ref={active === s.id ? current : undefined} href={`#/settings/${s.id}`} aria-current={active === s.id ? 'page' : undefined}
-              className={cx(row, active === s.id ? 'bg-menu-soft text-menu-ink' : 'text-menu-ink/80 hover:bg-menu-soft hover:text-menu-ink', 'scroll-my-2')}>
+              className={cx(row, 'ml-2.5', active === s.id ? 'bg-menu-soft text-menu-ink' : 'text-menu-ink/80 hover:bg-menu-soft hover:text-menu-ink', 'scroll-my-2')}>
               <span className="min-w-0 flex-1 truncate">{s.label}</span>
             </a>
           ))}

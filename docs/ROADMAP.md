@@ -5,6 +5,7 @@ Tick items in the same PR that delivers them. Full reasoning: `docs/DESIGN.md`.
 
 - [x] One library of reports (decision 205, migration 095): `reportLibrary.js` lists every ready-made card, `ReportLibrary.jsx` shows them with your own and the templates, and dashboards hold both.
 - [x] Work and Contacts are one list each (decision 206): `ContactViews.jsx` and `contactViews.js` hold the row along the top of Contacts.
+- [x] One box to find, do and ask (decision 207), and Settings under six headings (decision 208, `settingsMenu.js`).
 - [x] Record owners: every record says whose it is, new ones are yours, and Settings › People and access chooses who can change that (migration 093, decision 187).
 - [x] F-598 to F-609, except F-604 (decisions 195 to 199): letting agents chosen by company, one card of a report on Today at a time, the month so far beside the greeting (migration 094), Owners under Portfolio, One-shots beside Recipes, Report Marketplace, My Properties, and a contact timeline that folds.
 - [x] F-580–F-596. Press a bar, an area or a figure to see the records behind it (`Behind.jsx`, decision 188). Drag a report's corner for half or full width. Reminders for a whole project, counts on Inbox, a Data menu, an Attached tab on a property and the age of a listing. F-577 to F-579 came with F-550.
