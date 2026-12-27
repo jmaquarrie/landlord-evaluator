@@ -288,10 +288,10 @@ export function Answer({ label, tone = 'neutral', figure, unit, title, info, bod
 const TICK = { ink: 'bg-ink/90', muted: 'bg-muted' };
 
 /**
- * A line from `min` to `max`: green up to `limit`, red past it. `marks` are [{ at, label, value, below }], one above the
+ * A line from `min` to `max`: green up to `limit`, red past it. With `goal` instead, more is better: amber up to it, green past it. `marks` are [{ at, label, value, below }], one above the
  * line and one below, so their words never meet. `says` is the same thing in a sentence, for people who can't see it.
  */
-export function LinePicture({ min = 0, max, limit, marks = [], says, fill }) {
+export function LinePicture({ min = 0, max, limit, marks = [], says, fill, goal }) {
   const at = (n) => Math.max(0, Math.min(100, ((n - min) / ((max - min) || 1)) * 100));
   const words = (m) => {
     const x = at(m.at);
@@ -306,7 +306,12 @@ export function LinePicture({ min = 0, max, limit, marks = [], says, fill }) {
     <div role="img" aria-label={says} data-line="">
       {marks.some((m) => !m.below) && <div className="relative h-5">{marks.filter((m) => !m.below).map(words)}</div>}
       <div className="relative my-1.5">
-        {limit != null ? (
+        {goal != null ? (
+          <div className="flex h-2 gap-0.5">
+            <div className="rounded-l-full bg-amber-400" style={{ width: `${at(goal)}%` }} />
+            <div className="flex-1 rounded-r-full bg-emerald-600" />
+          </div>
+        ) : limit != null ? (
           <div className="flex h-2 gap-0.5">
             <div className="rounded-l-full bg-emerald-600" style={{ width: `${at(limit)}%` }} />
             <div className="flex-1 rounded-r-full bg-rose-500" />

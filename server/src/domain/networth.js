@@ -6,6 +6,10 @@ import { cashPositions } from './capital.js';
 import { booksWhere } from './freeagentMirror.js';
 import { lookThrough } from './ownership.js';
 
+// Money that left the bank to buy it is the purchase price, which is on the record already.
+export const AFTER_PURCHASE = '(p.acquired_on IS NULL OR p.purchase_price IS NULL OR l.date > p.acquired_on)';
+// What was spent on a property since, leaving out money borrowed or paid back (isBorrowing, as SQL).
+export const CAPITAL_SPEND = `l.capital_or_revenue = 'capital' AND COALESCE(l.category, '') !~* '\\m(loan|mortgage)s?\\M' AND ${AFTER_PURCHASE}`;
 const round2 = (n) => Math.round(n * 100) / 100;
 
 export async function netWorth(db, { at, entityIds = null }) {
@@ -21,8 +25,8 @@ export async function netWorth(db, { at, entityIds = null }) {
   )).rows : [];
   const loans = (await db.query('SELECT * FROM loans WHERE entity_id = ANY($1)', [ids])).rows;
   const capital = pids.length ? (await db.query(
-    `SELECT l.property_id, sum(-l.amount) AS spend FROM ledger_lines l
-      WHERE l.property_id = ANY($1) AND l.capital_or_revenue = 'capital' AND l.date <= $2 AND ${booksWhere('l')} GROUP BY l.property_id`,
+    `SELECT l.property_id, sum(-l.amount) AS spend FROM ledger_lines l JOIN properties p ON p.id = l.property_id
+      WHERE l.property_id = ANY($1) AND l.date <= $2 AND ${CAPITAL_SPEND} AND ${booksWhere('l')} GROUP BY l.property_id`,
     [pids, at],
   )).rows : [];
   const positions = await cashPositions(db, entities);

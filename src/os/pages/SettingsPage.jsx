@@ -952,6 +952,8 @@ const THRESHOLDS = {
   ai_budget: { label: 'AI spending cap', fields: { monthlyCapGbp: 'Monthly cap (£)', warnAtPercent: 'Warn at (% of cap)' } },
   approvals: { label: 'Approvals', fields: { expireAfterDays: 'Unanswered proposals expire after (days)' } },
   sell_vs_hold: { label: 'Sell or hold', fields: { years: 'Compare over (years)', sellingCostPercent: 'Selling costs (% of price)', houseGrowthPercent: 'House price growth (% a year)', rentGrowthPercent: 'Rent growth (% a year)', alternativeReturnPercent: 'Return on cash if sold (% a year)', cgtBasicPercent: 'CGT basic rate (%)', cgtHigherPercent: 'CGT higher rate (%)', cgtAllowanceGbp: 'CGT allowance per person (£)' } },
+  performance: { label: 'Performance', info: 'How Finance › Reports judges your portfolio', fields: { requiredReturnPercent: 'Return you need (% a year)', strongAbovePercent: 'Strong when this far above it, weak when this far below (% points)', voidPercent: 'Allow for empty time (% of rent)',
+    ltvLookPercent: 'Borrowing: look at (% of value)', ltvActPercent: 'Borrowing: act above (% of value)', fixLookDays: 'Fixed rate: look when it ends within (days)', fixActDays: 'Fixed rate: act when it ends within (days)', emptyActDays: 'Empty: act after (days)', oldValueMonths: 'A valuation is old after (months)' } },
   property_advice: { label: 'What to do with a property', info: 'When keep, raise rent, refinance, sell or a company is worth suggesting', fields: { newRatePercent: 'Mortgage rate you could get now (%, 0: use the lender stress rate)', minYearlyGainGbp: 'Ignore gains smaller than this a year (£)', closeCallPercent: 'Selling must be ahead by this much (% of the total)', refinanceWindowDays: 'Consider a new mortgage this many days before a fix ends', minMonthsOfBooks: 'Use real costs once the books cover (months)' } },
   incorporation: { label: 'Incorporation check', fields: { companyRatePremiumPercent: 'Company mortgage rate above personal (%)', companyRunningCostGbp: 'Company running costs a year (£)', legalCostGbp: 'Legal costs to move each property (£)', extractPercent: 'Take out as dividends (% of profit)', dividendAllowanceGbp: 'Dividend allowance (£)', dividendBasicPercent: 'Dividend tax, basic (%)', dividendHigherPercent: 'Dividend tax, higher (%)', dividendAdditionalPercent: 'Dividend tax, additional (%)' } },
   outreach: { label: 'Outreach letters', text: ['senderName', 'senderPhone', 'senderEmail', 'senderAddress'], fields: { senderName: 'Your name on letters', senderPhone: 'Phone', senderEmail: 'Email', senderAddress: 'Return address', followUpDays: 'Send the next letter after (days)', maxSends: 'Most letters to one address' } },
@@ -979,7 +981,7 @@ function RulesSection() {
       setError(e);
     }
   };
-  const extra = Object.keys(settings.data || {}).filter((k) => !['lender_pack', 'rental_register', 'possession_grounds', 'compliance_rules', 'statement_rules', 'chaser_templates', 'area_rules', 'refurb_history', 'email_logging', 'capital_revenue', 'contact_capture', 'brr_targets', 'deal_stage_meta', 'project_kanban_columns'].includes(k) && !THRESHOLDS[k]);
+  const extra = Object.keys(settings.data || {}).filter((k) => !['company_costs', 'lender_pack', 'rental_register', 'possession_grounds', 'compliance_rules', 'statement_rules', 'chaser_templates', 'area_rules', 'refurb_history', 'email_logging', 'capital_revenue', 'contact_capture', 'brr_targets', 'deal_stage_meta', 'project_kanban_columns'].includes(k) && !THRESHOLDS[k]);
   return (
     <>
       <ErrorNotice error={error || settings.error} />
@@ -1002,6 +1004,9 @@ function RulesSection() {
       <ListSettingCard key={`cr${JSON.stringify(settings.data?.capital_revenue || {})}`} title="Capital or revenue suggestions" info="How money lines are suggested as capital or revenue"
         value={settings.data?.capital_revenue || {}} canEdit={session.isAdmin} onSave={(v) => save('capital_revenue', v)}
         lists={{ capitalCategories: 'Categories that are always capital', revenueCategories: 'Categories that are always revenue', capitalWords: 'Words that suggest capital (improvements)', revenueWords: 'Words that suggest revenue (repairs, running costs)' }} />
+      <ListSettingCard key={`cc${JSON.stringify(settings.data?.company_costs || {})}`} title="Company costs" info="Costs of the business, not of a home, whichever property FreeAgent has them under. They come off your overall return, not a property’s."
+        value={settings.data?.company_costs || {}} canEdit={session.isAdmin} onSave={(v) => save('company_costs', v)}
+        lists={{ categories: 'Categories that are company costs', words: 'Words in the description that mean a company cost' }} />
       {extra.map((key) => (
         <Card key={key} title={plainKey(key)}><pre tabIndex={0} className="overflow-x-auto rounded-lg bg-paper p-3 text-xs">{JSON.stringify(settings.data[key], null, 2)}</pre></Card>
       ))}

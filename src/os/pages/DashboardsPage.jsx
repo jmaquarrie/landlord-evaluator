@@ -331,7 +331,7 @@ function FinanceDashboardView() {
               <KpiTile label="Profit" value={gbp(b.totals.net)} tone={b.totals.net < 0 ? 'danger' : 'neutral'} hint={b.totals.income ? `${Math.round((b.totals.net / b.totals.income) * 100)}% margin` : 'Before tax'} />
               <KpiTile label="Cash in bank" value={b.bank.length ? gbp(cash) : '—'} hint="FreeAgent balances" />
               <KpiTile label="Portfolio value" value={h ? gbp(h.value) : '—'} hint={worth.error ? 'Couldn’t load' : worth.loading ? '' : h?.ltv != null ? `LTV ${h.ltv}%` : 'Add valuations'} />
-              <KpiTile label="Equity" value={h ? gbp(h.equity) : '—'} hint={worth.error ? 'Couldn’t load' : h ? `Debt ${gbp(h.debt)}` : ''} />
+              <KpiTile label="Net worth" value={h ? gbp(h.equity) : '—'} hint={worth.error ? 'Couldn’t load' : h ? `With cash, after ${gbp(h.debt)} of debt` : ''} />
             </FigureRow>
           )}
           {on('unexplained') && b.unexplained.count > 0 && (

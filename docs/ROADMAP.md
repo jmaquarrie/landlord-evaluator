@@ -394,6 +394,8 @@ New reports, themes and menus wait until the first two are done. Nothing is sent
 
 - [x] Stage 1, small fixes: a skip link, dialogs that hold the keyboard, 24px targets, readable colours in both modes, one size of page title, one word for each thing, friendly pages for records that are gone, and custom reports with right totals and readable labels.
 - [x] Browser tests: `npm run test:e2e` opens every screen on a computer and a phone, light and dark, and fails on faults, sideways scrolling or barriers to use.
+- [x] How the portfolio is doing (the owner's exception to the pause): Finance › Reports opens with one return, a verdict and four questions, with the accountant's reports under them (`performance.js`, `returns.js`, `PerformancePage.jsx`, migration 091). Month-end figures are kept from now on for the trend.
+- [ ] The same returns on Portfolio, a property's Money tab and Deals, using the same sums.
 - [ ] Next: one ranked list of what to do, and honest messages when something can't be reached.
 
 ### Joining things up (agreed 22 December)

@@ -8,6 +8,7 @@
 //   GET /api/reports/books?from=&to=|tax_year=[&entity_id=]           FreeAgent books: months, categories, properties, bank
 //   GET /api/reports/bank-lines?from=&to=&q=&status=explained|unexplained[&entity_id=]
 //   GET /api/reports/balance-sheet?tax_year=|from=&to=&granularity=full|month|quarter[&entity_id=]
+//   GET /api/reports/performance?[entity_id=]                        the whole portfolio: returns, verdict, checks, trend
 //   GET /api/reports/vacancies?tax_year=|from=&to=[&entity_id=]
 // Members see only the entities they can read, and no per-person figures.
 import { badRequest } from '../domain/errors.js';
@@ -16,6 +17,7 @@ import { balanceSheet, mtdPack, profitAndLoss, taxYearOf, vacancyReport } from '
 import { today } from '../domain/ids.js';
 import { accessOf } from './records.js';
 import { forecastFor } from '../domain/cashflow.js';
+import { performance } from '../domain/performance.js';
 import { netWorth } from '../domain/networth.js';
 import { capitalPlan, lenderPack } from '../domain/lending.js';
 import { agentScorecard } from '../domain/scorecard.js';
@@ -80,6 +82,8 @@ export default async function reportRoutes(app, { db }) {
     if (!access.isOwner) entityIds = (entityIds || [...access.read]).filter((id) => access.read.has(id));
     return balanceSheet(db, { from: range.from, to: range.to, startYear: range.startYear, granularity, entityIds });
   });
+
+  app.get('/api/reports/performance', async (req) => performance(db, { entityIds: await readable(req) }));
 
   app.get('/api/reports/vacancies', async (req) => {
     const access = accessOf(req);

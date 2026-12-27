@@ -3,28 +3,30 @@ import { readFile } from 'node:fs/promises';
 import { extractText, getDocumentProxy } from 'unpdf';
 import { expect, test } from './app.mjs';
 
-const choose = async (page, name) => {
-  await page.locator('main').getByRole('button', { name: 'Actions', exact: true }).first().click();
+const choose = async (page, name, within = 'main') => {
+  await page.locator(within).getByRole('button', { name: 'Actions', exact: true }).first().click();
   await page.getByRole('menuitem', { name, exact: true }).click();
 };
 /** The amounts on screen now. Read from the page, because another test agrees a price on one of the same deals. */
-const amounts = (page) => page.locator('main').locator('[data-figure], [data-line], td').filter({ visible: true }).allInnerTexts()
+const amounts = (page, within = 'main') => page.locator(within).locator('[data-figure], [data-line], td').filter({ visible: true }).allInnerTexts()
   .then((all) => [...new Set(all.join(' ').match(/£[\d,]*\d/g))].filter((a) => a !== '£0'));
 const REPORTS = [
   ['/dashboards', ['Finance dashboard', 'Portfolio value', 'Rental cashflow, next 12 months']],
   ['/dashboards/sales', ['Sales dashboard', 'Lead 0%', 'Dec 20']],
   ['/dashboards/:dashboard', ['My numbers', 'Deal value by strategy', 'Priya Agent']],
   ['/reports/:report', ['Deals by stage', 'Matching records', 'Offered', 'Total']],
-  ['/finance/reports', ['Profit and loss', 'Running costs']],
+  ['/finance/reports', ['Total return', 'Is each property earning its keep?', 'Is it growing?', 'Is it safe?']],
+  ['/finance/pnl', ['Profit and loss', 'Running costs'], 'pnl'],
 ];
 
-for (const [screen, has] of REPORTS) {
+for (const [screen, has, section] of REPORTS) {
   test(`${screen} as a PDF`, async ({ page, open, ids }) => {
     await page.route('**/api/events*', (route) => route.abort()); // nothing changes on screen while the file is made
     await open(screen.replace(/:(\w+)/, (_, key) => ids[key]));
-    const shown = await amounts(page);
+    const part = section && `[data-section="${section}"]`;
+    const shown = await amounts(page, part);
     if (screen.startsWith('/dashboards')) expect(shown.length).toBeGreaterThan(1);
-    const [file] = await Promise.all([page.waitForEvent('download'), choose(page, 'Save as PDF')]);
+    const [file] = await Promise.all([page.waitForEvent('download'), choose(page, 'Save as PDF', part)]);
     const { text } = await extractText(await getDocumentProxy(new Uint8Array(await readFile(await file.path()))), { mergePages: true });
     for (const words of [...has, ...shown]) expect(text).toContain(words);
     for (const words of ['Show on Today', 'Actions', 'Stress test', 'Add report']) expect(text).not.toContain(words);

@@ -13,7 +13,7 @@ const SCREENS = [
 ];
 
 // Pages about one thing say the answer first. No page has two.
-const ANSWERS = ['/', '/property/:property', '/deal/:deal', '/project/:project', '/finance', '/statement/:statement', '/lender-pack?entity=:entity'];
+const ANSWERS = ['/', '/property/:property', '/deal/:deal', '/project/:project', '/finance', '/finance/reports', '/statement/:statement', '/lender-pack?entity=:entity'];
 
 for (const screen of SCREENS) {
   test(screen, async ({ page, open, ids }) => {

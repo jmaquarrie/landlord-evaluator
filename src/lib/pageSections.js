@@ -67,10 +67,11 @@ export const FINANCE_TABS = [
     { id: 'transactions', label: 'Transactions', main: true },
   ] },
   { id: 'reports', nav: 'finance-reports', label: 'Reports', sections: [
+    { id: 'performance', label: 'Performance', main: true }, // the story comes first, and the rest are the papers behind it
+    { id: 'pnl', label: 'Profit and loss', hint: 'By property, owner and person' },
     { id: 'balance-sheet', label: 'Balance sheet', hint: 'What you own and owe' },
-    { id: 'cashflow', label: 'Cashflow', hint: 'The next 12 months' },
     { id: 'networth', label: 'Net worth', hint: 'Value, borrowing and cash' },
-    { id: 'pnl', label: 'Profit and loss', hint: 'By property, owner and person', open: true },
+    { id: 'cashflow', label: 'Cashflow', hint: 'The next 12 months' },
   ] },
   { id: 'borrowing', nav: 'finance-borrowing', label: 'Borrowing', sections: [
     { id: 'capital', label: 'Equity release', hint: 'What refinancing could free up' },

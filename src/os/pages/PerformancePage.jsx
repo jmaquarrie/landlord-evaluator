@@ -1,0 +1,213 @@
+// Finance > Reports, first thing: how the whole portfolio is doing, in one answer and four questions.
+// Every figure and every judgement comes from the server (server/src/domain/performance.js).
+import { Fragment, useState } from 'react';
+import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { Answer, Button, Card, Caret, CornerBar, DataTable, LinePicture, Notice, Stat, Tag, cx } from '../../components/ui.jsx';
+import { CHART, TOOLTIP } from '../../lib/chartColours.js';
+import { api, useLoad } from '../api.js';
+import { EntityDot, ErrorNotice, Loading } from '../components.jsx';
+import ReportMenu from '../components/ReportMenu.jsx';
+import { fullDate } from '../format.js';
+import { useSession } from '../session.jsx';
+
+const gbp = (n) => (n == null ? '—' : `${n < 0 ? '−' : ''}£${Math.abs(Math.round(n)).toLocaleString('en-GB')}`);
+const plus = (n) => (n > 0 ? `+${gbp(n)}` : gbp(n));
+const pc = (n) => (n == null ? '—' : `${n < 0 ? '−' : ''}${Math.abs(n).toFixed(1)}%`);
+const list = (names) => (names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0]);
+const monthName = (ym) => new Date(`${ym}-01T00:00:00Z`).toLocaleDateString('en-GB', { month: 'short', year: '2-digit', timeZone: 'UTC' });
+
+/** Where the return comes from, in a few words after the verdict. */
+function reason({ income, growth }) {
+  if (income <= 0) return 'all of it is assumed house price growth';
+  return income < growth ? 'more of it is assumed growth than rent' : 'most of it comes from rent';
+}
+
+/** The two or three facts that explain it. */
+function story(r) {
+  const out = [];
+  const empties = r.properties.filter((p) => p.empty && p.now);
+  if (empties.length) {
+    const share = r.totals.equity > 0 ? Math.round(empties.reduce((t, p) => t + p.equity, 0) / r.totals.equity * 100) : 0;
+    out.push(`${list(empties.map((p) => p.name))} ${empties.length > 1 ? 'are' : 'is'} empty${share > 0 && share <= 100 ? ` and hold${empties.length > 1 ? '' : 's'} ${share}% of your equity` : ''}.`);
+  }
+  const fix = r.checks.find((c) => c.id.startsWith('fix-') && c.tone === 'danger');
+  if (fix) out.push(`${fix.label}${/goes to/.test(fix.detail) ? `: ${fix.detail}` : ''}.`);
+  if (r.allLet) out.push(`Let at the last rent, the portfolio would return ${pc(r.allLet.totalReturn)}.`);
+  if (!out.length && r.properties.length > 1 && r.properties[0].now) out.push(`${r.properties[0].name} returns the least, at ${pc(r.properties[0].now.totalReturn)}.`);
+  return out.join(' ');
+}
+
+function Overall({ r }) {
+  const session = useSession();
+  const t = r.totals;
+  const top = Math.max(r.required * 2, (t.totalReturn || 0) * 1.15, 1);
+  const low = Math.min(0, t.totalReturn || 0);
+  const weak = r.properties.find((p) => p.now && p.verdict.tone !== 'success');
+  if (!r.properties.length) return <Answer label="Total return on your money" title="Add a property to see how it is doing" actions={<Button variant="primary" href="#/portfolio">Go to Portfolio</Button>} />;
+  if (t.totalReturn == null) return <Answer label="Total return on your money" title="Not known yet" body="It needs a value above what you owe, for at least one property." />;
+  return (
+    <Answer label="Total return on your money, at today’s pace" tone={r.verdict.tone} figure={pc(t.totalReturn)} unit="a year"
+      info={`Rent less every cost and interest for the next 12 months, plus ${r.growthPercent}% assumed house price growth, divided by your equity. Before tax. Change the rules in Settings › Rules › Performance.`}
+      title={r.verdict.key === 'losing' ? 'Losing money: costs are more than the rent and the growth' : `${r.verdict.label}: ${reason(t)}`}
+      body={story(r)}
+      picture={<LinePicture min={low} max={top} goal={r.required} says={`${pc(t.totalReturn)} a year, against the ${pc(r.required)} you need`}
+        marks={[{ at: t.totalReturn, label: 'Now', value: pc(t.totalReturn) }, { at: r.required, label: 'You need', value: pc(r.required), below: true }]} />}
+      actions={weak && session.isOwner && <Button variant="primary" href={`#/property/${weak.property_id}/sell`}>Compare options for {weak.name}</Button>}
+      figures={<>
+        <Stat label="Your equity" value={gbp(t.equity)} hint={`${gbp(t.value)} less ${gbp(t.debt)} owed`} />
+        <Stat label="From rent" value={`${gbp(t.income)} a year`} tone={t.income < 0 ? 'danger' : 'neutral'} hint={r.allLet ? `${gbp(r.allLet.income)} with all let` : 'After costs and interest'} />
+        <Stat label="From growth" value={`${gbp(t.growth)} a year`} hint={`Assumed ${r.growthPercent}%, not money in hand`} />
+        <Stat label="Can you trust this?" value={r.trust} tone={r.trust === 'Yes' ? 'success' : 'warning'} hint={r.missing.length ? `${r.missing.length} thing${r.missing.length === 1 ? '' : 's'} missing, listed below` : 'Nothing is missing'} />
+      </>} />
+  );
+}
+
+/** How each figure for one property is worked out. */
+function Workings({ p, r }) {
+  const y = p.ifLet || p.now;
+  const lines = [
+    ['Gross yield', pc(y.grossYield), `${gbp(y.rent)} rent ÷ ${gbp(p.value)} value`],
+    ['Net yield', pc(y.netYield), `${gbp(y.rent)} rent less ${gbp(y.costs)} running costs ÷ value`],
+    ['Cash on cash', p.allCashOut ? 'All cash out' : pc(y.cashOnCash), p.cashIn == null ? 'Needs the purchase price' : `${gbp(y.cash)} after the mortgage ÷ ${gbp(p.cashIn)} of your cash still in`],
+    ['Return on equity', pc(y.returnOnEquity), `${gbp(y.income)} after interest ÷ ${gbp(p.equity)} equity`],
+    ['Total return', pc(y.totalReturn), `${gbp(y.income)} from rent and ${gbp(y.growth)} assumed growth ÷ equity`],
+    ['ROI since you bought it', pc(p.roi), p.roi == null ? 'Needs the books and what it cost' : `${gbp(p.received)} received and ${gbp(p.gain)} gain ÷ ${gbp(p.cashIn)} of your cash`],
+    [`IRR, next ${r.years} years`, pc(y.irr), 'A year, if you keep it that long and then sell'],
+    [`NPV at ${pc(r.required)}`, y.npv == null ? '—' : plus(y.npv), y.npv == null ? 'Nothing would be left after a sale' : y.npv >= 0 ? 'Keeping it beats your required return by this much' : 'Keeping it falls short of your required return by this much'],
+  ];
+  return (
+    <div className="sticky left-3 w-[calc(100vw-3.5rem)] whitespace-normal sm:static sm:w-auto">
+      {p.ifLet && <p className="mb-1 text-xs text-muted">As it would be, let again at {gbp(p.lastRent)} a month.</p>}
+      <div className="grid gap-x-8 sm:grid-cols-2">
+        {lines.map(([name, value, how]) => (
+          <div key={name} data-line="" className="flex items-baseline justify-between gap-3 border-t border-line/80 py-1.5 text-sm">
+            <span>{name}<span className="block text-xs text-muted">{how}</span></span>
+            <strong className="whitespace-nowrap tabular-nums">{value}</strong>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function PropertyReturns({ r }) {
+  const [open, setOpen] = useState(null);
+  const cell = (p, key, show = pc) => (
+    <td className={cx('whitespace-nowrap text-right tabular-nums', p.now[key] < 0 && 'text-rose-700')}>
+      {show(p.now[key])}{p.ifLet && <span className="block text-xs text-muted">{show(p.ifLet[key])} if let</span>}
+    </td>
+  );
+  const t = r.totals;
+  return (
+    <Card title="Is each property earning its keep?" info="Weakest first. Choose a property to see how its figures are worked out." padded={false} className="[&>header]:mb-0 [&>header]:px-3 [&>header]:pt-2 sm:[&>header]:px-3.5">
+      <DataTable label="Returns by property">
+        <thead><tr>
+          <th>Property</th><th className="text-right">Equity</th><th className="text-right">Net yield</th><th className="text-right">Cash on cash</th><th className="text-right">Return on equity</th>
+          <th className="text-right">Total return</th><th className="text-right">{r.years}-year IRR</th><th>Verdict</th>
+        </tr></thead>
+        <tbody>
+          {r.properties.map((p) => (
+            <Fragment key={p.property_id}>
+              <tr>
+                <td className="whitespace-nowrap">
+                  {p.now ? (
+                    <button type="button" aria-expanded={open === p.property_id} onClick={() => setOpen(open === p.property_id ? null : p.property_id)} className="flex min-h-[40px] items-center gap-2 text-left">
+                      <Caret open={open === p.property_id} />
+                      <span><span className="font-medium">{p.name}</span><PropertyLine p={p} />
+                        <span className="mt-1 flex items-center gap-1.5 sm:hidden"><Tag tone={p.verdict.tone}>{p.verdict.label}</Tag><span className="text-xs">{pc(p.now.totalReturn)} total return</span></span></span>
+                    </button>
+                  ) : <a className="font-medium hover:underline" href={`#/property/${p.property_id}/value`}>{p.name}<PropertyLine p={p} /></a>}
+                </td>
+                <td className="whitespace-nowrap text-right tabular-nums">{gbp(p.equity)}</td>
+                {p.now ? <>
+                  {cell(p, 'netYield')}
+                  {p.allCashOut ? <td className="whitespace-nowrap text-right">All cash out<span className="block text-xs text-muted">{gbp(p.now.cash)} a year</span></td> : cell(p, 'cashOnCash')}
+                  {cell(p, 'returnOnEquity')}{cell(p, 'totalReturn')}{cell(p, 'irr')}
+                </> : <td colSpan={5} className="text-right text-muted">Needs a value</td>}
+                <td><Tag tone={p.verdict.tone}>{p.verdict.label}</Tag></td>
+              </tr>
+              {open === p.property_id && <tr><td colSpan={8} className="bg-paper/40"><Workings {...{ p, r }} /></td></tr>}
+            </Fragment>
+          ))}
+          {r.properties.length > 1 && (
+            <tr className="bg-paper/30 font-semibold">
+              <td>Together{r.overheads > 0 && <span className="block text-xs font-normal text-muted">After {gbp(r.overheads)} of company costs</span>}</td>
+              <td className="text-right tabular-nums">{gbp(t.equity)}</td><td className="text-right tabular-nums">{pc(t.netYield)}</td><td className="text-right tabular-nums">{pc(t.cashOnCash)}</td>
+              <td className="text-right tabular-nums">{pc(t.returnOnEquity)}</td><td className="text-right tabular-nums">{pc(t.totalReturn)}</td><td className="text-right">—</td>
+              <td><Tag tone={r.verdict.tone}>{r.verdict.label}</Tag></td>
+            </tr>
+          )}
+        </tbody>
+      </DataTable>
+    </Card>
+  );
+}
+
+const PropertyLine = ({ p }) => (
+  <span className="flex items-center gap-1.5 text-xs font-normal text-muted"><EntityDot entity={{ color: p.entityColor }} />{p.entity} · {p.empty ? `empty${p.emptySince ? ` since ${fullDate(p.emptySince)}` : ''}` : `let at ${gbp(p.monthRent)} a month`}</span>
+);
+
+/** A fact with its figure at the right, one under another. */
+function Fact({ title, detail, value, tone, href }) {
+  return (
+    <div data-line={value == null ? undefined : ''} className="flex items-center justify-between gap-3 border-t border-line/80 py-2 text-sm first:border-t-0">
+      <span className="min-w-0">{href ? <a className="font-medium hover:underline" href={`#${href}`}>{title}</a> : <span className="font-medium">{title}</span>}{detail && <span className="block text-xs text-muted">{detail}</span>}</span>
+      {value != null && <span className="shrink-0 font-semibold tabular-nums">{tone ? <Tag tone={tone}>{value}</Tag> : value}</span>}
+    </div>
+  );
+}
+
+function Growing({ r }) {
+  const known = r.properties.filter((p) => p.gain != null);
+  const gain = known.reduce((t, p) => t + p.gain, 0);
+  return (
+    <Card title="Is it growing?" subtitle={known.length ? `Worth ${gbp(Math.abs(gain))} ${gain < 0 ? 'less' : 'more'} than ${known.length === 1 ? 'it' : 'they'} cost` : undefined}>
+      {known.map((p) => <Fact key={p.property_id} title={p.name} value={plus(p.gain)} detail={`Cost ${gbp(p.cost)}${p.acquiredOn ? ` since ${p.acquiredOn.slice(0, 4)}` : ''}, worth ${gbp(p.value)}${p.valueSource === 'estimate' ? ' by your estimate' : ''}`} />)}
+      {r.trend.length > 1 ? (
+        <div className="mt-2 h-44" role="img" aria-label={`Equity by month, from ${gbp(r.trend[0].equity)} in ${monthName(r.trend[0].month)} to ${gbp(r.trend.at(-1).equity)} in ${monthName(r.trend.at(-1).month)}`}>
+          <ResponsiveContainer width="100%" height="100%">
+            <LineChart data={r.trend.map((m) => ({ ...m, label: monthName(m.month) }))} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
+              <CartesianGrid stroke={CHART.grid} vertical={false} />
+              <XAxis dataKey="label" tick={{ fontSize: 12, fill: CHART.axis }} axisLine={{ stroke: CHART.grid }} tickLine={false} />
+              <YAxis domain={['auto', 'auto']} tickFormatter={gbp} tick={{ fontSize: 12, fill: CHART.axis }} axisLine={false} tickLine={false} width={72} />
+              <Tooltip formatter={(v) => [gbp(v), 'Equity']} contentStyle={TOOLTIP} />
+              <Line type="monotone" dataKey="equity" name="Equity" stroke={CHART.in} strokeWidth={2} dot={{ r: 3 }} isAnimationActive={false} />
+            </LineChart>
+          </ResponsiveContainer>
+        </div>
+      ) : <Fact title="Month by month" detail="The figures are kept from now on. The line starts next month." />}
+    </Card>
+  );
+}
+
+/** Just the answer, for Today. */
+export default function Performance({ filter, brief }) {
+  const state = useLoad(() => api.get('/api/reports/performance', filter), `performance-${JSON.stringify(filter)}`);
+  if (state.error) return <ErrorNotice error={state.error} onRetry={state.reload} />;
+  if (!state.data) return <Loading />;
+  const r = state.data;
+  if (brief || !r.properties.length) return <Overall r={r} />;
+  return (
+    <CornerBar actions={<ReportMenu title="Performance" about={`Next 12 months from ${fullDate(r.on)}, before tax`} />}>
+      <Overall r={r} />
+      {r.leftOut.length > 0 && <Notice tone="warning">{list(r.leftOut)} {r.leftOut.length > 1 ? 'have' : 'has'} no value, so {r.leftOut.length > 1 ? 'they are' : 'it is'} not in these figures.</Notice>}
+      <PropertyReturns r={r} />
+      <div className="grid items-start gap-3 sm:gap-4 lg:grid-cols-2">
+        <Growing r={r} />
+        <Card title="Is it safe?" info="The limits are in Settings › Rules › Performance.">
+          {r.checks.map((c) => <Fact key={c.id} title={c.label} detail={c.detail} value={c.value} tone={c.tone} href={c.href} />)}
+        </Card>
+      </div>
+      {r.moves.length > 0 && (
+        <Card title="What would move it most?">
+          {r.moves.map((m) => <Fact key={m.id} title={m.title} detail={m.detail} href={m.href} value={<span className="text-emerald-700">{m.upTo ? `Up to ${gbp(m.gain)}` : plus(m.gain)} a year</span>} />)}
+        </Card>
+      )}
+      {r.missing.length > 0 && (
+        <Card fold title="What is missing" subtitle={[...new Set(r.missing.map((m) => m.short))].join(', ')}>
+          {r.missing.map((m) => <Fact key={m.property + m.text} title={m.property} detail={m.text} href={m.href} />)}
+        </Card>
+      )}
+    </CornerBar>
+  );
+}

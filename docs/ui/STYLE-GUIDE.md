@@ -88,7 +88,8 @@ One main menu, one row of tabs, then the page. ✓ marks what the tests check.
 - **Sections** (`Sections`) are rows that open in place, with a few words saying what is inside. The
   part people come for is `main` (always showing) or starts open, and comes last ✓ so it never pushes
   the other rows out of sight. A property's Overview is the exception: it comes first and Floor plan,
-  Area and Projects sit under it (F-520).
+  Area and Projects sit under it (F-520). Finance › Reports is the other: how the portfolio is doing comes
+  first, and the accountant's reports sit under it.
 - A section's id is its address, so any link can open it. Never remove an id ✓: old links, emails and
   calendar entries use them.
 - **A few full pages that belong together** share one tab. The tab you are on opens a small menu of
@@ -106,7 +107,7 @@ is for, in the biggest type on the screen, with its status in colour **and** in 
 | `figure`, `unit` | The answer itself: "£74,500", "30 days behind", "Vacant". 36px, nothing else on the page is as big |
 | `tone`, `title` | Green is fine, amber needs a look, red needs doing. `title` says the same in words, never colour alone |
 | `body` | One line on why. How it is worked out goes in `info`, behind the (i) |
-| `picture` | `LinePicture`, only when a line is quicker than reading: a price against a limit, borrowing against 75%, tasks against time. One mark above the line, one below. `says` puts it in a sentence for a screen reader |
+| `picture` | `LinePicture`, only when a line is quicker than reading: a price against a limit, borrowing against 75%, tasks against time. One mark above the line, one below. Where more is better, such as a return against the one you need, give `goal` instead of `limit`. `says` puts it in a sentence for a screen reader |
 | `actions` | The one or two things done next. The rest stay in **Actions** |
 | `figures` | The `Stat`s behind the answer, in one row at the foot of the box |
 
