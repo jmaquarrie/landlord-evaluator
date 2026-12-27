@@ -1,7 +1,7 @@
 import SourceEmails from '../components/SourceEmails.jsx';
 import { calendarDay, calendarRows, calendarTime, daysShown, entryDays, isSynced, shiftDay } from '../../lib/calendar.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Card, Chip, Modal, Notice, Segmented, Select, Tag, TextArea, TextInput, cx, IconButton, TextButton, Heading, Caret } from '../../components/ui.jsx';
+import { Button, Card, Chip, Modal, Notice, Segmented, Select, Tag, TextArea, TextInput, cx, IconButton, TextButton, Heading, Caret, Picker } from '../../components/ui.jsx';
 import { uid } from '../../lib/format.js';
 import { dayMonth } from '../format.js';
 import { useKept } from '../../lib/remembered.js';
@@ -10,6 +10,7 @@ import { captureScope, pendingViewing, saveInspection } from '../../lib/offlineQ
 import { showToast } from '../toast.js';
 import { api, loadAll, useLoad, request } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
+import { OwnerField, OwnerMark, ownerName } from '../components/RecordOwner.jsx';
 import CalendarDays, { entryStyle, KINDS } from '../components/CalendarDays.jsx';
 import CalendarSync from '../components/CalendarSync.jsx';
 import AgentReply from '../components/AgentReply.jsx';
@@ -29,8 +30,8 @@ const STATUS_TONE = {
 };
 const VIEWS = [{ value: 'month', label: 'Month' }, { value: 'week', label: 'Week' }, { value: 'day', label: 'Day' }];
 const UPCOMING = 10;
-// An event belongs to an owner. Work or personal follows from what kind of owner it is.
-const ownerOptions = (entities) => [{ value: '', label: 'No owner' }, ...entities.map((e) => ({ value: e.id, label: e.name }))];
+// An event can be tied to an owning entity. Work or personal follows from what kind it is.
+const entityOptions = (entities) => [{ value: '', label: 'None' }, ...entities.map((e) => ({ value: e.id, label: e.name }))];
 const targetOf = (entity) => (['ltd_company', 'llp', 'partnership'].includes(entity?.kind) ? 'work' : 'personal');
 
 /** The words above a week or a day. */
@@ -99,6 +100,7 @@ function ScheduleModal({ initialType, emailId, fromCall, dateIso, startTime, ent
   const [contactId, setContactId] = useState('');
   const [companyId, setCompanyId] = useState('');
   const [notes, setNotes] = useState('');
+  const [ownerId, setOwnerId] = useState(undefined);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
 
@@ -196,7 +198,7 @@ function ScheduleModal({ initialType, emailId, fromCall, dateIso, startTime, ent
             tenure: 'freehold',
             notes: '',
           };
-          await api.post('/api/deals' + fromEmail, { id: newDealId, stage: 'Viewed', data: fullDeal });
+          await api.post('/api/deals' + fromEmail, { id: newDealId, stage: 'Viewed', data: fullDeal, owner_user_id: ownerId });
           mergeDeals([fullDeal]);
           targetDealId = newDealId;
           vTitle = vTitle || vAddress;
@@ -235,6 +237,7 @@ function ScheduleModal({ initialType, emailId, fromCall, dateIso, startTime, ent
         notes: notes.trim() || null,
         contact_id: contactId || null,
         company_id: companyId || null,
+        owner_user_id: ownerId,
       });
       if (outboundEnabled) {
         api.post('/api/calendar/sync-outbound', {}).catch(() => {});
@@ -260,13 +263,6 @@ function ScheduleModal({ initialType, emailId, fromCall, dateIso, startTime, ent
               { value: 'viewing', label: 'Viewing' },
               { value: 'event', label: 'Something else' },
             ]}
-          />
-          <Select
-            aria-label="Whose calendar"
-            value={entityId}
-            onChange={setEntityId}
-            options={ownerOptions(entities)}
-            className="min-w-[170px]"
           />
         </div>
 
@@ -347,6 +343,8 @@ function ScheduleModal({ initialType, emailId, fromCall, dateIso, startTime, ent
         </div>
 
         <div className="grid gap-3 sm:grid-cols-2">
+          <OwnerField label="Whose event" value={ownerId} onChange={setOwnerId} />
+          <Select label="Owning entity (optional)" value={entityId} onChange={setEntityId} options={entityOptions(entities)} />
           <Select
             label="Contact (optional)"
             value={contactId}
@@ -396,6 +394,7 @@ function ViewingDetailModal({ viewing, entities, contacts, companies, projects, 
   const [notes, setNotes] = useState(viewing.notes ?? linkedDeal?.viewing?.notes ?? '');
   const [status, setStatus] = useState(viewing.status || 'scheduled');
   const [entityId, setEntityId] = useState(viewing.entity_id || '');
+  const [ownerId, setOwnerId] = useState(viewing.owner_user_id ?? null);
   const [contactId, setContactId] = useState(viewing.contact_id || '');
   const [companyId, setCompanyId] = useState(viewing.company_id || '');
   const [saving, setSaving] = useState(false);
@@ -563,6 +562,7 @@ function ViewingDetailModal({ viewing, entities, contacts, companies, projects, 
           <div>
             <div className="flex flex-wrap items-center gap-1.5">
               <Tag tone={isEvent ? 'info' : 'accent'}>{isEvent ? 'Event' : 'Viewing'}</Tag>
+              {ownerName(session, ownerId) && <Tag tone="neutral">For {ownerName(session, ownerId)}</Tag>}
               {entityId && <Tag tone="neutral">{entities.find((e) => e.id === entityId)?.name}</Tag>}
               {synced && <Tag tone="purple">From Google</Tag>}
             </div>
@@ -606,15 +606,16 @@ function ViewingDetailModal({ viewing, entities, contacts, companies, projects, 
               { value: 'cancelled', label: 'Cancelled' },
             ]}
           />
+          <OwnerField label="Whose event" value={ownerId} onChange={(next) => { setOwnerId(next); syncToServerAndDeal({ owner_user_id: next }); }} />
           <Select
-            label="Owner"
+            label="Owning entity"
             disabled={synced}
             value={entityId}
             onChange={(next) => {
               setEntityId(next);
               syncToServerAndDeal({ entity_id: next || null, calendar_target: next ? targetOf(entities.find((e) => e.id === next)) : null });
             }}
-            options={ownerOptions(entities)}
+            options={entityOptions(entities)}
           />
           <Select
             label="Contact"
@@ -756,6 +757,7 @@ function CalendarView({ initialId = null }) {
   const [scheduleDate, setScheduleDate] = useState(eventShortcut ? calendarDay(Date.now()) : null);
   useNewLink('event', () => { setEventShortcut(true); setScheduleDate(calendarDay(Date.now())); });
   const [hidden,setHidden] = useState({});
+  const [whose, setWhose] = useState('');
   const [upcoming, setUpcoming] = useKept('calendar:upcomingOpen', false);
   const [selectedDay,setSelectedDay]=useState(null);
   useEffect(() => {
@@ -791,14 +793,14 @@ function CalendarView({ initialId = null }) {
   }, [data.reload]);
 
   const viewings = useMemo(() => calendarRows(data.data?.viewings, data.data?.tasks, data.data?.projects, data.data?.properties)
-    .filter(row => !hidden[row.category]), [data.data, hidden]);
+    .filter(row => !hidden[row.category] && (!whose || row.owner_user_id === whose)), [data.data, hidden, whose]);
   const openEntry = v => v.category === 'Tasks' ? location.hash = v.href : setActiveId(v.id);
   const contacts = data.data?.contacts || [];
   const companies = data.data?.companies || [];
   const projects = data.data?.projects || [];
   const properties = data.data?.properties || [];
   const entities = data.data?.entities || [];
-  const ownerName = (id) => entities.find((e) => e.id === id)?.name;
+  const entityName = (id) => entities.find((e) => e.id === id)?.name;
   const serverSettings = data.data?.settings || {};
   const outboundEnabled = Boolean(serverSettings?.calendar_sync?.enabled);
   const activeViewing = viewings.find((v) => v.id === activeId) || null;
@@ -831,6 +833,12 @@ function CalendarView({ initialId = null }) {
         {Object.entries(KINDS).map(([key, { chip }]) => (
           <Chip key={key} tone={chip} active={!hidden[key]} onClick={() => setHidden({ ...hidden, [key]: !hidden[key] })}>{key}</Chip>
         ))}
+        {session.accounts.length > 1 && (
+          <Picker aria-label="Whose calendar" className="ml-auto" value={whose} onChange={(e) => setWhose(e.target.value)}>
+            <option value="">Everyone</option>
+            {session.accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+          </Picker>
+        )}
       </div>
       <Card padded={false}>
         <div className="flex items-center justify-between gap-2 border-b border-line px-2.5 py-2 sm:px-4 sm:py-2.5">
@@ -916,8 +924,13 @@ function CalendarView({ initialId = null }) {
                             className={cx('block w-full truncate px-1.5 py-1', entryStyle(v))}
                           >
                             {v.project && <span className="block truncate text-2xs text-muted">{v.project}</span>}
-                            {!v.all_day && <><span className="font-semibold tabular-nums">{v.category === 'Tasks' ? 'Due' : calendarTime(v.scheduled_for)}</span>{' '}</>}
-                            {v.title}
+                            <span className="flex items-center gap-1">
+                              <span className="min-w-0 truncate">
+                                {!v.all_day && <><span className="font-semibold tabular-nums">{v.category === 'Tasks' ? 'Due' : calendarTime(v.scheduled_for)}</span>{' '}</>}
+                                {v.title}
+                              </span>
+                              <OwnerMark id={v.owner_user_id} />
+                            </span>
                           </button>
                         );
                       })}
@@ -953,7 +966,8 @@ function CalendarView({ initialId = null }) {
                       {v.project && <span className="block truncate text-xs text-muted">{v.project}</span>}
                       <TextButton onClick={() => openEntry(v)} className="text-left">{v.title}</TextButton>
                     </span>
-                    {ownerName(v.entity_id) && <Tag tone="neutral">{ownerName(v.entity_id)}</Tag>}
+                    {entityName(v.entity_id) && <Tag tone="neutral">{entityName(v.entity_id)}</Tag>}
+                    <OwnerMark id={v.owner_user_id} />
                     </div>
                   </div>
                   <div className="ml-auto flex items-center gap-1.5">
@@ -974,7 +988,7 @@ function CalendarView({ initialId = null }) {
           {byDate[selectedDay]?.map(entry=><button key={entry.id} className="border-b border-line py-2 text-left text-sm"
             onClick={()=>{setSelectedDay(null);openEntry(entry);}}>
             {entry.project && <span className="block truncate text-xs text-muted">{entry.project}</span>}
-            <span className="mr-2 text-brand">{entry.category}</span>{entry.title}</button>)}
+            <span className="mr-2 text-brand">{entry.category}</span>{entry.title} <OwnerMark id={entry.owner_user_id} /></button>)}
           <Button onClick={()=>{setScheduleDate(selectedDay);setSelectedDay(null);}}>New event</Button>
         </div>
       </Modal>}

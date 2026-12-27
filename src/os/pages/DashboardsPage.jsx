@@ -1,7 +1,7 @@
 import {closedByDefault} from '../../lib/dealRetention.js';
 // Dashboards: HubSpot-style switcher across built-in Finance/Sales dashboards and
 // user-created Custom Dashboards housing saved custom reports.
-import { Fragment, useState } from 'react';
+import { Fragment, useCallback, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Button, Card, Notice, Select, Tabs, Tag, cx, TextButton, IconButton, DataTable, Input, Caret, Heading, FigureRow } from '../../components/ui.jsx';
 import { dealStages } from '../../lib/defaults.js';
@@ -9,11 +9,12 @@ import { useStore } from '../../state/store.jsx';
 import { api, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 import { entityFilter, useSession } from '../session.jsx';
-import { ActionsMenu, ErrorNotice, Loading, PageHeader, RequireServer, TableHeader } from '../components.jsx';
-import { COSTS, CategoryList, INCOME, KpiTile, MonthsChart, PropertyTable, SyncBar, gbp, taxYears, useBooks } from './Books.jsx';
+import { ActionsMenu, ErrorNotice, Loading, PageHeader, RequireServer, Table, TableHeader } from '../components.jsx';
+import { COSTS, CategoryList, INCOME, KpiTile, MonthsChart, PropertyTable, SyncBar, gbp, taxYears, useBehindBooks, useBooks } from './Books.jsx';
 import { DefaultDates, DefaultDatesModal, useFinancePeriod } from '../components/FinancePeriod.jsx';
-import ReportChart from '../components/ReportChart.jsx';
+import { Behind, DealList, ReportWithRecords } from '../components/Behind.jsx';
 import { useReport } from '../components/ReportMenu.jsx';
+import { isWide } from '../../lib/reportWidths.js';
 import OnToday from '../components/OnToday.jsx';
 import { useReportFilter } from '../components/ReportEdit.jsx';
 import { DEFAULT_DATES, defaultPeriod } from '../../lib/financePeriods.js';
@@ -24,7 +25,6 @@ import { CHART, SERIES, TOOLTIP } from '../../lib/chartColours.js';
 
 const WIDGETS = [
   { id: 'kpis', label: 'Headline figures' },
-  { id: 'sales_pipeline', label: 'Sales & pipeline completion' },
   { id: 'pnl_months', label: 'Money in and out by month' },
   { id: 'freeagent_pnl', label: 'Profit and loss from FreeAgent' },
   { id: 'cashflow', label: 'Rental cashflow forecast' },
@@ -43,6 +43,8 @@ export function SalesPipelineCard({ compact = false, dealStageMeta: propMeta = n
     `sales-stage-meta-${propMeta ? 'prop' : 'fetch'}`,
   );
 
+  const [stage, setStage] = useState(null); // whose deals are open over the page
+  const close = useCallback(() => setStage(null), []);
   const metaMap = propMeta || metaLoad.data || {};
   const stages = dealStages(storeSettings);
   const nonClosedCount = Math.max(1, stages.filter((s) => s !== 'Dropped').length - 1);
@@ -120,7 +122,7 @@ export function SalesPipelineCard({ compact = false, dealStageMeta: propMeta = n
         {rows.map((r) => {
           const widthPct = r.count > 0 ? Math.max(4, Math.round((r.count / maxDeals) * 100)) : 0;
           return (
-            <li key={r.stage} className="space-y-0.5">
+            <li key={r.stage}><button type="button" data-reads="" disabled={!r.count} onClick={() => setStage(r.stage)} className="block w-full space-y-0.5 rounded-lg text-left enabled:hover:bg-paper">
               <div data-line="" className="flex items-center justify-between gap-2 text-xs">
                 <div className="flex min-w-0 items-center gap-1.5">
                   <span className="truncate font-medium text-ink">{r.stage}</span>
@@ -142,10 +144,11 @@ export function SalesPipelineCard({ compact = false, dealStageMeta: propMeta = n
                   style={{ width: `${widthPct}%` }}
                 />
               </div>
-            </li>
+            </button></li>
           );
         })}
       </ul>
+      {stage && <DealList title={stage} deals={scopedDeals.filter((d) => (d.stage || 'Lead') === stage)} onClose={close} />}
     </Card>
   );
 }
@@ -263,22 +266,37 @@ function DashboardSwitcherBar({ customDashboards, activeMode, activeCustomId, is
   );
 }
 
+/** The size of each report on a built-in dashboard, kept with your account. Spread onto its `OnToday`. */
+function useReportWidths() {
+  const session = useSession();
+  const widths = session.preferences?.reportWidths || {};
+  return (id, start = false) => ({
+    id,
+    wide: isWide(widths, id, start),
+    onWide: (wide) => session.updatePreferences({ reportWidths: { ...widths, [id]: wide ? 2 : 1 } }),
+  });
+}
+
 function SalesDashboardView() {
+  const sized = useReportWidths();
   const allSettings = useLoad(() => api.get('/api/config/settings').catch(() => ({})), 'dash-sales-cfg');
   const report = useReport({ title: 'Sales dashboard' });
   if (allSettings.loading && !allSettings.data) return <><PageHeader title="Sales dashboard" /><Loading /></>;
   const meta = allSettings.data?.deal_stage_meta || {};
   return (
-    <div ref={report.area} className="space-y-3 sm:space-y-4">
+    <div ref={report.area}>
       <PageHeader title="Sales dashboard" menu={report.items} />
-      <OnToday editable id="dashboard:pipeline"><SalesPipelineCard dealStageMeta={meta} /></OnToday>
-      <OnToday editable id="dashboard:deals"><MonthlySales meta={meta} /></OnToday>
+      <div className="grid gap-3 sm:gap-4 xl:grid-cols-2">
+        <OnToday editable {...sized('dashboard:pipeline', true)}><SalesPipelineCard dealStageMeta={meta} /></OnToday>
+        <OnToday editable {...sized('dashboard:deals', true)}><MonthlySales meta={meta} /></OnToday>
+      </div>
     </div>
   );
 }
 
 function FinanceDashboardView() {
   const session = useSession();
+  const sized = useReportWidths();
   const filter = entityFilter(session);
   const key = JSON.stringify(filter);
   const { period, picker, useDefault: openDefault } = useFinancePeriod();
@@ -286,6 +304,7 @@ function FinanceDashboardView() {
   const allSettings = useLoad(() => api.get('/api/config/settings').catch(() => ({})), 'dash-cfg');
   const dashCfg = allSettings.data?.dashboards || {};
   const books = useBooks(filter, period);
+  const [show, behind] = useBehindBooks(books.data, filter);
   const report = useReport({ title: 'Finance dashboard', about: period.label, disabled: !books.data });
   const worth = useLoad(() => api.get('/api/reports/net-worth', filter), `worth-${key}`);
   const flow = useLoad(() => api.get('/api/reports/cashflow', { ...filter, months: 12 }), `flow-${key}`);
@@ -323,36 +342,32 @@ function FinanceDashboardView() {
       )}
       {books.error ? <div className="space-y-3">{picker}<ErrorNotice error={books.error} onRetry={books.reload} /></div> : (
         <div ref={report.area} className="space-y-3 sm:space-y-4">
+          {behind}
           <SyncBar books={b} onSynced={books.reload}>{picker}</SyncBar>
           {on('kpis') && (
             <FigureRow label="Key figures">
-              <KpiTile label={`Money in ${period.label}`} value={gbp(b.totals.income)} />
-              <KpiTile label="Costs" value={gbp(b.totals.costs)} href="#/finance/transactions?dir=out" />
-              <KpiTile label="Profit" value={gbp(b.totals.net)} tone={b.totals.net < 0 ? 'danger' : 'neutral'} hint={b.totals.income ? `${Math.round((b.totals.net / b.totals.income) * 100)}% margin` : 'Before tax'} />
-              <KpiTile label="Cash in bank" value={b.bank.length ? gbp(cash) : '—'} hint="FreeAgent balances" />
-              <KpiTile label="Portfolio value" value={h ? gbp(h.value) : '—'} hint={worth.error ? 'Couldn’t load' : worth.loading ? '' : h?.ltv != null ? `LTV ${h.ltv}%` : 'Add valuations'} />
-              <KpiTile label="Net worth" value={h ? gbp(h.equity) : '—'} hint={worth.error ? 'Couldn’t load' : h ? `With cash, after ${gbp(h.debt)} of debt` : ''} />
+              <KpiTile label={`Money in ${period.label}`} value={gbp(b.totals.income)} onClick={() => show('income', { title: `Money in, ${period.label}` })} />
+              <KpiTile label="Costs" value={gbp(b.totals.costs)} onClick={() => show('costs', { title: `Costs, ${period.label}` })} />
+              <KpiTile label="Profit" href="#/finance/pnl" value={gbp(b.totals.net)} tone={b.totals.net < 0 ? 'danger' : 'neutral'} hint={b.totals.income ? `${Math.round((b.totals.net / b.totals.income) * 100)}% margin` : 'Before tax'} />
+              <KpiTile label="Cash in bank" href="#/finance/bank" value={b.bank.length ? gbp(cash) : '—'} hint="FreeAgent balances" />
+              <KpiTile label="Portfolio value" href="#/portfolio" value={h ? gbp(h.value) : '—'} hint={worth.error ? 'Couldn’t load' : worth.loading ? '' : h?.ltv != null ? `LTV ${h.ltv}%` : 'Add valuations'} />
+              <KpiTile label="Net worth" href="#/finance/networth" value={h ? gbp(h.equity) : '—'} hint={worth.error ? 'Couldn’t load' : h ? `With cash, after ${gbp(h.debt)} of debt` : ''} />
             </FigureRow>
           )}
           {on('unexplained') && b.unexplained.count > 0 && (
             <Notice tone="warning">{b.unexplained.count} bank line{b.unexplained.count === 1 ? '' : 's'} ({gbp(b.unexplained.total, 2)}) still to explain in FreeAgent. They join these figures once explained there and refreshed here.</Notice>
           )}
-          {(on('sales_pipeline') || !dashCfg.widgets) && (
-            <OnToday editable id="dashboard:pipeline"><SalesPipelineCard dealStageMeta={allSettings.data?.deal_stage_meta || {}} /></OnToday>
-          )}
           <div className="grid gap-3 sm:gap-4 xl:grid-cols-2">
-            {on('pnl_months') && <OnToday editable id="finance:months"><Card title="Money in and out by month" subtitle={`From your books, ${period.label}`}><MonthsChart months={b.months} /></Card></OnToday>}
-            {on('cashflow') && <OnToday editable id="dashboard:cashflow">{flow.error ? <ErrorNotice error={flow.error} onRetry={flow.reload} /> : <CashflowWidget data={flow.data} loading={flow.loading} />}</OnToday>}
-          </div>
-          {on('freeagent_pnl') && session.isOwner && b.connected.length > 0 && <OnToday editable id="dashboard:freeagent"><FreeAgentPnl connected={b.connected} from={period.from} to={period.to} /></OnToday>}
-          <div className="grid gap-3 sm:gap-4 lg:grid-cols-3">
+            {on('pnl_months') && <OnToday editable {...sized('finance:months')}><Card title="Money in and out by month" subtitle={`From your books, ${period.label}`}><MonthsChart months={b.months} onPick={show} /></Card></OnToday>}
+            {on('cashflow') && <OnToday editable {...sized('dashboard:cashflow')}>{flow.error ? <ErrorNotice error={flow.error} onRetry={flow.reload} /> : <CashflowWidget data={flow.data} loading={flow.loading} />}</OnToday>}
+            {on('freeagent_pnl') && session.isOwner && b.connected.length > 0 && <OnToday editable {...sized('dashboard:freeagent', true)}><FreeAgentPnl connected={b.connected} from={period.from} to={period.to} /></OnToday>}
             {on('rent_by_property') && (
-              <OnToday editable id="finance:properties" className={cx(on('costs_by_category') ? 'lg:col-span-2' : 'lg:col-span-3')}><Card padded={false}>
+              <OnToday editable {...sized('finance:properties')}><Card padded={false}>
                 <TableHeader title="Profit by property" subtitle={period.label} actions={<a href="#/finance/pnl" className="no-print text-sm font-medium text-brand hover:underline">Full P&amp;L</a>} />
-                <PropertyTable rows={b.properties} />
+                <PropertyTable rows={b.properties} onPick={show} />
               </Card></OnToday>
             )}
-            {on('costs_by_category') && <OnToday editable id="finance:costs"><Card title="Biggest costs" info="By FreeAgent category"><CategoryList rows={b.categories} /></Card></OnToday>}
+            {on('costs_by_category') && <OnToday editable {...sized('finance:costs')}><Card title="Biggest costs" info="By FreeAgent category"><CategoryList rows={b.categories} onPick={show} /></Card></OnToday>}
           </div>
           <p className="no-print text-xs text-muted">More: <a className="underline" href="#/reports">Custom report builder</a> · <a className="underline" href="#/finance/transactions">Transactions</a> · <a className="underline" href="#/finance/cashflow">Cashflow stress test</a> · <a className="underline" href="#/finance/networth">Net worth</a> · <a className="underline" href="#/finance/goals">Goals</a></p>
         </div>
@@ -391,6 +406,8 @@ function DealsReport(props) {
 /** The next months: rent in vs everything out, all selected entities added up (base case). */
 function CashflowWidget({ data, loading, span = 12 }) {
   const title = `Rental cashflow, next ${span} months`;
+  const [month, setMonth] = useState(null); // open over the page
+  const close = useCallback(() => setMonth(null), []);
   if (loading) return <Card title={title}><Loading /></Card>;
   const months = new Map();
   for (const e of data || []) {
@@ -418,13 +435,28 @@ function CashflowWidget({ data, loading, span = 12 }) {
               <YAxis tickFormatter={(v) => gbp(v)} tick={AXIS} axisLine={false} tickLine={false} width={72} />
               <Tooltip formatter={(v, n) => [gbp(v, 2), n]} cursor={{ fill: CHART.hover }} contentStyle={TOOLTIP} />
               <Legend iconType="square" iconSize={10} wrapperStyle={{ fontSize: 12, color: CHART.ink }} />
-              <Bar dataKey="rent" name="Rent" fill={INCOME} radius={[4, 4, 0, 0]} isAnimationActive={false} />
-              <Bar dataKey="out" name="Outgoings" fill={COSTS} radius={[4, 4, 0, 0]} isAnimationActive={false} />
+              <Bar dataKey="rent" name="Rent" fill={INCOME} radius={[4, 4, 0, 0]} isAnimationActive={false} cursor="pointer" onClick={(d) => setMonth(d.month || d.payload?.month)} />
+              <Bar dataKey="out" name="Outgoings" fill={COSTS} radius={[4, 4, 0, 0]} isAnimationActive={false} cursor="pointer" onClick={(d) => setMonth(d.month || d.payload?.month)} />
             </BarChart>
           </ResponsiveContainer>
         </div>
       ) : <p className="text-sm text-muted">Nothing to forecast yet.</p>}
+      {month && <MonthForecast month={month} entities={data || []} onClose={close} />}
     </Card>
+  );
+}
+
+/** What one month of the forecast is made of, for each entity. */
+function MonthForecast({ month, entities, onClose }) {
+  const rows = entities.map((e) => ({ id: e.entity_id, name: e.name, ...e.base?.rows?.find((r) => r.month === month) })).filter((r) => r.month);
+  const figure = (key, label, of = (r) => r[key]) => ({ key, label, align: 'right', render: (r) => gbp(of(r)) });
+  return (
+    <Behind title={monthName(month.slice(0, 7))} about="Forecast before tax, from tenancies, loans and policies" onClose={onClose} open={{ href: '#/finance/cashflow', label: 'Open Cashflow' }}>
+      <Table rows={rows} columns={[
+        { key: 'name', label: 'Entity' }, figure('rent', 'Rent'), figure('agentFees', 'Agent'), figure('upkeep', 'Upkeep', (r) => r.maintenance + r.compliance),
+        figure('mortgage', 'Mortgage'), figure('insurance', 'Insurance'), figure('net', 'Net'),
+      ]} />
+    </Behind>
   );
 }
 
@@ -466,6 +498,9 @@ const shortMonth = (m) => new Date(`${m}-01T00:00:00Z`).toLocaleDateString('en-G
 
 function MonthlySales({meta, months=12, entityId}) {
   const [open,setOpen]=useState(()=>new Set()); // months showing their deals (F-482)
+  const [picked,setPicked]=useState(null); // the bar whose deals are open over the page
+  const close=useCallback(()=>setPicked(null),[]);
+  const bar=(what)=>({maxBarSize:24,radius:[4,4,0,0],isAnimationActive:false,cursor:'pointer',onClick:(d)=>setPicked({what,month:d.month || d.payload?.month})});
   const toggle=(m)=>setOpen(now=>{const next=new Set(now);if(!next.delete(m)) next.add(m);return next;});
   const {deals}=useStore();
   const session=useSession();
@@ -493,8 +528,10 @@ function MonthlySales({meta, months=12, entityId}) {
     <div className="h-56" role="img" aria-label="New, won and lost deals each month, as in the table below"><ResponsiveContainer width="100%" height="100%"><BarChart data={data} barGap={2} margin={{top:8,right:8,left:0,bottom:0}}>
       <CartesianGrid stroke={CHART.grid} vertical={false}/><XAxis dataKey="month" tickFormatter={shortMonth} tick={AXIS} axisLine={{stroke:CHART.grid}} tickLine={false}/><YAxis allowDecimals={false} tick={AXIS} axisLine={false} tickLine={false} width={32}/>
       <Tooltip labelFormatter={monthName} cursor={{fill:CHART.hover}} contentStyle={TOOLTIP}/><Legend iconType="square" iconSize={10} wrapperStyle={{fontSize:12,color:CHART.ink}}/>
-      <Bar dataKey="added" name="New" fill={SERIES[1]} maxBarSize={24} radius={[4,4,0,0]} isAnimationActive={false}/><Bar dataKey="won" name="Won" fill={CHART.in} maxBarSize={24} radius={[4,4,0,0]} isAnimationActive={false}/><Bar dataKey="lost" name="Lost" fill="#c65154" maxBarSize={24} radius={[4,4,0,0]} isAnimationActive={false}/>
+      <Bar dataKey="added" name="New" fill={SERIES[1]} {...bar('New')}/><Bar dataKey="won" name="Won" fill={CHART.in} {...bar('Won')}/><Bar dataKey="lost" name="Lost" fill="#c65154" {...bar('Lost')}/>
     </BarChart></ResponsiveContainer></div>
+    {picked && <DealList title={`${picked.what} deals, ${monthName(picked.month)}`} onClose={close}
+      deals={deals.filter(d=>data.find(m=>m.month===picked.month)?.deals.some(x=>x.id===d.id && x.what.includes(picked.what)))}/>}
     <div className="overflow-x-auto"><DataTable flush><thead><tr>{['Month','New','Won','Lost','Win rate','Won value'].map((h,i)=><th key={h} className={i ? 'text-right' : undefined}>{h}</th>)}</tr></thead>
     <tbody>{[...data].reverse().map(r=><Fragment key={r.month}><tr>
       <td className="whitespace-nowrap">{r.deals.length ? <button type="button" aria-expanded={open.has(r.month)} onClick={()=>toggle(r.month)} className="flex items-center gap-1.5 text-left font-medium text-ink"><Caret open={open.has(r.month)}/>{monthName(r.month)}</button>
@@ -648,8 +685,9 @@ function CustomDashboardView({ dashboardId, onListChanged, onOpenCreate }) {
     await persistLayout(next);
   };
 
-  const toggleTileWidth = async (index) => {
-    const next = reports.map((r, i) => (i === index ? { ...r, width: Number(r.width) === 2 ? 1 : 2 } : r));
+  const setTileWidth = async (index, wide) => {
+    const next = reports.map((r, i) => (i === index ? { ...r, width: wide ? 2 : 1 } : r));
+    dashLoad.setData((d) => ({ ...d, reports: next })); // at once; saved behind
     await persistLayout(next);
   };
 
@@ -783,7 +821,7 @@ function CustomDashboardView({ dashboardId, onListChanged, onOpenCreate }) {
               busy={busy}
               onMoveLeft={() => moveTile(idx, -1)}
               onMoveRight={() => moveTile(idx, 1)}
-              onToggleWidth={() => toggleTileWidth(idx)}
+              onWide={(wide) => setTileWidth(idx, wide)}
               onRemove={() => removeTile(rep.id)}
             />
           ))}
@@ -818,23 +856,23 @@ function CustomDashboardTile({
   busy,
   onMoveLeft,
   onMoveRight,
-  onToggleWidth,
+  onWide,
   onRemove,
 }) {
   const session = useSession();
   const entityId = session.entity?.id || null;
   const isFull = Number(report.width) === 2;
+  const run = (drill) => api.post(`/api/report-builder/reports/${encodeURIComponent(report.id)}/run`, {
+    entity_id: entityId, drill, ...(dates ? { dateRangeOverride: dates } : {}),
+  });
   const runLoad = useLoad(
-    () => api.post(`/api/report-builder/reports/${encodeURIComponent(report.id)}/run`, {
-      entity_id: entityId,
-      ...(dates ? { dateRangeOverride: dates } : {}),
-    }),
+    () => run(),
     `cd-rep-${report.id}-${entityId || 'all'}-${dates ? JSON.stringify(dates) : 'default'}-${refreshNonce}`,
   );
   const result = runLoad.data?.result;
 
   return (
-    <OnToday id={`custom:${report.id}`} className={cx(isFull && 'xl:col-span-2')}>
+    <OnToday id={`custom:${report.id}`} title={report.name} wide={isFull} onWide={isOwner ? onWide : undefined}>
       <Card
         title={report.name}
         subtitle={result ? `${result.objectLabel} · ${(result.totals?.totalRecords ?? 0).toLocaleString('en-GB')} ${result.totals?.totalRecords === 1 ? 'record' : 'records'}` : undefined}
@@ -842,7 +880,7 @@ function CustomDashboardTile({
           <div className="flex flex-wrap items-center gap-1">
             <IconButton icon="left" label="Move earlier" disabled={busy || isFirst} onClick={onMoveLeft} />
             <IconButton icon="right" label="Move later" disabled={busy || isLast} onClick={onMoveRight} />
-            <Button size="sm" variant="secondary" disabled={busy} onClick={onToggleWidth}>
+            <Button size="sm" variant="secondary" disabled={busy} onClick={() => onWide(!isFull)}>
               {isFull ? 'Half' : 'Full'}
             </Button>
             <Button size="sm" variant="danger" disabled={busy} onClick={onRemove}>Remove</Button>
@@ -855,7 +893,7 @@ function CustomDashboardTile({
                 label={`Actions for ${report.name}`}
                 items={[
                   { label: 'Edit report', onClick: () => navigate(`/reports/${encodeURIComponent(report.id)}`) },
-                  { label: isFull ? 'Half width' : 'Full width', onClick: onToggleWidth },
+                  { label: isFull ? 'Half width' : 'Full width', onClick: () => onWide(!isFull) },
                   ...(!isFirst ? [{ label: 'Move earlier', onClick: onMoveLeft }] : []),
                   ...(!isLast ? [{ label: 'Move later', onClick: onMoveRight }] : []),
                   { label: 'Remove from dashboard', danger: true, onClick: onRemove },
@@ -870,7 +908,7 @@ function CustomDashboardTile({
         ) : runLoad.error ? (
           <ErrorNotice error={runLoad.error} onRetry={runLoad.reload} />
         ) : (
-          <ReportChart result={result} height={isFull ? 280 : 230} compact={!isFull} />
+          <ReportWithRecords run={async (drill) => (await run(drill)).result} result={result} height={isFull ? 280 : 230} compact={!isFull} />
         )}
         {report.description?.trim() && (
           <p className="mt-2.5 border-t border-line/70 pt-2 text-xs leading-relaxed text-muted">

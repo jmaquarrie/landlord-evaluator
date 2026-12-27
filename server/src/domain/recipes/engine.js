@@ -157,8 +157,8 @@ export async function createRecipe(db, body, { actor = 'owner', agentKeyId = nul
   const expiresAt = body.expires_at ?? body.expiresAt ?? null;
 
   const { rows } = await db.query(
-    `INSERT INTO recipes (id, slug, name, description, version, enabled, is_example, is_one_shot, attached_record_type, attached_record_id, hidden_after, expires_at, trigger, inputs, limits, steps, tags, created_by, agent_key_id, marketplace_source)
-     VALUES ($1, $2, $3, $4, 1, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
+    `INSERT INTO recipes (id, slug, name, description, version, enabled, is_example, is_one_shot, attached_record_type, attached_record_id, hidden_after, expires_at, trigger, inputs, limits, steps, tags, created_by, agent_key_id, marketplace_source, owner_user_id)
+     VALUES ($1, $2, $3, $4, 1, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, owner_user_for($17))
      RETURNING *`,
     [
       id,

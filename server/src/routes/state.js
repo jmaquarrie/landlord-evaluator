@@ -15,7 +15,7 @@ export default async function stateRoutes(app, { db }) {
 
   app.patch('/api/state', async (req) => {
     requireOwner(accessOf(req));
-    return saveEdits(db, req.body, actorOf(req));
+    return saveEdits(db, req.body, actorOf(req), accessOf(req));
   });
 
   // Older browsers send its whole state; deals it no longer has are deleted, except deals created on
@@ -24,7 +24,7 @@ export default async function stateRoutes(app, { db }) {
     requireOwner(accessOf(req));
     if (!Array.isArray(req.body?.deals)) throw badRequest('Send the app state as JSON');
     const pulledAt = typeof req.query.pulledAt === 'string' ? req.query.pulledAt : null;
-    return db.transaction((tx) => writeState(tx, req.body, { actor: actorOf(req), mode: 'replace', pulledAt }));
+    return db.transaction((tx) => writeState(tx, req.body, { actor: actorOf(req), access: accessOf(req), mode: 'replace', pulledAt }));
   });
 
   // Import a file from Assumptions > Download backup. Adds and updates; never deletes.
@@ -34,7 +34,7 @@ export default async function stateRoutes(app, { db }) {
     if (!body || typeof body !== 'object' || !Array.isArray(body.deals)) {
       throw badRequest('Expected a BRR Deal Finder backup ({ deals: [...], assumptions, ... })');
     }
-    const counts = await db.transaction((tx) => writeState(tx, body, { actor: actorOf(req), mode: 'merge' }));
+    const counts = await db.transaction((tx) => writeState(tx, body, { actor: actorOf(req), access: accessOf(req), mode: 'merge' }));
     await audit(db, { actor: actorOf(req), action: 'import', recordType: 'state', recordId: 'backup', after: counts });
     return counts;
   });

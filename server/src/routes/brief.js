@@ -1,7 +1,8 @@
 // The daily brief and phone alerts (domain/brief.js, domain/push.js).
 //   GET    /api/brief?entity_id=&property_id=   the few things to do first, ranked by fixed rules
 //   POST   /api/brief/answer                    { key, choice: 'week' | 'month' | 'year' | 'ignore' | 'not_useful' } for the signed-in person
-//   DELETE /api/brief/answer/:id                take that back
+//   POST   /api/brief/answer/:id/project        put off the rest of that task's project until the same day
+//   DELETE /api/brief/answer/:id[?project=true] take that back, or the whole project
 //   GET    /api/brief/learned                   kinds that rank lower because of "Not useful"
 //   DELETE /api/brief/learned/:kind             forget that
 //   GET    /api/push                            public key and the person's own devices
@@ -11,7 +12,7 @@
 //   POST   /api/push/devices/:id/test           send a test alert to that device
 import { forbidden } from '../domain/access.js';
 import { decide, snoozeDecision } from '../domain/approvals.js';
-import { answerItem, briefConfig, briefView, buildBrief, learned, takeBack } from '../domain/brief.js';
+import { answerItem, answerProject, briefConfig, briefView, buildBrief, learned, takeBack } from '../domain/brief.js';
 import { badRequest } from '../domain/errors.js';
 import { addDevice, editDevice, listDevices, pushKeys, removeDevice, runAlerts, testDevice, verifyPushAction } from '../domain/push.js';
 import { userKeyOf } from '../domain/notifications.js';
@@ -45,7 +46,8 @@ export default async function briefRoutes(app, { db, env = process.env, fetchImp
 
   app.get('/api/brief', async (req) => briefView(await buildBrief(db, { ...reader(req), entityId: req.query.entity_id || null, propertyId: req.query.property_id || null })));
   app.post('/api/brief/answer', async (req) => answerItem(db, req.body || {}, person(req)));
-  app.delete('/api/brief/answer/:id', async (req) => takeBack(db, { id: req.params.id }, person(req)));
+  app.post('/api/brief/answer/:id/project', async (req) => answerProject(db, req.params.id, person(req)));
+  app.delete('/api/brief/answer/:id', async (req) => takeBack(db, { id: req.params.id, project: req.query.project === 'true' }, person(req)));
   app.get('/api/brief/learned', async (req) => learned(db, person(req)));
   app.delete('/api/brief/learned/:kind', async (req) => takeBack(db, { kind: req.params.kind }, person(req)));
 

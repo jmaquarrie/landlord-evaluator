@@ -1,7 +1,11 @@
 // The columns Portfolio can show (F-447). The photo and the name always show and are not in the list.
 import { HOME_FIELDS } from './fields.js';
 
-export const DEFAULT_COLUMNS = ['entity_id', 'rent', 'equity', 'profit_month', 'status', 'nation', 'purchased_year'];
+export const DEFAULT_COLUMNS = ['entity_id', 'rent', 'equity', 'net_yield', 'return_on_equity', 'total_return', 'verdict', 'profit_month', 'status', 'purchased_year'];
+
+/** Worked out in Finance › Reports (performance.js). Only for people who can open Finance. */
+export const RETURN_COLUMNS = ['net_yield', 'cash_on_cash', 'return_on_equity', 'total_return', 'verdict'];
+export const MONEY_COLUMNS = ['profit_month', 'equity', ...RETURN_COLUMNS];
 
 const BUILT_IN = [
   { key: 'entity_id', label: 'Owner' },
@@ -12,9 +16,15 @@ const BUILT_IN = [
   { key: 'rent', label: 'Rent a month' },
   { key: 'profit_month', label: 'Profit this month' },
   { key: 'equity', label: 'Equity' },
+  { key: 'net_yield', label: 'Net yield' },
+  { key: 'cash_on_cash', label: 'Cash on cash' },
+  { key: 'return_on_equity', label: 'Return on equity' },
+  { key: 'total_return', label: 'Total return' },
+  { key: 'verdict', label: 'Verdict' },
   { key: 'strategy', label: 'Strategy' },
   { key: 'address', label: 'Address' },
   { key: 'letting_agent_id', label: 'Letting agent' },
+  { key: 'owner_user_id', label: 'Record owner' },
   { key: 'tenure', label: 'Tenure' },
   { key: 'purchase_price', label: 'Purchase price' },
   ...HOME_FIELDS.map(({ key, label }) => ({ key, label })),

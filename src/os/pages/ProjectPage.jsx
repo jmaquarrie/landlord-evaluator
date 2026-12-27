@@ -11,6 +11,7 @@ import { toastSaved } from '../toast.js';
 import { api, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 import { useSession } from '../session.jsx';
+import RecordOwner, { OwnerField } from '../components/RecordOwner.jsx';
 import { EntityChip, ErrorNotice, RecordError, Loading, PageHeader, RequireServer } from '../components.jsx';
 import DriveFiles from '../DriveFiles.jsx';
 import { RecordSection } from '../records.jsx';
@@ -242,6 +243,7 @@ function Project({ id }) {
         actions={
           <div className="flex flex-wrap items-center gap-1.5">
             {p.entity_id && <EntityChip id={p.entity_id} />}
+            <RecordOwner path="projects" id={p.id} owner={p.owner_user_id} canWrite={canWrite} onSaved={project.reload} />
             <RecordRecipe type="project" record={p}>
               {canWrite && <EventLink />}
               {canWrite && <Button onClick={() => setEditingProject(true)}>Edit project</Button>}
@@ -816,6 +818,7 @@ function EditProjectModal({ project, onClose, onSaved }) {
     startOn: project.data?.startOn || '',
     property_id: project.property_id || '',
     description: project.data?.description || '',
+    owner_user_id: project.owner_user_id ?? null,
   });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
@@ -830,6 +833,7 @@ function EditProjectModal({ project, onClose, onSaved }) {
         name: form.name.trim(),
         stage: form.stage.trim() || null,
         property_id: form.property_id || null,
+        owner_user_id: form.owner_user_id,
         data: { ...project.data, startOn: form.startOn || null, description: form.description },
       });
       toastSaved();
@@ -852,6 +856,7 @@ function EditProjectModal({ project, onClose, onSaved }) {
         </div>
         <Select label="Property" value={form.property_id} onChange={set('property_id')}
           options={[{ value: '', label: 'No property yet' }, ...properties.map((x) => ({ value: x.id, label: x.name }))]} />
+        <OwnerField value={form.owner_user_id} onChange={set('owner_user_id')} />
         <TextArea label="Description" rows={4} value={form.description} onChange={set('description')} />
       </div>
     </Modal>

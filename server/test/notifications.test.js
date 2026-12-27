@@ -197,4 +197,25 @@ describe('Notification Center API', () => {
     expect(feed.body.items.some((i) => i.record_id === ids.taskToday)).toBe(false);
     expect(feed.body.items.some((i) => i.record_id === ids.callTranscript)).toBe(false);
   });
+
+  it('snoozes the rest of a project with one of its tasks, and shows them all again (F-584)', async () => {
+    const shown = async () => (await call('GET', '/api/notifications')).body.items.map((i) => i.id);
+    await call('DELETE', '/api/notifications/dismiss');
+    const task = async (name, parent_id) => (await call('POST', '/api/tasks', { project_id: ids.projA, name, parent_id, due_on: new Date().toISOString().slice(0, 10) })).body.id;
+    const parent = await task('Fit boiler');
+    const more = await task('Order boiler', parent);
+    const [key, other] = [`task_due:${parent}`, `task_due:${ids.taskB}`];
+    const until = new Date(Date.now() + 7 * 86400000).toISOString();
+    const one = (await call('POST', '/api/notifications/snooze', { item_key: key, until })).body;
+    expect(one.project).toMatchObject({ id: ids.projA, name: 'Boiler Refurb' });
+    expect(await shown()).toContain(`task_due:${more}`);
+    const all = (await call('POST', '/api/notifications/snooze', { item_key: key, until, project: true })).body;
+    expect(all.item_keys).toHaveLength(one.project.tasks + 1);
+    const now = await shown();
+    expect(now).not.toContain(`task_due:${more}`);
+    expect(now).toContain(other);
+    expect((await call('POST', '/api/notifications/restore', { item_keys: all.item_keys })).body.restored).toBe(all.item_keys.length);
+    expect(await shown()).toEqual(expect.arrayContaining([key, `task_due:${more}`, other]));
+    expect((await call('POST', '/api/notifications/restore', {})).status).toBe(400);
+  });
 });

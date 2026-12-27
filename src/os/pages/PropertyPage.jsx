@@ -15,8 +15,10 @@ import { navigate } from '../../router.js';
 import { api, openAttachment, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 import { useSession } from '../session.jsx';
+import { OwnerField, ownerName } from '../components/RecordOwner.jsx';
 import { CustomFieldInputs, EntityChip, ErrorNotice, RecordError, Loading, PageHeader, RequireServer, Table, TableHeader, formatCustom, useFieldDefs } from '../components.jsx';
 import DriveFiles from '../DriveFiles.jsx';
+import LinkedRecords from '../components/LinkedRecords.jsx';
 import { RecordModal, RecordSection } from '../records.jsx';
 import { HOME_FIELDS, INSURANCE_FIELDS, LOAN_FIELDS, RENT_FREQUENCIES, complianceFields, money, monthlyRent, tenancyFields } from '../fields.js';
 import { AreaFlags } from './PlanningPage.jsx';
@@ -24,6 +26,7 @@ import { WhatToDo } from './AdvicePage.jsx';
 import { PROPERTY_TABS, findSection, tabsFor } from '../../lib/pageSections.js';
 import { PropertyArea } from './AreaPage.jsx';
 import { HomeDetails, PropertyProjects, ServiceCharges, PropertyAnswer } from '../components/PropertyFacts.jsx';
+import { PropertyPerformance } from './PerformancePage.jsx';
 import { useBooks } from './Books.jsx';
 import { usePhotoUrl } from '../useAuthImage.js';
 import { useFinancePeriod } from '../components/FinancePeriod.jsx';
@@ -57,11 +60,11 @@ function Property({ id, address }) {
     projects: () => <PropertyProjects p={p} />,
     'service-charges': () => <ServiceCharges p={p} canWrite={canWrite} />,
     'floor-plan': () => <PropertyPlan property={p} canWrite={canWrite} />,
-    overview: () => <Overview p={p} canWrite={canWrite} reload={prop.reload} />,
     area: () => <PropertyArea p={p} canWrite={canWrite} reload={prop.reload} />,
     tenancy: () => <><Tenancy p={p} canWrite={canWrite} />{p.nation === 'england' && <PropertyRentalRules propertyId={p.id} />}</>,
     compliance: () => <Compliance p={p} canWrite={canWrite} />,
     maintenance: () => <PropertyPlan property={p} canWrite={canWrite} historyOnly />,
+    returns: () => <PropertyPerformance p={p} />,
     money: () => <Money p={p} />,
     sell: () => <WhatToDo p={p} />,
     value: () => <Value p={p} canWrite={canWrite} />,
@@ -92,11 +95,14 @@ function Property({ id, address }) {
     invoices: () => (
         <InvoicesPanel entityId={p.entity_id} propertyId={p.id} propertyName={p.name} />
     ),
+    linked: () => <LinkedRecords p={p} canWrite={canWrite} />,
     documents: () => <DriveFiles recordType="property" recordId={p.id} canWrite={canWrite} />,
     emails: () => <RecordEmails query={{ property_id: p.id }} name={p.name} />,
     activity: () => <><Journey p={p} /><PropertyLogCard propertyId={p.id} /></>,
   };
-  const sections = (all) => <Sections key={tab.id} name={`property:${tab.id}`} sections={tab.sections} wanted={section}>{(part) => all[part]()}</Sections>;
+  // Overview keeps its closed rows in the left column, so the photo and map beside it never push them down (F-592).
+  const rows = (list) => <Sections key={tab.id} name={`property:${tab.id}`} sections={list} wanted={section}>{(part) => parts[part]()}</Sections>;
+  const beside = tab.id === 'overview';
   return (
     <>
       <BackLink className="lg:hidden" href="#/portfolio/properties">Portfolio</BackLink>
@@ -110,7 +116,7 @@ function Property({ id, address }) {
       <div className="mb-3">
         <Tabs tabs={tabs} active={tab.id} onChange={(t) => navigate(`/property/${id}/${t}`)} />
       </div>
-      {sections(parts)}
+      {beside ? <Overview p={p} canWrite={canWrite} reload={prop.reload}>{rows(tab.sections.filter((s) => !s.main))}</Overview> : rows(tab.sections)}
     </>
   );
 }
@@ -198,8 +204,8 @@ function Value({ p, canWrite }) {
   );
 }
 
-/** Two columns. `children` puts the foldable rows (floor plan, area, projects) above the main cards in the left one (F-406). */
-function Overview({ p, canWrite, reload }) {
+/** Two columns. `children`, the foldable rows (floor plan, area, projects), go under the main cards in the left one. */
+function Overview({ p, canWrite, reload, children }) {
   const session = useSession();
   const defs = useFieldDefs('property');
   const prices = session.can('finance');
@@ -221,10 +227,12 @@ function Overview({ p, canWrite, reload }) {
           {prices && <Row label="Purchase price" value={money(p.purchase_price)} />}
           <Row label="UPRN" value={p.uprn || '—'} />
           <Row label="Letting agent" value={agent.data ? <a className="text-brand underline" href={`#/contact/${agent.data.id}`}>{agent.data.company || agent.data.name}</a> : p.letting_agent_id ? '…' : 'Not set'} />
+          <Row label="Record owner" value={ownerName(session, p.owner_user_id) || '—'} />
           <Row label="Calendar" value={p.calendar_target === 'personal' ? 'Personal' : p.calendar_target === 'work' ? 'Work' : 'Default'} />
           {(defs.data || []).filter((d) => !d.archived).map((d) => <Row key={d.key} label={d.label} value={formatCustom(d, p.custom?.[d.key])} />)}
         </HomeDetails>
         <PropertyLogCard propertyId={p.id} />
+        {children}
       </div>
       <div className="space-y-3 sm:space-y-4">
         <MainPhotoCard p={p} canWrite={canWrite} reload={reload} />
@@ -575,7 +583,7 @@ function PropertyEditor({property,close,reload}) {
 
 function EditPropertyModal({ p, defs, onClose, onSaved }) {
   const prices = useSession().can('finance');
-  const [form, setForm] = useState({ name: p.name, address: p.address || '', postcode: p.postcode || '', nation: p.nation, tenure: p.tenure || '', strategy: p.strategy || 'single_let', ...Object.fromEntries(HOME_FIELDS.map((f) => [f.key, p[f.key] ?? ''])), status: p.status, acquired_on: p.acquired_on || '', uprn: p.uprn || '', purchase_price: p.purchase_price ?? '', purchase_costs: p.purchase_costs ?? '', letting_agent_id: p.letting_agent_id || '', calendar_target: p.calendar_target || '', custom: p.custom || {} });
+  const [form, setForm] = useState({ name: p.name, address: p.address || '', postcode: p.postcode || '', nation: p.nation, tenure: p.tenure || '', strategy: p.strategy || 'single_let', ...Object.fromEntries(HOME_FIELDS.map((f) => [f.key, p[f.key] ?? ''])), status: p.status, acquired_on: p.acquired_on || '', uprn: p.uprn || '', purchase_price: p.purchase_price ?? '', purchase_costs: p.purchase_costs ?? '', letting_agent_id: p.letting_agent_id || '', calendar_target: p.calendar_target || '', owner_user_id: p.owner_user_id ?? null, custom: p.custom || {} });
   const agents = useLoad(() => api.get('/api/contacts', { kind: 'Letting agent', sort: 'name', limit: 500, fields: 'summary' }), 'agents');
   const [error, setError] = useState(null);
   const set = (patch) => setForm((f) => ({ ...f, ...patch }));
@@ -615,6 +623,7 @@ function EditPropertyModal({ p, defs, onClose, onSaved }) {
               { value: 'work', label: 'Work' },
             ]}
           />
+          <OwnerField value={form.owner_user_id} onChange={(v) => set({ owner_user_id: v })} />
           {prices && <><TextInput label="Purchase price (£)" inputMode="decimal" value={form.purchase_price} onChange={(v) => set({ purchase_price: v.replace(/[^0-9.]/g, '') })} />
           <TextInput label="Buying costs (£)" info="Stamp duty, legal, survey" inputMode="decimal" value={form.purchase_costs} onChange={(v) => set({ purchase_costs: v.replace(/[^0-9.]/g, '') })} /></>}
         </div>
@@ -792,7 +801,7 @@ function Money({ p }) {
   const rows = books.data.lines || [];
   const fromFa = books.data.connected.some(c=>c.entity_id===p.entity_id);
   const mine = books.data?.properties?.find((x) => x.property_id === p.id) || { income: 0, costs: 0 };
-  const capital = rows.filter((l) => l.capital_or_revenue === 'capital').reduce((t, l) => t - l.amount, 0);
+  const capital = mine.capital || 0;
   return (
     <div className="space-y-3 sm:space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">{picker} {period.from} to {period.to}</div>

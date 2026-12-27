@@ -1,9 +1,12 @@
 import SourceEmails from '../os/components/SourceEmails.jsx';
 import { AttachmentsPanel } from '../os/components.jsx';
+import RecordOwner from '../os/components/RecordOwner.jsx';
 import RecordRecipe from '../os/components/RecordRecipe.jsx';
 import { useMemo, useState } from 'react';
 import { useStore } from '../state/store.jsx';
 import { analyseDeal } from '../lib/analyse.js';
+import { dealReturns } from '../lib/finance/deal.js';
+import { useTargetIrr } from '../os/useTargetIrr.js';
 import { gbp, gbpK, pct } from '../lib/format.js';
 import { SQ_FT, pricePerSqFt } from '../lib/floorArea.js';
 import { dealStages } from '../lib/defaults.js';
@@ -16,7 +19,7 @@ import RecordEmails from '../os/components/RecordEmails.jsx';
 import RecordCalls from '../os/components/RecordCalls.jsx';
 import DealActions from './deal/DealActions.jsx';
 import { AreaFlags } from '../os/pages/PlanningPage.jsx';
-import { Button, Modal, TextInput, EmptyState, Notice, Sections, Stat, Answer, LinePicture, Tabs, Tag, cx, BackLink, Heading, TextButton } from '../components/ui.jsx';
+import { Button, Modal, TextInput, EmptyState, Notice, Sections, Stat, Answer, LinePicture, Tabs, Tag, cx, BackLink, Heading, FigureRow, TextButton } from '../components/ui.jsx';
 import { DealScore } from '../components/DealScore.jsx';
 import RentAnalysis from './deal/RentAnalysis.jsx';
 import SignalTags from '../components/SignalTags.jsx';
@@ -74,6 +77,20 @@ const MISSING = {
   purchasePrice: 'purchase price', rent: 'monthly rent', arv: 'value after works', refurbCost: 'refurb cost',
   monthsToRefi: 'months to refinance (under BRR › Deal inputs, or choose Keep mortgage)',
 };
+
+/** What the deal returns, measured as in Finance › Reports, against what you want from one. */
+function DealReturns({ a }) {
+  const target = useTargetIrr();
+  const r = useMemo(() => dealReturns(a.inputs, a.A), [a.inputs, a.A]);
+  return (
+    <FigureRow label="Returns">
+      <Stat label="Net yield" value={pct(r.netYield, 1)} hint={`After costs, on ${gbpK(r.cost)} all in`} info="Rent less running costs, before the mortgage, divided by the price, works and buying costs." />
+      <Stat label="Cash on cash" value={r.allCashOut ? 'All cash out' : pct(r.cashOnCash, 1)} tone={r.yearly < 0 ? 'danger' : 'neutral'} hint={r.allCashOut ? `${gbp(r.yearly)} a year` : `${gbp(r.yearly)} a year on ${gbpK(r.leftIn)}`} info="A year’s cash after the mortgage and tax, divided by your money left in." />
+      <Stat label={`${r.years}-year IRR`} value={r.irr == null ? '—' : pct(r.irr, 1)} tone={r.irr == null ? 'neutral' : r.irr >= target ? 'success' : 'warning'} hint={`Target ${pct(target, 0)}`} info="The yearly return on all your cash, counting when it goes in and comes back, then a sale. After tax." />
+      <Stat label={`NPV at ${pct(r.need, 0)}`} value={gbp(r.npv)} tone={r.npv < 0 ? 'danger' : 'success'} hint={r.npv < 0 ? 'Less than an index fund' : 'More than an index fund'} info={`What the deal is worth to you today above putting the same cash in an index fund at ${pct(r.need, 0)} a year.`} />
+    </FigureRow>
+  );
+}
 
 /** What to do about this deal: the most to offer, or what it pays each month when the first mortgage is kept. */
 function DealAnswer({ deal, a, buyBox, perSqFt, actions }) {
@@ -254,6 +271,7 @@ export default function DealPage({ id, tab = 'numbers' }) {
           </div>
           <div className="flex shrink-0 items-center gap-3 sm:flex-col sm:items-end">
             <div className="flex flex-wrap gap-2 no-print">
+              {!deal.sample && <RecordOwner path="deals" id={deal.id} owner={deal.ownerId} onSaved={() => syncNow().catch(() => {})} />}
               <RecordRecipe type="deal" record={deal} last={!deal.projectId && !deal.propertyId && <Button variant="danger" onClick={remove}>Delete</Button>}>
               <DealActions deal={deal} needsAppraisal={a.needsAppraisal} />
               {negotiate && <Button onClick={negotiate}>Negotiate price</Button>}
@@ -320,6 +338,7 @@ export default function DealPage({ id, tab = 'numbers' }) {
         <Button href={`#/deal/${deal.id}/notes`}>Log offer</Button>
         {isOwner && !deal.sample && <Button onClick={() => setContact(deal.agentEmail ? 'email' : 'ask')}>Email agent</Button>}
       </>} />
+      {!a.needsAppraisal && <DealReturns a={a} />}
 
       <Tabs tabs={tabs} active={activeTab.id} onChange={(t) => navigate(`/deal/${deal.id}/${t}`)} />
 

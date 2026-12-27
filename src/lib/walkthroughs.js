@@ -444,7 +444,7 @@ export const WALKTHROUGHS = [
     title: 'Recipes & automations',
     summary: 'Automate follow-ups, AI phone calls, approvals, and event workflows.',
     route: '#/recipes',
-    sections: ['recipes', 'workflows', 'workshop', 'engagement'],
+    sections: ['recipes', 'engagement'],
     steps: [
       {
         id: 'overview',

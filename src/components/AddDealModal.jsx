@@ -6,6 +6,7 @@ import { SCOPES, scopeEstimate } from '../lib/refurb.js';
 import { isValidPostcode, lookupPostcode } from '../lib/data/postcodes.js';
 import { useStore } from '../state/store.jsx';
 import { navigate } from '../router.js';
+import { OwnerField } from '../os/components/RecordOwner.jsx';
 
 const EMPTY = {
   address: '',
@@ -135,6 +136,7 @@ export default function AddDealModal({ open, onClose }) {
           {form.tenure === 'leasehold' && <NumberInput label="Lease years left" value={form.leaseYears} onChange={(v) => set({ leaseYears: v })} />}
           <NumberInput label="Days on market" value={form.listedDays} onChange={(v) => set({ listedDays: v })} />
           <TextInput className="sm:col-span-2" label="Listing link" value={form.listingUrl} onChange={(v) => set({ listingUrl: v })} placeholder="https://" />
+          <OwnerField value={form.ownerId} onChange={(v) => set({ ownerId: v })} />
         </div>
 
         <div>

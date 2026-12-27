@@ -91,6 +91,14 @@ export function SessionProvider({ children }) {
   const portfolio = useLoad(() => state.status === 'ready'
     ? api.get('/api/properties', { sort: 'name', limit: 5000, fields: 'summary' })
     : Promise.resolve([]), JSON.stringify([state.status, state.me?.user?.id, server.url]));
+  // Everyone who can sign in, for the owner of a record (RecordOwner.jsx).
+  const people = useLoad(() => state.status === 'ready' && state.me?.user
+    ? api.get('/api/record-owners')
+    : Promise.resolve([]), JSON.stringify(['accounts', state.status, state.me?.user?.id, server.url]));
+  useEffect(() => {
+    window.addEventListener('nectar:accounts', people.reload);
+    return () => window.removeEventListener('nectar:accounts', people.reload);
+  }, [people.reload]);
   useEffect(() => {
     window.addEventListener('nectar:properties', portfolio.reload);
     return () => window.removeEventListener('nectar:properties', portfolio.reload);
@@ -264,6 +272,7 @@ export function SessionProvider({ children }) {
       entities: visible,
       allEntities: state.entities,
       entityById: Object.fromEntries(state.entities.map((e) => [e.id, e])),
+      accounts: people.data || [],
       role,
       // Works on every owner's records: an owner, or a manager inside the areas they have.
       isOwner: !!state.me && (state.me.isOwner || role === 'manager'),
@@ -285,7 +294,7 @@ export function SessionProvider({ children }) {
       requestLink,
       redeemLink,
     };
-  }, [state, load, portfolio.data, propertyId, entityId, server.url, savedAccounts, removeSavedAccount, setEntityId, updatePreferences, signIn, signInWithPasskey, switchAccount, signOut, setup, requestLink, redeemLink]);
+  }, [state, load, portfolio.data, people.data, propertyId, entityId, server.url, savedAccounts, removeSavedAccount, setEntityId, updatePreferences, signIn, signInWithPasskey, switchAccount, signOut, setup, requestLink, redeemLink]);
 
   // What this person can't open, for the rule in index.css that turns a link to it into plain text.
   const without = !state.me || value.isAdmin ? '' : ['settings', ...AREA_IDS.filter((a) => !value.can(a))].join(' ');

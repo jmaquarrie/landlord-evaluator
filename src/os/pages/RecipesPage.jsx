@@ -33,6 +33,7 @@ import { api, useLoad } from '../api.js';
 import { confirmDialog, promptDialog } from '../ConfirmDialog.jsx';
 import { ErrorNotice, Loading, PageHeader, RequireServer, Table, ActionsMenu } from '../components.jsx';
 import { useSession } from '../session.jsx';
+import RecordOwner from '../components/RecordOwner.jsx';
 
 const RecipeRunPage = lazy(() => import('./RecipeRunPage.jsx'));
 const RecipeHistoryPanel = lazy(() => import('../components/RecipeHistoryPanel.jsx'));
@@ -1348,6 +1349,7 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
 
         <div className="flex flex-wrap items-center gap-2">
           <RecipeQuickSearch currentId={recipe.id} />
+          <RecordOwner path="recipes" id={recipe.id} owner={recipe.owner_user_id} onSaved={(owner_user_id) => setRecipe((r) => ({ ...r, owner_user_id }))} />
           {isNew && <Button size="sm" onClick={()=>setDraftOpen(true)}>Describe it</Button>}
           <Button size="sm" disabled={busy} onClick={() => launchRunModal(true)}>Test it</Button>
           {newSteps.length > 0 && <Button size="sm" disabled={busy} onClick={() => launchRunModal(false, true)}>Run all again</Button>}

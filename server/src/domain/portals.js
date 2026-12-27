@@ -202,8 +202,8 @@ export async function submitPortalLink(db, rawToken, { fields = {}, files = [] }
       notes: details || null,
     };
     await db.query(
-      `INSERT INTO projects (id, entity_id, property_id, name, stage, data)
-       VALUES ($1,$2,$3,$4,'active',$5)`,
+      `INSERT INTO projects (id, entity_id, property_id, name, stage, data, owner_user_id)
+       VALUES ($1,$2,$3,$4,'active',$5,(SELECT owner_user_id FROM properties WHERE id = $3))`,
       [projId, prop.entity_id, prop.id, title, JSON.stringify(data)],
     );
     const attIds = [];

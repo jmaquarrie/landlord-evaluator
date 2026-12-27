@@ -18,6 +18,7 @@ import {
 } from '../components.jsx';
 import { dayMonth, initials } from '../format.js';
 import { useSession } from '../session.jsx';
+import { ownerName } from '../components/RecordOwner.jsx';
 import { CompanyModal, ContactModal } from './ContactsPage.jsx';
 
 export default function CompanyPage({ id }) {
@@ -265,6 +266,7 @@ function Company({ id }) {
             {activeDefs.map((d) => (
               <Row key={d.key} label={d.label} value={formatCustom(d, co.custom?.[d.key])} />
             ))}
+            <Row label="Record owner" value={ownerName(session, co.owner_user_id) || '—'} />
             <Row label="Added" value={dayMonth(co.created_at?.slice(0, 10))} />
           </Card>
         </div>

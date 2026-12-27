@@ -47,6 +47,7 @@ export function readCards(saved) {
     order: list(saved?.order),
     boxes: list(saved?.boxes), // figures added (todayBoxes.js)
     figures: list(saved?.figures), // the order of the headline figures (F-570)
+    widths: saved?.widths && typeof saved.widths === 'object' ? saved.widths : {}, // reportWidths.js
     filters: saved?.filters && typeof saved.filters === 'object' ? saved.filters : {}, // reportFilters.js
   };
 }

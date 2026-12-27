@@ -9,7 +9,7 @@ import { buildApp } from '../src/app.js';
 import { connectMemory, migrate } from '../src/db.js';
 import { FULL_ACCESS } from '../src/domain/access.js';
 import { createApproval } from '../src/domain/approvals.js';
-import { answerItem, briefConfig, buildBrief, learned, pickTop, scoreItem, takeBack } from '../src/domain/brief.js';
+import { answerItem, answerProject, briefConfig, buildBrief, learned, pickTop, scoreItem, takeBack } from '../src/domain/brief.js';
 import { addDevice, editDevice, isQuiet, listDevices, removeDevice, runAlerts, testDevice, ukTime } from '../src/domain/push.js';
 import { createRecord } from '../src/domain/records.js';
 import { latestSettings } from '../src/domain/settings.js';
@@ -55,6 +55,28 @@ describe('daily brief', () => {
     expect(b.total).toBeGreaterThan(5);
     for (const i of b.items) { expect(i.why).toBeTruthy(); expect(i.action.href).toMatch(/^#\//); }
     expect(new Set(b.all.map((i) => i.key)).size).toBe(b.all.length);
+  });
+
+  it('puts a whole project off with one of its tasks, and back again (F-584)', async () => {
+    const project = await add('projects', { name: 'Sample repair', entity_id: co.id, property_id: house.id });
+    const task = (name, more) => add('tasks', { project_id: project.id, name, due_on: inDays(-1), ...more });
+    const parent = await task('Parent');
+    const child = await task('Child', { parent_id: parent.id });
+    await task('Finished', { done_at: NOW.toISOString() });
+    const elsewhere = await add('projects', { name: 'Another', entity_id: co.id });
+    await add('tasks', { project_id: elsewhere.id, name: 'Unrelated', due_on: inDays(-1) });
+    const tasks = async () => (await brief()).all.filter((i) => i.kind === 'task').map((i) => i.title).sort();
+    const said = await answerItem(db, { key: `task_due:${child.id}`, choice: 'month' }, { ...me, now: NOW });
+    expect(said.project).toEqual({ id: project.id, name: 'Sample repair', tasks: 1 });
+    expect(await tasks()).toEqual(['Parent', 'Unrelated']);
+    expect(await answerProject(db, said.id, me)).toMatchObject({ whole: 2, until: said.until });
+    expect(await tasks()).toEqual(['Unrelated']);
+    await takeBack(db, { id: said.id, project: true }, me);
+    expect(await tasks()).toEqual(['Child', 'Parent', 'Unrelated']);
+    // Nothing else to ask about: one open task, or an answer that isn't "later".
+    const alone = (await brief()).all.find((i) => i.title === 'Unrelated');
+    expect((await answerItem(db, { key: alone.key, choice: 'week' }, { ...me, now: NOW })).project).toBeNull();
+    expect((await answerItem(db, { key: `task_due:${child.id}`, choice: 'ignore' }, { ...me, now: NOW })).project).toBeNull();
   });
 
   it('scores the same way every time', async () => {

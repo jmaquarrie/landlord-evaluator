@@ -85,6 +85,39 @@ describe('Custom Report Builder', () => {
     }
   });
 
+  it('gives the records behind one bar, area or figure, with the report’s own columns (F-585)', async () => {
+    const run = async (object_type, config, drill) => {
+      const res = await inject('POST', '/api/report-builder/run', { object_type, config, drill });
+      expect(res.statusCode, res.body).toBe(200);
+      return JSON.parse(res.body);
+    };
+    const count = [{ field: 'id', agg: 'count' }];
+    const split = { chartType: 'stacked_bar', groupBy: 'entity.name', breakDownBy: 'custom.epc', metrics: count, columns: ['name', 'purchase_price'] };
+    const one = await run('properties', split, { group: 'Alpha Ltd', split: 'C' });
+    expect(one.mode).toBe('table');
+    expect(one.columns.map((c) => c.key)).toEqual(['name', 'purchase_price']);
+    expect(one.rows).toEqual([{ __id: 'p1', name: '10 Oak Road', purchase_price: 200000 }]);
+    expect((await run('properties', split, { group: 'Alpha Ltd', split: 'D' })).rows).toEqual([]);
+    expect((await run('properties', split, {})).totals.totalRecords).toBe(2);
+
+    // Every bar opens as many records as it says, dates and empty groups included.
+    for (const [type, config] of [
+      ['ledger', { chartType: 'area', groupBy: 'date', dateBucket: 'month', metrics: count }],
+      ['ledger', { chartType: 'bar', groupBy: 'date', dateBucket: 'quarter', metrics: count }],
+      ['deals', { chartType: 'donut', groupBy: 'property_id', breakDownBy: 'stage', metrics: count }],
+      ['contacts', { chartType: 'hbar', groupBy: 'trades', metrics: count }],
+      ['deals', { chartType: 'bar', groupBy: 'sample', metrics: count }],
+    ]) {
+      const chart = await run(type, config);
+      expect(chart.rows.length).toBeGreaterThan(0);
+      for (const row of chart.rows) expect([type, row.dimension, (await run(type, config, { group: row.dimension })).rows.length]).toEqual([type, row.dimension, row.metric_0]);
+    }
+
+    const saved = JSON.parse((await inject('POST', '/api/report-builder/reports', { name: 'Behind', object_type: 'properties', config: split })).body);
+    const res = JSON.parse((await inject('POST', `/api/report-builder/reports/${saved.id}/run`, { drill: { group: 'Beta Holdings' } })).body);
+    expect(res.result.rows.map((r) => r.__id)).toEqual(['p2']);
+  });
+
   it('executes cross-object joins, custom fields, filters, breakdowns, and date bucketing', async () => {
     const res = await inject('POST', '/api/report-builder/run', {
       object_type: 'properties',

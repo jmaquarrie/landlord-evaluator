@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { corporationTax, gainsTax, incomeTax, personalPropertyTax, purchaseTax } from './tax.js';
-import { balanceAfter, brrOfferIrr, calcBrr, computeIrr, dealIrr, holdYear, maxOffer, modelOfferPoints, monthlyPayment, project, requiredIcr, stressTests, xirr } from './deal.js';
+import { balanceAfter, brrOfferIrr, calcBrr, computeIrr, dealIrr, dealReturns, holdYear, maxOffer, modelOfferPoints, monthlyPayment, project, requiredIcr, stressTests, xirr } from './deal.js';
 import { DEFAULT_ASSUMPTIONS, DEFAULT_BUY_BOX, mergeAssumptions } from '../defaults.js';
 import { analyseDeal, dealInputs } from '../analyse.js';
 import { ceilingCheck, excludeBulk, rankSectors, streetStats, postcodeSector } from '../evidence.js';
@@ -182,6 +182,17 @@ describe('BRR', () => {
     expect(out.brr.moneyLeftIn).toBeLessThan(0);
     expect(out).toMatchObject({ irrInfinite: false });
     expect(out.irr).toBeGreaterThan(0.2);
+  });
+  it('gives a deal the same measures as everywhere else', () => {
+    const r = dealReturns(deal, A);
+    const b = calcBrr(deal, A);
+    const y = holdYear({ monthlyRent: 925, loan: b.refiLoan, balance: b.refiLoan, rate: A.refi.rate, A });
+    expect(r.netYield).toBeCloseTo((y.collected - y.opex) / b.costBase, 9);
+    expect(r.cashOnCash).toBeCloseTo(y.net / b.moneyLeftIn, 9);
+    expect(r.irr).toBeCloseTo(dealIrr(deal, A, 10), 9);
+    expect(r.npv > 0).toBe(r.irr > A.growth.indexFund); // worth more than the index fund only when it returns more
+    expect(dealReturns(deal, A, { need: r.irr }).npv).toBeCloseTo(0, 2);
+    expect(dealReturns({ ...deal, purchasePrice: 60000 }, A)).toMatchObject({ allCashOut: true, cashOnCash: null });
   });
   it('models 10-year BRR offer IRR and compares against target IRR', () => {
     const res = brrOfferIrr(deal, A, { holdYears: 10 });

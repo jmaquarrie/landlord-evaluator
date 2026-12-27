@@ -8,6 +8,7 @@ import { api, useLoad } from '../api.js';
 import { ErrorNotice, Loading, PageHeader, RequireServer } from '../components.jsx';
 import { promptDialog } from '../ConfirmDialog.jsx';
 import { dayMonth } from '../format.js';
+import RecordOwner from '../components/RecordOwner.jsx';
 
 export const TARGET_STATUSES = [
   { value: 'to_send', label: 'To send', tone: 'neutral' },
@@ -117,7 +118,7 @@ function Campaign({ id }) {
   return (
     <>
       <BackLink href="#/outreach">Outreach</BackLink>
-      <PageHeader title={camp.name} subtitle={s ? `${s.total} addresses · ${s.sent} written to · ${s.replies} replies${s.replyRate != null ? ` (${s.replyRate}%)` : ''}` : ''} switcher={false}
+      <PageHeader title={camp.name} subtitle={s ? `${s.total} addresses · ${s.sent} written to · ${s.replies} replies${s.replyRate != null ? ` (${s.replyRate}%)` : ''}` : ''} switcher={false} actions={<RecordOwner path="outreach-campaigns" id={id} owner={camp.owner_user_id} onSaved={c.reload} />}
         main={{ label: `Print ${s?.due || 0} letter${s?.due === 1 ? '' : 's'}`, disabled: !s?.due, onClick: () => navigate(`/outreach-letters/${id}`) }} />
       <ErrorNotice error={error || targets.error} />
       {msg && <div className="mb-4"><Notice tone="success">{msg}</Notice></div>}

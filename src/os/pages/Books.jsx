@@ -2,7 +2,7 @@
 // here is typed in. Each fetch mirrors FreeAgent's bank lines and their explanations (category,
 // property) and these screens read them back. Used by Finance and Dashboards.
 // Server: /api/reports/books, /api/reports/bank-lines, /api/freeagent/* (server/src/domain/books.js).
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Button, Card, Notice, Select, Tag, cx, Stat, IconButton, Info, Input, Picker, RefreshButton } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
@@ -11,6 +11,7 @@ import { EntityChip, ErrorNotice, Loading, Table, TableHeader } from '../compone
 import { BankLineModal, CategoryCell, DateRange } from '../components/BankLine.jsx';
 import { hashQuery, navigate } from '../../router.js';
 import { dayMonth, todayIso } from '../format.js';
+import { BookLines } from '../components/Behind.jsx';
 import { CHART, TOOLTIP } from '../../lib/chartColours.js';
 
 export const INCOME = CHART.in; // green: money in
@@ -99,9 +100,22 @@ export function useBooks(filter, year) {
   return useLoad(() => api.get('/api/reports/books', { ...filter, ...(typeof year === "object" ? {from:year.from,to:year.to} : {tax_year:year}) }), `books-${key}`);
 }
 
-export function MonthsChart({ months, height }) {
+/** Opens the bank lines behind a figure in the books `b`. Returns [open(side, { month, title, … }), the window]. */
+export function useBehindBooks(b, filter) {
+  const [pick, setPick] = useState(null);
+  const close = useCallback(() => setPick(null), []);
+  const show = (side, { month, title, ...rest } = {}) => {
+    const last = month && new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).toISOString().slice(0, 10);
+    const from = month && `${month}-01` > b.from ? `${month}-01` : b.from;
+    setPick({ side, from, to: last && last < b.to ? last : b.to, title: title || new Date(`${month}-01T00:00:00Z`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' }), ...rest });
+  };
+  return [show, pick && <BookLines key={JSON.stringify(pick)} pick={pick} filter={filter} onClose={close} />];
+}
+
+export function MonthsChart({ months, height, onPick }) {
   if (!months.some((m) => m.income || m.costs)) return <p className="text-sm text-muted">Nothing in the books for these dates yet.</p>;
   const data = months.map((m) => ({ ...m, label: mon(m.month) }));
+  const bar = (side) => ({ radius: [4, 4, 0, 0], isAnimationActive: false, ...(onPick && { cursor: 'pointer', onClick: (d) => onPick(side, { month: d.month || d.payload?.month }) }) });
   return (
     <div style={height ? { height } : undefined} className={height ? undefined : 'h-48 sm:h-[260px]'} role="img" aria-label="Money in and out by month">
       <ResponsiveContainer width="100%" height="100%">
@@ -111,29 +125,30 @@ export function MonthsChart({ months, height }) {
           <YAxis tickFormatter={(v) => gbp(v)} tick={AXIS} axisLine={false} tickLine={false} width={72} />
           <Tooltip formatter={(v, n) => [gbp2(v), n]} cursor={{ fill: CHART.hover }} contentStyle={TOOLTIP} />
           <Legend iconType="square" iconSize={10} wrapperStyle={{ fontSize: 12, color: CHART.ink }} />
-          <Bar dataKey="income" name="Money in" fill={INCOME} radius={[4, 4, 0, 0]} isAnimationActive={false} />
-          <Bar dataKey="costs" name="Costs" fill={COSTS} radius={[4, 4, 0, 0]} isAnimationActive={false} />
+          <Bar dataKey="income" name="Money in" fill={INCOME} {...bar('income')} />
+          <Bar dataKey="costs" name="Costs" fill={COSTS} {...bar('costs')} />
         </BarChart>
       </ResponsiveContainer>
     </div>
   );
 }
 
-export function PropertyTable({ rows }) {
+export function PropertyTable({ rows, onPick }) {
+  const figure = (r, side) => (onPick && r[side] ? <button type="button" data-reads="" className="hover:underline" onClick={() => onPick(side, { title: r.name, property_id: r.property_id ?? null })}>{gbp2(r[side])}</button> : gbp2(r[side]));
   return (
     <Table rows={rows} rowKey={(r) => r.property_id || 'none'}
       empty={<p className="px-3 sm:px-4 pb-5 text-sm text-muted">Nothing in the books for these dates yet.</p>}
       columns={[
         { key: 'name', label: 'Property', render: (r) => (r.property_id ? <a className="font-medium hover:underline" href={`#/property/${r.property_id}`}>{r.name}</a> : <span className="text-muted">{r.name}</span>) },
-        { key: 'income', label: 'Money in', align: 'right', render: (r) => gbp2(r.income) },
-        { key: 'costs', label: 'Costs', align: 'right', render: (r) => gbp2(r.costs) },
+        { key: 'income', label: 'Money in', align: 'right', render: (r) => figure(r, 'income') },
+        { key: 'costs', label: 'Costs', align: 'right', render: (r) => figure(r, 'costs') },
         { key: 'net', label: 'Profit', align: 'right', render: (r) => <span className={r.net < 0 ? 'text-rose-700' : 'font-semibold'}>{gbp2(r.net)}</span> },
         { key: 'capital', label: 'Capital spend', align: 'right', render: (r) => (r.capital ? gbp2(r.capital) : '—') },
       ]} />
   );
 }
 
-export function CategoryList({ rows, limit = 8 }) {
+export function CategoryList({ rows, limit = 8, onPick }) {
   const costs = rows.filter((c) => c.amount < 0).slice(0, limit);
   const max = Math.max(1, ...costs.map((c) => -c.amount));
   if (!costs.length) return <p className="text-sm text-muted">No costs for these dates.</p>;
@@ -141,9 +156,9 @@ export function CategoryList({ rows, limit = 8 }) {
     <ul className="space-y-1">
       {costs.map((c) => (
         <li key={c.category}>
-          <a
-            href={`#/finance/transactions?dir=out&category=${encodeURIComponent(c.category)}`}
-            className="block rounded-lg px-2 py-1.5 transition hover:bg-paper"
+          <button type="button" data-reads=""
+            onClick={() => onPick('costs', { title: c.category, category: c.category })}
+            className="block w-full rounded-lg text-left px-2 py-1.5 transition hover:bg-paper"
             title={`View ${c.category} costs`}
           >
             <div data-line="" className="flex justify-between gap-2 text-sm">
@@ -153,7 +168,7 @@ export function CategoryList({ rows, limit = 8 }) {
             <div className="mt-1 h-1.5 rounded-full bg-paper">
               <div className="h-1.5 rounded-full" style={{ width: `${(-c.amount / max) * 100}%`, background: COSTS }} />
             </div>
-          </a>
+          </button>
         </li>
       ))}
     </ul>

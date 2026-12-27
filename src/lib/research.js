@@ -47,6 +47,25 @@ export function distanceMiles(a, b) {
   return (6371.0088 / 1.609344) * 2 * Math.asin(Math.sqrt(Math.min(1, h)));
 }
 
+/**
+ * How long a listing has been up, in days: from the day it was listed, or the days the site gave when it was last
+ * read, or else since research first found it, when `atLeast` is true.
+ */
+export function listingAge(listing, found, on) {
+  const since = (at) => { const day = at && new Date(at).toISOString().slice(0, 10); return day && day <= on ? Math.round((Date.parse(on) - Date.parse(day)) / 86400000) : 0; };
+  const listed = marketAge(listing.listedOn, on);
+  if (listed != null) return { days: listed, atLeast: false };
+  if (listing.daysOnMarket != null) return { days: Number(listing.daysOnMarket) + since(found.last), atLeast: false };
+  return found.first ? { days: since(found.first), atLeast: true } : null;
+}
+
+/** "Listed today", "Listed 12 days ago" or, when the site never said, "Listed over 12 days ago". */
+export function listingAgeLabel(age) {
+  if (!age) return 'Listing date unknown';
+  if (!age.days) return age.atLeast ? 'Found today' : 'Listed today';
+  return `Listed ${age.atLeast ? 'over ' : ''}${age.days} ${age.days === 1 ? 'day' : 'days'} ago`;
+}
+
 export function marketAge(date, on) {
   if (
     typeof date !== 'string' ||

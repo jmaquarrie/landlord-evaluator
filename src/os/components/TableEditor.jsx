@@ -4,6 +4,7 @@ import { Button, IconButton, Modal, Select, TextInput } from '../../components/u
 import { COLUMN_TYPES, MAX_COLUMNS, NEW_COLUMNS, cleanColumns } from '../../lib/dataTables.js';
 import { api, useLoad } from '../api.js';
 import { ErrorNotice } from '../components.jsx';
+import { OwnerField } from './RecordOwner.jsx';
 
 /** `table` is null for a new one. onSaved(table) gets what was saved. */
 export default function TableEditor({ table = null, onSaved, onClose }) {
@@ -11,6 +12,7 @@ export default function TableEditor({ table = null, onSaved, onClose }) {
   // `row` keeps each line's place while columns are moved.
   const [columns, setColumns] = useState(() => (table?.columns || NEW_COLUMNS).map((c, row) => ({ ...c, row })));
   const [next, setNext] = useState(100);
+  const [owner, setOwner] = useState(table ? table.owner_user_id ?? null : undefined);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const patch = (i, change) => setColumns((all) => all.map((c, j) => (j === i ? { ...c, ...change } : c)));
@@ -19,7 +21,8 @@ export default function TableEditor({ table = null, onSaved, onClose }) {
     setBusy(true);
     setError(null);
     try {
-      const body = { name, columns: cleanColumns(columns) };
+      const body = { name, columns: cleanColumns(columns), owner_user_id: owner };
+      if (table && owner && owner !== table.owner_user_id) await api.put(`/api/record-owners/tables/${table.id}`, { owner_user_id: owner });
       onSaved(await (table ? api.patch(`/api/tables/${table.id}`, body) : api.post('/api/tables', body)));
     } catch (e) { setError(e); setBusy(false); }
   };
@@ -41,6 +44,7 @@ export default function TableEditor({ table = null, onSaved, onClose }) {
           ))}
           <Button size="sm" disabled={columns.length >= MAX_COLUMNS} onClick={() => { setColumns([...columns, { label: '', type: 'text', row: next }]); setNext(next + 1); }}>Add column</Button>
         </div>
+        <OwnerField value={owner} onChange={setOwner} />
         <p className="text-xs text-muted">Every row also says who it is from and when it was added. AI uses the column names to know what to look for, so “Price including VAT” works better than “Cost”.</p>
         <ErrorNotice error={error} />
       </div>

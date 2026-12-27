@@ -6,17 +6,18 @@ import { moveCard } from '../../lib/todayCards.js';
 import { afterHold } from '../../lib/holdToDrag.js';
 import { EdgeControls } from './OnToday.jsx';
 import ReportEdit from './ReportEdit.jsx';
+import ResizeCorner from './ResizeCorner.jsx';
 
 const START = 4; // pixels before a press counts as a drag
 const EDGE = 70; // scroll when the pointer is this close to the top or bottom of the window
 const SLIDE = 180; // milliseconds a card takes to move aside
-const together = (a, b) => Boolean(b) && (a.after === b.id || b.after === a.id); // in either order
+const together = (a, b) => Boolean(b) && !a.wide && !b.wide && (a.after === b.id || b.after === a.id); // in either order, when both are half width
 
 /**
- * @param {{ cards: Array<{id: string, title: string, wide?: boolean, added?: boolean, closed?: boolean, fixed?: boolean}>, order: string[], onOrder: Function, onHide: Function, onRemove: Function, tools?: object, children: (card: object) => any }} props
+ * @param {{ cards: Array<{id: string, title: string, wide?: boolean, added?: boolean, closed?: boolean, fixed?: boolean}>, order: string[], onOrder: Function, onHide: Function, onRemove: Function, onWide: Function, tools?: object, children: (card: object) => any }} props
  * `order` is every card's id, hidden ones too, so they keep their place. `tools` are a card's own controls, by its id.
  */
-export default function TodayGrid({ cards, order, onOrder, onHide, onRemove, tools = {}, children }) {
+export default function TodayGrid({ cards, order, onOrder, onHide, onRemove, onWide, tools = {}, children }) {
   const boxes = useRef(new Map());
   const places = useRef(new Map());
   const cleanup = useRef(null);
@@ -153,6 +154,7 @@ export default function TodayGrid({ cards, order, onOrder, onHide, onRemove, too
               className={cx('h-full [&>*]:h-full', held && 'pointer-events-none z-50 overflow-hidden rounded-xl opacity-90 shadow-float')}>
               {card.id === 'figures' ? children(card) : <CardCorner.Provider value={controls}>{children(card)}</CardCorner.Provider>}
             </div>
+            {!held && !card.closed && card.id !== 'figures' && <ResizeCorner box={{ get current() { return boxes.current.get(card.id); } }} title={card.title} wide={Boolean(card.wide)} onWide={(wide) => onWide(card.id, wide)} />}
             {!held && card.id === 'figures' && <EdgeControls className={drag ? 'invisible' : undefined}>{controls}</EdgeControls>}
           </div>
           </Fragment>

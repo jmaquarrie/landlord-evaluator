@@ -66,6 +66,8 @@ const PLACE = ['properties', 'deals'];
 const RULES = [
   // Their own account, and what every page needs
   [null, /^\/api\/(auth|notifications|brief|push|today|events|health|record-names|voice)(\/|$)/, 'own'],
+  ['GET', /^\/api\/record-owners$/, 'own'],
+  ['PUT', /^\/api\/record-owners\/:kind\/:id$/, 'recipes'],
   ['GET', /^\/api\/(config\/(lists|settings|templates)|documents\/config|investor\/search|companies-house\/config)(\/|$)/, 'own'],
   ['POST', /^\/api\/logs$/, 'own'],
   [null, /^\/api\/attachments\/:recordType\/:recordId\/drive$/, 'owner'], // the picker shows the owner's whole Google Drive

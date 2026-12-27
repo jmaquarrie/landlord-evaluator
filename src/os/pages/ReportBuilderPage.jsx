@@ -9,10 +9,12 @@ import { Button, Card, CornerControls, Notice, Segmented, Select, Tag, TextInput
 import { api, useLoad } from '../api.js';
 import { apiBase, getServerConfig } from '../../state/sync.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
-import { ActionsMenu, ErrorNotice, Loading, PageHeader, RequireServer, PageActions } from '../components.jsx';
+import { ActionsMenu, ErrorNotice, Loading, PageHeader, RequireServer, PageActions, TableHeader } from '../components.jsx';
 import { useSession } from '../session.jsx';
 import { hashQuery, navigate } from '../../router.js';
 import { withMeasure } from '../../lib/reportMeasure.js';
+import { ReportWithRecords } from '../components/Behind.jsx';
+import ColumnEditor from '../components/ColumnEditor.jsx';
 import ReportChart, { formatReportValue } from '../components/ReportChart.jsx';
 import { AddToDashboardModal } from '../components/CustomDashboardModals.jsx';
 
@@ -53,6 +55,25 @@ const DEFAULT_CONFIG = (obj) => ({
   sortDir: 'desc',
   limit: 50,
 });
+
+/** The records behind the chart. Its columns are saved with the report, and are what a click on the chart lists (F-585). */
+function RecordsPreview({ config, fields, run, scope, onColumns }) {
+  const [editing, setEditing] = useState(false);
+  const { chartType, metrics, sortBy, sortDir, limit, ...asked } = config; // these change the picture, not the records
+  const load = useLoad(() => run({ limit: 10 }), `records-${scope}-${JSON.stringify(asked)}`);
+  const total = load.data?.totals?.totalRecords ?? 0;
+  const standard = fields.filter((f) => f.source === 'core' && f.key !== 'id').slice(0, 6).map((f) => f.key);
+  return (
+    <Card padded={false} className="no-print">
+      <TableHeader title="Records" subtitle={load.data && `First ${Math.min(10, total)} of ${total.toLocaleString('en-GB')}`} info="A click on the chart lists its records with these columns."
+        actions={<Button size="sm" onClick={() => setEditing(true)}>Edit columns</Button>} />
+      <div className="px-3 sm:px-4"><ErrorNotice error={load.error} onRetry={load.reload} /></div>
+      {load.data ? <ReportChart result={{ ...load.data, totals: null }} /> : load.loading && <Loading />}
+      {editing && <ColumnEditor all={fields.map(({ key, label }) => ({ key, label }))} shown={(config.columns || []).filter((k) => fields.some((f) => f.key === k))} standard={standard}
+        ownFields={false} most={16} none="Pick at least one, or the standard ones are used." onClose={() => setEditing(false)} onSave={(keys) => onColumns(keys?.length ? keys : null)} />}
+    </Card>
+  );
+}
 
 function ChartIcon({ path, className = 'h-3.5 w-3.5' }) {
   return (
@@ -462,6 +483,7 @@ function ReportStudio({ schema, dashboards = [], reloadDashboards = null, initia
     return [...groups.entries()];
   }, [activeObj, fieldQuery]);
 
+  const ask = (drill) => api.post('/api/report-builder/run', { object_type: objectType, config, entity_id: session.entity?.id || null, drill });
   const runNow = async (obj = objectType, cfg = config) => {
     const seq = ++runSeq.current;
     setRunning(true);
@@ -820,7 +842,8 @@ function ReportStudio({ schema, dashboards = [], reloadDashboards = null, initia
             {!result && running ? (
               <Loading />
             ) : result ? (
-              <ReportChart
+              <ReportWithRecords
+                run={ask}
                 result={result}
                 chartTypeOverride={viewMode === 'data' && showGroupings ? 'pivot' : null}
                 height={360}
@@ -833,6 +856,11 @@ function ReportStudio({ schema, dashboards = [], reloadDashboards = null, initia
               <div data-print="" hidden><ReportChart result={result} chartTypeOverride="pivot" /></div>
             )}
           </Card>
+
+          {config.chartType !== 'table' && result && (
+            <RecordsPreview key={objectType} config={config} fields={activeObj?.fields || []} run={ask} scope={`${objectType}-${session.entity?.id || ''}`}
+              onColumns={(columns) => updateConfig({ columns: columns || DEFAULT_CONFIG(activeObj).columns })} />
+          )}
 
           {/* Optional Description */}
           <div className="panel px-3 py-2">

@@ -343,7 +343,7 @@ function SearchForm({ initial, defaults, onClose, onSaved }) {
             />
             <RefreshButton label="Refresh agents" busy={agents.loading} onClick={agents.reload} />
           </div>
-          <a className={link+' text-sm'} href="#/workshop" target="_blank" rel="noreferrer">Create an agent in Agents ↗</a>
+          <a className={link+' text-sm'} href="#/settings/agents" target="_blank" rel="noreferrer">Create an agent in Agents ↗</a>
           <ErrorNotice error={agents.error} />
           {agents.data?.errors?.map((e) => (
             <Notice key={e.connection} tone="warning">

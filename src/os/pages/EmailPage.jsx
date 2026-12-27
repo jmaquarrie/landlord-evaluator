@@ -10,6 +10,7 @@ import { api, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 import { ActionsMenu, ErrorNotice, Loading, PageHeader, RequireServer, SkeletonList } from '../components.jsx';
 import EmailFiles from '../components/EmailFiles.jsx';
+import { inboxChanged } from '../inboxCounts.js';
 import RemindMenu from '../components/RemindMenu.jsx';
 import { initials } from '../format.js';
 import { entityFilter, useSession } from '../session.jsx';
@@ -104,6 +105,7 @@ function Email({ id }) {
     `email:${JSON.stringify(scope)}:${status}:${attentionOnly}:${type}:${tag}:${inbox}:${term}`,
   );
   const counts = useLoad(() => api.get('/api/email/counts').catch(() => ({ drafts: 0, attention: 0, later: 0, open: 0 })), 'email-counts');
+  useEffect(() => { inboxChanged(); }, [counts.data?.open]); // the menu shows the same number
   const allTags = useLoad(() => api.get('/api/email/tags'), 'email-tags');
   useEffect(()=>{
     const controller=new AbortController();
@@ -865,8 +867,8 @@ function EmailMessage({ id, open, timeline, version, targets, tagChoices, remind
             <Notice tone={e.attention_level === 'urgent' ? 'danger' : 'warning'}>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <span className="font-semibold">{e.attention_level === 'urgent' ? 'Urgent attention' : 'Needs attention'}</span>
-                  {e.attention_reason && <span className="ml-1.5">— {e.attention_reason}</span>}
+                  <span className="font-semibold">{e.attention_level === 'urgent' ? 'Urgent' : 'Needs attention'}</span>
+                  {e.attention_reason && <span className="ml-1.5">{e.attention_reason}</span>}
                 </div>
                 <Button size="sm" onClick={() => patch({ needs_attention: false, resolved: true })}>
                   Mark actioned

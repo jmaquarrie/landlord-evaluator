@@ -165,13 +165,13 @@ export async function targetToDeal(db, targetId, { actor = 'user' } = {}) {
       listedOn: day, firstSeenOn: day, lastSeenOn: day, notes: `Owner replied to a letter (${t.sends || 1} sent).${t.notes ? ` ${t.notes}` : ''}`,
       offers: [], refurbItems: [], monthsToRefi: 6, serviceCharge: 0, nation: 'england', tenure: 'freehold', priceHistory: [],
     };
-    await db.query('INSERT INTO deals (id, stage, data) VALUES ($1, $2, $3)', [dealId, 'Lead', JSON.stringify(data)]);
+    await db.query('INSERT INTO deals (id, stage, data, owner_user_id) VALUES ($1, $2, $3, owner_user_for($4))', [dealId, 'Lead', JSON.stringify(data), actor]);
     await audit(db, { actor, action: 'create', recordType: 'deals', recordId: dealId, after: { source: 'outreach', address: t.address } });
   }
   let contactId = t.contact_id;
   if (!contactId && t.owner_name) {
     contactId = newId();
-    await db.query("INSERT INTO contacts (id, kind, name) VALUES ($1, 'Vendor', $2)", [contactId, t.owner_name]);
+    await db.query("INSERT INTO contacts (id, kind, name, owner_user_id) VALUES ($1, 'Vendor', $2, owner_user_for($3))", [contactId, t.owner_name, actor]);
   }
   if (contactId) {
     const linked = (await db.query("SELECT 1 FROM record_links WHERE contact_id = $1 AND record_type = 'deal' AND record_id = $2", [contactId, dealId])).rows.length;

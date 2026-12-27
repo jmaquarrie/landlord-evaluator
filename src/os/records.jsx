@@ -8,6 +8,8 @@ import { api, useLoad } from './api.js';
 import { RecordFiles } from './DriveFiles.jsx';
 import { confirmDialog } from './ConfirmDialog.jsx';
 import { useNewLink } from '../router.js';
+import { hasOwner } from '../lib/recordOwners.js';
+import { OwnerField } from './components/RecordOwner.jsx';
 import { CustomFieldInputs, ErrorNotice, Loading, Table, TableHeader, formatCustom, useFieldDefs } from './components.jsx';
 
 /**
@@ -16,6 +18,8 @@ import { CustomFieldInputs, ErrorNotice, Loading, Table, TableHeader, formatCust
  */
 export function RecordModal({ title, path, record, fields, defaults = {}, customType, fileType, onClose, onSaved, onDelete }) {
   const defs = useFieldDefs(customType || null);
+  const owned = hasOwner(path);
+  const [owner, setOwner] = useState(record ? record.owner_user_id ?? null : defaults.owner_user_id);
   const [form, setForm] = useState(() => {
     const f = {};
     for (const fd of fields) {
@@ -40,6 +44,7 @@ export function RecordModal({ title, path, record, fields, defaults = {}, custom
       else body[fd.key] = v === '' ? null : v;
     }
     if (customType) body.custom = form.custom;
+    if (owned) body.owner_user_id = owner;
     return body;
   };
 
@@ -121,6 +126,7 @@ export function RecordModal({ title, path, record, fields, defaults = {}, custom
               />
             );
           })}
+          {owned && <OwnerField value={owner} onChange={setOwner} />}
         </div>
         {customType && <CustomFieldInputs defs={defs.data} value={form.custom} onChange={(custom) => set('custom', custom)} />}
         {fileType && (record?.id ? <RecordFiles compact recordType={fileType} recordId={record.id} /> : (

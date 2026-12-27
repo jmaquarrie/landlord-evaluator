@@ -18,12 +18,12 @@ async function projectWork(db, { ids, propertyId, day, owner }, access) {
     WITH visible AS (SELECT id, name, (SELECT p.name FROM properties p WHERE p.id = projects.property_id) AS property_name FROM projects WHERE ${where.join(' AND ')})
     SELECT count(DISTINCT t.project_id) FILTER (WHERE t.done_at IS NULL)::int AS live,
       coalesce(bool_or(t.done_at IS NULL AND t.due_on < $1::date), false) AS behind,
-      coalesce(json_agg(json_build_object('id', t.id, 'name', t.name, 'project_id', t.project_id, 'project_name', p.name, 'property_name', p.property_name, 'due_on', t.due_on, 'done_at', t.done_at)
+      coalesce(json_agg(json_build_object('id', t.id, 'name', t.name, 'project_id', t.project_id, 'project_name', p.name, 'property_name', p.property_name, 'due_on', t.due_on, 'done_at', t.done_at, 'owner_user_id', t.owner_user_id)
         ORDER BY t.due_on, t.id) FILTER (WHERE t.due_on >= $2::date AND t.due_on < $3::date), '[]') AS tasks
     FROM visible p JOIN tasks t ON t.project_id = p.id`, params);
   // The owner's calendar spans all properties and includes personal events.
   work.viewings = owner && can(access, 'calendar') ? (await db.query(`
-    SELECT id, title, scheduled_for, all_day, event_type, source, status FROM viewings
+    SELECT id, title, scheduled_for, all_day, event_type, source, status, owner_user_id FROM viewings
     WHERE scheduled_for >= ($1::date::timestamp AT TIME ZONE 'Europe/London')
       AND scheduled_for < ($2::date::timestamp AT TIME ZONE 'Europe/London')
     ORDER BY scheduled_for`, [start, end])).rows : [];

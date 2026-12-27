@@ -12,6 +12,7 @@ import { api, useLoad } from '../api.js';
 import { AttachmentsPanel, ErrorNotice } from '../components.jsx';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 import { ActivityButton } from './Activity.jsx';
+import { OwnerField } from './RecordOwner.jsx';
 
 const options = (obj) => Object.entries(obj).map(([value, label]) => ({ value, label }));
 
@@ -46,6 +47,7 @@ export default function TaskEditorModal({
     depends_on: task.depends_on || [],
     state: statusOf(task),
     tags: (task.tags || []).join(', '),
+    owner_user_id: task.id ? task.owner_user_id ?? null : undefined,
   });
   const loc = task.plan_location;
   const [fixNotes, setFixNotes] = useState('');
@@ -241,6 +243,7 @@ export default function TaskEditorModal({
           <div className="grid gap-3 sm:grid-cols-2">
             <TextInput label="Tags" placeholder="Separate with commas" {...field('tags')} />
             <StageInput {...field('stage')} stages={stages} />
+            <OwnerField {...field('owner_user_id')} />
           </div>
           <div className="space-y-2">
             <div className="flex items-center justify-between text-sm font-semibold">

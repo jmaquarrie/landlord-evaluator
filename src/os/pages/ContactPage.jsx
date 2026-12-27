@@ -11,6 +11,7 @@ import { api, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 import { FINISHED_RUN, contactRecipes } from '../../lib/contactRecipes.js';
 import { useSession } from '../session.jsx';
+import { ownerName } from '../components/RecordOwner.jsx';
 import { ActionsMenu, AttachmentsPanel, ErrorNotice, PageHeader, RecordError, Loading, RequireServer, formatCustom, useFieldDefs } from '../components.jsx';
 import { navigate } from '../../router.js';
 import { chooseOneShot } from '../components/OneShotChooser.jsx';
@@ -392,6 +393,7 @@ function Contact({ id }) {
             <ContactField edit={editCore} history={history('tags')} label="Tags" value={c.tags?.length ? <span className="flex flex-wrap justify-end gap-1">{c.tags.map((t) => <Tag key={t}>{t}</Tag>)}</span> : '—'} />
             {(defs.data || []).filter((d) => !d.archived && d.starred).map((d) => <ContactField edit={editCore && (()=>setAllFields(true))} history={history(`custom.${d.key}`, d)} key={d.key} label={d.label} value={formatCustom(d, c.custom?.[d.key])} />)}
             <ContactField edit={editCore} history={history('follow_up')} label="Follow up" value={c.next_follow_up_on ? `On ${dayMonth(c.next_follow_up_on)}` : c.follow_up_days ? `Every ${c.follow_up_days} days` : 'Cadence for the type'} />
+            <ContactField edit={editCore} label="Record owner" value={ownerName(session, c.owner_user_id) || '—'} />
             <Row label="Added" value={dayMonth(c.created_at?.slice(0, 10))} />
             <TextButton onClick={() => setAllFields(true)} className="mt-3">View all properties</TextButton>
           </Card>
@@ -481,9 +483,12 @@ function LinkModal({ contactId, onClose, onSaved }) {
 }
 
 function ContactField({edit,history,label,...rest}) {
-  return <div className="group flex items-center gap-2 border-t border-line/80">
-    <div className="min-w-0 flex-1"><Row label={label} {...rest}/></div>
-    <FieldHistory {...history} label={label} className="-mx-1" />
-    {edit && <TextButton aria-label={'Edit '+label} className="sm:opacity-0 sm:group-hover:opacity-100 sm:focus:opacity-100" onClick={edit}>Edit</TextButton>}
+  // The buttons cover the end of the value while you point at, tap or tab to it, so it has the full width (F-594).
+  return <div className="group relative border-t border-line/80">
+    <Row label={label} {...rest}/>
+    <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center gap-1 bg-surface pl-3 opacity-0 focus-within:pointer-events-auto focus-within:opacity-100 group-hover:pointer-events-auto group-hover:opacity-100">
+      <FieldHistory {...history} label={label} className="!opacity-100" />
+      {edit && <TextButton aria-label={'Edit '+label} onClick={edit}>Edit</TextButton>}
+    </div>
   </div>;
 }

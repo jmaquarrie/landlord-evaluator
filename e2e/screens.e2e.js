@@ -1,7 +1,7 @@
 // Every screen, on a computer and a phone, light and dark: it opens, has a title, fits, and can be read and used.
 import { barriers, expect, test } from './app.mjs';
 
-const SETTINGS = ['account', 'appearance', 'notifications', 'domain', 'email', 'ai', 'freeagent', 'drive', 'calendar', 'research', 'fields', 'lists', 'templates', 'rules', 'autopilot', 'workflows', 'recipes', 'server', 'users', 'mcp', 'enhancements'];
+const SETTINGS = ['account', 'appearance', 'notifications', 'domain', 'email', 'ai', 'freeagent', 'drive', 'calendar', 'research', 'fields', 'lists', 'templates', 'rules', 'autopilot', 'agents', 'workflows', 'recipes', 'server', 'users', 'mcp', 'enhancements'];
 const SCREENS = [
   '/', '/email', '/email/:email', '/calls', '/viewings', '/scan', '/portfolio', '/owners', '/entity/:entity', '/rental-rules',
   '/property/:property', '/property/:property/tenancy', '/property/:property/maintenance', '/property/:property/finances', '/property/:property/documents', '/property/:property/timeline',
@@ -9,11 +9,11 @@ const SCREENS = [
   '/tasks', '/project/:project', '/tenant-projects', '/maintenance', '/dashboards', '/dashboards/sales', '/dashboards/:dashboard', '/reports', '/reports/new', '/reports/:report', '/reports/:pivot',
   '/finance', '/finance/transactions', '/finance/reports', '/finance/borrowing', '/finance/insurance', '/finance/suppliers', '/statement/:statement', '/lender-pack?entity=:entity', '/growth',
   '/contacts', '/contact/:contact', '/companies', '/company/:company', '/lists', '/recipes', '/recipes/:recipe', '/recipes/runs', '/recipes/runs/:run', '/recipes/:recipe?tab=history', '/recipes/:recipe?tab=errors', '/recipes/one-shots', '/recipes/marketplace', '/recipes/tables', '/recipes/data',
-  '/workflows', '/workshop', '/chat', '/ask', '/history', '/history/logs', ...SETTINGS.map((s) => `/settings/${s}`),
+  '/chat', '/ask', '/history', '/history/logs', ...SETTINGS.map((s) => `/settings/${s}`),
 ];
 
 // Pages about one thing say the answer first. No page has two.
-const ANSWERS = ['/', '/property/:property', '/deal/:deal', '/project/:project', '/finance', '/finance/reports', '/statement/:statement', '/lender-pack?entity=:entity'];
+const ANSWERS = ['/property/:property', '/deal/:deal', '/project/:project', '/finance', '/finance/reports', '/statement/:statement', '/lender-pack?entity=:entity'];
 
 for (const screen of SCREENS) {
   test(screen, async ({ page, open, ids }) => {

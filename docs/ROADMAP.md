@@ -3,11 +3,14 @@
 Five phases, each useful on its own. Work top to bottom; one PR per item where possible.
 Tick items in the same PR that delivers them. Full reasoning: `docs/DESIGN.md`.
 
+- [x] Record owners: every record says whose it is, new ones are yours, and Settings › People and access chooses who can change that (migration 093, decision 187).
+- [x] F-580–F-596. Press a bar, an area or a figure to see the records behind it (`Behind.jsx`, decision 188). Drag a report's corner for half or full width. Reminders for a whole project, counts on Inbox, a Data menu, an Attached tab on a property and the age of a listing. F-577 to F-579 came with F-550.
+- [ ] Record owners on custom reports, dashboards, call records and invoices, which have none yet.
 - [x] Negotiate price on a deal: set your limit before you ring, then see at each price whether to say yes, what it does to your cash and what would have to change. Prices from both sides are noted on the deal (`src/lib/negotiate.js`, decision 178).
 - [x] Print and Save as PDF on every dashboard, custom report and Finance report (`ReportMenu.jsx`, `reportPdf.js`, `printPdf.js`, decision 176).
 - [ ] Try Print on a real iPhone, a Mac and in Firefox.
 - [x] Plain-language recipe and one-shot builder. When, who and what happens next are picked from menus, details show as named labels instead of `{{code}}`, and rare settings sit under More options (decision 171).
-- [x] Data tables (Automations › Tables, migration 087): your own columns, a row for each reply as it arrives or from an Add to a table step, and the table as a detail in an email. AI fills in the columns (`server/src/domain/dataTables.js`). See [Tables](RECIPE-MARKETPLACE.md#tables).
+- [x] Data tables (Data › Tables, migration 087): your own columns, a row for each reply as it arrives or from an Add to a table step, and the table as a detail in an email. AI fills in the columns (`server/src/domain/dataTables.js`). See [Tables](RECIPE-MARKETPLACE.md#tables).
 - [x] One recipe for many people (migration 088): For each person, Wait for everyone, Ask me to choose, Fill in a table and Find people online. An email is approved once for everyone and for later runs, a recipe can go back to an earlier step, calendar entries can remind you, and the limit is 60 steps. See [One recipe for many people](RECIPE-MARKETPLACE.md#one-recipe-for-many-people).
 - [x] A call step can ring again when nobody answers. The usual gap is in Settings › Recipes (`src/lib/callRetries.js`).
 - [ ] Try Find people online with the owner's research agent, and a reminder in a real Google Calendar.
@@ -393,9 +396,10 @@ New reports, themes and menus wait until the first two are done. Nothing is sent
 ### Route to v1 (from 27 December): no new features until then
 
 - [x] Stage 1, small fixes: a skip link, dialogs that hold the keyboard, 24px targets, readable colours in both modes, one size of page title, one word for each thing, friendly pages for records that are gone, and custom reports with right totals and readable labels.
+- [x] Stage 2, the owner's answers of 27 December: n8n and Agents are in Settings, what a page is for sits above its closed rows, and an email is urgent by what it says, with who sent it counting too (`weighSender()`, migration 092). Ask stays out of the phone's bottom bar.
 - [x] Browser tests: `npm run test:e2e` opens every screen on a computer and a phone, light and dark, and fails on faults, sideways scrolling or barriers to use.
 - [x] How the portfolio is doing (the owner's exception to the pause): Finance › Reports opens with one return, a verdict and four questions, with the accountant's reports under them (`performance.js`, `returns.js`, `PerformancePage.jsx`, migration 091). Month-end figures are kept from now on for the trend.
-- [ ] The same returns on Portfolio, a property's Money tab and Deals, using the same sums.
+- [x] The same returns on Portfolio (columns, weakest first), Property › Money › Returns, and a row under a deal's answer (`dealReturns`), using the same sums.
 - [ ] Next: one ranked list of what to do, and honest messages when something can't be reached.
 
 ### Joining things up (agreed 22 December)

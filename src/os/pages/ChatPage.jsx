@@ -527,7 +527,7 @@ export function Conversation({ conversationId, onConversation, compact = false, 
           {chosen&&!currentAgent&&<option value={chosen}>{chosen.startsWith('workshop::')?'Saved agent':chosen.split('::').slice(1).join('::')}</option>}
           {agents.map(a=><option key={a.id} value={a.id}>{a.name||a.model} · {a.connectionLabel}</option>)}
         </Picker>
-        <a className="text-xs text-brand underline" href="#/workshop" target="_blank" rel="noreferrer">Workshop ↗</a>
+        <a className="text-xs text-brand underline" href="#/settings/agents" target="_blank" rel="noreferrer">Agents ↗</a>
         <IconButton icon="refresh" label="Refresh chat agents" disabled={directory.loading} onClick={directory.reload} />
       </div>
       {directory.error && <ErrorNotice error={directory.error} onRetry={directory.reload}/>}

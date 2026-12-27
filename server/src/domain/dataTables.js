@@ -34,14 +34,14 @@ function valuesFor(columns, given = {}, { strict = false } = {}) {
 // ---------------------------------------------------------------- tables
 
 export const listTables = async (db) => (await db.query(
-  `SELECT t.id, t.name, t.columns, t.created_at, t.updated_at, count(r.id)::int AS count,
+  `SELECT t.id, t.name, t.columns, t.owner_user_id, t.created_at, t.updated_at, count(r.id)::int AS count,
      greatest(t.updated_at, max(r.updated_at)) AS changed_at
    FROM data_tables t LEFT JOIN data_table_rows r ON r.table_id = t.id AND r.deleted_at IS NULL
    WHERE t.deleted_at IS NULL GROUP BY t.id ORDER BY lower(t.name)`,
 )).rows;
 
 export async function getTable(db, id) {
-  const table = (await db.query('SELECT id, name, columns, created_at, updated_at FROM data_tables WHERE id = $1 AND deleted_at IS NULL', [id])).rows[0];
+  const table = (await db.query('SELECT id, name, columns, owner_user_id, created_at, updated_at FROM data_tables WHERE id = $1 AND deleted_at IS NULL', [id])).rows[0];
   if (!table) throw gone();
   return table;
 }
@@ -57,8 +57,8 @@ export const tableRows = async (db, id, { runId = null } = {}) => (await db.quer
 
 export async function createTable(db, body, { actor }) {
   const row = (await db.query(
-    'INSERT INTO data_tables (id, name, columns) VALUES ($1, $2, $3) RETURNING id, name, columns, created_at, updated_at',
-    [newId(), nameFrom(body?.name), JSON.stringify(columnsFrom(body?.columns))],
+    'INSERT INTO data_tables (id, name, columns, owner_user_id) VALUES ($1, $2, $3, owner_user_for($4)) RETURNING id, name, columns, owner_user_id, created_at, updated_at',
+    [newId(), nameFrom(body?.name), JSON.stringify(columnsFrom(body?.columns)), actor],
   )).rows[0];
   await audit(db, { actor, action: 'create', recordType: 'data_table', recordId: row.id, after: row });
   return row;
@@ -70,7 +70,7 @@ export async function updateTable(db, id, body, { actor }) {
   const columns = body?.columns === undefined ? before.columns : columnsFrom(body.columns);
   return db.transaction(async (tx) => {
     const after = (await tx.query(
-      'UPDATE data_tables SET name = $2, columns = $3, updated_at = now() WHERE id = $1 RETURNING id, name, columns, created_at, updated_at',
+      'UPDATE data_tables SET name = $2, columns = $3, updated_at = now() WHERE id = $1 RETURNING id, name, columns, owner_user_id, created_at, updated_at',
       [id, name, JSON.stringify(columns)],
     )).rows[0];
     // A column that changed kind keeps the values that still fit.

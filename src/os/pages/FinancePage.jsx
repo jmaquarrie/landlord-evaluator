@@ -3,11 +3,11 @@ import OnToday from '../components/OnToday.jsx';
 import { useReportFilter } from '../components/ReportEdit.jsx';
 import { REPORTS } from '../../lib/todayCards.js';
 import { useEffect, useMemo, useState } from 'react';
-import { Bar, BarChart, CartesianGrid, Cell, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Button, Card, CornerBar, CornerControls, Notice, Sections, Segmented, Stat, Tag, cx, Heading, DataTable, Chip, FigureRow, Answer } from '../../components/ui.jsx';
 import { FINANCE_TABS, findSection } from '../../lib/pageSections.js';
 import { groupAgencies } from '../../lib/agencies.js';
-import { hashQuery, navigate } from '../../router.js';
+import { hashQuery } from '../../router.js';
 import { api, useLoad } from '../api.js';
 import { entityFilter, useSession } from '../session.jsx';
 import { EntityChip, EntityDot, ErrorNotice, Loading, PageHeader, RequireServer, Table, TableHeader } from '../components.jsx';
@@ -25,7 +25,7 @@ import { Incorporation } from './ReviewPage.jsx';
 import { useFinancePeriod } from '../components/FinancePeriod.jsx';
 import { InvoicesPanel } from './Invoices.jsx';
 import { UntiedLines } from '../components/UntiedLines.jsx';
-import { COSTS, CategoryList, INCOME, PropertyTable, SyncBar, Transactions, gbp, useBooks } from './Books.jsx';
+import { CategoryList, MonthsChart, PropertyTable, SyncBar, Transactions, gbp, useBehindBooks, useBooks } from './Books.jsx';
 import ReportMenu from '../components/ReportMenu.jsx';
 import { CHART, TOOLTIP } from '../../lib/chartColours.js';
 
@@ -38,100 +38,6 @@ export default function FinancePage({ tab }) {
     <RequireServer title="Finance">
       <Finance address={tab} />
     </RequireServer>
-  );
-}
-
-function monthRange(ym) {
-  const [y, m] = String(ym || '').split('-').map(Number);
-  if (!y || !m) return null;
-  const lastDay = new Date(Date.UTC(y, m, 0)).getUTCDate();
-  return {
-    from: `${ym}-01`,
-    to: `${ym}-${String(lastDay).padStart(2, '0')}`,
-  };
-}
-
-function ClickableMonthsChart({ months, onSelectMonth }) {
-  const [hoverIdx, setHoverIdx] = useState(null);
-  const data = useMemo(
-    () => (months || []).map((m) => ({
-      ...m,
-      label: new Date(`${m.month}-01T00:00:00Z`).toLocaleDateString('en-GB', { month: 'short', timeZone: 'UTC' }),
-    })),
-    [months],
-  );
-  const trigger = (ym) => {
-    if (ym && onSelectMonth) onSelectMonth(ym);
-  };
-  return (
-    <div className="h-48 cursor-pointer sm:h-[260px]" role="img" aria-label="Money in and out by month (click a month to open transactions)">
-      <ResponsiveContainer width="100%" height="100%">
-        <BarChart
-          data={data}
-          barGap={2}
-          barCategoryGap="18%"
-          margin={{ top: 8, right: 8, left: 0, bottom: 0 }}
-          onMouseMove={(state) => {
-            if (typeof state?.activeTooltipIndex === 'number') setHoverIdx(state.activeTooltipIndex);
-          }}
-          onMouseLeave={() => setHoverIdx(null)}
-          onClick={(state) => {
-            const ym = state?.activePayload?.[0]?.payload?.month;
-            if (ym) trigger(ym);
-          }}
-        >
-          <CartesianGrid stroke={CHART.grid} vertical={false} />
-          <XAxis dataKey="label" tick={{ fontSize: 12, fill: CHART.axis }} axisLine={{ stroke: CHART.grid }} tickLine={false} />
-          <YAxis tickFormatter={(v) => gbp(v)} tick={{ fontSize: 12, fill: CHART.axis }} axisLine={false} tickLine={false} width={72} />
-          <Tooltip
-            formatter={(v, n) => [gbp2(v), n]}
-            labelFormatter={(label, payload) => {
-              const ym = payload?.[0]?.payload?.month;
-              return ym ? `${monYear(ym)} (click to view transactions)` : label;
-            }}
-            cursor={{ fill: CHART.hover }}
-            contentStyle={TOOLTIP}
-          />
-          <Legend iconType="square" iconSize={10} wrapperStyle={{ fontSize: 12, color: CHART.ink }} />
-          <Bar
-            dataKey="income"
-            name="Money in"
-            fill={INCOME}
-            radius={[4, 4, 0, 0]}
-            isAnimationActive={false}
-            cursor="pointer"
-            onClick={(bar) => trigger(bar?.month || bar?.payload?.month)}
-          >
-            {data.map((entry, idx) => (
-              <Cell
-                key={entry.month}
-                fill={INCOME}
-                fillOpacity={hoverIdx === null || hoverIdx === idx ? 1 : 0.6}
-                className="cursor-pointer"
-              />
-            ))}
-          </Bar>
-          <Bar
-            dataKey="costs"
-            name="Costs"
-            fill={COSTS}
-            radius={[4, 4, 0, 0]}
-            isAnimationActive={false}
-            cursor="pointer"
-            onClick={(bar) => trigger(bar?.month || bar?.payload?.month)}
-          >
-            {data.map((entry, idx) => (
-              <Cell
-                key={entry.month}
-                fill={COSTS}
-                fillOpacity={hoverIdx === null || hoverIdx === idx ? 1 : 0.6}
-                className="cursor-pointer"
-              />
-            ))}
-          </Bar>
-        </BarChart>
-      </ResponsiveContainer>
-    </div>
   );
 }
 
@@ -208,7 +114,7 @@ function Finance({ address }) {
   );
 }
 
-function FinanceFigures({ b, period, filter }) {
+function FinanceFigures({ b, period, filter, show }) {
   const loans = useLoad(() => api.get('/api/loans', filter), `loans-${JSON.stringify(filter)}`);
   const debt = (loans.data || []).reduce((t, l) => t + (Number(l.balance) || 0), 0);
   const cash = b.bank.reduce((t, a) => t + (a.current_balance || 0), 0);
@@ -219,10 +125,10 @@ function FinanceFigures({ b, period, filter }) {
       <Answer label={`Profit ${period.label}`} info="Before tax, revenue only" tone={net < 0 ? 'danger' : income || costs ? 'success' : 'neutral'} figure={gbp(net)}
         title={net < 0 ? 'Costs are more than the money in' : income > 0 ? `You keep ${Math.round((net / income) * 100)}p of every £1 that comes in` : 'Nothing booked yet'}
         figures={<>
-          <Stat label="Money in" value={gbp(income)} />
-          <Stat label="Costs" value={gbp(costs)} href="#/finance/transactions?dir=out" />
+          <Stat label="Money in" value={gbp(income)} onClick={() => show('income', { title: `Money in, ${period.label}` })} />
+          <Stat label="Costs" value={gbp(costs)} onClick={() => show('costs', { title: `Costs, ${period.label}` })} />
           <Stat label="Cash in bank" value={b.bank.length ? gbp(cash) : '—'} hint={b.bank.length ? `${b.bank.length} account${b.bank.length === 1 ? '' : 's'}` : 'No bank account yet'} />
-          <Stat label="Borrowing" value={gbp(debt)} hint={`${(loans.data || []).length} loan${loans.data?.length === 1 ? '' : 's'}`} />
+          <Stat label="Borrowing" value={gbp(debt)} href="#/finance/loans" hint={`${(loans.data || []).length} loan${loans.data?.length === 1 ? '' : 's'}`} />
         </>} />
     </>
   );
@@ -230,25 +136,22 @@ function FinanceFigures({ b, period, filter }) {
 
 /** One report drawn from the books, on the Overview and on Today. */
 function BooksCard({ id, b, period, filter }) {
-  if (id === 'finance:figures') return <FinanceFigures {...{ b, period, filter }} />;
+  const [show, behind] = useBehindBooks(b, filter);
+  if (id === 'finance:figures') return <>{behind}<FinanceFigures {...{ b, period, filter, show }} /></>;
   if (id === 'finance:properties') {
     return (
       <Card padded={false}>
         <TableHeader title="Profit by property" subtitle={period.label} info="Link FreeAgent properties in Settings › FreeAgent" />
-        <PropertyTable rows={b.properties} />
+        <PropertyTable rows={b.properties} onPick={show} />
+        {behind}
       </Card>
     );
   }
-  if (id === 'finance:costs') return <Card title="Biggest costs" subtitle={period.label} info="By FreeAgent category"><CategoryList rows={b.categories} /></Card>;
+  if (id === 'finance:costs') return <Card title="Biggest costs" subtitle={period.label} info="By FreeAgent category"><CategoryList rows={b.categories} onPick={show} />{behind}</Card>;
   return (
-    <Card title="Money in and out by month" subtitle={`${period.label} · Click any month to view transactions`}>
-      <ClickableMonthsChart
-        months={b.months}
-        onSelectMonth={(ym) => {
-          const range = monthRange(ym);
-          if (range) navigate(`/finance/transactions?from=${range.from < period.from ? period.from : range.from}&to=${range.to > period.to ? period.to : range.to}`);
-        }}
-      />
+    <Card title="Money in and out by month" subtitle={period.label}>
+      <MonthsChart months={b.months} onPick={show} />
+      {behind}
     </Card>
   );
 }

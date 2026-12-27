@@ -80,14 +80,24 @@ function shortLabel(val, max = 18) {
   return s.length > max ? `${s.slice(0, max - 1)}…` : s;
 }
 
-export default function ReportChart({ result, chartTypeOverride = null, height = 300, compact = false, onRecordClick = null }) {
+export default function ReportChart({ result, chartTypeOverride = null, height = 300, compact = false, onRecordClick = null, onPick = null }) {
   if (!result) return null;
   const chartType = chartTypeOverride || result.config?.chartType || 'bar';
   const table = chartType === 'table' || result.mode === 'table';
-  const rows = table ? result.rows || [] : (result.rows || []).map((r) => ({ ...r, dimension: groupLabel(r.dimension, result.groupBy?.type) }));
+  const rows = table ? result.rows || [] : (result.rows || []).map((r) => ({ ...r, __group: r.dimension, dimension: groupLabel(r.dimension, result.groupBy?.type) }));
   const series = (result.series || []).map((s) => (result.breakDownBy ? { ...s, label: groupLabel(s.label, result.breakDownBy.type) } : s));
   const counting = (result.metrics || []).slice(0, result.breakDownBy ? 1 : undefined).every((m) => /^count/.test(m.agg)); // whole numbers only up the side
   const primaryFormat = series[0]?.format || result.metrics?.[0]?.format || 'number';
+
+  // What was clicked: a whole group, or one colour of it when the report is split.
+  const pick = onPick && !table ? (row, s) => {
+    const split = result.breakDownBy && s ? s : null;
+    onPick({ group: result.groupBy && row ? row.__group : null, split: split?.key ?? null, label: [result.groupBy && row?.dimension, split?.label].filter(Boolean).join(' · ') });
+  } : null;
+  const onBar = (s) => (pick ? { cursor: 'pointer', onClick: (d) => pick(d?.payload || d, s) } : {});
+  const onPoint = (s) => ({ r: 5, ...(pick && { cursor: 'pointer', onClick: (d, e) => { e?.stopPropagation?.(); pick(d.payload, s); } }) });
+  const onPlot = pick ? { style: { cursor: 'pointer' }, onClick: (at) => { const row = rows[at?.activeTooltipIndex]; if (row) pick(row, series.length === 1 ? series[0] : null); } } : {};
+  const pickable = ({ row, s, children }) => (pick ? <button type="button" data-reads="" className="hover:underline" onClick={() => pick(row, s)}>{children}</button> : children);
 
   if (chartType === 'kpi') {
     const metrics = result.metrics || [];
@@ -101,7 +111,7 @@ export default function ReportChart({ result, chartTypeOverride = null, height =
           >
             <div className="truncate text-2xs font-semibold uppercase tracking-wide text-muted">{m.label}</div>
             <div className={cx('mt-1 font-display font-bold tabular-nums tracking-tight', compact ? 'text-2xl' : 'text-3xl sm:text-4xl', idx === 0 ? 'text-brand' : 'text-ink')}>
-              {formatReportValue(result.totals?.[m.key] ?? 0, m.format)}
+              {pickable({ children: formatReportValue(result.totals?.[m.key] ?? 0, m.format) })}
             </div>
             <div className="mt-1 text-2xs text-muted">
               Across {(result.totals?.totalRecords ?? 0).toLocaleString('en-GB')} matching {result.objectLabel?.toLowerCase() || 'records'}
@@ -204,10 +214,10 @@ export default function ReportChart({ result, chartTypeOverride = null, height =
           <tbody>
             {rows.map((r) => (
               <tr key={r.dimension} className="hover:bg-paper/40">
-                <td className="font-medium text-ink">{r.dimension}</td>
+                <td className="font-medium text-ink">{pickable({ row: r, children: r.dimension })}</td>
                 {series.map((s) => (
                   <td key={s.key} className="text-right tabular-nums text-ink/85">
-                    {formatReportValue(r[s.key] ?? 0, s.format)}
+                    {pickable({ row: r, s, children: formatReportValue(r[s.key] ?? 0, s.format) })}
                   </td>
                 ))}
                 {across && (
@@ -241,7 +251,7 @@ export default function ReportChart({ result, chartTypeOverride = null, height =
   if (chartType === 'donut') {
     const metricKey = series[0]?.key || 'metric_0';
     const pieData = rows
-      .map((r) => ({ name: r.dimension, value: Math.max(0, Number(r[metricKey] ?? 0)) }))
+      .map((r) => ({ row: r, name: r.dimension, value: Math.max(0, Number(r[metricKey] ?? 0)) }))
       .filter((d) => d.value > 0);
     const whole = adds(result.metrics?.[0]);
     const total = whole ? pieData.reduce((acc, d) => acc + d.value, 0) : result.totals?.[metricKey] ?? 0;
@@ -262,6 +272,7 @@ export default function ReportChart({ result, chartTypeOverride = null, height =
               outerRadius={compact ? '78%' : '80%'}
               paddingAngle={2}
               isAnimationActive={false}
+              {...(pick && { cursor: 'pointer', onClick: (d) => pick(d?.payload?.row || d?.row) })}
             >
               {pieData.map((entry, idx) => (
                 <Cell key={entry.name} aria-label={`${entry.name}: ${formatReportValue(entry.value, primaryFormat)}`} fill={REPORT_PALETTE[idx % REPORT_PALETTE.length]} />
@@ -314,6 +325,7 @@ export default function ReportChart({ result, chartTypeOverride = null, height =
                 maxBarSize={28}
                 radius={[0, 4, 4, 0]}
                 isAnimationActive={false}
+                {...onBar(s)}
               />
             ))}
           </BarChart>
@@ -326,7 +338,7 @@ export default function ReportChart({ result, chartTypeOverride = null, height =
     return (
       <div {...said} style={{ height }} className="w-full">
         <ResponsiveContainer width="100%" height="100%">
-          <LineChart data={rows} margin={{ top: 10, right: 16, left: 0, bottom: 6 }}>
+          <LineChart data={rows} {...onPlot} margin={{ top: 10, right: 16, left: 0, bottom: 6 }}>
             <CartesianGrid stroke={GRID_COLOR} vertical={false} />
             <XAxis dataKey="dimension" tickFormatter={(v) => shortLabel(v, 14)} tick={AXIS_TICK} axisLine={{ stroke: GRID_COLOR }} tickLine={false} />
             <YAxis allowDecimals={!counting} tickFormatter={(v) => formatReportValue(v, primaryFormat, { compact: true })} tick={AXIS_TICK} axisLine={false} tickLine={false} width={compact ? 52 : 68} />
@@ -347,7 +359,7 @@ export default function ReportChart({ result, chartTypeOverride = null, height =
                 stroke={REPORT_PALETTE[idx % REPORT_PALETTE.length]}
                 strokeWidth={2.5}
                 dot={{ r: 3 }}
-                activeDot={{ r: 5 }}
+                activeDot={onPoint(s)}
                 isAnimationActive={false}
               />
             ))}
@@ -361,7 +373,7 @@ export default function ReportChart({ result, chartTypeOverride = null, height =
     return (
       <div {...said} style={{ height }} className="w-full">
         <ResponsiveContainer width="100%" height="100%">
-          <AreaChart data={rows} margin={{ top: 10, right: 16, left: 0, bottom: 6 }}>
+          <AreaChart data={rows} {...onPlot} margin={{ top: 10, right: 16, left: 0, bottom: 6 }}>
             <CartesianGrid stroke={GRID_COLOR} vertical={false} />
             <XAxis dataKey="dimension" tickFormatter={(v) => shortLabel(v, 14)} tick={AXIS_TICK} axisLine={{ stroke: GRID_COLOR }} tickLine={false} />
             <YAxis allowDecimals={!counting} tickFormatter={(v) => formatReportValue(v, primaryFormat, { compact: true })} tick={AXIS_TICK} axisLine={false} tickLine={false} width={compact ? 52 : 68} />
@@ -383,6 +395,7 @@ export default function ReportChart({ result, chartTypeOverride = null, height =
                 fill={REPORT_PALETTE[idx % REPORT_PALETTE.length]}
                 fillOpacity={0.18}
                 strokeWidth={2}
+                activeDot={onPoint(s)}
                 isAnimationActive={false}
               />
             ))}
@@ -420,6 +433,7 @@ export default function ReportChart({ result, chartTypeOverride = null, height =
               maxBarSize={56}
               radius={stacked ? (idx === series.length - 1 ? [4, 4, 0, 0] : [0, 0, 0, 0]) : [4, 4, 0, 0]}
               isAnimationActive={false}
+              {...onBar(s)}
             />
           ))}
         </BarChart>

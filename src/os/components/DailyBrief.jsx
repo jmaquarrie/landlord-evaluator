@@ -7,6 +7,16 @@ import { dueLabel } from '../format.js';
 
 const fullDay = (iso) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 
+/** Asks whether the rest of the project should wait too (F-584). */
+export function ProjectToo({ project, busy, onYes, onNo }) {
+  return (
+    <span className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-line/80 pt-2">
+      <span>Do the same for the other {project.tasks === 1 ? 'open task' : `${project.tasks} open tasks`} in “{project.name}”?</span>
+      <span className="flex items-center gap-1.5"><Button size="sm" disabled={busy} onClick={onYes}>Yes</Button><Button size="sm" disabled={busy} onClick={onNo}>No</Button></span>
+    </span>
+  );
+}
+
 function BriefRow({ item, busy, onAnswer }) {
   return (
     <li className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2 py-2.5 first:pt-0 last:pb-0">
@@ -56,7 +66,8 @@ export default function DailyBrief({ Card, section, title, filter, count, childr
     try { setSaid(await fn() || null); reload(); } catch (e) { setError(e); } finally { setBusy(false); }
   };
   const answer = (item, choice) => change(() => api.post('/api/brief/answer', { key: item.key, choice }));
-  const undo = () => change(async () => { await api.del(`/api/brief/answer/${encodeURIComponent(said.id)}`); });
+  const undo = () => change(async () => { await api.del(`/api/brief/answer/${encodeURIComponent(said.id)}${said.whole ? '?project=true' : ''}`); });
+  const wholeProject = () => change(() => api.post(`/api/brief/answer/${encodeURIComponent(said.id)}/project`, {}));
 
   const items = brief.data?.items || [];
   if (brief.data && !items.length && !count && !said) return null;
@@ -66,10 +77,11 @@ export default function DailyBrief({ Card, section, title, filter, count, childr
       {said && (
         <div className="mb-2"><Notice>
           <span className="flex flex-wrap items-center justify-between gap-2">
-            <span>{said.choice === 'later' ? `“${said.title}” will be back on ${fullDay(said.until)}.${said.deadline ? ` Its legal deadline is before that, on ${fullDay(said.deadline)}.` : ''}`
+            <span>{said.whole ? `All ${said.whole} open tasks in “${said.title}” will be back on ${fullDay(said.until)}.` : said.choice === 'later' ? `“${said.title}” will be back on ${fullDay(said.until)}.${said.deadline ? ` Its legal deadline is before that, on ${fullDay(said.deadline)}.` : ''}`
               : said.choice === 'ignore' ? `“${said.title}” is ignored. It comes back only if there is more to it, and stays in the full list.` : `“${said.title}” is hidden, and items like it will rank lower.`}</span>
             <TextButton onClick={undo} disabled={busy}>Undo</TextButton>
           </span>
+          {said.project && <ProjectToo project={said.project} busy={busy} onYes={wholeProject} onNo={() => setSaid({ ...said, project: null })} />}
         </Notice></div>
       )}
       {brief.loading && !brief.data ? <Loading /> : (

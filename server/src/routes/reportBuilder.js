@@ -1,6 +1,6 @@
 // HubSpot-style Custom Report Builder API routes.
 //   GET    /api/report-builder/schema
-//   POST   /api/report-builder/run
+//   POST   /api/report-builder/run   with drill: { group, split } for the records behind one bar (F-585)
 //   POST   /api/report-builder/export.csv
 //   GET    /api/report-builder/reports[?pinned=true|false&dashboard_id=id|__none__]
 //   POST   /api/report-builder/reports
@@ -71,6 +71,8 @@ function resultToCsv(result) {
   return rows.map((row) => row.map(csvCell).join(',')).join('\n');
 }
 
+const drillOf = (body) => (body?.drill && typeof body.drill === 'object' ? body.drill : null);
+
 export default async function reportBuilderRoutes(app, { db }) {
   app.get('/api/report-builder/schema', async (req) => {
     return getReportSchema(db, accessOf(req));
@@ -86,6 +88,7 @@ export default async function reportBuilderRoutes(app, { db }) {
       config: req.body?.config || {},
       access,
       entityId,
+      drill: drillOf(req.body),
     });
   });
 
@@ -143,6 +146,7 @@ export default async function reportBuilderRoutes(app, { db }) {
       config,
       access,
       entityId,
+      drill: drillOf(req.body),
     });
     return { report, result };
   });

@@ -5,7 +5,7 @@ import { ErrorNotice } from '../components.jsx';
 import { useSession } from '../session.jsx';
 
 /** all: [{ key, label }]. shown: keys in order. onSave(keys, or null for the standard ones) may be async. */
-export default function ColumnEditor({ all, shown, standard, onSave, onClose, ownFields = true }) {
+export default function ColumnEditor({ all, shown, standard, onSave, onClose, ownFields = true, none, most = Infinity }) {
   const { isAdmin } = useSession();
   const [keys, setKeys] = useState(shown);
   const [busy, setBusy] = useState(false);
@@ -39,13 +39,14 @@ export default function ColumnEditor({ all, shown, standard, onSave, onClose, ow
                 </li>
               ))}
             </ul>
-          ) : <p className="text-sm text-muted">{ownFields ? 'Only the photo and name.' : 'Only who it is from.'}</p>}
+          ) : <p className="text-sm text-muted">{none || (ownFields ? 'Only the photo and name.' : 'Only who it is from.')}</p>}
         </div>
         <div>
           <Heading size="label" className="mb-1.5">Add a column</Heading>
           <div className="flex flex-wrap gap-1.5">
-            {free.map((c) => <Chip key={c.key} onClick={() => setKeys([...keys, c.key])}>{c.label}</Chip>)}
+            {free.map((c) => <Chip key={c.key} disabled={keys.length >= most} onClick={() => setKeys([...keys, c.key])}>{c.label}</Chip>)}
           </div>
+          {keys.length >= most && <p className="mt-2 text-xs text-muted">{most} at most. Remove one to add another.</p>}
           {!free.length && <p className="text-sm text-muted">Every column is shown.</p>}
           {isAdmin && ownFields && <p className="mt-2 text-xs text-muted">Need something else? <a href="#/settings/fields" className="text-brand underline">Add your own field</a> and it shows here.</p>}
         </div>

@@ -6,7 +6,7 @@ import '../components/dealMap.css';
 import { Button, Card, Chip, EmptyState, Modal, Notice, Segmented, Select, Tag, cx, IconButton, TextButton, Heading } from '../components/ui.jsx';
 import { Info } from '../components/Info.jsx';
 import { gbp } from '../lib/format.js';
-import { filterName, marketAge, pointValid, postcodeOf, summariseRules } from '../lib/research.js';
+import { filterName, listingAge, listingAgeLabel, pointValid, postcodeOf, summariseRules } from '../lib/research.js';
 import { api, useLoad } from '../os/api.js';
 import { ErrorNotice, Loading, PageHeader, RequireServer } from '../os/components.jsx';
 import { useResearch, whenResearch } from '../os/research.js';
@@ -181,6 +181,9 @@ function InboxPin({ count, status }) {
   );
 }
 
+/** How old the listing is, wherever one shows (F-581). */
+const ageOf = (item) => listingAgeLabel(listingAge(item.listing || {}, { first: item.first_seen_at, last: item.last_seen_at }, new Date().toISOString().slice(0, 10)));
+
 /** Sold by auction: different fees, deposits and deadlines, so it is marked wherever a listing shows (F-468). */
 function AuctionTag({ listing }) {
   return isAuction(listing) ? <Tag tone="warning" title="The listing says this is sold by auction">Auction</Tag> : null;
@@ -200,7 +203,7 @@ function InboxMapPopup({ rows, search, buyBox, onConvert, onDismiss, busyId }) {
         return (
           <div key={item.id} className="space-y-1.5 py-2 first:pt-0 last:pb-0">
             <div className="flex items-center justify-between gap-2 text-2xs text-muted">
-              <span className="truncate">{l.website || 'Listing'}{m ? ` · ${miles(m.distance)}` : ''}</span>
+              <span className="truncate">{l.website || 'Listing'}{m ? ` · ${miles(m.distance)}` : ''} · {ageOf(item)}</span>
               <span className="flex shrink-0 gap-1">
                 <AuctionTag listing={l} />
                 <Tag tone={item.status === 'shortlisted' ? 'success' : 'neutral'}>{item.status}</Tag>
@@ -639,7 +642,6 @@ function Candidate({ item, search, reload, onBlacklisted }) {
       setBusy(false);
     }
   };
-  const age = marketAge(l.listedOn, new Date().toISOString().slice(0, 10)) ?? l.daysOnMarket;
   const converted = created || item.deal_id;
   const reduction = item.price_history.at(-1);
   const prefix = postcodePrefix(l.postcode);
@@ -665,7 +667,7 @@ function Candidate({ item, search, reload, onBlacklisted }) {
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
           <div className="text-xs text-muted">
-            {l.website} · Found {whenResearch(item.first_seen_at)}
+            {l.website} · <span className="font-medium text-ink">{ageOf(item)}</span> · Found {whenResearch(item.first_seen_at)}
           </div>
           <Heading size="title" className="mt-1">{l.address}</Heading>
           <p className="text-sm text-muted">
@@ -698,10 +700,6 @@ function Candidate({ item, search, reload, onBlacklisted }) {
         <AuctionTag listing={l} />
         <Tag tone="accent">
           {miles(m.distance)} · {m.postcode}
-        </Tag>
-        <Tag>
-          {age == null ? 'Time on market unknown' : age === 0 ? 'Listed today' : age + ' days on market'}
-          {!l.listedOn && age != null ? ' at last check' : ''}
         </Tag>
         {matches.length > 1 && <Tag>{matches.length} searches</Tag>}
         {m.ignored.map((k) => (

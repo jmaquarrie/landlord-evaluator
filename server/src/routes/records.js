@@ -9,6 +9,7 @@ import { investorRoutes } from './investor.js';
 import { updateProjectTask } from '../domain/purchases.js';
 import { projectFromTemplate } from '../domain/projects.js';
 import { HttpError, badRequest, notFound } from '../domain/errors.js';
+import { listOwners, setOwner } from '../domain/recordOwners.js';
 import { audit } from '../domain/audit.js';
 import { describeRecord } from '../domain/agentRecords.js';
 import { today } from '../domain/ids.js';
@@ -172,6 +173,10 @@ export default async function recordRoutes(app, { db, companiesHouseKey = proces
   }));
 
   // Move a task and its subtasks to another project.
+  // Whose a record is (domain/recordOwners.js). Most are changed with the record; recipes and tables here.
+  app.get('/api/record-owners', () => listOwners(db));
+  app.put('/api/record-owners/:kind/:id', (req) => setOwner(db, req.params.kind, req.params.id, req.body?.owner_user_id, accessOf(req)));
+
   app.post('/api/tasks/:id/move', async (req) =>
     db.transaction((tx) => moveTask(tx, req.params.id, req.body?.project_id, { access: accessOf(req) })));
 

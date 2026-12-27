@@ -1,3 +1,4 @@
+import { cashOnCash, netYield, npv } from './returns.js';
 import { corporationTax, gainsTax, marginalRate, personalPropertyTax, purchaseTax } from './tax.js';
 import { remortgageMonths } from '../defaults.js';
 
@@ -436,6 +437,22 @@ export function dealFlows({ brr, rows }, exitYear = 10) {
   for (let y = 1; y <= exitYear; y += 1) flows.push({ t: refiT + y, amount: rows[y].cashflow });
   flows.push({ t: refiT + exitYear, amount: rows[exitYear].exitEquity });
   return flows;
+}
+
+/**
+ * The measures a deal is judged by, meaning what they mean everywhere else (returns.js). Cash is after tax, as on the
+ * deal's other pages, and the yield is on everything it costs you. `need` is the yearly return for the NPV.
+ */
+export function dealReturns(deal, A, { years = 10, need = A.growth.indexFund } = {}) {
+  const { brr, rows } = project(deal, A, { years });
+  const y = holdYear({ monthlyRent: brr.rent, loan: brr.refiLoan, balance: brr.refiLoan, rate: A.refi.rate, A, serviceCharge: deal.serviceCharge });
+  const flows = dealFlows({ brr, rows }, years);
+  return {
+    years, need, cost: brr.costBase, leftIn: brr.moneyLeftIn, yearly: y.net,
+    netYield: netYield({ rent: y.collected, costs: y.opex, value: brr.costBase }),
+    cashOnCash: cashOnCash({ cash: y.net, cashIn: brr.moneyLeftIn }), allCashOut: brr.moneyLeftIn <= 0,
+    irr: xirr(flows), npv: npv(flows, need),
+  };
 }
 
 /** Annualised return on the cash you put in, selling at `exitYear`. The only IRR a deal has. */

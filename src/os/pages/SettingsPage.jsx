@@ -43,7 +43,8 @@ const HermesSettings = named(() => import('./ChatPage.jsx'), 'HermesSettings');
 const OnsRentsImport = named(() => import('./AreaPage.jsx'), 'OnsRentsImport');
 const StorageSettings = named(() => import('./StorageSettings.jsx'), 'StorageSettings');
 const N8nKeySettings = lazy(() => import('../components/N8nKeySettings.jsx'));
-const WorkflowSettings = named(() => import('./WorkflowsPage.jsx'), 'WorkflowSettings');
+const AgentsSettings = lazy(() => import('./AgentsSettings.jsx'));
+const WorkflowSettings = named(() => import('./WorkflowSettings.jsx'), 'WorkflowSettings');
 const RecipesSettings = lazy(() => import('./RecipesSettings.jsx'));
 const AutopilotSettings = lazy(() => import('./AutopilotSettings.jsx'));
 const AppearanceSettings = lazy(() => import('./AppearanceSettings.jsx'));
@@ -56,7 +57,7 @@ const EnhancementsSettings = named(() => import('../Feedback.jsx'), 'Enhancement
 const EmailSettingsSection = lazy(() => import('./EmailSettings.jsx'));
 import { createPasskeyCredential, passkeysSupported } from '../../lib/webauthn.js';
 
-export default function SettingsPage({ section = 'server' }) {
+export default function SettingsPage({ section }) {
   const session = useSession();
   const mine = session.status !== 'ready' || session.isAdmin;
   const active = settingsSection(section, mine);
@@ -100,6 +101,7 @@ export default function SettingsPage({ section = 'server' }) {
               {active === 'templates' && <TemplatesSection />}
               {active === 'rules' && <FoldingCards><RulesSection />{session.isAdmin && <ChaserSettings />}</FoldingCards>}
               {active === 'workflows' && session.isAdmin && <><WorkflowSettings /><N8nKeySettings /><N8nHermesFrameworkCard /></>}
+              {active === 'agents' && session.isAdmin && <AgentsSettings />}
               {active === 'recipes' && (
                 <RecipesSettings />
               )}
@@ -1283,7 +1285,7 @@ function UsersSection() {
             { key: 'disabled', label: '', render: (u) => (u.disabled ? <Tag tone="danger">disabled</Tag> : '') },
           ]} />
       )}
-      {editing && <UserModal user={editing.id ? editing : null} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); users.reload(); }} />}
+      {editing && <UserModal user={editing.id ? editing : null} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); users.reload(); window.dispatchEvent(new Event('nectar:accounts')); }} />}
     </Card>
     </>
   );
@@ -1317,7 +1319,7 @@ function AreaSwitches({ areas, onChange }) {
 function UserModal({ user, onClose, onSaved }) {
   const session = useSession();
   const [form, setForm] = useState({
-    name: user?.name || '', email: user?.email || '', password: '', role: user?.role || 'manager', areas: user?.areas || [], disabled: !!user?.disabled,
+    name: user?.name || '', email: user?.email || '', password: '', role: user?.role || 'manager', areas: user?.areas || [], disabled: !!user?.disabled, can_change_owner: !!user?.can_change_owner,
     access: Object.fromEntries((user?.access || []).map((a) => [a.entity_id, a.level])),
   });
   const [error, setError] = useState(null);
@@ -1326,9 +1328,9 @@ function UserModal({ user, onClose, onSaved }) {
     const access = Object.entries(form.access).filter(([, l]) => l).map(([entity_id, level]) => ({ entity_id, level }));
     try {
       if (user) {
-        await api.patch(`/api/users/${user.id}`, { name: form.name, role: form.role, areas: form.areas, disabled: form.disabled, access, ...(form.password ? { password: form.password } : {}) });
+        await api.patch(`/api/users/${user.id}`, { name: form.name, role: form.role, areas: form.areas, can_change_owner: form.can_change_owner, disabled: form.disabled, access, ...(form.password ? { password: form.password } : {}) });
       } else {
-        await api.post('/api/users', { name: form.name, email: form.email, password: form.password, role: form.role, areas: form.areas, access });
+        await api.post('/api/users', { name: form.name, email: form.email, password: form.password, role: form.role, areas: form.areas, can_change_owner: form.can_change_owner, access });
       }
       toastSaved();
       onSaved();
@@ -1399,6 +1401,7 @@ function UserModal({ user, onClose, onSaved }) {
             <p className="mt-2 text-xs text-muted">Contacts are shared with every member. Email, calls, deals and settings are not.</p>
           </div>
         )}
+        {form.role !== 'owner' && <Toggle label="Can change who owns a record" info="Off, what they add is theirs and they can’t give a record to someone else" checked={form.can_change_owner} onChange={(v) => set({ can_change_owner: v })} />}
         {user && <Toggle label="Disabled" info="Signs them out and blocks sign-in" checked={form.disabled} onChange={(v) => set({ disabled: v })} />}
       </div>
     </Modal>
@@ -1470,7 +1473,7 @@ function AgentDefaultsCard() {
       { value: '', label: hermesAgent ? 'Use global default agent' : 'Use global default (none set)' },
       ...workshopAgents.map((a) => ({
         value: a.id,
-        group: 'Agent Workshop',
+        group: 'Your agents',
         label: `${a.icon ? `${a.icon} ` : ''}${a.name || a.model} · ${a.model}`,
       })),
       ...connectionAgents.map((a) => ({
@@ -1481,7 +1484,7 @@ function AgentDefaultsCard() {
     ];
     if (currentValue && !base.some((o) => o.value === currentValue)) {
       const fallbackLabel = currentValue.startsWith('workshop::')
-        ? 'Saved workshop agent'
+        ? 'Saved agent'
         : currentValue.split('::').slice(1).join('::') || currentValue;
       base.push({ value: currentValue, label: fallbackLabel });
     }
@@ -1493,11 +1496,11 @@ function AgentDefaultsCard() {
   return (
     <Card
       title="AI agents by function"
-      info="Assign an Agent Workshop or Hermes agent to every part of NectarOS individually. Leave blank to fall back to the global default."
+      info="Choose one of your agents, or a Hermes one, for each part of NectarOS. Leave blank to use the default."
       actions={
         <div className="flex flex-wrap items-center gap-1.5">
-          <Button size="sm" href="#/workshop">
-            Agent workshop ({workshopCount})
+          <Button size="sm" href="#/settings/agents">
+            Agents ({workshopCount})
           </Button>
           <RefreshButton label="Refresh agents" busy={agentsLoad.loading} onClick={agentsLoad.reload} />
         </div>
@@ -1508,7 +1511,7 @@ function AgentDefaultsCard() {
       {!agentsLoad.loading && agents.length === 0 && (
         <div className="mb-3">
           <Notice tone="warning">
-            No agents loaded yet. Connect a Hermes server above or build custom agents in <a href="#/workshop" className="font-semibold underline">Agent workshop</a>.
+            No agents loaded yet. Connect a Hermes server above or build custom agents in <a href="#/settings/agents" className="font-semibold underline">Agents</a>.
           </Notice>
         </div>
       )}

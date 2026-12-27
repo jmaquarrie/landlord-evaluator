@@ -19,6 +19,7 @@ export const SETTINGS_GROUPS = [
   ] },
   { label: 'Automation', items: [
     { id: 'autopilot', label: 'Autopilot & rules' },
+    { id: 'agents', label: 'Agents' },
     { id: 'workflows', label: 'n8n' },
     { id: 'recipes', label: 'Recipes & calls' },
   ] },
@@ -31,15 +32,15 @@ export const SETTINGS_GROUPS = [
 ];
 
 // Old links (#/settings/ai, /assistant, /import, /automations, /property-data) open the merged page.
-const ALIASES = { hermes: 'ai', assistant: 'ai', import: 'server', automations: 'autopilot', 'property-data': 'research' };
+const ALIASES = { workshop: 'agents', n8n: 'workflows', hermes: 'ai', assistant: 'ai', import: 'server', automations: 'autopilot', 'property-data': 'research' };
 const IDS = SETTINGS_GROUPS.flatMap((g) => g.items.map((s) => s.id));
 
 /** Everything is the owner's except the first group, which is about whoever is signed in. */
 export const settingsGroups = (isAdmin = true) => (isAdmin ? SETTINGS_GROUPS : SETTINGS_GROUPS.slice(0, 1));
 
-/** The settings page an address opens. Anything unknown opens the server page, or your own account. */
+/** The settings page an address opens. Anything unknown opens your own account. */
 export function settingsSection(id, isAdmin = true) {
   const wanted = ALIASES[id] || id;
   if (!isAdmin) return SETTINGS_GROUPS[0].items.some((s) => s.id === wanted) ? wanted : 'account';
-  return IDS.includes(wanted) ? wanted : 'server';
+  return IDS.includes(wanted) ? wanted : 'account';
 }

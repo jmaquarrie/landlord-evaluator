@@ -7,7 +7,8 @@ import { toastSaved } from '../toast.js';
 import { OWNERS_SECTIONS } from '../../lib/pageSections.js';
 import { useKept } from '../../lib/remembered.js';
 import { money, rentByProperty } from '../fields.js';
-import { DEFAULT_COLUMNS, allColumns, shownColumns } from '../portfolioColumns.js';
+import { DEFAULT_COLUMNS, MONEY_COLUMNS, RETURN_COLUMNS, allColumns, shownColumns } from '../portfolioColumns.js';
+import { OwnerField, ownerName } from '../components/RecordOwner.jsx';
 import ColumnEditor from '../components/ColumnEditor.jsx';
 import PropertyPhoto from '../components/PropertyPhoto.jsx';
 import { navigate } from '../../router.js';
@@ -44,9 +45,20 @@ const CELL = 'px-3 py-3 sm:px-4 sm:py-3.5';
 
 const Money = ({ value }) => (value == null ? '—' : <span className={value < 0 ? 'text-rose-700' : undefined}>{value < 0 && '−'}{money(Math.abs(value))}</span>);
 
+const percent = (n) => (n == null ? '—' : `${n < 0 ? '−' : ''}${Math.abs(n).toFixed(1)}%`);
+
 /** What one cell says. Anything without a rule of its own is shown as it is saved. */
-function cell(key, { rents, agents, profits, equities }) {
+function cell(key, { ownerOf, rents, agents, profits, equities, returns }) {
+  // An empty home shows what it earns now, and under it what it would earn let again.
+  const rate = (field) => (p) => {
+    const r = returns.get(p.id);
+    if (!r?.now) return '—';
+    if (field === 'cashOnCash' && r.allCashOut) return 'All cash out';
+    return <span className={r.now[field] < 0 ? 'text-rose-700' : undefined}>{percent(r.now[field])}{r.ifLet && <span className="block text-xs text-muted">{percent(r.ifLet[field])} if let</span>}</span>;
+  };
   return {
+    net_yield: rate('netYield'), cash_on_cash: rate('cashOnCash'), return_on_equity: rate('returnOnEquity'), total_return: rate('totalReturn'),
+    verdict: (p) => { const v = returns.get(p.id)?.verdict; return v ? <Tag tone={v.tone}>{v.label}</Tag> : '—'; },
     entity_id: (p) => <EntityChip id={p.entity_id} />,
     nation: (p) => NATIONS.find((n) => n.value === p.nation)?.label ?? p.nation,
     status: (p) => <Tag>{String(p.status).replace('_', ' ')}</Tag>,
@@ -58,6 +70,7 @@ function cell(key, { rents, agents, profits, equities }) {
     strategy: (p) => STRATEGIES.find((s) => s.value === p.strategy)?.label ?? '—',
     tenure: (p) => stored(p.tenure),
     purchase_price: (p) => (p.purchase_price == null ? '—' : money(p.purchase_price)),
+    owner_user_id: (p) => ownerOf(p.owner_user_id) || '—',
     letting_agent_id: (p) => agents[p.letting_agent_id] || '—',
   }[key] || ((p) => (p[key] === '' || p[key] == null ? '—' : String(p[key])));
 }
@@ -74,9 +87,8 @@ function PropertiesTab() {
   const ticked = useTicked((list.data || []).map((p) => p.id));
   const [editingColumns, setEditingColumns] = useState(false);
   const [view, setView] = useKept('portfolio:view', 'list');
-  const [groupMode, setGroupMode] = useKept('portfolio:group', 'entity');
   const defs = useFieldDefs('property');
-  const all = allColumns(defs.data).filter((c) => session.can('finance') || !['profit_month', 'equity'].includes(c.key));
+  const all = allColumns(defs.data).filter((c) => session.can('finance') || !MONEY_COLUMNS.includes(c.key));
   const shown = shownColumns(session.preferences?.portfolio, all);
   const has = (key) => shown.some((c) => c.key === key);
   // Rent and equity are in the totals at the top. The rest load only when a column shows them.
@@ -88,6 +100,12 @@ function PropertiesTab() {
   const profits = new Map((books.data?.properties || []).map((r) => [r.property_id, r.net]));
   const worth = useLoad(() => api.get('/api/reports/net-worth', filter), JSON.stringify(['portfolio-equity', filter]));
   const equities = new Map((worth.data?.entities || []).flatMap((e) => e.properties).map((r) => [r.property_id ?? r.id, r.equity]));
+  const wantReturns = view === 'list' && RETURN_COLUMNS.some(has);
+  const performance = useLoad(() => (wantReturns ? api.get('/api/reports/performance', filter) : Promise.resolve(null)), JSON.stringify(['portfolio-returns', wantReturns, filter]));
+  const returns = new Map((performance.data?.properties || []).map((r) => [r.property_id, r]));
+  // Weakest first, as in Finance › Reports, once the returns are in.
+  const place = new Map((performance.data?.properties || []).map((r, i) => [r.property_id, i]));
+  const ordered = (rows) => (place.size ? [...rows].sort((a, b) => (place.get(a.id) ?? 1e6) - (place.get(b.id) ?? 1e6)) : rows);
   const wantAgents = has('letting_agent_id');
   const contacts = useLoad(() => (wantAgents ? api.get('/api/contacts', { limit: 5000 }) : Promise.resolve([])), `portfolio-agents-${wantAgents}`);
   const rents = rentByProperty(tenancies.data || [], todayIso());
@@ -117,7 +135,7 @@ function PropertiesTab() {
     return { count: mine.size, let: tenanted.length, rent: tenanted.reduce((t, id) => t + rent[id], 0), value: sum('value'), debt: sum('debt'), equity: sum('equity'), unvalued: worths.filter((r) => r.value == null).length };
   }, [list.data, worth.data, tenancies.data]);
   const writable = session.entities.filter((e) => session.canWrite(e.id));
-  const useGrouping = view === 'list' && groupMode === 'entity' && groups.length > 0 && !session.entity;
+  const useGrouping = view === 'list' && groups.length > 0 && !session.entity;
   const makeColumns = (omitEntity = false) => [
     ...(session.isOwner ? [{ key: 'tick', label: '', className: 'hidden w-10 sm:table-cell', render: (p) => <span onClick={(e) => e.stopPropagation()}><RowTick ticked={ticked} id={p.id} name={p.name} /></span> }] : []),
     { key: 'name', label: 'Property', className: `${CELL} min-w-[200px]`, render: (p) => (
@@ -135,7 +153,7 @@ function PropertiesTab() {
         key: c.key,
         label: c.label,
         className: `${CELL} ${c.key === 'entity_id' ? 'whitespace-nowrap' : ''}`,
-        render: c.def ? (p) => formatCustom(c.def, p.custom?.[c.def.key]) : cell(c.key, { rents, agents, profits, equities }),
+        render: c.def ? (p) => formatCustom(c.def, p.custom?.[c.def.key]) : cell(c.key, { ownerOf: (id) => ownerName(session, id), rents, agents, profits, equities, returns }),
       })),
     { key: 'edit', label: '', className: CELL, align: 'right', render: (p) => <PropertyEdit property={p} onSaved={list.reload} /> },
   ];
@@ -157,11 +175,8 @@ function PropertiesTab() {
       <TableHeader title="Properties" subtitle={`${list.data?.length ?? 0} ${session.entity ? `in ${session.entity.name}` : 'across all entities'}`}
         actions={<>
           <Segmented size="sm" label="Show properties as" value={view} onChange={setView} options={[{ value: 'list', label: 'List' }, { value: 'map', label: 'Map' }]} />
-          {view === 'list' && !session.entity && (
-            <Segmented size="sm" label="Group properties" value={groupMode} onChange={setGroupMode} options={[{ value: 'entity', label: 'By entity' }, { value: 'flat', label: 'All' }]} />
-          )}
         </>} />
-      <div className="px-3 sm:px-4"><ErrorNotice error={list.error} onRetry={list.reload} /><ErrorNotice error={books.error || worth.error} /></div>
+      <div className="px-3 sm:px-4"><ErrorNotice error={list.error} onRetry={list.reload} /><ErrorNotice error={books.error || worth.error || performance.error} /></div>
       {list.loading ? <Loading /> : view === 'map' && list.data?.length ? (
         <Suspense fallback={<Loading />}><PropertyMap rows={mapRows} /></Suspense>
       ) : (
@@ -171,7 +186,7 @@ function PropertiesTab() {
         </div>
         {useGrouping ? (
           <Table
-            groups={groups.map((g) => ({ id: g.id, rows: g.properties, head: <>
+            groups={groups.map((g) => ({ id: g.id, rows: ordered(g.properties), head: <>
               {g.entity && <EntityDot entity={g.entity} className="h-2.5 w-2.5 shrink-0" />}
               <span className="truncate text-xs font-semibold text-ink">{g.name}</span>
               <Tag tone="neutral" className="shrink-0 tabular-nums">{g.properties.length} propert{g.properties.length === 1 ? 'y' : 'ies'}</Tag>
@@ -182,7 +197,7 @@ function PropertiesTab() {
           />
         ) : (
           <Table
-            rows={list.data}
+            rows={ordered(list.data || [])}
             onRowClick={(p) => navigate(`/property/${p.id}`)}
             empty={emptyState}
             columns={makeColumns(false)}
@@ -228,6 +243,7 @@ export function AddPropertyModal({ entities, defaultEntity, onClose, onSaved }) 
           <Select label="Strategy" value={form.strategy || 'single_let'} onChange={(v) => set({ strategy: v })} options={STRATEGIES} />
           <Select label="Tenure" value={form.tenure} onChange={(v) => set({ tenure: v })} options={[{ value: 'freehold', label: 'Freehold' }, { value: 'leasehold', label: 'Leasehold' }, { value: 'share_of_freehold', label: 'Share of freehold' }]} />
           <TextInput label="Bought on" type="date" info="Starts the ownership history" value={form.acquired_on} onChange={(v) => set({ acquired_on: v })} />
+          <OwnerField value={form.owner_user_id} onChange={(v) => set({ owner_user_id: v })} />
         </div>
         <CustomFieldInputs defs={defs.data} value={form.custom} onChange={(custom) => set({ custom })} />
       </div>
@@ -285,7 +301,7 @@ export function EntityModal({ entity, onClose, onSaved }) {
   const colors = useLoad(() => api.get('/api/config/lists'), 'lists');
   const defs = useFieldDefs('entity');
   const [form, setForm] = useState(() => entity
-    ? { name: entity.name, kind: entity.kind, color: entity.color || '', company_number: entity.company_number || '', freeagent_account: entity.freeagent_account || '', married_couple: entity.married_couple, notes: entity.notes || '', custom: entity.custom || {} }
+    ? { name: entity.name, kind: entity.kind, color: entity.color || '', company_number: entity.company_number || '', freeagent_account: entity.freeagent_account || '', married_couple: entity.married_couple, notes: entity.notes || '', owner_user_id: entity.owner_user_id ?? null, custom: entity.custom || {} }
     : { name: '', kind: 'joint', color: '', company_number: '', freeagent_account: '', married_couple: false, notes: '', custom: {} });
   const [error, setError] = useState(null);
   const set = (patch) => setForm((f) => ({ ...f, ...patch }));
@@ -311,6 +327,7 @@ export function EntityModal({ entity, onClose, onSaved }) {
           <Select label="Type" value={form.kind} onChange={(v) => set({ kind: v })} options={ENTITY_KINDS} />
           {['ltd_company', 'llp'].includes(form.kind) && <TextInput label="Company number" value={form.company_number} onChange={(v) => set({ company_number: v })} />}
           <TextInput label="FreeAgent account" info="Which FreeAgent login holds this entity's books" value={form.freeagent_account} onChange={(v) => set({ freeagent_account: v })} />
+          <OwnerField value={form.owner_user_id} onChange={(v) => set({ owner_user_id: v })} />
         </div>
         {form.kind === 'joint' && (
           <Toggle label="Held by a married couple or civil partners" info="Split 50/50 unless a Form 17 date is recorded" checked={form.married_couple} onChange={(v) => set({ married_couple: v })} />
@@ -349,7 +366,7 @@ function PeopleTab() {
 }
 
 export function PersonModal({ person, onClose, onSaved }) {
-  const [form, setForm] = useState({ name: person?.name || '', email: person?.email || '', phone: person?.phone || '', notes: person?.notes || '', other_income: person?.other_income ?? '' });
+  const [form, setForm] = useState({ name: person?.name || '', email: person?.email || '', phone: person?.phone || '', notes: person?.notes || '', other_income: person?.other_income ?? '', owner_user_id: person ? person.owner_user_id ?? null : undefined });
   const [error, setError] = useState(null);
   const save = async () => {
     try {
@@ -370,6 +387,7 @@ export function PersonModal({ person, onClose, onSaved }) {
         <TextInput label="Phone" value={form.phone} onChange={(v) => setForm({ ...form, phone: v })} />
         <TextInput label="Other taxable income a year (£)" inputMode="decimal" info="Salary, pensions and other profits" value={String(form.other_income ?? '')} onChange={(v) => setForm({ ...form, other_income: v })} />
         <TextInput label="Notes" value={form.notes} onChange={(v) => setForm({ ...form, notes: v })} />
+        <OwnerField value={form.owner_user_id} onChange={(v) => setForm({ ...form, owner_user_id: v })} />
       </div>
     </Modal>
   );

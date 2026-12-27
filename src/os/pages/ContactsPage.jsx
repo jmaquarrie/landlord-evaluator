@@ -11,6 +11,7 @@ import { confirmDialog, promptDialog } from '../ConfirmDialog.jsx';
 import { useSession } from '../session.jsx';
 import { CustomFieldInputs, ErrorNotice, Loading, PageHeader, RequireServer, formatCustom, useContextMenu, useFieldDefs } from '../components.jsx';
 import { dayMonth, initials } from '../format.js';
+import { OwnerField, ownerName } from '../components/RecordOwner.jsx';
 
 import { companyLookup, tradeCounts } from '../../lib/contactDirectory.js';
 
@@ -26,6 +27,7 @@ const BUILT_IN_COLUMNS = [
   { key: 'email', label: 'Email' },
   { key: 'phone', label: 'Phone' },
   { key: 'tags', label: 'Tags' },
+  { key: 'owner_user_id', label: 'Record owner' },
   { key: 'updated_at', label: 'Last updated' },
   { key: 'created_at', label: 'Added' },
 ];
@@ -299,7 +301,7 @@ function Contacts({ initialTab = 'contacts' }) {
     const cols = ['name', ...view.columns];
     const picked = rows.filter((r) => selected.size === 0 || selected.has(r.id));
     const cell = (c, k) => {
-      const v = k.startsWith('custom.') ? c.custom?.[k.slice(7)] : c[k];
+      const v = k.startsWith('custom.') ? c.custom?.[k.slice(7)] : k === 'owner_user_id' ? ownerName(session, c[k]) : c[k];
       const s = Array.isArray(v) ? v.join('; ') : v ?? '';
       return `"${String(s).replace(/"/g, '""')}"`;
     };
@@ -342,6 +344,8 @@ function Contacts({ initialTab = 'contacts' }) {
             {c[key].map((t) => <span key={t} className={cx('chip', key === 'trades' ? 'bg-amber-50 text-amber-800' : 'bg-paper text-ink/80')}>{t}</span>)}
           </span>
         ) : '—';
+      case 'owner_user_id':
+        return ownerName(session, c[key]) || '—';
       case 'updated_at':
       case 'created_at':
         return dayMonth(c[key]?.slice(0, 10));
@@ -458,6 +462,7 @@ function Contacts({ initialTab = 'contacts' }) {
                   ['phone', 'Phone'],
                   ['website', 'Website'],
                   ['tags', 'Tags'],
+                  ...(session.accounts.length > 1 ? [['owner_user_id', 'Record owner']] : []),
                 ].map(([key, label]) => (
                   <th
                     key={key}
@@ -515,6 +520,7 @@ function Contacts({ initialTab = 'contacts' }) {
                         </span>
                       ) : '—'}
                     </td>
+                    {session.accounts.length > 1 && <td className="whitespace-nowrap">{ownerName(session, co.owner_user_id) || '—'}</td>}
                     {canWrite && (
                       <td className="whitespace-nowrap text-right">
                         <IconButton icon="more" label={`Actions for ${co.name}`} onClick={(e) => companyMenu(e, co)} />
@@ -1036,6 +1042,7 @@ export function ContactModal({ contact, lists, defs, companies: companiesProp, o
     company_id: contact?.company_id || '', company: contact?.company || '',
     email: contact?.email || '', phone: contact?.phone || '',
     preferred_channel: contact?.preferred_channel || '', do_not_call: !!contact?.do_not_call,
+    owner_user_id: contact ? contact.owner_user_id ?? null : undefined,
     trades: contact?.trades || [], tags: (contact?.tags || []).join(', '), core_team: !!contact?.core_team, custom: contact?.custom || {},
     follow_up_days: contact?.follow_up_days ?? '', next_follow_up_on: contact?.next_follow_up_on || '',
   }));
@@ -1148,6 +1155,7 @@ export function ContactModal({ contact, lists, defs, companies: companiesProp, o
           <TextInput label="Tags" hint="Separate with commas" value={form.tags} onChange={(v) => set({ tags: v })} />
           {isEdit && <><TextInput label="Follow up every (days)" info="Blank uses the cadence for this type (Settings > Rules)" inputMode="numeric" value={String(form.follow_up_days ?? '')} onChange={(v) => set({ follow_up_days: v.replace(/[^0-9]/g, '') })} />
           <TextInput label="Next follow-up on" type="date" info="Overrides the cadence once" value={form.next_follow_up_on} onChange={(v) => set({ next_follow_up_on: v })} /></>}
+          <OwnerField value={form.owner_user_id} onChange={(v) => set({ owner_user_id: v })} />
         </div>
         <fieldset>
           <legend className="mb-1 text-xs font-medium text-muted">Trades</legend>
@@ -1181,6 +1189,7 @@ export function CompanyModal({ company, lists, defs, onClose, onSaved }) {
     address: company?.address || '',
     tags: (company?.tags || []).join(', '),
     notes: company?.notes || '',
+    owner_user_id: company ? company.owner_user_id ?? null : undefined,
     custom: company?.custom || {},
   }));
   const [busy, setBusy] = useState(false);
@@ -1228,6 +1237,7 @@ export function CompanyModal({ company, lists, defs, onClose, onSaved }) {
           <TextInput label="Phone" value={form.phone} onChange={(v) => set({ phone: v })} />
           <TextInput label="Website" placeholder="https://example.co.uk" value={form.website} onChange={(v) => set({ website: v })} />
           <TextInput label="Tags" hint="Separate with commas" value={form.tags} onChange={(v) => set({ tags: v })} />
+          <OwnerField value={form.owner_user_id} onChange={(v) => set({ owner_user_id: v })} />
           <TextInput className="sm:col-span-2" label="Address" value={form.address} onChange={(v) => set({ address: v })} />
         </div>
         <TextArea label="Notes" rows={3} value={form.notes} onChange={(v) => set({ notes: v })} />

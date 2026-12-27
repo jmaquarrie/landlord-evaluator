@@ -15,6 +15,7 @@ import { badRequest, HttpError, notFound } from '../domain/errors.js';
 import { newId } from '../domain/ids.js';
 import { publicUrl } from '../domain/publicUrl.js';
 import { accessOf } from './records.js';
+import { mayChangeOwner } from '../../../src/lib/recordOwners.js';
 import { AREA_IDS } from '../../../src/lib/areas.js';
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -180,6 +181,7 @@ export default async function authRoutes(app, { db, env = process.env, fetchImpl
       preferences: preferences && typeof preferences === 'object' && !Array.isArray(preferences) ? preferences : {},
       actor: access.actor,
       isOwner: access.isOwner && !access.manager,
+      canChangeOwner: mayChangeOwner(access),
       areas: access.manager ? [...access.areas] : null,
       read: [...access.read],
       write: [...access.write],
@@ -301,13 +303,13 @@ export default async function authRoutes(app, { db, env = process.env, fetchImpl
 
   app.post('/api/users', async (req, reply) => {
     person(req);
-    const { email, name, password, role = 'member', person_id = null, access = [], areas = [] } = req.body || {};
+    const { email, name, password, role = 'member', person_id = null, access = [], areas = [], can_change_owner = false } = req.body || {};
     if (!EMAIL.test(cleanEmail(email)) || !name) throw badRequest('email and name are required');
     checkRole(role);
     const id = newId();
     await db.query(
-      'INSERT INTO users (id, email, name, role, person_id, password_hash, areas) VALUES ($1, $2, $3, $4, $5, $6, $7)',
-      [id, cleanEmail(email), name, role, person_id, await hashPassword(password), cleanAreas(areas)],
+      'INSERT INTO users (id, email, name, role, person_id, password_hash, areas, can_change_owner) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)',
+      [id, cleanEmail(email), name, role, person_id, await hashPassword(password), cleanAreas(areas), can_change_owner === true],
     );
     await setAccess(db, id, access);
     const user = await userWithAccess(db, id);
@@ -319,7 +321,7 @@ export default async function authRoutes(app, { db, env = process.env, fetchImpl
   app.patch('/api/users/:id', async (req) => {
     person(req);
     const before = await userWithAccess(db, req.params.id);
-    const { name, role, person_id, disabled, password, access, areas } = req.body || {};
+    const { name, role, person_id, disabled, password, access, areas, can_change_owner } = req.body || {};
     if (role !== undefined) checkRole(role);
     if (req.user?.id === req.params.id && ((role !== undefined && role !== 'owner') || disabled === true)) {
       throw badRequest("You can't demote or disable yourself");
@@ -330,6 +332,7 @@ export default async function authRoutes(app, { db, env = process.env, fetchImpl
     if (name !== undefined) set('name', name);
     if (role !== undefined) set('role', role);
     if (areas !== undefined) set('areas', cleanAreas(areas));
+    if (can_change_owner !== undefined) set('can_change_owner', can_change_owner === true);
     if (person_id !== undefined) set('person_id', person_id);
     if (disabled !== undefined) set('disabled', Boolean(disabled));
     if (password !== undefined) set('password_hash', await hashPassword(password));
