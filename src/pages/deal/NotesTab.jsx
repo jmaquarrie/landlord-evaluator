@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { gbp, uid } from '../../lib/format.js';
-import { showToast } from '../../os/toast.js';
 import { EPC_BANDS, PROPERTY_TYPES } from '../../lib/defaults.js';
 import { SIGNALS } from '../../lib/signals.js';
 import { Button, Card, NumberInput, Select, TextArea, TextInput, Tag, Chip, Picker } from '../../components/ui.jsx';
@@ -17,6 +16,7 @@ import { useStore } from '../../state/store.jsx';
 import { nextMilestone } from '../../lib/defaults.js';
 import { dayMonth } from '../../os/format.js';
 import { serverConfigured } from '../../os/api.js';
+import { showToast } from '../../os/toast.js';
 import VoiceNoteButton from '../../os/components/VoiceNoteButton.jsx';
 export default function NotesTab({ deal, a, update }) {
   const {settings}=useStore();
@@ -24,7 +24,6 @@ export default function NotesTab({ deal, a, update }) {
   const offers = deal.offers || [];
   const addOffer = () => {
     if (!(amount > 0)) return;
-    showToast(`Offer of ${gbp(amount)} logged`, { tone: 'success' });
     update({ offers: [{ id: uid(), amount, date: new Date().toISOString().slice(0, 10), status: 'pending' }, ...offers], stage: deal.stage === 'Lead' || deal.stage === 'Viewed' ? 'Offered' : deal.stage });
   };
   const setOffer = (id, patch) => {
@@ -46,7 +45,7 @@ export default function NotesTab({ deal, a, update }) {
         <Card title="Offers" subtitle={a.brr.directMortgage ? 'No max offer: this plan has no refinance.' : `Your max offer is ${a.maxOffer ? gbp(a.maxOffer) : '—'}.`}>
           <div className="flex items-end gap-2">
             <NumberInput className="flex-1" label="Offer amount" kind="money" value={amount} onChange={setAmount} />
-            <Button variant="primary" onClick={addOffer}>
+            <Button variant="primary" onClick={() => { addOffer(); if (amount > 0) showToast(`Offer of ${gbp(amount)} logged`, { tone: 'success' }); }}>
               Log offer
             </Button>
           </div>
