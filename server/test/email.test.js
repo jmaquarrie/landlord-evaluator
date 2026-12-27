@@ -484,15 +484,29 @@ describe('email accounts and AI triage',()=>{
     expect((await ingest('ai-4',{checkOnly:true})).body.matched_by).toContain('followed_contact');
     expect((await call('POST','/api/email/follow-address',{address:'nope'})).status).toBe(400);
   });
-  it('marks mail from a listed domain as urgent, whatever AI or the words say (F-416)',async()=>{
-    const settings=domains=>call('PUT','/api/config/settings/email',{value:{accounts:[{address:'me@owner.test',importAll:true}],aiTriage:true,domains,ignoreSenders:['quiet@council.example']}});
-    const read=async(id,from,extra)=>{const r=await ingest(id,{from,subject:'Hello',bodyText:'Just saying hello',...extra});return (await call('GET','/api/email/'+r.body.id)).body.email;};
-    await settings([{domain:'council.example',type:'Other'},{domain:'*'}]);
-    expect(await read('urgent-1','clerk@housing.council.example')).toMatchObject({needs_attention:true,attention_level:'urgent',attention_reason:'From council.example, on your urgent list'});
-    expect(await read('urgent-2','someone@else.example')).toMatchObject({needs_attention:false}); // "*" lets mail in, no more
-    expect(await read('urgent-3','quiet@council.example')).toMatchObject({needs_attention:false});
-    await settings([]);
-    expect(await read('urgent-4','clerk@council.example')).toMatchObject({needs_attention:false});
+  it('marks mail urgent by what it says, and lets a listed sender count too (F-416)',async()=>{
+    const settings=(domains,aiTriage)=>call('PUT','/api/config/settings/email',{value:{accounts:[{address:'me@owner.test',importAll:true}],aiTriage,domains,ignoreSenders:['quiet@council.example']}});
+    const read=async(id,from,bodyText='Just saying hello',subject='Hello')=>{const r=await ingest(id,{from,subject,bodyText});return (await call('GET','/api/email/'+r.body.id)).body.email;};
+    const listed='clerk@housing.council.example',other='someone@else.example';
+    const urgent={needs_attention:true,attention_level:'urgent'},normal={needs_attention:true,attention_level:'normal'},quiet={needs_attention:false};
+    await settings([{domain:'council.example',type:'Other'},{domain:'*'}],false);
+    expect(await read('urgent-1',listed)).toMatchObject({...normal,attention_reason:'From council.example, a sender on your list'});
+    expect(await read('urgent-2',other)).toMatchObject(quiet); // "*" lets mail in, no more
+    expect(await read('urgent-3','quiet@council.example')).toMatchObject(quiet);
+    expect(await read('urgent-4',other,'Water is leaking through the kitchen ceiling')).toMatchObject({...urgent,attention_reason:'It says leaking'});
+    expect(await read('urgent-5',listed,'Here is the remortgage quote you asked for')).toMatchObject({...normal,attention_reason:'It mentions quote'});
+    // Softer words are enough from someone on the list, and not from anyone else.
+    expect(await read('urgent-6',listed,'Please reply by Friday')).toMatchObject({...urgent,attention_reason:'From council.example, and it says by friday'});
+    expect(await read('urgent-7',other,'Please reply by Friday')).toMatchObject(quiet);
+    // The small print under ordinary mail, and an address, are not emergencies.
+    expect(await read('urgent-8',other,'The flat at 4 Victoria Court looks good.\n\nLegal notice: if you are not the intended recipient, tell us immediately.')).toMatchObject(quiet);
+    // AI judges the words, is told who is on the list, and never drops them from what needs you.
+    await settings([{domain:'council.example',type:'Other'}],true);
+    expect(await read('urgent-9',listed)).toMatchObject(normal);
+    expect(JSON.parse(asked.at(-1).messages[1].content).sender_on_owners_list).toBe(true);
+    expect(await read('urgent-10',listed,'Slates are off','Roof damage')).toMatchObject({...urgent,attention_reason:'Roof leak at a let property'});
+    await settings([],true);
+    expect(await read('urgent-11','clerk@council.example')).toMatchObject(quiet);
   });
 });
 

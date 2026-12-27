@@ -1,7 +1,7 @@
 // Finance > Borrowing > Lender pack: what a lender or broker asks for, what is found,
 // what is missing, and one download. Server: server/src/domain/lenderPack.js. Nothing is sent from here.
 import { useRef, useState } from 'react';
-import { Button, Card, Chip, DataTable, Input, Notice, Picker, Select, Stat, Tag, TextButton } from '../../components/ui.jsx';
+import { Button, Card, Chip, DataTable, Input, Notice, Picker, Select, Tag, TextButton, Answer, LinePicture } from '../../components/ui.jsx';
 import { hashQuery, navigate } from '../../router.js';
 import { api, openAttachment, saveFile, useLoad } from '../api.js';
 import { ErrorNotice, Loading, PageHeader, RequireServer, TableHeader } from '../components.jsx';
@@ -63,6 +63,7 @@ function Checklist({ entity, property, picker }) {
   const sending = (f) => !f.googleOnly && !left.has(f.id);
   const files = [...new Set(pack.documents.flatMap((d) => d.files.filter(sending).map((f) => f.id)))];
   const ready = pack.documents.filter((d) => coverage(d, d.files.filter(sending)).have >= d.need && !d.problem).length;
+  const asked = pack.documents.length;
   const must = pack.gaps.filter((g) => g.must).length;
   const download = () => run('download', async () => {
     setSaved(false);
@@ -89,25 +90,23 @@ function Checklist({ entity, property, picker }) {
   return (
     <div className="space-y-3 sm:space-y-4">
       <PageHeader title="Lender pack" info="Fixed rules find these files and gaps, not AI. Change what is asked for in Settings › Rules and thresholds."
-        actions={<>
-          <Button href={`#/lender-pack/print?entity=${encodeURIComponent(entity)}`}>View figures</Button>
-          <Button variant="primary" disabled={busy === 'download'} onClick={download}>{busy === 'download' ? 'Preparing…' : 'Download pack'}</Button>
-        </>} />
+        actions={<Button href={`#/lender-pack/print?entity=${encodeURIComponent(entity)}`}>View figures</Button>}
+        main={{ label: busy === 'download' ? 'Preparing…' : 'Download pack', disabled: busy === 'download', onClick: download }} />
       <Card>
         <div className="flex flex-wrap items-end gap-3">
           {picker}
           <Select label="Documents for" className="min-w-0 flex-1 sm:max-w-xs" value={property} onChange={(v) => navigate(address(entity, v))}
             options={[{ value: '', label: 'All properties' }, ...pack.properties.map((p) => ({ value: p.id, label: p.name }))]} />
         </div>
-        <p className="mt-3 text-xs text-muted">The schedule always lists every property {pack.entity.name} owns. Nothing is sent from here: you download the pack and send it.</p>
+        <p className="mt-3 text-xs text-muted">The schedule always lists every property {pack.entity.name} owns.</p>
       </Card>
       <ErrorNotice error={error || r.error} />
       {saved && <Notice tone="success">Downloaded. Delete “FOR YOU ONLY - still to sort” before you send it on.</Notice>}
       {pack.property?.fix && <Refinance p={pack.property} on={pack.at} />}
-      <div className="grid grid-cols-2 gap-3 sm:gap-4">
-        <Stat label="Documents ready" value={`${ready} of ${pack.documents.length}`} tone={ready === pack.documents.length ? 'success' : 'warning'} />
-        <Stat label="Figures to put right" value={must} tone={must ? 'danger' : 'success'} hint={pack.gaps.length > must ? `and ${pack.gaps.length - must} to check` : undefined} />
-      </div>
+      <Answer label="Documents ready" figure={`${ready} of ${asked}`} tone={must ? 'danger' : ready < asked ? 'warning' : 'success'}
+        title={must ? `${must} figure${must === 1 ? '' : 's'} to put right before you send it` : ready < asked ? `${asked - ready} still to find` : 'Ready to download and send'}
+        body="Nothing is sent from here: you download the pack and send it."
+        picture={asked > 0 && <LinePicture max={asked} fill={ready} says={`${ready} of ${asked} documents are ready.`} />} />
       {pack.gaps.length > 0 && (
         <Card title="Check the figures" subtitle="A lender is likely to ask about these">
           <ul className="divide-y divide-line/80">
@@ -229,7 +228,7 @@ export function LenderPackRules({ value, rules, canEdit, onSave }) {
     <Card title="Lender pack documents" info="What Finance › Borrowing › Lender pack looks for"
       actions={canEdit && dirty && <Button variant="primary" onClick={() => onSave({ ...draft, documents: rows.filter((r) => r.label.trim()).map((r) => ({ ...r, words: (r.words || []).map((w) => w.trim()).filter(Boolean) })) })}>Save documents</Button>}>
       <DataTable flush>
-        <thead><tr><th>Document</th><th>For</th><th>Covers</th><th>How many</th><th>Flag after (months, 0: never)</th><th>Words in the file name</th><th /></tr></thead>
+        <thead><tr><th>Document</th><th>For</th><th>Covers</th><th>How many</th><th>Flag after (months, 0: never)</th><th>Words in the file name</th><th><span className="sr-only">Actions</span></th></tr></thead>
         <tbody>
           {rows.map((r, i) => (
             <tr key={r.key}>

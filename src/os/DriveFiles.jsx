@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Button, Modal, Notice, Spinner, TextInput, cx, TextButton, Segmented, Heading, Caret, Input, Glyph } from '../components/ui.jsx';
+import { Button, Modal, Notice, Spinner, TextInput, cx, TextButton, Segmented, Heading, Caret, Input, Glyph, RefreshButton } from '../components/ui.jsx';
 import { apiBase, getServerConfig } from '../state/sync.js';
 import { googlePickerBlocked } from '../lib/drivePicker.js';
 import { api, openAttachment, useLoad } from './api.js';
@@ -50,6 +50,7 @@ function loadPicker() {
 }
 
 import { presentPicker } from './presentPicker.js';
+import FormModal from './components/FormModal.jsx';
 /** Google's own file picker. Files and folders can both be chosen. */
 async function pickFromDrive() {
   const cfg = await api.get('/api/storage/gdrive/picker');
@@ -203,17 +204,13 @@ function FolderRow({ att, isOwner, menu }) {
           ) : !contents?.length ? (
             <div className="flex items-center justify-between text-xs text-muted">
               <span>No files found in this folder.</span>
-              <TextButton onClick={loadFolder}>
-                Refresh
-              </TextButton>
+              <RefreshButton onClick={loadFolder} />
             </div>
           ) : (
             <div>
               <div className="mb-1 flex items-center justify-between text-2xs text-muted">
                 <span>{contents.length} item{contents.length === 1 ? '' : 's'}</span>
-                <TextButton onClick={loadFolder}>
-                  Refresh
-                </TextButton>
+                <RefreshButton onClick={loadFolder} />
               </div>
               <ul className="max-h-48 divide-y divide-line/70 overflow-y-auto">
                 {contents.map((item) => {
@@ -270,7 +267,7 @@ export function RecordFiles({
 }) {
   const session = useSession();
   const files = useLoad(() => api.get(`/api/attachments/${recordType}/${recordId}`), `${recordType}/${recordId}`);
-  const drive = useLoad(() => (session.isOwner && canWrite ? api.get('/api/storage/status').catch(() => null) : Promise.resolve(null)), 'storage-status');
+  const drive = useLoad(() => (session.isAdmin && canWrite ? api.get('/api/storage/status').catch(() => null) : Promise.resolve(null)), 'storage-status');
   const readable = session.isOwner && files.data?.some((a) => READ.includes(a.text_status));
   const ai = useLoad(() => (readable ? api.get('/api/documents/config').catch(() => null) : Promise.resolve(null)), `files-ai${readable}`);
   const uploadRef = useRef(null);
@@ -330,8 +327,8 @@ export function RecordFiles({
   const remove = async (att) => {
     const elsewhere = ['gdrive-link', 'gdrive-folder'].includes(att.storage);
     if (!(await confirmDialog({
-      title: elsewhere || att.storage === 'link' ? 'Remove from this record' : 'Delete file',
-      message: elsewhere ? `Remove "${att.filename}" from this record? It stays in your Google Drive.` : att.storage === 'link' ? `Remove the link "${att.filename}"?` : `Delete "${att.filename}"?`,
+      title: `${elsewhere || att.storage === 'link' ? 'Remove' : 'Delete'} “${att.filename}”?`,
+      message: elsewhere ? 'It stays in your Google Drive.' : att.storage === 'link' ? 'Only the link goes. What it opens stays where it is.' : 'You can’t undo this.',
       confirmLabel: elsewhere || att.storage === 'link' ? 'Remove' : 'Delete', cancelLabel: 'Cancel', danger: true,
     }))) return;
     run('remove', () => api.del(`/api/attachments/file/${att.id}`));
@@ -370,7 +367,7 @@ export function RecordFiles({
       {canWrite && (
         <div className={"mt-2 grid grid-cols-[repeat(auto-fit,minmax(7.5rem,1fr))] gap-1.5"}>
           {add('upload', 'clip', 'Upload', () => uploadRef.current?.click())}
-          {session.isOwner && add('drive', 'external', 'Google Drive', fromDrive)}
+          {session.isAdmin && add('drive', 'external', 'Google Drive', fromDrive)}
           {add('link', 'link', 'Add link', () => setDialog('link'))}
           {add('photo', 'camera', 'Take photo', () => photoRef.current?.click())}
           <input ref={uploadRef} type="file" multiple className="hidden" onChange={(e) => { upload([...e.target.files]); e.target.value = ''; }} />
@@ -397,7 +394,7 @@ export function RecordFiles({
           : rows.length ? (
             <ul className="divide-y divide-line">
               {rows.map((a) => (isDriveFolder(a)
-                ? <FolderRow key={a.id} att={a} isOwner={session.isOwner} menu={menu(a)} />
+                ? <FolderRow key={a.id} att={a} isOwner={session.isAdmin} menu={menu(a)} />
                 : (
                   <li key={a.id} className="py-1.5">
                     <div className="flex items-center gap-2">
@@ -452,13 +449,10 @@ function LinkModal({ onClose, onSave }) {
   const [name, setName] = useState('');
   const { busy, error, save } = useSave(async () => { await onSave({ url: url.trim(), name: name.trim() }); onClose(); });
   return (
-    <Modal open title="Add link" onClose={onClose} footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={busy || !url.trim()} onClick={save}>{busy ? 'Adding…' : 'Add'}</Button></>}>
-      <div className="space-y-3">
-        <TextInput label="Web address" type="url" inputMode="url" placeholder="https://" value={url} onChange={setUrl} autoFocus />
-        <TextInput label="Name (optional)" value={name} onChange={setName} />
-        {error && <Notice tone="danger">{error.message}</Notice>}
-      </div>
-    </Modal>
+    <FormModal title="Add link" onClose={onClose} save={save} busy={busy} error={error} needs={!url.trim() && 'a web address'}>
+      <TextInput label="Web address" type="url" inputMode="url" placeholder="https://" value={url} onChange={setUrl} autoFocus />
+      <TextInput label="Name" placeholder="Taken from the address if blank" value={name} onChange={setName} />
+    </FormModal>
   );
 }
 
@@ -467,13 +461,10 @@ function RenameModal({ file, onClose, onSaved }) {
   const [tags, setTags] = useState((file.tags || []).join(', '));
   const { busy, error, save } = useSave(async () => { await api.patch(`/api/attachments/file/${file.id}`, { filename: name, tags: tags.split(',') }); onSaved(); });
   return (
-    <Modal open title="Rename" onClose={onClose} footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={busy || !name.trim()} onClick={save}>{busy ? 'Saving…' : 'Save'}</Button></>}>
-      <div className="space-y-3">
-        <TextInput label="Name" value={name} onChange={setName} autoFocus />
-        <TextInput label="Tags (optional, with commas between)" placeholder="certificate, gas" value={tags} onChange={setTags} />
-        {error && <Notice tone="danger">{error.message}</Notice>}
-      </div>
-    </Modal>
+    <FormModal title="Rename" onClose={onClose} save={save} busy={busy} error={error} needs={!name.trim() && 'a name'}>
+      <TextInput label="Name" value={name} onChange={setName} autoFocus />
+      <TextInput label="Tags" placeholder="Separate with commas" value={tags} onChange={setTags} />
+    </FormModal>
   );
 }
 

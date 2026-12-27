@@ -6,11 +6,11 @@ import '../components/dealMap.css';
 import { Button, Card, Chip, EmptyState, Modal, Notice, Segmented, Select, Tag, cx, IconButton, TextButton, Heading } from '../components/ui.jsx';
 import { Info } from '../components/Info.jsx';
 import { gbp } from '../lib/format.js';
-import { filterName, marketAge, pointValid, postcodeOf, summariseRules } from '../lib/research.js';
+import { filterName, listingAge, listingAgeLabel, pointValid, postcodeOf, summariseRules } from '../lib/research.js';
 import { api, useLoad } from '../os/api.js';
 import { ErrorNotice, Loading, PageHeader, RequireServer } from '../os/components.jsx';
 import { useResearch, whenResearch } from '../os/research.js';
-import { useSession } from '../os/session.jsx';
+import { OwnerOnly, useSession } from '../os/session.jsx';
 import { hashQuery, navigate } from '../router.js';
 import { isAuction } from '../lib/signals.js';
 import { useStore } from '../state/store.jsx';
@@ -181,6 +181,9 @@ function InboxPin({ count, status }) {
   );
 }
 
+/** How old the listing is, wherever one shows (F-581). */
+const ageOf = (item) => listingAgeLabel(listingAge(item.listing || {}, { first: item.first_seen_at, last: item.last_seen_at }, new Date().toISOString().slice(0, 10)));
+
 /** Sold by auction: different fees, deposits and deadlines, so it is marked wherever a listing shows (F-468). */
 function AuctionTag({ listing }) {
   return isAuction(listing) ? <Tag tone="warning" title="The listing says this is sold by auction">Auction</Tag> : null;
@@ -200,7 +203,7 @@ function InboxMapPopup({ rows, search, buyBox, onConvert, onDismiss, busyId }) {
         return (
           <div key={item.id} className="space-y-1.5 py-2 first:pt-0 last:pb-0">
             <div className="flex items-center justify-between gap-2 text-2xs text-muted">
-              <span className="truncate">{l.website || 'Listing'}{m ? ` · ${miles(m.distance)}` : ''}</span>
+              <span className="truncate">{l.website || 'Listing'}{m ? ` · ${miles(m.distance)}` : ''} · {ageOf(item)}</span>
               <span className="flex shrink-0 gap-1">
                 <AuctionTag listing={l} />
                 <Tag tone={item.status === 'shortlisted' ? 'success' : 'neutral'}>{item.status}</Tag>
@@ -237,7 +240,7 @@ function InboxMapPopup({ rows, search, buyBox, onConvert, onDismiss, busyId }) {
                   </Button>
                   <Button
                     size="sm"
-                    variant="ghost"
+                   
                     disabled={busyId === item.id}
                     onClick={() => onDismiss(item)}
                   >
@@ -639,11 +642,12 @@ function Candidate({ item, search, reload, onBlacklisted }) {
       setBusy(false);
     }
   };
-  const age = marketAge(l.listedOn, new Date().toISOString().slice(0, 10)) ?? l.daysOnMarket;
   const converted = created || item.deal_id;
   const reduction = item.price_history.at(-1);
   const prefix = postcodePrefix(l.postcode);
   const matchScore = buyBoxScoreOf(item, buyBox);
+  const overBox = l.askingPrice - buyBox.maxPrice;
+  const priceNote = matchScore?.reason || (l.askingPrice > 0 && buyBox.maxPrice > 0 ? (overBox > 0 ? `${gbp(overBox)} above buy box` : 'Within buy box price') : null);
   return (
     <Card className="min-w-0 break-words">
       {photos.length > 0 && (
@@ -659,10 +663,11 @@ function Candidate({ item, search, reload, onBlacklisted }) {
           ))}
         </div>
       )}
-      <div className="flex flex-wrap items-start justify-between gap-2">
+      {/* On a phone the price sits under the score, so the address gets the rest of the width (F-555). */}
+      <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
           <div className="text-xs text-muted">
-            {l.website} · Found {whenResearch(item.first_seen_at)}
+            {l.website} · <span className="font-medium text-ink">{ageOf(item)}</span> · Found {whenResearch(item.first_seen_at)}
           </div>
           <Heading size="title" className="mt-1">{l.address}</Heading>
           <p className="text-sm text-muted">
@@ -677,7 +682,7 @@ function Candidate({ item, search, reload, onBlacklisted }) {
               .join(' · ')}
           </p>
         </div>
-        <div className="flex items-start gap-2.5 sm:text-right">
+        <div className="flex max-w-[45%] shrink-0 flex-col items-end gap-1 text-right sm:max-w-[50%] sm:flex-row sm:items-start sm:gap-2.5">
           {matchScore && (
             <BuyBoxScoreRing score={matchScore.score} source={matchScore.source} reason={matchScore.reason} />
           )}
@@ -686,27 +691,15 @@ function Candidate({ item, search, reload, onBlacklisted }) {
               {l.askingPrice ? gbp(l.askingPrice) : 'Price unknown'}
             </strong>
             {reduction && <div className="text-xs text-muted">Previously {gbp(reduction.was)}</div>}
-            {matchScore?.reason && (
-              <div className="text-xs text-muted">{matchScore.reason}</div>
-            )}
-            {!matchScore?.reason && l.askingPrice > 0 && buyBox.maxPrice > 0 && (
-              <div className="text-xs text-muted">
-                {l.askingPrice > buyBox.maxPrice
-                  ? gbp(l.askingPrice - buyBox.maxPrice) + ' above buy box'
-                  : 'Within buy box price'}
-              </div>
-            )}
+            {priceNote && <div className="hidden text-xs text-muted sm:block">{priceNote}</div>}
           </div>
         </div>
       </div>
+      {priceNote && <p className="mt-1.5 text-xs text-muted sm:hidden">{priceNote}</p>}
       <div className="mt-3 flex flex-wrap items-center gap-1.5">
         <AuctionTag listing={l} />
         <Tag tone="accent">
           {miles(m.distance)} · {m.postcode}
-        </Tag>
-        <Tag>
-          {age == null ? 'Time on market unknown' : age === 0 ? 'Listed today' : age + ' days on market'}
-          {!l.listedOn && age != null ? ' at last check' : ''}
         </Tag>
         {matches.length > 1 && <Tag>{matches.length} searches</Tag>}
         {m.ignored.map((k) => (
@@ -768,11 +761,11 @@ function Candidate({ item, search, reload, onBlacklisted }) {
             <Button disabled={busy} onClick={() => move(item.status === 'new' ? 'shortlisted' : 'new')}>
               {item.status === 'new' ? 'Shortlist' : 'Move to new'}
             </Button>
-            <Button variant="ghost" disabled={busy} onClick={() => move('dismissed')}>
+            <Button disabled={busy} onClick={() => move('dismissed')}>
               Dismiss
             </Button>
             {prefix.length >= 2 && (
-              <Button variant="ghost" disabled={busy} onClick={blacklist} title={`Blacklist postcode prefix ${prefix}`}>
+              <Button disabled={busy} onClick={blacklist} title={`Blacklist postcode prefix ${prefix}`}>
                 Blacklist postcode ({prefix})
               </Button>
             )}
@@ -916,7 +909,7 @@ function Inbox({ item }) {
               Shared link: <strong>{clipTitle || clipUrl}</strong>
             </span>
             <div className="ml-auto flex shrink-0 flex-nowrap items-center gap-1.5">
-              <Button size="sm" variant="ghost" onClick={() => setSharedDismissed(true)}>Close</Button>
+              <Button size="sm" onClick={() => setSharedDismissed(true)}>Close</Button>
               <Button size="sm" onClick={() => { window.open(clipUrl, '_blank', 'noreferrer'); }}>Open</Button>
               <Button size="sm" variant="primary" onClick={() => { navigate(`/deals?newUrl=${encodeURIComponent(clipUrl)}`); setSharedDismissed(true); }}>
                 Add to deals
@@ -942,16 +935,10 @@ function Inbox({ item }) {
                 ]}
               />
             )}
-            {!item && status === 'new' && (counts.new || 0) > 0 && (
-              <Button size="sm" variant="danger" disabled={busyAction || items.loading} onClick={dismissAll}>
-                Dismiss all
-              </Button>
-            )}
-            <Button size="sm" disabled={items.loading} onClick={reload}>
-              Refresh
-            </Button>
           </>
         }
+        refresh={{ busy: items.loading, onClick: reload }}
+        menu={[!item && status === 'new' && (counts.new || 0) > 0 && { label: 'Dismiss all', danger: true, disabled: busyAction || items.loading, onClick: dismissAll }]}
       />
       <Card>
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -1062,9 +1049,11 @@ function Inbox({ item }) {
                   : 'Change the search or review the latest site reports in Deal research.'
               }
               action={
-                <Button onClick={() => navigate('/settings/research')}>
-                  {!jobs.length ? 'Set up deal research' : 'View searches'}
-                </Button>
+                <OwnerOnly>
+                  <Button onClick={() => navigate('/settings/research')}>
+                    {!jobs.length ? 'Set up deal research' : 'View searches'}
+                  </Button>
+                </OwnerOnly>
               }
             />
           </Card>

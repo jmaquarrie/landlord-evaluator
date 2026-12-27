@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { Button, Modal, Notice, TextArea, TextInput } from '../../components/ui.jsx';
 import { api } from '../api.js';
 import { dayMonth } from '../format.js';
+import { useSession } from '../session.jsx';
+import FormModal, { Fields } from './FormModal.jsx';
 
 const KIND_LABELS = {
   contractor_job: 'Contractor upload link',
@@ -20,6 +22,7 @@ export default function PortalLinkButton({
   label = null,
   size = 'sm',
 }) {
+  const { role } = useSession();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -64,53 +67,31 @@ export default function PortalLinkButton({
     }
   };
 
+  if (role === 'manager') return null; // anyone with the link gets in, so only an owner makes one
   return (
     <>
       <Button size={size} onClick={() => { setOpen(true); setCreated(null); setError(''); }}>
         {label || KIND_LABELS[kind] || 'Share upload link'}
       </Button>
-      <Modal
-        open={open}
-        title={KIND_LABELS[kind] || 'Create upload link'}
-        onClose={() => setOpen(false)}
-        footer={created ? (
-          <>
-            <Button onClick={() => setOpen(false)}>Close</Button>
-            <Button variant="primary" onClick={copy}>{copied ? 'Copied' : 'Copy link'}</Button>
-          </>
-        ) : (
-          <>
-            <Button onClick={() => setOpen(false)}>Cancel</Button>
-            <Button variant="primary" disabled={busy} onClick={create}>
-              {busy ? 'Creating…' : 'Create link'}
-            </Button>
-          </>
-        )}
-      >
-        <div className="space-y-3">
-          <p className="text-xs text-muted">
-            Creates a private expiring link so someone can upload directly to NectarOS without logging in.
-          </p>
-          {error && <Notice tone="danger">{error}</Notice>}
-          {created ? (
-            <div className="space-y-2">
-              <Notice tone="success">Link created. Share this URL securely — it is only shown once.</Notice>
-              <div className="panel-inset p-2.5 font-mono text-xs break-all text-ink">
-                {created.url}
-              </div>
-              <p className="text-2xs text-muted">
-                Expires {dayMonth(created.expires_at)}. You can revoke it any time in Settings › Autopilot &amp; rules.
-              </p>
-            </div>
-          ) : (
-            <>
-              <TextInput label="Recipient (optional)" value={recipient} onChange={setRecipient} placeholder="Name or company" />
-              <TextInput label="Expires in (days)" type="number" min="1" max="365" value={days} onChange={setDays} />
-              <TextArea label="Instructions (optional)" rows={2} value={instructions} onChange={setInstructions} placeholder="Any details shown on the upload page…" />
-            </>
-          )}
-        </div>
-      </Modal>
+      {open && created && (
+        <Modal open title="Link ready" onClose={() => setOpen(false)}
+          footer={<><Button onClick={() => setOpen(false)}>Close</Button><Button variant="primary" onClick={copy}>{copied ? 'Copied' : 'Copy link'}</Button></>}>
+          <div className="space-y-3">
+            <Notice tone="success">Copy it now: it is only shown once.</Notice>
+            <div className="panel-inset break-all p-2.5 font-mono text-xs text-ink">{created.url}</div>
+            <p className="text-xs text-muted">Works until {dayMonth(created.expires_at)}. Turn it off sooner in Settings › Autopilot &amp; rules.</p>
+          </div>
+        </Modal>
+      )}
+      {open && !created && (
+        <FormModal title={KIND_LABELS[kind] || 'Upload link'} onClose={() => setOpen(false)} save={create} saveLabel="Create link" busyLabel="Creating…" busy={busy} error={error && new Error(error)}>
+          <Fields>
+            <TextInput label="Who it is for" info="They can send you files without an account" value={recipient} onChange={setRecipient} placeholder="Name or company" />
+            <TextInput label="Works for (days)" type="number" min="1" max="365" value={days} onChange={setDays} />
+          </Fields>
+          <TextArea label="Note to them" rows={2} value={instructions} onChange={setInstructions} placeholder="Shown on the upload page" />
+        </FormModal>
+      )}
     </>
   );
 }

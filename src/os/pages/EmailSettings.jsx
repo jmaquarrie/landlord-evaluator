@@ -6,7 +6,7 @@ import { useEffect, useMemo, useState } from 'react';
 import inboxWorkflow from '../../../connectors/hermes-workshop/n8n-email-ingest.json?url';
 import sendWorkflow from '../../../connectors/hermes-workshop/n8n-email-send.json?url';
 import gmailWorkflow from '../../../connectors/hermes-workshop/n8n-gmail-send.json?url';
-import { Button, Card, FoldingCards, Notice, Info, Segmented, Select, TextArea, TextInput, Toggle, IconButton, TextButton, Heading } from '../../components/ui.jsx';
+import { Button, Card, FoldingCards, Notice, Segmented, Select, TextArea, TextInput, Toggle, IconButton, TextButton, Heading, RefreshButton } from '../../components/ui.jsx';
 import { SIGNATURE_LIMIT, cleanSignature, signatureHasLocalImages } from '../../lib/emailSignature.js';
 import { api, useLoad } from '../api.js';
 import { useSession } from '../session.jsx';
@@ -155,7 +155,7 @@ function AccountsCard({ form, set, saveAccounts, canEdit, lastEmail, properties 
                   ...(a.propertyId && !(properties.data || []).some((p) => p.id === a.propertyId) ? [{ value: a.propertyId, label: properties.data ? 'Deleted property' : 'Loading…' }] : [])]} />
               <Toggle label="Import every email" checked={!!a.importAll} onChange={(importAll) => canEdit && setRow(i, { importAll })} />
               <Toggle label="Track sent mail" checked={!!a.sent} onChange={(sent) => canEdit && setRow(i, { sent })} />
-              {canEdit && <Button size="sm" variant="ghost" onClick={() => saveAccounts(form.accounts.filter((_, j) => j !== i))}>Remove</Button>}
+              {canEdit && <Button size="sm" onClick={() => saveAccounts(form.accounts.filter((_, j) => j !== i))}>Remove</Button>}
               <div className="basis-full 2xl:col-span-full">
                 <TextButton aria-expanded={signing === a.address} onClick={() => setSigning(signing === a.address ? null : a.address)}>
                   {signing === a.address ? 'Close signature' : a.signatureHtml ? 'Edit signature' : 'Add signature'}
@@ -222,26 +222,26 @@ function ConnectGuide() {
         <li>On both HTTP nodes set the header <code>Authorization: Bearer &lt;API_TOKEN&gt;</code> and your NectarOS address.</li>
         <li>For Track sent mail, copy the workflow again for the Sent folder and set <code>sentCopy</code> to true.</li>
       </ol>
-      <p className="mt-2 text-xs text-muted">n8n sends every message to NectarOS. The rules below (and AI, if on) decide what is kept. Misses are dropped. Details: docs/AUTOMATIONS.md, section 17.</p>
+      <p className="mt-2 text-xs text-muted">n8n sends every message to NectarOS. The rules below (and AI, if on) decide what is kept. The rest are dropped.</p>
     </div>
   );
 }
 
-/** Domains whose mail always needs attention (F-416). n8n brings the mail in; this says what to look at first. */
+/** Senders whose mail always needs attention (F-416). What an email says decides if it is urgent, and being listed here counts towards it. */
 function UrgentCard({ form, set, canEdit, types }) {
   const setRow = (i, patch) => set({ domains: form.domains.map((r, j) => (j === i ? { ...r, ...patch } : r)) });
   return (
-    <Card title="What counts as urgent mail" info="New mail from these domains is marked as needing attention as it arrives. Emergencies, legal notices and deadlines are spotted too, whoever sends them">
+    <Card title="What counts as urgent mail" info="What an email says decides, such as a leak, a legal notice or a deadline, whoever sent it. Mail from the senders you list always needs attention, and it takes less for it to be urgent">
       <div className="space-y-5">
         <section>
-          <Heading info="Covers their subdomains too. The type labels the email, and the sender if you add them to Contacts." className="mb-1.5">Domains</Heading>
+          <Heading info="Covers their subdomains too. The type labels the email, and the sender if you add them to Contacts." className="mb-1.5">Senders who matter</Heading>
           <ul className="space-y-2">
             {form.domains.map((r, i) => (
               <li key={i} className="rounded-lg border border-line p-2.5">
                 <div className="flex flex-wrap items-end gap-2">
                   <TextInput className="min-w-[180px] flex-1" placeholder="lettingagent.co.uk" disabled={!canEdit} value={r.domain || ''} onChange={(domain) => setRow(i, { domain })} />
                   <Select disabled={!canEdit} value={r.type || types[0]} onChange={(type) => setRow(i, { type })} options={types.map((t) => ({ value: t, label: t }))} />
-                  {canEdit && <Button size="sm" variant="ghost" onClick={() => set({ domains: form.domains.filter((_, j) => j !== i) })}>Remove</Button>}
+                  {canEdit && <Button size="sm" onClick={() => set({ domains: form.domains.filter((_, j) => j !== i) })}>Remove</Button>}
                 </div>
                 <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1.5">
                   <Toggle label="Draft replies" checked={r.autoDraft !== false} onChange={(v) => canEdit && setRow(i, { autoDraft: v })} />
@@ -255,7 +255,7 @@ function UrgentCard({ form, set, canEdit, types }) {
         </section>
 
         <section className="rounded-lg border border-line p-3">
-          <Toggle label="Let AI spot urgent mail from everyone else" info={<>AI reads each email and flags what needs you. For accounts that don&apos;t import every email it also decides what is about your property business. It uses the agent for Email scraping &amp; triage in <a className="underline" href="#/settings/ai">AI and Hermes</a>. With no agent set, key words such as leak or court are used instead.</>}
+          <Toggle label="Let AI judge what is urgent" info={<>AI reads each email and flags what needs you. For accounts that don&apos;t import every email it also decides what is about your property business. It uses the agent for Email scraping &amp; triage in <a className="underline" href="#/settings/ai">AI and Hermes</a>. With no agent set, key words such as leak or eviction are used instead.</>}
             checked={form.aiTriage === true} onChange={(aiTriage) => canEdit && set({ aiTriage })} />
           {form.aiTriage && (
             <TextArea className="mt-3" rows={3} label="Tell the AI what matters to you (optional)" disabled={!canEdit}
@@ -339,7 +339,7 @@ function SkippedCard({ onFollow }) {
   const rows = skipped.data || [];
   return (
     <Card title="Recently skipped by AI" info="Sender and subject only. Follow a sender to always import them"
-      actions={<Button size="sm" onClick={skipped.reload} disabled={skipped.loading}>Refresh</Button>}>
+      actions={<RefreshButton busy={skipped.loading} onClick={skipped.reload} />}>
       <ErrorNotice error={skipped.error} />
       {skipped.loading ? <Loading /> : rows.length === 0 ? <p className="text-sm text-muted">Nothing skipped in the last 30 days.</p> : (
         <ul className="divide-y divide-line">
@@ -441,7 +441,7 @@ function SendingCard({ form, set, saved }) {
                 <p className={m.late ? 'text-xs text-rose-700' : 'text-xs text-muted'}>{m.why || 'On its way'}</p>
               </div>
               {m.late && <Button size="sm" disabled={busy === m.id} onClick={() => act(m.id, () => api.post(`/api/email/outbox/${m.id}/send-again`))}>Send again</Button>}
-              <Button size="sm" variant="ghost" disabled={busy === m.id} onClick={() => act(m.id, () => api.post(`/api/approvals/${m.id}/complete`, { ok: false, result: { error: 'Cancelled before it was sent' } }))}>Don&apos;t send</Button>
+              <Button size="sm" disabled={busy === m.id} onClick={() => act(m.id, () => api.post(`/api/approvals/${m.id}/complete`, { ok: false, result: { error: 'Cancelled before it was sent' } }))}>Don&apos;t send</Button>
             </li>
           ))}
         </ul>
@@ -468,7 +468,7 @@ function HermesJobCard({ form, set, canEdit }) {
             <Select label="How often" value={schedule} onChange={(v) => { setSchedule(v); setCopied(false); }}
               options={[{ value: 'daily at 7am', label: 'Daily at 7am' }, { value: 'every 2h', label: 'Every 2 hours' }, { value: 'weekdays at 8am', label: 'Weekdays at 8am' }]} />
           </div>
-          <pre className="max-h-40 overflow-auto whitespace-pre-wrap rounded-lg bg-paper p-3 text-xs">{command}</pre>
+          <pre tabIndex={0} className="max-h-40 overflow-auto whitespace-pre-wrap rounded-lg bg-paper p-3 text-xs">{command}</pre>
           <div className="mt-2 flex flex-wrap items-center gap-2">
             <Button size="sm" onClick={async () => { await navigator.clipboard?.writeText(command); setCopied(true); }}>{copied ? 'Copied' : 'Copy'}</Button>
             <span className="text-xs text-muted">Run on the Hermes machine. Needs the NectarOS tools in Hermes. The agent is the one for Email scraping &amp; triage.</span>

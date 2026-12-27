@@ -1,3 +1,4 @@
+import { canDragCards } from '../../lib/holdToDrag.js';
 import { BlockedBy } from './TaskChain.jsx';
 import EventLink from '../components/EventLink.jsx';
 // Reusable Kanban task board for single-project (ProjectPage) or multi-project (TasksPage) views.
@@ -70,7 +71,7 @@ export default function TaskBoard({
               return (
                 <article
                   key={t.id}
-                  draggable={writable}
+                  draggable={writable && canDragCards()}
                   onDragStart={(e) => {
                     e.dataTransfer.setData('text/plain', t.id);
                     setDragId(t.id);

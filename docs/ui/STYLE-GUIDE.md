@@ -34,8 +34,9 @@ something, copy the nearest existing screen, then add the rule here.
 | rose | text 700–800, fill 600, soft 50 | swaps | Bad or permanent: overdue, over budget, Delete |
 
 Dark mode swaps the values in `src/lib/themeColours.js`, so name a colour once and never write a dark version.
-For status hues the ends swap (50 with 950, 700 with 300) and 400–600 stay, so text is never 400–600 and white
-text only goes on 500 or 600. Charts take their colours from `src/lib/chartColours.js`. Printed pages are always
+For status hues the ends swap (50 with 950, 700 with 300) and 400–600 stay, so text is never 400–600. White
+text goes on rose or indigo 600 only: on emerald, sky or amber it is too faint to read, so labels there are a soft
+fill (50 or 100) with 700–900 text ✓. Charts take their colours from `src/lib/chartColours.js`. Printed pages are always
 light. The plan drawing, map markers and photos keep their own colours.
 
 Those are the defaults. Settings › Appearance can change light or dark, the key colour, the menu colour, the font, the
@@ -75,6 +76,7 @@ Text sizes ✓. Never write a size in pixels.
 | `text-xs` | 12px | Field labels, help, small buttons, dense tables |
 | `text-sm` | 13.5px | Everything else |
 | `text-base` and up | 16px+ | Names and figures, through `Heading`, `Stat` or `size="title"` |
+| `text-4xl` | 36px | The figure in `Answer`, once on a page |
 
 ## Finding your way
 
@@ -84,10 +86,9 @@ One main menu, one row of tabs, then the page. ✓ marks what the tests check.
   is part of and add a section there.
 - Tabs and sections are listed in one place: `src/lib/pageSections.js` for what is on a page,
   `src/lib/sectionNav.js` for the bar at the top, `src/lib/destinations.js` for the main menu.
-- **Sections** (`Sections`) are rows that open in place, with a few words saying what is inside. The
-  part people come for is `main` (always showing) or starts open, and comes last ✓ so it never pushes
-  the other rows out of sight. A property's Overview is the exception: it comes first and Floor plan,
-  Area and Projects sit under it (F-520).
+- **Sections** (`Sections`) are rows that open in place, with a few words saying what is inside. The part people come for
+  is `main` (always showing) or starts open, and comes first. The closed rows sit under it ✓. `pageSections.js` puts them
+  in that order, whatever order they are written in.
 - A section's id is its address, so any link can open it. Never remove an id ✓: old links, emails and
   calendar entries use them.
 - **A few full pages that belong together** share one tab. The tab you are on opens a small menu of
@@ -95,13 +96,54 @@ One main menu, one row of tabs, then the page. ✓ marks what the tests check.
 - A few words on a list row beat a new page: show the answer there and link to the detail.
 - `Segmented` is for seeing the same things another way (list, board), never for moving to other content.
 
+## The answer first
+
+A page about one thing (a deal, a property, a project, a statement) opens with `Answer`: the one figure or word the page
+is for, in the biggest type on the screen, with its status in colour **and** in words, and the jobs for it one tap away ✓.
+
+| Part | Rule |
+| --- | --- |
+| `figure`, `unit` | The answer itself: "£74,500", "30 days behind", "Vacant". 36px, nothing else on the page is as big |
+| `tone`, `title` | Green is fine, amber needs a look, red needs doing. `title` says the same in words, never colour alone |
+| `body` | One line on why. How it is worked out goes in `info`, behind the (i) |
+| `picture` | `LinePicture`, only when a line is quicker than reading: a price against a limit, borrowing against 75%, tasks against time. One mark above the line, one below. Where more is better, such as a return against the one you need, give `goal` instead of `limit`. `says` puts it in a sentence for a screen reader |
+| `actions` | The one or two things done next. The rest stay in **Actions** |
+| `figures` | The `Stat`s behind the answer, in one row at the foot of the box |
+
+- One answer to a page. With nothing to show yet, the answer is what to do about it ("Connect FreeAgent to see your
+  profit"), never empty charts or a row of £0.
+- Lists and reports have no single answer. They open with a `FigureRow`: `Stat`s in one box, split by thin lines.
+  Never a row of separate boxes ✓.
+- A line holds at most seven figures; the eighth starts a new line ✓.
+- Today has no count at the top. **Requires your attention** says what needs you, and the bell counts it.
+- After a save, delete or move the screen says so: `toastSaved()`, or `showToast` with **Undo** when it can be put back.
+
+## What shows and what waits
+
+Every page is built the same way, so once you know one you know them all:
+
+1. The answer: what needs doing, or the fact the page is for.
+2. The list or record itself.
+3. Everything used now and then, out of sight but in the same place each time:
+   - page jobs such as Export, Import and Edit columns: the **Actions** menu, top right
+   - jobs for one row: that row's ⋯
+   - narrowing a list: search always shows, the rest sits behind **Filters** (`FilterBar`), which says how many are set
+   - set-up, addresses for other programs and fine tuning: one closed row, `<Card fold title subtitle>` on a page or
+     `<Advanced name hint>` inside a card. The hint says what is in there
+
+Ask of each control: would Josh use it most times he opens this page? If not, it waits. Never hide something overdue,
+broken or waiting for a decision, and never hide the only way to finish what the page is for.
+
 ## Page headers
+
+- Page buttons are always top right, in this order ✓: facts and view switch (`actions`), refresh (`refresh`), Actions (`menu`), then the
+  one orange button (`main`). Pass those four to `PageHeader`, which draws them. A menu of one becomes a plain button.
 
 - **List pages** use the section bar: section name, tabs, (i), page buttons, settings icon. Pass
   `info` and `actions` to `PageHeader` and it puts them there. Don't add a second header row.
   On a phone the tabs stay on one line in their box and the page's buttons sit under it, outside the box.
-- **Record pages** have their own header: name, one line of facts, then on the right, in this order:
-  status and owner chips, view switch, other buttons, Actions menu, main button ✓.
+- **Record pages** have their own header: name, one line of facts, then the same buttons on the right, after the
+  status and owner chips ✓.
 - `BackLink` sits above the name and says the list ("Contacts"), not "Back".
 - `subtitle` is for facts that change, such as counts and dates. Explanations go in `info`.
 
@@ -109,9 +151,9 @@ One main menu, one row of tabs, then the page. ✓ marks what the tests check.
 
 | Need | Use | Look |
 | --- | --- | --- |
-| The main action | `Button variant="primary"` | Orange, dark text |
+| The one main action of a page or dialog | `PageHeader main`, or `Button variant="primary"` in a dialog or form | Orange, dark text |
+| Read again | `PageHeader refresh`, or `RefreshButton` | Always the boxed icon, never a word ✓ |
 | Any other action | `Button` | White, grey border |
-| A quiet action beside others | `Button variant="ghost"` | No border |
 | Delete, or hard to undo | `Button variant="danger"` | Red text |
 | Confirming a delete | `dangerSolid`, in `useConfirm` only | Red |
 | On a dark bar, such as rows selected | `Button variant="inverse"` | See-through white |
@@ -124,6 +166,8 @@ One main menu, one row of tabs, then the page. ✓ marks what the tests check.
 | On or off | `Toggle` | A plain white knob on a grey track: light when off, dark when on. No words in it, and no colour |
 | Which dates a finance page covers | `useFinancePeriod` | Year, Quarter or Month, then which one, on the line with the FreeAgent sync (`SyncBar`) |
 
+- **One orange button on a page at rest** ✓. Making something new is the page's `main`. Buttons in card corners and empty lists
+  are white ✓, except Save, which is off until something changes where the form allows it.
 - **Size is set for you:** small in the section bar and card headers, normal in record headers and
   dialogs. Pass `size="sm"` only inside a card, row or toolbar.
 - `className` on a control is for spacing. Never its size, colour or corners ✓.
@@ -133,9 +177,14 @@ One main menu, one row of tabs, then the page. ✓ marks what the tests check.
   `src/lib/menuIcons.js` ✓. Pass `icon` only when the words pick the wrong one.
 - **“New” links** end `?new=<kind>`, and the page opens its form with `useNewLink`. Only such a link
   opens a form: going to a page never does ✓.
+- **Keyboard:** a dialog starts in its first box, keeps Tab inside and gives focus back (`useDialogFocus` in
+  `src/lib/dialogFocus.js`). A panel you draw yourself uses it too ✓. Anything you press is at least 24px each way.
+- **No pinch zoom** on a phone or tablet, on any screen ✓ (Josh's choice). So text has to be readable as it is: nothing under 11px, and
+  boxes you type in are 16px on a phone.
 - **Dialogs:** Delete far left, then Cancel, then the main button ✓.
-- **Decisions** are the one exception: Approve, then Reject, on every card. Habit must not press the
-  wrong one.
+- **Today** says each thing once: no figure for something that has its own block, and no links the menu already has.
+- **Decisions** are the one exception: Reject, then a button that names the decision (“File it”, “Check email”), on every
+  card. It opens the decision’s window. The words come from `decisionVerb` in `src/lib/decisions.js`.
 - An open item has at most three buttons on one line on a phone, the last being Actions. Facts you can
   change, such as property and tags, go below, never among the buttons: labelled fields on a computer, one short line with Edit on a phone.
 - "New" in the top bar is on every page, so it is white.
@@ -148,10 +197,15 @@ One main menu, one row of tabs, then the page. ✓ marks what the tests check.
 | The same box without a label, such as a search or a table cell | `Input`, `Picker`, `TextBox` with `aria-label` ✓ |
 | In a toolbar or a row | `size="sm"` |
 | A name or one big figure you can edit | `size="title"` |
+| The one amount a whole window is about, such as the price in Negotiate price | `FigureInput` |
 | Edit in place, no border until pointed at | `look="quiet"` |
 | A coloured task status | `Picker look="bare"` with `statusTone`, the same colours on every screen |
 
-`className` sets width and spacing only ✓. Labels sit above, 12px, and optional fields say so.
+`className` sets width and spacing only ✓. Labels sit above, 12px. On a page, optional fields say so. In a popup
+there are no asterisks and no “(optional)” ✓: it says beside Save what it still needs. An empty choice reads `Choose…` when one is needed, otherwise `None` or `Not set`.
+
+- A box whose text can hold `{{details}}`, such as an email in a recipe, is a `DetailField` inside a `Details` provider.
+  It shows each one as a named label with an "Add a detail" menu. Never show or ask for the code itself.
 
 ## Asking a question
 
@@ -159,15 +213,38 @@ Never the browser's own pop-ups ✓. All three are in `src/os/ConfirmDialog.jsx`
 
 - Yes or no: `useConfirm` or `confirmDialog`.
 - One value, such as a name or a date: `promptDialog`. It gives back null on Cancel, and `validate`
-  explains a wrong answer without closing. Two or more values need a `Modal`.
+  explains a wrong answer without closing. Two or more values need a `FormModal`.
 - It went wrong and there is nowhere on the page to say so: `noticeDialog`.
+- The title asks the question and names the record (“Delete 12 Sample Street?”). `message` ✓ is one line on what follows from
+  yes. The button says what it does (“Delete”), never OK.
+
+## Popups
+
+Anything you fill in is a `FormModal` (`src/os/components/FormModal.jsx`); anything you only read or pick from is a `Modal`.
+
+- **Only what most people need shows.** Six boxes or so, two to a line on a computer (`Fields`). A new record starts with the boxes it
+  can't do without. Everything else waits in closed rows (`More` inside `Rows`), which name what is in them and say how many are
+  filled in. A row stays open or closed as you left it. Nothing is taken away to make a popup shorter.
+- **Title:** the thing and what you are doing: New task, Edit property, Add loan. No sentence under it; put a word of help in `info`.
+- **Owner:** set in the top bar beside the ✕, never among the boxes (`owner` on `FormModal`). It reads “Owner” until someone is
+  chosen, then shows their initials in a circle.
+- **Foot, the same every time:** Delete or an Actions menu on the left, then what is still needed, Cancel, and one orange button. It
+  says Save unless it does something else, such as Send or Start purchase. A `Modal` with no `footer` gets a Close button.
+- **Errors** show beside the buttons, so they are never scrolled out of sight.
+- **Enter** saves. Pass `enter={false}` where the button sends, calls or spends.
+- **Closing** with something typed asks first. Cancel doesn't.
+- **Narrow** unless it holds a table, a picture or a long message (`wide`). It should fit a phone without scrolling at rest.
+- Yes or no is a `Toggle`. Tick boxes are only for picking from a list.
+- Add a new popup to `e2e/popups.mjs`, and the browser tests check it on a computer and a phone.
+
+- It has a down arrow beside the ✕ that minimises it to the bottom right, next to Ask. What was typed stays, even on another page. Leave it on; pass `canFold={false}` only when leaving the window would lose something outside it.
 
 ## Tables
 
 `Table` when rows are plain data; `DataTable` when you need your own rows ✓. Lines, padding and the
 header come with it, so cells set only alignment, colour and wrapping. Numbers go right, with `tabular-nums`.
 Use `flush` inside a padded card, `tight` when cells hold fields, `size="sm"` for long lists of figures.
-Both scroll sideways on a phone by themselves.
+Both scroll sideways on a phone by themselves. Split one list under headings with `Table`'s `groups`, not a table for each, so the columns line up.
 
 ## Boxes
 
@@ -179,7 +256,13 @@ Both scroll sideways on a phone by themselves.
 
 Status, tag and count bubbles are `Tag`, or the `chip` class for a link: 20px tall, 11px text, everywhere ✓.
 
-A control for the next card's top right corner, such as Today's hide and move, goes through `CardCorner`: the ✕ first, then the dotted grip. A link that shows only while you point at the card, such as Show on Today, goes through `CardLink`, which puts it before the card's own buttons. A report made of several cards starts with `CornerBar`, so both appear once. Never float a box of controls over a card's edge.
+A control for the next card's top right corner, such as Today's hide and move, goes through `CardCorner`: the ✕ first, then the dotted grip. A link that shows only while you point at the card, such as Show on Today, goes through `CardLink`, which puts it before the card's own buttons. A report made of several cards starts with `CornerBar`, so both appear once. Each card inside a long report is wrapped in `ReportPart`, so Show on Today adds that card alone. Never float a box of controls over a card's edge.
+
+The bottom right corner of a report resizes it (`ResizeCorner`): half or full width, where two fit side by side. It is the one control allowed on a card's edge.
+
+A chart, or a figure that adds up records, opens them when pressed: `Behind` over the page, never a new page. A button whose words belong in a PDF has `data-reads`, or the PDF leaves it out.
+
+Whose a record is: `owner` on a `FormModal`, `RecordOwner` at the top of a page, `OwnerMark` for initials in a list. The entity that owns a property is “Owned by” or “Owning entity”, so the two are never mixed up.
 
 Tinted boxes inside a card use `rounded-lg`. Nothing is rounder than 12px except pills ✓.
 
@@ -213,18 +296,26 @@ robot belongs to Ask.
 | --- | --- | --- |
 | New | Making a record: New deal | Create, + |
 | Add | Putting something in the open record: Add task | New |
-| Create | Only the last button of the dialog that makes it | |
-| Edit, Save, Cancel | Changing a record, keeping it, dropping it | Modify, Update, Discard |
+| Save | The last button of every form, new or edited. A form that does something else says what: Send, Start purchase | Create, Add, New |
+| Edit, Cancel | Changing a record, dropping the change | Modify, Update, Discard |
 | Close | Leaving something with nothing to save | Done, Exit |
 | Remove | Taking off a list, unlinking | Delete |
 | Archive | Putting away, to bring back any time | Hide |
 | Delete | Getting rid of a record. Always asks first, and says whether it can be restored | Remove |
 | Duplicate | Copying a record | Clone, Copy |
+| Refresh | Reading again from FreeAgent, email, calls or a calendar ✓. The icon's name on hover. While busy, “Refreshing…” | Sync, Fetch now |
 
 - No +, → or ▾ in a label ✓. ↗ only on a link that opens a new tab ✓.
 - While busy, the button is off and says so: "Saving…". Use … for nothing else on a button.
 - Errors say what happened and what to do. Empty lists say what goes there and offer the first step.
 - Dates use `dayMonth` (22 Dec). Never raw ISO dates. Missing values are "—".
+
+- Recipes speak like a person: When, If they reply, Who gets it?, Carry on, Stop here. Never trigger, branch, condition,
+  payload, cron, for each or a step's code. Wording comes from `recipeDetails.js`, `recipePeople.js`, `recipeTiming.js` and
+  `recipeRoutes.js`; `recipeWords.test.js` reads all the examples and fails if code shows. Rare settings go under More options.
+- A run speaks the same way: Needs you, Waiting, Finished, Went wrong. Status words, the line at the top of a run and what to do about an
+  error come from `runWords.js`; what a step did comes from `stepSummary.js`. Steps go by name. A test, never a dry run. Codes, JSON and
+  the full log stay behind Technical details.
 
 ## Links
 
@@ -235,22 +326,31 @@ Orange. Underlined inside a sentence; on their own, underlined on hover.
 - Page padding 12px on phones, 24px on desktop.
 - **One gap between boxes on a page**, up, down and across: 12px on a phone, 16px from 640px wide. That is
   `space-y-3 sm:space-y-4`, `gap-3 sm:gap-4` or `mb-3 sm:mb-4`, and no other pair ✓. Inside a card, gaps are smaller.
-- `Stat` for headline figures (two across on phones).
+- `Stat` for headline figures, in a `FigureRow` or an `Answer` (two across on phones).
 - Tabs, chips and stages are one row that scrolls sideways on phones. Tables scroll, cells don't wrap.
-- Loading: `useLoad` keeps the old data on screen. No full-page loader over data already showing.
+- Dragging by a dotted handle on a phone starts after a one second hold (`useDragSort`, `holdToDrag`), so scrolling never moves anything.
+- Loading: `Spinner` or `Loading`, which draw the logo's outline ✓. `useLoad` keeps the old data on screen. No full-page loader over data already showing.
 - New page: first see "Finding your way". Most new things are a section, not a page.
 
 ## Charts
 
 - Money in `CHART.in`, costs `CHART.out`. Other series use `SERIES` in order, all from
   `src/lib/chartColours.js` and checked for colour blindness in light and dark. One hue from light to dark for low to high.
+- A custom report is made by finishing its sentence (`ReportSentence`). Anything the sentence can't say waits under All settings.
+- In the report builder's settings, say X-axis, Y-axis and Split by. Never "break".
+- Every report and dashboard has Print and Save as PDF first in its Actions menu: `ReportMenu` in a `CornerBar`, or the
+  `items` of `useReport` in a `PageHeader`, with its `area` on what to print. Mark a headline figure `data-figure` and a
+  name with its figure `data-line`. `no-print` keeps something off paper, and `data-print` with `hidden` is only on paper.
 - Two or more series need a legend. Every chart has a tooltip. Never two y-axes.
+- Labels read as people write them: “Dec 2026”, “In progress” (`groupLabel` in `src/lib/reportLabels.js`). Counts have no
+  decimals up the side. A total never adds averages together (`withTotals`) ✓.
 
 ## Before you finish a screen
 
-1. One orange button in each header, dialog and card, and it is last?
-2. Every heading, button, menu and tab from the shared set?
-3. Labels start with a verb and use the words above?
-4. Good news green, not orange?
-5. Works at 390px wide with no sideways page scroll?
-6. `npx vitest run src/lib/uiRules.test.js` passes?
+1. One orange button on the page, top right and last? One in each dialog?
+2. Is anything showing that is only used now and then?
+3. Every heading, button, menu and tab from the shared set?
+4. Labels start with a verb and use the words above?
+5. Good news green, not orange?
+6. Works at 390px wide with no sideways page scroll?
+7. `npx vitest run src/lib/uiRules.test.js` passes?

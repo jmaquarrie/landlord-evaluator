@@ -227,8 +227,8 @@ export function isFriday6pmOrLater(now = new Date()) {
   return weekday === 'Fri' ? hour >= 18 : weekday === 'Sat' || weekday === 'Sun';
 }
 
-async function resolveSummaryAi(db, env = process.env) {
-  for (const fn of ['weekly','finance','chat']) {
+export async function resolveSummaryAi(db, env = process.env, first = 'weekly') {
+  for (const fn of [first,'finance','chat']) {
     const agentId = await defaultAgentFor(db, fn).catch(() => null);
     if (agentId) {
       try {
@@ -253,7 +253,7 @@ export function normalizeScope(scopeType, scopeId) {
   return { scopeType: type, scopeId: id };
 }
 
-async function monthlyPerformanceMetrics(db, { on = today(), scopeType = 'all', scopeId = '' } = {}) {
+export async function monthlyPerformanceMetrics(db, { on = today(), scopeType = 'all', scopeId = '' } = {}) {
   const scope = normalizeScope(scopeType, scopeId);
   const month = on.slice(0, 7);
   const monthStart = `${month}-01`;
@@ -395,7 +395,7 @@ async function namedWork(db, scope, on) {
     access: FULL_ACCESS, entityId: scope.scopeType === 'entity' ? scope.scopeId : null, propertyId: scope.scopeType === 'property' ? scope.scopeId : null, now: new Date(`${on}T12:00:00Z`),
   });
   const recipes = scope.scopeType !== 'all' ? [] : (await db.query(`SELECT r.name, x.status, count(*)::int AS runs FROM recipe_runs x JOIN recipes r ON r.id = x.recipe_id
-      WHERE x.started_at > $1::date - 7 AND NOT x.dry_run AND NOT coalesce(r.is_one_shot, false) GROUP BY r.name, x.status ORDER BY runs DESC LIMIT 6`, [on])).rows;
+      WHERE x.started_at > $1::date - 7 AND NOT x.dry_run AND x.parent_run_id IS NULL AND NOT coalesce(r.is_one_shot, false) GROUP BY r.name, x.status ORDER BY runs DESC LIMIT 6`, [on])).rows;
   return {
     due: due.filter((i) => i.due_on).sort((a, b) => String(a.due_on).localeCompare(String(b.due_on))).slice(0, 8)
       .map((i) => ({ what: i.title, about: i.project_name || i.property_name || null, due: i.due_on, overdue: i.due_on < on })),

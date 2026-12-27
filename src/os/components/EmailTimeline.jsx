@@ -1,5 +1,6 @@
 import { useId, useState } from 'react';
 import { Card, Tag, cx, Caret } from '../../components/ui.jsx';
+import { Step, useSteps } from './StepsTaken.jsx';
 import { emailText } from '../../lib/emailView.js';
 
 const stamp = new Intl.DateTimeFormat('en-GB', {
@@ -47,11 +48,15 @@ function Message({ message, selected, newest, renderMessage }) {
   );
 }
 
-/** renderMessage(message, body) draws an expanded email: its actions and details around the text. */
+/** The messages with what you did about them in between, newest first (F-563). renderMessage(message, body) draws an expanded email: its actions and details around the text. */
 export default function EmailTimeline({ email, timeline, renderMessage }) {
+  const steps = useSteps('email', email.id);
+  const messages = timeline || [email];
+  const rows = [...messages.map((message, index) => ({ message, index, at: message.received_at })), ...(steps.data || []).map((step) => ({ step, at: step.at }))]
+    .sort((a, b) => new Date(b.at) - new Date(a.at));
   return (
     <ol aria-label="Email conversation, newest first" className="relative ml-1 space-y-3 pl-4 before:absolute before:bottom-0 before:left-0 before:top-5 before:border-l-2 before:border-dotted before:border-slate-300">
-      {(timeline || [email]).map((message, index) => (
+      {rows.map(({ message, index, step }) => (step ? <Step key={step.key} step={step} mark="-left-7" /> :
         <Message key={message.draft_id ? 'draft-' + message.draft_id : message.id}
           message={message} selected={message.id === email.id} newest={index === 0} renderMessage={renderMessage} />
       ))}

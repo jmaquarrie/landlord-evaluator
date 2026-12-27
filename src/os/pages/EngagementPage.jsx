@@ -1,11 +1,12 @@
 import { useMemo, useRef, useState } from 'react';
 import { hashQuery } from '../../router.js';
-import { Button, Card, Field, Modal, Notice, Select, Tag, TextArea, TextInput, cx, Glyph, Heading, Input, Picker, TextBox } from '../../components/ui.jsx';
+import { Button, Card, Field, Modal, Notice, Select, Tag, TextArea, TextInput, Glyph, Heading, Input, Picker, TextBox } from '../../components/ui.jsx';
 import { dayAfter, expandMail } from '../../lib/engagement.js';
 import { useStore } from '../../state/store.jsx';
 import ObjectActions from '../components/ObjectActions.jsx';
 import { api, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
+import { More } from '../components/FormModal.jsx';
 import { ErrorNotice, Loading, PageHeader, RequireServer, useFieldDefs } from '../components.jsx';
 import { useSession } from '../session.jsx';
 
@@ -569,20 +570,20 @@ function AutofillEditorModal({ items, onClose, onSaved }) {
     const cleanLabel = label.trim();
     const cleanKey = (key.trim() || slugifyKey(cleanLabel)).toLowerCase();
     if (!cleanLabel) {
-      setError(new Error('Enter a label for this auto-fill item.'));
+      setError(new Error('Give this item a name.'));
       return;
     }
     if (!/^[a-z_][a-z0-9_]*$/.test(cleanKey)) {
-      setError(new Error('Key must use lowercase letters, numbers and underscores only (e.g. calendly_link).'));
+      setError(new Error('The short code can only have small letters, numbers and underscores, such as booking_link.'));
       return;
     }
     if (RESERVED_KEYS.has(cleanKey)) {
-      setError(new Error(`"${cleanKey}" is a built-in token. Choose another key.`));
+      setError(new Error(`"${cleanKey}" is already used by NectarOS. Choose another short code.`));
       return;
     }
     const duplicate = list.findIndex((it, i) => it.key === cleanKey && i !== editIndex);
     if (duplicate >= 0) {
-      setError(new Error(`A custom auto-fill item with key "${cleanKey}" already exists.`));
+      setError(new Error(`You already have an item with the short code "${cleanKey}".`));
       return;
     }
     const entry = { key: cleanKey, label: cleanLabel, value };
@@ -599,66 +600,49 @@ function AutofillEditorModal({ items, onClose, onSaved }) {
   return (
     <Modal
       open
-      wide
-      title="Auto-fill item editor"
+      title="Auto-fill items"
       onClose={onClose}
-      footer={<Button onClick={onClose}>Close</Button>}
     >
       <div className="space-y-4">
         <ErrorNotice error={error} />
-        <form onSubmit={saveItem} className="space-y-3 rounded-lg border border-line bg-paper/40 p-3">
+        <form onSubmit={saveItem} className="space-y-3">
           <div className="flex items-center justify-between">
             <Heading>
-              {editIndex === null ? 'New auto-fill token' : 'Edit auto-fill token'}
+              {editIndex === null ? 'New item' : 'Edit item'}
             </Heading>
             {editIndex !== null && (
-              <Button size="sm" variant="ghost" onClick={resetForm}>
+              <Button size="sm" onClick={resetForm}>
                 Cancel edit
               </Button>
             )}
           </div>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <TextInput
-              label="Label"
-              placeholder="e.g. Calendly link"
-              value={label}
-              onChange={(v) => {
-                setLabel(v);
-                if (!keyTouched && editIndex === null) setKey(slugifyKey(v));
-              }}
-            />
-            <TextInput
-              label="Token key"
-              hint="Inserted as {{key}}"
-              placeholder="e.g. calendly_link"
-              value={key}
+          <TextInput label="Name" placeholder="Booking link" value={label}
+            onChange={(v) => {
+              setLabel(v);
+              if (!keyTouched && editIndex === null) setKey(slugifyKey(v));
+            }} />
+          <TextArea label="What it fills in" rows={3} info="It can hold other items, such as {{first_name}} or {{buy_box}}." value={value} onChange={setValue} />
+          <More name="auto-fill" label="Short code" hint={key ? `{{${key}}}` : undefined}>
+            <TextInput label="Short code" placeholder="booking_link" hint="What you type in a message, between {{ and }}." value={key}
               onChange={(v) => {
                 setKeyTouched(true);
                 setKey(v.replace(/\s+/g, '_').toLowerCase());
-              }}
-            />
-          </div>
-          <TextArea
-            label="Value or template"
-            rows={3}
-            placeholder="Text to insert when drafting (supports {{first_name}}, {{buy_box}}, etc.)"
-            value={value}
-            onChange={setValue}
-          />
+              }} />
+          </More>
           <div className="flex justify-end">
             <Button type="submit" variant="primary" disabled={busy}>
-              {busy ? 'Saving…' : editIndex === null ? 'Add auto-fill item' : 'Update item'}
+              {busy ? 'Saving…' : editIndex === null ? 'Add item' : 'Save'}
             </Button>
           </div>
         </form>
 
         <div>
           <Heading size="label" className="mb-2">
-            Saved custom tokens ({list.length})
+            Your items ({list.length})
           </Heading>
           {list.length === 0 ? (
-            <p className="rounded-lg border border-dashed border-line p-4 text-center text-sm text-muted">
-              No custom auto-fill items yet. Add snippets like booking links, phone intros or company bios above.
+            <p className="text-sm text-muted">
+              None yet. Add things you often write, such as a booking link or a few lines about you.
             </p>
           ) : (
             <ul className="divide-y divide-line rounded-lg border border-line">
@@ -674,7 +658,7 @@ function AutofillEditorModal({ items, onClose, onSaved }) {
                     </p>
                   </div>
                   <div className="flex shrink-0 items-center gap-1">
-                    <Button size="sm" variant="ghost" disabled={busy} onClick={() => startEdit(idx)}>
+                    <Button size="sm" disabled={busy} onClick={() => startEdit(idx)}>
                       Edit
                     </Button>
                     <Button
@@ -760,8 +744,8 @@ function Engagement() {
     if (
       status === 'removed' &&
       !(await confirmDialog({
-        title: 'Remove workflow',
-        message: 'Remove this workflow and withdraw its pending draft? Already approved messages can still be delivered.',
+        title: 'Remove this workflow?',
+        message: 'Its waiting draft goes too. Messages you already approved can still go out.',
         confirmLabel: 'Remove',
         cancelLabel: 'Cancel',
         danger: true,
@@ -795,16 +779,8 @@ function Engagement() {
     <div className="space-y-4">
       <PageHeader
         title="Engagement"
-        actions={
-          !edit && (
-            <>
-              <Button onClick={data.reload}>Refresh</Button>
-              <Button onClick={() => start({})} variant="primary">
-                New workflow
-              </Button>
-            </>
-          )
-        }
+        refresh={!edit && { onClick: data.reload }}
+        main={!edit && { label: 'New workflow', onClick: () => start({}) }}
       />
       <ErrorNotice error={error || data.error} onRetry={data.reload} />
       {msg && (
@@ -941,7 +917,7 @@ function Engagement() {
                         >
                           Duplicate
                         </Button>
-                        <Button size="sm" variant="ghost" disabled={busy} onClick={() => change(p, 'removed')}>
+                        <Button size="sm" disabled={busy} onClick={() => change(p, 'removed')}>
                           Remove
                         </Button>
                       </div>
@@ -960,11 +936,11 @@ function Engagement() {
                   <Button onClick={() => start(t)}>Use template</Button>
                   <Button
                     disabled={busy}
-                    variant="ghost"
+                   
                     onClick={async () => {
                       if (!(await confirmDialog({
-                        title: 'Delete template',
-                        message: 'Delete this template? Existing workflows keep their own copies.',
+                        title: 'Delete this template?',
+                        message: 'Workflows already using it keep their own copy.',
                         confirmLabel: 'Delete',
                         cancelLabel: 'Cancel',
                         danger: true,

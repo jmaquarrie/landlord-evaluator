@@ -2,26 +2,33 @@
 // Supports all NectarOS object types, dynamic custom fields, associated object joins,
 // typed filters, date bucketing, multi-metric aggregation, 9 visualisations, CSV export,
 // saved report CRUD, starter templates, and pinning directly to Dashboards.
+// You make one by finishing a sentence (ReportSentence.jsx); the rest is under All settings.
+import { useReport } from '../components/ReportMenu.jsx';
 import OnToday from '../components/OnToday.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Card, CornerControls, Notice, Segmented, Select, Tag, TextInput, cx, Chip, TextButton, BackLink, Heading, Input } from '../../components/ui.jsx';
+import { Button, Card, CornerControls, Notice, Segmented, Select, Tag, TextInput, cx, TextButton, BackLink, Heading, Input, Advanced, Buttons } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { apiBase, getServerConfig } from '../../state/sync.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
-import { ErrorNotice, Loading, PageHeader, RequireServer } from '../components.jsx';
+import { ActionsMenu, ErrorNotice, Loading, PageHeader, RequireServer, PageActions, TableHeader } from '../components.jsx';
 import { useSession } from '../session.jsx';
 import { hashQuery, navigate } from '../../router.js';
+import { withMeasure } from '../../lib/reportMeasure.js';
+import { ReportWithRecords } from '../components/Behind.jsx';
+import ReportSentence from '../components/ReportSentence.jsx';
+import { suggestName } from '../../lib/reportSentence.js';
+import ColumnEditor from '../components/ColumnEditor.jsx';
 import ReportChart, { formatReportValue } from '../components/ReportChart.jsx';
 import { AddToDashboardModal } from '../components/CustomDashboardModals.jsx';
 
 const CHART_OPTIONS = [
   { id: 'bar', label: 'Bar', icon: 'M4 18h16M6 18V9h3v9M11 18V5h3v13M16 18v-6h3v6' },
-  { id: 'hbar', label: 'H-Bar', icon: 'M5 4v16M5 7h10v3H5M5 12h14v3H5M5 17h7v2H5' },
+  { id: 'hbar', label: 'Sideways', icon: 'M5 4v16M5 7h10v3H5M5 12h14v3H5M5 17h7v2H5' },
   { id: 'stacked_bar', label: 'Stacked', icon: 'M4 18h16M6 18v-5h3v5M6 13V8h3v5M11 18v-8h3v8M11 10V4h3v6M16 18v-4h3v4' },
   { id: 'line', label: 'Line', icon: 'M4 18h16M5 14l4-4 4 3 6-7' },
   { id: 'area', label: 'Area', icon: 'M4 18h16M5 18v-4l4-4 4 3 6-7v12z' },
   { id: 'donut', label: 'Donut', icon: 'M12 4a8 8 0 1 0 8 8 8 8 0 0 0-8-8Zm0 4a4 4 0 1 1-4 4 4 4 0 0 1 4-4Z' },
-  { id: 'kpi', label: 'KPI', icon: 'M4 7h16v10H4zM8 12h4M15 11v2' },
+  { id: 'kpi', label: 'Figures', icon: 'M4 7h16v10H4zM8 12h4M15 11v2' },
   { id: 'table', label: 'Table', icon: 'M4 5h16v14H4zM4 9h16M9 9v10M15 9v10' },
   { id: 'pivot', label: 'Pivot', icon: 'M4 5h16v14H4zM4 9h16M10 5v14M10 14h10' },
 ];
@@ -51,6 +58,25 @@ const DEFAULT_CONFIG = (obj) => ({
   sortDir: 'desc',
   limit: 50,
 });
+
+/** The records behind the chart. Its columns are saved with the report, and are what a click on the chart lists (F-585). */
+function RecordsPreview({ config, fields, run, scope, onColumns }) {
+  const [editing, setEditing] = useState(false);
+  const { chartType, metrics, sortBy, sortDir, limit, ...asked } = config; // these change the picture, not the records
+  const load = useLoad(() => run({ limit: 10 }), `records-${scope}-${JSON.stringify(asked)}`);
+  const total = load.data?.totals?.totalRecords ?? 0;
+  const standard = fields.filter((f) => f.source === 'core' && f.key !== 'id').slice(0, 6).map((f) => f.key);
+  return (
+    <Card padded={false} className="no-print">
+      <TableHeader title="Records" subtitle={load.data && `First ${Math.min(10, total)} of ${total.toLocaleString('en-GB')}`} info="A click on the chart lists its records with these columns."
+        actions={<Button size="sm" onClick={() => setEditing(true)}>Edit columns</Button>} />
+      <div className="px-3 sm:px-4"><ErrorNotice error={load.error} onRetry={load.reload} /></div>
+      {load.data ? <ReportChart result={{ ...load.data, totals: null }} /> : load.loading && <Loading />}
+      {editing && <ColumnEditor all={fields.map(({ key, label }) => ({ key, label }))} shown={(config.columns || []).filter((k) => fields.some((f) => f.key === k))} standard={standard}
+        ownFields={false} most={16} none="Pick at least one, or the standard ones are used." onClose={() => setEditing(false)} onSave={(keys) => onColumns(keys?.length ? keys : null)} />}
+    </Card>
+  );
+}
 
 function ChartIcon({ path, className = 'h-3.5 w-3.5' }) {
   return (
@@ -88,7 +114,7 @@ async function downloadReportCsv({ name, objectType, config, entityId }) {
 
 export default function ReportBuilderPage({ id }) {
   return (
-    <RequireServer title="Custom reports">
+    <RequireServer title="Report Marketplace">
       <ReportBuilderRouter id={id} />
     </RequireServer>
   );
@@ -99,8 +125,8 @@ function ReportBuilderRouter({ id }) {
   const dashboardsLoad = useLoad(() => api.get('/api/report-builder/dashboards').catch(() => []), 'rb-dashboards');
   const [templateDraft, setTemplateDraft] = useState(null);
 
-  if (schemaLoad.loading && !schemaLoad.data) return <><PageHeader title="Custom reports" /><Loading /></>;
-  if (schemaLoad.error) return <><PageHeader title="Custom reports" /><ErrorNotice error={schemaLoad.error} onRetry={schemaLoad.reload} /></>;
+  if (schemaLoad.loading && !schemaLoad.data) return <><PageHeader title="Report Marketplace" /><Loading /></>;
+  if (schemaLoad.error) return <><PageHeader title="Report Marketplace" /><ErrorNotice error={schemaLoad.error} onRetry={schemaLoad.reload} /></>;
 
   const schema = schemaLoad.data;
   const dashboards = dashboardsLoad.data || [];
@@ -194,7 +220,7 @@ function ReportsLibrary({ schema, dashboards, reloadDashboards, onUseTemplate, o
 
   const objById = useMemo(() => Object.fromEntries(schema.objects.map((o) => [o.id, o])), [schema.objects]);
   const objectOptions = useMemo(() => [
-    { value: '', label: 'All object types' },
+    { value: '', label: 'All records' },
     ...schema.objects.map((o) => ({ value: o.id, label: o.label, group: o.group })),
   ], [schema.objects]);
 
@@ -263,11 +289,9 @@ function ReportsLibrary({ schema, dashboards, reloadDashboards, onUseTemplate, o
   return (
     <div className="space-y-4">
       <PageHeader
-        title="Custom reports"
+        title="Report Marketplace"
         info={`Charts, tables and pivots across ${schema.objects.length} kinds of record.`}
-        actions={(
-          session.isOwner && <Button size="sm" variant="primary" onClick={onStartBlank}>New report</Button>
-        )}
+        main={session.isOwner && { label: 'New report', onClick: onStartBlank }}
       />
 
       <ErrorNotice error={err || reportsLoad.error} />
@@ -277,12 +301,12 @@ function ReportsLibrary({ schema, dashboards, reloadDashboards, onUseTemplate, o
           type="search"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search reports & templates…"
+          placeholder="Search reports and templates…"
           aria-label="Search reports and templates"
           className="min-w-0 w-full sm:min-w-[200px] sm:flex-1"
         />
         <div className="min-w-0 flex-1 sm:w-52 sm:flex-none">
-          <Select value={objFilter} onChange={setObjFilter} aria-label="Filter by object type" options={objectOptions} />
+          <Select value={objFilter} onChange={setObjFilter} aria-label="Filter by kind of record" options={objectOptions} />
         </div>
         <div className="min-w-0 flex-1 sm:w-52 sm:flex-none">
           <Select value={dashFilter} onChange={setDashFilter} aria-label="Filter by dashboard" options={dashboardFilterOptions} />
@@ -290,88 +314,8 @@ function ReportsLibrary({ schema, dashboards, reloadDashboards, onUseTemplate, o
       </div>
 
       <section className="space-y-2">
-        <div className="flex items-center justify-between">
-          <Heading as="h2" size="label">
-            Saved reports ({saved.length})
-          </Heading>
-        </div>
-        {reportsLoad.loading ? <Loading /> : saved.length === 0 ? (
-          <Card>
-            <div className="flex flex-wrap items-center justify-between gap-3 py-2">
-              <div>
-                <p className="text-sm font-medium text-ink">No saved custom reports yet</p>
-                <p className="text-xs text-muted">Start from a blank builder or launch any template below in one click.</p>
-              </div>
-              {session.isOwner && (
-                <Button variant="primary" size="sm" onClick={onStartBlank}>New report</Button>
-              )}
-            </div>
-          </Card>
-        ) : (
-          <div className="grid gap-3 sm:gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {saved.map((r) => {
-              const obj = objById[r.object_type];
-              const cm = chartMeta(r.config?.chartType);
-              const memberDashboards = r.dashboards || [];
-              return (
-                <OnToday key={r.id} id={`custom:${r.id}`}><div
-                  className="panel group flex h-full flex-col justify-between p-3.5 transition hover:border-brand/40 hover:shadow-card-hover"
-                >
-                  <div>
-                    <div className="flex items-start justify-between gap-2">
-                      <a
-                        href={`#/reports/${r.id}`}
-                        className="line-clamp-1 font-display text-sm font-bold text-ink group-hover:text-brand"
-                      >
-                        {r.name}
-                      </a>
-                      <div className="-mr-1.5 -mt-1 shrink-0"><CornerControls /></div>
-                    </div>
-                    {r.description && <p className="mt-1 line-clamp-2 text-xs text-muted">{r.description}</p>}
-                    <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-                      <Tag tone="neutral">{obj?.label || r.object_type}</Tag>
-                      <Tag tone="info">
-                        <ChartIcon path={cm.icon} className="h-3 w-3" />
-                        {cm.label}
-                      </Tag>
-                      {memberDashboards.map((d) => (
-                        <a
-                          key={d.id}
-                          href={`#/dashboards/${encodeURIComponent(d.id)}`}
-                          onClick={(e) => e.stopPropagation()}
-                          className="chip bg-brand-soft text-brand hover:bg-brand/15"
-                        >
-                          {d.name}
-                        </a>
-                      ))}
-                    </div>
-                  </div>
-                  <div className="mt-3 flex flex-wrap items-center justify-between gap-1 border-t border-line/70 pt-2.5">
-                    <Button size="sm" variant="primary" onClick={() => navigate(`/reports/${r.id}`)}>Open</Button>
-                    {session.isOwner && (
-                      <div className="flex items-center gap-1">
-                        <Button size="sm" variant="ghost" disabled={busyId === r.id} onClick={() => setAssignReport(r)}>
-                          {memberDashboards.length ? `Dashboards (${memberDashboards.length})` : 'Dashboards'}
-                        </Button>
-                        <Button size="sm" variant="ghost" disabled={busyId === r.id} onClick={() => duplicate(r)}>
-                          Copy
-                        </Button>
-                        <Button size="sm" variant="danger" disabled={busyId === r.id} onClick={() => remove(r)}>
-                          Delete
-                        </Button>
-                      </div>
-                    )}
-                  </div>
-                </div></OnToday>
-              );
-            })}
-          </div>
-        )}
-      </section>
-
-      <section className="space-y-2">
         <Heading as="h2" size="label">
-          Starter templates ({templates.length})
+          Templates ({templates.length})
         </Heading>
         <div className="grid gap-3 sm:gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {templates.map((t) => {
@@ -396,6 +340,79 @@ function ReportsLibrary({ schema, dashboards, reloadDashboards, onUseTemplate, o
             );
           })}
         </div>
+      </section>
+
+      <section className="space-y-2">
+        <div className="flex items-center justify-between">
+          <Heading as="h2" size="label">
+            My reports ({saved.length})
+          </Heading>
+        </div>
+        {reportsLoad.loading ? <Loading /> : saved.length === 0 ? (
+          <Card>
+            <div className="flex flex-wrap items-center justify-between gap-3 py-2">
+              <div>
+                <p className="text-sm font-medium text-ink">{reportsLoad.data?.length ? 'None of your reports match' : 'No reports of your own yet'}</p>
+                <p className="text-xs text-muted">Start a new one, or pick a template above.</p>
+              </div>
+              {session.isOwner && (
+                <Button size="sm" onClick={onStartBlank}>New report</Button>
+              )}
+            </div>
+          </Card>
+        ) : (
+          <div className="grid gap-3 sm:gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {saved.map((r) => {
+              const obj = objById[r.object_type];
+              const cm = chartMeta(r.config?.chartType);
+              const memberDashboards = r.dashboards || [];
+              return (
+                <OnToday key={r.id} id={`custom:${r.id}`}><div
+                  className="panel group flex h-full flex-col justify-between p-3.5 transition hover:border-brand/40 hover:shadow-card-hover"
+                >
+                  <div>
+                    <div className="flex items-start justify-between gap-2">
+                      <a
+                        href={`#/reports/${r.id}`}
+                        className="line-clamp-1 font-display text-sm font-bold text-ink group-hover:text-brand"
+                      >
+                        {r.name}
+                      </a>
+                      <div className="-mr-1.5 -mt-1 flex shrink-0 items-center">
+                        <CornerControls />
+                        {session.isOwner && (
+                          <ActionsMenu icon="more" label={`Actions for ${r.name}`} disabled={busyId === r.id} items={[
+                            { label: 'Dashboards', onClick: () => setAssignReport(r) },
+                            { label: 'Duplicate', onClick: () => duplicate(r) },
+                            { label: 'Delete', danger: true, onClick: () => remove(r) },
+                          ]} />
+                        )}
+                      </div>
+                    </div>
+                    {r.description && <p className="mt-1 line-clamp-2 text-xs text-muted">{r.description}</p>}
+                    <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                      <Tag tone="neutral">{obj?.label || r.object_type}</Tag>
+                      <Tag tone="info">
+                        <ChartIcon path={cm.icon} className="h-3 w-3" />
+                        {cm.label}
+                      </Tag>
+                      {memberDashboards.map((d) => (
+                        <a
+                          key={d.id}
+                          href={`#/dashboards/${encodeURIComponent(d.id)}`}
+                          onClick={(e) => e.stopPropagation()}
+                          className="chip bg-brand-soft text-brand hover:bg-brand/15"
+                        >
+                          {d.name}
+                        </a>
+                      ))}
+                    </div>
+                  </div>
+                </div></OnToday>
+              );
+            })}
+          </div>
+        )}
       </section>
 
       <AddToDashboardModal
@@ -424,7 +441,7 @@ function ReportStudio({ schema, dashboards = [], reloadDashboards = null, initia
     : (objById.deals ? 'deals' : schema.objects[0]?.id);
 
   const [reportId, setReportId] = useState(initialReport?.id || null);
-  const [name, setName] = useState(initialReport?.name || 'Untitled report');
+  const [typedName, setName] = useState(initialReport?.name || null); // null until you type one, and the sentence names it
   const [description, setDescription] = useState(initialReport?.description || '');
   const [selectedDashboardIds, setSelectedDashboardIds] = useState(() => {
     if (Array.isArray(initialReport?.dashboards) && initialReport.dashboards.length) {
@@ -440,8 +457,7 @@ function ReportStudio({ schema, dashboards = [], reloadDashboards = null, initia
   }));
 
   const [fieldQuery, setFieldQuery] = useState('');
-  const [rightTab, setRightTab] = useState('configure');
-  const [mobilePane, setMobilePane] = useState('preview');
+  const [pickingColumns, setPickingColumns] = useState(false);
   const [viewMode, setViewMode] = useState('chart');
 
   const [result, setResult] = useState(null);
@@ -452,11 +468,10 @@ function ReportStudio({ schema, dashboards = [], reloadDashboards = null, initia
   const runSeq = useRef(0);
 
   const activeObj = objById[objectType] || schema.objects[0];
+  const name = typedName ?? suggestName(config, activeObj);
   const fieldsByKey = useMemo(() => Object.fromEntries((activeObj?.fields || []).map((f) => [f.key, f])), [activeObj]);
   const numericFields = useMemo(() => (activeObj?.fields || []).filter((f) => ['number', 'currency', 'percent'].includes(f.type)), [activeObj]);
   const dateFields = useMemo(() => (activeObj?.fields || []).filter((f) => f.type === 'date'), [activeObj]);
-
-  const objectOptions = useMemo(() => schema.objects.map((o) => ({ value: o.id, label: o.label, group: o.group })), [schema.objects]);
 
   const groupedFields = useMemo(() => {
     const q = fieldQuery.trim().toLowerCase();
@@ -469,6 +484,7 @@ function ReportStudio({ schema, dashboards = [], reloadDashboards = null, initia
     return [...groups.entries()];
   }, [activeObj, fieldQuery]);
 
+  const ask = (drill) => api.post('/api/report-builder/run', { object_type: objectType, config, entity_id: session.entity?.id || null, drill });
   const runNow = async (obj = objectType, cfg = config) => {
     const seq = ++runSeq.current;
     setRunning(true);
@@ -516,7 +532,6 @@ function ReportStudio({ schema, dashboards = [], reloadDashboards = null, initia
       if ((prev.metrics || []).length >= 5) return prev;
       return { ...prev, metrics: [...(prev.metrics || []), { field: fieldKey, agg: resolvedAgg, label: '' }] };
     });
-    setRightTab('configure');
   };
 
   const updateMetric = (idx, patch) => {
@@ -547,8 +562,6 @@ function ReportStudio({ schema, dashboards = [], reloadDashboards = null, initia
       ...prev,
       filters: [...(prev.filters || []), { field: fk, op: ops[0].id, value: '', valueTo: '' }],
     }));
-    setRightTab('filters');
-    setMobilePane('filters');
   };
 
   const updateFilter = (idx, patch) => {
@@ -633,106 +646,119 @@ function ReportStudio({ schema, dashboards = [], reloadDashboards = null, initia
     }
   };
 
-  const isGroupedFieldDate = config.groupBy && fieldsByKey[config.groupBy]?.type === 'date';
-  const isBreakFieldDate = config.breakDownBy && fieldsByKey[config.breakDownBy]?.type === 'date';
+  const report = useReport({ title: name.trim() || 'Custom report', disabled: running || !result });
+
   const showGroupings = config.chartType !== 'table' && config.chartType !== 'kpi';
   const showBreakdown = showGroupings && config.chartType !== 'donut';
 
   return (
     <div className="space-y-3 sm:space-y-4">
       {/* Top Studio Bar */}
+      <Heading as="h1" className="sr-only">{name || 'Custom report'}</Heading>
       <div className="panel flex flex-wrap items-center justify-between gap-2 px-3 py-2">
-        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+        <div className="flex w-full min-w-0 sm:w-auto sm:flex-1 flex-wrap items-center gap-2">
           <BackLink onClick={() => navigate('/reports')}>Reports</BackLink>
           <Input size="title" look="quiet"
             type="text"
             value={name}
             onChange={(e) => setName(e.target.value)}
             aria-label="Report name"
-            className="min-w-[180px] flex-1 sm:max-w-sm"
+            className="min-w-0 flex-1 sm:min-w-[180px] sm:max-w-sm"
           />
-          <Tag tone="neutral">{activeObj?.label}</Tag>
-          {session.entity && <Tag tone="accent">Scope: {session.entity.name}</Tag>}
-          {selectedDashboardIds.length > 0 && (
-            <a
-              href={`#/dashboards/${encodeURIComponent(selectedDashboardIds[0])}`}
-              className="text-xs font-medium text-brand hover:underline"
-            >
-              Open dashboard
-            </a>
-          )}
+          {session.entity && <Tag tone="accent">For {session.entity.name}</Tag>}
           {toast && <Tag tone="success">{toast}</Tag>}
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
-          <Button size="sm" onClick={() => runNow()} disabled={running}>
-            {running ? 'Running…' : 'Refresh'}
-          </Button>
-          <Button size="sm" onClick={exportCsv}>Export CSV</Button>
-          {session.isOwner && (
-            <>
-              <Chip active={selectedDashboardIds.length > 0}
-                onClick={() => setDashModalOpen(true)}
-              >
-                {selectedDashboardIds.length > 0
-                  ? `Dashboards (${selectedDashboardIds.length})`
-                  : 'Add to dashboard'}
-              </Chip>
-              {reportId && (
-                <Button size="sm" onClick={() => saveReport({ asNew: true })} disabled={saving}>Save copy</Button>
-              )}
-              <Button size="sm" variant="primary" onClick={() => saveReport()} disabled={saving}>
-                {saving ? 'Saving…' : 'Save report'}
-              </Button>
-            </>
-          )}
+          <Buttons size="sm">
+            <PageActions
+              refresh={{ busy: running, onClick: () => runNow() }}
+              menu={[
+                session.isOwner && { label: selectedDashboardIds.length > 0 ? `Change dashboards (${selectedDashboardIds.length})` : 'Add to dashboard', onClick: () => setDashModalOpen(true) },
+                selectedDashboardIds.length > 0 && { label: 'Open dashboard', onClick: () => navigate(`/dashboards/${encodeURIComponent(selectedDashboardIds[0])}`) },
+                ...report.items,
+                { label: 'Export CSV', onClick: exportCsv },
+                session.isOwner && reportId && { label: 'Save as a copy', icon: 'copy', disabled: saving, onClick: () => saveReport({ asNew: true }) },
+              ]}
+              main={session.isOwner && { label: saving ? 'Saving…' : 'Save', disabled: saving, onClick: () => saveReport() }}
+            />
+          </Buttons>
         </div>
-      </div>
-
-      {/* Mobile Pane Switcher */}
-      <div className="xl:hidden">
-        <Segmented
-          label="Builder panes"
-          value={mobilePane}
-          onChange={setMobilePane}
-          options={[
-            { value: 'preview', label: 'Preview' },
-            { value: 'fields', label: 'Fields' },
-            { value: 'configure', label: 'Configure' },
-            { value: 'filters', label: `Filters${config.filters?.length ? ` (${config.filters.length})` : ''}` },
-          ]}
-        />
       </div>
 
       <ErrorNotice error={runError} onRetry={() => runNow()} />
 
-      {/* 3-Pane HubSpot Studio Layout */}
-      <div className="grid gap-3 xl:grid-cols-[260px_minmax(0,1fr)_310px]">
-        {/* LEFT PANE: Object & Field Browser */}
-        <aside className={cx('panel flex flex-col gap-2.5 p-3 xl:max-h-[calc(100vh-148px)]', mobilePane !== 'fields' && 'hidden xl:flex')}>
-          <Select
-            label="Primary object type"
-            value={objectType}
-            onChange={changeObject}
-            options={objectOptions}
-          />
-          {activeObj?.associations?.length > 0 && (
-            <div className="flex flex-wrap items-center gap-1">
-              <span className="text-2xs font-semibold uppercase tracking-wide text-muted">Joined:</span>
-              {activeObj.associations.map((a) => (
-                <span key={a.key} className="rounded-md bg-brand-soft/70 px-1.5 py-0.5 text-2xs font-medium text-brand">
-                  + {a.label}
-                </span>
+      <ReportSentence schema={schema} object={activeObj} objects={schema.objects} config={config} onObject={changeObject}
+        onConfig={(next) => { setConfig(next); setViewMode('chart'); }} onAddFilter={addFilter} onFilter={updateFilter} onRemoveFilter={removeFilter} />
+
+      <section ref={report.area} className="flex min-w-0 flex-col gap-3 sm:gap-4">
+          {/* Totals Summary Strip */}
+          {result && (
+            <div className={cx('grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4', config.chartType === 'kpi' && 'no-print')}>
+              <div data-figure="" className="panel px-3 py-2">
+                <div className="text-2xs font-semibold uppercase tracking-wide text-muted">Matching records</div>
+                <div className="font-display text-lg font-bold tabular-nums text-ink">
+                  {(result.totals?.totalRecords ?? 0).toLocaleString('en-GB')}
+                </div>
+              </div>
+              {(result.metrics || []).slice(0, 3).map((m) => (
+                <div key={m.key} data-figure="" className="panel px-3 py-2">
+                  <div className="truncate text-2xs font-semibold uppercase tracking-wide text-muted">{m.label}</div>
+                  <div className="font-display text-lg font-bold tabular-nums text-brand">
+                    {formatReportValue(result.totals?.[m.key] ?? 0, m.format)}
+                  </div>
+                </div>
               ))}
             </div>
           )}
+
+          {/* Main Chart / Table Preview Card */}
+          {description.trim() && <p data-print="" hidden>{description}</p>}
+          <Card
+            title={name || 'Preview'}
+            subtitle={result
+              ? `${activeObj?.label}${result.groupBy ? ` · Grouped by ${result.groupBy.label}` : ''}${result.breakDownBy ? ` / ${result.breakDownBy.label}` : ''}${result.dateWindow?.from || result.dateWindow?.to ? ` · ${result.dateWindow.from || '…'} to ${result.dateWindow.to || '…'}` : ''}`
+              : 'Building preview…'}
+            actions={<>
+              {running && <Tag tone="info">Updating…</Tag>}
+              {showGroupings && <Segmented size="sm" label="Preview mode" value={viewMode} onChange={setViewMode} options={[{ value: 'chart', label: 'Chart' }, { value: 'data', label: 'Data' }]} />}
+              {config.chartType === 'table' && <Button size="sm" onClick={() => setPickingColumns(true)}>Edit columns</Button>}
+            </>}
+          >
+            {!result && running ? (
+              <Loading />
+            ) : result ? (
+              <ReportWithRecords
+                run={ask}
+                result={result}
+                chartTypeOverride={viewMode === 'data' && showGroupings ? 'pivot' : null}
+                height={360}
+              />
+            ) : (
+              <Notice tone="info">Finish the sentence above to see your report.</Notice>
+            )}
+            {/* Nobody can point at a chart on paper, so its figures go under it. */}
+            {result && showGroupings && config.chartType !== 'pivot' && viewMode !== 'data' && result.rows?.length > 0 && (
+              <div data-print="" hidden><ReportChart result={result} chartTypeOverride="pivot" /></div>
+            )}
+          </Card>
+
+          {config.chartType !== 'table' && result && (
+            <RecordsPreview key={objectType} config={config} fields={activeObj?.fields || []} run={ask} scope={`${objectType}-${session.entity?.id || ''}`}
+              onColumns={(columns) => updateConfig({ columns: columns || DEFAULT_CONFIG(activeObj).columns })} />
+          )}
+      </section>
+
+      <Advanced name="report-settings" label="All settings" hint="More figures, order, limit and description">
+        <div className="grid items-start gap-3 lg:grid-cols-2">
+          <div className="flex flex-col gap-2.5">
           <Input size="sm"
             type="search"
             value={fieldQuery}
             onChange={(e) => setFieldQuery(e.target.value)}
             placeholder="Search fields…"
-            aria-label="Search object fields"
+            aria-label="Search fields"
           />
-          <div className="no-scrollbar flex-1 space-y-3 overflow-y-auto pr-0.5">
+          <div className="max-h-96 space-y-3 overflow-y-auto pr-0.5">
             {groupedFields.map(([groupLabel, fields]) => (
               <div key={groupLabel}>
                 <div className="mb-1 text-2xs font-semibold uppercase tracking-wider text-muted">{groupLabel}</div>
@@ -747,7 +773,7 @@ function ReportStudio({ schema, dashboards = [], reloadDashboards = null, initia
                       <li
                         key={field.key}
                         className={cx(
-                          'rounded-lg border px-2 py-1.5 transition',
+                          'rounded-lg border py-0.5 pl-2 pr-0.5 transition',
                           inGroup || inBreak || inMetric ? 'border-brand/40 bg-brand-soft/25' : 'border-line/70 bg-paper/30 hover:border-line hover:bg-paper/70',
                         )}
                       >
@@ -758,29 +784,17 @@ function ReportStudio({ schema, dashboards = [], reloadDashboards = null, initia
                           <span className="min-w-0 flex-1 truncate text-xs font-medium text-ink" title={field.label}>
                             {field.label}
                           </span>
-                        </div>
-                        <div className="mt-1 flex flex-wrap gap-1">
-                          {showGroupings && (
-                            <Chip active={inGroup}
-                              onClick={() => updateConfig({ groupBy: field.key, dateBucket: field.type === 'date' ? 'month' : config.dateBucket })}
-                            >
-                              X-axis
-                            </Chip>
-                          )}
-                          {showBreakdown && (
-                            <Chip active={inBreak} onClick={() => updateConfig({ breakDownBy: inBreak ? null : field.key })}>Break</Chip>
-                          )}
-                          {['number', 'currency', 'percent'].includes(field.type) && (
-                            <Chip onClick={() => addMetric(field.key, 'sum')}>Sum</Chip>
-                          )}
-                          {config.chartType === 'table' && (
-                            <Chip active={inCol}
-                              onClick={() => toggleColumn(field.key)}
-                            >
-                              Col
-                            </Chip>
-                          )}
-                          <Chip onClick={() => addFilter(field.key)}>Filter</Chip>
+                          {inGroup && <Tag tone="accent">X-axis</Tag>}
+                          {inBreak && <Tag tone="accent">Split</Tag>}
+                          {inMetric && config.chartType !== 'table' && <Tag tone="accent">{showGroupings ? 'Y-axis' : 'Figure'}</Tag>}
+                          {inCol && config.chartType === 'table' && <Tag tone="accent">Column</Tag>}
+                          <ActionsMenu icon="add" label={`Use ${field.label}`} items={[
+                            showGroupings && { label: 'X-axis', hint: 'group by', selected: inGroup, icon: 'right', onClick: () => updateConfig({ groupBy: field.key, dateBucket: field.type === 'date' ? 'month' : config.dateBucket }) },
+                            showBreakdown && { label: 'Split by', hint: 'a colour each', selected: inBreak, icon: 'note', onClick: () => updateConfig({ breakDownBy: inBreak ? null : field.key }) },
+                            config.chartType !== 'table' && { label: showGroupings ? 'Y-axis' : 'Figure', hint: 'measure', selected: inMetric, icon: 'up', onClick: () => setConfig((prev) => withMeasure(prev, field)) },
+                            config.chartType === 'table' && { label: 'Column', selected: inCol, icon: 'note', onClick: () => toggleColumn(field.key) },
+                            { label: 'Filter', icon: 'settings', onClick: () => addFilter(field.key) },
+                          ].filter(Boolean)} />
                         </div>
                       </li>
                     );
@@ -792,171 +806,17 @@ function ReportStudio({ schema, dashboards = [], reloadDashboards = null, initia
               <p className="py-4 text-center text-xs text-muted">No fields match “{fieldQuery}”.</p>
             )}
           </div>
-        </aside>
-
-        {/* CENTRE PANE: Visualisation Picker & Live Canvas */}
-        <section className={cx('flex min-w-0 flex-col gap-3 sm:gap-4', mobilePane !== 'preview' && 'hidden xl:flex')}>
-          {/* Chart Picker Bar */}
-          <div className="panel flex flex-wrap items-center justify-between gap-2 px-2.5 py-2">
-            <div className="flex flex-wrap gap-1" role="group" aria-label="Chart type">
-              {CHART_OPTIONS.map((opt) => {
-                const active = config.chartType === opt.id;
-                return (
-                  <Chip key={opt.id} active={active}
-                    onClick={() => {
-                      const patch = { chartType: opt.id };
-                      if (opt.id === 'table' && config.sortBy?.startsWith('metric_')) patch.sortBy = activeObj?.defaultDate || 'id';
-                      if (opt.id !== 'table' && config.chartType === 'table') patch.sortBy = 'metric_0';
-                      updateConfig(patch);
-                      setViewMode('chart');
-                    }}>
-                    <ChartIcon path={opt.icon} />
-                    <span>{opt.label}</span>
-                  </Chip>
-                );
-              })}
-            </div>
-            {showGroupings && (
-              <Segmented
-                size="sm"
-                label="Preview mode"
-                value={viewMode}
-                onChange={setViewMode}
-                options={[
-                  { value: 'chart', label: 'Chart' },
-                  { value: 'data', label: 'Data' },
-                ]}
-              />
-            )}
           </div>
-
-          {/* Totals Summary Strip */}
-          {result && (
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
-              <div className="panel px-3 py-2">
-                <div className="text-2xs font-semibold uppercase tracking-wide text-muted">Matching records</div>
-                <div className="font-display text-lg font-bold tabular-nums text-ink">
-                  {(result.totals?.totalRecords ?? 0).toLocaleString('en-GB')}
-                </div>
-              </div>
-              {(result.metrics || []).slice(0, 3).map((m) => (
-                <div key={m.key} className="panel px-3 py-2">
-                  <div className="truncate text-2xs font-semibold uppercase tracking-wide text-muted">{m.label}</div>
-                  <div className="font-display text-lg font-bold tabular-nums text-brand">
-                    {formatReportValue(result.totals?.[m.key] ?? 0, m.format)}
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-
-          {/* Main Chart / Table Preview Card */}
-          <Card
-            title={name || 'Preview'}
-            subtitle={result
-              ? `${activeObj?.label}${result.groupBy ? ` · Grouped by ${result.groupBy.label}` : ''}${result.breakDownBy ? ` / ${result.breakDownBy.label}` : ''}${result.dateWindow?.from || result.dateWindow?.to ? ` · ${result.dateWindow.from || '…'} to ${result.dateWindow.to || '…'}` : ''}`
-              : 'Building preview…'}
-            actions={running ? <Tag tone="info">Updating…</Tag> : null}
-          >
-            {!result && running ? (
-              <Loading />
-            ) : result ? (
-              <ReportChart
-                result={result}
-                chartTypeOverride={viewMode === 'data' && showGroupings ? 'pivot' : null}
-                height={360}
-              />
-            ) : (
-              <Notice tone="info">Choose fields on the left or pick a chart type above to preview your report.</Notice>
-            )}
-          </Card>
-
-          {/* Optional Description */}
-          <div className="panel px-3 py-2">
-            <TextInput
-              label="Description (optional)"
-              value={description}
-              onChange={setDescription}
-              placeholder="Explain what this report tracks and how it should be used…"
-            />
-          </div>
-        </section>
-
-        {/* RIGHT PANE: Configure & Filters */}
-        <aside className={cx('panel flex flex-col gap-3 p-3 xl:max-h-[calc(100vh-148px)] xl:overflow-y-auto', !['configure', 'filters'].includes(mobilePane) && 'hidden xl:flex')}>
-          <div className="hidden xl:block">
-            <Segmented
-              label="Settings panel"
-              value={rightTab}
-              onChange={setRightTab}
-              options={[
-                { value: 'configure', label: 'Configure' },
-                { value: 'filters', label: `Filters${config.filters?.length ? ` (${config.filters.length})` : ''}` },
-              ]}
-            />
-          </div>
-
-          {(rightTab === 'configure' || mobilePane === 'configure') && mobilePane !== 'filters' && (
             <div className="space-y-3">
-              {showGroupings && (
-                <div className="space-y-2 rounded-lg border border-line bg-paper/40 p-2.5">
-                  <Select
-                    label="Group by (X-axis / Rows)"
-                    value={config.groupBy || ''}
-                    onChange={(val) => {
-                      const f = fieldsByKey[val];
-                      updateConfig({
-                        groupBy: val || null,
-                        ...(f?.type === 'date' ? { dateBucket: 'month', sortBy: 'dimension', sortDir: 'asc' } : {}),
-                      });
-                    }}
-                    options={[
-                      { value: '', label: 'None (single total)' },
-                      ...(activeObj?.fields || []).map((f) => ({ value: f.key, label: f.label, group: f.group })),
-                    ]}
-                  />
-                  {isGroupedFieldDate && (
-                    <Select
-                      label="Date grouping"
-                      value={config.dateBucket || 'month'}
-                      onChange={(val) => updateConfig({ dateBucket: val })}
-                      options={(schema.dateBuckets || []).map((b) => ({ value: b.id, label: b.label }))}
-                    />
-                  )}
-                </div>
-              )}
-
-              {showBreakdown && (
-                <div className="space-y-2 rounded-lg border border-line bg-paper/40 p-2.5">
-                  <Select
-                    label="Breakdown (Stack / Columns)"
-                    value={config.breakDownBy || ''}
-                    onChange={(val) => updateConfig({ breakDownBy: val || null })}
-                    options={[
-                      { value: '', label: 'None' },
-                      ...(activeObj?.fields || []).filter((f) => f.key !== config.groupBy).map((f) => ({ value: f.key, label: f.label, group: f.group })),
-                    ]}
-                  />
-                  {isBreakFieldDate && (
-                    <Select
-                      label="Breakdown date grouping"
-                      value={config.breakDownBucket || 'month'}
-                      onChange={(val) => updateConfig({ breakDownBucket: val })}
-                      options={(schema.dateBuckets || []).map((b) => ({ value: b.id, label: b.label }))}
-                    />
-                  )}
-                </div>
-              )}
-
               {config.chartType !== 'table' && (
                 <div className="space-y-2 rounded-lg border border-line bg-paper/40 p-2.5">
                   <div className="flex items-center justify-between">
-                    <span className="text-2xs font-semibold uppercase tracking-wide text-muted">Metrics (Y-axis)</span>
+                    <span className="text-2xs font-semibold uppercase tracking-wide text-muted">{showGroupings ? 'Y-axis (what to measure)' : 'Figures'}</span>
                     <TextButton
                       onClick={() => addMetric(numericFields[0]?.key || 'id', numericFields[0] ? 'sum' : 'count')}
                       disabled={(config.metrics || []).length >= 5}
                     >
-                      Add metric
+                      Add figure
                     </TextButton>
                   </div>
                   {(config.metrics || []).map((m, idx) => {
@@ -966,7 +826,7 @@ function ReportStudio({ schema, dashboards = [], reloadDashboards = null, initia
                     return (
                       <div key={idx} className="panel-inset space-y-1.5 p-2">
                         <div className="flex items-center justify-between gap-1">
-                          <span className="text-2xs font-semibold uppercase text-muted">Metric {idx + 1}</span>
+                          <span className="text-2xs font-semibold uppercase text-muted">Figure {idx + 1}</span>
                           {config.metrics.length > 1 && (
                             <TextButton tone="danger" onClick={() => removeMetric(idx)}>
                               Remove
@@ -975,13 +835,13 @@ function ReportStudio({ schema, dashboards = [], reloadDashboards = null, initia
                         </div>
                         <div className="grid grid-cols-[100px_minmax(0,1fr)] gap-1.5">
                           <Select
-                            aria-label={`Metric ${idx + 1} aggregation`}
+                            aria-label={`Figure ${idx + 1}: how to work it out`}
                             value={m.agg}
                             onChange={(val) => updateMetric(idx, { agg: val })}
                             options={aggOpts.map((a) => ({ value: a.id, label: a.label }))}
                           />
                           <Select
-                            aria-label={`Metric ${idx + 1} field`}
+                            aria-label={`Figure ${idx + 1}: field`}
                             value={m.field}
                             onChange={(val) => updateMetric(idx, { field: val })}
                             options={(activeObj?.fields || []).map((fld) => ({ value: fld.key, label: fld.label, group: fld.group }))}
@@ -996,34 +856,18 @@ function ReportStudio({ schema, dashboards = [], reloadDashboards = null, initia
                     );
                   })}
                   {config.breakDownBy && (config.metrics || []).length > 1 && (
-                    <p className="text-2xs text-muted">Breakdown charts plot Metric 1 across breakdown series.</p>
+                    <p className="text-2xs text-muted">With Split by on, the chart shows Figure 1 only.</p>
                   )}
                 </div>
               )}
 
-              {config.chartType === 'table' && (
-                <div className="space-y-2 rounded-lg border border-line bg-paper/40 p-2.5">
-                  <div className="text-2xs font-semibold uppercase tracking-wide text-muted">
-                    Visible columns ({config.columns?.length || 0})
-                  </div>
-                  <div className="max-h-56 space-y-1 overflow-y-auto pr-1">
-                    {(activeObj?.fields || []).map((f) => (
-                      <label key={f.key} className="flex items-center gap-2 rounded-md px-1 py-0.5 text-xs hover:bg-surface">
-                        <input
-                          type="checkbox"
-                          className="h-3.5 w-3.5 accent-brand"
-                          checked={config.columns?.includes(f.key) || false}
-                          onChange={() => toggleColumn(f.key)}
-                        />
-                        <span className="min-w-0 flex-1 truncate">{f.label}</span>
-                        {f.source !== 'core' && <span className="text-2xs text-muted">{f.source}</span>}
-                      </label>
-                    ))}
-                  </div>
-                </div>
-              )}
-
               <div className="space-y-2 rounded-lg border border-line bg-paper/40 p-2.5">
+                {dateFields.length > 0 && <Select
+                  label="Which date the dates are about"
+                  value={config.dateRange?.field || activeObj?.defaultDate || ''}
+                  onChange={(val) => updateConfig({ dateRange: { ...config.dateRange, field: val } })}
+                  options={dateFields.map((f) => ({ value: f.key, label: f.label, group: f.group }))}
+                />}
                 <div className="grid grid-cols-2 gap-1.5">
                   <Select
                     label="Sort by"
@@ -1033,8 +877,8 @@ function ReportStudio({ schema, dashboards = [], reloadDashboards = null, initia
                       config.chartType === 'table'
                         ? (activeObj?.fields || []).map((f) => ({ value: f.key, label: f.label }))
                         : [
-                            { value: 'metric_0', label: 'Metric 1 value' },
-                            { value: 'dimension', label: 'Group label' },
+                            { value: 'metric_0', label: 'Figure 1' },
+                            { value: 'dimension', label: 'Group name' },
                           ]
                     }
                   />
@@ -1043,8 +887,8 @@ function ReportStudio({ schema, dashboards = [], reloadDashboards = null, initia
                     value={config.sortDir || 'desc'}
                     onChange={(val) => updateConfig({ sortDir: val })}
                     options={[
-                      { value: 'desc', label: 'High → Low' },
-                      { value: 'asc', label: 'Low → High' },
+                      { value: 'desc', label: 'High to low' },
+                      { value: 'asc', label: 'Low to high' },
                     ]}
                   />
                 </div>
@@ -1054,122 +898,14 @@ function ReportStudio({ schema, dashboards = [], reloadDashboards = null, initia
                   onChange={(val) => updateConfig({ limit: Number(val) })}
                   options={[10, 25, 50, 100, 250, 500].map((n) => ({ value: String(n), label: `Top ${n}` }))}
                 />
+                <TextInput label="Description (optional)" value={description} onChange={setDescription} placeholder="What this report shows" />
               </div>
             </div>
-          )}
+        </div>
+      </Advanced>
 
-          {(rightTab === 'filters' || mobilePane === 'filters') && mobilePane !== 'configure' && (
-            <div className="space-y-3">
-              {/* Date Range Card */}
-              <div className="space-y-2 rounded-lg border border-line bg-paper/40 p-2.5">
-                <div className="text-2xs font-semibold uppercase tracking-wide text-muted">Date range</div>
-                <Select
-                  label="Date field"
-                  value={config.dateRange?.field || activeObj?.defaultDate || ''}
-                  onChange={(val) => updateConfig({ dateRange: { ...config.dateRange, field: val } })}
-                  options={dateFields.map((f) => ({ value: f.key, label: f.label, group: f.group }))}
-                />
-                <Select
-                  label="Time window"
-                  value={config.dateRange?.preset || 'all_time'}
-                  onChange={(val) => updateConfig({ dateRange: { ...config.dateRange, preset: val } })}
-                  options={(schema.datePresets || []).map((p) => ({ value: p.id, label: p.label }))}
-                />
-                {config.dateRange?.preset === 'custom' && (
-                  <div className="grid grid-cols-2 gap-1.5">
-                    <TextInput
-                      label="From"
-                      type="date"
-                      value={config.dateRange?.from || ''}
-                      onChange={(val) => updateConfig({ dateRange: { ...config.dateRange, from: val } })}
-                    />
-                    <TextInput
-                      label="To"
-                      type="date"
-                      value={config.dateRange?.to || ''}
-                      onChange={(val) => updateConfig({ dateRange: { ...config.dateRange, to: val } })}
-                    />
-                  </div>
-                )}
-              </div>
-
-              {/* Field Filter Rules */}
-              <div className="space-y-2 rounded-lg border border-line bg-paper/40 p-2.5">
-                <div className="flex items-center justify-between">
-                  <span className="text-2xs font-semibold uppercase tracking-wide text-muted">Filters (AND)</span>
-                  <TextButton onClick={() => addFilter()}>
-                    Add filter
-                  </TextButton>
-                </div>
-                {!(config.filters || []).length && (
-                  <p className="text-xs text-muted">No field filters yet — showing all records in the selected date window.</p>
-                )}
-                {(config.filters || []).map((flt, idx) => {
-                  const field = fieldsByKey[flt.field];
-                  const fType = field?.type || 'text';
-                  const ops = schema.operators?.[fType] || schema.operators?.text || [];
-                  const needsValue = !['is_empty', 'is_not_empty', 'is_true', 'is_false'].includes(flt.op);
-                  const isBetween = flt.op === 'between';
-                  return (
-                    <div key={idx} className="panel-inset space-y-1.5 p-2">
-                      <div className="flex items-center justify-between">
-                        <span className="text-2xs font-semibold uppercase text-muted">Rule {idx + 1}</span>
-                        <TextButton tone="danger" onClick={() => removeFilter(idx)}>
-                          Remove
-                        </TextButton>
-                      </div>
-                      <Select
-                        aria-label={`Filter ${idx + 1} field`}
-                        value={flt.field}
-                        onChange={(val) => updateFilter(idx, { field: val })}
-                        options={(activeObj?.fields || []).map((fld) => ({ value: fld.key, label: fld.label, group: fld.group }))}
-                      />
-                      <Select
-                        aria-label={`Filter ${idx + 1} operator`}
-                        value={flt.op}
-                        onChange={(val) => updateFilter(idx, { op: val })}
-                        options={ops.map((o) => ({ value: o.id, label: o.label }))}
-                      />
-                      {needsValue && (
-                        field?.options?.length && flt.op !== 'in' ? (
-                          <Select
-                            aria-label={`Filter ${idx + 1} value`}
-                            value={flt.value ?? ''}
-                            onChange={(val) => updateFilter(idx, { value: val })}
-                            options={[{ value: '', label: 'Select value…' }, ...field.options]}
-                          />
-                        ) : isBetween ? (
-                          <div className="grid grid-cols-2 gap-1.5">
-                            <TextInput
-                              type={fType === 'date' ? 'date' : 'number'}
-                              placeholder="Min"
-                              value={flt.value ?? ''}
-                              onChange={(val) => updateFilter(idx, { value: val })}
-                            />
-                            <TextInput
-                              type={fType === 'date' ? 'date' : 'number'}
-                              placeholder="Max"
-                              value={flt.valueTo ?? ''}
-                              onChange={(val) => updateFilter(idx, { valueTo: val })}
-                            />
-                          </div>
-                        ) : (
-                          <TextInput
-                            type={fType === 'date' ? 'date' : ['number', 'currency', 'percent'].includes(fType) ? 'number' : 'text'}
-                            placeholder={flt.op === 'in' ? 'Comma-separated values…' : 'Value…'}
-                            value={flt.value ?? ''}
-                            onChange={(val) => updateFilter(idx, { value: val })}
-                          />
-                        )
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-        </aside>
-      </div>
+      {pickingColumns && <ColumnEditor all={(activeObj?.fields || []).map(({ key, label }) => ({ key, label }))} shown={(config.columns || []).filter((k) => fieldsByKey[k])} standard={DEFAULT_CONFIG(activeObj).columns}
+        ownFields={false} most={16} none="Pick at least one, or the standard ones are used." onClose={() => setPickingColumns(false)} onSave={(keys) => updateConfig({ columns: keys?.length ? keys : DEFAULT_CONFIG(activeObj).columns })} />}
 
       <AddToDashboardModal
         open={dashModalOpen}

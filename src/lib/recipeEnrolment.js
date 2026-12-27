@@ -18,23 +18,23 @@ export const ENROL_RECORD_BY_KEY = Object.fromEntries(ENROL_RECORD_TYPES.map((t)
 export const ENROL_RECORD_BY_PATH = Object.fromEntries(ENROL_RECORD_TYPES.map((t) => [t.path, t]));
 
 export const ENROL_OPERATORS = [
-  { key: 'eq', label: 'equals', needsValue: true },
-  { key: 'neq', label: 'does not equal', needsValue: true },
+  { key: 'eq', label: 'is', needsValue: true },
+  { key: 'neq', label: 'is not', needsValue: true },
   { key: 'contains', label: 'contains', needsValue: true },
   { key: 'not_contains', label: 'does not contain', needsValue: true },
   { key: 'starts_with', label: 'starts with', needsValue: true },
   { key: 'in', label: 'is any of', needsValue: true },
   { key: 'not_in', label: 'is none of', needsValue: true },
-  { key: 'gt', label: 'is greater than', needsValue: true },
+  { key: 'gt', label: 'is more than', needsValue: true },
   { key: 'gte', label: 'is at least', needsValue: true },
   { key: 'lt', label: 'is less than', needsValue: true },
   { key: 'lte', label: 'is at most', needsValue: true },
-  { key: 'is_known', label: 'is known', needsValue: false },
+  { key: 'is_known', label: 'is filled in', needsValue: false },
   { key: 'is_unknown', label: 'is empty', needsValue: false },
   { key: 'changed', label: 'has changed', needsValue: false, changeOnly: true },
   { key: 'changed_to', label: 'changed to', needsValue: true, changeOnly: true },
   { key: 'changed_from', label: 'changed from', needsValue: true, changeOnly: true },
-  { key: 'progressed', label: 'progressed forward', needsValue: false, changeOnly: true, orderedOnly: true },
+  { key: 'progressed', label: 'has moved forward', needsValue: false, changeOnly: true, orderedOnly: true },
 ];
 
 export const ENROL_OPERATOR_SET = new Set(ENROL_OPERATORS.map((o) => o.key));
@@ -348,11 +348,11 @@ export function summariseEnrolment(enrolment) {
   const excludes = cleanRules(enrolment.exclusions);
   const parts = [];
   if (includes.length) {
-    const joiner = enrolment.match === 'any' ? ' OR ' : ' AND ';
-    parts.push(`if ${includes.slice(0, 2).map(describeCondition).join(joiner)}${includes.length > 2 ? ` (+${includes.length - 2})` : ''}`);
+    const joiner = enrolment.match === 'any' ? ' or ' : ' and ';
+    parts.push(`if ${includes.slice(0, 2).map(describeCondition).join(joiner)}${includes.length > 2 ? `, and ${includes.length - 2} more` : ''}`);
   }
   if (excludes.length) {
-    parts.push(`excluding ${excludes.length} rule${excludes.length === 1 ? '' : 's'}`);
+    parts.push(`leaving some out`);
   }
   return parts.join(' · ');
 }

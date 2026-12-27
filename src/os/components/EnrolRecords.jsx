@@ -15,7 +15,7 @@ const namesOf = (type) => plural[type] || `${type.replaceAll('-', ' ')}s`;
 const count = (n, type) => `${n} ${n === 1 ? type.replaceAll('-', ' ') : namesOf(type)}`;
 const TYPES = Object.keys(activityTypes).map((value) => ({ value, label: namesOf(value).replace(/^./, (c) => c.toUpperCase()) }));
 const STATUS = {
-  ready: ['Ready', 'info'], started: ['Enrolled', 'success'], running: ['Already in this recipe', 'neutral'],
+  ready: ['Ready', 'info'], started: ['Started', 'success'], running: ['Already in this recipe', 'neutral'],
   missing: ['Details missing', 'warning'], gone: ['No longer there', 'neutral'], failed: ['Not started', 'danger'],
 };
 
@@ -59,20 +59,20 @@ export default function EnrolRecords({ recipe, recordType, recordIds = [], onClo
   const tick = (id, shift) => { setChosen((now) => toggleSelection(now, shown.map((r) => r.id), id, { shift, anchor })); setAnchor(id); };
 
   return (
-    <Modal open wide title={recipe ? `Enrol records · ${recipe.name}` : 'Enrol in a recipe'} onClose={onClose}
+    <Modal open wide title={recipe ? `Run for several · ${recipe.name}` : 'Enrol in a recipe'} onClose={onClose}
       footer={done ? <Button variant="primary" onClick={onClose}>Close</Button> : <>
         <Button onClick={checked ? () => setChecked(null) : onClose} disabled={busy}>{checked ? 'Back' : 'Cancel'}</Button>
         {checked && checked.ask.length > 0 && <Button onClick={() => send(true)} disabled={busy}>Check again</Button>}
         {checked
-          ? <Button variant="primary" onClick={() => send(false)} disabled={busy || !checked.ready}>{busy ? 'Enrolling…' : `Enrol ${checked.ready}`}</Button>
+          ? <Button variant="primary" onClick={() => send(false)} disabled={busy || !checked.ready}>{busy ? 'Starting…' : `Start ${checked.ready}`}</Button>
           : <Button variant="primary" onClick={() => send(true)} disabled={busy || !recipeId || !chosen.size || chosen.size > MAX}>{busy ? 'Checking…' : 'Next'}</Button>}
       </>}>
       <div className="space-y-3 sm:space-y-4">
         <ErrorNotice error={error || recipes.error || list.error} />
         {checked ? <>
           <Notice tone={done && checked.started ? 'success' : 'neutral'}>
-            {done ? `${count(checked.started, type)} enrolled. Each has its own run in Recipes › Runs.`
-              : `${count(checked.ready, type)} ready to enrol.${(checked.recipe?.contacts) ? ' Messages wait for your approval, one for each record.' : ''}`}
+            {done ? `${count(checked.started, type)} started. Each has its own run in Recipes › All runs.`
+              : `${count(checked.ready, type)} ready to start.${(checked.recipe?.contacts) ? ' Messages wait for your approval, one for each record.' : ''}`}
           </Notice>
           {!done && checked.ask.map((q) => (
             <TextInput key={q.key} label={`${q.label} (for all that need it)`} type={['number', 'date', 'url', 'email'].includes(q.type) ? q.type : 'text'}
@@ -100,7 +100,7 @@ export default function EnrolRecords({ recipe, recordType, recordIds = [], onClo
           </div>
           <Input type="search" aria-label="Find records" placeholder={`Find ${namesOf(type)}`} value={search} onChange={(e) => setSearch(e.target.value)} />
           <div className="flex flex-wrap items-center gap-2">
-            <span role="status" className="mr-auto text-xs text-muted">{count(chosen.size, type)} chosen{chosen.size > MAX ? `. Enrol up to ${MAX} at a time.` : ''}</span>
+            <span role="status" className="mr-auto text-xs text-muted">{count(chosen.size, type)} chosen{chosen.size > MAX ? `. Start up to ${MAX} at a time.` : ''}</span>
             {shown.length > 0 && <Button size="sm" onClick={() => setChosen((now) => new Set([...now, ...shown.map((r) => r.id)].slice(0, MAX)))}>Select all shown</Button>}
             {chosen.size > 0 && <Button size="sm" onClick={() => setChosen(new Set())}>Clear</Button>}
           </div>

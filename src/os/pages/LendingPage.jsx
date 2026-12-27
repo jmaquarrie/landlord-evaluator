@@ -1,7 +1,7 @@
 // Lender pack figures (printable, #/lender-pack/print?entity=...; the checklist is LenderPackPage.jsx) and Finance > Capital planner.
 // Server: server/src/domain/lending.js.
 import { useState } from 'react';
-import { Button, Card, NumberInput, Tag, cx, Stat, BackLink, Input } from '../../components/ui.jsx';
+import { Button, Card, NumberInput, Tag, cx, Stat, BackLink, Input, FigureRow } from '../../components/ui.jsx';
 import { hashQuery } from '../../router.js';
 import { api, useLoad } from '../api.js';
 import { EntityDot, ErrorNotice, Loading, RequireServer, Table, TableHeader } from '../components.jsx';
@@ -49,7 +49,7 @@ function LenderPack() {
               <Fig label="Total value" value={gbp(pack.household.value)} />
               <Fig label="Total borrowing" value={gbp(pack.household.debt)} />
               <Fig label="Loan to value" value={pct(pack.household.ltv)} />
-              <Fig label="Net equity" value={gbp(pack.household.equity)} />
+              <Fig label="Net worth" value={gbp(pack.household.equity)} />
             </dl>
           )}
         </header>
@@ -190,13 +190,13 @@ export function CapitalPlanner({ filter }) {
         </div>
         <p className="mt-3 text-xs text-muted">Rental cover needed: {plan.cfg.icrCompanyPercent}% for companies, {plan.cfg.icrPersonalPercent}% for personal names. Releases under {gbp(plan.cfg.minReleaseGbp)} are not counted.</p>
       </Card>
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+      <FigureRow label="Borrowing in figures">
         <BigStat dark label="Available today" value={gbp(t.availableToday)} hint="After reserves and project costs" />
         <BigStat label="Project commitments" value={gbp(t.committed)} />
         <BigStat label="Potential release" value={gbp(t.release)} hint="After estimated refinancing costs" />
         <BigStat label="After refinancing" value={gbp(t.available)} hint={t.deals != null ? `About ${t.deals} deal${t.deals === 1 ? '' : 's'} at ${gbp(t.dealCashNeeded)} each` : undefined} />
 
-      </div>
+      </FigureRow>
       {plan.entities.map((e) => (
         <Card key={e.entity_id} padded={false}>
           <TableHeader title={<span className="flex items-center gap-2"><EntityDot entity={e} />{e.name}</span>}

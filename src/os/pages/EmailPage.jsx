@@ -1,14 +1,16 @@
+import ComposeEmail from '../components/ComposeEmail.jsx';
 import EmailTimeline from '../components/EmailTimeline.jsx';
 import { emailAfter, replyMailbox, targetName } from '../../lib/emailView.js';
 import RecordRecipe from '../components/RecordRecipe.jsx';
 // Email: mail from the domains in Settings > Email, with AI drafts, chat about an email, and
 // sending through the approval queue (Hermes or n8n sends). Server: server/src/routes/email.js.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Card, Chip, Modal, Notice, Segmented, Select, Tag, TextArea, TextInput, cx, IconButton, TextButton, BackLink, Input, Picker, Heading } from '../../components/ui.jsx';
+import { Button, Card, Chip, Notice, Segmented, Select, Tag, TextArea, TextInput, cx, IconButton, TextButton, BackLink, Input, Picker, Heading } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 import { ActionsMenu, ErrorNotice, Loading, PageHeader, RequireServer, SkeletonDetail, SkeletonList } from '../components.jsx';
 import EmailFiles from '../components/EmailFiles.jsx';
+import { inboxChanged } from '../inboxCounts.js';
 import RemindMenu from '../components/RemindMenu.jsx';
 import { initials } from '../format.js';
 import { entityFilter, useSession } from '../session.jsx';
@@ -17,6 +19,7 @@ import { navigate, hashQuery } from '../../router.js';
 import { remindLabel } from '../../lib/remind.js';
 import { toggleSelection } from '../../lib/selection.js';
 import { Conversation } from './ChatPage.jsx';
+import FormModal, { Fields, More } from '../components/FormModal.jsx';
 
 const when = (ts) => {
   const d = new Date(ts);
@@ -84,6 +87,7 @@ function Email({ id }) {
   const [ticked, setTicked] = useState(() => new Set());
   const anchor = useRef(null);
   const [bulkBusy, setBulkBusy] = useState(false);
+  const [writing, setWriting] = useState(false);
   const [undo, setUndo] = useState(null);
   const [version, setVersion] = useState(0);
   const prefs = useLoad(() => api.get('/api/email/settings'), 'email-prefs');
@@ -102,6 +106,7 @@ function Email({ id }) {
     `email:${JSON.stringify(scope)}:${status}:${attentionOnly}:${type}:${tag}:${inbox}:${term}`,
   );
   const counts = useLoad(() => api.get('/api/email/counts').catch(() => ({ drafts: 0, attention: 0, later: 0, open: 0 })), 'email-counts');
+  useEffect(() => { inboxChanged(); }, [counts.data?.open]); // the menu shows the same number
   const allTags = useLoad(() => api.get('/api/email/tags'), 'email-tags');
   useEffect(()=>{
     const controller=new AbortController();
@@ -124,6 +129,8 @@ function Email({ id }) {
     const timer = setInterval(() => { if (!document.hidden) { list.reload(); counts.reload(); } }, 60000);
     return () => clearInterval(timer);
   }, [list.reload, counts.reload]);
+  // No mailbox set up yet, which is not the same as nothing left to do. Members can't see the accounts, so not told.
+  const noMailbox = session.isOwner && prefs.data?.accounts?.length === 0 && !prefs.data.inboxes?.length;
   const showHermesCheck = prefs.data?.accounts?.length === 0;
   const sync = useLoad(() => showHermesCheck ? api.get('/api/email/sync') : null, showHermesCheck);
   const [starting,setStarting]=useState(false);
@@ -153,20 +160,20 @@ function Email({ id }) {
     finally{setStarting(false)}
   };
   // Sync: n8n's mail workflows look at the inboxes now, and what they find shows by itself as it arrives (F-492).
-  const n8n = useLoad(() => api.get('/api/hermes/n8n').catch(() => null), 'n8n-connection');
+  const n8n = useLoad(() => (session.isAdmin ? api.get('/api/hermes/n8n').catch(() => null) : Promise.resolve(null)), 'n8n-connection');
   const [syncing, setSyncing] = useState(false);
-  const [synced, setSynced] = useState(null);
+  const [synced, setSynced] = useState(false);
   const syncNow = async () => {
-    setSyncing(true); setProblem(null); setSynced(null);
+    setSyncing(true); setProblem(null); setSynced(false);
     try {
       if (n8n.data?.configured) await api.post('/api/email/sync/n8n', {});
-      setSynced(n8n.data?.configured ? 'n8n is checking your email. New messages show here as they arrive.' : 'setup');
+      else setSynced(true); // only said when there is something to set up (F-608)
     } catch (e) { setProblem(e); }
     finally { reloadAll(); setVersion((v) => v + 1); setSyncing(false); }
   };
   useEffect(() => {
     if (!synced) return undefined;
-    const t = setTimeout(() => setSynced(null), 12000);
+    const t = setTimeout(() => setSynced(false), 12000);
     return () => clearTimeout(t);
   }, [synced]);
   const types = useLoad(() => api.get('/api/config/lists'), 'lists');
@@ -289,17 +296,18 @@ function Email({ id }) {
 
   return (
     <>
+      {writing && <ComposeEmail close={() => { setWriting(false); reloadAll(); }} />}
       <div className={selected ? 'hidden lg:block' : ''}>
       <PageHeader title="Email" info="Mail from your properties, tenants, agents and followed senders. Tick emails to archive them or set a reminder; hold shift to tick a run."
         actions={<>
           {showHermesCheck && run && <span role="status" title={run.error || undefined} className={cx('hidden text-xs sm:inline', run.error ? 'text-rose-700' : 'text-muted')}>
             {running ? `${run.agent} is checking…` : `${run.error ? 'Last check failed' : 'Checked'} ${when(run.finished_at)}${run.added ? ` · ${run.added} new` : ''}`}
           </span>}
-          {showHermesCheck && <Button size="sm" disabled={starting||running} onClick={start}>{starting||running?'Checking…':'Check with Hermes'}</Button>}
-          <Button size="sm" disabled={syncing} onClick={syncNow}>{syncing ? 'Syncing…' : 'Sync'}</Button>
-        </>} />
-      {synced && <p role="status" className="mb-2 text-xs text-muted">{synced === 'setup'
-        ? <>List refreshed. To make n8n check your email too, <a className="font-medium text-brand underline" href="#/settings/workflows">add its API key</a>.</> : synced}</p>}
+        </>}
+        refresh={{ busy: syncing, onClick: syncNow }}
+        menu={[showHermesCheck && { label: starting || running ? 'Checking…' : 'Check with Hermes', icon: 'refresh', disabled: starting || running, onClick: start }]}
+        main={session.isOwner && { label: 'New email', onClick: () => setWriting(true) }} />
+      {synced && <p role="status" className="mb-2 text-xs text-muted">List refreshed.{session.isAdmin && <> To make n8n check your email too, <a className="font-medium text-brand underline" href="#/settings/workflows">add its API key</a>.</>}</p>}
       <ErrorNotice error={problem || sync.error} onRetry={showHermesCheck ? sync.reload : reloadAll}/>
       {run?.error && !running && <p className="mb-2 text-xs text-rose-700">{run.error}</p>}
       <div className="mb-2 flex flex-col gap-1.5 lg:flex-row lg:flex-wrap lg:items-center lg:gap-2">
@@ -345,7 +353,7 @@ function Email({ id }) {
           <Button size="sm" onClick={() => setBuilderOpen((o) => !o)} aria-expanded={builderOpen}>
             Filters
           </Button>
-          {filtered && <Button size="sm" variant="ghost" onClick={clearQueryBuilder}>Clear</Button>}
+          {filtered && <Button size="sm" onClick={clearQueryBuilder}>Clear</Button>}
           {builderOpen && (
             <div className="panel-pop absolute right-0 top-full z-20 mt-1.5 w-80 max-w-[calc(100vw-2rem)] p-3 space-y-2.5">
               <div className="flex items-center justify-between">
@@ -362,7 +370,7 @@ function Email({ id }) {
                 <span>has:attachment (only emails with files)</span>
               </label>
               <div className="flex items-center justify-end gap-2 pt-1 border-t border-line">
-                <Button size="sm" variant="ghost" onClick={clearQueryBuilder}>Clear</Button>
+                <Button size="sm" onClick={clearQueryBuilder}>Clear</Button>
                 <Button size="sm" variant="primary" onClick={applyQueryBuilder}>Apply</Button>
               </div>
             </div>
@@ -375,11 +383,11 @@ function Email({ id }) {
       <ErrorNotice error={list.error} onRetry={list.reload} />
       <div className="grid gap-3 sm:gap-4 lg:grid-cols-[minmax(0,360px)_minmax(0,1fr)]">
         <Card padded={false} className={cx('self-start lg:sticky lg:top-14 lg:max-h-[calc(100dvh-4.5rem)] lg:overflow-y-auto', selected && 'hidden lg:block')}>
-          {rows.length > 0 && (
+          {(rows.length > 0 || session.isOwner) && (
             <div className="no-scrollbar sticky top-0 z-10 flex min-h-[42px] flex-nowrap items-center gap-2 overflow-x-auto rounded-t-xl border-b border-line bg-surface px-3 py-1.5">
-              <input type="checkbox" aria-label="Select every email in the list" className="h-4 w-4 accent-brand"
+              {rows.length > 0 && <input type="checkbox" aria-label="Select every email in the list" className="h-4 w-4 accent-brand"
                 checked={picked.length === rows.length} ref={(el) => { if (el) el.indeterminate = picked.length > 0 && picked.length < rows.length; }}
-                onChange={() => setTicked(picked.length === rows.length ? new Set() : new Set(rows.map((e) => e.id)))} />
+                onChange={() => setTicked(picked.length === rows.length ? new Set() : new Set(rows.map((e) => e.id)))} />}
               {picked.length > 0 ? (
                 <>
                   <span className="text-xs font-semibold tabular-nums text-ink">{picked.length}<span className="sr-only"> selected</span></span>
@@ -396,13 +404,17 @@ function Email({ id }) {
                     : { label: 'Archive whole conversations', onClick: () => bulk({ ids: pickedIds, action: 'archive', conversation: true }, 'archived') }]} />
                   <IconButton icon="close" label="Clear selection" className="ml-auto"  onClick={() => setTicked(new Set())} />
                 </>
-              ) : <span className="text-xs text-muted">{rows.length} email{rows.length === 1 ? '' : 's'}</span>}
+              ) : <>
+                <span className="text-xs text-muted">{rows.length} email{rows.length === 1 ? '' : 's'}</span>
+              </>}
             </div>
           )}
           {undoBar}
-          {list.loading ? <SkeletonList rows={6} className="border-0 shadow-none" /> : rows.length === 0 ? (
+          {list.loading ? <SkeletonList rows={6} className="border-0 shadow-none" /> : list.error ? null : rows.length === 0 ? (
             <p className="p-3 sm:p-4 text-sm text-muted">
-              {filtered
+              {noMailbox && !filtered && ['open', 'all'].includes(status)
+                ? <>No email account is connected yet.{session.isAdmin && <> <a href="#/settings/email" className="text-brand underline">Add one in Settings › Email</a>.</>}</>
+                : filtered
                 ? 'No emails match these filters.'
                 : status === 'drafts'
                   ? 'No saved or suggested drafts.'
@@ -478,7 +490,7 @@ function Email({ id }) {
                         <span className="truncate text-muted" title={e.attention_reason || ''}>{e.attention_reason || 'Flagged for review'}</span>
                         <Button
                           size="sm"
-                          variant="ghost"
+                         
                           disabled={actionBusy === e.id}
                           onClick={() => markActioned(e.id)}
                         >
@@ -556,6 +568,7 @@ function EmailMessage({ id, open, timeline, version, targets, tagChoices, remind
   }, [version, reloadOwn]);
   const detail = open || own;
   const reload = () => { if (!open) own.reload(); onChanged(); };
+  const { can, canOpen } = useSession();
   const [error, setError] = useState(null);
   const muted = useRef([]);
   const [chat, setChat] = useState(false);
@@ -674,8 +687,8 @@ function EmailMessage({ id, open, timeline, version, targets, tagChoices, remind
     if (!emailTags.includes(clean)) {
       await patch({ tags: [...emailTags, clean] });
     }
-    if (clean === 'invoice') extractInvoice();
-    if (clean === 'statement') extractStatement();
+    if (clean === 'invoice' && can('finance')) extractInvoice();
+    if (clean === 'statement' && can('finance')) extractStatement();
   };
 
   const removeTag = async (t) => {
@@ -710,7 +723,7 @@ function EmailMessage({ id, open, timeline, version, targets, tagChoices, remind
                   <a className="text-brand underline" href={`#/contact/${e.known_contact.id}`}>{e.known_contact.name}</a>
                   : (e.direction === 'out' ? e.to_addresses.join(', ') : e.from_address || e.from_name)}
                 {e.domain_type && <> · {e.domain_type}</>}
-                {!e.known_contact && e.counterpart && <TextButton className="ml-2" onClick={() => setAddingContact(true)}>Add contact</TextButton>}
+                {!e.known_contact && e.counterpart && can('contacts') && <TextButton className="ml-2" onClick={() => setAddingContact(true)}>Add contact</TextButton>}
               </p>
               {e.received_by && <p>{e.direction === 'out' ? 'From' : 'To'} <span className="font-medium text-ink">{e.received_by}</span></p>}
             </div>
@@ -728,9 +741,9 @@ function EmailMessage({ id, open, timeline, version, targets, tagChoices, remind
             <RecordRecipe type="email" record={e} allowRecipe={e.direction!=='out'} size="sm"
               ignore={e.status !== 'ignored' && <Button size="sm" onClick={() => patch({ status: 'ignored' })}>Ignore</Button>}>
               {!open && <Button size="sm" onClick={() => navigate(`/email/${id}`)}>Reply to this email</Button>}
-              <Button size="sm" onClick={() => setChat((c) => !c)}>{chat ? 'Hide chat' : 'Ask AI'}</Button>
-              <Button size="sm" onClick={() => navigate(`/viewings?event=1&email=${encodeURIComponent(id)}`)}>New event or viewing</Button>
-              <Button size="sm" onClick={() => setAddingTask(true)}>New task</Button>
+              {canOpen('chat') && <Button size="sm" onClick={() => setChat((c) => !c)}>{chat ? 'Hide chat' : 'Ask AI'}</Button>}
+              {can('calendar') && <Button size="sm" onClick={() => navigate(`/viewings?event=1&email=${encodeURIComponent(id)}`)}>New event or viewing</Button>}
+              {can('work') && <Button size="sm" onClick={() => setAddingTask(true)}>New task</Button>}
               {e.status === 'done' && inTodo > 0 && <Button size="sm" onClick={archiveAll}>Archive conversation ({inTodo})</Button>}
               {archived > 1 && <Button size="sm" onClick={() => onBulk({ ids: [id], action: 'reopen', conversation: true }, 'moved to To do')}>Move conversation to To do</Button>}
               {e.resolved
@@ -816,7 +829,7 @@ function EmailMessage({ id, open, timeline, version, targets, tagChoices, remind
                 className="w-28"
               />
               <Button size="sm" type="submit" disabled={!newTag.trim()}>Add</Button>
-              <Button size="sm" variant="ghost" type="button" onClick={() => { setAddingNewTag(false); setNewTag(''); }}>Cancel</Button>
+              <Button size="sm" type="button" onClick={() => { setAddingNewTag(false); setNewTag(''); }}>Cancel</Button>
             </form>
           )}
           </EmailFact>
@@ -837,12 +850,12 @@ function EmailMessage({ id, open, timeline, version, targets, tagChoices, remind
             ))}
           {d.maintenance?.suggestions?.map(job=>
             <Button size="sm" key={job.id} onClick={()=>patch({linkProject:job.id})}>Link to {job.name}?</Button>)}
-          {emailTags.includes('invoice') && (
+          {emailTags.includes('invoice') && can('finance') && (
             <Button size="sm" variant="primary" disabled={extractingInvoice} onClick={extractInvoice}>
               {extractingInvoice ? 'Reading invoice…' : 'Extract invoice'}
             </Button>
           )}
-          {emailTags.includes('statement') && (
+          {emailTags.includes('statement') && can('finance') && (
             <Button size="sm" variant="primary" disabled={extractingStatement} onClick={extractStatement}>
               {extractingStatement ? 'Queueing statement…' : 'Extract statement'}
             </Button>
@@ -854,8 +867,8 @@ function EmailMessage({ id, open, timeline, version, targets, tagChoices, remind
             <Notice tone={e.attention_level === 'urgent' ? 'danger' : 'warning'}>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <span className="font-semibold">{e.attention_level === 'urgent' ? 'Urgent attention' : 'Needs attention'}</span>
-                  {e.attention_reason && <span className="ml-1.5">— {e.attention_reason}</span>}
+                  <span className="font-semibold">{e.attention_level === 'urgent' ? 'Urgent' : 'Needs attention'}</span>
+                  {e.attention_reason && <span className="ml-1.5">{e.attention_reason}</span>}
                 </div>
                 <Button size="sm" onClick={() => patch({ needs_attention: false, resolved: true })}>
                   Mark actioned
@@ -888,9 +901,9 @@ function EmailMessage({ id, open, timeline, version, targets, tagChoices, remind
           </div>
         )}
 
-        <MaintenanceBar email={e} maintenance={d.maintenance} onCreated={() => { reload(); }} />
+        {can('work') && <MaintenanceBar email={e} maintenance={d.maintenance} onCreated={() => { reload(); }} />}
         {children}
-        <EmailFiles emailId={id} files={d.attachments} onInvoice={extractInvoice} invoiceBusy={extractingInvoice} onStatement={extractStatement} statementBusy={extractingStatement} />
+        <EmailFiles emailId={id} files={d.attachments} onInvoice={can('finance') ? extractInvoice : null} invoiceBusy={extractingInvoice} onStatement={can('finance') ? extractStatement : null} statementBusy={extractingStatement} />
         {chat && (
           <div className="panel-inset mt-3 p-3">
             <Heading className="mb-2">Ask AI about this email</Heading>
@@ -899,50 +912,8 @@ function EmailMessage({ id, open, timeline, version, targets, tagChoices, remind
           </div>
         )}
 
-      <Modal
-        open={!!proposedInvoice}
-        title="Confirm extracted invoice"
-        onClose={() => setProposedInvoice(null)}
-        footer={
-          <>
-            <Button onClick={() => setProposedInvoice(null)}>Cancel</Button>
-            <Button variant="primary" disabled={confirmingInvoice} onClick={confirmInvoice}>
-              {confirmingInvoice ? 'Saving…' : 'Confirm & save invoice'}
-            </Button>
-          </>
-        }
-      >
-        {proposedInvoice && (
-          <div className="space-y-3">
-            <ErrorNotice error={error} />
-            {proposedInvoice.unread?.length > 0 && <Notice tone="warning">Could not read {proposedInvoice.unread.join(', ')}, so check the details against the file.</Notice>}
-            <TextInput label="Supplier" value={proposedInvoice.supplier} onChange={(v) => setProposedInvoice({ ...proposedInvoice, supplier: v })} />
-            <div className="grid gap-3 sm:grid-cols-2">
-              <TextInput label="Amount (£)" type="number" step="0.01" value={proposedInvoice.amount} onChange={(v) => setProposedInvoice({ ...proposedInvoice, amount: v })} />
-              <TextInput label="Invoice date" type="date" value={proposedInvoice.date} onChange={(v) => setProposedInvoice({ ...proposedInvoice, date: v })} />
-            </div>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <TextInput label="Reference" value={proposedInvoice.reference} onChange={(v) => setProposedInvoice({ ...proposedInvoice, reference: v })} />
-              <Select label="Property" value={proposedInvoice.property_id} onChange={(v) => setProposedInvoice({ ...proposedInvoice, property_id: v })}
-                options={[{ value: '', label: 'Select property…' }, ...(targets.data?.properties || []).map((p) => ({ value: p.id, label: p.name }))]} />
-            </div>
-            <TextInput label="Description" value={proposedInvoice.description} onChange={(v) => setProposedInvoice({ ...proposedInvoice, description: v })} />
-            {proposedInvoice.lines.length>0 && <div className="rounded-lg bg-paper p-3 text-sm">
-              <strong>Invoice breakdown</strong>
-              {proposedInvoice.lines.map((l,i)=><div key={i} className="flex justify-between gap-2 py-1">
-                <span>{l.description}</span><span>£{l.amount.toFixed(2)}</span>
-              </div>)}
-              <Button size="sm" onClick={()=>setProposedInvoice({...proposedInvoice,lines:[]})}>Use total only</Button>
-            </div>}
-            <TextArea label="Notes" rows={2} value={proposedInvoice.notes} onChange={(v) => setProposedInvoice({ ...proposedInvoice, notes: v })} />
-            {proposedInvoice.attachments?.length > 0 && (
-              <p className="text-xs text-muted">
-                Confirming will also attach {proposedInvoice.attachments.map((a) => a.filename).join(', ')} to the selected property.
-              </p>
-            )}
-          </div>
-        )}
-      </Modal>
+      {proposedInvoice && <ProposedInvoice invoice={proposedInvoice} set={(patch) => setProposedInvoice({ ...proposedInvoice, ...patch })} properties={targets.data?.properties || []}
+        busy={confirmingInvoice} error={error} save={confirmInvoice} onClose={() => setProposedInvoice(null)} />}
 
       {addingTask && <CreateTaskModal email={e} onClose={() => setAddingTask(false)} onCreated={() => { reload(); }} />}
       {addingContact && (
@@ -951,6 +922,33 @@ function EmailMessage({ id, open, timeline, version, targets, tagChoices, remind
       )}
 
     </>
+  );
+}
+
+/** An invoice AI read from an email, to check against the file before it is saved. */
+function ProposedInvoice({ invoice: x, set, properties, busy, error, save, onClose }) {
+  const box = (key) => ({ value: x[key], onChange: (v) => set({ [key]: v }) });
+  return (
+    <FormModal title="Check this invoice" onClose={onClose} save={save} busy={busy} error={error}>
+      {x.unread?.length > 0 && <Notice tone="warning">Could not read {x.unread.join(', ')}, so check the details against the file.</Notice>}
+      <TextInput label="Supplier" {...box('supplier')} />
+      <Fields>
+        <TextInput label="Amount (£)" type="number" step="0.01" {...box('amount')} />
+        <TextInput label="Invoice date" type="date" {...box('date')} />
+        <Select label="Property" info={x.attachments?.length > 0 ? `${x.attachments.map((a) => a.filename).join(', ')} is kept with it too` : undefined} {...box('property_id')}
+          options={[{ value: '', label: 'Choose…' }, ...properties.map((p) => ({ value: p.id, label: p.name }))]} />
+        <TextInput label="Reference" {...box('reference')} />
+      </Fields>
+      {x.lines.length > 0 && <div className="rounded-lg bg-paper p-3 text-sm">
+        <Heading size="label">What it is for</Heading>
+        {x.lines.map((l, i) => <div key={i} className="flex justify-between gap-2 py-1"><span>{l.description}</span><span>£{l.amount.toFixed(2)}</span></div>)}
+        <Button size="sm" onClick={() => set({ lines: [] })}>Use total only</Button>
+      </div>}
+      <More name="email-invoice" hint="Description, notes" values={[x.description, x.notes]}>
+        <TextInput label="Description" {...box('description')} />
+        <TextArea label="Notes" rows={2} {...box('notes')} />
+      </More>
+    </FormModal>
   );
 }
 
@@ -965,8 +963,7 @@ function AddContactModal({ email, onClose, onSaved }) {
   const set = (patch) => setForm((f) => ({ ...f, ...patch }));
   const kind = form.kind ?? (kinds.includes(email.domain_type) ? email.domain_type : 'Other');
   const company = form.company ?? (found.data?.company?.name || '');
-  const save = async (ev) => {
-    ev.preventDefault();
+  const save = async () => {
     setBusy(true);
     setError(null);
     try {
@@ -978,19 +975,15 @@ function AddContactModal({ email, onClose, onSaved }) {
     }
   };
   return (
-    <Modal open title="Add contact" onClose={onClose}
-      footer={<><Button onClick={onClose} disabled={busy}>Cancel</Button><Button variant="primary" type="submit" form="add-contact" disabled={busy || !form.name.trim()}>{busy ? 'Adding…' : 'Add contact'}</Button></>}>
-      <form id="add-contact" className="space-y-3" onSubmit={save}>
-        <ErrorNotice error={error} />
-        <p className="break-words text-sm text-muted">{email.counterpart}</p>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <TextInput label="Name" value={form.name} onChange={(name) => set({ name })} />
-          <Select label="Type" value={kind} onChange={(v) => set({ kind: v })} options={[...new Set([...kinds, kind])].map((k) => ({ value: k, label: k }))} />
-          <TextInput label="Company (optional)" value={company} onChange={(v) => set({ company: v })} />
-          <TextInput label="Phone (optional)" type="tel" value={form.phone} onChange={(phone) => set({ phone })} />
-        </div>
-      </form>
-    </Modal>
+    <FormModal title="Add contact" onClose={onClose} save={save} busy={busy} error={error} needs={!form.name.trim() && 'a name'}>
+      <p className="break-words text-sm text-muted">{email.counterpart}</p>
+      <Fields>
+        <TextInput label="Name" value={form.name} onChange={(name) => set({ name })} />
+        <Select label="Type" value={kind} onChange={(v) => set({ kind: v })} options={[...new Set([...kinds, kind])].map((k) => ({ value: k, label: k }))} />
+        <TextInput label="Company" value={company} onChange={(v) => set({ company: v })} />
+        <TextInput label="Phone" type="tel" value={form.phone} onChange={(phone) => set({ phone })} />
+      </Fields>
+    </FormModal>
   );
 }
 
@@ -1078,6 +1071,7 @@ function MaintenanceBar({ email, maintenance, onCreated }) {
 }
 
 function DraftCard({ email, accounts, draft, archived = [], onChanged }) {
+  const { isAdmin } = useSession();
   const [sender, setSender] = useState('');
   const mailbox = sender || replyMailbox(email, accounts || [], draft?.from_mailbox);
   const needsSender = !accounts || (!!accounts.length && !mailbox) || (!!draft?.from_mailbox && !mailbox);
@@ -1126,7 +1120,7 @@ function DraftCard({ email, accounts, draft, archived = [], onChanged }) {
             onChange={v => { setSender(v); setSaved(false); }} disabled={!!busy}
             options={[...(!mailbox ? [{ value:'', label:'Choose a sending inbox…' }] : []),
               ...accounts.map(a => ({ value:a.address, label:a.label ? a.label+' · '+a.address : a.address }))]} />}
-          {accounts?.length === 0 && <a className="text-xs text-brand sm:col-span-2" href="#/settings/email">
+          {isAdmin && accounts?.length === 0 && <a className="text-xs text-brand sm:col-span-2" href="#/settings/email">
             Add sending inboxes in Settings › Email{!draft.from_mailbox && (email.mailbox ? ' · Using '+email.mailbox : ' · Using the default sender')}
           </a>}
           <TextInput label="To" value={form.to} onChange={(v) => { setForm({ ...form, to: v }); setSaved(false); }} />
@@ -1138,14 +1132,14 @@ function DraftCard({ email, accounts, draft, archived = [], onChanged }) {
           <Button disabled={!!busy} onClick={() => run('save', async () => { await api.patch(`/api/email/drafts/${draft.id}`, body); window.dispatchEvent(new Event('nectar:approvals')); setSaved(true); })}>{saved ? 'Saved' : 'Save draft'}</Button>
           {/* What was typed is kept with it. */}
           <Button disabled={!!busy} onClick={() => run('archive', async () => { await api.patch(`/api/email/drafts/${draft.id}`, body); await api.post(`/api/email/drafts/${draft.id}/archive`, {}); window.dispatchEvent(new Event('nectar:approvals')); })}>{busy === 'archive' ? 'Archiving…' : 'Archive'}</Button>
-          <Button variant="ghost" disabled={!!busy} onClick={() => setRejecting((r) => !r)}>Reject</Button>
+          <Button disabled={!!busy} onClick={() => setRejecting((r) => !r)}>Reject</Button>
           <Button
             variant="danger"
             disabled={!!busy}
             onClick={async () => {
               if (!(await confirmDialog({
-                title: 'Delete draft',
-                message: 'Delete this draft for good? This cannot be undone. Archive keeps it instead.',
+                title: 'Delete this draft for good?',
+                message: 'You can’t undo this. Archive keeps it instead.',
                 confirmLabel: 'Delete',
                 cancelLabel: 'Cancel',
                 danger: true,

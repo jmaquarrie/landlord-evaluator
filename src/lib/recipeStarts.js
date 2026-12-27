@@ -3,6 +3,7 @@
 
 /** `record` is the kind of record the recipe then runs on. `amount` and `stage` say which extra filter makes sense. */
 export const RECIPE_EVENT_TYPES = [
+  { key:'connector.received', label: 'Another app sends something', hint: 'For a connected app, such as n8n. The recipe shows its address once it is saved.' },
   { key: 'rent.overdue', record: 'tenancy', label: 'Rent not received', hint: 'Five days after the rent day, when no rent for the property is in your books this month.' },
   { key: 'maintenance.created', record: 'project', label: 'Repair reported' },
   { key: 'quote.received', record: 'project', label: 'Quote received for a repair', amount: true },
@@ -13,12 +14,12 @@ export const RECIPE_EVENT_TYPES = [
   { key: 'certificate.received', record: 'compliance', label: 'Certificate received', hint: 'When a certificate from Scans or an email is filed.' },
   { key: 'statement.received', record: 'contact', label: 'Agent statement received' },
   { key: 'email.received', record: 'email', label: 'Email received' },
-  { key: 'call.completed', record: 'call', label: 'Call completed' },
+  { key: 'call.completed', record: 'call', label: 'Call finished' },
   { key: 'deal.stage_changed', record: 'deal', label: 'Deal stage changed', stage: true },
-  { key: 'freeagent.unmatched', label: 'New unmatched FreeAgent bank line', amount: true, hint: 'After matching, for newly imported lines still unexplained. The minimum uses the absolute amount.' },
-  { key: 'deal.stage_progressed', record: 'deal', label: 'Deal stage progressed', stage: true, hint: 'Only when a deal moves forward to a later stage (not backwards or to Dropped).' },
-  { key: 'record.created', label: 'Record created', recordScoped: true, hint: 'Automatically enrol a new contact, deal, property, task, or other record matching your rules.' },
-  { key: 'record.updated', label: 'Record updated / property changed', recordScoped: true, hint: 'Automatically enrol a record when a property changes or matches your criteria.' },
+  { key: 'freeagent.unmatched', label: 'New bank line with no match in FreeAgent', amount: true, hint: 'After matching, for newly imported lines still unexplained. The minimum uses the absolute amount.' },
+  { key: 'deal.stage_progressed', record: 'deal', label: 'Deal moves forward a stage', stage: true, hint: 'Only when a deal moves forward to a later stage (not backwards or to Dropped).' },
+  { key: 'record.created', label: 'Something new is added', recordScoped: true, hint: 'A new contact, deal, property, task or other record that fits your rules.' },
+  { key: 'record.updated', label: 'A detail is changed', recordScoped: true, hint: 'When a contact, deal or other record changes and fits your rules.' },
   { key: 'scan.created', label: 'Scan added' },
   { key: 'scan.filed', label: 'Scan filed' },
 ];

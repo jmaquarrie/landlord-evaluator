@@ -1,9 +1,10 @@
 import { BlockedBy, offerMove } from '../components/TaskChain.jsx';
 import EventLink from '../components/EventLink.jsx';
 import { useEffect, useMemo, useState } from 'react';
-import { Button, Card, EmptyState, Notice, Segmented, cx, BackLink, Heading, Caret, Input, Picker, Glyph } from '../../components/ui.jsx';
+import { Button, Card, EmptyState, Segmented, cx, BackLink, Heading, Caret, Input, Picker, Glyph } from '../../components/ui.jsx';
 import { navigate, useNewLink } from '../../router.js';
 import { noticeDialog } from '../ConfirmDialog.jsx';
+import { chooseOneShot } from '../components/OneShotChooser.jsx';
 import { useStore } from '../../state/store.jsx';
 import { api, loadAll, useLoad } from '../api.js';
 import { entityFilter, useSession } from '../session.jsx';
@@ -18,6 +19,7 @@ import SortableTaskRows from '../components/SortableTaskRows.jsx';
 import TaskBoard from '../components/TaskBoard.jsx';
 import TaskEditorModal from '../components/TaskEditorModal.jsx';
 import TaskField from '../components/TaskField.jsx';
+import { PROJECT_KINDS, isProjectOfKind, latestDue, templatesOfKind } from '../../lib/projectKinds.js';
 import { useUndo } from '../components/UndoBar.jsx';
 
 const flags = {urgent:'text-rose-700',high:'text-amber-700',normal:'text-sky-700',low:'text-muted'};
@@ -40,7 +42,7 @@ function TaskAddMenu({ taskName, canSubtask, canOneShot, onSubtask, onOneShot })
   if (!canSubtask && !canOneShot) return null;
   return <ActionsMenu icon="add" label={`Add to ${taskName}`} items={[
     canSubtask && { label: 'Add subtask', onClick: onSubtask },
-    canOneShot && { label: 'New one-shot', onClick: onOneShot },
+    canOneShot && { label: 'Enrol in a one-shot', onClick: onOneShot },
   ]} />;
 }
 
@@ -67,6 +69,7 @@ function Workspace({projectId,taskId,only}) {
   const [hideDone,setHideDone] = useKept('tasks:hideDone',true);
   const [status,setStatus] = useState('');
   const [owner,setOwner] = useState('');
+  const [project,setProject] = useState('');
   const archive = useLoad(()=>loadAll('projects',{...filter,archived:'true'}),'archived-projects');
   const [sort,setSort] = useKept('tasks:sort','mine');
   const [collapsed,setCollapsed] = useKeptSet('tasks:closedTasks');
@@ -76,13 +79,13 @@ function Workspace({projectId,taskId,only}) {
   const [asked,setAsked] = useState(false); // a new task was asked for before the projects had loaded
   useNewLink('task', ()=>setAsked(true));
   useNewLink('project', ()=>setCreating({ property_id: session.property?.id || '', entity_id: session.entity?.id || '' }));
-  const setOneShotTask=task=>navigate('/recipes/new?once=task&target='+encodeURIComponent(task.id));
+  const setOneShotTask=task=>chooseOneShot({ type:'task', id:task.id, name:task.name });
   const [error,setError] = useState(null);
   const [busy,setBusy] = useState(false);
   const [undoBar,offerUndo] = useUndo();
   const people = useMemo(()=>new Map((contacts.data || []).map(c=>[c.id,c.name])),[contacts.data]);
   const propById = useMemo(()=>new Map((propertiesLoad.data || []).map(pr=>[pr.id,pr])),[propertiesLoad.data]);
-  const all = (projects.data || []).filter(p=>!only || p.data?.type===only);
+  const all = (projects.data || []).filter(p=>!only || isProjectOfKind(only,p,templates.data || []));
   const current = all.find(p=>p.id===projectId);
   const scope = projectId ? all.filter(p=>p.id===projectId) : all;
   const byProject = new Map(scope.map(p=>[p.id,p]));
@@ -93,6 +96,7 @@ function Workspace({projectId,taskId,only}) {
   const due = t => t.due_on && !t.done_at && daysUntil(t.due_on)<0;
   const person = t => people.get(t.owner_contact_id) || t.data?.owner;
   const matches = rows.filter(t=>
+    (!project || t.project_id===project) &&
     (!hideDone || !t.done_at) &&
     (!status || (status==='late' ? due(t) : status==='open' ? !t.done_at : statusOf(t)===status)) &&
     (!owner || (owner==='none' ? !t.owner_contact_id && !t.data?.owner : assigneeValue(t,session.me?.user)===owner)) &&
@@ -101,10 +105,10 @@ function Workspace({projectId,taskId,only}) {
   if (sort==='created') matches.sort((a,b)=>Date.parse(a.created_at)-Date.parse(b.created_at));
   if (sort==='due') matches.sort((a,b)=>(a.due_on||'9').localeCompare(b.due_on||'9'));
   if (sort==='priority') matches.sort((a,b)=>Object.keys(priorities).indexOf(a.priority)-Object.keys(priorities).indexOf(b.priority));
-  const filtered = Boolean(search || status || owner);
+  const filtered = Boolean(search || status || owner || project);
   const groups = groupBy(matches,'project_id');
   const totals = groupBy(rows,'project_id');
-  const cards = scope.map(p=>({p,tasks:groups.get(p.id)||[],prog:projectProgress(totals.get(p.id)||[])})).filter(c=>!filtered || c.tasks.length);
+  const cards = scope.map(p=>({p,tasks:groups.get(p.id)||[],prog:projectProgress(totals.get(p.id)||[])})).filter(c=>!filtered || c.tasks.length || c.p.id===project);
 
   // Hierarchical grouping: Property -> Projects -> Tasks
   const propertyBuckets = useMemo(() => {
@@ -205,14 +209,14 @@ function Workspace({projectId,taskId,only}) {
     {t.tags?.map(tag=><span key={tag} className="rounded-md bg-violet-50 px-1.5 py-0.5 text-violet-800">{tag}</span>)}
   </span>;
 
+  const newProject = () => setCreating({ property_id: session.property?.id || '', entity_id: session.entity?.id || '' });
   return <div className="space-y-2 md:space-y-3">
     {undoBar}
-    <PageHeader title={only ? 'Maintenance' : 'Projects & tasks'} actions={<>
+    <PageHeader title={only ? PROJECT_KINDS[only].title : 'Projects & tasks'} actions={<>
       <span className="hidden text-xs tabular-nums text-muted lg:inline">{rows.filter(t=>!t.done_at).length} open · {rows.filter(due).length} overdue · {rows.filter(t=>t.done_at).length} done</span>
       <Segmented size="sm" label="View" value={view} onChange={setView}
         options={['List','Board','Calendar','Gantt'].map(v=>({value:v,label:<span className="inline-flex items-center gap-1"><Icon name={v}/><span className="sr-only sm:not-sr-only">{v}</span></span>}))}/>
-      {!!entities.length && <Button size="sm" variant="primary" onClick={()=>setCreating({ property_id: session.property?.id || '', entity_id: session.entity?.id || '' })}>New project</Button>}
-    </>}/>
+    </>} main={!!entities.length && { label: 'New project', onClick: newProject }}/>
     {current && <div className="flex items-center justify-between gap-3 text-xs font-medium text-brand">
       <BackLink href="#/tasks">Projects & tasks</BackLink>
       <a href={'#/project/'+current.id} className="hover:underline">Project details</a>
@@ -221,9 +225,13 @@ function Workspace({projectId,taskId,only}) {
     {scope.length>0 && <div className="flex flex-col gap-1.5 md:flex-row md:items-center md:gap-2">
       <div className="flex flex-nowrap items-center gap-1.5 md:min-w-0 md:flex-1">
         <Input className="min-w-0 flex-1" type="search" aria-label="Search tasks" placeholder="Search tasks, tags or people" value={search} onChange={e=>setSearch(e.target.value)}/>
-        {filtered && <Button size="sm" variant="ghost" onClick={()=>{setSearch('');setOwner('');setStatus('');}}>Clear</Button>}
+        {filtered && <Button size="sm" onClick={()=>{setSearch('');setOwner('');setStatus('');setProject('');}}>Clear</Button>}
       </div>
       <div className="no-scrollbar flex flex-nowrap items-center gap-1.5 overflow-x-auto md:overflow-visible">
+        {!projectId && scope.length>1 && <Picker className="min-w-0 max-w-[180px] shrink-0" aria-label="Filter project" value={project} onChange={e=>setProject(e.target.value)}>
+          <option value="">All projects</option>
+          {[...scope].sort((a,b)=>a.name.localeCompare(b.name)).map(p=><option key={p.id} value={p.id}>{p.name}{propById.get(p.property_id) ? ` · ${propById.get(p.property_id).name}` : ''}</option>)}
+        </Picker>}
         <Picker className="min-w-0 shrink-0" aria-label="Filter status" value={status} onChange={e=>{setStatus(e.target.value); if(e.target.value==='done') setHideDone(false);}}>
           <option value="">All statuses</option><option value="open">Open</option><option value="late">Overdue</option>
           {Object.entries(states).map(([k,v])=><option key={k} value={k}>{v}</option>)}
@@ -239,9 +247,9 @@ function Workspace({projectId,taskId,only}) {
         <label className="flex shrink-0 items-center gap-1.5 whitespace-nowrap text-xs"><input type="checkbox" checked={hideDone} onChange={e=>{setHideDone(e.target.checked); if(status==='done') setStatus('');}}/>Hide completed</label>
       </div>
     </div>}
-    {!scope.length ? <EmptyState title={only ? 'No maintenance projects' : 'Start your first project'} body={entities.length?'Create a blank project or use a template to schedule your tasks.':'A project needs an owning entity with write access.'}
-      action={entities.length ? <Button variant="primary" onClick={()=>setCreating({ property_id: session.property?.id || '', entity_id: session.entity?.id || '' })}>New project</Button> : session.isOwner && <a href="#/settings/entities" className="text-brand underline">Manage entities</a>}/> :
-    filtered && !matches.length ? <EmptyState title="No matching tasks" body="Try another search or clear the filters."/> :
+    {!scope.length ? <EmptyState title={only ? PROJECT_KINDS[only].empty : 'Start your first project'} body={entities.length?'Create a blank project or use a template to schedule your tasks.':'A project needs an owning entity with write access.'}
+      action={entities.length ? <Button onClick={newProject}>New project</Button> : session.can('owners') && session.isOwner && <a href="#/owners" className="text-brand underline">Manage entities</a>}/> :
+    filtered && !matches.length && !project ? <EmptyState title="No matching tasks" body="Try another search or clear the filters."/> :
     view==='Gantt' ? <GanttChart
       cards={cards}
       people={people}
@@ -267,7 +275,7 @@ function Workspace({projectId,taskId,only}) {
         <TaskAddMenu
           taskName={t.name}
           canSubtask={proj ? session.canWrite(proj.entity_id) : false}
-          canOneShot={session.isOwner}
+          canOneShot={session.isOwner && session.can('recipes')}
           onSubtask={() => add(proj, t)}
           onOneShot={() => setOneShotTask(t)}
         />
@@ -325,7 +333,7 @@ function Workspace({projectId,taskId,only}) {
                       <span className="chip border border-line bg-paper tabular-nums text-muted">
                         {filtered ? `${group.length} shown` : `${prog.done}/${prog.total}`}
                       </span>
-                      <span className="text-xs text-muted">{session.entityById[p.entity_id]?.name}</span>
+                      <span className="text-xs text-muted">{[session.entityById[p.entity_id]?.name, latestDue(totals.get(p.id)||[]) && `Last due ${dayMonth(latestDue(totals.get(p.id)))}`].filter(Boolean).join(' · ')}</span>
                       <div className="ml-auto flex items-center gap-2 text-xs text-muted">
                         <div className="hidden h-1.5 w-20 rounded-full bg-paper sm:block">
                           <div className="h-full rounded-full bg-brand" style={{width:(prog.total ? prog.done/prog.total*100 : 0)+'%'}}/>
@@ -366,7 +374,7 @@ function Workspace({projectId,taskId,only}) {
                               <TaskAddMenu
                                 taskName={t.name}
                                 canSubtask={canWrite}
-                                canOneShot={session.isOwner}
+                                canOneShot={session.isOwner && session.can('recipes')}
                                 onSubtask={() => add(p, t)}
                                 onOneShot={() => setOneShotTask(t)}
                               />
@@ -401,11 +409,11 @@ function Workspace({projectId,taskId,only}) {
     {!!archive.data?.length && !only && <details className="text-sm"><summary>Archived projects ({archive.data.length})</summary>
       {archive.data.map(p=><a key={p.id} className="block p-2 text-brand" href={'#/project/'+p.id}>{p.name}</a>)}</details>}
     {creating && <NewProjectModal entities={entities} defaultEntity={creating.entity_id || entities.find(e=>e.id===session.entity?.id)?.id}
-      defaults={{...(creating.property_id && { property_id: creating.property_id }), ...(only && { template_id: templates.data?.find(t=>t.body?.type===only)?.id || '' })}} onClose={()=>setCreating(null)}
+      defaults={{...(creating.property_id && { property_id: creating.property_id }), ...(only && { template_id: templatesOfKind(only,templates.data || [])[0]?.id || '' })}} onClose={()=>setCreating(null)}
       onSaved={()=>{setCreating(null); projects.reload();}}/>}
     {edit && <TaskEditorModal key={edit.id||'new'} task={edit} projects={edit.id?scope:writable} rows={rows} people={people}
       canWrite={session.canWrite(byProject.get(edit.project_id).entity_id)} isOwner={session.isOwner}
-      onOneShot={edit.id ? () => setOneShotTask(edit) : null}
+      onOneShot={edit.id && session.can('recipes') ? () => setOneShotTask(edit) : null}
       onClose={close}
       onSave={async patch=>{if (Object.keys(patch).length) await save(edit,patch);close();}}
       onDelete={async()=>{await api.del('/api/tasks/'+edit.id);tasks.setData(list=>list.filter(t=>t.id!==edit.id));close();}}

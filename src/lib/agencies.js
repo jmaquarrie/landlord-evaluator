@@ -18,6 +18,13 @@ export function domainOf(str) {
   return FREE_MAIL.has(host) ? '' : host;
 }
 
+const OFFICE = 'company:';
+/** The company's id in a letting agent choice that names a company with nobody saved at it yet, else null. */
+export const officeOf = (value) => (String(value || '').startsWith(OFFICE) ? String(value).slice(OFFICE.length) : null);
+
+/** A company marked as a letting agent. */
+export const isLettingCompany = (co) => /letting/i.test(co.kind || '') || (co.tags || []).some((t) => /letting/i.test(t));
+
 const tidy = (s) => String(s || '').trim().toLowerCase();
 
 /**
@@ -58,4 +65,23 @@ export function groupAgencies(contacts, companies = []) {
     const typed = members.map((c) => String(c.company || '').trim()).find(Boolean);
     return { key: k, lead: sorted[0], members: sorted, company, domain, name: company?.name || typed || domain || sorted[0].name };
   }).sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/**
+ * The letting agents to choose from, one for each company (F-600). What is saved is a contact there:
+ * the one already in use, else the one that stands for the agency.
+ * @param {string[]} inUse contacts chosen already, so a saved choice stays as it is
+ * @returns {Array<{id: string, name: string}>} by name
+ */
+export function agencyChoices(contacts, companies = [], inUse = []) {
+  const used = new Set(inUse.filter(Boolean));
+  const groups = groupAgencies(contacts.filter((c) => c.kind === 'Letting agent' || used.has(c.id)), companies);
+  const shown = new Set(groups.map((g) => g.company?.id));
+  return [
+    ...groups.flatMap((g) => {
+      const ids = g.members.map((c) => c.id).filter((id) => used.has(id));
+      return (ids.length ? ids : [g.lead.id]).map((id) => ({ id, name: g.name }));
+    }),
+    ...companies.filter((co) => !shown.has(co.id) && isLettingCompany(co)).map((co) => ({ id: `${OFFICE}${co.id}`, name: co.name })),
+  ].sort((a, b) => a.name.localeCompare(b.name));
 }

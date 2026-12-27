@@ -6,6 +6,7 @@
 // - Reading tools run in a read-only database transaction, so a mistake in one can't change data.
 // - A key can change nothing unless an owner chose kinds of record for it (edit.js). None of it sends anything.
 // - Every request is logged (History › Logs) with the key's name.
+import { MAX_STEPS } from '../../../src/lib/recipeLimits.js';
 import Fastify from 'fastify';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
@@ -92,9 +93,9 @@ function serverFor(db, key, logs) {
     tool('save_recipe', `Build a recipe, or change one this key built by giving its id. It is always saved switched off, and only a person can switch it on or run it. ${STEP_GUIDE} ${messageGuide(key)}`, {
       id: id.optional().describe('Leave out for a new recipe'), name: z.string().max(200).optional().describe('Needed for a new recipe'), description: z.string().max(2000).optional(),
       trigger: z.object({ kind: z.string().max(20), cron: z.string().max(60).optional() }).optional().describe('{"kind":"manual"} or {"kind":"schedule","cron":"0 9 * * 1"} in UK time'),
-      inputs: z.array(z.record(z.string().max(60), z.unknown())).max(20).optional().describe('What to ask when it is run: [{key, label, type: text, number or date, required, default}]. Use one as {{inputs.key}}'),
-      steps: z.array(z.record(z.string().max(60), z.unknown())).max(40).optional().describe('The full list of steps. It replaces the old list'),
-      record_type: z.enum(['contact', 'company', 'property', 'project', 'deal', 'task']).optional(), record_id: id.optional().describe('A record it is about'),
+      inputs: z.array(z.record(z.string().max(60), z.unknown())).max(20).optional().describe('What to ask when it is run: [{key, label, type: text, number, date, contact or contacts, required, default}]. Use one as {{inputs.key}}'),
+      steps: z.array(z.record(z.string().max(60), z.unknown())).max(MAX_STEPS).optional().describe(`The full list of steps, up to ${MAX_STEPS} counting the approvals added before messages. It replaces the old list`),
+      record_type: z.enum(['contact', 'company', 'property', 'project', 'deal', 'task']).optional(), record_id: id.optional().describe('A record it is about. Leave out to have the owner choose one when they run it'),
       one_shot: z.boolean().optional().describe('For one record, run once'),
     }, (tx, a) => saveBuiltRecipe(tx, key, a), true);
   }

@@ -23,12 +23,13 @@ export const WALKTHROUGH_GROUPS = [
  * - summary: 1-line description
  * - route: hash route to open when starting (e.g. '#/calls')
  * - sections: router section names that match this tour ("This page")
- * - ownerOnly: hide for non-owner member accounts
+ * - page: the menu page it is about. Left out for people who can't open that page
  * - steps: array of { id, title, body, selectors, placement?, route? }
  */
 export const WALKTHROUGHS = [
   {
     id: 'getting-started',
+    page: 'today',
     group: 'Getting started',
     title: 'App basics',
     summary: 'Workspace switcher, search, quick actions, alerts, and navigation.',
@@ -74,6 +75,7 @@ export const WALKTHROUGHS = [
   },
   {
     id: 'today',
+    page: 'today',
     group: 'Home',
     title: 'Today briefing',
     summary: 'Priorities, approvals, cash snapshot, and customisable dashboard cards.',
@@ -105,6 +107,7 @@ export const WALKTHROUGHS = [
   },
   {
     id: 'dashboards',
+    page: 'dashboards',
     group: 'Home',
     title: 'Dashboards & reports',
     summary: 'Build custom cross-object charts, tables, and shareable dashboards.',
@@ -121,7 +124,7 @@ export const WALKTHROUGHS = [
       {
         id: 'add-report',
         title: 'Add and rearrange tiles',
-        body: 'Add existing saved reports or build a new chart/table directly on the dashboard. Toggle Edit layout to resize or reorder tiles.',
+        body: 'Add a saved report, or make a new one by finishing a sentence such as “Show the number of deals by stage”. Toggle Edit layout to resize or reorder tiles.',
         selectors: ['[data-tour="section-actions"]', 'main button'],
         placement: 'bottom',
       },
@@ -129,6 +132,7 @@ export const WALKTHROUGHS = [
   },
   {
     id: 'email',
+    page: 'email',
     group: 'Inbox',
     title: 'Email inbox',
     summary: 'Triage property mail, AI reply drafts, reminders, and sending.',
@@ -160,12 +164,12 @@ export const WALKTHROUGHS = [
   },
   {
     id: 'calls',
+    page: 'calls',
     group: 'Inbox',
     title: 'Calls inbox',
     summary: 'Review Vapi AI calls, transcripts, recordings, callbacks, and follow-ups.',
     route: '#/calls',
     sections: ['calls'],
-    ownerOnly: true,
     steps: [
       {
         id: 'sync-call',
@@ -192,6 +196,7 @@ export const WALKTHROUGHS = [
   },
   {
     id: 'viewings',
+    page: 'viewings',
     group: 'Inbox',
     title: 'Calendar & viewings',
     summary: 'Track upcoming viewings, inspections, and synced calendar events.',
@@ -216,12 +221,12 @@ export const WALKTHROUGHS = [
   },
   {
     id: 'scan',
+    page: 'scan',
     group: 'Inbox',
     title: 'Scans & documents',
     summary: 'Snap certificates, bills, or letters and review extracted updates.',
     route: '#/scan',
     sections: ['scan'],
-    ownerOnly: true,
     steps: [
       {
         id: 'capture',
@@ -241,6 +246,7 @@ export const WALKTHROUGHS = [
   },
   {
     id: 'portfolio',
+    page: 'portfolio',
     group: 'Portfolio',
     title: 'Properties & portfolio',
     summary: 'Manage properties, tenancies, compliance certificates, and documents.',
@@ -265,6 +271,7 @@ export const WALKTHROUGHS = [
   },
   {
     id: 'deals',
+    page: 'deals',
     group: 'Portfolio',
     title: 'Deals pipeline',
     summary: 'Screen BRR/BTL deals across Board, Map, and Table views.',
@@ -296,12 +303,12 @@ export const WALKTHROUGHS = [
   },
   {
     id: 'deal-inbox',
+    page: 'deal-inbox',
     group: 'Portfolio',
     title: 'Opportunities inbox',
     summary: 'Review automated property findings before promoting them to Deals.',
     route: '#/deal-inbox',
     sections: ['deal-inbox'],
-    ownerOnly: true,
     steps: [
       {
         id: 'overview',
@@ -321,6 +328,7 @@ export const WALKTHROUGHS = [
   },
   {
     id: 'areas',
+    page: 'areas',
     group: 'Portfolio',
     title: 'Research & rents',
     summary: 'Compare postcodes, sold prices, and local rental comparables.',
@@ -338,6 +346,7 @@ export const WALKTHROUGHS = [
   },
   {
     id: 'rental-rules',
+    page: 'rental-rules',
     group: 'Portfolio',
     title: 'Rental rules',
     summary: 'Track compliance rules, deposit checks, and statutory notices.',
@@ -355,6 +364,7 @@ export const WALKTHROUGHS = [
   },
   {
     id: 'tasks',
+    page: 'projects',
     group: 'Work',
     title: 'Projects & tasks',
     summary: 'Manage refurbishments, maintenance jobs, subtasks, and Gantt timelines.',
@@ -379,6 +389,7 @@ export const WALKTHROUGHS = [
   },
   {
     id: 'finance',
+    page: 'finance',
     group: 'Finance',
     title: 'Finance & books',
     summary: 'Track bank transactions, statements, invoices, borrowing, and tax reports.',
@@ -403,6 +414,7 @@ export const WALKTHROUGHS = [
   },
   {
     id: 'contacts',
+    page: 'contacts',
     group: 'Contacts',
     title: 'Contacts & companies',
     summary: 'Organise trades, letting agents, solicitors, tenants, and companies.',
@@ -427,12 +439,12 @@ export const WALKTHROUGHS = [
   },
   {
     id: 'recipes',
+    page: 'recipes',
     group: 'Automations',
     title: 'Recipes & automations',
     summary: 'Automate follow-ups, AI phone calls, approvals, and event workflows.',
     route: '#/recipes',
-    sections: ['recipes', 'workflows', 'workshop', 'engagement'],
-    ownerOnly: true,
+    sections: ['recipes', 'engagement'],
     steps: [
       {
         id: 'overview',
@@ -452,12 +464,12 @@ export const WALKTHROUGHS = [
   },
   {
     id: 'history',
+    page: 'history',
     group: 'Admin',
     title: 'History log',
     summary: 'Audit every user action, automation step, and AI model call.',
     route: '#/history',
     sections: ['history'],
-    ownerOnly: true,
     steps: [
       {
         id: 'stats',
@@ -477,6 +489,7 @@ export const WALKTHROUGHS = [
   },
   {
     id: 'settings',
+    page: 'settings',
     group: 'Admin',
     title: 'Settings & security',
     summary: 'Configure accounts, passkeys, active devices, Autopilot, and integrations.',
@@ -505,13 +518,13 @@ export function findWalkthrough(id) {
   return WALKTHROUGHS.find((w) => w.id === id) || null;
 }
 
-export function availableWalkthroughs({ isOwner = true } = {}) {
-  return WALKTHROUGHS.filter((w) => isOwner || !w.ownerOnly);
+export function availableWalkthroughs(canOpen = () => true) {
+  return WALKTHROUGHS.filter((w) => canOpen(w.page));
 }
 
-export function walkthroughForSection(section, { isOwner = true } = {}) {
+export function walkthroughForSection(section, canOpen) {
   const s = String(section || '');
-  return availableWalkthroughs({ isOwner }).find(
+  return availableWalkthroughs(canOpen).find(
     (w) => Array.isArray(w.sections) && w.sections.includes(s),
   ) || null;
 }

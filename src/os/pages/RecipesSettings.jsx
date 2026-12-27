@@ -5,8 +5,10 @@ import { useAppUrls } from '../appUrls.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 import { ErrorNotice, Loading } from '../components.jsx';
 import { useSession } from '../session.jsx';
+import IncomingCallsCard from '../components/IncomingCallsCard.jsx';
 import { CALL_ROUTINE } from '../../lib/callRoutine.js';
-import { LOCKED_SAFETY_RULES, formatLondonTime } from './RecipesPage.jsx';
+import { LOCKED_SAFETY_RULES } from './RecipesPage.jsx';
+import { londonTime } from '../../lib/runWords.js';
 
 const WEEKDAYS = [
   { value: 1, label: 'Mon' },
@@ -20,7 +22,7 @@ const WEEKDAYS = [
 
 const TRIAGE_ACTIONS = [
   { id: 'push', label: 'Push alert' },
-  { id: 'forward', label: 'Forward' },
+  { id: 'forward', label: 'Show on Today' },
   { id: 'logProperty', label: 'Log to property' },
   { id: 'archiveSilent', label: 'Archive silently' },
   { id: 'inbox', label: 'Calls inbox' },
@@ -139,7 +141,7 @@ function KillSwitchCard({ canEdit }) {
             onChange={(reason) => { setForm({ ...form, reason }); setSavedMsg(''); }}
           />
           {canEdit && (
-            <Button variant="primary" disabled={busy} onClick={() => save()}>
+            <Button disabled={busy} onClick={() => save()}>
               {busy ? 'Saving…' : 'Save note'}
             </Button>
           )}
@@ -147,7 +149,7 @@ function KillSwitchCard({ canEdit }) {
 
         {(load.data?.updatedAt || load.data?.updatedBy) && (
           <p className="text-xs text-muted">
-            Last updated {load.data.updatedAt ? formatLondonTime(load.data.updatedAt, { year: true }) : ''}
+            Last updated {load.data.updatedAt ? londonTime(load.data.updatedAt, { year: true }) : ''}
             {load.data.updatedBy ? ` by ${load.data.updatedBy}` : ''}
           </p>
         )}
@@ -172,6 +174,7 @@ function SafetyLimitsCard({ canEdit }) {
         forwardEmail: '',
         maxCallsPerDay: 10,
         maxAttemptsPerContactPerDay: 2,
+        callRetryHours: 4,
         defaultMaxCallsPerRun: 5,
         defaultMaxCallMinutes: 8,
         defaultExpiresAfterDays: 14,
@@ -232,7 +235,7 @@ function SafetyLimitsCard({ canEdit }) {
             label="Forwarding email"
             type="email"
             placeholder="owner@example.com"
-            info="Personal email used when call triage rules forward calls or summaries."
+            info="Used only when you press Forward on a call. Summaries of AI calls show on Today and are never emailed unless a recipe says so."
             disabled={!canEdit}
             value={form.forwardEmail}
             onChange={(forwardEmail) => { setForm({ ...form, forwardEmail }); setSavedMsg(''); }}
@@ -242,6 +245,7 @@ function SafetyLimitsCard({ canEdit }) {
         <div className="grid gap-3 sm:grid-cols-3">
           <TextInput label="Max calls per day" type="number" min="0" disabled={!canEdit} value={form.maxCallsPerDay} onChange={(v) => setNum('maxCallsPerDay', v)} />
           <TextInput label="Max attempts / contact / day" hint="Automated recipes only. One-shots and single calls aren’t held to it." type="number" min="1" disabled={!canEdit} value={form.maxAttemptsPerContactPerDay} onChange={(v) => setNum('maxAttemptsPerContactPerDay', v)} />
+          <TextInput label="Hours between tries" hint="When nobody answers and the call step allows another try." type="number" min="1" max="168" disabled={!canEdit} value={form.callRetryHours} onChange={(v) => setNum('callRetryHours', v)} />
           <TextInput label="Default max calls / run" type="number" min="0" disabled={!canEdit} value={form.defaultMaxCallsPerRun} onChange={(v) => setNum('defaultMaxCallsPerRun', v)} />
           <TextInput label="Default max call minutes" type="number" min="1" disabled={!canEdit} value={form.defaultMaxCallMinutes} onChange={(v) => setNum('defaultMaxCallMinutes', v)} />
           <TextInput label="Default run expiry (days)" type="number" min="1" disabled={!canEdit} value={form.defaultExpiresAfterDays} onChange={(v) => setNum('defaultExpiresAfterDays', v)} />
@@ -394,8 +398,8 @@ function TriageRulesCard({ canEdit }) {
   const removeRule = async (idx) => {
     const r = rules[idx];
     if (!(await confirmDialog({
-      title: 'Delete triage rule',
-      message: `Remove triage rule "${r.label}"?`,
+      title: `Remove “${r.label}”?`,
+      message: 'Emails stop being sorted by this rule.',
       confirmLabel: 'Remove',
       cancelLabel: 'Cancel',
       danger: true,
@@ -513,6 +517,51 @@ function TriageRulesCard({ canEdit }) {
           </div>
         )}
       </div>
+    </Card>
+  );
+}
+
+// ---------------------------------------------------------------- Calls you make in the browser (F-565)
+
+function DirectCallsCard({ canEdit }) {
+  const load = useLoad(() => api.get('/api/settings/direct-calls'), 'direct-calls-settings');
+  const [form, setForm] = useState(null);
+  const [apiKey, setApiKey] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const [saved, setSaved] = useState(false);
+  useEffect(() => { if (load.data) setForm({ connectionId: load.data.connectionId, fromNumber: load.data.fromNumber }); }, [load.data]);
+  const save = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    setSaved(false);
+    try {
+      load.setData(await api.put('/api/settings/direct-calls', { ...form, apiKey }));
+      setApiKey('');
+      setSaved(true);
+    } catch (x) { setError(x); } finally { setBusy(false); }
+  };
+  const change = (key) => (v) => { setForm({ ...form, [key]: v }); setSaved(false); };
+  return (
+    <Card title="Calls you make in the browser" info="Rings people from NectarOS over your own Telnyx number, with no AI on the line. Telnyx charges for the minutes only. Recordings are made in your browser and kept on this server for the recording retention days.">
+      {!form ? <Loading /> : (
+        <form onSubmit={save} className="space-y-3">
+          <ErrorNotice error={error || load.error} />
+          {saved && <Notice tone="success">{load.data?.ready ? 'Saved. Calls in the browser are ready.' : `Saved. Still needed: ${load.data?.missing.join(', ')}.`}</Notice>}
+          <ol className="list-decimal space-y-1 pl-5 text-xs text-muted">
+            <li>In Telnyx, open Call Connections and create a SIP Credential Connection.</li>
+            <li>Give that connection an outbound voice profile that allows the United Kingdom, and give it your number.</li>
+            <li>Copy the connection ID, your number and an API key here.</li>
+          </ol>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <SecretInput label="Telnyx API key" disabled={!canEdit} configured={load.data?.hasKey} value={apiKey} onChange={(v) => { setApiKey(v); setSaved(false); }} />
+            <TextInput label="Connection ID" inputMode="numeric" disabled={!canEdit} value={form.connectionId} onChange={change('connectionId')} />
+            <TextInput label="Your Telnyx number" type="tel" placeholder="+44" disabled={!canEdit} value={form.fromNumber} onChange={change('fromNumber')} />
+          </div>
+          <div className="flex justify-end"><Button type="submit" variant="primary" disabled={!canEdit || busy}>{busy ? 'Saving' : 'Save'}</Button></div>
+        </form>
+      )}
     </Card>
   );
 }
@@ -687,7 +736,7 @@ function ProvidersCard({ canEdit }) {
         {savedMsg && <Notice tone="success">{savedMsg}</Notice>}
         {allMock && (
           <Notice tone="neutral">
-            Calls, SMS and notifications are simulated. Live emails require Hermes approval. Dry runs simulate every channel.
+            Pretend calls, texts and alerts are used until you add an account. Real emails still wait for approval in Hermes. A test never sends anything.
           </Notice>
         )}
 
@@ -736,7 +785,7 @@ function ProvidersCard({ canEdit }) {
               <p className="text-xs text-muted">Used by NectarOS backend to place and transcribe calls.</p>
             </div>
             <Button size="sm" onClick={fetchVapi} disabled={fetchingVapi}>
-              {fetchingVapi ? 'Fetching…' : 'Check saved integrations'}
+              {fetchingVapi ? 'Checking…' : 'Check saved integrations'}
             </Button>
           </div>
 
@@ -1021,7 +1070,7 @@ function ProvidersCard({ canEdit }) {
           <p className="text-muted">
             The NectarOS backend uses the Vapi REST API above, while Hermes uses Vapi&apos;s OAuth MCP endpoint for interactive assistant and schema management (no API key header needed).
           </p>
-          <pre className="panel-inset overflow-x-auto p-2.5 font-mono text-xs text-ink">
+          <pre tabIndex={0} className="panel-inset overflow-x-auto p-2.5 font-mono text-xs text-ink">
             {HERMES_VAPI_MCP_YAML}
           </pre>
         </div>
@@ -1103,13 +1152,14 @@ export default function RecipesSettings() {
   return (
     <div className="space-y-3 sm:space-y-4">
       <KillSwitchCard canEdit={canEdit} />
-      {canEdit && <Button href="#/recipes/data">Manage data automation</Button>}
       <CallGuidanceCard load={routine} canEdit={canEdit} />
       <FoldingCards>
         <SafetyLimitsCard canEdit={canEdit} />
         <CallRoutineCard load={routine} />
         <TriageRulesCard canEdit={canEdit} />
         <ProvidersCard canEdit={canEdit} />
+        <DirectCallsCard canEdit={canEdit} />
+        <IncomingCallsCard canEdit={canEdit} />
       </FoldingCards>
     </div>
   );

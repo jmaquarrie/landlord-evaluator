@@ -1,3 +1,5 @@
+import { inboxChanged } from '../inboxCounts.js';
+import { chooseOneShot } from '../components/OneShotChooser.jsx';
 import ObjectActions from '../components/ObjectActions.jsx';
 import LinkedText from '../components/LinkedText.jsx';
 import AiCallModal from '../components/AiCallModal.jsx';
@@ -7,12 +9,14 @@ import EventLink from '../components/EventLink.jsx';
 // with chat-style transcript bubbles, caller attribution, related object links,
 // inline notes, follow-up tasks, AI next-step one-shots, AI callbacks, and tel: device calling.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Card, Modal, Notice, Segmented, Select, Stat, Tag, TextArea, TextInput, cx, Chip, BackLink, TextButton, Heading, DataTable, Input } from '../../components/ui.jsx';
+import { Button, Card, Notice, Segmented, Select, Stat, Tag, TextArea, TextInput, cx, Chip, BackLink, TextButton, Heading, DataTable, Input, FilterBar, FigureRow } from '../../components/ui.jsx';
 import { navigate, hashQuery } from '../../router.js';
 import { api, useLoad } from '../api.js';
-import { ActionsMenu, ErrorNotice, PageHeader, RequireServer, SkeletonDetail, SkeletonList } from '../components.jsx';
+import { ErrorNotice, Loading, PageHeader, RequireServer, SkeletonDetail, SkeletonList } from '../components.jsx';
 import { showToast } from '../toast.js';
 import { useSession, entityFilter } from '../session.jsx';
+import { startCall } from '../components/DirectCall.jsx';
+import StepsTaken from '../components/StepsTaken.jsx';
 import { ActivityList } from '../components/Activity.jsx';
 import CallRecording from '../components/CallRecording.jsx';
 import TranscriptBubbles from '../components/TranscriptBubbles.jsx';
@@ -30,10 +34,12 @@ import {
   formatDuration,
   formatLondonDateTime,
 } from '../components/CallsInbox.jsx';
+import FormModal, { Fields, More } from '../components/FormModal.jsx';
 
 const PROVIDER_META = {
   vapi: { label: 'Vapi', cls: 'bg-brand-soft text-brand border-brand/25' },
   device: { label: 'Device', cls: 'bg-sky-50 text-sky-700 border-sky-200' },
+  telnyx: { label: 'Browser', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
   mock: { label: 'Simulated', cls: 'bg-paper text-muted border-line' },
 };
 
@@ -52,6 +58,7 @@ const CATEGORY_OPTIONS = [
 const PROVIDER_OPTIONS = [
   { value: '', label: 'All sources' },
   { value: 'vapi', label: 'Vapi (AI voice)' },
+  { value: 'telnyx', label: 'Browser calls' },
   { value: 'device', label: 'Device calls' },
   { value: 'mock', label: 'Simulated' },
 ];
@@ -81,7 +88,7 @@ function telHref(phone) {
 
 function callerAttribution(call) {
   const prov = String(call?.provider || 'mock').toLowerCase();
-  const provLabel = prov === 'vapi' ? 'Vapi' : prov === 'device' ? 'Device' : 'Simulated';
+  const provLabel = prov === 'vapi' ? 'Vapi' : prov === 'device' ? 'Device' : prov === 'telnyx' ? 'Browser' : 'Simulated';
   if (call?.direction === 'inbound') {
     const handler = call?.assistant_name || (prov === 'vapi' ? 'Vapi AI' : prov === 'device' ? (call?.resolved_initiated_by || 'You') : 'Simulated AI');
     return { verb: 'Answered by', who: handler, source: provLabel };
@@ -208,7 +215,7 @@ function CallsInboxView({ routeCallId }) {
     'calls-page-summary',
   );
   const vapiStatus = useLoad(
-    () => (session.isOwner ? api.get('/api/recipes/vapi/status').catch(() => null) : Promise.resolve(null)),
+    () => (session.isOwner && session.can('recipes') ? api.get('/api/recipes/vapi/status').catch(() => null) : Promise.resolve(null)),
     'calls-page-vapi-status',
   );
 
@@ -224,6 +231,8 @@ function CallsInboxView({ routeCallId }) {
     }
   }, [items, selectedId, routeCallId]);
 
+  const unread = summaryLoad.data?.unread;
+  useEffect(() => { inboxChanged(); }, [unread]); // the menu shows the same number
   const reloadAll = useCallback(async () => {
     await Promise.all([callsLoad.reload(), summaryLoad.reload()]);
   }, [callsLoad, summaryLoad]);
@@ -272,95 +281,47 @@ function CallsInboxView({ routeCallId }) {
     <div className="space-y-3 sm:space-y-4">
       <PageHeader
         title="Calls"
-        actions={(
-          <>
-            <Button size="sm" onClick={handleSyncVapi} disabled={syncing}>
-              {syncing ? 'Syncing…' : 'Sync'}
-            </Button>
-            <Button size="sm" onClick={() => setLogModalPrefill({})}>
-              Log call
-            </Button>
-            <ActionsMenu size="sm" label="Action" buttonProps={{ variant: 'primary' }} items={[
-              { label: 'New one-shot', onClick: () => navigate('/recipes/new?once=new') },
-              { label: 'New recipe', onClick: () => navigate('/recipes/new') },
-              { label: 'AI call', onClick: () => setCalling(true) },
-              { label: 'Export CSV', disabled: !items.length, onClick: () => exportCallsCsv(items) },
-            ]} />
-          </>
-        )}
+        refresh={{ busy: syncing, onClick: handleSyncVapi }}
+        menu={[
+          session.can('recipes') && { label: 'AI call', onClick: () => setCalling(true) },
+          { label: 'Log call', onClick: () => setLogModalPrefill({}) },
+          session.can('recipes') && { label: 'New one-shot', onClick: () => chooseOneShot() },
+          session.can('recipes') && { label: 'New recipe', onClick: () => navigate('/recipes/new') },
+          { label: 'Export CSV', disabled: !items.length, onClick: () => exportCallsCsv(items) },
+        ]}
+        main={{ label: 'Call', onClick: () => startCall({ onEnded: reloadAll }) }}
       />
 
       {vapiStatus.data && !vapiStatus.data.configured && (
         <Notice tone="neutral">
-          Vapi is not connected yet — showing local and simulated calls. Connect your Vapi API key in{' '}
-          <a href="#/settings/recipes" className="font-medium text-brand underline">Settings › Recipes &amp; calls</a>{' '}
-          to sync live call history.
+          AI calls are not connected, so only calls made or logged here show.{' '}
+          {session.isAdmin && <a href="#/settings/recipes" className="font-medium text-brand underline">Connect Vapi</a>}
         </Notice>
       )}
       {notice && <Notice tone="success">{notice}</Notice>}
       <ErrorNotice error={error || callsLoad.error} onRetry={reloadAll} />
 
-      <div className={cx('grid grid-cols-2 gap-3 sm:gap-4 sm:grid-cols-4', selectedId && 'hidden lg:grid')}>
+      <FigureRow label="Calls in figures" className={cx(selectedId && 'hidden lg:block')}>
         <Stat label="Calls" value={summary.total} hint={`${summary.inbound} in · ${summary.outbound} out`} />
         <Stat label="Unread" value={summary.unread} tone={summary.unread > 0 ? 'accent' : 'neutral'} />
         <Stat label="Urgent" value={summary.urgent} tone={summary.urgent > 0 ? 'danger' : 'neutral'} />
         <Stat label="Talk time" value={formatTotalDuration(summary.totalDurationSec)}
           hint={summary.lastSyncedAt ? `Synced ${formatCallShortTime(summary.lastSyncedAt)}` : 'Not synced yet'} />
-      </div>
+      </FigureRow>
 
-      {/* Filter Bar */}
-      <div className={cx('panel space-y-2 p-2', selectedId && 'hidden lg:block')}>
-        <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-2">
-          <Input
-            type="search"
-            value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
-            placeholder="Search callers, phones, summaries, transcripts, properties…"
-            aria-label="Search calls"
-            className="min-w-0 w-full sm:min-w-[200px] sm:flex-1"
-          />
-          <div className="no-scrollbar max-w-full overflow-x-auto sm:shrink-0">
-            <Segmented
-              size="sm"
-              label="Call direction"
-              value={direction}
-              onChange={setDirection}
-              options={[
-                { value: 'all', label: 'All' },
-                { value: 'inbound', label: 'Inbound' },
-                { value: 'outbound', label: 'Outbound' },
-              ]}
-            />
-          </div>
-        </div>
-        <div className="flex flex-col gap-1.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-2">
-          <div className="no-scrollbar flex w-full flex-nowrap items-center gap-1 overflow-x-auto pb-0.5 sm:w-auto sm:flex-wrap sm:overflow-visible sm:pb-0">
-            {[
-              { id: 'active', label: 'Active' },
-              { id: 'unread', label: `Unread (${summary.unread})` },
-              { id: 'urgent', label: `Urgent (${summary.urgent})` },
-              { id: 'archived', label: 'Archived' },
-              { id: 'all', label: 'All calls' },
-            ].map((tab) => (
-              <Chip active={bucket === tab.id}
-                key={tab.id}
-                onClick={() => setBucket(tab.id)}
-              >
-                {tab.label}
-              </Chip>
-            ))}
-          </div>
-          <div className="flex w-full flex-nowrap items-center gap-1.5 sm:w-auto sm:shrink-0">
-            <div className="min-w-0 flex-1 sm:w-36 sm:flex-none">
-              <Select value={provider} onChange={setProvider} aria-label="Filter by source" options={PROVIDER_OPTIONS} />
-            </div>
-            <div className="min-w-0 flex-1 sm:w-36 sm:flex-none">
-              <Select value={category} onChange={setCategory} aria-label="Filter by category" options={CATEGORY_OPTIONS} />
-            </div>
-            {hasFilters && <Button size="sm" variant="ghost" onClick={resetFilters}>Reset</Button>}
-          </div>
-        </div>
-      </div>
+      <FilterBar className={cx(selectedId && 'hidden lg:block')} count={[direction !== 'all', provider, category].filter(Boolean).length} onClear={hasFilters && resetFilters}
+        chips={[
+          { id: 'active', label: 'Active' },
+          { id: 'unread', label: `Unread (${summary.unread})` },
+          { id: 'urgent', label: `Urgent (${summary.urgent})` },
+          { id: 'archived', label: 'Archived' },
+          { id: 'all', label: 'All calls' },
+        ].map((tab) => <Chip key={tab.id} active={bucket === tab.id} onClick={() => setBucket(tab.id)}>{tab.label}</Chip>)}
+        search={<Input size="sm" type="search" className="w-full" aria-label="Search calls" placeholder="Search calls" value={searchInput} onChange={(e) => setSearchInput(e.target.value)} />}>
+        <Select label="Direction" value={direction} onChange={setDirection} options={[{ value: 'all', label: 'In and out' }, { value: 'inbound', label: 'Inbound' }, { value: 'outbound', label: 'Outbound' }]} />
+        <Select label="Source" value={provider} onChange={setProvider} options={PROVIDER_OPTIONS} />
+        <Select label="Category" value={category} onChange={setCategory} options={CATEGORY_OPTIONS} />
+      </FilterBar>
 
       {/* Master-detail Inbox Layout */}
       <div className="grid gap-3 sm:gap-4 lg:grid-cols-[380px_minmax(0,1fr)]">
@@ -375,11 +336,10 @@ function CallsInboxView({ routeCallId }) {
                 <p className="mt-1 text-xs text-muted">
                   {hasFilters
                     ? 'Try adjusting or resetting your filters.'
-                    : 'Sync your Vapi call history, log a device call, or place an AI call.'}
+                    : 'Calls you make, take or log are kept here.'}
                 </p>
                 <div className="mt-3 flex flex-nowrap items-center justify-center gap-1.5">
                   {hasFilters && <Button size="sm" onClick={resetFilters}>Reset filters</Button>}
-                  <Button size="sm" variant="primary" onClick={handleSyncVapi} disabled={syncing}>Sync calls</Button>
                 </div>
               </div>
             ) : (
@@ -460,7 +420,7 @@ function CallsInboxView({ routeCallId }) {
         </aside>
 
         {/* RIGHT PANE: Selected call detail */}
-        <main className={cx('min-w-0', !selectedId && 'hidden lg:block')}>
+        <section aria-label="Call" className={cx('min-w-0', !selectedId && 'hidden lg:block')}>
           {!selectedId ? (
             <Card>
               <div className="py-16 text-center">
@@ -479,7 +439,7 @@ function CallsInboxView({ routeCallId }) {
               onLogDeviceOutcome={(prefill) => setLogModalPrefill(prefill)}
             />
           )}
-        </main>
+        </section>
       </div>
 
       {calling && (
@@ -502,6 +462,7 @@ function CallsInboxView({ routeCallId }) {
 }
 
 function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
+  const { can } = useSession();
   const detail = useLoad(() => api.get(`/api/calls/${encodeURIComponent(callId)}`), `calls-detail-${callId}`);
   const [tab, setTab] = useState('transcript');
   const [busy, setBusy] = useState(null);
@@ -641,14 +602,14 @@ function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
           <div className="flex items-center gap-1.5">
           <ObjectActions>
 
-            <Button size="sm" variant="primary" disabled={!!busy} onClick={() => setAiModalOpen(true)}>
+            {can('recipes') && <Button size="sm" variant="primary" disabled={!!busy} onClick={() => setAiModalOpen(true)}>
               <SparkleGlyph />
               AI next step
-            </Button>
-            <Button size="sm" disabled={!!busy} onClick={() => setCallbackOpen(true)}>
+            </Button>}
+            {can('recipes') && <Button size="sm" disabled={!!busy} onClick={() => setCallbackOpen(true)}>
               AI callback
-            </Button>
-            {dialHref && <Button size="sm" href={dialHref}>Call from device</Button>}
+            </Button>}
+            {dialHref && !call.contact_do_not_call && <Button size="sm" onClick={() => startCall({ contactId: call.contact_id, name: callerTitle, phone, propertyId: call.property_id, dealId: call.resolved_deal_id, source: { type: 'call', id: call.id }, onEnded: onChanged })}>Call</Button>}
             <Button
               size="sm"
               disabled={!!busy}
@@ -663,12 +624,12 @@ function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
             >
               Log call
             </Button>
-            <Button size="sm" disabled={!!busy} onClick={() => setTaskFor({})}>
+            {can('work') && <Button size="sm" disabled={!!busy} onClick={() => setTaskFor({})}>
               Add task
-            </Button><EventLink callId={call.id} />
-            <Button size="sm" disabled={!!busy} onClick={() => setRunModalOpen(true)}>
+            </Button>}<EventLink callId={call.id} />
+            {can('recipes') && <Button size="sm" disabled={!!busy} onClick={() => setRunModalOpen(true)}>
               Run recipe…
-            </Button>
+            </Button>}
             <Button size="sm" disabled={!!busy} onClick={() => patchCall({ inbox_state: call.inbox_state === 'new' ? 'read' : 'new' })}>
               {call.inbox_state === 'new' ? 'Mark read' : 'Mark unread'}
             </Button>
@@ -716,6 +677,11 @@ function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
 
           <CallRecording key={call.id} call={call} />
 
+          <StepsTaken key={`steps-${call.id}`} type="call" id={call.id} start={{
+            at: call.started_at, icon: 'phone', text: call.direction === 'inbound' ? `${callerTitle} called` : `Call to ${callerTitle}`,
+            state: { completed: 'Finished', failed: 'Failed', no_answer: 'No answer', voicemail: 'Voicemail', busy: 'Busy', queued: 'Running' }[call.status],
+          }} />
+
           {/* Detail Sub-tabs */}
           <Segmented
             size="sm"
@@ -756,12 +722,12 @@ function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
                           <span className="min-w-0 flex-1">{label}</span>
                           <Button
                             size="sm"
-                            variant="ghost"
+                           
                             onClick={() => setTaskFor({ about: label })}
                           >
                             Add task
                           </Button>
-                          <EventLink variant="ghost" callId={call.id} about={label} />
+                          <EventLink callId={call.id} about={label} />
                         </li>
                       );
                     })}
@@ -935,6 +901,8 @@ function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
   );
 }
 
+const URGENCIES = [{ value: 'normal', label: 'Normal' }, { value: 'urgent', label: 'Urgent' }, { value: 'low', label: 'Low' }];
+
 function LogDeviceCallModal({ prefill = {}, onClose, onSaved }) {
   const contacts = useLoad(() => api.get('/api/contacts', { limit: 200 }).catch(() => []), 'log-call-contacts');
   const properties = useLoad(() => api.get('/api/properties', { limit: 200 }).catch(() => []), 'log-call-properties');
@@ -953,8 +921,7 @@ function LogDeviceCallModal({ prefill = {}, onClose, onSaved }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
 
-  const submit = async (e) => {
-    e?.preventDefault();
+  const submit = async () => {
     setBusy(true);
     setError(null);
     try {
@@ -980,105 +947,37 @@ function LogDeviceCallModal({ prefill = {}, onClose, onSaved }) {
     }
   };
 
+  const people = (contacts.data || []).map((c) => ({ value: c.id, label: `${c.name}${c.phone ? ` (${c.phone})` : ''}` }));
   return (
-    <Modal
-      open
-      title="Log device call"
-      onClose={onClose}
-      footer={(
-        <>
-          <Button onClick={onClose} disabled={busy}>Cancel</Button>
-          <Button variant="primary" onClick={submit} disabled={busy || (!phone.trim() && !contactId)}>
-            {busy ? 'Saving…' : 'Save call log'}
-          </Button>
-        </>
-      )}
-    >
-      <form onSubmit={submit} className="space-y-3">
-        <ErrorNotice error={error} />
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <Segmented
-            size="sm"
-            label="Direction"
-            value={direction}
-            onChange={setDirection}
-            options={[
-              { value: 'outbound', label: 'Outbound' },
-              { value: 'inbound', label: 'Inbound' },
-            ]}
-          />
-          <div className="w-36">
-            <Select
-              value={status}
-              onChange={setStatus}
-              aria-label="Outcome"
-              options={[
-                { value: 'completed', label: 'Completed' },
-                { value: 'no_answer', label: 'No answer' },
-                { value: 'voicemail', label: 'Voicemail' },
-                { value: 'busy', label: 'Busy' },
-                { value: 'failed', label: 'Failed' },
-              ]}
-            />
-          </div>
+    <FormModal title="Log a call" onClose={onClose} save={submit} busy={busy} error={error} needs={!phone.trim() && !contactId && 'a contact or a number'}>
+      <Segmented label="Who called" value={direction} onChange={setDirection}
+        options={[{ value: 'outbound', label: 'I called them' }, { value: 'inbound', label: 'They called me' }]} />
+      <Fields>
+        <Select label="Contact" value={contactId} onChange={setContactId} options={[{ value: '', label: 'Match by number' }, ...people]} />
+        <TextInput label="Phone number" type="tel" value={phone} onChange={setPhone} placeholder="+44 7700 900000" />
+      </Fields>
+      <TextInput label="Summary" value={summary} onChange={setSummary} placeholder="What was said, in a line" />
+      <div>
+        <TextArea label="Notes" value={notes} onChange={setNotes} rows={3} />
+        <div className="mt-2">
+          <VoiceNoteButton contextType="call" contextLabel={summary || 'Call'}
+            onResult={(res) => {
+              if (!summary && res.summary) setSummary(res.summary.slice(0, 140));
+              setNotes((prev) => [prev, res.notes || res.summary].filter(Boolean).join('\n\n'));
+            }} />
         </div>
-        <div className="grid gap-2.5 sm:grid-cols-2">
-          <TextInput label="Phone number" value={phone} onChange={setPhone} placeholder="+44 7700 900000" />
-          <Select
-            label="Contact (optional)"
-            value={contactId}
-            onChange={setContactId}
-            options={[
-              { value: '', label: 'Auto-match by phone' },
-              ...(contacts.data || []).map((c) => ({ value: c.id, label: `${c.name}${c.phone ? ` (${c.phone})` : ''}` })),
-            ]}
-          />
-          <Select
-            label="Property (optional)"
-            value={propertyId}
-            onChange={setPropertyId}
-            options={[
-              { value: '', label: 'None' },
-              ...(properties.data || []).map((p) => ({ value: p.id, label: p.name || p.address || p.id })),
-            ]}
-          />
-          <Select
-            label="Deal (optional)"
-            value={dealId}
-            onChange={setDealId}
-            options={[
-              { value: '', label: 'None' },
-              ...(deals.data || []).map((d) => ({ value: d.id, label: d.data?.address || d.data?.name || d.id })),
-            ]}
-          />
-          <TextInput label="Duration (minutes)" type="number" step="0.5" min="0" value={durationMins} onChange={setDurationMins} placeholder="e.g. 3.5" />
-          <Select
-            label="Urgency"
-            value={urgency}
-            onChange={setUrgency}
-            options={[
-              { value: 'normal', label: 'Normal' },
-              { value: 'urgent', label: 'Urgent' },
-              { value: 'low', label: 'Low' },
-            ]}
-          />
-        </div>
-        <TextInput label="Summary" value={summary} onChange={setSummary} placeholder="Short 1-line summary of the call" />
-        <div className="space-y-1.5">
-          <div className="flex justify-end">
-            <VoiceNoteButton
-              contextType="call"
-              contextLabel={summary || 'Call'}
-              onResult={(res) => {
-                if (!summary && res.summary) setSummary(res.summary.slice(0, 140));
-                setNotes((prev) => [prev, res.notes || res.summary].filter(Boolean).join('\n\n'));
-              }}
-            />
-          </div>
-          <TextArea label="Notes (optional)" value={notes} onChange={setNotes} rows={3} placeholder="Detailed call notes, quotes, next steps…" />
-        </div>
-      </form>
-    </Modal>
+      </div>
+      <More name="log-call" hint="Outcome, minutes, urgency, property, deal" values={[durationMins, propertyId, dealId]}>
+        <Fields>
+          <Select label="Outcome" value={status} onChange={setStatus}
+            options={[{ value: 'completed', label: 'Spoke' }, { value: 'no_answer', label: 'No answer' }, { value: 'voicemail', label: 'Voicemail' }, { value: 'busy', label: 'Busy' }, { value: 'failed', label: 'Failed' }]} />
+          <TextInput label="Minutes" type="number" step="0.5" min="0" value={durationMins} onChange={setDurationMins} placeholder="3.5" />
+          <Select label="Property" value={propertyId} onChange={setPropertyId} options={[{ value: '', label: 'None' }, ...(properties.data || []).map((p) => ({ value: p.id, label: p.name || p.address || p.id }))]} />
+          <Select label="Deal" value={dealId} onChange={setDealId} options={[{ value: '', label: 'None' }, ...(deals.data || []).map((d) => ({ value: d.id, label: d.data?.address || d.data?.name || d.id }))]} />
+          <Select label="Urgency" value={urgency} onChange={setUrgency} options={URGENCIES} />
+        </Fields>
+      </More>
+    </FormModal>
   );
 }
 
@@ -1115,69 +1014,18 @@ function LinkCallObjectsModal({ call, onClose, onSaved }) {
     }
   };
 
+  const pick = (label, value, set, rows, words) => (
+    <Select label={label} value={value} onChange={set} options={[{ value: '', label: 'None' }, ...(rows.data || []).map((r) => ({ value: r.id, label: words(r) || r.id }))]} />
+  );
   return (
-    <Modal
-      open
-      title="Link related objects"
-      onClose={onClose}
-      footer={(
-        <>
-          <Button onClick={onClose} disabled={busy}>Cancel</Button>
-          <Button variant="primary" onClick={save} disabled={busy}>
-            {busy ? 'Saving…' : 'Save links'}
-          </Button>
-        </>
-      )}
-    >
-      <div className="space-y-3">
-        <ErrorNotice error={error} />
-        <Select
-          label="Contact"
-          value={contactId}
-          onChange={setContactId}
-          options={[
-            { value: '', label: 'Unlinked' },
-            ...(contacts.data || []).map((c) => ({ value: c.id, label: `${c.name}${c.phone ? ` (${c.phone})` : ''}` })),
-          ]}
-        />
-        <Select
-          label="Company"
-          value={companyId}
-          onChange={setCompanyId}
-          options={[
-            { value: '', label: 'Unlinked' },
-            ...(companies.data || []).map((co) => ({ value: co.id, label: co.name || co.id })),
-          ]}
-        />
-        <Select
-          label="Property"
-          value={propertyId}
-          onChange={setPropertyId}
-          options={[
-            { value: '', label: 'Unlinked' },
-            ...(properties.data || []).map((p) => ({ value: p.id, label: p.name || p.address || p.id })),
-          ]}
-        />
-        <Select
-          label="Deal"
-          value={dealId}
-          onChange={setDealId}
-          options={[
-            { value: '', label: 'Unlinked' },
-            ...(deals.data || []).map((d) => ({ value: d.id, label: d.data?.address || d.data?.name || d.id })),
-          ]}
-        />
-        <Select
-          label="Urgency"
-          value={urgency}
-          onChange={setUrgency}
-          options={[
-            { value: 'normal', label: 'Normal' },
-            { value: 'urgent', label: 'Urgent' },
-            { value: 'low', label: 'Low' },
-          ]}
-        />
-      </div>
-    </Modal>
+    <FormModal title="What this call is about" onClose={onClose} save={save} busy={busy} error={error}>
+      <Fields>
+        {pick('Contact', contactId, setContactId, contacts, (c) => `${c.name}${c.phone ? ` (${c.phone})` : ''}`)}
+        {pick('Company', companyId, setCompanyId, companies, (c) => c.name)}
+        {pick('Property', propertyId, setPropertyId, properties, (p) => p.name || p.address)}
+        {pick('Deal', dealId, setDealId, deals, (d) => d.data?.address || d.data?.name)}
+        <Select label="Urgency" value={urgency} onChange={setUrgency} options={URGENCIES} />
+      </Fields>
+    </FormModal>
   );
 }

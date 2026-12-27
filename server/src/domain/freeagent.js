@@ -82,6 +82,12 @@ export async function disconnect(db, entityId) {
   return rows.length > 0;
 }
 
+/** When FreeAgent gives no reason: what is missing and what to press. */
+const whyNot = (status) => `${status === 403 ? 'FreeAgent refused. Whoever connected it needs full access: connect again in Settings › FreeAgent'
+  : status === 404 ? 'FreeAgent has nothing here for this company. Check it has an accounting period for these dates, then press Refresh'
+    : status === 429 ? 'FreeAgent has had too many requests. Wait a minute, then press Refresh'
+      : 'FreeAgent isn’t answering. Wait a few minutes, then press Refresh'} (code ${status}).`;
+
 /** The words FreeAgent gave for refusing: usually { errors: { error: { message } } } or a list, else whatever text it sent. */
 function reasonIn(text) {
   let body;
@@ -113,7 +119,7 @@ export async function clientFor(db, cfg, entityId, { fetchImpl = fetch } = {}) {
     if (res.status === 401) throw new HttpError(502, 'FreeAgent access was revoked. Connect again in Settings.');
     if (!res.ok) {
       const why = reasonIn(typeof res.text === 'function' ? await res.text().catch(() => '') : '');
-      throw new HttpError(502, `FreeAgent replied ${res.status}${why ? `: ${why}` : ''}`);
+      throw new HttpError(502, why ? `FreeAgent replied ${res.status}: ${why}` : whyNot(res.status));
     }
     return res.json();
   };

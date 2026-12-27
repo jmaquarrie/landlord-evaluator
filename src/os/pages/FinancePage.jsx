@@ -1,14 +1,15 @@
 import AgentWatch from '../components/AgentWatch.jsx';
 import OnToday from '../components/OnToday.jsx';
+import ReportPart, { OnePart, PartLayout, ReportFrame, WholeOnly, WholeReport, useOnlyPart } from '../components/ReportPart.jsx';
 import { useReportFilter } from '../components/ReportEdit.jsx';
-import { REPORTS } from '../../lib/todayCards.js';
-import { useEffect, useMemo, useState } from 'react';
-import { Bar, BarChart, CartesianGrid, Cell, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { REPORTS, wholeReport } from '../../lib/todayCards.js';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { ChartTooltip } from '../../components/ChartTooltip.jsx';
-import { Button, Card, CornerBar, CornerControls, Info, Notice, Sections, Segmented, Select, Stat, Tag, cx, Heading, DataTable, Input } from '../../components/ui.jsx';
+import { Button, Card, CornerControls, Notice, Sections, Segmented, Stat, Tag, cx, Heading, DataTable, Chip, FigureRow, Answer, Modal, TextButton, Toggle } from '../../components/ui.jsx';
 import { FINANCE_TABS, findSection } from '../../lib/pageSections.js';
-import { groupAgencies } from '../../lib/agencies.js';
-import { hashQuery, navigate } from '../../router.js';
+import { groupAgencies, isLettingCompany } from '../../lib/agencies.js';
+import { hashQuery } from '../../router.js';
 import { api, useLoad } from '../api.js';
 import { entityFilter, useSession } from '../session.jsx';
 import { EntityChip, EntityDot, ErrorNotice, Loading, PageHeader, RequireServer, SkeletonStats, SkeletonTable, Table, TableHeader } from '../components.jsx';
@@ -17,15 +18,20 @@ import { INSURANCE_FIELDS, LOAN_FIELDS, money } from '../fields.js';
 import { dayMonth, dueTone } from '../format.js';
 import { StatementsList } from './StatementsPage.jsx';
 import { BankReconciliation } from './FreeAgentPage.jsx';
-import { NetWorth, ProfitAndLoss } from './ReportsPage.jsx';
+import { ProfitAndLoss } from './ReportsPage.jsx';
+import Performance from './PerformancePage.jsx';
 import { Cashflow } from './CashflowPage.jsx';
 import { CapitalPlanner } from './LendingPage.jsx';
 import { Goals } from './PlanningPage.jsx';
 import { Incorporation } from './ReviewPage.jsx';
-import { useFinancePeriod } from '../components/FinancePeriod.jsx';
+import { DefaultDates, useFinancePeriod } from '../components/FinancePeriod.jsx';
+import { CashflowReport, FreeAgentPnl, useReportWidths } from '../components/MoneyReports.jsx';
+import { OVERVIEW_REPORTS, hiddenReports, toggleReport } from '../../lib/financeOverview.js';
 import { InvoicesPanel } from './Invoices.jsx';
+import { Behind } from '../components/Behind.jsx';
 import { UntiedLines } from '../components/UntiedLines.jsx';
-import { COSTS, CategoryList, INCOME, KpiTile, PropertyTable, SyncBar, Transactions, gbp, useBooks } from './Books.jsx';
+import { CategoryList, MonthsChart, PropertyTable, SyncBar, Transactions, gbp, useBehindBooks, useBooks } from './Books.jsx';
+import ReportMenu, { useReport } from '../components/ReportMenu.jsx';
 import { CHART } from '../../lib/chartColours.js';
 
 const gbp2 = (n) => gbp(n, 2);
@@ -40,108 +46,11 @@ export default function FinancePage({ tab }) {
   );
 }
 
-function monthRange(ym) {
-  const [y, m] = String(ym || '').split('-').map(Number);
-  if (!y || !m) return null;
-  const lastDay = new Date(Date.UTC(y, m, 0)).getUTCDate();
-  return {
-    from: `${ym}-01`,
-    to: `${ym}-${String(lastDay).padStart(2, '0')}`,
-  };
-}
-
-function ClickableMonthsChart({ months, onSelectMonth }) {
-  const [hoverIdx, setHoverIdx] = useState(null);
-  const data = useMemo(
-    () => (months || []).map((m) => ({
-      ...m,
-      label: new Date(`${m.month}-01T00:00:00Z`).toLocaleDateString('en-GB', { month: 'short', timeZone: 'UTC' }),
-    })),
-    [months],
-  );
-  const trigger = (ym) => {
-    if (ym && onSelectMonth) onSelectMonth(ym);
-  };
-  return (
-    <div className="h-48 cursor-pointer sm:h-[260px]" role="img" aria-label="Money in and out by month (click a month to open transactions)">
-      <ResponsiveContainer width="100%" height="100%">
-        <BarChart
-          data={data}
-          barGap={2}
-          barCategoryGap="18%"
-          margin={{ top: 8, right: 8, left: 0, bottom: 0 }}
-          onMouseMove={(state) => {
-            if (typeof state?.activeTooltipIndex === 'number') setHoverIdx(state.activeTooltipIndex);
-          }}
-          onMouseLeave={() => setHoverIdx(null)}
-          onClick={(state) => {
-            const ym = state?.activePayload?.[0]?.payload?.month;
-            if (ym) trigger(ym);
-          }}
-        >
-          <CartesianGrid stroke={CHART.grid} vertical={false} />
-          <XAxis dataKey="label" tick={{ fontSize: 12, fill: CHART.axis }} axisLine={{ stroke: CHART.grid }} tickLine={false} />
-          <YAxis tickFormatter={(v) => gbp(v)} tick={{ fontSize: 12, fill: CHART.axis }} axisLine={false} tickLine={false} width={72} />
-          <Tooltip
-            content={
-              <ChartTooltip
-                formatter={(v, n) => [gbp2(v), n]}
-                labelFormatter={(label, payload) => {
-                  const ym = payload?.[0]?.payload?.month;
-                  return ym ? `${monYear(ym)} (click to view transactions)` : label;
-                }}
-              />
-            }
-            cursor={{ fill: CHART.hover }}
-          />
-          <Legend iconType="square" iconSize={10} wrapperStyle={{ fontSize: 12, color: CHART.ink }} />
-          <Bar
-            dataKey="income"
-            name="Money in"
-            fill={INCOME}
-            radius={[4, 4, 0, 0]}
-            isAnimationActive={false}
-            cursor="pointer"
-            onClick={(bar) => trigger(bar?.month || bar?.payload?.month)}
-          >
-            {data.map((entry, idx) => (
-              <Cell
-                key={entry.month}
-                fill={INCOME}
-                fillOpacity={hoverIdx === null || hoverIdx === idx ? 1 : 0.6}
-                className="cursor-pointer"
-              />
-            ))}
-          </Bar>
-          <Bar
-            dataKey="costs"
-            name="Costs"
-            fill={COSTS}
-            radius={[4, 4, 0, 0]}
-            isAnimationActive={false}
-            cursor="pointer"
-            onClick={(bar) => trigger(bar?.month || bar?.payload?.month)}
-          >
-            {data.map((entry, idx) => (
-              <Cell
-                key={entry.month}
-                fill={COSTS}
-                fillOpacity={hoverIdx === null || hoverIdx === idx ? 1 : 0.6}
-                className="cursor-pointer"
-              />
-            ))}
-          </Bar>
-        </BarChart>
-      </ResponsiveContainer>
-    </div>
-  );
-}
-
 function Finance({ address }) {
   const session = useSession();
   const filter = entityFilter(session);
   const key = JSON.stringify(filter);
-  const {period,picker} = useFinancePeriod();
+  const {period,picker,useDefault} = useFinancePeriod();
   const [hash, setHash] = useState(() => (typeof window !== 'undefined' ? window.location.hash : ''));
   useEffect(() => {
     const onHash = () => setHash(window.location.hash);
@@ -166,14 +75,19 @@ function Finance({ address }) {
   // One month of bank lines, from a bar on the Overview chart.
   const month = tab.id === 'transactions' && filterFrom && filterTo;
   const parts = {
-    overview: () => <FinanceOverview filter={filter} period={period} picker={picker} />,
+    overview: () => <FinanceOverview filter={filter} period={period} picker={picker} onDefaultDates={useDefault} />,
     goals: () => <Goals />,
     transactions: () => <Transactions period={period} filter={filter} picker={picker} />,
     bank: () => <BankReconciliation />,
-    pnl: () => <OnToday id="finance:pnl"><ProfitAndLoss period={period} filter={filter} /></OnToday>,
-    'balance-sheet': () => <OnToday id="finance:balance-sheet"><BalanceSheet period={period} filter={filter} /></OnToday>,
-    cashflow: () => <OnToday id="finance:cashflow"><Cashflow filter={filter} /></OnToday>,
-    networth: () => <OnToday id="finance:networth"><NetWorth filter={filter} /></OnToday>,
+    performance: () => (
+      <>
+        <WholeReport id="finance:performance"><Performance filter={filter} /></WholeReport>
+        <Heading as="h2" className="mt-5">For your accountant</Heading>
+      </>
+    ),
+    pnl: () => <div className="space-y-3 sm:space-y-4">{picker}<WholeReport id="finance:pnl"><ProfitAndLoss period={period} filter={filter} /></WholeReport></div>,
+    'balance-sheet': () => <div className="space-y-3 sm:space-y-4">{picker}<WholeReport id="finance:balance-sheet"><BalanceSheet period={period} filter={filter} /></WholeReport></div>,
+    cashflow: () => <WholeReport id="finance:cashflow"><Cashflow filter={filter} /></WholeReport>,
     loans: () => <LoansAndGuarantees filter={filter} properties={props.data || []} propName={propName} />,
     insurance: () => (
         <div className="space-y-3">
@@ -198,49 +112,50 @@ function Finance({ address }) {
   };
   return (
     <>
-      <PageHeader title="Finance" info="Mirrored from FreeAgent"
-        actions={tab.id === 'reports' && picker} />
+      {tab.id !== 'overview' && <PageHeader title="Finance" info="Mirrored from FreeAgent" />}
       <Sections key={tab.id} name={`finance:${tab.id}`} sections={tab.sections} wanted={month ? null : section}>{(part) => parts[part]()}</Sections>
     </>
   );
 }
 
-function FinanceFigures({ b, period, filter }) {
+function FinanceFigures({ b, period, filter, show }) {
   const loans = useLoad(() => api.get('/api/loans', filter), `loans-${JSON.stringify(filter)}`);
   const debt = (loans.data || []).reduce((t, l) => t + (Number(l.balance) || 0), 0);
   const cash = b.bank.reduce((t, a) => t + (a.current_balance || 0), 0);
+  const { income, costs, net } = b.totals;
   return (
-    <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+    <>
       <div className="absolute -top-5 right-1 z-10 empty:hidden"><CornerControls /></div>
-      <KpiTile label={`Money in ${period.label}`} value={gbp(b.totals.income)} />
-      <KpiTile label="Costs" value={gbp(b.totals.costs)} />
-      <KpiTile label="Profit" value={gbp(b.totals.net)} tone={b.totals.net < 0 ? 'danger' : 'neutral'} hint="Before tax, revenue only" />
-      <KpiTile label="Cash in bank" value={b.bank.length ? gbp(cash) : '—'} hint={debt ? `Borrowing ${gbp(debt)}` : `${b.bank.length} account${b.bank.length === 1 ? '' : 's'}`} />
-    </div>
+      <Answer label={`Profit ${period.label}`} info="Before tax, revenue only" tone={net < 0 ? 'danger' : income || costs ? 'success' : 'neutral'} figure={gbp(net)}
+        title={net < 0 ? 'Costs are more than the money in' : income > 0 ? `You keep ${Math.round((net / income) * 100)}p of every £1 that comes in` : 'Nothing booked yet'}
+        figures={<>
+          <Stat label="Money in" value={gbp(income)} onClick={() => show('income', { title: `Money in, ${period.label}` })} />
+          <Stat label="Costs" value={gbp(costs)} onClick={() => show('costs', { title: `Costs, ${period.label}` })} />
+          <Stat label="Cash in bank" value={b.bank.length ? gbp(cash) : '—'} hint={b.bank.length ? `${b.bank.length} account${b.bank.length === 1 ? '' : 's'}` : 'No bank account yet'} />
+          <Stat label="Borrowing" value={gbp(debt)} href="#/finance/loans" hint={`${(loans.data || []).length} loan${loans.data?.length === 1 ? '' : 's'}`} />
+        </>} />
+    </>
   );
 }
 
 /** One report drawn from the books, on the Overview and on Today. */
 function BooksCard({ id, b, period, filter }) {
-  if (id === 'finance:figures') return <FinanceFigures {...{ b, period, filter }} />;
+  const [show, behind] = useBehindBooks(b, filter);
+  if (id === 'finance:figures') return <>{behind}<FinanceFigures {...{ b, period, filter, show }} /></>;
   if (id === 'finance:properties') {
     return (
       <Card padded={false}>
         <TableHeader title="Profit by property" subtitle={period.label} info="Link FreeAgent properties in Settings › FreeAgent" />
-        <PropertyTable rows={b.properties} />
+        <PropertyTable rows={b.properties} onPick={show} />
+        {behind}
       </Card>
     );
   }
-  if (id === 'finance:costs') return <Card title="Biggest costs" subtitle={period.label} info="By FreeAgent category"><CategoryList rows={b.categories} /></Card>;
+  if (id === 'finance:costs') return <Card title="Biggest costs" subtitle={period.label} info="By FreeAgent category"><CategoryList rows={b.categories} onPick={show} />{behind}</Card>;
   return (
-    <Card title="Money in and out by month" subtitle={`${period.label} · Click any month to view transactions`}>
-      <ClickableMonthsChart
-        months={b.months}
-        onSelectMonth={(ym) => {
-          const range = monthRange(ym);
-          if (range) navigate(`/finance/transactions?from=${range.from < period.from ? period.from : range.from}&to=${range.to > period.to ? period.to : range.to}`);
-        }}
-      />
+    <Card title="Money in and out by month" subtitle={period.label}>
+      <MonthsChart months={b.months} onPick={show} />
+      {behind}
     </Card>
   );
 }
@@ -265,38 +180,69 @@ export function FinanceReport({ id }) {
   const picked = useFinancePeriod();
   const period = own.period || picked.period;
   if (id === 'finance:vacancies') return <VacancyReport {...{ filter, period }} />;
-  if (id === 'finance:balance-sheet') return <BalanceSheet {...{ filter, period }} />;
   if (id === 'finance:cashflow') return <Cashflow filter={filter} />;
-  if (id === 'finance:networth') return <NetWorth filter={filter} />;
-  if (id === 'finance:pnl') return <ProfitAndLoss {...{ filter, period }} />;
+  const Report = { 'finance:performance': Performance, 'finance:balance-sheet': BalanceSheet, 'finance:cashflow': Cashflow, 'finance:pnl': ProfitAndLoss }[wholeReport(id)];
+  if (Report) return <OnePart id={id}><Report {...{ filter, period }} /></OnePart>;
   return <BooksReport {...{ id, filter, period }} />;
 }
 
-/** F-43 + F-58: Overview with compact header year selector and Vacancy report. */
-function FinanceOverview({ filter, period, picker }) {
+/** This year's money, report by report. An owner chooses which show, and each can be half or full width. */
+function FinanceOverview({ filter, period, picker, onDefaultDates }) {
   const session = useSession();
   const books = useBooks(filter, period);
   const vacancies = useVacancies(filter, period);
+  const settings = useLoad(() => api.get('/api/config/settings').catch(() => ({})), 'dash-cfg');
+  const sized = useReportWidths();
+  const [customising, setCustomising] = useState(false);
+  const report = useReport({ title: 'Finance overview', about: period.label, disabled: !books.data });
+  const saved = settings.data?.dashboards;
+  const hidden = hiddenReports(saved);
+  const toggle = async (id) => {
+    await api.put('/api/config/settings/dashboards', { value: toggleReport(saved, id) });
+    settings.reload();
+  };
+  const header = <PageHeader title="Finance" info="Mirrored from FreeAgent"
+    menu={[...report.items, session.isOwner && { label: 'Customise', onClick: () => setCustomising(true) }]} />;
 
-  if (books.loading) return <div className="space-y-4"><SkeletonStats count={4} /><SkeletonTable rows={5} cols={4} /></div>;
-  if (books.error) return <div className="space-y-3 sm:space-y-4">{picker}<ErrorNotice error={books.error} onRetry={books.reload} /></div>;
+  if (books.loading || (settings.loading && !settings.data)) return <>{header}<div className="space-y-4"><SkeletonStats count={4} /><SkeletonTable rows={5} cols={4} /></div></>;
+  if (books.error) return <div className="space-y-3 sm:space-y-4">{header}{picker}<ErrorNotice error={books.error} onRetry={books.reload} /></div>;
 
   const b = books.data;
-  const report = (id, className) => <OnToday id={id} className={className}><BooksCard {...{ id, b, period, filter }} /></OnToday>;
+  const noBooks = !b.connected.length && !b.totals.income && !b.totals.costs;
+  const show = (key, id, wide, children) => !hidden.includes(key) && <OnToday editable {...sized(id, wide)}>{children || <BooksCard {...{ id, b, period, filter }} />}</OnToday>;
   return (
-    <div className="space-y-3 sm:space-y-4">
+    <div ref={report.area} className="space-y-3 sm:space-y-4">
+      {header}
       <SyncBar books={b} onSynced={() => { books.reload(); vacancies.reload(); }}>{picker}</SyncBar>
-      {report('finance:figures')}
-      {b.unexplained.count > 0 && (
-        <Notice tone="warning">{b.unexplained.count} bank line{b.unexplained.count === 1 ? '' : 's'} ({gbp2(b.unexplained.total)}) not yet explained in FreeAgent, so not in these figures. Explain them in FreeAgent, then Fetch now.</Notice>
-      )}
-      {session.isOwner && b.connected.length > 0 && <UntiedLines key={filter.entity_id || 'all'} entityId={filter.entity_id || null} onSaved={() => { books.reload(); vacancies.reload(); }} />}
-      {report('finance:months')}
-      <div className="grid gap-3 sm:gap-4 lg:grid-cols-3">
-        {report('finance:properties', 'lg:col-span-2')}
-        {report('finance:costs')}
+      {noBooks ? (
+        <Answer label="Your money" title="Connect FreeAgent to see your profit, costs and cash" body="Your books stay in FreeAgent and are read from there."
+          actions={session.isOwner && <Button href="#/settings/freeagent">Connect FreeAgent</Button>} />
+      ) : <>
+        {!hidden.includes('kpis') && <OnToday id="finance:figures"><BooksCard id="finance:figures" {...{ b, period, filter }} /></OnToday>}
+        {b.unexplained.count > 0 && (
+          <Notice tone="warning">{b.unexplained.count} bank line{b.unexplained.count === 1 ? '' : 's'} ({gbp2(b.unexplained.total)}) not yet explained in FreeAgent, so not in these figures. Explain them in FreeAgent, then press Refresh.</Notice>
+        )}
+        {session.isOwner && b.connected.length > 0 && <UntiedLines key={filter.entity_id || 'all'} entityId={filter.entity_id || null} onSaved={() => { books.reload(); vacancies.reload(); }} />}
+      </>}
+      <div className="grid gap-3 sm:gap-4 xl:grid-cols-2">
+        {!noBooks && show('pnl_months', 'finance:months')}
+        {show('cashflow', 'dashboard:cashflow', false, <CashflowReport filter={filter} months={12} />)}
+        {!noBooks && show('rent_by_property', 'finance:properties')}
+        {!noBooks && show('costs_by_category', 'finance:costs')}
+        {show('vacancies', 'finance:vacancies', true, <VacancyReportCard state={vacancies} label={period.label} />)}
+        {session.isOwner && b.connected.length > 0 && show('freeagent_pnl', 'dashboard:freeagent', true, <FreeAgentPnl connected={b.connected} from={period.from} to={period.to} />)}
       </div>
-      <OnToday id="finance:vacancies"><VacancyReportCard state={vacancies} label={b.label} /></OnToday>
+      {customising && (
+        <Modal open title="Customise Overview" onClose={() => setCustomising(false)}>
+          <fieldset>
+            <legend className="mb-1 text-sm font-medium">Show</legend>
+            {OVERVIEW_REPORTS.map((r) => (
+              <div key={r.id} className="py-1"><Toggle label={r.label} checked={!hidden.includes(r.id)} onChange={() => toggle(r.id)} /></div>
+            ))}
+          </fieldset>
+          <DefaultDates className="mt-3 border-t border-line pt-3" onSaved={onDefaultDates} />
+        </Modal>
+      )}
     </div>
   );
 }
@@ -375,7 +321,7 @@ function VacancyReportCard({ state, label }) {
             {
               key: 'voidMonths',
               label: 'Void months',
-              wrap: true,
+              wrap: true, className: 'min-w-[220px]',
               render: (r) => (
                 r.voidMonths === 0
                   ? <span className="text-muted">0</span>
@@ -419,11 +365,14 @@ function VacancyReportCard({ state, label }) {
   );
 }
 
-/** F-52: Balance sheet for the fiscal year with Full year / Split by quarter / Split by month toggle. */
+/** What you own, what you owe and so your net worth, on the last day of the dates picked, or as each quarter or month ended. */
 function BalanceSheet({ filter, period }) {
   const [split, setSplit] = useState('full');
+  const [picked, setPicked] = useState(null); // the period open over the page
+  const close = useCallback(() => setPicked(null), []);
   const fullYear = period.key.length===4;
-  const granularity = fullYear ? split : 'full';
+  const only = useOnlyPart(); // on Today, the chart by quarter or by month keeps its own split
+  const granularity = fullYear ? (only?.startsWith('by-') ? only.slice(3) : split) : 'full';
   const query = { ...filter, from:period.from, to:period.to, granularity };
   const bs = useLoad(() => api.get('/api/reports/balance-sheet', query), JSON.stringify(query));
 
@@ -439,16 +388,18 @@ function BalanceSheet({ filter, period }) {
   const ltv = propVal > 0 ? Math.round((totalLiabilities / propVal) * 1000) / 10 : null;
 
   const chartData = activePeriods.map((p) => ({
+    key: p.key,
     label: p.label,
     assets: p.assets.total,
     liabilities: p.liabilities.total,
     equity: p.equity.net,
   }));
 
+  const bar = { radius: [3, 3, 0, 0], isAnimationActive: false, cursor: 'pointer', onClick: (d) => setPicked(d.key || d.payload?.key) };
   const cellVal = (p, getter) => (p.isFuture || !p.assets ? <span className="text-muted">—</span> : gbp0(getter(p)));
 
   return (
-    <CornerBar bar={fullYear && <Segmented
+    <ReportFrame actions={<ReportMenu title="Balance sheet" about={`${period.label}, as at ${dayMonth(r.asAt)}`} />} bar={fullYear && <Segmented
         label="Display period split"
         value={granularity}
         onChange={setSplit}
@@ -458,22 +409,22 @@ function BalanceSheet({ filter, period }) {
           { value: 'month', label: 'Split by month' },
         ]}
       />}>
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-        <Stat dark label="Net equity" value={gbp0(netEquity)} hint={`As at ${dayMonth(r.asAt)}`} />
+      <ReportPart id="figures"><FigureRow label="Balance sheet in figures">
+        <Stat dark label="Net worth" value={gbp0(netEquity)} hint={`As at ${dayMonth(r.asAt)}`} />
         <Stat label="Total assets" value={gbp0(totalAssets)} hint={`Property ${gbp0(propVal)} · Cash ${gbp0(latest?.assets?.cash ?? 0)}`} />
         <Stat label="Total liabilities" value={gbp0(totalLiabilities)} hint="Mortgages and loans" />
         <Stat label="Portfolio LTV" value={ltv != null ? `${ltv}%` : '—'} hint={ltv != null && ltv > 75 ? 'High gearing (>75%)' : 'Liabilities ÷ property value'} />
-      </div>
+      </FigureRow></ReportPart>
 
-      {r.missingCash.length > 0 && (
+      <WholeOnly>{r.missingCash.length > 0 && (
         <Notice tone="warning">Cash balances are unknown for {r.missingCash.join(', ')} — treated as £0 until bank balances or opening cash are set.</Notice>
       )}
       {r.unvalued.length > 0 && (
         <Notice tone="warning">No valuation or purchase price recorded for {r.unvalued.join(', ')}.</Notice>
-      )}
+      )}</WholeOnly>
 
       {granularity !== 'full' && chartData.length > 1 && (
-        <Card title="Balance sheet trajectory" subtitle={`${period.label} · ${granularity === 'quarter' ? 'by quarter' : 'by month'}`}>
+        <ReportPart id={`by-${granularity}`}><Card title="Balance sheet trajectory" subtitle={`${period.label} · ${granularity === 'quarter' ? 'by quarter' : 'by month'}`}>
           <div className="h-52 sm:h-64" role="img" aria-label="Assets, liabilities and net equity over the fiscal year">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={chartData} barGap={2} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
@@ -482,16 +433,16 @@ function BalanceSheet({ filter, period }) {
                 <YAxis tickFormatter={(v) => gbp0(v)} tick={{ fontSize: 11, fill: CHART.axis }} axisLine={false} tickLine={false} width={76} />
                 <Tooltip content={<ChartTooltip formatter={(v, n) => [gbp0(v), n]} />} cursor={{ fill: CHART.hover }} />
                 <Legend wrapperStyle={{ fontSize: 12 }} />
-                <Bar dataKey="assets" name="Total assets" fill={CHART.in} radius={[3, 3, 0, 0]} isAnimationActive={false} />
-                <Bar dataKey="liabilities" name="Total liabilities" fill={CHART.out} radius={[3, 3, 0, 0]} isAnimationActive={false} />
-                <Bar dataKey="equity" name="Net equity" fill={CHART.ink} radius={[3, 3, 0, 0]} isAnimationActive={false} />
+                <Bar dataKey="assets" name="Total assets" fill={CHART.in} {...bar} />
+                <Bar dataKey="liabilities" name="Total liabilities" fill={CHART.out} {...bar} />
+                <Bar dataKey="equity" name="Net worth" fill={CHART.ink} {...bar} />
               </BarChart>
             </ResponsiveContainer>
           </div>
-        </Card>
+        </Card></ReportPart>
       )}
 
-      <Card padded={false}>
+      <ReportPart id="statement"><Card padded={false}>
         <TableHeader
           title={`Balance sheet · ${period.label}`}
           subtitle={granularity === 'full' ? `Position as at ${dayMonth(r.asAt)}` : 'Period-end snapshots (future periods shown as —)'}
@@ -503,7 +454,7 @@ function BalanceSheet({ filter, period }) {
                 <th className="sticky left-0 bg-paper/95">Line item</th>
                 {r.periods.map((p) => (
                   <th key={p.key} className="whitespace-nowrap text-right">
-                    {p.label}
+                    {p.isFuture || !p.assets ? p.label : <TextButton onClick={() => setPicked(p.key)}>{p.label}</TextButton>}
                   </th>
                 ))}
               </tr>
@@ -546,7 +497,7 @@ function BalanceSheet({ filter, period }) {
               </tr>
 
               <tr className="bg-brand-soft/50 font-semibold text-ink">
-                <td className="sticky left-0 bg-brand-soft">Net equity (Assets − Liabilities)</td>
+                <td className="sticky left-0 bg-brand-soft">Net worth (Assets − Liabilities)</td>
                 {r.periods.map((p) => (
                   <td key={p.key} className={cx('whitespace-nowrap text-right', !p.isFuture && p.equity?.net < 0 && 'text-rose-700')}>
                     {cellVal(p, (x) => x.equity.net)}
@@ -560,10 +511,10 @@ function BalanceSheet({ filter, period }) {
             </tbody>
           </DataTable>
         </div>
-      </Card>
+      </Card></ReportPart>
 
       {r.entities.length > 0 && (
-        <Card padded={false}>
+        <ReportPart id="entities"><Card padded={false}>
           <TableHeader title="By entity" subtitle={`Snapshot as at ${dayMonth(r.asAt)}`} />
           <Table
             rows={r.entities}
@@ -574,14 +525,14 @@ function BalanceSheet({ filter, period }) {
               { key: 'cash', label: 'Cash', align: 'right', render: (e) => e.cashKnown ? gbp0(e.periods.filter((p) => !p.isFuture && p.assets).at(-1)?.assets.cash) : 'Unknown' },
               { key: 'assets', label: 'Total assets', align: 'right', render: (e) => gbp0(e.periods.filter((p) => !p.isFuture && p.assets).at(-1)?.assets.total) },
               { key: 'liab', label: 'Liabilities', align: 'right', render: (e) => gbp0(e.periods.filter((p) => !p.isFuture && p.liabilities).at(-1)?.liabilities.total) },
-              { key: 'eq', label: 'Net equity', align: 'right', render: (e) => <strong>{gbp0(e.periods.filter((p) => !p.isFuture && p.equity).at(-1)?.equity.net)}</strong> },
+              { key: 'eq', label: 'Net worth', align: 'right', render: (e) => <strong>{gbp0(e.periods.filter((p) => !p.isFuture && p.equity).at(-1)?.equity.net)}</strong> },
             ]}
           />
-        </Card>
+        </Card></ReportPart>
       )}
 
-      <div className="grid gap-3 sm:gap-4 lg:grid-cols-2">
-        <Card padded={false}>
+      <PartLayout className="grid gap-3 sm:gap-4">
+        <ReportPart id="properties"><Card padded={false}>
           <TableHeader title="Property assets" subtitle={`Owned as at ${dayMonth(r.asAt)}`} />
           <Table
             rows={r.entities.flatMap((e) => e.properties.map((p) => ({ ...p, entity: e })))}
@@ -591,12 +542,14 @@ function BalanceSheet({ filter, period }) {
               { key: 'name', label: 'Property', render: (p) => <a className="flex items-center gap-2 hover:underline" href={`#/property/${p.property_id}/value`}><EntityDot entity={p.entity} />{p.name}</a> },
               { key: 'value', label: 'Valuation', align: 'right', render: (p) => <div>{gbp0(p.value)}<div className="text-2xs text-muted">{p.valueSource || '—'}</div></div> },
               { key: 'cost', label: 'Cost basis', align: 'right', render: (p) => gbp0(p.cost) },
-              { key: 'debt', label: 'Mortgage', align: 'right', render: (p) => gbp0(p.debt) },
+              { key: 'gain', label: 'Gain', align: 'right', render: (p) => <span className="text-muted">{gbp0(p.gain)}</span> },
+              { key: 'debt', label: 'Borrowing', align: 'right', render: (p) => gbp0(p.debt) },
+              { key: 'ltv', label: 'LTV', align: 'right', render: (p) => (p.ltv != null ? <span className={cx(p.ltv > 75 && 'font-medium text-amber-700')}>{p.ltv}%</span> : '—') },
               { key: 'equity', label: 'Equity', align: 'right', render: (p) => <strong>{gbp0(p.equity)}</strong> },
             ]}
           />
-        </Card>
-        <Card padded={false}>
+        </Card></ReportPart>
+        <ReportPart id="loans"><Card padded={false}>
           <TableHeader title="Loans & liabilities" subtitle={`Active balances as at ${dayMonth(r.asAt)}`} />
           <Table
             rows={r.entities.flatMap((e) => e.loans.map((l) => ({ ...l, entity: e })))}
@@ -609,10 +562,39 @@ function BalanceSheet({ filter, period }) {
               { key: 'balance', label: 'Balance', align: 'right', render: (l) => <strong>{gbp0(l.balance)}</strong> },
             ]}
           />
-        </Card>
-      </div>
-      <p className="text-xs text-muted">Past cash works back from today's balance. Loans show today's recorded balance.</p>
-    </CornerBar>
+        </Card></ReportPart>
+      </PartLayout>
+      {r.persons.length > 0 && (
+        <ReportPart id="people"><Card padded={false}>
+          <TableHeader title="By person" info="Company money before the tax on taking it out" />
+          <Table rows={r.persons} rowKey={(p) => p.person_id}
+            columns={[
+              { key: 'name', label: 'Person', render: (p) => <div><div className="font-medium">{p.name}</div><div className="text-xs text-muted">{p.parts.map((x) => `${x.name} ${Math.round(x.share * 1000) / 10}%`).join(' · ')}</div></div> },
+              { key: 'equity', label: 'Net worth', align: 'right', render: (p) => <strong>{gbp0(p.equity)}</strong> },
+            ]} />
+        </Card></ReportPart>
+      )}
+      {picked && <PeriodBehind r={r} period={picked} onClose={close} />}
+      <WholeOnly><p className="text-xs text-muted">Past cash works back from today's balance. Loans show today's recorded balance.</p></WholeOnly>
+    </ReportFrame>
+  );
+}
+
+/** What one quarter or month of the balance sheet is made of, owner by owner. */
+function PeriodBehind({ r, period, onClose }) {
+  const rows = r.entities.map((e) => ({ id: e.entity_id, entity: e, ...e.periods.find((p) => p.key === period) }));
+  const about = r.periods.find((p) => p.key === period);
+  const total = { id: 'total', ...about };
+  const figure = (key, label, of) => ({ key, label, align: 'right', render: (x) => (x.id === 'total' ? <strong>{gbp0(of(x))}</strong> : gbp0(of(x))) });
+  return (
+    <Behind title={`Balance sheet, ${about.label}`} about={`As at ${dayMonth(about.asAt)}`} onClose={onClose}>
+      <Table rows={rows.length > 1 ? [...rows, total] : rows} columns={[
+        { key: 'name', label: 'Entity', render: (x) => (x.entity ? <span className="flex items-center gap-2"><EntityDot entity={x.entity} />{x.entity.name}</span> : <strong>Together</strong>) },
+        figure('property', 'Property', (x) => x.assets.propertyValue), figure('cash', 'Cash', (x) => x.assets.cash),
+        figure('mortgages', 'Property loans', (x) => x.liabilities.mortgages), figure('other', 'Other loans', (x) => x.liabilities.otherLoans),
+        figure('net', 'Net worth', (x) => x.equity.net),
+      ]} />
+    </Behind>
   );
 }
 
@@ -685,7 +667,7 @@ function LoansAndGuarantees({ filter, properties, propName }) {
         <TableHeader
           title="Loans"
           subtitle={`${allLoans.length} loan${allLoans.length === 1 ? '' : 's'} · total borrowing ${money(totalDebt)}`}
-          actions={<><Button href={`#/lender-pack${session.entity ? `?entity=${encodeURIComponent(session.entity.id)}` : ''}`}>Lender pack</Button>{canAdd && <Button variant="primary" onClick={() => setEditing({})}>Add loan</Button>}</>}
+          actions={<><Button href={`#/lender-pack${session.entity ? `?entity=${encodeURIComponent(session.entity.id)}` : ''}`}>Lender pack</Button>{canAdd && <Button onClick={() => setEditing({})}>Add loan</Button>}</>}
         />
         <Table
           rows={allLoans}
@@ -766,7 +748,7 @@ function LoansAndGuarantees({ filter, properties, propName }) {
             <Heading as="h2" info="Exposure per person across all guaranteed loans. Edit a loan above to change its guarantors.">Personal guarantees</Heading>
           </div>
         </div>
-        <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+        <FigureRow label="Personal guarantees">
           {guaranteeStats.map((p) => (
             <Stat
               key={p.name}
@@ -776,7 +758,7 @@ function LoansAndGuarantees({ filter, properties, propName }) {
             />
           ))}
           {!guaranteeStats.length && <Stat label="Personal guarantees" value="None" hint="No loan has a guarantor recorded" />}
-        </div>
+        </FigureRow>
         <Card padded={false}>
           <TableHeader title="Guaranteed loans" info="Each guarantor can owe the whole balance" />
           <Table
@@ -839,7 +821,7 @@ function LettingAgentsByCompany({ properties }) {
     });
     // Letting companies with nobody saved at them yet.
     const shown = new Set(agencies.map((g) => g.company?.id));
-    const empty = companies.filter((co) => !shown.has(co.id) && (/letting/i.test(co.kind || '') || (co.tags || []).some((t) => /letting/i.test(t))))
+    const empty = companies.filter((co) => !shown.has(co.id) && isLettingCompany(co))
       .map((co) => ({ key: co.id, name: co.name, company: co, domain: '', members: [], managed: [], score: null }));
     return [...agencies, ...empty].sort((a, b) => b.managed.length - a.managed.length || a.name.localeCompare(b.name));
   }, [companiesRes.data, contactsRes.data, scorecardRes.data, properties]);
@@ -874,7 +856,8 @@ function AgencyCard({ g }) {
   const rawDomain = String(g.domain || email || '').toLowerCase().split(/[,;\s]+/)[0].split('@').pop() || '';
   const domain = rawDomain && !FREE_MAIL_DOMAINS.has(rawDomain) ? rawDomain : '';
   const primaryContactId = g.lead?.id || g.members[0]?.id || '';
-  const canLoadEmails = session.isOwner && showEmails && (domain || primaryContactId);
+  const mail = session.isOwner && session.can('email');
+  const canLoadEmails = mail && showEmails && (domain || primaryContactId);
   const emailsRes = useLoad(
     () => (canLoadEmails
       ? api.get('/api/email', {
@@ -930,7 +913,7 @@ function AgencyCard({ g }) {
       {g.members.length > 0 && (
         <p className="mt-2 text-xs text-muted">People there: {g.members.map((c, i) => <span key={c.id}>{i > 0 && ', '}<a href={`#/contact/${c.id}`} className="text-brand hover:underline">{c.name}</a></span>)}</p>
       )}
-      {session.isOwner && (domain || primaryContactId) && (
+      {mail && (domain || primaryContactId) && (
         <div className="mt-3 border-t border-line pt-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <Button size="sm" onClick={() => setShowEmails((v) => !v)}>
@@ -938,9 +921,9 @@ function AgencyCard({ g }) {
             </Button>
             {showEmails && g.managed.length > 0 && (
               <div className="no-scrollbar flex max-w-full flex-nowrap items-center gap-1 overflow-x-auto">
-                <Button size="sm" variant={selectedPropertyId === '' ? 'primary' : 'ghost'} onClick={() => setSelectedPropertyId('')}>All properties</Button>
+                <Chip active={selectedPropertyId === ''} onClick={() => setSelectedPropertyId('')}>All properties</Chip>
                 {g.managed.map((p) => (
-                  <Button key={p.id} size="sm" variant={selectedPropertyId === p.id ? 'primary' : 'ghost'} onClick={() => setSelectedPropertyId(p.id)}>{p.name}</Button>
+                  <Chip key={p.id} active={selectedPropertyId === p.id} onClick={() => setSelectedPropertyId(p.id)}>{p.name}</Chip>
                 ))}
               </div>
             )}

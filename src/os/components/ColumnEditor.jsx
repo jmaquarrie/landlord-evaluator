@@ -5,8 +5,8 @@ import { ErrorNotice } from '../components.jsx';
 import { useSession } from '../session.jsx';
 
 /** all: [{ key, label }]. shown: keys in order. onSave(keys, or null for the standard ones) may be async. */
-export default function ColumnEditor({ all, shown, standard, onSave, onClose }) {
-  const { isOwner } = useSession();
+export default function ColumnEditor({ all, shown, standard, onSave, onClose, ownFields = true, none, most = Infinity }) {
+  const { isAdmin } = useSession();
   const [keys, setKeys] = useState(shown);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
@@ -20,7 +20,7 @@ export default function ColumnEditor({ all, shown, standard, onSave, onClose }) 
   const free = all.filter((c) => !keys.includes(c.key));
   return (
     <Modal open title="Edit columns" onClose={onClose} footer={<>
-      <Button variant="ghost" disabled={busy} onClick={() => setKeys(standard)}>Reset</Button>
+      <div className="mr-auto"><Button disabled={busy} onClick={() => setKeys(standard)}>Reset</Button></div>
       <Button disabled={busy} onClick={onClose}>Cancel</Button>
       <Button variant="primary" disabled={busy} onClick={save}>Save</Button>
     </>}>
@@ -39,15 +39,16 @@ export default function ColumnEditor({ all, shown, standard, onSave, onClose }) 
                 </li>
               ))}
             </ul>
-          ) : <p className="text-sm text-muted">Only the photo and name.</p>}
+          ) : <p className="text-sm text-muted">{none || (ownFields ? 'Only the photo and name.' : 'Only who it is from.')}</p>}
         </div>
         <div>
           <Heading size="label" className="mb-1.5">Add a column</Heading>
           <div className="flex flex-wrap gap-1.5">
-            {free.map((c) => <Chip key={c.key} onClick={() => setKeys([...keys, c.key])}>{c.label}</Chip>)}
+            {free.map((c) => <Chip key={c.key} disabled={keys.length >= most} onClick={() => setKeys([...keys, c.key])}>{c.label}</Chip>)}
           </div>
+          {keys.length >= most && <p className="mt-2 text-xs text-muted">{most} at most. Remove one to add another.</p>}
           {!free.length && <p className="text-sm text-muted">Every column is shown.</p>}
-          {isOwner && <p className="mt-2 text-xs text-muted">Need something else? <a href="#/settings/fields" className="text-brand underline">Add your own field</a> and it shows here.</p>}
+          {isAdmin && ownFields && <p className="mt-2 text-xs text-muted">Need something else? <a href="#/settings/fields" className="text-brand underline">Add your own field</a> and it shows here.</p>}
         </div>
       </div>
     </Modal>

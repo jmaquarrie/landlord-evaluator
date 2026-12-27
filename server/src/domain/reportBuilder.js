@@ -5,6 +5,7 @@
 import { badRequest, notFound } from './errors.js';
 import { newId, today } from './ids.js';
 import { FULL_ACCESS, forbidden, requireOwner } from './access.js';
+import { canReport } from './areaRules.js';
 import { booksWhere } from './freeagentMirror.js';
 import { audit } from './audit.js';
 
@@ -88,6 +89,7 @@ const OPERATORS_BY_TYPE = {
     { id: 'lt', label: 'is before' },
     { id: 'lte', label: 'on or before' },
     { id: 'between', label: 'between' },
+    { id: 'has_passed', label: 'has passed' },
     { id: 'is_empty', label: 'is empty' },
     { id: 'is_not_empty', label: 'is not empty' },
   ],
@@ -910,7 +912,7 @@ export const REPORT_TEMPLATES = [
   {
     id: 'tpl-deals-by-stage',
     name: 'Deals by stage',
-    description: 'Count of active and closed deals across every pipeline stage.',
+    description: 'How many deals are at each stage.',
     object_type: 'deals',
     config: {
       chartType: 'bar',
@@ -925,7 +927,7 @@ export const REPORT_TEMPLATES = [
   {
     id: 'tpl-deal-value-by-strategy',
     name: 'Deal value by strategy',
-    description: 'Total asking price grouped by investment strategy (BRR, BTL, Flip, HMO).',
+    description: 'Asking prices added up for each strategy.',
     object_type: 'deals',
     config: {
       chartType: 'donut',
@@ -940,7 +942,7 @@ export const REPORT_TEMPLATES = [
   {
     id: 'tpl-deals-created-monthly',
     name: 'Deals created by month',
-    description: 'Monthly acquisition funnel velocity over the last 12 months.',
+    description: 'New deals each month this year.',
     object_type: 'deals',
     config: {
       chartType: 'line',
@@ -955,8 +957,8 @@ export const REPORT_TEMPLATES = [
   },
   {
     id: 'tpl-properties-by-entity',
-    name: 'Properties by entity & status',
-    description: 'Portfolio footprint split across owning entities and operational status.',
+    name: 'Properties by owner and status',
+    description: 'How many properties each owner has, by status.',
     object_type: 'properties',
     config: {
       chartType: 'stacked_bar',
@@ -971,8 +973,8 @@ export const REPORT_TEMPLATES = [
   },
   {
     id: 'tpl-purchase-price-by-entity',
-    name: 'Purchase cost by entity',
-    description: 'Total property purchase prices held inside each company or personal entity.',
+    name: 'Purchase cost by owner',
+    description: 'Purchase prices added up for each owner.',
     object_type: 'properties',
     config: {
       chartType: 'hbar',
@@ -987,7 +989,7 @@ export const REPORT_TEMPLATES = [
   {
     id: 'tpl-ledger-monthly',
     name: 'Ledger cashflow by month',
-    description: 'Monthly net sum of recorded income and expense lines across the UK tax year.',
+    description: 'Money in less money out, each month this tax year.',
     object_type: 'ledger',
     config: {
       chartType: 'area',
@@ -1003,7 +1005,7 @@ export const REPORT_TEMPLATES = [
   {
     id: 'tpl-ledger-by-category',
     name: 'Ledger by category',
-    description: 'Compare every income and cost category in the current UK tax year.',
+    description: 'Each kind of income and cost this tax year.',
     object_type: 'ledger',
     config: {
       chartType: 'hbar',
@@ -1018,7 +1020,7 @@ export const REPORT_TEMPLATES = [
   {
     id: 'tpl-tasks-by-priority',
     name: 'Tasks by priority & state',
-    description: 'Workload breakdown across projects by urgency and work state.',
+    description: 'Tasks by how urgent they are and where they have got to.',
     object_type: 'tasks',
     config: {
       chartType: 'stacked_bar',
@@ -1032,9 +1034,24 @@ export const REPORT_TEMPLATES = [
     },
   },
   {
+    id: 'tpl-late-tasks',
+    name: 'Late tasks',
+    description: 'Tasks past their date and not done, oldest first.',
+    object_type: 'tasks',
+    config: {
+      chartType: 'table',
+      columns: ['name', 'project.name', 'due_on', 'priority'],
+      filters: [{ field: 'is_done', op: 'is_false' }, { field: 'due_on', op: 'has_passed' }],
+      dateRange: { preset: 'all_time', field: 'due_on' },
+      sortBy: 'due_on',
+      sortDir: 'asc',
+      limit: 50,
+    },
+  },
+  {
     id: 'tpl-compliance-status',
     name: 'Compliance by status',
-    description: 'Snapshot of certificates across ok, requested, missing, and expired states.',
+    description: 'How many certificates are in date, asked for, missing or expired.',
     object_type: 'compliance',
     config: {
       chartType: 'donut',
@@ -1049,7 +1066,7 @@ export const REPORT_TEMPLATES = [
   {
     id: 'tpl-loans-by-lender',
     name: 'Loan balance by lender',
-    description: 'Total outstanding borrowing concentrated with each mortgage lender.',
+    description: 'What you owe each lender.',
     object_type: 'loans',
     config: {
       chartType: 'hbar',
@@ -1063,14 +1080,14 @@ export const REPORT_TEMPLATES = [
   },
   {
     id: 'tpl-rent-roll-by-property',
-    name: 'Active rent roll by property',
-    description: 'Current rent per property from active tenancies.',
+    name: 'Rent roll by property',
+    description: 'Rent for each property with a current tenancy.',
     object_type: 'tenancies',
     config: {
       chartType: 'bar',
       groupBy: 'property.name',
       metrics: [{ field: 'rent', agg: 'sum', label: 'Rent' }],
-      filters: [{ field: 'status', op: 'eq', value: 'active' }],
+      filters: [{ field: 'status', op: 'in', value: 'current, periodic' }],
       dateRange: { preset: 'all_time', field: 'start_on' },
       sortBy: 'metric_0',
       sortDir: 'desc',
@@ -1079,7 +1096,7 @@ export const REPORT_TEMPLATES = [
   {
     id: 'tpl-contacts-table',
     name: 'Contacts directory report',
-    description: 'Detailed list of contacts with associated company, kind, and follow-up dates.',
+    description: 'Everyone, with their company and next follow-up.',
     object_type: 'contacts',
     config: {
       chartType: 'table',
@@ -1140,12 +1157,14 @@ function customFieldType(defType) {
 }
 
 function canReadObject(obj, access) {
+  if (!canReport(access, obj.table)) return false;
   if (!access || access.isOwner) return true;
   if (obj.scope === 'owner') return false;
   return true;
 }
 
 function canReadAssoc(assocDef, access) {
+  if (!canReport(access, assocDef.table)) return false;
   if (!access || access.isOwner) return true;
   return assocDef.scope !== 'owner';
 }
@@ -1395,6 +1414,10 @@ function applyFilter(where, add, field, rawFilter) {
       if (val2 && ISO_DATE.test(String(val2))) where.push(`${dateSql} <= ${add(String(val2))}::date`);
       return;
     }
+    if (op === 'has_passed') { // before today, whichever day the report is opened
+      where.push(`${dateSql} < ${add(today())}::date`);
+      return;
+    }
     if (!val || !ISO_DATE.test(String(val))) return;
     const cmp = { eq: '=', gt: '>', gte: '>=', lt: '<', lte: '<=' }[op];
     if (!cmp) throw badRequest(`Unsupported date filter operator: ${op}`);
@@ -1497,10 +1520,16 @@ export function normalizeConfig(obj, raw = {}, byKey) {
   };
 }
 
-export async function runCustomReport(db, { objectType, config = {}, access = FULL_ACCESS, entityId = null, maxRows = null }) {
+/**
+ * `drill` gives the records behind a report instead of its figures: all of them, or those in one group and one
+ * split, named as the report itself names them. The records show the report's own `columns`.
+ */
+export async function runCustomReport(db, { objectType, config = {}, access = FULL_ACCESS, entityId = null, maxRows = null, drill = null }) {
   const { obj, byKey, joins } = await resolveObjectFields(db, objectType, access);
   const cfg = normalizeConfig(obj, config, byKey);
   if (maxRows != null) cfg.limit = Math.min(cfg.limit, maxRows);
+  const charted = cfg.chartType;
+  if (drill) Object.assign(cfg, { chartType: 'table', limit: Math.min(Math.max(Number(drill.limit) || 500, 1), 500) });
 
   const params = [];
   const add = (v) => {
@@ -1530,6 +1559,15 @@ export async function runCustomReport(db, { objectType, config = {}, access = FU
     const field = byKey[rf.field];
     if (!field) throw badRequest(`Unknown filter field: ${rf.field}`);
     applyFilter(where, add, field, rf);
+  }
+
+  if (drill) {
+    const only = (key, bucket, value) => {
+      const field = value != null && key ? byKey[key] : null;
+      if (field) where.push(`${dimExpr(field, field.type === 'date' ? bucket : 'none')} = ${add(String(value))}`);
+    };
+    only(cfg.groupBy, cfg.dateBucket, drill.group);
+    if (charted !== 'donut') only(cfg.breakDownBy, cfg.breakDownBucket, drill.split);
   }
 
   const fromSql = [
@@ -1994,6 +2032,19 @@ export async function getCustomDashboard(db, id, { access = FULL_ACCESS } = {}) 
   };
 }
 
+/** What a new dashboard opens with, so it says something before you have made any report. */
+const STARTER_REPORTS = ['tpl-rent-roll-by-property', 'tpl-deals-by-stage', 'tpl-loans-by-lender', 'tpl-late-tasks'];
+
+/** Their ids, using a report you already have by that name and only making the ones you don't. */
+async function starterReports(db, access) {
+  const ids = [];
+  for (const tpl of STARTER_REPORTS.map((id) => REPORT_TEMPLATES.find((t) => t.id === id))) {
+    const { rows } = await db.query('SELECT id FROM custom_reports WHERE name = $1 AND object_type = $2 ORDER BY created_at LIMIT 1', [tpl.name, tpl.object_type]);
+    ids.push(rows[0]?.id || (await createCustomReport(db, tpl, { access })).id);
+  }
+  return ids;
+}
+
 export async function createCustomDashboard(db, body, { access = FULL_ACCESS } = {}) {
   requireOwner(access);
   const name = String(body?.name || '').trim().slice(0, 120);
@@ -2012,8 +2063,9 @@ export async function createCustomDashboard(db, body, { access = FULL_ACCESS } =
        VALUES ($1, $2, $3, $4, $5, $6)`,
       [id, name, description, isDefault, ownerOnly, access.actor || 'owner'],
     );
-    if (Array.isArray(body?.report_ids) && body.report_ids.length) {
-      const uniqueIds = [...new Set(body.report_ids.filter((x) => typeof x === 'string' && x.trim()).map((x) => x.trim()))];
+    const wanted = body?.starter === true ? await starterReports(tx, access) : body?.report_ids;
+    if (Array.isArray(wanted) && wanted.length) {
+      const uniqueIds = [...new Set(wanted.filter((x) => typeof x === 'string' && x.trim()).map((x) => x.trim()))];
       if (uniqueIds.length) {
         const { rows: found } = await tx.query('SELECT id FROM custom_reports WHERE id = ANY($1::text[])', [uniqueIds]);
         const validSet = new Set(found.map((r) => r.id));

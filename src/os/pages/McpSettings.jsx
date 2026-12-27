@@ -1,10 +1,11 @@
 // Settings › Outside agents: keys for AI agents outside NectarOS (server/src/mcp, docs/MCP.md).
 import { useState } from 'react';
-import { Button, Card, Modal, Notice, Select, Tag, TextInput, Toggle } from '../../components/ui.jsx';
+import { Button, Card, Modal, Notice, Select, Tag, TextInput, Toggle, Heading, Info } from '../../components/ui.jsx';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 import { api, useLoad } from '../api.js';
 import { ErrorNotice, Loading } from '../components.jsx';
 import { useSession } from '../session.jsx';
+import FormModal, { Fields, More, Rows } from '../components/FormModal.jsx';
 
 const day = (at) => new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 const stateOf = (k) => (k.revoked_at ? ['Cancelled', 'neutral'] : new Date(k.expires_at) <= new Date() ? ['Expired', 'warning'] : ['Working', 'success']);
@@ -25,7 +26,7 @@ export default function McpSettings() {
   const data = list.data;
   return (
     <Card title="Outside agents" info="Lets AI agents outside NectarOS look things up. They see only what their key allows, and change only the kinds of record you choose. They can never send anything, approve, delete or start a recipe. Every request is listed in History › Logs."
-      actions={data && <Button variant="primary" onClick={() => setAdding(true)}>New key</Button>}>
+      actions={data && <Button onClick={() => setAdding(true)}>New key</Button>}>
       <ErrorNotice error={error || list.error} />
       {!data ? !list.error && <Loading /> : (
         <div className="space-y-4">
@@ -91,7 +92,7 @@ function KeyForm({ areas, editable, existing, onClose }) {
     try { await navigator.clipboard.writeText(made.key); setCopied(true); } catch { setError(new Error('Couldn’t copy. Select the key and copy it by hand.')); }
   };
   if (made) return (
-    <Modal open title="Copy the key now" onClose={onClose} footer={<><Button onClick={copy}>{copied ? 'Copied' : 'Copy key'}</Button><Button variant="primary" onClick={onClose}>Close</Button></>}>
+    <Modal open title="Copy the key now" onClose={onClose} footer={<><Button onClick={onClose}>Close</Button><Button variant="primary" onClick={copy}>{copied ? 'Copied' : 'Copy key'}</Button></>}>
       <div className="space-y-3">
         <ErrorNotice error={error} />
         <p className="text-sm">It is shown only once. Treat it like a password: anyone who has it can read{edits.length ? ' and change' : ''} what you chose.</p>
@@ -99,46 +100,38 @@ function KeyForm({ areas, editable, existing, onClose }) {
       </div>
     </Modal>
   );
+  const switches = (list, field, label = (x) => x.label) => list.map((x) => (
+    <Toggle key={x.id} label={label(x)} hint={x.hint} checked={(field === 'edits' ? edits : form[field]).includes(x.id)} onChange={(on) => flip(field, x.id, on)} />
+  ));
   return (
-    <Modal open wide title={existing ? `Change access for ${existing.name}` : 'New key'} onClose={onClose}
-      footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" onClick={save} disabled={busy || (!existing && !form.name.trim()) || !form.areas.length || !form.entity_ids.length || !form.password}>{busy ? 'Saving…' : existing ? 'Save' : 'Make key'}</Button></>}>
-      <div className="space-y-4">
-        <ErrorNotice error={error} />
-        {existing ? <p className="text-sm text-muted">The key stays the same and works with these choices straight away. If the agent doesn’t show the new tools, disconnect it and connect it again.</p> : <div className="grid gap-3 sm:grid-cols-2">
-          <TextInput label="Agent" hint="Use one key for each agent" maxLength={60} value={form.name} onChange={(name) => set({ name })} />
-          <Select label="Runs out after" value={form.days} onChange={(days) => set({ days })} options={[7, 30, 90, 180, 365].map((n) => ({ value: String(n), label: `${n} days` }))} />
-        </div>}
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div className="space-y-2">
-            <div className="text-xs font-medium text-muted">What it can read</div>
-            {areas.map((a) => <Toggle key={a.id} label={a.label} hint={a.hint} checked={form.areas.includes(a.id)} onChange={(on) => flip('areas', a.id, on)} />)}
-          </div>
-          <div className="space-y-2">
-            <div className="text-xs font-medium text-muted">Whose records</div>
-            {entities.map((e) => <Toggle key={e.id} label={e.name} checked={form.entity_ids.includes(e.id)} onChange={(on) => flip('entity_ids', e.id, on)} />)}
-          </div>
+    <FormModal wide title={existing ? `Change access for ${existing.name}` : 'New key'} onClose={onClose} save={save} saveLabel={existing ? 'Save' : 'Make key'} busy={busy} error={error}
+      needs={[!existing && !form.name.trim() && 'a name', !form.areas.length && 'something to read', !form.entity_ids.length && 'whose records', !form.password && 'your password']}>
+      {existing ? <p className="text-sm text-muted">The key stays the same. <Info>These choices work straight away. If the agent doesn’t show the new tools, disconnect it and connect it again.</Info></p> : <Fields>
+        <TextInput label="Agent" placeholder="Claude" info="Use one key for each agent" maxLength={60} value={form.name} onChange={(name) => set({ name })} />
+        <Select label="Runs out after" value={form.days} onChange={(days) => set({ days })} options={[7, 30, 90, 180, 365].map((n) => ({ value: String(n), label: `${n} days` }))} />
+      </Fields>}
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div className="space-y-2">
+          <Heading size="label">What it can read</Heading>
+          {switches(areas, 'areas')}
         </div>
-        {offered.length > 0 && (
-          <div className="space-y-2">
-            <div className="text-xs font-medium text-muted">What it can add and change</div>
-            <p className="text-xs text-muted">All off means read only. It can’t delete, send or approve anything, move a record to another owner, or replace a phone number or email address that is already there. Each change is in History. More kinds appear as you turn on areas above.</p>
-            <div className="grid gap-x-4 gap-y-2 sm:grid-cols-2">
-              {offered.map((e) => <Toggle key={e.id} label={e.label} checked={edits.includes(e.id)} onChange={(on) => flip('edits', e.id, on)} />)}
-            </div>
-          </div>
-        )}
-        {recipeRights.length > 0 && (
-          <div className="space-y-2">
-            <div className="text-xs font-medium text-muted">What it can do with recipes</div>
-            <p className="text-xs text-muted">It can never start a recipe or answer an approval.</p>
-            <div className="grid gap-x-4 gap-y-2 sm:grid-cols-2">
-              {recipeRights.map((e) => <Toggle key={e.id} label={e.label} hint={e.hint} checked={edits.includes(e.id)} onChange={(on) => flip('edits', e.id, on)} />)}
-            </div>
-          </div>
-        )}
-        {edits.length > 0 && <Notice tone="warning">An agent can be misled by text it reads, such as an email or listing. Allow only what you need, and check History now and then.</Notice>}
-        <TextInput label="Your password" type="password" autoComplete="current-password" value={form.password} onChange={(password) => set({ password })} />
+        <div className="space-y-2">
+          <Heading size="label">Whose records</Heading>
+          {switches(entities.map(({ id, name }) => ({ id, name })), 'entity_ids', (e) => e.name)}
+        </div>
       </div>
-    </Modal>
+      <Rows>
+        {offered.length > 0 && <More name="key:edits" label="What it can change" hint="Nothing, unless you say" values={offered.filter((e) => edits.includes(e.id))}>
+          <p className="text-xs text-muted">It can never delete, send or approve anything. <Info>Nor move a record to another owner, or replace a phone number or email address that is already there. Each change is in History. More kinds appear as you turn on areas above.</Info></p>
+          <div className="grid gap-x-4 gap-y-2 sm:grid-cols-2">{switches(offered, 'edits')}</div>
+        </More>}
+        {recipeRights.length > 0 && <More name="key:recipes" label="What it can do with recipes" hint="It can never start one" values={recipeRights.filter((e) => edits.includes(e.id))}>
+          <p className="text-xs text-muted">It can never start a recipe or answer an approval.</p>
+          <div className="grid gap-x-4 gap-y-2 sm:grid-cols-2">{switches(recipeRights, 'edits')}</div>
+        </More>}
+      </Rows>
+      {edits.length > 0 && <Notice tone="warning">An agent can be misled by text it reads, such as an email or listing. Allow only what you need, and check History now and then.</Notice>}
+      <TextInput label="Your password" type="password" autoComplete="current-password" value={form.password} onChange={(password) => set({ password })} />
+    </FormModal>
   );
 }

@@ -110,3 +110,12 @@ export function withinHours(date, { start, end }) {
   const part = (name) => local.find((x) => x.type === name).value;
   return !['Sat', 'Sun'].includes(part('weekday')) && +part('hour') >= start && +part('hour') < end;
 }
+
+const PAGE = { viewing: 'viewings', task: 'tasks' };
+/** Where a record opens. Tenancies and certificates live on their property, tasks on their project. */
+export function recordHref(type, row) {
+  const id = encodeURIComponent(row.id);
+  if (type === 'task' && row.project_id) return `#/tasks/${encodeURIComponent(row.project_id)}/${id}`;
+  if (type === 'tenancy' || type === 'compliance') return row.property_id ? `#/property/${encodeURIComponent(row.property_id)}` : '#/portfolio';
+  return `#/${PAGE[type] || type}/${id}`;
+}

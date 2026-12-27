@@ -3,7 +3,7 @@
 ## Choose an agent
 
 1. In Settings › Hermes chat, add a connection for each Hermes profile that should be available here. Use its own API key. If you use a multiplexed gateway, include `/p/<profile>/v1` in that profile's address.
-2. In Assistant › Agent Workshop, select **Refresh from Hermes**. The app reads `/v1/models` for each connection and `/api/model/options` for the available providers and models. On gateways without the latter, select **Profile default**. See the [Hermes API server reference](https://hermesagent.com/docs/user-guide/features/api-server).
+2. In Settings › Agents, select **Refresh from Hermes**. The app reads `/v1/models` for each connection and `/api/model/options` for the available providers and models. On gateways without the latter, select **Profile default**. See the [Hermes API server reference](https://hermesagent.com/docs/user-guide/features/api-server).
 3. Choose **New agent**. Give it a name, icon, colour, connection and instructions. Choose an explicit provider and model if you want to pin a lighter option. Save. A workshop definition uses the chosen connection's permissions, tools and memory. Use a separate read-only connection for research. Set prices and the monthly cap under Settings › AI and Hermes.
 4. Choose an agent above the message box in either Chat view, or set the default in the workshop. Switching agents in one conversation shares recent messages with the new agent. Start a fresh chat when the previous conversation should stay private. To use the same profile for sourcing, open **Settings › Research**, edit a search and refresh the agent list. Changing a workshop definition affects later requests that reference it.
 5. With the updated [NectarOS MCP connector](../connectors/hermes-mcp/README.md), ask from a project to propose a task, from a contact to set a follow-up date, or from a property to assign a letting agent. Review changes on Today. Contact and letting-agent proposals check the previous value again before applying. No email is sent.
@@ -42,7 +42,7 @@ The receiver listens on 127.0.0.1:8769. Set `HERMES_WORKSHOP_URL=http://127.0.0.
 
 ## Optional n8n publishing
 
-The browser editor address under Workflows and the server's publish URL serve different purposes.
+The browser editor address under n8n and the server's publish URL serve different purposes.
 
 1. In the n8n project create a private [data table](https://docs.n8n.io/integrations/builtin/core-nodes/n8n-nodes-base.datatable/) named `NectarAgents`. Add string columns `agentKey`, `definition`, and a number column `revision`.
 2. Import the inactive [receiver template](../connectors/hermes-workshop/n8n-receiver.json). Select that table in Store profile if necessary. In the [Webhook node](https://docs.n8n.io/integrations/builtin/core-nodes/n8n-nodes-base.webhook/) assign a Header Auth credential with name `Authorization` and value `Bearer <separate random secret>`. Use a different secret of at least 24 characters. Check the node settings against your version before enabling. Restrict access to this workflow, its execution data and the table.

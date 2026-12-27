@@ -3,8 +3,24 @@
 Five phases, each useful on its own. Work top to bottom; one PR per item where possible.
 Tick items in the same PR that delivers them. Full reasoning: `docs/DESIGN.md`.
 
+- [x] Record owners: every record says whose it is, new ones are yours, and Settings › People and access chooses who can change that (migration 093, decision 187).
+- [x] F-598 to F-609, except F-604 (decisions 195 to 199): letting agents chosen by company, one card of a report on Today at a time, the month so far beside the greeting (migration 094), Owners under Portfolio, One-shots beside Recipes, Report Marketplace, My Properties, and a contact timeline that folds.
+- [x] F-580–F-596. Press a bar, an area or a figure to see the records behind it (`Behind.jsx`, decision 188). Drag a report's corner for half or full width. Reminders for a whole project, counts on Inbox, a Data menu, an Attached tab on a property and the age of a listing. F-577 to F-579 came with F-550.
+- [ ] Record owners on custom reports, dashboards, call records and invoices, which have none yet.
+- [x] Negotiate price on a deal: set your limit before you ring, then see at each price whether to say yes, what it does to your cash and what would have to change. Prices from both sides are noted on the deal (`src/lib/negotiate.js`, decision 178).
+- [x] Print and Save as PDF on every dashboard, custom report and Finance report (`ReportMenu.jsx`, `reportPdf.js`, `printPdf.js`, decision 176).
+- [ ] Try Print on a real iPhone, a Mac and in Firefox.
+- [x] Plain-language recipe and one-shot builder. When, who and what happens next are picked from menus, details show as named labels instead of `{{code}}`, and rare settings sit under More options (decision 171).
+- [x] Data tables (Data › Tables, migration 087): your own columns, a row for each reply as it arrives or from an Add to a table step, and the table as a detail in an email. AI fills in the columns (`server/src/domain/dataTables.js`). See [Tables](RECIPE-MARKETPLACE.md#tables).
+- [x] One recipe for many people (migration 088): For each person, Wait for everyone, Ask me to choose, Fill in a table and Find people online. An email is approved once for everyone and for later runs, a recipe can go back to an earlier step, calendar entries can remind you, and the limit is 60 steps. See [One recipe for many people](RECIPE-MARKETPLACE.md#one-recipe-for-many-people).
+- [x] A call step can ring again when nobody answers. The usual gap is in Settings › Recipes (`src/lib/callRetries.js`).
+- [ ] Try Find people online with the owner's research agent, and a reminder in a real Google Calendar.
+- [ ] Try a table with real replies and the owner's AI model.
+- [x] [Recipe Marketplace](RECIPE-MARKETPLACE.md) with inactive examples, personal copies, local report and data steps and authenticated incoming events. Migration 085 keeps the original examples off.
 - [x] Update a directly linked record from the existing multi-field recipe step. Resolve the link at execution and honour dry runs.
 - [x] Trigger recipes on real board transitions and new unmatched FreeAgent lines. Keep recipe outreach approval explicit.
+- [x] F-550–F-579 (F-528–F-549 came in PR 121). Contacts has Smart lists and Work has Tenant projects. A recipe says what it does at the top (`recipes/summary.js`, migration 086), repeats a step for each person on a plain list, and a one-shot starts from your recipes or the marketplace. Reports have default dates and export to PDF (`reportPdf.js`). Any window can be minimised beside Ask (`dockedModals.js`). An email or call shows each step taken on its timeline (`stepsTaken.js`), a call's result goes on Today instead of an email, New writes a blank email, and Call rings someone from the browser or the phone (`directCalls.js`, `browserPhone.js`). Dotted handles need a one second hold on a phone (`holdToDrag.js`). [Setting up browser calls](AUTOMATIONS.md#22-calls-you-make-yourself).
+- [ ] Try a real browser call with the owner's Telnyx account, recorded and not recorded.
 - [x] F-457–F-470. Opportunities has its own menu item and count, and Deals counts open deals. Today shows opportunities to review and this month's profit, and a decision from a run links to the run and its record. Auction listings carry a tag. Deals gain a rent estimate from homes nearby (also in Evidence) and a score that explains itself. Contact fields keep a history with restore. Project reports hide one by one. A run page follows its run, duplicating offers the same contact again, and a failed search keeps a step by step log (`researchLog.js`). The EPC key is entered in Settings › Property data, and archiving the open email moves to the next.
 - [x] F-471–F-488. Today's items come back next week, month or year, or are ignored until there is more to them. Dashboards: Finance by month, and Sales months that open to their deals. Deals: a sideways scroll bar always in view, a remortgage after 24 months by default (up to 60), and the money to leave in set from any deal. Tasks say what blocks them, and moving a due date offers to move the tasks behind it (`taskChain.js`). Portfolio shows year bought, rent, profit this month and equity. Recipes have one Actions menu, and one-shots a quick delete. F-474, F-475 and F-479 were already in from F-446 and F-447.
 - [x] F-511–F-527. A Back button on every page. Every menu has icons and ends with Ignore, Activity, then Delete (`menuIcons.js`, `menuOrder.js`). Drafts can be archived and restored (migration 078). A task can be for Me, a letting agent, a tradesperson or a broker, and late rows are soft red. Lender pack bank statements say which months they cover and need the latest three full ones; tax papers say their tax year (`packPeriods.js`). Local rents on a property come from the ONS file for its own bedrooms. Photos in lists use a small copy. One box of guidance goes to every AI call. Show on Today is a link in the report's top bar. A search above the Settings menu looks through every page's wording and marks it (`scripts/settings-index.mjs`, `settingsSearch.js`). Forms open only from a button, never from going to a page. Switches are back to their earlier look with a light tint.
@@ -116,7 +132,7 @@ triggers a drafted email to the letting agent for approval.
       fees vs agreed, repairs and over-limit repairs, certificates overdue or missing, statement
       timing, chasers sent; 0-100 score with reasons. Days to fix repairs needs repair jobs logged
 - [x] Loans with fixed-rate end alerts (Finance and Today), ERC, personal guarantees
-- [x] LTV from valuations (property Value tab, Finance > Net worth)
+- [x] LTV from valuations (property Value tab, Finance > Reports > Balance sheet)
 - [x] Insurance register: renewal dates, sum insured vs rebuild cost flag
 - [x] Personal guarantees: recorded on each loan; Finance > Guarantees totals what each person
       has guaranteed across every entity
@@ -240,7 +256,7 @@ page or Home Assistant, with token spend under the monthly cap.
       three-column contact record with quick actions
 - [x] Deals as a Kanban board (Board/Map/Table toggle), drag between stages, add/rename/reorder/remove stages on the board
 - [x] Dashboards in the left menu: books KPIs, money in/out by month, FreeAgent P&L per account, rental cashflow
-      forecast, profit by property, biggest costs; tiles chosen with Customise (`dashboards.widgets`)
+      forecast, profit by property, biggest costs; tiles chosen with Customise (now on Finance › Overview, `dashboards.hidden`)
 - [x] Google Drive: own Settings page; attach files already in Drive with Google's picker (`GDRIVE_API_KEY`, `GDRIVE_APP_ID`)
 - [ ] Next: open the exact FreeAgent bank line from Transactions (needs FreeAgent's web URL pattern); saved
       dashboard layouts per user; drag to reorder dashboard tiles
@@ -375,7 +391,19 @@ New reports, themes and menus wait until the first two are done. Nothing is sent
 - [ ] Recipes, second part: choose people by role, such as this property's tenant or your usual plumber, and attach documents to recipe emails.
 - [ ] Three jobs followed from start to finish: a missing certificate, a remortgage and a new let.
 - [ ] Standing rules the owner switches on one at a time, a weekly summary and one off switch.
-- [ ] An administrative role: the owner gives a person properties, and chooses what they can see and do there.
+- [x] Manager accounts: an owner switches on the areas a person can open in Settings › People and access. The server refuses the rest, and menus, search, Today and alerts leave it out (`areas.js`, `areaRules.js`, migration 090).
+- [ ] Managers for chosen properties only, or able to look but not change.
+
+### Route to v1 (from 27 December): no new features until then
+
+- [x] Stage 1, small fixes: a skip link, dialogs that hold the keyboard, 24px targets, readable colours in both modes, one size of page title, one word for each thing, friendly pages for records that are gone, and custom reports with right totals and readable labels.
+- [x] Stage 2, the owner's answers of 27 December: n8n and Agents are in Settings, what a page is for sits above its closed rows, and an email is urgent by what it says, with who sent it counting too (`weighSender()`, migration 092). Ask stays out of the phone's bottom bar.
+- [x] Browser tests: `npm run test:e2e` opens every screen on a computer and a phone, light and dark, and fails on faults, sideways scrolling or barriers to use.
+- [x] How the portfolio is doing (the owner's exception to the pause): Finance › Reports opens with one return, a verdict and four questions, with the accountant's reports under them (`performance.js`, `returns.js`, `PerformancePage.jsx`, migration 091). Month-end figures are kept from now on for the trend.
+- [x] The same returns on Portfolio (columns, weakest first), Property › Money › Returns, and a row under a deal's answer (`dealReturns`), using the same sums.
+- [x] The rest of the reports (decisions 191 to 194): one Finance page, one balance sheet, pressing the Cashflow, Balance sheet and equity charts, a property's returns against its deal, and custom reports made by finishing a sentence.
+- [x] Every popup rebuilt on one layout (`FormModal.jsx`, decisions 200 and 201): only the boxes most people need, the rest in closed rows, what is still missing said beside Save, and the owner in the top bar (F-604). A task opens its project (F-597). `e2e/popups.e2e.js` checks them.
+- [ ] Next: one ranked list of what to do, and honest messages when something can't be reached.
 
 ### Joining things up (agreed 22 December)
 
@@ -393,4 +421,6 @@ One pull request each, in this order. Each one makes something the app already k
 - [x] Photos and repair costs on viewings: a photo on each checklist item (camera on a phone, upload on a computer), a 1 to 3 size for anything that needs work, your own costs in Settings › Rules, then the estimated renovation cost and the max offer after it (`viewing.js`, `ViewingChecklist.jsx`, `ViewingCosts.jsx`).
 - [x] Visits to empty properties: Today and the bell ask for a condition visit every two weeks while an owned property has no active tenancy. Record visits under Property › Tenancy (`attention.js`, migration 068).
 - [x] Reply to the agent from a viewing: make an offer, decline, say you are thinking it over or ask to view again. Edit it yourself or have AI reword it, then approve and send (`agentReply.js`, `AgentReply.jsx`, `viewingReply.js`).
+- [x] Answer incoming calls in the browser before they go to Vapi: every open browser rings, with Record, notes and missed calls kept in Calls (`incomingCalls.js`, `IncomingCalls.jsx`, migration 089). Not yet tried with a real Telnyx number.
 
+- [x] Recipes easy to manage: a run says where it is, what went wrong and how to fix it, in plain words (`runWords.js`, `RecipeRunPage.jsx`). Lists of runs filter by Needs you, Went wrong, Still going and Finished. "Dry run" is now Test it.

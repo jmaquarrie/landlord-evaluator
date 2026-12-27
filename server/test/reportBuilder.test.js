@@ -85,6 +85,39 @@ describe('Custom Report Builder', () => {
     }
   });
 
+  it('gives the records behind one bar, area or figure, with the report’s own columns (F-585)', async () => {
+    const run = async (object_type, config, drill) => {
+      const res = await inject('POST', '/api/report-builder/run', { object_type, config, drill });
+      expect(res.statusCode, res.body).toBe(200);
+      return JSON.parse(res.body);
+    };
+    const count = [{ field: 'id', agg: 'count' }];
+    const split = { chartType: 'stacked_bar', groupBy: 'entity.name', breakDownBy: 'custom.epc', metrics: count, columns: ['name', 'purchase_price'] };
+    const one = await run('properties', split, { group: 'Alpha Ltd', split: 'C' });
+    expect(one.mode).toBe('table');
+    expect(one.columns.map((c) => c.key)).toEqual(['name', 'purchase_price']);
+    expect(one.rows).toEqual([{ __id: 'p1', name: '10 Oak Road', purchase_price: 200000 }]);
+    expect((await run('properties', split, { group: 'Alpha Ltd', split: 'D' })).rows).toEqual([]);
+    expect((await run('properties', split, {})).totals.totalRecords).toBe(2);
+
+    // Every bar opens as many records as it says, dates and empty groups included.
+    for (const [type, config] of [
+      ['ledger', { chartType: 'area', groupBy: 'date', dateBucket: 'month', metrics: count }],
+      ['ledger', { chartType: 'bar', groupBy: 'date', dateBucket: 'quarter', metrics: count }],
+      ['deals', { chartType: 'donut', groupBy: 'property_id', breakDownBy: 'stage', metrics: count }],
+      ['contacts', { chartType: 'hbar', groupBy: 'trades', metrics: count }],
+      ['deals', { chartType: 'bar', groupBy: 'sample', metrics: count }],
+    ]) {
+      const chart = await run(type, config);
+      expect(chart.rows.length).toBeGreaterThan(0);
+      for (const row of chart.rows) expect([type, row.dimension, (await run(type, config, { group: row.dimension })).rows.length]).toEqual([type, row.dimension, row.metric_0]);
+    }
+
+    const saved = JSON.parse((await inject('POST', '/api/report-builder/reports', { name: 'Behind', object_type: 'properties', config: split })).body);
+    const res = JSON.parse((await inject('POST', `/api/report-builder/reports/${saved.id}/run`, { drill: { group: 'Beta Holdings' } })).body);
+    expect(res.result.rows.map((r) => r.__id)).toEqual(['p2']);
+  });
+
   it('executes cross-object joins, custom fields, filters, breakdowns, and date bucketing', async () => {
     const res = await inject('POST', '/api/report-builder/run', {
       object_type: 'properties',
@@ -139,6 +172,17 @@ describe('Custom Report Builder', () => {
       { dimension: '2026-06', metric_0: 900 },
       { dimension: '2026-07', metric_0: 950 },
     ]);
+  });
+
+  it('the rent roll starter report finds current and rolling tenancies', async () => {
+    const { templates } = JSON.parse((await inject('GET', '/api/report-builder/schema')).body);
+    const { config, object_type } = templates.find((t) => t.id === 'tpl-rent-roll-by-property');
+    const before = JSON.parse((await inject('POST', '/api/report-builder/run', { object_type, config })).body).totals.metric_0;
+    const [{ id: property_id }] = JSON.parse((await inject('GET', '/api/properties')).body);
+    for (const [status, rent] of [['current', 700], ['periodic', 50], ['ended', 9000]]) {
+      expect((await inject('POST', '/api/tenancies', { property_id, tenants: ['Sample Tenant'], status, start_on: '2025-01-01', rent, rent_frequency: 'monthly' })).statusCode).toBeLessThan(300);
+    }
+    expect(JSON.parse((await inject('POST', '/api/report-builder/run', { object_type, config })).body).totals.metric_0 - before).toBe(750);
   });
 
   it('counts FreeAgent lines only for a connected entity, like every other finance report', async () => {
@@ -369,5 +413,28 @@ describe('Custom Report Builder', () => {
     await inject('DELETE', `/api/report-builder/dashboards/${dupDash.id}`);
     await inject('DELETE', `/api/report-builder/reports/${repProps.id}`);
     await inject('DELETE', `/api/report-builder/reports/${repDeals.id}`);
+  });
+
+  it('starts a new dashboard with four reports, and uses the ones you have next time', async () => {
+    const make = async (name) => JSON.parse((await inject('POST', '/api/report-builder/dashboards', { name, starter: true })).body);
+    const first = await make('First');
+    expect(first.reports.map((r) => r.name)).toEqual(['Rent roll by property', 'Deals by stage', 'Loan balance by lender', 'Late tasks']);
+    const second = await make('Second');
+    expect(second.reports.map((r) => r.id)).toEqual(first.reports.map((r) => r.id));
+    for (const d of [first, second]) await inject('DELETE', `/api/report-builder/dashboards/${d.id}`);
+    for (const r of first.reports) await inject('DELETE', `/api/report-builder/reports/${r.id}`);
+  });
+
+  it('finds dates that have passed, whichever day it is run', async () => {
+    const names = async (filters) => JSON.parse((await inject('POST', '/api/report-builder/run', { object_type: 'tasks', config: { chartType: 'table', columns: ['name'], filters } })).body).rows.map((r) => r.name);
+    const day = (n) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
+    const project = (await db.query("INSERT INTO projects (id, entity_id, name) SELECT 'late-p', id, 'Late' FROM entities LIMIT 1 RETURNING id")).rows[0].id;
+    for (const [id, due] of [['late-a', day(-3)], ['late-b', day(3)], ['late-c', null]]) await db.query('INSERT INTO tasks (id, project_id, name, due_on) VALUES ($1, $2, $1, $3)', [id, project, due]);
+    const found = await names([{ field: 'due_on', op: 'has_passed' }]);
+    expect(found).toContain('late-a');
+    expect(found).not.toContain('late-b');
+    expect(found).not.toContain('late-c');
+    await db.query("DELETE FROM tasks WHERE project_id = 'late-p'");
+    await db.query("DELETE FROM projects WHERE id = 'late-p'");
   });
 });

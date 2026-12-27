@@ -1,11 +1,12 @@
 // One AI call and nothing after it (F-436, F-443): who to call, what it's about, and what the AI should say.
 import { useState } from 'react';
-import { Button, Modal, Notice, Segmented, Select, TextArea, TextInput } from '../../components/ui.jsx';
+import { Button, Notice, Segmented, Select, TextArea, TextInput } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
-import { ErrorNotice, Loading } from '../components.jsx';
+import { Loading } from '../components.jsx';
+import FormModal, { Fields, More } from './FormModal.jsx';
 
-/** `start` fills the form in: { contactId, name, phone, propertyId, goal }. */
-export default function AiCallModal({ start = {}, onClose, onPlaced }) {
+/** `source` is the email or call it is made from, { type, id }. `start` fills the form in: { contactId, name, phone, propertyId, goal }. */
+export default function AiCallModal({ start = {}, source = null, onClose, onPlaced }) {
   const data = useLoad(async () => {
     const [contacts, properties, paused] = await Promise.all([
       api.get('/api/contacts', { limit: 5000, sort: 'name' }),
@@ -45,6 +46,7 @@ export default function AiCallModal({ start = {}, onClose, onPlaced }) {
   const place = () => run('call', async () => {
     const res = await api.post('/api/recipes/calls/one-shot', {
       ...(contact ? { contactId: contact.id, phone: contact.phone || phone.trim() } : { newContact: { name: name.trim(), phone: phone.trim() } }),
+      ...(source && { source }),
       propertyId: propertyId || null, goal: goal.trim(), script: script.trim(),
       guardrails: { maxMinutes: Number(minutes), mayCommit: false, autoBookCalendar: false },
     });
@@ -53,34 +55,34 @@ export default function AiCallModal({ start = {}, onClose, onPlaced }) {
   });
 
   return (
-    <Modal open title="AI call" onClose={busy ? () => {} : onClose} footer={<>
-      <Button disabled={!!busy} onClick={onClose}>Cancel</Button>
-      <Button variant="primary" disabled={!ready || !!busy} onClick={place}>{busy === 'call' ? 'Calling…' : 'Call now'}</Button>
-    </>}>
+    <FormModal title="AI call" onClose={onClose} save={place} saveLabel="Call now" busyLabel={busy === 'draft' ? 'Writing…' : 'Calling…'} busy={!!busy} enter={false}
+      error={error || data.error} disabled={!ready}
+      needs={[who === 'contact' ? !contactId && 'a contact' : !name.trim() && 'a name', needsPhone && !phone.trim() && 'a number', !goal.trim() && 'what to ask']}>
       {data.loading && !data.data ? <Loading /> : (
-        <div className="space-y-3">
-          <ErrorNotice error={error || data.error} />
+        <>
           {paused && <Notice tone="warning">Automations are paused, so no calls can be made. Resume them in Recipes first.</Notice>}
           <Segmented size="sm" label="Who to call" value={who} onChange={setWho} options={[{ value: 'contact', label: 'A contact' }, { value: 'new', label: 'Someone new' }]} />
-          {who === 'contact' ? (
-            <Select label="Contact" value={contactId} onChange={setContactId}
-              options={[{ value: '', label: 'Choose a contact' }, ...contacts.map((c) => ({ value: c.id, label: [c.name, c.company, c.phone || 'no number'].filter(Boolean).join(' · ') }))]} />
-          ) : <TextInput label="Name" value={name} onChange={setName} />}
-          {needsPhone && <TextInput label="Phone number" type="tel" value={phone} onChange={setPhone} />}
+          <Fields>
+            {who === 'contact' ? (
+              <Select className={needsPhone ? undefined : 'sm:col-span-2'} label="Contact" value={contactId} onChange={setContactId}
+                options={[{ value: '', label: 'Choose…' }, ...contacts.map((c) => ({ value: c.id, label: [c.name, c.company, c.phone || 'no number'].filter(Boolean).join(' · ') }))]} />
+            ) : <TextInput label="Name" value={name} onChange={setName} />}
+            {needsPhone && <TextInput label="Phone number" type="tel" value={phone} onChange={setPhone} />}
+          </Fields>
           {contact?.do_not_call && <Notice tone="danger">{contact.name} is marked do not call.</Notice>}
-          <TextArea label="What should the call achieve?" rows={2} value={goal} onChange={setGoal} placeholder="Ask when they can look at the boiler and what they charge" />
-          <div>
-            <TextArea label="What to say (optional)" rows={5} value={script} onChange={setScript} />
-            <Button size="sm" className="mt-1.5" disabled={!goal.trim() || !!busy} onClick={draft}>{busy === 'draft' ? 'Writing…' : 'Write it with AI'}</Button>
-          </div>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Select label="About a property (optional)" value={propertyId} onChange={setPropertyId}
-              options={[{ value: '', label: 'None' }, ...properties.map((p) => ({ value: p.id, label: p.name }))]} />
-            <Select label="Longest call" value={minutes} onChange={setMinutes} options={[2, 5, 10, 15].map((n) => ({ value: String(n), label: `${n} minutes` }))} />
-          </div>
-          <p className="text-xs text-muted">One call, with nothing after it. The AI says it is an AI, and can’t agree to costs or bookings.</p>
-        </div>
+          <TextArea label="What should the call achieve?" info="One call, with nothing after it. The AI says it is an AI, and can’t agree to costs or bookings." rows={2} value={goal} onChange={setGoal} placeholder="Ask when they can look at the boiler and what they charge" />
+          <More name="ai-call" hint="What to say, property, longest call" values={[script, propertyId]} startOpen={!!script}>
+            <div>
+              <TextArea label="What to say" info="Leave blank and the AI works it out from the goal" rows={5} value={script} onChange={setScript} />
+              <Button size="sm" className="mt-1.5" disabled={!goal.trim() || !!busy} onClick={draft}>{busy === 'draft' ? 'Writing…' : 'Write it with AI'}</Button>
+            </div>
+            <Fields>
+              <Select label="About a property" value={propertyId} onChange={setPropertyId} options={[{ value: '', label: 'None' }, ...properties.map((p) => ({ value: p.id, label: p.name }))]} />
+              <Select label="Longest call" value={minutes} onChange={setMinutes} options={[2, 5, 10, 15].map((n) => ({ value: String(n), label: `${n} minutes` }))} />
+            </Fields>
+          </More>
+        </>
       )}
-    </Modal>
+    </FormModal>
   );
 }

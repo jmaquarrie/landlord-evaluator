@@ -41,7 +41,7 @@ export default function ResearchRunLog({ runId, onClose }) {
               <Heading>{siteName(s.site)}</Heading>
               <p className="text-rose-700">{s.error}</p>
               {s.diagnostic && <p className="break-words text-xs text-muted">{Object.entries(s.diagnostic).filter(([, v]) => v).map(([k, v]) => `${k}: ${v}`).join(' · ')}</p>}
-              {s.reply && <details className="text-xs"><summary>What the agent answered</summary><pre className="mt-1 max-h-60 overflow-auto whitespace-pre-wrap break-words font-mono">{s.reply}</pre></details>}
+              {s.reply && <details className="text-xs"><summary>What the agent answered</summary><pre tabIndex={0} className="mt-1 max-h-60 overflow-auto whitespace-pre-wrap break-words font-mono">{s.reply}</pre></details>}
             </div>
           ))}
           {run.detailed ? (

@@ -1,10 +1,12 @@
 // Finance > Letting agents: questions the watchdog found, one email to ask them, and the agreed fee.
 // Server: server/src/domain/agentWatch.js.
 import { useState } from 'react';
-import { Button, Card, Modal, Notice, Tag, TextInput } from '../../components/ui.jsx';
+import { Button, Card, Notice, Tag, TextInput } from '../../components/ui.jsx';
+import { toastSaved } from '../toast.js';
 import { api, useLoad } from '../api.js';
 import { ActionsMenu, ErrorNotice, Loading } from '../components.jsx';
 import { dayMonth } from '../format.js';
+import FormModal from './FormModal.jsx';
 
 const pounds = (n) => `£${Number(n).toLocaleString('en-GB', { minimumFractionDigits: Number(n) % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
 
@@ -100,13 +102,12 @@ function FeeModal({ a, defaultFee, onClose, onSaved }) {
   const [busy, setBusy] = useState(false);
   const save = async () => {
     setBusy(true);
-    try { await api.put(`/api/agent-watch/terms/${a.id}`, { fee_percent: fee === '' ? null : fee }); onSaved(); } catch (e) { setError(e); setBusy(false); }
+    try { await api.put(`/api/agent-watch/terms/${a.id}`, { fee_percent: fee === '' ? null : fee }); toastSaved(); onSaved(); } catch (e) { setError(e); setBusy(false); }
   };
   return (
-    <Modal open title={`Agreed fee · ${a.company || a.name}`} onClose={onClose} footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={busy} onClick={save}>{busy ? 'Saving…' : 'Save'}</Button></>}>
+    <FormModal title={`Agreed fee · ${a.company || a.name}`} onClose={onClose} save={save} busy={busy} error={error}>
       <TextInput label="Management fee, including VAT (% of rent)" inputMode="decimal" value={fee} onChange={(v) => setFee(v.replace(/[^0-9.]/g, ''))}
         hint={`10% plus VAT is 12%. Leave blank to use ${defaultFee ?? 'no'}${defaultFee == null ? ' rate' : '%'} from Settings.`} />
-      <ErrorNotice error={error} />
-    </Modal>
+    </FormModal>
   );
 }

@@ -14,7 +14,8 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { Card, Button, Notice, NumberInput, Sections, Segmented, Stat, Tag, TextArea, Toggle, cx, TextButton, Heading } from '../../components/ui.jsx';
+import { Card, Button, Notice, NumberInput, Sections, Segmented, Stat, Tag, TextArea, Toggle, TextButton, Heading, FigureRow } from '../../components/ui.jsx';
+import { GROWTH_SECTIONS } from '../../lib/pageSections.js';
 import { useStore } from '../../state/store.jsx';
 import { useSession, entityFilter } from '../session.jsx';
 import { api, openFile, useLoad } from '../api.js';
@@ -29,7 +30,7 @@ import { milestoneStage, isInactiveDeal } from '../../lib/defaults.js';
 import { NewProjectModal } from './ProjectsPage.jsx';
 import { RefurbHistoryCard } from './ReviewPage.jsx';
 
-const link = 'font-medium text-brand hover:underline';
+const link = 'inline-block py-1 font-medium text-brand hover:underline';
 const line = 'flex flex-wrap items-center justify-between gap-2 border-b border-line py-2 text-sm last:border-0';
 const cash = (n) => (n == null ? 'Unknown' : money(n));
 const date = (at) => dayMonth(at);
@@ -129,12 +130,6 @@ export function Journey({ p }) {
     </Card>
   );
 }
-
-const GROWTH_SECTIONS = [
-  { id: 'purchases', label: '12-month purchase plan', hint: 'What to buy, when, and with what' },
-  { id: 'portfolio', label: 'Portfolio and delivery', hint: 'Property health and preferences' },
-  { id: 'planner', label: 'Capital planner', hint: 'Cash and equity over the years ahead', open: true },
-];
 
 export default function Investor() {
   const session = useSession();
@@ -542,7 +537,7 @@ function MultiYearPlanner({ forecasts, netWorth }) {
         </div>
       </Card>
 
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+      <FigureRow label="Growth in figures">
         <Stat
           dark={bestByNetWorth.id === 'property'}
           label={`Properties · Yr ${form.horizonYears}`}
@@ -567,7 +562,7 @@ function MultiYearPlanner({ forecasts, netWorth }) {
           value={`${propLeadOverCash >= 0 ? '+' : ''}${gbp0(propLeadOverCash)}`}
           hint={`vs cash · ${propLeadOverIndex >= 0 ? '+' : ''}${gbp0(propLeadOverIndex)} vs index`}
         />
-      </div>
+      </FigureRow>
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Segmented

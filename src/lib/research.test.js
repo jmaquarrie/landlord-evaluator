@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { distanceMiles, evaluateListing, marketAge, postcodeOf, propertyKind, summariseRules } from './research.js';
+import { distanceMiles, evaluateListing, listingAge, listingAgeLabel, marketAge, postcodeOf, propertyKind, summariseRules } from './research.js';
 const rules = {
   propertyType: { values: ['terraced', 'caravan'] },
   distance: { max: 2 },
@@ -64,5 +64,23 @@ describe('deal research criteria', () => {
         'park home',
       ].map(propertyKind),
     ).toEqual(['terraced', 'semi-detached', 'bungalow', 'caravan', 'detached', 'flat', 'park home']);
+  });
+});
+
+describe('how old a listing is (F-581)', () => {
+  const on = '2026-12-27';
+  const say = (listing, found = {}) => listingAgeLabel(listingAge(listing, found, on));
+  it('counts from the day it was listed', () => {
+    expect(say({ listedOn: '2026-12-15' })).toBe('Listed 12 days ago');
+    expect(say({ listedOn: '2026-12-27' })).toBe('Listed today');
+    expect(say({ listedOn: '2026-12-26' })).toBe('Listed 1 day ago');
+  });
+  it('adds the days since the site was last read', () => {
+    expect(say({ daysOnMarket: 30 }, { last: '2026-12-25T09:00:00Z' })).toBe('Listed 32 days ago');
+  });
+  it('falls back to when research found it', () => {
+    expect(say({}, { first: '2026-12-20T09:00:00Z' })).toBe('Listed over 7 days ago');
+    expect(say({}, { first: '2026-12-27T09:00:00Z' })).toBe('Found today');
+    expect(say({})).toBe('Listing date unknown');
   });
 });

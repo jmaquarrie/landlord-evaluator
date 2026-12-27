@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Bar, CartesianGrid, ComposedChart, Legend, Line, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { calcBrr, maxOffer, modelOfferPoints, stressTests } from '../../lib/finance/deal.js';
 import { MAX_REMORTGAGE_MONTHS, monthsForMode, remortgageMonths } from '../../lib/defaults.js';
@@ -10,7 +10,8 @@ import { ChartTooltip } from '../../components/ChartTooltip.jsx';
 import RentAnalysis from './RentAnalysis.jsx';
 import RefurbEstimator from '../../components/RefurbEstimator.jsx';
 import { useStore } from '../../state/store.jsx';
-import { api, serverConfigured } from '../../os/api.js';
+import { serverConfigured } from '../../os/api.js';
+import { useTargetIrr } from '../../os/useTargetIrr.js';
 import { CHART, SERIES } from '../../lib/chartColours.js';
 
 const OFFER_OFFSETS = [
@@ -33,22 +34,8 @@ export default function BrrTab({ deal, a, update, buyBox }) {
   const [showEstimator, setShowEstimator] = useState(false);
   const [showRent, setShowRent] = useState(false);
   const [customOffer, setCustomOffer] = useState('');
-  const [serverBrrTargets, setServerBrrTargets] = useState(null);
+  const targetIrr = useTargetIrr();
   const hasServer = serverConfigured();
-
-  useEffect(() => {
-    if (!hasServer) return undefined;
-    let live = true;
-    api.get('/api/config/settings')
-      .then((all) => {
-        if (live && all?.brr_targets) setServerBrrTargets(all.brr_targets);
-      })
-      .catch(() => {});
-    return () => {
-      live = false;
-    };
-  }, [hasServer]);
-
   const A = a.A;
   const isDirectLegacy =
     deal.purchaseMode == null &&
@@ -96,8 +83,6 @@ export default function BrrTab({ deal, a, update, buyBox }) {
   );
   const ev = deal.evidence;
 
-  const rawTargetIrr = serverBrrTargets?.targetIrr ?? settings.brrTargets?.targetIrr ?? 0.20;
-  const targetIrr = Number.isFinite(Number(rawTargetIrr)) && Number(rawTargetIrr) > 0 ? Number(rawTargetIrr) : 0.20;
   const targetIrrPct = Math.round(targetIrr * 1000) / 10;
 
   const baseOfferPrice = Number(deal.askingPrice) || Number(deal.purchasePrice) || 0;
@@ -289,7 +274,7 @@ export default function BrrTab({ deal, a, update, buyBox }) {
               <div>
                 Max offer for ≤ {gbpK(buyBox.maxLeftIn)} left in: <strong className="tabular-nums">{effMaxOffer ? gbp(effMaxOffer) : 'not achievable at these numbers'}</strong>
                 {effMaxOffer > 0 && deal.purchasePrice !== effMaxOffer && (
-                  <Button size="sm" variant="ghost" className="ml-2" onClick={() => update({ purchasePrice: effMaxOffer })}>
+                  <Button size="sm" className="ml-2" onClick={() => update({ purchasePrice: effMaxOffer })}>
                     Use as purchase price
                   </Button>
                 )}
@@ -384,10 +369,10 @@ export default function BrrTab({ deal, a, update, buyBox }) {
                     <th className="text-right">{purchaseTaxName(A.buyer.nation)}</th>
                     <th className="text-right">Cash left in</th>
                     <th className="text-right">Cashflow</th>
-                    <th className="text-right">ROI %</th>
-                    <th className="text-right" title="10-year annualised IRR on equity left in, including net sale proceeds at year 10">10y IRR</th>
-                    <th className="text-right">Yield %</th>
-                    <th className="text-right" />
+                    <th className="text-right">Cash on cash</th>
+                    <th className="text-right" title="Yearly return over 10 years on all the cash you put in, counting when it comes back, and the sale at year 10">10y IRR</th>
+                    <th className="text-right">Gross yield</th>
+                    <th className="text-right"><span className="sr-only">Amount</span></th>
                   </tr>
                 </thead>
                 <tbody>
@@ -409,7 +394,7 @@ export default function BrrTab({ deal, a, update, buyBox }) {
                         {gbp(r.monthly)}/mo
                       </td>
                       <td className="text-right tabular-nums">
-                        {r.roiPct != null ? `${r.roiPct.toFixed(1)}%` : r.netYearly > 0 ? 'Infinite' : '—'}
+                        {r.roiPct != null ? `${r.roiPct.toFixed(1)}%` : r.netYearly > 0 ? 'All cash out' : '—'}
                       </td>
                       <td
                         className={cx(
@@ -421,12 +406,12 @@ export default function BrrTab({ deal, a, update, buyBox }) {
                               : 'text-muted',
                         )}
                       >
-                        {r.irrInfinite ? 'Infinite' : r.irrPct != null ? `${r.irrPct.toFixed(1)}%` : '—'}
+                        {r.irrInfinite ? 'All cash out' : r.irrPct != null ? `${r.irrPct.toFixed(1)}%` : '—'}
                       </td>
                       <td className="text-right tabular-nums">{pct(r.grossYield, 1)}</td>
                       <td className="text-right">
                         {!r.isCurrent && (
-                          <Button size="sm" variant="ghost" onClick={() => update({ purchasePrice: r.offerPrice })}>
+                          <Button size="sm" onClick={() => update({ purchasePrice: r.offerPrice })}>
                             Use
                           </Button>
                         )}
@@ -438,7 +423,7 @@ export default function BrrTab({ deal, a, update, buyBox }) {
             </div>
 
             <div className="min-w-0">
-              <div className="mb-1 text-xs font-medium text-muted">Offer price vs Cash left in, ROI &amp; 10y IRR</div>
+              <div className="mb-1 text-xs font-medium text-muted">Offer price vs cash left in, cash on cash and 10-year IRR</div>
               <div style={{ height: 240 }}>
                 <ResponsiveContainer>
                   <ComposedChart data={offerRows} margin={{ top: 8, right: 8, bottom: 0, left: 4 }}>
@@ -467,7 +452,7 @@ export default function BrrTab({ deal, a, update, buyBox }) {
                       label={{ value: `Target ${targetIrrPct}%`, position: 'insideTopRight', fill: CHART.checkText, fontSize: 10 }}
                     />
                     <Bar yAxisId="left" isAnimationActive={false} dataKey="moneyLeftIn" name="Cash left in" fill={CHART.ink} radius={[3, 3, 0, 0]} />
-                    <Line yAxisId="right" isAnimationActive={false} type="monotone" dataKey="roiPct" name="ROI %" stroke={CHART.out} strokeWidth={2.5} dot={{ r: 3 }} connectNulls />
+                    <Line yAxisId="right" isAnimationActive={false} type="monotone" dataKey="roiPct" name="Cash on cash %" stroke={CHART.out} strokeWidth={2.5} dot={{ r: 3 }} connectNulls />
                     <Line yAxisId="right" isAnimationActive={false} type="monotone" dataKey="irrPct" name="10y IRR %" stroke={SERIES[3]} strokeDasharray="4 3" strokeWidth={2} dot={{ r: 3 }} connectNulls />
                     <Line yAxisId="left" isAnimationActive={false} type="monotone" dataKey="monthly" name="Monthly cashflow" stroke={SERIES[1]} strokeWidth={2} dot={{ r: 2.5 }} />
                   </ComposedChart>

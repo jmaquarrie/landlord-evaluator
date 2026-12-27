@@ -2,18 +2,21 @@ import { BlockedBy, offerMove } from '../components/TaskChain.jsx';
 import SourceEmails from '../components/SourceEmails.jsx';
 import EventLink from '../components/EventLink.jsx';
 import RecordRecipe from '../components/RecordRecipe.jsx';
+import { chooseOneShot } from '../components/OneShotChooser.jsx';
 import { useStore } from '../../state/store.jsx';
 import { hashQuery, navigate } from '../../router.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Card, CardCorner, IconButton, Modal, Notice, Row, Segmented, Select, Tag, TextArea, TextInput, cx, BackLink, Heading, Caret, TextBox, Glyph } from '../../components/ui.jsx';
+import { Button, Card, CardCorner, IconButton, Notice, Segmented, Select, Tag, TextArea, TextInput, cx, BackLink, Heading, Caret, TextBox, Glyph, Answer, LinePicture, Stat } from '../../components/ui.jsx';
+import { toastSaved } from '../toast.js';
 import { api, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 import { useSession } from '../session.jsx';
-import { EntityChip, ErrorNotice, Loading, PageHeader, RequireServer, SkeletonDetail } from '../components.jsx';
+import RecordOwner from '../components/RecordOwner.jsx';
+import { EntityChip, ErrorNotice, RecordError, Loading, PageHeader, RequireServer, SkeletonDetail } from '../components.jsx';
 import DriveFiles from '../DriveFiles.jsx';
 import { RecordSection } from '../records.jsx';
 import { money } from '../fields.js';
-import { dayMonth, daysUntil } from '../format.js';
+import { dayMonth, daysUntil, dueLabel } from '../format.js';
 import { statusOf, statusPatch } from '../../lib/taskWorkspace.js';
 import { useKept } from '../../lib/remembered.js';
 import { ProjectsCalendar, projectProgress } from './ProjectsPage.jsx';
@@ -30,6 +33,7 @@ import { moveStage, projectStages, stageLabel } from '../../lib/projectStages.js
 import HiddenReports from '../components/HiddenReports.jsx';
 import { PROJECT_REPORTS, hiddenReports, withReport } from '../../lib/projectReports.js';
 import { CHART } from '../../lib/chartColours.js';
+import FormModal, { Fields } from '../components/FormModal.jsx';
 
 export default function ProjectPage({ id }) {
   return (
@@ -96,13 +100,13 @@ function Project({ id }) {
   });
 
   if (project.loading) return <SkeletonDetail />;
-  if (project.error) return <ErrorNotice error={project.error} />;
+  if (project.error) return <RecordError error={project.error} name="Project" onRetry={project.reload} back={{ label: 'projects', href: '#/tasks' }} />;
   const p = project.data;
   const canWrite = session.canWrite(p.entity_id);
   const list = [...(tasks.data || [])].sort((a,b)=>Date.parse(a.created_at)-Date.parse(b.created_at));
   const archive = async permanent => {
-    if (!await confirmDialog({title:permanent?'Delete permanently':'Archive project',
-      message:permanent?'Permanently delete this project, tasks and budgets? This cannot be undone.':'Hide this project and its tasks until restored?',
+    if (!await confirmDialog({title:permanent ? 'Delete this project for good?' : 'Archive this project?',
+      message:permanent ? 'Its tasks and budgets go too. You can’t undo this.' : 'It and its tasks are hidden until you bring them back.',
       confirmLabel:permanent?'Delete permanently':'Archive',danger:true})) return;
     setBusy(true);
     try {
@@ -213,6 +217,18 @@ function Project({ id }) {
     </CardCorner.Provider>
   );
 
+  const finished = prog.total > 0 && prog.done === prog.total;
+  const startOn = p.data?.startOn;
+  const finishOn = list.map((t) => t.due_on).filter(Boolean).sort().at(-1);
+  const length = startOn && finishOn ? daysUntil(finishOn) - daysUntil(startOn) : 0;
+  const timePct = length > 0 ? Math.max(0, Math.min(100, Math.round((-daysUntil(startOn) / length) * 100))) : null;
+  const carry = monthlyCarry > 0 && !p.data?.review?.refinancedOn ? money(monthlyCarry * prog.behind / 30.44) : null;
+  const standing = finished ? { tone: 'success', figure: 'Finished', title: 'Every task is done' }
+    : prog.behind > 0 ? {
+      tone: 'warning', figure: prog.behind, unit: `day${prog.behind === 1 ? '' : 's'} behind`, title: `${prog.late} task${prog.late === 1 ? ' is' : 's are'} late`,
+      body: carry && `If the bridge runs on for as long, the original finance and holding assumptions imply ${carry} extra.`,
+    } : { tone: 'success', figure: 'On time', title: 'Nothing is late' };
+
   const projectMap = new Map([[p.id, p]]);
   const projectCard = [{ p, tasks: list, prog }];
 
@@ -227,21 +243,19 @@ function Project({ id }) {
         switcher={false}
         actions={
           <div className="flex flex-wrap items-center gap-1.5">
-            <Tag tone={overallPct === 100 && prog.total> 0 ? 'solidSuccess' : overallPct > 0 ? 'accent' : 'neutral'} className="tabular-nums">
-              {overallPct}% complete · {prog.done}/{prog.total}
-            </Tag>
             {p.entity_id && <EntityChip id={p.entity_id} />}
-            {canWrite && <EventLink size="md" />}
+            <RecordOwner path="projects" id={p.id} owner={p.owner_user_id} canWrite={canWrite} onSaved={project.reload} />
             <RecordRecipe type="project" record={p}>
+              {canWrite && <EventLink />}
               {canWrite && <Button onClick={() => setEditingProject(true)}>Edit project</Button>}
               {session.isOwner && repairActions(repair)}
             </RecordRecipe>
-            {canWrite && <Button variant="primary" onClick={() => setEditingTask({ project_id: p.id, stage: prog.next?.stage || stageNames[0] || 'Tasks', work_state: 'todo' })}>Add task</Button>}
+            {canWrite && <Button onClick={() => setEditingTask({ project_id: p.id, stage: prog.next?.stage || stageNames[0] || 'Tasks', work_state: 'todo' })}>Add task</Button>}
           </div>
         }
       />
       <div className="mb-3 sm:mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-brand">
-        <a className="font-semibold" href={'#/tasks/'+id}>Manage tasks and subtasks</a>
+        <a className="font-medium hover:underline" href={'#/tasks/'+id}>Tasks and subtasks</a>
         {p.deal_id && <a className="font-medium hover:underline" href={'#/deal/'+p.deal_id}>Original deal</a>}
         {p.deal_id && !p.property_id && <a href={'#/deal/'+p.deal_id+'?complete=1'} className="font-semibold underline">Record completion</a>}
         {p.property_id && <a className="font-medium hover:underline" href={'#/property/'+p.property_id}>Property</a>}
@@ -249,12 +263,31 @@ function Project({ id }) {
         {p.data?.baseline && <span className="text-muted">Appraisal saved {dayMonth(p.data.baseline.on)} · {money(p.data.baseline.brr.cashIn)} required · {p.data.baseline.monthly == null ? 'Rent or valuation missing' : money(p.data.baseline.monthly)+'/mo estimated'}</span>}
       </div>
       {session.isOwner && <RepairNeeds {...repair} />}
-      {prog.next && (
-        <button type="button" onClick={() => setEditingTask(prog.next)} className="panel mb-3 flex w-full flex-wrap items-baseline gap-x-2 gap-y-0.5 px-3 py-2.5 text-left hover:border-brand/30 sm:mb-4">
-          <span className="text-xs text-muted">Next</span>
-          <span className="min-w-0 break-words text-sm font-semibold text-ink">{prog.next.name}</span>
-          <span className="text-xs text-muted">{[prog.next.stage, prog.next.due_on && dayMonth(prog.next.due_on), contactName(prog.next.owner_contact_id) || prog.next.data?.owner].filter(Boolean).join(' · ')}</span>
-        </button>
+      {list.length > 0 && (
+        <div className="mb-3 sm:mb-4">
+          <Answer label="Against the plan" {...standing}
+            picture={!finished && <LinePicture max={100} fill={overallPct}
+              says={`${overallPct}% of the tasks are done${timePct == null ? '' : ` and ${timePct}% of the time has gone`}.`}
+              marks={[timePct != null && { at: timePct, label: 'Time gone', value: `${timePct}%` }, { at: overallPct, label: 'Tasks done', value: `${overallPct}%`, below: true }].filter(Boolean)} />}
+            figures={<>
+              <Stat label="Tasks done" value={`${prog.done} of ${prog.total}`} hint={prog.late ? `${prog.late} late` : null} />
+              {!hidden.includes('budget') && <Stat label="Spent" value={money(budget.data?.totals?.actual || 0)} hint={budget.data?.totals?.budget ? `of ${money(budget.data.totals.budget)}` : 'No budget set'}
+                tone={budget.data?.totals?.budget && budget.data.totals.actual > budget.data.totals.budget ? 'danger' : 'neutral'} />}
+              <Stat label="Started" value={dayMonth(startOn)} />
+              <Stat label="Planned finish" value={dayMonth(finishOn)} hint={!finished && finishOn && daysUntil(finishOn) <= 60 ? dueLabel(finishOn) : null} />
+            </>}>
+            {prog.next && (
+              <div className="flex items-center justify-between gap-3 border-t border-line bg-surface px-3 py-2 sm:px-4">
+                <button type="button" onClick={() => setEditingTask(prog.next)} className="group min-w-0 flex-1 text-left">
+                  <span className="block text-xs text-muted">Next</span>
+                  <span className="block break-words text-sm font-semibold text-ink group-hover:text-brand">{prog.next.name}</span>
+                  <span className="block text-xs text-muted">{[prog.next.stage, prog.next.due_on && dayMonth(prog.next.due_on), contactName(prog.next.owner_contact_id) || prog.next.data?.owner].filter(Boolean).join(' · ')}</span>
+                </button>
+                {canWrite && <Button size="sm" disabled={busy} aria-label={`Mark ${prog.next.name} done`} onClick={() => toggle(prog.next)}>Mark done</Button>}
+              </div>
+            )}
+          </Answer>
+        </div>
       )}
       {stageNames.length > 0 && (
         <section className="panel mb-3 sm:mb-4 p-2.5">
@@ -278,7 +311,7 @@ function Project({ id }) {
                     </div>
                     {movable && (
                       <button type="button" aria-label={`Move stage ${s}`} title="Drag to move this stage (or use the left and right keys)"
-                        className="shrink-0 cursor-[inherit] touch-none rounded-md px-1 text-xs leading-none text-muted/70 hover:text-ink"
+                        className="shrink-0 cursor-[inherit] touch-none rounded-md px-1 text-xs leading-none text-muted hover:text-ink"
                         onKeyDown={(e) => nudgeStage(e, stageNames, s, 'ArrowLeft', 'ArrowRight')}
                         onPointerDown={(e) => { if (e.pointerType !== 'mouse') startStageDrag(e, strip, stripRef, 'x', stageNames, s); }}><Glyph name="grip" /></button>
                     )}
@@ -288,9 +321,6 @@ function Project({ id }) {
             })}
           </ol>
         </section>
-      )}
-      {prog.behind > 0 && (
-        <div className="mb-3 sm:mb-4"><Notice tone="warning"><strong>{prog.behind} days behind plan.</strong> {prog.late} task{prog.late > 1 ? 's are' : ' is'} past due. {monthlyCarry>0&&!p.data?.review?.refinancedOn&&<>If this extends the bridge by the same period, the original finance and holding assumptions imply {money(monthlyCarry*prog.behind/30.44)} extra.</>}</Notice></div>
       )}
       <ErrorNotice error={error || tasks.error} />
 
@@ -399,7 +429,7 @@ function Project({ id }) {
                       <div className={cx('h-full rounded-full transition-all', pct === 100 ? 'bg-emerald-600' : 'bg-brand')} style={{ width: `${pct}%` }} />
                     </div>
                     {pct === 100 ? (
-                      <Tag tone="solidSuccess">100% COMPLETE</Tag>
+                      <Tag tone="success">Complete</Tag>
                     ) : (
                       <Tag tone={pct> 0 ? 'accent' : 'neutral'} className="tabular-nums">{pct}%</Tag>
                     )}
@@ -478,12 +508,6 @@ function Project({ id }) {
         </div>
         <div className="space-y-3 sm:space-y-4">
           {report('budget', <ProjectBudgetDonut budget={budget} />)}
-          <Card title="Key dates">
-            <Row label="Started" value={dayMonth(p.data?.startOn)} />
-            <Row label="Next task due" value={prog.next ? dayMonth(prog.next.due_on) : '—'} />
-            <Row label="Planned finish" value={dayMonth(list.map((t) => t.due_on).filter(Boolean).sort().at(-1))} />
-            <Row label="Tasks done" value={`${prog.done} of ${prog.total}`} />
-          </Card>
           <ProjectNotes key={p.id + (p.updated_at || '')} project={p} canWrite={canWrite} reload={project.reload}/>
           <DriveFiles recordType="project" recordId={p.id} canWrite={canWrite} title="Photos and evidence" compact />
         </div>
@@ -503,7 +527,7 @@ function Project({ id }) {
           people={people}
           canWrite={canWrite}
           isOwner={session.isOwner}
-          onOneShot={editingTask.id ? () => navigate('/recipes/new?once=task&target=' + encodeURIComponent(editingTask.id)) : null}
+          onOneShot={editingTask.id && session.can('recipes') ? () => chooseOneShot({ type: 'task', id: editingTask.id, name: editingTask.name }) : null}
           onClose={() => setEditingTask(null)}
           onSave={async (patch) => {
             if (Object.keys(patch).length) await saveTask(editingTask, patch);
@@ -600,10 +624,10 @@ function BudgetLines({ budget, p, canWrite }) {
   return (
     <RecordSection title="Budget lines" path="project-budget" query={{ project_id: p.id, sort: 'position' }}
       fields={[
-        { key: 'category', label: 'Category', type: 'select', required: true, options: catOptions },
-        { key: 'description', label: 'What for', hint: 'e.g. kitchen, rewire, skip hire' },
-        { key: 'amount', label: 'Budget (£)', type: 'money', required: true },
-        { key: 'capital_or_revenue', label: 'Capital or revenue', type: 'select', options: [{ value: '', label: 'Not set' }, { value: 'capital', label: 'Capital' }, { value: 'revenue', label: 'Revenue' }] },
+        { key: 'category', label: 'Category', type: 'select', required: true, need: 'a category', options: catOptions },
+        { key: 'description', label: 'What for', full: true, hint: 'e.g. kitchen, rewire, skip hire' },
+        { key: 'amount', label: 'Budget (£)', type: 'money', required: true, need: 'an amount' },
+        { key: 'capital_or_revenue', more: true, label: 'Capital or revenue', type: 'select', options: [{ value: '', label: 'Not set' }, { value: 'capital', label: 'Capital' }, { value: 'revenue', label: 'Revenue' }] },
       ]}
       defaults={{ project_id: p.id }} canWrite={canWrite} addLabel="Add budget line" onChange={budget.reload}
       columns={[
@@ -617,7 +641,7 @@ function BudgetLines({ budget, p, canWrite }) {
 // Allocation changes the local project reference only.
 function Budget({ budget, p, changed, onLinked }) {
   const [adding, setAdding] = useState(false);
-  const {isOwner} = useSession();
+  const {isOwner, can} = useSession();
   const [problem,setProblem] = useState(null);
   const [busy,setBusy] = useState(false);
   const [selectedPropId, setSelectedPropId] = useState('');
@@ -644,8 +668,8 @@ function Budget({ budget, p, changed, onLinked }) {
   async function allocate(line) {
     const refund = !line.project_id && line.amount > 0;
     if (refund && !(await confirmDialog({
-      title: 'Confirm refund',
-      message: `Confirm ${money(line.amount)} is a refund for this project. It will reduce the recorded spend.`,
+      title: `Is ${money(line.amount)} a refund for this project?`,
+      message: 'It comes off what the project has spent.',
       confirmLabel: 'Confirm',
       cancelLabel: 'Cancel',
       danger: false,
@@ -666,7 +690,7 @@ function Budget({ budget, p, changed, onLinked }) {
   return (
     <>
       <Card title="Budget vs actual" subtitle={`Spent ${money(totals.actual)} of ${money(totals.budget)}${totals.contingency ? `, plus ${money(totals.contingency)} contingency` : ''}`}
-        actions={isOwner && <Button size="sm" variant="primary" onClick={() => setAdding(!adding)}>{adding ? "Close payments" : "Allocate payments"}</Button>}>
+        actions={isOwner && can('finance') && <Button onClick={() => setAdding(!adding)}>{adding ? "Close payments" : "Allocate payments"}</Button>}>
         {totals.overWithContingency && <div className="mb-2.5"><Notice tone="danger">Over budget, even after contingency, by {money(totals.actual - totals.budget - totals.contingency)}.</Notice></div>}
         {!totals.overWithContingency && totals.overBudget && <div className="mb-2.5"><Notice tone="warning">Over the budget by {money(totals.actual - totals.budget)}, inside the contingency.</Notice></div>}
         {rows.length === 0 ? <p className="text-xs text-muted">Set a budget below, then allocate payments from FreeAgent.</p> : (
@@ -765,7 +789,7 @@ function Budget({ budget, p, changed, onLinked }) {
 }
 
 function ProjectNotes({project,canWrite,reload}) {
-  const {isOwner} = useSession();
+  const {isOwner, can} = useSession();
   const [description,setDescription]=useState(project.data?.description || '');
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState(null);
@@ -795,13 +819,13 @@ function EditProjectModal({ project, onClose, onSaved }) {
     startOn: project.data?.startOn || '',
     property_id: project.property_id || '',
     description: project.data?.description || '',
+    owner_user_id: project.owner_user_id ?? null,
   });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const set = (k) => (v) => setForm((f) => ({ ...f, [k]: v }));
   const properties = (session.properties || []).filter((x) => x.entity_id === project.entity_id);
   const save = async () => {
-    if (!form.name.trim()) return setError({ message: 'Give the project a name.' });
     setBusy(true);
     setError(null);
     try {
@@ -809,8 +833,10 @@ function EditProjectModal({ project, onClose, onSaved }) {
         name: form.name.trim(),
         stage: form.stage.trim() || null,
         property_id: form.property_id || null,
+        owner_user_id: form.owner_user_id,
         data: { ...project.data, startOn: form.startOn || null, description: form.description },
       });
+      toastSaved();
       onSaved(saved);
     } catch (e) {
       setError(e);
@@ -819,19 +845,15 @@ function EditProjectModal({ project, onClose, onSaved }) {
     }
   };
   return (
-    <Modal open title="Edit project" onClose={onClose}
-      footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={busy} onClick={save}>{busy ? 'Saving…' : 'Save project'}</Button></>}>
-      <div className="space-y-3">
-        <ErrorNotice error={error} />
-        <TextInput label="Project name" value={form.name} onChange={set('name')} autoFocus />
-        <div className="grid gap-3 sm:grid-cols-2">
-          <TextInput label="Stage" value={form.stage} onChange={set('stage')} placeholder="e.g. Refurb" />
-          <TextInput label="Start date" type="date" value={form.startOn} onChange={set('startOn')} />
-        </div>
-        <Select label="Property" value={form.property_id} onChange={set('property_id')}
-          options={[{ value: '', label: 'No property yet' }, ...properties.map((x) => ({ value: x.id, label: x.name }))]} />
-        <TextArea label="Description" rows={4} value={form.description} onChange={set('description')} />
-      </div>
-    </Modal>
+    <FormModal title="Edit project" owner={{ value: form.owner_user_id, onChange: set('owner_user_id') }} onClose={onClose} save={save} busy={busy} error={error} needs={!form.name.trim() && 'a name'}>
+      <TextInput label="Name" value={form.name} onChange={set('name')} autoFocus />
+      <Fields>
+        <TextInput label="Stage" value={form.stage} onChange={set('stage')} placeholder="Refurb" />
+        <TextInput label="Start date" type="date" value={form.startOn} onChange={set('startOn')} />
+      </Fields>
+      <Select label="Property" value={form.property_id} onChange={set('property_id')}
+        options={[{ value: '', label: 'No property yet' }, ...properties.map((x) => ({ value: x.id, label: x.name }))]} />
+      <TextArea label="Description" rows={3} value={form.description} onChange={set('description')} />
+    </FormModal>
   );
 }

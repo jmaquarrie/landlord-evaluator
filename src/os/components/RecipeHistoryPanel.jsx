@@ -1,4 +1,4 @@
-// HubSpot-style per-record action history and errors/blocked log panel for recipes and one-shots.
+// What a recipe or one-shot has done, person by person, and what went wrong.
 import { useEffect, useMemo, useState } from 'react';
 import {
   Button,
@@ -12,45 +12,17 @@ import {
   Tag,
   TextButton,
   Toggle,
-  cx,
-} from '../../components/ui.jsx';
+  cx, RefreshButton } from '../../components/ui.jsx';
+import { explainProblem, londonTime, runState, stepState } from '../../lib/runWords.js';
 import { api, useLoad } from '../api.js';
 import { ErrorNotice, Loading } from '../components.jsx';
 
-const STATUS_TONE = {
-  succeeded: 'ok',
-  completed: 'ok',
-  running: 'info',
-  waiting: 'info',
-  awaiting_approval: 'warning',
-  pending: 'neutral',
-  skipped: 'neutral',
-  paused: 'warning',
-  failed: 'danger',
-  blocked: 'danger',
-  cancelled: 'warning',
-  expired: 'warning',
-  info: 'neutral',
-};
-
 const ERROR_FILTER_OPTIONS = [
   { key: 'all', label: 'All' },
-  { key: 'error', label: 'Failed' },
-  { key: 'blocked', label: 'Blocked' },
-  { key: 'warning', label: 'Cancelled or expired' },
+  { key: 'error', label: 'Went wrong' },
+  { key: 'blocked', label: 'Held back by a rule' },
+  { key: 'warning', label: 'Stopped early' },
 ];
-
-function fmtWhen(iso) {
-  if (!iso) return '';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return String(iso);
-  return d.toLocaleString('en-GB', {
-    day: 'numeric',
-    month: 'short',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-}
 
 function recordHref(type, id) {
   if (!type || !id) return null;
@@ -68,47 +40,32 @@ function recordHref(type, id) {
   return routes[type] || null;
 }
 
-function prettyStatus(status) {
-  const s = String(status || '').replaceAll('_', ' ');
-  return s ? s.charAt(0).toUpperCase() + s.slice(1) : 'Recorded';
-}
+/** Blocked by a safety rule has no status of its own on a run or a step. */
+const stateOf = (item) => (item.status === 'blocked' ? { label: 'Held back', tone: 'danger' } : item.kind === 'step' ? stepState(item) : runState(item.status));
 
 function TimelineEntry({ item, onOpenRun }) {
   const isErr = item.status === 'failed' || item.status === 'blocked';
+  const state = item.kind === 'audit' && !isErr ? null : stateOf(item);
+  const raw = item.output || (item.detail && Object.keys(item.detail).length > 0 ? item.detail : null);
   return (
-    <li className={cx('space-y-1.5 border-l-2 pl-3 py-1.5', isErr ? 'border-rose-400' : item.status === 'succeeded' ? 'border-emerald-400' : 'border-line')}>
+    <li className={cx('space-y-1 border-l-2 pl-3 py-1.5', isErr ? 'border-rose-400' : item.status === 'succeeded' ? 'border-emerald-400' : 'border-line')}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-          <Tag tone={STATUS_TONE[item.status] || 'neutral'}>{prettyStatus(item.status)}</Tag>
-          {item.dry_run && <Tag tone="info">Dry run</Tag>}
-          <span className="text-xs font-semibold text-ink">
-            {item.kind === 'step'
-              ? (item.step_name || item.step_id)
-              : item.kind === 'audit'
-                ? String(item.event_type || 'audit').replace(/[._]/g, ' ')
-                : 'Lifecycle'}
-          </span>
-          {item.step_type && <span className="text-2xs text-muted">{item.step_type}</span>}
-          {item.attempt > 1 && <span className="text-2xs text-muted">Attempt {item.attempt}</span>}
-          {item.actor && item.kind === 'audit' && <span className="text-2xs text-muted">by {item.actor}</span>}
+          <span className="text-xs font-semibold text-ink">{item.kind === 'step' ? item.step_name : item.summary}</span>
+          {state && <Tag tone={state.tone}>{state.label}</Tag>}
+          {item.dry_run && <Tag tone="warning">Test</Tag>}
         </div>
         <div className="flex shrink-0 items-center gap-2">
-          <span className="text-2xs tabular-nums text-muted">{fmtWhen(item.at)}</span>
-          {item.run_id && (
-            <TextButton onClick={() => onOpenRun(item.run_id)}>Open run</TextButton>
-          )}
+          <span className="text-2xs tabular-nums text-muted">{londonTime(item.at)}</span>
+          {item.kind === 'run' && <TextButton onClick={() => onOpenRun(item.run_id)}>Open</TextButton>}
         </div>
       </div>
-
-      <p className={cx('text-xs leading-relaxed', isErr ? 'text-rose-800' : 'text-ink/85')}>
-        {item.summary}
-      </p>
-
-      {(item.output || (item.detail && Object.keys(item.detail).length > 0)) && (
+      {item.kind === 'step' && <p className="text-xs leading-relaxed text-ink/85">{isErr ? explainProblem(item.error).what : item.summary}</p>}
+      {raw && (
         <details className="text-2xs text-muted">
-          <summary className="cursor-pointer select-none hover:text-ink">Show raw details</summary>
-          <pre className="mt-1 max-h-48 overflow-auto rounded-lg border border-line bg-paper p-2 text-2xs text-ink">
-            {JSON.stringify(item.output || item.detail, null, 2)}
+          <summary className="cursor-pointer select-none hover:text-ink">Technical details</summary>
+          <pre tabIndex={0} className="mt-1 max-h-48 overflow-auto rounded-lg border border-line bg-paper p-2 text-2xs text-ink">
+            {JSON.stringify({ step: item.step_type, event: item.event_type, by: item.actor, ...raw }, null, 2)}
           </pre>
         </details>
       )}
@@ -185,7 +142,7 @@ export default function RecipeHistoryPanel({
     setActionMsg('');
     try {
       await api.post(`/api/runs/${encodeURIComponent(item.run_id)}/retry-step`, { stepRunId: item.step_run_id });
-      setActionMsg(`Retried “${item.step_name || item.step_id}”.`);
+      setActionMsg(`Trying “${item.step_name || 'the step'}” again.`);
       await load.reload();
     } catch (e) {
       setActionError(e);
@@ -198,8 +155,8 @@ export default function RecipeHistoryPanel({
     return (
       <div className="panel p-4">
         <EmptyState
-          title="Save this first to track history"
-          body="Once saved and run, every action on each record and any errors or blocked items will appear here."
+          title="Nothing yet"
+          body="Save the recipe and run it. Everything it does then shows here."
         />
       </div>
     );
@@ -210,21 +167,18 @@ export default function RecipeHistoryPanel({
       {/* Compact metrics & toolbar */}
       <div className="panel space-y-3 p-3 sm:p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <Tag tone="neutral">{counts.records} record{counts.records === 1 ? '' : 's'}</Tag>
-            <Tag tone="neutral">{counts.runs} run{counts.runs === 1 ? '' : 's'}</Tag>
-            <Tag tone="neutral">{counts.actions} action{counts.actions === 1 ? '' : 's'}</Tag>
-            <Tag tone={counts.failed > 0 ? 'danger' : 'neutral'}>{counts.failed} failed</Tag>
-            <Tag tone={counts.blocked > 0 ? 'danger' : 'neutral'}>{counts.blocked} blocked</Tag>
-          </div>
-          <Button size="sm" disabled={load.loading} onClick={load.reload}>Refresh</Button>
+          <span className="text-sm text-ink">
+            {counts.runs ? `Run ${counts.runs === 1 ? 'once' : `${counts.runs} times`}` : 'Not run yet'}
+            {counts.failed + counts.blocked > 0 ? ` · ${counts.failed + counts.blocked} problem${counts.failed + counts.blocked === 1 ? '' : 's'}` : ''}
+          </span>
+          <RefreshButton busy={load.loading} onClick={load.reload} />
         </div>
 
         <div className="flex flex-nowrap items-center gap-2 overflow-x-auto no-scrollbar">
           <Input
             size="sm"
             aria-label="Search history"
-            placeholder="Search records, steps or errors…"
+            placeholder="Search…"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="min-w-[180px] flex-1"
@@ -243,7 +197,7 @@ export default function RecipeHistoryPanel({
             </div>
           )}
           <div className="shrink-0">
-            <Toggle label="Include dry runs" checked={includeDryRun} onChange={setIncludeDryRun} />
+            <Toggle label="Show tests too" checked={includeDryRun} onChange={setIncludeDryRun} />
           </div>
         </div>
       </div>
@@ -256,7 +210,7 @@ export default function RecipeHistoryPanel({
         <Loading />
       ) : mode === 'errors' ? (
         <div className="space-y-3">
-          <div className="flex flex-nowrap items-center gap-1.5 overflow-x-auto no-scrollbar">
+          {allErrors.length > 0 && <div className="flex flex-nowrap items-center gap-1.5 overflow-x-auto no-scrollbar">
             {ERROR_FILTER_OPTIONS.map((opt) => {
               const count = opt.key === 'all'
                 ? allErrors.length
@@ -271,36 +225,28 @@ export default function RecipeHistoryPanel({
                 </Chip>
               );
             })}
-          </div>
+          </div>}
 
           {filteredErrors.length === 0 ? (
             <div className="panel p-4">
               <EmptyState
-                title="No errors or blocked actions"
-                body={includeDryRun
-                  ? 'Everything recorded for this recipe (including dry runs) succeeded without blocks.'
-                  : 'Everything recorded for this recipe ran cleanly. Toggle Include dry runs to check test runs too.'}
+                title="No problems"
+                body="Everything it did went as planned."
               />
             </div>
           ) : (
             <div className="space-y-2">
               {filteredErrors.map((item) => {
                 const href = recordHref(item.record_type, item.record_id);
-                const sevLabel = item.severity === 'blocked'
-                  ? 'Blocked'
-                  : item.kind === 'run_cancelled'
-                    ? 'Cancelled'
-                    : item.kind === 'run_expired'
-                      ? 'Expired'
-                      : 'Failed';
+                const label = item.severity === 'blocked' ? 'Held back' : item.kind === 'run_cancelled' ? 'Stopped' : item.kind === 'run_expired' ? 'Ran out of time' : 'Went wrong';
+                const problem = item.step_run_id && item.severity !== 'warning' ? explainProblem(item.message) : { what: item.message };
                 return (
                   <div key={item.id} className="panel space-y-2 p-3 sm:p-4">
                     <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
                       <div className="min-w-0 space-y-1">
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <Tag tone={item.severity === 'warning' ? 'warning' : 'danger'}>{sevLabel}</Tag>
-                          {item.dry_run && <Tag tone="info">Dry run</Tag>}
-                          {item.record_type && <Tag tone="neutral">{item.record_type}</Tag>}
+                          <Tag tone={item.severity === 'warning' ? 'warning' : 'danger'}>{label}</Tag>
+                          {item.dry_run && <Tag tone="warning">Test</Tag>}
                           {href ? (
                             <a href={href} className="text-sm font-semibold text-ink hover:text-brand">{item.record_label}</a>
                           ) : (
@@ -310,14 +256,15 @@ export default function RecipeHistoryPanel({
                             <span className="text-xs text-muted">· {item.step_name}</span>
                           )}
                         </div>
-                        <p className="text-xs leading-relaxed text-rose-800">{item.message}</p>
+                        <p className="text-sm leading-relaxed text-ink">{problem.what} {problem.fix && <span className="text-muted">{problem.fix}</span>}</p>
+                        {problem.link && <TextButton href={problem.link.href}>{problem.link.label}</TextButton>}
                         <div className="text-2xs tabular-nums text-muted">
-                          {fmtWhen(item.at)}{item.actor ? ` · by ${item.actor}` : ''}
+                          {londonTime(item.at)}
                         </div>
                       </div>
                       <div className="flex shrink-0 flex-nowrap items-center justify-end gap-1.5 overflow-x-auto no-scrollbar">
                         {item.run_id && (
-                          <Button size="sm" onClick={() => onOpenRun(item.run_id)}>Open run</Button>
+                          <Button size="sm" onClick={() => onOpenRun(item.run_id)}>See the run</Button>
                         )}
                         {item.can_retry && (
                           <Button
@@ -326,16 +273,16 @@ export default function RecipeHistoryPanel({
                             disabled={retryingId === item.step_run_id}
                             onClick={() => retryFailedStep(item)}
                           >
-                            {retryingId === item.step_run_id ? 'Retrying…' : 'Retry step'}
+                            {retryingId === item.step_run_id ? 'Trying…' : 'Try again'}
                           </Button>
                         )}
                       </div>
                     </div>
-                    {item.detail && Object.keys(item.detail).length > 0 && (
+                    {(problem.more || (item.detail && Object.keys(item.detail).length > 0)) && (
                       <details className="text-2xs text-muted">
-                        <summary className="cursor-pointer select-none hover:text-ink">Show error details</summary>
-                        <pre className="mt-1 max-h-48 overflow-auto rounded-lg border border-line bg-paper p-2 text-2xs text-ink">
-                          {JSON.stringify(item.detail, null, 2)}
+                        <summary className="cursor-pointer select-none hover:text-ink">Technical details</summary>
+                        <pre tabIndex={0} className="mt-1 max-h-48 overflow-auto rounded-lg border border-line bg-paper p-2 text-2xs text-ink">
+                          {JSON.stringify({ message: item.message, by: item.actor, ...item.detail }, null, 2)}
                         </pre>
                       </details>
                     )}
@@ -348,10 +295,8 @@ export default function RecipeHistoryPanel({
       ) : records.length === 0 ? (
         <div className="panel p-4">
           <EmptyState
-            title="No history recorded yet"
-            body={includeDryRun
-              ? 'Run this recipe or enrol records to see a record-by-record action log here.'
-              : 'No live runs yet. Toggle Include dry runs to inspect test runs.'}
+            title="Nothing yet"
+            body={includeDryRun ? 'Run or test the recipe and what it does shows here.' : 'Run the recipe and what it does shows here. Turn on Show tests too to see its tests.'}
           />
         </div>
       ) : (
@@ -364,31 +309,27 @@ export default function RecipeHistoryPanel({
                 <div className="flex flex-col gap-2 p-3 sm:flex-row sm:items-center sm:justify-between sm:px-4">
                   <div className="min-w-0 space-y-1">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      {rec.record_type && <Tag tone="info">{rec.record_type}</Tag>}
                       {href ? (
                         <a href={href} className="text-sm font-semibold text-ink hover:text-brand">{rec.record_label}</a>
                       ) : (
                         <Heading as="h3" size="section">{rec.record_label}</Heading>
                       )}
-                      <Tag tone={STATUS_TONE[rec.latest_status] || 'neutral'}>{prettyStatus(rec.latest_status)}</Tag>
-                      {rec.error_count > 0 && (
-                        <Tag tone="danger">{rec.error_count} error{rec.error_count === 1 ? '' : 's'}</Tag>
-                      )}
-                      {rec.blocked_count > 0 && (
-                        <Tag tone="danger">{rec.blocked_count} blocked</Tag>
+                      <Tag tone={runState(rec.latest_status).tone}>{runState(rec.latest_status).label}</Tag>
+                      {rec.error_count + rec.blocked_count > 0 && rec.latest_status !== 'failed' && (
+                        <Tag tone="danger">{rec.error_count + rec.blocked_count} problem{rec.error_count + rec.blocked_count === 1 ? '' : 's'}</Tag>
                       )}
                     </div>
                     <div className="text-2xs tabular-nums text-muted">
-                      {rec.run_count} run{rec.run_count === 1 ? '' : 's'} · {rec.action_count} action{rec.action_count === 1 ? '' : 's'} · Latest {fmtWhen(rec.latest_at)}
+                      {rec.run_count > 1 ? `Run ${rec.run_count} times · ` : ''}Last did something {londonTime(rec.latest_at)}
                     </div>
                   </div>
                   <div className="flex shrink-0 flex-nowrap items-center justify-end gap-1.5 overflow-x-auto no-scrollbar">
                     {rec.runs[0]?.id && (
-                      <Button size="sm" onClick={() => onOpenRun(rec.runs[0].id)}>Latest run</Button>
+                      <Button size="sm" onClick={() => onOpenRun(rec.runs[0].id)}>See the run</Button>
                     )}
                     <Button size="sm" onClick={() => toggleRecord(rec.key)}>
                       <Glyph name={isOpen ? 'up' : 'down'} className="!h-3.5 !w-3.5" />
-                      {isOpen ? 'Hide log' : 'Show log'}
+                      {isOpen ? 'Hide steps' : 'Show steps'}
                     </Button>
                   </div>
                 </div>

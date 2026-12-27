@@ -14,20 +14,40 @@ const shift = (iso, n) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 86400000
 const clamp = (n) => Math.min(1, Math.max(0, n));
 const FEES = 'Letting agent fees';
 
+/** Is this cost the business's own (software, looking for the next one), whatever property FreeAgent has it under? */
+export function isCompanyCost(line, rules = {}) {
+  const same = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
+  const text = String(line.description || '').toLowerCase();
+  return (rules.categories || []).some((c) => same(c, line.category)) || (rules.words || []).some((w) => w && text.includes(String(w).toLowerCase()));
+}
+
+/** The agent's fee as a share of rent, read from two or more equal payments that are a little under the rent. */
+export function feeFromRent(lines, monthRent) {
+  if (!monthRent) return null;
+  const got = lines.map((l) => num(l.amount)).filter((n) => n >= monthRent * 0.7 && n < monthRent * 0.995);
+  const usual = got.find((n) => got.filter((m) => Math.abs(m - n) < 1).length >= 2);
+  return usual ? Math.round((1 - usual / monthRent) * 1000) / 1000 : null;
+}
+
 /**
  * A year of running costs, without the mortgage. From the books (FreeAgent, or posted statements
  * for an owner not connected to it) when they cover enough months, otherwise from your settings.
  */
 export async function runningCosts(db, prop, { on, settings, yearRent, insurance = 0 }) {
   const cash = settings.cashflow || {};
-  const fee = num(settings.letting_agent_fee?.percentOfRent) * (cash.agentFeeVat ? 1.2 : 1) / 100;
   const upkeep = num(cash.maintenancePercentOfRent) / 100;
   const flat = num(cash.compliancePerPropertyGbp) + insurance;
-  const estimate = { basis: 'estimate', total: yearRent * (fee + upkeep) + flat, perRent: fee + upkeep, flat, months: 0, categories: [], biggest: null };
-  const lines = (await db.query(
+  // Works before the first letting are part of what it cost, and the company's own costs aren't this property's.
+  const letFrom = (await db.query('SELECT min(start_on)::text AS d FROM tenancies WHERE property_id = $1 AND start_on >= $2', [prop.id, prop.acquired_on || '1900-01-01'])).rows[0].d;
+  const all = (await db.query(
     `SELECT l.id, l.date::text AS date, l.amount, l.category, l.description, l.source FROM ledger_lines l
       WHERE l.property_id = $1 AND l.date > $2 AND l.date <= $3 AND l.capital_or_revenue IS DISTINCT FROM 'capital' AND ${booksWhere('l')}`,
     [prop.id, shift(on, -365), on])).rows;
+  const earning = [letFrom, ...all.filter((l) => num(l.amount) > 0).map((l) => l.date)].filter(Boolean).sort()[0];
+  const lines = all.filter((l) => num(l.amount) > 0 || ((!letFrom || l.date >= earning) && !isCompanyCost(l, settings.company_costs)));
+  const seen = prop.letting_agent_id ? feeFromRent(lines, yearRent / 12) : null;
+  const fee = seen ?? num(settings.letting_agent_fee?.percentOfRent) * (cash.agentFeeVat ? 1.2 : 1) / 100;
+  const estimate = { basis: 'estimate', feeSeen: seen, total: yearRent * (fee + upkeep) + flat, perRent: fee + upkeep, flat, months: 0, categories: [], biggest: null };
   const months = new Set(lines.map((l) => l.date.slice(0, 7))).size;
   const finance = settings.pnl?.financeCategories || ['Mortgage interest'];
   // FreeAgent has its own category names. The mortgage is worked out separately, whatever it is
@@ -43,7 +63,7 @@ export async function runningCosts(db, prop, { on, settings, yearRent, insurance
   const categories = Object.entries(by).map(([category, amount]) => ({ category, amount: round(amount * scale) })).filter((c) => c.amount);
   // An agent who pays you the rent after their fee leaves no fee in the books.
   const added = [];
-  if (prop.letting_agent_id && !by[FEES]) added.push({ category: FEES, amount: round(yearRent * fee), estimated: true });
+  if (prop.letting_agent_id && !by[FEES]) added.push({ category: FEES, amount: round(yearRent * fee), estimated: !seen });
   if (insurance && !by.Insurance) added.push({ category: 'Insurance', amount: round(insurance), estimated: true });
   categories.push(...added);
   const biggest = spend.filter((l) => num(l.amount) < 0 && !['Insurance', FEES].includes(l.category)).sort((a, b) => num(a.amount) - num(b.amount))[0];
@@ -85,6 +105,15 @@ export async function loadHolding(db, propertyId, { on, settings, nw = null }) {
   };
 }
 
+/** Interest in year `y` (from 1), moving to the lender's rate after the fix, or to `newRate`, from the day it ends. */
+export function yearInterest(loans, on, y = 1, newRate = null) {
+  return loans.reduce((t, l) => {
+    const ended = l.fixed_until ? clamp(1 - (days(on, l.fixed_until) - (y - 1) * 365) / 365) : 1;
+    const later = newRate ?? num(l.revert_rate ?? l.rate);
+    return t + num(l.balance) * ((1 - ended) * num(l.rate) + ended * later) / 100;
+  }, 0);
+}
+
 /**
  * Sell now, or keep for some years and then sell, both after tax. `change` tries something:
  *   newRate      % paid once any fixed rate has ended, instead of the lender's rate after it
@@ -114,11 +143,7 @@ export function project(h, cfg, change = {}) {
 
   // The part of year `y` (from 1) that falls after `date`.
   const after = (date, y) => (date ? clamp(1 - (days(h.on, date) - (y - 1) * 365) / 365) : 1);
-  const interestIn = (y) => h.loans.reduce((t, l) => {
-    const ended = after(l.fixed_until, y);
-    const later = change.newRate ?? num(l.revert_rate ?? l.rate);
-    return t + num(l.balance) * ((1 - ended) * num(l.rate) + ended * later) / 100;
-  }, 0);
+  const interestIn = (y) => yearInterest(h.loans, h.on, y, change.newRate);
   const rows = [];
   let pot = -(change.switchCost || 0);
   for (let y = 1; y <= years; y++) {

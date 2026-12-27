@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { useStore } from '../../state/store.jsx';
 import { money } from '../fields.js';
-import { Button, Modal, Select, TextInput, cx, IconButton, Heading } from '../../components/ui.jsx';
+import { Button, Select, TextInput, cx, IconButton, Heading, Info } from '../../components/ui.jsx';
 import { navigate } from '../../router.js';
 import { api, useLoad } from '../api.js';
 import { ErrorNotice } from '../components.jsx';
@@ -10,6 +10,7 @@ import { daysUntil, todayIso } from '../format.js';
 
 /** Progress summary for a project from its tasks. */
 export { projectProgress } from '../summaries.js';
+import FormModal, { Fields, More, Rows } from '../components/FormModal.jsx';
 
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
@@ -104,7 +105,7 @@ export function ProjectsCalendar({ cards, onTask }) {
           <IconButton icon="left" label="Previous month" onClick={() => shiftMonth(-1)} />
           <Heading as="h2" className="min-w-[136px] text-center">{monthLabel}</Heading>
           <IconButton icon="right" label="Next month" onClick={() => shiftMonth(1)} />
-          <Button size="sm" variant="ghost" onClick={() => setCalMonth({ year: now.getFullYear(), month: now.getMonth() })}>Today</Button>
+          <Button size="sm" onClick={() => setCalMonth({ year: now.getFullYear(), month: now.getMonth() })}>Today</Button>
         </div>
 
         <div className="flex flex-wrap items-center gap-3 text-xs">
@@ -151,7 +152,7 @@ export function ProjectsCalendar({ cards, onTask }) {
                     key={cell.iso}
                     className={cx(
                       'min-h-[76px] border-b border-r border-line p-1 align-top sm:min-h-[88px] [&:nth-child(7n)]:border-r-0',
-                      !cell.inMonth && 'bg-paper/45 text-muted/70',
+                      !cell.inMonth && 'bg-paper/45 text-muted',
                       isToday && 'bg-brand-soft/25',
                     )}
                   >
@@ -223,7 +224,7 @@ export function NewProjectModal({ entities, defaultEntity, onClose, onSaved, def
       if (!tplId && !defaults.investment) {
         const project = await api.post('/api/projects', {
           entity_id:form.entity_id, property_id:form.property_id || null, name:form.name.trim(),
-          data:{startOn:form.start_on},
+          data:{startOn:form.start_on}, owner_user_id:form.owner_user_id,
         });
         return onSaved(project);
       }
@@ -236,26 +237,30 @@ export function NewProjectModal({ entities, defaultEntity, onClose, onSaved, def
     }
   };
   return (
-    <Modal open title={deal ? 'Start purchase' : 'New project'} onClose={busy ? () => {} : onClose} footer={<><Button onClick={onClose} disabled={busy}>Cancel</Button><Button variant="primary" onClick={save} disabled={busy || !form.name.trim() || (!!defaults.investment && !tplId) || !form.start_on || !form.entity_id || (!!form.property_id && !linked)}>{busy ? 'Creating…' : 'Create project'}</Button></>}>
-      <div className="space-y-3">
-        <ErrorNotice error={error || templates.error || props.error} />
-        {deal && <div className="rounded-md bg-paper p-3 text-sm">
-          <div className="font-semibold">{deal.address}</div>
-          <div>{money(deal.purchasePrice || deal.askingPrice)} purchase · {money(deal.refurbCost)} works</div>
-          <p className="mt-1 text-xs text-muted">This saves the appraisal for the buyer below, schedules tasks and adds the works estimate to the budget.</p>
-        </div>}
+    <FormModal title={deal ? 'Start purchase' : 'New project'} owner={{ value: form.owner_user_id, onChange: (v) => set({ owner_user_id: v }) }} onClose={onClose} save={save} saveLabel={deal ? 'Start purchase' : 'Save'} busy={busy} enter={!deal}
+      error={error || templates.error || props.error}
+      needs={[!form.name.trim() && 'a name', defaults.investment && !tplId && 'a template', !form.start_on && 'a start date', !form.entity_id && 'an owner', form.property_id && !linked && 'a property']}>
+      {deal && <div className="rounded-md bg-paper p-3 text-sm">
+        <div className="font-semibold">{deal.address}</div>
+        <div>{money(deal.purchasePrice || deal.askingPrice)} purchase · {money(deal.refurbCost)} works <Info>Saves the appraisal for the buyer, schedules the tasks and adds the works estimate to the budget.</Info></div>
+      </div>}
+      <TextInput label="Name" placeholder="12 Sample Street refurb" value={form.name} onChange={(v) => set({ name: v })} />
+      <Fields>
+        <Select label="Template" value={tplId} onChange={(v) => set({ template_id: v, team:{} })} options={[{value:'',label:defaults.investment ? 'Choose…' : 'Blank project'},...(templates.data||[]).map(t=>({value:t.id,label:t.name}))]} />
+        <TextInput label="Start date" type="date" info={deal ? 'Usually the day the offer was accepted' : undefined} value={form.start_on} onChange={(v) => set({ start_on: v })} />
         <Select label="Owning entity" disabled={!!(deal?.buyerId || defaults.property_id)} value={form.entity_id} onChange={(v) => set({ entity_id: v, property_id: '' })} options={entities.map((e) => ({ value: e.id, label: e.name }))} />
-        <Select label="Template" value={tplId} onChange={(v) => set({ template_id: v, team:{} })} options={[{value:'',label:defaults.investment ? 'Select template' : 'Blank project'},...(templates.data||[]).map(t=>({value:t.id,label:t.name+' (v'+t.version+')'}))]} />
-        <TextInput label="Name" placeholder="12 Sample Street refurb" value={form.name} onChange={(v) => set({ name: v })} />
-        {defaults.investment && <details><summary className="text-sm">Assign the purchase team</summary>
+        <Select label="Property" info={deal ? 'Only if you have already completed on it' : undefined} disabled={!!defaults.property_id} value={form.property_id} onChange={(v) => set({ property_id: v })} options={[{ value: '', label: 'Not added yet' }, ...(props.data || []).map((p) => ({ value: p.id, label: p.name }))]} />
+      </Fields>
+      {deal && linked && <div className="text-sm text-muted">Link to {linked.name} · {linked.acquired_on || 'Check completion date'} · {money(linked.purchase_price)}. This will also mark completion on the project.</div>}
+      <Rows>
+        {defaults.investment && <More name="project:team" label="Purchase team" hint="Choose now or later" values={Object.values(form.team || {})}>
           <ErrorNotice error={team.error}/>
-          {roles.map(role=><Select key={role} label={role} value={form.team?.[role]||''} onChange={v=>set({team:{...form.team,[role]:v}})}
-            options={[{value:'',label:'Choose later'},...(team.data||[]).map(c=>({value:c.id,label:c.name}))]}/>)}
-        </details>}
-        <TextInput label="Start date" type="date" hint={deal ? "Usually the day the offer was accepted" : undefined} value={form.start_on} onChange={(v) => set({ start_on: v })} />
-        <Select label={deal ? 'Already completed on a property?' : 'Property (optional)'} disabled={!!defaults.property_id} value={form.property_id} onChange={(v) => set({ property_id: v })} options={[{ value: '', label: 'Not added yet' }, ...(props.data || []).map((p) => ({ value: p.id, label: p.name }))]} />
-        {deal && linked && <div className="text-sm text-muted">Link to {linked.name} · {linked.acquired_on || 'Check completion date'} · {money(linked.purchase_price)}. This will also mark completion on the project.</div>}
-      </div>
-    </Modal>
+          <Fields>
+            {roles.map(role=><Select key={role} label={role} value={form.team?.[role]||''} onChange={v=>set({team:{...form.team,[role]:v}})}
+              options={[{value:'',label:'Choose later'},...(team.data||[]).map(c=>({value:c.id,label:c.name}))]}/>)}
+          </Fields>
+        </More>}
+      </Rows>
+    </FormModal>
   );
 }

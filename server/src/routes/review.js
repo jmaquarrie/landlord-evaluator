@@ -1,5 +1,7 @@
 // Learning and outreach: refurb prices from past projects, project reviews, incorporation check,
 // vendor outreach letters.
+//   GET  /api/review/month-so-far            the month in a few words, for Today (owner)
+//   POST /api/review/month-so-far            write it again now (owner)
 //   GET  /api/refurb/history                 your £/m², overrun against plan, price per line item (owner)
 //   GET  /api/projects/:id/review            planned (deal) vs actual for a project
 //   GET  /api/reports/incorporation          personal vs company per personally held property (owner)
@@ -10,7 +12,7 @@
 //   POST /api/outreach/targets/:id/deal      owner replied: make a deal and a vendor contact
 //   GET  /api/outreach/default-letter
 import { badRequest } from '../domain/errors.js';
-import { requireOwner } from '../domain/access.js';
+import { forbidden, requireOwner } from '../domain/access.js';
 import { getRecord } from '../domain/records.js';
 import {
   generateWeeklySummary,
@@ -20,6 +22,7 @@ import {
   refurbHistory,
   upcomingLoanRenewals,
 } from '../domain/review.js';
+import { monthNote, rewriteMonthNote, writeMonthNote } from '../domain/monthSoFar.js';
 import { incorporationCheck } from '../domain/incorporation.js';
 import { DEFAULT_LETTER, addTargets, campaignSummary, lettersDue, markSent, parseTargets, targetToDeal, targetsFromDeals } from '../domain/outreach.js';
 import { accessOf, actorOf } from './records.js';
@@ -34,15 +37,14 @@ export default async function reviewRoutes(app, { db, fetchImpl = fetch, env = p
       if (running) return;
       running = true;
       try {
-        await maybeGenerateWeeklySummary(db, { env, fetchImpl });
-      } catch (e) {
-        app.log?.error?.(e);
+        // One failing doesn't stop the other.
+        for (const write of [writeMonthNote, maybeGenerateWeeklySummary]) await write(db, { env, fetchImpl }).catch((e) => app.log?.error?.(e));
       } finally {
         running = false;
       }
     };
     app.addHook('onReady', async () => {
-      timer = setInterval(check, 15 * 60 * 1000);
+      timer = setInterval(check, 5 * 60 * 1000);
       timer.unref();
       check();
     });
@@ -57,6 +59,18 @@ export default async function reviewRoutes(app, { db, fetchImpl = fetch, env = p
       scopeType: req.query?.scope_type || req.query?.scopeType || 'all',
       scopeId: req.query?.scope_id || req.query?.scopeId || '',
     });
+  });
+  // It counts calendar entries, recipes and opportunities as well as money, so a manager doesn't get it.
+  const wholeOwner = (req) => { owner(req); if (accessOf(req).areas) throw forbidden('Only an owner can see this'); };
+  app.get('/api/review/month-so-far', async (req) => {
+    wholeOwner(req);
+    const { entity_id: entity, property_id: property } = req.query;
+    return monthNote(db, { env, fetchImpl, onError: (e) => app.log?.error?.(e), ...(property ? { scopeType: 'property', scopeId: property } : entity ? { scopeType: 'entity', scopeId: entity } : {}) });
+  });
+  app.post('/api/review/month-so-far', async (req) => {
+    wholeOwner(req);
+    const { words, by_ai, problem } = await rewriteMonthNote(db, { env, fetchImpl, actor: actorOf(req) });
+    return { words, by_ai, problem };
   });
   app.post('/api/review/weekly-summary', async (req) => {
     owner(req);

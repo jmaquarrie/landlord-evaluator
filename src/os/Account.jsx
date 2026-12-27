@@ -1,26 +1,27 @@
 import { useEffect, useRef, useState } from 'react';
-import { Button, Modal, Notice, TextInput, IconButton, Picker, Glyph } from '../components/ui.jsx';
+import { Button, Modal, TextInput, IconButton, Picker, Glyph } from '../components/ui.jsx';
 import { useSession } from './session.jsx';
 import { api } from './api.js';
 import { ErrorNotice } from './components.jsx';
+import { toastSaved } from './toast.js';
+import FormModal from './components/FormModal.jsx';
 
 export function PasswordButton({ className, menuItem = false }) {
   const session = useSession();
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState({ current: '', next: '' });
   const [error, setError] = useState(null);
-  const [done, setDone] = useState(false);
   if (!session.me?.user) return null;
   const start = () => {
     setForm({ current: '', next: '' });
     setOpen(true);
-    setDone(false);
     setError(null);
   };
   const save = async () => {
     try {
       await api.post('/api/auth/password', form);
-      setDone(true);
+      setOpen(false);
+      toastSaved('Password changed');
     } catch (e) {
       setError(e);
     }
@@ -42,46 +43,11 @@ export function PasswordButton({ className, menuItem = false }) {
         </Button>
       )}
       {open && (
-        <Modal
-          open
-          title="Change password"
-          onClose={() => setOpen(false)}
-          footer={
-            done ? (
-              <Button onClick={() => setOpen(false)}>Close</Button>
-            ) : (
-              <>
-                <Button onClick={() => setOpen(false)}>Cancel</Button>
-                <Button variant="primary" onClick={save}>
-                  Save
-                </Button>
-              </>
-            )
-          }
-        >
-          {done ? (
-            <Notice tone="success">Password changed.</Notice>
-          ) : (
-            <div className="space-y-3">
-              <ErrorNotice error={error} />
-              <TextInput
-                label="Current password"
-                type="password"
-                value={form.current}
-                onChange={(v) => setForm({ ...form, current: v })}
-                autoComplete="current-password"
-              />
-              <TextInput
-                label="New password"
-                type="password"
-                hint="At least 10 characters"
-                value={form.next}
-                onChange={(v) => setForm({ ...form, next: v })}
-                autoComplete="new-password"
-              />
-            </div>
-          )}
-        </Modal>
+        <FormModal title="Change password" onClose={() => setOpen(false)} save={save} error={error}
+          needs={[!form.current && 'your current password', form.next.length < 10 && 'a new one of 10 characters or more']}>
+          <TextInput label="Current password" type="password" value={form.current} onChange={(v) => setForm({ ...form, current: v })} autoComplete="current-password" />
+          <TextInput label="New password" type="password" value={form.next} onChange={(v) => setForm({ ...form, next: v })} autoComplete="new-password" />
+        </FormModal>
       )}
     </>
   );
@@ -145,12 +111,12 @@ function SwitchAccountModal({ onClose }) {
     >
       <div className="space-y-4">
         <p className="text-xs text-muted">
-          Signed in as <strong className="text-ink">{me?.user?.name}</strong> ({me?.user?.email}). Your current session stays signed in unless the new login succeeds.
+          You are {me?.user?.name}, and stay signed in unless the new sign-in works.
         </p>
         {otherAccounts.length > 0 && (
           <div className="space-y-1.5">
             <div className="text-xs font-medium text-muted">Saved accounts</div>
-            <div className="divide-y divide-line rounded-md border border-line bg-paper/40">
+            <div className="divide-y divide-line">
               {otherAccounts.map((a) => {
                 const selected = email.trim().toLowerCase() === a.email;
                 return (
@@ -203,7 +169,7 @@ function SwitchAccountModal({ onClose }) {
 }
 
 export function AccountMenu() {
-  const { me, signOut, status, entities } = useSession();
+  const { me, role, canWrite, signOut, status, entities } = useSession();
   const [open, setOpen] = useState(false);
   const [details, setDetails] = useState(false);
   const [switching, setSwitching] = useState(false);
@@ -322,13 +288,13 @@ export function AccountMenu() {
               {user.email}
             </div>
             <p>
-              {me.isOwner ? 'Owner' : 'Member'} · {entities.length} visible{' '}
+              {{ owner: 'Owner', manager: 'Manager', member: 'Member' }[role]} · {entities.length} visible{' '}
               {entities.length === 1 ? 'entity' : 'entities'}
             </p>
             <ul>
               {entities.map((e) => (
                 <li key={e.id}>
-                  {e.name} · {me.isOwner || me.write.includes(e.id) ? 'Can edit' : 'Read only'}
+                  {e.name} · {canWrite(e.id) ? 'Can edit' : 'Read only'}
                 </li>
               ))}
             </ul>

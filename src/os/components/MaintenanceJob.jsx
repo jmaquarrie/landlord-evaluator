@@ -1,11 +1,12 @@
 // Following a repair from report to paid invoice (domain/maintenance.js). The project's own stages show
 // how far it has got (F-338), so this adds only what needs the owner, and the choices in the Actions menu.
 import { useState } from 'react';
-import { Button, Modal, Notice, TextInput, Toggle } from '../../components/ui.jsx';
+import { Button, Notice, TextInput, Toggle } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { ErrorNotice } from '../components.jsx';
 import PortalLinkButton from './PortalLinkButton.jsx';
 import VoiceNoteButton from './VoiceNoteButton.jsx';
+import FormModal from './FormModal.jsx';
 
 /** The job's state and how to change it. `on` is false for a project that is not a repair. */
 export function useRepair(projectId, { on, revision, onChange }) {
@@ -78,12 +79,10 @@ function AmountModal({ what, busy, onClose, onSave }) {
   const [plusVat, setPlusVat] = useState(false);
   const quote = what === 'quote';
   return (
-    <Modal open title={quote ? 'Record quote' : 'Invoice total'} onClose={onClose}
-      footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={busy || !(amount > 0)} onClick={() => onSave(quote ? { quote: amount, plusVat } : { invoice: amount })}>Save</Button></>}>
-      <div className="space-y-3">
-        <TextInput label={quote ? 'Quote (£)' : 'Invoice total (£)'} type="number" min="0.01" step="0.01" value={amount} onChange={setAmount} autoFocus />
-        {quote && <Toggle label="Plus VAT" checked={plusVat} onChange={setPlusVat} />}
-      </div>
-    </Modal>
+    <FormModal title={quote ? 'Record quote' : 'Invoice total'} onClose={onClose} busy={busy} needs={!(amount > 0) && 'an amount'}
+      save={() => onSave(quote ? { quote: amount, plusVat } : { invoice: amount })}>
+      <TextInput label={quote ? 'Quote (£)' : 'Invoice total (£)'} type="number" min="0.01" step="0.01" value={amount} onChange={setAmount} autoFocus />
+      {quote && <Toggle label="Plus VAT" checked={plusVat} onChange={setPlusVat} />}
+    </FormModal>
   );
 }

@@ -5,10 +5,12 @@ import { apiBase } from '../state/sync.js';
 import { api, request, useLoad } from './api.js';
 import { turnOff } from './push.js';
 import { getPasskeyAssertion } from '../lib/webauthn.js';
+import { AREA_IDS, canOpenPage } from '../lib/areas.js';
 
 const SessionContext = createContext(null);
 const ENTITY_KEY = 'property-os:entity';
 const ACCOUNTS_KEY = 'nectaros:accounts';
+const WHO_KEY = 'nectaros:who';
 const PREFS_PREFIX = 'nectaros:prefs:';
 export const HOUSEHOLD = 'household';
 
@@ -30,6 +32,16 @@ function writeCachedPrefs(userId, prefs) {
     localStorage.setItem(prefsKey(userId), JSON.stringify(prefs || {}));
   } catch {
     // Storage blocked: continue without cache.
+  }
+}
+
+// Who was signed in last, so the menus don't flash pages they haven't got while the server is asked.
+function lastWho() {
+  try {
+    const who = JSON.parse(localStorage.getItem(WHO_KEY));
+    return who?.role && Array.isArray(who.areas) ? who : null;
+  } catch {
+    return null;
   }
 }
 
@@ -79,6 +91,14 @@ export function SessionProvider({ children }) {
   const portfolio = useLoad(() => state.status === 'ready'
     ? api.get('/api/properties', { sort: 'name', limit: 5000, fields: 'summary' })
     : Promise.resolve([]), JSON.stringify([state.status, state.me?.user?.id, server.url]));
+  // Everyone who can sign in, for the owner of a record (RecordOwner.jsx).
+  const people = useLoad(() => state.status === 'ready' && state.me?.user
+    ? api.get('/api/record-owners')
+    : Promise.resolve([]), JSON.stringify(['accounts', state.status, state.me?.user?.id, server.url]));
+  useEffect(() => {
+    window.addEventListener('nectar:accounts', people.reload);
+    return () => window.removeEventListener('nectar:accounts', people.reload);
+  }, [people.reload]);
   useEffect(() => {
     window.addEventListener('nectar:properties', portfolio.reload);
     return () => window.removeEventListener('nectar:properties', portfolio.reload);
@@ -107,6 +127,7 @@ export function SessionProvider({ children }) {
         ? me.preferences
         : (me.user?.preferences || {});
       writeCachedPrefs(me.user?.id, serverPrefs);
+      try { localStorage.setItem(WHO_KEY, JSON.stringify({ role: me.isOwner ? 'owner' : me.user?.role || 'member', areas: me.areas || [] })); } catch { /* storage blocked */ }
       const entities = await request('GET', '/api/entities', undefined, { cfg, query: { sort: 'name' } });
       setState({ status: 'ready', me: { ...me, preferences: serverPrefs, usersExist: status.usersExist }, entities, error: null });
     } catch (error) {
@@ -237,6 +258,9 @@ export function SessionProvider({ children }) {
     const accountsForServer = savedAccounts.filter((a) => a.url === serverKey);
     const userId = state.me?.user?.id;
     const preferences = state.me?.preferences || (state.status === 'ready' ? readCachedPrefs(userId) : {});
+    const role = state.me?.isOwner ? 'owner' : state.me?.user?.role || 'member';
+    const areas = state.me?.areas || [];
+    const who = state.me ? { role, areas } : ['loading', 'error'].includes(state.status) ? lastWho() : null;
     return {
       ...state,
       reload: load,
@@ -248,8 +272,16 @@ export function SessionProvider({ children }) {
       entities: visible,
       allEntities: state.entities,
       entityById: Object.fromEntries(state.entities.map((e) => [e.id, e])),
-      isOwner: !!state.me?.isOwner,
-      canWrite: (id) => !!state.me && (state.me.isOwner || state.me.write.includes(id)),
+      accounts: people.data || [],
+      role,
+      // Works on every owner's records: an owner, or a manager inside the areas they have.
+      isOwner: !!state.me && (state.me.isOwner || role === 'manager'),
+      // The owner themselves. Settings, History, people and anything that reads across every area.
+      isAdmin: !!state.me?.isOwner,
+      // Does a manager have this area (src/lib/areas.js)? Everyone else always does: owners see it all, members by owner.
+      can: (area) => role !== 'manager' || areas.includes(area),
+      canOpen: (page) => !who || canOpenPage(who, page),
+      canWrite: (id) => !!state.me && (state.me.isOwner || role === 'manager' || state.me.write.includes(id)),
       preferences,
       updatePreferences,
       savedAccounts: accountsForServer,
@@ -262,7 +294,13 @@ export function SessionProvider({ children }) {
       requestLink,
       redeemLink,
     };
-  }, [state, load, portfolio.data, propertyId, entityId, server.url, savedAccounts, removeSavedAccount, setEntityId, updatePreferences, signIn, signInWithPasskey, switchAccount, signOut, setup, requestLink, redeemLink]);
+  }, [state, load, portfolio.data, people.data, propertyId, entityId, server.url, savedAccounts, removeSavedAccount, setEntityId, updatePreferences, signIn, signInWithPasskey, switchAccount, signOut, setup, requestLink, redeemLink]);
+
+  // What this person can't open, for the rule in index.css that turns a link to it into plain text.
+  const without = !state.me || value.isAdmin ? '' : ['settings', ...AREA_IDS.filter((a) => !value.can(a))].join(' ');
+  useEffect(() => {
+    document.documentElement.dataset.without = without;
+  }, [without]);
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }
@@ -272,6 +310,9 @@ export function useSession() {
   if (!ctx) throw new Error('useSession must be used inside SessionProvider');
   return ctx;
 }
+
+/** Shows its children to an owner only, never to a manager: links to Settings, and the like. */
+export const OwnerOnly = ({ children }) => (useSession().isAdmin ? children : null);
 
 /** Query filter for the selected entity ({} for household). */
 export function entityFilter(session) {

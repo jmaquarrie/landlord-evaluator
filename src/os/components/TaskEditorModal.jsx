@@ -5,13 +5,14 @@ import { projectStages, stageMatches } from '../../lib/projectStages.js';
 // Shared popup modal for creating and editing tasks across TasksPage, ProjectPage,
 // ProjectsPage, Calendar, Kanban, and Gantt chart.
 import { useEffect, useState } from 'react';
-import { Button, Modal, Select, TextArea, TextInput, IconButton, Heading, Input, Glyph } from '../../components/ui.jsx';
+import { Button, Select, TextArea, TextInput, IconButton, Heading, Input, Glyph } from '../../components/ui.jsx';
 import { assigneePatch, assigneeTop, assigneeValue, priorities, states, statusOf, statusPatch } from '../../lib/taskWorkspace.js';
 import { useSession } from '../session.jsx';
 import { api, useLoad } from '../api.js';
 import { AttachmentsPanel, ErrorNotice } from '../components.jsx';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 import { ActivityButton } from './Activity.jsx';
+import FormModal, { Fields, More, Rows } from './FormModal.jsx';
 
 const options = (obj) => Object.entries(obj).map(([value, label]) => ({ value, label }));
 
@@ -46,6 +47,7 @@ export default function TaskEditorModal({
     depends_on: task.depends_on || [],
     state: statusOf(task),
     tags: (task.tags || []).join(', '),
+    owner_user_id: task.id ? task.owner_user_id ?? null : undefined,
   });
   const loc = task.plan_location;
   const [fixNotes, setFixNotes] = useState('');
@@ -138,8 +140,8 @@ export default function TaskEditorModal({
   async function remove() {
     setAsking(true);
     const yes = await confirmDialog({
-      title: 'Delete task',
-      message: `Delete “${task.name}” and its comments? This cannot be undone.`,
+      title: `Delete “${task.name}”?`,
+      message: 'Its comments go too. You can’t undo this.',
     });
     setAsking(false);
     if (yes) act(onDelete);
@@ -148,109 +150,53 @@ export default function TaskEditorModal({
   const close = () => {
     if (!busy) onClose();
   };
+  const postComment = () => act(async () => {
+    const row = await api.post(`/api/tasks/${task.id}/comments`, { text: comment });
+    onComment?.(row);
+    setComments(row.comments);
+    setComment('');
+  });
+  const addItem = () => set({ checklist: [...form.checklist, { text: '', done: false }] });
+  const assignees = [...assigneeTop(self), ...[...people].filter(([id]) => id !== self?.contact_id).map(([value, label]) => ({ value, label }))];
+  const pickProject = (
+    <Select className={task.id ? 'sm:col-span-2' : undefined} label="Project" value={form.project_id}
+      disabled={task.id ? projectChoices.length <= 1 : !!task.parent_id || projects.length <= 1}
+      onChange={(id) => set({ project_id: id, parent_id: '', depends_on: [], stage: projects.find((p) => p.id === id)?.stage || 'Tasks' })}
+      options={(task.id ? projectChoices : projects).map((p) => ({ value: p.id, label: p.name }))} />
+  );
 
   return (
-    <Modal
-      open={!asking}
-      wide
-      title={task.id ? 'Task details' : form.parent_id ? 'New subtask' : 'New task'}
-      onClose={close}
-      footer={
-        <>
-          {task.id && (canWrite || isOwner) && <ObjectActions>
-          {task.id && isOwner && (
-            <Button
-              disabled={busy}
-              onClick={() => window.dispatchEvent(new CustomEvent('nectar:ask-task', { detail: task.id }))}
-            >
-              Ask AI
-            </Button>
-          )}
-          {task.id && isOwner && onOneShot && (
-            <Button
-              disabled={busy}
-              onClick={() => {
-                close();
-                onOneShot();
-              }}
-            >
-              New one-shot
-            </Button>
-          )}
+    <FormModal open={!asking} owner={{ value: form.owner_user_id, onChange: (v) => set({ owner_user_id: v }) }} title={task.id ? 'Task details' : form.parent_id ? 'New subtask' : 'New task'} onClose={close}
+      save={save} busy={busy} error={error} canWrite={canWrite} needs={!form.name.trim() && 'a name'}
+      left={task.id && (canWrite || isOwner) && (
+        <ObjectActions>
+          {isOwner && <Button disabled={busy} onClick={() => window.dispatchEvent(new CustomEvent('nectar:ask-task', { detail: task.id }))}>Ask AI</Button>}
+          {isOwner && onOneShot && <Button disabled={busy} onClick={() => { close(); onOneShot(); }}>Enrol in a one-shot</Button>}
           <EventLink/>
           <ActivityButton type="task" id={task.id} />
-          {task.id && canWrite && onDelete && <Button variant="danger" disabled={busy} onClick={remove}>Delete</Button>}
-          </ObjectActions>}
-          <Button onClick={close}>{canWrite ? 'Cancel' : 'Close'}</Button>
-          {canWrite && (
-            <Button variant="primary" disabled={busy || !form.name.trim()} onClick={save}>
-              {task.id ? 'Save changes' : form.parent_id ? 'Create subtask' : 'Create task'}
-            </Button>
-          )}
-        </>
-      }
-    >
-      <div className="space-y-4 text-left">
-        <fieldset disabled={busy || !canWrite} className="min-w-0 space-y-3">
-          <TextInput autoFocus label="Task name" placeholder="What needs doing?" {...field('name')} />
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Select
-              label="Project"
-              value={form.project_id}
-              disabled={task.id ? projectChoices.length <= 1 : !!task.parent_id || projects.length <= 1}
-              onChange={(id) =>
-                set({
-                  project_id: id,
-                  parent_id: '',
-                  depends_on: [],
-                  stage: projects.find((p) => p.id === id)?.stage || 'Tasks',
-                })
-              }
-              options={(task.id ? projectChoices : projects).map((p) => ({ value: p.id, label: p.name }))}
-            />
-            <Select
-              label="Parent task"
-              {...field('parent_id')}
-              options={[{ value: '', label: 'Top level' }, ...same.map((t) => ({ value: t.id, label: t.name }))]}
-            />
-          </div>
-          {moving && (
-            <p className="-mt-1 text-xs text-amber-800">
-              Saving moves this task and its subtasks to the new project. Links to tasks left behind are removed.
-            </p>
-          )}
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
-            <Select label="Status" {...field('state')} options={options(states)} />
-            <Select label="Priority" {...field('priority')} options={options(priorities)} />
-            <Select
-              label="Assignee"
-              {...field('assignee')}
-              options={[
-                ...assigneeTop(self),
-                ...[...people].filter(([id]) => id !== self?.contact_id).map(([value, label]) => ({ value, label })),
-              ]}
-            />
-            <TextInput label="Start date" type="date" {...field('start_on')} />
-            <TextInput label="Due date" type="date" {...field('due_on')} />
-          </div>
-          {loc && <div className="space-y-2 text-sm">
-            <a className="font-semibold text-brand" onClick={close} href={'#/property/'+loc.propertyId+'/floor-plan?floor='+encodeURIComponent(loc.floorId)+'&spot='+encodeURIComponent(loc.key)}>{loc.label}</a>
-            {form.state === 'done' && !task.done_at && <TextArea rows={3} label="Repair notes (optional)" value={fixNotes} onChange={setFixNotes}/>}
-          </div>}
-          <TextArea rows={2} label="Description" placeholder="Add notes or instructions…" {...field('description')} />
-          <div className="grid gap-3 sm:grid-cols-2">
-            <TextInput label="Tags" placeholder="Separate with commas" {...field('tags')} />
-            <StageInput {...field('stage')} stages={stages} />
-          </div>
-          <div className="space-y-2">
-            <div className="flex items-center justify-between text-sm font-semibold">
-              Checklist · {form.checklist.filter((i) => i.done).length}/{form.checklist.length}
-              {canWrite && (
-                <Button size="sm" onClick={() => set({ checklist: [...form.checklist, { text: '', done: false }] })}>
-                  Add item
-                </Button>
-              )}
-            </div>
+          {canWrite && onDelete && <Button variant="danger" disabled={busy} onClick={remove}>Delete</Button>}
+        </ObjectActions>
+      )}>
+      <fieldset disabled={busy || !canWrite} className="min-w-0 space-y-3">
+        <TextInput autoFocus label="Task name" placeholder="What needs doing?" {...field('name')} />
+        <Fields>
+          {!task.id && pickProject}
+          {task.id && <Select label="Status" {...field('state')} options={options(states)} />}
+          <TextInput label="Due date" type="date" {...field('due_on')} />
+          <Select label="Assignee" {...field('assignee')} options={assignees} />
+          <Select label="Priority" {...field('priority')} options={options(priorities)} />
+          {task.id && pickProject}
+        </Fields>
+        {task.id && task.project_id && !moving && <a className="inline-block text-sm font-medium text-brand hover:underline" onClick={close} href={`#/project/${task.project_id}`}>Open {project?.name || 'project'}</a>}
+        {moving && <p className="text-xs text-amber-800">Saving moves this task and its subtasks to the new project. Links to tasks left behind are removed.</p>}
+        {loc && <div className="space-y-2 text-sm">
+          <a className="font-semibold text-brand" onClick={close} href={'#/property/'+loc.propertyId+'/floor-plan?floor='+encodeURIComponent(loc.floorId)+'&spot='+encodeURIComponent(loc.key)}>{loc.label}</a>
+          {form.state === 'done' && !task.done_at && <TextArea rows={3} label="Repair notes" value={fixNotes} onChange={setFixNotes}/>}
+        </div>}
+        <TextArea rows={2} label="Notes" placeholder="Anything worth knowing" {...field('description')} />
+        <Rows>
+          <More name="task:checklist" label="Checklist" startOpen={form.checklist.length > 0}
+            hint={form.checklist.length ? `${form.checklist.filter((i) => i.done).length} of ${form.checklist.length} done` : 'Steps to tick off'}>
             {form.checklist.map((item, i) => {
               const change = (patch) =>
                 set({ checklist: form.checklist.map((v, j) => (i === j ? { ...v, ...patch } : v)) });
@@ -266,95 +212,72 @@ export default function TaskEditorModal({
                     className="min-w-0 flex-1"
                     aria-label={`Checklist item ${i + 1}`}
                     value={item.text}
+                    autoFocus={!item.text && i === form.checklist.length - 1}
+                    onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); if (item.text.trim()) addItem(); } }}
                     onChange={(e) => change({ text: e.target.value })}
                   />
                   <IconButton icon="close" label="Remove item" onClick={() => set({ checklist: form.checklist.filter((_, j) => i !== j) })} tone="danger" />
                 </div>
               );
             })}
-          </div>
+            {canWrite && <Button size="sm" onClick={addItem}>Add item</Button>}
+          </More>
           {same.length > 0 && (
-            <details open={form.depends_on.length > 0}>
-              <summary className="text-sm">
-                Dependencies · {form.depends_on.length}
-              </summary>
-              <div className="mt-1 max-h-44 overflow-auto">
+            <More name="task:waits" label="Waits for" hint={form.depends_on.length ? `${form.depends_on.length} other task${form.depends_on.length === 1 ? '' : 's'}` : 'Tasks that must finish first'}>
+              <div className="max-h-44 overflow-auto">
                 {same.map((t) => (
                   <label key={t.id} className="flex items-center gap-2 py-1 text-sm">
-                    <input
-                      type="checkbox"
-                      checked={form.depends_on.includes(t.id)}
-                      onChange={(e) =>
-                        set({
-                          depends_on: e.target.checked
-                            ? [...form.depends_on, t.id]
-                            : form.depends_on.filter((id) => id !== t.id),
-                        })
-                      }
-                    />
+                    <input type="checkbox" checked={form.depends_on.includes(t.id)}
+                      onChange={(e) => set({ depends_on: e.target.checked ? [...form.depends_on, t.id] : form.depends_on.filter((id) => id !== t.id) })} />
                     {t.name} {t.done_at && <Glyph name="check" className="inline" />}
                   </label>
                 ))}
               </div>
-            </details>
+            </More>
           )}
-        </fieldset>
-        {task.id && (
-          <>
-            <section className="space-y-2 border-t border-line pt-3 text-sm">
-              <Heading>Comments</Heading>
-              {comments.map((c, i) => (
-                <div key={i} className="rounded-md bg-paper p-2">
-                  <p className="text-xs text-muted">
-                    {c.author} · {new Date(c.at).toLocaleString('en-GB')}
-                  </p>
-                  <p className="whitespace-pre-wrap break-words">{c.text}</p>
-                </div>
-              ))}
-              {canWrite && (
-                <div className="flex gap-2">
-                  <Input
-                    className="min-w-0 flex-1"
-                    aria-label="Comment"
-                    placeholder="Write a comment…"
-                    value={comment}
-                    disabled={busy}
-                    onChange={(e) => setComment(e.target.value)}
-                  />
-                  <Button
-                    disabled={busy || !comment.trim()}
-                    onClick={() =>
-                      act(async () => {
-                        const row = await api.post(`/api/tasks/${task.id}/comments`, { text: comment });
-                        onComment?.(row);
-                        setComments(row.comments);
-                        setComment('');
-                      })
-                    }
-                  >
-                    Post
-                  </Button>
-                </div>
-              )}
-            </section>
-            <details open={Boolean(taskData.emails?.length)}>
-              <summary className="text-sm">Attachments</summary>
-              <AttachmentsPanel recordType="task" recordId={task.id} canWrite={canWrite} />
-              {isOwner && (
-                <TaskEmails task={task} data={taskData} canWrite={canWrite}
-                  onChange={async (emails) => {
-                    const saved = await api.patch(`/api/tasks/${task.id}`, { data: { ...taskData, emails } });
-                    setTaskData(saved.data || {});
-                    onComment?.(saved);
-                  }} />
-              )}
-              <TaskContacts taskId={task.id} canWrite={canWrite} />
-            </details>
-          </>
-        )}
-        <ErrorNotice error={error} />
-      </div>
-    </Modal>
+          <More name="task" hint="Start date, stage, parent task, tags" values={task.id ? [form.start_on, form.parent_id, form.tags] : []}>
+            <Fields>
+              <TextInput label="Start date" type="date" {...field('start_on')} />
+              <StageInput {...field('stage')} stages={stages} />
+              <Select label="Parent task" {...field('parent_id')} options={[{ value: '', label: 'None' }, ...same.map((t) => ({ value: t.id, label: t.name }))]} />
+              <TextInput label="Tags" placeholder="Separate with commas" {...field('tags')} />
+            </Fields>
+          </More>
+        </Rows>
+      </fieldset>
+      {task.id && (
+        <div data-saves-itself="" className="space-y-3">
+          <section className="space-y-2 border-t border-line pt-3 text-sm">
+            <Heading>Comments</Heading>
+            {comments.map((c, i) => (
+              <div key={i} className="rounded-md bg-paper p-2">
+                <p className="text-xs text-muted">{c.author} · {new Date(c.at).toLocaleString('en-GB')}</p>
+                <p className="whitespace-pre-wrap break-words">{c.text}</p>
+              </div>
+            ))}
+            {canWrite && (
+              <div className="flex gap-2">
+                <Input className="min-w-0 flex-1" aria-label="Comment" placeholder="Write a comment…" value={comment} disabled={busy}
+                  onChange={(e) => setComment(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && comment.trim()) postComment(); }} />
+                <Button disabled={busy || !comment.trim()} onClick={postComment}>Post</Button>
+              </div>
+            )}
+          </section>
+          <More name="task:attached" label="Attached" hint="Files, emails and contacts" startOpen={Boolean(taskData.emails?.length)}>
+            <AttachmentsPanel recordType="task" recordId={task.id} canWrite={canWrite} />
+            {isOwner && (
+              <TaskEmails task={task} data={taskData} canWrite={canWrite}
+                onChange={async (emails) => {
+                  const saved = await api.patch(`/api/tasks/${task.id}`, { data: { ...taskData, emails } });
+                  setTaskData(saved.data || {});
+                  onComment?.(saved);
+                }} />
+            )}
+            <TaskContacts taskId={task.id} canWrite={canWrite} />
+          </More>
+        </div>
+      )}
+    </FormModal>
   );
 }
 
@@ -453,7 +376,7 @@ function TaskEmails({ data, canWrite, onChange }) {
             <span className="text-xs text-muted">{selected.size} selected</span>
             <div className="flex items-center gap-2">
               <Button size="sm" onClick={closePicker}>Cancel</Button>
-              <Button size="sm" variant="primary" disabled={selected.size === 0 || saving} onClick={applySelected}>
+              <Button size="sm" disabled={selected.size === 0 || saving} onClick={applySelected}>
                 {saving ? 'Attaching…' : `Attach selected${selected.size > 0 ? ` (${selected.size})` : ''}`}
               </Button>
             </div>

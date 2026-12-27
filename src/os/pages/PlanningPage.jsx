@@ -1,19 +1,19 @@
 // Goals and pace (Finance > Goals, Today card), sell vs hold (property tab), area rule flags and
 // editor, calendar feed link, deal stages editor. Server: server/src/routes/planning.js.
 import { useState } from 'react';
-import { Button, Card, Notice, Select, Tag, cx, TextButton, DataTable, Input, Picker } from '../../components/ui.jsx';
+import { Button, Card, Select, Tag, cx, TextButton, DataTable, Input, Picker } from '../../components/ui.jsx';
 import { useStore } from '../../state/store.jsx';
 import { AREA_RULE_KINDS } from '../../lib/areaRules.js';
 import { dealStages, inactiveFrom, milestoneStage } from '../../lib/defaults.js';
 import { api, useLoad } from '../api.js';
 import { useSession } from '../session.jsx';
 import { ErrorNotice, Loading } from '../components.jsx';
-import { RecordSection } from '../records.jsx';
+import { RecordModal } from '../records.jsx';
 import { dayMonth } from '../format.js';
 
 export const METRICS = [
   { value: 'properties', label: 'Number of properties', money: false },
-  { value: 'equity', label: 'Equity (value − borrowing + cash)', money: true },
+  { value: 'equity', label: 'Net worth (value − borrowing + cash)', money: true },
   { value: 'portfolio_value', label: 'Portfolio value', money: true },
   { value: 'monthly_rent', label: 'Rent a month', money: true },
   { value: 'monthly_cashflow', label: 'Rent less mortgages, a month', money: true },
@@ -46,40 +46,40 @@ function GoalRow({ g }) {
 }
 
 
-/** Finance > Goals. */
+/** Finance > Goals: each goal once, with its progress. Click one to change it (F-593). */
 export function Goals() {
   const session = useSession();
   const g = useLoad(() => api.get('/api/goals/progress'), 'goals-full');
   const now = useLoad(() => api.get('/api/metrics'), 'metrics');
+  const [editing, setEditing] = useState(null);
+  const [error, setError] = useState(null);
+  const open = async (id) => {
+    setError(null);
+    try { setEditing(await api.get(`/api/goals/${id}`)); } catch (e) { setError(e); }
+  };
+  const done = () => { setEditing(null); g.reload(); };
   return (
-    <div className="space-y-3 sm:space-y-4">
-      <Card title="Progress" info="Above the line is on pace">
-        <ErrorNotice error={g.error} onRetry={g.reload} />
-        {g.loading ? <Loading /> : !g.data?.length ? <p className="text-sm text-muted">No goals yet. Add one below, for example 10 properties by 2030 or £2,000 a month after mortgages.</p>
-          : <div className="divide-y divide-line">{g.data.map((x) => <GoalRow key={x.id} g={x} />)}</div>}
-      </Card>
+    <Card title="Goals" info="Click a goal to change it" actions={<Button onClick={() => setEditing({})}>Add goal</Button>}>
+      <ErrorNotice error={error || g.error} onRetry={g.error ? g.reload : undefined} />
+      {g.loading && !g.data ? <Loading /> : !g.data?.length ? <p className="text-sm text-muted">No goals yet. For example, 10 properties by 2030 or £2,000 a month after mortgages.</p>
+        : <div className="divide-y divide-line">{g.data.map((x) => <button type="button" key={x.id} onClick={() => open(x.id)} className="block w-full text-left hover:bg-paper/60"><GoalRow g={x} /></button>)}</div>}
       {now.data && (
-        <p className="text-sm text-muted">Today: {METRICS.map((m) => `${m.label.split(/,? \(/)[0]} ${fmt(m.value, now.data[m.value])}`).join(' · ')}</p>
+        <p className="mt-2 border-t border-line pt-2 text-xs text-muted">Today: {METRICS.map((m) => `${m.label.split(/,? \(/)[0]} ${fmt(m.value, now.data[m.value])}`).join(' · ')}</p>
       )}
-      <RecordSection title="Goals" path="goals" addLabel="Add a goal" onChange={g.reload}
+      {editing && <RecordModal title={editing.id ? 'Edit goal' : 'Add goal'} path="goals" record={editing.id ? editing : null}
         fields={[
-          { key: 'label', label: 'Goal' },
-          { key: 'metric', label: 'Measure', type: 'select', options: METRICS.map((m) => ({ value: m.value, label: m.label })) },
-          { key: 'target', label: 'Target', type: 'number' },
-          { key: 'start_value', label: 'Starting value', type: 'number', hint: 'Blank: today\'s value' },
-          { key: 'start_on', label: 'Start date', type: 'date' },
-          { key: 'target_on', label: 'Target date', type: 'date' },
-          { key: 'entity_id', label: 'Entity', type: 'select', options: [{ value: '', label: 'Household (all)' }, ...session.entities.map((e) => ({ value: e.id, label: e.name }))] },
+          { key: 'label', label: 'Goal', required: true, need: 'a name for the goal', full: true },
+          { key: 'metric', label: 'Measure', type: 'select', full: true, options: METRICS.map((m) => ({ value: m.value, label: m.label })) },
+          { key: 'target', label: 'Target', type: 'number', required: true, need: 'a target' },
+          { key: 'start_value', more: true, label: 'Starting value', type: 'number', hint: 'Blank: today\'s value' },
+          { key: 'start_on', more: true, label: 'Start date', type: 'date' },
+          { key: 'target_on', label: 'By', type: 'date', required: true, need: 'a date' },
+          { key: 'entity_id', more: true, label: 'Entity', type: 'select', options: [{ value: '', label: 'Household (all)' }, ...session.entities.map((e) => ({ value: e.id, label: e.name }))] },
           { key: 'notes', label: 'Notes', type: 'textarea' },
         ]}
         defaults={{ metric: 'properties', start_on: new Date().toISOString().slice(0, 10) }}
-        columns={[
-          { key: 'label', label: 'Goal' },
-          { key: 'metric', label: 'Measure', render: (r) => METRICS.find((m) => m.value === r.metric)?.label },
-          { key: 'target', label: 'Target', align: 'right', render: (r) => fmt(r.metric, Number(r.target)) },
-          { key: 'target_on', label: 'By', render: (r) => dayMonth(r.target_on) },
-        ]} />
-    </div>
+        onClose={() => setEditing(null)} onSaved={done} onDelete={done} />}
+    </Card>
   );
 }
 
@@ -164,7 +164,7 @@ export function AreaRulesEditor({ rules, canEdit, onSave }) {
       actions={canEdit && dirty && <Button variant="primary" onClick={() => onSave(rows.filter((r) => r.match))}>Save areas</Button>}>
       <div className="overflow-x-auto">
         <DataTable flush>
-          <thead><tr><th>Postcode area</th><th>Rule</th><th>Name</th><th>Ends</th><th>Link</th><th /></tr></thead>
+          <thead><tr><th>Postcode area</th><th>Rule</th><th>Name</th><th>Ends</th><th>Link</th><th><span className="sr-only">Actions</span></th></tr></thead>
           <tbody>
             {rows.map((r, i) => (
               <tr key={i}>

@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { Button, Card, DataTable, Notice, NumberInput, Select, Tag, Toggle } from '../../components/ui.jsx';
+import { Button, Card, DataTable, Notice, RefreshButton, NumberInput, Select, Tag, Toggle } from '../../components/ui.jsx';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 import { api, useLoad } from '../api.js';
-import { ErrorNotice, Loading, TableHeader } from '../components.jsx';
+import { ErrorNotice, Loading } from '../components.jsx';
 import { dayMonth } from '../format.js';
 import { useUnsavedGuard } from '../../lib/useUnsavedGuard.js';
 
@@ -76,7 +76,7 @@ export default function AutopilotSettings() {
   });
 
   const disconnectGoogle = async () => {
-    if (!await confirmDialog({ title: 'Disconnect Google Gmail & Calendar?', body: 'Direct syncing will stop until you reconnect.', confirmLabel: 'Disconnect', danger: true })) return;
+    if (!await confirmDialog({ title: 'Disconnect Google Gmail & Calendar?', message: 'Direct syncing will stop until you reconnect.', confirmLabel: 'Disconnect', danger: true })) return;
     await act('google-disconnect', async () => {
       await api.del('/api/google/disconnect');
       google.reload();
@@ -85,7 +85,7 @@ export default function AutopilotSettings() {
   };
 
   const revokePortal = async (id) => {
-    if (!await confirmDialog({ title: 'Revoke upload link?', body: 'Anyone using this link will immediately lose access.', confirmLabel: 'Revoke', danger: true })) return;
+    if (!await confirmDialog({ title: 'Turn off this upload link?', message: 'It stops working straight away for anyone who has it.', confirmLabel: 'Turn off', danger: true })) return;
     await act(`revoke:${id}`, async () => {
       await api.del(`/api/portals/${id}`);
       portals.reload();
@@ -213,15 +213,14 @@ export default function AutopilotSettings() {
         </div>
       </Card>
 
-      <Card padded={false}>
-        <TableHeader title="Background jobs" info="One place to check when each automated loop last ran or trigger it right now." />
+      <Card padded={false} title="Background jobs" subtitle="When each one last ran" info="Run one now if you don't want to wait for its next turn.">
         <DataTable>
           <thead>
             <tr>
               <th>Job</th>
               <th>Last run</th>
               <th>Result</th>
-              <th />
+              <th><span className="sr-only">Actions</span></th>
             </tr>
           </thead>
           <tbody>
@@ -275,12 +274,10 @@ export default function AutopilotSettings() {
               <div className="flex flex-wrap gap-2">
                 {g.connected ? (
                   <>
-                    <Button size="sm" disabled={Boolean(busy)} onClick={() => act('google-sync', async () => {
+                    <RefreshButton disabled={Boolean(busy)} onClick={() => act('google-sync', async () => {
                       const res = await api.post('/api/google/sync', {});
                       setMessage(`Synced Gmail (${res.mail?.imported || 0} new) and Calendar (${res.cal?.calendars || 0} calendars).`);
-                    })}>
-                      {busy === 'google-sync' ? 'Syncing…' : 'Sync now'}
-                    </Button>
+                    })} busy={busy === 'google-sync'} />
                     <Button size="sm" variant="danger" disabled={Boolean(busy)} onClick={disconnectGoogle}>Disconnect</Button>
                   </>
                 ) : (
@@ -312,8 +309,7 @@ export default function AutopilotSettings() {
         ) : <ErrorNotice error={google.error} onRetry={google.reload} />}
       </Card>
 
-      <Card padded={false}>
-        <TableHeader title="Active upload links" info="External magic-link portals shared with contractors, tenants, or letting agents." />
+      <Card padded={false} title="Active upload links" subtitle="Shared with contractors, tenants and agents" info="Each link expires by itself. Turn one off here.">
         {portals.loading ? <div className="p-4"><Loading /></div> : (
           <DataTable>
             <thead>
@@ -322,7 +318,7 @@ export default function AutopilotSettings() {
                 <th>Property / Job</th>
                 <th>Uses</th>
                 <th>Expires</th>
-                <th />
+                <th><span className="sr-only">Actions</span></th>
               </tr>
             </thead>
             <tbody>

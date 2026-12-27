@@ -39,7 +39,7 @@ function Ask() {
   const ai = cfg.data?.aiAvailable;
   return (
     <>
-      <PageHeader title="Ask docs" info="Searches your uploaded documents" switcher={false} />
+      <PageHeader title="Search documents" info="Searches your uploaded documents" switcher={false} />
       <Card>
         <form className="flex flex-nowrap items-center gap-1.5" onSubmit={(e) => { e.preventDefault(); run(true); }}>
           <Input aria-label="Question" className="min-w-0 flex-1" placeholder="When does the gas certificate at 12 Sample Street run out?" value={q} onChange={(e) => setQ(e.target.value)} />
@@ -139,7 +139,7 @@ export function ChaserSettings() {
   };
   return (
     <Card title="Message wording" info="Chasers and repair messages. Drafts only, sent after you approve"
-      actions={<><Button size="sm" onClick={() => run(true)}>Preview</Button><Button size="sm" variant="primary" onClick={() => run(false)}>Draft now</Button></>}>
+      actions={<><Button size="sm" onClick={() => run(true)}>Preview</Button><Button size="sm" onClick={() => run(false)}>Draft now</Button></>}>
       <ErrorNotice error={error} />
       {msg && <Notice>{msg}</Notice>}
       <div className="mt-3 space-y-3">

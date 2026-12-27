@@ -1,5 +1,5 @@
 import {describe,expect,it} from 'vitest';
-import {calendarDay,calendarRows,dayTimeline,daysShown,entryDays,weekOf} from './calendar.js';
+import {calendarDay,calendarRows,dayTimeline,daysAway,daysShown,entryDays,weekOf} from './calendar.js';
 
 describe('global calendar',()=>{
   it('uses UK calendar dates including summer time and weeks across the new year',()=>{
@@ -41,4 +41,8 @@ describe('global calendar',()=>{
 it('names the project and its property above a task (F-423)', () => {
   const [row] = calendarRows([], [{ id: 't', name: 'Order kitchen', due_on: '2026-12-23', project_id: 'p' }], [{ id: 'p', name: 'Refurb', property_id: 'h' }], [{ id: 'h', name: '12 Sample Street' }]);
   expect(row.project).toBe('Refurb | 12 Sample Street');
+});
+
+it('says how far off a day is (F-587)', () => {
+  expect(['2026-12-27', '2026-12-28', '2027-01-02'].map((d) => daysAway('2026-12-27', d))).toEqual(['Today', 'Tomorrow', '6 days']);
 });

@@ -18,16 +18,18 @@ export default function ObjectActions({children,label='Actions',size,disabled,ic
       if(panel.current?.contains(e.target) && e.type!=='keydown') return;
       if(e.type==='pointerdown' && trigger.current?.contains(e.target)) return;
       setPosition(null);
+      // Only the menu closes, not the window it is in.
+      if(e.key==='Escape') e.preventDefault();
       if(e.key==='Escape') trigger.current?.querySelector('button')?.focus();
     }
     document.addEventListener('pointerdown',close);
-    document.addEventListener('keydown',close);
+    document.addEventListener('keydown',close,true);
     window.addEventListener('resize',close);
     window.addEventListener('scroll',close,true);
     panel.current?.querySelector('button:not(:disabled),a')?.focus({preventScroll:true});
     return ()=>{
       document.removeEventListener('pointerdown',close);
-      document.removeEventListener('keydown',close);
+      document.removeEventListener('keydown',close,true);
       window.removeEventListener('resize',close);
       window.removeEventListener('scroll',close,true);
     };

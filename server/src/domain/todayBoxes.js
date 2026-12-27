@@ -1,6 +1,8 @@
 // The figures in the boxes added to Today (F-456). The list of boxes is src/lib/todayBoxes.js.
 import { calendarDay } from '../../../src/lib/calendar.js';
 import { PROFIT_THIS_MONTH, boxById } from '../../../src/lib/todayBoxes.js';
+import { boxArea } from '../../../src/lib/areas.js';
+import { can } from './areaRules.js';
 import { attentionScope } from './attention.js';
 import { booksReport } from './books.js';
 import { certificateCounts, certificateWaits, letOnlyKeys } from './certificates.js';
@@ -68,9 +70,9 @@ export async function todayBoxes(db, { ids: wanted = [], access, entityId = null
       const part = propertyId ? books.properties.find((p) => p.property_id === propertyId) : books.lineCount > 0 && books.totals;
       return part ? part.net : null;
     },
-    'recipes:active': () => count("FROM recipe_runs r LEFT JOIN properties p ON p.id = r.property_id WHERE NOT r.dry_run AND r.status IN ('running', 'waiting', 'awaiting_approval', 'paused')",
+    'recipes:active': () => count("FROM recipe_runs r LEFT JOIN properties p ON p.id = r.property_id WHERE NOT r.dry_run AND r.parent_run_id IS NULL AND r.status IN ('running', 'waiting', 'awaiting_approval', 'paused')",
       { entity: 'p.entity_id', property: 'r.property_id' }),
   };
-  const asked = [...new Set(wanted)].filter((id) => figures[id] && (access.isOwner || !boxById(id)?.ownerOnly));
+  const asked = [...new Set(wanted)].filter((id) => figures[id] && (access.isOwner || !boxById(id)?.ownerOnly) && can(access, boxArea(id)));
   return Object.fromEntries(await Promise.all(asked.map(async (id) => [id, await figures[id]()])));
 }

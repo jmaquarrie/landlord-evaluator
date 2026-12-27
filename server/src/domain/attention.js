@@ -14,6 +14,8 @@ import { outbox } from './outbox.js';
 import { reconciliation } from './freeagent.js';
 import { followUps } from './prospecting.js';
 import { latestSettings } from './settings.js';
+import { getsAlert } from '../../../src/lib/areas.js';
+import { can } from './areaRules.js';
 
 const DEFAULTS = {
   complianceDays: 60, complianceAlertDays: 30, taskDays: 14, loanDays: 180, loanAlertDays: 90,
@@ -268,7 +270,8 @@ export async function dueItems(db, { access, entityId = null, propertyId = null,
       detail: `£${Number(p.amount).toFixed(2)} on the statement, not in the bank`, href: '#/finance/bank', tone: 'danger', alert: true, amount: Math.abs(Number(p.amount)) || 0,
     });
   }
-  return items.sort((a, b) => (a.due_on || '').localeCompare(b.due_on || '') || a.title.localeCompare(b.title));
+  const theirs = access?.manager ? items.filter((i) => getsAlert((area) => can(access, area), i.type, i.record_type)) : items;
+  return theirs.sort((a, b) => (a.due_on || '').localeCompare(b.due_on || '') || a.title.localeCompare(b.title));
 }
 
 /** SQL limiting `alias`.property_id to a scope. With a scope, unlinked rows are left out. */
@@ -298,7 +301,9 @@ export async function attentionRuns(db, { ids = null, propertyId = null, limit =
     `SELECT rr.id, rr.status, rr.ai_review, rr.property_id, rr.started_at, rr.updated_at, r.name AS recipe_name,
             p.name AS property_name, p.entity_id AS property_entity_id
        FROM recipe_runs rr LEFT JOIN recipes r ON r.id = rr.recipe_id LEFT JOIN properties p ON p.id = rr.property_id
-      WHERE rr.status NOT IN ('cancelled', 'expired')
-        AND (rr.status = 'awaiting_approval' OR rr.ai_review->>'important' = 'true')${scope}
+      WHERE rr.status NOT IN ('cancelled', 'expired') AND rr.parent_run_id IS NULL
+        AND (rr.status = 'awaiting_approval' OR rr.ai_review->>'important' = 'true'
+          OR EXISTS (SELECT 1 FROM recipe_runs b WHERE b.parent_run_id = rr.id AND b.status NOT IN ('cancelled', 'expired')
+            AND (b.status = 'awaiting_approval' OR b.ai_review->>'important' = 'true')))${scope}
       ORDER BY rr.updated_at DESC LIMIT ${limit}`, params)).rows;
 }

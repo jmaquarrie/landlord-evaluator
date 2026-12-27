@@ -57,7 +57,7 @@ function EmailFile({ emailId, file, onInvoice, invoiceBusy, onStatement, stateme
         {file.record_type === 'property' && <Tag tone="success">Filed</Tag>}
         {details && <Tag tone="accent">{details.type}</Tag>}
         <span className="ml-auto flex shrink-0 items-center gap-1.5">
-          <Button size="sm" variant="ghost" aria-expanded={view === 'text'} disabled={busy === 'text'} onClick={showText}>{busy === 'text' ? 'Opening…' : view === 'text' ? 'Hide text' : 'View text'}</Button>
+          <Button size="sm" aria-expanded={view === 'text'} disabled={busy === 'text'} onClick={showText}>{busy === 'text' ? 'Opening…' : view === 'text' ? 'Hide text' : 'View text'}</Button>
           <Button size="sm" aria-expanded={view === 'details'} disabled={!!busy} onClick={showDetails}>
             {busy === 'details' ? 'Reading…' : view === 'details' ? 'Hide details' : details ? 'Details' : 'Read with AI'}
           </Button>
@@ -67,7 +67,7 @@ function EmailFile({ emailId, file, onInvoice, invoiceBusy, onStatement, stateme
       {view === 'text' && text && (
         <div className="border-t border-line p-2.5">
           {text.problem ? <Notice tone="warning">{text.problem}</Notice>
-            : <pre className="max-h-80 overflow-auto whitespace-pre-wrap break-words font-sans text-xs leading-relaxed text-ink">{text.text}</pre>}
+            : <pre tabIndex={0} className="max-h-80 overflow-auto whitespace-pre-wrap break-words font-sans text-xs leading-relaxed text-ink">{text.text}</pre>}
         </div>
       )}
       {view === 'details' && details && (
@@ -94,9 +94,9 @@ function EmailFile({ emailId, file, onInvoice, invoiceBusy, onStatement, stateme
           {details.partial && <p className="text-xs text-amber-800">This is a long file. Only the first part was read.</p>}
           <div className="flex flex-wrap items-center gap-1.5">
             {details.invoice || isStatement || <Button size="sm" disabled={!!busy} onClick={() => run('scan', async () => { const made = await api.post('/api/captures/email', { emailId, fileId: file.id }); navigate(`/scan/${made.id}`); })}>{busy === 'scan' ? 'Opening…' : 'Update records'}</Button>}
-            {(details.invoice || isStatement) && <Button size="sm" variant={isStatement ? 'secondary' : 'primary'} disabled={invoiceBusy} onClick={() => onInvoice(file.id)}>{invoiceBusy ? 'Reading invoice…' : 'Save as invoice'}</Button>}
-            {(details.invoice || isStatement) && <Button size="sm" variant={isStatement ? 'primary' : 'secondary'} disabled={statementBusy} onClick={() => onStatement(file.id)}>{statementBusy ? 'Reading statement…' : 'Save as statement'}</Button>}
-            <Button size="sm" variant="ghost" disabled={!!busy} onClick={() => read(true)}>Read again</Button>
+            {(details.invoice || isStatement) && onInvoice && <Button size="sm" variant={isStatement ? 'secondary' : 'primary'} disabled={invoiceBusy} onClick={() => onInvoice(file.id)}>{invoiceBusy ? 'Reading invoice…' : 'Save as invoice'}</Button>}
+            {(details.invoice || isStatement) && onInvoice && <Button size="sm" variant={isStatement ? 'primary' : 'secondary'} disabled={statementBusy} onClick={() => onStatement(file.id)}>{statementBusy ? 'Reading statement…' : 'Save as statement'}</Button>}
+            <Button size="sm" disabled={!!busy} onClick={() => read(true)}>Read again</Button>
             <span className="text-2xs text-muted">Read by {details.model}. Check it against the file.</span>
           </div>
           <Insights attachment={file.id} />

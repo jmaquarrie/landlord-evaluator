@@ -1,3 +1,4 @@
+import { useSession } from '../session.jsx';
 import CallRecording from './CallRecording.jsx';
 import { DecisionClock, DecisionDetails, DecisionRun, DecisionSnooze, decisionDate } from './DecisionDetails.jsx';
 import DecisionModal, { decisionOutcome } from './DecisionModal.jsx';
@@ -7,11 +8,13 @@ import { CALL_READ_NOTE, useCallDetails } from '../useCallDetails.js';
 import { ActivityButton, ActivityList } from '../components/Activity.jsx';
 import TranscriptBubbles from '../components/TranscriptBubbles.jsx';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Card, Glyph, Modal, Notice, Segmented, Select, Tag, TextInput, cx, TextButton, Heading, Caret, DataTable, Input, TextBox } from '../../components/ui.jsx';
-import { decisionHref } from '../../lib/decisions.js';
+import { Button, Card, Glyph, Modal, Notice, Segmented, Select, Tag, TextArea, TextInput, Toggle, cx, TextButton, Heading, Caret, DataTable, TextBox } from '../../components/ui.jsx';
+import { decisionHref, decisionVerb } from '../../lib/decisions.js';
 import { navigate } from '../../router.js';
 import { api, useLoad } from '../api.js';
 import { ErrorNotice, Loading, ActionsMenu } from '../components.jsx';
+import ObjectActions from './ObjectActions.jsx';
+import FormModal, { Fields } from './FormModal.jsx';
 
 const TZ = 'Europe/London';
 
@@ -92,6 +95,7 @@ export function DirectionIcon({ direction }) {
   return (
     <span
       title={inbound ? 'Inbound call' : 'Outbound call'}
+      role="img"
       aria-label={inbound ? 'Inbound call' : 'Outbound call'}
       className={cx(
         'inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full',
@@ -108,6 +112,7 @@ export function DirectionIcon({ direction }) {
  * Renders null when there are no pending approvals.
  */
 export function PendingApprovalsStrip({ onChanged, cards, recordPath }) {
+  const { isAdmin } = useSession();
   const list = useLoad(() => api.get('/api/approvals', {
     status:'pending', limit:500, record_id:recordPath?.split('/').at(-1), view:recordPath ? undefined : 'today',
   }), 'pending-approvals-strip'+(recordPath || ''));
@@ -214,14 +219,11 @@ export function PendingApprovalsStrip({ onChanged, cards, recordPath }) {
           <Tag tone="warning" className="tabular-nums">{items.length}</Tag>
           {!!sleeping.length && <span className="text-xs text-muted">{sleeping.length} snoozed</span>}
         </div>
-        <div className="flex flex-wrap items-center gap-3 text-xs">
-          <a href="#/settings/recipes" className="text-amber-900/75 hover:text-ink hover:underline">
-            Mirrored to Telegram when configured
-          </a>
+        {isAdmin && <div className="flex flex-wrap items-center gap-3 text-xs">
           <a href="#/settings/ai" className="font-medium text-brand hover:underline">
             Approval history
           </a>
-        </div>
+        </div>}
       </div>
 
       {actionWindow}
@@ -274,7 +276,7 @@ export function PendingApprovalsStrip({ onChanged, cards, recordPath }) {
                 <div className="flex shrink-0 flex-wrap items-center gap-1.5">
                   {!recordPath && <DecisionClock item={a} disabled={!!busyId} onClick={() => { setError(null); setSnooze(a); }} />}
                   <Button size="sm" disabled={!!busyId} onClick={() => reject(a)}>{isBusy ? 'Saving…' : 'Reject'}</Button>
-                  <Button size="sm" variant="primary" disabled={!!busyId} onClick={() => { setError(null); setSaid(null); setActing(a.id); }}>Action</Button>
+                  <Button size="sm" variant="primary" disabled={!!busyId} onClick={() => { setError(null); setSaid(null); setActing(a.id); }}>{decisionVerb(a)}</Button>
                 </div>
               </div>
 
@@ -422,8 +424,7 @@ export function CreateTaskModal({ call = null, email = null, about = null, onClo
   const onlyProject = item?.property_id && candidates.length === 1 ? candidates[0].id : '';
   useEffect(() => { setProjectId(onlyProject); }, [onlyProject]);
 
-  const submit = async (e) => {
-    e.preventDefault();
+  const submit = async () => {
     if (!projectId || !name.trim() || !item) return;
     setBusy(true);
     setError(null);
@@ -444,49 +445,25 @@ export function CreateTaskModal({ call = null, email = null, about = null, onClo
     }
   };
 
+  const noProjects = !projects.loading && !item?.property_id && !candidates.length;
   return (
-    <Modal
-      open
-      title={isEmail ? 'Create task from email' : 'Create task from call'}
-      onClose={onClose}
-      footer={
-        <>
-          <Button onClick={onClose} disabled={busy}>Cancel</Button>
-          <Button variant="primary" disabled={busy || !projectId || !name.trim()} onClick={submit}>
-            {busy ? 'Creating…' : 'Create task'}
-          </Button>
-        </>
-      }
-    >
-      <form onSubmit={submit} className="space-y-3">
-        <ErrorNotice error={error || projects.error} />
-        {projects.loading ? (
-          <Loading />
-        ) : !item?.property_id && !candidates.length ? (
-          <Notice tone="warning">No projects found. Create a project in Tasks first.</Notice>
-        ) : (
-          <Select
-            label="Project"
-            value={projectId}
-            onChange={setProjectId}
+    <FormModal title={isEmail ? 'Create task from email' : 'Create task from call'} onClose={onClose} save={submit} busy={busy} error={error || projects.error}
+      needs={[!name.trim() && 'a name', !projectId && 'a project']}>
+      {read && <p role="status" className="text-xs text-muted">{CALL_READ_NOTE[read]}</p>}
+      <TextInput label="Task name" maxLength={200} value={name} onChange={setName} autoFocus />
+      {noProjects ? <Notice tone="warning">There are no projects yet. Make one under Projects & tasks first.</Notice> : (
+        <Fields>
+          <Select label="Project" value={projectId} onChange={setProjectId}
             options={[
-              { value: '', label: 'Choose a project' },
+              { value: '', label: projects.loading ? 'Loading…' : 'Choose…' },
               ...candidates.map((p) => ({ value: p.id, label: p.name })),
-              ...(item?.property_id ? [{ value: 'new-maintenance', label: '+ New maintenance project' }] : []),
-            ]}
-          />
-        )}
-        {read && <p role="status" className="text-xs text-muted">{CALL_READ_NOTE[read]}</p>}
-        <TextInput label="Task name" maxLength={200} value={name} onChange={setName} autoFocus />
-        <TextInput label="Due date (optional)" type="date" value={dueOn} onChange={setDueOn} />
-        {isEmail && (
-          <label className="flex items-center gap-2 text-xs text-ink">
-            <input type="checkbox" className="h-4 w-4 accent-brand" checked={markDone} onChange={(e) => setMarkDone(e.target.checked)} />
-            Also mark email as done
-          </label>
-        )}
-      </form>
-    </Modal>
+              ...(item?.property_id ? [{ value: 'new-maintenance', label: 'New maintenance project' }] : []),
+            ]} />
+          <TextInput label="Due date" type="date" value={dueOn} onChange={setDueOn} />
+        </Fields>
+      )}
+      {isEmail && <Toggle label="Mark the email as done too" checked={markDone} onChange={setMarkDone} />}
+    </FormModal>
   );
 }
 
@@ -763,59 +740,21 @@ export function AiNextStepModal({ kind, item, onClose, onCompleted }) {
     ...(canCallback ? [{ value: 'callback', label: 'Call back' }] : []),
   ];
 
-  return (
-    <Modal
-      open
-      wide
-      title={`AI next step · ${isEmail ? 'Email' : 'Call'}`}
-      onClose={onClose}
-      footer={
-        <div className="flex w-full flex-wrap items-center justify-between gap-2">
-          <Button size="sm" onClick={onClose} disabled={!!busy}>Close</Button>
-          {!loading && data && (
-            <div className="flex flex-wrap items-center gap-1.5">
-              {mode === 'one_shot_recipe' && (
-                <>
-                  <Button size="sm" disabled={!!busy} onClick={() => createOneShot({ startAndApprove: false })}>
-                    {busy === 'builder' ? 'Opening…' : 'Open in recipe builder'}
-                  </Button>
-                  <Button size="sm" variant="primary" disabled={!!busy} onClick={() => createOneShot({ startAndApprove: true })}>
-                    {busy === 'run' ? 'Queueing…' : 'Create & request approval'}
-                  </Button>
-                </>
-              )}
-              {mode === 'email_reply' && (
-                <>
-                  {isEmail && (
-                    <Button size="sm" disabled={!!busy} onClick={() => handleSaveEmailDraft({ send: false })}>
-                      {busy === 'draft' ? 'Saving…' : 'Save draft'}
-                    </Button>
-                  )}
-                  <Button size="sm" variant="primary" disabled={!!busy} onClick={() => handleSaveEmailDraft({ send: true })}>
-                    {busy === 'send' || busy === 'run'
-                      ? 'Queueing…'
-                      : isEmail ? 'Approve & send' : 'Queue via approval'}
-                  </Button>
-                </>
-              )}
-              {mode === 'create_task' && (
-                <Button size="sm" variant="primary" disabled={!!busy || !taskProjectId || !taskName.trim()} onClick={handleCreateTask}>
-                  {busy === 'task' ? 'Creating…' : 'Create task'}
-                </Button>
-              )}
-              {mode === 'callback' && (
-                <Button size="sm" variant="primary" disabled={!!busy || !cbGoal.trim()} onClick={handleCallback}>
-                  {busy === 'callback' || busy === 'run' ? 'Queueing…' : 'Create callback for approval'}
-                </Button>
-              )}
-            </div>
-          )}
-        </div>
-      }
-    >
-      <div className="space-y-3">
-        <ErrorNotice error={error} />
+  const go = {
+    one_shot_recipe: { label: 'Ask for approval', doing: 'Adding…', run: () => createOneShot({ startAndApprove: true }) },
+    email_reply: { label: isEmail ? 'Send' : 'Ask for approval', doing: isEmail ? 'Sending…' : 'Adding…', run: () => handleSaveEmailDraft({ send: true }) },
+    create_task: { label: 'Create task', doing: 'Creating…', run: handleCreateTask, needs: [!taskName.trim() && 'a name', !taskProjectId && 'a project'] },
+    callback: { label: 'Ask for approval', doing: 'Adding…', run: handleCallback, needs: !cbGoal.trim() && 'a goal' },
+  }[mode];
+  const ready = !loading && data;
 
+  return (
+    <FormModal wide enter={false} title="AI next step" onClose={onClose} cancelLabel="Close" error={error}
+      save={go.run} saveLabel={go.label} busyLabel={busy === 'builder' ? 'Opening…' : busy === 'draft' ? 'Saving…' : go.doing} busy={!!busy} canWrite={!!ready} needs={go.needs}
+      more={ready && <>
+        {mode === 'one_shot_recipe' && <Button disabled={!!busy} onClick={() => createOneShot({ startAndApprove: false })}>Open in recipe builder</Button>}
+        {mode === 'email_reply' && isEmail && <Button disabled={!!busy} onClick={() => handleSaveEmailDraft({ send: false })}>Save draft</Button>}
+      </>}>
         {/* Source context strip */}
         <div className="rounded-lg border border-line bg-paper/60 px-3 py-2 text-xs">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -831,13 +770,13 @@ export function AiNextStepModal({ kind, item, onClose, onCompleted }) {
         <div className="flex flex-wrap items-end gap-2">
           <TextInput
             className="min-w-0 w-full sm:min-w-[240px] sm:flex-1"
-            label="Tell AI what you want to happen next (optional)"
-            placeholder="e.g. Ask for two availability slots and chase in 2 days"
+            label="What do you want to happen next?"
+            placeholder="Ask for two dates and chase in 2 days"
             value={instruction}
             onChange={setInstruction}
           />
           <Button size="sm" disabled={loading || !!busy} onClick={() => fetchPlan(instruction)}>
-            {loading ? 'Thinking…' : 'Regenerate'}
+            {loading ? 'Thinking…' : 'Suggest again'}
           </Button>
         </div>
 
@@ -857,7 +796,7 @@ export function AiNextStepModal({ kind, item, onClose, onCompleted }) {
                 </div>
                 {!data.aiPowered && (
                   <p className="mt-1 text-2xs text-muted">
-                    Configure a Workshop agent in{' '}
+                    Choose an agent in{' '}
                     <a href="#/settings/ai" onClick={onClose} className="font-medium text-brand hover:underline">
                       Settings › AI and Hermes
                     </a>{' '}
@@ -867,7 +806,7 @@ export function AiNextStepModal({ kind, item, onClose, onCompleted }) {
               </div>
             </div>
 
-            <Segmented label="Next step mode" value={mode} onChange={setMode} options={modeOptions} />
+            <Segmented label="What to do" value={mode} onChange={setMode} options={modeOptions} />
 
             {mode === 'one_shot_recipe' && (
               <div className="space-y-2.5">
@@ -984,7 +923,7 @@ export function AiNextStepModal({ kind, item, onClose, onCompleted }) {
                   />
                 )}
                 <TextInput label="Task name" maxLength={200} value={taskName} onChange={setTaskName} />
-                <TextInput label="Due date (optional)" type="date" value={taskDueOn} onChange={setTaskDueOn} />
+                <TextInput label="Due date" type="date" value={taskDueOn} onChange={setTaskDueOn} />
                 {isEmail && (
                   <label className="flex items-center gap-2 text-xs text-ink">
                     <input type="checkbox" className="h-4 w-4 accent-brand" checked={markEmailDone} onChange={(e) => setMarkEmailDone(e.target.checked)} />
@@ -1012,8 +951,7 @@ export function AiNextStepModal({ kind, item, onClose, onCompleted }) {
             )}
           </>
         ) : null}
-      </div>
-    </Modal>
+    </FormModal>
   );
 }
 
@@ -1097,7 +1035,7 @@ export function RunRecipePickerModal({ call = null, email = null, onClose, onSta
   return (
     <Modal
       open
-      title={isEmail ? 'Run recipe from email' : 'Run recipe from call'}
+      title="Run a recipe"
       onClose={onClose}
       footer={<Button onClick={onClose}>Close</Button>}
     >
@@ -1113,9 +1051,9 @@ export function RunRecipePickerModal({ call = null, email = null, onClose, onSta
             </Button>
           </div>
         ) : (
-          <ul className="divide-y divide-line rounded-md border border-line">
+          <ul className="divide-y divide-line">
             {list.map((r) => (
-              <li key={r.id} className="flex items-center justify-between gap-3 px-3 py-2.5">
+              <li key={r.id} className="flex items-center justify-between gap-3 py-2.5">
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
                     <span className="text-sm font-medium text-ink">{r.name}</span>
@@ -1123,8 +1061,8 @@ export function RunRecipePickerModal({ call = null, email = null, onClose, onSta
                   </div>
                   {r.description && <p className="mt-0.5 truncate text-xs text-muted">{r.description}</p>}
                 </div>
-                <Button size="sm" variant="primary" onClick={() => pickRecipe(r)}>
-                  Run…
+                <Button size="sm" aria-label={`Run ${r.name}`} onClick={() => pickRecipe(r)}>
+                  Run
                 </Button>
               </li>
             ))}
@@ -1136,6 +1074,7 @@ export function RunRecipePickerModal({ call = null, email = null, onClose, onSta
 }
 
 export function TranscriptModal({ callId, initialCall = null, onClose, onChanged, onOpenRunModal }) {
+  const { can, isAdmin } = useSession();
   const detail = useLoad(() => api.get(`/api/calls/${callId}`), `call-detail-${callId}`);
   const [busyAction, setBusyAction] = useState(null);
   const [error, setError] = useState(null);
@@ -1208,37 +1147,22 @@ export function TranscriptModal({ callId, initialCall = null, onClose, onChanged
         onClose={onClose}
         footer={
           call ? (
-            <div className="flex w-full flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <Button size="sm" disabled={!!busyAction} onClick={() => setTaskModalOpen(true)}>
-                  Add task
-                </Button><EventLink callId={call.id} />
-                <Button
-                  size="sm"
-                  disabled={!!busyAction}
-                  onClick={() => {
-                    if (typeof onOpenRunModal === 'function') onOpenRunModal({ call });
-                    else setRunModalOpen(true);
-                  }}
-                >
-                  Run recipe
-                </Button>
-                <Button size="sm" disabled={!!busyAction} onClick={handleCallback}>
-                  {busyAction === 'callback' ? 'Calling…' : 'AI callback'}
-                </Button>
-                {callerNumber && (
-                  <Button size="sm" href={`tel:${String(callerNumber).replace(/[^\d+]/g, '')}`}>Call from device</Button>
-                )}
-                {call.inbox_state !== 'archived' && (
-                  <Button size="sm" disabled={!!busyAction} onClick={handleArchive}>
-                    {busyAction === 'archive' ? 'Archiving…' : 'Archive'}
-                  </Button>
-                )}
+            <>
+              <div className="mr-auto">
+                <ObjectActions>
+                  {can('work') && <Button disabled={!!busyAction} onClick={() => setTaskModalOpen(true)}>Add task</Button>}
+                  <EventLink callId={call.id} />
+                  {can('recipes') && <Button disabled={!!busyAction} onClick={() => (typeof onOpenRunModal === 'function' ? onOpenRunModal({ call }) : setRunModalOpen(true))}>Run recipe</Button>}
+                  {can('recipes') && <Button disabled={!!busyAction} onClick={handleCallback}>AI callback</Button>}
+                  {callerNumber && <Button href={`tel:${String(callerNumber).replace(/[^\d+]/g, '')}`}>Call from device</Button>}
+                  {call.inbox_state !== 'archived' && <Button disabled={!!busyAction} onClick={handleArchive}>Archive</Button>}
+                </ObjectActions>
               </div>
-              <Button size="sm" variant="primary" disabled={!!busyAction} onClick={() => setAiModalOpen(true)}><SparkleGlyph />AI next step</Button>
-              </div>
+              <Button onClick={onClose}>Close</Button>
+              {can('recipes') && <Button variant="primary" disabled={!!busyAction} onClick={() => setAiModalOpen(true)}><SparkleGlyph />AI next step</Button>}
+            </>
           ) : (
-            <Button size="sm" onClick={onClose}>Close</Button>
+            <Button onClick={onClose}>Close</Button>
           )
         }
       >
@@ -1404,14 +1328,14 @@ export function TranscriptModal({ callId, initialCall = null, onClose, onChanged
                 />
               </div>
 
-              <details className="panel-inset p-3">
+              {isAdmin && <details className="panel-inset p-3">
                 <summary className="text-xs">
                   Notes & activity
                 </summary>
                 <div className="mt-3">
                   <ActivityList type="call" id={call.id} />
                 </div>
-              </details>
+              </details>}
             </>
           )}
         </div>
@@ -1748,7 +1672,7 @@ export function CallsInboxPanel({ emails = null, onEmailsChanged = null, onOpenR
                         <Button size="sm" disabled={!!busyKey} onClick={() => setRunTarget({ kind: 'email', item: e })}>
                           Run recipe
                         </Button>
-                        <Button size="sm" variant="ghost" disabled={!!busyKey} onClick={() => markEmailDone(e)}>
+                        <Button size="sm" disabled={!!busyKey} onClick={() => markEmailDone(e)}>
                           {busyKey === `done:${e.id}` ? 'Saving…' : 'Mark done'}
                         </Button>
                       </div>
@@ -1874,7 +1798,7 @@ export function CallsInboxPanel({ emails = null, onEmailsChanged = null, onOpenR
                         {busyKey === `callback:${c.id}` ? 'Calling…' : 'Call back'}
                       </Button>
                       {!isArchivedView && c.inbox_state !== 'archived' && (
-                        <Button size="sm" variant="ghost" disabled={!!busyKey} onClick={() => archiveCall(c)}>
+                        <Button size="sm" disabled={!!busyKey} onClick={() => archiveCall(c)}>
                           {busyKey === `archive:${c.id}` ? 'Archiving…' : 'Archive'}
                         </Button>
                       )}
@@ -1969,17 +1893,15 @@ export function CallbackBuilder({call,close}) {
       navigate('/recipes/'+recipe.id);
     }catch(e){setError(e);setBusy(false);}
   };
-  return <Modal open onClose={close} title={'Plan a call to '+name} footer={<Button variant="primary" disabled={busy || !goal.trim() || !phone || call.contact_do_not_call} onClick={build}>{busy?'Preparing…':'Build one shot for review'}</Button>}>
-    <div className="space-y-3 text-sm">
-      <ErrorNotice error={error}/>
-      {(!phone || call.contact_do_not_call) && <Notice tone="danger">Check the phone number and do-not-call flag.</Notice>}
-      {call.summary && <p><LinkedText>{call.summary}</LinkedText></p>}
-      <ActivityButton type="call" id={call.id} label="Review calls and activity"/>
-      <label className="block">What should the assistant do?
-        <TextBox className="mt-1 w-full" rows={4} value={goal} onChange={e=>setGoal(e.target.value)} placeholder="Ask whether Tuesday at 10 is still available and report back."/></label>
-      <label className="block">Earliest callback in your local time
-        <Input className="mt-1 block" type="datetime-local" value={when} onChange={e=>setWhen(e.target.value)}/></label>
-      <p>Leave blank for the next permitted calling window. Review the script and start the run to request approval. The call still follows your calling hours and cannot commit to a booking.</p>
-    </div>
-  </Modal>;
+  const blocked = !phone ? 'There is no phone number for them.' : call.contact_do_not_call ? 'They are marked do not call.' : null;
+  return (
+    <FormModal title={'Plan a call to '+name} onClose={close} save={build} saveLabel="Write the script" busyLabel="Writing…" busy={busy} enter={false} error={error}
+      disabled={!!blocked} needs={!goal.trim() && 'what to ask'}>
+      {blocked && <Notice tone="danger">{blocked}</Notice>}
+      {call.summary && <p className="text-sm"><LinkedText>{call.summary}</LinkedText></p>}
+      <TextArea label="What should the assistant ask?" rows={4} value={goal} onChange={setGoal} placeholder="Ask whether Tuesday at 10 is still available and report back" />
+      <TextInput label="Not before" info="Leave blank for your next calling hours. You check the script and approve the call before it is made, and it can’t agree to a booking." type="datetime-local" value={when} onChange={setWhen} />
+      <ActivityButton type="call" id={call.id} label="Earlier calls and activity"/>
+    </FormModal>
+  );
 }

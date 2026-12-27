@@ -10,8 +10,8 @@ import { useSession } from './session.jsx';
 const RECORD_SECTIONS = new Set(['deal', 'property', 'entity', 'contact', 'project', 'statement', 'chat', 'email', 'outreach', 'outreach-letters']);
 
 const SECTION_LABELS = {
-  '': 'Today', today: 'Today', dashboards: 'Dashboards', reports: 'Custom Reports', calls: 'Calls', history: 'History',
-  deals: 'Deals › Pipeline', 'buy-box': 'Deals › Buy box', 'deal-inbox': 'Opportunities', workflows: 'Workflows', workshop:'Agent Workshop', deal: 'Deal', areas: 'Deals › Area finder', rents: 'Deals › Rents', outreach: 'Deals › Outreach', assumptions: 'Deals › Assumptions',
+  '': 'Today', today: 'Today', dashboards: 'Dashboards', reports: 'Report Marketplace', calls: 'Calls', history: 'History',
+  deals: 'Deals › Pipeline', 'buy-box': 'Deals › Buy box', 'deal-inbox': 'Opportunities', workflows: 'n8n', lists: 'Smart lists', 'tenant-projects': 'Tenant projects', workshop:'Agent Workshop', deal: 'Deal', areas: 'Deals › Area finder', rents: 'Deals › Rents', outreach: 'Deals › Outreach', assumptions: 'Deals › Assumptions',
   projects: 'Projects', project: 'Project', portfolio: 'Portfolio', property: 'Property', entity: 'Entity',
   contacts: 'Contacts', contact: 'Contact', engagement:'Engagement', email: 'Email', chat: 'Chat', ask: 'Ask Docs',
   finance: 'Finance', growth: 'Growth', statement: 'Statement', settings: 'Settings',
@@ -110,8 +110,8 @@ export function FeedbackItem({ item, onSaved, onDeleted, showPage = false }) {
         <div className="ml-auto flex items-center gap-1">
           {confirm
             ? <Button size="sm" variant="danger" onClick={remove} disabled={busy}>Confirm delete</Button>
-            : <Button size="sm" variant="ghost" onClick={() => setConfirm(true)} disabled={busy}>Delete</Button>}
-          <Button size="sm" variant="ghost" onClick={() => { setOpen(false); setConfirm(false); setBody(item.body); setStatus(item.status); }}>Cancel</Button>
+            : <Button size="sm" onClick={() => setConfirm(true)} disabled={busy}>Delete</Button>}
+          <Button size="sm" onClick={() => { setOpen(false); setConfirm(false); setBody(item.body); setStatus(item.status); }}>Cancel</Button>
           <Button size="sm" variant="primary" onClick={save} disabled={busy || !body.trim()}>Save</Button>
         </div>
       </div>
@@ -130,7 +130,7 @@ export default function FeedbackTab({ route }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const input = useRef(null);
-  const ready = session.status === 'ready' && session.isOwner;
+  const ready = session.status === 'ready' && session.isAdmin;
 
   useEffect(() => {
     if (!ready) return;
@@ -237,8 +237,8 @@ export function EnhancementsSettings() {
     const ids = items.filter((i) => i.status === (finish?'uat':'open')).map((i) => i.id);
     if (!ids.length) return;
     if (!(await confirmDialog({
-      title: finish ? 'Complete testing' : 'Ready for UAT',
-      message: finish ? 'Move all passed items to Done?' : 'Move all open items to user acceptance testing?',
+      title: finish ? 'Finish testing?' : 'Start testing?',
+      message: finish ? 'Everything that passed moves to Done.' : 'All open items move to testing.',
       confirmLabel: finish ? 'Move to Done' : 'Ready for UAT',
       cancelLabel: 'Cancel',
       danger: false,

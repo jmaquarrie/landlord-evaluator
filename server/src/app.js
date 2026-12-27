@@ -41,6 +41,7 @@ import areaRoutes from './routes/area.js';
 import storageRoutes from './routes/storage.js';
 import { createStorage } from './domain/storage.js';
 import importRoutes from './routes/imports.js';
+import directCallRoutes from './routes/directCalls.js';
 import recipeRoutes from './routes/recipes.js';
 import notificationRoutes from './routes/notifications.js';
 import serverWatchRoutes from './routes/serverWatch.js';
@@ -48,6 +49,8 @@ import briefRoutes from './routes/brief.js';
 import viewingReplyRoutes from './routes/viewingReply.js';
 import eventRoutes from './routes/events.js';
 import { sameSecret, sessionFromToken, usersExist } from './domain/auth.js';
+import { dropHidden, managerMay, redact } from './domain/areaRules.js';
+import { OWNER_SETTINGS } from './routes/config.js';
 import { pagePolicy } from './domain/webSafety.js';
 
 /**
@@ -160,6 +163,9 @@ export async function buildApp({ db, attachmentsDir, apiToken, staticDir, maxUpl
         req.user = session.user;
         req.access = session.access;
         req.sessionToken = token;
+        if (req.access.manager && !PUBLIC.has(url) && !(await managerMay(db, req))) {
+          return reply.code(403).send({ error: "Your account doesn't have access to this. Ask the owner to switch it on.", details: { noAccess: true } });
+        }
         return;
       }
     }
@@ -170,6 +176,10 @@ export async function buildApp({ db, attachmentsDir, apiToken, staticDir, maxUpl
     }
     return reply.code(401).send({ error: token ? 'Session expired: sign in again' : 'Sign in first' });
   });
+
+  // What a manager has no area for never leaves the server, and can't be overwritten by a form that didn't show it.
+  app.addHook('preHandler', async (req) => { if (req.access?.manager) dropHidden(req); });
+  app.addHook('preSerialization', async (req, reply, payload) => (req.access?.manager && reply.statusCode < 400 ? redact(req, payload, { ownerSettings: OWNER_SETTINGS }) : payload));
 
   // Other sites can't show the app inside their own page, and browsers don't guess at file types.
   // The n8n editor is passed through as it is.
@@ -235,8 +245,10 @@ export async function buildApp({ db, attachmentsDir, apiToken, staticDir, maxUpl
   await app.register(hermesRoutes, { db, storage, ...(fetchImpl ? { fetchImpl } : {}), ...(agent.env ? { env: agent.env } : {}) });
   await app.register(agentRoutes, { db, runEngagement, attachmentsDir, storage, fetchImpl, ...(freeagent !== undefined ? { freeagent } : {}), ...(statementAi !== undefined ? { statementAi } : {}), ...agent });
   await app.register(freeagentRoutes, { db, fetchImpl, ...(freeagent !== undefined ? { cfg: freeagent } : {}) });
+  await app.register(directCallRoutes, { db, attachmentsDir, env: agent.env || process.env, ...(fetchImpl ? { fetchImpl } : {}) });
   await app.register(recipeRoutes, {
     db,
+    attachmentsDir,
     env: agent.env || process.env,
     fetchImpl,
     askAi: agent.askAi !== undefined ? agent.askAi : askAiConfig(),

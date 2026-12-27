@@ -5,6 +5,7 @@ import { removedAmong } from '../removedImports.js';
 import { FULL_ACCESS } from '../access.js';
 import { chatJson } from '../ai.js';
 import { audit } from '../audit.js';
+import { agencies } from '../agencies.js';
 import { badRequest, notFound } from '../errors.js';
 import { newId } from '../ids.js';
 import { normalizePhone } from '../phone.js';
@@ -14,7 +15,7 @@ import { sourceTask } from '../sourceTask.js';
 import { templateOfType, projectFromTemplate } from '../projects.js';
 import { setting } from '../settings.js';
 import { callRoutine, callRoutineText } from './callRoutine.js';
-import { optOutIn, parseTranscriptMessages } from './transcript.js';
+import { optOutIn, parseTranscriptMessages, vapiCaller } from './transcript.js';
 import { recordingOf } from './recordings.js';
 import { buildDisclosure, checkSafetyGate, resolveOwnerName, writeRecipeAudit } from './safety.js';
 
@@ -33,7 +34,7 @@ function transcriptToText(transcript) {
   return '';
 }
 
-async function findContactByPhone(db, phone) {
+export async function findContactByPhone(db, phone) {
   const norm = normalizePhone(phone);
   if (!norm) return null;
   const { rows } = await db.query('SELECT * FROM contacts WHERE deleted_at IS NULL AND phone IS NOT NULL');
@@ -51,10 +52,10 @@ async function resolvePropertyForCall(db, { contactId, runId, explicitPropertyId
 
   // A shared agent's phone number alone cannot identify a property.
   const { rows } = await db.query(`
-    SELECT id FROM properties WHERE letting_agent_id = $1
-    UNION SELECT property_id FROM tenancies WHERE agent_contact_id = $1
+    SELECT id FROM properties WHERE letting_agent_id = ANY($2)
+    UNION SELECT property_id FROM tenancies WHERE agent_contact_id = ANY($2)
     UNION SELECT record_id FROM record_links WHERE contact_id = $1 AND record_type = 'property'
-    LIMIT 2`, [contactId]);
+    LIMIT 2`, [contactId, (await agencies(db)).members(contactId)]);
   return rows.length === 1 ? rows[0].id : null;
 }
 
@@ -62,12 +63,16 @@ async function resolvePropertyForCall(db, { contactId, runId, explicitPropertyId
 async function propertyResolver(db, { contactIds, runIds }) {
   const runs = runIds.length
     ? (await db.query('SELECT id, property_id FROM recipe_runs WHERE id = ANY($1) AND property_id IS NOT NULL', [runIds])).rows : [];
+  const agency = contactIds.length ? await agencies(db) : null;
+  // Each caller with everyone at their agency, themselves included.
+  const pairs = contactIds.flatMap((id) => agency.members(id).map((member) => ({ id, member })));
   const linked = contactIds.length ? (await db.query(`
+    WITH agent AS (SELECT * FROM unnest($2::text[], $3::text[]) AS a (contact_id, member))
     SELECT contact_id, min(property_id) AS property_id FROM (
-      SELECT letting_agent_id AS contact_id, id AS property_id FROM properties WHERE letting_agent_id = ANY($1)
-      UNION SELECT agent_contact_id, property_id FROM tenancies WHERE agent_contact_id = ANY($1)
+      SELECT a.contact_id, p.id AS property_id FROM properties p JOIN agent a ON a.member = p.letting_agent_id
+      UNION SELECT a.contact_id, t.property_id FROM tenancies t JOIN agent a ON a.member = t.agent_contact_id
       UNION SELECT contact_id, record_id FROM record_links WHERE contact_id = ANY($1) AND record_type = 'property'
-    ) links GROUP BY contact_id HAVING count(*) = 1`, [contactIds])).rows : [];
+    ) links GROUP BY contact_id HAVING count(*) = 1`, [contactIds, pairs.map((x) => x.id), pairs.map((x) => x.member)])).rows : [];
   const byRun = new Map(runs.map((r) => [r.id, r.property_id]));
   const byContact = new Map(linked.map((r) => [r.contact_id, r.property_id]));
   return (call, contact) => call.propertyId || byRun.get(call.runId) || byContact.get(contact?.id) || null;
@@ -106,6 +111,17 @@ export async function queueCall(db,result,{phone,contactId,propertyId,dealId=nul
     RETURNING *`,[newId(),result.provider || 'vapi',result.providerCallId,normalizePhone(phone) || null,contactId || null,
       propertyId || null,dealId || null,companyId || null,initiatedBy || null,assistantName || null,runId || null,stepRunId || null,now]);
   return rows[0];
+}
+
+/** One notice on Today for each call, however often its report arrives. */
+async function noticeFromCall(db, call, { who }) {
+  const failed = !['completed', 'transferred'].includes(call.status);
+  await db.query(
+    `INSERT INTO today_notices (id, title, message, run_id, record_type, record_id)
+     SELECT $1, $2, $3, $4, 'call', $5
+     WHERE NOT EXISTS (SELECT 1 FROM today_notices WHERE record_type = 'call' AND record_id = $5)`,
+    [newId(), `${failed ? 'Call not completed' : 'Call finished'}: ${who || 'unknown number'}`.slice(0, 200), String(call.summary || '').slice(0, 2000), call.run_id || null, call.id],
+  );
 }
 
 export async function processCallEvent(
@@ -258,11 +274,7 @@ export async function processCallEvent(
   const actions = matchedRule?.actions || [];
 
   let inboxState = 'new';
-  let forwardedTo = null;
   let retainUntil = null;
-  const forwardEmail = limitsCfg.forwardEmail || null;
-
-  if (actions.includes('forward') && forwardEmail && providers?.email?.forward) forwardedTo = forwardEmail;
   if (actions.includes('archiveSilent')) {
     inboxState = 'archived';
     const retainDays = Number(matchedRule?.retainDays ?? 7) || 7;
@@ -316,7 +328,7 @@ export async function processCallEvent(
       runId, stepRunId, startedAt, durationSec,
       status, recordingUrl, recordingExpiresAt, JSON.stringify(transcript), summary,
       JSON.stringify(actionItems), extracted ? JSON.stringify(extracted) : null,
-      JSON.stringify(triage), inboxState, forwardedTo, retainUntil, event.verifiedReport ? now.toISOString() : null,
+      JSON.stringify(triage), inboxState, null, retainUntil, event.verifiedReport ? now.toISOString() : null,
     ],
   );
   const savedCall = rows[0];
@@ -349,14 +361,10 @@ export async function processCallEvent(
     }
   }
 
-  if (actions.includes('forward') && forwardEmail && providers?.email?.forward) {
-    await providers.email.forward({
-      to: forwardEmail,
-      subject: `[${triage.urgency.toUpperCase()}] Call from ${contact?.name || targetPhone || 'Unknown'}`,
-      body: `${summary}\n\nCategory: ${triage.category}\nFrom: ${fromNumber || 'n/a'}\nTo: ${toNumber || 'n/a'}\n\nTranscript:\n${transcript.map((t) => `[${t.speaker}] ${t.text}`).join('\n')}`,
-      runId,
-      idempotencyKey: `call-forward:${provider}:${providerCallId}:${matchedRule?.id || 'rule'}`,
-    }).catch(() => {});
+  // What came of a call is shown on Today, never emailed. An email is a step the owner puts in a recipe
+  // or one-shot (F-566), and a recipe that made the call reports it there.
+  if (actions.includes('forward') || (direction === 'outbound' && !runId && !stepRunId)) {
+    await noticeFromCall(db, savedCall, { who: contact?.name || targetPhone });
   }
 
   if (actions.includes('logProperty') && propertyId) {
@@ -902,6 +910,12 @@ export async function placeOneShotCall(
     callRecord = await queueCall(db,providerResult,{phone,contactId:contact?.id,propertyId,dealId:dealId || null,companyId:contact?.company_id || null,initiatedBy:actor,now});
   }
 
+  // Placed while looking at an email or a call: that record's timeline shows it (F-563).
+  const from = { email: ['emails', 'emails'], call: ['call_records', 'calls'] }[body.source?.type];
+  if (from && typeof body.source.id === 'string' && (await db.query(`SELECT 1 FROM ${from[0]} WHERE id = $1`, [body.source.id])).rows.length) {
+    await audit(db, { actor, action: 'ai-call', recordType: from[1], recordId: body.source.id, after: { call_id: callRecord?.id || null, who: contact?.name || phone } });
+  }
+
   const actionsTaken = [];
   const transcriptText = transcriptToText(callRecord?.transcript);
   const combinedText = `${callRecord?.summary || ''} ${transcriptText}`.toLowerCase();
@@ -1177,7 +1191,7 @@ function mapVapiStatus(call) {
 
 export function parseVapiCallPayload(call = {}, { assistantMap = new Map(), phoneMap = new Map() } = {}) {
   const direction = call.type === 'inboundPhoneCall' ? 'inbound' : 'outbound';
-  const customer = call.customer?.number || null;
+  const customer = vapiCaller(call.customer);
   const line = call.phoneNumber?.number || phoneMap.get(call.phoneNumberId) || null;
   const startedAt = call.startedAt || call.createdAt || new Date().toISOString();
   const endedAtMs = call.endedAt ? Date.parse(call.endedAt) : NaN;

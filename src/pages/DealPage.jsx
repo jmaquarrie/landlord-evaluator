@@ -1,9 +1,12 @@
 import SourceEmails from '../os/components/SourceEmails.jsx';
 import { AttachmentsPanel } from '../os/components.jsx';
+import RecordOwner from '../os/components/RecordOwner.jsx';
 import RecordRecipe from '../os/components/RecordRecipe.jsx';
 import { useMemo, useState } from 'react';
 import { useStore } from '../state/store.jsx';
 import { analyseDeal } from '../lib/analyse.js';
+import { dealReturns } from '../lib/finance/deal.js';
+import { useTargetIrr } from '../os/useTargetIrr.js';
 import { gbp, gbpK, pct } from '../lib/format.js';
 import { SQ_FT, pricePerSqFt } from '../lib/floorArea.js';
 import { dealStages } from '../lib/defaults.js';
@@ -16,11 +19,12 @@ import RecordEmails from '../os/components/RecordEmails.jsx';
 import RecordCalls from '../os/components/RecordCalls.jsx';
 import DealActions from './deal/DealActions.jsx';
 import { AreaFlags } from '../os/pages/PlanningPage.jsx';
-import { Button, Modal, TextInput, EmptyState, Notice, Sections, Stat, Tabs, Tag, cx, BackLink, Heading, TextButton } from '../components/ui.jsx';
+import { Button, TextInput, EmptyState, Notice, Sections, Stat, Answer, LinePicture, Tabs, Tag, cx, BackLink, Heading, FigureRow, TextButton, Info } from '../components/ui.jsx';
 import { DealScore } from '../components/DealScore.jsx';
 import RentAnalysis from './deal/RentAnalysis.jsx';
 import SignalTags from '../components/SignalTags.jsx';
 import { navigate } from '../router.js';
+import { showToast } from '../os/toast.js';
 import { DEAL_TABS, findSection } from '../lib/pageSections.js';
 import { useDealEvidence } from '../lib/data/useDealEvidence.js';
 import BrrTab from './deal/BrrTab.jsx';
@@ -29,10 +33,12 @@ import CashflowTab from './deal/CashflowTab.jsx';
 import LongTermTab from './deal/LongTermTab.jsx';
 import EvidenceTab from './deal/EvidenceTab.jsx';
 import NotesTab from './deal/NotesTab.jsx';
+import NegotiateModal from './deal/NegotiateModal.jsx';
 import WhoBuysTab from './deal/WhoBuysTab.jsx';
 import ViewingTab from './deal/ViewingTab.jsx';
 import StrategyTab from './deal/StrategyTab.jsx';
 import { DealArea } from '../os/pages/AreaPage.jsx';
+import FormModal, { Fields, More } from '../os/components/FormModal.jsx';
 
 
 const AGENT_FIELDS={agent:'Agency',agentName:'Contact name',agentEmail:'Email',agentPhone:'Phone',agentAddress:'Branch address',agentWebsite:'Website'};
@@ -47,25 +53,99 @@ const savedAgent=deal=>{
 function ListingContact({deal,forEmail,onSave,close}) {
   const [draft,setDraft]=useState(()=>savedAgent(deal));
   const [busy,setBusy]=useState(false);
-  const [error,setError]=useState('');
+  const [error,setError]=useState(null);
   const url=deal.listingUrl||deal.url;
   const noEmail=forEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(draft.agentEmail||'').trim());
   async function find(){
-    setBusy(true);setError('');
+    setBusy(true);setError(null);
     try{
       const found=await api.post('/api/ai/listing-contact',{url});
       setDraft(current=>({...found,...current}));
-    }catch(e){setError(e.message);}finally{setBusy(false);}
+    }catch(e){setError(e);}finally{setBusy(false);}
   }
-  return <Modal open title="Listing contact" onClose={close} footer={<Button variant="primary" disabled={busy || noEmail} onClick={()=>onSave({...draft,...(draft.agentEmail && {agentEmail:draft.agentEmail.trim()})})}>{forEmail ? 'Save and write email' : 'Save details'}</Button>}>
-    <div className="space-y-3">
-      {forEmail && <p className="text-sm">Add the agent’s email address first. It is kept with the deal.</p>}
-      {url ? <Button disabled={busy} onClick={find}>{busy?'Checking listing…':'Find missing details with AI'}</Button> : <p>Add a listing URL for AI lookup.</p>}
-      <p className="text-xs text-muted">Check against the listing before saving. Recipes can use these fields as record tags.</p>
-      {error && <p role="alert">{error}</p>}
-      {Object.entries(AGENT_FIELDS).map(([key,label])=><TextInput key={key} label={label} value={draft[key]||''} onChange={v=>setDraft({...draft,[key]:v})}/>)}
-    </div>
-  </Modal>;
+  const box=key=><TextInput key={key} label={AGENT_FIELDS[key]} type={key==='agentEmail' ? 'email' : key==='agentPhone' ? 'tel' : 'text'} value={draft[key]||''} onChange={v=>setDraft({...draft,[key]:v})}/>;
+  return <FormModal title="Listing contact" onClose={close} busy={busy} busyLabel="Checking…" error={error} needs={noEmail && 'the agent’s email address'}
+    save={()=>onSave({...draft,...(draft.agentEmail && {agentEmail:draft.agentEmail.trim()})})} saveLabel={forEmail ? 'Save and write email' : 'Save'}>
+    <Fields>{['agent','agentName','agentEmail','agentPhone'].map(box)}</Fields>
+    {url && <div className="flex items-center gap-2"><Button size="sm" disabled={busy} onClick={find}>{busy?'Checking listing…':'Find with AI'}</Button><Info>Fills in what is missing from the listing. Check it before saving.</Info></div>}
+    <More name="listing-contact" hint="Branch address, website" values={[draft.agentAddress,draft.agentWebsite]}>{['agentAddress','agentWebsite'].map(box)}</More>
+  </FormModal>;
+}
+
+const MISSING = {
+  purchasePrice: 'purchase price', rent: 'monthly rent', arv: 'value after works', refurbCost: 'refurb cost',
+  monthsToRefi: 'months to refinance (under BRR › Deal inputs, or choose Keep mortgage)',
+};
+
+/** What the deal returns, measured as in Finance › Reports, against what you want from one. */
+function DealReturns({ a }) {
+  const target = useTargetIrr();
+  const r = useMemo(() => dealReturns(a.inputs, a.A), [a.inputs, a.A]);
+  return (
+    <FigureRow label="Returns">
+      <Stat label="Net yield" value={pct(r.netYield, 1)} hint={`After costs, on ${gbpK(r.cost)} all in`} info="Rent less running costs, before the mortgage, divided by the price, works and buying costs." />
+      <Stat label="Cash on cash" value={r.allCashOut ? 'All cash out' : pct(r.cashOnCash, 1)} tone={r.yearly < 0 ? 'danger' : 'neutral'} hint={r.allCashOut ? `${gbp(r.yearly)} a year` : `${gbp(r.yearly)} a year on ${gbpK(r.leftIn)}`} info="A year’s cash after the mortgage and tax, divided by your money left in." />
+      <Stat label={`${r.years}-year IRR`} value={r.irr == null ? '—' : pct(r.irr, 1)} tone={r.irr == null ? 'neutral' : r.irr >= target ? 'success' : 'warning'} hint={`Target ${pct(target, 0)}`} info="The yearly return on all your cash, counting when it goes in and comes back, then a sale. After tax." />
+      <Stat label={`NPV at ${pct(r.need, 0)}`} value={gbp(r.npv)} tone={r.npv < 0 ? 'danger' : 'success'} hint={r.npv < 0 ? 'Less than an index fund' : 'More than an index fund'} info={`What the deal is worth to you today above putting the same cash in an index fund at ${pct(r.need, 0)} a year.`} />
+    </FigureRow>
+  );
+}
+
+/** What to do about this deal: the most to offer, or what it pays each month when the first mortgage is kept. */
+function DealAnswer({ deal, a, buyBox, perSqFt, actions }) {
+  if (a.needsAppraisal) {
+    return (
+      <Answer label="Before you offer" tone="warning" title="Finish the appraisal"
+        body={<>Enter {a.missing.map((k) => MISSING[k]).join(', ')}. Check any missing listing details before making an offer.</>}
+        actions={<Button href={`#/deal/${deal.id}/brr`}>Add the figures</Button>} />
+    );
+  }
+  const { brr, monthly, maxOffer: most } = a;
+  const asking = Number(deal.askingPrice) || 0;
+  const price = a.inputs.purchasePrice;
+  const target = buyBox.maxLeftIn;
+  const monthlyTone = monthly >= buyBox.minCashflow ? 'success' : monthly >= 0 ? 'warning' : 'danger';
+  const sqFt = <Stat label="Price per sq ft" value={perSqFt ? gbp(perSqFt) : '—'}
+    hint={perSqFt ? `${Math.round(deal.floorArea * SQ_FT)} sq ft (${Number(deal.floorArea)} m²)`
+      : <a className="text-brand underline" href={`#/deal/${deal.id}/notes`}>Add the floor area</a>} />;
+
+  if (brr.directMortgage) {
+    return (
+      <Answer label="Left each month, after tax" tone={monthlyTone} figure={gbp(monthly)} unit="a month"
+        title={monthly >= buyBox.minCashflow ? `Meets your target of ${gbp(buyBox.minCashflow)}` : monthly >= 0 ? `Under your target of ${gbp(buyBox.minCashflow)}` : 'It costs you money every month'}
+        body={`Mortgage kept, no refinance. ${gbpK(brr.moneyLeftIn)} of your money stays in at ${gbp(price)}.`}
+        actions={actions}
+        figures={<>
+          <Stat label="Money left in" value={gbpK(brr.moneyLeftIn)} hint="Mortgage kept, no refinance" />
+          <Stat label="Equity after works" value={gbpK(brr.equityAfterRefi)} hint={`${gbpK(brr.refiLoan)} day-1 loan`} />
+          <Stat label="Gross yield" value={pct(a.grossYield, 1)} tone={a.grossYield >= buyBox.minYield ? 'success' : 'warning'} hint={`Target ≥ ${pct(buyBox.minYield, 1)}`} />
+          {sqFt}
+        </>} />
+    );
+  }
+
+  const against = asking || price;
+  const name = asking ? 'the asking price' : 'your price';
+  const under = against > 0 ? 1 - most / against : 0;
+  const tone = !most ? 'danger' : under <= 0 ? 'success' : under <= 0.15 ? 'warning' : 'danger';
+  const ends = [most, against].filter(Boolean);
+  return (
+    <Answer label="Most to offer" tone={tone} figure={most ? gbp(most) : 'No price works'}
+      info={`The highest price that leaves no more than ${gbp(target)} of your money in after the refinance.`}
+      title={!most ? 'Even a very low price leaves too much of your money in'
+        : under <= 0 ? `${asking ? 'The asking price' : 'Your price'} works` : `${pct(under, 0)} under ${name}${under <= 0.15 ? ', so haggle' : ', a long way off'}`}
+      body={`At ${gbp(price)} it leaves ${gbpK(brr.moneyLeftIn)} in. Your target is ${gbpK(target)} or less.`}
+      picture={most > 0 && <LinePicture min={Math.min(...ends) * 0.7} max={Math.max(...ends) * 1.08} limit={most}
+        says={`The most to offer is ${gbp(most)}. ${asking ? 'The asking price' : 'Your price'} is ${gbp(against)}.`}
+        marks={[{ at: against, label: asking ? 'Asking' : 'Your price', value: gbp(against) }, { at: most, label: 'Most to offer', value: gbp(most), below: true }]} />}
+      actions={actions}
+      figures={<>
+        <Stat label="Money left in" value={gbpK(brr.moneyLeftIn)} tone={brr.moneyLeftIn <= target ? 'success' : 'danger'} hint={`Target ≤ ${gbpK(target)}`} />
+        <Stat label="Capital recycled" value={pct(brr.recycledPct, 0)} hint={`${gbpK(brr.released)} of ${gbpK(brr.cashIn)} back`} />
+        <Stat label="Cashflow after refi" value={`${gbpK(monthly)}/mo`} tone={monthlyTone} hint="After tax" />
+        {sqFt}
+      </>} />
+  );
 }
 
 // With no part named in the address the page opens at the top, not scrolled down to BRR.
@@ -75,13 +155,14 @@ export default function DealPage({ id, tab = 'numbers' }) {
   const session = useSession();
   const isOwner = serverConfigured() && session.status === 'ready' && session.isOwner;
   const [contact, setContact] = useState(null); // 'details', 'ask' (an address is needed first) or 'email'
+  const [negotiating, setNegotiating] = useState(false);
   const deal = deals.find((d) => d.id === id);
   const evidence = useDealEvidence(deal, updateDeal);
   const a = useMemo(() => (deal ? analyseDeal(deal, assumptions, buyBox) : null), [deal, assumptions, buyBox]);
 
   if (!deal) {
     return (
-      <EmptyState
+      <EmptyState as="h1"
         title="Deal not found"
         body="It may have been deleted."
         action={
@@ -98,12 +179,21 @@ export default function DealPage({ id, tab = 'numbers' }) {
   const stageIndex = stages.indexOf(deal.stage);
   const perSqFt = pricePerSqFt(deal);
   const props = { deal, a, update, evidence, assumptions, buyBox };
-  const { tab: activeTab, section } = findSection(DEAL_TABS, tab);
+  const tabs = DEAL_TABS.filter((t) => !t.area || session.can(t.area));
+  const { tab: activeTab, section } = findSection(tabs, tab);
   const emailAgent = !deal.sample && <Button size="sm" onClick={() => setContact(deal.agentEmail ? 'email' : 'ask')}>Email agent</Button>;
   const ownersOnly = (what) => <Notice>{serverConfigured() ? `Only account owners can see ${what}.` : `Connect to NectarOS to see ${what}.`}</Notice>;
+  // Once the purchase has begun the price is the project's.
+  const negotiate = !a.needsAppraisal && a.inputs.purchasePrice > 0 && !deal.projectId && !deal.propertyId ? () => setNegotiating(true) : null;
   const drop = async () => {
     const patch = await dropPatch(deal);
     if (patch) update(patch);
+  };
+  const moveTo = (stage) => {
+    if (stage === deal.stage) return;
+    const was = deal.stage;
+    update({ stage });
+    showToast(`Moved to ${stage}`, { tone: 'success', action: { label: 'Undo', onClick: () => updateDeal(deal.id, { stage: was }) } });
   };
   const editReason = async () => {
     const patch = await editDropReason(deal);
@@ -120,14 +210,14 @@ export default function DealPage({ id, tab = 'numbers' }) {
     evidence: () => <div className="space-y-3 sm:space-y-4"><EvidenceTab {...props} /><RentAnalysis deal={deal} update={update} card /><DealArea deal={deal} /></div>,
     emails: () => (isOwner ? <RecordEmails key={deal.id} query={{ deal_id: deal.id }} empty="No emails about this property yet. Ones to and from the agent that name its address show here." actions={emailAgent} /> : ownersOnly('emails')),
     calls: () => (isOwner ? <RecordCalls key={deal.id} query={{ deal_id: deal.id }} empty="No calls about this property yet. Calls to or from the agent that mention its address show here." /> : ownersOnly('calls')),
-    notes: () => <NotesTab {...props} />,
+    notes: () => <NotesTab {...props} negotiate={negotiate} />,
     files: () => (serverConfigured() ? <AttachmentsPanel recordType="deal" recordId={deal.id} canWrite title="Files" /> : <Notice>Connect to NectarOS to attach files.</Notice>),
   };
 
   const remove = async () => {
     if (!(await confirmDialog({
-      title: 'Delete deal',
-      message: `Delete ${deal.address}? This can't be undone.`,
+      title: `Delete ${deal.address}?`,
+      message: 'You can’t undo this.',
       confirmLabel: 'Delete',
       cancelLabel: 'Cancel',
       danger: true,
@@ -180,24 +270,13 @@ export default function DealPage({ id, tab = 'numbers' }) {
           </div>
           <div className="flex shrink-0 items-center gap-3 sm:flex-col sm:items-end">
             <div className="flex flex-wrap gap-2 no-print">
+              {!deal.sample && <RecordOwner path="deals" id={deal.id} owner={deal.ownerId} onSaved={() => syncNow().catch(() => {})} />}
               <RecordRecipe type="deal" record={deal} last={!deal.projectId && !deal.propertyId && <Button variant="danger" onClick={remove}>Delete</Button>}>
               <DealActions deal={deal} needsAppraisal={a.needsAppraisal} />
+              {negotiate && <Button onClick={negotiate}>Negotiate price</Button>}
               <Button disabled={a.needsAppraisal} onClick={() => navigate(`/deal/${deal.id}/pack`)}>Offer pack</Button>
-              {serverConfigured() && !deal.projectId && (
-                <Button
-                  onClick={async () => {
-                    try {
-                      const proj = await api.post('/api/projects', { name: `Purchase & refurb · ${deal.address}`, deal_id: deal.id, stage: 'planning' });
-                      update({ projectId: proj.id });
-                      navigate(`/project/${proj.id}`);
-                    } catch { /* surfaced by API toast if needed */ }
-                  }}
-                >
-                  Start project
-                </Button>
-              )}
               {serverConfigured() && <Button onClick={()=>setContact('details')}>Listing contact · Find with AI</Button>}
-              {isOwner && !deal.sample && <Button onClick={()=>setContact(deal.agentEmail ? 'email' : 'ask')}>Email agent</Button>}
+              {isOwner && session.can('email') && !deal.sample && <Button onClick={()=>setContact(deal.agentEmail ? 'email' : 'ask')}>Email agent</Button>}
               </RecordRecipe>
             </div>
             <DealScore score={a.score} parts={a.scoreParts} needsAppraisal={a.needsAppraisal} />
@@ -210,7 +289,7 @@ export default function DealPage({ id, tab = 'numbers' }) {
           <li key={s} className="flex shrink-0 items-center gap-1">
             <button
               type="button"
-              onClick={() => update({ stage: s })}
+              onClick={() => moveTo(s)}
               aria-current={deal.stage === s ? 'step' : undefined}
               className={cx(
                 'shrink-0 whitespace-nowrap rounded-lg border px-2.5 py-1 font-medium transition',
@@ -241,49 +320,15 @@ export default function DealPage({ id, tab = 'numbers' }) {
         <TextButton onClick={editReason}>{deal.dropReason ? 'Change' : 'Add a reason'}</TextButton>
       </p>}
 
-      {a.needsAppraisal?<Notice tone="warning">
-        <a href={'#/deal/'+deal.id+'/brr'} className="font-semibold underline">Finish the appraisal</a> · Enter {a.missing.map(k=>({purchasePrice:'purchase price',rent:'monthly rent',arv:'value after works',refurbCost:'refurb cost',monthsToRefi:'months to refinance (under BRR › Deal inputs, or choose Keep mortgage)'})[k]).join(', ')}.
-        {' '}Check any missing listing details before making an offer.
-      </Notice>:<div className="grid grid-cols-2 gap-2 md:grid-cols-5">
-        <Stat
-          dark
-          label="Money left in"
-          value={gbpK(a.brr.moneyLeftIn)}
-          tone={a.brr.directMortgage ? 'neutral' : (a.brr.moneyLeftIn <= buyBox.maxLeftIn ? 'success' : 'danger')}
-          hint={a.brr.directMortgage ? 'Mortgage kept, no refinance' : `Target ≤ ${gbpK(buyBox.maxLeftIn)}`}
-        />
-        {a.brr.directMortgage ? (
-          <Stat
-            label="Equity after works"
-            value={gbpK(a.brr.equityAfterRefi)}
-            hint={`${gbpK(a.brr.refiLoan)} day-1 loan`}
-          />
-        ) : (
-          <Stat label="Capital recycled" value={pct(a.brr.recycledPct, 0)} hint={`${gbpK(a.brr.released)} of ${gbpK(a.brr.cashIn)} back`} />
-        )}
-        <Stat label={a.brr.directMortgage ? 'Monthly cashflow' : 'Cashflow after refi'} value={`${gbpK(a.monthly)}/mo`} tone={a.monthly >= buyBox.minCashflow ? 'success' : a.monthly >= 0 ? 'warning' : 'danger'} hint="After tax" />
-        {a.brr.directMortgage ? (
-          <Stat
-            label="Gross yield"
-            value={pct(a.grossYield, 1)}
-            tone={a.grossYield >= buyBox.minYield ? 'success' : 'warning'}
-            hint={`Target ≥ ${pct(buyBox.minYield, 1)}`}
-          />
-        ) : (
-          <Stat
-            label="Max offer"
-            value={a.maxOffer ? gbp(a.maxOffer) : '—'}
-            tone={a.maxOffer >= (deal.askingPrice || 0) ? 'success' : 'neutral'}
-            hint={deal.askingPrice ? `${a.maxOffer >= deal.askingPrice ? 'At or above' : pct(1 - a.maxOffer / deal.askingPrice, 0) + ' below'} asking` : ''}
-          />
-        )}
-        <Stat label="Price per sq ft" value={perSqFt ? gbp(perSqFt) : '—'}
-          hint={perSqFt ? `${Math.round(deal.floorArea * SQ_FT)} sq ft (${Number(deal.floorArea)} m²)`
-            : <a className="text-brand underline" href={`#/deal/${deal.id}/notes`}>Add the floor area</a>} />
-      </div>}
+      <DealAnswer deal={deal} a={a} buyBox={buyBox} perSqFt={perSqFt} actions={deal.stage !== 'Dropped' && <>
+        <Button href={`#/deal/${deal.id}/notes`}>Log offer</Button>
+        {isOwner && !deal.sample && <Button onClick={() => setContact(deal.agentEmail ? 'email' : 'ask')}>Email agent</Button>}
+      </>} />
+      {!a.needsAppraisal && <DealReturns a={a} />}
 
-      <Tabs tabs={DEAL_TABS} active={activeTab.id} onChange={(t) => navigate(`/deal/${deal.id}/${t}`)} />
+      <Tabs tabs={tabs} active={activeTab.id} onChange={(t) => navigate(`/deal/${deal.id}/${t}`)} />
 
+      {negotiating && <NegotiateModal deal={deal} a={a} update={update} target={buyBox.maxLeftIn} close={() => setNegotiating(false)} />}
       {['details', 'ask'].includes(contact) && <ListingContact deal={deal} forEmail={contact === 'ask'} close={() => setContact(null)}
         onSave={(details) => { update(details); setContact(contact === 'ask' ? 'email' : null); }} />}
       {contact === 'email' && <ComposeEmail dealId={deal.id} name={deal.agentName || deal.agent || 'agent'} email={deal.agentEmail} beforeSend={() => syncNow()} close={() => setContact(null)}

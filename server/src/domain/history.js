@@ -100,6 +100,7 @@ const AI_JOB_LABELS = {
   alert_email: 'Listing alert email',
   'engagement-template': 'Engagement template',
   'weekly-summary': 'Weekly summary',
+  'month-so-far': 'Month so far, on Today',
   'n8n-webhook': 'n8n AI webhook',
 };
 
@@ -138,6 +139,7 @@ const VERB_PAST = {
   'bank-match': 'Matched bank line',
   'freeagent-disconnect': 'Disconnected FreeAgent on',
   create_version: 'Created version of',
+  create_tasks: 'Added tasks to',
 };
 
 function isPlainObject(v) {
@@ -349,7 +351,7 @@ function extractLabel(after, before) {
   return '';
 }
 
-function formatAuditEvent(row) {
+export function formatAuditEvent(row) {
   const at = row.at instanceof Date ? row.at.toISOString() : String(row.at || '');
   const actor = String(row.actor || 'system');
   const action = String(row.action || 'action');

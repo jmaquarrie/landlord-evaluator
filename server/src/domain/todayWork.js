@@ -1,28 +1,29 @@
 // Everything the Today screen shows, in one reply. Only what is on screen crosses the wire.
 import { attentionEmails, attentionRuns, attentionScope, dueItems } from './attention.js';
+import { can } from './areaRules.js';
 import { emailCounts } from './email.js';
 import { listTodayNotices } from './recipes/engine.js';
 import { latestSettings } from './settings.js';
 import { describeStepRun } from '../../../src/lib/stepSummary.js';
-import { calendarDay, weekOf } from '../../../src/lib/calendar.js';
+import { calendarDay, shiftDay } from '../../../src/lib/calendar.js';
 
-/** Live projects, whether any is behind, and this week's calendar. */
-async function projectWork(db, { ids, propertyId, day, owner }) {
-  const [start, end] = weekOf(day);
+/** Live projects, whether any is behind, and the calendar for the next 7 days. */
+async function projectWork(db, { ids, propertyId, day, owner }, access) {
+  const [start, end] = [day, shiftDay(day, 7)];
   const params = [day, start, end];
   const where = ['deleted_at IS NULL'];
   if (ids) where.push(`entity_id = ANY($${params.push(ids)})`);
   if (propertyId) where.push(`property_id = $${params.push(propertyId)}`);
-  const { rows: [work] } = await db.query(`
+  const { rows: [work] } = !can(access, 'work') ? { rows: [{ live: 0, behind: false, tasks: [] }] } : await db.query(`
     WITH visible AS (SELECT id, name, (SELECT p.name FROM properties p WHERE p.id = projects.property_id) AS property_name FROM projects WHERE ${where.join(' AND ')})
     SELECT count(DISTINCT t.project_id) FILTER (WHERE t.done_at IS NULL)::int AS live,
       coalesce(bool_or(t.done_at IS NULL AND t.due_on < $1::date), false) AS behind,
-      coalesce(json_agg(json_build_object('id', t.id, 'name', t.name, 'project_id', t.project_id, 'project_name', p.name, 'property_name', p.property_name, 'due_on', t.due_on, 'done_at', t.done_at)
+      coalesce(json_agg(json_build_object('id', t.id, 'name', t.name, 'project_id', t.project_id, 'project_name', p.name, 'property_name', p.property_name, 'due_on', t.due_on, 'done_at', t.done_at, 'owner_user_id', t.owner_user_id)
         ORDER BY t.due_on, t.id) FILTER (WHERE t.due_on >= $2::date AND t.due_on < $3::date), '[]') AS tasks
     FROM visible p JOIN tasks t ON t.project_id = p.id`, params);
   // The owner's calendar spans all properties and includes personal events.
-  work.viewings = owner ? (await db.query(`
-    SELECT id, title, scheduled_for, event_type, source, status FROM viewings
+  work.viewings = owner && can(access, 'calendar') ? (await db.query(`
+    SELECT id, title, scheduled_for, all_day, event_type, source, status, owner_user_id FROM viewings
     WHERE scheduled_for >= ($1::date::timestamp AT TIME ZONE 'Europe/London')
       AND scheduled_for < ($2::date::timestamp AT TIME ZONE 'Europe/London')
     ORDER BY scheduled_for`, [start, end])).rows : [];
@@ -42,7 +43,7 @@ const RUN_OPEN = ['running', 'waiting', 'awaiting_approval', 'paused'];
  */
 export async function recentRuns(db, { ids, propertyId }, limit = 5) {
   const params = [limit];
-  const where = ['NOT rr.dry_run'];
+  const where = ['NOT rr.dry_run', 'rr.parent_run_id IS NULL'];
   if (ids) where.push(`(rr.property_id IS NULL OR p.entity_id = ANY($${params.push(ids)}))`);
   if (propertyId) where.push(`rr.property_id = $${params.push(propertyId)}`);
   const runs = (await db.query(
@@ -90,12 +91,12 @@ export async function todaySummary(db, access, { entity_id: entityId = null, pro
   const scope = { ids, propertyId };
   const [items, work, emails, runs, notices, waiting, recent] = await Promise.all([
     dueItems(db, { access, entityId, propertyId, now, settings }),
-    projectWork(db, { ids, propertyId, day, owner }),
-    owner ? attentionEmails(db, { ...scope, limit: 500 }) : [],
-    owner ? attentionRuns(db, scope) : [],
-    owner ? listTodayNotices(db) : [],
-    owner ? emailCounts(db, { waiting: 'true', entity_id: entityId, property_id: propertyId }) : null,
-    owner ? recentRuns(db, scope) : [],
+    projectWork(db, { ids, propertyId, day, owner }, access),
+    owner && can(access, 'email') ? attentionEmails(db, { ...scope, limit: 500 }) : [],
+    owner && can(access, 'recipes') ? attentionRuns(db, scope) : [],
+    owner && can(access, 'recipes') ? listTodayNotices(db) : [],
+    owner && can(access, 'email') ? emailCounts(db, { waiting: 'true', entity_id: entityId, property_id: propertyId }) : null,
+    owner && can(access, 'recipes') ? recentRuns(db, scope) : [],
   ]);
   return {
     day,
@@ -103,7 +104,7 @@ export async function todaySummary(db, access, { entity_id: entityId = null, pro
     work,
     emails: emails.map(({ id, subject, from_name, from_address, attention_reason, attention_level }) => ({ id, subject, from_name, from_address, attention_reason, attention_level })),
     runs: runs.map(({ id, status, recipe_name, property_name, ai_review }) => ({ id, status, recipe_name, property_name, summary: ai_review?.summary || ai_review?.recommendation || null })),
-    notices: notices.map(({ id, run_id, title, message }) => ({ id, run_id, title, message })),
+    notices: notices.map(({ id, run_id, title, message, record_type, record_id }) => ({ id, run_id, title, message, call_id: record_type === 'call' ? record_id : null })),
     waiting,
     recent,
   };

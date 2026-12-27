@@ -45,9 +45,9 @@ const ROW_HINT = 'pointer-events-none sticky left-3 md:left-[calc(var(--pane)+12
 const DRAG_THRESHOLD_PX = 4;
 
 const STATUS_BAR_CLS = {
-  done: 'bg-emerald-600/90 text-white border-emerald-700/40',
+  done: 'bg-emerald-100 text-emerald-800 border-emerald-600/40',
   active: 'bg-brand text-surface border-brand/40',
-  waiting: 'bg-amber-500 text-white border-amber-600/40',
+  waiting: 'bg-amber-100 text-amber-900 border-amber-500/50',
   todo: 'bg-solid/85 text-white border-solid/40',
 };
 
@@ -62,7 +62,7 @@ const PRIORITY_TONE = {
   urgent: 'text-rose-700 font-semibold',
   high: 'text-amber-700 font-medium',
   normal: 'text-muted',
-  low: 'text-muted/70',
+  low: 'text-muted',
 };
 
 const MONTH_FMT = new Intl.DateTimeFormat('en-GB', { month: 'short', year: 'numeric', timeZone: 'UTC' });
@@ -572,8 +572,11 @@ export default function GanttChart({
     };
   }, [connectActive, allTasks, taskById, projectById, canWriteProject, onUpdateTask, showToast]);
 
+  // A finger on a bar scrolls the chart or opens the task. Only the dotted handle moves things on a phone (F-554).
+  const byFinger = useRef(false);
   const startBarGesture = (e, task, project, type) => {
-    if (e.button !== 0) return;
+    byFinger.current = e.pointerType === 'touch';
+    if (e.button !== 0 || byFinger.current) return;
     e.stopPropagation();
     const writable = canWriteProject(project);
     if (!writable) {
@@ -591,7 +594,7 @@ export default function GanttChart({
   };
 
   const startDependencyDrag = (e, task, project, sourceEnd, bar) => {
-    if (e.button !== 0) return;
+    if (e.button !== 0 || e.pointerType === 'touch') return;
     e.stopPropagation();
     e.preventDefault();
     if (!canWriteProject(project)) {
@@ -750,7 +753,7 @@ export default function GanttChart({
             <span className="truncate">{assignee.split(' ')[0]}</span>
           </span>
         ) : (
-          <span className="text-2xs text-muted/60">—</span>
+          <span className="text-2xs text-muted">—</span>
         ));
       case 'start_on':
         return edit('start_on',
@@ -786,7 +789,7 @@ export default function GanttChart({
             {t.checklist.filter((c) => c.done).length}/{t.checklist.length}
           </span>
         ) : (
-          <span className="text-2xs text-muted/60">—</span>
+          <span className="text-2xs text-muted">—</span>
         );
       case 'project':
         return <span className="truncate text-2xs text-muted">{row.project?.name || '—'}</span>;
@@ -814,7 +817,7 @@ export default function GanttChart({
             onChange={(scale) => updateSettings({ scale })}
             options={GANTT_SCALES.map((s) => ({ value: s.id, label: s.label }))}
           />
-          <Button size="sm" variant="ghost" onClick={() => scrollToToday(true)}>
+          <Button size="sm" onClick={() => scrollToToday(true)}>
             Today
           </Button>
           <Chip tone="danger" active={settings.showCriticalPath} title="Highlight tasks and dependency links on the critical path"
@@ -1310,6 +1313,7 @@ export default function GanttChart({
                       )}
                       title={`${effTask.name} (${formatShortRange(bar.span.start, bar.span.end)} · ${bar.span.durationDays}d)${isCritical ? ' · Critical path' : ''}`}
                       onPointerDown={(e) => startBarGesture(e, row.task, project, 'move')}
+                      onClick={(e) => { if (byFinger.current) { e.stopPropagation(); onTaskClick?.(row.task); } }}
                     >
                       {/* Left resize handle */}
                       {writable && (

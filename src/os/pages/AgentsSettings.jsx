@@ -1,8 +1,8 @@
+// Settings > Agents: named agents built on your Hermes profiles, used by Chat, research and recipes.
 import { useState } from 'react';
-import { Button, Card, Notice, Select, TextInput, Tag, cx, Heading, TextBox, Glyph } from '../../components/ui.jsx';
+import { Button, Card, Notice, Select, TextInput, Tag, cx, Heading, TextBox, Glyph, TextButton, RefreshButton } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
-import { ErrorNotice, Loading, PageHeader, RequireServer } from '../components.jsx';
-import { useSession } from '../session.jsx';
+import { ErrorNotice, Loading, TableHeader } from '../components.jsx';
 
 const keyOf = (row) => 'workshop::' + row.id;
 const unique = (choices) => [...new Map(choices.map((v) => [v.value, v])).values()];
@@ -210,7 +210,7 @@ function Destination({ target, row, onSync, busy }) {
   );
 }
 
-function Workshop() {
+export default function AgentsSettings() {
   const data = useLoad(async () => {
     const [all, cfg] = await Promise.all([api.get('/api/hermes/workshop'), api.get('/api/hermes/config')]);
     return { ...all, selected: cfg.agent };
@@ -256,28 +256,6 @@ function Workshop() {
   };
   return (
     <div className="space-y-3 sm:space-y-4">
-      <PageHeader
-        title="Agents"
-        actions={
-          !editing && (
-            <div className="flex flex-wrap gap-2">
-              <Button onClick={data.reload} disabled={data.loading}>
-                Refresh from Hermes
-              </Button>
-              <Button
-                variant="primary"
-                disabled={!options.length}
-                onClick={() => {
-                  tell('');
-                  edit({});
-                }}
-              >
-                New agent
-              </Button>
-            </div>
-          )
-        }
-      />
       <ErrorNotice error={error || data.error} />
       {msg && <Notice tone="success">{msg}</Notice>}
       {errors.map((e) => (
@@ -289,31 +267,12 @@ function Workshop() {
         <Editor initial={editing} inventory={data.data} close={() => edit(null)} done={done} />
       ) : (
         <>
-          <Card
-            title="Connected profiles"
-            actions={
-              <a className="text-sm text-brand underline" href="#/settings/ai">
-                Manage connections
-              </a>
-            }
-          >
-            <div className="flex flex-wrap gap-2">
-              {options
-                .filter((o) => !o.provider)
-                .map((o) => (
-                  <Tag key={o.id}>
-                    {o.connectionLabel} · {o.model}
-                  </Tag>
-                ))}
-            </div>
-            {!options.length && (
-              <p className="text-sm">Connect your Hermes API server, then refresh this list to choose a model.</p>
-            )}
-            <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm text-brand underline">
-              <a href="#/chat">Open chat</a>
-              <a href="#/settings/research">Choose a research agent</a>
-              <button onClick={() => toggle(!archived)}>{archived ? 'Active agents' : 'Archived agents'}</button>
-            </div>
+          <Card padded={false}>
+            <TableHeader title={archived ? 'Archived agents' : 'Your agents'} info="A name, a role and a model for a profile on your Hermes server. Chat, research and recipes can use them" actions={<>
+              <RefreshButton label="Refresh from Hermes" busy={data.loading} onClick={data.reload} />
+              <Button onClick={() => toggle(!archived)}>{archived ? 'Active agents' : 'Archived agents'}</Button>
+              <Button disabled={!options.length} onClick={() => { tell(''); edit({}); }}>New agent</Button>
+            </>} />
           </Card>
           <div className="grid gap-4 lg:grid-cols-2">
             {rows
@@ -347,7 +306,7 @@ function Workshop() {
                           )}
                         </>
                       )}
-                      <Button size="sm" variant="ghost" disabled={busy} onClick={() => act(() => archive(row))}>
+                      <Button size="sm" disabled={busy} onClick={() => act(() => archive(row))}>
                         {row.archived ? 'Restore' : 'Archive'}
                       </Button>
                     </div>
@@ -372,6 +331,29 @@ function Workshop() {
                 : 'Create an agent to give a connected profile a name, a role and a model.'}
             </Notice>
           )}
+          <Card
+            title="Connected profiles"
+            actions={
+              <TextButton href="#/settings/ai">Manage connections</TextButton>
+            }
+          >
+            <div className="flex flex-wrap gap-2">
+              {options
+                .filter((o) => !o.provider)
+                .map((o) => (
+                  <Tag key={o.id}>
+                    {o.connectionLabel} · {o.model}
+                  </Tag>
+                ))}
+            </div>
+            {!options.length && (
+              <p className="text-sm">Connect your Hermes API server, then refresh this list to choose a model.</p>
+            )}
+            <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm text-brand underline">
+              <a href="#/chat">Open chat</a>
+              <a href="#/settings/research">Choose a research agent</a>
+            </div>
+          </Card>
           <details className="panel-inset p-4 text-sm">
             <summary>
               Profile sync · {targets.length} of 2 destinations connected
@@ -397,13 +379,5 @@ function Workshop() {
         </>
       )}
     </div>
-  );
-}
-export default function AgentWorkshop() {
-  const session = useSession();
-  return (
-    <RequireServer title="Agents">
-      {session.isOwner ? <Workshop /> : <Notice>Only the owner can manage agents.</Notice>}
-    </RequireServer>
   );
 }

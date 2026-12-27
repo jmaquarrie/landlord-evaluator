@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { DEAL_TABS, FINANCE_TABS, MAX_TABS, OWNERS_SECTIONS, PROPERTY_TABS, RENTAL_RULES_SECTIONS, SECTION_LINKS, findSection, tabsFor } from './pageSections.js';
+import { DEAL_TABS, FINANCE_TABS, GROWTH_SECTIONS, MAX_TABS, OWNERS_SECTIONS, PROPERTY_TABS, RENTAL_RULES_SECTIONS, SECTION_LINKS, findSection, tabsFor } from './pageSections.js';
 import { DESTINATIONS, EARLIER_GROUPS, destinationOf } from './destinations.js';
 
 // Every address these pages had when each was its own tab. Emails, calendar entries and saved chats
 // still use them, so none may ever be dropped.
 const OLD = {
   property: [PROPERTY_TABS, ['overview', 'floor-plan', 'maintenance', 'tenancy', 'compliance', 'value', 'loans', 'insurance', 'money', 'invoices', 'emails', 'area', 'sell', 'documents', 'activity']],
-  finance: [FINANCE_TABS, ['overview', 'transactions', 'pnl', 'balance-sheet', 'cashflow', 'networth', 'goals', 'loans', 'insurance', 'invoices', 'statements', 'agents', 'bank', 'capital', 'incorporation']],
+  finance: [FINANCE_TABS, ['overview', 'transactions', 'pnl', 'balance-sheet', 'cashflow', 'goals', 'loans', 'insurance', 'invoices', 'statements', 'agents', 'bank', 'capital', 'incorporation']],
   deal: [DEAL_TABS, ['brr', 'strategy', 'value-add', 'cashflow', 'long-term', 'viewing', 'evidence', 'files', 'notes', 'who-buys']],
 };
 
@@ -27,6 +27,7 @@ describe('tabs and their sections', () => {
         expect([name, id, tab.sections.some((s) => s.id === id)]).toEqual([name, id, true]);
       }
     }
+    expect(findSection(FINANCE_TABS, 'networth').section).toBe('balance-sheet');
     expect(findSection(FINANCE_TABS, 'ledger').tab.id).toBe('transactions');
     expect(findSection(FINANCE_TABS, 'guarantees')).toMatchObject({ tab: { id: 'borrowing' }, section: 'loans' });
   });
@@ -50,20 +51,28 @@ describe('tabs and their sections', () => {
     for (const list of [RENTAL_RULES_SECTIONS, OWNERS_SECTIONS]) expect(list.some((s) => s.main || s.open)).toBe(true);
   });
 
-  it('puts closed parts first, so a long list never buries them, except on a property’s overview (F-520)', () => {
+  it('puts what the tab is for first, with the closed rows under it', () => {
     expect(PROPERTY_TABS[0].sections.map((s) => s.id)).toEqual(['overview', 'floor-plan', 'area', 'projects']);
-    const lists = [PROPERTY_TABS.slice(1), FINANCE_TABS, DEAL_TABS].flatMap((tabs) => tabs.map((t) => t.sections)).concat([RENTAL_RULES_SECTIONS, OWNERS_SECTIONS]);
+    expect(PROPERTY_TABS.find((t) => t.id === 'finances').sections.at(-1)).toMatchObject({ id: 'invoices' });
+    expect(DEAL_TABS[0].sections.map((s) => s.id)).toEqual(['brr', 'cashflow', 'long-term', 'evidence']);
+    const lists = [PROPERTY_TABS, FINANCE_TABS, DEAL_TABS].flatMap((tabs) => tabs.map((t) => t.sections)).concat([RENTAL_RULES_SECTIONS, OWNERS_SECTIONS, GROWTH_SECTIONS]);
     for (const list of lists) {
-      const showing = list.map((s) => Boolean(s.main || s.open));
-      expect([list.map((s) => s.id), showing]).toEqual([list.map((s) => s.id), [...showing].sort()]);
+      const closed = list.map((s) => !(s.main || s.open));
+      expect([list.map((s) => s.id), closed]).toEqual([list.map((s) => s.id), [...closed].sort()]);
     }
   });
 
   it('hides owner-only parts from members', () => {
-    const tabs = tabsFor(PROPERTY_TABS, false);
+    const tabs = tabsFor(PROPERTY_TABS, { isOwner: false, isAdmin: false, can: () => true });
     expect(tabs.map((t) => t.id)).not.toContain('timeline');
     expect(findSection(tabs, 'sell').tab.id).toBe('overview');
     expect(findSection(tabs, 'loans').section).toBe('loans');
+  });
+
+  it('gives a manager the parts in their areas', () => {
+    const manager = (...areas) => tabsFor(PROPERTY_TABS, { isOwner: true, isAdmin: false, can: (a) => areas.includes(a) }).map((t) => t.id);
+    expect(manager('properties')).toEqual(['overview', 'tenancy', 'documents']);
+    expect(manager('properties', 'work', 'email')).toEqual(['overview', 'tenancy', 'maintenance', 'documents', 'timeline']);
   });
 
   it('lets search jump to a section', () => {

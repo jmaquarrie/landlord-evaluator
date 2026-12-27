@@ -25,7 +25,7 @@ export function WhatToDo({ p }) {
   if (x.sold) return <Notice>This property is sold.</Notice>;
   if (!x.pick) {
     return (
-      <Card title="What to do" actions={<Button variant="primary" onClick={() => navigate(x.action.href.slice(1))}>{x.action.label}</Button>}>
+      <Card title="What to do" actions={<Button onClick={() => navigate(x.action.href.slice(1))}>{x.action.label}</Button>}>
         <p className="text-sm text-ink">To compare the options, add:</p>
         <ul className="mt-1 list-disc pl-5 text-sm text-ink">{x.missing.map((m) => <li key={m}>{m}</li>)}</ul>
       </Card>
@@ -42,7 +42,7 @@ export function WhatToDo({ p }) {
       </div>
 
       <Card title="What to do" info="Worked out by fixed rules from your own figures, after tax. A guide, not tax or financial advice."
-        actions={x.action && <Button variant="primary" onClick={() => navigate(x.action.href.slice(1))}>{x.action.label}</Button>}>
+        actions={x.action && <Button onClick={() => navigate(x.action.href.slice(1))}>{x.action.label}</Button>}>
         <div className="font-display text-2xl font-bold text-ink">{x.label}</div>
         <p className="mt-1 text-sm text-ink">{x.why}</p>
         {x.also.map((a) => <p key={a.key} className="mt-2 text-sm text-ink"><span className="font-semibold">Also {a.label.toLowerCase()}.</span> {a.why} <a className={link} href={a.action.href}>{a.action.label}</a></p>)}

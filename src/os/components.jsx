@@ -5,7 +5,7 @@ import ObjectActions from './components/ObjectActions.jsx';
 // Building blocks shared by the NectarOS screens.
 import { createPortal } from 'react-dom';
 import { Suspense, createContext, lazy, useContext, useEffect, useRef, useState } from 'react';
-import { Button, Card, CardCorner, CardLink, cx, EmptyState, Info, Notice, Select, Spinner, Tag, TextInput, Toggle, Chip, IconButton, TextButton, Heading, Buttons, DataTable, Input, Glyph, useSaidAbove } from '../components/ui.jsx';
+import { Button, Card, CardCorner, CardLink, cx, EmptyState, RefreshButton, Info, Notice, Select, LogoLoader, Spinner, Tag, TextInput, Toggle, Chip, IconButton, TextButton, Heading, Buttons, DataTable, Input, Glyph, useSaidAbove } from '../components/ui.jsx';
 // Drive picker loads only when opened, keeping it out of the first page load.
 const DriveFiles = lazy(() => import('./DriveFiles.jsx'));
 import { useStore } from '../state/store.jsx';
@@ -50,18 +50,38 @@ export function useTitleInBar(title) {
 }
 
 /**
+ * A page's buttons, always in this order whatever the page passes: facts and the view switch (`actions`),
+ * refresh, Actions, then the one orange button (`main`). A menu of one choice is a plain button.
+ */
+export function PageActions({ actions, refresh, menu, main }) {
+  const items = (menu || []).filter(Boolean);
+  const choices = items.filter((i) => i !== 'divider');
+  return (
+    <>
+      {actions}
+      {refresh && <RefreshButton {...refresh} />}
+      {choices.length === 1 ? <Button variant={choices[0].danger ? 'danger' : undefined} disabled={choices[0].disabled} onClick={choices[0].onClick}>{choices[0].label}</Button>
+        : choices.length > 1 && <ActionsMenu items={items} />}
+      {main && <Button variant="primary" disabled={main.disabled} href={main.href} onClick={main.onClick}>{main.label}</Button>}
+    </>
+  );
+}
+
+/**
  * Page title, one optional line of facts (subtitle), an (i) hint (info) and the page's buttons.
  * On pages with a section bar the bar already shows the title, so the hint and buttons go into the
  * bar and the header takes no space of its own.
+ * `refresh` { onClick, busy, label? }, `menu` as in ActionsMenu, `main` { label, onClick | href, disabled? }.
  */
-export function PageHeader({ eyebrow, title, subtitle, info, actions }) {
+export function PageHeader({ eyebrow, title, subtitle, info, actions, refresh, menu, main }) {
+  const buttons = (actions || refresh || menu?.some(Boolean) || main) && <PageActions {...{ actions, refresh, menu, main }} />;
   const bar = useContext(SectionBarContext);
   const inBar = useTitleInBar(title);
   if (inBar) {
     return (
       <>
         {info && bar.infoSlot && createPortal(<Info>{info}</Info>, bar.infoSlot)}
-        {actions && bar.actionsSlot && createPortal(<Buttons size="sm">{actions}</Buttons>, bar.actionsSlot)}
+        {buttons && bar.actionsSlot && createPortal(<Buttons size="sm">{buttons}</Buttons>, bar.actionsSlot)}
         {subtitle && <p className="mb-2 min-w-0 break-words text-xs text-muted">{subtitle}</p>}
       </>
     );
@@ -76,9 +96,9 @@ export function PageHeader({ eyebrow, title, subtitle, info, actions }) {
         </div>
         {subtitle && <p className="break-words text-xs text-muted">{subtitle}</p>}
       </div>
-      {actions && (
+      {buttons && (
         <div className="no-scrollbar ml-auto flex max-w-full flex-nowrap items-center gap-1.5 overflow-x-auto sm:flex-wrap sm:overflow-visible">
-          <Buttons size="md">{actions}</Buttons>
+          <Buttons size="md">{buttons}</Buttons>
         </div>
       )}
     </div>
@@ -86,8 +106,8 @@ export function PageHeader({ eyebrow, title, subtitle, info, actions }) {
 }
 
 export function ErrorNotice({ error, onRetry }) {
-  if (!error) return null;
-  const details = error.details && typeof error.details === 'object'
+  if (!error || error.quiet) return null;
+  const details = error.details && typeof error.details === 'object' && !error.details.noAccess
     ? Object.entries(error.details).map(([k, v]) => `${k}: ${v}`).join('; ')
     : null;
   return (
@@ -104,10 +124,17 @@ export function ErrorNotice({ error, onRetry }) {
   );
 }
 
+/** A record's page when the record can't be opened: gone, or a fault worth trying again. */
+export function RecordError({ error, name, back, onRetry }) {
+  if (![403, 404].includes(error.status)) return <ErrorNotice error={error} onRetry={onRetry} />;
+  return <EmptyState as="h1" title={error.status === 404 ? `${name} not found` : `You can’t open this ${name.toLowerCase()}`}
+    body={error.status === 404 ? 'It may have been deleted.' : 'Ask an owner for access.'} action={<Button variant="primary" href={back.href}>Back to {back.label}</Button>} />;
+}
+
 export function Loading() {
   return (
-    <div className="py-4 text-center">
-      <Spinner />
+    <div className="flex justify-center py-6" role="status" aria-label="Loading">
+      <LogoLoader />
     </div>
   );
 }
@@ -229,8 +256,10 @@ export function TableHeader({ title, subtitle, info, actions }) {
 }
 
 /** A plain table in the design's style. Cells don't wrap (the table scrolls sideways on phones) unless the column sets wrap. columns: [{ key, label, render?, className?, align?, wrap?, sortable? }] */
-export function Table({ columns, rows, onRowClick, empty, rowKey = (r) => r.id, sticky = false, sort = null, onSort = null }) {
-  if (!rows?.length) return empty ?? null;
+/** `groups` ([{ id, head, rows }]) puts rows under headings in one table, so every group's columns line up. */
+export function Table({ columns, rows, groups, onRowClick, empty, rowKey = (r) => r.id, sticky = false, sort = null, onSort = null }) {
+  const parts = groups?.filter((g) => g.rows.length) || (rows?.length ? [{ id: 'all', rows }] : []);
+  if (!parts.length) return empty ?? null;
   return (
     <DataTable sticky={sticky}>
       <thead>
@@ -254,45 +283,53 @@ export function Table({ columns, rows, onRowClick, empty, rowKey = (r) => r.id, 
                     <span>{c.label}</span>
                     {activeSort && <Glyph name={activeSort === 'desc' ? 'down' : 'up'} className="!h-3 !w-3 text-brand" />}
                   </button>
-                ) : c.label}
+                ) : (c.label || <span className="sr-only">Actions</span>)}
               </th>
             );
           })}
         </tr>
       </thead>
-      <tbody>
-        {rows.map((r) => (
-          <tr
-            key={rowKey(r)}
-            tabIndex={onRowClick ? 0 : undefined}
-            onKeyDown={onRowClick ? e => {
-              if (e.target === e.currentTarget && e.key === 'Enter') onRowClick(r);
-            } : undefined}
-            onClick={onRowClick ? () => onRowClick(r) : undefined}
-            className={cx(onRowClick && 'cursor-pointer')}
-          >
-            {columns.map((c) => (
-              <td key={c.key} className={cx('align-middle', !c.wrap && 'whitespace-nowrap', c.align === 'right' && 'text-right tabular-nums', c.className)}>
-                {c.render ? c.render(r) : (r[c.key] ?? '—')}
-              </td>
-            ))}
-          </tr>
-        ))}
-      </tbody>
+      {parts.map((part) => (
+        <tbody key={part.id}>
+          {part.head && (
+            <tr>
+              <th scope="colgroup" colSpan={columns.length} className="border-t border-line bg-paper/70 text-left"><div className="sticky left-3 inline-flex max-w-[85vw] items-center gap-2 normal-case sm:left-4">{part.head}</div></th>
+            </tr>
+          )}
+          {part.rows.map((r) => (
+            <tr
+              key={rowKey(r)}
+              tabIndex={onRowClick ? 0 : undefined}
+              onKeyDown={onRowClick ? (e) => {
+                if (e.target === e.currentTarget && e.key === 'Enter') onRowClick(r);
+              } : undefined}
+              onClick={onRowClick ? () => onRowClick(r) : undefined}
+              className={cx(onRowClick && 'cursor-pointer')}
+            >
+              {columns.map((c) => (
+                <td key={c.key} className={cx('align-middle', !c.wrap && 'whitespace-nowrap', c.align === 'right' && 'text-right tabular-nums', c.className)}>
+                  {c.render ? c.render(r) : (r[c.key] ?? '—')}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      ))}
     </DataTable>
   );
 }
 
 /** Inputs for the custom fields defined in Settings > Fields for one record type. */
-export function CustomFieldInputs({ defs, value = {}, onChange }) {
-  const active = (defs || []).filter((d) => !d.archived).sort((a, b) => a.position - b.position);
+/** `only`: 'needed' for the required ones, which stay in sight, and 'rest' for the others, which wait in More details. */
+export function CustomFieldInputs({ defs, value = {}, onChange, only }) {
+  const active = (defs || []).filter((d) => !d.archived && (!only || (only === 'needed') === !!d.required)).sort((a, b) => a.position - b.position);
   if (!active.length) return null;
   const set = (k, v) => onChange({ ...value, [k]: v === '' ? null : v });
   const opts = (d) => (d.options || []).map((o) => (typeof o === 'string' ? { value: o, label: o } : { value: o.value, label: o.label ?? o.value }));
   return (
     <div className="grid gap-3 sm:grid-cols-2">
       {active.map((d) => {
-        const label = `${d.label}${d.required ? ' *' : ''}`;
+        const { label } = d;
         const v = value[d.key];
         switch (d.type) {
           case 'boolean':
@@ -306,7 +343,7 @@ export function CustomFieldInputs({ defs, value = {}, onChange }) {
           case 'date':
             return <TextInput key={d.key} label={label} type="date" value={v ?? ''} onChange={(x) => set(d.key, x)} />;
           case 'select':
-            return <Select key={d.key} label={label} value={v ?? ''} onChange={(x) => set(d.key, x)} options={[{ value: '', label: '—' }, ...opts(d)]} />;
+            return <Select key={d.key} label={label} value={v ?? ''} onChange={(x) => set(d.key, x)} options={[{ value: '', label: 'Not set' }, ...opts(d)]} />;
           case 'multiselect':
             return (
               <fieldset key={d.key} className="flex flex-col gap-1">
@@ -396,7 +433,7 @@ function ProposeTask({ finding, attachment, projectId }) {
   return open ? (
     <div className="mt-2 space-y-2">
       <TextInput label="Task" maxLength={200} value={name} onChange={setName} />
-      <TextInput label="Due date (optional)" type="date" value={due} onChange={setDue} />
+      <TextInput label="Due date" type="date" value={due} onChange={setDue} />
       <ErrorNotice error={error} />
       <div className="flex flex-wrap gap-2">
         <Button variant="primary" disabled={busy || !name.trim()} onClick={submit}>

@@ -8,10 +8,15 @@ import { setting } from './settings.js';
 import { RESOURCES } from './resources.js';
 import { validateCustom } from './customFields.js';
 import { audit } from './audit.js';
+import { checkOwnerChange, ownerForNew } from './recordOwners.js';
+import { agentContact } from './agencies.js';
 import { badRequest, notFound } from './errors.js';
 import { newId, today } from './ids.js';
 import { ENROL_RECORD_BY_PATH } from '../../../src/lib/recipeEnrolment.js';
 import { FULL_ACCESS, assertCan, forbidden, requireOwner, scopeCondition } from './access.js';
+
+/** Columns that hold a letting agent, which people choose by company. */
+const AGENT_COLUMN = { properties: 'letting_agent_id', tenancies: 'agent_contact_id' };
 
 const IDENT = /^[a-z_][a-z0-9_]*$/;
 
@@ -88,12 +93,12 @@ function hidePrivate(r, access, row) {
 }
 
 const SUMMARY_COLUMNS = {
-  contacts: ['id', 'name', 'kind', 'company', 'company_id', 'email', 'phone', 'trades', 'tags', 'core_team', 'do_not_call', 'preferred_channel'],
-  companies: ['id', 'name', 'kind', 'email', 'phone', 'tags'],
-  properties: ['id', 'entity_id', 'name', 'address', 'postcode', 'status', 'strategy', 'beds', 'letting_agent_id', 'photo_id'],
-  projects: ['id', 'entity_id', 'property_id', 'deal_id', 'name', 'stage'],
+  contacts: ['id', 'name', 'kind', 'company', 'company_id', 'email', 'phone', 'trades', 'tags', 'core_team', 'do_not_call', 'preferred_channel', 'owner_user_id'],
+  companies: ['id', 'name', 'kind', 'website', 'email', 'phone', 'tags', 'owner_user_id'],
+  properties: ['id', 'entity_id', 'name', 'address', 'postcode', 'status', 'strategy', 'beds', 'letting_agent_id', 'photo_id', 'owner_user_id'],
+  projects: ['id', 'entity_id', 'property_id', 'deal_id', 'name', 'stage', 'owner_user_id'],
   tenancies: ['id', 'property_id', 'tenants', 'status', 'start_on', 'fixed_term_end', 'ended_on', 'rent', 'rent_frequency', 'rent_due_day', 'agent_contact_id'],
-  deals: ['id', 'entity_id', 'property_id', 'stage'],
+  deals: ['id', 'entity_id', 'property_id', 'stage', 'owner_user_id'],
   entities: ['id', 'name', 'kind', 'color', 'archived_at'],
 };
 
@@ -187,12 +192,15 @@ export async function createRecord(db, path, body, { access = FULL_ACCESS, purch
   if (r.custom) row.custom = validateCustom(row.custom || {}, await fieldDefs(db, r.custom), { creating: true });
   if (r.beforeWrite) row = await r.beforeWrite(db, row);
   row = await checkOwnership(db, r, row);
+  if (r.columns.includes('owner_user_id')) row.owner_user_id = await ownerForNew(db, access, row.owner_user_id);
+  if (row.owner_user_id === undefined) delete row.owner_user_id;
   await checkLinks(db, path, row, access);
   if (path === 'ledger') await checkProjectLine(db, row, access);
   if (path === 'tasks' && planLocation) row.plan_location = planLocation;
   const id = body.id || newId();
   await assertCan(db, r, access, { ...row, id }, 'write');
   if (path === 'tasks') await checkTaskLinks(db, {...row,id});
+  if (row[AGENT_COLUMN[path]]) row[AGENT_COLUMN[path]] = await agentContact(db, row[AGENT_COLUMN[path]], access);
   const cols = ['id', ...Object.keys(row)];
   const vals = [id, ...Object.keys(row).map((c) => toParam(r, c, row[c]))];
   const { rows } = await db.query(
@@ -230,7 +238,7 @@ export async function updateRecord(db, path, id, body, { access = FULL_ACCESS, a
   if (path === 'tasks' && body?.done_at) await db.query('SELECT id FROM tasks WHERE id=$1 FOR UPDATE',[id]);
   const before = await getRecord(db, path, id, { access, internal: true });
   await assertCan(db, r, access, before, 'write');
-  let patch = pick(r, body);
+  let patch = await checkOwnerChange(db, access, before, pick(r, body));
   await checkLinks(db, path, patch, access);
   if (path === 'contacts' && access.automation && before.do_not_call && patch.do_not_call === false) throw forbidden('Only a person can allow calls to someone marked do not call.');
   if (path === 'projects') {
@@ -286,6 +294,7 @@ export async function updateRecord(db, path, id, body, { access = FULL_ACCESS, a
       throw badRequest('Choose a date fixed within the property ownership period, up to today.');
   }
   if (path === 'tasks') await checkTaskLinks(db, {...before,...patch}, before);
+  if (patch[AGENT_COLUMN[path]]) patch[AGENT_COLUMN[path]] = await agentContact(db, patch[AGENT_COLUMN[path]], access);
   const cols = Object.keys(patch);
   if (!cols.length) return hidePrivate(r, access, before);
   const sets = cols.map((c, i) => `${c} = $${i + 2}`);

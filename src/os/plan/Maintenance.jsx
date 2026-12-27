@@ -1,11 +1,11 @@
 import { useState } from 'react';
-import { Button, Modal, Select, Tag, TextArea, TextInput, cx, TextButton, Heading, Segmented, Input } from '../../components/ui.jsx';
+import { Button, Select, Tag, TextArea, TextInput, cx, Heading, Segmented, Input } from '../../components/ui.jsx';
 import { calendarDay } from '../../lib/calendar.js';
 import { locationName } from '../../lib/floorPlan.js';
 import { api } from '../api.js';
-import { ErrorNotice } from '../components.jsx';
 import { useSession } from '../session.jsx';
 import { NewProjectModal } from '../pages/ProjectsPage.jsx';
+import FormModal, { Fields } from '../components/FormModal.jsx';
 
 export const endpoint = (id) => '/api/properties/' + id + '/floor-plan';
 const dateLabel = (value) =>
@@ -22,6 +22,8 @@ const planUrl = (loc) =>
   encodeURIComponent(loc.floorId) +
   '&spot=' +
   encodeURIComponent(loc.key);
+
+const NEW_PROJECT = 'new';
 
 export function TaskDialog({ property, projects, location, revision, close, refresh }) {
   const { entities } = useSession();
@@ -65,50 +67,16 @@ export function TaskDialog({ property, projects, location, revision, close, refr
       />
     );
   return (
-    <Modal
-      open
-      title="New maintenance task"
-      onClose={() => !busy && close()}
-      footer={
-        <>
-          <Button onClick={close} disabled={busy}>
-            Cancel
-          </Button>
-          <Button variant="primary" disabled={busy || !name.trim() || !projectId} onClick={create}>
-            Create task
-          </Button>
-        </>
-      }
-    >
-      <div className="space-y-3">
-        <ErrorNotice error={error} />
-        <p className="text-sm text-muted">
-          {property.name} · {location.label}
-        </p>
-        <TextInput
-          autoFocus
-          label="What needs fixing?"
-          value={name}
-          onChange={setName}
-          maxLength={300}
-          placeholder="Replace leaking radiator valve"
-        />
-        <Select
-          label="Project"
-          value={projectId}
-          onChange={setProject}
-          options={[
-            { value: '', label: 'Choose a project' },
-            ...projects.map((p) => ({ value: p.id, label: p.name + (p.property_id ? '' : ' · General') })),
-          ]}
-        />
-        <TextButton onClick={() => setNewProject(true)}>
-          New project
-        </TextButton>
-        <TextArea style={{minHeight:80}} label="Instructions" rows={3} value={description} onChange={setDescription} />
-        <TextInput label="Due date (optional)" type="date" value={due} onChange={setDue} />
-      </div>
-    </Modal>
+    <FormModal title="New maintenance task" onClose={close} save={create} busy={busy} error={error} needs={[!name.trim() && 'what needs fixing', !projectId && 'a project']}>
+      <p className="text-sm text-muted">{property.name} · {location.label}</p>
+      <TextInput autoFocus label="What needs fixing?" value={name} onChange={setName} maxLength={300} placeholder="Replace leaking radiator valve" />
+      <Fields>
+        <Select label="Project" value={projectId} onChange={(id) => (id === NEW_PROJECT ? setNewProject(true) : setProject(id))}
+          options={[...(projectId ? [] : [{ value: '', label: 'Choose…' }]), ...projects.map((p) => ({ value: p.id, label: p.name + (p.property_id ? '' : ' · General') })), { value: NEW_PROJECT, label: 'New project' }]} />
+        <TextInput label="Due date" type="date" value={due} onChange={setDue} />
+      </Fields>
+      <TextArea label="Notes" rows={3} value={description} onChange={setDescription} />
+    </FormModal>
   );
 }
 
@@ -135,30 +103,11 @@ function FixDialog({ item, close, refresh }) {
     }
   }
   return (
-    <Modal
-      open
-      title={item.fixed_on ? 'Edit maintenance log' : 'Mark fixed'}
-      onClose={() => !busy && close()}
-      footer={
-        <Button variant="primary" disabled={!date || busy} onClick={save}>
-          {item.fixed_on ? 'Save log' : 'Complete task'}
-        </Button>
-      }
-    >
-      <div className="space-y-3">
-        <ErrorNotice error={error} />
-        <Heading>{item.title || item.name}</Heading>
-        <TextInput label="Date fixed" type="date" value={date} max={calendarDay(Date.now())} onChange={setDate} />
-        <TextArea
-          style={{minHeight:88}}
-          label="Repair notes (optional)"
-          rows={4}
-          value={notes}
-          onChange={setNotes}
-          placeholder="Work carried out, materials, contractor or warranty…"
-        />
-      </div>
-    </Modal>
+    <FormModal title={item.fixed_on ? 'Edit maintenance log' : 'Mark fixed'} onClose={close} save={save} saveLabel={item.fixed_on ? 'Save' : 'Mark fixed'} busy={busy} error={error} needs={!date && 'a date'}>
+      <Heading>{item.title || item.name}</Heading>
+      <TextInput label="Date fixed" type="date" value={date} max={calendarDay(Date.now())} onChange={setDate} />
+      <TextArea label="Notes" rows={3} value={notes} onChange={setNotes} placeholder="What was done, by whom, any warranty" />
+    </FormModal>
   );
 }
 

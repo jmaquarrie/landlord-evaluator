@@ -1,8 +1,11 @@
 import HiddenReports from '../components/HiddenReports.jsx';
-import {calendarRows,calendarDay,weekOf} from '../../lib/calendar.js';
+import { calendarDay, calendarRows, calendarTime, daysAway, shiftDay } from '../../lib/calendar.js';
+import { isWide } from '../../lib/reportWidths.js';
+import { NoReportMenu } from '../components/ReportMenu.jsx';
+import { OwnerMark } from '../components/RecordOwner.jsx';
 import LinkedText from '../components/LinkedText.jsx';
-import { createContext,lazy,Suspense,useContext,useEffect,useState } from 'react';
-import { Button, Card as BaseCard, CardCorner, Notice, Tag, cx, TextButton, Heading, Caret, DataTable, IconButton } from '../../components/ui.jsx';
+import { createContext,lazy,Suspense,useContext,useEffect,useRef,useState } from 'react';
+import { Button, Card as BaseCard, Notice, Tag, cx, TextButton, Heading, Caret, DataTable, IconButton } from '../../components/ui.jsx';
 import { useStore } from '../../state/store.jsx';
 import { api, useLoad } from '../api.js';
 import { entityFilter, useSession } from '../session.jsx';
@@ -16,16 +19,15 @@ import DailyBrief from '../components/DailyBrief.jsx';
 import TodayGrid from '../components/TodayGrid.jsx';
 import TodayReport from '../components/TodayReport.jsx';
 import AddBox from '../components/AddBox.jsx';
-import { PROFIT_THIS_MONTH, boxById } from '../../lib/todayBoxes.js';
+import { PROFIT_THIS_MONTH, boxById, canShowBox } from '../../lib/todayBoxes.js';
 import { useVersion } from '../useVersion.js';
-import { DEFAULT_CARDS, cardsInOrder } from '../../lib/todayCards.js';
+import { cardsFor, cardsInOrder, inOrder, moveCard } from '../../lib/todayCards.js';
 import { useTodayCards } from '../useTodayCards.js';
 // The chart library and the approvals strip load after the first paint, not before it.
 const MonthsChart = lazy(() => import('./Books.jsx').then((m) => ({ default: m.MonthsChart })));
 const PendingApprovalsStrip = lazy(() => import('../components/CallsInbox.jsx').then((m) => ({ default: m.PendingApprovalsStrip })));
 
 const BRIEF = 'Do these first'; // its saved name; the heading is Requires your attention (F-405)
-const LINKS = 'Reports and workspaces';
 const DayContext=createContext(null);
 function TodayLayout({children}) {
   const cards=useTodayCards();
@@ -42,7 +44,7 @@ function Card({section,title,subtitle,children,actions,className,...props}){
   const id=section||title;
   const closed=hidden.includes(id);
   return <BaseCard {...props} className={cx(className,!closed && 'h-full')} collapsed={closed} onHeaderClick={e=>{if(!e.target.closest('a,button,input,select')) toggle(id);}} actions={!closed && actions} subtitle={!closed && subtitle}
-    title={<button type="button" aria-expanded={!closed} className="flex w-full items-center gap-2 text-left" onClick={()=>toggle(id)}>
+    title={<button type="button" aria-expanded={!closed} className="flex min-h-6 w-full items-center gap-2 text-left" onClick={()=>toggle(id)}>
       <Caret open={!closed} />{title}</button>}>
     {!closed && children}
   </BaseCard>;
@@ -65,6 +67,24 @@ function greeting() {
   return h < 12 ? 'Morning' : h < 18 ? 'Afternoon' : 'Evening';
 }
 
+/** The month in three lines at most, written afresh at 6am (F-603). Nothing shows until it has loaded, or if it can't. */
+function MonthSoFar() {
+  const session = useSession();
+  const filter = { ...entityFilter(session), property_id: session.property?.id };
+  const note = useLoad(() => api.get('/api/review/month-so-far', filter), `month-so-far-${JSON.stringify([filter, calendarDay(Date.now())])}`, { remember: true });
+  const { writing } = note.data || {};
+  const { reload } = note;
+  const asked = useRef(0);
+  // The AI answers within seconds. After half a minute the fixed words stay until the next visit.
+  useEffect(() => {
+    if (!writing || asked.current >= 6) return undefined;
+    const t = setTimeout(() => { asked.current += 1; reload(); }, 5000);
+    return () => clearTimeout(t);
+  }, [note.data, writing, reload]);
+  if (!note.data?.words) return null;
+  return <p aria-label="The month so far" title={note.data.words} className="-mt-1 mb-3 line-clamp-3 min-w-0 max-w-2xl flex-1 text-sm text-ink/80 sm:mb-4 md:mt-0">{note.data.words}</p>;
+}
+
 export default function TodayPage() {
   const session = useSession();
   const name = session.me?.user?.name?.split(' ')[0];
@@ -72,11 +92,14 @@ export default function TodayPage() {
   const date = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
   return (
     <>
+      <div className="md:flex md:items-center md:gap-8">
       <PageHeader
         eyebrow={`${date}${session.entity ? ` · ${session.entity.name}` : ''}`}
         title={`${greeting()}${name ? `, ${name}` : ''}.`}
         actions={version && <span className="mt-4 block text-xs tabular-nums text-muted lg:hidden">v{version}</span>}
       />
+      {session.status === 'ready' && session.isAdmin && <MonthSoFar />}
+      </div>
       {session.status === 'ready' ? <TodayLayout><Dashboard /></TodayLayout> : (
         <div className="space-y-2.5">
           <OfflineDealSummary />
@@ -99,32 +122,84 @@ function SparkleIcon() {
   );
 }
 
+/** The figures share one box, split by thin lines, like `FigureRow` on every other page. */
+const KpiRow = ({ children }) => <div className="panel overflow-hidden"><div className="-ml-px -mt-px flex flex-wrap">{children}</div></div>;
+
 // The heading folds the box away; the figure opens what it counts.
-function KpiLink({ id, onOpen, href, label, value, hint, tone = 'neutral' }) {
+function KpiLink({ id, href, label, name = label, value, hint, tone = 'neutral', drag }) {
   const cards=useContext(DayContext);
   const key=id || label; // id: a figure you added, which the cross takes off again
   const closed=!!cards?.hidden.includes(key);
   if (cards?.removed.includes(label)) return null;
   const valueTone = tone === 'danger' ? 'text-rose-700' : tone === 'accent' ? 'text-brand' : 'text-ink';
-  const heading = <span className="truncate text-2xs font-semibold uppercase tracking-wide text-muted">{label}</span>;
+  const heading = <span className="min-w-0 truncate text-2xs font-semibold uppercase tracking-wide text-muted">{name}</span>;
+  const control = 'opacity-0 focus:opacity-100 group-hover:opacity-100';
   return (
-    <section className={cx('panel group min-w-0 px-3.5 py-2.5 transition hover:border-brand/50 hover:shadow-card-hover', closed && 'self-start')}>
+    <section {...drag?.target(key)} className={cx('group relative min-w-0 grow basis-[40%] border-l border-t border-line bg-surface px-3 py-2 transition hover:bg-paper/60 sm:basis-[max(8.5rem,14.28%)]', drag?.held === key && 'bg-brand-soft opacity-60')}>
       {cards ? (
-        <div className="flex items-center gap-0.5">
-          <button type="button" aria-expanded={!closed} onClick={() => cards.toggle(key)} className="flex min-w-0 flex-1 items-center justify-between gap-1 text-left">
-            {heading}<Caret open={!closed} />
+        <>
+          <button type="button" aria-expanded={!closed} onClick={() => cards.toggle(key)} className="flex min-h-6 w-full min-w-0 items-center gap-1 text-left [@media(hover:none)]:pr-5">
+            {closed && <Caret open={false} />}{heading}
           </button>
-          <IconButton icon="close" label={`${id ? 'Remove' : 'Hide'} ${label}`} onClick={() => (id ? cards.dropBox(id) : cards.remove(label))}
-            className="-my-1.5 -mr-2 opacity-0 focus:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-60" />
-        </div>
+          {/* Over the end of the name while you point at it, so the name has the whole width the rest of the time. */}
+          <div className="absolute right-0.5 top-0.5 flex items-center rounded-md group-hover:bg-surface">
+            <IconButton icon="close" label={`${id ? 'Remove' : 'Hide'} ${name}`} onClick={() => (id ? cards.dropBox(id) : cards.remove(label))}
+              className={cx(control, '[@media(hover:none)]:opacity-60')} />
+            {drag && <IconButton icon="grip" label={`Move ${name}. Drag it, or use the arrow keys`} {...drag.handle(key, name)}
+              className={cx(control, 'cursor-grab [@media(hover:none)]:hidden')} />}
+          </div>
+        </>
       ) : heading}
-      {!closed && <a className="block" href={href} onClick={onOpen ? (e) => { e.preventDefault(); onOpen(); } : undefined}>
+      {!closed && <a className="block" href={href}>
       <div className={cx('mt-0.5 truncate font-display text-xl font-bold leading-tight tabular-nums', valueTone)}>
         {value}
       </div>
       {hint && <div className="truncate text-2xs text-muted">{hint}</div>}
       </a>}
     </section>
+  );
+}
+
+/** The headline figures, put in any order by dragging their dotted handle. Computers only (F-570). */
+function Figures({ tiles }) {
+  const cards = useContext(DayContext);
+  const [move, setMove] = useState(null); // { id, order } while one is being dragged
+  const [said, setSaid] = useState('');
+  const idOf = (t) => t.id || t.label;
+  const shown = inOrder(tiles, move?.order || cards.figures, idOf);
+  const ids = shown.map(idOf);
+  const drag = {
+    held: move?.id,
+    handle: (id, label) => ({
+      draggable: true,
+      onDragStart: (e) => {
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/figure', id);
+        e.dataTransfer.setDragImage(e.currentTarget.closest('section'), 20, 20);
+        setMove({ id, order: ids });
+      },
+      onDragEnd: () => setMove(null),
+      onKeyDown: (e) => {
+        const step = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[e.key];
+        if (!step) return;
+        e.preventDefault();
+        const seen = ids.filter((x) => !cards.removed.includes(x));
+        const over = seen[seen.indexOf(id) + step];
+        if (!over) return;
+        cards.setFigures(moveCard(ids, id, over));
+        setSaid(`${label} moved to place ${seen.indexOf(over) + 1} of ${seen.length}`);
+      },
+    }),
+    target: (id) => ({
+      onDragOver: (e) => { if (move) { e.preventDefault(); if (id !== move.id) setMove((m) => m && { ...m, order: moveCard(m.order, m.id, id) }); } },
+      onDrop: (e) => { if (move) { e.preventDefault(); cards.setFigures(move.order); setMove(null); } },
+    }),
+  };
+  return (
+    <div className="mt-1.5">
+      <KpiRow>{shown.map((t) => <KpiLink key={idOf(t)} {...t} drag={drag} />)}</KpiRow>
+      <p role="status" className="sr-only">{said}</p>
+    </div>
   );
 }
 
@@ -365,7 +440,7 @@ function WeeklySummaryCard() {
         <div className="flex items-center gap-2">
           <a href="#/dashboards" className="text-xs font-medium text-brand hover:underline">Full analytics</a>
           <Button size="sm" disabled={refreshing || summary.loading} onClick={() => refresh(Boolean(hasCurrentWeek))}>
-            {refreshing ? 'Generating…' : hasCurrentWeek ? 'Refresh' : 'Generate'}
+            {refreshing ? 'Writing…' : hasCurrentWeek ? 'Write again' : 'Write it now'}
           </Button>
         </div>
       }
@@ -473,6 +548,7 @@ function NoticeList({ notices, busy, onClear }) {
           <div className="min-w-0 flex-1">
             <span className="text-sm font-medium text-ink">{n.title}</span>
             {n.message && <p className="whitespace-pre-line break-words text-xs text-muted"><LinkedText>{n.message}</LinkedText></p>}
+            {n.call_id && <TextButton href={`#/calls/${encodeURIComponent(n.call_id)}`}>Open the call</TextButton>}
           </div>
           <Button size="sm" disabled={busy === n.id} aria-label={`Clear ${n.title}`} onClick={() => onClear(n.id)}>Clear</Button>
         </li>
@@ -481,7 +557,7 @@ function NoticeList({ notices, busy, onClear }) {
   );
 }
 
-/** The last five recipes to run (F-379), plus notes left by runs older than those. */
+/** The last five recipes to run (F-379), what came of single AI calls (F-566), and notes left by older runs. */
 function RecipeRuns({ runs, notices, onCleared }) {
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState(null);
@@ -501,7 +577,7 @@ function RecipeRuns({ runs, notices, onCleared }) {
   const shown = new Set(runs.map((r) => r.id));
   const loose = notices.filter((n) => !shown.has(n.run_id));
   return (
-    <Card section="From your recipes" title="From your recipes" actions={<TextButton href="#/recipes/runs">All runs</TextButton>}>
+    <Card section="From your recipes" title="From your recipes and calls" actions={<TextButton href="#/recipes/runs">All runs</TextButton>}>
       <ErrorNotice error={error} />
       {runs.length > 0 && (
         <ul className="divide-y divide-line/80">
@@ -550,96 +626,47 @@ function DayIcon({ day }) {
 }
 
 /** One card for the week ahead: tasks and due dates on the left, calendar entries on the right (F-267). */
-function WeekAheadCard({ items, week, showCalendar }) {
-  const [showAll, setShowAll] = useState(false);
-  const [showAllCal, setShowAllCal] = useState(false);
-  const visible = showAll ? items : items.slice(0, 6);
-  const cal = showAllCal ? week : week.slice(0, 6);
+const SHOWN = 5;
+
+/** A short list with the rest behind "Show all". */
+function ShortList({ items, empty, children }) {
+  const [all, setAll] = useState(false);
+  if (!items.length) return <p className="text-sm text-muted">{empty}</p>;
   return (
-    <Card
-      section="Coming up"
-      title="Tasks and coming up"
-      actions={
-        <div className="flex items-center gap-2 text-xs font-medium">
-          <a href="#/tasks" className="text-brand hover:underline">Tasks</a>
-          {showCalendar && <a href="#/viewings" className="text-brand hover:underline">Calendar</a>}
-        </div>
-      }
-    >
-      <div className={cx('grid gap-x-5 gap-y-3', showCalendar && 'lg:grid-cols-2')}>
-        <div className="min-w-0">
-          <Heading size="label" className="mb-1">Tasks and due dates</Heading>
-          {items.length === 0 ? (
-            <p className="text-sm text-muted">Nothing else coming up. Compliance dates and tasks appear here automatically.</p>
-          ) : (
-            <ul className="divide-y divide-line/80">{visible.map((i) => <DueRow key={i.key} i={i} />)}</ul>
-          )}
-          {items.length > 6 && (
-            <TextButton onClick={() => setShowAll((v) => !v)} className="mt-2">
-              {showAll ? 'Show less' : `Show all (${items.length})`}
-            </TextButton>
-          )}
-        </div>
-        {showCalendar && (
-          <div className="min-w-0 lg:border-l lg:border-line lg:pl-5">
-            <Heading size="label" className="mb-1">Calendar this week</Heading>
-            {week.length === 0 ? (
-              <p className="text-sm text-muted">No calendar entries this week.</p>
-            ) : (
-              <ul className="divide-y divide-line/80">
-                {cal.map((v) => (
-                  <li key={v.id}>
-                    <a href={v.href} className="group -mx-1 flex min-h-[44px] items-center gap-2 rounded-lg px-1 py-1.5 text-sm transition hover:bg-paper/70">
-                      <DayIcon day={calendarDay(v.scheduled_for)} />
-                      <span className="min-w-0 flex-1">
-                        {v.project && <span className="block truncate text-2xs text-muted">{v.project}</span>}
-                        <span className="block truncate font-medium text-ink group-hover:text-brand">{v.title}</span>
-                      </span>
-                      {v.category && <span className="shrink-0 text-2xs text-brand">{v.category}</span>}
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {week.length > 6 && (
-              <TextButton onClick={() => setShowAllCal((v) => !v)} className="mt-2">
-                {showAllCal ? 'Show less' : `Show all (${week.length})`}
-              </TextButton>
-            )}
-          </div>
-        )}
-      </div>
+    <>
+      <ul className="divide-y divide-line/80">{(all ? items : items.slice(0, SHOWN)).map(children)}</ul>
+      {items.length > SHOWN && <TextButton onClick={() => setAll((v) => !v)} className="mt-2">{all ? 'Show less' : `Show all (${items.length})`}</TextButton>}
+    </>
+  );
+}
+
+function TasksCard({ items, all }) {
+  return (
+    <Card section="Coming up" title={all ? 'Tasks' : 'Coming up'} actions={all && <TextButton href="#/tasks">All tasks</TextButton>}>
+      <ShortList items={items} empty="Nothing due soon.">{(i) => <DueRow key={i.key} i={i} />}</ShortList>
     </Card>
   );
 }
 
-function QuickLinksStrip({ newListingsCount }) {
-  const {isOwner}=useSession();
-  const links = [
-    {href:'#/calls',title:'Calls',sub:'Review phone calls'},
-    {href:'#/email',title:'Email',sub:'Inbox and replies'},
-    { href: '#/dashboards', title: 'Sales & Analytics', sub: 'Pipeline completion & custom widgets' },
-    { href: '#/deal-inbox', title: 'Deal Inbox', sub: newListingsCount ? `${newListingsCount} new matches` : 'Portal searches & map view' },
-    { href: '#/growth', title: 'Capital Planner', sub: 'Growth forecasts & goals' },
-    { href: '#/recipes/runs', title: 'Recipe Runs', sub: 'Automations & AI stage reviews' },
-    { href: '#/finance', title: 'Finance', sub: 'Bank transactions & statements' },
-  ];
+function CalendarCard({ entries, day }) {
   return (
-    <Card title={LINKS}>
-      <div className="flex flex-wrap gap-2">
-        {links.filter(l=>isOwner||!['#/calls','#/recipes/runs'].includes(l.href)).map((l) => (
-          <a
-            key={l.href}
-            href={l.href}
-            className="panel group px-3 py-2 transition hover:border-brand/50 hover:shadow-card-hover"
-          >
-            <div className="flex items-center justify-between gap-1 text-sm font-semibold text-ink group-hover:text-brand">
-              <span className="truncate">{l.title}</span>
-            </div>
-
-          </a>
-        ))}
-      </div>
+    <Card section="Calendar" title="Calendar" actions={<TextButton href="#/viewings">Open calendar</TextButton>}>
+      <ShortList items={entries} empty="Nothing in the next 7 days.">
+        {(v) => (
+          <li key={v.id}>
+            <a href={v.href} className="group -mx-1 flex min-h-[44px] items-center gap-2 rounded-lg px-1 py-1.5 text-sm transition hover:bg-paper/70">
+              <DayIcon day={calendarDay(v.scheduled_for)} />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate font-medium text-ink group-hover:text-brand">{v.title}</span>
+                {v.project && <span className="block truncate text-2xs text-muted">{v.project}</span>}
+              </span>
+              <OwnerMark id={v.owner_user_id} />
+              <span className="shrink-0 text-xs font-medium text-ink">{daysAway(day, calendarDay(v.scheduled_for))}</span>
+              {v.category !== 'Tasks' && !v.all_day && <span className="shrink-0 text-xs tabular-nums text-muted">{calendarTime(v.scheduled_for)}</span>}
+            </a>
+          </li>
+        )}
+      </ShortList>
     </Card>
   );
 }
@@ -648,12 +675,12 @@ function OfflineDealSummary() {
   const { deals, settings } = useStore();
   const active = deals.filter((d) => !isInactiveDeal(d, settings)).length;
   return (
-    <div className="grid grid-cols-2 gap-3 sm:gap-4 sm:grid-cols-4">
+    <KpiRow>
       <KpiLink href="#/deals" label="Active deals" value={String(active)} hint="Open pipeline" />
       <KpiLink href="#/deal-inbox" label="Deal inbox" value="—" hint="Connect server" />
       <KpiLink href="#/tasks" label="Projects and tasks" value="—" hint="Connect server" />
       <KpiLink href="#/portfolio" label="Portfolio" value="—" hint="Connect server" />
-    </div>
+    </KpiRow>
   );
 }
 
@@ -662,13 +689,11 @@ function Dashboard() {
   const {day}=cards;
   const session = useSession();
   const { deals, settings } = useStore();
-  // Counts presses of "Needs attention", so each one brings the full list into view.
-  const [asked, setAsked] = useState(0);
-  const researchSummary = useResearchSummary(session.isOwner);
+  const researchSummary = useResearchSummary(session.canOpen('deal-inbox'));
   const filter = { ...entityFilter(session), property_id: session.property?.id };
   // One request answers the whole screen; the server decides what needs attention (attention.js).
   const data = useLoad(() => api.get('/api/today', filter), `today-${JSON.stringify([filter, day])}`, { remember: true });
-  const boxIds = cards.boxes.filter((id) => boxById(id) && (session.isOwner || !boxById(id).ownerOnly));
+  const boxIds = cards.boxes.filter((id) => boxById(id) && canShowBox(session, boxById(id)));
   const figures = useLoad(() => api.get('/api/today/boxes', { ...filter, ids: [PROFIT_THIS_MONTH, ...boxIds].join(',') }), `today-boxes-${JSON.stringify([filter, day, boxIds])}`);
   useEffect(()=>{
     const refresh = () => { if(!document.hidden) { data.reload(); figures.reload(); } };
@@ -683,39 +708,29 @@ function Dashboard() {
   const { tasks, viewings } = work;
 
   const urgent = items.filter((i) => i.alert);
-  const overdue = items.filter((i) => i.due_on && i.due_on < day).length;
   const attention = [
     ...emails.map((e) => ({ key: `mail${e.id}`, title: e.subject || e.from_address, detail: e.attention_reason || e.from_name || e.from_address, badge: 'Email', href: `#/email/${encodeURIComponent(e.id)}`, tone: 'warning' })),
     ...runs.map((r) => ({ key: `run${r.id}`, title: r.recipe_name || 'Recipe', detail: r.summary || 'Awaiting review', badge: 'Recipe', href: `#/recipes/runs/${encodeURIComponent(r.id)}`, tone: 'warning' })),
     ...urgent,
   ];
-  const waitingCount = attention.length + notices.length;
   const activeDeals = deals.filter((d) => !isInactiveDeal(d, settings)).length;
   const newListingsCount = researchSummary.data?.newCount || 0;
   const profit = figures.data?.[PROFIT_THIS_MONTH];
-  const [start,end]=weekOf(day);
-  const week=calendarRows(viewings,tasks).filter(v=>v.status!=='cancelled' && calendarDay(v.scheduled_for)>=start && calendarDay(v.scheduled_for)<end);
+  // The next 7 days. A task already listed beside it, or under Requires your attention, is not said twice.
+  const listed = new Set(items.map((i) => i.key));
+  const coming = calendarRows(viewings, tasks.filter((t) => !t.done_at && !listed.has(`task_due:${t.id}`)))
+    .filter((v) => v.status !== 'cancelled' && calendarDay(v.scheduled_for) >= day && calendarDay(v.scheduled_for) < shiftDay(day, 7));
 
   const tiles = [
-    { label: 'Needs attention', href: '#/', value: String(waitingCount), tone: overdue > 0 || emails.length > 0 ? 'danger' : 'neutral',
-      onOpen: () => {
-        if (cards.removed.includes(BRIEF)) cards.show(BRIEF);
-        if (cards.hidden.includes(BRIEF)) cards.toggle(BRIEF);
-        setAsked((n) => n + 1);
-      },
-      hint: overdue ? `${overdue} overdue` : emails.length ? `${emails.length} flagged email${emails.length === 1 ? '' : 's'}` : waitingCount ? 'Review items' : 'All clear' },
-    ...(session.isOwner ? [{ label: 'Opportunities to review', href: '#/deal-inbox?status=new', value: researchSummary.data ? newListingsCount.toLocaleString('en-GB') : '—', tone: newListingsCount > 0 ? 'accent' : 'neutral',
-      hint: researchSummary.error ? 'Couldn’t load' : 'Found and not looked at yet' }] : []),
-    { label: 'Profit this month', href: '#/finance', value: profit == null ? '—' : money(profit), tone: profit < 0 ? 'danger' : 'neutral',
-      hint: figures.error ? 'Couldn’t load' : profit === null ? 'Nothing in the books this month' : 'Income less running costs' },
-    { label: 'Deal pipeline', href: '#/deals', value: String(activeDeals), tone: 'accent', hint: newListingsCount > 0 ? `${newListingsCount} new Opportunities` : 'Open board' },
-    { label: 'Live projects', href: '#/tasks', value: String(work.live), hint: work.behind ? 'Some behind plan' : 'On plan' },
-    { label: 'Calendar this week', href: session.isOwner ? '#/viewings' : '#/tasks', value: String(week.length), hint: week.find((v) => calendarDay(v.scheduled_for) >= day)?.title || 'Open calendar' },
-    ...(session.isOwner ? [
-      { label: 'Emails waiting', href: '#/email?unread=1', value: waiting?.emails ?? '—', hint: 'Unread emails' },
-      { label: 'Calls', href: '#/calls?unread=1', value: waiting?.calls ?? '—', hint: 'Unread calls' },
-    ] : []),
-  ];
+    { page: 'deal-inbox', label: 'Opportunities to review', name: 'New opportunities', href: '#/deal-inbox?status=new', value: researchSummary.data ? newListingsCount.toLocaleString('en-GB') : '—', tone: newListingsCount > 0 ? 'accent' : 'neutral',
+      hint: researchSummary.error ? 'Couldn’t load' : 'Not looked at yet' },
+    { page: 'finance', label: 'Profit this month', href: '#/finance', value: profit == null ? '—' : money(profit), tone: profit < 0 ? 'danger' : 'neutral',
+      hint: figures.error ? 'Couldn’t load' : profit === null ? 'Nothing booked yet' : 'Income less running costs' },
+    { page: 'deals', label: 'Deal pipeline', href: '#/deals', value: String(activeDeals), tone: 'accent', hint: 'Open board' },
+    { page: 'projects', label: 'Live projects', href: '#/tasks', value: String(work.live), hint: work.behind ? 'Some behind plan' : 'On plan' },
+    { page: 'email', label: 'Emails waiting', href: '#/email?unread=1', value: waiting?.emails ?? '—', hint: 'Unread emails' },
+    { page: 'calls', label: 'Calls', href: '#/calls?unread=1', value: waiting?.calls ?? '—', hint: 'Unread calls' },
+  ].filter((t) => session.canOpen(t.page));
   const addedTile = (id) => {
     const box = boxById(id);
     const n = figures.data?.[id];
@@ -728,42 +743,39 @@ function Dashboard() {
   const parts = {
     figures: () => (boxIds.length > 0 || tiles.some((t) => !cards.removed.includes(t.label))) && (
       <section>
+        <div className="flex items-center gap-1">
         <button type="button" aria-expanded={!cards.hidden.includes('figures')} onClick={() => cards.toggle('figures')} className="flex min-h-[32px] items-center gap-2 text-left">
           <Caret open={!cards.hidden.includes('figures')} /><Heading as="h2">Headline figures</Heading>
         </button>
-        {!cards.hidden.includes('figures') && <div className="mt-1.5 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-          {[...tiles, ...boxIds.map(addedTile)].map((t) => <KpiLink key={t.id || t.label} {...t} />)}
-          <AddBox added={boxIds} onAdd={cards.addBox} />
-        </div>}
+        <AddBox added={boxIds} onAdd={cards.addBox} className="hidden sm:[@media(hover:none)]:inline-flex" />
+        </div>
+        {!cards.hidden.includes('figures') && <Figures tiles={[...tiles, ...boxIds.map(addedTile)]} />}
       </section>
     ),
     [BRIEF]: () => (
-      <DailyBrief Card={Card} section={BRIEF} title="Requires your attention" filter={filter} count={attention.length} asked={asked}>
+      <DailyBrief Card={Card} section={BRIEF} title="Requires your attention" filter={filter} count={attention.length}>
         <ul className="divide-y divide-line/80">{attention.map((i) => <DueRow key={i.key} i={i} />)}</ul>
       </DailyBrief>
     ),
     'From your recipes': () => <RecipeRuns runs={recent} notices={notices} onCleared={(id) => data.setData((d) => ({ ...d, notices: d.notices.filter((n) => n.id !== id) }))} />,
-    'Coming up': () => <WeekAheadCard items={items.filter((i) => !i.alert)} week={week} showCalendar />,
+    'Coming up': () => (session.canOpen('projects') || items.some((i) => !i.alert)) && <TasksCard items={items.filter((i) => !i.alert)} all={session.canOpen('projects')} />,
+    Calendar: () => <CalendarCard entries={coming} day={day} />,
     'Business briefing': () => <TodayBriefing key={session.entityId} />,
     weekly: () => <WeeklySummaryCard />,
   };
-  const all = cardsInOrder(cards, session.isOwner);
-  const shown = all.filter((c) => c.added || !cards.removed.includes(c.id)).map((c) => ({ ...c, closed: cards.hidden.includes(c.id) }));
-  const hiddenCards = [...DEFAULT_CARDS.filter((c) => session.isOwner || !c.ownerOnly).map((c) => ({ id: c.id, title: c.title })), ...tiles.map((t) => ({ id: t.label, title: t.label })), { id: LINKS, title: LINKS }]
+  const all = cardsInOrder(cards, session);
+  const shown = all.filter((c) => c.added || !cards.removed.includes(c.id)).map((c) => ({ ...c, closed: cards.hidden.includes(c.id), wide: isWide(cards.widths, c.id, c.wide) }));
+  const hiddenCards = [...cardsFor(session).map((c) => ({ id: c.id, title: c.title })), ...tiles.map((t) => ({ id: t.label, title: t.label }))]
     .filter((c) => cards.removed.includes(c.id));
 
   return (
     <div className="space-y-3 sm:space-y-4">
       {session.isOwner && <Suspense fallback={null}><PendingApprovalsStrip cards={cards} onChanged={data.reload} /></Suspense>}
       <ErrorNotice error={data.error} onRetry={data.reload} />
-      <TodayGrid cards={shown} order={all.map((c) => c.id)} onOrder={cards.setOrder} onHide={cards.remove} onRemove={cards.dropReport}>
-        {(card) => (card.added ? <TodayReport card={card} /> : parts[card.id]())}
+      <TodayGrid cards={shown} order={all.map((c) => c.id)} onOrder={cards.setOrder} onHide={cards.remove} onRemove={cards.dropReport} onWide={cards.setWidth}
+        tools={{ figures: <AddBox added={boxIds} onAdd={cards.addBox} /> }}>
+        {(card) => (card.added ? <NoReportMenu.Provider value><TodayReport card={card} /></NoReportMenu.Provider> : parts[card.id]())}
       </TodayGrid>
-      {!cards.removed.includes(LINKS) && (
-        <CardCorner.Provider value={<IconButton icon="close" label={`Hide ${LINKS}`} onClick={() => cards.remove(LINKS)} />}>
-          <QuickLinksStrip newListingsCount={newListingsCount} />
-        </CardCorner.Provider>
-      )}
       <HiddenReports reports={hiddenCards} onShow={cards.show} />
 
       {session.entity && (

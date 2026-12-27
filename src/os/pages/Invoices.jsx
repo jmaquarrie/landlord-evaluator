@@ -1,13 +1,15 @@
 // Invoices in FreeAgent (one account per entity) and the FreeAgent profit and loss for an entity.
 // Server: server/src/domain/invoices.js, routes under /api/freeagent/.
 import { useMemo, useState } from 'react';
-import { Button, Card, Modal, Notice, Segmented, Select, Tag, TextInput, TextArea, TextButton, IconButton, Picker } from '../../components/ui.jsx';
+import { Button, Card, Modal, Notice, Segmented, Select, Tag, TextInput, TextArea, TextButton, IconButton, Picker, RefreshButton } from '../../components/ui.jsx';
+import { toastSaved } from '../toast.js';
 import { navigate } from '../../router.js';
 import { api, openAttachment, useLoad } from '../api.js';
 import { useSession } from '../session.jsx';
 import { ErrorNotice, Loading, Table, TableHeader } from '../components.jsx';
 import { money } from '../fields.js';
 import { dayMonth, todayIso } from '../format.js';
+import FormModal, { More } from '../components/FormModal.jsx';
 
 const STATUS_TONE = { Draft: 'neutral', Open: 'accent', 'Scheduled To Email': 'accent', Overdue: 'danger', Paid: 'success', 'Zero Value': 'neutral', 'Written-off': 'warning' };
 
@@ -71,8 +73,8 @@ export function InvoicesPanel({ entityId, propertyId = null, propertyName = null
               {fa.connected.map((c) => <option key={c.entity_id} value={c.entity_id}>{c.name}</option>)}
             </Picker>
           )}
-          {fa.isConnected && !propertyId && <Button size="sm" disabled={!!busy} onClick={sync}>{busy === 'sync' ? 'Refreshing…' : 'Refresh'}</Button>}
-          {fa.isConnected && <Button size="sm" variant="primary" onClick={() => setAdding(true)}>New invoice</Button>}
+          {fa.isConnected && !propertyId && <RefreshButton busy={busy === 'sync'} disabled={!!busy} onClick={sync} />}
+          {fa.isConnected && <Button onClick={() => setAdding(true)}>New invoice</Button>}
         </div>} />
       <div className="px-3 sm:px-4">
         <ErrorNotice error={error || list.error} />
@@ -89,7 +91,7 @@ export function InvoicesPanel({ entityId, propertyId = null, propertyName = null
             { key: 'due_value', label: 'Due', align: 'right', render: (r) => (r.status === 'Paid' ? '—' : money(r.due_value)) },
             { key: 'act', label: '', align: 'right', render: (r) => (
               <span onClick={e=>e.stopPropagation()} className="flex justify-end gap-1 whitespace-nowrap">
-                {r.status === 'Draft' && <Button size="sm" variant="ghost" disabled={!!busy} onClick={() => run(r.id, () => api.post(`/api/freeagent/invoices/${r.id}/mark-sent`, {}))}>{busy === r.id ? '…' : 'Mark sent'}</Button>}
+                {r.status === 'Draft' && <Button size="sm" disabled={!!busy} onClick={() => run(r.id, () => api.post(`/api/freeagent/invoices/${r.id}/mark-sent`, {}))}>{busy === r.id ? '…' : 'Mark sent'}</Button>}
                 {r.web_url && <a className="px-2 text-sm text-brand underline" href={r.web_url} target="_blank" rel="noreferrer">Open</a>}
               </span>
             ) },
@@ -136,7 +138,6 @@ export function InvoiceModal({ entityId, propertyId, propertyName, onClose, onSa
   const setLine = (i, patch) => setLines((ls) => ls.map((l, j) => (j === i ? { ...l, ...patch } : l)));
   const total = useMemo(() => lines.reduce((s, l) => s + n(l.quantity) * n(l.price) * (1 + n(l.sales_tax_rate) / 100), 0), [lines]);
   const who = to === 'freeagent' ? form.freeagent_contact : form.contact_id;
-  const ok = who && lines.some((l) => l.description.trim() && l.price !== '');
   const save = async () => {
     setBusy(true);
     setError(null);
@@ -152,6 +153,7 @@ export function InvoiceModal({ entityId, propertyId, propertyName, onClose, onSa
           ...(l.sales_tax_rate !== '' ? { sales_tax_rate: n(l.sales_tax_rate) } : {}),
         })),
       });
+      toastSaved();
       onSaved();
     } catch (e) {
       setError(e);
@@ -160,25 +162,18 @@ export function InvoiceModal({ entityId, propertyId, propertyName, onClose, onSa
     }
   };
   return (
-    <Modal open wide title={propertyName ? `New invoice · ${propertyName}` : 'New invoice'} onClose={onClose}
-      footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!ok || busy} onClick={save}>{busy ? 'Creating…' : 'Create draft'}</Button></>}>
-      <div className="space-y-4">
-        <ErrorNotice error={error || faContacts.error} />
-        <div className="flex flex-wrap items-end gap-3">
-          <Segmented value={to} onChange={setTo} label="Invoice to" options={[{ value: 'freeagent', label: 'FreeAgent contact' }, { value: 'app', label: 'My contacts' }]} />
-          {to === 'freeagent' ? (
-            <Select className="min-w-0 w-full sm:min-w-[220px] sm:flex-1" label="To" value={form.freeagent_contact} onChange={(v) => set({ freeagent_contact: v })}
-              options={[{ value: '', label: faContacts.loading ? 'Loading…' : 'Choose…' }, ...(faContacts.data || []).map((c) => ({ value: c.url, label: c.email ? `${c.name} (${c.email})` : c.name }))]} />
-          ) : (
-            <Select className="min-w-0 w-full sm:min-w-[220px] sm:flex-1" label="To" info="Added to FreeAgent if new" value={form.contact_id} onChange={(v) => set({ contact_id: v })}
-              options={[{ value: '', label: 'Choose…' }, ...(contacts.data || []).map((c) => ({ value: c.id, label: c.company ? `${c.name} · ${c.company}` : c.name }))]} />
-          )}
-        </div>
-        <div className="grid gap-3 sm:grid-cols-3">
-          <TextInput label="Date" type="date" value={form.dated_on} onChange={(v) => set({ dated_on: v })} />
-          <TextInput label="Due in (days)" inputMode="numeric" value={form.payment_terms_in_days} onChange={(v) => set({ payment_terms_in_days: v.replace(/[^0-9]/g, '') })} />
-          <TextInput label="Reference" info="Blank: FreeAgent numbers it" value={form.reference} onChange={(v) => set({ reference: v })} />
-        </div>
+    <FormModal wide title={propertyName ? `New invoice · ${propertyName}` : 'New invoice'} onClose={onClose} save={save} busy={busy} busyLabel="Creating…" saveLabel="Create draft" enter={false} error={error || faContacts.error}
+      needs={[!who && 'who it is to', !lines.some((l) => l.description.trim() && l.price !== '') && 'a line with a price']}>
+      <div className="flex flex-wrap items-end gap-3">
+        <Segmented value={to} onChange={setTo} label="Invoice to" options={[{ value: 'freeagent', label: 'FreeAgent contact' }, { value: 'app', label: 'My contacts' }]} />
+        {to === 'freeagent' ? (
+          <Select className="min-w-0 w-full sm:min-w-[220px] sm:flex-1" label="To" value={form.freeagent_contact} onChange={(v) => set({ freeagent_contact: v })}
+            options={[{ value: '', label: faContacts.loading ? 'Loading…' : 'Choose…' }, ...(faContacts.data || []).map((c) => ({ value: c.url, label: c.email ? `${c.name} (${c.email})` : c.name }))]} />
+        ) : (
+          <Select className="min-w-0 w-full sm:min-w-[220px] sm:flex-1" label="To" info="Added to FreeAgent if new" value={form.contact_id} onChange={(v) => set({ contact_id: v })}
+            options={[{ value: '', label: 'Choose…' }, ...(contacts.data || []).map((c) => ({ value: c.id, label: c.company ? `${c.name} · ${c.company}` : c.name }))]} />
+        )}
+      </div>
         <div className="space-y-2.5 sm:space-y-2">
           {lines.map((l, i) => (
             <div key={i} className="panel-inset grid grid-cols-[1fr_1.3fr_1fr_auto] items-end gap-2 p-2.5 sm:grid-cols-[minmax(0,1fr)_70px_100px_70px_auto] sm:border-0 sm:bg-transparent sm:p-0">
@@ -190,14 +185,20 @@ export function InvoiceModal({ entityId, propertyId, propertyName, onClose, onSa
             </div>
           ))}
           <div className="flex items-center justify-between">
-            <Button size="sm" variant="ghost" onClick={() => setLines((ls) => [...ls, blankLine()])}>Add line</Button>
+            <Button size="sm" onClick={() => setLines((ls) => [...ls, blankLine()])}>Add line</Button>
             <span className="text-sm font-semibold">Total {money(Math.round(total * 100) / 100)}</span>
           </div>
         </div>
+      <More name="invoice" hint={`${form.dated_on === todayIso() ? 'Dated today' : 'Date'}, due in ${form.payment_terms_in_days || 0} days`} values={[form.reference, form.comments]}>
+        <div className="grid gap-3 sm:grid-cols-3">
+          <TextInput label="Date" type="date" value={form.dated_on} onChange={(v) => set({ dated_on: v })} />
+          <TextInput label="Due in (days)" inputMode="numeric" value={form.payment_terms_in_days} onChange={(v) => set({ payment_terms_in_days: v.replace(/[^0-9]/g, '') })} />
+          <TextInput label="Reference" info="Blank: FreeAgent numbers it" value={form.reference} onChange={(v) => set({ reference: v })} />
+        </div>
         <TextArea label="Notes on the invoice" rows={2} value={form.comments} onChange={(v) => set({ comments: v })} />
-        <p className="text-xs text-muted">Saved as a draft in FreeAgent. Send it from there, then mark it sent.</p>
-      </div>
-    </Modal>
+      </More>
+      <p className="text-xs text-muted">Saved as a draft in FreeAgent. Send it from there, then mark it sent.</p>
+    </FormModal>
   );
 }
 
@@ -239,7 +240,7 @@ export function FreeAgentPnl({ entityId, from, to, report, onSynced }) {
   return (
     <Card padded={false}>
       <TableHeader title="FreeAgent check" subtitle="FreeAgent's total, with NectarOS underneath" info="Both use FreeAgent's own profit and loss for these dates. NectarOS updates its copy when you sync."
-        actions={<Button size="sm" onClick={sync} disabled={busy}>{busy ? 'Syncing…' : 'Sync'}</Button>} />
+        actions={<RefreshButton busy={busy} onClick={sync} />} />
       <div className="px-3 sm:px-4"><ErrorNotice error={error || totals.error} /></div>
       {totals.loading && !totals.data ? <Loading /> : (
         <Table rows={rows} columns={[
@@ -253,7 +254,7 @@ export function FreeAgentPnl({ entityId, from, to, report, onSynced }) {
       {off.map((r) => (
         <div key={r.id} className="px-3 pb-3 sm:px-4"><Notice tone="warning">
           {r.name}: NectarOS has {money(Math.abs(r.gap.income))} {r.gap.income < 0 ? 'less' : 'more'} income and {money(Math.abs(r.gap.costs))} {r.gap.costs < 0 ? 'less' : 'more'} costs.{' '}
-          {r.note || `Last synced ${r.synced ? new Date(r.synced).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }) : 'never'}. Sync to bring them together.`}
+          {r.note || `Last refreshed ${r.synced ? new Date(r.synced).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }) : 'never'}. Press Refresh to bring them together.`}
         </Notice></div>
       ))}
     </Card>

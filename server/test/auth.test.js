@@ -235,7 +235,7 @@ describe('per-entity access', () => {
     expect((await call('POST', '/api/maintenance/run', {}, 'spouse')).status).toBe(403);
     for (const who of ['spouse', 'automation-secret']) expect((await call('PATCH', `/api/maintenance/${shared}`, { quote: 10 }, who)).status).toBe(403);
     expect((await call('POST', '/api/today-notices/one/dismiss', {}, 'spouse')).status).toBe(403);
-    for (const path of ['/api/today-notices', '/api/runs/countdowns','/api/recipes/vapi/status', '/api/recipes', '/api/runs', '/api/calls', '/api/settings/kill-switch', '/api/settings/triage', '/api/settings/call-routine', '/api/settings/limits', '/api/settings/providers']) {
+    for (const path of ['/api/today-notices', '/api/runs/countdowns','/api/recipes/vapi/status', '/api/recipes', '/api/recipes/any/email-approvals', '/api/runs', '/api/calls', '/api/settings/kill-switch', '/api/settings/triage', '/api/settings/call-routine', '/api/settings/limits', '/api/settings/providers']) {
       expect((await call('GET', path, null, 'spouse')).status).toBe(403);
     }
     expect((await call('POST', '/api/recipes', { name: 'Test', steps: [{ id: 'a', type: 'notify', config: {} }] }, 'spouse')).status).toBe(403);
@@ -411,6 +411,11 @@ describe('per-entity access', () => {
     expect((await call('GET','/api/auth/me',null,'owner')).body.preferences.todayCards).toEqual(todayCards);
     expect((await call('GET','/api/auth/me',null,'spouse')).body.preferences.todayCards).toBeUndefined();
     expect((await call('PATCH','/api/auth/preferences',{todayCards:{...todayCards,hidden:[{}]}},'owner')).status).toBe(400);
+    // How wide each report is, on Today and on the built-in dashboards (F-590).
+    const widths={todayCards:{...todayCards,widths:{'finance:costs':1}},reportWidths:{'finance:months':2}};
+    expect((await call('PATCH','/api/auth/preferences',widths,'owner')).status).toBe(200);
+    expect((await call('GET','/api/auth/me',null,'owner')).body.preferences).toMatchObject(widths);
+    for (const bad of [{'finance:months':3},'wide']) expect((await call('PATCH','/api/auth/preferences',{reportWidths:bad},'owner')).status).toBe(400);
     const more={...todayCards,removed:[],reports:['finance:months','custom:r1'],order:['weekly','finance:months'],
       boxes:['tasks:overdue'],filters:{'finance:months':{period:'2026Q1',entity:'e1'},'dashboard:cashflow':{months:24}}};
     await call('PATCH','/api/auth/preferences',{todayCards:more},'owner');
@@ -615,6 +620,11 @@ describe('per-entity access', () => {
 });
 
 it('keeps data automation reads, changes and AI drafts restricted to signed-in owners',async()=>{
+  expect((await call('POST','/api/recipes/example/incoming',{},'spouse')).status).toBe(403);
+  for(const who of ['spouse','automation-secret']){
+    expect((await call('GET','/api/recipes/marketplace',null,who)).status).toBe(403);
+    expect((await call('POST','/api/recipes/marketplace/example/install',{},who)).status).toBe(403);
+  }
   const base='/api/data-automation';
   for(const who of ['spouse','automation-secret']) {
     for(const url of ['','/quality','/records?type=property']) expect((await call('GET',base+url,null,who)).status).toBe(403);

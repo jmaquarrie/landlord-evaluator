@@ -167,7 +167,7 @@ function normalizeDays(days) {
   return new Set(arr.map((d) => (Number(d) === 0 ? 7 : Number(d))));
 }
 
-function londonLocalToUtcDate(year, month, day, hour, minute) {
+export function londonLocalToUtcDate(year, month, day, hour, minute) {
   let ms = Date.UTC(year, month - 1, day, hour, minute, 0, 0);
   for (let i = 0; i < 3; i += 1) {
     const p = londonParts(new Date(ms));
@@ -354,8 +354,9 @@ export async function checkSafetyGate(
     const maxCallsPerRun = Number(runLimits.maxCallsPerRun ?? globalLimits.defaultMaxCallsPerRun ?? DEFAULT_LIMITS.maxCallsPerRun);
     if (db && run?.id && maxCallsPerRun > 0) {
       const { rows } = await db.query(
-        `SELECT count(*)::int AS cnt FROM call_records WHERE run_id = $1 AND direction = 'outbound'`,
-        [run.id],
+        // Calls made for everyone in a list count towards the one run.
+        `SELECT count(*)::int AS cnt FROM call_records WHERE (run_id = $1 OR run_id IN (SELECT id FROM recipe_runs WHERE parent_run_id = $1)) AND direction = 'outbound'`,
+        [run.parent_run_id || run.id],
       );
       if ((rows[0]?.cnt || 0) >= maxCallsPerRun) {
         return block('max_calls_per_run', `Run call limit reached (${maxCallsPerRun}).`);
@@ -423,13 +424,13 @@ export function checkPostCallCommitment(run, extracted) {
   }
   const limits = run?.limits || {};
   if (extracted.priceGBP != null && limits.maxSpendGBP != null && Number(extracted.priceGBP) > Number(limits.maxSpendGBP)) {
-    reasons.push(`Quoted price £${extracted.priceGBP} exceeds maxSpendGBP £${limits.maxSpendGBP}.`);
+    reasons.push(`They quoted £${extracted.priceGBP}, which is more than this recipe’s limit of £${limits.maxSpendGBP}.`);
   }
   if (extracted.overBudget === true || extracted.withinLimits === false) {
-    reasons.push('Call outcome is over budget or outside configured limits.');
+    reasons.push('What they offered is over this recipe’s limits.');
   }
   if (!limits.mayCommit && (extracted.booked === true || extracted.commitment === true || extracted.agreed === true)) {
-    reasons.push('Call resulted in a booking or commitment while mayCommit is false.');
+    reasons.push('Something was agreed on the call, and this recipe can’t agree to things without you.');
   }
   return { needsApproval: reasons.length > 0, reasons };
 }

@@ -11,7 +11,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { Button, Card, NumberInput, Notice, Select, Stat, TextInput, cx, TextButton, Heading, DataTable, Input, Picker } from '../../components/ui.jsx';
+import { Button, Card, NumberInput, Notice, Select, Stat, TextInput, cx, TextButton, Heading, DataTable, Input, Picker, FigureRow } from '../../components/ui.jsx';
 import { useStore } from '../../state/store.jsx';
 import { canModel, earliestStart, projectReleases, scenario, simulate } from '../../lib/investor.js';
 import { uid } from '../../lib/format.js';
@@ -483,7 +483,7 @@ function BuyerPlan({ f, projects, goals, suggested }) {
         subtitle={'12-month estimate · ' + f.cashSource}
         actions={<PlanLibrary f={f} plan={plan} options={options} restore={restore} ids={validIds} stress={stress} />}
       >
-        <div className="mb-4 grid grid-cols-2 gap-2 lg:grid-cols-4">
+        <FigureRow label="Cash for this plan" className="mb-4">
           <Stat dark label="Available today" value={cash(f.available)} hint={cash(f.reserveTarget) + ' reserve'} />
           <Stat label="Required now" value={cash(plan.now)} hint={cash(plan.upfront) + ' all starts'} />
           <Stat
@@ -493,7 +493,7 @@ function BuyerPlan({ f, projects, goals, suggested }) {
             hint={plan.lowAt ? period(plan.lowAt) : 'Check inputs'}
           />
           <Stat label="Extra monthly net" value={cash(plan.monthly)} hint="After tax, once let" />
-        </div>
+        </FigureRow>
         {saved && (
           <div className="mb-3 rounded-md bg-paper p-3 text-sm">
             <strong>{saved.name}</strong> · Saved {saved.saved}. Recalculated with current balances and deals.

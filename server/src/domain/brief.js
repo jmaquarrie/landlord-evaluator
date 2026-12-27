@@ -7,10 +7,12 @@
 import { calendarDay } from '../../../src/lib/calendar.js';
 import { portfolioAdvice } from './advice.js';
 import { attentionEmails, attentionRuns, attentionScope, dueItems } from './attention.js';
+import { approvalArea, can } from './areaRules.js';
 import { audit } from './audit.js';
 import { badRequest, notFound } from './errors.js';
 import { newId } from './ids.js';
 import { duePhrase, userKeyOf } from './notifications.js';
+import { otherTasks, projectOffer } from './projectReminders.js';
 import { latestSettings } from './settings.js';
 
 export const LEGAL = new Set(['deposit', 'compliance', 'rental_rule', 'filing']);
@@ -105,15 +107,15 @@ async function dueCandidates(db, opts, day) {
   ];
 }
 
-async function inboxCandidates(db, { ids, propertyId }) {
+async function inboxCandidates(db, { ids, propertyId, access }) {
   const params = [];
   const where = [];
   if (propertyId) where.push(`c.property_id = $${params.push(propertyId)}`);
   else if (ids) where.push(`p.entity_id = ANY($${params.push(ids)})`);
   const [emails, runs, calls] = await Promise.all([
-    attentionEmails(db, { ids, propertyId }),
-    attentionRuns(db, { ids, propertyId }),
-    db.query(`SELECT c.id, c.summary, c.from_number, ct.name AS contact_name, p.name AS property_name, p.entity_id, c.property_id
+    can(access, 'email') ? attentionEmails(db, { ids, propertyId }) : [],
+    can(access, 'recipes') ? attentionRuns(db, { ids, propertyId }) : [],
+    !can(access, 'calls') ? [] : db.query(`SELECT c.id, c.summary, c.from_number, ct.name AS contact_name, p.name AS property_name, p.entity_id, c.property_id
         FROM call_records c LEFT JOIN contacts ct ON ct.id = c.contact_id LEFT JOIN properties p ON p.id = c.property_id
        WHERE c.inbox_state = 'new' AND c.triage->>'urgency' = 'urgent'${where.map((w) => ` AND ${w}`).join('')} ORDER BY c.started_at DESC LIMIT 20`, params).then((r) => r.rows),
   ]);
@@ -213,10 +215,10 @@ export async function buildBrief(db, { access, user = null, entityId = null, pro
   const nothing = ids && !ids.length;
   const [due, inbox, planning, said, decisions] = await Promise.all([
     dueCandidates(db, { access, entityId, propertyId, now, settings }, day),
-    owner ? inboxCandidates(db, { ids, propertyId }) : [],
-    owner && !quick && !nothing ? planningCandidates(db, { ids, propertyId, day, cfg }) : [],
+    owner ? inboxCandidates(db, { ids, propertyId, access }) : [],
+    owner && !quick && !nothing && can(access, 'finance') && can(access, 'properties') ? planningCandidates(db, { ids, propertyId, day, cfg }) : [],
     db.query('SELECT item_key, kind, choice, group_key, parts FROM brief_feedback WHERE user_key = $1 AND until > $2', [userKeyOf(access, user), day]).then((r) => r.rows),
-    owner ? pendingDecisions(db, { ids, account: user ? `user:${user.id}` : 'local-owner' }) : [],
+    owner ? pendingDecisions(db, { ids, access, account: user ? `user:${user.id}` : 'local-owner' }) : [],
   ]);
   const ignored = said.filter((s) => s.choice === 'ignore');
   const putOff = new Set(said.filter((s) => s.choice !== 'ignore').map((s) => s.item_key));
@@ -231,13 +233,14 @@ export async function buildBrief(db, { access, user = null, entityId = null, pro
 }
 
 /** Decisions waiting that this person has not put off. */
-async function pendingDecisions(db, { ids, account }) {
+async function pendingDecisions(db, { ids, account, access }) {
   const params = [account];
   const scope = ids ? ` AND (a.entity_id IS NULL OR a.entity_id = ANY($${params.push(ids)}))` : '';
   return (await db.query(
-    `SELECT a.id, a.title, a.created_at, s.until_at AS put_off_until FROM approvals a LEFT JOIN decision_snoozes s ON s.approval_id = a.id AND s.account_key = $1
+    `SELECT a.id, a.title, a.created_at, a.kind, a.record_type, a.payload, s.until_at AS put_off_until FROM approvals a LEFT JOIN decision_snoozes s ON s.approval_id = a.id AND s.account_key = $1
       WHERE a.status = 'pending' AND (a.expires_at IS NULL OR a.expires_at > now()) AND (s.until_at IS NULL OR s.until_at <= now())${scope}
-      ORDER BY a.created_at DESC LIMIT 200`, params)).rows;
+      ORDER BY a.created_at DESC LIMIT 200`, params)).rows
+    .filter((a) => can(access, approvalArea(a))).map(({ kind: _k, record_type: _r, payload: _p, ...a }) => a);
 }
 
 /** What the screen and the assistant get. */
@@ -278,11 +281,32 @@ export async function answerItem(db, { key, choice }, { access, user = null, act
      RETURNING id`, [newId(), userKey, item.key, item.kind, item.title.slice(0, 200), kept, until, item.group, item.parts]);
   await audit(db, { actor, action: { later: 'put_off', ignore: 'ignore', not_useful: 'not_useful' }[kept], recordType: 'brief', recordId: item.key, after: { until, title: item.title } });
   return { id: row.id, until: choice === 'ignore' ? null : until, title: item.title, choice: kept,
-    deadline: item.legal && item.due_on && item.due_on > b.day && item.due_on < until ? item.due_on : null };
+    deadline: item.legal && item.due_on && item.due_on > b.day && item.due_on < until ? item.due_on : null,
+    project: kept === 'later' ? projectOffer(await otherTasks(db, item.key, { access })) : null };
 }
 
-/** Takes an answer back: one item, or everything said about a kind. Only the person's own. */
-export async function takeBack(db, { id = null, kind = null }, { access, user = null, actor = 'owner' }) {
+/** Puts off every other open task in the project too, until the same day (F-584). `id` is the answer already given. */
+export async function answerProject(db, id, { access, user = null, actor = 'owner' }) {
+  const userKey = userKeyOf(access, user);
+  const said = (await db.query("SELECT item_key, title, until::text AS until FROM brief_feedback WHERE id = $1 AND user_key = $2 AND choice = 'later'", [id, userKey])).rows[0];
+  const project = said && await otherTasks(db, said.item_key, { access });
+  if (!project) throw notFound('There is nothing else open in that project.');
+  await db.query(
+    `INSERT INTO brief_feedback (id, user_key, item_key, kind, title, choice, until, group_key, parts)
+     SELECT x.id, $1, x.key, 'task', x.title, 'later', $2, x.key, ARRAY[x.key] FROM unnest($3::text[], $4::text[], $5::text[]) AS x(id, key, title)
+     ON CONFLICT (user_key, item_key) DO UPDATE SET choice = EXCLUDED.choice, until = EXCLUDED.until, title = EXCLUDED.title, created_at = now()`,
+    [userKey, said.until, project.tasks.map(() => newId()), project.tasks.map((t) => t.key), project.tasks.map((t) => t.name.slice(0, 200))]);
+  await audit(db, { actor, action: 'put_off', recordType: 'projects', recordId: project.id, after: { until: said.until, tasks: project.tasks.length } });
+  return { id, title: project.name, until: said.until, choice: 'later', whole: project.tasks.length + 1 };
+}
+
+/** Takes an answer back: one item, everything put off with its `project`, or everything said about a kind. Only the person's own. */
+export async function takeBack(db, { id = null, kind = null, project = false }, { access, user = null, actor = 'owner' }) {
+  if (project) {
+    const said = (await db.query('SELECT item_key, until FROM brief_feedback WHERE id = $1 AND user_key = $2', [id, userKeyOf(access, user)])).rows[0];
+    const others = said && await otherTasks(db, said.item_key, { access });
+    if (others) await db.query("DELETE FROM brief_feedback WHERE user_key = $1 AND choice = 'later' AND until = $2 AND item_key = ANY($3)", [userKeyOf(access, user), said.until, others.tasks.map((t) => t.key)]);
+  }
   const { rows } = await db.query(
     `DELETE FROM brief_feedback WHERE user_key = $1 AND ${id ? 'id = $2' : "kind = $2 AND choice = 'not_useful'"} RETURNING item_key, choice, title`,
     [userKeyOf(access, user), id || kind]);

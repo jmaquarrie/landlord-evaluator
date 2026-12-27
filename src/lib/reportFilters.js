@@ -1,10 +1,12 @@
 // What can be changed on a report without opening Finance or the report builder (F-455).
 // Saved as preferences.todayCards.filters: { [report id]: { period?, entity?, months? } }.
+import { wholeReport } from './todayCards.js';
+
 const BY_PERIOD = ['finance:figures', 'finance:months', 'finance:properties', 'finance:costs', 'finance:vacancies', 'finance:balance-sheet', 'finance:pnl'];
 
 /** 'period': any accounting period. 'year': a tax year. 'months': how many months. null: owner only. */
 export function dateChoice(id) {
-  if (BY_PERIOD.includes(id)) return 'period';
+  if (BY_PERIOD.includes(wholeReport(id))) return 'period';
   if (id === 'dashboard:freeagent') return 'year';
   return ['dashboard:cashflow', 'dashboard:deals'].includes(id) ? 'months' : null;
 }

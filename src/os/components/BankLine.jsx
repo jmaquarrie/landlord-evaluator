@@ -2,7 +2,7 @@
 // everything FreeAgent keeps about it (F-386). Saves go straight to FreeAgent
 // (server/src/domain/freeagentEdit.js), because pressing Save here is the owner's own decision.
 import { useState } from 'react';
-import { Button, Input, Modal, Notice, Picker, Select, Tag, TextButton, TextInput } from '../../components/ui.jsx';
+import { Button, Input, Modal, Notice, Picker, Select, Tag, TextButton, TextInput, Field } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { EntityChip, ErrorNotice, Loading } from '../components.jsx';
 import { dayMonth } from '../format.js';
@@ -75,16 +75,16 @@ function Part({ line, part, onSaved }) {
     <div className="panel-inset space-y-3 p-3">
       {part?.marked_for_review && <Notice tone="warning">FreeAgent guessed this one. Check it, and save any change.</Notice>}
       <div className="grid gap-3 sm:grid-cols-2">
-        <label className="block text-xs font-medium text-muted">Category
-          <Picker className="mt-1 w-full" value={form.category} onChange={(e) => set('category')(e.target.value)}>
-            {!form.category && <option value="">Choose category</option>}
+        <Field label="Category">{(id) => (
+          <Picker id={id} className="w-full" value={form.category} onChange={(e) => set('category')(e.target.value)}>
+            {!form.category && <option value="">Choose…</option>}
             <CategoryOptions categories={line.categories} />
           </Picker>
-        </label>
+        )}</Field>
         <TextInput label="Amount (£)" type="number" min={0} step="0.01" value={form.gross_value} onChange={set('gross_value')} info="Lower this to split the line. The rest stays to explain." />
         <TextInput className="sm:col-span-2" label="Description" value={form.description} onChange={set('description')} />
         {line.targets.length > 0 && <Select label={kind} value={form.target} onChange={set('target')} options={[{ value: '', label: 'None' }, ...line.targets.map((t) => ({ value: t.url, label: t.name }))]} />}
-        <TextInput label="Receipt reference (optional)" value={form.receipt_reference} onChange={set('receipt_reference')} />
+        <TextInput label="Receipt reference" value={form.receipt_reference} onChange={set('receipt_reference')} />
         {line.vat && <Select label="VAT rate" value={form.sales_tax_rate} onChange={set('sales_tax_rate')}
           options={[...new Set(['', '0', '5', '20', start.sales_tax_rate])].map((v) => ({ value: v, label: v === '' ? 'Set by category' : `${v}%` }))} />}
       </div>

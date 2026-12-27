@@ -1,3 +1,4 @@
+import { cashOnCash, netYield, npv } from './returns.js';
 import { corporationTax, gainsTax, marginalRate, personalPropertyTax, purchaseTax } from './tax.js';
 import { remortgageMonths } from '../defaults.js';
 
@@ -426,9 +427,8 @@ export function project(deal, A, { years = 25, mode = 'tied', reinvest = false }
   return { brr, rows };
 }
 
-/** Annualised return on the cash you put in, selling at `exitYear`. */
-export function dealIrr(deal, A, exitYear = 10) {
-  const { brr, rows } = project(deal, A, { years: exitYear });
+/** Your cash over a deal, dated in years: all of it in, what the refinance returns, each year's cash, then the sale. */
+export function dealFlows({ brr, rows }, exitYear = 10) {
   const refiT = brr.months / 12;
   const flows = [
     { t: 0, amount: -brr.cashIn },
@@ -436,36 +436,52 @@ export function dealIrr(deal, A, exitYear = 10) {
   ];
   for (let y = 1; y <= exitYear; y += 1) flows.push({ t: refiT + y, amount: rows[y].cashflow });
   flows.push({ t: refiT + exitYear, amount: rows[exitYear].exitEquity });
-  return xirr(flows);
+  return flows;
 }
 
 /**
- * 10-year (or `holdYears`) IRR for a BRR price offer point using regular annual cashflows:
- *   CF[0] = -moneyLeftIn (net equity left in after refinance; equals -cashIn for day-1 mortgage)
- *   CF[1..N-1] = annual after-tax net cashflow from `project`
- *   CF[N] = final year net cashflow + net sale proceeds (`exitEquity`, after selling costs, loan payoff, and CGT/corp tax)
- * Returns `{ irr, irrInfinite, cashflows, brr, rows }`. When `moneyLeftIn <= 0`, all cash is recycled at
- * refinance so `irr` is `null` and `irrInfinite` is true when cumulative profit + exit equity is positive.
+ * The measures a deal is judged by, meaning what they mean everywhere else (returns.js). Cash is after tax, as on the
+ * deal's other pages, and the yield is on everything it costs you. `need` is the yearly return for the NPV.
+ */
+export function dealReturns(deal, A, { years = 10, need = A.growth.indexFund } = {}) {
+  const { brr, rows } = project(deal, A, { years });
+  const y = holdYear({ monthlyRent: brr.rent, loan: brr.refiLoan, balance: brr.refiLoan, rate: A.refi.rate, A, serviceCharge: deal.serviceCharge });
+  const flows = dealFlows({ brr, rows }, years);
+  return {
+    years, need, cost: brr.costBase, leftIn: brr.moneyLeftIn, yearly: y.net,
+    netYield: netYield({ rent: y.collected, costs: y.opex, value: brr.costBase }),
+    cashOnCash: cashOnCash({ cash: y.net, cashIn: brr.moneyLeftIn }), allCashOut: brr.moneyLeftIn <= 0,
+    irr: xirr(flows), npv: npv(flows, need),
+  };
+}
+
+/**
+ * What a deal said the property would do once refinanced, in the measures an owned property is judged by
+ * (server/src/domain/performance.js): before tax, with the yield on its value.
+ */
+export function dealForecast(deal, A) {
+  const brr = calcBrr(deal, A);
+  const y = holdYear({ monthlyRent: brr.rent, loan: brr.refiLoan, balance: brr.refiLoan, rate: A.refi.rate, A, serviceCharge: deal.serviceCharge });
+  return {
+    monthRent: brr.rent, cost: brr.costBase, value: deal.arv, cashIn: brr.moneyLeftIn, cash: y.preTax,
+    netYield: netYield({ rent: y.collected, costs: y.opex, value: deal.arv }), cashOnCash: cashOnCash({ cash: y.preTax, cashIn: brr.moneyLeftIn }),
+  };
+}
+
+/** Annualised return on the cash you put in, selling at `exitYear`. The only IRR a deal has. */
+export const dealIrr = (deal, A, exitYear = 10) => xirr(dealFlows(project(deal, A, { years: exitYear }), exitYear));
+
+/**
+ * The IRR of a deal at one offer price: `dealIrr`, with what it was worked out from. It counts the
+ * months when all your cash is in, so it matches the long-term page. `irrInfinite` is only for a deal that
+ * gives all your cash back so soon that a yearly rate means nothing.
  */
 export function brrOfferIrr(deal, A, { holdYears = 10 } = {}) {
   const years = Math.max(1, Math.round(Number(holdYears) || 10));
   const { brr, rows } = project(deal, A, { years });
-  if (!(brr.moneyLeftIn > 0)) {
-    const netGain = rows[years].exitEquity + rows[years].cumCash - brr.moneyLeftIn;
-    return { irr: null, irrInfinite: netGain > 0, cashflows: [], brr, rows };
-  }
-  const cashflows = [-brr.moneyLeftIn];
-  for (let y = 1; y < years; y += 1) {
-    cashflows.push(rows[y].cashflow);
-  }
-  cashflows.push(rows[years].cashflow + rows[years].exitEquity);
-  return {
-    irr: computeIrr(cashflows),
-    irrInfinite: false,
-    cashflows,
-    brr,
-    rows,
-  };
+  const cashflows = dealFlows({ brr, rows }, years);
+  const irr = xirr(cashflows);
+  return { irr, irrInfinite: irr === null && brr.moneyLeftIn <= 0, cashflows, brr, rows };
 }
 
 /**

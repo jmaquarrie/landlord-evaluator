@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { Button, Card, DataTable, Notice, TextInput } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
-import { ErrorNotice, Loading, TableHeader } from '../components.jsx';
+import { ErrorNotice, Loading } from '../components.jsx';
 
 const FOUND = {
   ok: ['success', (r) => `${r.address} opens NectarOS with nothing in the way.`],
@@ -48,6 +48,7 @@ export default function DomainSettings() {
   const uses = [
     ['Links in emails, alerts, calendars and sign-in links', app],
     ['Vapi call results', `${app}/webhooks/calls/vapi`],
+    ['Telnyx incoming calls', `${app}/webhooks/telnyx/voice`],
     ['Twilio texts', `${app}/webhooks/sms/twilio`],
     ['Incoming email', `${app}/webhooks/email`],
     ['Google Gmail push', `${app}/webhooks/google/gmail`],
@@ -79,8 +80,7 @@ export default function DomainSettings() {
           </div>
         </form>
       </Card>
-      <Card padded={false}>
-        <TableHeader title="Addresses in use" info="FreeAgent, Google, Twilio and Telegram keep their own copy, so change it there too when the domain changes." />
+      <Card padded={false} title="Addresses in use" subtitle="What to give each service" info="FreeAgent, Google, Twilio and Telegram keep their own copy, so change it there too when the domain changes.">
         <DataTable>
           <tbody>
             {uses.map(([label, value]) => <tr key={label}><td>{label}</td><td className="break-all font-mono text-xs">{value}</td></tr>)}
@@ -91,7 +91,7 @@ export default function DomainSettings() {
         <div className="space-y-3 text-sm">
           <p>Keep NectarOS itself behind Cloudflare Access. Add a separate Access application with a <strong>Bypass (Everyone)</strong> policy for <strong>only</strong> these four path prefixes — each verifies its own secret, signature, or 256-bit expiring token inside NectarOS:</p>
           <ul className="list-disc space-y-1 pl-5 font-mono text-xs">
-            <li>/webhooks/* — Vapi, Twilio, email ingest, and Gmail push</li>
+            <li>/webhooks/* — Vapi, Telnyx, Twilio, email ingest, and Gmail push</li>
             <li>/api/recipes/webhooks/* — Telegram approval buttons</li>
             <li>/api/calendar/feed/* — private calendar subscription feed</li>
             <li>/portal/* — expiring upload links for contractors, tenants, and certificates</li>

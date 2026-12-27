@@ -72,7 +72,7 @@ All ids are text (UUIDs, or ids carried over from the browser). Most tables have
 | `automation_rules` | Automations | trigger, conditions, action, needs_approval, enabled |
 | `app_state` | Browser app non-deal state | key (`assumptions`, `buyBox`, `settings`, `areaRents`) |
 | `audit_log` | Every change | actor, action, record_type, record_id, before, after |
-| `users` | People who sign in | email, name, role (`owner`/`member`), password_hash (scrypt), disabled |
+| `users` | People who sign in | email, name, role (`owner`/`manager`/`member`), areas (what a manager may open, `src/lib/areas.js`), password_hash (scrypt), disabled |
 | `user_entity_access` | What a member sees | user_id, entity_id, level (`read`/`write`) |
 | `sessions` | Sign-in sessions (30 days) | token_hash (sha256), user_id, expires_at |
 
@@ -235,6 +235,7 @@ tokens. Use it for any new AI feature.
 | GET | `/api/goals/progress` | Owner. Each goal with current, expected (straight line), progress %, onPace, projected date. Goals are a generic resource (`/api/goals`) |
 | GET | `/api/metrics?entity_id=` | Owner. Properties, equity, portfolio value, rent, cashflow, debt, LTV, cash |
 | GET | `/api/properties/:id/sell-vs-hold?years=` | Owner. Sell now (costs, ERC, CGT per owner by share and other income, or corporation tax) vs hold N years then sell |
+| GET | `/api/reports/performance?entity_id=` | Finance area. The whole portfolio for the next 12 months: totals, verdict, checks, each property's returns, what would help most, what is missing and the monthly trend |
 | GET | `/api/properties/:id/advice?years=&newRate=` | Owner. One recommendation (keep, rent, refinance, sell, company), each option's gain after tax, what would change it, and what to check (`advice.js`, settings `property_advice`) |
 | GET | `/api/advice?entity_id=` | Owner. The same in a line for each property, most to gain first |
 | GET | `/api/area-flags?postcode=` | Any user. Licensing and Article 4 rules matching a postcode (`src/lib/areaRules.js`, setting `area_rules`) |
@@ -245,6 +246,7 @@ tokens. Use it for any new AI feature.
 
 | Method | Path | What it does |
 |---|---|---|
+| GET | `/api/review/month-so-far?entity_id=&property_id=` | Owner, not managers. The month in a few words for Today, written daily by AI from 6am (`monthSoFar.js`, table `month_notes`, setting `month_note`). `writing: true` means ask again shortly. POST writes it again now |
 | GET | `/api/refurb/history` | Owner. Per project refurb spend (setting `refurb_history` leaves out categories), £/m², overrun vs plan, median price per line item (`src/lib/refurb.js`) |
 | GET | `/api/projects/:id/review` | Planned (linked deal) vs actual: purchase, refurb, value, rent, months to refinance (`projects.data.review`), money left in, budget overruns |
 | GET | `/api/reports/incorporation` | Owner. Personal (Section 24) vs company per personally held property, one-off moving costs, payback (setting `incorporation`) |
@@ -311,7 +313,9 @@ and `booksReport()`. Routes (members see their entities): `GET /api/reports/book
 `GET /api/reports/bank-lines?from=&to=&q=&status=explained|unexplained[&entity_id=]`.
 UI: `src/os/pages/Books.jsx` (SyncBar, Transactions, PropertyLinks, chart colours), Finance tabs
 Overview and Transactions (`#/finance/ledger` redirects), property Money tab (read-only), `src/os/pages/DashboardsPage.jsx`
-(`#/dashboards`, setting `dashboards.widgets`).
+(`#/dashboards`: Sales and custom dashboards). The reports on Finance Overview are in `src/lib/financeOverview.js` and
+`src/os/components/MoneyReports.jsx` (setting `dashboards.hidden`). Custom reports are written as a sentence:
+`src/lib/reportSentence.js`, `ReportSentence.jsx`.
 
 ### Contacts archive (migration 022)
 

@@ -1,15 +1,17 @@
 import SourceEmails from '../components/SourceEmails.jsx';
 import { calendarDay, calendarRows, calendarTime, daysShown, entryDays, isSynced, shiftDay } from '../../lib/calendar.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Card, Chip, Modal, Notice, Segmented, Select, Tag, TextArea, TextInput, cx, IconButton, TextButton, Heading, Input, Caret } from '../../components/ui.jsx';
+import { Button, Card, Chip, Modal, Notice, Segmented, Select, Tag, TextArea, TextInput, cx, IconButton, TextButton, Heading, Caret, Picker } from '../../components/ui.jsx';
 import { uid } from '../../lib/format.js';
+import { dayMonth } from '../format.js';
 import { useKept } from '../../lib/remembered.js';
 import { viewingChecklist } from '../../lib/viewing.js';
 import { captureScope, pendingViewing, saveInspection } from '../../lib/offlineQueue.js';
 import { showToast } from '../toast.js';
 import { api, loadAll, useLoad, request } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
-import CalendarDays, { entryStyle } from '../components/CalendarDays.jsx';
+import { OwnerMark } from '../components/RecordOwner.jsx';
+import CalendarDays, { entryStyle, KINDS } from '../components/CalendarDays.jsx';
 import CalendarSync from '../components/CalendarSync.jsx';
 import AgentReply from '../components/AgentReply.jsx';
 import ViewingChecklist, { RepairEstimate } from '../components/ViewingChecklist.jsx';
@@ -19,6 +21,9 @@ import { hashQuery, useNewLink } from '../../router.js';
 import { CALL_READ_NOTE, useCallDetails } from '../useCallDetails.js';
 import { useStore } from '../../state/store.jsx';
 import { apiBase, getServerConfig } from '../../state/sync.js';
+import FormModal, { Fields, More, Rows } from '../components/FormModal.jsx';
+
+const NEW_DEAL = 'new';
 
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const STATUS_TONE = {
@@ -28,8 +33,8 @@ const STATUS_TONE = {
 };
 const VIEWS = [{ value: 'month', label: 'Month' }, { value: 'week', label: 'Week' }, { value: 'day', label: 'Day' }];
 const UPCOMING = 10;
-// An event belongs to an owner. Work or personal follows from what kind of owner it is.
-const ownerOptions = (entities) => [{ value: '', label: 'No owner' }, ...entities.map((e) => ({ value: e.id, label: e.name }))];
+// An event can be tied to an owning entity. Work or personal follows from what kind it is.
+const entityOptions = (entities) => [{ value: '', label: 'None' }, ...entities.map((e) => ({ value: e.id, label: e.name }))];
 const targetOf = (entity) => (['ltd_company', 'llp', 'partnership'].includes(entity?.kind) ? 'work' : 'personal');
 
 /** The words above a week or a day. */
@@ -66,10 +71,10 @@ function shiftMonth(ym, delta) {
   return d.toISOString().slice(0, 7);
 }
 
-function formatMonthTitle(ym) {
+function formatMonthTitle(ym, length = 'long') {
   const [y, m] = ym.split('-').map(Number);
   return new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString('en-GB', {
-    month: 'long',
+    month: length,
     year: 'numeric',
     timeZone: 'UTC',
   });
@@ -98,6 +103,7 @@ function ScheduleModal({ initialType, emailId, fromCall, dateIso, startTime, ent
   const [contactId, setContactId] = useState('');
   const [companyId, setCompanyId] = useState('');
   const [notes, setNotes] = useState('');
+  const [ownerId, setOwnerId] = useState(undefined);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
 
@@ -118,7 +124,7 @@ function ScheduleModal({ initialType, emailId, fromCall, dateIso, startTime, ent
   };
 
   // Opened from an email: what is made links back to it, and its subject is a starting title.
-  const fromEmail = emailId ? `?from_email=${encodeURIComponent(emailId)}` : '';
+  const fromEmail = emailId ? `?from_email=${encodeURIComponent(emailId)}` : fromCall ? `?from_call=${encodeURIComponent(fromCall.id)}` : '';
   useEffect(() => {
     if (!emailId) return;
     api.get(`/api/email/${encodeURIComponent(emailId)}`).then(({ email }) => {
@@ -147,8 +153,7 @@ function ScheduleModal({ initialType, emailId, fromCall, dateIso, startTime, ent
     }
   });
 
-  const save = async (e) => {
-    e.preventDefault();
+  const save = async () => {
     setBusy(true);
     setError(null);
     try {
@@ -159,7 +164,7 @@ function ScheduleModal({ initialType, emailId, fromCall, dateIso, startTime, ent
       let vPostcode = postcode.trim().toUpperCase();
 
       if (eventType === 'viewing') {
-        if (mode === 'existing') {
+        if (mode === 'existing' && deals.length) {
           if (!selectedDeal) throw new Error('Select a deal from your Deals board.');
           targetDealId = selectedDeal.id;
           targetPropertyId = targetPropertyId || selectedDeal.propertyId || null;
@@ -195,7 +200,7 @@ function ScheduleModal({ initialType, emailId, fromCall, dateIso, startTime, ent
             tenure: 'freehold',
             notes: '',
           };
-          await api.post('/api/deals' + fromEmail, { id: newDealId, stage: 'Viewed', data: fullDeal });
+          await api.post('/api/deals' + fromEmail, { id: newDealId, stage: 'Viewed', data: fullDeal, owner_user_id: ownerId });
           mergeDeals([fullDeal]);
           targetDealId = newDealId;
           vTitle = vTitle || vAddress;
@@ -234,6 +239,7 @@ function ScheduleModal({ initialType, emailId, fromCall, dateIso, startTime, ent
         notes: notes.trim() || null,
         contact_id: contactId || null,
         company_id: companyId || null,
+        owner_user_id: ownerId,
       });
       if (outboundEnabled) {
         api.post('/api/calendar/sync-outbound', {}).catch(() => {});
@@ -246,132 +252,53 @@ function ScheduleModal({ initialType, emailId, fromCall, dateIso, startTime, ent
     }
   };
 
+  const viewing = eventType === 'viewing';
+  const isNew = viewing && (mode === 'custom' || !deals.length);
+  const pick = (list, words) => [{ value: '', label: 'None' }, ...list.map((x) => ({ value: x.id, label: words(x).filter(Boolean).join(' · ') }))];
   return (
-    <Modal open wide title={eventType === 'viewing' ? 'Schedule viewing' : 'Add calendar event'} onClose={busy ? () => {} : onClose}>
-      <form onSubmit={save} className="space-y-4">
-        {read && <p role="status" className="text-xs text-muted">{CALL_READ_NOTE[read]}</p>}
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <Segmented
-            label="Calendar item type"
-            value={eventType}
-            onChange={setEventType}
-            options={[
-              { value: 'viewing', label: 'Property viewing' },
-              { value: 'event', label: 'Generic event' },
-            ]}
-          />
-          <Select
-            aria-label="Whose calendar"
-            value={entityId}
-            onChange={setEntityId}
-            options={ownerOptions(entities)}
-            className="min-w-[170px]"
-          />
-        </div>
-
-        {eventType === 'viewing' ? (
-          <>
-            <div className="flex gap-2">
-              <Button
-                variant={mode === 'existing' ? 'primary' : 'secondary'}
-                size="sm"
-                onClick={() => setMode('existing')}
-                disabled={!deals.length}
-              >
-                Existing deal ({deals.length})
-              </Button>
-              <Button
-                variant={mode === 'custom' ? 'primary' : 'secondary'}
-                size="sm"
-                onClick={() => setMode('custom')}
-              >
-                New property (creates deal)
-              </Button>
-            </div>
-
-            {mode === 'existing' ? (
-              <Select
-                label="Property from Deals board"
-                value={dealId}
-                onChange={handleDealChange}
-                options={deals.map((d) => ({
-                  value: d.id,
-                  label: [d.address, d.postcode, d.stage].filter(Boolean).join(' · '),
-                }))}
-              />
-            ) : (
-              <div className="grid gap-3 rounded-lg bg-paper p-3 sm:grid-cols-2">
-                <TextInput label="Address *" required value={address} onChange={setAddress} placeholder="12 Sample Street" />
-                <TextInput label="Postcode" value={postcode} onChange={(v) => setPostcode(v.toUpperCase())} placeholder="FY6 9AT" />
-                <TextInput label="Asking price (£)" inputMode="decimal" value={askingPrice} onChange={setAskingPrice} placeholder="125000" />
-                <div className="grid grid-cols-2 gap-2">
-                  <TextInput label="Beds" inputMode="numeric" value={beds} onChange={setBeds} placeholder="3" />
-                  <TextInput label="Est. rent (£/mo)" inputMode="decimal" value={rent} onChange={setRent} placeholder="850" />
-                </div>
-              </div>
-            )}
-          </>
-        ) : (
-          <div className="grid gap-3 rounded-lg bg-paper p-3 sm:grid-cols-2">
-            <TextInput
-              label="Event title *"
-              required
-              value={title}
-              onChange={setTitle}
-              placeholder="Boiler service / Solicitor call / Inspection"
-              className="sm:col-span-2"
-            />
-            <Select
-              label="Property (optional)"
-              value={propertyId}
-              onChange={handlePropertyChange}
-              options={[{ value: '', label: 'None' }, ...properties.map((p) => ({ value: p.id, label: [p.name, p.postcode].filter(Boolean).join(' · ') }))]}
-            />
-            <TextInput label="Location / address (optional)" value={address} onChange={setAddress} placeholder="Property or meeting link" />
-          </div>
-        )}
-
-        <div className="grid gap-3 sm:grid-cols-4">
-          <TextInput label="Date *" type="date" required value={date} onChange={setDate} />
-          <TextInput label="Start time *" type="time" required value={time} onChange={setTime} />
-          <TextInput label="End time (optional)" type="time" value={endTime} onChange={setEndTime} />
-          {eventType === 'viewing' && (
-            <TextInput
-              label="Title (optional)"
-              value={title}
-              onChange={setTitle}
-              placeholder={mode === 'existing' ? selectedDeal?.address || 'Viewing' : address || 'Viewing'}
-            />
-          )}
-        </div>
-
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Select
-            label="Contact (optional)"
-            value={contactId}
-            onChange={setContactId}
-            options={[{ value: '', label: 'None' }, ...contacts.map((c) => ({ value: c.id, label: [c.name, c.kind].filter(Boolean).join(' · ') }))]}
-          />
-          <Select
-            label="Company (optional)"
-            value={companyId}
-            onChange={setCompanyId}
-            options={[{ value: '', label: 'None' }, ...companies.map((c) => ({ value: c.id, label: [c.name, c.kind].filter(Boolean).join(' · ') }))]}
-          />
-        </div>
-
-        <TextArea label="Notes" rows={2} value={notes} onChange={setNotes} placeholder="Access instructions, agenda, agent contact..." />
-        <ErrorNotice error={error} />
-        <div className="flex justify-end gap-2 border-t border-line pt-3">
-          <Button onClick={onClose} disabled={busy}>Cancel</Button>
-          <Button type="submit" variant="primary" disabled={busy}>
-            {busy ? 'Saving…' : eventType === 'viewing' ? 'Schedule viewing' : 'Save event'}
-          </Button>
-        </div>
-      </form>
-    </Modal>
+    <FormModal title="New event" owner={{ value: ownerId, onChange: setOwnerId }} onClose={onClose} save={save} busy={busy} error={error}
+      needs={[!viewing && !title.trim() && 'a title', isNew && !address.trim() && 'an address', viewing && !isNew && !dealId && 'a property', !date && 'a date', !time && 'a start time']}>
+      {read && <p role="status" className="text-xs text-muted">{CALL_READ_NOTE[read]}</p>}
+      <Segmented label="What it is" value={eventType} onChange={setEventType}
+        options={[{ value: 'viewing', label: 'Viewing' }, { value: 'event', label: 'Something else' }]} />
+      {viewing && (
+        <Select label="Property" value={isNew ? NEW_DEAL : dealId} onChange={(v) => { setMode(v === NEW_DEAL ? 'custom' : 'existing'); if (v !== NEW_DEAL) handleDealChange(v); }}
+          options={[...(dealId ? [] : [{ value: '', label: 'Choose…' }]), ...deals.map((d) => ({ value: d.id, label: [d.address, d.postcode, d.stage].filter(Boolean).join(' · ') })), { value: NEW_DEAL, label: 'One that isn’t in Deals yet' }]} />
+      )}
+      {isNew && (
+        <Fields>
+          <TextInput className="sm:col-span-2" label="Address" info="Added to Deals when you save" value={address} onChange={setAddress} placeholder="12 Sample Street" />
+          <TextInput label="Postcode" value={postcode} onChange={(v) => setPostcode(v.toUpperCase())} placeholder="FY6 9AT" />
+          <TextInput label="Asking price (£)" inputMode="decimal" value={askingPrice} onChange={setAskingPrice} placeholder="125000" />
+        </Fields>
+      )}
+      {!viewing && <TextInput label="Title" value={title} onChange={setTitle} placeholder="Boiler service" />}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+        <TextInput className="col-span-2 sm:col-span-1" label="Date" type="date" value={date} onChange={setDate} />
+        <TextInput label="Starts" type="time" value={time} onChange={setTime} />
+        <TextInput label="Ends" type="time" value={endTime} onChange={setEndTime} />
+      </div>
+      <Fields>
+        {!viewing && <Select label="Property" value={propertyId} onChange={handlePropertyChange} options={pick(properties, (p) => [p.name, p.postcode])} />}
+        {!viewing && <TextInput label="Where" value={address} onChange={setAddress} placeholder="Address or meeting link" />}
+        <Select className={viewing ? 'sm:col-span-2' : undefined} label="Contact" value={contactId} onChange={setContactId} options={pick(contacts, (c) => [c.name, c.kind])} />
+      </Fields>
+      <TextArea label="Notes" rows={2} value={notes} onChange={setNotes} placeholder="Access, parking, what to ask" />
+      <More name="event" hint={viewing ? 'Title, company, entity' : 'Company, entity'} values={viewing ? [title, companyId, entityId] : [companyId, entityId]}>
+        <Fields>
+          {viewing && <TextInput label="Title" value={title} onChange={setTitle} placeholder={isNew ? address || 'Viewing' : selectedDeal?.address || 'Viewing'} />}
+          {isNew && <TextInput label="Bedrooms" inputMode="numeric" value={beds} onChange={setBeds} placeholder="3" />}
+          {isNew && <TextInput label="Rent a month (£)" inputMode="decimal" value={rent} onChange={setRent} placeholder="850" />}
+          <Select label="Company" value={companyId} onChange={setCompanyId} options={pick(companies, (c) => [c.name, c.kind])} />
+          <Select label="Owning entity" value={entityId} onChange={setEntityId} options={entityOptions(entities)} />
+        </Fields>
+      </More>
+    </FormModal>
   );
 }
+
+const longDay = (iso) => new Date(`${iso}T12:00:00`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
+const shortDay = (iso) => new Date(`${iso.slice(0, 10)}T12:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 
 function ViewingDetailModal({ viewing, entities, contacts, companies, projects, outboundEnabled, onClose, onUpdated, onDeleted }) {
   const { deals, settings, updateDeal, server } = useStore();
@@ -393,8 +320,10 @@ function ViewingDetailModal({ viewing, entities, contacts, companies, projects, 
 
   const [answers, setAnswers] = useState(initialAnswers);
   const [notes, setNotes] = useState(viewing.notes ?? linkedDeal?.viewing?.notes ?? '');
+  const [keptNotes, setKeptNotes] = useState(notes);
   const [status, setStatus] = useState(viewing.status || 'scheduled');
   const [entityId, setEntityId] = useState(viewing.entity_id || '');
+  const [ownerId, setOwnerId] = useState(viewing.owner_user_id ?? null);
   const [contactId, setContactId] = useState(viewing.contact_id || '');
   const [companyId, setCompanyId] = useState(viewing.company_id || '');
   const [saving, setSaving] = useState(false);
@@ -406,7 +335,7 @@ function ViewingDetailModal({ viewing, entities, contacts, companies, projects, 
     pendingViewing(scope, path).then(draft => {
       if (!active || edited.current) return;
       if (draft.checklist) setAnswers(draft.checklist.answers);
-      if (draft.notes != null) setNotes(draft.notes);
+      if (draft.notes != null) { setNotes(draft.notes); setKeptNotes(draft.notes); }
     }).catch(e => { if (active) setError(e); });
     return () => { active = false; };
   }, [scope, path]);
@@ -471,8 +400,7 @@ function ViewingDetailModal({ viewing, entities, contacts, companies, projects, 
     }
   };
 
-  const addFollowUp = async (e) => {
-    e.preventDefault();
+  const addFollowUp = async () => {
     if (!taskName.trim()) return;
     setTaskBusy(true);
     setError(null);
@@ -516,8 +444,8 @@ function ViewingDetailModal({ viewing, entities, contacts, companies, projects, 
 
   const removeViewing = async () => {
     if (!(await confirmDialog({
-      title: isEvent ? 'Delete event' : 'Delete viewing',
-      message: `Delete ${isEvent ? 'event' : 'viewing'} "${viewing.title}"?${synced ? ' It stays in Google, and will not come back here.' : ''}`,
+      title: `Delete “${viewing.title}”?`,
+      message: synced ? 'It stays in Google, and won’t come back here.' : 'You can’t undo this.',
       confirmLabel: 'Delete',
       cancelLabel: 'Cancel',
       danger: true,
@@ -554,9 +482,14 @@ function ViewingDetailModal({ viewing, entities, contacts, companies, projects, 
     </div>
   );
 
+  const saveNotes = async () => {
+    await syncToServerAndDeal({ notes, checklist: { answers } }, answers, notes);
+    setKeptNotes(notes);
+  };
+  const followUps = viewingTasks.length + localFollowUps.length;
   return (
-    <Modal open wide title={viewing.title} onClose={onClose}>
-      <div className="space-y-4">
+    <FormModal wide title={viewing.title} owner={{ value: ownerId, onChange: (next) => { setOwnerId(next); syncToServerAndDeal({ owner_user_id: next }); } }} onClose={onClose} save={saveNotes} saveLabel="Save notes" cancelLabel="Close" busy={saving} enter={false} dirty={notes !== keptNotes} error={error}
+      left={<Button variant="danger" disabled={saving} onClick={removeViewing}>Delete</Button>}>
         <SourceEmails type="viewings" id={viewing.id} />
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-paper p-3 text-sm">
           <div>
@@ -589,154 +522,73 @@ function ViewingDetailModal({ viewing, entities, contacts, companies, projects, 
           </div>
         </div>
 
-        <ErrorNotice error={error} />
+      <Fields>
+        <Select label="Status" value={status} onChange={(next) => { setStatus(next); syncToServerAndDeal({ status: next }); }}
+          options={[{ value: 'scheduled', label: 'Scheduled' }, { value: 'completed', label: 'Completed' }, { value: 'cancelled', label: 'Cancelled' }]} />
+        <Select label="Contact" value={contactId} onChange={(v) => { setContactId(v); syncToServerAndDeal({ contact_id: v || null }); }}
+          options={[{ value: '', label: 'None' }, ...contacts.map((c) => ({ value: c.id, label: [c.name, c.kind].filter(Boolean).join(' · ') }))]} />
+      </Fields>
+      <TextArea label="Notes" rows={3} value={notes} onChange={value => { edited.current = true; setNotes(value); }} placeholder="First impressions, agenda, access" />
 
-        <div className="grid grid-cols-2 gap-3">
-          <Select
-            label="Status"
-            value={status}
-            onChange={(nextStatus) => {
-              setStatus(nextStatus);
-              syncToServerAndDeal({ status: nextStatus });
-            }}
-            options={[
-              { value: 'scheduled', label: 'Scheduled' },
-              { value: 'completed', label: 'Completed' },
-              { value: 'cancelled', label: 'Cancelled' },
-            ]}
-          />
-          <Select
-            label="Owner"
-            disabled={synced}
-            value={entityId}
-            onChange={(next) => {
-              setEntityId(next);
-              syncToServerAndDeal({ entity_id: next || null, calendar_target: next ? targetOf(entities.find((e) => e.id === next)) : null });
-            }}
-            options={ownerOptions(entities)}
-          />
-          <Select
-            label="Contact"
-            value={contactId}
-            onChange={(v) => {
-              setContactId(v);
-              syncToServerAndDeal({ contact_id: v || null });
-            }}
-            options={[{ value: '', label: 'No contact linked' }, ...contacts.map((c) => ({ value: c.id, label: [c.name, c.kind].filter(Boolean).join(' · ') }))]}
-          />
-          <Select
-            label="Company"
-            value={companyId}
-            onChange={(v) => {
-              setCompanyId(v);
-              syncToServerAndDeal({ company_id: v || null });
-            }}
-            options={[{ value: '', label: 'No company linked' }, ...companies.map((c) => ({ value: c.id, label: [c.name, c.kind].filter(Boolean).join(' · ') }))]}
-          />
-        </div>
-
-        <div className="space-y-2">
-          <TextArea
-            label={isEvent ? 'Event notes' : 'Viewing notes'}
-            rows={3}
-            value={notes}
-            onChange={value => { edited.current = true; setNotes(value); }}
-            placeholder="First impressions, agenda, agent contact..."
-          />
-          <div className="flex items-center justify-between">
-            <span className="text-xs text-muted">
-              {linkedDeal ? 'Checklist & notes sync with the linked deal.' : `Saved to this ${isEvent ? 'event' : 'viewing'}.`}
-            </span>
-            <Button
-              size="sm"
-              variant="primary"
-              disabled={saving}
-              onClick={() => syncToServerAndDeal({ notes, checklist: { answers } }, answers, notes)}
-            >
-              {saving ? 'Saving…' : isEvent ? 'Save notes' : 'Save notes & checklist'}
-            </Button>
-          </div>
-        </div>
-
+      {!isEvent && (
         <div className="space-y-3 border-t border-line pt-3">
-          {isEvent ? (
-            <details>
-              <summary className="text-sm">Property checklist (optional)</summary>
-              <div className="mt-2">{checklistBody}</div>
-            </details>
-          ) : (
-            <>
-              <Heading>Viewing checklist</Heading>
-              {checklistBody}
-            </>
-          )}
+          <Heading info={linkedDeal ? 'Answers save as you go, here and on the deal' : 'Answers save as you go'}>Viewing checklist</Heading>
+          {checklistBody}
         </div>
+      )}
+      {!isEvent && session.isOwner && (
+        <div className="border-t border-line pt-3">
+          <AgentReply viewing={viewing} contact={contacts.find((c) => c.id === contactId)} deal={linkedDeal} answers={answers} list={list}
+            onSave={(agentReply) => syncToServerAndDeal({ custom: { ...latest.current.custom, agentReply } })} />
+        </div>
+      )}
 
-        {!isEvent && session.isOwner && (
-          <div className="border-t border-line pt-3">
-            <AgentReply viewing={viewing} contact={contacts.find((c) => c.id === contactId)} deal={linkedDeal} answers={answers} list={list}
-              onSave={(agentReply) => syncToServerAndDeal({ custom: { ...latest.current.custom, agentReply } })} />
-          </div>
-        )}
-
-        <div className="space-y-3 border-t border-line pt-3">
-          <Heading>Follow-up tasks</Heading>
-          <form onSubmit={addFollowUp} className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_140px_180px_auto] sm:items-end">
-            <TextInput
-              label="Task or action"
-              value={taskName}
-              onChange={setTaskName}
-              placeholder="Request builder quote for damp..."
-            />
-            <TextInput label="Due date" type="date" value={taskDue} onChange={setTaskDue} />
-            <Select
-              label="Project (optional)"
-              value={taskProjectId}
-              onChange={setTaskProjectId}
-              options={[{ value: '', label: 'Calendar action only' }, ...projects.map((p) => ({ value: p.id, label: p.name }))]}
-            />
-            <Button type="submit" variant="primary" disabled={taskBusy || !taskName.trim()}>
-              {taskBusy ? 'Adding…' : 'Add task'}
-            </Button>
-            <Button onClick={()=>{onClose();window.dispatchEvent(new Event("calendar:add"));}}>New event</Button>
-          </form>
-
-          {viewingTasks.length > 0 && (
-            <ul className="divide-y divide-line rounded-lg border border-line px-3 text-sm">
+      <Rows>
+        <More name="viewing:follow-ups" label="Follow-up tasks" hint={followUps ? `${followUps} added` : 'Anything to do next'} startOpen={followUps > 0}>
+          {viewingTasks.length + localFollowUps.length > 0 && (
+            <ul className="divide-y divide-line text-sm">
               {viewingTasks.map((t) => (
-                <li key={t.id} className="flex items-center justify-between py-2">
+                <li key={t.id} className="flex items-center justify-between gap-2 py-2">
                   <span>{t.name}</span>
-                  <span className="text-xs text-muted">
-                    {t.due_on || 'No due date'} · {t.done_at ? 'Done' : 'Open'}
-                  </span>
+                  <span className="text-xs text-muted">{t.due_on ? shortDay(t.due_on) : 'No due date'} · {t.done_at ? 'Done' : 'Open'}</span>
                 </li>
               ))}
-            </ul>
-          )}
-
-          {localFollowUps.length > 0 && (
-            <ul className="divide-y divide-line rounded-lg border border-line px-3 text-sm">
               {localFollowUps.map((f) => (
                 <li key={f.id} className="flex items-center justify-between gap-2 py-2">
                   <label className="flex cursor-pointer items-center gap-2">
                     <input type="checkbox" checked={!!f.done} onChange={() => toggleLocalFollowUp(f.id)} className="accent-brand" />
                     <span className={f.done ? 'line-through text-muted' : ''}>{f.name}</span>
                   </label>
-                  {f.due_on && <span className="text-xs text-muted">{f.due_on}</span>}
+                  {f.due_on && <span className="text-xs text-muted">{shortDay(f.due_on)}</span>}
                 </li>
               ))}
             </ul>
           )}
-        </div>
-
-        <div className="flex items-center justify-between border-t border-line pt-3">
-          <Button variant="danger" size="sm" disabled={saving} onClick={removeViewing}>
-            {isEvent ? 'Delete event' : 'Delete viewing'}
-          </Button>
-          <Button onClick={onClose}>Close</Button>
-        </div>
-      </div>
-    </Modal>
+          <TextInput label="Task" value={taskName} onChange={setTaskName} placeholder="Ask a builder about the damp" />
+          <Fields>
+            <TextInput label="Due date" type="date" value={taskDue} onChange={setTaskDue} />
+            <Select label="Project" value={taskProjectId} onChange={setTaskProjectId}
+              options={[{ value: '', label: 'None, keep it here' }, ...projects.map((p) => ({ value: p.id, label: p.name }))]} />
+          </Fields>
+          <div className="flex flex-wrap gap-2">
+            <Button disabled={taskBusy || !taskName.trim()} onClick={addFollowUp}>{taskBusy ? 'Adding…' : 'Add task'}</Button>
+            <Button onClick={()=>{onClose();window.dispatchEvent(new Event("calendar:add"));}}>New event</Button>
+          </div>
+        </More>
+        {isEvent && <More name="viewing:checklist" label="Property checklist" hint="If you are looking round a property">{checklistBody}</More>}
+        <More name="viewing" hint="Company, entity" values={[companyId, entityId]}>
+          <Fields>
+            <Select label="Company" value={companyId} onChange={(v) => { setCompanyId(v); syncToServerAndDeal({ company_id: v || null }); }}
+              options={[{ value: '', label: 'None' }, ...companies.map((c) => ({ value: c.id, label: [c.name, c.kind].filter(Boolean).join(' · ') }))]} />
+            <Select label="Owning entity" disabled={synced} value={entityId} options={entityOptions(entities)}
+              onChange={(next) => {
+                setEntityId(next);
+                syncToServerAndDeal({ entity_id: next || null, calendar_target: next ? targetOf(entities.find((e) => e.id === next)) : null });
+              }} />
+          </Fields>
+        </More>
+      </Rows>
+    </FormModal>
   );
 }
 
@@ -755,7 +607,8 @@ function CalendarView({ initialId = null }) {
   const [scheduleDate, setScheduleDate] = useState(eventShortcut ? calendarDay(Date.now()) : null);
   useNewLink('event', () => { setEventShortcut(true); setScheduleDate(calendarDay(Date.now())); });
   const [hidden,setHidden] = useState({});
-  const [upcoming, setUpcoming] = useKept('calendar:upcoming', true);
+  const [whose, setWhose] = useState('');
+  const [upcoming, setUpcoming] = useKept('calendar:upcomingOpen', false);
   const [selectedDay,setSelectedDay]=useState(null);
   useEffect(() => {
     if (eventShortcut) history.replaceState(null, '', '#/viewings');
@@ -790,14 +643,14 @@ function CalendarView({ initialId = null }) {
   }, [data.reload]);
 
   const viewings = useMemo(() => calendarRows(data.data?.viewings, data.data?.tasks, data.data?.projects, data.data?.properties)
-    .filter(row => !hidden[row.category]), [data.data, hidden]);
+    .filter(row => !hidden[row.category] && (!whose || row.owner_user_id === whose)), [data.data, hidden, whose]);
   const openEntry = v => v.category === 'Tasks' ? location.hash = v.href : setActiveId(v.id);
   const contacts = data.data?.contacts || [];
   const companies = data.data?.companies || [];
   const projects = data.data?.projects || [];
   const properties = data.data?.properties || [];
   const entities = data.data?.entities || [];
-  const ownerName = (id) => entities.find((e) => e.id === id)?.name;
+  const entityName = (id) => entities.find((e) => e.id === id)?.name;
   const serverSettings = data.data?.settings || {};
   const outboundEnabled = Boolean(serverSettings?.calendar_sync?.enabled);
   const activeViewing = viewings.find((v) => v.id === activeId) || null;
@@ -819,38 +672,35 @@ function CalendarView({ initialId = null }) {
   return (
     <div className="space-y-3 sm:space-y-4">
       <PageHeader
-        eyebrow="Workspace"
         title="Calendar"
-        actions={
-          <>
-            <Button onClick={() => setSyncOpen(true)}>
-              Calendar sync
-            </Button>
-            <Button variant="primary" onClick={() => setScheduleDate(todayIso)}>
-              New event
-            </Button>
-          </>
-        }
+        menu={[session.isAdmin && { label: 'Calendar sync', onClick: () => setSyncOpen(true) }]}
+        main={{ label: 'New event', onClick: () => setScheduleDate(todayIso) }}
       />
 
       <ErrorNotice error={data.error} onRetry={data.reload} />
 
       <div className="flex flex-wrap gap-1.5" role="group" aria-label="Show on the calendar">
-        {['Tasks', 'Viewings', 'Synced', 'Manual'].map((key) => (
-          <Chip key={key} active={!hidden[key]} onClick={() => setHidden({ ...hidden, [key]: !hidden[key] })}>{key}</Chip>
+        {Object.entries(KINDS).map(([key, { chip }]) => (
+          <Chip key={key} tone={chip} active={!hidden[key]} onClick={() => setHidden({ ...hidden, [key]: !hidden[key] })}>{key}</Chip>
         ))}
+        {session.accounts.length > 1 && (
+          <Picker aria-label="Whose calendar" className="ml-auto" value={whose} onChange={(e) => setWhose(e.target.value)}>
+            <option value="">Everyone</option>
+            {session.accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+          </Picker>
+        )}
       </div>
       <Card padded={false}>
         <div className="flex items-center justify-between gap-2 border-b border-line px-2.5 py-2 sm:px-4 sm:py-2.5">
           <div className="flex min-w-0 items-center gap-1 sm:gap-2">
             <IconButton icon="left" label={`Previous ${view}`} onClick={() => move(-1)} />
             <Heading as="h2" className="truncate text-center sm:min-w-[160px]">
-              {view === 'month' ? formatMonthTitle(month) : periodTitle(days)}
+              {view === 'month' ? <><span className="sm:hidden">{formatMonthTitle(month, 'short')}</span><span className="max-sm:hidden">{formatMonthTitle(month)}</span></> : periodTitle(days)}
             </Heading>
             <IconButton icon="right" label={`Next ${view}`} onClick={() => move(1)} />
           </div>
           <div className="flex items-center gap-1 sm:gap-2">
-            <Button size="sm" variant="ghost" onClick={() => setFocus(todayIso)}>Today</Button>
+            <Button size="sm" onClick={() => setFocus(todayIso)}>Today</Button>
             <Segmented label="Calendar view" value={view} onChange={setView} options={VIEWS} />
           </div>
         </div>
@@ -877,29 +727,24 @@ function CalendarView({ initialId = null }) {
                 return (
                   <div
                     key={cell.iso}
-                    role="button"
-                    tabIndex={0}
                     onClick={() => list.length && window.innerWidth<640 ? setSelectedDay(cell.iso) : setScheduleDate(cell.iso)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        setScheduleDate(cell.iso);
-                      }
-                    }}
                     className={cx(
                       'min-w-0 min-h-[54px] cursor-pointer border-b border-r border-line p-1 text-left transition hover:bg-paper/70 sm:min-h-[108px] sm:p-1.5 [&:nth-child(7n)]:border-r-0',
                       !cell.inMonth && 'bg-paper/40 text-muted',
                     )}
                   >
                     <div className="mb-0.5 flex items-center justify-between sm:mb-1">
-                      <span
+                      {/* The keyboard's way in: a press reaches the day's own click. */}
+                      <button
+                        type="button"
+                        aria-label={`${dayMonth(cell.iso)}: ${list.length ? `${list.length} on this day, ` : ''}new event`}
                         className={cx(
-                          'inline-flex h-5 w-5 items-center justify-center rounded-full text-2xs font-medium sm:h-6 sm:w-6 sm:text-xs',
+                          'inline-flex h-6 w-6 items-center justify-center rounded-full text-2xs font-medium sm:text-xs',
                           isToday ? 'bg-solid text-white font-semibold' : cell.inMonth ? 'text-ink' : 'text-muted',
                         )}
                       >
                         {cell.day}
-                      </span>
+                      </button>
                       {list.length > 0 && <span className="hidden text-2xs text-muted sm:inline">{list.length}</span>}
                     </div>
                     {list.length > 0 && (
@@ -909,7 +754,7 @@ function CalendarView({ initialId = null }) {
                             key={v.id}
                             className={cx(
                               'h-1.5 w-1.5 rounded-full',
-                              v.status === 'cancelled' ? 'bg-muted/40' : v.event_type === 'event' ? 'bg-sky-500' : 'bg-brand',
+                              v.status === 'cancelled' ? 'bg-muted/40' : (KINDS[v.category] || KINDS.Manual).dot,
                             )}
                           />
                         ))}
@@ -929,8 +774,13 @@ function CalendarView({ initialId = null }) {
                             className={cx('block w-full truncate px-1.5 py-1', entryStyle(v))}
                           >
                             {v.project && <span className="block truncate text-2xs text-muted">{v.project}</span>}
-                            {!v.all_day && <><span className="font-semibold tabular-nums">{v.category === 'Tasks' ? 'Due' : calendarTime(v.scheduled_for)}</span>{' '}</>}
-                            {v.title}
+                            <span className="flex items-center gap-1">
+                              <span className="min-w-0 truncate">
+                                {!v.all_day && <><span className="font-semibold tabular-nums">{v.category === 'Tasks' ? 'Due' : calendarTime(v.scheduled_for)}</span>{' '}</>}
+                                {v.title}
+                              </span>
+                              <OwnerMark id={v.owner_user_id} />
+                            </span>
                           </button>
                         );
                       })}
@@ -966,11 +816,12 @@ function CalendarView({ initialId = null }) {
                       {v.project && <span className="block truncate text-xs text-muted">{v.project}</span>}
                       <TextButton onClick={() => openEntry(v)} className="text-left">{v.title}</TextButton>
                     </span>
-                    {ownerName(v.entity_id) && <Tag tone="neutral">{ownerName(v.entity_id)}</Tag>}
+                    {entityName(v.entity_id) && <Tag tone="neutral">{entityName(v.entity_id)}</Tag>}
+                    <OwnerMark id={v.owner_user_id} />
                     </div>
                   </div>
                   <div className="ml-auto flex items-center gap-1.5">
-                    <Tag tone={isEvent ? 'info' : 'accent'}>{v.category === 'Tasks' ? 'Task' : isEvent ? 'Event' : 'Viewing'}</Tag>
+                    <Tag tone={{ Tasks: 'purple', Viewings: 'accent', Synced: 'info' }[v.category] || 'success'}>{v.category === 'Tasks' ? 'Task' : isEvent ? 'Event' : 'Viewing'}</Tag>
                     <Tag tone={STATUS_TONE[v.status] || 'neutral'}>{v.status}</Tag>
                   </div>
                 </div>
@@ -982,13 +833,13 @@ function CalendarView({ initialId = null }) {
         </Card>
       )}
 
-      {selectedDay && <Modal open title={selectedDay} onClose={()=>setSelectedDay(null)}>
+      {selectedDay && <Modal open title={longDay(selectedDay)} onClose={()=>setSelectedDay(null)}
+        footer={<><Button onClick={()=>setSelectedDay(null)}>Close</Button><Button variant="primary" onClick={()=>{setScheduleDate(selectedDay);setSelectedDay(null);}}>New event</Button></>}>
         <div className="grid gap-2">
           {byDate[selectedDay]?.map(entry=><button key={entry.id} className="border-b border-line py-2 text-left text-sm"
             onClick={()=>{setSelectedDay(null);openEntry(entry);}}>
             {entry.project && <span className="block truncate text-xs text-muted">{entry.project}</span>}
-            <span className="mr-2 text-brand">{entry.category}</span>{entry.title}</button>)}
-          <Button onClick={()=>{setScheduleDate(selectedDay);setSelectedDay(null);}}>New event</Button>
+            <span className="mr-2 text-brand">{entry.category}</span>{entry.title} <OwnerMark id={entry.owner_user_id} /></button>)}
         </div>
       </Modal>}
       {scheduleDate && (

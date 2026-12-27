@@ -18,7 +18,7 @@ export function cloneRecipe(r, { name = `${r.name} (copy)`, type = r.attached_re
     steps: r.steps,
     tags: r.tags,
     // One that starts by itself stays off until you have looked at it.
-    enabled: startsByHand(r),
+    enabled: !r.is_example && !r.marketplace_source && startsByHand(r),
   });
 }
 

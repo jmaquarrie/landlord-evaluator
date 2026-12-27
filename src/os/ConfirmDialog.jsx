@@ -2,7 +2,8 @@
 // noticeDialog() says something went wrong. useConfirm is the hook form of the first.
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Button, IconButton, Heading, Field, Input, Select } from '../components/ui.jsx';
+import { Button, Heading, Field, Input, Select } from '../components/ui.jsx';
+import { useDialogFocus } from '../lib/dialogFocus.js';
 
 const ConfirmContext = createContext(null);
 let imperativeHandler = null;
@@ -91,6 +92,7 @@ export function ConfirmProvider({ children }) {
     return finish(text);
   };
 
+  useDialogFocus(dialogRef, Boolean(current));
   useEffect(() => {
     if (!current) return undefined;
     const initial = current.input?.value ?? '';
@@ -134,17 +136,15 @@ export function ConfirmProvider({ children }) {
             className="panel-pop w-full rounded-t-2xl sm:max-w-md sm:rounded-xl"
             onMouseDown={(e) => e.stopPropagation()}
           >
-            <header className="flex items-center justify-between border-b border-line px-4 py-3">
-              <Heading as="h2" size="title">{current.title}</Heading>
-              <IconButton icon="close" label="Close" onClick={() => dismiss()} />
-            </header>
+            {/* The question, what it means, and two buttons. Cancel closes it, so there is no cross as well. */}
+            <Heading as="h2" size="title" className="px-4 pt-4">{current.title}</Heading>
             {current.message && (
-              <div className="px-4 py-3.5 text-sm leading-relaxed text-ink/90 whitespace-pre-line">
+              <div className="px-4 pt-1.5 text-sm leading-relaxed text-ink/90 whitespace-pre-line">
                 {current.message}
               </div>
             )}
             {current.input && (
-              <form id="prompt-form" noValidate className="space-y-3 px-4 py-3.5" onSubmit={(e) => { e.preventDefault(); accept(); }}>
+              <form id="prompt-form" noValidate className="space-y-3 px-4 pt-3" onSubmit={(e) => { e.preventDefault(); accept(); }}>
                 {Array.isArray(current.input.choices) && current.input.choices.length > 0 ? (
                   <>
                     <Select
@@ -180,7 +180,7 @@ export function ConfirmProvider({ children }) {
                 {problem && <p id="prompt-problem" role="alert" className="mt-1.5 text-xs text-rose-700">{problem}</p>}
               </form>
             )}
-            <footer className="flex flex-wrap justify-end gap-2 border-t border-line bg-paper/40 px-4 py-3 pb-safe sm:rounded-b-xl sm:py-2.5">
+            <footer className="flex flex-wrap justify-end gap-2 px-4 pb-safe pt-4 sm:pb-4">
               {current.cancelLabel && <Button data-confirm-cancel onClick={() => dismiss()}>
                 {current.cancelLabel}
               </Button>}

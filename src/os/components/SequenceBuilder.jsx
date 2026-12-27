@@ -1,12 +1,15 @@
+import { OwnerOnly } from '../session.jsx';
 import {ActivityButton} from '../components/Activity.jsx';
-import { useState } from 'react';
-import { Button, Modal, Select, TextArea, TextInput, Input, TextBox } from '../../components/ui.jsx';
+import { useMemo, useState } from 'react';
+import { Button, Modal, Select, TextInput, Input, Toggle } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { ErrorNotice } from '../components.jsx';
+import { describeDetail, plainDetails } from '../../lib/recipeDetails.js';
+import DetailField, { Details } from './DetailField.jsx';
 import SendFrom from './SendFrom.jsx';
 import { registerDates, readActions, sequenceFields, sequenceRecipe } from '../../lib/sequence.js';
 
-const labels = {'call.place':'AI call', 'email.send':'Email', 'wait.duration':'Wait'};
+const labels = {'call.place':'Make a phone call', 'email.send':'Send an email', 'wait.duration':'Wait a while'};
 const blank = type => ({type, days:1, stopOnReply:true, topic:'', subject:'', body:''});
 
 const icons = {
@@ -49,7 +52,12 @@ export default function SequenceBuilder({record, recordType, recipe, oneShot = f
   const needsContact = ['loan','insurance'].includes(source);
   const recordKeys = source ? ['record_address','record_due','record_item'] : [...Object.keys(sequenceFields(record)).sort(),...(record?.id ? ['record_last_call'] : [])];
   const fields = ['name','email','phone',...recordKeys];
-  const options = [{value:'', label:'Insert field…'}, ...fields.map(key => ({value:key,label:key.replace(/_/g,' ')}))];
+  const known = fields.join();
+  const details = useMemo(() => {
+    const named = keys => keys.map(key => ({tag:'{{'+key+'}}', label:describeDetail(key)}));
+    const list = known.split(',');
+    return {describe:describeDetail, groups:[{name:'The person', options:named(list.slice(0,3))}, {name:source ? 'What is due' : 'This record', options:named(list.slice(3))}].filter(g=>g.options.length)};
+  }, [known,source]);
   function generate() {
     request(async () => {
       const draft = await api.post('/api/recipes/draft-sequence',{prompt, fields:recordKeys});
@@ -79,7 +87,7 @@ export default function SequenceBuilder({record, recordType, recipe, oneShot = f
         if (daysBefore === '' || !Number.isInteger(+daysBefore) || +daysBefore < 0 || +daysBefore > 365)
           throw Error('Choose a lead time of 0 to 365 days.');
         if (needsContact && !contactId) throw Error('Choose a broker or adviser.');
-        if (draft.inputs.some(f=>!fields.includes(f.key))) throw Error('Replace unavailable tags with fields from the date register.');
+        if (draft.inputs.some(f=>!fields.includes(f.key))) throw Error('Some details in your messages aren’t known for this kind of start. Take them out, or pick others.');
         draft.trigger = {...draft.trigger,kind:'relativeDate',source,offsetDays:-daysBefore,contactId:contactId || null};
       }
       if (oneShot) draft.is_one_shot = true;
@@ -97,24 +105,17 @@ export default function SequenceBuilder({record, recordType, recipe, oneShot = f
   }
   return <Modal open title={recipe ? 'Edit recipe' : oneShot ? 'New one-shot' : 'New recipe'} onClose={onClose}
     footer={<><Button onClick={onClose}>Cancel</Button>
-      <Button variant="primary" disabled={busy || !actions.length} onClick={save}>{record ? 'Save and review' : oneShot ? 'Save and choose a record' : 'Save recipe'}</Button></>}>
-    <fieldset disabled={busy} className="min-w-0 space-y-4 text-left">
+      <Button variant={actions.length ? 'primary' : 'secondary'} disabled={busy || !actions.length} onClick={save}>{record ? 'Save and check' : oneShot ? 'Save and choose a record' : 'Save'}</Button></>}>
+    <Details.Provider value={details}><fieldset disabled={busy} className="min-w-0 space-y-4 text-left">
       <ActivityButton type={recordType || recipe?.attached_record_type} id={record?.id || recipe?.attached_record_id} label="Review calls and activity"/>
       <section className="space-y-2 rounded-lg bg-brand-soft p-3">
-        <label htmlFor="recipe-prompt" className="flex items-center gap-2 text-sm font-semibold text-ink">
-          <span aria-hidden="true" className="text-lg text-brand">✦</span> Describe what you want to automate
-        </label>
-        <TextBox id="recipe-prompt" rows={3} maxLength={4000} value={prompt}
-          onChange={e => setPrompt(e.target.value)}
-          placeholder="Email the sender to arrange a viewing, wait two days, then call to confirm a time."
-          className="block w-full resize-y"/>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <Select aria-label="Insert field in prompt" value="" options={options}
-            onChange={key => setPrompt((prompt+' {{'+key+'}}').trimStart())}/>
+        <DetailField label="What should happen?" rows={3} value={prompt} onChange={setPrompt}
+          placeholder="Email them to arrange a viewing, wait two days, then call to agree a time."/>
+        <div className="flex flex-wrap items-center justify-end gap-2">
           <div className="flex items-center gap-2">
-            <a href="#/settings/ai" className="text-xs font-medium text-brand hover:underline">Configure AI agent</a>
-            <Button variant="primary" disabled={!prompt.trim() || busy} onClick={generate}>
-              {busy ? 'Working…' : actions.length ? 'Redraft recipe' : 'Draft recipe'}
+            <OwnerOnly><a href="#/settings/ai" className="text-xs font-medium text-brand hover:underline">Choose which AI does this</a></OwnerOnly>
+            <Button variant={actions.length ? 'secondary' : 'primary'} disabled={!prompt.trim() || busy} onClick={generate}>
+              {busy ? 'Building…' : actions.length ? 'Build it again' : 'Build it'}
             </Button>
           </div>
         </div>
@@ -124,19 +125,19 @@ export default function SequenceBuilder({record, recordType, recipe, oneShot = f
         setActions(previous.actions); setName(previous.name); setPrevious(null); setExpanded(null);
       }}>Undo redraft</Button>}
       {actions.length > 0 && <>
-        <Input size="title" look="quiet" aria-label="Recipe name" placeholder="Recipe name (optional)" value={name}
+        <Input size="title" look="quiet" aria-label="Recipe name" placeholder="Recipe name" value={name}
           onChange={e => setName(e.target.value)} className="w-full"/>
         {!record && <details open={!!source} className="rounded-lg border border-line p-3 text-sm">
-          <summary>{source ? 'Start automatically · '+registerDates[source] : 'Start manually · Set an automatic start'}</summary>
+          <summary>{source ? 'Starts by itself · '+registerDates[source] : 'Starts when I press Run'}</summary>
           <div className="mt-3 space-y-2">
-            <Select label="Start from" value={source} onChange={v=>{setSource(v);setContactId('');}}
-              options={[{value:'',label:'Manual'},...Object.entries(registerDates).map(([value,label])=>({value,label}))]}/>
+            <Select label="Start when" value={source} onChange={v=>{setSource(v);setContactId('');}}
+              options={[{value:'',label:'I press Run'},...Object.entries(registerDates).map(([value,label])=>({value,label}))]}/>
             {source && <>
-              <TextInput label="Days before" type="number" min="0" max="365" value={daysBefore} onChange={setDaysBefore}/>
+              <TextInput label="How many days before?" type="number" min="0" max="365" value={daysBefore} onChange={setDaysBefore}/>
               <ErrorNotice error={contacts.error}/>
-              <Select label="Recipient" value={contactId} onChange={setContactId}
+              <Select label="Who gets it?" value={contactId} onChange={setContactId}
                 options={[{value:'',label:needsContact?'Choose a contact':'Letting agent for each property'},...(contacts.data||[]).map(c=>({value:c.id,label:c.name}))]}/>
-              <p className="text-xs text-muted">Applies across the portfolio. You review each email and call before it goes out.</p>
+              <p className="text-xs text-muted">This covers every property. You check each email and call before it goes.</p>
             </>}
           </div>
         </details>}
@@ -145,44 +146,38 @@ export default function SequenceBuilder({record, recordType, recipe, oneShot = f
           const email = a.type === 'email.send';
           const wait = a.type === 'wait.duration';
           const open = expanded === i;
-          const tagPicker = field => <Select aria-label={'Insert tag into ' + field} value="" options={options}
-            onChange={key => patch(i,{[field]: ((a[field] || '') + ' {{' + key + '}}').trimStart()})}/>;
           return <TimelineStep type={a.type} key={i}>
             <button type="button" aria-expanded={open} onClick={() => setExpanded(open ? null : i)}
               className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left hover:bg-paper">
               <span className="min-w-0 flex-1">
                 <span className="block font-semibold">{wait ? 'Wait '+a.days+' day'+(+a.days === 1 ? '' : 's') + (a.stopOnReply && actions[i-1]?.type === 'email.send' ? ' or until reply' : '') : labels[a.type]}</span>
-                {!wait && !open && <span className="block truncate text-muted">{(email ? a.subject : a.body) || 'Add details'}</span>}
+                {!wait && !open && <span className="block truncate text-muted">{plainDetails(email ? a.subject : a.body) || 'Nothing written yet'}</span>}
               </span>
               <span className="text-xs font-medium text-brand">{open ? 'Done' : 'Edit'}</span>
             </button>
             {open && <div className="space-y-2 border-t border-line p-3">
           {a.type === 'wait.duration' ? <>
-              <TextInput type="number" min="1" label="Days" value={a.days} onChange={days => patch(i,{days})}/>
-              {actions[i-1]?.type === 'email.send' && <label className="flex items-center gap-2 text-sm">
-                <input type="checkbox" checked={!!a.stopOnReply} onChange={e=>patch(i,{stopOnReply:e.target.checked})}/>
-                End the recipe if they reply during this wait
-              </label>}
+              <TextInput type="number" min="1" label="How many days?" value={a.days} onChange={days => patch(i,{days})}/>
+              {actions[i-1]?.type === 'email.send' && <Toggle label="Stop if they reply before then" checked={a.stopOnReply} onChange={stopOnReply=>patch(i,{stopOnReply})}/>}
             </> :
             <>
               {email && <>
                 <SendFrom value={a.account} onChange={account => patch(i,{account})}/>
-                <TextInput label="What should AI write about?" placeholder="Ask for a viewing next week" value={a.topic} onChange={topic => patch(i,{topic})}/>
-                <div className="flex items-center gap-2">{tagPicker('topic')}
+                <DetailField label="What should the AI write about?" placeholder="Ask for a viewing next week" value={a.topic} onChange={topic => patch(i,{topic})}/>
+                <div className="flex items-center gap-2">
                   <Button size="sm" disabled={!a.topic?.trim() || busy} onClick={() => request(async () => {
                     patch(i,await api.post('/api/recipes/email-template',{topic:a.topic}));
-                  })}>{busy ? 'Working…' : 'Draft with AI'}</Button>
+                  })}>{busy ? 'Working…' : 'Write it with AI'}</Button>
                 </div>
-                <TextInput label="Subject" value={a.subject} onChange={subject => patch(i,{subject})}/>
+                <DetailField label="Subject" value={a.subject} onChange={subject => patch(i,{subject})}/>
               </>}
-              <TextArea rows={email ? 4 : 2} label={email ? 'Email template' : 'What should the AI ask on the call?'}
+              <DetailField rows={email ? 6 : 3} label={email ? 'Message' : 'What should the AI say and find out?'}
                 value={a.body} onChange={body => patch(i,{body})}/>
-              {tagPicker('body')}
             </>}
               <div className="flex flex-wrap gap-1">
                 <Button size="sm" disabled={!i} onClick={() => move(i,-1)}>Move up</Button>
                 <Button size="sm" disabled={i === actions.length-1} onClick={() => move(i,1)}>Move down</Button>
-                <Button size="sm" variant="ghost" className="ml-auto" onClick={() => {
+                <Button size="sm" className="ml-auto" onClick={() => {
                   setActions(actions.filter((_,j) => j!==i)); setExpanded(null);
                 }}>Remove</Button>
               </div>
@@ -198,7 +193,7 @@ export default function SequenceBuilder({record, recordType, recipe, oneShot = f
             setActions([...actions,blank(type)]); setExpanded(actions.length);
           }}>{label}</Button>)}</div>
       </div>
-      <p className="text-xs text-muted">You'll review the recipient and approve each email and call before it goes out.</p>
-    </fieldset>
+      <p className="text-xs text-muted">You check each email and call before it goes.</p>
+    </fieldset></Details.Provider>
   </Modal>;
 }

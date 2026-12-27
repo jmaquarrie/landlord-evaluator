@@ -41,13 +41,12 @@ describe('mobileNav helpers', () => {
     expect(MAX_MOBILE_NAV_ITEMS).toBe(5);
   });
 
-  it('filters out owner-only items for non-owner accounts', () => {
-    const memberAvailable = availableMobileNavItems(false).map((i) => i.id);
-    expect(memberAvailable).not.toContain('recipes');
-    expect(memberAvailable).not.toContain('workflows');
-    expect(memberAvailable).not.toContain('workshop');
+  it('offers only the pages this person can open', () => {
+    const pages = new Set(['today', 'portfolio', 'settings']);
+    expect(availableMobileNavItems(pages).map((i) => i.id)).toEqual(['today', 'portfolio', 'settings']);
     expect(
-      resolveMobileNavIds(['today', 'recipes', 'workflows', 'portfolio'], { isOwner: false }),
+      resolveMobileNavIds(['today', 'recipes', 'workflows', 'portfolio'], pages),
     ).toEqual(['today', 'portfolio']);
+    expect(resolveMobileNavIds(['today', 'workflows', 'workshop', 'finance'])).toEqual(['today', 'finance']); // now in Settings
   });
 });

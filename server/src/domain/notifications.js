@@ -1,5 +1,6 @@
+import { otherTasks, projectOffer } from './projectReminders.js';
 import { calendarDay } from '../../../src/lib/calendar.js';
-import { decisionHref } from '../../../src/lib/decisions.js';
+import { decisionHref, decisionVerb } from '../../../src/lib/decisions.js';
 // Unified Notification Center domain logic.
 // Aggregates items needing attention across NectarOS in reverse chronological order
 // (most recent first), filters by per-user disabled types and hide-only dismissals,
@@ -10,6 +11,8 @@ import {
   availableNotificationTypes,
   normalizeDisabledNotificationTypes,
 } from '../../../src/lib/notifications.js';
+import { getsAlert } from '../../../src/lib/areas.js';
+import { approvalArea, can } from './areaRules.js';
 import { audit } from './audit.js';
 import { expireOld } from './approvals.js';
 import { badRequest } from './errors.js';
@@ -78,6 +81,8 @@ export function userKeyOf(access, user = null) {
   return 'owner';
 }
 
+const allowedType = (access, type) => !access?.manager || getsAlert((area) => can(access, area), type);
+
 /** Reads the current user's notification preferences ({ disabledTypes }). */
 export async function getNotificationSettings(db, { access, user = null } = {}) {
   let prefs = null;
@@ -89,7 +94,7 @@ export async function getNotificationSettings(db, { access, user = null } = {}) 
   }
   const raw = prefs && typeof prefs === 'object' && !Array.isArray(prefs) ? prefs.notifications : null;
   const disabledTypes = normalizeDisabledNotificationTypes(raw?.disabledTypes);
-  const available = availableNotificationTypes(Boolean(access?.isOwner));
+  const available = availableNotificationTypes(Boolean(access?.isOwner)).filter((t) => allowedType(access, t.id));
   const allowedIds = new Set(available.map((t) => t.id));
   return {
     disabledTypes: disabledTypes.filter((id) => allowedIds.has(id)),
@@ -187,7 +192,7 @@ export async function dismissNotifications(db, itemKeys, { access, user = null }
 }
 
 /** Snoozes a notification item until a future timestamp (reappears automatically when due). */
-export async function snoozeNotification(db, itemKey, until, { access, user = null } = {}) {
+export async function snoozeNotification(db, itemKey, until, { access, user = null, project: whole = false } = {}) {
   const key = String(itemKey || '').trim();
   if (!key || key.length > 200) throw badRequest('item_key is required');
   const iso = toIso(until, null);
@@ -195,31 +200,35 @@ export async function snoozeNotification(db, itemKey, until, { access, user = nu
     throw badRequest('until must be a valid future date or timestamp');
   }
   const uKey = userKeyOf(access, user);
+  const project = await otherTasks(db, key, { access });
+  if (whole && !project) throw badRequest('There is nothing else open in that project.');
+  const keys = [key, ...(whole ? project.tasks.map((t) => t.key) : [])];
   await db.query(
     `INSERT INTO notification_dismissals (user_key, item_key, snoozed_until, dismissed_at)
-     VALUES ($1, $2, $3, now())
+     SELECT $1, unnest($2::text[]), $3, now()
      ON CONFLICT (user_key, item_key) DO UPDATE SET snoozed_until = EXCLUDED.snoozed_until, dismissed_at = now()`,
-    [uKey, key, iso],
+    [uKey, keys, iso],
   );
   await audit(db, {
     actor: access?.actor || 'owner',
     action: 'snooze',
     recordType: 'notifications',
     recordId: key,
-    after: { user_key: uKey, item_key: key, snoozed_until: iso },
+    after: { user_key: uKey, item_key: key, snoozed_until: iso, ...(whole && { item_keys: keys }) },
   });
-  return { ok: true, item_key: key, snoozed_until: iso };
+  return { ok: true, item_key: key, snoozed_until: iso, item_keys: keys, project: whole ? null : projectOffer(project) };
 }
 
-/** Restores a single dismissed notification (or all dismissed notifications when itemKey is null). */
+/** Restores one dismissed notification, several (an array), or all of them when itemKey is null. */
 export async function restoreNotifications(db, itemKey = null, { access, user = null } = {}) {
   const uKey = userKeyOf(access, user);
   if (itemKey) {
-    const key = String(itemKey).trim();
+    const keys = [itemKey].flat().map((k) => String(k).trim()).filter(Boolean);
+    const key = keys[0];
     if (!key) throw badRequest('item_key is required');
     const res = await db.query(
-      'DELETE FROM notification_dismissals WHERE user_key = $1 AND item_key = $2 RETURNING item_key',
-      [uKey, key],
+      'DELETE FROM notification_dismissals WHERE user_key = $1 AND item_key = ANY($2) RETURNING item_key',
+      [uKey, keys],
     );
     await audit(db, {
       actor: access?.actor || 'owner',
@@ -297,6 +306,7 @@ export async function listNotifications(
     const def = NOTIFICATION_TYPE_BY_ID[typeId];
     if (!def) return false;
     if (def.ownerOnly && !isOwner) return false;
+    if (!allowedType(access, typeId)) return false;
     return !disabledSet.has(typeId);
   };
 
@@ -320,10 +330,11 @@ export async function listNotifications(
       params,
     );
     for (const a of rows) {
+      if (!can(access, approvalArea(a))) continue;
       const href = approvalHref(a);
       const actions = [];
       if (!access?.automation) {
-        actions.push({ id: 'act', label: 'Action', kind: 'modal', variant: 'primary' });
+        actions.push({ id: 'act', label: decisionVerb(a), kind: 'modal', variant: 'primary' });
         actions.push({ id: 'reject', label: 'Reject', kind: 'api', variant: 'secondary' });
       }
       if (href !== '#/' || !actions.length) {

@@ -90,7 +90,7 @@ describe('building recipes', () => {
       { ...tell, forEach: '{{steps.find.output.items}}' }, { ...tell, type: 'constructor' }, { ...tell, type: ['email.send'] },
       { id: 'i', type: 'if', config: { rules: [{ condition: 'yes', action: 'draft_reply_to_drafts', goto: 'tell' }] } },
       { id: 'd', type: 'ai.decide', config: { prompt: 'x', rules: [{ condition: 'yes', action: 'notify_owner' }] } },
-      { id: 'c', type: 'calendar.add', config: { title: 'x', tentative: false } }, { id: 'c', type: 'calendar.confirm', config: { title: 'x' } },
+      { id: 'c', type: 'calendar.confirm', config: { title: 'x' } },
       { id: 'l', type: 'log', config: { text: 'x', propertyId: there.id } }, { id: 'w', type: 'wait.event', config: { timeoutDays: 1 } },
       { ...tell, next: 'nowhere' },
     ];
@@ -145,8 +145,13 @@ describe('recipes with emails, texts and calls', () => {
 
   it('describes every step it accepts, and no others', async () => {
     expect(Object.keys(STEP_HELP).sort()).toEqual(Object.keys(STEPS).sort());
-    // Steps that change the owner's records stay the owner's: an agent has its own edit access for that.
-    const ownersOnly = ['task.add', 'record.update', 'file.save', 'recipe.start'];
+    // Record writes and portfolio-wide data adapters stay outside a scoped agent's step set.
+    const ownersOnly = ['table.add', 'task.add', 'record.update', 'file.save', 'recipe.start', 'data.read', 'data.process'];
+    const scoped = await agent(both, more);
+    for (const type of ['data.read', 'data.process']) {
+      const config = type === 'data.read' ? {sources:['books']} : {operation:'store',value:'example'};
+      expect((await scoped.use('save_recipe', {name:'Scope check',steps:[{id:'read',type,config}]})).error).toBeTruthy();
+    }
     expect([...Object.keys(STEPS), ...ownersOnly].sort()).toEqual(Object.keys(STEP_TYPES).sort());
     for (const t of Object.keys(STEPS)) expect(Object.keys(STEP_HELP[t].settings).sort(), t).toEqual(Object.keys(STEPS[t]).sort());
     const names = async (a) => (await a.use('recipe_options')).steps.map((s) => s.type);
@@ -203,6 +208,51 @@ describe('recipes with emails, texts and calls', () => {
     // Without People, it can't test which addresses are saved.
     const blind = await agent(both);
     expect((await blind.use('save_recipe', { name: 'X', steps: [{ ...mail, config: { ...mail.config, to: 'sam@example.test' } }] })).error).toMatch(/can't see contacts/);
+  });
+
+  const people = [{ key: 'people', type: 'contacts', required: true }];
+  const each = { id: 'each', type: 'for_each', config: { items: '{{inputs.people}}', as: 'who', start: 'mail', waitForAll: false }, next: 'all' };
+  const ask = { id: 'mail', type: 'email.send', name: 'Ask', config: { to: '{{who.email}}', subject: 'A quote', body: 'Hello {{who.name}}, could you quote for a full rewire?' } };
+  const heard = { id: 'heard', type: 'wait.event', config: { matchThreadsFrom: 'mail', timeoutDays: 5 }, next: { onSuccess: '__end__', onTimeout: '__end__' } };
+  const all = { id: 'all', type: 'wait.all', config: { for: 'each', until: 'replied', timeoutDays: 5 } };
+  const won = { id: 'won', type: 'ask.choice', config: { title: 'Who won?', options: '{{steps.all.output.items}}', optionLabel: '{{item.name}}' } };
+  const offer = { id: 'offer', type: 'email.send', name: 'Offer', config: { to: '{{steps.won.output.choice.email}}', subject: 'You got the job', body: 'Hello, which dates would suit you for the work?' } };
+  const book = { id: 'book', type: 'calendar.add', config: { title: 'Rewire', startAt: '2027-05-04T10:00', tentative: false, reminders: [1440] } };
+
+  it('builds one recipe for a list of people, with a choice for the owner at the end', async () => {
+    const a = await agent(both, more);
+    const made = await a.use('save_recipe', { name: 'Quotes', inputs: people, steps: [each, ask, heard, all, won, offer, book] });
+    expect(made.error).toBeUndefined();
+    expect(made.recipe.steps.map((s) => s.id)).toEqual(['each', 'ask_mail', 'mail', 'heard', 'all', 'won', 'ask_offer', 'offer', 'book']);
+    expect(made.recipe.steps[0].config.start).toBe('ask_mail');
+    expect(made.recipe.steps[1].config.approves).toBe('mail');
+    // The steps it is shown can be sent straight back.
+    expect((await a.use('save_recipe', { id: made.recipe.id, steps: made.recipe.steps })).recipe.steps).toEqual(made.recipe.steps);
+    // It can't say which email an approval is for.
+    const trick = await a.use('save_recipe', { name: 'Trick', record_type: 'contact', steps: [{ id: 'ok', type: 'approval.ask', config: { title: 'Fine?', approves: 'mail' } }, tell] });
+    expect(trick.recipe.steps[0].config.approves).toBeUndefined();
+    expect(trick.recipe).toMatchObject({ record_type: 'contact' });
+    expect(trick.recipe.record_id).toBeUndefined();
+  });
+
+  it('writes to people on a list only when the list is known, never one AI worked out', async () => {
+    const a = await agent(both, more);
+    const save = async (steps, inputs = people) => (await a.use('save_recipe', { name: 'X', inputs, steps })).error;
+    const end = { ...ask, next: '__end__' };
+    const list = (items) => ({ ...each, config: { ...each.config, items, waitForAll: true }, next: '__end__' });
+    expect(await save([list('{{inputs.people}}'), end])).toBeUndefined();
+    expect(await save([{ id: 'find', type: 'research.web', config: { what: 'electrician', near: 'LS1 1AA', count: 5 } }, list('{{steps.find.output.items}}'), end])).toBeUndefined();
+    expect(await save([{ id: 'think', type: 'ai.decide', config: { prompt: 'Who?', schema: { items: 'people' } } }, list('{{steps.think.output.items}}'), end])).toMatch(/list has to come from/);
+    expect(await save([list('{{inputs.people}}'), end], [{ key: 'people', type: 'text' }])).toMatch(/list has to come from/);
+    expect(await save([list('{{inputs.people}}'), { ...end, config: { ...end.config, to: '{{who.other}}' } }])).toMatch(/use \{\{who.email\}\}/);
+    // Outside the list there is no "each one".
+    expect(await save([{ ...ask, config: { ...ask.config, to: '{{item.email}}' } }])).toMatch(/to is/);
+    expect(await save([{ ...won, config: { title: 'Pick', options: ['a', 'b'] } }, offer])).toMatch(/options are people/);
+    // A booked entry with nobody asked gets an approval put before it.
+    const booked = await a.use('save_recipe', { name: 'Book', steps: [book] });
+    expect(booked.recipe.steps.map((s) => s.type)).toEqual(['approval.ask', 'calendar.add']);
+    expect(await save(Array.from({ length: 60 }, (_, i) => ({ ...tell, id: `t${i}` })))).toBeUndefined();
+    expect(await save([...Array.from({ length: 59 }, (_, i) => ({ ...tell, id: `t${i}` })), { ...ask, config: { ...ask.config, to: 'sam@example.test' } }])).toMatch(/up to 60/);
   });
 
   it('refuses steps that point at nothing, and a one shot with no record or on a timer', async () => {

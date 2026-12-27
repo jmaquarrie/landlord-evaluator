@@ -98,8 +98,8 @@ export async function captureContact(db, body, { actor = 'extension', tags = ['f
       if (!coName) throw badRequest('company.name is needed to add a company');
       const id = newId();
       company = (await db.query(
-        `INSERT INTO companies (id, name, kind, website, email, phone, address, tags) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`,
-        [id, coName, clip(co.kind, 80), fields.website, fields.email, fields.phone, fields.address, ['from email']],
+        `INSERT INTO companies (id, name, kind, website, email, phone, address, tags, owner_user_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,owner_user_for($9)) RETURNING *`,
+        [id, coName, clip(co.kind, 80), fields.website, fields.email, fields.phone, fields.address, ['from email'], actor],
       )).rows[0];
       companyAdded = true;
       await audit(db, { actor, action: 'create', recordType: 'companies', recordId: id, after: { name: coName, website: fields.website, via } });
@@ -130,8 +130,8 @@ export async function captureContact(db, body, { actor = 'extension', tags = ['f
     const id = newId();
     const notes = [userNotes, ...extraLines].filter(Boolean).join('\n') || null;
     contact = (await db.query(
-      `INSERT INTO contacts (id, kind, name, company, company_id, email, phone, notes, tags) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *`,
-      [id, clip(c.kind, 80) || 'Other', name, company?.name || null, company?.id || null, email, clip(c.phone, 60), notes, tags],
+      `INSERT INTO contacts (id, kind, name, company, company_id, email, phone, notes, tags, owner_user_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,owner_user_for($10)) RETURNING *`,
+      [id, clip(c.kind, 80) || 'Other', name, company?.name || null, company?.id || null, email, clip(c.phone, 60), notes, tags, actor],
     )).rows[0];
     contactAdded = true;
     await audit(db, { actor, action: 'create', recordType: 'contacts', recordId: id, after: { email, company_id: company?.id || null, via } });

@@ -1,6 +1,7 @@
 // Deals as a Kanban board, ClickUp 3.0 style: one column per stage, drag a card to move it.
 // Stages are the owner's own (Settings › Rules › Deal stages, or edited here): Lead first and
 // Dropped last are fixed, the ones between can be added, renamed, reordered and removed.
+import { canDragCards } from '../lib/holdToDrag.js';
 import SideScroll from './SideScroll.jsx';
 import { useEffect, useState } from 'react';
 import { useStore } from '../state/store.jsx';
@@ -13,10 +14,11 @@ import { api, serverConfigured } from '../os/api.js';
 import { useSession } from '../os/session.jsx';
 import { dropPatch } from '../os/dropDeal.js';
 import { confirmDialog, promptDialog } from '../os/ConfirmDialog.jsx';
-import { ErrorNotice, ActionsMenu } from '../os/components.jsx';
+import { ActionsMenu } from '../os/components.jsx';
+import FormModal from '../os/components/FormModal.jsx';
 import { ScoreRing } from './DealScore.jsx';
 import SignalTags from './SignalTags.jsx';
-import { Button, Modal, Tag, TextInput, cx, IconButton, Glyph } from './ui.jsx';
+import { Button, Tag, TextInput, cx, IconButton, Glyph, Toggle, Notice } from './ui.jsx';
 
 const FIXED = ['Lead', 'Dropped'];
 
@@ -33,24 +35,24 @@ const COLUMN_TINTS = [
 function stageBadgeClass(stage) {
   const s = String(stage || '').toLowerCase();
   if (s.includes('drop') || s.includes('lost') || s.includes('dead') || s.includes('reject')) {
-    return 'bg-rose-600 text-white';
+    return 'bg-rose-100 text-rose-800';
   }
   if (s.includes('offer') || s.includes('accept')) {
-    return 'bg-emerald-600 text-white';
+    return 'bg-emerald-100 text-emerald-800';
   }
   if (s.includes('refurb') || s.includes('refinanc') || s.includes('complet')) {
-    return 'bg-brand text-surface';
+    return 'bg-brand-soft text-brand';
   }
   if (s.includes('view')) {
-    return 'bg-amber-500 text-white';
+    return 'bg-amber-100 text-amber-900';
   }
   if (s.includes('analys') || s.includes('review') || s.includes('research') || s.includes('screen') || s.includes('shortlist')) {
-    return 'bg-indigo-600 text-white';
+    return 'bg-indigo-100 text-indigo-800';
   }
   if (s.includes('lead') || s.includes('new') || s.includes('inbox')) {
-    return 'bg-slate-600 text-white';
+    return 'bg-slate-100 text-slate-800';
   }
-  return 'bg-indigo-600 text-white';
+  return 'bg-indigo-100 text-indigo-800';
 }
 
 function dealThumbUrl(deal) {
@@ -74,7 +76,7 @@ function DealCard({ deal, a }) {
 
   return (
     <article
-      draggable
+      draggable={canDragCards()}
       onDragStart={(e) => { e.dataTransfer.setData('text/deal', deal.id); e.dataTransfer.effectAllowed = 'move'; }}
       onClick={() => navigate(`/deal/${deal.id}`)}
       className="panel group cursor-grab p-2.5 transition hover:border-brand/40 hover:shadow-card-hover active:cursor-grabbing"
@@ -183,7 +185,7 @@ export default function DealBoard({ rows }) {
   const persistStageMeta = async (nextMeta) => {
     setStageMeta(nextMeta);
     writeLocalStageMeta(nextMeta);
-    if (hasServer && session.status === 'ready' && session.isOwner) {
+    if (hasServer && session.status === 'ready' && session.isAdmin) {
       await api.put('/api/config/settings/deal_stage_meta', { value: nextMeta });
     }
   };
@@ -259,8 +261,8 @@ export default function DealBoard({ rows }) {
     const i = stages.indexOf(s);
     const to = stages[i - 1];
     if (!(await confirmDialog({
-      title: 'Remove stage',
-      message: inIt.length ? `Remove "${s}"? Its ${inIt.length} deal${inIt.length === 1 ? '' : 's'} move to "${to}".` : `Remove "${s}"?`,
+      title: `Remove “${s}”?`,
+      message: inIt.length ? `Its ${inIt.length === 1 ? 'deal moves' : `${inIt.length} deals move`} to “${to}”.` : 'No deals are in it.',
       confirmLabel: 'Remove',
       cancelLabel: 'Cancel',
       danger: true,
@@ -325,10 +327,10 @@ export default function DealBoard({ rows }) {
                 <IconButton icon="left" label={'Collapse '+stage}  aria-expanded="true" onClick={()=>fold(stage)} />
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-1">
-                    <h3 className={cx('inline-flex max-w-full items-center gap-1 truncate rounded-md px-2 py-0.5 text-2xs font-bold uppercase tracking-wider leading-tight', stageBadgeClass(stage))}>
+                    <h2 className={cx('inline-flex max-w-full items-center gap-1 truncate rounded-md px-2 py-0.5 text-2xs font-bold uppercase tracking-wider leading-tight', stageBadgeClass(stage))}>
                       <span className="truncate">{stage}</span>
-                      <span className="tabular-nums opacity-90">({cards.length})</span>
-                    </h3>
+                      <span className="tabular-nums">({cards.length})</span>
+                    </h2>
                     {hasPct && (
                       <span
                         title={`${meta.completionPct}% completion`}
@@ -370,64 +372,18 @@ export default function DealBoard({ rows }) {
             </section>
           );
         })}
-        <Button variant="ghost" onClick={addStage}>Add stage</Button>
+        <Button onClick={addStage}>Add stage</Button>
       </div>
 
       {editingCol && (
-        <Modal
-          open
-          title={`Column settings · ${editingCol}`}
-          onClose={() => !savingCol && setEditingCol(null)}
-          footer={
-            <>
-              <Button disabled={savingCol} onClick={() => setEditingCol(null)}>Cancel</Button>
-              <Button variant="primary" disabled={savingCol} onClick={saveColumnSettings}>
-                {savingCol ? 'Saving…' : 'Save settings'}
-              </Button>
-            </>
-          }
-        >
-          <form onSubmit={saveColumnSettings} className="space-y-3 text-left">
-            <ErrorNotice error={colError} />
-            <TextInput
-              label="% completion (0–100)"
-              type="number"
-              min={0}
-              max={100}
-              step={1}
-              placeholder="e.g. 50"
-              info="Optional progress percentage displayed on this column."
-              value={colForm.completionPct}
-              onChange={(v) => setColForm((f) => ({ ...f, completionPct: v }))}
-            />
-            <label className="flex cursor-pointer items-center gap-2 text-sm text-ink">
-              <input
-                type="checkbox"
-                className="h-4 w-4 accent-brand"
-                checked={colForm.closed}
-                onChange={(e) => setColForm((f) => ({ ...f, closed: e.target.checked }))}
-              />
-              <span>
-                <span className="font-medium">Closed stage</span>
-                <span className="block text-xs text-muted">Hide cards after 14 days in this stage.</span>
-              </span>
-            </label>
-            {hasServer && isLossStage(editingCol) && colForm.closed && !colForm.won &&
-              <p className="text-sm text-rose-800">After 14 days here, NectarOS automatically deletes deal photos and files, including existing uploads. Purchased properties and linked Drive originals are protected.</p>}
-            <label className="flex cursor-pointer items-center gap-2 text-sm text-ink">
-              <input
-                type="checkbox"
-                className="h-4 w-4 accent-brand"
-                checked={colForm.won}
-                onChange={(e) => setColForm((f) => ({ ...f, won: e.target.checked }))}
-              />
-              <span>
-                <span className="font-medium">Won stage</span>
-                <span className="block text-xs text-muted">Mark deals reaching this stage as won.</span>
-              </span>
-            </label>
-          </form>
-        </Modal>
+        <FormModal title={`${editingCol} column`} onClose={() => setEditingCol(null)} save={saveColumnSettings} busy={savingCol} error={colError}>
+          <TextInput label="How far along (%)" type="number" min={0} max={100} step={1} placeholder="50" info="Shows on the column, so you can see how close its deals are."
+            value={colForm.completionPct} onChange={(v) => setColForm((f) => ({ ...f, completionPct: v }))} />
+          <Toggle label="Deals here are won" checked={colForm.won} onChange={(won) => setColForm((f) => ({ ...f, won }))} />
+          <Toggle label="Deals here are closed" hint="Hides a card after 14 days in this column." checked={colForm.closed} onChange={(closed) => setColForm((f) => ({ ...f, closed }))} />
+          {hasServer && isLossStage(editingCol) && colForm.closed && !colForm.won &&
+            <Notice tone="warning">After 14 days here, the deal’s photos and files are deleted, including ones already uploaded. Purchased properties and files in Google Drive are kept.</Notice>}
+        </FormModal>
       )}
     </SideScroll>
   );

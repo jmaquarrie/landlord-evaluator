@@ -151,7 +151,7 @@ async function run(db, actor, { logger }) {
   await save(stillOff);
   await audit(db, { actor, action: 'run', recordType: 'mail_sync', recordId: 'n8n', after: { workflows: done, failed, left_off: stillOff.map((w) => w.name) } });
   if (stillOff.length) {
-    throw new HttpError(502, `n8n did not switch ${stillOff.map((w) => `“${w.name}”`).join(', ')} back on, so new email will not arrive. Press Sync again, or switch it on in n8n.`);
+    throw new HttpError(502, `n8n did not switch ${stillOff.map((w) => `“${w.name}”`).join(', ')} back on, so new email will not arrive. Press Refresh again, or switch it on in n8n.`);
   }
   if (failed.length) throw new HttpError(502, `n8n would not restart ${failed.map((n) => `“${n}”`).join(', ')}. Open n8n and check it.`);
   if (!done.length) throw badRequest('No n8n workflow that is on reads a mailbox and sends it to NectarOS. Switch yours on in n8n.');

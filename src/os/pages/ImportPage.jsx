@@ -150,7 +150,7 @@ export function LearnedWording() {
       <ErrorNotice error={error || list.error} />
       {!list.data?.length ? <p className="text-sm text-muted">Nothing yet. Fix a category or a property on a statement line and it shows here.</p> : (
         <DataTable flush>
-          <thead><tr><th>Words</th><th>Means</th><th>Seen</th><th>Status</th><th /></tr></thead>
+          <thead><tr><th>Words</th><th>Means</th><th>Seen</th><th>Status</th><th><span className="sr-only">Actions</span></th></tr></thead>
           <tbody>{list.data.map((w) => (
             <tr key={w.id}>
               <td className="font-medium">"{w.phrase}"</td>

@@ -1,7 +1,7 @@
 // The books, as FreeAgent has them: lines by month, category and property, bank balances and
 // what is still to explain in FreeAgent. Feeds Finance > Overview, Finance > Transactions and
 // Dashboards. For entities not connected to FreeAgent, the app's own ledger lines are used.
-import { booksEntities, booksLines, isIncome } from './freeagentMirror.js';
+import { booksEntities, booksLines, isBorrowing, isIncome } from './freeagentMirror.js';
 
 const round2 = (n) => Math.round(n * 100) / 100;
 
@@ -31,6 +31,7 @@ export async function booksReport(db, { from, to, entityIds, detail, propertyId 
     if (!props.has(pKey)) props.set(pKey, { property_id: l.property_id, name: l.property_name || 'Not tied to a property', income: 0, costs: 0, capital: 0 });
     const p = props.get(pKey);
     if (l.capital_or_revenue === 'capital') {
+      if (isBorrowing(l)) continue;
       capital += -amt;
       p.capital += -amt;
       if (m) m.capital += -amt;

@@ -6,6 +6,7 @@
 // recipe on, starts one, deletes or moves money. An email becomes a draft waiting for the owner,
 // and only a signed-in person can press Send (routes/agent.js decide). A recipe is always saved
 // switched off, with an approval before every message or call (recipes/askFirst.js).
+import { MAX_STEPS } from '../../../src/lib/recipeLimits.js';
 import { audit } from './audit.js';
 import { badRequest, conflict, HttpError, notFound } from './errors.js';
 import { newId, today } from './ids.js';
@@ -102,6 +103,12 @@ export function recipeInWords(recipe) {
       'call.place': () => `Call ${tidy(c.to)} to: ${tidy(c.brief || c.goal).slice(0, 160)}`,
       'wait.duration': () => `Wait ${span(c)}`,
       'wait.event': () => `Wait up to ${span(c)} for ${{ 'result.certificate': 'a new certificate to be filed', 'result.rent': 'the rent to reach your books' }[c.kind] || (/call/.test(c.kind || '') ? 'the call result' : Number(c.atLeast) > 1 ? `${c.atLeast} replies` : 'a reply')}`,
+      'table.add': () => 'Add a row to one of your tables',
+      'table.write': () => `Write a row in the table “${tidy(c.table)}”`,
+      'research.web': () => `Look online for ${tidy(c.what)}${c.near ? ` near ${tidy(c.near)}` : ''}`,
+      for_each: () => `For each one in ${c.table ? `the table “${tidy(c.table)}”` : 'the list'}, start at ${nameOf(c.start)}${c.waitForAll === false ? '' : ', then wait for them all'}`,
+      'wait.all': () => `Wait up to ${span(c)} for everyone to ${c.until === 'replied' ? 'reply' : 'finish'}`,
+      'ask.choice': () => `Ask you to ${c.options ? 'choose' : 'answer'}: ${tidy(c.title || s.name)}`,
       'task.add': () => `Add a task: ${tidy(c.name || s.name)}`,
       'record.update': () => `Change ${String(c.field || 'a detail').replaceAll('_', ' ')} to “${tidy(c.value)}”`,
       'file.save': () => 'Save the attached files to the property',
@@ -427,7 +434,7 @@ export const TOOLS = {
         await inspectRecords(db, { type: types[a.record_type], id: a.record_id });
         attached = { attached_record_type: a.record_type, attached_record_id: a.record_id };
       }
-      if (a.steps !== undefined && (!Array.isArray(a.steps) || a.steps.length > 40 || a.steps.some((s) => !s || typeof s !== 'object'))) throw badRequest('steps is a list of up to 40 steps.');
+      if (a.steps !== undefined && (!Array.isArray(a.steps) || a.steps.length > MAX_STEPS || a.steps.some((s) => !s || typeof s !== 'object'))) throw badRequest(`steps is a list of up to ${MAX_STEPS} steps.`);
       const keep = ({ id, type, name, config, next }) => ({ id: String(id || ''), type, name: text(name, 120), config: config && typeof config === 'object' ? config : {}, ...(next === undefined ? {} : { next }) });
       let recipe = {
         name: text(a.name, 120) || before?.name || '',
@@ -691,7 +698,7 @@ create_record {type,fields,email_id?,allow_duplicate?}. One for each record. Giv
 update_record {type,id,fields}: only the fields to change.
 add_note {type,id,text}.
 draft_email {contact_id or company_id,to?,subject,body}, or {reply_to_email_id,body}, or {draft_id,subject?,body?} to change a draft from this chat. Plain text, UK English, signed off as the owner would. No placeholders.
-request_call {contact_id,brief,property_id?}: sets up one phone call by the AI caller to a saved contact. The brief is what to say, what to ask and what to find out, with the facts needed. The owner presses Call now to ring them.
+request_call {contact_id,brief,property_id?}: sets up one phone call by the AI caller to a saved contact. The brief is what to say, what to ask and what to find out, with the facts needed. The owner presses Call now to ring them. What came of the call shows on their Today page by itself: never draft them an email about it.
 save_recipe {id?,name,description,trigger?,inputs?,steps?,record_type?,record_id?}.
 report_fields {object_type?} then save_report {id?,name,description,object_type,config}.
 

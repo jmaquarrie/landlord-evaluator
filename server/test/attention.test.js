@@ -90,6 +90,16 @@ describe('attention rules', () => {
     expect(await profit({ entityId: other.id })).toBeNull();
   });
 
+  it('gives Today the next 7 days of the calendar, not the days already gone', async () => {
+    const { db } = await portfolio();
+    const at = (n) => `${inDays(n)}T12:00:00Z`;
+    for (const [id, n] of [['gone', -1], ['now', 0], ['last', 6], ['later', 7]]) {
+      await db.query("INSERT INTO viewings (id, title, scheduled_for, status) VALUES ($1, $1, $2, 'scheduled')", [id, at(n)]);
+    }
+    const { work } = await todaySummary(db, FULL_ACCESS, {}, NOW);
+    expect(work.viewings.map((v) => v.id)).toEqual(['now', 'last']);
+  });
+
   it('gives the bell and Today the same answer', async () => {
     const { db } = await portfolio();
     const today = await todaySummary(db, FULL_ACCESS, {}, NOW);
@@ -162,7 +172,7 @@ describe('attention rules', () => {
     expect(recent.map((r) => r.id)).toEqual(['now', 'old2', 'old3', 'old4', 'old5']);
     expect(recent[0]).toMatchObject({ recipe_name: 'Gas safety chase', property_name: '12 Sample Street', status: 'waiting',
       done: [{ name: 'Ask the agent', text: null }], next: [{ name: 'Wait a week' }, { name: 'Chase', text: null }] });
-    expect(recent[1]).toMatchObject({ next: [], done: [{ failed: true, text: 'This step failed: Mailbox refused it' }] });
+    expect(recent[1]).toMatchObject({ next: [], done: [{ failed: true, text: 'This didn’t work: Mailbox refused it' }] });
     expect((await todaySummary(db, FULL_ACCESS, { entity_id: other.id }, NOW)).recent).toEqual([]);
     expect((await todaySummary(db, { isOwner: false, actor: 'member', read: new Set([house.entity_id]), write: new Set() }, {}, NOW)).recent).toEqual([]);
   });

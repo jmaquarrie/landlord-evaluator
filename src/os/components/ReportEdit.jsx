@@ -1,12 +1,13 @@
 // The pencil on a report: change its date range and owner here, or open one of your own in the report builder (F-455).
 import { useState } from 'react';
-import { Button, IconButton, Modal, Select } from '../../components/ui.jsx';
+import { IconButton, Select } from '../../components/ui.jsx';
 import { financePeriods } from '../../lib/financePeriods.js';
 import { MONTH_CHOICES, cleanFilter, dateChoice } from '../../lib/reportFilters.js';
 import { customReportId } from '../../lib/todayCards.js';
 import { todayIso } from '../format.js';
 import { entityFilter, useSession } from '../session.jsx';
 import { useTodayCards } from '../useTodayCards.js';
+import FormModal from './FormModal.jsx';
 
 const GROUPS = { years: 'Tax years', quarters: 'Tax quarters', months: 'Months' };
 
@@ -49,11 +50,7 @@ function EditDialog({ id, title, onClose }) {
   const groups = financePeriods(todayIso());
   const save = () => { cards.setFilter(id, cleanFilter(id, draft)); onClose(); };
   return (
-    <Modal open title={`Edit ${title}`} onClose={onClose} footer={<>
-      <Button onClick={onClose}>Cancel</Button>
-      <Button variant="primary" onClick={save}>Save</Button>
-    </>}>
-      <div className="space-y-3">
+    <FormModal title={`Edit ${title}`} onClose={onClose} save={save}>
         {(kind === 'period' || kind === 'year') && (
           <Select label={kind === 'year' ? 'Tax year' : 'Date range'} value={draft.period || ''} onChange={set('period')} options={[
             { value: '', label: kind === 'year' ? 'This tax year' : 'The one picked in Finance' },
@@ -65,11 +62,9 @@ function EditDialog({ id, title, onClose }) {
           <Select label="Date range" value={String(draft.months || 12)} onChange={set('months')}
             options={MONTH_CHOICES.map((n) => ({ value: String(n), label: `${id === 'dashboard:cashflow' ? 'Next' : 'Last'} ${n} months` }))} />
         )}
-        <Select label="Owner" value={draft.entity || ''} onChange={set('entity')} options={[
+        <Select label="Owner" info="Used for this report on Today and on dashboards" value={draft.entity || ''} onChange={set('entity')} options={[
           { value: '', label: 'The one picked in the menu' }, ...session.entities.map((e) => ({ value: e.id, label: e.name })),
         ]} />
-        <p className="text-xs text-muted">Used for this report on Today and on dashboards.</p>
-      </div>
-    </Modal>
+    </FormModal>
   );
 }

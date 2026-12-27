@@ -13,6 +13,7 @@ import { editedCall, isCallRequest, prepareCall, replaceWaiting } from './callRe
 import { isKillSwitchOn, resolveAutonomyTier } from './autopilot.js';
 import { sendDirectGmail } from './googleDirect.js';
 import { publishEvent } from './events.js';
+import { rememberApproval } from './recipes/emailApprovals.js';
 
 const KINDS = ['email', 'message', 'ledger', 'freeagent', 'task', 'payment', 'call', 'recipe', 'other'];
 
@@ -178,7 +179,7 @@ async function get(db, id) {
 }
 
 /** approve | reject (or deny), by a person. Only pending items; edits to the payload may come with approval. */
-export async function decide(db, id, { decision, note = null, payload = undefined, choice = undefined }, { actor, edits = null }) {
+export async function decide(db, id, { decision, note = null, payload = undefined, choice = undefined, text = undefined }, { actor, edits = null }) {
   const before = await get(db, id);
   if (before.status !== 'pending') throw conflict(`Already ${before.status}`);
   const normDecision = decision === 'deny' ? 'reject' : decision;
@@ -187,6 +188,21 @@ export async function decide(db, id, { decision, note = null, payload = undefine
   let nextPayload = payload && typeof payload === 'object' && normDecision === 'approve' ? payload : before.payload;
   if (choice !== undefined && normDecision === 'approve') {
     nextPayload = { ...(nextPayload && typeof nextPayload === 'object' ? nextPayload : {}), choice };
+  }
+  if (status === 'approved' && before.payload?.mustChoose) {
+    // A question needs an answer: pressing Approve without one used to take the first in the list.
+    const picked = nextPayload.choice == null ? null : (before.payload.options || []).find((o) => o.key === String(nextPayload.choice));
+    const answer = before.payload.allowText ? String(text ?? nextPayload.text ?? '').trim().slice(0, 2000) : '';
+    if (nextPayload.choice != null && nextPayload.choice !== '' && !picked) throw badRequest('That is not one of the choices.');
+    if (!picked && !answer) throw badRequest(before.payload.options?.length ? 'Choose one first.' : 'Write an answer first.');
+    nextPayload = { ...before.payload, choice: picked?.key ?? null, text: answer || null };
+  }
+  if (status === 'approved' && before.payload?.action === 'approve_emails') {
+    // What was shown is what is approved. Only who is left out, and whether to remember it, can be chosen.
+    const known = before.payload.messages.map((m) => m.key);
+    const skip = (Array.isArray(nextPayload.skip) ? nextPayload.skip : []).filter((k) => known.includes(k));
+    if (skip.length === known.length) throw badRequest('Leave at least one person in, or reject it.');
+    nextPayload = { ...before.payload, skip, remember: nextPayload.remember !== false };
   }
   if (status==='approved' && isCallRequest(before)) nextPayload = editedCall(before.payload, nextPayload);
   if (status==='approved' && before.record_type==='engagement') {
@@ -219,6 +235,7 @@ export async function decide(db, id, { decision, note = null, payload = undefine
   }
   if (status === 'approved' && isFollowUp({payload:nextPayload})) throw badRequest('Queue a new project task.');
   const saved = await saveDecision(db,before,status,actor,note,{...before,payload:nextPayload},decision);
+  if (status === 'approved') await rememberApproval(db, before, saved, actor);
   if (status === 'approved' && saved.kind === 'email' && saved.payload?.action === 'send_email') {
     const emailCfg = await setting(db, 'email');
     if (emailCfg?.sendVia === 'google' || saved.executor === 'google') {

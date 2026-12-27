@@ -1,24 +1,25 @@
 // HubSpot-style per-record action history and errors/blocked log for recipes and one-shots.
 import { activityType } from '../../../../src/lib/activityTypes.js';
-import { describeStepRun } from '../../../../src/lib/stepSummary.js';
+import { isRetrying, londonTime, stepWords } from '../../../../src/lib/runWords.js';
+import { plainName } from '../../../../src/lib/recipeDetails.js';
 import { getRecipe } from './engine.js';
 
 const BLOCKED_AUDIT_RE = /(blocked|dnc|do_not_call|limit\.|kill_switch|denied|reject|guard)/i;
 const ERROR_AUDIT_RE = /(error|fail|cancel|expire)/i;
 
 const AUDIT_LABELS = {
-  'trigger.event': 'Enrolled automatically by event trigger',
-  'recipe.enrolled': 'Records enrolled into recipe',
-  'limit.blocked': 'Blocked by safety or budget limit',
-  'contact.do_not_call': 'Blocked — contact marked Do Not Call',
-  'run.cancelled_dnc': 'Run cancelled — contact marked Do Not Call',
-  'approval.approved': 'Approval granted',
-  'approval.rejected': 'Approval rejected',
-  'approval.requested': 'Approval requested',
-  'notify.sent': 'Notification sent',
-  'call.callback_placed': 'Callback placed',
-  'call.one_shot_placed': 'One-shot call placed',
-  'ai.stage_review': 'AI stage review flagged an issue',
+  'trigger.event': 'Started by itself',
+  'recipe.enrolled': 'Started for several records',
+  'limit.blocked': 'Held back by a safety rule or limit',
+  'contact.do_not_call': 'Nobody was called: this person is marked “do not call”',
+  'run.cancelled_dnc': 'Stopped: this person is marked “do not call”',
+  'approval.approved': 'You said yes',
+  'approval.rejected': 'You said no',
+  'approval.requested': 'Asked you',
+  'notify.sent': 'Sent you an alert',
+  'call.callback_placed': 'Called back',
+  'call.one_shot_placed': 'Made the call',
+  'ai.stage_review': 'AI spotted something to check',
 };
 
 function labelForAudit(type, detail) {
@@ -32,8 +33,12 @@ function labelForAudit(type, detail) {
   return extra ? `${pretty}: ${String(extra).slice(0, 180)}` : pretty;
 }
 
+// Your own answers, and what the step or the run itself already shows. A step that worked on a second try is no longer a problem.
+const NOT_A_PROBLEM = new Set(['approval.rejected', 'run.cancelled', 'run.expired', 'step.failed', 'step.retry_scheduled', 'step.retried']);
+
 function classifyAudit(ev) {
   const type = String(ev?.type || '');
+  if (NOT_A_PROBLEM.has(type)) return { status: 'info', severity: null, blocked: false, errored: false };
   const d = ev?.detail && typeof ev.detail === 'object' ? ev.detail : {};
   const blocked = Boolean(d.blocked === true || d.reason === 'blocked' || BLOCKED_AUDIT_RE.test(type));
   const errored = Boolean(d.error || ERROR_AUDIT_RE.test(type));
@@ -42,7 +47,7 @@ function classifyAudit(ev) {
   return { status: 'info', severity: null, blocked: false, errored: false };
 }
 
-function resolveRecordLabel(run) {
+export function resolveRecordLabel(run) {
   const type = activityType(run.record_type || run.inputs?.recordType) || run.record_type || '';
   const ctx = run.context && typeof run.context === 'object' ? run.context : {};
   const inputs = run.inputs && typeof run.inputs === 'object' ? run.inputs : {};
@@ -58,7 +63,8 @@ function resolveRecordLabel(run) {
   if (inputs.title) return String(inputs.title);
   if (type === 'property' && run.property_name) return String(run.property_name);
   if (run.property_name && !run.record_id) return String(run.property_name);
-  return run.record_id || (run.property_id ? run.property_name || run.property_id : 'Unattached run');
+  // Nothing attached: the first person or place named in the answers, such as the contractor it went to.
+  return String(Object.values(inputs).find((v) => v && typeof v === 'object' && typeof v.name === 'string' && v.name)?.name || run.property_name || '');
 }
 
 function recordKeyFor(run) {
@@ -91,15 +97,15 @@ export async function getRecipeHistory(db, recipeId, {
     const dryClause = includeDryRun ? '' : 'AND NOT r.dry_run';
     const [runAgg, stepAgg, auditAgg] = await Promise.all([
       db.query(
-        `SELECT COUNT(*)::int AS runs,
-                COUNT(*) FILTER (WHERE r.status IN ('cancelled', 'expired'))::int AS warnings,
+        `SELECT COUNT(*) FILTER (WHERE r.parent_run_id IS NULL)::int AS runs,
+                COUNT(*) FILTER (WHERE r.parent_run_id IS NULL AND r.status IN ('cancelled', 'expired'))::int AS warnings,
                 COUNT(DISTINCT COALESCE(r.record_type || ':' || r.record_id, r.property_id, r.id))::int AS records
          FROM recipe_runs r WHERE r.recipe_id = $1 ${dryClause}`,
         [recipe.id],
       ).then((res) => res.rows[0] || { runs: 0, warnings: 0, records: 0 }),
       db.query(
         `SELECT COUNT(*)::int AS actions,
-                COUNT(*) FILTER (WHERE s.status = 'failed' OR s.error IS NOT NULL)::int AS failed
+                COUNT(*) FILTER (WHERE s.status = 'failed' OR (s.status = 'pending' AND s.error IS NOT NULL AND s.defer_reason IS NULL))::int AS failed
          FROM recipe_step_runs s
          JOIN recipe_runs r ON r.id = s.run_id
          WHERE r.recipe_id = $1 ${dryClause}`,
@@ -206,7 +212,7 @@ export async function getRecipeHistory(db, recipeId, {
         key: rk.key,
         record_type: rk.type,
         record_id: rk.id,
-        record_label: resolveRecordLabel(run),
+        record_label: resolveRecordLabel(run) || `Run on ${londonTime(run.started_at)}`,
         run_count: 0,
         action_count: 0,
         error_count: 0,
@@ -242,7 +248,7 @@ export async function getRecipeHistory(db, recipeId, {
       id: `run-start:${run.id}`,
       kind: 'run',
       status: run.status,
-      summary: `${run.dry_run ? 'Dry run' : 'Run'} started${run.created_by ? ` by ${run.created_by.replaceAll('-', ' ')}` : ''}`,
+      summary: `${run.dry_run ? 'Test' : 'Run'} started${run.created_by ? ` by ${run.created_by.replaceAll('-', ' ')}` : ''}`,
       at: run.started_at,
       run_id: run.id,
       dry_run: Boolean(run.dry_run),
@@ -254,14 +260,16 @@ export async function getRecipeHistory(db, recipeId, {
     if (!run) continue;
     const g = ensureGroup(run);
     const step = stepsById.get(sr.step_id) || {};
-    const stepName = step.name || step.label || sr.step_id;
+    const stepName = plainName(step.id ? step : { id: sr.step_id }, [...stepsById.values()]);
     const stepType = step.type || '';
     const at = sr.finished_at || sr.started_at || sr.created_at;
-    const summary = describeStepRun(sr, { stepType, stepName, dryRun: Boolean(run.dry_run) });
+    const summary = stepWords(sr, { recipe: { steps: [...stepsById.values()] }, run });
 
     g.action_count += 1;
     if (timeMs(at) > timeMs(g.latest_at)) g.latest_at = at;
-    if (sr.status === 'failed' || sr.error) {
+    // A step that waits, for the call hours or your answer, keeps the reason here too. That is not a problem.
+    const wrong = sr.status === 'failed' || isRetrying(sr);
+    if (wrong) {
       g.error_count += 1;
       failedStepRunIds.add(sr.id);
       errors.push({
@@ -278,10 +286,10 @@ export async function getRecipeHistory(db, recipeId, {
         record_id: g.record_id,
         record_label: g.record_label,
         actor: run.created_by || 'engine',
-        message: sr.error || summary || 'Step failed',
+        message: sr.error || summary,
         detail: sr.output || sr.resolved_config || null,
         dry_run: Boolean(run.dry_run),
-        can_retry: !['cancelled', 'expired'].includes(run.status),
+        can_retry: sr.status === 'failed' && !run.dry_run && !['cancelled', 'expired'].includes(run.status),
       });
     }
 
@@ -324,7 +332,7 @@ export async function getRecipeHistory(db, recipeId, {
             key,
             record_type: detailType,
             record_id: detail.recordId || null,
-            record_label: detail.recordId || 'Recipe events',
+            record_label: detail.recordId || 'The recipe itself',
             run_count: 0,
             action_count: 0,
             error_count: 0,
@@ -386,7 +394,7 @@ export async function getRecipeHistory(db, recipeId, {
   // Include failed/cancelled/expired runs that don't already have a failed step recorded.
   for (const run of runs) {
     if (!['failed', 'cancelled', 'expired'].includes(run.status)) continue;
-    const hasStepErr = stepRuns.some((s) => s.run_id === run.id && (s.status === 'failed' || s.error));
+    const hasStepErr = stepRuns.some((s) => s.run_id === run.id && (s.status === 'failed' || isRetrying(s)));
     if (run.status === 'failed' && hasStepErr) continue;
     const g = ensureGroup(run);
     errors.push({
@@ -404,10 +412,10 @@ export async function getRecipeHistory(db, recipeId, {
       record_label: g.record_label,
       actor: run.created_by || 'engine',
       message: run.status === 'cancelled'
-        ? 'Run was cancelled before completing.'
+        ? 'It was stopped before the end.'
         : run.status === 'expired'
-          ? 'Run expired before completing.'
-          : 'Run ended in a failed state.',
+          ? 'It waited as long as it was allowed to, so it stopped.'
+          : 'It stopped because something went wrong.',
       detail: null,
       dry_run: Boolean(run.dry_run),
       can_retry: false,

@@ -3,7 +3,7 @@ import { applyAppearance, savedAppearance } from './lib/appearance.js';
 import Countdowns from './os/components/Countdowns.jsx';
 import { Component, Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { SETTINGS_GROUPS, settingsSection } from './lib/settingsMenu.js';
+import { settingsGroups, settingsSection } from './lib/settingsMenu.js';
 import { SettingsResults, useSettingsSearch } from './os/components/SettingsSearch.jsx';
 import { goBack, navigate } from './router.js';
 import { rememberSearch, useLastSearch } from './lib/lastSearch.js';
@@ -11,8 +11,12 @@ import ObjectActions from './os/components/ObjectActions.jsx';
 import { api, openFile, useLoad } from './os/api.js';
 import { StoreProvider, useStore } from './state/store.jsx';
 import { useRoute } from './router.js';
-import { Button, Modal, Segmented, Tag, TextInput, cx, IconButton, TextButton, Heading, Glyph, tabClass, useTabInView, Input, Tooltip, useFocusTrap } from './components/ui.jsx';
+import { useDialogFocus } from './lib/dialogFocus.js';
+import { Button, EmptyState, Modal, Segmented, Tag, TextInput, cx, IconButton, TextButton, Heading, Glyph, tabClass, useTabInView, Input, LogoLoader, Toggle, Chip, Tooltip } from './components/ui.jsx';
+import { PageOwner, usePagesWithDocked } from './lib/dockedModals.js';
 import { ConfirmProvider } from './os/ConfirmDialog.jsx';
+import { DirectCallHost } from './os/components/DirectCall.jsx';
+import { OneShotHost } from './os/components/OneShotChooser.jsx';
 import { SessionProvider, useSession } from './os/session.jsx';
 import { useVersion } from './os/useVersion.js';
 import { useLiveEvents } from './os/liveEvents.js';
@@ -21,8 +25,9 @@ import { WalkthroughProvider, useWalkthrough } from './os/components/Walkthrough
 import { WALKTHROUGH_GROUPS, availableWalkthroughs, walkthroughForSection } from './lib/walkthroughs.js';
 import { logEvent } from './os/appLog.js';
 import { AccountMenu } from './os/Account.jsx';
+import { useInboxCounts } from './os/inboxCounts.js';
+import FormModal, { More } from './os/components/FormModal.jsx';
 import { ActionsMenu, SectionBarContext, SignInLink, SkeletonCards, SkeletonList } from './os/components.jsx';
-import { useWorkflowLinks } from './os/workflowLink.js';
 import { sectionBarFor } from './lib/sectionNav.js';
 import { FINANCE_TABS, SECTION_LINKS, findSection } from './lib/pageSections.js';
 import { DESTINATIONS, activeTab, menuPage } from './lib/destinations.js';
@@ -46,8 +51,6 @@ import {
 import { useResearchSummary } from './os/research.js';
 import { useStageMeta } from './os/stageMeta.js';
 import { isOpenDeal } from './lib/dealRetention.js';
-const AgentWorkshop = lazy(() => import('./os/pages/AgentWorkshop.jsx'));
-const WorkflowsPage = lazy(() => import('./os/pages/WorkflowsPage.jsx'));
 const DealInbox = lazy(() => import('./pages/DealInbox.jsx'));
 const InboxPage = lazy(() => import('./pages/InboxPage.jsx'));
 const AreasPage = lazy(() => import('./pages/AreasPage.jsx'));
@@ -61,6 +64,7 @@ const PropertyPage = lazy(() => import('./os/pages/PropertyPage.jsx'));
 const OwnersPage = lazy(() => import('./os/pages/PortfolioPage.jsx').then((m) => ({ default: m.OwnersPage })));
 const EntityPage = lazy(() => import('./os/pages/EntityPage.jsx'));
 const ContactsPage = lazy(() => import('./os/pages/ContactsPage.jsx'));
+const ListsPage = lazy(() => import('./os/pages/ListsPage.jsx'));
 const ContactPage = lazy(() => import('./os/pages/ContactPage.jsx'));
 const CompanyPage = lazy(() => import('./os/pages/CompanyPage.jsx'));
 const ViewingsPage = lazy(() => import('./os/pages/ViewingsPage.jsx'));
@@ -86,6 +90,8 @@ const ChatLauncher = lazy(() => import('./os/pages/ChatPage.jsx').then((m) => ({
 const FeedbackTab = lazy(() => import('./os/Feedback.jsx'));
 const OutreachPage = lazy(() => import('./os/pages/OutreachPage.jsx'));
 const OutreachLetters = lazy(() => import('./os/pages/OutreachPage.jsx').then((m) => ({ default: m.OutreachLetters })));
+const RecipeMarketplace = lazy(() => import('./os/pages/RecipeMarketplace.jsx'));
+const TablesPage = lazy(() => import('./os/pages/TablesPage.jsx'));
 const DataAutomationPage = lazy(() => import('./os/pages/DataAutomationPage.jsx'));
 const RecipesPage = lazy(() => import('./os/pages/RecipesPage.jsx'));
 
@@ -100,7 +106,7 @@ const NAV = [
   { id: 'growth', label: 'Capital and growth', href: '#/growth', icon: icon(<path d="M2 18l7-7 4 4 9-10M14 5h8v8" />) },
   { id: 'today', label: 'Today', href: '#/', icon: icon(<path d="M3 12h4l3-8 4 16 3-8h4" />) },
   { id: 'dashboards', label: 'Dashboards', href: '#/dashboards', icon: icon(<><rect x="3" y="3" width="7" height="9" rx="1.5" /><rect x="14" y="3" width="7" height="5" rx="1.5" /><rect x="14" y="12" width="7" height="9" rx="1.5" /><rect x="3" y="16" width="7" height="5" rx="1.5" /></>) },
-  { id: 'reports', label: 'Custom reports', href: '#/reports', icon: icon(<><path d="M3 3v18h18" /><rect x="7" y="12" width="3" height="6" rx="0.5" /><rect x="12" y="8" width="3" height="10" rx="0.5" /><rect x="17" y="5" width="3" height="13" rx="0.5" /></>) },
+  { id: 'reports', label: 'Report Marketplace', href: '#/reports', icon: icon(<><path d="M3 3v18h18" /><rect x="7" y="12" width="3" height="6" rx="0.5" /><rect x="12" y="8" width="3" height="10" rx="0.5" /><rect x="17" y="5" width="3" height="13" rx="0.5" /></>) },
   { id: 'calls', label: 'Calls', href: '#/calls', icon: icon(<path d="M22 16.9v3a2 2 0 0 1-2.2 2A19.8 19.8 0 0 1 3 5.2 2 2 0 0 1 5 3h3a2 2 0 0 1 2 1.7c.1 1 .4 2 .7 2.9a2 2 0 0 1-.4 2.1L9 11a16 16 0 0 0 4 4l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.9.6 2.9.7a2 2 0 0 1 1.7 2.9Z" />) },
   { id: 'history', label: 'History', href: '#/history', icon: icon(<><path d="M3 12a9 9 0 1 0 3-6.7L3 8" /><path d="M3 3v5h5" /><path d="M12 7v5l3 2" /></>) },
   { id: 'deal-inbox', label: 'Opportunities', href: '#/deal-inbox', icon: icon(<><path d="M3 12h4l2 3h6l2-3h4" /><path d="M5.4 5h13.2a2 2 0 0 1 2 1.7L22 12v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-6l1.4-5.3A2 2 0 0 1 5.4 5Z" /></>) },
@@ -110,9 +116,11 @@ const NAV = [
   { id: 'rental-rules', label: 'Rental rules', href: '#/rental-rules', icon: icon(<><path d="M12 4v16M7 20h10M5 7h14" /><path d="M5 7l-2.5 6h5L5 7ZM19 7l-2.5 6h5L19 7Z" /></>) },
   { id: 'viewings', label: 'Calendar', href: '#/viewings', icon: icon(<><rect x="3" y="4" width="18" height="17" rx="2" /><path d="M8 2v4M16 2v4M3 10h18" /><path d="m9 15 2 2 4-4" /></>) },
   { id: 'projects', label: 'Projects and tasks', href: '#/tasks', icon: icon(<><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M9 4v16M15 4v16" /></>) },
-  { id: 'maintenance', label: 'Maintenance', href: '#/maintenance', icon: icon(<path d="M14.7 6.3a4 4 0 0 0-5.4 5.2L3.5 17.3a2.1 2.1 0 0 0 3 3l5.8-5.8a4 4 0 0 0 5.2-5.4l-2.7 2.7-2.5-.6-.6-2.5Z" />) },
-  { id: 'portfolio', label: 'Portfolio', href: '#/portfolio', icon: icon(<><path d="m3 11 9-7 9 7" /><path d="M5 10v10h14V10" /></>) },
+  { id: 'tenant-projects', label: 'Tenant projects', href: '#/tenant-projects', icon: icon(<><circle cx="8" cy="8" r="3" /><path d="M2.5 19a5.5 5.5 0 0 1 11 0" /><path d="M15 12h7m-3-3 3 3-3 3" /></>) },
+  { id: 'maintenance', label: 'Maintenance projects', href: '#/maintenance', icon: icon(<path d="M14.7 6.3a4 4 0 0 0-5.4 5.2L3.5 17.3a2.1 2.1 0 0 0 3 3l5.8-5.8a4 4 0 0 0 5.2-5.4l-2.7 2.7-2.5-.6-.6-2.5Z" />) },
+  { id: 'portfolio', label: 'My Properties', href: '#/portfolio', icon: icon(<><path d="m3 11 9-7 9 7" /><path d="M5 10v10h14V10" /></>) },
   { id: 'contacts', label: 'Contacts', href: '#/contacts', icon: icon(<><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20a6.5 6.5 0 0 1 13 0" /><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6 6 0 0 1 3.5 6" /></>) },
+  { id: 'lists', label: 'Smart lists', href: '#/lists', icon: icon(<><path d="M4 6h10M4 11h7M4 16h5" /><path d="M20 8h-6l2.4 4.2V18l1.2-1v-4.8L20 8Z" /></>) },
   { id: 'companies', label: 'Companies', href: '#/companies', icon: icon(<><rect x="4" y="3" width="16" height="18" rx="2" /><path d="M9 7h2M13 7h2M9 11h2M13 11h2M9 15h2M13 15h2M10 21v-3h4v3" /></>) },
   { id: 'email', label: 'Email', href: '#/email', icon: icon(<><rect x="3" y="5" width="18" height="14" rx="2" /><path d="m3 7 9 6 9-6" /></>) },
   { id: 'scan', label: 'Scans', href: '#/scan', icon: icon(<><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1Z" /><circle cx="12" cy="13" r="3.5" /></>) },
@@ -125,24 +133,27 @@ const NAV = [
   { id: 'finance-borrowing', label: 'Borrowing', href: '#/finance/borrowing', icon: icon(<><path d="M3 9 12 4l9 5H3ZM5 9v8M10 9v8M14 9v8M19 9v8M3 20h18" /></>) },
   { id: 'finance-suppliers', label: 'Agents and invoices', href: '#/finance/suppliers', icon: icon(<><path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3Z" /><path d="M9 8h6M9 12h6" /></>) },
   { id: 'owners', label: 'Owners', href: '#/owners', icon: icon(<><circle cx="8" cy="15" r="4" /><path d="m11 12 8-8M16 7l3 3" /></>) },
-  { id: 'workshop', label: 'Agents', href: '#/workshop', icon: icon(<><path d="M12 2v4m-7 4H2m20 0h-3M9 12h.1m5.9 0h.1M9 16h6"/><rect x="5" y="6" width="14" height="14" rx="4"/></>) },
-  { id: 'workflows', label: 'Workflows', href: '#/workflows', icon: icon(<><rect x="3" y="3" width="6" height="6" rx="1"/><path d="M6 9v9h9m-3-3 3 3-3 3"/><rect x="15" y="15" width="6" height="6" rx="1"/></>) },
   { id: 'recipes', label: 'Recipes', href: '#/recipes', icon: icon(<><circle cx="6" cy="6" r="2.5" /><circle cx="18" cy="6" r="2.5" /><circle cx="12" cy="18" r="2.5" /><path d="M8.5 6h7M7.5 8l3.5 7.5M16.5 8l-3.5 7.5" /></>) },
+  { id: 'one-shots', label: 'One-shots', href: '#/recipes/one-shots', icon: icon(<><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z" /><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z" /></>) },
+  { id: 'tables', label: 'Tables', href: '#/recipes/tables', icon: icon(<><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M3 9.5h18M3 14.5h18M9 9.5V20" /></>) },
+  { id: 'data-automation', label: 'Data automation', href: '#/recipes/data', icon: icon(<><ellipse cx="12" cy="5.5" rx="7.5" ry="2.5" /><path d="M4.5 5.5v13c0 1.4 3.4 2.5 7.5 2.5s7.5-1.1 7.5-2.5v-13M4.5 12c0 1.4 3.4 2.5 7.5 2.5s7.5-1.1 7.5-2.5" /></>) },
   { id: 'settings', label: 'Settings', href: '#/settings', icon: icon(<><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0" /><circle cx="16" cy="6" r="2" /><circle cx="10" cy="12" r="2" /><circle cx="18" cy="18" r="2" /></>) },
 ];
 
-const canNavigate = (id, owner) => owner || !['workflows','workshop','engagement','recipes','call','calls','history','scan','deal-inbox'].includes(id);
-
 const SECTION_NAV = {
-  'buy-box': 'deals', workflows: 'workflows', recipes: 'recipes', call: 'call', calls: 'calls', deal: 'deals', deals: 'deals', 'deal-inbox': 'deal-inbox', viewings: 'viewings', owners: 'owners', calendar: 'viewings', areas: 'areas', rents: 'rents', 'rental-rules': 'rental-rules', outreach: 'deals', assumptions: 'deals',
-  project: 'projects', projects: 'projects', tasks: 'projects', maintenance: 'maintenance',
+  'buy-box': 'deals', workflows: 'settings', recipes: 'recipes', call: 'one-shots', calls: 'calls', deal: 'deals', deals: 'deals', 'deal-inbox': 'deal-inbox', viewings: 'viewings', owners: 'owners', calendar: 'viewings', areas: 'areas', rents: 'rents', 'rental-rules': 'rental-rules', outreach: 'deals', assumptions: 'deals',
+  project: 'projects', projects: 'projects', tasks: 'projects', maintenance: 'maintenance', 'tenant-projects': 'tenant-projects',
   portfolio: 'portfolio', property: 'portfolio', entity: 'owners',
-  contacts: 'contacts', contact: 'contacts', companies: 'companies', company: 'companies', engagement:'engagement',
-  growth:'growth', 'lender-pack': 'finance-borrowing', finance: 'finance', statement: 'finance-suppliers', dashboards: 'dashboards', reports: 'reports', history: 'history', settings: 'settings', ask: 'ask', chat: 'chat', workshop:'workshop', email: 'email', scan: 'scan',
+  lists: 'lists', contacts: 'contacts', contact: 'contacts', companies: 'companies', company: 'companies', engagement:'engagement',
+  growth:'growth', 'lender-pack': 'finance-borrowing', finance: 'finance', statement: 'finance-suppliers', dashboards: 'dashboards', reports: 'reports', history: 'history', settings: 'settings', ask: 'ask', chat: 'chat', workshop: 'settings', email: 'email', scan: 'scan',
 };
+
+// Pages of their own whose addresses start #/recipes, so links saved earlier still open them.
+const UNDER_RECIPES = { tables: 'tables', data: 'data-automation', 'one-shots': 'one-shots' };
 
 /** The menu page an address belongs to. */
 function activePage(section, id) {
+  if (section === 'recipes' && UNDER_RECIPES[id]) return UNDER_RECIPES[id];
   if (section === 'finance') return findSection(FINANCE_TABS, id).tab.nav;
   if (section === 'portfolio' && ['entities', 'people'].includes(id)) return 'owners';
   return SECTION_NAV[section] ?? 'today';
@@ -151,7 +162,7 @@ function activePage(section, id) {
 // Breadcrumbs: [label, href] pairs, every part a link (F-263). Record pages add the list they belong to.
 const GROUP_HOME = {
   Home: '#/', Inbox: '#/email', Portfolio: '#/portfolio', Work: '#/tasks', Finance: '#/finance',
-  Contacts: '#/contacts', Automations: '#/recipes', Ask: '#/chat', System: '#/settings',
+  Contacts: '#/contacts', Automations: '#/recipes', Data: '#/recipes/tables', Ask: '#/chat', System: '#/settings',
 };
 const BREADCRUMB_LABELS = {
   '': ['Home', 'Today'],
@@ -160,10 +171,10 @@ const BREADCRUMB_LABELS = {
   email: ['Inbox', 'Email'],
   calls: ['Inbox', 'Calls'],
   scan: ['Inbox', 'Scans'],
-  portfolio: ['Portfolio', 'Properties'],
-  property: ['Portfolio', 'Properties', 'Property'],
-  entity: ['Contacts', 'Owners', 'Entity'],
-  owners: ['Contacts', 'Owners'],
+  portfolio: ['Portfolio', 'My Properties'],
+  property: ['Portfolio', 'My Properties', 'Property'],
+  entity: ['Portfolio', 'Owners', 'Entity'],
+  owners: ['Portfolio', 'Owners'],
   deals: ['Portfolio', 'Pipeline'],
   deal: ['Portfolio', 'Pipeline', 'Deal'],
   'deal-inbox': ['Portfolio', 'Opportunities'],
@@ -174,36 +185,39 @@ const BREADCRUMB_LABELS = {
   rents: ['Portfolio', 'Rents'],
   'rental-rules': ['Portfolio', 'Rental rules'],
   tasks: ['Work', 'Projects & tasks'],
-  maintenance: ['Work', 'Maintenance'],
+  maintenance: ['Work', 'Maintenance projects'],
+  'tenant-projects': ['Work', 'Tenant projects'],
   project: ['Work', 'Projects & tasks', 'Project'],
   viewings: ['Inbox', 'Calendar'],
   calendar: ['Inbox', 'Calendar'],
   recipes: ['Automations', 'Recipes'],
+  tables: ['Data', 'Tables'],
+  data: ['Data', 'Data automation'],
   engagement: ['Automations', 'Engagement'],
-  call: ['Automations', 'Recipes', 'One-shot'],
+  'one-shots': ['Automations', 'One-shots'],
+  call: ['Automations', 'One-shots'],
   finance: ['Finance', 'Overview'],
   statement: ['Finance', 'Agents and invoices', 'Statement'],
   growth: ['Finance', 'Capital and growth'],
   'lender-pack': ['Finance', 'Borrowing', 'Lender pack'],
   dashboards: ['Home', 'Dashboards'],
-  reports: ['Home', 'Custom reports'],
+  reports: ['Home', 'Report Marketplace'],
   contacts: ['Contacts', 'People'],
   contact: ['Contacts', 'People', 'Contact'],
+  lists: ['Contacts', 'Smart lists'],
   companies: ['Contacts', 'Companies'],
   company: ['Contacts', 'Companies', 'Company'],
   chat: ['Ask', 'Chat'],
   ask: ['Ask', 'Search documents'],
-  workshop: ['Automations', 'Agents'],
-  workflows: ['Automations', 'Workflows'],
   settings: ['System', 'Settings'],
 };
 const CRUMB_HREF = {
-  Today: '#/', Dashboards: '#/dashboards', 'Custom reports': '#/reports', Calls: '#/calls', History: '#/history',
+  Today: '#/', Dashboards: '#/dashboards', 'Report Marketplace': '#/reports', Calls: '#/calls', History: '#/history',
   Pipeline: '#/deals', Opportunities: '#/deal-inbox', Calendar: '#/viewings', 'Buy box': '#/buy-box', 'Area finder': '#/areas',
-  Rents: '#/rents', 'Rental rules': '#/rental-rules', Outreach: '#/outreach', Assumptions: '#/buy-box', 'Projects & tasks': '#/tasks', Maintenance: '#/maintenance',
-  Properties: '#/portfolio', Workflows: '#/workflows', Recipes: '#/recipes', Engagement: '#/engagement', Overview: '#/finance',
+  Rents: '#/rents', 'Rental rules': '#/rental-rules', Outreach: '#/outreach', Assumptions: '#/buy-box', 'Projects & tasks': '#/tasks', 'Maintenance projects': '#/maintenance', 'Tenant projects': '#/tenant-projects', 'Smart lists': '#/lists',
+  'My Properties': '#/portfolio', Recipes: '#/recipes', 'One-shots': '#/recipes/one-shots', Tables: '#/recipes/tables', 'Data automation': '#/recipes/data', Engagement: '#/engagement', Overview: '#/finance',
   'Capital and growth': '#/growth', 'Agents and invoices': '#/finance/suppliers', Borrowing: '#/finance/borrowing', Owners: '#/owners', People: '#/contacts', Companies: '#/companies', Email: '#/email', Chat: '#/chat',
-  'Search documents': '#/ask', Agents: '#/workshop', Settings: '#/settings',
+  'Search documents': '#/ask', Settings: '#/settings',
 };
 /** @returns {Array<[string, string]>} breadcrumb labels with links for a route */
 function breadcrumbs(section, id) {
@@ -212,7 +226,7 @@ function breadcrumbs(section, id) {
     return [['Finance', '#/finance'], [tab.label, tab.id === 'overview' ? '#/finance' : `#/finance/${tab.id}`]];
   }
   const owners = section === 'portfolio' && ['entities', 'people'].includes(id);
-  const labels = BREADCRUMB_LABELS[owners ? 'owners' : section || ''] || ['Home', section || 'Today'];
+  const labels = BREADCRUMB_LABELS[owners ? 'owners' : section === 'recipes' && UNDER_RECIPES[id] ? id : section || ''] || ['Home', section || 'Today'];
   return labels.map((label, i) => {
     if (i === 0) return [label, GROUP_HOME[label] || '#/'];
     // The last part of a record page links to the record itself.
@@ -481,21 +495,12 @@ function SidebarWorkspaceCard({ onNavigate, top }) {
   );
 }
 
-function EditMenuModal({ open, onClose, byId, currentPref, onSaved }) {
+function EditMenuModal({ onClose, byId, currentPref, onSaved }) {
   const session = useSession();
-  const [entries, setEntries] = useState([]);
+  const [entries, setEntries] = useState(() => resolveEditableSidebarEntries(DESTINATIONS, byId, currentPref, session.canOpen));
   const [expanded, setExpanded] = useState(() => new Set());
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
-  const wasOpen = useRef(false);
-
-  useEffect(() => {
-    if (open && !wasOpen.current) {
-      setEntries(resolveEditableSidebarEntries(DESTINATIONS, byId, currentPref, (id) => canNavigate(id, session.isOwner)));
-      setError(null);
-    }
-    wasOpen.current = open;
-  }, [open, byId, currentPref, session.isOwner]);
 
   const toggleGroupExpand = (key) => {
     setExpanded((prev) => {
@@ -538,7 +543,7 @@ function EditMenuModal({ open, onClose, byId, currentPref, onSaved }) {
       window.dispatchEvent(new Event('nectar:sidebar-nav'));
       onClose();
     } catch (e) {
-      setError(e?.message || 'Could not save menu layout.');
+      setError(e);
     } finally {
       setSaving(false);
     }
@@ -546,7 +551,7 @@ function EditMenuModal({ open, onClose, byId, currentPref, onSaved }) {
 
   const handleReset = () => persist(null);
   const handleStreamlined = () => {
-    const STREAMLINE_HIDE = new Set(['workflows', 'workshop', 'areas', 'rental-rules', 'finance-insurance', 'finance-reports']);
+    const STREAMLINE_HIDE = new Set(['areas', 'rental-rules', 'finance-insurance', 'finance-reports']);
     const next = entries.map((e) => ({
       ...e,
       hidden: STREAMLINE_HIDE.has(e.id || e.key),
@@ -559,64 +564,23 @@ function EditMenuModal({ open, onClose, byId, currentPref, onSaved }) {
   const handleSave = () => persist(entriesToPreference(entries));
 
   return (
-    <Modal
-      open={open}
-      title="Edit menu"
-      onClose={onClose}
-      footer={(
-        <div className="flex w-full flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <Button size="sm" variant="ghost" disabled={saving} onClick={handleReset}>
-              Reset to default
-            </Button>
-            <Button size="sm" variant="ghost" disabled={saving} onClick={handleStreamlined}>
-              Streamlined layout
-            </Button>
-          </div>
-          <div className="flex items-center gap-2">
-            <Button size="sm" disabled={saving} onClick={onClose}>Cancel</Button>
-            <Button size="sm" variant="primary" disabled={saving} onClick={handleSave}>
-              {saving ? 'Saving…' : 'Save menu'}
-            </Button>
-          </div>
-        </div>
-      )}
-    >
-      <div className="space-y-2.5 text-left">
-        <p className="text-xs text-muted">
-          Choose which menu items or groups to show, and use the arrow buttons to reorder them. Settings and Edit menu stay pinned at the bottom.
-        </p>
-        {error && (
-          <div role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
-            {error}
-          </div>
-        )}
-        <div className="max-h-[55vh] space-y-1.5 overflow-y-auto pr-0.5">
+    <FormModal title="Edit menu" onClose={onClose} save={handleSave} busy={saving} error={error}
+      left={<ActionsMenu label="Layouts" items={[
+        { label: 'Shorter menu', onClick: handleStreamlined },
+        { label: 'Reset to default', onClick: handleReset },
+      ]} />}>
+        <ul className="divide-y divide-line">
           {entries.map((entry, idx) => {
             const isGroup = entry.kind === 'group';
             const isOpen = expanded.has(entry.key);
             return (
-              <div key={entry.key} className="panel-inset">
-                <div className="flex items-center gap-2 px-2.5 py-2">
-                  <input
-                    type="checkbox"
-                    aria-label={`Show ${entry.label}`}
-                    checked={!entry.hidden}
-                    onChange={() => toggleEntryHidden(idx)}
-                    className="h-4 w-4 shrink-0 accent-brand"
-                  />
-                  <span className={cx('min-w-0 flex-1 truncate text-xs font-semibold', entry.hidden ? 'text-muted line-through' : 'text-ink')}>
-                    {entry.label}
-                  </span>
+              <li key={entry.key} className="py-1.5">
+                <div className="flex items-center gap-2">
+                  <div className="min-w-0 flex-1"><Toggle label={entry.label} checked={!entry.hidden} onChange={() => toggleEntryHidden(idx)} /></div>
                   {isGroup && (
-                    <button
-                      type="button"
-                      onClick={() => toggleGroupExpand(entry.key)}
-                      aria-expanded={isOpen}
-                      className="rounded-md px-1.5 py-0.5 text-2xs font-medium text-brand hover:bg-brand-soft"
-                    >
+                    <TextButton onClick={() => toggleGroupExpand(entry.key)} aria-expanded={isOpen}>
                       {isOpen ? 'Hide items' : `${entry.items.length} items`}
-                    </button>
+                    </TextButton>
                   )}
                   <div className="flex shrink-0 items-center gap-0.5">
                     <IconButton icon="up" label={`Move ${entry.label} up`} disabled={idx === 0} onClick={() => moveTop(idx, -1)} />
@@ -624,33 +588,23 @@ function EditMenuModal({ open, onClose, byId, currentPref, onSaved }) {
                   </div>
                 </div>
                 {isGroup && isOpen && (
-                  <div className="space-y-1 border-t border-line bg-paper/45 px-2.5 py-2 pl-7">
+                  <ul className="mt-1 space-y-1 pl-6">
                     {entry.items.map((child, cIdx) => (
-                      <div key={child.id} className="flex items-center gap-2 rounded-md bg-surface px-2 py-1 ring-1 ring-line/70">
-                        <input
-                          type="checkbox"
-                          aria-label={`Show ${child.label}`}
-                          checked={!child.hidden}
-                          onChange={() => toggleChildHidden(idx, child.id)}
-                          className="h-3.5 w-3.5 shrink-0 accent-brand"
-                        />
-                        <span className={cx('min-w-0 flex-1 truncate text-xs', child.hidden ? 'text-muted line-through' : 'text-ink')}>
-                          {child.label}
-                        </span>
+                      <li key={child.id} className="flex items-center gap-2">
+                        <div className="min-w-0 flex-1"><Toggle label={child.label} checked={!child.hidden} onChange={() => toggleChildHidden(idx, child.id)} /></div>
                         <div className="flex shrink-0 items-center gap-0.5">
                           <IconButton icon="up" label={`Move ${child.label} up`} disabled={cIdx === 0} onClick={() => moveChild(idx, cIdx, -1)} />
                           <IconButton icon="down" label={`Move ${child.label} down`} disabled={cIdx === entry.items.length - 1} onClick={() => moveChild(idx, cIdx, 1)} />
                         </div>
-                      </div>
+                      </li>
                     ))}
-                  </div>
+                  </ul>
                 )}
-              </div>
+              </li>
             );
           })}
-        </div>
-      </div>
-    </Modal>
+        </ul>
+    </FormModal>
   );
 }
 
@@ -692,7 +646,8 @@ function DarkModeIcon() {
 
 /** The side menu while you are in Settings: its pages, with Back to Today at the top. */
 function SettingsMenu({ section }) {
-  const active = settingsSection(section);
+  const session = useSession();
+  const active = settingsSection(section, session.status !== 'ready' || session.isAdmin);
   const row = 'flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-sm font-medium transition';
   const current = useRef(null);
   const search = useSettingsSearch({ dark: true });
@@ -702,7 +657,7 @@ function SettingsMenu({ section }) {
       <a href="#/" className={cx(row, 'mb-2 text-white/80 hover:bg-white/[0.07] hover:text-white')}><Glyph name="left" />Back</a>
       <div className="mb-2.5 px-0.5">{search.box}</div>
       <div className="no-scrollbar min-h-0 flex-1 overflow-y-auto">
-      {search.results ? <SettingsResults dark results={search.results} query={search.query} active={active} /> : SETTINGS_GROUPS.map((g) => (
+      {search.results ? <SettingsResults dark results={search.results} query={search.query} active={active} /> : settingsGroups(session.status !== 'ready' || session.isAdmin).map((g) => (
         <div key={g.label} role="group" aria-label={g.label} className="mb-2.5 flex flex-col gap-0.5">
           <div className="px-2.5 pb-0.5 text-2xs font-semibold uppercase tracking-wide text-white/50">{g.label}</div>
           {g.items.map((s) => (
@@ -733,14 +688,15 @@ function Sidebar({ active: here, settings, onNavigate }) {
     window.addEventListener('nectar:edit-menu', edit);
     return () => { window.removeEventListener('nectar:sidebar-nav', sync); window.removeEventListener('nectar:edit-menu', edit); };
   }, []);
-  const summary=useResearchSummary(session.isOwner);
+  const summary=useResearchSummary(session.isOwner && session.can('deals'));
   const count=summary.data?.newCount || 0;
   const { deals } = useStore();
   const stageMeta = useStageMeta();
   const openDeals = deals.filter((d) => isOpenDeal(d, stageMeta)).length;
   const chip = (n, title) => n > 0 && <span className="chip ml-auto bg-brand-bright text-onbright" title={title}>{n}</span>;
   const badge = chip(count, 'New opportunities to review');
-  const badges = { 'deal-inbox': badge, deals: chip(openDeals, 'Open deals past Lead') };
+  const waiting = useInboxCounts(here);
+  const badges = { 'deal-inbox': badge, deals: chip(openDeals, 'Open deals past Lead'), email: chip(waiting.email, 'Emails to do'), calls: chip(waiting.calls, 'Unread calls') };
   const leave = () => { setMenu(null); onNavigate?.(); };
   const item = (n) => (
     <a
@@ -763,7 +719,7 @@ function Sidebar({ active: here, settings, onNavigate }) {
   );
   const byId = Object.fromEntries(NAV.map((n) => [n.id, n]));
   const sidebarPref = session.preferences?.sidebarNav ?? localNav;
-  const entries = resolveVisibleSidebarEntries(DESTINATIONS, byId, sidebarPref, (id) => canNavigate(id, session.isOwner));
+  const entries = resolveVisibleSidebarEntries(DESTINATIONS, byId, sidebarPref, session.canOpen);
   return (
     <div className="flex h-full flex-col gap-2 bg-menu px-2 py-2.5">
       <div className="px-1.5"><Logo small /></div>
@@ -783,24 +739,25 @@ function Sidebar({ active: here, settings, onNavigate }) {
               onKeyDown={(e) => { if (e.key === 'Escape') { setMenu(null); e.currentTarget.firstElementChild.focus(); } }}
             >
               <div
-                onMouseEnter={(e) => { if (window.matchMedia('(hover: hover)').matches) show(e.currentTarget); }}
+                onMouseEnter={(e) => { if (links.length > 1 && window.matchMedia('(hover: hover)').matches) show(e.currentTarget); }}
                 className={cx(
                   'flex w-full items-center rounded-lg text-sm font-medium text-white/80 transition hover:bg-white/10',
                   (expanded || links.some((l) => l.id === active)) && 'bg-white/10 text-white',
                 )}
               >
-                {/* The parent opens its first page (F-260); the arrow shows the rest of the group. */}
+                {/* The parent opens its first page (F-260); the arrow shows the rest of the group, if there is any. */}
                 <a
                   href={links[0].href}
-                  aria-haspopup="true"
+                  aria-haspopup={links.length > 1 || undefined}
                   onClick={() => { setMenu(null); onNavigate?.(); }}
                   className="flex min-w-0 flex-1 items-center gap-2 py-2 pl-2.5"
                 >
                   {links[0].icon}
                   <span className="truncate">{entry.groupLabel}</span>
                   {entry.groupLabel === 'Portfolio' && badge}
+                  {entry.groupLabel === 'Inbox' && chip(links.reduce((t, l) => t + (waiting[l.id] || 0), 0), 'Emails to do and unread calls')}
                 </a>
-                <button
+                {links.length > 1 && <button
                   type="button"
                   aria-expanded={expanded}
                   aria-label={`Show ${entry.groupLabel} pages`}
@@ -808,7 +765,7 @@ function Sidebar({ active: here, settings, onNavigate }) {
                   className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-white/70 hover:text-white"
                 >
                   <Glyph name="right" className={cx('transition', expanded && 'max-lg:rotate-90')} />
-                </button>
+                </button>}
               </div>
               {expanded && (
                 <div
@@ -825,7 +782,7 @@ function Sidebar({ active: here, settings, onNavigate }) {
       <div className="mt-auto flex flex-col gap-1 border-t border-white/10 pt-2.5">
         <SidebarWorkspaceCard onNavigate={onNavigate} />
         <div className="flex gap-1">
-          {session.isOwner && <SidebarIcon label="History" href={byId.history.href} on={active === 'history'} onClick={leave}>{byId.history.icon}</SidebarIcon>}
+          {session.isAdmin && <SidebarIcon label="History" href={byId.history.href} on={active === 'history'} onClick={leave}>{byId.history.icon}</SidebarIcon>}
           <SidebarIcon label="Settings" href={byId.settings.href} on={active === 'settings'} onClick={leave}>{byId.settings.icon}</SidebarIcon>
           <DarkModeIcon />
           <SidebarIcon label="Edit menu" onClick={() => { setMenu(null); setEditOpen(true); }}>
@@ -834,13 +791,12 @@ function Sidebar({ active: here, settings, onNavigate }) {
         </div>
         <StatusCard />
       </div>
-      <EditMenuModal
-        open={editOpen}
+      {editOpen && <EditMenuModal
         onClose={() => setEditOpen(false)}
         byId={byId}
         currentPref={sidebarPref}
         onSaved={(nextPref) => setLocalNav(nextPref)}
-      />
+      />}
     </div>
   );
 }
@@ -868,15 +824,16 @@ function QuickView({item,close,go}) {
   </div>;
 }
 
+// `nav` is the menu page each kind is on, so a kind you can't open isn't offered.
 const SEARCH_TYPES = [
-  { id: 'properties', label: 'Properties', singular: 'Property' },
-  { id: 'deals', label: 'Deals', singular: 'Deal' },
-  { id: 'projects', label: 'Projects', singular: 'Project' },
-  { id: 'tasks', label: 'Tasks', singular: 'Task' },
-  { id: 'contacts', label: 'Contacts', singular: 'Contact' },
-  { id: 'companies', label: 'Companies', singular: 'Company' },
-  { id: 'emails', label: 'Emails', singular: 'Email' },
-  { id: 'documents', label: 'Documents', singular: 'Document' },
+  { id: 'properties', nav: 'portfolio', label: 'Properties', singular: 'Property' },
+  { id: 'deals', nav: 'deals', label: 'Deals', singular: 'Deal' },
+  { id: 'projects', nav: 'projects', label: 'Projects', singular: 'Project' },
+  { id: 'tasks', nav: 'projects', label: 'Tasks', singular: 'Task' },
+  { id: 'contacts', nav: 'contacts', label: 'Contacts', singular: 'Contact' },
+  { id: 'companies', nav: 'companies', label: 'Companies', singular: 'Company' },
+  { id: 'emails', nav: 'email', label: 'Emails', singular: 'Email' },
+  { id: 'documents', nav: 'ask', label: 'Documents', singular: 'Document' },
 ];
 
 const ALL_SEARCH_TYPES = SEARCH_TYPES.map((t) => t.id);
@@ -894,12 +851,13 @@ function AdvancedSearchModal({ initialQuery = '', initial = null, onClose, onSel
   const [loading, setLoading] = useState(false);
   const [nonce, setNonce] = useState(0);
 
+  const offered = SEARCH_TYPES.filter((t) => session.canOpen(t.nav));
   const toggleType = (id) => {
     setTypes((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
   };
 
   useEffect(() => {
-    const selected = new Set(types);
+    const selected = new Set(types.filter((id) => offered.some((t) => t.id === id)));
     if (!selected.size) {
       setResults([]);
       setLoading(false);
@@ -1015,7 +973,7 @@ function AdvancedSearchModal({ initialQuery = '', initial = null, onClose, onSel
             .catch(() => []),
         );
       }
-      if (ready && session.isOwner && selected.has('emails')) {
+      if (ready && selected.has('emails')) {
         tasks.push(
           api.get('/api/email', { ...(term ? { q: term } : {}), limit: 100 })
             .then((rows) => (rows || []).map((e) => ({
@@ -1069,7 +1027,7 @@ function AdvancedSearchModal({ initialQuery = '', initial = null, onClose, onSel
       live = false;
       clearTimeout(timer);
     };
-  }, [query, types, dateFrom, dateTo, statusFilter, session.status, session.entity, session.isOwner, deals, nonce]);
+  }, [query, types, dateFrom, dateTo, statusFilter, session.status, session.entity, session.canOpen, deals, nonce]);
 
   const reset = () => {
     setQuery('');
@@ -1087,7 +1045,7 @@ function AdvancedSearchModal({ initialQuery = '', initial = null, onClose, onSel
       onClose={onClose}
       footer={
         <>
-          <Button onClick={reset}>Reset filters</Button>
+          <Button onClick={reset}>Clear</Button>
           <Button onClick={onClose}>Close</Button>
         </>
       }
@@ -1100,68 +1058,18 @@ function AdvancedSearchModal({ initialQuery = '', initial = null, onClose, onSel
           }}
           className="flex flex-col gap-3"
         >
-          <div className="flex flex-wrap items-end gap-2">
-            <TextInput
-              label="Search text"
-              placeholder="Address, name, postcode, subject, keyword…"
-              value={query}
-              onChange={setQuery}
-              className="min-w-0 w-full sm:min-w-[200px] sm:flex-1"
-              autoFocus
-            />
-            <Button type="submit" variant="primary">
-              Search
-            </Button>
+          <Input type="search" aria-label="Search for" placeholder="Address, name, postcode or word" value={query} onChange={(e) => setQuery(e.target.value)} className="w-full" autoFocus />
+          <div role="group" aria-label="What to search" className="flex flex-wrap items-center gap-1.5">
+            {offered.map((t) => <Chip key={t.id} active={types.includes(t.id)} onClick={() => toggleType(t.id)}>{t.label}</Chip>)}
+            <TextButton onClick={() => setTypes(types.length ? [] : ALL_SEARCH_TYPES)}>{types.length ? 'None' : 'All'}</TextButton>
           </div>
-
-          <div>
-            <div className="mb-1.5 flex items-center justify-between">
-              <span className="text-xs font-medium text-muted">Record types</span>
-              <div className="flex gap-2 text-xs">
-                <TextButton onClick={() => setTypes(ALL_SEARCH_TYPES)}>
-                  Select all
-                </TextButton>
-                <TextButton tone="muted" onClick={() => setTypes([])}>
-                  Clear
-                </TextButton>
-              </div>
+          <More name="search" label="Date and status" values={[dateFrom, dateTo, statusFilter]}>
+            <div className="grid gap-3 sm:grid-cols-3">
+              <TextInput label="From" type="date" value={dateFrom} onChange={setDateFrom} />
+              <TextInput label="To" type="date" value={dateTo} onChange={setDateTo} />
+              <TextInput label="Status or stage" placeholder="Offered" value={statusFilter} onChange={setStatusFilter} />
             </div>
-            <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
-              {SEARCH_TYPES.map((t) => {
-                const disabled = t.id === 'emails' && session.status === 'ready' && !session.isOwner;
-                return (
-                  <label
-                    key={t.id}
-                    className={cx(
-                      'flex cursor-pointer items-center gap-2 rounded-md border border-line px-2.5 py-1.5 text-sm',
-                      types.includes(t.id) ? 'border-brand/40 bg-brand-soft/30 text-ink' : 'bg-surface text-muted',
-                      disabled && 'cursor-not-allowed opacity-50',
-                    )}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={types.includes(t.id)}
-                      disabled={disabled}
-                      onChange={() => toggleType(t.id)}
-                      className="accent-brand"
-                    />
-                    <span>{t.label}</span>
-                  </label>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="grid gap-3 sm:grid-cols-3">
-            <TextInput label="From date" type="date" value={dateFrom} onChange={setDateFrom} />
-            <TextInput label="To date" type="date" value={dateTo} onChange={setDateTo} />
-            <TextInput
-              label="Status or stage"
-              placeholder="e.g. Lead, Offered, let, open…"
-              value={statusFilter}
-              onChange={setStatusFilter}
-            />
-          </div>
+          </More>
         </form>
 
         <div className="border-t border-line pt-3">
@@ -1171,12 +1079,12 @@ function AdvancedSearchModal({ initialQuery = '', initial = null, onClose, onSel
                 ? 'Searching…'
                 : `${results.length}${results.length === 150 ? '+' : ''} ${results.length === 1 ? 'result' : 'results'}`}
             </span>
-            {session.status !== 'ready' && <span>Browser-only mode: searching saved deals.</span>}
+            {session.status !== 'ready' && <span>Only deals saved in this browser are searched.</span>}
           </div>
           {!types.length ? (
-            <p className="py-4 text-center text-sm text-muted">Select at least one record type.</p>
+            <p className="py-4 text-center text-sm text-muted">Choose at least one thing to search.</p>
           ) : !loading && !results.length ? (
-            <p className="py-4 text-center text-sm text-muted">No matching records found.</p>
+            <p className="py-4 text-center text-sm text-muted">Nothing matches.</p>
           ) : (
             <div className="max-h-80 divide-y divide-line overflow-y-auto rounded-md border border-line">
               {results.map((r) => (
@@ -1274,7 +1182,7 @@ function RecordSearch({ open, onClose }) {
   const queryText = q.trim();
   const term = queryText.toLowerCase();
   const listId = 'command-palette-results';
-  useFocusTrap(panelRef, Boolean(open && !preview && !advancedOpen));
+  useDialogFocus(panelRef, Boolean(open && !preview && !advancedOpen));
 
   useEffect(() => {
     const onOpenAdvanced = () => {
@@ -1309,11 +1217,11 @@ function RecordSearch({ open, onClose }) {
       const query = { q: queryText, limit: 5 };
       const scoped = session.entity ? { ...query, entity_id: session.entity.id } : query;
       const results = await Promise.allSettled([
-        api.get('/api/contacts', query, signal),
-        api.get('/api/companies', query, signal),
-        api.get('/api/properties', scoped, signal),
-        api.get('/api/projects', scoped, signal),
-        api.get('/api/tasks', query, signal),
+        session.canOpen('contacts') ? api.get('/api/contacts', query, signal) : [],
+        session.canOpen('companies') ? api.get('/api/companies', query, signal) : [],
+        session.canOpen('portfolio') ? api.get('/api/properties', scoped, signal) : [],
+        session.canOpen('projects') ? api.get('/api/projects', scoped, signal) : [],
+        session.canOpen('projects') ? api.get('/api/tasks', query, signal) : [],
         session.isOwner ? api.get('/api/investor/search', { q: queryText }, signal) : [],
       ]);
       if (signal.aborted) return;
@@ -1321,13 +1229,13 @@ function RecordSearch({ open, onClose }) {
       setHits({ contacts, companies, properties, projects, tasks, more, partial: results.some((r) => r.status === 'rejected') });
     }, 200);
     return () => { controller.abort(); clearTimeout(timer); };
-  }, [queryText, open, session.status, session.entityId, session.isOwner]);
+  }, [queryText, open, session.status, session.entityId, session.isOwner, session.canOpen]);
 
   useEffect(() => {
     if (cursor >= 0) document.getElementById(`${listId}-${cursor}`)?.scrollIntoView({ block: 'nearest' });
   }, [cursor]);
 
-  const dealHits = term.length >= 2 ? deals.filter((d) => [d.address, d.postcode].some((x) => x?.toLowerCase().includes(term))).slice(0, 5) : [];
+  const dealHits = term.length >= 2 && session.canOpen('deals') ? deals.filter((d) => [d.address, d.postcode].some((x) => x?.toLowerCase().includes(term))).slice(0, 5) : [];
   const closePalette = () => {
     setQ('');
     setCursor(-1);
@@ -1343,7 +1251,7 @@ function RecordSearch({ open, onClose }) {
   };
   const [actionMsg, setActionMsg] = useState(null);
   const runCalendarSync = async () => {
-    setActionMsg('Syncing calendars…');
+    setActionMsg('Refreshing calendars…');
     try {
       const r = await api.post('/api/calendar/sync-inbound', {});
       setActionMsg(r?.asked ? 'n8n is reading your calendars.' : r?.google ? 'Google is read every 15 minutes. Add the Sync now address in Calendar sync to do it on demand.' : r?.skipped ? 'Set up Google in Calendar, Calendar sync first.' : 'Calendars synced.');
@@ -1353,24 +1261,25 @@ function RecordSearch({ open, onClose }) {
     setTimeout(() => setActionMsg(null), 3500);
   };
   const quickActions = [
-    { id: 'act-report', title: 'Build custom report', sub: 'Cross-object charts, tables & pivots', path: '/reports/new', ownerOnly: true, action: true },
-    { id: 'act-recipe', title: 'Draft new recipe', sub: 'Open visual builder', path: '/recipes/new', ownerOnly: true, action: true },
-    { id: 'act-call', title: 'New one-shot', sub: 'AI script or one-shot automation', path: '/recipes/one-shots?new=one-shot', ownerOnly: true, action: true },
-    { id: 'act-sync-cal', title: 'Sync calendars now', sub: 'Read your Google calendars again', onSelect: runCalendarSync, ownerOnly: true, action: true },
-    { id: 'act-ai-agents', title: 'Configure AI agents', sub: 'Settings › AI and Hermes', path: '/settings/ai', ownerOnly: true, action: true },
-    { id: 'act-deal-inbox', title: 'Open Deal Inbox', sub: 'New portal matches & map view', path: '/deal-inbox', ownerOnly: true, action: true },
-    { id: 'act-telegram', title: 'Open Telegram approvals', sub: 'Settings › Recipes & calls', path: '/settings/recipes', ownerOnly: true, action: true },
-    { id: 'act-documents', title: 'Search inside documents', sub: 'Ask a question about your files', path: '/ask', action: true },
+    { id: 'act-report', title: 'Build custom report', sub: 'Cross-object charts, tables & pivots', path: '/reports/new', nav: 'reports', ownerOnly: true, action: true },
+    { id: 'act-recipe', title: 'Draft new recipe', sub: 'Open visual builder', path: '/recipes/new', nav: 'recipes', action: true },
+    { id: 'act-call', title: 'New one-shot', sub: 'AI script or one-shot automation', path: '/recipes/one-shots?new=one-shot', nav: 'recipes', action: true },
+    { id: 'act-sync-cal', title: 'Refresh calendars', sub: 'Read your Google calendars again', onSelect: runCalendarSync, nav: 'viewings', ownerOnly: true, action: true },
+    { id: 'act-ai-agents', title: 'Configure AI agents', sub: 'Settings › AI and Hermes', path: '/settings/ai', admin: true, action: true },
+    { id: 'act-deal-inbox', title: 'Open Deal Inbox', sub: 'New portal matches & map view', path: '/deal-inbox', nav: 'deal-inbox', action: true },
+    { id: 'act-telegram', title: 'Open Telegram approvals', sub: 'Settings › Recipes & calls', path: '/settings/recipes', admin: true, action: true },
+    { id: 'act-documents', title: 'Search inside documents', sub: 'Ask a question about your files', path: '/ask', nav: 'ask', action: true },
     { id: 'act-notifications', title: 'Notification settings', sub: 'Settings › Notifications', path: '/settings/notifications', action: true },
     { id: 'act-shortcuts', title: 'Show keyboard shortcuts', sub: 'Press ? anytime', onSelect: () => window.dispatchEvent(new Event('nectar:shortcuts')), action: true },
-  ].filter((a) => !a.ownerOnly || session.status !== 'ready' || session.isOwner);
+  ].filter((a) => offers(session, a));
   const matchedActions = term.length < 2
     ? quickActions
     : quickActions.filter((a) => `${a.title} ${a.sub}`.toLowerCase().includes(term));
 
-  const pages = term.length < 2 ? [] : NAV.filter((n) => canNavigate(n.id, session.isOwner) && n.label.toLowerCase().includes(term))
+  const pages = term.length < 2 ? [] : NAV.filter((n) => session.canOpen(n.id) && n.label.toLowerCase().includes(term))
     .map((n) => ({ ...n, title: n.label, path: n.href, page: true }))
-    .concat(SECTION_LINKS.filter((s) => canNavigate(s.nav, session.isOwner) && s.title.toLowerCase().includes(term)).map((s) => ({ ...s, page: true })));
+    .concat(SECTION_LINKS.filter((s) => session.canOpen(s.nav) && s.title.toLowerCase().includes(term)).map((s) => ({ ...s, page: true })))
+    .concat(settingsGroups(session.isAdmin).flatMap((g) => g.items).filter((s) => s.label.toLowerCase().includes(term)).map((s) => ({ id: `settings:${s.id}`, title: s.label, sub: 'Settings', path: `/settings/${s.id}`, page: true })));
   const groups = [
     { label: 'Quick actions', rows: matchedActions },
     { label: 'Pages', rows: pages },
@@ -1512,7 +1421,7 @@ function RecordSearch({ open, onClose }) {
               ))}
               {term.length >= 2 && !hits.loading && !hits.partial && groups.length === 0 && (
                 <div className="px-4 py-6 text-center text-sm text-muted">
-                  No matches. <TextButton onClick={() => go('/ask')}>Search inside documents</TextButton>
+                  No matches.{session.canOpen('ask') && <> <TextButton onClick={() => go('/ask')}>Search inside documents</TextButton></>}
                 </div>
               )}
             </div>
@@ -1534,24 +1443,27 @@ function RecordSearch({ open, onClose }) {
   );
 }
 
+/** Is a shortcut (`nav`: the menu page it uses) any use to this person? */
+const offers = (session, item) => session.status !== 'ready'
+  || ((!item.nav || session.canOpen(item.nav)) && (!item.ownerOnly || session.isOwner) && (!item.admin || session.isAdmin));
+
 // Each opens its page with the form for a new one already up (F-494). Scan and report are forms themselves.
 const QUICK_CREATE_ITEMS = [
-  { id: 'scan', label: 'New scan', href: '#/scan', ownerOnly: true, icon: icon(<><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1Z" /><circle cx="12" cy="13" r="3.5" /></>) },
-  { id: 'deal', label: 'New deal', href: '#/deals?new=deal', icon: icon(<><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></>) },
-  { id: 'viewing', label: 'New event', href: '#/viewings?new=event', icon: icon(<><rect x="3" y="4" width="18" height="17" rx="2" /><path d="M8 2v4M16 2v4M3 10h18" /></>) },
-  { id: 'task', label: 'New task', href: '#/tasks?new=task', icon: icon(<><path d="m9 11 3 3L22 4" /><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" /></>) },
-  { id: 'project', label: 'New project', href: '#/tasks?new=project', icon: icon(<><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M9 4v16M15 4v16" /></>) },
-  { id: 'contact', label: 'New contact', href: '#/contacts?new=contact', icon: icon(<><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20a6.5 6.5 0 0 1 13 0" /></>) },
-  { id: 'call', label: 'New one-shot', href: '#/recipes/one-shots?new=one-shot', ownerOnly: true, icon: icon(<><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z" /><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z" /></>) },
-  { id: 'recipe', label: 'New recipe', href: '#/recipes?new=recipe', ownerOnly: true, icon: icon(<><circle cx="6" cy="6" r="2.5" /><circle cx="18" cy="6" r="2.5" /><circle cx="12" cy="18" r="2.5" /><path d="M8.5 6h7M7.5 8l3.5 7.5M16.5 8l-3.5 7.5" /></>) },
-  { id: 'report', label: 'New report', href: '#/reports/new', ownerOnly: true, icon: icon(<><path d="M3 3v18h18" /><rect x="7" y="12" width="3" height="6" rx="0.5" /><rect x="12" y="8" width="3" height="10" rx="0.5" /><rect x="17" y="5" width="3" height="13" rx="0.5" /></>) },
+  { id: 'scan', label: 'New scan', href: '#/scan', nav: 'scan', icon: icon(<><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1Z" /><circle cx="12" cy="13" r="3.5" /></>) },
+  { id: 'deal', label: 'New deal', href: '#/deals?new=deal', nav: 'deals', icon: icon(<><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></>) },
+  { id: 'viewing', label: 'New event', href: '#/viewings?new=event', nav: 'viewings', icon: icon(<><rect x="3" y="4" width="18" height="17" rx="2" /><path d="M8 2v4M16 2v4M3 10h18" /></>) },
+  { id: 'task', label: 'New task', href: '#/tasks?new=task', nav: 'projects', icon: icon(<><path d="m9 11 3 3L22 4" /><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" /></>) },
+  { id: 'project', label: 'New project', href: '#/tasks?new=project', nav: 'projects', icon: icon(<><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M9 4v16M15 4v16" /></>) },
+  { id: 'contact', label: 'New contact', href: '#/contacts?new=contact', nav: 'contacts', icon: icon(<><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20a6.5 6.5 0 0 1 13 0" /></>) },
+  { id: 'call', label: 'New one-shot', href: '#/recipes/one-shots?new=one-shot', nav: 'recipes', icon: icon(<><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z" /><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z" /></>) },
+  { id: 'recipe', label: 'New recipe', href: '#/recipes?new=recipe', nav: 'recipes', icon: icon(<><circle cx="6" cy="6" r="2.5" /><circle cx="18" cy="6" r="2.5" /><circle cx="12" cy="18" r="2.5" /><path d="M8.5 6h7M7.5 8l3.5 7.5M16.5 8l-3.5 7.5" /></>) },
+  { id: 'report', label: 'New report', href: '#/reports/new', nav: 'reports', ownerOnly: true, icon: icon(<><path d="M3 3v18h18" /><rect x="7" y="12" width="3" height="6" rx="0.5" /><rect x="12" y="8" width="3" height="10" rx="0.5" /><rect x="17" y="5" width="3" height="13" rx="0.5" /></>) },
 ];
 
 function QuickCreateMenu() {
   const session = useSession();
-  const items = QUICK_CREATE_ITEMS.filter(
-    (item) => !item.ownerOnly || session.status !== 'ready' || session.isOwner,
-  );
+  const items = QUICK_CREATE_ITEMS.filter((item) => offers(session, item));
+  if (!items.length) return null;
   return (
     <div data-tour="quick-create">
       <ObjectActions label="New">
@@ -1572,11 +1484,11 @@ const SHORTCUT_CHORDS = [
   { key: 'i', id: 'deal-inbox', path: '/deal-inbox', label: 'Deal inbox' },
   { key: 'c', id: 'viewings', path: '/viewings', label: 'Calendar' },
   { key: 'p', id: 'projects', path: '/tasks', label: 'Projects and tasks' },
-  { key: 'o', id: 'portfolio', path: '/portfolio', label: 'Portfolio' },
+  { key: 'o', id: 'portfolio', path: '/portfolio', label: 'My Properties' },
   { key: 'e', id: 'email', path: '/email', label: 'Email' },
   { key: 'v', id: 'calls', path: '/calls', label: 'Calls inbox' },
   { key: 'r', id: 'recipes', path: '/recipes', label: 'Recipes' },
-  { key: 'b', id: 'reports', path: '/reports', label: 'Custom reports' },
+  { key: 'b', id: 'reports', path: '/reports', label: 'Report Marketplace' },
   { key: 'h', id: 'history', path: '/history', label: 'History' },
   { key: 'l', id: 'call', path: '/call', label: 'New one-shot' },
   { key: 's', id: 'settings', path: '/settings', label: 'Settings' },
@@ -1585,12 +1497,13 @@ const SHORTCUT_CHORDS = [
 function ShortcutsModal({ open, onClose, section = '' }) {
   const session = useSession();
   const walkthrough = useWalkthrough();
-  const [tab, setTab] = useState('walkthroughs');
-  const isOwner = session.status !== 'ready' || session.isOwner;
-  const tours = availableWalkthroughs({ isOwner });
-  const currentTour = walkthroughForSection(section, { isOwner });
+  const [tab, setTab] = useState('shortcuts');
+  const tours = availableWalkthroughs(session.canOpen);
+  const currentTour = walkthroughForSection(section, session.canOpen);
   const progress = walkthrough?.progress || {};
   const hasProgress = Object.keys(progress).length > 0;
+
+  useEffect(() => { if (open) setTab('shortcuts'); }, [open]);
 
   const launch = (id) => {
     onClose();
@@ -1619,8 +1532,8 @@ function ShortcutsModal({ open, onClose, section = '' }) {
           value={tab}
           onChange={setTab}
           options={[
-            { value: 'walkthroughs', label: 'Walkthroughs' },
             { value: 'shortcuts', label: 'Shortcuts' },
+            { value: 'walkthroughs', label: 'Walkthroughs' },
           ]}
         />
 
@@ -1719,7 +1632,7 @@ function TopBar({ section, id, onOpenShortcuts, onOpenSearch, onOpenAdvancedSear
   return (
     <div className="sticky top-0 z-20 hidden h-11 items-center gap-3 border-b border-line bg-surface/95 px-4 backdrop-blur lg:flex lg:px-5 no-print">
       <Tooltip content="Back" side="bottom">
-        <Button size="sm" variant="ghost" onClick={goBack}><Glyph name="left" />Back</Button>
+        <Button size="sm" onClick={goBack}><Glyph name="left" />Back</Button>
       </Tooltip>
       <nav aria-label="Breadcrumb" className="flex min-w-0 shrink-0 items-center gap-1.5 text-sm">
         {crumbs.map(([label, href], i) => (
@@ -1767,8 +1680,7 @@ function MobileMenu({active: here, close, onOpenHelp}) {
   const menu = useRef(null);
   const isDark = () => document.documentElement.dataset.theme === 'dark';
   const [dark, setDark] = useState(isDark);
-  useFocusTrap(menu, true);
-  useEffect(() => { menu.current?.focus(); }, []);
+  useDialogFocus(menu, true);
   useEffect(() => {
     const sync = () => setDark(isDark());
     sync();
@@ -1779,10 +1691,7 @@ function MobileMenu({active: here, close, onOpenHelp}) {
     const appearance = applyAppearance({ ...savedAppearance(), mode: dark ? 'light' : 'dark' });
     if (session.status === 'ready') session.updatePreferences({ appearance }).catch(() => {});
   };
-  const quickCreate = QUICK_CREATE_ITEMS.filter((it) =>
-    ['scan', 'deal', 'task', 'viewing', 'contact'].includes(it.id) &&
-    (!it.ownerOnly || session.status !== 'ready' || session.isOwner),
-  );
+  const quickCreate = QUICK_CREATE_ITEMS.filter((it) => ['scan', 'deal', 'task', 'viewing', 'contact'].includes(it.id) && offers(session, it));
   // On the page itself, not inside the app's own layer, so it covers the bottom bar and Ask (F-395).
   return createPortal(<div className="anim-fade fixed inset-0 z-[100] flex items-end bg-scrim/45 backdrop-blur-sm lg:hidden no-print" onClick={close}>
     <section role="dialog" aria-label="All pages" aria-modal="true" tabIndex={-1} ref={menu}
@@ -1818,9 +1727,9 @@ function MobileMenu({active: here, close, onOpenHelp}) {
           <IconButton icon="close" label="Close menu" onClick={close} />
         </div>
       </div>
-      {(quickCreate.length > 0 || (session.status === 'ready' && session.isOwner)) && (
+      {(quickCreate.length > 0 || (session.status === 'ready' && session.isAdmin)) && (
         <div className="no-scrollbar flex shrink-0 items-center gap-1.5 overflow-x-auto border-b border-line px-1 pb-2.5">
-          {session.status === 'ready' && session.isOwner && (
+          {session.status === 'ready' && session.isAdmin && (
             <Button size="sm" onClick={() => { close(); window.dispatchEvent(new Event('nectar:feedback')); }}>
               <span className="shrink-0 text-muted">{icon(<path d="M4 4h16v12H9l-5 4zM8 8h8m-8 4h5" />)}</span>
               New feedback
@@ -1836,7 +1745,7 @@ function MobileMenu({active: here, close, onOpenHelp}) {
       )}
       <nav className="overflow-y-auto overscroll-contain pt-1" aria-label="Mobile pages">
         {[{label:'Home',ids:DESTINATIONS.filter(d=>!d.label).flatMap(d=>d.ids)},...DESTINATIONS.filter(d=>d.label),{label:'More',ids:['chat','ask','history','settings']}].map(d=>{
-          const pages=d.ids.map(id=>NAV.find(n=>n.id===id)).filter(n=>canNavigate(n.id,session.isOwner));
+          const pages=d.ids.map(id=>NAV.find(n=>n.id===id)).filter(n=>session.canOpen(n.id));
           return !!pages.length && <section key={d.label} aria-label={d.label} className="border-t border-line py-2 first:border-t-0">
             <Heading as="h2" size="label" className="mb-1 px-1">{d.label}</Heading>
             <div className="grid grid-cols-3 gap-1.5 min-[400px]:grid-cols-4">{pages.map(n=>
@@ -1855,14 +1764,11 @@ function MobileMenu({active: here, close, onOpenHelp}) {
 function MobileBottomNav({ active, onOpenMore }) {
   const session = useSession();
   const keyboardOpen = useMobileKeyboardOpen();
-  const availableIds = new Set(NAV.map((n) => n.id));
+  const availableIds = new Set(NAV.map((n) => n.id).filter(session.canOpen));
   const navById = Object.fromEntries(NAV.map((n) => [n.id, n]));
-  const tabIds = resolveMobileNavIds(session.preferences?.mobileNav, {
-    isOwner: session.status !== 'ready' || session.isOwner,
-    availableIds,
-  });
+  const tabIds = resolveMobileNavIds(session.preferences?.mobileNav, availableIds);
   const touch = useRef(null);
-  if (!tabIds.includes('portfolio')) tabIds.push('portfolio');
+  if (!tabIds.includes('portfolio') && availableIds.has('portfolio')) tabIds.push('portfolio');
   const lit = activeTab(tabIds, active);
   const tabs = tabIds
     .map((id) => {
@@ -1887,7 +1793,7 @@ function MobileBottomNav({ active, onOpenMore }) {
       onTouchEnd={e=>{if(touch.current!=null && touch.current-e.changedTouches[0].clientY>30) onOpenMore();}}
       className="mobile-bottom-nav z-30 border-t border-line bg-surface/95 backdrop-blur-md shadow-[0_-4px_16px_-6px_rgba(15,26,22,0.12)] lg:hidden pb-safe no-print"
     >
-      <button type="button" data-tour="mobile-more" aria-label="Open all pages" onClick={onOpenMore} className="flex w-full items-center justify-center pt-1.5 pb-0.5">
+      <button type="button" data-tour="mobile-more" aria-label="Open all pages" onClick={onOpenMore} className="flex h-6 w-full items-center justify-center">
         <span className="h-1 w-10 rounded-full bg-ink/25"/>
       </button>
       <div className="flex items-stretch px-1">
@@ -1928,9 +1834,9 @@ function SectionBar({ bar, setInfoSlot, setActionsSlot }) {
   return (
     <div data-tour="section-bar" className="sm:panel mb-3 sm:mb-4 space-y-2 no-print sm:flex sm:items-center sm:gap-x-3 sm:space-y-0 sm:px-3">
       <div className="panel flex items-center gap-x-2 px-2.5 sm:contents">
-      <Heading as="h1" size="title" className={cx('shrink-0 py-2', tabbed && 'hidden sm:block')}>{bar.title}</Heading>
+      <Heading as="h1" size="page" className={cx('shrink-0 py-1.5', tabbed && 'max-sm:sr-only')}>{bar.title}</Heading>
       {tabbed && (
-        <nav ref={strip} aria-label={bar.title} className="no-scrollbar flex min-w-0 flex-1 gap-0.5 self-stretch overflow-x-auto sm:flex-initial">
+        <nav ref={strip} aria-label={`Pages in ${bar.title}`} className="no-scrollbar flex min-w-0 flex-1 gap-0.5 self-stretch overflow-x-auto sm:flex-initial">
           {bar.tabs.map((t) => (t.pages ? (
             <ActionsMenu key={t.href} label={`${t.label} pages`} items={t.pages.map((p) => ({ label: p.label, selected: p.active, onClick: () => navigate(p.href) }))}
               trigger={({ open, toggle }) => (
@@ -1971,6 +1877,17 @@ function pageKey(route) {
   return route.join('/');
 }
 
+function PageNotFound() {
+  return <EmptyState as="h1" title="Page not found" body="This address doesn’t open anything in NectarOS. The page may have moved."
+    action={<Button variant="primary" onClick={() => navigate('/')}>Back to Today</Button>} />;
+}
+
+/** A page this account hasn't been given, from an old link or a record that mentions it. */
+function NotForYou() {
+  return <EmptyState as="h1" title="Not part of your account" body="Ask an owner if you need this page."
+    action={<Button variant="primary" onClick={() => navigate('/')}>Back to Today</Button>} />;
+}
+
 function Shell() {
   const { server } = useStore();
   const session = useSession();
@@ -1979,9 +1896,11 @@ function Shell() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const keptSearch = useLastSearch();
-  useWorkflowLinks(session.isOwner && session.status === 'ready');
   useLiveEvents(session.status === 'ready');
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const withDocked = usePagesWithDocked();
+  const content = useRef(null);
+  const pages = useRef(new Map()); // page key -> what was last drawn for it
   const [infoSlot, setInfoSlot] = useState(null);
   const [actionsSlot, setActionsSlot] = useState(null);
   // Signed in, your account's look wins over the one last used on this device.
@@ -2026,7 +1945,7 @@ function Shell() {
       if (awaitingGo) {
         const match = SHORTCUT_CHORDS.find((c) => c.key === k);
         clearChord();
-        if (match && canNavigate(match.id, session.isOwner)) {
+        if (match && session.canOpen(match.id)) {
           e.preventDefault();
           navigate(match.path);
         }
@@ -2044,24 +1963,28 @@ function Shell() {
       window.removeEventListener('keydown', shortcut);
       window.removeEventListener('nectar:shortcuts', onOpenShortcuts);
     };
-  }, [session.isOwner, shortcutsOpen]);
+  }, [session.canOpen, shortcutsOpen]);
   useEffect(() => {
     setMenuOpen(false);
     setSearchOpen(false);
   }, [section, id]);
 
-  if (section === 'deal' && tab === 'pack') return <Suspense fallback={null}><OfferPackPage id={id} /></Suspense>;
-  if (section === 'lender-pack' && id === 'print') return <Suspense fallback={null}><LenderFigures /></Suspense>;
+  const active = activePage(section, id);
+  const ownerSetting = section === 'settings' && id && session.status === 'ready' && !session.isAdmin && settingsSection(id, false) !== id;
+  const allowed = section === 'sign-in-link' || !ownerSetting && session.canOpen((section === 'recipes' && id === 'marketplace' && id) || active);
+  if (allowed && section === 'deal' && tab === 'pack') return <Suspense fallback={null}><OfferPackPage id={id} /></Suspense>;
+  if (allowed && section === 'lender-pack' && id === 'print') return <Suspense fallback={null}><LenderFigures /></Suspense>;
   if (section === 'sign-in-link') return <div className="min-h-screen bg-paper px-4 py-10"><SignInLink /></div>;
-  if (section === 'outreach-letters') return <Suspense fallback={null}><OutreachLetters id={id} /></Suspense>;
+  if (session.canOpen('deals') && section === 'outreach-letters') return <Suspense fallback={null}><OutreachLetters id={id} /></Suspense>;
 
   let page;
-  switch (section) {
+  if (!allowed) page = <NotForYou />;
+  else switch (section) {
     case 'deal': page = <DealPage key={id} id={id} tab={tab} />; break;
     case 'lender-pack': page = <LenderPackPage />; break;
-    case 'workshop': page=<AgentWorkshop/>; break;
-    case 'workflows': page = <WorkflowsPage />; break;
-    case 'recipes': page = id==='data' ? <DataAutomationPage key={window.location.hash} /> : <RecipesPage id={id} tab={id === 'runs' ? 'runs' : undefined} initialTab={id === 'runs' ? 'runs' : undefined} runId={id === 'runs' ? tab : undefined} />; break;
+    case 'workshop': page = <Redirect to="/settings/agents" />; break; // both are in Settings now
+    case 'workflows': page = <Redirect to="/settings/workflows" />; break;
+    case 'recipes': page = id==='marketplace' ? <RecipeMarketplace /> : id==='tables' ? <TablesPage id={tab} /> : id==='data' ? <DataAutomationPage key={window.location.hash} /> : <RecipesPage id={id} tab={id === 'runs' ? 'runs' : undefined} initialTab={id === 'runs' ? 'runs' : undefined} runId={id === 'runs' ? tab : undefined} />; break;
     case 'call': page = <RecipesPage id="one-shots" />; break;
     case 'buy-box': page = <AssumptionsPage />; break;
     case 'deals': page = <InboxPage />; break;
@@ -2082,39 +2005,48 @@ function Shell() {
     case 'assumptions': page = <AssumptionsPage />; break;
     case 'tasks': page = <TasksPage projectId={id} taskId={tab} />; break;
     case 'maintenance': page = <TasksPage only="maintenance" />; break;
+    case 'tenant-projects': page = <TasksPage only="tenant" />; break;
     case 'projects': page = <Redirect to="/tasks" />; break; // the old projects list (F-366)
     case 'project': page = <ProjectPage key={id} id={id} />; break;
     case 'portfolio': page = <PortfolioPage tab={id} />; break;
     case 'owners': page = <OwnersPage section={id} />; break;
     case 'property': page = <PropertyPage key={id} id={id} tab={tab} />; break;
     case 'entity': page = <EntityPage id={id} />; break;
+    case 'lists': page = <ListsPage id={id} />; break;
     case 'contacts': page = <ContactsPage initialTab="contacts" />; break;
     case 'companies': page = <ContactsPage initialTab="companies" />; break;
     case 'contact': page = <ContactPage id={id} />; break;
     case 'company': page = <CompanyPage id={id} />; break;
     case 'growth': page=<Investor/>; break;
     case 'finance': page = <FinancePage tab={id} />; break;
-    case 'dashboards': page = <DashboardsPage id={id} />; break;
+    case 'dashboards': page = id === 'finance' ? <Redirect to="/finance" /> : <DashboardsPage id={id} />; break; // Finance › Overview took that one in
     case 'reports': page = <ReportBuilderPage id={id} />; break;
     case 'calls': page = <CallsInboxPage id={id} />; break;
     case 'history': page = id === 'logs' ? <LogsPage /> : <HistoryPage />; break;
     case 'statement': page = <StatementPage id={id} />; break;
     case 'settings': page = <SettingsPage section={id} />; break;
-    default: page = <TodayPage />;
+    case '': case 'today': case undefined: page = <TodayPage />; break;
+    default: page = <PageNotFound />;
   }
-  const active = activePage(section, id);
-  const bar = sectionBarFor(section, id, { canNavigate: (navId) => canNavigate(navId, session.isOwner), isOwner: session.status !== 'ready' || session.isOwner });
+  const here = pageKey(route);
+  for (const k of pages.current.keys()) if (!withDocked.includes(k)) pages.current.delete(k);
+  pages.current.set(here, page);
+  const decisions = allowed && session.isOwner && id && (['property','deal','contact','company','project','entity','statement','viewings','calls','tasks'].includes(section) || (section==='recipes' && id==='runs' && tab));
+  const bar = sectionBarFor(section, id, { canNavigate: session.canOpen, isOwner: session.status !== 'ready' || session.isAdmin });
 
   const barContext = bar ? { title: bar.title, tab: bar.page, group: bar.tabs.find((t) => t.active)?.label, infoSlot, actionsSlot } : null;
 
   return (
     <div className="relative isolate min-h-screen min-h-[100dvh] bg-paper">
+      {/* First Tab stop, out of sight until it has the keyboard. The address is a page name here, so it can't be a # link. */}
+      <Button variant="primary" className="skip-link no-print" onClick={() => content.current?.focus()}>Skip to content</Button>
       <div aria-hidden="true" className="page-background no-print pointer-events-none fixed inset-x-0 bottom-0 top-[calc(52px+env(safe-area-inset-top))] -z-20 lg:top-0" />
       <DataBackground />
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-[216px] lg:block no-print">
+      <aside aria-label="Side menu" className="fixed inset-y-0 left-0 z-30 hidden w-[216px] lg:block no-print">
         <Sidebar active={active} settings={id} />
       </aside>
-      <header className="sticky top-0 z-30 bg-menu/95 pt-safe shadow-sm backdrop-blur-md lg:hidden no-print">
+      {/* Solid, and its colour carries on above it, so nothing shows through or over it when the page is pulled down. */}
+      <header className="sticky top-0 z-30 bg-menu pt-safe shadow-sm before:absolute before:inset-x-0 before:bottom-full before:h-screen before:bg-menu lg:hidden no-print">
         <div className="flex h-[52px] items-center gap-1 px-2.5">
           <button type="button" aria-label="Go back" title="Back to the page you were on before" onClick={goBack} className="-ml-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-white hover:bg-white/10"><Glyph name="left" className="!h-5 !w-5" /></button>
           <Logo small />
@@ -2146,21 +2078,26 @@ function Shell() {
           onOpenAdvancedSearch={() => window.dispatchEvent(new Event('nectar:advanced-search'))}
         />
       </div>
-      {session.isOwner && session.status==="ready" && <Countdowns key={session.me?.user?.id}/>}
-      <main className="main-mobile-pad px-3 py-3 sm:px-5 sm:py-3.5 lg:ml-[216px] lg:px-6 lg:py-4">
+      {session.isOwner && session.can('recipes') && session.status==="ready" && <Countdowns key={session.me?.user?.id}/>}
+      <main ref={content} tabIndex={-1} className="main-mobile-pad outline-none px-3 py-3 sm:px-5 sm:py-3.5 lg:ml-[216px] lg:px-6 lg:py-4">
         {/* Every page uses the full width (F-258). */}
         <div className="w-full">
           <AppStatusBar />
           {bar && <SectionBar bar={bar} setInfoSlot={setInfoSlot} setActionsSlot={setActionsSlot} />}
           {server.status === 'error' && <div role="alert" className="mb-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">Deals could not be saved. {server.error}</div>}
-          <PageErrorBoundary key={pageKey(route)} resetKey={route.join('/')}>
-            <SectionBarContext.Provider value={barContext}>
-              {session.isOwner && id && (['property','deal','contact','company','project','entity','statement','viewings','calls','tasks'].includes(section) ||
-                (section==='recipes' && id==='runs' && tab)) &&
-                <Suspense fallback={null}><RecordDecisions recordPath={section==='recipes' ? '/recipes/runs/'+tab : '/'+section+'/'+id}/></Suspense>}
-              <Suspense fallback={<PageLoading />}>{page}</Suspense>
-            </SectionBarContext.Provider>
-          </PageErrorBoundary>
+          {/* The page, and behind it any page with a window folded beside Ask (F-562). */}
+          {[...new Set([here, ...withDocked])].filter((k) => k === here || pages.current.has(k)).sort().map((k) => (
+            <div key={k} hidden={k !== here}>
+              <PageOwner.Provider value={k}>
+                <PageErrorBoundary resetKey={k === here ? route.join('/') : k}>
+                  <SectionBarContext.Provider value={k === here ? barContext : null}>
+                    {k === here && decisions && <Suspense fallback={null}><RecordDecisions recordPath={section==='recipes' ? '/recipes/runs/'+tab : '/'+section+'/'+id}/></Suspense>}
+                    <Suspense fallback={<PageLoading />}>{k === here ? page : pages.current.get(k)}</Suspense>
+                  </SectionBarContext.Provider>
+                </PageErrorBoundary>
+              </PageOwner.Provider>
+            </div>
+          ))}
           {['deal', 'areas'].includes(section) && (
             <footer className="mt-4 text-2xs leading-snug text-muted no-print">
               Sold prices: HM Land Registry, © Crown copyright, OGL v3.0. Postcodes: postcodes.io. Estimates for screening, not financial or tax advice.
@@ -2169,7 +2106,7 @@ function Shell() {
         </div>
       </main>
       <MobileBottomNav active={active} onOpenMore={() => setMenuOpen(true)} />
-      {section !== 'chat' && <Suspense fallback={null}><ChatLauncher hideOnPhone={section === 'email' && !!id} /></Suspense>}
+      {section !== 'chat' && session.canOpen('chat') && <Suspense fallback={null}><ChatLauncher hideOnPhone={section === 'email' && !!id} /></Suspense>}
       <Suspense fallback={null}><FeedbackTab route={route} /></Suspense>
       <NotificationCenterPanel />
       <CommandPalette open={searchOpen} onClose={() => setSearchOpen(false)} />
@@ -2186,6 +2123,8 @@ export default function App() {
           <ConfirmProvider>
             <WalkthroughProvider>
               <Shell />
+              <OneShotHost />
+              <DirectCallHost />
             </WalkthroughProvider>
           </ConfirmProvider>
         </NotificationCenterProvider>

@@ -102,6 +102,13 @@ describe('buttons and menus follow docs/ui/STYLE-GUIDE.md', () => {
   it('questions use confirmDialog, promptDialog or noticeDialog, never the browser pop-ups', () => {
     expect(files.filter(({ f, s }) => f !== 'os/ConfirmDialog.jsx' && /(window\.|[^\w.])(prompt|alert|confirm)\(/.test(s)).map(({ f }) => f)).toEqual([]);
   });
+  it('a question gives its consequence as message, or it never shows', () => {
+    const calls = files.flatMap(({ f, s }) => [...s.matchAll(/(confirmDialog|noticeDialog|promptDialog)\(\{[^]*?\}\)/g)].map((m) => [f, m[0]]));
+    expect(calls.filter(([, c]) => /[{,\s]body:/.test(c)).map(([f]) => f)).toEqual([]);
+  });
+  it('boxes in a popup have no asterisk or “(optional)”: it says what it still needs beside Save', () => {
+    expect(files.filter(({ f }) => f.startsWith('os/components')).flatMap(({ f, s }) => s.split('\n').flatMap((line, i) => (/\(optional\)|label="[^"]* \*"|\? ' \*' :/.test(line) ? [`${f}:${i + 1}`] : [])))).toEqual([]);
+  });
   it('there is one dropdown menu', () => {
     const allowed = ['os/components.jsx', 'os/components/ObjectActions.jsx', 'App.jsx', 'os/Account.jsx'];
     expect(files.filter(({ f, s }) => !allowed.includes(f) && /role="menu(item)?"/.test(s)).map(({ f }) => f)).toEqual([]);
@@ -123,6 +130,36 @@ describe('buttons and menus follow docs/ui/STYLE-GUIDE.md', () => {
     const wrong = files.flatMap(({ f, s }) => s.split('\n').flatMap((line, i) =>
       (/(?<![\w-])(bg|ring|border)-white(?![/\w-])|(?<![\w-])bg-ink(?![/\w-])|bg-brand text-white|(bg|text|border)-\[#|bg-brand-bright(?![/\w])[^'"`]*\btext-(ink|white)\b/.test(line) ? [`${f}:${i + 1}`] : [])));
     expect(wrong.filter((w) => !w.includes('PlanCanvas'))).toEqual([]);
+  });
+  it('white words are not put on green, blue or amber, where they are too faint', () => {
+    expect(files.filter(({ s }) => /bg-(emerald|sky|amber)-(400|500|600)(\/\d+)?(?= )[^'"`]*text-white|text-white[^'"`]*bg-(emerald|sky|amber)-(400|500|600)(?![\w-])/.test(s)).map(({ f }) => f)).toEqual([]);
+  });
+  it('a phone never pinch zooms, and panels in front use useDialogFocus', () => {
+    expect(readFileSync(path.join(root, '../index.html'), 'utf8')).toMatch(/maximum-scale=1\.0, user-scalable=no/);
+    expect(files.filter(({ s }) => /role=(\{folded[^}]*\}|"dialog") *\n? *aria-modal=/.test(s) && !/useDialogFocus\(/.test(s)).map(({ f }) => f)).toEqual([]);
+  });
+  it('page buttons go through refresh, menu and main, so they sit in one order everywhere', () => {
+    expect(each(['PageHeader'], (e) => /variant="primary"|RefreshButton|icon="refresh"/.test(e.tag) || (!/<RecordRecipe/.test(e.tag) && />New [a-z ]+<\/Button>/.test(e.tag)))).toEqual([]);
+    expect(each(['Button'], (e) => /variant="ghost"/.test(e.tag))).toEqual([]);
+  });
+  it('buttons in card corners and empty lists are white, except Save and the way off a dead end', () => {
+    const wrong = files.flatMap(({ f, s }) => [...s.matchAll(/\b(actions?|empty)=\{/g)].flatMap((m) => {
+      if (/<Answer\b[^<]*$/.test(s.slice(0, m.index).replace(/<(?!Answer\b)|=>/g, ''))) return []; // the page's one orange button may sit in its answer
+      let i = m.index + m[0].length;
+      for (let depth = 1; depth && i < s.length; i++) depth += s[i] === '{' ? 1 : s[i] === '}' ? -1 : 0;
+      return elements(s.slice(m.index, i), 'Button').filter((e) => /variant="primary"/.test(e.tag) && !/\bSav(e|ing)\b|^Back to/.test(e.body)).map((e) => `${f}: ${e.body.slice(0, 60)}`);
+    }));
+    expect([...new Set(wrong)]).toEqual([]);
+  });
+  it('headline figures share one box, in a FigureRow or an Answer', () => {
+    expect(files.flatMap(({ f, s }) => [...s.matchAll(/<div className="[^"]*\bgrid\b[^"]*">\s*(?:\{[^\n]*\n\s*)?<(Stat|KpiTile|BigStat)\b/g)].map((m) => `${f}:${s.slice(0, m.index).split('\n').length}`))).toEqual([]);
+  });
+  it('a page has one answer, and it says in words what its colour means', () => {
+    expect(each(['Answer'], (e) => !/\stitle=|\.\.\./.test(e.tag) || !/\slabel=/.test(e.tag))).toEqual([]);
+    expect(each(['LinePicture'], (e) => !/\ssays=/.test(e.tag))).toEqual([]);
+  });
+  it('reading again from another service is the Refresh icon', () => {
+    expect(each(['Button'], (e) => labels(e.body).some((t) => /^(Refresh|Refreshing…|Sync|Fetch now|Fetching…)$/.test(t)))).toEqual([]);
   });
   it('the style guide lists the colours the app uses', async () => {
     const guide = readFileSync(path.join(root, '../docs/ui/STYLE-GUIDE.md'), 'utf8');

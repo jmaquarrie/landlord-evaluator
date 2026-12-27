@@ -25,6 +25,9 @@ export function dayMonth(iso) {
   return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', ...(sameYear ? {} : { year: 'numeric' }), timeZone: 'UTC' });
 }
 
+/** "26 December 2026", for something kept or printed. */
+export const fullDate = (iso) => new Date(`${iso.slice(0, 10)}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+
 /** "in 26 days", "today", "3 days late". */
 export function dueLabel(iso) {
   const n = daysUntil(iso);

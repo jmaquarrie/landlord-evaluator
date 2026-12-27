@@ -1,20 +1,23 @@
 // Today's cards, two to a row, moved by dragging (F-397). While you drag, the card follows the
 // pointer, a dashed outline shows where it will land and the others move out of its way.
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { CardCorner, IconButton, cx } from '../../components/ui.jsx';
 import { moveCard } from '../../lib/todayCards.js';
+import { afterHold } from '../../lib/holdToDrag.js';
 import { EdgeControls } from './OnToday.jsx';
 import ReportEdit from './ReportEdit.jsx';
+import ResizeCorner from './ResizeCorner.jsx';
 
 const START = 4; // pixels before a press counts as a drag
 const EDGE = 70; // scroll when the pointer is this close to the top or bottom of the window
 const SLIDE = 180; // milliseconds a card takes to move aside
+const together = (a, b) => Boolean(b) && !a.wide && !b.wide && (a.after === b.id || b.after === a.id); // in either order, when both are half width
 
 /**
- * @param {{ cards: Array<{id: string, title: string, wide?: boolean, added?: boolean, closed?: boolean, fixed?: boolean}>, order: string[], onOrder: Function, onHide: Function, onRemove: Function, children: (card: object) => any }} props
- * `order` is every card's id, hidden ones too, so they keep their place.
+ * @param {{ cards: Array<{id: string, title: string, wide?: boolean, added?: boolean, closed?: boolean, fixed?: boolean}>, order: string[], onOrder: Function, onHide: Function, onRemove: Function, onWide: Function, tools?: object, children: (card: object) => any }} props
+ * `order` is every card's id, hidden ones too, so they keep their place. `tools` are a card's own controls, by its id.
  */
-export default function TodayGrid({ cards, order, onOrder, onHide, onRemove, children }) {
+export default function TodayGrid({ cards, order, onOrder, onHide, onRemove, onWide, tools = {}, children }) {
   const boxes = useRef(new Map());
   const places = useRef(new Map());
   const cleanup = useRef(null);
@@ -44,8 +47,13 @@ export default function TodayGrid({ cards, order, onOrder, onHide, onRemove, chi
     if (event.button) return;
     event.preventDefault();
     cleanup.current?.();
+    cleanup.current = null;
+    const giveUp = afterHold(event, (from) => carry(event, id, from));
+    cleanup.current ||= giveUp; // a mouse has already begun, and has its own
+  };
+
+  const carry = (event, id, from) => {
     const rect = boxes.current.get(id).getBoundingClientRect();
-    const from = { x: event.clientX, y: event.clientY };
     let at = from;
     let now = ids;
     let moved = false;
@@ -101,6 +109,7 @@ export default function TodayGrid({ cards, order, onOrder, onHide, onRemove, chi
       cancelAnimationFrame(frame);
       cleanup.current = null;
     };
+    if (event.pointerType === 'touch') { moved = true; update(); } // lift it, so you can see it has been picked up
   };
 
   const nudge = (event, card) => {
@@ -119,11 +128,14 @@ export default function TodayGrid({ cards, order, onOrder, onHide, onRemove, chi
 
   return (
     <div className="flex flex-wrap gap-3 sm:gap-4">
-      {shown.map((card) => {
+      {shown.map((card, i) => {
         const held = drag?.id === card.id;
+        const starts = together(card, shown[i + 1]);
+        const paired = starts || together(card, shown[i - 1]);
         // In the card's own top bar: the pencil on a report, the cross, then the handle to move it (F-413).
         const controls = (
           <>
+            {tools[card.id]}
             {card.added && <ReportEdit id={card.id} title={card.title} />}
             <IconButton icon="close" label={`${card.added ? 'Remove' : 'Hide'} ${card.title}`} onClick={() => (card.added ? onRemove(card.id) : onHide(card.id))} />
             <IconButton icon="grip" label={`Move ${card.title}. Drag it, or use the arrow keys`} className="cursor-grab touch-none"
@@ -131,16 +143,21 @@ export default function TodayGrid({ cards, order, onOrder, onHide, onRemove, chi
           </>
         );
         return (
-          <div key={card.id} data-card={card.id} ref={(el) => { if (el) boxes.current.set(card.id, el); else boxes.current.delete(card.id); }}
+          <Fragment key={card.id}>
+          {/* Two that belong together start a row, so they always sit side by side. */}
+          {starts && <div aria-hidden="true" className="hidden basis-full lg:block" />}
+          <div data-card={card.id} ref={(el) => { if (el) boxes.current.set(card.id, el); else boxes.current.delete(card.id); }}
             style={held ? { height: drag.height } : undefined}
-            className={cx('group/card relative min-w-0 grow basis-full has-[>[data-body]:empty]:hidden', !card.wide && 'lg:basis-[calc(50%-0.5rem)]', card.closed && 'self-start',
+            className={cx('group/card relative min-w-0 grow basis-full has-[>[data-body]:empty]:hidden', !card.wide && 'lg:basis-[calc(50%-0.5rem)]', card.closed && 'self-start', paired && 'lg:-mt-4', // the row break above has a gap of its own
               held && 'rounded-xl border-2 border-dashed border-brand bg-brand-soft/40')}>
             <div data-body style={held ? { position: 'fixed', left: drag.x, top: drag.y, width: drag.width, height: drag.height } : undefined}
               className={cx('h-full [&>*]:h-full', held && 'pointer-events-none z-50 overflow-hidden rounded-xl opacity-90 shadow-float')}>
               {card.id === 'figures' ? children(card) : <CardCorner.Provider value={controls}>{children(card)}</CardCorner.Provider>}
             </div>
+            {!held && !card.closed && card.id !== 'figures' && <ResizeCorner box={{ get current() { return boxes.current.get(card.id); } }} title={card.title} wide={Boolean(card.wide)} onWide={(wide) => onWide(card.id, wide)} />}
             {!held && card.id === 'figures' && <EdgeControls className={drag ? 'invisible' : undefined}>{controls}</EdgeControls>}
           </div>
+          </Fragment>
         );
       })}
       <p role="status" className="sr-only">{said}</p>

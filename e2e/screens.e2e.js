@@ -1,0 +1,29 @@
+// Every screen, on a computer and a phone, light and dark: it opens, has a title, fits, and can be read and used.
+import { barriers, expect, test } from './app.mjs';
+
+const SETTINGS = ['account', 'appearance', 'notifications', 'domain', 'email', 'ai', 'freeagent', 'drive', 'calendar', 'research', 'fields', 'lists', 'templates', 'rules', 'autopilot', 'agents', 'workflows', 'recipes', 'server', 'users', 'mcp', 'enhancements'];
+const SCREENS = [
+  '/', '/email', '/email/:email', '/calls', '/viewings', '/scan', '/portfolio', '/owners', '/entity/:entity', '/rental-rules',
+  '/property/:property', '/property/:property/tenancy', '/property/:property/maintenance', '/property/:property/finances', '/property/:property/documents', '/property/:property/timeline',
+  '/deals', '/deal/:deal', '/deal/:deal/options', '/deal/:deal/viewing', '/deal/:deal/paperwork', '/buy-box', '/deal-inbox', '/outreach', '/areas', '/rents',
+  '/tasks', '/project/:project', '/tenant-projects', '/maintenance', '/dashboards', '/dashboards/sales', '/dashboards/:dashboard', '/reports', '/reports/new', '/reports/:report', '/reports/:pivot',
+  '/finance', '/finance/transactions', '/finance/reports', '/finance/borrowing', '/finance/insurance', '/finance/suppliers', '/statement/:statement', '/lender-pack?entity=:entity', '/growth',
+  '/contacts', '/contact/:contact', '/companies', '/company/:company', '/lists', '/recipes', '/recipes/:recipe', '/recipes/runs', '/recipes/runs/:run', '/recipes/:recipe?tab=history', '/recipes/:recipe?tab=errors', '/recipes/one-shots', '/recipes/marketplace', '/recipes/tables', '/recipes/data',
+  '/chat', '/ask', '/history', '/history/logs', ...SETTINGS.map((s) => `/settings/${s}`),
+];
+
+// Pages about one thing say the answer first. No page has two.
+const ANSWERS = ['/property/:property', '/deal/:deal', '/project/:project', '/finance', '/finance/reports', '/statement/:statement', '/lender-pack?entity=:entity'];
+
+for (const screen of SCREENS) {
+  test(screen, async ({ page, open, ids }) => {
+    const errors = await open(screen.replace(/:(\w+)/, (_, key) => ids[key]));
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), 'the page is wider than the screen').toBeLessThanOrEqual(0);
+    expect(await page.locator('main .bg-brand-bright:is(button, a):not(:disabled):visible').allInnerTexts().then((all) => (all.length > 1 ? all : [])), 'more than one orange button').toEqual([]);
+    const answers = await page.locator('main [data-answer]:visible').count();
+    if (ANSWERS.includes(screen)) expect(answers, 'the answer comes first').toBe(1);
+    else expect(answers, 'one answer to a page').toBeLessThanOrEqual(1);
+    expect(await barriers(page)).toEqual([]);
+    expect(errors).toEqual([]);
+  });
+}

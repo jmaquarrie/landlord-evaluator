@@ -1,14 +1,14 @@
 // Letting agent statements: upload the monthly PDF, review what was read, post it to the ledger.
 // Server side: server/src/routes/statements.js. The n8n recipe in docs/AUTOMATIONS.md sends them in by email.
 import { useEffect, useRef, useState } from 'react';
-import { Button, Card, Info, Notice, Tag, cx, TextButton, Heading, DataTable, Input, Picker } from '../../components/ui.jsx';
+import { Button, Card, Notice, Tag, cx, Heading, DataTable, IconButton, Input, Picker, Answer, Stat } from '../../components/ui.jsx';
 import { navigate } from '../../router.js';
 import { api, openFile, useLoad } from '../api.js';
+import { useAgencyChoices } from '../agencyChoices.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 import { useSession } from '../session.jsx';
-import { EntityDot, ErrorNotice, Loading, PageHeader, RequireServer, Table, TableHeader } from '../components.jsx';
+import { EntityDot, ErrorNotice, Loading, PageHeader, RequireServer, Table, TableHeader, ActionsMenu } from '../components.jsx';
 import { dayMonth } from '../format.js';
-import { Stat } from './PropertyPage.jsx';
 
 const STATUS_TONE = { draft: 'warning', posted: 'success', rejected: 'neutral' };
 const LEVEL_TONE = { error: 'danger', warning: 'warning', info: 'neutral' };
@@ -21,7 +21,7 @@ export function StatementsList() {
   const session = useSession();
   const list = useLoad(() => api.get('/api/statements'), 'statements');
   const cfg = useLoad(() => api.get('/api/statements/config'), 'statements-config');
-  const agents = useLoad(() => api.get('/api/contacts', { kind: 'Letting agent', sort: 'name' }), 'agents');
+  const agents = useAgencyChoices();
   const input = useRef(null);
   const [agent, setAgent] = useState('');
   const [parser, setParser] = useState('rules');
@@ -74,7 +74,7 @@ export function StatementsList() {
             </Picker>
           </label>
           <input ref={input} type="file" accept=".pdf,.docx,.xlsx,.csv" multiple className="hidden" onChange={(e) => upload(e.target.files)} />
-          <Button variant="primary" disabled={busy} onClick={() => input.current?.click()}>{busy ? 'Reading…' : 'Upload doc'}</Button>
+          <Button variant="primary" disabled={busy} onClick={() => input.current?.click()}>{busy ? 'Reading…' : 'Upload document'}</Button>
         </div>
         {error && <div className="mt-3"><ErrorNotice error={error} /></div>}
       </Card>
@@ -83,7 +83,7 @@ export function StatementsList() {
         <Card padded={false}>
           <TableHeader title="Statements" subtitle={drafts.length ? `${drafts.length} waiting for review` : 'All reviewed'} />
           <Table rows={rows} onRowClick={(s) => navigate(`/statement/${s.id}`)}
-            empty={<p className="px-3 sm:px-4 pb-5 text-sm text-muted">No statements yet. Upload one above, or forward agent emails with the n8n recipe in docs/AUTOMATIONS.md.</p>}
+            empty={<p className="px-3 sm:px-4 pb-5 text-sm text-muted">No statements yet. Upload one above, or let them arrive from your letting agent’s emails: add the mailbox in Settings › Email.</p>}
             columns={[
               { key: 'period', label: 'Period', render: (s) => <div><div className="font-medium">{period(s)}</div><div className="text-xs text-muted">{s.filename || 'Pasted text'}</div></div> },
               { key: 'agent_name', label: 'Agent', render: (s) => s.agent_name || '—' },
@@ -162,6 +162,15 @@ function Statement({ id }) {
 
   const propOptions = [{ value: '', label: 'Choose property…' }, ...(props.data || []).map((p) => ({ value: p.id, label: p.name }))];
   const categories = lists.data?.cost_categories || [];
+  const owners = split.filter((x) => x.entity_id);
+  const counted = lines.filter((l) => !l.skip).length;
+  const apart = s.stated_payout == null ? null : Math.round((total - s.stated_payout) * 100) / 100;
+  const agrees = apart === null ? 'Enter what the statement says was paid, to check it.'
+    : apart === 0 ? 'This matches what the agent paid you.' : `That is ${money(Math.abs(apart))} ${apart > 0 ? 'more' : 'less'} than the agent says they paid you.`;
+  const state = s.status === 'posted' ? { tone: 'success', title: `Posted to the ledger${s.posted_at ? ` on ${dayMonth(s.posted_at.slice(0, 10))}` : ''}`, body: agrees }
+    : s.status === 'rejected' ? { title: 'Rejected, so not in the ledger', body: agrees }
+      : errors.length ? { tone: 'danger', title: `${errors.length} thing${errors.length === 1 ? '' : 's'} to fix before posting`, body: agrees }
+        : { tone: apart === null ? 'warning' : 'success', title: `Ready to post ${counted} line${counted === 1 ? '' : 's'} to the ledger`, body: agrees };
 
   return (
     <>
@@ -176,30 +185,52 @@ function Statement({ id }) {
 
       <div className="space-y-3 sm:space-y-4">
         {error && <ErrorNotice error={{ message: error.message, details: Array.isArray(error.details) ? null : error.details }} />}
-        {s.status === 'posted' && <Notice tone="success">Posted to the ledger {s.posted_at ? `on ${dayMonth(s.posted_at.slice(0, 10))}` : ''}.</Notice>}
 
-        <div className="grid gap-4 sm:grid-cols-3">
-          <Stat dark label="Lines add up to" value={money(total)} hint={`${lines.filter((l) => !l.skip).length} lines`} />
-          <Card>
-            <div className="text-xs font-medium text-muted">Statement says paid to you</div>
-            <Input size="title" className="w-full mt-1 tabular-nums" type="number" step="0.01" disabled={!editable}
-              defaultValue={s.stated_payout ?? ''} key={`payout-${s.stated_payout}`}
-              onBlur={(e) => { const v = e.target.value === '' ? null : Number(e.target.value); if (v !== s.stated_payout) saveStatement({ stated_payout: v }); }} />
-            <div className="mt-1 text-xs text-muted">Fix this if the reader got it wrong.</div>
-          </Card>
-          <Card>
-            <div className="text-xs font-medium text-muted">Split by owner</div>
-            <ul className="mt-2 space-y-1 text-sm">
-              {split.map((x) => (
-                <li key={x.entity_id || 'none'} className="flex items-center justify-between gap-2">
-                  <span className="flex items-center gap-2">{x.entity_id ? <EntityDot entity={{ color: x.color }} /> : null}{x.name}</span>
-                  <span className="tabular-nums font-medium">{money(x.amount)}</span>
-                </li>
-              ))}
-            </ul>
-            {split.filter((x) => x.entity_id).length > 1 && <div className="mt-2 text-xs text-muted">The agent paid one lump sum for several owners. Each owner's books get their share.</div>}
-          </Card>
-        </div>
+        <Answer label="Lines add up to" figure={money(total)} {...state}
+          info={owners.length > 1 ? "The agent paid one lump sum for several owners. Each owner's books get their share." : null}
+          picture={(
+            <label className="block">
+              <span className="text-xs font-medium text-ink/70">Statement says paid to you</span>
+              <Input size="title" className="w-full mt-1 tabular-nums" type="number" step="0.01" disabled={!editable}
+                defaultValue={s.stated_payout ?? ''} key={`payout-${s.stated_payout}`}
+                onBlur={(e) => { const v = e.target.value === '' ? null : Number(e.target.value); if (v !== s.stated_payout) saveStatement({ stated_payout: v }); }} />
+              {editable && <span className="mt-1 block text-xs text-ink/70">Change this if the reader got it wrong.</span>}
+            </label>
+          )}
+          actions={s.status === 'rejected' ? (
+            <>
+              <Button onClick={() => saveStatement({ status: 'draft' })}>Back to draft</Button>
+              <Button variant="danger" onClick={async () => {
+                if (!(await confirmDialog({
+                  title: 'Delete this statement?',
+                  message: 'Its PDF goes too.',
+                  confirmLabel: 'Delete',
+                  cancelLabel: 'Cancel',
+                  danger: true,
+                }))) return;
+                await act(() => api.del(`/api/statements/${id}`));
+                navigate('/finance/statements');
+              }}>Delete</Button>
+            </>
+          ) : editable && (
+            <>
+              <Button variant="danger" disabled={busy} onClick={() => saveStatement({ status: 'rejected' })}>Reject</Button>
+              {errors.length > 0 && errors.every((p) => p.code === 'total_mismatch') && (
+                <Button disabled={busy} onClick={async () => {
+                  if (!(await confirmDialog({
+                    title: 'Post it anyway?',
+                    message: 'The lines don’t add up to the amount paid.',
+                    confirmLabel: 'Post anyway',
+                    cancelLabel: 'Cancel',
+                    danger: true,
+                  }))) return;
+                  post(true);
+                }}>Post anyway</Button>
+              )}
+              <Button variant="primary" disabled={busy || errors.length > 0} onClick={() => post(false)}>Post to ledger</Button>
+            </>
+          )}
+          figures={split.length > 1 && split.map((x) => <Stat key={x.entity_id || 'none'} label={x.name} value={money(x.amount)} hint="Their share" />)} />
 
         {problems.length > 0 && (
           <Card title="Checks" subtitle={editable ? 'Red items stop posting. Amber items need a look.' : 'As they stood when posted.'}>
@@ -219,28 +250,28 @@ function Statement({ id }) {
             actions={editable && (
               <>
                 <Button size="sm" disabled={busy} onClick={() => act(() => api.post(`/api/statements/${id}/lines`, { amount: 0, description: 'New line' }))}>Add line</Button>
-                <Button size="sm" disabled={busy} onClick={async () => {
+                <ActionsMenu items={[
+                  { label: 'Read again', disabled: busy, onClick: async () => {
                   if (!(await confirmDialog({
-                    title: 'Read PDF again',
-                    message: 'Read the PDF again? Your edits to lines will be lost.',
+                    title: 'Read the PDF again?',
+                    message: 'Your changes to the lines will be lost.',
                     confirmLabel: 'Read again',
                     cancelLabel: 'Cancel',
                     danger: true,
                   }))) return;
                   act(() => api.post(`/api/statements/${id}/reparse`, { parser: 'rules' }));
-                }}>Read again</Button>
-                {cfg.data?.aiAvailable && (
-                  <Button size="sm" disabled={busy} onClick={async () => {
+                  } },
+                  cfg.data?.aiAvailable && { label: 'Read with AI', icon: 'ai', disabled: busy, onClick: async () => {
                     if (!(await confirmDialog({
-                      title: 'Read again with AI',
-                      message: 'Read again with the AI reader? The statement text is sent to the AI service set on the server.',
+                      title: 'Read it again with AI?',
+                      message: 'The statement’s text is sent to the AI service you chose.',
                       confirmLabel: 'Read with AI',
                       cancelLabel: 'Cancel',
                       danger: false,
                     }))) return;
                     act(() => api.post(`/api/statements/${id}/reparse`, { parser: 'ai' }));
-                  }}>Read with AI</Button>
-                )}
+                  } },
+                ].filter(Boolean)} />
               </>
             )} />
           <div className="overflow-x-auto">
@@ -253,12 +284,12 @@ function Statement({ id }) {
                   <th>Category</th>
                   <th className="text-right">Amount</th>
                   <th>Include</th>
-                  <th />
+                  <th><span className="sr-only">Actions</span></th>
                 </tr>
               </thead>
               <tbody>
-                {lines.map((l) => (
-                  <LineRow key={`${l.id}-${l.property_id}-${l.category}-${l.amount}-${l.skip}-${l.project_id}`} line={l} editable={editable && !busy} problems={lineProblems(l.id)}
+                {lines.map((l, i) => (
+                  <LineRow number={i + 1} key={`${l.id}-${l.property_id}-${l.category}-${l.amount}-${l.skip}-${l.project_id}`} line={l} editable={editable && !busy} problems={lineProblems(l.id)}
                     propOptions={propOptions} categories={categories} projects={projects.data || []} onSave={(patch) => saveLine(l.id, patch)}
                     onDelete={() => act(() => api.del(`/api/statements/${id}/lines/${l.id}`))} />
                 ))}
@@ -267,53 +298,14 @@ function Statement({ id }) {
             {!lines.length && <p className="px-3 sm:px-4 py-5 text-sm text-muted">No lines were read. Add them by hand, or try the AI reader.</p>}
           </div>
         </Card>
-
-        {editable && (
-          <div className="panel flex flex-wrap items-center justify-between gap-3 px-3 sm:px-4 py-3 text-ink">
-            <span className="text-sm font-medium text-ink">
-              {errors.length ? `${errors.length} thing${errors.length === 1 ? '' : 's'} to fix before posting.` : `Ready to post ${lines.filter((l) => !l.skip).length} lines to the ledger.`}
-            </span>
-            <span className="flex flex-wrap gap-2">
-              <Button size="sm" variant="danger" disabled={busy} onClick={() => saveStatement({ status: 'rejected' })}>Reject</Button>
-              {errors.length > 0 && errors.every((p) => p.code === 'total_mismatch') && (
-                <Button size="sm" variant="secondary" disabled={busy} onClick={async () => {
-                  if (!(await confirmDialog({
-                    title: 'Post statement anyway',
-                    message: 'Post even though the lines do not add up to the amount paid?',
-                    confirmLabel: 'Post anyway',
-                    cancelLabel: 'Cancel',
-                    danger: true,
-                  }))) return;
-                  post(true);
-                }}>Post anyway</Button>
-              )}
-              <Button size="sm" variant="primary" disabled={busy || errors.length > 0} onClick={() => post(false)}>Post to ledger</Button>
-            </span>
-          </div>
-        )}
-        {s.status === 'rejected' && (
-          <div className="flex gap-2">
-            <Button size="sm" onClick={() => saveStatement({ status: 'draft' })}>Back to draft</Button>
-            <Button size="sm" variant="danger" onClick={async () => {
-              if (!(await confirmDialog({
-                title: 'Delete statement',
-                message: 'Delete this statement and its PDF?',
-                confirmLabel: 'Delete',
-                cancelLabel: 'Cancel',
-                danger: true,
-              }))) return;
-              await act(() => api.del(`/api/statements/${id}`));
-              navigate('/finance/statements');
-            }}>Delete</Button>
-          </div>
-        )}
       </div>
     </>
   );
 }
 
-function LineRow({ line, editable, problems, propOptions, categories, projects, onSave, onDelete }) {
+function LineRow({ line, number, editable, problems, propOptions, categories, projects, onSave, onDelete }) {
   const [draft, setDraft] = useState(line);
+  const of = `, line ${number}`;
   useEffect(() => setDraft(line), [line]);
   const commit = (key, value) => {
     if (value === line[key] || (value === '' && line[key] === null)) return;
@@ -325,40 +317,40 @@ function LineRow({ line, editable, problems, propOptions, categories, projects, 
   return (
     <tr className={cx(line.skip && 'opacity-50', bad && 'bg-rose-50/60', warn && !bad && 'bg-amber-50/60')}>
       <td className="align-top">
-        <Picker className="w-full" disabled={!editable} value={draft.property_id || ''} onChange={(e) => commit('property_id', e.target.value)}>
+        <Picker aria-label={`Property${of}`} className="w-full" disabled={!editable} value={draft.property_id || ''} onChange={(e) => commit('property_id', e.target.value)}>
           {propOptions.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
         </Picker>
         {!line.property_id && line.property_hint && <div className="mt-1 text-xs text-muted">Statement: {line.property_hint}</div>}
       </td>
       <td className="align-top">
-        <Input type="date" className="w-full" disabled={!editable} value={draft.date || ''}
+        <Input aria-label={`Date${of}`} type="date" className="w-full" disabled={!editable} value={draft.date || ''}
           onChange={(e) => setDraft({ ...draft, date: e.target.value })} onBlur={(e) => commit('date', e.target.value)} />
       </td>
       <td className="min-w-[220px] align-top">
-        <Input className="w-full" disabled={!editable} value={draft.description}
+        <Input aria-label={`Description${of}`} className="w-full" disabled={!editable} value={draft.description}
           onChange={(e) => setDraft({ ...draft, description: e.target.value })} onBlur={(e) => commit('description', e.target.value)} />
         {projects.length > 0 && (line.project_id || ['Repairs', 'Refurbishment'].includes(line.category)) && (
-          <Picker size="sm" aria-label="Project" className="w-full mt-1" disabled={!editable} value={line.project_id || ''} onChange={(e) => commit('project_id', e.target.value)}>
+          <Picker size="sm" aria-label={`Project${of}`} className="w-full mt-1" disabled={!editable} value={line.project_id || ''} onChange={(e) => commit('project_id', e.target.value)}>
             <option value="">No project</option>
             {projects.filter((pr) => !pr.property_id || pr.property_id === line.property_id).map((pr) => <option key={pr.id} value={pr.id}>Project: {pr.name}</option>)}
           </Picker>
         )}
       </td>
       <td className="align-top">
-        <Picker className="w-full" disabled={!editable} value={draft.category} onChange={(e) => commit('category', e.target.value)}>
+        <Picker aria-label={`Category${of}`} className="w-full" disabled={!editable} value={draft.category} onChange={(e) => commit('category', e.target.value)}>
           {cats.map((c) => <option key={c} value={c}>{c}</option>)}
         </Picker>
       </td>
       <td className="w-32 align-top">
-        <Input type="number" step="0.01" className={cx('w-full', 'text-right tabular-nums', Number(draft.amount) < 0 ? 'text-rose-700' : 'text-emerald-700')} disabled={!editable}
+        <Input aria-label={`Amount${of}`} type="number" step="0.01" className={cx('w-full', 'text-right tabular-nums', Number(draft.amount) < 0 ? 'text-rose-700' : 'text-emerald-700')} disabled={!editable}
           value={draft.amount} onChange={(e) => setDraft({ ...draft, amount: e.target.value })}
           onBlur={(e) => { const v = Number(e.target.value); if (Number.isFinite(v) && v !== line.amount) onSave({ amount: v }); }} />
       </td>
       <td className="text-center align-top">
-        <input type="checkbox" aria-label="Include this line" className="mt-2 h-4 w-4 accent-brand" disabled={!editable} checked={!line.skip} onChange={(e) => onSave({ skip: !e.target.checked })} />
+        <input type="checkbox" aria-label={`Include line ${number}`} className="mt-2 h-4 w-4 accent-brand" disabled={!editable} checked={!line.skip} onChange={(e) => onSave({ skip: !e.target.checked })} />
       </td>
       <td className="align-top">
-        {editable && <TextButton tone="danger" className="mt-1" onClick={onDelete} aria-label="Delete line">Delete</TextButton>}
+        {editable && <IconButton icon="bin" className="mt-1" onClick={onDelete} label={`Delete line ${number}`} />}
       </td>
     </tr>
   );

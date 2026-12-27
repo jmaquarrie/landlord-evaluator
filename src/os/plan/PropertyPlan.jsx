@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Button, Card, Modal, TextArea, TextInput, cx, Heading, Picker, Glyph } from '../../components/ui.jsx';
+import { Button, Card, TextArea, TextInput, cx, Heading, Picker, Glyph } from '../../components/ui.jsx';
 import {
   findOpening,
   locationName,
@@ -20,6 +20,7 @@ import { ErrorNotice, Loading } from '../components.jsx';
 import { useSession } from '../session.jsx';
 import { endpoint, Maintenance, TaskDialog } from './Maintenance.jsx';
 import PlanCanvas from './PlanCanvas.jsx';
+import FormModal from '../components/FormModal.jsx';
 
 const tools = {
   select: ['Select', 'M5 3l15 10-7 1-4 7Z', 'Choose a wall, door, window or square for finishes and maintenance. Drag to pan, scroll to zoom, right-click a door to open it the other way.'],
@@ -160,8 +161,8 @@ function Editor({ property, canWrite: mayWrite, data, refresh, updated }) {
   }
   async function done() {
     if (dirty && !(await confirmDialog({
-      title: 'Discard changes',
-      message: 'Go back to the saved plan? Everything you changed since then is lost.',
+      title: 'Discard your changes?',
+      message: 'The plan goes back to how it was last saved.',
       confirmLabel: 'Discard changes',
       danger: true,
     }))) return;
@@ -322,7 +323,7 @@ function Editor({ property, canWrite: mayWrite, data, refresh, updated }) {
             </Picker>
             {canWrite && (
               <>
-                <Button size="sm" variant="ghost" onClick={() => show({ title: 'Rename floor', name: floor.name })}>
+                <Button size="sm" onClick={() => show({ title: 'Rename floor', name: floor.name })}>
                   Rename
                 </Button>
                 <Button size="sm" onClick={() => show({ title: 'Add floor', add: true, name: '' })}>
@@ -500,31 +501,10 @@ function Editor({ property, canWrite: mayWrite, data, refresh, updated }) {
         />
       )}
       {dialog && (
-        <Modal
-          open
-          title={dialog.title}
-          onClose={() => show(null)}
-          footer={
-            <>
-              {dialog.room >= 0 && (
-                <Button variant="danger" onClick={() => nameItem(true)}>
-                  Remove label
-                </Button>
-              )}
-              <Button variant="primary" disabled={!dialog.name.trim()} onClick={() => nameItem()}>
-                Apply
-              </Button>
-            </>
-          }
-        >
-          <TextInput
-            autoFocus
-            label="Name"
-            maxLength={100}
-            value={dialog.name}
-            onChange={(name) => show({ ...dialog, name })}
-          />
-        </Modal>
+        <FormModal title={dialog.title} onClose={() => show(null)} save={() => nameItem()} needs={!dialog.name.trim() && 'a name'}
+          left={dialog.room >= 0 && <Button variant="danger" onClick={() => nameItem(true)}>Remove label</Button>}>
+          <TextInput autoFocus label="Name" maxLength={100} value={dialog.name} onChange={(name) => show({ ...dialog, name })} />
+        </FormModal>
       )}
     </div>
   );
@@ -556,7 +536,7 @@ function Inspector({ label, note, wall, opening, linked, canWrite, finish, openi
             {note?.colour || 'None'}
           </label>
           {note?.colour && (
-            <Button size="sm" variant="ghost" onClick={() => finish({ colour: null })}>
+            <Button size="sm" onClick={() => finish({ colour: null })}>
               Clear
             </Button>
           )}
@@ -589,7 +569,7 @@ function Inspector({ label, note, wall, opening, linked, canWrite, finish, openi
                 {canWrite && (
                   <Button
                     size="sm"
-                    variant="ghost"
+                   
                     onClick={() => remove(openingKey(o.id))}
                   >
                     Remove

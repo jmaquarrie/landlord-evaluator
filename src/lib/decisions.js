@@ -40,6 +40,7 @@ const reasons = {
   file_document: 'Confirm where this attachment should be filed.',
   project_follow_up: 'Confirm whether to add the suggested follow-up to the project.',
   publish_agent: 'Check the agent instructions and settings before sharing them with another service.',
+  approve_emails: 'Check who this email goes to and what it says before the recipe sends it.',
   page_change: 'Check the current and proposed values before applying this change.',
   send_email: 'Review the recipient and draft before this email is sent.',
   email: 'Check the draft and recipient before allowing this email to be sent.',
@@ -67,6 +68,7 @@ export function decisionReason(item) {
       return 'Check the draft before it goes to ' + recipient + more + '.';
     }
   }
+  if (p.mustChoose) return p.options?.length ? 'The recipe is waiting for you to choose.' : 'The recipe is waiting for your answer.';
   if (p.action === 'place_call') return `NectarOS rings ${p.name} as soon as you press Call now.`;
   if (p.action === 'record_change')
     return p.operation === 'create'
@@ -80,6 +82,19 @@ export function decisionReason(item) {
   if (item.record_type === 'recipe_run' && p.callOutput) return 'Review the call outcome before the recipe continues.';
   if (Object.hasOwn(reasons, item.kind)) return reasons[item.kind];
   return item.summary || (typeof p.question === 'string' && p.question) || 'The requester needs your permission to proceed and supplied no further reason.';
+}
+
+const verbs = {
+  file_document: 'File it', add_lines: 'Check lines', start_maintenance: 'Start repair', post_statement: 'Post statement', explain: 'Explain payment',
+  project_follow_up: 'Add task', publish_agent: 'Publish agent', approve_emails: 'Check emails', send_email: 'Check email', place_call: 'Check call', page_change: 'Check change',
+};
+/** What the button on a waiting decision says. It opens the decision's own window; nothing happens until the button there. */
+export function decisionVerb(item) {
+  const p = item.payload || {};
+  if (p.mustChoose || p.options?.length) return 'Answer';
+  if (p.action === 'record_change') return p.operation === 'create' ? 'Check record' : 'Check change';
+  if (Object.hasOwn(verbs, p.action)) return verbs[p.action];
+  return item.kind === 'email' ? 'Check email' : 'Review';
 }
 
 const recordPages = {
@@ -112,7 +127,7 @@ export function decisionHref(item) {
   ];
   for (const [type, id] of candidates)
     if (id && Object.hasOwn(recordPages, type)) return '#' + recordPages[type] + encodeURIComponent(id);
-  if (item.record_type === 'workshop_agent') return '#/workshop';
+  if (item.record_type === 'workshop_agent') return '#/settings/agents';
   if (item.record_type === 'recipe_preview') return '#/settings/recipes';
   return item.entity_id ? '#/entity/' + encodeURIComponent(item.entity_id) : null;
 }

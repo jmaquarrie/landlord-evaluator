@@ -5,6 +5,7 @@ import { connect, migrate } from './db.js';
 import { buildApp } from './app.js';
 import { retagAll } from './domain/freeagentMirror.js';
 import { sealStored } from './domain/protection.js';
+import { keepMonth } from './domain/performance.js';
 import { purgeArchived } from './domain/records.js';
 import { buildMcpGateway } from './mcp/gateway.js';
 
@@ -46,6 +47,10 @@ purge();
 sealStored(db).then((n) => n && app.log.info(`Encrypted ${n} saved keys`)).catch((e) => app.log.error(e));
 retagAll(db).catch((e) => app.log.error(e));
 setInterval(purge, 12 * 3600 * 1000).unref();
+// Month-end figures for the trend in Finance > Reports. Each run replaces this month's, so the last one stays.
+const keepFigures = () => keepMonth(db).catch((e) => app.log.error(e));
+keepFigures();
+setInterval(keepFigures, 12 * 3600 * 1000).unref();
 
 await app.listen({ host: env.HOST || '0.0.0.0', port: Number(env.PORT) || 8787 });
 

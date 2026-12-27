@@ -1,7 +1,8 @@
 // Contact page: every contact field in one place, HubSpot-style. Starring a custom field shows it on
 // every contact's left panel, for every user (the star lives on the field definition).
 import { useState } from 'react';
-import { Button, Modal, cx, TextButton, Input, Glyph, StarButton } from '../../components/ui.jsx';
+import { Button, Modal, TextButton, Input, Glyph, StarButton } from '../../components/ui.jsx';
+import { toastSaved } from '../toast.js';
 import { api } from '../api.js';
 import { useSession } from '../session.jsx';
 import { CustomFieldInputs, ErrorNotice, Loading, useFieldDefs } from '../components.jsx';
@@ -43,6 +44,7 @@ export function AllFieldsModal({ contact, canWrite, onClose, onSaved, onEdit }) 
     try {
       await api.patch(`/api/contacts/${contact.id}`, { custom });
       setDirty(false);
+      toastSaved();
       onSaved();
       onClose();
     } catch (e) {

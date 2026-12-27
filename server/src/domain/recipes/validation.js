@@ -8,7 +8,11 @@ import { contactsWithoutAsking } from './askFirst.js';
 export { RECIPE_EVENT_TYPES };
 export const RECIPE_EVENT_SET = new Set(RECIPE_EVENT_TYPES.map((e) => e.key));
 
+import { tableProblem } from '../../../../src/lib/dataTables.js';
+import { getStepTransitions, listProblems } from '../../../../src/lib/recipeLists.js';
+import { DATA_STEPS, dataProblem } from '../../../../src/lib/workflowSteps.js';
 export const STEP_TYPES = {
+  ...Object.fromEntries(DATA_STEPS.map(d=>[d.type,{...d,category:'records',canCommit:false}])),
   'email.send': {
     type: 'email.send',
     label: 'Send email',
@@ -93,10 +97,16 @@ export const STEP_TYPES = {
     category: 'comms',
     canCommit: false,
   },
+  'table.add': { type: 'table.add', label: 'Add to a table', description: 'Add a row to one of the owner’s data tables. AI fills in the columns from the text.', category: 'records', canCommit: false },
   'task.add': { type: 'task.add', label: 'Add a task', description: 'Add a task to the attached project or property.', category: 'records', canCommit: false },
   'record.update': { type: 'record.update', label: 'Update the record', description: 'Change one detail on the attached record.', category: 'records', canCommit: false },
   'file.save': { type: 'file.save', label: 'Save files to the property', description: 'File the attachments of a reply on the property.', category: 'records', canCommit: false },
   'recipe.start': { type: 'recipe.start', label: 'Add to recipe', description: 'Add this record to another recipe.', category: 'records', canCommit: false },
+  for_each: { type: 'for_each', label: 'For each one in a list', description: 'Do the same steps for every person or thing in a list, each at their own pace.', category: 'flow', canCommit: false },
+  'wait.all': { type: 'wait.all', label: 'Wait for everyone', description: 'Wait until everyone in a list has replied or finished, or until time runs out.', category: 'flow', canCommit: false },
+  'ask.choice': { type: 'ask.choice', label: 'Ask me to choose', description: 'Ask the owner to pick one from a list, or to type an answer.', category: 'flow', canCommit: false },
+  'table.write': { type: 'table.write', label: 'Write to a table', description: 'Add or update a row in a data table, making the table if there isn’t one.', category: 'records', canCommit: false },
+  'research.web': { type: 'research.web', label: 'Find people online', description: 'Look on the web for businesses near a place, by rating and distance.', category: 'data', canCommit: false },
   log: {
     type: 'log',
     label: 'Log to record',
@@ -526,53 +536,11 @@ function isCommitCapableStep(step, recipeLimits = {}) {
   return false;
 }
 
-export function getStepTransitions(step, idx, steps) {
-  const targets = [];
-  const nextStep = idx + 1 < steps.length ? steps[idx + 1].id : null;
-  const cfg = step?.config || {};
-  const type = canonicalStepType(step?.type);
-
-  if (type === 'branch' || type === 'if') {
-    for (const rule of cfg.rules || []) {
-      const target = rule?.goto ?? rule?.next ?? rule?.target;
-      if (typeof target === 'string' && target) targets.push({ via: `${type}.rule`, target });
-    }
-    const elseTarget = cfg.else !== undefined ? cfg.else : (cfg.defaultNext !== undefined ? cfg.defaultNext : step.next);
-    if (typeof elseTarget === 'string' && elseTarget) {
-      targets.push({ via: `${type}.else`, target: elseTarget });
-    } else if ((elseTarget === undefined || elseTarget === '') && cfg.end !== true && nextStep) {
-      targets.push({ via: 'sequential', target: nextStep });
-    }
-    return targets;
-  }
-
-  if (typeof step.next === 'string' && step.next) {
-    targets.push({ via: 'next', target: step.next });
-    return targets;
-  }
-
-  if (step.next && typeof step.next === 'object') {
-    let hasSuccess = false;
-    for (const key of ['onSuccess', 'onFailure', 'onTimeout', 'onExpired', 'else', 'default']) {
-      if (key === 'onSuccess' && step.next[key] !== undefined) hasSuccess = true;
-      if (typeof step.next[key] === 'string' && step.next[key]) {
-        targets.push({ via: `next.${key}`, target: step.next[key] });
-      }
-    }
-    if (!hasSuccess && step.next.onSuccess !== null && cfg.end !== true && nextStep) {
-      targets.push({ via: 'sequential', target: nextStep });
-    }
-    return targets;
-  }
-
-  if (step.next !== null && cfg.end !== true && nextStep) {
-    targets.push({ via: 'sequential', target: nextStep });
-  }
-  return targets;
-}
+export { getStepTransitions };
 
 export function validateRecipe(recipe) {
   const issues = [];
+  const named = (step) => `“${step?.name || step?.label || step?.id || 'A step'}”`;
   const addIssue = (severity, code, message, stepId = null) => {
     issues.push({ severity, code, message, ...(stepId ? { stepId } : {}) });
   };
@@ -590,13 +558,13 @@ export function validateRecipe(recipe) {
   }
 
   if (!recipe.name || !String(recipe.name).trim()) {
-    addIssue('error', 'missing_name', 'Recipe name is required.');
+    addIssue('error', 'missing_name', 'Give the recipe a name.');
   }
 
   if (recipe.trigger?.kind === 'event') {
     const evt = String(recipe.trigger.event || '').trim();
     if (!RECIPE_EVENT_SET.has(evt)) {
-      addIssue('error', 'invalid_event_trigger', `Unknown event trigger "${evt || '(empty)'}".`);
+      addIssue('error', 'invalid_event_trigger', `Choose what starts this recipe. “${evt || 'Nothing'}” isn’t something NectarOS can look for.`);
     }
     if (recipe.trigger.enrolment) {
       for (const msg of validateEnrolment(recipe.trigger.enrolment)) {
@@ -605,7 +573,7 @@ export function validateRecipe(recipe) {
     }
     // Nobody is watching when these start, so a call or text must stop for the owner first.
     for (const id of contactsWithoutAsking(recipe)) {
-      addIssue('error', 'event_contact', `"${(recipe.steps || []).find((s) => s.id === id)?.name || id}" calls or texts someone. A recipe that starts by itself must ask you first: add an approval step before it.`, id);
+      addIssue('error', 'event_contact', `"${(recipe.steps || []).find((s) => s.id === id)?.name || id}" calls or texts someone. A recipe that starts by itself must ask you first: add “Ask me first” before it.`, id);
     }
   }
   if (Array.isArray(recipe.trigger?.triggers)) {
@@ -613,11 +581,11 @@ export function validateRecipe(recipe) {
       if (extra?.kind === 'event') {
         const evt = String(extra.event || '').trim();
         if (!RECIPE_EVENT_SET.has(evt)) {
-          addIssue('error', 'invalid_event_trigger', `Additional trigger #${idx + 1}: unknown event "${evt || '(empty)'}".`);
+          addIssue('error', 'invalid_event_trigger', `Start ${idx + 2}: choose what happens. “${evt || 'Nothing'}” isn’t something NectarOS can look for.`);
         }
         if (extra.enrolment) {
           for (const msg of validateEnrolment(extra.enrolment)) {
-            addIssue('error', 'invalid_enrolment', `Additional trigger #${idx + 1}: ${msg}`);
+            addIssue('error', 'invalid_enrolment', `Start ${idx + 2}: ${msg}`);
           }
         }
       }
@@ -626,14 +594,14 @@ export function validateRecipe(recipe) {
 
   const steps = Array.isArray(recipe.steps) ? recipe.steps : [];
   if (!steps.length) {
-    addIssue('error', 'missing_steps', 'Recipe must contain at least one step.');
+    addIssue('error', 'missing_steps', 'Add at least one step.');
   }
 
   // Check safety overrides on recipe.limits
   const limits = recipe.limits || {};
   for (const key of SAFETY_OVERRIDE_KEYS) {
     if (limits[key]) {
-      addIssue('error', 'safety_override', `Locked safety rule cannot be overridden via limits.${key}.`);
+      addIssue('error', 'safety_override', `The limits try to switch off a safety rule (${key}). That isn’t allowed.`);
     }
   }
 
@@ -650,37 +618,39 @@ export function validateRecipe(recipe) {
       addIssue('error','reserved_id','Choose a different step ID.',step.id);
     } else if (stepIds.has(step.id)) {
       duplicateIds.add(step.id);
-      addIssue('error', 'duplicate_step_id', `Duplicate step id "${step.id}".`, step.id);
+      addIssue('error', 'duplicate_step_id', `Two steps share the reference “${step.id}”. Change one under More options.`, step.id);
     } else {
       stepIds.add(step.id);
     }
 
     const canon = canonicalStepType(step.type);
     if (!step.type || !STEP_TYPES[canon]) {
-      addIssue('error', 'unknown_step_type', `Unknown step type "${step.type}".`, step.id || null);
+      addIssue('error', 'unknown_step_type', `${named(step)} is a kind of step NectarOS doesn’t know (${step.type}).`, step.id || null);
     }
 
     const cfg = step.config || {};
+    const problem = dataProblem(canon,cfg) || tableProblem(canon,cfg);
+    if (problem) addIssue('error','invalid_data_step',problem,step.id);
     for (const key of SAFETY_OVERRIDE_KEYS) {
       if (cfg[key]) {
-        addIssue('error', 'safety_override', `Step "${step.id}" cannot set ${key}.`, step.id);
+        addIssue('error', 'safety_override', `${named(step)} tries to switch off a safety rule (${key}). That isn’t allowed.`, step.id);
       }
     }
 
     const text = stepTextForCommitCheck(step);
     if (UNSAFE_PAYMENT_PHRASES.test(text)) {
-      addIssue('error', 'safety_override', `Step "${step.id}" attempts to request or provide payment/card/bank details.`, step.id);
+      addIssue('error', 'safety_override', `${named(step)} asks for or gives payment, card or bank details. Take that out.`, step.id);
     }
     if (UNSAFE_DISCLOSURE_PHRASES.test(text)) {
-      addIssue('error', 'safety_override', `Step "${step.id}" attempts to bypass mandatory AI disclosure.`, step.id);
+      addIssue('error', 'safety_override', `${named(step)} hides that the caller is an AI. Take that out.`, step.id);
     }
 
     if (canon === 'wait.event') {
       const hasTimeout = Boolean(cfg.timeout || Number(cfg.timeoutHours) > 0 || Number(cfg.timeoutDays) > 0 || Number(cfg.timeoutMinutes) > 0);
       if (!hasTimeout) {
-        addIssue('error', 'wait_without_timeout', `wait.event step "${step.id}" must declare a timeout.`, step.id);
+        addIssue('error', 'wait_without_timeout', `Say how long ${named(step)} should wait before it gives up.`, step.id);
       }
-      if (String(cfg.kind || '').startsWith('result.') && !isResultWait(cfg.kind)) addIssue('error', 'unknown_wait', `Step "${step.id}" waits for something NectarOS can't look for.`, step.id);
+      if (String(cfg.kind || '').startsWith('result.') && !isResultWait(cfg.kind)) addIssue('error', 'unknown_wait', `${named(step)} waits for something NectarOS can’t look for.`, step.id);
     }
   }
 
@@ -697,7 +667,7 @@ export function validateRecipe(recipe) {
         addIssue(
           'error',
           'missing_route',
-          `Step "${step.id}" (${t.via}) points to unknown step "${t.target}".`,
+          `${named(step)} goes to a step that isn’t here (${t.target}). Choose another.`,
           step.id,
         );
       } else {
@@ -706,6 +676,8 @@ export function validateRecipe(recipe) {
     }
     adj.set(step.id, validTargets);
   }
+
+  for (const p of listProblems(steps, { limit: recipe.is_example !== true })) addIssue('error', p.code, p.message, p.stepId);
 
   // Reachability from steps[0]
   const reachable = new Set();
@@ -725,7 +697,7 @@ export function validateRecipe(recipe) {
   for (const step of steps) {
     if (step?.id && !reachable.has(step.id)) {
       unreachableStepIds.push(step.id);
-      addIssue('warning', 'unreachable_step', `Step "${step.id}" is not reachable from the first step.`, step.id);
+      addIssue('warning', 'unreachable_step', `Nothing leads to ${named(step)}, so it will never run.`, step.id);
     }
   }
 
@@ -740,6 +712,12 @@ export function validateRecipe(recipe) {
       reachableWithoutApproval.add(cur);
       const node = stepById.get(cur);
       if (node?.type === 'approval.ask') continue; // approval.ask guards everything downstream on this path
+      if (node?.type === 'ask.choice') {
+        // Picking one is saying yes. "None of these" and running out of time are not.
+        const at = steps.indexOf(node);
+        for (const t of getStepTransitions(node, at, steps)) if (/onFailure|onExpired/.test(t.via) && !reachableWithoutApproval.has(t.target)) queue.push(t.target);
+        continue;
+      }
       for (const nxt of adj.get(cur) || []) {
         if (!reachableWithoutApproval.has(nxt)) queue.push(nxt);
       }
@@ -754,7 +732,7 @@ export function validateRecipe(recipe) {
       addIssue(
         'error',
         'unguarded_commit',
-        `Commit-capable step "${step.id}" must be preceded by an approval.ask step on all paths.`,
+        `${named(step)} books or agrees something, so “Ask me first” must come before it, whichever way the recipe goes.`,
         step.id,
       );
     }
@@ -800,7 +778,8 @@ export function autoFixRecipeApprovals(recipe) {
           if (s.next[k] === targetId) s.next[k] = approvalId;
         }
       }
-      if (s.type === 'branch' && s.config) {
+      if (s.type === 'for_each' && s.config?.start === targetId) s.config.start = approvalId;
+      if (['branch', 'if'].includes(s.type) && s.config) {
         for (const rule of s.config.rules || []) {
           if (rule.goto === targetId) rule.goto = approvalId;
           if (rule.next === targetId) rule.next = approvalId;

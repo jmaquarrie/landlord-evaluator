@@ -1,5 +1,6 @@
 // Passwords, sessions and loading a signed-in person's access.
 import { MOBILE_NAV_CATALOG } from '../../../src/lib/mobileNav.js';
+import { DEFAULT_DATES } from '../../../src/lib/financePeriods.js';
 import { createHash, randomBytes, scrypt as scryptCb, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import { badRequest, notFound } from './errors.js';
@@ -166,12 +167,22 @@ export async function accessFor(db, user) {
 function accessFromRows(user, rows) {
   const read = new Set(rows.map((r) => r.entity_id));
   const write = new Set(rows.filter((r) => r.level === 'write').map((r) => r.entity_id));
-  return { actor: user.email, userId: user.id, isOwner: user.role === 'owner', read, write };
+  // Inside the areas switched on for them a manager does what an owner can. managerMay() (areaRules.js) stops everything else first.
+  const canChangeOwner = user.role === 'owner' || user.can_change_owner === true;
+  if (user.role === 'manager') return { actor: user.email, userId: user.id, canChangeOwner, isOwner: true, manager: true, areas: new Set(user.areas || []), read, write };
+  return { actor: user.email, userId: user.id, canChangeOwner, isOwner: user.role === 'owner', read, write };
 }
 
 export const MOBILE_NAV_IDS = MOBILE_NAV_CATALOG.map((item) => item.id);
 const MOBILE_NAV_SET = new Set(MOBILE_NAV_IDS);
 export const MAX_MOBILE_NAV = 5;
+
+/** Half (1) or full (2) width for each report, by its id. */
+function cleanWidths(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw) || Object.keys(raw).length > 200 ||
+    Object.entries(raw).some(([id, w]) => !id || id.length > 100 || ![1, 2].includes(w))) throw badRequest('Invalid report sizes');
+  return { ...raw };
+}
 
 export function validatePreferencesPatch(body = {}) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) {
@@ -221,7 +232,8 @@ export function validatePreferencesPatch(body = {}) {
         patch.todayCards.filters[id]={...(period ? {period} : {}),...(entity ? {entity} : {}),...(months ? {months} : {})};
       }
     }
-    for (const key of ['removed','reports','order','boxes']) {
+    if (body.todayCards.widths!==undefined) patch.todayCards.widths=cleanWidths(body.todayCards.widths);
+    for (const key of ['removed','reports','order','boxes','figures']) {
       const ids=body.todayCards[key];
       if (ids===undefined) continue;
       if (!Array.isArray(ids) || ids.length>80 || ids.some(id=>typeof id!=='string' || !id || id.length>100)) throw badRequest('Invalid Today preferences');
@@ -308,6 +320,21 @@ export function validatePreferencesPatch(body = {}) {
       throw badRequest('Invalid Portfolio columns');
     }
     patch.portfolio = body.portfolio === null ? null : { columns: [...new Set(columns)] };
+  }
+  // The size of each report on the built-in dashboards (F-590).
+  if (Object.prototype.hasOwnProperty.call(body, 'reportWidths')) patch.reportWidths = body.reportWidths === null ? null : cleanWidths(body.reportWidths);
+  if (Object.prototype.hasOwnProperty.call(body, 'reportDates')) {
+    // The dates every report opens with (F-553). null: each page's own.
+    if (body.reportDates !== null && !DEFAULT_DATES.some((d) => d.value === body.reportDates)) throw badRequest('Unknown default dates');
+    patch.reportDates = body.reportDates;
+  }
+  if (Object.prototype.hasOwnProperty.call(body, 'listColumns')) {
+    // The columns shown on each smart list, by list id, and on the page of lists itself (F-557, F-568).
+    const raw = body.listColumns;
+    const keys = (v) => Array.isArray(v) && v.length <= 60 && v.every((k) => typeof k === 'string' && k && k.length <= 120);
+    if (raw !== null && (!raw || typeof raw !== 'object' || Array.isArray(raw) || Object.keys(raw).length > 200 ||
+      Object.entries(raw).some(([id, v]) => id.length > 100 || !keys(v)))) throw badRequest('Invalid list columns');
+    patch.listColumns = raw === null ? null : Object.fromEntries(Object.entries(raw).map(([id, v]) => [id, [...new Set(v)]]));
   }
   if (!Object.keys(patch).length) {
     throw badRequest('No valid preferences provided');

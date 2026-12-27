@@ -13,6 +13,7 @@ import { createReadStream } from 'node:fs';
 import { fileHeaders } from '../domain/webSafety.js';
 import path from 'node:path';
 import { requireOwner } from '../domain/access.js';
+import { agentContact } from '../domain/agencies.js';
 import { badRequest, notFound } from '../domain/errors.js';
 import { newId } from '../domain/ids.js';
 import { officeKind, officeToText } from '../domain/officeText.js';
@@ -68,6 +69,7 @@ export default async function statementRoutes(app, { db, attachmentsDir, ai = ai
         else opts[part.fieldname] = part.value;
       }
       if (!files.length) throw badRequest('No file in the upload');
+      const agent = await agentContact(db, opts.agent_contact_id || null, accessOf(req));
       for (const f of files) {
         const text = await textOf(f);
         const attId = newId();
@@ -79,7 +81,7 @@ export default async function statementRoutes(app, { db, attachmentsDir, ai = ai
           [attId, f.filename, f.mime || 'application/pdf', f.buf.length, where.storage, key, where.drive_file_id],
         );
         const detail = await createStatement(db, {
-          text, filename: f.filename, attachment_id: attId, agent_contact_id: opts.agent_contact_id || null,
+          text, filename: f.filename, attachment_id: attId, agent_contact_id: agent,
           received_on: opts.received_on || undefined, parser: parserOf(opts.parser), ai, fetchImpl, actor,
         });
         await db.query('UPDATE attachments SET record_id = $2 WHERE id = $1', [attId, detail.statement.id]);

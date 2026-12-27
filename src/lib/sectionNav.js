@@ -9,7 +9,7 @@ import { FINANCE_TABS, findSection } from './pageSections.js';
 
 const DEAL_PAGES = ['deals', 'deal-inbox', 'buy-box', 'assumptions', 'outreach'];
 const RECIPE_PAGES = ['recipes', 'engagement', 'call'];
-const RECIPE_LISTS = ['one-shots', 'runs', 'data'];
+const RECIPE_LISTS = ['one-shots', 'runs', 'data', 'marketplace', 'tables'];
 const OWNER_IDS = ['entities', 'people'];
 const page = (id, label, href, sections, more = {}) => ({ id, label, pages: [{ label, href, sections, ...more }] });
 
@@ -24,7 +24,7 @@ export const SECTION_BARS = [
     title: 'Dashboards',
     tabs: [
       page('dashboards', 'Dashboards', '#/dashboards', ['dashboards']),
-      page('reports', 'Custom reports', '#/reports', ['reports'], { hideWithId: true }),
+      page('reports', 'Report Marketplace', '#/reports', ['reports'], { hideWithId: true }),
     ],
     extras: [],
   },
@@ -48,7 +48,7 @@ export const SECTION_BARS = [
     key: 'portfolio',
     title: 'Portfolio',
     tabs: [
-      page('portfolio', 'Properties', '#/portfolio', ['portfolio'], { when: (id) => !OWNER_IDS.includes(id) }),
+      page('portfolio', 'My Properties', '#/portfolio', ['portfolio'], { when: (id) => !OWNER_IDS.includes(id) }),
       { id: 'deals', label: 'Deals', pages: [
         { label: 'Pipeline', href: '#/deals', sections: ['deals'] },
         { label: 'Buy box & assumptions', href: '#/buy-box', sections: ['buy-box', 'assumptions'] },
@@ -60,6 +60,7 @@ export const SECTION_BARS = [
         { label: 'Rents', href: '#/rents', sections: ['rents'] },
       ] },
       page('rental-rules', 'Rental rules', '#/rental-rules', ['rental-rules']),
+      page('owners', 'Owners', '#/owners', ['owners', 'portfolio'], { when: (id) => !id || OWNER_IDS.includes(id) }),
     ],
     extras: [
       { label: 'Rules and thresholds', href: '#/settings/rules', ownerOnly: true, sections: ['portfolio', 'rental-rules'] },
@@ -71,10 +72,11 @@ export const SECTION_BARS = [
     title: 'Work',
     tabs: [
       page('projects', 'Projects & tasks', '#/tasks', ['tasks']),
-      page('maintenance', 'Maintenance', '#/maintenance', ['maintenance']),
+      page('tenant-projects', 'Tenant projects', '#/tenant-projects', ['tenant-projects']),
+      page('maintenance', 'Maintenance projects', '#/maintenance', ['maintenance']),
     ],
     extras: [
-      { label: 'Project templates', href: '#/settings/templates', ownerOnly: true, sections: ['tasks', 'maintenance'] },
+      { label: 'Project templates', href: '#/settings/templates', ownerOnly: true, sections: ['tasks', 'tenant-projects', 'maintenance'] },
     ],
   },
   {
@@ -91,8 +93,8 @@ export const SECTION_BARS = [
     title: 'Contacts',
     tabs: [
       page('contacts', 'Contacts', '#/contacts', ['contacts']),
+      page('lists', 'Smart lists', '#/lists', ['lists']),
       page('companies', 'Companies', '#/companies', ['companies']),
-      page('owners', 'Owners', '#/owners', ['owners', 'portfolio'], { when: (id) => !id || OWNER_IDS.includes(id) }),
     ],
     extras: [{ label: 'Custom fields', href: '#/settings/fields', ownerOnly: true }],
   },
@@ -102,17 +104,23 @@ export const SECTION_BARS = [
     tabs: [
       { id: 'recipes', label: 'Recipes', pages: [
         { label: 'Recipes', href: '#/recipes', sections: ['recipes', 'engagement'], when: (id) => !RECIPE_LISTS.includes(id) },
-        { label: 'One-shots', href: '#/recipes/one-shots', sections: ['recipes', 'call'], when: (id) => !id || id === 'one-shots' },
         { label: 'All runs', href: '#/recipes/runs', sections: ['recipes'], when: (id) => id === 'runs' },
       ] },
-      page('recipes', 'Data automation', '#/recipes/data', ['recipes'], {when:id=>id==='data'}),
-      page('workflows', 'Workflows', '#/workflows', ['workflows']),
-      page('workshop', 'Agents', '#/workshop', ['workshop']),
+      page('one-shots', 'One-shots', '#/recipes/one-shots', ['recipes', 'call'], { when: (id) => id === 'one-shots' || !id }),
+      page('marketplace', 'Recipe Marketplace', '#/recipes/marketplace', ['recipes'], {when:id=>id==='marketplace'}),
     ],
     extras: [
       { label: 'Recipe settings', href: '#/settings/recipes', ownerOnly: true, sections: RECIPE_PAGES },
-      { label: 'AI and Hermes settings', href: '#/settings/ai', ownerOnly: true, sections: ['workshop', 'workflows'] },
     ],
+  },
+  {
+    key: 'data', // its addresses still start #/recipes, so links saved before F-595 open the same page
+    title: 'Data',
+    tabs: [
+      page('tables', 'Tables', '#/recipes/tables', ['recipes'], { when: (id) => id === 'tables' }),
+      page('data-automation', 'Data automation', '#/recipes/data', ['recipes'], { when: (id) => id === 'data' }),
+    ],
+    extras: [{ label: 'Custom fields', href: '#/settings/fields', ownerOnly: true }],
   },
   {
     key: 'ask',

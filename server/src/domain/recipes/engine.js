@@ -19,10 +19,18 @@ import {activityType,activityTypes} from '../../../../src/lib/activityTypes.js';
 import {recordCalls} from '../activity.js';
 import {getRecord} from '../records.js';
 import { sendsWithoutAsking } from './askFirst.js';
+import { addToTable, readRows, saveWaitReply, stillReading, tablesForStep, writeToTable } from '../dataTables.js';
+import { tablesIn } from '../../../../src/lib/dataTables.js';
 import { addTask, changeRecord, saveFiles, startAnother } from './recordSteps.js';
 import { resultFound, resultWanted } from './results.js';
 import { evaluateEnrolment, isStageProgression } from '../../../../src/lib/recipeEnrolment.js';
 import { isResultWait } from '../../../../src/lib/recipeStarts.js';
+import { UNANSWERED, retriesOf, retryHours } from '../../../../src/lib/callRetries.js';
+import { MAX_PASSES } from '../../../../src/lib/recipeLimits.js';
+import { FINISHED, branchResults, branchesReady, listBranches, openBranches, rootId, startBranches, stopBranches } from './branches.js';
+import { approvalFor, asksEachTime, emailFingerprint, mayUseSaved } from './emailApprovals.js';
+import { lookInBackground, sampleResults } from './findOnline.js';
+import { answerOf, askAboutEmail, askToChoose, remindQuestions } from './questions.js';
 import { processCallEvent, queueCall } from './calls.js';
 import { createProviders } from './providers.js';
 import {
@@ -30,6 +38,7 @@ import {
   checkPostCallCommitment,
   checkSafetyGate,
   chooseAutoChannel,
+  londonLocalToUtcDate,
   londonParts,
   resolveOwnerName,
   writeRecipeAudit,
@@ -109,8 +118,8 @@ export async function listRecipes(
       AND NOT EXISTS (SELECT 1 FROM recipe_runs o WHERE o.recipe_id=recipes.id AND o.started_at > now() - interval '90 days'))`);
   }
   const { rows } = await db.query(
-    `SELECT recipes.*, (SELECT jsonb_build_object('id',r.id,'dry_run',r.dry_run,'status',r.status)
-      FROM recipe_runs r WHERE r.recipe_id=recipes.id AND (recipes.is_one_shot OR r.one_shot)
+    `SELECT recipes.*, (SELECT jsonb_build_object('id',r.id,'dry_run',r.dry_run,'status',r.status,'started_at',r.started_at)
+      FROM recipe_runs r WHERE r.recipe_id=recipes.id AND r.parent_run_id IS NULL
       ORDER BY dry_run,started_at DESC LIMIT 1) AS last_run FROM recipes ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY ${isOneShot ? 'greatest(created_at, (SELECT max(started_at) FROM recipe_runs m WHERE m.recipe_id=recipes.id)) DESC' : 'is_example DESC, name ASC'}`,
     params,
   );
@@ -132,7 +141,7 @@ function recipeDetail(recipe) {
 }
 
 /** agentKeyId marks a recipe built by an outside agent, which stays off until a person saves it. */
-export async function createRecipe(db, body, { actor = 'owner', agentKeyId = null } = {}) {
+export async function createRecipe(db, body, { actor = 'owner', agentKeyId = null, marketplaceSource = null } = {}) {
   const check = validateRecipe(body);
   if (!check.valid) {
     throw badRequest(`Recipe validation failed: ${check.errors.map((e) => e.message).join('; ')}`, check);
@@ -148,15 +157,15 @@ export async function createRecipe(db, body, { actor = 'owner', agentKeyId = nul
   const expiresAt = body.expires_at ?? body.expiresAt ?? null;
 
   const { rows } = await db.query(
-    `INSERT INTO recipes (id, slug, name, description, version, enabled, is_example, is_one_shot, attached_record_type, attached_record_id, hidden_after, expires_at, trigger, inputs, limits, steps, tags, created_by, agent_key_id)
-     VALUES ($1, $2, $3, $4, 1, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
+    `INSERT INTO recipes (id, slug, name, description, version, enabled, is_example, is_one_shot, attached_record_type, attached_record_id, hidden_after, expires_at, trigger, inputs, limits, steps, tags, created_by, agent_key_id, marketplace_source, owner_user_id)
+     VALUES ($1, $2, $3, $4, 1, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, owner_user_for($17))
      RETURNING *`,
     [
       id,
       slug,
       String(body.name).trim(),
       String(body.description || ''),
-      body.enabled !== false,
+      !body.is_example && !marketplaceSource && body.enabled !== false,
       Boolean(body.is_example),
       isOneShot,
       attachedRecordType,
@@ -167,7 +176,7 @@ export async function createRecipe(db, body, { actor = 'owner', agentKeyId = nul
       JSON.stringify(body.inputs || []),
       JSON.stringify(limits),
       JSON.stringify(body.steps || []),
-      Array.isArray(body.tags) ? body.tags : [], actor, agentKeyId,
+      Array.isArray(body.tags) ? body.tags : [], actor, agentKeyId, marketplaceSource,
     ],
   );
   const created = rows[0];
@@ -186,6 +195,7 @@ export async function createRecipe(db, body, { actor = 'owner', agentKeyId = nul
 /** takeOver: a person has saved it, so a recipe an outside agent built becomes theirs and can run. */
 export async function updateRecipe(db, id, body, { actor = 'owner', takeOver = false } = {}) {
   const before = await getRecipe(db, id);
+  if (before.is_example) throw conflict('Marketplace examples are read-only. Copy one to My recipes first.');
   const next = {
     ...before,
     ...body,
@@ -198,6 +208,11 @@ export async function updateRecipe(db, id, body, { actor = 'owner', takeOver = f
   }
   const globalLimits = (await setting(db, 'recipe_limits')) || {};
   const limits = tightenLimits(next.limits || {}, {}, globalLimits);
+  if (before.marketplace_source && next.enabled && next.steps.every(s => s.next === undefined)) {
+    const waitDays = next.steps.reduce((n,s)=>n+(s.type==='wait.duration'?Number(s.config?.days||0):0),0);
+    if (waitDays && waitDays >= limits.expiresAfterDays)
+      throw badRequest('The waits would outlast the run. Shorten them or increase both recipe and global expiry limits beyond ' + waitDays + ' days.');
+  }
   const isOneShot = Boolean(next.is_one_shot ?? next.isOneShot);
   const attachedRecordType = next.attached_record_type !== undefined
     ? next.attached_record_type
@@ -254,6 +269,7 @@ export async function updateRecipe(db, id, body, { actor = 'owner', takeOver = f
 
 export async function deleteRecipe(db, id, { actor = 'owner' } = {}) {
   const before = await getRecipe(db, id);
+  if (before.is_example) throw conflict('Marketplace examples are read-only. Copy one to My recipes first.');
   await db.query('DELETE FROM recipes WHERE id = $1', [before.id]);
   await writeRecipeAudit(db, {
     actor,
@@ -264,8 +280,6 @@ export async function deleteRecipe(db, id, { actor = 'owner' } = {}) {
 }
 
 // --- Run lifecycle ---
-
-const FINISHED = ['completed', 'failed', 'cancelled', 'expired'];
 
 /** The attached record under its own name, so a step can say {{contact.name}} or {{company.phone}}. */
 function recordTags(recordType, hydrated) {
@@ -501,10 +515,13 @@ export async function startRun(
   } = {},
 ) {
   const recipe = await getRecipe(db, recipeId);
+  if (dryRun !== true && (recipe.is_example || (recipe.marketplace_source && !recipe.enabled)))
+    throw conflict('Copy this example to My recipes, review it and turn on your copy before a live run.');
   if (recipe.agent_key_id && !dryRun) throw conflict('An outside agent built this recipe. Open it, check the steps and save it before running it.');
   const globalLimits = (await setting(db, 'recipe_limits')) || {};
   const finalLimits = tightenLimits(recipe.limits || {}, limits || {}, globalLimits);
   const ownerName = await resolveOwnerName(db, { recipe_limits: globalLimits });
+  const ownerEmail = (await db.query("SELECT email FROM users WHERE role = 'owner' AND NOT disabled ORDER BY created_at LIMIT 1")).rows[0]?.email || null;
 
   const rawRecordType = recordType || record_type || inputs?.recordType || inputs?.record_type || recipe.attached_record_type || null;
   const resolvedRecordType = activityType(rawRecordType) || rawRecordType;
@@ -529,6 +546,11 @@ export async function startRun(
     ? (await recordCalls(db,resolvedRecordType,resolvedRecordId,1,true))[0] : null;
   if (wantsCallSummary && lastCall && !mergedInputs.record_last_call) mergedInputs.record_last_call=lastCall.summary;
   const resolvedInputs = applyInputDefaults(recipe.inputs, mergedInputs);
+  if (recipe.marketplace_source && !dryRun) {
+    const required = recipe.inputs?.find(f => f.required && !String(resolvedInputs[f.key] ?? '').trim());
+    if (required) throw badRequest('Complete the required input: ' + (required.label || required.key));
+    if (recipe.attached_record_type && !resolvedRecordId) throw badRequest('Choose a record for this recipe.');
+  }
   const problem = sequenceProblem(recipe, resolvedInputs);
   if (problem) throw badRequest(problem);
   const targetPropertyId = propertyId || resolvedInputs.propertyId || hydrated?.propertyId || (resolvedRecordType === 'property' ? resolvedRecordId : null) || null;
@@ -556,7 +578,7 @@ export async function startRun(
     property: propertyRow,
     ...recordTags(resolvedRecordType, hydrated),
     record: hydrated?.record || null,
-    owner: { name: ownerName },
+    owner: { name: ownerName, email: ownerEmail },
     josh: { name: ownerName },
     run: { id: runId, dryRun: Boolean(dryRun), limits: finalLimits },
     steps: {},
@@ -641,14 +663,21 @@ export async function listRuns(db, { status = null, recipeId = null, recordType 
     params.push(recordType);
     where.push(`(r.record_type = $${params.length} OR r.inputs->>'recordType' = $${params.length})`);
   }
+  // A branch is shown inside the run it belongs to.
+  where.push('r.parent_run_id IS NULL');
   const cap = Math.min(200, Math.max(1, Number(limit) || 50));
   const { rows } = await db.query(
     `SELECT r.*, rec.name AS recipe_name, rec.slug AS recipe_slug, p.name AS property_name,
+       (SELECT count(*)::int FROM recipe_runs b WHERE b.parent_run_id = r.id) AS branch_count,
        CASE WHEN r.status IN ('running', 'waiting') THEN
          (SELECT s.id FROM recipe_step_runs s
           WHERE s.run_id = r.id AND s.step_id = r.current_step_id AND s.parent_step_run_id IS NULL
             AND s.status IN ('pending', 'waiting', 'running') AND s.waiting_for->>'approvalId' IS NULL
-          ORDER BY s.created_at DESC LIMIT 1) END AS active_step_run_id
+          ORDER BY s.created_at DESC LIMIT 1) END AS active_step_run_id,
+       (SELECT coalesce(nullif(step->>'name', ''), step->>'label') FROM recipe_versions v, jsonb_array_elements(v.snapshot->'steps') step
+        WHERE v.recipe_id = r.recipe_id AND v.version = r.recipe_version AND step->>'id' = r.current_step_id LIMIT 1) AS current_step_name,
+       CASE WHEN r.status = 'failed' THEN
+         (SELECT s.error FROM recipe_step_runs s WHERE s.run_id = r.id AND s.error IS NOT NULL ORDER BY s.updated_at DESC LIMIT 1) END AS error
      FROM recipe_runs r
      LEFT JOIN recipes rec ON rec.id = r.recipe_id
      LEFT JOIN properties p ON p.id = r.property_id
@@ -674,15 +703,16 @@ export async function getRun(db, id) {
   const run = (await db.query('SELECT * FROM recipe_runs WHERE id = $1', [id])).rows[0];
   if (!run) throw notFound(`Run ${id} not found`);
 
-  const [recipe, stepRuns, calls, mockEmails, approvals, calendarEvents, auditEvents, propertyLog] = await Promise.all([
+  const [recipe, stepRuns, calls, mockEmails, approvals, calendarEvents, auditEvents, propertyLog, branches] = await Promise.all([
     getRunVersionSnapshot(db, run),
     db.query('SELECT * FROM recipe_step_runs WHERE run_id = $1 ORDER BY created_at ASC, item_index ASC NULLS FIRST', [id]).then((r) => r.rows),
     db.query('SELECT * FROM call_records WHERE run_id = $1 ORDER BY started_at ASC', [id]).then((r) => r.rows),
     db.query('SELECT * FROM recipe_mock_emails WHERE run_id = $1 ORDER BY created_at ASC', [id]).then((r) => r.rows),
-    db.query("SELECT * FROM approvals WHERE record_type = 'recipe_run' AND record_id = $1 ORDER BY created_at ASC", [id]).then((r) => r.rows),
+    db.query("SELECT * FROM approvals WHERE record_type = 'recipe_run' AND (record_id = $1 OR record_id IN (SELECT id FROM recipe_runs WHERE parent_run_id = $1)) ORDER BY created_at ASC", [id]).then((r) => r.rows),
     db.query('SELECT * FROM recipe_calendar_events WHERE run_id = $1 ORDER BY created_at ASC', [id]).then((r) => r.rows),
     db.query('SELECT * FROM recipe_audit_events WHERE run_id = $1 ORDER BY at ASC', [id]).then((r) => r.rows),
     db.query('SELECT * FROM property_log_entries WHERE run_id = $1 ORDER BY created_at ASC', [id]).then((r) => r.rows),
+    listBranches(db, id),
   ]);
 
   return {
@@ -695,6 +725,7 @@ export async function getRun(db, id) {
     calendarEvents,
     auditEvents,
     propertyLog,
+    branches,
   };
 }
 
@@ -748,6 +779,7 @@ export async function cancelRun(db, id, { actor = 'owner', reason = 'Cancelled b
      WHERE run_id = $1 AND status IN ('pending', 'waiting', 'running')`,
     [id],
   );
+  await stopBranches(db, { parentId: id });
   await writeRecipeAudit(db, {
     runId: id,
     actor,
@@ -766,16 +798,17 @@ export async function skipStep(db, runId, stepRunId, { actor = 'owner', now = ne
   const sr = (await db.query('SELECT * FROM recipe_step_runs WHERE id = $1 AND run_id = $2', [stepRunId, runId])).rows[0];
   if (!sr) throw notFound(`Step run ${stepRunId} not found`);
   const snapshot = await getRunVersionSnapshot(db, run);
-  if (snapshot.steps.some(s => s.id === sr.step_id && s.type === 'approval.ask')) {
+  if (snapshot.steps.some(s => s.id === sr.step_id && ['approval.ask', 'ask.choice'].includes(s.type))) {
     throw conflict('Approve or reject this step instead of skipping it.');
   }
   if (!['pending', 'waiting', 'running'].includes(sr.status)) {
     throw conflict(`Step run already ${sr.status}`);
   }
-  await db.query(
-    `UPDATE recipe_step_runs SET status = 'skipped', finished_at = $2, updated_at = $2 WHERE id = $1`,
+  const skipped = await db.query(
+    `UPDATE recipe_step_runs SET status = 'skipped', finished_at = $2, updated_at = $2 WHERE id = $1 AND status IN ('pending', 'waiting', 'running')`,
     [sr.id, now.toISOString()],
   );
+  if (!skipped.rowCount) throw conflict('This step has just finished.');
   // Skipping a step that repeats for several people skips the ones still to do as well.
   await db.query(
     `UPDATE recipe_step_runs SET status = 'skipped', finished_at = $2, updated_at = $2
@@ -823,7 +856,7 @@ function extendedExpiry(run, now) {
 /** Room for one more call when the owner asks for a call to be made again. */
 async function limitsForAnotherCall(db, run, allowance = 1) {
   const cap = Number(run.limits?.maxCallsPerRun || 0);
-  const used = (await db.query("SELECT count(*)::int AS n FROM call_records WHERE run_id = $1 AND direction = 'outbound'", [run.id])).rows[0].n;
+  const used = (await db.query("SELECT count(*)::int AS n FROM call_records WHERE (run_id = $1 OR run_id IN (SELECT id FROM recipe_runs WHERE parent_run_id = $1)) AND direction = 'outbound'", [rootId(run)])).rows[0].n;
   return cap && used + allowance > cap ? { ...run.limits, maxCallsPerRun: used + allowance } : run.limits;
 }
 
@@ -1022,44 +1055,60 @@ export async function redeemSignedApprovalToken(
   return { approval, token: claimed };
 }
 
+/** One approval can be waited for by everyone in a list, so each of them carries on, or stops, from here. */
 export async function onRecipeApprovalDecided(db, approval, { now = new Date(), actor = 'owner' } = {}) {
   if (!approval) return null;
-  const sr = (await db.query(
-    `SELECT * FROM recipe_step_runs WHERE status = 'waiting' AND waiting_for->>'approvalId' = $1 LIMIT 1`,
+  const { rows: waiting } = await db.query(
+    `SELECT * FROM recipe_step_runs WHERE status = 'waiting' AND waiting_for->>'approvalId' = $1 ORDER BY created_at, id`,
     [approval.id],
-  )).rows[0];
-  if (!sr) return null;
+  );
+  let first = null;
+  for (const sr of waiting) {
+    const run = await carryOnAfterAnswer(db, approval, sr, { now, actor });
+    first ||= run;
+  }
+  if (approval.status === 'approved' && first) await complete(db, approval.id, { ok: true, result: { runId: first.id, stepId: waiting[0].step_id } }, { actor }).catch(() => {});
+  // The run whose approval it was comes back, so the caller can move it on at once.
+  return first && waiting.length > 1 && first.parent_run_id ? getRun(db, first.parent_run_id) : first;
+}
 
+async function carryOnAfterAnswer(db, approval, sr, { now, actor }) {
   const run = (await db.query('SELECT * FROM recipe_runs WHERE id = $1', [sr.run_id])).rows[0];
-  if (!run || ['cancelled', 'expired', 'completed', 'failed'].includes(run.status)) return null;
+  if (!run || FINISHED.includes(run.status)) return null;
 
   const recipe = await getRunVersionSnapshot(db, run);
   const steps = recipe.steps || [];
   const step = steps.find((s) => s.id === sr.step_id);
+  // Left out of an email that went to everyone else.
+  const leftOut = (approval.payload?.skip || []).includes(run.id);
+  // A run paused while it waited stays paused, and picks up from the next step when it is resumed.
+  const settle = async (output) => (await db.query(
+    `UPDATE recipe_step_runs SET status = 'succeeded', output = $2, finished_at = $3, updated_at = $3 WHERE id = $1 AND status = 'waiting' RETURNING id`,
+    [sr.id, JSON.stringify(output), now.toISOString()],
+  )).rows.length > 0;
 
-  if (approval.status === 'approved') {
+  if (approval.status === 'approved' && !leftOut) {
     const options = Array.isArray(sr.waiting_for?.options) ? sr.waiting_for.options : [];
     const choice = approval.payload?.choice ?? null;
     const selected = options.find((o) => String(o.key) === String(choice) || String(o.name) === String(choice))
       || options[0]
       || (choice ? { key: choice, name: choice } : null);
 
-    const output = sr.waiting_for?.postCallApproval
-      ? { ...(sr.output || {}), approved: true, decision: 'approve', choice }
-      : { approved: true, decision: 'approve', choice, selected };
+    const output = sr.waiting_for?.question
+      ? answerOf(sr.waiting_for, approval.payload)
+      : sr.waiting_for?.postCallApproval
+        ? { ...(sr.output || {}), approved: true, decision: 'approve', choice }
+        : { approved: true, decision: 'approve', choice, selected,
+            ...(sr.waiting_for?.emailHash ? { email: { step: step?.config?.approves, hash: sr.waiting_for.emailHash, by: approval.decided_by || actor } } : {}) };
 
-    await db.query(
-      `UPDATE recipe_step_runs SET status = 'succeeded', output = $2, finished_at = $3, updated_at = $3 WHERE id = $1`,
-      [sr.id, JSON.stringify(output), now.toISOString()],
-    );
+    if (!(await settle(output))) return null;
     await updateRunContextStep(db, run, sr.step_id, output);
-    await complete(db, approval.id, { ok: true, result: { runId: run.id, stepId: sr.step_id } }, { actor }).catch(() => {});
     await writeRecipeAudit(db, {
       runId: run.id,
       stepRunId: sr.id,
       actor,
       type: 'approval.approved',
-      detail: { approvalId: approval.id, choice, selected },
+      detail: { approvalId: approval.id, choice: sr.waiting_for?.question ? output.label : choice, selected },
     });
 
     if (sr.parent_step_run_id) {
@@ -1072,19 +1121,16 @@ export async function onRecipeApprovalDecided(db, approval, { now = new Date(), 
     return getRun(db, run.id);
   }
 
-  // Rejected or expired
+  // Rejected, expired or left out
   const outcome = approval.status === 'expired' ? 'onExpired' : 'onFailure';
-  const output = { approved: false, decision: approval.status };
-  await db.query(
-    `UPDATE recipe_step_runs SET status = 'succeeded', output = $2, finished_at = $3, updated_at = $3 WHERE id = $1`,
-    [sr.id, JSON.stringify(output), now.toISOString()],
-  );
+  const output = { approved: false, decision: leftOut ? 'left_out' : approval.status, ...(sr.waiting_for?.question ? { choice: null, label: null, text: null } : {}) };
+  if (!(await settle(output))) return null;
   await updateRunContextStep(db, run, sr.step_id, output);
   await writeRecipeAudit(db, {
     runId: run.id,
     stepRunId: sr.id,
     actor,
-    type: `approval.${approval.status}`,
+    type: leftOut ? 'approval.left_out' : `approval.${approval.status}`,
     detail: { approvalId: approval.id },
   });
 
@@ -1092,19 +1138,23 @@ export async function onRecipeApprovalDecided(db, approval, { now = new Date(), 
     await maybeFinishFanOutParent(db, sr.parent_step_run_id, { now });
     return getRun(db, run.id);
   }
+  await refuseStep(db, run, step, outcome, steps, { now });
+  return getRun(db, run.id);
+}
 
+/** Nobody said yes: the run goes where the step says, or ends. */
+async function refuseStep(db, run, step, outcome, steps, { now }) {
   const nextId = step ? resolveNextStepId(step, outcome, steps) : null;
   if (nextId) {
     const nextStep = steps.find((s) => s.id === nextId);
     await enqueueStep(db, run, nextStep, { now });
   } else {
-    const nextRunStatus = approval.status === 'expired' ? 'expired' : 'cancelled';
     await db.query(
       `UPDATE recipe_runs SET status = $2, finished_at = $3, updated_at = $3 WHERE id = $1`,
-      [run.id, nextRunStatus, now.toISOString()],
+      [run.id, outcome === 'onExpired' ? 'expired' : 'cancelled', now.toISOString()],
     );
+    await stopBranches(db, { parentId: run.id, now });
   }
-  return getRun(db, run.id);
 }
 
 // --- Inbound event matching & async call step wake ---
@@ -1162,6 +1212,7 @@ export async function handleInboundEvent(db, kind, payload = {}, { now = new Dat
       [eventId, sr.id, now.toISOString()],
     );
     matchedStepRunIds.push(sr.id);
+    if (wf.saveTo) await saveWaitReply(db, sr, payload, now);
 
     if (wf.all) {
       const replies = Array.isArray(wf.matchedReplies) ? [...wf.matchedReplies] : [];
@@ -1215,17 +1266,20 @@ async function finishedCallFor(db, runId) {
   return { which: 'event', event, reply: event, replies: [event], noReply: [] };
 }
 
-async function completeWaitingEventStep(db, sr, output, { now }) {
+async function completeWaitingEventStep(db, sr, given, { now }) {
+  const output = sr.waiting_for?.saveTo ? { ...given, tableId: sr.waiting_for.saveTo } : given;
   const run = (await db.query('SELECT * FROM recipe_runs WHERE id = $1', [sr.run_id])).rows[0];
   if (!run) return;
   const recipe = await getRunVersionSnapshot(db, run);
   const steps = recipe.steps || [];
   const step = steps.find((s) => s.id === sr.step_id);
 
-  await db.query(
-    `UPDATE recipe_step_runs SET status = 'succeeded', output = $2, finished_at = $3, updated_at = $3 WHERE id = $1`,
+  // Two answers can arrive at once. Only the first one moves the run on.
+  const { rows: won } = await db.query(
+    `UPDATE recipe_step_runs SET status = 'succeeded', output = $2, finished_at = $3, updated_at = $3 WHERE id = $1 AND status = 'waiting' RETURNING id`,
     [sr.id, JSON.stringify(output), now.toISOString()],
   );
+  if (!won.length) return;
   await updateRunContextStep(db, run, sr.step_id, output);
   await writeRecipeAudit(db, {
     runId: run.id,
@@ -1241,6 +1295,26 @@ async function completeWaitingEventStep(db, sr, output, { now }) {
   await enqueueStep(db, run, nextStep, { now });
 }
 
+/** Nobody answered and the step may ring again: puts it back for later. Returns true when it did. */
+async function ringAgain(db, run, sr, status, { now }) {
+  if (!UNANSWERED.includes(status)) return false;
+  const step = ((await getRunVersionSnapshot(db, run)).steps || []).find((s) => s.id === sr.step_id);
+  if (canonicalStepType(step?.type) !== 'call.place' || !retriesOf(step.config)) return false;
+  const made = (await db.query("SELECT count(*)::int AS n FROM call_records WHERE step_run_id = $1 AND direction = 'outbound'", [sr.id])).rows[0].n;
+  if (made > retriesOf(step.config)) return false;
+  const wakeAt = new Date(now.getTime() + retryHours(step.config, await setting(db, 'recipe_limits')) * 3600000).toISOString();
+  const why = `${{ busy: 'The line was busy', voicemail: 'It went to voicemail' }[status] || 'No answer'}. Ringing again, try ${made + 1} of ${retriesOf(step.config) + 1}.`;
+  // A new key, or the call service would hand back the call that nobody answered.
+  const { rows } = await db.query(
+    `UPDATE recipe_step_runs SET status = 'pending', waiting_for = NULL, wake_at = $2, error = $3, defer_reason = 'call_retry', run_now_at = NULL, lease_until = NULL,
+       idempotency_key = $4, updated_at = $5 WHERE id = $1 AND status = 'waiting' RETURNING id`,
+    [sr.id, wakeAt, why, `${sr.idempotency_key || sr.id}:try-${made + 1}`, now.toISOString()]);
+  if (!rows.length) return false;
+  await keepAlive(db, run, wakeAt);
+  await writeRecipeAudit(db, { runId: run.id, stepRunId: sr.id, actor: 'engine', type: 'call.retry_scheduled', detail: { stepId: sr.step_id, status, attempt: made + 1, retryAt: wakeAt } });
+  return true;
+}
+
 export async function handleCallStepWake(db, callRecord, { providers = null, now = new Date(), baseUrl = '' } = {}) {
   if (!callRecord?.step_run_id && !callRecord?.provider_call_id) return null;
   const sr = callRecord.step_run_id
@@ -1254,6 +1328,7 @@ export async function handleCallStepWake(db, callRecord, { providers = null, now
 
   const run = (await db.query('SELECT * FROM recipe_runs WHERE id = $1', [sr.run_id])).rows[0];
   if (!run || !['running','waiting'].includes(run.status)) return null;
+  if (await ringAgain(db, run, sr, callRecord.status, { now })) return { retrying: true, runId: run.id };
 
   const output = {
     callId: callRecord.id,
@@ -1270,10 +1345,11 @@ export async function handleCallStepWake(db, callRecord, { providers = null, now
     return { waitingApproval: true, runId: run.id };
   }
 
-  await db.query(
-    `UPDATE recipe_step_runs SET status = 'succeeded', output = $2, finished_at = $3, updated_at = $3 WHERE id = $1`,
+  const { rows: won } = await db.query(
+    `UPDATE recipe_step_runs SET status = 'succeeded', output = $2, finished_at = $3, updated_at = $3 WHERE id = $1 AND status = 'waiting' RETURNING id`,
     [sr.id, JSON.stringify(output), now.toISOString()],
   );
+  if (!won.length) return null;
   if (sr.parent_step_run_id) {
     await maybeFinishFanOutParent(db, sr.parent_step_run_id, { now });
   } else {
@@ -1299,6 +1375,9 @@ async function updateRunContextStep(db, run, stepId, output) {
 
 export function resolveNextStepId(step, outcome, steps) {
   if (!step) return null;
+  // A wait that fills a table has something to show when time runs out, so it carries on unless told where to go.
+  // So does a wait for a list: whoever has not answered by then is listed as missing.
+  if (outcome === 'onTimeout' && (step.config?.saveTo || ['for_each', 'wait.all'].includes(step.type)) && step.next?.onTimeout === undefined && step.next?.onFailure === undefined) outcome = 'onSuccess';
   if (step.next && typeof step.next === 'object') {
     if (step.next[outcome] !== undefined) return step.next[outcome];
     if ((outcome === 'onTimeout' || outcome === 'onExpired') && step.next.onFailure !== undefined) {
@@ -1345,8 +1424,19 @@ export async function dismissTodayNotice(db, id, { actor = 'owner' } = {}) {
   return rows[0];
 }
 
+/** Keeps a run, and the run it is a branch of, open until at least a day after something it is waiting for. */
+async function keepAlive(db, run, until) {
+  await db.query('UPDATE recipe_runs SET expires_at = greatest(expires_at, $2::timestamptz) WHERE id = ANY($1) AND expires_at IS NOT NULL',
+    [[run.id, run.parent_run_id].filter(Boolean), new Date(new Date(until).getTime() + 86400000).toISOString()]);
+}
+
 async function enqueueStep(db, run, step, { now = new Date() } = {}) {
   if (!step) {
+    if (!run.parent_run_id && await openBranches(db, run.id)) {
+      // The steps after the list are done, but somebody in it isn't.
+      await db.query("UPDATE recipe_runs SET status = 'waiting', current_step_id = NULL, updated_at = $2 WHERE id = $1", [run.id, now.toISOString()]);
+      return null;
+    }
     await db.query(
       `UPDATE recipe_runs SET status = 'completed', current_step_id = NULL, finished_at = $2, updated_at = $2 WHERE id = $1`,
       [run.id, now.toISOString()],
@@ -1359,18 +1449,60 @@ async function enqueueStep(db, run, step, { now = new Date() } = {}) {
     });
     return null;
   }
+  // A recipe can come back to a step it has already done. Each time round is a new pass, with its own approval,
+  // messages and result. A step still in hand is never started twice.
+  const { rows: [seen] } = await db.query(
+    `SELECT count(*)::int AS n, coalesce(bool_or(status IN ('pending', 'waiting', 'running')), false) AS open
+     FROM recipe_step_runs WHERE run_id = $1 AND step_id = $2 AND parent_step_run_id IS NULL`, [run.id, step.id]);
   const srId = newId();
-  await db.query(
-    `INSERT INTO recipe_step_runs (id, run_id, step_id, status, attempt, idempotency_key)
-     VALUES ($1, $2, $3, 'pending', 1, $4)
-     ON CONFLICT (idempotency_key) DO NOTHING`,
-    [srId, run.id, step.id, `${run.id}:${step.id}:1:root`],
-  );
+  if (!seen.open) {
+    const pass = seen.n + 1;
+    if (pass > MAX_PASSES) {
+      const error = `This step has run ${MAX_PASSES} times, so the recipe was stopped. Check the steps that lead back to it.`;
+      await db.query(`INSERT INTO recipe_step_runs (id, run_id, step_id, status, attempt, pass, error, finished_at, idempotency_key)
+        VALUES ($1, $2, $3, 'failed', 1, $4, $5, $6, $7) ON CONFLICT (idempotency_key) DO NOTHING`,
+      [srId, run.id, step.id, pass, error, now.toISOString(), `${run.id}:${step.id}:${pass}:root`]);
+      await db.query("UPDATE recipe_runs SET status = 'failed', current_step_id = $2, finished_at = $3, updated_at = $3 WHERE id = $1", [run.id, step.id, now.toISOString()]);
+      await stopBranches(db, { parentId: run.id, now });
+      await writeRecipeAudit(db, { runId: run.id, stepRunId: srId, actor: 'engine', type: 'step.failed', detail: { stepId: step.id, code: 'too_many_passes', error } });
+      return null;
+    }
+    await db.query(
+      `INSERT INTO recipe_step_runs (id, run_id, step_id, status, attempt, pass, idempotency_key)
+       VALUES ($1, $2, $3, 'pending', 1, $4, $5)
+       ON CONFLICT (idempotency_key) DO NOTHING`,
+      [srId, run.id, step.id, pass, `${run.id}:${step.id}:${pass}:root`],
+    );
+  }
   await db.query(
     `UPDATE recipe_runs SET status = 'running', current_step_id = $2, updated_at = $3 WHERE id = $1`,
     [run.id, step.id, now.toISOString()],
   );
   return srId;
+}
+
+/** Moves on the steps waiting for a list, and finishes runs whose last branch has. Returns how many moved. */
+async function settleBranches(db, { now, onlyRunId = null }) {
+  let moved = await stopBranches(db, { now });
+  const { rows } = await db.query(
+    `SELECT s.* FROM recipe_step_runs s JOIN recipe_runs r ON r.id = s.run_id
+     WHERE s.status = 'waiting' AND s.waiting_for->>'branchesOf' IS NOT NULL AND r.status IN ('running', 'waiting')
+       AND ($1::text IS NULL OR r.id = $1 OR r.id = (SELECT parent_run_id FROM recipe_runs WHERE id = $1))`, [onlyRunId]);
+  for (const sr of rows) {
+    const out = await branchResults(db, sr.waiting_for.branchesOf);
+    if (!branchesReady(out, sr.waiting_for.until)) continue;
+    await completeWaitingEventStep(db, sr, { which: 'all', ...out }, { now });
+    moved += 1;
+  }
+  const done = await db.query(
+    `UPDATE recipe_runs r SET status = 'completed', finished_at = $1, updated_at = $1
+     WHERE r.status = 'waiting' AND r.current_step_id IS NULL AND r.parent_run_id IS NULL
+       AND EXISTS (SELECT 1 FROM recipe_runs b WHERE b.parent_run_id = r.id)
+       AND NOT EXISTS (SELECT 1 FROM recipe_runs b WHERE b.parent_run_id = r.id AND NOT (b.status = ANY($2)))
+       AND NOT EXISTS (SELECT 1 FROM recipe_step_runs s WHERE s.run_id = r.id AND s.status IN ('pending', 'waiting', 'running')) RETURNING r.id`,
+    [now.toISOString(), FINISHED]);
+  for (const r of done.rows) await writeRecipeAudit(db, { runId: r.id, actor: 'engine', type: 'run.completed', detail: {} });
+  return moved + done.rows.length;
 }
 
 async function maybeFinishFanOutParent(db, parentStepRunId, { now = new Date() } = {}) {
@@ -1426,7 +1558,7 @@ async function maybeFinishFanOutParent(db, parentStepRunId, { now = new Date() }
 }
 
 async function triggerPostCallApproval(db, run, sr, output, reasons, { providers, baseUrl, now }) {
-  const title = `Review call outcome (${sr.step_id})`;
+  const title = 'Check what was agreed on the call';
   const summary = `${reasons.join(' ')} Summary: ${output.summary || ''}`.trim();
   const approval = await createApproval(
     db,
@@ -1644,11 +1776,11 @@ async function executeIfAction(db, run, sr, rule, ctx, { providers, now }) {
 
 // --- Step Execution (all step types) ---
 
-async function executeStep(db, run, sr, step, { providers, now, baseUrl }) {
+async function executeStep(db, run, sr, step, { providers, now, baseUrl, steps = [], logger = null }) {
   const ctx = {
     ...(run.context || {}),
     inputs: run.inputs || {},
-    item: sr.item_value || null,
+    item: sr.item_value || run.context?.item || null,
     run: { id: run.id, dryRun: run.dry_run, limits: run.limits },
     now: now.toISOString(),
   };
@@ -1658,10 +1790,10 @@ async function executeStep(db, run, sr, step, { providers, now, baseUrl }) {
   const attachedContact = ctx.contact;
   const rawConfig = step.config || {};
   let forEachExpr = rawConfig.forEach || step.forEach;
-  if (!forEachExpr && sr.item_index===null && canonicalStepType(step.type)==='email.send' &&
+  if (!forEachExpr && sr.item_index===null && !ctx.item && canonicalStepType(step.type)==='email.send' &&
       (attachedContact ? /^\{\{\s*item\.email\s*\}\}$/ : /^\{\{\s*(item|contact)\.email\s*\}\}$/).test(rawConfig.to || '')) {
     const sources=Object.values(ctx.steps || {}).filter(s=>s.output?.source==='research.find');
-    if(sources.length>1) throw badRequest('Choose a contact search in Repeat for each item.');
+    if(sources.length>1) throw badRequest('Choose who gets it: there is more than one search for people');
     if(sources.length===1) {
       const matches=sources[0].output.items;
       if(!matches.length || matches.some(c=>!c.email && !(rawConfig.channel==='auto' && c.phone)))
@@ -1682,7 +1814,7 @@ async function executeStep(db, run, sr, step, { providers, now, baseUrl }) {
         `INSERT INTO recipe_step_runs (id, run_id, step_id, parent_step_run_id, item_index, item_value, status, attempt, idempotency_key)
          VALUES ($1, $2, $3, $4, $5, $6, 'pending', 1, $7)
          ON CONFLICT (idempotency_key) DO NOTHING`,
-        [newId(), run.id, step.id, sr.id, i, JSON.stringify(items[i]), `${run.id}:${step.id}:1:${i}`],
+        [newId(), run.id, step.id, sr.id, i, JSON.stringify(items[i]), `${run.id}:${step.id}:${sr.pass || 1}:${i}`],
       );
     }
     return {
@@ -1696,6 +1828,10 @@ async function executeStep(db, run, sr, step, { providers, now, baseUrl }) {
       /lastCall|record_last_call|(record|call)[.](summary|action_items)/.test(JSON.stringify([rawConfig.to,rawConfig.phone,rawConfig.contactId]))) {
     throw badRequest('Choose a recipient independently of call history.');
   }
+  // Replies still being read into a table are waited for, so the steps after see all of them.
+  if (!run.dry_run && await stillReading(db, rootId(run))) return { status: 'deferred', wakeAt: new Date(now.getTime() + 15000).toISOString(), error: 'Reading the replies into your table.', reason: 'reading' };
+  const tableIds = tablesIn(rawConfig);
+  if (tableIds.length) ctx.tables = await tablesForStep(db, tableIds, { run, steps: ctx.steps });
   const cfg = resolveTemplates(rawConfig, ctx);
   sr.resolved_config = cfg;
   await db.query(
@@ -1719,6 +1855,11 @@ async function executeStep(db, run, sr, step, { providers, now, baseUrl }) {
   const hoursRule = askedNow ? false : undefined;
 
   switch (stepType) {
+    case 'data.read':
+    case 'data.process': {
+      const { executeDataStep } = await import('./dataSteps.js');
+      return {status:'succeeded', output:await executeDataStep(db,{run,cfg,stepType,now})};
+    }
     case 'research.find': {
       const count = Math.max(1, Math.min(20, Number(cfg.count) || 3));
       const trade = String(cfg.trade || '').trim();
@@ -1761,6 +1902,43 @@ async function executeStep(db, run, sr, step, { providers, now, baseUrl }) {
       }
       return { status: 'succeeded', output: { source:'research.find', items, count: items.length } };
     }
+
+    case 'research.web': {
+      const count = Math.max(1, Math.min(20, Number(cfg.count) || 5));
+      const what = String(cfg.what || '').trim();
+      if (!what) throw badRequest('Say what to look for.');
+      if (run.dry_run) return { status: 'succeeded', output: sampleResults({ what, count }) };
+      const args = { what, near: cfg.near ? String(cfg.near) : null, miles: Number(cfg.withinMiles) || null, count, needEmail: cfg.needEmail !== false, save: cfg.saveAsContacts === true };
+      const found = await lookInBackground(db, { key: `research:${sr.idempotency_key}:${sr.attempt || 1}`, args, ...(providers.findOnline ? { run: providers.findOnline } : {}) });
+      if (!found) return { status: 'deferred', wakeAt: new Date(now.getTime() + 15000).toISOString(), error: 'Looking online. This can take a few minutes.', reason: 'research' };
+      return { status: 'succeeded', output: found };
+    }
+
+    case 'for_each': {
+      const items = await startBranches(db, { run, stepRun: sr, step, steps, cfg, now });
+      await writeRecipeAudit(db, { runId: run.id, stepRunId: sr.id, actor: 'engine', type: 'branches.started', detail: { stepId: step.id, count: items.length } });
+      if (cfg.waitForAll === false) return { status: 'succeeded', output: { items, count: items.length, started: true, stepRunId: sr.id } };
+      return { status: 'waiting', waitingFor: { branchesOf: sr.id, until: 'finished' }, wakeAt: Number(cfg.timeoutDays) > 0 ? new Date(now.getTime() + Number(cfg.timeoutDays) * 86400000).toISOString() : null };
+    }
+
+    case 'wait.all': {
+      const from = ctx.steps?.[cfg.for]?.output?.stepRunId;
+      if (!from) throw Object.assign(badRequest('Choose which “For each” step to wait for. It has to come first, and carry on without waiting.'), { noRetry: true });
+      const ms = Number(cfg.timeoutDays) > 0 ? Number(cfg.timeoutDays) * 86400000 : Number(cfg.timeoutHours) > 0 ? Number(cfg.timeoutHours) * 3600000 : 0;
+      return { status: 'waiting', waitingFor: { branchesOf: from, until: cfg.until === 'replied' ? 'replied' : 'finished' }, wakeAt: ms ? new Date(now.getTime() + ms).toISOString() : null };
+    }
+
+    case 'ask.choice': {
+      const { approval, waitingFor, aliveUntil } = await askToChoose(db, { run, stepRun: sr, step, cfg, ctx, providers, now, baseUrl,
+        signedLinks: async (id, { choices, hours }) => (await createSignedApprovalLinks(db, id, { choices: [...choices, 'reject'], expiresHours: hours, baseUrl })).links });
+      await db.query("UPDATE recipe_runs SET status = 'awaiting_approval', updated_at = $2 WHERE id = $1", [run.id, now.toISOString()]);
+      await keepAlive(db, run, aliveUntil);
+      await writeRecipeAudit(db, { runId: run.id, stepRunId: sr.id, actor: 'engine', type: 'approval.requested', detail: { approvalId: approval.id, title: approval.title, choices: waitingFor.choices.length } });
+      return { status: 'waiting', waitingFor, wakeAt: null, pauseRunTransition: true };
+    }
+
+    case 'table.write':
+      return { status: 'succeeded', output: await writeToTable(db, { run, cfg, item: ctx.item }) };
 
     case 'email.send':
     case 'sms.send': {
@@ -1872,6 +2050,12 @@ async function executeStep(db, run, sr, step, { providers, now, baseUrl }) {
       });
       if (!gate.allowed) throw new SafetyBlockError(gate.code, gate.reason);
 
+      const thread = cfg.replyTo ? await threadToAnswer(db, ctx.steps?.[cfg.replyTo]?.output) : {};
+      // An approval already given for this message, or for this step, is used. Otherwise the email waits for one,
+      // and that one can cover the others this step writes to and later runs.
+      const cover = run.dry_run ? null : await approvalFor(db, { run, steps, step, stepRun: sr, message: { to: toEmail, subject: cfg.subject || 'Update', body: cfg.body || cfg.message || '', account: cfg.account || null } });
+      const standing = !cover && !run.dry_run && mayUseSaved(run, sr) && !asksEachTime(steps, step)
+        ? { recipeId: run.recipe_id, stepId: step.id, fingerprint: emailFingerprint(steps, step) } : null;
       const emailRes = await providers.email.send({
         runId: run.id,
         stepRunId: sr.id,
@@ -1880,8 +2064,12 @@ async function executeStep(db, run, sr, step, { providers, now, baseUrl }) {
         subject: cfg.subject || 'Update',
         body: cfg.body || cfg.message || '',
         idempotencyKey: sr.idempotency_key,
+        ...thread,
+        ...(standing ? { standing } : {}),
       });
       if (emailRes.queuedApprovalId) {
+        const waiting = cover && (await db.query("SELECT 1 FROM approvals WHERE id = $1 AND status = 'pending'", [emailRes.queuedApprovalId])).rows[0];
+        if (waiting) await decide(db, emailRes.queuedApprovalId, { decision: 'approve', note: cover.note }, { actor: 'engine' });
         const delivery = (await db.query('SELECT status,result FROM approvals WHERE id=$1',[emailRes.queuedApprovalId])).rows[0];
         if (['approved','pending'].includes(delivery?.status)) {
           return {status:'deferred',wakeAt:new Date(now.getTime()+60000).toISOString(),error:delivery.status==='pending' ? 'Waiting for you to approve this email.' : 'Approved. Waiting for the email to be sent.',reason:'delivery'};
@@ -1925,6 +2113,13 @@ async function executeStep(db, run, sr, step, { providers, now, baseUrl }) {
         if (gate.code === 'outside_call_hours' && gate.deferUntil) {
           return { status: 'deferred', wakeAt: gate.deferUntil, error: gate.reason, reason: 'call_hours' };
         }
+        // On a second try, a limit on calls is no reason to fail: a daily one is waited out, and the run's own ends the tries.
+        const last = (await db.query("SELECT * FROM call_records WHERE step_run_id = $1 AND direction = 'outbound' AND status = ANY($2) ORDER BY started_at DESC LIMIT 1", [sr.id, UNANSWERED])).rows[0];
+        if (last && ['contact_daily_limit', 'daily_call_limit'].includes(gate.code)) {
+          const p = londonParts(now);
+          return { status: 'deferred', wakeAt: londonLocalToUtcDate(p.year, p.month, p.day + 1, 0, 5).toISOString(), error: `${gate.reason} Ringing again tomorrow.`, reason: 'call_retry' };
+        }
+        if (last && gate.code === 'max_calls_per_run') return { status: 'succeeded', output: { callId: last.id, providerCallId: last.provider_call_id, status: last.status, summary: last.summary } };
         throw new SafetyBlockError(gate.code, gate.reason);
       }
 
@@ -2049,7 +2244,9 @@ async function executeStep(db, run, sr, step, { providers, now, baseUrl }) {
         status: 'waiting',
         waitingFor: {
           eventKind,
-          all: Boolean(cfg.all) || Number(cfg.atLeast) > 1,
+          // Replies kept in a table are waited for from everyone, unless a number was asked for.
+          all: Boolean(cfg.all) || Number(cfg.atLeast) > 1 || Boolean(cfg.saveTo && !Number(cfg.atLeast)),
+          ...(cfg.saveTo && !run.dry_run ? { saveTo: String(cfg.saveTo) } : {}),
           ...(Number(cfg.atLeast) > 1 ? { atLeast: Math.floor(Number(cfg.atLeast)) } : {}),
           requireThread: Boolean(source),
           threadIds,
@@ -2161,6 +2358,21 @@ async function executeStep(db, run, sr, step, { providers, now, baseUrl }) {
       const title = cfg.title || step.name || 'Approval required';
       const summary = cfg.summary || '';
       const expiresInHours = Number(cfg.expiresInHours || cfg.timeoutHours || 24);
+      const email = step.config?.approves ? await askAboutEmail(db, { run, stepRun: sr, steps, ask: step, ctx, now, hours: expiresInHours }) : null;
+      if (email) {
+        if (email.done) return { status: 'succeeded', output: email.done };
+        if (email.refused) return { status: 'refused', outcome: email.refused === 'expired' ? 'onExpired' : 'onFailure', output: { approved: false, decision: email.refused } };
+        const { approval } = email;
+        if (email.fresh) {
+          const { links } = await createSignedApprovalLinks(db, approval.id, { expiresHours: expiresInHours, baseUrl });
+          await providers.notify.push({ title: approval.title, message: approval.summary, priority: 'high', actions: links, approvalId: approval.id,
+            url: baseUrl ? `${baseUrl}/#/recipes/runs/${approval.record_id}` : null, runId: run.id, stepRunId: sr.id });
+          await writeRecipeAudit(db, { runId: run.id, stepRunId: sr.id, actor: 'engine', type: 'approval.requested', detail: { approvalId: approval.id, title: approval.title, people: approval.payload.messages.length } });
+        }
+        await db.query("UPDATE recipe_runs SET status = 'awaiting_approval', updated_at = $2 WHERE id = $1", [run.id, now.toISOString()]);
+        await keepAlive(db, run, approval.expires_at || now);
+        return { status: 'waiting', waitingFor: { approvalId: approval.id, emailHash: email.hash }, wakeAt: null, pauseRunTransition: true };
+      }
       let options = null;
       if (rawConfig.choicesFrom) {
         const resolvedOpts = getByPath(ctx, rawConfig.choicesFrom);
@@ -2226,9 +2438,13 @@ async function executeStep(db, run, sr, step, { providers, now, baseUrl }) {
     }
 
     case 'ai.decide': {
-      const result = await providers.llm.decide({
+      const result = cfg.requireResult && run.dry_run ? {summary:'Dry run · AI review skipped.'} : await providers.llm.decide({
+        requireResult: cfg.requireResult === true,
         prompt: cfg.prompt || step.name,
-        context: ctx,
+        context: cfg.requireResult ? {
+          inputs:ctx.inputs, record:ctx.record,
+          steps:Object.fromEntries(Object.entries(ctx.steps || {}).map(([key,s])=>[key,{output:s.output?.value ?? s.output}])),
+        } : ctx,
         options: cfg.options || null,
         schema: cfg.schema || null,
       });
@@ -2268,28 +2484,31 @@ async function executeStep(db, run, sr, step, { providers, now, baseUrl }) {
       const tentative = step.type === 'calendar.confirm' || step.type === 'calendar.book'
         ? false
         : cfg.tentative !== false;
-      const startAt = cfg.startAt && Number.isFinite(Date.parse(String(cfg.startAt)))
-        ? new Date(cfg.startAt).toISOString()
-        : null;
-      const endAt = cfg.endAt && Number.isFinite(Date.parse(String(cfg.endAt)))
-        ? new Date(cfg.endAt).toISOString()
-        : null;
+      const startAt = ukTime(cfg.startAt);
+      const minutes = Math.min(7 * 1440, Number(cfg.durationMinutes) || 60);
+      const endAt = ukTime(cfg.endAt) || (startAt && (cfg.durationMinutes || cfg.reminders) ? new Date(Date.parse(startAt) + minutes * 60000).toISOString() : null);
+      const reminders = [...new Set((Array.isArray(cfg.reminders) ? cfg.reminders : []).map(Number).filter((n) => Number.isInteger(n) && n >= 0 && n <= 40320))].slice(0, 5);
+      // Something the owner agreed to in this run goes to their calendar. Anything else waits to be confirmed there.
+      const agreed = !run.dry_run && Object.values(ctx.steps || {}).some((s) => s?.output?.approved === true);
+      const toCalendar = !tentative && agreed && startAt && endAt && endAt > startAt;
 
       if (cfg.updateFromStep && ctx.steps?.[cfg.updateFromStep]?.output?.eventId) {
         const existingEventId = ctx.steps[cfg.updateFromStep].output.eventId;
         const { rows } = await db.query(
           `UPDATE recipe_calendar_events
-           SET title = COALESCE($2, title), tentative = $3, confirmed_at = CASE WHEN $3 = false THEN $4 ELSE NULL END, updated_at = $4
+           SET title = COALESCE($2, title), tentative = $3, confirmed_at = CASE WHEN $3 = false THEN $4::timestamptz ELSE NULL END, updated_at = $4,
+             start_at = coalesce($6, start_at), end_at = coalesce($7, end_at), sync_approved_at = CASE WHEN $8 THEN $4::timestamptz END,
+             reminder_minutes = CASE WHEN $9::jsonb = '[]' THEN reminder_minutes ELSE $9::jsonb END
            WHERE id = $1 AND run_id=$5 AND sync_approved_at IS NULL RETURNING *`,
-          [existingEventId, cfg.title || null, tentative, now.toISOString(),run.id],
+          [existingEventId, cfg.title || null, tentative, now.toISOString(),run.id, startAt, endAt, Boolean(toCalendar), JSON.stringify(reminders)],
         );
         return { status: 'succeeded', output: { eventId: existingEventId, event: rows[0] || null, tentative } };
       }
 
       const eventId = newId();
       const { rows } = await db.query(
-        `INSERT INTO recipe_calendar_events (id, run_id, property_id, calendar, title, start_at, end_at, tentative, confirmed_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+        `INSERT INTO recipe_calendar_events (id, run_id, property_id, calendar, title, start_at, end_at, tentative, confirmed_at, sync_approved_at, reminder_minutes)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
          RETURNING *`,
         [
           eventId,
@@ -2301,6 +2520,8 @@ async function executeStep(db, run, sr, step, { providers, now, baseUrl }) {
           endAt,
           tentative,
           tentative ? null : now.toISOString(),
+          toCalendar ? now.toISOString() : null,
+          JSON.stringify(reminders),
         ],
       );
       await writeRecipeAudit(db, {
@@ -2308,7 +2529,7 @@ async function executeStep(db, run, sr, step, { providers, now, baseUrl }) {
         stepRunId: sr.id,
         actor: 'engine',
         type: 'calendar.added',
-        detail: { eventId, calendar, tentative, title: rows[0].title },
+        detail: { eventId, calendar, tentative, title: rows[0].title, reminders, sync: Boolean(toCalendar) },
       });
       return { status: 'succeeded', output: { eventId, event: rows[0], tentative } };
     }
@@ -2329,6 +2550,8 @@ async function executeStep(db, run, sr, step, { providers, now, baseUrl }) {
       return { status: 'succeeded', output: { ...res, ...(where === 'both' ? { today: true } : {}) } };
     }
 
+    case 'table.add':
+      return { status: 'succeeded', output: await addToTable(db, { run, stepRun: sr, cfg, item: ctx.item, llm: providers.llm }) };
     case 'task.add':
       return { status: 'succeeded', output: await addTask(db, { run, stepRun: sr, cfg, now }) };
     case 'record.update':
@@ -2579,6 +2802,7 @@ export async function emitRecipeEvent(db, eventName, payload = {}, { dedupeKey =
   let skippedRunning = 0;
   const runIds = [];
   for (const recipe of recipes) {
+    if (eventName === 'connector.received' && payload.connectorRecipeId !== recipe.id) continue;
     // Prevent a recipe's own record.update step from re-enrolling itself infinitely.
     if (payload.sourceRecipeId && payload.sourceRecipeId === recipe.id) continue;
 
@@ -2837,7 +3061,7 @@ export async function tickScheduler(
   if (checkCronTriggers && !onlyRunId && !providers?.dryRun) {
     const { rows } = await db.query(`
       SELECT DISTINCT ON (sr.id,e.thread_ref) sr.run_id, e.id, e.thread_ref, e.from_address, e.mailbox,
-        e.subject, left(e.body_text, 12000) AS body
+        e.subject, e.received_at, left(e.body_text, 12000) AS body
       FROM recipe_step_runs sr JOIN recipe_runs r ON r.id=sr.run_id
       CROSS JOIN LATERAL jsonb_array_elements(sr.waiting_for->'expectedThreads') t
       JOIN emails e ON e.thread_ref=t->>'threadId' AND e.direction='in'
@@ -2850,11 +3074,20 @@ export async function tickScheduler(
           CASE WHEN jsonb_typeof(t->'to')='array' THEN t->'to' ELSE jsonb_build_array(t->>'to') END)) END
         AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(sr.waiting_for->'matchedReplies') m
           WHERE m->>'threadId'=e.thread_ref)
+        -- A later wait in the same conversation needs a newer reply than the one an earlier step already had.
+        AND NOT EXISTS (SELECT 1 FROM recipe_step_runs had, jsonb_array_elements(CASE WHEN jsonb_typeof(had.output->'replies')='array' THEN had.output->'replies' ELSE '[]'::jsonb END) m
+          WHERE had.run_id=sr.run_id AND had.id<>sr.id AND had.status='succeeded' AND m->>'threadId'=e.thread_ref
+            AND (m->>'emailId'=e.id::text OR (m->>'receivedAt')::timestamptz >= e.received_at))
       ORDER BY sr.id,e.thread_ref,e.received_at DESC`, [nowIso]);
     for (const e of rows) {
       await handleInboundEvent(db, 'email.reply', { runId:e.run_id, threadId:e.thread_ref,
-        from:e.from_address, mailbox:e.mailbox, emailId:e.id, subject:e.subject, body:e.body }, {now});
+        from:e.from_address, mailbox:e.mailbox, emailId:e.id, subject:e.subject, body:e.body, receivedAt:e.received_at }, {now});
     }
+  }
+
+  // Replies saved for a table are read by AI before the steps that use them.
+  if (!onlyRunId && !providers?.dryRun) {
+    await readRows(db, async () => (providers || await createProviders({ db, askAi, fetchImpl, dryRun: false, webhookBaseUrl: baseUrl })).llm, { now: new Date(nowIso) });
   }
 
   // Recover reports received while the call step was still being saved or paused.
@@ -2901,21 +3134,32 @@ export async function tickScheduler(
     }
   }
 
+  // Lists: move on what was waiting for everyone, then do what that lets happen below.
+  stats.processedSteps += await settleBranches(db, { now: new Date(nowIso), onlyRunId });
+  if (checkCronTriggers && !onlyRunId && !providers?.dryRun) {
+    const live = async () => providers || await createProviders({ db, askAi, fetchImpl, dryRun: false, webhookBaseUrl: baseUrl });
+    const tell = { notify: { push: async (m) => (await live()).notify.push(m) } };
+    await remindQuestions(db, { providers: tell, now: new Date(nowIso), baseUrl, keepAlive: (r, until) => keepAlive(db, r, until) });
+    await remindEvents(db, { providers: tell, now: new Date(nowIso) });
+  }
+
   // 4. Process due step runs using transaction-safe leasing
   const leaseUntil = new Date(new Date(nowIso).getTime() + 60000).toISOString();
   for (let i = 0; i < maxSteps; i += 1) {
     const leased = await db.transaction(async (tx) => {
       const { rows } = await tx.query(
         `SELECT * FROM recipe_step_runs
-         WHERE ($2::text IS NULL OR run_id = $2)
-           AND run_id IN (SELECT id FROM recipe_runs WHERE status IN ('running', 'waiting') AND (NOT $3::boolean OR dry_run))
+         WHERE ($2::text IS NULL OR run_id IN (SELECT id FROM recipe_runs WHERE id = $2 OR parent_run_id = $2 OR id = (SELECT parent_run_id FROM recipe_runs WHERE id = $2)))
+           AND run_id IN (SELECT id FROM recipe_runs WHERE status IN ('running', 'waiting') AND (NOT $3::boolean OR dry_run)
+             AND (parent_run_id IS NULL OR EXISTS (SELECT 1 FROM recipe_runs p WHERE p.id = recipe_runs.parent_run_id AND p.status IN ('running', 'waiting', 'awaiting_approval')))
+             AND (dry_run OR NOT EXISTS (SELECT 1 FROM recipes WHERE recipes.id=recipe_runs.recipe_id AND is_example)))
            AND (
              (status = 'pending' AND (wake_at IS NULL OR wake_at <= $1))
              OR
              (status = 'waiting' AND wake_at IS NOT NULL AND wake_at <= $1)
            )
            AND (countdown_until IS NULL OR countdown_until <= $1) AND (lease_until IS NULL OR lease_until <= $1)
-         ORDER BY created_at ASC
+         ORDER BY created_at ASC, id
          LIMIT 1
          FOR UPDATE SKIP LOCKED`,
         [nowIso, onlyRunId, Boolean(providers?.dryRun)],
@@ -2948,7 +3192,9 @@ export async function tickScheduler(
       // Handle waking timers (wait.duration / wait.event timeout / async call timeout)
       if (leased.status === 'waiting') {
         const wf = leased.waiting_for || {};
-        if (wf.timer) {
+        if (wf.branchesOf) {
+          await completeWaitingEventStep(db, leased, { which: 'timeout', ...await branchResults(db, wf.branchesOf) }, { now: new Date(nowIso) });
+        } else if (wf.timer) {
           const out = { waitedUntil: leased.wake_at };
           await completeWaitingEventStep(db, leased, out, { now: new Date(nowIso) });
         } else if (wf.eventKind === 'call.completed') {
@@ -2982,6 +3228,8 @@ export async function tickScheduler(
         providers: stepProviders,
         now: new Date(nowIso),
         baseUrl,
+        steps,
+        logger,
       });
 
       if (outcome.status === 'cancelled_by_dnc' || outcome.status === 'post_call_approval') {
@@ -2997,7 +3245,14 @@ export async function tickScheduler(
         // A run must not expire while its call waits for the hours to open.
         await db.query(`UPDATE recipe_runs SET status = 'waiting', updated_at = $2,
             expires_at = CASE WHEN $3::boolean AND expires_at <= $4::timestamptz THEN $4::timestamptz + interval '1 day' ELSE expires_at END
-          WHERE id = $1 AND status IN ('running','waiting')`, [run.id, nowIso, outcome.reason === 'call_hours', outcome.wakeAt]);
+          WHERE id = $1 AND status IN ('running','waiting')`, [run.id, nowIso, ['call_hours', 'call_retry'].includes(outcome.reason), outcome.wakeAt]);
+        continue;
+      }
+
+      if (outcome.status === 'refused') {
+        await db.query("UPDATE recipe_step_runs SET status = 'succeeded', output = $2, error = NULL, lease_until = NULL, finished_at = $3, updated_at = $3 WHERE id = $1", [leased.id, JSON.stringify(outcome.output), nowIso]);
+        await updateRunContextStep(db, run, leased.step_id, outcome.output);
+        await refuseStep(db, run, step, outcome.outcome, steps, { now: new Date(nowIso) });
         continue;
       }
 
@@ -3006,8 +3261,8 @@ export async function tickScheduler(
           `UPDATE recipe_step_runs SET status = 'waiting', waiting_for = $2, wake_at = $3, lease_until = NULL, updated_at = $4 WHERE id = $1`,
           [leased.id, JSON.stringify(outcome.waitingFor || {}), outcome.wakeAt || null, nowIso],
         );
-        // A run must not expire before the deadline of the result it is waiting for.
-        if (outcome.waitingFor?.want !== undefined) await db.query("UPDATE recipe_runs SET expires_at = greatest(expires_at, $2::timestamptz + interval '1 day') WHERE id = $1", [run.id, outcome.wakeAt]);
+        // A run must not expire before the end of its own wait.
+        if (outcome.wakeAt) await keepAlive(db, run, outcome.wakeAt);
         if (!outcome.pauseRunTransition) {
           await db.query(`UPDATE recipe_runs SET status = 'waiting', updated_at = $2 WHERE id = $1`, [run.id, nowIso]);
         }
@@ -3100,13 +3355,50 @@ export async function tickScheduler(
               `UPDATE recipe_runs SET status = 'failed', finished_at = $2, updated_at = $2 WHERE id = $1`,
               [run.id, nowIso],
             );
+            await stopBranches(db, { parentId: run.id, now: new Date(nowIso) });
           }
         }
       }
     }
   }
+  if (stats.processedSteps) stats.processedSteps += await settleBranches(db, { now: new Date(nowIso), onlyRunId });
 
   return stats;
+}
+
+/** Reminders before something in the calendar, on Today and by notification. */
+async function remindEvents(db, { providers, now }) {
+  const { rows } = await db.query(
+    `SELECT e.*, m.value::int AS minutes FROM recipe_calendar_events e JOIN recipe_runs r ON r.id = e.run_id, jsonb_array_elements_text(e.reminder_minutes) m
+     WHERE NOT e.tentative AND NOT r.dry_run AND r.status NOT IN ('cancelled', 'expired', 'failed') AND e.start_at > $1
+       AND e.start_at - (m.value::int * interval '1 minute') <= $1 AND NOT e.reminders_sent @> to_jsonb(m.value::int) LIMIT 50`, [now.toISOString()]);
+  for (const e of rows) {
+    const claimed = await db.query("UPDATE recipe_calendar_events SET reminders_sent = reminders_sent || to_jsonb($2::int) WHERE id = $1 AND NOT reminders_sent @> to_jsonb($2::int)", [e.id, e.minutes]);
+    // Booked for sooner than the reminder: it was only just agreed, so there is nothing to be reminded of.
+    if (!claimed.rowCount || new Date(e.start_at).getTime() - new Date(e.created_at).getTime() < e.minutes * 60000) continue;
+    const when = new Date(e.start_at).toLocaleString('en-GB', { timeZone: 'Europe/London', weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+    await db.query('INSERT INTO today_notices (id, title, message, run_id, step_run_id) VALUES ($1, $2, $3, $4, $5) ON CONFLICT (step_run_id) DO NOTHING',
+      [newId(), `Coming up: ${e.title}`.slice(0, 200), when, e.run_id, `reminder:${e.id}:${e.minutes}`]);
+    await providers.notify.push({ title: `Coming up: ${e.title}`, message: when, priority: 'default', runId: e.run_id, stepRunId: null });
+  }
+}
+
+/** A date and time as ISO. One written without a time zone is UK time, whatever clock the server keeps. */
+export function ukTime(value) {
+  const text = String(value ?? '').trim();
+  if (!text || !Number.isFinite(Date.parse(text))) return null;
+  const m = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{1,2}):(\d{2})(?::\d{2}(?:\.\d+)?)?$/.exec(text);
+  return (m ? londonLocalToUtcDate(+m[1], +m[2], +m[3], +m[4], +m[5]) : new Date(text)).toISOString();
+}
+
+/** What an email needs to go out as a reply: to their last message if there is one, or to the one you sent. */
+async function threadToAnswer(db, out) {
+  if (!out) return {};
+  const last = [out.reply, ...(out.replies || [])].filter(Boolean).pop();
+  const mail = last?.emailId ? (await db.query('SELECT message_id, thread_ref FROM emails WHERE id = $1', [last.emailId])).rows[0] : null;
+  const threadId = mail?.thread_ref || last?.threadId || out.threadId || null;
+  const inReplyTo = mail?.message_id || (!last && out.messageId) || null;
+  return { ...(threadId ? { threadId } : {}), ...(inReplyTo ? { inReplyTo } : {}) };
 }
 
 export async function runDryRun(
@@ -3172,7 +3464,7 @@ export async function runDryRun(
       if (!advanceTimers) break;
       const nextDue = (await db.query(
         `SELECT wake_at FROM recipe_step_runs
-         WHERE run_id = $1 AND status IN ('pending', 'waiting') AND wake_at IS NOT NULL
+         WHERE (run_id = $1 OR run_id IN (SELECT id FROM recipe_runs WHERE parent_run_id = $1 AND status IN ('running', 'waiting'))) AND status IN ('pending', 'waiting') AND wake_at IS NOT NULL
          ORDER BY wake_at ASC LIMIT 1`,
         [run.id],
       )).rows[0];

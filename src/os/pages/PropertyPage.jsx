@@ -8,30 +8,37 @@ import PortalLinkButton from '../components/PortalLinkButton.jsx';
 import { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { Button, Card, EmptyState, Modal, Notice, Row, Sections, Select, Stat, Tabs, Tag, TextInput, cx, IconButton, TextButton, BackLink, Heading, Caret } from '../../components/ui.jsx';
+import { Button, Card, EmptyState, Notice, Row, Sections, Select, Stat, Tabs, Tag, TextInput, cx, TextButton, BackLink, Heading, Caret, FigureRow } from '../../components/ui.jsx';
+import { toastSaved } from '../toast.js';
 import { lookupPostcode } from '../../lib/data/postcodes.js';
 import { navigate } from '../../router.js';
 import { api, openAttachment, useLoad } from '../api.js';
+import { useAgencyChoices } from '../agencyChoices.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 import { useSession } from '../session.jsx';
-import { CustomFieldInputs, EntityChip, ErrorNotice, Loading, PageHeader, RequireServer, SkeletonDetail, SkeletonList, Table, TableHeader, formatCustom, useFieldDefs } from '../components.jsx';
+import { ownerName } from '../components/RecordOwner.jsx';
+import { CustomFieldInputs, EntityChip, ErrorNotice, RecordError, Loading, PageHeader, RequireServer, SkeletonDetail, SkeletonList, Table, TableHeader, formatCustom, useFieldDefs } from '../components.jsx';
 import DriveFiles from '../DriveFiles.jsx';
+import LinkedRecords from '../components/LinkedRecords.jsx';
 import { RecordModal, RecordSection } from '../records.jsx';
 import { HOME_FIELDS, INSURANCE_FIELDS, LOAN_FIELDS, RENT_FREQUENCIES, complianceFields, money, monthlyRent, tenancyFields } from '../fields.js';
 import { AreaFlags } from './PlanningPage.jsx';
 import { WhatToDo } from './AdvicePage.jsx';
 import { PROPERTY_TABS, findSection, tabsFor } from '../../lib/pageSections.js';
 import { PropertyArea } from './AreaPage.jsx';
-import { HomeDetails, PropertyProjects, ServiceCharges, TenancyStatus } from '../components/PropertyFacts.jsx';
+import { HomeDetails, PropertyProjects, ServiceCharges, PropertyAnswer } from '../components/PropertyFacts.jsx';
+import { PropertyPerformance } from './PerformancePage.jsx';
 import { useBooks } from './Books.jsx';
 import { usePhotoUrl } from '../useAuthImage.js';
 import { useFinancePeriod } from '../components/FinancePeriod.jsx';
 import { InvoicesPanel } from './Invoices.jsx';
 import { STRATEGIES, rulesFor, NATIONS, dayMonth, daysUntil, dueLabel, dueTone, todayIso } from '../format.js';
+import { stored } from '../../lib/format.js';
 
 import { PropertyRentalRules } from './RentalRulesPage.jsx';
 import { Journey } from './Investor.jsx';
 import { TranscriptModal, formatLondonDateTime } from '../components/CallsInbox.jsx';
+import FormModal, { Fields, More, Rows } from '../components/FormModal.jsx';
 
 export { tenancyFlags };
 export default function PropertyPage({ id, tab }) {
@@ -46,20 +53,20 @@ function Property({ id, address }) {
   const session = useSession();
   const prop = useLoad(() => api.get(`/api/properties/${id}`), id);
   if (prop.loading) return <SkeletonDetail />;
-  if (prop.error) return <ErrorNotice error={prop.error} />;
+  if (prop.error) return <RecordError error={prop.error} name="Property" onRetry={prop.reload} back={{ label: 'properties', href: '#/portfolio' }} />;
   const p = prop.data;
   const canWrite = session.canWrite(p.entity_id);
-  const tabs = tabsFor(PROPERTY_TABS, session.isOwner);
+  const tabs = tabsFor(PROPERTY_TABS, session);
   const { tab, section } = findSection(tabs, address);
   const parts = {
     projects: () => <PropertyProjects p={p} />,
     'service-charges': () => <ServiceCharges p={p} canWrite={canWrite} />,
     'floor-plan': () => <PropertyPlan property={p} canWrite={canWrite} />,
-    overview: () => <Overview p={p} canWrite={canWrite} reload={prop.reload} />,
     area: () => <PropertyArea p={p} canWrite={canWrite} reload={prop.reload} />,
     tenancy: () => <><Tenancy p={p} canWrite={canWrite} />{p.nation === 'england' && <PropertyRentalRules propertyId={p.id} />}</>,
     compliance: () => <Compliance p={p} canWrite={canWrite} />,
     maintenance: () => <PropertyPlan property={p} canWrite={canWrite} historyOnly />,
+    returns: () => <PropertyPerformance p={p} />,
     money: () => <Money p={p} />,
     sell: () => <WhatToDo p={p} />,
     value: () => <Value p={p} canWrite={canWrite} />,
@@ -90,11 +97,14 @@ function Property({ id, address }) {
     invoices: () => (
         <InvoicesPanel entityId={p.entity_id} propertyId={p.id} propertyName={p.name} />
     ),
+    linked: () => <LinkedRecords p={p} canWrite={canWrite} />,
     documents: () => <DriveFiles recordType="property" recordId={p.id} canWrite={canWrite} />,
     emails: () => <RecordEmails query={{ property_id: p.id }} name={p.name} />,
     activity: () => <><Journey p={p} /><PropertyLogCard propertyId={p.id} /></>,
   };
-  const sections = (all) => <Sections key={tab.id} name={`property:${tab.id}`} sections={tab.sections} wanted={section}>{(part) => all[part]()}</Sections>;
+  // Overview keeps its closed rows in the left column, so the photo and map beside it never push them down (F-592).
+  const rows = (list) => <Sections key={tab.id} name={`property:${tab.id}`} sections={list} wanted={section}>{(part) => parts[part]()}</Sections>;
+  const beside = tab.id === 'overview';
   return (
     <>
       <BackLink className="lg:hidden" href="#/portfolio/properties">Portfolio</BackLink>
@@ -108,14 +118,15 @@ function Property({ id, address }) {
       <div className="mb-3">
         <Tabs tabs={tabs} active={tab.id} onChange={(t) => navigate(`/property/${id}/${t}`)} />
       </div>
-      {sections(parts)}
+      {beside ? <Overview p={p} canWrite={canWrite} reload={prop.reload}>{rows(tab.sections.filter((s) => !s.main))}</Overview> : rows(tab.sections)}
     </>
   );
 }
 
 function Tenancy({ p, canWrite }) {
   const lists = useLoad(() => api.get('/api/config/lists'), 'lists');
-  const agents = useLoad(() => api.get('/api/contacts', { kind: 'Letting agent', sort: 'name' }), 'agents');
+  const lets = useLoad(() => api.get('/api/tenancies', { property_id: p.id }), `agents-of-${p.id}`);
+  const agents = useAgencyChoices([p.letting_agent_id, ...(lets.data || []).map((t) => t.agent_contact_id)]);
   const settings = useLoad(() => api.get('/api/config/settings'), 'settings');
   const alerts = settings.data?.tenancy_alerts || {};
   const freq = (v) => RENT_FREQUENCIES.find((f) => f.value === v)?.label.toLowerCase() || v;
@@ -132,7 +143,7 @@ function Tenancy({ p, canWrite }) {
             <div className="mt-1 flex flex-wrap gap-1">{tenancyFlags(t, alerts, p.nation).map((f) => <Tag key={f.text} tone={f.tone}>{f.text}</Tag>)}</div>
           </div>
         ) },
-        { key: 'status', label: 'Status', render: (t) => <Tag tone={t.status === 'ended' ? 'neutral' : 'success'}>{t.status}</Tag> },
+        { key: 'status', label: 'Status', render: (t) => <Tag tone={t.status === 'ended' ? 'neutral' : 'success'}>{stored(t.status)}</Tag> },
         { key: 'term', label: 'Term', render: (t) => `${t.start_on ? dayMonth(t.start_on) : '?'} to ${t.ended_on ? dayMonth(t.ended_on) : t.fixed_term_end && fixedTermsApply(p.nation, todayIso()) ? dayMonth(t.fixed_term_end) : 'rolling'}` },
         { key: 'rent', label: 'Rent', align: 'right', render: (t) => (t.rent == null ? '—' : <div>{money(t.rent)} <span className="text-xs text-muted">{freq(t.rent_frequency)}</span>{t.rent_frequency !== 'monthly' && <div className="text-xs text-muted">{money(monthlyRent(t))} a month</div>}</div>) },
         { key: 'deposit', label: 'Deposit', align: 'right', render: (t) => (t.deposit == null ? '—' : <div>{money(t.deposit)}<div className="text-xs text-muted">{t.deposit_scheme || ''}</div></div>) },
@@ -141,7 +152,7 @@ function Tenancy({ p, canWrite }) {
       path="property-visits" query={{ property_id: p.id, sort: 'visited_on', dir: 'desc' }} defaults={{ property_id: p.id, visited_on: todayIso() }}
       canWrite={canWrite} addLabel="Record visit" empty="No visits recorded."
       fields={[
-        { key: 'visited_on', label: 'Date', type: 'date', required: true },
+        { key: 'visited_on', label: 'Date', type: 'date', required: true, need: 'a date' },
         { key: 'notes', label: 'What you found', type: 'textarea' },
       ]}
       columns={[
@@ -162,19 +173,19 @@ function Value({ p, canWrite }) {
     <div className="space-y-3 sm:space-y-4">
       {nw.error && <ErrorNotice error={nw.error} />}
       {x && (
-        <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+        <FigureRow label="Value and borrowing">
           <Stat dark label="Value" value={money(x.value)} hint={x.valueSource ? `${x.valueSource}, ${dayMonth(x.valuedOn)}` : 'Add a valuation or the purchase price'} />
           <Stat label="Equity" value={money(x.equity)} hint={`Borrowing ${money(x.debt)}`} />
           <Stat label="Loan to value" value={x.ltv != null ? `${x.ltv}%` : '—'} hint={x.ltv != null && x.ltv > 75 ? 'Above 75%: fewer remortgage options' : 'Of current value'} />
           <Stat label="Capital gains base cost" value={money(x.baseCost)} hint={x.baseCost != null ? `Gain if sold at value ${money(x.gain)}` : 'Add the purchase price (Overview › Edit)'} />
-        </div>
+        </FigureRow>
       )}
       <RecordSection title="Valuations" info="Latest drives equity and LTV" path="valuations"
         query={{ property_id: p.id, sort: 'valued_on', dir: 'desc' }} defaults={{ property_id: p.id, valued_on: todayIso(), source: 'estimate' }} canWrite={canWrite}
         addLabel="Add valuation" onChange={nw.reload}
         fields={[
-          { key: 'valued_on', label: 'Date', type: 'date', required: true },
-          { key: 'amount', label: 'Value (£)', type: 'money', required: true },
+          { key: 'valued_on', label: 'Date', type: 'date', required: true, need: 'a date' },
+          { key: 'amount', label: 'Value (£)', type: 'money', required: true, need: 'a value' },
           { key: 'source', label: 'Source', type: 'select', options: SOURCES.map(([value, label]) => ({ value, label })) },
           { key: 'notes', label: 'Notes', type: 'textarea' },
         ]}
@@ -196,39 +207,42 @@ function Value({ p, canWrite }) {
   );
 }
 
-/** Two columns. `children` puts the foldable rows (floor plan, area, projects) above the main cards in the left one (F-406). */
-function Overview({ p, canWrite, reload }) {
+/** Two columns. `children`, the foldable rows (floor plan, area, projects), go under the main cards in the left one. */
+function Overview({ p, canWrite, reload, children }) {
   const session = useSession();
   const defs = useFieldDefs('property');
+  const prices = session.can('finance');
   const history = useLoad(() => api.get('/api/property-ownership', { property_id: p.id, sort: 'owned_from' }), p.id);
   const agent = useLoad(() => (p.letting_agent_id ? api.get(`/api/contacts/${p.letting_agent_id}`) : Promise.resolve(null)), p.letting_agent_id || 'none');
+  const agency = useAgencyChoices([p.letting_agent_id]).data?.find((a) => a.id === p.letting_agent_id)?.name;
   const [editing, setEditing] = useState(false);
   const [transferring, setTransferring] = useState(false);
   return (
     <div className="grid gap-3 sm:gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
       <div className="min-w-0 space-y-3 sm:space-y-4">
-        <TenancyStatus p={p} />
-        <HomeDetails p={p} actions={canWrite && <Button onClick={() => setEditing(true)}>Edit</Button>} />
-        <Card title="Address and purchase" actions={canWrite && <Button onClick={() => setEditing(true)}>Edit</Button>}>
+        <PropertyAnswer p={p} canWrite={canWrite} />
+        <HomeDetails p={p} actions={canWrite && <Button onClick={() => setEditing(true)}>Edit</Button>}>
           <Row label="Address" value={p.address || '—'} />
           <Row label="Postcode" value={p.postcode || '—'} />
-          <Row label="Tenure" value={p.tenure || '—'} />
+          <Row label="Tenure" value={stored(p.tenure)} />
           <Row label="Strategy" value={STRATEGIES.find((s) => s.value === (p.strategy || 'single_let'))?.label} />
-          <Row label="Status" value={p.status} />
+          <Row label="Status" value={stored(p.status)} />
           <Row label="Bought" value={dayMonth(p.acquired_on)} />
-          <Row label="Purchase price" value={money(p.purchase_price)} />
+          {prices && <Row label="Purchase price" value={money(p.purchase_price)} />}
           <Row label="UPRN" value={p.uprn || '—'} />
-          <Row label="Letting agent" value={agent.data ? <a className="text-brand underline" href={`#/contact/${agent.data.id}`}>{agent.data.company || agent.data.name}</a> : p.letting_agent_id ? '…' : 'Not set'} />
+          <Row label="Letting agent" value={agent.data ? <a className="text-brand underline" href={agent.data.company_id ? `#/company/${encodeURIComponent(agent.data.company_id)}` : `#/contact/${agent.data.id}`}>{agency || agent.data.company || agent.data.name}</a> : p.letting_agent_id ? '…' : 'Not set'} />
+          <Row label="Record owner" value={ownerName(session, p.owner_user_id) || '—'} />
           <Row label="Calendar" value={p.calendar_target === 'personal' ? 'Personal' : p.calendar_target === 'work' ? 'Work' : 'Default'} />
           {(defs.data || []).filter((d) => !d.archived).map((d) => <Row key={d.key} label={d.label} value={formatCustom(d, p.custom?.[d.key])} />)}
-        </Card>
+        </HomeDetails>
         <PropertyLogCard propertyId={p.id} />
+        {children}
       </div>
       <div className="space-y-3 sm:space-y-4">
         <MainPhotoCard p={p} canWrite={canWrite} reload={reload} />
         <PropertyMapCard p={p} />
         <AgentCard p={p} agent={agent.data} canWrite={canWrite} onSet={() => setEditing(true)} />
-        <Card title="Ownership history" info="Money is booked to whoever owned the property on the day" actions={session.isOwner && <Button size="sm" onClick={() => setTransferring(true)}>Transfer</Button>}>
+        {session.can('owners') && <Card title="Ownership history" info="Money is booked to whoever owned the property on the day" actions={session.isOwner && <Button size="sm" onClick={() => setTransferring(true)}>Transfer</Button>}>
           <ErrorNotice error={history.error} />
           {(history.data || []).map((h) => (
             <div key={h.id} className="flex items-center justify-between gap-2 border-t border-line py-2 text-sm first:border-t-0">
@@ -236,7 +250,7 @@ function Overview({ p, canWrite, reload }) {
               <span className="text-muted">{h.owned_from === '1900-01-01' ? 'from the start' : dayMonth(h.owned_from)} – {h.owned_to ? dayMonth(h.owned_to) : 'now'}</span>
             </div>
           ))}
-        </Card>
+        </Card>}
       </div>
       {editing && <EditPropertyModal p={p} defs={defs.data} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); reload(); }} />}
       {transferring && <TransferModal p={p} onClose={() => setTransferring(false)} onSaved={() => { setTransferring(false); reload(); history.reload(); }} />}
@@ -266,16 +280,13 @@ function PropertyLogCard({ propertyId }) {
   );
   const [openCallId, setOpenCallId] = useState(null);
   const entries = Array.isArray(log.data) ? log.data : [];
+  if (!entries.length && !log.error) return null; // only once a recipe or call has written something
 
   return (
     <>
       <Card title="Property log">
         <ErrorNotice error={log.error} onRetry={log.reload} />
-        {log.loading ? (
-          <Loading />
-        ) : entries.length === 0 ? (
-          <p className="text-sm text-muted">No automated recipe or call log entries yet.</p>
-        ) : (
+        {entries.length > 0 && (
           <ul className="divide-y divide-line">
             {entries.map((entry) => (
               <li key={entry.id} className="space-y-1.5 py-2.5 first:pt-0 last:pb-0">
@@ -475,7 +486,7 @@ function MainPhotoCard({ p, canWrite, reload }) {
       actions={canWrite && p.photo_id && (
         <div className="flex gap-1">
           <Button size="sm" disabled={busy} onClick={() => input.current?.click()}>{busy ? 'Saving…' : 'Change'}</Button>
-          <Button size="sm" variant="ghost" disabled={busy} title="The file stays in Documents" onClick={() => run(() => api.patch(`/api/properties/${p.id}`, { photo_id: null }))}>Clear</Button>
+          <Button size="sm" disabled={busy} title="The file stays in Documents" onClick={() => run(() => api.patch(`/api/properties/${p.id}`, { photo_id: null }))}>Clear</Button>
         </div>
       )}
     >
@@ -505,13 +516,14 @@ const FREE_MAIL = ['gmail.com', 'googlemail.com', 'outlook.com', 'hotmail.com', 
 /** The property's letting agent and every email recorded from them (anyone at their domain). */
 function AgentCard({ p, agent, canWrite, onSet }) {
   const session = useSession();
+  const mail = session.isOwner && session.can('email');
   const at = String(agent?.email || '').toLowerCase().split(/[,;\s]+/)[0].split('@')[1] || '';
   // A personal mailbox domain would pull in everyone's mail, so fall back to this contact only.
   const domain = FREE_MAIL.includes(at) ? '' : at;
   const [mine, setMine] = useState(true);
   const emails = useLoad(
-    () => (agent && session.isOwner ? api.get('/api/email', { ...(domain ? { domain } : { contact_id: agent.id }), ...(mine ? { property_id: p.id } : {}), limit: 50 }) : Promise.resolve([])),
-    `${agent?.id}:${domain}:${mine}`,
+    () => (agent && mail ? api.get('/api/email', { ...(domain ? { domain } : { contact_id: agent.id }), ...(mine ? { property_id: p.id } : {}), limit: 50 }) : Promise.resolve([])),
+    `${agent?.id}:${domain}:${mine}:${mail}`,
   );
   if (!p.letting_agent_id) {
     return (
@@ -523,10 +535,10 @@ function AgentCard({ p, agent, canWrite, onSet }) {
   }
   if (!agent) return <Card title="Letting agent"><Loading /></Card>;
   return (
-    <Card title="Letting agent" actions={canWrite && <Button size="sm" variant="ghost" onClick={onSet}>Change</Button>}>
+    <Card title="Letting agent" actions={canWrite && <Button size="sm" onClick={onSet}>Change</Button>}>
       <a href={`#/contact/${agent.id}`} className="font-medium text-brand hover:underline">{agent.company || agent.name}</a>
       <div className="mt-1 text-sm text-muted">{[agent.company ? agent.name : null, agent.email, agent.phone].filter(Boolean).join(' · ')}</div>
-      {session.isOwner && (
+      {mail && (
         <div className="mt-4">
           <div className="mb-2 flex items-center justify-between gap-2">
             <Heading>Emails</Heading>
@@ -574,58 +586,66 @@ function PropertyEditor({property,close,reload}) {
 }
 
 function EditPropertyModal({ p, defs, onClose, onSaved }) {
-  const [form, setForm] = useState({ name: p.name, address: p.address || '', postcode: p.postcode || '', nation: p.nation, tenure: p.tenure || '', strategy: p.strategy || 'single_let', ...Object.fromEntries(HOME_FIELDS.map((f) => [f.key, p[f.key] ?? ''])), status: p.status, acquired_on: p.acquired_on || '', uprn: p.uprn || '', purchase_price: p.purchase_price ?? '', purchase_costs: p.purchase_costs ?? '', letting_agent_id: p.letting_agent_id || '', calendar_target: p.calendar_target || '', custom: p.custom || {} });
-  const agents = useLoad(() => api.get('/api/contacts', { kind: 'Letting agent', sort: 'name', limit: 500, fields: 'summary' }), 'agents');
+  const prices = useSession().can('finance');
+  const [form, setForm] = useState({ name: p.name, address: p.address || '', postcode: p.postcode || '', nation: p.nation, tenure: p.tenure || '', strategy: p.strategy || 'single_let', ...Object.fromEntries(HOME_FIELDS.map((f) => [f.key, p[f.key] ?? ''])), status: p.status, acquired_on: p.acquired_on || '', uprn: p.uprn || '', purchase_price: p.purchase_price ?? '', purchase_costs: p.purchase_costs ?? '', letting_agent_id: p.letting_agent_id || '', calendar_target: p.calendar_target || '', owner_user_id: p.owner_user_id ?? null, custom: p.custom || {} });
+  const agents = useAgencyChoices([p.letting_agent_id]);
   const [error, setError] = useState(null);
   const set = (patch) => setForm((f) => ({ ...f, ...patch }));
+  const [busy, setBusy] = useState(false);
   const save = async () => {
+    setBusy(true);
     try {
       await api.patch(`/api/properties/${p.id}`, { ...form, ...Object.fromEntries(HOME_FIELDS.map((f) => [f.key, form[f.key] === '' ? null : ['whole', 'number'].includes(f.type) ? Number(form[f.key]) : form[f.key]])), letting_agent_id: form.letting_agent_id || null, calendar_target: form.calendar_target || null, acquired_on: form.acquired_on || null, purchase_price: form.purchase_price === '' ? null : Number(form.purchase_price), purchase_costs: form.purchase_costs === '' ? null : Number(form.purchase_costs) });
+      toastSaved();
       onSaved();
     } catch (e) {
       setError(e);
+    } finally {
+      setBusy(false);
     }
   };
+  const box = (key) => ({ value: form[key], onChange: (v) => set({ [key]: v }) });
+  const pounds = (key) => ({ inputMode: 'decimal', value: form[key], onChange: (v) => set({ [key]: v.replace(/[^0-9.]/g, '') }) });
   return (
-    <Modal open wide title="Edit property" onClose={onClose} footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" onClick={save}>Save</Button></>}>
-      <div className="space-y-4">
-        <ErrorNotice error={error} />
-        <div className="grid gap-3 sm:grid-cols-2">
-          <TextInput label="Short name" value={form.name} onChange={(v) => set({ name: v })} />
-          <TextInput label="Address" value={form.address} onChange={(v) => set({ address: v })} />
-          <TextInput label="Postcode" value={form.postcode} onChange={(v) => set({ postcode: v.toUpperCase() })} />
-          <Select label="Nation" value={form.nation} onChange={(v) => set({ nation: v })} options={NATIONS} />
-          <TextInput label="Tenure" value={form.tenure} onChange={(v) => set({ tenure: v })} />
-          <Select label="Strategy" info="Decides which compliance checks apply" value={form.strategy} onChange={(v) => set({ strategy: v })} options={STRATEGIES} />
-          <Select label="Status" value={form.status} onChange={(v) => set({ status: v })} options={['owned', 'refurb', 'let', 'void', 'for_sale', 'sold'].map((s) => ({ value: s, label: s.replace('_', ' ') }))} />
-          <TextInput label="Bought on" type="date" value={form.acquired_on} onChange={(v) => set({ acquired_on: v })} />
-          <TextInput label="UPRN" value={form.uprn} onChange={(v) => set({ uprn: v })} />
-          <Select label="Letting agent" hint={agents.data?.length ? null : 'Add a contact with type Letting agent first'} value={form.letting_agent_id} onChange={(v) => set({ letting_agent_id: v })}
-            options={[{ value: '', label: 'None' }, ...(agents.data || []).map((c) => ({ value: c.id, label: c.company ? `${c.company} (${c.name})` : c.name }))]} />
-          <Select
-            label="Calendar"
-            info="Target calendar for viewings and events"
-            value={form.calendar_target}
-            onChange={(v) => set({ calendar_target: v })}
-            options={[
-              { value: '', label: 'Default' },
-              { value: 'personal', label: 'Personal' },
-              { value: 'work', label: 'Work' },
-            ]}
-          />
-          <TextInput label="Purchase price (£)" inputMode="decimal" value={form.purchase_price} onChange={(v) => set({ purchase_price: v.replace(/[^0-9.]/g, '') })} />
-          <TextInput label="Buying costs (£)" info="Stamp duty, legal, survey" inputMode="decimal" value={form.purchase_costs} onChange={(v) => set({ purchase_costs: v.replace(/[^0-9.]/g, '') })} />
-        </div>
-        <Heading>Property details</Heading>
-        <div className="grid gap-3 sm:grid-cols-3">
-          {HOME_FIELDS.map((f) => (f.type === 'select'
-            ? <Select key={f.key} label={f.label} value={form[f.key]} onChange={(v) => set({ [f.key]: v })} options={[...new Set([...f.options, form[f.key]])].map((value) => ({ value, label: value || 'Not set' }))} />
-            : <TextInput key={f.key} label={f.label} info={f.hint} inputMode={f.type === 'text' ? undefined : 'decimal'} value={form[f.key]}
-                onChange={(v) => set({ [f.key]: f.type === 'whole' ? v.replace(/\D/g, '') : f.type === 'number' ? v.replace(/[^0-9.]/g, '') : v })} />))}
-        </div>
-        <CustomFieldInputs defs={defs} value={form.custom} onChange={(custom) => set({ custom })} />
-      </div>
-    </Modal>
+    <FormModal title="Edit property" owner={{ value: form.owner_user_id, onChange: (v) => set({ owner_user_id: v }) }} onClose={onClose} save={save} busy={busy} error={error} needs={!form.name.trim() && 'a name'}>
+      <Fields>
+        <TextInput label="Short name" {...box('name')} />
+        <Select label="Status" {...box('status')} options={['owned', 'refurb', 'let', 'void', 'for_sale', 'sold'].map((s) => ({ value: s, label: stored(s) }))} />
+        <TextInput label="Address" {...box('address')} />
+        <TextInput label="Postcode" value={form.postcode} onChange={(v) => set({ postcode: v.toUpperCase() })} />
+        <Select label="Strategy" info="Decides which compliance checks apply" {...box('strategy')} options={STRATEGIES} />
+        <Select label="Letting agent" hint={agents.data?.length ? null : 'Add a contact with type Letting agent first'} {...box('letting_agent_id')}
+          options={[{ value: '', label: 'None' }, ...(agents.data || []).map((c) => ({ value: c.id, label: c.company ? `${c.company} (${c.name})` : c.name }))]} />
+      </Fields>
+      <CustomFieldInputs only="needed" defs={defs} value={form.custom} onChange={(custom) => set({ custom })} />
+      <Rows>
+        <More name="edit-property:home" label="The home" hint="Type, bedrooms, floor area, parking" values={HOME_FIELDS.map((f) => form[f.key])}>
+          <Fields>
+            {HOME_FIELDS.map((f) => (f.type === 'select'
+              ? <Select key={f.key} label={f.label} {...box(f.key)} options={[...new Set([...f.options, form[f.key]])].map((value) => ({ value, label: value || 'Not set' }))} />
+              : <TextInput key={f.key} label={f.label} info={f.hint} inputMode={f.type === 'text' ? undefined : 'decimal'} value={form[f.key]}
+                  onChange={(v) => set({ [f.key]: f.type === 'whole' ? v.replace(/\D/g, '') : f.type === 'number' ? v.replace(/[^0-9.]/g, '') : v })} />))}
+          </Fields>
+        </More>
+        <More name="edit-property:buying" label="Buying it" hint={prices ? 'Date, price, costs, tenure' : 'Date, tenure'} values={[form.acquired_on, form.tenure, ...(prices ? [form.purchase_price, form.purchase_costs] : [])]}>
+          <Fields>
+            <TextInput label="Bought on" type="date" {...box('acquired_on')} />
+            <TextInput label="Tenure" {...box('tenure')} />
+            {prices && <TextInput label="Purchase price (£)" {...pounds('purchase_price')} />}
+            {prices && <TextInput label="Buying costs (£)" info="Stamp duty, legal, survey" {...pounds('purchase_costs')} />}
+          </Fields>
+        </More>
+        <More name="edit-property" hint="Nation, UPRN, calendar" values={[form.nation, form.uprn, form.calendar_target, ...Object.values(form.custom)]}>
+          <Fields>
+            <Select label="Nation" {...box('nation')} options={NATIONS} />
+            <TextInput label="UPRN" info="The official number for this address" {...box('uprn')} />
+            <Select label="Calendar" info="Where its viewings and events go" {...box('calendar_target')}
+              options={[{ value: '', label: 'Default' }, { value: 'personal', label: 'Personal' }, { value: 'work', label: 'Work' }]} />
+          </Fields>
+          <CustomFieldInputs only="rest" defs={defs} value={form.custom} onChange={(custom) => set({ custom })} />
+        </More>
+      </Rows>
+    </FormModal>
   );
 }
 
@@ -638,20 +658,20 @@ function TransferModal({ p, onClose, onSaved }) {
   const save = async () => {
     try {
       await api.post(`/api/properties/${p.id}/transfer`, { entity_id: entityId, date });
+      toastSaved();
       onSaved();
     } catch (e) {
       setError(e);
     }
   };
   return (
-    <Modal open title="Transfer to another entity" onClose={onClose} footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" onClick={save} disabled={!entityId}>Transfer</Button></>}>
-      <div className="space-y-3">
-        <ErrorNotice error={error} />
-        <Notice tone="warning">Stamp duty and CGT may apply. Past records stay with the old owner.</Notice>
+    <FormModal title="Transfer to another entity" onClose={onClose} save={save} saveLabel="Transfer" error={error} enter={false} needs={!entityId && 'a new owner'}>
+      <Fields>
         <Select label="New owner" value={entityId} onChange={setEntityId} options={others.map((e) => ({ value: e.id, label: e.name }))} />
         <TextInput label="From" type="date" value={date} onChange={setDate} />
-      </div>
-    </Modal>
+      </Fields>
+      <Notice tone="warning">Stamp duty and capital gains tax may apply. Past records stay with the old owner.</Notice>
+    </FormModal>
   );
 }
 
@@ -695,7 +715,7 @@ function Compliance({ p, canWrite }) {
         <TableHeader
           title="Compliance"
           info="Rules and intervals are set in Settings > Rules · expand a check for certificates and Drive folders"
-          actions={canWrite && <div className="flex flex-wrap items-center gap-2"><PortalLinkButton kind="compliance_upload" propertyId={p.id} label="Upload link" /><Button variant="primary" onClick={() => setEditing({})}>Add check</Button></div>}
+          actions={canWrite && <div className="flex flex-wrap items-center gap-2"><PortalLinkButton kind="compliance_upload" propertyId={p.id} label="Upload link" /><Button onClick={() => setEditing({})}>Add check</Button></div>}
         />
         {items.loading ? (
           <Loading />
@@ -734,7 +754,7 @@ function Compliance({ p, canWrite }) {
                       </Tag>
                     </span>
                     <div className="flex items-center justify-end gap-1">
-                      <Button size="sm" variant="ghost" onClick={() => toggleOpen(c.id)}>
+                      <Button size="sm" onClick={() => toggleOpen(c.id)}>
                         {isOpen ? 'Hide files' : 'Files'}
                       </Button>
                       {canWrite && (
@@ -764,7 +784,7 @@ function Compliance({ p, canWrite }) {
       </Card>
       {editing && (
         <RecordModal
-          title={editing.id ? 'Edit compliance' : 'Add check'}
+          title={editing.id ? 'Edit check' : 'Add check'}
           path="compliance"
           record={editing.id ? editing : null}
           fields={complianceFields(rules)}
@@ -789,15 +809,15 @@ function Money({ p }) {
   const rows = books.data.lines || [];
   const fromFa = books.data.connected.some(c=>c.entity_id===p.entity_id);
   const mine = books.data?.properties?.find((x) => x.property_id === p.id) || { income: 0, costs: 0 };
-  const capital = rows.filter((l) => l.capital_or_revenue === 'capital').reduce((t, l) => t - l.amount, 0);
+  const capital = mine.capital || 0;
   return (
     <div className="space-y-3 sm:space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">{picker} {period.from} to {period.to}</div>
-      <div className="grid gap-4 sm:grid-cols-3">
+      <FigureRow label="Money in figures">
         <Stat label={`Income ${period.label}`} value={money(mine.income)} />
         <Stat label={`Running costs ${period.label}`} value={money(mine.costs)} />
         <Stat label="Capital spent this period" value={money(capital)} hint="Adds to the base cost for capital gains" />
-      </div>
+      </FigureRow>
       <Card padded={false}>
         <TableHeader title="Money in and out" subtitle={fromFa ? 'From FreeAgent. Change lines there.' : 'From posted agent statements. Connect FreeAgent in Settings to use your books.'} />
         <Table rows={rows} empty={<p className="px-3 sm:px-4 pb-5 text-sm text-muted">{fromFa ? (books.data.untied?.length ? 'No FreeAgent lines are tied to this property in this period. Tie them below, or link it to its FreeAgent property or project in Settings › FreeAgent.' : 'No FreeAgent lines in this period. Try another period.') : 'No entries for this period.'}</p>}

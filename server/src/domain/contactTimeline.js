@@ -3,6 +3,7 @@
 //
 // Emails, calls, events, money and runs are the owner's. Other people see logged notes, the tasks in
 // projects they may read, and the contact's files, exactly as they would on each record's own page.
+import { can } from './areaRules.js';
 import { audit } from './audit.js';
 import { requireOwner, scopeCondition } from './access.js';
 import { recordActivity, recordCalls } from './activity.js';
@@ -91,21 +92,21 @@ export async function contactTimeline(db, id, { access, limit = 30, kind = null,
   const allowed = scopeCondition(RESOURCES.tasks, access, (v) => `$${params.push(v)}`);
 
   const [mail, logged, tasks, files, calls, events, runs, invoices, statements, history, hidden] = await Promise.all([
-    owner ? emailItems(db, contact) : { items: [], messages: new Set(), ids: new Set() },
+    owner && can(access, 'email') ? emailItems(db, contact) : { items: [], messages: new Set(), ids: new Set() },
     db.query(`SELECT * FROM contact_activities WHERE contact_id = $1 ORDER BY happened_at DESC LIMIT ${CAP}`, [id]),
-    db.query(`SELECT id, project_id, name, description, created_at, due_on, done_at FROM tasks WHERE (owner_contact_id = $1 OR data->>'contactId' = $1
+    !can(access, 'work') ? none : db.query(`SELECT id, project_id, name, description, created_at, due_on, done_at FROM tasks WHERE (owner_contact_id = $1 OR data->>'contactId' = $1
         OR id IN (SELECT record_id FROM record_links WHERE contact_id = $1 AND record_type = 'task')
         ${owner ? "OR id IN (SELECT r.record_id FROM record_emails r JOIN emails e ON e.id = r.email_id WHERE r.record_type = 'tasks' AND e.contact_id = $1)" : ''})
         ${allowed ? `AND ${allowed}` : ''} ORDER BY created_at DESC LIMIT ${CAP}`, params),
     db.query(`SELECT id, filename, mime, storage, link_url, drive_file_id, email_id, created_at FROM attachments WHERE record_type = 'contact' AND record_id = $1 ORDER BY created_at DESC LIMIT ${CAP}`, [id]),
-    owner ? recordCalls(db, 'contact', id, CAP) : [],
-    owner ? db.query(`SELECT id, title, address, notes, scheduled_for, status, event_type FROM viewings WHERE contact_id = $1 ORDER BY scheduled_for DESC LIMIT ${CAP}`, [id]) : none,
-    owner ? db.query(`SELECT r.id, r.started_at, r.status, r.one_shot, v.snapshot->>'name' AS name FROM recipe_runs r
+    owner && can(access, 'calls') ? recordCalls(db, 'contact', id, CAP) : [],
+    owner && can(access, 'calendar') ? db.query(`SELECT id, title, address, notes, scheduled_for, status, event_type FROM viewings WHERE contact_id = $1 ORDER BY scheduled_for DESC LIMIT ${CAP}`, [id]) : none,
+    owner && can(access, 'recipes') ? db.query(`SELECT r.id, r.started_at, r.status, r.one_shot, v.snapshot->>'name' AS name FROM recipe_runs r
         LEFT JOIN recipe_versions v ON v.recipe_id = r.recipe_id AND v.version = r.recipe_version
         WHERE NOT r.dry_run AND ((r.record_type = 'contact' AND r.record_id = $1) OR r.inputs->>'contactId' = $1) ORDER BY r.started_at DESC LIMIT ${CAP}`, [id]) : none,
-    owner ? db.query(`SELECT id, reference, dated_on, status, total_value FROM invoices WHERE contact_id = $1 ORDER BY dated_on DESC LIMIT ${CAP}`, [id]) : none,
-    owner ? db.query(`SELECT id, filename, period_start, period_end, status, created_at FROM statements WHERE agent_contact_id = $1 ORDER BY created_at DESC LIMIT ${CAP}`, [id]) : none,
-    owner ? recordActivity(db, { type: 'contact', id, limit: 100 }) : [],
+    owner && can(access, 'finance') ? db.query(`SELECT id, reference, dated_on, status, total_value FROM invoices WHERE contact_id = $1 ORDER BY dated_on DESC LIMIT ${CAP}`, [id]) : none,
+    owner && can(access, 'finance') ? db.query(`SELECT id, filename, period_start, period_end, status, created_at FROM statements WHERE agent_contact_id = $1 ORDER BY created_at DESC LIMIT ${CAP}`, [id]) : none,
+    owner && !access.manager ? recordActivity(db, { type: 'contact', id, limit: 100 }) : [],
     db.query('SELECT item_key FROM timeline_hidden WHERE contact_id = $1', [id]),
   ]);
 

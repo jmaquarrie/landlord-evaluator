@@ -185,14 +185,48 @@ const emailForm = async (db, a) => {
   const accounts = settings.accounts.map((x) => ({ value: x.address, label: x.label ? `${x.label} · ${x.address}` : x.address }));
   if (from && !accounts.some((x) => x.value === from)) accounts.push({ value: from, label: from });
   const choose = !planned && accounts.length > 1;
+  const fields = [
+    ...(choose ? [{ key: 'from', label: 'From', type: 'select', required: true, value: from, options: accounts }] : []),
+    ...(planned ? [] : [{ key: 'to', label: 'To', type: 'text', required: true, value: to.join(', ') }]),
+    { key: 'subject', label: 'Subject', type: 'text', required: true, value: p.subject || '' },
+    { key: 'body', label: 'Message', type: 'long', required: true, value: p.body || '' },
+  ];
   return {
     facts: facts([['From', choose ? null : from || p.account], ['Copied to', addressesIn(p.cc).join(', ')], ['To', planned ? to.join(', ') : null]]),
-    outcomes: [{ value: 'send', label: 'Send', button: 'Send', hint: 'Sends this email as soon as you press Send.', fields: [
-      ...(choose ? [{ key: 'from', label: 'From', type: 'select', required: true, value: from, options: accounts }] : []),
-      ...(planned ? [] : [{ key: 'to', label: 'To', type: 'text', required: true, value: to.join(', ') }]),
-      { key: 'subject', label: 'Subject', type: 'text', required: true, value: p.subject || '' },
-      { key: 'body', label: 'Message', type: 'long', required: true, value: p.body || '' },
-    ] }],
+    outcomes: p.standing ? [
+      { value: 'send', label: 'Send, and don’t ask again', button: 'Send', hint: 'Covers everyone this step writes to and later runs, until its wording changes. If you edit it here, only this one is sent.', fields },
+      { value: 'once', label: 'Send this one only', button: 'Send', hint: 'You are asked again next time.', fields },
+    ] : [{ value: 'send', label: 'Send', button: 'Send', hint: 'Sends this email as soon as you press Send.', fields }],
+  };
+};
+
+/** One approval for an email step: everyone it goes to, with each finished message to read. */
+const emailsForm = async (db, a) => {
+  const p = a.payload;
+  const people = [{ key: 'people', label: 'Who gets it', type: 'people', value: p.messages.map((m) => m.key), options: p.messages.map((m) => ({ value: m.key, label: m.name || m.to.join(', '), to: m.to.join(', '), subject: m.subject, body: m.body })) }];
+  const send = p.messages.length === 1 ? 'Send' : 'Send to the people ticked';
+  return {
+    facts: facts([['From', p.messages[0].account]]),
+    notices: p.asksBecause ? [{ tone: 'info', text: `You are asked in every run. ${p.asksBecause}` }] : [],
+    outcomes: [
+      ...(p.standing ? [{ value: 'always', label: 'Send, and don’t ask again', button: send, hint: 'Covers later runs of this recipe too, until its wording, its sender or its list changes. You can withdraw it on the recipe.', fields: people }] : []),
+      { value: 'once', label: p.standing ? 'Send this time only' : 'Send', button: send, hint: p.standing ? 'You are asked again in the next run.' : 'Sends as soon as you press the button.', fields: people },
+    ],
+  };
+};
+
+/** A question with choices, an answer to type, or both. */
+const questionForm = async (db, a) => {
+  const { options = [], allowText } = a.payload;
+  const answer = [{ key: 'text', label: 'Your answer', type: 'long', required: true, value: '' }];
+  return {
+    choice: true,
+    // Nothing is chosen to begin with, so the first in the list is never picked by accident.
+    unpicked: options.length > 0,
+    outcomes: [
+      ...options.map((o) => ({ value: o.key, label: o.label, hint: '', button: 'Choose and continue', fields: [] })),
+      ...(allowText ? [{ value: '', label: options.length ? 'Something else' : 'Answer', hint: '', button: 'Continue', fields: answer }] : []),
+    ],
   };
 };
 
@@ -225,6 +259,8 @@ async function anyForm(db, a) {
 
 function builderFor(a) {
   const action = a.payload?.action;
+  if (a.payload?.mustChoose) return questionForm;
+  if (action === 'approve_emails') return emailsForm;
   if (Array.isArray(a.payload?.options) && a.payload.options.length) return anyForm;
   return { file_document: fileForm, add_lines: linesForm, start_maintenance: repairForm, post_statement: statementForm, explain: explainForm,
     project_follow_up: taskForm, record_change: recordForm, page_change: pageForm, publish_agent: agentForm, send_email: emailForm, place_call: callForm }[action]
@@ -297,6 +333,12 @@ function checked(field, given) {
   const { type, label, options, required } = field;
   if (type === 'bank') return given || null;
   if (type === 'lines') return checkedLines(field, given ?? field.value);
+  if (type === 'people') {
+    const kept = Array.isArray(given) ? given.map(String) : field.value;
+    if (kept.some((k) => !field.value.includes(k))) throw badRequest('The list has changed. Close this and open it again.');
+    if (!kept.length) throw badRequest('Leave at least one person ticked, or reject this instead.');
+    return kept;
+  }
   const raw = given === undefined ? field.value : given;
   const v = raw === null || raw === undefined ? '' : String(raw).trim();
   if (!v) {
@@ -352,12 +394,14 @@ export async function answeredDecision(db, id, { outcome: picked, values = {} } 
   const a = await pendingItem(db, id);
   const form = await buildForm(db, a);
   if (form.blocked) throw badRequest(form.blocked);
+  if (form.unpicked && (picked === undefined || picked === null)) throw badRequest('Choose one first.');
   const outcome = form.outcomes.find((o) => o.value === (picked ?? form.outcome));
   if (!outcome) throw badRequest('Choose what to do with this');
   const unknown = Object.keys(values || {}).find((k) => !outcome.fields.some((f) => f.key === k));
   if (unknown) throw badRequest(`Unknown field: ${unknown}`);
   const v = Object.fromEntries(outcome.fields.map((f) => [f.key, checked(f, values[f.key])]));
   const p = a.payload || {};
+  if (a.payload?.mustChoose) return { choice: outcome.value || null, payload: { ...p, text: v.text || null } };
   if (form.choice) return { choice: outcome.value, ...(outcome.fields.length ? { payload: { ...p, ...v } } : {}) };
   switch (builderFor(a)) {
     case fileForm: {
@@ -381,14 +425,16 @@ export async function answeredDecision(db, id, { outcome: picked, values = {} } 
       const cat = outcome.fields.find((f) => f.key === `category_${i}`).options.find((o) => o.value === v[`category_${i}`]);
       return { ...e, category: cat.value, appCategory: cat.value === e.category ? e.appCategory : cat.label, description: v[`description_${i}`] };
     }) } };
+    case emailsForm: return { payload: { ...p, remember: outcome.value === 'always', skip: p.messages.map((m) => m.key).filter((k) => !v.people.includes(k)) } };
     case emailForm: {
+      const remember = p.standing ? { remember: outcome.value !== 'once' } : {};
       if (/[\r\n]/.test(v.subject) || v.subject.length > 200) throw badRequest('Keep the subject to one line of up to 200 characters');
-      if (v.to === undefined) return { payload: { ...p, subject: v.subject, body: v.body } };
+      if (v.to === undefined) return { payload: { ...p, ...remember, subject: v.subject, body: v.body } };
       const to = addressesIn(v.to);
       if (!to.length || v.to.split(/[,;]+/).filter((x) => x.trim()).length !== to.length) throw badRequest('Check the email addresses in To');
       const same = to.join() === addressesIn(p.to).join();
       const shown = outcome.fields.find((f) => f.key === 'from')?.value;
-      return { payload: { ...p, ...(v.from && v.from !== shown ? { mailbox: v.from, account: v.from } : {}), to: same ? p.to : Array.isArray(p.to) ? to : to.join(', '), subject: v.subject, body: v.body } };
+      return { payload: { ...p, ...remember, ...(v.from && v.from !== shown ? { mailbox: v.from, account: v.from } : {}), to: same ? p.to : Array.isArray(p.to) ? to : to.join(', '), subject: v.subject, body: v.body } };
     }
     case callForm: return { payload: { ...p, brief: v.brief } };
     case recordForm: {

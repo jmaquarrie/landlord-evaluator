@@ -214,6 +214,7 @@ export async function calendarSyncPayload(db, { baseUrl = '', days = 90, include
     uid:'booking-'+e.id+'@nectaros', type:'booking', id:e.id, title:e.title, calendar:e.calendar,
     start:isoStr(e.start_at), end:isoStr(e.end_at), date:isoStr(e.start_at).slice(0,10), allDay:false,
     property_id:e.property_id, property_name:e.property_name, url:link('/recipes/runs/'+e.run_id),
+    ...(e.reminder_minutes?.length ? {reminders:{useDefault:false,overrides:e.reminder_minutes.map(minutes=>({method:'popup',minutes}))}} : {}),
   })) : [];
   const events = [...viewings, ...tasks, ...bookings].sort((a, b) => String(a.start).localeCompare(String(b.start)));
   for (const event of events) {

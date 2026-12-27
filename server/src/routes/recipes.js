@@ -1,3 +1,6 @@
+import { listEmailApprovals, withdrawEmailApproval } from '../domain/recipes/emailApprovals.js';
+import { tableRoutes } from './dataTables.js';
+import { createOwned } from '../domain/recordOwners.js';
 import { dataRoutes } from './dataAutomation.js';
 import { removeCall } from '../domain/contactTimeline.js';
 import {website,agentFields} from '../domain/researchRules.js';
@@ -9,7 +12,11 @@ import { checkCall } from '../domain/callRequests.js';
 import { runAppExecutor } from '../domain/executors.js';
 import { freeagentConfig } from '../domain/freeagent.js';
 import { checkEnrol, enrolRecords, previewEnrolment } from '../domain/recipes/enrol.js';
-import { getRecipeHistory } from '../domain/recipes/history.js';
+import { getRecipeHistory, resolveRecordLabel } from '../domain/recipes/history.js';
+import { keepMissedCalls, numberRung, tidyLines } from '../domain/incomingCalls.js';
+import { openDirectRecording, removeDirectRecording, tidyDirectCalls } from '../domain/directCalls.js';
+import { stepsTaken } from '../domain/stepsTaken.js';
+import { recipeSummary } from '../domain/recipes/summary.js';
 import { contactsWithoutAsking } from '../domain/recipes/askFirst.js';
 import { resolveAiForFunction } from '../domain/hermes.js';
 import { planCallNextStep } from '../domain/nextStepAi.js';
@@ -218,7 +225,7 @@ async function saveSetting(db, key, value, actor) {
 
 export default async function recipeRoutes(
   app,
-  { db, env = process.env, fetchImpl = fetch, askAi = null, notify = null, runRecipes = false } = {},
+  { db, attachmentsDir = null, env = process.env, fetchImpl = fetch, askAi = null, notify = null, runRecipes = false } = {},
 ) {
   if (!app.hasContentTypeParser('application/x-www-form-urlencoded')) {
     app.addContentTypeParser('application/x-www-form-urlencoded', { parseAs: 'string' }, (req, body, done) => {
@@ -236,6 +243,7 @@ export default async function recipeRoutes(
   };
   // An automation can't set a call or text going unless the recipe asks the owner first.
   dataRoutes(app,{db,personOnly,env,askAi,fetchImpl});
+  tableRoutes(app, { db, personOnly });
   const mustAskFirst = (req, recipe) => {
     if (accessOf(req).automation && contactsWithoutAsking(recipe).length)
       throw forbidden('This recipe calls or texts someone without asking the owner first. Add an approval step before it, or sign in to run it.');
@@ -273,7 +281,10 @@ export default async function recipeRoutes(
     }
     if (token) {
       const user = await userFromToken(db, token);
-      if (user) return accessFor(db, user);
+      if (user) {
+        const access = await accessFor(db, user);
+        return access.manager ? { ...access, isOwner: false } : access;
+      }
     }
     if (!apiToken && !(await usersExist(db))) {
       return { actor: xActor || 'owner', isOwner: true, read: new Set(), write: new Set() };
@@ -309,7 +320,7 @@ export default async function recipeRoutes(
       } else {
         matches = true;
       }
-      if (!matches || (recipe.is_example && savedCall.provider !== 'mock')) continue;
+      if (!matches || recipe.is_example) continue;
 
       const isMock = savedCall.provider === 'mock';
       const run = await startRun(db, recipe.id, {
@@ -338,12 +349,41 @@ export default async function recipeRoutes(
 
   // ================================================================= Owner-only Recipes CRUD & Validation
 
+  app.post('/api/recipes/:id/incoming', async req => {
+    requireOwner(accessOf(req));
+    const event = z.object({eventId:z.string().trim().min(1).max(100),payload:z.record(z.string(),z.unknown())}).strict().safeParse(req.body);
+    if (!event.success || JSON.stringify(event.data.payload).length > 16000)
+      throw badRequest('Supply an eventId and a JSON payload up to 16,000 characters.');
+    const recipe = await getRecipe(db,req.params.id);
+    const triggers = [recipe.trigger, ...(Array.isArray(recipe.trigger?.triggers) ? recipe.trigger.triggers : [])];
+    if (!recipe.enabled || recipe.is_example || !triggers.some(t => t?.kind === 'event' && t.event === 'connector.received'))
+      throw badRequest('Choose an enabled incoming webhook recipe.');
+    mustAskFirst(req,recipe);
+    const { emitRecipeEvent } = await import('../domain/recipes/engine.js');
+    return emitRecipeEvent(db,'connector.received',{
+      connectorRecipeId:recipe.id, payload:JSON.stringify(event.data.payload),
+    },{dedupeKey:'incoming:'+event.data.eventId});
+  });
+
+  app.get('/api/recipes/marketplace', async req => {
+    personOnly(req);
+    const { catalogue } = await import('../domain/recipes/marketplace.js');
+    return catalogue(db);
+  });
+  app.post('/api/recipes/marketplace/:key/install', async (req,reply) => {
+    personOnly(req);
+    const { installExample } = await import('../domain/recipes/marketplace.js');
+    const created = await db.transaction(tx=>installExample(tx,req.params.key,actorOf(req)));
+    reply.code(201);
+    return created;
+  });
+
   app.get('/api/recipes', async (req) => {
     requireOwner(accessOf(req));
     const isOneShotParam = req.query.is_one_shot ?? req.query.isOneShot;
     return listRecipes(db, {
       enabled: req.query.enabled !== undefined ? req.query.enabled === 'true' : null,
-      isExample: req.query.isExample !== undefined ? req.query.isExample === 'true' : null,
+      isExample: req.query.isExample === 'true',
       isOneShot: isOneShotParam !== undefined ? isOneShotParam === 'true' : null,
       attachedRecordType: req.query.attached_record_type || req.query.attachedRecordType || null,
       attachedRecordId: req.query.attached_record_id || req.query.attachedRecordId || null,
@@ -354,7 +394,7 @@ export default async function recipeRoutes(
   app.post('/api/recipes', async (req, reply) => {
     requireOwner(accessOf(req));
     if (req.body?.enabled !== false) mustAskFirst(req, req.body);
-    const created = await createRecipe(db, req.body || {}, { actor: actorOf(req) });
+    const created = await createOwned(db, 'recipes', accessOf(req), req.body?.owner_user_id, () => createRecipe(db, req.body || {}, { actor: actorOf(req) }));
     reply.code(201);
     return created;
   });
@@ -367,13 +407,13 @@ export default async function recipeRoutes(
   // F-100: Alias /api/recipes/runs before /api/recipes/:id so 'runs' is never treated as a recipe ID.
   app.get('/api/recipes/runs', async (req) => {
     requireOwner(accessOf(req));
-    return listRuns(db, {
+    return (await listRuns(db, {
       status: req.query.status,
       recipeId: req.query.recipeId || req.query.recipe_id,
       recordType: req.query.recordType || req.query.record_type,
       recordId: req.query.recordId || req.query.record_id,
       limit: req.query.limit,
-    });
+    })).map((r) => ({ ...r, record_label: resolveRecordLabel(r) }));
   });
 
   app.get('/api/recipes/runs/:id', async (req) => {
@@ -405,6 +445,8 @@ export default async function recipeRoutes(
     let recipe = null;
     if (body.templateId || body.recipeId) {
       const base = await getRecipe(db, body.templateId || body.recipeId);
+      if (!dryRun && (base.is_example || (base.marketplace_source && !base.enabled)))
+        throw badRequest('Enable a personal copy before running this recipe.');
       recipe = await createRecipe(
         db,
         {
@@ -714,6 +756,25 @@ export default async function recipeRoutes(
   app.get('/api/recipes/:id', async (req) => {
     requireOwner(accessOf(req));
     return getRecipe(db, req.params.id);
+  });
+
+  // What it does, in plain words, for the top of its page (F-551).
+  app.post('/api/recipes/:id/summary', async (req) => {
+    requireOwner(accessOf(req));
+    const ai = await resolveAiForFunction(db, 'recipes_builder', { fallbackAi: askAi, env }).catch(() => null);
+    return recipeSummary(db, req.params.id, { ai, fetchImpl, actor: actorOf(req) });
+  });
+
+  // Emails approved once for everyone they go to and for later runs.
+  app.get('/api/recipes/:id/email-approvals', async (req) => {
+    requireOwner(accessOf(req));
+    return listEmailApprovals(db, await getRecipe(db, req.params.id));
+  });
+  app.delete('/api/recipes/:id/email-approvals/:stepId', async (req, reply) => {
+    requireOwner(accessOf(req));
+    personOnly(req);
+    await withdrawEmailApproval(db, req.params.id, req.params.stepId, { actor: actorOf(req) });
+    reply.code(204);
   });
 
   app.get('/api/recipes/:id/history', async (req) => {
@@ -1076,11 +1137,17 @@ export default async function recipeRoutes(
     return formatCallRow(await getCall(db, req.params.id));
   });
 
+  // What was done about a call or an email, for its timeline (F-563).
+  app.get('/api/steps-taken/:type/:id', async (req) => {
+    requireOwner(accessOf(req));
+    return stepsTaken(db, req.params.type, req.params.id);
+  });
+
   app.get('/api/calls/:id/recording', async (req, reply) => {
     requireOwner(accessOf(req));
     const call = await getCall(db, req.params.id);
     const { vapiApiKey } = await getProviderSecrets(db, env);
-    const sound = await openRecording(db, call, { apiKey: vapiApiKey, fetchImpl });
+    const sound = await openDirectRecording(call, { dir: attachmentsDir }) || await openRecording(db, call, { apiKey: vapiApiKey, fetchImpl });
     fileHeaders(reply, sound.type, `call-${String(call.id).slice(0, 8)}`);
     reply.header('cache-control', 'private, no-store');
     if (sound.size) reply.header('content-length', sound.size);
@@ -1094,7 +1161,10 @@ export default async function recipeRoutes(
 
   app.delete('/api/calls/:id', async (req) => {
     personOnly(req);
-    return db.transaction((tx) => removeCall(tx, req.params.id, { access: accessOf(req) }));
+    const call = (await db.query('SELECT recording_url FROM call_records WHERE id = $1', [req.params.id])).rows[0];
+    const out = await db.transaction((tx) => removeCall(tx, req.params.id, { access: accessOf(req) }));
+    await removeDirectRecording(call, { dir: attachmentsDir });
+    return out;
   });
 
   app.post('/api/calls/:id/read', async (req) => {
@@ -1193,6 +1263,7 @@ export default async function recipeRoutes(
       ...body,
       ...(body.callHours ? { callHours: { ...(current.callHours || {}), ...body.callHours } } : {}),
     };
+    if (body.callRetryHours !== undefined && !(Number(body.callRetryHours) >= 1 && Number(body.callRetryHours) <= 168)) throw badRequest('Choose a gap between tries of 1 to 168 hours.');
     if (body.callAnyTime !== undefined) {
       next.callAnyTime = Boolean(body.callAnyTime);
     }
@@ -1591,7 +1662,8 @@ export default async function recipeRoutes(
   // ================================================================= Public Signature-Verified Webhooks
 
   /** What happens when a Vapi call ends, whether Vapi told us or we asked. */
-  const finishVapiCall = async (report, { providers, baseUrl, req = null }) => {
+  const finishVapiCall = async (sent, { providers, baseUrl, req = null }) => {
+    const report = sent.direction === 'inbound' && !sent.toNumber ? { ...sent, toNumber: await numberRung(db, sent) } : sent;
     const saved = await processCallEvent(db, report, {
       providers,
       notify,
@@ -1903,6 +1975,8 @@ export default async function recipeRoutes(
 
     const runPurge = async () => {
       try {
+        await tidyDirectCalls(db, { dir: attachmentsDir });
+        await tidyLines(db, { env, ...(fetchImpl ? { fetchImpl } : {}) });
         await purgeExpiredRecordings(db);
       } catch (err) {
         app.log?.error?.(err, 'Expired recording purge failed');
@@ -1914,6 +1988,7 @@ export default async function recipeRoutes(
       if (collecting) return;
       collecting = true;
       try {
+        await keepMissedCalls(db);
         if (!(await db.query("SELECT 1 FROM call_records WHERE provider = 'vapi' AND status = 'queued' AND started_at > now() - interval '1 day' LIMIT 1")).rows.length) return;
         const providers = await providersFor(false, null);
         await collectFinishedCalls(db, { vapi: providers.calls, onReport: (r) => finishVapiCall(r, { providers, baseUrl: publicUrl(db, env) }), onError: (err) => app.log?.warn?.(err, 'Could not get a call result from Vapi') });

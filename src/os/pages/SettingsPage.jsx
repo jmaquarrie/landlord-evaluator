@@ -3,8 +3,9 @@
 import ViewingCosts from '../components/ViewingCosts.jsx';
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { ChaserSettings } from './AssistantPage.jsx';
-import { Button, Card, Modal, Notice, Select, Tag, TextInput, Toggle, cx, FoldingCards, Chip, IconButton, TextButton, DataTable, Input, Picker, Glyph, StarButton } from '../../components/ui.jsx';
-import { SETTINGS_GROUPS, settingsSection } from '../../lib/settingsMenu.js';
+import { Button, Card, Notice, Select, Tag, TextInput, Toggle, cx, FoldingCards, Chip, IconButton, TextButton, DataTable, Input, Picker, Glyph, StarButton, RefreshButton, Info, Heading } from '../../components/ui.jsx';
+import { settingsGroups, settingsSection } from '../../lib/settingsMenu.js';
+import { AREAS, AREA_GROUPS, AREA_IDS } from '../../lib/areas.js';
 import { letOnly } from '../../lib/certificates.js';
 import { useStore } from '../../state/store.jsx';
 import { hashQuery, navigate } from '../../router.js';
@@ -13,7 +14,9 @@ import { FIND_AGAIN, SettingsResults, useSettingsSearch } from '../components/Se
 import { api, useLoad } from '../api.js';
 import { useAppUrls } from '../appUrls.js';
 import { confirmDialog, promptDialog } from '../ConfirmDialog.jsx';
+import MonthNoteSettings from '../components/MonthNoteSettings.jsx';
 import { useSession } from '../session.jsx';
+import { toastSaved } from '../toast.js';
 import { ConnectPanel, ErrorNotice, Loading, PageHeader, SkeletonList, Table, TableHeader } from '../components.jsx';
 import { NATIONS, STRATEGIES, dayMonth, todayIso } from '../format.js';
 import { LenderPackRules } from './LenderPackPage.jsx';
@@ -28,6 +31,7 @@ import {
   MAX_MOBILE_NAV_ITEMS,
   MIN_MOBILE_NAV_ITEMS,
   MOBILE_NAV_BY_ID,
+  MOBILE_NAV_CATALOG,
   resolveMobileNavIds,
 } from '../../lib/mobileNav.js';
 
@@ -40,7 +44,8 @@ const HermesSettings = named(() => import('./ChatPage.jsx'), 'HermesSettings');
 const OnsRentsImport = named(() => import('./AreaPage.jsx'), 'OnsRentsImport');
 const StorageSettings = named(() => import('./StorageSettings.jsx'), 'StorageSettings');
 const N8nKeySettings = lazy(() => import('../components/N8nKeySettings.jsx'));
-const WorkflowSettings = named(() => import('./WorkflowsPage.jsx'), 'WorkflowSettings');
+const AgentsSettings = lazy(() => import('./AgentsSettings.jsx'));
+const WorkflowSettings = named(() => import('./WorkflowSettings.jsx'), 'WorkflowSettings');
 const RecipesSettings = lazy(() => import('./RecipesSettings.jsx'));
 const AutopilotSettings = lazy(() => import('./AutopilotSettings.jsx'));
 const AppearanceSettings = lazy(() => import('./AppearanceSettings.jsx'));
@@ -52,12 +57,13 @@ const NotificationSettings = lazy(() => import('./NotificationSettings.jsx'));
 const EnhancementsSettings = named(() => import('../Feedback.jsx'), 'EnhancementsSettings');
 const EmailSettingsSection = lazy(() => import('./EmailSettings.jsx'));
 import { createPasskeyCredential, passkeysSupported } from '../../lib/webauthn.js';
+import FormModal, { Fields, More } from '../components/FormModal.jsx';
 
-const MEMBER_SECTIONS = ['account', 'appearance', 'notifications'];
-
-export default function SettingsPage({ section = 'server' }) {
+export default function SettingsPage({ section }) {
   const session = useSession();
-  const active = settingsSection(section);
+  const mine = session.status !== 'ready' || session.isAdmin;
+  const active = settingsSection(section, mine);
+  const groups = settingsGroups(mine);
   const search = useSettingsSearch();
   const page = useRef(null);
   useEffect(() => {
@@ -70,13 +76,13 @@ export default function SettingsPage({ section = 'server' }) {
   }, []);
   return (
     <>
-      <PageHeader title="Settings" switcher={false} />
+      <PageHeader title={groups.flatMap((g) => g.items).find((s) => s.id === active)?.label || 'Settings'} switcher={false} />
       <div className="space-y-3">
         {/* On a computer the side menu lists these pages instead (App.jsx). */}
         <div className="flex items-center gap-2 lg:hidden">
           <IconButton icon="left" label="Back to Today" onClick={() => navigate('/')} />
           <Picker aria-label="Settings page" className="w-full" value={active} onChange={(e) => navigate(`/settings/${e.target.value}`)}>
-            {SETTINGS_GROUPS.map((g) => <optgroup key={g.label} label={g.label}>{g.items.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}</optgroup>)}
+            {groups.map((g) => <optgroup key={g.label} label={g.label}>{g.items.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}</optgroup>)}
           </Picker>
         </div>
         <div className="space-y-2 lg:hidden">
@@ -87,30 +93,30 @@ export default function SettingsPage({ section = 'server' }) {
         <div ref={page} className="max-w-5xl">
         <Suspense fallback={<SkeletonList rows={5} />}>
         <div className="min-w-0 space-y-3 sm:space-y-4">
-          {active === 'server' ? <><ServerSection />{session.status === 'ready' && session.isOwner && <><ImportSection /><OnsRentsImport /></>}</> : active === 'appearance' ? <AppearanceSettings>{session.status === 'ready' && <MobileBottomNavSettingsCard />}</AppearanceSettings> : session.status !== 'ready' ? <ConnectPanel /> : (
+          {active === 'server' ? <><ServerSection />{session.status === 'ready' && session.isAdmin && <><ImportSection /><OnsRentsImport /></>}</> : active === 'appearance' ? <AppearanceSettings>{session.status === 'ready' && <MobileBottomNavSettingsCard />}</AppearanceSettings> : session.status !== 'ready' ? <ConnectPanel /> : (
             <>
-              {!session.isOwner && !MEMBER_SECTIONS.includes(active) && <Notice>Only an owner can change settings. You can see them here.</Notice>}
               {active === 'account' && <AccountSection />}
               {active === 'notifications' && <NotificationSettings />}
               {active === 'drive' && <StorageSettings />}
               {active === 'fields' && <FieldsSection />}
               {active === 'lists' && <ListsSection />}
               {active === 'templates' && <TemplatesSection />}
-              {active === 'rules' && <FoldingCards><RulesSection />{session.isOwner && <ChaserSettings />}</FoldingCards>}
-              {active === 'workflows' && session.isOwner && <><WorkflowSettings /><N8nKeySettings /><N8nHermesFrameworkCard /></>}
+              {active === 'rules' && <FoldingCards><RulesSection />{session.isAdmin && <ChaserSettings />}</FoldingCards>}
+              {active === 'workflows' && session.isAdmin && <><WorkflowSettings /><N8nKeySettings /><N8nHermesFrameworkCard /></>}
+              {active === 'agents' && session.isAdmin && <AgentsSettings />}
               {active === 'recipes' && (
                 <RecipesSettings />
               )}
-              {active === 'autopilot' && session.isOwner && <FoldingCards placeholder="Find an autopilot setting"><AutopilotSettings /><AutomationsSection /></FoldingCards>}
+              {active === 'autopilot' && session.isAdmin && <FoldingCards placeholder="Find an autopilot setting"><AutopilotSettings /><AutomationsSection /></FoldingCards>}
               {active === 'users' && <UsersSection />}
-              {active === 'mcp' && session.isOwner && <McpSettings />}
-              {active === 'domain' && session.isOwner && <FoldingCards placeholder="Find a domain setting"><DomainSettings /></FoldingCards>}
+              {active === 'mcp' && session.isAdmin && <McpSettings />}
+              {active === 'domain' && session.isAdmin && <FoldingCards placeholder="Find a domain setting"><DomainSettings /></FoldingCards>}
               {active === 'freeagent' && <FreeAgentSettings />}
               {active === 'email' && <EmailSettingsSection />}
               {active === 'research' && <FoldingCards placeholder="Find a deal research setting"><ResearchSettings /><PropertyDataSettings /></FoldingCards>}
-              {active === 'ai' && <FoldingCards><HermesSettings /><AssistantSettingsSection /></FoldingCards>}
+              {active === 'ai' && <FoldingCards><HermesSettings /><MonthNoteSettings /><AssistantSettingsSection /></FoldingCards>}
               {active === 'calendar' && <><CalendarSettings /><CalendarN8nSyncCard /></>}
-              {active === 'enhancements' && session.isOwner && <EnhancementsSettings />}
+              {active === 'enhancements' && session.isAdmin && <EnhancementsSettings />}
             </>
           )}
         </div>
@@ -136,7 +142,7 @@ function AccountSection() {
                 <div className="truncate text-xs text-muted">{user.email}</div>
               </div>
               <div className="flex items-center gap-2">
-                <Tag tone={session.isOwner ? 'success' : 'neutral'}>{session.isOwner ? 'Owner' : 'Member'}</Tag>
+                <Tag tone={session.isAdmin ? 'success' : 'neutral'}>{ROLES[session.role].name}</Tag>
                 <span className="text-xs text-muted">
                   {session.entities.length} visible {session.entities.length === 1 ? 'entity' : 'entities'}
                 </span>
@@ -190,7 +196,7 @@ function PasskeysCard() {
   };
 
   const remove = async (id, name) => {
-    if (!await confirmDialog({ title: `Remove passkey "${name}"?`, body: 'You will no longer be able to sign in with it.', confirmLabel: 'Remove', danger: true })) return;
+    if (!await confirmDialog({ title: `Remove passkey "${name}"?`, message: 'You will no longer be able to sign in with it.', confirmLabel: 'Remove', danger: true })) return;
     setBusy(id);
     setError(null);
     try {
@@ -211,13 +217,13 @@ function PasskeysCard() {
         {!supported && <Notice tone="warning">This browser does not support passkeys on the current address.</Notice>}
         <div className="flex flex-wrap items-end gap-2">
           <TextInput label="Device name" value={label} onChange={setLabel} placeholder="e.g. iPhone or MacBook" className="w-56" />
-          <Button variant="primary" size="sm" disabled={!supported || busy === 'add'} onClick={register}>
+          <Button size="sm" disabled={!supported || busy === 'add'} onClick={register}>
             {busy === 'add' ? 'Waiting for device…' : 'Add passkey'}
           </Button>
         </div>
         {(list.data || []).length > 0 && (
           <DataTable>
-            <thead><tr><th>Device</th><th>Added</th><th>Last used</th><th /></tr></thead>
+            <thead><tr><th>Device</th><th>Added</th><th>Last used</th><th><span className="sr-only">Actions</span></th></tr></thead>
             <tbody>
               {(list.data || []).map((pk) => (
                 <tr key={pk.id}>
@@ -248,7 +254,7 @@ function ActiveSessionsCard() {
   const revokeOne = async (s) => {
     if (!await confirmDialog({
       title: `Sign out ${s.device || 'this device'}?`,
-      body: 'That session will immediately lose access and need to sign in again.',
+      message: 'That session will immediately lose access and need to sign in again.',
       confirmLabel: 'Sign out',
       danger: true,
     })) return;
@@ -269,7 +275,7 @@ function ActiveSessionsCard() {
   const revokeOthers = async () => {
     if (!await confirmDialog({
       title: 'Sign out all other devices?',
-      body: 'Only this browser will remain signed in.',
+      message: 'Only this browser will remain signed in.',
       confirmLabel: 'Sign out others',
       danger: true,
     })) return;
@@ -304,7 +310,7 @@ function ActiveSessionsCard() {
           <p className="text-xs text-muted">No active sessions found.</p>
         ) : (
           <DataTable>
-            <thead><tr><th>Device</th><th>Last active</th><th>IP</th><th /></tr></thead>
+            <thead><tr><th>Device</th><th>Last active</th><th>IP</th><th><span className="sr-only">Actions</span></th></tr></thead>
             <tbody>
               {sessions.map((s) => (
                 <tr key={s.id}>
@@ -336,8 +342,8 @@ function ActiveSessionsCard() {
 function MobileBottomNavSettingsCard() {
   const session = useSession();
   const availableItems = useMemo(
-    () => availableMobileNavItems(session.isOwner),
-    [session.isOwner],
+    () => availableMobileNavItems(new Set(MOBILE_NAV_CATALOG.map((item) => item.id).filter(session.canOpen))),
+    [session.canOpen],
   );
   const availableIdSet = useMemo(
     () => new Set(availableItems.map((item) => item.id)),
@@ -345,10 +351,7 @@ function MobileBottomNavSettingsCard() {
   );
   const savedKey = JSON.stringify(session.preferences?.mobileNav || null);
   const [selected, setSelected] = useState(() =>
-    resolveMobileNavIds(session.preferences?.mobileNav, {
-      isOwner: session.isOwner,
-      availableIds: availableIdSet,
-    }),
+    resolveMobileNavIds(session.preferences?.mobileNav, availableIdSet),
   );
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState(null);
@@ -356,13 +359,10 @@ function MobileBottomNavSettingsCard() {
 
   useEffect(() => {
     setSelected(
-      resolveMobileNavIds(session.preferences?.mobileNav, {
-        isOwner: session.isOwner,
-        availableIds: availableIdSet,
-      }),
+      resolveMobileNavIds(session.preferences?.mobileNav, availableIdSet),
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [savedKey, session.isOwner, availableIdSet]);
+  }, [savedKey, availableIdSet]);
 
   const move = (idx, dir) => {
     const nextIdx = idx + dir;
@@ -408,10 +408,7 @@ function MobileBottomNavSettingsCard() {
     setError(null);
     setStatus(null);
     try {
-      const defaults = resolveMobileNavIds(DEFAULT_MOBILE_NAV, {
-        isOwner: session.isOwner,
-        availableIds: availableIdSet,
-      });
+      const defaults = resolveMobileNavIds(DEFAULT_MOBILE_NAV, availableIdSet);
       await session.updatePreferences({ mobileNav: null });
       setSelected(defaults);
       setStatus('Reset to default mobile menu bar.');
@@ -423,10 +420,7 @@ function MobileBottomNavSettingsCard() {
   };
 
   const isDirty = (() => {
-    const currentSaved = resolveMobileNavIds(session.preferences?.mobileNav, {
-      isOwner: session.isOwner,
-      availableIds: availableIdSet,
-    });
+    const currentSaved = resolveMobileNavIds(session.preferences?.mobileNav, availableIdSet);
     return currentSaved.length !== selected.length || currentSaved.some((id, idx) => id !== selected[idx]);
   })();
 
@@ -514,7 +508,7 @@ function MobileBottomNavSettingsCard() {
                   {active && <Glyph name="check" />}
                   <span>{item.label}</span>
                   {item.mobileLabel !== item.label && (
-                    <span className="text-2xs opacity-75">({item.mobileLabel})</span>
+                    <span className="text-2xs">({item.mobileLabel})</span>
                   )}
                 </Chip>
               );
@@ -563,12 +557,10 @@ function ServerSection() {
       {session.status !== 'ready' ? <ConnectPanel /> : (
         <Card title="Server" >
           <div className="space-y-2 text-sm">
-            <p>Connected to <strong>{server.url === 'same-origin' ? 'this server' : server.url}</strong>{session.me?.user ? <> as <strong>{session.me.user.email}</strong> ({session.isOwner ? 'owner' : 'member'})</> : ' (automation token)'}.</p>
+            <p>Connected to <strong>{server.url === 'same-origin' ? 'this server' : server.url}</strong>{session.me?.user ? <> as <strong>{session.me.user.email}</strong> ({session.isAdmin ? 'owner' : 'member'})</> : ' (automation token)'}.</p>
             <p className="text-muted">Deals and assumptions: {server.status === 'synced' ? `synced ${server.lastSync ? new Date(server.lastSync).toLocaleTimeString('en-GB') : ''}` : server.status === 'error' ? `not synced (${server.error})` : server.status}.</p>
             {!session.me?.usersExist && <OwnerSetup />}
             <div className="flex flex-wrap gap-2 pt-2">
-              {session.me?.user && <Button onClick={session.signOut}>Sign out</Button>}
-              <PasswordButton />
               <Button href="#/settings/account">
                 My account
               </Button>
@@ -576,8 +568,8 @@ function ServerSection() {
           </div>
         </Card>
       )}
-      {session.status === 'ready' && session.isOwner && (
-        <Card title="Settings file">
+      {session.status === 'ready' && session.isAdmin && (
+        <Card fold title="Settings file" subtitle="Copy your settings to another server">
           <ErrorNotice error={error} />
           {msg && <Notice tone="success">{msg}</Notice>}
           <div className="mt-2 flex flex-wrap gap-2">
@@ -587,7 +579,7 @@ function ServerSection() {
           </div>
         </Card>
       )}
-      {session.status === 'ready' && session.isOwner && <><ProtectionCard /><ServerWatchCard /></>}
+      {session.status === 'ready' && session.isAdmin && <><ProtectionCard /><ServerWatchCard /></>}
     </>
   );
 }
@@ -613,7 +605,7 @@ function ServerWatchCard() {
         <p className="text-sm">{backup ? <>Last backup finished <strong>{at(backup.at)}</strong>{/^copied/.test(backup.detail) ? ', with a copy kept elsewhere' : ', kept on this server only'}{/plain$/.test(backup.detail) ? '. It isn’t encrypted' : ''}.</> : 'No backup has been recorded yet.'}</p>
         <p className="mt-1 text-xs text-muted">
           <code className="rounded-md bg-paper px-1">scripts/backup.sh</code> makes one and <code className="rounded-md bg-paper px-1">scripts/restore.sh</code> puts one back.
-          Run it every night on the server. Today warns you when one is late: choose after how many days in <a className="text-brand hover:underline" href="#/settings/rules">Rules</a>.
+          Run it every night on the server. Today warns you when one is late: choose after how many days in <a className="text-brand underline" href="#/settings/rules">Rules</a>.
         </p>
       </Card>
       <Card title="Warn me if this server stops" info="NectarOS can’t warn you while it is off, so an outside service has to notice.">
@@ -696,7 +688,7 @@ function FieldsSection() {
   return (
     <Card padded={false}>
       <TableHeader title="Custom fields" info="Starred fields show by default"
-        actions={session.isOwner && <Button variant="primary" onClick={() => setEditing({})}>Add field</Button>} />
+        actions={session.isAdmin && <Button onClick={() => setEditing({})}>Add field</Button>} />
       <div className="flex flex-wrap gap-1.5 px-3 sm:px-4 pb-4">
         {Object.entries(RECORD_TYPE_LABELS).map(([k, label]) => (
           <Chip active={type === k} key={k} onClick={() => setType(k)}>{label}</Chip>
@@ -711,16 +703,16 @@ function FieldsSection() {
             { key: 'type', label: 'Type', render: (d) => <Tag>{d.type}</Tag> },
             { key: 'options', label: 'Options', render: (d) => (d.options?.length ? d.options.map((o) => (typeof o === 'string' ? o : o.label)).join(', ') : '—') },
             { key: 'required', label: 'Required', render: (d) => (d.required ? 'Yes' : '') },
-            { key: 'starred', label: 'Starred', render: (d) => (session.isOwner
+            { key: 'starred', label: 'Starred', render: (d) => (session.isAdmin
               ? <StarButton on={!!d.starred} label={d.starred ? 'Unstar' : 'Star'} onClick={() => toggleStar(d)} />
               : (d.starred ? <Glyph name="star" filled /> : '')) },
-            ...(session.isOwner ? [{
+            ...(session.isAdmin ? [{
               key: 'act', label: '', align: 'right', render: (d) => (
                 <span className="flex justify-end gap-1 whitespace-nowrap">
                   <IconButton icon="up" label="Move up" onClick={() => move(d, -1)} />
                   <IconButton icon="down" label="Move down" onClick={() => move(d, 1)} />
-                  <Button size="sm" variant="ghost" onClick={() => setEditing(d)}>Edit</Button>
-                  <Button size="sm" variant="ghost" onClick={() => toggleArchive(d)}>{d.archived ? 'Restore' : 'Archive'}</Button>
+                  <Button size="sm" onClick={() => setEditing(d)}>Edit</Button>
+                  <Button size="sm" onClick={() => toggleArchive(d)}>{d.archived ? 'Restore' : 'Archive'}</Button>
                 </span>
               ),
             }] : []),
@@ -763,7 +755,7 @@ function ListsSection() {
       <ErrorNotice error={error || lists.error} />
       <div className="grid items-start gap-3 xl:grid-cols-2">
         {Object.entries(lists.data || {}).map(([key, items]) => (
-          <ListEditor key={key} name={key} items={items} canEdit={session.isOwner} onSave={(next) => save(key, next)} />
+          <ListEditor key={key} name={key} items={items} canEdit={session.isAdmin} onSave={(next) => save(key, next)} />
         ))}
       </div>
     </>
@@ -772,6 +764,7 @@ function ListsSection() {
 
 function ListEditor({ name, items, canEdit, onSave }) {
   const [adding, setAdding] = useState('');
+  const [editing, setEditing] = useState(false);
   const [label, hint] = LIST_LABELS[name] || [plainKey(name), ''];
   const add = () => {
     const v = adding.trim();
@@ -780,22 +773,23 @@ function ListEditor({ name, items, canEdit, onSave }) {
     setAdding('');
   };
   return (
-    <Card title={label} info={hint || undefined}>
+    <Card title={label} info={hint || undefined}
+      actions={canEdit && <Button size="sm" aria-expanded={editing} aria-label={editing ? `Finish editing ${label}` : `Edit ${label}`} onClick={() => setEditing((v) => !v)}>{editing ? 'Done' : 'Edit'}</Button>}>
       <div className="flex flex-wrap gap-1.5">
         {items.map((it, i) => (
-          <span key={it} className="chip border border-line bg-paper/60">
+          <span key={it} className={cx('chip border border-line bg-paper/60', editing && 'list-editing')}>
             {name === 'entity_colors' && <span className="h-3 w-3 rounded-full" style={{ background: it }} />}
             {it}
-            {canEdit && (
+            {canEdit && editing && (
               <>
                 <IconButton icon="left" label={`Move ${it} left`}  disabled={i === 0} onClick={() => { const n = [...items]; [n[i - 1], n[i]] = [n[i], n[i - 1]]; onSave(n); }} />
-                <IconButton icon="close" label={`Remove ${it}`} tone="danger" onClick={async () => { if (!(await confirmDialog({ title: 'Remove item', message: `Remove "${it}"? Records that use it keep their value.`, confirmLabel: 'Remove', cancelLabel: 'Cancel', danger: true, }))) return; onSave(items.filter((x) => x !== it)); }} />
+                <IconButton icon="close" label={`Remove ${it}`} tone="danger" onClick={async () => { if (!(await confirmDialog({ title: `Remove “${it}”?`, message: 'Records that use it keep it.', confirmLabel: 'Remove', cancelLabel: 'Cancel', danger: true, }))) return; onSave(items.filter((x) => x !== it)); }} />
               </>
             )}
           </span>
         ))}
       </div>
-      {canEdit && (
+      {canEdit && editing && (
         <form className="mt-2.5 flex gap-1.5" onSubmit={(e) => { e.preventDefault(); add(); }}>
           <Input size="sm" aria-label={`Add to ${label}`} value={adding} onChange={(e) => setAdding(e.target.value)} placeholder="Add…"
             className="w-48 min-w-0" />
@@ -831,10 +825,10 @@ function TemplatesSection() {
             {t.name}
           </Chip>
         ))}
-        {session.isOwner && <Button size="sm" onClick={newTemplate}>Duplicate template</Button>}
+        {session.isAdmin && <Button size="sm" onClick={newTemplate}>Duplicate template</Button>}
       </div>
       {current && (
-        <TemplateEditor key={current.id} template={current} versions={list.filter((t) => t.name === current.name)} canEdit={session.isOwner}
+        <TemplateEditor key={current.id} template={current} versions={list.filter((t) => t.name === current.name)} canEdit={session.isAdmin}
           onPick={setSelected} onSaved={async (t) => { await all.reload(); setSelected(t.id); }} />
       )}
     </>
@@ -889,10 +883,10 @@ function TemplateEditor({ template, versions, canEdit, onPick, onSaved }) {
               <label className="flex items-center gap-1 text-xs text-muted">Expected days
                 <Input aria-label="Expected days" disabled={!editable} type="number" className="w-16" value={s.expectedDays ?? ''} onChange={(e) => update((n) => { n[si].expectedDays = Number(e.target.value) || 0; })} />
               </label>
-              {editable && <Button size="sm" variant="ghost" className="ml-auto" onClick={async () => {
+              {editable && <Button size="sm" className="ml-auto" onClick={async () => {
                 if (!(await confirmDialog({
-                  title: 'Remove stage',
-                  message: `Remove stage "${s.name}" and its tasks?`,
+                  title: `Remove “${s.name}”?`,
+                  message: 'Its tasks go too.',
                   confirmLabel: 'Remove',
                   cancelLabel: 'Cancel',
                   danger: true,
@@ -901,7 +895,7 @@ function TemplateEditor({ template, versions, canEdit, onPick, onSaved }) {
               }}>Remove stage</Button>}
             </div>
             <DataTable tight>
-              <thead><tr><th>Task</th><th>Who</th><th className="w-20">Days after</th><th>After tasks</th><th>Evidence</th><th /></tr></thead>
+              <thead><tr><th>Task</th><th>Who</th><th className="w-20">Days after</th><th>After tasks</th><th>Evidence</th><th><span className="sr-only">Actions</span></th></tr></thead>
               <tbody>
                 {s.tasks.map((t, ti) => (
                   <tr key={ti}>
@@ -962,6 +956,8 @@ const THRESHOLDS = {
   ai_budget: { label: 'AI spending cap', fields: { monthlyCapGbp: 'Monthly cap (£)', warnAtPercent: 'Warn at (% of cap)' } },
   approvals: { label: 'Approvals', fields: { expireAfterDays: 'Unanswered proposals expire after (days)' } },
   sell_vs_hold: { label: 'Sell or hold', fields: { years: 'Compare over (years)', sellingCostPercent: 'Selling costs (% of price)', houseGrowthPercent: 'House price growth (% a year)', rentGrowthPercent: 'Rent growth (% a year)', alternativeReturnPercent: 'Return on cash if sold (% a year)', cgtBasicPercent: 'CGT basic rate (%)', cgtHigherPercent: 'CGT higher rate (%)', cgtAllowanceGbp: 'CGT allowance per person (£)' } },
+  performance: { label: 'Performance', info: 'How Finance › Reports judges your portfolio', fields: { requiredReturnPercent: 'Return you need (% a year)', strongAbovePercent: 'Strong when this far above it, weak when this far below (% points)', voidPercent: 'Allow for empty time (% of rent)',
+    ltvLookPercent: 'Borrowing: look at (% of value)', ltvActPercent: 'Borrowing: act above (% of value)', fixLookDays: 'Fixed rate: look when it ends within (days)', fixActDays: 'Fixed rate: act when it ends within (days)', emptyActDays: 'Empty: act after (days)', oldValueMonths: 'A valuation is old after (months)' } },
   property_advice: { label: 'What to do with a property', info: 'When keep, raise rent, refinance, sell or a company is worth suggesting', fields: { newRatePercent: 'Mortgage rate you could get now (%, 0: use the lender stress rate)', minYearlyGainGbp: 'Ignore gains smaller than this a year (£)', closeCallPercent: 'Selling must be ahead by this much (% of the total)', refinanceWindowDays: 'Consider a new mortgage this many days before a fix ends', minMonthsOfBooks: 'Use real costs once the books cover (months)' } },
   incorporation: { label: 'Incorporation check', fields: { companyRatePremiumPercent: 'Company mortgage rate above personal (%)', companyRunningCostGbp: 'Company running costs a year (£)', legalCostGbp: 'Legal costs to move each property (£)', extractPercent: 'Take out as dividends (% of profit)', dividendAllowanceGbp: 'Dividend allowance (£)', dividendBasicPercent: 'Dividend tax, basic (%)', dividendHigherPercent: 'Dividend tax, higher (%)', dividendAdditionalPercent: 'Dividend tax, additional (%)' } },
   outreach: { label: 'Outreach letters', text: ['senderName', 'senderPhone', 'senderEmail', 'senderAddress'], fields: { senderName: 'Your name on letters', senderPhone: 'Phone', senderEmail: 'Email', senderAddress: 'Return address', followUpDays: 'Send the next letter after (days)', maxSends: 'Most letters to one address' } },
@@ -989,31 +985,34 @@ function RulesSection() {
       setError(e);
     }
   };
-  const extra = Object.keys(settings.data || {}).filter((k) => !['lender_pack', 'rental_register', 'possession_grounds', 'compliance_rules', 'statement_rules', 'chaser_templates', 'area_rules', 'refurb_history', 'email_logging', 'capital_revenue', 'contact_capture', 'brr_targets', 'deal_stage_meta', 'project_kanban_columns'].includes(k) && !THRESHOLDS[k]);
+  const extra = Object.keys(settings.data || {}).filter((k) => !['company_costs', 'lender_pack', 'rental_register', 'possession_grounds', 'compliance_rules', 'statement_rules', 'chaser_templates', 'area_rules', 'refurb_history', 'email_logging', 'capital_revenue', 'contact_capture', 'brr_targets', 'deal_stage_meta', 'project_kanban_columns'].includes(k) && !THRESHOLDS[k]);
   return (
     <>
       <ErrorNotice error={error || settings.error} />
-      <ComplianceRules rules={settings.data?.compliance_rules || []} canEdit={session.isOwner} onSave={(v) => save('compliance_rules', v)} />
+      <ComplianceRules rules={settings.data?.compliance_rules || []} canEdit={session.isAdmin} onSave={(v) => save('compliance_rules', v)} />
       <DealStagesEditor />
-      <LenderPackRules key={`pack-${JSON.stringify(settings.data?.lender_pack || {})}`} value={settings.data?.lender_pack || {}} rules={settings.data?.compliance_rules || []} canEdit={session.isOwner} onSave={(v) => save('lender_pack', v)} />
-      <BrrTargetsRule key={JSON.stringify(settings.data?.brr_targets || {})} value={settings.data?.brr_targets || {}} canEdit={session.isOwner} onSave={(v) => save('brr_targets', v)} />
+      <LenderPackRules key={`pack-${JSON.stringify(settings.data?.lender_pack || {})}`} value={settings.data?.lender_pack || {}} rules={settings.data?.compliance_rules || []} canEdit={session.isAdmin} onSave={(v) => save('lender_pack', v)} />
+      <BrrTargetsRule key={JSON.stringify(settings.data?.brr_targets || {})} value={settings.data?.brr_targets || {}} canEdit={session.isAdmin} onSave={(v) => save('brr_targets', v)} />
       <ViewingChecklistEditor />
       <ViewingCosts />
-      <RefurbHistoryRule key={JSON.stringify(settings.data?.refurb_history || {})} value={settings.data?.refurb_history || {}} canEdit={session.isOwner} onSave={(v) => save('refurb_history', v)} />
-      <AreaRulesEditor key={JSON.stringify(settings.data?.area_rules || [])} rules={settings.data?.area_rules || []} canEdit={session.isOwner} onSave={(v) => save('area_rules', v)} />
+      <RefurbHistoryRule key={JSON.stringify(settings.data?.refurb_history || {})} value={settings.data?.refurb_history || {}} canEdit={session.isAdmin} onSave={(v) => save('refurb_history', v)} />
+      <AreaRulesEditor key={JSON.stringify(settings.data?.area_rules || [])} rules={settings.data?.area_rules || []} canEdit={session.isAdmin} onSave={(v) => save('area_rules', v)} />
       {Object.entries(THRESHOLDS).map(([key, meta]) => (
-        <ThresholdCard key={key} name={key} meta={meta} value={settings.data?.[key] || {}} canEdit={session.isOwner}
+        <ThresholdCard key={key} name={key} meta={meta} value={settings.data?.[key] || {}} canEdit={session.isAdmin}
           history={(history.data || []).filter((h) => h.key === key)} onSave={(v, from) => save(key, v, from)} />
       ))}
       {settings.data?.statement_rules && (
-        <StatementRules key={JSON.stringify(settings.data.statement_rules)} value={settings.data.statement_rules} canEdit={session.isOwner} onSave={(v) => save('statement_rules', v)} />
+        <StatementRules key={JSON.stringify(settings.data.statement_rules)} value={settings.data.statement_rules} canEdit={session.isAdmin} onSave={(v) => save('statement_rules', v)} />
       )}
       <LearnedWording />
       <ListSettingCard key={`cr${JSON.stringify(settings.data?.capital_revenue || {})}`} title="Capital or revenue suggestions" info="How money lines are suggested as capital or revenue"
-        value={settings.data?.capital_revenue || {}} canEdit={session.isOwner} onSave={(v) => save('capital_revenue', v)}
+        value={settings.data?.capital_revenue || {}} canEdit={session.isAdmin} onSave={(v) => save('capital_revenue', v)}
         lists={{ capitalCategories: 'Categories that are always capital', revenueCategories: 'Categories that are always revenue', capitalWords: 'Words that suggest capital (improvements)', revenueWords: 'Words that suggest revenue (repairs, running costs)' }} />
+      <ListSettingCard key={`cc${JSON.stringify(settings.data?.company_costs || {})}`} title="Company costs" info="Costs of the business, not of a home, whichever property FreeAgent has them under. They come off your overall return, not a property’s."
+        value={settings.data?.company_costs || {}} canEdit={session.isAdmin} onSave={(v) => save('company_costs', v)}
+        lists={{ categories: 'Categories that are company costs', words: 'Words in the description that mean a company cost' }} />
       {extra.map((key) => (
-        <Card key={key} title={plainKey(key)}><pre className="overflow-x-auto rounded-lg bg-paper p-3 text-xs">{JSON.stringify(settings.data[key], null, 2)}</pre></Card>
+        <Card key={key} title={plainKey(key)}><pre tabIndex={0} className="overflow-x-auto rounded-lg bg-paper p-3 text-xs">{JSON.stringify(settings.data[key], null, 2)}</pre></Card>
       ))}
     </>
   );
@@ -1096,7 +1095,7 @@ function ComplianceRules({ rules, canEdit, onSave }) {
       actions={canEdit && dirty && <Button variant="primary" onClick={() => onSave(rows)}>Save rules</Button>}>
       <div className="overflow-x-auto">
         <DataTable flush>
-          <thead><tr><th>Check</th><th>Every (months)</th><th>Or</th><th>Nations</th><th>Only for</th><th>Waits while empty</th><th>Remind (days before)</th><th /></tr></thead>
+          <thead><tr><th>Check</th><th>Every (months)</th><th>Or</th><th>Nations</th><th>Only for</th><th>Waits while empty</th><th>Remind (days before)</th><th><span className="sr-only">Actions</span></th></tr></thead>
           <tbody>
             {rows.map((r, i) => (
               <tr key={r.key}>
@@ -1159,7 +1158,7 @@ function StatementRules({ value, canEdit, onSave }) {
       actions={canEdit && dirty && <Button variant="primary" onClick={() => onSave({ ...merged, keywords: rows.filter((r) => r.match.trim()) })}>Save wording</Button>}>
       <div className="overflow-x-auto">
         <DataTable flush>
-          <thead><tr><th>If the line contains</th><th>Category</th><th>Money</th><th /></tr></thead>
+          <thead><tr><th>If the line contains</th><th>Category</th><th>Money</th><th><span className="sr-only">Actions</span></th></tr></thead>
           <tbody>
             {rows.map((r, i) => (
               <tr key={i}>
@@ -1223,8 +1222,8 @@ function AutomationsSection() {
                 <div className="text-sm font-medium">{r.name}</div>
                 <div className="text-xs text-muted">When <code>{r.trigger}</code>{Object.keys(r.conditions || {}).length ? ` · ${JSON.stringify(r.conditions)}` : ''} → {r.action?.do?.replace(/_/g, ' ')}</div>
               </div>
-              <Toggle label="Ask me first" checked={r.needs_approval} onChange={(v) => session.isOwner && patch(r, { needs_approval: v })} />
-              <Toggle label="Enabled" checked={r.enabled} onChange={(v) => session.isOwner && patch(r, { enabled: v })} />
+              <Toggle label="Ask me first" checked={r.needs_approval} onChange={(v) => session.isAdmin && patch(r, { needs_approval: v })} />
+              <Toggle label="Enabled" checked={r.enabled} onChange={(v) => session.isAdmin && patch(r, { enabled: v })} />
             </li>
           ))}
         </ul>
@@ -1254,39 +1253,75 @@ function SignInLinksCard() {
   );
 }
 
+const ROLES = {
+  owner: { name: 'Owner', what: 'everything, including settings' },
+  manager: { name: 'Manager', what: 'works for you in the areas you choose' },
+  member: { name: 'Member', what: 'only chosen entities' },
+};
+function accessOf(u, entityById) {
+  if (u.role === 'owner') return 'Everything';
+  if (u.role === 'manager') return u.areas.length === AREA_IDS.length ? 'Every area' : AREAS.filter((a) => u.areas.includes(a.id)).map((a) => a.label).join(', ') || 'Nothing yet';
+  return u.access.map((a) => `${entityById[a.entity_id]?.name ?? '?'} (${a.level})`).join(', ') || 'Nothing yet';
+}
+
 function UsersSection() {
   const session = useSession();
-  const users = useLoad(() => (session.isOwner ? api.get('/api/users') : Promise.resolve([])), 'users');
+  const users = useLoad(() => (session.isAdmin ? api.get('/api/users') : Promise.resolve([])), 'users');
   const [editing, setEditing] = useState(null);
-  if (!session.isOwner) return <Notice>Only an owner can manage who has access.</Notice>;
+  if (!session.isAdmin) return <Notice>Only an owner can manage who has access.</Notice>;
   return (
     <>
     <SignInLinksCard />
     <Card padded={false}>
       <TableHeader title="People and access"
-        actions={<Button variant="primary" onClick={() => setEditing({})}>New person</Button>} />
+        actions={<Button onClick={() => setEditing({})}>New person</Button>} />
       <div className="px-3 sm:px-4"><ErrorNotice error={users.error} /></div>
       {!session.me?.usersExist && <div className="px-3 sm:px-4 pb-4"><Notice tone="warning">Create the owner account first (sign-in screen) before adding others.</Notice></div>}
       {users.loading ? <Loading /> : (
         <Table rows={users.data} onRowClick={setEditing} empty={<p className="px-3 sm:px-4 pb-5 text-sm text-muted">No accounts yet.</p>}
           columns={[
             { key: 'name', label: 'Name', render: (u) => <div><div className="font-medium">{u.name}</div><div className="text-xs text-muted">{u.email}</div></div> },
-            { key: 'role', label: 'Role', render: (u) => <Tag tone={u.role === 'owner' ? 'success' : 'neutral'}>{u.role}</Tag> },
-            { key: 'access', label: 'Access', render: (u) => (u.role === 'owner' ? 'Everything' : u.access.length ? u.access.map((a) => `${session.entityById[a.entity_id]?.name ?? '?'} (${a.level})`).join(', ') : 'Nothing yet') },
+            { key: 'role', label: 'Role', render: (u) => <Tag tone={u.role === 'owner' ? 'success' : 'neutral'}>{ROLES[u.role].name}</Tag> },
+            { key: 'access', label: 'Access', render: (u) => accessOf(u, session.entityById) },
             { key: 'two_step', label: 'Two-step', render: (u) => <Tag tone={u.two_step ? 'success' : 'neutral'}>{u.two_step ? 'On' : 'Off'}</Tag> },
             { key: 'disabled', label: '', render: (u) => (u.disabled ? <Tag tone="danger">disabled</Tag> : '') },
           ]} />
       )}
-      {editing && <UserModal user={editing.id ? editing : null} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); users.reload(); }} />}
+      {editing && <UserModal user={editing.id ? editing : null} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); users.reload(); window.dispatchEvent(new Event('nectar:accounts')); }} />}
     </Card>
     </>
+  );
+}
+
+/** What a manager works in. On means they can see it and change it, for every owner's records. */
+function AreaSwitches({ areas, onChange }) {
+  const all = areas.length === AREA_IDS.length;
+  return (
+    <fieldset>
+      <div className="mb-3 flex items-center justify-between gap-3">
+        <legend className="contents"><span className="inline-flex items-center gap-1.5 text-xs font-medium text-muted">What they can see and change
+          <Info>Anything off is hidden from their menus, search, alerts and Today, and the server refuses it. Names of owners, properties and contacts still show as labels. Settings, people, History, Chat, Search documents, n8n and Agents are never included.</Info></span></legend>
+        <TextButton onClick={() => onChange(all ? [] : AREA_IDS)}>{all ? 'Switch all off' : 'Switch all on'}</TextButton>
+      </div>
+      <div className="grid gap-x-6 gap-y-4 sm:grid-cols-2">
+        {AREA_GROUPS.map((g) => (
+          <div key={g.label} className="space-y-2">
+            <Heading as="h3" size="label">{g.label}</Heading>
+            {g.areas.map((a) => (
+              <Toggle key={a.id} label={a.label} hint={a.hint} checked={areas.includes(a.id)}
+                onChange={(on) => onChange(AREA_IDS.filter((id) => (id === a.id ? on : areas.includes(id))))} />
+            ))}
+          </div>
+        ))}
+      </div>
+    </fieldset>
   );
 }
 
 function UserModal({ user, onClose, onSaved }) {
   const session = useSession();
   const [form, setForm] = useState({
-    name: user?.name || '', email: user?.email || '', password: '', role: user?.role || 'member', disabled: !!user?.disabled,
+    name: user?.name || '', email: user?.email || '', password: '', role: user?.role || 'manager', areas: user?.areas || [], disabled: !!user?.disabled, can_change_owner: !!user?.can_change_owner,
     access: Object.fromEntries((user?.access || []).map((a) => [a.entity_id, a.level])),
   });
   const [error, setError] = useState(null);
@@ -1295,10 +1330,11 @@ function UserModal({ user, onClose, onSaved }) {
     const access = Object.entries(form.access).filter(([, l]) => l).map(([entity_id, level]) => ({ entity_id, level }));
     try {
       if (user) {
-        await api.patch(`/api/users/${user.id}`, { name: form.name, role: form.role, disabled: form.disabled, access, ...(form.password ? { password: form.password } : {}) });
+        await api.patch(`/api/users/${user.id}`, { name: form.name, role: form.role, areas: form.areas, can_change_owner: form.can_change_owner, disabled: form.disabled, access, ...(form.password ? { password: form.password } : {}) });
       } else {
-        await api.post('/api/users', { name: form.name, email: form.email, password: form.password, role: form.role, access });
+        await api.post('/api/users', { name: form.name, email: form.email, password: form.password, role: form.role, areas: form.areas, can_change_owner: form.can_change_owner, access });
       }
+      toastSaved();
       onSaved();
     } catch (e) {
       setError(e);
@@ -1306,14 +1342,15 @@ function UserModal({ user, onClose, onSaved }) {
   };
   const remove = async () => {
     if (!(await confirmDialog({
-      title: 'Delete account',
-      message: `Delete ${user.name}'s account? Their changes stay in the audit log.`,
+      title: `Delete ${user.name}’s account?`,
+      message: 'They can no longer sign in. What they changed stays in the audit log.',
       confirmLabel: 'Delete',
       cancelLabel: 'Cancel',
       danger: true,
     }))) return;
     try {
       await api.del(`/api/users/${user.id}`);
+      toastSaved();
       onSaved();
     } catch (e) {
       setError(e);
@@ -1321,52 +1358,58 @@ function UserModal({ user, onClose, onSaved }) {
   };
   const resetTwoStep = async () => {
     if (!(await confirmDialog({
-      title: 'Turn off two-step sign-in',
+      title: 'Turn off two-step sign-in?',
       message: `${user.name} will be able to sign in with just a password. Do this only if you know it is them asking and they have lost their phone.`,
       confirmLabel: 'Turn off', cancelLabel: 'Cancel', danger: true,
     }))) return;
     try {
       await api.del(`/api/users/${user.id}/two-step`);
+      toastSaved();
       onSaved();
     } catch (e) {
       setError(e);
     }
   };
+  const box = (key) => ({ value: form[key], onChange: (v) => set({ [key]: v }) });
   return (
-    <Modal open wide title={user ? `Edit ${user.name}` : 'New person'} onClose={onClose}
-      footer={<>{user && <Button variant="danger" className="mr-auto" onClick={remove}>Delete</Button>}<Button onClick={onClose}>Cancel</Button><Button variant="primary" onClick={save} disabled={!form.name || (!user && (!form.email || !form.password))}>Save</Button></>}>
-      <div className="space-y-4">
-        <ErrorNotice error={error} />
-        <div className="grid gap-3 sm:grid-cols-2">
-          <TextInput label="Name" value={form.name} onChange={(v) => set({ name: v })} />
-          <TextInput label="Email" type="email" disabled={!!user} value={form.email} onChange={(v) => set({ email: v })} />
-          <TextInput label={user ? 'New password (optional)' : 'Temporary password'} type="password" hint="At least 10 characters. They can change it in Settings." value={form.password} onChange={(v) => set({ password: v })} autoComplete="new-password" />
-          <Select label="Role" value={form.role} onChange={(v) => set({ role: v })} options={[{ value: 'member', label: 'Member: only chosen entities' }, { value: 'owner', label: 'Owner: everything, including settings' }]} />
+    <FormModal wide={form.role !== 'owner'} title={user ? `Edit ${user.name}` : 'New person'} onClose={onClose} save={save} error={error}
+      needs={[!form.name && 'a name', !user && !form.email && 'an email address', !user && !form.password && 'a password']}
+      left={user && <Button variant="danger" onClick={remove}>Delete</Button>}>
+      <Fields>
+        <TextInput label="Name" {...box('name')} />
+        <TextInput label="Email" type="email" disabled={!!user} {...box('email')} />
+        {!user && <TextInput label="First password" type="password" hint="At least 10 characters. They can change it later." {...box('password')} autoComplete="new-password" />}
+        <Select label="Role" {...box('role')} options={['manager', 'member', 'owner'].map((r) => ({ value: r, label: `${ROLES[r].name}: ${ROLES[r].what}` }))} />
+      </Fields>
+      {form.role === 'manager' && <AreaSwitches areas={form.areas} onChange={(areas) => set({ areas })} />}
+      {form.role === 'member' && (
+        <div>
+          <Heading size="label" info="Contacts are shared with every member. Email, calls, deals and settings are not.">Whose records they can see</Heading>
+          <ul className="mt-1 divide-y divide-line">
+            {session.entities.map((e) => (
+              <li key={e.id} className="flex items-center justify-between gap-3 py-2">
+                <span className="text-sm font-medium">{e.name}</span>
+                <Picker aria-label={`Access to ${e.name}`} value={form.access[e.id] || ''} onChange={(ev) => set({ access: { ...form.access, [e.id]: ev.target.value } })} >
+                  <option value="">No access</option>
+                  <option value="read">Can view</option>
+                  <option value="write">Can edit</option>
+                </Picker>
+              </li>
+            ))}
+          </ul>
         </div>
-        {user?.two_step && user.id !== session.me?.user?.id && (
-          <div className="flex flex-wrap items-center justify-between gap-2 text-sm"><span>Two-step sign-in is on.</span><Button size="sm" onClick={resetTwoStep}>Lost their phone</Button></div>
-        )}
-        {form.role === 'member' && (
-          <div>
-            <div className="mb-2 text-xs font-medium text-muted">Access by entity</div>
-            <div className="space-y-2">
-              {session.entities.map((e) => (
-                <div key={e.id} className="flex items-center justify-between gap-3 rounded-lg border border-line px-3 py-2">
-                  <span className="text-sm font-medium">{e.name}</span>
-                  <Picker aria-label={`Access to ${e.name}`} value={form.access[e.id] || ''} onChange={(ev) => set({ access: { ...form.access, [e.id]: ev.target.value } })} >
-                    <option value="">No access</option>
-                    <option value="read">Can view</option>
-                    <option value="write">Can edit</option>
-                  </Picker>
-                </div>
-              ))}
-            </div>
-            <p className="mt-2 text-xs text-muted">Contacts are shared with everyone who has an account. Deal Finder data, settings and the audit log are owner-only.</p>
-          </div>
-        )}
-        {user && <Toggle label="Disabled" info="Signs them out and blocks sign-in" checked={form.disabled} onChange={(v) => set({ disabled: v })} />}
-      </div>
-    </Modal>
+      )}
+      {(user || form.role !== 'owner') && (
+        <More name="account" hint={user ? 'New password, two-step sign-in, blocking' : 'Changing record owners'} values={[form.can_change_owner, form.disabled]}>
+          {user && <TextInput label="New password" type="password" hint="At least 10 characters. Leave blank to keep theirs." {...box('password')} autoComplete="new-password" />}
+          {user?.two_step && user.id !== session.me?.user?.id && (
+            <div className="flex flex-wrap items-center justify-between gap-2 text-sm"><span>Two-step sign-in is on.</span><Button size="sm" onClick={resetTwoStep}>Lost their phone</Button></div>
+          )}
+          {form.role !== 'owner' && <Toggle label="Can change who owns a record" info="Off, what they add is theirs and they can’t give a record to someone else" checked={form.can_change_owner} onChange={(v) => set({ can_change_owner: v })} />}
+          {user && <Toggle label="Block sign-in" info="Signs them out straight away" checked={form.disabled} onChange={(v) => set({ disabled: v })} />}
+        </More>
+      )}
+    </FormModal>
   );
 }
 
@@ -1390,6 +1433,7 @@ const AGENT_FUNCTIONS = [
   { key: 'engagement', label: 'Engagement & Outreach', hint: 'Agent outreach plans and follow-up messages' },
   { key: 'finance', label: 'Investor insights', hint: 'Analysis of investment performance' },
   { key: 'weekly', label: 'Weekly summary', hint: 'Summarise performance on Today' },
+  { key: 'month_note', label: 'Month so far', hint: 'Write the few lines beside the greeting on Today' },
   { key: 'invoice', label: 'Invoice extraction', hint: 'Read invoices in incoming mail' },
   { key: 'documents', label: 'Ask Docs', hint: 'Answering questions from uploaded PDFs and files' },
 ];
@@ -1408,7 +1452,7 @@ function AgentDefaultsCard() {
   const agents = agentsLoad.data?.agents || [];
 
   const saveDefault = async (fn, value) => {
-    if (!session.isOwner) return;
+    if (!session.isAdmin) return;
     setError(null);
     setMsg(null);
     setSaving(true);
@@ -1435,7 +1479,7 @@ function AgentDefaultsCard() {
       { value: '', label: hermesAgent ? 'Use global default agent' : 'Use global default (none set)' },
       ...workshopAgents.map((a) => ({
         value: a.id,
-        group: 'Agent Workshop',
+        group: 'Your agents',
         label: `${a.icon ? `${a.icon} ` : ''}${a.name || a.model} · ${a.model}`,
       })),
       ...connectionAgents.map((a) => ({
@@ -1446,7 +1490,7 @@ function AgentDefaultsCard() {
     ];
     if (currentValue && !base.some((o) => o.value === currentValue)) {
       const fallbackLabel = currentValue.startsWith('workshop::')
-        ? 'Saved workshop agent'
+        ? 'Saved agent'
         : currentValue.split('::').slice(1).join('::') || currentValue;
       base.push({ value: currentValue, label: fallbackLabel });
     }
@@ -1458,15 +1502,13 @@ function AgentDefaultsCard() {
   return (
     <Card
       title="AI agents by function"
-      info="Assign an Agent Workshop or Hermes agent to every part of NectarOS individually. Leave blank to fall back to the global default."
+      info="Choose one of your agents, or a Hermes one, for each part of NectarOS. Leave blank to use the default."
       actions={
         <div className="flex flex-wrap items-center gap-1.5">
-          <Button size="sm" href="#/workshop">
-            Agent workshop ({workshopCount})
+          <Button size="sm" href="#/settings/agents">
+            Agents ({workshopCount})
           </Button>
-          <Button size="sm" onClick={agentsLoad.reload} disabled={agentsLoad.loading}>
-            {agentsLoad.loading ? 'Refreshing…' : 'Refresh agents'}
-          </Button>
+          <RefreshButton label="Refresh agents" busy={agentsLoad.loading} onClick={agentsLoad.reload} />
         </div>
       }
     >
@@ -1475,7 +1517,7 @@ function AgentDefaultsCard() {
       {!agentsLoad.loading && agents.length === 0 && (
         <div className="mb-3">
           <Notice tone="warning">
-            No agents loaded yet. Connect a Hermes server above or build custom agents in <a href="#/workshop" className="font-semibold underline">Agent workshop</a>.
+            No agents loaded yet. Connect a Hermes server above or build custom agents in <a href="#/settings/agents" className="font-semibold underline">Agents</a>.
           </Notice>
         </div>
       )}
@@ -1487,7 +1529,7 @@ function AgentDefaultsCard() {
               <Select
                 label={fn.label}
                 hint={fn.hint}
-                disabled={!session.isOwner || saving}
+                disabled={!session.isAdmin || saving}
                 value={val}
                 onChange={(v) => saveDefault(fn.key, v)}
                 options={optionsFor(val)}
@@ -1552,7 +1594,7 @@ function AssistantSettingsSection() {
 
   const saveCap = async (e) => {
     e.preventDefault();
-    if (!session.isOwner) return;
+    if (!session.isAdmin) return;
     setCapError(null);
     setCapMsg(null);
     setCapSaving(true);
@@ -1622,7 +1664,7 @@ function AssistantSettingsSection() {
               className="min-w-0"
               label="Monthly cap (£, 0 for no cap)"
               inputMode="decimal"
-              disabled={!session.isOwner || capSaving}
+              disabled={!session.isAdmin || capSaving}
               value={capInput}
               onChange={setCapInput}
             />
@@ -1630,11 +1672,11 @@ function AssistantSettingsSection() {
               className="min-w-0"
               label="Warn at (% of cap)"
               inputMode="decimal"
-              disabled={!session.isOwner || capSaving}
+              disabled={!session.isAdmin || capSaving}
               value={warnInput}
               onChange={setWarnInput}
             />
-            <Button type="submit" variant="primary" className="w-full sm:w-auto" disabled={!session.isOwner || capSaving}>
+            <Button type="submit" variant="primary" className="w-full sm:w-auto" disabled={!session.isAdmin || capSaving}>
               {capSaving ? 'Saving…' : 'Save cap'}
             </Button>
           </form>
@@ -1673,11 +1715,11 @@ function AssistantSettingsSection() {
       <ModelCostsCard
         savedCosts={settings.data?.model_costs || {}}
         budgetData={b}
-        canEdit={session.isOwner}
+        canEdit={session.isAdmin}
         onSaved={() => { settings.reload(); budget.reload(); }}
       />
 
-      <Card title="Connections" info="Set on the server in .env; see docs/AUTOMATIONS.md">
+      <Card title="Connections" info="Set in the .env file on the machine NectarOS runs on. The name to set is in brackets">
         <ul className="space-y-2 text-sm">
           <li className="flex flex-wrap items-center justify-between gap-2"><span>Approvals sent to n8n for phone buttons (APPROVAL_WEBHOOK_URL)</span><Tag tone={cfg.data?.approvalWebhook ? 'success' : 'neutral'}>{cfg.data?.approvalWebhook ? 'On' : 'Off'}</Tag></li>
           <li className="flex flex-wrap items-center justify-between gap-2"><span>Home Assistant notifications, if you use it (HA_URL, HA_TOKEN, HA_NOTIFY_SERVICE)</span><Tag tone={cfg.data?.homeAssistant ? 'success' : 'neutral'}>{cfg.data?.homeAssistant ? 'On' : 'Off'}</Tag></li>
@@ -1784,6 +1826,7 @@ function ModelCostsCard({ savedCosts, budgetData, canEdit, onSaved }) {
       }
       await api.put('/api/config/settings/model_costs', { value: next });
       setMsg('Model token costs saved.');
+      toastSaved();
       onSaved();
     } catch (e) {
       setError(e);
@@ -1799,9 +1842,7 @@ function ModelCostsCard({ savedCosts, budgetData, canEdit, onSaved }) {
       info="Cost per 1M input and output tokens (£ or $), synced from Hermes and AI logs"
       actions={
         <div className="flex flex-wrap gap-2">
-          <Button size="sm" onClick={hermesModels.reload} disabled={hermesModels.loading}>
-            {hermesModels.loading ? 'Syncing…' : 'Sync Hermes models'}
-          </Button>
+          <RefreshButton busy={hermesModels.loading} onClick={hermesModels.reload} />
           <Button size="sm" variant="primary" onClick={save} disabled={!canEdit || saving}>
             {saving ? 'Saving…' : 'Save costs'}
           </Button>
@@ -1880,7 +1921,7 @@ function ModelCostsCard({ savedCosts, budgetData, canEdit, onSaved }) {
               <th className="w-24">Currency</th>
               <th className="w-28">Input (/1M)</th>
               <th className="w-28">Output (/1M)</th>
-              <th />
+              <th><span className="sr-only">Actions</span></th>
             </tr>
           </thead>
           <tbody>
@@ -1954,7 +1995,7 @@ function CalendarN8nSyncCard() {
 
   if (settings.loading || !form) return null;
 
-  const canEdit = session.isOwner;
+  const canEdit = session.isAdmin;
   const syncPayloadUrl = `${appUrls.machine}/api/calendar/sync-payload`;
 
   const save = async () => {
@@ -2011,6 +2052,7 @@ function CalendarN8nSyncCard() {
   };
 
   return (
+    <>
     <Card
       title="n8n work calendar sync"
       info="Push scheduled viewings and open project tasks to your work calendar via n8n"
@@ -2018,7 +2060,7 @@ function CalendarN8nSyncCard() {
         canEdit && (
           <div className="flex flex-wrap gap-2">
             <Button size="sm" disabled={saving || syncing} onClick={syncNow}>
-              {syncing ? 'Syncing…' : 'Sync now'}
+              {syncing ? 'Sending…' : 'Send now'}
             </Button>
             <Button size="sm" variant="primary" disabled={saving || syncing} onClick={save}>
               {saving ? 'Saving…' : 'Save'}
@@ -2041,7 +2083,7 @@ function CalendarN8nSyncCard() {
           disabled={!canEdit}
           value={form.webhookUrl}
           onChange={(webhookUrl) => { setForm({ ...form, webhookUrl }); setMsg(null); }}
-          info="Triggered when you click Sync now (POST /api/calendar/n8n-sync)."
+          info="Where your viewings and tasks are sent when you press Send now"
         />
         <div className="flex flex-wrap gap-x-6 gap-y-2">
           <Toggle
@@ -2057,8 +2099,11 @@ function CalendarN8nSyncCard() {
             onChange={(syncTasks) => { if (canEdit) { setForm({ ...form, syncTasks }); setMsg(null); } }}
           />
         </div>
-        <div className="space-y-2 rounded-lg border border-line bg-paper/60 p-3 text-xs">
-          <div className="font-semibold text-ink">n8n pull endpoint &amp; recipe</div>
+      </div>
+    </Card>
+    <Card fold title="Let n8n collect the calendar" subtitle="For a workflow that reads from NectarOS on a schedule">
+      <div>
+        <div className="space-y-2 text-xs">
           <div className="flex flex-wrap items-center gap-2">
             <code className="panel-inset min-w-0 flex-1 break-all px-2.5 py-1.5 font-mono text-xs">
               GET {syncPayloadUrl}
@@ -2081,6 +2126,7 @@ function CalendarN8nSyncCard() {
         </div>
       </div>
     </Card>
+    </>
   );
 }
 
@@ -2178,7 +2224,9 @@ function N8nHermesFrameworkCard() {
 
   return (
     <Card
-      title="Common n8n ↔ Hermes API & Webhook framework"
+      fold
+      title="Connecting other programs"
+      subtitle="Addresses, headers and examples for n8n and Hermes"
       info="Connect n8n workflows directly to Hermes agents and NectarOS records"
     >
       <div className="space-y-4 text-sm">
@@ -2189,7 +2237,7 @@ function N8nHermesFrameworkCard() {
               {copiedKey === 'headers' ? 'Copied' : 'Copy headers'}
             </Button>
           </div>
-          <pre className="panel-inset mt-2 overflow-x-auto px-2.5 py-2 font-mono text-xs">{headersSnippet}</pre>
+          <pre tabIndex={0} className="panel-inset mt-2 overflow-x-auto px-2.5 py-2 font-mono text-xs">{headersSnippet}</pre>
         </div>
 
         <div>
@@ -2201,9 +2249,9 @@ function N8nHermesFrameworkCard() {
                   <code className="font-mono font-semibold text-ink">{ep.method} {ep.path}</code>
                   <p className="text-muted">{ep.summary}</p>
                 </div>
-                <Button size="sm" variant={selectedId === ep.id ? 'primary' : 'secondary'} onClick={() => setSelectedId(ep.id)}>
+                <Chip active={selectedId === ep.id} onClick={() => setSelectedId(ep.id)}>
                   {ep.payload ? 'Payload' : 'Inspect'}
-                </Button>
+                </Chip>
               </li>
             ))}
           </ul>
@@ -2219,9 +2267,9 @@ function N8nHermesFrameworkCard() {
             )}
           </div>
           {selected.payload ? (
-            <pre className="panel-inset max-h-56 overflow-auto p-2.5 font-mono text-xs">{payloadText}</pre>
+            <pre tabIndex={0} className="panel-inset max-h-56 overflow-auto p-2.5 font-mono text-xs">{payloadText}</pre>
           ) : (
-            <pre className="panel-inset overflow-auto p-2.5 font-mono text-xs">GET /api/hermes/webhook/query?resource=properties&amp;q=Sample</pre>
+            <pre tabIndex={0} className="panel-inset overflow-auto p-2.5 font-mono text-xs">GET /api/hermes/webhook/query?resource=properties&amp;q=Sample</pre>
           )}
         </div>
 
@@ -2248,7 +2296,7 @@ function N8nHermesFrameworkCard() {
               <div className="mb-1 text-xs font-medium text-brand">
                 200 OK · resource={testResult.resource} · count={testResult.count}
               </div>
-              <pre className="max-h-40 overflow-auto font-mono text-xs">
+              <pre tabIndex={0} className="max-h-40 overflow-auto font-mono text-xs">
                 {JSON.stringify({ resource: testResult.resource, count: testResult.count, records: (testResult.records || []).slice(0, 2) }, null, 2)}
               </pre>
             </div>

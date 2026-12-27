@@ -74,13 +74,13 @@ Three choices on a key, all off until you tick them. Each needs **Recipe logs**.
 **Build recipes.** The agent can make a recipe and change ones it made. Every one is saved switched off, tagged
 **Built by an agent** in Recipes, and can't run by timer, automation or Run until you open it and save it, or switch
 it on. After that it is yours and the agent can't see or change it. It can hold waits, conditions, approvals, AI
-decisions, contact searches, tentative calendar entries, waits for a reply, notices to you and notes. It can also be a one shot, for
+decisions, contact and web searches, steps for each person in a list, questions for you, rows in a data table, calendar entries (a confirmed one asks you first), waits for a reply, notices to you and notes. It can also be a one shot, for
 one record. `recipe_options` tells the agent every step and setting. Without the next choice it can't hold an email, text
 or call: the agent is told to put suggested wording in a notice, and you can add the sending step yourself.
 
 **Put emails, texts and calls in recipes.** Needs Build recipes. An approval showing you the real message goes in front of
 each one when the recipe is saved, and the agent can't leave it out or reword it. A message can go only to the attached
-contact, a saved contact (with **People**) or an input you fill in. With **People** the agent also sees which of your mailboxes
+contact, a saved contact (with **People**), an input you fill in, a person in a list you chose, a search found or a table holds, or the one you picked. With **People** the agent also sees which of your mailboxes
 it can send from. It still can't start the recipe or approve anything.
 
 **Skip recipe steps.** The agent can skip a waiting step of a run it can see, and the run moves on to the next step.

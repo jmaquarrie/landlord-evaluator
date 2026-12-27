@@ -1,12 +1,14 @@
 // Vendor outreach: letters to owners of houses you'd like to buy. The app fills in and prints
 // the letters; you post them and mark them as sent. Replies become deals with a vendor contact.
 import { useState } from 'react';
-import { Button, Card, Notice, Tag, TextArea, TextInput, cx, Chip, BackLink, DataTable, Picker } from '../../components/ui.jsx';
+import { Button, Card, Notice, Tag, TextArea, Chip, BackLink, DataTable, Picker, EmptyState } from '../../components/ui.jsx';
 import { navigate } from '../../router.js';
 import { useStore } from '../../state/store.jsx';
 import { api, useLoad } from '../api.js';
 import { ErrorNotice, Loading, PageHeader, RequireServer } from '../components.jsx';
+import { promptDialog } from '../ConfirmDialog.jsx';
 import { dayMonth } from '../format.js';
+import RecordOwner from '../components/RecordOwner.jsx';
 
 export const TARGET_STATUSES = [
   { value: 'to_send', label: 'To send', tone: 'neutral' },
@@ -29,9 +31,10 @@ export default function OutreachPage({ id }) {
 
 function Campaigns() {
   const list = useLoad(() => api.get('/api/outreach/summary'), 'outreach');
-  const [name, setName] = useState('');
   const [error, setError] = useState(null);
   const create = async () => {
+    const name = await promptDialog({ title: 'New campaign', label: 'Name', placeholder: 'e.g. Terraces near the station', confirmLabel: 'Start' });
+    if (!name?.trim()) return;
     setError(null);
     try {
       const { letter } = await api.get('/api/outreach/default-letter');
@@ -43,14 +46,10 @@ function Campaigns() {
   };
   return (
     <>
+      <PageHeader title="Outreach" main={{ label: 'New campaign', onClick: create }} />
       <ErrorNotice error={error || list.error} />
-      <Card title="New campaign">
-        <div className="flex flex-wrap items-end gap-3">
-          <TextInput className="min-w-0 w-full sm:min-w-[240px] sm:flex-1" label="Name" placeholder="e.g. Terraces near the station" value={name} onChange={setName} />
-          <Button variant="primary" disabled={!name.trim()} onClick={create}>Start</Button>
-        </div>
-      </Card>
-      <div className="mt-5 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+      {list.data?.length === 0 && <EmptyState title="No campaigns yet" body="Write to the owners of houses you would like to buy." action={<Button size="sm" onClick={create}>New campaign</Button>} />}
+      <div className="grid gap-3 sm:gap-4 md:grid-cols-2 xl:grid-cols-3">
         {list.loading ? <Loading /> : (list.data || []).map((c) => (
           <a key={c.id} href={`#/outreach/${c.id}`} className="block rounded-lg bg-surface p-3 sm:p-4 shadow-sm ring-1 ring-line hover:ring-ink/30">
             <div className="font-semibold">{c.name}</div>
@@ -119,8 +118,8 @@ function Campaign({ id }) {
   return (
     <>
       <BackLink href="#/outreach">Outreach</BackLink>
-      <PageHeader title={camp.name} subtitle={s ? `${s.total} addresses · ${s.sent} written to · ${s.replies} replies${s.replyRate != null ? ` (${s.replyRate}%)` : ''}` : ''} switcher={false}
-        actions={<Button variant="primary" disabled={!s?.due} onClick={() => navigate(`/outreach-letters/${id}`)}>Print {s?.due || 0} letter{s?.due === 1 ? '' : 's'}</Button>} />
+      <PageHeader title={camp.name} subtitle={s ? `${s.total} addresses · ${s.sent} written to · ${s.replies} replies${s.replyRate != null ? ` (${s.replyRate}%)` : ''}` : ''} switcher={false} actions={<RecordOwner path="outreach-campaigns" id={id} owner={camp.owner_user_id} onSaved={c.reload} />}
+        main={{ label: `Print ${s?.due || 0} letter${s?.due === 1 ? '' : 's'}`, disabled: !s?.due, onClick: () => navigate(`/outreach-letters/${id}`) }} />
       <ErrorNotice error={error || targets.error} />
       {msg && <div className="mb-4"><Notice tone="success">{msg}</Notice></div>}
       <div className="grid gap-3 sm:gap-4 lg:grid-cols-[minmax(0,1fr)_380px]">
@@ -138,7 +137,7 @@ function Campaign({ id }) {
           </div>
           <div className="-mx-3 -mb-3 overflow-x-auto sm:-mx-3.5 sm:-mb-3.5">
             <DataTable>
-              <thead><tr className="border-t"><th>Address</th><th>Owner</th><th>Letters</th><th>Next</th><th>Status</th><th /></tr></thead>
+              <thead><tr className="border-t"><th>Address</th><th>Owner</th><th>Letters</th><th>Next</th><th>Status</th><th><span className="sr-only">Actions</span></th></tr></thead>
               <tbody>
                 {rows.map((t) => (
                   <tr key={t.id}>

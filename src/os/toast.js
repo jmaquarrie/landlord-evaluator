@@ -3,6 +3,9 @@
 
 let seq = 0;
 
+/** The same word after every save or delete, once the form has closed. A save that fails says so in the form instead. */
+export const toastSaved = (word = 'Saved') => showToast(word, { tone: 'success', duration: 2500 });
+
 /**
  * Show a temporary toast message.
  * @param {string} message

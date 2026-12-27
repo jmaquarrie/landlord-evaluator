@@ -1,5 +1,7 @@
 # Automations
 
+For native workflows, see [Recipe Marketplace](RECIPE-MARKETPLACE.md).
+
 Recipes for n8n (self-hosted, free) and other tools that talk to the NectarOS server.
 Every recipe uses the automation token:
 
@@ -340,9 +342,9 @@ Use the existing private n8n installation and the existing Email inbox. It leave
 Everything is set in **Settings → Email**, which has one list of **Email accounts** and two cards of rules, **What counts as urgent mail** and **Who to keep and who to ignore**:
 
 - **Email accounts** (`settings.email.accounts`: `[{address, label, importAll, sent, propertyId?}]`). Add every address you use. `propertyId` is the property to link when nothing in the email names one; it never decides whether an email is imported. `importAll` means every message to that address is property mail (a dedicated property mailbox, or a plus alias such as `name+property@gmail.com`, matched on the mailbox or To/Cc/Delivered-To). `sent` means n8n also reads that account's Sent folder for follow-ups. The page shows when each account last delivered an email, so a broken workflow is easy to spot. Older settings (`ownAddresses`, `includeSent`, `dedicatedMailbox`, `propertyInbox`) are read as accounts until the page is saved (`emailAccounts()` in `server/src/domain/email.js`).
-- **What counts as urgent mail**: new mail from a domain listed here, or its subdomains, is marked urgent and as needing attention, whatever AI or its words say (`urgentDomain()` in `email.js`). Automatic replies and senders on Always ignored are left out, and `*` only lets mail in. A listed domain is also always imported.
+- **What counts as urgent mail**: what an email says decides, by AI or by key words (`classifyEmailAttention()` in `email.js`), and who sent it counts too. Mail from a domain listed under **Senders who matter**, or its subdomains, always needs attention, and softer words such as `by Friday` or `still waiting` are then enough to make it urgent (`weighSender()`). AI is told the sender is on the list and leans towards urgent when it could go either way. Automatic replies and senders on Always ignored are left out, and `*` only lets mail in. A listed domain is also always imported.
 - **Who to keep and who to ignore**: single addresses, phrases such as `mortgage offer`, and **Never import from** domains (`ignoreDomains`, which beat every rule but a followed conversation). Known properties, tenants and letting agents always count.
-- **Let AI spot urgent mail from everyone else** (`aiTriage`, optional `triageNotes`). Mail the rules miss goes to the agent set for *Email scraping & triage* in Settings → AI and Hermes, which returns whether it is property business, needs action and is urgent (`server/src/domain/emailTriage.js`, through `chatJson()` so the AI cap applies). With AI on, it also sets urgency for matched mail. The verdict is stored per message in `email_triage` (sender and subject only, kept 30 days), so the check pass and the post with files cost one call. If no agent is set or it fails, unmatched mail is skipped, never imported. **Recently skipped by AI** lists what was left out, with **Follow sender** to always import it. This lets n8n read a whole mailbox.
+- **Let AI judge what is urgent** (`aiTriage`, optional `triageNotes`). Mail the rules miss goes to the agent set for *Email scraping & triage* in Settings → AI and Hermes, which returns whether it is property business, needs action and is urgent (`server/src/domain/emailTriage.js`, through `chatJson()` so the AI cap applies). With AI on, it also sets urgency for matched mail. The verdict is stored per message in `email_triage` (sender and subject only, kept 30 days), so the check pass and the post with files cost one call. If no agent is set or it fails, unmatched mail is skipped, never imported. **Recently skipped by AI** lists what was left out, with **Follow sender** to always import it. This lets n8n read a whole mailbox.
 
 1. In **Settings → Email**, add your accounts, then domains, people or phrases. Turn on AI if n8n reads a busy personal inbox.
 2. For complete separation, connect a dedicated property mailbox and set it to **Import every email**. A Gmail filter that labels property messages and an IMAP trigger monitoring only that label also reduce what n8n reads.
@@ -417,7 +419,7 @@ All endpoints below authenticate with `Authorization: Bearer <API_TOKEN>` and au
 
 Replace the old create-only workflow with [the updated template](../connectors/hermes-workshop/n8n-calendar-sync.json). Set the private NectarOS URL and Header Auth credential on Fetch Calendar Payload. Connect both Google HTTP nodes to the same Google Calendar OAuth2 credential. These nodes target the primary calendar. Change both URLs together if a different destination is needed.
 
-In **Settings → Calendar**, enable sync and select event types. Booking export is off by default. In a live recipe run review the start and end on your device, then approve times for sync. Test runs, unapproved bookings and cancelled runs are excluded. **Sync now** requests collection. The active workflow also pulls hourly. Confirm the result in Google Calendar. Changing approved times updates the same Google event. This is one-way sync. Removing an item from the feed does not remove an existing Google event. Reconcile events from older connector versions once as their IDs may differ.
+In **Settings → Calendar**, enable sync and select event types. Booking export is off by default. In a live recipe run review the start and end on your device, then approve times for sync. Test runs, unapproved bookings and cancelled runs are excluded. **Sync now** requests collection. The active workflow also pulls hourly. Confirm the result in Google Calendar. Changing approved times updates the same Google event. A confirmed entry you agreed to in the recipe is approved for sync already. Its reminders reach Google only with the updated template, so import it again. This is one-way sync. Removing an item from the feed does not remove an existing Google event. Reconcile events from older connector versions once as their IDs may differ.
 
 ### Bringing Google calendars in
 
@@ -431,9 +433,9 @@ In **Settings → Calendar**, enable sync and select event types. Booking export
 
 Google stays the original. Events changed or removed there follow here; one you added a contact, a property, files or email to is cancelled instead of removed. Events NectarOS sent to Google are not read back. Once the workflow has run, the old ICS links stop being read and events they brought in are taken over. A calendar Google refuses keeps its events, and Calendar sync says so (`server/src/domain/googleCalendars.js`).
 
-## 20. Opening n8n from Workflows
+## 20. Opening n8n
 
-**Automations → Workflows** opens the n8n editor in a new tab. Set its address in **Settings → Workflows** (default `https://192.168.1.152:5678/`). An address on the home network only opens while you are on it. n8n is no longer shown inside NectarOS.
+**Settings → n8n → Open n8n** opens the n8n editor in a new tab. Set its address on the same page (default `https://192.168.1.152:5678/`). An address on the home network only opens while you are on it. n8n is no longer shown inside NectarOS.
 
 ## 21. Recipes, Calls, Vapi & Twilio
 
@@ -508,3 +510,28 @@ sent until you approve it. With no answer after 10 days (Settings) it comes back
 
 **Portfolio › Rental rules** can draft two emails to the letting agent: serve Form 4A for a rent increase, and pass on an answer to a pet
 request. Both wait in Approvals and are sent like any other. The wording is in Settings › Assistant (`rentSubject`, `rentBody`, `petSubject`, `petBody`).
+
+## 22. Calls you make yourself
+
+**Call** on Calls, a contact, a call or an email rings someone without an AI. On a phone you can use the phone itself, which opens the dialler. In the browser the call goes over your own Telnyx number, so it costs Telnyx's rate for the call and nothing from Vapi.
+
+1. In Telnyx, create a **SIP Credential Connection** and give it an outbound voice profile that allows the United Kingdom.
+2. Give the connection your number, or use a number you have verified as caller ID.
+3. In **Settings → Recipes & calls → Calls you make in the browser**, save the API key, the connection ID and the number. The key is stored encrypted and never sent back. `TELNYX_API_KEY` in `.env` works too.
+4. Open NectarOS at its https address. Browsers only allow the microphone there or on localhost, so this doesn't work from a plain `http://` address on the home network.
+
+Choose **Record call** to keep the sound. Tell the other person first. The browser records both sides and the server keeps the file with the call, for as long as your call recordings are kept. There is no automatic transcript, so write what was agreed in the notes when the call ends.
+
+## 23. Answering your number in the browser
+
+A call to your Telnyx number rings in every browser where a signed-in owner has NectarOS open, one tab in each. **Answer** picks it up. **Send to assistant**, no answer, or no browser open passes it to your Vapi assistant. A call you answer is kept in Calls with your notes, and the sound if you chose to record it.
+
+Set it up in **Settings → Recipes & calls → Answer incoming calls in the browser**. The card has the steps, the webhook address and the backup instructions to copy.
+
+- Telnyx has to reach `/webhooks/telnyx/voice` at your https address. Behind Cloudflare Access that path needs the Bypass rule in Settings → Domain. Every request is checked against your Telnyx public key.
+- The SIP connection must accept SIP URI calls from your own connections. Without it the browser never rings (SIP 403) and calls go to Vapi.
+- Put the backup instructions in a TeXML Bin and use its address as the TeXML application's failover URL. Telnyx uses them when NectarOS is off or refuses the request.
+- Moving the number to the TeXML application takes it off the connection it was on. Calls out still show it, because it is still on your account. If Vapi was answering the number directly, test an AI call out afterwards too.
+- A caller who rings off before anyone answers is kept in Calls as a missed call. One who rings off after the call has gone to Vapi is only known to Vapi.
+- "Someone calls" recipes start from the calls Vapi took, not ones you answered yourself.
+- The microphone needs the https address. A phone rings only while NectarOS is on its screen.
