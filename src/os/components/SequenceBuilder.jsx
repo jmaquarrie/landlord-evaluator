@@ -1,3 +1,4 @@
+import { OwnerOnly } from '../session.jsx';
 import {ActivityButton} from '../components/Activity.jsx';
 import { useMemo, useState } from 'react';
 import { Button, Modal, Select, TextInput, Input } from '../../components/ui.jsx';
@@ -112,7 +113,7 @@ export default function SequenceBuilder({record, recordType, recipe, oneShot = f
           placeholder="Email them to arrange a viewing, wait two days, then call to agree a time."/>
         <div className="flex flex-wrap items-center justify-end gap-2">
           <div className="flex items-center gap-2">
-            <a href="#/settings/ai" className="text-xs font-medium text-brand hover:underline">Choose which AI does this</a>
+            <OwnerOnly><a href="#/settings/ai" className="text-xs font-medium text-brand hover:underline">Choose which AI does this</a></OwnerOnly>
             <Button variant="primary" disabled={!prompt.trim() || busy} onClick={generate}>
               {busy ? 'Building…' : actions.length ? 'Build it again' : 'Build it'}
             </Button>

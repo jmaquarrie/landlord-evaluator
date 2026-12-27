@@ -69,7 +69,12 @@ const rates = await add('report-builder/reports', { name: 'Average price by stag
   config: { chartType: 'pivot', groupBy: 'stage', metrics: [{ field: 'asking_price', agg: 'avg', label: 'Average price' }, { field: 'id', agg: 'count', label: 'Deals' }] } });
 const first = (x) => (Array.isArray(x) ? x : x.items || x.recipes || x.rows)[0]?.id;
 
-await writeFile(path.join(import.meta.dirname, '.state.json'), JSON.stringify({ cookie, ids: {
+// Someone with only some areas switched on, signed in on their own.
+await add('users', { email: 'manager@example.com', name: 'Robin Manager', password: 'correct-horse-battery-9', role: 'manager', areas: ['calendar', 'properties', 'work', 'contacts'] });
+const login = await fetch(`${base}/api/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: 'manager@example.com', password: 'correct-horse-battery-9' }) });
+const managerCookie = login.headers.get('set-cookie').split(';')[0];
+
+await writeFile(path.join(import.meta.dirname, '.state.json'), JSON.stringify({ cookie, managerCookie, ids: {
   property: property.id, project: project.project?.id || project.id, contact: agent.id, company: company.id, entity: entity.id, statement: statement.id, deal: 'd1', dashboard: dashboard.id, report: madeReports[0].id, pivot: rates.id,
   email: first(await call('GET', '/api/email?status=all')), recipe: first(await call('GET', '/api/recipes')),
 } }));

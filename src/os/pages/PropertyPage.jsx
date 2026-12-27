@@ -50,7 +50,7 @@ function Property({ id, address }) {
   if (prop.error) return <RecordError error={prop.error} name="Property" onRetry={prop.reload} back={{ label: 'properties', href: '#/portfolio' }} />;
   const p = prop.data;
   const canWrite = session.canWrite(p.entity_id);
-  const tabs = tabsFor(PROPERTY_TABS, session.isOwner);
+  const tabs = tabsFor(PROPERTY_TABS, session);
   const { tab, section } = findSection(tabs, address);
   const parts = {
     projects: () => <PropertyProjects p={p} />,
@@ -201,6 +201,7 @@ function Value({ p, canWrite }) {
 function Overview({ p, canWrite, reload }) {
   const session = useSession();
   const defs = useFieldDefs('property');
+  const prices = session.can('finance');
   const history = useLoad(() => api.get('/api/property-ownership', { property_id: p.id, sort: 'owned_from' }), p.id);
   const agent = useLoad(() => (p.letting_agent_id ? api.get(`/api/contacts/${p.letting_agent_id}`) : Promise.resolve(null)), p.letting_agent_id || 'none');
   const [editing, setEditing] = useState(false);
@@ -217,7 +218,7 @@ function Overview({ p, canWrite, reload }) {
           <Row label="Strategy" value={STRATEGIES.find((s) => s.value === (p.strategy || 'single_let'))?.label} />
           <Row label="Status" value={stored(p.status)} />
           <Row label="Bought" value={dayMonth(p.acquired_on)} />
-          <Row label="Purchase price" value={money(p.purchase_price)} />
+          {prices && <Row label="Purchase price" value={money(p.purchase_price)} />}
           <Row label="UPRN" value={p.uprn || '—'} />
           <Row label="Letting agent" value={agent.data ? <a className="text-brand underline" href={`#/contact/${agent.data.id}`}>{agent.data.company || agent.data.name}</a> : p.letting_agent_id ? '…' : 'Not set'} />
           <Row label="Calendar" value={p.calendar_target === 'personal' ? 'Personal' : p.calendar_target === 'work' ? 'Work' : 'Default'} />
@@ -229,7 +230,7 @@ function Overview({ p, canWrite, reload }) {
         <MainPhotoCard p={p} canWrite={canWrite} reload={reload} />
         <PropertyMapCard p={p} />
         <AgentCard p={p} agent={agent.data} canWrite={canWrite} onSet={() => setEditing(true)} />
-        <Card title="Ownership history" info="Money is booked to whoever owned the property on the day" actions={session.isOwner && <Button size="sm" onClick={() => setTransferring(true)}>Transfer</Button>}>
+        {session.can('owners') && <Card title="Ownership history" info="Money is booked to whoever owned the property on the day" actions={session.isOwner && <Button size="sm" onClick={() => setTransferring(true)}>Transfer</Button>}>
           <ErrorNotice error={history.error} />
           {(history.data || []).map((h) => (
             <div key={h.id} className="flex items-center justify-between gap-2 border-t border-line py-2 text-sm first:border-t-0">
@@ -237,7 +238,7 @@ function Overview({ p, canWrite, reload }) {
               <span className="text-muted">{h.owned_from === '1900-01-01' ? 'from the start' : dayMonth(h.owned_from)} – {h.owned_to ? dayMonth(h.owned_to) : 'now'}</span>
             </div>
           ))}
-        </Card>
+        </Card>}
       </div>
       {editing && <EditPropertyModal p={p} defs={defs.data} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); reload(); }} />}
       {transferring && <TransferModal p={p} onClose={() => setTransferring(false)} onSaved={() => { setTransferring(false); reload(); history.reload(); }} />}
@@ -503,13 +504,14 @@ const FREE_MAIL = ['gmail.com', 'googlemail.com', 'outlook.com', 'hotmail.com', 
 /** The property's letting agent and every email recorded from them (anyone at their domain). */
 function AgentCard({ p, agent, canWrite, onSet }) {
   const session = useSession();
+  const mail = session.isOwner && session.can('email');
   const at = String(agent?.email || '').toLowerCase().split(/[,;\s]+/)[0].split('@')[1] || '';
   // A personal mailbox domain would pull in everyone's mail, so fall back to this contact only.
   const domain = FREE_MAIL.includes(at) ? '' : at;
   const [mine, setMine] = useState(true);
   const emails = useLoad(
-    () => (agent && session.isOwner ? api.get('/api/email', { ...(domain ? { domain } : { contact_id: agent.id }), ...(mine ? { property_id: p.id } : {}), limit: 50 }) : Promise.resolve([])),
-    `${agent?.id}:${domain}:${mine}`,
+    () => (agent && mail ? api.get('/api/email', { ...(domain ? { domain } : { contact_id: agent.id }), ...(mine ? { property_id: p.id } : {}), limit: 50 }) : Promise.resolve([])),
+    `${agent?.id}:${domain}:${mine}:${mail}`,
   );
   if (!p.letting_agent_id) {
     return (
@@ -524,7 +526,7 @@ function AgentCard({ p, agent, canWrite, onSet }) {
     <Card title="Letting agent" actions={canWrite && <Button size="sm" onClick={onSet}>Change</Button>}>
       <a href={`#/contact/${agent.id}`} className="font-medium text-brand hover:underline">{agent.company || agent.name}</a>
       <div className="mt-1 text-sm text-muted">{[agent.company ? agent.name : null, agent.email, agent.phone].filter(Boolean).join(' · ')}</div>
-      {session.isOwner && (
+      {mail && (
         <div className="mt-4">
           <div className="mb-2 flex items-center justify-between gap-2">
             <Heading>Emails</Heading>
@@ -572,6 +574,7 @@ function PropertyEditor({property,close,reload}) {
 }
 
 function EditPropertyModal({ p, defs, onClose, onSaved }) {
+  const prices = useSession().can('finance');
   const [form, setForm] = useState({ name: p.name, address: p.address || '', postcode: p.postcode || '', nation: p.nation, tenure: p.tenure || '', strategy: p.strategy || 'single_let', ...Object.fromEntries(HOME_FIELDS.map((f) => [f.key, p[f.key] ?? ''])), status: p.status, acquired_on: p.acquired_on || '', uprn: p.uprn || '', purchase_price: p.purchase_price ?? '', purchase_costs: p.purchase_costs ?? '', letting_agent_id: p.letting_agent_id || '', calendar_target: p.calendar_target || '', custom: p.custom || {} });
   const agents = useLoad(() => api.get('/api/contacts', { kind: 'Letting agent', sort: 'name', limit: 500, fields: 'summary' }), 'agents');
   const [error, setError] = useState(null);
@@ -611,8 +614,8 @@ function EditPropertyModal({ p, defs, onClose, onSaved }) {
               { value: 'work', label: 'Work' },
             ]}
           />
-          <TextInput label="Purchase price (£)" inputMode="decimal" value={form.purchase_price} onChange={(v) => set({ purchase_price: v.replace(/[^0-9.]/g, '') })} />
-          <TextInput label="Buying costs (£)" info="Stamp duty, legal, survey" inputMode="decimal" value={form.purchase_costs} onChange={(v) => set({ purchase_costs: v.replace(/[^0-9.]/g, '') })} />
+          {prices && <><TextInput label="Purchase price (£)" inputMode="decimal" value={form.purchase_price} onChange={(v) => set({ purchase_price: v.replace(/[^0-9.]/g, '') })} />
+          <TextInput label="Buying costs (£)" info="Stamp duty, legal, survey" inputMode="decimal" value={form.purchase_costs} onChange={(v) => set({ purchase_costs: v.replace(/[^0-9.]/g, '') })} /></>}
         </div>
         <Heading>Property details</Heading>
         <div className="grid gap-3 sm:grid-cols-3">

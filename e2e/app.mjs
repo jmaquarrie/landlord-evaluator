@@ -9,10 +9,11 @@ const state = () => JSON.parse(readFileSync(path.join(import.meta.dirname, '.sta
 
 export { expect };
 export const test = base.extend({
+  signedInAs: ['cookie', { option: true }], // or 'managerCookie': see e2e/server.mjs
   ids: async ({}, use) => use(state().ids),
   /** open(path) goes to a page and waits until it has loaded. `errors` are the faults since. */
-  open: async ({ page, context, baseURL }, use) => {
-    const [name, ...value] = state().cookie.split('=');
+  open: async ({ page, context, baseURL, signedInAs }, use) => {
+    const [name, ...value] = state()[signedInAs].split('=');
     await context.addCookies([{ name, value: value.join('='), url: baseURL }]);
     await context.route((url) => url.origin !== baseURL, (route) => route.abort()); // maps, fonts and price data
     await context.addInitScript(() => localStorage.setItem('nectaros:appearance', JSON.stringify({ mode: 'device' }))); // light or dark from the first moment, as on a second visit

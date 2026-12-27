@@ -94,8 +94,8 @@ function EmailFile({ emailId, file, onInvoice, invoiceBusy, onStatement, stateme
           {details.partial && <p className="text-xs text-amber-800">This is a long file. Only the first part was read.</p>}
           <div className="flex flex-wrap items-center gap-1.5">
             {details.invoice || isStatement || <Button size="sm" disabled={!!busy} onClick={() => run('scan', async () => { const made = await api.post('/api/captures/email', { emailId, fileId: file.id }); navigate(`/scan/${made.id}`); })}>{busy === 'scan' ? 'Opening…' : 'Update records'}</Button>}
-            {(details.invoice || isStatement) && <Button size="sm" variant={isStatement ? 'secondary' : 'primary'} disabled={invoiceBusy} onClick={() => onInvoice(file.id)}>{invoiceBusy ? 'Reading invoice…' : 'Save as invoice'}</Button>}
-            {(details.invoice || isStatement) && <Button size="sm" variant={isStatement ? 'primary' : 'secondary'} disabled={statementBusy} onClick={() => onStatement(file.id)}>{statementBusy ? 'Reading statement…' : 'Save as statement'}</Button>}
+            {(details.invoice || isStatement) && onInvoice && <Button size="sm" variant={isStatement ? 'secondary' : 'primary'} disabled={invoiceBusy} onClick={() => onInvoice(file.id)}>{invoiceBusy ? 'Reading invoice…' : 'Save as invoice'}</Button>}
+            {(details.invoice || isStatement) && onInvoice && <Button size="sm" variant={isStatement ? 'primary' : 'secondary'} disabled={statementBusy} onClick={() => onStatement(file.id)}>{statementBusy ? 'Reading statement…' : 'Save as statement'}</Button>}
             <Button size="sm" disabled={!!busy} onClick={() => read(true)}>Read again</Button>
             <span className="text-2xs text-muted">Read by {details.model}. Check it against the file.</span>
           </div>

@@ -203,7 +203,7 @@ function SwitchAccountModal({ onClose }) {
 }
 
 export function AccountMenu() {
-  const { me, signOut, status, entities } = useSession();
+  const { me, role, canWrite, signOut, status, entities } = useSession();
   const [open, setOpen] = useState(false);
   const [details, setDetails] = useState(false);
   const [switching, setSwitching] = useState(false);
@@ -322,13 +322,13 @@ export function AccountMenu() {
               {user.email}
             </div>
             <p>
-              {me.isOwner ? 'Owner' : 'Member'} · {entities.length} visible{' '}
+              {{ owner: 'Owner', manager: 'Manager', member: 'Member' }[role]} · {entities.length} visible{' '}
               {entities.length === 1 ? 'entity' : 'entities'}
             </p>
             <ul>
               {entities.map((e) => (
                 <li key={e.id}>
-                  {e.name} · {me.isOwner || me.write.includes(e.id) ? 'Can edit' : 'Read only'}
+                  {e.name} · {canWrite(e.id) ? 'Can edit' : 'Read only'}
                 </li>
               ))}
             </ul>

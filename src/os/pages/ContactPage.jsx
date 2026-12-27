@@ -28,6 +28,8 @@ const LINKABLE = {
   task: { path: 'tasks', label: 'Task', pickable: false, href: (id, r) => (r?.project_id ? `#/project/${r.project_id}?task=${encodeURIComponent(id)}` : '#/tasks') },
 };
 
+const LINK_AREA = { property: 'properties', project: 'work', deal: 'deals', entity: 'owners' };
+
 export default function ContactPage({ id }) {
   return (
     <RequireServer title="Contact">
@@ -211,8 +213,11 @@ function Contact({ id }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(null);
   const [companyToast, setCompanyToast] = useState('');
+  const mail = session.isOwner && session.can('email');
+  const calls = session.isOwner && session.can('calls');
+  const recipes = session.isOwner && session.can('recipes');
   const followUrl = `/api/email/follow/${id}`;
-  const followList = useLoad(() => (session.isOwner ? api.get(followUrl).catch(() => []) : Promise.resolve([])), `follow:${id}:${session.isOwner}`);
+  const followList = useLoad(() => (mail ? api.get(followUrl).catch(() => []) : Promise.resolve([])), `follow:${id}:${mail}`);
   useEffect(() => {
     try {
       const msg = sessionStorage.getItem('nectaros:contact-toast');
@@ -264,13 +269,13 @@ function Contact({ id }) {
       setFollowBusy(false);
     }
   };
-  const canEmail=session.isOwner && c.email && !c.deleted_at;
+  const canEmail=mail && c.email && !c.deleted_at;
   const mailLink=canEmail ? <TextButton onClick={()=>setCompose(true)}>{c.email}</TextButton> : c.email;
   const editCore=canWrite && !c.deleted_at ? ()=>setEditing(true) : null;
   const history = (field, def) => ({ contactId: c.id, field, def, canWrite: !!editCore, onRestored: contact.reload });
   const quick = [
-    { label: 'Email', icon: 'mail', onClick: canEmail ? ()=>setCompose(true) : null },
-    { label: 'Call', icon: 'phone', onClick: session.isOwner && c.phone && !c.do_not_call ? () => startCall({ contactId: c.id, name: c.name, phone: c.phone, onEnded: contact.reload }) : null, href: !session.isOwner && c.phone && !c.do_not_call ? `tel:${c.phone}` : null },
+    { label: 'Email', icon: 'mail', onClick: canEmail ? ()=>setCompose(true) : null, href: !mail && c.email ? `mailto:${c.email}` : null },
+    { label: 'Call', icon: 'phone', onClick: calls && c.phone && !c.do_not_call ? () => startCall({ contactId: c.id, name: c.name, phone: c.phone, onEnded: contact.reload }) : null, href: !calls && c.phone && !c.do_not_call ? `tel:${c.phone}` : null },
     { label: 'Log', icon: 'edit', onClick: () => document.getElementById('contact-timeline')?.scrollIntoView({ behavior: 'smooth' }) },
     { label: 'Link', icon: 'link', onClick: () => setLinking(true), hide: !canWrite },
     {
@@ -318,7 +323,7 @@ function Contact({ id }) {
           <ActionsMenu items={[
             { label: 'Edit details', onClick: () => setEditing(true) },
             { label: 'Edit custom fields', onClick: () => setAllFields(true) },
-            ...(session.isOwner ? [
+            ...(recipes ? [
               'divider',
               { label: 'Attach recipe', onClick: () => setRecipeModal(true) },
               { label: 'Enrol several in a recipe', onClick: () => setEnrolling(true) },
@@ -409,7 +414,7 @@ function Contact({ id }) {
               </ul>
             )}
           </Card>
-          {session.isOwner && <ActiveRecipesCard contact={c} companyLabel={companyLabel} />}
+          {recipes && <ActiveRecipesCard contact={c} companyLabel={companyLabel} />}
           <AttachmentsPanel recordType="contact" recordId={c.id} canWrite={canWrite} title="Attachments" compact />
         </div>
       </div>
@@ -443,8 +448,9 @@ function LinkedName({ link }) {
 }
 
 function LinkModal({ contactId, onClose, onSaved }) {
-  const { isOwner } = useSession();
-  const [type, setType] = useState('property');
+  const session = useSession();
+  const kinds = Object.entries(LINKABLE).filter(([key, v]) => v.pickable !== false && (key !== 'deal' || session.isOwner) && session.can(LINK_AREA[key]));
+  const [type, setType] = useState(kinds[0]?.[0] || 'property');
   const def = LINKABLE[type];
   const options = useLoad(() => api.get(`/api/${def.path}`, { limit: 1000 }), type);
   const [recordId, setRecordId] = useState('');
@@ -462,7 +468,7 @@ function LinkModal({ contactId, onClose, onSaved }) {
     <Modal open title="Link to a record" onClose={onClose} footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!recordId} onClick={save}>Link</Button></>}>
       <div className="space-y-3">
         <ErrorNotice error={error || options.error} />
-        <Select label="Type" value={type} onChange={(v) => { setType(v); setRecordId(''); }} options={Object.entries(LINKABLE).filter(([key, v]) => v.pickable !== false && (key !== 'deal' || isOwner)).map(([k, v]) => ({ value: k, label: v.label }))} />
+        <Select label="Type" value={type} onChange={(v) => { setType(v); setRecordId(''); }} options={kinds.map(([k, v]) => ({ value: k, label: v.label }))} />
         <Select label={def.label} value={recordId} onChange={setRecordId}
           options={[{ value: '', label: 'Choose…' }, ...(options.data || []).map((r) => ({ value: r.id, label: def.name ? def.name(r) : r.name }))]} />
         <Select label="Role" value={role} onChange={setRole}

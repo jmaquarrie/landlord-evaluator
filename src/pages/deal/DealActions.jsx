@@ -23,12 +23,13 @@ export default function DealActions({ deal, needsAppraisal = false }) {
     if (q.complete && (!deal.propertyId || deal.needsPropertyLink)) return 'property';
     return q.purchase && !deal.projectId && !needsAppraisal ? 'project' : null;
   });
+  const canStart = session.can('work');
   const previous = useRef(deal.stage);
   useEffect(() => {
-    if (!needsAppraisal && previous.current !== deal.stage && deal.stage === accepted && !deal.projectId && !deal.propertyId)
+    if (!needsAppraisal && previous.current !== deal.stage && deal.stage === accepted && !deal.projectId && !deal.propertyId && canStart)
       setOpen('project');
     previous.current = deal.stage;
-  }, [accepted, deal.stage, deal.projectId, deal.propertyId, needsAppraisal]);
+  }, [accepted, deal.stage, deal.projectId, deal.propertyId, needsAppraisal, canStart]);
   if (!serverConfigured() || session.status !== 'ready' || !session.isOwner || deal.sample) return null;
   const writable = session.entities.filter((e) => session.canWrite(e.id) && (!deal.buyerId || e.id === deal.buyerId));
   const owner = writable.find((e) => e.id === hashQuery().buyer)?.id || deal.buyerId || session.entity?.id;
@@ -40,13 +41,13 @@ export default function DealActions({ deal, needsAppraisal = false }) {
   };
   return (
     <>
-      {deal.propertyId && <Button onClick={() => navigate('/property/' + deal.propertyId)}>Property</Button>}
-      {active && (!deal.propertyId || deal.needsPropertyLink) && (
+      {deal.propertyId && session.can('properties') && <Button onClick={() => navigate('/property/' + deal.propertyId)}>Property</Button>}
+      {active && session.can('properties') && (!deal.propertyId || deal.needsPropertyLink) && (
         <Button onClick={() => setOpen('property')}>
           {deal.needsPropertyLink ? 'Link to project' : deal.projectId ? 'Record completion' : 'Add to portfolio'}
         </Button>
       )}
-      {deal.projectId ? (
+      {session.can('work') && (deal.projectId ? (
         <Button onClick={() => navigate('/project/' + deal.projectId)}>Project</Button>
       ) : (
         active && (
@@ -54,7 +55,7 @@ export default function DealActions({ deal, needsAppraisal = false }) {
             {deal.stage === accepted ? 'Start purchase' : 'Create project'}
           </Button>
         )
-      )}
+      ))}
       {active && open === 'property' && (
         <AddToPortfolio
           deal={deal}

@@ -10,7 +10,7 @@ import { filterName, marketAge, pointValid, postcodeOf, summariseRules } from '.
 import { api, useLoad } from '../os/api.js';
 import { ErrorNotice, Loading, PageHeader, RequireServer } from '../os/components.jsx';
 import { useResearch, whenResearch } from '../os/research.js';
-import { useSession } from '../os/session.jsx';
+import { OwnerOnly, useSession } from '../os/session.jsx';
 import { hashQuery, navigate } from '../router.js';
 import { isAuction } from '../lib/signals.js';
 import { useStore } from '../state/store.jsx';
@@ -1051,9 +1051,11 @@ function Inbox({ item }) {
                   : 'Change the search or review the latest site reports in Deal research.'
               }
               action={
-                <Button onClick={() => navigate('/settings/research')}>
-                  {!jobs.length ? 'Set up deal research' : 'View searches'}
-                </Button>
+                <OwnerOnly>
+                  <Button onClick={() => navigate('/settings/research')}>
+                    {!jobs.length ? 'Set up deal research' : 'View searches'}
+                  </Button>
+                </OwnerOnly>
               }
             />
           </Card>

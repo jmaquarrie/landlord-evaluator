@@ -14,6 +14,8 @@ import { outbox } from './outbox.js';
 import { reconciliation } from './freeagent.js';
 import { followUps } from './prospecting.js';
 import { latestSettings } from './settings.js';
+import { getsAlert } from '../../../src/lib/areas.js';
+import { can } from './areaRules.js';
 
 const DEFAULTS = {
   complianceDays: 60, complianceAlertDays: 30, taskDays: 14, loanDays: 180, loanAlertDays: 90,
@@ -268,7 +270,8 @@ export async function dueItems(db, { access, entityId = null, propertyId = null,
       detail: `£${Number(p.amount).toFixed(2)} on the statement, not in the bank`, href: '#/finance/bank', tone: 'danger', alert: true, amount: Math.abs(Number(p.amount)) || 0,
     });
   }
-  return items.sort((a, b) => (a.due_on || '').localeCompare(b.due_on || '') || a.title.localeCompare(b.title));
+  const theirs = access?.manager ? items.filter((i) => getsAlert((area) => can(access, area), i.type, i.record_type)) : items;
+  return theirs.sort((a, b) => (a.due_on || '').localeCompare(b.due_on || '') || a.title.localeCompare(b.title));
 }
 
 /** SQL limiting `alias`.property_id to a scope. With a scope, unlinked rows are left out. */

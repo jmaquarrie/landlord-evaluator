@@ -127,7 +127,7 @@ export function FreeAgentSettings() {
               } },
               { key: 'act', label: '', align: 'right', render: (e) => {
                 const c = conn(e.id);
-                if (!session.isOwner) return null;
+                if (!session.isAdmin) return null;
                 return c ? (
                   <span className="flex flex-nowrap justify-end gap-1.5">
                     <RefreshButton busy={busy === `s${e.id}`} disabled={!!busy} onClick={() => sync(e.id)} />
@@ -176,7 +176,7 @@ function CategoryMapping() {
       <ErrorNotice error={error} />
       <Card title="Explaining bank lines" info="Split agent payments by category, with approval">
         <label className="flex items-center gap-2 text-sm">
-          <input type="checkbox" checked={cfg.data?.explainAfterPosting !== false} disabled={!session.isOwner} onChange={(e) => toggleAuto(e.target.checked)} />
+          <input type="checkbox" checked={cfg.data?.explainAfterPosting !== false} disabled={!session.isAdmin} onChange={(e) => toggleAuto(e.target.checked)} />
           After each fetch, put matched agent payments in the approval queue to explain
         </label>
       </Card>
@@ -185,7 +185,7 @@ function CategoryMapping() {
         return (
           <Card key={e.id} padded={false}>
             <TableHeader title={`Categories: ${e.name}`} subtitle={e.categories.length ? `${e.categories.length} categories read from this entity's FreeAgent account.` : 'Read the categories from FreeAgent first.'}
-              actions={session.isOwner && (
+              actions={session.isAdmin && (
                 <span className="flex gap-2">
                   {unset.length > 0 && <Button size="sm" disabled={!!busy} onClick={() => run(`u${e.id}`, async () => { for (const r of unset) await map(e.id, r.appCategory, r.suggestion.nominal_code); })}>Use {unset.length} suggestion{unset.length === 1 ? '' : 's'}</Button>}
                   <Button size="sm" disabled={!!busy} onClick={() => run(`r${e.id}`, () => api.post(`/api/freeagent/${e.id}/categories`))}>{busy === `r${e.id}` ? 'Reading…' : e.categories.length ? 'Read again' : 'Read categories'}</Button>
@@ -196,7 +196,7 @@ function CategoryMapping() {
                 columns={[
                   { key: 'appCategory', label: 'In this app' },
                   { key: 'fa', label: 'In FreeAgent', render: (r) => (
-                    <Picker aria-label={`FreeAgent category for ${r.appCategory}`} className="w-full max-w-[320px]" disabled={!session.isOwner}
+                    <Picker aria-label={`FreeAgent category for ${r.appCategory}`} className="w-full max-w-[320px]" disabled={!session.isAdmin}
                       value={r.chosen?.nominal_code || ''} onChange={(ev) => run(`m${e.id}`, () => map(e.id, r.appCategory, ev.target.value))}>
                       <option value="">Not mapped</option>
                       {e.categories.map((c) => <option key={c.url} value={c.nominal_code || c.url}>{c.nominal_code ? `${c.nominal_code} · ` : ''}{c.description} ({c.kind})</option>)}

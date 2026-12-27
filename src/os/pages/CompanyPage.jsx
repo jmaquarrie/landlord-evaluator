@@ -372,7 +372,7 @@ function Company({ id }) {
             title="Custom fields"
             actions={
               <>
-                {session.isOwner && (
+                {session.isAdmin && (
                   <TextButton href="#/settings/fields">Manage fields</TextButton>
                 )}
                 {canWrite && customDirty && (
@@ -386,7 +386,7 @@ function Company({ id }) {
             {activeDefs.length === 0 ? (
               <p className="text-sm text-muted">
                 No custom fields defined for companies yet.
-                {session.isOwner && (
+                {session.isAdmin && (
                   <>
                     {' '}
                     <a href="#/settings/fields" className="text-brand underline">
@@ -416,7 +416,7 @@ function Company({ id }) {
 
           <AttachmentsPanel recordType="company" recordId={co.id} canWrite={canWrite} title="Attachments" />
 
-          {session.isOwner && (
+          {session.isAdmin && (
             <Card title="Activity">
               <ActivityList key={id} type="company" id={id}/>
             </Card>

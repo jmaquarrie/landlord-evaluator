@@ -145,6 +145,9 @@ only saves while you're at home (or on your VPN).
 
 **Settings > People and access** (owners only):
 - **Owner**: everything, including settings, the audit log and the Deal Finder.
+- **Manager**: works on every owner's records, in the areas you switch on (email, properties, work, finance and
+  so on). Settings, people, keys, History, Chat and anything that reads across every area stay with an owner.
+  The server refuses the rest, and menus, search, Today and alerts leave it out.
 - **Member**: only the entities you tick, either *Can view* or *Can edit*. Contacts are shared
   with every account. Good for a spouse (edit their joint holding), an accountant (view the
   company) or a broker (view one entity).
