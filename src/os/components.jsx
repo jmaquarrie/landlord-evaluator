@@ -104,6 +104,13 @@ export function ErrorNotice({ error, onRetry }) {
   );
 }
 
+/** A record's page when the record can't be opened: gone, or a fault worth trying again. */
+export function RecordError({ error, name, back, onRetry }) {
+  if (![403, 404].includes(error.status)) return <ErrorNotice error={error} onRetry={onRetry} />;
+  return <EmptyState as="h1" title={error.status === 404 ? `${name} not found` : `You can’t open this ${name.toLowerCase()}`}
+    body={error.status === 404 ? 'It may have been deleted.' : 'Ask an owner for access.'} action={<Button variant="primary" href={back.href}>Back to {back.label}</Button>} />;
+}
+
 export function Loading() {
   return (
     <div className="flex justify-center py-6" role="status" aria-label="Loading">
@@ -171,13 +178,13 @@ export function Table({ columns, rows, groups, onRowClick, empty, rowKey = (r) =
   const parts = groups?.filter((g) => g.rows.length) || (rows?.length ? [{ id: 'all', rows }] : []);
   if (!parts.length) return empty ?? null;
   return (
-    <div className="overflow-x-auto">
+    <div>
       <DataTable>
         <thead>
           <tr className="border-t">
             {columns.map((c) => (
               <th key={c.key} scope="col" className={cx('whitespace-nowrap', c.align === 'right' && 'text-right', c.className)}>
-                {c.label}
+                {c.label || <span className="sr-only">Actions</span>}
               </th>
             ))}
           </tr>

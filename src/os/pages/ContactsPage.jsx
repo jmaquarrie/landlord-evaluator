@@ -838,7 +838,7 @@ function Contacts({ initialTab = 'contacts' }) {
                           onChange={() => setSelected(allSelected ? new Set() : new Set(visible.map((r) => r.id)))}
                         />
                       </th>
-                      <th className="w-7" aria-label="Core team" />
+                      <th className="w-7"><span className="sr-only">Core team</span></th>
                       {['name', ...visibleCols].map((k) => (
                         <th
                           key={k}
@@ -980,7 +980,7 @@ function ArchivedContacts({ canWrite, onChanged }) {
                 <th>Name</th>
                 <th>Deleted</th>
                 <th>Removed for good</th>
-                <th />
+                <th><span className="sr-only">Actions</span></th>
               </tr>
             </thead>
             <tbody>

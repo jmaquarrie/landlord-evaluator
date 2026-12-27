@@ -538,7 +538,7 @@ function HistoryView() {
                               <summary className="px-3 py-1.5 text-2xs">
                                 Show raw details (JSON)
                               </summary>
-                              <pre className="max-h-72 overflow-auto border-t border-line/60 p-3 font-mono text-2xs leading-relaxed text-ink">
+                              <pre tabIndex={0} className="max-h-72 overflow-auto border-t border-line/60 p-3 font-mono text-2xs leading-relaxed text-ink">
                                 {JSON.stringify(item.verbose.payload, null, 2)}
                               </pre>
                             </details>

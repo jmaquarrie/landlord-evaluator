@@ -14,7 +14,7 @@ import { navigate } from '../../router.js';
 import { api, openAttachment, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 import { useSession } from '../session.jsx';
-import { CustomFieldInputs, EntityChip, ErrorNotice, Loading, PageHeader, RequireServer, Table, TableHeader, formatCustom, useFieldDefs } from '../components.jsx';
+import { CustomFieldInputs, EntityChip, ErrorNotice, RecordError, Loading, PageHeader, RequireServer, Table, TableHeader, formatCustom, useFieldDefs } from '../components.jsx';
 import DriveFiles from '../DriveFiles.jsx';
 import { RecordModal, RecordSection } from '../records.jsx';
 import { HOME_FIELDS, INSURANCE_FIELDS, LOAN_FIELDS, RENT_FREQUENCIES, complianceFields, money, monthlyRent, tenancyFields } from '../fields.js';
@@ -28,6 +28,7 @@ import { usePhotoUrl } from '../useAuthImage.js';
 import { useFinancePeriod } from '../components/FinancePeriod.jsx';
 import { InvoicesPanel } from './Invoices.jsx';
 import { STRATEGIES, rulesFor, NATIONS, dayMonth, daysUntil, dueLabel, dueTone, todayIso } from '../format.js';
+import { stored } from '../../lib/format.js';
 
 import { PropertyRentalRules } from './RentalRulesPage.jsx';
 import { Journey } from './Investor.jsx';
@@ -46,7 +47,7 @@ function Property({ id, address }) {
   const session = useSession();
   const prop = useLoad(() => api.get(`/api/properties/${id}`), id);
   if (prop.loading) return <Loading />;
-  if (prop.error) return <ErrorNotice error={prop.error} />;
+  if (prop.error) return <RecordError error={prop.error} name="Property" onRetry={prop.reload} back={{ label: 'properties', href: '#/portfolio' }} />;
   const p = prop.data;
   const canWrite = session.canWrite(p.entity_id);
   const tabs = tabsFor(PROPERTY_TABS, session.isOwner);
@@ -132,7 +133,7 @@ function Tenancy({ p, canWrite }) {
             <div className="mt-1 flex flex-wrap gap-1">{tenancyFlags(t, alerts, p.nation).map((f) => <Tag key={f.text} tone={f.tone}>{f.text}</Tag>)}</div>
           </div>
         ) },
-        { key: 'status', label: 'Status', render: (t) => <Tag tone={t.status === 'ended' ? 'neutral' : 'success'}>{t.status}</Tag> },
+        { key: 'status', label: 'Status', render: (t) => <Tag tone={t.status === 'ended' ? 'neutral' : 'success'}>{stored(t.status)}</Tag> },
         { key: 'term', label: 'Term', render: (t) => `${t.start_on ? dayMonth(t.start_on) : '?'} to ${t.ended_on ? dayMonth(t.ended_on) : t.fixed_term_end && fixedTermsApply(p.nation, todayIso()) ? dayMonth(t.fixed_term_end) : 'rolling'}` },
         { key: 'rent', label: 'Rent', align: 'right', render: (t) => (t.rent == null ? '—' : <div>{money(t.rent)} <span className="text-xs text-muted">{freq(t.rent_frequency)}</span>{t.rent_frequency !== 'monthly' && <div className="text-xs text-muted">{money(monthlyRent(t))} a month</div>}</div>) },
         { key: 'deposit', label: 'Deposit', align: 'right', render: (t) => (t.deposit == null ? '—' : <div>{money(t.deposit)}<div className="text-xs text-muted">{t.deposit_scheme || ''}</div></div>) },
@@ -212,9 +213,9 @@ function Overview({ p, canWrite, reload }) {
         <Card title="Address and purchase" actions={canWrite && <Button onClick={() => setEditing(true)}>Edit</Button>}>
           <Row label="Address" value={p.address || '—'} />
           <Row label="Postcode" value={p.postcode || '—'} />
-          <Row label="Tenure" value={p.tenure || '—'} />
+          <Row label="Tenure" value={stored(p.tenure)} />
           <Row label="Strategy" value={STRATEGIES.find((s) => s.value === (p.strategy || 'single_let'))?.label} />
-          <Row label="Status" value={p.status} />
+          <Row label="Status" value={stored(p.status)} />
           <Row label="Bought" value={dayMonth(p.acquired_on)} />
           <Row label="Purchase price" value={money(p.purchase_price)} />
           <Row label="UPRN" value={p.uprn || '—'} />

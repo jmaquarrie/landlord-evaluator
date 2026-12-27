@@ -221,7 +221,7 @@ export default function AutopilotSettings() {
               <th>Job</th>
               <th>Last run</th>
               <th>Result</th>
-              <th />
+              <th><span className="sr-only">Actions</span></th>
             </tr>
           </thead>
           <tbody>
@@ -279,7 +279,7 @@ export default function AutopilotSettings() {
                       const res = await api.post('/api/google/sync', {});
                       setMessage(`Synced Gmail (${res.mail?.imported || 0} new) and Calendar (${res.cal?.calendars || 0} calendars).`);
                     })}>
-                      {busy === 'google-sync' ? 'Syncing…' : 'Sync now'}
+                      {busy === 'google-sync' ? 'Refreshing…' : 'Refresh'}
                     </Button>
                     <Button size="sm" variant="danger" disabled={Boolean(busy)} onClick={disconnectGoogle}>Disconnect</Button>
                   </>
@@ -322,7 +322,7 @@ export default function AutopilotSettings() {
                 <th>Property / Job</th>
                 <th>Uses</th>
                 <th>Expires</th>
-                <th />
+                <th><span className="sr-only">Actions</span></th>
               </tr>
             </thead>
             <tbody>

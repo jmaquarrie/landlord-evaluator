@@ -104,7 +104,7 @@ export default function SequenceBuilder({record, recordType, recipe, oneShot = f
   }
   return <Modal open title={recipe ? 'Edit recipe' : oneShot ? 'New one-shot' : 'New recipe'} onClose={onClose}
     footer={<><Button onClick={onClose}>Cancel</Button>
-      <Button variant="primary" disabled={busy || !actions.length} onClick={save}>{record ? 'Save and check' : oneShot ? 'Save and choose a record' : 'Save recipe'}</Button></>}>
+      <Button variant="primary" disabled={busy || !actions.length} onClick={save}>{record ? 'Save and check' : oneShot ? 'Save and choose a record' : 'Save'}</Button></>}>
     <Details.Provider value={details}><fieldset disabled={busy} className="min-w-0 space-y-4 text-left">
       <ActivityButton type={recordType || recipe?.attached_record_type} id={record?.id || recipe?.attached_record_id} label="Review calls and activity"/>
       <section className="space-y-2 rounded-lg bg-brand-soft p-3">

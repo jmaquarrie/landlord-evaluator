@@ -1599,12 +1599,7 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
                               key={ri}
                               className="panel inline-flex max-w-full items-center gap-1.5 px-2.5 py-1.5 text-left text-2xs aria-pressed:ring-2 aria-pressed:ring-brand"
                             >
-                              <span className={cx(
-                                'rounded-md px-1.5 py-0.5 text-2xs font-semibold text-white',
-                                rt.tone === 'good' ? 'bg-emerald-600' : 'bg-amber-500',
-                              )}>
-                                {rt.badge}
-                              </span>
+                              <Tag tone={rt.tone === 'good' ? 'success' : 'warning'}>{rt.badge}</Tag>
                               <span className="font-medium text-ink">{rt.text}</span>
                             </button>
                           ))}
@@ -2178,7 +2173,7 @@ function RunTimelineView({ runId }) {
                   {sr.resolved_config && (
                     <details className="text-xs">
                       <summary>Resolved config</summary>
-                      <pre className="mt-1 max-h-40 overflow-auto rounded-lg bg-paper p-2 font-mono text-2xs">{JSON.stringify(sr.resolved_config, null, 2)}</pre>
+                      <pre tabIndex={0} className="mt-1 max-h-40 overflow-auto rounded-lg bg-paper p-2 font-mono text-2xs">{JSON.stringify(sr.resolved_config, null, 2)}</pre>
                     </details>
                   )}
 
@@ -2195,7 +2190,7 @@ function RunTimelineView({ runId }) {
                   {sr.output && (
                     <details className="text-xs">
                       <summary>Raw output (JSON)</summary>
-                      <pre className="mt-1 max-h-48 overflow-auto rounded-lg bg-paper p-2 font-mono text-2xs">{JSON.stringify(sr.output, null, 2)}</pre>
+                      <pre tabIndex={0} className="mt-1 max-h-48 overflow-auto rounded-lg bg-paper p-2 font-mono text-2xs">{JSON.stringify(sr.output, null, 2)}</pre>
                     </details>
                   )}
 
@@ -2269,7 +2264,7 @@ function RunTimelineView({ runId }) {
                             {c.extracted && (
                               <div>
                                 <div className="font-semibold text-muted">Extracted fields</div>
-                                <pre className="mt-1 overflow-auto rounded-lg bg-surface p-2 font-mono text-2xs">{JSON.stringify(c.extracted, null, 2)}</pre>
+                                <pre tabIndex={0} className="mt-1 overflow-auto rounded-lg bg-surface p-2 font-mono text-2xs">{JSON.stringify(c.extracted, null, 2)}</pre>
                               </div>
                             )}
                             <div>
@@ -2357,7 +2352,7 @@ function RunTimelineView({ runId }) {
       {deciding && <DecisionModal id={deciding} onClose={() => setDeciding(null)} onDone={() => load.reload()} />}
       {callDetail && (
         <Modal open wide title="Call record" onClose={() => setCallDetail(null)} footer={<Button onClick={() => setCallDetail(null)}>Close</Button>}>
-          <pre className="max-h-96 overflow-auto rounded-lg bg-paper p-3 font-mono text-xs">{JSON.stringify(callDetail, null, 2)}</pre>
+          <pre tabIndex={0} className="max-h-96 overflow-auto rounded-lg bg-paper p-3 font-mono text-xs">{JSON.stringify(callDetail, null, 2)}</pre>
         </Modal>
       )}
     </div>

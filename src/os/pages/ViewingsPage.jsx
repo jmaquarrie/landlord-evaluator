@@ -3,6 +3,7 @@ import { calendarDay, calendarRows, calendarTime, daysShown, entryDays, isSynced
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Card, Chip, Modal, Notice, Segmented, Select, Tag, TextArea, TextInput, cx, IconButton, TextButton, Heading, Input, Caret } from '../../components/ui.jsx';
 import { uid } from '../../lib/format.js';
+import { dayMonth } from '../format.js';
 import { useKept } from '../../lib/remembered.js';
 import { viewingChecklist } from '../../lib/viewing.js';
 import { captureScope, pendingViewing, saveInspection } from '../../lib/offlineQueue.js';
@@ -66,10 +67,10 @@ function shiftMonth(ym, delta) {
   return d.toISOString().slice(0, 7);
 }
 
-function formatMonthTitle(ym) {
+function formatMonthTitle(ym, length = 'long') {
   const [y, m] = ym.split('-').map(Number);
   return new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString('en-GB', {
-    month: 'long',
+    month: length,
     year: 'numeric',
     timeZone: 'UTC',
   });
@@ -247,7 +248,7 @@ function ScheduleModal({ initialType, emailId, fromCall, dateIso, startTime, ent
   };
 
   return (
-    <Modal open wide title={eventType === 'viewing' ? 'Schedule viewing' : 'Add calendar event'} onClose={busy ? () => {} : onClose}>
+    <Modal open wide title="New event" onClose={busy ? () => {} : onClose}>
       <form onSubmit={save} className="space-y-4">
         {read && <p role="status" className="text-xs text-muted">{CALL_READ_NOTE[read]}</p>}
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -256,8 +257,8 @@ function ScheduleModal({ initialType, emailId, fromCall, dateIso, startTime, ent
             value={eventType}
             onChange={setEventType}
             options={[
-              { value: 'viewing', label: 'Property viewing' },
-              { value: 'event', label: 'Generic event' },
+              { value: 'viewing', label: 'Viewing' },
+              { value: 'event', label: 'Something else' },
             ]}
           />
           <Select
@@ -365,7 +366,7 @@ function ScheduleModal({ initialType, emailId, fromCall, dateIso, startTime, ent
         <div className="flex justify-end gap-2 border-t border-line pt-3">
           <Button onClick={onClose} disabled={busy}>Cancel</Button>
           <Button type="submit" variant="primary" disabled={busy}>
-            {busy ? 'Saving…' : eventType === 'viewing' ? 'Schedule viewing' : 'Save event'}
+            {busy ? 'Saving…' : 'Save'}
           </Button>
         </div>
       </form>
@@ -845,7 +846,7 @@ function CalendarView({ initialId = null }) {
           <div className="flex min-w-0 items-center gap-1 sm:gap-2">
             <IconButton icon="left" label={`Previous ${view}`} onClick={() => move(-1)} />
             <Heading as="h2" className="truncate text-center sm:min-w-[160px]">
-              {view === 'month' ? formatMonthTitle(month) : periodTitle(days)}
+              {view === 'month' ? <><span className="sm:hidden">{formatMonthTitle(month, 'short')}</span><span className="max-sm:hidden">{formatMonthTitle(month)}</span></> : periodTitle(days)}
             </Heading>
             <IconButton icon="right" label={`Next ${view}`} onClick={() => move(1)} />
           </div>
@@ -877,29 +878,24 @@ function CalendarView({ initialId = null }) {
                 return (
                   <div
                     key={cell.iso}
-                    role="button"
-                    tabIndex={0}
                     onClick={() => list.length && window.innerWidth<640 ? setSelectedDay(cell.iso) : setScheduleDate(cell.iso)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        setScheduleDate(cell.iso);
-                      }
-                    }}
                     className={cx(
                       'min-w-0 min-h-[54px] cursor-pointer border-b border-r border-line p-1 text-left transition hover:bg-paper/70 sm:min-h-[108px] sm:p-1.5 [&:nth-child(7n)]:border-r-0',
                       !cell.inMonth && 'bg-paper/40 text-muted',
                     )}
                   >
                     <div className="mb-0.5 flex items-center justify-between sm:mb-1">
-                      <span
+                      {/* The keyboard's way in: a press reaches the day's own click. */}
+                      <button
+                        type="button"
+                        aria-label={`${dayMonth(cell.iso)}: ${list.length ? `${list.length} on this day, ` : ''}new event`}
                         className={cx(
-                          'inline-flex h-5 w-5 items-center justify-center rounded-full text-2xs font-medium sm:h-6 sm:w-6 sm:text-xs',
+                          'inline-flex h-6 w-6 items-center justify-center rounded-full text-2xs font-medium sm:text-xs',
                           isToday ? 'bg-solid text-white font-semibold' : cell.inMonth ? 'text-ink' : 'text-muted',
                         )}
                       >
                         {cell.day}
-                      </span>
+                      </button>
                       {list.length > 0 && <span className="hidden text-2xs text-muted sm:inline">{list.length}</span>}
                     </div>
                     {list.length > 0 && (

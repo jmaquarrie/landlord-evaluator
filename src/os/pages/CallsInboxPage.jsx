@@ -280,13 +280,13 @@ function CallsInboxView({ routeCallId }) {
         actions={(
           <>
             <Button size="sm" onClick={handleSyncVapi} disabled={syncing}>
-              {syncing ? 'Syncing…' : 'Sync'}
+              {syncing ? 'Refreshing…' : 'Refresh'}
             </Button>
             <Button size="sm" onClick={() => startCall({ onEnded: reloadAll })}>Call</Button>
             <Button size="sm" onClick={() => setLogModalPrefill({})}>
               Log call
             </Button>
-            <ActionsMenu size="sm" label="Action" buttonProps={{ variant: 'primary' }} items={[
+            <ActionsMenu size="sm" label="More" buttonProps={{ variant: 'primary' }} items={[
               { label: 'New one-shot', onClick: () => chooseOneShot() },
               { label: 'New recipe', onClick: () => navigate('/recipes/new') },
               { label: 'AI call', onClick: () => setCalling(true) },
@@ -466,7 +466,7 @@ function CallsInboxView({ routeCallId }) {
         </aside>
 
         {/* RIGHT PANE: Selected call detail */}
-        <main className={cx('min-w-0', !selectedId && 'hidden lg:block')}>
+        <section aria-label="Call" className={cx('min-w-0', !selectedId && 'hidden lg:block')}>
           {!selectedId ? (
             <Card>
               <div className="py-16 text-center">
@@ -485,7 +485,7 @@ function CallsInboxView({ routeCallId }) {
               onLogDeviceOutcome={(prefill) => setLogModalPrefill(prefill)}
             />
           )}
-        </main>
+        </section>
       </div>
 
       {calling && (
@@ -1000,7 +1000,7 @@ function LogDeviceCallModal({ prefill = {}, onClose, onSaved }) {
         <>
           <Button onClick={onClose} disabled={busy}>Cancel</Button>
           <Button variant="primary" onClick={submit} disabled={busy || (!phone.trim() && !contactId)}>
-            {busy ? 'Saving…' : 'Save call log'}
+            {busy ? 'Saving…' : 'Save'}
           </Button>
         </>
       )}

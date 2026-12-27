@@ -2,6 +2,7 @@
 // the agent what you're looking at. Settings > Hermes chat picks the agent and holds the setup steps.
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Button, Card, Notice, Select, TextInput, Toggle, cx, IconButton, Heading, Picker, TextBox, TextButton, Glyph } from '../../components/ui.jsx';
+import { useDialogFocus } from '../../lib/dialogFocus.js';
 import { apiBase, getServerConfig } from '../../state/sync.js';
 import { api, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
@@ -789,12 +790,16 @@ function ContextChat({ hideOnPhone }) {
     window.addEventListener('nectar:plan-review',review);
     return () => window.removeEventListener('nectar:plan-review',review);
   }, []);
+  // Beside the page on a computer, so Tab can still leave it.
+  const panel = useRef(null);
+  const launcher = useRef(null);
+  useDialogFocus(panel, open, { trap: false, back: launcher });
   const keyboardOpen = useMobileKeyboardOpen();
   const launch = () => { setTask(null); setReviewPlan(false); setOpen(true); };
   return (
     <Fragment>
       {!open && !keyboardOpen && createPortal(
-        <button type="button" onClick={launch} aria-label="Ask the assistant" title="Ask the assistant"
+        <button ref={launcher} type="button" onClick={launch} aria-label="Ask the assistant" title="Ask the assistant"
           className={cx('fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] right-3.5 z-30 h-11 items-center justify-center gap-1.5 rounded-full rounded-br-md bg-solid px-4 text-sm font-semibold text-white shadow-float hover:bg-solid-soft lg:bottom-4 no-print', hideOnPhone ? 'hidden lg:flex' : 'flex')}>
           <Glyph name="ai" filled className="!h-5 !w-5 text-brand-bright" />Ask
         </button>,
@@ -805,7 +810,7 @@ function ContextChat({ hideOnPhone }) {
           className="fixed inset-0 z-[110] flex items-end bg-scrim/45 backdrop-blur-[1px] sm:pointer-events-none sm:block sm:bg-transparent sm:backdrop-blur-none no-print"
           onClick={() => setOpen(false)}
         >
-          <section role="dialog" data-assistant="" onClick={(e) => { e.stopPropagation(); followed(e); }} aria-label="Assistant" className="flex h-[90dvh] w-full flex-col rounded-t-2xl bg-paper p-3 pb-safe shadow-2xl ring-1 ring-line sm:pointer-events-auto sm:fixed sm:bottom-3 sm:right-3 sm:h-[min(620px,calc(100dvh-24px))] sm:w-[420px] sm:rounded-xl sm:pb-3">
+          <section ref={panel} tabIndex={-1} role="dialog" data-assistant="" onClick={(e) => { e.stopPropagation(); followed(e); }} aria-label="Assistant" className="flex h-[90dvh] w-full flex-col rounded-t-2xl bg-paper p-3 pb-safe shadow-2xl outline-none ring-1 ring-line sm:pointer-events-auto sm:fixed sm:bottom-3 sm:right-3 sm:h-[min(620px,calc(100dvh-24px))] sm:w-[420px] sm:rounded-xl sm:pb-3">
             <div className="mb-3 flex items-center justify-between gap-2">
               <div>
                 <p className="flex items-center gap-1.5 font-display text-base font-bold"><Glyph name="ai" filled className="!h-4 !w-4 text-brand" />Assistant</p>
@@ -955,11 +960,11 @@ export function HermesSettings() {
         <ol className="list-decimal space-y-3 pl-5 text-sm">
           <li>
             Switch on Hermes's API server: add these lines to <code>~/.hermes/.env</code> (or a profile's <code>.env</code> in <code>~/.hermes/profiles/&lt;name&gt;/</code>, with its own port), then run <code>hermes gateway</code>.
-            <pre className="mt-2 overflow-x-auto rounded-lg bg-solid p-3 text-xs text-white">{setup.data?.env}</pre>
+            <pre tabIndex={0} className="mt-2 overflow-x-auto rounded-lg bg-solid p-3 text-xs text-white">{setup.data?.env}</pre>
           </li>
           <li>
             Give Hermes the NectarOS tools: add this to Hermes's <code>config.yaml</code>, using the app's automation token (<code>API_TOKEN</code> in the app server's <code>.env</code>), then restart Hermes.
-            <pre className="mt-2 overflow-x-auto rounded-lg bg-solid p-3 text-xs text-white">{setup.data?.mcp}</pre>
+            <pre tabIndex={0} className="mt-2 overflow-x-auto rounded-lg bg-solid p-3 text-xs text-white">{setup.data?.mcp}</pre>
           </li>
           <li>Add the Hermes address and the <code>API_SERVER_KEY</code> above, press <strong>Find my agents</strong> and pick one.</li>
           <li>Ask something from the <a className="font-medium underline" href="#/chat">Chat</a> page or the <strong>Ask</strong> button on any page.</li>

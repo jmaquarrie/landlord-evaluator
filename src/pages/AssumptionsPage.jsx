@@ -112,6 +112,7 @@ export default function AssumptionsPage() {
               ]}
             />
             <Select
+              aria-label="Where you buy"
               value={A.buyer.nation}
               onChange={(v) => set('buyer', { nation: v })}
               options={[

@@ -81,7 +81,7 @@ function RowEditor({ table, row, onSaved, onClose }) {
         ]} /> : <span />}
         <div className="flex gap-2">
           <Button disabled={busy} onClick={onClose}>Cancel</Button>
-          <Button variant="primary" disabled={busy} onClick={() => act(() => (row.id ? api.patch(`${path}/${row.id}`, { label, values }) : api.post(path, { label, values })))}>{busy ? 'Saving…' : row.id ? 'Save' : 'Add row'}</Button>
+          <Button variant="primary" disabled={busy} onClick={() => act(() => (row.id ? api.patch(`${path}/${row.id}`, { label, values }) : api.post(path, { label, values })))}>{busy ? 'Saving…' : 'Save'}</Button>
         </div>
       </div>
     )}>

@@ -107,7 +107,7 @@ function TimelineEntry({ item, onOpenRun }) {
       {(item.output || (item.detail && Object.keys(item.detail).length > 0)) && (
         <details className="text-2xs text-muted">
           <summary className="cursor-pointer select-none hover:text-ink">Show raw details</summary>
-          <pre className="mt-1 max-h-48 overflow-auto rounded-lg border border-line bg-paper p-2 text-2xs text-ink">
+          <pre tabIndex={0} className="mt-1 max-h-48 overflow-auto rounded-lg border border-line bg-paper p-2 text-2xs text-ink">
             {JSON.stringify(item.output || item.detail, null, 2)}
           </pre>
         </details>
@@ -334,7 +334,7 @@ export default function RecipeHistoryPanel({
                     {item.detail && Object.keys(item.detail).length > 0 && (
                       <details className="text-2xs text-muted">
                         <summary className="cursor-pointer select-none hover:text-ink">Show error details</summary>
-                        <pre className="mt-1 max-h-48 overflow-auto rounded-lg border border-line bg-paper p-2 text-2xs text-ink">
+                        <pre tabIndex={0} className="mt-1 max-h-48 overflow-auto rounded-lg border border-line bg-paper p-2 text-2xs text-ink">
                           {JSON.stringify(item.detail, null, 2)}
                         </pre>
                       </details>

@@ -84,6 +84,19 @@ export function decisionReason(item) {
   return item.summary || (typeof p.question === 'string' && p.question) || 'The requester needs your permission to proceed and supplied no further reason.';
 }
 
+const verbs = {
+  file_document: 'File it', add_lines: 'Check lines', start_maintenance: 'Start repair', post_statement: 'Post statement', explain: 'Explain payment',
+  project_follow_up: 'Add task', publish_agent: 'Publish agent', approve_emails: 'Check emails', send_email: 'Check email', place_call: 'Check call', page_change: 'Check change',
+};
+/** What the button on a waiting decision says. It opens the decision's own window; nothing happens until the button there. */
+export function decisionVerb(item) {
+  const p = item.payload || {};
+  if (p.mustChoose || p.options?.length) return 'Answer';
+  if (p.action === 'record_change') return p.operation === 'create' ? 'Check record' : 'Check change';
+  if (Object.hasOwn(verbs, p.action)) return verbs[p.action];
+  return item.kind === 'email' ? 'Check email' : 'Review';
+}
+
 const recordPages = {
   email: '/email/',
   property: '/property/',

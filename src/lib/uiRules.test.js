@@ -121,6 +121,16 @@ describe('buttons and menus follow docs/ui/STYLE-GUIDE.md', () => {
       (/(?<![\w-])(bg|ring|border)-white(?![/\w-])|(?<![\w-])bg-ink(?![/\w-])|bg-brand text-white|(bg|text|border)-\[#|bg-brand-bright(?![/\w])[^'"`]*\btext-(ink|white)\b/.test(line) ? [`${f}:${i + 1}`] : [])));
     expect(wrong.filter((w) => !w.includes('PlanCanvas'))).toEqual([]);
   });
+  it('white words are not put on green, blue or amber, where they are too faint', () => {
+    expect(files.filter(({ s }) => /bg-(emerald|sky|amber)-(400|500|600)(\/\d+)?(?= )[^'"`]*text-white|text-white[^'"`]*bg-(emerald|sky|amber)-(400|500|600)(?![\w-])/.test(s)).map(({ f }) => f)).toEqual([]);
+  });
+  it('two fingers can zoom, and panels in front use useDialogFocus', () => {
+    expect(readFileSync(path.join(root, '../index.html'), 'utf8')).not.toMatch(/user-scalable|maximum-scale/);
+    expect(files.filter(({ s }) => /role=(\{folded[^}]*\}|"dialog") *\n? *aria-modal=/.test(s) && !/useDialogFocus\(/.test(s)).map(({ f }) => f)).toEqual([]);
+  });
+  it('reading again from another service is Refresh', () => {
+    expect(each(['Button'], (e) => labels(e.body).some((t) => /^(Sync|Fetch now|Fetching…)$/.test(t)))).toEqual([]);
+  });
   it('the style guide lists the colours the app uses', async () => {
     const guide = readFileSync(path.join(root, '../docs/ui/STYLE-GUIDE.md'), 'utf8');
     const { colors } = (await import('../../tailwind.config.js')).default.theme.extend;

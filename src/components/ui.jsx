@@ -3,6 +3,7 @@ import { Info } from './Info.jsx';
 import { keep, onOpenCard, readKept, useKept } from '../lib/remembered.js';
 import { menuIcon } from '../lib/menuIcons.js';
 import { dock, dockRow, PageOwner } from '../lib/dockedModals.js';
+import { useDialogFocus } from '../lib/dialogFocus.js';
 
 export { Info };
 // Shared UI building blocks — ClickUp 3.0 inspired density, crisp micro-borders and mobile-friendly touch targets.
@@ -201,11 +202,7 @@ const TONES = {
   danger: 'bg-rose-50 text-rose-700 ring-1 ring-inset ring-rose-500/20',
   info: 'bg-sky-50 text-sky-700 ring-1 ring-inset ring-sky-500/20',
   purple: 'bg-indigo-50 text-indigo-700 ring-1 ring-inset ring-indigo-500/20',
-  solidSuccess: 'bg-emerald-600 text-white',
-  solidInfo: 'bg-sky-600 text-white',
-  solidWarning: 'bg-amber-500 text-white',
   solidDanger: 'bg-rose-600 text-white',
-  solidPurple: 'bg-indigo-600 text-white',
 };
 
 export const TONE_TEXT = {
@@ -348,7 +345,7 @@ export function QuickAction({ icon, label, active, href, onClick, external, titl
   const look = 'group flex flex-col items-center';
   if (href) return <a href={href} title={title} target={external ? '_blank' : undefined} rel={external ? 'noreferrer' : undefined} className={look}>{inner}</a>;
   if (onClick) return <button type="button" title={title} aria-pressed={active} onClick={onClick} className={look}>{inner}</button>;
-  return <span title={title} className="pointer-events-none flex flex-col items-center opacity-40">{inner}</span>;
+  return <span title={title} aria-disabled="true" className="pointer-events-none flex flex-col items-center opacity-40">{inner}</span>;
 }
 
 /** The arrow on anything that opens in place: right when closed, down when open. */
@@ -430,7 +427,7 @@ export function Field({ label, hint, info, action, children, className }) {
   );
 }
 
-const FIELD = 'rounded-lg border text-ink placeholder:text-muted/70 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand-soft disabled:text-muted';
+const FIELD = 'rounded-lg border text-ink placeholder:text-muted focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand-soft disabled:text-muted';
 export const fieldClass = ({ size = 'md', look = 'plain', tall } = {}) => look === 'bare' ? 'focus:outline-none focus:ring-2 focus:ring-brand-soft' : cx(FIELD,
   look === 'quiet' ? 'border-transparent bg-transparent hover:border-line focus:bg-surface disabled:hover:border-transparent' : 'border-line bg-surface disabled:bg-paper',
   size === 'sm' ? 'px-2 text-xs' : size === 'title' ? 'px-2.5 font-display text-lg font-bold' : 'px-2.5 text-sm',
@@ -452,13 +449,28 @@ export const TextBox = forwardRef(function TextBox({ size, look, className, ...p
   return <textarea ref={ref} className={cx(fieldClass({ size, look, tall: true }), className)} {...props} />;
 });
 
+/** Scrolls sideways when it has to, and only then can the keyboard reach it, to scroll with the arrow keys. */
+export function ScrollArea({ label, className, children }) {
+  const box = useRef(null);
+  const [scrolls, setScrolls] = useState(false);
+  useEffect(() => {
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    const check = () => { if (box.current) setScrolls(box.current.scrollWidth > box.current.clientWidth + 1); };
+    const watch = new ResizeObserver(check);
+    watch.observe(box.current);
+    for (const child of box.current.children) watch.observe(child);
+    return () => watch.disconnect();
+  }, []);
+  return <div ref={box} className={cx('overflow-x-auto', className)} {...(scrolls && { tabIndex: 0, role: 'group', 'aria-label': label })}>{children}</div>;
+}
+
 /**
  * Every table. Rules, padding and header look come from here; cells set only alignment and colour.
  * flush: inside a padded card, so text lines up with the card title. tight: cells hold inputs.
  * It scrolls sideways by itself when the screen is too narrow.
  */
-export function DataTable({ flush, tight, size, className, ...props }) {
-  return <div className="overflow-x-auto"><table className={cx('data-table', flush && 'table-flush', tight && 'table-tight', size === 'sm' && '!text-xs', className)} {...props} /></div>;
+export function DataTable({ flush, tight, size, className, label = 'Table', ...props }) {
+  return <ScrollArea label={label}><table className={cx('data-table', flush && 'table-flush', tight && 'table-tight', size === 'sm' && '!text-xs', className)} {...props} /></ScrollArea>;
 }
 
 export function TextInput({ label, hint, info, value, onChange, className, ...props }) {
@@ -561,7 +573,7 @@ export function NumberInput({ label, hint, info, value, onChange, kind = 'number
     <Field label={label} hint={hint} info={info} className={className}>
       {(id) => (
         <div className="relative">
-          {prefix && <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-sm text-muted/70">{prefix}</span>}
+          {prefix && <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-sm text-muted">{prefix}</span>}
           <input
             id={id}
             inputMode="decimal"
@@ -579,7 +591,7 @@ export function NumberInput({ label, hint, info, value, onChange, kind = 'number
               commit(e.target.value);
             }}
           />
-          {unit && <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-sm text-muted/70">{unit}</span>}
+          {unit && <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-sm text-muted">{unit}</span>}
         </div>
       )}
     </Field>
@@ -688,10 +700,11 @@ export function Tabs({ tabs, active, onChange, label = 'Sections' }) {
   );
 }
 
-export function EmptyState({ title, body, action }) {
+/** `as="h1"` when it takes the place of the whole page. */
+export function EmptyState({ title, body, action, as = 'h2' }) {
   return (
     <div className="panel-inset flex flex-col items-center border-dashed px-4 py-5 text-center">
-      <Heading>{title}</Heading>
+      <Heading as={as}>{title}</Heading>
       {body && <p className="mt-1 max-w-md text-xs text-muted">{body}</p>}
       {action && <div className="mt-2.5">{action}</div>}
     </div>
@@ -713,7 +726,7 @@ export function Row({ label, value, strong, tone, hint, info }) {
     <div className={cx('flex items-baseline justify-between gap-2 border-t border-line/80 py-1 text-sm first:border-t-0', strong && 'font-semibold')}>
       <span className={strong ? 'text-ink' : 'text-muted'}>
         {label}
-        {hint && <span className="ml-1 text-2xs font-normal text-muted/70">{hint}</span>}
+        {hint && <span className="ml-1 text-2xs font-normal text-muted">{hint}</span>}
         {info && <span className="ml-1"><Info>{info}</Info></span>}
       </span>
       <span className={cx('tabular-nums', tone ? TONE_TEXT[tone] : 'text-ink')}>{value}</span>
@@ -743,12 +756,7 @@ export function Modal({ open, title, onClose, children, footer, wide, above, can
     const endY = e.changedTouches?.[0]?.clientY;
     if (startY != null && endY != null && endY - startY > 60) onClose();
   };
-  useEffect(() => {
-    if (!open) return;
-    const previous = document.activeElement;
-    if (!panel.current.contains(previous)) panel.current.focus({preventScroll:true});
-    return () => previous?.focus?.({preventScroll:true});
-  }, [open]);
+  useDialogFocus(panel, open, { field: true, within: '[data-dialog-body]' });
   useEffect(() => {
     if (!open) return undefined;
     const onKey = (e) => {
@@ -795,7 +803,7 @@ export function Modal({ open, title, onClose, children, footer, wide, above, can
             <IconButton label="Close" onClick={onClose} />
           </div>
         </header>
-        <div className={cx('min-h-0 min-w-0 flex-1 overflow-auto px-4 py-3.5', !footer && 'pb-safe')}><Buttons size={null}>{children}</Buttons></div>
+        <div data-dialog-body="" className={cx('min-h-0 min-w-0 flex-1 overflow-auto px-4 py-3.5', !footer && 'pb-safe')}><Buttons size={null}>{children}</Buttons></div>
         {footer && <footer className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-line bg-paper/40 px-4 py-3 pb-safe sm:py-2.5"><Buttons size="md">{footer}</Buttons></footer>}
       </div>
     </div></InMenu.Provider>, document.body

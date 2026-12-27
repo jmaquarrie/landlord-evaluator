@@ -57,7 +57,7 @@ export default function CalendarSync({ settings, onClose, onSynced }) {
       <>
         <Button onClick={onClose}>Close</Button>
         {connected && !!form?.webhookUrl.trim() && (
-          <Button disabled={!!busy} onClick={() => run('sync', async () => { await save(); await api.post('/api/calendar/sync-inbound', {}); setTimeout(() => { google.reload(); onSynced(); }, 6000); return 'n8n is reading your calendars. New events show in a few seconds.'; })}>{busy === 'sync' ? 'Asking…' : 'Sync now'}</Button>
+          <Button disabled={!!busy} onClick={() => run('sync', async () => { await save(); await api.post('/api/calendar/sync-inbound', {}); setTimeout(() => { google.reload(); onSynced(); }, 6000); return 'n8n is reading your calendars. New events show in a few seconds.'; })}>{busy === 'sync' ? 'Refreshing…' : 'Refresh'}</Button>
         )}
         <Button variant="primary" disabled={!!busy || !form} onClick={() => run('save', async () => { await save(); onSynced(); return 'Saved. It applies the next time n8n reads your calendars.'; })}>{busy === 'save' ? 'Saving…' : 'Save'}</Button>
       </>

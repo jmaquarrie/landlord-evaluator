@@ -83,7 +83,7 @@ export function StatementsList() {
         <Card padded={false}>
           <TableHeader title="Statements" subtitle={drafts.length ? `${drafts.length} waiting for review` : 'All reviewed'} />
           <Table rows={rows} onRowClick={(s) => navigate(`/statement/${s.id}`)}
-            empty={<p className="px-3 sm:px-4 pb-5 text-sm text-muted">No statements yet. Upload one above, or forward agent emails with the n8n recipe in docs/AUTOMATIONS.md.</p>}
+            empty={<p className="px-3 sm:px-4 pb-5 text-sm text-muted">No statements yet. Upload one above, or let them arrive from your letting agent’s emails: add the mailbox in Settings › Email.</p>}
             columns={[
               { key: 'period', label: 'Period', render: (s) => <div><div className="font-medium">{period(s)}</div><div className="text-xs text-muted">{s.filename || 'Pasted text'}</div></div> },
               { key: 'agent_name', label: 'Agent', render: (s) => s.agent_name || '—' },
@@ -182,7 +182,7 @@ function Statement({ id }) {
           <Stat dark label="Lines add up to" value={money(total)} hint={`${lines.filter((l) => !l.skip).length} lines`} />
           <Card>
             <div className="text-xs font-medium text-muted">Statement says paid to you</div>
-            <Input size="title" className="w-full mt-1 tabular-nums" type="number" step="0.01" disabled={!editable}
+            <Input aria-label="Statement says paid to you" size="title" className="w-full mt-1 tabular-nums" type="number" step="0.01" disabled={!editable}
               defaultValue={s.stated_payout ?? ''} key={`payout-${s.stated_payout}`}
               onBlur={(e) => { const v = e.target.value === '' ? null : Number(e.target.value); if (v !== s.stated_payout) saveStatement({ stated_payout: v }); }} />
             <div className="mt-1 text-xs text-muted">Fix this if the reader got it wrong.</div>
@@ -253,12 +253,12 @@ function Statement({ id }) {
                   <th>Category</th>
                   <th className="text-right">Amount</th>
                   <th>Include</th>
-                  <th />
+                  <th><span className="sr-only">Actions</span></th>
                 </tr>
               </thead>
               <tbody>
-                {lines.map((l) => (
-                  <LineRow key={`${l.id}-${l.property_id}-${l.category}-${l.amount}-${l.skip}-${l.project_id}`} line={l} editable={editable && !busy} problems={lineProblems(l.id)}
+                {lines.map((l, i) => (
+                  <LineRow number={i + 1} key={`${l.id}-${l.property_id}-${l.category}-${l.amount}-${l.skip}-${l.project_id}`} line={l} editable={editable && !busy} problems={lineProblems(l.id)}
                     propOptions={propOptions} categories={categories} projects={projects.data || []} onSave={(patch) => saveLine(l.id, patch)}
                     onDelete={() => act(() => api.del(`/api/statements/${id}/lines/${l.id}`))} />
                 ))}
@@ -312,8 +312,9 @@ function Statement({ id }) {
   );
 }
 
-function LineRow({ line, editable, problems, propOptions, categories, projects, onSave, onDelete }) {
+function LineRow({ line, number, editable, problems, propOptions, categories, projects, onSave, onDelete }) {
   const [draft, setDraft] = useState(line);
+  const of = `, line ${number}`;
   useEffect(() => setDraft(line), [line]);
   const commit = (key, value) => {
     if (value === line[key] || (value === '' && line[key] === null)) return;
@@ -325,40 +326,40 @@ function LineRow({ line, editable, problems, propOptions, categories, projects, 
   return (
     <tr className={cx(line.skip && 'opacity-50', bad && 'bg-rose-50/60', warn && !bad && 'bg-amber-50/60')}>
       <td className="align-top">
-        <Picker className="w-full" disabled={!editable} value={draft.property_id || ''} onChange={(e) => commit('property_id', e.target.value)}>
+        <Picker aria-label={`Property${of}`} className="w-full" disabled={!editable} value={draft.property_id || ''} onChange={(e) => commit('property_id', e.target.value)}>
           {propOptions.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
         </Picker>
         {!line.property_id && line.property_hint && <div className="mt-1 text-xs text-muted">Statement: {line.property_hint}</div>}
       </td>
       <td className="align-top">
-        <Input type="date" className="w-full" disabled={!editable} value={draft.date || ''}
+        <Input aria-label={`Date${of}`} type="date" className="w-full" disabled={!editable} value={draft.date || ''}
           onChange={(e) => setDraft({ ...draft, date: e.target.value })} onBlur={(e) => commit('date', e.target.value)} />
       </td>
       <td className="min-w-[220px] align-top">
-        <Input className="w-full" disabled={!editable} value={draft.description}
+        <Input aria-label={`Description${of}`} className="w-full" disabled={!editable} value={draft.description}
           onChange={(e) => setDraft({ ...draft, description: e.target.value })} onBlur={(e) => commit('description', e.target.value)} />
         {projects.length > 0 && (line.project_id || ['Repairs', 'Refurbishment'].includes(line.category)) && (
-          <Picker size="sm" aria-label="Project" className="w-full mt-1" disabled={!editable} value={line.project_id || ''} onChange={(e) => commit('project_id', e.target.value)}>
+          <Picker size="sm" aria-label={`Project${of}`} className="w-full mt-1" disabled={!editable} value={line.project_id || ''} onChange={(e) => commit('project_id', e.target.value)}>
             <option value="">No project</option>
             {projects.filter((pr) => !pr.property_id || pr.property_id === line.property_id).map((pr) => <option key={pr.id} value={pr.id}>Project: {pr.name}</option>)}
           </Picker>
         )}
       </td>
       <td className="align-top">
-        <Picker className="w-full" disabled={!editable} value={draft.category} onChange={(e) => commit('category', e.target.value)}>
+        <Picker aria-label={`Category${of}`} className="w-full" disabled={!editable} value={draft.category} onChange={(e) => commit('category', e.target.value)}>
           {cats.map((c) => <option key={c} value={c}>{c}</option>)}
         </Picker>
       </td>
       <td className="w-32 align-top">
-        <Input type="number" step="0.01" className={cx('w-full', 'text-right tabular-nums', Number(draft.amount) < 0 ? 'text-rose-700' : 'text-emerald-700')} disabled={!editable}
+        <Input aria-label={`Amount${of}`} type="number" step="0.01" className={cx('w-full', 'text-right tabular-nums', Number(draft.amount) < 0 ? 'text-rose-700' : 'text-emerald-700')} disabled={!editable}
           value={draft.amount} onChange={(e) => setDraft({ ...draft, amount: e.target.value })}
           onBlur={(e) => { const v = Number(e.target.value); if (Number.isFinite(v) && v !== line.amount) onSave({ amount: v }); }} />
       </td>
       <td className="text-center align-top">
-        <input type="checkbox" aria-label="Include this line" className="mt-2 h-4 w-4 accent-brand" disabled={!editable} checked={!line.skip} onChange={(e) => onSave({ skip: !e.target.checked })} />
+        <input type="checkbox" aria-label={`Include line ${number}`} className="mt-2 h-4 w-4 accent-brand" disabled={!editable} checked={!line.skip} onChange={(e) => onSave({ skip: !e.target.checked })} />
       </td>
       <td className="align-top">
-        {editable && <TextButton tone="danger" className="mt-1" onClick={onDelete} aria-label="Delete line">Delete</TextButton>}
+        {editable && <TextButton tone="danger" className="mt-1" onClick={onDelete} aria-label={`Delete line ${number}`}>Delete</TextButton>}
       </td>
     </tr>
   );

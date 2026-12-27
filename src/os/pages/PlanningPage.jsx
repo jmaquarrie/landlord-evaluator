@@ -164,7 +164,7 @@ export function AreaRulesEditor({ rules, canEdit, onSave }) {
       actions={canEdit && dirty && <Button variant="primary" onClick={() => onSave(rows.filter((r) => r.match))}>Save areas</Button>}>
       <div className="overflow-x-auto">
         <DataTable flush>
-          <thead><tr><th>Postcode area</th><th>Rule</th><th>Name</th><th>Ends</th><th>Link</th><th /></tr></thead>
+          <thead><tr><th>Postcode area</th><th>Rule</th><th>Name</th><th>Ends</th><th>Link</th><th><span className="sr-only">Actions</span></th></tr></thead>
           <tbody>
             {rows.map((r, i) => (
               <tr key={i}>

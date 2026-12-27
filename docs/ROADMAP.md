@@ -385,6 +385,12 @@ New reports, themes and menus wait until the first two are done. Nothing is sent
 - [ ] Standing rules the owner switches on one at a time, a weekly summary and one off switch.
 - [ ] An administrative role: the owner gives a person properties, and chooses what they can see and do there.
 
+### Route to v1 (from 27 December): no new features until then
+
+- [x] Stage 1, small fixes: pinch zoom, a skip link, dialogs that hold the keyboard, 24px targets, readable colours in both modes, one size of page title, one word for each thing, friendly pages for records that are gone, and custom reports with right totals and readable labels.
+- [x] Browser tests: `npm run test:e2e` opens every screen on a computer and a phone, light and dark, and fails on faults, sideways scrolling or barriers to use.
+- [ ] Next: one ranked list of what to do, and honest messages when something can't be reached.
+
 ### Joining things up (agreed 22 December)
 
 One pull request each, in this order. Each one makes something the app already knows lead to an action.

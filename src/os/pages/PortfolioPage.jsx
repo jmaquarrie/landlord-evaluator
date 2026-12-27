@@ -14,6 +14,7 @@ import { api, useLoad } from '../api.js';
 import { entityFilter, useSession } from '../session.jsx';
 import { CustomFieldInputs, EntityChip, EntityDot, ErrorNotice, Loading, PageHeader, RequireServer, SectionEmpty, Table, TableHeader, formatCustom, useFieldDefs } from '../components.jsx';
 import { ENTITY_KINDS, NATIONS, dayMonth, kindLabel, sharePct, todayIso, STRATEGIES } from '../format.js';
+import { stored } from '../../lib/format.js';
 
 // The map library loads only when the map is opened.
 const PropertyMap = lazy(() => import('../components/PropertyMap.jsx'));
@@ -56,7 +57,7 @@ function cell(key, { rents, agents, profits, equities }) {
     equity: (p) => <Money value={equities.get(p.id)} />,
     rent: (p) => (rents[p.id] ? money(rents[p.id]) : '—'),
     strategy: (p) => STRATEGIES.find((s) => s.value === p.strategy)?.label ?? '—',
-    tenure: (p) => (p.tenure ? String(p.tenure).replaceAll('_', ' ').replace(/^./, (c) => c.toUpperCase()) : '—'),
+    tenure: (p) => stored(p.tenure),
     purchase_price: (p) => (p.purchase_price == null ? '—' : money(p.purchase_price)),
     letting_agent_id: (p) => agents[p.letting_agent_id] || '—',
   }[key] || ((p) => (p[key] === '' || p[key] == null ? '—' : String(p[key])));
@@ -199,7 +200,7 @@ export function AddPropertyModal({ entities, defaultEntity, onClose, onSaved }) 
     }
   };
   return (
-    <Modal open title="New property" onClose={onClose} wide footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" onClick={save} disabled={!form.name || !form.entity_id}>New property</Button></>}>
+    <Modal open title="New property" onClose={onClose} wide footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" onClick={save} disabled={!form.name || !form.entity_id}>Save</Button></>}>
       <div className="space-y-4">
         <ErrorNotice error={error} />
         <div className="grid gap-3 sm:grid-cols-2">
@@ -243,7 +244,7 @@ function EntitiesTab() {
             <button key={e.id} type="button" onClick={() => navigate(`/entity/${e.id}`)} className="panel-inset p-3 sm:p-4 text-left transition hover:border-ink/30">
               <div className="flex items-center gap-2">
                 <EntityDot entity={e} className="h-3 w-3" />
-                <Heading size="title">{e.name}</Heading>
+                <Heading as="h2" size="title">{e.name}</Heading>
               </div>
               <p className="mt-0.5 text-sm text-muted">{kindLabel(e.kind)}{e.company_number ? ` · ${e.company_number}` : ''}</p>
               <div className="mt-4 space-y-1.5">

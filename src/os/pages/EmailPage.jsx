@@ -126,6 +126,8 @@ function Email({ id }) {
     const timer = setInterval(() => { if (!document.hidden) { list.reload(); counts.reload(); } }, 60000);
     return () => clearInterval(timer);
   }, [list.reload, counts.reload]);
+  // No mailbox set up yet, which is not the same as nothing left to do. Members can't see the accounts, so not told.
+  const noMailbox = session.isOwner && prefs.data?.accounts?.length === 0 && !prefs.data.inboxes?.length;
   const showHermesCheck = prefs.data?.accounts?.length === 0;
   const sync = useLoad(() => showHermesCheck ? api.get('/api/email/sync') : null, showHermesCheck);
   const [starting,setStarting]=useState(false);
@@ -299,7 +301,7 @@ function Email({ id }) {
             {running ? `${run.agent} is checking…` : `${run.error ? 'Last check failed' : 'Checked'} ${when(run.finished_at)}${run.added ? ` · ${run.added} new` : ''}`}
           </span>}
           {showHermesCheck && <Button size="sm" disabled={starting||running} onClick={start}>{starting||running?'Checking…':'Check with Hermes'}</Button>}
-          <Button size="sm" disabled={syncing} onClick={syncNow}>{syncing ? 'Syncing…' : 'Sync'}</Button>
+          <Button size="sm" disabled={syncing} onClick={syncNow}>{syncing ? 'Refreshing…' : 'Refresh'}</Button>
         </>} />
       {synced && <p role="status" className="mb-2 text-xs text-muted">{synced === 'setup'
         ? <>List refreshed. To make n8n check your email too, <a className="font-medium text-brand underline" href="#/settings/workflows">add its API key</a>.</> : synced}</p>}
@@ -406,9 +408,11 @@ function Email({ id }) {
             </div>
           )}
           {undoBar}
-          {list.loading ? <SkeletonList rows={6} className="border-0 shadow-none" /> : rows.length === 0 ? (
+          {list.loading ? <SkeletonList rows={6} className="border-0 shadow-none" /> : list.error ? null : rows.length === 0 ? (
             <p className="p-3 sm:p-4 text-sm text-muted">
-              {filtered
+              {noMailbox && !filtered && ['open', 'all'].includes(status)
+                ? <>No email account is connected yet. <a href="#/settings/email" className="text-brand underline">Add one in Settings › Email</a>.</>
+                : filtered
                 ? 'No emails match these filters.'
                 : status === 'drafts'
                   ? 'No saved or suggested drafts.'
@@ -985,7 +989,7 @@ function AddContactModal({ email, onClose, onSaved }) {
   };
   return (
     <Modal open title="Add contact" onClose={onClose}
-      footer={<><Button onClick={onClose} disabled={busy}>Cancel</Button><Button variant="primary" type="submit" form="add-contact" disabled={busy || !form.name.trim()}>{busy ? 'Adding…' : 'Add contact'}</Button></>}>
+      footer={<><Button onClick={onClose} disabled={busy}>Cancel</Button><Button variant="primary" type="submit" form="add-contact" disabled={busy || !form.name.trim()}>{busy ? 'Saving…' : 'Save'}</Button></>}>
       <form id="add-contact" className="space-y-3" onSubmit={save}>
         <ErrorNotice error={error} />
         <p className="break-words text-sm text-muted">{email.counterpart}</p>

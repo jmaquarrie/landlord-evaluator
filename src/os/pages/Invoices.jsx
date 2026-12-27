@@ -239,7 +239,7 @@ export function FreeAgentPnl({ entityId, from, to, report, onSynced }) {
   return (
     <Card padded={false}>
       <TableHeader title="FreeAgent check" subtitle="FreeAgent's total, with NectarOS underneath" info="Both use FreeAgent's own profit and loss for these dates. NectarOS updates its copy when you sync."
-        actions={<Button size="sm" onClick={sync} disabled={busy}>{busy ? 'Syncing…' : 'Sync'}</Button>} />
+        actions={<Button size="sm" onClick={sync} disabled={busy}>{busy ? 'Refreshing…' : 'Refresh'}</Button>} />
       <div className="px-3 sm:px-4"><ErrorNotice error={error || totals.error} /></div>
       {totals.loading && !totals.data ? <Loading /> : (
         <Table rows={rows} columns={[
@@ -253,7 +253,7 @@ export function FreeAgentPnl({ entityId, from, to, report, onSynced }) {
       {off.map((r) => (
         <div key={r.id} className="px-3 pb-3 sm:px-4"><Notice tone="warning">
           {r.name}: NectarOS has {money(Math.abs(r.gap.income))} {r.gap.income < 0 ? 'less' : 'more'} income and {money(Math.abs(r.gap.costs))} {r.gap.costs < 0 ? 'less' : 'more'} costs.{' '}
-          {r.note || `Last synced ${r.synced ? new Date(r.synced).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }) : 'never'}. Sync to bring them together.`}
+          {r.note || `Last refreshed ${r.synced ? new Date(r.synced).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }) : 'never'}. Press Refresh to bring them together.`}
         </Notice></div>
       ))}
     </Card>

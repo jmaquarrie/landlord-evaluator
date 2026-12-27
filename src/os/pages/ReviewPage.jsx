@@ -43,7 +43,7 @@ export function ProjectReview({ p, canWrite, onSaved }) {
         <>
           <div className="overflow-x-auto">
             <DataTable flush>
-              <thead><tr><th /><th className="text-right">Planned</th><th className="text-right">Actual</th><th className="text-right">Difference</th></tr></thead>
+              <thead><tr><th><span className="sr-only">Item</span></th><th className="text-right">Planned</th><th className="text-right">Actual</th><th className="text-right">Difference</th></tr></thead>
               <tbody>
                 {x.rows.map((row) => {
                   const f = FORMAT[row.key] || g;
@@ -184,7 +184,7 @@ export function ViewingChecklistEditor() {
       actions={dirty && <Button variant="primary" onClick={save}>Save checklist</Button>}>
       <div className="overflow-x-auto">
         <DataTable flush>
-          <thead><tr><th>Section</th><th>Question</th><th>Refurb item</th><th /></tr></thead>
+          <thead><tr><th>Section</th><th>Question</th><th>Refurb item</th><th><span className="sr-only">Actions</span></th></tr></thead>
           <tbody>
             {rows.map((q, i) => (
               <tr key={q.key || i}>

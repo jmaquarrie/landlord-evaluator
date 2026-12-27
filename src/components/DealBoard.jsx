@@ -34,24 +34,24 @@ const COLUMN_TINTS = [
 function stageBadgeClass(stage) {
   const s = String(stage || '').toLowerCase();
   if (s.includes('drop') || s.includes('lost') || s.includes('dead') || s.includes('reject')) {
-    return 'bg-rose-600 text-white';
+    return 'bg-rose-100 text-rose-800';
   }
   if (s.includes('offer') || s.includes('accept')) {
-    return 'bg-emerald-600 text-white';
+    return 'bg-emerald-100 text-emerald-800';
   }
   if (s.includes('refurb') || s.includes('refinanc') || s.includes('complet')) {
-    return 'bg-brand text-surface';
+    return 'bg-brand-soft text-brand';
   }
   if (s.includes('view')) {
-    return 'bg-amber-500 text-white';
+    return 'bg-amber-100 text-amber-900';
   }
   if (s.includes('analys') || s.includes('review') || s.includes('research') || s.includes('screen') || s.includes('shortlist')) {
-    return 'bg-indigo-600 text-white';
+    return 'bg-indigo-100 text-indigo-800';
   }
   if (s.includes('lead') || s.includes('new') || s.includes('inbox')) {
-    return 'bg-slate-600 text-white';
+    return 'bg-slate-100 text-slate-800';
   }
-  return 'bg-indigo-600 text-white';
+  return 'bg-indigo-100 text-indigo-800';
 }
 
 function dealThumbUrl(deal) {
@@ -326,10 +326,10 @@ export default function DealBoard({ rows }) {
                 <IconButton icon="left" label={'Collapse '+stage}  aria-expanded="true" onClick={()=>fold(stage)} />
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-1">
-                    <h3 className={cx('inline-flex max-w-full items-center gap-1 truncate rounded-md px-2 py-0.5 text-2xs font-bold uppercase tracking-wider leading-tight', stageBadgeClass(stage))}>
+                    <h2 className={cx('inline-flex max-w-full items-center gap-1 truncate rounded-md px-2 py-0.5 text-2xs font-bold uppercase tracking-wider leading-tight', stageBadgeClass(stage))}>
                       <span className="truncate">{stage}</span>
-                      <span className="tabular-nums opacity-90">({cards.length})</span>
-                    </h3>
+                      <span className="tabular-nums">({cards.length})</span>
+                    </h2>
                     {hasPct && (
                       <span
                         title={`${meta.completionPct}% completion`}

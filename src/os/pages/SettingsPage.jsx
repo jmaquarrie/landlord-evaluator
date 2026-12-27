@@ -70,7 +70,7 @@ export default function SettingsPage({ section = 'server' }) {
   }, []);
   return (
     <>
-      <PageHeader title="Settings" switcher={false} />
+      <PageHeader title={SETTINGS_GROUPS.flatMap((g) => g.items).find((s) => s.id === active)?.label || 'Settings'} switcher={false} />
       <div className="space-y-3">
         {/* On a computer the side menu lists these pages instead (App.jsx). */}
         <div className="flex items-center gap-2 lg:hidden">
@@ -217,7 +217,7 @@ function PasskeysCard() {
         </div>
         {(list.data || []).length > 0 && (
           <DataTable>
-            <thead><tr><th>Device</th><th>Added</th><th>Last used</th><th /></tr></thead>
+            <thead><tr><th>Device</th><th>Added</th><th>Last used</th><th><span className="sr-only">Actions</span></th></tr></thead>
             <tbody>
               {(list.data || []).map((pk) => (
                 <tr key={pk.id}>
@@ -304,7 +304,7 @@ function ActiveSessionsCard() {
           <p className="text-xs text-muted">No active sessions found.</p>
         ) : (
           <DataTable>
-            <thead><tr><th>Device</th><th>Last active</th><th>IP</th><th /></tr></thead>
+            <thead><tr><th>Device</th><th>Last active</th><th>IP</th><th><span className="sr-only">Actions</span></th></tr></thead>
             <tbody>
               {sessions.map((s) => (
                 <tr key={s.id}>
@@ -514,7 +514,7 @@ function MobileBottomNavSettingsCard() {
                   {active && <Glyph name="check" />}
                   <span>{item.label}</span>
                   {item.mobileLabel !== item.label && (
-                    <span className="text-2xs opacity-75">({item.mobileLabel})</span>
+                    <span className="text-2xs">({item.mobileLabel})</span>
                   )}
                 </Chip>
               );
@@ -613,7 +613,7 @@ function ServerWatchCard() {
         <p className="text-sm">{backup ? <>Last backup finished <strong>{at(backup.at)}</strong>{/^copied/.test(backup.detail) ? ', with a copy kept elsewhere' : ', kept on this server only'}{/plain$/.test(backup.detail) ? '. It isn’t encrypted' : ''}.</> : 'No backup has been recorded yet.'}</p>
         <p className="mt-1 text-xs text-muted">
           <code className="rounded-md bg-paper px-1">scripts/backup.sh</code> makes one and <code className="rounded-md bg-paper px-1">scripts/restore.sh</code> puts one back.
-          Run it every night on the server. Today warns you when one is late: choose after how many days in <a className="text-brand hover:underline" href="#/settings/rules">Rules</a>.
+          Run it every night on the server. Today warns you when one is late: choose after how many days in <a className="text-brand underline" href="#/settings/rules">Rules</a>.
         </p>
       </Card>
       <Card title="Warn me if this server stops" info="NectarOS can’t warn you while it is off, so an outside service has to notice.">
@@ -772,6 +772,7 @@ function ListsSection() {
 
 function ListEditor({ name, items, canEdit, onSave }) {
   const [adding, setAdding] = useState('');
+  const [editing, setEditing] = useState(false);
   const [label, hint] = LIST_LABELS[name] || [plainKey(name), ''];
   const add = () => {
     const v = adding.trim();
@@ -780,13 +781,14 @@ function ListEditor({ name, items, canEdit, onSave }) {
     setAdding('');
   };
   return (
-    <Card title={label} info={hint || undefined}>
+    <Card title={label} info={hint || undefined}
+      actions={canEdit && <Button size="sm" aria-expanded={editing} aria-label={editing ? `Finish editing ${label}` : `Edit ${label}`} onClick={() => setEditing((v) => !v)}>{editing ? 'Done' : 'Edit'}</Button>}>
       <div className="flex flex-wrap gap-1.5">
         {items.map((it, i) => (
-          <span key={it} className="chip border border-line bg-paper/60">
+          <span key={it} className={cx('chip border border-line bg-paper/60', editing && 'list-editing')}>
             {name === 'entity_colors' && <span className="h-3 w-3 rounded-full" style={{ background: it }} />}
             {it}
-            {canEdit && (
+            {canEdit && editing && (
               <>
                 <IconButton icon="left" label={`Move ${it} left`}  disabled={i === 0} onClick={() => { const n = [...items]; [n[i - 1], n[i]] = [n[i], n[i - 1]]; onSave(n); }} />
                 <IconButton icon="close" label={`Remove ${it}`} tone="danger" onClick={async () => { if (!(await confirmDialog({ title: 'Remove item', message: `Remove "${it}"? Records that use it keep their value.`, confirmLabel: 'Remove', cancelLabel: 'Cancel', danger: true, }))) return; onSave(items.filter((x) => x !== it)); }} />
@@ -795,7 +797,7 @@ function ListEditor({ name, items, canEdit, onSave }) {
           </span>
         ))}
       </div>
-      {canEdit && (
+      {canEdit && editing && (
         <form className="mt-2.5 flex gap-1.5" onSubmit={(e) => { e.preventDefault(); add(); }}>
           <Input size="sm" aria-label={`Add to ${label}`} value={adding} onChange={(e) => setAdding(e.target.value)} placeholder="Add…"
             className="w-48 min-w-0" />
@@ -901,7 +903,7 @@ function TemplateEditor({ template, versions, canEdit, onPick, onSaved }) {
               }}>Remove stage</Button>}
             </div>
             <DataTable tight>
-              <thead><tr><th>Task</th><th>Who</th><th className="w-20">Days after</th><th>After tasks</th><th>Evidence</th><th /></tr></thead>
+              <thead><tr><th>Task</th><th>Who</th><th className="w-20">Days after</th><th>After tasks</th><th>Evidence</th><th><span className="sr-only">Actions</span></th></tr></thead>
               <tbody>
                 {s.tasks.map((t, ti) => (
                   <tr key={ti}>
@@ -1013,7 +1015,7 @@ function RulesSection() {
         value={settings.data?.capital_revenue || {}} canEdit={session.isOwner} onSave={(v) => save('capital_revenue', v)}
         lists={{ capitalCategories: 'Categories that are always capital', revenueCategories: 'Categories that are always revenue', capitalWords: 'Words that suggest capital (improvements)', revenueWords: 'Words that suggest revenue (repairs, running costs)' }} />
       {extra.map((key) => (
-        <Card key={key} title={plainKey(key)}><pre className="overflow-x-auto rounded-lg bg-paper p-3 text-xs">{JSON.stringify(settings.data[key], null, 2)}</pre></Card>
+        <Card key={key} title={plainKey(key)}><pre tabIndex={0} className="overflow-x-auto rounded-lg bg-paper p-3 text-xs">{JSON.stringify(settings.data[key], null, 2)}</pre></Card>
       ))}
     </>
   );
@@ -1096,7 +1098,7 @@ function ComplianceRules({ rules, canEdit, onSave }) {
       actions={canEdit && dirty && <Button variant="primary" onClick={() => onSave(rows)}>Save rules</Button>}>
       <div className="overflow-x-auto">
         <DataTable flush>
-          <thead><tr><th>Check</th><th>Every (months)</th><th>Or</th><th>Nations</th><th>Only for</th><th>Waits while empty</th><th>Remind (days before)</th><th /></tr></thead>
+          <thead><tr><th>Check</th><th>Every (months)</th><th>Or</th><th>Nations</th><th>Only for</th><th>Waits while empty</th><th>Remind (days before)</th><th><span className="sr-only">Actions</span></th></tr></thead>
           <tbody>
             {rows.map((r, i) => (
               <tr key={r.key}>
@@ -1159,7 +1161,7 @@ function StatementRules({ value, canEdit, onSave }) {
       actions={canEdit && dirty && <Button variant="primary" onClick={() => onSave({ ...merged, keywords: rows.filter((r) => r.match.trim()) })}>Save wording</Button>}>
       <div className="overflow-x-auto">
         <DataTable flush>
-          <thead><tr><th>If the line contains</th><th>Category</th><th>Money</th><th /></tr></thead>
+          <thead><tr><th>If the line contains</th><th>Category</th><th>Money</th><th><span className="sr-only">Actions</span></th></tr></thead>
           <tbody>
             {rows.map((r, i) => (
               <tr key={i}>
@@ -1677,7 +1679,7 @@ function AssistantSettingsSection() {
         onSaved={() => { settings.reload(); budget.reload(); }}
       />
 
-      <Card title="Connections" info="Set on the server in .env; see docs/AUTOMATIONS.md">
+      <Card title="Connections" info="Set in the .env file on the machine NectarOS runs on. The name to set is in brackets">
         <ul className="space-y-2 text-sm">
           <li className="flex flex-wrap items-center justify-between gap-2"><span>Approvals sent to n8n for phone buttons (APPROVAL_WEBHOOK_URL)</span><Tag tone={cfg.data?.approvalWebhook ? 'success' : 'neutral'}>{cfg.data?.approvalWebhook ? 'On' : 'Off'}</Tag></li>
           <li className="flex flex-wrap items-center justify-between gap-2"><span>Home Assistant notifications, if you use it (HA_URL, HA_TOKEN, HA_NOTIFY_SERVICE)</span><Tag tone={cfg.data?.homeAssistant ? 'success' : 'neutral'}>{cfg.data?.homeAssistant ? 'On' : 'Off'}</Tag></li>
@@ -1800,7 +1802,7 @@ function ModelCostsCard({ savedCosts, budgetData, canEdit, onSaved }) {
       actions={
         <div className="flex flex-wrap gap-2">
           <Button size="sm" onClick={hermesModels.reload} disabled={hermesModels.loading}>
-            {hermesModels.loading ? 'Syncing…' : 'Sync Hermes models'}
+            {hermesModels.loading ? 'Refreshing…' : 'Refresh'}
           </Button>
           <Button size="sm" variant="primary" onClick={save} disabled={!canEdit || saving}>
             {saving ? 'Saving…' : 'Save costs'}
@@ -1880,7 +1882,7 @@ function ModelCostsCard({ savedCosts, budgetData, canEdit, onSaved }) {
               <th className="w-24">Currency</th>
               <th className="w-28">Input (/1M)</th>
               <th className="w-28">Output (/1M)</th>
-              <th />
+              <th><span className="sr-only">Actions</span></th>
             </tr>
           </thead>
           <tbody>
@@ -2018,7 +2020,7 @@ function CalendarN8nSyncCard() {
         canEdit && (
           <div className="flex flex-wrap gap-2">
             <Button size="sm" disabled={saving || syncing} onClick={syncNow}>
-              {syncing ? 'Syncing…' : 'Sync now'}
+              {syncing ? 'Sending…' : 'Send now'}
             </Button>
             <Button size="sm" variant="primary" disabled={saving || syncing} onClick={save}>
               {saving ? 'Saving…' : 'Save'}
@@ -2041,7 +2043,7 @@ function CalendarN8nSyncCard() {
           disabled={!canEdit}
           value={form.webhookUrl}
           onChange={(webhookUrl) => { setForm({ ...form, webhookUrl }); setMsg(null); }}
-          info="Triggered when you click Sync now (POST /api/calendar/n8n-sync)."
+          info="Where your viewings and tasks are sent when you press Send now"
         />
         <div className="flex flex-wrap gap-x-6 gap-y-2">
           <Toggle
@@ -2189,7 +2191,7 @@ function N8nHermesFrameworkCard() {
               {copiedKey === 'headers' ? 'Copied' : 'Copy headers'}
             </Button>
           </div>
-          <pre className="panel-inset mt-2 overflow-x-auto px-2.5 py-2 font-mono text-xs">{headersSnippet}</pre>
+          <pre tabIndex={0} className="panel-inset mt-2 overflow-x-auto px-2.5 py-2 font-mono text-xs">{headersSnippet}</pre>
         </div>
 
         <div>
@@ -2219,9 +2221,9 @@ function N8nHermesFrameworkCard() {
             )}
           </div>
           {selected.payload ? (
-            <pre className="panel-inset max-h-56 overflow-auto p-2.5 font-mono text-xs">{payloadText}</pre>
+            <pre tabIndex={0} className="panel-inset max-h-56 overflow-auto p-2.5 font-mono text-xs">{payloadText}</pre>
           ) : (
-            <pre className="panel-inset overflow-auto p-2.5 font-mono text-xs">GET /api/hermes/webhook/query?resource=properties&amp;q=Sample</pre>
+            <pre tabIndex={0} className="panel-inset overflow-auto p-2.5 font-mono text-xs">GET /api/hermes/webhook/query?resource=properties&amp;q=Sample</pre>
           )}
         </div>
 
@@ -2248,7 +2250,7 @@ function N8nHermesFrameworkCard() {
               <div className="mb-1 text-xs font-medium text-brand">
                 200 OK · resource={testResult.resource} · count={testResult.count}
               </div>
-              <pre className="max-h-40 overflow-auto font-mono text-xs">
+              <pre tabIndex={0} className="max-h-40 overflow-auto font-mono text-xs">
                 {JSON.stringify({ resource: testResult.resource, count: testResult.count, records: (testResult.records || []).slice(0, 2) }, null, 2)}
               </pre>
             </div>

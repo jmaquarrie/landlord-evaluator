@@ -10,6 +10,7 @@ import {
   resetWalkthroughProgress,
   resolveVisibleTarget,
 } from '../../lib/walkthroughs.js';
+import { useDialogFocus } from '../../lib/dialogFocus.js';
 import { navigate } from '../../router.js';
 
 const WalkthroughContext = createContext(null);
@@ -45,6 +46,7 @@ function WalkthroughOverlay({ tour, stepIndex, onPrev, onNext, onSkip, onFinish 
   const isFirst = stepIndex === 0;
   const isLast = stepIndex === tour.steps.length - 1;
   const cardRef = useRef(null);
+  const panel = useRef(null);
   const [targetRect, setTargetRect] = useState(null);
   const [viewport, setViewport] = useState(() => ({
     width: typeof window === 'undefined' ? 1280 : window.innerWidth,
@@ -158,12 +160,15 @@ function WalkthroughOverlay({ tour, stepIndex, onPrev, onNext, onSkip, onFinish 
     }
     : null;
 
+  useDialogFocus(panel, true);
   const pos = computePopoverPosition(targetRect, viewport, cardSize, step.placement || 'auto');
   const maskId = `nectar-tour-mask-${tour.id}`;
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[110] no-print"
+      ref={panel}
+      tabIndex={-1}
+      className="fixed inset-0 z-[110] outline-none no-print"
       role="dialog"
       aria-modal="true"
       aria-labelledby="nectar-tour-title"

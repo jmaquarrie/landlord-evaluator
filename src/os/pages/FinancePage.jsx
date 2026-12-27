@@ -285,7 +285,7 @@ function FinanceOverview({ filter, period, picker }) {
       <SyncBar books={b} onSynced={() => { books.reload(); vacancies.reload(); }}>{picker}</SyncBar>
       {report('finance:figures')}
       {b.unexplained.count > 0 && (
-        <Notice tone="warning">{b.unexplained.count} bank line{b.unexplained.count === 1 ? '' : 's'} ({gbp2(b.unexplained.total)}) not yet explained in FreeAgent, so not in these figures. Explain them in FreeAgent, then Fetch now.</Notice>
+        <Notice tone="warning">{b.unexplained.count} bank line{b.unexplained.count === 1 ? '' : 's'} ({gbp2(b.unexplained.total)}) not yet explained in FreeAgent, so not in these figures. Explain them in FreeAgent, then press Refresh.</Notice>
       )}
       {session.isOwner && b.connected.length > 0 && <UntiedLines key={filter.entity_id || 'all'} entityId={filter.entity_id || null} onSaved={() => { books.reload(); vacancies.reload(); }} />}
       {report('finance:months')}

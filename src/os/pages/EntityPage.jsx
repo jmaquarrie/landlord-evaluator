@@ -5,7 +5,7 @@ import { navigate } from '../../router.js';
 import { api, useLoad } from '../api.js';
 import { confirmDialog, promptDialog } from '../ConfirmDialog.jsx';
 import { useSession } from '../session.jsx';
-import { AttachmentsPanel, EntityDot, ErrorNotice, Loading, PageHeader, RequireServer, Table, TableHeader, formatCustom, useFieldDefs } from '../components.jsx';
+import { AttachmentsPanel, EntityDot, ErrorNotice, RecordError, Loading, PageHeader, RequireServer, Table, TableHeader, formatCustom, useFieldDefs } from '../components.jsx';
 import { dayMonth, dueLabel, dueTone, kindLabel, sharePct, todayIso } from '../format.js';
 import { EntityModal, PersonModal } from './PortfolioPage.jsx';
 
@@ -38,7 +38,7 @@ function Entity({ id }) {
   const [error, setError] = useState(null);
 
   if (entity.loading) return <Loading />;
-  if (entity.error) return <ErrorNotice error={entity.error} />;
+  if (entity.error) return <RecordError error={entity.error} name="Owner" onRetry={entity.reload} back={{ label: 'owners', href: '#/owners' }} />;
   const e = entity.data;
   const name = (pid) => people.data?.find((p) => p.id === pid)?.name ?? '…';
   const reloadAll = () => {

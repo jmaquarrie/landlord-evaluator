@@ -99,7 +99,7 @@ function Row({ item, open, onToggle }) {
               <div key={k} className="sm:flex sm:gap-3">
                 <dt className="shrink-0 text-muted sm:w-28">{label(k)}</dt>
                 <dd className="min-w-0 flex-1">{typeof v === 'object' || String(v).includes('\n')
-                  ? <pre className="max-h-80 overflow-auto whitespace-pre-wrap break-words panel-inset p-2 font-mono text-2xs">{text(v)}</pre>
+                  ? <pre tabIndex={0} className="max-h-80 overflow-auto whitespace-pre-wrap break-words panel-inset p-2 font-mono text-2xs">{text(v)}</pre>
                   : <span className="break-words">{text(v)}</span>}</dd>
               </div>
             ))}

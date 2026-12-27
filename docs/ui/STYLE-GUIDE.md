@@ -33,8 +33,9 @@ something, copy the nearest existing screen, then add the rule here.
 | rose | text 700–800, fill 600, soft 50 | swaps | Bad or permanent: overdue, over budget, Delete |
 
 Dark mode swaps the values in `src/lib/themeColours.js`, so name a colour once and never write a dark version.
-For status hues the ends swap (50 with 950, 700 with 300) and 400–600 stay, so text is never 400–600 and white
-text only goes on 500 or 600. Charts take their colours from `src/lib/chartColours.js`. Printed pages are always
+For status hues the ends swap (50 with 950, 700 with 300) and 400–600 stay, so text is never 400–600. White
+text goes on rose or indigo 600 only: on emerald, sky or amber it is too faint to read, so labels there are a soft
+fill (50 or 100) with 700–900 text ✓. Charts take their colours from `src/lib/chartColours.js`. Printed pages are always
 light. The plan drawing, map markers and photos keep their own colours.
 
 Those are the defaults. Settings › Appearance can change light or dark, the key colour, the menu colour, the font, the
@@ -132,9 +133,12 @@ One main menu, one row of tabs, then the page. ✓ marks what the tests check.
   `src/lib/menuIcons.js` ✓. Pass `icon` only when the words pick the wrong one.
 - **“New” links** end `?new=<kind>`, and the page opens its form with `useNewLink`. Only such a link
   opens a form: going to a page never does ✓.
+- **Keyboard:** a dialog starts in its first box, keeps Tab inside and gives focus back (`useDialogFocus` in
+  `src/lib/dialogFocus.js`). A panel you draw yourself uses it too ✓. Anything you press is at least 24px each way, and two
+  fingers can always zoom ✓.
 - **Dialogs:** Delete far left, then Cancel, then the main button ✓.
-- **Decisions** are the one exception: Approve, then Reject, on every card. Habit must not press the
-  wrong one.
+- **Decisions** are the one exception: Reject, then a button that names the decision (“File it”, “Check email”), on every
+  card. It opens the decision’s window. The words come from `decisionVerb` in `src/lib/decisions.js`.
 - An open item has at most three buttons on one line on a phone, the last being Actions. Facts you can
   change, such as property and tags, go below, never among the buttons: labelled fields on a computer, one short line with Edit on a phone.
 - "New" in the top bar is on every page, so it is white.
@@ -219,13 +223,14 @@ robot belongs to Ask.
 | --- | --- | --- |
 | New | Making a record: New deal | Create, + |
 | Add | Putting something in the open record: Add task | New |
-| Create | Only the last button of the dialog that makes it | |
-| Edit, Save, Cancel | Changing a record, keeping it, dropping it | Modify, Update, Discard |
+| Save | The last button of every form, new or edited. A form that does something else says what: Send, Start purchase | Create, Add, New |
+| Edit, Cancel | Changing a record, dropping the change | Modify, Update, Discard |
 | Close | Leaving something with nothing to save | Done, Exit |
 | Remove | Taking off a list, unlinking | Delete |
 | Archive | Putting away, to bring back any time | Hide |
 | Delete | Getting rid of a record. Always asks first, and says whether it can be restored | Remove |
 | Duplicate | Copying a record | Clone, Copy |
+| Refresh | Reading again from FreeAgent, email, calls or a calendar ✓. While busy, “Refreshing…” | Sync, Fetch now |
 
 - No +, → or ▾ in a label ✓. ↗ only on a link that opens a new tab ✓.
 - While busy, the button is off and says so: "Saving…". Use … for nothing else on a button.
@@ -258,6 +263,8 @@ Orange. Underlined inside a sentence; on their own, underlined on hover.
 - In the report builder, say X-axis, Y-axis and Split by. Never "break".
 - A report page has Export PDF in its `CornerBar`, inside an element marked `data-report`.
 - Two or more series need a legend. Every chart has a tooltip. Never two y-axes.
+- Labels read as people write them: “Dec 2026”, “In progress” (`groupLabel` in `src/lib/reportLabels.js`). Counts have no
+  decimals up the side. A total never adds averages together (`withTotals`) ✓.
 
 ## Before you finish a screen
 

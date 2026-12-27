@@ -11,7 +11,8 @@ import ObjectActions from './os/components/ObjectActions.jsx';
 import { api, openFile, useLoad } from './os/api.js';
 import { StoreProvider, useStore } from './state/store.jsx';
 import { useRoute } from './router.js';
-import { Button, Modal, Segmented, Tag, TextInput, cx, IconButton, TextButton, Heading, Glyph, tabClass, useTabInView, Input, LogoLoader } from './components/ui.jsx';
+import { useDialogFocus } from './lib/dialogFocus.js';
+import { Button, EmptyState, Modal, Segmented, Tag, TextInput, cx, IconButton, TextButton, Heading, Glyph, tabClass, useTabInView, Input, LogoLoader } from './components/ui.jsx';
 import { PageOwner, usePagesWithDocked } from './lib/dockedModals.js';
 import { ConfirmProvider } from './os/ConfirmDialog.jsx';
 import { DirectCallHost } from './os/components/DirectCall.jsx';
@@ -1277,7 +1278,7 @@ function RecordSearch({ autoFocus, onDone }) {
   };
   const [actionMsg, setActionMsg] = useState(null);
   const runCalendarSync = async () => {
-    setActionMsg('Syncing calendars…');
+    setActionMsg('Refreshing calendars…');
     try {
       const r = await api.post('/api/calendar/sync-inbound', {});
       setActionMsg(r?.asked ? 'n8n is reading your calendars.' : r?.google ? 'Google is read every 15 minutes. Add the Sync now address in Calendar sync to do it on demand.' : r?.skipped ? 'Set up Google in Calendar, Calendar sync first.' : 'Calendars synced.');
@@ -1290,7 +1291,7 @@ function RecordSearch({ autoFocus, onDone }) {
     { id: 'act-report', title: 'Build custom report', sub: 'Cross-object charts, tables & pivots', path: '/reports/new', ownerOnly: true, action: true },
     { id: 'act-recipe', title: 'Draft new recipe', sub: 'Open visual builder', path: '/recipes/new', ownerOnly: true, action: true },
     { id: 'act-call', title: 'New one-shot', sub: 'AI script or one-shot automation', path: '/recipes/one-shots?new=one-shot', ownerOnly: true, action: true },
-    { id: 'act-sync-cal', title: 'Sync calendars now', sub: 'Read your Google calendars again', onSelect: runCalendarSync, ownerOnly: true, action: true },
+    { id: 'act-sync-cal', title: 'Refresh calendars', sub: 'Read your Google calendars again', onSelect: runCalendarSync, ownerOnly: true, action: true },
     { id: 'act-ai-agents', title: 'Configure AI agents', sub: 'Settings › AI and Hermes', path: '/settings/ai', ownerOnly: true, action: true },
     { id: 'act-deal-inbox', title: 'Open Deal Inbox', sub: 'New portal matches & map view', path: '/deal-inbox', ownerOnly: true, action: true },
     { id: 'act-telegram', title: 'Open Telegram approvals', sub: 'Settings › Recipes & calls', path: '/settings/recipes', ownerOnly: true, action: true },
@@ -1645,7 +1646,7 @@ function MobileMenu({active: here, close, onOpenHelp}) {
   const menu = useRef(null);
   const isDark = () => document.documentElement.dataset.theme === 'dark';
   const [dark, setDark] = useState(isDark);
-  useEffect(() => { menu.current.focus(); }, []);
+  useDialogFocus(menu, true);
   useEffect(() => {
     const sync = () => setDark(isDark());
     sync();
@@ -1766,7 +1767,7 @@ function MobileBottomNav({ active, onOpenMore }) {
       onTouchEnd={e=>{if(touch.current!=null && touch.current-e.changedTouches[0].clientY>30) onOpenMore();}}
       className="mobile-bottom-nav z-30 border-t border-line bg-surface/95 backdrop-blur-md shadow-[0_-4px_16px_-6px_rgba(15,26,22,0.12)] lg:hidden pb-safe no-print"
     >
-      <button type="button" data-tour="mobile-more" aria-label="Open all pages" onClick={onOpenMore} className="flex w-full items-center justify-center pt-1.5 pb-0.5">
+      <button type="button" data-tour="mobile-more" aria-label="Open all pages" onClick={onOpenMore} className="flex h-6 w-full items-center justify-center">
         <span className="h-1 w-10 rounded-full bg-ink/25"/>
       </button>
       <div className="flex items-stretch px-1">
@@ -1807,9 +1808,9 @@ function SectionBar({ bar, setInfoSlot, setActionsSlot }) {
   return (
     <div data-tour="section-bar" className="sm:panel mb-3 sm:mb-4 space-y-2 no-print sm:flex sm:items-center sm:gap-x-3 sm:space-y-0 sm:px-3">
       <div className="panel flex items-center gap-x-2 px-2.5 sm:contents">
-      <Heading as="h1" size="title" className={cx('shrink-0 py-2', tabbed && 'hidden sm:block')}>{bar.title}</Heading>
+      <Heading as="h1" size="page" className={cx('shrink-0 py-1.5', tabbed && 'max-sm:sr-only')}>{bar.title}</Heading>
       {tabbed && (
-        <nav ref={strip} aria-label={bar.title} className="no-scrollbar flex min-w-0 flex-1 gap-0.5 self-stretch overflow-x-auto sm:flex-initial">
+        <nav ref={strip} aria-label={`Pages in ${bar.title}`} className="no-scrollbar flex min-w-0 flex-1 gap-0.5 self-stretch overflow-x-auto sm:flex-initial">
           {bar.tabs.map((t) => (t.pages ? (
             <ActionsMenu key={t.href} label={`${t.label} pages`} items={t.pages.map((p) => ({ label: p.label, selected: p.active, onClick: () => navigate(p.href) }))}
               trigger={({ open, toggle }) => (
@@ -1850,6 +1851,11 @@ function pageKey(route) {
   return route.join('/');
 }
 
+function PageNotFound() {
+  return <EmptyState as="h1" title="Page not found" body="This address doesn’t open anything in NectarOS. The page may have moved."
+    action={<Button variant="primary" onClick={() => navigate('/')}>Back to Today</Button>} />;
+}
+
 function Shell() {
   const { server } = useStore();
   const session = useSession();
@@ -1862,6 +1868,7 @@ function Shell() {
   useLiveEvents(session.status === 'ready');
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const withDocked = usePagesWithDocked();
+  const content = useRef(null);
   const pages = useRef(new Map()); // page key -> what was last drawn for it
   const [infoSlot, setInfoSlot] = useState(null);
   const [actionsSlot, setActionsSlot] = useState(null);
@@ -1986,7 +1993,8 @@ function Shell() {
     case 'history': page = id === 'logs' ? <LogsPage /> : <HistoryPage />; break;
     case 'statement': page = <StatementPage id={id} />; break;
     case 'settings': page = <SettingsPage section={id} />; break;
-    default: page = <TodayPage />;
+    case '': case 'today': case undefined: page = <TodayPage />; break;
+    default: page = <PageNotFound />;
   }
   const here = pageKey(route);
   for (const k of pages.current.keys()) if (!withDocked.includes(k)) pages.current.delete(k);
@@ -1999,9 +2007,11 @@ function Shell() {
 
   return (
     <div className="relative isolate min-h-screen min-h-[100dvh] bg-paper">
+      {/* First Tab stop, out of sight until it has the keyboard. The address is a page name here, so it can't be a # link. */}
+      <Button variant="primary" className="skip-link no-print" onClick={() => content.current?.focus()}>Skip to content</Button>
       <div aria-hidden="true" className="page-background no-print pointer-events-none fixed inset-x-0 bottom-0 top-[calc(52px+env(safe-area-inset-top))] -z-20 lg:top-0" />
       <DataBackground />
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-[216px] lg:block no-print">
+      <aside aria-label="Side menu" className="fixed inset-y-0 left-0 z-30 hidden w-[216px] lg:block no-print">
         <Sidebar active={active} settings={id} />
       </aside>
       <header className="sticky top-0 z-30 bg-menu/95 pt-safe shadow-sm backdrop-blur-md lg:hidden no-print">
@@ -2029,7 +2039,7 @@ function Shell() {
       {menuOpen && <MobileMenu active={active} close={() => setMenuOpen(false)} onOpenHelp={() => setShortcutsOpen(true)} />}
       <div className="lg:ml-[216px]"><TopBar section={section} id={id} onOpenShortcuts={() => setShortcutsOpen(true)} /></div>
       {session.isOwner && session.status==="ready" && <Countdowns key={session.me?.user?.id}/>}
-      <main className="main-mobile-pad px-3 py-3 sm:px-5 sm:py-3.5 lg:ml-[216px] lg:px-6 lg:py-4">
+      <main ref={content} tabIndex={-1} className="main-mobile-pad outline-none px-3 py-3 sm:px-5 sm:py-3.5 lg:ml-[216px] lg:px-6 lg:py-4">
         {/* Every page uses the full width (F-258). */}
         <div className="w-full">
           <AppStatusBar />

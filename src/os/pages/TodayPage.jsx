@@ -42,7 +42,7 @@ function Card({section,title,subtitle,children,actions,className,...props}){
   const id=section||title;
   const closed=hidden.includes(id);
   return <BaseCard {...props} className={cx(className,!closed && 'h-full')} collapsed={closed} onHeaderClick={e=>{if(!e.target.closest('a,button,input,select')) toggle(id);}} actions={!closed && actions} subtitle={!closed && subtitle}
-    title={<button type="button" aria-expanded={!closed} className="flex w-full items-center gap-2 text-left" onClick={()=>toggle(id)}>
+    title={<button type="button" aria-expanded={!closed} className="flex min-h-6 w-full items-center gap-2 text-left" onClick={()=>toggle(id)}>
       <Caret open={!closed} />{title}</button>}>
     {!closed && children}
   </BaseCard>;
@@ -106,12 +106,12 @@ function KpiLink({ id, onOpen, href, label, value, hint, tone = 'neutral', drag 
   const closed=!!cards?.hidden.includes(key);
   if (cards?.removed.includes(label)) return null;
   const valueTone = tone === 'danger' ? 'text-rose-700' : tone === 'accent' ? 'text-brand' : 'text-ink';
-  const heading = <span className="truncate text-2xs font-semibold uppercase tracking-wide text-muted">{label}</span>;
+  const heading = <span className="min-w-0 text-2xs font-semibold uppercase tracking-wide text-muted sm:truncate">{label}</span>;
   return (
     <section {...drag?.target(key)} className={cx('panel group min-w-0 px-3.5 py-2.5 transition hover:border-brand/50 hover:shadow-card-hover', closed && 'self-start', drag?.held === key && 'border-dashed !border-brand opacity-60')}>
       {cards ? (
         <div className="flex items-center gap-0.5">
-          <button type="button" aria-expanded={!closed} onClick={() => cards.toggle(key)} className="flex min-w-0 flex-1 items-center justify-between gap-1 text-left">
+          <button type="button" aria-expanded={!closed} onClick={() => cards.toggle(key)} className="flex min-h-6 min-w-0 flex-1 items-center justify-between gap-1 text-left">
             {heading}<Caret open={!closed} />
           </button>
           <IconButton icon="close" label={`${id ? 'Remove' : 'Hide'} ${label}`} onClick={() => (id ? cards.dropBox(id) : cards.remove(label))}
@@ -131,7 +131,7 @@ function KpiLink({ id, onOpen, href, label, value, hint, tone = 'neutral', drag 
 }
 
 /** The headline figures, put in any order by dragging their dotted handle. Computers only (F-570). */
-function Figures({ tiles, children }) {
+function Figures({ tiles }) {
   const cards = useContext(DayContext);
   const [move, setMove] = useState(null); // { id, order } while one is being dragged
   const [said, setSaid] = useState('');
@@ -168,7 +168,6 @@ function Figures({ tiles, children }) {
   return (
     <div className="mt-1.5 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
       {shown.map((t) => <KpiLink key={idOf(t)} {...t} drag={drag} />)}
-      {children}
       <p role="status" className="sr-only">{said}</p>
     </div>
   );
@@ -775,12 +774,13 @@ function Dashboard() {
   const parts = {
     figures: () => (boxIds.length > 0 || tiles.some((t) => !cards.removed.includes(t.label))) && (
       <section>
+        <div className="flex items-center gap-1">
         <button type="button" aria-expanded={!cards.hidden.includes('figures')} onClick={() => cards.toggle('figures')} className="flex min-h-[32px] items-center gap-2 text-left">
           <Caret open={!cards.hidden.includes('figures')} /><Heading as="h2">Headline figures</Heading>
         </button>
-        {!cards.hidden.includes('figures') && <Figures tiles={[...tiles, ...boxIds.map(addedTile)]}>
-          <AddBox added={boxIds} onAdd={cards.addBox} />
-        </Figures>}
+        <AddBox added={boxIds} onAdd={cards.addBox} className="hidden sm:[@media(hover:none)]:inline-flex" />
+        </div>
+        {!cards.hidden.includes('figures') && <Figures tiles={[...tiles, ...boxIds.map(addedTile)]} />}
       </section>
     ),
     [BRIEF]: () => (
@@ -802,7 +802,8 @@ function Dashboard() {
     <div className="space-y-3 sm:space-y-4">
       {session.isOwner && <Suspense fallback={null}><PendingApprovalsStrip cards={cards} onChanged={data.reload} /></Suspense>}
       <ErrorNotice error={data.error} onRetry={data.reload} />
-      <TodayGrid cards={shown} order={all.map((c) => c.id)} onOrder={cards.setOrder} onHide={cards.remove} onRemove={cards.dropReport}>
+      <TodayGrid cards={shown} order={all.map((c) => c.id)} onOrder={cards.setOrder} onHide={cards.remove} onRemove={cards.dropReport}
+        tools={{ figures: <AddBox added={boxIds} onAdd={cards.addBox} /> }}>
         {(card) => (card.added ? <TodayReport card={card} /> : parts[card.id]())}
       </TodayGrid>
       {!cards.removed.includes(LINKS) && (

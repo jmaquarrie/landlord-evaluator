@@ -10,7 +10,7 @@ import {
 
   AttachmentsPanel,
   CustomFieldInputs,
-  ErrorNotice,
+  ErrorNotice, PageHeader, RecordError,
   Loading,
   RequireServer,
   formatCustom,
@@ -76,7 +76,7 @@ function Company({ id }) {
   }, [contacts.data, attached, co]);
 
   if (company.loading) return <Loading />;
-  if (company.error) return <ErrorNotice error={company.error} />;
+  if (company.error) return <RecordError error={company.error} name="Company" onRetry={company.reload} back={{ label: 'companies', href: '#/companies' }} />;
 
   const activeDefs = (defs.data || []).filter((d) => !d.archived);
   const activeContactDefs = (contactDefs.data || []).filter((d) => !d.archived);
@@ -145,16 +145,14 @@ function Company({ id }) {
 
   return (
     <>
-      <div className="mb-3 flex items-center justify-between gap-3">
-        <BackLink className="lg:hidden" href="#/companies">Companies</BackLink>
-        {canWrite && !co.deleted_at && (
+      <BackLink className="lg:hidden" href="#/companies">Companies</BackLink>
+      <PageHeader title={co.name} subtitle={co.kind} actions={canWrite && !co.deleted_at && (
           <RecordRecipe type="company" record={co} last={<Button variant="danger" onClick={remove}>Delete</Button>}>
             <Button onClick={()=>setEditing(true)}>Edit details</Button>
             <Button onClick={()=>setAttaching(true)}>Attach contact</Button>
             <Button onClick={()=>setCreatingContact(true)}>New contact</Button>
           </RecordRecipe>
-        )}
-      </div>
+        )} />
 
       <SourceEmails type="companies" id={co.id} className="mb-3" />
       <ErrorNotice error={err || contacts.error} />
@@ -190,11 +188,8 @@ function Company({ id }) {
             <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-brand-soft text-xl font-bold text-brand">
               {initials(co.name)}
             </span>
-            <Heading as="h1" size="page" className="mt-3">{co.name}</Heading>
-
-            {co.kind && <p className="text-sm text-muted">{co.kind}</p>}
             {co.email && (
-              <p className="mt-1 truncate text-sm">
+              <p className="mt-3 truncate text-sm">
                 <a className="text-brand hover:underline" href={`mailto:${co.email}`}>
                   {co.email}
                 </a>
@@ -307,7 +302,7 @@ function Company({ id }) {
                       </span>
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
-                          <a href={`#/contact/${encodeURIComponent(c.id)}`} className="font-medium text-brand hover:underline">
+                          <a href={`#/contact/${encodeURIComponent(c.id)}`} className="inline-block py-1 font-medium text-brand hover:underline">
                             {c.name}
                           </a>
                           {c.core_team && <span title="Core team"><Glyph name="star" filled /></span>}
@@ -316,12 +311,12 @@ function Company({ id }) {
                         </div>
                         <div className="flex flex-wrap gap-x-3 text-xs text-muted">
                           {c.email && (
-                            <a href={`mailto:${c.email}`} className="hover:text-brand hover:underline">
+                            <a href={`mailto:${c.email}`} className="inline-block py-1 hover:text-brand hover:underline">
                               {c.email}
                             </a>
                           )}
                           {c.phone && (
-                            <a href={`tel:${c.phone}`} className="hover:text-brand hover:underline">
+                            <a href={`tel:${c.phone}`} className="inline-block py-1 hover:text-brand hover:underline">
                               {c.phone}
                             </a>
                           )}

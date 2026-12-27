@@ -45,10 +45,10 @@ function TranscriptViewer({ transcript }) {
     return <p className="text-xs text-muted">No transcript recorded yet.</p>;
   }
   if (typeof transcript === 'string') {
-    return <pre className="max-h-60 overflow-auto whitespace-pre-wrap rounded-lg border border-line bg-paper p-2.5 text-xs text-ink">{transcript}</pre>;
+    return <pre tabIndex={0} className="max-h-60 overflow-auto whitespace-pre-wrap rounded-lg border border-line bg-paper p-2.5 text-xs text-ink">{transcript}</pre>;
   }
   if (!Array.isArray(transcript)) {
-    return <pre className="max-h-60 overflow-auto rounded-lg border border-line bg-paper p-2.5 text-xs text-ink">{JSON.stringify(transcript, null, 2)}</pre>;
+    return <pre tabIndex={0} className="max-h-60 overflow-auto rounded-lg border border-line bg-paper p-2.5 text-xs text-ink">{JSON.stringify(transcript, null, 2)}</pre>;
   }
   return (
     <div className="max-h-64 space-y-1.5 overflow-y-auto rounded-lg border border-line bg-paper/60 p-2.5">

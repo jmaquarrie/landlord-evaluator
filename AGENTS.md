@@ -85,6 +85,7 @@ roughly 90% of routine work automated and approved with one tap.
 ```bash
 npm install
 npm test                 # all tests (finance engine + server)
+npm run test:e2e         # opens every screen in a browser, light and dark (once: npx playwright install chromium)
 npm run test:server      # server tests only
 npm run dev              # front end on :5173 (proxies /api to :8787)
 npm run server           # API on :8787 (in-memory DB unless DATABASE_URL is set)

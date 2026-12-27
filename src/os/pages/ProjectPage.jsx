@@ -10,7 +10,7 @@ import { Button, Card, CardCorner, IconButton, Modal, Notice, Row, Segmented, Se
 import { api, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 import { useSession } from '../session.jsx';
-import { EntityChip, ErrorNotice, Loading, PageHeader, RequireServer } from '../components.jsx';
+import { EntityChip, ErrorNotice, RecordError, Loading, PageHeader, RequireServer } from '../components.jsx';
 import DriveFiles from '../DriveFiles.jsx';
 import { RecordSection } from '../records.jsx';
 import { money } from '../fields.js';
@@ -97,7 +97,7 @@ function Project({ id }) {
   });
 
   if (project.loading) return <Loading />;
-  if (project.error) return <ErrorNotice error={project.error} />;
+  if (project.error) return <RecordError error={project.error} name="Project" onRetry={project.reload} back={{ label: 'projects', href: '#/tasks' }} />;
   const p = project.data;
   const canWrite = session.canWrite(p.entity_id);
   const list = [...(tasks.data || [])].sort((a,b)=>Date.parse(a.created_at)-Date.parse(b.created_at));
@@ -228,7 +228,7 @@ function Project({ id }) {
         switcher={false}
         actions={
           <div className="flex flex-wrap items-center gap-1.5">
-            <Tag tone={overallPct === 100 && prog.total> 0 ? 'solidSuccess' : overallPct > 0 ? 'accent' : 'neutral'} className="tabular-nums">
+            <Tag tone={overallPct === 100 && prog.total> 0 ? 'success' : overallPct > 0 ? 'accent' : 'neutral'} className="tabular-nums">
               {overallPct}% complete · {prog.done}/{prog.total}
             </Tag>
             {p.entity_id && <EntityChip id={p.entity_id} />}
@@ -279,7 +279,7 @@ function Project({ id }) {
                     </div>
                     {movable && (
                       <button type="button" aria-label={`Move stage ${s}`} title="Drag to move this stage (or use the left and right keys)"
-                        className="shrink-0 cursor-[inherit] touch-none rounded-md px-1 text-xs leading-none text-muted/70 hover:text-ink"
+                        className="shrink-0 cursor-[inherit] touch-none rounded-md px-1 text-xs leading-none text-muted hover:text-ink"
                         onKeyDown={(e) => nudgeStage(e, stageNames, s, 'ArrowLeft', 'ArrowRight')}
                         onPointerDown={(e) => { if (e.pointerType !== 'mouse') startStageDrag(e, strip, stripRef, 'x', stageNames, s); }}><Glyph name="grip" /></button>
                     )}
@@ -400,7 +400,7 @@ function Project({ id }) {
                       <div className={cx('h-full rounded-full transition-all', pct === 100 ? 'bg-emerald-600' : 'bg-brand')} style={{ width: `${pct}%` }} />
                     </div>
                     {pct === 100 ? (
-                      <Tag tone="solidSuccess">100% COMPLETE</Tag>
+                      <Tag tone="success">Complete</Tag>
                     ) : (
                       <Tag tone={pct> 0 ? 'accent' : 'neutral'} className="tabular-nums">{pct}%</Tag>
                     )}

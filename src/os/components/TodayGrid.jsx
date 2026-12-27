@@ -12,10 +12,10 @@ const EDGE = 70; // scroll when the pointer is this close to the top or bottom o
 const SLIDE = 180; // milliseconds a card takes to move aside
 
 /**
- * @param {{ cards: Array<{id: string, title: string, wide?: boolean, added?: boolean, closed?: boolean, fixed?: boolean}>, order: string[], onOrder: Function, onHide: Function, onRemove: Function, children: (card: object) => any }} props
- * `order` is every card's id, hidden ones too, so they keep their place.
+ * @param {{ cards: Array<{id: string, title: string, wide?: boolean, added?: boolean, closed?: boolean, fixed?: boolean}>, order: string[], onOrder: Function, onHide: Function, onRemove: Function, tools?: object, children: (card: object) => any }} props
+ * `order` is every card's id, hidden ones too, so they keep their place. `tools` are a card's own controls, by its id.
  */
-export default function TodayGrid({ cards, order, onOrder, onHide, onRemove, children }) {
+export default function TodayGrid({ cards, order, onOrder, onHide, onRemove, tools = {}, children }) {
   const boxes = useRef(new Map());
   const places = useRef(new Map());
   const cleanup = useRef(null);
@@ -131,6 +131,7 @@ export default function TodayGrid({ cards, order, onOrder, onHide, onRemove, chi
         // In the card's own top bar: the pencil on a report, the cross, then the handle to move it (F-413).
         const controls = (
           <>
+            {tools[card.id]}
             {card.added && <ReportEdit id={card.id} title={card.title} />}
             <IconButton icon="close" label={`${card.added ? 'Remove' : 'Hide'} ${card.title}`} onClick={() => (card.added ? onRemove(card.id) : onHide(card.id))} />
             <IconButton icon="grip" label={`Move ${card.title}. Drag it, or use the arrow keys`} className="cursor-grab touch-none"

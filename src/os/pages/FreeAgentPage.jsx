@@ -94,7 +94,7 @@ export function FreeAgentSettings() {
 
   return (
     <>
-      {q.connected && <Notice tone="success">FreeAgent is connected. Press "Fetch now" to bring in bank transactions.</Notice>}
+      {q.connected && <Notice tone="success">FreeAgent is connected. Press Refresh to bring in bank transactions.</Notice>}
       {q.error && <Notice tone="danger">FreeAgent sign-in did not finish: {q.error}</Notice>}
       <ErrorNotice error={error} />
       {result && <Notice tone="success">{result}</Notice>}
@@ -132,7 +132,7 @@ export function FreeAgentSettings() {
                   <span className="flex flex-nowrap justify-end gap-1.5">
                     <Button size="sm" variant="ghost" disabled={!!busy} onClick={() => disconnect(e.id)}>Disconnect</Button>
                     <Button size="sm" disabled={!!busy} onClick={() => syncFrom(e.id)}>Fetch from…</Button>
-                    <Button size="sm" variant="primary" disabled={!!busy} onClick={() => sync(e.id)}>{busy === `s${e.id}` ? 'Fetching…' : 'Fetch now'}</Button>
+                    <Button size="sm" variant="primary" disabled={!!busy} onClick={() => sync(e.id)}>{busy === `s${e.id}` ? 'Refreshing…' : 'Refresh'}</Button>
                   </span>
                 ) : <Button size="sm" variant="primary" disabled={!!busy} onClick={() => connect(e.id)}>Connect</Button>;
               } },
@@ -143,7 +143,7 @@ export function FreeAgentSettings() {
       {s.connections.map((c) => <PropertyLinks key={c.entity_id} entityId={c.entity_id} name={session.entityById[c.entity_id]?.name || c.company_name} />)}
       {s.configured && s.connections.length > 0 && <CategoryMapping />}
       <Card title="Schedule" info="Fetch every morning with n8n">
-        <p className="text-sm text-muted">Call <code>POST /api/freeagent/sync-all</code> with the automation token each morning. See docs/AUTOMATIONS.md.</p>
+        <p className="text-sm text-muted">In n8n, add a Schedule for each morning, then an HTTP step that posts to <code>/api/freeagent/sync-all</code> on this app’s address with your automation token.</p>
       </Card>
     </>
   );

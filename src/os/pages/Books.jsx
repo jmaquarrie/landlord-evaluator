@@ -82,14 +82,14 @@ export function SyncBar({ books, onSynced, children }) {
           )}
           {connected.length > 0 && session.isOwner && (
             <Button size="sm" variant="primary" disabled={busy} onClick={fetchNow}>
-              {busy ? 'Syncing…' : 'Sync'}
+              {busy ? 'Refreshing…' : 'Refresh'}
             </Button>
           )}
         </span>
       </div>
       <ErrorNotice error={error} />
       {note && <Notice tone="success">{note}</Notice>}
-      {connected.filter((c) => c.books_note).map((c) => <Notice key={`note-${c.entity_id}`} tone="warning">{c.company_name || 'FreeAgent'}: {c.books_note}{c.last_sync_at && `. From the sync on ${new Date(c.last_sync_at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}. Sync again to check it.`}</Notice>)}
+      {connected.filter((c) => c.books_note).map((c) => <Notice key={`note-${c.entity_id}`} tone="warning">{c.company_name || 'FreeAgent'}: {c.books_note}{c.last_sync_at && `. Last refreshed on ${new Date(c.last_sync_at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}. Sync again to check it.`}</Notice>)}
       {errors.map((c) => <Notice key={c.entity_id} tone="danger">{c.company_name || 'FreeAgent'}: {c.last_error}</Notice>)}
     </div>
   );
@@ -102,6 +102,7 @@ export function useBooks(filter, year) {
 }
 
 export function MonthsChart({ months, height }) {
+  if (!months.some((m) => m.income || m.costs)) return <p className="text-sm text-muted">Nothing in the books for these dates yet.</p>;
   const data = months.map((m) => ({ ...m, label: mon(m.month) }));
   return (
     <div style={height ? { height } : undefined} className={height ? undefined : 'h-48 sm:h-[260px]'} role="img" aria-label="Money in and out by month">
@@ -250,7 +251,7 @@ export function Transactions({ picker, filter, period }) {
               { key: 'status', label: 'In FreeAgent', render: (t) => (Number(t.unexplained_amount) ? (
                 <a href={t.subdomain ? `https://${t.subdomain}.freeagent.com/bank_accounts` : 'https://login.freeagent.com'} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}><Tag tone="warning">To explain ↗</Tag></a>
               ) : <Tag tone="success">Explained</Tag>) },
-              { key: 'amount', label: 'Amount', align: 'right', render: (t) => <span className={cx('tabular-nums', t.amount < 0 ? 'text-ink' : 'text-brand')}>{gbp2(t.amount)}</span> },
+              { key: 'amount', label: 'Amount', align: 'right', render: (t) => <span className={cx('tabular-nums', t.amount > 0 ? 'text-emerald-700' : 'text-ink')}>{t.amount > 0 && '+'}{gbp2(t.amount)}</span> },
             ]} />
         )}
         <div className="flex flex-wrap justify-between gap-2 border-t border-line px-4 py-3 text-xs text-muted">

@@ -250,7 +250,7 @@ export default function AreasPage() {
                       onClick={() => setSelected(s.sector)}
                       className={cx('cursor-pointer text-right tabular-nums hover:bg-paper', sel?.sector === s.sector && 'bg-paper')}
                     >
-                      <td className="text-left text-muted/70">{i + 1}</td>
+                      <td className="text-left text-muted">{i + 1}</td>
                       <td className="text-left font-medium text-ink">
                         {s.sector} {buyBox.areas.includes(s.sector) && <Tag tone="accent">Buy box</Tag>}
                       </td>

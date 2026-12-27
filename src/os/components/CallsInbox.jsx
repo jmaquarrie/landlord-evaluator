@@ -8,7 +8,7 @@ import { ActivityButton, ActivityList } from '../components/Activity.jsx';
 import TranscriptBubbles from '../components/TranscriptBubbles.jsx';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Card, Modal, Notice, Segmented, Select, Tag, TextInput, cx, TextButton, Heading, Caret, DataTable, Input, TextBox } from '../../components/ui.jsx';
-import { decisionHref } from '../../lib/decisions.js';
+import { decisionHref, decisionVerb } from '../../lib/decisions.js';
 import { navigate } from '../../router.js';
 import { api, useLoad } from '../api.js';
 import { ErrorNotice, Loading, ActionsMenu } from '../components.jsx';
@@ -92,6 +92,7 @@ export function DirectionIcon({ direction }) {
   return (
     <span
       title={inbound ? 'Inbound call' : 'Outbound call'}
+      role="img"
       aria-label={inbound ? 'Inbound call' : 'Outbound call'}
       className={cx(
         'inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full',
@@ -286,7 +287,7 @@ export function PendingApprovalsStrip({ onChanged, cards, recordPath }) {
                 <div className="flex shrink-0 flex-wrap items-center gap-1.5">
                   {!recordPath && <DecisionClock item={a} disabled={!!busyId} onClick={() => { setError(null); setSnooze(a); }} />}
                   <Button size="sm" disabled={!!busyId} onClick={() => reject(a)}>{isBusy ? 'Saving…' : 'Reject'}</Button>
-                  <Button size="sm" variant="primary" disabled={!!busyId} onClick={() => { setError(null); setSaid(null); setActing(a.id); }}>Action</Button>
+                  <Button size="sm" variant="primary" disabled={!!busyId} onClick={() => { setError(null); setSaid(null); setActing(a.id); }}>{decisionVerb(a)}</Button>
                 </div>
               </div>
 
@@ -472,7 +473,7 @@ export function CreateTaskModal({ call = null, email = null, about = null, onClo
         <>
           <Button onClick={onClose} disabled={busy}>Cancel</Button>
           <Button variant="primary" disabled={busy || !projectId || !name.trim()} onClick={submit}>
-            {busy ? 'Creating…' : 'Create task'}
+            {busy ? 'Saving…' : 'Save'}
           </Button>
         </>
       }

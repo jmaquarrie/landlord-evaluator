@@ -222,7 +222,7 @@ function ConnectGuide() {
         <li>On both HTTP nodes set the header <code>Authorization: Bearer &lt;API_TOKEN&gt;</code> and your NectarOS address.</li>
         <li>For Track sent mail, copy the workflow again for the Sent folder and set <code>sentCopy</code> to true.</li>
       </ol>
-      <p className="mt-2 text-xs text-muted">n8n sends every message to NectarOS. The rules below (and AI, if on) decide what is kept. Misses are dropped. Details: docs/AUTOMATIONS.md, section 17.</p>
+      <p className="mt-2 text-xs text-muted">n8n sends every message to NectarOS. The rules below (and AI, if on) decide what is kept. The rest are dropped.</p>
     </div>
   );
 }
@@ -468,7 +468,7 @@ function HermesJobCard({ form, set, canEdit }) {
             <Select label="How often" value={schedule} onChange={(v) => { setSchedule(v); setCopied(false); }}
               options={[{ value: 'daily at 7am', label: 'Daily at 7am' }, { value: 'every 2h', label: 'Every 2 hours' }, { value: 'weekdays at 8am', label: 'Weekdays at 8am' }]} />
           </div>
-          <pre className="max-h-40 overflow-auto whitespace-pre-wrap rounded-lg bg-paper p-3 text-xs">{command}</pre>
+          <pre tabIndex={0} className="max-h-40 overflow-auto whitespace-pre-wrap rounded-lg bg-paper p-3 text-xs">{command}</pre>
           <div className="mt-2 flex flex-wrap items-center gap-2">
             <Button size="sm" onClick={async () => { await navigator.clipboard?.writeText(command); setCopied(true); }}>{copied ? 'Copied' : 'Copy'}</Button>
             <span className="text-xs text-muted">Run on the Hermes machine. Needs the NectarOS tools in Hermes. The agent is the one for Email scraping &amp; triage.</span>

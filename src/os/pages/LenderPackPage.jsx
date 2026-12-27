@@ -229,7 +229,7 @@ export function LenderPackRules({ value, rules, canEdit, onSave }) {
     <Card title="Lender pack documents" info="What Finance › Borrowing › Lender pack looks for"
       actions={canEdit && dirty && <Button variant="primary" onClick={() => onSave({ ...draft, documents: rows.filter((r) => r.label.trim()).map((r) => ({ ...r, words: (r.words || []).map((w) => w.trim()).filter(Boolean) })) })}>Save documents</Button>}>
       <DataTable flush>
-        <thead><tr><th>Document</th><th>For</th><th>Covers</th><th>How many</th><th>Flag after (months, 0: never)</th><th>Words in the file name</th><th /></tr></thead>
+        <thead><tr><th>Document</th><th>For</th><th>Covers</th><th>How many</th><th>Flag after (months, 0: never)</th><th>Words in the file name</th><th><span className="sr-only">Actions</span></th></tr></thead>
         <tbody>
           {rows.map((r, i) => (
             <tr key={r.key}>

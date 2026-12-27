@@ -67,7 +67,7 @@ function EmailFile({ emailId, file, onInvoice, invoiceBusy, onStatement, stateme
       {view === 'text' && text && (
         <div className="border-t border-line p-2.5">
           {text.problem ? <Notice tone="warning">{text.problem}</Notice>
-            : <pre className="max-h-80 overflow-auto whitespace-pre-wrap break-words font-sans text-xs leading-relaxed text-ink">{text.text}</pre>}
+            : <pre tabIndex={0} className="max-h-80 overflow-auto whitespace-pre-wrap break-words font-sans text-xs leading-relaxed text-ink">{text.text}</pre>}
         </div>
       )}
       {view === 'details' && details && (

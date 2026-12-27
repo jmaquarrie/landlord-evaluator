@@ -386,7 +386,7 @@ export default function BrrTab({ deal, a, update, buyBox }) {
                     <th className="text-right">ROI %</th>
                     <th className="text-right" title="10-year annualised IRR on equity left in, including net sale proceeds at year 10">10y IRR</th>
                     <th className="text-right">Yield %</th>
-                    <th className="text-right" />
+                    <th className="text-right"><span className="sr-only">Amount</span></th>
                   </tr>
                 </thead>
                 <tbody>
