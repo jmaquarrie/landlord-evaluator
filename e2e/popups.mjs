@@ -42,5 +42,5 @@ export const POPUPS = [
   { name: 'Raise rent', at: '/property/:property/tenancy', press: ['Raise rent'] },
   { name: 'Log pet request', at: '/property/:property/tenancy', press: ['Log pet request'] },
   { name: 'Edit menu', at: '/', press: ['Edit menu'], long: true, phone: false },
-  { name: 'Advanced search', at: '/', press: ['Advanced search'], phone: false },
+  { name: 'Advanced search', at: '/', press: ['Search or run a quick action', 'Advanced search'], phone: false },
 ];

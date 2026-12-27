@@ -200,7 +200,7 @@ export default function RecordDrawer({ type, id, ids = [], onClose, onPickId, on
       >
         <header className="flex items-start justify-between gap-2 border-b border-line px-4 py-3 pt-safe">
           <div className="min-w-0">
-            <div className="text-2xs font-semibold uppercase tracking-wide text-muted">{meta.label}</div>
+            <div className="text-xs font-medium text-muted">{meta.label}</div>
             <Heading as="h2" size="title" className="truncate">{title}</Heading>
           </div>
           <div className="flex shrink-0 items-center gap-0.5">

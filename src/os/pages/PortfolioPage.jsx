@@ -213,7 +213,7 @@ function PropertiesTab() {
   const emptyState = <div className="p-3 sm:p-4"><SectionEmpty title="No properties yet" body={session.entities.length ? 'Add your first property, or switch to Household to see all of them.' : 'Create an owning entity first (Contacts › Owners), then add properties to it.'} /></div>;
   return (
     <>
-    <PageHeader title="My Properties"
+    <PageHeader title="Properties"
       menu={[view === 'list' && { label: 'Edit columns', onClick: () => setEditingColumns(true) }]}
       main={writable.length > 0 && { label: 'New property', onClick: () => setAdding(true) }} />
     {totals.count > 0 && tenancies.data && worth.data && (

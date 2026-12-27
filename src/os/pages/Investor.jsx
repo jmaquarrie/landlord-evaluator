@@ -30,7 +30,7 @@ import { milestoneStage, isInactiveDeal } from '../../lib/defaults.js';
 import { NewProjectModal } from './ProjectsPage.jsx';
 import { RefurbHistoryCard } from './ReviewPage.jsx';
 
-const link = 'inline-block py-1 font-medium text-brand hover:underline';
+const link = 'inline-block py-1 font-medium text-ink hover:underline';
 const line = 'flex flex-wrap items-center justify-between gap-2 border-b border-line py-2 text-sm last:border-0';
 const cash = (n) => (n == null ? 'Unknown' : money(n));
 const date = (at) => dayMonth(at);

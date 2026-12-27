@@ -257,15 +257,8 @@ export function NotificationBellButton({ mobile = false, hideTitle = false }) {
       aria-label={ariaLabel}
       title={hideTitle ? undefined : ariaLabel}
       className={cx(
-        'relative flex items-center justify-center rounded-lg transition',
-        mobile
-          ? cx('h-9 w-9 text-white hover:bg-white/10', nc.open && 'bg-white/10 text-brand-bright')
-          : cx(
-              'h-8 w-8 border shadow-card',
-              nc.open
-                ? 'border-brand/40 bg-brand-soft text-brand'
-                : 'border-line bg-surface text-muted hover:border-brand/40 hover:bg-paper hover:text-ink',
-            ),
+        'relative flex items-center justify-center rounded-lg text-menu-ink/80 transition hover:bg-menu-soft hover:text-menu-ink',
+        mobile ? 'h-9 w-9' : 'h-8 w-8', nc.open && 'bg-menu-soft',
       )}
     >
       <Glyph name="bell" className={mobile ? 'h-[18px] w-[18px]' : 'h-4 w-4'} />
@@ -273,9 +266,9 @@ export function NotificationBellButton({ mobile = false, hideTitle = false }) {
         <span
           aria-hidden="true"
           className={cx(
-            'absolute -right-1 -top-1 flex min-w-[17px] items-center justify-center rounded-full px-1 text-2xs font-bold leading-[17px] text-white tabular-nums ring-2',
-            mobile ? 'ring-menu' : 'ring-surface',
-            urgent > 0 ? 'bg-rose-600' : 'bg-amber-500',
+            'absolute -right-0.5 -top-0.5 flex min-w-[17px] items-center justify-center rounded-full px-1 text-2xs font-bold leading-[17px] text-white tabular-nums ring-2',
+            'ring-menu',
+            urgent > 0 ? 'bg-rose-600' : 'bg-solid',
           )}
         >
           {badge}

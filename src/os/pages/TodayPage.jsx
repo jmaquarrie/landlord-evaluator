@@ -82,7 +82,7 @@ function MonthSoFar() {
     return () => clearTimeout(t);
   }, [note.data, writing, reload]);
   if (!note.data?.words) return null;
-  return <p aria-label="The month so far" title={note.data.words} className="-mt-1 mb-3 line-clamp-3 min-w-0 max-w-2xl flex-1 text-sm text-ink/80 sm:mb-4 md:mt-0">{note.data.words}</p>;
+  return <p aria-label="The month so far" title={note.data.words} className="-mt-1 mb-3 line-clamp-3 min-w-0 max-w-3xl text-base leading-relaxed text-ink sm:mb-4 sm:text-lg">{note.data.words}</p>;
 }
 
 export default function TodayPage() {
@@ -92,7 +92,7 @@ export default function TodayPage() {
   const date = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
   return (
     <>
-      <div className="md:flex md:items-center md:gap-8">
+      <div className="mx-auto max-w-[1180px]">
       <PageHeader
         eyebrow={`${date}${session.entity ? ` · ${session.entity.name}` : ''}`}
         title={`${greeting()}${name ? `, ${name}` : ''}.`}
@@ -132,7 +132,7 @@ function KpiLink({ id, href, label, name = label, value, hint, tone = 'neutral',
   const closed=!!cards?.hidden.includes(key);
   if (cards?.removed.includes(label)) return null;
   const valueTone = tone === 'danger' ? 'text-rose-700' : tone === 'accent' ? 'text-brand' : 'text-ink';
-  const heading = <span className="min-w-0 truncate text-2xs font-semibold uppercase tracking-wide text-muted">{name}</span>;
+  const heading = <span className="min-w-0 truncate text-xs font-medium text-muted">{name}</span>;
   const control = 'opacity-0 focus:opacity-100 group-hover:opacity-100';
   return (
     <section {...drag?.target(key)} className={cx('group relative min-w-0 grow basis-[40%] border-l border-t border-line bg-surface px-3 py-2 transition hover:bg-paper/60 sm:basis-[max(8.5rem,14.28%)]', drag?.held === key && 'bg-brand-soft opacity-60')}>
@@ -265,11 +265,11 @@ function TodayBriefing() {
     <Card
       title="Business briefing"
       info="Cash reconciled with Finance & property net worth"
-      actions={<a href="#/finance/bank" className="text-xs font-medium text-brand hover:underline">Finance &amp; bank</a>}
+      actions={<a href="#/finance/bank" className="text-xs font-medium text-ink hover:underline">Finance &amp; bank</a>}
     >
       {!forecasts.length ? (
         <p className="text-sm text-muted">
-          Add an owning entity in <a href="#/portfolio" className="text-brand hover:underline">Portfolio</a> to track cash available.
+          Add an owning entity in <a href="#/portfolio" className="text-ink hover:underline">Portfolio</a> to track cash available.
         </p>
       ) : (
         <div className="rounded-lg border border-line bg-paper/60 px-3.5 py-2.5">
@@ -310,7 +310,7 @@ function TodayBriefing() {
               <div className="mt-1 divide-y divide-line/70">
                 {enrichedForecasts.map((f) => (
                   <div key={f.entity_id} className="flex flex-wrap items-center justify-between gap-x-2 py-1 tabular-nums">
-                    <a href={`#/entity/${f.entity_id}`} className="font-medium text-brand hover:underline">{f.name}</a>
+                    <a href={`#/entity/${f.entity_id}`} className="font-medium text-ink hover:underline">{f.name}</a>
                     <span className="text-muted">
                       Bank {cash(f.bankCash)} · Res/Proj {money(f.reservedTotal)} ·{' '}
                       <strong className={f.avail != null && f.avail < 0 ? 'text-rose-700' : 'text-ink'}>
@@ -335,8 +335,8 @@ function TodayBriefing() {
 
       <div className="mt-3 border-t border-line pt-2.5">
         <div className="mb-1.5 flex items-baseline justify-between gap-2">
-          <span className="text-2xs font-semibold uppercase tracking-wide text-muted">Net worth by property</span>
-          <a href="#/portfolio" className="text-xs font-medium tabular-nums text-brand hover:underline">
+          <span className="text-xs font-medium text-muted">Net worth by property</span>
+          <a href="#/portfolio" className="text-xs font-medium tabular-nums text-ink hover:underline">
             {knownProps.length > 0 ? `${money(totalPropEquity)} equity · All` : 'Portfolio'}
           </a>
         </div>
@@ -438,7 +438,7 @@ function WeeklySummaryCard() {
       subtitle={item ? `Week ${item.week_key} · ${new Date(item.generated_at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}` : 'Generated weekly on Friday at 6pm'}
       actions={
         <div className="flex items-center gap-2">
-          <a href="#/dashboards" className="text-xs font-medium text-brand hover:underline">Full analytics</a>
+          <a href="#/dashboards" className="text-xs font-medium text-ink hover:underline">Full analytics</a>
           <Button size="sm" disabled={refreshing || summary.loading} onClick={() => refresh(Boolean(hasCurrentWeek))}>
             {refreshing ? 'Writing…' : hasCurrentWeek ? 'Write again' : 'Write it now'}
           </Button>
@@ -618,7 +618,7 @@ function DayIcon({ day }) {
   const say = (options) => date.toLocaleDateString('en-GB', { timeZone: 'UTC', ...options });
   return (
     <span className="flex h-8 w-8 shrink-0 flex-col overflow-hidden rounded-md border border-line bg-surface text-center leading-none" title={say({ weekday: 'long', day: 'numeric', month: 'long' })}>
-      <span className="bg-brand py-0.5 text-2xs font-semibold uppercase leading-none text-surface" aria-hidden="true">{say({ month: 'short' }).slice(0, 3)}</span>
+      <span className="bg-paper py-0.5 text-2xs font-medium leading-none text-muted" aria-hidden="true">{say({ month: 'short' }).slice(0, 3)}</span>
       <span className="flex flex-1 items-center justify-center text-xs font-bold tabular-nums text-ink" aria-hidden="true">{date.getUTCDate()}</span>
       <span className="sr-only">{say({ day: 'numeric', month: 'long' })}</span>
     </span>
@@ -769,7 +769,7 @@ function Dashboard() {
     .filter((c) => cards.removed.includes(c.id));
 
   return (
-    <div className="space-y-3 sm:space-y-4">
+    <div className="flat-cards mx-auto max-w-[1180px] space-y-3 sm:space-y-4">
       {session.isOwner && <Suspense fallback={null}><PendingApprovalsStrip cards={cards} onChanged={data.reload} /></Suspense>}
       <ErrorNotice error={data.error} onRetry={data.reload} />
       <TodayGrid cards={shown} order={all.map((c) => c.id)} onOrder={cards.setOrder} onHide={cards.remove} onRemove={cards.dropReport} onWide={cards.setWidth}

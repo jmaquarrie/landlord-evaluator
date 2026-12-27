@@ -14,15 +14,15 @@ export function cx(...parts) {
 }
 
 const HEADINGS = {
-  page: 'min-w-0 break-words font-display text-lg font-bold leading-tight tracking-tight text-ink sm:text-xl',
+  page: 'min-w-0 break-words font-display text-lg font-semibold leading-tight tracking-tight text-ink sm:text-xl',
   title: 'min-w-0 break-words font-display text-base font-bold leading-snug tracking-tight text-ink',
   section: 'min-w-0 text-sm font-semibold tracking-tight text-ink',
-  label: 'min-w-0 text-2xs font-semibold uppercase tracking-wide text-muted',
+  label: 'min-w-0 text-xs font-medium text-muted',
 };
 
 /**
  * Every heading. page: the page or record name, one a page. title: the thing open in a panel or a
- * group of cards. section: a card or a part of one. label: small capitals over a short list.
+ * group of cards. section: a card or a part of one. label: quiet words over a short list.
  * `info` adds an (i) hint after it. `className` is for spacing only.
  */
 export function Heading({ as: As = 'h3', size = 'section', info, className, children, ...props }) {
@@ -31,8 +31,8 @@ export function Heading({ as: As = 'h3', size = 'section', info, className, chil
 }
 
 /** The look of one tab, for strips that need links or extras. Otherwise use Tabs. */
-export const tabClass = (active) => cx('whitespace-nowrap border-b-2 px-2.5 py-2.5 text-xs font-semibold transition sm:px-2 sm:py-1.5',
-  active ? 'border-brand text-ink' : 'border-transparent text-muted hover:text-ink');
+export const tabClass = (active) => cx('whitespace-nowrap border-b-2 px-2.5 py-2.5 text-sm font-medium transition sm:px-2 sm:py-2',
+  active ? 'border-ink text-ink' : 'border-transparent text-muted hover:text-ink');
 
 const FoldContext = createContext(null);
 
@@ -122,15 +122,15 @@ export function Sections({ name, sections, wanted = null, children }) {
     setOpen(next);
   };
   return (
-    <div ref={box} className="space-y-3 sm:space-y-4">
-      {sections.map((s) => (s.main ? <div key={s.id}>{children(s.id)}</div> : (
-        <section key={s.id} data-section={s.id} aria-label={s.label} className="scroll-mt-16">
-          <button type="button" aria-expanded={open.has(s.id)} onClick={() => toggle(s.id)} className="panel flex min-h-[44px] w-full items-center gap-2 px-3 py-2 text-left hover:border-brand/30">
+    <div ref={box}>
+      {sections.map((s) => (s.main ? <div key={s.id} className="mb-3 sm:mb-4">{children(s.id)}</div> : (
+        <section key={s.id} data-section={s.id} aria-label={s.label} className="scroll-mt-28 border-t border-line last:border-b">
+          <button type="button" aria-expanded={open.has(s.id)} onClick={() => toggle(s.id)} className="flex min-h-[48px] w-full items-center gap-2.5 rounded-lg px-1.5 py-2 text-left hover:bg-paper/70">
             <Caret open={open.has(s.id)} />
             <Heading as="h2" className="shrink-0">{s.label}</Heading>
             {s.hint && !open.has(s.id) && <span className="min-w-0 truncate text-xs text-muted">{s.hint}</span>}
           </button>
-          {open.has(s.id) && <SectionLabel.Provider value={s.label.toLowerCase()}><div className="mt-3 sm:mt-4">{children(s.id)}</div></SectionLabel.Provider>}
+          {open.has(s.id) && <SectionLabel.Provider value={s.label.toLowerCase()}><div className="pb-5 pt-1">{children(s.id)}</div></SectionLabel.Provider>}
         </section>
       )))}
     </div>
@@ -196,13 +196,13 @@ function PlainCard({ title, subtitle, info, actions, children, className, padded
 }
 
 const TONES = {
-  neutral: 'bg-paper text-ink/80 ring-1 ring-inset ring-line',
-  accent: 'bg-brand-soft text-brand ring-1 ring-inset ring-brand/15',
-  success: 'bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-600/15',
-  warning: 'bg-amber-50 text-amber-800 ring-1 ring-inset ring-amber-500/20',
-  danger: 'bg-rose-50 text-rose-700 ring-1 ring-inset ring-rose-500/20',
-  info: 'bg-sky-50 text-sky-700 ring-1 ring-inset ring-sky-500/20',
-  purple: 'bg-indigo-50 text-indigo-700 ring-1 ring-inset ring-indigo-500/20',
+  neutral: 'bg-paper text-ink/80',
+  accent: 'bg-brand-soft text-brand',
+  success: 'bg-emerald-50 text-emerald-700',
+  warning: 'bg-amber-50 text-amber-800',
+  danger: 'bg-rose-50 text-rose-700',
+  info: 'bg-sky-50 text-sky-700',
+  purple: 'bg-indigo-50 text-indigo-700',
   solidDanger: 'bg-rose-600 text-white',
 };
 
@@ -235,26 +235,26 @@ const FigureCells = ({ children }) => (
 );
 
 /** One headline figure, at most seven to a line. In a `FigureRow` or an `Answer` it is part of the row; by itself it has its own box (F-121). */
-export function Stat({ label, value, hint, info, href, onClick, dark: _dark, tone = 'neutral' }) {
+export function Stat({ label, value, hint, info, href, onClick, hintTone, dark: _dark, tone = 'neutral' }) {
   const inRow = useContext(InRow);
   const Box = href ? 'a' : onClick ? 'button' : 'div';
   return (
     <Box data-figure="" data-reads="" href={href} onClick={onClick} type={Box === 'button' ? 'button' : undefined} className={cx('min-w-0 text-left px-3 py-2', inRow ? 'grow basis-[40%] border-l border-t border-line bg-surface sm:basis-[max(8.5rem,14.28%)]' : 'panel h-full', (href || onClick) && 'block hover:bg-paper/60')}>
       <div className="flex items-center gap-1">
-        <span className="truncate text-2xs font-semibold uppercase tracking-wide text-muted">{label}</span>
+        <span className="truncate text-xs font-medium text-muted">{label}</span>
         {info && <Info>{info}</Info>}
       </div>
       <div className={cx('mt-0.5 truncate font-display text-lg font-bold leading-tight tabular-nums sm:text-xl', TONE_TEXT[tone] || 'text-ink')}>{value}</div>
-      {hint && <div className="truncate text-2xs leading-tight text-muted" title={typeof hint === 'string' ? hint : undefined}>{hint}</div>}
+      {hint && <div className={cx('truncate text-2xs leading-tight', (hintTone && TONE_TEXT[hintTone]) || 'text-muted')} title={typeof hint === 'string' ? hint : undefined}>{hint}</div>}
     </Box>
   );
 }
 
 const ANSWER_LOOK = {
-  neutral: ['border-line bg-surface', 'text-ink'],
-  success: ['border-emerald-200 bg-emerald-50', 'text-emerald-800'],
-  warning: ['border-amber-200 bg-amber-50', 'text-amber-900'],
-  danger: ['border-rose-200 bg-rose-50', 'text-rose-800'],
+  neutral: 'text-muted',
+  success: 'text-emerald-700',
+  warning: 'text-amber-800',
+  danger: 'text-rose-700',
 };
 
 /**
@@ -262,18 +262,18 @@ const ANSWER_LOOK = {
  * picture if that is quicker than reading, and what to do about it. One to a page. `figures` are the `Stat`s behind it.
  */
 export function Answer({ label, tone = 'neutral', figure, unit, title, info, body, picture, actions, figures, children }) {
-  const [box, words] = ANSWER_LOOK[tone] || ANSWER_LOOK.neutral;
+  const words = ANSWER_LOOK[tone] || ANSWER_LOOK.neutral;
   return (
-    <section aria-label={label} data-answer="" className={cx('overflow-hidden rounded-xl border shadow-card', box)}>
+    <section aria-label={label} data-answer="" className="panel overflow-hidden">
       <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-3 p-3 sm:p-4">
         <div className="min-w-0 grow basis-72">
           <div className="flex items-center gap-1 text-xs font-medium text-ink/70">{label}{info && <Info>{info}</Info>}</div>
           {figure != null && (
-            <p className={cx('mt-0.5 break-words font-display text-4xl font-bold leading-none tabular-nums tracking-tight', words)}>
+            <p className={cx('mt-0.5 break-words font-display text-4xl font-semibold leading-none tabular-nums tracking-tight text-ink')}>
               {figure}{unit && <span className="ml-1.5 text-base font-semibold tracking-normal">{unit}</span>}
             </p>
           )}
-          {title && <p className={cx('font-display font-bold leading-tight', words, figure != null ? 'mt-1.5 text-base' : 'mt-0.5 text-xl')}>{title}</p>}
+          {title && <p className={cx('font-display font-semibold leading-tight', figure != null ? cx('mt-2 text-sm', words) : 'mt-0.5 text-xl text-ink')}>{title}</p>}
           {body && <div className="mt-1 max-w-2xl text-sm text-ink/80">{body}</div>}
           {actions && <div className="no-print mt-3 flex flex-wrap items-center gap-2">{actions}</div>}
         </div>
@@ -362,8 +362,8 @@ export function Button({ variant = 'secondary', size, className, children, href,
   const place = useContext(ButtonSize);
   const inner = useContext(InMenu) ? withMenuIcon(children, variant === 'danger') : children;
   const styles = {
-    primary: 'bg-brand-bright text-onbright hover:brightness-95 border-brand-bright font-semibold shadow-card',
-    secondary: 'bg-surface text-ink hover:bg-paper border-line shadow-card',
+    primary: 'bg-brand-bright text-onbright hover:brightness-95 border-brand-bright',
+    secondary: 'bg-surface text-ink hover:bg-paper border-edge',
     danger: 'bg-surface text-rose-700 hover:bg-rose-50 border-rose-200',
     dangerSolid: 'bg-rose-600 text-white hover:brightness-95 border-rose-600 font-semibold',
     inverse: 'bg-white/10 text-white hover:bg-white/20 border-white/10',
@@ -450,10 +450,10 @@ export function StarButton({ on, label, className, ...props }) {
 /** One round action under a person or company, such as Email or Call. Off when it goes nowhere. */
 export function QuickAction({ icon, label, active, href, onClick, external, title }) {
   const inner = <>
-    <span className={cx('flex h-9 w-9 items-center justify-center rounded-full border transition group-hover:border-brand group-hover:text-brand', active ? 'border-brand/40 bg-brand-soft text-brand' : 'border-line bg-paper text-ink')}>
+    <span className={cx('flex h-9 w-9 items-center justify-center rounded-full border transition group-hover:bg-paper', active ? 'border-ink/25 bg-paper text-ink' : 'border-edge bg-surface text-ink')}>
       <Glyph name={icon} filled={icon === 'star' && active} className="!h-4 !w-4" />
     </span>
-    <span className={cx('mt-1 text-2xs', active ? 'font-semibold text-brand' : 'text-muted')}>{label}</span>
+    <span className={cx('mt-1 text-2xs', active ? 'font-semibold text-ink' : 'text-muted')}>{label}</span>
   </>;
   const look = 'group flex flex-col items-center';
   if (href) return <a href={href} title={title} target={external ? '_blank' : undefined} rel={external ? 'noreferrer' : undefined} className={look}>{inner}</a>;
@@ -473,7 +473,7 @@ export function Caret({ open, className }) {
 export function IconButton({ icon = 'close', label, tone = 'neutral', boxed, busy, href, className, ...props }) {
   const small = useContext(ButtonSize) === 'sm'; // as tall as the buttons beside it
   const look = cx('icon-button inline-flex shrink-0 items-center justify-center text-muted transition disabled:cursor-not-allowed disabled:opacity-40',
-    boxed ? cx(small ? 'h-9 w-9 sm:h-7 sm:w-7' : 'h-10 w-10 sm:h-8 sm:w-8', 'rounded-lg border border-line bg-surface shadow-card') : 'h-9 w-9 sm:h-7 sm:w-7 rounded-md',
+    boxed ? cx(small ? 'h-9 w-9 sm:h-7 sm:w-7' : 'h-10 w-10 sm:h-8 sm:w-8', 'rounded-lg border border-edge bg-surface') : 'h-9 w-9 sm:h-7 sm:w-7 rounded-md',
     tone === 'danger' ? 'hover:bg-rose-50 hover:text-rose-700' : 'hover:bg-paper hover:text-ink', className);
   const inner = <Glyph name={icon} className={cx(boxed && '!h-4 !w-4', busy && 'animate-spin')} />;
   if (href) return <a href={href} aria-label={label} title={label} className={look} {...props}>{inner}</a>;
@@ -488,7 +488,7 @@ export const RefreshButton = ({ label = 'Refresh', busy, disabled, ...props }) =
 /** A small action inside text, a card or a list row that doesn't deserve a box. `inherit` for notices. */
 export function TextButton({ tone = 'brand', className, children, href, ...props }) {
   const tones = {
-    brand: 'text-xs text-brand',
+    brand: 'text-xs text-ink/80 hover:text-ink',
     muted: 'text-xs text-muted hover:text-ink',
     danger: 'text-xs text-rose-700',
     inherit: 'underline',
@@ -567,9 +567,9 @@ export function Field({ label, hint, info, action, children, className }) {
   );
 }
 
-const FIELD = 'rounded-lg border text-ink placeholder:text-muted focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand-soft disabled:text-muted';
+const FIELD = 'rounded-lg border text-ink placeholder:text-muted focus:border-ink/40 focus:outline-none focus:ring-2 focus:ring-ink/10 disabled:text-muted';
 export const fieldClass = ({ size = 'md', look = 'plain', tall } = {}) => look === 'bare' ? 'focus:outline-none focus:ring-2 focus:ring-brand-soft' : cx(FIELD,
-  look === 'quiet' ? 'border-transparent bg-transparent hover:border-line focus:bg-surface disabled:hover:border-transparent' : 'border-line bg-surface disabled:bg-paper',
+  look === 'quiet' ? 'border-transparent bg-transparent hover:border-line focus:bg-surface disabled:hover:border-transparent' : 'border-edge bg-surface disabled:bg-paper',
   size === 'sm' ? 'px-2 text-xs' : size === 'title' ? 'px-2.5 font-display text-lg font-bold' : 'px-2.5 text-sm',
   tall ? 'py-2 sm:py-1.5' : size === 'sm' ? 'h-9 sm:h-7' : 'h-10 sm:h-8');
 const inputClass = cx(fieldClass(), 'w-full');
@@ -807,7 +807,7 @@ export function Toggle({ checked, onChange, label, hint, info }) {
 }
 
 const CHIP_ON = {
-  brand: 'border-brand/40 bg-brand-soft text-brand',
+  brand: 'border-ink/25 bg-paper text-ink',
   success: 'border-emerald-600/40 bg-emerald-50 text-emerald-700',
   warning: 'border-amber-500/50 bg-amber-50 text-amber-800',
   danger: 'border-rose-300 bg-rose-50 text-rose-700',
@@ -824,7 +824,7 @@ export function Chip({ active, tone = 'brand', count, className, children, ...pr
       aria-pressed={!!active}
       className={cx(
         'inline-flex h-9 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border px-3 text-xs font-medium transition active:scale-[0.985] disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100 sm:h-7 sm:px-2.5',
-        active ? CHIP_ON[tone] : 'border-line bg-surface text-muted hover:border-brand/30 hover:text-ink',
+        active ? CHIP_ON[tone] : 'border-edge bg-surface text-muted hover:bg-paper hover:text-ink',
         className,
       )}
       {...props}

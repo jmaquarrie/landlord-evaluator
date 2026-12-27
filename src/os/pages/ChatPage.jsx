@@ -76,7 +76,7 @@ function inline(text, keyBase) {
     else if (t.startsWith('`')) out.push(<code key={`${keyBase}-${k++}`} className="rounded-md bg-ink/5 px-1 text-[0.85em]">{t.slice(1, -1)}</code>);
     else {
       const [, label, href] = /\[([^\]]+)\]\(([^)]+)\)/.exec(t);
-      out.push(<a key={`${keyBase}-${k++}`} href={href} className="font-medium text-brand underline" {...(href.startsWith('http') ? { target: '_blank', rel: 'noopener noreferrer' } : {})}>{label}</a>);
+      out.push(<a key={`${keyBase}-${k++}`} href={href} className="font-medium text-ink underline decoration-edge underline-offset-2" {...(href.startsWith('http') ? { target: '_blank', rel: 'noopener noreferrer' } : {})}>{label}</a>);
     }
     last = m.index + t.length;
   }
@@ -527,7 +527,7 @@ export function Conversation({ conversationId, onConversation, compact = false, 
           {chosen&&!currentAgent&&<option value={chosen}>{chosen.startsWith('workshop::')?'Saved agent':chosen.split('::').slice(1).join('::')}</option>}
           {agents.map(a=><option key={a.id} value={a.id}>{a.name||a.model} · {a.connectionLabel}</option>)}
         </Picker>
-        <a className="text-xs text-brand underline" href="#/settings/agents" target="_blank" rel="noreferrer">Agents ↗</a>
+        <a className="text-xs text-ink underline decoration-edge underline-offset-2" href="#/settings/agents" target="_blank" rel="noreferrer">Agents ↗</a>
         <IconButton icon="refresh" label="Refresh chat agents" disabled={directory.loading} onClick={directory.reload} />
       </div>
       {directory.error && <ErrorNotice error={directory.error} onRetry={directory.reload}/>}
@@ -656,7 +656,7 @@ function ChatPageInner({ id }) {
       {cfg.loading ? <Loading /> : cfg.error ? <ErrorNotice error={cfg.error} onRetry={cfg.reload} /> : !cfg.data?.agent && !cfg.data?.connections?.length ? <NotSetUp /> : (
         <div className="grid gap-3 sm:gap-4 lg:grid-cols-[320px_minmax(0,1fr)]">
           <nav aria-label="Chats" className={cx('w-full space-y-1 lg:w-80', !mobileListOpen && 'hidden lg:block')}>
-            <p className="px-2 text-xs font-medium uppercase tracking-wide text-muted">Recent</p>
+            <p className="px-2 text-xs font-medium text-muted">Recent</p>
             {(list.data || []).map((c) => {
               const info = agentInfo(c.agent, agents, connections);
               const dateText = chatDate(c.created_at || c.updated_at);

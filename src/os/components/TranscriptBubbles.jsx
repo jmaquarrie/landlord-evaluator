@@ -186,7 +186,7 @@ export default function TranscriptBubbles({
           if (isPlainBlock) {
             return (
               <div key={idx} className="panel p-3 text-sm leading-relaxed text-ink">
-                <div className="mb-1 text-2xs font-semibold uppercase tracking-wide text-muted">Full transcript</div>
+                <div className="mb-1 text-xs font-medium text-muted">Full transcript</div>
                 <p className="whitespace-pre-wrap">{highlightMatch(turn.text, query)}</p>
               </div>
             );

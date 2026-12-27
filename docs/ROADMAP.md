@@ -403,6 +403,8 @@ New reports, themes and menus wait until the first two are done. Nothing is sent
 - [x] The same returns on Portfolio (columns, weakest first), Property › Money › Returns, and a row under a deal's answer (`dealReturns`), using the same sums.
 - [x] The rest of the reports (decisions 191 to 194): one Finance page, one balance sheet, pressing the Cashflow, Balance sheet and equity charts, a property's returns against its deal, and custom reports made by finishing a sentence.
 - [x] Every popup rebuilt on one layout (`FormModal.jsx`, decisions 200 and 201): only the boxes most people need, the rest in closed rows, what is still missing said beside Save, and the owner in the top bar (F-604). A task opens its project (F-597). `e2e/popups.e2e.js` checks them.
+- [x] The whole app redesigned (from 27 December, the owner's go-ahead), stage 1: plain colours, ten menu items with Pinned, one page bar, a Menu button on the phone, and property and deal pages led by six figures (decisions 202 to 204, `RecordPage.jsx`, `pinned.js`).
+- [ ] Redesign, next stages: one library of reports, one list for projects and one for contacts, one box to search, act and ask, settings in about six groups, then a check of every feature against the drawings.
 - [ ] Next: one ranked list of what to do, and honest messages when something can't be reached.
 
 ### Joining things up (agreed 22 December)

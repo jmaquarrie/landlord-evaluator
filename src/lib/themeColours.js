@@ -3,30 +3,32 @@
 import tailwind from 'tailwindcss/colors.js';
 
 export const LIGHT = {
-  ink: '#11161C', // text
-  paper: '#F7F8FA', // the page, and hover
-  surface: '#FFFFFF', // cards, fields, menus; also text on a `brand` fill
+  ink: '#1B1D21', // text
+  paper: '#F5F6F7', // hover, and a quiet tint. The page itself is `surface`
+  surface: '#FFFFFF', // the page, cards and fields; also text on a `brand` fill
   elevated: '#FFFFFF', // floating dialogs, popovers, drawers, toasts
-  line: '#E6EAF0',
-  muted: '#64707D',
-  solid: '#11161C', // dark boxes with white text: tooltips, your own messages, the Ask button
-  'solid-soft': '#1A222B',
-  'chart-in': '#0B7A5E', 'chart-out': '#C2410C',
-  'chart-1': '#C2410C', 'chart-2': '#2F6FB3', 'chart-3': '#0F8A6C', 'chart-4': '#8B5CF6', 'chart-5': '#B7791F', 'chart-6': '#0891B2',
+  line: '#ECEDF0',
+  edge: '#DADDE2', // round a button or a field, a little stronger than `line`
+  muted: '#626771',
+  solid: '#1B1D21', // dark boxes with white text: tooltips, your own messages, the Ask button
+  'solid-soft': '#33363C',
+  'chart-in': '#1F6FD0', 'chart-out': '#E0622F',
+  'chart-1': '#1F6FD0', 'chart-2': '#E0622F', 'chart-3': '#0F8A6C', 'chart-4': '#8B5CF6', 'chart-5': '#B7791F', 'chart-6': '#0891B2',
   'chart-7': '#DB2777', 'chart-8': '#4D7C0F', 'chart-9': '#64748B', 'chart-10': '#EF4444', 'chart-11': '#15221D', 'chart-12': '#A855F7',
 };
 
 export const DARK = {
-  ink: '#E8ECF0',
-  paper: '#0E1318',
-  surface: '#171D25',
-  elevated: '#1E2631',
-  line: '#2B3541',
-  muted: '#9CA8B5',
-  solid: '#33404F',
-  'solid-soft': '#3E4D5E',
-  'chart-in': '#1FA37F', 'chart-out': '#E8602C',
-  'chart-1': '#E8602C', 'chart-2': '#4A8FDB', 'chart-3': '#1FA37F', 'chart-4': '#9A78F5', 'chart-5': '#C08A2E', 'chart-6': '#1BA0C4',
+  ink: '#EEEFF1',
+  paper: '#212429',
+  surface: '#15171A',
+  elevated: '#1C1F23',
+  line: '#272A2F',
+  edge: '#383C43',
+  muted: '#9A9FA8',
+  solid: '#3A3E46',
+  'solid-soft': '#474C55',
+  'chart-in': '#5B9BEA', 'chart-out': '#F0845A',
+  'chart-1': '#5B9BEA', 'chart-2': '#F0845A', 'chart-3': '#1FA37F', 'chart-4': '#9A78F5', 'chart-5': '#C08A2E', 'chart-6': '#1BA0C4',
   'chart-7': '#E0559A', 'chart-8': '#6E9A2B', 'chart-9': '#7F8DA3', 'chart-10': '#EF5350', 'chart-11': '#C9D3DD', 'chart-12': '#B66DF5',
 };
 
@@ -46,7 +48,7 @@ for (const hue of HUES) {
 }
 
 // Slate is the neutral status (To do, Lead), so its tints step up from the card, not towards black.
-Object.assign(DARK, { 'slate-50': '#1D252F', 'slate-100': '#29333F', 'slate-200': '#3A4653' });
+Object.assign(DARK, { 'slate-50': '#212429', 'slate-100': '#2B2E34', 'slate-200': '#3C4048' });
 
 /** "#C2410C" as "194 65 12", the form Tailwind needs to mix in transparency. */
 export const channels = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(' ');

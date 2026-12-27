@@ -8,7 +8,7 @@ import { intervalParts, intervalText, intervalUnits, siteName, useResearch, when
 import { useSession } from '../session.jsx';
 import ResearchRunLog from '../components/ResearchRunLog.jsx';
 
-const link = 'font-medium text-brand underline';
+const link = 'font-medium text-ink underline decoration-edge underline-offset-2';
 const changeChoice = (list, v) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
 const unique = (values) => [...new Set(values.filter(Boolean))];
 const capitalise = (s) => s[0].toUpperCase() + s.slice(1);

@@ -111,7 +111,7 @@ export default function CashflowTab({ deal, a, update }) {
               {a.strategyIncome ? (
                 <p className="text-sm text-muted">
                   Income {gbp(a.inputs.rent)}/mo from the {a.strategyIncome.strategy === 'hmo' ? 'room rents' : 'nightly rate'}.{' '}
-                  <a href={`#/deal/${deal.id}/strategy`} className="font-medium text-brand hover:underline">Change</a>
+                  <a href={`#/deal/${deal.id}/strategy`} className="font-medium text-ink hover:underline">Change</a>
                 </p>
               ) : (
                 <NumberInput label="Rent per month" kind="money" value={deal.rent} onChange={(v) => update({ rent: v })} />

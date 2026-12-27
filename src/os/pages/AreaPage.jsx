@@ -17,7 +17,7 @@ const bedsName = (b) => (b === 'all' ? 'All homes' : b === '0' ? 'Studio' : `${b
 function LocalRents({ rents, district, missing, beds }) {
   const own = rents?.beds;
   const others = (rents?.byBeds || []).filter((r) => r !== own && r.bedrooms !== own?.bedrooms);
-  const upload = <a className="text-brand underline" href="#/settings/server">Settings › Import</a>;
+  const upload = <a className="text-ink underline decoration-edge underline-offset-2" href="#/settings/server">Settings › Import</a>;
   return (
     <Card title="Local rents" subtitle={district ? `ONS private rents · ${district}` : 'ONS private rents'}>
       {!rents ? (
@@ -58,7 +58,7 @@ export function AreaReport({ data, onUseEpc, canWrite = false, ownRents = false 
       <div className="grid gap-3 sm:gap-4 lg:grid-cols-2">
         <Card title="Energy certificate" subtitle={`EPC register${data.postcode ? ` · ${data.postcode}` : ''}`}>
           {!epc ? <p className="text-sm text-muted">Not checked.</p> : !epc.configured ? (
-            <p className="text-sm text-muted">Not set up. Add a free key in <a className="font-medium text-brand hover:underline" href="#/settings/property-data">Settings › Property data</a>.</p>
+            <p className="text-sm text-muted">Not set up. Add a free key in <a className="font-medium text-ink hover:underline" href="#/settings/property-data">Settings › Property data</a>.</p>
           ) : epc.match ? (
             <div className="space-y-2">
               <div className="flex items-center gap-3">

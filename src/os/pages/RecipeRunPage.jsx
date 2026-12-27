@@ -357,8 +357,8 @@ export default function RecipeRunPage({ runId }) {
             <p className="text-sm leading-relaxed text-ink"><LinkedText>{runHeadline(load.data)}</LinkedText></p>
             {summary && <p className="text-xs leading-relaxed text-muted">{summary}</p>}
             <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted">
-              {run.record_type && run.record_id && <span>For {attached?.href ? <a className="font-medium text-brand hover:underline" href={attached.href}>{attached.label}</a> : attached?.label || 'a deleted record'}</span>}
-              {run.property_id && run.record_type !== 'property' && <a href={`#/property/${run.property_id}`} className="font-medium text-brand hover:underline">Open the property</a>}
+              {run.record_type && run.record_id && <span>For {attached?.href ? <a className="font-medium text-ink hover:underline" href={attached.href}>{attached.label}</a> : attached?.label || 'a deleted record'}</span>}
+              {run.property_id && run.record_type !== 'property' && <a href={`#/property/${run.property_id}`} className="font-medium text-ink hover:underline">Open the property</a>}
               <span>Started {londonTime(run.started_at)}</span>
               {finished && run.finished_at && <span>Ended {londonTime(run.finished_at)}</span>}
             </div>
@@ -404,7 +404,7 @@ export default function RecipeRunPage({ runId }) {
             {branches.map((b) => (
               <li key={b.id} className="flex flex-wrap items-center justify-between gap-2 py-2 first:pt-0 last:pb-0">
                 <span className="min-w-0">
-                  <a className="font-medium text-brand hover:underline" href={`#/recipes/runs/${b.id}`}>{b.item_label}</a>
+                  <a className="font-medium text-ink hover:underline" href={`#/recipes/runs/${b.id}`}>{b.item_label}</a>
                   <span className="block text-xs text-muted">{b.status === 'failed' && b.error ? explainProblem(b.error).what : b.current_step_id && !isFinished(b) ? `At “${nameOf(b.current_step_id)}”` : 'Nothing left to do'}</span>
                 </span>
                 <State is={runState(b.status)} />

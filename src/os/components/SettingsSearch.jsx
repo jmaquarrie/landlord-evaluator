@@ -40,25 +40,25 @@ export function SettingsResults({ results, query, active, dark = false, onPick }
     if (window.location.hash === href) window.dispatchEvent(new Event(FIND_AGAIN));
     onPick?.();
   };
-  const row = cx('block rounded-lg px-2.5 transition', dark ? 'hover:bg-white/[0.07] hover:text-white' : 'hover:bg-paper');
+  const row = cx('block rounded-lg px-2.5 transition', dark ? 'hover:bg-menu-soft hover:text-menu-ink' : 'hover:bg-paper');
   return (
     <div role="group" aria-label="Matching settings" className="flex flex-col gap-2">
-      <p role="status" className={cx(results.length ? 'sr-only' : 'px-2.5 text-xs', dark ? 'text-white/70' : 'text-muted')}>
+      <p role="status" className={cx(results.length ? 'sr-only' : 'px-2.5 text-xs', dark ? 'text-menu-ink/70' : 'text-muted')}>
         {results.length ? `${results.length} page${results.length === 1 ? '' : 's'} found` : 'Nothing in settings matches.'}
       </p>
       {results.map((page) => (
         <div key={page.id}>
           <a href={page.href} onClick={pick(page.href)} aria-current={active === page.id ? 'page' : undefined}
-            className={cx(row, 'py-1.5 text-sm font-medium', dark ? (active === page.id ? 'bg-white/[0.11] text-white' : 'text-white/80') : 'text-ink')}>
+            className={cx(row, 'py-1.5 text-sm font-medium', dark ? (active === page.id ? 'bg-menu-soft text-menu-ink' : 'text-menu-ink/80') : 'text-ink')}>
             <Marked text={page.label} query={query} />
           </a>
           {page.hits.map((hit) => (
-            <a key={`${hit.card}|${hit.text}`} href={hit.href} onClick={pick(hit.href)} title={hit.text} className={cx(row, 'py-1 pl-4 text-xs', dark ? 'text-white/70' : 'text-muted')}>
-              {hit.card && hit.card !== hit.text && <span className={cx('block truncate text-2xs', dark ? 'text-white/50' : 'text-muted')}>{hit.card}</span>}
+            <a key={`${hit.card}|${hit.text}`} href={hit.href} onClick={pick(hit.href)} title={hit.text} className={cx(row, 'py-1 pl-4 text-xs', dark ? 'text-menu-ink/70' : 'text-muted')}>
+              {hit.card && hit.card !== hit.text && <span className={cx('block truncate text-2xs', dark ? 'text-menu-ink/70' : 'text-muted')}>{hit.card}</span>}
               <span className="block truncate"><Marked text={hit.text} query={query} /></span>
             </a>
           ))}
-          {page.more > 0 && <span className={cx('block px-2.5 pl-4 text-2xs', dark ? 'text-white/50' : 'text-muted')}>{page.more} more on this page</span>}
+          {page.more > 0 && <span className={cx('block px-2.5 pl-4 text-2xs', dark ? 'text-menu-ink/70' : 'text-muted')}>{page.more} more on this page</span>}
         </div>
       ))}
     </div>

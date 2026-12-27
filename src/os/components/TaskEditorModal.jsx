@@ -187,7 +187,7 @@ export default function TaskEditorModal({
           <Select label="Priority" {...field('priority')} options={options(priorities)} />
           {task.id && pickProject}
         </Fields>
-        {task.id && task.project_id && !moving && <a className="inline-block text-sm font-medium text-brand hover:underline" onClick={close} href={`#/project/${task.project_id}`}>Open {project?.name || 'project'}</a>}
+        {task.id && task.project_id && !moving && <a className="inline-block text-sm font-medium text-ink hover:underline" onClick={close} href={`#/project/${task.project_id}`}>Open {project?.name || 'project'}</a>}
         {moving && <p className="text-xs text-amber-800">Saving moves this task and its subtasks to the new project. Links to tasks left behind are removed.</p>}
         {loc && <div className="space-y-2 text-sm">
           <a className="font-semibold text-brand" onClick={close} href={'#/property/'+loc.propertyId+'/floor-plan?floor='+encodeURIComponent(loc.floorId)+'&spot='+encodeURIComponent(loc.key)}>{loc.label}</a>
@@ -344,7 +344,7 @@ function TaskEmails({ data, canWrite, onChange }) {
       <ul className="space-y-1">
         {linked.map((e) => (
           <li key={e.id} className="flex items-center gap-2 text-sm">
-            <a className="min-w-0 flex-1 truncate font-medium text-brand hover:underline" href={'#/email/' + e.id}>{e.subject}</a>
+            <a className="min-w-0 flex-1 truncate font-medium text-ink hover:underline" href={'#/email/' + e.id}>{e.subject}</a>
             <span className="shrink-0 text-xs text-muted">{e.from}{e.at ? ' · ' + when(e.at) : ''}</span>
             {canWrite && <IconButton icon="close" label={'Remove ' + e.subject} tone="danger" onClick={() => save(linked.filter((x) => x.id !== e.id))} />}
           </li>
@@ -354,7 +354,7 @@ function TaskEmails({ data, canWrite, onChange }) {
         <div className="mt-2 rounded-lg border border-line p-2">
           <Input type="search" autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search email by subject, sender or text"
             aria-label="Search email" className="mb-1.5 w-full" />
-          <p className="px-2 pb-1 text-2xs font-semibold uppercase tracking-wide text-muted">{q.trim() ? 'Results' : 'Recent'}</p>
+          <p className="px-2 pb-1 text-xs font-medium text-muted">{q.trim() ? 'Results' : 'Recent'}</p>
           <div className="max-h-60 overflow-y-auto">
             {hits.loading ? <p className="px-2 py-1 text-xs text-muted">Loading…</p> : (hits.data || []).length === 0 ? (
               <p className="px-2 py-1 text-xs text-muted">No emails found.</p>
@@ -416,7 +416,7 @@ function TaskContacts({ taskId, canWrite }) {
           const c = contactOf(l.contact_id);
           return (
             <li key={l.id} className="flex items-center gap-2 text-sm">
-              <a className="min-w-0 flex-1 truncate font-medium text-brand hover:underline" href={'#/contact/' + l.contact_id}>{c?.name || '…'}</a>
+              <a className="min-w-0 flex-1 truncate font-medium text-ink hover:underline" href={'#/contact/' + l.contact_id}>{c?.name || '…'}</a>
               <span className="shrink-0 text-xs text-muted">{[c?.kind, c?.phone || c?.email].filter(Boolean).join(' · ')}</span>
               {canWrite && <IconButton icon="close" label={'Remove ' + (c?.name || 'contact')} tone="danger" onClick={() => act(() => api.del('/api/record-links/' + l.id))} />}
             </li>

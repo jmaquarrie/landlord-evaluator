@@ -88,7 +88,7 @@ export function SalesPipelineCard({ compact = false, dealStageMeta: propMeta = n
     <Card
       title="Sales & pipeline completion"
       subtitle={rawActiveValue > 0 ? `Weighted against ${gbp(rawActiveValue)} active gross value` : 'Weighted by stage completion %'}
-      actions={<a href="#/deals" className="no-print text-xs font-medium text-brand hover:underline">Pipeline</a>}
+      actions={<a href="#/deals" className="no-print text-xs font-medium text-ink hover:underline">Pipeline</a>}
     >
       <div className={compact ? 'grid grid-cols-2 gap-1.5' : 'grid grid-cols-2 gap-1.5 sm:grid-cols-4'}>
         <div data-figure="" className="rounded-lg border border-line/80 bg-paper/70 px-2.5 py-1.5">
@@ -329,7 +329,7 @@ function MonthlySales({meta, months=12, entityId}) {
         : <span className="pl-5">{monthName(r.month)}</span>}</td>
       {[r.added,r.won,r.lost,r.won+r.lost ? Math.round(100*r.won/(r.won+r.lost))+'%' : '—',gbp(r.value)].map((v,i)=><td className="text-right tabular-nums" key={i}>{v}</td>)}
     </tr>{open.has(r.month) && <tr><td colSpan={6}><ul className="space-y-1.5 pl-5">
-      {r.deals.map(d=><li key={d.id} className="flex flex-wrap items-center gap-2"><a className="font-medium text-brand hover:underline" href={'#/deal/'+encodeURIComponent(d.id)}>{d.name}</a>
+      {r.deals.map(d=><li key={d.id} className="flex flex-wrap items-center gap-2"><a className="font-medium text-ink hover:underline" href={'#/deal/'+encodeURIComponent(d.id)}>{d.name}</a>
         {d.what.map(w=><Tag key={w} tone={w==='Won' ? 'success' : w==='Lost' ? 'danger' : 'neutral'}>{w}</Tag>)}</li>)}
     </ul></td></tr>}</Fragment>)}</tbody></DataTable></div>
   </Card>;
@@ -678,7 +678,7 @@ function CustomDashboardTile({
           </div>
         ) : (
           <div className="flex items-center gap-2">
-            {!isOwner && <a href={`#/reports/${encodeURIComponent(report.id)}`} className="no-print text-xs font-medium text-brand hover:underline">Open</a>}
+            {!isOwner && <a href={`#/reports/${encodeURIComponent(report.id)}`} className="no-print text-xs font-medium text-ink hover:underline">Open</a>}
             {isOwner && (
               <ActionsMenu icon="more"
                 label={`Actions for ${report.name}`}

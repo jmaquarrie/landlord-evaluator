@@ -460,7 +460,7 @@ function BalanceSheet({ filter, period }) {
               </tr>
             </thead>
             <tbody className="tabular-nums">
-              <tr className="bg-paper/40 text-xs font-semibold uppercase tracking-wide text-muted">
+              <tr className="bg-paper/40 text-xs font-medium text-muted">
                 <td className="sticky left-0 bg-paper/95 px-3 py-1.5" colSpan={r.periods.length + 1}>Assets</td>
               </tr>
               <tr>
@@ -480,7 +480,7 @@ function BalanceSheet({ filter, period }) {
                 {r.periods.map((p) => <td key={p.key} className="whitespace-nowrap text-right">{cellVal(p, (x) => x.assets.total)}</td>)}
               </tr>
 
-              <tr className="bg-paper/40 text-xs font-semibold uppercase tracking-wide text-muted">
+              <tr className="bg-paper/40 text-xs font-medium text-muted">
                 <td className="sticky left-0 bg-paper/95 px-3 py-1.5" colSpan={r.periods.length + 1}>Liabilities</td>
               </tr>
               <tr>
@@ -878,8 +878,8 @@ function AgencyCard({ g }) {
           </div>
           <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted">
             {phone && <a href={`tel:${phone}`} className="hover:underline">{phone}</a>}
-            {email && <a href={`mailto:${email}`} className="text-brand hover:underline">{email}</a>}
-            {site && <a href={site.startsWith('http') ? site : `https://${site}`} target="_blank" rel="noreferrer" className="text-brand hover:underline">{site}</a>}
+            {email && <a href={`mailto:${email}`} className="text-ink hover:underline">{email}</a>}
+            {site && <a href={site.startsWith('http') ? site : `https://${site}`} target="_blank" rel="noreferrer" className="text-ink hover:underline">{site}</a>}
             {g.company?.address && <span>{g.company.address}</span>}
           </div>
         </div>
@@ -911,7 +911,7 @@ function AgencyCard({ g }) {
         </>
       )}
       {g.members.length > 0 && (
-        <p className="mt-2 text-xs text-muted">People there: {g.members.map((c, i) => <span key={c.id}>{i > 0 && ', '}<a href={`#/contact/${c.id}`} className="text-brand hover:underline">{c.name}</a></span>)}</p>
+        <p className="mt-2 text-xs text-muted">People there: {g.members.map((c, i) => <span key={c.id}>{i > 0 && ', '}<a href={`#/contact/${c.id}`} className="text-ink hover:underline">{c.name}</a></span>)}</p>
       )}
       {mail && (domain || primaryContactId) && (
         <div className="mt-3 border-t border-line pt-3">

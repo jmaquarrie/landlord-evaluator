@@ -220,7 +220,7 @@ export function PendingApprovalsStrip({ onChanged, cards, recordPath }) {
           {!!sleeping.length && <span className="text-xs text-muted">{sleeping.length} snoozed</span>}
         </div>
         {isAdmin && <div className="flex flex-wrap items-center gap-3 text-xs">
-          <a href="#/settings/ai" className="font-medium text-brand hover:underline">
+          <a href="#/settings/ai" className="font-medium text-ink hover:underline">
             Approval history
           </a>
         </div>}
@@ -797,7 +797,7 @@ export function AiNextStepModal({ kind, item, onClose, onCompleted }) {
                 {!data.aiPowered && (
                   <p className="mt-1 text-2xs text-muted">
                     Choose an agent in{' '}
-                    <a href="#/settings/ai" onClick={onClose} className="font-medium text-brand hover:underline">
+                    <a href="#/settings/ai" onClick={onClose} className="font-medium text-ink hover:underline">
                       Settings › AI and Hermes
                     </a>{' '}
                     for richer personalised drafts.
@@ -1182,7 +1182,7 @@ export function TranscriptModal({ callId, initialCall = null, onClose, onChanged
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm font-semibold text-ink">
                       {call.contact_id ? (
-                        <a href={`#/contact/${encodeURIComponent(call.contact_id)}`} className="text-brand hover:underline" onClick={onClose}>
+                        <a href={`#/contact/${encodeURIComponent(call.contact_id)}`} className="text-ink hover:underline" onClick={onClose}>
                           {callerTitle}
                         </a>
                       ) : (
@@ -1221,7 +1221,7 @@ export function TranscriptModal({ callId, initialCall = null, onClose, onChanged
                     <a
                       href={`#/company/${encodeURIComponent(call.resolved_company_id)}`}
                       onClick={onClose}
-                      className="chip border border-line bg-surface text-brand hover:underline"
+                      className="chip border border-line bg-surface text-ink hover:underline"
                     >
                       {call.company_name || 'Company'}
                     </a>
@@ -1230,7 +1230,7 @@ export function TranscriptModal({ callId, initialCall = null, onClose, onChanged
                     <a
                       href={`#/property/${encodeURIComponent(call.property_id)}`}
                       onClick={onClose}
-                      className="chip border border-line bg-surface text-brand hover:underline"
+                      className="chip border border-line bg-surface text-ink hover:underline"
                     >
                       {call.property_name || 'Property'}
                     </a>
@@ -1239,7 +1239,7 @@ export function TranscriptModal({ callId, initialCall = null, onClose, onChanged
                     <a
                       href={`#/deal/${encodeURIComponent(call.resolved_deal_id)}`}
                       onClick={onClose}
-                      className="chip border border-line bg-surface text-brand hover:underline"
+                      className="chip border border-line bg-surface text-ink hover:underline"
                     >
                       {call.deal_title || 'Deal'}
                     </a>
@@ -1248,7 +1248,7 @@ export function TranscriptModal({ callId, initialCall = null, onClose, onChanged
                     <a
                       href={`#/recipes/runs/${encodeURIComponent(call.run_id)}`}
                       onClick={onClose}
-                      className="chip border border-brand/25 bg-brand-soft/60 text-brand hover:underline"
+                      className="chip border border-brand/25 bg-brand-soft/60 text-ink hover:underline"
                     >
                       {call.run_recipe_name || 'Recipe run'}
                     </a>
@@ -1561,7 +1561,7 @@ export function CallsInboxPanel({ emails = null, onEmailsChanged = null, onOpenR
               options={filterOptions}
             />
             {mergedMode && (
-              <a href="#/email" className="px-1 text-xs font-medium text-brand hover:underline">
+              <a href="#/email" className="px-1 text-xs font-medium text-ink hover:underline">
                 All email
               </a>
             )}
@@ -1644,7 +1644,7 @@ export function CallsInboxPanel({ emails = null, onEmailsChanged = null, onOpenR
                           {e.property_id && (
                             <a
                               href={`#/property/${encodeURIComponent(e.property_id)}`}
-                              className="chip border border-line bg-surface text-brand hover:underline"
+                              className="chip border border-line bg-surface text-ink hover:underline"
                             >
                               {e.property_name || 'Property'}
                             </a>
@@ -1711,7 +1711,7 @@ export function CallsInboxPanel({ emails = null, onEmailsChanged = null, onOpenR
                             {c.contact_id ? (
                               <a
                                 href={`#/contact/${encodeURIComponent(c.contact_id)}`}
-                                className="truncate text-sm font-semibold text-brand hover:underline"
+                                className="truncate text-sm font-semibold text-ink hover:underline"
                               >
                                 {displayName}
                               </a>
@@ -1751,7 +1751,7 @@ export function CallsInboxPanel({ emails = null, onEmailsChanged = null, onOpenR
                         {c.property_id && (
                           <a
                             href={`#/property/${encodeURIComponent(c.property_id)}`}
-                            className="chip border border-line bg-surface text-brand hover:underline"
+                            className="chip border border-line bg-surface text-ink hover:underline"
                           >
                             {c.property_name || 'Property'}
                           </a>
@@ -1759,7 +1759,7 @@ export function CallsInboxPanel({ emails = null, onEmailsChanged = null, onOpenR
                         {c.run_id && (
                           <a
                             href={`#/recipes/runs/${encodeURIComponent(c.run_id)}`}
-                            className="chip border border-brand/25 bg-brand-soft/60 text-brand hover:underline"
+                            className="chip border border-brand/25 bg-brand-soft/60 text-ink hover:underline"
                           >
                             {c.run_recipe_name || 'Recipe run'}
                           </a>

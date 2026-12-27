@@ -23,11 +23,11 @@ export default function EvidenceTab({ deal, a, update, evidence }) {
   const pc = encodeURIComponent(deal.postcode);
   const links = (
     <div className="flex flex-wrap gap-2">
-      <a className="text-sm font-medium text-brand hover:underline" href={`https://find-energy-certificate.service.gov.uk/find-a-certificate/search-by-postcode?postcode=${pc}`} target="_blank" rel="noreferrer">
+      <a className="text-sm font-medium text-ink hover:underline" href={`https://find-energy-certificate.service.gov.uk/find-a-certificate/search-by-postcode?postcode=${pc}`} target="_blank" rel="noreferrer">
         EPC certificates for {deal.postcode} ↗
       </a>
       <span className="text-muted/50">·</span>
-      <a className="text-sm font-medium text-brand hover:underline" href={`https://www.planning.data.gov.uk/map/?#${place?.lat ?? ''},${place?.lon ?? ''},17z`} target="_blank" rel="noreferrer">
+      <a className="text-sm font-medium text-ink hover:underline" href={`https://www.planning.data.gov.uk/map/?#${place?.lat ?? ''},${place?.lon ?? ''},17z`} target="_blank" rel="noreferrer">
         Planning map ↗
       </a>
     </div>

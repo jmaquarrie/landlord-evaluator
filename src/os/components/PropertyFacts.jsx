@@ -1,87 +1,66 @@
 // Parts of the property page: is it let, what the home is like, its projects and its service charges.
-import { useState } from 'react';
-import { Answer, Button, Card, Heading, LinePicture, Row, Stat, Tag, TextButton, cx } from '../../components/ui.jsx';
+import { Card, Row, Stat, Tag, TextButton, cx } from '../../components/ui.jsx';
 import { tenancyState } from '../../lib/tenancyState.js';
 import { api, loadAll, useLoad } from '../api.js';
 import { ErrorNotice, Loading } from '../components.jsx';
 import DriveFiles from '../DriveFiles.jsx';
 import { HOME_FIELDS, RENT_FREQUENCIES, SERVICE_CHARGE_FIELDS, SERVICE_CHARGE_KINDS, money, monthlyRent } from '../fields.js';
-import { dayMonth, daysUntil, dueLabel, dueTone, todayIso } from '../format.js';
+import { dayMonth, daysUntil, dueTone, rulesFor, taxYear, todayIso } from '../format.js';
 import { RecordSection } from '../records.jsx';
+import { useSession } from '../session.jsx';
 import { projectProgress } from '../summaries.js';
 
 const USUAL_LTV = 75; // most buy-to-let lenders stop here
+const kept = (load) => () => load().catch((e) => { if ([403, 404].includes(e.status)) return null; throw e; });
 
 /**
- * The property in one box (F-382): let or empty first, then what it is worth, then what to put right, most pressing first.
- * The jobs come from the same ranked list as Today.
+ * The property in six figures: let or empty first, then what it makes, what it is worth, what is borrowed and its papers.
+ * Each opens the place it comes from.
  */
-export function PropertyAnswer({ p, canWrite }) {
+export function PropertyFigures({ p }) {
+  const session = useSession();
+  const prices = session.can('finance');
   const list = useLoad(() => api.get('/api/tenancies', { property_id: p.id }), `tenancy-status-${p.id}`);
-  const worth = useLoad(() => api.get('/api/reports/net-worth', { entity_id: p.entity_id }), `nw${p.id}`);
-  const brief = useLoad(() => api.get('/api/brief', { property_id: p.id }).catch(() => null), `property-brief-${p.id}`);
-  const [all, setAll] = useState(false);
+  const worth = useLoad(() => (prices ? api.get('/api/reports/net-worth', { entity_id: p.entity_id }) : Promise.resolve(null)), `nw${p.id}:${prices}`);
+  const books = useLoad(() => (prices ? kept(() => api.get('/api/reports/books', { property_id: p.id, detail: 'property', from: taxYear(todayIso()).start, to: taxYear(todayIso()).end }))() : Promise.resolve(null)), `figures-books-${p.id}:${prices}`);
+  const loans = useLoad(() => (prices ? kept(() => api.get('/api/loans', { property_id: p.id }))() : Promise.resolve(null)), `figures-loans-${p.id}:${prices}`);
+  const papers = useLoad(kept(() => api.get('/api/compliance', { property_id: p.id })), `figures-papers-${p.id}`);
+  const settings = useLoad(() => api.get('/api/config/settings'), 'settings');
   if (list.error) return <ErrorNotice error={list.error} onRetry={list.reload} />;
   if (!list.data) return <Loading />;
   const today = todayIso();
+  const to = (part) => `#/property/${p.id}/${part}`;
   const { current, next, emptySince } = tenancyState(list.data, today);
-  const sold = p.status === 'sold';
-  const x = worth.data?.entities?.flatMap((e) => e.properties).find((r) => r.property_id === p.id);
-  const jobs = brief.data?.items || [];
   const days = emptySince ? -daysUntil(emptySince) : null;
   const often = current && current.rent_frequency && current.rent_frequency !== 'monthly' && current.rent != null
     ? `${money(current.rent)} ${RENT_FREQUENCIES.find((f) => f.value === current.rent_frequency)?.label.toLowerCase()}` : null;
-  const says = current ? {
-    tone: 'success', figure: current.rent == null ? 'Tenanted' : money(monthlyRent(current)), unit: current.rent == null ? null : 'a month',
-    title: current.rent == null ? 'No rent recorded' : 'Tenanted',
-    body: [current.tenants?.join(', '), current.start_on && `since ${dayMonth(current.start_on)}`, often].filter(Boolean).join(' · '),
-  } : sold ? { tone: 'neutral', figure: 'Sold' } : {
-    tone: 'warning', figure: 'Vacant',
-    title: emptySince ? `Empty since ${dayMonth(emptySince)}${days > 0 ? `, ${days} day${days === 1 ? '' : 's'}` : ''}` : 'No current tenancy recorded',
-    body: next ? `Next tenancy starts ${dayMonth(next.start_on)}` : p.status === 'let' ? 'This property is marked as let. Add its tenancy so the two agree.' : null,
-  };
+  const rent = current ? { value: current.rent == null ? 'Tenanted' : money(monthlyRent(current)), hint: current.rent == null ? 'No rent recorded' : often ? `Tenanted, ${often}` : current.start_on ? `Tenanted since ${dayMonth(current.start_on)}` : 'Tenanted', hintTone: current.rent == null ? 'warning' : 'success' }
+    : p.status === 'sold' ? { value: 'Sold' }
+      : { value: 'Vacant', hint: next ? `Next tenancy starts ${dayMonth(next.start_on)}` : p.status === 'let' ? 'Marked as let. Add its tenancy' : emptySince ? `Empty since ${dayMonth(emptySince)}${days > 0 ? `, ${days} day${days === 1 ? '' : 's'}` : ''}` : 'No current tenancy recorded', hintTone: 'warning' };
+  const x = worth.data?.entities?.flatMap((e) => e.properties).find((r) => r.property_id === p.id);
+  const mine = books.data?.properties?.find((r) => r.property_id === p.id);
+  const live = (loans.data || []).filter((l) => l.balance == null || Number(l.balance) > 0).sort((a, b) => (Number(b.balance) || 0) - (Number(a.balance) || 0));
+  const deal = live[0];
+  const names = (rules, rows) => rows.map((r) => rules.find((q) => q.key === r)?.label || r);
+  const rules = rulesFor(settings.data?.compliance_rules, p);
+  const good = (key) => (papers.data || []).some((c) => c.rule_key === key && (c.status === 'not_needed' || (c.status !== 'missing' && (!c.next_due || c.next_due >= today))));
+  const gaps = names(rules, [...new Set([...rules.map((r) => r.key), ...(papers.data || []).map((c) => c.rule_key)])].filter((k) => !good(k)));
   return (
-    <Answer label="Right now" {...says}
-      picture={x?.ltv != null && <LinePicture max={100} limit={USUAL_LTV} says={`Borrowing is ${x.ltv}% of the value. ${USUAL_LTV}% is the usual limit for a remortgage.`}
-        marks={[{ at: x.ltv, label: 'Borrowed', value: `${x.ltv}%` }, { at: USUAL_LTV, label: 'Usual remortgage limit', value: `${USUAL_LTV}%`, below: true }]} />}
-      actions={<Button href={`#/property/${p.id}/tenancy`}>{current || sold || !canWrite ? 'Tenancies' : 'Add tenancy'}</Button>}
-      figures={x && <>
-        <Stat label="Value" value={money(x.value)} hint={x.valueSource ? `${x.valueSource}, ${dayMonth(x.valuedOn)}` : <a className="text-brand underline" href={`#/property/${p.id}/value`}>Add a valuation</a>} />
-        <Stat label="Equity" value={money(x.equity)} tone={x.equity < 0 ? 'danger' : 'neutral'} hint="Value less borrowing" />
-        <Stat label="Borrowing" value={money(x.debt)} hint={x.ltv != null ? `${x.ltv}% of value` : 'No value to compare with'} />
-      </>}>
-      {jobs.length > 0 && (
-        <div className="border-t border-line bg-surface px-3 py-2 sm:px-4">
-          <Heading size="label">To put right</Heading>
-          <ul className="divide-y divide-line/80">
-            {(all ? jobs : jobs.slice(0, 3)).map((job) => (
-              <li key={job.key}>
-                <a href={job.action.href} className="group flex min-h-[44px] items-center justify-between gap-3 py-1.5 text-sm">
-                  <span className="min-w-0 truncate font-medium text-ink group-hover:text-brand">{job.title.replace(` · ${p.name}`, '')}</span>
-                  <Tag tone={job.urgent ? 'danger' : job.legal || (job.due_on && job.due_on < today) ? 'warning' : 'neutral'} className="shrink-0">{job.due_on ? dueLabel(job.due_on) : job.label}</Tag>
-                </a>
-              </li>
-            ))}
-          </ul>
-          {jobs.length > 3 && <TextButton onClick={() => setAll((v) => !v)} className="py-1.5">{all ? 'Show fewer' : `Show all ${jobs.length}`}</TextButton>}
-        </div>
-      )}
-    </Answer>
+    <div role="group" aria-label="Key figures" className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:gap-3">
+      <Stat label="Rent a month" {...rent} href={to('tenancy')} />
+      {prices && <Stat label="Profit this tax year" value={mine ? money(mine.income - mine.costs) : books.loading ? '…' : '—'} tone={mine && mine.income < mine.costs ? 'danger' : 'neutral'} hint={mine ? `${money(mine.income)} in, ${money(mine.costs)} out` : books.loading ? 'Reading the books' : 'Nothing in the books yet'} href={to('money')} />}
+      {prices && <Stat label="Equity" value={x ? money(x.equity) : '—'} tone={x?.equity < 0 ? 'danger' : 'neutral'} hint={x?.valueSource ? `Worth ${money(x.value)}, ${x.valueSource}, ${dayMonth(x.valuedOn)}` : 'Add a valuation'} href={to('value')} />}
+      {prices && <Stat label="Mortgage" value={deal?.rate != null ? `${Number(deal.rate)}%` : deal ? 'No rate' : loans.loading ? '…' : 'None'} href={to('loans')}
+        hint={deal?.fixed_until ? `${daysUntil(deal.fixed_until) < 0 ? 'Deal ended' : 'Deal ends'} ${dayMonth(deal.fixed_until)}` : deal ? 'No end date recorded' : 'No loan recorded'} hintTone={deal?.fixed_until && daysUntil(deal.fixed_until) <= 183 ? 'warning' : undefined} />}
+      {prices && <Stat label="Borrowed" value={x?.ltv != null ? `${x.ltv}%` : '—'} hint={x ? `${money(x.debt)} owed. ${USUAL_LTV}% is the usual limit` : 'No value to compare with'} hintTone={x?.ltv > USUAL_LTV ? 'warning' : undefined} href={to('value')} />}
+      <Stat label="Certificates" value={!papers.data || !settings.data ? '…' : gaps.length ? `${gaps.length} to sort` : 'All in date'} hint={gaps.length ? gaps.join(', ') : 'Gas, electrics, EPC and the rest'} hintTone={gaps.length ? 'danger' : 'success'} href={to('compliance')} />
+    </div>
   );
 }
 
-/** Beds, bathrooms and the rest (F-382), then `children`: the address and purchase rows. */
-export function HomeDetails({ p, actions, children }) {
-  const known = HOME_FIELDS.filter((f) => p[f.key] != null && p[f.key] !== '');
-  return (
-    <Card title="Property details" actions={actions}>
-      <div className="grid gap-x-8 sm:grid-cols-2 [&>*]:border-t-0">
-        {known.map((f) => <Row key={f.key} label={f.label.replace(' (m²)', '')} value={f.key === 'floor_area' ? `${Number(p[f.key])} m²` : p[f.key]} />)}
-        {children}
-      </div>
-    </Card>
-  );
-}
+/** Beds, bathrooms and the rest (F-382) that are filled in, as `Row`s. */
+export const homeRows = (p) => HOME_FIELDS.filter((f) => p[f.key] != null && p[f.key] !== '')
+  .map((f) => <Row key={f.key} label={f.label.replace(' (m²)', '')} value={f.key === 'floor_area' ? `${Number(p[f.key])} m²` : p[f.key]} />);
 
 /** Every project at the property, live ones first (F-383). */
 export function PropertyProjects({ p }) {

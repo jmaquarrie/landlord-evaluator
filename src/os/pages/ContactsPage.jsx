@@ -344,7 +344,7 @@ function Contacts({ initialTab = 'contacts' }) {
         const label = co?.name || c.company;
         if (!label) return '—';
         return co?.id ? (
-          <a href={companyHref(co)} className="font-medium text-brand hover:underline">
+          <a href={companyHref(co)} className="font-medium text-ink hover:underline">
             {label}
           </a>
         ) : (
@@ -358,7 +358,7 @@ function Contacts({ initialTab = 'contacts' }) {
             type="email"
             label={`${c.name} email`}
             value={c.email || ''}
-            display={c.email ? <a href={`mailto:${c.email}`} onClick={(e) => e.stopPropagation()} className="text-brand hover:underline">{c.email}</a> : '—'}
+            display={c.email ? <a href={`mailto:${c.email}`} onClick={(e) => e.stopPropagation()} className="text-ink hover:underline">{c.email}</a> : '—'}
             canEdit={canWrite}
             onSave={(patch) => saveContactInline(c, patch)}
           />
@@ -370,7 +370,7 @@ function Contacts({ initialTab = 'contacts' }) {
             type="tel"
             label={`${c.name} phone`}
             value={c.phone || ''}
-            display={c.phone && !c.do_not_call ? <a href={`tel:${c.phone}`} onClick={(e) => e.stopPropagation()} className="text-brand hover:underline">{c.phone}</a> : c.phone || '—'}
+            display={c.phone && !c.do_not_call ? <a href={`tel:${c.phone}`} onClick={(e) => e.stopPropagation()} className="text-ink hover:underline">{c.phone}</a> : c.phone || '—'}
             canEdit={canWrite}
             onSave={(patch) => saveContactInline(c, patch)}
           />
@@ -480,10 +480,10 @@ function Contacts({ initialTab = 'contacts' }) {
                   </div>
                   {(co.email || co.phone || co.website) && (
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted">
-                      {co.phone && <a href={`tel:${co.phone}`} className="truncate text-brand hover:underline">{co.phone}</a>}
-                      {co.email && <a href={`mailto:${co.email}`} className="truncate text-brand hover:underline">{co.email}</a>}
+                      {co.phone && <a href={`tel:${co.phone}`} className="truncate text-ink hover:underline">{co.phone}</a>}
+                      {co.email && <a href={`mailto:${co.email}`} className="truncate text-ink hover:underline">{co.email}</a>}
                       {co.website && (
-                        <a href={companyUrl(co.website)} target="_blank" rel="noreferrer" className="truncate text-brand hover:underline">
+                        <a href={companyUrl(co.website)} target="_blank" rel="noreferrer" className="truncate text-ink hover:underline">
                           {co.website.replace(/^https?:\/\//i, '')}
                         </a>
                       )}
@@ -546,7 +546,7 @@ function Contacts({ initialTab = 'contacts' }) {
                       ) : '—'}
                     </td>
                     <td className="whitespace-nowrap tabular-nums">
-                      <a href={companyHref(co)} className="font-medium text-brand hover:underline">
+                      <a href={companyHref(co)} className="font-medium text-ink hover:underline">
                         {count}
                       </a>
                     </td>
@@ -556,7 +556,7 @@ function Contacts({ initialTab = 'contacts' }) {
                         type="email"
                         label={`${co.name} email`}
                         value={co.email || ''}
-                        display={co.email ? <a href={`mailto:${co.email}`} onClick={(e) => e.stopPropagation()} className="text-brand hover:underline">{co.email}</a> : '—'}
+                        display={co.email ? <a href={`mailto:${co.email}`} onClick={(e) => e.stopPropagation()} className="text-ink hover:underline">{co.email}</a> : '—'}
                         canEdit={canWrite}
                         onSave={(patch) => saveCompanyInline(co, patch)}
                       />
@@ -567,14 +567,14 @@ function Contacts({ initialTab = 'contacts' }) {
                         type="tel"
                         label={`${co.name} phone`}
                         value={co.phone || ''}
-                        display={co.phone ? <a href={`tel:${co.phone}`} onClick={(e) => e.stopPropagation()} className="text-brand hover:underline">{co.phone}</a> : '—'}
+                        display={co.phone ? <a href={`tel:${co.phone}`} onClick={(e) => e.stopPropagation()} className="text-ink hover:underline">{co.phone}</a> : '—'}
                         canEdit={canWrite}
                         onSave={(patch) => saveCompanyInline(co, patch)}
                       />
                     </td>
                     <td className="whitespace-nowrap">
                       {co.website ? (
-                        <a href={companyUrl(co.website)} target="_blank" rel="noreferrer" className="text-brand hover:underline">
+                        <a href={companyUrl(co.website)} target="_blank" rel="noreferrer" className="text-ink hover:underline">
                           {co.website.replace(/^https?:\/\//i, '')}
                         </a>
                       ) : '—'}
@@ -701,7 +701,7 @@ function Contacts({ initialTab = 'contacts' }) {
               </Chip>
             ))}
             {session.isAdmin && (
-              <a href="#/settings/lists" className="ml-1 shrink-0 whitespace-nowrap text-xs font-medium text-brand underline">
+              <a href="#/settings/lists" className="ml-1 shrink-0 whitespace-nowrap text-xs font-medium text-ink underline decoration-edge underline-offset-2">
                 Edit
               </a>
             )}
@@ -856,7 +856,7 @@ function Contacts({ initialTab = 'contacts' }) {
                           )}
                           {companyLabel && (
                             co?.id ? (
-                              <a href={companyHref(co)} className="truncate font-medium text-brand hover:underline">
+                              <a href={companyHref(co)} className="truncate font-medium text-ink hover:underline">
                                 {companyLabel}
                               </a>
                             ) : (
@@ -866,8 +866,8 @@ function Contacts({ initialTab = 'contacts' }) {
                         </div>
                         {(c.phone || c.email) && (
                           <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted">
-                            {c.phone && <a href={`tel:${c.phone}`} className="truncate text-brand hover:underline">{c.phone}</a>}
-                            {c.email && <a href={`mailto:${c.email}`} className="truncate text-brand hover:underline">{c.email}</a>}
+                            {c.phone && <a href={`tel:${c.phone}`} className="truncate text-ink hover:underline">{c.phone}</a>}
+                            {c.email && <a href={`mailto:${c.email}`} className="truncate text-ink hover:underline">{c.email}</a>}
                           </div>
                         )}
                         {(c.trades?.length > 0 || c.tags?.length > 0) && (

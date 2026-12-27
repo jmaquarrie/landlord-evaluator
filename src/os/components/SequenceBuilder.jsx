@@ -113,7 +113,7 @@ export default function SequenceBuilder({record, recordType, recipe, oneShot = f
           placeholder="Email them to arrange a viewing, wait two days, then call to agree a time."/>
         <div className="flex flex-wrap items-center justify-end gap-2">
           <div className="flex items-center gap-2">
-            <OwnerOnly><a href="#/settings/ai" className="text-xs font-medium text-brand hover:underline">Choose which AI does this</a></OwnerOnly>
+            <OwnerOnly><a href="#/settings/ai" className="text-xs font-medium text-ink hover:underline">Choose which AI does this</a></OwnerOnly>
             <Button variant={actions.length ? 'secondary' : 'primary'} disabled={!prompt.trim() || busy} onClick={generate}>
               {busy ? 'Building…' : actions.length ? 'Build it again' : 'Build it'}
             </Button>

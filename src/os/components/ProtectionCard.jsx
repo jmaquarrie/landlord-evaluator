@@ -19,7 +19,7 @@ export default function ProtectionCard() {
               <div className="min-w-0 flex-1 basis-60">
                 <div className="font-semibold text-ink">{c.label}</div>
                 <div className="text-xs text-muted">{c.detail}</div>
-                {c.href && c.state !== 'good' && c.href !== '#/settings/server' && <a className="text-xs text-brand hover:underline" href={c.href}>Open settings</a>}
+                {c.href && c.state !== 'good' && c.href !== '#/settings/server' && <a className="text-xs text-ink hover:underline" href={c.href}>Open settings</a>}
               </div>
               <Tag tone={STATES[c.state][0]}>{STATES[c.state][1]}</Tag>
             </li>

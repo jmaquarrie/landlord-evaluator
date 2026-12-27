@@ -48,22 +48,26 @@ export const SECTION_BARS = [
     key: 'portfolio',
     title: 'Portfolio',
     tabs: [
-      page('portfolio', 'My Properties', '#/portfolio', ['portfolio'], { when: (id) => !OWNER_IDS.includes(id) }),
-      { id: 'deals', label: 'Deals', pages: [
-        { label: 'Pipeline', href: '#/deals', sections: ['deals'] },
-        { label: 'Buy box & assumptions', href: '#/buy-box', sections: ['buy-box', 'assumptions'] },
-        { label: 'Outreach', href: '#/outreach', sections: ['outreach'], hideWithId: true },
-      ] },
-      page('deal-inbox', 'Opportunities', '#/deal-inbox', ['deal-inbox']),
-      { id: 'areas', label: 'Research', pages: [
-        { label: 'Area finder', href: '#/areas', sections: ['areas'] },
-        { label: 'Rents', href: '#/rents', sections: ['rents'] },
-      ] },
+      page('portfolio', 'Properties', '#/portfolio', ['portfolio'], { when: (id) => !OWNER_IDS.includes(id) }),
       page('rental-rules', 'Rental rules', '#/rental-rules', ['rental-rules']),
       page('owners', 'Owners', '#/owners', ['owners', 'portfolio'], { when: (id) => !id || OWNER_IDS.includes(id) }),
     ],
     extras: [
       { label: 'Rules and thresholds', href: '#/settings/rules', ownerOnly: true, sections: ['portfolio', 'rental-rules'] },
+    ],
+  },
+  {
+    key: 'deals',
+    title: 'Deals',
+    tabs: [
+      page('deals', 'Pipeline', '#/deals', ['deals']),
+      page('deal-inbox', 'Opportunities', '#/deal-inbox', ['deal-inbox']),
+      page('areas', 'Area finder', '#/areas', ['areas']),
+      page('rents', 'Rents', '#/rents', ['rents']),
+      page('deals', 'Buy box', '#/buy-box', ['buy-box', 'assumptions']),
+      page('deals', 'Outreach', '#/outreach', ['outreach'], { hideWithId: true }),
+    ],
+    extras: [
       { label: 'Deal research settings', href: '#/settings/research', ownerOnly: true, sections: DEAL_PAGES },
     ],
   },

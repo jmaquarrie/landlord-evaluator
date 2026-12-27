@@ -15,7 +15,9 @@ export const ACCENTS = [
   { id: 'plum', label: 'Plum', main: '#7B2A8C', soft: '#F8EDFB', bright: '#DB93EA', dark: '#351C3E' },
 ];
 
+/** `match` follows the page: light with light, dark with dark. The rest are dark in both, with white words. */
 export const MENUS = [
+  { id: 'match', label: 'Match the page', main: '#FAFAFB', soft: '#ECEDF0', ink: '#1B1D21', dark: { main: '#101214', soft: '#212429' } },
   { id: 'ink', label: 'Ink', main: '#11161C', soft: '#1A222B' },
   { id: 'navy', label: 'Navy', main: '#0F1E3D', soft: '#1A2C52' },
   { id: 'forest', label: 'Forest', main: '#10261F', soft: '#1B372E' },
@@ -25,6 +27,7 @@ export const MENUS = [
 
 /** Ready-made pairs of key and menu colour. Nothing extra is saved: a scheme is on when both its colours are. */
 export const SCHEMES = [
+  { id: 'light', label: 'Clean', accent: 'orange', menu: 'match' },
   { id: 'classic', label: 'Classic', accent: 'orange', menu: 'ink' },
   { id: 'plum', label: 'Plum', accent: 'plum', menu: 'plum' },
 ];
@@ -69,7 +72,8 @@ export const MUTED_ON_FILL = '#56616D';
 const FALLBACK = 'ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
 /** `web` is what to ask Google Fonts for; the standard pair is already in index.html. */
 export const FONTS = [
-  { id: 'standard', label: 'Standard', body: `Geist, Inter, ${FALLBACK}`, heading: `"Bricolage Grotesque", Geist, ${FALLBACK}` },
+  { id: 'standard', label: 'Standard', body: `Geist, Inter, ${FALLBACK}`, heading: `Geist, Inter, ${FALLBACK}` },
+  { id: 'character', label: 'Headings with character', body: `Geist, Inter, ${FALLBACK}`, heading: `"Bricolage Grotesque", Geist, ${FALLBACK}` },
   { id: 'system', label: 'Your device’s font', body: FALLBACK, heading: FALLBACK },
   { id: 'inter', label: 'Inter', body: `Inter, ${FALLBACK}`, heading: `Inter, ${FALLBACK}`, web: 'Inter:wght@400;500;600;700' },
   { id: 'clear', label: 'Easy to read', body: `"Atkinson Hyperlegible", ${FALLBACK}`, heading: `"Atkinson Hyperlegible", ${FALLBACK}`, web: 'Atkinson+Hyperlegible:wght@400;700' },
@@ -87,18 +91,24 @@ export const MODES = [
   { id: 'device', label: 'Match device' },
 ];
 
-export const DEFAULT_APPEARANCE = { mode: 'light', accent: 'orange', menu: 'ink', font: 'standard', text: 'standard', page: 'plain', pattern: 'data', background: false, motion: false };
+/** The look saved choices belong to. When it changes, what sets the whole page's feel starts afresh once: menu colour, font,
+ *  background and pattern. Light or dark, key colour and text size are kept (27 December, decision 202). */
+export const LOOK = 'clean';
+export const DEFAULT_APPEARANCE = { mode: 'light', accent: 'orange', menu: 'match', font: 'standard', text: 'standard', page: 'plain', pattern: 'data', background: false, motion: false, look: LOOK };
 const CHOICES = { mode: MODES, accent: ACCENTS, menu: MENUS, font: FONTS, text: TEXT_SIZES, page: PAGES, pattern: PATTERNS };
 
 /** A full set of choices from whatever was saved. Anything unknown falls back to the default. */
 export function resolveAppearance(saved) {
-  const from = saved && typeof saved === 'object' && !Array.isArray(saved) ? saved : {};
+  let from = saved && typeof saved === 'object' && !Array.isArray(saved) ? saved : {};
+  if (from.look !== LOOK) from = { mode: from.mode, accent: from.accent, text: from.text, motion: from.motion };
   const out = { ...DEFAULT_APPEARANCE };
   for (const [key, list] of Object.entries(CHOICES)) if (list.some((o) => o.id === from[key])) out[key] = from[key];
   // `background`: whether the pattern shows at all. `motion`: show the moving background even on a device set to reduce motion.
   for (const key of ['background', 'motion']) if (typeof from[key] === 'boolean') out[key] = from[key];
   return out;
 }
+
+const menuVars = (name, menu, key) => ({ [name]: channels(menu.main), [`${name}-soft`]: channels(menu.soft), [`${name}-ink`]: channels(menu.ink || '#FFFFFF'), [`${name}-key`]: channels(key) });
 
 /** Every CSS variable a set of choices needs. */
 export function appearanceVars(saved) {
@@ -108,7 +118,7 @@ export function appearanceVars(saved) {
   return {
     '--brand': channels(accent.main), '--brand-soft': channels(accent.soft), '--brand-bright': channels(accent.bright),
     '--dark-brand': channels(accent.bright), '--dark-brand-soft': channels(accent.dark),
-    '--menu': channels(menu.main), '--menu-soft': channels(menu.soft),
+    ...menuVars('--menu', menu, menu.ink ? accent.main : accent.bright), ...menuVars('--dark-menu', { ...menu, ...menu.dark, ink: undefined }, accent.bright),
     '--font-body': font.body, '--font-heading': font.heading,
     '--page': pageImage(page.light), '--dark-page': pageImage(page.dark),
   };
@@ -149,7 +159,7 @@ export function applyAppearance(saved) {
     link.dataset.font = chosen.font;
     document.head.append(link);
   }
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', MENUS.find((o) => o.id === chosen.menu).main);
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', ((menu) => (root.dataset.theme === 'dark' && menu.dark ? menu.dark : menu).main)(MENUS.find((o) => o.id === chosen.menu)));
   try {
     localStorage.setItem(KEY, JSON.stringify(chosen));
   } catch { /* storage blocked: the look still applies until the app is closed */ }

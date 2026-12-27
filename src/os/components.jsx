@@ -41,6 +41,16 @@ export function EntityChip({ id }) {
 /** Set by the app shell when a section bar (title + page tabs) is shown above the page. */
 export const SectionBarContext = createContext(null);
 
+/** Gives the open record's name to the bar at the top. Set by the app shell. `phone`: say it there on a phone too. */
+export const RecordNameContext = createContext(() => {});
+export function useRecordName(name, phone = false) {
+  const tell = useContext(RecordNameContext);
+  useEffect(() => {
+    const path = window.location.hash.slice(2).split('?')[0].split('/').slice(0, 2).join('/');
+    if (typeof name === 'string' && name && path.includes('/')) tell(path, name, phone);
+  }, [tell, name, phone]);
+}
+
 /** True when the section bar above the page already shows this title, so the page need not repeat it. */
 export function useTitleInBar(title) {
   const bar = useContext(SectionBarContext);
@@ -77,6 +87,7 @@ export function PageHeader({ eyebrow, title, subtitle, info, actions, refresh, m
   const buttons = (actions || refresh || menu?.some(Boolean) || main) && <PageActions {...{ actions, refresh, menu, main }} />;
   const bar = useContext(SectionBarContext);
   const inBar = useTitleInBar(title);
+  useRecordName(inBar ? null : title);
   if (inBar) {
     return (
       <>
@@ -89,7 +100,7 @@ export function PageHeader({ eyebrow, title, subtitle, info, actions, refresh, m
   return (
     <div className="mb-3 sm:mb-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
       <div className="min-w-0">
-        {eyebrow && <div className="text-2xs font-semibold uppercase tracking-wide text-brand">{eyebrow}</div>}
+        {eyebrow && <div className="text-xs font-medium text-brand">{eyebrow}</div>}
         <div className="flex items-center gap-1.5">
           <Heading as="h1" size="page">{title}</Heading>
           {info && <Info>{info}</Info>}
@@ -425,7 +436,7 @@ function ProposeTask({ finding, attachment, projectId }) {
     return (
       <p role="status" className="mt-2">
         Queued for approval.{' '}
-        <a className="font-medium text-brand underline" href={'#/?approval=' + queued}>
+        <a className="font-medium text-ink underline decoration-edge underline-offset-2" href={'#/?approval=' + queued}>
           Review on Today
         </a>
       </p>
@@ -478,7 +489,7 @@ function Review({ attachment, entity_id, projectId, config }) {
     return (
       <p className="my-2 text-xs text-muted">
         Weekly totals come from your records.{' '}
-        <a href="#/settings/ai" className="text-brand underline">
+        <a href="#/settings/ai" className="text-ink underline decoration-edge underline-offset-2">
           Set up AI reviews
         </a>
       </p>
@@ -508,7 +519,7 @@ function Review({ attachment, entity_id, projectId, config }) {
           {items.map((i, n) => (
             <div className="mt-3 border-t border-line pt-3" key={n}>
               {i.path ? (
-                <a className="font-medium text-brand underline" href={i.path}>
+                <a className="font-medium text-ink underline decoration-edge underline-offset-2" href={i.path}>
                   {i.title}
                 </a>
               ) : (
@@ -652,7 +663,7 @@ export function SignInLink() {
         {error ? (
           <>
             <ErrorNotice error={error} />
-            {code === null && <a className="mt-3 inline-block text-sm font-medium text-brand underline" href="#/">Go to sign in</a>}
+            {code === null && <a className="mt-3 inline-block text-sm font-medium text-ink underline decoration-edge underline-offset-2" href="#/">Go to sign in</a>}
           </>
         ) : code === null && <Spinner label="Checking the link" />}
         {code !== null && (

@@ -695,14 +695,14 @@ function ReportStudio({ schema, dashboards = [], reloadDashboards = null, initia
           {result && (
             <div className={cx('grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4', config.chartType === 'kpi' && 'no-print')}>
               <div data-figure="" className="panel px-3 py-2">
-                <div className="text-2xs font-semibold uppercase tracking-wide text-muted">Matching records</div>
+                <div className="text-xs font-medium text-muted">Matching records</div>
                 <div className="font-display text-lg font-bold tabular-nums text-ink">
                   {(result.totals?.totalRecords ?? 0).toLocaleString('en-GB')}
                 </div>
               </div>
               {(result.metrics || []).slice(0, 3).map((m) => (
                 <div key={m.key} data-figure="" className="panel px-3 py-2">
-                  <div className="truncate text-2xs font-semibold uppercase tracking-wide text-muted">{m.label}</div>
+                  <div className="truncate text-xs font-medium text-muted">{m.label}</div>
                   <div className="font-display text-lg font-bold tabular-nums text-brand">
                     {formatReportValue(result.totals?.[m.key] ?? 0, m.format)}
                   </div>
@@ -761,7 +761,7 @@ function ReportStudio({ schema, dashboards = [], reloadDashboards = null, initia
           <div className="max-h-96 space-y-3 overflow-y-auto pr-0.5">
             {groupedFields.map(([groupLabel, fields]) => (
               <div key={groupLabel}>
-                <div className="mb-1 text-2xs font-semibold uppercase tracking-wider text-muted">{groupLabel}</div>
+                <div className="mb-1 text-xs font-medium text-muted">{groupLabel}</div>
                 <ul className="space-y-1">
                   {fields.map((field) => {
                     const badge = TYPE_BADGE[field.type] || TYPE_BADGE.text;
@@ -811,7 +811,7 @@ function ReportStudio({ schema, dashboards = [], reloadDashboards = null, initia
               {config.chartType !== 'table' && (
                 <div className="space-y-2 rounded-lg border border-line bg-paper/40 p-2.5">
                   <div className="flex items-center justify-between">
-                    <span className="text-2xs font-semibold uppercase tracking-wide text-muted">{showGroupings ? 'Y-axis (what to measure)' : 'Figures'}</span>
+                    <span className="text-xs font-medium text-muted">{showGroupings ? 'Y-axis (what to measure)' : 'Figures'}</span>
                     <TextButton
                       onClick={() => addMetric(numericFields[0]?.key || 'id', numericFields[0] ? 'sum' : 'count')}
                       disabled={(config.metrics || []).length >= 5}
@@ -826,7 +826,7 @@ function ReportStudio({ schema, dashboards = [], reloadDashboards = null, initia
                     return (
                       <div key={idx} className="panel-inset space-y-1.5 p-2">
                         <div className="flex items-center justify-between gap-1">
-                          <span className="text-2xs font-semibold uppercase text-muted">Figure {idx + 1}</span>
+                          <span className="text-xs font-medium text-muted">Figure {idx + 1}</span>
                           {config.metrics.length > 1 && (
                             <TextButton tone="danger" onClick={() => removeMetric(idx)}>
                               Remove

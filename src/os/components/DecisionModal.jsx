@@ -199,8 +199,8 @@ export default function DecisionModal({ id, onClose, onDone }) {
             {(form.source?.file || form.source?.email || form.source?.link || (form.href && form.href !== form.run?.href)) && (
               <div className="flex flex-wrap gap-x-4 gap-y-1">
                 {form.source?.file && <TextButton onClick={() => openAttachment(form.source.file).catch(setError)}>Open {form.source.file.name}</TextButton>}
-                {form.source?.link ? <a className="text-xs font-medium text-brand hover:underline" href={form.source.link.href} onClick={onClose}>{form.source.link.label}</a>
-                  : form.href && form.href !== form.run?.href && <a className="text-xs font-medium text-brand hover:underline" href={form.href} onClick={onClose}>{form.source?.email ? 'Open email' : 'Open record'}</a>}
+                {form.source?.link ? <a className="text-xs font-medium text-ink hover:underline" href={form.source.link.href} onClick={onClose}>{form.source.link.label}</a>
+                  : form.href && form.href !== form.run?.href && <a className="text-xs font-medium text-ink hover:underline" href={form.href} onClick={onClose}>{form.source?.email ? 'Open email' : 'Open record'}</a>}
               </div>
             )}
             <DecisionRun run={form.run} onOpen={onClose} />

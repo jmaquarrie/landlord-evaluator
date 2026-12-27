@@ -532,7 +532,7 @@ function Centre() {
                 </a>
                 <div>
                   {r.completed} of {r.runs} finished · {r.pending} need you ·{' '}
-                  <a className="text-brand underline" href={'#/recipes/' + r.id + '?tab=errors'}>
+                  <a className="text-ink underline decoration-edge underline-offset-2" href={'#/recipes/' + r.id + '?tab=errors'}>
                     {r.failed} went wrong
                   </a>
                 </div>

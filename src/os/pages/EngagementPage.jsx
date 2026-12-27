@@ -11,7 +11,7 @@ import { ErrorNotice, Loading, PageHeader, RequireServer, useFieldDefs } from '.
 import { useSession } from '../session.jsx';
 
 const root = '/api/engagement';
-const link = 'text-sm font-medium text-brand underline';
+const link = 'text-sm font-medium text-ink underline decoration-edge underline-offset-2';
 const approval = (id) => '#/?approval=' + encodeURIComponent(id);
 
 const PRIMARY_TOKENS = [

@@ -676,7 +676,7 @@ export function StartRunModal({ recipeId: initialRecipeId, initialInputs = {}, r
 
             {!simple && firstTwo.length > 0 && (
               <div className="space-y-1.5">
-                <div className="text-2xs font-semibold uppercase tracking-wide text-muted">What happens first</div>
+                <div className="text-xs font-medium text-muted">What happens first</div>
                 <ol className="space-y-1.5">
                   {firstTwo.map((s, idx) => {
                     const meta = stepMeta(s.type);
@@ -756,7 +756,7 @@ function DraftWithAiModal({ attached = {}, onClose, onDrafted }) {
             ))}
           </ul>
         </More>
-        <p className="text-xs text-muted">You check the steps before anything runs. They replace any steps already here. <a className="text-brand underline" href="#/settings/ai">Choose which AI does this</a></p>
+        <p className="text-xs text-muted">You check the steps before anything runs. They replace any steps already here. <a className="text-ink underline decoration-edge underline-offset-2" href="#/settings/ai">Choose which AI does this</a></p>
     </FormModal>
   );
 }

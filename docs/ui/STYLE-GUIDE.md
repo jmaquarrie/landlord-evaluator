@@ -18,17 +18,18 @@ something, copy the nearest existing screen, then add the rule here.
 
 | Token | Light | Dark | Use |
 | --- | --- | --- | --- |
-| `brand-bright` | `#FF7A59` | same | Main buttons, active item on the dark sidebar. Text on it is always `onbright` `#11161C`: white is 2.6:1 |
-| `brand` | `#C2410C` | `#FF7A59` | Text on a `brand` fill is `text-surface`. Links, selected tab, focus ring, progress. 5.2:1 on white |
+| `brand-bright` | `#FF7A59` | same | Main buttons. Text on it is always `onbright` `#1B1D21`: white is 2.6:1 |
+| `brand` | `#C2410C` | `#FF7A59` | Text on a `brand` fill is `text-surface`. Focus ring, progress, a figure to act on. Not links or tabs: those are ink. 5.2:1 on white |
 | `brand-soft` | `#FFF0EA` | `#3A2019` | Behind a selected chip or row |
-| `ink` | `#11161C` | `#E8ECF0` | Text |
-| `surface` | `#FFFFFF` | `#171D25` | Cards, fields, menus. Never `bg-white` ✓ |
-| `elevated` | `#FFFFFF` | `#1E2631` | Floating dialogs, popovers, drawers, toasts |
-| `solid` | `#11161C` | `#33404F` | Dark boxes with white text: tooltips, your own messages. Never `bg-ink` ✓ |
-| `menu`, `menu-soft` | `#11161C`, `#1A222B` | same | The sidebar and phone header only |
-| `muted` | `#64707D` | `#9CA8B5` | Labels, help text |
-| `line` | `#E6EAF0` | `#2B3541` | Borders |
-| `paper` | `#F7F8FA` | `#0E1318` | Page background, hover |
+| `ink` | `#1B1D21` | `#EEEFF1` | Text |
+| `surface` | `#FFFFFF` | `#15171A` | The page itself, cards, fields, menus. Never `bg-white` ✓ |
+| `elevated` | `#FFFFFF` | `#1C1F23` | Floating dialogs, popovers, drawers, toasts |
+| `solid` | `#1B1D21` | `#3A3E46` | Dark boxes with white text: tooltips, your own messages. Never `bg-ink` ✓ |
+| `menu`, `menu-soft`, `menu-ink`, `menu-key` | `#FAFAFB`, `#ECEDF0` | `#101214`, `#212429` | The sidebar and phone header only. Text there is `menu-ink`, never white: the menu can be light or dark |
+| `muted` | `#626771` | `#9A9FA8` | Labels, help text |
+| `line` | `#ECEDF0` | `#272A2F` | Lines between things, round a card |
+| `edge` | `#DADDE2` | `#383C43` | Round a button or a field |
+| `paper` | `#F5F6F7` | `#212429` | Hover, the chosen row, a quiet tag. Not the page background |
 | emerald | text 700–800, fill 600, soft 50 | swaps | Good: done, on target, money in, OK. Never orange |
 | amber | text 700–900, fill 500, soft 50 | swaps | Look at this: late, an issue, waiting for you |
 | rose | text 700–800, fill 600, soft 50 | swaps | Bad or permanent: overdue, over budget, Delete |
@@ -47,7 +48,7 @@ stay fixed: there orange means money out.
 Patterns are drawn in `src/components/backgroundScenes.js` and listed in `PATTERNS`. Lines are thin and faint; filled
 areas stay under the strength given in `PATTERNS`, and in light mode help text goes a little darker while one is on.
 
-Colour schemes (`SCHEMES` in the same file) set the key and menu colours together: Classic (orange, ink) and
+Colour schemes (`SCHEMES` in the same file) set the key and menu colours together: Clean (orange, a menu that matches the page, the default), Classic (orange, ink) and
 Plum (plum, plum). The logo is a honey-coloured honeycomb cell on plum `#3A1549`. Its door, skylight and
 windows spell n, O and S. It keeps its own colours in every scheme. `favicon.svg` and the 16px icons are a flat
 version without the depth, which is clearer in a browser tab; `icon.svg` is the full one. Honey is for the logo only: in the app, amber means "look at this".
@@ -56,7 +57,7 @@ Never show a state by colour alone; say it in words too. Entity colours come fro
 
 ## Type and headings
 
-Bricolage Grotesque (`font-display`) for names and big figures, Geist for everything else.
+Geist for everything, `font-display` for names and big figures so Settings › Appearance can change them. Nothing is heavier than 600.
 Always use `Heading` ✓ (or a component that has one: `PageHeader`, `Card`, `TableHeader`, `Modal`).
 
 | Size | For | Example |
@@ -64,7 +65,7 @@ Always use `Heading` ✓ (or a component that has one: `PageHeader`, `Card`, `Ta
 | `page` | The page or record name. One a page | 12 Sample Street |
 | `title` | A dialog, the item open in a panel, a group of cards | New task |
 | `section` | A card, or a part of one | Repair progress |
-| `label` | Small capitals over a short list or figure | ACTION ITEMS |
+| `label` | Small grey words over a short list or figure. No capitals | Action items |
 
 Stage badges on boards and printed pages are the only exceptions.
 
@@ -81,6 +82,11 @@ Text sizes ✓. Never write a size in pixels.
 ## Finding your way
 
 One main menu, one row of tabs, then the page. ✓ marks what the tests check.
+
+- **The menu has ten items**: Today, Dashboards, Inbox, Portfolio, Deals, Work, Finance, then under More: Contacts, Automations, Data. A new page is a
+  tab in one of them. Pages and records you use most are **pinned** with the star beside the name (`src/lib/pinned.js`).
+- **The page bar** (`PageBar` in `App.jsx`) is the same everywhere: back, the name or where the record sits, the star and the page's
+  buttons on one line, the tabs on the next. On a phone the name is in the top bar and Menu is the last item at the bottom.
 
 - **At most six tabs on a page ✓, and never two rows of them.** Before adding a tab, ask which tab it
   is part of and add a section there.
@@ -118,6 +124,11 @@ is for, in the biggest type on the screen, with its status in colour **and** in 
 - Today has no count at the top. **Requires your attention** says what needs you, and the bell counts it.
 - After a save, delete or move the screen says so: `toastSaved()`, or `showToast` with **Undo** when it can be put back.
 
+A **property** or a **deal** is a `RecordPage` (`src/os/components/RecordPage.jsx`): on the left its name, buttons, `Details`, people and photo,
+which stay beside every tab; on the right the tabs, then six figures, what needs doing, the latest activity, and closed rows for
+the rest. A property's six figures are its answer, so it has no `Answer` box; a deal keeps `Answer` above its six. On a phone the
+details follow the page, on the first tab only.
+
 ## What shows and what waits
 
 Every page is built the same way, so once you know one you know them all:
@@ -144,7 +155,7 @@ broken or waiting for a decision, and never hide the only way to finish what the
   On a phone the tabs stay on one line in their box and the page's buttons sit under it, outside the box.
 - **Record pages** have their own header: name, one line of facts, then the same buttons on the right, after the
   status and owner chips ✓.
-- `BackLink` sits above the name and says the list ("Contacts"), not "Back".
+- On a computer the way back is the path beside the back arrow. On a phone `BackLink` sits above the name and says the list ("Contacts"), not "Back".
 - `subtitle` is for facts that change, such as counts and dates. Explanations go in `info`.
 
 ## Buttons
@@ -158,11 +169,11 @@ broken or waiting for a decision, and never hide the only way to finish what the
 | Confirming a delete | `dangerSolid`, in `useConfirm` only | Red |
 | On a dark bar, such as rows selected | `Button variant="inverse"` | See-through white |
 | Goes somewhere | `Button href` | A real link that looks the same |
-| Small action in text, a card or a row | `TextButton` | Orange text |
+| Small action in text, a card or a row | `TextButton` | Dark text, underlined on hover |
 | Icon only | `IconButton icon label` ✓ | Grey icon. `boxed` beside boxed buttons |
 | Pick a filter or an answer | `Chip` | Soft colour when on. `tone` if the answer means good or bad |
 | Switch the view | `Segmented` | White when on. List, Board, Calendar, Gantt, in that order |
-| Move between parts of a page | `Tabs` ✓ | Orange underline |
+| Move between parts of a page | `Tabs` ✓ | Dark underline |
 | On or off | `Toggle` | A plain white knob on a grey track: light when off, dark when on. No words in it, and no colour |
 | Which dates a finance page covers | `useFinancePeriod` | Year, Quarter or Month, then which one, on the line with the FreeAgent sync (`SyncBar`) |
 
@@ -187,7 +198,7 @@ broken or waiting for a decision, and never hide the only way to finish what the
   card. It opens the decision’s window. The words come from `decisionVerb` in `src/lib/decisions.js`.
 - An open item has at most three buttons on one line on a phone, the last being Actions. Facts you can
   change, such as property and tags, go below, never among the buttons: labelled fields on a computer, one short line with Edit on a phone.
-- "New" in the top bar is on every page, so it is white.
+- "New" is the + at the top of the menu, on every page, so it has no colour.
 
 ## Form fields
 
@@ -250,7 +261,7 @@ Both scroll sideways on a phone by themselves. Split one list under headings wit
 
 | Class | For | Corners |
 | --- | --- | --- |
-| `Card`, or `panel` | A card on the page | 12px, light shadow |
+| `Card`, or `panel` | A card on the page | 12px, a thin line, no shadow |
 | `panel-inset` | A box or row inside a card | 8px, no shadow |
 | `panel-pop` | Anything floating: menus, pickers, pop-ups | 12px, deep shadow |
 
@@ -280,7 +291,7 @@ robot belongs to Ask.
 - Can't be used now: grey. Not allowed for this person: hidden.
 - One extra action is a button, not a menu.
 
-- Foot of the sidebar: History, Settings and Edit menu are icons on one row, named on hover.
+- Foot of the sidebar: whose figures show, then your account, History, Help, dark mode, Edit menu and Settings as icons on one row, named on hover. Feedback is in Help.
 
 ## Things that open in place
 
@@ -319,7 +330,7 @@ robot belongs to Ask.
 
 ## Links
 
-Orange. Underlined inside a sentence; on their own, underlined on hover.
+Dark, like the text. Underlined inside a sentence; on their own, underlined on hover. Orange is kept for the one main button.
 
 ## Layout
 

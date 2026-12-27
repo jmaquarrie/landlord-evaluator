@@ -288,7 +288,7 @@ function HistoryView() {
       {contactId && (
         <div className="flex flex-wrap items-center gap-2 text-sm">
           <span className="text-muted">Contact</span>
-          <a href={`#/contact/${encodeURIComponent(contactId)}`} className="font-medium text-brand hover:underline">{contact.data?.name || contact.data?.company || 'This contact'}</a>
+          <a href={`#/contact/${encodeURIComponent(contactId)}`} className="font-medium text-ink hover:underline">{contact.data?.name || contact.data?.company || 'This contact'}</a>
           <TextButton onClick={() => navigate('/history')}>Show everything</TextButton>
         </div>
       )}
@@ -408,31 +408,31 @@ function HistoryView() {
                           {item.ai && (
                             <div className="grid grid-cols-2 gap-2 rounded-lg border border-violet-200/70 bg-violet-50/40 p-2.5 sm:grid-cols-4 lg:grid-cols-7">
                               <div>
-                                <div className="text-2xs font-medium uppercase tracking-wide text-muted">Job</div>
+                                <div className="text-xs font-medium text-muted">Job</div>
                                 <div className="truncate font-medium text-ink">{item.ai.jobLabel}</div>
                               </div>
                               <div>
-                                <div className="text-2xs font-medium uppercase tracking-wide text-muted">Model</div>
+                                <div className="text-xs font-medium text-muted">Model</div>
                                 <div className="truncate font-mono text-ink">{item.ai.model || '—'}</div>
                               </div>
                               <div>
-                                <div className="text-2xs font-medium uppercase tracking-wide text-muted">Provider</div>
+                                <div className="text-xs font-medium text-muted">Provider</div>
                                 <div className="truncate text-ink">{item.ai.provider || '—'}</div>
                               </div>
                               <div>
-                                <div className="text-2xs font-medium uppercase tracking-wide text-muted">Prompt</div>
+                                <div className="text-xs font-medium text-muted">Prompt</div>
                                 <div className="tabular-nums text-ink">{item.ai.promptTokens.toLocaleString('en-GB')}</div>
                               </div>
                               <div>
-                                <div className="text-2xs font-medium uppercase tracking-wide text-muted">Completion</div>
+                                <div className="text-xs font-medium text-muted">Completion</div>
                                 <div className="tabular-nums text-ink">{item.ai.completionTokens.toLocaleString('en-GB')}</div>
                               </div>
                               <div>
-                                <div className="text-2xs font-medium uppercase tracking-wide text-muted">Total tokens</div>
+                                <div className="text-xs font-medium text-muted">Total tokens</div>
                                 <div className="font-semibold tabular-nums text-ink">{item.ai.totalTokens.toLocaleString('en-GB')}</div>
                               </div>
                               <div>
-                                <div className="text-2xs font-medium uppercase tracking-wide text-muted">Cost (£)</div>
+                                <div className="text-xs font-medium text-muted">Cost (£)</div>
                                 <div className="font-semibold tabular-nums text-ink">£{item.ai.costGbp.toFixed(4)}</div>
                               </div>
                             </div>
@@ -465,7 +465,7 @@ function HistoryView() {
                             <dl className="grid grid-cols-2 gap-x-4 gap-y-1.5 panel-inset px-3 py-2 sm:grid-cols-3 lg:grid-cols-4">
                               {item.verbose.metadata.map((m) => (
                                 <div key={m.label} className="min-w-0">
-                                  <dt className="text-2xs font-medium uppercase tracking-wide text-muted">{m.label}</dt>
+                                  <dt className="text-xs font-medium text-muted">{m.label}</dt>
                                   <dd className="truncate font-medium text-ink" title={String(m.value)}>{String(m.value)}</dd>
                                 </div>
                               ))}

@@ -189,7 +189,7 @@ export default function BrrTab({ deal, a, update, buyBox }) {
                   : purchaseMode === 'remortgage' ? `First mortgage at ${pct(A.refi.rate, 1)}, then ${pct(A.refi.ltv, 0)} of the value after works at the same rate. It is taken as empty for ${monthsText(b.emptyMonths)}${b.letMonths > 0 ? `, then let for ${monthsText(b.letMonths)}. Profit from that rent is not counted` : ''}.`
                   : !A.bridging.use ? `Bought with cash · refinance ${pct(A.refi.ltv, 0)} LTV at ${pct(A.refi.rate, 1)}.`
                   : `Bridging ${pct(A.bridging.ltv, 0)} at ${pct(A.bridging.monthlyRate, 2)}/mo · refinance ${pct(A.refi.ltv, 0)} LTV at ${pct(A.refi.rate, 1)}.`}{' '}
-                <a href="#/assumptions" className="font-medium text-brand hover:underline">
+                <a href="#/assumptions" className="font-medium text-ink hover:underline">
                   Change
                 </a>
               </div>

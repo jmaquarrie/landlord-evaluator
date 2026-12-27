@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ACCENTS, AURORA, DEFAULT_APPEARANCE, MENUS, MUTED_ON_FILL, PAGES, PATTERNS, SCHEMES, WARM, appearanceVars, resolveAppearance, schemeOf } from './appearance.js';
+import { ACCENTS, AURORA, DEFAULT_APPEARANCE, LOOK, MENUS, MUTED_ON_FILL, PAGES, PATTERNS, SCHEMES, WARM, appearanceVars, resolveAppearance, schemeOf } from './appearance.js';
 import { SCENES } from '../components/backgroundScenes.js';
 import { DARK, HUES, LIGHT, channels } from './themeColours.js';
 
@@ -17,8 +17,10 @@ describe('appearance', () => {
       expect(contrast('#11161C', a.bright), `dark text on a ${a.label} button`).toBeGreaterThanOrEqual(4.5);
     }
     for (const m of MENUS) {
-      expect(contrast('#FFFFFF', m.main), `white on ${m.label}`).toBeGreaterThanOrEqual(7);
-      for (const a of ACCENTS) expect(contrast(a.bright, m.main), `${a.label} on ${m.label}`).toBeGreaterThanOrEqual(3);
+      if (!m.dark) {
+        expect(contrast('#FFFFFF', m.main), `white on ${m.label}`).toBeGreaterThanOrEqual(7);
+        for (const a of ACCENTS) expect(contrast(a.bright, m.main), `${a.label} on ${m.label}`).toBeGreaterThanOrEqual(3);
+      } else for (const a of ACCENTS) expect(contrast(a.main, m.main), `${a.label} on ${m.label}`).toBeGreaterThanOrEqual(4.5);
     }
   });
 
@@ -43,8 +45,8 @@ describe('appearance', () => {
       expect(contrast(c.muted, stop), `${p.label} ${mode} help text`).toBeGreaterThanOrEqual(4.5);
       for (const a of ACCENTS) expect(contrast(mode === 'light' ? a.main : a.bright, stop), `${a.label} links on ${p.label} ${mode}`).toBeGreaterThanOrEqual(4.5);
     }
-    expect(appearanceVars({ page: 'sky' })['--page']).toBe('linear-gradient(135deg, #EDF5FF, #EDF5FF)');
-    expect(appearanceVars({ page: 'red;}' })['--page']).toBe('none');
+    expect(appearanceVars({ look: LOOK, page: 'sky' })['--page']).toBe('linear-gradient(135deg, #EDF5FF, #EDF5FF)');
+    expect(appearanceVars({ look: LOOK, page: 'red;}' })['--page']).toBe('none');
   });
 
   it('has a drawing for every pattern, and keeps text readable on their filled areas', () => {
@@ -55,7 +57,7 @@ describe('appearance', () => {
     };
     for (const [mode, c] of Object.entries({ light: LIGHT, dark: DARK })) for (const { label, fill } of PATTERNS.filter((p) => p.fill)) {
       const colours = { ink: [c.ink], warm: [WARM], aurora: Object.values(AURORA[mode]), brand: ACCENTS.map((a) => (mode === 'light' ? a.main : a.bright)) }[fill.with];
-      for (const behind of [c.paper, ...PAGES.flatMap((p) => p[mode])]) for (const colour of colours) {
+      for (const behind of [c.surface, ...PAGES.flatMap((p) => p[mode])]) for (const colour of colours) {
         const filled = over(behind, colour, fill[mode]);
         expect(contrast(c.ink, filled), `${label} ${mode} text`).toBeGreaterThanOrEqual(7);
         expect(contrast(mode === 'light' ? MUTED_ON_FILL : c.muted, filled), `${label} ${mode} help text on ${behind}`).toBeGreaterThanOrEqual(4.5);
@@ -64,9 +66,14 @@ describe('appearance', () => {
   });
 
   it('keeps a saved pattern, and what was chosen before there were several', () => {
-    expect(resolveAppearance({ pattern: 'hexagons' }).pattern).toBe('hexagons');
-    expect(resolveAppearance({ pattern: 'lava' }).pattern).toBe('data');
-    expect(resolveAppearance({ background: false })).toMatchObject({ background: false, pattern: 'data' });
+    expect(resolveAppearance({ look: LOOK, pattern: 'hexagons' }).pattern).toBe('hexagons');
+    expect(resolveAppearance({ look: LOOK, pattern: 'lava' }).pattern).toBe('data');
+    expect(resolveAppearance({ look: LOOK, background: false })).toMatchObject({ background: false, pattern: 'data' });
+  });
+
+  it('starts the new plain look once, keeping mode, accent, text size and motion (decision 202)', () => {
+    expect(resolveAppearance({ mode: 'dark', accent: 'blue', menu: 'plum', page: 'sky', pattern: 'hexagons', background: true, text: 'large' }))
+      .toEqual({ ...DEFAULT_APPEARANCE, mode: 'dark', accent: 'blue', text: 'large' });
   });
 
   it('starts light, and keeps a saved choice of mode', () => {
@@ -77,10 +84,10 @@ describe('appearance', () => {
 
   it('offers schemes made only of colours on the list, starting with the default', () => {
     for (const { id, accent, menu } of SCHEMES) {
-      expect(resolveAppearance({ accent, menu })).toEqual({ ...DEFAULT_APPEARANCE, accent, menu });
-      expect(schemeOf({ accent, menu })).toBe(id);
+      expect(resolveAppearance({ look: LOOK, accent, menu })).toEqual({ ...DEFAULT_APPEARANCE, accent, menu });
+      expect(schemeOf({ look: LOOK, accent, menu })).toBe(id);
     }
-    expect(schemeOf(DEFAULT_APPEARANCE)).toBe('classic');
+    expect(schemeOf(DEFAULT_APPEARANCE)).toBe('light');
     expect(schemeOf({ accent: 'blue', menu: 'plum' })).toBe(null);
   });
 

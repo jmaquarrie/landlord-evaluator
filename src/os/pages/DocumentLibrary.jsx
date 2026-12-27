@@ -52,7 +52,7 @@ function Files({ files, onError }) {
         <li key={a.id} className="py-2">
           {a.google_id ? (
             <a
-              className="block break-words text-sm font-medium text-brand underline"
+              className="block break-words text-sm font-medium text-ink underline decoration-edge underline-offset-2"
               target="_blank"
               rel="noreferrer"
               href={'https://drive.google.com/open?id=' + encodeURIComponent(a.google_id)}

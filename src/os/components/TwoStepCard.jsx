@@ -68,7 +68,7 @@ export default function TwoStepCard() {
             {step === 'scan' && setup && <>
               <p>Open an authenticator app on your phone, such as Google Authenticator, Microsoft Authenticator or 1Password, and add an account by scanning this.</p>
               <Qr text={setup.uri} />
-              <p className="text-xs text-muted">On this phone, <a className="text-brand hover:underline" href={setup.uri}>open it in your app</a>. Or type this key: <code className="break-all rounded-md bg-paper px-1">{setup.key.match(/.{1,4}/g).join(' ')}</code></p>
+              <p className="text-xs text-muted">On this phone, <a className="text-ink hover:underline" href={setup.uri}>open it in your app</a>. Or type this key: <code className="break-all rounded-md bg-paper px-1">{setup.key.match(/.{1,4}/g).join(' ')}</code></p>
             </>}
             {(step === 'password' || step === 'off') && <TextInput label="Your password" type="password" autoComplete="current-password" value={password} onChange={setPassword} />}
             {step === 'scan' && <TextInput label="Six-digit code from the app" inputMode="numeric" autoComplete="one-time-code" value={code} onChange={setCode} />}

@@ -165,7 +165,7 @@ export default function InboxPage() {
                       <td className="whitespace-nowrap text-right tabular-nums text-muted">{gbpK(deal.askingPrice)}</td>
                       {a.needsAppraisal ? (
                         <td colSpan={5} className="whitespace-nowrap px-2.5 py-2 text-right">
-                          <a href={'#/deal/' + deal.id + '/brr'} className="font-medium text-brand underline" onClick={(e) => e.stopPropagation()}>
+                          <a href={'#/deal/' + deal.id + '/brr'} className="font-medium text-ink underline decoration-edge underline-offset-2" onClick={(e) => e.stopPropagation()}>
                             Needs appraisal · Add figures
                           </a>
                         </td>

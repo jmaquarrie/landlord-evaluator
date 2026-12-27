@@ -712,7 +712,7 @@ function CalendarView({ initialId = null }) {
             onAdd={(iso, time) => { setStartTime(time); setScheduleDate(iso); }} />
         ) : (
           <div className="w-full overflow-hidden">
-            <div className="grid grid-cols-7 border-b border-line bg-paper text-center text-2xs font-semibold uppercase tracking-wide text-muted">
+            <div className="grid grid-cols-7 border-b border-line bg-paper text-center text-xs font-medium text-muted">
               {WEEKDAYS.map((d) => (
                 <div key={d} className="py-1.5 sm:py-2">
                   <span className="sm:hidden">{d.slice(0, 1)}</span>

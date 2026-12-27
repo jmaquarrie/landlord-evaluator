@@ -20,7 +20,7 @@ import { milestoneStage } from '../../lib/defaults.js';
 import { hashQuery } from '../../router.js';
 import { CHART } from '../../lib/chartColours.js';
 
-const link = 'font-medium text-brand hover:underline';
+const link = 'font-medium text-ink hover:underline';
 const cash = (n) => (n == null ? 'Unknown' : money(Math.round(n)));
 const period = (iso) =>
   iso === 'now'

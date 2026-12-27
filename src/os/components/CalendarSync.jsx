@@ -12,7 +12,7 @@ const when = (iso) => new Date(iso).toLocaleString('en-GB', { day: 'numeric', mo
 function Setup() {
   return (
     <ol className="list-decimal space-y-1.5 pl-5 text-sm">
-      <li><a className="font-medium text-brand underline" download="nectaros-google-calendar.json" href={workflow}>Download the n8n workflow</a> and import it into your n8n.</li>
+      <li><a className="font-medium text-ink underline decoration-edge underline-offset-2" download="nectaros-google-calendar.json" href={workflow}>Download the n8n workflow</a> and import it into your n8n.</li>
       <li>On both Google steps, choose a Google Calendar sign-in, or create one. A Gmail sign-in does not cover calendars.</li>
       <li>On both NectarOS steps, choose the same Header Auth sign-in your other NectarOS workflows use.</li>
       <li>Run it once, then switch it on. Your calendars appear here.</li>
@@ -106,7 +106,7 @@ export default function CalendarSync({ settings, onClose, onSynced }) {
               <span>Send NectarOS events to Google</span>
               <Tag tone={outbound.enabled ? 'success' : 'neutral'}>{outbound.enabled ? 'On' : 'Off'}</Tag>
             </div>
-            <p className="mt-0.5 text-xs text-muted">Set up in <a href="#/settings/calendar" onClick={onClose} className="font-medium text-brand hover:underline">Settings › Calendar</a>.</p>
+            <p className="mt-0.5 text-xs text-muted">Set up in <a href="#/settings/calendar" onClick={onClose} className="font-medium text-ink hover:underline">Settings › Calendar</a>.</p>
           </div>
           <Button size="sm" disabled={!!busy || !outbound.enabled} onClick={() => run('push', async () => {
             const r = await api.post('/api/calendar/sync-outbound', {});

@@ -61,7 +61,7 @@ function RecipeRow({ item, busy, onRun, onRemove }) {
   return (
     <li className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm first:pt-0 last:pb-0">
       <div className="min-w-0">
-        <a href={run ? `#/recipes/runs/${encodeURIComponent(run.id)}` : `#/recipes/${encodeURIComponent(recipe.id)}`} className="block truncate font-medium text-brand hover:underline">
+        <a href={run ? `#/recipes/runs/${encodeURIComponent(run.id)}` : `#/recipes/${encodeURIComponent(recipe.id)}`} className="block truncate font-medium text-ink hover:underline">
           {recipe?.name || run?.recipe_name || run?.recipe_slug || 'Recipe run'}
         </a>
         <span className="text-xs text-muted">
@@ -319,7 +319,7 @@ function Contact({ id }) {
           {c.kind}
           {c.kind && companyLabel ? ' · ' : ''}
           {companyLabel && (linkedCompany?.id
-            ? <a href={companyHref(linkedCompany)} className="text-brand hover:underline">{companyLabel}</a>
+            ? <a href={companyHref(linkedCompany)} className="text-ink hover:underline">{companyLabel}</a>
             : companyLabel)}
         </>}
         actions={canWrite && !c.deleted_at && (
@@ -381,9 +381,9 @@ function Contact({ id }) {
             </div>
           </section>
           <Card title="About this contact">
-            <ContactField edit={editCore} history={history('company')} label="Company" value={companyLabel ? (linkedCompany?.id ? <a className="text-brand underline" href={companyHref(linkedCompany)}>{companyLabel}</a> : companyLabel) : '—'} />
+            <ContactField edit={editCore} history={history('company')} label="Company" value={companyLabel ? (linkedCompany?.id ? <a className="text-ink underline decoration-edge underline-offset-2" href={companyHref(linkedCompany)}>{companyLabel}</a> : companyLabel) : '—'} />
             <ContactField edit={editCore} history={history('email')} label="Email" value={c.email ? mailLink : '—'} />
-            <ContactField edit={editCore} history={history('phone')} label="Phone" value={c.do_not_call ? c.phone || '—' : c.phone ? <a className="text-brand underline" href={`tel:${c.phone}`}>{c.phone}</a> : '—'} />
+            <ContactField edit={editCore} history={history('phone')} label="Phone" value={c.do_not_call ? c.phone || '—' : c.phone ? <a className="text-ink underline decoration-edge underline-offset-2" href={`tel:${c.phone}`}>{c.phone}</a> : '—'} />
             <ContactField edit={editCore} history={history('preferred_channel')} label="Preferred channel" value={PREFERRED_CHANNEL_LABELS[c.preferred_channel] || 'No preference'} />
             <ContactField edit={editCore} history={history('do_not_call')}
               label="Do not call"
@@ -447,7 +447,7 @@ function LinkedName({ link }) {
   const def = LINKABLE[link.record_type];
   const rec = useLoad(() => (def ? api.get(`/api/${def.path}/${link.record_id}`) : Promise.resolve(null)), link.record_id);
   const name = rec.data ? (def.name ? def.name(rec.data) : rec.data.name) : rec.error ? '(no access)' : '…';
-  return def ? <span className="inline-flex items-center gap-2"><a className="font-medium text-brand hover:underline" href={def.href(link.record_id, rec.data)}>{name}</a>
+  return def ? <span className="inline-flex items-center gap-2"><a className="font-medium text-ink hover:underline" href={def.href(link.record_id, rec.data)}>{name}</a>
     {link.record_type==='property' && <PropertyEdit property={rec.data} onSaved={rec.reload}/>}</span> : <span>{link.record_id}</span>;
 }
 

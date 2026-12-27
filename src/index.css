@@ -22,10 +22,12 @@
   --brand: 194 65 12;
   --brand-soft: 255 240 234;
   --brand-bright: 255 122 89;
-  --menu: 17 22 28;
-  --menu-soft: 26 34 43;
+  --menu: 250 250 251;
+  --menu-soft: 236 237 240;
+  --menu-ink: 27 29 33;
+  --menu-key: 194 65 12;
   --font-body: Geist, Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --font-heading: "Bricolage Grotesque", Geist, ui-sans-serif, system-ui, sans-serif;
+  --font-heading: Geist, Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
 
 html,
@@ -43,7 +45,7 @@ html {
 }
 
 body {
-  @apply bg-paper text-ink font-sans text-sm leading-snug;
+  @apply bg-surface text-ink font-sans text-sm leading-snug;
 }
 
 /* Out of sight until the keyboard reaches it. */
@@ -73,13 +75,35 @@ body {
 @layer components {
   /* Surfaces. panel: a card. panel-inset: a box or row inside one. panel-pop: floats over the page. */
   .panel {
-    @apply rounded-xl border border-line bg-surface shadow-card;
+    @apply rounded-xl border border-line bg-surface;
   }
   .panel-inset {
     @apply rounded-lg border border-line bg-surface;
   }
   .panel-pop {
     @apply rounded-xl border border-line bg-surface shadow-float;
+  }
+
+  /* Today: its cards are lists under a heading and a line, with no boxes round them. */
+  .flat-cards section.panel {
+    @apply rounded-none border-0 px-0 py-1;
+  }
+  .flat-cards section.panel > header {
+    @apply mb-1 border-b border-line pb-1;
+  }
+
+  /* The left side of a record's page: its cards lose their boxes and are split by thin lines. */
+  .record-rail > * + * {
+    @apply border-t border-line;
+  }
+  .record-rail > .panel {
+    @apply rounded-none border-x-0 border-b-0 bg-transparent px-0 py-3.5;
+  }
+  .record-rail > .panel:first-child {
+    @apply border-t border-line;
+  }
+  .record-rail > .panel > * {
+    padding-inline: 0;
   }
 
   /* DataTable. :where keeps these weak, so a cell can still set its own padding or alignment. */
@@ -91,10 +115,10 @@ body {
   }
   :where(.data-table) :where(th) {
     text-align: inherit;
-    font-weight: 600;
+    font-weight: 500;
   }
   :where(.data-table:not(.table-flush) > thead > tr) {
-    background: rgb(var(--paper) / 0.7);
+    background: transparent;
   }
   :where(.data-table > tbody > tr, .data-table > tfoot > tr) {
     border-top: 1px solid theme('colors.line');
@@ -308,10 +332,10 @@ html { scroll-padding-top: 3.5rem; }
   box-sizing: border-box;
   max-width: 100%;
   height: 1.25rem;
-  padding: 0 0.5rem;
-  border-radius: 9999px;
-  font-size: 11px;
-  font-weight: 600;
+  padding: 0 0.4375rem;
+  border-radius: 0.375rem;
+  font-size: 12px;
+  font-weight: 500;
   line-height: 1;
   letter-spacing: normal;
   white-space: nowrap;
@@ -413,10 +437,8 @@ details[open] > summary::before {
 
 /* Every table header reads the same, whichever page drew it. */
 table > thead th {
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.025em;
-  text-transform: uppercase;
+  font-size: 12px;
+  font-weight: 500;
   color: theme('colors.muted');
 }
 table > thead th button {

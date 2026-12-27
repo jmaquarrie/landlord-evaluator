@@ -295,7 +295,7 @@ function CallsInboxView({ routeCallId }) {
       {vapiStatus.data && !vapiStatus.data.configured && (
         <Notice tone="neutral">
           AI calls are not connected, so only calls made or logged here show.{' '}
-          {session.isAdmin && <a href="#/settings/recipes" className="font-medium text-brand underline">Connect Vapi</a>}
+          {session.isAdmin && <a href="#/settings/recipes" className="font-medium text-ink underline decoration-edge underline-offset-2">Connect Vapi</a>}
         </Notice>
       )}
       {notice && <Notice tone="success">{notice}</Notice>}
@@ -641,7 +641,7 @@ function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
 
           {/* Related Objects Bar */}
           <div className="no-scrollbar flex flex-nowrap items-center gap-1.5 overflow-x-auto text-xs sm:flex-wrap sm:overflow-visible">
-            <span className="text-2xs font-semibold uppercase tracking-wide text-muted">Related:</span>
+            <span className="text-xs font-medium text-muted">Related:</span>
             {call.contact_id && (
               <Button size="sm" href={`#/contact/${encodeURIComponent(call.contact_id)}`}>
                 Contact: {call.contact_name || 'Open'}
@@ -699,7 +699,7 @@ function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
             <div className="space-y-3">
               {call.summary && (
                 <div className="rounded-lg border border-line bg-paper/50 p-3">
-                  <div className="text-2xs font-semibold uppercase tracking-wide text-muted">Summary</div>
+                  <div className="text-xs font-medium text-muted">Summary</div>
                   <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-ink"><LinkedText>{call.summary}</LinkedText></p>
                 </div>
               )}
@@ -713,7 +713,7 @@ function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
 
               {actionItems.length > 0 && (
                 <div className="space-y-1.5">
-                  <div className="text-2xs font-semibold uppercase tracking-wide text-muted">Suggested follow-ups</div>
+                  <div className="text-xs font-medium text-muted">Suggested follow-ups</div>
                   <ul className="space-y-1">
                     {actionItems.map((item, i) => {
                       const label = typeof item === 'string' ? item : item?.title || item?.text || item?.name || JSON.stringify(item);
@@ -737,7 +737,7 @@ function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
 
               {extractedEntries.length > 0 && (
                 <div className="overflow-hidden rounded-lg border border-line">
-                  <div className="border-b border-line bg-paper/60 px-3 py-1.5 text-2xs font-semibold uppercase tracking-wide text-muted">
+                  <div className="border-b border-line bg-paper/60 px-3 py-1.5 text-xs font-medium text-muted">
                     Extracted details
                   </div>
                   <DataTable size="sm">
@@ -782,7 +782,7 @@ function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
                     {linkedTasks.map((t) => (
                       <li key={t.id} className="flex items-center justify-between gap-2 px-3 py-2 text-xs">
                         <div className="min-w-0">
-                          <a href={`#/tasks?task=${encodeURIComponent(t.id)}`} className={cx('font-semibold text-brand hover:underline', t.done_at && 'line-through text-muted')}>
+                          <a href={`#/tasks?task=${encodeURIComponent(t.id)}`} className={cx('font-semibold text-ink hover:underline', t.done_at && 'line-through text-muted')}>
                             {t.name}
                           </a>
                           <div className="text-2xs text-muted">
@@ -812,7 +812,7 @@ function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
                   <ul className="panel-inset divide-y divide-line">
                     {attachedRecipes.map((r) => (
                       <li key={r.id} className="flex items-center justify-between gap-2 px-3 py-2 text-xs">
-                        <a href={`#/recipes/${encodeURIComponent(r.id)}`} className="font-medium text-brand hover:underline">
+                        <a href={`#/recipes/${encodeURIComponent(r.id)}`} className="font-medium text-ink hover:underline">
                           {r.name}
                         </a>
                         <Tag tone={r.is_one_shot ? 'warning' : 'info'}>{r.is_one_shot ? 'One-shot' : 'Recipe'}</Tag>

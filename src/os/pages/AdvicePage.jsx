@@ -11,7 +11,7 @@ import { SellOrHold } from './PlanningPage.jsx';
 const g = (n) => (n == null ? '—' : `${n < 0 ? '−' : ''}£${Math.abs(Math.round(n)).toLocaleString('en-GB')}`);
 const signed = (n) => (Math.round(n) > 0 ? `+${g(n)}` : g(n));
 const TONES = { keep: 'success', rent: 'accent', refinance: 'accent', sell: 'warning', company: 'accent' };
-const link = 'text-brand underline';
+const link = 'text-ink underline decoration-edge underline-offset-2';
 
 /** Property > What to do. */
 export function WhatToDo({ p }) {

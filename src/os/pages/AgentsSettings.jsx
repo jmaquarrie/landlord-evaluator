@@ -197,7 +197,7 @@ function Destination({ target, row, onSync, busy }) {
               : info.status}
       </span>
       {pending ? (
-        <a className="text-brand underline" href={'#/?approval=' + info.approvalId}>
+        <a className="text-ink underline decoration-edge underline-offset-2" href={'#/?approval=' + info.approvalId}>
           Review on Today
         </a>
       ) : (
@@ -349,7 +349,7 @@ export default function AgentsSettings() {
             {!options.length && (
               <p className="text-sm">Connect your Hermes API server, then refresh this list to choose a model.</p>
             )}
-            <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm text-brand underline">
+            <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm text-ink underline decoration-edge underline-offset-2">
               <a href="#/chat">Open chat</a>
               <a href="#/settings/research">Choose a research agent</a>
             </div>
@@ -368,7 +368,7 @@ export default function AgentsSettings() {
             </p>
             <p>n8n · {targets.includes('n8n') ? 'Configured' : 'Set N8N_AGENT_SYNC_URL and N8N_AGENT_SYNC_KEY'}</p>
             <a
-              className="mt-2 block text-brand underline"
+              className="mt-2 block text-ink underline decoration-edge underline-offset-2"
               href="https://github.com/jmaquarrie/landlord-evaluator/blob/main/docs/WORKSHOP.md"
               target="_blank"
               rel="noreferrer"

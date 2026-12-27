@@ -193,7 +193,7 @@ function Company({ id }) {
             </span>
             {co.email && (
               <p className="mt-3 truncate text-sm">
-                <a className="text-brand hover:underline" href={`mailto:${co.email}`}>
+                <a className="text-ink hover:underline" href={`mailto:${co.email}`}>
                   {co.email}
                 </a>
               </p>
@@ -218,7 +218,7 @@ function Company({ id }) {
               label="Website"
               value={
                 websiteHref ? (
-                  <a className="text-brand underline" href={websiteHref} target="_blank" rel="noreferrer">
+                  <a className="text-ink underline decoration-edge underline-offset-2" href={websiteHref} target="_blank" rel="noreferrer">
                     {co.website.replace(/^https?:\/\//i, '')}
                   </a>
                 ) : (
@@ -230,7 +230,7 @@ function Company({ id }) {
               label="Email"
               value={
                 co.email ? (
-                  <a className="text-brand underline" href={`mailto:${co.email}`}>
+                  <a className="text-ink underline decoration-edge underline-offset-2" href={`mailto:${co.email}`}>
                     {co.email}
                   </a>
                 ) : (
@@ -242,7 +242,7 @@ function Company({ id }) {
               label="Phone"
               value={
                 co.phone ? (
-                  <a className="text-brand underline" href={`tel:${co.phone}`}>
+                  <a className="text-ink underline decoration-edge underline-offset-2" href={`tel:${co.phone}`}>
                     {co.phone}
                   </a>
                 ) : (
@@ -306,7 +306,7 @@ function Company({ id }) {
                       </span>
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
-                          <a href={`#/contact/${encodeURIComponent(c.id)}`} className="inline-block py-1 font-medium text-brand hover:underline">
+                          <a href={`#/contact/${encodeURIComponent(c.id)}`} className="inline-block py-1 font-medium text-ink hover:underline">
                             {c.name}
                           </a>
                           {c.core_team && <span title="Core team"><Glyph name="star" filled /></span>}
@@ -393,7 +393,7 @@ function Company({ id }) {
                 {session.isAdmin && (
                   <>
                     {' '}
-                    <a href="#/settings/fields" className="text-brand underline">
+                    <a href="#/settings/fields" className="text-ink underline decoration-edge underline-offset-2">
                       Create custom fields in Settings
                     </a>
                     .
