@@ -265,8 +265,8 @@ export function Answer({ label, tone = 'neutral', figure, unit, title, info, bod
   const [box, words] = ANSWER_LOOK[tone] || ANSWER_LOOK.neutral;
   return (
     <section aria-label={label} data-answer="" className={cx('overflow-hidden rounded-xl border shadow-card', box)}>
-      <div className="flex flex-col gap-3 p-3 sm:p-4 md:flex-row md:items-center md:gap-8">
-        <div className="min-w-0 md:flex-1">
+      <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-3 p-3 sm:p-4">
+        <div className="min-w-0 grow basis-72">
           <div className="flex items-center gap-1 text-xs font-medium text-ink/70">{label}{info && <Info>{info}</Info>}</div>
           {figure != null && (
             <p className={cx('mt-0.5 break-words font-display text-4xl font-bold leading-none tabular-nums tracking-tight', words)}>
@@ -277,7 +277,7 @@ export function Answer({ label, tone = 'neutral', figure, unit, title, info, bod
           {body && <div className="mt-1 max-w-2xl text-sm text-ink/80">{body}</div>}
           {actions && <div className="no-print mt-3 flex flex-wrap items-center gap-2">{actions}</div>}
         </div>
-        {picture && <div className="min-w-0 md:w-[22rem] md:shrink-0">{picture}</div>}
+        {picture && <div className="min-w-0 grow basis-64 sm:max-w-sm">{picture}</div>}
       </div>
       {children}
       {figures && <div className="overflow-hidden border-t border-line"><FigureCells>{figures}</FigureCells></div>}
