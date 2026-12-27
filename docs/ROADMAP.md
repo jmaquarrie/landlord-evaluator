@@ -408,3 +408,4 @@ One pull request each, in this order. Each one makes something the app already k
 - [x] Visits to empty properties: Today and the bell ask for a condition visit every two weeks while an owned property has no active tenancy. Record visits under Property › Tenancy (`attention.js`, migration 068).
 - [x] Reply to the agent from a viewing: make an offer, decline, say you are thinking it over or ask to view again. Edit it yourself or have AI reword it, then approve and send (`agentReply.js`, `AgentReply.jsx`, `viewingReply.js`).
 
+- [x] Recipes easy to manage: a run says where it is, what went wrong and how to fix it, in plain words (`runWords.js`, `RecipeRunPage.jsx`). Lists of runs filter by Needs you, Went wrong, Still going and Finished. "Dry run" is now Test it.

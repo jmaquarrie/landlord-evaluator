@@ -8,7 +8,7 @@ const SCREENS = [
   '/deals', '/deal/:deal', '/deal/:deal/options', '/deal/:deal/viewing', '/deal/:deal/paperwork', '/buy-box', '/deal-inbox', '/outreach', '/areas', '/rents',
   '/tasks', '/project/:project', '/tenant-projects', '/maintenance', '/dashboards', '/dashboards/sales', '/dashboards/:dashboard', '/reports', '/reports/new', '/reports/:report', '/reports/:pivot',
   '/finance', '/finance/transactions', '/finance/reports', '/finance/borrowing', '/finance/insurance', '/finance/suppliers', '/statement/:statement', '/lender-pack', '/growth',
-  '/contacts', '/contact/:contact', '/companies', '/company/:company', '/lists', '/recipes', '/recipes/:recipe', '/recipes/runs', '/recipes/one-shots', '/recipes/marketplace', '/recipes/tables', '/recipes/data',
+  '/contacts', '/contact/:contact', '/companies', '/company/:company', '/lists', '/recipes', '/recipes/:recipe', '/recipes/runs', '/recipes/runs/:run', '/recipes/:recipe?tab=history', '/recipes/:recipe?tab=errors', '/recipes/one-shots', '/recipes/marketplace', '/recipes/tables', '/recipes/data',
   '/workflows', '/workshop', '/chat', '/ask', '/history', '/history/logs', ...SETTINGS.map((s) => `/settings/${s}`),
 ];
 

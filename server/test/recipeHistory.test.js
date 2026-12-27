@@ -117,5 +117,12 @@ describe('Recipe and one-shot history & errors', () => {
     expect(history.counts.records).toBe(1);
     expect(history.records[0].record_label).toBe('Joe Bloggs');
     expect(history.counts.totalErrors).toBe(0);
+
+    // Held for the call hours: the step keeps the reason, and nothing has gone wrong. A failed first try has.
+    await db.query("UPDATE recipe_step_runs SET status = 'pending', error = 'Outside the call hours', defer_reason = 'call_hours'");
+    expect((await getRecipeHistory(db, shot.id)).counts.totalErrors).toBe(0);
+    await db.query("UPDATE recipe_step_runs SET error = 'fetch failed', defer_reason = NULL");
+    expect((await getRecipeHistory(db, shot.id)).counts.failed).toBe(1);
+    expect((await getRecipeHistory(db, shot.id, { countsOnly: true })).counts.failed).toBe(1);
   });
 });

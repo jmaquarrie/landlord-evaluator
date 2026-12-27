@@ -424,13 +424,13 @@ export function checkPostCallCommitment(run, extracted) {
   }
   const limits = run?.limits || {};
   if (extracted.priceGBP != null && limits.maxSpendGBP != null && Number(extracted.priceGBP) > Number(limits.maxSpendGBP)) {
-    reasons.push(`Quoted price £${extracted.priceGBP} exceeds maxSpendGBP £${limits.maxSpendGBP}.`);
+    reasons.push(`They quoted £${extracted.priceGBP}, which is more than this recipe’s limit of £${limits.maxSpendGBP}.`);
   }
   if (extracted.overBudget === true || extracted.withinLimits === false) {
-    reasons.push('Call outcome is over budget or outside configured limits.');
+    reasons.push('What they offered is over this recipe’s limits.');
   }
   if (!limits.mayCommit && (extracted.booked === true || extracted.commitment === true || extracted.agreed === true)) {
-    reasons.push('Call resulted in a booking or commitment while mayCommit is false.');
+    reasons.push('Something was agreed on the call, and this recipe can’t agree to things without you.');
   }
   return { needsApproval: reasons.length > 0, reasons };
 }

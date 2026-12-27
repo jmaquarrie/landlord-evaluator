@@ -60,7 +60,7 @@ function RecipeRow({ item, busy, onRun, onRemove }) {
           {recipe?.name || run?.recipe_name || run?.recipe_slug || 'Recipe run'}
         </a>
         <span className="text-xs text-muted">
-          {[run?.dry_run && 'Dry run', oneShot ? 'One-shot' : !run && 'Attached recipe', run?.started_at && dayMonth(run.started_at.slice(0, 10))].filter(Boolean).join(' · ')}
+          {[run?.dry_run && 'Test', oneShot ? 'One-shot' : !run && 'Attached recipe', run?.started_at && dayMonth(run.started_at.slice(0, 10))].filter(Boolean).join(' · ')}
         </span>
       </div>
       <div className="flex items-center gap-1.5">
