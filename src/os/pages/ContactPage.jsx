@@ -5,7 +5,7 @@ import ComposeEmail from '../components/ComposeEmail.jsx';
 import ContactTimeline from '../components/ContactTimeline.jsx';
 import { PropertyEdit } from './PropertyPage.jsx';
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { Button, Card, Modal, Notice, Row, Select, Tag, IconButton, TextButton, BackLink, Glyph, QuickAction } from '../../components/ui.jsx';
+import { Button, Card, Notice, Row, Select, Tag, IconButton, TextButton, BackLink, Glyph, QuickAction } from '../../components/ui.jsx';
 import { toastSaved } from '../toast.js';
 import { api, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
@@ -18,6 +18,7 @@ import { chooseOneShot } from '../components/OneShotChooser.jsx';
 import { dayMonth, initials } from '../format.js';
 import { ContactModal, companyHref, resolveCompany } from './ContactsPage.jsx';
 import { AllFieldsModal } from './ContactFields.jsx';
+import FormModal from '../components/FormModal.jsx';
 
 const PREFERRED_CHANNEL_LABELS = { email: 'Email', sms: 'SMS', call: 'Phone call' };
 
@@ -108,8 +109,8 @@ function ActiveRecipesCard({ contact, companyLabel }) {
     const live = runs.filter((r) => !FINISHED_RUN.has(r.status));
     const name = recipe?.name || runs[0]?.recipe_name || 'this recipe';
     if (!(await confirmDialog({
-      title: 'Remove from recipe',
-      message: `Remove ${contact.name} from “${name}”?${live.length ? ' The run in progress stops.' : ''} The recipe itself is kept.`,
+      title: `Remove ${contact.name} from “${name}”?`,
+      message: `${live.length ? 'The run in progress stops. ' : ''}The recipe itself is kept.`,
       confirmLabel: 'Remove',
     }))) return;
     setBusy(true);
@@ -247,8 +248,8 @@ function Contact({ id }) {
   };
   const remove = async () => {
     if (!(await confirmDialog({
-      title: 'Delete contact',
-      message: `Delete ${c.name}? It goes to the Contacts archive and can be restored for 90 days.`,
+      title: `Delete ${c.name}?`,
+      message: 'You can bring them back from the Contacts archive for 90 days.',
       confirmLabel: 'Delete',
       cancelLabel: 'Cancel',
       danger: true,
@@ -469,16 +470,13 @@ function LinkModal({ contactId, onClose, onSaved }) {
     }
   };
   return (
-    <Modal open title="Link to a record" onClose={onClose} footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!recordId} onClick={save}>Link</Button></>}>
-      <div className="space-y-3">
-        <ErrorNotice error={error || options.error} />
+    <FormModal title="Link to a record" onClose={onClose} save={save} error={error || options.error} needs={!recordId && `a ${def.label.toLowerCase()}`}>
         <Select label="Type" value={type} onChange={(v) => { setType(v); setRecordId(''); }} options={kinds.map(([k, v]) => ({ value: k, label: v.label }))} />
         <Select label={def.label} value={recordId} onChange={setRecordId}
           options={[{ value: '', label: 'Choose…' }, ...(options.data || []).map((r) => ({ value: r.id, label: def.name ? def.name(r) : r.name }))]} />
         <Select label="Role" value={role} onChange={setRole}
-          options={[{ value: '', label: '—' }, ...['Selling agent', 'Letting agent', 'Builder', 'Electrician', 'Plumber', 'Gas Safe engineer', 'Solicitor', 'Broker', 'Surveyor', 'Accountant', 'Vendor', 'JV partner'].map((r) => ({ value: r, label: r }))]} />
-      </div>
-    </Modal>
+          options={[{ value: '', label: 'Not set' }, ...['Selling agent', 'Letting agent', 'Builder', 'Electrician', 'Plumber', 'Gas Safe engineer', 'Solicitor', 'Broker', 'Surveyor', 'Accountant', 'Vendor', 'JV partner'].map((r) => ({ value: r, label: r }))]} />
+    </FormModal>
   );
 }
 

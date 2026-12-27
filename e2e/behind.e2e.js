@@ -6,7 +6,7 @@ test('pressing a bar opens the records behind it', async ({ page, open, ids }) =
   await page.locator('main .recharts-bar-rectangle').first().click();
   const window = page.getByRole('dialog', { name: 'Lead' });
   await expect(window.getByRole('row').nth(1)).toContainText('Lead');
-  await window.getByRole('button', { name: 'Close' }).click();
+  await window.locator('footer').getByRole('button', { name: 'Close' }).click();
   await expect(window).toHaveCount(0);
 });
 

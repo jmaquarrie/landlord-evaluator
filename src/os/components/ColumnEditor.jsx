@@ -20,7 +20,7 @@ export default function ColumnEditor({ all, shown, standard, onSave, onClose, ow
   const free = all.filter((c) => !keys.includes(c.key));
   return (
     <Modal open title="Edit columns" onClose={onClose} footer={<>
-      <Button disabled={busy} onClick={() => setKeys(standard)}>Reset</Button>
+      <div className="mr-auto"><Button disabled={busy} onClick={() => setKeys(standard)}>Reset</Button></div>
       <Button disabled={busy} onClick={onClose}>Cancel</Button>
       <Button variant="primary" disabled={busy} onClick={save}>Save</Button>
     </>}>

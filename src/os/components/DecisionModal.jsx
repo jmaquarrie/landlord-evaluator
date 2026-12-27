@@ -2,11 +2,13 @@
 // settings for each choice. The server decides what to show for each kind of item (decisionForms.js),
 // so this only draws it. Nothing is sent, rung or saved until the main button is pressed.
 import { useEffect, useRef, useState } from 'react';
-import { Button, Field, Input, Modal, Notice, Picker, Select, Spinner, TextArea, TextButton, TextInput, cx } from '../../components/ui.jsx';
+import { Button, Input, Notice, Picker, Select, Spinner, TextArea, TextButton, TextInput, cx } from '../../components/ui.jsx';
 import { matchPayments } from '../../lib/bankMatch.js';
 import { emailText } from '../../lib/emailView.js';
 import { api, openAttachment, useLoad } from '../api.js';
 import { ErrorNotice, Loading } from '../components.jsx';
+import { thingIn } from '../../lib/formWords.js';
+import FormModal, { More } from './FormModal.jsx';
 import { DecisionRun, decisionDate } from './DecisionDetails.jsx';
 
 const pence = (v) => (typeof v === 'number' ? v.toFixed(2) : v);
@@ -117,7 +119,7 @@ function PeopleField({ field, value, onChange }) {
 }
 
 function FormField({ field: f, value, onChange }) {
-  const label = f.required ? f.label : `${f.label} (optional)`;
+  const { label } = f;
   if (f.type === 'lines') return <div className="sm:col-span-2"><LinesField field={f} value={value} onChange={onChange} /></div>;
   if (f.type === 'people') return <div className="sm:col-span-2"><PeopleField field={f} value={value} onChange={onChange} /></div>;
   if (f.type === 'long') return <TextArea className="sm:col-span-2" label={label} hint={f.help} rows={f.key === 'body' ? 10 : 4} value={value} onChange={onChange} />;
@@ -165,6 +167,8 @@ export default function DecisionModal({ id, onClose, onDone }) {
   const set = (key, v) => setAnswers((all) => ({ ...all, [outcome.value]: { ...all[outcome.value], [key]: v } }));
   const property = outcome?.fields.find((f) => f.key === 'property_id')?.options?.find((o) => o.value && o.value === values.property_id);
 
+  const missing = outcome ? outcome.fields.filter((f) => f.required && !(f.unless && values[f.unless]) && !values[f.key]?.length && !values[f.key]).map((f) => thingIn(f.label)) : [];
+
   const decide = async (decision) => {
     setBusy(decision);
     setError(null);
@@ -182,11 +186,10 @@ export default function DecisionModal({ id, onClose, onDone }) {
   };
 
   return (
-    <Modal open wide title={form?.title || 'Decision'} onClose={() => { if (!busy || busy === 'suggest') onClose(); }}
-      footer={form && <>
-        <Button disabled={!!busy && busy !== 'suggest'} onClick={() => decide('reject')}>{busy === 'reject' ? 'Rejecting…' : form.unpicked ? 'None of these' : 'Reject'}</Button>
-        <Button variant="primary" disabled={!!busy || !!form.blocked || undecided} onClick={() => decide('approve')}>{busy === 'approve' ? 'Working…' : outcome.button}</Button>
-      </>}>
+    <FormModal title={form?.title || 'Decision'} onClose={onClose} canWrite={!!form} enter={false} wide={!!outcome?.fields.some((f) => ['lines', 'long', 'people'].includes(f.type))}
+      busy={!!busy && busy !== 'suggest'} disabled={busy === 'suggest' || !!form?.blocked} busyLabel={busy === 'approve' ? 'Working…' : outcome?.button} saveLabel={outcome?.button} save={() => decide('approve')}
+      needs={form && !form.blocked && !busy ? (undecided ? ['a choice'] : missing) : []} error={error}
+      left={form && <Button disabled={!!busy && busy !== 'suggest'} onClick={() => decide('reject')}>{busy === 'reject' ? 'Rejecting…' : form.unpicked ? 'None of these' : 'Reject'}</Button>}>
       {load.loading ? <Loading /> : !form ? <ErrorNotice error={load.error} onRetry={load.reload} /> : (
         <div className="space-y-4 break-words">
           <div className="space-y-1.5 text-sm">
@@ -222,13 +225,12 @@ export default function DecisionModal({ id, onClose, onDone }) {
             </div>
           )}
           {form.suggest === 'offer' && <Button size="sm" disabled={!!busy} onClick={suggest}>Suggest with AI</Button>}
-          <Field label="Note (optional)" hint="Kept with the decision.">
-            {(fid) => <Input id={fid} className="w-full" maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} />}
-          </Field>
-          <ErrorNotice error={error} />
+          <More name="decision" label="Add a note" hint="Kept with the decision" values={[note]}>
+            <Input aria-label="Note" className="w-full" maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} />
+          </More>
         </div>
       )}
-    </Modal>
+    </FormModal>
   );
 }
 

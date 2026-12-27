@@ -12,7 +12,7 @@ import { api, openFile, useLoad } from './os/api.js';
 import { StoreProvider, useStore } from './state/store.jsx';
 import { useRoute } from './router.js';
 import { useDialogFocus } from './lib/dialogFocus.js';
-import { Button, EmptyState, Modal, Segmented, Tag, TextInput, cx, IconButton, TextButton, Heading, Glyph, tabClass, useTabInView, Input, LogoLoader } from './components/ui.jsx';
+import { Button, EmptyState, Modal, Segmented, Tag, TextInput, cx, IconButton, TextButton, Heading, Glyph, tabClass, useTabInView, Input, LogoLoader, Toggle, Chip } from './components/ui.jsx';
 import { PageOwner, usePagesWithDocked } from './lib/dockedModals.js';
 import { ConfirmProvider } from './os/ConfirmDialog.jsx';
 import { DirectCallHost } from './os/components/DirectCall.jsx';
@@ -26,6 +26,7 @@ import { WALKTHROUGH_GROUPS, availableWalkthroughs, walkthroughForSection } from
 import { logEvent } from './os/appLog.js';
 import { AccountMenu } from './os/Account.jsx';
 import { useInboxCounts } from './os/inboxCounts.js';
+import FormModal, { More } from './os/components/FormModal.jsx';
 import { ActionsMenu, SectionBarContext, SignInLink } from './os/components.jsx';
 import { sectionBarFor } from './lib/sectionNav.js';
 import { FINANCE_TABS, SECTION_LINKS, findSection } from './lib/pageSections.js';
@@ -485,21 +486,12 @@ function SidebarWorkspaceCard({ onNavigate, top }) {
   );
 }
 
-function EditMenuModal({ open, onClose, byId, currentPref, onSaved }) {
+function EditMenuModal({ onClose, byId, currentPref, onSaved }) {
   const session = useSession();
-  const [entries, setEntries] = useState([]);
+  const [entries, setEntries] = useState(() => resolveEditableSidebarEntries(DESTINATIONS, byId, currentPref, session.canOpen));
   const [expanded, setExpanded] = useState(() => new Set());
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
-  const wasOpen = useRef(false);
-
-  useEffect(() => {
-    if (open && !wasOpen.current) {
-      setEntries(resolveEditableSidebarEntries(DESTINATIONS, byId, currentPref, session.canOpen));
-      setError(null);
-    }
-    wasOpen.current = open;
-  }, [open, byId, currentPref, session.canOpen]);
 
   const toggleGroupExpand = (key) => {
     setExpanded((prev) => {
@@ -542,7 +534,7 @@ function EditMenuModal({ open, onClose, byId, currentPref, onSaved }) {
       window.dispatchEvent(new Event('nectar:sidebar-nav'));
       onClose();
     } catch (e) {
-      setError(e?.message || 'Could not save menu layout.');
+      setError(e);
     } finally {
       setSaving(false);
     }
@@ -563,64 +555,23 @@ function EditMenuModal({ open, onClose, byId, currentPref, onSaved }) {
   const handleSave = () => persist(entriesToPreference(entries));
 
   return (
-    <Modal
-      open={open}
-      title="Edit menu"
-      onClose={onClose}
-      footer={(
-        <div className="flex w-full flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <Button size="sm" disabled={saving} onClick={handleReset}>
-              Reset to default
-            </Button>
-            <Button size="sm" disabled={saving} onClick={handleStreamlined}>
-              Streamlined layout
-            </Button>
-          </div>
-          <div className="flex items-center gap-2">
-            <Button size="sm" disabled={saving} onClick={onClose}>Cancel</Button>
-            <Button size="sm" variant="primary" disabled={saving} onClick={handleSave}>
-              {saving ? 'Saving…' : 'Save menu'}
-            </Button>
-          </div>
-        </div>
-      )}
-    >
-      <div className="space-y-2.5 text-left">
-        <p className="text-xs text-muted">
-          Choose which menu items or groups to show, and use the arrow buttons to reorder them. Settings and Edit menu stay pinned at the bottom.
-        </p>
-        {error && (
-          <div role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
-            {error}
-          </div>
-        )}
-        <div className="max-h-[55vh] space-y-1.5 overflow-y-auto pr-0.5">
+    <FormModal title="Edit menu" onClose={onClose} save={handleSave} busy={saving} error={error}
+      left={<ActionsMenu label="Layouts" items={[
+        { label: 'Shorter menu', onClick: handleStreamlined },
+        { label: 'Reset to default', onClick: handleReset },
+      ]} />}>
+        <ul className="divide-y divide-line">
           {entries.map((entry, idx) => {
             const isGroup = entry.kind === 'group';
             const isOpen = expanded.has(entry.key);
             return (
-              <div key={entry.key} className="panel-inset">
-                <div className="flex items-center gap-2 px-2.5 py-2">
-                  <input
-                    type="checkbox"
-                    aria-label={`Show ${entry.label}`}
-                    checked={!entry.hidden}
-                    onChange={() => toggleEntryHidden(idx)}
-                    className="h-4 w-4 shrink-0 accent-brand"
-                  />
-                  <span className={cx('min-w-0 flex-1 truncate text-xs font-semibold', entry.hidden ? 'text-muted line-through' : 'text-ink')}>
-                    {entry.label}
-                  </span>
+              <li key={entry.key} className="py-1.5">
+                <div className="flex items-center gap-2">
+                  <div className="min-w-0 flex-1"><Toggle label={entry.label} checked={!entry.hidden} onChange={() => toggleEntryHidden(idx)} /></div>
                   {isGroup && (
-                    <button
-                      type="button"
-                      onClick={() => toggleGroupExpand(entry.key)}
-                      aria-expanded={isOpen}
-                      className="rounded-md px-1.5 py-0.5 text-2xs font-medium text-brand hover:bg-brand-soft"
-                    >
+                    <TextButton onClick={() => toggleGroupExpand(entry.key)} aria-expanded={isOpen}>
                       {isOpen ? 'Hide items' : `${entry.items.length} items`}
-                    </button>
+                    </TextButton>
                   )}
                   <div className="flex shrink-0 items-center gap-0.5">
                     <IconButton icon="up" label={`Move ${entry.label} up`} disabled={idx === 0} onClick={() => moveTop(idx, -1)} />
@@ -628,33 +579,23 @@ function EditMenuModal({ open, onClose, byId, currentPref, onSaved }) {
                   </div>
                 </div>
                 {isGroup && isOpen && (
-                  <div className="space-y-1 border-t border-line bg-paper/45 px-2.5 py-2 pl-7">
+                  <ul className="mt-1 space-y-1 pl-6">
                     {entry.items.map((child, cIdx) => (
-                      <div key={child.id} className="flex items-center gap-2 rounded-md bg-surface px-2 py-1 ring-1 ring-line/70">
-                        <input
-                          type="checkbox"
-                          aria-label={`Show ${child.label}`}
-                          checked={!child.hidden}
-                          onChange={() => toggleChildHidden(idx, child.id)}
-                          className="h-3.5 w-3.5 shrink-0 accent-brand"
-                        />
-                        <span className={cx('min-w-0 flex-1 truncate text-xs', child.hidden ? 'text-muted line-through' : 'text-ink')}>
-                          {child.label}
-                        </span>
+                      <li key={child.id} className="flex items-center gap-2">
+                        <div className="min-w-0 flex-1"><Toggle label={child.label} checked={!child.hidden} onChange={() => toggleChildHidden(idx, child.id)} /></div>
                         <div className="flex shrink-0 items-center gap-0.5">
                           <IconButton icon="up" label={`Move ${child.label} up`} disabled={cIdx === 0} onClick={() => moveChild(idx, cIdx, -1)} />
                           <IconButton icon="down" label={`Move ${child.label} down`} disabled={cIdx === entry.items.length - 1} onClick={() => moveChild(idx, cIdx, 1)} />
                         </div>
-                      </div>
+                      </li>
                     ))}
-                  </div>
+                  </ul>
                 )}
-              </div>
+              </li>
             );
           })}
-        </div>
-      </div>
-    </Modal>
+        </ul>
+    </FormModal>
   );
 }
 
@@ -841,13 +782,12 @@ function Sidebar({ active: here, settings, onNavigate }) {
         </div>
         <StatusCard />
       </div>
-      <EditMenuModal
-        open={editOpen}
+      {editOpen && <EditMenuModal
         onClose={() => setEditOpen(false)}
         byId={byId}
         currentPref={sidebarPref}
         onSaved={(nextPref) => setLocalNav(nextPref)}
-      />
+      />}
     </div>
   );
 }
@@ -1096,7 +1036,7 @@ function AdvancedSearchModal({ initialQuery = '', initial = null, onClose, onSel
       onClose={onClose}
       footer={
         <>
-          <Button onClick={reset}>Reset filters</Button>
+          <Button onClick={reset}>Clear</Button>
           <Button onClick={onClose}>Close</Button>
         </>
       }
@@ -1109,63 +1049,18 @@ function AdvancedSearchModal({ initialQuery = '', initial = null, onClose, onSel
           }}
           className="flex flex-col gap-3"
         >
-          <div className="flex flex-wrap items-end gap-2">
-            <TextInput
-              label="Search text"
-              placeholder="Address, name, postcode, subject, keyword…"
-              value={query}
-              onChange={setQuery}
-              className="min-w-0 w-full sm:min-w-[200px] sm:flex-1"
-              autoFocus
-            />
-            <Button type="submit" variant="primary">
-              Search
-            </Button>
+          <Input type="search" aria-label="Search for" placeholder="Address, name, postcode or word" value={query} onChange={(e) => setQuery(e.target.value)} className="w-full" autoFocus />
+          <div role="group" aria-label="What to search" className="flex flex-wrap items-center gap-1.5">
+            {offered.map((t) => <Chip key={t.id} active={types.includes(t.id)} onClick={() => toggleType(t.id)}>{t.label}</Chip>)}
+            <TextButton onClick={() => setTypes(types.length ? [] : ALL_SEARCH_TYPES)}>{types.length ? 'None' : 'All'}</TextButton>
           </div>
-
-          <div>
-            <div className="mb-1.5 flex items-center justify-between">
-              <span className="text-xs font-medium text-muted">Record types</span>
-              <div className="flex gap-2 text-xs">
-                <TextButton onClick={() => setTypes(ALL_SEARCH_TYPES)}>
-                  Select all
-                </TextButton>
-                <TextButton tone="muted" onClick={() => setTypes([])}>
-                  Clear
-                </TextButton>
-              </div>
+          <More name="search" label="Date and status" values={[dateFrom, dateTo, statusFilter]}>
+            <div className="grid gap-3 sm:grid-cols-3">
+              <TextInput label="From" type="date" value={dateFrom} onChange={setDateFrom} />
+              <TextInput label="To" type="date" value={dateTo} onChange={setDateTo} />
+              <TextInput label="Status or stage" placeholder="Offered" value={statusFilter} onChange={setStatusFilter} />
             </div>
-            <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
-              {offered.map((t) => (
-                  <label
-                    key={t.id}
-                    className={cx(
-                      'flex cursor-pointer items-center gap-2 rounded-md border border-line px-2.5 py-1.5 text-sm',
-                      types.includes(t.id) ? 'border-brand/40 bg-brand-soft/30 text-ink' : 'bg-surface text-muted',
-                    )}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={types.includes(t.id)}
-                      onChange={() => toggleType(t.id)}
-                      className="accent-brand"
-                    />
-                    <span>{t.label}</span>
-                  </label>
-              ))}
-            </div>
-          </div>
-
-          <div className="grid gap-3 sm:grid-cols-3">
-            <TextInput label="From date" type="date" value={dateFrom} onChange={setDateFrom} />
-            <TextInput label="To date" type="date" value={dateTo} onChange={setDateTo} />
-            <TextInput
-              label="Status or stage"
-              placeholder="e.g. Lead, Offered, let, open…"
-              value={statusFilter}
-              onChange={setStatusFilter}
-            />
-          </div>
+          </More>
         </form>
 
         <div className="border-t border-line pt-3">
@@ -1175,12 +1070,12 @@ function AdvancedSearchModal({ initialQuery = '', initial = null, onClose, onSel
                 ? 'Searching…'
                 : `${results.length}${results.length === 150 ? '+' : ''} ${results.length === 1 ? 'result' : 'results'}`}
             </span>
-            {session.status !== 'ready' && <span>Browser-only mode: searching saved deals.</span>}
+            {session.status !== 'ready' && <span>Only deals saved in this browser are searched.</span>}
           </div>
           {!types.length ? (
-            <p className="py-4 text-center text-sm text-muted">Select at least one record type.</p>
+            <p className="py-4 text-center text-sm text-muted">Choose at least one thing to search.</p>
           ) : !loading && !results.length ? (
-            <p className="py-4 text-center text-sm text-muted">No matching records found.</p>
+            <p className="py-4 text-center text-sm text-muted">Nothing matches.</p>
           ) : (
             <div className="max-h-80 divide-y divide-line overflow-y-auto rounded-md border border-line">
               {results.map((r) => (

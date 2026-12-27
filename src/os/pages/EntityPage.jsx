@@ -1,6 +1,6 @@
 import RecordRecipe from '../components/RecordRecipe.jsx';
 import { useState } from 'react';
-import { Button, Card, Modal, Notice, Row, Select, Tag, TextInput, BackLink, FigureRow, Stat } from '../../components/ui.jsx';
+import { Button, Card, Notice, Row, Select, Tag, TextInput, BackLink, FigureRow, Stat } from '../../components/ui.jsx';
 import { toastSaved } from '../toast.js';
 import { navigate } from '../../router.js';
 import { api, useLoad } from '../api.js';
@@ -10,6 +10,7 @@ import { AttachmentsPanel, EntityDot, ErrorNotice, RecordError, Loading, PageHea
 import { money } from '../fields.js';
 import { dayMonth, dueLabel, dueTone, kindLabel, sharePct, todayIso } from '../format.js';
 import { EntityModal, PersonModal } from './PortfolioPage.jsx';
+import FormModal, { Fields, More } from '../components/FormModal.jsx';
 
 const BASIS = {
   married_50_50: 'Married couple: 50/50 for income tax because no Form 17 is recorded',
@@ -71,8 +72,8 @@ function Entity({ id }) {
   };
   const archive = async () => {
     if (!(await confirmDialog({
-      title: 'Archive entity',
-      message: `Archive ${e.name}? It disappears from the switcher; its history stays.`,
+      title: `Archive ${e.name}?`,
+      message: 'It leaves the switcher at the top. Its history stays.',
       confirmLabel: 'Archive',
       cancelLabel: 'Cancel',
       danger: true,
@@ -241,20 +242,25 @@ function ShareModal({ entity, people, onClose, onSaved }) {
     }
   };
   return (
-    <Modal open title="Add share" onClose={onClose} footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" onClick={save} disabled={!form.person_id || !form.percent}>Save</Button></>}>
-      <div className="space-y-3">
-        <ErrorNotice error={error} />
+    <>
+      <FormModal title="Add share" onClose={onClose} save={save} error={error} needs={[!form.person_id && 'a person', !form.percent && 'a share']}>
         <div className="flex items-end gap-2">
-          <Select className="flex-1" label="Person" value={form.person_id} onChange={(v) => set({ person_id: v })}
+          <Select className="min-w-0 flex-1" label="Person" value={form.person_id} onChange={(v) => set({ person_id: v })}
             options={[{ value: '', label: 'Choose…' }, ...(people.data || []).map((p) => ({ value: p.id, label: p.name }))]} />
           <Button onClick={() => setNewPerson(true)}>New person</Button>
         </div>
-        <TextInput label="Share (%)" inputMode="decimal" placeholder="95" value={form.percent} onChange={(v) => set({ percent: v.replace(/[^0-9.]/g, '') })} />
-        <Select label="Type" value={form.kind} onChange={(v) => set({ kind: v })} options={[{ value: 'beneficial', label: 'Beneficial interest' }, { value: 'shareholding', label: 'Shareholding' }]} />
-        <TextInput label="From" type="date" value={form.effective_from} onChange={(v) => set({ effective_from: v })} />
-        {entity.married_couple && <TextInput label="Form 17 signed on (optional)" type="date" info="Leave blank if no Form 17: income tax is then split 50/50" value={form.form17_signed_on} onChange={(v) => set({ form17_signed_on: v })} />}
-      </div>
+        <Fields>
+          <TextInput label="Share (%)" inputMode="decimal" placeholder="95" value={form.percent} onChange={(v) => set({ percent: v.replace(/[^0-9.]/g, '') })} />
+          <TextInput label="From" type="date" value={form.effective_from} onChange={(v) => set({ effective_from: v })} />
+        </Fields>
+        <More name="share" hint={entity.married_couple ? 'Type, Form 17' : 'Type'}>
+          <Fields>
+            <Select label="Type" value={form.kind} onChange={(v) => set({ kind: v })} options={[{ value: 'beneficial', label: 'Beneficial interest' }, { value: 'shareholding', label: 'Shareholding' }]} />
+            {entity.married_couple && <TextInput label="Form 17 signed on" type="date" info="Leave blank if there is no Form 17: income tax is then split 50/50" value={form.form17_signed_on} onChange={(v) => set({ form17_signed_on: v })} />}
+          </Fields>
+        </More>
+      </FormModal>
       {newPerson && <PersonModal onClose={() => setNewPerson(false)} onSaved={async (p) => { setNewPerson(false); await people.reload(); set({ person_id: p.id }); }} />}
-    </Modal>
+    </>
   );
 }

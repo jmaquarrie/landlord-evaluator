@@ -2,7 +2,7 @@ import SourceEmails from '../components/SourceEmails.jsx';
 import {ActivityList} from '../components/Activity.jsx';
 import RecordRecipe from '../components/RecordRecipe.jsx';
 import { useEffect, useMemo, useState } from 'react';
-import { Button, Card, Modal, Notice, Row, Select, Tag, TextArea, TextButton, BackLink, Glyph, QuickAction } from '../../components/ui.jsx';
+import { Button, Card, Notice, Row, Select, Tag, TextArea, TextButton, BackLink, Glyph, QuickAction } from '../../components/ui.jsx';
 import { navigate } from '../../router.js';
 import { api, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
@@ -20,6 +20,7 @@ import { dayMonth, initials } from '../format.js';
 import { useSession } from '../session.jsx';
 import { ownerName } from '../components/RecordOwner.jsx';
 import { CompanyModal, ContactModal } from './ContactsPage.jsx';
+import FormModal from '../components/FormModal.jsx';
 
 export default function CompanyPage({ id }) {
   return (
@@ -99,8 +100,8 @@ function Company({ id }) {
 
   const remove = async () => {
     if (!(await confirmDialog({
-      title: 'Delete company',
-      message: `Delete ${co.name}? Attached contacts will stay in Contacts.`,
+      title: `Delete ${co.name}?`,
+      message: 'The people in it stay in Contacts.',
       confirmLabel: 'Delete',
       cancelLabel: 'Cancel',
       danger: true,
@@ -483,34 +484,10 @@ function AttachContactModal({ company, contacts, onClose, onAttached }) {
     }
   };
   return (
-    <Modal
-      open
-      title={`Attach contact to ${company.name}`}
-      onClose={onClose}
-      footer={
-        <>
-          <Button onClick={onClose}>Cancel</Button>
-          <Button variant="primary" disabled={busy || !contactId} onClick={save}>
-            {busy ? 'Attaching…' : 'Attach'}
-          </Button>
-        </>
-      }
-    >
-      <div className="space-y-3">
-        <ErrorNotice error={error} />
-        <Select
-          label="Contact"
-          value={contactId}
-          onChange={setContactId}
-          options={[
-            { value: '', label: contacts.length ? 'Choose a contact…' : 'No other contacts available' },
-            ...contacts.map((c) => ({
-              value: c.id,
-              label: [c.name, c.kind, c.company].filter(Boolean).join(' · '),
-            })),
-          ]}
-        />
-      </div>
-    </Modal>
+    <FormModal title={`Add a contact to ${company.name}`} onClose={onClose} save={save} busy={busy} error={error} needs={!contactId && 'a contact'}>
+      <Select label="Contact" value={contactId} onChange={setContactId}
+        options={[{ value: '', label: contacts.length ? 'Choose…' : 'No other contacts yet' },
+          ...contacts.map((c) => ({ value: c.id, label: [c.name, c.kind, c.company].filter(Boolean).join(' · ') }))]} />
+    </FormModal>
   );
 }

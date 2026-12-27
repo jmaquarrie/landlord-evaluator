@@ -97,7 +97,7 @@ export default function NegotiateModal({ deal, a, update, target, close }) {
   ];
   const agree = async () => {
     if (!(await confirmDialog({
-      title: price > limit ? 'Agree above your limit' : 'Agree this price',
+      title: price > limit ? 'Agree above your limit?' : 'Agree this price?',
       message: `${price > limit ? `${gbp(price)} is ${gbp(price - limit)} over the limit you set. ` : ''}This marks ${gbp(price)} as accepted and makes it the deal’s purchase price.`,
       confirmLabel: 'Agree price', danger: false,
     }))) return;

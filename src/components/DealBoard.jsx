@@ -14,10 +14,11 @@ import { api, serverConfigured } from '../os/api.js';
 import { useSession } from '../os/session.jsx';
 import { dropPatch } from '../os/dropDeal.js';
 import { confirmDialog, promptDialog } from '../os/ConfirmDialog.jsx';
-import { ErrorNotice, ActionsMenu } from '../os/components.jsx';
+import { ActionsMenu } from '../os/components.jsx';
+import FormModal from '../os/components/FormModal.jsx';
 import { ScoreRing } from './DealScore.jsx';
 import SignalTags from './SignalTags.jsx';
-import { Button, Modal, Tag, TextInput, cx, IconButton, Glyph } from './ui.jsx';
+import { Button, Tag, TextInput, cx, IconButton, Glyph, Toggle, Notice } from './ui.jsx';
 
 const FIXED = ['Lead', 'Dropped'];
 
@@ -260,8 +261,8 @@ export default function DealBoard({ rows }) {
     const i = stages.indexOf(s);
     const to = stages[i - 1];
     if (!(await confirmDialog({
-      title: 'Remove stage',
-      message: inIt.length ? `Remove "${s}"? Its ${inIt.length} deal${inIt.length === 1 ? '' : 's'} move to "${to}".` : `Remove "${s}"?`,
+      title: `Remove “${s}”?`,
+      message: inIt.length ? `Its ${inIt.length === 1 ? 'deal moves' : `${inIt.length} deals move`} to “${to}”.` : 'No deals are in it.',
       confirmLabel: 'Remove',
       cancelLabel: 'Cancel',
       danger: true,
@@ -375,60 +376,14 @@ export default function DealBoard({ rows }) {
       </div>
 
       {editingCol && (
-        <Modal
-          open
-          title={`Column settings · ${editingCol}`}
-          onClose={() => !savingCol && setEditingCol(null)}
-          footer={
-            <>
-              <Button disabled={savingCol} onClick={() => setEditingCol(null)}>Cancel</Button>
-              <Button variant="primary" disabled={savingCol} onClick={saveColumnSettings}>
-                {savingCol ? 'Saving…' : 'Save settings'}
-              </Button>
-            </>
-          }
-        >
-          <form onSubmit={saveColumnSettings} className="space-y-3 text-left">
-            <ErrorNotice error={colError} />
-            <TextInput
-              label="% completion (0–100)"
-              type="number"
-              min={0}
-              max={100}
-              step={1}
-              placeholder="e.g. 50"
-              info="Optional progress percentage displayed on this column."
-              value={colForm.completionPct}
-              onChange={(v) => setColForm((f) => ({ ...f, completionPct: v }))}
-            />
-            <label className="flex cursor-pointer items-center gap-2 text-sm text-ink">
-              <input
-                type="checkbox"
-                className="h-4 w-4 accent-brand"
-                checked={colForm.closed}
-                onChange={(e) => setColForm((f) => ({ ...f, closed: e.target.checked }))}
-              />
-              <span>
-                <span className="font-medium">Closed stage</span>
-                <span className="block text-xs text-muted">Hide cards after 14 days in this stage.</span>
-              </span>
-            </label>
-            {hasServer && isLossStage(editingCol) && colForm.closed && !colForm.won &&
-              <p className="text-sm text-rose-800">After 14 days here, NectarOS automatically deletes deal photos and files, including existing uploads. Purchased properties and linked Drive originals are protected.</p>}
-            <label className="flex cursor-pointer items-center gap-2 text-sm text-ink">
-              <input
-                type="checkbox"
-                className="h-4 w-4 accent-brand"
-                checked={colForm.won}
-                onChange={(e) => setColForm((f) => ({ ...f, won: e.target.checked }))}
-              />
-              <span>
-                <span className="font-medium">Won stage</span>
-                <span className="block text-xs text-muted">Mark deals reaching this stage as won.</span>
-              </span>
-            </label>
-          </form>
-        </Modal>
+        <FormModal title={`${editingCol} column`} onClose={() => setEditingCol(null)} save={saveColumnSettings} busy={savingCol} error={colError}>
+          <TextInput label="How far along (%)" type="number" min={0} max={100} step={1} placeholder="50" info="Shows on the column, so you can see how close its deals are."
+            value={colForm.completionPct} onChange={(v) => setColForm((f) => ({ ...f, completionPct: v }))} />
+          <Toggle label="Deals here are won" checked={colForm.won} onChange={(won) => setColForm((f) => ({ ...f, won }))} />
+          <Toggle label="Deals here are closed" hint="Hides a card after 14 days in this column." checked={colForm.closed} onChange={(closed) => setColForm((f) => ({ ...f, closed }))} />
+          {hasServer && isLossStage(editingCol) && colForm.closed && !colForm.won &&
+            <Notice tone="warning">After 14 days here, the deal’s photos and files are deleted, including ones already uploaded. Purchased properties and files in Google Drive are kept.</Notice>}
+        </FormModal>
       )}
     </SideScroll>
   );

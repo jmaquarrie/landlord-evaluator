@@ -15,7 +15,7 @@ export function Behind({ title, about, open, onClose, children }) {
     return () => window.removeEventListener('hashchange', onClose);
   }, [onClose]);
   return (
-    <Modal open wide title={title} onClose={onClose} footer={open && <Button href={open.href}>{open.label}</Button>}>
+    <Modal open wide title={title} onClose={onClose} footer={<><Button onClick={onClose}>Close</Button>{open && <Button href={open.href}>{open.label}</Button>}</>}>
       {about && <p className="mb-2 text-sm text-muted">{about}</p>}
       <div className="-mx-4">{children}</div>
     </Modal>

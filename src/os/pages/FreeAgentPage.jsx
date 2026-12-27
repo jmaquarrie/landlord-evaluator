@@ -83,8 +83,8 @@ export function FreeAgentSettings() {
   };
   const disconnect = async (id) => {
     if (!(await confirmDialog({
-      title: 'Disconnect FreeAgent',
-      message: 'Disconnect FreeAgent for this entity? Imported transactions stay. Also remove the app in FreeAgent (Settings > Connected apps).',
+      title: 'Disconnect FreeAgent?',
+      message: 'Transactions already here stay. To finish, remove the app in FreeAgent too, under Settings > Connected apps.',
       confirmLabel: 'Disconnect',
       cancelLabel: 'Cancel',
       danger: true,

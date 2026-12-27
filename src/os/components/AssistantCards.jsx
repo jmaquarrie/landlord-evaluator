@@ -1,9 +1,10 @@
 // What the Ask assistant did, as cards in the chat: open it, undo it, or check an email and send it.
 // Only the buttons here send anything; the assistant itself can't (server/src/domain/assistant.js).
 import { useEffect, useState } from 'react';
-import { Button, Glyph, Input, Modal, Notice, Select, TextBox, TextButton, cx } from '../../components/ui.jsx';
+import { Button, Glyph, Notice, Select, TextBox, TextButton, cx, TextInput, TextArea } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { ErrorNotice } from '../components.jsx';
+import FormModal from './FormModal.jsx';
 
 const ICON = { email: 'mail', call: 'phone', recipe: 'refresh', report: 'note', note: 'note', file: 'clip', statement: 'clip' };
 const STATE = { queued: 'Approved, waiting to be sent', sent: 'Sent', failed: 'Not delivered', discarded: 'Discarded', expired: 'Expired', gone: 'No longer available' };
@@ -161,20 +162,16 @@ function EditEmail({ id, email, close, done }) {
       done({ from: saved.payload.mailbox, to: saved.payload.to, subject: saved.payload.subject, body: saved.payload.body }, send ? 'queued' : 'draft');
     } catch (e) { setError(e); setBusy(false); }
   };
-  const ready = form.to.trim() && form.subject.trim() && form.body.trim();
+  const needs = [!form.to.trim() && 'an address', !form.subject.trim() && 'a subject', !form.body.trim() && 'a message'];
   return (
-    <Modal above open title="Edit email" onClose={() => !busy && close()} footer={<>
-      <Button disabled={busy || !ready} onClick={() => save(false)}>Save draft</Button>
-      <Button variant="primary" disabled={busy || !ready || !from} onClick={() => save(true)}>{busy ? 'Working…' : 'Send'}</Button>
-    </>}>
-      <div className="space-y-3">
-        <ErrorNotice error={error || inboxes.error} />
-        <Select label="From" value={from} onChange={set('from')} options={[...new Set([...(from ? [from] : []), ...(inboxes.data || [])])].map((a) => ({ value: a, label: a }))} />
-        {inboxes.data && !inboxes.data.length && <Notice>Add a sending inbox in Settings › Email first.</Notice>}
-        <label className="block text-sm font-medium">To<Input className="mt-1 w-full" value={form.to} onChange={set('to')} /></label>
-        <label className="block text-sm font-medium">Subject<Input className="mt-1 w-full" value={form.subject} onChange={set('subject')} /></label>
-        <label className="block text-sm font-medium">Message<TextBox className="mt-1 w-full" rows={10} value={form.body} onChange={set('body')} /></label>
-      </div>
-    </Modal>
+    <FormModal above title="Edit email" onClose={close} save={() => save(true)} saveLabel="Send" busyLabel="Working…" busy={busy} enter={false} error={error || inboxes.error}
+      needs={[...needs, inboxes.data && !from && 'an account to send from']}
+      more={<Button disabled={busy || needs.some(Boolean)} onClick={() => save(false)}>Save draft</Button>}>
+      <TextInput label="To" value={form.to} onChange={set('to')} />
+      {(inboxes.data || []).length > 1 && <Select label="From" value={from} onChange={set('from')} options={[...new Set([...(from ? [from] : []), ...inboxes.data])].map((a) => ({ value: a, label: a }))} />}
+      {inboxes.data && !inboxes.data.length && <Notice>Add a sending inbox in Settings › Email first.</Notice>}
+      <TextInput label="Subject" value={form.subject} onChange={set('subject')} />
+      <TextArea label="Message" rows={10} value={form.body} onChange={set('body')} />
+    </FormModal>
   );
 }

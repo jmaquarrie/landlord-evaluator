@@ -3,7 +3,7 @@
 import ViewingCosts from '../components/ViewingCosts.jsx';
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { ChaserSettings } from './AssistantPage.jsx';
-import { Button, Card, Modal, Notice, Select, Tag, TextInput, Toggle, cx, FoldingCards, Chip, IconButton, TextButton, DataTable, Input, Picker, Glyph, StarButton, RefreshButton, Info, Heading } from '../../components/ui.jsx';
+import { Button, Card, Notice, Select, Tag, TextInput, Toggle, cx, FoldingCards, Chip, IconButton, TextButton, DataTable, Input, Picker, Glyph, StarButton, RefreshButton, Info, Heading } from '../../components/ui.jsx';
 import { settingsGroups, settingsSection } from '../../lib/settingsMenu.js';
 import { AREAS, AREA_GROUPS, AREA_IDS } from '../../lib/areas.js';
 import { letOnly } from '../../lib/certificates.js';
@@ -56,6 +56,7 @@ const NotificationSettings = lazy(() => import('./NotificationSettings.jsx'));
 const EnhancementsSettings = named(() => import('../Feedback.jsx'), 'EnhancementsSettings');
 const EmailSettingsSection = lazy(() => import('./EmailSettings.jsx'));
 import { createPasskeyCredential, passkeysSupported } from '../../lib/webauthn.js';
+import FormModal, { Fields, More } from '../components/FormModal.jsx';
 
 export default function SettingsPage({ section }) {
   const session = useSession();
@@ -194,7 +195,7 @@ function PasskeysCard() {
   };
 
   const remove = async (id, name) => {
-    if (!await confirmDialog({ title: `Remove passkey "${name}"?`, body: 'You will no longer be able to sign in with it.', confirmLabel: 'Remove', danger: true })) return;
+    if (!await confirmDialog({ title: `Remove passkey "${name}"?`, message: 'You will no longer be able to sign in with it.', confirmLabel: 'Remove', danger: true })) return;
     setBusy(id);
     setError(null);
     try {
@@ -252,7 +253,7 @@ function ActiveSessionsCard() {
   const revokeOne = async (s) => {
     if (!await confirmDialog({
       title: `Sign out ${s.device || 'this device'}?`,
-      body: 'That session will immediately lose access and need to sign in again.',
+      message: 'That session will immediately lose access and need to sign in again.',
       confirmLabel: 'Sign out',
       danger: true,
     })) return;
@@ -273,7 +274,7 @@ function ActiveSessionsCard() {
   const revokeOthers = async () => {
     if (!await confirmDialog({
       title: 'Sign out all other devices?',
-      body: 'Only this browser will remain signed in.',
+      message: 'Only this browser will remain signed in.',
       confirmLabel: 'Sign out others',
       danger: true,
     })) return;
@@ -781,7 +782,7 @@ function ListEditor({ name, items, canEdit, onSave }) {
             {canEdit && editing && (
               <>
                 <IconButton icon="left" label={`Move ${it} left`}  disabled={i === 0} onClick={() => { const n = [...items]; [n[i - 1], n[i]] = [n[i], n[i - 1]]; onSave(n); }} />
-                <IconButton icon="close" label={`Remove ${it}`} tone="danger" onClick={async () => { if (!(await confirmDialog({ title: 'Remove item', message: `Remove "${it}"? Records that use it keep their value.`, confirmLabel: 'Remove', cancelLabel: 'Cancel', danger: true, }))) return; onSave(items.filter((x) => x !== it)); }} />
+                <IconButton icon="close" label={`Remove ${it}`} tone="danger" onClick={async () => { if (!(await confirmDialog({ title: `Remove “${it}”?`, message: 'Records that use it keep it.', confirmLabel: 'Remove', cancelLabel: 'Cancel', danger: true, }))) return; onSave(items.filter((x) => x !== it)); }} />
               </>
             )}
           </span>
@@ -883,8 +884,8 @@ function TemplateEditor({ template, versions, canEdit, onPick, onSaved }) {
               </label>
               {editable && <Button size="sm" className="ml-auto" onClick={async () => {
                 if (!(await confirmDialog({
-                  title: 'Remove stage',
-                  message: `Remove stage "${s.name}" and its tasks?`,
+                  title: `Remove “${s.name}”?`,
+                  message: 'Its tasks go too.',
                   confirmLabel: 'Remove',
                   cancelLabel: 'Cancel',
                   danger: true,
@@ -1340,8 +1341,8 @@ function UserModal({ user, onClose, onSaved }) {
   };
   const remove = async () => {
     if (!(await confirmDialog({
-      title: 'Delete account',
-      message: `Delete ${user.name}'s account? Their changes stay in the audit log.`,
+      title: `Delete ${user.name}’s account?`,
+      message: 'They can no longer sign in. What they changed stays in the audit log.',
       confirmLabel: 'Delete',
       cancelLabel: 'Cancel',
       danger: true,
@@ -1356,7 +1357,7 @@ function UserModal({ user, onClose, onSaved }) {
   };
   const resetTwoStep = async () => {
     if (!(await confirmDialog({
-      title: 'Turn off two-step sign-in',
+      title: 'Turn off two-step sign-in?',
       message: `${user.name} will be able to sign in with just a password. Do this only if you know it is them asking and they have lost their phone.`,
       confirmLabel: 'Turn off', cancelLabel: 'Cancel', danger: true,
     }))) return;
@@ -1368,43 +1369,46 @@ function UserModal({ user, onClose, onSaved }) {
       setError(e);
     }
   };
+  const box = (key) => ({ value: form[key], onChange: (v) => set({ [key]: v }) });
   return (
-    <Modal open wide title={user ? `Edit ${user.name}` : 'New person'} onClose={onClose}
-      footer={<>{user && <Button variant="danger" className="mr-auto" onClick={remove}>Delete</Button>}<Button onClick={onClose}>Cancel</Button><Button variant="primary" onClick={save} disabled={!form.name || (!user && (!form.email || !form.password))}>Save</Button></>}>
-      <div className="space-y-4">
-        <ErrorNotice error={error} />
-        <div className="grid gap-3 sm:grid-cols-2">
-          <TextInput label="Name" value={form.name} onChange={(v) => set({ name: v })} />
-          <TextInput label="Email" type="email" disabled={!!user} value={form.email} onChange={(v) => set({ email: v })} />
-          <TextInput label={user ? 'New password (optional)' : 'Temporary password'} type="password" hint="At least 10 characters. They can change it in Settings." value={form.password} onChange={(v) => set({ password: v })} autoComplete="new-password" />
-          <Select label="Role" value={form.role} onChange={(v) => set({ role: v })} options={['manager', 'member', 'owner'].map((r) => ({ value: r, label: `${ROLES[r].name}: ${ROLES[r].what}` }))} />
+    <FormModal wide={form.role !== 'owner'} title={user ? `Edit ${user.name}` : 'New person'} onClose={onClose} save={save} error={error}
+      needs={[!form.name && 'a name', !user && !form.email && 'an email address', !user && !form.password && 'a password']}
+      left={user && <Button variant="danger" onClick={remove}>Delete</Button>}>
+      <Fields>
+        <TextInput label="Name" {...box('name')} />
+        <TextInput label="Email" type="email" disabled={!!user} {...box('email')} />
+        {!user && <TextInput label="First password" type="password" hint="At least 10 characters. They can change it later." {...box('password')} autoComplete="new-password" />}
+        <Select label="Role" {...box('role')} options={['manager', 'member', 'owner'].map((r) => ({ value: r, label: `${ROLES[r].name}: ${ROLES[r].what}` }))} />
+      </Fields>
+      {form.role === 'manager' && <AreaSwitches areas={form.areas} onChange={(areas) => set({ areas })} />}
+      {form.role === 'member' && (
+        <div>
+          <Heading size="label" info="Contacts are shared with every member. Email, calls, deals and settings are not.">Whose records they can see</Heading>
+          <ul className="mt-1 divide-y divide-line">
+            {session.entities.map((e) => (
+              <li key={e.id} className="flex items-center justify-between gap-3 py-2">
+                <span className="text-sm font-medium">{e.name}</span>
+                <Picker aria-label={`Access to ${e.name}`} value={form.access[e.id] || ''} onChange={(ev) => set({ access: { ...form.access, [e.id]: ev.target.value } })} >
+                  <option value="">No access</option>
+                  <option value="read">Can view</option>
+                  <option value="write">Can edit</option>
+                </Picker>
+              </li>
+            ))}
+          </ul>
         </div>
-        {user?.two_step && user.id !== session.me?.user?.id && (
-          <div className="flex flex-wrap items-center justify-between gap-2 text-sm"><span>Two-step sign-in is on.</span><Button size="sm" onClick={resetTwoStep}>Lost their phone</Button></div>
-        )}
-        {form.role === 'manager' && <AreaSwitches areas={form.areas} onChange={(areas) => set({ areas })} />}
-        {form.role === 'member' && (
-          <div>
-            <div className="mb-2 text-xs font-medium text-muted">Access by entity</div>
-            <div className="space-y-2">
-              {session.entities.map((e) => (
-                <div key={e.id} className="flex items-center justify-between gap-3 rounded-lg border border-line px-3 py-2">
-                  <span className="text-sm font-medium">{e.name}</span>
-                  <Picker aria-label={`Access to ${e.name}`} value={form.access[e.id] || ''} onChange={(ev) => set({ access: { ...form.access, [e.id]: ev.target.value } })} >
-                    <option value="">No access</option>
-                    <option value="read">Can view</option>
-                    <option value="write">Can edit</option>
-                  </Picker>
-                </div>
-              ))}
-            </div>
-            <p className="mt-2 text-xs text-muted">Contacts are shared with every member. Email, calls, deals and settings are not.</p>
-          </div>
-        )}
-        {form.role !== 'owner' && <Toggle label="Can change who owns a record" info="Off, what they add is theirs and they can’t give a record to someone else" checked={form.can_change_owner} onChange={(v) => set({ can_change_owner: v })} />}
-        {user && <Toggle label="Disabled" info="Signs them out and blocks sign-in" checked={form.disabled} onChange={(v) => set({ disabled: v })} />}
-      </div>
-    </Modal>
+      )}
+      {(user || form.role !== 'owner') && (
+        <More name="account" hint={user ? 'New password, two-step sign-in, blocking' : 'Changing record owners'} values={[form.can_change_owner, form.disabled]}>
+          {user && <TextInput label="New password" type="password" hint="At least 10 characters. Leave blank to keep theirs." {...box('password')} autoComplete="new-password" />}
+          {user?.two_step && user.id !== session.me?.user?.id && (
+            <div className="flex flex-wrap items-center justify-between gap-2 text-sm"><span>Two-step sign-in is on.</span><Button size="sm" onClick={resetTwoStep}>Lost their phone</Button></div>
+          )}
+          {form.role !== 'owner' && <Toggle label="Can change who owns a record" info="Off, what they add is theirs and they can’t give a record to someone else" checked={form.can_change_owner} onChange={(v) => set({ can_change_owner: v })} />}
+          {user && <Toggle label="Block sign-in" info="Signs them out straight away" checked={form.disabled} onChange={(v) => set({ disabled: v })} />}
+        </More>
+      )}
+    </FormModal>
   );
 }
 

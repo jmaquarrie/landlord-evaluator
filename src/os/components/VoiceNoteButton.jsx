@@ -107,10 +107,10 @@ export default function VoiceNoteButton({
           <>
             <Button onClick={() => { stop(); setOpen(false); }}>Cancel</Button>
             <Button disabled={busy || !transcript.trim()} onClick={organise}>
-              {busy ? 'Organising…' : 'Organise'}
+              {busy ? 'Sorting…' : 'Sort into notes and tasks'}
             </Button>
             <Button variant="primary" disabled={!transcript.trim()} onClick={apply}>
-              Insert note
+              Add note
             </Button>
           </>
         )}
@@ -118,11 +118,11 @@ export default function VoiceNoteButton({
         <div className="space-y-3">
           {error && <Notice tone="warning">{error}</Notice>}
           <div className="flex flex-wrap items-center gap-2">
-            <Button variant={listening ? 'danger' : 'primary'} size="sm" onClick={listening ? stop : start}>
+            <Button variant={listening ? 'danger' : 'secondary'} size="sm" onClick={listening ? stop : start}>
               {listening ? 'Stop' : 'Record'}
             </Button>
             <span className="text-xs text-muted">
-              {listening ? 'Listening (en-GB)… speak clearly.' : 'Tap Record or type directly below.'}
+              {listening ? 'Listening…' : 'Or type below.'}
             </span>
           </div>
           <TextArea
@@ -134,7 +134,7 @@ export default function VoiceNoteButton({
           />
           {structured && (
             <div className="panel-inset space-y-2 p-3 text-xs">
-              <div className="font-semibold text-ink">Structured summary</div>
+              <div className="font-semibold text-ink">Summary</div>
               <p className="text-ink">{structured.summary}</p>
               {structured.repairs?.length > 0 && (
                 <div>

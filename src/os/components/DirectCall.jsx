@@ -199,7 +199,7 @@ function CallWindow({ who, onClose }) {
           {saved && <Notice tone="success">{saved}</Notice>}
           {(call?.id || !who.answer) && <>
             <Select label="How it went" value={status} onChange={setStatus} options={RESULTS} />
-            <TextArea label="Notes (optional)" rows={4} value={notes} onChange={setNotes} />
+            <TextArea label="Notes" rows={4} value={notes} onChange={setNotes} />
           </>}
         </>}
       </div>

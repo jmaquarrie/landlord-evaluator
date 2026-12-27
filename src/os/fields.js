@@ -3,38 +3,38 @@ const money = (v) => (v === null || v === undefined || v === '' ? '—' : `${Num
 export { money };
 
 export const LOAN_FIELDS = [
-  { key: 'lender', label: 'Lender', required: true },
-  { key: 'product', label: 'Product' },
+  { key: 'lender', need: 'a lender', label: 'Lender', required: true },
+  { key: 'product', more: true, label: 'Product' },
   { key: 'balance', label: 'Balance (£)', type: 'money' },
   { key: 'rate', label: 'Interest rate (%)', type: 'percent' },
-  { key: 'rate_type', label: 'Rate type', type: 'select', options: [{ value: '', label: '—' }, { value: 'fixed', label: 'Fixed' }, { value: 'tracker', label: 'Tracker' }, { value: 'variable', label: 'Variable' }, { value: 'bridging', label: 'Bridging' }] },
-  { key: 'fixed_until', label: 'Fixed until', type: 'date', hint: 'Alerts at 6, 4 and 2 months before' },
-  { key: 'revert_rate', label: 'Rate after the fix ends (%)', type: 'percent', hint: 'Used by the cashflow forecast' },
-  { key: 'repayment_type', label: 'Repayment', type: 'select', options: [{ value: 'interest_only', label: 'Interest only' }, { value: 'repayment', label: 'Capital and interest' }] },
+  { key: 'rate_type', label: 'Rate type', type: 'select', options: [{ value: '', label: 'Not set' }, { value: 'fixed', label: 'Fixed' }, { value: 'tracker', label: 'Tracker' }, { value: 'variable', label: 'Variable' }, { value: 'bridging', label: 'Bridging' }] },
+  { key: 'fixed_until', when: (f) => f.rate_type === 'fixed', label: 'Fixed until', type: 'date', hint: 'Alerts at 6, 4 and 2 months before' },
+  { key: 'revert_rate', more: true, label: 'Rate after the fix ends (%)', type: 'percent', hint: 'Used by the cashflow forecast' },
+  { key: 'repayment_type', more: true, label: 'Repayment', type: 'select', options: [{ value: 'interest_only', label: 'Interest only' }, { value: 'repayment', label: 'Capital and interest' }] },
   { key: 'monthly_payment', label: 'Monthly payment (£)', type: 'money', hint: 'Optional: worked out if blank' },
-  { key: 'term_end', label: 'Term ends', type: 'date' },
-  { key: 'erc', label: 'Early repayment charges', hint: 'e.g. 3% to Mar 2027, then 2%' },
-  { key: 'personal_guarantee_by', label: 'Personally guaranteed by', type: 'list' },
-  { key: 'notes', label: 'Notes', type: 'textarea' },
+  { key: 'term_end', more: true, label: 'Term ends', type: 'date' },
+  { key: 'erc', more: true, label: 'Early repayment charges', hint: 'e.g. 3% to Mar 2027, then 2%' },
+  { key: 'personal_guarantee_by', more: true, label: 'Personally guaranteed by', type: 'list' },
+  { key: 'notes', more: true, label: 'Notes', type: 'textarea' },
 ];
 
 export const INSURANCE_FIELDS = [
-  { key: 'insurer', label: 'Insurer', required: true },
-  { key: 'policy_number', label: 'Policy number' },
+  { key: 'insurer', need: 'an insurer', label: 'Insurer', required: true },
+  { key: 'policy_number', more: true, label: 'Policy number' },
   { key: 'renews_on', label: 'Renews on', type: 'date' },
   { key: 'premium', label: 'Annual premium (£)', type: 'money' },
-  { key: 'sum_insured', label: 'Buildings sum insured (£)', type: 'money' },
-  { key: 'rebuild_cost', label: 'Rebuild cost estimate (£)', type: 'money', hint: 'Flagged if higher than the sum insured' },
-  { key: 'notes', label: 'Notes', type: 'textarea' },
+  { key: 'sum_insured', more: true, label: 'Buildings sum insured (£)', type: 'money' },
+  { key: 'rebuild_cost', more: true, label: 'Rebuild cost estimate (£)', type: 'money', hint: 'Flagged if higher than the sum insured' },
+  { key: 'notes', more: true, label: 'Notes', type: 'textarea' },
 ];
 
 export function complianceFields(rules) {
   return [
-    { key: 'rule_key', label: 'Check', type: 'select', required: true, options: [{ value: '', label: 'Choose…' }, ...rules.map((r) => ({ value: r.key, label: r.label }))] },
+    { key: 'rule_key', need: 'a check', full: true, label: 'Check', type: 'select', required: true, options: [{ value: '', label: 'Choose…' }, ...rules.map((r) => ({ value: r.key, label: r.label }))] },
     { key: 'last_done', label: 'Last done', type: 'date', hint: 'The next due date is worked out from the rule' },
-    { key: 'next_due', label: 'Next due', type: 'date', hint: 'Leave blank to calculate' },
+    { key: 'next_due', more: true, label: 'Next due', type: 'date', hint: 'Leave blank to calculate' },
     { key: 'status', label: 'Status', type: 'select', options: [{ value: 'ok', label: 'OK' }, { value: 'requested', label: 'Requested from agent' }, { value: 'missing', label: 'Missing' }, { value: 'not_needed', label: 'Not needed' }] },
-    { key: 'notes', label: 'Notes', type: 'textarea' },
+    { key: 'notes', more: true, label: 'Notes', type: 'textarea' },
   ];
 }
 
@@ -60,23 +60,23 @@ export function rentByProperty(tenancies, day) {
 
 export function tenancyFields(schemes = [], agents = []) {
   return [
-    { key: 'tenants', label: 'Tenants', type: 'list', hint: 'Names, separated by commas' },
+    { key: 'tenants', full: true, label: 'Tenants', type: 'list' },
+    { key: 'start_on', label: 'Starts', type: 'date' },
     { key: 'status', label: 'Status', type: 'select', options: [{ value: 'current', label: 'Current (fixed term)' }, { value: 'periodic', label: 'Periodic (rolling)' }, { value: 'upcoming', label: 'Starting soon' }, { value: 'ended', label: 'Ended' }] },
-    { key: 'start_on', label: 'Started', type: 'date' },
-    { key: 'fixed_term_end', label: 'Fixed term ends', type: 'date', hint: 'Ignored in England since 1 May 2026: tenancies now roll on. Elsewhere, Today reminds you' },
-    { key: 'ended_on', label: 'Ended on', type: 'date' },
+    { key: 'fixed_term_end', more: true, label: 'Fixed term ends', type: 'date', hint: 'Ignored in England since 1 May 2026: tenancies now roll on. Elsewhere, Today reminds you' },
+    { key: 'ended_on', when: (f) => f.status === 'ended', label: 'Ended on', type: 'date' },
     { key: 'rent', label: 'Rent (£)', type: 'money' },
     { key: 'rent_frequency', label: 'Rent is paid', type: 'select', options: RENT_FREQUENCIES },
-    { key: 'rent_due_day', label: 'Rent due on day', type: 'number' },
-    { key: 'deposit', label: 'Deposit (£)', type: 'money' },
-    { key: 'deposit_scheme', label: 'Deposit scheme', type: 'select', options: [{ value: '', label: '—' }, ...schemes.map((x) => ({ value: x, label: x }))] },
-    { key: 'deposit_ref', label: 'Deposit reference' },
-    { key: 'deposit_protected_on', label: 'Deposit protected on', type: 'date', hint: 'Must be within 30 days of receiving it (England and Wales)' },
-    { key: 'prescribed_info_on', label: 'Prescribed information given on', type: 'date' },
-    { key: 'how_to_rent_on', label: 'How to Rent guide given on', type: 'date' },
-    { key: 'terms_given_on', label: 'Rental terms or information sheet given on', type: 'date', hint: 'England: see Portfolio › Rental rules' },
-    { key: 'agent_contact_id', label: 'Letting agent', type: 'select', options: [{ value: '', label: '—' }, ...agents.map((c) => ({ value: c.id, label: c.name }))] },
-    { key: 'notes', label: 'Notes', type: 'textarea' },
+    { key: 'rent_due_day', more: true, label: 'Rent due on day', type: 'number' },
+    { key: 'deposit', group: 'Deposit', label: 'Amount (£)', type: 'money' },
+    { key: 'deposit_scheme', group: 'Deposit', label: 'Scheme', type: 'select', options: [{ value: '', label: 'Not set' }, ...schemes.map((x) => ({ value: x, label: x }))] },
+    { key: 'deposit_ref', group: 'Deposit', label: 'Reference' },
+    { key: 'deposit_protected_on', group: 'Deposit', label: 'Protected on', type: 'date', hint: 'Must be within 30 days of receiving it (England and Wales)' },
+    { key: 'prescribed_info_on', group: 'Deposit', label: 'Prescribed information given', type: 'date' },
+    { key: 'how_to_rent_on', group: 'Papers given', label: 'How to Rent guide', type: 'date' },
+    { key: 'terms_given_on', group: 'Papers given', label: 'Rental terms or information sheet', type: 'date', hint: 'England: see Portfolio › Rental rules' },
+    { key: 'agent_contact_id', more: true, label: 'Letting agent', type: 'select', options: [{ value: '', label: 'Not set' }, ...agents.map((c) => ({ value: c.id, label: c.name }))] },
+    { key: 'notes', more: true, label: 'Notes', type: 'textarea' },
   ];
 }
 
@@ -98,13 +98,13 @@ export const SERVICE_CHARGE_KINDS = [
   { value: 'major_works', label: 'Major works' }, { value: 'other', label: 'Other' },
 ];
 export const SERVICE_CHARGE_FIELDS = [
-  { key: 'charged_by', label: 'Charged by', required: true, hint: 'The managing agent or freeholder' },
-  { key: 'amount', label: 'Amount (£)', type: 'money', required: true },
+  { key: 'charged_by', need: 'who charged it', label: 'Charged by', required: true, hint: 'The managing agent or freeholder' },
+  { key: 'amount', need: 'an amount', label: 'Amount (£)', type: 'money', required: true },
   { key: 'kind', label: 'Type', type: 'select', options: SERVICE_CHARGE_KINDS },
-  { key: 'reference', label: 'Reference' },
-  { key: 'period_from', label: 'Period from', type: 'date' },
-  { key: 'period_to', label: 'Period to', type: 'date' },
+  { key: 'reference', more: true, label: 'Reference' },
+  { key: 'period_from', more: true, label: 'Period from', type: 'date' },
+  { key: 'period_to', more: true, label: 'Period to', type: 'date' },
   { key: 'due_on', label: 'Due', type: 'date' },
-  { key: 'paid_on', label: 'Paid on', type: 'date' },
-  { key: 'notes', label: 'Notes', type: 'textarea' },
+  { key: 'paid_on', when: (f, record) => !!record, label: 'Paid on', type: 'date' },
+  { key: 'notes', more: true, label: 'Notes', type: 'textarea' },
 ];

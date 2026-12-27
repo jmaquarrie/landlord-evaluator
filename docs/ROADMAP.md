@@ -401,6 +401,7 @@ New reports, themes and menus wait until the first two are done. Nothing is sent
 - [x] How the portfolio is doing (the owner's exception to the pause): Finance › Reports opens with one return, a verdict and four questions, with the accountant's reports under them (`performance.js`, `returns.js`, `PerformancePage.jsx`, migration 091). Month-end figures are kept from now on for the trend.
 - [x] The same returns on Portfolio (columns, weakest first), Property › Money › Returns, and a row under a deal's answer (`dealReturns`), using the same sums.
 - [x] The rest of the reports (decisions 191 to 194): one Finance page, one balance sheet, pressing the Cashflow, Balance sheet and equity charts, a property's returns against its deal, and custom reports made by finishing a sentence.
+- [x] Every popup rebuilt on one layout (`FormModal.jsx`, decisions 200 and 201): only the boxes most people need, the rest in closed rows, what is still missing said beside Save, and the owner in the top bar (F-604). A task opens its project (F-597). `e2e/popups.e2e.js` checks them.
 - [ ] Next: one ranked list of what to do, and honest messages when something can't be reached.
 
 ### Joining things up (agreed 22 December)

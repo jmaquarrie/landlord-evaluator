@@ -1,7 +1,7 @@
 // Rental rules, England: the landlord register, rent increases, pet requests, papers tenants must
 // have, and ending a tenancy. Dates: src/lib/rentalLaw.js. Server: server/src/domain/rentalLaw.js.
 import { useState } from 'react';
-import { Button, Card, DataTable, EmptyState, Modal, Notice, Sections, Select, Tag, TextButton, TextInput, cx } from '../../components/ui.jsx';
+import { Button, Card, DataTable, EmptyState, Notice, Sections, Select, Tag, TextInput, cx, Info } from '../../components/ui.jsx';
 import { toastSaved } from '../toast.js';
 import { addMonths, groundDates, noticeBy, petReplyBy, registerFee, rentIncrease } from '../../lib/rentalLaw.js';
 import { RENTAL_RULES_SECTIONS } from '../../lib/pageSections.js';
@@ -11,6 +11,7 @@ import { ActionsMenu, ErrorNotice, Loading, PageHeader, RequireServer } from '..
 import { RENT_FREQUENCIES, money } from '../fields.js';
 import { dayMonth, dueLabel, dueTone, todayIso } from '../format.js';
 import { entityFilter, useSession } from '../session.jsx';
+import FormModal, { Fields, More } from '../components/FormModal.jsx';
 
 const who = (t) => t.tenants?.join(', ') || 'Tenant not named';
 const often = (f) => RENT_FREQUENCIES.find((x) => x.value === f)?.label.toLowerCase() || '';
@@ -118,7 +119,6 @@ function useSave(onSaved) {
   };
   return { busy, error, save };
 }
-const foot = (onClose, busy, label, onSave, disabled) => <><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={busy || disabled} onClick={onSave}>{busy ? 'Saving…' : label}</Button></>;
 
 function RegisterModal({ p, d, onClose, onSaved }) {
   const [f, setF] = useState({ number: p.number || '', registered_on: p.registered_on || '', details_on: p.details_on || '', region: p.picked_region || '', not_needed: p.not_needed || '' });
@@ -126,33 +126,31 @@ function RegisterModal({ p, d, onClose, onSaved }) {
   const set = (k) => (v) => setF((x) => ({ ...x, [k]: v }));
   const on = f.registered_on || d.on;
   return (
-    <Modal open title={`Register entry · ${p.name}`} onClose={onClose} footer={foot(onClose, busy, 'Save', () => save(() => api.put(`/api/rental-rules/register/${p.id}`, f)))}>
-      <div className="space-y-3">
-        <p className="text-sm text-muted">Register on <a className="text-brand underline" href={d.register.sources?.service} target="_blank" rel="noreferrer">GOV.UK</a>, then record it here. You must start it and pay yourself; an agent can add the details after.</p>
-        <div className="grid gap-2.5 sm:grid-cols-2">
-          <TextInput label="Registered on" type="date" value={f.registered_on} onChange={set('registered_on')} hint={`Fee: ${pounds(registerFee({ on, renewsOn: p.renews_on, fee: d.rules.registerFeeGbp, chargesFrom: d.register.chargesFrom }))}`} />
-          <TextInput label="Property number" placeholder="P-XXXX-XXXX" value={f.number} onChange={set('number')} />
-          <TextInput label="All details added on" type="date" value={f.details_on} onChange={set('details_on')} hint={`Gas, electrical and energy certificates and the tenancy, within ${d.rules.registerDetailsDays} days`} />
-          <Select label="Region" value={f.region} onChange={set('region')} options={[{ value: '', label: p.region && !p.picked_region ? `From postcode: ${p.region}` : 'From postcode' }, ...d.register.regions.map((r) => ({ value: r.region, label: r.region }))]} />
-        </div>
-        <TextInput label="Doesn’t need registering because" value={f.not_needed} onChange={set('not_needed')} hint="Such as: let to a company, or a lodger in your own home. Leave blank if it does." />
-        <ErrorNotice error={error} />
-      </div>
-    </Modal>
+    <FormModal title={`Register entry · ${p.name}`} onClose={onClose} busy={busy} error={error} save={() => save(() => api.put(`/api/rental-rules/register/${p.id}`, f))}>
+      <p className="text-sm">Register on <a className="text-brand underline" href={d.register.sources?.service} target="_blank" rel="noreferrer">GOV.UK</a>, then record it here. <Info>You must start it and pay yourself. An agent can add the details after.</Info></p>
+      <Fields>
+        <TextInput label="Registered on" type="date" value={f.registered_on} onChange={set('registered_on')} hint={`Fee: ${pounds(registerFee({ on, renewsOn: p.renews_on, fee: d.rules.registerFeeGbp, chargesFrom: d.register.chargesFrom }))}`} />
+        <TextInput label="Property number" placeholder="P-XXXX-XXXX" value={f.number} onChange={set('number')} />
+      </Fields>
+      <TextInput label="All details added on" type="date" value={f.details_on} onChange={set('details_on')} info={`Gas, electrical and energy certificates and the tenancy, within ${d.rules.registerDetailsDays} days`} />
+      <More name="register" hint="Region, why it doesn’t need registering" values={[f.region, f.not_needed]}>
+        <Select label="Region" value={f.region} onChange={set('region')} options={[{ value: '', label: p.region && !p.picked_region ? `From postcode: ${p.region}` : 'From postcode' }, ...d.register.regions.map((r) => ({ value: r.region, label: r.region }))]} />
+        <TextInput label="Doesn’t need registering because" placeholder="It is let to a company" info="Another reason: a lodger in your own home. Leave blank if it does need it." value={f.not_needed} onChange={set('not_needed')} />
+      </More>
+    </FormModal>
   );
 }
 function LandlordModal({ p, onClose, onSaved }) {
   const [f, setF] = useState({ number: p.landlord_number || '', renews_on: p.renews_on || '' });
   const { busy, error, save } = useSave(onSaved);
   return (
-    <Modal open title={`Landlord account · ${p.entity_name}`} onClose={onClose} footer={foot(onClose, busy, 'Save', () => save(() => api.put(`/api/rental-rules/landlord/${p.entity_id}`, f)))}>
-      <div className="grid gap-2.5 sm:grid-cols-2">
+    <FormModal title={`Landlord account · ${p.entity_name}`} onClose={onClose} busy={busy} error={error} save={() => save(() => api.put(`/api/rental-rules/landlord/${p.entity_id}`, f))}>
+      <Fields>
         <TextInput label="Landlord number" placeholder="L-XXXX-XXXX" value={f.number} onChange={(number) => setF({ ...f, number })} />
-        <TextInput label="Renews on" type="date" value={f.renews_on} onChange={(renews_on) => setF({ ...f, renews_on })} hint="Set from the first property registered" />
-      </div>
-      {f.renews_on && <p className="mt-2"><TextButton onClick={() => setF({ ...f, renews_on: addMonths(f.renews_on, 12) })}>Renewed: move on a year</TextButton></p>}
-      <ErrorNotice error={error} />
-    </Modal>
+        <TextInput label="Renews on" type="date" info="Set from the first property registered" value={f.renews_on} onChange={(renews_on) => setF({ ...f, renews_on })} />
+      </Fields>
+      {f.renews_on && <Button size="sm" onClick={() => setF({ ...f, renews_on: addMonths(f.renews_on, 12) })}>Renewed: move on a year</Button>}
+    </FormModal>
   );
 }
 
@@ -241,21 +239,24 @@ function RentModal({ tenancy: t, request, d, onClose, onSaved }) {
   const starts = f.starts_on || earliest;
   const rise = Number(f.rent) - Number(t.rent);
   const early = starts < earliest;
+  const lastBox = <TextInput label="Last increased on" type="date" max={todayIso()} value={f.last_increase} onChange={set('last_increase')} hint={t.last_increase ? `Recorded here: ${dayMonth(t.last_increase)}` : 'Leave blank if it never has'} />;
+  const givenBox = <TextInput label="Form 4A given on" type="date" max={todayIso()} value={f.given_on} onChange={set('given_on')} hint={`Last day: ${dayMonth(noticeBy(starts, d.rules.rentNoticeMonths))}. Allow time for post`} />;
+  const known = !!t.last_increase; // asked for up front only when nothing is recorded
   return (
-    <Modal open title={`Raise rent · ${t.property_name}`} onClose={onClose}
-      footer={foot(onClose, busy, 'Save plan', () => save(() => (request ? api.patch(`/api/rental-rules/requests/${request.id}`, { ...f, starts_on: starts }) : api.post('/api/rental-rules/requests', { kind: 'rent', tenancy_id: t.id, ...f, starts_on: starts }))), !(rise > 0) || early)}>
-      <div className="space-y-3">
-        <div className="grid gap-2.5 sm:grid-cols-2">
-          <TextInput label="New rent (£)" inputMode="decimal" value={f.rent} onChange={set('rent')} hint={t.rent == null ? 'Add the current rent to the tenancy first' : rise > 0 ? `${pounds(rise)} more, ${((rise / t.rent) * 100).toFixed(1)}% up on ${pounds(t.rent)}` : `Now ${pounds(t.rent)} ${often(t.rent_frequency)}`} />
-          <TextInput label="Last increased on" type="date" max={todayIso()} value={f.last_increase} onChange={set('last_increase')} hint={t.last_increase ? `Recorded here: ${dayMonth(t.last_increase)}` : 'Leave blank if it never has'} />
-          <TextInput label="New rent starts" type="date" value={starts} onChange={set('starts_on')} hint={`Earliest: ${dayMonth(earliest)}, ${because}`} />
-          <TextInput label="Form 4A given on" type="date" max={todayIso()} value={f.given_on} onChange={set('given_on')} hint={`Last day: ${dayMonth(noticeBy(starts, d.rules.rentNoticeMonths))}. Allow time for post`} />
-        </div>
-        {early && <Notice tone="warning">That start date is too early. Choose {dayMonth(earliest)} or later, on the first day of a rent period.</Notice>}
-        <p className="text-xs text-muted">Every increase needs <a className="text-brand underline" href={d.register.sources?.rent} target="_blank" rel="noreferrer">Form 4A</a>, even one the tenant has agreed to. They can ask a tribunal to check it is no higher than the market rent. <a className="text-brand underline" href="#/rents">See local rents</a>.</p>
-        <ErrorNotice error={error} />
-      </div>
-    </Modal>
+    <FormModal title={`Raise rent · ${t.property_name}`} onClose={onClose} busy={busy} error={error} disabled={early} needs={!(rise > 0) && 'a higher rent'}
+      save={() => save(() => (request ? api.patch(`/api/rental-rules/requests/${request.id}`, { ...f, starts_on: starts }) : api.post('/api/rental-rules/requests', { kind: 'rent', tenancy_id: t.id, ...f, starts_on: starts })))}>
+      <Fields>
+        <TextInput label="New rent (£)" inputMode="decimal" value={f.rent} onChange={set('rent')} hint={t.rent == null ? 'Add the current rent to the tenancy first' : rise > 0 ? `${pounds(rise)} more, ${((rise / t.rent) * 100).toFixed(1)}% up on ${pounds(t.rent)}` : `Now ${pounds(t.rent)} ${often(t.rent_frequency)}`} />
+        <TextInput label="Starts" type="date" value={starts} onChange={set('starts_on')} hint={`Earliest: ${dayMonth(earliest)}, ${because}`} />
+        {!known && lastBox}
+        {request && givenBox}
+      </Fields>
+      {early && <Notice tone="warning">That start date is too early. Choose {dayMonth(earliest)} or later, on the first day of a rent period.</Notice>}
+      <p className="text-xs text-muted">Every increase needs <a className="text-brand underline" href={d.register.sources?.rent} target="_blank" rel="noreferrer">Form 4A</a>. <Info>Even one the tenant has agreed to. They can ask a tribunal to check it is no higher than the market rent.</Info> <a className="text-brand underline" href="#/rents">See local rents</a></p>
+      {(known || !request) && <More name="raise-rent" hint={[!request && 'Form 4A given', known && 'last increase'].filter(Boolean).join(', ')} values={[!request && f.given_on, known && f.last_increase]}>
+        <Fields>{!request && givenBox}{known && lastBox}</Fields>
+      </More>}
+    </FormModal>
   );
 }
 
@@ -266,23 +267,25 @@ function PetModal({ tenancy: t, request, d, onClose, onSaved }) {
   const set = (k) => (v) => setF((y) => ({ ...y, [k]: v }));
   const due = f.asked_on ? petReplyBy(f, { days: d.rules.petReplyDays, extra: d.rules.petExtraDays }) : null;
   return (
-    <Modal open title={`Pet request · ${t.property_name}`} onClose={onClose}
-      footer={foot(onClose, busy, 'Save', () => save(() => (request ? api.patch(`/api/rental-rules/requests/${request.id}`, f) : api.post('/api/rental-rules/requests', { kind: 'pet', tenancy_id: t.id, ...f }))), !f.pet.trim() || !f.asked_on || (f.answer === 'no' && !f.reason.trim()))}>
-      <div className="space-y-3">
-        <Notice>{due ? <>Answer in writing by <strong>{dayMonth(due)}</strong>.</> : 'The clock waits until the tenant sends what you asked for.'} You can only refuse for a good reason.</Notice>
-        <div className="grid gap-2.5 sm:grid-cols-2">
-          <TextInput label="Pet" placeholder="A small dog" value={f.pet} onChange={set('pet')} />
-          <TextInput label="Asked in writing on" type="date" max={todayIso()} value={f.asked_on} onChange={set('asked_on')} />
-          <TextInput label="You asked for more information on" type="date" value={f.info_asked_on} onChange={set('info_asked_on')} />
+    <FormModal title={`Pet request · ${t.property_name}`} onClose={onClose} busy={busy} error={error}
+      needs={[!f.pet.trim() && 'the pet', !f.asked_on && 'the date they asked', f.answer === 'no' && !f.reason.trim() && 'a reason']}
+      save={() => save(() => (request ? api.patch(`/api/rental-rules/requests/${request.id}`, f) : api.post('/api/rental-rules/requests', { kind: 'pet', tenancy_id: t.id, ...f })))}>
+      <Notice>{due ? <>Answer in writing by <strong>{dayMonth(due)}</strong>.</> : 'The clock waits until the tenant sends what you asked for.'} You can only refuse for a good reason.</Notice>
+      <Fields>
+        <TextInput label="Pet" placeholder="A small dog" value={f.pet} onChange={set('pet')} />
+        <TextInput label="Asked in writing on" type="date" max={todayIso()} value={f.asked_on} onChange={set('asked_on')} />
+        <Select label="Your answer" value={f.answer} onChange={set('answer')} options={[{ value: '', label: 'Not decided' }, { value: 'yes', label: 'Yes' }, { value: 'no', label: 'No' }]} />
+        {f.answer && <TextInput label="Told them in writing on" type="date" max={todayIso()} value={f.answered_on} onChange={set('answered_on')} info="Finishes this request" />}
+      </Fields>
+      {f.answer === 'no' && <TextInput label="Reason" value={f.reason} onChange={set('reason')} placeholder="Your own lease bans pets" info="The tenant can challenge it in court" />}
+      <More name="pet" label="More time" hint="You asked for information, or agreed a later date" values={[f.info_asked_on, f.info_given_on, f.agreed_until]}>
+        <Fields>
+          <TextInput label="Asked them for more on" type="date" value={f.info_asked_on} onChange={set('info_asked_on')} />
           {f.info_asked_on && <TextInput label="They sent it on" type="date" value={f.info_given_on} onChange={set('info_given_on')} />}
-          <TextInput label="Later date agreed with the tenant" type="date" value={f.agreed_until} onChange={set('agreed_until')} />
-          <Select label="Answer" value={f.answer} onChange={set('answer')} options={[{ value: '', label: 'Not decided' }, { value: 'yes', label: 'Yes' }, { value: 'no', label: 'No' }]} />
-          {f.answer && <TextInput label="Tenant told in writing on" type="date" max={todayIso()} value={f.answered_on} onChange={set('answered_on')} hint="Finishes this request" />}
-        </div>
-        {f.answer === 'no' && <TextInput label="Reason" value={f.reason} onChange={set('reason')} hint="Such as: your own lease bans pets. The tenant can challenge it in court." />}
-        <ErrorNotice error={error} />
-      </div>
-    </Modal>
+          <TextInput label="Later date you both agreed" type="date" value={f.agreed_until} onChange={set('agreed_until')} />
+        </Fields>
+      </More>
+    </FormModal>
   );
 }
 

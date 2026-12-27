@@ -9,7 +9,7 @@ import EventLink from '../components/EventLink.jsx';
 // with chat-style transcript bubbles, caller attribution, related object links,
 // inline notes, follow-up tasks, AI next-step one-shots, AI callbacks, and tel: device calling.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Card, Modal, Notice, Segmented, Select, Stat, Tag, TextArea, TextInput, cx, Chip, BackLink, TextButton, Heading, DataTable, Input, FilterBar, FigureRow } from '../../components/ui.jsx';
+import { Button, Card, Notice, Segmented, Select, Stat, Tag, TextArea, TextInput, cx, Chip, BackLink, TextButton, Heading, DataTable, Input, FilterBar, FigureRow } from '../../components/ui.jsx';
 import { navigate, hashQuery } from '../../router.js';
 import { api, useLoad } from '../api.js';
 import { ErrorNotice, Loading, PageHeader, RequireServer, SkeletonList } from '../components.jsx';
@@ -34,6 +34,7 @@ import {
   formatDuration,
   formatLondonDateTime,
 } from '../components/CallsInbox.jsx';
+import FormModal, { Fields, More } from '../components/FormModal.jsx';
 
 const PROVIDER_META = {
   vapi: { label: 'Vapi', cls: 'bg-brand-soft text-brand border-brand/25' },
@@ -900,6 +901,8 @@ function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
   );
 }
 
+const URGENCIES = [{ value: 'normal', label: 'Normal' }, { value: 'urgent', label: 'Urgent' }, { value: 'low', label: 'Low' }];
+
 function LogDeviceCallModal({ prefill = {}, onClose, onSaved }) {
   const contacts = useLoad(() => api.get('/api/contacts', { limit: 200 }).catch(() => []), 'log-call-contacts');
   const properties = useLoad(() => api.get('/api/properties', { limit: 200 }).catch(() => []), 'log-call-properties');
@@ -918,8 +921,7 @@ function LogDeviceCallModal({ prefill = {}, onClose, onSaved }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
 
-  const submit = async (e) => {
-    e?.preventDefault();
+  const submit = async () => {
     setBusy(true);
     setError(null);
     try {
@@ -945,105 +947,37 @@ function LogDeviceCallModal({ prefill = {}, onClose, onSaved }) {
     }
   };
 
+  const people = (contacts.data || []).map((c) => ({ value: c.id, label: `${c.name}${c.phone ? ` (${c.phone})` : ''}` }));
   return (
-    <Modal
-      open
-      title="Log device call"
-      onClose={onClose}
-      footer={(
-        <>
-          <Button onClick={onClose} disabled={busy}>Cancel</Button>
-          <Button variant="primary" onClick={submit} disabled={busy || (!phone.trim() && !contactId)}>
-            {busy ? 'Saving…' : 'Save'}
-          </Button>
-        </>
-      )}
-    >
-      <form onSubmit={submit} className="space-y-3">
-        <ErrorNotice error={error} />
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <Segmented
-            size="sm"
-            label="Direction"
-            value={direction}
-            onChange={setDirection}
-            options={[
-              { value: 'outbound', label: 'Outbound' },
-              { value: 'inbound', label: 'Inbound' },
-            ]}
-          />
-          <div className="w-36">
-            <Select
-              value={status}
-              onChange={setStatus}
-              aria-label="Outcome"
-              options={[
-                { value: 'completed', label: 'Completed' },
-                { value: 'no_answer', label: 'No answer' },
-                { value: 'voicemail', label: 'Voicemail' },
-                { value: 'busy', label: 'Busy' },
-                { value: 'failed', label: 'Failed' },
-              ]}
-            />
-          </div>
+    <FormModal title="Log a call" onClose={onClose} save={submit} busy={busy} error={error} needs={!phone.trim() && !contactId && 'a contact or a number'}>
+      <Segmented label="Who called" value={direction} onChange={setDirection}
+        options={[{ value: 'outbound', label: 'I called them' }, { value: 'inbound', label: 'They called me' }]} />
+      <Fields>
+        <Select label="Contact" value={contactId} onChange={setContactId} options={[{ value: '', label: 'Match by number' }, ...people]} />
+        <TextInput label="Phone number" type="tel" value={phone} onChange={setPhone} placeholder="+44 7700 900000" />
+      </Fields>
+      <TextInput label="Summary" value={summary} onChange={setSummary} placeholder="What was said, in a line" />
+      <div>
+        <TextArea label="Notes" value={notes} onChange={setNotes} rows={3} />
+        <div className="mt-2">
+          <VoiceNoteButton contextType="call" contextLabel={summary || 'Call'}
+            onResult={(res) => {
+              if (!summary && res.summary) setSummary(res.summary.slice(0, 140));
+              setNotes((prev) => [prev, res.notes || res.summary].filter(Boolean).join('\n\n'));
+            }} />
         </div>
-        <div className="grid gap-2.5 sm:grid-cols-2">
-          <TextInput label="Phone number" value={phone} onChange={setPhone} placeholder="+44 7700 900000" />
-          <Select
-            label="Contact (optional)"
-            value={contactId}
-            onChange={setContactId}
-            options={[
-              { value: '', label: 'Auto-match by phone' },
-              ...(contacts.data || []).map((c) => ({ value: c.id, label: `${c.name}${c.phone ? ` (${c.phone})` : ''}` })),
-            ]}
-          />
-          <Select
-            label="Property (optional)"
-            value={propertyId}
-            onChange={setPropertyId}
-            options={[
-              { value: '', label: 'None' },
-              ...(properties.data || []).map((p) => ({ value: p.id, label: p.name || p.address || p.id })),
-            ]}
-          />
-          <Select
-            label="Deal (optional)"
-            value={dealId}
-            onChange={setDealId}
-            options={[
-              { value: '', label: 'None' },
-              ...(deals.data || []).map((d) => ({ value: d.id, label: d.data?.address || d.data?.name || d.id })),
-            ]}
-          />
-          <TextInput label="Duration (minutes)" type="number" step="0.5" min="0" value={durationMins} onChange={setDurationMins} placeholder="e.g. 3.5" />
-          <Select
-            label="Urgency"
-            value={urgency}
-            onChange={setUrgency}
-            options={[
-              { value: 'normal', label: 'Normal' },
-              { value: 'urgent', label: 'Urgent' },
-              { value: 'low', label: 'Low' },
-            ]}
-          />
-        </div>
-        <TextInput label="Summary" value={summary} onChange={setSummary} placeholder="Short 1-line summary of the call" />
-        <div className="space-y-1.5">
-          <div className="flex justify-end">
-            <VoiceNoteButton
-              contextType="call"
-              contextLabel={summary || 'Call'}
-              onResult={(res) => {
-                if (!summary && res.summary) setSummary(res.summary.slice(0, 140));
-                setNotes((prev) => [prev, res.notes || res.summary].filter(Boolean).join('\n\n'));
-              }}
-            />
-          </div>
-          <TextArea label="Notes (optional)" value={notes} onChange={setNotes} rows={3} placeholder="Detailed call notes, quotes, next steps…" />
-        </div>
-      </form>
-    </Modal>
+      </div>
+      <More name="log-call" hint="Outcome, minutes, urgency, property, deal" values={[durationMins, propertyId, dealId]}>
+        <Fields>
+          <Select label="Outcome" value={status} onChange={setStatus}
+            options={[{ value: 'completed', label: 'Spoke' }, { value: 'no_answer', label: 'No answer' }, { value: 'voicemail', label: 'Voicemail' }, { value: 'busy', label: 'Busy' }, { value: 'failed', label: 'Failed' }]} />
+          <TextInput label="Minutes" type="number" step="0.5" min="0" value={durationMins} onChange={setDurationMins} placeholder="3.5" />
+          <Select label="Property" value={propertyId} onChange={setPropertyId} options={[{ value: '', label: 'None' }, ...(properties.data || []).map((p) => ({ value: p.id, label: p.name || p.address || p.id }))]} />
+          <Select label="Deal" value={dealId} onChange={setDealId} options={[{ value: '', label: 'None' }, ...(deals.data || []).map((d) => ({ value: d.id, label: d.data?.address || d.data?.name || d.id }))]} />
+          <Select label="Urgency" value={urgency} onChange={setUrgency} options={URGENCIES} />
+        </Fields>
+      </More>
+    </FormModal>
   );
 }
 
@@ -1080,69 +1014,18 @@ function LinkCallObjectsModal({ call, onClose, onSaved }) {
     }
   };
 
+  const pick = (label, value, set, rows, words) => (
+    <Select label={label} value={value} onChange={set} options={[{ value: '', label: 'None' }, ...(rows.data || []).map((r) => ({ value: r.id, label: words(r) || r.id }))]} />
+  );
   return (
-    <Modal
-      open
-      title="Link related objects"
-      onClose={onClose}
-      footer={(
-        <>
-          <Button onClick={onClose} disabled={busy}>Cancel</Button>
-          <Button variant="primary" onClick={save} disabled={busy}>
-            {busy ? 'Saving…' : 'Save links'}
-          </Button>
-        </>
-      )}
-    >
-      <div className="space-y-3">
-        <ErrorNotice error={error} />
-        <Select
-          label="Contact"
-          value={contactId}
-          onChange={setContactId}
-          options={[
-            { value: '', label: 'Unlinked' },
-            ...(contacts.data || []).map((c) => ({ value: c.id, label: `${c.name}${c.phone ? ` (${c.phone})` : ''}` })),
-          ]}
-        />
-        <Select
-          label="Company"
-          value={companyId}
-          onChange={setCompanyId}
-          options={[
-            { value: '', label: 'Unlinked' },
-            ...(companies.data || []).map((co) => ({ value: co.id, label: co.name || co.id })),
-          ]}
-        />
-        <Select
-          label="Property"
-          value={propertyId}
-          onChange={setPropertyId}
-          options={[
-            { value: '', label: 'Unlinked' },
-            ...(properties.data || []).map((p) => ({ value: p.id, label: p.name || p.address || p.id })),
-          ]}
-        />
-        <Select
-          label="Deal"
-          value={dealId}
-          onChange={setDealId}
-          options={[
-            { value: '', label: 'Unlinked' },
-            ...(deals.data || []).map((d) => ({ value: d.id, label: d.data?.address || d.data?.name || d.id })),
-          ]}
-        />
-        <Select
-          label="Urgency"
-          value={urgency}
-          onChange={setUrgency}
-          options={[
-            { value: 'normal', label: 'Normal' },
-            { value: 'urgent', label: 'Urgent' },
-            { value: 'low', label: 'Low' },
-          ]}
-        />
-      </div>
-    </Modal>
+    <FormModal title="What this call is about" onClose={onClose} save={save} busy={busy} error={error}>
+      <Fields>
+        {pick('Contact', contactId, setContactId, contacts, (c) => `${c.name}${c.phone ? ` (${c.phone})` : ''}`)}
+        {pick('Company', companyId, setCompanyId, companies, (c) => c.name)}
+        {pick('Property', propertyId, setPropertyId, properties, (p) => p.name || p.address)}
+        {pick('Deal', dealId, setDealId, deals, (d) => d.data?.address || d.data?.name)}
+        <Select label="Urgency" value={urgency} onChange={setUrgency} options={URGENCIES} />
+      </Fields>
+    </FormModal>
   );
 }
