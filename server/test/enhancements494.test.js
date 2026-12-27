@@ -251,7 +251,7 @@ describe('From your recipes on Today (F-509)', () => {
     await step('b', 'succeeded', { text: 'A long AI summary' });
     await step('c', 'failed', null, 'No address');
     const [run] = (await as('GET', '/api/today')).body.recent;
-    expect(run.done.map((s) => [s.name, s.text])).toEqual([['Ring the agent', null], ['AI decision', null], ['Email', 'This step failed: No address']]);
+    expect(run.done.map((s) => [s.name, s.text])).toEqual([['Ring the agent', null], ['AI decision', null], ['Email', 'This didn’t work: No address']]);
   });
 });
 

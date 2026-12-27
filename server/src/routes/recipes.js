@@ -11,7 +11,7 @@ import { checkCall } from '../domain/callRequests.js';
 import { runAppExecutor } from '../domain/executors.js';
 import { freeagentConfig } from '../domain/freeagent.js';
 import { checkEnrol, enrolRecords, previewEnrolment } from '../domain/recipes/enrol.js';
-import { getRecipeHistory } from '../domain/recipes/history.js';
+import { getRecipeHistory, resolveRecordLabel } from '../domain/recipes/history.js';
 import { openDirectRecording, removeDirectRecording, tidyDirectCalls } from '../domain/directCalls.js';
 import { stepsTaken } from '../domain/stepsTaken.js';
 import { recipeSummary } from '../domain/recipes/summary.js';
@@ -405,13 +405,13 @@ export default async function recipeRoutes(
   // F-100: Alias /api/recipes/runs before /api/recipes/:id so 'runs' is never treated as a recipe ID.
   app.get('/api/recipes/runs', async (req) => {
     requireOwner(accessOf(req));
-    return listRuns(db, {
+    return (await listRuns(db, {
       status: req.query.status,
       recipeId: req.query.recipeId || req.query.recipe_id,
       recordType: req.query.recordType || req.query.record_type,
       recordId: req.query.recordId || req.query.record_id,
       limit: req.query.limit,
-    });
+    })).map((r) => ({ ...r, record_label: resolveRecordLabel(r) }));
   });
 
   app.get('/api/recipes/runs/:id', async (req) => {

@@ -286,6 +286,9 @@ robot belongs to Ask.
 - Recipes speak like a person: When, If they reply, Who gets it?, Carry on, Stop here. Never trigger, branch, condition,
   payload, cron, for each or a step's code. Wording comes from `recipeDetails.js`, `recipePeople.js`, `recipeTiming.js` and
   `recipeRoutes.js`; `recipeWords.test.js` reads all the examples and fails if code shows. Rare settings go under More options.
+- A run speaks the same way: Needs you, Waiting, Finished, Went wrong. Status words, the line at the top of a run and what to do about an
+  error come from `runWords.js`; what a step did comes from `stepSummary.js`. Steps go by name. A test, never a dry run. Codes, JSON and
+  the full log stay behind Technical details.
 
 ## Links
 

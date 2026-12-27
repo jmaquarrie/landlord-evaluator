@@ -1,5 +1,4 @@
 import {activityTypes} from '../../lib/activityTypes.js';
-import LinkedText from '../components/LinkedText.jsx';
 import {ActivityButton} from '../components/Activity.jsx';
 import { hashQuery, useNewLink } from '../../router.js';
 import SendFrom from '../components/SendFrom.jsx';
@@ -7,16 +6,17 @@ import EnrolRecords from '../components/EnrolRecords.jsx';
 import { RowTick, TickedBar, useTicked } from '../components/SelectRows.jsx';
 import SequenceBuilder, { TimelineStep } from '../components/SequenceBuilder.jsx';
 import { isSequence, sequenceFields, sequenceProblem } from '../../lib/sequence.js';
-import { describeStepRun } from '../../lib/stepSummary.js';
 import { withRecordTags } from '../../lib/recipeTags.js';
 import { isCommitStep, stepTargetIds, validateRecipeLocally } from '../../lib/recipeCheck.js';
-import DecisionModal from '../components/DecisionModal.jsx';
 import { afterList, placeStep } from '../../lib/recipeLists.js';
 import { firstChoice, sendsTo, withPerson } from '../../lib/recipePeople.js';
 import { routesForCard } from '../../lib/recipeRoutes.js';
+import { plainDetails } from '../../lib/recipeDetails.js';
 import { summariseTrigger } from '../../lib/recipeStartText.js';
 import RecipeStart from '../components/recipe/RecipeStart.jsx';
 import StepEditor, { StepPicker } from '../components/recipe/StepEditor.jsx';
+import { askName, isUnnamed, renameRecipe } from '../components/recipe/naming.js';
+import { RUN_FILTERS, RUN_FINISHED, explainProblem, londonTime, runState } from '../../lib/runWords.js';
 import { stepMeta, stepTheme } from '../components/recipe/stepCatalogue.jsx';
 import { callHoursText, mergeChecks, safetyScore as scoreOf, stepsToContinue } from '../../lib/recipeGuards.js';
 import { dealStages } from '../../lib/defaults.js';
@@ -34,73 +34,33 @@ import { confirmDialog, promptDialog } from '../ConfirmDialog.jsx';
 import { ErrorNotice, Loading, PageHeader, RequireServer, Table, ActionsMenu } from '../components.jsx';
 import { useSession } from '../session.jsx';
 
+const RecipeRunPage = lazy(() => import('./RecipeRunPage.jsx'));
 const RecipeHistoryPanel = lazy(() => import('../components/RecipeHistoryPanel.jsx'));
 
-const LONDON_TZ = 'Europe/London';
-const RUN_FINISHED = ['completed', 'failed', 'cancelled', 'expired'];
-
-export function formatLondonTime(iso, opts = {}) {
-  if (!iso) return '—';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return String(iso);
-  return d.toLocaleString('en-GB', {
-    timeZone: LONDON_TZ,
-    weekday: opts.weekday ?? 'short',
-    day: 'numeric',
-    month: 'short',
-    ...(opts.year ? { year: 'numeric' } : {}),
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  });
-}
-
 export const LOCKED_SAFETY_RULES = [
-  { id: 'kill_switch', title: 'Global kill switch checked before every step', detail: 'Turning on the kill switch immediately stops all outbound calls, SMS, emails, and commits.' },
-  { id: 'ai_disclosure', title: 'Mandatory AI disclosure on every call', detail: 'Calls always begin with: "Hi, I\'m an AI assistant calling on behalf of the property owner."' },
-  { id: 'do_not_call', title: 'Do-not-call contacts blocked', detail: 'Contacts marked do-not-call are skipped automatically across all steps and loops.' },
-  { id: 'calling_hours', title: 'Calling hours enforced (Europe/London)', detail: 'Calls go out only in the hours you set in Settings, and wait outside them. You can turn the hours off, or press Run now on one call.' },
-  { id: 'daily_caps', title: 'Daily & per-contact rate caps', detail: 'Global daily call cap and per-contact daily attempt cap cannot be exceeded by any recipe.' },
-  { id: 'run_caps', title: 'Per-run call & duration caps (tighten-only)', detail: 'Runs can tighten limits at start time, never loosen them beyond recipe or global maximums.' },
-  { id: 'run_expiry', title: 'Automatic run expiry deadline', detail: 'Waiting runs expire cleanly after the configured number of days so stale runs never linger.' },
-  { id: 'approval_before_commit', title: 'Human approval before commits or spend', detail: 'Bookings, offers, or actions that commit money or agreements must pause for owner approval.' },
-  { id: 'no_raw_secrets', title: 'No API keys or secrets exposed to recipes', detail: 'Provider tokens remain write-only on the server and are never readable from templates.' },
-  { id: 'audit_idempotency', title: 'Immutable audit trail & idempotency keys', detail: 'Every step, message, call, and approval decision is logged and guarded against duplicate sends.' },
-  { id: 'retention_mock_default', title: 'Recording retention & safe mock defaults', detail: 'Recordings expire after retention limits and new setups default to mock providers.' },
+  { id: 'kill_switch', title: 'You can stop everything at once', detail: 'Pause all automations stops every call, text, email and booking straight away. It is checked before every step.' },
+  { id: 'ai_disclosure', title: 'Every call says it is an AI', detail: 'Calls always begin with: "Hi, I\'m an AI assistant calling on behalf of the property owner."' },
+  { id: 'do_not_call', title: 'Nobody marked “do not call” is called', detail: 'They are skipped in every recipe.' },
+  { id: 'calling_hours', title: 'Calls stay inside your call hours', detail: 'Calls go out only in the hours you set in Settings (UK time), and wait outside them. You can turn the hours off, or press Do it now on one call.' },
+  { id: 'daily_caps', title: 'A limit on calls each day', detail: 'No recipe can go over your daily number of calls, in total or to one person.' },
+  { id: 'run_caps', title: 'A limit on each run', detail: 'You can lower the number and length of calls when you start a run, never raise them above the recipe’s limits.' },
+  { id: 'run_expiry', title: 'Nothing waits for ever', detail: 'A run that is still waiting after the number of days you set stops by itself.' },
+  { id: 'approval_before_commit', title: 'It asks before it agrees to anything', detail: 'Bookings, offers and anything that costs money wait for your yes.' },
+  { id: 'no_raw_secrets', title: 'Your passwords and keys stay private', detail: 'Recipes can never read the keys of your calling, texting or email accounts.' },
+  { id: 'audit_idempotency', title: 'Everything is written down, and sent once', detail: 'Every step, message, call and answer is logged, and nothing is sent twice by accident.' },
+  { id: 'retention_mock_default', title: 'Recordings are deleted, and new set-ups only pretend', detail: 'Recordings go after the time you choose. Until you add an account, calls and texts are pretend.' },
 ];
 
 const MOCK_SCENARIOS = [
-  { value: 'booked', label: 'Contact agrees and books slot' },
-  { value: 'quote_given', label: 'Contractor gives a price quote' },
-  { value: 'over_budget', label: 'Quote exceeds budget limit' },
-  { value: 'no_answer', label: 'Call rings out with no answer' },
-  { value: 'voicemail', label: 'Reaches voicemail' },
-  { value: 'callback_requested', label: 'Asks for a callback later' },
-  { value: 'refused', label: 'Contact declines request' },
-  { value: 'do_not_call', label: 'Contact asks not to be called' },
+  { value: 'booked', label: 'They say yes and book a time' },
+  { value: 'quote_given', label: 'They give a price' },
+  { value: 'over_budget', label: 'Their price is over the limit' },
+  { value: 'no_answer', label: 'Nobody answers' },
+  { value: 'voicemail', label: 'Goes to voicemail' },
+  { value: 'callback_requested', label: 'They ask to be called back later' },
+  { value: 'refused', label: 'They say no' },
+  { value: 'do_not_call', label: 'They ask not to be called' },
 ];
-
-const RUN_STATUS_TONES = {
-  running: 'accent',
-  waiting: 'warning',
-  awaiting_approval: 'warning',
-  paused: 'neutral',
-  completed: 'success',
-  failed: 'danger',
-  cancelled: 'neutral',
-  expired: 'danger',
-};
-
-const STEP_STATUS_TONES = {
-  pending: 'neutral',
-  running: 'accent',
-  waiting: 'warning',
-  succeeded: 'success',
-  failed: 'danger',
-  skipped: 'neutral',
-};
-
-const RUN_STATUSES = ['running', 'waiting', 'awaiting_approval', 'paused', 'completed', 'failed', 'cancelled', 'expired'];
 
 const WEEKDAYS = [
   { value: 1, label: 'Mon' },
@@ -165,24 +125,6 @@ const renameStep = (steps, was, now) => JSON.parse(JSON.stringify(steps), (key, 
   return value.split(`steps.${was}.`).join(`steps.${now}.`);
 });
 
-const UNNAMED = ['', 'one shot', 'untitled recipe'];
-const isUnnamed = (name) => UNNAMED.includes(String(name || '').trim().toLowerCase());
-
-/** Asks for a name. The suggestion is what the first step does, so just pressing Save is still useful. */
-function askName(recipe, title = recipe.is_one_shot ? 'Name this one-shot' : 'Name this recipe') {
-  const first = recipe.steps?.[0];
-  return promptDialog({ title, label: 'Name', value: isUnnamed(recipe.name) ? (first?.name || first?.label || '') : recipe.name,
-    validate: (v) => (isUnnamed(v) ? 'Enter a name you will recognise later.' : undefined) });
-}
-
-/** Rename without opening the recipe. True when it changed. */
-async function renameRecipe(recipe) {
-  const name = await askName(recipe, 'Rename');
-  if (!name || name.trim() === recipe.name) return false;
-  await api.put(`/api/recipes/${recipe.id}`, { name: name.trim() });
-  return true;
-}
-
 function blankRecipe() {
   return {
     id: null,
@@ -233,7 +175,7 @@ const ATTACH_RECORD_TYPES = [
   ...Object.keys(activityTypes).map(value=>({value,label:value[0].toUpperCase()+value.slice(1).replaceAll('-',' ')})),
 ];
 
-function RecordAttachmentField({ recordType, recordId, onChange, label = 'Attach to record (optional)' }) {
+function RecordAttachmentField({ recordType, recordId, onChange, label = 'What is it about? (optional)' }) {
   const endpoint = Object.hasOwn(activityTypes,recordType) ? '/api/'+(recordType==='email'?'email':activityTypes[recordType]) : null;
   const load = useLoad(
     () => (endpoint ? api.get(endpoint, { limit: 200 }) : Promise.resolve([])),
@@ -602,13 +544,13 @@ export function StartRunModal({ recipeId: initialRecipeId, initialInputs = {}, r
     <Modal
       open
       wide
-      title={record ? 'Add recipe · ' + (record.name || record.subject || record.address || initialInputs.recordType) : recipe?.name || 'Start recipe run'}
+      title={record ? 'Add recipe · ' + (record.name || record.subject || record.address || initialInputs.recordType) : recipe?.name || 'Run a recipe'}
       onClose={onClose}
       footer={
         <>
           <Button onClick={onClose} disabled={busy}>Cancel</Button>
           <Button variant={defaultDryRun ? 'primary' : 'secondary'} onClick={() => submit(true)} disabled={busy || !recipe || !!problem || contactsLoad.loading}>
-            {busy ? 'Running…' : 'Dry run'}
+            {busy ? 'Starting…' : 'Test it'}
           </Button>
           <Button variant={defaultDryRun ? 'secondary' : 'primary'} onClick={() => submit(false)} disabled={busy || !recipe || !!problem || contactsLoad.loading || Boolean(recipe.marketplace_source && !recipe.enabled)}>
             {busy ? 'Starting…' : rerun ? 'Run again' : 'Run'}
@@ -619,9 +561,9 @@ export function StartRunModal({ recipeId: initialRecipeId, initialInputs = {}, r
       <div className="space-y-4">
         <ErrorNotice error={error || recipesLoad.error || propsLoad.error || history.error || lastCall.error} />
         {history.data?.length > 0 && <details>
-          <summary className="text-sm">Recent runs on this record</summary>
+          <summary className="text-sm">What has run here before</summary>
           {history.data.map(run => <a key={run.id} className="block text-sm text-brand" href={'#/recipes/runs/'+run.id}>
-            {run.recipe_name} · {run.dry_run ? 'Test · ' : ''}{run.status}
+            {run.recipe_name} · {run.dry_run ? 'Test · ' : ''}{runState(run.status).label}
           </a>)}
         </details>}
         {(record || recipe?.is_one_shot) && <ActivityButton type={attachRecord.recordType} id={attachRecord.recordId} label="Review calls and activity"/>}
@@ -631,7 +573,7 @@ export function StartRunModal({ recipeId: initialRecipeId, initialInputs = {}, r
             label="Recipe"
             value={selectedId}
             onChange={setSelectedId}
-            options={recipes.map((r) => ({ value: r.id, label: `${r.name} (v${r.version})${!r.enabled ? ' [disabled]' : ''}` }))}
+            options={recipes.map((r) => ({ value: r.id, label: `${r.name}${!r.enabled ? ' (turned off)' : ''}` }))}
           />
         )}
         {!record && recipe && !recipe.is_one_shot && (
@@ -640,7 +582,7 @@ export function StartRunModal({ recipeId: initialRecipeId, initialInputs = {}, r
               recordType={attachRecord.recordType}
               recordId={attachRecord.recordId}
               onChange={setAttachRecord}
-              label={recipe.marketplace_source && recipe.attached_record_type ? 'Attach run to record' : 'Attach run to record (optional)'}
+              label={recipe.marketplace_source && recipe.attached_record_type ? 'What is it about?' : 'What is it about? (optional)'}
             />
           </div>
         )}
@@ -654,7 +596,7 @@ export function StartRunModal({ recipeId: initialRecipeId, initialInputs = {}, r
               <strong className="break-all text-sm">{inputs.name || inputs.email || inputs.phone}</strong>
               <Button size="sm" onClick={() => setEditingRecipient(true)}>Change</Button>
             </div>}
-            {simple && showFields && <Select label={initialInputs.recordType === 'email' ? 'Recipient · email sender' : 'Recipient'}
+            {simple && showFields && <Select label={initialInputs.recordType === 'email' ? 'Who gets it · email sender' : 'Who gets it?'}
               value={inputs.contactId || ''} options={[{value:'', label:'Enter details below'}, ...contacts.map(c => ({value:c.id,label:c.name}))]}
               onChange={id => {
                 const c = contacts.find(c => c.id === id);
@@ -693,10 +635,10 @@ export function StartRunModal({ recipeId: initialRecipeId, initialInputs = {}, r
                     <div className="whitespace-pre-wrap text-muted">{preview(config.brief || config.body || '')}</div>
                   </div>
                 </TimelineStep>)}</ol>
-              <Notice>You check each call and email before it goes. A dry run sends nothing.</Notice>
+              <Notice>You check each call and email before it goes. Test it sends nothing.</Notice>
             </>}
             <SafetySummary recipe={recipe} local={validateRecipeLocally(recipe)} limits={{ ...recipe.limits, ...limits }} />
-            <details><summary className="text-sm">Limits and dry run settings</summary>
+            <details><summary className="text-sm">Limits and test settings</summary>
             <div className="space-y-2 rounded-lg border border-line bg-paper/40 p-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs font-semibold uppercase tracking-wide text-muted">Limits for this run</span>
@@ -772,8 +714,8 @@ export function StartRunModal({ recipeId: initialRecipeId, initialInputs = {}, r
 
             <div className="rounded-lg border border-brand/20 bg-brand-soft/40 p-3">
               <Select
-                label="In a dry run, pretend that"
-                info="A dry run sends nothing and makes up the replies, so you can see what would happen."
+                label="In a test, pretend that"
+                info="A test sends nothing and makes up the replies, so you can see what would happen."
                 value={mockScenario}
                 onChange={setMockScenario}
                 options={MOCK_SCENARIOS}
@@ -1053,7 +995,7 @@ function RecipeQuickSearch({ currentId }) {
                 )}
               >
                 <span className="truncate">{r.name || 'Untitled recipe'}</span>
-                <span className="shrink-0 text-2xs text-muted">{r.is_example ? 'Sample' : `v${r.version || 1}`}</span>
+                <span className="shrink-0 text-2xs text-muted">{r.is_example ? 'Sample' : r.enabled === false ? 'Turned off' : ''}</span>
               </a>
             ))
           )}
@@ -1336,7 +1278,7 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
     }
     if (!(await confirmDialog({
       title: 'Delete recipe',
-      message: `Delete "${recipe.name}"? Existing run histories remain in the audit log.`,
+      message: `Delete "${recipe.name}"? What it has already done stays under All runs.`,
       confirmLabel: 'Delete',
       cancelLabel: 'Cancel',
       danger: true,
@@ -1376,6 +1318,16 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
           node.next?.onSuccess===undefined && !node.config?.else && !node.config?.defaultNext) pending.push(steps[index+1]?.id);
     }
   }
+  const switchRecipe = async (enabled) => {
+    updateRecipe((r) => ({ ...r, enabled }));
+    if (!recipe.id) return;
+    try {
+      await api.put(`/api/recipes/${recipe.id}`, { ...recipe, enabled });
+    } catch (e) {
+      updateRecipe((r) => ({ ...r, enabled: !enabled }));
+      setError(e);
+    }
+  };
   const trigger = recipe.trigger || { kind: 'manual' };
   const limits = recipe.limits || {};
   const estCost = estimateRecipeCost(steps);
@@ -1385,37 +1337,21 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
 
   return (
     <div className="space-y-3 pb-20">
-      {/* Mockup Top Bar */}
       <div className="panel flex flex-wrap items-center justify-between gap-2.5 px-3 py-2.5 sm:px-4">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           <a href={recipe.is_one_shot ? '#/recipes/one-shots' : '#/recipes'} className="text-xs font-medium text-muted hover:text-brand">{recipe.is_one_shot ? 'One-shots' : 'Recipes'}</a>
           <span className="text-xs text-muted">/</span>
           <Input size="sm" aria-label="Name" placeholder={recipe.is_one_shot ? 'Name this one-shot' : 'Name this recipe'} maxLength={160}
             value={isUnnamed(recipe.name) ? '' : recipe.name} onChange={(e) => updateRecipe({ name: e.target.value })} className="w-56 max-w-full font-semibold sm:w-72" />
-          <span className="text-xs text-muted">v{recipe.version || 1}</span>
-          <span className={cx(
-            'chip ring-1 ring-inset',
-            dirty
-              ? 'bg-amber-50 text-amber-800 ring-amber-500/20'
-              : recipe.enabled !== false
-                ? 'bg-paper text-ink ring-line'
-                : 'bg-paper text-muted ring-line',
-          )}>
-            {dirty ? `Draft v${recipe.version || 1}` : recipe.enabled !== false ? 'Active' : 'Disabled'}
-          </span>
+          {dirty ? <Tag tone="warning">Not saved</Tag> : recipe.is_one_shot ? null : <Tag tone={recipe.enabled !== false ? 'success' : 'neutral'}>{recipe.enabled !== false ? 'Turned on' : 'Turned off'}</Tag>}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <RecipeQuickSearch currentId={recipe.id} />
           {isNew && <Button size="sm" onClick={()=>setDraftOpen(true)}>Describe it</Button>}
-          <Button size="sm" disabled={busy} onClick={() => launchRunModal(true)}>
-            Dry run
-          </Button>
+          <Button size="sm" disabled={busy} onClick={() => launchRunModal(true)}>Test it</Button>
           {newSteps.length > 0 && <Button size="sm" disabled={busy} onClick={() => launchRunModal(false, true)}>Run all again</Button>}
-          <Button size="sm" disabled={busy} onClick={save}>
-            {busy ? 'Saving…' : savedMsg && !dirty ? savedMsg : dirty ? 'Save*' : 'Save'}
-          </Button>
-          {!recipe.is_one_shot && <Button size="sm" disabled={busy || Boolean(recipe.marketplace_source && !recipe.enabled)} onClick={openEnrol}>Enrol</Button>}
+          <Button size="sm" disabled={busy} onClick={save}>{busy ? 'Saving…' : savedMsg && !dirty ? savedMsg : 'Save'}</Button>
           {recipe.is_one_shot ? (
             <Button
               size="sm" variant="primary"
@@ -1423,42 +1359,28 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
               onClick={stillGoing ? () => onOpenRun(lastRun.run.id) : newSteps.length ? continueRun : () => launchRunModal(false, Boolean(lastRun))}
               title={newSteps.length ? `Run the ${newSteps.length === 1 ? 'step' : `${newSteps.length} steps`} added since the last run` : undefined}
             >
-              {stillGoing ? 'View run' : newSteps.length ? 'Continue' : lastRun ? 'Run again' : 'Run'}
+              {stillGoing ? 'See the run' : newSteps.length ? 'Continue' : lastRun ? 'Run again' : 'Run'}
             </Button>
+          ) : recipe.enabled === false ? (
+            <Button size="sm" variant="primary" disabled={busy} onClick={() => switchRecipe(true)}>Turn on</Button>
           ) : (
-            <Button
-              size="sm"
-              variant={recipe.enabled !== false ? 'danger' : 'primary'}
-              disabled={busy}
-              onClick={async () => {
-                const nextEnabled = recipe.enabled === false;
-                updateRecipe((r) => ({ ...r, enabled: nextEnabled }));
-                if (recipe.id) {
-                  try {
-                    await api.put(`/api/recipes/${recipe.id}`, { ...recipe, enabled: nextEnabled });
-                  } catch (e) {
-                    updateRecipe((r) => ({ ...r, enabled: !nextEnabled }));
-                    setError(e);
-                  }
-                }
-              }}
-            >
-              {recipe.enabled !== false ? 'Turn off' : 'Turn on'}
-            </Button>
+            <Button size="sm" variant="primary" disabled={busy} onClick={stillGoing ? () => onOpenRun(lastRun.run.id) : () => launchRunModal(false, Boolean(lastRun))}>{stillGoing ? 'See the run' : 'Run'}</Button>
           )}
           <ActionsMenu icon="more" label="Recipe actions" items={[
-            !recipe.is_one_shot && (!recipe.marketplace_source || recipe.enabled || stillGoing) && { label: stillGoing ? 'View run' : lastRun ? 'Run again' : 'Run now', onClick: stillGoing ? () => onOpenRun(lastRun.run.id) : () => launchRunModal(false, Boolean(lastRun)) },
+            !recipe.is_one_shot && recipe.enabled === false && (!recipe.marketplace_source || stillGoing) && { label: stillGoing ? 'See the run' : 'Run', icon: 'play', onClick: stillGoing ? () => onOpenRun(lastRun.run.id) : () => launchRunModal(false, Boolean(lastRun)) },
+            !recipe.is_one_shot && (!recipe.marketplace_source || recipe.enabled) && { label: 'Run for several at once', icon: 'people', onClick: openEnrol },
             { label: recipe.is_one_shot ? 'Change questions and details' : 'Change when it starts', onClick: () => setSettingsOpen(true) },
             { label: 'Change limits', onClick: () => setLimitsOpen(true) },
             recipe.id && { label: 'Duplicate', onClick: () => setDuplicating(true) },
             { label: 'Export', onClick: exportRecipeJson },
             'divider',
+            !recipe.is_one_shot && recipe.enabled !== false && { label: 'Turn off', icon: 'ban', onClick: () => switchRecipe(false) },
             { label: 'Delete recipe', danger: true, onClick: deleteWholeRecipe },
           ]} />
         </div>
       </div>
 
-      {recipe.marketplace_source && !recipe.enabled && <Card><p className="text-sm">This Marketplace copy is off. Check when it starts, its questions and its steps, then do a dry run. Choose Turn on when you’re happy with it.</p></Card>}
+      {recipe.marketplace_source && !recipe.enabled && <Card><p className="text-sm">This Marketplace copy is off. Check when it starts, its questions and its steps, then press Test it. Press Turn on when you’re happy with it.</p></Card>}
       {recipe.trigger?.event==='connector.received' && recipe.id && <Card><p className="break-all text-sm">For the app that sends to it: authenticated POST /api/recipes/{recipe.id}/incoming, with a unique eventId and a payload object.</p></Card>}
       <ErrorNotice error={error} />
 
@@ -1468,13 +1390,10 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
           onChange={setViewTab}
           options={[
             { value: 'steps', label: 'Steps' },
-            { value: 'history', label: historyCounts?.actions ? `History (${historyCounts.actions})` : 'History' },
-            { value: 'errors', label: historyCounts?.totalErrors ? `Errors (${historyCounts.totalErrors})` : 'Errors' },
+            { value: 'history', label: 'What it has done' },
+            { value: 'errors', label: historyCounts?.totalErrors ? `Problems (${historyCounts.totalErrors})` : 'Problems' },
           ]}
         />
-        {historyCounts?.blocked > 0 && viewTab !== 'errors' && (
-          <Tag tone="danger">{historyCounts.blocked} blocked</Tag>
-        )}
       </div>
 
       {viewTab === 'steps' && recipe.id && steps.length > 0 && <RecipeSummary recipe={recipe} dirty={dirty} />}
@@ -1730,636 +1649,15 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
 }
 
 
-// ================================================================= Run Timeline View
-
-function BookingReview({ev, runId, act, busy}) {
-  const local = value => {
-    if (!value) return '';
-    const d = new Date(value);
-    return new Date(+d-d.getTimezoneOffset()*60000).toISOString().slice(0,16);
-  };
-  const [start,setStart] = useState(local(ev.start_at));
-  const [end,setEnd] = useState(local(ev.end_at));
-  return <details className="w-full">
-    <summary>{ev.sync_approved_at ? 'Approved for sync · Edit times' : 'Review for calendar sync'}</summary>
-    <p className="my-2 text-xs">Times in {Intl.DateTimeFormat().resolvedOptions().timeZone}. Enable bookings in <a className="underline" href="#/settings/calendar">Calendar settings</a> for n8n to collect them.</p>
-    <div className="flex flex-wrap items-end gap-2">
-      <TextInput type="datetime-local" label="Start" value={start} onChange={setStart}/>
-      <TextInput type="datetime-local" label="End" value={end} onChange={setEnd}/>
-      <Button size="sm" disabled={busy || !(Date.parse(end)>Date.parse(start))}
-        onClick={()=>act(()=>api.post('/api/runs/'+runId+'/bookings/'+ev.id,
-          {start:new Date(start).toISOString(),end:new Date(end).toISOString()}))}>Approve times for sync</Button>
-    </div>
-  </details>;
-}
-
-function RunTimelineView({ runId }) {
-  // Remembered, so a refresh that fails keeps the last view on screen.
-  const load = useLoad(() => api.get(`/api/runs/${runId}`), `run:${runId}`, { remember: true });
-  const [busy, setBusy] = useState(false);
-  // Follows the run while the page is open and in view (F-462). Slower once it has finished, for a late call report.
-  const live = !RUN_FINISHED.includes(load.data?.run?.status);
-  const { reload } = load;
-  useEffect(() => {
-    if (busy) return undefined;
-    const refresh = () => { if (document.visibilityState === 'visible') reload(); };
-    const timer = setInterval(refresh, live ? 4000 : 30000);
-    document.addEventListener('visibilitychange', refresh);
-    return () => { clearInterval(timer); document.removeEventListener('visibilitychange', refresh); };
-  }, [reload, live, busy]);
-  const [error, setError] = useState(null);
-  const [replyTarget, setReplyTarget] = useState(null);
-  const [replyForm, setReplyForm] = useState({ from: '', subject: '', body: '' });
-  const [expandedCalls, setExpandedCalls] = useState({});
-  const [callDetail, setCallDetail] = useState(null);
-  const [pickedChoice, setPickedChoice] = useState({});
-  const [duplicating, setDuplicating] = useState(false);
-  const [deciding, setDeciding] = useState(null);
-  const [summary, setSummary] = useState(null);
-  const [summaryLoading, setSummaryLoading] = useState(false);
-  const runStatus = load.data?.run?.status;
-
-  useEffect(() => {
-    if (!runId || !runStatus) return undefined;
-    let cancelled = false;
-    setSummaryLoading(true);
-    api.post(`/api/runs/${encodeURIComponent(runId)}/summary`, {})
-      .then((res) => { if (!cancelled && res?.summary) setSummary(res); })
-      .catch(() => {})
-      .finally(() => { if (!cancelled) setSummaryLoading(false); });
-    return () => { cancelled = true; };
-  }, [runId, runStatus]);
-
-  const act = async (fn) => {
-    setBusy(true);
-    setError(null);
-    try {
-      await fn();
-      await load.reload();
-    } catch (e) {
-      setError(e);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const cancelRun = async () => {
-    if (!(await confirmDialog({
-      title: 'Cancel recipe run',
-      message: 'Cancelling stops future steps. Messages or calls already sent cannot be unsent.',
-      confirmLabel: 'Cancel run',
-      cancelLabel: 'Keep running',
-      danger: true,
-    }))) return;
-    await act(() => api.post(`/api/runs/${runId}/cancel`, {}));
-  };
-
-  const inspectCall = async (callId) => {
-    try {
-      const full = await api.get(`/api/calls/${callId}`);
-      setCallDetail(full);
-    } catch (e) {
-      setError(e);
-    }
-  };
-
-  const sendMockReply = async (e) => {
-    e.preventDefault();
-    if (!replyTarget) return;
-    await act(async () => {
-      await api.post('/api/dev/mock/email-reply', {
-        threadId: replyTarget.thread_id,
-        from: replyForm.from || replyTarget.to_addresses?.[0] || 'contact@example.com',
-        subject: replyForm.subject || `Re: ${replyTarget.subject || ''}`,
-        body: replyForm.body,
-      });
-      setReplyTarget(null);
-      setReplyForm({ from: '', subject: '', body: '' });
-    });
-  };
-
-  const stepType = (sr) => canonicalType(load.data?.recipe?.steps?.find((s) => s.id === sr.step_id)?.type);
-  const sendsSomething = (sr) => ['call.place', 'email.send', 'sms.send'].includes(stepType(sr));
-  const heldBack = (sr) => sr.status === 'pending' && sr.wake_at && Date.parse(sr.wake_at) > Date.now() + 20000;
-  const canRetry = (sr) => sr.status === 'failed' && !load.data.run?.dry_run
-    && (sr.parent_step_run_id ? !['cancelled', 'expired', 'paused'].includes(load.data.run?.status) : load.data.run?.status === 'failed' && load.data.run.current_step_id === sr.step_id);
-
-  const runNow = async (sr) => {
-    if (sr.defer_reason === 'call_hours' && !(await confirmDialog({
-      title: 'Call now?',
-      message: `This is outside your call hours. The call goes out straight away.`,
-      confirmLabel: 'Call now',
-      danger: false,
-    }))) return;
-    await act(() => api.post(`/api/runs/${runId}/run-now`, { stepRunId: sr.id }));
-  };
-  const retry = async (sr) => {
-    if (sendsSomething(sr) && !(await confirmDialog({
-      title: 'Try this step again?',
-      message: 'Check the first attempt did not reach them, or they may be contacted twice. The run then carries on.',
-      confirmLabel: 'Retry step',
-      danger: false,
-    }))) return;
-    await act(() => api.post(`/api/runs/${runId}/retry-step`, { stepRunId: sr.id }));
-  };
-
-  const decideApproval = async (approval, decision) => {
-    await act(() => api.post(`/api/approvals/${approval.id}/decide`, {
-      decision,
-      ...(decision === 'approve' && pickedChoice[approval.id]
-        ? { payload: { ...(approval.payload || {}), choice: pickedChoice[approval.id] } }
-        : {}),
-    }));
-  };
-
-  if (load.loading && !load.data) return <Loading />;
-  if (load.error && !load.data) return <ErrorNotice error={load.error} onRetry={load.reload} />;
-  if (!load.data) return null;
-
-  const {
-    run,
-    recipe,
-    stepRuns = [],
-    calls = [],
-    mockEmails = [],
-    approvals = [],
-    calendarEvents = [],
-    auditEvents = [],
-    propertyLog = [],
-    branches = [],
-  } = load.data;
-
-  const waitingStep = stepRuns.find((sr) => (sr.status === 'waiting' || sr.status === 'pending') && sr.wake_at);
-  const nextWake = waitingStep?.wake_at || run?.wake_at;
-  const isFinished = RUN_FINISHED.includes(run?.status);
-  const stepDef = (stepId) => recipe?.steps?.find((s) => s.id === stepId);
-  const stepName = (stepId) => stepDef(stepId)?.label || stepId;
-
-  return (
-    <div className="space-y-3 sm:space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        {run?.parent_run_id ? <BackLink href={`#/recipes/runs/${run.parent_run_id}`}>Everyone in this run</BackLink> : <BackLink href="#/recipes/runs">All runs</BackLink>}
-        <IconButton boxed icon="refresh" busy={busy} disabled={busy} label={isFinished ? 'Refresh' : 'Check now'} onClick={() => (isFinished ? load.reload() : act(() => api.post(`/api/runs/${runId}/tick`, {})))} />
-      </div>
-
-      <ErrorNotice error={error || load.error} />
-
-      <Card>
-        <div className="flex flex-col gap-2.5 sm:flex-row sm:items-start sm:justify-between">
-          <div className="min-w-0 space-y-1">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <Heading as="h2" size="title">{[recipe?.name || run?.recipe_id, run?.item_label].filter(Boolean).join(' · ')}</Heading>
-              <Tag tone={RUN_STATUS_TONES[run?.status] || 'neutral'}>{run?.status}</Tag>
-              <Tag>v{run?.recipe_version}</Tag>
-              {run?.dry_run && <Tag tone="warning">Dry run{run.mock_scenario ? ` · ${run.mock_scenario}` : ''}</Tag>}
-              {run?.one_shot && <Tag tone="accent">One Shot</Tag>}
-              {run?.record_type && run?.record_id && (
-                <Tag tone="info">
-                  {run.record_type}: {load.data.attached?.href
-                    ? <a className="hover:underline" href={load.data.attached.href}>{load.data.attached.label}</a>
-                    : load.data.attached?.label || run.record_id}
-                </Tag>
-              )}
-              <Tag tone="success">Safety rules on</Tag>
-              <ActivityButton size="sm" type="recipe_run" id={run?.id}/>
-            </div>
-            <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted">
-              <span>Started: {formatLondonTime(run?.started_at)}</span>
-              {nextWake && !isFinished && <span className="font-medium text-ink">Next step: {formatLondonTime(nextWake)}</span>}
-              {run?.expires_at && <span>Expires: {formatLondonTime(run.expires_at)}</span>}
-              {run?.property_id && (
-                <a href={`#/property/${run.property_id}`} className="font-medium text-brand hover:underline">Open property</a>
-              )}
-              {run?.recipe_id && (
-                <a href={`#/recipes/${run.recipe_id}`} className="font-medium text-brand hover:underline">{isFinished && run.one_shot ? 'Add steps or run again' : 'Edit recipe'}</a>
-              )}
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-1.5">
-            {run?.status === 'paused' ? (
-              <Button variant="primary" size="sm" disabled={busy} onClick={() => act(() => api.post(`/api/runs/${runId}/resume`, {}))}>Resume</Button>
-            ) : !isFinished && (
-              <Button size="sm" disabled={busy} onClick={() => act(() => api.post(`/api/runs/${runId}/pause`, {}))}>Pause</Button>
-            )}
-            {!isFinished && (
-              <>
-                {run?.dry_run && (
-                  <Button size="sm" variant="primary" disabled={busy} onClick={() => act(() => api.post(`/api/runs/${runId}/tick`, { advanceMinutes: 2880 }))}>
-                    Skip 2 days (test)
-                  </Button>
-                )}
-                <Button size="sm" variant="danger" disabled={busy} onClick={cancelRun}>Cancel</Button>
-              </>
-            )}
-            {run?.recipe_id && <ActionsMenu size="sm" items={[
-              { label: 'Rename', onClick: () => act(() => renameRecipe({ ...recipe, id: run.recipe_id })) },
-              { label: isFinished && run.one_shot ? 'Add steps or run again' : 'Edit steps', onClick: () => navigate(`/recipes/${run.recipe_id}`) },
-              { label: 'Duplicate', onClick: () => setDuplicating(true) },
-              run.one_shot && { label: 'All one-shots', onClick: () => navigate('/recipes/one-shots') },
-            ]} />}
-          </div>
-        </div>
-        {!isFinished && (
-          <p className="mt-2 text-2xs text-muted">
-            Cancelling stops future steps. Messages or calls already sent cannot be unsent.
-          </p>
-        )}
-      </Card>
-
-      {(summary?.summary || summaryLoading) && (
-        <Card>
-          <div className="flex items-start justify-between gap-2">
-            <div className="min-w-0 flex-1 space-y-1">
-              <div className="flex items-center gap-2">
-                <Heading size="label">Workflow summary</Heading>
-                {summary?.source === 'ai' && <Tag tone="accent">AI</Tag>}
-              </div>
-              <p className="text-sm leading-relaxed text-ink">
-                {summary?.summary || 'Generating summary…'}
-              </p>
-            </div>
-          </div>
-        </Card>
-      )}
-
-      {/* F-126 AI Stage Review */}
-      {run?.ai_review && (
-        <Card
-          title="AI Stage Review"
-          subtitle={run.ai_review.checkedAt ? `Last checked ${formatLondonTime(run.ai_review.checkedAt)}` : undefined}
-          actions={
-            <div className="flex flex-wrap items-center gap-1.5">
-              {run.ai_review.agent && <Tag>{run.ai_review.agent}</Tag>}
-              {run.ai_review.needsApproval && <Tag tone="warning">Needs approval</Tag>}
-              {run.ai_review.important && <Tag tone="accent">Important</Tag>}
-            </div>
-          }
-        >
-          <div className="space-y-1 text-xs sm:text-sm">
-            {run.ai_review.summary && <p className="text-ink"><LinkedText>{run.ai_review.summary}</LinkedText></p>}
-            {run.ai_review.recommendedAction && (
-              <p className="text-muted"><span className="font-semibold text-ink">Recommended next:</span> {run.ai_review.recommendedAction}</p>
-            )}
-          </div>
-        </Card>
-      )}
-
-      {/* Inline Pending Approvals */}
-      {approvals.length > 0 && (
-        <Card title="Approvals" info="Action required before the recipe proceeds">
-          <div className="space-y-2">
-            {approvals.map((a) => {
-              // These have more to look at than a button, so they open the same window as on Today.
-              const opens = a.payload?.mustChoose || a.payload?.action === 'approve_emails';
-              const options = opens ? [] : a.payload?.options || a.payload?.choices || [];
-              const pending = a.status === 'pending';
-              return (
-                <div key={a.id} className="space-y-2 rounded-lg border border-amber-200 bg-amber-50/70 p-2.5 sm:p-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="text-sm font-semibold text-ink">{a.title}</div>
-                    <Tag tone={a.status === 'pending' ? 'warning' : a.status === 'rejected' ? 'danger' : 'success'}>{a.status}</Tag>
-                  </div>
-                  {a.summary && <p className="whitespace-pre-line text-xs leading-snug text-ink/90 sm:text-sm"><LinkedText>{a.summary}</LinkedText></p>}
-                  {pending && Array.isArray(options) && options.length > 0 && (
-                    <div className="flex flex-wrap gap-1.5">
-                      {options.map((opt, idx) => {
-                        const val = typeof opt === 'string' ? opt : opt.key || opt.value || opt.label;
-                        const label = typeof opt === 'string' ? opt : opt.label || val;
-                        const selected = pickedChoice[a.id] === val;
-                        return (
-                          <Chip active={selected}
-                            key={idx}
-                            onClick={() => setPickedChoice((p) => ({ ...p, [a.id]: val }))}
-                          >
-                            {label}
-                          </Chip>
-                        );
-                      })}
-                    </div>
-                  )}
-                  {pending && opens && <Button size="sm" variant="primary" disabled={busy} onClick={() => setDeciding(a.id)}>{a.payload.mustChoose ? 'Answer' : 'Check and send'}</Button>}
-                  {pending && !opens && (
-                    <div className="flex flex-wrap gap-1.5 pt-0.5">
-                      <Button size="sm" variant="primary" disabled={busy} onClick={() => decideApproval(a, 'approve')}>
-                        {pickedChoice[a.id] ? `Approve (${pickedChoice[a.id]})` : 'Approve'}
-                      </Button>
-                      <Button size="sm" variant="danger" disabled={busy} onClick={() => decideApproval(a, 'reject')}>
-                        Reject
-                      </Button>
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </Card>
-      )}
-
-      {branches.length > 0 && (
-        <Card title="For each person" subtitle={`${branches.filter((b) => RUN_FINISHED.includes(b.status)).length} of ${branches.length} finished`}>
-          <ul className="divide-y divide-line text-sm">
-            {branches.map((b) => (
-              <li key={b.id} className="flex flex-wrap items-center justify-between gap-2 py-2 first:pt-0 last:pb-0">
-                <span className="min-w-0">
-                  <a className="font-medium text-brand hover:underline" href={`#/recipes/runs/${b.id}`}>{b.item_label}</a>
-                  <span className="block text-xs text-muted">{b.status === 'failed' && b.error ? b.error : b.current_step_id && !RUN_FINISHED.includes(b.status) ? `At “${stepName(b.current_step_id)}”` : 'Nothing left to do'}</span>
-                </span>
-                <Tag tone={RUN_STATUS_TONES[b.status] || 'neutral'}>{b.status.replaceAll('_', ' ')}</Tag>
-              </li>
-            ))}
-          </ul>
-        </Card>
-      )}
-
-      {/* Calendar Events */}
-      {calendarEvents.length > 0 && (
-        <Card title="Calendar events">
-          <div className="space-y-1.5">
-            {calendarEvents.map((ev) => (
-              <div key={ev.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-paper/50 px-2.5 py-2 text-xs sm:text-sm">
-                <div className="min-w-0">
-                  <div className="font-medium text-ink">{ev.title}</div>
-                  <div className="text-xs text-muted">
-                    {ev.calendar} calendar · {ev.start_at ? formatLondonTime(ev.start_at) : 'Time required'}
-                    {ev.end_at ? ` – ${formatLondonTime(ev.end_at)}` : ''}
-                    {ev.confirmation_ref ? ` · Ref: ${ev.confirmation_ref}` : ''}
-                  </div>
-                </div>
-                <Tag tone={ev.tentative ? 'warning' : 'success'}>{ev.tentative ? 'Tentative' : 'Confirmed'}</Tag>
-                {!run.dry_run && !['cancelled','expired','failed'].includes(run.status) &&
-                  <BookingReview ev={ev} runId={runId} act={act} busy={busy}/>}
-              </div>
-            ))}
-          </div>
-        </Card>
-      )}
-
-      {/* Vertical Step Timeline */}
-      <Card title="Step timeline" subtitle={`${stepRuns.length} step execution${stepRuns.length === 1 ? '' : 's'}`}>
-        {stepRuns.length === 0 ? (
-          <p className="text-xs text-muted">No steps executed yet.</p>
-        ) : (
-          <div className="relative space-y-2.5 pl-4 before:absolute before:bottom-4 before:left-[6px] before:top-4 before:w-px before:bg-line">
-            {stepRuns.map((sr) => {
-              const stepEmails = mockEmails.filter((m) => m.step_run_id === sr.id);
-              const stepCalls = calls.filter((c) => c.step_run_id === sr.id);
-              const def = stepDef(sr.step_id);
-              const meta = def ? stepMeta(def.type) : null;
-              const theme = def ? stepTheme(def.type) : null;
-              const dotTone = sr.status === 'succeeded' ? 'bg-emerald-600 ring-emerald-100' : sr.status === 'failed' ? 'bg-rose-600 ring-rose-100' : sr.status === 'waiting' ? 'bg-amber-500 ring-amber-100' : sr.status === 'running' ? 'bg-brand ring-brand-soft' : 'bg-muted/50 ring-paper';
-              return (
-                <div key={sr.id} className="panel relative space-y-2 p-2.5 sm:p-3">
-                  <span className={cx('absolute -left-4 top-3.5 h-2.5 w-2.5 -translate-x-[0.5px] rounded-full ring-2', dotTone)} aria-hidden="true" />
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                      {meta && theme && (
-                        <span className={cx('flex h-6 w-6 shrink-0 items-center justify-center rounded-md', theme.iconBox)}>
-                          {meta.icon}
-                        </span>
-                      )}
-                      <span className="text-sm font-semibold text-ink">{stepName(sr.step_id)}</span>
-                      <code className="rounded-md bg-paper px-1.5 py-0.5 text-2xs text-muted">{sr.step_id}</code>
-                      <Tag tone={STEP_STATUS_TONES[sr.status] || 'neutral'}>{sr.status}</Tag>
-                      <Tag>Attempt #{sr.attempt || 1}</Tag>
-                      {sr.pass > 1 && <Tag tone="info">Time {sr.pass}</Tag>}
-                      {sr.item_index !== null && sr.item_index !== undefined && (
-                        <Tag tone="accent">Item #{sr.item_index + 1}</Tag>
-                      )}
-                    </div>
-                    <span className="flex flex-wrap items-center gap-2 text-2xs tabular-nums text-muted">
-                      {sr.finished_at ? formatLondonTime(sr.finished_at) : sr.started_at ? formatLondonTime(sr.started_at) : sr.wake_at ? `Wakes ${formatLondonTime(sr.wake_at)}` : ''}
-                      {!isFinished && ['pending', 'running', 'waiting'].includes(sr.status) && !['approval.ask', 'ask.choice'].includes(def?.type) && (
-                        <Button size="sm" disabled={busy} onClick={() => act(() => api.post(`/api/runs/${runId}/skip-step`, { stepRunId: sr.id }))}>Skip step</Button>
-                      )}
-                    </span>
-                  </div>
-
-                  {heldBack(sr) ? (
-                    <Notice tone={sr.defer_reason ? 'neutral' : 'warning'}>
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span>
-                          {sr.error && <>{sr.error} </>}
-                          <strong className="whitespace-nowrap">{run?.status === 'paused' ? 'Due' : sr.defer_reason === 'delivery' ? 'Checks again' : 'Runs by itself'} {formatLondonTime(sr.wake_at)}</strong>
-                        </span>
-                        {!run?.dry_run && run?.status !== 'paused' && sr.defer_reason !== 'delivery' && <Button size="sm" disabled={busy} onClick={() => runNow(sr)}>Run now</Button>}
-                      </div>
-                    </Notice>
-                  ) : sr.error && (
-                    <Notice tone="danger">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span>{sr.error}</span>
-                        {canRetry(sr) && <Button size="sm" disabled={busy} onClick={() => retry(sr)}>Retry step</Button>}
-                      </div>
-                    </Notice>
-                  )}
-
-                  {(() => {
-                    const summary = describeStepRun(sr, {
-                      stepType: def?.type,
-                      stepName: stepName(sr.step_id),
-                      emails: stepEmails,
-                      calls: stepCalls,
-                      dryRun: Boolean(run?.dry_run),
-                    });
-                    return (
-                      <div className="rounded-lg border border-line/80 bg-paper/70 px-3 py-2 text-xs">
-                        <div className="text-2xs font-semibold uppercase tracking-wide text-muted">Simplified Output</div>
-                        <p className="mt-0.5 leading-snug text-ink"><LinkedText>{summary}</LinkedText></p>
-                      </div>
-                    );
-                  })()}
-
-                  {sr.resolved_config && (
-                    <details className="text-xs">
-                      <summary>Resolved config</summary>
-                      <pre tabIndex={0} className="mt-1 max-h-40 overflow-auto rounded-lg bg-paper p-2 font-mono text-2xs">{JSON.stringify(sr.resolved_config, null, 2)}</pre>
-                    </details>
-                  )}
-
-                  {def?.type==='data.process' && def.config?.operation==='document' && typeof sr.output?.value==='string' && (
-                    <Button size="sm" onClick={()=>{
-                      const url=URL.createObjectURL(new Blob([sr.output.value],{type:'text/markdown'}));
-                      const link=document.createElement('a');
-                      link.href=url;
-                      link.download='recipe-report.md';
-                      link.click();
-                      setTimeout(()=>URL.revokeObjectURL(url),1000);
-                    }}>Download report</Button>
-                  )}
-                  {sr.output && (
-                    <details className="text-xs">
-                      <summary>Raw output (JSON)</summary>
-                      <pre tabIndex={0} className="mt-1 max-h-48 overflow-auto rounded-lg bg-paper p-2 font-mono text-2xs">{JSON.stringify(sr.output, null, 2)}</pre>
-                    </details>
-                  )}
-
-                  {/* Inline Mock Emails */}
-                  {stepEmails.map((em) => (
-                    <div key={em.id} className="space-y-1.5 rounded-lg border border-line bg-paper/55 p-2.5 text-xs">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                          <Tag tone={em.direction === 'in' ? 'accent' : 'info'}>{em.direction === 'in' ? 'Inbound email' : 'Mock outbound email'}</Tag>
-                          <span className="truncate font-semibold text-ink">{em.subject}</span>
-                        </div>
-                        {run?.dry_run && em.direction === 'out' && (
-                          <Button
-                            size="sm"
-                            onClick={() => {
-                              setReplyTarget(em);
-                              setReplyForm({
-                                from: em.to_addresses?.[0] || 'contractor@example.com',
-                                subject: `Re: ${em.subject || ''}`,
-                                body: 'Thanks — I can do £450 on Tuesday morning.',
-                              });
-                            }}
-                          >
-                            Simulate reply
-                          </Button>
-                        )}
-                      </div>
-                      <div className="text-2xs text-muted">
-                        From: {em.from_address} → To: {(em.to_addresses || []).join(', ')} · Thread: <code>{em.thread_id}</code>
-                      </div>
-                      <p className="whitespace-pre-wrap text-ink">{em.body}</p>
-                      {replyTarget?.id === em.id && (
-                        <form onSubmit={sendMockReply} className="mt-2 space-y-2 rounded-lg border border-brand/30 bg-surface p-2.5">
-                          <div className="font-semibold text-brand">Simulate inbound email reply</div>
-                          <div className="grid gap-2 sm:grid-cols-2">
-                            <TextInput label="From" value={replyForm.from} onChange={(v) => setReplyForm({ ...replyForm, from: v })} />
-                            <TextInput label="Subject" value={replyForm.subject} onChange={(v) => setReplyForm({ ...replyForm, subject: v })} />
-                          </div>
-                          <TextArea label="Reply body" rows={2} value={replyForm.body} onChange={(v) => setReplyForm({ ...replyForm, body: v })} />
-                          <div className="flex flex-wrap gap-1.5">
-                            <Button type="submit" size="sm" variant="primary" disabled={busy}>Send mock reply</Button>
-                            <Button size="sm" onClick={() => setReplyTarget(null)}>Cancel</Button>
-                          </div>
-                        </form>
-                      )}
-                    </div>
-                  ))}
-
-                  {/* Inline Call Cards */}
-                  {stepCalls.map((c) => {
-                    const isOpen = !!expandedCalls[c.id];
-                    return (
-                      <div key={c.id} className="space-y-1.5 rounded-lg border border-line bg-paper/55 p-2.5 text-xs">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <Tag tone="success">{c.direction} call</Tag>
-                            <Tag tone={c.status === 'completed' ? 'success' : 'warning'}>{c.status}</Tag>
-                            <span className="font-medium text-ink">{c.from_number} → {c.to_number}</span>
-                            <span className="tabular-nums text-muted">({c.duration_sec}s)</span>
-                          </div>
-                          <div className="flex flex-wrap gap-1.5">
-                            <Button size="sm" onClick={() => setExpandedCalls((e) => ({ ...e, [c.id]: !e[c.id] }))}>
-                              {isOpen ? 'Hide transcript' : 'Transcript & fields'}
-                            </Button>
-                            <Button size="sm" onClick={() => inspectCall(c.id)}>Full call record</Button>
-                          </div>
-                        </div>
-                        {c.summary && <p className="text-ink"><LinkedText>{c.summary}</LinkedText></p>}
-                        {isOpen && (
-                          <div className="space-y-2 border-t border-line pt-2">
-                            {c.extracted && (
-                              <div>
-                                <div className="font-semibold text-muted">Extracted fields</div>
-                                <pre tabIndex={0} className="mt-1 overflow-auto rounded-lg bg-surface p-2 font-mono text-2xs">{JSON.stringify(c.extracted, null, 2)}</pre>
-                              </div>
-                            )}
-                            <div>
-                              <div className="font-semibold text-muted">Transcript</div>
-                              {Array.isArray(c.transcript) && c.transcript.length > 0 ? (
-                                <ul className="mt-1 space-y-1 rounded-lg bg-surface p-2">
-                                  {c.transcript.map((turn, ti) => (
-                                    <li key={ti}>
-                                      <strong className="text-ink">{turn.role || turn.speaker || 'Speaker'}:</strong>{' '}
-                                      <span>{turn.text || turn.content || JSON.stringify(turn)}</span>
-                                    </li>
-                                  ))}
-                                </ul>
-                              ) : (
-                                <p className="text-muted">No transcript lines recorded.</p>
-                              )}
-                            </div>
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </Card>
-
-      {/* Unlinked mock emails / calls if any were attached at run level */}
-      {mockEmails.filter((m) => !stepRuns.some((sr) => sr.id === m.step_run_id)).length > 0 && (
-        <Card title="Email thread messages">
-          <div className="space-y-2">
-            {mockEmails.filter((m) => !stepRuns.some((sr) => sr.id === m.step_run_id)).map((em) => (
-              <div key={em.id} className="space-y-1 rounded-lg border border-line bg-paper/50 p-2.5 text-xs">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5">
-                    <Tag tone={em.direction === 'in' ? 'accent' : 'info'}>{em.direction}</Tag>
-                    <strong>{em.subject}</strong>
-                  </div>
-                  <span className="tabular-nums text-muted">{formatLondonTime(em.created_at)}</span>
-                </div>
-                <div className="text-muted">From {em.from_address} · Thread {em.thread_id}</div>
-                <p className="whitespace-pre-wrap text-ink">{em.body}</p>
-              </div>
-            ))}
-          </div>
-        </Card>
-      )}
-
-      {propertyLog.length > 0 && (
-        <Card title="Property log entries">
-          <ul className="divide-y divide-line text-xs sm:text-sm">
-            {propertyLog.map((entry) => (
-              <li key={entry.id} className="py-1.5 first:pt-0 last:pb-0">
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
-                  <Tag>{entry.entry_type}</Tag>
-                  <span className="tabular-nums">{formatLondonTime(entry.created_at)}</span>
-                </div>
-                <p className="mt-1 text-ink">{entry.text}</p>
-              </li>
-            ))}
-          </ul>
-        </Card>
-      )}
-
-      {/* Audit log */}
-      <Card padded={false}>
-        <div className="border-b border-line px-3 py-2 sm:px-3.5">
-          <Heading as="h2">Audit log</Heading>
-        </div>
-        <Table
-          rows={auditEvents}
-          empty={<p className="px-4 py-4 text-xs text-muted">No audit events recorded yet.</p>}
-          columns={[
-            { key: 'at', label: 'Time (London)', render: (e) => formatLondonTime(e.at) },
-            { key: 'actor', label: 'Actor', render: (e) => <Tag>{e.actor}</Tag> },
-            { key: 'type', label: 'Event', render: (e) => <code className="text-xs">{e.type}</code> },
-            { key: 'detail', label: 'Detail', wrap: true, render: (e) => <code className="text-xs text-muted">{JSON.stringify(e.detail || {})}</code> },
-          ]}
-        />
-      </Card>
-
-      {duplicating && <DuplicateRecipe recipeId={run.recipe_id} run={run} onClose={() => setDuplicating(false)} />}
-      {deciding && <DecisionModal id={deciding} onClose={() => setDeciding(null)} onDone={() => load.reload()} />}
-      {callDetail && (
-        <Modal open wide title="Call record" onClose={() => setCallDetail(null)} footer={<Button onClick={() => setCallDetail(null)}>Close</Button>}>
-          <pre tabIndex={0} className="max-h-96 overflow-auto rounded-lg bg-paper p-3 font-mono text-xs">{JSON.stringify(callDetail, null, 2)}</pre>
-        </Modal>
-      )}
-    </div>
-  );
-}
-
 // ================================================================= Runs List View
+
+/** Where a run has got to, in one line. */
+function runNow(r) {
+  const step = r.current_step_name ? `“${plainDetails(r.current_step_name, { steps: [] })}”` : '';
+  if (r.status === 'failed') return [step && `At ${step}.`, explainProblem(r.error).what].filter(Boolean).join(' ');
+  if (RUN_FINISHED.includes(r.status)) return r.finished_at ? londonTime(r.finished_at) : '';
+  return step ? `At ${step}` : 'Getting started';
+}
 
 function RunsListView() {
   const [duplicating, setDuplicating] = useState(null);
@@ -2370,37 +1668,22 @@ function RunsListView() {
   );
 
   const rows = Array.isArray(runsLoad.data) ? runsLoad.data : runsLoad.data?.runs || [];
-  const [skipping, setSkipping] = useState(null);
   const [skipError, setSkipError] = useState(null);
   const skip = async (r) => {
     if (!(await confirmDialog({
-      title: 'Skip this step',
-      message: `“${r.recipe_name || 'This run'}” carries on from the step after ${r.current_step_id || 'this one'}.`,
-      confirmLabel: 'Skip', cancelLabel: 'Cancel',
+      title: 'Skip this step?',
+      message: `“${r.recipe_name || 'This run'}” carries on from the step after ${r.current_step_name ? `“${plainDetails(r.current_step_name, { steps: [] })}”` : 'this one'}.`,
+      confirmLabel: 'Skip', danger: false,
     }))) return;
-    setSkipping(r.id);
     setSkipError(null);
     try { await api.post(`/api/runs/${r.id}/skip-step`, { stepRunId: r.active_step_run_id }); } catch (e) { setSkipError(e); }
-    setSkipping(null);
     runsLoad.reload();
   };
 
   return (
     <div className="space-y-3 sm:space-y-4">
       <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-0.5">
-        <Chip active={!statusFilter}
-          onClick={() => setStatusFilter('')}
-        >
-          All
-        </Chip>
-        {RUN_STATUSES.map((s) => (
-          <Chip active={statusFilter === s}
-            key={s}
-            onClick={() => setStatusFilter(s)}
-          >
-            {s === 'awaiting_approval' ? 'Needs approval' : s[0].toUpperCase() + s.slice(1)}
-          </Chip>
-        ))}
+        {RUN_FILTERS.map((f) => <Chip key={f.label} active={statusFilter === f.value} onClick={() => setStatusFilter(f.value)}>{f.label}</Chip>)}
       </div>
 
       <ErrorNotice error={skipError || runsLoad.error} onRetry={runsLoad.reload} />
@@ -2414,40 +1697,38 @@ function RunsListView() {
             onRowClick={(r) => navigate(`/recipes/runs/${r.id}`)}
             empty={
               <div className="p-4">
-                <EmptyState
-                  title="No recipe runs yet"
-                  body="Start a dry run or live run from any recipe to follow its timeline here."
-                />
+                {statusFilter
+                  ? <EmptyState title="Nothing here" body="No recipe is in this state right now." />
+                  : <EmptyState title="Nothing has run yet" body="Press Run on a recipe and you can follow it here." />}
               </div>
             }
             columns={[
               {
                 key: 'recipe',
                 label: 'Recipe',
+                wrap: true,
                 render: (r) => (
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="font-medium text-ink">{r.recipe_name || r.recipe_id}</span>
-                    <Tag>v{r.recipe_version}</Tag>
-                    {r.dry_run && <Tag tone="warning">Dry run</Tag>}
-                    {r.one_shot && <Tag tone="accent">One Shot</Tag>}
-                    {r.record_type && <Tag tone="info">{r.record_type}</Tag>}
+                  <div className="min-w-0">
+                    <span className="flex flex-wrap items-center gap-1.5">
+                      <span className="font-medium text-ink">{r.recipe_name || 'Deleted recipe'}</span>
+                      {r.dry_run && <Tag tone="warning">Test</Tag>}
+                      {r.one_shot && <Tag>One-shot</Tag>}
+                    </span>
+                    {r.record_label && <span className="block text-xs text-muted">{r.record_label}</span>}
+                    <span className="block text-xs text-ink sm:hidden">{runNow(r)}</span>
                   </div>
                 ),
               },
-              { key: 'status', label: 'Status', render: (r) => <Tag tone={RUN_STATUS_TONES[r.status] || 'neutral'}>{r.status}</Tag> },
-              { key: 'step', label: 'Current step', render: (r) => (
-                <div className="flex items-center gap-2">
-                  {r.current_step_id ? <code className="text-xs">{r.current_step_id}</code> : '—'}
-                  {r.active_step_run_id && <span onClick={(e) => e.stopPropagation()}><Button size="sm" disabled={skipping === r.id} onClick={() => skip(r)}>Skip</Button></span>}
-                </div>
-              ) },
-              { key: 'started', label: 'Started (London)', render: (r) => formatLondonTime(r.started_at) },
+              { key: 'status', label: 'Now', render: (r) => { const now = runState(r.status); return <Tag tone={now.tone}>{now.label}</Tag>; } },
+              { key: 'step', label: 'Where it is', wrap: true, className: 'hidden sm:table-cell', render: runNow },
+              { key: 'started', label: 'Started', className: 'hidden sm:table-cell', render: (r) => londonTime(r.started_at) },
               {
                 key: 'act',
                 label: '',
                 align: 'right',
                 render: (r) => <ActionsMenu icon="more" label={`Actions for ${r.recipe_name || 'this run'}`} items={[
                   { label: 'Open', onClick: () => navigate(`/recipes/runs/${r.id}`) },
+                  r.active_step_run_id && { label: 'Skip this step', onClick: () => skip(r) },
                   r.recipe_id && { label: 'Duplicate', onClick: () => setDuplicating(r) },
                 ]} />,
               },
@@ -2460,6 +1741,17 @@ function RunsListView() {
   );
 }
 
+/** How the last run went, as a link to it. */
+function LastRun({ run }) {
+  if (!run?.id) return null;
+  const now = runState(run.status);
+  return (
+    <a href={`#/recipes/runs/${run.id}`} className="inline-flex items-center gap-1.5 text-xs text-muted hover:text-brand">
+      {run.dry_run ? 'Last test' : 'Last run'}{run.started_at ? ` ${londonTime(run.started_at)}` : ''} <Tag tone={now.tone}>{now.label}</Tag>
+    </a>
+  );
+}
+
 // ================================================================= One Shots View (F-130)
 
 /** Delete several after one question. What could not be deleted stays ticked, with the reason. */
@@ -2467,7 +1759,7 @@ async function deleteRecipes(list, noun) {
   const many = list.length > 1;
   if (!(await confirmDialog({
     title: many ? `Delete ${list.length} ${noun}s` : `Delete ${noun}`,
-    message: `${list.slice(0, 5).map((r) => `“${r.name}”`).join(', ')}${list.length > 5 ? ` and ${list.length - 5} more` : ''}. Past runs stay in the audit log.`,
+    message: `${list.slice(0, 5).map((r) => `“${r.name}”`).join(', ')}${list.length > 5 ? ` and ${list.length - 5} more` : ''}. What they have already done stays under All runs.`,
     confirmLabel: 'Delete', cancelLabel: 'Cancel', danger: true,
   }))) return null;
   const failed = [];
@@ -2530,9 +1822,9 @@ function OneShotsView({ onOpenRun }) {
       <ErrorNotice error={error}/>
       <Card
         title="Recent one-shots"
-        info="A recipe for one record, run once. Each one is hidden 90 days after you make it: turn on Show archived to see them."
+        info="A recipe for one record, run once. Each one is hidden 90 days after you make it: turn on Show older ones to see them."
         actions={
-          <Toggle label="Show archived (>90 days)" checked={includeHidden} onChange={setIncludeHidden} />
+          <Toggle label="Show older ones" checked={includeHidden} onChange={setIncludeHidden} />
         }
       >
         <ErrorNotice error={oneShotsLoad.error} onRetry={oneShotsLoad.reload} />
@@ -2553,25 +1845,21 @@ function OneShotsView({ onOpenRun }) {
                 <div className="min-w-0 space-y-0.5">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <a href={`#/recipes/${r.id}`} className="text-sm font-semibold text-ink hover:text-brand">{r.name}</a>
-                    <Tag tone="accent">One Shot</Tag>
                     {r.agent_key_id && <Tag tone="warning">Built by an agent · check it</Tag>}
-                    {r.attached_record_type && <Tag tone="info">{r.attached_record_type}</Tag>}
-                    {r.last_run?.status && (
-                      <Tag tone={RUN_STATUS_TONES[r.last_run.status] || 'neutral'}>Last run: {r.last_run.status}</Tag>
-                    )}
+                    <LastRun run={r.last_run} />
                   </div>
                   <div className="text-xs text-muted">
-                    {r.created_at && `Made ${formatLondonTime(r.created_at)} · `}{r.description || `${(r.steps || []).length} step${(r.steps || []).length === 1 ? '' : 's'}`}
-                    {r.hidden_after && ` · Auto-hides ${formatLondonTime(r.hidden_after)}`}
+                    {r.created_at && `Made ${londonTime(r.created_at)} · `}{r.description || `${(r.steps || []).length} step${(r.steps || []).length === 1 ? '' : 's'}`}
+                    {r.hidden_after && ` · Hidden after ${londonTime(r.hidden_after)}`}
                   </div>
                 </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5">
-                  {r.last_run?.id && <Button size="sm" onClick={() => onOpenRun(r.last_run.id)}>View run</Button>}
+                  {r.last_run?.id && <Button size="sm" onClick={() => onOpenRun(r.last_run.id)}>See how it went</Button>}
                   <ActionsMenu size="sm" items={[
                     { label: 'Edit steps', onClick: () => navigate(`/recipes/${r.id}`) },
-                    { label: 'History', onClick: () => navigate(`/recipes/${r.id}?tab=history`) },
-                    { label: 'Errors and blocked', onClick: () => navigate(`/recipes/${r.id}?tab=errors`) },
+                    { label: 'What it has done', icon: 'clock', onClick: () => navigate(`/recipes/${r.id}?tab=history`) },
+                    { label: 'Problems', icon: 'shield', onClick: () => navigate(`/recipes/${r.id}?tab=errors`) },
                     { label: 'Rename', onClick: async () => { try { if (await renameRecipe(r)) reload(); } catch (e) { setError(e); } } },
                     { label: 'Duplicate', onClick: () => setDuplicating(r) },
                     r.is_one_shot && 'divider',
@@ -2607,15 +1895,8 @@ function RecipeListCard({ r, ticked, busy, onEdit, onToggle, onRun, onEnrol, onD
             >
               {r.name}
             </a>
-            <Tag>v{r.version}</Tag>
             {r.is_example && <Tag tone="accent">Sample</Tag>}
             {r.agent_key_id && <Tag tone="warning">Built by an agent · check it</Tag>}
-            {r.attached_record_type && <Tag tone="info">Linked: {r.attached_record_type}</Tag>}
-            {r.last_run?.status && (
-              <Tag tone={RUN_STATUS_TONES[r.last_run.status] || 'neutral'}>
-                Last run: {r.last_run.status}
-              </Tag>
-            )}
           </div>
           {r.description && <p className="text-xs leading-snug text-muted sm:text-sm">{r.description}</p>}
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-2xs text-muted">
@@ -2623,27 +1904,27 @@ function RecipeListCard({ r, ticked, busy, onEdit, onToggle, onRun, onEnrol, onD
               <span>{r.steps.filter((s) => s.type !== 'approval.ask').map((s) => stepMeta(s.type).label).join(' → ')}</span>
             ) : (
               <>
-                <span>{summariseTrigger(r.trigger)}</span>
+                <span>When: {summariseTrigger(r.trigger).replace(/^I press Run$/, 'you press Run')}</span>
                 <span>{(r.steps || []).length} step{(r.steps || []).length === 1 ? '' : 's'}</span>
               </>
             )}
-            {r.updated_at && <span>Updated {formatLondonTime(r.updated_at)}</span>}
+            <LastRun run={r.last_run} />
           </div>
         </div>
         </div>
 
         <div className="flex flex-nowrap items-center gap-1.5 border-t border-line/70 pt-2 sm:justify-end sm:border-t-0 sm:pt-0">
-          <div className="mr-auto sm:mr-0"><Toggle label="Enabled" checked={r.enabled !== false} onChange={() => onToggle(r)} /></div>
+          <div className="mr-auto sm:mr-0"><Toggle label="Turned on" checked={r.enabled !== false} onChange={() => onToggle(r)} /></div>
           <ActionsMenu size="sm" disabled={busy} items={[
             { label: 'Edit', onClick: () => onEdit(r) },
-            !r.is_example && { label: 'History', onClick: () => navigate(`/recipes/${r.id}?tab=history`) },
-            !r.is_example && { label: 'Errors and blocked', onClick: () => navigate(`/recipes/${r.id}?tab=errors`) },
-            (!r.marketplace_source || r.enabled) && { label: 'Enrol', onClick: () => onEnrol(r) },
+            !r.is_example && { label: 'What it has done', icon: 'clock', onClick: () => navigate(`/recipes/${r.id}?tab=history`) },
+            !r.is_example && { label: 'Problems', icon: 'shield', onClick: () => navigate(`/recipes/${r.id}?tab=errors`) },
+            (!r.marketplace_source || r.enabled) && { label: 'Run for several at once', icon: 'people', onClick: () => onEnrol(r) },
             { label: r.is_example ? 'Copy to My recipes' : 'Duplicate', onClick: () => onDuplicate(r) },
             'divider',
             { label: 'Delete', danger: true, onClick: () => onDelete(r) },
           ]} />
-          <Button size="sm" variant="primary" disabled={Boolean(r.marketplace_source && !r.enabled)} onClick={() => onRun(r)}>Review and run</Button>
+          <Button size="sm" disabled={Boolean(r.marketplace_source && !r.enabled)} title={r.marketplace_source && !r.enabled ? 'Turn it on first' : undefined} onClick={() => onRun(r)}>Run</Button>
         </div>
       </div>
     </Card>
@@ -2741,7 +2022,7 @@ export default function RecipesPage({ id, tab, initialTab, runId }) {
   const deleteRecipe = async (r) => {
     if (!(await confirmDialog({
       title: 'Delete recipe',
-      message: `Delete "${r.name}"? Existing run histories remain in the audit log.`,
+      message: `Delete "${r.name}"? What it has already done stays under All runs.`,
       confirmLabel: 'Delete',
       cancelLabel: 'Cancel',
       danger: true,
@@ -2788,12 +2069,11 @@ export default function RecipesPage({ id, tab, initialTab, runId }) {
       <div className="space-y-3 sm:space-y-4">
         <PageHeader
           title="Recipes"
-          actions={killSwitchLoad.data && !isEditor && !resolvedRunId && <Tag tone={killEnabled ? 'danger' : 'success'}>{killEnabled ? 'Paused' : 'Running'}</Tag>}
           menu={[
-            onList && { label: 'Visual builder', icon: 'edit', onClick: () => { setUnsavedDraft(blankRecipe()); navigate('/recipes/new'); } },
-            onList && { label: 'Draft with AI', icon: 'ai', disabled: busy, onClick: () => navigate('/recipes/new?draft=ai') },
+            onList && { label: 'Build it step by step', icon: 'edit', onClick: () => { setUnsavedDraft(blankRecipe()); navigate('/recipes/new'); } },
+            onList && { label: 'Describe it in words', icon: 'ai', disabled: busy, onClick: () => navigate('/recipes/new?draft=ai') },
             onList && 'divider',
-            { label: killEnabled ? 'Resume automations' : 'Pause all automations', icon: killEnabled ? 'play' : 'ban', disabled: busy || !killSwitchLoad.data, onClick: toggleKillSwitch },
+            !resolvedRunId && !isEditor && { label: killEnabled ? 'Resume automations' : 'Pause all automations', icon: killEnabled ? 'play' : 'ban', disabled: busy || !killSwitchLoad.data, onClick: toggleKillSwitch },
           ]}
           main={onList ? { label: 'New recipe', onClick: () => setQuickRecipe({}) } : isOneShotsTab && !isEditor && !resolvedRunId && { label: 'New one-shot', onClick: () => chooseOneShot() }}
         />
@@ -2802,7 +2082,7 @@ export default function RecipesPage({ id, tab, initialTab, runId }) {
           <Notice tone="danger">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <strong>Global kill switch is active.</strong> All outbound calls, SMS, emails, and commits are paused.
+                <strong>Everything is paused.</strong> No recipe will call, text or email anyone until you turn them back on.
                 {killSwitchLoad.data?.reason && <span className="ml-1">Reason: {killSwitchLoad.data.reason}</span>}
               </div>
               <Button size="sm" variant="primary" disabled={busy} onClick={toggleKillSwitch}>Resume automations</Button>
@@ -2815,7 +2095,7 @@ export default function RecipesPage({ id, tab, initialTab, runId }) {
 
         {/* View switcher */}
         {resolvedRunId ? (
-          <RunTimelineView runId={resolvedRunId} />
+          <Suspense fallback={<Loading />}><RecipeRunPage key={resolvedRunId} runId={resolvedRunId} /></Suspense>
         ) : isEditor ? (
           <RecipeEditorView
             key={`${effectiveId}:${unsavedDraft ? 'draft' : 'saved'}`}
@@ -2847,14 +2127,17 @@ export default function RecipesPage({ id, tab, initialTab, runId }) {
             {recipesLoad.loading ? (
               <Loading />
             ) : filteredRecipes.length === 0 ? (
-              <EmptyState
-                title={allRecipes.length === 0 ? 'No recipes yet' : 'No matching recipes'}
-                body={
-                  allRecipes.length === 0
-                    ? 'Create a recipe or choose an example in Recipe Marketplace.'
-                    : 'Try clearing your search.'
-                }
-              />
+              myRecipes.length === 0 && !search.trim() ? (
+                <EmptyState
+                  title="Make your first recipe"
+                  body="A recipe does a job for you, such as asking for quotes, chasing a reply or reminding you. It asks you before it calls or writes to anyone."
+                  action={<div className="flex flex-wrap justify-center gap-1.5">
+                    <Button size="sm" href="#/recipes/marketplace">Pick a ready-made one</Button>
+                    <Button size="sm" onClick={() => navigate('/recipes/new?draft=ai')}>Describe it in words</Button>
+                    <Button size="sm" onClick={() => { setUnsavedDraft(blankRecipe()); navigate('/recipes/new'); }}>Build it step by step</Button>
+                  </div>}
+                />
+              ) : <EmptyState title="No matching recipes" body="Try other words, or clear the search." />
             ) : (
               <div className="space-y-5">
                 <TickedBar ticked={ticked} busy={busy} total={myRecipes.length} onDelete={deleteTicked} />
@@ -2863,13 +2146,6 @@ export default function RecipesPage({ id, tab, initialTab, runId }) {
                   <div className="flex items-center justify-between">
                     <Heading as="h2">My recipes ({myRecipes.length})</Heading>
                   </div>
-                  {myRecipes.length === 0 ? (
-                    <Card>
-                      <p className="text-xs text-muted">
-                        No recipes of your own yet. Press New recipe, or choose an example from the Recipe Marketplace.
-                      </p>
-                    </Card>
-                  ) : (
                     <div className="grid gap-2">
                       {myRecipes.map((r) => (
                         <RecipeListCard
@@ -2886,10 +2162,7 @@ export default function RecipesPage({ id, tab, initialTab, runId }) {
                         />
                       ))}
                     </div>
-                  )}
                 </section>
-
-
               </div>
             )}
           </div>

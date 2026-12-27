@@ -117,8 +117,8 @@ export async function listRecipes(
       AND NOT EXISTS (SELECT 1 FROM recipe_runs o WHERE o.recipe_id=recipes.id AND o.started_at > now() - interval '90 days'))`);
   }
   const { rows } = await db.query(
-    `SELECT recipes.*, (SELECT jsonb_build_object('id',r.id,'dry_run',r.dry_run,'status',r.status)
-      FROM recipe_runs r WHERE r.recipe_id=recipes.id AND (recipes.is_one_shot OR r.one_shot)
+    `SELECT recipes.*, (SELECT jsonb_build_object('id',r.id,'dry_run',r.dry_run,'status',r.status,'started_at',r.started_at)
+      FROM recipe_runs r WHERE r.recipe_id=recipes.id AND r.parent_run_id IS NULL
       ORDER BY dry_run,started_at DESC LIMIT 1) AS last_run FROM recipes ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY ${isOneShot ? 'greatest(created_at, (SELECT max(started_at) FROM recipe_runs m WHERE m.recipe_id=recipes.id)) DESC' : 'is_example DESC, name ASC'}`,
     params,
   );
@@ -672,7 +672,11 @@ export async function listRuns(db, { status = null, recipeId = null, recordType 
          (SELECT s.id FROM recipe_step_runs s
           WHERE s.run_id = r.id AND s.step_id = r.current_step_id AND s.parent_step_run_id IS NULL
             AND s.status IN ('pending', 'waiting', 'running') AND s.waiting_for->>'approvalId' IS NULL
-          ORDER BY s.created_at DESC LIMIT 1) END AS active_step_run_id
+          ORDER BY s.created_at DESC LIMIT 1) END AS active_step_run_id,
+       (SELECT coalesce(nullif(step->>'name', ''), step->>'label') FROM recipe_versions v, jsonb_array_elements(v.snapshot->'steps') step
+        WHERE v.recipe_id = r.recipe_id AND v.version = r.recipe_version AND step->>'id' = r.current_step_id LIMIT 1) AS current_step_name,
+       CASE WHEN r.status = 'failed' THEN
+         (SELECT s.error FROM recipe_step_runs s WHERE s.run_id = r.id AND s.error IS NOT NULL ORDER BY s.updated_at DESC LIMIT 1) END AS error
      FROM recipe_runs r
      LEFT JOIN recipes rec ON rec.id = r.recipe_id
      LEFT JOIN properties p ON p.id = r.property_id
@@ -1532,7 +1536,7 @@ async function maybeFinishFanOutParent(db, parentStepRunId, { now = new Date() }
 }
 
 async function triggerPostCallApproval(db, run, sr, output, reasons, { providers, baseUrl, now }) {
-  const title = `Review call outcome (${sr.step_id})`;
+  const title = 'Check what was agreed on the call';
   const summary = `${reasons.join(' ')} Summary: ${output.summary || ''}`.trim();
   const approval = await createApproval(
     db,

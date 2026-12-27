@@ -6,7 +6,8 @@ import { confirmDialog } from '../ConfirmDialog.jsx';
 import { ErrorNotice, Loading } from '../components.jsx';
 import { useSession } from '../session.jsx';
 import { CALL_ROUTINE } from '../../lib/callRoutine.js';
-import { LOCKED_SAFETY_RULES, formatLondonTime } from './RecipesPage.jsx';
+import { LOCKED_SAFETY_RULES } from './RecipesPage.jsx';
+import { londonTime } from '../../lib/runWords.js';
 
 const WEEKDAYS = [
   { value: 1, label: 'Mon' },
@@ -147,7 +148,7 @@ function KillSwitchCard({ canEdit }) {
 
         {(load.data?.updatedAt || load.data?.updatedBy) && (
           <p className="text-xs text-muted">
-            Last updated {load.data.updatedAt ? formatLondonTime(load.data.updatedAt, { year: true }) : ''}
+            Last updated {load.data.updatedAt ? londonTime(load.data.updatedAt, { year: true }) : ''}
             {load.data.updatedBy ? ` by ${load.data.updatedBy}` : ''}
           </p>
         )}
@@ -732,7 +733,7 @@ function ProvidersCard({ canEdit }) {
         {savedMsg && <Notice tone="success">{savedMsg}</Notice>}
         {allMock && (
           <Notice tone="neutral">
-            Calls, SMS and notifications are simulated. Live emails require Hermes approval. Dry runs simulate every channel.
+            Pretend calls, texts and alerts are used until you add an account. Real emails still wait for approval in Hermes. A test never sends anything.
           </Notice>
         )}
 
