@@ -104,7 +104,8 @@ describe('managers', () => {
         if (area === 'email' && url.startsWith('/api/email/changes')) continue; // it waits 25 seconds for new mail
         const r = await call('GET', url);
         if (r.status >= 500) wrong.push(`${area}: ${r.status} ${url}`);
-        const raw = ['email', 'calls', 'recipes'].includes(area) ? r.raw.replaceAll('zzcontacts@example.test', '') : r.raw;
+        const sent = r.body?.publicKey ? r.raw.replace(r.body.publicKey, '') : r.raw; // random letters for phone alerts, which can hold "zz" by chance
+        const raw = ['email', 'calls', 'recipes'].includes(area) ? sent.replaceAll('zzcontacts@example.test', '') : sent;
         for (const mark of new Set(raw.match(/ZZ[a-z]+/gi) || [])) {
           const from = mark.slice(2).toLowerCase();
           seen.add(from);
