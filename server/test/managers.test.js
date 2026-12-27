@@ -120,6 +120,7 @@ describe('managers', () => {
   it('doesn’t get the summary of the month, which reads across every area (F-603)', async () => {
     await give(['finance']);
     expect((await call('GET', '/api/review/month-so-far')).status).toBe(403);
+    expect((await call('POST', '/api/review/month-so-far', {})).status).toBe(403);
     expect((await call('GET', '/api/review/month-so-far', undefined, owner)).status).toBe(200);
   });
 

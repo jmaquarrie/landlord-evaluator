@@ -1,7 +1,7 @@
 // The month so far, beside the greeting on Today (F-603).
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { connectMemory, migrate } from '../src/db.js';
-import { checkedWords, monthFacts, monthNote, noteDay, plainWords, writeMonthNote } from '../src/domain/monthSoFar.js';
+import { checkedWords, monthFacts, monthNote, noteDay, plainWords, rewriteMonthNote, writeMonthNote } from '../src/domain/monthSoFar.js';
 
 const NOW = new Date('2026-12-15T09:00:00Z');
 const env = { ASK_AI_URL: 'http://ai.example/v1', ASK_AI_MODEL: 'sample' };
@@ -27,7 +27,7 @@ it('starts a new day at 6am in London, summer and winter', () => {
 it('counts what has happened this month, and never mixes owners', async () => {
   expect(await monthFacts(db, { now: NOW })).toMatchObject({ month: 'December', viewings: 2, booked: false });
   expect(await monthFacts(db, { now: NOW, scopeType: 'entity', scopeId: 'e1' })).toMatchObject({ viewings: 1 });
-  expect((await monthNote(db, { now: NOW, scopeType: 'property', scopeId: 'p2' })).words).toBe('Nothing is in the books for December yet. 1 viewing.');
+  expect(await monthFacts(db, { now: NOW, scopeType: 'property', scopeId: 'p2' })).toMatchObject({ viewings: 1 });
 });
 
 it('says it plainly without AI', () => {
@@ -44,12 +44,43 @@ it('uses the AI’s words only when every figure was given to it', () => {
   for (const bad of ['Profit is £1,300.', 'word '.repeat(60), '', null, { words: 'x' }]) expect(checkedWords(bad, facts)).toBeNull();
 });
 
-it('writes once a day, asks the AI once, and keeps its own words if the AI makes a figure up', async () => {
-  const good = says('You went to 2 viewings in December.');
-  expect(await writeMonthNote(db, { now: NOW, env, fetchImpl: good })).toMatchObject({ by_ai: true, words: 'You went to 2 viewings in December.' });
-  expect(await writeMonthNote(db, { now: NOW, env, fetchImpl: good })).toBeNull();
-  expect(good).toHaveBeenCalledTimes(1);
-  expect(await monthNote(db, { now: NOW })).toMatchObject({ words: 'You went to 2 viewings in December.' });
-  const next = new Date('2026-12-16T09:00:00Z');
-  expect(await writeMonthNote(db, { now: next, env, fetchImpl: says('Profit is up 40%.') })).toMatchObject({ by_ai: false, words: 'Nothing is in the books for December yet. 2 viewings.' });
+const good = 'You went to 2 viewings in December.';
+const prompts = (ai) => ai.mock.calls.map(([, o]) => JSON.parse(o.body).messages[0].content);
+
+it('writes once a day, and asks the AI once', async () => {
+  const ai = says(good);
+  for (let i = 0; i < 2; i++) expect(await writeMonthNote(db, { now: NOW, env, fetchImpl: ai })).toMatchObject({ by_ai: true, words: good });
+  expect(ai).toHaveBeenCalledTimes(1);
+  expect(await monthNote(db, { now: NOW, env, fetchImpl: ai })).toEqual({ words: good, by_ai: true, writing: false });
+});
+
+it('refuses a made-up figure, says why, and tries again an hour later, three times at most', async () => {
+  const at = (h) => new Date(`2026-12-16T${h}:00:00Z`);
+  const bad = says('Profit is up 40%.');
+  expect(await writeMonthNote(db, { now: at('09'), env, fetchImpl: bad })).toMatchObject({ by_ai: false, tries: 1, words: 'Nothing is in the books for December yet. 2 viewings.' });
+  expect(prompts(bad)[1]).toContain('Your last answer was refused');
+  await writeMonthNote(db, { now: new Date('2026-12-16T09:30:00Z'), env, fetchImpl: bad });
+  expect(bad).toHaveBeenCalledTimes(2);
+  for (const h of ['10', '11', '12', '13']) await writeMonthNote(db, { now: at(h), env, fetchImpl: bad });
+  expect(bad).toHaveBeenCalledTimes(6);
+});
+
+it('writes one owner’s when it is looked at, from that owner’s figures', async () => {
+  const ai = says('One viewing so far.');
+  const asked = { now: NOW, env, fetchImpl: ai, scopeType: 'entity', scopeId: 'e1' };
+  expect(await monthNote(db, asked)).toEqual({ words: 'Nothing is in the books for December yet. 1 viewing.', by_ai: false, writing: true });
+  await monthNote(db, asked); // a second look while it is being written doesn't ask twice
+  await vi.waitFor(async () => expect(await monthNote(db, asked)).toMatchObject({ by_ai: true, words: 'One viewing so far.' }));
+  expect(ai).toHaveBeenCalledTimes(1);
+  expect((await monthNote(db, { now: NOW, env })).words).toBe(good);
+});
+
+it('asks in your words, always with the app’s rules, and keeps the old words if the AI fails', async () => {
+  await db.query("INSERT INTO settings (key, effective_from, value) VALUES ('month_note', '1900-01-01', '{\"prompt\":\"Write it as a pirate.\"}')");
+  const ai = says('Arr, 2 viewings.');
+  expect(await rewriteMonthNote(db, { now: NOW, env, fetchImpl: ai })).toMatchObject({ by_ai: true, words: 'Arr, 2 viewings.' });
+  expect(prompts(ai)[0]).toMatch(/^Write it as a pirate\.\n\nRules that always apply/);
+  const down = vi.fn(async () => new Response('{}', { status: 500 }));
+  expect(await rewriteMonthNote(db, { now: NOW, env, fetchImpl: down })).toMatchObject({ words: 'Arr, 2 viewings.', problem: expect.stringContaining('500') });
+  expect((await rewriteMonthNote(db, { now: NOW, env: {} })).problem).toContain('No AI is set up');
 });

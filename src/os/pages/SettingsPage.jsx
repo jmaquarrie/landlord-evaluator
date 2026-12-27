@@ -14,6 +14,7 @@ import { FIND_AGAIN, SettingsResults, useSettingsSearch } from '../components/Se
 import { api, useLoad } from '../api.js';
 import { useAppUrls } from '../appUrls.js';
 import { confirmDialog, promptDialog } from '../ConfirmDialog.jsx';
+import MonthNoteSettings from '../components/MonthNoteSettings.jsx';
 import { useSession } from '../session.jsx';
 import { toastSaved } from '../toast.js';
 import { ConnectPanel, ErrorNotice, Loading, PageHeader, Table, TableHeader } from '../components.jsx';
@@ -112,7 +113,7 @@ export default function SettingsPage({ section }) {
               {active === 'freeagent' && <FreeAgentSettings />}
               {active === 'email' && <EmailSettingsSection />}
               {active === 'research' && <FoldingCards placeholder="Find a deal research setting"><ResearchSettings /><PropertyDataSettings /></FoldingCards>}
-              {active === 'ai' && <FoldingCards><HermesSettings /><AssistantSettingsSection /></FoldingCards>}
+              {active === 'ai' && <FoldingCards><HermesSettings /><MonthNoteSettings /><AssistantSettingsSection /></FoldingCards>}
               {active === 'calendar' && <><CalendarSettings /><CalendarN8nSyncCard /></>}
               {active === 'enhancements' && session.isAdmin && <EnhancementsSettings />}
             </>
@@ -1428,6 +1429,7 @@ const AGENT_FUNCTIONS = [
   { key: 'engagement', label: 'Engagement & Outreach', hint: 'Agent outreach plans and follow-up messages' },
   { key: 'finance', label: 'Investor insights', hint: 'Analysis of investment performance' },
   { key: 'weekly', label: 'Weekly summary', hint: 'Summarise performance on Today' },
+  { key: 'month_note', label: 'Month so far', hint: 'Write the few lines beside the greeting on Today' },
   { key: 'invoice', label: 'Invoice extraction', hint: 'Read invoices in incoming mail' },
   { key: 'documents', label: 'Ask Docs', hint: 'Answering questions from uploaded PDFs and files' },
 ];

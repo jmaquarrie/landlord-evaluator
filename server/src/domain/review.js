@@ -227,8 +227,8 @@ export function isFriday6pmOrLater(now = new Date()) {
   return weekday === 'Fri' ? hour >= 18 : weekday === 'Sat' || weekday === 'Sun';
 }
 
-export async function resolveSummaryAi(db, env = process.env) {
-  for (const fn of ['weekly','finance','chat']) {
+export async function resolveSummaryAi(db, env = process.env, first = 'weekly') {
+  for (const fn of [first,'finance','chat']) {
     const agentId = await defaultAgentFor(db, fn).catch(() => null);
     if (agentId) {
       try {
