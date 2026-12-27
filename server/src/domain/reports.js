@@ -6,7 +6,7 @@ import { incomeTaxSplit, lookThrough, splitAmount } from './ownership.js';
 import { latestSettings } from './settings.js';
 import { booksEntities, booksLines, booksWhere, isBorrowing, isIncome } from './freeagentMirror.js';
 import { cashPositions } from './capital.js';
-import { CAPITAL_SPEND } from './networth.js';
+import { CAPITAL_SPEND, perPerson } from './networth.js';
 import { today } from './ids.js';
 import { monthlyRent } from './tenancies.js';
 
@@ -224,7 +224,7 @@ function fiscalPeriods({ from, to, startYear, granularity, asOfToday }) {
       return periodMeta(ym, isCurrent ? `${monLabel}*` : monLabel, pFrom, pTo);
     });
   }
-  return [periodMeta('full', `${ty.label} (${from} to ${to})`, from, to)];
+  return [periodMeta('full', ty.label, from, to)];
 }
 
 /**
@@ -247,7 +247,7 @@ export async function balanceSheet(db, { from, to, startYear = null, granularity
         liabilities: { mortgages: 0, otherLoans: 0, total: 0 },
         equity: { net: 0, revaluation: 0 },
       })),
-      entities: [], unvalued: [], missingCash: [],
+      entities: [], persons: [], unvalued: [], missingCash: [],
     };
   }
 
@@ -331,6 +331,7 @@ export async function balanceSheet(db, { from, to, startYear = null, granularity
         valueSource: v ? (v.source || 'valuation') : value != null ? 'purchase price' : null,
         valuedOn: v?.valued_on || (value != null ? p.acquired_on : null),
         debt, equity: value != null ? round2(value - debt) : null,
+        ltv: value ? round1((debt / value) * 100) : null, gain: value != null && cost != null ? round2(value - cost) : null,
       };
     });
     const propertyValue = round2(propDetails.reduce((s, p) => s + (p.value || 0), 0));
@@ -366,6 +367,9 @@ export async function balanceSheet(db, { from, to, startYear = null, granularity
       equity: { net: round2(assetsTotal - liabilitiesTotal), revaluation },
     };
   };
+
+  const shares = (await db.query('SELECT * FROM entity_shares WHERE entity_id = ANY($1)', [ids])).rows;
+  const people = new Map((await db.query('SELECT id, name FROM people')).rows.map((p) => [p.id, p.name]));
 
   const refAsAt = periods.filter((p) => !p.isFuture).at(-1)?.asAt || periods[0]?.asAt || asOfToday;
 
@@ -421,6 +425,11 @@ export async function balanceSheet(db, { from, to, startYear = null, granularity
     return { ...p, ...acc };
   });
 
+  const persons = perPerson(entityRows.map((e) => ({
+    entity_id: e.entity_id, name: e.name, equity: e.periods.filter((p) => p.equity).at(-1)?.equity.net ?? 0,
+    owners: lookThrough(shares.filter((s) => s.entity_id === e.entity_id), refAsAt),
+  })), people);
+
   return {
     taxYear: ty.label,
     from,
@@ -429,6 +438,7 @@ export async function balanceSheet(db, { from, to, startYear = null, granularity
     asAt: refAsAt,
     periods: periodTotals,
     entities: entityRows,
+    persons,
     unvalued: entityRows.flatMap((e) => e.properties.filter((p) => p.value == null).map((p) => p.name)),
     missingCash: entityRows.filter((e) => !e.cashKnown).map((e) => e.name),
   };

@@ -455,6 +455,19 @@ export function dealReturns(deal, A, { years = 10, need = A.growth.indexFund } =
   };
 }
 
+/**
+ * What a deal said the property would do once refinanced, in the measures an owned property is judged by
+ * (server/src/domain/performance.js): before tax, with the yield on its value.
+ */
+export function dealForecast(deal, A) {
+  const brr = calcBrr(deal, A);
+  const y = holdYear({ monthlyRent: brr.rent, loan: brr.refiLoan, balance: brr.refiLoan, rate: A.refi.rate, A, serviceCharge: deal.serviceCharge });
+  return {
+    monthRent: brr.rent, cost: brr.costBase, value: deal.arv, cashIn: brr.moneyLeftIn, cash: y.preTax,
+    netYield: netYield({ rent: y.collected, costs: y.opex, value: deal.arv }), cashOnCash: cashOnCash({ cash: y.preTax, cashIn: brr.moneyLeftIn }),
+  };
+}
+
 /** Annualised return on the cash you put in, selling at `exitYear`. The only IRR a deal has. */
 export const dealIrr = (deal, A, exitYear = 10) => xirr(dealFlows(project(deal, A, { years: exitYear }), exitYear));
 

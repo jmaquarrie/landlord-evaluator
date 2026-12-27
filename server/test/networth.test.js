@@ -47,5 +47,11 @@ describe('net worth', () => {
     expect(e).toMatchObject({ value: 150000, debt: 112500, cash: 5000, equity: 42500, unvalued: ['7 Example Road'] });
     expect(r.persons.map((x) => x.equity)).toEqual([21250, 21250]);
     expect(r.household.equity).toBe(42500);
+
+    // The balance sheet says the same, person by person, unless one owner was asked for.
+    const bs = await get('/api/reports/balance-sheet?tax_year=2026');
+    expect(bs.entities[0].properties.find((x) => x.property_id === p.id)).toMatchObject({ gain: 0, ltv: 75, equity: 37500 });
+    expect(bs.persons.map((x) => [x.name, x.equity])).toEqual([['Person A', 21250], ['Person B', 21250]]);
+    expect((await get(`/api/reports/balance-sheet?tax_year=2026&entity_id=${co.id}`)).persons).toEqual([]);
   });
 });

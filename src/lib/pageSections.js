@@ -77,8 +77,7 @@ export const FINANCE_TABS = ordered([
   { id: 'reports', nav: 'finance-reports', label: 'Reports', sections: [
     { id: 'performance', label: 'Performance', main: true },
     { id: 'pnl', label: 'Profit and loss', hint: 'By property, owner and person' },
-    { id: 'balance-sheet', label: 'Balance sheet', hint: 'What you own and owe' },
-    { id: 'networth', label: 'Net worth', hint: 'Value, borrowing and cash' },
+    { id: 'balance-sheet', label: 'Balance sheet', hint: 'What you own and owe, and your net worth' },
     { id: 'cashflow', label: 'Cashflow', hint: 'The next 12 months' },
   ] },
   { id: 'borrowing', nav: 'finance-borrowing', label: 'Borrowing', sections: [
@@ -113,7 +112,7 @@ export const GROWTH_SECTIONS = mainFirst([
   { id: 'planner', label: 'Capital planner', hint: 'Cash and equity over the years ahead', open: true },
 ]);
 
-const ALIASES = { ledger: 'transactions', guarantees: 'loans' };
+const ALIASES = { ledger: 'transactions', guarantees: 'loans', networth: 'balance-sheet' };
 
 /** The tabs this person (the session) sees, without the sections they may not. */
 export function tabsFor(tabs, { isOwner, isAdmin, can }) {

@@ -89,6 +89,7 @@ const OPERATORS_BY_TYPE = {
     { id: 'lt', label: 'is before' },
     { id: 'lte', label: 'on or before' },
     { id: 'between', label: 'between' },
+    { id: 'has_passed', label: 'has passed' },
     { id: 'is_empty', label: 'is empty' },
     { id: 'is_not_empty', label: 'is not empty' },
   ],
@@ -1033,6 +1034,21 @@ export const REPORT_TEMPLATES = [
     },
   },
   {
+    id: 'tpl-late-tasks',
+    name: 'Late tasks',
+    description: 'Tasks past their date and not done, oldest first.',
+    object_type: 'tasks',
+    config: {
+      chartType: 'table',
+      columns: ['name', 'project.name', 'due_on', 'priority'],
+      filters: [{ field: 'is_done', op: 'is_false' }, { field: 'due_on', op: 'has_passed' }],
+      dateRange: { preset: 'all_time', field: 'due_on' },
+      sortBy: 'due_on',
+      sortDir: 'asc',
+      limit: 50,
+    },
+  },
+  {
     id: 'tpl-compliance-status',
     name: 'Compliance by status',
     description: 'How many certificates are in date, asked for, missing or expired.',
@@ -1396,6 +1412,10 @@ function applyFilter(where, add, field, rawFilter) {
     if (op === 'between') {
       if (val && ISO_DATE.test(String(val))) where.push(`${dateSql} >= ${add(String(val))}::date`);
       if (val2 && ISO_DATE.test(String(val2))) where.push(`${dateSql} <= ${add(String(val2))}::date`);
+      return;
+    }
+    if (op === 'has_passed') { // before today, whichever day the report is opened
+      where.push(`${dateSql} < ${add(today())}::date`);
       return;
     }
     if (!val || !ISO_DATE.test(String(val))) return;
@@ -2012,6 +2032,19 @@ export async function getCustomDashboard(db, id, { access = FULL_ACCESS } = {}) 
   };
 }
 
+/** What a new dashboard opens with, so it says something before you have made any report. */
+const STARTER_REPORTS = ['tpl-rent-roll-by-property', 'tpl-deals-by-stage', 'tpl-loans-by-lender', 'tpl-late-tasks'];
+
+/** Their ids, using a report you already have by that name and only making the ones you don't. */
+async function starterReports(db, access) {
+  const ids = [];
+  for (const tpl of STARTER_REPORTS.map((id) => REPORT_TEMPLATES.find((t) => t.id === id))) {
+    const { rows } = await db.query('SELECT id FROM custom_reports WHERE name = $1 AND object_type = $2 ORDER BY created_at LIMIT 1', [tpl.name, tpl.object_type]);
+    ids.push(rows[0]?.id || (await createCustomReport(db, tpl, { access })).id);
+  }
+  return ids;
+}
+
 export async function createCustomDashboard(db, body, { access = FULL_ACCESS } = {}) {
   requireOwner(access);
   const name = String(body?.name || '').trim().slice(0, 120);
@@ -2030,8 +2063,9 @@ export async function createCustomDashboard(db, body, { access = FULL_ACCESS } =
        VALUES ($1, $2, $3, $4, $5, $6)`,
       [id, name, description, isDefault, ownerOnly, access.actor || 'owner'],
     );
-    if (Array.isArray(body?.report_ids) && body.report_ids.length) {
-      const uniqueIds = [...new Set(body.report_ids.filter((x) => typeof x === 'string' && x.trim()).map((x) => x.trim()))];
+    const wanted = body?.starter === true ? await starterReports(tx, access) : body?.report_ids;
+    if (Array.isArray(wanted) && wanted.length) {
+      const uniqueIds = [...new Set(wanted.filter((x) => typeof x === 'string' && x.trim()).map((x) => x.trim()))];
       if (uniqueIds.length) {
         const { rows: found } = await tx.query('SELECT id FROM custom_reports WHERE id = ANY($1::text[])', [uniqueIds]);
         const validSet = new Set(found.map((r) => r.id));

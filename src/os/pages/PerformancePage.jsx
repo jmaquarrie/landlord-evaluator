@@ -1,11 +1,12 @@
 // Finance > Reports, first thing: how the whole portfolio is doing, in one answer and four questions.
 // Every figure and every judgement comes from the server (server/src/domain/performance.js).
-import { Fragment, useState } from 'react';
+import { Fragment, useCallback, useState } from 'react';
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Answer, Button, Card, Caret, CornerBar, DataTable, LinePicture, Notice, Stat, Tag, TextButton, cx } from '../../components/ui.jsx';
 import { CHART, TOOLTIP } from '../../lib/chartColours.js';
 import { api, useLoad } from '../api.js';
-import { EntityDot, ErrorNotice, Loading } from '../components.jsx';
+import { EntityDot, ErrorNotice, Loading, Table } from '../components.jsx';
+import { Behind } from '../components/Behind.jsx';
 import ReportMenu from '../components/ReportMenu.jsx';
 import { fullDate } from '../format.js';
 import { useSession } from '../session.jsx';
@@ -160,13 +161,16 @@ function Fact({ title, detail, value, tone, href }) {
 function Growing({ r }) {
   const known = r.properties.filter((p) => p.gain != null);
   const gain = known.reduce((t, p) => t + p.gain, 0);
+  const [months, setMonths] = useState(false); // each month's figures, open over the page
+  const close = useCallback(() => setMonths(false), []);
   return (
-    <Card title="Is it growing?" subtitle={known.length ? `Worth ${gbp(Math.abs(gain))} ${gain < 0 ? 'less' : 'more'} than ${known.length === 1 ? 'it' : 'they'} cost` : undefined}>
+    <Card title="Is it growing?" subtitle={known.length ? `Worth ${gbp(Math.abs(gain))} ${gain < 0 ? 'less' : 'more'} than ${known.length === 1 ? 'it' : 'they'} cost` : undefined}
+      actions={r.trend.length > 1 && <TextButton onClick={() => setMonths(true)}>Each month</TextButton>}>
       {known.map((p) => <Fact key={p.property_id} title={p.name} value={plus(p.gain)} detail={`Cost ${gbp(p.cost)}${p.acquiredOn ? ` since ${p.acquiredOn.slice(0, 4)}` : ''}, worth ${gbp(p.value)}${p.valueSource === 'estimate' ? ' by your estimate' : ''}`} />)}
       {r.trend.length > 1 ? (
         <div className="mt-2 h-44" role="img" aria-label={`Equity by month, from ${gbp(r.trend[0].equity)} in ${monthName(r.trend[0].month)} to ${gbp(r.trend.at(-1).equity)} in ${monthName(r.trend.at(-1).month)}`}>
           <ResponsiveContainer width="100%" height="100%">
-            <LineChart data={r.trend.map((m) => ({ ...m, label: monthName(m.month) }))} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
+            <LineChart data={r.trend.map((m) => ({ ...m, label: monthName(m.month) }))} margin={{ top: 8, right: 12, left: 0, bottom: 0 }} className="cursor-pointer" onClick={() => setMonths(true)}>
               <CartesianGrid stroke={CHART.grid} vertical={false} />
               <XAxis dataKey="label" tick={{ fontSize: 12, fill: CHART.axis }} axisLine={{ stroke: CHART.grid }} tickLine={false} />
               <YAxis domain={['auto', 'auto']} tickFormatter={gbp} tick={{ fontSize: 12, fill: CHART.axis }} axisLine={false} tickLine={false} width={72} />
@@ -176,6 +180,47 @@ function Growing({ r }) {
           </ResponsiveContainer>
         </div>
       ) : <Fact title="Month by month" detail="The figures are kept from now on. The line starts next month." />}
+      {months && (
+        <Behind title="Month by month" about="Kept at the end of each month. Rent is a year’s, after costs and interest, at that month’s pace." onClose={close}>
+          <Table rows={[...r.trend].reverse()} rowKey={(m) => m.month} columns={[
+            { key: 'month', label: 'Month', render: (m) => monthName(m.month) },
+            ...[['value', 'Value'], ['debt', 'Borrowing'], ['equity', 'Equity'], ['income', 'From rent']].map(([key, label]) => ({ key, label, align: 'right', render: (m) => gbp(m[key]) })),
+            { key: 'totalReturn', label: 'Total return', align: 'right', render: (m) => pc(m.totalReturn) },
+          ]} />
+        </Behind>
+      )}
+    </Card>
+  );
+}
+
+/** What the deal said beside what the property does now, in the same measures and before tax. */
+function AgainstDeal({ p }) {
+  const f = p.forecast;
+  const y = p.ifLet || p.now;
+  const cash = (x, year) => (x.allCashOut ? 'All cash out' : pc(year.cashOnCash));
+  // [measure, the deal's, now's, is now at least as good]
+  const lines = [
+    ['Rent a month', gbp(f.monthRent), gbp(p.monthRent ?? p.lastRent), (p.monthRent ?? p.lastRent) >= f.monthRent],
+    ['Cost, with works and fees', gbp(f.cost), gbp(p.cost), p.cost <= f.cost],
+    ['Value', gbp(f.value), gbp(p.value), p.value >= f.value],
+    ['Your cash still in', gbp(f.cashIn), gbp(p.cashIn), p.cashIn <= f.cashIn],
+    ['Net yield', pc(f.netYield), pc(y.netYield), y.netYield >= f.netYield],
+    ['Cash after the mortgage, a year', gbp(f.cash), gbp(y.cash), y.cash >= f.cash],
+    ['Cash on cash', cash(f, f), cash(p, y), p.allCashOut || (!f.allCashOut && y.cashOnCash >= f.cashOnCash)],
+  ];
+  return (
+    <Card title="Against the deal" subtitle={f.on ? `Appraisal saved ${fullDate(f.on)}` : 'The deal as it stands now'} info="The deal’s side is after its refinance. Both are before tax." padded={false} className="[&>header]:px-3 [&>header]:pt-2 sm:[&>header]:px-3.5">
+      <DataTable label="The deal against now">
+        <thead><tr><th>Measure</th><th className="text-right">The deal said</th><th className="text-right">{p.ifLet ? 'If let again' : 'Now'}</th></tr></thead>
+        <tbody>{lines.map(([name, said, now, good]) => (
+          <tr key={name}>
+            <td>{name}</td><td className="text-right tabular-nums text-muted">{said}</td>
+            <td className={cx('text-right font-medium tabular-nums', now !== '—' && now !== said && (good ? 'text-emerald-700' : 'text-rose-700'))}>
+              {now}{now !== '—' && now !== said && <span className="sr-only">{good ? ', better' : ', worse'}</span>}
+            </td>
+          </tr>
+        ))}</tbody>
+      </DataTable>
     </Card>
   );
 }
@@ -188,11 +233,14 @@ export function PropertyPerformance({ p }) {
   const mine = state.data.properties.find((x) => x.property_id === p.id);
   if (!mine?.now) return <Card><p className="text-sm text-muted">{mine ? <>It needs a value first. <a className="text-brand hover:underline" href={`#/property/${p.id}/value`}>Add a valuation</a></> : 'Nothing to show for a property that is sold.'}</p></Card>;
   return (
+    <div className="space-y-3 sm:space-y-4">
     <Card title={`${pc(mine.now.totalReturn)} a year on your equity`} info="Rent after costs and interest for the next 12 months, plus assumed growth, before tax. The rules are in Settings › Rules › Performance."
       actions={<><Tag tone={mine.verdict.tone}>{mine.verdict.label}</Tag><TextButton href="#/finance/reports">Whole portfolio</TextButton></>}>
       <Workings p={mine} r={state.data} />
       {mine.missing.map((m) => <Fact key={m.text} title={m.text} href={m.href} />)}
     </Card>
+    {mine.forecast && <AgainstDeal p={mine} />}
+    </div>
   );
 }
 

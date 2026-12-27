@@ -1992,7 +1992,7 @@ function Shell() {
     case 'company': page = <CompanyPage id={id} />; break;
     case 'growth': page=<Investor/>; break;
     case 'finance': page = <FinancePage tab={id} />; break;
-    case 'dashboards': page = <DashboardsPage id={id} />; break;
+    case 'dashboards': page = id === 'finance' ? <Redirect to="/finance" /> : <DashboardsPage id={id} />; break; // Finance › Overview took that one in
     case 'reports': page = <ReportBuilderPage id={id} />; break;
     case 'calls': page = <CallsInboxPage id={id} />; break;
     case 'history': page = id === 'logs' ? <LogsPage /> : <HistoryPage />; break;

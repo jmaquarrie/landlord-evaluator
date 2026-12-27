@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { corporationTax, gainsTax, incomeTax, personalPropertyTax, purchaseTax } from './tax.js';
-import { balanceAfter, brrOfferIrr, calcBrr, computeIrr, dealIrr, dealReturns, holdYear, maxOffer, modelOfferPoints, monthlyPayment, project, requiredIcr, stressTests, xirr } from './deal.js';
+import { balanceAfter, brrOfferIrr, calcBrr, computeIrr, dealForecast, dealIrr, dealReturns, holdYear, maxOffer, modelOfferPoints, monthlyPayment, project, requiredIcr, stressTests, xirr } from './deal.js';
 import { DEFAULT_ASSUMPTIONS, DEFAULT_BUY_BOX, mergeAssumptions } from '../defaults.js';
 import { analyseDeal, dealInputs } from '../analyse.js';
 import { ceilingCheck, excludeBulk, rankSectors, streetStats, postcodeSector } from '../evidence.js';
@@ -193,6 +193,14 @@ describe('BRR', () => {
     expect(r.npv > 0).toBe(r.irr > A.growth.indexFund); // worth more than the index fund only when it returns more
     expect(dealReturns(deal, A, { need: r.irr }).npv).toBeCloseTo(0, 2);
     expect(dealReturns({ ...deal, purchasePrice: 60000 }, A)).toMatchObject({ allCashOut: true, cashOnCash: null });
+  });
+
+  it('forecasts a property in the terms an owned one is judged by: before tax, yield on its value', () => {
+    const f = dealForecast(deal, A);
+    const r = dealReturns(deal, A);
+    expect(f).toMatchObject({ value: deal.arv, cashIn: r.leftIn, cost: r.cost });
+    expect(f.cash).toBeGreaterThanOrEqual(r.yearly); // tax not taken off
+    expect(f.netYield * deal.arv).toBeCloseTo(r.netYield * r.cost, 4);
   });
   it('models 10-year BRR offer IRR and compares against target IRR', () => {
     const res = brrOfferIrr(deal, A, { holdYears: 10 });

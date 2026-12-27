@@ -124,7 +124,7 @@ export const WALKTHROUGHS = [
       {
         id: 'add-report',
         title: 'Add and rearrange tiles',
-        body: 'Add existing saved reports or build a new chart/table directly on the dashboard. Toggle Edit layout to resize or reorder tiles.',
+        body: 'Add a saved report, or make a new one by finishing a sentence such as “Show the number of deals by stage”. Toggle Edit layout to resize or reorder tiles.',
         selectors: ['[data-tour="section-actions"]', 'main button'],
         placement: 'bottom',
       },

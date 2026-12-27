@@ -3,7 +3,9 @@
 // rents and rates, before tax. House price growth is an assumption, so it is always given on its own.
 // The words come from fixed rules (settings: performance), never from an AI model.
 import { cashOnCash, netYield, npv, returnOnEquity, totalReturn, verdict } from '../../../src/lib/finance/returns.js';
-import { xirr } from '../../../src/lib/finance/deal.js';
+import { dealForecast, xirr } from '../../../src/lib/finance/deal.js';
+import { analyseDeal } from '../../../src/lib/analyse.js';
+import { DEFAULT_ASSUMPTIONS, DEFAULT_BUY_BOX, mergeAssumptions } from '../../../src/lib/defaults.js';
 import { booksWhere, isBorrowing } from './freeagentMirror.js';
 import { isCompanyCost, loadHolding, project, runningCosts, yearInterest } from './holding.js';
 import { today } from './ids.js';
@@ -95,6 +97,7 @@ async function oneProperty(db, id, { on, settings, nw, cfg, plan, growthPercent 
     acquiredOn: prop.acquired_on || null, cost: cost == null ? null : round(cost), cashIn: cashIn == null ? null : round(cashIn), allCashOut: cashIn != null && cashIn <= 0,
     gain: cost == null || h.value == null ? null : round(h.value - cost), received: lines.length ? round(received) : null,
     ltv: h.value ? pct(h.debt / h.value) : null, missing,
+    forecast: await forecastFor(db, id),
     loans: h.loans.map((l) => ({ id: l.id, lender: l.lender, balance: num(l.balance), rate: l.rate == null ? null : num(l.rate), after: l.revert_rate == null ? null : num(l.revert_rate), fixedUntil: l.fixed_until || null })),
   };
   // Return on investment since it was bought: what came in, plus the gain, over the cash still in it.
@@ -115,6 +118,25 @@ async function oneProperty(db, id, { on, settings, nw, cfg, plan, growthPercent 
   const now = empty ? whole(0, { basis: 'estimate', total: upkeep, perRent: 0, flat: upkeep }) : whole(h.rent0, full);
   const ifLet = empty && lastRent ? whole(lastRent * 12, full) : null;
   return { ...base, now, ifLet, verdict: verdict(now.totalReturn, cfg) };
+}
+
+/**
+ * What the deal said this property would do. The appraisal kept when the purchase was started (purchases.js) is best;
+ * without one it is the linked deal as it stands now, and `on` is null.
+ */
+async function forecastFor(db, id) {
+  const kept = (await db.query("SELECT data->'baseline' AS kept FROM projects WHERE property_id = $1 AND data->'baseline'->'inputs' IS NOT NULL ORDER BY created_at LIMIT 1", [id])).rows[0]?.kept;
+  let inputs = kept?.inputs;
+  let A = kept?.assumptions;
+  if (!kept) {
+    const deal = (await db.query("SELECT data FROM deals WHERE property_id = $1 OR data->>'propertyId' = $1 ORDER BY id LIMIT 1", [id])).rows[0]?.data;
+    if (!deal) return null;
+    const saved = (await db.query("SELECT value FROM app_state WHERE key = 'assumptions'")).rows[0]?.value;
+    ({ inputs, A } = analyseDeal(deal, mergeAssumptions(DEFAULT_ASSUMPTIONS, saved), DEFAULT_BUY_BOX));
+  }
+  if (!['purchasePrice', 'rent', 'arv'].every((k) => inputs[k] > 0)) return null;
+  const f = dealForecast(inputs, mergeAssumptions(DEFAULT_ASSUMPTIONS, A));
+  return { on: kept?.on || null, monthRent: round(f.monthRent), cost: round(f.cost), value: round(f.value), cashIn: round(f.cashIn), allCashOut: f.cashIn <= 0, netYield: pct(f.netYield), cash: round(f.cash), cashOnCash: pct(f.cashOnCash) };
 }
 
 const add = (list, key) => list.reduce((t, x) => t + num(x?.[key]), 0);

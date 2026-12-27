@@ -1,10 +1,11 @@
 // Finance > Cashflow: 12-month forecast per entity, base case vs a stress test you can adjust.
 // Server: server/src/domain/cashflow.js. Defaults for the stress test: Settings > Rules > cashflow.
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { CartesianGrid, Legend, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { Button, Card, CornerBar, Notice, Tag, cx, DataTable, Input } from '../../components/ui.jsx';
+import { Button, Card, CornerBar, Notice, Tag, cx, DataTable, Input, TextButton } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
-import { EntityDot, ErrorNotice, Loading } from '../components.jsx';
+import { EntityDot, ErrorNotice, Loading, Table } from '../components.jsx';
+import { Behind } from '../components/Behind.jsx';
 import { useSession } from '../session.jsx';
 import { todayIso } from '../format.js';
 import ReportMenu from '../components/ReportMenu.jsx';
@@ -82,7 +83,27 @@ export function Cashflow({ filter }) {
   );
 }
 
+/** One month of the forecast, line by line, as expected and under stress. */
+function MonthBehind({ f, month, onClose }) {
+  const at = (c) => c.rows.find((r) => r.month === month);
+  const [base, stressed] = [at(f.base), at(f.stressed)];
+  const rows = [['Rent', (r) => r.rent], ['Agent', (r) => -r.agentFees], ['Upkeep', (r) => -(r.maintenance + r.compliance)], ['Mortgage', (r) => -r.mortgage],
+    ['Insurance', (r) => -r.insurance], ['Repair', (r) => -(r.repair || 0)], ['Net for the month', (r) => r.net], [f.cashKnown ? 'Cash at the end' : 'Change in cash since the start', (r) => r.cash]]
+    .map(([label, of]) => ({ id: label, label, base: of(base), stressed: of(stressed) })).filter((r) => r.base || r.stressed);
+  return (
+    <Behind title={`${f.name}, ${mon(month)}`} about="Forecast before tax, from tenancies, loans and policies" onClose={onClose}>
+      <Table rows={rows} columns={[
+        { key: 'label', label: 'Line' },
+        { key: 'base', label: 'Base case', align: 'right', render: (r) => gbp(r.base) },
+        { key: 'stressed', label: 'Stress case', align: 'right', render: (r) => gbp(r.stressed) },
+      ]} />
+    </Behind>
+  );
+}
+
 function EntityForecast({ f, onCash }) {
+  const [month, setMonth] = useState(null); // open over the page
+  const close = useCallback(() => setMonth(null), []);
   const session = useSession();
   const entity = session.entities.find((e) => e.id === f.entity_id) || {};
   const canEdit = session.canWrite(f.entity_id) && !f.cashSource.startsWith('FreeAgent');
@@ -114,7 +135,7 @@ function EntityForecast({ f, onCash }) {
       </div>
       <div className="mt-3 h-48 sm:h-64" role="img" aria-label={`Cash balance forecast for ${f.name}, base case and stress case`}>
         <ResponsiveContainer width="100%" height="100%">
-          <LineChart data={rows} margin={{ top: 8, right: 16, bottom: 0, left: 8 }}>
+          <LineChart data={rows} margin={{ top: 8, right: 16, bottom: 0, left: 8 }} className="cursor-pointer" onClick={(at) => at?.activeLabel && setMonth(at.activeLabel)}>
             <CartesianGrid stroke={CHART.grid} vertical={false} />
             <XAxis dataKey="month" tickFormatter={mon} tick={{ fontSize: 12, fill: CHART.axis }} axisLine={{ stroke: CHART.grid }} tickLine={false} />
             <YAxis tickFormatter={(v) => gbp(v)} tick={{ fontSize: 12, fill: CHART.axis }} axisLine={false} tickLine={false} width={72} />
@@ -127,6 +148,7 @@ function EntityForecast({ f, onCash }) {
           </LineChart>
         </ResponsiveContainer>
       </div>
+      {month && <MonthBehind f={f} month={month} onClose={close} />}
       <details className="mt-3 text-sm">
         <summary>Month by month (stress case)</summary>
         <div className="mt-2 overflow-x-auto">
@@ -135,7 +157,7 @@ function EntityForecast({ f, onCash }) {
             <tbody>
               {f.stressed.rows.map((r) => (
                 <tr key={r.month} className="tabular-nums">
-                  <td>{mon(r.month)}</td>
+                  <td><TextButton onClick={() => setMonth(r.month)}>{mon(r.month)}</TextButton></td>
                   {[r.rent, r.agentFees, r.maintenance + r.compliance, r.mortgage, r.insurance, r.repair, r.net].map((v, i) => <td key={i} className="text-right">{gbp(v)}</td>)}
                   <td className={cx('text-right font-medium', r.negative ? 'text-rose-700' : r.belowReserve ? 'text-amber-700' : '')}>{gbp(r.cash)}</td>
                 </tr>

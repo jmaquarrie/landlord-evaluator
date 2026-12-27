@@ -6,7 +6,7 @@ import { DESTINATIONS, EARLIER_GROUPS, destinationOf } from './destinations.js';
 // still use them, so none may ever be dropped.
 const OLD = {
   property: [PROPERTY_TABS, ['overview', 'floor-plan', 'maintenance', 'tenancy', 'compliance', 'value', 'loans', 'insurance', 'money', 'invoices', 'emails', 'area', 'sell', 'documents', 'activity']],
-  finance: [FINANCE_TABS, ['overview', 'transactions', 'pnl', 'balance-sheet', 'cashflow', 'networth', 'goals', 'loans', 'insurance', 'invoices', 'statements', 'agents', 'bank', 'capital', 'incorporation']],
+  finance: [FINANCE_TABS, ['overview', 'transactions', 'pnl', 'balance-sheet', 'cashflow', 'goals', 'loans', 'insurance', 'invoices', 'statements', 'agents', 'bank', 'capital', 'incorporation']],
   deal: [DEAL_TABS, ['brr', 'strategy', 'value-add', 'cashflow', 'long-term', 'viewing', 'evidence', 'files', 'notes', 'who-buys']],
 };
 
@@ -27,6 +27,7 @@ describe('tabs and their sections', () => {
         expect([name, id, tab.sections.some((s) => s.id === id)]).toEqual([name, id, true]);
       }
     }
+    expect(findSection(FINANCE_TABS, 'networth').section).toBe('balance-sheet');
     expect(findSection(FINANCE_TABS, 'ledger').tab.id).toBe('transactions');
     expect(findSection(FINANCE_TABS, 'guarantees')).toMatchObject({ tab: { id: 'borrowing' }, section: 'loans' });
   });

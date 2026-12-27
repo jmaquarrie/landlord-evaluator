@@ -1,20 +1,19 @@
 import {closedByDefault} from '../../lib/dealRetention.js';
-// Dashboards: HubSpot-style switcher across built-in Finance/Sales dashboards and
-// user-created Custom Dashboards housing saved custom reports.
+// Dashboards: the ones you make from saved reports, and Sales. The money is on Finance › Overview.
 import { Fragment, useCallback, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { Button, Card, Notice, Select, Tabs, Tag, cx, TextButton, IconButton, DataTable, Input, Caret, Heading, FigureRow } from '../../components/ui.jsx';
+import { Button, Card, Notice, Select, Tabs, Tag, cx, TextButton, IconButton, DataTable, Input, Caret } from '../../components/ui.jsx';
 import { dealStages } from '../../lib/defaults.js';
 import { useStore } from '../../state/store.jsx';
 import { api, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
-import { entityFilter, useSession } from '../session.jsx';
-import { ActionsMenu, ErrorNotice, Loading, PageHeader, RequireServer, Table, TableHeader } from '../components.jsx';
-import { COSTS, CategoryList, INCOME, KpiTile, MonthsChart, PropertyTable, SyncBar, gbp, taxYears, useBehindBooks, useBooks } from './Books.jsx';
-import { DefaultDates, DefaultDatesModal, useFinancePeriod } from '../components/FinancePeriod.jsx';
-import { Behind, DealList, ReportWithRecords } from '../components/Behind.jsx';
+import { useSession } from '../session.jsx';
+import { ActionsMenu, ErrorNotice, Loading, PageHeader, RequireServer } from '../components.jsx';
+import { gbp, taxYears } from './Books.jsx';
+import { CashflowReport, FreeAgentReport, useReportWidths } from '../components/MoneyReports.jsx';
+import { DefaultDatesModal } from '../components/FinancePeriod.jsx';
+import { DealList, ReportWithRecords } from '../components/Behind.jsx';
 import { useReport } from '../components/ReportMenu.jsx';
-import { isWide } from '../../lib/reportWidths.js';
 import OnToday from '../components/OnToday.jsx';
 import { useReportFilter } from '../components/ReportEdit.jsx';
 import { DEFAULT_DATES, defaultPeriod } from '../../lib/financePeriods.js';
@@ -23,15 +22,6 @@ import { AddReportsToDashboardModal, DashboardFormModal } from '../components/Cu
 import { navigate } from '../../router.js';
 import { CHART, SERIES, TOOLTIP } from '../../lib/chartColours.js';
 
-const WIDGETS = [
-  { id: 'kpis', label: 'Headline figures' },
-  { id: 'pnl_months', label: 'Money in and out by month' },
-  { id: 'freeagent_pnl', label: 'Profit and loss from FreeAgent' },
-  { id: 'cashflow', label: 'Rental cashflow forecast' },
-  { id: 'rent_by_property', label: 'Profit by property' },
-  { id: 'costs_by_category', label: 'Biggest costs' },
-  { id: 'unexplained', label: 'Lines to explain in FreeAgent' },
-];
 const AXIS = { fontSize: 12, fill: CHART.axis };
 
 export function SalesPipelineCard({ compact = false, dealStageMeta: propMeta = null, entityId }) {
@@ -182,14 +172,12 @@ function DashboardsRouter({ id }) {
   const customDashboards = dashListLoad.data || [];
   const defaultCustom = customDashboards.find((d) => d.is_default) || null;
 
-  let activeMode = 'finance';
+  let activeMode = 'sales';
   let activeCustomId = null;
-  if (id === 'finance') activeMode = 'finance';
-  else if (id === 'sales') activeMode = 'sales';
-  else if (id) {
+  if (id && id !== 'sales') {
     activeMode = 'custom';
     activeCustomId = id;
-  } else if (defaultCustom) {
+  } else if (!id && defaultCustom) {
     activeMode = 'custom';
     activeCustomId = defaultCustom.id;
   }
@@ -215,12 +203,11 @@ function DashboardsRouter({ id }) {
       />
 
       <ErrorNotice error={dashListLoad.error} onRetry={dashListLoad.reload} />
-      {activeMode === 'finance' && <FinanceDashboardView />}
       {activeMode === 'sales' && <SalesDashboardView />}
       {activeMode === 'custom' && missingCustom && (
         <Notice tone="warning">
           This custom dashboard could not be found (it may have been deleted).{' '}
-          <a href="#/dashboards/finance" className="font-medium underline">Go to Finance dashboard</a>
+          <a href="#/dashboards/sales" className="font-medium underline">Go to Sales</a>
           {session.isOwner && (
             <>
               {' · '}
@@ -252,7 +239,6 @@ function DashboardsRouter({ id }) {
 /** Every dashboard by name in one row, which slides sideways when they don't all fit (F-497). */
 function DashboardSwitcherBar({ customDashboards, activeMode, activeCustomId, isOwner, onNewDashboard }) {
   const tabs = [
-    { id: 'finance', label: 'Finance' },
     { id: 'sales', label: 'Sales' },
     ...customDashboards.map((d) => ({ id: d.id, label: d.name })),
   ];
@@ -264,17 +250,6 @@ function DashboardSwitcherBar({ customDashboards, activeMode, activeCustomId, is
       {isOwner && <IconButton boxed icon="add" label="New dashboard" onClick={onNewDashboard} />}
     </div>
   );
-}
-
-/** The size of each report on a built-in dashboard, kept with your account. Spread onto its `OnToday`. */
-function useReportWidths() {
-  const session = useSession();
-  const widths = session.preferences?.reportWidths || {};
-  return (id, start = false) => ({
-    id,
-    wide: isWide(widths, id, start),
-    onWide: (wide) => session.updatePreferences({ reportWidths: { ...widths, [id]: wide ? 2 : 1 } }),
-  });
 }
 
 function SalesDashboardView() {
@@ -294,88 +269,6 @@ function SalesDashboardView() {
   );
 }
 
-function FinanceDashboardView() {
-  const session = useSession();
-  const sized = useReportWidths();
-  const filter = entityFilter(session);
-  const key = JSON.stringify(filter);
-  const { period, picker, useDefault: openDefault } = useFinancePeriod();
-  const [customising, setCustomising] = useState(false);
-  const allSettings = useLoad(() => api.get('/api/config/settings').catch(() => ({})), 'dash-cfg');
-  const dashCfg = allSettings.data?.dashboards || {};
-  const books = useBooks(filter, period);
-  const [show, behind] = useBehindBooks(books.data, filter);
-  const report = useReport({ title: 'Finance dashboard', about: period.label, disabled: !books.data });
-  const worth = useLoad(() => api.get('/api/reports/net-worth', filter), `worth-${key}`);
-  const flow = useLoad(() => api.get('/api/reports/cashflow', { ...filter, months: 12 }), `flow-${key}`);
-  const on = (id) => (dashCfg.widgets || WIDGETS.map((w) => w.id)).includes(id);
-  const toggle = async (id) => {
-    const cur = dashCfg.widgets || WIDGETS.map((w) => w.id);
-    const widgets = cur.includes(id) ? cur.filter((w) => w !== id) : WIDGETS.map((w) => w.id).filter((w) => w === id || cur.includes(w));
-    await api.put('/api/config/settings/dashboards', { value: { ...dashCfg, widgets } });
-    allSettings.reload();
-  };
-
-  if (books.loading || allSettings.loading) return <><PageHeader title="Finance dashboard" /><Loading /></>;
-  const b = books.data;
-  const h = worth.data?.household;
-  const cash = b ? b.bank.reduce((t, a) => t + (a.current_balance || 0), 0) : 0;
-
-  return (
-    <>
-      <PageHeader
-        title="Finance dashboard"
-        menu={[...report.items, session.isOwner && { label: customising ? 'Done' : 'Customise', onClick: () => setCustomising((c) => !c) }]}
-      />
-      {customising && (
-        <Card title="Customise" className="mb-3">
-          <DefaultDates className="mb-3 max-w-xs" onSaved={openDefault} />
-          <Heading size="label">Show on this dashboard</Heading>
-          <div className="flex flex-wrap gap-x-5 gap-y-2">
-            {WIDGETS.map((w) => (
-              <label key={w.id} className="inline-flex items-center gap-2 text-sm">
-                <input type="checkbox" className="h-4 w-4 accent-brand" checked={on(w.id)} onChange={() => toggle(w.id)} />{w.label}
-              </label>
-            ))}
-          </div>
-        </Card>
-      )}
-      {books.error ? <div className="space-y-3">{picker}<ErrorNotice error={books.error} onRetry={books.reload} /></div> : (
-        <div ref={report.area} className="space-y-3 sm:space-y-4">
-          {behind}
-          <SyncBar books={b} onSynced={books.reload}>{picker}</SyncBar>
-          {on('kpis') && (
-            <FigureRow label="Key figures">
-              <KpiTile label={`Money in ${period.label}`} value={gbp(b.totals.income)} onClick={() => show('income', { title: `Money in, ${period.label}` })} />
-              <KpiTile label="Costs" value={gbp(b.totals.costs)} onClick={() => show('costs', { title: `Costs, ${period.label}` })} />
-              <KpiTile label="Profit" href="#/finance/pnl" value={gbp(b.totals.net)} tone={b.totals.net < 0 ? 'danger' : 'neutral'} hint={b.totals.income ? `${Math.round((b.totals.net / b.totals.income) * 100)}% margin` : 'Before tax'} />
-              <KpiTile label="Cash in bank" href="#/finance/bank" value={b.bank.length ? gbp(cash) : '—'} hint="FreeAgent balances" />
-              <KpiTile label="Portfolio value" href="#/portfolio" value={h ? gbp(h.value) : '—'} hint={worth.error ? 'Couldn’t load' : worth.loading ? '' : h?.ltv != null ? `LTV ${h.ltv}%` : 'Add valuations'} />
-              <KpiTile label="Net worth" href="#/finance/networth" value={h ? gbp(h.equity) : '—'} hint={worth.error ? 'Couldn’t load' : h ? `With cash, after ${gbp(h.debt)} of debt` : ''} />
-            </FigureRow>
-          )}
-          {on('unexplained') && b.unexplained.count > 0 && (
-            <Notice tone="warning">{b.unexplained.count} bank line{b.unexplained.count === 1 ? '' : 's'} ({gbp(b.unexplained.total, 2)}) still to explain in FreeAgent. They join these figures once explained there and refreshed here.</Notice>
-          )}
-          <div className="grid gap-3 sm:gap-4 xl:grid-cols-2">
-            {on('pnl_months') && <OnToday editable {...sized('finance:months')}><Card title="Money in and out by month" subtitle={`From your books, ${period.label}`}><MonthsChart months={b.months} onPick={show} /></Card></OnToday>}
-            {on('cashflow') && <OnToday editable {...sized('dashboard:cashflow')}>{flow.error ? <ErrorNotice error={flow.error} onRetry={flow.reload} /> : <CashflowWidget data={flow.data} loading={flow.loading} />}</OnToday>}
-            {on('freeagent_pnl') && session.isOwner && b.connected.length > 0 && <OnToday editable {...sized('dashboard:freeagent', true)}><FreeAgentPnl connected={b.connected} from={period.from} to={period.to} /></OnToday>}
-            {on('rent_by_property') && (
-              <OnToday editable {...sized('finance:properties')}><Card padded={false}>
-                <TableHeader title="Profit by property" subtitle={period.label} actions={<a href="#/finance/pnl" className="no-print text-sm font-medium text-brand hover:underline">Full P&amp;L</a>} />
-                <PropertyTable rows={b.properties} onPick={show} />
-              </Card></OnToday>
-            )}
-            {on('costs_by_category') && <OnToday editable {...sized('finance:costs')}><Card title="Biggest costs" info="By FreeAgent category"><CategoryList rows={b.categories} onPick={show} /></Card></OnToday>}
-          </div>
-          <p className="no-print text-xs text-muted">More: <a className="underline" href="#/reports">Custom report builder</a> · <a className="underline" href="#/finance/transactions">Transactions</a> · <a className="underline" href="#/finance/cashflow">Cashflow stress test</a> · <a className="underline" href="#/finance/networth">Net worth</a> · <a className="underline" href="#/finance/goals">Goals</a></p>
-        </div>
-      )}
-    </>
-  );
-}
-
 /** A dashboard card by itself, on Today (F-397). */
 export function DashboardReport({ id }) {
   const { filter, period, months, entityId } = useReportFilter(id);
@@ -385,112 +278,9 @@ export function DashboardReport({ id }) {
   return <DealsReport months={months || 12} entityId={entityId} />;
 }
 
-function CashflowReport({ filter, months }) {
-  const flow = useLoad(() => api.get('/api/reports/cashflow', { ...filter, months }), `flow-${JSON.stringify([filter, months])}`);
-  if (flow.error) return <ErrorNotice error={flow.error} onRetry={flow.reload} />;
-  return <CashflowWidget data={flow.data} loading={flow.loading} span={months} />;
-}
-
-function FreeAgentReport({ filter, year }) {
-  const books = useBooks(filter, year);
-  if (books.error) return <ErrorNotice error={books.error} onRetry={books.reload} />;
-  if (books.data?.connected.length) return <FreeAgentPnl connected={books.data.connected} from={`${year}-04-06`} to={`${Number(year) + 1}-04-05`} />;
-  return <Card title="Profit and loss in FreeAgent">{books.loading ? <Loading /> : <p className="text-sm text-muted">No FreeAgent account is connected.</p>}</Card>;
-}
-
 function DealsReport(props) {
   const all = useLoad(() => api.get('/api/config/settings').catch(() => ({})), 'dash-sales-cfg');
   return <MonthlySales meta={all.data?.deal_stage_meta || {}} {...props} />;
-}
-
-/** The next months: rent in vs everything out, all selected entities added up (base case). */
-function CashflowWidget({ data, loading, span = 12 }) {
-  const title = `Rental cashflow, next ${span} months`;
-  const [month, setMonth] = useState(null); // open over the page
-  const close = useCallback(() => setMonth(null), []);
-  if (loading) return <Card title={title}><Loading /></Card>;
-  const months = new Map();
-  for (const e of data || []) {
-    for (const r of e.base?.rows || []) {
-      const m = months.get(r.month) || { month: r.month, rent: 0, out: 0, net: 0 };
-      m.rent += r.rent;
-      m.out += r.out;
-      m.net += r.net;
-      months.set(r.month, m);
-    }
-  }
-  const rows = [...months.values()].sort((a, b) => a.month.localeCompare(b.month)).map((m) => ({
-    ...m, label: new Date(`${m.month.slice(0, 7)}-01T00:00:00Z`).toLocaleDateString('en-GB', { month: 'short', timeZone: 'UTC' }),
-  }));
-  const net = rows.reduce((t, r) => t + r.net, 0);
-  return (
-    <Card title={title} subtitle={rows.length ? `Forecast net ${gbp(net)} · from tenancies, loans and policies` : 'Add tenancies and loans to forecast'}
-      actions={<a href="#/finance/cashflow" className="no-print text-sm font-medium text-brand hover:underline">Stress test</a>}>
-      {rows.length ? (
-        <div className="h-48 sm:h-[260px]" role="img" aria-label="Forecast rent and outgoings by month">
-          <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={rows} barGap={2} barCategoryGap="18%" margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-              <CartesianGrid stroke={CHART.grid} vertical={false} />
-              <XAxis dataKey="label" tick={AXIS} axisLine={{ stroke: CHART.grid }} tickLine={false} />
-              <YAxis tickFormatter={(v) => gbp(v)} tick={AXIS} axisLine={false} tickLine={false} width={72} />
-              <Tooltip formatter={(v, n) => [gbp(v, 2), n]} cursor={{ fill: CHART.hover }} contentStyle={TOOLTIP} />
-              <Legend iconType="square" iconSize={10} wrapperStyle={{ fontSize: 12, color: CHART.ink }} />
-              <Bar dataKey="rent" name="Rent" fill={INCOME} radius={[4, 4, 0, 0]} isAnimationActive={false} cursor="pointer" onClick={(d) => setMonth(d.month || d.payload?.month)} />
-              <Bar dataKey="out" name="Outgoings" fill={COSTS} radius={[4, 4, 0, 0]} isAnimationActive={false} cursor="pointer" onClick={(d) => setMonth(d.month || d.payload?.month)} />
-            </BarChart>
-          </ResponsiveContainer>
-        </div>
-      ) : <p className="text-sm text-muted">Nothing to forecast yet.</p>}
-      {month && <MonthForecast month={month} entities={data || []} onClose={close} />}
-    </Card>
-  );
-}
-
-/** What one month of the forecast is made of, for each entity. */
-function MonthForecast({ month, entities, onClose }) {
-  const rows = entities.map((e) => ({ id: e.entity_id, name: e.name, ...e.base?.rows?.find((r) => r.month === month) })).filter((r) => r.month);
-  const figure = (key, label, of = (r) => r[key]) => ({ key, label, align: 'right', render: (r) => gbp(of(r)) });
-  return (
-    <Behind title={monthName(month.slice(0, 7))} about="Forecast before tax, from tenancies, loans and policies" onClose={onClose} open={{ href: '#/finance/cashflow', label: 'Open Cashflow' }}>
-      <Table rows={rows} columns={[
-        { key: 'name', label: 'Entity' }, figure('rent', 'Rent'), figure('agentFees', 'Agent'), figure('upkeep', 'Upkeep', (r) => r.maintenance + r.compliance),
-        figure('mortgage', 'Mortgage'), figure('insurance', 'Insurance'), figure('net', 'Net'),
-      ]} />
-    </Behind>
-  );
-}
-
-/** FreeAgent's own P&L summary for each connected account, for the dates picked. */
-function FreeAgentPnl({ connected, from, to }) {
-  const ids = connected.map((c) => c.entity_id).join(',');
-  const data = useLoad(() => Promise.all(connected.map((c) => api.get('/api/freeagent/pnl', { entity_id: c.entity_id, from, to }).catch((e) => ({ entity_id: c.entity_id, error: e.message })))), `fa-pnl-${ids}-${from}-${to}`);
-  return (
-    <Card padded={false}>
-      <TableHeader title="Profit and loss in FreeAgent" info="Straight from each account's P&L summary" />
-      {data.loading ? <Loading /> : (
-        <div className="overflow-x-auto">
-          <DataTable>
-            <thead><tr className="border-t">
-              <th>Account</th><th className="text-right">Income</th><th className="text-right">Expenses</th><th className="text-right">Operating profit</th><th className="text-right">Retained profit</th>
-            </tr></thead>
-            <tbody>
-              {(data.data || []).map((r) => (
-                <tr key={r.entity_id}>
-                  <td className="font-medium">{r.account || connected.find((c) => c.entity_id === r.entity_id)?.company_name || 'FreeAgent'}</td>
-                  {r.error ? <td colSpan={4} className="px-3 py-2.5 text-rose-700">{r.error}</td> : <>
-                    <td className="text-right tabular-nums">{gbp(r.income, 2)}</td>
-                    <td className="text-right tabular-nums">{gbp(r.expenses, 2)}</td>
-                    <td className="text-right font-semibold tabular-nums">{gbp(r.operating_profit, 2)}</td>
-                    <td className="text-right tabular-nums">{gbp(r.retained_profit, 2)}</td>
-                  </>}
-                </tr>
-              ))}
-            </tbody>
-          </DataTable>
-        </div>
-      )}
-    </Card>
-  );
 }
 
 const monthName = (m) => new Date(`${m}-01T00:00:00Z`).toLocaleDateString('en-GB', { month: 'short', year: 'numeric', timeZone: 'UTC' });
@@ -649,7 +439,7 @@ function CustomDashboardView({ dashboardId, onListChanged, onOpenCreate }) {
     try {
       await api.del(`/api/report-builder/dashboards/${encodeURIComponent(dashboard.id)}`);
       await onListChanged?.();
-      navigate('/dashboards/finance');
+      navigate('/dashboards/sales');
     } catch (e) {
       setError(e);
     } finally {

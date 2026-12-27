@@ -14,6 +14,7 @@ export function DashboardFormModal({ open, dashboard = null, onClose, onSaved })
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [isDefault, setIsDefault] = useState(false);
+  const [starter, setStarter] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
 
@@ -22,6 +23,7 @@ export function DashboardFormModal({ open, dashboard = null, onClose, onSaved })
     setName(dashboard?.name || '');
     setDescription(dashboard?.description || '');
     setIsDefault(Boolean(dashboard?.is_default));
+    setStarter(true);
     setError(null);
   }, [open, dashboard]);
 
@@ -42,7 +44,7 @@ export function DashboardFormModal({ open, dashboard = null, onClose, onSaved })
       };
       const saved = isEdit
         ? await api.patch(`/api/report-builder/dashboards/${encodeURIComponent(dashboard.id)}`, payload)
-        : await api.post('/api/report-builder/dashboards', payload);
+        : await api.post('/api/report-builder/dashboards', { ...payload, starter });
       onSaved?.(saved);
       onClose?.();
     } catch (err) {
@@ -81,6 +83,18 @@ export function DashboardFormModal({ open, dashboard = null, onClose, onSaved })
           onChange={setDescription}
           placeholder="What this dashboard tracks"
         />
+        {!isEdit && <label className="flex items-start gap-2.5 rounded-lg border border-line bg-paper/50 p-3 text-xs text-ink">
+          <input
+            type="checkbox"
+            checked={starter}
+            onChange={(e) => setStarter(e.target.checked)}
+            className="mt-0.5 h-4 w-4 accent-brand"
+          />
+          <span>
+            <span className="block font-semibold">Start with four reports</span>
+            <span className="text-muted">Rent roll, deals by stage, loan balance by lender and late tasks.</span>
+          </span>
+        </label>}
         <label className="flex items-start gap-2.5 rounded-lg border border-line bg-paper/50 p-3 text-xs text-ink">
           <input
             type="checkbox"
