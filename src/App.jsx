@@ -4,6 +4,8 @@ import Countdowns from './os/components/Countdowns.jsx';
 import { Component, Fragment, Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { settingsGroups, settingsSection } from './lib/settingsMenu.js';
+import { menuIcon } from './lib/menuIcons.js';
+import ContactViews from './os/components/ContactViews.jsx';
 import { SettingsResults, useSettingsSearch } from './os/components/SettingsSearch.jsx';
 import { goBack, navigate } from './router.js';
 import { rememberSearch, useLastSearch } from './lib/lastSearch.js';
@@ -1129,8 +1131,13 @@ function AdvancedSearchModal({ initialQuery = '', initial = null, onClose, onSel
   );
 }
 
+const GROUP_TONE = {
+  Contacts: 'bg-emerald-50 text-emerald-700', Companies: 'bg-emerald-50 text-emerald-700', Properties: 'bg-sky-50 text-sky-800', Deals: 'bg-sky-50 text-sky-800',
+  Do: 'bg-amber-50 text-amber-800', Ask: 'bg-violet-50 text-violet-800',
+};
 const GROUP_ICON = {
-  'Quick actions': 'ai',
+  Do: 'add',
+  Ask: 'ai',
   Pages: 'right',
   Contacts: 'people',
   Companies: 'people',
@@ -1259,9 +1266,7 @@ function RecordSearch({ open, onClose }) {
     setTimeout(() => setActionMsg(null), 3500);
   };
   const quickActions = [
-    { id: 'act-report', title: 'Build custom report', sub: 'Cross-object charts, tables & pivots', path: '/reports/new', nav: 'reports', ownerOnly: true, action: true },
-    { id: 'act-recipe', title: 'Draft new recipe', sub: 'Open visual builder', path: '/recipes/new', nav: 'recipes', action: true },
-    { id: 'act-call', title: 'New one-shot', sub: 'AI script or one-shot automation', path: '/recipes/one-shots?new=one-shot', nav: 'recipes', action: true },
+    ...QUICK_CREATE_ITEMS.map(({ label, href, ...item }) => ({ ...item, id: `new-${item.id}`, title: label, sub: CREATE_HINTS[item.id], path: href.slice(1), action: true })),
     { id: 'act-sync-cal', title: 'Refresh calendars', sub: 'Read your Google calendars again', onSelect: runCalendarSync, nav: 'viewings', ownerOnly: true, action: true },
     { id: 'act-ai-agents', title: 'Configure AI agents', sub: 'Settings › AI and Hermes', path: '/settings/ai', admin: true, action: true },
     { id: 'act-deal-inbox', title: 'Open Deal Inbox', sub: 'New portal matches & map view', path: '/deal-inbox', nav: 'deal-inbox', action: true },
@@ -1273,14 +1278,28 @@ function RecordSearch({ open, onClose }) {
   ].filter((a) => offers(session, a));
   const matchedActions = term.length < 2
     ? quickActions
-    : quickActions.filter((a) => `${a.title} ${a.sub}`.toLowerCase().includes(term));
+    : quickActions.filter((a) => `${a.title} ${a.sub || ''}`.toLowerCase().includes(term));
+  // What you might want to do with the person or property found, without opening it first.
+  const [person, home] = [hits.contacts?.[0], hits.properties?.[0]];
+  const forRecord = [
+    person?.email && session.canOpen('email') && { id: 'do-email', title: `Email ${person.name}`, path: `/contact/${person.id}?new=email`, action: true },
+    home && session.canOpen('projects') && session.canWrite(home.entity_id) && { id: 'do-project', title: `Start a project at ${home.name}`, path: `/tasks?new=project&property=${encodeURIComponent(home.id)}&entity=${encodeURIComponent(home.entity_id || '')}`, action: true },
+  ].filter(Boolean);
+  // Anything typed can also be asked, or looked for inside documents. A question goes first, so Enter asks it.
+  const canAsk = session.status === 'ready' && session.isOwner && session.canOpen('chat') && !window.location.hash.startsWith('#/chat');
+  const ask = term.length < 2 ? [] : [
+    canAsk && { id: 'ask-ai', title: `Ask “${queryText}”`, sub: 'The assistant answers in a new chat', onSelect: () => window.dispatchEvent(new CustomEvent('nectar:ask', { detail: queryText })), action: true },
+    session.canOpen('ask') && { id: 'ask-documents', title: `Look inside your documents for “${queryText}”`, path: `/ask?q=${encodeURIComponent(queryText)}`, action: true },
+  ].filter(Boolean);
+  const isQuestion = queryText.endsWith('?') || (/^(what|who|when|where|why|how|which|should|can|could|is|are|do|does|did|will)\b/i.test(queryText) && queryText.split(/\s+/).length > 2);
 
   const pages = term.length < 2 ? [] : NAV.filter((n) => session.canOpen(n.id) && n.label.toLowerCase().includes(term))
     .map((n) => ({ ...n, title: n.label, path: n.href, page: true }))
     .concat(SECTION_LINKS.filter((s) => session.canOpen(s.nav) && s.title.toLowerCase().includes(term)).map((s) => ({ ...s, page: true })))
     .concat(settingsGroups(session.isAdmin).flatMap((g) => g.items).filter((s) => s.label.toLowerCase().includes(term)).map((s) => ({ id: `settings:${s.id}`, title: s.label, sub: 'Settings', path: `/settings/${s.id}`, page: true })));
   const groups = [
-    { label: 'Quick actions', rows: matchedActions },
+    { label: 'Ask', rows: isQuestion ? ask : [] },
+    { label: 'Do', rows: term.length < 2 ? quickActions : [] },
     { label: 'Pages', rows: pages },
     // People and records come before anything found inside emails and documents (F-449).
     { label: 'Contacts', rows: (hits.contacts || []).map((c) => ({ id: c.id, title: c.name, sub: [c.kind, c.company].filter(Boolean).join(' · '), path: `/contact/${c.id}` })) },
@@ -1289,8 +1308,10 @@ function RecordSearch({ open, onClose }) {
     { label: 'Deals', rows: dealHits.map((d) => ({ id: d.id, title: d.address, sub: [d.postcode, d.stage].filter(Boolean).join(' · '), path: `/deal/${d.id}` })) },
     { label: 'Projects', rows: (hits.projects || []).map((p) => ({ id: p.id, title: p.name, path: `/project/${p.id}` })) },
     { label: 'Tasks', rows: (hits.tasks || []).map((t) => ({ id: t.id, title: t.name, sub: t.due_on, path: `/project/${t.project_id}?task=${encodeURIComponent(t.id)}` })) },
+    { label: 'Do', rows: term.length < 2 ? [] : [...forRecord, ...matchedActions] },
     { label: 'Opportunities', rows: (hits.more || []).filter((r) => r.kind === 'inbox') },
     { label: 'Emails and documents', rows: (hits.more || []).filter((r) => r.kind !== 'inbox').map((r) => ({ ...r, path: r.path || `file/${r.id}` })) },
+    { label: 'Ask', rows: isQuestion ? [] : ask },
   ].filter((g) => g.rows.length);
   const results = groups.flatMap((g) => g.rows);
   const positions = new Map(results.map((r, i) => [r, i]));
@@ -1353,12 +1374,12 @@ function RecordSearch({ open, onClose }) {
                 look="bare"
                 type="search"
                 value={q}
-                placeholder="Search records, pages, or quick actions…"
+                placeholder="Find, do or ask anything"
                 aria-label="Search everything"
                 autoFocus
                 onChange={(e) => setQ(e.target.value)}
                 onKeyDown={handleKey}
-                className="min-w-0 flex-1 bg-transparent text-sm text-ink placeholder:text-muted focus:outline-none"
+                className="min-w-0 flex-1 bg-transparent text-sm text-ink !shadow-none !outline-none !ring-0 placeholder:text-muted"
               />
               <Tooltip content={kept ? 'Back to your search' : 'Advanced search'} side="bottom">
                 <button
@@ -1387,7 +1408,6 @@ function RecordSearch({ open, onClose }) {
               {groups.map((g) => (
                 <div key={g.label} className="pb-1">
                   <div className="flex items-center gap-1.5 px-3.5 pb-1 pt-2 text-xs font-medium text-muted">
-                    <Glyph name={GROUP_ICON[g.label] || 'right'} className="h-3 w-3 shrink-0" />
                     <span>{g.label}</span>
                   </div>
                   {g.rows.map((r) => {
@@ -1400,15 +1420,16 @@ function RecordSearch({ open, onClose }) {
                           onClick={() => pick(r)}
                           onMouseEnter={() => setCursor(positions.get(r))}
                           className={cx(
-                            'min-w-0 flex-1 break-words rounded-lg px-2.5 py-2 text-left transition',
-                            activeRow ? 'bg-brand-soft' : 'hover:bg-paper',
+                            'flex min-h-[40px] min-w-0 flex-1 items-center gap-2.5 overflow-hidden rounded-lg px-2 py-1 text-left transition',
+                            activeRow ? 'bg-paper' : 'hover:bg-paper',
                           )}
                         >
-                          <div className="flex items-center gap-2 text-sm font-medium text-ink">
-                            {r.action && <span className="inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-brand" aria-hidden="true" />}
-                            <span className="truncate">{r.title}</span>
-                          </div>
-                          {r.sub && <div className="truncate text-xs text-muted">{r.sub}</div>}
+                          <span aria-hidden="true" className={cx('flex h-7 w-7 shrink-0 items-center justify-center rounded-lg [&_svg]:h-4 [&_svg]:w-4', GROUP_TONE[g.label] || 'bg-paper text-ink/70')}>
+                            {r.icon && r.action ? r.icon : <Glyph name={r.action && g.label === 'Do' ? menuIcon(r.title) : GROUP_ICON[g.label] || 'right'} />}
+                          </span>
+                          <span className="max-w-full shrink-0 truncate text-sm font-medium text-ink max-sm:max-w-[60%]">{r.title}</span>
+                          {r.sub && <span className="min-w-0 flex-1 truncate text-xs text-muted">{r.sub}</span>}
+                          {activeRow && <span className="ml-auto hidden shrink-0 pl-2 text-2xs text-muted sm:inline">Enter</span>}
                         </button>
                         {!r.page && !r.action && r.path && !r.path.startsWith('file/') && g.label !== 'Tasks' && r.kind !== 'inbox' && (
                           <TextButton className="px-2.5" onClick={() => { closePalette(); setPreview(r); }}>Preview</TextButton>
@@ -1418,9 +1439,9 @@ function RecordSearch({ open, onClose }) {
                   })}
                 </div>
               ))}
-              {term.length >= 2 && !hits.loading && !hits.partial && groups.length === 0 && (
+              {term.length >= 2 && !hits.loading && !hits.partial && !isQuestion && groups.every((g) => g.label === 'Ask') && (
                 <div className="px-4 py-6 text-center text-sm text-muted">
-                  No matches.{session.canOpen('ask') && <> <TextButton onClick={() => go('/ask')}>Search inside documents</TextButton></>}
+                  No matches.
                 </div>
               )}
             </div>
@@ -1447,6 +1468,7 @@ const offers = (session, item) => session.status !== 'ready'
   || ((!item.nav || session.canOpen(item.nav)) && (!item.ownerOnly || session.isOwner) && (!item.admin || session.isAdmin));
 
 // Each opens its page with the form for a new one already up (F-494). Scan and report are forms themselves.
+const CREATE_HINTS = { call: 'AI script or one-shot automation', report: 'Charts, tables and pivots', recipe: 'Visual builder' };
 const QUICK_CREATE_ITEMS = [
   { id: 'scan', label: 'New scan', href: '#/scan', nav: 'scan', icon: icon(<><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1Z" /><circle cx="12" cy="13" r="3.5" /></>) },
   { id: 'deal', label: 'New deal', href: '#/deals?new=deal', nav: 'deals', icon: icon(<><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></>) },
@@ -1637,10 +1659,10 @@ function ShortcutsModal({ open, onClose, section = '' }) {
  * The top of every page. On a computer: where you are and the page's buttons on one line, its tabs on the next.
  * On a phone the name is in the top bar, so this is the tabs, then the buttons. PageHeader puts the page's own (i) hint and buttons in the two slots.
  */
-function PageBar({ bar, crumbs, pin, setInfoSlot, setActionsSlot }) {
+function PageBar({ bar, crumbs, pin, section, id, setInfoSlot, setActionsSlot }) {
   const strip = useTabInView(bar?.tabs.find((t) => t.active)?.href, window.location.hash);
   const parents = bar ? [] : crumbs.slice(0, -1);
-  const tabbed = bar?.tabs.length > 1;
+  const tabbed = bar?.tabs.length > 1 && !bar.ownTabs;
   return (
     <div data-tour="section-bar" className={cx('border-b border-line bg-surface no-print lg:sticky lg:top-0 lg:z-20', !bar && 'max-lg:hidden')}>
       <div className="hidden min-h-[48px] items-center gap-1.5 px-5 lg:flex">
@@ -1661,6 +1683,7 @@ function PageBar({ bar, crumbs, pin, setInfoSlot, setActionsSlot }) {
       </div>
       {bar && <div className="flex items-stretch gap-2 px-3 lg:px-4">
         <Heading as="h1" className="sr-only lg:hidden">{bar.title}</Heading>
+        {bar.ownTabs && <ContactViews section={section} id={id} />}
         {tabbed && <nav ref={strip} aria-label={`Pages in ${bar.title}`} className="no-scrollbar -mb-px flex min-w-0 flex-1 gap-1 overflow-x-auto">
           {bar.tabs.map((t) => (t.pages ? (
             <ActionsMenu key={t.href} label={`${t.label} pages`} items={t.pages.map((p) => ({ label: p.label, selected: p.active, onClick: () => navigate(p.href) }))}
@@ -1683,14 +1706,15 @@ function PageBar({ bar, crumbs, pin, setInfoSlot, setActionsSlot }) {
 }
 
 /** Keeps the page or record you are on in the menu, by the name in its heading. */
-function PinButton({ route }) {
+function PinButton({ route, bar }) {
   const session = useSession();
   if (session.status !== 'ready' || !route[0] || route[0] === 'settings') return null;
   const path = `/${route.filter(Boolean).slice(0, 2).join('/')}`;
   const pinned = pinnedFor(session.preferences?.pinned);
   const on = pinned.some((p) => p.path === path);
   const swap = () => {
-    const tab = document.querySelector('[data-tour="section-bar"] nav [aria-current="page"]')?.textContent;
+    // Contacts and Work are one page with several views, so the page's own name says more than the tab does.
+    const tab = (!route[1] && bar && (bar.ownTabs || bar.tabs.length === 1) && bar.page) || document.querySelector('[data-tour="section-bar"] nav [aria-current="page"] > span, [data-tour="section-bar"] nav [aria-current="page"]')?.textContent;
     const name = route[1] && !tab ? [...document.querySelectorAll('main h1')].map((h) => h.textContent.trim()).find(Boolean) : tab;
     if (!on && pinned.length >= MAX_PINNED) { showToast(`You can pin ${MAX_PINNED}. Take one off first.`); return; }
     session.updatePreferences({ pinned: togglePin(pinned, { path, label: name || 'Page' }) })
@@ -2015,7 +2039,7 @@ function Shell() {
   const crumbs = breadcrumbs(section, id);
   const phoneTitle = recordName?.phone ? recordName.name : crumbs.at(-1)[0];
   if (recordName && section !== 'settings') crumbs[crumbs.length - 1] = [recordName.name, crumbs.at(-1)[1]];
-  const pin = <PinButton route={route} />;
+  const pin = <PinButton route={route} bar={bar} />;
   const barContext = bar ? { title: bar.title, tab: bar.page, group: bar.tabs.find((t) => t.active)?.label, infoSlot, actionsSlot } : null;
 
   return (
@@ -2055,7 +2079,7 @@ function Shell() {
       {menuOpen && <MobileMenu active={active} close={() => setMenuOpen(false)} onOpenHelp={() => setShortcutsOpen(true)} onOpenSearch={() => setSearchOpen(true)} />}
       {session.isOwner && session.can('recipes') && session.status==="ready" && <Countdowns key={session.me?.user?.id}/>}
       <main ref={content} tabIndex={-1} className="main-mobile-pad relative outline-none lg:ml-[232px]">
-        <PageBar bar={bar} crumbs={crumbs} pin={pin} setInfoSlot={setInfoSlot} setActionsSlot={setActionsSlot} />
+        <PageBar bar={bar} crumbs={crumbs} pin={pin} section={section} id={id} setInfoSlot={setInfoSlot} setActionsSlot={setActionsSlot} />
         {/* Every page uses the full width (F-258). */}
         <div className="w-full px-3 py-3 sm:px-5 lg:py-4">
           <AppStatusBar />

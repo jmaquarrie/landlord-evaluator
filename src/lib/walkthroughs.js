@@ -381,7 +381,7 @@ export const WALKTHROUGHS = [
       {
         id: 'filters',
         title: 'Search & filter tasks',
-        body: 'Filter by status, assignee, or sort order, and toggle Hide completed to keep focus on open work.',
+        body: 'Show only tenant or maintenance projects, or filter by status and assignee. Completed tasks can be shown from Actions.',
         selectors: ['main input[type="search"]', 'main'],
         placement: 'bottom',
       },
@@ -424,7 +424,7 @@ export const WALKTHROUGHS = [
       {
         id: 'search',
         title: 'Filter people, trades & views',
-        body: 'Switch saved views, search by name or trade, or change between List, Table, and Cards layouts.',
+        body: 'The row along the top holds your views, companies and smart lists. Search by name or trade, or change between List, Table, and Cards layouts.',
         selectors: ['main input[type="search"]', 'main'],
         placement: 'bottom',
       },

@@ -1,6 +1,7 @@
 // Ask: search and questions over your documents. Approvals and AI spend live in Settings > AI and Hermes.
 // Server: server/src/routes/agent.js.
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { hashQuery } from '../../router.js';
 import { Library } from './DocumentLibrary.jsx';
 import { Button, Card, Notice, Tag, TextButton, Input, TextBox } from '../../components/ui.jsx';
 import { api, openFile, useLoad } from '../api.js';
@@ -24,18 +25,21 @@ const RECORD_HREF = {
 function Ask() {
   const session = useSession();
   const cfg = useLoad(() => api.get('/api/documents/config'), 'askcfg');
-  const [q, setQ] = useState('');
+  const wanted = hashQuery().q || ''; // from the search box: finding passages costs nothing, so it starts at once
+  const [q, setQ] = useState(wanted);
   const [state, setState] = useState(null);
-  const run = async (useAi) => {
-    if (!q.trim()) return;
+  const run = async (useAi, words = q) => {
+    if (!words.trim()) return;
     setState({ loading: true });
     try {
-      const r = await api.post('/api/documents/ask', { question: q.trim(), useAi });
+      const r = await api.post('/api/documents/ask', { question: words.trim(), useAi });
       setState({ r });
     } catch (e) {
       setState({ error: e });
     }
   };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { if (wanted) { setQ(wanted); run(false, wanted); } }, [wanted]);
   const ai = cfg.data?.aiAvailable;
   return (
     <>

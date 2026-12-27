@@ -1,7 +1,7 @@
 import { BlockedBy, offerMove } from '../components/TaskChain.jsx';
 import EventLink from '../components/EventLink.jsx';
 import { useEffect, useMemo, useState } from 'react';
-import { Button, Card, EmptyState, Segmented, cx, BackLink, Heading, Caret, Input, Picker, Glyph } from '../../components/ui.jsx';
+import { Button, Card, EmptyState, Segmented, cx, BackLink, Heading, Caret, Input, Picker, Glyph, Tag } from '../../components/ui.jsx';
 import { navigate, useNewLink } from '../../router.js';
 import { noticeDialog } from '../ConfirmDialog.jsx';
 import { chooseOneShot } from '../components/OneShotChooser.jsx';
@@ -23,6 +23,8 @@ import { PROJECT_KINDS, isProjectOfKind, latestDue, templatesOfKind } from '../.
 import { useUndo } from '../components/UndoBar.jsx';
 
 const flags = {urgent:'text-rose-700',high:'text-amber-700',normal:'text-sky-700',low:'text-muted'};
+const KIND_PATH = { '': '/tasks', tenant: '/tenant-projects', maintenance: '/maintenance' };
+const KIND_TAG = { tenant: 'Tenant', maintenance: 'Maintenance' };
 const path = id => id ? '/tasks/'+encodeURIComponent(id) : '/tasks';
 const grid = 'grid grid-cols-[minmax(0,1fr)_3rem_2rem] items-center gap-2 px-3 md:grid-cols-[minmax(0,1fr)_115px_110px_88px_85px_auto]';
 const shapes = {
@@ -60,7 +62,7 @@ function Workspace({projectId,taskId,only}) {
   const {syncNow} = useStore();
   const filter = {...entityFilter(session),property_id:session.property?.id};
   const projects = useLoad(()=>loadAll('projects',filter),'projects');
-  const templates = useLoad(()=>only ? api.get('/api/config/templates',{kind:'project'}) : Promise.resolve([]),'project-templates');
+  const templates = useLoad(()=>api.get('/api/config/templates',{kind:'project'}).catch(()=>[]),'project-templates');
   const propertiesLoad = useLoad(()=>loadAll('properties',{...entityFilter(session),sort:'name'}),'properties');
   const tasks = useLoad(()=>loadAll('tasks',projectId ? {project_id:projectId} : {}),'tasks');
   const contacts = useLoad(()=>loadAll('contacts',{sort:'name'}),'contacts');
@@ -78,14 +80,15 @@ function Workspace({projectId,taskId,only}) {
   const [creating,setCreating] = useState(null); // null or { property_id, entity_id }
   const [asked,setAsked] = useState(false); // a new task was asked for before the projects had loaded
   useNewLink('task', ()=>setAsked(true));
-  useNewLink('project', ()=>setCreating({ property_id: session.property?.id || '', entity_id: session.entity?.id || '' }));
+  useNewLink('project', ({ property, entity })=>setCreating({ property_id: property || session.property?.id || '', entity_id: entity || session.entity?.id || '' }));
   const setOneShotTask=task=>chooseOneShot({ type:'task', id:task.id, name:task.name });
   const [error,setError] = useState(null);
   const [busy,setBusy] = useState(false);
   const [undoBar,offerUndo] = useUndo();
   const people = useMemo(()=>new Map((contacts.data || []).map(c=>[c.id,c.name])),[contacts.data]);
   const propById = useMemo(()=>new Map((propertiesLoad.data || []).map(pr=>[pr.id,pr])),[propertiesLoad.data]);
-  const all = (projects.data || []).filter(p=>!only || isProjectOfKind(only,p,templates.data || []));
+  const kindOf = p => Object.keys(PROJECT_KINDS).find(k=>isProjectOfKind(k,p,templates.data || []));
+  const all = (projects.data || []).filter(p=>!only || kindOf(p)===only);
   const current = all.find(p=>p.id===projectId);
   const scope = projectId ? all.filter(p=>p.id===projectId) : all;
   const byProject = new Map(scope.map(p=>[p.id,p]));
@@ -216,18 +219,24 @@ function Workspace({projectId,taskId,only}) {
       <span className="hidden text-xs tabular-nums text-muted lg:inline">{rows.filter(t=>!t.done_at).length} open · {rows.filter(due).length} overdue · {rows.filter(t=>t.done_at).length} done</span>
       <Segmented size="sm" label="View" value={view} onChange={setView}
         options={['List','Board','Calendar','Gantt'].map(v=>({value:v,label:<span className="inline-flex items-center gap-1"><Icon name={v}/><span className="sr-only sm:not-sr-only">{v}</span></span>}))}/>
-    </>} main={!!entities.length && { label: 'New project', onClick: newProject }}/>
+    </>} menu={[
+      { label: hideDone ? 'Show completed tasks' : 'Hide completed tasks', onClick: ()=>{setHideDone(!hideDone); if(status==='done') setStatus('');} },
+      session.isAdmin && { label: 'Project templates', onClick: ()=>navigate('/settings/templates') },
+    ]} main={!!entities.length && { label: 'New project', onClick: newProject }}/>
     {current && <div className="flex items-center justify-between gap-3 text-xs font-medium text-brand">
       <BackLink href="#/tasks">Projects & tasks</BackLink>
       <a href={'#/project/'+current.id} className="hover:underline">Project details</a>
     </div>}
     <ErrorNotice error={error || contacts.error || propertiesLoad.error}/>
-    {scope.length>0 && <div className="flex flex-col gap-1.5 md:flex-row md:items-center md:gap-2">
+    {projects.data.length>0 && <div className="flex flex-col gap-1.5 md:flex-row md:items-center md:gap-2">
       <div className="flex flex-nowrap items-center gap-1.5 md:min-w-0 md:flex-1">
         <Input className="min-w-0 flex-1" type="search" aria-label="Search tasks" placeholder="Search tasks, tags or people" value={search} onChange={e=>setSearch(e.target.value)}/>
         {filtered && <Button size="sm" onClick={()=>{setSearch('');setOwner('');setStatus('');setProject('');}}>Clear</Button>}
       </div>
       <div className="no-scrollbar flex flex-nowrap items-center gap-1.5 overflow-x-auto md:overflow-visible">
+        {!projectId && <Picker className="min-w-0 shrink-0" aria-label="Kind of project" value={only || ''} onChange={e=>navigate(KIND_PATH[e.target.value])}>
+          <option value="">All work</option>{Object.entries(PROJECT_KINDS).map(([k,{title}])=><option key={k} value={k}>{title}</option>)}
+        </Picker>}
         {!projectId && scope.length>1 && <Picker className="min-w-0 max-w-[180px] shrink-0" aria-label="Filter project" value={project} onChange={e=>setProject(e.target.value)}>
           <option value="">All projects</option>
           {[...scope].sort((a,b)=>a.name.localeCompare(b.name)).map(p=><option key={p.id} value={p.id}>{p.name}{propById.get(p.property_id) ? ` · ${propById.get(p.property_id).name}` : ''}</option>)}
@@ -244,7 +253,6 @@ function Workspace({projectId,taskId,only}) {
         <Picker className="min-w-0 shrink-0" aria-label="Sort tasks" value={sort} onChange={e=>setSort(e.target.value)}>
           <option value="mine">My order</option><option value="created">Oldest first</option><option value="due">Due date</option><option value="priority">Priority</option>
         </Picker>
-        <label className="flex shrink-0 items-center gap-1.5 whitespace-nowrap text-xs"><input type="checkbox" checked={hideDone} onChange={e=>{setHideDone(e.target.checked); if(status==='done') setStatus('');}}/>Hide completed</label>
       </div>
     </div>}
     {!scope.length ? <EmptyState title={only ? PROJECT_KINDS[only].empty : 'Start your first project'} body={entities.length?'Create a blank project or use a template to schedule your tasks.':'A project needs an owning entity with write access.'}
@@ -285,12 +293,10 @@ function Workspace({projectId,taskId,only}) {
       {propertyBuckets.map(({ pid, property, cards: propCards }) => {
         const openCount = propCards.reduce((s, c) => s + (c.prog.total - c.prog.done), 0);
         return (
-          <section key={pid} className="rounded-lg border border-line bg-paper/45 p-2.5 sm:p-3" style={OFFSCREEN}>
-            <header className="mb-2.5 flex flex-wrap items-center justify-between gap-2 px-1">
+          <section key={pid} className="pt-2 first:pt-0" style={OFFSCREEN}>
+            <header className="mb-2 flex flex-wrap items-center justify-between gap-2">
               <div className="flex min-w-0 items-center gap-2">
-                <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-solid text-xs font-bold text-white" aria-hidden="true">
-                  {property ? 'P' : 'G'}
-                </span>
+                <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-sky-50 text-sky-800" aria-hidden="true"><Glyph name={property ? 'home' : 'check'} /></span>
                 <div className="min-w-0">
                   <Heading as="h2" className="truncate">
                     {property ? (
@@ -333,6 +339,7 @@ function Workspace({projectId,taskId,only}) {
                       <span className="chip border border-line bg-paper tabular-nums text-muted">
                         {filtered ? `${group.length} shown` : `${prog.done}/${prog.total}`}
                       </span>
+                      {!only && kindOf(p) && <Tag tone="info">{KIND_TAG[kindOf(p)]}</Tag>}
                       <span className="text-xs text-muted">{[session.entityById[p.entity_id]?.name, latestDue(totals.get(p.id)||[]) && `Last due ${dayMonth(latestDue(totals.get(p.id)))}`].filter(Boolean).join(' · ')}</span>
                       <div className="ml-auto flex items-center gap-2 text-xs text-muted">
                         <div className="hidden h-1.5 w-20 rounded-full bg-paper sm:block">
@@ -359,10 +366,10 @@ function Workspace({projectId,taskId,only}) {
                                 {count && !filtered ? <button aria-expanded={!collapsed.has(t.id)} aria-label={'Toggle subtasks of '+t.name} className="w-5 shrink-0 text-muted"
                                   onClick={()=>{const next=new Set(collapsed);next.has(t.id)?next.delete(t.id):next.add(t.id);setCollapsed(next);}}><Caret open={!collapsed.has(t.id)} /></button> :
                                   t.parent_id && <span className="shrink-0 text-muted"><Icon name="Child"/></span>}
-                                <button className="min-w-0 flex-1 truncate text-left md:whitespace-normal" onClick={()=>setEditor(t)}>
-                                  <span className={cx('break-words font-medium',t.done_at && 'text-muted line-through')}>{t.name}</span>
-                                  {count>0 && <span className="ml-2 rounded-md bg-paper px-1.5 py-0.5 text-xs text-muted">{count} {count===1?'subtask':'subtasks'}</span>}
-                                  <span className="ml-2">{hints(t)}</span>
+                                <button className="min-w-0 flex-1 text-left" onClick={()=>setEditor(t)}>
+                                  <span className={cx('font-medium max-md:block max-md:truncate md:break-words',t.done_at && 'text-muted line-through')}>{t.name}</span>
+                                  {count>0 && <span className="mr-2 rounded-md bg-paper px-1.5 py-0.5 text-xs text-muted md:ml-2 md:mr-0">{count} {count===1?'subtask':'subtasks'}</span>}
+                                  <span className="md:ml-2">{hints(t)}</span>
                                 </button>
                               </div>
 
