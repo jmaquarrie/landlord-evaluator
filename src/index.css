@@ -441,3 +441,8 @@ table > thead th button {
 }
 .detail-pill::selection { background: rgb(var(--brand)); color: rgb(var(--surface)); }
 @media (max-width: 639px) { [role="dialog"] .detail-field { font-size: 16px; } }
+
+/* The price slider in Negotiate price: the bar behind it is drawn green up to your limit, then red. */
+.price-range { appearance: none; background: transparent; margin: 0; cursor: pointer; }
+.price-range::-webkit-slider-thumb { appearance: none; width: 1.75rem; height: 1.75rem; border-radius: 9999px; background: rgb(var(--surface)); border: 3px solid rgb(var(--ink)); }
+.price-range::-moz-range-thumb { box-sizing: border-box; width: 1.75rem; height: 1.75rem; border-radius: 9999px; background: rgb(var(--surface)); border: 3px solid rgb(var(--ink)); }

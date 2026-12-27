@@ -29,6 +29,7 @@ import CashflowTab from './deal/CashflowTab.jsx';
 import LongTermTab from './deal/LongTermTab.jsx';
 import EvidenceTab from './deal/EvidenceTab.jsx';
 import NotesTab from './deal/NotesTab.jsx';
+import NegotiateModal from './deal/NegotiateModal.jsx';
 import WhoBuysTab from './deal/WhoBuysTab.jsx';
 import ViewingTab from './deal/ViewingTab.jsx';
 import StrategyTab from './deal/StrategyTab.jsx';
@@ -75,6 +76,7 @@ export default function DealPage({ id, tab = 'numbers' }) {
   const session = useSession();
   const isOwner = serverConfigured() && session.status === 'ready' && session.isOwner;
   const [contact, setContact] = useState(null); // 'details', 'ask' (an address is needed first) or 'email'
+  const [negotiating, setNegotiating] = useState(false);
   const deal = deals.find((d) => d.id === id);
   const evidence = useDealEvidence(deal, updateDeal);
   const a = useMemo(() => (deal ? analyseDeal(deal, assumptions, buyBox) : null), [deal, assumptions, buyBox]);
@@ -101,6 +103,8 @@ export default function DealPage({ id, tab = 'numbers' }) {
   const { tab: activeTab, section } = findSection(DEAL_TABS, tab);
   const emailAgent = !deal.sample && <Button size="sm" onClick={() => setContact(deal.agentEmail ? 'email' : 'ask')}>Email agent</Button>;
   const ownersOnly = (what) => <Notice>{serverConfigured() ? `Only account owners can see ${what}.` : `Connect to NectarOS to see ${what}.`}</Notice>;
+  // Once the purchase has begun the price is the project's.
+  const negotiate = !a.needsAppraisal && a.inputs.purchasePrice > 0 && !deal.projectId && !deal.propertyId ? () => setNegotiating(true) : null;
   const drop = async () => {
     const patch = await dropPatch(deal);
     if (patch) update(patch);
@@ -120,7 +124,7 @@ export default function DealPage({ id, tab = 'numbers' }) {
     evidence: () => <div className="space-y-3 sm:space-y-4"><EvidenceTab {...props} /><RentAnalysis deal={deal} update={update} card /><DealArea deal={deal} /></div>,
     emails: () => (isOwner ? <RecordEmails key={deal.id} query={{ deal_id: deal.id }} empty="No emails about this property yet. Ones to and from the agent that name its address show here." actions={emailAgent} /> : ownersOnly('emails')),
     calls: () => (isOwner ? <RecordCalls key={deal.id} query={{ deal_id: deal.id }} empty="No calls about this property yet. Calls to or from the agent that mention its address show here." /> : ownersOnly('calls')),
-    notes: () => <NotesTab {...props} />,
+    notes: () => <NotesTab {...props} negotiate={negotiate} />,
     files: () => (serverConfigured() ? <AttachmentsPanel recordType="deal" recordId={deal.id} canWrite title="Files" /> : <Notice>Connect to NectarOS to attach files.</Notice>),
   };
 
@@ -182,6 +186,7 @@ export default function DealPage({ id, tab = 'numbers' }) {
             <div className="flex flex-wrap gap-2 no-print">
               <RecordRecipe type="deal" record={deal} last={!deal.projectId && !deal.propertyId && <Button variant="danger" onClick={remove}>Delete</Button>}>
               <DealActions deal={deal} needsAppraisal={a.needsAppraisal} />
+              {negotiate && <Button onClick={negotiate}>Negotiate price</Button>}
               <Button disabled={a.needsAppraisal} onClick={() => navigate(`/deal/${deal.id}/pack`)}>Offer pack</Button>
               {serverConfigured() && !deal.projectId && (
                 <Button
@@ -284,6 +289,7 @@ export default function DealPage({ id, tab = 'numbers' }) {
 
       <Tabs tabs={DEAL_TABS} active={activeTab.id} onChange={(t) => navigate(`/deal/${deal.id}/${t}`)} />
 
+      {negotiating && <NegotiateModal deal={deal} a={a} update={update} target={buyBox.maxLeftIn} close={() => setNegotiating(false)} />}
       {['details', 'ask'].includes(contact) && <ListingContact deal={deal} forEmail={contact === 'ask'} close={() => setContact(null)}
         onSave={(details) => { update(details); setContact(contact === 'ask' ? 'email' : null); }} />}
       {contact === 'email' && <ComposeEmail dealId={deal.id} name={deal.agentName || deal.agent || 'agent'} email={deal.agentEmail} beforeSend={() => syncNow()} close={() => setContact(null)}

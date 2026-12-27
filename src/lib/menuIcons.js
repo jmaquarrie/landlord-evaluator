@@ -31,7 +31,7 @@ const RULES = [
   [/^move down/, 'down'],
   [/width|setting|limits|details|account|column|field|workflow|rules/, 'settings'],
   [/contact|compan|owner|agent|people|team/, 'people'],
-  [/finance|invoice|transaction|rent|borrowing|money|profit|insurance/, 'money'],
+  [/finance|price|invoice|transaction|rent|borrowing|money|profit|insurance/, 'money'],
   [/propert|portfolio|deal|home|area/, 'home'],
   [/recipe|one.shot|automation/, 'play'],
 ];
