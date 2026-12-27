@@ -147,6 +147,7 @@ One main menu, one row of tabs, then the page. ✓ marks what the tests check.
 | The same box without a label, such as a search or a table cell | `Input`, `Picker`, `TextBox` with `aria-label` ✓ |
 | In a toolbar or a row | `size="sm"` |
 | A name or one big figure you can edit | `size="title"` |
+| The one amount a whole window is about, such as the price in Negotiate price | `FigureInput` |
 | Edit in place, no border until pointed at | `look="quiet"` |
 | A coloured task status | `Picker look="bare"` with `statusTone`, the same colours on every screen |
 

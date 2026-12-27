@@ -297,6 +297,7 @@ const GLYPHS = {
   play: 'M5 3.2v9.6L12.5 8Z',
   more: 'M3.5 8h.01M8 8h.01M12.5 8h.01',
   add: 'M8 3v10M3 8h10',
+  minus: 'M3 8h10',
   up: 'm4 10 4-4 4 4',
   down: 'm4 6 4 4 4-4',
   left: 'm10 4-4 4 4 4',
@@ -583,6 +584,31 @@ export function NumberInput({ label, hint, info, value, onChange, kind = 'number
         </div>
       )}
     </Field>
+  );
+}
+
+/**
+ * One big amount in pounds that a whole window is about, with a step down and up either side. Tapping it selects
+ * the lot, so the next figure is typed straight over it. `className` sets the text colour.
+ */
+export function FigureInput({ label, value, onChange, step = 500, className }) {
+  const shown = Number.isFinite(value) && value > 0 ? `£${Math.round(value).toLocaleString('en-GB')}` : '';
+  const [text, setText] = useState(null); // only while typing
+  const type = (raw) => {
+    setText(raw);
+    const digits = raw.replace(/[^0-9.]/g, '');
+    onChange(digits && Number.isFinite(Number(digits)) ? Number(digits) : null);
+  };
+  const by = (n) => onChange(Math.max(step, (value || 0) + n));
+  return (
+    <div className="flex items-center gap-2">
+      <IconButton boxed icon="minus" label={`£${step} less`} disabled={!(value > step)} onClick={() => by(-step)} />
+      <input aria-label={label} inputMode="decimal" autoComplete="off" value={text ?? shown} placeholder="£"
+        className={cx(fieldClass({ look: 'bare' }), 'figure-input h-12 min-w-0 flex-1 rounded-lg bg-transparent text-center font-display text-4xl font-bold tabular-nums tracking-tight placeholder:text-muted/70', className)}
+        onFocus={(e) => { setText(shown); const box = e.target; requestAnimationFrame(() => box.select()); }}
+        onBlur={() => setText(null)} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} onChange={(e) => type(e.target.value)} />
+      <IconButton boxed icon="add" label={`£${step} more`} onClick={() => by(step)} />
+    </div>
   );
 }
 

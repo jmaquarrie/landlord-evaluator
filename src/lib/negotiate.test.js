@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { analyseDeal } from './analyse.js';
 import { DEFAULT_ASSUMPTIONS, DEFAULT_BUY_BOX } from './defaults.js';
-import { agreePatch, askPatch, atPrice, forgetPatch, limitPatch, offerPatch, offerStatusPatch, pricePoints, priceRange, saidSoFar } from './negotiate.js';
+import { agreePatch, askPatch, atPrice, forgetPatch, gapBetween, limitPatch, offerPatch, offerStatusPatch, pricePoints, priceRange, saidSoFar, snapPrice } from './negotiate.js';
 
 const deal = { id: 'd', stage: 'Viewed', askingPrice: 100000, purchasePrice: 92000, refurbCost: 20000, arv: 150000, rent: 795, monthsToRefi: 6, purchaseMode: 'refinance', nation: 'england', offers: [] };
 const analyse = (d) => analyseDeal(d, DEFAULT_ASSUMPTIONS, DEFAULT_BUY_BOX);
@@ -57,7 +57,7 @@ describe('who said what', () => {
     expect(d.stage).toBe('Offered');
     d = { ...d, ...askPatch(d, 97000, at('10:01')) };
     expect(d.offers[0].status).toBe('countered');
-    expect(pricePoints(d).map((p) => [p.id, p.amount])).toEqual([['theirs', 97000], ['halfway', 92500], ['yours', 88000], ['limit', 95000], ['asking', 100000]]);
+    expect(pricePoints(d).map((p) => [p.id, p.amount])).toEqual([['yours', 88000], ['halfway', 92500], ['limit', 95000], ['theirs', 97000], ['asking', 100000]]);
     expect(saidSoFar(d).map((x) => [x.by, x.amount])).toEqual([['them', 97000], ['you', 88000]]);
     d = { ...d, ...agreePatch(d, 93000, {}, at('10:02')) };
     expect(d).toMatchObject({ stage: 'Accepted', purchasePrice: 93000 });
@@ -93,6 +93,17 @@ describe('who said what', () => {
   it('leaves the price alone once the purchase has begun', () => {
     const d = { ...deal, projectId: 'p', offers: [{ id: 'o', amount: 80000, status: 'pending' }] };
     expect(offerStatusPatch(d, 'o', 'accepted', {})).toEqual({ offers: [{ id: 'o', amount: 80000, status: 'accepted' }] });
+  });
+
+  it('says how far apart you are once both have named a price', () => {
+    expect(gapBetween({ ...deal, offers: [{ amount: 84000 }] })).toBe(null);
+    expect(gapBetween({ ...deal, offers: [{ amount: 84000 }], negotiation: { asks: [{ amount: 92000 }] } })).toBe(8000);
+  });
+
+  it('lands on an odd asking price, and leaves other prices alone', () => {
+    const odd = { ...deal, askingPrice: 99950 };
+    expect(snapPrice(odd, 100000)).toBe(99950);
+    expect(snapPrice(odd, 101000)).toBe(101000);
   });
 
   it('keeps every price inside the slider', () => {

@@ -59,19 +59,36 @@ export function saidSoFar(deal) {
   ].sort((x, y) => (when(x) < when(y) ? 1 : when(x) > when(y) ? -1 : 0));
 }
 
-/** Prices worth jumping to, without repeats: what each side last said, halfway between, your limit and the asking price. */
+/** Prices worth jumping to, lowest first like the line above them. Where two are the same, the first one here names it. */
 export function pricePoints(deal) {
   const theirs = deal.negotiation?.asks?.[0]?.amount;
   const yours = deal.offers?.[0]?.amount;
   const halfway = theirs > yours ? Math.round((theirs + yours) / 2 / PRICE_STEP) * PRICE_STEP : null;
   const points = [
     { id: 'theirs', label: 'They said', amount: theirs },
+    { id: 'yours', label: 'You said', amount: yours },
+    { id: 'limit', label: 'Limit', amount: deal.negotiation?.limit },
     { id: 'halfway', label: 'Halfway', amount: halfway > yours && halfway < theirs ? halfway : null },
-    { id: 'yours', label: 'You offered', amount: yours },
-    { id: 'limit', label: 'Your limit', amount: deal.negotiation?.limit },
     { id: 'asking', label: 'Asking', amount: Number(deal.askingPrice) },
   ];
-  return points.filter((p, i) => p.amount > 0 && points.findIndex((q) => q.amount === p.amount) === i);
+  return points.filter((p, i) => p.amount > 0 && points.findIndex((q) => q.amount === p.amount) === i)
+    .sort((x, y) => x.amount - y.amount);
+}
+
+/** Where to start: what they last said, else what you last offered, else the asking price. */
+export const openingPrice = (deal) => deal.negotiation?.asks?.[0]?.amount || deal.offers?.[0]?.amount || Number(deal.askingPrice) || null;
+
+/** How far apart the two sides are, or null until both have named a price. Zero or less means they have met. */
+export function gapBetween(deal) {
+  const theirs = deal.negotiation?.asks?.[0]?.amount;
+  const yours = deal.offers?.[0]?.amount;
+  return theirs > 0 && yours > 0 ? theirs - yours : null;
+}
+
+/** The slider moves in steps, so land exactly on a price in play when it is that close. */
+export function snapPrice(deal, price) {
+  const near = pricePoints(deal).map((p) => p.amount).filter((n) => Math.abs(n - price) < PRICE_STEP);
+  return near.sort((x, y) => Math.abs(x - price) - Math.abs(y - price))[0] ?? price;
 }
 
 /** Slider ends with room either side of every price in play. */
