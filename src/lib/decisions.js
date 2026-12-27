@@ -127,7 +127,7 @@ export function decisionHref(item) {
   ];
   for (const [type, id] of candidates)
     if (id && Object.hasOwn(recordPages, type)) return '#' + recordPages[type] + encodeURIComponent(id);
-  if (item.record_type === 'workshop_agent') return '#/workshop';
+  if (item.record_type === 'workshop_agent') return '#/settings/agents';
   if (item.record_type === 'recipe_preview') return '#/settings/recipes';
   return item.entity_id ? '#/entity/' + encodeURIComponent(item.entity_id) : null;
 }

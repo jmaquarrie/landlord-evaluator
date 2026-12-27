@@ -85,11 +85,9 @@ One main menu, one row of tabs, then the page. ✓ marks what the tests check.
   is part of and add a section there.
 - Tabs and sections are listed in one place: `src/lib/pageSections.js` for what is on a page,
   `src/lib/sectionNav.js` for the bar at the top, `src/lib/destinations.js` for the main menu.
-- **Sections** (`Sections`) are rows that open in place, with a few words saying what is inside. The
-  part people come for is `main` (always showing) or starts open, and comes last ✓ so it never pushes
-  the other rows out of sight. A property's Overview is the exception: it comes first and Floor plan,
-  Area and Projects sit under it (F-520). Finance › Reports is the other: how the portfolio is doing comes
-  first, and the accountant's reports sit under it.
+- **Sections** (`Sections`) are rows that open in place, with a few words saying what is inside. The part people come for
+  is `main` (always showing) or starts open, and comes first. The closed rows sit under it ✓. `pageSections.js` puts them
+  in that order, whatever order they are written in.
 - A section's id is its address, so any link can open it. Never remove an id ✓: old links, emails and
   calendar entries use them.
 - **A few full pages that belong together** share one tab. The tab you are on opens a small menu of

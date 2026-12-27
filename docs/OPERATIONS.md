@@ -266,7 +266,7 @@ directory throughout.
 ## Opening the n8n editor
 
 In **Settings › n8n**, enter the address of your n8n editor, without credentials. The default
-is `https://192.168.1.152:5678/`. **n8n** in the menu opens it in a new tab, for an owner. The
+is `https://192.168.1.152:5678/`. **Open n8n** on that page opens it in a new tab, for an owner. The
 browser opens this address, so use one that this computer or phone can reach. It does not install n8n
 or start a job, and you sign in to n8n separately.
 

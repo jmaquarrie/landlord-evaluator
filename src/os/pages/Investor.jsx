@@ -14,6 +14,7 @@ import {
   YAxis,
 } from 'recharts';
 import { Card, Button, Notice, NumberInput, Sections, Segmented, Stat, Tag, TextArea, Toggle, TextButton, Heading, FigureRow } from '../../components/ui.jsx';
+import { GROWTH_SECTIONS } from '../../lib/pageSections.js';
 import { useStore } from '../../state/store.jsx';
 import { useSession, entityFilter } from '../session.jsx';
 import { api, openFile, useLoad } from '../api.js';
@@ -128,12 +129,6 @@ export function Journey({ p }) {
     </Card>
   );
 }
-
-const GROWTH_SECTIONS = [
-  { id: 'purchases', label: '12-month purchase plan', hint: 'What to buy, when, and with what' },
-  { id: 'portfolio', label: 'Portfolio and delivery', hint: 'Property health and preferences' },
-  { id: 'planner', label: 'Capital planner', hint: 'Cash and equity over the years ahead', open: true },
-];
 
 export default function Investor() {
   const session = useSession();

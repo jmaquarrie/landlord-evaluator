@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEAL_TABS, FINANCE_TABS, MAX_TABS, OWNERS_SECTIONS, PROPERTY_TABS, RENTAL_RULES_SECTIONS, SECTION_LINKS, findSection, tabsFor } from './pageSections.js';
+import { DEAL_TABS, FINANCE_TABS, GROWTH_SECTIONS, MAX_TABS, OWNERS_SECTIONS, PROPERTY_TABS, RENTAL_RULES_SECTIONS, SECTION_LINKS, findSection, tabsFor } from './pageSections.js';
 import { DESTINATIONS, EARLIER_GROUPS, destinationOf } from './destinations.js';
 
 // Every address these pages had when each was its own tab. Emails, calendar entries and saved chats
@@ -50,13 +50,14 @@ describe('tabs and their sections', () => {
     for (const list of [RENTAL_RULES_SECTIONS, OWNERS_SECTIONS]) expect(list.some((s) => s.main || s.open)).toBe(true);
   });
 
-  it('puts closed parts first, so a long list never buries them, except on a property’s overview (F-520) and in Finance’s reports', () => {
+  it('puts what the tab is for first, with the closed rows under it', () => {
     expect(PROPERTY_TABS[0].sections.map((s) => s.id)).toEqual(['overview', 'floor-plan', 'area', 'projects']);
-    expect(FINANCE_TABS[2].sections.map((s) => s.id)).toEqual(['performance', 'pnl', 'balance-sheet', 'networth', 'cashflow']);
-    const lists = [PROPERTY_TABS.slice(1), FINANCE_TABS.filter((t) => t.id !== 'reports'), DEAL_TABS].flatMap((tabs) => tabs.map((t) => t.sections)).concat([RENTAL_RULES_SECTIONS, OWNERS_SECTIONS]);
+    expect(PROPERTY_TABS.find((t) => t.id === 'finances').sections.at(-1)).toMatchObject({ id: 'invoices' });
+    expect(DEAL_TABS[0].sections.map((s) => s.id)).toEqual(['brr', 'cashflow', 'long-term', 'evidence']);
+    const lists = [PROPERTY_TABS, FINANCE_TABS, DEAL_TABS].flatMap((tabs) => tabs.map((t) => t.sections)).concat([RENTAL_RULES_SECTIONS, OWNERS_SECTIONS, GROWTH_SECTIONS]);
     for (const list of lists) {
-      const showing = list.map((s) => Boolean(s.main || s.open));
-      expect([list.map((s) => s.id), showing]).toEqual([list.map((s) => s.id), [...showing].sort()]);
+      const closed = list.map((s) => !(s.main || s.open));
+      expect([list.map((s) => s.id), closed]).toEqual([list.map((s) => s.id), [...closed].sort()]);
     }
   });
 

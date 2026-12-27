@@ -24,11 +24,11 @@ const PAGE_AREA = Object.fromEntries(AREAS.flatMap((a) => a.pages.map((p) => [p,
 /** Pages every signed-in person has. Settings shows only their own account to anyone but an owner. */
 const EVERYONE = new Set(['today', 'settings']);
 /** Pages a member can do nothing on, so they aren't offered. */
-const NOT_FOR_MEMBERS = new Set(['workflows', 'workshop', 'engagement', 'recipes', 'call', 'calls', 'history', 'scan', 'deal-inbox', 'lists', 'email', 'deals', 'viewings', 'chat', 'marketplace', 'data-automation']);
+const NOT_FOR_MEMBERS = new Set(['engagement', 'recipes', 'call', 'calls', 'history', 'scan', 'deal-inbox', 'lists', 'email', 'deals', 'viewings', 'chat', 'marketplace', 'data-automation']);
 
 /**
  * May this person open a menu page? `who` is { role, areas }. Pages in no area (History, Chat,
- * Search documents, Smart lists, n8n, Agents, Data automation, the Marketplace) reach across everything, so only an
+ * Search documents, Smart lists, Data automation, the Marketplace) reach across everything, so only an
  * owner has them.
  */
 export function canOpenPage(who, page) {

@@ -19,6 +19,7 @@ export const SETTINGS_GROUPS = [
   ] },
   { label: 'Automation', items: [
     { id: 'autopilot', label: 'Autopilot & rules' },
+    { id: 'agents', label: 'Agents' },
     { id: 'workflows', label: 'n8n' },
     { id: 'recipes', label: 'Recipes & calls' },
   ] },
@@ -31,7 +32,7 @@ export const SETTINGS_GROUPS = [
 ];
 
 // Old links (#/settings/ai, /assistant, /import, /automations, /property-data) open the merged page.
-const ALIASES = { hermes: 'ai', assistant: 'ai', import: 'server', automations: 'autopilot', 'property-data': 'research' };
+const ALIASES = { workshop: 'agents', n8n: 'workflows', hermes: 'ai', assistant: 'ai', import: 'server', automations: 'autopilot', 'property-data': 'research' };
 const IDS = SETTINGS_GROUPS.flatMap((g) => g.items.map((s) => s.id));
 
 /** Everything is the owner's except the first group, which is about whoever is signed in. */

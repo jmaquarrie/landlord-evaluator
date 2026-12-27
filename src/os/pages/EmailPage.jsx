@@ -865,8 +865,8 @@ function EmailMessage({ id, open, timeline, version, targets, tagChoices, remind
             <Notice tone={e.attention_level === 'urgent' ? 'danger' : 'warning'}>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <span className="font-semibold">{e.attention_level === 'urgent' ? 'Urgent attention' : 'Needs attention'}</span>
-                  {e.attention_reason && <span className="ml-1.5">— {e.attention_reason}</span>}
+                  <span className="font-semibold">{e.attention_level === 'urgent' ? 'Urgent' : 'Needs attention'}</span>
+                  {e.attention_reason && <span className="ml-1.5">{e.attention_reason}</span>}
                 </div>
                 <Button size="sm" onClick={() => patch({ needs_attention: false, resolved: true })}>
                   Mark actioned

@@ -227,14 +227,14 @@ function ConnectGuide() {
   );
 }
 
-/** Domains whose mail always needs attention (F-416). n8n brings the mail in; this says what to look at first. */
+/** Senders whose mail always needs attention (F-416). What an email says decides if it is urgent, and being listed here counts towards it. */
 function UrgentCard({ form, set, canEdit, types }) {
   const setRow = (i, patch) => set({ domains: form.domains.map((r, j) => (j === i ? { ...r, ...patch } : r)) });
   return (
-    <Card title="What counts as urgent mail" info="New mail from these domains is marked as needing attention as it arrives. Emergencies, legal notices and deadlines are spotted too, whoever sends them">
+    <Card title="What counts as urgent mail" info="What an email says decides, such as a leak, a legal notice or a deadline, whoever sent it. Mail from the senders you list always needs attention, and it takes less for it to be urgent">
       <div className="space-y-5">
         <section>
-          <Heading info="Covers their subdomains too. The type labels the email, and the sender if you add them to Contacts." className="mb-1.5">Domains</Heading>
+          <Heading info="Covers their subdomains too. The type labels the email, and the sender if you add them to Contacts." className="mb-1.5">Senders who matter</Heading>
           <ul className="space-y-2">
             {form.domains.map((r, i) => (
               <li key={i} className="rounded-lg border border-line p-2.5">
@@ -255,7 +255,7 @@ function UrgentCard({ form, set, canEdit, types }) {
         </section>
 
         <section className="rounded-lg border border-line p-3">
-          <Toggle label="Let AI spot urgent mail from everyone else" info={<>AI reads each email and flags what needs you. For accounts that don&apos;t import every email it also decides what is about your property business. It uses the agent for Email scraping &amp; triage in <a className="underline" href="#/settings/ai">AI and Hermes</a>. With no agent set, key words such as leak or court are used instead.</>}
+          <Toggle label="Let AI judge what is urgent" info={<>AI reads each email and flags what needs you. For accounts that don&apos;t import every email it also decides what is about your property business. It uses the agent for Email scraping &amp; triage in <a className="underline" href="#/settings/ai">AI and Hermes</a>. With no agent set, key words such as leak or eviction are used instead.</>}
             checked={form.aiTriage === true} onChange={(aiTriage) => canEdit && set({ aiTriage })} />
           {form.aiTriage && (
             <TextArea className="mt-3" rows={3} label="Tell the AI what matters to you (optional)" disabled={!canEdit}
