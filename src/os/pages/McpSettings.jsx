@@ -25,7 +25,7 @@ export default function McpSettings() {
   const data = list.data;
   return (
     <Card title="Outside agents" info="Lets AI agents outside NectarOS look things up. They see only what their key allows, and change only the kinds of record you choose. They can never send anything, approve, delete or start a recipe. Every request is listed in History › Logs."
-      actions={data && <Button variant="primary" onClick={() => setAdding(true)}>New key</Button>}>
+      actions={data && <Button onClick={() => setAdding(true)}>New key</Button>}>
       <ErrorNotice error={error || list.error} />
       {!data ? !list.error && <Loading /> : (
         <div className="space-y-4">

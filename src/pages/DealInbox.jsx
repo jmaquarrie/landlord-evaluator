@@ -10,7 +10,7 @@ import { filterName, marketAge, pointValid, postcodeOf, summariseRules } from '.
 import { api, useLoad } from '../os/api.js';
 import { ErrorNotice, Loading, PageHeader, RequireServer } from '../os/components.jsx';
 import { useResearch, whenResearch } from '../os/research.js';
-import { useSession } from '../os/session.jsx';
+import { OwnerOnly, useSession } from '../os/session.jsx';
 import { hashQuery, navigate } from '../router.js';
 import { isAuction } from '../lib/signals.js';
 import { useStore } from '../state/store.jsx';
@@ -237,7 +237,7 @@ function InboxMapPopup({ rows, search, buyBox, onConvert, onDismiss, busyId }) {
                   </Button>
                   <Button
                     size="sm"
-                    variant="ghost"
+                   
                     disabled={busyId === item.id}
                     onClick={() => onDismiss(item)}
                   >
@@ -763,11 +763,11 @@ function Candidate({ item, search, reload, onBlacklisted }) {
             <Button disabled={busy} onClick={() => move(item.status === 'new' ? 'shortlisted' : 'new')}>
               {item.status === 'new' ? 'Shortlist' : 'Move to new'}
             </Button>
-            <Button variant="ghost" disabled={busy} onClick={() => move('dismissed')}>
+            <Button disabled={busy} onClick={() => move('dismissed')}>
               Dismiss
             </Button>
             {prefix.length >= 2 && (
-              <Button variant="ghost" disabled={busy} onClick={blacklist} title={`Blacklist postcode prefix ${prefix}`}>
+              <Button disabled={busy} onClick={blacklist} title={`Blacklist postcode prefix ${prefix}`}>
                 Blacklist postcode ({prefix})
               </Button>
             )}
@@ -911,7 +911,7 @@ function Inbox({ item }) {
               Shared link: <strong>{clipTitle || clipUrl}</strong>
             </span>
             <div className="ml-auto flex shrink-0 flex-nowrap items-center gap-1.5">
-              <Button size="sm" variant="ghost" onClick={() => setSharedDismissed(true)}>Close</Button>
+              <Button size="sm" onClick={() => setSharedDismissed(true)}>Close</Button>
               <Button size="sm" onClick={() => { window.open(clipUrl, '_blank', 'noreferrer'); }}>Open</Button>
               <Button size="sm" variant="primary" onClick={() => { navigate(`/deals?newUrl=${encodeURIComponent(clipUrl)}`); setSharedDismissed(true); }}>
                 Add to deals
@@ -937,16 +937,10 @@ function Inbox({ item }) {
                 ]}
               />
             )}
-            {!item && status === 'new' && (counts.new || 0) > 0 && (
-              <Button size="sm" variant="danger" disabled={busyAction || items.loading} onClick={dismissAll}>
-                Dismiss all
-              </Button>
-            )}
-            <Button size="sm" disabled={items.loading} onClick={reload}>
-              Refresh
-            </Button>
           </>
         }
+        refresh={{ busy: items.loading, onClick: reload }}
+        menu={[!item && status === 'new' && (counts.new || 0) > 0 && { label: 'Dismiss all', danger: true, disabled: busyAction || items.loading, onClick: dismissAll }]}
       />
       <Card>
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -1057,9 +1051,11 @@ function Inbox({ item }) {
                   : 'Change the search or review the latest site reports in Deal research.'
               }
               action={
-                <Button onClick={() => navigate('/settings/research')}>
-                  {!jobs.length ? 'Set up deal research' : 'View searches'}
-                </Button>
+                <OwnerOnly>
+                  <Button onClick={() => navigate('/settings/research')}>
+                    {!jobs.length ? 'Set up deal research' : 'View searches'}
+                  </Button>
+                </OwnerOnly>
               }
             />
           </Card>

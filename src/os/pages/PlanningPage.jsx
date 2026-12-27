@@ -1,7 +1,7 @@
 // Goals and pace (Finance > Goals, Today card), sell vs hold (property tab), area rule flags and
 // editor, calendar feed link, deal stages editor. Server: server/src/routes/planning.js.
 import { useState } from 'react';
-import { Button, Card, Notice, Select, Tag, cx, TextButton, DataTable, Input, Picker } from '../../components/ui.jsx';
+import { Button, Card, Select, Tag, cx, TextButton, DataTable, Input, Picker } from '../../components/ui.jsx';
 import { useStore } from '../../state/store.jsx';
 import { AREA_RULE_KINDS } from '../../lib/areaRules.js';
 import { dealStages, inactiveFrom, milestoneStage } from '../../lib/defaults.js';
@@ -164,7 +164,7 @@ export function AreaRulesEditor({ rules, canEdit, onSave }) {
       actions={canEdit && dirty && <Button variant="primary" onClick={() => onSave(rows.filter((r) => r.match))}>Save areas</Button>}>
       <div className="overflow-x-auto">
         <DataTable flush>
-          <thead><tr><th>Postcode area</th><th>Rule</th><th>Name</th><th>Ends</th><th>Link</th><th /></tr></thead>
+          <thead><tr><th>Postcode area</th><th>Rule</th><th>Name</th><th>Ends</th><th>Link</th><th><span className="sr-only">Actions</span></th></tr></thead>
           <tbody>
             {rows.map((r, i) => (
               <tr key={i}>

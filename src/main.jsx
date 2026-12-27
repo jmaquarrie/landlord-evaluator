@@ -9,6 +9,12 @@ startAppLog();
 applyAppearance(savedAppearance()); // before the first paint, so the colours don't change under you
 followDevice();
 
+// Josh wants no pinch zoom on a phone. Safari on an iPhone ignores the page's own setting, so its pinch is stopped here.
+// A map still zooms inside its own box, with its own touch handling.
+if (window.matchMedia('(pointer: coarse)').matches) {
+  document.addEventListener('gesturestart', (event) => event.preventDefault(), { passive: false });
+}
+
 // After a new deploy, an open tab may ask for a hashed JS chunk that no longer exists.
 // Reload once (with a 30s cooldown so a real network outage can never loop).
 window.addEventListener('vite:preloadError', (event) => {

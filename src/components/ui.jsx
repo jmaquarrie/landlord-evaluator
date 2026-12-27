@@ -3,6 +3,7 @@ import { Info } from './Info.jsx';
 import { keep, onOpenCard, readKept, useKept } from '../lib/remembered.js';
 import { menuIcon } from '../lib/menuIcons.js';
 import { dock, dockRow, PageOwner } from '../lib/dockedModals.js';
+import { useDialogFocus } from '../lib/dialogFocus.js';
 
 export { Info };
 // Shared UI building blocks — ClickUp 3.0 inspired density, crisp micro-borders and mobile-friendly touch targets.
@@ -61,7 +62,7 @@ function FoldedCard({ query, title, subtitle, info, actions, children, className
         <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex min-h-[40px] min-w-0 flex-1 items-center gap-2 px-3 py-1.5 text-left">
           <Caret open={open} />
           <Heading as="h2" className="shrink-0">{title}</Heading>
-          {subtitle && <span className="min-w-0 truncate text-2xs text-muted">{subtitle}</span>}
+          {subtitle && !open && <span className="min-w-0 truncate text-xs text-muted">{subtitle}</span>}
         </button>
         {info && <Info>{info}</Info>}
         {open && <Buttons size="sm">{actions}</Buttons>}
@@ -71,9 +72,10 @@ function FoldedCard({ query, title, subtitle, info, actions, children, className
   );
 }
 
+/** `fold` makes one closed row of it: set-up details and fine tuning that most visits don't need. Say what is inside in `subtitle`. */
 export function Card(props) {
   const fold = useContext(FoldContext);
-  if (fold && typeof props.title === 'string' && !props.onHeaderClick) return <FoldedCard {...props} query={fold.query} padded={props.padded !== false} />;
+  if ((fold || props.fold) && typeof props.title === 'string' && !props.onHeaderClick) return <FoldedCard {...props} query={fold?.query} padded={props.padded !== false} />;
   return <PlainCard {...props} />;
 }
 
@@ -201,11 +203,7 @@ const TONES = {
   danger: 'bg-rose-50 text-rose-700 ring-1 ring-inset ring-rose-500/20',
   info: 'bg-sky-50 text-sky-700 ring-1 ring-inset ring-sky-500/20',
   purple: 'bg-indigo-50 text-indigo-700 ring-1 ring-inset ring-indigo-500/20',
-  solidSuccess: 'bg-emerald-600 text-white',
-  solidInfo: 'bg-sky-600 text-white',
-  solidWarning: 'bg-amber-500 text-white',
   solidDanger: 'bg-rose-600 text-white',
-  solidPurple: 'bg-indigo-600 text-white',
 };
 
 export const TONE_TEXT = {
@@ -232,10 +230,11 @@ export function Stat({ label, value, hint, info, dark: _dark, tone = 'neutral' }
   );
 }
 
+/** A status word straight from the server (“awaiting_approval”) is shown as words (“Awaiting approval”). */
 export function Tag({ tone = 'neutral', children, className, title }) {
   return (
     <span title={title} className={cx('chip', TONES[tone] || TONES.neutral, className)}>
-      {children}
+      {typeof children === 'string' && /^[a-z][a-z_ ]*$/.test(children) ? children[0].toUpperCase() + children.slice(1).replaceAll('_', ' ') : children}
     </span>
   );
 }
@@ -269,7 +268,6 @@ export function Button({ variant = 'secondary', size, className, children, href,
   const styles = {
     primary: 'bg-brand-bright text-onbright hover:brightness-95 border-brand-bright font-semibold shadow-card',
     secondary: 'bg-surface text-ink hover:bg-paper border-line shadow-card',
-    ghost: 'bg-surface text-ink/80 hover:bg-paper border-line',
     danger: 'bg-surface text-rose-700 hover:bg-rose-50 border-rose-200',
     dangerSolid: 'bg-rose-600 text-white hover:brightness-95 border-rose-600 font-semibold',
     inverse: 'bg-white/10 text-white hover:bg-white/20 border-white/10',
@@ -349,7 +347,7 @@ export function QuickAction({ icon, label, active, href, onClick, external, titl
   const look = 'group flex flex-col items-center';
   if (href) return <a href={href} title={title} target={external ? '_blank' : undefined} rel={external ? 'noreferrer' : undefined} className={look}>{inner}</a>;
   if (onClick) return <button type="button" title={title} aria-pressed={active} onClick={onClick} className={look}>{inner}</button>;
-  return <span title={title} className="pointer-events-none flex flex-col items-center opacity-40">{inner}</span>;
+  return <span title={title} aria-disabled="true" className="pointer-events-none flex flex-col items-center opacity-40">{inner}</span>;
 }
 
 /** The arrow on anything that opens in place: right when closed, down when open. */
@@ -362,13 +360,19 @@ export function Caret({ open, className }) {
  * stands beside boxed buttons. `busy` spins it. `href` makes it a link.
  */
 export function IconButton({ icon = 'close', label, tone = 'neutral', boxed, busy, href, className, ...props }) {
+  const small = useContext(ButtonSize) === 'sm'; // as tall as the buttons beside it
   const look = cx('icon-button inline-flex shrink-0 items-center justify-center text-muted transition disabled:cursor-not-allowed disabled:opacity-40',
-    boxed ? 'h-10 w-10 sm:h-8 sm:w-8 rounded-lg border border-line bg-surface shadow-card' : 'h-9 w-9 sm:h-7 sm:w-7 rounded-md',
+    boxed ? cx(small ? 'h-9 w-9 sm:h-7 sm:w-7' : 'h-10 w-10 sm:h-8 sm:w-8', 'rounded-lg border border-line bg-surface shadow-card') : 'h-9 w-9 sm:h-7 sm:w-7 rounded-md',
     tone === 'danger' ? 'hover:bg-rose-50 hover:text-rose-700' : 'hover:bg-paper hover:text-ink', className);
   const inner = <Glyph name={icon} className={cx(boxed && '!h-4 !w-4', busy && 'animate-spin')} />;
   if (href) return <a href={href} aria-label={label} title={label} className={look} {...props}>{inner}</a>;
   return <button type="button" aria-label={label} title={label} className={look} {...props}>{inner}</button>;
 }
+
+/** Read something again: always this icon, never a word, so it looks the same on every page. Say what is read when the page has two. */
+export const RefreshButton = ({ label = 'Refresh', busy, disabled, ...props }) => (
+  <IconButton boxed icon="refresh" label={busy ? 'Refreshing…' : label} busy={busy} disabled={busy || disabled} {...props} />
+);
 
 /** A small action inside text, a card or a list row that doesn't deserve a box. `inherit` for notices. */
 export function TextButton({ tone = 'brand', className, children, href, ...props }) {
@@ -389,6 +393,27 @@ export function BackLink({ className, children, href, ...props }) {
   const inner = <><Glyph name="left" className="h-3 w-3" />{children}</>;
   if (href) return <a href={href} className={look} {...props}>{inner}</a>;
   return <button type="button" className={look} {...props}>{inner}</button>;
+}
+
+/** Search first, with the rest of the filters behind one Filters button. `count` is how many of the hidden ones are set. */
+export function FilterBar({ search, chips, count = 0, onClear, children, className }) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  return (
+    <div className={cx('panel space-y-2 p-2', className)}>
+      <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+        {chips && <div className="no-scrollbar flex w-full items-center gap-1 overflow-x-auto sm:w-auto">{chips}</div>}
+        <div className="flex min-w-0 flex-1 items-center gap-1.5 sm:min-w-[240px]">
+          <div className="min-w-0 flex-1">{search}</div>
+          <Button size="sm" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>{count ? `Filters (${count})` : 'Filters'}</Button>
+          {onClear && <Button size="sm" onClick={onClear}>Clear</Button>}
+        </div>
+      </div>
+      <div id={id} hidden={!open} className="border-t border-line pt-2">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">{children}</div>
+      </div>
+    </div>
+  );
 }
 
 export function Segmented({ value, onChange, options, size = 'md', label }) {
@@ -431,7 +456,7 @@ export function Field({ label, hint, info, action, children, className }) {
   );
 }
 
-const FIELD = 'rounded-lg border text-ink placeholder:text-muted/70 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand-soft disabled:text-muted';
+const FIELD = 'rounded-lg border text-ink placeholder:text-muted focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand-soft disabled:text-muted';
 export const fieldClass = ({ size = 'md', look = 'plain', tall } = {}) => look === 'bare' ? 'focus:outline-none focus:ring-2 focus:ring-brand-soft' : cx(FIELD,
   look === 'quiet' ? 'border-transparent bg-transparent hover:border-line focus:bg-surface disabled:hover:border-transparent' : 'border-line bg-surface disabled:bg-paper',
   size === 'sm' ? 'px-2 text-xs' : size === 'title' ? 'px-2.5 font-display text-lg font-bold' : 'px-2.5 text-sm',
@@ -453,13 +478,28 @@ export const TextBox = forwardRef(function TextBox({ size, look, className, ...p
   return <textarea ref={ref} className={cx(fieldClass({ size, look, tall: true }), className)} {...props} />;
 });
 
+/** Scrolls sideways when it has to, and only then can the keyboard reach it, to scroll with the arrow keys. */
+export function ScrollArea({ label, className, children }) {
+  const box = useRef(null);
+  const [scrolls, setScrolls] = useState(false);
+  useEffect(() => {
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    const check = () => { if (box.current) setScrolls(box.current.scrollWidth > box.current.clientWidth + 1); };
+    const watch = new ResizeObserver(check);
+    watch.observe(box.current);
+    for (const child of box.current.children) watch.observe(child);
+    return () => watch.disconnect();
+  }, []);
+  return <div ref={box} className={cx('overflow-x-auto', className)} {...(scrolls && { tabIndex: 0, role: 'group', 'aria-label': label })}>{children}</div>;
+}
+
 /**
  * Every table. Rules, padding and header look come from here; cells set only alignment and colour.
  * flush: inside a padded card, so text lines up with the card title. tight: cells hold inputs.
  * It scrolls sideways by itself when the screen is too narrow.
  */
-export function DataTable({ flush, tight, size, className, ...props }) {
-  return <div className="overflow-x-auto"><table className={cx('data-table', flush && 'table-flush', tight && 'table-tight', size === 'sm' && '!text-xs', className)} {...props} /></div>;
+export function DataTable({ flush, tight, size, className, label = 'Table', ...props }) {
+  return <ScrollArea label={label}><table className={cx('data-table', flush && 'table-flush', tight && 'table-tight', size === 'sm' && '!text-xs', className)} {...props} /></ScrollArea>;
 }
 
 export function TextInput({ label, hint, info, value, onChange, className, ...props }) {
@@ -562,7 +602,7 @@ export function NumberInput({ label, hint, info, value, onChange, kind = 'number
     <Field label={label} hint={hint} info={info} className={className}>
       {(id) => (
         <div className="relative">
-          {prefix && <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-sm text-muted/70">{prefix}</span>}
+          {prefix && <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-sm text-muted">{prefix}</span>}
           <input
             id={id}
             inputMode="decimal"
@@ -580,7 +620,7 @@ export function NumberInput({ label, hint, info, value, onChange, kind = 'number
               commit(e.target.value);
             }}
           />
-          {unit && <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-sm text-muted/70">{unit}</span>}
+          {unit && <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-sm text-muted">{unit}</span>}
         </div>
       )}
     </Field>
@@ -714,10 +754,29 @@ export function Tabs({ tabs, active, onChange, label = 'Sections' }) {
   );
 }
 
-export function EmptyState({ title, body, action }) {
+/**
+ * What most people never need: set-up details, addresses for other programs, fine tuning. One closed row,
+ * the same on every page, last in its card or page. It stays as you left it. `name` keeps it apart from others.
+ */
+export function Advanced({ name, hint, label = 'Advanced', children }) {
+  const [open, setOpen] = useKept(`advanced:${name}`, false);
+  return (
+    <section aria-label={label} className="panel-inset">
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex min-h-[40px] w-full items-center gap-2 px-3 py-1.5 text-left">
+        <Caret open={open} />
+        <span className="shrink-0 text-sm font-medium text-ink">{label}</span>
+        {hint && !open && <span className="min-w-0 truncate text-xs text-muted">{hint}</span>}
+      </button>
+      {open && <div className="space-y-3 border-t border-line p-3 sm:space-y-4">{children}</div>}
+    </section>
+  );
+}
+
+/** `as="h1"` when it takes the place of the whole page. */
+export function EmptyState({ title, body, action, as = 'h2' }) {
   return (
     <div className="panel-inset flex flex-col items-center border-dashed px-4 py-5 text-center">
-      <Heading>{title}</Heading>
+      <Heading as={as}>{title}</Heading>
       {body && <p className="mt-1 max-w-md text-xs text-muted">{body}</p>}
       {action && <div className="mt-2.5">{action}</div>}
     </div>
@@ -739,7 +798,7 @@ export function Row({ label, value, strong, tone, hint, info }) {
     <div className={cx('flex items-baseline justify-between gap-2 border-t border-line/80 py-1 text-sm first:border-t-0', strong && 'font-semibold')}>
       <span className={strong ? 'text-ink' : 'text-muted'}>
         {label}
-        {hint && <span className="ml-1 text-2xs font-normal text-muted/70">{hint}</span>}
+        {hint && <span className="ml-1 text-2xs font-normal text-muted">{hint}</span>}
         {info && <span className="ml-1"><Info>{info}</Info></span>}
       </span>
       <span className={cx('tabular-nums', tone ? TONE_TEXT[tone] : 'text-ink')}>{value}</span>
@@ -769,12 +828,7 @@ export function Modal({ open, title, onClose, children, footer, wide, above, can
     const endY = e.changedTouches?.[0]?.clientY;
     if (startY != null && endY != null && endY - startY > 60) onClose();
   };
-  useEffect(() => {
-    if (!open) return;
-    const previous = document.activeElement;
-    if (!panel.current.contains(previous)) panel.current.focus({preventScroll:true});
-    return () => previous?.focus?.({preventScroll:true});
-  }, [open]);
+  useDialogFocus(panel, open, { field: true, within: '[data-dialog-body]' });
   useEffect(() => {
     if (!open) return undefined;
     const onKey = (e) => {
@@ -821,7 +875,7 @@ export function Modal({ open, title, onClose, children, footer, wide, above, can
             <IconButton label="Close" onClick={onClose} />
           </div>
         </header>
-        <div className={cx('min-h-0 min-w-0 flex-1 overflow-auto px-4 py-3.5', !footer && 'pb-safe')}><Buttons size={null}>{children}</Buttons></div>
+        <div data-dialog-body="" className={cx('min-h-0 min-w-0 flex-1 overflow-auto px-4 py-3.5', !footer && 'pb-safe')}><Buttons size={null}>{children}</Buttons></div>
         {footer && <footer className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-line bg-paper/40 px-4 py-3 pb-safe sm:py-2.5"><Buttons size="md">{footer}</Buttons></footer>}
       </div>
     </div></InMenu.Provider>, document.body

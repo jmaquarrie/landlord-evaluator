@@ -160,7 +160,7 @@ export default function TranscriptBubbles({
               className="w-44 sm:w-52"
             />
           )}
-          <Button size="sm" variant="ghost" onClick={copyAll}>
+          <Button size="sm" onClick={copyAll}>
             {copied ? 'Copied!' : 'Copy'}
           </Button>
         </div>

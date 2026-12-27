@@ -90,6 +90,16 @@ describe('attention rules', () => {
     expect(await profit({ entityId: other.id })).toBeNull();
   });
 
+  it('gives Today the next 7 days of the calendar, not the days already gone', async () => {
+    const { db } = await portfolio();
+    const at = (n) => `${inDays(n)}T12:00:00Z`;
+    for (const [id, n] of [['gone', -1], ['now', 0], ['last', 6], ['later', 7]]) {
+      await db.query("INSERT INTO viewings (id, title, scheduled_for, status) VALUES ($1, $1, $2, 'scheduled')", [id, at(n)]);
+    }
+    const { work } = await todaySummary(db, FULL_ACCESS, {}, NOW);
+    expect(work.viewings.map((v) => v.id)).toEqual(['now', 'last']);
+  });
+
   it('gives the bell and Today the same answer', async () => {
     const { db } = await portfolio();
     const today = await todaySummary(db, FULL_ACCESS, {}, NOW);

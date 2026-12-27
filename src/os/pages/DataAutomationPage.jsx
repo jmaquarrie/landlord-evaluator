@@ -494,7 +494,7 @@ function Centre() {
               [url('score', type), names.score, 'Weigh up several fields as one score'],
             ].map(([href, title, body]) => (
               <a key={href} href={href} className="panel-inset p-4 hover:border-brand">
-                <Heading>{title}</Heading>
+                <Heading as="h2">{title}</Heading>
                 <p className="mt-1 text-muted">{body}</p>
               </a>
             ))}

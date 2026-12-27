@@ -5,7 +5,7 @@ import { navigate } from '../../router.js';
 import { api, useLoad } from '../api.js';
 import { confirmDialog, promptDialog } from '../ConfirmDialog.jsx';
 import { useSession } from '../session.jsx';
-import { AttachmentsPanel, EntityDot, ErrorNotice, Loading, PageHeader, RequireServer, Table, TableHeader, formatCustom, useFieldDefs } from '../components.jsx';
+import { AttachmentsPanel, EntityDot, ErrorNotice, RecordError, Loading, PageHeader, RequireServer, Table, TableHeader, formatCustom, useFieldDefs } from '../components.jsx';
 import { dayMonth, dueLabel, dueTone, kindLabel, sharePct, todayIso } from '../format.js';
 import { EntityModal, PersonModal } from './PortfolioPage.jsx';
 
@@ -38,7 +38,7 @@ function Entity({ id }) {
   const [error, setError] = useState(null);
 
   if (entity.loading) return <Loading />;
-  if (entity.error) return <ErrorNotice error={entity.error} />;
+  if (entity.error) return <RecordError error={entity.error} name="Owner" onRetry={entity.reload} back={{ label: 'owners', href: '#/owners' }} />;
   const e = entity.data;
   const name = (pid) => people.data?.find((p) => p.id === pid)?.name ?? '…';
   const reloadAll = () => {
@@ -85,7 +85,7 @@ function Entity({ id }) {
         title={<span className="inline-flex items-center gap-3"><EntityDot entity={e} className="h-4 w-4" />{e.name}</span>}
         subtitle={`${kindLabel(e.kind)}${e.company_number ? ` · Company ${e.company_number}` : ''}${e.married_couple ? ' · married couple' : ''}`}
         switcher={false}
-        actions={<><RecordRecipe type="entity" record={e} last={session.isOwner && <Button variant="ghost" onClick={archive}>Archive</Button>}>{session.isOwner && <Button onClick={() => setEditing(true)}>Edit</Button>}</RecordRecipe></>}
+        actions={<><RecordRecipe type="entity" record={e} last={session.isOwner && <Button onClick={archive}>Archive</Button>}>{session.isOwner && <Button onClick={() => setEditing(true)}>Edit</Button>}</RecordRecipe></>}
       />
       <div className="grid gap-3 sm:gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
         <div className="space-y-3 sm:space-y-4">
@@ -94,7 +94,7 @@ function Entity({ id }) {
             <TableHeader
               title="Shares"
               subtitle={e.kind === 'ltd_company' ? 'Shareholdings, with dates. Company income stays in the company.' : 'Beneficial interests, with dates. End a share and add a new one when it changes.'}
-              actions={session.isOwner && <Button variant="primary" onClick={() => setAddingShare(true)}>Add share</Button>}
+              actions={session.isOwner && <Button onClick={() => setAddingShare(true)}>Add share</Button>}
             />
             <Table
               rows={shares.data}
@@ -109,8 +109,8 @@ function Entity({ id }) {
                 ...(session.isOwner ? [{
                   key: 'act', label: '', align: 'right', render: (s) => (
                     <span className="flex justify-end gap-1">
-                      {e.married_couple && <Button size="sm" variant="ghost" onClick={() => setForm17(s)}>Form 17</Button>}
-                      {!s.effective_to && <Button size="sm" variant="ghost" onClick={() => endShare(s)}>End</Button>}
+                      {e.married_couple && <Button size="sm" onClick={() => setForm17(s)}>Form 17</Button>}
+                      {!s.effective_to && <Button size="sm" onClick={() => endShare(s)}>End</Button>}
                     </span>
                   ),
                 }] : []),

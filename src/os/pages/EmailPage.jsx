@@ -126,6 +126,8 @@ function Email({ id }) {
     const timer = setInterval(() => { if (!document.hidden) { list.reload(); counts.reload(); } }, 60000);
     return () => clearInterval(timer);
   }, [list.reload, counts.reload]);
+  // No mailbox set up yet, which is not the same as nothing left to do. Members can't see the accounts, so not told.
+  const noMailbox = session.isOwner && prefs.data?.accounts?.length === 0 && !prefs.data.inboxes?.length;
   const showHermesCheck = prefs.data?.accounts?.length === 0;
   const sync = useLoad(() => showHermesCheck ? api.get('/api/email/sync') : null, showHermesCheck);
   const [starting,setStarting]=useState(false);
@@ -155,7 +157,7 @@ function Email({ id }) {
     finally{setStarting(false)}
   };
   // Sync: n8n's mail workflows look at the inboxes now, and what they find shows by itself as it arrives (F-492).
-  const n8n = useLoad(() => api.get('/api/hermes/n8n').catch(() => null), 'n8n-connection');
+  const n8n = useLoad(() => (session.isAdmin ? api.get('/api/hermes/n8n').catch(() => null) : Promise.resolve(null)), 'n8n-connection');
   const [syncing, setSyncing] = useState(false);
   const [synced, setSynced] = useState(null);
   const syncNow = async () => {
@@ -298,11 +300,12 @@ function Email({ id }) {
           {showHermesCheck && run && <span role="status" title={run.error || undefined} className={cx('hidden text-xs sm:inline', run.error ? 'text-rose-700' : 'text-muted')}>
             {running ? `${run.agent} is checking…` : `${run.error ? 'Last check failed' : 'Checked'} ${when(run.finished_at)}${run.added ? ` · ${run.added} new` : ''}`}
           </span>}
-          {showHermesCheck && <Button size="sm" disabled={starting||running} onClick={start}>{starting||running?'Checking…':'Check with Hermes'}</Button>}
-          <Button size="sm" disabled={syncing} onClick={syncNow}>{syncing ? 'Syncing…' : 'Sync'}</Button>
-        </>} />
+        </>}
+        refresh={{ busy: syncing, onClick: syncNow }}
+        menu={[showHermesCheck && { label: starting || running ? 'Checking…' : 'Check with Hermes', icon: 'refresh', disabled: starting || running, onClick: start }]}
+        main={session.isOwner && { label: 'New email', onClick: () => setWriting(true) }} />
       {synced && <p role="status" className="mb-2 text-xs text-muted">{synced === 'setup'
-        ? <>List refreshed. To make n8n check your email too, <a className="font-medium text-brand underline" href="#/settings/workflows">add its API key</a>.</> : synced}</p>}
+        ? <>List refreshed.{session.isAdmin && <> To make n8n check your email too, <a className="font-medium text-brand underline" href="#/settings/workflows">add its API key</a>.</>}</> : synced}</p>}
       <ErrorNotice error={problem || sync.error} onRetry={showHermesCheck ? sync.reload : reloadAll}/>
       {run?.error && !running && <p className="mb-2 text-xs text-rose-700">{run.error}</p>}
       <div className="mb-2 flex flex-col gap-1.5 lg:flex-row lg:flex-wrap lg:items-center lg:gap-2">
@@ -348,7 +351,7 @@ function Email({ id }) {
           <Button size="sm" onClick={() => setBuilderOpen((o) => !o)} aria-expanded={builderOpen}>
             Filters
           </Button>
-          {filtered && <Button size="sm" variant="ghost" onClick={clearQueryBuilder}>Clear</Button>}
+          {filtered && <Button size="sm" onClick={clearQueryBuilder}>Clear</Button>}
           {builderOpen && (
             <div className="panel-pop absolute right-0 top-full z-20 mt-1.5 w-80 max-w-[calc(100vw-2rem)] p-3 space-y-2.5">
               <div className="flex items-center justify-between">
@@ -365,7 +368,7 @@ function Email({ id }) {
                 <span>has:attachment (only emails with files)</span>
               </label>
               <div className="flex items-center justify-end gap-2 pt-1 border-t border-line">
-                <Button size="sm" variant="ghost" onClick={clearQueryBuilder}>Clear</Button>
+                <Button size="sm" onClick={clearQueryBuilder}>Clear</Button>
                 <Button size="sm" variant="primary" onClick={applyQueryBuilder}>Apply</Button>
               </div>
             </div>
@@ -401,14 +404,15 @@ function Email({ id }) {
                 </>
               ) : <>
                 <span className="text-xs text-muted">{rows.length} email{rows.length === 1 ? '' : 's'}</span>
-                {session.isOwner && <TextButton className="ml-auto" onClick={() => setWriting(true)}>New</TextButton>}
               </>}
             </div>
           )}
           {undoBar}
-          {list.loading ? <SkeletonList rows={6} className="border-0 shadow-none" /> : rows.length === 0 ? (
+          {list.loading ? <SkeletonList rows={6} className="border-0 shadow-none" /> : list.error ? null : rows.length === 0 ? (
             <p className="p-3 sm:p-4 text-sm text-muted">
-              {filtered
+              {noMailbox && !filtered && ['open', 'all'].includes(status)
+                ? <>No email account is connected yet.{session.isAdmin && <> <a href="#/settings/email" className="text-brand underline">Add one in Settings › Email</a>.</>}</>
+                : filtered
                 ? 'No emails match these filters.'
                 : status === 'drafts'
                   ? 'No saved or suggested drafts.'
@@ -484,7 +488,7 @@ function Email({ id }) {
                         <span className="truncate text-muted" title={e.attention_reason || ''}>{e.attention_reason || 'Flagged for review'}</span>
                         <Button
                           size="sm"
-                          variant="ghost"
+                         
                           disabled={actionBusy === e.id}
                           onClick={() => markActioned(e.id)}
                         >
@@ -562,6 +566,7 @@ function EmailMessage({ id, open, timeline, version, targets, tagChoices, remind
   }, [version, reloadOwn]);
   const detail = open || own;
   const reload = () => { if (!open) own.reload(); onChanged(); };
+  const { can, canOpen } = useSession();
   const [error, setError] = useState(null);
   const muted = useRef([]);
   const [chat, setChat] = useState(false);
@@ -680,8 +685,8 @@ function EmailMessage({ id, open, timeline, version, targets, tagChoices, remind
     if (!emailTags.includes(clean)) {
       await patch({ tags: [...emailTags, clean] });
     }
-    if (clean === 'invoice') extractInvoice();
-    if (clean === 'statement') extractStatement();
+    if (clean === 'invoice' && can('finance')) extractInvoice();
+    if (clean === 'statement' && can('finance')) extractStatement();
   };
 
   const removeTag = async (t) => {
@@ -716,7 +721,7 @@ function EmailMessage({ id, open, timeline, version, targets, tagChoices, remind
                   <a className="text-brand underline" href={`#/contact/${e.known_contact.id}`}>{e.known_contact.name}</a>
                   : (e.direction === 'out' ? e.to_addresses.join(', ') : e.from_address || e.from_name)}
                 {e.domain_type && <> · {e.domain_type}</>}
-                {!e.known_contact && e.counterpart && <TextButton className="ml-2" onClick={() => setAddingContact(true)}>Add contact</TextButton>}
+                {!e.known_contact && e.counterpart && can('contacts') && <TextButton className="ml-2" onClick={() => setAddingContact(true)}>Add contact</TextButton>}
               </p>
               {e.received_by && <p>{e.direction === 'out' ? 'From' : 'To'} <span className="font-medium text-ink">{e.received_by}</span></p>}
             </div>
@@ -734,9 +739,9 @@ function EmailMessage({ id, open, timeline, version, targets, tagChoices, remind
             <RecordRecipe type="email" record={e} allowRecipe={e.direction!=='out'} size="sm"
               ignore={e.status !== 'ignored' && <Button size="sm" onClick={() => patch({ status: 'ignored' })}>Ignore</Button>}>
               {!open && <Button size="sm" onClick={() => navigate(`/email/${id}`)}>Reply to this email</Button>}
-              <Button size="sm" onClick={() => setChat((c) => !c)}>{chat ? 'Hide chat' : 'Ask AI'}</Button>
-              <Button size="sm" onClick={() => navigate(`/viewings?event=1&email=${encodeURIComponent(id)}`)}>New event or viewing</Button>
-              <Button size="sm" onClick={() => setAddingTask(true)}>New task</Button>
+              {canOpen('chat') && <Button size="sm" onClick={() => setChat((c) => !c)}>{chat ? 'Hide chat' : 'Ask AI'}</Button>}
+              {can('calendar') && <Button size="sm" onClick={() => navigate(`/viewings?event=1&email=${encodeURIComponent(id)}`)}>New event or viewing</Button>}
+              {can('work') && <Button size="sm" onClick={() => setAddingTask(true)}>New task</Button>}
               {e.status === 'done' && inTodo > 0 && <Button size="sm" onClick={archiveAll}>Archive conversation ({inTodo})</Button>}
               {archived > 1 && <Button size="sm" onClick={() => onBulk({ ids: [id], action: 'reopen', conversation: true }, 'moved to To do')}>Move conversation to To do</Button>}
               {e.resolved
@@ -822,7 +827,7 @@ function EmailMessage({ id, open, timeline, version, targets, tagChoices, remind
                 className="w-28"
               />
               <Button size="sm" type="submit" disabled={!newTag.trim()}>Add</Button>
-              <Button size="sm" variant="ghost" type="button" onClick={() => { setAddingNewTag(false); setNewTag(''); }}>Cancel</Button>
+              <Button size="sm" type="button" onClick={() => { setAddingNewTag(false); setNewTag(''); }}>Cancel</Button>
             </form>
           )}
           </EmailFact>
@@ -843,12 +848,12 @@ function EmailMessage({ id, open, timeline, version, targets, tagChoices, remind
             ))}
           {d.maintenance?.suggestions?.map(job=>
             <Button size="sm" key={job.id} onClick={()=>patch({linkProject:job.id})}>Link to {job.name}?</Button>)}
-          {emailTags.includes('invoice') && (
+          {emailTags.includes('invoice') && can('finance') && (
             <Button size="sm" variant="primary" disabled={extractingInvoice} onClick={extractInvoice}>
               {extractingInvoice ? 'Reading invoice…' : 'Extract invoice'}
             </Button>
           )}
-          {emailTags.includes('statement') && (
+          {emailTags.includes('statement') && can('finance') && (
             <Button size="sm" variant="primary" disabled={extractingStatement} onClick={extractStatement}>
               {extractingStatement ? 'Queueing statement…' : 'Extract statement'}
             </Button>
@@ -894,9 +899,9 @@ function EmailMessage({ id, open, timeline, version, targets, tagChoices, remind
           </div>
         )}
 
-        <MaintenanceBar email={e} maintenance={d.maintenance} onCreated={() => { reload(); }} />
+        {can('work') && <MaintenanceBar email={e} maintenance={d.maintenance} onCreated={() => { reload(); }} />}
         {children}
-        <EmailFiles emailId={id} files={d.attachments} onInvoice={extractInvoice} invoiceBusy={extractingInvoice} onStatement={extractStatement} statementBusy={extractingStatement} />
+        <EmailFiles emailId={id} files={d.attachments} onInvoice={can('finance') ? extractInvoice : null} invoiceBusy={extractingInvoice} onStatement={can('finance') ? extractStatement : null} statementBusy={extractingStatement} />
         {chat && (
           <div className="panel-inset mt-3 p-3">
             <Heading className="mb-2">Ask AI about this email</Heading>
@@ -985,7 +990,7 @@ function AddContactModal({ email, onClose, onSaved }) {
   };
   return (
     <Modal open title="Add contact" onClose={onClose}
-      footer={<><Button onClick={onClose} disabled={busy}>Cancel</Button><Button variant="primary" type="submit" form="add-contact" disabled={busy || !form.name.trim()}>{busy ? 'Adding…' : 'Add contact'}</Button></>}>
+      footer={<><Button onClick={onClose} disabled={busy}>Cancel</Button><Button variant="primary" type="submit" form="add-contact" disabled={busy || !form.name.trim()}>{busy ? 'Saving…' : 'Save'}</Button></>}>
       <form id="add-contact" className="space-y-3" onSubmit={save}>
         <ErrorNotice error={error} />
         <p className="break-words text-sm text-muted">{email.counterpart}</p>
@@ -1084,6 +1089,7 @@ function MaintenanceBar({ email, maintenance, onCreated }) {
 }
 
 function DraftCard({ email, accounts, draft, archived = [], onChanged }) {
+  const { isAdmin } = useSession();
   const [sender, setSender] = useState('');
   const mailbox = sender || replyMailbox(email, accounts || [], draft?.from_mailbox);
   const needsSender = !accounts || (!!accounts.length && !mailbox) || (!!draft?.from_mailbox && !mailbox);
@@ -1132,7 +1138,7 @@ function DraftCard({ email, accounts, draft, archived = [], onChanged }) {
             onChange={v => { setSender(v); setSaved(false); }} disabled={!!busy}
             options={[...(!mailbox ? [{ value:'', label:'Choose a sending inbox…' }] : []),
               ...accounts.map(a => ({ value:a.address, label:a.label ? a.label+' · '+a.address : a.address }))]} />}
-          {accounts?.length === 0 && <a className="text-xs text-brand sm:col-span-2" href="#/settings/email">
+          {isAdmin && accounts?.length === 0 && <a className="text-xs text-brand sm:col-span-2" href="#/settings/email">
             Add sending inboxes in Settings › Email{!draft.from_mailbox && (email.mailbox ? ' · Using '+email.mailbox : ' · Using the default sender')}
           </a>}
           <TextInput label="To" value={form.to} onChange={(v) => { setForm({ ...form, to: v }); setSaved(false); }} />
@@ -1144,7 +1150,7 @@ function DraftCard({ email, accounts, draft, archived = [], onChanged }) {
           <Button disabled={!!busy} onClick={() => run('save', async () => { await api.patch(`/api/email/drafts/${draft.id}`, body); window.dispatchEvent(new Event('nectar:approvals')); setSaved(true); })}>{saved ? 'Saved' : 'Save draft'}</Button>
           {/* What was typed is kept with it. */}
           <Button disabled={!!busy} onClick={() => run('archive', async () => { await api.patch(`/api/email/drafts/${draft.id}`, body); await api.post(`/api/email/drafts/${draft.id}/archive`, {}); window.dispatchEvent(new Event('nectar:approvals')); })}>{busy === 'archive' ? 'Archiving…' : 'Archive'}</Button>
-          <Button variant="ghost" disabled={!!busy} onClick={() => setRejecting((r) => !r)}>Reject</Button>
+          <Button disabled={!!busy} onClick={() => setRejecting((r) => !r)}>Reject</Button>
           <Button
             variant="danger"
             disabled={!!busy}

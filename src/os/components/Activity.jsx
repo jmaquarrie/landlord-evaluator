@@ -1,6 +1,6 @@
 import {lazy,Suspense,useEffect,useState} from 'react';
 import LinkedText from './LinkedText.jsx';
-import { Button, Modal, TextButton, TextBox } from '../../components/ui.jsx';
+import { Button, Modal, TextButton, TextBox, RefreshButton } from '../../components/ui.jsx';
 import {historyType} from '../../lib/activityTypes.js';
 import {useStore} from '../../state/store.jsx';
 import {captureScope,enqueueOfflineItem} from '../../lib/offlineQueue.js';
@@ -17,7 +17,7 @@ function ActivityEntry({entry:e,openCall}) {
   const call=e.kind==='call';
   const recipe=e.kind.startsWith('recipe.');
   const title=call ? [e.direction==='inbound'?'Incoming call':'Outgoing call',readable(e.status),e.duration_sec ? e.duration_sec+'s' : '',e.provider].filter(Boolean).join(' · ')
-    : recipe || e.kind==='run' ? [e.one_shot?'One shot':'Recipe',e.name,e.version && 'v'+e.version,readable(e.status || e.kind.slice(7))].filter(Boolean).join(' · ')
+    : recipe || e.kind==='run' ? [e.one_shot?'One-shot':'Recipe',e.name,e.version && 'v'+e.version,readable(e.status || e.kind.slice(7))].filter(Boolean).join(' · ')
     : labels[e.kind] || readable(e.kind);
   return <li className="space-y-1 border-l-2 border-brand/30 pl-3 text-sm">
     <div className="text-xs text-muted">{new Date(e.at).toLocaleString('en-GB',{dateStyle:'medium',timeStyle:'short'})}{e.actor && ' · '+e.actor}</div>
@@ -69,7 +69,7 @@ export function ActivityList({type,id,short,all}) {
     <ErrorNotice error={error || history.error}/>
     <TextBox aria-label="Activity note" placeholder="Add a note or call update…" className="w-full" rows={2} disabled={busy} maxLength={4000} value={text} onChange={e=>setText(e.target.value)}/>
     <div className="flex justify-between">
-      <Button size="sm" onClick={history.reload} disabled={history.loading}>Refresh</Button>
+      <RefreshButton busy={history.loading} onClick={history.reload} />
       <Button size="sm" variant="primary" onClick={save} disabled={busy || !text.trim()}>Add note</Button>
     </div>
     {history.loading ? <Loading/> : history.data?.length ? <ol className="space-y-4">
@@ -84,7 +84,7 @@ export function ActivityList({type,id,short,all}) {
 export function ActivityButton({type,id,label='Activity',size}) {
   const session=useSession();
   const [open,setOpen]=useState(false);
-  if (!session.isOwner || !id || !historyType(type)) return null;
+  if (!session.isAdmin || !id || !historyType(type)) return null;
   return <>
     <Button size={size} onClick={()=>setOpen(true)}>{label}</Button>
     {open && <Modal open onClose={()=>setOpen(false)} title={'Activity · '+readable(historyType(type))}>

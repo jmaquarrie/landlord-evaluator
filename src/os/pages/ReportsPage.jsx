@@ -31,14 +31,15 @@ export function ProfitAndLoss({ filter,period }) {
       {session.isOwner && (
         <FreeAgentPnl key={filter.entity_id || 'all'} entityId={filter.entity_id || null} from={from} to={to} report={pnl.data} onSynced={() => { pnl.reload(); mtd.reload(); }} />
       )}
-      {pnl.loading ? <Loading /> : pnl.error ? <ErrorNotice error={pnl.error} onRetry={pnl.reload} /> : <Report r={pnl.data} split={split} />}
+      {pnl.loading ? <Loading /> : pnl.error ? <ErrorNotice error={pnl.error} onRetry={pnl.reload} /> : <Report r={pnl.data} split={split} label={period.label} />}
       {mtd.data && <Mtd m={mtd.data} />}
       <p className="text-xs text-muted">Working figures, not tax advice. Tax year 6 April to 5 April.</p>
     </CornerBar>
   );
 }
 
-function Report({ r, split }) {
+function Report({ r, split, label }) {
+  const empty = r.entities.every((e) => !e.properties.length);
   const fin = r.financeCategories.join(', ');
   return (
     <>
@@ -48,13 +49,13 @@ function Report({ r, split }) {
         <Big detail={'Revenue spending in '+fin} label="Finance costs" value={gbp(r.household.financeCosts)} hint={fin} />
         <Big detail={`${gbp(r.household.income)} income − ${gbp(r.household.expenses)} running costs − ${gbp(r.household.financeCosts)} finance`} label="Profit" value={gbp(r.household.profit)} hint={`Capital spend ${gbp(r.household.capital)} kept out`} />
       </div>
-      <Card padded={false}>
+      {!empty && <Card padded={false}>
         <TableHeader title={split==='month'?'Monthly breakdown':'Tax quarter breakdown'} subtitle="Only dates inside the selected period are included"/>
         <Table rows={r.breakdown[split]} rowKey={p=>p.label} columns={[
           {key:'label',label:'Period',render:p=>/^\d{4}-\d{2}$/.test(p.label)?shortDate(p.label+'-01'):p.label},
           ...Object.entries({income:'Income',expenses:'Running costs',financeCosts:'Finance',profit:'Profit'}).map(([key,label])=>({key,label,align:'right',render:p=>gbp(p[key])}))
         ]}/>
-      </Card>
+      </Card>}
       {r.unattributed.length > 0 && <Notice tone="warning">No shares recorded for {r.unattributed.join(', ')}, so their profit isn't split between people yet. Add shares on the entity page.</Notice>}
       {r.entities.filter((e) => e.properties.length).map((e) => (
         <Card key={e.entity_id} padded={false}>
@@ -72,7 +73,7 @@ function Report({ r, split }) {
             ]} />
         </Card>
       ))}
-      {r.entities.every((e) => !e.properties.length) && <Card><p className="text-sm text-muted">No money recorded in {r.label}. Post agent statements or add lines in Money in and out.</p></Card>}
+      {empty && <Card><p className="text-sm text-muted">Nothing in the books for {label} yet. Money comes from FreeAgent, once it is explained there.</p></Card>}
       {r.persons.length > 0 && (
         <Card padded={false}>
           <TableHeader title="Per person" info="Self Assessment property pages, per person" />
@@ -96,7 +97,7 @@ function Mtd({ m }) {
     <Card padded={false}>
       <TableHeader title={`Making Tax Digital, ${m.taxYear}`} subtitle="Each person's share, added up from 6 April to the end of each quarter" info="From your FreeAgent figures and each person's share. Use it to check FreeAgent's quarterly updates" />
       <div className="overflow-x-auto">
-        <DataTable>
+        {m.qualifying.length > 0 && <DataTable>
           <thead>
             <tr>
               <th>Person</th>
@@ -119,7 +120,7 @@ function Mtd({ m }) {
               </tr>
             ))}
           </tbody>
-        </DataTable>
+        </DataTable>}
         {!m.qualifying.length && <p className="px-3 sm:px-4 py-5 text-sm text-muted">Nobody to show: no personally held property has ownership shares.</p>}
       </div>
       {(m.noShares.length > 0 || m.sharesFrom.length > 0 || m.companies.length > 0) && (

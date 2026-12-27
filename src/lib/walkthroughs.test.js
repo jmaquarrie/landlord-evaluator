@@ -46,11 +46,12 @@ describe('walkthroughs registry & helpers', () => {
     }
   });
 
-  it('filters owner-only walkthroughs and matches the active section', () => {
-    expect(availableWalkthroughs({ isOwner: false }).some((w) => w.id === 'calls')).toBe(false);
-    expect(availableWalkthroughs({ isOwner: true }).some((w) => w.id === 'calls')).toBe(true);
-    expect(walkthroughForSection('deals', { isOwner: true })?.id).toBe('deals');
-    expect(walkthroughForSection('calls', { isOwner: false })).toBeNull();
+  it('offers only the tours of pages you can open and matches the active section', () => {
+    const noCalls = (page) => page !== 'calls';
+    expect(availableWalkthroughs(noCalls).some((w) => w.id === 'calls')).toBe(false);
+    expect(availableWalkthroughs().some((w) => w.id === 'calls')).toBe(true);
+    expect(walkthroughForSection('deals')?.id).toBe('deals');
+    expect(walkthroughForSection('calls', noCalls)).toBeNull();
     expect(findWalkthrough('email')?.route).toBe('#/email');
   });
 

@@ -167,7 +167,7 @@ export function RecordSection({ newKind, title, subtitle, info, path, query, fie
   };
   return (
     <Card padded={false}>
-      <TableHeader title={title} subtitle={subtitle} info={info} actions={canWrite && <Button size="sm" variant="primary" onClick={() => { setStart(null); setEditing({}); }}>{addLabel}</Button>} />
+      <TableHeader title={title} subtitle={subtitle} info={info} actions={canWrite && <Button onClick={() => { setStart(null); setEditing({}); }}>{addLabel}</Button>} />
       <div className="px-3 sm:px-4"><ErrorNotice error={list.error} onRetry={list.reload} /></div>
       {list.loading ? <Loading /> : (
         <Table rows={list.data} onRowClick={canWrite ? setEditing : undefined} columns={[...columns, ...customCols]}

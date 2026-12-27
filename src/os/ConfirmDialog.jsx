@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Button, IconButton, Heading, Field, Input, Select } from '../components/ui.jsx';
+import { useDialogFocus } from '../lib/dialogFocus.js';
 
 const ConfirmContext = createContext(null);
 let imperativeHandler = null;
@@ -91,6 +92,7 @@ export function ConfirmProvider({ children }) {
     return finish(text);
   };
 
+  useDialogFocus(dialogRef, Boolean(current));
   useEffect(() => {
     if (!current) return undefined;
     const initial = current.input?.value ?? '';

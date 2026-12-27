@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import { hashQuery } from '../../router.js';
-import { Button, Card, Field, Modal, Notice, Select, Tag, TextArea, TextInput, cx, Glyph, Heading, Input, Picker, TextBox } from '../../components/ui.jsx';
+import { Button, Card, Field, Modal, Notice, Select, Tag, TextArea, TextInput, Glyph, Heading, Input, Picker, TextBox } from '../../components/ui.jsx';
 import { dayAfter, expandMail } from '../../lib/engagement.js';
 import { useStore } from '../../state/store.jsx';
 import ObjectActions from '../components/ObjectActions.jsx';
@@ -612,7 +612,7 @@ function AutofillEditorModal({ items, onClose, onSaved }) {
               {editIndex === null ? 'New auto-fill token' : 'Edit auto-fill token'}
             </Heading>
             {editIndex !== null && (
-              <Button size="sm" variant="ghost" onClick={resetForm}>
+              <Button size="sm" onClick={resetForm}>
                 Cancel edit
               </Button>
             )}
@@ -674,7 +674,7 @@ function AutofillEditorModal({ items, onClose, onSaved }) {
                     </p>
                   </div>
                   <div className="flex shrink-0 items-center gap-1">
-                    <Button size="sm" variant="ghost" disabled={busy} onClick={() => startEdit(idx)}>
+                    <Button size="sm" disabled={busy} onClick={() => startEdit(idx)}>
                       Edit
                     </Button>
                     <Button
@@ -795,16 +795,8 @@ function Engagement() {
     <div className="space-y-4">
       <PageHeader
         title="Engagement"
-        actions={
-          !edit && (
-            <>
-              <Button onClick={data.reload}>Refresh</Button>
-              <Button onClick={() => start({})} variant="primary">
-                New workflow
-              </Button>
-            </>
-          )
-        }
+        refresh={!edit && { onClick: data.reload }}
+        main={!edit && { label: 'New workflow', onClick: () => start({}) }}
       />
       <ErrorNotice error={error || data.error} onRetry={data.reload} />
       {msg && (
@@ -941,7 +933,7 @@ function Engagement() {
                         >
                           Duplicate
                         </Button>
-                        <Button size="sm" variant="ghost" disabled={busy} onClick={() => change(p, 'removed')}>
+                        <Button size="sm" disabled={busy} onClick={() => change(p, 'removed')}>
                           Remove
                         </Button>
                       </div>
@@ -960,7 +952,7 @@ function Engagement() {
                   <Button onClick={() => start(t)}>Use template</Button>
                   <Button
                     disabled={busy}
-                    variant="ghost"
+                   
                     onClick={async () => {
                       if (!(await confirmDialog({
                         title: 'Delete template',

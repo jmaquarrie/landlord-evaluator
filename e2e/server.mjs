@@ -1,0 +1,81 @@
+// The app with a database in memory and made-up records, for the browser tests. It talks to nothing outside.
+import { mkdtemp, writeFile } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { buildApp } from '../server/src/app.js';
+import { connectMemory, migrate } from '../server/src/db.js';
+import { PORT } from './port.mjs';
+
+const root = path.resolve(import.meta.dirname, '..');
+const base = `http://127.0.0.1:${PORT}`;
+const db = await connectMemory();
+await migrate(db);
+let seeded = false;
+const app = await buildApp({
+  db,
+  attachmentsDir: await mkdtemp(path.join(os.tmpdir(), 'nectaros-e2e-')),
+  staticDir: path.join(root, 'dist'),
+  statementAi: null,
+  fetchImpl: async () => new Response('{}', { status: 404, headers: { 'content-type': 'application/json' } }),
+  agent: { notify: null, askAi: null, env: { APP_SECRET: 'browser-tests-only' } },
+});
+app.get('/ready', (_req, reply) => reply.code(seeded ? 200 : 503).send({ ready: seeded }));
+await app.listen({ host: '127.0.0.1', port: PORT });
+
+let cookie = '';
+async function call(method, url, body) {
+  const res = await fetch(base + url, { method, headers: { cookie, ...(body && { 'content-type': 'application/json' }) }, body: body && JSON.stringify(body) });
+  cookie ||= res.headers.get('set-cookie')?.split(';')[0] || '';
+  const text = await res.text();
+  if (!res.ok) throw new Error(`${method} ${url}: ${res.status} ${text.slice(0, 200)}`);
+  return text ? JSON.parse(text) : null;
+}
+const add = (url, body) => call('POST', `/api/${url}`, body);
+const day = (n) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
+
+await add('auth/setup', { email: 'sam@example.com', name: 'Sam Sample', password: 'correct-horse-battery-9' });
+await call('PATCH', '/api/auth/preferences', { appearance: { mode: 'device' } }); // light or dark, as each test's browser asks
+const person = await add('people', { name: 'Sam Sample' });
+const entity = await add('entities', { name: 'Sample Homes Ltd', kind: 'ltd_company' });
+await add('entity-shares', { entity_id: entity.id, person_id: person.id, share: 1, effective_from: '2017-01-01' });
+const company = await add('companies', { name: 'Sample Lettings', kind: 'Letting agent', email: 'office@agent.example', phone: '+441253000001' });
+const agent = await add('contacts', { kind: 'Letting agent', name: 'Priya Agent', company: company.name, company_id: company.id, email: 'priya@agent.example', phone: '+441253000001' });
+await add('contacts', { kind: 'Contractor', name: 'Tom Sparks', email: 'tom@example.com', phone: '+441253000002', trades: ['Electrician'], core_team: true });
+const property = await add('properties', { entity_id: entity.id, name: '12 Sample Street', address: '12 Sample Street, Blackpool', postcode: 'FY3 9AA', nation: 'england',
+  tenure: 'freehold', status: 'owned', strategy: 'single_let', acquired_on: '2024-03-30', purchase_price: 67000, purchase_costs: 4000, beds: 2, letting_agent_id: agent.id });
+await add('tenancies', { property_id: property.id, tenants: ['Jo Tenant'], status: 'current', start_on: '2024-05-01', rent: 795, rent_frequency: 'monthly', rent_due_day: 1, deposit: 795, deposit_scheme: 'DPS' });
+await add('loans', { entity_id: entity.id, property_id: property.id, lender: 'Sample Bank', balance: 48000, rate: 5.4, rate_type: 'fixed', fixed_until: day(200), repayment_type: 'interest_only', monthly_payment: 216 });
+await add('insurance', { entity_id: entity.id, property_id: property.id, insurer: 'Sample Insurer', policy_number: 'S1', renews_on: day(18), premium: 240 });
+await add('valuations', { property_id: property.id, valued_on: day(-40), amount: 95000, source: 'estimate' });
+const project = (await add('projects/from-template', { template_id: 'tpl-brr-purchase-to-let-v1', entity_id: entity.id, property_id: property.id, name: '12 Sample Street BRR', start_on: day(-30) }));
+for (const [id, address, stage, price] of [['d1', 'Alpha Avenue', 'Viewed', 90000], ['d2', 'Beta Road', 'Lead', 105000], ['d3', 'Gamma Street', 'Offered', 85000]]) {
+  await add('deals', { id, stage, data: { id, createdAt: `${day(-10)}T10:00:00Z`, address, postcode: 'FY3 9AB', propertyType: 'terraced', beds: 3, floorArea: 78, epc: 'E', askingPrice: price, listedDays: 60,
+    signals: ['modernisation'], purchasePrice: price * 0.92, refurbScope: 'medium', refurbCost: 20000, arv: price * 1.5, rent: 795, nation: 'england', tenure: 'freehold', notes: '', offers: [], monthsToRefi: 6, serviceCharge: 0, refurbItems: [] } });
+}
+await add('viewings', { deal_id: 'd1', title: 'Viewing: Alpha Avenue', address: 'Alpha Avenue', postcode: 'FY3 9AB', scheduled_for: `${day(0)}T14:00:00Z`, contact_id: agent.id });
+await add('approvals', { kind: 'email', title: 'Chase the EICR for 12 Sample Street', summary: 'Email to Priya', payload: { action: 'send_email', to: 'priya@agent.example', subject: 'EICR', body: 'Could you send the current EICR?' } });
+await add('recipes/seed-examples', {});
+await add('email/intake', { message_id: 'm1', mailbox: 'sam@example.com', from: 'Priya Agent <priya@agent.example>', to: ['sam@example.com'], subject: 'EICR for 12 Sample Street', text: 'The electrician can test on Tuesday.', date: `${day(-1)}T07:40:00Z` });
+const { statement } = await add('statements', { text: ['Statement period: 01/11/2026 to 30/11/2026', '12 Sample Street, FY3 9AA', '01/11/2026 Rent received 795.00', '01/11/2026 Management fee (79.50)', 'Total paid to you 715.50'].join('\n') });
+// A dashboard with one report of each shape.
+const dashboard = await add('report-builder/dashboards', { name: 'My numbers' });
+const { templates } = await call('GET', '/api/report-builder/schema');
+const madeReports = [];
+for (const id of ['tpl-deals-by-stage', 'tpl-deal-value-by-strategy', 'tpl-deals-created-monthly', 'tpl-tasks-by-priority', 'tpl-loans-by-lender', 'tpl-rent-roll-by-property', 'tpl-contacts-table']) {
+  const { name, description, object_type, config } = templates.find((t) => t.id === id);
+  madeReports.push(await add('report-builder/reports', { name, description, object_type, config, dashboard_ids: [dashboard.id] }));
+}
+const rates = await add('report-builder/reports', { name: 'Average price by stage', object_type: 'deals', dashboard_ids: [dashboard.id],
+  config: { chartType: 'pivot', groupBy: 'stage', metrics: [{ field: 'asking_price', agg: 'avg', label: 'Average price' }, { field: 'id', agg: 'count', label: 'Deals' }] } });
+const first = (x) => (Array.isArray(x) ? x : x.items || x.recipes || x.rows)[0]?.id;
+
+// Someone with only some areas switched on, signed in on their own.
+await add('users', { email: 'manager@example.com', name: 'Robin Manager', password: 'correct-horse-battery-9', role: 'manager', areas: ['calendar', 'properties', 'work', 'contacts'] });
+const login = await fetch(`${base}/api/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: 'manager@example.com', password: 'correct-horse-battery-9' }) });
+const managerCookie = login.headers.get('set-cookie').split(';')[0];
+
+await writeFile(path.join(import.meta.dirname, '.state.json'), JSON.stringify({ cookie, managerCookie, ids: {
+  property: property.id, project: project.project?.id || project.id, contact: agent.id, company: company.id, entity: entity.id, statement: statement.id, deal: 'd1', dashboard: dashboard.id, report: madeReports[0].id, pivot: rates.id,
+  email: first(await call('GET', '/api/email?status=all')), recipe: first(await call('GET', '/api/recipes')),
+} }));
+seeded = true;

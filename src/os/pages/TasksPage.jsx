@@ -1,7 +1,7 @@
 import { BlockedBy, offerMove } from '../components/TaskChain.jsx';
 import EventLink from '../components/EventLink.jsx';
 import { useEffect, useMemo, useState } from 'react';
-import { Button, Card, EmptyState, Notice, Segmented, cx, BackLink, Heading, Caret, Input, Picker, Glyph } from '../../components/ui.jsx';
+import { Button, Card, EmptyState, Segmented, cx, BackLink, Heading, Caret, Input, Picker, Glyph } from '../../components/ui.jsx';
 import { navigate, useNewLink } from '../../router.js';
 import { noticeDialog } from '../ConfirmDialog.jsx';
 import { chooseOneShot } from '../components/OneShotChooser.jsx';
@@ -209,14 +209,14 @@ function Workspace({projectId,taskId,only}) {
     {t.tags?.map(tag=><span key={tag} className="rounded-md bg-violet-50 px-1.5 py-0.5 text-violet-800">{tag}</span>)}
   </span>;
 
+  const newProject = () => setCreating({ property_id: session.property?.id || '', entity_id: session.entity?.id || '' });
   return <div className="space-y-2 md:space-y-3">
     {undoBar}
     <PageHeader title={only ? PROJECT_KINDS[only].title : 'Projects & tasks'} actions={<>
       <span className="hidden text-xs tabular-nums text-muted lg:inline">{rows.filter(t=>!t.done_at).length} open · {rows.filter(due).length} overdue · {rows.filter(t=>t.done_at).length} done</span>
       <Segmented size="sm" label="View" value={view} onChange={setView}
         options={['List','Board','Calendar','Gantt'].map(v=>({value:v,label:<span className="inline-flex items-center gap-1"><Icon name={v}/><span className="sr-only sm:not-sr-only">{v}</span></span>}))}/>
-      {!!entities.length && <Button size="sm" variant="primary" onClick={()=>setCreating({ property_id: session.property?.id || '', entity_id: session.entity?.id || '' })}>New project</Button>}
-    </>}/>
+    </>} main={!!entities.length && { label: 'New project', onClick: newProject }}/>
     {current && <div className="flex items-center justify-between gap-3 text-xs font-medium text-brand">
       <BackLink href="#/tasks">Projects & tasks</BackLink>
       <a href={'#/project/'+current.id} className="hover:underline">Project details</a>
@@ -225,7 +225,7 @@ function Workspace({projectId,taskId,only}) {
     {scope.length>0 && <div className="flex flex-col gap-1.5 md:flex-row md:items-center md:gap-2">
       <div className="flex flex-nowrap items-center gap-1.5 md:min-w-0 md:flex-1">
         <Input className="min-w-0 flex-1" type="search" aria-label="Search tasks" placeholder="Search tasks, tags or people" value={search} onChange={e=>setSearch(e.target.value)}/>
-        {filtered && <Button size="sm" variant="ghost" onClick={()=>{setSearch('');setOwner('');setStatus('');setProject('');}}>Clear</Button>}
+        {filtered && <Button size="sm" onClick={()=>{setSearch('');setOwner('');setStatus('');setProject('');}}>Clear</Button>}
       </div>
       <div className="no-scrollbar flex flex-nowrap items-center gap-1.5 overflow-x-auto md:overflow-visible">
         {!projectId && scope.length>1 && <Picker className="min-w-0 max-w-[180px] shrink-0" aria-label="Filter project" value={project} onChange={e=>setProject(e.target.value)}>
@@ -248,7 +248,7 @@ function Workspace({projectId,taskId,only}) {
       </div>
     </div>}
     {!scope.length ? <EmptyState title={only ? PROJECT_KINDS[only].empty : 'Start your first project'} body={entities.length?'Create a blank project or use a template to schedule your tasks.':'A project needs an owning entity with write access.'}
-      action={entities.length ? <Button variant="primary" onClick={()=>setCreating({ property_id: session.property?.id || '', entity_id: session.entity?.id || '' })}>New project</Button> : session.isOwner && <a href="#/settings/entities" className="text-brand underline">Manage entities</a>}/> :
+      action={entities.length ? <Button onClick={newProject}>New project</Button> : session.can('owners') && session.isOwner && <a href="#/owners" className="text-brand underline">Manage entities</a>}/> :
     filtered && !matches.length && !project ? <EmptyState title="No matching tasks" body="Try another search or clear the filters."/> :
     view==='Gantt' ? <GanttChart
       cards={cards}
@@ -275,7 +275,7 @@ function Workspace({projectId,taskId,only}) {
         <TaskAddMenu
           taskName={t.name}
           canSubtask={proj ? session.canWrite(proj.entity_id) : false}
-          canOneShot={session.isOwner}
+          canOneShot={session.isOwner && session.can('recipes')}
           onSubtask={() => add(proj, t)}
           onOneShot={() => setOneShotTask(t)}
         />
@@ -374,7 +374,7 @@ function Workspace({projectId,taskId,only}) {
                               <TaskAddMenu
                                 taskName={t.name}
                                 canSubtask={canWrite}
-                                canOneShot={session.isOwner}
+                                canOneShot={session.isOwner && session.can('recipes')}
                                 onSubtask={() => add(p, t)}
                                 onOneShot={() => setOneShotTask(t)}
                               />
@@ -413,7 +413,7 @@ function Workspace({projectId,taskId,only}) {
       onSaved={()=>{setCreating(null); projects.reload();}}/>}
     {edit && <TaskEditorModal key={edit.id||'new'} task={edit} projects={edit.id?scope:writable} rows={rows} people={people}
       canWrite={session.canWrite(byProject.get(edit.project_id).entity_id)} isOwner={session.isOwner}
-      onOneShot={edit.id ? () => setOneShotTask(edit) : null}
+      onOneShot={edit.id && session.can('recipes') ? () => setOneShotTask(edit) : null}
       onClose={close}
       onSave={async patch=>{if (Object.keys(patch).length) await save(edit,patch);close();}}
       onDelete={async()=>{await api.del('/api/tasks/'+edit.id);tasks.setData(list=>list.filter(t=>t.id!==edit.id));close();}}

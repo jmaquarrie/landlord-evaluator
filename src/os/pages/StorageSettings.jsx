@@ -79,7 +79,7 @@ export function StorageSettings() {
                 {busy === 'p' ? 'Copying…' : `Copy ${s.files - s.in_drive} older file${s.files - s.in_drive === 1 ? '' : 's'} to Drive`}
               </Button>
             )}
-            <Button variant="ghost" disabled={!!busy} onClick={async () => {
+            <Button disabled={!!busy} onClick={async () => {
               if (!(await confirmDialog({
                 title: 'Disconnect Google Drive',
                 message: 'Disconnect Google Drive? Files already there stay there.',

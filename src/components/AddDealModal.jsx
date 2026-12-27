@@ -93,7 +93,7 @@ export default function AddDealModal({ open, onClose }) {
         <>
           <Button onClick={onClose}>Cancel</Button>
           <Button variant="primary" onClick={save} disabled={saving}>
-            {saving ? 'Saving…' : 'Add and analyse'}
+            {saving ? 'Saving…' : 'Save'}
           </Button>
         </>
       }

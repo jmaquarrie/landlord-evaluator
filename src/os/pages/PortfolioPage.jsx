@@ -14,6 +14,7 @@ import { api, useLoad } from '../api.js';
 import { entityFilter, useSession } from '../session.jsx';
 import { CustomFieldInputs, EntityChip, EntityDot, ErrorNotice, Loading, PageHeader, RequireServer, SectionEmpty, Table, TableHeader, formatCustom, useFieldDefs } from '../components.jsx';
 import { ENTITY_KINDS, NATIONS, dayMonth, kindLabel, sharePct, todayIso, STRATEGIES } from '../format.js';
+import { stored } from '../../lib/format.js';
 
 // The map library loads only when the map is opened.
 const PropertyMap = lazy(() => import('../components/PropertyMap.jsx'));
@@ -22,7 +23,6 @@ export default function PortfolioPage({ tab }) {
   if (OWNERS_SECTIONS.some((s) => s.id === tab)) return <OwnersPage section={tab} />;
   return (
     <RequireServer title="Portfolio">
-      <PageHeader title="Portfolio" />
       <PropertiesTab />
     </RequireServer>
   );
@@ -32,7 +32,6 @@ export default function PortfolioPage({ tab }) {
 export function OwnersPage({ section }) {
   return (
     <RequireServer title="Owners">
-      <PageHeader title="Owners" />
       <Sections name="owners" sections={OWNERS_SECTIONS} wanted={section === 'people' ? 'people' : null}>
         {(id) => (id === 'people' ? <PeopleTab /> : <EntitiesTab />)}
       </Sections>
@@ -56,7 +55,7 @@ function cell(key, { rents, agents, profits, equities }) {
     equity: (p) => <Money value={equities.get(p.id)} />,
     rent: (p) => (rents[p.id] ? money(rents[p.id]) : '—'),
     strategy: (p) => STRATEGIES.find((s) => s.value === p.strategy)?.label ?? '—',
-    tenure: (p) => (p.tenure ? String(p.tenure).replaceAll('_', ' ').replace(/^./, (c) => c.toUpperCase()) : '—'),
+    tenure: (p) => stored(p.tenure),
     purchase_price: (p) => (p.purchase_price == null ? '—' : money(p.purchase_price)),
     letting_agent_id: (p) => agents[p.letting_agent_id] || '—',
   }[key] || ((p) => (p[key] === '' || p[key] == null ? '—' : String(p[key])));
@@ -76,7 +75,7 @@ function PropertiesTab() {
   const [view, setView] = useKept('portfolio:view', 'list');
   const [groupMode, setGroupMode] = useKept('portfolio:group', 'entity');
   const defs = useFieldDefs('property');
-  const all = allColumns(defs.data);
+  const all = allColumns(defs.data).filter((c) => session.can('finance') || !['profit_month', 'equity'].includes(c.key));
   const shown = shownColumns(session.preferences?.portfolio, all);
   const has = (key) => shown.some((c) => c.key === key);
   // Loaded only when something on screen shows them.
@@ -135,6 +134,10 @@ function PropertiesTab() {
   ];
   const emptyState = <div className="p-3 sm:p-4"><SectionEmpty title="No properties yet" body={session.entities.length ? 'Add your first property, or switch to Household to see all of them.' : 'Create an owning entity first (Contacts › Owners), then add properties to it.'} /></div>;
   return (
+    <>
+    <PageHeader title="Properties"
+      menu={[view === 'list' && { label: 'Edit columns', onClick: () => setEditingColumns(true) }]}
+      main={writable.length > 0 && { label: 'New property', onClick: () => setAdding(true) }} />
     <Card padded={false}>
       <TableHeader title="Properties" subtitle={`${list.data?.length ?? 0} ${session.entity ? `in ${session.entity.name}` : 'across all entities'}`}
         actions={<>
@@ -142,8 +145,6 @@ function PropertiesTab() {
           {view === 'list' && !session.entity && (
             <Segmented size="sm" label="Group properties" value={groupMode} onChange={setGroupMode} options={[{ value: 'entity', label: 'By entity' }, { value: 'flat', label: 'All' }]} />
           )}
-          {view === 'list' && <Button onClick={() => setEditingColumns(true)}>Edit columns</Button>}
-          {writable.length > 0 && <Button variant="primary" onClick={() => setAdding(true)}>New property</Button>}
         </>} />
       <div className="px-3 sm:px-4"><ErrorNotice error={list.error} onRetry={list.reload} /><ErrorNotice error={books.error || worth.error} /></div>
       {list.loading ? <Loading /> : view === 'map' && list.data?.length ? (
@@ -181,6 +182,7 @@ function PropertiesTab() {
       )}
       {adding && <AddPropertyModal entities={writable} defaultEntity={session.entity?.id} onClose={() => setAdding(false)} onSaved={(p) => navigate(`/property/${p.id}`)} />}
     </Card>
+    </>
   );
 }
 
@@ -199,7 +201,7 @@ export function AddPropertyModal({ entities, defaultEntity, onClose, onSaved }) 
     }
   };
   return (
-    <Modal open title="New property" onClose={onClose} wide footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" onClick={save} disabled={!form.name || !form.entity_id}>New property</Button></>}>
+    <Modal open title="New property" onClose={onClose} wide footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" onClick={save} disabled={!form.name || !form.entity_id}>Save</Button></>}>
       <div className="space-y-4">
         <ErrorNotice error={error} />
         <div className="grid gap-3 sm:grid-cols-2">
@@ -229,9 +231,7 @@ function EntitiesTab() {
   const personName = (id) => people.data?.find((p) => p.id === id)?.name ?? '…';
   return (
     <div className="space-y-4">
-      <div className="flex justify-end">
-        {session.isOwner && <Button variant="primary" onClick={() => setAdding(true)}>New entity</Button>}
-      </div>
+      <PageHeader title="Owners" main={session.isOwner && { label: 'New entity', onClick: () => setAdding(true) }} />
       <ErrorNotice error={ownership.error} />
       {session.entities.length === 0 && (
         <SectionEmpty title="No owning entities yet" body="An entity is whatever holds title: a joint personal holding, a sole holding, or a limited company. Add one for each." />
@@ -243,7 +243,7 @@ function EntitiesTab() {
             <button key={e.id} type="button" onClick={() => navigate(`/entity/${e.id}`)} className="panel-inset p-3 sm:p-4 text-left transition hover:border-ink/30">
               <div className="flex items-center gap-2">
                 <EntityDot entity={e} className="h-3 w-3" />
-                <Heading size="title">{e.name}</Heading>
+                <Heading as="h2" size="title">{e.name}</Heading>
               </div>
               <p className="mt-0.5 text-sm text-muted">{kindLabel(e.kind)}{e.company_number ? ` · ${e.company_number}` : ''}</p>
               <div className="mt-4 space-y-1.5">
@@ -319,7 +319,7 @@ function PeopleTab() {
   const people = useLoad(() => api.get('/api/people', { sort: 'name' }), 'people');
   const [editing, setEditing] = useState(null);
   return (
-    <Card title="People" actions={session.isOwner && <Button variant="primary" onClick={() => setEditing({})}>New person</Button>}>
+    <Card title="People" actions={session.isOwner && <Button onClick={() => setEditing({})}>New person</Button>}>
       <ErrorNotice error={people.error} />
       {people.loading ? <Loading /> : (
         <Table rows={people.data} onRowClick={session.isOwner ? setEditing : undefined}

@@ -6,7 +6,7 @@ import { useSession } from '../session.jsx';
 
 /** all: [{ key, label }]. shown: keys in order. onSave(keys, or null for the standard ones) may be async. */
 export default function ColumnEditor({ all, shown, standard, onSave, onClose, ownFields = true }) {
-  const { isOwner } = useSession();
+  const { isAdmin } = useSession();
   const [keys, setKeys] = useState(shown);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
@@ -20,7 +20,7 @@ export default function ColumnEditor({ all, shown, standard, onSave, onClose, ow
   const free = all.filter((c) => !keys.includes(c.key));
   return (
     <Modal open title="Edit columns" onClose={onClose} footer={<>
-      <Button variant="ghost" disabled={busy} onClick={() => setKeys(standard)}>Reset</Button>
+      <Button disabled={busy} onClick={() => setKeys(standard)}>Reset</Button>
       <Button disabled={busy} onClick={onClose}>Cancel</Button>
       <Button variant="primary" disabled={busy} onClick={save}>Save</Button>
     </>}>
@@ -47,7 +47,7 @@ export default function ColumnEditor({ all, shown, standard, onSave, onClose, ow
             {free.map((c) => <Chip key={c.key} onClick={() => setKeys([...keys, c.key])}>{c.label}</Chip>)}
           </div>
           {!free.length && <p className="text-sm text-muted">Every column is shown.</p>}
-          {isOwner && ownFields && <p className="mt-2 text-xs text-muted">Need something else? <a href="#/settings/fields" className="text-brand underline">Add your own field</a> and it shows here.</p>}
+          {isAdmin && ownFields && <p className="mt-2 text-xs text-muted">Need something else? <a href="#/settings/fields" className="text-brand underline">Add your own field</a> and it shows here.</p>}
         </div>
       </div>
     </Modal>

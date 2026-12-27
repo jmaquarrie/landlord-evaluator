@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { gbp } from '../../lib/format.js';
 import { EPC_BANDS, PROPERTY_TYPES } from '../../lib/defaults.js';
 import { SIGNALS } from '../../lib/signals.js';
-import { Button, Card, NumberInput, Select, TextArea, TextInput, Tag, cx, Chip, Picker } from '../../components/ui.jsx';
+import { Button, Card, NumberInput, Select, TextArea, TextInput, Tag, Chip, Picker } from '../../components/ui.jsx';
 
 const OFFER_STATUS = [
   { value: 'pending', label: 'Pending' },

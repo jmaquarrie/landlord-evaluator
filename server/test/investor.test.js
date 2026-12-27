@@ -156,6 +156,8 @@ describe('purchase hand-off', () => {
     expect((await state()).deals.find((d) => d.id === 'one')).toMatchObject({ propertyId: p.id, stage: 'Refurb' });
     const activity = await call('GET', '/api/investor/history/' + p.id);
     expect(activity.team).toContainEqual(expect.objectContaining({ role: 'Solicitor', id: 'solicitor' }));
+    expect(activity.events.some((e) => e.title.startsWith('Created property'))).toBe(true);
+    expect(activity.events.some((e) => /^\w+ · \w+ · /.test(e.title))).toBe(false);
     expect(activity.projects[0].id).toBe(project.id);
     expect(activity.deals[0].id).toBe('one');
     expect(activity.next.id).toBe(project.id + ':scope');

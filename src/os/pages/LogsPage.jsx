@@ -56,10 +56,8 @@ function Logs() {
   return (
     <div className="space-y-3">
       <PageHeader title="Logs" info="Everything the app and the server did in the last 24 hours. Older lines are deleted automatically. What you type is never logged, only which fields were sent. Saved changes stay in Activity for good."
-        actions={<>
-          {items.length > 0 && <Button onClick={() => setOpen(open.size ? new Set() : new Set(items.map((i) => i.id)))}>{open.size ? 'Close all' : 'Open all'}</Button>}
-          <Button disabled={busy} onClick={() => load()}>{busy ? 'Refreshing…' : 'Refresh'}</Button>
-        </>} />
+        refresh={{ busy, onClick: () => load() }}
+        menu={[{ label: open.size ? 'Close all' : 'Open all', disabled: !items.length, onClick: () => setOpen(open.size ? new Set() : new Set(items.map((i) => i.id))) }]} />
       <div className="flex flex-wrap items-center gap-2">
         <Input type="search" aria-label="Search logs" placeholder="Search logs" className="min-w-0 basis-full sm:flex-1 sm:basis-auto" value={typed} onChange={(e) => setTyped(e.target.value)} />
         <div className="w-44"><Select aria-label="Show" value={filter.source} onChange={(source) => setFilter((f) => ({ ...f, source }))} options={OPTIONS} /></div>
@@ -99,7 +97,7 @@ function Row({ item, open, onToggle }) {
               <div key={k} className="sm:flex sm:gap-3">
                 <dt className="shrink-0 text-muted sm:w-28">{label(k)}</dt>
                 <dd className="min-w-0 flex-1">{typeof v === 'object' || String(v).includes('\n')
-                  ? <pre className="max-h-80 overflow-auto whitespace-pre-wrap break-words panel-inset p-2 font-mono text-2xs">{text(v)}</pre>
+                  ? <pre tabIndex={0} className="max-h-80 overflow-auto whitespace-pre-wrap break-words panel-inset p-2 font-mono text-2xs">{text(v)}</pre>
                   : <span className="break-words">{text(v)}</span>}</dd>
               </div>
             ))}

@@ -12,11 +12,16 @@ import { useSession } from '../session.jsx';
 export default function NotificationSettings() {
   const session = useSession();
   const nc = useNotificationCenter();
-  const available = useMemo(() => availableNotificationTypes(session.isOwner), [session.isOwner]);
   const settingsLoad = useLoad(
     () => api.get('/api/notifications/settings'),
     `notification-settings-${session.me?.user?.id || 'owner'}`,
   );
+
+  // The server knows which kinds this account can get.
+  const available = useMemo(() => {
+    const sent = settingsLoad.data?.types && new Set(settingsLoad.data.types.map((t) => t.id));
+    return availableNotificationTypes(session.isOwner).filter((t) => !sent || sent.has(t.id));
+  }, [session.isOwner, settingsLoad.data]);
 
   const [disabledTypes, setDisabledTypes] = useState([]);
   const [saving, setSaving] = useState(false);

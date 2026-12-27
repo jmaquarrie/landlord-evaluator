@@ -1,5 +1,7 @@
 // Figure boxes you can add beside the ones Today starts with (F-456), by the kind of record they count.
 // The number comes from server/src/domain/todayBoxes.js under the same id.
+import { boxArea } from './areas.js';
+
 export const EXTRA_BOXES = [
   { id: 'deals:viewings', group: 'Deals', label: 'Viewings booked', hint: 'Still to come', href: '#/viewings', ownerOnly: true },
   { id: 'properties:empty', group: 'Properties', label: 'Empty properties', hint: 'Owned, no tenancy today', href: '#/portfolio' },
@@ -24,8 +26,11 @@ export const PROFIT_THIS_MONTH = 'profit:month';
 
 export const boxById = (id) => EXTRA_BOXES.find((b) => b.id === id) || null;
 
+/** May this person (the session) have the box? */
+export const canShowBox = ({ isOwner, can }, box) => (isOwner || !box.ownerOnly) && can(boxArea(box.id));
+
 /** The next ten not on Today yet, grouped by the kind of record: [[group, boxes], …]. */
-export function boxesToAdd(added, isOwner = true, count = 10) {
-  const free = EXTRA_BOXES.filter((b) => !added.includes(b.id) && (isOwner || !b.ownerOnly)).slice(0, count);
+export function boxesToAdd(added, session, count = 10) {
+  const free = EXTRA_BOXES.filter((b) => !added.includes(b.id) && canShowBox(session, b)).slice(0, count);
   return [...new Set(free.map((b) => b.group))].map((g) => [g, free.filter((b) => b.group === g)]);
 }

@@ -3,7 +3,7 @@ import { applyAppearance, savedAppearance } from './lib/appearance.js';
 import Countdowns from './os/components/Countdowns.jsx';
 import { Component, Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { SETTINGS_GROUPS, settingsSection } from './lib/settingsMenu.js';
+import { settingsGroups, settingsSection } from './lib/settingsMenu.js';
 import { SettingsResults, useSettingsSearch } from './os/components/SettingsSearch.jsx';
 import { goBack, navigate } from './router.js';
 import { rememberSearch, useLastSearch } from './lib/lastSearch.js';
@@ -11,7 +11,8 @@ import ObjectActions from './os/components/ObjectActions.jsx';
 import { api, openFile, useLoad } from './os/api.js';
 import { StoreProvider, useStore } from './state/store.jsx';
 import { useRoute } from './router.js';
-import { Button, Modal, Segmented, Tag, TextInput, cx, IconButton, TextButton, Heading, Glyph, tabClass, useTabInView, Input, LogoLoader } from './components/ui.jsx';
+import { useDialogFocus } from './lib/dialogFocus.js';
+import { Button, EmptyState, Modal, Segmented, Tag, TextInput, cx, IconButton, TextButton, Heading, Glyph, tabClass, useTabInView, Input, LogoLoader } from './components/ui.jsx';
 import { PageOwner, usePagesWithDocked } from './lib/dockedModals.js';
 import { ConfirmProvider } from './os/ConfirmDialog.jsx';
 import { DirectCallHost } from './os/components/DirectCall.jsx';
@@ -138,8 +139,6 @@ const NAV = [
   { id: 'recipes', label: 'Recipes', href: '#/recipes', icon: icon(<><circle cx="6" cy="6" r="2.5" /><circle cx="18" cy="6" r="2.5" /><circle cx="12" cy="18" r="2.5" /><path d="M8.5 6h7M7.5 8l3.5 7.5M16.5 8l-3.5 7.5" /></>) },
   { id: 'settings', label: 'Settings', href: '#/settings', icon: icon(<><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0" /><circle cx="16" cy="6" r="2" /><circle cx="10" cy="12" r="2" /><circle cx="18" cy="18" r="2" /></>) },
 ];
-
-const canNavigate = (id, owner) => owner || !['workflows','workshop','engagement','recipes','call','calls','history','scan','deal-inbox','lists'].includes(id);
 
 const SECTION_NAV = {
   'buy-box': 'deals', workflows: 'workflows', recipes: 'recipes', call: 'call', calls: 'calls', deal: 'deals', deals: 'deals', 'deal-inbox': 'deal-inbox', viewings: 'viewings', owners: 'owners', calendar: 'viewings', areas: 'areas', rents: 'rents', 'rental-rules': 'rental-rules', outreach: 'deals', assumptions: 'deals',
@@ -495,11 +494,11 @@ function EditMenuModal({ open, onClose, byId, currentPref, onSaved }) {
 
   useEffect(() => {
     if (open && !wasOpen.current) {
-      setEntries(resolveEditableSidebarEntries(DESTINATIONS, byId, currentPref, (id) => canNavigate(id, session.isOwner)));
+      setEntries(resolveEditableSidebarEntries(DESTINATIONS, byId, currentPref, session.canOpen));
       setError(null);
     }
     wasOpen.current = open;
-  }, [open, byId, currentPref, session.isOwner]);
+  }, [open, byId, currentPref, session.canOpen]);
 
   const toggleGroupExpand = (key) => {
     setExpanded((prev) => {
@@ -570,10 +569,10 @@ function EditMenuModal({ open, onClose, byId, currentPref, onSaved }) {
       footer={(
         <div className="flex w-full flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-1.5">
-            <Button size="sm" variant="ghost" disabled={saving} onClick={handleReset}>
+            <Button size="sm" disabled={saving} onClick={handleReset}>
               Reset to default
             </Button>
-            <Button size="sm" variant="ghost" disabled={saving} onClick={handleStreamlined}>
+            <Button size="sm" disabled={saving} onClick={handleStreamlined}>
               Streamlined layout
             </Button>
           </div>
@@ -696,7 +695,8 @@ function DarkModeIcon() {
 
 /** The side menu while you are in Settings: its pages, with Back to Today at the top. */
 function SettingsMenu({ section }) {
-  const active = settingsSection(section);
+  const session = useSession();
+  const active = settingsSection(section, session.status !== 'ready' || session.isAdmin);
   const row = 'flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-sm font-medium transition';
   const current = useRef(null);
   const search = useSettingsSearch({ dark: true });
@@ -706,7 +706,7 @@ function SettingsMenu({ section }) {
       <a href="#/" className={cx(row, 'mb-2 text-white/80 hover:bg-white/[0.07] hover:text-white')}><Glyph name="left" />Back</a>
       <div className="mb-2.5 px-0.5">{search.box}</div>
       <div className="no-scrollbar min-h-0 flex-1 overflow-y-auto">
-      {search.results ? <SettingsResults dark results={search.results} query={search.query} active={active} /> : SETTINGS_GROUPS.map((g) => (
+      {search.results ? <SettingsResults dark results={search.results} query={search.query} active={active} /> : settingsGroups(session.status !== 'ready' || session.isAdmin).map((g) => (
         <div key={g.label} role="group" aria-label={g.label} className="mb-2.5 flex flex-col gap-0.5">
           <div className="px-2.5 pb-0.5 text-2xs font-semibold uppercase tracking-wide text-white/50">{g.label}</div>
           {g.items.map((s) => (
@@ -737,7 +737,7 @@ function Sidebar({ active: here, settings, onNavigate }) {
     window.addEventListener('nectar:edit-menu', edit);
     return () => { window.removeEventListener('nectar:sidebar-nav', sync); window.removeEventListener('nectar:edit-menu', edit); };
   }, []);
-  const summary=useResearchSummary(session.isOwner);
+  const summary=useResearchSummary(session.isOwner && session.can('deals'));
   const count=summary.data?.newCount || 0;
   const { deals } = useStore();
   const stageMeta = useStageMeta();
@@ -767,7 +767,7 @@ function Sidebar({ active: here, settings, onNavigate }) {
   );
   const byId = Object.fromEntries(NAV.map((n) => [n.id, n]));
   const sidebarPref = session.preferences?.sidebarNav ?? localNav;
-  const entries = resolveVisibleSidebarEntries(DESTINATIONS, byId, sidebarPref, (id) => canNavigate(id, session.isOwner));
+  const entries = resolveVisibleSidebarEntries(DESTINATIONS, byId, sidebarPref, session.canOpen);
   return (
     <div className="flex h-full flex-col gap-2 bg-menu px-2 py-2.5">
       <div className="px-1.5"><Logo small /></div>
@@ -829,7 +829,7 @@ function Sidebar({ active: here, settings, onNavigate }) {
       <div className="mt-auto flex flex-col gap-1 border-t border-white/10 pt-2.5">
         <SidebarWorkspaceCard onNavigate={onNavigate} />
         <div className="flex gap-1">
-          {session.isOwner && <SidebarIcon label="History" href={byId.history.href} on={active === 'history'} onClick={leave}>{byId.history.icon}</SidebarIcon>}
+          {session.isAdmin && <SidebarIcon label="History" href={byId.history.href} on={active === 'history'} onClick={leave}>{byId.history.icon}</SidebarIcon>}
           <SidebarIcon label="Settings" href={byId.settings.href} on={active === 'settings'} onClick={leave}>{byId.settings.icon}</SidebarIcon>
           <DarkModeIcon />
           <SidebarIcon label="Edit menu" onClick={() => { setMenu(null); setEditOpen(true); }}>
@@ -872,15 +872,16 @@ function QuickView({item,close,go}) {
   </div>;
 }
 
+// `nav` is the menu page each kind is on, so a kind you can't open isn't offered.
 const SEARCH_TYPES = [
-  { id: 'properties', label: 'Properties', singular: 'Property' },
-  { id: 'deals', label: 'Deals', singular: 'Deal' },
-  { id: 'projects', label: 'Projects', singular: 'Project' },
-  { id: 'tasks', label: 'Tasks', singular: 'Task' },
-  { id: 'contacts', label: 'Contacts', singular: 'Contact' },
-  { id: 'companies', label: 'Companies', singular: 'Company' },
-  { id: 'emails', label: 'Emails', singular: 'Email' },
-  { id: 'documents', label: 'Documents', singular: 'Document' },
+  { id: 'properties', nav: 'portfolio', label: 'Properties', singular: 'Property' },
+  { id: 'deals', nav: 'deals', label: 'Deals', singular: 'Deal' },
+  { id: 'projects', nav: 'projects', label: 'Projects', singular: 'Project' },
+  { id: 'tasks', nav: 'projects', label: 'Tasks', singular: 'Task' },
+  { id: 'contacts', nav: 'contacts', label: 'Contacts', singular: 'Contact' },
+  { id: 'companies', nav: 'companies', label: 'Companies', singular: 'Company' },
+  { id: 'emails', nav: 'email', label: 'Emails', singular: 'Email' },
+  { id: 'documents', nav: 'ask', label: 'Documents', singular: 'Document' },
 ];
 
 const ALL_SEARCH_TYPES = SEARCH_TYPES.map((t) => t.id);
@@ -898,12 +899,13 @@ function AdvancedSearchModal({ initialQuery = '', initial = null, onClose, onSel
   const [loading, setLoading] = useState(false);
   const [nonce, setNonce] = useState(0);
 
+  const offered = SEARCH_TYPES.filter((t) => session.canOpen(t.nav));
   const toggleType = (id) => {
     setTypes((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
   };
 
   useEffect(() => {
-    const selected = new Set(types);
+    const selected = new Set(types.filter((id) => offered.some((t) => t.id === id)));
     if (!selected.size) {
       setResults([]);
       setLoading(false);
@@ -1019,7 +1021,7 @@ function AdvancedSearchModal({ initialQuery = '', initial = null, onClose, onSel
             .catch(() => []),
         );
       }
-      if (ready && session.isOwner && selected.has('emails')) {
+      if (ready && selected.has('emails')) {
         tasks.push(
           api.get('/api/email', { ...(term ? { q: term } : {}), limit: 100 })
             .then((rows) => (rows || []).map((e) => ({
@@ -1073,7 +1075,7 @@ function AdvancedSearchModal({ initialQuery = '', initial = null, onClose, onSel
       live = false;
       clearTimeout(timer);
     };
-  }, [query, types, dateFrom, dateTo, statusFilter, session.status, session.entity, session.isOwner, deals, nonce]);
+  }, [query, types, dateFrom, dateTo, statusFilter, session.status, session.entity, session.canOpen, deals, nonce]);
 
   const reset = () => {
     setQuery('');
@@ -1131,28 +1133,23 @@ function AdvancedSearchModal({ initialQuery = '', initial = null, onClose, onSel
               </div>
             </div>
             <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
-              {SEARCH_TYPES.map((t) => {
-                const disabled = t.id === 'emails' && session.status === 'ready' && !session.isOwner;
-                return (
+              {offered.map((t) => (
                   <label
                     key={t.id}
                     className={cx(
                       'flex cursor-pointer items-center gap-2 rounded-md border border-line px-2.5 py-1.5 text-sm',
                       types.includes(t.id) ? 'border-brand/40 bg-brand-soft/30 text-ink' : 'bg-surface text-muted',
-                      disabled && 'cursor-not-allowed opacity-50',
                     )}
                   >
                     <input
                       type="checkbox"
                       checked={types.includes(t.id)}
-                      disabled={disabled}
                       onChange={() => toggleType(t.id)}
                       className="accent-brand"
                     />
                     <span>{t.label}</span>
                   </label>
-                );
-              })}
+              ))}
             </div>
           </div>
 
@@ -1243,11 +1240,11 @@ function RecordSearch({ autoFocus, onDone }) {
       const query = { q:queryText, limit:5 };
       const scoped = session.entity ? {...query, entity_id:session.entity.id} : query;
       const results = await Promise.allSettled([
-        api.get('/api/contacts', query, signal),
-        api.get('/api/companies', query, signal),
-        api.get('/api/properties', scoped, signal),
-        api.get('/api/projects', scoped, signal),
-        api.get('/api/tasks', query, signal),
+        session.canOpen('contacts') ? api.get('/api/contacts', query, signal) : [],
+        session.canOpen('companies') ? api.get('/api/companies', query, signal) : [],
+        session.canOpen('portfolio') ? api.get('/api/properties', scoped, signal) : [],
+        session.canOpen('projects') ? api.get('/api/projects', scoped, signal) : [],
+        session.canOpen('projects') ? api.get('/api/tasks', query, signal) : [],
         session.isOwner ? api.get('/api/investor/search', {q:queryText}, signal) : [],
       ]);
       if (signal.aborted) return;
@@ -1255,7 +1252,7 @@ function RecordSearch({ autoFocus, onDone }) {
       setHits({contacts,companies,properties,projects,tasks,more,partial:results.some(r => r.status === 'rejected')});
     }, 200);
     return () => { controller.abort(); clearTimeout(timer); };
-  }, [queryText, open, session.status, session.entityId, session.isOwner]);
+  }, [queryText, open, session.status, session.entityId, session.isOwner, session.canOpen]);
   useEffect(() => {
     if (cursor >= 0) document.getElementById(listId+'-'+cursor)?.scrollIntoView({block:'nearest'});
   }, [cursor,listId]);
@@ -1264,7 +1261,7 @@ function RecordSearch({ autoFocus, onDone }) {
     window.addEventListener('mousedown', close);
     return () => window.removeEventListener('mousedown', close);
   }, []);
-  const dealHits = term.length >= 2 ? deals.filter((d) => [d.address, d.postcode].some((x) => x?.toLowerCase().includes(term))).slice(0, 5) : [];
+  const dealHits = term.length >= 2 && session.canOpen('deals') ? deals.filter((d) => [d.address, d.postcode].some((x) => x?.toLowerCase().includes(term))).slice(0, 5) : [];
   const go = (path, item) => {
     setPreview(null);
     setOpen(false);
@@ -1277,7 +1274,7 @@ function RecordSearch({ autoFocus, onDone }) {
   };
   const [actionMsg, setActionMsg] = useState(null);
   const runCalendarSync = async () => {
-    setActionMsg('Syncing calendars…');
+    setActionMsg('Refreshing calendars…');
     try {
       const r = await api.post('/api/calendar/sync-inbound', {});
       setActionMsg(r?.asked ? 'n8n is reading your calendars.' : r?.google ? 'Google is read every 15 minutes. Add the Sync now address in Calendar sync to do it on demand.' : r?.skipped ? 'Set up Google in Calendar, Calendar sync first.' : 'Calendars synced.');
@@ -1287,24 +1284,24 @@ function RecordSearch({ autoFocus, onDone }) {
     setTimeout(() => setActionMsg(null), 3500);
   };
   const quickActions = [
-    { id: 'act-report', title: 'Build custom report', sub: 'Cross-object charts, tables & pivots', path: '/reports/new', ownerOnly: true, action: true },
-    { id: 'act-recipe', title: 'Draft new recipe', sub: 'Open visual builder', path: '/recipes/new', ownerOnly: true, action: true },
-    { id: 'act-call', title: 'New one-shot', sub: 'AI script or one-shot automation', path: '/recipes/one-shots?new=one-shot', ownerOnly: true, action: true },
-    { id: 'act-sync-cal', title: 'Sync calendars now', sub: 'Read your Google calendars again', onSelect: runCalendarSync, ownerOnly: true, action: true },
-    { id: 'act-ai-agents', title: 'Configure AI agents', sub: 'Settings › AI and Hermes', path: '/settings/ai', ownerOnly: true, action: true },
-    { id: 'act-deal-inbox', title: 'Open Deal Inbox', sub: 'New portal matches & map view', path: '/deal-inbox', ownerOnly: true, action: true },
-    { id: 'act-telegram', title: 'Open Telegram approvals', sub: 'Settings › Recipes & calls', path: '/settings/recipes', ownerOnly: true, action: true },
-    { id: 'act-documents', title: 'Search inside documents', sub: 'Ask a question about your files', path: '/ask', action: true },
+    { id: 'act-report', title: 'Build custom report', sub: 'Cross-object charts, tables & pivots', path: '/reports/new', nav: 'reports', ownerOnly: true, action: true },
+    { id: 'act-recipe', title: 'Draft new recipe', sub: 'Open visual builder', path: '/recipes/new', nav: 'recipes', action: true },
+    { id: 'act-call', title: 'New one-shot', sub: 'AI script or one-shot automation', path: '/recipes/one-shots?new=one-shot', nav: 'recipes', action: true },
+    { id: 'act-sync-cal', title: 'Refresh calendars', sub: 'Read your Google calendars again', onSelect: runCalendarSync, nav: 'viewings', ownerOnly: true, action: true },
+    { id: 'act-ai-agents', title: 'Configure AI agents', sub: 'Settings › AI and Hermes', path: '/settings/ai', admin: true, action: true },
+    { id: 'act-deal-inbox', title: 'Open Deal Inbox', sub: 'New portal matches & map view', path: '/deal-inbox', nav: 'deal-inbox', action: true },
+    { id: 'act-telegram', title: 'Open Telegram approvals', sub: 'Settings › Recipes & calls', path: '/settings/recipes', admin: true, action: true },
+    { id: 'act-documents', title: 'Search inside documents', sub: 'Ask a question about your files', path: '/ask', nav: 'ask', action: true },
     { id: 'act-notifications', title: 'Notification settings', sub: 'Settings › Notifications', path: '/settings/notifications', action: true },
     { id: 'act-shortcuts', title: 'Show keyboard shortcuts', sub: 'Press ? anytime', onSelect: () => window.dispatchEvent(new Event('nectar:shortcuts')), action: true },
-  ].filter((a) => !a.ownerOnly || session.status !== 'ready' || session.isOwner);
+  ].filter((a) => offers(session, a));
   const matchedActions = term.length < 2
     ? quickActions
     : quickActions.filter((a) => `${a.title} ${a.sub}`.toLowerCase().includes(term));
 
-  const pages = term.length < 2 ? [] : NAV.filter(n => canNavigate(n.id, session.isOwner) && n.label.toLowerCase().includes(term))
+  const pages = term.length < 2 ? [] : NAV.filter(n => session.canOpen(n.id) && n.label.toLowerCase().includes(term))
     .map(n => ({...n,title:n.label,path:n.href,page:true}))
-    .concat(SECTION_LINKS.filter(s => canNavigate(s.nav, session.isOwner) && s.title.toLowerCase().includes(term)).map(s => ({...s,page:true})));
+    .concat(SECTION_LINKS.filter(s => session.canOpen(s.nav) && s.title.toLowerCase().includes(term)).map(s => ({...s,page:true})));
   const groups = [
     { label: 'Quick actions', rows: matchedActions },
     { label: 'Pages', rows: pages },
@@ -1410,31 +1407,34 @@ function RecordSearch({ autoFocus, onDone }) {
         )}
         {open && term.length >= 2 && !hits.loading && !hits.partial && groups.length === 0 && (
           <div className="panel-pop absolute left-0 right-0 top-full z-40 mt-1 p-3 text-sm text-muted">
-            No matches. <TextButton onClick={() => go('/ask')}>Search inside documents</TextButton>
+            No matches.{session.canOpen('ask') && <> <TextButton onClick={() => go('/ask')}>Search inside documents</TextButton></>}
           </div>
         )}
       </div>
   );
 }
 
+/** Is a shortcut (`nav`: the menu page it uses) any use to this person? */
+const offers = (session, item) => session.status !== 'ready'
+  || ((!item.nav || session.canOpen(item.nav)) && (!item.ownerOnly || session.isOwner) && (!item.admin || session.isAdmin));
+
 // Each opens its page with the form for a new one already up (F-494). Scan and report are forms themselves.
 const QUICK_CREATE_ITEMS = [
-  { id: 'scan', label: 'New scan', href: '#/scan', ownerOnly: true, icon: icon(<><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1Z" /><circle cx="12" cy="13" r="3.5" /></>) },
-  { id: 'deal', label: 'New deal', href: '#/deals?new=deal', icon: icon(<><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></>) },
-  { id: 'viewing', label: 'New event', href: '#/viewings?new=event', icon: icon(<><rect x="3" y="4" width="18" height="17" rx="2" /><path d="M8 2v4M16 2v4M3 10h18" /></>) },
-  { id: 'task', label: 'New task', href: '#/tasks?new=task', icon: icon(<><path d="m9 11 3 3L22 4" /><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" /></>) },
-  { id: 'project', label: 'New project', href: '#/tasks?new=project', icon: icon(<><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M9 4v16M15 4v16" /></>) },
-  { id: 'contact', label: 'New contact', href: '#/contacts?new=contact', icon: icon(<><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20a6.5 6.5 0 0 1 13 0" /></>) },
-  { id: 'call', label: 'New one-shot', href: '#/recipes/one-shots?new=one-shot', ownerOnly: true, icon: icon(<><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z" /><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z" /></>) },
-  { id: 'recipe', label: 'New recipe', href: '#/recipes?new=recipe', ownerOnly: true, icon: icon(<><circle cx="6" cy="6" r="2.5" /><circle cx="18" cy="6" r="2.5" /><circle cx="12" cy="18" r="2.5" /><path d="M8.5 6h7M7.5 8l3.5 7.5M16.5 8l-3.5 7.5" /></>) },
-  { id: 'report', label: 'New report', href: '#/reports/new', ownerOnly: true, icon: icon(<><path d="M3 3v18h18" /><rect x="7" y="12" width="3" height="6" rx="0.5" /><rect x="12" y="8" width="3" height="10" rx="0.5" /><rect x="17" y="5" width="3" height="13" rx="0.5" /></>) },
+  { id: 'scan', label: 'New scan', href: '#/scan', nav: 'scan', icon: icon(<><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1Z" /><circle cx="12" cy="13" r="3.5" /></>) },
+  { id: 'deal', label: 'New deal', href: '#/deals?new=deal', nav: 'deals', icon: icon(<><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></>) },
+  { id: 'viewing', label: 'New event', href: '#/viewings?new=event', nav: 'viewings', icon: icon(<><rect x="3" y="4" width="18" height="17" rx="2" /><path d="M8 2v4M16 2v4M3 10h18" /></>) },
+  { id: 'task', label: 'New task', href: '#/tasks?new=task', nav: 'projects', icon: icon(<><path d="m9 11 3 3L22 4" /><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" /></>) },
+  { id: 'project', label: 'New project', href: '#/tasks?new=project', nav: 'projects', icon: icon(<><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M9 4v16M15 4v16" /></>) },
+  { id: 'contact', label: 'New contact', href: '#/contacts?new=contact', nav: 'contacts', icon: icon(<><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20a6.5 6.5 0 0 1 13 0" /></>) },
+  { id: 'call', label: 'New one-shot', href: '#/recipes/one-shots?new=one-shot', nav: 'recipes', icon: icon(<><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z" /><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z" /></>) },
+  { id: 'recipe', label: 'New recipe', href: '#/recipes?new=recipe', nav: 'recipes', icon: icon(<><circle cx="6" cy="6" r="2.5" /><circle cx="18" cy="6" r="2.5" /><circle cx="12" cy="18" r="2.5" /><path d="M8.5 6h7M7.5 8l3.5 7.5M16.5 8l-3.5 7.5" /></>) },
+  { id: 'report', label: 'New report', href: '#/reports/new', nav: 'reports', ownerOnly: true, icon: icon(<><path d="M3 3v18h18" /><rect x="7" y="12" width="3" height="6" rx="0.5" /><rect x="12" y="8" width="3" height="10" rx="0.5" /><rect x="17" y="5" width="3" height="13" rx="0.5" /></>) },
 ];
 
 function QuickCreateMenu() {
   const session = useSession();
-  const items = QUICK_CREATE_ITEMS.filter(
-    (item) => !item.ownerOnly || session.status !== 'ready' || session.isOwner,
-  );
+  const items = QUICK_CREATE_ITEMS.filter((item) => offers(session, item));
+  if (!items.length) return null;
   return (
     <div data-tour="quick-create">
       <ObjectActions label="New">
@@ -1469,9 +1469,8 @@ function ShortcutsModal({ open, onClose, section = '' }) {
   const session = useSession();
   const walkthrough = useWalkthrough();
   const [tab, setTab] = useState('walkthroughs');
-  const isOwner = session.status !== 'ready' || session.isOwner;
-  const tours = availableWalkthroughs({ isOwner });
-  const currentTour = walkthroughForSection(section, { isOwner });
+  const tours = availableWalkthroughs(session.canOpen);
+  const currentTour = walkthroughForSection(section, session.canOpen);
   const progress = walkthrough?.progress || {};
   const hasProgress = Object.keys(progress).length > 0;
 
@@ -1601,7 +1600,7 @@ function TopBar({ section, id, onOpenShortcuts }) {
   const crumbs = breadcrumbs(section, id);
   return (
     <div className="sticky top-0 z-20 hidden h-11 items-center gap-3 border-b border-line bg-surface/95 px-4 backdrop-blur lg:flex lg:px-5 no-print">
-      <Button size="sm" variant="ghost" title="Back to the page you were on before" onClick={goBack}><Glyph name="left" />Back</Button>
+      <Button size="sm" title="Back to the page you were on before" onClick={goBack}><Glyph name="left" />Back</Button>
       <nav aria-label="Breadcrumb" className="flex min-w-0 shrink-0 items-center gap-1.5 text-sm">
         {crumbs.map(([label, href], i) => (
           <span key={label + i} className="flex items-center gap-1.5">
@@ -1645,7 +1644,7 @@ function MobileMenu({active: here, close, onOpenHelp}) {
   const menu = useRef(null);
   const isDark = () => document.documentElement.dataset.theme === 'dark';
   const [dark, setDark] = useState(isDark);
-  useEffect(() => { menu.current.focus(); }, []);
+  useDialogFocus(menu, true);
   useEffect(() => {
     const sync = () => setDark(isDark());
     sync();
@@ -1656,10 +1655,7 @@ function MobileMenu({active: here, close, onOpenHelp}) {
     const appearance = applyAppearance({ ...savedAppearance(), mode: dark ? 'light' : 'dark' });
     if (session.status === 'ready') session.updatePreferences({ appearance }).catch(() => {});
   };
-  const quickCreate = QUICK_CREATE_ITEMS.filter((it) =>
-    ['scan', 'deal', 'task', 'viewing', 'contact'].includes(it.id) &&
-    (!it.ownerOnly || session.status !== 'ready' || session.isOwner),
-  );
+  const quickCreate = QUICK_CREATE_ITEMS.filter((it) => ['scan', 'deal', 'task', 'viewing', 'contact'].includes(it.id) && offers(session, it));
   // On the page itself, not inside the app's own layer, so it covers the bottom bar and Ask (F-395).
   return createPortal(<div className="fixed inset-0 z-[100] flex items-end bg-scrim/45 backdrop-blur-sm lg:hidden no-print" onClick={close}>
     <section role="dialog" aria-label="All pages" aria-modal="true" tabIndex={-1} ref={menu}
@@ -1697,9 +1693,9 @@ function MobileMenu({active: here, close, onOpenHelp}) {
           <IconButton icon="close" label="Close menu" onClick={close} />
         </div>
       </div>
-      {(quickCreate.length > 0 || (session.status === 'ready' && session.isOwner)) && (
+      {(quickCreate.length > 0 || (session.status === 'ready' && session.isAdmin)) && (
         <div className="no-scrollbar flex shrink-0 items-center gap-1.5 overflow-x-auto border-b border-line px-1 pb-2.5">
-          {session.status === 'ready' && session.isOwner && (
+          {session.status === 'ready' && session.isAdmin && (
             <Button size="sm" onClick={() => { close(); window.dispatchEvent(new Event('nectar:feedback')); }}>
               <span className="shrink-0 text-muted">{icon(<path d="M4 4h16v12H9l-5 4zM8 8h8m-8 4h5" />)}</span>
               New feedback
@@ -1715,7 +1711,7 @@ function MobileMenu({active: here, close, onOpenHelp}) {
       )}
       <nav className="overflow-y-auto overscroll-contain pt-1" aria-label="Mobile pages">
         {[{label:'Home',ids:DESTINATIONS.filter(d=>!d.label).flatMap(d=>d.ids)},...DESTINATIONS.filter(d=>d.label),{label:'More',ids:['chat','ask','history','settings']}].map(d=>{
-          const pages=d.ids.map(id=>NAV.find(n=>n.id===id)).filter(n=>canNavigate(n.id,session.isOwner));
+          const pages=d.ids.map(id=>NAV.find(n=>n.id===id)).filter(n=>session.canOpen(n.id));
           return !!pages.length && <section key={d.label} aria-label={d.label} className="border-t border-line py-2 first:border-t-0">
             <Heading as="h2" size="label" className="mb-1 px-1">{d.label}</Heading>
             <div className="grid grid-cols-3 gap-1.5 min-[400px]:grid-cols-4">{pages.map(n=>
@@ -1734,14 +1730,11 @@ function MobileMenu({active: here, close, onOpenHelp}) {
 function MobileBottomNav({ active, onOpenMore }) {
   const session = useSession();
   const keyboardOpen = useMobileKeyboardOpen();
-  const availableIds = new Set(NAV.map((n) => n.id));
+  const availableIds = new Set(NAV.map((n) => n.id).filter(session.canOpen));
   const navById = Object.fromEntries(NAV.map((n) => [n.id, n]));
-  const tabIds = resolveMobileNavIds(session.preferences?.mobileNav, {
-    isOwner: session.status !== 'ready' || session.isOwner,
-    availableIds,
-  });
+  const tabIds = resolveMobileNavIds(session.preferences?.mobileNav, availableIds);
   const touch = useRef(null);
-  if (!tabIds.includes('portfolio')) tabIds.push('portfolio');
+  if (!tabIds.includes('portfolio') && availableIds.has('portfolio')) tabIds.push('portfolio');
   const lit = activeTab(tabIds, active);
   const tabs = tabIds
     .map((id) => {
@@ -1766,7 +1759,7 @@ function MobileBottomNav({ active, onOpenMore }) {
       onTouchEnd={e=>{if(touch.current!=null && touch.current-e.changedTouches[0].clientY>30) onOpenMore();}}
       className="mobile-bottom-nav z-30 border-t border-line bg-surface/95 backdrop-blur-md shadow-[0_-4px_16px_-6px_rgba(15,26,22,0.12)] lg:hidden pb-safe no-print"
     >
-      <button type="button" data-tour="mobile-more" aria-label="Open all pages" onClick={onOpenMore} className="flex w-full items-center justify-center pt-1.5 pb-0.5">
+      <button type="button" data-tour="mobile-more" aria-label="Open all pages" onClick={onOpenMore} className="flex h-6 w-full items-center justify-center">
         <span className="h-1 w-10 rounded-full bg-ink/25"/>
       </button>
       <div className="flex items-stretch px-1">
@@ -1807,9 +1800,9 @@ function SectionBar({ bar, setInfoSlot, setActionsSlot }) {
   return (
     <div data-tour="section-bar" className="sm:panel mb-3 sm:mb-4 space-y-2 no-print sm:flex sm:items-center sm:gap-x-3 sm:space-y-0 sm:px-3">
       <div className="panel flex items-center gap-x-2 px-2.5 sm:contents">
-      <Heading as="h1" size="title" className={cx('shrink-0 py-2', tabbed && 'hidden sm:block')}>{bar.title}</Heading>
+      <Heading as="h1" size="page" className={cx('shrink-0 py-1.5', tabbed && 'max-sm:sr-only')}>{bar.title}</Heading>
       {tabbed && (
-        <nav ref={strip} aria-label={bar.title} className="no-scrollbar flex min-w-0 flex-1 gap-0.5 self-stretch overflow-x-auto sm:flex-initial">
+        <nav ref={strip} aria-label={`Pages in ${bar.title}`} className="no-scrollbar flex min-w-0 flex-1 gap-0.5 self-stretch overflow-x-auto sm:flex-initial">
           {bar.tabs.map((t) => (t.pages ? (
             <ActionsMenu key={t.href} label={`${t.label} pages`} items={t.pages.map((p) => ({ label: p.label, selected: p.active, onClick: () => navigate(p.href) }))}
               trigger={({ open, toggle }) => (
@@ -1850,6 +1843,17 @@ function pageKey(route) {
   return route.join('/');
 }
 
+function PageNotFound() {
+  return <EmptyState as="h1" title="Page not found" body="This address doesn’t open anything in NectarOS. The page may have moved."
+    action={<Button variant="primary" onClick={() => navigate('/')}>Back to Today</Button>} />;
+}
+
+/** A page this account hasn't been given, from an old link or a record that mentions it. */
+function NotForYou() {
+  return <EmptyState as="h1" title="Not part of your account" body="Ask an owner if you need this page."
+    action={<Button variant="primary" onClick={() => navigate('/')}>Back to Today</Button>} />;
+}
+
 function Shell() {
   const { server } = useStore();
   const session = useSession();
@@ -1858,10 +1862,11 @@ function Shell() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const keptSearch = useLastSearch();
-  useWorkflowLinks(session.isOwner && session.status === 'ready');
+  useWorkflowLinks(session.isAdmin && session.status === 'ready');
   useLiveEvents(session.status === 'ready');
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const withDocked = usePagesWithDocked();
+  const content = useRef(null);
   const pages = useRef(new Map()); // page key -> what was last drawn for it
   const [infoSlot, setInfoSlot] = useState(null);
   const [actionsSlot, setActionsSlot] = useState(null);
@@ -1910,7 +1915,7 @@ function Shell() {
       if (awaitingGo) {
         const match = SHORTCUT_CHORDS.find((c) => c.key === k);
         clearChord();
-        if (match && canNavigate(match.id, session.isOwner)) {
+        if (match && session.canOpen(match.id)) {
           e.preventDefault();
           navigate(match.path);
         }
@@ -1928,19 +1933,23 @@ function Shell() {
       window.removeEventListener('keydown', shortcut);
       window.removeEventListener('nectar:shortcuts', onOpenShortcuts);
     };
-  }, [session.isOwner, shortcutsOpen]);
+  }, [session.canOpen, shortcutsOpen]);
   useEffect(() => {
     setMenuOpen(false);
     setSearchOpen(false);
   }, [section, id]);
 
-  if (section === 'deal' && tab === 'pack') return <Suspense fallback={null}><OfferPackPage id={id} /></Suspense>;
-  if (section === 'lender-pack' && id === 'print') return <Suspense fallback={null}><LenderFigures /></Suspense>;
+  const active = activePage(section, id);
+  const ownerSetting = section === 'settings' && id && session.status === 'ready' && !session.isAdmin && settingsSection(id, false) !== id;
+  const allowed = section === 'sign-in-link' || !ownerSetting && session.canOpen((section === 'recipes' && { data: 'data-automation', marketplace: 'marketplace' }[id]) || active);
+  if (allowed && section === 'deal' && tab === 'pack') return <Suspense fallback={null}><OfferPackPage id={id} /></Suspense>;
+  if (allowed && section === 'lender-pack' && id === 'print') return <Suspense fallback={null}><LenderFigures /></Suspense>;
   if (section === 'sign-in-link') return <div className="min-h-screen bg-paper px-4 py-10"><SignInLink /></div>;
-  if (section === 'outreach-letters') return <Suspense fallback={null}><OutreachLetters id={id} /></Suspense>;
+  if (session.canOpen('deals') && section === 'outreach-letters') return <Suspense fallback={null}><OutreachLetters id={id} /></Suspense>;
 
   let page;
-  switch (section) {
+  if (!allowed) page = <NotForYou />;
+  else switch (section) {
     case 'deal': page = <DealPage key={id} id={id} tab={tab} />; break;
     case 'lender-pack': page = <LenderPackPage />; break;
     case 'workshop': page=<AgentWorkshop/>; break;
@@ -1986,22 +1995,24 @@ function Shell() {
     case 'history': page = id === 'logs' ? <LogsPage /> : <HistoryPage />; break;
     case 'statement': page = <StatementPage id={id} />; break;
     case 'settings': page = <SettingsPage section={id} />; break;
-    default: page = <TodayPage />;
+    case '': case 'today': case undefined: page = <TodayPage />; break;
+    default: page = <PageNotFound />;
   }
   const here = pageKey(route);
   for (const k of pages.current.keys()) if (!withDocked.includes(k)) pages.current.delete(k);
   pages.current.set(here, page);
-  const decisions = session.isOwner && id && (['property','deal','contact','company','project','entity','statement','viewings','calls','tasks'].includes(section) || (section==='recipes' && id==='runs' && tab));
-  const active = activePage(section, id);
-  const bar = sectionBarFor(section, id, { canNavigate: (navId) => canNavigate(navId, session.isOwner), isOwner: session.status !== 'ready' || session.isOwner });
+  const decisions = allowed && session.isOwner && id && (['property','deal','contact','company','project','entity','statement','viewings','calls','tasks'].includes(section) || (section==='recipes' && id==='runs' && tab));
+  const bar = sectionBarFor(section, id, { canNavigate: session.canOpen, isOwner: session.status !== 'ready' || session.isAdmin });
 
   const barContext = bar ? { title: bar.title, tab: bar.page, group: bar.tabs.find((t) => t.active)?.label, infoSlot, actionsSlot } : null;
 
   return (
     <div className="relative isolate min-h-screen min-h-[100dvh] bg-paper">
+      {/* First Tab stop, out of sight until it has the keyboard. The address is a page name here, so it can't be a # link. */}
+      <Button variant="primary" className="skip-link no-print" onClick={() => content.current?.focus()}>Skip to content</Button>
       <div aria-hidden="true" className="page-background no-print pointer-events-none fixed inset-x-0 bottom-0 top-[calc(52px+env(safe-area-inset-top))] -z-20 lg:top-0" />
       <DataBackground />
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-[216px] lg:block no-print">
+      <aside aria-label="Side menu" className="fixed inset-y-0 left-0 z-30 hidden w-[216px] lg:block no-print">
         <Sidebar active={active} settings={id} />
       </aside>
       <header className="sticky top-0 z-30 bg-menu/95 pt-safe shadow-sm backdrop-blur-md lg:hidden no-print">
@@ -2028,8 +2039,8 @@ function Shell() {
       </header>
       {menuOpen && <MobileMenu active={active} close={() => setMenuOpen(false)} onOpenHelp={() => setShortcutsOpen(true)} />}
       <div className="lg:ml-[216px]"><TopBar section={section} id={id} onOpenShortcuts={() => setShortcutsOpen(true)} /></div>
-      {session.isOwner && session.status==="ready" && <Countdowns key={session.me?.user?.id}/>}
-      <main className="main-mobile-pad px-3 py-3 sm:px-5 sm:py-3.5 lg:ml-[216px] lg:px-6 lg:py-4">
+      {session.isOwner && session.can('recipes') && session.status==="ready" && <Countdowns key={session.me?.user?.id}/>}
+      <main ref={content} tabIndex={-1} className="main-mobile-pad outline-none px-3 py-3 sm:px-5 sm:py-3.5 lg:ml-[216px] lg:px-6 lg:py-4">
         {/* Every page uses the full width (F-258). */}
         <div className="w-full">
           <AppStatusBar />
@@ -2056,7 +2067,7 @@ function Shell() {
         </div>
       </main>
       <MobileBottomNav active={active} onOpenMore={() => setMenuOpen(true)} />
-      {section !== 'chat' && <Suspense fallback={null}><ChatLauncher hideOnPhone={section === 'email' && !!id} /></Suspense>}
+      {section !== 'chat' && session.canOpen('chat') && <Suspense fallback={null}><ChatLauncher hideOnPhone={section === 'email' && !!id} /></Suspense>}
       <Suspense fallback={null}><FeedbackTab route={route} /></Suspense>
       <NotificationCenterPanel />
       <ShortcutsModal open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} section={section} />

@@ -147,8 +147,8 @@ function Rents() {
   return (
     <div className="space-y-3 sm:space-y-4">
       <Card
-        title="Rent estimate & public ONS/VOA lookup"
-        info="Search by postcode area (FY), district (FY3), sector (FY3 7), or full postcode (FY3 7AA)."
+        title="Rent estimate"
+        info="Use a whole postcode or its first part. Public rents come from the ONS and VOA, and are saved to your comparables."
       >
         <div className="flex flex-wrap items-end gap-2">
           <label className="text-xs text-muted">
@@ -189,7 +189,7 @@ function Rents() {
             Check saved rents
           </Button>
           <Button variant="primary" onClick={lookupPublic} disabled={busy || !q.postcode.trim()}>
-            {busy ? 'Looking up…' : 'Lookup public ONS/VOA rent'}
+            {busy ? 'Looking up…' : 'Look up public rent'}
           </Button>
         </div>
 

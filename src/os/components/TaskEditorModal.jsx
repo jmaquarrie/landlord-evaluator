@@ -184,7 +184,7 @@ export default function TaskEditorModal({
           <Button onClick={close}>{canWrite ? 'Cancel' : 'Close'}</Button>
           {canWrite && (
             <Button variant="primary" disabled={busy || !form.name.trim()} onClick={save}>
-              {task.id ? 'Save changes' : form.parent_id ? 'Create subtask' : 'Create task'}
+              {'Save'}
             </Button>
           )}
         </>

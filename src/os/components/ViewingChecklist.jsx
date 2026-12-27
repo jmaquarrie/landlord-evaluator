@@ -12,7 +12,7 @@ import { ErrorNotice } from '../components.jsx';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 
 import { captureScope, enqueueOfflineItem } from '../../lib/offlineQueue.js';
-import { useSession } from '../session.jsx';
+import { OwnerOnly, useSession } from '../session.jsx';
 import { showToast } from '../toast.js';
 
 const sizeName = (n) => FIX_SIZES.find((s) => s.value === n)?.label;
@@ -163,7 +163,7 @@ export default function ViewingChecklist({ list, answers, onAnswer, onNoteDone, 
       <ErrorNotice error={error || photos.error} />
       {sections.map((section) => (
         <section key={section} aria-label={section} className="panel-inset p-3">
-          <Heading size="label" className="mb-2">{section}</Heading>
+          <Heading as="h2" size="label" className="mb-2">{section}</Heading>
           <ul className="divide-y divide-line">
             {list.filter((q) => (q.section || 'Checks') === section).map((q) => {
               const a = answers[q.key] || {};
@@ -233,7 +233,7 @@ export function RepairEstimate({ list, answers, deal, onUse }) {
     <section aria-label="Estimated renovation" className="panel-inset p-3 text-sm">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <Heading>Estimated renovation</Heading>
-        <a href="#/settings/rules" className="text-xs font-medium text-brand hover:underline">Set your costs</a>
+        <OwnerOnly><a href="#/settings/rules" className="text-xs font-medium text-brand hover:underline">Set your costs</a></OwnerOnly>
       </div>
       {!est.lines.length ? <p className="mt-1 text-muted">Mark something as Needs work to see what it might cost.</p> : (
         <>

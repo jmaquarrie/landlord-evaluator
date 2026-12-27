@@ -93,7 +93,7 @@ export default function RefurbEstimator({ deal, regionFactor, onUse, onChange })
           EPC {deal.epc} → C typically costs about {gbp(epc)}. EPC C is expected for new tenancies by 2030.
         </p>
       )}
-      <p className="text-xs text-muted/70">Contingency is added on top in the cash waterfall. Adjust prices for your area on the Assumptions page.</p>
+      <p className="text-xs text-muted">Contingency is added on top in the cash waterfall. Adjust prices for your area on the Assumptions page.</p>
     </div>
   );
 }

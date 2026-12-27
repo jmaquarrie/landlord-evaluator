@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Button, Modal, Notice, TextArea, TextInput } from '../../components/ui.jsx';
 import { api } from '../api.js';
 import { dayMonth } from '../format.js';
+import { useSession } from '../session.jsx';
 
 const KIND_LABELS = {
   contractor_job: 'Contractor upload link',
@@ -20,6 +21,7 @@ export default function PortalLinkButton({
   label = null,
   size = 'sm',
 }) {
+  const { role } = useSession();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -64,6 +66,7 @@ export default function PortalLinkButton({
     }
   };
 
+  if (role === 'manager') return null; // anyone with the link gets in, so only an owner makes one
   return (
     <>
       <Button size={size} onClick={() => { setOpen(true); setCreated(null); setError(''); }}>

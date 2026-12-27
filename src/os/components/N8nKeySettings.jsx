@@ -32,7 +32,7 @@ export default function N8nKeySettings() {
   });
 
   return (
-    <Card title="Email sync" info="Lets the Sync button in Email make n8n check your inboxes straight away. It switches each mail workflow that is on off and on again, which makes n8n look at the mailbox">
+    <Card title="Email sync" info="Lets the Refresh button in Email make n8n check your inboxes straight away. It switches each mail workflow that is on off and on again, which makes n8n look at the mailbox">
       <div className="space-y-3">
         <div className="flex flex-wrap items-center gap-2 text-sm text-muted">
           <Tag tone={configured ? 'success' : 'warning'}>{configured ? 'Key set' : 'Not set up'}</Tag>

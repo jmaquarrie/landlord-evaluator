@@ -1,20 +1,24 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_CARDS, HIDDEN_AT_FIRST, cardsInOrder, moveCard, readCards, reportCard } from './todayCards.js';
 
-const ids = (cards, owner) => cardsInOrder(cards, owner).map((c) => c.id);
+const OWNER = { isOwner: true, can: () => true };
+const ids = (cards, who = OWNER) => cardsInOrder(cards, who).map((c) => c.id);
 
 describe('cards on Today (F-397, F-401)', () => {
   it('starts with the standard cards and keeps what was folded before', () => {
     const cards = readCards({ day: '2026-12-23', hidden: ['weekly'] });
     expect(cards).toEqual({ folded: ['weekly'], figures: [], removed: HIDDEN_AT_FIRST, reports: [], order: [], boxes: [], filters: {} });
     expect(ids(cards)).toEqual(DEFAULT_CARDS.map((c) => c.id));
-    expect(ids(cards, false)).not.toContain('weekly');
+    expect(ids(cards, { isOwner: false, can: () => true })).not.toContain('weekly');
+    const manager = ids(readCards({ reports: ['finance:costs'] }), { isOwner: true, can: (area) => area === 'work' });
+    expect(manager).toContain('Coming up');
+    for (const id of ['Calendar', 'weekly', 'finance:costs']) expect(manager).not.toContain(id);
     expect(readCards({ removed: [] }).removed).toEqual([]);
   });
   it('adds a report at the end, and keeps the order you dragged cards into', () => {
     expect(ids(readCards({ reports: ['finance:costs', 'custom:r1', 'gone:x'] })).slice(-2)).toEqual(['finance:costs', 'custom:r1']);
     const cards = readCards({ reports: ['finance:costs', 'custom:r1'], order: ['finance:costs', 'Coming up', 'figures', 'Do these first', 'From your recipes', 'Business briefing', 'weekly'] });
-    expect(ids(cards).slice(0, 3)).toEqual(['finance:costs', 'Coming up', 'figures']);
+    expect(ids(cards).slice(0, 4)).toEqual(['finance:costs', 'Coming up', 'Calendar', 'figures']); // Calendar was part of Coming up
     expect(ids(cards).at(-1)).toBe('custom:r1');
   });
   it('moves a card either way', () => {
