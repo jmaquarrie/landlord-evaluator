@@ -6,8 +6,8 @@ import { useSession } from '../session.jsx';
 
 /** @param {{ type: string, id: string }} props  `type` is the resource name, such as 'deals' or 'viewings' */
 export default function SourceEmails({ type, id, className = '' }) {
-  const { isOwner, status } = useSession();
-  const on = isOwner && status === 'ready' && !!id;
+  const { isOwner, can, status } = useSession();
+  const on = isOwner && can('email') && status === 'ready' && !!id;
   // Email is the owner's, and a deal can be open before it has reached the server: no link is not an error.
   const found = useLoad(() => (on ? api.get(`/api/email/from/${type}/${encodeURIComponent(id)}`).catch(() => null) : Promise.resolve(null)), `from-email-${on}-${type}-${id}`);
   const emails = found.data?.emails || [];

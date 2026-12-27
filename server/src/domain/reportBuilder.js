@@ -5,6 +5,7 @@
 import { badRequest, notFound } from './errors.js';
 import { newId, today } from './ids.js';
 import { FULL_ACCESS, forbidden, requireOwner } from './access.js';
+import { canReport } from './areaRules.js';
 import { booksWhere } from './freeagentMirror.js';
 import { audit } from './audit.js';
 
@@ -1140,12 +1141,14 @@ function customFieldType(defType) {
 }
 
 function canReadObject(obj, access) {
+  if (!canReport(access, obj.table)) return false;
   if (!access || access.isOwner) return true;
   if (obj.scope === 'owner') return false;
   return true;
 }
 
 function canReadAssoc(assocDef, access) {
+  if (!canReport(access, assocDef.table)) return false;
   if (!access || access.isOwner) return true;
   return assocDef.scope !== 'owner';
 }

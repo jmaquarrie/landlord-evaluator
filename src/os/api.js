@@ -9,6 +9,7 @@ export class ApiError extends Error {
     super(message);
     this.status = status;
     this.details = details;
+    this.quiet = false; // part of a page this account hasn't got: left out without a word (ErrorNotice)
   }
 }
 
@@ -40,8 +41,13 @@ export async function request(method, path, body, { query, cfg = getServerConfig
   } catch {
     data = reply.text;
   }
-  if (!reply.ok) logEvent(`${method} ${path.split('?')[0]} refused: ${data?.error || reply.status}`, { level: reply.status >= 500 ? 'error' : 'warning', details: { status: reply.status } });
-  if (!reply.ok) throw new ApiError(reply.status, data?.error || plainStatus(reply.status), data?.details);
+  const hidden = method === 'GET' && data?.details?.noAccess === true;
+  if (!reply.ok && !hidden) logEvent(`${method} ${path.split('?')[0]} refused: ${data?.error || reply.status}`, { level: reply.status >= 500 ? 'error' : 'warning', details: { status: reply.status } });
+  if (!reply.ok) {
+    const error = new ApiError(reply.status, data?.error || plainStatus(reply.status), data?.details);
+    error.quiet = hidden;
+    throw error;
+  }
   if (method !== 'GET' && /^\/api\/(?:properties|property-ownership|investor\/complete|import)(?:\/|$)/.test(path)) {
     window.dispatchEvent(new Event('nectar:properties'));
   }

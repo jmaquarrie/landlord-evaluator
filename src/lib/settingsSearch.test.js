@@ -29,8 +29,8 @@ describe('settings search (F-527)', () => {
   });
 
   it('leaves out the pages a member has nothing on', () => {
-    expect(ids('domain', { isOwner: true })).toContain('domain');
-    expect(ids('domain', { isOwner: false })).not.toContain('domain');
+    expect(ids('domain', { isAdmin: true })).toContain('domain');
+    expect(ids('domain', { isAdmin: false })).not.toContain('domain');
   });
 
   it('marks the words together, or each one when they are apart', () => {

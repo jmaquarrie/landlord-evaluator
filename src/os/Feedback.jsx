@@ -130,7 +130,7 @@ export default function FeedbackTab({ route }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const input = useRef(null);
-  const ready = session.status === 'ready' && session.isOwner;
+  const ready = session.status === 'ready' && session.isAdmin;
 
   useEffect(() => {
     if (!ready) return;

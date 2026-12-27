@@ -7,6 +7,7 @@
 import { calendarDay } from '../../../src/lib/calendar.js';
 import { portfolioAdvice } from './advice.js';
 import { attentionEmails, attentionRuns, attentionScope, dueItems } from './attention.js';
+import { approvalArea, can } from './areaRules.js';
 import { audit } from './audit.js';
 import { badRequest, notFound } from './errors.js';
 import { newId } from './ids.js';
@@ -105,15 +106,15 @@ async function dueCandidates(db, opts, day) {
   ];
 }
 
-async function inboxCandidates(db, { ids, propertyId }) {
+async function inboxCandidates(db, { ids, propertyId, access }) {
   const params = [];
   const where = [];
   if (propertyId) where.push(`c.property_id = $${params.push(propertyId)}`);
   else if (ids) where.push(`p.entity_id = ANY($${params.push(ids)})`);
   const [emails, runs, calls] = await Promise.all([
-    attentionEmails(db, { ids, propertyId }),
-    attentionRuns(db, { ids, propertyId }),
-    db.query(`SELECT c.id, c.summary, c.from_number, ct.name AS contact_name, p.name AS property_name, p.entity_id, c.property_id
+    can(access, 'email') ? attentionEmails(db, { ids, propertyId }) : [],
+    can(access, 'recipes') ? attentionRuns(db, { ids, propertyId }) : [],
+    !can(access, 'calls') ? [] : db.query(`SELECT c.id, c.summary, c.from_number, ct.name AS contact_name, p.name AS property_name, p.entity_id, c.property_id
         FROM call_records c LEFT JOIN contacts ct ON ct.id = c.contact_id LEFT JOIN properties p ON p.id = c.property_id
        WHERE c.inbox_state = 'new' AND c.triage->>'urgency' = 'urgent'${where.map((w) => ` AND ${w}`).join('')} ORDER BY c.started_at DESC LIMIT 20`, params).then((r) => r.rows),
   ]);
@@ -213,10 +214,10 @@ export async function buildBrief(db, { access, user = null, entityId = null, pro
   const nothing = ids && !ids.length;
   const [due, inbox, planning, said, decisions] = await Promise.all([
     dueCandidates(db, { access, entityId, propertyId, now, settings }, day),
-    owner ? inboxCandidates(db, { ids, propertyId }) : [],
-    owner && !quick && !nothing ? planningCandidates(db, { ids, propertyId, day, cfg }) : [],
+    owner ? inboxCandidates(db, { ids, propertyId, access }) : [],
+    owner && !quick && !nothing && can(access, 'finance') && can(access, 'properties') ? planningCandidates(db, { ids, propertyId, day, cfg }) : [],
     db.query('SELECT item_key, kind, choice, group_key, parts FROM brief_feedback WHERE user_key = $1 AND until > $2', [userKeyOf(access, user), day]).then((r) => r.rows),
-    owner ? pendingDecisions(db, { ids, account: user ? `user:${user.id}` : 'local-owner' }) : [],
+    owner ? pendingDecisions(db, { ids, access, account: user ? `user:${user.id}` : 'local-owner' }) : [],
   ]);
   const ignored = said.filter((s) => s.choice === 'ignore');
   const putOff = new Set(said.filter((s) => s.choice !== 'ignore').map((s) => s.item_key));
@@ -231,13 +232,14 @@ export async function buildBrief(db, { access, user = null, entityId = null, pro
 }
 
 /** Decisions waiting that this person has not put off. */
-async function pendingDecisions(db, { ids, account }) {
+async function pendingDecisions(db, { ids, account, access }) {
   const params = [account];
   const scope = ids ? ` AND (a.entity_id IS NULL OR a.entity_id = ANY($${params.push(ids)}))` : '';
   return (await db.query(
-    `SELECT a.id, a.title, a.created_at, s.until_at AS put_off_until FROM approvals a LEFT JOIN decision_snoozes s ON s.approval_id = a.id AND s.account_key = $1
+    `SELECT a.id, a.title, a.created_at, a.kind, a.record_type, a.payload, s.until_at AS put_off_until FROM approvals a LEFT JOIN decision_snoozes s ON s.approval_id = a.id AND s.account_key = $1
       WHERE a.status = 'pending' AND (a.expires_at IS NULL OR a.expires_at > now()) AND (s.until_at IS NULL OR s.until_at <= now())${scope}
-      ORDER BY a.created_at DESC LIMIT 200`, params)).rows;
+      ORDER BY a.created_at DESC LIMIT 200`, params)).rows
+    .filter((a) => can(access, approvalArea(a))).map(({ kind: _k, record_type: _r, payload: _p, ...a }) => a);
 }
 
 /** What the screen and the assistant get. */

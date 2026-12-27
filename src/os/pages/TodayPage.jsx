@@ -16,9 +16,9 @@ import DailyBrief from '../components/DailyBrief.jsx';
 import TodayGrid from '../components/TodayGrid.jsx';
 import TodayReport from '../components/TodayReport.jsx';
 import AddBox from '../components/AddBox.jsx';
-import { PROFIT_THIS_MONTH, boxById } from '../../lib/todayBoxes.js';
+import { PROFIT_THIS_MONTH, boxById, canShowBox } from '../../lib/todayBoxes.js';
 import { useVersion } from '../useVersion.js';
-import { DEFAULT_CARDS, cardsInOrder, inOrder, moveCard } from '../../lib/todayCards.js';
+import { cardsFor, cardsInOrder, inOrder, moveCard } from '../../lib/todayCards.js';
 import { useTodayCards } from '../useTodayCards.js';
 // The chart library and the approvals strip load after the first paint, not before it.
 const MonthsChart = lazy(() => import('./Books.jsx').then((m) => ({ default: m.MonthsChart })));
@@ -613,9 +613,9 @@ function ShortList({ items, empty, children }) {
   );
 }
 
-function TasksCard({ items }) {
+function TasksCard({ items, all }) {
   return (
-    <Card section="Coming up" title="Tasks" actions={<TextButton href="#/tasks">All tasks</TextButton>}>
+    <Card section="Coming up" title={all ? 'Tasks' : 'Coming up'} actions={all && <TextButton href="#/tasks">All tasks</TextButton>}>
       <ShortList items={items} empty="Nothing due soon.">{(i) => <DueRow key={i.key} i={i} />}</ShortList>
     </Card>
   );
@@ -660,11 +660,11 @@ function Dashboard() {
   const {day}=cards;
   const session = useSession();
   const { deals, settings } = useStore();
-  const researchSummary = useResearchSummary(session.isOwner);
+  const researchSummary = useResearchSummary(session.canOpen('deal-inbox'));
   const filter = { ...entityFilter(session), property_id: session.property?.id };
   // One request answers the whole screen; the server decides what needs attention (attention.js).
   const data = useLoad(() => api.get('/api/today', filter), `today-${JSON.stringify([filter, day])}`, { remember: true });
-  const boxIds = cards.boxes.filter((id) => boxById(id) && (session.isOwner || !boxById(id).ownerOnly));
+  const boxIds = cards.boxes.filter((id) => boxById(id) && canShowBox(session, boxById(id)));
   const figures = useLoad(() => api.get('/api/today/boxes', { ...filter, ids: [PROFIT_THIS_MONTH, ...boxIds].join(',') }), `today-boxes-${JSON.stringify([filter, day, boxIds])}`);
   useEffect(()=>{
     const refresh = () => { if(!document.hidden) { data.reload(); figures.reload(); } };
@@ -695,17 +695,15 @@ function Dashboard() {
     .filter((v) => v.status !== 'cancelled' && calendarDay(v.scheduled_for) >= day && calendarDay(v.scheduled_for) < shiftDay(day, 7));
 
   const tiles = [
-    ...(session.isOwner ? [{ label: 'Opportunities to review', name: 'New opportunities', href: '#/deal-inbox?status=new', value: researchSummary.data ? newListingsCount.toLocaleString('en-GB') : '—', tone: newListingsCount > 0 ? 'accent' : 'neutral',
-      hint: researchSummary.error ? 'Couldn’t load' : 'Not looked at yet' }] : []),
-    { label: 'Profit this month', href: '#/finance', value: profit == null ? '—' : money(profit), tone: profit < 0 ? 'danger' : 'neutral',
+    { page: 'deal-inbox', label: 'Opportunities to review', name: 'New opportunities', href: '#/deal-inbox?status=new', value: researchSummary.data ? newListingsCount.toLocaleString('en-GB') : '—', tone: newListingsCount > 0 ? 'accent' : 'neutral',
+      hint: researchSummary.error ? 'Couldn’t load' : 'Not looked at yet' },
+    { page: 'finance', label: 'Profit this month', href: '#/finance', value: profit == null ? '—' : money(profit), tone: profit < 0 ? 'danger' : 'neutral',
       hint: figures.error ? 'Couldn’t load' : profit === null ? 'Nothing booked yet' : 'Income less running costs' },
-    { label: 'Deal pipeline', href: '#/deals', value: String(activeDeals), tone: 'accent', hint: 'Open board' },
-    { label: 'Live projects', href: '#/tasks', value: String(work.live), hint: work.behind ? 'Some behind plan' : 'On plan' },
-    ...(session.isOwner ? [
-      { label: 'Emails waiting', href: '#/email?unread=1', value: waiting?.emails ?? '—', hint: 'Unread emails' },
-      { label: 'Calls', href: '#/calls?unread=1', value: waiting?.calls ?? '—', hint: 'Unread calls' },
-    ] : []),
-  ];
+    { page: 'deals', label: 'Deal pipeline', href: '#/deals', value: String(activeDeals), tone: 'accent', hint: 'Open board' },
+    { page: 'projects', label: 'Live projects', href: '#/tasks', value: String(work.live), hint: work.behind ? 'Some behind plan' : 'On plan' },
+    { page: 'email', label: 'Emails waiting', href: '#/email?unread=1', value: waiting?.emails ?? '—', hint: 'Unread emails' },
+    { page: 'calls', label: 'Calls', href: '#/calls?unread=1', value: waiting?.calls ?? '—', hint: 'Unread calls' },
+  ].filter((t) => session.canOpen(t.page));
   const addedTile = (id) => {
     const box = boxById(id);
     const n = figures.data?.[id];
@@ -733,14 +731,14 @@ function Dashboard() {
       </DailyBrief>
     ),
     'From your recipes': () => <RecipeRuns runs={recent} notices={notices} onCleared={(id) => data.setData((d) => ({ ...d, notices: d.notices.filter((n) => n.id !== id) }))} />,
-    'Coming up': () => <TasksCard items={items.filter((i) => !i.alert)} />,
+    'Coming up': () => (session.canOpen('projects') || items.some((i) => !i.alert)) && <TasksCard items={items.filter((i) => !i.alert)} all={session.canOpen('projects')} />,
     Calendar: () => <CalendarCard entries={coming} />,
     'Business briefing': () => <TodayBriefing key={session.entityId} />,
     weekly: () => <WeeklySummaryCard />,
   };
-  const all = cardsInOrder(cards, session.isOwner);
+  const all = cardsInOrder(cards, session);
   const shown = all.filter((c) => c.added || !cards.removed.includes(c.id)).map((c) => ({ ...c, closed: cards.hidden.includes(c.id) }));
-  const hiddenCards = [...DEFAULT_CARDS.filter((c) => session.isOwner || !c.ownerOnly).map((c) => ({ id: c.id, title: c.title })), ...tiles.map((t) => ({ id: t.label, title: t.label }))]
+  const hiddenCards = [...cardsFor(session).map((c) => ({ id: c.id, title: c.title })), ...tiles.map((t) => ({ id: t.label, title: t.label }))]
     .filter((c) => cards.removed.includes(c.id));
 
   return (

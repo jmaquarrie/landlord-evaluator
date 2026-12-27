@@ -207,7 +207,7 @@ export default function ContactTimeline({ contact, canWrite, kinds, onLogged }) 
   };
   return (
     <>
-      <Card title="Timeline" actions={session.isOwner && <TextButton href={`#/history?contact=${encodeURIComponent(contact.id)}`}>Change history</TextButton>}>
+      <Card title="Timeline" actions={session.isAdmin && <TextButton href={`#/history?contact=${encodeURIComponent(contact.id)}`}>Change history</TextButton>}>
         {canWrite ? <LogForm contact={contact} kinds={kinds} onLogged={() => { list.reload(); onLogged?.(); }} /> : <p className="text-sm text-muted">Everything with {contact.name}, newest first.</p>}
       </Card>
       {(types.length > 0 || narrowed) && (
