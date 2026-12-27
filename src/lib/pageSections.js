@@ -26,6 +26,7 @@ export const PROPERTY_TABS = [
     { id: 'insurance', label: 'Insurance', hint: 'Policies and renewals' },
     { id: 'service-charges', label: 'Service charges', hint: 'Demands, due dates and their papers' },
     { id: 'invoices', label: 'Invoices', hint: 'Sent and owed' },
+    { id: 'returns', label: 'Returns', hint: 'Yield, cash on cash, ROI, IRR and NPV', open: true },
     { id: 'money', label: 'Income and costs', hint: 'What came in and went out', open: true },
   ] },
   { id: 'documents', label: 'Documents', sections: [{ id: 'documents', label: 'Documents', main: true }] },

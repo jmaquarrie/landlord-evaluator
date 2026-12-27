@@ -2,7 +2,7 @@
 // Every figure and every judgement comes from the server (server/src/domain/performance.js).
 import { Fragment, useState } from 'react';
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { Answer, Button, Card, Caret, CornerBar, DataTable, LinePicture, Notice, Stat, Tag, cx } from '../../components/ui.jsx';
+import { Answer, Button, Card, Caret, CornerBar, DataTable, LinePicture, Notice, Stat, Tag, TextButton, cx } from '../../components/ui.jsx';
 import { CHART, TOOLTIP } from '../../lib/chartColours.js';
 import { api, useLoad } from '../api.js';
 import { EntityDot, ErrorNotice, Loading } from '../components.jsx';
@@ -180,7 +180,23 @@ function Growing({ r }) {
   );
 }
 
-/** Just the answer, for Today. */
+/** Property › Money: one property's returns, with how each is worked out. */
+export function PropertyPerformance({ p }) {
+  const state = useLoad(() => api.get('/api/reports/performance', { entity_id: p.entity_id }), `performance-property-${p.entity_id}`);
+  if (state.error) return <ErrorNotice error={state.error} onRetry={state.reload} />;
+  if (!state.data) return <Loading />;
+  const mine = state.data.properties.find((x) => x.property_id === p.id);
+  if (!mine?.now) return <Card><p className="text-sm text-muted">{mine ? <>It needs a value first. <a className="text-brand hover:underline" href={`#/property/${p.id}/value`}>Add a valuation</a></> : 'Nothing to show for a property that is sold.'}</p></Card>;
+  return (
+    <Card title={`${pc(mine.now.totalReturn)} a year on your equity`} info="Rent after costs and interest for the next 12 months, plus assumed growth, before tax. The rules are in Settings › Rules › Performance."
+      actions={<><Tag tone={mine.verdict.tone}>{mine.verdict.label}</Tag><TextButton href="#/finance/reports">Whole portfolio</TextButton></>}>
+      <Workings p={mine} r={state.data} />
+      {mine.missing.map((m) => <Fact key={m.text} title={m.text} href={m.href} />)}
+    </Card>
+  );
+}
+
+/** `brief` is just the answer, for Today. */
 export default function Performance({ filter, brief }) {
   const state = useLoad(() => api.get('/api/reports/performance', filter), `performance-${JSON.stringify(filter)}`);
   if (state.error) return <ErrorNotice error={state.error} onRetry={state.reload} />;

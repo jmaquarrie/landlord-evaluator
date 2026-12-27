@@ -24,6 +24,7 @@ import { WhatToDo } from './AdvicePage.jsx';
 import { PROPERTY_TABS, findSection, tabsFor } from '../../lib/pageSections.js';
 import { PropertyArea } from './AreaPage.jsx';
 import { HomeDetails, PropertyProjects, ServiceCharges, PropertyAnswer } from '../components/PropertyFacts.jsx';
+import { PropertyPerformance } from './PerformancePage.jsx';
 import { useBooks } from './Books.jsx';
 import { usePhotoUrl } from '../useAuthImage.js';
 import { useFinancePeriod } from '../components/FinancePeriod.jsx';
@@ -62,6 +63,7 @@ function Property({ id, address }) {
     tenancy: () => <><Tenancy p={p} canWrite={canWrite} />{p.nation === 'england' && <PropertyRentalRules propertyId={p.id} />}</>,
     compliance: () => <Compliance p={p} canWrite={canWrite} />,
     maintenance: () => <PropertyPlan property={p} canWrite={canWrite} historyOnly />,
+    returns: () => <PropertyPerformance p={p} />,
     money: () => <Money p={p} />,
     sell: () => <WhatToDo p={p} />,
     value: () => <Value p={p} canWrite={canWrite} />,
@@ -792,7 +794,7 @@ function Money({ p }) {
   const rows = books.data.lines || [];
   const fromFa = books.data.connected.some(c=>c.entity_id===p.entity_id);
   const mine = books.data?.properties?.find((x) => x.property_id === p.id) || { income: 0, costs: 0 };
-  const capital = rows.filter((l) => l.capital_or_revenue === 'capital').reduce((t, l) => t - l.amount, 0);
+  const capital = mine.capital || 0;
   return (
     <div className="space-y-3 sm:space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">{picker} {period.from} to {period.to}</div>

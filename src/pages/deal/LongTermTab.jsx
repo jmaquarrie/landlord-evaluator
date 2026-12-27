@@ -106,7 +106,7 @@ export default function LongTermTab({ deal, a, update }) {
         <Metric label={`Property, year ${exitYear}`} value={gbpK(exit.propertyWealth)} hint={`${gbpK(exit.cumCash)} cashflow + ${gbpK(exit.exitEquity)} equity after tax`} />
         <Metric label={`Index fund, year ${exitYear}`} value={gbpK(exit.indexFund)} hint={`From ${gbpK(rows[0].indexFund)} at ${pct(A.growth.indexFund, 1)}`} />
         <Metric label="Advantage" value={`${lead >= 0 ? '+' : ''}${gbpK(lead)}`} tone={lead >= 0 ? 'success' : 'danger'} hint={crossover ? `Index ahead from year ${crossover.year}` : 'Property ahead every year'} />
-        <Metric label="Property IRR" value={irr === null ? '—' : irr > 5 ? '>500%' : pct(irr, 0)} hint={irr !== null && irr > 1 ? 'Very high because most cash is returned' : 'Annualised, on all cash in and out'} />
+        <Metric label="Property IRR" value={irr === null ? '—' : irr > 5 ? '>500%' : pct(irr, 1)} hint={irr !== null && irr > 1 ? 'Very high because most cash is returned' : 'Annualised, on all cash in and out'} />
       </div>
 
       <Card padded={false}>
