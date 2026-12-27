@@ -2,14 +2,16 @@
 // star the core team, save views, act on many rows at once.
 import EnrolRecords from '../components/EnrolRecords.jsx';
 import { useMemo, useRef, useState } from 'react';
-import { Button, Card, Notice, Segmented, Select, Tag, TextArea, TextInput, Toggle, cx, Chip, IconButton, TextButton, Heading, tabClass, DataTable, Input, Picker, Glyph, StarButton, Info } from '../../components/ui.jsx';
+import { Button, Card, EmptyState, Notice, Segmented, Select, Tag, TextArea, TextInput, Toggle, cx, Chip, IconButton, TextButton, Heading, tabClass, DataTable, Input, Picker, Glyph, StarButton, Info } from '../../components/ui.jsx';
 import { toastSaved } from '../toast.js';
+import InlineCell from '../components/InlineCell.jsx';
+import RecordDrawer from '../components/RecordDrawer.jsx';
 import { navigate, useNewLink } from '../../router.js';
 import ObjectActions from '../components/ObjectActions.jsx';
 import { api, useLoad } from '../api.js';
 import { confirmDialog, promptDialog } from '../ConfirmDialog.jsx';
 import { useSession } from '../session.jsx';
-import { CustomFieldInputs, ErrorNotice, Loading, PageHeader, RequireServer, formatCustom, useContextMenu, useFieldDefs } from '../components.jsx';
+import { CustomFieldInputs, ErrorNotice, PageHeader, RequireServer, SkeletonTable, formatCustom, useContextMenu, useFieldDefs } from '../components.jsx';
 import { dayMonth, initials } from '../format.js';
 import { ownerName } from '../components/RecordOwner.jsx';
 
@@ -102,6 +104,7 @@ function Contacts({ initialTab = 'contacts' }) {
   const [editingCompany, setEditingCompany] = useState(null);
   const [companyError, setCompanyError] = useState(null);
   const [companyToast, setCompanyToast] = useState('');
+  const [peek, setPeek] = useState(null);
   const menu = useContextMenu();
   const canWrite = session.isOwner || session.me?.write?.length > 0;
   const recipes = session.isOwner && session.can('recipes');
@@ -140,6 +143,7 @@ function Contacts({ initialTab = 'contacts' }) {
       return;
     }
     menu.openAt(e, [
+      { label: 'Quick peek', onClick: () => setPeek({ type: 'contact', id: c.id }) },
       { label: 'Open', onClick: () => navigate(`/contact/${c.id}`) },
       { label: 'Open in new tab', onClick: () => window.open(`#/contact/${c.id}`, '_blank') },
       canWrite && { label: 'Edit', onClick: () => setEditing(c) },
@@ -239,6 +243,7 @@ function Contacts({ initialTab = 'contacts' }) {
   };
   const companyMenu = (e, co) => {
     menu.openAt(e, [
+      { label: 'Quick peek', onClick: () => setPeek({ type: 'company', id: co.id }) },
       { label: 'Open', onClick: () => navigate(`/company/${co.id}`) },
       { label: 'Open in new tab', onClick: () => window.open(`#/company/${co.id}`, '_blank') },
       canWrite && { label: 'Edit', onClick: () => setEditingCompany(co) },
@@ -317,6 +322,17 @@ function Contacts({ initialTab = 'contacts' }) {
     URL.revokeObjectURL(url);
   };
 
+  const saveContactInline = async (c, patch) => {
+    await api.patch(`/api/contacts/${c.id}`, patch);
+    contacts.reload();
+    toastSaved('Contact updated');
+  };
+  const saveCompanyInline = async (co, patch) => {
+    await api.patch(`/api/companies/${co.id}`, patch);
+    companies.reload();
+    toastSaved('Company updated');
+  };
+
   const renderCell = (c, key) => {
     const col = allColumns.find((x) => x.key === key);
     if (col?.def) return formatCustom(col.def, c.custom?.[col.def.key]);
@@ -328,7 +344,7 @@ function Contacts({ initialTab = 'contacts' }) {
         const label = co?.name || c.company;
         if (!label) return '—';
         return co?.id ? (
-          <a href={companyHref(co)} className="font-medium text-brand hover:underline">
+          <a href={companyHref(co)} className="font-medium text-ink hover:underline">
             {label}
           </a>
         ) : (
@@ -336,9 +352,41 @@ function Contacts({ initialTab = 'contacts' }) {
         );
       }
       case 'email':
-        return c.email ? <a href={'mailto:'+c.email} className="text-brand hover:underline">{c.email}</a> : '—';
+        return (
+          <InlineCell
+            field="email"
+            type="email"
+            label={`${c.name} email`}
+            value={c.email || ''}
+            display={c.email ? <a href={`mailto:${c.email}`} onClick={(e) => e.stopPropagation()} className="text-ink hover:underline">{c.email}</a> : '—'}
+            canEdit={canWrite}
+            onSave={(patch) => saveContactInline(c, patch)}
+          />
+        );
       case 'phone':
-        return c.phone && !c.do_not_call ? <a href={'tel:'+c.phone} className="text-brand hover:underline">{c.phone}</a> : c.phone || '—';
+        return (
+          <InlineCell
+            field="phone"
+            type="tel"
+            label={`${c.name} phone`}
+            value={c.phone || ''}
+            display={c.phone && !c.do_not_call ? <a href={`tel:${c.phone}`} onClick={(e) => e.stopPropagation()} className="text-ink hover:underline">{c.phone}</a> : c.phone || '—'}
+            canEdit={canWrite}
+            onSave={(patch) => saveContactInline(c, patch)}
+          />
+        );
+      case 'next_follow_up_on':
+        return (
+          <InlineCell
+            field="next_follow_up_on"
+            type="date"
+            label={`${c.name} next follow-up`}
+            value={c.next_follow_up_on || ''}
+            display={c.next_follow_up_on ? dayMonth(c.next_follow_up_on) : '—'}
+            canEdit={canWrite}
+            onSave={(patch) => saveContactInline(c, patch)}
+          />
+        );
       case 'trades':
       case 'tags':
         return c[key]?.length ? (
@@ -386,7 +434,7 @@ function Contacts({ initialTab = 'contacts' }) {
       </div>
       <div className="px-2.5"><ErrorNotice error={companyError || companies.error} /></div>
       {companies.loading ? (
-        <Loading />
+        <div className="p-3 sm:p-4"><SkeletonTable rows={6} cols={4} /></div>
       ) : companyLayout === 'cards' ? (
         companyRows.length === 0 ? (
           <p className="p-4 text-center text-sm text-muted">
@@ -432,10 +480,10 @@ function Contacts({ initialTab = 'contacts' }) {
                   </div>
                   {(co.email || co.phone || co.website) && (
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted">
-                      {co.phone && <a href={`tel:${co.phone}`} className="truncate text-brand hover:underline">{co.phone}</a>}
-                      {co.email && <a href={`mailto:${co.email}`} className="truncate text-brand hover:underline">{co.email}</a>}
+                      {co.phone && <a href={`tel:${co.phone}`} className="truncate text-ink hover:underline">{co.phone}</a>}
+                      {co.email && <a href={`mailto:${co.email}`} className="truncate text-ink hover:underline">{co.email}</a>}
                       {co.website && (
-                        <a href={companyUrl(co.website)} target="_blank" rel="noreferrer" className="truncate text-brand hover:underline">
+                        <a href={companyUrl(co.website)} target="_blank" rel="noreferrer" className="truncate text-ink hover:underline">
                           {co.website.replace(/^https?:\/\//i, '')}
                         </a>
                       )}
@@ -498,19 +546,35 @@ function Contacts({ initialTab = 'contacts' }) {
                       ) : '—'}
                     </td>
                     <td className="whitespace-nowrap tabular-nums">
-                      <a href={companyHref(co)} className="font-medium text-brand hover:underline">
+                      <a href={companyHref(co)} className="font-medium text-ink hover:underline">
                         {count}
                       </a>
                     </td>
                     <td className="whitespace-nowrap">
-                      {co.email ? <a href={`mailto:${co.email}`} className="text-brand hover:underline">{co.email}</a> : '—'}
+                      <InlineCell
+                        field="email"
+                        type="email"
+                        label={`${co.name} email`}
+                        value={co.email || ''}
+                        display={co.email ? <a href={`mailto:${co.email}`} onClick={(e) => e.stopPropagation()} className="text-ink hover:underline">{co.email}</a> : '—'}
+                        canEdit={canWrite}
+                        onSave={(patch) => saveCompanyInline(co, patch)}
+                      />
                     </td>
                     <td className="whitespace-nowrap">
-                      {co.phone ? <a href={`tel:${co.phone}`} className="text-brand hover:underline">{co.phone}</a> : '—'}
+                      <InlineCell
+                        field="phone"
+                        type="tel"
+                        label={`${co.name} phone`}
+                        value={co.phone || ''}
+                        display={co.phone ? <a href={`tel:${co.phone}`} onClick={(e) => e.stopPropagation()} className="text-ink hover:underline">{co.phone}</a> : '—'}
+                        canEdit={canWrite}
+                        onSave={(patch) => saveCompanyInline(co, patch)}
+                      />
                     </td>
                     <td className="whitespace-nowrap">
                       {co.website ? (
-                        <a href={companyUrl(co.website)} target="_blank" rel="noreferrer" className="text-brand hover:underline">
+                        <a href={companyUrl(co.website)} target="_blank" rel="noreferrer" className="text-ink hover:underline">
                           {co.website.replace(/^https?:\/\//i, '')}
                         </a>
                       ) : '—'}
@@ -525,7 +589,10 @@ function Contacts({ initialTab = 'contacts' }) {
                     {session.accounts.length > 1 && <td className="whitespace-nowrap">{ownerName(session, co.owner_user_id) || '—'}</td>}
                     {canWrite && (
                       <td className="whitespace-nowrap text-right">
-                        <IconButton icon="more" label={`Actions for ${co.name}`} onClick={(e) => companyMenu(e, co)} />
+                        <span className="inline-flex items-center gap-0.5">
+                          <IconButton icon="eye" label={`Quick peek ${co.name}`} onClick={() => setPeek({ type: 'company', id: co.id })} />
+                          <IconButton icon="more" label={`Actions for ${co.name}`} onClick={(e) => companyMenu(e, co)} />
+                        </span>
                       </td>
                     )}
                   </tr>
@@ -566,6 +633,14 @@ function Contacts({ initialTab = 'contacts' }) {
             onSaved={() => { setEditingCompany(null); companies.reload(); contacts.reload(); }}
           />
         )}
+        <RecordDrawer
+          type={peek?.type}
+          id={peek?.id}
+          ids={companyRows.map((x) => x.id)}
+          onClose={() => setPeek(null)}
+          onPickId={(nextId) => setPeek((p) => (p ? { ...p, id: nextId } : null))}
+          onSaved={() => { companies.reload(); contacts.reload(); }}
+        />
       </>
     );
   }
@@ -626,7 +701,7 @@ function Contacts({ initialTab = 'contacts' }) {
               </Chip>
             ))}
             {session.isAdmin && (
-              <a href="#/settings/lists" className="ml-1 shrink-0 whitespace-nowrap text-xs font-medium text-brand underline">
+              <a href="#/settings/lists" className="ml-1 shrink-0 whitespace-nowrap text-xs font-medium text-ink underline decoration-edge underline-offset-2">
                 Edit
               </a>
             )}
@@ -719,7 +794,7 @@ function Contacts({ initialTab = 'contacts' }) {
               <ErrorNotice error={error || contacts.error} />
             </div>
             {contacts.loading ? (
-              <Loading />
+              <div className="p-3 sm:p-4"><SkeletonTable rows={6} cols={5} /></div>
             ) : contactLayout === 'cards' ? (
               rows.length === 0 ? (
                 <p className="p-4 text-center text-sm text-muted">
@@ -781,7 +856,7 @@ function Contacts({ initialTab = 'contacts' }) {
                           )}
                           {companyLabel && (
                             co?.id ? (
-                              <a href={companyHref(co)} className="truncate font-medium text-brand hover:underline">
+                              <a href={companyHref(co)} className="truncate font-medium text-ink hover:underline">
                                 {companyLabel}
                               </a>
                             ) : (
@@ -791,8 +866,8 @@ function Contacts({ initialTab = 'contacts' }) {
                         </div>
                         {(c.phone || c.email) && (
                           <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted">
-                            {c.phone && <a href={`tel:${c.phone}`} className="truncate text-brand hover:underline">{c.phone}</a>}
-                            {c.email && <a href={`mailto:${c.email}`} className="truncate text-brand hover:underline">{c.email}</a>}
+                            {c.phone && <a href={`tel:${c.phone}`} className="truncate text-ink hover:underline">{c.phone}</a>}
+                            {c.email && <a href={`mailto:${c.email}`} className="truncate text-ink hover:underline">{c.email}</a>}
                           </div>
                         )}
                         {(c.trades?.length > 0 || c.tags?.length > 0) && (
@@ -899,7 +974,10 @@ function Contacts({ initialTab = 'contacts' }) {
                           </td>
                         ))}
                         <td className="text-right">
-                          <IconButton icon="more" label={`Actions for ${c.name}`} onClick={(e) => rowMenu(e, c)} />
+                          <span className="inline-flex items-center gap-0.5">
+                            <IconButton icon="eye" label={`Quick peek ${c.name}`} onClick={() => setPeek({ type: 'contact', id: c.id })} />
+                            <IconButton icon="more" label={`Actions for ${c.name}`} onClick={(e) => rowMenu(e, c)} />
+                          </span>
                         </td>
                       </tr>
                     ))}
@@ -944,6 +1022,14 @@ function Contacts({ initialTab = 'contacts' }) {
           }}
         />
       )}
+      <RecordDrawer
+        type={peek?.type}
+        id={peek?.id}
+        ids={visible.map((x) => x.id)}
+        onClose={() => setPeek(null)}
+        onPickId={(nextId) => setPeek((p) => (p ? { ...p, id: nextId } : null))}
+        onSaved={() => { contacts.reload(); companies.reload(); }}
+      />
     </>
   );
 }
@@ -966,7 +1052,7 @@ function ArchivedContacts({ canWrite, onChanged }) {
         <p className="text-xs text-muted">Deleted contacts stay here for {days} days, then go for good.</p>
       </div>
       <div className="px-2.5"><ErrorNotice error={error || list.error} /></div>
-      {list.loading ? <Loading /> : (list.data || []).length === 0 ? <p className="p-4 text-center text-sm text-muted">The archive is empty.</p> : (
+      {list.loading ? <div className="p-3 sm:p-4"><SkeletonTable rows={4} cols={4} /></div> : (list.data || []).length === 0 ? <EmptyState icon="archive" title="The archive is empty." /> : (
         <div className="overflow-x-auto">
           <DataTable>
             <thead>

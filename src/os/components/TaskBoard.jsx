@@ -16,11 +16,7 @@ const FLAGS = {
 };
 
 function FlagIcon() {
-  return (
-    <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" stroke="currentColor" fill="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M5 21V4c5-4 9 4 15 0v10c-6 4-10-4-15 0" />
-    </svg>
-  );
+  return <Glyph name="flag" className="h-3.5 w-3.5" />;
 }
 
 export default function TaskBoard({

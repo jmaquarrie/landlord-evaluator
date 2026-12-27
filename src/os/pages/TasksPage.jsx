@@ -187,7 +187,7 @@ function Workspace({projectId,taskId,only}) {
   };
   if (projects.loading || tasks.loading) return <SkeletonList rows={5} />;
   if (projects.error || tasks.error) return <ErrorNotice error={projects.error || tasks.error} onRetry={()=>{projects.reload();tasks.reload();}}/>;
-  if (projectId && !current) return <Card>Project unavailable in this workspace. <a className="text-brand underline" href="#/tasks">All tasks</a></Card>;
+  if (projectId && !current) return <Card>Project unavailable in this workspace. <a className="text-ink underline decoration-edge underline-offset-2" href="#/tasks">All tasks</a></Card>;
 
   const badge = t => <Picker look="bare" aria-label={'Status of '+t.name} disabled={busy || !session.canWrite(byProject.get(t.project_id).entity_id)}
     className={cx('max-w-full rounded-md px-1.5 py-1 text-xs font-semibold',statusTone[statusOf(t)])}
@@ -248,7 +248,7 @@ function Workspace({projectId,taskId,only}) {
       </div>
     </div>}
     {!scope.length ? <EmptyState title={only ? PROJECT_KINDS[only].empty : 'Start your first project'} body={entities.length?'Create a blank project or use a template to schedule your tasks.':'A project needs an owning entity with write access.'}
-      action={entities.length ? <Button onClick={newProject}>New project</Button> : session.can('owners') && session.isOwner && <a href="#/owners" className="text-brand underline">Manage entities</a>}/> :
+      action={entities.length ? <Button onClick={newProject}>New project</Button> : session.can('owners') && session.isOwner && <a href="#/owners" className="text-ink underline decoration-edge underline-offset-2">Manage entities</a>}/> :
     filtered && !matches.length && !project ? <EmptyState title="No matching tasks" body="Try another search or clear the filters."/> :
     view==='Gantt' ? <GanttChart
       cards={cards}
@@ -338,7 +338,7 @@ function Workspace({projectId,taskId,only}) {
                         <div className="hidden h-1.5 w-20 rounded-full bg-paper sm:block">
                           <div className="h-full rounded-full bg-brand" style={{width:(prog.total ? prog.done/prog.total*100 : 0)+'%'}}/>
                         </div>
-                        <a href={'#/project/'+p.id} className="text-xs font-medium text-brand hover:underline">Details</a>
+                        <a href={'#/project/'+p.id} className="text-xs font-medium text-ink hover:underline">Details</a>
                       </div>
                     </div>
 

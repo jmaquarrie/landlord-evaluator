@@ -151,7 +151,7 @@ function Campaign({ id }) {
                       </Picker>
                     </td>
                     <td className="text-right">
-                      {t.deal_id && t.status === 'deal' ? <a className="text-xs text-brand underline" href={`#/deal/${t.deal_id}`}>Deal</a>
+                      {t.deal_id && t.status === 'deal' ? <a className="text-xs text-ink underline decoration-edge underline-offset-2" href={`#/deal/${t.deal_id}`}>Deal</a>
                         : ['replied', 'interested'].includes(t.status) && <Button size="sm" onClick={() => toDeal(t)}>Make a deal</Button>}
                     </td>
                   </tr>

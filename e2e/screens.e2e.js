@@ -13,7 +13,7 @@ const SCREENS = [
 ];
 
 // Pages about one thing say the answer first. No page has two.
-const ANSWERS = ['/property/:property', '/deal/:deal', '/project/:project', '/finance', '/finance/reports', '/statement/:statement', '/lender-pack?entity=:entity'];
+const ANSWERS = ['/deal/:deal', '/project/:project', '/finance', '/finance/reports', '/statement/:statement', '/lender-pack?entity=:entity'];
 
 for (const screen of SCREENS) {
   test(screen, async ({ page, open, ids }) => {
@@ -23,6 +23,7 @@ for (const screen of SCREENS) {
     const answers = await page.locator('main [data-answer]:visible').count();
     if (ANSWERS.includes(screen)) expect(answers, 'the answer comes first').toBe(1);
     else expect(answers, 'one answer to a page').toBeLessThanOrEqual(1);
+    if (['/property/:property', '/deal/:deal'].includes(screen)) await expect(page.getByRole('group', { name: 'Key figures' }).locator('[data-figure]')).toHaveCount(6);
     expect(await barriers(page)).toEqual([]);
     expect(errors).toEqual([]);
   });

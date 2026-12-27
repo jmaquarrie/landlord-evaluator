@@ -92,7 +92,7 @@ export function InvoicesPanel({ entityId, propertyId = null, propertyName = null
             { key: 'act', label: '', align: 'right', render: (r) => (
               <span onClick={e=>e.stopPropagation()} className="flex justify-end gap-1 whitespace-nowrap">
                 {r.status === 'Draft' && <Button size="sm" disabled={!!busy} onClick={() => run(r.id, () => api.post(`/api/freeagent/invoices/${r.id}/mark-sent`, {}))}>{busy === r.id ? '…' : 'Mark sent'}</Button>}
-                {r.web_url && <a className="px-2 text-sm text-brand underline" href={r.web_url} target="_blank" rel="noreferrer">Open</a>}
+                {r.web_url && <a className="px-2 text-sm text-ink underline decoration-edge underline-offset-2" href={r.web_url} target="_blank" rel="noreferrer">Open</a>}
               </span>
             ) },
           ]} />

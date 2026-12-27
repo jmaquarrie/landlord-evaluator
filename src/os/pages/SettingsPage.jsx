@@ -17,7 +17,7 @@ import { confirmDialog, promptDialog } from '../ConfirmDialog.jsx';
 import MonthNoteSettings from '../components/MonthNoteSettings.jsx';
 import { useSession } from '../session.jsx';
 import { toastSaved } from '../toast.js';
-import { ConnectPanel, ErrorNotice, Loading, PageHeader, Table, TableHeader } from '../components.jsx';
+import { ConnectPanel, ErrorNotice, Loading, PageHeader, SkeletonList, Table, TableHeader } from '../components.jsx';
 import { NATIONS, STRATEGIES, dayMonth, todayIso } from '../format.js';
 import { LenderPackRules } from './LenderPackPage.jsx';
 import { AreaRulesEditor, CalendarSettings, DealStagesEditor } from './PlanningPage.jsx';
@@ -90,8 +90,8 @@ export default function SettingsPage({ section }) {
           {search.results && <Card><SettingsResults results={search.results} query={search.query} active={active} onPick={() => search.setQuery('')} /></Card>}
         </div>
         {/* Outside the Suspense, which takes its own contents away while a page loads. */}
-        <div ref={page}>
-        <Suspense fallback={<Loading />}>
+        <div ref={page} className="max-w-5xl">
+        <Suspense fallback={<SkeletonList rows={5} />}>
         <div className="min-w-0 space-y-3 sm:space-y-4">
           {active === 'server' ? <><ServerSection />{session.status === 'ready' && session.isAdmin && <><ImportSection /><OnsRentsImport /></>}</> : active === 'appearance' ? <AppearanceSettings>{session.status === 'ready' && <MobileBottomNavSettingsCard />}</AppearanceSettings> : session.status !== 'ready' ? <ConnectPanel /> : (
             <>
@@ -427,7 +427,7 @@ function MobileBottomNavSettingsCard() {
   return (
     <Card
       title="Mobile bottom menu bar"
-      info="The menus in the bar at the bottom of your phone. Portfolio stays in reach. Swipe up for all pages. Three or four fit best."
+      info="The menus in the bar at the bottom of your phone. Portfolio stays in reach, and Menu at the end opens every page. Three or four fit best."
       actions={<Tag tone="neutral">{selected.length} / {MAX_MOBILE_NAV_ITEMS} selected</Tag>}
     >
       <div className="space-y-4">
@@ -436,7 +436,7 @@ function MobileBottomNavSettingsCard() {
 
         {/* Live miniature preview */}
         <div>
-          <div className="mb-1.5 text-2xs font-semibold uppercase tracking-wide text-muted">Preview</div>
+          <div className="mb-1.5 text-xs font-medium text-muted">Preview</div>
           <div className="panel flex items-stretch overflow-hidden px-1">
             {selected.map((id, idx) => {
               const meta = MOBILE_NAV_BY_ID[id];
@@ -446,10 +446,10 @@ function MobileBottomNavSettingsCard() {
                   key={id}
                   className={cx(
                     'flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-1 py-2 text-2xs font-medium',
-                    isFirst ? 'text-brand' : 'text-muted',
+                    isFirst ? 'text-ink' : 'text-muted',
                   )}
                 >
-                  <span className={cx('flex h-5 w-8 items-center justify-center rounded-full text-2xs font-bold', isFirst ? 'bg-brand-soft text-brand' : 'bg-paper text-muted')}>
+                  <span className={cx('flex h-5 w-8 items-center justify-center rounded-full text-2xs font-bold', isFirst ? 'bg-paper text-ink' : 'bg-paper text-muted')}>
                     {idx + 1}
                   </span>
                   <span className="max-w-full truncate leading-tight">{meta?.mobileLabel || id}</span>
@@ -460,12 +460,16 @@ function MobileBottomNavSettingsCard() {
               <span className="flex h-5 w-8 items-center justify-center rounded-full bg-paper"><Glyph name="home" /></span>
               <span className="max-w-full truncate leading-tight">Portfolio</span>
             </div>}
+            <div className="flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-1 py-2 text-2xs font-medium text-muted">
+              <span className="flex h-5 w-8 items-center justify-center rounded-full bg-paper"><Glyph name="more" /></span>
+              <span className="max-w-full truncate leading-tight">Menu</span>
+            </div>
           </div>
         </div>
 
         {/* Ordered list of selected menus */}
         <div>
-          <div className="mb-1.5 text-2xs font-semibold uppercase tracking-wide text-muted">Order on mobile</div>
+          <div className="mb-1.5 text-xs font-medium text-muted">Order on mobile</div>
           <ul className="divide-y divide-line rounded-lg border border-line bg-paper/40">
             {selected.map((id, idx) => {
               const meta = MOBILE_NAV_BY_ID[id];
@@ -491,7 +495,7 @@ function MobileBottomNavSettingsCard() {
 
         {/* Available menu chips */}
         <div>
-          <div className="mb-1.5 text-2xs font-semibold uppercase tracking-wide text-muted">
+          <div className="mb-1.5 text-xs font-medium text-muted">
             Available menus ({selected.length >= MAX_MOBILE_NAV_ITEMS ? 'remove one to add another' : `tap to add up to ${MAX_MOBILE_NAV_ITEMS}`})
           </div>
           <div className="flex flex-wrap gap-1.5">
@@ -605,7 +609,7 @@ function ServerWatchCard() {
         <p className="text-sm">{backup ? <>Last backup finished <strong>{at(backup.at)}</strong>{/^copied/.test(backup.detail) ? ', with a copy kept elsewhere' : ', kept on this server only'}{/plain$/.test(backup.detail) ? '. It isn’t encrypted' : ''}.</> : 'No backup has been recorded yet.'}</p>
         <p className="mt-1 text-xs text-muted">
           <code className="rounded-md bg-paper px-1">scripts/backup.sh</code> makes one and <code className="rounded-md bg-paper px-1">scripts/restore.sh</code> puts one back.
-          Run it every night on the server. Today warns you when one is late: choose after how many days in <a className="text-brand underline" href="#/settings/rules">Rules</a>.
+          Run it every night on the server. Today warns you when one is late: choose after how many days in <a className="text-ink underline decoration-edge underline-offset-2" href="#/settings/rules">Rules</a>.
         </p>
       </Card>
       <Card title="Warn me if this server stops" info="NectarOS can’t warn you while it is off, so an outside service has to notice.">
@@ -740,7 +744,7 @@ function ListsSection() {
   const session = useSession();
   const lists = useLoad(() => api.get('/api/config/lists'), 'lists');
   const [error, setError] = useState(null);
-  if (lists.loading) return <Loading />;
+  if (lists.loading) return <SkeletonList rows={4} />;
   const save = async (key, items) => {
     setError(null);
     try {
@@ -805,7 +809,7 @@ function TemplatesSection() {
   const session = useSession();
   const all = useLoad(() => api.get('/api/config/templates', { kind: 'project', all: 'true' }), 'all');
   const [selected, setSelected] = useState(null);
-  if (all.loading) return <Loading />;
+  if (all.loading) return <SkeletonList rows={4} />;
   const list = all.data || [];
   const latest = Object.values(list.reduce((m, t) => ({ ...m, [t.name]: !m[t.name] || m[t.name].version < t.version ? t : m[t.name] }), {}));
   const current = selected ? list.find((t) => t.id === selected) : latest[0];

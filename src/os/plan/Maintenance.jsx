@@ -208,7 +208,7 @@ export function Maintenance({ data, canWrite, refresh, spot }) {
                       {created && (item.project_name || (job && item.archived_at) ? ' · ' : '') + 'Created ' + dateLabel(created)}
                     </p>
                     {!spot && loc && (
-                      <a className="text-xs font-medium text-brand hover:underline" href={planUrl(loc)}>
+                      <a className="text-xs font-medium text-ink hover:underline" href={planUrl(loc)}>
                         {loc.label}
                       </a>
                     )}

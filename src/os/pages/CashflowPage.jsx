@@ -3,6 +3,7 @@
 import { useCallback, useState } from 'react';
 import { CartesianGrid, Legend, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Button, Card, Notice, Tag, cx, DataTable, Input, TextButton } from '../../components/ui.jsx';
+import { ChartTooltip } from '../../components/ChartTooltip.jsx';
 import { api, useLoad } from '../api.js';
 import { EntityDot, ErrorNotice, Loading, Table } from '../components.jsx';
 import { Behind } from '../components/Behind.jsx';
@@ -140,7 +141,7 @@ function EntityForecast({ f, onCash }) {
             <CartesianGrid stroke={CHART.grid} vertical={false} />
             <XAxis dataKey="month" tickFormatter={mon} tick={{ fontSize: 12, fill: CHART.axis }} axisLine={{ stroke: CHART.grid }} tickLine={false} />
             <YAxis tickFormatter={(v) => gbp(v)} tick={{ fontSize: 12, fill: CHART.axis }} axisLine={false} tickLine={false} width={72} />
-            <Tooltip formatter={(v, n) => [gbp(v), n === 'base' ? 'Base case' : 'Stress case']} labelFormatter={mon} cursor={{ stroke: CHART.axis, strokeDasharray: '3 3' }} />
+            <Tooltip content={<ChartTooltip formatter={(v, n) => [gbp(v), n === 'base' ? 'Base case' : 'Stress case']} labelFormatter={mon} />} cursor={{ stroke: CHART.axis, strokeDasharray: '3 3' }} />
             <Legend formatter={(v) => <span className="text-xs text-ink">{v === 'base' ? 'Base case' : 'Stress case'}</span>} />
             {f.reserveTarget > 0 && <ReferenceLine y={f.reserveTarget} ifOverflow="extendDomain" stroke={CHART.axis} strokeDasharray="4 4" label={{ value: 'Reserve', position: 'insideTopLeft', fontSize: 11, fill: CHART.axis }} />}
             <ReferenceLine y={0} stroke={CHART.ink} strokeWidth={1} />

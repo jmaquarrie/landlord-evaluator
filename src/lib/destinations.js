@@ -1,10 +1,11 @@
-// Where every page lives: five places for the work itself, then people, automations and data. Ask is a
+// Where every page lives: six places for the work itself, then people, automations and data. Ask is a
 // button on every page, so it has no place in the menu.
 // The sidebar, phone menu, bottom bar, section bars and breadcrumbs all follow this one list.
 export const DESTINATIONS = [
   { label: null, ids: ['today', 'dashboards'] },
   { label: 'Inbox', ids: ['email', 'calls', 'viewings', 'scan'] },
-  { label: 'Portfolio', ids: ['portfolio', 'deals', 'deal-inbox', 'areas', 'rental-rules', 'owners'] },
+  { label: 'Portfolio', ids: ['portfolio', 'rental-rules', 'owners'] },
+  { label: 'Deals', ids: ['deals', 'deal-inbox', 'areas'] },
   { label: 'Work', ids: ['projects', 'tenant-projects', 'maintenance'] },
   { label: 'Finance', ids: ['finance', 'finance-transactions', 'finance-reports', 'finance-borrowing', 'finance-insurance', 'finance-suppliers'] },
   { label: 'Contacts', ids: ['contacts', 'lists', 'companies'], secondary: true },
@@ -39,7 +40,6 @@ export function activeTab(tabIds, active) {
 
 // Menus people arranged before: which pages a group that has gone held.
 export const EARLIER_GROUPS = {
-  Deals: ['deals'],
   Research: ['areas'],
   Deliver: ['projects', 'recipes'],
   Manage: ['portfolio'],

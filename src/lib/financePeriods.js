@@ -40,3 +40,18 @@ export function defaultPeriod(choice, today) {
   const [kind, back] = choice.split(':');
   return financePeriods(today)[kind].filter((p) => p.from <= today)[Number(back)] || null;
 }
+
+/** The dates of a choice such as "Last 30 days" as a period, for the app's own reports on a dashboard. null: each keeps its own. */
+export function presetPeriod(preset, today, label) {
+  const back = (days) => new Date(Date.parse(`${today}T00:00:00Z`) - days * 86400000).toISOString().slice(0, 10);
+  const [year, month] = [Number(today.slice(0, 4)), Number(today.slice(5, 7))];
+  const first = Math.floor((month - 1) / 3) * 3; // a calendar quarter, as in your own reports
+  const date = (m, d) => new Date(Date.UTC(year, m, d)).toISOString().slice(0, 10);
+  const named = { this_month: 'months:0', last_month: 'months:1', uk_tax_year: 'years:0' }[preset];
+  if (named) return defaultPeriod(named, today);
+  const dates = {
+    last_7_days: [back(6), today], last_30_days: [back(29), today], last_90_days: [back(89), today],
+    this_quarter: [date(first, 1), date(first + 3, 0)], this_year: [date(0, 1), date(12, 0)],
+  }[preset];
+  return dates ? { key: preset, label, from: dates[0], to: dates[1] } : null;
+}

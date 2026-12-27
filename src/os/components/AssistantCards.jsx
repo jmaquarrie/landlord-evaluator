@@ -47,7 +47,7 @@ function Card({ card, onChange }) {
         <span className="mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-full bg-brand-soft text-brand" aria-hidden="true"><Glyph name={ICON[now.kind] || 'check'} /></span>
         <div className="min-w-0 flex-1">
           <p className="text-xs text-muted">{now.undone ? `${now.title}, then undone` : now.kind === 'email' && now.state !== 'draft' ? STATE[now.state] : now.kind === 'call' && now.state !== 'waiting' ? (now.call?.simulated ? 'Practice call only' : CALL_STATE[now.state]) : now.title}</p>
-          {d.name && (now.path && !now.undone ? <a href={now.path} className="break-words font-semibold text-brand underline">{d.name}</a> : <p className={cx('break-words font-semibold', off && 'line-through')}>{d.name}</p>)}
+          {d.name && (now.path && !now.undone ? <a href={now.path} className="break-words font-semibold text-ink underline decoration-edge underline-offset-2">{d.name}</a> : <p className={cx('break-words font-semibold', off && 'line-through')}>{d.name}</p>)}
         </div>
       </div>
       {now.kind === 'email' && now.email && <EmailPreview email={now.email} />}
@@ -81,7 +81,7 @@ function Card({ card, onChange }) {
       )}
       {!['email', 'call'].includes(now.kind) && !now.undone && (now.path || now.canUndo) && (
         <div className="mt-2 flex flex-wrap items-center gap-3">
-          {now.path && <a href={now.path} className="text-xs font-medium text-brand underline">Open {now.kind === 'note' ? 'property' : ['record', 'file'].includes(now.kind) ? d.type : now.kind}</a>}
+          {now.path && <a href={now.path} className="text-xs font-medium text-ink underline decoration-edge underline-offset-2">Open {now.kind === 'note' ? 'property' : ['record', 'file'].includes(now.kind) ? d.type : now.kind}</a>}
           {now.canUndo && <TextButton tone="muted" disabled={busy} onClick={() => run(() => api.post(`/api/hermes/actions/${now.id}/undo`))}>{busy ? 'Undoing…' : 'Undo'}</TextButton>}
         </div>
       )}
@@ -109,8 +109,8 @@ function CallRequest({ card, busy, run }) {
           : <TextBox aria-label="What the call is for" className="mt-2 w-full" rows={6} value={brief} onChange={(e) => setBrief(e.target.value)} />}
       </div>
       {state === 'placed' && <p className="mt-2 text-xs">{call.simulated
-        ? <>Nobody was rung. Calls are set to simulated in <a className="font-medium text-brand underline" href="#/settings/recipes">Settings › Recipes</a>.</>
-        : <>The summary appears in <a className="font-medium text-brand underline" href={call.id ? `#/calls/${call.id}` : '#/calls'}>Calls</a> when it ends.</>}</p>}
+        ? <>Nobody was rung. Calls are set to simulated in <a className="font-medium text-ink underline decoration-edge underline-offset-2" href="#/settings/recipes">Settings › Recipes</a>.</>
+        : <>The summary appears in <a className="font-medium text-ink underline decoration-edge underline-offset-2" href={call.id ? `#/calls/${call.id}` : '#/calls'}>Calls</a> when it ends.</>}</p>}
       {state === 'failed' && <Notice tone="danger">{call.error || 'The call was not confirmed.'}</Notice>}
       {state === 'waiting' && (
         <div className="mt-3 flex flex-wrap items-center justify-end gap-2">

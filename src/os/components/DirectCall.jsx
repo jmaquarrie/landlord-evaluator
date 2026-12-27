@@ -181,7 +181,7 @@ function CallWindow({ who, onClose }) {
           {by === 'browser' && <Segmented label="Record the call" value={record} onChange={setRecord} options={[{ value: 'no', label: 'Do not record' }, { value: 'yes', label: 'Record call' }]} />}
           {by === 'browser' && record === 'yes' && <Notice>Tell them at the start that you are recording.</Notice>}
           {blocked ? <Notice tone="warning">{blocked}</Notice> : by === 'browser' && settings && !settings.ready && (
-            <Notice tone="warning">Calls in the browser still need {settings.missing.join(', ')}. <a className="font-medium text-brand underline" href="#/settings/recipes" onClick={onClose}>Add it in Settings</a>.</Notice>
+            <Notice tone="warning">Calls in the browser still need {settings.missing.join(', ')}. <a className="font-medium text-ink underline decoration-edge underline-offset-2" href="#/settings/recipes" onClick={onClose}>Add it in Settings</a>.</Notice>
           )}
         </>)}
         {live && (

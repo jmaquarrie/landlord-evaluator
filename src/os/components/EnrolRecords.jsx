@@ -84,7 +84,7 @@ export default function EnrolRecords({ recipe, recordType, recordIds = [], onClo
               return (
                 <li key={r.id} className="flex items-start justify-between gap-3 px-3 py-2 text-sm">
                   <div className="min-w-0">
-                    <div className="break-words">{r.run_id ? <a className="text-brand hover:underline" href={`#/recipes/runs/${r.run_id}`}>{r.name}</a> : r.name}</div>
+                    <div className="break-words">{r.run_id ? <a className="text-ink hover:underline" href={`#/recipes/runs/${r.run_id}`}>{r.name}</a> : r.name}</div>
                     {r.reason && <div className="text-xs text-muted">{r.reason}</div>}
                   </div>
                   <Tag tone={tone}>{label}</Tag>

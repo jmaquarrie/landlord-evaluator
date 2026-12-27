@@ -847,7 +847,7 @@ export default function GanttChart({
               >
                 <div className="space-y-3">
                   <div>
-                    <div className="mb-2 text-2xs font-semibold uppercase tracking-wider text-muted">
+                    <div className="mb-2 text-xs font-medium text-muted">
                       Display options
                     </div>
                     <div className="space-y-2">
@@ -872,7 +872,7 @@ export default function GanttChart({
 
                   <div className="border-t border-line pt-2.5">
                     <div className="mb-1.5 flex items-center justify-between">
-                      <span className="text-2xs font-semibold uppercase tracking-wider text-muted">
+                      <span className="text-xs font-medium text-muted">
                         Left-hand columns
                       </span>
                       <TextButton
@@ -993,7 +993,7 @@ export default function GanttChart({
                 <div
                   key={col.id}
                   className={cx(
-                    'flex h-full items-center justify-between gap-1 px-2.5 text-2xs font-semibold uppercase tracking-wide text-muted',
+                    'flex h-full items-center justify-between gap-1 px-2.5 text-xs font-medium text-muted',
                     idx > 0 && 'border-l border-line/60',
                   )}
                   style={{ width: col.width }}

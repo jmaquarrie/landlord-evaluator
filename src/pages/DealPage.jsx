@@ -1,5 +1,6 @@
 import SourceEmails from '../os/components/SourceEmails.jsx';
 import { AttachmentsPanel } from '../os/components.jsx';
+import RecordPage, { Details } from '../os/components/RecordPage.jsx';
 import RecordOwner from '../os/components/RecordOwner.jsx';
 import RecordRecipe from '../os/components/RecordRecipe.jsx';
 import { useMemo, useState } from 'react';
@@ -7,7 +8,7 @@ import { useStore } from '../state/store.jsx';
 import { analyseDeal } from '../lib/analyse.js';
 import { dealReturns } from '../lib/finance/deal.js';
 import { useTargetIrr } from '../os/useTargetIrr.js';
-import { gbp, gbpK, pct } from '../lib/format.js';
+import { gbp, gbpK, pct, stored } from '../lib/format.js';
 import { SQ_FT, pricePerSqFt } from '../lib/floorArea.js';
 import { dealStages } from '../lib/defaults.js';
 import { api,serverConfigured } from '../os/api.js';
@@ -19,7 +20,7 @@ import RecordEmails from '../os/components/RecordEmails.jsx';
 import RecordCalls from '../os/components/RecordCalls.jsx';
 import DealActions from './deal/DealActions.jsx';
 import { AreaFlags } from '../os/pages/PlanningPage.jsx';
-import { Button, TextInput, EmptyState, Notice, Sections, Stat, Answer, LinePicture, Tabs, Tag, cx, BackLink, Heading, FigureRow, TextButton, Info } from '../components/ui.jsx';
+import { Button, TextInput, EmptyState, Glyph, Notice, Row, Sections, Stat, Answer, LinePicture, Tag, cx, Heading, TextButton, Info } from '../components/ui.jsx';
 import { DealScore } from '../components/DealScore.jsx';
 import RentAnalysis from './deal/RentAnalysis.jsx';
 import SignalTags from '../components/SignalTags.jsx';
@@ -77,22 +78,39 @@ const MISSING = {
   monthsToRefi: 'months to refinance (under BRR › Deal inputs, or choose Keep mortgage)',
 };
 
-/** What the deal returns, measured as in Finance › Reports, against what you want from one. */
-function DealReturns({ a }) {
+/** The figures behind the answer: six to judge it by, and the rest one press away. Returns are measured as in Finance › Reports. */
+function DealFigures({ deal, a, buyBox, perSqFt }) {
   const target = useTargetIrr();
+  const [all, setAll] = useState(false);
   const r = useMemo(() => dealReturns(a.inputs, a.A), [a.inputs, a.A]);
+  const { brr, monthly } = a;
+  const kept = brr.directMortgage;
+  const monthlyTone = monthly >= buyBox.minCashflow ? 'success' : monthly >= 0 ? 'warning' : 'danger';
   return (
-    <FigureRow label="Returns">
-      <Stat label="Net yield" value={pct(r.netYield, 1)} hint={`After costs, on ${gbpK(r.cost)} all in`} info="Rent less running costs, before the mortgage, divided by the price, works and buying costs." />
-      <Stat label="Cash on cash" value={r.allCashOut ? 'All cash out' : pct(r.cashOnCash, 1)} tone={r.yearly < 0 ? 'danger' : 'neutral'} hint={r.allCashOut ? `${gbp(r.yearly)} a year` : `${gbp(r.yearly)} a year on ${gbpK(r.leftIn)}`} info="A year’s cash after the mortgage and tax, divided by your money left in." />
-      <Stat label={`${r.years}-year IRR`} value={r.irr == null ? '—' : pct(r.irr, 1)} tone={r.irr == null ? 'neutral' : r.irr >= target ? 'success' : 'warning'} hint={`Target ${pct(target, 0)}`} info="The yearly return on all your cash, counting when it goes in and comes back, then a sale. After tax." />
-      <Stat label={`NPV at ${pct(r.need, 0)}`} value={gbp(r.npv)} tone={r.npv < 0 ? 'danger' : 'success'} hint={r.npv < 0 ? 'Less than an index fund' : 'More than an index fund'} info={`What the deal is worth to you today above putting the same cash in an index fund at ${pct(r.need, 0)} a year.`} />
-    </FigureRow>
+    <div className="space-y-2">
+      <div role="group" aria-label="Key figures" className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:gap-3">
+        <Stat label="Money left in" value={gbpK(brr.moneyLeftIn)} tone={kept ? 'neutral' : brr.moneyLeftIn <= buyBox.maxLeftIn ? 'success' : 'danger'} hint={kept ? 'Mortgage kept, no refinance' : `Target ≤ ${gbpK(buyBox.maxLeftIn)}`} />
+        <Stat label="Cash each month" value={gbp(monthly)} tone={monthlyTone} hint={`${kept ? 'After tax' : 'Refinanced, after tax'}. Target ${gbp(buyBox.minCashflow)}`} />
+        <Stat label="Cash on cash" value={r.allCashOut ? 'All cash out' : pct(r.cashOnCash, 1)} tone={r.yearly < 0 ? 'danger' : 'neutral'} hint={r.allCashOut ? `${gbp(r.yearly)} a year` : `${gbp(r.yearly)} a year on ${gbpK(r.leftIn)}`} info="A year’s cash after the mortgage and tax, divided by your money left in." />
+        <Stat label="Net yield" value={pct(r.netYield, 1)} hint={`After costs, on ${gbpK(r.cost)} all in`} info="Rent less running costs, before the mortgage, divided by the price, works and buying costs." />
+        <Stat label={`${r.years}-year IRR`} value={r.irr == null ? '—' : pct(r.irr, 1)} tone={r.irr == null ? 'neutral' : r.irr >= target ? 'success' : 'warning'} hint={`Target ${pct(target, 0)}`} info="The yearly return on all your cash, counting when it goes in and comes back, then a sale. After tax." />
+        <Stat label="Price per sq ft" value={perSqFt ? gbp(perSqFt) : '—'}
+          hint={perSqFt ? `${Math.round(deal.floorArea * SQ_FT)} sq ft (${Number(deal.floorArea)} m²)` : <a className="underline" href={`#/deal/${deal.id}/notes`}>Add the floor area</a>} />
+        {all && <>
+          {kept ? <>
+            <Stat label="Equity after works" value={gbpK(brr.equityAfterRefi)} hint={`${gbpK(brr.refiLoan)} day-1 loan`} />
+            <Stat label="Gross yield" value={pct(a.grossYield, 1)} tone={a.grossYield >= buyBox.minYield ? 'success' : 'warning'} hint={`Target ≥ ${pct(buyBox.minYield, 1)}`} />
+          </> : <Stat label="Capital recycled" value={pct(brr.recycledPct, 0)} hint={`${gbpK(brr.released)} of ${gbpK(brr.cashIn)} back`} />}
+          <Stat label={`NPV at ${pct(r.need, 0)}`} value={gbp(r.npv)} tone={r.npv < 0 ? 'danger' : 'success'} hint={r.npv < 0 ? 'Less than an index fund' : 'More than an index fund'} info={`What the deal is worth to you today above putting the same cash in an index fund at ${pct(r.need, 0)} a year.`} />
+        </>}
+      </div>
+      <TextButton aria-expanded={all} onClick={() => setAll((v) => !v)}>{all ? 'Fewer figures' : kept ? 'More figures: equity, gross yield, NPV' : 'More figures: capital recycled, NPV'}</TextButton>
+    </div>
   );
 }
 
 /** What to do about this deal: the most to offer, or what it pays each month when the first mortgage is kept. */
-function DealAnswer({ deal, a, buyBox, perSqFt, actions }) {
+function DealAnswer({ deal, a, buyBox, actions }) {
   if (a.needsAppraisal) {
     return (
       <Answer label="Before you offer" tone="warning" title="Finish the appraisal"
@@ -105,22 +123,13 @@ function DealAnswer({ deal, a, buyBox, perSqFt, actions }) {
   const price = a.inputs.purchasePrice;
   const target = buyBox.maxLeftIn;
   const monthlyTone = monthly >= buyBox.minCashflow ? 'success' : monthly >= 0 ? 'warning' : 'danger';
-  const sqFt = <Stat label="Price per sq ft" value={perSqFt ? gbp(perSqFt) : '—'}
-    hint={perSqFt ? `${Math.round(deal.floorArea * SQ_FT)} sq ft (${Number(deal.floorArea)} m²)`
-      : <a className="text-brand underline" href={`#/deal/${deal.id}/notes`}>Add the floor area</a>} />;
 
   if (brr.directMortgage) {
     return (
       <Answer label="Left each month, after tax" tone={monthlyTone} figure={gbp(monthly)} unit="a month"
         title={monthly >= buyBox.minCashflow ? `Meets your target of ${gbp(buyBox.minCashflow)}` : monthly >= 0 ? `Under your target of ${gbp(buyBox.minCashflow)}` : 'It costs you money every month'}
         body={`Mortgage kept, no refinance. ${gbpK(brr.moneyLeftIn)} of your money stays in at ${gbp(price)}.`}
-        actions={actions}
-        figures={<>
-          <Stat label="Money left in" value={gbpK(brr.moneyLeftIn)} hint="Mortgage kept, no refinance" />
-          <Stat label="Equity after works" value={gbpK(brr.equityAfterRefi)} hint={`${gbpK(brr.refiLoan)} day-1 loan`} />
-          <Stat label="Gross yield" value={pct(a.grossYield, 1)} tone={a.grossYield >= buyBox.minYield ? 'success' : 'warning'} hint={`Target ≥ ${pct(buyBox.minYield, 1)}`} />
-          {sqFt}
-        </>} />
+        actions={actions} />
     );
   }
 
@@ -138,13 +147,7 @@ function DealAnswer({ deal, a, buyBox, perSqFt, actions }) {
       picture={most > 0 && <LinePicture min={Math.min(...ends) * 0.7} max={Math.max(...ends) * 1.08} limit={most}
         says={`The most to offer is ${gbp(most)}. ${asking ? 'The asking price' : 'Your price'} is ${gbp(against)}.`}
         marks={[{ at: against, label: asking ? 'Asking' : 'Your price', value: gbp(against) }, { at: most, label: 'Most to offer', value: gbp(most), below: true }]} />}
-      actions={actions}
-      figures={<>
-        <Stat label="Money left in" value={gbpK(brr.moneyLeftIn)} tone={brr.moneyLeftIn <= target ? 'success' : 'danger'} hint={`Target ≤ ${gbpK(target)}`} />
-        <Stat label="Capital recycled" value={pct(brr.recycledPct, 0)} hint={`${gbpK(brr.released)} of ${gbpK(brr.cashIn)} back`} />
-        <Stat label="Cashflow after refi" value={`${gbpK(monthly)}/mo`} tone={monthlyTone} hint="After tax" />
-        {sqFt}
-      </>} />
+      actions={actions} />
   );
 }
 
@@ -226,107 +229,95 @@ export default function DealPage({ id, tab = 'numbers' }) {
     navigate('/deals');
   };
 
-  return (
-    <div className="space-y-3 sm:space-y-4">
-      <div>
-        <BackLink className="lg:hidden" href="#/deals">Deals</BackLink>
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <Heading as="h1" size="page">{deal.address}</Heading>
-
-              {deal.sample && <Tag title="Example deal with made-up figures. Delete it whenever you like.">Sample</Tag>}
-              {a.needsAppraisal ? <Tag tone="warning">Needs appraisal</Tag> : a.passes ? <Tag tone="success">Passes buy box</Tag> : <Tag tone="danger">Misses buy box</Tag>}
-            </div>
-            <p className="mt-0.5 text-sm text-muted">
-              {[deal.postcode, deal.beds != null && deal.beds+' bed', deal.baths != null && deal.baths+' bath',deal.propertyType,deal.floorArea && deal.floorArea+'m²','EPC '+(deal.epc||'—'),deal.tenure].filter(Boolean).join(' · ')}
-              {deal.tenure === 'leasehold' && deal.leaseYears ? ` (${deal.leaseYears} yrs)` : ''} · asking {gbpK(deal.askingPrice)}
-              {deal.listingUrl && (
-                <>
-                  {' · '}
-                  <a href={deal.listingUrl} target="_blank" rel="noreferrer" className="text-brand hover:underline">
-                    Listing
-                  </a>
-                </>
-              )}
-            </p>
-            <div className="mt-1.5">
-              <SignalTags deal={deal} />
-            </div>
-            <SourceEmails type="deals" id={deal.id} className="mt-1.5" />
-            {deal.research && <details className="mt-2 text-sm">
-              <summary>From Opportunities · {deal.research.searches?.join(', ')}</summary>
-              <blockquote className="my-2 border-l-2 border-brand pl-3 text-muted">“{deal.research.quote}”</blockquote>
-              <div className="flex flex-wrap gap-4 text-brand underline">
-                <a href={'#/deal-inbox/'+deal.research.id}>Original inbox listing</a>
-                <a href={'#/deal/'+deal.id+'/notes'}>Check property details</a>
-              </div>
-            </details>}
-            {serverConfigured() && deal.postcode && (
-              <div className="mt-2">
-                <AreaFlags postcode={deal.postcode} />
-              </div>
-            )}
-          </div>
-          <div className="flex shrink-0 items-center gap-3 sm:flex-col sm:items-end">
-            <div className="flex flex-wrap gap-2 no-print">
-              {!deal.sample && <RecordOwner path="deals" id={deal.id} owner={deal.ownerId} onSaved={() => syncNow().catch(() => {})} />}
-              <RecordRecipe type="deal" record={deal} last={!deal.projectId && !deal.propertyId && <Button variant="danger" onClick={remove}>Delete</Button>}>
-              <DealActions deal={deal} needsAppraisal={a.needsAppraisal} />
-              {negotiate && <Button onClick={negotiate}>Negotiate price</Button>}
-              <Button disabled={a.needsAppraisal} onClick={() => navigate(`/deal/${deal.id}/pack`)}>Offer pack</Button>
-              {serverConfigured() && <Button onClick={()=>setContact('details')}>Listing contact · Find with AI</Button>}
-              {isOwner && session.can('email') && !deal.sample && <Button onClick={()=>setContact(deal.agentEmail ? 'email' : 'ask')}>Email agent</Button>}
-              </RecordRecipe>
-            </div>
-            <DealScore score={a.score} parts={a.scoreParts} needsAppraisal={a.needsAppraisal} />
-          </div>
-        </div>
-      </div>
-
-      <ol className="no-scrollbar flex items-center gap-1 overflow-x-auto text-xs" aria-label="Deal stage">
-        {stages.filter((s) => s !== 'Dropped').map((s, i) => (
-          <li key={s} className="flex shrink-0 items-center gap-1">
-            <button
-              type="button"
-              onClick={() => moveTo(s)}
-              aria-current={deal.stage === s ? 'step' : undefined}
-              className={cx(
-                'shrink-0 whitespace-nowrap rounded-lg border px-2.5 py-1 font-medium transition',
-                deal.stage === s
-                  ? 'border-solid bg-solid text-white'
-                  : i < stageIndex && deal.stage !== 'Dropped'
-                    ? 'border-line bg-surface text-ink hover:border-ink/30'
-                    : 'border-line bg-surface/60 text-muted hover:border-ink/30 hover:text-ink',
-              )}
-            >
-              {s}
-            </button>
-            {i < 5 && <span className="text-muted/50">›</span>}
-          </li>
-        ))}
-        <li className="ml-2 shrink-0">
-          <button
-            type="button"
-            onClick={() => (deal.stage === 'Dropped' ? update({ stage: 'Lead' }) : drop())}
-            className={cx('shrink-0 whitespace-nowrap rounded-lg border px-2.5 py-1 font-medium', deal.stage === 'Dropped' ? 'border-rose-200 bg-rose-50 text-rose-700' : 'border-transparent text-muted hover:text-rose-700')}
-          >
+  const canEmail = isOwner && !deal.sample;
+  const row = (label, value) => value != null && value !== '' && <Row key={label} label={label} value={value} />;
+  const plain = 'text-ink underline decoration-edge underline-offset-2';
+  const steps = (
+    <section aria-label="Stage" className="panel p-3">
+      <Heading as="h2" className="mb-1 max-lg:sr-only">Stage</Heading>
+      <ol className="no-scrollbar flex items-center gap-1 overflow-x-auto text-sm lg:flex-col lg:items-stretch lg:gap-0" aria-label="Deal stage">
+        {stages.filter((s) => s !== 'Dropped').map((s, i) => {
+          const done = i < stageIndex && deal.stage !== 'Dropped';
+          const on = deal.stage === s;
+          return (
+            <li key={s} className="shrink-0">
+              <button type="button" onClick={() => moveTo(s)} aria-current={on ? 'step' : undefined}
+                className={cx('flex w-full items-center gap-2 whitespace-nowrap rounded-lg px-2 py-1.5 text-left transition hover:bg-paper lg:-mx-2', on ? 'bg-paper font-semibold text-ink lg:bg-transparent' : done ? 'text-ink' : 'text-muted hover:text-ink')}>
+                <span aria-hidden="true" className={cx('flex h-5 w-5 shrink-0 items-center justify-center rounded-md', on ? 'bg-solid text-white' : done ? 'bg-emerald-50 text-emerald-700' : 'bg-paper text-muted')}>
+                  <Glyph name={done ? 'check' : on ? 'right' : 'clock'} className="!h-3 !w-3" />
+                </span>
+                {s}
+              </button>
+            </li>
+          );
+        })}
+        <li className="shrink-0">
+          <button type="button" onClick={() => (deal.stage === 'Dropped' ? update({ stage: 'Lead' }) : drop())}
+            className={cx('flex w-full items-center gap-2 whitespace-nowrap rounded-lg px-2 py-1.5 text-left lg:-mx-2', deal.stage === 'Dropped' ? 'bg-rose-50 text-rose-700' : 'text-muted hover:bg-paper hover:text-rose-700')}>
+            <span aria-hidden="true" className="flex h-5 w-5 shrink-0 items-center justify-center"><Glyph name="ban" className="!h-3 !w-3" /></span>
             {deal.stage === 'Dropped' ? 'Dropped · reopen' : 'Drop'}
           </button>
         </li>
       </ol>
-      {deal.stage === 'Dropped' && <p className="text-sm text-muted">
+      {deal.stage === 'Dropped' && <p className="mt-1.5 text-sm text-muted">
         {deal.dropReason ? <>Dropped because: <span className="text-ink">{deal.dropReason}</span> </> : 'No reason given for dropping this deal. '}
         <TextButton onClick={editReason}>{deal.dropReason ? 'Change' : 'Add a reason'}</TextButton>
       </p>}
+    </section>
+  );
 
-      <DealAnswer deal={deal} a={a} buyBox={buyBox} perSqFt={perSqFt} actions={deal.stage !== 'Dropped' && <>
-        <Button href={`#/deal/${deal.id}/notes`}>Log offer</Button>
-        {isOwner && !deal.sample && <Button onClick={() => setContact(deal.agentEmail ? 'email' : 'ask')}>Email agent</Button>}
-      </>} />
-      {!a.needsAppraisal && <DealReturns a={a} />}
-
-      <Tabs tabs={tabs} active={activeTab.id} onChange={(t) => navigate(`/deal/${deal.id}/${t}`)} />
+  return (
+    <RecordPage name={deal.address} icon="home" tabs={tabs} active={activeTab.id} onTab={(t) => navigate(`/deal/${deal.id}/${t}`)}
+      subtitle={[deal.postcode, `asking ${gbpK(deal.askingPrice)}`].filter(Boolean).join(' · ')}
+      tags={<>
+        {deal.sample && <Tag title="Example deal with made-up figures. Delete it whenever you like.">Sample</Tag>}
+        {a.needsAppraisal ? <Tag tone="warning">Needs appraisal</Tag> : a.passes ? <Tag tone="success">Passes buy box</Tag> : <Tag tone="danger">Misses buy box</Tag>}
+        <SignalTags deal={deal} />
+      </>}
+      actions={<>
+        {canEmail && <Button size="sm" onClick={() => setContact(deal.agentEmail ? 'email' : 'ask')}>Email agent</Button>}
+        <RecordRecipe type="deal" record={deal} size="sm" last={!deal.projectId && !deal.propertyId && <Button variant="danger" onClick={remove}>Delete</Button>}>
+          <DealActions deal={deal} needsAppraisal={a.needsAppraisal} />
+          {negotiate && <Button onClick={negotiate}>Negotiate price</Button>}
+          <Button disabled={a.needsAppraisal} onClick={() => navigate(`/deal/${deal.id}/pack`)}>Offer pack</Button>
+          {serverConfigured() && <Button onClick={() => setContact('details')}>Listing contact · Find with AI</Button>}
+        </RecordRecipe>
+        {!deal.sample && <RecordOwner path="deals" id={deal.id} owner={deal.ownerId} onSaved={() => syncNow().catch(() => {})} />}
+        <span className="ml-auto"><DealScore score={a.score} parts={a.scoreParts} needsAppraisal={a.needsAppraisal} /></span>
+      </>}
+      note={<>
+        <SourceEmails type="deals" id={deal.id} />
+        {deal.research && <details className="text-sm">
+          <summary>From Opportunities · {deal.research.searches?.join(', ')}</summary>
+          <blockquote className="my-2 border-l-2 border-line pl-3 text-muted">“{deal.research.quote}”</blockquote>
+          <div className="flex flex-wrap gap-4">
+            <a className={plain} href={`#/deal-inbox/${deal.research.id}`}>Original inbox listing</a>
+            <a className={plain} href={`#/deal/${deal.id}/notes`}>Check property details</a>
+          </div>
+        </details>}
+        {serverConfigured() && deal.postcode && <AreaFlags postcode={deal.postcode} />}
+      </>}
+      steps={steps}
+      details={<Details show={8} rows={[
+        row('Asking', gbp(deal.askingPrice)),
+        row('Type', deal.propertyType && stored(deal.propertyType)),
+        row('Bedrooms', deal.beds),
+        row('Bathrooms', deal.baths),
+        row('Size', deal.floorArea && `${deal.floorArea} m²`),
+        row('EPC', deal.epc || '—'),
+        row('Tenure', deal.tenure && `${deal.tenure[0].toUpperCase()}${deal.tenure.slice(1)}${deal.tenure === 'leasehold' && deal.leaseYears ? ` (${deal.leaseYears} years)` : ''}`),
+        row('Agent', deal.agent || deal.agentName),
+        row('Phone', deal.agentPhone && <a className={plain} href={`tel:${deal.agentPhone}`}>{deal.agentPhone}</a>),
+        row('Email', deal.agentEmail),
+        row('Listing', deal.listingUrl && <a href={deal.listingUrl} target="_blank" rel="noreferrer" className={plain}>Open listing ↗</a>),
+      ]} />}>
+      {activeTab.id === 'numbers' && <>
+        <DealAnswer deal={deal} a={a} buyBox={buyBox} actions={deal.stage !== 'Dropped' && <>
+          <Button href={`#/deal/${deal.id}/notes`}>Log offer</Button>
+          {negotiate && <Button onClick={negotiate}>Negotiate price</Button>}
+        </>} />
+        {!a.needsAppraisal && <DealFigures deal={deal} a={a} buyBox={buyBox} perSqFt={perSqFt} />}
+      </>}
 
       {negotiating && <NegotiateModal deal={deal} a={a} update={update} target={buyBox.maxLeftIn} close={() => setNegotiating(false)} />}
       {['details', 'ask'].includes(contact) && <ListingContact deal={deal} forEmail={contact === 'ask'} close={() => setContact(null)}
@@ -337,9 +328,9 @@ export default function DealPage({ id, tab = 'numbers' }) {
 
       <Sections key={activeTab.id} name={`deal:${activeTab.id}`} sections={activeTab.sections} wanted={section}>{(part) => (
         a.needsAppraisal && ['cashflow','long-term','value-add','who-buys'].includes(part)
-          ? <p className="text-sm text-muted">Complete the deal inputs to compare returns and buyers. <a className="text-brand underline" href={'#/deal/'+deal.id+'/brr'}>Add figures</a></p>
+          ? <p className="text-sm text-muted">Complete the deal inputs to compare returns and buyers. <a className="text-ink underline decoration-edge underline-offset-2" href={'#/deal/'+deal.id+'/brr'}>Add figures</a></p>
           : parts[part]()
       )}</Sections>
-    </div>
+    </RecordPage>
   );
 }

@@ -8,7 +8,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Card, Chip, Notice, Segmented, Select, Tag, TextArea, TextInput, cx, IconButton, TextButton, BackLink, Input, Picker, Heading } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
-import { ActionsMenu, ErrorNotice, Loading, PageHeader, RequireServer, SkeletonList } from '../components.jsx';
+import { ActionsMenu, ErrorNotice, Loading, PageHeader, RequireServer, SkeletonDetail, SkeletonList } from '../components.jsx';
 import EmailFiles from '../components/EmailFiles.jsx';
 import { inboxChanged } from '../inboxCounts.js';
 import RemindMenu from '../components/RemindMenu.jsx';
@@ -307,7 +307,7 @@ function Email({ id }) {
         refresh={{ busy: syncing, onClick: syncNow }}
         menu={[showHermesCheck && { label: starting || running ? 'Checking…' : 'Check with Hermes', icon: 'refresh', disabled: starting || running, onClick: start }]}
         main={session.isOwner && { label: 'New email', onClick: () => setWriting(true) }} />
-      {synced && <p role="status" className="mb-2 text-xs text-muted">List refreshed.{session.isAdmin && <> To make n8n check your email too, <a className="font-medium text-brand underline" href="#/settings/workflows">add its API key</a>.</>}</p>}
+      {synced && <p role="status" className="mb-2 text-xs text-muted">List refreshed.{session.isAdmin && <> To make n8n check your email too, <a className="font-medium text-ink underline decoration-edge underline-offset-2" href="#/settings/workflows">add its API key</a>.</>}</p>}
       <ErrorNotice error={problem || sync.error} onRetry={showHermesCheck ? sync.reload : reloadAll}/>
       {run?.error && !running && <p className="mb-2 text-xs text-rose-700">{run.error}</p>}
       <div className="mb-2 flex flex-col gap-1.5 lg:flex-row lg:flex-wrap lg:items-center lg:gap-2">
@@ -413,7 +413,7 @@ function Email({ id }) {
           {list.loading ? <SkeletonList rows={6} className="border-0 shadow-none" /> : list.error ? null : rows.length === 0 ? (
             <p className="p-3 sm:p-4 text-sm text-muted">
               {noMailbox && !filtered && ['open', 'all'].includes(status)
-                ? <>No email account is connected yet.{session.isAdmin && <> <a href="#/settings/email" className="text-brand underline">Add one in Settings › Email</a>.</>}</>
+                ? <>No email account is connected yet.{session.isAdmin && <> <a href="#/settings/email" className="text-ink underline decoration-edge underline-offset-2">Add one in Settings › Email</a>.</>}</>
                 : filtered
                 ? 'No emails match these filters.'
                 : status === 'drafts'
@@ -534,12 +534,12 @@ function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged,
   const tagChoices = useLoad(() => api.get('/api/email/tags').catch(() => []), 'email-tags');
   const d = detail.data?.email?.id === id ? detail.data : null;
   if (detail.error) return <Card><ErrorNotice error={detail.error} onRetry={detail.reload} /></Card>;
-  if (!d) return <Card className="min-h-[320px]"><Loading /></Card>;
+  if (!d) return <Card className="min-h-[320px]"><SkeletonDetail /></Card>;
   const e = d.email;
   const changed = () => { detail.reload(); onChanged(); };
   const active = d.drafts.find((x) => ['proposed', 'draft', 'failed'].includes(x.status));
   return (
-    <div className="min-w-0 space-y-3">
+    <div className="min-w-0 max-w-3xl space-y-3">
       <BackLink className="lg:hidden" onClick={() => navigate('/email')}>Email</BackLink>
       {sessionOwner && <PendingApprovalsStrip key={'decisions-' + id} recordPath={`/email/${id}`} onChanged={changed} />}
       <EmailTimeline key={'messages-' + id} email={e} timeline={d.timeline} renderMessage={(message, body) => (
@@ -707,7 +707,7 @@ function EmailMessage({ id, open, timeline, version, targets, tagChoices, remind
       <div className="space-y-2 pb-2 empty:hidden">
       {d.records?.length > 0 && <Notice>
         <span className="flex flex-wrap gap-x-3 gap-y-1"><span>Made from this email:</span>
-          {d.records.map((r) => <a key={r.type + r.id} className="font-medium text-brand underline" href={r.path}>{r.label} <span className="font-normal">({r.kind})</span></a>)}</span>
+          {d.records.map((r) => <a key={r.type + r.id} className="font-medium text-ink underline decoration-edge underline-offset-2" href={r.path}>{r.label} <span className="font-normal">({r.kind})</span></a>)}</span>
       </Notice>}
       {d.invoices?.map(inv=><Notice key={inv.id} tone="success">
         Invoice saved · {inv.contact_name} · {inv.reference || inv.dated_on} · £{Number(inv.total_value).toFixed(2)}
@@ -720,7 +720,7 @@ function EmailMessage({ id, open, timeline, version, targets, tagChoices, remind
               <p>
                 {e.direction === 'out' && 'To '}
                 {e.known_contact ?
-                  <a className="text-brand underline" href={`#/contact/${e.known_contact.id}`}>{e.known_contact.name}</a>
+                  <a className="text-ink underline decoration-edge underline-offset-2" href={`#/contact/${e.known_contact.id}`}>{e.known_contact.name}</a>
                   : (e.direction === 'out' ? e.to_addresses.join(', ') : e.from_address || e.from_name)}
                 {e.domain_type && <> · {e.domain_type}</>}
                 {!e.known_contact && e.counterpart && can('contacts') && <TextButton className="ml-2" onClick={() => setAddingContact(true)}>Add contact</TextButton>}
@@ -761,7 +761,7 @@ function EmailMessage({ id, open, timeline, version, targets, tagChoices, remind
             <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 text-xs">
               <ConversationTag email={e} />
               {reminder && <Tag tone="accent">{reminder}</Tag>}
-              {place ? <a className="max-w-full truncate font-medium text-brand hover:underline" href={place.href}>{place.name}</a> : <span className="text-muted">No property</span>}
+              {place ? <a className="max-w-full truncate font-medium text-ink hover:underline" href={place.href}>{place.name}</a> : <span className="text-muted">No property</span>}
               {emailTags.map((t) => <Tag key={t} tone={tagTone(t)}>#{t}</Tag>)}
             </div>
             <TextButton aria-label="Edit property and tags" onClick={() => setEditing(true)}>Edit</TextButton>
@@ -1025,7 +1025,7 @@ function PropertySelect({ email, options, onChange }) {
         ))}
         <option value="">No property</option>
       </Picker>
-      {current && <a className="whitespace-nowrap text-xs font-medium text-brand hover:underline"
+      {current && <a className="whitespace-nowrap text-xs font-medium text-ink hover:underline"
         href={place.href}>Open</a>}
     </span>
   );
@@ -1040,7 +1040,7 @@ function MaintenanceBar({ email, maintenance, onCreated }) {
     return (
       <div className="mt-3 flex flex-wrap items-center gap-2 rounded-lg bg-paper px-3 py-2 text-sm">
         <Tag tone="warning">Maintenance</Tag>
-        {projects.map((p) => <a key={p.id} className="text-brand underline" href={`#/project/${p.id}`}>{p.name}</a>)}
+        {projects.map((p) => <a key={p.id} className="text-ink underline decoration-edge underline-offset-2" href={`#/project/${p.id}`}>{p.name}</a>)}
       </div>
     );
   }

@@ -42,7 +42,7 @@ function LenderPack() {
       </div>
       <article className="mx-auto max-w-5xl space-y-4 bg-surface p-8 text-sm text-ink shadow-sm print:max-w-none print:p-0 print:shadow-none">
         <header className="border-b border-line pb-4">
-          <p className="text-xs uppercase tracking-wide text-muted">Portfolio schedule · as at {ukDate(pack.at)}</p>
+          <p className="text-xs text-muted">Portfolio schedule · as at {ukDate(pack.at)}</p>
           <h1 className="mt-1 font-display text-2xl font-bold">{many ? 'Property portfolio' : pack.entities[0]?.name || 'Property portfolio'}</h1>
           {many && (
             <dl className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -186,7 +186,7 @@ export function CapitalPlanner({ filter }) {
               onChange={(v) => setWhat((w) => ({ ...w, [f.key]: v }))} />
           ))}
           {Object.keys(what).length > 0 && <Button onClick={() => setWhat({})}>Back to settings</Button>}
-          <a className="ml-auto text-sm font-medium text-brand hover:underline" href={`#/lender-pack${filter.entity_id ? `?entity=${filter.entity_id}` : ''}`}>Open lender pack</a>
+          <a className="ml-auto text-sm font-medium text-ink hover:underline" href={`#/lender-pack${filter.entity_id ? `?entity=${filter.entity_id}` : ''}`}>Open lender pack</a>
         </div>
         <p className="mt-3 text-xs text-muted">Rental cover needed: {plan.cfg.icrCompanyPercent}% for companies, {plan.cfg.icrPersonalPercent}% for personal names. Releases under {gbp(plan.cfg.minReleaseGbp)} are not counted.</p>
       </Card>
@@ -204,7 +204,7 @@ export function CapitalPlanner({ filter }) {
           <div className="px-4 pb-3 text-xs text-muted">{e.cashSource}
             {e.cashMissing.map(m => <p className="text-amber-800" key={m}>{m}</p>)}
             {e.incomplete.map(name => <p className="text-amber-800" key={name}>Check costs for {name}</p>)}
-            <a className="ml-2 text-brand underline" href={'#/growth?buyer=' + encodeURIComponent(e.entity_id)}>Model purchases</a>
+            <a className="ml-2 text-ink underline decoration-edge underline-offset-2" href={'#/growth?buyer=' + encodeURIComponent(e.entity_id)}>Model purchases</a>
           </div>
           <Table rows={e.properties} rowKey={(p) => p.property_id}
             empty={<p className="px-3 sm:px-4 pb-5 text-sm text-muted">No properties.</p>}

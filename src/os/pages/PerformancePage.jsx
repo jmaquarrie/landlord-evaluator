@@ -232,7 +232,7 @@ export function PropertyPerformance({ p }) {
   if (state.error) return <ErrorNotice error={state.error} onRetry={state.reload} />;
   if (!state.data) return <Loading />;
   const mine = state.data.properties.find((x) => x.property_id === p.id);
-  if (!mine?.now) return <Card><p className="text-sm text-muted">{mine ? <>It needs a value first. <a className="text-brand hover:underline" href={`#/property/${p.id}/value`}>Add a valuation</a></> : 'Nothing to show for a property that is sold.'}</p></Card>;
+  if (!mine?.now) return <Card><p className="text-sm text-muted">{mine ? <>It needs a value first. <a className="text-ink hover:underline" href={`#/property/${p.id}/value`}>Add a valuation</a></> : 'Nothing to show for a property that is sold.'}</p></Card>;
   return (
     <div className="space-y-3 sm:space-y-4">
     <Card title={`${pc(mine.now.totalReturn)} a year on your equity`} info="Rent after costs and interest for the next 12 months, plus assumed growth, before tax. The rules are in Settings › Rules › Performance."

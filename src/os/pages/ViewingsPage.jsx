@@ -15,7 +15,7 @@ import CalendarDays, { entryStyle, KINDS } from '../components/CalendarDays.jsx'
 import CalendarSync from '../components/CalendarSync.jsx';
 import AgentReply from '../components/AgentReply.jsx';
 import ViewingChecklist, { RepairEstimate } from '../components/ViewingChecklist.jsx';
-import { ErrorNotice, Loading, PageHeader, RequireServer } from '../components.jsx';
+import { ErrorNotice, PageHeader, RequireServer, SkeletonCards } from '../components.jsx';
 import { useSession } from '../session.jsx';
 import { hashQuery, useNewLink } from '../../router.js';
 import { CALL_READ_NOTE, useCallDetails } from '../useCallDetails.js';
@@ -706,13 +706,13 @@ function CalendarView({ initialId = null }) {
         </div>
 
         {data.loading && !data.data ? (
-          <Loading />
+          <div className="p-3 sm:p-4"><SkeletonCards count={6} /></div>
         ) : view !== 'month' ? (
           <CalendarDays days={days} rows={viewings} onOpen={openEntry} onDay={view === 'week' ? (iso) => { setFocus(iso); setView('day'); } : undefined}
             onAdd={(iso, time) => { setStartTime(time); setScheduleDate(iso); }} />
         ) : (
           <div className="w-full overflow-hidden">
-            <div className="grid grid-cols-7 border-b border-line bg-paper text-center text-2xs font-semibold uppercase tracking-wide text-muted">
+            <div className="grid grid-cols-7 border-b border-line bg-paper text-center text-xs font-medium text-muted">
               {WEEKDAYS.map((d) => (
                 <div key={d} className="py-1.5 sm:py-2">
                   <span className="sm:hidden">{d.slice(0, 1)}</span>

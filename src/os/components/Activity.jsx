@@ -25,7 +25,7 @@ function ActivityEntry({entry:e,openCall}) {
     {!!e.fields?.length && <p className="text-muted">{e.fields.map(readable).join(', ')}</p>}
     {(e.text || e.summary) && <p className="whitespace-pre-wrap"><LinkedText>{e.text || e.summary}</LinkedText></p>}
     {Array.isArray(e.action_items) && e.action_items.map((a,i)=><p key={i}>• {typeof a==='string'?a:JSON.stringify(a)}</p>)}
-    <div className="flex gap-3 text-xs text-brand underline">
+    <div className="flex gap-3 text-xs text-ink underline decoration-edge underline-offset-2">
       {call && e.status!=='queued' && <TextButton onClick={()=>openCall(e.id)}>Call details</TextButton>}
       {e.run_id && <a href={'#/recipes/runs/'+encodeURIComponent(e.run_id)}>Open run</a>}
       {recipe && e.kind!=='recipe.deleted' && <a href={'#/recipes/'+encodeURIComponent(e.recipe_id)}>Open recipe</a>}

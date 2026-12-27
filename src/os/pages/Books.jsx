@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Button, Card, Notice, Select, Tag, cx, Stat, IconButton, Info, Input, Picker, RefreshButton } from '../../components/ui.jsx';
+import { ChartTooltip } from '../../components/ChartTooltip.jsx';
 import { api, useLoad } from '../api.js';
 import { useSession } from '../session.jsx';
 import { EntityChip, ErrorNotice, Loading, Table, TableHeader } from '../components.jsx';
@@ -12,7 +13,7 @@ import { BankLineModal, CategoryCell, DateRange } from '../components/BankLine.j
 import { hashQuery, navigate } from '../../router.js';
 import { dayMonth, todayIso } from '../format.js';
 import { BookLines } from '../components/Behind.jsx';
-import { CHART, TOOLTIP } from '../../lib/chartColours.js';
+import { CHART } from '../../lib/chartColours.js';
 
 export const INCOME = CHART.in; // green: money in
 export const COSTS = CHART.out; // burnt orange: money out (validated pair, see docs/ui/STYLE-GUIDE.md)
@@ -123,7 +124,7 @@ export function MonthsChart({ months, height, onPick }) {
           <CartesianGrid stroke={CHART.grid} vertical={false} />
           <XAxis dataKey="label" tick={AXIS} axisLine={{ stroke: CHART.grid }} tickLine={false} />
           <YAxis tickFormatter={(v) => gbp(v)} tick={AXIS} axisLine={false} tickLine={false} width={72} />
-          <Tooltip formatter={(v, n) => [gbp2(v), n]} cursor={{ fill: CHART.hover }} contentStyle={TOOLTIP} />
+          <Tooltip content={<ChartTooltip formatter={(v, n) => [gbp2(v), n]} />} cursor={{ fill: CHART.hover }} />
           <Legend iconType="square" iconSize={10} wrapperStyle={{ fontSize: 12, color: CHART.ink }} />
           <Bar dataKey="income" name="Money in" fill={INCOME} {...bar('income')} />
           <Bar dataKey="costs" name="Costs" fill={COSTS} {...bar('costs')} />

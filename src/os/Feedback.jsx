@@ -1,4 +1,4 @@
-// Feedback: a tab on the right edge of every screen. Notes are saved on the server against the
+// Feedback: a panel for every screen, opened from Help. Notes are saved on the server against the
 // screen they were written on, and Settings > Enhancements downloads them all as one file.
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { Button, Segmented, cx, IconButton, Heading, TextBox } from '../components/ui.jsx';
@@ -10,7 +10,7 @@ import { useSession } from './session.jsx';
 const RECORD_SECTIONS = new Set(['deal', 'property', 'entity', 'contact', 'project', 'statement', 'chat', 'email', 'outreach', 'outreach-letters']);
 
 const SECTION_LABELS = {
-  '': 'Today', today: 'Today', dashboards: 'Dashboards', reports: 'Report Marketplace', calls: 'Calls', history: 'History',
+  '': 'Today', today: 'Today', dashboards: 'Dashboards', reports: 'Reports', calls: 'Calls', history: 'History',
   deals: 'Deals › Pipeline', 'buy-box': 'Deals › Buy box', 'deal-inbox': 'Opportunities', workflows: 'n8n', lists: 'Smart lists', 'tenant-projects': 'Tenant projects', workshop:'Agent Workshop', deal: 'Deal', areas: 'Deals › Area finder', rents: 'Deals › Rents', outreach: 'Deals › Outreach', assumptions: 'Deals › Assumptions',
   projects: 'Projects', project: 'Project', portfolio: 'Portfolio', property: 'Property', entity: 'Entity',
   contacts: 'Contacts', contact: 'Contact', engagement:'Engagement', email: 'Email', chat: 'Chat', ask: 'Ask Docs',
@@ -120,7 +120,7 @@ export function FeedbackItem({ item, onSaved, onDeleted, showPage = false }) {
   );
 }
 
-/** The right-edge tab and its panel. `route` is useRoute()'s parts. */
+/** The feedback panel, opened from Help or the search box. `route` is useRoute()'s parts. */
 export default function FeedbackTab({ route }) {
   const session = useSession();
   const where = pageOf(route);
@@ -174,13 +174,6 @@ export default function FeedbackTab({ route }) {
 
   return (
     <Fragment>
-      {!open && (
-        <button type="button" onClick={() => setOpen(true)} aria-label={`Feedback${openCount ? `, ${openCount} open on this page` : ''}`}
-          className="fixed right-0 top-1/2 z-40 hidden lg:flex -translate-y-1/2 flex-col items-center gap-1.5 rounded-l-lg bg-solid px-0.5 py-2.5 text-2xs font-semibold text-white shadow-lg hover:bg-solid-soft no-print">
-          <span className="[writing-mode:vertical-rl] rotate-180 tracking-wide">Feedback</span>
-          {openCount > 0 && <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-brand-bright px-1 text-2xs text-onbright">{openCount}</span>}
-        </button>
-      )}
       {open && (
         <div
           className="fixed inset-0 z-[100] flex items-end bg-scrim/45 backdrop-blur-[1px] sm:pointer-events-none sm:block sm:bg-transparent sm:backdrop-blur-none no-print"
@@ -213,7 +206,7 @@ export default function FeedbackTab({ route }) {
                   onDeleted={(id) => setItems((xs) => xs.filter((x) => x.id !== id))} />
               ))}
             </ul>
-            <a href="#/settings/enhancements" onClick={() => setOpen(false)} className="mt-3 text-xs font-medium text-brand hover:underline">All feedback and download</a>
+            <a href="#/settings/enhancements" onClick={() => setOpen(false)} className="mt-3 text-xs font-medium text-ink hover:underline">All feedback and download</a>
           </section>
         </div>
       )}
@@ -298,7 +291,7 @@ export function EnhancementsSettings() {
         {error && <p className="mt-2 text-sm text-rose-700">{error.message}</p>}
         {message && <p role="status" className="mt-2 text-sm text-brand">{message}</p>}
         {!items && !error && <p className="mt-4 text-sm text-muted">Loading…</p>}
-        {items && shown.length === 0 && <p className="mt-4 text-sm text-muted">Nothing here. Use the Feedback tab on the right of any page.</p>}
+        {items && shown.length === 0 && <p className="mt-4 text-sm text-muted">Nothing here. Open Help on any page, then Feedback on this page.</p>}
         {pages.map((p) => (
           <div key={p} className="mt-5">
             <div className="mb-1 flex items-baseline gap-2 px-2">

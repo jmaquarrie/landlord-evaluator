@@ -40,7 +40,7 @@ export const WALKTHROUGHS = [
         id: 'workspace',
         title: 'Switch entity or property',
         body: 'Filter the whole app to your household, a single company/entity, or one specific property using the workspace switcher.',
-        selectors: ['[data-tour="workspace"]', '[data-tour="workspace-mobile"]'],
+        selectors: ['[data-tour="workspace"]', '[data-tour="mobile-more"]'],
         placement: 'auto',
       },
       {
@@ -67,7 +67,7 @@ export const WALKTHROUGHS = [
       {
         id: 'help',
         title: 'Help & walkthroughs anytime',
-        body: 'Open this ? button (or press ? on your keyboard) whenever you want a shortcut reminder or to replay any feature walkthrough.',
+        body: 'Open Help (or press ? on your keyboard) whenever you want a shortcut reminder or to replay any feature walkthrough.',
         selectors: ['[data-tour="help"]', '[data-tour="mobile-more"]'],
         placement: 'bottom',
       },

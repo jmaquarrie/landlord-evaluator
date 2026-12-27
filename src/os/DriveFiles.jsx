@@ -83,20 +83,11 @@ async function pickFromDrive() {
 }
 
 function FolderIcon({ className = 'h-4 w-4 text-brand' }) {
-  return (
-    <svg className={cx('shrink-0', className)} viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-      <path d="M2 5a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5Z" />
-    </svg>
-  );
+  return <Glyph name="folder" className={cx('shrink-0', className)} />;
 }
 
 function FileIcon({ className = 'h-4 w-4 text-muted' }) {
-  return (
-    <svg className={cx('shrink-0', className)} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
-      <path strokeLinecap="round" strokeLinejoin="round" d="M6 2.5h5.5L15.5 6.5V16a1.5 1.5 0 0 1-1.5 1.5H6A1.5 1.5 0 0 1 4.5 16V4A1.5 1.5 0 0 1 6 2.5Z" />
-      <path strokeLinecap="round" strokeLinejoin="round" d="M11.5 2.5V6.5h4" />
-    </svg>
-  );
+  return <Glyph name="file" className={cx('shrink-0', className)} />;
 }
 
 function CompactThumb({ att }) {
@@ -185,7 +176,7 @@ function FolderRow({ att, isOwner, menu }) {
           href={driveUrl}
           target="_blank"
           rel="noreferrer"
-          className="shrink-0 text-2xs font-medium text-brand hover:underline"
+          className="shrink-0 text-2xs font-medium text-ink hover:underline"
         >
           Open in Drive ↗
         </a>
@@ -197,7 +188,7 @@ function FolderRow({ att, isOwner, menu }) {
           {!isOwner ? (
             <p className="text-xs text-muted">
               Only the owner can browse Drive folder contents here.{' '}
-              <a href={driveUrl} target="_blank" rel="noreferrer" className="text-brand underline">
+              <a href={driveUrl} target="_blank" rel="noreferrer" className="text-ink underline decoration-edge underline-offset-2">
                 Open in Drive ↗
               </a>
             </p>
@@ -237,7 +228,7 @@ function FolderRow({ att, isOwner, menu }) {
                         target="_blank"
                         rel="noreferrer"
                         title={item.name}
-                        className="min-w-0 flex-1 truncate font-medium text-brand hover:underline"
+                        className="min-w-0 flex-1 truncate font-medium text-ink hover:underline"
                       >
                         {item.name}
                       </a>
@@ -367,7 +358,7 @@ export function RecordFiles({
         <Heading as="h2" size={compact ? 'label' : undefined} className="truncate">{title}</Heading>
         {rows.length > 0 && <span className="chip bg-paper tabular-nums text-muted">{rows.length}</span>}
         {canWrite && recordType === 'deal' && (
-          <label className="ml-auto cursor-pointer text-xs font-medium text-brand hover:underline">
+          <label className="ml-auto cursor-pointer text-xs font-medium text-ink hover:underline">
             Voice note
             <input className="hidden" type="file" accept="audio/*" capture="user" onChange={(e) => { upload([...e.target.files]); e.target.value = ''; }} />
           </label>
@@ -529,7 +520,7 @@ function SharedDriveModal({ phone, readsAll, onClose, onPick }) {
       <div className="space-y-3 text-left">
         <div className="flex items-center justify-between gap-2">
           <Segmented size="sm" label="Show" value={kind} onChange={(k) => { setKind(k); search({}); }} options={[{ value: 'file', label: 'Files' }, { value: 'folder', label: 'Folders' }]} />
-          <a className="text-xs text-brand underline" href="#/settings/drive">
+          <a className="text-xs text-ink underline decoration-edge underline-offset-2" href="#/settings/drive">
             Drive settings
           </a>
         </div>

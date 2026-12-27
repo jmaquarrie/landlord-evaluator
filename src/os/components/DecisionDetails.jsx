@@ -24,12 +24,12 @@ export function DecisionRun({ run, onOpen }) {
     <dl className="mt-1.5 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 rounded-lg bg-paper px-2.5 py-2 text-xs">
       <dt className="text-muted">{record ? sentence(record.type) : 'For'}</dt>
       <dd className="min-w-0 break-words font-medium text-ink">
-        {!record ? 'No record attached' : record.href ? <a className="text-brand hover:underline" href={record.href} onClick={onOpen}>{record.label}</a> : record.label}
+        {!record ? 'No record attached' : record.href ? <a className="text-ink hover:underline" href={record.href} onClick={onOpen}>{record.label}</a> : record.label}
       </dd>
       <dt className="text-muted">Recipe</dt>
       <dd className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
         <span className="min-w-0 break-words text-ink">{run.name}{run.test ? ' (test run)' : ''}</span>
-        <a className="font-medium text-brand hover:underline" href={run.href} onClick={onOpen}>Open full run</a>
+        <a className="font-medium text-ink hover:underline" href={run.href} onClick={onOpen}>Open full run</a>
       </dd>
     </dl>
   );

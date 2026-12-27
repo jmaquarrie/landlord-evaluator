@@ -25,7 +25,7 @@ const tabs = [
   ['dismissed', 'Dismissed'],
   ['converted', 'Converted'],
 ];
-const link = 'font-medium text-brand underline';
+const link = 'font-medium text-ink underline decoration-edge underline-offset-2';
 const miles = (m) =>
   m == null ? 'Unknown distance' : m === 0 ? 'Same postcode' : (m < 0.1 ? '<0.1' : m.toFixed(1)) + ' mi';
 const postcodePrefix = (pc) => String(pc || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4);
@@ -249,7 +249,7 @@ function InboxMapPopup({ rows, search, buyBox, onConvert, onDismiss, busyId }) {
                 </>
               ) : null}
               {l.url && (
-                <a href={l.url} target="_blank" rel="noreferrer" className="ml-auto text-xs font-medium text-brand underline">
+                <a href={l.url} target="_blank" rel="noreferrer" className="ml-auto text-xs font-medium text-ink underline decoration-edge underline-offset-2">
                   Listing ↗
                 </a>
               )}
@@ -943,7 +943,7 @@ function Inbox({ item }) {
       <Card>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-[9rem]">
-            <div className="flex items-center gap-1 text-2xs font-semibold uppercase tracking-wide text-muted">
+            <div className="flex items-center gap-1 text-xs font-medium text-muted">
               Number of opportunities
               <Info>Current new and shortlisted opportunities {search ? 'for this search.' : 'across all searches.'}</Info>
             </div>

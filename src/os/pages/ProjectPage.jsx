@@ -12,7 +12,7 @@ import { api, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 import { useSession } from '../session.jsx';
 import RecordOwner from '../components/RecordOwner.jsx';
-import { EntityChip, ErrorNotice, RecordError, Loading, PageHeader, RequireServer } from '../components.jsx';
+import { EntityChip, ErrorNotice, RecordError, Loading, PageHeader, RequireServer, SkeletonDetail } from '../components.jsx';
 import DriveFiles from '../DriveFiles.jsx';
 import { RecordSection } from '../records.jsx';
 import { money } from '../fields.js';
@@ -99,7 +99,7 @@ function Project({ id }) {
     revision: (tasks.data || []).filter((t) => t.done_at).length, onChange: tasks.reload,
   });
 
-  if (project.loading) return <Loading />;
+  if (project.loading) return <SkeletonDetail />;
   if (project.error) return <RecordError error={project.error} name="Project" onRetry={project.reload} back={{ label: 'projects', href: '#/tasks' }} />;
   const p = project.data;
   const canWrite = session.canWrite(p.entity_id);
@@ -570,11 +570,11 @@ function ProjectBudgetDonut({ budget }) {
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0 flex-1 space-y-2">
             <div>
-              <div className="text-2xs font-medium uppercase tracking-wide text-muted">Total budget</div>
+              <div className="text-xs font-medium text-muted">Total budget</div>
               <div className="font-display text-base font-bold leading-tight tabular-nums text-ink">{money(totalBudget)}</div>
             </div>
             <div>
-              <div className="text-2xs font-medium uppercase tracking-wide text-muted">Spent to date</div>
+              <div className="text-xs font-medium text-muted">Spent to date</div>
               <div className={cx('font-display text-base font-bold leading-tight tabular-nums', pct > 100 ? 'text-rose-700' : 'text-ink')}>
                 {money(totalActual)}
               </div>
@@ -729,7 +729,7 @@ function Budget({ budget, p, changed, onLinked }) {
           p.data?.baseline && p.deal_id ? (
             <p className="text-xs text-muted">
               This purchase project isn&apos;t linked to a portfolio property yet.{' '}
-              <a href={`#/deal/${p.deal_id}?complete=1`} className="font-medium text-brand underline">
+              <a href={`#/deal/${p.deal_id}?complete=1`} className="font-medium text-ink underline decoration-edge underline-offset-2">
                 Record completion &amp; link a property
               </a>
             </p>
@@ -754,7 +754,7 @@ function Budget({ budget, p, changed, onLinked }) {
               {!entityProps.loading && (entityProps.data || []).length === 0 && (
                 <p className="text-xs text-muted">
                   No properties found in this buyer yet.{' '}
-                  <a href="#/portfolio/properties" className="text-brand underline">Add a property</a>
+                  <a href="#/portfolio/properties" className="text-ink underline decoration-edge underline-offset-2">Add a property</a>
                 </p>
               )}
             </div>
@@ -763,19 +763,19 @@ function Budget({ budget, p, changed, onLinked }) {
         {effectivePropertyId && !freeagentConnected && (
           <p className="text-xs text-muted">
             FreeAgent is not connected for this buyer yet.{' '}
-            <a href="#/settings/freeagent" className="text-brand underline">Connect FreeAgent in settings</a>
+            <a href="#/settings/freeagent" className="text-ink underline decoration-edge underline-offset-2">Connect FreeAgent in settings</a>
           </p>
         )}
         {effectivePropertyId && freeagentConnected && linkedProperty && !linkedProperty.freeagent_ref && (
           <p className="text-xs text-muted">
             Property <strong>{linkedProperty.name}</strong> is linked to this project, but needs a FreeAgent property/project reference.{' '}
-            <a href="#/settings/freeagent" className="text-brand underline">Map it in FreeAgent settings</a>
+            <a href="#/settings/freeagent" className="text-ink underline decoration-edge underline-offset-2">Map it in FreeAgent settings</a>
           </p>
         )}
         {effectivePropertyId && freeagentConnected && (!linkedProperty || linkedProperty.freeagent_ref) && !payments.length && (
           <p className="text-xs text-muted">
             No unallocated FreeAgent payments found for {linkedProperty?.name || 'this property'}. Explain transactions to it in FreeAgent and sync in{' '}
-            <a href="#/settings/freeagent" className="text-brand underline">FreeAgent settings</a>.
+            <a href="#/settings/freeagent" className="text-ink underline decoration-edge underline-offset-2">FreeAgent settings</a>.
           </p>
         )}
         {payments.map(l=><div key={l.id} className="flex items-center gap-2 border-b border-line/80 py-1.5 text-xs last:border-b-0">

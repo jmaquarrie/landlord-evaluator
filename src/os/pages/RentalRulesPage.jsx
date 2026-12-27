@@ -51,7 +51,7 @@ function Sources({ d, tab }) {
   return (
     <p className="mt-3 text-xs text-muted">
       Rules checked {dayMonth(d.register.checkedOn)} against{' '}
-      {SOURCES[tab].map(([key, label], i) => <span key={key}>{i > 0 && ', '}<a className="text-brand underline" href={d.register.sources?.[key]} target="_blank" rel="noreferrer">{label}</a></span>)}.
+      {SOURCES[tab].map(([key, label], i) => <span key={key}>{i > 0 && ', '}<a className="text-ink underline decoration-edge underline-offset-2" href={d.register.sources?.[key]} target="_blank" rel="noreferrer">{label}</a></span>)}.
     </p>
   );
 }
@@ -127,7 +127,7 @@ function RegisterModal({ p, d, onClose, onSaved }) {
   const on = f.registered_on || d.on;
   return (
     <FormModal title={`Register entry · ${p.name}`} onClose={onClose} busy={busy} error={error} save={() => save(() => api.put(`/api/rental-rules/register/${p.id}`, f))}>
-      <p className="text-sm">Register on <a className="text-brand underline" href={d.register.sources?.service} target="_blank" rel="noreferrer">GOV.UK</a>, then record it here. <Info>You must start it and pay yourself. An agent can add the details after.</Info></p>
+      <p className="text-sm">Register on <a className="text-ink underline decoration-edge underline-offset-2" href={d.register.sources?.service} target="_blank" rel="noreferrer">GOV.UK</a>, then record it here. <Info>You must start it and pay yourself. An agent can add the details after.</Info></p>
       <Fields>
         <TextInput label="Registered on" type="date" value={f.registered_on} onChange={set('registered_on')} hint={`Fee: ${pounds(registerFee({ on, renewsOn: p.renews_on, fee: d.rules.registerFeeGbp, chargesFrom: d.register.chargesFrom }))}`} />
         <TextInput label="Property number" placeholder="P-XXXX-XXXX" value={f.number} onChange={set('number')} />
@@ -252,7 +252,7 @@ function RentModal({ tenancy: t, request, d, onClose, onSaved }) {
         {request && givenBox}
       </Fields>
       {early && <Notice tone="warning">That start date is too early. Choose {dayMonth(earliest)} or later, on the first day of a rent period.</Notice>}
-      <p className="text-xs text-muted">Every increase needs <a className="text-brand underline" href={d.register.sources?.rent} target="_blank" rel="noreferrer">Form 4A</a>. <Info>Even one the tenant has agreed to. They can ask a tribunal to check it is no higher than the market rent.</Info> <a className="text-brand underline" href="#/rents">See local rents</a></p>
+      <p className="text-xs text-muted">Every increase needs <a className="text-ink underline decoration-edge underline-offset-2" href={d.register.sources?.rent} target="_blank" rel="noreferrer">Form 4A</a>. <Info>Even one the tenant has agreed to. They can ask a tribunal to check it is no higher than the market rent.</Info> <a className="text-ink underline decoration-edge underline-offset-2" href="#/rents">See local rents</a></p>
       {(known || !request) && <More name="raise-rent" hint={[!request && 'Form 4A given', known && 'last increase'].filter(Boolean).join(', ')} values={[!request && f.given_on, known && f.last_increase]}>
         <Fields>{!request && givenBox}{known && lastBox}</Fields>
       </More>}

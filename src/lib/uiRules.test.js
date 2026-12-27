@@ -96,6 +96,9 @@ describe('buttons and menus follow docs/ui/STYLE-GUIDE.md', () => {
     expect(each(['span', 'button', 'p'], (e) => /^[★☆✎☎✉⌂⧉◎☑⠿↻✓🛡📅🕒↑↓]$/u.test(e.body))).toEqual([]);
     expect(files.filter(({ s }) => /(text|bg|border|ring)-orange-/.test(s)).map(({ f }) => f)).toEqual([]);
   });
+  it('uses defined status hues instead of legacy good/warn/bad tokens', () => {
+    expect(files.filter(({ s }) => /(text|bg|border|ring)-(good|warn|bad)(-soft)?\b/.test(s)).map(({ f }) => f)).toEqual([]);
+  });
   it('questions use confirmDialog, promptDialog or noticeDialog, never the browser pop-ups', () => {
     expect(files.filter(({ f, s }) => f !== 'os/ConfirmDialog.jsx' && /(window\.|[^\w.])(prompt|alert|confirm)\(/.test(s)).map(({ f }) => f)).toEqual([]);
   });

@@ -15,13 +15,14 @@ describe('mobileNav helpers', () => {
     expect(MOBILE_NAV_BY_ID.email.mobileLabel).toBe('Inbox');
   });
 
-  it('offers the five main places by default and lights the right one', () => {
-    expect(DEFAULT_MOBILE_NAV).toEqual(['today', 'email', 'portfolio', 'projects', 'finance']);
+  it('offers the four main places, beside Menu, by default and lights the right one', () => {
+    expect(DEFAULT_MOBILE_NAV).toEqual(['today', 'email', 'portfolio', 'deals']);
     expect(activeTab(DEFAULT_MOBILE_NAV, 'calls')).toBe('email');
-    expect(activeTab(DEFAULT_MOBILE_NAV, 'deals')).toBe('portfolio');
+    expect(activeTab(DEFAULT_MOBILE_NAV, 'deals')).toBe('deals');
     expect(activeTab(DEFAULT_MOBILE_NAV, 'viewings')).toBe('email');
-    expect(activeTab(DEFAULT_MOBILE_NAV, 'finance-insurance')).toBe('finance');
-    expect(activeTab(DEFAULT_MOBILE_NAV, 'deal-inbox')).toBe('portfolio');
+    expect(activeTab(['today', 'finance'], 'finance-insurance')).toBe('finance');
+    expect(activeTab(DEFAULT_MOBILE_NAV, 'deal-inbox')).toBe('deals');
+    expect(activeTab(DEFAULT_MOBILE_NAV, 'owners')).toBe('portfolio');
     expect(activeTab(['today', 'dashboards'], 'reports')).toBe('dashboards');
     expect(activeTab(['today', 'deals', 'portfolio'], 'deals')).toBe('deals');
     expect(activeTab(DEFAULT_MOBILE_NAV, 'settings')).toBeNull();

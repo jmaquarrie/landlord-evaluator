@@ -73,7 +73,7 @@ export default function PropertyMap({ rows }) {
       {missing.length > 0 && !failed && (
         <p className="border-t border-line px-3 py-2 text-xs text-muted">
           Not on the map, as the postcode is missing or not recognised:{' '}
-          {missing.map(({ deal: p }, i) => <span key={p.id}>{i > 0 && ', '}<a className="text-brand underline" href={href(p)}>{p.name}</a></span>)}
+          {missing.map(({ deal: p }, i) => <span key={p.id}>{i > 0 && ', '}<a className="text-ink underline decoration-edge underline-offset-2" href={href(p)}>{p.name}</a></span>)}
         </p>
       )}
       <p className="border-t border-line px-3 py-2 text-2xs text-muted">

@@ -74,8 +74,8 @@ export default function RentAnalysis({ deal, update, onUsed, card = false }) {
               {shown.map((h) => (
                 <tr key={h.from + h.id}>
                   <td>
-                    {h.from === 'own' ? <a className="text-brand hover:underline" href={`#/property/${encodeURIComponent(h.id)}`}>{h.address}</a>
-                      : /^https?:/.test(h.url || '') ? <a className="text-brand hover:underline" href={h.url} target="_blank" rel="noreferrer">{h.address || h.postcode} ↗</a> : h.address || h.postcode || 'Address not given'}
+                    {h.from === 'own' ? <a className="text-ink hover:underline" href={`#/property/${encodeURIComponent(h.id)}`}>{h.address}</a>
+                      : /^https?:/.test(h.url || '') ? <a className="text-ink hover:underline" href={h.url} target="_blank" rel="noreferrer">{h.address || h.postcode} ↗</a> : h.address || h.postcode || 'Address not given'}
                     <span className="ml-1.5 inline-flex flex-wrap gap-1 align-middle">
                       <Tag>{h.from === 'own' ? 'Your tenancy' : h.from === 'average' ? 'Published average' : h.let_agreed ? 'Let agreed' : 'Advertised'}</Tag>
                       {h.why ? <Tag tone="warning">Not counted: {h.why.toLowerCase()}</Tag> : r.basis && !h.used && <Tag tone="warning">Not counted</Tag>}

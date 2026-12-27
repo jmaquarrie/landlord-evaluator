@@ -58,7 +58,7 @@ function Ask() {
           <>
             {state.r.answer && (
               <div className="panel p-3 sm:p-4 text-ink">
-                <div className="text-xs font-semibold uppercase tracking-wide text-brand">Answer</div>
+                <div className="text-xs font-medium text-brand">Answer</div>
                 <p className="mt-1 whitespace-pre-wrap text-base leading-relaxed text-ink">{state.r.answer}</p>
               </div>
             )}

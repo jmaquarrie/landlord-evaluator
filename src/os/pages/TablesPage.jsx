@@ -114,7 +114,7 @@ function RowEditor({ table, row, onSaved, onClose }) {
           </div>
         ))}
         <Button size="sm" disabled={table.columns.length + added.length >= MAX_COLUMNS} onClick={() => setAdded([...added, { id: (added.at(-1)?.id || 0) + 1, label: '', type: 'text', value: '' }])}>New field</Button>
-        {row.source?.emailId && <a href={`#/email/${encodeURIComponent(row.source.emailId)}`} className="inline-block text-sm font-medium text-brand hover:underline">Open the email</a>}
+        {row.source?.emailId && <a href={`#/email/${encodeURIComponent(row.source.emailId)}`} className="inline-block text-sm font-medium text-ink hover:underline">Open the email</a>}
     </FormModal>
   );
 }

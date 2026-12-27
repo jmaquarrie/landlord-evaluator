@@ -35,14 +35,14 @@ export function BuyBoxPage() {
             ) : (
               <span className="text-sm text-muted">Any area.</span>
             )}
-            <a href="#/areas" className="ml-1 text-xs font-medium text-brand hover:underline">
+            <a href="#/areas" className="ml-1 text-xs font-medium text-ink hover:underline">
               Add from Area finder
             </a>
           </div>
         </div>
       </Section>
 
-      <a className="inline-block text-sm text-brand underline" href="#/deals">Review the pipeline</a>
+      <a className="inline-block text-sm text-ink underline decoration-edge underline-offset-2" href="#/deals">Review the pipeline</a>
     </div>
   );
 }
@@ -236,7 +236,7 @@ function ServerSync() {
     <Card title="Server sync" fold subtitle="Where your deals are kept" info="Keep deals on your own server and use them on any device.">
       <p className="text-sm text-muted">
         {server.url ? `Connected: ${server.status === 'synced' ? 'synced' : server.status}.` : 'Not connected: deals are saved in this browser only.'}{' '}
-        <a href="#/settings/server" className="font-medium text-brand underline">Server settings</a>
+        <a href="#/settings/server" className="font-medium text-ink underline decoration-edge underline-offset-2">Server settings</a>
       </p>
     </Card>
   );

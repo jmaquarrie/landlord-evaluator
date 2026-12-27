@@ -145,11 +145,11 @@ function Entity({ id }) {
               <div className="mt-4 space-y-4">
                 {ownership.data.problems.map((p) => <Notice key={p} tone="warning">{p}</Notice>)}
                 <div>
-                  <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted">Economic share</div>
+                  <div className="mb-1 text-xs font-medium text-muted">Economic share</div>
                   {ownership.data.lookThrough.map((s) => <Row key={s.person_id} label={name(s.person_id)} value={sharePct(s.share)} />)}
                 </div>
                 <div>
-                  <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted">Income tax split</div>
+                  <div className="mb-1 text-xs font-medium text-muted">Income tax split</div>
                   {ownership.data.incomeTaxSplit.length === 0
                     ? <p className="text-sm text-muted">Company income is taxed in the company. Shareholders are taxed on what the company pays them.</p>
                     : <>

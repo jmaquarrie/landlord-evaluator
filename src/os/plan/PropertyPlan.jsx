@@ -462,7 +462,7 @@ function Editor({ property, canWrite: mayWrite, data, refresh, updated }) {
                 {waiting.map((t) => (
                   <a
                     key={t.id}
-                    className="block break-words py-0.5 font-semibold text-brand hover:underline"
+                    className="block break-words py-0.5 font-semibold text-ink hover:underline"
                     href={'#/tasks/' + t.project_id + '/' + t.id}
                   >
                     {t.name}

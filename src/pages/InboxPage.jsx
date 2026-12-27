@@ -3,10 +3,11 @@ import { useStore } from '../state/store.jsx';
 import { analyseDeal } from '../lib/analyse.js';
 import { gbp, gbpK } from '../lib/format.js';
 import { dealStages, inactiveFrom, isInactiveDeal } from '../lib/defaults.js';
-import { Button, Card, Chip, EmptyState, Segmented, Select, Tag, cx, DataTable } from '../components/ui.jsx';
+import { Button, Card, Chip, EmptyState, IconButton, Segmented, Select, Tag, cx, DataTable } from '../components/ui.jsx';
 import DealBoard from '../components/DealBoard.jsx';
 import SignalTags from '../components/SignalTags.jsx';
 import AddDealModal from '../components/AddDealModal.jsx';
+import RecordDrawer from '../os/components/RecordDrawer.jsx';
 import { navigate, useNewLink } from '../router.js';
 import { PageHeader } from '../os/components.jsx';
 
@@ -40,6 +41,7 @@ function useFilter(key, initial, persist = false) {
 export default function InboxPage() {
   const { deals, assumptions, buyBox, settings } = useStore();
   const [adding, setAdding] = useState(false);
+  const [peekId, setPeekId] = useState(null);
   useNewLink('deal', () => setAdding(true));
   const [onlyPassing, setOnlyPassing] = useFilter('passing',false);
   const [stage, setStage] = useFilter('stage','active');
@@ -135,6 +137,7 @@ export default function InboxPage() {
                     <th className="text-right">Cashflow</th>
                     <th className="text-right" title="Wealth after 10 years compared with putting the same cash in an index fund">vs index, yr 10</th>
                     <th className="text-right">Score</th>
+                    <th className="w-9"><span className="sr-only">Quick peek</span></th>
                   </tr>
                 </thead>
                 <tbody>
@@ -162,7 +165,7 @@ export default function InboxPage() {
                       <td className="whitespace-nowrap text-right tabular-nums text-muted">{gbpK(deal.askingPrice)}</td>
                       {a.needsAppraisal ? (
                         <td colSpan={5} className="whitespace-nowrap px-2.5 py-2 text-right">
-                          <a href={'#/deal/' + deal.id + '/brr'} className="font-medium text-brand underline" onClick={(e) => e.stopPropagation()}>
+                          <a href={'#/deal/' + deal.id + '/brr'} className="font-medium text-ink underline decoration-edge underline-offset-2" onClick={(e) => e.stopPropagation()}>
                             Needs appraisal · Add figures
                           </a>
                         </td>
@@ -195,6 +198,13 @@ export default function InboxPage() {
                           </td>
                         </>
                       )}
+                      <td className="text-right">
+                        <IconButton
+                          icon="eye"
+                          label={`Quick peek ${deal.address}`}
+                          onClick={(e) => { e.stopPropagation(); setPeekId(deal.id); }}
+                        />
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -205,6 +215,13 @@ export default function InboxPage() {
       )}
 
       <AddDealModal open={adding} onClose={() => setAdding(false)} />
+      <RecordDrawer
+        type="deal"
+        id={peekId}
+        ids={visible.map((v) => v.deal.id)}
+        onClose={() => setPeekId(null)}
+        onPickId={setPeekId}
+      />
     </div>
   );
 }

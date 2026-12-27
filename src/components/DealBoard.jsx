@@ -327,7 +327,7 @@ export default function DealBoard({ rows }) {
                 <IconButton icon="left" label={'Collapse '+stage}  aria-expanded="true" onClick={()=>fold(stage)} />
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-1">
-                    <h2 className={cx('inline-flex max-w-full items-center gap-1 truncate rounded-md px-2 py-0.5 text-2xs font-bold uppercase tracking-wider leading-tight', stageBadgeClass(stage))}>
+                    <h2 className={cx('inline-flex max-w-full items-center gap-1 truncate rounded-md px-2 py-0.5 text-2xs font-bold leading-tight', stageBadgeClass(stage))}>
                       <span className="truncate">{stage}</span>
                       <span className="tabular-nums">({cards.length})</span>
                     </h2>
