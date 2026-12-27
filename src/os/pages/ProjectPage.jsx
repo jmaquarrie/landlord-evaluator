@@ -10,7 +10,7 @@ import { Button, Card, CardCorner, IconButton, Modal, Notice, Row, Segmented, Se
 import { api, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 import { useSession } from '../session.jsx';
-import { EntityChip, ErrorNotice, Loading, PageHeader, RequireServer } from '../components.jsx';
+import { EntityChip, ErrorNotice, RecordError, Loading, PageHeader, RequireServer } from '../components.jsx';
 import DriveFiles from '../DriveFiles.jsx';
 import { RecordSection } from '../records.jsx';
 import { money } from '../fields.js';
@@ -97,7 +97,7 @@ function Project({ id }) {
   });
 
   if (project.loading) return <Loading />;
-  if (project.error) return <ErrorNotice error={project.error} />;
+  if (project.error) return <RecordError error={project.error} name="Project" onRetry={project.reload} back={{ label: 'projects', href: '#/tasks' }} />;
   const p = project.data;
   const canWrite = session.canWrite(p.entity_id);
   const list = [...(tasks.data || [])].sort((a,b)=>Date.parse(a.created_at)-Date.parse(b.created_at));
@@ -228,21 +228,21 @@ function Project({ id }) {
         switcher={false}
         actions={
           <div className="flex flex-wrap items-center gap-1.5">
-            <Tag tone={overallPct === 100 && prog.total> 0 ? 'solidSuccess' : overallPct > 0 ? 'accent' : 'neutral'} className="tabular-nums">
+            <Tag tone={overallPct === 100 && prog.total> 0 ? 'success' : overallPct > 0 ? 'accent' : 'neutral'} className="tabular-nums">
               {overallPct}% complete · {prog.done}/{prog.total}
             </Tag>
             {p.entity_id && <EntityChip id={p.entity_id} />}
-            {canWrite && <EventLink size="md" />}
             <RecordRecipe type="project" record={p}>
+              {canWrite && <EventLink />}
               {canWrite && <Button onClick={() => setEditingProject(true)}>Edit project</Button>}
               {session.isOwner && repairActions(repair)}
             </RecordRecipe>
-            {canWrite && <Button variant="primary" onClick={() => setEditingTask({ project_id: p.id, stage: prog.next?.stage || stageNames[0] || 'Tasks', work_state: 'todo' })}>Add task</Button>}
+            {canWrite && <Button onClick={() => setEditingTask({ project_id: p.id, stage: prog.next?.stage || stageNames[0] || 'Tasks', work_state: 'todo' })}>Add task</Button>}
           </div>
         }
       />
       <div className="mb-3 sm:mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-brand">
-        <a className="font-semibold" href={'#/tasks/'+id}>Manage tasks and subtasks</a>
+        <a className="font-medium hover:underline" href={'#/tasks/'+id}>Tasks and subtasks</a>
         {p.deal_id && <a className="font-medium hover:underline" href={'#/deal/'+p.deal_id}>Original deal</a>}
         {p.deal_id && !p.property_id && <a href={'#/deal/'+p.deal_id+'?complete=1'} className="font-semibold underline">Record completion</a>}
         {p.property_id && <a className="font-medium hover:underline" href={'#/property/'+p.property_id}>Property</a>}
@@ -279,7 +279,7 @@ function Project({ id }) {
                     </div>
                     {movable && (
                       <button type="button" aria-label={`Move stage ${s}`} title="Drag to move this stage (or use the left and right keys)"
-                        className="shrink-0 cursor-[inherit] touch-none rounded-md px-1 text-xs leading-none text-muted/70 hover:text-ink"
+                        className="shrink-0 cursor-[inherit] touch-none rounded-md px-1 text-xs leading-none text-muted hover:text-ink"
                         onKeyDown={(e) => nudgeStage(e, stageNames, s, 'ArrowLeft', 'ArrowRight')}
                         onPointerDown={(e) => { if (e.pointerType !== 'mouse') startStageDrag(e, strip, stripRef, 'x', stageNames, s); }}><Glyph name="grip" /></button>
                     )}
@@ -400,7 +400,7 @@ function Project({ id }) {
                       <div className={cx('h-full rounded-full transition-all', pct === 100 ? 'bg-emerald-600' : 'bg-brand')} style={{ width: `${pct}%` }} />
                     </div>
                     {pct === 100 ? (
-                      <Tag tone="solidSuccess">100% COMPLETE</Tag>
+                      <Tag tone="success">Complete</Tag>
                     ) : (
                       <Tag tone={pct> 0 ? 'accent' : 'neutral'} className="tabular-nums">{pct}%</Tag>
                     )}
@@ -667,7 +667,7 @@ function Budget({ budget, p, changed, onLinked }) {
   return (
     <>
       <Card title="Budget vs actual" subtitle={`Spent ${money(totals.actual)} of ${money(totals.budget)}${totals.contingency ? `, plus ${money(totals.contingency)} contingency` : ''}`}
-        actions={isOwner && <Button size="sm" variant="primary" onClick={() => setAdding(!adding)}>{adding ? "Close payments" : "Allocate payments"}</Button>}>
+        actions={isOwner && <Button onClick={() => setAdding(!adding)}>{adding ? "Close payments" : "Allocate payments"}</Button>}>
         {totals.overWithContingency && <div className="mb-2.5"><Notice tone="danger">Over budget, even after contingency, by {money(totals.actual - totals.budget - totals.contingency)}.</Notice></div>}
         {!totals.overWithContingency && totals.overBudget && <div className="mb-2.5"><Notice tone="warning">Over the budget by {money(totals.actual - totals.budget)}, inside the contingency.</Notice></div>}
         {rows.length === 0 ? <p className="text-xs text-muted">Set a budget below, then allocate payments from FreeAgent.</p> : (

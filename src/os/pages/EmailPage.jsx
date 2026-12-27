@@ -126,6 +126,8 @@ function Email({ id }) {
     const timer = setInterval(() => { if (!document.hidden) { list.reload(); counts.reload(); } }, 60000);
     return () => clearInterval(timer);
   }, [list.reload, counts.reload]);
+  // No mailbox set up yet, which is not the same as nothing left to do. Members can't see the accounts, so not told.
+  const noMailbox = session.isOwner && prefs.data?.accounts?.length === 0 && !prefs.data.inboxes?.length;
   const showHermesCheck = prefs.data?.accounts?.length === 0;
   const sync = useLoad(() => showHermesCheck ? api.get('/api/email/sync') : null, showHermesCheck);
   const [starting,setStarting]=useState(false);
@@ -298,9 +300,10 @@ function Email({ id }) {
           {showHermesCheck && run && <span role="status" title={run.error || undefined} className={cx('hidden text-xs sm:inline', run.error ? 'text-rose-700' : 'text-muted')}>
             {running ? `${run.agent} is checking…` : `${run.error ? 'Last check failed' : 'Checked'} ${when(run.finished_at)}${run.added ? ` · ${run.added} new` : ''}`}
           </span>}
-          {showHermesCheck && <Button size="sm" disabled={starting||running} onClick={start}>{starting||running?'Checking…':'Check with Hermes'}</Button>}
-          <Button size="sm" disabled={syncing} onClick={syncNow}>{syncing ? 'Syncing…' : 'Sync'}</Button>
-        </>} />
+        </>}
+        refresh={{ busy: syncing, onClick: syncNow }}
+        menu={[showHermesCheck && { label: starting || running ? 'Checking…' : 'Check with Hermes', icon: 'refresh', disabled: starting || running, onClick: start }]}
+        main={session.isOwner && { label: 'New email', onClick: () => setWriting(true) }} />
       {synced && <p role="status" className="mb-2 text-xs text-muted">{synced === 'setup'
         ? <>List refreshed. To make n8n check your email too, <a className="font-medium text-brand underline" href="#/settings/workflows">add its API key</a>.</> : synced}</p>}
       <ErrorNotice error={problem || sync.error} onRetry={showHermesCheck ? sync.reload : reloadAll}/>
@@ -348,7 +351,7 @@ function Email({ id }) {
           <Button size="sm" onClick={() => setBuilderOpen((o) => !o)} aria-expanded={builderOpen}>
             Filters
           </Button>
-          {filtered && <Button size="sm" variant="ghost" onClick={clearQueryBuilder}>Clear</Button>}
+          {filtered && <Button size="sm" onClick={clearQueryBuilder}>Clear</Button>}
           {builderOpen && (
             <div className="panel-pop absolute right-0 top-full z-20 mt-1.5 w-80 max-w-[calc(100vw-2rem)] p-3 space-y-2.5">
               <div className="flex items-center justify-between">
@@ -365,7 +368,7 @@ function Email({ id }) {
                 <span>has:attachment (only emails with files)</span>
               </label>
               <div className="flex items-center justify-end gap-2 pt-1 border-t border-line">
-                <Button size="sm" variant="ghost" onClick={clearQueryBuilder}>Clear</Button>
+                <Button size="sm" onClick={clearQueryBuilder}>Clear</Button>
                 <Button size="sm" variant="primary" onClick={applyQueryBuilder}>Apply</Button>
               </div>
             </div>
@@ -401,14 +404,15 @@ function Email({ id }) {
                 </>
               ) : <>
                 <span className="text-xs text-muted">{rows.length} email{rows.length === 1 ? '' : 's'}</span>
-                {session.isOwner && <TextButton className="ml-auto" onClick={() => setWriting(true)}>New</TextButton>}
               </>}
             </div>
           )}
           {undoBar}
-          {list.loading ? <SkeletonList rows={6} className="border-0 shadow-none" /> : rows.length === 0 ? (
+          {list.loading ? <SkeletonList rows={6} className="border-0 shadow-none" /> : list.error ? null : rows.length === 0 ? (
             <p className="p-3 sm:p-4 text-sm text-muted">
-              {filtered
+              {noMailbox && !filtered && ['open', 'all'].includes(status)
+                ? <>No email account is connected yet. <a href="#/settings/email" className="text-brand underline">Add one in Settings › Email</a>.</>
+                : filtered
                 ? 'No emails match these filters.'
                 : status === 'drafts'
                   ? 'No saved or suggested drafts.'
@@ -484,7 +488,7 @@ function Email({ id }) {
                         <span className="truncate text-muted" title={e.attention_reason || ''}>{e.attention_reason || 'Flagged for review'}</span>
                         <Button
                           size="sm"
-                          variant="ghost"
+                         
                           disabled={actionBusy === e.id}
                           onClick={() => markActioned(e.id)}
                         >
@@ -822,7 +826,7 @@ function EmailMessage({ id, open, timeline, version, targets, tagChoices, remind
                 className="w-28"
               />
               <Button size="sm" type="submit" disabled={!newTag.trim()}>Add</Button>
-              <Button size="sm" variant="ghost" type="button" onClick={() => { setAddingNewTag(false); setNewTag(''); }}>Cancel</Button>
+              <Button size="sm" type="button" onClick={() => { setAddingNewTag(false); setNewTag(''); }}>Cancel</Button>
             </form>
           )}
           </EmailFact>
@@ -985,7 +989,7 @@ function AddContactModal({ email, onClose, onSaved }) {
   };
   return (
     <Modal open title="Add contact" onClose={onClose}
-      footer={<><Button onClick={onClose} disabled={busy}>Cancel</Button><Button variant="primary" type="submit" form="add-contact" disabled={busy || !form.name.trim()}>{busy ? 'Adding…' : 'Add contact'}</Button></>}>
+      footer={<><Button onClick={onClose} disabled={busy}>Cancel</Button><Button variant="primary" type="submit" form="add-contact" disabled={busy || !form.name.trim()}>{busy ? 'Saving…' : 'Save'}</Button></>}>
       <form id="add-contact" className="space-y-3" onSubmit={save}>
         <ErrorNotice error={error} />
         <p className="break-words text-sm text-muted">{email.counterpart}</p>
@@ -1144,7 +1148,7 @@ function DraftCard({ email, accounts, draft, archived = [], onChanged }) {
           <Button disabled={!!busy} onClick={() => run('save', async () => { await api.patch(`/api/email/drafts/${draft.id}`, body); window.dispatchEvent(new Event('nectar:approvals')); setSaved(true); })}>{saved ? 'Saved' : 'Save draft'}</Button>
           {/* What was typed is kept with it. */}
           <Button disabled={!!busy} onClick={() => run('archive', async () => { await api.patch(`/api/email/drafts/${draft.id}`, body); await api.post(`/api/email/drafts/${draft.id}/archive`, {}); window.dispatchEvent(new Event('nectar:approvals')); })}>{busy === 'archive' ? 'Archiving…' : 'Archive'}</Button>
-          <Button variant="ghost" disabled={!!busy} onClick={() => setRejecting((r) => !r)}>Reject</Button>
+          <Button disabled={!!busy} onClick={() => setRejecting((r) => !r)}>Reject</Button>
           <Button
             variant="danger"
             disabled={!!busy}

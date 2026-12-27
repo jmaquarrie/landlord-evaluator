@@ -343,3 +343,11 @@ Each person switches alerts on for their own phone or computer in **Settings ›
 - The server needs to reach `web.push.apple.com`, `fcm.googleapis.com`, `updates.push.services.mozilla.com` or `*.notify.windows.com` on port 443, depending on the device. Nothing needs to reach the server.
 - Keep `APP_SECRET` the same. If it changes, delete the row `push:vapid` from `app_secrets` and switch alerts on again on each device.
 - `ALERT_WORKER=off` stops all alerts, for example on a test copy of the server. A restored copy would otherwise send them too.
+
+## Browser tests
+
+`npm run test:e2e` builds the app, starts it on port 8797 with a database in memory and made-up records (`e2e/server.mjs`),
+then opens every screen on a computer and a phone, light and dark. A screen fails if it has an error, is wider than the
+window, or has something people can't read or reach (checked by axe). Run `npx playwright install chromium` once first.
+It sends nothing out. One screen: `npm run test:e2e -- --project "phone dark" -g /finance`. Add a new page to the list in
+`e2e/screens.e2e.js`.

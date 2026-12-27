@@ -3,7 +3,7 @@
 // filterable by category, AI usage, status, date range, and search query, with
 // expandable verbose descriptions, field diffs, AI token/cost stats, and record links.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Card, Notice, Segmented, Select, Stat, Tag, cx, Chip, Heading, DataTable, Input, TextButton } from '../../components/ui.jsx';
+import { Button, Card, Notice, Select, Stat, Tag, cx, Heading, DataTable, Input, TextButton, FilterBar } from '../../components/ui.jsx';
 import { hashQuery, navigate } from '../../router.js';
 import { api, useLoad } from '../api.js';
 import { ErrorNotice, Loading, PageHeader, RequireServer } from '../components.jsx';
@@ -271,21 +271,11 @@ function HistoryView() {
     <div className="space-y-3 sm:space-y-4">
       <PageHeader
         title="History"
-        actions={(
-          <>
-            <Button size="sm" onClick={() => fetchHistory({ append: false })} disabled={loading}>
-              {loading ? 'Refreshing…' : 'Refresh'}
-            </Button>
-            {items.length > 0 && (
-              <Button size="sm" onClick={toggleExpandAll}>
-                {allExpanded ? 'Collapse all' : 'Expand all'}
-              </Button>
-            )}
-            <Button size="sm" variant="secondary" disabled={!items.length} onClick={() => exportHistoryCsv(items)}>
-              Export CSV
-            </Button>
-          </>
-        )}
+        refresh={{ busy: loading, onClick: () => fetchHistory({ append: false }) }}
+        menu={[
+          { label: allExpanded ? 'Close all' : 'Open all', disabled: !items.length, onClick: toggleExpandAll },
+          { label: 'Export CSV', disabled: !items.length, onClick: () => exportHistoryCsv(items) },
+        ]}
       />
 
       <div className="grid grid-cols-2 gap-3 sm:gap-4 sm:grid-cols-4">
@@ -295,71 +285,20 @@ function HistoryView() {
         <Stat label="Failures" value={(stats.errorCount || 0).toLocaleString('en-GB')} tone={stats.errorCount > 0 ? 'danger' : 'neutral'} />
       </div>
 
-      {/* Filter Bar */}
-      <div className="panel space-y-2 p-2.5">
-        {contactId && (
-          <div className="flex flex-wrap items-center gap-2 text-sm">
-            <span className="text-muted">Contact</span>
-            <a href={`#/contact/${encodeURIComponent(contactId)}`} className="font-medium text-brand hover:underline">{contact.data?.name || contact.data?.company || 'This contact'}</a>
-            <TextButton onClick={() => navigate('/history')}>Show everything</TextButton>
-          </div>
-        )}
-        <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-2">
-          <Input
-            type="search"
-            value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
-            placeholder="Search actions, records, actors, AI models…"
-            aria-label="Search history"
-            className="min-w-0 w-full sm:min-w-[200px] sm:flex-1"
-          />
-          <div className="no-scrollbar max-w-full overflow-x-auto sm:shrink-0">
-            <Segmented
-              size="sm"
-              label="Filter by AI usage"
-              value={ai}
-              onChange={setAi}
-              options={AI_OPTIONS}
-            />
-          </div>
+      {contactId && (
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          <span className="text-muted">Contact</span>
+          <a href={`#/contact/${encodeURIComponent(contactId)}`} className="font-medium text-brand hover:underline">{contact.data?.name || contact.data?.company || 'This contact'}</a>
+          <TextButton onClick={() => navigate('/history')}>Show everything</TextButton>
         </div>
-
-        <div className="flex flex-col gap-1.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-2">
-          <div className="no-scrollbar flex w-full min-w-0 flex-nowrap items-center gap-1 overflow-x-auto pb-0.5 sm:w-auto sm:flex-wrap sm:overflow-visible sm:pb-0">
-            <Chip active={category === 'all'}
-              onClick={() => setCategory('all')}
-            >
-              All types
-            </Chip>
-            {categories.map((cat) => {
-              const active = category === cat.id;
-              return (
-                <Chip active={active}
-                  key={cat.id}
-                  onClick={() => setCategory(cat.id)}
-                >
-                  {cat.label}
-                </Chip>
-              );
-            })}
-          </div>
-
-          <div className="flex w-full flex-nowrap items-center gap-1.5 sm:w-auto sm:shrink-0">
-            <div className="min-w-0 flex-1 sm:w-36 sm:flex-none">
-              <Select
-                value={days}
-                onChange={setDays}
-                aria-label="Date range"
-                options={DAYS_OPTIONS}
-              />
-            </div>
-            <Chip active={status === 'failed'} onClick={() => setStatus((s) => (s === 'failed' ? 'all' : 'failed'))}>Errors only</Chip>
-            {hasActiveFilters && (
-              <Button size="sm" variant="ghost" onClick={resetFilters}>Reset</Button>
-            )}
-          </div>
-        </div>
-      </div>
+      )}
+      <FilterBar count={[category !== 'all', ai !== 'all', status !== 'all', days].filter(Boolean).length} onClear={hasActiveFilters && resetFilters}
+        search={<Input size="sm" type="search" className="w-full" aria-label="Search history" placeholder="Search history" value={searchInput} onChange={(e) => setSearchInput(e.target.value)} />}>
+        <Select label="Type" value={category} onChange={setCategory} options={[{ value: 'all', label: 'All types' }, ...categories.map((c) => ({ value: c.id, label: c.label }))]} />
+        <Select label="Done by" value={ai} onChange={setAi} options={AI_OPTIONS} />
+        <Select label="When" value={days} onChange={setDays} options={DAYS_OPTIONS} />
+        <Select label="Result" value={status} onChange={setStatus} options={[{ value: 'all', label: 'Any result' }, { value: 'failed', label: 'Errors only' }]} />
+      </FilterBar>
 
       <ErrorNotice error={error} onRetry={() => fetchHistory({ append: false })} />
 
@@ -538,7 +477,7 @@ function HistoryView() {
                               <summary className="px-3 py-1.5 text-2xs">
                                 Show raw details (JSON)
                               </summary>
-                              <pre className="max-h-72 overflow-auto border-t border-line/60 p-3 font-mono text-2xs leading-relaxed text-ink">
+                              <pre tabIndex={0} className="max-h-72 overflow-auto border-t border-line/60 p-3 font-mono text-2xs leading-relaxed text-ink">
                                 {JSON.stringify(item.verbose.payload, null, 2)}
                               </pre>
                             </details>

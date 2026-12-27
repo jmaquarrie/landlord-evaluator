@@ -78,8 +78,8 @@ export default function InboxPage() {
           <Chip active={onlyPassing} count={passing} onClick={() => setOnlyPassing(!onlyPassing)}>Pass buy box</Chip>
           <Segmented size="sm" label="Layout" value={layout} onChange={setLayout}
             options={[{ value: 'board', label: 'Board' }, { value: 'map', label: 'Map' }, { value: 'table', label: 'Table' }]} />
-          <Button size="sm" variant="primary" onClick={() => setAdding(true)}>New deal</Button>
-        </>} />
+        </>}
+        main={{ label: 'New deal', onClick: () => setAdding(true) }} />
 
       {map && (
         <Suspense fallback={<p className="text-sm text-muted">Loading map…</p>}>
@@ -120,7 +120,7 @@ export default function InboxPage() {
               <EmptyState
                 title={deals.length ? 'No deals match these filters' : 'Add your first deal'}
                 body={deals.length ? 'Turn off "Only deals that pass" or change the stage filter.' : 'Paste a listing and the app works out the BRR numbers, max offer and long-term return.'}
-                action={!deals.length && <Button variant="primary" onClick={() => setAdding(true)}>New deal</Button>}
+                action={!deals.length && <Button onClick={() => setAdding(true)}>New deal</Button>}
               />
             </div>
           ) : (

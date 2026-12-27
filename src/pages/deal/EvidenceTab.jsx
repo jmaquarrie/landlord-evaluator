@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { confidenceLabel } from '../../lib/evidence.js';
 import { gbp, gbpK, shortDate, titleCase } from '../../lib/format.js';
-import { Button, Card, Metric, Notice, Spinner, Tag, TextButton, DataTable } from '../../components/ui.jsx';
+import { Button, Card, Metric, Notice, Spinner, Tag, TextButton, DataTable, RefreshButton } from '../../components/ui.jsx';
 import CeilingChart from '../../components/CeilingChart.jsx';
 
 export default function EvidenceTab({ deal, a, update, evidence }) {
@@ -68,9 +68,7 @@ export default function EvidenceTab({ deal, a, update, evidence }) {
                 ARV {a.ceiling.status === 'over' ? 'above ceiling' : a.ceiling.status === 'near' ? 'near ceiling' : 'within evidence'}
               </Tag>
             )}
-            <Button size="sm" variant="ghost" onClick={evidence.reload}>
-              Refresh
-            </Button>
+            <RefreshButton onClick={evidence.reload} />
           </div>
         }
       >

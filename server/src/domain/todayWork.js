@@ -4,11 +4,11 @@ import { emailCounts } from './email.js';
 import { listTodayNotices } from './recipes/engine.js';
 import { latestSettings } from './settings.js';
 import { describeStepRun } from '../../../src/lib/stepSummary.js';
-import { calendarDay, weekOf } from '../../../src/lib/calendar.js';
+import { calendarDay, shiftDay } from '../../../src/lib/calendar.js';
 
-/** Live projects, whether any is behind, and this week's calendar. */
+/** Live projects, whether any is behind, and the calendar for the next 7 days. */
 async function projectWork(db, { ids, propertyId, day, owner }) {
-  const [start, end] = weekOf(day);
+  const [start, end] = [day, shiftDay(day, 7)];
   const params = [day, start, end];
   const where = ['deleted_at IS NULL'];
   if (ids) where.push(`entity_id = ANY($${params.push(ids)})`);
@@ -22,7 +22,7 @@ async function projectWork(db, { ids, propertyId, day, owner }) {
     FROM visible p JOIN tasks t ON t.project_id = p.id`, params);
   // The owner's calendar spans all properties and includes personal events.
   work.viewings = owner ? (await db.query(`
-    SELECT id, title, scheduled_for, event_type, source, status FROM viewings
+    SELECT id, title, scheduled_for, all_day, event_type, source, status FROM viewings
     WHERE scheduled_for >= ($1::date::timestamp AT TIME ZONE 'Europe/London')
       AND scheduled_for < ($2::date::timestamp AT TIME ZONE 'Europe/London')
     ORDER BY scheduled_for`, [start, end])).rows : [];

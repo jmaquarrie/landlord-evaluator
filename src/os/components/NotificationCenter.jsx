@@ -4,6 +4,7 @@
 import { Suspense, createContext, lazy, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Button, Tag, cx, TextButton, Segmented, IconButton, Heading } from '../../components/ui.jsx';
+import { useDialogFocus } from '../../lib/dialogFocus.js';
 import { formatNotificationTime } from '../../lib/notifications.js';
 import { navigate } from '../../router.js';
 import { api } from '../api.js';
@@ -319,6 +320,8 @@ export function NotificationCenterPanel() {
     return () => document.removeEventListener('keydown', onKey);
   }, [nc, taskModal, decision]);
 
+  useDialogFocus(panelRef, Boolean(nc?.open));
+
   // Clear stale undo banner when panel closes.
   useEffect(() => {
     if (!nc?.open) {
@@ -527,11 +530,12 @@ export function NotificationCenterPanel() {
       >
         <aside
           ref={panelRef}
+          tabIndex={-1}
           role="dialog"
           aria-modal="true"
           aria-label="Notification center"
           onClick={(e) => e.stopPropagation()}
-          className="flex h-full h-[100dvh] w-full max-w-[440px] flex-col border-l border-line bg-paper shadow-float"
+          className="flex h-full h-[100dvh] w-full max-w-[440px] flex-col border-l border-line bg-paper shadow-float outline-none"
         >
           {/* Header */}
           <div className="border-b border-line bg-surface pt-safe">

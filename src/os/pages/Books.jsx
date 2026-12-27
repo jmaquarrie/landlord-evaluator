@@ -4,7 +4,7 @@
 // Server: /api/reports/books, /api/reports/bank-lines, /api/freeagent/* (server/src/domain/books.js).
 import { useEffect, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { Button, Card, Notice, Select, Tag, cx, Stat, IconButton, Info, Input, Picker } from '../../components/ui.jsx';
+import { Button, Card, Notice, Select, Tag, cx, Stat, IconButton, Info, Input, Picker, RefreshButton } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { useSession } from '../session.jsx';
 import { EntityChip, ErrorNotice, Loading, Table, TableHeader } from '../components.jsx';
@@ -81,15 +81,13 @@ export function SyncBar({ books, onSynced, children }) {
             <IconButton boxed icon="settings" href="#/settings/freeagent" label={connected.length ? 'FreeAgent settings' : 'Connect FreeAgent'} />
           )}
           {connected.length > 0 && session.isOwner && (
-            <Button size="sm" variant="primary" disabled={busy} onClick={fetchNow}>
-              {busy ? 'Syncing…' : 'Sync'}
-            </Button>
+            <RefreshButton busy={busy} onClick={fetchNow} />
           )}
         </span>
       </div>
       <ErrorNotice error={error} />
       {note && <Notice tone="success">{note}</Notice>}
-      {connected.filter((c) => c.books_note).map((c) => <Notice key={`note-${c.entity_id}`} tone="warning">{c.company_name || 'FreeAgent'}: {c.books_note}{c.last_sync_at && `. From the sync on ${new Date(c.last_sync_at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}. Sync again to check it.`}</Notice>)}
+      {connected.filter((c) => c.books_note).map((c) => <Notice key={`note-${c.entity_id}`} tone="warning">{c.company_name || 'FreeAgent'}: {c.books_note}{c.last_sync_at && `. Last refreshed on ${new Date(c.last_sync_at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}. Sync again to check it.`}</Notice>)}
       {errors.map((c) => <Notice key={c.entity_id} tone="danger">{c.company_name || 'FreeAgent'}: {c.last_error}</Notice>)}
     </div>
   );
@@ -102,6 +100,7 @@ export function useBooks(filter, year) {
 }
 
 export function MonthsChart({ months, height }) {
+  if (!months.some((m) => m.income || m.costs)) return <p className="text-sm text-muted">Nothing in the books for these dates yet.</p>;
   const data = months.map((m) => ({ ...m, label: mon(m.month) }));
   return (
     <div style={height ? { height } : undefined} className={height ? undefined : 'h-48 sm:h-[260px]'} role="img" aria-label="Money in and out by month">
@@ -235,7 +234,7 @@ export function Transactions({ picker, filter, period }) {
             {dir && <Tag tone="accent">{dir === 'out' ? 'Costs only' : 'Income only'}</Tag>}
             {category && <Tag tone="accent">Category: {category}</Tag>}
             {(dates.from || dates.to) && <Tag tone="accent">{dates.from && dates.to ? `${dayMonth(dates.from)} to ${dayMonth(dates.to)}` : dates.from ? `From ${dayMonth(dates.from)}` : `Up to ${dayMonth(dates.to)}`}</Tag>}
-            <Button size="sm" variant="ghost" onClick={() => { setDir(''); setCategory(''); setDates({ from: '', to: '' }); if (window.location.hash.includes('?')) navigate('/finance/transactions'); }}>Clear</Button>
+            <Button size="sm" onClick={() => { setDir(''); setCategory(''); setDates({ from: '', to: '' }); if (window.location.hash.includes('?')) navigate('/finance/transactions'); }}>Clear</Button>
           </div>
         )}
         <ErrorNotice error={problem || lines.error} onRetry={problem ? undefined : lines.reload} />
@@ -250,7 +249,7 @@ export function Transactions({ picker, filter, period }) {
               { key: 'status', label: 'In FreeAgent', render: (t) => (Number(t.unexplained_amount) ? (
                 <a href={t.subdomain ? `https://${t.subdomain}.freeagent.com/bank_accounts` : 'https://login.freeagent.com'} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}><Tag tone="warning">To explain ↗</Tag></a>
               ) : <Tag tone="success">Explained</Tag>) },
-              { key: 'amount', label: 'Amount', align: 'right', render: (t) => <span className={cx('tabular-nums', t.amount < 0 ? 'text-ink' : 'text-brand')}>{gbp2(t.amount)}</span> },
+              { key: 'amount', label: 'Amount', align: 'right', render: (t) => <span className={cx('tabular-nums', t.amount > 0 ? 'text-emerald-700' : 'text-ink')}>{t.amount > 0 && '+'}{gbp2(t.amount)}</span> },
             ]} />
         )}
         <div className="flex flex-wrap justify-between gap-2 border-t border-line px-4 py-3 text-xs text-muted">

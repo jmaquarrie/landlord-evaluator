@@ -113,14 +113,12 @@ function AllLists() {
     checked: (r) => (r.last_error ? <span className="text-rose-700">{r.last_error}</span> : stamp(r.checked_at)),
     updated: (r) => stamp(r.updated_at),
   };
-  const newList = <Button size="sm" variant="primary" onClick={() => lists.setEditing(initial('list', 'contact'))}>New list</Button>;
+  const newList = () => lists.setEditing(initial('list', 'contact'));
   return (
     <>
       <PageHeader title="Smart lists" info="A list fills itself from the rules you set. It is checked every minute, and can start a recipe when something joins or leaves."
-        actions={!lists.editing && <>
-          <Button size="sm" disabled={lists.busy} onClick={lists.refresh}>{lists.busy ? 'Checking…' : 'Check now'}</Button>
-          {newList}
-        </>} />
+        refresh={!lists.editing && { label: 'Check every list now', busy: lists.busy, onClick: lists.refresh }}
+        main={!lists.editing && { label: 'New list', onClick: newList }} />
       <ErrorNotice error={lists.error || load.error} onRetry={load.error ? load.reload : undefined} />
       {!data ? !load.error && <Loading /> : lists.editing ? <Editor data={data} lists={lists} /> : (
         <Card padded={false}>
@@ -129,7 +127,7 @@ function AllLists() {
             <Button onClick={() => setChoosing(true)}>Edit columns</Button>
           </>} />
           <Table rows={rows} onRowClick={(r) => navigate(`/lists/${encodeURIComponent(r.id)}`)}
-            empty={<div className="p-3 sm:p-4"><SectionEmpty title={search ? 'No list has that name' : 'No smart lists yet'} body={search ? undefined : 'Say who or what belongs, and the list keeps itself up to date.'} action={search ? undefined : newList} /></div>}
+            empty={<div className="p-3 sm:p-4"><SectionEmpty title={search ? 'No list has that name' : 'No smart lists yet'} body={search ? undefined : 'Say who or what belongs, and the list keeps itself up to date.'} action={search ? undefined : <Button size="sm" onClick={newList}>New list</Button>} /></div>}
             columns={[
               { ...NAME, render: (r) => <span className="font-medium text-ink">{r.name}</span> },
               ...columns.map((c) => ({ ...c, align: c.key === 'count' ? 'right' : undefined, wrap: c.key === 'rules' || c.key === 'checked', render: cell[c.key] })),

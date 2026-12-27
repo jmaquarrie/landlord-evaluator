@@ -163,7 +163,7 @@ export default function ViewingChecklist({ list, answers, onAnswer, onNoteDone, 
       <ErrorNotice error={error || photos.error} />
       {sections.map((section) => (
         <section key={section} aria-label={section} className="panel-inset p-3">
-          <Heading size="label" className="mb-2">{section}</Heading>
+          <Heading as="h2" size="label" className="mb-2">{section}</Heading>
           <ul className="divide-y divide-line">
             {list.filter((q) => (q.section || 'Checks') === section).map((q) => {
               const a = answers[q.key] || {};

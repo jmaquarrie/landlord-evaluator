@@ -113,7 +113,7 @@ export default function RecordEmails({ query, name, empty = 'No emails linked to
                     </div>
                   </button>
                   <div className="flex shrink-0 items-center gap-1.5">
-                    <Button size="sm" variant="ghost" onClick={() => toggleExpand(e)}>
+                    <Button size="sm" onClick={() => toggleExpand(e)}>
                       {isOpen ? 'Hide' : 'Preview'}
                     </Button>
                     <a href={`#/email/${e.id}`} className="text-xs font-medium text-brand hover:underline">

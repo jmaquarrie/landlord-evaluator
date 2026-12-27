@@ -1,13 +1,13 @@
 // FreeAgent: connect each entity (Settings > FreeAgent) and check the letting agent's payments
 // arrived in the bank (Finance > Bank). Server: server/src/routes/freeagent.js.
 import { useState } from 'react';
-import { Button, Card, Notice, Tag, cx, Picker } from '../../components/ui.jsx';
+import { Button, Card, Notice, Tag, Picker, RefreshButton } from '../../components/ui.jsx';
 import { hashQuery } from '../../router.js';
 import { api, useLoad } from '../api.js';
 import { useAppUrls } from '../appUrls.js';
 import { confirmDialog, promptDialog } from '../ConfirmDialog.jsx';
 import { useSession } from '../session.jsx';
-import { EntityChip, EntityDot, ErrorNotice, Loading, Table, TableHeader } from '../components.jsx';
+import { EntityChip, EntityDot, ErrorNotice, Loading, Table, TableHeader, ActionsMenu } from '../components.jsx';
 import { dayMonth } from '../format.js';
 import { PropertyLinks } from './Books.jsx';
 
@@ -94,7 +94,7 @@ export function FreeAgentSettings() {
 
   return (
     <>
-      {q.connected && <Notice tone="success">FreeAgent is connected. Press "Fetch now" to bring in bank transactions.</Notice>}
+      {q.connected && <Notice tone="success">FreeAgent is connected. Press Refresh to bring in bank transactions.</Notice>}
       {q.error && <Notice tone="danger">FreeAgent sign-in did not finish: {q.error}</Notice>}
       <ErrorNotice error={error} />
       {result && <Notice tone="success">{result}</Notice>}
@@ -130,9 +130,12 @@ export function FreeAgentSettings() {
                 if (!session.isOwner) return null;
                 return c ? (
                   <span className="flex flex-nowrap justify-end gap-1.5">
-                    <Button size="sm" variant="ghost" disabled={!!busy} onClick={() => disconnect(e.id)}>Disconnect</Button>
-                    <Button size="sm" disabled={!!busy} onClick={() => syncFrom(e.id)}>Fetch from…</Button>
-                    <Button size="sm" variant="primary" disabled={!!busy} onClick={() => sync(e.id)}>{busy === `s${e.id}` ? 'Fetching…' : 'Fetch now'}</Button>
+                    <RefreshButton busy={busy === `s${e.id}`} disabled={!!busy} onClick={() => sync(e.id)} />
+                    <ActionsMenu icon="more" label={`Actions for ${e.name}`} disabled={!!busy} items={[
+                      { label: 'Fetch older transactions', icon: 'download', onClick: () => syncFrom(e.id) },
+                      'divider',
+                      { label: 'Disconnect', icon: 'ban', danger: true, onClick: () => disconnect(e.id) },
+                    ]} />
                   </span>
                 ) : <Button size="sm" variant="primary" disabled={!!busy} onClick={() => connect(e.id)}>Connect</Button>;
               } },
@@ -142,8 +145,8 @@ export function FreeAgentSettings() {
       {s.configured && <RedirectCheck uri={s.redirectUri} environment={s.environment} />}
       {s.connections.map((c) => <PropertyLinks key={c.entity_id} entityId={c.entity_id} name={session.entityById[c.entity_id]?.name || c.company_name} />)}
       {s.configured && s.connections.length > 0 && <CategoryMapping />}
-      <Card title="Schedule" info="Fetch every morning with n8n">
-        <p className="text-sm text-muted">Call <code>POST /api/freeagent/sync-all</code> with the automation token each morning. See docs/AUTOMATIONS.md.</p>
+      <Card fold title="Schedule" subtitle="Fetch every morning with n8n">
+        <p className="text-sm text-muted">In n8n, add a Schedule for each morning, then an HTTP step that posts to <code>/api/freeagent/sync-all</code> on this app’s address with your automation token.</p>
       </Card>
     </>
   );
@@ -185,7 +188,7 @@ function CategoryMapping() {
               actions={session.isOwner && (
                 <span className="flex gap-2">
                   {unset.length > 0 && <Button size="sm" disabled={!!busy} onClick={() => run(`u${e.id}`, async () => { for (const r of unset) await map(e.id, r.appCategory, r.suggestion.nominal_code); })}>Use {unset.length} suggestion{unset.length === 1 ? '' : 's'}</Button>}
-                  <Button size="sm" variant="primary" disabled={!!busy} onClick={() => run(`r${e.id}`, () => api.post(`/api/freeagent/${e.id}/categories`))}>{busy === `r${e.id}` ? 'Reading…' : e.categories.length ? 'Read again' : 'Read categories'}</Button>
+                  <Button size="sm" disabled={!!busy} onClick={() => run(`r${e.id}`, () => api.post(`/api/freeagent/${e.id}/categories`))}>{busy === `r${e.id}` ? 'Reading…' : e.categories.length ? 'Read again' : 'Read categories'}</Button>
                 </span>
               )} />
             {e.categories.length > 0 && (
@@ -292,7 +295,7 @@ export function BankReconciliation() {
                       {options.map((r) => <option key={r.statement_id} value={r.statement_id}>{label(r)}</option>)}
                     </Picker>
                   )}
-                  <Button size="sm" variant="ghost" onClick={() => patch(t, { match_status: 'ignored' })}>Ignore</Button>
+                  <Button size="sm" onClick={() => patch(t, { match_status: 'ignored' })}>Ignore</Button>
                 </span>
               );
             } },

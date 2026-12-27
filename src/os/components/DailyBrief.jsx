@@ -1,5 +1,5 @@
 // Today's few most important things, ranked on the server by fixed rules (domain/brief.js), with the full list behind them.
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Button, Notice, Tag, TextButton } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { ActionsMenu, ErrorNotice, Loading } from '../components.jsx';
@@ -10,7 +10,7 @@ const fullDay = (iso) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB'
 function BriefRow({ item, busy, onAnswer }) {
   return (
     <li className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2 py-2.5 first:pt-0 last:pb-0">
-      <div className="min-w-0 flex-1 basis-64">
+      <div className="min-w-0 flex-1 basis-40 sm:basis-64">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <span className="text-sm font-medium text-ink">{item.title}</span>
           <Tag tone={item.urgent ? 'danger' : item.legal ? 'warning' : 'neutral'}>{item.due_on ? dueLabel(item.due_on) : item.label}</Tag>
@@ -33,11 +33,10 @@ function BriefRow({ item, busy, onAnswer }) {
 }
 
 /**
- * @param {{ Card: any, section: string, title: string, filter: object, count: number, asked: number, children: any }} props
- * `Card` is Today's own folding card and `section` the name it is saved under, `children` the full list, and each rise in `asked` brings that list into view.
+ * @param {{ Card: any, section: string, title: string, filter: object, count: number, children: any }} props
+ * `Card` is Today's own folding card and `section` the name it is saved under, `children` the full list.
  */
-export default function DailyBrief({ Card, section, title, filter, count, asked = 0, children }) {
-  const box = useRef(null);
+export default function DailyBrief({ Card, section, title, filter, count, children }) {
   const brief = useLoad(() => api.get('/api/brief', filter), `brief-${JSON.stringify(filter)}`, { remember: true });
   const [all, setAll] = useState(false);
   const [said, setSaid] = useState(null);
@@ -51,12 +50,6 @@ export default function DailyBrief({ Card, section, title, filter, count, asked 
     return () => { window.removeEventListener('focus', refresh); clearInterval(every); };
   }, [reload]);
 
-  useEffect(() => {
-    if (!asked) return;
-    setAll(true);
-    requestAnimationFrame(() => box.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }));
-  }, [asked]);
-
   const change = async (fn) => {
     setBusy(true);
     setError(null);
@@ -68,7 +61,7 @@ export default function DailyBrief({ Card, section, title, filter, count, asked 
   const items = brief.data?.items || [];
   if (brief.data && !items.length && !count && !said) return null;
   return (
-    <div ref={box} className="h-full scroll-mt-16"><Card section={section} title={title} info="Ranked by legal risk, deadline and money, using fixed rules.">
+    <div className="h-full"><Card section={section} title={<>{title}{count > 0 && <Tag tone="neutral" className="tabular-nums">{count}</Tag>}</>} info="Ranked by legal risk, deadline and money, using fixed rules.">
       <ErrorNotice error={error || brief.error} onRetry={reload} />
       {said && (
         <div className="mb-2"><Notice>
@@ -83,7 +76,7 @@ export default function DailyBrief({ Card, section, title, filter, count, asked 
         <>
           {items.length > 0 ? <ul className="divide-y divide-line/80">{items.map((i) => <BriefRow key={i.key} item={i} busy={busy} onAnswer={answer} />)}</ul>
             : brief.data && <p className="text-sm text-muted">Nothing to put first today.</p>}
-          {count > 0 && <TextButton aria-expanded={all} onClick={() => setAll((v) => !v)} className="mt-2.5">{all ? 'Hide the full list' : `Everything that needs attention (${count})`}</TextButton>}
+          {count > 0 && <TextButton aria-expanded={all} onClick={() => setAll((v) => !v)} className="mt-2.5">{all ? 'Show less' : `Show all (${count})`}</TextButton>}
           {all && <div className="mt-1.5 border-t border-line pt-1.5">{children}</div>}
         </>
       )}

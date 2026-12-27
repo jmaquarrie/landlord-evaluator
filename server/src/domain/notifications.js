@@ -1,5 +1,5 @@
 import { calendarDay } from '../../../src/lib/calendar.js';
-import { decisionHref } from '../../../src/lib/decisions.js';
+import { decisionHref, decisionVerb } from '../../../src/lib/decisions.js';
 // Unified Notification Center domain logic.
 // Aggregates items needing attention across NectarOS in reverse chronological order
 // (most recent first), filters by per-user disabled types and hide-only dismissals,
@@ -323,7 +323,7 @@ export async function listNotifications(
       const href = approvalHref(a);
       const actions = [];
       if (!access?.automation) {
-        actions.push({ id: 'act', label: 'Action', kind: 'modal', variant: 'primary' });
+        actions.push({ id: 'act', label: decisionVerb(a), kind: 'modal', variant: 'primary' });
         actions.push({ id: 'reject', label: 'Reject', kind: 'api', variant: 'secondary' });
       }
       if (href !== '#/' || !actions.length) {

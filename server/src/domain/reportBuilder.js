@@ -910,7 +910,7 @@ export const REPORT_TEMPLATES = [
   {
     id: 'tpl-deals-by-stage',
     name: 'Deals by stage',
-    description: 'Count of active and closed deals across every pipeline stage.',
+    description: 'How many deals are at each stage.',
     object_type: 'deals',
     config: {
       chartType: 'bar',
@@ -925,7 +925,7 @@ export const REPORT_TEMPLATES = [
   {
     id: 'tpl-deal-value-by-strategy',
     name: 'Deal value by strategy',
-    description: 'Total asking price grouped by investment strategy (BRR, BTL, Flip, HMO).',
+    description: 'Asking prices added up for each strategy.',
     object_type: 'deals',
     config: {
       chartType: 'donut',
@@ -940,7 +940,7 @@ export const REPORT_TEMPLATES = [
   {
     id: 'tpl-deals-created-monthly',
     name: 'Deals created by month',
-    description: 'Monthly acquisition funnel velocity over the last 12 months.',
+    description: 'New deals each month this year.',
     object_type: 'deals',
     config: {
       chartType: 'line',
@@ -955,8 +955,8 @@ export const REPORT_TEMPLATES = [
   },
   {
     id: 'tpl-properties-by-entity',
-    name: 'Properties by entity & status',
-    description: 'Portfolio footprint split across owning entities and operational status.',
+    name: 'Properties by owner and status',
+    description: 'How many properties each owner has, by status.',
     object_type: 'properties',
     config: {
       chartType: 'stacked_bar',
@@ -971,8 +971,8 @@ export const REPORT_TEMPLATES = [
   },
   {
     id: 'tpl-purchase-price-by-entity',
-    name: 'Purchase cost by entity',
-    description: 'Total property purchase prices held inside each company or personal entity.',
+    name: 'Purchase cost by owner',
+    description: 'Purchase prices added up for each owner.',
     object_type: 'properties',
     config: {
       chartType: 'hbar',
@@ -987,7 +987,7 @@ export const REPORT_TEMPLATES = [
   {
     id: 'tpl-ledger-monthly',
     name: 'Ledger cashflow by month',
-    description: 'Monthly net sum of recorded income and expense lines across the UK tax year.',
+    description: 'Money in less money out, each month this tax year.',
     object_type: 'ledger',
     config: {
       chartType: 'area',
@@ -1003,7 +1003,7 @@ export const REPORT_TEMPLATES = [
   {
     id: 'tpl-ledger-by-category',
     name: 'Ledger by category',
-    description: 'Compare every income and cost category in the current UK tax year.',
+    description: 'Each kind of income and cost this tax year.',
     object_type: 'ledger',
     config: {
       chartType: 'hbar',
@@ -1018,7 +1018,7 @@ export const REPORT_TEMPLATES = [
   {
     id: 'tpl-tasks-by-priority',
     name: 'Tasks by priority & state',
-    description: 'Workload breakdown across projects by urgency and work state.',
+    description: 'Tasks by how urgent they are and where they have got to.',
     object_type: 'tasks',
     config: {
       chartType: 'stacked_bar',
@@ -1034,7 +1034,7 @@ export const REPORT_TEMPLATES = [
   {
     id: 'tpl-compliance-status',
     name: 'Compliance by status',
-    description: 'Snapshot of certificates across ok, requested, missing, and expired states.',
+    description: 'How many certificates are in date, asked for, missing or expired.',
     object_type: 'compliance',
     config: {
       chartType: 'donut',
@@ -1049,7 +1049,7 @@ export const REPORT_TEMPLATES = [
   {
     id: 'tpl-loans-by-lender',
     name: 'Loan balance by lender',
-    description: 'Total outstanding borrowing concentrated with each mortgage lender.',
+    description: 'What you owe each lender.',
     object_type: 'loans',
     config: {
       chartType: 'hbar',
@@ -1063,14 +1063,14 @@ export const REPORT_TEMPLATES = [
   },
   {
     id: 'tpl-rent-roll-by-property',
-    name: 'Active rent roll by property',
-    description: 'Current rent per property from active tenancies.',
+    name: 'Rent roll by property',
+    description: 'Rent for each property with a current tenancy.',
     object_type: 'tenancies',
     config: {
       chartType: 'bar',
       groupBy: 'property.name',
       metrics: [{ field: 'rent', agg: 'sum', label: 'Rent' }],
-      filters: [{ field: 'status', op: 'eq', value: 'active' }],
+      filters: [{ field: 'status', op: 'in', value: 'current, periodic' }],
       dateRange: { preset: 'all_time', field: 'start_on' },
       sortBy: 'metric_0',
       sortDir: 'desc',
@@ -1079,7 +1079,7 @@ export const REPORT_TEMPLATES = [
   {
     id: 'tpl-contacts-table',
     name: 'Contacts directory report',
-    description: 'Detailed list of contacts with associated company, kind, and follow-up dates.',
+    description: 'Everyone, with their company and next follow-up.',
     object_type: 'contacts',
     config: {
       chartType: 'table',

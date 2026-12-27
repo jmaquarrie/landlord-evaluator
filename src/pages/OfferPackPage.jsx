@@ -53,7 +53,7 @@ export default function OfferPackPage({ id }) {
             onChange={(e) => updateDeal(deal.id, { packPitch: e.target.value })}
             className="no-print mt-2 w-full"
           />
-          <p className="no-print mt-1 text-xs text-muted/70">Edit this to describe your position honestly. Only this text is printed.</p>
+          <p className="no-print mt-1 text-xs text-muted">Edit this to describe your position honestly. Only this text is printed.</p>
           <p className="mt-1 hidden whitespace-pre-line text-muted print:block">{pitch}</p>
         </section>
 

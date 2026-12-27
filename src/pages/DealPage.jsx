@@ -81,7 +81,7 @@ export default function DealPage({ id, tab = 'numbers' }) {
 
   if (!deal) {
     return (
-      <EmptyState
+      <EmptyState as="h1"
         title="Deal not found"
         body="It may have been deleted."
         action={

@@ -150,7 +150,7 @@ export async function saveBankLine(db, cfg, id, body, { fetchImpl = fetch, actor
     const accounts = (await db.query('SELECT external_url AS url FROM bank_accounts WHERE entity_id = $1 AND external_url IS NOT NULL', [t.entity_id])).rows;
     await mirrorExplanations(db, client, t.entity_id, { accounts, from: t.dated_on, to: t.dated_on, fetchImpl, cfg, actor, oneDay: true });
   } catch (err) {
-    return { saved: true, warning: `Saved in FreeAgent, but it could not be read back: ${err.message}. Press Sync to catch up.` };
+    return { saved: true, warning: `Saved in FreeAgent, but it could not be read back: ${err.message}. Press Refresh to catch up.` };
   }
   return { saved: true, line: (await db.query('SELECT id, category, unexplained_amount FROM bank_transactions WHERE id = $1', [t.id])).rows[0] };
 }

@@ -141,6 +141,17 @@ describe('Custom Report Builder', () => {
     ]);
   });
 
+  it('the rent roll starter report finds current and rolling tenancies', async () => {
+    const { templates } = JSON.parse((await inject('GET', '/api/report-builder/schema')).body);
+    const { config, object_type } = templates.find((t) => t.id === 'tpl-rent-roll-by-property');
+    const before = JSON.parse((await inject('POST', '/api/report-builder/run', { object_type, config })).body).totals.metric_0;
+    const [{ id: property_id }] = JSON.parse((await inject('GET', '/api/properties')).body);
+    for (const [status, rent] of [['current', 700], ['periodic', 50], ['ended', 9000]]) {
+      expect((await inject('POST', '/api/tenancies', { property_id, tenants: ['Sample Tenant'], status, start_on: '2025-01-01', rent, rent_frequency: 'monthly' })).statusCode).toBeLessThan(300);
+    }
+    expect(JSON.parse((await inject('POST', '/api/report-builder/run', { object_type, config })).body).totals.metric_0 - before).toBe(750);
+  });
+
   it('counts FreeAgent lines only for a connected entity, like every other finance report', async () => {
     const total = async () => {
       const res = await inject('POST', '/api/report-builder/run', { object_type: 'ledger', config: { chartType: 'kpi', metrics: [{ agg: 'sum', field: 'amount' }] } });

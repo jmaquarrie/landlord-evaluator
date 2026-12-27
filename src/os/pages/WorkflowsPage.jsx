@@ -47,8 +47,8 @@ export function WorkflowSettings() {
           }}
           hint={`Default: ${DEFAULT_WORKFLOW_URL}. An address on your home network only opens while you are on it. Leave out API keys.`}
         />
-        <div className="flex items-center gap-3">
-          <span role="status" className="text-xs text-brand">
+        <div className="flex items-center gap-2">
+          <span role="status" className="text-xs text-brand empty:hidden">
             {status}
           </span>
           {workflowUrl(value) && <NewTab url={workflowUrl(value)} />}

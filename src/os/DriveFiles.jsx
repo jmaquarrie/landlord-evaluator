@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Button, Modal, Notice, Spinner, TextInput, cx, TextButton, Segmented, Heading, Caret, Input, Glyph } from '../components/ui.jsx';
+import { Button, Modal, Notice, Spinner, TextInput, cx, TextButton, Segmented, Heading, Caret, Input, Glyph, RefreshButton } from '../components/ui.jsx';
 import { apiBase, getServerConfig } from '../state/sync.js';
 import { googlePickerBlocked } from '../lib/drivePicker.js';
 import { api, openAttachment, useLoad } from './api.js';
@@ -212,17 +212,13 @@ function FolderRow({ att, isOwner, menu }) {
           ) : !contents?.length ? (
             <div className="flex items-center justify-between text-xs text-muted">
               <span>No files found in this folder.</span>
-              <TextButton onClick={loadFolder}>
-                Refresh
-              </TextButton>
+              <RefreshButton onClick={loadFolder} />
             </div>
           ) : (
             <div>
               <div className="mb-1 flex items-center justify-between text-2xs text-muted">
                 <span>{contents.length} item{contents.length === 1 ? '' : 's'}</span>
-                <TextButton onClick={loadFolder}>
-                  Refresh
-                </TextButton>
+                <RefreshButton onClick={loadFolder} />
               </div>
               <ul className="max-h-48 divide-y divide-line/70 overflow-y-auto">
                 {contents.map((item) => {

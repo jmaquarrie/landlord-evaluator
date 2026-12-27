@@ -139,7 +139,7 @@ function KillSwitchCard({ canEdit }) {
             onChange={(reason) => { setForm({ ...form, reason }); setSavedMsg(''); }}
           />
           {canEdit && (
-            <Button variant="primary" disabled={busy} onClick={() => save()}>
+            <Button disabled={busy} onClick={() => save()}>
               {busy ? 'Saving…' : 'Save note'}
             </Button>
           )}
@@ -781,7 +781,7 @@ function ProvidersCard({ canEdit }) {
               <p className="text-xs text-muted">Used by NectarOS backend to place and transcribe calls.</p>
             </div>
             <Button size="sm" onClick={fetchVapi} disabled={fetchingVapi}>
-              {fetchingVapi ? 'Fetching…' : 'Check saved integrations'}
+              {fetchingVapi ? 'Checking…' : 'Check saved integrations'}
             </Button>
           </div>
 
@@ -1066,7 +1066,7 @@ function ProvidersCard({ canEdit }) {
           <p className="text-muted">
             The NectarOS backend uses the Vapi REST API above, while Hermes uses Vapi&apos;s OAuth MCP endpoint for interactive assistant and schema management (no API key header needed).
           </p>
-          <pre className="panel-inset overflow-x-auto p-2.5 font-mono text-xs text-ink">
+          <pre tabIndex={0} className="panel-inset overflow-x-auto p-2.5 font-mono text-xs text-ink">
             {HERMES_VAPI_MCP_YAML}
           </pre>
         </div>
@@ -1148,7 +1148,6 @@ export default function RecipesSettings() {
   return (
     <div className="space-y-3 sm:space-y-4">
       <KillSwitchCard canEdit={canEdit} />
-      {canEdit && <Button href="#/recipes/data">Manage data automation</Button>}
       <CallGuidanceCard load={routine} canEdit={canEdit} />
       <FoldingCards>
         <SafetyLimitsCard canEdit={canEdit} />

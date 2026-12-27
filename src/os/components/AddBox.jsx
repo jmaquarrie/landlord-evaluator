@@ -1,20 +1,17 @@
-// The plus after the last figure on Today: pick another figure to show there (F-456).
+// The plus beside the headline figures' cross and handle on Today: pick another figure to show (F-456).
 import { useState } from 'react';
-import { Button, Glyph, Heading, Modal } from '../../components/ui.jsx';
+import { Button, Heading, IconButton, Modal } from '../../components/ui.jsx';
 import { boxesToAdd } from '../../lib/todayBoxes.js';
 import { useSession } from '../session.jsx';
 
-export default function AddBox({ added, onAdd }) {
+export default function AddBox({ added, onAdd, className }) {
   const [open, setOpen] = useState(false);
   const { isOwner } = useSession();
   const groups = boxesToAdd(added, isOwner);
   if (!groups.length && !open) return null;
   return (
     <>
-      <button type="button" aria-label="Add a figure" title="Add a figure" onClick={() => setOpen(true)}
-        className="hidden min-h-[4rem] w-14 items-center justify-center rounded-xl border-2 border-dashed border-line text-muted transition hover:border-brand hover:text-brand sm:flex">
-        <Glyph name="add" className="!h-5 !w-5" />
-      </button>
+      <IconButton icon="add" label="Add a figure" onClick={() => setOpen(true)} className={className} />
       {open && (
         <Modal open title="Add a figure to Today" onClose={() => setOpen(false)}>
           <div className="space-y-3">

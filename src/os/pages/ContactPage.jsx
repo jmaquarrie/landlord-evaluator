@@ -5,12 +5,12 @@ import ComposeEmail from '../components/ComposeEmail.jsx';
 import ContactTimeline from '../components/ContactTimeline.jsx';
 import { PropertyEdit } from './PropertyPage.jsx';
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { Button, Card, Modal, Notice, Row, Select, Tag, IconButton, TextButton, BackLink, Heading, Glyph, QuickAction } from '../../components/ui.jsx';
+import { Button, Card, Modal, Notice, Row, Select, Tag, IconButton, TextButton, BackLink, Glyph, QuickAction } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 import { FINISHED_RUN, contactRecipes } from '../../lib/contactRecipes.js';
 import { useSession } from '../session.jsx';
-import { ActionsMenu, AttachmentsPanel, ErrorNotice, Loading, RequireServer, formatCustom, useFieldDefs } from '../components.jsx';
+import { ActionsMenu, AttachmentsPanel, ErrorNotice, PageHeader, RecordError, Loading, RequireServer, formatCustom, useFieldDefs } from '../components.jsx';
 import { navigate } from '../../router.js';
 import { chooseOneShot } from '../components/OneShotChooser.jsx';
 import { dayMonth, initials } from '../format.js';
@@ -60,15 +60,15 @@ function RecipeRow({ item, busy, onRun, onRemove }) {
           {recipe?.name || run?.recipe_name || run?.recipe_slug || 'Recipe run'}
         </a>
         <span className="text-xs text-muted">
-          {[run?.dry_run && 'Dry run', oneShot ? 'One shot' : !run && 'Attached recipe', run?.started_at && dayMonth(run.started_at.slice(0, 10))].filter(Boolean).join(' · ')}
+          {[run?.dry_run && 'Dry run', oneShot ? 'One-shot' : !run && 'Attached recipe', run?.started_at && dayMonth(run.started_at.slice(0, 10))].filter(Boolean).join(' · ')}
         </span>
       </div>
       <div className="flex items-center gap-1.5">
         {run
           ? <Tag tone={RUN_TONE[run.status] || 'neutral'}>{String(run.status || 'running').replace(/_/g, ' ')}</Tag>
           : <Tag tone={recipe.enabled ? 'accent' : 'neutral'}>{!recipe.enabled ? 'Paused' : oneShot ? 'Not run yet' : 'Attached'}</Tag>}
-        {onRun && <Button size="sm" variant="ghost" onClick={onRun}>Run</Button>}
-        {onRemove && <Button size="sm" variant="ghost" disabled={busy} onClick={onRemove} aria-label={`Remove from ${recipe?.name || run?.recipe_name || 'recipe'}`}>Remove</Button>}
+        {onRun && <Button size="sm" onClick={onRun}>Run</Button>}
+        {onRemove && <Button size="sm" disabled={busy} onClick={onRemove} aria-label={`Remove from ${recipe?.name || run?.recipe_name || 'recipe'}`}>Remove</Button>}
       </div>
     </li>
   );
@@ -135,7 +135,7 @@ function ActiveRecipesCard({ contact, companyLabel }) {
   return (
     <>
       <Card
-        title="Active Recipes / One-Shots"
+        title="Active recipes and one-shots"
         actions={!contact.deleted_at && (
           <Button size="sm" onClick={() => { setSelectedRecipeId(null); setAttachOpen(true); }}>
             Attach recipe
@@ -225,7 +225,7 @@ function Contact({ id }) {
   const canWrite = session.isOwner || session.me?.write?.length > 0;
 
   if (contact.loading) return <Loading />;
-  if (contact.error) return <ErrorNotice error={contact.error} />;
+  if (contact.error) return <RecordError error={contact.error} name="Contact" onRetry={contact.reload} back={{ label: 'contacts', href: '#/contacts' }} />;
   const c = contact.data;
   const linkedCompany = resolveCompany(c, companies.data || []);
   const companyLabel = linkedCompany?.name || c.company;
@@ -302,9 +302,19 @@ function Contact({ id }) {
   // HubSpot-style record: profile and properties left, activity in the middle, associations right.
   return (
     <>
-      <div className="mb-3 flex items-center justify-between gap-3">
-        <BackLink className="lg:hidden" href="#/contacts">Contacts</BackLink>
-        {canWrite && !c.deleted_at && (
+      <BackLink className="lg:hidden" href="#/contacts">Contacts</BackLink>
+      <PageHeader
+        title={<span className="flex flex-wrap items-center gap-1.5">{c.name}
+          {c.core_team && <span title="Core team"><Glyph name="star" filled /></span>}
+          {c.do_not_call && <Tag tone="danger" title="Do not call (hard block)">DNC</Tag>}</span>}
+        subtitle={<>
+          {c.kind}
+          {c.kind && companyLabel ? ' · ' : ''}
+          {companyLabel && (linkedCompany?.id
+            ? <a href={companyHref(linkedCompany)} className="text-brand hover:underline">{companyLabel}</a>
+            : companyLabel)}
+        </>}
+        actions={canWrite && !c.deleted_at && (
           <ActionsMenu items={[
             { label: 'Edit details', onClick: () => setEditing(true) },
             { label: 'Edit custom fields', onClick: () => setAllFields(true) },
@@ -321,8 +331,7 @@ function Contact({ id }) {
             'divider',
             { label: 'Delete', danger: true, onClick: remove },
           ]} />
-        )}
-      </div>
+        )} />
       <SourceEmails type="contacts" id={c.id} className="mb-3" />
       <ErrorNotice error={err} />
       {compose && <ComposeEmail name={c.name} email={c.email} contactId={c.id} close={()=>setCompose(false)}/>}
@@ -358,19 +367,7 @@ function Contact({ id }) {
         <div className="space-y-3 sm:space-y-4">
           <section className="panel p-3 sm:p-4 text-center">
             <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-brand-soft text-xl font-bold text-brand">{initials(c.name)}</span>
-            <Heading as="h1" size="page" className="mt-3 flex flex-wrap items-center justify-center gap-1.5">
-              <span>{c.name}</span>
-              {c.core_team && <span title="Core team"><Glyph name="star" filled /></span>}
-              {c.do_not_call && <Tag tone="danger" title="Do not call (hard block)">DNC</Tag>}
-            </Heading>
-            <p className="text-sm text-muted">
-              {c.kind}
-              {c.kind && companyLabel ? ' · ' : ''}
-              {companyLabel && (linkedCompany?.id
-                ? <a href={companyHref(linkedCompany)} className="text-brand hover:underline">{companyLabel}</a>
-                : companyLabel)}
-            </p>
-            {c.email && <p className="mt-1 truncate text-sm">{mailLink}</p>}
+            {c.email && <p className="mt-3 truncate text-sm">{mailLink}</p>}
             <div className="mt-4 flex flex-wrap justify-center gap-2.5">
               {quick.map((q) => <QuickAction key={q.label} {...q} title={q.title || (q.href || q.onClick ? undefined : q.label === 'Call' && c.do_not_call ? 'Do not call' : `No ${q.label === 'Email' ? 'email' : 'phone number'}`)} />)}
             </div>

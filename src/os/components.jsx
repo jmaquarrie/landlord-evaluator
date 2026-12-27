@@ -5,7 +5,7 @@ import ObjectActions from './components/ObjectActions.jsx';
 // Building blocks shared by the NectarOS screens.
 import { createPortal } from 'react-dom';
 import { Suspense, createContext, lazy, useContext, useEffect, useRef, useState } from 'react';
-import { Button, Card, CardCorner, CardLink, cx, EmptyState, Info, Notice, Select, LogoLoader, Spinner, Tag, TextInput, Toggle, Chip, IconButton, TextButton, Heading, Buttons, DataTable, Input, Glyph, useSaidAbove } from '../components/ui.jsx';
+import { Button, Card, CardCorner, CardLink, cx, EmptyState, RefreshButton, Info, Notice, Select, LogoLoader, Spinner, Tag, TextInput, Toggle, Chip, IconButton, TextButton, Heading, Buttons, DataTable, Input, Glyph, useSaidAbove } from '../components/ui.jsx';
 // Drive picker loads only when opened, keeping it out of the first page load.
 const DriveFiles = lazy(() => import('./DriveFiles.jsx'));
 import { useStore } from '../state/store.jsx';
@@ -50,18 +50,38 @@ export function useTitleInBar(title) {
 }
 
 /**
+ * A page's buttons, always in this order whatever the page passes: facts and the view switch (`actions`),
+ * refresh, Actions, then the one orange button (`main`). A menu of one choice is a plain button.
+ */
+export function PageActions({ actions, refresh, menu, main }) {
+  const items = (menu || []).filter(Boolean);
+  const choices = items.filter((i) => i !== 'divider');
+  return (
+    <>
+      {actions}
+      {refresh && <RefreshButton {...refresh} />}
+      {choices.length === 1 ? <Button variant={choices[0].danger ? 'danger' : undefined} disabled={choices[0].disabled} onClick={choices[0].onClick}>{choices[0].label}</Button>
+        : choices.length > 1 && <ActionsMenu items={items} />}
+      {main && <Button variant="primary" disabled={main.disabled} href={main.href} onClick={main.onClick}>{main.label}</Button>}
+    </>
+  );
+}
+
+/**
  * Page title, one optional line of facts (subtitle), an (i) hint (info) and the page's buttons.
  * On pages with a section bar the bar already shows the title, so the hint and buttons go into the
  * bar and the header takes no space of its own.
+ * `refresh` { onClick, busy, label? }, `menu` as in ActionsMenu, `main` { label, onClick | href, disabled? }.
  */
-export function PageHeader({ eyebrow, title, subtitle, info, actions }) {
+export function PageHeader({ eyebrow, title, subtitle, info, actions, refresh, menu, main }) {
+  const buttons = (actions || refresh || menu?.some(Boolean) || main) && <PageActions {...{ actions, refresh, menu, main }} />;
   const bar = useContext(SectionBarContext);
   const inBar = useTitleInBar(title);
   if (inBar) {
     return (
       <>
         {info && bar.infoSlot && createPortal(<Info>{info}</Info>, bar.infoSlot)}
-        {actions && bar.actionsSlot && createPortal(<Buttons size="sm">{actions}</Buttons>, bar.actionsSlot)}
+        {buttons && bar.actionsSlot && createPortal(<Buttons size="sm">{buttons}</Buttons>, bar.actionsSlot)}
         {subtitle && <p className="mb-2 min-w-0 break-words text-xs text-muted">{subtitle}</p>}
       </>
     );
@@ -76,9 +96,9 @@ export function PageHeader({ eyebrow, title, subtitle, info, actions }) {
         </div>
         {subtitle && <p className="break-words text-xs text-muted">{subtitle}</p>}
       </div>
-      {actions && (
+      {buttons && (
         <div className="no-scrollbar ml-auto flex max-w-full flex-nowrap items-center gap-1.5 overflow-x-auto sm:flex-wrap sm:overflow-visible">
-          <Buttons size="md">{actions}</Buttons>
+          <Buttons size="md">{buttons}</Buttons>
         </div>
       )}
     </div>
@@ -102,6 +122,13 @@ export function ErrorNotice({ error, onRetry }) {
       )}
     </Notice>
   );
+}
+
+/** A record's page when the record can't be opened: gone, or a fault worth trying again. */
+export function RecordError({ error, name, back, onRetry }) {
+  if (![403, 404].includes(error.status)) return <ErrorNotice error={error} onRetry={onRetry} />;
+  return <EmptyState as="h1" title={error.status === 404 ? `${name} not found` : `You can’t open this ${name.toLowerCase()}`}
+    body={error.status === 404 ? 'It may have been deleted.' : 'Ask an owner for access.'} action={<Button variant="primary" href={back.href}>Back to {back.label}</Button>} />;
 }
 
 export function Loading() {
@@ -171,13 +198,13 @@ export function Table({ columns, rows, groups, onRowClick, empty, rowKey = (r) =
   const parts = groups?.filter((g) => g.rows.length) || (rows?.length ? [{ id: 'all', rows }] : []);
   if (!parts.length) return empty ?? null;
   return (
-    <div className="overflow-x-auto">
+    <div>
       <DataTable>
         <thead>
           <tr className="border-t">
             {columns.map((c) => (
               <th key={c.key} scope="col" className={cx('whitespace-nowrap', c.align === 'right' && 'text-right', c.className)}>
-                {c.label}
+                {c.label || <span className="sr-only">Actions</span>}
               </th>
             ))}
           </tr>
