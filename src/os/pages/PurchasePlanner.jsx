@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { ChartTooltip } from '../../components/ChartTooltip.jsx';
 import {
   Area,
   CartesianGrid,
@@ -75,10 +76,7 @@ function BalanceChart({ plan, baseline, changed }) {
               tickFormatter={(v) => (Math.abs(v) >= 1000 ? money(Math.round(v / 100) / 10) + 'k' : cash(v))}
             />
             <ReferenceLine y={0} stroke={CHART.ink} strokeDasharray="4 4" ifOverflow="extendDomain" />
-            <Tooltip
-              formatter={(value) => cash(value)}
-              contentStyle={{ borderRadius: 8, border: `1px solid ${CHART.grid}` }}
-            />
+            <Tooltip content={<ChartTooltip formatter={(value) => cash(value)} />} />
             {changed && (
               <Line
                 name="Base"

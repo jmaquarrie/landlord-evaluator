@@ -7,7 +7,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Card, Chip, Modal, Notice, Segmented, Select, Tag, TextArea, TextInput, cx, IconButton, TextButton, BackLink, Input, Picker, Heading } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
-import { ActionsMenu, ErrorNotice, Loading, PageHeader, RequireServer, SkeletonList } from '../components.jsx';
+import { ActionsMenu, ErrorNotice, Loading, PageHeader, RequireServer, SkeletonDetail, SkeletonList } from '../components.jsx';
 import EmailFiles from '../components/EmailFiles.jsx';
 import RemindMenu from '../components/RemindMenu.jsx';
 import { initials } from '../format.js';
@@ -522,12 +522,12 @@ function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged,
   const tagChoices = useLoad(() => api.get('/api/email/tags').catch(() => []), 'email-tags');
   const d = detail.data?.email?.id === id ? detail.data : null;
   if (detail.error) return <Card><ErrorNotice error={detail.error} onRetry={detail.reload} /></Card>;
-  if (!d) return <Card className="min-h-[320px]"><Loading /></Card>;
+  if (!d) return <Card className="min-h-[320px]"><SkeletonDetail /></Card>;
   const e = d.email;
   const changed = () => { detail.reload(); onChanged(); };
   const active = d.drafts.find((x) => ['proposed', 'draft', 'failed'].includes(x.status));
   return (
-    <div className="min-w-0 space-y-3">
+    <div className="min-w-0 max-w-3xl space-y-3">
       <BackLink className="lg:hidden" onClick={() => navigate('/email')}>Email</BackLink>
       {sessionOwner && <PendingApprovalsStrip key={'decisions-' + id} recordPath={`/email/${id}`} onChanged={changed} />}
       <EmailTimeline key={'messages-' + id} email={e} timeline={d.timeline} renderMessage={(message, body) => (

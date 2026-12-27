@@ -82,20 +82,11 @@ async function pickFromDrive() {
 }
 
 function FolderIcon({ className = 'h-4 w-4 text-brand' }) {
-  return (
-    <svg className={cx('shrink-0', className)} viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-      <path d="M2 5a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5Z" />
-    </svg>
-  );
+  return <Glyph name="folder" className={cx('shrink-0', className)} />;
 }
 
 function FileIcon({ className = 'h-4 w-4 text-muted' }) {
-  return (
-    <svg className={cx('shrink-0', className)} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
-      <path strokeLinecap="round" strokeLinejoin="round" d="M6 2.5h5.5L15.5 6.5V16a1.5 1.5 0 0 1-1.5 1.5H6A1.5 1.5 0 0 1 4.5 16V4A1.5 1.5 0 0 1 6 2.5Z" />
-      <path strokeLinecap="round" strokeLinejoin="round" d="M11.5 2.5V6.5h4" />
-    </svg>
-  );
+  return <Glyph name="file" className={cx('shrink-0', className)} />;
 }
 
 function CompactThumb({ att }) {

@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Card, Notice, Segmented, Select, Stat, Tag, cx, Chip, Heading, DataTable, Input, TextButton } from '../../components/ui.jsx';
 import { hashQuery, navigate } from '../../router.js';
 import { api, useLoad } from '../api.js';
-import { ErrorNotice, Loading, PageHeader, RequireServer } from '../components.jsx';
+import { ErrorNotice, PageHeader, RequireServer, SkeletonList } from '../components.jsx';
 import { useSession } from '../session.jsx';
 
 const CATEGORY_META = {
@@ -364,7 +364,7 @@ function HistoryView() {
       <ErrorNotice error={error} onRetry={() => fetchHistory({ append: false })} />
 
       {loading && !items.length ? (
-        <Card><Loading /></Card>
+        <Card><SkeletonList rows={6} /></Card>
       ) : items.length === 0 ? (
         <Card>
           <div className="py-8 text-center">

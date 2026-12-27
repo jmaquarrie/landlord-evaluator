@@ -10,7 +10,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Card, Modal, Notice, Segmented, Select, Stat, Tag, TextArea, TextInput, cx, Chip, BackLink, TextButton, Heading, DataTable, Input } from '../../components/ui.jsx';
 import { navigate, hashQuery } from '../../router.js';
 import { api, useLoad } from '../api.js';
-import { ActionsMenu, ErrorNotice, Loading, PageHeader, RequireServer, SkeletonList } from '../components.jsx';
+import { ActionsMenu, ErrorNotice, PageHeader, RequireServer, SkeletonDetail, SkeletonList } from '../components.jsx';
 import { showToast } from '../toast.js';
 import { useSession, entityFilter } from '../session.jsx';
 import { ActivityList } from '../components/Activity.jsx';
@@ -553,7 +553,7 @@ function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
     }
   };
 
-  if (detail.loading && !call) return <Card><Loading /></Card>;
+  if (detail.loading && !call) return <Card><SkeletonDetail /></Card>;
   if (detail.error && !call) {
     return (
       <>

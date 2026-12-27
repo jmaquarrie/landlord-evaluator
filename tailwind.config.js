@@ -33,9 +33,9 @@ export default {
         sm: ['0.84375rem', { lineHeight: '1.4' }],
       },
       boxShadow: {
-        card: '0 1px 2px rgba(17, 22, 28, 0.04)',
-        'card-hover': '0 4px 12px rgba(17, 22, 28, 0.08)',
-        float: '0 10px 30px rgba(17, 22, 28, 0.12)',
+        card: '0 1px 2px rgba(17, 22, 28, 0.05), 0 0 0 1px rgba(17, 22, 28, 0.02)',
+        'card-hover': '0 6px 16px -4px rgba(17, 22, 28, 0.10), 0 2px 4px rgba(17, 22, 28, 0.04)',
+        float: '0 16px 40px -8px rgba(17, 22, 28, 0.16), 0 4px 12px -2px rgba(17, 22, 28, 0.06)',
       },
     },
   },

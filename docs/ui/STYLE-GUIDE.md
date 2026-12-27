@@ -23,6 +23,7 @@ something, copy the nearest existing screen, then add the rule here.
 | `brand-soft` | `#FFF0EA` | `#3A2019` | Behind a selected chip or row |
 | `ink` | `#11161C` | `#E8ECF0` | Text |
 | `surface` | `#FFFFFF` | `#171D25` | Cards, fields, menus. Never `bg-white` ✓ |
+| `elevated` | `#FFFFFF` | `#1E2631` | Floating dialogs, popovers, drawers, toasts |
 | `solid` | `#11161C` | `#33404F` | Dark boxes with white text: tooltips, your own messages. Never `bg-ink` ✓ |
 | `menu`, `menu-soft` | `#11161C`, `#1A222B` | same | The sidebar and phone header only |
 | `muted` | `#64707D` | `#9CA8B5` | Labels, help text |

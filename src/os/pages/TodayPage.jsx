@@ -6,7 +6,7 @@ import { Button, Card as BaseCard, CardCorner, Notice, Tag, cx, TextButton, Head
 import { useStore } from '../../state/store.jsx';
 import { api, useLoad } from '../api.js';
 import { entityFilter, useSession } from '../session.jsx';
-import { ConnectPanel, EntityChip, ErrorNotice, Loading, PageHeader, SkeletonCards } from '../components.jsx';
+import { ConnectPanel, EntityChip, ErrorNotice, Loading, PageHeader, SkeletonCards, SkeletonStats } from '../components.jsx';
 import { dayMonth, dueLabel } from '../format.js';
 import { money } from '../fields.js';
 import { useDealReport } from '../summaries.js';
@@ -677,7 +677,7 @@ function Dashboard() {
     return ()=>{window.removeEventListener('focus',refresh);clearInterval(interval);};
   },[data.reload]);
 
-  if (data.loading && !data.data) return <Loading />;
+  if (data.loading && !data.data) return <div className="space-y-4"><SkeletonStats count={4} /><SkeletonCards count={3} /></div>;
   if (!data.data) return <ErrorNotice error={data.error} onRetry={data.reload} />;
   const { items, work, emails, runs, notices, waiting, recent = [] } = data.data;
   const { tasks, viewings } = work;

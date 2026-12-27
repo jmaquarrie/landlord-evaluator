@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
-import { CHART, TOOLTIP } from '../../lib/chartColours.js';
+import { CHART } from '../../lib/chartColours.js';
+import { ChartTooltip } from '../../components/ChartTooltip.jsx';
 import {
   Area,
   Bar,
@@ -651,7 +652,7 @@ function NetWorthTrajectoryChart({ rows, tall = false }) {
           <CartesianGrid stroke={CHART.grid} vertical={false} />
           <XAxis dataKey="label" tick={{ fontSize: 12, fill: CHART.axis }} axisLine={{ stroke: CHART.grid }} tickLine={false} />
           <YAxis tickFormatter={(v) => gbp0(v)} tick={{ fontSize: 12, fill: CHART.axis }} axisLine={false} tickLine={false} width={78} />
-          <Tooltip formatter={(v, n) => [gbp0(v), n]} contentStyle={TOOLTIP} />
+          <Tooltip content={<ChartTooltip formatter={(v, n) => [gbp0(v), n]} />} />
           <Legend wrapperStyle={{ fontSize: 12 }} />
           <Area isAnimationActive={false} type="monotone" dataKey="propertyNetWorth" name="Adding properties (BRR/BTL)" stroke={COLOR_PROP} strokeWidth={2.5} fill="url(#growthPropFill)" />
           <Line isAnimationActive={false} type="monotone" dataKey="indexNetWorth" name="Index fund" stroke={COLOR_INDEX} strokeWidth={2.2} dot={false} />
@@ -671,7 +672,7 @@ function PassiveIncomeChart({ rows, tall = false }) {
           <CartesianGrid stroke={CHART.grid} vertical={false} />
           <XAxis dataKey="label" tick={{ fontSize: 12, fill: CHART.axis }} axisLine={{ stroke: CHART.grid }} tickLine={false} />
           <YAxis tickFormatter={(v) => gbp0(v)} tick={{ fontSize: 12, fill: CHART.axis }} axisLine={false} tickLine={false} width={72} />
-          <Tooltip formatter={(v, n) => [gbp0(v), n]} contentStyle={TOOLTIP} />
+          <Tooltip content={<ChartTooltip formatter={(v, n) => [gbp0(v), n]} />} />
           <Legend wrapperStyle={{ fontSize: 12 }} />
           <Bar isAnimationActive={false} dataKey="propertyIncome" name="Property net rent/yr" fill={COLOR_PROP} radius={[3, 3, 0, 0]} />
           <Bar isAnimationActive={false} dataKey="indexIncome" name="Index fund income/yr" fill={COLOR_INDEX} radius={[3, 3, 0, 0]} />

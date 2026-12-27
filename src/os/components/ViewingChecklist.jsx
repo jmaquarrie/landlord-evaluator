@@ -261,7 +261,7 @@ export function RepairEstimate({ list, answers, deal, onUse }) {
             )}
           </dl>
           <div className="mt-2 space-y-1 text-xs text-muted">
-            {deal && budget.problems.map((problem,i)=><p key={i} className="text-warn">{problem}</p>)}
+            {deal && budget.problems.map((problem,i)=><p key={i} className="text-amber-700">{problem}</p>)}
             {!deal && est.unpriced.length > 0 && <p className="text-amber-800">Not in the total, as no cost is set: {est.unpriced.join(', ')}.</p>}
             {est.unsure.length > 0 && <p>Not in the total, as you weren’t sure: {est.unsure.join(', ')}.</p>}
             {est.starting && <p>Some figures are starting estimates, not quotes. Set your own in Settings.</p>}

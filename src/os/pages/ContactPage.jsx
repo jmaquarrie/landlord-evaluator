@@ -9,7 +9,7 @@ import { api, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 import { FINISHED_RUN, contactRecipes } from '../../lib/contactRecipes.js';
 import { useSession } from '../session.jsx';
-import { ActionsMenu, AttachmentsPanel, ErrorNotice, Loading, RequireServer, formatCustom, useFieldDefs } from '../components.jsx';
+import { ActionsMenu, AttachmentsPanel, ErrorNotice, Loading, RequireServer, SkeletonDetail, formatCustom, useFieldDefs } from '../components.jsx';
 import { navigate } from '../../router.js';
 import { dayMonth, initials } from '../format.js';
 import { ContactModal, companyHref, resolveCompany } from './ContactsPage.jsx';
@@ -222,7 +222,7 @@ function Contact({ id }) {
   }, [id]);
   const canWrite = session.isOwner || session.me?.write?.length > 0;
 
-  if (contact.loading) return <Loading />;
+  if (contact.loading) return <SkeletonDetail />;
   if (contact.error) return <ErrorNotice error={contact.error} />;
   const c = contact.data;
   const linkedCompany = resolveCompany(c, companies.data || []);

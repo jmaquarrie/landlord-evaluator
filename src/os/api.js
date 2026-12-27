@@ -76,6 +76,18 @@ async function send(url, method, body, cfg, signal) {
   return { ok: res.ok, status: res.status, text: await res.text() };
 }
 
+const BACKGROUND_GET_RE = /\/api\/(?:runs\/countdowns|email\/changes|health|notifications|research\?summary=true)(?:[/?]|$)/;
+let activeGets = 0;
+function trackBusy(url, promise) {
+  if (typeof window === 'undefined' || BACKGROUND_GET_RE.test(url)) return promise;
+  activeGets += 1;
+  if (activeGets === 1) window.dispatchEvent(new CustomEvent('nectar:busy', { detail: true }));
+  return promise.finally(() => {
+    activeGets = Math.max(0, activeGets - 1);
+    if (activeGets === 0) window.dispatchEvent(new CustomEvent('nectar:busy', { detail: false }));
+  });
+}
+
 // Several parts of a screen often ask for the same list at the same moment (settings, field
 // definitions, contacts...). Identical GETs in flight share one request; each caller parses its
 // own copy of the reply, so one can't change another's data. Nothing is kept once the reply is
@@ -85,7 +97,7 @@ function sharedFetch(url, cfg) {
   const key = `${cfg.token}|${url}`;
   let pending = inFlight.get(key);
   if (!pending) {
-    pending = send(url, 'GET', undefined, cfg).finally(() => inFlight.delete(key));
+    pending = trackBusy(url, send(url, 'GET', undefined, cfg).finally(() => inFlight.delete(key)));
     inFlight.set(key, pending);
   }
   return pending;

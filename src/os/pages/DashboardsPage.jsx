@@ -4,12 +4,13 @@ import {closedByDefault} from '../../lib/dealRetention.js';
 import { Fragment, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Button, Card, Notice, Select, Tabs, Tag, cx, TextButton, IconButton, DataTable, Input, Caret } from '../../components/ui.jsx';
+import { ChartTooltip } from '../../components/ChartTooltip.jsx';
 import { dealStages } from '../../lib/defaults.js';
 import { useStore } from '../../state/store.jsx';
 import { api, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 import { entityFilter, useSession } from '../session.jsx';
-import { ActionsMenu, ErrorNotice, Loading, PageHeader, RequireServer, TableHeader } from '../components.jsx';
+import { ActionsMenu, ErrorNotice, Loading, PageHeader, RequireServer, SkeletonCards, SkeletonStats, TableHeader } from '../components.jsx';
 import { COSTS, CategoryList, INCOME, KpiTile, MonthsChart, PropertyTable, SyncBar, gbp, taxYears, useBooks } from './Books.jsx';
 import { useFinancePeriod } from '../components/FinancePeriod.jsx';
 import ReportChart from '../components/ReportChart.jsx';
@@ -17,7 +18,7 @@ import OnToday from '../components/OnToday.jsx';
 import { useReportFilter } from '../components/ReportEdit.jsx';
 import { AddReportsToDashboardModal, DashboardFormModal } from '../components/CustomDashboardModals.jsx';
 import { navigate } from '../../router.js';
-import { CHART, SERIES, TOOLTIP } from '../../lib/chartColours.js';
+import { CHART, SERIES } from '../../lib/chartColours.js';
 
 const WIDGETS = [
   { id: 'kpis', label: 'Headline figures' },
@@ -260,7 +261,7 @@ function DashboardSwitcherBar({ customDashboards, activeMode, activeCustomId, is
 
 function SalesDashboardView() {
   const allSettings = useLoad(() => api.get('/api/config/settings').catch(() => ({})), 'dash-sales-cfg');
-  if (allSettings.loading && !allSettings.data) return <><PageHeader title="Sales dashboard" /><Loading /></>;
+  if (allSettings.loading && !allSettings.data) return <><PageHeader title="Sales dashboard" /><div className="space-y-4"><SkeletonStats count={3} /><SkeletonCards count={3} /></div></>;
   const meta = allSettings.data?.deal_stage_meta || {};
   return (
     <div className="space-y-3 sm:space-y-4">
@@ -294,7 +295,7 @@ function FinanceDashboardView() {
     allSettings.reload();
   };
 
-  if (books.loading || allSettings.loading) return <><PageHeader title="Finance dashboard" /><Loading /></>;
+  if (books.loading || allSettings.loading) return <><PageHeader title="Finance dashboard" /><div className="space-y-4"><SkeletonStats count={4} /><SkeletonCards count={3} /></div></>;
   const b = books.data;
   const h = worth.data?.household;
   const cash = b ? b.bank.reduce((t, a) => t + (a.current_balance || 0), 0) : 0;
@@ -416,7 +417,7 @@ function CashflowWidget({ data, loading, span = 12 }) {
               <CartesianGrid stroke={CHART.grid} vertical={false} />
               <XAxis dataKey="label" tick={AXIS} axisLine={{ stroke: CHART.grid }} tickLine={false} />
               <YAxis tickFormatter={(v) => gbp(v)} tick={AXIS} axisLine={false} tickLine={false} width={72} />
-              <Tooltip formatter={(v, n) => [gbp(v, 2), n]} cursor={{ fill: CHART.hover }} contentStyle={TOOLTIP} />
+              <Tooltip content={<ChartTooltip formatter={(v, n) => [gbp(v, 2), n]} />} cursor={{ fill: CHART.hover }} />
               <Legend iconType="square" iconSize={10} wrapperStyle={{ fontSize: 12, color: CHART.ink }} />
               <Bar dataKey="rent" name="Rent" fill={INCOME} radius={[4, 4, 0, 0]} isAnimationActive={false} />
               <Bar dataKey="out" name="Outgoings" fill={COSTS} radius={[4, 4, 0, 0]} isAnimationActive={false} />
@@ -490,8 +491,8 @@ function MonthlySales({meta, months=12, entityId}) {
   }
   return <Card title="Deal performance" info={`Last ${months} months · Last stage change per deal each month. Won value uses purchase price or asking price.`}>
     <div className="h-56"><ResponsiveContainer width="100%" height="100%"><BarChart data={data}>
-      <XAxis dataKey="month" tick={AXIS}/><YAxis allowDecimals={false}/><Tooltip/><Legend/>
-      <Bar dataKey="added" name="New" fill={SERIES[1]}/><Bar dataKey="won" name="Won" fill={CHART.in}/><Bar dataKey="lost" name="Lost" fill="#c65154"/>
+      <XAxis dataKey="month" tick={AXIS}/><YAxis allowDecimals={false}/><Tooltip content={<ChartTooltip />} cursor={{ fill: CHART.hover }}/><Legend/>
+      <Bar dataKey="added" name="New" fill={SERIES[1]}/><Bar dataKey="won" name="Won" fill={CHART.in}/><Bar dataKey="lost" name="Lost" fill={CHART.badText}/>
     </BarChart></ResponsiveContainer></div>
     <div className="overflow-x-auto"><DataTable flush><thead><tr>{['Month','New','Won','Lost','Win rate','Won value'].map(h=><th key={h}>{h}</th>)}</tr></thead>
     <tbody>{[...data].reverse().map(r=><Fragment key={r.month}><tr>
@@ -521,7 +522,7 @@ function CustomDashboardView({ dashboardId, onListChanged, onOpenCreate }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
 
-  if (dashLoad.loading && !dashLoad.data) return <><PageHeader title="Custom dashboard" /><Loading /></>;
+  if (dashLoad.loading && !dashLoad.data) return <><PageHeader title="Custom dashboard" /><div className="space-y-4"><SkeletonStats count={3} /><SkeletonCards count={3} /></div></>;
   if (dashLoad.error) {
     return (
       <div className="space-y-3">

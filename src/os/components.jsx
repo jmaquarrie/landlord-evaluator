@@ -135,12 +135,75 @@ export function SkeletonCards({ count = 4, className }) {
   return (
     <div aria-hidden="true" className={cx('grid gap-3 sm:grid-cols-2 sm:gap-4', className)}>
       {Array.from({ length: count }).map((_, i) => (
-        <div key={i} className="panel space-y-2.5 p-3 sm:p-3.5 animate-pulse">
+        <div key={i} className="panel space-y-2.5 p-3.5 sm:p-4 animate-pulse">
           <div className="h-3 w-1/3 rounded-md bg-line/60" />
           <div className="h-6 w-1/2 rounded-md bg-line/60" />
           <div className="h-2.5 w-3/4 rounded-md bg-paper" />
         </div>
       ))}
+    </div>
+  );
+}
+
+/** Pulsing KPI stat strip placeholder shown while summary figures load. */
+export function SkeletonStats({ count = 4, className }) {
+  return (
+    <div aria-hidden="true" className={cx('grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4', className)}>
+      {Array.from({ length: count }).map((_, i) => (
+        <div key={i} className="panel space-y-2 px-3 py-2.5 animate-pulse">
+          <div className="h-2.5 w-1/2 rounded-md bg-line/60" />
+          <div className="h-5 w-2/3 rounded-md bg-line/70" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** Pulsing table placeholder matching DataTable layout while records load. */
+export function SkeletonTable({ rows = 6, cols = 5, className }) {
+  return (
+    <div aria-hidden="true" className={cx('panel overflow-hidden', className)}>
+      <div className="flex items-center gap-3 border-b border-line bg-paper/75 px-3 py-2.5 animate-pulse">
+        {Array.from({ length: cols }).map((_, i) => (
+          <div key={i} className={cx('h-2.5 rounded-md bg-line/70', i === 0 ? 'w-28' : 'flex-1')} />
+        ))}
+      </div>
+      <div className="divide-y divide-line">
+        {Array.from({ length: rows }).map((_, r) => (
+          <div key={r} className="flex items-center gap-3 px-3 py-3 animate-pulse">
+            {Array.from({ length: cols }).map((_, c) => (
+              <div key={c} className={cx('h-3.5 rounded-md', c === 0 ? 'w-32 bg-line/65' : 'flex-1 bg-paper', r % 2 === 1 && c === 0 && 'w-24')} />
+            ))}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** Pulsing detail-page placeholder (header, stats strip, two content cards). */
+export function SkeletonDetail({ className }) {
+  return (
+    <div aria-hidden="true" className={cx('space-y-3 sm:space-y-4', className)}>
+      <div className="panel space-y-2.5 p-3.5 sm:p-4 animate-pulse">
+        <div className="h-5 w-1/3 rounded-md bg-line/70" />
+        <div className="h-3 w-1/2 rounded-md bg-paper" />
+      </div>
+      <SkeletonStats count={4} />
+      <div className="grid gap-3 sm:grid-cols-2 sm:gap-4">
+        <div className="panel h-40 space-y-3 p-3.5 sm:p-4 animate-pulse">
+          <div className="h-3.5 w-1/3 rounded-md bg-line/60" />
+          <div className="h-3 w-4/5 rounded-md bg-paper" />
+          <div className="h-3 w-3/5 rounded-md bg-paper" />
+          <div className="h-3 w-2/3 rounded-md bg-paper" />
+        </div>
+        <div className="panel h-40 space-y-3 p-3.5 sm:p-4 animate-pulse">
+          <div className="h-3.5 w-1/3 rounded-md bg-line/60" />
+          <div className="h-3 w-3/4 rounded-md bg-paper" />
+          <div className="h-3 w-1/2 rounded-md bg-paper" />
+          <div className="h-3 w-4/5 rounded-md bg-paper" />
+        </div>
+      </div>
     </div>
   );
 }
@@ -165,42 +228,58 @@ export function TableHeader({ title, subtitle, info, actions }) {
   );
 }
 
-/** A plain table in the design's style. Cells don't wrap (the table scrolls sideways on phones) unless the column sets wrap. columns: [{ key, label, render?, className?, align?, wrap? }] */
-export function Table({ columns, rows, onRowClick, empty, rowKey = (r) => r.id }) {
+/** A plain table in the design's style. Cells don't wrap (the table scrolls sideways on phones) unless the column sets wrap. columns: [{ key, label, render?, className?, align?, wrap?, sortable? }] */
+export function Table({ columns, rows, onRowClick, empty, rowKey = (r) => r.id, sticky = false, sort = null, onSort = null }) {
   if (!rows?.length) return empty ?? null;
   return (
-    <div className="overflow-x-auto">
-      <DataTable>
-        <thead>
-          <tr className="border-t">
-            {columns.map((c) => (
-              <th key={c.key} scope="col" className={cx('whitespace-nowrap', c.align === 'right' && 'text-right', c.className)}>
-                {c.label}
+    <DataTable sticky={sticky}>
+      <thead>
+        <tr className="border-t">
+          {columns.map((c) => {
+            const canSort = Boolean(c.sortable && onSort);
+            const activeSort = sort?.key === c.key ? sort.dir : null;
+            return (
+              <th
+                key={c.key}
+                scope="col"
+                aria-sort={activeSort ? (activeSort === 'desc' ? 'descending' : 'ascending') : undefined}
+                className={cx('whitespace-nowrap', c.align === 'right' && 'text-right', c.className)}
+              >
+                {canSort ? (
+                  <button
+                    type="button"
+                    onClick={() => onSort(c.key)}
+                    className={cx('inline-flex items-center gap-1 hover:text-ink', c.align === 'right' && 'ml-auto flex-row-reverse')}
+                  >
+                    <span>{c.label}</span>
+                    {activeSort && <Glyph name={activeSort === 'desc' ? 'down' : 'up'} className="!h-3 !w-3 text-brand" />}
+                  </button>
+                ) : c.label}
               </th>
+            );
+          })}
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((r) => (
+          <tr
+            key={rowKey(r)}
+            tabIndex={onRowClick ? 0 : undefined}
+            onKeyDown={onRowClick ? e => {
+              if (e.target === e.currentTarget && e.key === 'Enter') onRowClick(r);
+            } : undefined}
+            onClick={onRowClick ? () => onRowClick(r) : undefined}
+            className={cx(onRowClick && 'cursor-pointer')}
+          >
+            {columns.map((c) => (
+              <td key={c.key} className={cx('align-middle', !c.wrap && 'whitespace-nowrap', c.align === 'right' && 'text-right tabular-nums', c.className)}>
+                {c.render ? c.render(r) : (r[c.key] ?? '—')}
+              </td>
             ))}
           </tr>
-        </thead>
-        <tbody>
-          {rows.map((r) => (
-            <tr
-              key={rowKey(r)}
-              tabIndex={onRowClick ? 0 : undefined}
-              onKeyDown={onRowClick ? e => {
-                if (e.target === e.currentTarget && e.key === 'Enter') onRowClick(r);
-              } : undefined}
-              onClick={onRowClick ? () => onRowClick(r) : undefined}
-              className={cx(onRowClick && 'cursor-pointer hover:bg-paper/60')}
-            >
-              {columns.map((c) => (
-                <td key={c.key} className={cx('align-middle', !c.wrap && 'whitespace-nowrap', c.align === 'right' && 'text-right tabular-nums', c.className)}>
-                  {c.render ? c.render(r) : (r[c.key] ?? '—')}
-                </td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </DataTable>
-    </div>
+        ))}
+      </tbody>
+    </DataTable>
   );
 }
 
@@ -596,7 +675,7 @@ export function useContextMenu() {
 
 function MenuList({ items, onPick, style }) {
   return (
-    <div role="menu" style={style} className="panel-pop action-menu z-[115] flex max-h-[calc(100dvh-1rem)] w-[248px] max-w-[calc(100vw-20px)] flex-col gap-0.5 overflow-y-auto p-1.5 text-sm" onClick={(e) => e.stopPropagation()}>
+    <div role="menu" style={style} className="panel-pop anim-pop action-menu z-[115] flex max-h-[calc(100dvh-1rem)] w-[248px] max-w-[calc(100vw-20px)] flex-col gap-0.5 overflow-y-auto p-1.5 text-sm" onClick={(e) => e.stopPropagation()}>
       <MenuItems items={items} onPick={onPick} />
     </div>
   );

@@ -24,7 +24,7 @@ describe('appearance', () => {
 
   it('keeps text readable in light and in dark', () => {
     for (const [mode, c] of Object.entries({ light: LIGHT, dark: DARK })) {
-      for (const behind of [c.surface, c.paper]) {
+      for (const behind of [c.surface, c.elevated, c.paper]) {
         expect(contrast(c.ink, behind), `${mode} text`).toBeGreaterThanOrEqual(7);
         expect(contrast(c.muted, behind), `${mode} help text`).toBeGreaterThanOrEqual(4.5);
       }

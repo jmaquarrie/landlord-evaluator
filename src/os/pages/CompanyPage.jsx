@@ -13,6 +13,7 @@ import {
   ErrorNotice,
   Loading,
   RequireServer,
+  SkeletonDetail,
   formatCustom,
   useFieldDefs,
 } from '../components.jsx';
@@ -75,7 +76,7 @@ function Company({ id }) {
     return (contacts.data || []).filter((c) => !attachedIds.has(c.id));
   }, [contacts.data, attached, co]);
 
-  if (company.loading) return <Loading />;
+  if (company.loading) return <SkeletonDetail />;
   if (company.error) return <ErrorNotice error={company.error} />;
 
   const activeDefs = (defs.data || []).filter((d) => !d.archived);

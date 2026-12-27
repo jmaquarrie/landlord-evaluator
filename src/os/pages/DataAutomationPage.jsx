@@ -540,7 +540,7 @@ function Quality({ act, busy, reload, data }) {
           </Button>
         </details>
         {job?.checked_at && <p className="mt-2 text-xs text-muted">Last check · {date(job.checked_at)}</p>}
-        {job?.last_error && <p className="text-bad">{job.last_error}</p>}
+        {job?.last_error && <p className="text-rose-700">{job.last_error}</p>}
       </Card>
       <Card
         title={'Review suggestions · ' + issues.data.length}
@@ -730,7 +730,7 @@ function Centre() {
           {data.rules
             .filter((r) => r.last_error)
             .map((r) => (
-              <p key={r.id} className="text-bad">
+              <p key={r.id} className="text-rose-700">
                 {r.name} · {r.last_error}
               </p>
             ))}
@@ -777,7 +777,7 @@ function Centre() {
                       {r.count} at last check · {date(r.checked_at)}
                     </p>
                   )}
-                  {r.last_error && <p className="text-bad">{r.last_error}</p>}
+                  {r.last_error && <p className="text-rose-700">{r.last_error}</p>}
                 </div>
                 <div className="flex flex-wrap gap-2">
                   {r.kind === 'list' && (

@@ -6,6 +6,7 @@ export const LIGHT = {
   ink: '#11161C', // text
   paper: '#F7F8FA', // the page, and hover
   surface: '#FFFFFF', // cards, fields, menus; also text on a `brand` fill
+  elevated: '#FFFFFF', // floating dialogs, popovers, drawers, toasts
   line: '#E6EAF0',
   muted: '#64707D',
   solid: '#11161C', // dark boxes with white text: tooltips, your own messages, the Ask button
@@ -19,6 +20,7 @@ export const DARK = {
   ink: '#E8ECF0',
   paper: '#0E1318',
   surface: '#171D25',
+  elevated: '#1E2631',
   line: '#2B3541',
   muted: '#9CA8B5',
   solid: '#33404F',

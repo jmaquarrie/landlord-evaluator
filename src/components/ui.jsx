@@ -65,7 +65,7 @@ function FoldedCard({ query, title, subtitle, info, actions, children, className
         {info && <Info>{info}</Info>}
         {open && <Buttons size="sm">{actions}</Buttons>}
       </div>
-      {open && <FoldContext.Provider value={null}><div className={cx('border-t border-line', padded && 'p-3 sm:p-3.5')}>{children}</div></FoldContext.Provider>}
+      {open && <FoldContext.Provider value={null}><div className={cx('border-t border-line', padded && 'p-3.5 sm:p-4')}>{children}</div></FoldContext.Provider>}
     </section>
   );
 }
@@ -169,7 +169,7 @@ function PlainCard({ title, subtitle, info, actions, children, className, padded
   const [link, corner] = [useContext(CardLink), useContext(CardCorner)];
   const headed = Boolean(title || actions || info || subtitle);
   return (
-    <section onClick={collapsed ? onHeaderClick : undefined} className={cx('panel', collapsed && 'cursor-pointer self-start', padded && 'p-3 sm:p-3.5', className)}>
+    <section onClick={collapsed ? onHeaderClick : undefined} className={cx('panel', collapsed && 'cursor-pointer self-start', padded && 'p-3.5 sm:p-4', className)}>
       {headed && (
         <header onClick={collapsed ? undefined : onHeaderClick} className={cx('flex items-start gap-1',!collapsed && 'mb-2',onHeaderClick && 'cursor-pointer')}>
           <div className="flex min-h-[28px] min-w-0 flex-1 flex-wrap items-center justify-between gap-x-2 gap-y-1">
@@ -268,7 +268,7 @@ export function Button({ variant = 'secondary', size, className, children, href,
   const styles = {
     primary: 'bg-brand-bright text-onbright hover:brightness-95 border-brand-bright font-semibold shadow-card',
     secondary: 'bg-surface text-ink hover:bg-paper border-line shadow-card',
-    ghost: 'bg-surface text-ink/80 hover:bg-paper border-line',
+    ghost: 'bg-transparent text-muted hover:bg-paper hover:text-ink border-transparent',
     danger: 'bg-surface text-rose-700 hover:bg-rose-50 border-rose-200',
     dangerSolid: 'bg-rose-600 text-white hover:brightness-95 border-rose-600 font-semibold',
     inverse: 'bg-white/10 text-white hover:bg-white/20 border-white/10',
@@ -277,7 +277,7 @@ export function Button({ variant = 'secondary', size, className, children, href,
     sm: 'h-9 px-2.5 text-xs sm:h-7 sm:px-2',
     md: 'h-10 px-3 text-sm sm:h-8 sm:px-2.5',
   };
-  const look = cx('inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border font-medium transition disabled:cursor-not-allowed disabled:opacity-50', styles[variant], sizes[place || size || 'md'], className);
+  const look = cx('inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border font-medium transition active:scale-[0.985] disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100', styles[variant], sizes[place || size || 'md'], className);
   if (href) return <a href={href} className={look} {...props}>{inner}</a>;
   return <button type="button" className={look} {...props}>{inner}</button>;
 }
@@ -307,6 +307,9 @@ const GLYPHS = {
   check: 'm3.5 8.5 3 3 6-7',
   mail: 'M2 4.5h12v8H2ZM2.3 5 8 9l5.7-4',
   phone: 'M5.6 2.5 3.4 3A1 1 0 0 0 2.6 4 10 10 0 0 0 12 13.4a1 1 0 0 0 1-.8l.5-2.2-2.8-1.3-1.2 1.4a8 8 0 0 1-4-4l1.4-1.2Z',
+  phoneIn: 'M13 3 8.5 7.5M8.5 3.8v3.7h3.7M5.6 3.5 3.4 4A1 1 0 0 0 2.6 5a9.2 9.2 0 0 0 8.4 8.4 1 1 0 0 0 1-.8l.5-2.1-2.6-1.2-1.1 1.2a7 7 0 0 1-3.3-3.3l1.2-1.1Z',
+  phoneOut: 'M8.5 7.5 13 3M9.3 3H13v3.7M5.6 3.5 3.4 4A1 1 0 0 0 2.6 5a9.2 9.2 0 0 0 8.4 8.4 1 1 0 0 0 1-.8l.5-2.1-2.6-1.2-1.1 1.2a7 7 0 0 1-3.3-3.3l1.2-1.1Z',
+  voicemail: 'M4.3 10.5a2.3 2.3 0 1 0 0-4.6 2.3 2.3 0 0 0 0 4.6ZM11.7 10.5a2.3 2.3 0 1 0 0-4.6 2.3 2.3 0 0 0 0 4.6ZM4.3 10.5h7.4',
   link: 'M6.8 9.2a2.6 2.6 0 0 0 3.7 0l2-2a2.6 2.6 0 0 0-3.7-3.7l-.8.8M9.2 6.8a2.6 2.6 0 0 0-3.7 0l-2 2a2.6 2.6 0 0 0 3.7 3.7l.8-.8',
   external: 'M9.5 2.5h4v4M13.5 2.5 7.5 8.5M11.5 9.5v4h-9v-9h4',
   star: 'm8 2.2 1.8 3.6 4 .6-2.9 2.8.7 4L8 11.3l-3.6 1.9.7-4L2.2 6.4l4-.6Z',
@@ -316,7 +319,18 @@ const GLYPHS = {
   money: 'M11 4.6A2.4 2.4 0 0 0 6.5 6v5.5c0 .8-.6 1.5-1.5 1.5h6.5M4.8 8.5h4.4',
   note: 'M3.5 2.5h9v11h-9ZM5.8 5.8h4.4M5.8 8h4.4M5.8 10.2h2.4',
   shield: 'M8 2 3 4v3.6c0 3 2 5.2 5 6.4 3-1.2 5-3.4 5-6.4V4Z',
+  shieldCheck: 'M8 2 3 4v3.6c0 3 2 5.2 5 6.4 3-1.2 5-3.4 5-6.4V4ZM5.9 8.1l1.4 1.4 2.8-2.9',
   settings: 'M2.5 4.5h6M11.8 4.5h1.7M2.5 11.5h1.7M7.4 11.5h6.1M11.8 4.5a1.6 1.6 0 1 1-3.2 0 1.6 1.6 0 0 1 3.2 0ZM7.4 11.5a1.6 1.6 0 1 1-3.2 0 1.6 1.6 0 0 1 3.2 0Z',
+  search: 'M7.2 12a4.8 4.8 0 1 0 0-9.6 4.8 4.8 0 0 0 0 9.6ZM13.5 13.5l-2.9-2.9',
+  filter: 'M2.5 4h11M4.5 8h7M6.5 12h3',
+  flag: 'M3.5 14V3c2.5-1.6 5.5 1.6 9 0v6.5c-3.5 1.6-6.5-1.6-9 0',
+  folder: 'M2 4.5a1.5 1.5 0 0 1 1.5-1.5H6l1.5 1.8h5A1.5 1.5 0 0 1 14 6.3v5.7a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 12Z',
+  file: 'M4.5 2h4.6L12.5 5.4V13a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1ZM9 2v3.5h3.5',
+  bell: 'M12 5.8a4 4 0 0 0-8 0c0 4.2-1.8 5.5-1.8 5.5h11.6S12 10 12 5.8ZM9.2 13.5a1.4 1.4 0 0 1-2.4 0',
+  help: 'M8 14A6 6 0 1 0 8 2a6 6 0 0 0 0 12ZM6.3 6.3a1.7 1.7 0 0 1 3.3.5c0 1.2-1.6 1.5-1.6 2.5M8 11.4h.01',
+  sun: 'M8 10.7a2.7 2.7 0 1 0 0-5.4 2.7 2.7 0 0 0 0 5.4ZM8 2v1.3M8 12.7V14M2 8h1.3M12.7 8H14M3.8 3.8l.9.9M11.3 11.3l.9.9M3.8 12.2l.9-.9M11.3 4.7l.9-.9',
+  moon: 'M13.3 9.7A5.6 5.6 0 0 1 6.3 2.7a5.6 5.6 0 1 0 7 7Z',
+  info: 'M8 14A6 6 0 1 0 8 2a6 6 0 0 0 0 12ZM8 7.5v3.4M8 5.1h.01',
 };
 
 export function Glyph({ name, filled, className }) {
@@ -444,7 +458,15 @@ export const Input = forwardRef(function Input({ size, look, className, ...props
   return <input ref={ref} className={cx(fieldClass({ size, look }), className)} {...props} />;
 });
 export const Picker = forwardRef(function Picker({ size, look, className, ...props }, ref) {
-  return <select ref={ref} className={cx(fieldClass({ size, look }), className)} {...props} />;
+  if (look === 'bare') {
+    return <select ref={ref} className={cx(fieldClass({ size, look }), className)} {...props} />;
+  }
+  return (
+    <span className={cx('relative inline-flex min-w-0 items-center', className)}>
+      <select ref={ref} className={cx(fieldClass({ size, look }), 'w-full appearance-none pr-8')} {...props} />
+      <Glyph name="down" className="pointer-events-none absolute right-2 text-muted" />
+    </span>
+  );
 });
 export const TextBox = forwardRef(function TextBox({ size, look, className, ...props }, ref) {
   return <textarea ref={ref} className={cx(fieldClass({ size, look, tall: true }), className)} {...props} />;
@@ -453,10 +475,11 @@ export const TextBox = forwardRef(function TextBox({ size, look, className, ...p
 /**
  * Every table. Rules, padding and header look come from here; cells set only alignment and colour.
  * flush: inside a padded card, so text lines up with the card title. tight: cells hold inputs.
- * It scrolls sideways by itself when the screen is too narrow.
+ * sticky: keeps the header row pinned while scrolling vertically.
+ * It scrolls sideways by itself when the screen is too narrow, with subtle edge shadows.
  */
-export function DataTable({ flush, tight, size, className, ...props }) {
-  return <div className="overflow-x-auto"><table className={cx('data-table', flush && 'table-flush', tight && 'table-tight', size === 'sm' && '!text-xs', className)} {...props} /></div>;
+export function DataTable({ flush, tight, sticky, size, className, ...props }) {
+  return <div className="data-table-wrap"><table className={cx('data-table', flush && 'table-flush', tight && 'table-tight', sticky && 'table-sticky', size === 'sm' && '!text-xs', className)} {...props} /></div>;
 }
 
 export function TextInput({ label, hint, info, value, onChange, className, ...props }) {
@@ -481,31 +504,34 @@ export function Select({ label, hint, info, value, onChange, options, className,
   return (
     <Field label={label} hint={hint} info={info} className={className}>
       {(id) => (
-        <select id={id} aria-label={ariaLabel} disabled={disabled} className={inputClass} value={value ?? ''} onChange={(e) => onChange(e.target.value)}>
-          {grouped
-            ? grouped.map((sec) =>
-                sec.group ? (
-                  <optgroup key={sec.group} label={sec.group}>
-                    {sec.items.map((o) => (
+        <span className="relative inline-flex w-full min-w-0 items-center">
+          <select id={id} aria-label={ariaLabel} disabled={disabled} className={cx(inputClass, 'appearance-none pr-8')} value={value ?? ''} onChange={(e) => onChange(e.target.value)}>
+            {grouped
+              ? grouped.map((sec) =>
+                  sec.group ? (
+                    <optgroup key={sec.group} label={sec.group}>
+                      {sec.items.map((o) => (
+                        <option key={o.value} value={o.value}>
+                          {o.label}
+                        </option>
+                      ))}
+                    </optgroup>
+                  ) : (
+                    sec.items.map((o) => (
                       <option key={o.value} value={o.value}>
                         {o.label}
                       </option>
-                    ))}
-                  </optgroup>
-                ) : (
-                  sec.items.map((o) => (
-                    <option key={o.value} value={o.value}>
-                      {o.label}
-                    </option>
-                  ))
-                ),
-              )
-            : options.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
-        </select>
+                    ))
+                  ),
+                )
+              : options.map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
+          </select>
+          <Glyph name="down" className="pointer-events-none absolute right-2.5 text-muted" />
+        </span>
       )}
     </Field>
   );
@@ -630,7 +656,7 @@ export function Chip({ active, tone = 'brand', count, className, children, ...pr
       type="button"
       aria-pressed={!!active}
       className={cx(
-        'inline-flex h-9 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border px-3 text-xs font-medium transition disabled:cursor-not-allowed disabled:opacity-50 sm:h-7 sm:px-2.5',
+        'inline-flex h-9 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border px-3 text-xs font-medium transition active:scale-[0.985] disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100 sm:h-7 sm:px-2.5',
         active ? CHIP_ON[tone] : 'border-line bg-surface text-muted hover:border-brand/30 hover:text-ink',
         className,
       )}
@@ -684,12 +710,17 @@ export function Tabs({ tabs, active, onChange, label = 'Sections' }) {
   );
 }
 
-export function EmptyState({ title, body, action }) {
+export function EmptyState({ icon, title, body, action }) {
   return (
-    <div className="panel-inset flex flex-col items-center border-dashed px-4 py-5 text-center">
+    <div className="panel-inset flex flex-col items-center bg-paper/50 px-6 py-8 text-center sm:py-10">
+      {icon && (
+        <span className="mb-2.5 flex h-10 w-10 items-center justify-center rounded-full bg-surface text-muted shadow-card ring-1 ring-line">
+          <Glyph name={icon} className="!h-5 !w-5" />
+        </span>
+      )}
       <Heading>{title}</Heading>
       {body && <p className="mt-1 max-w-md text-xs text-muted">{body}</p>}
-      {action && <div className="mt-2.5">{action}</div>}
+      {action && <div className="mt-3">{action}</div>}
     </div>
   );
 }
@@ -717,10 +748,40 @@ export function Row({ label, value, strong, tone, hint, info }) {
   );
 }
 
+const FOCUSABLE = 'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
+
+/** Keeps Tab / Shift+Tab cycling inside the topmost open dialog. */
+export function useFocusTrap(ref, active) {
+  useEffect(() => {
+    if (!active) return undefined;
+    const onKey = (e) => {
+      if (e.key !== 'Tab' || !ref.current) return;
+      const dialogs = document.querySelectorAll('[role="dialog"]');
+      if (dialogs.length && dialogs[dialogs.length - 1] !== ref.current) return;
+      const items = [...ref.current.querySelectorAll(FOCUSABLE)].filter((el) => el.offsetParent !== null || el === document.activeElement);
+      if (!items.length) { e.preventDefault(); ref.current.focus(); return; }
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (e.shiftKey) {
+        if (document.activeElement === first || document.activeElement === ref.current || !ref.current.contains(document.activeElement)) {
+          e.preventDefault();
+          last.focus();
+        }
+      } else if (document.activeElement === last || !ref.current.contains(document.activeElement)) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [ref, active]);
+}
+
 /** `above`: opened from the chat panel, which itself sits over other dialogs. */
 export function Modal({ open, title, onClose, children, footer, wide, above }) {
   const panel = useRef(null);
   const swipeStartY = useRef(null);
+  useFocusTrap(panel, open);
   const onHandleStart = (e) => {
     swipeStartY.current = e.touches?.[0]?.clientY ?? null;
   };
@@ -749,14 +810,14 @@ export function Modal({ open, title, onClose, children, footer, wide, above }) {
   if (!open) return null;
   // A dialog opened from a menu is not in it.
   return createPortal(
-    <InMenu.Provider value={false}><div className={cx('modal-overlay fixed inset-0 flex items-end justify-center overflow-y-auto overscroll-contain bg-scrim/45 pt-safe backdrop-blur-[1px] sm:items-start sm:p-6', above ? 'z-[120]' : 'z-[100]')} onMouseDown={onClose}>
+    <InMenu.Provider value={false}><div className={cx('modal-overlay anim-fade fixed inset-0 flex items-end justify-center overflow-y-auto overscroll-contain bg-scrim/45 pt-safe backdrop-blur-[1px] sm:items-start sm:p-6', above ? 'z-[120]' : 'z-[100]')} onMouseDown={onClose}>
       <div
         ref={panel}
         tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className={cx('flex min-w-0 max-h-[92dvh] w-full flex-col rounded-t-2xl bg-surface text-left shadow-float outline-none sm:mt-4 sm:max-h-[calc(100dvh-3rem)] sm:rounded-xl', wide ? 'sm:max-w-3xl' : 'sm:max-w-lg')}
+        className={cx('modal-panel-enter flex min-w-0 max-h-[92dvh] w-full flex-col rounded-t-2xl border border-line/60 bg-elevated text-left shadow-float outline-none sm:mt-4 sm:max-h-[calc(100dvh-3rem)] sm:rounded-xl', wide ? 'sm:max-w-3xl' : 'sm:max-w-lg')}
         onMouseDown={(e) => e.stopPropagation()}
       >
         <div
@@ -779,6 +840,81 @@ export function Modal({ open, title, onClose, children, footer, wide, above }) {
         {footer && <footer className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-line bg-paper/40 px-4 py-3 pb-safe sm:py-2.5"><Buttons size="md">{footer}</Buttons></footer>}
       </div>
     </div></InMenu.Provider>, document.body
+  );
+}
+
+/** Lightweight styled tooltip for primary shell chrome (mouse hover after 220ms, immediate on focus-visible). */
+export function Tooltip({ content, shortcut, side = 'top', className, children }) {
+  const triggerRef = useRef(null);
+  const timer = useRef(null);
+  const [pos, setPos] = useState(null);
+  const id = useId();
+
+  const place = () => {
+    const el = triggerRef.current;
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    if (side === 'bottom') {
+      setPos({ top: r.bottom + 6, left: r.left + r.width / 2, transform: 'translateX(-50%)' });
+    } else if (side === 'right') {
+      setPos({ top: r.top + r.height / 2, left: r.right + 8, transform: 'translateY(-50%)' });
+    } else {
+      setPos({ bottom: window.innerHeight - r.top + 6, left: Math.max(8, Math.min(window.innerWidth - 8, r.left + r.width / 2)), transform: 'translateX(-50%)' });
+    }
+  };
+  const showSoon = (e) => {
+    if (e?.pointerType && e.pointerType !== 'mouse') return;
+    clearTimeout(timer.current);
+    timer.current = setTimeout(place, 220);
+  };
+  const hide = () => {
+    clearTimeout(timer.current);
+    setPos(null);
+  };
+
+  useEffect(() => () => clearTimeout(timer.current), []);
+  useEffect(() => {
+    if (!pos) return undefined;
+    const onScrollOrKey = () => hide();
+    window.addEventListener('scroll', onScrollOrKey, true);
+    window.addEventListener('keydown', onScrollOrKey);
+    window.addEventListener('resize', onScrollOrKey);
+    return () => {
+      window.removeEventListener('scroll', onScrollOrKey, true);
+      window.removeEventListener('keydown', onScrollOrKey);
+      window.removeEventListener('resize', onScrollOrKey);
+    };
+  }, [pos]);
+
+  if (!content) return children;
+  return (
+    <>
+      <span
+        ref={triggerRef}
+        className={cx('inline-flex', className)}
+        onPointerEnter={showSoon}
+        onPointerLeave={hide}
+        onPointerDown={hide}
+        onFocus={(e) => { if (e.target.matches?.(':focus-visible')) place(); }}
+        onBlur={hide}
+      >
+        {children}
+      </span>
+      {pos && createPortal(
+        <span
+          id={id}
+          role="tooltip"
+          style={pos}
+          className="anim-pop pointer-events-none fixed z-[140] inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg bg-solid px-2 py-1 text-2xs font-medium text-white shadow-float"
+        >
+          <span>{content}</span>
+          {shortcut && (
+            <kbd className="rounded bg-white/15 px-1 py-0.5 font-mono text-2xs leading-none text-white/90">{shortcut}</kbd>
+          )}
+        </span>,
+        document.body,
+      )}
+    </>
   );
 }
 

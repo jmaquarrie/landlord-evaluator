@@ -6,6 +6,7 @@ import { purchaseTaxName } from '../../lib/finance/tax.js';
 import { lenderFlags } from '../../lib/signals.js';
 import { gbp, gbpK, pct } from '../../lib/format.js';
 import { Button, Card, Notice, NumberInput, Row, Segmented, Tag, cx, verdictTone, TextButton, DataTable } from '../../components/ui.jsx';
+import { ChartTooltip } from '../../components/ChartTooltip.jsx';
 import RentAnalysis from './RentAnalysis.jsx';
 import RefurbEstimator from '../../components/RefurbEstimator.jsx';
 import { useStore } from '../../state/store.jsx';
@@ -446,12 +447,16 @@ export default function BrrTab({ deal, a, update, buyBox }) {
                     <YAxis yAxisId="left" tickFormatter={gbpK} tick={{ fontSize: 11, fill: CHART.axis }} stroke={CHART.grid} width={54} />
                     <YAxis yAxisId="right" orientation="right" tickFormatter={(v) => `${v}%`} tick={{ fontSize: 11, fill: CHART.axis }} stroke={CHART.grid} width={42} />
                     <Tooltip
-                      formatter={(val, name) => {
-                        if (name === 'Cash left in') return [gbp(val), name];
-                        if (name === 'Monthly cashflow') return [`${gbp(val)}/mo`, name];
-                        return [`${val}%`, name];
-                      }}
-                      labelFormatter={(v) => `Offer price: ${gbp(v)}`}
+                      content={
+                        <ChartTooltip
+                          formatter={(val, name) => {
+                            if (name === 'Cash left in') return [gbp(val), name];
+                            if (name === 'Monthly cashflow') return [`${gbp(val)}/mo`, name];
+                            return [`${val}%`, name];
+                          }}
+                          labelFormatter={(v) => `Offer price: ${gbp(v)}`}
+                        />
+                      }
                     />
                     <Legend wrapperStyle={{ fontSize: 11 }} />
                     <ReferenceLine

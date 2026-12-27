@@ -3,6 +3,7 @@ import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Too
 import { dealIrr, project } from '../../lib/finance/deal.js';
 import { gbp, gbpK, pct } from '../../lib/format.js';
 import { Card, Metric, Segmented, Slider, Toggle, TextButton, Caret, DataTable } from '../../components/ui.jsx';
+import { ChartTooltip } from '../../components/ChartTooltip.jsx';
 import { CHART, SERIES } from '../../lib/chartColours.js';
 
 const COLORS = { property: CHART.out, index: SERIES[3], equity: SERIES[8] };
@@ -90,8 +91,12 @@ export default function LongTermTab({ deal, a, update }) {
               <XAxis dataKey="year" tickFormatter={(v) => `Y${v}`} tick={{ fontSize: 11, fill: CHART.axis }} stroke={CHART.grid} />
               <YAxis tickFormatter={gbpK} tick={{ fontSize: 11, fill: CHART.axis }} stroke={CHART.grid} width={56} />
               <Tooltip
-                formatter={(v, name) => [gbp(v), { property: 'Property net wealth', index: 'Index fund', equity: 'Equity' }[name]]}
-                labelFormatter={(v) => `Year ${v}`}
+                content={
+                  <ChartTooltip
+                    formatter={(v, name) => [gbp(v), { property: 'Property net wealth', index: 'Index fund', equity: 'Equity' }[name]]}
+                    labelFormatter={(v) => `Year ${v}`}
+                  />
+                }
               />
               <ReferenceLine x={exitYear} stroke={CHART.grid} strokeDasharray="3 3" label={{ value: 'Sell', position: 'top', fontSize: 11, fill: CHART.axis }} />
               <Line isAnimationActive={false} type="monotone" dataKey="equity" stroke={COLORS.equity} strokeDasharray="4 4" dot={false} strokeWidth={1.5} />

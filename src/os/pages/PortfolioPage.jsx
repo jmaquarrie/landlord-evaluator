@@ -12,7 +12,7 @@ import PropertyPhoto from '../components/PropertyPhoto.jsx';
 import { navigate } from '../../router.js';
 import { api, useLoad } from '../api.js';
 import { entityFilter, useSession } from '../session.jsx';
-import { CustomFieldInputs, EntityChip, EntityDot, ErrorNotice, Loading, PageHeader, RequireServer, SectionEmpty, Table, TableHeader, formatCustom, useFieldDefs } from '../components.jsx';
+import { CustomFieldInputs, EntityChip, EntityDot, ErrorNotice, Loading, PageHeader, RequireServer, SectionEmpty, SkeletonTable, Table, TableHeader, formatCustom, useFieldDefs } from '../components.jsx';
 import { ENTITY_KINDS, NATIONS, dayMonth, kindLabel, sharePct, todayIso, STRATEGIES } from '../format.js';
 
 // The map library loads only when the map is opened.
@@ -146,7 +146,7 @@ function PropertiesTab() {
           {writable.length > 0 && <Button variant="primary" onClick={() => setAdding(true)}>New property</Button>}
         </>} />
       <div className="px-3 sm:px-4"><ErrorNotice error={list.error} onRetry={list.reload} /><ErrorNotice error={books.error || worth.error} /></div>
-      {list.loading ? <Loading /> : view === 'map' && list.data?.length ? (
+      {list.loading ? <div className="p-3 sm:p-4"><SkeletonTable rows={6} cols={5} /></div> : view === 'map' && list.data?.length ? (
         <Suspense fallback={<Loading />}><PropertyMap rows={mapRows} /></Suspense>
       ) : (
         <>

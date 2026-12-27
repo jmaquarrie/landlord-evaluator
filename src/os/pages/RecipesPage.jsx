@@ -23,7 +23,7 @@ import { navigate } from '../../router.js';
 import { useKept } from '../../lib/remembered.js';
 import { api, useLoad } from '../api.js';
 import { confirmDialog, promptDialog } from '../ConfirmDialog.jsx';
-import { ErrorNotice, Loading, PageHeader, RequireServer, Table, ActionsMenu } from '../components.jsx';
+import { ErrorNotice, Loading, PageHeader, RequireServer, SkeletonCards, SkeletonDetail, Table, ActionsMenu } from '../components.jsx';
 import { useSession } from '../session.jsx';
 
 const EventEnrolmentEditor = lazy(() => import('../components/EventEnrolmentEditor.jsx').then((m) => ({ default: m.EventEnrolmentEditor })));
@@ -380,10 +380,7 @@ function stepTheme(type) {
 function SafetyGatePill({ className, label = 'Safety gate active' }) {
   return (
     <span className={cx('chip bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-600/20', className)}>
-      <svg viewBox="0 0 20 20" className="h-3.5 w-3.5 shrink-0 text-emerald-700" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-        <path d="M10 2.5 4 5v4.5c0 3.7 2.5 6.8 6 8 3.5-1.2 6-4.3 6-8V5l-6-2.5Z" />
-        <path d="m7.5 10 1.7 1.7 3.3-3.4" />
-      </svg>
+      <Glyph name="shieldCheck" className="h-3.5 w-3.5 shrink-0 text-emerald-700" />
       {label}
     </span>
   );
@@ -2670,10 +2667,7 @@ function RecipeQuickSearch({ currentId }) {
   return (
     <div ref={wrapRef} className="relative hidden md:block">
       <div className="flex h-8 w-full items-center gap-1.5 rounded-lg border border-line bg-paper/70 px-2.5 text-xs focus-within:border-brand focus-within:bg-surface focus-within:ring-2 focus-within:ring-brand-soft sm:w-52">
-        <svg viewBox="0 0 24 24" className="h-3.5 w-3.5 shrink-0 text-muted" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-          <circle cx="11" cy="11" r="7" />
-          <path d="m20 20-3.5-3.5" />
-        </svg>
+        <Glyph name="search" className="h-3.5 w-3.5 shrink-0 text-muted" />
         <Input look="bare"
           type="search"
           value={query}
@@ -2685,7 +2679,7 @@ function RecipeQuickSearch({ currentId }) {
         />
       </div>
       {open && (
-        <div className="panel-pop absolute left-0 top-full z-40 mt-1.5 w-72 max-w-[calc(100vw-2rem)] p-1.5">
+        <div className="panel-pop anim-pop absolute left-0 top-full z-40 mt-1.5 w-72 max-w-[calc(100vw-2rem)] p-1.5">
           {matches.length === 0 ? (
             <div className="px-2.5 py-2 text-xs text-muted">{loaded ? 'No matching recipes.' : 'Loading recipes…'}</div>
           ) : (
@@ -2954,7 +2948,7 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
     }
   };
 
-  if (load.loading && !recipe) return <Loading />;
+  if (load.loading && !recipe) return <SkeletonDetail />;
   if (load.error && !recipe) return <ErrorNotice error={load.error} onRetry={load.reload} />;
   if (!recipe) return null;
 

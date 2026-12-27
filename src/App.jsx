@@ -11,7 +11,7 @@ import ObjectActions from './os/components/ObjectActions.jsx';
 import { api, openFile, useLoad } from './os/api.js';
 import { StoreProvider, useStore } from './state/store.jsx';
 import { useRoute } from './router.js';
-import { Button, Modal, Segmented, Tag, TextInput, cx, IconButton, TextButton, Heading, Glyph, tabClass, useTabInView, Input } from './components/ui.jsx';
+import { Button, Modal, Segmented, Tag, TextInput, cx, IconButton, TextButton, Heading, Glyph, tabClass, useTabInView, Input, Tooltip, useFocusTrap } from './components/ui.jsx';
 import { ConfirmProvider } from './os/ConfirmDialog.jsx';
 import { SessionProvider, useSession } from './os/session.jsx';
 import { useVersion } from './os/useVersion.js';
@@ -21,7 +21,7 @@ import { WalkthroughProvider, useWalkthrough } from './os/components/Walkthrough
 import { WALKTHROUGH_GROUPS, availableWalkthroughs, walkthroughForSection } from './lib/walkthroughs.js';
 import { logEvent } from './os/appLog.js';
 import { AccountMenu } from './os/Account.jsx';
-import { ActionsMenu, SectionBarContext, SignInLink } from './os/components.jsx';
+import { ActionsMenu, SectionBarContext, SignInLink, SkeletonCards, SkeletonList } from './os/components.jsx';
 import { useWorkflowLinks } from './os/workflowLink.js';
 import { sectionBarFor } from './lib/sectionNav.js';
 import { FINANCE_TABS, SECTION_LINKS, findSection } from './lib/pageSections.js';
@@ -261,7 +261,13 @@ function Redirect({ to }) {
 }
 
 function PageLoading() {
-  return <div className="h-32 animate-pulse rounded-lg bg-surface/60" aria-busy="true" aria-label="Loading" />;
+  return (
+    <div className="space-y-4" aria-busy="true" aria-label="Loading">
+      <div className="h-7 w-48 animate-pulse rounded-lg bg-surface/80" />
+      <SkeletonCards count={3} />
+      <SkeletonList rows={4} />
+    </div>
+  );
 }
 
 /** The logo: a honeycomb cell whose openings (a door, a skylight and windows) spell n, O and S. Its colours are fixed, whatever the key colour. */
@@ -652,10 +658,12 @@ function EditMenuModal({ open, onClose, byId, currentPref, onSaved }) {
 function SidebarIcon({ label, href, on, onClick, children }) {
   const Tag = href ? 'a' : 'button';
   return (
-    <Tag href={href} type={href ? undefined : 'button'} title={label} aria-label={label} aria-current={on ? 'page' : undefined} onClick={onClick}
-      className={cx('flex h-9 flex-1 items-center justify-center rounded-lg transition', on ? 'bg-white/[0.11] text-brand-bright ring-1 ring-inset ring-white/10' : 'text-white/60 hover:bg-white/[0.07] hover:text-white')}>
-      {children}
-    </Tag>
+    <Tooltip content={label} side="top" className="flex-1">
+      <Tag href={href} type={href ? undefined : 'button'} aria-label={label} aria-current={on ? 'page' : undefined} onClick={onClick}
+        className={cx('flex h-9 w-full items-center justify-center rounded-lg transition', on ? 'bg-white/[0.11] text-brand-bright ring-1 ring-inset ring-white/10' : 'text-white/60 hover:bg-white/[0.07] hover:text-white')}>
+        {children}
+      </Tag>
+    </Tooltip>
   );
 }
 
@@ -677,9 +685,7 @@ function DarkModeIcon() {
   };
   return (
     <SidebarIcon label={dark ? 'Light mode' : 'Dark mode'} onClick={swap}>
-      {icon(dark
-        ? <><circle cx="12" cy="12" r="4" /><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4" /></>
-        : <path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z" />)}
+      <Glyph name={dark ? 'sun' : 'moon'} className="h-4 w-4" />
     </SidebarIcon>
   );
 }
@@ -1201,68 +1207,138 @@ function AdvancedSearchModal({ initialQuery = '', initial = null, onClose, onSel
   );
 }
 
-function SearchBox(props) {
+const GROUP_ICON = {
+  'Quick actions': 'ai',
+  Pages: 'right',
+  Contacts: 'people',
+  Companies: 'people',
+  Properties: 'home',
+  Deals: 'home',
+  Projects: 'file',
+  Tasks: 'check',
+  Opportunities: 'star',
+  'Emails and documents': 'file',
+};
+
+function SearchTrigger({ onOpen, onOpenAdvanced }) {
+  const kept = useLastSearch();
+  const isMac = typeof navigator !== 'undefined' && /Mac/.test(navigator.platform || '');
+  return (
+    <div className="relative flex w-full max-w-md items-center">
+      <button
+        type="button"
+        onClick={onOpen}
+        aria-label="Search or run a quick action"
+        aria-keyshortcuts="Control+k Meta+k"
+        className="flex h-8 w-full items-center gap-2 rounded-lg border border-line bg-paper/70 pl-2.5 pr-10 text-left text-xs text-muted transition hover:border-brand/40 hover:bg-surface hover:text-ink"
+      >
+        <Glyph name="search" className="h-3.5 w-3.5 shrink-0 text-muted" />
+        <span className="min-w-0 flex-1 truncate">Search or run a quick action…</span>
+        <kbd className="panel-inset pointer-events-none mr-10 hidden shrink-0 px-1.5 py-0.5 font-mono text-2xs leading-none text-muted lg:inline-block">
+          {isMac ? '⌘ K' : 'Ctrl K'}
+        </kbd>
+      </button>
+      <Tooltip content={kept ? 'Back to your search' : 'Advanced search'} side="bottom">
+        <button
+          type="button"
+          aria-label={kept ? 'Back to your search' : 'Advanced search'}
+          onClick={onOpenAdvanced}
+          className={cx(
+            'absolute right-1.5 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-md transition',
+            kept ? 'bg-brand-bright text-onbright hover:brightness-95' : 'text-muted hover:bg-surface hover:text-ink',
+          )}
+        >
+          <Glyph name="filter" className="h-3.5 w-3.5" />
+        </button>
+      </Tooltip>
+    </div>
+  );
+}
+
+function CommandPalette(props) {
   const session = useSession();
   return <RecordSearch key={[session.status, session.me?.user?.id, session.entityId].join('/')} {...props} />;
 }
 
-function RecordSearch({ autoFocus, onDone }) {
-  const [preview,setPreview]=useState(null);
+function RecordSearch({ open, onClose }) {
+  const [preview, setPreview] = useState(null);
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const kept = useLastSearch();
   const session = useSession();
   const { deals } = useStore();
   const [q, setQ] = useState('');
-  const [open, setOpen] = useState(false);
   const [hits, setHits] = useState({ contacts: [], properties: [] });
-  const box = useRef(null);
+  const panelRef = useRef(null);
+  const inputRef = useRef(null);
   const [cursor, setCursor] = useState(-1);
   const queryText = q.trim();
   const term = queryText.toLowerCase();
-  const listId = autoFocus ? 'mobile-results' : 'desktop-results';
+  const listId = 'command-palette-results';
+  useFocusTrap(panelRef, Boolean(open && !preview && !advancedOpen));
+
+  useEffect(() => {
+    const onOpenAdvanced = () => {
+      onClose?.();
+      setAdvancedOpen(true);
+    };
+    window.addEventListener('nectar:advanced-search', onOpenAdvanced);
+    return () => window.removeEventListener('nectar:advanced-search', onOpenAdvanced);
+  }, [onClose]);
+
+  useEffect(() => {
+    if (open) {
+      const t = requestAnimationFrame(() => {
+        inputRef.current?.focus();
+        inputRef.current?.select();
+      });
+      return () => cancelAnimationFrame(t);
+    }
+    return undefined;
+  }, [open]);
+
   useEffect(() => {
     setCursor(-1);
     if (!open || term.length < 2 || session.status !== 'ready') {
       setHits({ contacts: [], properties: [] });
-      return;
+      return undefined;
     }
     const controller = new AbortController();
     const { signal } = controller;
     setHits({ contacts: [], properties: [], loading: true });
     const timer = setTimeout(async () => {
-      const query = { q:queryText, limit:5 };
-      const scoped = session.entity ? {...query, entity_id:session.entity.id} : query;
+      const query = { q: queryText, limit: 5 };
+      const scoped = session.entity ? { ...query, entity_id: session.entity.id } : query;
       const results = await Promise.allSettled([
         api.get('/api/contacts', query, signal),
         api.get('/api/companies', query, signal),
         api.get('/api/properties', scoped, signal),
         api.get('/api/projects', scoped, signal),
         api.get('/api/tasks', query, signal),
-        session.isOwner ? api.get('/api/investor/search', {q:queryText}, signal) : [],
+        session.isOwner ? api.get('/api/investor/search', { q: queryText }, signal) : [],
       ]);
       if (signal.aborted) return;
-      const [contacts,companies,properties,projects,tasks,more] = results.map(r => r.value || []);
-      setHits({contacts,companies,properties,projects,tasks,more,partial:results.some(r => r.status === 'rejected')});
+      const [contacts, companies, properties, projects, tasks, more] = results.map((r) => r.value || []);
+      setHits({ contacts, companies, properties, projects, tasks, more, partial: results.some((r) => r.status === 'rejected') });
     }, 200);
     return () => { controller.abort(); clearTimeout(timer); };
   }, [queryText, open, session.status, session.entityId, session.isOwner]);
+
   useEffect(() => {
-    if (cursor >= 0) document.getElementById(listId+'-'+cursor)?.scrollIntoView({block:'nearest'});
-  }, [cursor,listId]);
-  useEffect(() => {
-    const close = (e) => { if (!box.current?.contains(e.target)) setOpen(false); };
-    window.addEventListener('mousedown', close);
-    return () => window.removeEventListener('mousedown', close);
-  }, []);
+    if (cursor >= 0) document.getElementById(`${listId}-${cursor}`)?.scrollIntoView({ block: 'nearest' });
+  }, [cursor]);
+
   const dealHits = term.length >= 2 ? deals.filter((d) => [d.address, d.postcode].some((x) => x?.toLowerCase().includes(term))).slice(0, 5) : [];
+  const closePalette = () => {
+    setQ('');
+    setCursor(-1);
+    onClose?.();
+  };
   const go = (path, item) => {
     setPreview(null);
-    setOpen(false);
     setAdvancedOpen(false);
-    setQ('');
-    onDone?.();
+    closePalette();
     if (item?.googleId) window.open(`https://drive.google.com/file/d/${item.googleId}/view`, '_blank', 'noopener');
-    else if (path.startsWith('file/')) openFile('/api/attachments/' + path);
+    else if (path.startsWith('file/')) openFile(`/api/attachments/${path}`);
     else navigate(path);
   };
   const [actionMsg, setActionMsg] = useState(null);
@@ -1292,9 +1368,9 @@ function RecordSearch({ autoFocus, onDone }) {
     ? quickActions
     : quickActions.filter((a) => `${a.title} ${a.sub}`.toLowerCase().includes(term));
 
-  const pages = term.length < 2 ? [] : NAV.filter(n => canNavigate(n.id, session.isOwner) && n.label.toLowerCase().includes(term))
-    .map(n => ({...n,title:n.label,path:n.href,page:true}))
-    .concat(SECTION_LINKS.filter(s => canNavigate(s.nav, session.isOwner) && s.title.toLowerCase().includes(term)).map(s => ({...s,page:true})));
+  const pages = term.length < 2 ? [] : NAV.filter((n) => canNavigate(n.id, session.isOwner) && n.label.toLowerCase().includes(term))
+    .map((n) => ({ ...n, title: n.label, path: n.href, page: true }))
+    .concat(SECTION_LINKS.filter((s) => canNavigate(s.nav, session.isOwner) && s.title.toLowerCase().includes(term)).map((s) => ({ ...s, page: true })));
   const groups = [
     { label: 'Quick actions', rows: matchedActions },
     { label: 'Pages', rows: pages },
@@ -1303,19 +1379,17 @@ function RecordSearch({ autoFocus, onDone }) {
     { label: 'Companies', rows: (hits.companies || []).map((c) => ({ id: c.id, title: c.name, sub: c.kind, path: `/company/${c.id}` })) },
     { label: 'Properties', rows: (hits.properties || []).map((p) => ({ id: p.id, title: p.name, sub: p.postcode, path: `/property/${p.id}` })) },
     { label: 'Deals', rows: dealHits.map((d) => ({ id: d.id, title: d.address, sub: [d.postcode, d.stage].filter(Boolean).join(' · '), path: `/deal/${d.id}` })) },
-    {label:'Projects',rows:(hits.projects||[]).map(p=>({id:p.id,title:p.name,path:'/project/'+p.id}))},
-    {label:'Tasks',rows:(hits.tasks||[]).map(t=>({id:t.id,title:t.name,sub:t.due_on,path:'/project/'+t.project_id+'?task='+encodeURIComponent(t.id)}))},
-    {label:'Opportunities',rows:(hits.more||[]).filter(r=>r.kind==='inbox')},
-    {label:'Emails and documents',rows:(hits.more||[]).filter(r=>r.kind!=='inbox').map(r=>({...r,path:r.path||'file/'+r.id}))},
+    { label: 'Projects', rows: (hits.projects || []).map((p) => ({ id: p.id, title: p.name, path: `/project/${p.id}` })) },
+    { label: 'Tasks', rows: (hits.tasks || []).map((t) => ({ id: t.id, title: t.name, sub: t.due_on, path: `/project/${t.project_id}?task=${encodeURIComponent(t.id)}` })) },
+    { label: 'Opportunities', rows: (hits.more || []).filter((r) => r.kind === 'inbox') },
+    { label: 'Emails and documents', rows: (hits.more || []).filter((r) => r.kind !== 'inbox').map((r) => ({ ...r, path: r.path || `file/${r.id}` })) },
   ].filter((g) => g.rows.length);
-  const results = groups.flatMap(g => g.rows);
-  const positions = new Map(results.map((r,i) => [r,i]));
+  const results = groups.flatMap((g) => g.rows);
+  const positions = new Map(results.map((r, i) => [r, i]));
   const pick = (r) => {
     if (!r) return;
     if (r.onSelect) {
-      setOpen(false);
-      setQ('');
-      onDone?.();
+      closePalette();
       r.onSelect();
       return;
     }
@@ -1323,87 +1397,140 @@ function RecordSearch({ autoFocus, onDone }) {
   };
   function handleKey(e) {
     if (e.nativeEvent.isComposing) return;
-    if (e.key === 'Escape') { e.preventDefault(); setOpen(false); setQ(''); onDone?.(); }
+    if (e.key === 'Escape') { e.preventDefault(); closePalette(); }
     if (e.key === 'Enter' && open) {
-      const choice = results[Math.max(0,cursor)];
+      const choice = results[Math.max(0, cursor)];
       if (choice) pick(choice);
     }
-    if (['ArrowDown','ArrowUp'].includes(e.key) && results.length) {
+    if (['ArrowDown', 'ArrowUp'].includes(e.key) && results.length) {
       e.preventDefault();
-      setOpen(true);
       const delta = e.key === 'ArrowDown' ? 1 : -1;
       setCursor((Math.max(cursor, delta === 1 ? -1 : 0) + delta + results.length) % results.length);
     }
   }
   return (
-      <div ref={box} className="relative w-full max-w-md">
-        {preview && <QuickView item={preview} close={()=>setPreview(null)} go={go}/>}
-        {advancedOpen && (
-          <AdvancedSearchModal
-            initialQuery={q}
-            initial={q ? null : kept}
-            onClose={() => setAdvancedOpen(false)}
-            onSelect={(r, search) => { rememberSearch(search, r.googleId || r.path.startsWith('file/') ? null : r.path); go(r.path, r); }}
-          />
-        )}
-        <div className="relative flex items-center">
-          <svg viewBox="0 0 24 24" className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-muted" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" />
-          </svg>
-          <Input type="search" value={q} placeholder="Search or run a quick action…" aria-label="Search everything" autoFocus={autoFocus}
-            onClick={() => setOpen(true)} onFocus={() => setOpen(true)} onChange={(e) => { setQ(e.target.value); setOpen(true); }}
-            onKeyDown={handleKey} aria-keyshortcuts="Control+k Meta+k"
-            className="w-full pl-8 pr-10 lg:pr-24" />
-          {!q && <kbd className="panel-inset pointer-events-none absolute right-10 top-2 hidden px-1.5 text-xs text-muted lg:block">{/Mac/.test(navigator.platform) ? '⌘ K' : 'Ctrl K'}</kbd>}
-          <button
-            type="button"
-            aria-label={kept ? 'Back to your search' : 'Advanced search'}
-            title={kept ? 'Back to your search' : 'Advanced search'}
-            onClick={() => { setOpen(false); setAdvancedOpen(true); }}
-            className={cx('absolute right-1.5 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-md',
-              kept ? 'bg-brand-bright text-onbright hover:brightness-95' : 'text-muted hover:bg-surface hover:text-ink')}
-          >
-            <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="M4 6h16M7 12h10M10 18h4" />
-            </svg>
-          </button>
+    <>
+      {preview && <QuickView item={preview} close={() => setPreview(null)} go={go} />}
+      {advancedOpen && (
+        <AdvancedSearchModal
+          initialQuery={q}
+          initial={q ? null : kept}
+          onClose={() => setAdvancedOpen(false)}
+          onSelect={(r, search) => { rememberSearch(search, r.googleId || r.path.startsWith('file/') ? null : r.path); go(r.path, r); }}
+        />
+      )}
+      {actionMsg && !open && (
+        <div role="status" className="panel-pop anim-toast fixed bottom-5 right-5 z-[120] border border-brand/20 bg-elevated px-3 py-2 text-xs font-medium text-brand">
+          {actionMsg}
         </div>
-        {actionMsg && (
-          <div role="status" className="mt-1 rounded-md border border-brand/20 bg-brand-soft px-2.5 py-1 text-2xs font-medium text-brand">
-            {actionMsg}
-          </div>
-        )}
-        <span className="sr-only" role="status">{open && results[cursor]?.title}</span>
-        {open && groups.length > 0 && (
-          <div className="panel-pop absolute left-0 right-0 top-full z-40 mt-1 max-h-[min(440px,58dvh)] overflow-y-auto overscroll-contain py-1">
-            {hits.loading && <p className="px-3 py-2 text-sm text-muted">Searching…</p>}
-            {hits.partial && <p role="status" className="px-3 py-2 text-xs text-amber-800">Some results could not be loaded.</p>}
-            {groups.map((g) => (
-              <div key={g.label}>
-                <div className="px-3 pb-0.5 pt-2 text-2xs font-semibold uppercase tracking-wider text-muted">{g.label}</div>
-                {g.rows.map((r) => (
-                  <div key={(r.path || '') + r.id} className="flex items-center">
-                  <button type="button" id={listId+'-'+positions.get(r)} onClick={() => pick(r)}
-                    className={cx('min-w-0 flex-1 break-words px-3 py-2 text-left hover:bg-paper',results[cursor] === r && 'bg-brand-soft')}>
-                    <div className="flex items-center gap-1.5 text-sm font-medium text-ink">
-                      {r.action && <span className="inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-brand" aria-hidden="true" />}
-                      <span className="truncate">{r.title}</span>
-                    </div>
-                    {r.sub && <div className="text-xs text-muted">{r.sub}</div>}
-                  </button>
-                  {!r.page && !r.action && r.path && !r.path.startsWith('file/') && g.label!=='Tasks' && r.kind!=='inbox' && <TextButton className="px-3" onClick={()=>{setOpen(false);setPreview(r);}}>Preview</TextButton>}
-                  </div>
-                ))}
+      )}
+      {open && typeof document !== 'undefined' && createPortal(
+        <div
+          className="anim-fade fixed inset-0 z-[110] flex items-start justify-center bg-scrim/45 px-3 pt-[10vh] backdrop-blur-sm no-print"
+          onClick={closePalette}
+        >
+          <div
+            ref={panelRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Search and commands"
+            tabIndex={-1}
+            onClick={(e) => e.stopPropagation()}
+            className="panel-pop anim-pop flex w-full max-w-xl flex-col overflow-hidden border border-line/70 outline-none"
+          >
+            <div className="flex items-center gap-2 border-b border-line/80 px-3.5 py-2.5">
+              <Glyph name="search" className="h-4 w-4 shrink-0 text-muted" />
+              <Input
+                ref={inputRef}
+                look="bare"
+                type="search"
+                value={q}
+                placeholder="Search records, pages, or quick actions…"
+                aria-label="Search everything"
+                autoFocus
+                onChange={(e) => setQ(e.target.value)}
+                onKeyDown={handleKey}
+                className="min-w-0 flex-1 bg-transparent text-sm text-ink placeholder:text-muted focus:outline-none"
+              />
+              <Tooltip content={kept ? 'Back to your search' : 'Advanced search'} side="bottom">
+                <button
+                  type="button"
+                  aria-label={kept ? 'Back to your search' : 'Advanced search'}
+                  onClick={() => { closePalette(); setAdvancedOpen(true); }}
+                  className={cx(
+                    'flex h-7 w-7 shrink-0 items-center justify-center rounded-md transition',
+                    kept ? 'bg-brand-bright text-onbright hover:brightness-95' : 'text-muted hover:bg-paper hover:text-ink',
+                  )}
+                >
+                  <Glyph name="filter" className="h-3.5 w-3.5" />
+                </button>
+              </Tooltip>
+              <IconButton icon="close" label="Close search" onClick={closePalette} />
+            </div>
+            {actionMsg && (
+              <div role="status" className="border-b border-line/70 bg-brand-soft px-3.5 py-1.5 text-2xs font-medium text-brand">
+                {actionMsg}
               </div>
-            ))}
+            )}
+            <span className="sr-only" role="status">{results[cursor]?.title}</span>
+            <div className="max-h-[min(440px,56dvh)] overflow-y-auto overscroll-contain py-1.5">
+              {hits.loading && <p className="px-3.5 py-2 text-xs text-muted">Searching…</p>}
+              {hits.partial && <p role="status" className="px-3.5 py-2 text-xs text-amber-800">Some results could not be loaded.</p>}
+              {groups.map((g) => (
+                <div key={g.label} className="pb-1">
+                  <div className="flex items-center gap-1.5 px-3.5 pb-1 pt-2 text-2xs font-semibold uppercase tracking-wider text-muted">
+                    <Glyph name={GROUP_ICON[g.label] || 'right'} className="h-3 w-3 shrink-0" />
+                    <span>{g.label}</span>
+                  </div>
+                  {g.rows.map((r) => {
+                    const activeRow = results[cursor] === r;
+                    return (
+                      <div key={(r.path || '') + r.id} className="flex items-center px-1.5">
+                        <button
+                          type="button"
+                          id={`${listId}-${positions.get(r)}`}
+                          onClick={() => pick(r)}
+                          onMouseEnter={() => setCursor(positions.get(r))}
+                          className={cx(
+                            'min-w-0 flex-1 break-words rounded-lg px-2.5 py-2 text-left transition',
+                            activeRow ? 'bg-brand-soft' : 'hover:bg-paper',
+                          )}
+                        >
+                          <div className="flex items-center gap-2 text-sm font-medium text-ink">
+                            {r.action && <span className="inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-brand" aria-hidden="true" />}
+                            <span className="truncate">{r.title}</span>
+                          </div>
+                          {r.sub && <div className="truncate text-xs text-muted">{r.sub}</div>}
+                        </button>
+                        {!r.page && !r.action && r.path && !r.path.startsWith('file/') && g.label !== 'Tasks' && r.kind !== 'inbox' && (
+                          <TextButton className="px-2.5" onClick={() => { closePalette(); setPreview(r); }}>Preview</TextButton>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              ))}
+              {term.length >= 2 && !hits.loading && !hits.partial && groups.length === 0 && (
+                <div className="px-4 py-6 text-center text-sm text-muted">
+                  No matches. <TextButton onClick={() => go('/ask')}>Search inside documents</TextButton>
+                </div>
+              )}
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line/70 bg-paper/60 px-3.5 py-2 text-2xs text-muted">
+              <div className="flex items-center gap-3">
+                <span><kbd className="panel-inset mr-1 px-1 py-0.5 font-mono">↑↓</kbd>Navigate</span>
+                <span><kbd className="panel-inset mr-1 px-1 py-0.5 font-mono">↵</kbd>Open</span>
+                <span><kbd className="panel-inset mr-1 px-1 py-0.5 font-mono">Esc</kbd>Close</span>
+              </div>
+              <TextButton onClick={() => { closePalette(); setAdvancedOpen(true); }}>
+                {kept ? 'Back to your search' : 'Advanced search'}
+              </TextButton>
+            </div>
           </div>
-        )}
-        {open && term.length >= 2 && !hits.loading && !hits.partial && groups.length === 0 && (
-          <div className="panel-pop absolute left-0 right-0 top-full z-40 mt-1 p-3 text-sm text-muted">
-            No matches. <TextButton onClick={() => go('/ask')}>Search inside documents</TextButton>
-          </div>
-        )}
-      </div>
+        </div>,
+        document.body,
+      )}
+    </>
   );
 }
 
@@ -1587,11 +1714,13 @@ function ShortcutsModal({ open, onClose, section = '' }) {
 }
 
 /** ClickUp 3.0 compact desktop top bar with breadcrumbs and centered ⌘K command bar. */
-function TopBar({ section, id, onOpenShortcuts }) {
+function TopBar({ section, id, onOpenShortcuts, onOpenSearch, onOpenAdvancedSearch }) {
   const crumbs = breadcrumbs(section, id);
   return (
     <div className="sticky top-0 z-20 hidden h-11 items-center gap-3 border-b border-line bg-surface/95 px-4 backdrop-blur lg:flex lg:px-5 no-print">
-      <Button size="sm" variant="ghost" title="Back to the page you were on before" onClick={goBack}><Glyph name="left" />Back</Button>
+      <Tooltip content="Back" side="bottom">
+        <Button size="sm" variant="ghost" onClick={goBack}><Glyph name="left" />Back</Button>
+      </Tooltip>
       <nav aria-label="Breadcrumb" className="flex min-w-0 shrink-0 items-center gap-1.5 text-sm">
         {crumbs.map(([label, href], i) => (
           <span key={label + i} className="flex items-center gap-1.5">
@@ -1607,21 +1736,24 @@ function TopBar({ section, id, onOpenShortcuts }) {
         ))}
       </nav>
       <div data-tour="search" className="mx-auto flex w-full max-w-md justify-center">
-        <SearchBox />
+        <SearchTrigger onOpen={onOpenSearch} onOpenAdvanced={onOpenAdvancedSearch} />
       </div>
       <div className="flex shrink-0 items-center gap-2 text-sm">
         <QuickCreateMenu />
-        <NotificationBellButton />
-        <button
-          type="button"
-          data-tour="help"
-          onClick={onOpenShortcuts}
-          aria-label="Help, walkthroughs & shortcuts"
-          title="Help, walkthroughs & shortcuts (?)"
-          className="flex h-8 w-8 items-center justify-center rounded-lg border border-line bg-surface text-xs font-bold text-muted shadow-card transition hover:border-brand/40 hover:bg-paper hover:text-ink"
-        >
-          ?
-        </button>
+        <Tooltip content="Notifications" side="bottom">
+          <NotificationBellButton hideTitle />
+        </Tooltip>
+        <Tooltip content="Help & shortcuts" shortcut="?" side="bottom">
+          <button
+            type="button"
+            data-tour="help"
+            onClick={onOpenShortcuts}
+            aria-label="Help, walkthroughs & shortcuts"
+            className="flex h-8 w-8 items-center justify-center rounded-lg border border-line bg-surface text-xs font-bold text-muted shadow-card transition hover:border-brand/40 hover:bg-paper hover:text-ink"
+          >
+            ?
+          </button>
+        </Tooltip>
         <AccountMenu />
       </div>
     </div>
@@ -1635,7 +1767,8 @@ function MobileMenu({active: here, close, onOpenHelp}) {
   const menu = useRef(null);
   const isDark = () => document.documentElement.dataset.theme === 'dark';
   const [dark, setDark] = useState(isDark);
-  useEffect(() => { menu.current.focus(); }, []);
+  useFocusTrap(menu, true);
+  useEffect(() => { menu.current?.focus(); }, []);
   useEffect(() => {
     const sync = () => setDark(isDark());
     sync();
@@ -1651,9 +1784,9 @@ function MobileMenu({active: here, close, onOpenHelp}) {
     (!it.ownerOnly || session.status !== 'ready' || session.isOwner),
   );
   // On the page itself, not inside the app's own layer, so it covers the bottom bar and Ask (F-395).
-  return createPortal(<div className="fixed inset-0 z-[100] flex items-end bg-scrim/45 backdrop-blur-sm lg:hidden no-print" onClick={close}>
+  return createPortal(<div className="anim-fade fixed inset-0 z-[100] flex items-end bg-scrim/45 backdrop-blur-sm lg:hidden no-print" onClick={close}>
     <section role="dialog" aria-label="All pages" aria-modal="true" tabIndex={-1} ref={menu}
-      onClick={e=>e.stopPropagation()} className="flex max-h-[88dvh] w-full flex-col rounded-t-2xl bg-surface px-3 pb-safe shadow-xl outline-none"
+      onClick={e=>e.stopPropagation()} className="anim-sheet flex max-h-[88dvh] w-full flex-col rounded-t-2xl bg-surface px-3 pb-safe shadow-xl outline-none"
       onTouchStart={e=>{start.current=e.target.closest('nav,[role="menu"]')?.scrollTop ? null : e.touches[0].clientY;}}
       onTouchEnd={e=>{if(start.current!=null && e.changedTouches[0].clientY-start.current>55) close();}}>
       <button type="button" className="flex w-full shrink-0 justify-center pt-2.5 pb-1" aria-label="Close menu" onClick={close}>
@@ -1670,7 +1803,7 @@ function MobileMenu({active: here, close, onOpenHelp}) {
               title="Help & walkthroughs"
               className="flex h-9 w-9 items-center justify-center rounded-lg border border-line bg-paper text-ink hover:border-brand/40"
             >
-              {icon(<><circle cx="12" cy="12" r="9" /><path d="M9.5 9.5a2.5 2.5 0 0 1 5 .5c0 1.5-2.5 2-2.5 3.5M12 17h.01" /></>)}
+              <Glyph name="help" className="h-4 w-4" />
             </button>
           )}
           <button
@@ -1680,9 +1813,7 @@ function MobileMenu({active: here, close, onOpenHelp}) {
             title={dark ? 'Light mode' : 'Dark mode'}
             className="flex h-9 w-9 items-center justify-center rounded-lg border border-line bg-paper text-ink hover:border-brand/40"
           >
-            {icon(dark
-              ? <><circle cx="12" cy="12" r="4" /><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4" /></>
-              : <path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z" />)}
+            <Glyph name={dark ? 'sun' : 'moon'} className="h-4 w-4" />
           </button>
           <IconButton icon="close" label="Close menu" onClick={close} />
         </div>
@@ -1878,10 +2009,7 @@ function Shell() {
         e.preventDefault();
         setMenuOpen(false);
         clearChord();
-        if (!window.matchMedia('(min-width:1024px)').matches) setSearchOpen(true);
-        const input = [...document.querySelectorAll('input[aria-label="Search everything"]')].find(el => el.offsetWidth);
-        input?.focus();
-        input?.select();
+        setSearchOpen(true);
         return;
       }
       if (e.metaKey || e.ctrlKey || e.altKey || isTypingTarget(e.target)) return;
@@ -1996,20 +2124,28 @@ function Shell() {
             <button
               type="button"
               data-tour="search-mobile"
-              onClick={() => setSearchOpen((o) => !o)}
+              onClick={() => setSearchOpen(true)}
               aria-expanded={searchOpen}
+              aria-haspopup="dialog"
               aria-label="Search"
               className={cx('flex h-9 w-9 items-center justify-center rounded-lg text-white hover:bg-white/10', keptSearch ? 'bg-brand-bright text-onbright' : searchOpen && 'bg-white/10 text-brand-bright')}
             >
-              {icon(<><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></>)}
+              <Glyph name="search" className="h-[18px] w-[18px]" />
             </button>
             <AccountMenu />
           </div>
         </div>
-        {searchOpen && <div className="px-3 pb-2.5"><SearchBox autoFocus onDone={() => setSearchOpen(false)} /></div>}
       </header>
       {menuOpen && <MobileMenu active={active} close={() => setMenuOpen(false)} onOpenHelp={() => setShortcutsOpen(true)} />}
-      <div className="lg:ml-[216px]"><TopBar section={section} id={id} onOpenShortcuts={() => setShortcutsOpen(true)} /></div>
+      <div className="lg:ml-[216px]">
+        <TopBar
+          section={section}
+          id={id}
+          onOpenShortcuts={() => setShortcutsOpen(true)}
+          onOpenSearch={() => setSearchOpen(true)}
+          onOpenAdvancedSearch={() => window.dispatchEvent(new Event('nectar:advanced-search'))}
+        />
+      </div>
       {session.isOwner && session.status==="ready" && <Countdowns key={session.me?.user?.id}/>}
       <main className="main-mobile-pad px-3 py-3 sm:px-5 sm:py-3.5 lg:ml-[216px] lg:px-6 lg:py-4">
         {/* Every page uses the full width (F-258). */}
@@ -2036,6 +2172,7 @@ function Shell() {
       {section !== 'chat' && <Suspense fallback={null}><ChatLauncher hideOnPhone={section === 'email' && !!id} /></Suspense>}
       <Suspense fallback={null}><FeedbackTab route={route} /></Suspense>
       <NotificationCenterPanel />
+      <CommandPalette open={searchOpen} onClose={() => setSearchOpen(false)} />
       <ShortcutsModal open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} section={section} />
     </div>
   );

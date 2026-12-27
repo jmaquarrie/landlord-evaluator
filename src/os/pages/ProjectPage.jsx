@@ -9,7 +9,7 @@ import { Button, Card, CardCorner, IconButton, Modal, Notice, Row, Segmented, Se
 import { api, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 import { useSession } from '../session.jsx';
-import { EntityChip, ErrorNotice, Loading, PageHeader, RequireServer } from '../components.jsx';
+import { EntityChip, ErrorNotice, Loading, PageHeader, RequireServer, SkeletonDetail } from '../components.jsx';
 import DriveFiles from '../DriveFiles.jsx';
 import { RecordSection } from '../records.jsx';
 import { money } from '../fields.js';
@@ -95,7 +95,7 @@ function Project({ id }) {
     revision: (tasks.data || []).filter((t) => t.done_at).length, onChange: tasks.reload,
   });
 
-  if (project.loading) return <Loading />;
+  if (project.loading) return <SkeletonDetail />;
   if (project.error) return <ErrorNotice error={project.error} />;
   const p = project.data;
   const canWrite = session.canWrite(p.entity_id);

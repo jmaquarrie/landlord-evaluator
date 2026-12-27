@@ -14,7 +14,7 @@ import { api, useLoad } from '../api.js';
 import { useAppUrls } from '../appUrls.js';
 import { confirmDialog, promptDialog } from '../ConfirmDialog.jsx';
 import { useSession } from '../session.jsx';
-import { ConnectPanel, ErrorNotice, Loading, PageHeader, Table, TableHeader } from '../components.jsx';
+import { ConnectPanel, ErrorNotice, Loading, PageHeader, SkeletonList, Table, TableHeader } from '../components.jsx';
 import { NATIONS, STRATEGIES, dayMonth, todayIso } from '../format.js';
 import { LenderPackRules } from './LenderPackPage.jsx';
 import { AreaRulesEditor, CalendarSettings, DealStagesEditor } from './PlanningPage.jsx';
@@ -84,8 +84,8 @@ export default function SettingsPage({ section = 'server' }) {
           {search.results && <Card><SettingsResults results={search.results} query={search.query} active={active} onPick={() => search.setQuery('')} /></Card>}
         </div>
         {/* Outside the Suspense, which takes its own contents away while a page loads. */}
-        <div ref={page}>
-        <Suspense fallback={<Loading />}>
+        <div ref={page} className="max-w-5xl">
+        <Suspense fallback={<SkeletonList rows={5} />}>
         <div className="min-w-0 space-y-3 sm:space-y-4">
           {active === 'server' ? <><ServerSection />{session.status === 'ready' && session.isOwner && <><ImportSection /><OnsRentsImport /></>}</> : active === 'appearance' ? <AppearanceSettings>{session.status === 'ready' && <MobileBottomNavSettingsCard />}</AppearanceSettings> : session.status !== 'ready' ? <ConnectPanel /> : (
             <>
@@ -748,7 +748,7 @@ function ListsSection() {
   const session = useSession();
   const lists = useLoad(() => api.get('/api/config/lists'), 'lists');
   const [error, setError] = useState(null);
-  if (lists.loading) return <Loading />;
+  if (lists.loading) return <SkeletonList rows={4} />;
   const save = async (key, items) => {
     setError(null);
     try {
@@ -811,7 +811,7 @@ function TemplatesSection() {
   const session = useSession();
   const all = useLoad(() => api.get('/api/config/templates', { kind: 'project', all: 'true' }), 'all');
   const [selected, setSelected] = useState(null);
-  if (all.loading) return <Loading />;
+  if (all.loading) return <SkeletonList rows={4} />;
   const list = all.data || [];
   const latest = Object.values(list.reduce((m, t) => ({ ...m, [t.name]: !m[t.name] || m[t.name].version < t.version ? t : m[t.name] }), {}));
   const current = selected ? list.find((t) => t.id === selected) : latest[0];

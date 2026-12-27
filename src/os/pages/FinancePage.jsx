@@ -4,13 +4,14 @@ import { useReportFilter } from '../components/ReportEdit.jsx';
 import { REPORTS } from '../../lib/todayCards.js';
 import { useEffect, useMemo, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Cell, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { ChartTooltip } from '../../components/ChartTooltip.jsx';
 import { Button, Card, CornerBar, CornerControls, Info, Notice, Sections, Segmented, Select, Stat, Tag, cx, Heading, DataTable, Input } from '../../components/ui.jsx';
 import { FINANCE_TABS, findSection } from '../../lib/pageSections.js';
 import { groupAgencies } from '../../lib/agencies.js';
 import { hashQuery, navigate } from '../../router.js';
 import { api, useLoad } from '../api.js';
 import { entityFilter, useSession } from '../session.jsx';
-import { EntityChip, EntityDot, ErrorNotice, Loading, PageHeader, RequireServer, Table, TableHeader } from '../components.jsx';
+import { EntityChip, EntityDot, ErrorNotice, Loading, PageHeader, RequireServer, SkeletonStats, SkeletonTable, Table, TableHeader } from '../components.jsx';
 import { RecordModal, RecordSection } from '../records.jsx';
 import { INSURANCE_FIELDS, LOAN_FIELDS, money } from '../fields.js';
 import { dayMonth, dueTone } from '../format.js';
@@ -25,7 +26,7 @@ import { useFinancePeriod } from '../components/FinancePeriod.jsx';
 import { InvoicesPanel } from './Invoices.jsx';
 import { UntiedLines } from '../components/UntiedLines.jsx';
 import { COSTS, CategoryList, INCOME, KpiTile, PropertyTable, SyncBar, Transactions, gbp, useBooks } from './Books.jsx';
-import { CHART, TOOLTIP } from '../../lib/chartColours.js';
+import { CHART } from '../../lib/chartColours.js';
 
 const gbp2 = (n) => gbp(n, 2);
 const gbp0 = (n) => (n == null ? '—' : `${n < 0 ? '−' : ''}£${Math.abs(Math.round(Number(n))).toLocaleString('en-GB')}`);
@@ -82,13 +83,16 @@ function ClickableMonthsChart({ months, onSelectMonth }) {
           <XAxis dataKey="label" tick={{ fontSize: 12, fill: CHART.axis }} axisLine={{ stroke: CHART.grid }} tickLine={false} />
           <YAxis tickFormatter={(v) => gbp(v)} tick={{ fontSize: 12, fill: CHART.axis }} axisLine={false} tickLine={false} width={72} />
           <Tooltip
-            formatter={(v, n) => [gbp2(v), n]}
-            labelFormatter={(label, payload) => {
-              const ym = payload?.[0]?.payload?.month;
-              return ym ? `${monYear(ym)} (click to view transactions)` : label;
-            }}
+            content={
+              <ChartTooltip
+                formatter={(v, n) => [gbp2(v), n]}
+                labelFormatter={(label, payload) => {
+                  const ym = payload?.[0]?.payload?.month;
+                  return ym ? `${monYear(ym)} (click to view transactions)` : label;
+                }}
+              />
+            }
             cursor={{ fill: CHART.hover }}
-            contentStyle={TOOLTIP}
           />
           <Legend iconType="square" iconSize={10} wrapperStyle={{ fontSize: 12, color: CHART.ink }} />
           <Bar
@@ -246,7 +250,7 @@ const useVacancies = (filter, period) => useLoad(() => api.get('/api/reports/vac
 function BooksReport({ id, filter, period }) {
   const books = useBooks(filter, period);
   if (books.error) return <ErrorNotice error={books.error} onRetry={books.reload} />;
-  if (!books.data) return <Card title={REPORTS[id].title}><Loading /></Card>;
+  if (!books.data) return <Card title={REPORTS[id].title}><SkeletonTable rows={4} cols={3} /></Card>;
   return <BooksCard {...{ id, filter, period }} b={books.data} />;
 }
 
@@ -274,7 +278,7 @@ function FinanceOverview({ filter, period, picker }) {
   const books = useBooks(filter, period);
   const vacancies = useVacancies(filter, period);
 
-  if (books.loading) return <Loading />;
+  if (books.loading) return <div className="space-y-4"><SkeletonStats count={4} /><SkeletonTable rows={5} cols={4} /></div>;
   if (books.error) return <div className="space-y-3 sm:space-y-4">{picker}<ErrorNotice error={books.error} onRetry={books.reload} /></div>;
 
   const b = books.data;
@@ -423,7 +427,7 @@ function BalanceSheet({ filter, period }) {
   const query = { ...filter, from:period.from, to:period.to, granularity };
   const bs = useLoad(() => api.get('/api/reports/balance-sheet', query), JSON.stringify(query));
 
-  if (bs.loading && !bs.data) return <Loading />;
+  if (bs.loading && !bs.data) return <div className="space-y-4"><SkeletonStats count={4} /><SkeletonTable rows={6} cols={4} /></div>;
   if (bs.error) return <ErrorNotice error={bs.error} onRetry={bs.reload} />;
   const r = bs.data;
   const activePeriods = r.periods.filter((p) => !p.isFuture && p.assets);
@@ -476,7 +480,7 @@ function BalanceSheet({ filter, period }) {
                 <CartesianGrid stroke={CHART.grid} vertical={false} />
                 <XAxis dataKey="label" tick={{ fontSize: 11, fill: CHART.axis }} axisLine={{ stroke: CHART.grid }} tickLine={false} />
                 <YAxis tickFormatter={(v) => gbp0(v)} tick={{ fontSize: 11, fill: CHART.axis }} axisLine={false} tickLine={false} width={76} />
-                <Tooltip formatter={(v, n) => [gbp0(v), n]} contentStyle={TOOLTIP} />
+                <Tooltip content={<ChartTooltip formatter={(v, n) => [gbp0(v), n]} />} cursor={{ fill: CHART.hover }} />
                 <Legend wrapperStyle={{ fontSize: 12 }} />
                 <Bar dataKey="assets" name="Total assets" fill={CHART.in} radius={[3, 3, 0, 0]} isAnimationActive={false} />
                 <Bar dataKey="liabilities" name="Total liabilities" fill={CHART.out} radius={[3, 3, 0, 0]} isAnimationActive={false} />
@@ -623,7 +627,7 @@ function LoansAndGuarantees({ filter, properties, propName }) {
   const writableEntities = session.entities.filter((e) => session.canWrite(e.id));
   const canAdd = session.entity ? session.canWrite(session.entity.id) : writableEntities.length > 0;
 
-  if (loans.loading) return <Loading />;
+  if (loans.loading) return <div className="space-y-4"><SkeletonStats count={3} /><SkeletonTable rows={5} cols={4} /></div>;
   if (loans.error) return <ErrorNotice error={loans.error} onRetry={loans.reload} />;
 
   const peopleById = new Map((people.data || []).map((p) => [p.id, p.name]));

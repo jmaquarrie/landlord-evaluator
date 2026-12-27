@@ -7,7 +7,7 @@ import { CALL_READ_NOTE, useCallDetails } from '../useCallDetails.js';
 import { ActivityButton, ActivityList } from '../components/Activity.jsx';
 import TranscriptBubbles from '../components/TranscriptBubbles.jsx';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Card, Modal, Notice, Segmented, Select, Tag, TextInput, cx, TextButton, Heading, Caret, DataTable, Input, TextBox } from '../../components/ui.jsx';
+import { Button, Card, Glyph, Modal, Notice, Segmented, Select, Tag, TextInput, cx, TextButton, Heading, Caret, DataTable, Input, TextBox } from '../../components/ui.jsx';
 import { decisionHref } from '../../lib/decisions.js';
 import { navigate } from '../../router.js';
 import { api, useLoad } from '../api.js';
@@ -98,19 +98,7 @@ export function DirectionIcon({ direction }) {
         inbound ? 'bg-brand-soft text-brand' : 'bg-paper text-ink',
       )}
     >
-      <svg viewBox="0 0 20 20" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-        {inbound ? (
-          <>
-            <path d="M14.5 5.5 5.5 14.5" />
-            <path d="M12.5 14.5h-7v-7" />
-          </>
-        ) : (
-          <>
-            <path d="M5.5 14.5 14.5 5.5" />
-            <path d="M7.5 5.5h7v7" />
-          </>
-        )}
-      </svg>
+      <Glyph name={inbound ? 'phoneIn' : 'phoneOut'} className="h-3.5 w-3.5" />
     </span>
   );
 }
@@ -323,20 +311,13 @@ function EmailIcon({ urgent }) {
         urgent ? 'bg-rose-100 text-rose-700' : 'bg-amber-100 text-amber-800',
       )}
     >
-      <svg viewBox="0 0 20 20" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-        <rect x="2.5" y="4.5" width="15" height="11" rx="2" />
-        <path d="m3 5.5 7 5 7-5" />
-      </svg>
+      <Glyph name="mail" className="h-3.5 w-3.5" />
     </span>
   );
 }
 
 export function SparkleGlyph() {
-  return (
-    <svg viewBox="0 0 20 20" className="h-3.5 w-3.5 shrink-0" fill="currentColor" aria-hidden="true">
-      <path d="M10 2.25 11.75 7.5 17 9.25l-5.25 1.75L10 16.25 8.25 11 3 9.25 8.25 7.5 10 2.25ZM15.5 13.25l.75 2 2 .75-2 .75-.75 2-.75-2-2-.75 2-.75.75-2Z" />
-    </svg>
-  );
+  return <Glyph name="ai" className="h-3.5 w-3.5 shrink-0" />;
 }
 
 function futureDateIso(days = 1) {

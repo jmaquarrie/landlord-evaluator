@@ -2,13 +2,13 @@
 // star the core team, save views, act on many rows at once.
 import EnrolRecords from '../components/EnrolRecords.jsx';
 import { useMemo, useState } from 'react';
-import { Button, Card, Modal, Notice, Segmented, Select, Tag, TextArea, TextInput, Toggle, cx, Chip, IconButton, TextButton, Heading, tabClass, DataTable, Input, Picker, Glyph, StarButton } from '../../components/ui.jsx';
+import { Button, Card, EmptyState, Modal, Notice, Segmented, Select, Tag, TextArea, TextInput, Toggle, cx, Chip, IconButton, TextButton, Heading, tabClass, DataTable, Input, Picker, Glyph, StarButton } from '../../components/ui.jsx';
 import { navigate, useNewLink } from '../../router.js';
 import ObjectActions from '../components/ObjectActions.jsx';
 import { api, useLoad } from '../api.js';
 import { confirmDialog, promptDialog } from '../ConfirmDialog.jsx';
 import { useSession } from '../session.jsx';
-import { CustomFieldInputs, ErrorNotice, Loading, PageHeader, RequireServer, formatCustom, useContextMenu, useFieldDefs } from '../components.jsx';
+import { CustomFieldInputs, ErrorNotice, PageHeader, RequireServer, SkeletonTable, formatCustom, useContextMenu, useFieldDefs } from '../components.jsx';
 import { dayMonth, initials } from '../format.js';
 
 import { companyLookup, tradeCounts } from '../../lib/contactDirectory.js';
@@ -380,7 +380,7 @@ function Contacts({ initialTab = 'contacts' }) {
       </div>
       <div className="px-2.5"><ErrorNotice error={companyError || companies.error} /></div>
       {companies.loading ? (
-        <Loading />
+        <div className="p-3 sm:p-4"><SkeletonTable rows={6} cols={4} /></div>
       ) : companyLayout === 'cards' ? (
         companyRows.length === 0 ? (
           <p className="p-4 text-center text-sm text-muted">
@@ -738,7 +738,7 @@ function Contacts({ initialTab = 'contacts' }) {
               <ErrorNotice error={error || contacts.error} />
             </div>
             {contacts.loading ? (
-              <Loading />
+              <div className="p-3 sm:p-4"><SkeletonTable rows={6} cols={5} /></div>
             ) : contactLayout === 'cards' ? (
               rows.length === 0 ? (
                 <p className="p-4 text-center text-sm text-muted">
@@ -981,7 +981,7 @@ function ArchivedContacts({ canWrite, onChanged }) {
         <p className="text-xs text-muted">Deleted contacts stay here for {days} days, then go for good.</p>
       </div>
       <div className="px-2.5"><ErrorNotice error={error || list.error} /></div>
-      {list.loading ? <Loading /> : (list.data || []).length === 0 ? <p className="p-4 text-center text-sm text-muted">The archive is empty.</p> : (
+      {list.loading ? <div className="p-3 sm:p-4"><SkeletonTable rows={4} cols={4} /></div> : (list.data || []).length === 0 ? <EmptyState icon="archive" title="The archive is empty." /> : (
         <div className="overflow-x-auto">
           <DataTable>
             <thead>

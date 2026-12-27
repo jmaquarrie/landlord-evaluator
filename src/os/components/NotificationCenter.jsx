@@ -3,7 +3,7 @@
 // with hide-only dismissal and relevant per-item actions.
 import { Suspense, createContext, lazy, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Button, Tag, cx, TextButton, Segmented, IconButton, Heading } from '../../components/ui.jsx';
+import { Button, EmptyState, Glyph, Tag, cx, TextButton, Segmented, IconButton, Heading, useFocusTrap } from '../../components/ui.jsx';
 import { formatNotificationTime } from '../../lib/notifications.js';
 import { navigate } from '../../router.js';
 import { api } from '../api.js';
@@ -235,7 +235,7 @@ export function useNotificationCenter() {
 }
 
 /** Bell button for the top-right desktop top bar and mobile header. */
-export function NotificationBellButton({ mobile = false }) {
+export function NotificationBellButton({ mobile = false, hideTitle = false }) {
   const nc = useNotificationCenter();
   if (!nc) return null;
   const total = nc.data?.total || 0;
@@ -253,7 +253,7 @@ export function NotificationBellButton({ mobile = false }) {
       aria-expanded={nc.open}
       aria-haspopup="dialog"
       aria-label={ariaLabel}
-      title={ariaLabel}
+      title={hideTitle ? undefined : ariaLabel}
       className={cx(
         'relative flex items-center justify-center rounded-lg transition',
         mobile
@@ -266,19 +266,7 @@ export function NotificationBellButton({ mobile = false }) {
             ),
       )}
     >
-      <svg
-        viewBox="0 0 24 24"
-        className={mobile ? 'h-[18px] w-[18px]' : 'h-4 w-4'}
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.9"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        aria-hidden="true"
-      >
-        <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
-        <path d="M13.7 21a2 2 0 0 1-3.4 0" />
-      </svg>
+      <Glyph name="bell" className={mobile ? 'h-[18px] w-[18px]' : 'h-4 w-4'} />
       {total > 0 && (
         <span
           aria-hidden="true"
@@ -306,6 +294,7 @@ export function NotificationCenterPanel() {
   const [decision, setDecision] = useState(null);
   const [taskModal, setTaskModal] = useState(null); // { kind: 'call' | 'email', item }
   const panelRef = useRef(null);
+  useFocusTrap(panelRef, Boolean(nc?.open && !taskModal && !decision));
 
   useEffect(() => {
     if (!nc?.open) return undefined;
@@ -522,16 +511,17 @@ export function NotificationCenterPanel() {
   return createPortal(
     <>
       <div
-        className="fixed inset-0 z-[100] flex justify-end bg-scrim/30 backdrop-blur-[1px] no-print"
+        className="anim-fade fixed inset-0 z-[100] flex justify-end bg-scrim/30 backdrop-blur-[1px] no-print"
         onClick={nc.close}
       >
         <aside
           ref={panelRef}
+          tabIndex={-1}
           role="dialog"
           aria-modal="true"
           aria-label="Notification center"
           onClick={(e) => e.stopPropagation()}
-          className="flex h-full h-[100dvh] w-full max-w-[440px] flex-col border-l border-line bg-paper shadow-float"
+          className="anim-drawer-right flex h-[100dvh] w-full max-w-[440px] flex-col border-l border-line bg-paper shadow-float outline-none"
         >
           {/* Header */}
           <div className="border-b border-line bg-surface pt-safe">
@@ -631,28 +621,18 @@ export function NotificationCenterPanel() {
                 ))}
               </div>
             ) : visibleItems.length === 0 ? (
-              <div className="panel px-4 py-8 text-center">
-                <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-full bg-brand-soft text-brand">
-                  <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    <path d="m5 13 4 4L19 7" />
-                  </svg>
-                </div>
-                <p className="mt-2.5 text-sm font-semibold text-ink">
-                  {filterMode === 'urgent' ? 'No urgent notifications' : 'All caught up'}
-                </p>
-                <p className="mt-1 text-xs text-muted">
-                  {filterMode === 'urgent'
-                    ? 'Nothing urgent or awaiting approval right now.'
-                    : 'Nothing needs your attention right now.'}
-                </p>
-                {dismissedCount > 0 && !nc.showDismissed && (
-                  <TextButton
-                    onClick={() => nc.setShowDismissed(true)} className="mt-3"
-                  >
+              <EmptyState
+                icon="check"
+                title={filterMode === 'urgent' ? 'No urgent notifications' : 'All caught up'}
+                body={filterMode === 'urgent'
+                  ? 'Nothing urgent or awaiting approval right now.'
+                  : 'Nothing needs your attention right now.'}
+                action={dismissedCount > 0 && !nc.showDismissed ? (
+                  <TextButton onClick={() => nc.setShowDismissed(true)}>
                     Show {dismissedCount} dismissed item{dismissedCount === 1 ? '' : 's'}
                   </TextButton>
-                )}
-              </div>
+                ) : null}
+              />
             ) : (
               <ul className="space-y-2" aria-label="Attention items">
                 {visibleItems.map((item) => {

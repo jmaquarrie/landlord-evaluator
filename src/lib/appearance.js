@@ -87,7 +87,7 @@ export const MODES = [
   { id: 'device', label: 'Match device' },
 ];
 
-export const DEFAULT_APPEARANCE = { mode: 'light', accent: 'orange', menu: 'ink', font: 'standard', text: 'standard', page: 'plain', pattern: 'data', background: true, motion: false };
+export const DEFAULT_APPEARANCE = { mode: 'light', accent: 'orange', menu: 'ink', font: 'standard', text: 'standard', page: 'plain', pattern: 'data', background: false, motion: false };
 const CHOICES = { mode: MODES, accent: ACCENTS, menu: MENUS, font: FONTS, text: TEXT_SIZES, page: PAGES, pattern: PATTERNS };
 
 /** A full set of choices from whatever was saved. Anything unknown falls back to the default. */

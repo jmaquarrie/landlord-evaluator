@@ -33,7 +33,7 @@ export default function CeilingChart({ stats, arv, height = 240 }) {
               const s = payload?.[0]?.payload?.s;
               if (!s) return null;
               return (
-                <div className="panel px-3 py-2 text-xs">
+                <div className="panel-pop px-3 py-2 text-xs">
                   <div className="font-semibold text-ink">{gbp(s.price)}</div>
                   <div className="text-muted">
                     {[s.saon, s.paon, s.street].filter(Boolean).join(' ')} · {shortDate(s.date)}

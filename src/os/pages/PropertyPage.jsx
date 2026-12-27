@@ -8,13 +8,13 @@ import PortalLinkButton from '../components/PortalLinkButton.jsx';
 import { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { Button, Card, Modal, Notice, Row, Sections, Select, Stat, Tabs, Tag, TextInput, cx, IconButton, TextButton, BackLink, Heading, Caret } from '../../components/ui.jsx';
+import { Button, Card, EmptyState, Modal, Notice, Row, Sections, Select, Stat, Tabs, Tag, TextInput, cx, IconButton, TextButton, BackLink, Heading, Caret } from '../../components/ui.jsx';
 import { lookupPostcode } from '../../lib/data/postcodes.js';
 import { navigate } from '../../router.js';
 import { api, openAttachment, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 import { useSession } from '../session.jsx';
-import { CustomFieldInputs, EntityChip, ErrorNotice, Loading, PageHeader, RequireServer, Table, TableHeader, formatCustom, useFieldDefs } from '../components.jsx';
+import { CustomFieldInputs, EntityChip, ErrorNotice, Loading, PageHeader, RequireServer, SkeletonDetail, SkeletonList, Table, TableHeader, formatCustom, useFieldDefs } from '../components.jsx';
 import DriveFiles from '../DriveFiles.jsx';
 import { RecordModal, RecordSection } from '../records.jsx';
 import { HOME_FIELDS, INSURANCE_FIELDS, LOAN_FIELDS, RENT_FREQUENCIES, complianceFields, money, monthlyRent, tenancyFields } from '../fields.js';
@@ -45,7 +45,7 @@ export default function PropertyPage({ id, tab }) {
 function Property({ id, address }) {
   const session = useSession();
   const prop = useLoad(() => api.get(`/api/properties/${id}`), id);
-  if (prop.loading) return <Loading />;
+  if (prop.loading) return <SkeletonDetail />;
   if (prop.error) return <ErrorNotice error={prop.error} />;
   const p = prop.data;
   const canWrite = session.canWrite(p.entity_id);
@@ -535,7 +535,7 @@ function AgentCard({ p, agent, canWrite, onSet }) {
             </label>
           </div>
           <ErrorNotice error={emails.error} onRetry={emails.reload} />
-          {emails.loading ? <Loading /> : (emails.data || []).length === 0 ? <p className="text-sm text-muted">No emails recorded.</p> : (
+          {emails.loading ? <SkeletonList rows={3} /> : (emails.data || []).length === 0 ? <EmptyState icon="mail" title="No emails recorded." /> : (
             <ul className="max-h-96 divide-y divide-line overflow-y-auto">
               {emails.data.map((e) => (
                 <li key={e.id}>
