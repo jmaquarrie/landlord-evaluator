@@ -1,4 +1,4 @@
-// A Finance report as a PDF (F-579). The report on screen is read into plain blocks (headings, figures,
+// A report or dashboard as a PDF (F-579). The report on screen is read into plain blocks (headings, figures,
 // tables, charts, notes), then those are drawn as real text on A4, so the file is small and searchable.
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 
@@ -12,18 +12,27 @@ export const plain = (s) => [...String(s ?? '')].map((c) => SWAPS[c] ?? (/\s/.te
 const SKIP = 'button, input, select, textarea, script, style, [role="tooltip"], [aria-hidden="true"], .no-print';
 const BLOCK = /^(DIV|P|LI|UL|H\d|SECTION|HEADER|BR)$/;
 
+/** Hidden on this screen, so a second version of something meant for a phone isn't said twice. `data-print` is only for paper. */
+const unseen = (el) => window.getComputedStyle(el).display === 'none' && !el.matches('[data-print]');
+
 /** The words in a cell, with a new line where the page starts one. */
 function words(el) {
   let out = '';
+  const inside = (node) => {
+    const spaced = window.getComputedStyle(node).display.includes('flex'); // parts side by side, with a gap between
+    node.childNodes.forEach((child) => { read(child); if (spaced) out += ' '; });
+  };
   const read = (node) => {
     if (node.nodeType === 3) { out += node.textContent; return; }
-    if (node.nodeType !== 1 || node.matches(SKIP)) return;
+    // A button that opens a table row holds the row's name.
+    if (node.nodeType !== 1 || (node.matches(SKIP) && !(node.matches('button[aria-expanded]') && el.matches('td, th')))) return;
+    if (unseen(node)) return;
     const block = BLOCK.test(node.tagName);
     if (block) out += '\n';
-    node.childNodes.forEach(read);
+    inside(node);
     if (block) out += '\n';
   };
-  el.childNodes.forEach(read);
+  inside(el);
   return out.split('\n').map(plain).filter(Boolean).join('\n');
 }
 
@@ -72,12 +81,19 @@ async function chart(el) {
 export async function readReport(root) {
   const blocks = [];
   const read = async (el) => {
-    if (el.matches(SKIP)) return;
+    if (el.matches(SKIP) || unseen(el)) return;
     if (el.matches('[data-figure]')) {
       const [label, value, hint] = [...el.children].map(words);
       const last = blocks.at(-1);
       const item = { label, value, hint };
       if (last?.type === 'figures') last.items.push(item); else blocks.push({ type: 'figures', items: [item] });
+      return;
+    }
+    if (el.matches('[data-line]')) { // a name and its figure: lines that follow each other make one table
+      const [name, figure] = [...el.children].map(words);
+      const row = [{ text: name, span: 1 }, { text: figure, span: 1, right: true }];
+      const last = blocks.at(-1);
+      if (last?.lines) last.rows.push(row); else blocks.push({ type: 'table', lines: true, head: [], rows: [row] });
       return;
     }
     if (el.tagName === 'TABLE') { blocks.push(table(el)); return; }
@@ -117,6 +133,7 @@ export async function drawReport({ title, about, blocks }) {
   const [W, H] = wide ? [841.89, 595.28] : [595.28, 841.89];
   const M = 40;
   const room = W - 2 * M;
+  const tall = blocks.filter((b) => b.type === 'chart').length > 1 ? 165 : 240; // three to a page on a dashboard
   let page;
   let y;
   const newPage = () => { page = doc.addPage([W, H]); y = H - M; };
@@ -170,7 +187,7 @@ export async function drawReport({ title, about, blocks }) {
       w = w.map((x) => x - (Math.max(0, x - least) / over) * spare);
     } else w[0] += room - total();
     const lead = size * 1.3;
-    const drawRow = (row, { header = false } = {}) => {
+    const drawRow = (row, { header = false, spare = 0 } = {}) => {
       let at = 0;
       const cells = row.map((c) => {
         const width = w.slice(at, at + c.span).reduce((a, b) => a + b, 0);
@@ -180,7 +197,7 @@ export async function drawReport({ title, about, blocks }) {
         return { ...c, x, width, font, lines: wrap(c.text, font, size, width - 2 * pad) };
       });
       const h = Math.max(1, ...cells.map((c) => c.lines.length)) * lead + 6;
-      if (y - h < M + 14) { newPage(); if (!header && head.length) drawRow(head, { header: true }); }
+      if (y - h - spare < M + 14) { newPage(); if (!header && head.length) drawRow(head, { header: true }); }
       const group = !header && row.length === 1 && row[0].span > 1;
       if (header || group) page.drawRectangle({ x: M, y: y - h, width: room, height: h, color: TINT });
       for (const c of cells) {
@@ -193,7 +210,7 @@ export async function drawReport({ title, about, blocks }) {
       page.drawLine({ start: { x: M, y }, end: { x: M + room, y }, thickness: 0.5, color: LINE });
     };
     if (head.length) drawRow(head, { header: true });
-    rows.forEach((r) => drawRow(r));
+    rows.forEach((r, i) => drawRow(r, { spare: i > 0 && i === rows.length - 2 ? lead + 6 : 0 })); // a total is never alone on a page
     y -= 6;
   };
 
@@ -220,17 +237,19 @@ export async function drawReport({ title, about, blocks }) {
 
   const drawChart = async ({ png, width, height, key = [] }) => {
     const image = await doc.embedPng(png);
-    const scale = Math.min(room / width, 240 / height);
+    const scale = Math.min(room / width, tall / height);
     need(height * scale + 22);
     y -= height * scale;
     page.drawImage(image, { x: M, y, width: width * scale, height: height * scale });
     let x = M;
     if (key.length) y -= 12;
     for (const k of key) {
-      page.drawRectangle({ x, y, width: 7, height: 7, color: colourOf(k.colour) });
       const label = plain(k.label);
+      const long = 25 + regular.widthOfTextAtSize(label, 8);
+      if (x > M && x + long > M + room) { x = M; need(12); y -= 12; }
+      page.drawRectangle({ x, y, width: 7, height: 7, color: colourOf(k.colour) });
       page.drawText(label, { x: x + 11, y: y + 0.5, size: 8, font: regular, color: INK });
-      x += 25 + regular.widthOfTextAtSize(label, 8);
+      x += long;
     }
     y -= 8;
   };
@@ -241,8 +260,9 @@ export async function drawReport({ title, about, blocks }) {
   y -= 8;
   for (const [i, b] of blocks.entries()) {
     if (b.type === 'heading') {
-      const next = blocks[i + 1]?.type;
-      need(next === 'chart' ? 290 : next === 'text' ? 80 : 60); // a heading stays with what it heads
+      // A heading stays with what it heads, past a line of words between them.
+      const next = blocks.slice(i + 1, i + 3).find((x) => x.type !== 'text')?.type;
+      need(next === 'chart' ? tall + 65 : 80);
       y -= 8;
       write(wrap(b.text, bold, 11, room), { size: 11, font: bold });
       y -= 3;
