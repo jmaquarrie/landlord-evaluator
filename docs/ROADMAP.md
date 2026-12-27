@@ -393,6 +393,7 @@ New reports, themes and menus wait until the first two are done. Nothing is sent
 ### Route to v1 (from 27 December): no new features until then
 
 - [x] Stage 1, small fixes: a skip link, dialogs that hold the keyboard, 24px targets, readable colours in both modes, one size of page title, one word for each thing, friendly pages for records that are gone, and custom reports with right totals and readable labels.
+- [x] Stage 2, the owner's answers of 27 December: n8n and Agents are in Settings, what a page is for sits above its closed rows, and an email is urgent by what it says, with who sent it counting too (`weighSender()`, migration 092). Ask stays out of the phone's bottom bar.
 - [x] Browser tests: `npm run test:e2e` opens every screen on a computer and a phone, light and dark, and fails on faults, sideways scrolling or barriers to use.
 - [x] How the portfolio is doing (the owner's exception to the pause): Finance › Reports opens with one return, a verdict and four questions, with the accountant's reports under them (`performance.js`, `returns.js`, `PerformancePage.jsx`, migration 091). Month-end figures are kept from now on for the trend.
 - [ ] The same returns on Portfolio, a property's Money tab and Deals, using the same sums.

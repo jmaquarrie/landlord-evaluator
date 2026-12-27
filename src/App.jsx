@@ -26,7 +26,6 @@ import { WALKTHROUGH_GROUPS, availableWalkthroughs, walkthroughForSection } from
 import { logEvent } from './os/appLog.js';
 import { AccountMenu } from './os/Account.jsx';
 import { ActionsMenu, SectionBarContext, SignInLink } from './os/components.jsx';
-import { useWorkflowLinks } from './os/workflowLink.js';
 import { sectionBarFor } from './lib/sectionNav.js';
 import { FINANCE_TABS, SECTION_LINKS, findSection } from './lib/pageSections.js';
 import { DESTINATIONS, activeTab, menuPage } from './lib/destinations.js';
@@ -50,8 +49,6 @@ import {
 import { useResearchSummary } from './os/research.js';
 import { useStageMeta } from './os/stageMeta.js';
 import { isOpenDeal } from './lib/dealRetention.js';
-const AgentWorkshop = lazy(() => import('./os/pages/AgentWorkshop.jsx'));
-const WorkflowsPage = lazy(() => import('./os/pages/WorkflowsPage.jsx'));
 const DealInbox = lazy(() => import('./pages/DealInbox.jsx'));
 const InboxPage = lazy(() => import('./pages/InboxPage.jsx'));
 const AreasPage = lazy(() => import('./pages/AreasPage.jsx'));
@@ -134,18 +131,16 @@ const NAV = [
   { id: 'finance-borrowing', label: 'Borrowing', href: '#/finance/borrowing', icon: icon(<><path d="M3 9 12 4l9 5H3ZM5 9v8M10 9v8M14 9v8M19 9v8M3 20h18" /></>) },
   { id: 'finance-suppliers', label: 'Agents and invoices', href: '#/finance/suppliers', icon: icon(<><path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3Z" /><path d="M9 8h6M9 12h6" /></>) },
   { id: 'owners', label: 'Owners', href: '#/owners', icon: icon(<><circle cx="8" cy="15" r="4" /><path d="m11 12 8-8M16 7l3 3" /></>) },
-  { id: 'workshop', label: 'Agents', href: '#/workshop', icon: icon(<><path d="M12 2v4m-7 4H2m20 0h-3M9 12h.1m5.9 0h.1M9 16h6"/><rect x="5" y="6" width="14" height="14" rx="4"/></>) },
-  { id: 'workflows', label: 'n8n', href: '#/workflows', icon: icon(<><rect x="3" y="3" width="6" height="6" rx="1"/><path d="M6 9v9h9m-3-3 3 3-3 3"/><rect x="15" y="15" width="6" height="6" rx="1"/></>) },
   { id: 'recipes', label: 'Recipes', href: '#/recipes', icon: icon(<><circle cx="6" cy="6" r="2.5" /><circle cx="18" cy="6" r="2.5" /><circle cx="12" cy="18" r="2.5" /><path d="M8.5 6h7M7.5 8l3.5 7.5M16.5 8l-3.5 7.5" /></>) },
   { id: 'settings', label: 'Settings', href: '#/settings', icon: icon(<><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0" /><circle cx="16" cy="6" r="2" /><circle cx="10" cy="12" r="2" /><circle cx="18" cy="18" r="2" /></>) },
 ];
 
 const SECTION_NAV = {
-  'buy-box': 'deals', workflows: 'workflows', recipes: 'recipes', call: 'call', calls: 'calls', deal: 'deals', deals: 'deals', 'deal-inbox': 'deal-inbox', viewings: 'viewings', owners: 'owners', calendar: 'viewings', areas: 'areas', rents: 'rents', 'rental-rules': 'rental-rules', outreach: 'deals', assumptions: 'deals',
+  'buy-box': 'deals', workflows: 'settings', recipes: 'recipes', call: 'call', calls: 'calls', deal: 'deals', deals: 'deals', 'deal-inbox': 'deal-inbox', viewings: 'viewings', owners: 'owners', calendar: 'viewings', areas: 'areas', rents: 'rents', 'rental-rules': 'rental-rules', outreach: 'deals', assumptions: 'deals',
   project: 'projects', projects: 'projects', tasks: 'projects', maintenance: 'maintenance', 'tenant-projects': 'tenant-projects',
   portfolio: 'portfolio', property: 'portfolio', entity: 'owners',
   lists: 'lists', contacts: 'contacts', contact: 'contacts', companies: 'companies', company: 'companies', engagement:'engagement',
-  growth:'growth', 'lender-pack': 'finance-borrowing', finance: 'finance', statement: 'finance-suppliers', dashboards: 'dashboards', reports: 'reports', history: 'history', settings: 'settings', ask: 'ask', chat: 'chat', workshop:'workshop', email: 'email', scan: 'scan',
+  growth:'growth', 'lender-pack': 'finance-borrowing', finance: 'finance', statement: 'finance-suppliers', dashboards: 'dashboards', reports: 'reports', history: 'history', settings: 'settings', ask: 'ask', chat: 'chat', workshop: 'settings', email: 'email', scan: 'scan',
 };
 
 /** The menu page an address belongs to. */
@@ -202,17 +197,15 @@ const BREADCRUMB_LABELS = {
   company: ['Contacts', 'Companies', 'Company'],
   chat: ['Ask', 'Chat'],
   ask: ['Ask', 'Search documents'],
-  workshop: ['Automations', 'Agents'],
-  workflows: ['Automations', 'n8n'],
   settings: ['System', 'Settings'],
 };
 const CRUMB_HREF = {
   Today: '#/', Dashboards: '#/dashboards', 'Custom reports': '#/reports', Calls: '#/calls', History: '#/history',
   Pipeline: '#/deals', Opportunities: '#/deal-inbox', Calendar: '#/viewings', 'Buy box': '#/buy-box', 'Area finder': '#/areas',
   Rents: '#/rents', 'Rental rules': '#/rental-rules', Outreach: '#/outreach', Assumptions: '#/buy-box', 'Projects & tasks': '#/tasks', 'Maintenance projects': '#/maintenance', 'Tenant projects': '#/tenant-projects', 'Smart lists': '#/lists',
-  Properties: '#/portfolio', n8n: '#/workflows', Recipes: '#/recipes', Engagement: '#/engagement', Overview: '#/finance',
+  Properties: '#/portfolio', Recipes: '#/recipes', Engagement: '#/engagement', Overview: '#/finance',
   'Capital and growth': '#/growth', 'Agents and invoices': '#/finance/suppliers', Borrowing: '#/finance/borrowing', Owners: '#/owners', People: '#/contacts', Companies: '#/companies', Email: '#/email', Chat: '#/chat',
-  'Search documents': '#/ask', Agents: '#/workshop', Settings: '#/settings',
+  'Search documents': '#/ask', Settings: '#/settings',
 };
 /** @returns {Array<[string, string]>} breadcrumb labels with links for a route */
 function breadcrumbs(section, id) {
@@ -549,7 +542,7 @@ function EditMenuModal({ open, onClose, byId, currentPref, onSaved }) {
 
   const handleReset = () => persist(null);
   const handleStreamlined = () => {
-    const STREAMLINE_HIDE = new Set(['workflows', 'workshop', 'areas', 'rental-rules', 'finance-insurance', 'finance-reports']);
+    const STREAMLINE_HIDE = new Set(['areas', 'rental-rules', 'finance-insurance', 'finance-reports']);
     const next = entries.map((e) => ({
       ...e,
       hidden: STREAMLINE_HIDE.has(e.id || e.key),
@@ -787,16 +780,16 @@ function Sidebar({ active: here, settings, onNavigate }) {
               onKeyDown={(e) => { if (e.key === 'Escape') { setMenu(null); e.currentTarget.firstElementChild.focus(); } }}
             >
               <div
-                onMouseEnter={(e) => { if (window.matchMedia('(hover: hover)').matches) show(e.currentTarget); }}
+                onMouseEnter={(e) => { if (links.length > 1 && window.matchMedia('(hover: hover)').matches) show(e.currentTarget); }}
                 className={cx(
                   'flex w-full items-center rounded-lg text-sm font-medium text-white/80 transition hover:bg-white/10',
                   (expanded || links.some((l) => l.id === active)) && 'bg-white/10 text-white',
                 )}
               >
-                {/* The parent opens its first page (F-260); the arrow shows the rest of the group. */}
+                {/* The parent opens its first page (F-260); the arrow shows the rest of the group, if there is any. */}
                 <a
                   href={links[0].href}
-                  aria-haspopup="true"
+                  aria-haspopup={links.length > 1 || undefined}
                   onClick={() => { setMenu(null); onNavigate?.(); }}
                   className="flex min-w-0 flex-1 items-center gap-2 py-2 pl-2.5"
                 >
@@ -804,7 +797,7 @@ function Sidebar({ active: here, settings, onNavigate }) {
                   <span className="truncate">{entry.groupLabel}</span>
                   {entry.groupLabel === 'Portfolio' && badge}
                 </a>
-                <button
+                {links.length > 1 && <button
                   type="button"
                   aria-expanded={expanded}
                   aria-label={`Show ${entry.groupLabel} pages`}
@@ -812,7 +805,7 @@ function Sidebar({ active: here, settings, onNavigate }) {
                   className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-white/70 hover:text-white"
                 >
                   <Glyph name="right" className={cx('transition', expanded && 'max-lg:rotate-90')} />
-                </button>
+                </button>}
               </div>
               {expanded && (
                 <div
@@ -1301,7 +1294,8 @@ function RecordSearch({ autoFocus, onDone }) {
 
   const pages = term.length < 2 ? [] : NAV.filter(n => session.canOpen(n.id) && n.label.toLowerCase().includes(term))
     .map(n => ({...n,title:n.label,path:n.href,page:true}))
-    .concat(SECTION_LINKS.filter(s => session.canOpen(s.nav) && s.title.toLowerCase().includes(term)).map(s => ({...s,page:true})));
+    .concat(SECTION_LINKS.filter(s => session.canOpen(s.nav) && s.title.toLowerCase().includes(term)).map(s => ({...s,page:true})))
+    .concat(settingsGroups(session.isAdmin).flatMap(g => g.items).filter(s => s.label.toLowerCase().includes(term)).map(s => ({ id: `settings:${s.id}`, title: s.label, sub: 'Settings', path: `/settings/${s.id}`, page: true })));
   const groups = [
     { label: 'Quick actions', rows: matchedActions },
     { label: 'Pages', rows: pages },
@@ -1862,7 +1856,6 @@ function Shell() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const keptSearch = useLastSearch();
-  useWorkflowLinks(session.isAdmin && session.status === 'ready');
   useLiveEvents(session.status === 'ready');
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const withDocked = usePagesWithDocked();
@@ -1952,8 +1945,8 @@ function Shell() {
   else switch (section) {
     case 'deal': page = <DealPage key={id} id={id} tab={tab} />; break;
     case 'lender-pack': page = <LenderPackPage />; break;
-    case 'workshop': page=<AgentWorkshop/>; break;
-    case 'workflows': page = <WorkflowsPage />; break;
+    case 'workshop': page = <Redirect to="/settings/agents" />; break; // both are in Settings now
+    case 'workflows': page = <Redirect to="/settings/workflows" />; break;
     case 'recipes': page = id==='marketplace' ? <RecipeMarketplace /> : id==='tables' ? <TablesPage id={tab} /> : id==='data' ? <DataAutomationPage key={window.location.hash} /> : <RecipesPage id={id} tab={id === 'runs' ? 'runs' : undefined} initialTab={id === 'runs' ? 'runs' : undefined} runId={id === 'runs' ? tab : undefined} />; break;
     case 'call': page = <RecipesPage id="one-shots" />; break;
     case 'buy-box': page = <AssumptionsPage />; break;

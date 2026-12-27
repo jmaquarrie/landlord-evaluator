@@ -7,7 +7,7 @@ describe('the settings menu', () => {
     expect(new Set(ids).size).toBe(ids.length);
   });
   it('opens old addresses, and the server page for anything unknown', () => {
-    expect(['appearance', 'hermes', 'assistant', 'import', 'automations', 'property-data', undefined, 'nope'].map((id) => settingsSection(id))).toEqual(['appearance', 'ai', 'ai', 'server', 'autopilot', 'research', 'server', 'server']);
+    expect(['appearance', 'hermes', 'assistant', 'import', 'automations', 'property-data', 'workshop', 'n8n', undefined, 'nope'].map((id) => settingsSection(id))).toEqual(['appearance', 'ai', 'ai', 'server', 'autopilot', 'research', 'agents', 'workflows', 'server', 'server']);
   });
   it('shows anyone but an owner only the pages about them', () => {
     expect(settingsGroups(false).flatMap((g) => g.items.map((s) => s.id))).toEqual(['account', 'appearance', 'notifications']);

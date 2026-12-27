@@ -110,12 +110,9 @@ export const SECTION_BARS = [
       page('marketplace', 'Recipe Marketplace', '#/recipes/marketplace', ['recipes'], {when:id=>id==='marketplace'}),
       page('recipes', 'Tables', '#/recipes/tables', ['recipes'], { when: (id) => id === 'tables' }),
       page('data-automation', 'Data automation', '#/recipes/data', ['recipes'], {when:id=>id==='data'}),
-      page('workflows', 'n8n', '#/workflows', ['workflows']),
-      page('workshop', 'Agents', '#/workshop', ['workshop']),
     ],
     extras: [
       { label: 'Recipe settings', href: '#/settings/recipes', ownerOnly: true, sections: RECIPE_PAGES },
-      { label: 'AI and Hermes settings', href: '#/settings/ai', ownerOnly: true, sections: ['workshop', 'workflows'] },
     ],
   },
   {

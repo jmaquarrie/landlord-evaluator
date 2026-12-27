@@ -1,15 +1,19 @@
 // What is on each big page: at most six tabs, and everything else is a section inside one of them
 // (docs/ui/STYLE-GUIDE.md, "Finding your way"). A section's id is also its address, so
 // #/finance/capital opens the right tab with Equity release open, and old links never break.
-// Closed parts come first, as short rows, then what is already showing: a long list never buries them.
+// What the tab is for comes first, already showing. The closed rows sit under it.
 //   area  hidden from a manager without it (areas.js)     adminOnly  only an owner, never a manager
-//   main  always showing, at the top of its tab     open  starts open     hint  shown while closed
+//   main  always showing     open  starts open     hint  shown while closed
 
 export const MAX_TABS = 6;
 
-export const PROPERTY_TABS = [
+/** What is showing first, then the closed rows, each in the order written here (Josh, 27 December). */
+const mainFirst = (sections) => [...sections.filter((s) => s.main || s.open), ...sections.filter((s) => !s.main && !s.open)];
+const ordered = (tabs) => tabs.map((t) => ({ ...t, sections: mainFirst(t.sections) }));
+
+export const PROPERTY_TABS = ordered([
   { id: 'overview', label: 'Overview', sections: [
-    { id: 'overview', label: 'Overview', main: true }, // the rest go at the bottom here (F-520)
+    { id: 'overview', label: 'Overview', main: true },
     { id: 'floor-plan', label: 'Floor plan', hint: 'Rooms, sizes and condition' },
     { id: 'area', label: 'Area', hint: 'Prices, rents and local rules' },
     { id: 'projects', area: 'work', label: 'Projects', hint: 'Every project at this property' },
@@ -33,9 +37,9 @@ export const PROPERTY_TABS = [
     { id: 'emails', area: 'email', label: 'Emails', hint: 'Mail linked to this property' },
     { id: 'activity', label: 'Activity', hint: 'Everything that happened here', open: true, adminOnly: true },
   ] },
-];
+]);
 
-export const DEAL_TABS = [
+export const DEAL_TABS = ordered([
   { id: 'numbers', label: 'Numbers', sections: [
     { id: 'cashflow', label: 'Monthly cashflow', hint: 'Rent against costs each month' },
     { id: 'long-term', label: 'Long-term vs index fund', hint: 'Against investing the money instead' },
@@ -54,10 +58,10 @@ export const DEAL_TABS = [
     { id: 'notes', label: 'Notes and offers', hint: 'Notes, offers and their status', open: true },
     { id: 'files', label: 'Files', hint: 'Photos, surveys and quotes', open: true },
   ] },
-];
+]);
 
 // Finance's tabs are in the bar at the top of the page (sectionNav.js) and in the main menu.
-export const FINANCE_TABS = [
+export const FINANCE_TABS = ordered([
   { id: 'overview', nav: 'finance', label: 'Overview', sections: [
     { id: 'goals', label: 'Goals', hint: 'Targets, and whether you are on pace' },
     { id: 'overview', label: 'Overview', main: true },
@@ -67,7 +71,7 @@ export const FINANCE_TABS = [
     { id: 'transactions', label: 'Transactions', main: true },
   ] },
   { id: 'reports', nav: 'finance-reports', label: 'Reports', sections: [
-    { id: 'performance', label: 'Performance', main: true }, // the story comes first, and the rest are the papers behind it
+    { id: 'performance', label: 'Performance', main: true },
     { id: 'pnl', label: 'Profit and loss', hint: 'By property, owner and person' },
     { id: 'balance-sheet', label: 'Balance sheet', hint: 'What you own and owe' },
     { id: 'networth', label: 'Net worth', hint: 'Value, borrowing and cash' },
@@ -84,19 +88,26 @@ export const FINANCE_TABS = [
     { id: 'invoices', label: 'Invoices', hint: 'Sent and owed' },
     { id: 'statements', label: 'Agent statements', hint: 'Upload and check', open: true },
   ] },
-];
+]);
 
-export const RENTAL_RULES_SECTIONS = [
+export const RENTAL_RULES_SECTIONS = mainFirst([
   { id: 'requests', label: 'Rent and pets', hint: 'Rent increases and pet requests' },
   { id: 'papers', label: 'Tenant papers', hint: 'What each tenant must be given' },
   { id: 'ending', label: 'Ending a tenancy', hint: 'Grounds and notice' },
   { id: 'register', label: 'Register', hint: 'Landlord and property registration', open: true },
-];
+]);
 
-export const OWNERS_SECTIONS = [
+export const OWNERS_SECTIONS = mainFirst([
   { id: 'entities', label: 'Owning entities', main: true },
   { id: 'people', label: 'People', hint: 'Who owns what, and their other income', open: true },
-];
+]);
+
+/** Finance › Capital and growth, a page of its own. */
+export const GROWTH_SECTIONS = mainFirst([
+  { id: 'purchases', label: '12-month purchase plan', hint: 'What to buy, when, and with what' },
+  { id: 'portfolio', label: 'Portfolio and delivery', hint: 'Property health and preferences' },
+  { id: 'planner', label: 'Capital planner', hint: 'Cash and equity over the years ahead', open: true },
+]);
 
 const ALIASES = { ledger: 'transactions', guarantees: 'loans' };
 

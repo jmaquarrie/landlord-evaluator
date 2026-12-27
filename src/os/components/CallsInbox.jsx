@@ -876,7 +876,7 @@ export function AiNextStepModal({ kind, item, onClose, onCompleted }) {
                 </div>
                 {!data.aiPowered && (
                   <p className="mt-1 text-2xs text-muted">
-                    Configure a Workshop agent in{' '}
+                    Choose an agent in{' '}
                     <a href="#/settings/ai" onClick={onClose} className="font-medium text-brand hover:underline">
                       Settings › AI and Hermes
                     </a>{' '}
