@@ -16,6 +16,7 @@ import { useStore } from '../../state/store.jsx';
 import { nextMilestone } from '../../lib/defaults.js';
 import { dayMonth } from '../../os/format.js';
 import { serverConfigured } from '../../os/api.js';
+import { showToast } from '../../os/toast.js';
 import VoiceNoteButton from '../../os/components/VoiceNoteButton.jsx';
 export default function NotesTab({ deal, a, update }) {
   const {settings}=useStore();
@@ -44,7 +45,7 @@ export default function NotesTab({ deal, a, update }) {
         <Card title="Offers" subtitle={a.brr.directMortgage ? 'No max offer: this plan has no refinance.' : `Your max offer is ${a.maxOffer ? gbp(a.maxOffer) : '—'}.`}>
           <div className="flex items-end gap-2">
             <NumberInput className="flex-1" label="Offer amount" kind="money" value={amount} onChange={setAmount} />
-            <Button variant="primary" onClick={addOffer}>
+            <Button variant="primary" onClick={() => { addOffer(); if (amount > 0) showToast(`Offer of ${gbp(amount)} logged`, { tone: 'success' }); }}>
               Log offer
             </Button>
           </div>

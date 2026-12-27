@@ -1,14 +1,13 @@
 // Letting agent statements: upload the monthly PDF, review what was read, post it to the ledger.
 // Server side: server/src/routes/statements.js. The n8n recipe in docs/AUTOMATIONS.md sends them in by email.
 import { useEffect, useRef, useState } from 'react';
-import { Button, Card, Notice, Tag, cx, Heading, DataTable, IconButton, Input, Picker } from '../../components/ui.jsx';
+import { Button, Card, Notice, Tag, cx, Heading, DataTable, IconButton, Input, Picker, Answer, Stat } from '../../components/ui.jsx';
 import { navigate } from '../../router.js';
 import { api, openFile, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 import { useSession } from '../session.jsx';
 import { EntityDot, ErrorNotice, Loading, PageHeader, RequireServer, Table, TableHeader, ActionsMenu } from '../components.jsx';
 import { dayMonth } from '../format.js';
-import { Stat } from './PropertyPage.jsx';
 
 const STATUS_TONE = { draft: 'warning', posted: 'success', rejected: 'neutral' };
 const LEVEL_TONE = { error: 'danger', warning: 'warning', info: 'neutral' };
@@ -162,6 +161,15 @@ function Statement({ id }) {
 
   const propOptions = [{ value: '', label: 'Choose property…' }, ...(props.data || []).map((p) => ({ value: p.id, label: p.name }))];
   const categories = lists.data?.cost_categories || [];
+  const owners = split.filter((x) => x.entity_id);
+  const counted = lines.filter((l) => !l.skip).length;
+  const apart = s.stated_payout == null ? null : Math.round((total - s.stated_payout) * 100) / 100;
+  const agrees = apart === null ? 'Enter what the statement says was paid, to check it.'
+    : apart === 0 ? 'This matches what the agent paid you.' : `That is ${money(Math.abs(apart))} ${apart > 0 ? 'more' : 'less'} than the agent says they paid you.`;
+  const state = s.status === 'posted' ? { tone: 'success', title: `Posted to the ledger${s.posted_at ? ` on ${dayMonth(s.posted_at.slice(0, 10))}` : ''}`, body: agrees }
+    : s.status === 'rejected' ? { title: 'Rejected, so not in the ledger', body: agrees }
+      : errors.length ? { tone: 'danger', title: `${errors.length} thing${errors.length === 1 ? '' : 's'} to fix before posting`, body: agrees }
+        : { tone: apart === null ? 'warning' : 'success', title: `Ready to post ${counted} line${counted === 1 ? '' : 's'} to the ledger`, body: agrees };
 
   return (
     <>
@@ -176,30 +184,52 @@ function Statement({ id }) {
 
       <div className="space-y-3 sm:space-y-4">
         {error && <ErrorNotice error={{ message: error.message, details: Array.isArray(error.details) ? null : error.details }} />}
-        {s.status === 'posted' && <Notice tone="success">Posted to the ledger {s.posted_at ? `on ${dayMonth(s.posted_at.slice(0, 10))}` : ''}.</Notice>}
 
-        <div className="grid gap-4 sm:grid-cols-3">
-          <Stat dark label="Lines add up to" value={money(total)} hint={`${lines.filter((l) => !l.skip).length} lines`} />
-          <Card>
-            <div className="text-xs font-medium text-muted">Statement says paid to you</div>
-            <Input aria-label="Statement says paid to you" size="title" className="w-full mt-1 tabular-nums" type="number" step="0.01" disabled={!editable}
-              defaultValue={s.stated_payout ?? ''} key={`payout-${s.stated_payout}`}
-              onBlur={(e) => { const v = e.target.value === '' ? null : Number(e.target.value); if (v !== s.stated_payout) saveStatement({ stated_payout: v }); }} />
-            <div className="mt-1 text-xs text-muted">Fix this if the reader got it wrong.</div>
-          </Card>
-          <Card>
-            <div className="text-xs font-medium text-muted">Split by owner</div>
-            <ul className="mt-2 space-y-1 text-sm">
-              {split.map((x) => (
-                <li key={x.entity_id || 'none'} className="flex items-center justify-between gap-2">
-                  <span className="flex items-center gap-2">{x.entity_id ? <EntityDot entity={{ color: x.color }} /> : null}{x.name}</span>
-                  <span className="tabular-nums font-medium">{money(x.amount)}</span>
-                </li>
-              ))}
-            </ul>
-            {split.filter((x) => x.entity_id).length > 1 && <div className="mt-2 text-xs text-muted">The agent paid one lump sum for several owners. Each owner's books get their share.</div>}
-          </Card>
-        </div>
+        <Answer label="Lines add up to" figure={money(total)} {...state}
+          info={owners.length > 1 ? "The agent paid one lump sum for several owners. Each owner's books get their share." : null}
+          picture={(
+            <label className="block">
+              <span className="text-xs font-medium text-ink/70">Statement says paid to you</span>
+              <Input size="title" className="w-full mt-1 tabular-nums" type="number" step="0.01" disabled={!editable}
+                defaultValue={s.stated_payout ?? ''} key={`payout-${s.stated_payout}`}
+                onBlur={(e) => { const v = e.target.value === '' ? null : Number(e.target.value); if (v !== s.stated_payout) saveStatement({ stated_payout: v }); }} />
+              {editable && <span className="mt-1 block text-xs text-ink/70">Change this if the reader got it wrong.</span>}
+            </label>
+          )}
+          actions={s.status === 'rejected' ? (
+            <>
+              <Button onClick={() => saveStatement({ status: 'draft' })}>Back to draft</Button>
+              <Button variant="danger" onClick={async () => {
+                if (!(await confirmDialog({
+                  title: 'Delete statement',
+                  message: 'Delete this statement and its PDF?',
+                  confirmLabel: 'Delete',
+                  cancelLabel: 'Cancel',
+                  danger: true,
+                }))) return;
+                await act(() => api.del(`/api/statements/${id}`));
+                navigate('/finance/statements');
+              }}>Delete</Button>
+            </>
+          ) : editable && (
+            <>
+              <Button variant="danger" disabled={busy} onClick={() => saveStatement({ status: 'rejected' })}>Reject</Button>
+              {errors.length > 0 && errors.every((p) => p.code === 'total_mismatch') && (
+                <Button disabled={busy} onClick={async () => {
+                  if (!(await confirmDialog({
+                    title: 'Post statement anyway',
+                    message: 'Post even though the lines do not add up to the amount paid?',
+                    confirmLabel: 'Post anyway',
+                    cancelLabel: 'Cancel',
+                    danger: true,
+                  }))) return;
+                  post(true);
+                }}>Post anyway</Button>
+              )}
+              <Button variant="primary" disabled={busy || errors.length > 0} onClick={() => post(false)}>Post to ledger</Button>
+            </>
+          )}
+          figures={split.length > 1 && split.map((x) => <Stat key={x.entity_id || 'none'} label={x.name} value={money(x.amount)} hint="Their share" />)} />
 
         {problems.length > 0 && (
           <Card title="Checks" subtitle={editable ? 'Red items stop posting. Amber items need a look.' : 'As they stood when posted.'}>
@@ -267,46 +297,6 @@ function Statement({ id }) {
             {!lines.length && <p className="px-3 sm:px-4 py-5 text-sm text-muted">No lines were read. Add them by hand, or try the AI reader.</p>}
           </div>
         </Card>
-
-        {editable && (
-          <div className="panel flex flex-wrap items-center justify-between gap-3 px-3 sm:px-4 py-3 text-ink">
-            <span className="text-sm font-medium text-ink">
-              {errors.length ? `${errors.length} thing${errors.length === 1 ? '' : 's'} to fix before posting.` : `Ready to post ${lines.filter((l) => !l.skip).length} lines to the ledger.`}
-            </span>
-            <span className="flex flex-wrap gap-2">
-              <Button size="sm" variant="danger" disabled={busy} onClick={() => saveStatement({ status: 'rejected' })}>Reject</Button>
-              {errors.length > 0 && errors.every((p) => p.code === 'total_mismatch') && (
-                <Button size="sm" variant="secondary" disabled={busy} onClick={async () => {
-                  if (!(await confirmDialog({
-                    title: 'Post statement anyway',
-                    message: 'Post even though the lines do not add up to the amount paid?',
-                    confirmLabel: 'Post anyway',
-                    cancelLabel: 'Cancel',
-                    danger: true,
-                  }))) return;
-                  post(true);
-                }}>Post anyway</Button>
-              )}
-              <Button size="sm" variant="primary" disabled={busy || errors.length > 0} onClick={() => post(false)}>Post to ledger</Button>
-            </span>
-          </div>
-        )}
-        {s.status === 'rejected' && (
-          <div className="flex gap-2">
-            <Button size="sm" onClick={() => saveStatement({ status: 'draft' })}>Back to draft</Button>
-            <Button size="sm" variant="danger" onClick={async () => {
-              if (!(await confirmDialog({
-                title: 'Delete statement',
-                message: 'Delete this statement and its PDF?',
-                confirmLabel: 'Delete',
-                cancelLabel: 'Cancel',
-                danger: true,
-              }))) return;
-              await act(() => api.del(`/api/statements/${id}`));
-              navigate('/finance/statements');
-            }}>Delete</Button>
-          </div>
-        )}
       </div>
     </>
   );

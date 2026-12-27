@@ -3,7 +3,7 @@ import {closedByDefault} from '../../lib/dealRetention.js';
 // user-created Custom Dashboards housing saved custom reports.
 import { Fragment, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { Button, Card, Notice, Select, Tabs, Tag, cx, TextButton, IconButton, DataTable, Input, Caret, Heading } from '../../components/ui.jsx';
+import { Button, Card, Notice, Select, Tabs, Tag, cx, TextButton, IconButton, DataTable, Input, Caret, Heading, FigureRow } from '../../components/ui.jsx';
 import { dealStages } from '../../lib/defaults.js';
 import { useStore } from '../../state/store.jsx';
 import { api, useLoad } from '../api.js';
@@ -322,16 +322,14 @@ function FinanceDashboardView() {
         <div className="space-y-3 sm:space-y-4">
           <SyncBar books={b} onSynced={books.reload}>{picker}</SyncBar>
           {on('kpis') && (
-            <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3 xl:grid-cols-6">
+            <FigureRow label="Key figures">
               <KpiTile label={`Money in ${period.label}`} value={gbp(b.totals.income)} />
-              <a href="#/finance/transactions?dir=out" className="block rounded-xl transition hover:ring-1 hover:ring-brand/40">
-                <KpiTile label="Costs" value={gbp(b.totals.costs)} />
-              </a>
+              <KpiTile label="Costs" value={gbp(b.totals.costs)} href="#/finance/transactions?dir=out" />
               <KpiTile label="Profit" value={gbp(b.totals.net)} tone={b.totals.net < 0 ? 'danger' : 'neutral'} hint={b.totals.income ? `${Math.round((b.totals.net / b.totals.income) * 100)}% margin` : 'Before tax'} />
               <KpiTile label="Cash in bank" value={b.bank.length ? gbp(cash) : '—'} hint="FreeAgent balances" />
               <KpiTile label="Portfolio value" value={h ? gbp(h.value) : '—'} hint={worth.error ? 'Couldn’t load' : worth.loading ? '' : h?.ltv != null ? `LTV ${h.ltv}%` : 'Add valuations'} />
               <KpiTile label="Equity" value={h ? gbp(h.equity) : '—'} hint={worth.error ? 'Couldn’t load' : h ? `Debt ${gbp(h.debt)}` : ''} />
-            </div>
+            </FigureRow>
           )}
           {on('unexplained') && b.unexplained.count > 0 && (
             <Notice tone="warning">{b.unexplained.count} bank line{b.unexplained.count === 1 ? '' : 's'} ({gbp(b.unexplained.total, 2)}) still to explain in FreeAgent. They join these figures once explained there and refreshed here.</Notice>

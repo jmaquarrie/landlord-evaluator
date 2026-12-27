@@ -2,6 +2,7 @@
 // and the contact page's "Edit custom fields".
 import { useState } from 'react';
 import { Button, Modal, Select, TextInput, Toggle } from '../components/ui.jsx';
+import { toastSaved } from './toast.js';
 import { api } from './api.js';
 import { ErrorNotice } from './components.jsx';
 
@@ -28,6 +29,7 @@ export function FieldModal({ def, recordType, position, onClose, onSaved, defaul
     try {
       if (def) await api.patch(`/api/field-definitions/${def.id}`, body);
       else await api.post('/api/field-definitions', { ...body, record_type: recordType, key: form.key || slugKey(form.label), position });
+      toastSaved();
       onSaved();
     } catch (e) {
       setError(e);

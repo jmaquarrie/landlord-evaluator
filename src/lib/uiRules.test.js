@@ -134,11 +134,19 @@ describe('buttons and menus follow docs/ui/STYLE-GUIDE.md', () => {
   });
   it('buttons in card corners and empty lists are white, except Save and the way off a dead end', () => {
     const wrong = files.flatMap(({ f, s }) => [...s.matchAll(/\b(actions?|empty)=\{/g)].flatMap((m) => {
+      if (/<Answer\b[^<]*$/.test(s.slice(0, m.index).replace(/<(?!Answer\b)|=>/g, ''))) return []; // the page's one orange button may sit in its answer
       let i = m.index + m[0].length;
       for (let depth = 1; depth && i < s.length; i++) depth += s[i] === '{' ? 1 : s[i] === '}' ? -1 : 0;
       return elements(s.slice(m.index, i), 'Button').filter((e) => /variant="primary"/.test(e.tag) && !/\bSav(e|ing)\b|^Back to/.test(e.body)).map((e) => `${f}: ${e.body.slice(0, 60)}`);
     }));
     expect([...new Set(wrong)]).toEqual([]);
+  });
+  it('headline figures share one box, in a FigureRow or an Answer', () => {
+    expect(files.flatMap(({ f, s }) => [...s.matchAll(/<div className="[^"]*\bgrid\b[^"]*">\s*(?:\{[^\n]*\n\s*)?<(Stat|KpiTile|BigStat)\b/g)].map((m) => `${f}:${s.slice(0, m.index).split('\n').length}`))).toEqual([]);
+  });
+  it('a page has one answer, and it says in words what its colour means', () => {
+    expect(each(['Answer'], (e) => !/\stitle=|\.\.\./.test(e.tag) || !/\slabel=/.test(e.tag))).toEqual([]);
+    expect(each(['LinePicture'], (e) => !/\ssays=/.test(e.tag))).toEqual([]);
   });
   it('reading again from another service is the Refresh icon', () => {
     expect(each(['Button'], (e) => labels(e.body).some((t) => /^(Refresh|Refreshing…|Sync|Fetch now|Fetching…)$/.test(t)))).toEqual([]);

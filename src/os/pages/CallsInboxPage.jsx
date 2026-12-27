@@ -8,7 +8,7 @@ import EventLink from '../components/EventLink.jsx';
 // with chat-style transcript bubbles, caller attribution, related object links,
 // inline notes, follow-up tasks, AI next-step one-shots, AI callbacks, and tel: device calling.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Card, Modal, Notice, Segmented, Select, Stat, Tag, TextArea, TextInput, cx, Chip, BackLink, TextButton, Heading, DataTable, Input, FilterBar } from '../../components/ui.jsx';
+import { Button, Card, Modal, Notice, Segmented, Select, Stat, Tag, TextArea, TextInput, cx, Chip, BackLink, TextButton, Heading, DataTable, Input, FilterBar, FigureRow } from '../../components/ui.jsx';
 import { navigate, hashQuery } from '../../router.js';
 import { api, useLoad } from '../api.js';
 import { ErrorNotice, Loading, PageHeader, RequireServer, SkeletonList } from '../components.jsx';
@@ -297,13 +297,13 @@ function CallsInboxView({ routeCallId }) {
       {notice && <Notice tone="success">{notice}</Notice>}
       <ErrorNotice error={error || callsLoad.error} onRetry={reloadAll} />
 
-      <div className={cx('grid grid-cols-2 gap-3 sm:gap-4 sm:grid-cols-4', selectedId && 'hidden lg:grid')}>
+      <FigureRow label="Calls in figures" className={cx(selectedId && 'hidden lg:block')}>
         <Stat label="Calls" value={summary.total} hint={`${summary.inbound} in · ${summary.outbound} out`} />
         <Stat label="Unread" value={summary.unread} tone={summary.unread > 0 ? 'accent' : 'neutral'} />
         <Stat label="Urgent" value={summary.urgent} tone={summary.urgent > 0 ? 'danger' : 'neutral'} />
         <Stat label="Talk time" value={formatTotalDuration(summary.totalDurationSec)}
           hint={summary.lastSyncedAt ? `Synced ${formatCallShortTime(summary.lastSyncedAt)}` : 'Not synced yet'} />
-      </div>
+      </FigureRow>
 
       <FilterBar className={cx(selectedId && 'hidden lg:block')} count={[direction !== 'all', provider, category].filter(Boolean).length} onClear={hasFilters && resetFilters}
         chips={[

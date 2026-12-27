@@ -13,7 +13,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { Card, Button, Notice, NumberInput, Sections, Segmented, Stat, Tag, TextArea, Toggle, TextButton, Heading } from '../../components/ui.jsx';
+import { Card, Button, Notice, NumberInput, Sections, Segmented, Stat, Tag, TextArea, Toggle, TextButton, Heading, FigureRow } from '../../components/ui.jsx';
 import { useStore } from '../../state/store.jsx';
 import { useSession, entityFilter } from '../session.jsx';
 import { api, openFile, useLoad } from '../api.js';
@@ -541,7 +541,7 @@ function MultiYearPlanner({ forecasts, netWorth }) {
         </div>
       </Card>
 
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+      <FigureRow label="Growth in figures">
         <Stat
           dark={bestByNetWorth.id === 'property'}
           label={`Properties · Yr ${form.horizonYears}`}
@@ -566,7 +566,7 @@ function MultiYearPlanner({ forecasts, netWorth }) {
           value={`${propLeadOverCash >= 0 ? '+' : ''}${gbp0(propLeadOverCash)}`}
           hint={`vs cash · ${propLeadOverIndex >= 0 ? '+' : ''}${gbp0(propLeadOverIndex)} vs index`}
         />
-      </div>
+      </FigureRow>
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Segmented

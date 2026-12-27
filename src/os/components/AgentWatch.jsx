@@ -2,6 +2,7 @@
 // Server: server/src/domain/agentWatch.js.
 import { useState } from 'react';
 import { Button, Card, Modal, Notice, Tag, TextInput } from '../../components/ui.jsx';
+import { toastSaved } from '../toast.js';
 import { api, useLoad } from '../api.js';
 import { ActionsMenu, ErrorNotice, Loading } from '../components.jsx';
 import { dayMonth } from '../format.js';
@@ -100,7 +101,7 @@ function FeeModal({ a, defaultFee, onClose, onSaved }) {
   const [busy, setBusy] = useState(false);
   const save = async () => {
     setBusy(true);
-    try { await api.put(`/api/agent-watch/terms/${a.id}`, { fee_percent: fee === '' ? null : fee }); onSaved(); } catch (e) { setError(e); setBusy(false); }
+    try { await api.put(`/api/agent-watch/terms/${a.id}`, { fee_percent: fee === '' ? null : fee }); toastSaved(); onSaved(); } catch (e) { setError(e); setBusy(false); }
   };
   return (
     <Modal open title={`Agreed fee · ${a.company || a.name}`} onClose={onClose} footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={busy} onClick={save}>{busy ? 'Saving…' : 'Save'}</Button></>}>
