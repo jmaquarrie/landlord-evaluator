@@ -347,6 +347,7 @@ Dark, like the text. Underlined inside a sentence; on their own, underlined on h
 
 - Money in `CHART.in`, costs `CHART.out`. Other series use `SERIES` in order, all from
   `src/lib/chartColours.js` and checked for colour blindness in light and dark. One hue from light to dark for low to high.
+- A new card on a Finance or Deals report goes in `todayCards.js` and in a group in `reportLibrary.js` (a test fails without it). That puts it in the library, on Today and on dashboards.
 - A custom report is made by finishing its sentence (`ReportSentence`). Anything the sentence can't say waits under All settings.
 - In the report builder's settings, say X-axis, Y-axis and Split by. Never "break".
 - Every report and dashboard has Print and Save as PDF first in its Actions menu: `ReportMenu` in a `CornerBar`, or the

@@ -2,7 +2,7 @@ import {closedByDefault} from '../../lib/dealRetention.js';
 // Dashboards: the ones you make from saved reports, and Sales. The money is on Finance › Overview.
 import { Fragment, useCallback, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { Button, Card, Notice, Select, Tabs, Tag, cx, TextButton, IconButton, DataTable, Input, Caret } from '../../components/ui.jsx';
+import { Button, Card, Notice, Select, Tabs, Tag, cx, TextButton, IconButton, DataTable, Input, Caret, CardCorner } from '../../components/ui.jsx';
 import { ChartTooltip } from '../../components/ChartTooltip.jsx';
 import { dealStages } from '../../lib/defaults.js';
 import { useStore } from '../../state/store.jsx';
@@ -14,13 +14,16 @@ import { gbp, taxYears } from './Books.jsx';
 import { CashflowReport, FreeAgentReport, useReportWidths } from '../components/MoneyReports.jsx';
 import { DefaultDatesModal } from '../components/FinancePeriod.jsx';
 import { DealList, ReportWithRecords } from '../components/Behind.jsx';
-import { useReport } from '../components/ReportMenu.jsx';
+import { NoReportMenu, useReport } from '../components/ReportMenu.jsx';
 import OnToday from '../components/OnToday.jsx';
-import { useReportFilter } from '../components/ReportEdit.jsx';
-import { DEFAULT_DATES, defaultPeriod } from '../../lib/financePeriods.js';
+import ReportEdit, { PageDates, useReportFilter } from '../components/ReportEdit.jsx';
+import { DEFAULT_DATES, defaultPeriod, presetPeriod } from '../../lib/financePeriods.js';
 import { todayIso } from '../format.js';
 import { AddReportsToDashboardModal, DashboardFormModal } from '../components/CustomDashboardModals.jsx';
 import { navigate } from '../../router.js';
+import { readyMadeHref } from '../../lib/reportLibrary.js';
+import { reportCard } from '../../lib/todayCards.js';
+import TodayReport from '../components/TodayReport.jsx';
 import { CHART, SERIES } from '../../lib/chartColours.js';
 
 const AXIS = { fontSize: 12, fill: CHART.axis };
@@ -430,7 +433,7 @@ function CustomDashboardView({ dashboardId, onListChanged, onOpenCreate }) {
   const deleteDashboard = async () => {
     const ok = await confirmDialog({
       title: `Delete "${dashboard.name}"?`,
-      message: 'This removes the dashboard only. All saved custom reports will remain available in Report Marketplace.',
+      message: 'This removes the dashboard only. All saved custom reports will remain available in Reports.',
       confirmLabel: 'Delete dashboard',
       tone: 'danger',
     });
@@ -584,7 +587,7 @@ function CustomDashboardView({ dashboardId, onListChanged, onOpenCreate }) {
             <div className="max-w-md space-y-1">
               <p className="font-display text-base font-bold text-ink">No reports on this dashboard yet</p>
               <p className="text-xs text-muted">
-                Add a saved report, or make a new one.
+                Add one of yours or one the app comes with, or make a new one.
               </p>
             </div>
             {session.isOwner && (
@@ -603,7 +606,7 @@ function CustomDashboardView({ dashboardId, onListChanged, onOpenCreate }) {
             <CustomDashboardTile
               key={rep.id}
               report={rep}
-              dates={datePreset === 'mine' ? { preset: 'custom', from: mine.from, to: mine.to } : datePreset ? { preset: datePreset } : null}
+              dates={datePreset === 'mine' ? { preset: 'custom', ...mine } : datePreset ? { preset: datePreset } : null}
               refreshNonce={refreshNonce}
               editingLayout={editingLayout}
               isOwner={session.isOwner}
@@ -636,25 +639,63 @@ function CustomDashboardView({ dashboardId, onListChanged, onOpenCreate }) {
   );
 }
 
-function CustomDashboardTile({
-  report,
-  dates,
-  refreshNonce,
-  editingLayout,
-  isOwner,
-  isFirst,
-  isLast,
-  busy,
-  onMoveLeft,
-  onMoveRight,
-  onWide,
-  onRemove,
-}) {
+/** A tile of a dashboard: one of your own reports, or one the app comes with. */
+function CustomDashboardTile(props) {
+  return props.report.ready_made ? <ReadyMadeTile {...props} /> : <OwnTile {...props} />;
+}
+
+/** The arrows and buttons on a tile while the layout is being changed, or its menu. */
+function TileControls({ report, open, editingLayout, isOwner, isFirst, isLast, busy, onMoveLeft, onMoveRight, onWide, onRemove }) {
+  const isFull = Number(report.width) === 2;
+  if (editingLayout) return (
+    <div className="flex flex-wrap items-center gap-1">
+      <IconButton icon="left" label="Move earlier" disabled={busy || isFirst} onClick={onMoveLeft} />
+      <IconButton icon="right" label="Move later" disabled={busy || isLast} onClick={onMoveRight} />
+      <Button size="sm" variant="secondary" disabled={busy} onClick={() => onWide(!isFull)}>{isFull ? 'Half' : 'Full'}</Button>
+      <Button size="sm" variant="danger" disabled={busy} onClick={onRemove}>Remove</Button>
+    </div>
+  );
+  if (!isOwner) return <a href={`#${open.path}`} className="no-print text-xs font-medium text-ink hover:underline">Open</a>;
+  return (
+    <ActionsMenu icon="more" label={`Actions for ${report.name}`} items={[
+      { label: open.label, onClick: () => navigate(open.path) },
+      ...(open.more || []),
+      { label: isFull ? 'Half width' : 'Full width', onClick: () => onWide(!isFull) },
+      ...(!isFirst ? [{ label: 'Move earlier', onClick: onMoveLeft }] : []),
+      ...(!isLast ? [{ label: 'Move later', onClick: onMoveRight }] : []),
+      { label: 'Remove from dashboard', danger: true, onClick: onRemove },
+    ]} />
+  );
+}
+
+/** One of the app's own reports, drawn as on Today. Its dates and owner can be set here when the dashboard's don't suit. */
+function ReadyMadeTile({ refreshNonce, ...props }) {
+  const { report, dates, isOwner, onWide, editingLayout } = props;
+  const card = { ...reportCard(report.id), title: report.name };
+  const page = !dates ? null : dates.key ? dates : presetPeriod(dates.preset, todayIso(), DATE_OVERRIDE_OPTIONS.find((o) => o.value === dates.preset)?.label);
+  const controls = (
+    <div className="flex items-center">
+      {!editingLayout && <ReportEdit id={report.id} title={report.name} />}
+      <TileControls {...props} open={{ label: 'Open in full', path: readyMadeHref(report.id).slice(1) }} />
+    </div>
+  );
+  return (
+    <OnToday id={report.id} title={report.name} wide={Number(report.width) === 2} onWide={isOwner ? onWide : undefined}>
+      <PageDates.Provider value={page}>
+        <CardCorner.Provider value={controls}>
+          <NoReportMenu.Provider value><TodayReport key={refreshNonce} card={card} /></NoReportMenu.Provider>
+        </CardCorner.Provider>
+      </PageDates.Provider>
+    </OnToday>
+  );
+}
+
+function OwnTile({ report, dates, refreshNonce, isOwner, onWide, ...controls }) {
   const session = useSession();
   const entityId = session.entity?.id || null;
   const isFull = Number(report.width) === 2;
   const run = (drill) => api.post(`/api/report-builder/reports/${encodeURIComponent(report.id)}/run`, {
-    entity_id: entityId, drill, ...(dates ? { dateRangeOverride: dates } : {}),
+    entity_id: entityId, drill, ...(dates ? { dateRangeOverride: { preset: dates.preset, from: dates.from, to: dates.to } } : {}),
   });
   const runLoad = useLoad(
     () => run(),
@@ -667,32 +708,7 @@ function CustomDashboardTile({
       <Card
         title={report.name}
         subtitle={result ? `${result.objectLabel} · ${(result.totals?.totalRecords ?? 0).toLocaleString('en-GB')} ${result.totals?.totalRecords === 1 ? 'record' : 'records'}` : undefined}
-        actions={editingLayout ? (
-          <div className="flex flex-wrap items-center gap-1">
-            <IconButton icon="left" label="Move earlier" disabled={busy || isFirst} onClick={onMoveLeft} />
-            <IconButton icon="right" label="Move later" disabled={busy || isLast} onClick={onMoveRight} />
-            <Button size="sm" variant="secondary" disabled={busy} onClick={() => onWide(!isFull)}>
-              {isFull ? 'Half' : 'Full'}
-            </Button>
-            <Button size="sm" variant="danger" disabled={busy} onClick={onRemove}>Remove</Button>
-          </div>
-        ) : (
-          <div className="flex items-center gap-2">
-            {!isOwner && <a href={`#/reports/${encodeURIComponent(report.id)}`} className="no-print text-xs font-medium text-ink hover:underline">Open</a>}
-            {isOwner && (
-              <ActionsMenu icon="more"
-                label={`Actions for ${report.name}`}
-                items={[
-                  { label: 'Edit report', onClick: () => navigate(`/reports/${encodeURIComponent(report.id)}`) },
-                  { label: isFull ? 'Half width' : 'Full width', onClick: () => onWide(!isFull) },
-                  ...(!isFirst ? [{ label: 'Move earlier', onClick: onMoveLeft }] : []),
-                  ...(!isLast ? [{ label: 'Move later', onClick: onMoveRight }] : []),
-                  { label: 'Remove from dashboard', danger: true, onClick: onRemove },
-                ]}
-              />
-            )}
-          </div>
-        )}
+        actions={<TileControls {...controls} report={report} isOwner={isOwner} onWide={onWide} open={{ label: 'Edit report', path: `/reports/${encodeURIComponent(report.id)}` }} />}
       >
         {runLoad.loading && !result ? (
           <Loading />

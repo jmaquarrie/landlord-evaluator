@@ -34,6 +34,7 @@ import {
   listCustomDashboards,
   listCustomReports,
   removeReportFromDashboard,
+  setReadyMadeDashboards,
   runCustomReport,
   updateCustomDashboard,
   updateCustomReport,
@@ -156,6 +157,10 @@ export default async function reportBuilderRoutes(app, { db }) {
   });
 
   // ---- Custom Dashboards ----
+
+  app.put('/api/report-builder/ready-made', async (req) => {
+    return setReadyMadeDashboards(db, req.body || {}, { access: accessOf(req) });
+  });
 
   app.get('/api/report-builder/dashboards', async (req) => {
     return listCustomDashboards(db, { access: accessOf(req) });

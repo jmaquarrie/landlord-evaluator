@@ -24,7 +24,7 @@ export const SECTION_BARS = [
     title: 'Dashboards',
     tabs: [
       page('dashboards', 'Dashboards', '#/dashboards', ['dashboards']),
-      page('reports', 'Report Marketplace', '#/reports', ['reports'], { hideWithId: true }),
+      page('reports', 'Reports', '#/reports', ['reports'], { hideWithId: true }),
     ],
     extras: [],
   },

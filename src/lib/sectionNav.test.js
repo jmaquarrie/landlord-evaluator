@@ -42,7 +42,7 @@ describe('section bar (F-259)', () => {
     expect(tab('finance', 'insurance')).toBe('Insurance');
     expect(tab('finance', 'balance-sheet')).toBe('Reports');
     expect(tab('dashboards')).toBe('Dashboards');
-    expect(sectionBarFor('reports')).toMatchObject({ page: 'Report Marketplace' });
+    expect(sectionBarFor('reports')).toMatchObject({ page: 'Reports' });
     expect(sectionBarFor('growth')).toMatchObject({ page: 'Capital and growth' });
   });
 

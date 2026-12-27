@@ -203,7 +203,7 @@ const BREADCRUMB_LABELS = {
   growth: ['Finance', 'Capital and growth'],
   'lender-pack': ['Finance', 'Borrowing', 'Lender pack'],
   dashboards: ['Home', 'Dashboards'],
-  reports: ['Home', 'Report Marketplace'],
+  reports: ['Home', 'Reports'],
   contacts: ['Contacts', 'People'],
   contact: ['Contacts', 'People', 'Contact'],
   lists: ['Contacts', 'Smart lists'],
@@ -214,7 +214,7 @@ const BREADCRUMB_LABELS = {
   settings: ['System', 'Settings'],
 };
 const CRUMB_HREF = {
-  Today: '#/', Dashboards: '#/dashboards', 'Report Marketplace': '#/reports', Calls: '#/calls', History: '#/history',
+  Today: '#/', Dashboards: '#/dashboards', 'Reports': '#/reports', Calls: '#/calls', History: '#/history',
   Pipeline: '#/deals', Opportunities: '#/deal-inbox', Calendar: '#/viewings', 'Buy box': '#/buy-box', 'Area finder': '#/areas',
   Rents: '#/rents', 'Rental rules': '#/rental-rules', Outreach: '#/outreach', Assumptions: '#/buy-box', 'Projects & tasks': '#/tasks', 'Maintenance projects': '#/maintenance', 'Tenant projects': '#/tenant-projects', 'Smart lists': '#/lists',
   'Properties': '#/portfolio', Recipes: '#/recipes', 'One-shots': '#/recipes/one-shots', Tables: '#/recipes/tables', 'Data automation': '#/recipes/data', Engagement: '#/engagement', Overview: '#/finance',
@@ -1491,7 +1491,7 @@ const SHORTCUT_CHORDS = [
   { key: 'e', id: 'email', path: '/email', label: 'Email' },
   { key: 'v', id: 'calls', path: '/calls', label: 'Calls inbox' },
   { key: 'r', id: 'recipes', path: '/recipes', label: 'Recipes' },
-  { key: 'b', id: 'reports', path: '/reports', label: 'Report Marketplace' },
+  { key: 'b', id: 'reports', path: '/reports', label: 'Reports' },
   { key: 'h', id: 'history', path: '/history', label: 'History' },
   { key: 'l', id: 'call', path: '/call', label: 'New one-shot' },
   { key: 's', id: 'settings', path: '/settings', label: 'Settings' },

@@ -1,5 +1,5 @@
 // The pencil on a report: change its date range and owner here, or open one of your own in the report builder (F-455).
-import { useState } from 'react';
+import { createContext, useContext, useState } from 'react';
 import { IconButton, Select } from '../../components/ui.jsx';
 import { financePeriods } from '../../lib/financePeriods.js';
 import { MONTH_CHOICES, cleanFilter, dateChoice } from '../../lib/reportFilters.js';
@@ -11,16 +11,20 @@ import FormModal from './FormModal.jsx';
 
 const GROUPS = { years: 'Tax years', quarters: 'Tax quarters', months: 'Months' };
 
+/** Dates picked for a whole dashboard. They win over a report's own, where its dates can be changed at all. */
+export const PageDates = createContext(null);
+
 /** The filters saved for a report, ready to use: { filter, period, months, entityId }. period is null for the one picked in Finance. */
 export function useReportFilter(id) {
   const session = useSession();
+  const page = useContext(PageDates);
   const own = useTodayCards().filters[id] || {};
   const entity = own.entity && session.entityById[own.entity];
   const period = own.period ? Object.values(financePeriods(todayIso())).flat().find((p) => p.key === own.period) || null : null;
   return {
     filter: entity ? { entity_id: entity.id } : entityFilter(session),
     entityId: entity?.id || session.entity?.id || null,
-    period,
+    period: page && (dateChoice(id) === 'period' || (dateChoice(id) === 'year' && /^\d{4}$/.test(page.key))) ? page : period,
     months: own.months || null,
   };
 }
