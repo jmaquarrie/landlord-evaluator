@@ -12,6 +12,7 @@
 //   scope     how rows map to an entity for access control (see access.js)
 //   beforeWrite(db, row, before)  fills in derived values before saving
 import { addMonths, setting } from './settings.js';
+import { OWNED_RECORDS } from '../../../src/lib/recordOwners.js';
 import { postcodeSector } from '../../../src/lib/evidence.js';
 
 // Compliance: when a check was done, the next one is due after the rule's interval
@@ -318,6 +319,9 @@ export const RESOURCES = {
     required: ['name', 'trigger'],
   },
 };
+
+// Whose record it is (domain/recordOwners.js). The same column on each of them.
+for (const path of OWNED_RECORDS) RESOURCES[path].columns.push('owner_user_id');
 
 /** Record type (singular, as used by custom fields and attachments) -> resource path. */
 export const RECORD_TYPE_PATHS = {

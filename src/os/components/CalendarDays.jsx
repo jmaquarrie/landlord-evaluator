@@ -1,6 +1,7 @@
 // The calendar as a timeline by the hour, for a week or one day (F-422). Things without a time of
 // their own, such as tasks, sit in a row along the top.
 import { useEffect, useRef, useState } from 'react';
+import { OwnerMark } from './RecordOwner.jsx';
 import { cx } from '../../components/ui.jsx';
 import { calendarDay, calendarTime, dayTimeline } from '../../lib/calendar.js';
 
@@ -61,7 +62,7 @@ export default function CalendarDays({ days, rows, onOpen, onAdd, onDay }) {
               {plan.map((d) => (
                 <div key={d.iso} className="max-h-24 min-w-0 space-y-1 overflow-y-auto border-l border-line p-1">
                   {d.allDay.map((v) => (
-                    <button key={v.id} type="button" title={v.title} onClick={() => onOpen(v)} className={cx('block w-full truncate px-1.5 py-0.5', entryStyle(v))}>{v.title}</button>
+                    <button key={v.id} type="button" title={v.title} onClick={() => onOpen(v)} className={cx('flex w-full items-center gap-1 px-1.5 py-0.5', entryStyle(v))}><span className="min-w-0 truncate">{v.title}</span><OwnerMark id={v.owner_user_id} /></button>
                   ))}
                 </div>
               ))}
@@ -86,7 +87,7 @@ export default function CalendarDays({ days, rows, onOpen, onAdd, onDay }) {
                   <button key={v.id} type="button" title={`${label}, ${v.title}`} onClick={() => onOpen(v)}
                     className={cx('absolute overflow-hidden px-1.5 py-0.5 leading-tight', entryStyle(v))}
                     style={{ top: (t.from / 60) * HOUR + 1, height: ((t.to - t.from) / 60) * HOUR - 2, left: `calc(${(t.lane / t.lanes) * 100}% + 2px)`, width: `calc(${100 / t.lanes}% - 4px)` }}>
-                    <span className="block truncate font-semibold">{v.title}</span>
+                    <span className="flex items-center gap-1 font-semibold"><span className="min-w-0 truncate">{v.title}</span><OwnerMark id={v.owner_user_id} /></span>
                     {t.to - t.from >= 45 && <span className="block truncate tabular-nums text-muted">{label}</span>}
                     {t.to - t.from >= 75 && v.address && <span className="block truncate text-muted">{v.address}</span>}
                   </button>

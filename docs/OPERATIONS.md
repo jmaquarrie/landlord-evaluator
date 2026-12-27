@@ -148,6 +148,7 @@ only saves while you're at home (or on your VPN).
 - **Manager**: works on every owner's records, in the areas you switch on (email, properties, work, finance and
   so on). Settings, people, keys, History, Chat and anything that reads across every area stay with an owner.
   The server refuses the rest, and menus, search, Today and alerts leave it out.
+  *Can change who owns a record* is off to begin with: what they add is theirs, and stays theirs.
 - **Member**: only the entities you tick, either *Can view* or *Can edit*. Contacts are shared
   with every account. Good for a spouse (edit their joint holding), an accountant (view the
   company) or a broker (view one entity).

@@ -6,6 +6,7 @@ import { ErrorNotice } from '../components.jsx';
 import { REPORTS } from '../../lib/todayCards.js';
 import { useTodayCards } from '../useTodayCards.js';
 import ReportEdit from './ReportEdit.jsx';
+import ResizeCorner from './ResizeCorner.jsx';
 
 const TodayReport = lazy(() => import('./TodayReport.jsx'));
 
@@ -30,8 +31,8 @@ export function useTapped(box) {
   return tapped;
 }
 
-/** `editable` adds the pencil (F-455). Once the report has filters of its own it is drawn with those, not the page's. */
-export default function OnToday({ id, className, editable, children }) {
+/** `onWide` makes it half or full width by its corner (F-590), with `wide` saying which it is now. `editable` adds the pencil (F-455). Once the report has filters of its own it is drawn with those, not the page's. */
+export default function OnToday({ id, title, className, editable, wide = false, onWide, children }) {
   const cards = useTodayCards();
   const box = useRef(null);
   const tapped = useTapped(box);
@@ -44,12 +45,13 @@ export default function OnToday({ id, className, editable, children }) {
     </TextButton>
   );
   return (
-    <div ref={box} className={cx('group/card relative min-w-0 [&>section]:h-full', className)}>
+    <div ref={box} className={cx('group/card relative min-w-0 [&>section]:h-full', wide && 'xl:col-span-2', className)}>
       <CardLink.Provider value={link}>
         <CardCorner.Provider value={editable ? <ReportEdit id={id} title={REPORTS[id].title} /> : null}>
           {editable && cards.filters[id] ? <Suspense fallback={children}><TodayReport card={{ id, ...REPORTS[id] }} /></Suspense> : children}
         </CardCorner.Provider>
       </CardLink.Provider>
+      {onWide && <ResizeCorner box={box} from="xl" title={title || REPORTS[id].title} wide={wide} onWide={onWide} />}
       <ErrorNotice error={cards.error} />
     </div>
   );

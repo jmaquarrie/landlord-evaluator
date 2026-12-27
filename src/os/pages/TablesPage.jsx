@@ -1,8 +1,8 @@
-// Automations > Tables: every data table, and each one as rows with your own columns. Recipes fill them in,
+// Data > Tables: every data table, and each one as rows with your own columns. Recipes fill them in,
 // and you can add or correct a row by hand.
 import { useState } from 'react';
-import { BackLink, Button, Card, Input, Modal, Notice, Picker, Select, Tag, TextArea, TextButton, TextInput, RefreshButton } from '../../components/ui.jsx';
-import { showValue, sortRows, tableCsv } from '../../lib/dataTables.js';
+import { BackLink, Button, Card, IconButton, Input, Modal, Notice, Picker, Select, Tag, TextArea, TextButton, TextInput, RefreshButton } from '../../components/ui.jsx';
+import { COLUMN_TYPES, MAX_COLUMNS, cleanColumns, showValue, sortRows, tableCsv } from '../../lib/dataTables.js';
 import { navigate, useNewLink } from '../../router.js';
 import { api, saveBlob, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
@@ -60,18 +60,39 @@ function AllTables() {
   );
 }
 
-/** One row, to add or correct by hand. */
+/** The box for one value, by what its column holds. */
+function ValueBox({ type, label, value, onChange }) {
+  if (type === 'yesno') return <Select label={label} value={value} onChange={onChange} options={YES_NO} />;
+  if (type === 'text' && String(value).length > 60) return <TextArea label={label} rows={3} value={value} onChange={onChange} />;
+  return <TextInput label={type === 'money' ? `${label} (£)` : label} type={type === 'date' ? 'date' : 'text'} inputMode={['money', 'number'].includes(type) ? 'decimal' : undefined} value={value} onChange={onChange} />;
+}
+
+/** One row, to add or correct by hand. A field the table hasn't got yet can be added on the way (F-596). */
 function RowEditor({ table, row, onSaved, onClose }) {
   const [label, setLabel] = useState(row.label || '');
   const [values, setValues] = useState(() => Object.fromEntries(table.columns.map((c) => {
     const v = row.values?.[c.key];
     return [c.key, c.type === 'yesno' ? { true: 'yes', false: 'no' }[v] || '' : v ?? ''];
   })));
+  const [added, setAdded] = useState([]); // fields to make when this is saved
+  const patchField = (id, change) => setAdded((all) => all.map((f) => (f.id === id ? { ...f, ...change } : f)));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const path = `/api/tables/${table.id}/rows`;
-  const act = async (fn) => { setBusy(true); setError(null); try { await fn(); onSaved(); } catch (e) { setError(e); setBusy(false); } };
+  const act = async (fn) => { setBusy(true); setError(null); try { onSaved(await fn()); } catch (e) { setError(e); setBusy(false); } };
   const set = (key) => (v) => setValues((all) => ({ ...all, [key]: v }));
+  const save = async () => {
+    let all = values;
+    let made = [];
+    if (added.length) {
+      const columns = cleanColumns([...table.columns, ...added.map(({ label: name, type }) => ({ label: name, type }))]);
+      made = columns.slice(table.columns.length);
+      all = { ...values, ...Object.fromEntries(made.map((c, i) => [c.key, added[i].value])) };
+      await api.patch(`/api/tables/${table.id}`, { columns });
+    }
+    await (row.id ? api.patch(`${path}/${row.id}`, { label, values: all }) : api.post(path, { label, values: all }));
+    return made.map((c) => c.key);
+  };
   return (
     <Modal open title={row.id ? 'Edit row' : 'Add row'} onClose={onClose} footer={(
       <div className="flex w-full flex-wrap items-center justify-between gap-2">
@@ -81,18 +102,25 @@ function RowEditor({ table, row, onSaved, onClose }) {
         ]} /> : <span />}
         <div className="flex gap-2">
           <Button disabled={busy} onClick={onClose}>Cancel</Button>
-          <Button variant="primary" disabled={busy} onClick={() => act(() => (row.id ? api.patch(`${path}/${row.id}`, { label, values }) : api.post(path, { label, values })))}>{busy ? 'Saving…' : 'Save'}</Button>
+          <Button variant="primary" disabled={busy} onClick={() => act(save)}>{busy ? 'Saving…' : 'Save'}</Button>
         </div>
       </div>
     )}>
       <div className="space-y-3">
         {row.status === 'failed' && <Notice tone="warning">AI couldn’t read this one. Fill it in here, or have it read again from Actions.</Notice>}
         <TextInput label="From" placeholder="Who it is from" value={label} onChange={setLabel} />
-        {table.columns.map((c) => {
-          if (c.type === 'yesno') return <Select key={c.key} label={c.label} value={values[c.key]} onChange={set(c.key)} options={YES_NO} />;
-          if (c.type === 'text' && String(values[c.key]).length > 60) return <TextArea key={c.key} label={c.label} rows={3} value={values[c.key]} onChange={set(c.key)} />;
-          return <TextInput key={c.key} label={c.type === 'money' ? `${c.label} (£)` : c.label} type={c.type === 'date' ? 'date' : 'text'} inputMode={['money', 'number'].includes(c.type) ? 'decimal' : undefined} value={values[c.key]} onChange={set(c.key)} />;
-        })}
+        {table.columns.map((c) => <ValueBox key={c.key} type={c.type} label={c.label} value={values[c.key]} onChange={set(c.key)} />)}
+        {added.map((f) => (
+          <div key={f.id} role="group" aria-label="New field" className="space-y-3 rounded-lg border border-line p-3">
+            <div className="flex items-end gap-1.5">
+              <TextInput autoFocus className="min-w-0 flex-1" label="New field" placeholder="Start date" value={f.label} onChange={(name) => patchField(f.id, { label: name })} />
+              <Select className="w-28 sm:w-32" label="Holds" value={f.type} onChange={(type) => patchField(f.id, { type, value: '' })} options={COLUMN_TYPES} />
+              <IconButton icon="close" label={`Remove ${f.label || 'new field'}`} onClick={() => setAdded(added.filter((x) => x.id !== f.id))} />
+            </div>
+            <ValueBox type={f.type} label="In this row" value={f.value} onChange={(value) => patchField(f.id, { value })} />
+          </div>
+        ))}
+        <Button size="sm" disabled={table.columns.length + added.length >= MAX_COLUMNS} onClick={() => setAdded([...added, { id: (added.at(-1)?.id || 0) + 1, label: '', type: 'text', value: '' }])}>New field</Button>
         {row.source?.emailId && <a href={`#/email/${encodeURIComponent(row.source.emailId)}`} className="inline-block text-sm font-medium text-brand hover:underline">Open the email</a>}
         <ErrorNotice error={error} />
       </div>
@@ -158,7 +186,7 @@ function OneTable({ id }) {
       </Card>
       {editing && <TableEditor table={table} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); load.reload(); }} />}
       {choosing && <ColumnEditor ownFields={false} all={all} shown={keys} standard={all.map((c) => c.key)} onSave={save} onClose={() => setChoosing(false)} />}
-      {row && <RowEditor table={table} row={row} onClose={() => setRow(null)} onSaved={() => { setRow(null); load.reload(); }} />}
+      {row && <RowEditor table={table} row={row} onClose={() => setRow(null)} onSaved={(made = []) => { setRow(null); if (Array.isArray(made) && made.length) save([...keys, ...made]).catch(setError); load.reload(); }} />}
     </>
   );
 }

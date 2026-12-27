@@ -1500,10 +1500,16 @@ export function normalizeConfig(obj, raw = {}, byKey) {
   };
 }
 
-export async function runCustomReport(db, { objectType, config = {}, access = FULL_ACCESS, entityId = null, maxRows = null }) {
+/**
+ * `drill` gives the records behind a report instead of its figures: all of them, or those in one group and one
+ * split, named as the report itself names them. The records show the report's own `columns`.
+ */
+export async function runCustomReport(db, { objectType, config = {}, access = FULL_ACCESS, entityId = null, maxRows = null, drill = null }) {
   const { obj, byKey, joins } = await resolveObjectFields(db, objectType, access);
   const cfg = normalizeConfig(obj, config, byKey);
   if (maxRows != null) cfg.limit = Math.min(cfg.limit, maxRows);
+  const charted = cfg.chartType;
+  if (drill) Object.assign(cfg, { chartType: 'table', limit: Math.min(Math.max(Number(drill.limit) || 500, 1), 500) });
 
   const params = [];
   const add = (v) => {
@@ -1533,6 +1539,15 @@ export async function runCustomReport(db, { objectType, config = {}, access = FU
     const field = byKey[rf.field];
     if (!field) throw badRequest(`Unknown filter field: ${rf.field}`);
     applyFilter(where, add, field, rf);
+  }
+
+  if (drill) {
+    const only = (key, bucket, value) => {
+      const field = value != null && key ? byKey[key] : null;
+      if (field) where.push(`${dimExpr(field, field.type === 'date' ? bucket : 'none')} = ${add(String(value))}`);
+    };
+    only(cfg.groupBy, cfg.dateBucket, drill.group);
+    if (charted !== 'donut') only(cfg.breakDownBy, cfg.breakDownBucket, drill.split);
   }
 
   const fromSql = [

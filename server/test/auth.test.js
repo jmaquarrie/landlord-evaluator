@@ -411,6 +411,11 @@ describe('per-entity access', () => {
     expect((await call('GET','/api/auth/me',null,'owner')).body.preferences.todayCards).toEqual(todayCards);
     expect((await call('GET','/api/auth/me',null,'spouse')).body.preferences.todayCards).toBeUndefined();
     expect((await call('PATCH','/api/auth/preferences',{todayCards:{...todayCards,hidden:[{}]}},'owner')).status).toBe(400);
+    // How wide each report is, on Today and on the built-in dashboards (F-590).
+    const widths={todayCards:{...todayCards,widths:{'finance:costs':1}},reportWidths:{'finance:months':2}};
+    expect((await call('PATCH','/api/auth/preferences',widths,'owner')).status).toBe(200);
+    expect((await call('GET','/api/auth/me',null,'owner')).body.preferences).toMatchObject(widths);
+    for (const bad of [{'finance:months':3},'wide']) expect((await call('PATCH','/api/auth/preferences',{reportWidths:bad},'owner')).status).toBe(400);
     const more={...todayCards,removed:[],reports:['finance:months','custom:r1'],order:['weekly','finance:months'],
       boxes:['tasks:overdue'],filters:{'finance:months':{period:'2026Q1',entity:'e1'},'dashboard:cashflow':{months:24}}};
     await call('PATCH','/api/auth/preferences',{todayCards:more},'owner');

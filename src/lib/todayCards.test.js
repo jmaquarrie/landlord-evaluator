@@ -7,7 +7,7 @@ const ids = (cards, who = OWNER) => cardsInOrder(cards, who).map((c) => c.id);
 describe('cards on Today (F-397, F-401)', () => {
   it('starts with the standard cards and keeps what was folded before', () => {
     const cards = readCards({ day: '2026-12-23', hidden: ['weekly'] });
-    expect(cards).toEqual({ folded: ['weekly'], figures: [], removed: HIDDEN_AT_FIRST, reports: [], order: [], boxes: [], filters: {} });
+    expect(cards).toEqual({ folded: ['weekly'], figures: [], removed: HIDDEN_AT_FIRST, reports: [], order: [], boxes: [], filters: {}, widths: {} });
     expect(ids(cards)).toEqual(DEFAULT_CARDS.map((c) => c.id));
     expect(ids(cards, { isOwner: false, can: () => true })).not.toContain('weekly');
     const manager = ids(readCards({ reports: ['finance:costs'] }), { isOwner: true, can: (area) => area === 'work' });

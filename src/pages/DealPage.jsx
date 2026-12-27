@@ -1,5 +1,6 @@
 import SourceEmails from '../os/components/SourceEmails.jsx';
 import { AttachmentsPanel } from '../os/components.jsx';
+import RecordOwner from '../os/components/RecordOwner.jsx';
 import RecordRecipe from '../os/components/RecordRecipe.jsx';
 import { useMemo, useState } from 'react';
 import { useStore } from '../state/store.jsx';
@@ -270,6 +271,7 @@ export default function DealPage({ id, tab = 'numbers' }) {
           </div>
           <div className="flex shrink-0 items-center gap-3 sm:flex-col sm:items-end">
             <div className="flex flex-wrap gap-2 no-print">
+              {!deal.sample && <RecordOwner path="deals" id={deal.id} owner={deal.ownerId} onSaved={() => syncNow().catch(() => {})} />}
               <RecordRecipe type="deal" record={deal} last={!deal.projectId && !deal.propertyId && <Button variant="danger" onClick={remove}>Delete</Button>}>
               <DealActions deal={deal} needsAppraisal={a.needsAppraisal} />
               {negotiate && <Button onClick={negotiate}>Negotiate price</Button>}

@@ -24,6 +24,7 @@ const BUILT_IN = [
   { key: 'strategy', label: 'Strategy' },
   { key: 'address', label: 'Address' },
   { key: 'letting_agent_id', label: 'Letting agent' },
+  { key: 'owner_user_id', label: 'Record owner' },
   { key: 'tenure', label: 'Tenure' },
   { key: 'purchase_price', label: 'Purchase price' },
   ...HOME_FIELDS.map(({ key, label }) => ({ key, label })),

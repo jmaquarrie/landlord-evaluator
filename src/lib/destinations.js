@@ -1,4 +1,4 @@
-// Where every page lives: five places for the work itself, then people and automations. Ask is a
+// Where every page lives: five places for the work itself, then people, automations and data. Ask is a
 // button on every page, so it has no place in the menu.
 // The sidebar, phone menu, bottom bar, section bars and breadcrumbs all follow this one list.
 export const DESTINATIONS = [
@@ -9,6 +9,7 @@ export const DESTINATIONS = [
   { label: 'Finance', ids: ['finance', 'finance-transactions', 'finance-reports', 'finance-borrowing', 'finance-insurance', 'finance-suppliers'] },
   { label: 'Contacts', ids: ['contacts', 'lists', 'companies', 'owners'], secondary: true },
   { label: 'Automations', ids: ['recipes'], secondary: true },
+  { label: 'Data', ids: ['tables', 'data-automation'], secondary: true },
 ];
 
 /** Pages reached from inside another one count as that page. */

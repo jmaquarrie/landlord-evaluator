@@ -9,7 +9,8 @@ export const plain = (s) => [...String(s ?? '')].map((c) => SWAPS[c] ?? (/\s/.te
 
 // ---------------------------------------------------------------- Reading the page
 
-const SKIP = 'button, input, select, textarea, script, style, [role="tooltip"], [aria-hidden="true"], .no-print';
+// A button is left out, unless pressing it opens what is behind a figure: `data-reads` says its words are the report's.
+const SKIP = 'button:not([data-reads]), input, select, textarea, script, style, [role="tooltip"], [aria-hidden="true"], .no-print';
 const BLOCK = /^(DIV|P|LI|UL|H\d|SECTION|HEADER|BR)$/;
 
 /** Hidden on this screen, so a second version of something meant for a phone isn't said twice. `data-print` is only for paper. */

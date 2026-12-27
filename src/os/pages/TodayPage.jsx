@@ -1,5 +1,8 @@
 import HiddenReports from '../components/HiddenReports.jsx';
-import { calendarDay, calendarRows, calendarTime, shiftDay } from '../../lib/calendar.js';
+import { calendarDay, calendarRows, calendarTime, daysAway, shiftDay } from '../../lib/calendar.js';
+import { isWide } from '../../lib/reportWidths.js';
+import { NoReportMenu } from '../components/ReportMenu.jsx';
+import { OwnerMark } from '../components/RecordOwner.jsx';
 import LinkedText from '../components/LinkedText.jsx';
 import { createContext,lazy,Suspense,useContext,useEffect,useState } from 'react';
 import { Button, Card as BaseCard, Notice, Tag, cx, TextButton, Heading, Caret, DataTable, IconButton } from '../../components/ui.jsx';
@@ -111,7 +114,7 @@ function KpiLink({ id, href, label, name = label, value, hint, tone = 'neutral',
   const heading = <span className="min-w-0 truncate text-2xs font-semibold uppercase tracking-wide text-muted">{name}</span>;
   const control = 'opacity-0 focus:opacity-100 group-hover:opacity-100';
   return (
-    <section {...drag?.target(key)} className={cx('group relative min-w-0 grow basis-[40%] border-l border-t border-line bg-surface px-3 py-2 transition hover:bg-paper/60 sm:basis-[8.5rem]', drag?.held === key && 'bg-brand-soft opacity-60')}>
+    <section {...drag?.target(key)} className={cx('group relative min-w-0 grow basis-[40%] border-l border-t border-line bg-surface px-3 py-2 transition hover:bg-paper/60 sm:basis-[max(8.5rem,14.28%)]', drag?.held === key && 'bg-brand-soft opacity-60')}>
       {cards ? (
         <>
           <button type="button" aria-expanded={!closed} onClick={() => cards.toggle(key)} className="flex min-h-6 w-full min-w-0 items-center gap-1 text-left [@media(hover:none)]:pr-5">
@@ -624,7 +627,7 @@ function TasksCard({ items, all }) {
   );
 }
 
-function CalendarCard({ entries }) {
+function CalendarCard({ entries, day }) {
   return (
     <Card section="Calendar" title="Calendar" actions={<TextButton href="#/viewings">Open calendar</TextButton>}>
       <ShortList items={entries} empty="Nothing in the next 7 days.">
@@ -636,6 +639,8 @@ function CalendarCard({ entries }) {
                 <span className="block truncate font-medium text-ink group-hover:text-brand">{v.title}</span>
                 {v.project && <span className="block truncate text-2xs text-muted">{v.project}</span>}
               </span>
+              <OwnerMark id={v.owner_user_id} />
+              <span className="shrink-0 text-xs font-medium text-ink">{daysAway(day, calendarDay(v.scheduled_for))}</span>
               {v.category !== 'Tasks' && !v.all_day && <span className="shrink-0 text-xs tabular-nums text-muted">{calendarTime(v.scheduled_for)}</span>}
             </a>
           </li>
@@ -682,13 +687,11 @@ function Dashboard() {
   const { tasks, viewings } = work;
 
   const urgent = items.filter((i) => i.alert);
-  const overdue = items.filter((i) => i.due_on && i.due_on < day).length;
   const attention = [
     ...emails.map((e) => ({ key: `mail${e.id}`, title: e.subject || e.from_address, detail: e.attention_reason || e.from_name || e.from_address, badge: 'Email', href: `#/email/${encodeURIComponent(e.id)}`, tone: 'warning' })),
     ...runs.map((r) => ({ key: `run${r.id}`, title: r.recipe_name || 'Recipe', detail: r.summary || 'Awaiting review', badge: 'Recipe', href: `#/recipes/runs/${encodeURIComponent(r.id)}`, tone: 'warning' })),
     ...urgent,
   ];
-  const waitingCount = attention.length + notices.length;
   const activeDeals = deals.filter((d) => !isInactiveDeal(d, settings)).length;
   const newListingsCount = researchSummary.data?.newCount || 0;
   const profit = figures.data?.[PROFIT_THIS_MONTH];
@@ -735,26 +738,22 @@ function Dashboard() {
     ),
     'From your recipes': () => <RecipeRuns runs={recent} notices={notices} onCleared={(id) => data.setData((d) => ({ ...d, notices: d.notices.filter((n) => n.id !== id) }))} />,
     'Coming up': () => (session.canOpen('projects') || items.some((i) => !i.alert)) && <TasksCard items={items.filter((i) => !i.alert)} all={session.canOpen('projects')} />,
-    Calendar: () => <CalendarCard entries={coming} />,
+    Calendar: () => <CalendarCard entries={coming} day={day} />,
     'Business briefing': () => <TodayBriefing key={session.entityId} />,
     weekly: () => <WeeklySummaryCard />,
   };
   const all = cardsInOrder(cards, session);
-  const shown = all.filter((c) => c.added || !cards.removed.includes(c.id)).map((c) => ({ ...c, closed: cards.hidden.includes(c.id) }));
+  const shown = all.filter((c) => c.added || !cards.removed.includes(c.id)).map((c) => ({ ...c, closed: cards.hidden.includes(c.id), wide: isWide(cards.widths, c.id, c.wide) }));
   const hiddenCards = [...cardsFor(session).map((c) => ({ id: c.id, title: c.title })), ...tiles.map((t) => ({ id: t.label, title: t.label }))]
     .filter((c) => cards.removed.includes(c.id));
 
   return (
     <div className="space-y-3 sm:space-y-4">
-      <p data-answer="" className={cx('font-display text-xl font-bold leading-tight', !waitingCount ? 'text-emerald-700' : overdue ? 'text-rose-700' : 'text-ink')}>
-        {waitingCount ? `${waitingCount} thing${waitingCount === 1 ? ' needs' : 's need'} you` : 'Nothing needs you today'}
-        {overdue > 0 && <span className="text-base font-semibold">, {overdue} {overdue === 1 ? 'is' : 'are'} late</span>}
-      </p>
       {session.isOwner && <Suspense fallback={null}><PendingApprovalsStrip cards={cards} onChanged={data.reload} /></Suspense>}
       <ErrorNotice error={data.error} onRetry={data.reload} />
-      <TodayGrid cards={shown} order={all.map((c) => c.id)} onOrder={cards.setOrder} onHide={cards.remove} onRemove={cards.dropReport}
+      <TodayGrid cards={shown} order={all.map((c) => c.id)} onOrder={cards.setOrder} onHide={cards.remove} onRemove={cards.dropReport} onWide={cards.setWidth}
         tools={{ figures: <AddBox added={boxIds} onAdd={cards.addBox} /> }}>
-        {(card) => (card.added ? <TodayReport card={card} /> : parts[card.id]())}
+        {(card) => (card.added ? <NoReportMenu.Provider value><TodayReport card={card} /></NoReportMenu.Provider> : parts[card.id]())}
       </TodayGrid>
       <HiddenReports reports={hiddenCards} onShow={cards.show} />
 

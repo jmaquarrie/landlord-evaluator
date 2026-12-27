@@ -1,7 +1,7 @@
 // Compare only edited fields. A background save from an older tab must not undo
 // a price change from the listing importer or links created by the purchase workflow.
 export const STATE_KEYS = ['assumptions', 'buyBox', 'settings', 'areaRents'];
-export const LINK_KEYS = ['buyerId', 'projectId', 'propertyId', 'needsPropertyLink'];
+export const LINK_KEYS = ['buyerId', 'projectId', 'propertyId', 'needsPropertyLink', 'ownerId'];
 const canonical = (v) =>
   Array.isArray(v)
     ? v.map(canonical)
@@ -42,6 +42,9 @@ export function changesSince(previous, next) {
   return { deals, values };
 }
 
+// A deal saved without an owner gets one from the server, which is not a change someone else made.
+const sameDeal = (deal, mine) => same(deal, { ...mine, ownerId: mine.ownerId ?? deal.ownerId });
+
 function edited(record, edits, onConflict) {
   const out = { ...record };
   for (const { key, before, after } of edits) {
@@ -61,9 +64,9 @@ export function applyChanges(current, changes, onConflict = () => {}) {
     const deal = byId.get(id);
     if (create) {
       if (!deal) added.push(create);
-      else if (!same(deal, create)) onConflict('new deal');
+      else if (!sameDeal(deal, create)) onConflict('new deal');
     } else if (remove) {
-      if (deal && !same(deal, remove)) onConflict('removed deal');
+      if (deal && !sameDeal(deal, remove)) onConflict('removed deal');
       byId.delete(id);
     } else if (deal) byId.set(id, edited(deal, edits, onConflict));
     else onConflict('deleted deal');

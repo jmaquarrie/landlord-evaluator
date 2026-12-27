@@ -1,5 +1,6 @@
 import { listEmailApprovals, withdrawEmailApproval } from '../domain/recipes/emailApprovals.js';
 import { tableRoutes } from './dataTables.js';
+import { createOwned } from '../domain/recordOwners.js';
 import { dataRoutes } from './dataAutomation.js';
 import { removeCall } from '../domain/contactTimeline.js';
 import {website,agentFields} from '../domain/researchRules.js';
@@ -393,7 +394,7 @@ export default async function recipeRoutes(
   app.post('/api/recipes', async (req, reply) => {
     requireOwner(accessOf(req));
     if (req.body?.enabled !== false) mustAskFirst(req, req.body);
-    const created = await createRecipe(db, req.body || {}, { actor: actorOf(req) });
+    const created = await createOwned(db, 'recipes', accessOf(req), req.body?.owner_user_id, () => createRecipe(db, req.body || {}, { actor: actorOf(req) }));
     reply.code(201);
     return created;
   });

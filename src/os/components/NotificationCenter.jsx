@@ -13,6 +13,7 @@ import { addDays, todayIso } from '../format.js';
 import { listenForAlerts } from '../push.js';
 import { entityFilter, useSession } from '../session.jsx';
 import { showToast } from '../toast.js';
+import { ProjectToo } from './DailyBrief.jsx';
 
 const DecisionModal = lazy(() => import('./DecisionModal.jsx'));
 const CreateTaskModal = lazy(() => import('./CallsInbox.jsx').then((m) => ({ default: m.CreateTaskModal })));
@@ -386,13 +387,29 @@ export function NotificationCenterPanel() {
     setActionError(null);
     setUndoItem({ id: item.id, title: item.title, snoozedLabel: label });
     try {
-      await api.post('/api/notifications/snooze', { item_key: item.id, until });
+      const { project } = await api.post('/api/notifications/snooze', { item_key: item.id, until });
+      if (project) setUndoItem({ id: item.id, title: item.title, snoozedLabel: label, until, project });
       nc.reload({ silent: true });
     } catch (err) {
       if (snapshot) nc.setData(snapshot);
       setUndoItem(null);
       setActionError(err);
       showToast(err?.message || 'Could not snooze notification.', { tone: 'danger' });
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  // The rest of the project waits until the same time (F-584).
+  const snoozeProject = async () => {
+    setBusyKey('snooze-project');
+    setActionError(null);
+    try {
+      const { item_keys } = await api.post('/api/notifications/snooze', { item_key: undoItem.id, until: undoItem.until, project: true });
+      setUndoItem({ ...undoItem, project: null, keys: item_keys, whole: undoItem.project.name });
+      await nc.reload({ silent: true });
+    } catch (err) {
+      setActionError(err);
     } finally {
       setBusyKey(null);
     }
@@ -418,8 +435,9 @@ export function NotificationCenterPanel() {
     setBusyKey(`restore:${itemKey}`);
     setActionError(null);
     try {
-      await api.del(`/api/notifications/dismiss/${encodeURIComponent(itemKey)}`);
-      if (undoItem?.id === itemKey) setUndoItem(null);
+      if (Array.isArray(itemKey)) await api.post('/api/notifications/restore', { item_keys: itemKey });
+      else await api.del(`/api/notifications/dismiss/${encodeURIComponent(itemKey)}`);
+      if (undoItem?.id === [itemKey].flat()[0]) setUndoItem(null);
       await nc.reload({ silent: true });
     } catch (err) {
       setActionError(err);
@@ -601,18 +619,21 @@ export function NotificationCenterPanel() {
             {undoItem && (
               <div
                 role="status"
-                className="mb-2.5 flex items-center justify-between gap-2 rounded-lg border border-brand/25 bg-brand-soft px-3 py-2 text-xs text-ink"
+                className="mb-2.5 rounded-lg border border-brand/25 bg-brand-soft px-3 py-2 text-xs text-ink"
               >
+                <div className="flex items-center justify-between gap-2">
                 <span className="min-w-0 truncate">
-                  {undoItem.snoozedLabel
+                  {undoItem.whole ? `All ${undoItem.keys.length} open tasks in “${undoItem.whole}” snoozed until ${undoItem.snoozedLabel}.` : undoItem.snoozedLabel
                     ? `Snoozed until ${undoItem.snoozedLabel} (record unchanged).`
                     : 'Dismissed from notifications (record unchanged).'}
                 </span>
                 <TextButton
-                  onClick={() => restoreOne(undoItem.id)} className="shrink-0"
+                  onClick={() => restoreOne(undoItem.keys || undoItem.id)} className="shrink-0"
                 >
                   Undo
                 </TextButton>
+                </div>
+                {undoItem.project && <ProjectToo project={undoItem.project} busy={!!busyKey} onYes={snoozeProject} onNo={() => setUndoItem({ ...undoItem, project: null })} />}
               </div>
             )}
 

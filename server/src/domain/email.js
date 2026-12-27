@@ -798,8 +798,8 @@ export async function clipEmail(db, body, { actor = 'extension' } = {}) {
   if (!contact) {
     const cid = newId();
     contact = (await db.query(
-      'INSERT INTO contacts (id, kind, name, company, email, tags) VALUES ($1, $2, $3, $4, $5, $6) RETURNING *',
-      [cid, 'Other', senderName || nameFromAddress(senderEmail), company, senderEmail, ['from email', 'gmail']],
+      'INSERT INTO contacts (id, kind, name, company, email, tags, owner_user_id) VALUES ($1, $2, $3, $4, $5, $6, owner_user_for($7)) RETURNING *',
+      [cid, 'Other', senderName || nameFromAddress(senderEmail), company, senderEmail, ['from email', 'gmail'], actor],
     )).rows[0];
     contactAdded = true;
     await audit(db, { actor, action: 'create', recordType: 'contacts', recordId: cid, after: { email: senderEmail, company, via: 'gmail-clip' } });

@@ -57,7 +57,7 @@ const EnhancementsSettings = named(() => import('../Feedback.jsx'), 'Enhancement
 const EmailSettingsSection = lazy(() => import('./EmailSettings.jsx'));
 import { createPasskeyCredential, passkeysSupported } from '../../lib/webauthn.js';
 
-export default function SettingsPage({ section = 'server' }) {
+export default function SettingsPage({ section }) {
   const session = useSession();
   const mine = session.status !== 'ready' || session.isAdmin;
   const active = settingsSection(section, mine);
@@ -1285,7 +1285,7 @@ function UsersSection() {
             { key: 'disabled', label: '', render: (u) => (u.disabled ? <Tag tone="danger">disabled</Tag> : '') },
           ]} />
       )}
-      {editing && <UserModal user={editing.id ? editing : null} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); users.reload(); }} />}
+      {editing && <UserModal user={editing.id ? editing : null} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); users.reload(); window.dispatchEvent(new Event('nectar:accounts')); }} />}
     </Card>
     </>
   );
@@ -1319,7 +1319,7 @@ function AreaSwitches({ areas, onChange }) {
 function UserModal({ user, onClose, onSaved }) {
   const session = useSession();
   const [form, setForm] = useState({
-    name: user?.name || '', email: user?.email || '', password: '', role: user?.role || 'manager', areas: user?.areas || [], disabled: !!user?.disabled,
+    name: user?.name || '', email: user?.email || '', password: '', role: user?.role || 'manager', areas: user?.areas || [], disabled: !!user?.disabled, can_change_owner: !!user?.can_change_owner,
     access: Object.fromEntries((user?.access || []).map((a) => [a.entity_id, a.level])),
   });
   const [error, setError] = useState(null);
@@ -1328,9 +1328,9 @@ function UserModal({ user, onClose, onSaved }) {
     const access = Object.entries(form.access).filter(([, l]) => l).map(([entity_id, level]) => ({ entity_id, level }));
     try {
       if (user) {
-        await api.patch(`/api/users/${user.id}`, { name: form.name, role: form.role, areas: form.areas, disabled: form.disabled, access, ...(form.password ? { password: form.password } : {}) });
+        await api.patch(`/api/users/${user.id}`, { name: form.name, role: form.role, areas: form.areas, can_change_owner: form.can_change_owner, disabled: form.disabled, access, ...(form.password ? { password: form.password } : {}) });
       } else {
-        await api.post('/api/users', { name: form.name, email: form.email, password: form.password, role: form.role, areas: form.areas, access });
+        await api.post('/api/users', { name: form.name, email: form.email, password: form.password, role: form.role, areas: form.areas, can_change_owner: form.can_change_owner, access });
       }
       toastSaved();
       onSaved();
@@ -1401,6 +1401,7 @@ function UserModal({ user, onClose, onSaved }) {
             <p className="mt-2 text-xs text-muted">Contacts are shared with every member. Email, calls, deals and settings are not.</p>
           </div>
         )}
+        {form.role !== 'owner' && <Toggle label="Can change who owns a record" info="Off, what they add is theirs and they can’t give a record to someone else" checked={form.can_change_owner} onChange={(v) => set({ can_change_owner: v })} />}
         {user && <Toggle label="Disabled" info="Signs them out and blocks sign-in" checked={form.disabled} onChange={(v) => set({ disabled: v })} />}
       </div>
     </Modal>

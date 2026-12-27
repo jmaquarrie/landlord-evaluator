@@ -1,3 +1,4 @@
+import { inboxChanged } from '../inboxCounts.js';
 import { chooseOneShot } from '../components/OneShotChooser.jsx';
 import ObjectActions from '../components/ObjectActions.jsx';
 import LinkedText from '../components/LinkedText.jsx';
@@ -229,6 +230,8 @@ function CallsInboxView({ routeCallId }) {
     }
   }, [items, selectedId, routeCallId]);
 
+  const unread = summaryLoad.data?.unread;
+  useEffect(() => { inboxChanged(); }, [unread]); // the menu shows the same number
   const reloadAll = useCallback(async () => {
     await Promise.all([callsLoad.reload(), summaryLoad.reload()]);
   }, [callsLoad, summaryLoad]);

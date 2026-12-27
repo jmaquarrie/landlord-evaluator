@@ -10,6 +10,7 @@ import { api, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 import { ActionsMenu, ErrorNotice, Loading, PageHeader, RequireServer, SkeletonList } from '../components.jsx';
 import EmailFiles from '../components/EmailFiles.jsx';
+import { inboxChanged } from '../inboxCounts.js';
 import RemindMenu from '../components/RemindMenu.jsx';
 import { initials } from '../format.js';
 import { entityFilter, useSession } from '../session.jsx';
@@ -104,6 +105,7 @@ function Email({ id }) {
     `email:${JSON.stringify(scope)}:${status}:${attentionOnly}:${type}:${tag}:${inbox}:${term}`,
   );
   const counts = useLoad(() => api.get('/api/email/counts').catch(() => ({ drafts: 0, attention: 0, later: 0, open: 0 })), 'email-counts');
+  useEffect(() => { inboxChanged(); }, [counts.data?.open]); // the menu shows the same number
   const allTags = useLoad(() => api.get('/api/email/tags'), 'email-tags');
   useEffect(()=>{
     const controller=new AbortController();

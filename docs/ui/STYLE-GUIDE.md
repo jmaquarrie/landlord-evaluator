@@ -113,7 +113,8 @@ is for, in the biggest type on the screen, with its status in colour **and** in 
   profit"), never empty charts or a row of £0.
 - Lists and reports have no single answer. They open with a `FigureRow`: `Stat`s in one box, split by thin lines.
   Never a row of separate boxes ✓.
-- Today says how many things need you, in words under your name, and has no box for it.
+- A line holds at most seven figures; the eighth starts a new line ✓.
+- Today has no count at the top. **Requires your attention** says what needs you, and the bell counts it.
 - After a save, delete or move the screen says so: `toastSaved()`, or `showToast` with **Undo** when it can be put back.
 
 ## What shows and what waits
@@ -235,6 +236,12 @@ Both scroll sideways on a phone by themselves. Split one list under headings wit
 Status, tag and count bubbles are `Tag`, or the `chip` class for a link: 20px tall, 11px text, everywhere ✓.
 
 A control for the next card's top right corner, such as Today's hide and move, goes through `CardCorner`: the ✕ first, then the dotted grip. A link that shows only while you point at the card, such as Show on Today, goes through `CardLink`, which puts it before the card's own buttons. A report made of several cards starts with `CornerBar`, so both appear once. Never float a box of controls over a card's edge.
+
+The bottom right corner of a report resizes it (`ResizeCorner`): half or full width, where two fit side by side. It is the one control allowed on a card's edge.
+
+A chart, or a figure that adds up records, opens them when pressed: `Behind` over the page, never a new page. A button whose words belong in a PDF has `data-reads`, or the PDF leaves it out.
+
+Whose a record is: `OwnerField` in a form, `RecordOwner` at the top of a page, `OwnerMark` for initials where there is no room for a name. Call it "Record owner", never "Owner", which is the entity that owns a property.
 
 Tinted boxes inside a card use `rounded-lg`. Nothing is rounder than 12px except pills ✓.
 

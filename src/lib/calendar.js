@@ -21,7 +21,7 @@ export function calendarRows(events = [], tasks = [], projects = [], properties 
       href: '#/viewings/' + v.id })),
     ...tasks.filter(t => t.due_on).map(t => ({ category: 'Tasks', id: 'task-'+t.id, title: t.name, project: under(t.project_name || names.get(t.project_id), t.property_name || homeOf.get(t.project_id)),
       scheduled_for: String(t.due_on).slice(0,10)+'T12:00:00Z', event_type: 'task',
-      status: t.done_at ? 'completed' : 'scheduled', href: '#/tasks/'+t.project_id+'/'+t.id })),
+      status: t.done_at ? 'completed' : 'scheduled', href: '#/tasks/'+t.project_id+'/'+t.id, owner_user_id: t.owner_user_id })),
   ].sort((a,b) => Date.parse(a.scheduled_for)-Date.parse(b.scheduled_for));
 }
 
@@ -72,4 +72,10 @@ export function dayTimeline(rows, iso, shortest = 30) {
   }
   close();
   return { allDay, timed };
+}
+
+/** How long until a day, in words: "Today", "Tomorrow", "3 days" (F-587). */
+export function daysAway(today, iso) {
+  const n = Math.round((Date.parse(iso) - Date.parse(today)) / 86400000);
+  return n <= 0 ? 'Today' : n === 1 ? 'Tomorrow' : `${n} days`;
 }

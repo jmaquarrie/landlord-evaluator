@@ -8,7 +8,7 @@ import { dealStages, inactiveFrom, milestoneStage } from '../../lib/defaults.js'
 import { api, useLoad } from '../api.js';
 import { useSession } from '../session.jsx';
 import { ErrorNotice, Loading } from '../components.jsx';
-import { RecordSection } from '../records.jsx';
+import { RecordModal } from '../records.jsx';
 import { dayMonth } from '../format.js';
 
 export const METRICS = [
@@ -46,22 +46,27 @@ function GoalRow({ g }) {
 }
 
 
-/** Finance > Goals. */
+/** Finance > Goals: each goal once, with its progress. Click one to change it (F-593). */
 export function Goals() {
   const session = useSession();
   const g = useLoad(() => api.get('/api/goals/progress'), 'goals-full');
   const now = useLoad(() => api.get('/api/metrics'), 'metrics');
+  const [editing, setEditing] = useState(null);
+  const [error, setError] = useState(null);
+  const open = async (id) => {
+    setError(null);
+    try { setEditing(await api.get(`/api/goals/${id}`)); } catch (e) { setError(e); }
+  };
+  const done = () => { setEditing(null); g.reload(); };
   return (
-    <div className="space-y-3 sm:space-y-4">
-      <Card title="Progress" info="Above the line is on pace">
-        <ErrorNotice error={g.error} onRetry={g.reload} />
-        {g.loading ? <Loading /> : !g.data?.length ? <p className="text-sm text-muted">No goals yet. Add one below, for example 10 properties by 2030 or £2,000 a month after mortgages.</p>
-          : <div className="divide-y divide-line">{g.data.map((x) => <GoalRow key={x.id} g={x} />)}</div>}
-      </Card>
+    <Card title="Goals" info="Click a goal to change it" actions={<Button onClick={() => setEditing({})}>Add goal</Button>}>
+      <ErrorNotice error={error || g.error} onRetry={g.error ? g.reload : undefined} />
+      {g.loading && !g.data ? <Loading /> : !g.data?.length ? <p className="text-sm text-muted">No goals yet. For example, 10 properties by 2030 or £2,000 a month after mortgages.</p>
+        : <div className="divide-y divide-line">{g.data.map((x) => <button type="button" key={x.id} onClick={() => open(x.id)} className="block w-full text-left hover:bg-paper/60"><GoalRow g={x} /></button>)}</div>}
       {now.data && (
-        <p className="text-sm text-muted">Today: {METRICS.map((m) => `${m.label.split(/,? \(/)[0]} ${fmt(m.value, now.data[m.value])}`).join(' · ')}</p>
+        <p className="mt-2 border-t border-line pt-2 text-xs text-muted">Today: {METRICS.map((m) => `${m.label.split(/,? \(/)[0]} ${fmt(m.value, now.data[m.value])}`).join(' · ')}</p>
       )}
-      <RecordSection title="Goals" path="goals" addLabel="Add a goal" onChange={g.reload}
+      {editing && <RecordModal title={editing.id ? 'Edit goal' : 'Add goal'} path="goals" record={editing.id ? editing : null}
         fields={[
           { key: 'label', label: 'Goal' },
           { key: 'metric', label: 'Measure', type: 'select', options: METRICS.map((m) => ({ value: m.value, label: m.label })) },
@@ -73,13 +78,8 @@ export function Goals() {
           { key: 'notes', label: 'Notes', type: 'textarea' },
         ]}
         defaults={{ metric: 'properties', start_on: new Date().toISOString().slice(0, 10) }}
-        columns={[
-          { key: 'label', label: 'Goal' },
-          { key: 'metric', label: 'Measure', render: (r) => METRICS.find((m) => m.value === r.metric)?.label },
-          { key: 'target', label: 'Target', align: 'right', render: (r) => fmt(r.metric, Number(r.target)) },
-          { key: 'target_on', label: 'By', render: (r) => dayMonth(r.target_on) },
-        ]} />
-    </div>
+        onClose={() => setEditing(null)} onSaved={done} onDelete={done} />}
+    </Card>
   );
 }
 

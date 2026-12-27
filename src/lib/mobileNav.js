@@ -34,6 +34,8 @@ export const MOBILE_NAV_CATALOG = [
   { id: 'chat', label: 'Chat', mobileLabel: 'Chat', href: '#/chat', group: 'Ask' },
   { id: 'ask', label: 'Search documents', mobileLabel: 'Documents', href: '#/ask', group: 'Ask' },
   { id: 'recipes', label: 'Recipes', mobileLabel: 'Recipes', href: '#/recipes', group: 'Automations' },
+  { id: 'tables', label: 'Tables', mobileLabel: 'Tables', href: '#/recipes/tables', group: 'Data' },
+  { id: 'data-automation', label: 'Data automation', mobileLabel: 'Data', href: '#/recipes/data', group: 'Data' },
   { id: 'settings', label: 'Settings', mobileLabel: 'Settings', href: '#/settings', group: 'System' },
 ];
 

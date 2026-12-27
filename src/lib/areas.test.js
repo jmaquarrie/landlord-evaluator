@@ -11,7 +11,7 @@ describe('areas a manager can be given', () => {
   it('puts every menu page in one area, or leaves it to owners on purpose', () => {
     const inAreas = AREAS.flatMap((a) => a.pages);
     expect(new Set(inAreas).size).toBe(inAreas.length);
-    expect([...new Set(PAGES)].filter((p) => !inAreas.includes(p)).sort()).toEqual(['ask', 'chat', 'history', 'lists', 'settings', 'today']);
+    expect([...new Set(PAGES)].filter((p) => !inAreas.includes(p)).sort()).toEqual(['ask', 'chat', 'data-automation', 'history', 'lists', 'settings', 'today']);
     expect(AREA_GROUPS.flatMap((g) => g.areas.map((a) => a.id)).sort()).toEqual([...AREA_IDS].sort());
   });
 

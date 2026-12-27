@@ -17,7 +17,7 @@ The existing recipe scheduler handles triggers, waits, branches, loops, approval
 
 ## Tables
 
-Automations › Tables holds named tables with your own columns: words, numbers, money, dates, or yes and no. To compare quotes:
+Data › Tables holds named tables with your own columns: words, numbers, money, dates, or yes and no. To compare quotes:
 
 1. **Find people**, then **Send an email** to everyone found.
 2. **Wait for a reply**. Under Save each reply to a table choose a table or New table, and say how long to collect replies for.

@@ -1,5 +1,6 @@
 import { addRow, createTable, deleteRow, deleteTable, getTable, listTables, readAgain, tableRows, updateRow, updateTable } from '../domain/dataTables.js';
-import { actorOf } from './records.js';
+import { accessOf, actorOf } from './records.js';
+import { createOwned } from '../domain/recordOwners.js';
 
 const base = '/api/tables';
 
@@ -7,7 +8,7 @@ const base = '/api/tables';
 export function tableRoutes(app, { db, personOnly }) {
   const owned = (handler) => async (req, reply) => { personOnly(req); return handler(req, { actor: actorOf(req) }, reply); };
   app.get(base, owned(() => listTables(db)));
-  app.post(base, owned(async (req, who, reply) => { reply.code(201); return createTable(db, req.body, who); }));
+  app.post(base, owned(async (req, who, reply) => { reply.code(201); return createOwned(db, 'tables', accessOf(req), req.body?.owner_user_id, () => createTable(db, req.body, who)); }));
   app.get(`${base}/:id`, owned(async (req) => ({
     table: await getTable(db, req.params.id),
     rows: await tableRows(db, req.params.id),

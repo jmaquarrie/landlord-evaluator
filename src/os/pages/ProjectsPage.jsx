@@ -1,4 +1,5 @@
 // Parts shared by the projects and tasks screens: the month calendar and the New project window.
+import { OwnerField } from '../components/RecordOwner.jsx';
 import { useState } from 'react';
 import { useStore } from '../../state/store.jsx';
 import { money } from '../fields.js';
@@ -223,7 +224,7 @@ export function NewProjectModal({ entities, defaultEntity, onClose, onSaved, def
       if (!tplId && !defaults.investment) {
         const project = await api.post('/api/projects', {
           entity_id:form.entity_id, property_id:form.property_id || null, name:form.name.trim(),
-          data:{startOn:form.start_on},
+          data:{startOn:form.start_on}, owner_user_id:form.owner_user_id,
         });
         return onSaved(project);
       }
@@ -254,6 +255,7 @@ export function NewProjectModal({ entities, defaultEntity, onClose, onSaved, def
         </details>}
         <TextInput label="Start date" type="date" hint={deal ? "Usually the day the offer was accepted" : undefined} value={form.start_on} onChange={(v) => set({ start_on: v })} />
         <Select label={deal ? 'Already completed on a property?' : 'Property (optional)'} disabled={!!defaults.property_id} value={form.property_id} onChange={(v) => set({ property_id: v })} options={[{ value: '', label: 'Not added yet' }, ...(props.data || []).map((p) => ({ value: p.id, label: p.name }))]} />
+        <OwnerField value={form.owner_user_id} onChange={(v) => set({ owner_user_id: v })} />
         {deal && linked && <div className="text-sm text-muted">Link to {linked.name} · {linked.acquired_on || 'Check completion date'} · {money(linked.purchase_price)}. This will also mark completion on the project.</div>}
       </div>
     </Modal>

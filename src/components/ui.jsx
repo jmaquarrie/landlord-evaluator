@@ -234,12 +234,12 @@ const FigureCells = ({ children }) => (
   </InRow.Provider>
 );
 
-/** One headline figure. In a `FigureRow` or an `Answer` it is part of the row; by itself it has its own box (F-121). */
-export function Stat({ label, value, hint, info, href, dark: _dark, tone = 'neutral' }) {
+/** One headline figure, at most seven to a line. In a `FigureRow` or an `Answer` it is part of the row; by itself it has its own box (F-121). */
+export function Stat({ label, value, hint, info, href, onClick, dark: _dark, tone = 'neutral' }) {
   const inRow = useContext(InRow);
-  const Box = href ? 'a' : 'div';
+  const Box = href ? 'a' : onClick ? 'button' : 'div';
   return (
-    <Box data-figure="" href={href} className={cx('min-w-0 px-3 py-2', inRow ? 'grow basis-[40%] border-l border-t border-line bg-surface sm:basis-[8.5rem]' : 'panel h-full', href && 'block hover:bg-paper/60')}>
+    <Box data-figure="" data-reads="" href={href} onClick={onClick} type={Box === 'button' ? 'button' : undefined} className={cx('min-w-0 text-left px-3 py-2', inRow ? 'grow basis-[40%] border-l border-t border-line bg-surface sm:basis-[max(8.5rem,14.28%)]' : 'panel h-full', (href || onClick) && 'block hover:bg-paper/60')}>
       <div className="flex items-center gap-1">
         <span className="truncate text-2xs font-semibold uppercase tracking-wide text-muted">{label}</span>
         {info && <Info>{info}</Info>}
@@ -940,7 +940,7 @@ export function Modal({ open, title, onClose, children, footer, wide, above, can
   // A dialog opened from a menu is not in it.
   return <>{folded && createPortal(
     <button type="button" onClick={reopen} aria-label={`Open ${title} again`} title={`Open ${title} again`}
-      className="panel-pop flex h-11 min-w-0 max-w-[13rem] items-center gap-2 px-3 text-sm font-semibold text-ink hover:border-brand">
+      className="panel-pop flex h-11 max-w-[13rem] shrink-0 items-center gap-2 px-3 text-sm font-semibold text-ink hover:border-brand">
       <Glyph name="up" className="text-muted" /><span className="truncate">{title}</span>
     </button>, dockRow())}{createPortal(
     <InMenu.Provider value={false}><div className={cx('modal-overlay fixed inset-0 flex items-end justify-center overflow-y-auto overscroll-contain bg-scrim/45 pt-safe backdrop-blur-[1px] sm:items-start sm:p-6', above ? 'z-[120]' : 'z-[100]')} style={folded ? { display: 'none' } : undefined} onMouseDown={onClose}>

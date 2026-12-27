@@ -25,6 +25,7 @@ import { WalkthroughProvider, useWalkthrough } from './os/components/Walkthrough
 import { WALKTHROUGH_GROUPS, availableWalkthroughs, walkthroughForSection } from './lib/walkthroughs.js';
 import { logEvent } from './os/appLog.js';
 import { AccountMenu } from './os/Account.jsx';
+import { useInboxCounts } from './os/inboxCounts.js';
 import { ActionsMenu, SectionBarContext, SignInLink } from './os/components.jsx';
 import { sectionBarFor } from './lib/sectionNav.js';
 import { FINANCE_TABS, SECTION_LINKS, findSection } from './lib/pageSections.js';
@@ -132,6 +133,8 @@ const NAV = [
   { id: 'finance-suppliers', label: 'Agents and invoices', href: '#/finance/suppliers', icon: icon(<><path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3Z" /><path d="M9 8h6M9 12h6" /></>) },
   { id: 'owners', label: 'Owners', href: '#/owners', icon: icon(<><circle cx="8" cy="15" r="4" /><path d="m11 12 8-8M16 7l3 3" /></>) },
   { id: 'recipes', label: 'Recipes', href: '#/recipes', icon: icon(<><circle cx="6" cy="6" r="2.5" /><circle cx="18" cy="6" r="2.5" /><circle cx="12" cy="18" r="2.5" /><path d="M8.5 6h7M7.5 8l3.5 7.5M16.5 8l-3.5 7.5" /></>) },
+  { id: 'tables', label: 'Tables', href: '#/recipes/tables', icon: icon(<><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M3 9.5h18M3 14.5h18M9 9.5V20" /></>) },
+  { id: 'data-automation', label: 'Data automation', href: '#/recipes/data', icon: icon(<><ellipse cx="12" cy="5.5" rx="7.5" ry="2.5" /><path d="M4.5 5.5v13c0 1.4 3.4 2.5 7.5 2.5s7.5-1.1 7.5-2.5v-13M4.5 12c0 1.4 3.4 2.5 7.5 2.5s7.5-1.1 7.5-2.5" /></>) },
   { id: 'settings', label: 'Settings', href: '#/settings', icon: icon(<><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0" /><circle cx="16" cy="6" r="2" /><circle cx="10" cy="12" r="2" /><circle cx="18" cy="18" r="2" /></>) },
 ];
 
@@ -143,8 +146,11 @@ const SECTION_NAV = {
   growth:'growth', 'lender-pack': 'finance-borrowing', finance: 'finance', statement: 'finance-suppliers', dashboards: 'dashboards', reports: 'reports', history: 'history', settings: 'settings', ask: 'ask', chat: 'chat', workshop: 'settings', email: 'email', scan: 'scan',
 };
 
+const DATA_PAGES = { tables: 'tables', data: 'data-automation' };
+
 /** The menu page an address belongs to. */
 function activePage(section, id) {
+  if (section === 'recipes' && DATA_PAGES[id]) return DATA_PAGES[id];
   if (section === 'finance') return findSection(FINANCE_TABS, id).tab.nav;
   if (section === 'portfolio' && ['entities', 'people'].includes(id)) return 'owners';
   return SECTION_NAV[section] ?? 'today';
@@ -153,7 +159,7 @@ function activePage(section, id) {
 // Breadcrumbs: [label, href] pairs, every part a link (F-263). Record pages add the list they belong to.
 const GROUP_HOME = {
   Home: '#/', Inbox: '#/email', Portfolio: '#/portfolio', Work: '#/tasks', Finance: '#/finance',
-  Contacts: '#/contacts', Automations: '#/recipes', Ask: '#/chat', System: '#/settings',
+  Contacts: '#/contacts', Automations: '#/recipes', Data: '#/recipes/tables', Ask: '#/chat', System: '#/settings',
 };
 const BREADCRUMB_LABELS = {
   '': ['Home', 'Today'],
@@ -182,6 +188,8 @@ const BREADCRUMB_LABELS = {
   viewings: ['Inbox', 'Calendar'],
   calendar: ['Inbox', 'Calendar'],
   recipes: ['Automations', 'Recipes'],
+  tables: ['Data', 'Tables'],
+  data: ['Data', 'Data automation'],
   engagement: ['Automations', 'Engagement'],
   call: ['Automations', 'Recipes', 'One-shot'],
   finance: ['Finance', 'Overview'],
@@ -203,7 +211,7 @@ const CRUMB_HREF = {
   Today: '#/', Dashboards: '#/dashboards', 'Custom reports': '#/reports', Calls: '#/calls', History: '#/history',
   Pipeline: '#/deals', Opportunities: '#/deal-inbox', Calendar: '#/viewings', 'Buy box': '#/buy-box', 'Area finder': '#/areas',
   Rents: '#/rents', 'Rental rules': '#/rental-rules', Outreach: '#/outreach', Assumptions: '#/buy-box', 'Projects & tasks': '#/tasks', 'Maintenance projects': '#/maintenance', 'Tenant projects': '#/tenant-projects', 'Smart lists': '#/lists',
-  Properties: '#/portfolio', Recipes: '#/recipes', Engagement: '#/engagement', Overview: '#/finance',
+  Properties: '#/portfolio', Recipes: '#/recipes', Tables: '#/recipes/tables', 'Data automation': '#/recipes/data', Engagement: '#/engagement', Overview: '#/finance',
   'Capital and growth': '#/growth', 'Agents and invoices': '#/finance/suppliers', Borrowing: '#/finance/borrowing', Owners: '#/owners', People: '#/contacts', Companies: '#/companies', Email: '#/email', Chat: '#/chat',
   'Search documents': '#/ask', Settings: '#/settings',
 };
@@ -214,7 +222,7 @@ function breadcrumbs(section, id) {
     return [['Finance', '#/finance'], [tab.label, tab.id === 'overview' ? '#/finance' : `#/finance/${tab.id}`]];
   }
   const owners = section === 'portfolio' && ['entities', 'people'].includes(id);
-  const labels = BREADCRUMB_LABELS[owners ? 'owners' : section || ''] || ['Home', section || 'Today'];
+  const labels = BREADCRUMB_LABELS[owners ? 'owners' : section === 'recipes' && DATA_PAGES[id] ? id : section || ''] || ['Home', section || 'Today'];
   return labels.map((label, i) => {
     if (i === 0) return [label, GROUP_HOME[label] || '#/'];
     // The last part of a record page links to the record itself.
@@ -737,7 +745,8 @@ function Sidebar({ active: here, settings, onNavigate }) {
   const openDeals = deals.filter((d) => isOpenDeal(d, stageMeta)).length;
   const chip = (n, title) => n > 0 && <span className="chip ml-auto bg-brand-bright text-onbright" title={title}>{n}</span>;
   const badge = chip(count, 'New opportunities to review');
-  const badges = { 'deal-inbox': badge, deals: chip(openDeals, 'Open deals past Lead') };
+  const waiting = useInboxCounts(here);
+  const badges = { 'deal-inbox': badge, deals: chip(openDeals, 'Open deals past Lead'), email: chip(waiting.email, 'Emails to do'), calls: chip(waiting.calls, 'Unread calls') };
   const leave = () => { setMenu(null); onNavigate?.(); };
   const item = (n) => (
     <a
@@ -796,6 +805,7 @@ function Sidebar({ active: here, settings, onNavigate }) {
                   {links[0].icon}
                   <span className="truncate">{entry.groupLabel}</span>
                   {entry.groupLabel === 'Portfolio' && badge}
+                  {entry.groupLabel === 'Inbox' && chip(links.reduce((t, l) => t + (waiting[l.id] || 0), 0), 'Emails to do and unread calls')}
                 </a>
                 {links.length > 1 && <button
                   type="button"
@@ -1934,7 +1944,7 @@ function Shell() {
 
   const active = activePage(section, id);
   const ownerSetting = section === 'settings' && id && session.status === 'ready' && !session.isAdmin && settingsSection(id, false) !== id;
-  const allowed = section === 'sign-in-link' || !ownerSetting && session.canOpen((section === 'recipes' && { data: 'data-automation', marketplace: 'marketplace' }[id]) || active);
+  const allowed = section === 'sign-in-link' || !ownerSetting && session.canOpen((section === 'recipes' && id === 'marketplace' && id) || active);
   if (allowed && section === 'deal' && tab === 'pack') return <Suspense fallback={null}><OfferPackPage id={id} /></Suspense>;
   if (allowed && section === 'lender-pack' && id === 'print') return <Suspense fallback={null}><LenderFigures /></Suspense>;
   if (section === 'sign-in-link') return <div className="min-h-screen bg-paper px-4 py-10"><SignInLink /></div>;

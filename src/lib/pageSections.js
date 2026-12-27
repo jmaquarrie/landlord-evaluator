@@ -33,7 +33,10 @@ export const PROPERTY_TABS = ordered([
     { id: 'returns', label: 'Returns', hint: 'Yield, cash on cash, ROI, IRR and NPV', open: true },
     { id: 'money', label: 'Income and costs', hint: 'What came in and went out', open: true },
   ] },
-  { id: 'documents', label: 'Documents', sections: [{ id: 'documents', label: 'Documents', main: true }] },
+  { id: 'documents', label: 'Attached', sections: [
+    { id: 'linked', label: 'Linked records', hint: 'People, projects, deals, events and recipes', main: true },
+    { id: 'documents', label: 'Documents', main: true },
+  ] },
   { id: 'timeline', label: 'Activity', ownerOnly: true, sections: [
     { id: 'emails', area: 'email', label: 'Emails', hint: 'Mail linked to this property' },
     { id: 'activity', label: 'Activity', hint: 'Everything that happened here', open: true, adminOnly: true },

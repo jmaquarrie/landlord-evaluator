@@ -1,6 +1,6 @@
 // Print and Save as PDF for a report or a dashboard. Both use the same pages, made in the browser from
 // what is on screen, with the filters picked (F-579, decision 170).
-import { useRef, useState } from 'react';
+import { createContext, useContext, useRef, useState } from 'react';
 import { noticeDialog } from '../ConfirmDialog.jsx';
 import { ActionsMenu } from '../components.jsx';
 import { saveBlob } from '../api.js';
@@ -42,8 +42,12 @@ export function useReport({ title, about, before, disabled }) {
   };
 }
 
+/** True around the reports on Today, which has no Actions menus. Print one from its own page. */
+export const NoReportMenu = createContext(false);
+
 /** The Actions menu of a Finance report. `items` are added after Print and Save as PDF. */
 export default function ReportMenu({ items = [], ...report }) {
   const { area, items: files } = useReport(report);
+  if (useContext(NoReportMenu)) return null;
   return <span ref={area} className="contents"><ActionsMenu size="sm" items={[...files, ...items]} /></span>;
 }

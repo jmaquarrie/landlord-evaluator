@@ -23,6 +23,13 @@ describe('section bar (F-259)', () => {
     for (const s of ['workflows', 'workshop']) expect(sectionBarFor(s)).toBeNull(); // both are in Settings
   });
 
+  it('gives Tables and Data automation a bar of their own (F-595)', () => {
+    const bar = sectionBarFor('recipes', 'tables');
+    expect([bar.title, bar.tabs.map((t) => t.label)]).toEqual(['Data', ['Tables', 'Data automation']]);
+    expect(sectionBarFor('recipes', 'data').page).toBe('Data automation');
+    expect(sectionBarFor('recipes').tabs.map((t) => t.label)).toEqual(['Recipes', 'Recipe Marketplace']);
+  });
+
   it('never has more than six tabs', () => {
     for (const bar of SECTION_BARS) expect([bar.key, bar.tabs.length <= MAX_TABS]).toEqual([bar.key, true]);
   });
@@ -47,7 +54,8 @@ describe('section bar (F-259)', () => {
 
   it('gives every menu page a bar named after its destination, with one settings link at most', () => {
     const sections = { projects: 'tasks' };
-    const barFor = (id) => { const [s, sub] = id.startsWith('finance-') ? ['finance', FINANCE_TABS.find((t) => t.nav === id).id] : [sections[id] || id]; return sectionBarFor(s, sub); };
+    const inside = { tables: ['recipes', 'tables'], 'data-automation': ['recipes', 'data'] };
+    const barFor = (id) => { const [s, sub] = inside[id] || (id.startsWith('finance-') ? ['finance', FINANCE_TABS.find((t) => t.nav === id).id] : [sections[id] || id]); return sectionBarFor(s, sub); };
     for (const d of DESTINATIONS.filter((x) => x.label)) {
       for (const id of d.ids) {
         const bar = barFor(id);

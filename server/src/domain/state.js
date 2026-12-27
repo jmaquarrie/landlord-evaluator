@@ -2,6 +2,7 @@ import { recordDealEdit } from './dealStage.js';
 // Bridges the browser app (one JSON state object) and the database.
 // Deals go to the deals table (the whole deal object in `data`); everything else to app_state.
 import { audit } from './audit.js';
+import { ownerForNew } from './recordOwners.js';
 
 import { DEFAULT_ASSUMPTIONS, DEFAULT_BUY_BOX, DEFAULT_SETTINGS, mergeAssumptions } from '../../../src/lib/defaults.js';
 import { badRequest, conflict } from './errors.js';
@@ -15,6 +16,7 @@ function browserDeal(d) {
     ...d.data,
     id: d.id,
     stage: d.stage,
+    ...(d.owner_user_id ? { ownerId: d.owner_user_id } : {}),
     ...(buyerId ? { buyerId } : {}),
     ...(d.project_id ? { projectId: d.project_id } : {}),
     ...(propertyId ? { propertyId } : {}),
@@ -39,7 +41,7 @@ export async function readState(db) {
 
 // Save a browser's edits, leaving server changes on other fields intact. Lock in
 // a consistent order and commit or reject the whole edit, including settings.
-export async function saveEdits(db, changes, actor) {
+export async function saveEdits(db, changes, actor, access = {}) {
   const valid = (edits) =>
     Array.isArray(edits) &&
     edits.every((e) => typeof e?.key === 'string' && !['__proto__', 'constructor', 'prototype'].includes(e.key));
@@ -80,7 +82,7 @@ export async function saveEdits(db, changes, actor) {
     });
     const patch = { deals: next.deals.filter((d) => ids.has(d.id)) };
     for (const key of Object.keys(changes.values)) patch[key] = next[key];
-    await writeState(tx, patch, { actor, mode: 'patch', ids });
+    await writeState(tx, patch, { actor, access, mode: 'patch', ids });
     return readState(tx);
   });
 }
@@ -92,7 +94,7 @@ export async function saveEdits(db, changes, actor) {
  * pulledAt: when the browser last read the server. Deals the server created after that (listing
  * intake, another device) are kept and returned in `newDeals` for the browser to add.
  */
-export async function writeState(db, state, { actor = 'owner', mode = 'replace', pulledAt = null, ids = null } = {}) {
+export async function writeState(db, state, { actor = 'owner', access = {}, mode = 'replace', pulledAt = null, ids = null } = {}) {
   const counts = { created: 0, updated: 0, deleted: 0, unchanged: 0 };
   const incoming = (Array.isArray(state.deals) ? state.deals : []).filter((d) => d && d.id);
   const existing = new Map(
@@ -123,10 +125,12 @@ export async function writeState(db, state, { actor = 'owner', mode = 'replace',
       throw conflict('A newer copy of this deal is available. Reload before saving.');
     }
     if (!before) {
+      // A backup can name an account that isn't on this server, so what it brings belongs to whoever imports it.
+      const owner = await ownerForNew(db, access, mode === 'merge' ? null : raw.ownerId);
       const { rows } = await db.query(
-        'INSERT INTO deals (id, stage, data, created_at) VALUES ($1, $2, $3, COALESCE($4::timestamptz, now())) RETURNING *',
+        'INSERT INTO deals (id, stage, data, created_at, owner_user_id) VALUES ($1, $2, $3, COALESCE($4::timestamptz, now()), COALESCE($5, first_owner_user())) RETURNING *',
         // Normal sync stamps server time, so "created after the browser's last pull" means created elsewhere.
-        [deal.id, stage, JSON.stringify(deal), mode === 'merge' ? deal.createdAt || null : null],
+        [deal.id, stage, JSON.stringify(deal), mode === 'merge' ? deal.createdAt || null : null, owner ?? null],
       );
       await audit(db, { actor, action: 'create', recordType: 'deals', recordId: deal.id, after: rows[0] });
       counts.created++;
