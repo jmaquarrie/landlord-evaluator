@@ -117,22 +117,35 @@ export default function InlineCell({
     );
   }
 
+  const startEdit = (e) => {
+    e.stopPropagation();
+    setDraft(value ?? '');
+    setEditing(true);
+  };
+
   return (
-    <button
-      type="button"
-      onClick={(e) => {
-        e.stopPropagation();
-        setDraft(value ?? '');
-        setEditing(true);
-      }}
-      aria-label={`Edit ${label || field}`}
-      className="group/cell -mx-1 inline-flex max-w-full items-center gap-1 rounded-md px-1 py-0.5 text-left transition hover:bg-paper focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand"
+    <span
+      className="group/cell inline-flex max-w-full items-center gap-1"
+      onClick={(e) => e.stopPropagation()}
     >
-      <span className={cx('min-w-0 truncate', isEmpty && 'text-muted')}>{shown}</span>
-      <Glyph
-        name="edit"
-        className="!h-3 !w-3 shrink-0 text-muted opacity-0 transition group-hover/cell:opacity-80 group-focus-visible/cell:opacity-80"
-      />
-    </button>
+      <span
+        className={cx('min-w-0 truncate', isEmpty && 'text-muted')}
+        onDoubleClick={(e) => {
+          if (e.target.closest('a, button')) return;
+          startEdit(e);
+        }}
+      >
+        {shown}
+      </span>
+      <button
+        type="button"
+        onClick={startEdit}
+        aria-label={`Edit ${label || field}`}
+        title={`Edit ${label || field}`}
+        className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-muted opacity-60 transition hover:bg-paper hover:text-ink hover:opacity-100 focus-visible:opacity-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand"
+      >
+        <Glyph name="edit" className="!h-3.5 !w-3.5" />
+      </button>
+    </span>
   );
 }
