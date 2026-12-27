@@ -31,7 +31,7 @@ function Row({ name, about, kind, icon, href, onClick, on = [], menu }) {
           {on.map((d) => <a key={d.href} href={d.href} className="chip relative z-10 bg-sky-50 text-sky-800 hover:bg-sky-100">{d.name}</a>)}
         </span>
       )}
-      {kind && <Tag tone="neutral" className="hidden shrink-0 sm:inline-flex">{kind}</Tag>}
+      {kind && <span className="hidden shrink-0 sm:block"><Tag tone="neutral">{kind}</Tag></span>}
       {menu?.length > 0 && <span className="relative z-10 -mr-1.5 shrink-0"><ActionsMenu icon="more" label={`Actions for ${name}`} items={menu} /></span>}
     </li>
   );
