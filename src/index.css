@@ -465,6 +465,18 @@ table > thead th button {
 .detail-pill::selection { background: rgb(var(--brand)); color: rgb(var(--surface)); }
 @media (max-width: 639px) { [role="dialog"] .detail-field { font-size: 16px; } }
 
+/* The price slider in Negotiate price. The line and both sides' prices are drawn behind it (NegotiateModal.jsx). */
+.price-range { appearance: none; background: transparent; margin: 0; cursor: grab; touch-action: pan-y; }
+.price-range:active { cursor: grabbing; }
+.price-range::-webkit-slider-thumb { appearance: none; width: 1.75rem; height: 1.75rem; border-radius: 9999px; background: rgb(var(--surface)); border: 3px solid rgb(var(--ink)); box-shadow: 0 1px 4px rgb(0 0 0 / 0.25); }
+.price-range::-moz-range-thumb { box-sizing: border-box; width: 1.75rem; height: 1.75rem; border-radius: 9999px; background: rgb(var(--surface)); border: 3px solid rgb(var(--ink)); }
+.price-range:focus-visible { outline: none; }
+.price-range:focus-visible::-webkit-slider-thumb { outline: 3px solid rgb(var(--brand)); outline-offset: 2px; }
+.price-range:focus-visible::-moz-range-thumb { outline: 3px solid rgb(var(--brand)); outline-offset: 2px; }
+
+/* The one big figure of a window (FigureInput) keeps its size where phones set every other field to 16px. */
+@media (max-width: 639px) { input.figure-input { font-size: 2.25rem !important; } }
+
 /* A link to something this person can't open is plain text (session.jsx says what that is). */
 [data-without~='settings'] a[href^='#/settings/']:not([href*='/account'], [href*='/appearance'], [href*='/notifications']),
 [data-without~='email'] a[href^='#/email'],
