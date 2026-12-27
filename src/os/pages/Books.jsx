@@ -146,7 +146,7 @@ export function CategoryList({ rows, limit = 8 }) {
             className="block rounded-lg px-2 py-1.5 transition hover:bg-paper"
             title={`View ${c.category} costs`}
           >
-            <div className="flex justify-between gap-2 text-sm">
+            <div data-line="" className="flex justify-between gap-2 text-sm">
               <span className="truncate font-medium text-ink">{c.category}</span>
               <span className="shrink-0 tabular-nums">{gbp2(-c.amount)}</span>
             </div>

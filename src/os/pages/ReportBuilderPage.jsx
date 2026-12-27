@@ -2,6 +2,7 @@
 // Supports all NectarOS object types, dynamic custom fields, associated object joins,
 // typed filters, date bucketing, multi-metric aggregation, 9 visualisations, CSV export,
 // saved report CRUD, starter templates, and pinning directly to Dashboards.
+import { useReport } from '../components/ReportMenu.jsx';
 import OnToday from '../components/OnToday.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Card, CornerControls, Notice, Segmented, Select, Tag, TextInput, cx, Chip, TextButton, BackLink, Heading, Input, Advanced, Buttons } from '../../components/ui.jsx';
@@ -625,6 +626,8 @@ function ReportStudio({ schema, dashboards = [], reloadDashboards = null, initia
     }
   };
 
+  const report = useReport({ title: name.trim() || 'Custom report', disabled: running || !result, before: () => setMobilePane('preview') });
+
   const isGroupedFieldDate = config.groupBy && fieldsByKey[config.groupBy]?.type === 'date';
   const isBreakFieldDate = config.breakDownBy && fieldsByKey[config.breakDownBy]?.type === 'date';
   const showGroupings = config.chartType !== 'table' && config.chartType !== 'kpi';
@@ -655,6 +658,7 @@ function ReportStudio({ schema, dashboards = [], reloadDashboards = null, initia
               menu={[
                 session.isOwner && { label: selectedDashboardIds.length > 0 ? `Change dashboards (${selectedDashboardIds.length})` : 'Add to dashboard', onClick: () => setDashModalOpen(true) },
                 selectedDashboardIds.length > 0 && { label: 'Open dashboard', onClick: () => navigate(`/dashboards/${encodeURIComponent(selectedDashboardIds[0])}`) },
+                ...report.items,
                 { label: 'Export CSV', onClick: exportCsv },
                 session.isOwner && reportId && { label: 'Save as a copy', icon: 'copy', disabled: saving, onClick: () => saveReport({ asNew: true }) },
               ]}
@@ -749,7 +753,7 @@ function ReportStudio({ schema, dashboards = [], reloadDashboards = null, initia
         </aside>
 
         {/* CENTRE PANE: Visualisation Picker & Live Canvas */}
-        <section className={cx('flex min-w-0 flex-col gap-3 sm:gap-4', mobilePane !== 'preview' && 'hidden xl:flex')}>
+        <section ref={report.area} className={cx('flex min-w-0 flex-col gap-3 sm:gap-4', mobilePane !== 'preview' && 'hidden xl:flex')}>
           {/* Chart Picker Bar */}
           <div className="panel flex flex-wrap items-center justify-between gap-2 px-2.5 py-2">
             <div className="flex flex-wrap gap-1" role="group" aria-label="Chart type">
@@ -786,15 +790,15 @@ function ReportStudio({ schema, dashboards = [], reloadDashboards = null, initia
 
           {/* Totals Summary Strip */}
           {result && (
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
-              <div className="panel px-3 py-2">
+            <div className={cx('grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4', config.chartType === 'kpi' && 'no-print')}>
+              <div data-figure="" className="panel px-3 py-2">
                 <div className="text-2xs font-semibold uppercase tracking-wide text-muted">Matching records</div>
                 <div className="font-display text-lg font-bold tabular-nums text-ink">
                   {(result.totals?.totalRecords ?? 0).toLocaleString('en-GB')}
                 </div>
               </div>
               {(result.metrics || []).slice(0, 3).map((m) => (
-                <div key={m.key} className="panel px-3 py-2">
+                <div key={m.key} data-figure="" className="panel px-3 py-2">
                   <div className="truncate text-2xs font-semibold uppercase tracking-wide text-muted">{m.label}</div>
                   <div className="font-display text-lg font-bold tabular-nums text-brand">
                     {formatReportValue(result.totals?.[m.key] ?? 0, m.format)}
@@ -805,6 +809,7 @@ function ReportStudio({ schema, dashboards = [], reloadDashboards = null, initia
           )}
 
           {/* Main Chart / Table Preview Card */}
+          {description.trim() && <p data-print="" hidden>{description}</p>}
           <Card
             title={name || 'Preview'}
             subtitle={result
@@ -822,6 +827,10 @@ function ReportStudio({ schema, dashboards = [], reloadDashboards = null, initia
               />
             ) : (
               <Notice tone="info">Choose fields on the left or pick a chart type above to preview your report.</Notice>
+            )}
+            {/* Nobody can point at a chart on paper, so its figures go under it. */}
+            {result && showGroupings && config.chartType !== 'pivot' && viewMode !== 'data' && result.rows?.length > 0 && (
+              <div data-print="" hidden><ReportChart result={result} chartTypeOverride="pivot" /></div>
             )}
           </Card>
 

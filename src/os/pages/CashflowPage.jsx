@@ -7,7 +7,7 @@ import { api, useLoad } from '../api.js';
 import { EntityDot, ErrorNotice, Loading } from '../components.jsx';
 import { useSession } from '../session.jsx';
 import { todayIso } from '../format.js';
-import ExportPdf from '../components/ExportPdf.jsx';
+import ReportMenu from '../components/ReportMenu.jsx';
 import { CHART } from '../../lib/chartColours.js';
 
 const BASE = CHART.in;
@@ -35,7 +35,7 @@ export function Cashflow({ filter }) {
     ? `+${val('rateRisePoints')} pts rates · ${val('voidMonthsPerProperty')} void mo · ${val('rentDropPercent')}% rent drop · ${gbp(val('bigRepairGbp'))} repair${stressFixed ? ' · incl. fixed' : ''}`
     : "How long each entity's cash lasts";
   return (
-    <CornerBar actions={<ExportPdf title="Cashflow" about="Next 12 months" disabled={!data.data} />}>
+    <CornerBar actions={<ReportMenu title="Cashflow" about="Next 12 months" disabled={!data.data} />}>
       <Card
         title="Stress test"
         subtitle={stressOpen ? "How long each entity's cash lasts" : summary}

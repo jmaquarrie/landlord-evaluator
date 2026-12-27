@@ -13,6 +13,7 @@ import { ActionsMenu, ErrorNotice, Loading, PageHeader, RequireServer, TableHead
 import { COSTS, CategoryList, INCOME, KpiTile, MonthsChart, PropertyTable, SyncBar, gbp, taxYears, useBooks } from './Books.jsx';
 import { DefaultDates, DefaultDatesModal, useFinancePeriod } from '../components/FinancePeriod.jsx';
 import ReportChart from '../components/ReportChart.jsx';
+import { useReport } from '../components/ReportMenu.jsx';
 import OnToday from '../components/OnToday.jsx';
 import { useReportFilter } from '../components/ReportEdit.jsx';
 import { DEFAULT_DATES, defaultPeriod } from '../../lib/financePeriods.js';
@@ -94,22 +95,22 @@ export function SalesPipelineCard({ compact = false, dealStageMeta: propMeta = n
     <Card
       title="Sales & pipeline completion"
       subtitle={rawActiveValue > 0 ? `Weighted against ${gbp(rawActiveValue)} active gross value` : 'Weighted by stage completion %'}
-      actions={<a href="#/deals" className="text-xs font-medium text-brand hover:underline">Pipeline</a>}
+      actions={<a href="#/deals" className="no-print text-xs font-medium text-brand hover:underline">Pipeline</a>}
     >
       <div className={compact ? 'grid grid-cols-2 gap-1.5' : 'grid grid-cols-2 gap-1.5 sm:grid-cols-4'}>
-        <div className="rounded-lg border border-line/80 bg-paper/70 px-2.5 py-1.5">
+        <div data-figure="" className="rounded-lg border border-line/80 bg-paper/70 px-2.5 py-1.5">
           <div className="truncate text-2xs font-medium text-muted">Active deals</div>
           <div className="font-display text-lg font-bold leading-tight tabular-nums text-ink">{activeCount}</div>
         </div>
-        <div className="rounded-lg border border-line/80 bg-paper/70 px-2.5 py-1.5">
+        <div data-figure="" className="rounded-lg border border-line/80 bg-paper/70 px-2.5 py-1.5">
           <div className="truncate text-2xs font-medium text-muted">Weighted pipeline</div>
           <div className="font-display text-lg font-bold leading-tight tabular-nums text-brand">{gbp(weightedValue)}</div>
         </div>
-        <div className="rounded-lg border border-line/80 bg-paper/70 px-2.5 py-1.5">
+        <div data-figure="" className="rounded-lg border border-line/80 bg-paper/70 px-2.5 py-1.5">
           <div className="truncate text-2xs font-medium text-muted">Closed deals</div>
           <div className="font-display text-lg font-bold leading-tight tabular-nums text-ink">{closedCount}</div>
         </div>
-        <div className="rounded-lg border border-line/80 bg-paper/70 px-2.5 py-1.5">
+        <div data-figure="" className="rounded-lg border border-line/80 bg-paper/70 px-2.5 py-1.5">
           <div className="truncate text-2xs font-medium text-muted">Won deals</div>
           <div className="font-display text-lg font-bold leading-tight tabular-nums text-emerald-700">{wonCount}</div>
         </div>
@@ -120,7 +121,7 @@ export function SalesPipelineCard({ compact = false, dealStageMeta: propMeta = n
           const widthPct = r.count > 0 ? Math.max(4, Math.round((r.count / maxDeals) * 100)) : 0;
           return (
             <li key={r.stage} className="space-y-0.5">
-              <div className="flex items-center justify-between gap-2 text-xs">
+              <div data-line="" className="flex items-center justify-between gap-2 text-xs">
                 <div className="flex min-w-0 items-center gap-1.5">
                   <span className="truncate font-medium text-ink">{r.stage}</span>
                   <span className="shrink-0 text-2xs tabular-nums text-muted">{r.completionPct}%</span>
@@ -264,11 +265,12 @@ function DashboardSwitcherBar({ customDashboards, activeMode, activeCustomId, is
 
 function SalesDashboardView() {
   const allSettings = useLoad(() => api.get('/api/config/settings').catch(() => ({})), 'dash-sales-cfg');
+  const report = useReport({ title: 'Sales dashboard' });
   if (allSettings.loading && !allSettings.data) return <><PageHeader title="Sales dashboard" /><Loading /></>;
   const meta = allSettings.data?.deal_stage_meta || {};
   return (
-    <div className="space-y-3 sm:space-y-4">
-      <PageHeader title="Sales dashboard" />
+    <div ref={report.area} className="space-y-3 sm:space-y-4">
+      <PageHeader title="Sales dashboard" menu={report.items} />
       <OnToday editable id="dashboard:pipeline"><SalesPipelineCard dealStageMeta={meta} /></OnToday>
       <OnToday editable id="dashboard:deals"><MonthlySales meta={meta} /></OnToday>
     </div>
@@ -284,6 +286,7 @@ function FinanceDashboardView() {
   const allSettings = useLoad(() => api.get('/api/config/settings').catch(() => ({})), 'dash-cfg');
   const dashCfg = allSettings.data?.dashboards || {};
   const books = useBooks(filter, period);
+  const report = useReport({ title: 'Finance dashboard', about: period.label, disabled: !books.data });
   const worth = useLoad(() => api.get('/api/reports/net-worth', filter), `worth-${key}`);
   const flow = useLoad(() => api.get('/api/reports/cashflow', { ...filter, months: 12 }), `flow-${key}`);
   const on = (id) => (dashCfg.widgets || WIDGETS.map((w) => w.id)).includes(id);
@@ -303,7 +306,7 @@ function FinanceDashboardView() {
     <>
       <PageHeader
         title="Finance dashboard"
-        menu={[session.isOwner && { label: customising ? 'Done' : 'Customise', onClick: () => setCustomising((c) => !c) }]}
+        menu={[...report.items, session.isOwner && { label: customising ? 'Done' : 'Customise', onClick: () => setCustomising((c) => !c) }]}
       />
       {customising && (
         <Card title="Customise" className="mb-3">
@@ -319,7 +322,7 @@ function FinanceDashboardView() {
         </Card>
       )}
       {books.error ? <div className="space-y-3">{picker}<ErrorNotice error={books.error} onRetry={books.reload} /></div> : (
-        <div className="space-y-3 sm:space-y-4">
+        <div ref={report.area} className="space-y-3 sm:space-y-4">
           <SyncBar books={b} onSynced={books.reload}>{picker}</SyncBar>
           {on('kpis') && (
             <FigureRow label="Key figures">
@@ -345,13 +348,13 @@ function FinanceDashboardView() {
           <div className="grid gap-3 sm:gap-4 lg:grid-cols-3">
             {on('rent_by_property') && (
               <OnToday editable id="finance:properties" className={cx(on('costs_by_category') ? 'lg:col-span-2' : 'lg:col-span-3')}><Card padded={false}>
-                <TableHeader title="Profit by property" subtitle={period.label} actions={<a href="#/finance/pnl" className="text-sm font-medium text-brand hover:underline">Full P&amp;L</a>} />
+                <TableHeader title="Profit by property" subtitle={period.label} actions={<a href="#/finance/pnl" className="no-print text-sm font-medium text-brand hover:underline">Full P&amp;L</a>} />
                 <PropertyTable rows={b.properties} />
               </Card></OnToday>
             )}
             {on('costs_by_category') && <OnToday editable id="finance:costs"><Card title="Biggest costs" info="By FreeAgent category"><CategoryList rows={b.categories} /></Card></OnToday>}
           </div>
-          <p className="text-xs text-muted">More: <a className="underline" href="#/reports">Custom report builder</a> · <a className="underline" href="#/finance/transactions">Transactions</a> · <a className="underline" href="#/finance/cashflow">Cashflow stress test</a> · <a className="underline" href="#/finance/networth">Net worth</a> · <a className="underline" href="#/finance/goals">Goals</a></p>
+          <p className="no-print text-xs text-muted">More: <a className="underline" href="#/reports">Custom report builder</a> · <a className="underline" href="#/finance/transactions">Transactions</a> · <a className="underline" href="#/finance/cashflow">Cashflow stress test</a> · <a className="underline" href="#/finance/networth">Net worth</a> · <a className="underline" href="#/finance/goals">Goals</a></p>
         </div>
       )}
     </>
@@ -405,7 +408,7 @@ function CashflowWidget({ data, loading, span = 12 }) {
   const net = rows.reduce((t, r) => t + r.net, 0);
   return (
     <Card title={title} subtitle={rows.length ? `Forecast net ${gbp(net)} · from tenancies, loans and policies` : 'Add tenancies and loans to forecast'}
-      actions={<a href="#/finance/cashflow" className="text-sm font-medium text-brand hover:underline">Stress test</a>}>
+      actions={<a href="#/finance/cashflow" className="no-print text-sm font-medium text-brand hover:underline">Stress test</a>}>
       {rows.length ? (
         <div className="h-48 sm:h-[260px]" role="img" aria-label="Forecast rent and outgoings by month">
           <ResponsiveContainer width="100%" height="100%">
@@ -524,6 +527,11 @@ function CustomDashboardView({ dashboardId, onListChanged, onOpenCreate }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
 
+  const report = useReport({
+    title: dashLoad.data?.name,
+    about: datePreset === 'mine' ? savedDates.label : DATE_OVERRIDE_OPTIONS.find((o) => o.value && o.value === datePreset)?.label,
+    disabled: !dashLoad.data?.reports?.length,
+  });
   if (dashLoad.loading && !dashLoad.data) return <><PageHeader title="Custom dashboard" /><Loading /></>;
   if (dashLoad.error) {
     return (
@@ -705,11 +713,13 @@ function CustomDashboardView({ dashboardId, onListChanged, onOpenCreate }) {
                 options={[...(savedDates ? [{ value: 'mine', label: `Default: ${savedDates.label}` }] : []), ...DATE_OVERRIDE_OPTIONS]}
               />
             </div>
+            {!session.isOwner && <ActionsMenu items={report.items} />}
             {session.isOwner && (
               <>
                 {editingLayout && <Button onClick={() => setEditingLayout(false)}>Done</Button>}
                 <ActionsMenu
                   items={[
+                    ...report.items,
                     { label: 'Refresh', onClick: () => setRefreshNonce((n) => n + 1) },
                     ...(reports.length > 0 && !editingLayout ? [{ label: 'Edit layout', onClick: () => setEditingLayout(true) }] : []),
                     { label: 'Edit details', onClick: () => setEditModalOpen(true) },
@@ -759,7 +769,7 @@ function CustomDashboardView({ dashboardId, onListChanged, onOpenCreate }) {
           </div>
         </Card>
       ) : (
-        <div className="grid gap-3 xl:grid-cols-2">
+        <div ref={report.area} className="grid gap-3 xl:grid-cols-2">
           {reports.map((rep, idx) => (
             <CustomDashboardTile
               key={rep.id}
@@ -839,7 +849,7 @@ function CustomDashboardTile({
           </div>
         ) : (
           <div className="flex items-center gap-2">
-            {!isOwner && <a href={`#/reports/${encodeURIComponent(report.id)}`} className="text-xs font-medium text-brand hover:underline">Open</a>}
+            {!isOwner && <a href={`#/reports/${encodeURIComponent(report.id)}`} className="no-print text-xs font-medium text-brand hover:underline">Open</a>}
             {isOwner && (
               <ActionsMenu icon="more"
                 label={`Actions for ${report.name}`}

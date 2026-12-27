@@ -307,7 +307,9 @@ Orange. Underlined inside a sentence; on their own, underlined on hover.
 - Money in `CHART.in`, costs `CHART.out`. Other series use `SERIES` in order, all from
   `src/lib/chartColours.js` and checked for colour blindness in light and dark. One hue from light to dark for low to high.
 - In the report builder, say X-axis, Y-axis and Split by. Never "break".
-- A report page has Export PDF in its `CornerBar`, inside an element marked `data-report`.
+- Every report and dashboard has Print and Save as PDF first in its Actions menu: `ReportMenu` in a `CornerBar`, or the
+  `items` of `useReport` in a `PageHeader`, with its `area` on what to print. Mark a headline figure `data-figure` and a
+  name with its figure `data-line`. `no-print` keeps something off paper, and `data-print` with `hidden` is only on paper.
 - Two or more series need a legend. Every chart has a tooltip. Never two y-axes.
 - Labels read as people write them: “Dec 2026”, “In progress” (`groupLabel` in `src/lib/reportLabels.js`). Counts have no
   decimals up the side. A total never adds averages together (`withTotals`) ✓.
