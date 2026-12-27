@@ -75,7 +75,7 @@ export default function CalendarSync({ settings, onClose, onSynced }) {
               {connected
                 ? <p className="text-xs text-muted">{g.accounts.map((a) => `${a.account}, last read ${when(a.seen_at)}`).join(' · ')}</p>
                 : <Setup />}
-              {g.entities.length === 0 && <p className="text-sm text-muted">Add an owner first, under Contacts, Owners.</p>}
+              {g.entities.length === 0 && <p className="text-sm text-muted">Add an owner first, under Portfolio, Owners.</p>}
               <div className="grid gap-3 sm:grid-cols-2">
                 {g.entities.map((e) => (
                   <Select key={e.id} label={e.name} disabled={!connected} value={form.entities[e.id] || ''} onChange={(v) => choose(e.id, v)}

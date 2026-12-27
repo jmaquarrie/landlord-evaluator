@@ -246,6 +246,7 @@ tokens. Use it for any new AI feature.
 
 | Method | Path | What it does |
 |---|---|---|
+| GET | `/api/review/month-so-far?entity_id=&property_id=` | Owner, not managers. The month in a few words for Today, written daily at 6am (`monthSoFar.js`, table `month_notes`) |
 | GET | `/api/refurb/history` | Owner. Per project refurb spend (setting `refurb_history` leaves out categories), £/m², overrun vs plan, median price per line item (`src/lib/refurb.js`) |
 | GET | `/api/projects/:id/review` | Planned (linked deal) vs actual: purchase, refurb, value, rent, months to refinance (`projects.data.review`), money left in, budget overruns |
 | GET | `/api/reports/incorporation` | Owner. Personal (Section 24) vs company per personally held property, one-off moving costs, payback (setting `incorporation`) |

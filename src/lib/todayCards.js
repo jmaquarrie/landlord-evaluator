@@ -17,26 +17,63 @@ export const HIDDEN_AT_FIRST = ['Business briefing', 'weekly'];
 
 /** Reports that can be added from Finance and Dashboards. Your own are `custom:<report id>`. */
 export const REPORTS = {
-  'finance:performance': { title: 'Performance', wide: true, bare: true },
   'finance:figures': { title: 'Finance figures', wide: true, bare: true },
   'finance:months': { title: 'Money in and out by month' },
   'finance:properties': { title: 'Profit by property' },
   'finance:costs': { title: 'Biggest costs' },
   'finance:vacancies': { title: 'Vacancy report', wide: true },
-  'finance:balance-sheet': { title: 'Balance sheet', wide: true, bare: true },
-  'finance:cashflow': { title: 'Cashflow', wide: true, bare: true },
-  'finance:pnl': { title: 'Profit and loss', wide: true, bare: true },
+  'finance:cashflow': { title: 'Cashflow', wide: true, bare: true }, // every owner's, for anyone who added it before F-605
   'dashboard:pipeline': { title: 'Sales & pipeline completion' },
   'dashboard:deals': { title: 'Deal performance' },
   'dashboard:cashflow': { title: 'Rental cashflow' },
   'dashboard:freeagent': { title: 'Profit and loss in FreeAgent', wide: true },
 };
 
+/** The cards inside the longer Finance reports, each added by itself (F-605). One for each owner has the owner's id after it. */
+const PARTS = {
+  'finance:performance': {
+    overall: { title: 'Total return', wide: true, bare: true },
+    properties: { title: 'Returns by property', wide: true },
+    growing: { title: 'Is it growing?' },
+    safe: { title: 'Is it safe?' },
+    moves: { title: 'What would move it most?' },
+  },
+  'finance:balance-sheet': {
+    figures: { title: 'Net worth in figures', wide: true, bare: true },
+    'by-quarter': { title: 'Net worth by quarter' },
+    'by-month': { title: 'Net worth by month' },
+    statement: { title: 'Balance sheet', wide: true },
+    entities: { title: 'Net worth by entity', wide: true },
+    properties: { title: 'Property assets', wide: true },
+    loans: { title: 'Loans and liabilities' },
+    people: { title: 'Net worth by person' },
+  },
+  'finance:cashflow': { entity: { title: 'Cashflow for one owner', wide: true } },
+  'finance:pnl': {
+    freeagent: { title: 'FreeAgent check', wide: true },
+    figures: { title: 'Profit in figures', wide: true, bare: true },
+    breakdown: { title: 'Profit by month' },
+    entity: { title: 'Profit and loss for one owner', wide: true },
+    people: { title: 'Profit per person', wide: true },
+    mtd: { title: 'Making Tax Digital', wide: true },
+  },
+};
+
+const partOf = (id) => { const [report, part] = id.split('/'); return part ? PARTS[report]?.[part] : null; };
+export const isBarePart = (id) => Boolean(partOf(id)?.bare);
+/** The longer report a card is part of, or the report itself. */
+export const wholeReport = (id) => id.split('/')[0];
+
 export const customReportId = (id) => (id.startsWith('custom:') ? id.slice(7) : null);
-export const reportCard = (id) => (REPORTS[id] ? { id, added: true, ...REPORTS[id] } : customReportId(id) ? { id, added: true, title: 'Custom report' } : null);
+export const reportCard = (id) => (REPORTS[id] || partOf(id) ? { id, added: true, ...(REPORTS[id] || partOf(id)) } : customReportId(id) ? { id, added: true, title: 'Custom report' } : null);
 
 const list = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []);
-const MERGED = { 'finance:networth': 'finance:balance-sheet' }; // reports that became one
+// Reports that became one, and whole reports that are now added a card at a time: the card that answers it stays.
+const MERGED = {
+  'finance:networth': 'finance:balance-sheet/figures', 'finance:balance-sheet': 'finance:balance-sheet/figures',
+  'finance:pnl': 'finance:pnl/figures', 'finance:performance': 'finance:performance/overall',
+};
+const renamed = (map) => Object.fromEntries(Object.entries(map).map(([id, v]) => [MERGED[id] || id, v]));
 const places = (v) => [...new Set(list(v).map((id) => MERGED[id] || id))];
 
 /** Saved choices with every list present. `removed` starts as HIDDEN_AT_FIRST until something is hidden or shown. */
@@ -48,8 +85,8 @@ export function readCards(saved) {
     order: places(saved?.order),
     boxes: list(saved?.boxes), // figures added (todayBoxes.js)
     figures: list(saved?.figures), // the order of the headline figures (F-570)
-    widths: saved?.widths && typeof saved.widths === 'object' ? saved.widths : {}, // reportWidths.js
-    filters: saved?.filters && typeof saved.filters === 'object' ? saved.filters : {}, // reportFilters.js
+    widths: saved?.widths && typeof saved.widths === 'object' ? renamed(saved.widths) : {}, // reportWidths.js
+    filters: saved?.filters && typeof saved.filters === 'object' ? renamed(saved.filters) : {}, // reportFilters.js
   };
 }
 

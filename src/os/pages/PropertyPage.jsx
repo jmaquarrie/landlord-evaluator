@@ -13,6 +13,7 @@ import { toastSaved } from '../toast.js';
 import { lookupPostcode } from '../../lib/data/postcodes.js';
 import { navigate } from '../../router.js';
 import { api, openAttachment, useLoad } from '../api.js';
+import { useAgencyChoices } from '../agencyChoices.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 import { useSession } from '../session.jsx';
 import { OwnerField, ownerName } from '../components/RecordOwner.jsx';
@@ -123,7 +124,8 @@ function Property({ id, address }) {
 
 function Tenancy({ p, canWrite }) {
   const lists = useLoad(() => api.get('/api/config/lists'), 'lists');
-  const agents = useLoad(() => api.get('/api/contacts', { kind: 'Letting agent', sort: 'name' }), 'agents');
+  const lets = useLoad(() => api.get('/api/tenancies', { property_id: p.id }), `agents-of-${p.id}`);
+  const agents = useAgencyChoices([p.letting_agent_id, ...(lets.data || []).map((t) => t.agent_contact_id)]);
   const settings = useLoad(() => api.get('/api/config/settings'), 'settings');
   const alerts = settings.data?.tenancy_alerts || {};
   const freq = (v) => RENT_FREQUENCIES.find((f) => f.value === v)?.label.toLowerCase() || v;
@@ -211,6 +213,7 @@ function Overview({ p, canWrite, reload, children }) {
   const prices = session.can('finance');
   const history = useLoad(() => api.get('/api/property-ownership', { property_id: p.id, sort: 'owned_from' }), p.id);
   const agent = useLoad(() => (p.letting_agent_id ? api.get(`/api/contacts/${p.letting_agent_id}`) : Promise.resolve(null)), p.letting_agent_id || 'none');
+  const agency = useAgencyChoices([p.letting_agent_id]).data?.find((a) => a.id === p.letting_agent_id)?.name;
   const [editing, setEditing] = useState(false);
   const [transferring, setTransferring] = useState(false);
   return (
@@ -226,7 +229,7 @@ function Overview({ p, canWrite, reload, children }) {
           <Row label="Bought" value={dayMonth(p.acquired_on)} />
           {prices && <Row label="Purchase price" value={money(p.purchase_price)} />}
           <Row label="UPRN" value={p.uprn || '—'} />
-          <Row label="Letting agent" value={agent.data ? <a className="text-brand underline" href={`#/contact/${agent.data.id}`}>{agent.data.company || agent.data.name}</a> : p.letting_agent_id ? '…' : 'Not set'} />
+          <Row label="Letting agent" value={agent.data ? <a className="text-brand underline" href={agent.data.company_id ? `#/company/${encodeURIComponent(agent.data.company_id)}` : `#/contact/${agent.data.id}`}>{agency || agent.data.company || agent.data.name}</a> : p.letting_agent_id ? '…' : 'Not set'} />
           <Row label="Record owner" value={ownerName(session, p.owner_user_id) || '—'} />
           <Row label="Calendar" value={p.calendar_target === 'personal' ? 'Personal' : p.calendar_target === 'work' ? 'Work' : 'Default'} />
           {(defs.data || []).filter((d) => !d.archived).map((d) => <Row key={d.key} label={d.label} value={formatCustom(d, p.custom?.[d.key])} />)}
@@ -584,7 +587,7 @@ function PropertyEditor({property,close,reload}) {
 function EditPropertyModal({ p, defs, onClose, onSaved }) {
   const prices = useSession().can('finance');
   const [form, setForm] = useState({ name: p.name, address: p.address || '', postcode: p.postcode || '', nation: p.nation, tenure: p.tenure || '', strategy: p.strategy || 'single_let', ...Object.fromEntries(HOME_FIELDS.map((f) => [f.key, p[f.key] ?? ''])), status: p.status, acquired_on: p.acquired_on || '', uprn: p.uprn || '', purchase_price: p.purchase_price ?? '', purchase_costs: p.purchase_costs ?? '', letting_agent_id: p.letting_agent_id || '', calendar_target: p.calendar_target || '', owner_user_id: p.owner_user_id ?? null, custom: p.custom || {} });
-  const agents = useLoad(() => api.get('/api/contacts', { kind: 'Letting agent', sort: 'name', limit: 500, fields: 'summary' }), 'agents');
+  const agents = useAgencyChoices([p.letting_agent_id]);
   const [error, setError] = useState(null);
   const set = (patch) => setForm((f) => ({ ...f, ...patch }));
   const save = async () => {

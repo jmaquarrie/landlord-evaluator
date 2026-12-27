@@ -55,6 +55,12 @@ function Files({ files, onError }) {
 function Item({ item: i, last, canWrite, onHide, onRemove, onTask, onError }) {
   const at = new Date(i.at);
   const thisYear = yearFmt.format(at) === yearFmt.format(new Date());
+  const [shut, setShut] = useState(false); // folded to its title and the line under it (F-599)
+  const fold = (e) => {
+    if (i.hidden || e.target.closest('a,button,input,select,textarea') || String(window.getSelection())) return;
+    setShut(!shut);
+  };
+  const more = !i.hidden && Boolean(i.text || i.files?.length || i.replies?.length);
   const view = i.file ? () => openAttachment(i.file).catch(onError) : i.href ? () => navigate(i.href) : null;
   const said = [kindName(i), i.kind === 'email' && (i.direction === 'out' ? 'from you' : `from ${i.by}`), i.kind !== 'email' && i.by, i.state, i.amount && gbp(i.amount)].filter(Boolean).join(' · ');
   return (
@@ -65,11 +71,11 @@ function Item({ item: i, last, canWrite, onHide, onRemove, onTask, onError }) {
       </time>
       {!last && <span aria-hidden="true" className="absolute -bottom-3 left-[3.875rem] top-6 border-l-2 border-dotted border-slate-300 sm:left-[4.375rem]" />}
       <span aria-hidden="true" className={cx('absolute left-[3.5625rem] top-3 h-3 w-3 rounded-full border-2 border-surface ring-1 sm:left-[4.0625rem]', i.hidden ? 'bg-surface ring-line' : 'bg-brand ring-brand')} />
-      <article className={cx('panel min-w-0 p-3', i.hidden && 'py-1.5')} aria-label={i.title}>
+      <article onClick={more ? fold : undefined} className={cx('panel min-w-0 p-3', i.hidden && 'py-1.5', more && 'cursor-pointer')} aria-label={i.title}>
         <div className="flex items-start gap-2">
           <Glyph name={ICONS[i.kind] || 'note'} className={cx('mt-0.5 shrink-0', i.hidden ? 'text-muted' : 'text-brand')} />
           <div className="min-w-0 flex-1">
-            <p className={cx('break-words text-sm', i.hidden ? 'truncate text-muted' : 'font-medium text-ink')}>{i.title}</p>
+            <p className={cx('break-words text-sm', i.hidden ? 'truncate text-muted' : 'font-medium text-ink')}>{more ? <button type="button" aria-expanded={!shut} onClick={() => setShut(!shut)} className="text-left">{i.title}</button> : i.title}</p>
             {!i.hidden && said.toLowerCase() !== i.title.toLowerCase() && <p className="text-xs text-muted">{said}</p>}
           </div>
           {i.hidden && <TextButton onClick={() => onHide(i, false)}>Show</TextButton>}
@@ -81,7 +87,7 @@ function Item({ item: i, last, canWrite, onHide, onRemove, onTask, onError }) {
             canWrite && (i.remove || i.keep) && { label: 'Remove', danger: true, disabled: !i.remove, hint: i.remove ? undefined : i.keep, onClick: () => onRemove(i) },
           ]} />
         </div>
-        {!i.hidden && (
+        {!i.hidden && !shut && (
           <>
             <Body text={i.text} email={i.kind === 'email'} />
             <Files files={i.files} onError={onError} />

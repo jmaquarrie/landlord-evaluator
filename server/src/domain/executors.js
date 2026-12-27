@@ -1,6 +1,7 @@
 // Approved items the app carries out itself (executor 'app'), rather than n8n or Hermes.
 import { publishAgent } from './workshop.js';
 import { complete, decide } from './approvals.js';
+import { agencies } from './agencies.js';
 import { audit } from './audit.js';
 import { explainApproved, proposeExplanation } from './freeagentBooks.js';
 import { confirmInvoiceFromEmail, fileDocument, maintenanceFromEmail } from './email.js';
@@ -57,8 +58,8 @@ const HANDLERS = {
   'task:start_maintenance': (db,a,{actor}) => db.transaction(async tx => {
     const {rows} = await tx.query(`SELECT e.id FROM emails e JOIN properties p ON p.id=e.property_id
       WHERE e.id=$1 AND e.direction='in' AND e.property_id=$2 AND e.contact_id=$3 AND e.status<>'ignored'
-        AND p.letting_agent_id=e.contact_id AND p.entity_id=$4 AND p.status<>'sold' FOR UPDATE`,
-      [a.record_id,a.payload.propertyId,a.payload.contactId,a.entity_id]);
+        AND p.letting_agent_id=ANY($5) AND p.entity_id=$4 AND p.status<>'sold' FOR UPDATE`,
+      [a.record_id,a.payload.propertyId,a.payload.contactId,a.entity_id,(await agencies(tx)).members(a.payload.contactId)]);
     if (a.record_type!=='email' || !rows.length) throw new Error('Review the current property and agent before starting work.');
     const {project} = await maintenanceFromEmail(tx,a.record_id,{name:a.payload.name,template_id:a.payload.template_id},{access:ownerAs(actor)});
     return {ok:true,result:{projectId:project.id}};

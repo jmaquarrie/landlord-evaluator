@@ -2,12 +2,13 @@
 // Server: server/src/domain/cashflow.js. Defaults for the stress test: Settings > Rules > cashflow.
 import { useCallback, useState } from 'react';
 import { CartesianGrid, Legend, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { Button, Card, CornerBar, Notice, Tag, cx, DataTable, Input, TextButton } from '../../components/ui.jsx';
+import { Button, Card, Notice, Tag, cx, DataTable, Input, TextButton } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { EntityDot, ErrorNotice, Loading, Table } from '../components.jsx';
 import { Behind } from '../components/Behind.jsx';
 import { useSession } from '../session.jsx';
 import { todayIso } from '../format.js';
+import ReportPart, { ReportFrame, WholeOnly } from '../components/ReportPart.jsx';
 import ReportMenu from '../components/ReportMenu.jsx';
 import { CHART } from '../../lib/chartColours.js';
 
@@ -36,8 +37,8 @@ export function Cashflow({ filter }) {
     ? `+${val('rateRisePoints')} pts rates · ${val('voidMonthsPerProperty')} void mo · ${val('rentDropPercent')}% rent drop · ${gbp(val('bigRepairGbp'))} repair${stressFixed ? ' · incl. fixed' : ''}`
     : "How long each entity's cash lasts";
   return (
-    <CornerBar actions={<ReportMenu title="Cashflow" about="Next 12 months" disabled={!data.data} />}>
-      <Card
+    <ReportFrame actions={<ReportMenu title="Cashflow" about="Next 12 months" disabled={!data.data} />}>
+      <WholeOnly><Card
         title="Stress test"
         subtitle={stressOpen ? "How long each entity's cash lasts" : summary}
         className={!stressOpen ? '[&>header]:mb-0' : ''}
@@ -74,12 +75,12 @@ export function Cashflow({ filter }) {
             </label>
           </>
         )}
-      </Card>
+      </Card></WholeOnly>
       {data.loading && !data.data ? <Loading /> : data.error ? <ErrorNotice error={data.error} onRetry={data.reload} /> : (
-        data.data.map((f) => <EntityForecast key={f.entity_id} f={f} onCash={data.reload} />)
+        data.data.map((f) => <ReportPart key={f.entity_id} id={`entity/${f.entity_id}`}><EntityForecast f={f} onCash={data.reload} /></ReportPart>)
       )}
-      <p className="text-xs text-muted">Before tax. Rent from tenancies, costs from Settings, mortgages from loans.</p>
-    </CornerBar>
+      <WholeOnly><p className="text-xs text-muted">Before tax. Rent from tenancies, costs from Settings, mortgages from loans.</p></WholeOnly>
+    </ReportFrame>
   );
 }
 

@@ -114,7 +114,7 @@ async function downloadReportCsv({ name, objectType, config, entityId }) {
 
 export default function ReportBuilderPage({ id }) {
   return (
-    <RequireServer title="Custom reports">
+    <RequireServer title="Report Marketplace">
       <ReportBuilderRouter id={id} />
     </RequireServer>
   );
@@ -125,8 +125,8 @@ function ReportBuilderRouter({ id }) {
   const dashboardsLoad = useLoad(() => api.get('/api/report-builder/dashboards').catch(() => []), 'rb-dashboards');
   const [templateDraft, setTemplateDraft] = useState(null);
 
-  if (schemaLoad.loading && !schemaLoad.data) return <><PageHeader title="Custom reports" /><Loading /></>;
-  if (schemaLoad.error) return <><PageHeader title="Custom reports" /><ErrorNotice error={schemaLoad.error} onRetry={schemaLoad.reload} /></>;
+  if (schemaLoad.loading && !schemaLoad.data) return <><PageHeader title="Report Marketplace" /><Loading /></>;
+  if (schemaLoad.error) return <><PageHeader title="Report Marketplace" /><ErrorNotice error={schemaLoad.error} onRetry={schemaLoad.reload} /></>;
 
   const schema = schemaLoad.data;
   const dashboards = dashboardsLoad.data || [];
@@ -289,7 +289,7 @@ function ReportsLibrary({ schema, dashboards, reloadDashboards, onUseTemplate, o
   return (
     <div className="space-y-4">
       <PageHeader
-        title="Custom reports"
+        title="Report Marketplace"
         info={`Charts, tables and pivots across ${schema.objects.length} kinds of record.`}
         main={session.isOwner && { label: 'New report', onClick: onStartBlank }}
       />
@@ -314,17 +314,46 @@ function ReportsLibrary({ schema, dashboards, reloadDashboards, onUseTemplate, o
       </div>
 
       <section className="space-y-2">
+        <Heading as="h2" size="label">
+          Templates ({templates.length})
+        </Heading>
+        <div className="grid gap-3 sm:gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          {templates.map((t) => {
+            const obj = objById[t.object_type];
+            const cm = chartMeta(t.config?.chartType);
+            return (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => onUseTemplate(t)}
+                className="panel flex flex-col items-start p-3 text-left transition hover:border-brand/50 hover:bg-paper/40"
+              >
+                <div className="flex w-full items-center justify-between gap-2">
+                  <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-brand-soft text-brand">
+                    <ChartIcon path={cm.icon} className="h-4 w-4" />
+                  </span>
+                  <Tag tone="neutral">{obj?.label || t.object_type}</Tag>
+                </div>
+                <div className="mt-2 text-sm font-semibold text-ink">{t.name}</div>
+                <div className="mt-0.5 line-clamp-2 text-2xs leading-snug text-muted">{t.description}</div>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      <section className="space-y-2">
         <div className="flex items-center justify-between">
           <Heading as="h2" size="label">
-            Saved reports ({saved.length})
+            My reports ({saved.length})
           </Heading>
         </div>
         {reportsLoad.loading ? <Loading /> : saved.length === 0 ? (
           <Card>
             <div className="flex flex-wrap items-center justify-between gap-3 py-2">
               <div>
-                <p className="text-sm font-medium text-ink">{reportsLoad.data?.length ? 'No saved reports match' : 'No saved reports yet'}</p>
-                <p className="text-xs text-muted">Start a new one, or pick a template below.</p>
+                <p className="text-sm font-medium text-ink">{reportsLoad.data?.length ? 'None of your reports match' : 'No reports of your own yet'}</p>
+                <p className="text-xs text-muted">Start a new one, or pick a template above.</p>
               </div>
               {session.isOwner && (
                 <Button size="sm" onClick={onStartBlank}>New report</Button>
@@ -384,35 +413,6 @@ function ReportsLibrary({ schema, dashboards, reloadDashboards, onUseTemplate, o
             })}
           </div>
         )}
-      </section>
-
-      <section className="space-y-2">
-        <Heading as="h2" size="label">
-          Starter templates ({templates.length})
-        </Heading>
-        <div className="grid gap-3 sm:gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-          {templates.map((t) => {
-            const obj = objById[t.object_type];
-            const cm = chartMeta(t.config?.chartType);
-            return (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => onUseTemplate(t)}
-                className="panel flex flex-col items-start p-3 text-left transition hover:border-brand/50 hover:bg-paper/40"
-              >
-                <div className="flex w-full items-center justify-between gap-2">
-                  <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-brand-soft text-brand">
-                    <ChartIcon path={cm.icon} className="h-4 w-4" />
-                  </span>
-                  <Tag tone="neutral">{obj?.label || t.object_type}</Tag>
-                </div>
-                <div className="mt-2 text-sm font-semibold text-ink">{t.name}</div>
-                <div className="mt-0.5 line-clamp-2 text-2xs leading-snug text-muted">{t.description}</div>
-              </button>
-            );
-          })}
-        </div>
       </section>
 
       <AddToDashboardModal

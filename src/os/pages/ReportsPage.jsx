@@ -1,11 +1,12 @@
 // Finance > Profit and loss: per property, per entity, per person (Self Assessment share) and
 // the MTD quarterly figures. Server: server/src/domain/reports.js.
 import { useState } from 'react';
-import { Button, Card, Notice, Tag, cx, Segmented, Stat, DataTable, CornerBar, FigureRow } from '../../components/ui.jsx';
+import { Button, Card, Notice, Tag, cx, Segmented, Stat, DataTable, FigureRow } from '../../components/ui.jsx';
 import { api, openFile, useLoad } from '../api.js';
 import { useSession } from '../session.jsx';
 import { EntityDot, ErrorNotice, Loading, Table, TableHeader } from '../components.jsx';
 import { shortDate } from '../../lib/format.js';
+import ReportPart, { ReportFrame, WholeOnly } from '../components/ReportPart.jsx';
 import ReportMenu from '../components/ReportMenu.jsx';
 import { FreeAgentPnl } from './Invoices.jsx';
 
@@ -23,17 +24,17 @@ export function ProfitAndLoss({ filter,period }) {
   const csv = () => openFile(`/api/reports/pnl.csv?${new URLSearchParams(Object.entries(query).filter(([, v]) => v))}`).catch(setError);
 
   return (
-    <CornerBar actions={<ReportMenu title="Profit and loss" about={period.label} disabled={!pnl.data} items={[{ label: 'Export CSV', onClick: csv }]} />}
+    <ReportFrame actions={<ReportMenu title="Profit and loss" about={period.label} disabled={!pnl.data} items={[{ label: 'Export CSV', onClick: csv }]} />}
       bar={<Segmented label="Profit breakdown" value={split} onChange={setSplit}
         options={[{value:'month',label:'Monthly'},{value:'quarter',label:'Quarterly'}]}/>}>
       <ErrorNotice error={error} />
       {session.isOwner && (
-        <FreeAgentPnl key={filter.entity_id || 'all'} entityId={filter.entity_id || null} from={from} to={to} report={pnl.data} onSynced={() => { pnl.reload(); mtd.reload(); }} />
+        <ReportPart id="freeagent"><FreeAgentPnl key={filter.entity_id || 'all'} entityId={filter.entity_id || null} from={from} to={to} report={pnl.data} onSynced={() => { pnl.reload(); mtd.reload(); }} /></ReportPart>
       )}
       {pnl.loading ? <Loading /> : pnl.error ? <ErrorNotice error={pnl.error} onRetry={pnl.reload} /> : <Report r={pnl.data} split={split} label={period.label} />}
-      {mtd.data && <Mtd m={mtd.data} />}
-      <p className="text-xs text-muted">Working figures, not tax advice. Tax year 6 April to 5 April.</p>
-    </CornerBar>
+      {mtd.data && <ReportPart id="mtd"><Mtd m={mtd.data} /></ReportPart>}
+      <WholeOnly><p className="text-xs text-muted">Working figures, not tax advice. Tax year 6 April to 5 April.</p></WholeOnly>
+    </ReportFrame>
   );
 }
 
@@ -42,22 +43,22 @@ function Report({ r, split, label }) {
   const fin = r.financeCategories.join(', ');
   return (
     <>
-      <FigureRow label="Profit in figures">
+      <ReportPart id="figures"><FigureRow label="Profit in figures">
         <Stat info={'Revenue received · '+r.entities.map(e=>e.name+' '+gbp(e.totals.income)).join(' + ')} dark label="Income" value={gbp(r.household.income)} />
         <Stat info={'Revenue spending '+gbp(r.household.expenses+r.household.financeCosts)+' less finance '+gbp(r.household.financeCosts)} label="Running costs" value={gbp(r.household.expenses)} hint="Before finance costs" />
         <Stat info={'Revenue spending in '+fin} label="Finance costs" value={gbp(r.household.financeCosts)} hint={fin} />
         <Stat info={`${gbp(r.household.income)} income − ${gbp(r.household.expenses)} running costs − ${gbp(r.household.financeCosts)} finance`} label="Profit" value={gbp(r.household.profit)} hint={`Capital spend ${gbp(r.household.capital)} kept out`} />
-      </FigureRow>
-      {!empty && <Card padded={false}>
+      </FigureRow></ReportPart>
+      {!empty && <ReportPart id="breakdown"><Card padded={false}>
         <TableHeader title={split==='month'?'Monthly breakdown':'Tax quarter breakdown'} subtitle="Only dates inside the selected period are included"/>
         <Table rows={r.breakdown[split]} rowKey={p=>p.label} columns={[
           {key:'label',label:'Period',render:p=>/^\d{4}-\d{2}$/.test(p.label)?shortDate(p.label+'-01'):p.label},
           ...Object.entries({income:'Income',expenses:'Running costs',financeCosts:'Finance',profit:'Profit'}).map(([key,label])=>({key,label,align:'right',render:p=>gbp(p[key])}))
         ]}/>
-      </Card>}
-      {r.unattributed.length > 0 && <Notice tone="warning">No shares recorded for {r.unattributed.join(', ')}, so their profit isn't split between people yet. Add shares on the entity page.</Notice>}
+      </Card></ReportPart>}
+      <WholeOnly>{r.unattributed.length > 0 && <Notice tone="warning">No shares recorded for {r.unattributed.join(', ')}, so their profit isn't split between people yet. Add shares on the entity page.</Notice>}</WholeOnly>
       {r.entities.filter((e) => e.properties.length).map((e) => (
-        <Card key={e.entity_id} padded={false}>
+        <ReportPart key={e.entity_id} id={`entity/${e.entity_id}`}><Card padded={false}>
           <TableHeader title={<span className="flex items-center gap-2"><EntityDot entity={e} />{e.name}</span>}
             subtitle={e.company ? 'Company: finance costs are deducted; profit is taxed in the company (Corporation Tax).' : 'Personal: finance costs are not deducted. They get a 20% tax credit instead (Section 24).'} />
           <Table rows={[...e.properties, { ...e.totals, name: 'Total', property_id: '__total' }]} rowKey={(p) => p.property_id || 'none'}
@@ -70,11 +71,11 @@ function Report({ r, split, label }) {
               { key: 'profit', label: 'Profit', align: 'right', render: (p) => <span className={cx(p.profit < 0 && 'text-rose-700', p.property_id === '__total' && 'font-semibold')}>{gbp(p.profit)}</span> },
               { key: 'capital', label: 'Capital spend', align: 'right', render: (p) => <span className="text-muted">{gbp(p.capital)}</span> },
             ]} />
-        </Card>
+        </Card></ReportPart>
       ))}
-      {empty && <Card><p className="text-sm text-muted">Nothing in the books for {label} yet. Money comes from FreeAgent, once it is explained there.</p></Card>}
+      {empty && <WholeOnly><Card><p className="text-sm text-muted">Nothing in the books for {label} yet. Money comes from FreeAgent, once it is explained there.</p></Card></WholeOnly>}
       {r.persons.length > 0 && (
-        <Card padded={false}>
+        <ReportPart id="people"><Card padded={false}>
           <TableHeader title="Per person" info="Self Assessment property pages, per person" />
           <Table rows={r.persons} rowKey={(p) => p.person_id}
             columns={[
@@ -85,7 +86,7 @@ function Report({ r, split, label }) {
               { key: 'financeCosts', label: 'Finance costs', align: 'right', render: (p) => <div>{gbp(p.financeCosts)}<div className="text-xs text-muted">credit {gbp(p.financeCostCredit)}</div></div> },
               { key: 'company', label: 'Company profit share', align: 'right', render: (p) => <span className="text-muted">{gbp(p.companyProfitShare)}</span> },
             ]} />
-        </Card>
+        </Card></ReportPart>
       )}
     </>
   );

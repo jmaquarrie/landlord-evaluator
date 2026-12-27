@@ -140,5 +140,5 @@ export const SECTION_LINKS = [
   { id: 'lender-pack', title: 'Lender pack', sub: 'Finance › Borrowing', path: '/lender-pack', nav: 'finance-borrowing' },
   ...FINANCE_TABS.flatMap((t) => t.sections.map((s) => ({ id: `finance:${s.id}`, title: s.label, sub: `Finance › ${t.label}`, path: `/finance/${s.id}`, nav: t.nav, main: s.main }))),
   ...RENTAL_RULES_SECTIONS.map((s) => ({ id: `rules:${s.id}`, title: s.label, sub: 'Portfolio › Rental rules', path: `/rental-rules/${s.id}`, nav: 'rental-rules' })),
-  ...OWNERS_SECTIONS.map((s) => ({ id: `owners:${s.id}`, title: s.label, sub: 'Contacts › Owners', path: `/owners/${s.id}`, nav: 'owners' })),
+  ...OWNERS_SECTIONS.map((s) => ({ id: `owners:${s.id}`, title: s.label, sub: 'Portfolio › Owners', path: `/owners/${s.id}`, nav: 'owners' })),
 ].filter((s) => !s.main || s.path.startsWith('/owners'));

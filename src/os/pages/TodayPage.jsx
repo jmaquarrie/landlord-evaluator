@@ -67,6 +67,15 @@ function greeting() {
   return h < 12 ? 'Morning' : h < 18 ? 'Afternoon' : 'Evening';
 }
 
+/** The month in three lines at most, written afresh at 6am (F-603). Nothing shows until it has loaded, or if it can't. */
+function MonthSoFar() {
+  const session = useSession();
+  const filter = { ...entityFilter(session), property_id: session.property?.id };
+  const note = useLoad(() => api.get('/api/review/month-so-far', filter), `month-so-far-${JSON.stringify([filter, calendarDay(Date.now())])}`, { remember: true });
+  if (!note.data?.words) return null;
+  return <p aria-label="The month so far" title={note.data.words} className="-mt-1 mb-3 line-clamp-3 min-w-0 max-w-2xl flex-1 text-sm text-ink/80 sm:mb-4 md:mt-0">{note.data.words}</p>;
+}
+
 export default function TodayPage() {
   const session = useSession();
   const name = session.me?.user?.name?.split(' ')[0];
@@ -74,11 +83,14 @@ export default function TodayPage() {
   const date = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
   return (
     <>
+      <div className="md:flex md:items-center md:gap-8">
       <PageHeader
         eyebrow={`${date}${session.entity ? ` · ${session.entity.name}` : ''}`}
         title={`${greeting()}${name ? `, ${name}` : ''}.`}
         actions={version && <span className="mt-4 block text-xs tabular-nums text-muted lg:hidden">v{version}</span>}
       />
+      {session.status === 'ready' && session.isAdmin && <MonthSoFar />}
+      </div>
       {session.status === 'ready' ? <TodayLayout><Dashboard /></TodayLayout> : (
         <div className="space-y-2.5">
           <OfflineDealSummary />
