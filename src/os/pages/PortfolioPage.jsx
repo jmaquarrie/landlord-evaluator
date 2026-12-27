@@ -7,7 +7,7 @@ import { toastSaved } from '../toast.js';
 import { OWNERS_SECTIONS } from '../../lib/pageSections.js';
 import { useKept } from '../../lib/remembered.js';
 import { money, rentByProperty } from '../fields.js';
-import { DEFAULT_COLUMNS, allColumns, shownColumns } from '../portfolioColumns.js';
+import { DEFAULT_COLUMNS, MONEY_COLUMNS, RETURN_COLUMNS, allColumns, shownColumns } from '../portfolioColumns.js';
 import ColumnEditor from '../components/ColumnEditor.jsx';
 import PropertyPhoto from '../components/PropertyPhoto.jsx';
 import { navigate } from '../../router.js';
@@ -44,9 +44,20 @@ const CELL = 'px-3 py-3 sm:px-4 sm:py-3.5';
 
 const Money = ({ value }) => (value == null ? '—' : <span className={value < 0 ? 'text-rose-700' : undefined}>{value < 0 && '−'}{money(Math.abs(value))}</span>);
 
+const percent = (n) => (n == null ? '—' : `${n < 0 ? '−' : ''}${Math.abs(n).toFixed(1)}%`);
+
 /** What one cell says. Anything without a rule of its own is shown as it is saved. */
-function cell(key, { rents, agents, profits, equities }) {
+function cell(key, { rents, agents, profits, equities, returns }) {
+  // An empty home shows what it earns now, and under it what it would earn let again.
+  const rate = (field) => (p) => {
+    const r = returns.get(p.id);
+    if (!r?.now) return '—';
+    if (field === 'cashOnCash' && r.allCashOut) return 'All cash out';
+    return <span className={r.now[field] < 0 ? 'text-rose-700' : undefined}>{percent(r.now[field])}{r.ifLet && <span className="block text-xs text-muted">{percent(r.ifLet[field])} if let</span>}</span>;
+  };
   return {
+    net_yield: rate('netYield'), cash_on_cash: rate('cashOnCash'), return_on_equity: rate('returnOnEquity'), total_return: rate('totalReturn'),
+    verdict: (p) => { const v = returns.get(p.id)?.verdict; return v ? <Tag tone={v.tone}>{v.label}</Tag> : '—'; },
     entity_id: (p) => <EntityChip id={p.entity_id} />,
     nation: (p) => NATIONS.find((n) => n.value === p.nation)?.label ?? p.nation,
     status: (p) => <Tag>{String(p.status).replace('_', ' ')}</Tag>,
@@ -76,7 +87,7 @@ function PropertiesTab() {
   const [view, setView] = useKept('portfolio:view', 'list');
   const [groupMode, setGroupMode] = useKept('portfolio:group', 'entity');
   const defs = useFieldDefs('property');
-  const all = allColumns(defs.data).filter((c) => session.can('finance') || !['profit_month', 'equity'].includes(c.key));
+  const all = allColumns(defs.data).filter((c) => session.can('finance') || !MONEY_COLUMNS.includes(c.key));
   const shown = shownColumns(session.preferences?.portfolio, all);
   const has = (key) => shown.some((c) => c.key === key);
   // Rent and equity are in the totals at the top. The rest load only when a column shows them.
@@ -88,6 +99,12 @@ function PropertiesTab() {
   const profits = new Map((books.data?.properties || []).map((r) => [r.property_id, r.net]));
   const worth = useLoad(() => api.get('/api/reports/net-worth', filter), JSON.stringify(['portfolio-equity', filter]));
   const equities = new Map((worth.data?.entities || []).flatMap((e) => e.properties).map((r) => [r.property_id ?? r.id, r.equity]));
+  const wantReturns = view === 'list' && RETURN_COLUMNS.some(has);
+  const performance = useLoad(() => (wantReturns ? api.get('/api/reports/performance', filter) : Promise.resolve(null)), JSON.stringify(['portfolio-returns', wantReturns, filter]));
+  const returns = new Map((performance.data?.properties || []).map((r) => [r.property_id, r]));
+  // Weakest first, as in Finance › Reports, once the returns are in.
+  const place = new Map((performance.data?.properties || []).map((r, i) => [r.property_id, i]));
+  const ordered = (rows) => (place.size ? [...rows].sort((a, b) => (place.get(a.id) ?? 1e6) - (place.get(b.id) ?? 1e6)) : rows);
   const wantAgents = has('letting_agent_id');
   const contacts = useLoad(() => (wantAgents ? api.get('/api/contacts', { limit: 5000 }) : Promise.resolve([])), `portfolio-agents-${wantAgents}`);
   const rents = rentByProperty(tenancies.data || [], todayIso());
@@ -135,7 +152,7 @@ function PropertiesTab() {
         key: c.key,
         label: c.label,
         className: `${CELL} ${c.key === 'entity_id' ? 'whitespace-nowrap' : ''}`,
-        render: c.def ? (p) => formatCustom(c.def, p.custom?.[c.def.key]) : cell(c.key, { rents, agents, profits, equities }),
+        render: c.def ? (p) => formatCustom(c.def, p.custom?.[c.def.key]) : cell(c.key, { rents, agents, profits, equities, returns }),
       })),
     { key: 'edit', label: '', className: CELL, align: 'right', render: (p) => <PropertyEdit property={p} onSaved={list.reload} /> },
   ];
@@ -161,7 +178,7 @@ function PropertiesTab() {
             <Segmented size="sm" label="Group properties" value={groupMode} onChange={setGroupMode} options={[{ value: 'entity', label: 'By entity' }, { value: 'flat', label: 'All' }]} />
           )}
         </>} />
-      <div className="px-3 sm:px-4"><ErrorNotice error={list.error} onRetry={list.reload} /><ErrorNotice error={books.error || worth.error} /></div>
+      <div className="px-3 sm:px-4"><ErrorNotice error={list.error} onRetry={list.reload} /><ErrorNotice error={books.error || worth.error || performance.error} /></div>
       {list.loading ? <Loading /> : view === 'map' && list.data?.length ? (
         <Suspense fallback={<Loading />}><PropertyMap rows={mapRows} /></Suspense>
       ) : (
@@ -171,7 +188,7 @@ function PropertiesTab() {
         </div>
         {useGrouping ? (
           <Table
-            groups={groups.map((g) => ({ id: g.id, rows: g.properties, head: <>
+            groups={groups.map((g) => ({ id: g.id, rows: ordered(g.properties), head: <>
               {g.entity && <EntityDot entity={g.entity} className="h-2.5 w-2.5 shrink-0" />}
               <span className="truncate text-xs font-semibold text-ink">{g.name}</span>
               <Tag tone="neutral" className="shrink-0 tabular-nums">{g.properties.length} propert{g.properties.length === 1 ? 'y' : 'ies'}</Tag>
@@ -182,7 +199,7 @@ function PropertiesTab() {
           />
         ) : (
           <Table
-            rows={list.data}
+            rows={ordered(list.data || [])}
             onRowClick={(p) => navigate(`/property/${p.id}`)}
             empty={emptyState}
             columns={makeColumns(false)}

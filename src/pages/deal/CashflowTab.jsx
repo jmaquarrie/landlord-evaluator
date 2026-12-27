@@ -122,9 +122,9 @@ export default function CashflowTab({ deal, a, update }) {
             <Metric label="In your pocket" value={`${gbpK(m(y.net))}/mo`} tone={y.net >= 0 ? 'success' : 'danger'} />
             <Metric label="Per year" value={gbpK(y.net)} />
             <Metric
-              label={`Return on ${gbpK(Math.max(0, left))} left in`}
-              value={left <= 0 ? (y.net > 0 ? 'Infinite' : '—') : pct(y.net / left, 0)}
-              hint={left <= 0 ? 'All your cash came back' : 'Cash-on-cash'}
+              label="Cash on cash"
+              value={left <= 0 ? (y.net > 0 ? 'All cash out' : '—') : pct(y.net / left, 1)}
+              hint={left <= 0 ? 'All your cash came back' : `On ${gbpK(left)} left in`}
             />
             <Metric label="Break-even rent" value={`${gbpK(breakEven)}/mo`} hint={`${pct(1 - breakEven / (inputs.rent || 1), 0)} headroom`} />
           </div>
