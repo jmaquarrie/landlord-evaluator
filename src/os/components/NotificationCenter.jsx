@@ -659,7 +659,7 @@ export function NotificationCenterPanel() {
                       className={cx(
                         'rounded-xl border bg-surface p-3 shadow-card transition',
                         item.dismissed
-                          ? 'border-line/70 opacity-65'
+                          ? 'border-line opacity-65'
                           : item.tone === 'danger'
                             ? 'border-rose-200/90'
                             : 'border-line',
@@ -723,7 +723,7 @@ export function NotificationCenterPanel() {
                             <p className="mt-0.5 truncate text-xs text-muted">{item.subtitle}</p>
                           )}
                           {item.detail && (
-                            <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-ink/80">
+                            <p className="mt-1 line-clamp-2 text-xs leading-snug text-ink/80">
                               {item.detail}
                             </p>
                           )}

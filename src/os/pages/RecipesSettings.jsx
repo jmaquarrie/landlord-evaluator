@@ -450,7 +450,7 @@ function TriageRulesCard({ canEdit }) {
         ) : (
           <div className="space-y-2.5">
             {rules.map((r, idx) => (
-              <div key={r.id || idx} className="rounded-lg border border-line bg-paper/30 p-3 space-y-2.5">
+              <div key={r.id || idx} className="rounded-lg border border-line bg-paper/40 p-3 space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2 flex-1 min-w-[200px]">
                     <span className="text-xs font-semibold text-muted">{idx + 1}.</span>
@@ -778,7 +778,7 @@ function ProvidersCard({ canEdit }) {
         </div>
 
         {/* Vapi Voice (REST API) */}
-        <div className="space-y-3 rounded-lg border border-line bg-paper/30 p-3.5">
+        <div className="space-y-3 rounded-lg border border-line bg-paper/40 p-3 sm:p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <Heading>Vapi voice (REST API)</Heading>
@@ -906,7 +906,7 @@ function ProvidersCard({ canEdit }) {
         </div>
 
         {/* Twilio SMS */}
-        <div className="space-y-3 rounded-lg border border-line bg-paper/30 p-3.5">
+        <div className="space-y-3 rounded-lg border border-line bg-paper/40 p-3 sm:p-4">
           <div>
             <Heading>Twilio SMS</Heading>
             <p className="text-xs text-muted">Used for outbound SMS steps and inbound reply matching.</p>
@@ -937,7 +937,7 @@ function ProvidersCard({ canEdit }) {
         </div>
 
         {/* Telegram owner approvals */}
-        <div className="space-y-3 rounded-lg border border-line bg-paper/30 p-3.5">
+        <div className="space-y-3 rounded-lg border border-line bg-paper/40 p-3 sm:p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <Heading>Telegram owner approvals</Heading>
@@ -997,7 +997,7 @@ function ProvidersCard({ canEdit }) {
         </div>
 
         {/* ntfy notifications */}
-        <div className="space-y-3 rounded-lg border border-line bg-paper/30 p-3.5">
+        <div className="space-y-3 rounded-lg border border-line bg-paper/40 p-3 sm:p-4">
           <div>
             <Heading>ntfy notifications</Heading>
             <p className="text-xs text-muted">Instant push alerts for urgent calls, failures, and pending approvals.</p>
@@ -1036,7 +1036,7 @@ function ProvidersCard({ canEdit }) {
         )}
 
         {/* Public Webhook URLs reference */}
-        <div className="space-y-2 rounded-lg border border-line bg-paper/50 p-3.5 text-xs">
+        <div className="space-y-2 rounded-lg border border-line bg-paper/50 p-3 sm:p-4 text-xs">
           <div className="font-semibold text-ink">Public Webhook URLs</div>
           <p className="text-muted">
             Configure Nginx Proxy Manager to expose <strong>ONLY</strong> <code className="rounded-md bg-surface px-1 py-0.5 text-ink">/webhooks/*</code> over HTTPS to the public internet. Keep <code className="rounded-md bg-surface px-1 py-0.5 text-ink">/api/*</code> private on your LAN or VPN.
@@ -1060,7 +1060,7 @@ function ProvidersCard({ canEdit }) {
         </div>
 
         {/* Hermes Vapi MCP snippet */}
-        <div className="space-y-2 rounded-lg border border-line bg-paper/50 p-3.5 text-xs">
+        <div className="space-y-2 rounded-lg border border-line bg-paper/50 p-3 sm:p-4 text-xs">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="font-semibold text-ink">Hermes Vapi MCP snippet</span>
             <Button onClick={() => copyText('hermes-vapi-mcp', HERMES_VAPI_MCP_YAML)}>

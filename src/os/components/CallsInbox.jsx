@@ -795,7 +795,7 @@ export function AiNextStepModal({ kind, item, onClose, onCompleted }) {
                   <span className="text-ink">{data.plan?.rationale}</span>
                 </div>
                 {!data.aiPowered && (
-                  <p className="mt-1 text-2xs text-muted">
+                  <p className="mt-1 text-xs leading-snug text-muted">
                     Choose an agent in{' '}
                     <a href="#/settings/ai" onClick={onClose} className="font-medium text-ink hover:underline">
                       Settings › AI and Hermes
@@ -891,7 +891,7 @@ export function AiNextStepModal({ kind, item, onClose, onCompleted }) {
                   <TextInput label="To" type="email" value={emailTo} onChange={setEmailTo} placeholder="recipient@example.co.uk" />
                   <TextInput label="Subject" value={emailSubject} onChange={setEmailSubject} />
                 </div>
-                <label className="block text-2xs font-medium text-muted">
+                <label className="block text-xs font-medium text-muted">
                   Message
                   <TextBox
                     rows={6}
@@ -936,7 +936,7 @@ export function AiNextStepModal({ kind, item, onClose, onCompleted }) {
             {mode === 'callback' && (
               <div className="space-y-2.5">
                 <TextInput label="Goal" value={cbGoal} onChange={setCbGoal} />
-                <label className="block text-2xs font-medium text-muted">
+                <label className="block text-xs font-medium text-muted">
                   AI call script
                   <TextBox
                     rows={4}
@@ -1200,7 +1200,7 @@ export function TranscriptModal({ callId, initialCall = null, onClose, onChanged
                       {call.status && call.status !== 'completed' && <span>· {call.status.replace('_', ' ')}</span>}
                     </div>
                     {(call.resolved_initiated_by || call.assistant_name || call.provider) && (
-                      <div className="mt-0.5 text-2xs text-muted">
+                      <div className="mt-0.5 text-xs leading-snug text-muted">
                         {call.direction === 'inbound' ? 'Answered by' : 'Made by'}{' '}
                         <span className="font-medium text-ink">
                           {call.assistant_name || call.resolved_initiated_by || call.provider}
@@ -1619,7 +1619,7 @@ export function CallsInboxPanel({ emails = null, onEmailsChanged = null, onOpenR
                                 {e.subject || '(no subject)'}
                               </a>
                             </div>
-                            <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-2xs text-muted">
+                            <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs leading-snug text-muted">
                               <span className="font-medium text-ink/80">{sender}</span>
                               <span>· {formatCallShortTime(e.received_at)}</span>
                               {e.files > 0 && <span>· {e.files} file{e.files === 1 ? '' : 's'}</span>}
@@ -1725,7 +1725,7 @@ export function CallsInboxPanel({ emails = null, onEmailsChanged = null, onOpenR
                               <span className="text-xs tabular-nums text-muted">{phoneNumber}</span>
                             )}
                           </div>
-                          <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-2xs text-muted">
+                          <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs leading-snug text-muted">
                             <span>{formatCallShortTime(c.started_at)}</span>
                             <span className="inline-flex items-center rounded-md bg-paper px-1.5 py-0.5 text-2xs font-semibold leading-none tabular-nums text-ink/75 ring-1 ring-inset ring-line">
                               {formatDuration(c.duration_sec)}

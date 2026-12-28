@@ -461,7 +461,7 @@ export default function RecipeRunPage({ runId }) {
         <Card title="Notes added to the property">
           <ul className="divide-y divide-line text-sm ">
             {propertyLog.map((entry) => (
-              <li key={entry.id} className="flex flex-wrap items-baseline justify-between gap-2 py-1.5 first:pt-0 last:pb-0">
+              <li key={entry.id} className="flex flex-wrap items-center justify-between gap-2 py-1.5 leading-snug first:pt-0 last:pb-0">
                 <p className="min-w-0 text-ink">{entry.text}</p>
                 <span className="text-2xs tabular-nums text-muted">{londonTime(entry.created_at)}</span>
               </li>

@@ -151,9 +151,9 @@ function LatestActivity({ p }) {
   if (!events.length) return null;
   return (
     <PlainSection title="Latest activity" actions={<TextButton href={`#/property/${p.id}/activity`}>All activity</TextButton>}>
-      <ul className="divide-y divide-line/80">
+      <ul className="divide-y divide-line">
         {events.map((e, i) => (
-          <li key={i} className="flex items-baseline justify-between gap-3 py-2 text-sm">
+          <li key={i} className="flex items-center justify-between gap-3 py-2 text-sm leading-snug">
             {e.path && !/^(call|file)\//.test(e.path) ? <a href={`#${e.path}`} className="min-w-0 text-ink hover:underline">{e.title}</a> : <span className="min-w-0 text-ink">{e.title}</span>}
             <span className="shrink-0 text-xs text-muted">{dayMonth(String(e.at).slice(0, 10))}</span>
           </li>
@@ -820,7 +820,7 @@ function Compliance({ p, canWrite }) {
                     </div>
                   </div>
                   {isOpen && (
-                    <div className="border-t border-line/60 bg-paper/40 px-3 py-3 sm:px-4">
+                    <div className="border-t border-line bg-paper/40 px-3 py-3 sm:px-4">
                       {c.notes && <p className="mb-2 text-xs text-muted">{c.notes}</p>}
                       <DriveFiles
                         recordType="compliance"

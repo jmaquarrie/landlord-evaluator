@@ -51,7 +51,7 @@ function Campaigns() {
       {list.data?.length === 0 && <EmptyState title="No campaigns yet" body="Write to the owners of houses you would like to buy." action={<Button onClick={create}>New campaign</Button>} />}
       <div className="grid gap-3 sm:gap-4 md:grid-cols-2 xl:grid-cols-3">
         {list.loading ? <Loading /> : (list.data || []).map((c) => (
-          <a key={c.id} href={`#/outreach/${c.id}`} className="block rounded-lg bg-surface p-3 sm:p-4 shadow-sm ring-1 ring-line hover:ring-ink/30">
+          <a key={c.id} href={`#/outreach/${c.id}`} className="panel block p-3 sm:p-4 transition hover:border-edge">
             <div className="font-semibold">{c.name}</div>
             <div className="mt-1 text-sm text-muted">{c.total} addresses · {c.sent} written to · {c.replies} replies{c.replyRate != null ? ` (${c.replyRate}%)` : ''}</div>
             <div className="mt-3 flex flex-wrap gap-1.5">
@@ -135,7 +135,7 @@ function Campaign({ id }) {
               );
             })}
           </div>
-          <div className="-mx-3 -mb-3 overflow-x-auto sm:-mx-3.5 sm:-mb-3.5">
+          <div className="-mx-3 -mb-3 overflow-x-auto sm:-mx-4 sm:-mb-4">
             <DataTable>
               <thead><tr className="border-t border-line"><th>Address</th><th>Owner</th><th>Letters</th><th>Next</th><th>Status</th><th><span className="sr-only">Actions</span></th></tr></thead>
               <tbody>

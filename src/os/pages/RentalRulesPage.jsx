@@ -72,7 +72,7 @@ function Register({ d, reload }) {
       {todo.length > 0 && <p className="mb-2 text-sm text-ink">{todo.length} to register. Doing {todo.length === 1 ? 'it' : 'them all'} today would cost {pounds(todo.reduce((sum, p) => sum + p.fee, 0))}, then {pounds(d.rules.registerFeeGbp * todo.length)} a year.</p>}
       <ul className="panel divide-y divide-line">
         {d.properties.map((p) => (
-          <li key={p.id} className="flex items-center justify-between gap-3 px-3.5 py-2.5">
+          <li key={p.id} className="flex items-center justify-between gap-3 px-3 py-2.5 sm:px-4">
             <div className="min-w-0">
               <a href={`#/property/${p.id}/tenancy`} className="block truncate text-sm font-semibold text-ink hover:underline">{p.name}</a>
               <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
@@ -170,7 +170,7 @@ function Requests({ d, reload, compact }) {
     const can = r.status === 'open' && t && writable(t);
     const edit = () => setOpen({ kind: r.kind, tenancy: t, request: r });
     return (
-      <li key={r.id} className="flex items-start justify-between gap-3 px-3.5 py-2.5">
+      <li key={r.id} className="flex items-start justify-between gap-3 px-3 py-2.5 sm:px-4">
         <div className="min-w-0 text-sm">
           <div className="font-semibold text-ink">{r.kind === 'pet' ? `Pet: ${r.data.pet}` : `Rent ${pounds(r.data.from)} to ${pounds(r.data.rent)}`}</div>
           <div className="text-xs text-muted">{compact ? '' : `${r.property_name} · `}{requestLine(r)}</div>
@@ -198,7 +198,7 @@ function Requests({ d, reload, compact }) {
           {d.tenancies.map((t) => {
             const rising = live.some((r) => r.kind === 'rent' && r.tenancy_id === t.id);
             return (
-              <li key={t.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-3.5 py-2.5">
+              <li key={t.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-3 py-2.5 sm:px-4">
                 <div className="min-w-0 text-sm">
                   <div className="font-semibold text-ink">{compact ? who(t) : t.property_name}</div>
                   <div className="text-xs text-muted">{t.rent == null ? 'No rent recorded' : `${money(t.rent)} ${often(t.rent_frequency)}`} · {rising ? 'Increase in progress' : `can rise from ${dayMonth(t.next_increase.earliest)}`}</div>
@@ -350,7 +350,7 @@ function Ending({ d }) {
         {d.grounds.map((g) => {
           const x = groundDates(g, { noticeOn: on, startOn: t.start_on });
           return (
-            <li key={g.ground} className="flex items-start justify-between gap-3 px-3.5 py-2.5">
+            <li key={g.ground} className="flex items-start justify-between gap-3 px-3 py-2.5 sm:px-4">
               <div className="min-w-0 text-sm">
                 <div className="font-semibold text-ink">{g.label}</div>
                 <div className="text-xs text-muted">Ground {g.ground} · {g.mandatory ? 'court must agree if proved' : 'court decides if it is fair'}</div>
