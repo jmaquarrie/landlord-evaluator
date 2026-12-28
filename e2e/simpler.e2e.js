@@ -30,6 +30,14 @@ test('a menu opened the moment a page changes stays open', async ({ page, open, 
   await expect(page.locator('[data-menu-group="Inbox"]').getByRole('link', { name: 'WhatsApp' })).toBeVisible(); // only in the open menu
 });
 
+test('pointing at the menu opens it when what the pointer was on has just closed', async ({ page, open, isMobile }) => {
+  test.skip(isMobile, 'the side menu');
+  await open('/email');
+  // The browser then sends a mouseover from what was underneath, with no mouseout before it.
+  await page.evaluate(() => document.querySelector('[data-menu-group="Inbox"] a').dispatchEvent(new MouseEvent('mouseover', { bubbles: true, relatedTarget: document.querySelector('main') })));
+  await expect(page.locator('[data-menu-group="Inbox"]').getByRole('link', { name: 'WhatsApp' })).toBeVisible();
+});
+
 test('Settings lists every connection and links to where it is set up', async ({ page, open }) => {
   await open('/settings/connections');
   await expect(page.getByRole('main').getByRole('listitem').filter({ hasText: 'FreeAgent' }).getByText('Not set up')).toBeVisible();
