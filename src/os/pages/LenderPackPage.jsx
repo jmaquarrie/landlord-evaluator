@@ -5,6 +5,7 @@ import { Button, Card, Chip, DataTable, Input, Notice, Picker, Select, Tag, Text
 import { hashQuery, navigate } from '../../router.js';
 import { api, openAttachment, saveFile, useLoad } from '../api.js';
 import { ErrorNotice, Loading, PageHeader, RequireServer, TableHeader } from '../components.jsx';
+import ShareLinksPanel from '../components/ShareLinksPanel.jsx';
 import { useSession } from '../session.jsx';
 import { coverage, periodName } from '../../lib/packPeriods.js';
 
@@ -107,6 +108,7 @@ function Checklist({ entity, property, picker }) {
         title={must ? `${must} figure${must === 1 ? '' : 's'} to put right before you send it` : ready < asked ? `${asked - ready} still to find` : 'Ready to download and send'}
         body="Nothing is sent from here: you download the pack and send it."
         picture={asked > 0 && <LinePicture max={asked} fill={ready} says={`${ready} of ${asked} documents are ready.`} />} />
+      <ShareLinksPanel entityId={pack.entity.id} kind="lender_pack" defaultTitle={`${pack.entity.name} lender pack`} />
       {pack.gaps.length > 0 && (
         <Card title="Check the figures" subtitle="A lender is likely to ask about these">
           <ul className="divide-y divide-line/80">

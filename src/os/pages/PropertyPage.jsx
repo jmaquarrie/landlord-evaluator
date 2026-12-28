@@ -21,6 +21,7 @@ import { useSession } from '../session.jsx';
 import { ownerName } from '../components/RecordOwner.jsx';
 import { CustomFieldInputs, EntityChip, ErrorNotice, RecordError, Loading, RequireServer, SkeletonDetail, SkeletonList, Table, TableHeader, formatCustom, useFieldDefs } from '../components.jsx';
 import DriveFiles from '../DriveFiles.jsx';
+import SigningPanel from '../components/SigningPanel.jsx';
 import LinkedRecords from '../components/LinkedRecords.jsx';
 import { RecordModal, RecordSection } from '../records.jsx';
 import RentLedgerPanel from '../components/RentLedgerPanel.jsx';
@@ -106,7 +107,12 @@ function Property({ id, address }) {
         <InvoicesPanel entityId={p.entity_id} propertyId={p.id} propertyName={p.name} />
     ),
     linked: () => <LinkedRecords p={p} canWrite={canWrite} />,
-    documents: () => <DriveFiles recordType="property" recordId={p.id} canWrite={canWrite} />,
+    documents: () => (
+      <div className="space-y-3 sm:space-y-4">
+        <DriveFiles recordType="property" recordId={p.id} canWrite={canWrite} />
+        <SigningPanel entityId={p.entity_id} recordType="property" recordId={p.id} canWrite={canWrite} />
+      </div>
+    ),
     emails: () => <RecordEmails query={{ property_id: p.id }} name={p.name} />,
     activity: () => <><Journey p={p} /><PropertyLogCard propertyId={p.id} /></>,
   };
