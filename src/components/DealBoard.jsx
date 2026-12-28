@@ -1,5 +1,5 @@
 // Deals as a Kanban board, ClickUp 3.0 style: one column per stage, drag a card to move it.
-// Stages are the owner's own (Settings › Rules › Deal stages, or edited here): Lead first and
+// Stages are the owner's own (Settings › Deals, or edited here): Lead first and
 // Dropped last are fixed, the ones between can be added, renamed, reordered and removed.
 import { canDragCards } from '../lib/holdToDrag.js';
 import SideScroll from './SideScroll.jsx';

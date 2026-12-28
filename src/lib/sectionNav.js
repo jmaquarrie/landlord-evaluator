@@ -41,7 +41,7 @@ export const SECTION_BARS = [
       { label: 'Email accounts and rules', href: '#/settings/email', ownerOnly: true, sections: ['email'] },
       { label: 'Recipes & calls settings', href: '#/settings/recipes', ownerOnly: true, sections: ['calls'] },
       { label: 'Calendar settings', href: '#/settings/calendar', ownerOnly: true, sections: ['viewings', 'calendar'] },
-      { label: 'Scan settings', href: '#/settings/rules', ownerOnly: true, sections: ['scan'] },
+      { label: 'Scan settings', href: '#/settings/drive', ownerOnly: true, sections: ['scan'] },
     ],
   },
   {
@@ -53,7 +53,7 @@ export const SECTION_BARS = [
       page('owners', 'Owners', '#/owners', ['owners', 'portfolio'], { when: (id) => !id || OWNER_IDS.includes(id) }),
     ],
     extras: [
-      { label: 'Rules and thresholds', href: '#/settings/rules', ownerOnly: true, sections: ['portfolio', 'rental-rules'] },
+      { label: 'Portfolio settings', href: '#/settings/portfolio', ownerOnly: true, sections: ['portfolio', 'rental-rules', 'owners'] },
     ],
   },
   {
@@ -62,13 +62,12 @@ export const SECTION_BARS = [
     tabs: [
       page('deals', 'Pipeline', '#/deals', ['deals']),
       page('deal-inbox', 'Opportunities', '#/deal-inbox', ['deal-inbox']),
-      page('areas', 'Area finder', '#/areas', ['areas']),
-      page('rents', 'Rents', '#/rents', ['rents']),
+      { id: 'areas', label: 'Research', pages: [{ label: 'Area finder', href: '#/areas', sections: ['areas'] }, { label: 'Rents', href: '#/rents', sections: ['rents'] }] },
       page('deals', 'Buy box', '#/buy-box', ['buy-box', 'assumptions']),
       page('deals', 'Outreach', '#/outreach', ['outreach'], { hideWithId: true }),
     ],
     extras: [
-      { label: 'Deal research settings', href: '#/settings/research', ownerOnly: true, sections: DEAL_PAGES },
+      { label: 'Deal settings', href: '#/settings/deals', ownerOnly: true, sections: DEAL_PAGES },
     ],
   },
   {
@@ -82,7 +81,7 @@ export const SECTION_BARS = [
         { label: 'Maintenance projects', href: '#/maintenance', sections: ['maintenance'] },
       ] },
     ],
-    extras: [], // Project templates is in the page's Actions menu
+    extras: [{ label: 'Work settings', href: '#/settings/work', ownerOnly: true }],
   },
   {
     key: 'finance',
@@ -91,7 +90,7 @@ export const SECTION_BARS = [
       { label: t.label, href: t.id === 'overview' ? '#/finance' : `#/finance/${t.id}`, sections: ['finance'], when: (id) => findSection(FINANCE_TABS, id).tab.id === t.id },
       ...(BESIDE[t.id] || []),
     ] }))],
-    extras: [{ label: 'FreeAgent settings', href: '#/settings/freeagent', ownerOnly: true, sections: ['finance', 'growth'] }],
+    extras: [{ label: 'Finance settings', href: '#/settings/finance', ownerOnly: true, sections: ['finance', 'growth'] }],
   },
   {
     key: 'contacts',
@@ -102,7 +101,7 @@ export const SECTION_BARS = [
       page('lists', 'Smart lists', '#/lists', ['lists']),
       page('companies', 'Companies', '#/companies', ['companies']),
     ],
-    extras: [{ label: 'Custom fields', href: '#/settings/fields', ownerOnly: true }],
+    extras: [{ label: 'Contact settings', href: '#/settings/fields', ownerOnly: true }],
   },
   {
     key: 'automations',

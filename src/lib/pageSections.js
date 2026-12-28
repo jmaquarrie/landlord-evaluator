@@ -79,6 +79,13 @@ export const COMPANY_TABS = [
   { id: 'activity', icon: 'clock', label: 'Activity', adminOnly: true, ownerOnly: true },
 ].map((t) => ({ ...t, sections: [{ id: t.id, label: t.label, main: true, adminOnly: t.adminOnly }] }));
 
+export const PROJECT_TABS = [
+  { id: 'tasks', icon: 'check', label: 'Tasks' },
+  { id: 'budget', icon: 'money', label: 'Budget' },
+  { id: 'files', icon: 'clip', label: 'Files and notes' },
+  { id: 'review', icon: 'chart', label: 'Review' },
+].map((t) => ({ ...t, sections: [{ id: t.id, label: t.label, main: true }] }));
+
 export const FINANCE_TABS = ordered([
   { id: 'overview', nav: 'finance', label: 'Overview', sections: [
     { id: 'goals', label: 'Goals', hint: 'Targets, and whether you are on pace' },
@@ -94,12 +101,12 @@ export const FINANCE_TABS = ordered([
     { id: 'balance-sheet', label: 'Balance sheet', hint: 'What you own and owe, and your net worth' },
     { id: 'cashflow', label: 'Cashflow', hint: 'The next 12 months' },
   ] },
-  { id: 'borrowing', nav: 'finance-borrowing', label: 'Borrowing', sections: [
+  { id: 'borrowing', nav: 'finance-borrowing', label: 'Borrowing and insurance', sections: [
     { id: 'capital', label: 'Equity release', hint: 'What refinancing could free up' },
     { id: 'incorporation', label: 'Incorporation', hint: 'Personal names against a company' },
     { id: 'loans', label: 'Loans and guarantees', hint: 'Rates, end dates and who guarantees them', open: true },
+    { id: 'insurance', label: 'Insurance', hint: 'Policies and when they renew', open: true },
   ] },
-  { id: 'insurance', nav: 'finance-insurance', label: 'Insurance', sections: [{ id: 'insurance', label: 'Insurance', main: true }] },
   { id: 'suppliers', nav: 'finance-suppliers', label: 'Agents and invoices', sections: [
     { id: 'agents', label: 'Letting agents', hint: 'Questions to ask them, fees and performance' },
     { id: 'invoices', label: 'Invoices', hint: 'Sent and owed' },
@@ -151,7 +158,7 @@ export function findSection(tabs, id) {
 
 /** Sections that search can jump straight to. */
 export const SECTION_LINKS = [
-  { id: 'lender-pack', title: 'Lender pack', sub: 'Finance › Borrowing', path: '/lender-pack', nav: 'finance-borrowing' },
+  { id: 'lender-pack', title: 'Lender pack', sub: 'Finance › Borrowing and insurance', path: '/lender-pack', nav: 'finance-borrowing' },
   ...FINANCE_TABS.flatMap((t) => t.sections.map((s) => ({ id: `finance:${s.id}`, title: s.label, sub: `Finance › ${t.label}`, path: `/finance/${s.id}`, nav: t.nav, main: s.main }))),
   ...RENTAL_RULES_SECTIONS.map((s) => ({ id: `rules:${s.id}`, title: s.label, sub: 'Portfolio › Rental rules', path: `/rental-rules/${s.id}`, nav: 'rental-rules' })),
   ...OWNERS_SECTIONS.map((s) => ({ id: `owners:${s.id}`, title: s.label, sub: 'Portfolio › Owners', path: `/owners/${s.id}`, nav: 'owners' })),

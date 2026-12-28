@@ -1,5 +1,8 @@
 import { MAX_REMORTGAGE_MONTHS } from '../lib/defaults.js';
-import { useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useTargetIrr } from '../os/useTargetIrr.js';
+import { useSession } from '../os/session.jsx';
+import { api, serverConfigured } from '../os/api.js';
 import { useStore } from '../state/store.jsx';
 import { requiredIcr } from '../lib/finance/deal.js';
 import { marginalRate } from '../lib/finance/tax.js';
@@ -16,6 +19,35 @@ function Section({ title, info, hint, children }) {
   );
 }
 
+/** The 10-year return you want. Kept with the deals and, when there is a server, there too, a moment after you stop typing. */
+function TargetReturn() {
+  const { setSettings } = useStore();
+  const { isAdmin } = useSession();
+  const target = useTargetIrr();
+  const [typed, setTyped] = useState(null);
+  const timer = useRef(null);
+  const waiting = useRef(null);
+  const send = () => {
+    clearTimeout(timer.current);
+    const value = waiting.current;
+    waiting.current = null;
+    if (value) api.put('/api/config/settings/brr_targets', { value }).catch((e) => noticeDialog({ title: 'Your target return was not saved', message: e.message }));
+  };
+  useEffect(() => send, []); // leaving the page sends what was typed last
+  const server = serverConfigured();
+  if (server && !isAdmin) return null;
+  const change = (targetIrr) => {
+    if (!(targetIrr > 0)) return;
+    setTyped(targetIrr);
+    setSettings({ brrTargets: { targetIrr } });
+    if (!server) return;
+    waiting.current = { targetIrr };
+    clearTimeout(timer.current);
+    timer.current = setTimeout(send, 800);
+  };
+  return <NumberInput label="Target 10-year IRR" kind="percent" max={2} value={typed ?? target} onChange={change} info="Offers that reach it are highlighted on a deal" />;
+}
+
 export function BuyBoxPage() {
   const { buyBox, setBuyBox } = useStore();
   return (
@@ -25,6 +57,7 @@ export function BuyBoxPage() {
         <NumberInput label="Max money left in" kind="money" value={buyBox.maxLeftIn} onChange={(v) => setBuyBox({ maxLeftIn: v })} info="Also the target for max offer" />
         <NumberInput label="Min gross yield" kind="percent" value={buyBox.minYield} onChange={(v) => setBuyBox({ minYield: v })} info="Rent ÷ purchase price" />
         <NumberInput label="Min cashflow after tax" kind="money" suffix="/mo" value={buyBox.minCashflow} onChange={(v) => setBuyBox({ minCashflow: v })} />
+        <TargetReturn />
         <div className="sm:col-span-2">
           <div className="mb-1 text-xs font-medium text-muted">Areas</div>
           <div className="flex flex-wrap items-center gap-1.5">

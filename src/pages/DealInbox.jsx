@@ -1050,7 +1050,7 @@ function Inbox({ item }) {
               }
               action={
                 <OwnerOnly>
-                  <Button onClick={() => navigate('/settings/research')}>
+                  <Button onClick={() => navigate('/settings/deals')}>
                     {!jobs.length ? 'Set up deal research' : 'View searches'}
                   </Button>
                 </OwnerOnly>

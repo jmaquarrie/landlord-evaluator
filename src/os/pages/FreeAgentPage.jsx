@@ -102,7 +102,7 @@ export function FreeAgentSettings() {
         <Card title="Set up FreeAgent" info="Free. Takes about five minutes, once.">
           <ol className="list-decimal space-y-1.5 pl-5 text-sm">
             <li>Sign in at <a className="text-ink underline decoration-edge underline-offset-2" href="https://dev.freeagent.com" target="_blank" rel="noreferrer">dev.freeagent.com</a> and create an app.</li>
-            <li>Add this redirect address to the app: <code>{appUrls.app}/api/freeagent/callback</code></li>
+            <li>Add this redirect address to the app: <code className="break-all">{appUrls.app}/api/freeagent/callback</code></li>
             <li>On the server, put the app's ID and secret in <code>.env</code> as <code>FREEAGENT_CLIENT_ID</code>, <code>FREEAGENT_CLIENT_SECRET</code> and <code>FREEAGENT_REDIRECT_URI</code> (the same address), and set <code>APP_SECRET</code> to a long random value so tokens are stored encrypted. Restart.</li>
             <li>Come back here and connect each company or landlord account.</li>
           </ol>
@@ -257,7 +257,7 @@ export function BankReconciliation() {
     <div className="space-y-3 sm:space-y-4">
       <ErrorNotice error={error} />
       {note && <Notice tone="success">{note}</Notice>}
-      {!rows.some((r) => r.connected) && <Notice>Connect FreeAgent in <a className="underline" href="#/settings/freeagent">Settings › FreeAgent</a> to check agent payments against the bank.</Notice>}
+      {!rows.some((r) => r.connected) && <Notice>Connect FreeAgent in <a className="underline" href="#/settings/freeagent">Settings › Finance</a> to check agent payments against the bank.</Notice>}
       <Card padded={false}>
         <TableHeader title="Agent payments" info="Did each owner get paid?" />
         <Table rows={rows} rowKey={(r) => `${r.statement_id}-${r.entity_id}`}

@@ -11,12 +11,13 @@ export const SETTINGS_GROUPS = [
   { label: 'Email, calendar and files', hint: 'Mailboxes, Google and where files are kept', items: [
     { id: 'email', label: 'Email' },
     { id: 'calendar', label: 'Calendar' },
-    { id: 'drive', label: 'Google Drive' },
+    { id: 'drive', label: 'Files and scans' },
   ] },
-  { label: 'Properties and money', hint: 'Rules, limits, FreeAgent and deal research', items: [
-    { id: 'rules', label: 'Rules and thresholds' },
-    { id: 'freeagent', label: 'FreeAgent' },
-    { id: 'research', label: 'Deal research & data' },
+  { label: 'Properties and money', hint: 'Rules and limits for each part of the app, and FreeAgent', items: [
+    { id: 'portfolio', label: 'Portfolio' },
+    { id: 'deals', label: 'Deals' },
+    { id: 'work', label: 'Work' },
+    { id: 'finance', label: 'Finance and FreeAgent' },
   ] },
   { label: 'Fields, lists and templates', hint: 'What each record holds, and what projects start with', items: [
     { id: 'fields', label: 'Custom fields' },
@@ -38,8 +39,8 @@ export const SETTINGS_GROUPS = [
   ] },
 ];
 
-// Old links (#/settings/ai, /assistant, /import, /automations, /property-data) open the merged page.
-const ALIASES = { workshop: 'agents', n8n: 'workflows', hermes: 'ai', assistant: 'ai', import: 'server', automations: 'autopilot', 'property-data': 'research' };
+// Old links open the page the setting is on now. Rules and thresholds was split up (decision 215).
+const ALIASES = { workshop: 'agents', n8n: 'workflows', hermes: 'ai', assistant: 'ai', import: 'server', automations: 'autopilot', 'property-data': 'deals', research: 'deals', freeagent: 'finance', rules: 'portfolio' };
 const IDS = SETTINGS_GROUPS.flatMap((g) => g.items.map((s) => s.id));
 
 const MINE = [{ ...SETTINGS_GROUPS[0], label: 'You', items: SETTINGS_GROUPS[0].items.filter((s) => !s.admin) }];

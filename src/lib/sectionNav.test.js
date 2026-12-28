@@ -8,12 +8,13 @@ describe('section bar (F-259)', () => {
   it('shows the section title with every page in it and marks the current one', () => {
     const bar = sectionBarFor('deal-inbox');
     expect(bar.title).toBe('Deals');
-    expect(bar.tabs.map((t) => t.label)).toEqual(['Pipeline', 'Opportunities', 'Area finder', 'Rents', 'Buy box', 'Outreach']);
+    expect(bar.tabs.map((t) => t.label)).toEqual(['Pipeline', 'Opportunities', 'Research', 'Buy box', 'Outreach']);
     expect(sectionBarFor('portfolio').tabs.map((t) => t.label)).toEqual(['Properties', 'Rental rules', 'Owners']);
     expect(bar.page).toBe('Opportunities');
     expect(bar.tabs.find((t) => t.active).label).toBe('Opportunities');
+    expect(['areas', 'rents'].map((s) => sectionBarFor(s)).map((b) => [b.tabs.find((t) => t.active).label, b.page])).toEqual([['Research', 'Area finder'], ['Research', 'Rents']]);
     expect(sectionBarFor('assumptions').page).toBe('Buy box');
-    expect(bar.extras[0].href).toBe('#/settings/research');
+    expect(bar.extras[0].href).toBe('#/settings/deals');
   });
 
   it('keeps every recipe page under Automations', () => {
@@ -39,7 +40,7 @@ describe('section bar (F-259)', () => {
     const tab = (section, id) => sectionBarFor(section, id).tabs.find((t) => t.active).label;
     expect(tab('finance')).toBe('Overview');
     expect(tab('finance', 'goals')).toBe('Overview');
-    expect(tab('finance', 'insurance')).toBe('Insurance');
+    expect(tab('finance', 'insurance')).toBe('Borrowing and insurance');
     expect(tab('finance', 'balance-sheet')).toBe('Reports');
     expect(tab('dashboards')).toBe('Dashboards');
     expect(sectionBarFor('reports')).toMatchObject({ page: 'Reports' });

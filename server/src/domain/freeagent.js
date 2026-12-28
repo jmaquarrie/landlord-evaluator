@@ -83,7 +83,7 @@ export async function disconnect(db, entityId) {
 }
 
 /** When FreeAgent gives no reason: what is missing and what to press. */
-const whyNot = (status) => `${status === 403 ? 'FreeAgent refused. Whoever connected it needs full access: connect again in Settings › FreeAgent'
+const whyNot = (status) => `${status === 403 ? 'FreeAgent refused. Whoever connected it needs full access: connect again in Settings › Finance'
   : status === 404 ? 'FreeAgent has nothing here for this company. Check it has an accounting period for these dates, then press Refresh'
     : status === 429 ? 'FreeAgent has had too many requests. Wait a minute, then press Refresh'
       : 'FreeAgent isn’t answering. Wait a few minutes, then press Refresh'} (code ${status}).`;

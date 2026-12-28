@@ -1,6 +1,6 @@
 # Deal research and map
 
-Use **Settings › Deal research** to run a saved search. Use **Deals › Deal inbox** to review
+Use **Settings › Deals** to run a saved search. Use **Deals › Deal inbox** to review
 what it found. **Deals › Pipeline › Map** shows existing deal cards, including those you
 choose to create from the inbox.
 

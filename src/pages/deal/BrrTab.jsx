@@ -345,7 +345,7 @@ export default function BrrTab({ deal, a, update, buyBox }) {
           subtitle={`Compare offer prices around ${deal.askingPrice ? `asking (${gbp(deal.askingPrice)})` : gbp(baseOfferPrice)} · ${b.directMortgage ? 'mortgage kept' : `refinance after ${monthsText(b.months)}`} · Target IRR ≥ ${targetIrrPct}%`}
           actions={
             <div className="flex flex-wrap items-end gap-2">
-              <Tag tone="accent" title="Configured in Settings › Rules and thresholds">
+              <Tag tone="accent" title="Set in Deals › Buy box">
                 Target IRR {targetIrrPct}%
               </Tag>
               <div className="w-44">

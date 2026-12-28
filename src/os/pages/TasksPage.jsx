@@ -1,4 +1,5 @@
 import { BlockedBy, offerMove } from '../components/TaskChain.jsx';
+import { waitingIds } from '../../lib/taskChain.js';
 import EventLink from '../components/EventLink.jsx';
 import { useEffect, useMemo, useState } from 'react';
 import { Avatar, Button, Card, EmptyState, TextButton, cx, BackLink, Heading, Caret, Glyph, Tag } from '../../components/ui.jsx';
@@ -69,6 +70,8 @@ function Workspace({projectId,taskId,only}) {
   const [view,setView] = useKept('tasks:view','List');
   const [search,setSearch] = useState('');
   const [hideDone,setHideDone] = useKept('tasks:hideDone',true);
+  const [every,setEvery] = useKept('tasks:everyTask',false); // or only the tasks that can be started
+  const [restOpen,setRestOpen] = useState(()=>new Set()); // projects showing their waiting tasks too
   const [status,setStatus] = useState('');
   const [owner,setOwner] = useState('');
   const [project,setProject] = useState('');
@@ -96,6 +99,7 @@ function Workspace({projectId,taskId,only}) {
   const entities = session.entities.filter(e=>session.canWrite(e.id));
   const rows = (tasks.data || []).filter(t=>byProject.has(t.project_id));
   const byId = new Map(rows.map(t=>[t.id,t]));
+  const waiting = waitingIds(rows,byId);
   const due = t => t.due_on && !t.done_at && daysUntil(t.due_on)<0;
   const person = t => people.get(t.owner_contact_id) || t.data?.owner;
   const matches = rows.filter(t=>
@@ -226,6 +230,7 @@ function Workspace({projectId,taskId,only}) {
       view={{ title: 'View', label: view, icon: VIEWS[view], items: Object.entries(VIEWS).map(([v,icon])=>({ label: v, icon, selected: v===view, onClick: ()=>setView(v) })) }}
       settings={[
         { label: hideDone ? 'Show completed tasks' : 'Hide completed tasks', icon: 'check', onClick: ()=>{setHideDone(!hideDone); if(status==='done') setStatus('');} },
+        view==='List' && { label: every ? 'Show only tasks that are ready' : 'Show waiting tasks', icon: 'clock', onClick: ()=>{setEvery(!every); setRestOpen(new Set());} },
         session.isAdmin && { label: 'Project templates', icon: 'folder', onClick: ()=>navigate('/settings/templates') },
       ]}
       sort={{ label: 'Sort tasks', value: sort, options: SORTS, onChange: setSort }}
@@ -297,6 +302,9 @@ function Workspace({projectId,taskId,only}) {
               {propCards.map(({ p, tasks: group, prog }) => {
                 const canWrite = session.canWrite(p.entity_id);
                 const isProjectCollapsed = collapsedProjects.has(p.id);
+                const held = every || filtered ? [] : group.filter(t=>waiting.has(t.id));
+                const showRest = restOpen.has(p.id);
+                const heldLate = held.filter(due).length;
                 return (
                   <section key={p.id}>
                     <div onClick={e=>{if(!e.target.closest('a,button')) toggleProjectCollapse(p.id);}} className="flex min-h-[40px] cursor-pointer flex-wrap items-center gap-x-2 gap-y-0.5 border-b border-line px-1 py-1 hover:bg-paper/60 sm:px-3">
@@ -323,7 +331,7 @@ function Workspace({projectId,taskId,only}) {
 
                     {!isProjectCollapsed && (
                       <>
-                        <SortableTaskRows rows={outline(group,filtered?new Set():collapsed)} canMove={canWrite && sort==='mine'}
+                        <SortableTaskRows rows={outline(showRest ? group : group.filter(t=>!held.includes(t)),filtered?new Set():collapsed)} canMove={canWrite && sort==='mine'}
                           onUpdateTask={save} onError={setError} rowClass={t=>cx(grid,'border-b border-line text-sm max-md:py-2 hover:bg-paper/60')}
                           renderRow={({task:t,depth,count},handle)=><>
                             <div className="flex min-w-0 items-center md:min-h-[40px] md:py-1.5 md:pr-2" style={{paddingLeft:Math.min(depth,4)*18}}>
@@ -355,6 +363,9 @@ function Workspace({projectId,taskId,only}) {
                               />
                             </div>
                           </>}/>
+                        {held.length>0 && <div className="border-b border-line px-3 py-1 sm:px-5"><TextButton tone="muted" aria-expanded={showRest} className="inline-flex items-center gap-1.5 py-1.5"
+                          onClick={()=>setRestOpen(prev=>{const next=new Set(prev);if(!next.delete(p.id)) next.add(p.id);return next;})}>
+                          <Caret open={showRest}/> {held.length} waiting for another task{heldLate>0 && `, ${heldLate} late`}</TextButton></div>}
                         {canWrite ? (
                           <div className="flex items-center gap-2 border-b border-line px-3 py-1 sm:px-5"><TextButton tone="muted" onClick={()=>add(p)} className="inline-flex items-center gap-1.5 py-1.5"><Glyph name="add" />Add task</TextButton><EventLink/></div>
                         ) : (

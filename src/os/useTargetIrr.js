@@ -1,4 +1,4 @@
-// The 10-year IRR you want from a deal (Settings › Rules › BRR targets), as a fraction. 20% until you change it.
+// The 10-year IRR you want from a deal (Deals › Buy box), as a fraction. 20% until you change it.
 import { useEffect, useState } from 'react';
 import { useStore } from '../state/store.jsx';
 import { api, serverConfigured } from './api.js';

@@ -1,4 +1,4 @@
-// Viewing checklist: what to look at on a viewing. The list is editable in Settings > Rules
+// Viewing checklist: what to look at on a viewing. The list is editable in Settings › Deals
 // (kept in the synced Deal Finder settings as `viewingChecklist`). A question can point at a
 // refurb line item (`job`): marking it as a problem ticks that item in the refurb estimator.
 import { LINE_ITEMS, lineItemCost } from './refurb.js';
@@ -75,7 +75,7 @@ export function startingCost(question, size, { floorArea, regionFactor = 1 } = {
 
 /**
  * What one fix might cost: your cost for the item, else your cost for its section, else the starting cost.
- * `costs` is { items: { [key]: { 1, 2, 3 } }, sections: { [name]: { 1, 2, 3 } } } from Settings › Rules.
+ * `costs` is { items: { [key]: { 1, 2, 3 } }, sections: { [name]: { 1, 2, 3 } } } from Settings › Deals.
  * @returns {{ cost: number|null, from: 'item'|'section'|'start'|null }}
  */
 export function fixCost(question, size, costs, home) {

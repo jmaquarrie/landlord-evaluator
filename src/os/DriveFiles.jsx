@@ -74,7 +74,7 @@ async function pickFromDrive() {
       .setCallback((data) => {
         const failed = data.action === 'error' || data.error;
         if (failed || [g.Action.PICKED, g.Action.CANCEL].includes(data.action)) removeClose();
-        if (failed) reject(new Error('Google Drive could not open. Check Settings › Google Drive, or use Add link.'));
+        if (failed) reject(new Error('Google Drive could not open. Check Settings › Files and scans, or use Add link.'));
         else if (data.action === g.Action.PICKED) resolve(data.docs.map((d) => ({ id: d.id, name: d.name, mimeType: d.mimeType })));
         else if (data.action === g.Action.CANCEL) resolve([]);
       });
@@ -497,7 +497,7 @@ function SharedDriveModal({ phone, readsAll, onClose, onPick }) {
     }
   };
 
-  // Google's sign-in page replaces this one, and comes back to Settings › Google Drive.
+  // Google's sign-in page replaces this one, and comes back to Settings › Files and scans.
   const allowAll = async () => {
     setBusy(true);
     setError('');

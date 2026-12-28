@@ -9,6 +9,9 @@ Tick items in the same PR that delivers them. Full reasoning: `docs/DESIGN.md`.
 - [x] Closer to Attio (decisions 209 to 211): `ListFrame`, `ListBar` and `ListTable` for every list, plain boards, one page for every record.
 - [x] AI summary at the top of each record (decision 212, migration 096): `recordSummary.js`, `RecordSummary.jsx`, prompt in Settings › AI.
 - [x] One size for controls, text and boxes everywhere (decision 213), kept by `uiRules.test.js`.
+- [x] Projects and Work show what can be started, the rest folded (decision 214, `waitingIds` in `taskChain.js`), with tabs on a project.
+- [x] Rules sit on the settings page of what they change (decision 215, `Rules.jsx`), and the target return is in Buy box.
+- [x] Fewer tabs: Borrowing and insurance, and Research (decision 216).
 - [x] Record owners: every record says whose it is, new ones are yours, and Settings › People and access chooses who can change that (migration 093, decision 187).
 - [x] F-598 to F-609, except F-604 (decisions 195 to 199): letting agents chosen by company, one card of a report on Today at a time, the month so far beside the greeting (migration 094), Owners under Portfolio, One-shots beside Recipes, Report Marketplace, My Properties, and a contact timeline that folds.
 - [x] F-580–F-596. Press a bar, an area or a figure to see the records behind it (`Behind.jsx`, decision 188). Drag a report's corner for half or full width. Reminders for a whole project, counts on Inbox, a Data menu, an Attached tab on a property and the age of a listing. F-577 to F-579 came with F-550.

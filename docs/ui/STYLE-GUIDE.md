@@ -276,6 +276,7 @@ Portfolio, Deals, Work and Contacts, and any new list of records, are a `ListFra
   The page's main button is the + in the top bar, and its other buttons the ⋯ beside it (`PageHeader` does both).
 - **Boards** (`DealBoard`, `TaskBoard`) are white columns split by thin lines: a dot, the name, how many, and the total at the foot. Cards list
   their figures with a small picture each.
+- **Tasks** that wait for another one are folded into a line that says how many (`waitingIds`), so what can be started is what you see. A filter or a search looks through all of them.
 - **Late** is a red date, never a tinted row.
 
 ## Boxes
@@ -324,6 +325,7 @@ robot belongs to Ask.
 ## Things that open in place
 
 - `Caret` points right when closed and down when open ✓. `<details>` gets the same arrow by itself.
+- A rule or limit goes in `Rules.jsx`, on the settings page of the part of the app it changes, never on a page of rules. The section's settings icon opens that page (`extras` in `sectionNav.js`).
 - Long settings pages wrap their cards in `FoldingCards`, which adds a search. The search above the Settings menu finds any card by its `title`, `label`, `hint`, `info` or text, so write those in the page itself, not only in data from the server.
 
 ## Words

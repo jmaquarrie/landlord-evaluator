@@ -83,7 +83,7 @@ export function WhatToDo({ p }) {
         </div>
       </div>
 
-      <Card title="The figures" info={c.basis === 'books' ? `Costs from ${c.source} since ${dayMonth(c.from)}${c.scaled ? `: ${c.months} months, scaled up to a year` : ''}. Money you spend on improvements is left out.` : 'Costs are estimated from Settings › Rules until the books cover enough months.'}>
+      <Card title="The figures" info={c.basis === 'books' ? `Costs from ${c.source} since ${dayMonth(c.from)}${c.scaled ? `: ${c.months} months, scaled up to a year` : ''}. Money you spend on improvements is left out.` : 'Costs are estimated from Settings › Portfolio until the books cover enough months.'}>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           <Metric label="Value" value={g(f.value)} hint={f.valuedOn ? dayMonth(f.valuedOn) : null} />
           <Metric label="Your equity" value={g(f.equity)} hint={`${g(f.debt)} owed`} />

@@ -122,7 +122,7 @@ export async function runImport(db, kind, { csv, mapping: given = {}, entity_id 
       const rule = rules.find((x) => x.key === want || x.label.toLowerCase() === want) || rules.find((x) => want && (x.label.toLowerCase().includes(want) || want.includes(x.label.toLowerCase()) || want.includes(x.key.replace(/_/g, ' '))));
       const errors = [];
       if (!prop) errors.push('property not found');
-      if (!rule) errors.push('check not found in Settings > Rules');
+      if (!rule) errors.push('check not found in Settings › Portfolio › Compliance rules');
       const last = mapping.last_done ? ukDate(r[mapping.last_done]) : null;
       const next = mapping.next_due ? ukDate(r[mapping.next_due]) : null;
       if (!last && !next) errors.push('no dates');

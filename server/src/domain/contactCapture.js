@@ -16,7 +16,7 @@ const clip = (v, n) => {
 };
 const domainOf = (address) => String(address || '').toLowerCase().split('@')[1] || '';
 
-/** Personal email domains (Settings > Rules > Contacts from email). */
+/** Personal email domains (Settings › Email › Contacts from email). */
 export async function freeEmailDomains(db) {
   const s = (await setting(db, 'contact_capture')) || {};
   return [...new Set((s.freeEmailDomains || []).map((d) => String(d).toLowerCase().trim().replace(/^@/, '')).filter(Boolean))];

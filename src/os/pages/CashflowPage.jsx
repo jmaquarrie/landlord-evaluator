@@ -1,5 +1,5 @@
 // Finance > Cashflow: 12-month forecast per entity, base case vs a stress test you can adjust.
-// Server: server/src/domain/cashflow.js. Defaults for the stress test: Settings > Rules > cashflow.
+// Server: server/src/domain/cashflow.js. Defaults for the stress test: Settings › Finance › Cashflow forecast.
 import { useCallback, useState } from 'react';
 import { CartesianGrid, Legend, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Button, Card, Notice, Tag, cx, DataTable, Input, TextButton } from '../../components/ui.jsx';

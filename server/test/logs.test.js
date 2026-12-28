@@ -58,7 +58,8 @@ describe('logs', () => {
     await fetch(`${at}/gone`).catch(() => {});
     app.log.error(new Error('Job broke'));
     const out = await logs('source=service');
-    expect(out.find((r) => r.message.includes('503'))).toMatchObject({ level: 'error', details: { status: 503 } });
+    // The port is random, so it can hold 503 too: the other call is told apart by its address.
+    expect(out.find((r) => r.message.includes('503') && !r.message.includes('/gone'))).toMatchObject({ level: 'error', details: { status: 503 } });
     expect(out.find((r) => r.message.includes('/gone'))).toMatchObject({ level: 'error' });
     expect(JSON.stringify(out)).not.toMatch(/very-secret|hush/);
     expect((await logs('source=job')).find((r) => r.message === 'Job broke')).toMatchObject({ level: 'error', details: { stack: expect.stringContaining('Job broke') } });

@@ -52,8 +52,8 @@ export function driveConfig(env = process.env) {
 }
 
 const DRIVE_SAID = {
-  401: 'Google Drive sign-in has ended. Connect again in Settings › Google Drive.',
-  403: 'Google Drive would not let NectarOS read that file. Check the project number in Settings › Google Drive, then pick the file again.',
+  401: 'Google Drive sign-in has ended. Connect again in Settings › Files and scans.',
+  403: 'Google Drive would not let NectarOS read that file. Check the project number in Settings › Files and scans, then pick the file again.',
   429: 'Google Drive is busy. Try again in a minute.',
 };
 const MAX_FETCH = 60 * 1024 * 1024; // bigger files stay in Drive: reading one could use up the server's memory
@@ -295,7 +295,7 @@ export function createStorage({ db, dir, env = process.env, fetchImpl = fetch, p
         await new Promise((done) => { setTimeout(done, wait); });
         res = await drive(url);
       }
-      if (res.status === 404) throw badRequest('Google did not let NectarOS read it. In Settings › Google Drive, disconnect, connect again and pick it once more.');
+      if (res.status === 404) throw badRequest('Google did not let NectarOS read it. In Settings › Files and scans, disconnect, connect again and pick it once more.');
       return res.json();
     },
 

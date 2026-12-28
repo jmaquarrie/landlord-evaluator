@@ -927,7 +927,7 @@ export function ContactModal({ contact, lists, defs, companies: companiesProp, o
           <Fields>
             <Select label="Preferred way" value={form.preferred_channel} onChange={(v) => set({ preferred_channel: v })}
               options={[{ value: '', label: 'No preference' }, { value: 'email', label: 'Email' }, { value: 'sms', label: 'Text message' }, { value: 'call', label: 'Phone call' }]} />
-            {isEdit && <TextInput label="Follow up every (days)" info="Blank uses the usual gap for this type (Settings > Rules)" inputMode="numeric" value={String(form.follow_up_days ?? '')} onChange={(v) => set({ follow_up_days: v.replace(/[^0-9]/g, '') })} />}
+            {isEdit && <TextInput label="Follow up every (days)" info="Blank uses the usual gap for this type (Settings › Custom fields)" inputMode="numeric" value={String(form.follow_up_days ?? '')} onChange={(v) => set({ follow_up_days: v.replace(/[^0-9]/g, '') })} />}
             {isEdit && <TextInput label="Next follow-up" type="date" info="Used once instead of the usual gap" value={form.next_follow_up_on} onChange={(v) => set({ next_follow_up_on: v })} />}
           </Fields>
           <Toggle label="Do not call" info="Automated calls to this contact are always blocked" checked={form.do_not_call} onChange={(v) => set({ do_not_call: v })} />

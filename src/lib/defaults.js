@@ -139,7 +139,7 @@ export function nextMilestone(deal, settings, event) {
   return target && index >= 0 && stages.indexOf(target) > index ? target : deal.stage;
 }
 
-/** The stage from which a deal is no longer a prospect (Settings > Rules > Deal stages). */
+/** The stage from which a deal is no longer a prospect (Settings › Deals › Deal stages). */
 export function inactiveFrom(settings) {
   const stages = dealStages(settings);
   return stages.includes(settings?.inactiveFrom) ? settings.inactiveFrom : stages.includes('Accepted') ? 'Accepted' : 'Dropped';
