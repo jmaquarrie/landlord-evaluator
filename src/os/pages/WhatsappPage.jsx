@@ -1,0 +1,469 @@
+// WhatsApp inbox: view threads linked to contacts and properties, configure webhook/n8n/Cloud API,
+// and queue replies into Approvals (never sent directly without owner approval).
+import { useEffect, useState } from 'react';
+import {
+  Button, Card, Chip, Field, Heading, Input, Modal, Picker, Tag, TextArea, TextButton, Toggle, cx,
+} from '../../components/ui.jsx';
+import { api, useLoad } from '../api.js';
+import { ErrorNotice, Loading, PageHeader, RequireServer } from '../components.jsx';
+import { useSession } from '../session.jsx';
+import { showToast } from '../toast.js';
+
+const FILTERS = [
+  { id: '', label: 'All' },
+  { id: 'unread', label: 'Unread' },
+  { id: 'replied', label: 'Replied' },
+  { id: 'archived', label: 'Archived' },
+];
+
+const formatTime = (iso) => {
+  if (!iso) return '';
+  try {
+    return new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  } catch {
+    return String(iso);
+  }
+};
+
+function SetupModal({ open, onClose }) {
+  const cfg = useLoad(() => (open ? api.get('/api/whatsapp/config') : Promise.resolve(null)), [open]);
+  const [form, setForm] = useState(null);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (open && cfg.data) {
+      setForm({
+        enabled: Boolean(cfg.data.enabled),
+        mode: cfg.data.mode || 'n8n',
+        n8n_outbound_url: cfg.data.n8n_outbound_url || '',
+        cloud_phone_number_id: cfg.data.cloud_phone_number_id || '',
+        verify_token: cfg.data.verify_token || '',
+        webhook_secret: cfg.data.webhook_secret || '',
+      });
+    }
+  }, [open, cfg.data]);
+
+  const webhookUrl = `${window.location.origin}/api/whatsapp/webhook`;
+
+  const save = async () => {
+    if (!form) return;
+    setSaving(true);
+    try {
+      await api.put('/api/whatsapp/config', form);
+      showToast('WhatsApp settings saved.', { tone: 'ok' });
+      onClose();
+    } catch (err) {
+      showToast(err?.message || 'Could not save WhatsApp settings.', { tone: 'danger' });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      title="WhatsApp setup"
+      footer={
+        <>
+          <Button onClick={onClose}>Cancel</Button>
+          <Button variant="primary" disabled={saving || !form} onClick={save}>
+            {saving ? 'Saving…' : 'Save settings'}
+          </Button>
+        </>
+      }
+    >
+      {cfg.error && <ErrorNotice error={cfg.error} />}
+      {!form ? <Loading /> : (
+        <div className="space-y-4">
+          <Toggle
+            checked={form.enabled}
+            onChange={(enabled) => setForm({ ...form, enabled })}
+            label="Enable WhatsApp intake"
+            hint="Accept verified inbound messages from Meta Cloud API or n8n."
+          />
+          <Field label="Inbound webhook URL" hint="Point Meta Cloud API or your n8n workflow here.">
+            <div className="flex items-center gap-2">
+              <Input readOnly value={webhookUrl} aria-label="Inbound webhook URL" />
+              <Button
+                onClick={() => {
+                  navigator.clipboard?.writeText(webhookUrl);
+                  showToast('Webhook URL copied.');
+                }}
+              >
+                Copy
+              </Button>
+            </div>
+          </Field>
+          <Field label="Outbound transport">
+            <Picker
+              aria-label="Outbound transport"
+              value={form.mode}
+              onChange={(e) => setForm({ ...form, mode: e.target.value })}
+            >
+              <option value="n8n">n8n webhook</option>
+              <option value="cloud">Meta WhatsApp Cloud API</option>
+            </Picker>
+          </Field>
+          {form.mode === 'n8n' ? (
+            <Field label="n8n outbound webhook URL" hint="Called only after you approve a reply in Approvals.">
+              <Input
+                value={form.n8n_outbound_url}
+                onChange={(e) => setForm({ ...form, n8n_outbound_url: e.target.value })}
+                placeholder="https://n8n.example.com/webhook/whatsapp-send"
+              />
+            </Field>
+          ) : (
+            <Field
+              label="Cloud API phone number ID"
+              hint={`Set WHATSAPP_ACCESS_TOKEN (${cfg.data?.has_access_token ? 'set' : 'not set'}) and WHATSAPP_APP_SECRET (${cfg.data?.has_app_secret ? 'set' : 'not set'}) in server environment variables.`}
+            >
+              <Input
+                value={form.cloud_phone_number_id}
+                onChange={(e) => setForm({ ...form, cloud_phone_number_id: e.target.value })}
+                placeholder="123456789012345"
+              />
+            </Field>
+          )}
+          <Field label="Meta verify token" hint="Matched during GET /api/whatsapp/webhook setup handshake.">
+            <Input
+              value={form.verify_token}
+              onChange={(e) => setForm({ ...form, verify_token: e.target.value })}
+              placeholder="Choose a random phrase"
+            />
+          </Field>
+          <Field label="Webhook secret" hint="Matched against X-Webhook-Secret for n8n webhooks.">
+            <Input
+              type="password"
+              value={form.webhook_secret}
+              onChange={(e) => setForm({ ...form, webhook_secret: e.target.value })}
+              placeholder="Shared secret"
+            />
+          </Field>
+        </div>
+      )}
+    </Modal>
+  );
+}
+
+function LogMessageModal({ open, onClose, onSaved, contacts, properties }) {
+  const [phone, setPhone] = useState('');
+  const [direction, setDirection] = useState('in');
+  const [senderName, setSenderName] = useState('');
+  const [propertyId, setPropertyId] = useState('');
+  const [body, setBody] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  const submit = async () => {
+    setSaving(true);
+    try {
+      const payload = {
+        direction,
+        from: direction === 'in' ? phone : undefined,
+        to: direction === 'out' ? phone : undefined,
+        sender_name: senderName || undefined,
+        property_id: propertyId || undefined,
+        body,
+      };
+      await api.post('/api/whatsapp/intake', payload);
+      showToast('Message logged.', { tone: 'ok' });
+      setPhone(''); setSenderName(''); setPropertyId(''); setBody('');
+      onSaved(phone);
+      onClose();
+    } catch (err) {
+      showToast(err?.message || 'Could not log message.', { tone: 'danger' });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      title="Log WhatsApp message"
+      footer={
+        <>
+          <Button onClick={onClose}>Cancel</Button>
+          <Button variant="primary" disabled={saving || !phone.trim() || !body.trim()} onClick={submit}>
+            {saving ? 'Saving…' : 'Log message'}
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-3">
+        <Field label="Phone number" hint="UK numbers such as 07700 900123 are matched automatically.">
+          <Input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="07700 900123" />
+        </Field>
+        <Field label="Direction">
+          <Picker value={direction} onChange={(e) => setDirection(e.target.value)}>
+            <option value="in">Received (inbound)</option>
+            <option value="out">Sent (outbound)</option>
+          </Picker>
+        </Field>
+        <Field label="Sender name (optional)">
+          <Input value={senderName} onChange={(e) => setSenderName(e.target.value)} placeholder="e.g. Sam Tenant" list="wa-contacts" />
+          <datalist id="wa-contacts">
+            {(contacts || []).map((c) => <option key={c.id} value={c.name} />)}
+          </datalist>
+        </Field>
+        <Field label="Property (optional)">
+          <Picker value={propertyId} onChange={(e) => setPropertyId(e.target.value)}>
+            <option value="">No property linked</option>
+            {(properties || []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </Picker>
+        </Field>
+        <Field label="Message">
+          <TextArea value={body} onChange={(e) => setBody(e.target.value)} rows={4} placeholder="Paste the WhatsApp message text…" />
+        </Field>
+      </div>
+    </Modal>
+  );
+}
+
+function WhatsappInner({ phoneParam }) {
+  const session = useSession();
+  const [status, setStatus] = useState('');
+  const [q, setQ] = useState('');
+  const [selected, setSelected] = useState(phoneParam ? decodeURIComponent(phoneParam) : null);
+  const [reply, setReply] = useState('');
+  const [sending, setSending] = useState(false);
+  const [setupOpen, setSetupOpen] = useState(false);
+  const [logOpen, setLogOpen] = useState(false);
+
+  const threads = useLoad(() => api.get('/api/whatsapp/threads', { ...(status ? { status } : {}), ...(q.trim() ? { q: q.trim() } : {}) }), [status, q]);
+  const contacts = useLoad(() => api.get('/api/contacts', { limit: 200 }), []);
+  const properties = useLoad(() => api.get('/api/properties', { limit: 200 }), []);
+  const activeThread = useLoad(
+    () => (selected ? api.get(`/api/whatsapp/threads/${encodeURIComponent(selected)}`) : Promise.resolve(null)),
+    [selected],
+  );
+
+  useEffect(() => {
+    if (phoneParam) setSelected(decodeURIComponent(phoneParam));
+  }, [phoneParam]);
+
+  const queueReply = async () => {
+    if (!selected || !reply.trim()) return;
+    setSending(true);
+    try {
+      await api.post('/api/whatsapp/reply', {
+        to_phone: selected,
+        body: reply.trim(),
+        contact_id: activeThread.data?.contact_id || null,
+        property_id: activeThread.data?.property_id || null,
+        reply_to_id: activeThread.data?.messages?.at(-1)?.id || null,
+      });
+      setReply('');
+      showToast('Reply queued in Approvals.', { tone: 'ok' });
+      activeThread.reload();
+      threads.reload();
+    } catch (err) {
+      showToast(err?.message || 'Could not queue reply.', { tone: 'danger' });
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const patchThread = async (patch, msg) => {
+    if (!selected) return;
+    try {
+      await api.patch(`/api/whatsapp/threads/${encodeURIComponent(selected)}`, patch);
+      if (msg) showToast(msg, { tone: 'ok' });
+      activeThread.reload();
+      threads.reload();
+    } catch (err) {
+      showToast(err?.message || 'Could not update thread.', { tone: 'danger' });
+    }
+  };
+
+  const list = threads.data || [];
+
+  return (
+    <div className="space-y-4">
+      <PageHeader
+        title="WhatsApp"
+        subtitle="Logged messages matched to contacts and properties. Replies wait in Approvals before sending."
+        actions={
+          <>
+            {session.isAdmin && <Button onClick={() => setSetupOpen(true)}>Setup</Button>}
+            {session.isAdmin && <Button onClick={() => setLogOpen(true)}>Log message</Button>}
+          </>
+        }
+      />
+
+      <div className="grid gap-4 lg:grid-cols-[20rem_minmax(0,1fr)]">
+        <Card className={cx(selected && 'max-lg:hidden')}>
+          <div className="space-y-3">
+            <Input
+              aria-label="Search WhatsApp threads"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder="Search name, phone or text…"
+            />
+            <div className="flex flex-wrap gap-1.5">
+              {FILTERS.map((f) => (
+                <Chip key={f.id || 'all'} active={status === f.id} onClick={() => setStatus(f.id)}>
+                  {f.label}
+                </Chip>
+              ))}
+            </div>
+            <ErrorNotice error={threads.error} />
+            {threads.loading ? <Loading /> : list.length === 0 ? (
+              <p className="py-4 text-sm text-muted">
+                No WhatsApp messages logged yet.{session.isAdmin ? ' Configure the webhook in Setup or log a message manually.' : ''}
+              </p>
+            ) : (
+              <ul className="divide-y divide-line">
+                {list.map((t) => {
+                  const isActive = selected === t.thread_phone;
+                  const title = t.contact_name || t.sender_name || t.thread_phone;
+                  return (
+                    <li key={t.thread_phone}>
+                      <button
+                        type="button"
+                        onClick={() => setSelected(t.thread_phone)}
+                        className={cx(
+                          'flex w-full items-start justify-between gap-2 rounded-lg px-2 py-2.5 text-left transition hover:bg-paper',
+                          isActive && 'bg-brand-soft/60',
+                        )}
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5">
+                            <span className="truncate text-sm font-semibold text-ink">{title}</span>
+                            {t.unread_count > 0 && <Tag tone="brand">{t.unread_count}</Tag>}
+                          </div>
+                          <p className="truncate text-xs text-muted">{t.last_message || '(no text)'}</p>
+                          <p className="mt-0.5 text-xs text-muted">{t.property_name || t.thread_phone}</p>
+                        </div>
+                        <span className="shrink-0 text-xs text-muted">{formatTime(t.last_at)}</span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+        </Card>
+
+        <Card className={cx(!selected && 'max-lg:hidden')}>
+          {!selected ? (
+            <p className="py-12 text-center text-sm text-muted">Choose a WhatsApp conversation to view messages or draft a reply.</p>
+          ) : (
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-start justify-between gap-2 border-b border-line pb-3">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="lg:hidden">
+                      <TextButton onClick={() => setSelected(null)}>Back</TextButton>
+                    </span>
+                    <Heading as="h2" size="section">
+                      {activeThread.data?.contact_name || activeThread.data?.sender_name || selected}
+                    </Heading>
+                  </div>
+                  <p className="text-xs text-muted">{selected}</p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button size="sm" onClick={() => patchThread({ status: 'read' }, 'Marked as read.')}>Mark read</Button>
+                  <Button size="sm" onClick={() => patchThread({ status: 'archived' }, 'Thread archived.')}>Archive</Button>
+                </div>
+              </div>
+
+              <div className="grid gap-2 sm:grid-cols-2">
+                <Field label="Linked contact">
+                  <Picker
+                    size="sm"
+                    aria-label="Linked contact"
+                    value={activeThread.data?.contact_id || ''}
+                    onChange={(e) => patchThread({ contact_id: e.target.value || null }, 'Contact updated.')}
+                  >
+                    <option value="">Not linked</option>
+                    {(contacts.data || []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                  </Picker>
+                </Field>
+                <Field label="Linked property">
+                  <Picker
+                    size="sm"
+                    aria-label="Linked property"
+                    value={activeThread.data?.property_id || ''}
+                    onChange={(e) => patchThread({ property_id: e.target.value || null }, 'Property updated.')}
+                  >
+                    <option value="">Not linked</option>
+                    {(properties.data || []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                  </Picker>
+                </Field>
+              </div>
+
+              <ErrorNotice error={activeThread.error} />
+              {activeThread.loading ? <Loading /> : (
+                <div className="space-y-2.5 rounded-xl bg-paper p-3">
+                  {(activeThread.data?.messages || []).map((m) => (
+                    <div
+                      key={m.id}
+                      className={cx(
+                        'max-w-[85%] rounded-xl border px-3 py-2 text-sm',
+                        m.direction === 'out'
+                          ? 'ml-auto border-brand/30 bg-brand-soft text-ink'
+                          : 'mr-auto border-line bg-surface text-ink',
+                      )}
+                    >
+                      <p className="whitespace-pre-wrap break-words">{m.body || '(media message)'}</p>
+                      <p className="mt-1 text-xs text-muted">
+                        {m.direction === 'out' ? 'Sent' : (m.sender_name || m.from_phone || 'Received')} · {formatTime(m.received_at)}
+                      </p>
+                    </div>
+                  ))}
+                  {(activeThread.data?.pending_approvals || []).map((a) => (
+                    <div key={a.id} className="ml-auto max-w-[85%] rounded-xl border border-dashed border-brand/40 bg-surface px-3 py-2 text-sm">
+                      <div className="mb-1 flex items-center gap-1.5">
+                        <Tag tone="check">Waiting in Approvals</Tag>
+                        <a href="#/" className="text-xs font-medium text-brand hover:underline">Review</a>
+                      </div>
+                      <p className="whitespace-pre-wrap break-words text-ink">{a.payload?.body || a.summary}</p>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <div className="space-y-2 border-t border-line pt-3">
+                <Field label="Draft reply" hint="Queued in Approvals before anything is sent via n8n or WhatsApp Cloud API.">
+                  <TextArea
+                    value={reply}
+                    onChange={(e) => setReply(e.target.value)}
+                    rows={3}
+                    placeholder="Write your reply…"
+                  />
+                </Field>
+                <div className="flex justify-end">
+                  <Button variant="primary" disabled={sending || !reply.trim()} onClick={queueReply}>
+                    {sending ? 'Queuing…' : 'Queue reply for approval'}
+                  </Button>
+                </div>
+              </div>
+            </div>
+          )}
+        </Card>
+      </div>
+
+      <SetupModal open={setupOpen} onClose={() => setSetupOpen(false)} />
+      <LogMessageModal
+        open={logOpen}
+        onClose={() => setLogOpen(false)}
+        contacts={contacts.data}
+        properties={properties.data}
+        onSaved={(phone) => {
+          threads.reload();
+          if (phone) setSelected(phone);
+        }}
+      />
+    </div>
+  );
+}
+
+export default function WhatsappPage({ id }) {
+  return (
+    <RequireServer>
+      <WhatsappInner phoneParam={id} />
+    </RequireServer>
+  );
+}

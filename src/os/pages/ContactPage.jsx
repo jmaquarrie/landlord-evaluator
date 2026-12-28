@@ -1,4 +1,5 @@
 import SourceEmails from '../components/SourceEmails.jsx';
+import WhatsappContactCard from '../components/WhatsappContactCard.jsx';
 import FieldHistory from '../components/FieldHistory.jsx';
 import { startCall } from '../components/DirectCall.jsx';
 import ComposeEmail from '../components/ComposeEmail.jsx';
@@ -419,6 +420,7 @@ function Contact({ id }) {
             )}
           </Card>
           {recipes && <ActiveRecipesCard contact={c} companyLabel={companyLabel} />}
+          {mail && <WhatsappContactCard contact={c} />}
           <AttachmentsPanel recordType="contact" recordId={c.id} canWrite={canWrite} title="Attachments" compact />
         </div>
       </div>

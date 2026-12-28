@@ -535,3 +535,11 @@ Set it up in **Settings → Recipes & calls → Answer incoming calls in the bro
 - A caller who rings off before anyone answers is kept in Calls as a missed call. One who rings off after the call has gone to Vapi is only known to Vapi.
 - "Someone calls" recipes start from the calls Vapi took, not ones you answered yourself.
 - The microphone needs the https address. A phone rings only while NectarOS is on its screen.
+
+## 24. WhatsApp logging and reply approvals
+
+Open **Inbox → WhatsApp** to view logged WhatsApp conversations matched by UK/E.164 phone number to contacts and properties. Outbound replies are never sent straight away: drafting a reply queues a `message` approval (`action: send_whatsapp`) that only dispatches after you approve it.
+
+- **Inbound webhook:** `POST /api/whatsapp/webhook` accepts both generic n8n JSON (`{ from, to, body, sender_name, wa_message_id, property_id }`) signed with `X-Webhook-Secret` and Meta WhatsApp Cloud API payloads signed with `X-Hub-Signature-256` (`WHATSAPP_APP_SECRET`). `GET /api/whatsapp/webhook` answers Meta's `hub.challenge` using the configured verify token.
+- **Outbound transport:** Choose **n8n webhook** (POSTs `{ to, body, approval_id, contact_id, property_id }` to your configured URL) or **Meta WhatsApp Cloud API** (uses `WHATSAPP_ACCESS_TOKEN` from server env and your Phone Number ID). Access tokens are never stored in the database.
+
