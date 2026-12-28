@@ -85,6 +85,8 @@ const RentalRulesPage = lazy(() => import('./os/pages/RentalRulesPage.jsx'));
 const AskPage = lazy(() => import('./os/pages/AssistantPage.jsx'));
 const ChatPage = lazy(() => import('./os/pages/ChatPage.jsx'));
 const EmailPage = lazy(() => import('./os/pages/EmailPage.jsx'));
+const PublicSignPage = lazy(() => import('./os/pages/PublicSignPage.jsx'));
+const PublicSharePage = lazy(() => import('./os/pages/PublicSharePage.jsx'));
 const ScanPage = lazy(() => import('./os/pages/ScanPage.jsx'));
 const ChatLauncher = lazy(() => import('./os/pages/ChatPage.jsx').then((m) => ({ default: m.ChatLauncher })));
 const FeedbackTab = lazy(() => import('./os/Feedback.jsx'));
@@ -1844,10 +1846,12 @@ function Shell() {
 
   const active = activePage(section, id);
   const ownerSetting = section === 'settings' && id && session.status === 'ready' && !session.isAdmin && settingsSection(id, false) !== id;
-  const allowed = section === 'sign-in-link' || !ownerSetting && session.canOpen((section === 'recipes' && id === 'marketplace' && id) || active);
+  const allowed = ['sign-in-link', 'sign', 'share'].includes(section) || !ownerSetting && session.canOpen((section === 'recipes' && id === 'marketplace' && id) || active);
   if (allowed && section === 'deal' && tab === 'pack') return <Suspense fallback={null}><OfferPackPage id={id} /></Suspense>;
   if (allowed && section === 'lender-pack' && id === 'print') return <Suspense fallback={null}><LenderFigures /></Suspense>;
   if (section === 'sign-in-link') return <div className="min-h-screen bg-paper px-4 py-10"><SignInLink /></div>;
+  if (section === 'sign') return <Suspense fallback={null}><PublicSignPage token={id} /></Suspense>;
+  if (section === 'share') return <Suspense fallback={null}><PublicSharePage token={id} /></Suspense>;
   if (session.canOpen('deals') && section === 'outreach-letters') return <Suspense fallback={null}><OutreachLetters id={id} /></Suspense>;
 
   let page;
