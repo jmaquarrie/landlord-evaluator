@@ -44,10 +44,6 @@ describe('the deal at another price', () => {
     expect(atPrice(analyse(capped), 100000, target).fixes.valueUp).toBe(null);
     expect(atPrice(analyse({ ...deal, refurbCost: 1000 }), 200000, target).fixes.worksDown).toBe(null);
   });
-
-  it('has no target when the first mortgage is kept', () => {
-    expect(atPrice(analyse({ ...deal, purchaseMode: 'mortgage' }), 100000, target)).toMatchObject({ keepsMortgage: true, fixes: null });
-  });
 });
 
 describe('who said what', () => {

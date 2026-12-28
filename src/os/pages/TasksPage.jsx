@@ -1,5 +1,5 @@
 import { BlockedBy, offerMove } from '../components/TaskChain.jsx';
-import { waitingIds } from '../../lib/taskChain.js';
+import { blockersOf, waitingIds } from '../../lib/taskChain.js';
 import EventLink from '../components/EventLink.jsx';
 import { useEffect, useMemo, useState } from 'react';
 import { Avatar, Button, Card, EmptyState, IconButton, TextButton, cx, BackLink, Heading, Caret, Glyph, Tag } from '../../components/ui.jsx';
@@ -226,7 +226,8 @@ function Workspace({projectId,taskId,only}) {
   const flag = t => <span className={cx('flex items-center gap-1 text-xs font-medium',flags[t.priority])}><Icon name="Flag"/>{priorities[t.priority]}</span>;
   const cell = (field,t,shown) => <TaskField field={field} task={t} people={people} onSave={saveField}
     canWrite={session.canWrite(byProject.get(t.project_id).entity_id)}>{shown}</TaskField>;
-  const hints = t => <span className="inline-flex max-w-full flex-wrap items-center gap-1 text-2xs font-normal text-muted">
+  // Nothing at all when there is nothing to say, so the name stays level with its box.
+  const hints = t => (blockersOf(t, byId).length || t.checklist?.length || t.tags?.length) > 0 && <span className="inline-flex max-w-full flex-wrap items-center gap-1 text-2xs font-normal text-muted md:ml-2">
     <BlockedBy task={t} byId={byId}/>
     {t.checklist?.length>0 && <span><Glyph name="check" className="mr-0.5 inline !h-3 !w-3" />{t.checklist.filter(c=>c.done).length}/{t.checklist.length}</span>}
     {t.tags?.map(tag=><span key={tag} className="rounded-md bg-violet-50 px-1.5 py-0.5 text-violet-800">{tag}</span>)}
@@ -405,7 +406,8 @@ function Workspace({projectId,taskId,only}) {
                 const heldLate = held.filter(due).length;
                 return (
                   <section key={p.id}>
-                    <div onClick={e=>{if(!e.target.closest('a,button')) toggleProjectCollapse(p.id);}} className="flex min-h-[40px] cursor-pointer flex-wrap items-center gap-x-2 gap-y-0.5 border-b border-line px-1 py-1 hover:bg-paper/60 sm:px-3">
+                    {/* One height for every project: a line on a computer, two on a phone. What doesn't fit is cut short. */}
+                    <div onClick={e=>{if(!e.target.closest('a,button')) toggleProjectCollapse(p.id);}} className="flex h-12 cursor-pointer items-center gap-2 border-b border-line px-1 hover:bg-paper/60 sm:h-10 sm:px-3">
                       <button
                         type="button"
                         aria-expanded={!isProjectCollapsed}
@@ -415,11 +417,15 @@ function Workspace({projectId,taskId,only}) {
                       >
                         <Caret open={!isProjectCollapsed} />
                       </button>
-                      <Heading><a href={'#/project/'+p.id} onClick={() => rememberSequence('project', scope.map((x) => x.id))} className="hover:underline">{p.name}</a></Heading>
-                      <span className="text-xs tabular-nums text-muted">{filtered ? `${group.length} shown` : `${prog.done}/${prog.total}`}</span>
-                      {!only && kindOf(p) && <Tag soft tone="info">{KIND_TAG[kindOf(p)]}</Tag>}
-                      <span className="text-xs text-muted max-sm:order-last max-sm:-mt-1 max-sm:w-full max-sm:pl-10">{[session.entityById[p.entity_id]?.name, latestDue(totals.get(p.id)||[]) && `Last due ${dayMonth(latestDue(totals.get(p.id)))}`].filter(Boolean).join(' · ')}</span>
-                      <div className="ml-auto flex items-center gap-2 pr-2 text-xs text-muted">
+                      <div className="min-w-0 flex-1 sm:flex sm:items-center sm:gap-2">
+                        <div className="flex min-w-0 items-center gap-2 sm:max-w-[65%] sm:shrink-0">
+                          <Heading className="min-w-0 truncate"><a href={'#/project/'+p.id} title={p.name} onClick={() => rememberSequence('project', scope.map((x) => x.id))} className="hover:underline">{p.name}</a></Heading>
+                          <span className="shrink-0 text-xs tabular-nums text-muted">{filtered ? `${group.length} shown` : `${prog.done}/${prog.total}`}</span>
+                          {!only && kindOf(p) && <Tag soft tone="info" className="shrink-0">{KIND_TAG[kindOf(p)]}</Tag>}
+                        </div>
+                        <p className="min-w-0 truncate text-xs text-muted sm:flex-1">{[session.entityById[p.entity_id]?.name, latestDue(totals.get(p.id)||[]) && `Last due ${dayMonth(latestDue(totals.get(p.id)))}`].filter(Boolean).join(' · ')}</p>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-2 pr-2 text-xs text-muted">
                         <div className="hidden h-1 w-20 rounded-full bg-ink/10 sm:block">
                           <div className="h-full rounded-full bg-emerald-600" style={{width:(prog.total ? prog.done/prog.total*100 : 0)+'%'}}/>
                         </div>
@@ -444,7 +450,7 @@ function Workspace({projectId,taskId,only}) {
                                 <button className="min-w-0 flex-1 text-left" onClick={()=>setEditor(t)}>
                                   <span className={cx('font-medium max-md:block max-md:truncate md:break-words',t.done_at && 'text-muted line-through')}>{t.name}</span>
                                   {count>0 && <span className="mr-2 rounded-md bg-paper px-1.5 py-0.5 text-xs text-muted md:ml-2 md:mr-0">{count} {count===1?'subtask':'subtasks'}</span>}
-                                  <span className="md:ml-2">{hints(t)}</span>
+                                  {hints(t)}
                                 </button>
                               </div>
 
@@ -466,7 +472,7 @@ function Workspace({projectId,taskId,only}) {
                           onClick={()=>setRestOpen(prev=>{const next=new Set(prev);if(!next.delete(p.id)) next.add(p.id);return next;})}>
                           <Caret open={showRest}/> {held.length} waiting for another task{heldLate>0 && `, ${heldLate} late`}</TextButton></div>}
                         {canWrite ? (
-                          <div className="flex items-center gap-2 border-b border-line px-3 py-1 sm:px-5"><TextButton tone="muted" onClick={()=>add(p)} className="inline-flex items-center gap-1.5 py-1.5"><Glyph name="add" />Add task</TextButton><EventLink/></div>
+                          <div className="flex items-center gap-2 border-b border-line px-3 py-1 sm:px-5"><TextButton tone="muted" onClick={()=>add(p)} className="inline-flex items-center gap-1.5 py-1.5"><Glyph name="add" />Add task</TextButton><EventLink text className="py-1.5"/></div>
                         ) : (
                           !group.length && <p className="border-b border-line px-5 py-3 text-sm text-muted">No tasks yet.</p>
                         )}

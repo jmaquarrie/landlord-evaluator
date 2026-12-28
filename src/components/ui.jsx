@@ -144,10 +144,25 @@ export const CardLink = createContext(null);
 /** Inside the card that has shown them, nothing repeats them. */
 export const CornerDone = ({ children }) => <CardLink.Provider value={null}><CardCorner.Provider value={null}>{children}</CardCorner.Provider></CardLink.Provider>;
 
+/**
+ * A card's own buttons, with the link floating beside them, or above them on a phone, where they can fill the line.
+ * The link takes no room, so hidden or shown it never moves a title or a button (F-611). With no buttons it floats at
+ * the end of the bar, which must be `relative`.
+ */
+export function CornerEnd({ link, className, children }) {
+  if (!children) return link ? <span className="absolute right-0 top-1/2 z-10 -translate-y-1/2 rounded-md bg-surface">{link}</span> : null;
+  return (
+    <div className={cx(link && 'relative', className)}>
+      {link && <span className="absolute right-0 z-10 rounded-md bg-surface max-sm:bottom-full sm:right-full sm:top-1/2 sm:-translate-y-1/2">{link}</span>}
+      {children}
+    </div>
+  );
+}
+
 /** Where both go when a report has no Card or TableHeader to head it. */
 export function CornerControls() {
   const [link, corner] = [useContext(CardLink), useContext(CardCorner)];
-  return <>{link}{corner}</>;
+  return <CornerEnd link={link} className="flex shrink-0 items-center">{corner}</CornerEnd>;
 }
 
 /** A report made of several cards. `bar` and `actions` are its top row, which takes the corner controls once for all of them. */
@@ -157,9 +172,9 @@ export function CornerBar({ bar, actions, children }) {
   return (
     <div className="space-y-3 sm:space-y-4" data-report="">
       {hasTop && (
-        <div className="flex flex-wrap items-center gap-2">
+        <div className={cx('relative flex flex-wrap items-center gap-2', !bar && !actions && !corner && 'h-0')}>
           {bar}
-          {(link || actions || corner) && <div className="ml-auto flex items-center gap-2">{link}{actions}{corner}</div>}
+          <CornerEnd link={link} className="ml-auto flex items-center gap-2">{(actions || corner) && <>{actions}{corner}</>}</CornerEnd>
         </div>
       )}
       <CornerDone>{children}</CornerDone>
@@ -175,7 +190,7 @@ function PlainCard({ title, subtitle, info, actions, children, className, padded
     <section onClick={collapsed ? onHeaderClick : undefined} className={cx('panel', collapsed && 'cursor-pointer self-start', padded && 'p-3 sm:p-4', className)}>
       {headed && (
         <header onClick={collapsed ? undefined : onHeaderClick} className={cx('flex items-center gap-1',!collapsed && 'mb-2.5',onHeaderClick && 'cursor-pointer')}>
-          <div className="flex min-h-[28px] min-w-0 flex-1 flex-wrap items-center justify-between gap-x-2 gap-y-1">
+          <div className="relative flex min-h-[28px] min-w-0 flex-1 flex-wrap items-center justify-between gap-x-2 gap-y-1">
           <div className="min-w-0">
             {(title || info) && (
               <div className="flex items-center gap-1.5">
@@ -185,7 +200,7 @@ function PlainCard({ title, subtitle, info, actions, children, className, padded
             )}
             {subtitle && <p className="mt-0.5 text-xs leading-snug text-muted">{subtitle}</p>}
           </div>
-          {(actions || link) && <div className="no-scrollbar ml-auto flex max-w-full flex-nowrap items-center gap-1.5 overflow-x-auto sm:flex-wrap sm:overflow-visible">{link}{actions}</div>}
+          <CornerEnd link={link} className="ml-auto max-w-full">{actions && <div className="no-scrollbar flex flex-nowrap items-center gap-1.5 overflow-x-auto sm:flex-wrap sm:overflow-visible">{actions}</div>}</CornerEnd>
           </div>
           {corner && <div className="-mr-1.5 flex shrink-0 items-center">{corner}</div>}
         </header>
@@ -584,7 +599,7 @@ export function Field({ label, hint, info, action, children, className }) {
         <div className="flex items-center gap-1">
           <label htmlFor={id} className="text-xs font-medium leading-snug text-muted">{label}</label>
           {info && <Info>{info}</Info>}
-          {action && <span className="ml-auto">{action}</span>}
+          {action && <span className="-my-1 ml-auto flex">{action}</span>}
         </div>
       )}
       {typeof children === 'function' ? children(id) : children}
@@ -724,7 +739,7 @@ export function TextArea({ label, hint, info, value, onChange, rows = 3, classNa
  * Number input that formats as you leave it. kind: 'money' | 'percent' | 'number'.
  * Percent values are stored as fractions (0.05) and shown as 5.
  */
-export function NumberInput({ label, hint, info, value, onChange, kind = 'number', step, min, max, className, suffix }) {
+export function NumberInput({ label, hint, info, action, value, onChange, kind = 'number', step, min, max, className, suffix }) {
   const toText = (v) => {
     if (!Number.isFinite(v)) return '';
     if (kind === 'percent') return String(Math.round(v * 10000) / 100);
@@ -748,7 +763,7 @@ export function NumberInput({ label, hint, info, value, onChange, kind = 'number
   const prefix = kind === 'money' ? '£' : null;
   const unit = suffix ?? (kind === 'percent' ? '%' : null);
   return (
-    <Field label={label} hint={hint} info={info} className={className}>
+    <Field label={label} hint={hint} info={info} action={action} className={className}>
       {(id) => (
         <div className="relative">
           {prefix && <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-sm text-muted">{prefix}</span>}

@@ -8,7 +8,7 @@ import { connectMemory, migrate } from '../src/db.js';
 import { setKey } from '../src/domain/hermes.js';
 
 const TOKEN = 'test-connections-token';
-let db, app, dir;
+let db, app, dir, owner;
 let answers = true;
 const get = async (url) => { const r = await app.inject({ url, headers: { authorization: `Bearer ${TOKEN}` } }); return { status: r.statusCode, body: JSON.parse(r.body) }; };
 const states = async (q = '') => Object.fromEntries((await get(`/api/connections${q}`)).body.map((c) => [c.id, c]));
@@ -19,14 +19,33 @@ beforeAll(async () => {
   await migrate(db);
   const fetchImpl = async () => (answers ? new Response(JSON.stringify({ data: [{ id: 'nectaros' }] }), { status: 200 }) : new Response('{}', { status: 401 }));
   app = await buildApp({ db, attachmentsDir: dir, apiToken: TOKEN, fetchImpl, freeagent: null, agent: { env: { APP_SECRET: 'sample' } } });
+  owner = (await app.inject({ method: 'POST', url: '/api/auth/setup', payload: { email: 'owner@example.com', name: 'Sample Owner', password: 'sample-password-1' } })).json().token;
 });
 afterAll(async () => { await app?.close(); await db?.close(); await rm(dir, { recursive: true, force: true }); });
 
 describe('Connections', () => {
   it('says what is not set up, without calling it a problem', async () => {
     const s = await states('?check=1');
-    expect(Object.keys(s)).toEqual(['freeagent', 'email', 'google', 'drive', 'hermes', 'n8n', 'ai-calls', 'own-calls', 'backups', 'watch']);
+    expect(Object.keys(s)).toEqual(['freeagent', 'email', 'google', 'drive', 'hermes', 'n8n', 'ai-calls', 'own-calls', 'companies-house', 'backups', 'watch']);
     expect(new Set(Object.values(s).map((c) => c.state))).toEqual(new Set(['off']));
+  });
+
+  it('takes a Companies House key pasted in Settings, tries it, and never sends it back', async () => {
+    const send = async (method, url, payload, token = owner) => { const r = await app.inject({ method, url, payload, headers: { authorization: `Bearer ${token}` } }); return { status: r.statusCode, raw: r.body, body: r.body ? JSON.parse(r.body) : null }; };
+    expect((await get('/api/companies-house/config')).body).toEqual({ available: false });
+    expect((await send('PUT', '/api/companies-house/key', { key: 'two words' })).status).toBe(400);
+    expect((await send('PUT', '/api/companies-house/key', { key: 'x' }, TOKEN)).status).toBe(403); // an automation key can't change keys
+    const saved = await send('PUT', '/api/companies-house/key', { key: ' sample-ch-key ' });
+    expect(saved.body).toEqual({ configured: true, source: 'settings' });
+    expect(saved.raw + (await send('GET', '/api/companies-house/key')).raw).not.toContain('sample-ch-key');
+    expect((await db.query("SELECT value FROM app_secrets WHERE name = 'companies-house:key'")).rows).toHaveLength(1);
+    expect((await get('/api/companies-house/config')).body).toEqual({ available: true });
+    expect((await send('POST', '/api/companies-house/key/check')).body.ok).toBe(true);
+    expect((await states('?check=1'))['companies-house'].state).toBe('working');
+    answers = false;
+    expect((await states('?check=1'))['companies-house']).toMatchObject({ state: 'problem', detail: expect.stringContaining('refused') });
+    answers = true;
+    expect((await send('PUT', '/api/companies-house/key', { key: '' })).body).toEqual({ configured: false, source: null });
   });
 
   it('only says working when it answered or its last job went through', async () => {

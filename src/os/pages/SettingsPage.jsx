@@ -11,7 +11,6 @@ import { FIND_AGAIN, SettingsResults, useSettingsSearch } from '../components/Se
 import { api, useLoad } from '../api.js';
 import { useAppUrls } from '../appUrls.js';
 import { confirmDialog, promptDialog } from '../ConfirmDialog.jsx';
-import MonthNoteSettings from '../components/MonthNoteSettings.jsx';
 import RecordSummarySettings from '../components/RecordSummarySettings.jsx';
 import { useSession } from '../session.jsx';
 import { toastSaved } from '../toast.js';
@@ -128,7 +127,7 @@ export default function SettingsPage({ section }) {
               {active === 'domain' && session.isAdmin && <FoldingCards placeholder="Find a domain setting"><DomainSettings /></FoldingCards>}
               {active === 'connections' && session.isAdmin && <ConnectionsSettings />}
               {active === 'email' && <EmailSettingsSection />}
-              {active === 'ai' && <FoldingCards><HermesSettings /><MonthNoteSettings /><RecordSummarySettings /><AssistantSettingsSection /><AiRules /></FoldingCards>}
+              {active === 'ai' && <FoldingCards><HermesSettings /><RecordSummarySettings /><AssistantSettingsSection /><AiRules /></FoldingCards>}
               {active === 'calendar' && <><CalendarSettings /><CalendarN8nSyncCard /></>}
               {active === 'enhancements' && session.isAdmin && <EnhancementsSettings />}
             </>
@@ -1185,7 +1184,6 @@ const AGENT_FUNCTIONS = [
   { key: 'engagement', label: 'Engagement & Outreach', hint: 'Agent outreach plans and follow-up messages' },
   { key: 'finance', label: 'Investor insights', hint: 'Analysis of investment performance' },
   { key: 'weekly', label: 'Weekly summary', hint: 'Summarise performance on Today' },
-  { key: 'month_note', label: 'Month so far', hint: 'Write the few lines beside the greeting on Today' },
   { key: 'strategy', label: 'Strategy planner', hint: 'Answer questions about your plan and suggest changes to it' },
   { key: 'record_summary', label: 'Record summaries', hint: 'Sum up a property, deal, contact or company at the top of its page' },
   { key: 'invoice', label: 'Invoice extraction', hint: 'Read invoices in incoming mail' },

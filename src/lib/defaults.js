@@ -76,6 +76,21 @@ export function monthsForMode(mode, current, A) {
   return mode === 'remortgage' ? remortgageMonths(A) : BRIDGE_MONTHS;
 }
 
+/** How a new deal is paid for: a mortgage, then a new one on the value after works two years on (F-620). */
+export const NEW_DEAL_PLAN = { purchaseMode: 'remortgage', monthsToRefi: DEFAULT_ASSUMPTIONS.refi.remortgageMonths };
+
+/**
+ * How a deal is paid for, and after how many months it is refinanced. Every plan refinances: one saved as keeping its
+ * first mortgage, or with no plan at all, is remortgaged after the usual wait (F-620). Months of 0 meant the mortgage was kept.
+ */
+export function planOf(deal, A) {
+  const given = deal.monthsToRefi === undefined || deal.monthsToRefi === null || deal.monthsToRefi === '' ? null : Number(deal.monthsToRefi);
+  const months = Number.isFinite(given) && given !== null ? Math.max(0, given) : null;
+  if (deal.purchaseMode === 'mortgage') return { purchaseMode: 'remortgage', monthsToRefi: remortgageMonths(A) };
+  const bridge = deal.purchaseMode === 'refinance' || (deal.purchaseMode !== 'remortgage' && months > 0);
+  return bridge ? { purchaseMode: 'refinance', monthsToRefi: months ?? BRIDGE_MONTHS } : { purchaseMode: 'remortgage', monthsToRefi: months || remortgageMonths(A) };
+}
+
 export const DEFAULT_BUY_BOX = {
   areas: [],
   maxPrice: 160000,

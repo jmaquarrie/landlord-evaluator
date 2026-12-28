@@ -174,3 +174,60 @@ describe('what a review found', () => {
     expect(entries.every((e) => e.status === 'paid')).toBe(true);
   });
 });
+
+describe('empty homes and rent received by hand (F-626)', () => {
+  const sync = (body = {}) => call('POST', '/api/rent-ledger/sync', { from: '2026-01', to: '2026-03', as_of: '2026-03-20', ...body }, owner);
+  const months = async (id) => (await call('GET', `/api/rent-ledger?property_id=${id}`, undefined, owner)).body.entries.map((e) => e.period_month).filter((m) => m <= '2026-03').sort();
+  const line = (id, over = {}) => {
+    const l = { entity: entB.id, property: null, date: '2026-02-03', amount: 640, ...over };
+    return db.query("INSERT INTO ledger_lines (id, entity_id, property_id, date, amount, category, source, external_ref, description) VALUES ($1, $2, $3, $4, $5, 'Rent', 'freeagent', $1, 'Sample payment')", [id, l.entity, l.property, l.date, l.amount]);
+  };
+
+  it('expects nothing while the property is empty, but keeps months that were paid or changed by hand', async () => {
+    await line('l-jan', { property: propB.id, date: '2026-01-02', amount: 800 });
+    await sync({ property_id: propB.id });
+    expect(await months(propB.id)).toEqual(['2026-01', '2026-02', '2026-03']);
+    await call('PATCH', `/api/properties/${propB.id}`, { status: 'void' }, owner);
+    expect(await months(propB.id)).toEqual(['2026-01']); // straight away, before any sync
+    await sync({ property_id: propB.id });
+    expect((await db.query('SELECT period_month FROM rent_ledger_entries WHERE property_id = $1', [propB.id])).rows.filter((r) => r.period_month <= '2026-03')).toEqual([{ period_month: '2026-01' }]);
+    await call('PATCH', `/api/properties/${propB.id}`, { status: 'let' }, owner);
+    await sync({ property_id: propB.id });
+    expect(await months(propB.id)).toEqual(['2026-01', '2026-02', '2026-03']);
+  });
+
+  it('drops months after a tenancy’s end date, and ended tenancies with no date', async () => {
+    await call('PATCH', `/api/tenancies/${tenancyB.id}`, { status: 'ended', ended_on: '2026-02-14' }, owner);
+    await sync({ property_id: propB.id });
+    expect(await months(propB.id)).toEqual(['2026-01', '2026-02']);
+    await call('PATCH', `/api/tenancies/${tenancyB.id}`, { ended_on: null }, owner);
+    expect(await months(propB.id)).toEqual(['2026-01']);
+    await call('PATCH', `/api/tenancies/${tenancyB.id}`, { status: 'current' }, owner);
+    await sync({ property_id: propB.id });
+  });
+
+  it('takes the amount from the transaction it is tied to, and never counts that twice', async () => {
+    const entry = async (m) => (await call('GET', `/api/rent-ledger?property_id=${propB.id}&from=${m}&to=${m}`, undefined, owner)).body.entries[0];
+    await line('l-feb', { property: propB.id, date: '2026-03-02', amount: 640 }); // February's, paid late
+    await line('l-other', { entity: entA.id, amount: 800 });
+    const feb = await entry('2026-02');
+    const offered = (await call('GET', `/api/rent-ledger/${feb.id}/lines`, undefined, owner)).body;
+    expect(offered.map((l) => l.id)).toEqual(expect.arrayContaining(['l-feb']));
+    expect(offered.map((l) => l.id)).not.toContain('l-other'); // another owner's money
+
+    const tied = await call('PATCH', `/api/rent-ledger/${feb.id}`, { ledger_line_id: 'l-feb' }, owner);
+    expect(tied.body).toMatchObject({ received_amount: 640, status: 'part_paid', set_by_hand: true, ledger_line_id: 'l-feb' });
+    expect(tied.body.discrepancy_flags).toEqual(['short_paid']);
+    await sync({ property_id: propB.id });
+    expect(await entry('2026-02')).toMatchObject({ received_amount: 640, status: 'part_paid', line_date: '2026-03-02' });
+    expect(await entry('2026-03')).toMatchObject({ received_amount: 0, status: 'arrears' }); // not counted again for the month it arrived in
+
+    const mar = await entry('2026-03');
+    expect((await call('PATCH', `/api/rent-ledger/${mar.id}`, { ledger_line_id: 'l-feb' }, owner)).status).toBe(400);
+    expect((await call('PATCH', `/api/rent-ledger/${mar.id}`, { ledger_line_id: 'l-other' }, owner)).status).toBe(400);
+    expect((await call('PATCH', `/api/rent-ledger/${mar.id}`, { received_amount: 'lots' }, owner)).status).toBe(400);
+    expect((await call('PATCH', `/api/rent-ledger/${mar.id}`, { received_amount: 800 }, owner)).body).toMatchObject({ status: 'paid', discrepancy_flags: [] });
+    expect((await call('PATCH', `/api/rent-ledger/${feb.id}`, { status: 'due' }, owner)).body).toMatchObject({ ledger_line_id: null, set_by_hand: false });
+    expect((await call('GET', `/api/rent-ledger/${feb.id}/lines`, undefined, memberA)).status).toBe(403);
+  });
+});

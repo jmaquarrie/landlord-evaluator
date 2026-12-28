@@ -232,7 +232,7 @@ function CompanyAdmin({ e, canWrite, onSaved }) {
             {busy ? 'Checking…' : 'Update from Companies House'}
           </Button>
         ) : (
-          <p className="text-xs text-muted">Add a free Companies House API key on the server (COMPANIES_HOUSE_API_KEY) to fill these in automatically.</p>
+          <p className="text-xs text-muted">To fill these in automatically, add a free Companies House key in <a className="underline" href="#/settings/connections">Settings › Connections</a>.</p>
         ))}
         {!e.company_number && <p className="text-xs text-muted">Add the company number first, with Edit.</p>}
       </div>

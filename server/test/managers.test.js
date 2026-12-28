@@ -118,13 +118,6 @@ describe('managers', () => {
     expect(wrong).toEqual([]);
   }, 300000);
 
-  it('doesn’t get the summary of the month, which reads across every area (F-603)', async () => {
-    await give(['finance']);
-    expect((await call('GET', '/api/review/month-so-far')).status).toBe(403);
-    expect((await call('POST', '/api/review/month-so-far', {})).status).toBe(403);
-    expect((await call('GET', '/api/review/month-so-far', undefined, owner)).status).toBe(200);
-  });
-
   it('can’t change anything outside its areas, or any setting with every area on', async () => {
     const tables = ['entities', 'properties', 'projects', 'tasks', 'tenancies', 'loans', 'insurance_policies', 'compliance_items', 'ledger_lines', 'valuations', 'deals', 'viewings', 'people', 'contacts', 'users', 'settings', 'recipes', 'approvals', 'attachments', 'mcp_keys', 'record_links', 'emails', 'call_records', 'automation_rules', 'field_definitions', 'pipelines', 'templates', 'lists'];
     const snapshot = async () => { const out = {}; for (const t of tables) out[t] = (await db.query(`SELECT md5(coalesce(string_agg(t::text, '|' ORDER BY t::text), '')) AS h FROM ${t} t`)).rows[0].h; return out; };

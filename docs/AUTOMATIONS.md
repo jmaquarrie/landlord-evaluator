@@ -82,7 +82,7 @@ reader is used and the statement says so.
 
 ## 3. Company filing dates, weekly
 
-With `COMPANIES_HOUSE_API_KEY` set on the server (free from developer.company-information.service.gov.uk):
+With a Companies House key saved in Settings › Connections (free from developer.company-information.service.gov.uk):
 
 1. **Schedule Trigger**: every Monday 07:00
 2. **HTTP Request**: `POST http://nectaros:8787/api/companies-house/refresh` with the

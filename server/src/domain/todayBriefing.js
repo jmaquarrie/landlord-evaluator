@@ -1,6 +1,7 @@
 // Dedicated single-round-trip payload for the unified Business briefing on Today.
 // Replaces three separate calls (/api/investor, /api/reports/net-worth, /api/reports/books)
 // and skips unrelated deal appraisal, recipe, email and team calculations.
+import { RENT_EXPECTED } from './rentLedger.js';
 import { calendarDay } from '../../../src/lib/calendar.js';
 import { milestoneStage } from '../../../src/lib/defaults.js';
 import { requireOwner } from './access.js';
@@ -167,7 +168,8 @@ export async function todayBriefing(
               r.expected_amount, r.received_amount, r.status, p.name AS property_name
          FROM rent_ledger_entries r
          JOIN properties p ON p.id = r.property_id
-        WHERE ${rentWhere.join(' AND ')}
+         JOIN tenancies t ON t.id = r.tenancy_id
+        WHERE ${RENT_EXPECTED} AND ${rentWhere.join(' AND ')}
         ORDER BY r.due_on ASC, p.name ASC`,
       rentParams,
     ).then((res) => res.rows),

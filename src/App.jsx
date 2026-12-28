@@ -754,8 +754,7 @@ function Sidebar({ unused, active: here, settings, onNavigate, onOpenSearch, onO
       {here === 'settings' && !collapsed ? <SettingsMenu section={settings} /> : <nav aria-label="Main" className="no-scrollbar flex flex-1 flex-col gap-0.5 overflow-y-auto py-1">
         {entries.map((entry, index) => {
           if (entry.kind === 'item') return item(byId[entry.id]);
-          const [first, still] = inUse(entry.items.map((it) => byId[it.id]).filter(Boolean), unused, active);
-          const links = [...first, ...still];
+          const links = inUse(entry.items.map((it) => byId[it.id]).filter(Boolean), unused, active).flat(); // empty ones last
           if (!links.length) return null;
           const expanded = menu?.label === entry.groupLabel;
           const show = (el) => setMenu({ label: entry.groupLabel, top: Math.max(6, Math.min(el.getBoundingClientRect().top, window.innerHeight - 200)) });
@@ -807,9 +806,7 @@ function Sidebar({ unused, active: here, settings, onNavigate, onOpenSearch, onO
                   style={{ '--menu-y': `${menu.top}px` }}
                   className={cx('pl-3 lg:fixed lg:top-[var(--menu-y)] lg:z-50 lg:w-56 lg:rounded-xl lg:border lg:border-line lg:bg-elevated lg:p-1.5 lg:shadow-float', collapsed ? 'lg:left-[60px]' : 'lg:left-[222px]')}
                 >
-                  {first.map(item)}
-                  {still.length > 0 && <div className="px-2 pb-1 pt-2 text-xs font-medium text-muted">More, empty so far</div>}
-                  {still.map(item)}
+                  {links.map(item)}
                 </div>
               )}
             </div>
@@ -1829,7 +1826,7 @@ function MobileMenu({unused, active: here, close, onOpenHelp, onOpenSearch}) {
             const pages = d.ids.filter((id) => !COMPUTER_ONLY.has(id)).map((id) => NAV.find((n) => n.id === id)).filter((n) => session.canOpen(n.id));
             if (!pages.length) return null;
             const here = pages.some((n) => n.id === active);
-            const [first, waiting] = inUse(pages, unused, active);
+            const links = inUse(pages, unused, active).flat();
             return (
               <li key={d.label}>
                 <div className="flex items-center">
@@ -1838,12 +1835,11 @@ function MobileMenu({unused, active: here, close, onOpenHelp, onOpenSearch}) {
                   </a>
                   {pages.length > 1 && <IconButton icon={openGroup === d.label ? 'down' : 'right'} label={`Show ${d.label} pages`} aria-expanded={openGroup === d.label} onClick={() => setOpenGroup(openGroup === d.label ? null : d.label)} />}
                 </div>
-                {openGroup === d.label && [first, waiting].map((some, i) => some.length > 0 && (
-                  <div key={i} className="flex flex-wrap items-center gap-1.5 pb-3 pl-9">
-                    {i === 1 && <span className="w-full text-xs text-muted">More, empty so far</span>}
-                    {some.map((n) => <Button key={n.id} href={n.href} onClick={close} aria-current={active === n.id ? 'page' : undefined}>{n.label}</Button>)}
+                {openGroup === d.label && (
+                  <div className="flex flex-wrap items-center gap-1.5 pb-3 pl-9">
+                    {links.map((n) => <Button key={n.id} href={n.href} onClick={close} aria-current={active === n.id ? 'page' : undefined}>{n.label}</Button>)}
                   </div>
-                ))}
+                )}
               </li>
             );
           })}

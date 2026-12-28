@@ -1,3 +1,4 @@
+import { NEW_DEAL_PLAN } from '../../lib/defaults.js';
 import SourceEmails from '../components/SourceEmails.jsx';
 import { calendarDay, calendarRows, calendarTime, daysShown, entryDays, isSynced, shiftDay } from '../../lib/calendar.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -195,7 +196,7 @@ function ScheduleModal({ initialType, emailId, fromCall, dateIso, startTime, ent
             signals: [],
             offers: [],
             refurbItems: [],
-            monthsToRefi: 6,
+            ...NEW_DEAL_PLAN,
             serviceCharge: 0,
             nation: 'england',
             tenure: 'freehold',

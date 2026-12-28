@@ -61,6 +61,7 @@ export function ConfirmProvider({ children }) {
           cancelLabel: opts.cancelLabel === undefined ? 'Cancel' : opts.cancelLabel,
           danger: opts.danger ?? true,
           input: opts.input ?? null,
+          mustAnswer: opts.mustAnswer ?? false, // a click beside it is not an answer
           resolve,
         },
       ]);
@@ -126,7 +127,7 @@ export function ConfirmProvider({ children }) {
       {current && createPortal(
         <div
           className="anim-fade fixed inset-0 z-[120] flex items-end justify-center overflow-y-auto bg-scrim/45 p-0 backdrop-blur-[1px] sm:items-center sm:p-4"
-          onMouseDown={() => dismiss()}
+          onMouseDown={() => { if (!current.mustAnswer) dismiss(); }}
         >
           <div
             ref={dialogRef}

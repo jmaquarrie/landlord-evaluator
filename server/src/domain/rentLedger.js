@@ -104,15 +104,28 @@ function scopeEntityIds(requestedIds, access, mode = 'read') {
   return requestedIds.filter((id) => allowed.has(id));
 }
 
+/**
+ * SQL for "rent is really owed for this month": `r` the entry, `t` its tenancy, `p` its property (F-626). Nothing is
+ * owed for a month nobody lived there, unless money came in or a person said something about it.
+ */
+export const RENT_EXPECTED = `(r.received_amount > 0 OR r.set_by_hand OR NOT (
+  coalesce(to_char(t.start_on, 'YYYY-MM') > r.period_month, false) OR coalesce(to_char(t.ended_on, 'YYYY-MM') < r.period_month, false)
+  OR ((t.ended_on IS NULL OR t.ended_on >= CURRENT_DATE) AND (t.status = 'ended' OR p.status IN ('void', 'refurb') OR (t.status = 'upcoming' AND t.start_on IS NULL)))))`;
+
+/** Nobody lives there now, and no past date says since when. So a month counts only if rent came in for it. */
+const emptyNow = (t, asOf) => (!t.ended_on || t.ended_on >= asOf)
+  && (t.status === 'ended' || ['void', 'refurb'].includes(t.property_status) || (t.status === 'upcoming' && !t.start_on));
+
+const moneyFlags = ({ received, expected, dueOn, asOf, graceDays, tolerance }) => [
+  received > tolerance && received < expected - tolerance && 'short_paid',
+  received <= tolerance && asOf > addDaysIso(dueOn, graceDays) && 'unpaid',
+].filter(Boolean);
+
+const rentSettings = async (db) => ({ graceDays: 5, toleranceGbp: 1, defaultAgentFeePct: 10, unexplainedDeductionThresholdGbp: 25, ...((await setting(db, 'rent_ledger')) || {}) });
+
 /** Generate and reconcile rent ledger entries against statements, bank transactions and direct ledger lines. */
 export async function syncRentLedger(db, { fromMonth, toMonth, propertyId = null, entityIds = null, asOf = today() } = {}, { actor = 'owner', access } = {}) {
-  const cfg = {
-    graceDays: 5,
-    toleranceGbp: 1,
-    defaultAgentFeePct: 10,
-    unexplainedDeductionThresholdGbp: 25,
-    ...((await setting(db, 'rent_ledger')) || {}),
-  };
+  const cfg = await rentSettings(db);
   const endYm = /^\d{4}-\d{2}$/.test(toMonth || '') ? toMonth : asOf.slice(0, 7);
   const startYm = /^\d{4}-\d{2}$/.test(fromMonth || '') ? fromMonth : addMonthsYm(endYm, -5);
   if (startYm > endYm) throw badRequest('fromMonth must be on or before toMonth');
@@ -126,7 +139,7 @@ export async function syncRentLedger(db, { fromMonth, toMonth, propertyId = null
   if (scoped) { params.push(scoped); where.push(`p.entity_id = ANY($${params.length})`); }
 
   const tenancies = (await db.query(
-    `SELECT t.*, p.entity_id AS property_entity_id, p.name AS property_name
+    `SELECT t.*, p.entity_id AS property_entity_id, p.name AS property_name, p.status AS property_status
        FROM tenancies t
        JOIN properties p ON p.id = t.property_id
       WHERE ${where.join(' AND ')}`,
@@ -167,6 +180,8 @@ export async function syncRentLedger(db, { fromMonth, toMonth, propertyId = null
     'SELECT * FROM rent_ledger_entries WHERE tenancy_id = ANY($1)',
     [tenancies.map((t) => t.id)],
   )).rows;
+  // A line someone tied to a month is that month's, whatever its date.
+  const tied = new Set((await db.query('SELECT ledger_line_id FROM rent_ledger_entries WHERE ledger_line_id IS NOT NULL')).rows.map((r) => r.ledger_line_id));
   const existingMap = new Map(existingRows.map((r) => [`${r.tenancy_id}:${r.period_month}`, r]));
 
   const schedules = tenancies.map((t) => buildMonthlySchedule(t, { fromMonth: startYm, toMonth: endYm, defaultAgentFeePct: cfg.defaultAgentFeePct }));
@@ -177,6 +192,11 @@ export async function syncRentLedger(db, { fromMonth, toMonth, propertyId = null
     const key = `${tenancies[i].property_id}:${item.period_month}`;
     owed.set(key, (owed.get(key) || 0) + item.expected_amount);
   }));
+
+  // Entries made before a tenancy's dates changed, with nothing paid and nothing said about them.
+  const untouched = (r) => !r.set_by_hand && !r.notes && !Number(r.received_amount);
+  const wanted = new Set(schedules.flatMap((items, i) => items.map((item) => `${tenancies[i].id}:${item.period_month}`)));
+  const gone = existingRows.filter((r) => r.period_month >= startYm && r.period_month <= endYm && !wanted.has(`${r.tenancy_id}:${r.period_month}`) && untouched(r)).map((r) => r.id);
 
   let synced = 0;
   for (const [i, t] of tenancies.entries()) {
@@ -215,7 +235,7 @@ export async function syncRentLedger(db, { fromMonth, toMonth, propertyId = null
           netReceived = 0;
         }
       } else {
-        const directRent = ledgerRent.filter((l) => l.property_id === t.property_id && String(l.date).slice(0, 7) === ym);
+        const directRent = ledgerRent.filter((l) => l.property_id === t.property_id && String(l.date).slice(0, 7) === ym && !tied.has(l.id));
         received = round2(directRent.reduce((s, l) => s + Number(l.amount), 0));
         netReceived = received;
       }
@@ -227,15 +247,20 @@ export async function syncRentLedger(db, { fromMonth, toMonth, propertyId = null
       }
       if (prev?.set_by_hand) received = Number(prev.received_amount);
 
+      if (received <= 0 && emptyNow(t, asOf) && (!prev || untouched(prev))) {
+        if (prev) gone.push(prev.id);
+        continue;
+      }
+
       const netExpected = round2(item.expected_amount - agentFee - deductions);
       const flags = [];
-      if (received > cfg.toleranceGbp && received < item.expected_amount - cfg.toleranceGbp) flags.push('short_paid');
-      if (statementId && !bankTxId && asOf > addDaysIso(item.due_on, cfg.graceDays)) flags.push('missing_payout');
+      if (statementId && !bankTxId && !prev?.ledger_line_id && asOf > addDaysIso(item.due_on, cfg.graceDays)) flags.push('missing_payout');
       if (deductions > Number(cfg.unexplainedDeductionThresholdGbp || 25)) flags.push('unexplained_deduction');
-      if (received <= cfg.toleranceGbp && asOf > addDaysIso(item.due_on, cfg.graceDays) && prev?.status !== 'waived') flags.push('unpaid');
+      flags.push(...moneyFlags({ received, expected: item.expected_amount, dueOn: item.due_on, asOf, graceDays: cfg.graceDays, tolerance: cfg.toleranceGbp }).filter((f) => f !== 'unpaid' || prev?.status !== 'waived'));
       if (prev?.set_by_hand && ['paid', 'waived'].includes(prev.status)) flags.length = 0;
 
-      const status = prev?.set_by_hand ? prev.status : classifyStatus({
+      // What a person said was paid stays, but whether it is late moves on with the date.
+      const status = prev?.set_by_hand && ['paid', 'waived'].includes(prev.status) ? prev.status : classifyStatus({
         existingStatus: prev?.status,
         dueOn: item.due_on,
         asOf,
@@ -283,6 +308,7 @@ export async function syncRentLedger(db, { fromMonth, toMonth, propertyId = null
     }
   }
 
+  if (gone.length) await db.query('DELETE FROM rent_ledger_entries WHERE id = ANY($1)', [gone]);
   await audit(db, { actor, action: 'rent_ledger_sync', recordType: 'rent_ledger', recordId: `${startYm}:${endYm}`, after: { synced, propertyId } });
   const listed = await listRentLedger(db, { entityIds, propertyId, fromMonth: startYm, toMonth: endYm }, { access });
   return { synced, ...listed };
@@ -296,15 +322,16 @@ export async function listRentLedger(db, { entityIds = null, propertyId = null, 
   }
 
   const params = [];
-  const where = ['1=1'];
+  const where = [RENT_EXPECTED];
   if (scoped) { params.push(scoped); where.push(`r.entity_id = ANY($${params.length})`); }
   if (propertyId) { params.push(propertyId); where.push(`r.property_id = $${params.length}`); }
   if (fromMonth) { params.push(fromMonth); where.push(`r.period_month >= $${params.length}`); }
   if (toMonth) { params.push(toMonth); where.push(`r.period_month <= $${params.length}`); }
 
   const rows = (await db.query(
-    `SELECT r.*, p.name AS property_name, e.name AS entity_name, t.tenants, t.agent_contact_id
+    `SELECT r.*, p.name AS property_name, e.name AS entity_name, t.tenants, t.agent_contact_id, l.date AS line_date, l.description AS line_description
        FROM rent_ledger_entries r
+       LEFT JOIN ledger_lines l ON l.id = r.ledger_line_id
        JOIN properties p ON p.id = r.property_id
        JOIN entities e ON e.id = r.entity_id
        JOIN tenancies t ON t.id = r.tenancy_id
@@ -342,23 +369,65 @@ export async function listRentLedger(db, { entityIds = null, propertyId = null, 
   };
 }
 
-/** Manually update a rent ledger entry (waive, mark received, link statement/bank, notes). */
+async function rentEntry(db, id, access, mode) {
+  const row = (await db.query('SELECT * FROM rent_ledger_entries WHERE id = $1', [id])).rows[0];
+  if (!row) throw notFound('Rent ledger entry not found');
+  if (access && !access.isOwner && !access[mode].has(row.entity_id)) throw forbidden();
+  return row;
+}
+
+// Money in for the same owner, for this property or none, that no other month's rent has been tied to.
+const LINE_FOR_RENT = `l.entity_id = $1 AND l.amount > 0 AND (l.property_id = $2 OR l.property_id IS NULL)
+  AND NOT EXISTS (SELECT 1 FROM rent_ledger_entries o WHERE o.ledger_line_id = l.id AND o.id <> $3)`;
+
+async function rentLine(db, entry, lineId) {
+  const line = (await db.query(`SELECT l.id, l.amount FROM ledger_lines l WHERE ${LINE_FOR_RENT} AND l.id = $4`, [entry.entity_id, entry.property_id, entry.id, String(lineId)])).rows[0];
+  if (!line) throw badRequest('That transaction can’t be used for this rent. It may be tied to another month, or to another property.');
+  return line;
+}
+
+/** Transactions this month's rent could be, likeliest first: this property's own, then the closest amount. */
+export async function rentLines(db, id, { access } = {}) {
+  const entry = await rentEntry(db, id, access, 'read');
+  const from = `${addMonthsYm(entry.period_month, -1)}-15`;
+  const to = `${addMonthsYm(entry.period_month, 2)}-15`;
+  const { rows } = await db.query(
+    `SELECT l.id, l.date, l.description, l.category, l.amount FROM ledger_lines l
+      WHERE ${LINE_FOR_RENT} AND (l.id = $4 OR l.date BETWEEN $5 AND $6)
+      ORDER BY (l.id = $4) DESC NULLS LAST, (l.property_id IS NOT NULL) DESC, abs(l.amount - $7), abs(l.date - $8::date) LIMIT 50`,
+    [entry.entity_id, entry.property_id, entry.id, entry.ledger_line_id, from, to, entry.expected_amount, entry.due_on],
+  );
+  return rows.map((l) => ({ ...l, amount: Number(l.amount) }));
+}
+
+/**
+ * Change an entry by hand: waive it, say what was received, tie it to a transaction (which gives the amount, unless one
+ * is given too), or add a note. This is only NectarOS's record of the rent: the books in FreeAgent don't change.
+ */
 export async function updateRentEntry(db, id, patch = {}, { actor = 'owner', access } = {}) {
-  const existing = (await db.query('SELECT * FROM rent_ledger_entries WHERE id = $1', [id])).rows[0];
-  if (!existing) throw notFound('Rent ledger entry not found');
-  if (access && !access.isOwner && !access.write.has(existing.entity_id)) throw forbidden();
+  const existing = await rentEntry(db, id, access, 'write');
 
-  const allowedStatuses = new Set(['upcoming', 'due', 'paid', 'part_paid', 'arrears', 'waived']);
-  const nextStatus = patch.status !== undefined ? patch.status : existing.status;
-  if (!allowedStatuses.has(nextStatus)) throw badRequest('Invalid rent ledger status');
+  const line = patch.ledger_line_id ? await rentLine(db, existing, patch.ledger_line_id) : null;
+  const given = patch.received_amount ?? (line ? line.amount : undefined);
+  if (given !== undefined && !(typeof given !== 'boolean' && given !== '' && Number.isFinite(Number(given)) && Number(given) >= 0 && Number(given) < 1e8)) throw badRequest('Enter what was received, in pounds.');
+  const received = given !== undefined ? round2(given) : patch.status === 'paid' ? Number(existing.expected_amount) : Number(existing.received_amount);
 
-  const nextReceived = patch.received_amount !== undefined ? round2(patch.received_amount) : patch.status === 'paid' ? Number(existing.expected_amount) : Number(existing.received_amount);
-  // 'due' hands it back to the sync. A note alone changes nothing.
-  const byHand = patch.status === undefined && patch.received_amount === undefined ? existing.set_by_hand : patch.status !== 'due';
+  // An amount on its own says how much of the rent has been paid.
+  const cfg = await rentSettings(db);
+  const money = { received, expected: Number(existing.expected_amount), dueOn: existing.due_on, asOf: today(), graceDays: Number(cfg.graceDays) || 5 };
+  const nextStatus = patch.status ?? (given !== undefined ? classifyStatus({ ...money, toleranceGbp: Number(cfg.toleranceGbp) || 1 }) : existing.status);
+  if (!['upcoming', 'due', 'paid', 'part_paid', 'arrears', 'waived'].includes(nextStatus)) throw badRequest('Invalid rent ledger status');
+
+  // 'due' hands it back to the sync, so it lets go of its transaction too. A note alone changes nothing.
+  const byHand = patch.status === undefined && given === undefined ? existing.set_by_hand : patch.status !== 'due';
+  const nextLine = patch.status === 'due' ? null : patch.ledger_line_id !== undefined ? (patch.ledger_line_id || null) : existing.ledger_line_id;
   const nextStatement = patch.statement_id !== undefined ? (patch.statement_id || null) : existing.statement_id;
   const nextBank = patch.bank_transaction_id !== undefined ? (patch.bank_transaction_id || null) : existing.bank_transaction_id;
   const nextNotes = patch.notes !== undefined ? (patch.notes || null) : existing.notes;
-  const flags = nextStatus === 'paid' || nextStatus === 'waived' ? [] : (Array.isArray(existing.discrepancy_flags) ? existing.discrepancy_flags : []);
+  const before = Array.isArray(existing.discrepancy_flags) ? existing.discrepancy_flags : [];
+  const flags = nextStatus === 'paid' || nextStatus === 'waived' ? []
+    : given === undefined ? before
+      : [...before.filter((f) => !['short_paid', 'unpaid'].includes(f) && !(f === 'missing_payout' && nextLine)), ...moneyFlags({ ...money, tolerance: Number(cfg.toleranceGbp) || 1 })];
 
   const { rows } = await db.query(
     `UPDATE rent_ledger_entries
@@ -369,10 +438,11 @@ export async function updateRentEntry(db, id, patch = {}, { actor = 'owner', acc
             notes = $6,
             discrepancy_flags = $7::jsonb,
             set_by_hand = $8,
+            ledger_line_id = $9,
             updated_at = now()
       WHERE id = $1
       RETURNING *`,
-    [id, nextStatus, nextReceived, nextStatement, nextBank, nextNotes, JSON.stringify(flags), byHand],
+    [id, nextStatus, received, nextStatement, nextBank, nextNotes, JSON.stringify(flags), byHand, nextLine],
   );
   await audit(db, { actor, action: 'update', recordType: 'rent_ledger_entry', recordId: id, before: existing, after: rows[0] });
   return rows[0];

@@ -73,8 +73,7 @@ export default function NegotiateModal({ deal, a, update, target, close }) {
           </div>
           <FigureInput label="Your limit" value={draft} onChange={setDraft} step={PRICE_STEP} />
           <p className="text-xs text-muted">{a.maxOffer ? `Your max offer is ${gbp(a.maxOffer)}, which leaves ${gbp(target)} or less in.`
-            : a.brr.directMortgage ? 'This plan keeps its first mortgage, so there is no max offer to start from.'
-              : `No price leaves ${gbp(target)} or less in with these figures.`}</p>
+            : `No price leaves ${gbp(target)} or less in with these figures.`}</p>
           {deal.estimated?.arv && <Notice tone="warning">The value after works is still a guess from the asking price, so the max offer is too.</Notice>}
         </div>
       </Modal>
@@ -92,7 +91,7 @@ export default function NegotiateModal({ deal, a, update, target, close }) {
   const noted = (by) => known && log.find((x) => x.by === by)?.amount === price;
   const figures = [
     ['Cash needed', gbp(now.cashIn), 'Up front'],
-    now.keepsMortgage ? ['Yield', pct((a.inputs.rent * 12) / price, 1), 'Before costs'] : ['Left in', gbp(now.leftIn), `Target ${gbpK(target)}`, now.fixes && 'text-rose-700'],
+    ['Left in', gbp(now.leftIn), `Target ${gbpK(target)}`, now.fixes && 'text-rose-700'],
     ['A month', gbp(now.monthly), 'After tax', now.monthly < 0 && 'text-rose-700'],
   ];
   const agree = async () => {
@@ -136,7 +135,7 @@ export default function NegotiateModal({ deal, a, update, target, close }) {
 
         {known && <dl className="grid grid-cols-3 divide-x divide-line border-y border-line py-2.5">
           {figures.map(([label, value, hint, tone], i) => <div key={label} className="min-w-0 px-2.5 first:pl-0 last:pr-0">
-            <dt className="flex items-center gap-1 text-xs text-muted">{label}{i === 1 && !now.keepsMortgage && <Info>Every £1,000 more on the price leaves about {gbp(now.perThousand)} more of your money in, once tax and interest are counted.</Info>}</dt>
+            <dt className="flex items-center gap-1 text-xs text-muted">{label}{i === 1 && <Info>Every £1,000 more on the price leaves about {gbp(now.perThousand)} more of your money in, once tax and interest are counted.</Info>}</dt>
             <dd className={cx('whitespace-nowrap font-display text-xl font-semibold tabular-nums', tone || 'text-ink')}>{value}</dd>
             <dd className="truncate text-2xs text-muted">{hint}</dd>
           </div>)}

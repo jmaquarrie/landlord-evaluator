@@ -1,3 +1,5 @@
+import { NEW_DEAL_PLAN } from './defaults.js';
+
 // Use identical starting values in the browser and approved assistant proposals.
 export function newDeal(id,deal) {
   return {
@@ -7,7 +9,7 @@ export function newDeal(id,deal) {
     signals: [],
     offers: [],
     notes: '',
-    monthsToRefi: 6,
+    ...NEW_DEAL_PLAN,
     serviceCharge: 0,
     refurbItems: [],
     nation: 'england',

@@ -3,6 +3,9 @@
 Five phases, each useful on its own. Work top to bottom; one PR per item where possible.
 Tick items in the same PR that delivers them. Full reasoning: `docs/DESIGN.md`.
 
+- [x] F-610 to F-627 (decisions 227 to 231, migration 103): readable table columns and date boxes on phones, a table of contacts to call from, deals that always remortgage, rent received that can be changed and tied to a transaction, and even project bars in Work.
+- [x] The Companies House key has a box in Settings › Connections (decision 232).
+- [ ] Check the date boxes on a real iPhone, and Companies House with a real key.
 - [x] Simpler with nothing removed (decisions 221 to 226): unused pages wait under More, the same tab names on every record, Add note as a button, one View button on lists, one Finance overview, and Settings › Connections.
 - [ ] Look at Settings › Connections with the owner's real services, and at the phone menu on a real iPhone.
 - [x] One library of reports (decision 205, migration 095): `reportLibrary.js` lists every ready-made card, `ReportLibrary.jsx` shows them with your own and the templates, and dashboards hold both.
@@ -148,7 +151,7 @@ triggers a drafted email to the letting agent for approval.
 - [x] Personal guarantees: recorded on each loan; Finance > Guarantees totals what each person
       has guaranteed across every entity
 - [x] Company admin dates: accounts and confirmation statement due, from Companies House
-      (free key, `COMPANIES_HOUSE_API_KEY`) or typed in; shown on the entity page and Today
+      (free key, pasted in Settings › Connections) or typed in; shown on the entity page and Today
 - [x] Contacts table, HubSpot style: choose columns (custom fields included), sort, saved views
       (stored per browser), core-team star, trade filter chips, bulk actions, CSV export
 - [x] Contact page: details, linked properties/projects/deals/entities, documents, change history

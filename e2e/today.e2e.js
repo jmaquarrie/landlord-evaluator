@@ -16,14 +16,6 @@ test('one card of a long report goes on Today, not the whole report', async ({ p
   expect(errors).toEqual([]);
 });
 
-test('the month so far is under the greeting in three lines at most', async ({ page, open }) => {
-  await page.route('**/api/review/month-so-far*', (r) => r.fulfill({ json: { words: 'December so far: £1,590 in and £412 of costs, so £1,178 profit. 3 viewings and 6 tasks done. '.repeat(4), by_ai: false } }));
-  await open('/');
-  const words = page.getByText('December so far');
-  const lines = await words.evaluate((e) => e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight));
-  expect(Math.round(lines)).toBe(3);
-});
-
 test('an entry on a contact’s timeline folds to its title', async ({ page, open, ids }) => {
   await open(`/contact/${ids.contact}`);
   const title = page.locator('article button[aria-expanded]').first();

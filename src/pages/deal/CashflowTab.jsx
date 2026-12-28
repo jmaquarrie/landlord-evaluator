@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { breakEvenRent, calcBrr, holdYear, project } from '../../lib/finance/deal.js';
+import { breakEvenRent, project } from '../../lib/finance/deal.js';
 import { gbp, gbpK, pct } from '../../lib/format.js';
 import { Card, Metric, NumberInput, Segmented, cx, TextButton } from '../../components/ui.jsx';
 import { ChartTooltip } from '../../components/ChartTooltip.jsx';
@@ -22,19 +22,7 @@ function BarRow({ label, value, max, tone = 'cost' }) {
 
 export default function CashflowTab({ deal, a, update }) {
   const A = a.A;
-  const isDirectInput = deal.monthsToRefi !== undefined && deal.monthsToRefi !== null && deal.monthsToRefi !== '' && Number(deal.monthsToRefi) === 0;
-  const inputs = useMemo(
-    () => (isDirectInput ? { ...a.inputs, monthsToRefi: 0 } : a.inputs),
-    [a.inputs, isDirectInput],
-  );
-  const brr = useMemo(() => (inputs.monthsToRefi === 0 ? calcBrr(inputs, A) : a.brr), [inputs, A, a.brr]);
-  const y = useMemo(
-    () =>
-      inputs.monthsToRefi === 0
-        ? holdYear({ monthlyRent: inputs.rent, loan: brr.refiLoan, balance: brr.refiLoan, rate: A.refi.rate, A, serviceCharge: inputs.serviceCharge })
-        : a.y1,
-    [inputs, brr, A, a.y1],
-  );
+  const { inputs, brr, y1: y } = a;
   const m = (v) => v / 12;
   const overrides = deal.overrides || {};
   const setOverride = (section, patch) => update({ overrides: { ...overrides, [section]: { ...(overrides[section] || {}), ...patch } } });
@@ -89,7 +77,7 @@ export default function CashflowTab({ deal, a, update }) {
       <div className="grid gap-3 sm:gap-4 lg:grid-cols-[minmax(0,7fr)_minmax(0,4fr)]">
         <Card
           title="Where each month's rent goes"
-          subtitle={`${brr.directMortgage ? 'Direct mortgage (no refinance)' : 'After refinance'}, year 1 · ${A.buyer.type === 'company' ? 'limited company' : 'personal ownership'}`}
+          subtitle={`After refinance, year 1 · ${A.buyer.type === 'company' ? 'limited company' : 'personal ownership'}`}
         >
           <BarRow label="Rent" value={m(y.gross)} max={m(y.gross)} tone="income" />
           {lines.map(([label, v]) => (
@@ -130,9 +118,7 @@ export default function CashflowTab({ deal, a, update }) {
             <Metric label="Break-even rent" value={`${gbpK(breakEven)}/mo`} hint={`${pct(1 - breakEven / (inputs.rent || 1), 0)} headroom`} />
           </div>
           <div className="panel-inset px-3 py-2 text-sm text-muted">
-            {brr.directMortgage
-              ? 'Direct mortgage (no refinance): mortgage starts on day 1 with no bridging interest or holding period.'
-              : <>During works: about <strong className="text-ink">{gbp(duringWorks)}/mo</strong> in holding costs{brr.bridge > 0 && (brr.purchaseMode === 'remortgage' ? ' and mortgage interest' : ' and bridging interest (rolled up into the bridge)')}. It's already counted in money left in.</>}
+            During works: about <strong className="text-ink">{gbp(duringWorks)}/mo</strong> in holding costs{brr.bridge > 0 && (brr.purchaseMode === 'remortgage' ? ' and mortgage interest' : ' and bridging interest (rolled up into the bridge)')}. It's already counted in money left in.
           </div>
         </div>
       </div>

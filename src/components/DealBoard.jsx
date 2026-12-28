@@ -50,7 +50,6 @@ function DealCard({ deal, a }) {
   const [brokenImg, setBrokenImg] = useState(false);
   const thumb = !brokenImg ? dealThumbUrl(deal) : null;
   const hasSignals = deal.signals?.length > 0 || Number(deal.listedDays) >= 90 || ['E', 'F', 'G'].includes(deal.epc);
-  const directMortgage = deal.purchaseMode === 'mortgage' || deal.brr?.purchaseMode === 'mortgage';
 
   return (
     <article
@@ -99,9 +98,8 @@ function DealCard({ deal, a }) {
           </div>
         ))}
       </dl>
-      {(!a.passes || deal.sample || hasSignals || directMortgage) && (
+      {(!a.passes || deal.sample || hasSignals) && (
         <div className="mt-1.5 flex flex-wrap items-center gap-1">
-          {directMortgage && <Tag tone="info">Direct Mortgage</Tag>}
           {deal.sample && <Tag>Sample</Tag>}
           {!a.passes && (
             <Tag tone={a.needsAppraisal ? 'info' : 'warning'}>

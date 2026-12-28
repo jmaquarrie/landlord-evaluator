@@ -6,6 +6,7 @@
 //   off       not set up
 import { attentionWindows } from './attention.js';
 import { directCallSettings } from './directCalls.js';
+import { checkCompaniesHouse, companiesHouseStatus } from './companiesHouse.js';
 import { googleDirectStatus } from './googleDirect.js';
 import { connections as hermesConnections, listAgents } from './hermes.js';
 import { checkN8n, n8nStatus } from './n8nMail.js';
@@ -86,6 +87,15 @@ async function ownCalls({ db, env }) {
   return s.ready ? { state: 'ready', detail: `Calls show ${s.fromNumber}` } : { state: 'problem', detail: `Still needs ${list(s.missing)}` };
 }
 
+async function companiesHouse({ db, env, companiesHouseKey: serverKey = env.COMPANIES_HOUSE_API_KEY, fetchImpl, check }) {
+  const { configured, source } = await companiesHouseStatus(db, serverKey);
+  if (source === 'unreadable') return { state: 'problem', detail: 'The saved key can no longer be read. Paste it again' };
+  if (!configured) return { state: 'off' };
+  if (!check) return { state: 'ready', detail: source === 'server' ? 'Using the key set on the server' : 'The key is saved' };
+  const out = await checkCompaniesHouse(db, { serverKey, fetchImpl });
+  return { state: out.ok ? 'working' : 'problem', detail: out.message };
+}
+
 async function backups({ db }) {
   const { backup } = await serverWatch(db);
   const { backupDays: days } = attentionWindows({ attention_windows: await setting(db, 'attention_windows') });
@@ -111,6 +121,7 @@ const SERVICES = [
   { id: 'n8n', name: 'n8n', gives: 'Checks your mailboxes when you press Refresh', href: '#/settings/workflows', read: n8n },
   { id: 'ai-calls', name: 'AI calls', gives: 'Calls the assistant makes for you, through Vapi', href: '#/settings/recipes?card=Providers%20%26%20Vapi%20%2B%20Twilio%20setup', read: aiCalls },
   { id: 'own-calls', name: 'Your own calls', gives: 'Calls you make and take in the browser, through Telnyx', href: '#/settings/recipes?card=Calls%20you%20make%20in%20the%20browser', read: ownCalls },
+  { id: 'companies-house', name: 'Companies House', gives: 'When each company’s accounts and confirmation statement are due', href: '#/settings/connections', read: companiesHouse },
   { id: 'backups', name: 'Backups', gives: 'A copy of everything, made on the server', href: '#/settings/server?card=Backups', read: backups },
   { id: 'watch', name: 'Warning if this server stops', gives: 'An outside service tells you when NectarOS goes quiet', href: '#/settings/server?card=Warn%20me%20if%20this%20server%20stops', read: stopWarning },
 ];

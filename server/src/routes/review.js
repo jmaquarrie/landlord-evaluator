@@ -1,7 +1,5 @@
 // Learning and outreach: refurb prices from past projects, project reviews, incorporation check,
 // vendor outreach letters.
-//   GET  /api/review/month-so-far            the month in a few words, for Today (owner)
-//   POST /api/review/month-so-far            write it again now (owner)
 //   GET  /api/review/record-summary          a property, deal, contact or company in a few sentences (owner)
 //   POST /api/review/record-summary/again    forget them, after the prompt changed (owner)
 //   GET  /api/refurb/history                 your £/m², overrun against plan, price per line item (owner)
@@ -24,7 +22,6 @@ import {
   refurbHistory,
   upcomingLoanRenewals,
 } from '../domain/review.js';
-import { monthNote, rewriteMonthNote, writeMonthNote } from '../domain/monthSoFar.js';
 import { forgetSummaries, recordSummary } from '../domain/recordSummary.js';
 import { incorporationCheck } from '../domain/incorporation.js';
 import { DEFAULT_LETTER, addTargets, campaignSummary, lettersDue, markSent, parseTargets, targetToDeal, targetsFromDeals } from '../domain/outreach.js';
@@ -40,8 +37,7 @@ export default async function reviewRoutes(app, { db, fetchImpl = fetch, env = p
       if (running) return;
       running = true;
       try {
-        // One failing doesn't stop the other.
-        for (const write of [writeMonthNote, maybeGenerateWeeklySummary]) await write(db, { env, fetchImpl }).catch((e) => app.log?.error?.(e));
+        await maybeGenerateWeeklySummary(db, { env, fetchImpl }).catch((e) => app.log?.error?.(e));
       } finally {
         running = false;
       }
@@ -63,18 +59,8 @@ export default async function reviewRoutes(app, { db, fetchImpl = fetch, env = p
       scopeId: req.query?.scope_id || req.query?.scopeId || '',
     });
   });
-  // It counts calendar entries, recipes and opportunities as well as money, so a manager doesn't get it.
+  // It reads across every part of a record, so a manager doesn't get it.
   const wholeOwner = (req) => { owner(req); if (accessOf(req).areas) throw forbidden('Only an owner can see this'); };
-  app.get('/api/review/month-so-far', async (req) => {
-    wholeOwner(req);
-    const { entity_id: entity, property_id: property } = req.query;
-    return monthNote(db, { env, fetchImpl, onError: (e) => app.log?.error?.(e), ...(property ? { scopeType: 'property', scopeId: property } : entity ? { scopeType: 'entity', scopeId: entity } : {}) });
-  });
-  app.post('/api/review/month-so-far', async (req) => {
-    wholeOwner(req);
-    const { words, by_ai, problem } = await rewriteMonthNote(db, { env, fetchImpl, actor: actorOf(req) });
-    return { words, by_ai, problem };
-  });
   app.get('/api/review/record-summary', async (req) => {
     wholeOwner(req);
     return recordSummary(db, String(req.query.type || ''), String(req.query.id || ''), { env, fetchImpl, access: accessOf(req), actor: actorOf(req), onError: (e) => app.log?.error?.(e) });

@@ -146,7 +146,7 @@ afterAll(async () => {
 describe('Hermes and the actual workspace', () => {
   it('runs the planner through MCP and shares server calculations only after opt-in', async () => {
     const preview = await tool('model_purchases', plan);
-    expect(preview.purchases[0].refinanceMonth).toBe(9);
+    expect(preview.purchases[0].refinanceMonth).toBe(27);
     const raw = { page: '#/growth?token=do-not-share', title: 'Untrusted title', plan: { ...plan, low: 999999 } };
     expect(await chat(raw)).toContain('event: done');
     expect(calls.at(-1).messages[0].content).not.toContain(raw.title);

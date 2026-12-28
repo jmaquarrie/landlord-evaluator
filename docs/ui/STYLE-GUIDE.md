@@ -86,7 +86,7 @@ Six text sizes and three weights (400, 500, 600) ✓. Never write a size in pixe
 One main menu, one row of tabs, then the page. ✓ marks what the tests check.
 
 - **A new settings page goes under one of the six headings** in `settingsMenu.js`. Servers, keys and other programs go under Advanced. A new thing to do goes in the search box too (`quickActions` in `App.jsx`).
-- **A page nobody has used yet waits under More**, at the end of its tabs and of its menu: WhatsApp, Calls, Scans, Opportunities and Outreach. It takes its place
+- **A page nobody has used yet waits under More**, at the end of its tabs and last in its menu, listed like the rest with no heading (F-624): WhatsApp, Calls, Scans, Opportunities and Outreach. It takes its place
   when something arrives and never steps back (`empty` in `sectionNav.js`, `pagesInUse.js` on the server). Search always finds it. A new page that starts empty joins them.
 - **Another service is joined up in Settings › Connections**, which says whether each works (`connectionStates.js`). Its set-up stays on its own page. Say Working only when it answered or its last job went through.
 - **One row of tabs, never two**, except the names of your dashboards and the three Finance reports, which sit at the top of the page under the bar. A page that only narrows another page's list is a filter or a view of it, not a tab. Contacts says `ownTabs` in `sectionNav.js`: its views are the first menu over the list.
@@ -303,7 +303,7 @@ company. A kind of record is a `RecordTile`, the small coloured square in the me
 
 Status, tag and count bubbles are `Tag`, or the `chip` class for a link: 20px tall, 11px text, everywhere ✓.
 
-A control for the next card's top right corner, such as Today's hide and move, goes through `CardCorner`: the ✕ first, then the dotted grip. A link that shows only while you point at the card, such as Show on Today, goes through `CardLink`, which puts it before the card's own buttons. A report made of several cards starts with `CornerBar`, so both appear once. Each card inside a long report is wrapped in `ReportPart`, so Show on Today adds that card alone. Never float a box of controls over a card's edge.
+A control for the next card's top right corner, such as Today's hide and move, goes through `CardCorner`: the ✕ first, then the dotted grip. A link that shows only while you point at the card, such as Show on Today, goes through `CardLink`, which floats it (`CornerEnd`) so it takes no room, and puts it before the card's own buttons. A report made of several cards starts with `CornerBar`, so both appear once. Each card inside a long report is wrapped in `ReportPart`, so Show on Today adds that card alone. Never float a box of controls over a card's edge.
 
 The bottom right corner of a report resizes it (`ResizeCorner`): half or full width, where two fit side by side. It is the one control allowed on a card's edge.
 
@@ -375,7 +375,7 @@ Dark, like the text. Underlined inside a sentence; on their own, underlined on h
 - **One gap between boxes on a page**, up, down and across: 12px on a phone, 16px from 640px wide. That is
   `space-y-3 sm:space-y-4`, `gap-3 sm:gap-4` or `mb-3 sm:mb-4`, and no other pair ✓. Inside a card, gaps are smaller.
 - `Stat` for headline figures, in a `FigureRow` or an `Answer` (two across on phones).
-- Tabs, chips and stages are one row that scrolls sideways on phones. Tables scroll, cells don't wrap.
+- Tabs, chips and stages are one row that scrolls sideways on phones. Tables scroll, cells don't wrap. A column of words that does wrap (`wrap: true`) is never under 11rem, so the table scrolls before its words are squeezed.
 - Dragging by a dotted handle on a phone starts after a one second hold (`useDragSort`, `holdToDrag`), so scrolling never moves anything.
 - Loading: `Spinner` or `Loading`, which draw the logo's outline ✓. `useLoad` keeps the old data on screen. No full-page loader over data already showing.
 - New page: first see "Finding your way". Most new things are a section, not a page.

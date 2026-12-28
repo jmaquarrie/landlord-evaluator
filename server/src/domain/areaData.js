@@ -13,7 +13,7 @@ import { propertyKind } from '../../../src/lib/research.js';
 import { audit } from './audit.js';
 import { badRequest } from './errors.js';
 import { newId, today } from './ids.js';
-import { open, seal } from './secrets.js';
+import { saveKey, savedKey } from './savedKeys.js';
 import { setting } from './settings.js';
 import { monthlyRent } from './tenancies.js';
 
@@ -145,22 +145,13 @@ export function normaliseEpc(r) {
   };
 }
 
-const EPC_SECRET = 'epc:key';
+const EPC_KEY = { name: 'epc:key', history: 'epc_key', what: 'an EPC key' };
 const SAMPLE_POSTCODE = 'SW1A 2AA'; // a public building, only used to try a key
 
 /** The key to use and where it came from. One saved in Settings wins over the server's own. */
 async function epcKey(db, env = process.env) {
-  const row = (await db.query('SELECT value FROM app_secrets WHERE name = $1', [EPC_SECRET])).rows[0];
-  if (row) {
-    try {
-      return { key: open(row.value), source: 'settings' };
-    } catch {
-      return { key: null, source: 'unreadable' }; // APP_SECRET changed since it was saved
-    }
-  }
-  if (env.EPC_API_KEY) return { key: env.EPC_API_KEY, source: 'server' };
-  if (env.EPC_LEGACY_EMAIL && env.EPC_LEGACY_KEY) return { key: null, source: 'legacy' };
-  return { key: null, source: null };
+  const found = await savedKey(db, EPC_KEY.name, env.EPC_API_KEY);
+  return !found.source && env.EPC_LEGACY_EMAIL && env.EPC_LEGACY_KEY ? { key: null, source: 'legacy' } : found;
 }
 
 /** { configured, source } and never the key itself. source: settings | server | legacy | unreadable | null */
@@ -185,15 +176,7 @@ async function searchEpc(db, key, pc, fetchImpl) {
 
 /** Save the key from Settings, encrypted, or remove it with an empty one. The key never goes in the history. */
 export async function saveEpcKey(db, key, { actor, env = process.env } = {}) {
-  const value = String(key ?? '').trim();
-  if (/\s/.test(value) || value.length > 4000) throw badRequest('That does not look like an EPC key. Paste the key on its own.');
-  await db.transaction(async (tx) => {
-    if (value) {
-      await tx.query(`INSERT INTO app_secrets (name, value) VALUES ($1, $2)
-        ON CONFLICT (name) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`, [EPC_SECRET, seal(value)]);
-    } else await tx.query('DELETE FROM app_secrets WHERE name = $1', [EPC_SECRET]);
-    await audit(tx, { actor, action: 'update', recordType: 'settings', recordId: 'epc_key', after: { saved: !!value } });
-  });
+  await saveKey(db, EPC_KEY, key, { actor });
   return epcStatus(db, env);
 }
 

@@ -12,7 +12,8 @@ test('pages with nothing in them are under More, and still open', async ({ page,
   await expect(tabs.locator('[aria-current="page"]')).toHaveText('WhatsApp');
   if (isMobile) return;
   await page.locator('[data-menu-group="Inbox"]').getByRole('link', { name: 'Inbox' }).hover(); // pointing at it opens it, and a click would close it again
-  await expect(page.locator('[data-menu-group="Inbox"]').getByText('More, empty so far')).toBeVisible();
+  await expect(page.locator('[data-menu-group="Inbox"]').getByRole('link', { name: 'WhatsApp' })).toBeVisible();
+  await expect(page.getByText('empty so far')).toHaveCount(0); // listed like the rest (F-624)
 });
 
 test('Settings lists every connection and links to where it is set up', async ({ page, open }) => {
