@@ -295,7 +295,7 @@ export async function buildApp({ db, attachmentsDir, apiToken, staticDir, maxUpl
       preCompressed: true,
       cacheControl: false,
       setHeaders(reply, filePath) {
-        const immutable = /[\\/]assets[\\/]/.test(filePath);
+        const immutable = /[\\/](?:assets|fonts)[\\/]/.test(filePath);
         if (policy && /\.html(\.(br|gz))?$/.test(filePath)) reply.header('content-security-policy', policy);
         reply.header('cache-control', immutable ? 'public, max-age=31536000, immutable' : 'no-cache');
       },

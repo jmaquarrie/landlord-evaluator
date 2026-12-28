@@ -13,7 +13,7 @@ import { api, openFile, useLoad } from './os/api.js';
 import { StoreProvider, useStore } from './state/store.jsx';
 import { useRoute } from './router.js';
 import { useDialogFocus } from './lib/dialogFocus.js';
-import { RecordTile, hasTile, Button, EmptyState, Modal, Segmented, Tag, TextInput, cx, IconButton, TextButton, Heading, Glyph, tabClass, useTabInView, Input, LogoLoader, Toggle, Chip, Tooltip, StarButton } from './components/ui.jsx';
+import { RecordTile, hasTile, Button, EmptyState, Modal, Segmented, Tag, TextInput, cx, IconButton, TextButton, Heading, Glyph, tabClass, useTabInView, Input, LogoLoader, Tooltip, StarButton } from './components/ui.jsx';
 import { PageOwner, usePagesWithDocked } from './lib/dockedModals.js';
 import { ConfirmProvider } from './os/ConfirmDialog.jsx';
 import { DirectCallHost } from './os/components/DirectCall.jsx';
@@ -22,25 +22,19 @@ import { SessionProvider, useSession } from './os/session.jsx';
 import { useVersion } from './os/useVersion.js';
 import { useLiveEvents } from './os/liveEvents.js';
 import AppStatusBar from './os/components/AppStatusBar.jsx';
-import { WalkthroughProvider, useWalkthrough } from './os/components/Walkthrough.jsx';
-import { WALKTHROUGH_GROUPS, availableWalkthroughs, walkthroughForSection } from './lib/walkthroughs.js';
+import { WalkthroughProvider } from './os/components/Walkthrough.jsx';
 import { logEvent } from './os/appLog.js';
 import { AccountMenu } from './os/Account.jsx';
 import { useInboxCounts } from './os/inboxCounts.js';
 import { useUnusedPages } from './os/pagesInUse.js';
-import FormModal, { More } from './os/components/FormModal.jsx';
 import { ActionsMenu, PhoneBarContext, TopActionsContext, RecordNameContext, SectionBarContext, SignInLink, SkeletonCards, SkeletonList } from './os/components.jsx';
 import { sectionBarFor } from './lib/sectionNav.js';
 import { FINANCE_TABS, SECTION_LINKS, findSection } from './lib/pageSections.js';
 import { COMPUTER_ONLY, DESTINATIONS, activeTab, menuPage } from './lib/destinations.js';
 import { MAX_MOBILE_NAV_ITEMS, MOBILE_NAV_BY_ID, resolveMobileNavIds } from './lib/mobileNav.js';
 import {
-  entriesToPreference,
-  moveEntry,
   readLocalSidebarNav,
-  resolveEditableSidebarEntries,
   resolveVisibleSidebarEntries,
-  writeLocalSidebarNav,
 } from './lib/sidebarNav.js';
 import { useMobileKeyboardOpen } from './os/useMobileKeyboard.js';
 import {
@@ -55,6 +49,10 @@ import { showToast } from './os/toast.js';
 import { useResearchSummary } from './os/research.js';
 import { useStageMeta } from './os/stageMeta.js';
 import { isOpenDeal } from './lib/dealRetention.js';
+const EditMenuModal = lazy(() => import('./os/components/EditMenuModal.jsx'));
+const AdvancedSearchModal = lazy(() => import('./os/components/AdvancedSearchModal.jsx'));
+const RecordSearchModal = lazy(() => import('./os/components/RecordSearchModal.jsx'));
+const ShortcutsModal = lazy(() => import('./os/components/ShortcutsModal.jsx'));
 const DealInbox = lazy(() => import('./pages/DealInbox.jsx'));
 const InboxPage = lazy(() => import('./pages/InboxPage.jsx'));
 const AreasPage = lazy(() => import('./pages/AreasPage.jsx'));
@@ -492,119 +490,6 @@ function SidebarWorkspaceCard({ onNavigate, top }) {
   );
 }
 
-function EditMenuModal({ onClose, byId, currentPref, onSaved }) {
-  const session = useSession();
-  const [entries, setEntries] = useState(() => resolveEditableSidebarEntries(DESTINATIONS, byId, currentPref, session.canOpen));
-  const [expanded, setExpanded] = useState(() => new Set());
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState(null);
-
-  const toggleGroupExpand = (key) => {
-    setExpanded((prev) => {
-      const next = new Set(prev);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      return next;
-    });
-  };
-
-  const toggleEntryHidden = (idx) => {
-    setEntries((prev) => prev.map((e, i) => (i === idx ? { ...e, hidden: !e.hidden } : e)));
-  };
-
-  const moveTop = (idx, delta) => {
-    setEntries((prev) => moveEntry(prev, idx, delta));
-  };
-
-  const toggleChildHidden = (groupIdx, childId) => {
-    setEntries((prev) => prev.map((e, i) => (
-      i !== groupIdx ? e : { ...e, items: e.items.map((it) => (it.id === childId ? { ...it, hidden: !it.hidden } : it)) }
-    )));
-  };
-
-  const moveChild = (groupIdx, childIdx, delta) => {
-    setEntries((prev) => prev.map((e, i) => (
-      i !== groupIdx ? e : { ...e, items: moveEntry(e.items, childIdx, delta) }
-    )));
-  };
-
-  const persist = async (nextPref) => {
-    setSaving(true);
-    setError(null);
-    try {
-      writeLocalSidebarNav(nextPref);
-      if (session.status === 'ready' && (session.me?.user || session.isOwner)) {
-        await session.updatePreferences({ sidebarNav: nextPref });
-      }
-      onSaved(nextPref);
-      window.dispatchEvent(new Event('nectar:sidebar-nav'));
-      onClose();
-    } catch (e) {
-      setError(e);
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const handleReset = () => persist(null);
-  const handleStreamlined = () => {
-    const STREAMLINE_HIDE = new Set(['areas', 'rental-rules', 'finance-reports']);
-    const next = entries.map((e) => ({
-      ...e,
-      hidden: STREAMLINE_HIDE.has(e.id || e.key),
-      ...(e.kind === 'group' ? {
-        items: e.items.map((it) => ({ ...it, hidden: STREAMLINE_HIDE.has(it.id) })),
-      } : {}),
-    }));
-    setEntries(next);
-  };
-  const handleSave = () => persist(entriesToPreference(entries));
-
-  return (
-    <FormModal title="Edit menu" onClose={onClose} save={handleSave} busy={saving} error={error}
-      left={<ActionsMenu label="Layouts" items={[
-        { label: 'Shorter menu', onClick: handleStreamlined },
-        { label: 'Reset to default', onClick: handleReset },
-      ]} />}>
-        <ul className="divide-y divide-line">
-          {entries.map((entry, idx) => {
-            const isGroup = entry.kind === 'group';
-            const isOpen = expanded.has(entry.key);
-            return (
-              <li key={entry.key} className="py-1.5">
-                <div className="flex items-center gap-2">
-                  <div className="min-w-0 flex-1"><Toggle label={entry.label} checked={!entry.hidden} onChange={() => toggleEntryHidden(idx)} /></div>
-                  {isGroup && (
-                    <TextButton onClick={() => toggleGroupExpand(entry.key)} aria-expanded={isOpen}>
-                      {isOpen ? 'Hide items' : `${entry.items.length} items`}
-                    </TextButton>
-                  )}
-                  <div className="flex shrink-0 items-center gap-0.5">
-                    <IconButton icon="up" label={`Move ${entry.label} up`} disabled={idx === 0} onClick={() => moveTop(idx, -1)} />
-                    <IconButton icon="down" label={`Move ${entry.label} down`} disabled={idx === entries.length - 1} onClick={() => moveTop(idx, 1)} />
-                  </div>
-                </div>
-                {isGroup && isOpen && (
-                  <ul className="mt-1 space-y-1 pl-6">
-                    {entry.items.map((child, cIdx) => (
-                      <li key={child.id} className="flex items-center gap-2">
-                        <div className="min-w-0 flex-1"><Toggle label={child.label} checked={!child.hidden} onChange={() => toggleChildHidden(idx, child.id)} /></div>
-                        <div className="flex shrink-0 items-center gap-0.5">
-                          <IconButton icon="up" label={`Move ${child.label} up`} disabled={cIdx === 0} onClick={() => moveChild(idx, cIdx, -1)} />
-                          <IconButton icon="down" label={`Move ${child.label} down`} disabled={cIdx === entry.items.length - 1} onClick={() => moveChild(idx, cIdx, 1)} />
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-    </FormModal>
-  );
-}
-
 /** One icon in the row at the foot of the sidebar. The name shows on hover and to screen readers. */
 function SidebarIcon({ label, href, on, onClick, children }) {
   const Tag = href ? 'a' : 'button';
@@ -831,360 +716,15 @@ function Sidebar({ unused, active: here, settings, onNavigate, onOpenSearch, onO
           <SidebarIcon label="Settings" href={byId.settings.href} on={active === 'settings'} onClick={leave}>{byId.settings.icon}</SidebarIcon>
         </div>
       </div>
-      {editOpen && <EditMenuModal
+      {editOpen && <Suspense fallback={null}><EditMenuModal
         onClose={() => setEditOpen(false)}
         byId={byId}
         currentPref={sidebarPref}
         onSaved={(nextPref) => setLocalNav(nextPref)}
-      />}
+      /></Suspense>}
     </div>
   );
 }
-
-/** Search records, emails and documents from anywhere (top bar on desktop, search button on phones). */
-function QuickView({item,close,go}) {
-  const [kind,id]=item.path.slice(1).split('/');
-  const {deals}=useStore();
-  const source={property:'properties',contact:'contacts',company:'companies',project:'projects',email:'email'};
-  const result=useLoad(()=>kind==='deal'?Promise.resolve(deals.find(d=>d.id===id)):api.get('/api/'+source[kind]+'/'+id),item.path);
-  const r=result.data?.email&&kind==='email'?result.data.email:result.data;
-  useEffect(()=>{
-    const dismiss=e=>{if(e.key==='Escape')close();};
-    window.addEventListener('keydown',dismiss);
-    return ()=>window.removeEventListener('keydown',dismiss);
-  },[close]);
-  return <div className="anim-fade fixed inset-0 z-[100] flex justify-end bg-scrim/35 backdrop-blur-[1px] no-print" onClick={close}>
-    <aside role="dialog" aria-label="Quick view" className="anim-drawer-right flex h-[100dvh] w-full max-w-md flex-col border-l border-line bg-elevated shadow-float outline-none" onClick={e=>e.stopPropagation()}>
-      <header className="flex items-center justify-between gap-2 border-b border-line px-4 py-3 pt-safe">
-        <div className="min-w-0">
-          <p className="text-xs font-medium capitalize leading-snug text-muted">{kind}</p>
-          <Heading as="h2" size="title" className="truncate">{item.title}</Heading>
-        </div>
-        <IconButton label="Close" autoFocus onClick={close} />
-      </header>
-      <div className="flex-1 space-y-2.5 overflow-y-auto px-4 py-4">
-        {result.loading ? <p className="text-sm text-muted">Loading…</p> : result.error ? <p className="text-sm text-rose-700">Could not load this record.</p> : r && Object.entries(r).filter(([k,v])=>v&&typeof v!=='object'&&['address','postcode','stage','company','phone','email','status','strategy','from_address','body_text','notes','acquired_on','purchase_price','askingPrice','rent'].includes(k)).map(([k,v])=>
-          <div className="border-t border-line pt-2 first:border-t-0 first:pt-0" key={k}>
-            <div className="text-xs font-medium leading-snug text-muted">{k.replaceAll('_',' ')}</div>
-            <div className="mt-0.5 break-words text-sm leading-snug text-ink">{String(v)}</div>
-          </div>)}
-      </div>
-      <footer className="flex shrink-0 items-center justify-end gap-2 border-t border-line bg-paper/50 px-4 py-2.5 pb-safe sm:py-2.5">
-        <Button onClick={close}>Close</Button>
-        <Button variant="primary" onClick={()=>go(item.path)}>Open record</Button>
-      </footer>
-    </aside>
-  </div>;
-}
-
-// `nav` is the menu page each kind is on, so a kind you can't open isn't offered.
-const SEARCH_TYPES = [
-  { id: 'properties', nav: 'portfolio', label: 'Properties', singular: 'Property' },
-  { id: 'deals', nav: 'deals', label: 'Deals', singular: 'Deal' },
-  { id: 'projects', nav: 'projects', label: 'Projects', singular: 'Project' },
-  { id: 'tasks', nav: 'projects', label: 'Tasks', singular: 'Task' },
-  { id: 'contacts', nav: 'contacts', label: 'Contacts', singular: 'Contact' },
-  { id: 'companies', nav: 'companies', label: 'Companies', singular: 'Company' },
-  { id: 'emails', nav: 'email', label: 'Emails', singular: 'Email' },
-  { id: 'documents', nav: 'ask', label: 'Documents', singular: 'Document' },
-];
-
-const ALL_SEARCH_TYPES = SEARCH_TYPES.map((t) => t.id);
-
-/** `initial` is a search to carry on with, every filter as it was. `onSelect` gets the result and the search that found it. */
-function AdvancedSearchModal({ initialQuery = '', initial = null, onClose, onSelect }) {
-  const session = useSession();
-  const { deals } = useStore();
-  const [query, setQuery] = useState(initial?.query ?? initialQuery);
-  const [types, setTypes] = useState(initial?.types || ALL_SEARCH_TYPES);
-  const [dateFrom, setDateFrom] = useState(initial?.dateFrom || '');
-  const [dateTo, setDateTo] = useState(initial?.dateTo || '');
-  const [statusFilter, setStatusFilter] = useState(initial?.statusFilter || '');
-  const [results, setResults] = useState([]);
-  const [loading, setLoading] = useState(false);
-  const [nonce, setNonce] = useState(0);
-
-  const offered = SEARCH_TYPES.filter((t) => session.canOpen(t.nav));
-  const toggleType = (id) => {
-    setTypes((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
-  };
-
-  useEffect(() => {
-    const selected = new Set(types.filter((id) => offered.some((t) => t.id === id)));
-    if (!selected.size) {
-      setResults([]);
-      setLoading(false);
-      return undefined;
-    }
-    let live = true;
-    setLoading(true);
-    const timer = setTimeout(async () => {
-      const term = query.trim();
-      const lowerTerm = term.toLowerCase();
-      const statusTerm = statusFilter.trim().toLowerCase();
-      const ready = session.status === 'ready';
-      const entityQuery = session.entity ? { entity_id: session.entity.id } : {};
-
-      const matchesDate = (dateVal) => {
-        const d = String(dateVal || '').slice(0, 10);
-        if (dateFrom && (!d || d < dateFrom)) return false;
-        if (dateTo && (!d || d > dateTo)) return false;
-        return true;
-      };
-      const matchesStatus = (...vals) => {
-        if (!statusTerm) return true;
-        return vals.some((v) => String(v || '').toLowerCase().includes(statusTerm));
-      };
-
-      const tasks = [];
-      if (ready && selected.has('properties')) {
-        tasks.push(
-          api.get('/api/properties', { ...(term ? { q: term } : {}), ...entityQuery, limit: 100 })
-            .then((rows) => (rows || []).map((p) => ({
-              id: `property:${p.id}`,
-              type: 'Property',
-              title: p.name,
-              sub: [p.address, p.postcode].filter(Boolean).join(' · '),
-              status: p.status,
-              date: (p.acquired_on || p.created_at || '').slice(0, 10),
-              path: `/property/${p.id}`,
-            })))
-            .catch(() => []),
-        );
-      }
-      if (selected.has('deals')) {
-        const matchedDeals = (deals || [])
-          .filter((d) => !lowerTerm || [d.address, d.postcode, d.notes, d.agent, d.stage].some((x) => String(x || '').toLowerCase().includes(lowerTerm)))
-          .map((d) => ({
-            id: `deal:${d.id}`,
-            type: 'Deal',
-            title: d.address || 'Untitled deal',
-            sub: [d.postcode, d.agent].filter(Boolean).join(' · '),
-            status: d.stage,
-            date: (d.createdAt || '').slice(0, 10),
-            path: `/deal/${d.id}`,
-          }));
-        tasks.push(Promise.resolve(matchedDeals));
-      }
-      if (ready && selected.has('projects')) {
-        tasks.push(
-          api.get('/api/projects', { ...(term ? { q: term } : {}), ...entityQuery, limit: 100 })
-            .then((rows) => (rows || []).map((p) => ({
-              id: `project:${p.id}`,
-              type: 'Project',
-              title: p.name,
-              sub: p.stage ? `Stage: ${p.stage}` : '',
-              status: p.stage,
-              date: (p.created_at || '').slice(0, 10),
-              path: `/project/${p.id}`,
-            })))
-            .catch(() => []),
-        );
-      }
-      if (ready && selected.has('tasks')) {
-        tasks.push(
-          api.get('/api/tasks', { ...(term ? { q: term } : {}), limit: 100 })
-            .then((rows) => (rows || []).map((t) => ({
-              id: `task:${t.id}`,
-              type: 'Task',
-              title: t.name,
-              sub: t.due_on ? `Due ${t.due_on}` : '',
-              status: t.done_at ? 'done' : (t.stage || 'open'),
-              date: (t.due_on || t.created_at || '').slice(0, 10),
-              path: `/project/${t.project_id}?task=${encodeURIComponent(t.id)}`,
-            })))
-            .catch(() => []),
-        );
-      }
-      if (ready && selected.has('contacts')) {
-        tasks.push(
-          api.get('/api/contacts', { ...(term ? { q: term } : {}), limit: 100 })
-            .then((rows) => (rows || []).map((c) => ({
-              id: `contact:${c.id}`,
-              type: 'Contact',
-              title: c.name,
-              sub: [c.kind, c.company, c.email].filter(Boolean).join(' · '),
-              status: c.kind,
-              date: (c.created_at || '').slice(0, 10),
-              path: `/contact/${c.id}`,
-            })))
-            .catch(() => []),
-        );
-      }
-      if (ready && selected.has('companies')) {
-        tasks.push(
-          api.get('/api/companies', { ...(term ? { q: term } : {}), limit: 100 })
-            .then((rows) => (rows || []).map((c) => ({
-              id: `company:${c.id}`,
-              type: 'Company',
-              title: c.name,
-              sub: [c.kind, c.email, c.phone].filter(Boolean).join(' · '),
-              status: c.kind,
-              date: (c.created_at || '').slice(0, 10),
-              path: `/company/${c.id}`,
-            })))
-            .catch(() => []),
-        );
-      }
-      if (ready && selected.has('emails')) {
-        tasks.push(
-          api.get('/api/email', { ...(term ? { q: term } : {}), limit: 100 })
-            .then((rows) => (rows || []).map((e) => ({
-              id: `email:${e.id}`,
-              type: 'Email',
-              title: e.subject || '(no subject)',
-              sub: [e.from_address, e.type].filter(Boolean).join(' · '),
-              status: e.status,
-              date: (e.received_at || '').slice(0, 10),
-              path: `/email/${e.id}`,
-            })))
-            .catch(() => []),
-        );
-      }
-      if (ready && selected.has('documents')) {
-        tasks.push(
-          Promise.all([
-            api.get('/api/documents/library', { ...(term ? { q: term } : {}) }).catch(() => []),
-            term.length >= 2 ? api.get('/api/documents/search', { q: term, limit: 30 }).catch(() => []) : Promise.resolve([]),
-          ]).then(([libRows, textRows]) => {
-            const seen = new Map();
-            for (const d of [...(libRows || []), ...(textRows || [])]) {
-              if (!d?.id || seen.has(d.id)) continue;
-              seen.set(d.id, {
-                id: `document:${d.id}`,
-                type: 'Document',
-                title: d.filename,
-                sub: [d.label || d.record_type, ...(d.tags || [])].filter(Boolean).join(' · '),
-                status: d.text_status,
-                date: (d.created_at || '').slice(0, 10),
-                path: `file/${d.id}`,
-                googleId: d.google_id || null,
-              });
-            }
-            return [...seen.values()];
-          }),
-        );
-      }
-
-      const batches = await Promise.all(tasks);
-      if (!live) return;
-      const merged = batches
-        .flat()
-        .filter((r) => matchesDate(r.date) && matchesStatus(r.status, r.type))
-        .slice(0, 150);
-      setResults(merged);
-      setLoading(false);
-    }, 200);
-
-    return () => {
-      live = false;
-      clearTimeout(timer);
-    };
-  }, [query, types, dateFrom, dateTo, statusFilter, session.status, session.entity, session.canOpen, deals, nonce]);
-
-  const reset = () => {
-    setQuery('');
-    setTypes(ALL_SEARCH_TYPES);
-    setDateFrom('');
-    setDateTo('');
-    setStatusFilter('');
-  };
-
-  return (
-    <Modal
-      open
-      wide
-      title="Advanced search"
-      onClose={onClose}
-      footer={
-        <>
-          <Button onClick={reset}>Clear</Button>
-          <Button onClick={onClose}>Close</Button>
-        </>
-      }
-    >
-      <div className="space-y-4">
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            setNonce((n) => n + 1);
-          }}
-          className="flex flex-col gap-3"
-        >
-          <Input type="search" aria-label="Search for" placeholder="Address, name, postcode or word" value={query} onChange={(e) => setQuery(e.target.value)} className="w-full" autoFocus />
-          <div role="group" aria-label="What to search" className="flex flex-wrap items-center gap-1.5">
-            {offered.map((t) => <Chip key={t.id} active={types.includes(t.id)} onClick={() => toggleType(t.id)}>{t.label}</Chip>)}
-            <TextButton onClick={() => setTypes(types.length ? [] : ALL_SEARCH_TYPES)}>{types.length ? 'None' : 'All'}</TextButton>
-          </div>
-          <More name="search" label="Date and status" values={[dateFrom, dateTo, statusFilter]}>
-            <div className="grid gap-3 sm:grid-cols-3">
-              <TextInput label="From" type="date" value={dateFrom} onChange={setDateFrom} />
-              <TextInput label="To" type="date" value={dateTo} onChange={setDateTo} />
-              <TextInput label="Status or stage" placeholder="Offered" value={statusFilter} onChange={setStatusFilter} />
-            </div>
-          </More>
-        </form>
-
-        <div className="border-t border-line pt-3">
-          <div className="mb-2 flex items-center justify-between text-xs text-muted">
-            <span>
-              {loading
-                ? 'Searching…'
-                : `${results.length}${results.length === 150 ? '+' : ''} ${results.length === 1 ? 'result' : 'results'}`}
-            </span>
-            {session.status !== 'ready' && <span>Only deals saved in this browser are searched.</span>}
-          </div>
-          {!types.length ? (
-            <p className="py-4 text-center text-sm text-muted">Choose at least one thing to search.</p>
-          ) : !loading && !results.length ? (
-            <p className="py-4 text-center text-sm text-muted">Nothing matches.</p>
-          ) : (
-            <div className="max-h-80 divide-y divide-line overflow-y-auto rounded-md border border-line">
-              {results.map((r) => (
-                <button
-                  key={r.id}
-                  type="button"
-                  onClick={() => onSelect(r, { query, types, dateFrom, dateTo, statusFilter })}
-                  className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left hover:bg-paper"
-                >
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <Tag>{r.type}</Tag>
-                      <span className="truncate text-sm font-medium text-ink">{r.title}</span>
-                    </div>
-                    {r.sub && <div className="mt-0.5 truncate text-xs text-muted">{r.sub}</div>}
-                  </div>
-                  <div className="flex shrink-0 items-center gap-2">
-                    {r.status && <Tag tone="accent">{r.status}</Tag>}
-                    {r.date && <span className="text-xs tabular-nums text-muted">{r.date}</span>}
-                  </div>
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
-    </Modal>
-  );
-}
-
-const GROUP_TONE = {
-  Contacts: 'bg-emerald-50 text-emerald-700', Companies: 'bg-emerald-50 text-emerald-700', Properties: 'bg-sky-50 text-sky-800', Deals: 'bg-sky-50 text-sky-800',
-  Do: 'bg-amber-50 text-amber-800', Ask: 'bg-violet-50 text-violet-800',
-};
-const GROUP_ICON = {
-  Do: 'add',
-  Ask: 'ai',
-  Pages: 'right',
-  Contacts: 'people',
-  Companies: 'people',
-  Properties: 'home',
-  Deals: 'home',
-  Projects: 'file',
-  Tasks: 'check',
-  Opportunities: 'star',
-  'Emails and documents': 'file',
-};
 
 function SearchTrigger({ onOpen }) {
   const kept = useLastSearch();
@@ -1205,297 +745,50 @@ function SearchTrigger({ onOpen }) {
   );
 }
 
-function CommandPalette(props) {
+function CommandPalette({ open, onClose }) {
   const session = useSession();
-  return <RecordSearch key={[session.status, session.me?.user?.id, session.entityId].join('/')} {...props} />;
-}
-
-function RecordSearch({ open, onClose }) {
-  const [preview, setPreview] = useState(null);
-  const [advancedOpen, setAdvancedOpen] = useState(false);
   const kept = useLastSearch();
-  const session = useSession();
-  const { deals } = useStore();
-  const [q, setQ] = useState('');
-  const [hits, setHits] = useState({ contacts: [], properties: [] });
-  const panelRef = useRef(null);
-  const inputRef = useRef(null);
-  const [cursor, setCursor] = useState(-1);
-  const queryText = q.trim();
-  const term = queryText.toLowerCase();
-  const listId = 'command-palette-results';
-  useDialogFocus(panelRef, Boolean(open && !preview && !advancedOpen));
-
+  const [advanced, setAdvanced] = useState(null); // { query }
   useEffect(() => {
     const onOpenAdvanced = () => {
       onClose?.();
-      setAdvancedOpen(true);
+      setAdvanced({ query: "" });
     };
-    window.addEventListener('nectar:advanced-search', onOpenAdvanced);
-    return () => window.removeEventListener('nectar:advanced-search', onOpenAdvanced);
+    window.addEventListener("nectar:advanced-search", onOpenAdvanced);
+    return () => window.removeEventListener("nectar:advanced-search", onOpenAdvanced);
   }, [onClose]);
-
-  useEffect(() => {
-    if (open) {
-      const t = requestAnimationFrame(() => {
-        inputRef.current?.focus();
-        inputRef.current?.select();
-      });
-      return () => cancelAnimationFrame(t);
-    }
-    return undefined;
-  }, [open]);
-
-  useEffect(() => {
-    setCursor(-1);
-    if (!open || term.length < 2 || session.status !== 'ready') {
-      setHits({ contacts: [], properties: [] });
-      return undefined;
-    }
-    const controller = new AbortController();
-    const { signal } = controller;
-    setHits({ contacts: [], properties: [], loading: true });
-    const timer = setTimeout(async () => {
-      const query = { q: queryText, limit: 5 };
-      const scoped = session.entity ? { ...query, entity_id: session.entity.id } : query;
-      const results = await Promise.allSettled([
-        session.canOpen('contacts') ? api.get('/api/contacts', query, signal) : [],
-        session.canOpen('companies') ? api.get('/api/companies', query, signal) : [],
-        session.canOpen('portfolio') ? api.get('/api/properties', scoped, signal) : [],
-        session.canOpen('projects') ? api.get('/api/projects', scoped, signal) : [],
-        session.canOpen('projects') ? api.get('/api/tasks', query, signal) : [],
-        session.isOwner ? api.get('/api/investor/search', { q: queryText }, signal) : [],
-      ]);
-      if (signal.aborted) return;
-      const [contacts, companies, properties, projects, tasks, more] = results.map((r) => r.value || []);
-      setHits({ contacts, companies, properties, projects, tasks, more, partial: results.some((r) => r.status === 'rejected') });
-    }, 200);
-    return () => { controller.abort(); clearTimeout(timer); };
-  }, [queryText, open, session.status, session.entityId, session.isOwner, session.canOpen]);
-
-  useEffect(() => {
-    if (cursor >= 0) document.getElementById(`${listId}-${cursor}`)?.scrollIntoView({ block: 'nearest' });
-  }, [cursor]);
-
-  const dealHits = term.length >= 2 && session.canOpen('deals') ? deals.filter((d) => [d.address, d.postcode].some((x) => x?.toLowerCase().includes(term))).slice(0, 5) : [];
-  const closePalette = () => {
-    setQ('');
-    setCursor(-1);
-    onClose?.();
+  const goAdvanced = (r, search) => {
+    setAdvanced(null);
+    rememberSearch(search, r.googleId || r.path.startsWith("file/") ? null : r.path);
+    if (r.googleId) window.open(`https://drive.google.com/file/d/${r.googleId}/view`, "_blank", "noopener");
+    else if (r.path.startsWith("file/")) openFile(`/api/attachments/${r.path}`);
+    else navigate(r.path);
   };
-  const go = (path, item) => {
-    setPreview(null);
-    setAdvancedOpen(false);
-    closePalette();
-    if (item?.googleId) window.open(`https://drive.google.com/file/d/${item.googleId}/view`, '_blank', 'noopener');
-    else if (path.startsWith('file/')) openFile(`/api/attachments/${path}`);
-    else navigate(path);
-  };
-  const [actionMsg, setActionMsg] = useState(null);
-  const runCalendarSync = async () => {
-    setActionMsg('Refreshing calendars…');
-    try {
-      const r = await api.post('/api/calendar/sync-inbound', {});
-      setActionMsg(r?.asked ? 'n8n is reading your calendars.' : r?.google ? 'Google is read every 15 minutes. Add the Sync now address in Calendar sync to do it on demand.' : r?.skipped ? 'Set up Google in Calendar, Calendar sync first.' : 'Calendars synced.');
-    } catch (err) {
-      setActionMsg(err?.message || 'Could not sync calendars.');
-    }
-    setTimeout(() => setActionMsg(null), 3500);
-  };
-  const quickActions = [
-    ...QUICK_CREATE_ITEMS.map(({ label, href, ...item }) => ({ ...item, id: `new-${item.id}`, title: label, sub: CREATE_HINTS[item.id], path: href.slice(1), action: true })),
-    { id: 'act-sync-cal', title: 'Refresh calendars', sub: 'Read your Google calendars again', onSelect: runCalendarSync, nav: 'viewings', ownerOnly: true, action: true },
-    { id: 'act-ai-agents', title: 'Configure AI agents', sub: 'Settings › AI and Hermes', path: '/settings/ai', admin: true, action: true },
-    { id: 'act-deal-inbox', title: 'Open Deal Inbox', sub: 'New portal matches & map view', path: '/deal-inbox', nav: 'deal-inbox', action: true },
-    { id: 'act-telegram', title: 'Open Telegram approvals', sub: 'Settings › Recipes & calls', path: '/settings/recipes', admin: true, action: true },
-    { id: 'act-documents', title: 'Search inside documents', sub: 'Ask a question about your files', path: '/ask', nav: 'ask', action: true },
-    { id: 'act-notifications', title: 'Notification settings', sub: 'Settings › Notifications', path: '/settings/notifications', action: true },
-    { id: 'act-feedback', title: 'Give feedback on this page', sub: 'Saved for the next round of changes', onSelect: () => window.dispatchEvent(new Event('nectar:feedback')), admin: true, action: true },
-    { id: 'act-toggle-sidebar', title: 'Toggle sidebar', sub: 'Press [ anytime', onSelect: () => window.dispatchEvent(new Event('nectar:toggle-sidebar')), action: true },
-    { id: 'act-shortcuts', title: 'Show keyboard shortcuts', sub: 'Press ? anytime', onSelect: () => window.dispatchEvent(new Event('nectar:shortcuts')), action: true },
-  ].filter((a) => offers(session, a));
-  const matchedActions = term.length < 2
-    ? quickActions
-    : quickActions.filter((a) => `${a.title} ${a.sub || ''}`.toLowerCase().includes(term));
-  // What you might want to do with the person or property found, without opening it first.
-  const [person, home] = [hits.contacts?.[0], hits.properties?.[0]];
-  const forRecord = [
-    person?.email && session.canOpen('email') && { id: 'do-email', title: `Email ${person.name}`, path: `/contact/${person.id}?new=email`, action: true },
-    home && session.canOpen('projects') && session.canWrite(home.entity_id) && { id: 'do-project', title: `Start a project at ${home.name}`, path: `/tasks?new=project&property=${encodeURIComponent(home.id)}&entity=${encodeURIComponent(home.entity_id || '')}`, action: true },
-  ].filter(Boolean);
-  // Anything typed can also be asked, or looked for inside documents. A question goes first, so Enter asks it.
-  const canAsk = session.status === 'ready' && session.isOwner && session.canOpen('chat') && !window.location.hash.startsWith('#/chat');
-  const ask = term.length < 2 ? [] : [
-    canAsk && { id: 'ask-ai', title: `Ask “${queryText}”`, sub: 'The assistant answers in a new chat', onSelect: () => window.dispatchEvent(new CustomEvent('nectar:ask', { detail: queryText })), action: true },
-    session.canOpen('ask') && { id: 'ask-documents', title: `Look inside your documents for “${queryText}”`, path: `/ask?q=${encodeURIComponent(queryText)}`, action: true },
-  ].filter(Boolean);
-  const isQuestion = queryText.endsWith('?') || (/^(what|who|when|where|why|how|which|should|can|could|is|are|do|does|did|will)\b/i.test(queryText) && queryText.split(/\s+/).length > 2);
-
-  const pages = term.length < 2 ? [] : NAV.filter((n) => session.canOpen(n.id) && n.label.toLowerCase().includes(term))
-    .map((n) => ({ ...n, title: n.label, path: n.href, page: true }))
-    .concat(SECTION_LINKS.filter((s) => session.canOpen(s.nav) && s.title.toLowerCase().includes(term)).map((s) => ({ ...s, page: true })))
-    .concat(settingsGroups(session.isAdmin).flatMap((g) => g.items).filter((s) => s.label.toLowerCase().includes(term)).map((s) => ({ id: `settings:${s.id}`, title: s.label, sub: 'Settings', path: `/settings/${s.id}`, page: true })));
-  const groups = [
-    { label: 'Ask', rows: isQuestion ? ask : [] },
-    { label: 'Do', rows: term.length < 2 ? quickActions : [] },
-    { label: 'Pages', rows: pages },
-    // People and records come before anything found inside emails and documents (F-449).
-    { label: 'Contacts', rows: (hits.contacts || []).map((c) => ({ id: c.id, title: c.name, sub: [c.kind, c.company].filter(Boolean).join(' · '), path: `/contact/${c.id}` })) },
-    { label: 'Companies', rows: (hits.companies || []).map((c) => ({ id: c.id, title: c.name, sub: c.kind, path: `/company/${c.id}` })) },
-    { label: 'Properties', rows: (hits.properties || []).map((p) => ({ id: p.id, title: p.name, sub: p.postcode, path: `/property/${p.id}` })) },
-    { label: 'Deals', rows: dealHits.map((d) => ({ id: d.id, title: d.address, sub: [d.postcode, d.stage].filter(Boolean).join(' · '), path: `/deal/${d.id}` })) },
-    { label: 'Projects', rows: (hits.projects || []).map((p) => ({ id: p.id, title: p.name, path: `/project/${p.id}` })) },
-    { label: 'Tasks', rows: (hits.tasks || []).map((t) => ({ id: t.id, title: t.name, sub: t.due_on, path: `/project/${t.project_id}?task=${encodeURIComponent(t.id)}` })) },
-    { label: 'Do', rows: term.length < 2 ? [] : [...forRecord, ...matchedActions] },
-    { label: 'Opportunities', rows: (hits.more || []).filter((r) => r.kind === 'inbox') },
-    { label: 'Emails and documents', rows: (hits.more || []).filter((r) => r.kind !== 'inbox').map((r) => ({ ...r, path: r.path || `file/${r.id}` })) },
-    { label: 'Ask', rows: isQuestion ? [] : ask },
-  ].filter((g) => g.rows.length);
-  const results = groups.flatMap((g) => g.rows);
-  const positions = new Map(results.map((r, i) => [r, i]));
-  const pick = (r) => {
-    if (!r) return;
-    if (r.onSelect) {
-      closePalette();
-      r.onSelect();
-      return;
-    }
-    go(r.path, r);
-  };
-  function handleKey(e) {
-    if (e.nativeEvent.isComposing) return;
-    if (e.key === 'Escape') { e.preventDefault(); closePalette(); }
-    if (e.key === 'Enter' && open) {
-      const choice = results[Math.max(0, cursor)];
-      if (choice) pick(choice);
-    }
-    if (['ArrowDown', 'ArrowUp'].includes(e.key) && results.length) {
-      e.preventDefault();
-      const delta = e.key === 'ArrowDown' ? 1 : -1;
-      setCursor((Math.max(cursor, delta === 1 ? -1 : 0) + delta + results.length) % results.length);
-    }
-  }
   return (
     <>
-      {preview && <QuickView item={preview} close={() => setPreview(null)} go={go} />}
-      {advancedOpen && (
-        <AdvancedSearchModal
-          initialQuery={q}
-          initial={q ? null : kept}
-          onClose={() => setAdvancedOpen(false)}
-          onSelect={(r, search) => { rememberSearch(search, r.googleId || r.path.startsWith('file/') ? null : r.path); go(r.path, r); }}
-        />
+      {open && (
+        <Suspense fallback={null}>
+          <RecordSearchModal
+            key={[session.status, session.me?.user?.id, session.entityId].join("/")}
+            open={open}
+            onClose={onClose}
+            nav={NAV}
+            quickCreateItems={QUICK_CREATE_ITEMS}
+            createHints={CREATE_HINTS}
+            offers={offers}
+            onOpenAdvanced={(query = "") => { onClose?.(); setAdvanced({ query }); }}
+          />
+        </Suspense>
       )}
-      {actionMsg && !open && (
-        <div role="status" className="panel-pop anim-toast fixed bottom-5 right-5 z-[120] border border-brand/20 bg-elevated px-3 py-2 text-xs font-medium text-brand">
-          {actionMsg}
-        </div>
-      )}
-      {open && typeof document !== 'undefined' && createPortal(
-        <div
-          className="anim-fade fixed inset-0 z-[110] flex items-start justify-center bg-scrim/45 px-3 pt-[10vh] backdrop-blur-sm no-print"
-          onClick={closePalette}
-        >
-          <div
-            ref={panelRef}
-            role="dialog"
-            aria-modal="true"
-            aria-label="Search and commands"
-            tabIndex={-1}
-            onClick={(e) => e.stopPropagation()}
-            className="panel-pop anim-pop flex w-full max-w-xl flex-col overflow-hidden border border-line outline-none"
-          >
-            <div className="flex items-center gap-2 border-b border-line px-4 py-2.5">
-              <Glyph name="search" className="h-4 w-4 shrink-0 text-muted" />
-              <Input
-                ref={inputRef}
-                look="bare"
-                type="search"
-                value={q}
-                placeholder="Find, do or ask anything"
-                aria-label="Search everything"
-                autoFocus
-                onChange={(e) => setQ(e.target.value)}
-                onKeyDown={handleKey}
-                className="min-w-0 flex-1 bg-transparent text-sm text-ink !shadow-none !outline-none !ring-0 placeholder:text-muted"
-              />
-              <Tooltip content={kept ? 'Back to your search' : 'Advanced search'} side="bottom">
-                <button
-                  type="button"
-                  aria-label={kept ? 'Back to your search' : 'Advanced search'}
-                  onClick={() => { closePalette(); setAdvancedOpen(true); }}
-                  className={cx(
-                    'flex h-7 w-7 shrink-0 items-center justify-center rounded-md transition',
-                    kept ? 'bg-brand-bright text-onbright hover:brightness-95' : 'text-muted hover:bg-paper hover:text-ink',
-                  )}
-                >
-                  <Glyph name="filter" className="h-3.5 w-3.5" />
-                </button>
-              </Tooltip>
-              <IconButton icon="close" label="Close search" onClick={closePalette} />
-            </div>
-            {actionMsg && (
-              <div role="status" className="border-b border-line bg-brand-soft px-4 py-1.5 text-xs font-medium leading-snug text-brand">
-                {actionMsg}
-              </div>
-            )}
-            <span className="sr-only" role="status">{results[cursor]?.title}</span>
-            <div className="max-h-[min(440px,56dvh)] overflow-y-auto overscroll-contain py-1.5">
-              {hits.loading && <p className="px-4 py-2 text-xs text-muted">Searching…</p>}
-              {hits.partial && <p role="status" className="px-4 py-2 text-xs text-amber-800">Some results could not be loaded.</p>}
-              {groups.map((g) => (
-                <div key={g.label} className="pb-1">
-                  <div className="flex items-center gap-1.5 px-4 pb-1 pt-2 text-xs font-medium leading-snug text-muted">
-                    <span>{g.label}</span>
-                  </div>
-                  {g.rows.map((r) => {
-                    const activeRow = results[cursor] === r;
-                    return (
-                      <div key={(r.path || '') + r.id} className="flex items-center px-2">
-                        <button
-                          type="button"
-                          id={`${listId}-${positions.get(r)}`}
-                          onClick={() => pick(r)}
-                          onMouseEnter={() => setCursor(positions.get(r))}
-                          className={cx(
-                            'flex min-h-[38px] min-w-0 flex-1 items-center gap-2.5 overflow-hidden rounded-lg px-2 py-1.5 text-left transition',
-                            activeRow ? 'bg-paper' : 'hover:bg-paper',
-                          )}
-                        >
-                          <span aria-hidden="true" className={cx('flex h-7 w-7 shrink-0 items-center justify-center rounded-lg [&_svg]:h-4 [&_svg]:w-4', GROUP_TONE[g.label] || 'bg-paper text-ink/70')}>
-                            {r.icon && r.action ? r.icon : <Glyph name={r.action && g.label === 'Do' ? menuIcon(r.title) : GROUP_ICON[g.label] || 'right'} />}
-                          </span>
-                          <span className="max-w-full shrink-0 truncate text-sm font-medium leading-snug text-ink max-sm:max-w-[60%]">{r.title}</span>
-                          {r.sub && <span className="min-w-0 flex-1 truncate text-xs leading-snug text-muted">{r.sub}</span>}
-                          {activeRow && <span className="ml-auto hidden shrink-0 pl-2 text-2xs text-muted sm:inline">Enter</span>}
-                        </button>
-                        {!r.page && !r.action && r.path && !r.path.startsWith('file/') && g.label !== 'Tasks' && r.kind !== 'inbox' && (
-                          <TextButton className="px-2.5" onClick={() => { closePalette(); setPreview(r); }}>Preview</TextButton>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              ))}
-              {term.length >= 2 && !hits.loading && !hits.partial && !isQuestion && groups.every((g) => g.label === 'Ask') && (
-                <div className="px-4 py-6 text-center text-sm text-muted">
-                  No matches.
-                </div>
-              )}
-            </div>
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line bg-paper/50 px-4 py-2 text-xs leading-snug text-muted">
-              <div className="flex items-center gap-3">
-                <span><kbd className="panel-inset mr-1 px-1 py-0.5 font-mono">↑↓</kbd>Navigate</span>
-                <span><kbd className="panel-inset mr-1 px-1 py-0.5 font-mono">↵</kbd>Open</span>
-                <span><kbd className="panel-inset mr-1 px-1 py-0.5 font-mono">Esc</kbd>Close</span>
-              </div>
-              <TextButton onClick={() => { closePalette(); setAdvancedOpen(true); }}>
-                {kept ? 'Back to your search' : 'Advanced search'}
-              </TextButton>
-            </div>
-          </div>
-        </div>,
-        document.body,
+      {advanced && (
+        <Suspense fallback={null}>
+          <AdvancedSearchModal
+            initialQuery={advanced.query}
+            initial={advanced.query ? null : kept}
+            onClose={() => setAdvanced(null)}
+            onSelect={goAdvanced}
+          />
+        </Suspense>
       )}
     </>
   );
@@ -1556,142 +849,6 @@ const SHORTCUT_CHORDS = [
   { key: 'l', id: 'call', path: '/call', label: 'New one-shot' },
   { key: 's', id: 'settings', path: '/settings', label: 'Settings' },
 ];
-
-function ShortcutsModal({ open, onClose, section = '' }) {
-  const session = useSession();
-  const walkthrough = useWalkthrough();
-  const [tab, setTab] = useState('shortcuts');
-  const tours = availableWalkthroughs(session.canOpen);
-  const currentTour = walkthroughForSection(section, session.canOpen);
-  const progress = walkthrough?.progress || {};
-  const hasProgress = Object.keys(progress).length > 0;
-
-  useEffect(() => { if (open) setTab('shortcuts'); }, [open]);
-
-  const launch = (id) => {
-    onClose();
-    walkthrough?.startTour(id);
-  };
-
-  const footer = (
-    <div className="flex w-full flex-nowrap items-center justify-between gap-2">
-      <div>
-        {tab === 'walkthroughs' && hasProgress && (
-          <TextButton tone="muted" onClick={() => walkthrough?.resetProgress()}>
-            Reset progress
-          </TextButton>
-        )}
-      </div>
-      <div className="flex items-center gap-1.5">
-        {session.status === 'ready' && session.isAdmin && <Button onClick={() => { onClose(); window.dispatchEvent(new Event('nectar:feedback')); }}>Feedback on this page</Button>}
-        <Button onClick={onClose}>Close</Button>
-      </div>
-    </div>
-  );
-
-  return (
-    <Modal open={open} wide title="Help & walkthroughs" onClose={onClose} footer={footer}>
-      <div className="space-y-4 text-left text-xs">
-        <Segmented
-         
-          label="Help section"
-          value={tab}
-          onChange={setTab}
-          options={[
-            { value: 'shortcuts', label: 'Shortcuts' },
-            { value: 'walkthroughs', label: 'Walkthroughs' },
-          ]}
-        />
-
-        {tab === 'walkthroughs' ? (
-          <div className="space-y-4">
-            {currentTour && (
-              <div className="panel-inset flex flex-nowrap items-center justify-between gap-3 border-brand/25 bg-brand-soft/60 px-3 py-2">
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <Tag tone="accent">This page</Tag>
-                    <span className="font-semibold text-ink">{currentTour.title}</span>
-                    <span className="text-2xs tabular-nums text-muted">{currentTour.steps.length} steps</span>
-                  </div>
-                  <p className="mt-0.5 truncate text-xs text-muted">{currentTour.summary}</p>
-                </div>
-                <Button variant="primary" onClick={() => launch(currentTour.id)}>
-                  {progress[currentTour.id]?.status === 'done' ? 'Replay' : 'Start tutorial'}
-                </Button>
-              </div>
-            )}
-
-            <div className="space-y-3">
-              {WALKTHROUGH_GROUPS.map((group) => {
-                const items = tours.filter((t) => t.group === group);
-                if (!items.length) return null;
-                return (
-                  <div key={group}>
-                    <Heading size="label" className="mb-1.5">{group}</Heading>
-                    <div className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-paper/40">
-                      {items.map((t) => {
-                        const state = progress[t.id]?.status;
-                        return (
-                          <div key={t.id} className="flex flex-nowrap items-center justify-between gap-2.5 px-3 py-2">
-                            <div className="min-w-0 flex-1">
-                              <div className="flex flex-wrap items-center gap-1.5">
-                                <span className="font-semibold text-ink">{t.title}</span>
-                                <span className="text-2xs tabular-nums text-muted">{t.steps.length} {t.steps.length === 1 ? 'step' : 'steps'}</span>
-                                {state === 'done' && <Tag tone="success">Done</Tag>}
-                                {state === 'skipped' && <Tag>Skipped</Tag>}
-                              </div>
-                              <p className="truncate text-2xs text-muted">{t.summary}</p>
-                            </div>
-                            <Button variant={state ? 'secondary' : 'primary'} onClick={() => launch(t.id)}>
-                              {state === 'done' ? 'Replay' : 'Start'}
-                            </Button>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        ) : (
-          <div className="space-y-4">
-            <div>
-              <Heading size="label" className="mb-1.5">Global</Heading>
-              <div className="divide-y divide-line rounded-xl border border-line bg-paper/40">
-                {[
-                  { keys: '⌘K / Ctrl+K', label: 'Command palette & quick actions' },
-                  { keys: '?', label: 'Open help, walkthroughs & shortcuts' },
-                  { keys: 'Esc', label: 'Close modal, drawer, or skip walkthrough' },
-                ].map((row) => (
-                  <div key={row.keys} className="flex items-center justify-between gap-2 px-3 py-2">
-                    <span className="text-ink">{row.label}</span>
-                    <kbd className="rounded-md border border-line bg-paper px-1.5 py-0.5 font-mono text-2xs font-medium text-ink">{row.keys}</kbd>
-                  </div>
-                ))}
-              </div>
-            </div>
-            <div>
-              <Heading size="label" className="mb-1.5">Go to (press g, then key)</Heading>
-              <div className="grid gap-1.5 sm:grid-cols-2">
-                {SHORTCUT_CHORDS.map((c) => (
-                  <div key={c.key} className="panel-inset flex items-center justify-between gap-2 px-3 py-2">
-                    <span className="text-ink">{c.label}</span>
-                    <span className="inline-flex items-center gap-1">
-                      <kbd className="rounded-md border border-line bg-paper px-1.5 py-0.5 font-mono text-2xs text-muted">g</kbd>
-                      <kbd className="rounded-md border border-line bg-paper px-1.5 py-0.5 font-mono text-2xs font-semibold text-ink">{c.key}</kbd>
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-        )}
-        <StatusCard />
-      </div>
-    </Modal>
-  );
-}
 
 /** Pages with something in them, then the ones still empty. The page you are on is never among those. */
 function inUse(pages, unused, active) {
@@ -2196,7 +1353,7 @@ function Shell() {
       <Suspense fallback={null}><FeedbackTab route={route} /></Suspense>
       <NotificationCenterPanel />
       <CommandPalette open={searchOpen} onClose={() => setSearchOpen(false)} />
-      <ShortcutsModal open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} section={section} />
+      {shortcutsOpen && <Suspense fallback={null}><ShortcutsModal open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} section={section} shortcutChords={SHORTCUT_CHORDS} statusCard={<StatusCard />} /></Suspense>}
     </div>
   );
 }

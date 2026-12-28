@@ -6,7 +6,7 @@ import { DARK, LIGHT, cssVars, tailwindColours } from './src/lib/themeColours.js
 export default {
   content: {
     relative: true,
-    files: ['./index.html', './src/**/*.{js,jsx}'],
+    files: ['./index.html', './src/**/*.{js,jsx}', '!./src/**/*.test.{js,jsx}'],
   },
   theme: {
     extend: {

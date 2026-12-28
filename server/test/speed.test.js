@@ -16,7 +16,9 @@ beforeAll(async () => {
   await migrate(db);
   const dist = await mkdtemp(path.join(tmpdir(), 'dist-'));
   await mkdir(path.join(dist, 'assets'));
+  await mkdir(path.join(dist, 'fonts'));
   await writeFile(path.join(dist, 'index.html'), '<!doctype html><title>NectarOS</title>');
+  await writeFile(path.join(dist, 'fonts', 'geist-latin.woff2'), 'woff2');
   await writeFile(path.join(dist, 'assets', 'index-abc123.js'), js);
   await writeFile(path.join(dist, 'assets', 'index-abc123.js.br'), brotliCompressSync(js));
   app = await buildApp({ db, attachmentsDir: await mkdtemp(path.join(tmpdir(), 'att-')), staticDir: dist });
@@ -37,6 +39,12 @@ describe('speed', () => {
     expect(res.headers['cache-control']).toBe('public, max-age=31536000, immutable');
     expect(res.headers['content-encoding']).toBe('br');
     expect(brotliDecompressSync(res.rawPayload).toString()).toBe(js);
+  });
+
+  it('lets browsers keep font files immutably', async () => {
+    const res = await app.inject({ method: 'GET', url: '/fonts/geist-latin.woff2' });
+    expect(res.statusCode).toBe(200);
+    expect(res.headers['cache-control']).toBe('public, max-age=31536000, immutable');
   });
 
   it('checks the page itself on every visit so a new release shows straight away', async () => {
