@@ -3,21 +3,22 @@
 import ViewingCosts from '../components/ViewingCosts.jsx';
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { ChaserSettings } from './AssistantPage.jsx';
-import { Button, Card, Notice, Select, Tag, TextInput, Toggle, cx, FoldingCards, Chip, IconButton, TextButton, DataTable, Input, Picker, Glyph, StarButton, RefreshButton, Info, Heading } from '../../components/ui.jsx';
+import { Button, Card, Notice, Select, Tag, TextInput, Toggle, cx, FoldingCards, Chip, IconButton, TextButton, DataTable, Input, Picker, Glyph, StarButton, RefreshButton, Info, Heading, BackLink } from '../../components/ui.jsx';
 import { settingsGroups, settingsSection } from '../../lib/settingsMenu.js';
 import { AREAS, AREA_GROUPS, AREA_IDS } from '../../lib/areas.js';
 import { letOnly } from '../../lib/certificates.js';
 import { useStore } from '../../state/store.jsx';
-import { hashQuery, navigate } from '../../router.js';
+import { hashQuery } from '../../router.js';
 import { clearFound, showFound } from '../../lib/settingsSearch.js';
 import { FIND_AGAIN, SettingsResults, useSettingsSearch } from '../components/SettingsSearch.jsx';
 import { api, useLoad } from '../api.js';
 import { useAppUrls } from '../appUrls.js';
 import { confirmDialog, promptDialog } from '../ConfirmDialog.jsx';
 import MonthNoteSettings from '../components/MonthNoteSettings.jsx';
+import RecordSummarySettings from '../components/RecordSummarySettings.jsx';
 import { useSession } from '../session.jsx';
 import { toastSaved } from '../toast.js';
-import { ConnectPanel, ErrorNotice, Loading, PageHeader, Table, TableHeader } from '../components.jsx';
+import { ConnectPanel, ErrorNotice, Loading, PageHeader, SkeletonList, Table, TableHeader } from '../components.jsx';
 import { NATIONS, STRATEGIES, dayMonth, todayIso } from '../format.js';
 import { LenderPackRules } from './LenderPackPage.jsx';
 import { AreaRulesEditor, CalendarSettings, DealStagesEditor } from './PlanningPage.jsx';
@@ -76,22 +77,27 @@ export default function SettingsPage({ section }) {
   }, []);
   return (
     <>
-      <PageHeader title={groups.flatMap((g) => g.items).find((s) => s.id === active)?.label || 'Settings'} switcher={false} />
-      <div className="space-y-3">
-        {/* On a computer the side menu lists these pages instead (App.jsx). */}
-        <div className="flex items-center gap-2 lg:hidden">
-          <IconButton icon="left" label="Back to Today" onClick={() => navigate('/')} />
-          <Picker aria-label="Settings page" className="w-full" value={active} onChange={(e) => navigate(`/settings/${e.target.value}`)}>
-            {groups.map((g) => <optgroup key={g.label} label={g.label}>{g.items.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}</optgroup>)}
-          </Picker>
-        </div>
-        <div className="space-y-2 lg:hidden">
+      {/* On a phone Settings opens on its headings, and a page goes back to them. On a computer they are the side menu (App.jsx). */}
+      {!section && (
+        <div className="space-y-3 lg:hidden">
+          <Heading as="h1" className="sr-only">Settings</Heading>
           {search.box}
-          {search.results && <Card><SettingsResults results={search.results} query={search.query} active={active} onPick={() => search.setQuery('')} /></Card>}
+          {search.results ? <Card><SettingsResults results={search.results} query={search.query} active={null} /></Card> : groups.map((g) => (
+            <section key={g.label} className="space-y-1.5">
+              <Heading as="h2" size="label">{g.label}</Heading>
+              <ul className="panel divide-y divide-line overflow-hidden">
+                {g.items.map((s) => <li key={s.id}><a href={`#/settings/${s.id}`} className="flex min-h-[48px] items-center gap-2 px-3 text-sm font-medium text-ink hover:bg-paper"><span className="flex-1">{s.label}</span><Glyph name="right" className="text-muted" /></a></li>)}
+              </ul>
+            </section>
+          ))}
         </div>
+      )}
+      <div className={cx('space-y-3', !section && 'hidden lg:block')}>
+        {section && <div className="-mb-2 lg:hidden"><BackLink href="#/settings">All settings</BackLink></div>}
+        <PageHeader title={groups.flatMap((g) => g.items).find((s) => s.id === active)?.label || 'Settings'} switcher={false} />
         {/* Outside the Suspense, which takes its own contents away while a page loads. */}
-        <div ref={page}>
-        <Suspense fallback={<Loading />}>
+        <div ref={page} className="max-w-5xl">
+        <Suspense fallback={<SkeletonList rows={5} />}>
         <div className="min-w-0 space-y-3 sm:space-y-4">
           {active === 'server' ? <><ServerSection />{session.status === 'ready' && session.isAdmin && <><ImportSection /><OnsRentsImport /></>}</> : active === 'appearance' ? <AppearanceSettings>{session.status === 'ready' && <MobileBottomNavSettingsCard />}</AppearanceSettings> : session.status !== 'ready' ? <ConnectPanel /> : (
             <>
@@ -114,7 +120,7 @@ export default function SettingsPage({ section }) {
               {active === 'freeagent' && <FreeAgentSettings />}
               {active === 'email' && <EmailSettingsSection />}
               {active === 'research' && <FoldingCards placeholder="Find a deal research setting"><ResearchSettings /><PropertyDataSettings /></FoldingCards>}
-              {active === 'ai' && <FoldingCards><HermesSettings /><MonthNoteSettings /><AssistantSettingsSection /></FoldingCards>}
+              {active === 'ai' && <FoldingCards><HermesSettings /><MonthNoteSettings /><RecordSummarySettings /><AssistantSettingsSection /></FoldingCards>}
               {active === 'calendar' && <><CalendarSettings /><CalendarN8nSyncCard /></>}
               {active === 'enhancements' && session.isAdmin && <EnhancementsSettings />}
             </>
@@ -217,7 +223,7 @@ function PasskeysCard() {
         {!supported && <Notice tone="warning">This browser does not support passkeys on the current address.</Notice>}
         <div className="flex flex-wrap items-end gap-2">
           <TextInput label="Device name" value={label} onChange={setLabel} placeholder="e.g. iPhone or MacBook" className="w-56" />
-          <Button size="sm" disabled={!supported || busy === 'add'} onClick={register}>
+          <Button disabled={!supported || busy === 'add'} onClick={register}>
             {busy === 'add' ? 'Waiting for device…' : 'Add passkey'}
           </Button>
         </div>
@@ -231,7 +237,7 @@ function PasskeysCard() {
                   <td className="text-xs text-muted">{dayMonth(pk.created_at)}</td>
                   <td className="text-xs text-muted">{pk.last_used_at ? dayMonth(pk.last_used_at) : 'Never'}</td>
                   <td className="text-right">
-                    <Button size="sm" variant="danger" disabled={busy === pk.id} onClick={() => remove(pk.id, pk.label)}>Remove</Button>
+                    <Button variant="danger" disabled={busy === pk.id} onClick={() => remove(pk.id, pk.label)}>Remove</Button>
                   </td>
                 </tr>
               ))}
@@ -298,7 +304,7 @@ function ActiveSessionsCard() {
       title="Active devices"
       info="Browsers and devices currently signed in to your account."
       actions={otherCount > 0 && (
-        <Button size="sm" variant="danger" disabled={busy === 'others'} onClick={revokeOthers}>
+        <Button variant="danger" disabled={busy === 'others'} onClick={revokeOthers}>
           {busy === 'others' ? 'Signing out…' : 'Sign out other devices'}
         </Button>
       )}
@@ -324,7 +330,7 @@ function ActiveSessionsCard() {
                   <td className="text-xs tabular-nums text-muted">{s.ip || '—'}</td>
                   <td className="text-right">
                     {!s.current && (
-                      <Button size="sm" variant="danger" disabled={busy === s.id} onClick={() => revokeOne(s)}>
+                      <Button variant="danger" disabled={busy === s.id} onClick={() => revokeOne(s)}>
                         Sign out
                       </Button>
                     )}
@@ -427,7 +433,7 @@ function MobileBottomNavSettingsCard() {
   return (
     <Card
       title="Mobile bottom menu bar"
-      info="The menus in the bar at the bottom of your phone. Portfolio stays in reach. Swipe up for all pages. Three or four fit best."
+      info="The menus in the bar at the bottom of your phone. Portfolio stays in reach, and Menu at the end opens every page. Three or four fit best."
       actions={<Tag tone="neutral">{selected.length} / {MAX_MOBILE_NAV_ITEMS} selected</Tag>}
     >
       <div className="space-y-4">
@@ -436,7 +442,7 @@ function MobileBottomNavSettingsCard() {
 
         {/* Live miniature preview */}
         <div>
-          <div className="mb-1.5 text-2xs font-semibold uppercase tracking-wide text-muted">Preview</div>
+          <div className="mb-1.5 text-xs font-medium text-muted">Preview</div>
           <div className="panel flex items-stretch overflow-hidden px-1">
             {selected.map((id, idx) => {
               const meta = MOBILE_NAV_BY_ID[id];
@@ -446,10 +452,10 @@ function MobileBottomNavSettingsCard() {
                   key={id}
                   className={cx(
                     'flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-1 py-2 text-2xs font-medium',
-                    isFirst ? 'text-brand' : 'text-muted',
+                    isFirst ? 'text-ink' : 'text-muted',
                   )}
                 >
-                  <span className={cx('flex h-5 w-8 items-center justify-center rounded-full text-2xs font-bold', isFirst ? 'bg-brand-soft text-brand' : 'bg-paper text-muted')}>
+                  <span className={cx('flex h-5 w-8 items-center justify-center rounded-full text-2xs font-semibold', isFirst ? 'bg-paper text-ink' : 'bg-paper text-muted')}>
                     {idx + 1}
                   </span>
                   <span className="max-w-full truncate leading-tight">{meta?.mobileLabel || id}</span>
@@ -460,12 +466,16 @@ function MobileBottomNavSettingsCard() {
               <span className="flex h-5 w-8 items-center justify-center rounded-full bg-paper"><Glyph name="home" /></span>
               <span className="max-w-full truncate leading-tight">Portfolio</span>
             </div>}
+            <div className="flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-1 py-2 text-2xs font-medium text-muted">
+              <span className="flex h-5 w-8 items-center justify-center rounded-full bg-paper"><Glyph name="more" /></span>
+              <span className="max-w-full truncate leading-tight">Menu</span>
+            </div>
           </div>
         </div>
 
         {/* Ordered list of selected menus */}
         <div>
-          <div className="mb-1.5 text-2xs font-semibold uppercase tracking-wide text-muted">Order on mobile</div>
+          <div className="mb-1.5 text-xs font-medium text-muted">Order on mobile</div>
           <ul className="divide-y divide-line rounded-lg border border-line bg-paper/40">
             {selected.map((id, idx) => {
               const meta = MOBILE_NAV_BY_ID[id];
@@ -491,7 +501,7 @@ function MobileBottomNavSettingsCard() {
 
         {/* Available menu chips */}
         <div>
-          <div className="mb-1.5 text-2xs font-semibold uppercase tracking-wide text-muted">
+          <div className="mb-1.5 text-xs font-medium text-muted">
             Available menus ({selected.length >= MAX_MOBILE_NAV_ITEMS ? 'remove one to add another' : `tap to add up to ${MAX_MOBILE_NAV_ITEMS}`})
           </div>
           <div className="flex flex-wrap gap-1.5">
@@ -605,7 +615,7 @@ function ServerWatchCard() {
         <p className="text-sm">{backup ? <>Last backup finished <strong>{at(backup.at)}</strong>{/^copied/.test(backup.detail) ? ', with a copy kept elsewhere' : ', kept on this server only'}{/plain$/.test(backup.detail) ? '. It isn’t encrypted' : ''}.</> : 'No backup has been recorded yet.'}</p>
         <p className="mt-1 text-xs text-muted">
           <code className="rounded-md bg-paper px-1">scripts/backup.sh</code> makes one and <code className="rounded-md bg-paper px-1">scripts/restore.sh</code> puts one back.
-          Run it every night on the server. Today warns you when one is late: choose after how many days in <a className="text-brand underline" href="#/settings/rules">Rules</a>.
+          Run it every night on the server. Today warns you when one is late: choose after how many days in <a className="text-ink underline decoration-edge underline-offset-2" href="#/settings/rules">Rules</a>.
         </p>
       </Card>
       <Card title="Warn me if this server stops" info="NectarOS can’t warn you while it is off, so an outside service has to notice.">
@@ -614,7 +624,7 @@ function ServerWatchCard() {
           <div className="flex flex-wrap items-center gap-2 text-sm">
             <Tag tone={heartbeat.last ? (heartbeat.last.ok ? 'success' : 'danger') : 'neutral'}>{heartbeat.last ? (heartbeat.last.ok ? 'Working' : 'Not working') : 'Starting'}</Tag>
             <span className="min-w-0 flex-1">{heartbeat.last && !heartbeat.last.ok ? heartbeat.last.problem : `Tells ${heartbeat.host} it is running every ${heartbeat.minutes} minutes`}{heartbeat.last && <span className="block text-xs text-muted">Last tried {at(heartbeat.last.at)}</span>}</span>
-            <Button size="sm" disabled={busy} onClick={() => save('')}>Stop</Button>
+            <Button disabled={busy} onClick={() => save('')}>Stop</Button>
           </div>
         ) : (
           <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); save(url); }}>
@@ -711,8 +721,8 @@ function FieldsSection() {
                 <span className="flex justify-end gap-1 whitespace-nowrap">
                   <IconButton icon="up" label="Move up" onClick={() => move(d, -1)} />
                   <IconButton icon="down" label="Move down" onClick={() => move(d, 1)} />
-                  <Button size="sm" onClick={() => setEditing(d)}>Edit</Button>
-                  <Button size="sm" onClick={() => toggleArchive(d)}>{d.archived ? 'Restore' : 'Archive'}</Button>
+                  <Button onClick={() => setEditing(d)}>Edit</Button>
+                  <Button onClick={() => toggleArchive(d)}>{d.archived ? 'Restore' : 'Archive'}</Button>
                 </span>
               ),
             }] : []),
@@ -740,7 +750,7 @@ function ListsSection() {
   const session = useSession();
   const lists = useLoad(() => api.get('/api/config/lists'), 'lists');
   const [error, setError] = useState(null);
-  if (lists.loading) return <Loading />;
+  if (lists.loading) return <SkeletonList rows={4} />;
   const save = async (key, items) => {
     setError(null);
     try {
@@ -774,7 +784,7 @@ function ListEditor({ name, items, canEdit, onSave }) {
   };
   return (
     <Card title={label} info={hint || undefined}
-      actions={canEdit && <Button size="sm" aria-expanded={editing} aria-label={editing ? `Finish editing ${label}` : `Edit ${label}`} onClick={() => setEditing((v) => !v)}>{editing ? 'Done' : 'Edit'}</Button>}>
+      actions={canEdit && <Button aria-expanded={editing} aria-label={editing ? `Finish editing ${label}` : `Edit ${label}`} onClick={() => setEditing((v) => !v)}>{editing ? 'Done' : 'Edit'}</Button>}>
       <div className="flex flex-wrap gap-1.5">
         {items.map((it, i) => (
           <span key={it} className={cx('chip border border-line bg-paper/60', editing && 'list-editing')}>
@@ -791,9 +801,9 @@ function ListEditor({ name, items, canEdit, onSave }) {
       </div>
       {canEdit && editing && (
         <form className="mt-2.5 flex gap-1.5" onSubmit={(e) => { e.preventDefault(); add(); }}>
-          <Input size="sm" aria-label={`Add to ${label}`} value={adding} onChange={(e) => setAdding(e.target.value)} placeholder="Add…"
+          <Input aria-label={`Add to ${label}`} value={adding} onChange={(e) => setAdding(e.target.value)} placeholder="Add…"
             className="w-48 min-w-0" />
-          <Button size="sm" type="submit">Add</Button>
+          <Button type="submit">Add</Button>
         </form>
       )}
     </Card>
@@ -805,7 +815,7 @@ function TemplatesSection() {
   const session = useSession();
   const all = useLoad(() => api.get('/api/config/templates', { kind: 'project', all: 'true' }), 'all');
   const [selected, setSelected] = useState(null);
-  if (all.loading) return <Loading />;
+  if (all.loading) return <SkeletonList rows={4} />;
   const list = all.data || [];
   const latest = Object.values(list.reduce((m, t) => ({ ...m, [t.name]: !m[t.name] || m[t.name].version < t.version ? t : m[t.name] }), {}));
   const current = selected ? list.find((t) => t.id === selected) : latest[0];
@@ -825,7 +835,7 @@ function TemplatesSection() {
             {t.name}
           </Chip>
         ))}
-        {session.isAdmin && <Button size="sm" onClick={newTemplate}>Duplicate template</Button>}
+        {session.isAdmin && <Button onClick={newTemplate}>Duplicate template</Button>}
       </div>
       {current && (
         <TemplateEditor key={current.id} template={current} versions={list.filter((t) => t.name === current.name)} canEdit={session.isAdmin}
@@ -865,7 +875,7 @@ function TemplateEditor({ template, versions, canEdit, onPick, onSaved }) {
       subtitle={`Version ${template.version}${template.version === latest ? ' (latest)' : ''}`}
       actions={
         <span className="flex items-center gap-2">
-          <Picker size="sm" aria-label="Version" value={template.id} onChange={(e) => onPick(e.target.value)} >
+          <Picker aria-label="Version" value={template.id} onChange={(e) => onPick(e.target.value)} >
             {versions.sort((a, b) => b.version - a.version).map((v) => <option key={v.id} value={v.id}>v{v.version}</option>)}
           </Picker>
           {editable && <Button variant="primary" disabled={!dirty} onClick={save}>Save as v{latest + 1}</Button>}
@@ -883,7 +893,7 @@ function TemplateEditor({ template, versions, canEdit, onPick, onSaved }) {
               <label className="flex items-center gap-1 text-xs text-muted">Expected days
                 <Input aria-label="Expected days" disabled={!editable} type="number" className="w-16" value={s.expectedDays ?? ''} onChange={(e) => update((n) => { n[si].expectedDays = Number(e.target.value) || 0; })} />
               </label>
-              {editable && <Button size="sm" className="ml-auto" onClick={async () => {
+              {editable && <Button className="ml-auto" onClick={async () => {
                 if (!(await confirmDialog({
                   title: `Remove “${s.name}”?`,
                   message: 'Its tasks go too.',
@@ -1403,7 +1413,7 @@ function UserModal({ user, onClose, onSaved }) {
         <More name="account" hint={user ? 'New password, two-step sign-in, blocking' : 'Changing record owners'} values={[form.can_change_owner, form.disabled]}>
           {user && <TextInput label="New password" type="password" hint="At least 10 characters. Leave blank to keep theirs." {...box('password')} autoComplete="new-password" />}
           {user?.two_step && user.id !== session.me?.user?.id && (
-            <div className="flex flex-wrap items-center justify-between gap-2 text-sm"><span>Two-step sign-in is on.</span><Button size="sm" onClick={resetTwoStep}>Lost their phone</Button></div>
+            <div className="flex flex-wrap items-center justify-between gap-2 text-sm"><span>Two-step sign-in is on.</span><Button onClick={resetTwoStep}>Lost their phone</Button></div>
           )}
           {form.role !== 'owner' && <Toggle label="Can change who owns a record" info="Off, what they add is theirs and they can’t give a record to someone else" checked={form.can_change_owner} onChange={(v) => set({ can_change_owner: v })} />}
           {user && <Toggle label="Block sign-in" info="Signs them out straight away" checked={form.disabled} onChange={(v) => set({ disabled: v })} />}
@@ -1434,6 +1444,7 @@ const AGENT_FUNCTIONS = [
   { key: 'finance', label: 'Investor insights', hint: 'Analysis of investment performance' },
   { key: 'weekly', label: 'Weekly summary', hint: 'Summarise performance on Today' },
   { key: 'month_note', label: 'Month so far', hint: 'Write the few lines beside the greeting on Today' },
+  { key: 'record_summary', label: 'Record summaries', hint: 'Sum up a property, deal, contact or company at the top of its page' },
   { key: 'invoice', label: 'Invoice extraction', hint: 'Read invoices in incoming mail' },
   { key: 'documents', label: 'Ask Docs', hint: 'Answering questions from uploaded PDFs and files' },
 ];
@@ -1505,7 +1516,7 @@ function AgentDefaultsCard() {
       info="Choose one of your agents, or a Hermes one, for each part of NectarOS. Leave blank to use the default."
       actions={
         <div className="flex flex-wrap items-center gap-1.5">
-          <Button size="sm" href="#/settings/agents">
+          <Button href="#/settings/agents">
             Agents ({workshopCount})
           </Button>
           <RefreshButton label="Refresh agents" busy={agentsLoad.loading} onClick={agentsLoad.reload} />
@@ -1636,15 +1647,15 @@ function AssistantSettingsSection() {
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <div className="min-w-0 rounded-lg bg-paper/70 px-3 py-2">
               <div className="text-xs text-muted">Spent</div>
-              <div className="font-display text-2xl font-bold tabular-nums sm:text-3xl">{gbp2(b.spent)}</div>
+              <div className="font-display text-xl font-semibold tabular-nums">{gbp2(b.spent)}</div>
             </div>
             <div className="min-w-0 rounded-lg bg-paper/70 px-3 py-2">
               <div className="text-xs text-muted">Monthly cap</div>
-              <div className="font-display text-2xl font-bold tabular-nums sm:text-3xl">{b.cap ? gbp2(b.cap) : 'None'}</div>
+              <div className="font-display text-xl font-semibold tabular-nums">{b.cap ? gbp2(b.cap) : 'None'}</div>
             </div>
             <div className="min-w-0 rounded-lg bg-paper/70 px-3 py-2">
               <div className="text-xs text-muted">Tokens</div>
-              <div className="font-display text-2xl font-bold tabular-nums sm:text-3xl">{b.tokens.toLocaleString('en-GB')}</div>
+              <div className="font-display text-xl font-semibold tabular-nums">{b.tokens.toLocaleString('en-GB')}</div>
             </div>
           </div>
 
@@ -1729,7 +1740,7 @@ function AssistantSettingsSection() {
         </ul>
         <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-line pt-4 text-sm">
           <span>Documents read for search: {Object.entries(cfg.data?.documents || {}).map(([k, n]) => `${n} ${k.replace('_', ' ')}`).join(', ') || 'none yet'}</span>
-          <Button size="sm" onClick={doReindex}>Read new documents</Button>
+          <Button onClick={doReindex}>Read new documents</Button>
           {reindex && <span className="text-muted">{reindex}</span>}
         </div>
       </Card>
@@ -1843,7 +1854,7 @@ function ModelCostsCard({ savedCosts, budgetData, canEdit, onSaved }) {
       actions={
         <div className="flex flex-wrap gap-2">
           <RefreshButton busy={hermesModels.loading} onClick={hermesModels.reload} />
-          <Button size="sm" variant="primary" onClick={save} disabled={!canEdit || saving}>
+          <Button variant="primary" onClick={save} disabled={!canEdit || saving}>
             {saving ? 'Saving…' : 'Save costs'}
           </Button>
         </div>
@@ -2059,10 +2070,10 @@ function CalendarN8nSyncCard() {
       actions={
         canEdit && (
           <div className="flex flex-wrap gap-2">
-            <Button size="sm" disabled={saving || syncing} onClick={syncNow}>
+            <Button disabled={saving || syncing} onClick={syncNow}>
               {syncing ? 'Sending…' : 'Send now'}
             </Button>
-            <Button size="sm" variant="primary" disabled={saving || syncing} onClick={save}>
+            <Button variant="primary" disabled={saving || syncing} onClick={save}>
               {saving ? 'Saving…' : 'Save'}
             </Button>
           </div>
@@ -2105,11 +2116,11 @@ function CalendarN8nSyncCard() {
       <div>
         <div className="space-y-2 text-xs">
           <div className="flex flex-wrap items-center gap-2">
-            <code className="panel-inset min-w-0 flex-1 break-all px-2.5 py-1.5 font-mono text-xs">
+            <code className="panel-inset min-w-0 flex-1 break-all px-3 py-2 font-mono text-xs">
               GET {syncPayloadUrl}
             </code>
             <Button
-              size="sm"
+             
               onClick={async () => {
                 await navigator.clipboard?.writeText(syncPayloadUrl);
                 setCopiedPayload(true);
@@ -2233,11 +2244,11 @@ function N8nHermesFrameworkCard() {
         <div className="rounded-lg border border-line bg-paper/60 p-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-xs font-semibold text-ink">Required headers</span>
-            <Button size="sm" onClick={() => copyText('headers', headersSnippet)}>
+            <Button onClick={() => copyText('headers', headersSnippet)}>
               {copiedKey === 'headers' ? 'Copied' : 'Copy headers'}
             </Button>
           </div>
-          <pre tabIndex={0} className="panel-inset mt-2 overflow-x-auto px-2.5 py-2 font-mono text-xs">{headersSnippet}</pre>
+          <pre tabIndex={0} className="panel-inset mt-2 overflow-x-auto px-3 py-2 font-mono text-xs">{headersSnippet}</pre>
         </div>
 
         <div>
@@ -2261,15 +2272,15 @@ function N8nHermesFrameworkCard() {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <code className="font-mono text-xs font-semibold text-ink">{selected.method} {selected.path}</code>
             {selected.payload && (
-              <Button size="sm" onClick={() => copyText('payload', payloadText)}>
+              <Button onClick={() => copyText('payload', payloadText)}>
                 {copiedKey === 'payload' ? 'Copied' : 'Copy JSON payload'}
               </Button>
             )}
           </div>
           {selected.payload ? (
-            <pre tabIndex={0} className="panel-inset max-h-56 overflow-auto p-2.5 font-mono text-xs">{payloadText}</pre>
+            <pre tabIndex={0} className="panel-inset max-h-56 overflow-auto p-3 font-mono text-xs">{payloadText}</pre>
           ) : (
-            <pre tabIndex={0} className="panel-inset overflow-auto p-2.5 font-mono text-xs">GET /api/hermes/webhook/query?resource=properties&amp;q=Sample</pre>
+            <pre tabIndex={0} className="panel-inset overflow-auto p-3 font-mono text-xs">GET /api/hermes/webhook/query?resource=properties&amp;q=Sample</pre>
           )}
         </div>
 

@@ -61,7 +61,7 @@ export default function AiCallModal({ start = {}, source = null, onClose, onPlac
       {data.loading && !data.data ? <Loading /> : (
         <>
           {paused && <Notice tone="warning">Automations are paused, so no calls can be made. Resume them in Recipes first.</Notice>}
-          <Segmented size="sm" label="Who to call" value={who} onChange={setWho} options={[{ value: 'contact', label: 'A contact' }, { value: 'new', label: 'Someone new' }]} />
+          <Segmented label="Who to call" value={who} onChange={setWho} options={[{ value: 'contact', label: 'A contact' }, { value: 'new', label: 'Someone new' }]} />
           <Fields>
             {who === 'contact' ? (
               <Select className={needsPhone ? undefined : 'sm:col-span-2'} label="Contact" value={contactId} onChange={setContactId}
@@ -74,7 +74,7 @@ export default function AiCallModal({ start = {}, source = null, onClose, onPlac
           <More name="ai-call" hint="What to say, property, longest call" values={[script, propertyId]} startOpen={!!script}>
             <div>
               <TextArea label="What to say" info="Leave blank and the AI works it out from the goal" rows={5} value={script} onChange={setScript} />
-              <Button size="sm" className="mt-1.5" disabled={!goal.trim() || !!busy} onClick={draft}>{busy === 'draft' ? 'Writing…' : 'Write it with AI'}</Button>
+              <Button className="mt-1.5" disabled={!goal.trim() || !!busy} onClick={draft}>{busy === 'draft' ? 'Writing…' : 'Write it with AI'}</Button>
             </div>
             <Fields>
               <Select label="About a property" value={propertyId} onChange={setPropertyId} options={[{ value: '', label: 'None' }, ...properties.map((p) => ({ value: p.id, label: p.name }))]} />

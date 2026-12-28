@@ -6,5 +6,5 @@ export default function EventLink({ size = 'sm', variant, callId, about }) {
   const session = useSession();
   if (!session.isOwner || !session.can('calendar')) return null;
   const from = callId ? `&call=${encodeURIComponent(callId)}${about ? `&about=${encodeURIComponent(about)}` : ''}` : '';
-  return <Button size={size} variant={variant} href={`#/viewings?event=1${from}`}>New event</Button>;
+  return <Button variant={variant} href={`#/viewings?event=1${from}`}>New event</Button>;
 }

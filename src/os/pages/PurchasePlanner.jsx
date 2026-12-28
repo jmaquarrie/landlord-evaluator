@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { ChartTooltip } from '../../components/ChartTooltip.jsx';
 import {
   Area,
   CartesianGrid,
@@ -19,7 +20,7 @@ import { milestoneStage } from '../../lib/defaults.js';
 import { hashQuery } from '../../router.js';
 import { CHART } from '../../lib/chartColours.js';
 
-const link = 'font-medium text-brand hover:underline';
+const link = 'font-medium text-ink hover:underline';
 const cash = (n) => (n == null ? 'Unknown' : money(Math.round(n)));
 const period = (iso) =>
   iso === 'now'
@@ -75,10 +76,7 @@ function BalanceChart({ plan, baseline, changed }) {
               tickFormatter={(v) => (Math.abs(v) >= 1000 ? money(Math.round(v / 100) / 10) + 'k' : cash(v))}
             />
             <ReferenceLine y={0} stroke={CHART.ink} strokeDasharray="4 4" ifOverflow="extendDomain" />
-            <Tooltip
-              formatter={(value) => cash(value)}
-              contentStyle={{ borderRadius: 8, border: `1px solid ${CHART.grid}` }}
-            />
+            <Tooltip content={<ChartTooltip formatter={(value) => cash(value)} />} />
             {changed && (
               <Line
                 name="Base"
@@ -136,7 +134,7 @@ function MonthTable({ plan }) {
     <details className="mt-3 text-sm">
       <summary>View monthly figures</summary>
       <div className="mt-2 overflow-x-auto">
-        <DataTable size="sm" className="text-right tabular-nums">
+        <DataTable className="text-right tabular-nums">
           <caption className="pb-2 text-left text-muted">
             Cumulative figures at each month end, before tax. Negative refinance means cash needed to repay borrowing.
           </caption>
@@ -291,11 +289,11 @@ function PlanLibrary({ f, plan, options, restore, ids, stress }) {
             ))}
           </Picker>
         )}
-        <Button size="sm" disabled={!ids.length} onClick={() => setOpen(!open)}>
+        <Button disabled={!ids.length} onClick={() => setOpen(!open)}>
           {open ? 'Cancel' : 'Save plan'}
         </Button>
-        {!!ids.length && <Button size="sm" onClick={() => window.dispatchEvent(new Event('nectar:plan-review'))}>Ask about plan</Button>}
-        <Button size="sm" onClick={() => window.print()}>
+        {!!ids.length && <Button onClick={() => window.dispatchEvent(new Event('nectar:plan-review'))}>Ask about plan</Button>}
+        <Button onClick={() => window.print()}>
           Print
         </Button>
       </div>
@@ -661,7 +659,7 @@ function BuyerPlan({ f, projects, goals, suggested }) {
         info="Adjust the selected purchases and compare them with the saved deal assumptions."
         actions={
           changed && (
-            <Button size="sm" onClick={() => setStress({})}>
+            <Button onClick={() => setStress({})}>
               Reset stress
             </Button>
           )

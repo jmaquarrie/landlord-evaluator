@@ -11,7 +11,7 @@ import { SellOrHold } from './PlanningPage.jsx';
 const g = (n) => (n == null ? '—' : `${n < 0 ? '−' : ''}£${Math.abs(Math.round(n)).toLocaleString('en-GB')}`);
 const signed = (n) => (Math.round(n) > 0 ? `+${g(n)}` : g(n));
 const TONES = { keep: 'success', rent: 'accent', refinance: 'accent', sell: 'warning', company: 'accent' };
-const link = 'text-brand underline';
+const link = 'text-ink underline decoration-edge underline-offset-2';
 
 /** Property > What to do. */
 export function WhatToDo({ p }) {
@@ -43,7 +43,7 @@ export function WhatToDo({ p }) {
 
       <Card title="What to do" info="Worked out by fixed rules from your own figures, after tax. A guide, not tax or financial advice."
         actions={x.action && <Button onClick={() => navigate(x.action.href.slice(1))}>{x.action.label}</Button>}>
-        <div className="font-display text-2xl font-bold text-ink">{x.label}</div>
+        <div className="font-display text-xl font-semibold text-ink">{x.label}</div>
         <p className="mt-1 text-sm text-ink">{x.why}</p>
         {x.also.map((a) => <p key={a.key} className="mt-2 text-sm text-ink"><span className="font-semibold">Also {a.label.toLowerCase()}.</span> {a.why} <a className={link} href={a.action.href}>{a.action.label}</a></p>)}
         {x.close && <p className="mt-2 text-sm text-muted">{x.close}</p>}
@@ -65,7 +65,7 @@ export function WhatToDo({ p }) {
             <form className="mt-2 flex flex-wrap items-center gap-2 border-t border-line pt-3 text-sm" onSubmit={(e) => { e.preventDefault(); setTried(rate || null); }}>
               <label className="text-muted" htmlFor="try-rate">Try a mortgage rate (%)</label>
               <Input id="try-rate" className="w-20" inputMode="decimal" placeholder={String(f.newRate)} value={rate} onChange={(e) => setRate(e.target.value.replace(/[^\d.]/g, ''))} />
-              <Button size="sm" type="submit">Try it</Button>
+              <Button type="submit">Try it</Button>
             </form>
           )}
         </Card>

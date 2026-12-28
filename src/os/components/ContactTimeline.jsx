@@ -71,7 +71,7 @@ function Item({ item: i, last, canWrite, onHide, onRemove, onTask, onError }) {
       </time>
       {!last && <span aria-hidden="true" className="absolute -bottom-3 left-[3.875rem] top-6 border-l-2 border-dotted border-slate-300 sm:left-[4.375rem]" />}
       <span aria-hidden="true" className={cx('absolute left-[3.5625rem] top-3 h-3 w-3 rounded-full border-2 border-surface ring-1 sm:left-[4.0625rem]', i.hidden ? 'bg-surface ring-line' : 'bg-brand ring-brand')} />
-      <article onClick={more ? fold : undefined} className={cx('panel min-w-0 p-3', i.hidden && 'py-1.5', more && 'cursor-pointer')} aria-label={i.title}>
+      <article onClick={more ? fold : undefined} className={cx('panel min-w-0 p-3 sm:p-4', i.hidden && 'py-1.5', more && 'cursor-pointer')} aria-label={i.title}>
         <div className="flex items-start gap-2">
           <Glyph name={ICONS[i.kind] || 'note'} className={cx('mt-0.5 shrink-0', i.hidden ? 'text-muted' : 'text-brand')} />
           <div className="min-w-0 flex-1">
@@ -94,7 +94,7 @@ function Item({ item: i, last, canWrite, onHide, onRemove, onTask, onError }) {
             {i.replies?.length > 0 && (
               <ol aria-label="Your replies" className="mt-3 space-y-2">
                 {i.replies.map((r) => (
-                  <li key={r.id} className="panel-inset p-2.5">
+                  <li key={r.id} className="panel-inset p-3">
                     <div className="flex flex-wrap items-baseline gap-x-2 text-xs">
                       <span className="font-semibold text-ink">You replied</span>
                       {r.queued && <span className="text-muted">Waiting to be sent</span>}
@@ -218,15 +218,15 @@ export default function ContactTimeline({ contact, canWrite, kinds, onLogged }) 
       </Card>
       {(types.length > 0 || narrowed) && (
         <div role="group" aria-label="Filter timeline" className="flex flex-wrap items-center gap-2">
-          <Picker size="sm" aria-label="Type" value={filter.kind} onChange={(e) => narrow({ kind: e.target.value })}>
+          <Picker aria-label="Type" value={filter.kind} onChange={(e) => narrow({ kind: e.target.value })}>
             <option value="">All types</option>
             {types.map((k) => <option key={k} value={k}>{nameOf(k)}</option>)}
           </Picker>
           <label className="flex items-center gap-1 text-xs text-muted">From
-            <Input size="sm" type="date" value={filter.from} max={filter.to || undefined} onChange={(e) => narrow({ from: e.target.value })} />
+            <Input type="date" value={filter.from} max={filter.to || undefined} onChange={(e) => narrow({ from: e.target.value })} />
           </label>
           <label className="flex items-center gap-1 text-xs text-muted">To
-            <Input size="sm" type="date" value={filter.to} min={filter.from || undefined} onChange={(e) => narrow({ to: e.target.value })} />
+            <Input type="date" value={filter.to} min={filter.from || undefined} onChange={(e) => narrow({ to: e.target.value })} />
           </label>
           {narrowed && <TextButton onClick={() => narrow({ kind: '', from: '', to: '' })}>Clear</TextButton>}
         </div>

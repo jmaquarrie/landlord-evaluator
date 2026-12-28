@@ -77,7 +77,7 @@ function Chooser({ target, onClose }) {
         <ErrorNotice error={mine.error || market.error} />
         <div className="flex flex-wrap items-center gap-2">
           <Input type="search" aria-label="Find a recipe" placeholder="Find a recipe" value={search} onChange={(e) => setSearch(e.target.value)} className="min-w-0 flex-1" />
-          <Segmented size="sm" label="Where to look" value={where} onChange={setWhere} options={[{ value: 'all', label: 'All' }, { value: 'mine', label: 'Mine' }, { value: 'market', label: 'Marketplace' }]} />
+          <Segmented label="Where to look" value={where} onChange={setWhere} options={[{ value: 'all', label: 'All' }, { value: 'mine', label: 'Mine' }, { value: 'market', label: 'Marketplace' }]} />
         </div>
         {loading ? <Loading /> : (
           <ul className="panel-inset divide-y divide-line">
@@ -87,8 +87,8 @@ function Chooser({ target, onClose }) {
                   <div className="flex flex-wrap items-center gap-1.5 text-sm font-semibold">{r.name} {r.from === 'mine' && <Tag tone="accent">Mine</Tag>}</div>
                   <p className="line-clamp-2 text-xs text-muted">{r.about}{starts[r.trigger?.kind] && r.from === 'market' ? ` Usually starts ${(eventType(r.trigger.event)?.label || '').toLowerCase() || starts[r.trigger.kind]}; here it runs once.` : ''}</p>
                 </div>
-                <Button size="sm" aria-label={`Preview ${r.name}`} onClick={() => setSeen(r)}>Preview</Button>
-                <Button size="sm" aria-label={`Use ${r.name}`} onClick={() => use(r)}>Use</Button>
+                <Button aria-label={`Preview ${r.name}`} onClick={() => setSeen(r)}>Preview</Button>
+                <Button aria-label={`Use ${r.name}`} onClick={() => use(r)}>Use</Button>
               </li>
             ))}
             {!rows.length && <li className="px-3 py-4 text-sm text-muted">Nothing matches. Try another word, or create a new one.</li>}

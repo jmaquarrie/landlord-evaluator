@@ -5,13 +5,14 @@ import { useReportFilter } from '../components/ReportEdit.jsx';
 import { REPORTS, wholeReport } from '../../lib/todayCards.js';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { ChartTooltip } from '../../components/ChartTooltip.jsx';
 import { Button, Card, CornerControls, Notice, Sections, Segmented, Stat, Tag, cx, Heading, DataTable, Chip, FigureRow, Answer, Modal, TextButton, Toggle } from '../../components/ui.jsx';
 import { FINANCE_TABS, findSection } from '../../lib/pageSections.js';
 import { groupAgencies, isLettingCompany } from '../../lib/agencies.js';
 import { hashQuery } from '../../router.js';
 import { api, useLoad } from '../api.js';
 import { entityFilter, useSession } from '../session.jsx';
-import { EntityChip, EntityDot, ErrorNotice, Loading, PageHeader, RequireServer, Table, TableHeader } from '../components.jsx';
+import { EntityChip, EntityDot, ErrorNotice, Loading, PageHeader, RequireServer, SkeletonStats, SkeletonTable, Table, TableHeader } from '../components.jsx';
 import { RecordModal, RecordSection } from '../records.jsx';
 import { INSURANCE_FIELDS, LOAN_FIELDS, money } from '../fields.js';
 import { dayMonth, dueTone } from '../format.js';
@@ -31,7 +32,7 @@ import { Behind } from '../components/Behind.jsx';
 import { UntiedLines } from '../components/UntiedLines.jsx';
 import { CategoryList, MonthsChart, PropertyTable, SyncBar, Transactions, gbp, useBehindBooks, useBooks } from './Books.jsx';
 import ReportMenu, { useReport } from '../components/ReportMenu.jsx';
-import { CHART, TOOLTIP } from '../../lib/chartColours.js';
+import { CHART } from '../../lib/chartColours.js';
 
 const gbp2 = (n) => gbp(n, 2);
 const gbp0 = (n) => (n == null ? '—' : `${n < 0 ? '−' : ''}£${Math.abs(Math.round(Number(n))).toLocaleString('en-GB')}`);
@@ -68,7 +69,7 @@ function Finance({ address }) {
     options: [{ value: '', label: 'Not tied to one property' }, ...(props.data || []).map((p) => ({ value: p.id, label: p.name }))],
   };
   const propName = (id) => props.data?.find((p) => p.id === id)?.name ?? '—';
-  const pickEntity = !session.entity && <Notice>Choose one entity in the switcher (top right) to add records here, or add them on a property's page.</Notice>;
+  const pickEntity = !session.entity && <Notice>Choose one owner at the bottom of the menu to add records here, or add them on a property's page.</Notice>;
 
   const { tab, section } = findSection(FINANCE_TABS, address);
   // One month of bank lines, from a bar on the Overview chart.
@@ -164,7 +165,7 @@ const useVacancies = (filter, period) => useLoad(() => api.get('/api/reports/vac
 function BooksReport({ id, filter, period }) {
   const books = useBooks(filter, period);
   if (books.error) return <ErrorNotice error={books.error} onRetry={books.reload} />;
-  if (!books.data) return <Card title={REPORTS[id].title}><Loading /></Card>;
+  if (!books.data) return <Card title={REPORTS[id].title}><SkeletonTable rows={4} cols={3} /></Card>;
   return <BooksCard {...{ id, filter, period }} b={books.data} />;
 }
 
@@ -203,7 +204,7 @@ function FinanceOverview({ filter, period, picker, onDefaultDates }) {
   const header = <PageHeader title="Finance" info="Mirrored from FreeAgent"
     menu={[...report.items, session.isOwner && { label: 'Customise', onClick: () => setCustomising(true) }]} />;
 
-  if (books.loading || (settings.loading && !settings.data)) return <>{header}<Loading /></>;
+  if (books.loading || (settings.loading && !settings.data)) return <>{header}<div className="space-y-4"><SkeletonStats count={4} /><SkeletonTable rows={5} cols={4} /></div></>;
   if (books.error) return <div className="space-y-3 sm:space-y-4">{header}{picker}<ErrorNotice error={books.error} onRetry={books.reload} /></div>;
 
   const b = books.data;
@@ -375,7 +376,7 @@ function BalanceSheet({ filter, period }) {
   const query = { ...filter, from:period.from, to:period.to, granularity };
   const bs = useLoad(() => api.get('/api/reports/balance-sheet', query), JSON.stringify(query));
 
-  if (bs.loading && !bs.data) return <Loading />;
+  if (bs.loading && !bs.data) return <div className="space-y-4"><SkeletonStats count={4} /><SkeletonTable rows={6} cols={4} /></div>;
   if (bs.error) return <ErrorNotice error={bs.error} onRetry={bs.reload} />;
   const r = bs.data;
   const activePeriods = r.periods.filter((p) => !p.isFuture && p.assets);
@@ -430,7 +431,7 @@ function BalanceSheet({ filter, period }) {
                 <CartesianGrid stroke={CHART.grid} vertical={false} />
                 <XAxis dataKey="label" tick={{ fontSize: 11, fill: CHART.axis }} axisLine={{ stroke: CHART.grid }} tickLine={false} />
                 <YAxis tickFormatter={(v) => gbp0(v)} tick={{ fontSize: 11, fill: CHART.axis }} axisLine={false} tickLine={false} width={76} />
-                <Tooltip formatter={(v, n) => [gbp0(v), n]} contentStyle={TOOLTIP} />
+                <Tooltip content={<ChartTooltip formatter={(v, n) => [gbp0(v), n]} />} cursor={{ fill: CHART.hover }} />
                 <Legend wrapperStyle={{ fontSize: 12 }} />
                 <Bar dataKey="assets" name="Total assets" fill={CHART.in} {...bar} />
                 <Bar dataKey="liabilities" name="Total liabilities" fill={CHART.out} {...bar} />
@@ -459,7 +460,7 @@ function BalanceSheet({ filter, period }) {
               </tr>
             </thead>
             <tbody className="tabular-nums">
-              <tr className="bg-paper/40 text-xs font-semibold uppercase tracking-wide text-muted">
+              <tr className="bg-paper/40 text-xs font-medium text-muted">
                 <td className="sticky left-0 bg-paper/95 px-3 py-1.5" colSpan={r.periods.length + 1}>Assets</td>
               </tr>
               <tr>
@@ -479,7 +480,7 @@ function BalanceSheet({ filter, period }) {
                 {r.periods.map((p) => <td key={p.key} className="whitespace-nowrap text-right">{cellVal(p, (x) => x.assets.total)}</td>)}
               </tr>
 
-              <tr className="bg-paper/40 text-xs font-semibold uppercase tracking-wide text-muted">
+              <tr className="bg-paper/40 text-xs font-medium text-muted">
                 <td className="sticky left-0 bg-paper/95 px-3 py-1.5" colSpan={r.periods.length + 1}>Liabilities</td>
               </tr>
               <tr>
@@ -608,7 +609,7 @@ function LoansAndGuarantees({ filter, properties, propName }) {
   const writableEntities = session.entities.filter((e) => session.canWrite(e.id));
   const canAdd = session.entity ? session.canWrite(session.entity.id) : writableEntities.length > 0;
 
-  if (loans.loading) return <Loading />;
+  if (loans.loading) return <div className="space-y-4"><SkeletonStats count={3} /><SkeletonTable rows={5} cols={4} /></div>;
   if (loans.error) return <ErrorNotice error={loans.error} onRetry={loans.reload} />;
 
   const peopleById = new Map((people.data || []).map((p) => [p.id, p.name]));
@@ -727,7 +728,7 @@ function LoansAndGuarantees({ filter, properties, propName }) {
               align: 'right',
               render: (l) => session.canWrite(l.entity_id) && (
                 <Button
-                  size="sm"
+                 
                   onClick={(e) => {
                     e.stopPropagation();
                     setEditing(l);
@@ -775,7 +776,7 @@ function LoansAndGuarantees({ filter, properties, propName }) {
                 label: '',
                 align: 'right',
                 render: (l) => session.canWrite(l.entity_id) && (
-                  <Button size="sm" onClick={() => setEditing(l)}>Edit</Button>
+                  <Button onClick={() => setEditing(l)}>Edit</Button>
                 ),
               },
             ]}
@@ -877,13 +878,13 @@ function AgencyCard({ g }) {
           </div>
           <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted">
             {phone && <a href={`tel:${phone}`} className="hover:underline">{phone}</a>}
-            {email && <a href={`mailto:${email}`} className="text-brand hover:underline">{email}</a>}
-            {site && <a href={site.startsWith('http') ? site : `https://${site}`} target="_blank" rel="noreferrer" className="text-brand hover:underline">{site}</a>}
+            {email && <a href={`mailto:${email}`} className="text-ink hover:underline">{email}</a>}
+            {site && <a href={site.startsWith('http') ? site : `https://${site}`} target="_blank" rel="noreferrer" className="text-ink hover:underline">{site}</a>}
             {g.company?.address && <span>{g.company.address}</span>}
           </div>
         </div>
         {sc && (
-          <span className={cx('flex h-11 w-11 items-center justify-center rounded-full font-display text-base font-bold', tone(sc.score))} title="Score out of 100, last 12 months">{sc.score}</span>
+          <span className={cx('flex h-11 w-11 items-center justify-center rounded-full font-display text-base font-semibold', tone(sc.score))} title="Score out of 100, last 12 months">{sc.score}</span>
         )}
       </div>
       {g.managed.length > 0 && (
@@ -910,12 +911,12 @@ function AgencyCard({ g }) {
         </>
       )}
       {g.members.length > 0 && (
-        <p className="mt-2 text-xs text-muted">People there: {g.members.map((c, i) => <span key={c.id}>{i > 0 && ', '}<a href={`#/contact/${c.id}`} className="text-brand hover:underline">{c.name}</a></span>)}</p>
+        <p className="mt-2 text-xs text-muted">People there: {g.members.map((c, i) => <span key={c.id}>{i > 0 && ', '}<a href={`#/contact/${c.id}`} className="text-ink hover:underline">{c.name}</a></span>)}</p>
       )}
       {mail && (domain || primaryContactId) && (
         <div className="mt-3 border-t border-line pt-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <Button size="sm" onClick={() => setShowEmails((v) => !v)}>
+            <Button onClick={() => setShowEmails((v) => !v)}>
               {showEmails ? 'Hide emails' : 'Show emails'}
             </Button>
             {showEmails && g.managed.length > 0 && (

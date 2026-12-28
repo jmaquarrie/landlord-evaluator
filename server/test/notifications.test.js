@@ -114,10 +114,9 @@ describe('Notification Center API', () => {
     for (let i = 1; i < items.length; i += 1) {
       expect(Date.parse(items[i - 1].occurred_at)).toBeGreaterThanOrEqual(Date.parse(items[i].occurred_at));
     }
-    expect(items[0].id).toBe(`approval:${ids.approval}`);
-    expect(items[1].id).toBe(`email_urgent:${ids.urgentEmail}`);
-    expect(items[2].id).toBe(`call_action:${ids.callAction}`);
-    expect(items[3].id).toBe(`call_transcript:${ids.callTranscript}`);
+    // A task due today counts from midnight, so just after midnight it comes before some of these.
+    expect(items.filter((i) => i.type !== 'task_due').slice(0, 4).map((i) => i.id))
+      .toEqual([`approval:${ids.approval}`, `email_urgent:${ids.urgentEmail}`, `call_action:${ids.callAction}`, `call_transcript:${ids.callTranscript}`]);
   });
 
   it('filters entity-scoped items when entity_id is passed', async () => {

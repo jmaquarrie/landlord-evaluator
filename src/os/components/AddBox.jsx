@@ -25,7 +25,7 @@ export default function AddBox({ added, onAdd, className }) {
                         <span className="block text-sm font-medium text-ink">{b.label}</span>
                         <span className="block text-2xs text-muted">{b.hint}</span>
                       </span>
-                      <Button size="sm" aria-label={`Add ${b.label}`} onClick={() => { onAdd(b.id); setOpen(false); }}>Add</Button>
+                      <Button aria-label={`Add ${b.label}`} onClick={() => { onAdd(b.id); setOpen(false); }}>Add</Button>
                     </li>
                   ))}
                 </ul>

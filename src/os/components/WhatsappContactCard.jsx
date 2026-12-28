@@ -7,7 +7,7 @@ import { showToast } from '../toast.js';
 export default function WhatsappContactCard({ contact }) {
   const threads = useLoad(
     () => (contact?.id ? api.get('/api/whatsapp/threads', { contact_id: contact.id }) : Promise.resolve([])),
-    [contact?.id],
+    `wa-contact:${contact?.id || ''}`,
   );
   const [body, setBody] = useState('');
   const [sending, setSending] = useState(false);
@@ -57,7 +57,7 @@ export default function WhatsappContactCard({ contact }) {
           <TextArea value={body} onChange={(e) => setBody(e.target.value)} rows={2} placeholder="Draft a WhatsApp message…" />
         </Field>
         <div className="flex justify-end">
-          <Button size="sm" disabled={sending || !body.trim()} onClick={queue}>
+          <Button disabled={sending || !body.trim()} onClick={queue}>
             {sending ? 'Queuing…' : 'Queue reply'}
           </Button>
         </div>

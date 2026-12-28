@@ -109,7 +109,7 @@ export default function EmailSettingsSection() {
         <TimelineCard settings={all.data} canEdit={canEdit} onSaved={all.reload} />
       </FoldingCards>
       {canEdit && (dirty || msg) && (
-        <div className="panel sticky bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-10 flex items-center justify-end gap-3 px-3.5 py-2.5 lg:bottom-3">
+        <div className="panel sticky bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-10 flex items-center justify-end gap-3 px-3 py-2 lg:bottom-3">
           {msg && !dirty ? <span className="text-sm text-muted">{msg}</span> : <span className="text-sm text-muted">Unsaved changes</span>}
           {dirty && <Button variant="primary" disabled={saving} onClick={()=>save()}>{saving ? 'Saving…' : 'Save email settings'}</Button>}
         </div>
@@ -155,7 +155,7 @@ function AccountsCard({ form, set, saveAccounts, canEdit, lastEmail, properties 
                   ...(a.propertyId && !(properties.data || []).some((p) => p.id === a.propertyId) ? [{ value: a.propertyId, label: properties.data ? 'Deleted property' : 'Loading…' }] : [])]} />
               <Toggle label="Import every email" checked={!!a.importAll} onChange={(importAll) => canEdit && setRow(i, { importAll })} />
               <Toggle label="Track sent mail" checked={!!a.sent} onChange={(sent) => canEdit && setRow(i, { sent })} />
-              {canEdit && <Button size="sm" onClick={() => saveAccounts(form.accounts.filter((_, j) => j !== i))}>Remove</Button>}
+              {canEdit && <Button onClick={() => saveAccounts(form.accounts.filter((_, j) => j !== i))}>Remove</Button>}
               <div className="basis-full 2xl:col-span-full">
                 <TextButton aria-expanded={signing === a.address} onClick={() => setSigning(signing === a.address ? null : a.address)}>
                   {signing === a.address ? 'Close signature' : a.signatureHtml ? 'Edit signature' : 'Add signature'}
@@ -216,7 +216,7 @@ function ConnectGuide() {
   return (
     <div className="mb-4 rounded-lg border border-line bg-paper/60 p-3">
       <ol className="list-decimal space-y-1.5 pl-5 text-sm text-ink/90">
-        <li><a className="font-medium text-brand underline" download="nectaros-inbox.json" href={inboxWorkflow}>Download the n8n workflow</a> and import it into your n8n.</li>
+        <li><a className="font-medium text-ink underline decoration-edge underline-offset-2" download="nectaros-inbox.json" href={inboxWorkflow}>Download the n8n workflow</a> and import it into your n8n.</li>
         <li>Connect <b>Incoming mail</b> to the mailbox by IMAP (Gmail: imap.gmail.com, port 993, TLS, app password). Leave messages unread.</li>
         <li>In <b>Screen text only</b>, set <code>account</code> to the address as listed here. Make one copy of the workflow per account.</li>
         <li>On both HTTP nodes set the header <code>Authorization: Bearer &lt;API_TOKEN&gt;</code> and your NectarOS address.</li>
@@ -241,7 +241,7 @@ function UrgentCard({ form, set, canEdit, types }) {
                 <div className="flex flex-wrap items-end gap-2">
                   <TextInput className="min-w-[180px] flex-1" placeholder="lettingagent.co.uk" disabled={!canEdit} value={r.domain || ''} onChange={(domain) => setRow(i, { domain })} />
                   <Select disabled={!canEdit} value={r.type || types[0]} onChange={(type) => setRow(i, { type })} options={types.map((t) => ({ value: t, label: t }))} />
-                  {canEdit && <Button size="sm" onClick={() => set({ domains: form.domains.filter((_, j) => j !== i) })}>Remove</Button>}
+                  {canEdit && <Button onClick={() => set({ domains: form.domains.filter((_, j) => j !== i) })}>Remove</Button>}
                 </div>
                 <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1.5">
                   <Toggle label="Draft replies" checked={r.autoDraft !== false} onChange={(v) => canEdit && setRow(i, { autoDraft: v })} />
@@ -251,7 +251,7 @@ function UrgentCard({ form, set, canEdit, types }) {
               </li>
             ))}
           </ul>
-          {canEdit && <Button className="mt-2" size="sm" onClick={() => set({ domains: [...form.domains, { domain: '', type: types[0] }] })}>Add domain</Button>}
+          {canEdit && <Button className="mt-2" onClick={() => set({ domains: [...form.domains, { domain: '', type: types[0] }] })}>Add domain</Button>}
         </section>
 
         <section className="rounded-lg border border-line p-3">
@@ -349,7 +349,7 @@ function SkippedCard({ onFollow }) {
                 <div className="truncate text-sm text-ink">{r.subject || '(no subject)'}</div>
                 <div className="truncate text-xs text-muted">{r.from_address} · {r.reason || r.method} · {new Date(r.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</div>
               </div>
-              {r.from_address && <Button size="sm" onClick={() => onFollow(r.from_address.toLowerCase())}>Follow sender</Button>}
+              {r.from_address && <Button onClick={() => onFollow(r.from_address.toLowerCase())}>Follow sender</Button>}
             </li>
           ))}
         </ul>
@@ -408,11 +408,11 @@ function SendingCard({ form, set, saved }) {
       {via === 'google' && (
         <p className="mt-2 text-xs text-muted">
           Approved emails send immediately from your connected Google account without n8n or Hermes. Connect Google in{' '}
-          <a className="font-medium text-brand underline" href="#/settings/autopilot">Settings › Autopilot &amp; rules</a>.
+          <a className="font-medium text-ink underline decoration-edge underline-offset-2" href="#/settings/autopilot">Settings › Autopilot &amp; rules</a>.
         </p>
       )}
       {via === 'n8n' && form.accounts.some((a) => a.signatureHtml) && (
-        <p className="mt-2 text-xs text-muted">Signatures need the sending workflow from 23 December 2026 or later. If yours is older, <a className="font-medium text-brand underline" download="nectaros-send-gmail.json" href={gmailWorkflow}>download the Gmail one</a> or <a className="font-medium text-brand underline" download="nectaros-send.json" href={sendWorkflow}>the SMTP one</a> and import it again. Until then emails go as plain text.</p>
+        <p className="mt-2 text-xs text-muted">Signatures need the sending workflow from 23 December 2026 or later. If yours is older, <a className="font-medium text-ink underline decoration-edge underline-offset-2" download="nectaros-send-gmail.json" href={gmailWorkflow}>download the Gmail one</a> or <a className="font-medium text-ink underline decoration-edge underline-offset-2" download="nectaros-send.json" href={sendWorkflow}>the SMTP one</a> and import it again. Until then emails go as plain text.</p>
       )}
       {via === 'hermes' && <p className="mt-2 text-xs text-muted">Hermes sends only when its scheduled email job runs (below). If you use n8n for incoming mail, choose n8n here too.</p>}
       {(guide || (via === 'n8n' && box.data && !box.data.last_sent_at)) && via === 'n8n' && (
@@ -420,7 +420,7 @@ function SendingCard({ form, set, saved }) {
         <Segmented value={gmail ? 'gmail' : 'smtp'} onChange={(v) => setGmail(v === 'gmail')} options={[{ value: 'gmail', label: 'Gmail account in n8n' }, { value: 'smtp', label: 'Other mailbox (SMTP)' }]} />
         <ol className="mt-3 list-decimal space-y-1.5 pl-5">
           <li>{(saved.sendVia || 'hermes') === 'n8n' ? 'n8n is chosen above.' : 'Save this page with n8n chosen.'}</li>
-          <li><a className="font-medium text-brand underline" download={gmail ? 'nectaros-send-gmail.json' : 'nectaros-send.json'} href={gmail ? gmailWorkflow : sendWorkflow}>Download the sending workflow</a> and import it into your n8n.</li>
+          <li><a className="font-medium text-ink underline decoration-edge underline-offset-2" download={gmail ? 'nectaros-send-gmail.json' : 'nectaros-send.json'} href={gmail ? gmailWorkflow : sendWorkflow}>Download the sending workflow</a> and import it into your n8n.</li>
           {gmail ? <li>On <b>Which Gmail account</b>, <b>Find the conversation</b>, <b>Send email</b> and <b>Read its message ID</b>, choose the same Gmail sign-in (Gmail OAuth2). If they differ, nothing is sent.</li>
             : <li>On <b>Send email</b>, add an SMTP credential (Gmail: smtp.gmail.com, port 465, SSL, app password).</li>}
           <li>On the three NectarOS nodes, use the same header credential and address as your incoming workflow.</li>
@@ -440,8 +440,8 @@ function SendingCard({ form, set, saved }) {
                 <p className="break-words text-xs text-muted">To {m.to.join(', ')}</p>
                 <p className={m.late ? 'text-xs text-rose-700' : 'text-xs text-muted'}>{m.why || 'On its way'}</p>
               </div>
-              {m.late && <Button size="sm" disabled={busy === m.id} onClick={() => act(m.id, () => api.post(`/api/email/outbox/${m.id}/send-again`))}>Send again</Button>}
-              <Button size="sm" disabled={busy === m.id} onClick={() => act(m.id, () => api.post(`/api/approvals/${m.id}/complete`, { ok: false, result: { error: 'Cancelled before it was sent' } }))}>Don&apos;t send</Button>
+              {m.late && <Button disabled={busy === m.id} onClick={() => act(m.id, () => api.post(`/api/email/outbox/${m.id}/send-again`))}>Send again</Button>}
+              <Button disabled={busy === m.id} onClick={() => act(m.id, () => api.post(`/api/approvals/${m.id}/complete`, { ok: false, result: { error: 'Cancelled before it was sent' } }))}>Don&apos;t send</Button>
             </li>
           ))}
         </ul>
@@ -470,7 +470,7 @@ function HermesJobCard({ form, set, canEdit }) {
           </div>
           <pre tabIndex={0} className="max-h-40 overflow-auto whitespace-pre-wrap rounded-lg bg-paper p-3 text-xs">{command}</pre>
           <div className="mt-2 flex flex-wrap items-center gap-2">
-            <Button size="sm" onClick={async () => { await navigator.clipboard?.writeText(command); setCopied(true); }}>{copied ? 'Copied' : 'Copy'}</Button>
+            <Button onClick={async () => { await navigator.clipboard?.writeText(command); setCopied(true); }}>{copied ? 'Copied' : 'Copy'}</Button>
             <span className="text-xs text-muted">Run on the Hermes machine. Needs the NectarOS tools in Hermes. The agent is the one for Email scraping &amp; triage.</span>
           </div>
         </>
@@ -495,7 +495,7 @@ function TimelineCard({ settings, canEdit, onSaved }) {
     } catch (e) { setError(e); }
   };
   return (
-    <Card title="Contacts from email" actions={canEdit && <Button size="sm" onClick={save}>{done ? 'Saved' : 'Save'}</Button>}>
+    <Card title="Contacts from email" actions={canEdit && <Button onClick={save}>{done ? 'Saved' : 'Save'}</Button>}>
       <ErrorNotice error={error} />
       <div className="grid gap-3 sm:grid-cols-2">
         <TextInput label="Don't log on contact timelines" info="Domains, e.g. property portal alerts" disabled={!canEdit}

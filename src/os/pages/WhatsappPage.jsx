@@ -26,7 +26,7 @@ const formatTime = (iso) => {
 };
 
 function SetupModal({ open, onClose }) {
-  const cfg = useLoad(() => (open ? api.get('/api/whatsapp/config') : Promise.resolve(null)), [open]);
+  const cfg = useLoad(() => (open ? api.get('/api/whatsapp/config') : Promise.resolve(null)), `wa-cfg:${open}`);
   const [form, setForm] = useState(null);
   const [saving, setSaving] = useState(false);
 
@@ -231,12 +231,12 @@ function WhatsappInner({ phoneParam }) {
   const [setupOpen, setSetupOpen] = useState(false);
   const [logOpen, setLogOpen] = useState(false);
 
-  const threads = useLoad(() => api.get('/api/whatsapp/threads', { ...(status ? { status } : {}), ...(q.trim() ? { q: q.trim() } : {}) }), [status, q]);
-  const contacts = useLoad(() => api.get('/api/contacts', { limit: 200 }), []);
-  const properties = useLoad(() => api.get('/api/properties', { limit: 200 }), []);
+  const threads = useLoad(() => api.get('/api/whatsapp/threads', { ...(status ? { status } : {}), ...(q.trim() ? { q: q.trim() } : {}) }), `wa-threads:${status}:${q.trim()}`);
+  const contacts = useLoad(() => api.get('/api/contacts', { limit: 200 }), 'wa-contacts');
+  const properties = useLoad(() => api.get('/api/properties', { limit: 200 }), 'wa-properties');
   const activeThread = useLoad(
     () => (selected ? api.get(`/api/whatsapp/threads/${encodeURIComponent(selected)}`) : Promise.resolve(null)),
-    [selected],
+    `wa-thread:${selected || ''}`,
   );
 
   useEffect(() => {
@@ -364,15 +364,15 @@ function WhatsappInner({ phoneParam }) {
                   <p className="text-xs text-muted">{selected}</p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <Button size="sm" onClick={() => patchThread({ status: 'read' }, 'Marked as read.')}>Mark read</Button>
-                  <Button size="sm" onClick={() => patchThread({ status: 'archived' }, 'Thread archived.')}>Archive</Button>
+                  <Button onClick={() => patchThread({ status: 'read' }, 'Marked as read.')}>Mark read</Button>
+                  <Button onClick={() => patchThread({ status: 'archived' }, 'Thread archived.')}>Archive</Button>
                 </div>
               </div>
 
               <div className="grid gap-2 sm:grid-cols-2">
                 <Field label="Linked contact">
                   <Picker
-                    size="sm"
+                   
                     aria-label="Linked contact"
                     value={activeThread.data?.contact_id || ''}
                     onChange={(e) => patchThread({ contact_id: e.target.value || null }, 'Contact updated.')}
@@ -383,7 +383,7 @@ function WhatsappInner({ phoneParam }) {
                 </Field>
                 <Field label="Linked property">
                   <Picker
-                    size="sm"
+                   
                     aria-label="Linked property"
                     value={activeThread.data?.property_id || ''}
                     onChange={(e) => patchThread({ property_id: e.target.value || null }, 'Property updated.')}

@@ -102,7 +102,7 @@ function Row({ item, open, onToggle }) {
               </div>
             ))}
           </dl>
-          <div className="flex justify-end"><Button size="sm" onClick={copy}>{copied ? 'Copied' : 'Copy details'}</Button></div>
+          <div className="flex justify-end"><Button onClick={copy}>{copied ? 'Copied' : 'Copy details'}</Button></div>
         </div>
       )}
     </div>

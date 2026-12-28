@@ -53,7 +53,7 @@ function BookingReview({ ev, runId, act, busy }) {
       <div className="flex flex-wrap items-end gap-2">
         <TextInput type="datetime-local" label="Start" value={start} onChange={setStart} />
         <TextInput type="datetime-local" label="End" value={end} onChange={setEnd} />
-        <Button size="sm" disabled={busy || !(Date.parse(end) > Date.parse(start))}
+        <Button disabled={busy || !(Date.parse(end) > Date.parse(start))}
           onClick={() => act(() => api.post(`/api/runs/${runId}/bookings/${ev.id}`, { start: new Date(start).toISOString(), end: new Date(end).toISOString() }))}>Add to calendar</Button>
       </div>
     </details>
@@ -72,7 +72,7 @@ function EmailCard({ email, dryRun, canReply, busy, onReply }) {
           <div className="font-semibold text-ink">{email.subject}</div>
         </div>
         {canReply && !incoming && !reply && (
-          <Button size="sm" onClick={() => setReply({ from: email.to_addresses?.[0] || 'contractor@example.com', subject: `Re: ${email.subject || ''}`, body: 'Thanks, I can do £450 on Tuesday morning.' })}>Pretend they reply</Button>
+          <Button onClick={() => setReply({ from: email.to_addresses?.[0] || 'contractor@example.com', subject: `Re: ${email.subject || ''}`, body: 'Thanks, I can do £450 on Tuesday morning.' })}>Pretend they reply</Button>
         )}
       </div>
       <p className="whitespace-pre-wrap text-ink">{email.body}</p>
@@ -87,8 +87,8 @@ function EmailCard({ email, dryRun, canReply, busy, onReply }) {
           </div>
           <TextArea label="What they say" rows={2} value={reply.body} onChange={(v) => setReply({ ...reply, body: v })} />
           <div className="flex flex-wrap gap-1.5">
-            <Button size="sm" onClick={() => setReply(null)}>Cancel</Button>
-            <Button type="submit" size="sm" variant="primary" disabled={busy}>Send the pretend reply</Button>
+            <Button onClick={() => setReply(null)}>Cancel</Button>
+            <Button type="submit" variant="primary" disabled={busy}>Send the pretend reply</Button>
           </div>
         </form>
       )}
@@ -131,10 +131,10 @@ function Problem({ error, recipeId, busy, onRetry, onSkip }) {
       <span className="block">{p.fix}</span>
       {(onRetry || onSkip || p.link || p.edit) && (
         <span className="mt-2 flex flex-wrap items-center gap-1.5">
-          {onRetry && <Button size="sm" disabled={busy} onClick={onRetry}>Try again</Button>}
-          {onSkip && <Button size="sm" disabled={busy} onClick={onSkip}>Skip this step</Button>}
-          {p.link && <Button size="sm" href={p.link.href}>{p.link.label}</Button>}
-          {p.edit && recipeId && <Button size="sm" href={`#/recipes/${recipeId}`}>Open the recipe</Button>}
+          {onRetry && <Button disabled={busy} onClick={onRetry}>Try again</Button>}
+          {onSkip && <Button disabled={busy} onClick={onSkip}>Skip this step</Button>}
+          {p.link && <Button href={p.link.href}>{p.link.label}</Button>}
+          {p.edit && recipeId && <Button href={`#/recipes/${recipeId}`}>Open the recipe</Button>}
         </span>
       )}
       {p.more && <details className="mt-1.5 text-xs"><summary>Exact message</summary><span className="break-words">{p.more}</span></details>}
@@ -183,7 +183,7 @@ function RunStep({ sr, data, busy, act, onReply }) {
   };
 
   return (
-    <li className="panel relative space-y-2 p-2.5 sm:p-3">
+    <li className="panel relative space-y-2 p-3 sm:p-4">
       <span className={cx('absolute -left-4 top-4 h-2.5 w-2.5 -translate-x-[0.5px] rounded-full ring-2', DOTS[state.tone] || DOTS.neutral)} aria-hidden="true" />
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex min-w-0 flex-wrap items-center gap-1.5">
@@ -202,13 +202,13 @@ function RunStep({ sr, data, busy, act, onReply }) {
       {held && (retrying || sr.error) && <p className="text-xs text-muted">{run.status === 'paused' ? 'Due' : sr.defer_reason === 'delivery' ? 'Checks again' : retrying ? 'Tries again by itself' : 'Starts by itself'} {londonTime(sr.wake_at)}.</p>}
       {!retrying && (maySkip || mayRunNow) && (
         <div className="flex flex-wrap gap-1.5">
-          {mayRunNow && <Button size="sm" disabled={busy} onClick={runNow}>Do it now</Button>}
-          {maySkip && <Button size="sm" disabled={busy} onClick={skip}>Skip this step</Button>}
+          {mayRunNow && <Button disabled={busy} onClick={runNow}>Do it now</Button>}
+          {maySkip && <Button disabled={busy} onClick={skip}>Skip this step</Button>}
         </div>
       )}
 
       {type === 'data.process' && step.config?.operation === 'document' && typeof sr.output?.value === 'string' && (
-        <Button size="sm" onClick={() => {
+        <Button onClick={() => {
           const url = URL.createObjectURL(new Blob([sr.output.value], { type: 'text/markdown' }));
           const link = document.createElement('a');
           link.href = url;
@@ -357,24 +357,24 @@ export default function RecipeRunPage({ runId }) {
             <p className="text-sm leading-relaxed text-ink"><LinkedText>{runHeadline(load.data)}</LinkedText></p>
             {summary && <p className="text-xs leading-relaxed text-muted">{summary}</p>}
             <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted">
-              {run.record_type && run.record_id && <span>For {attached?.href ? <a className="font-medium text-brand hover:underline" href={attached.href}>{attached.label}</a> : attached?.label || 'a deleted record'}</span>}
-              {run.property_id && run.record_type !== 'property' && <a href={`#/property/${run.property_id}`} className="font-medium text-brand hover:underline">Open the property</a>}
+              {run.record_type && run.record_id && <span>For {attached?.href ? <a className="font-medium text-ink hover:underline" href={attached.href}>{attached.label}</a> : attached?.label || 'a deleted record'}</span>}
+              {run.property_id && run.record_type !== 'property' && <a href={`#/property/${run.property_id}`} className="font-medium text-ink hover:underline">Open the property</a>}
               <span>Started {londonTime(run.started_at)}</span>
               {finished && run.finished_at && <span>Ended {londonTime(run.finished_at)}</span>}
             </div>
           </div>
           <div className="flex shrink-0 flex-wrap items-center gap-1.5">
-            {!finished && <Button size="sm" variant="danger" disabled={busy} onClick={stop}>Stop</Button>}
-            {!finished && run.status !== 'paused' && ['running', 'waiting'].includes(run.status) && <Button size="sm" disabled={busy} onClick={() => post('pause')}>Pause</Button>}
-            <ActionsMenu size="sm" items={[
+            {!finished && <Button variant="danger" disabled={busy} onClick={stop}>Stop</Button>}
+            {!finished && run.status !== 'paused' && ['running', 'waiting'].includes(run.status) && <Button disabled={busy} onClick={() => post('pause')}>Pause</Button>}
+            <ActionsMenu items={[
               run.recipe_id && { label: again, icon: 'edit', onClick: () => navigate(`/recipes/${run.recipe_id}`) },
               run.recipe_id && { label: 'Rename', onClick: () => act(() => renameRecipe({ ...recipe, id: run.recipe_id })) },
               run.recipe_id && { label: 'Duplicate', onClick: () => setDuplicating(true) },
               run.one_shot && { label: 'All one-shots', onClick: () => navigate('/recipes/one-shots') },
             ]}/>
-            <ActivityButton size="sm" type="recipe_run" id={run.id} />
-            {run.status === 'paused' ? <Button size="sm" variant="primary" disabled={busy} onClick={() => post('resume')}>Carry on</Button>
-              : !finished && run.dry_run && run.status !== 'awaiting_approval' && <Button size="sm" variant="primary" disabled={busy} onClick={() => post('tick', { advanceMinutes: 2880 })}>Jump ahead 2 days</Button>}
+            <ActivityButton type="recipe_run" id={run.id} />
+            {run.status === 'paused' ? <Button variant="primary" disabled={busy} onClick={() => post('resume')}>Carry on</Button>
+              : !finished && run.dry_run && run.status !== 'awaiting_approval' && <Button variant="primary" disabled={busy} onClick={() => post('tick', { advanceMinutes: 2880 })}>Jump ahead 2 days</Button>}
           </div>
         </div>
       </Card>
@@ -391,7 +391,7 @@ export default function RecipeRunPage({ runId }) {
             {theirs.map((a) => (
               <li key={a.id} className="flex flex-wrap items-center justify-between gap-2 py-2 first:pt-0 last:pb-0">
                 <span className="min-w-0 text-sm"><strong className="block">{a.title}</strong><span className="line-clamp-2 text-xs text-muted">{a.summary}</span></span>
-                <Button size="sm" disabled={busy} onClick={() => setDeciding(a.id)}>Review</Button>
+                <Button disabled={busy} onClick={() => setDeciding(a.id)}>Review</Button>
               </li>
             ))}
           </ul>
@@ -404,7 +404,7 @@ export default function RecipeRunPage({ runId }) {
             {branches.map((b) => (
               <li key={b.id} className="flex flex-wrap items-center justify-between gap-2 py-2 first:pt-0 last:pb-0">
                 <span className="min-w-0">
-                  <a className="font-medium text-brand hover:underline" href={`#/recipes/runs/${b.id}`}>{b.item_label}</a>
+                  <a className="font-medium text-ink hover:underline" href={`#/recipes/runs/${b.id}`}>{b.item_label}</a>
                   <span className="block text-xs text-muted">{b.status === 'failed' && b.error ? explainProblem(b.error).what : b.current_step_id && !isFinished(b) ? `At “${nameOf(b.current_step_id)}”` : 'Nothing left to do'}</span>
                 </span>
                 <State is={runState(b.status)} />
@@ -418,7 +418,7 @@ export default function RecipeRunPage({ runId }) {
         <Card title="In your calendar">
           <div className="space-y-1.5">
             {calendarEvents.map((ev) => (
-              <div key={ev.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-paper/50 px-2.5 py-2 text-xs sm:text-sm">
+              <div key={ev.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-paper/50 px-2.5 py-2 text-sm ">
                 <div className="min-w-0">
                   <div className="font-medium text-ink">{ev.title}</div>
                   <div className="text-xs text-muted">
@@ -459,7 +459,7 @@ export default function RecipeRunPage({ runId }) {
 
       {propertyLog.length > 0 && (
         <Card title="Notes added to the property">
-          <ul className="divide-y divide-line text-xs sm:text-sm">
+          <ul className="divide-y divide-line text-sm ">
             {propertyLog.map((entry) => (
               <li key={entry.id} className="flex flex-wrap items-baseline justify-between gap-2 py-1.5 first:pt-0 last:pb-0">
                 <p className="min-w-0 text-ink">{entry.text}</p>

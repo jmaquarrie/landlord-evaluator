@@ -5,14 +5,13 @@ import RecordRecipe from '../components/RecordRecipe.jsx';
 // Email: mail from the domains in Settings > Email, with AI drafts, chat about an email, and
 // sending through the approval queue (Hermes or n8n sends). Server: server/src/routes/email.js.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Card, Chip, Notice, Segmented, Select, Tag, TextArea, TextInput, cx, IconButton, TextButton, BackLink, Input, Picker, Heading } from '../../components/ui.jsx';
+import { Button, Card, Chip, Notice, Segmented, Select, Tag, TextArea, TextInput, cx, IconButton, TextButton, BackLink, Input, Picker, Heading, Avatar } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
-import { ActionsMenu, ErrorNotice, Loading, PageHeader, RequireServer, SkeletonList } from '../components.jsx';
+import { ActionsMenu, ErrorNotice, Loading, PageHeader, RequireServer, SkeletonDetail, SkeletonList } from '../components.jsx';
 import EmailFiles from '../components/EmailFiles.jsx';
 import { inboxChanged } from '../inboxCounts.js';
 import RemindMenu from '../components/RemindMenu.jsx';
-import { initials } from '../format.js';
 import { entityFilter, useSession } from '../session.jsx';
 import { CreateTaskModal, PendingApprovalsStrip } from '../components/CallsInbox.jsx';
 import { navigate, hashQuery } from '../../router.js';
@@ -38,9 +37,8 @@ function ConversationTag({email}) {
 /** The initials circle of someone who is in Contacts. */
 function KnownContact({ contact, small }) {
   return (
-    <span title={`${contact.name} is in Contacts`}
-      className={cx('flex shrink-0 items-center justify-center rounded-full bg-brand-soft font-bold text-brand', small ? 'h-6 w-6 text-2xs' : 'h-9 w-9 text-sm')}>
-      <span aria-hidden="true">{initials(contact.name)}</span><span className="sr-only">In Contacts: </span>
+    <span title={`${contact.name} is in Contacts`} className="inline-flex shrink-0">
+      <Avatar name={contact.name} size={small ? 'sm' : 'lg'} /><span className="sr-only">In Contacts: </span>
     </span>
   );
 }
@@ -307,7 +305,7 @@ function Email({ id }) {
         refresh={{ busy: syncing, onClick: syncNow }}
         menu={[showHermesCheck && { label: starting || running ? 'Checking…' : 'Check with Hermes', icon: 'refresh', disabled: starting || running, onClick: start }]}
         main={session.isOwner && { label: 'New email', onClick: () => setWriting(true) }} />
-      {synced && <p role="status" className="mb-2 text-xs text-muted">List refreshed.{session.isAdmin && <> To make n8n check your email too, <a className="font-medium text-brand underline" href="#/settings/workflows">add its API key</a>.</>}</p>}
+      {synced && <p role="status" className="mb-2 text-xs text-muted">List refreshed.{session.isAdmin && <> To make n8n check your email too, <a className="font-medium text-ink underline decoration-edge underline-offset-2" href="#/settings/workflows">add its API key</a>.</>}</p>}
       <ErrorNotice error={problem || sync.error} onRetry={showHermesCheck ? sync.reload : reloadAll}/>
       {run?.error && !running && <p className="mb-2 text-xs text-rose-700">{run.error}</p>}
       <div className="mb-2 flex flex-col gap-1.5 lg:flex-row lg:flex-wrap lg:items-center lg:gap-2">
@@ -331,29 +329,29 @@ function Email({ id }) {
         {/* One line on a phone (F-445). */}
         <div className="flex w-full min-w-0 flex-nowrap items-center gap-1.5 sm:contents">
           {(prefs.data?.inboxes?.length > 1 || inbox) && (
-            <Picker size="sm" aria-label="Inbox" title="Show email sent to one of your inboxes" value={inbox} onChange={(e) => setInbox(e.target.value)}
+            <Picker aria-label="Inbox" title="Show email sent to one of your inboxes" value={inbox} onChange={(e) => setInbox(e.target.value)}
               className="min-w-0 flex-1 sm:max-w-[240px] sm:flex-none">
               <option value="">All inboxes</option>
               {(prefs.data?.inboxes || []).map((a) => <option key={a.address} value={a.address}>{a.label ? `${a.label} · ${a.address}` : a.address}</option>)}
             </Picker>
           )}
-          <Picker size="sm" aria-label="Sender type" value={type} onChange={(e) => setType(e.target.value)} className="min-w-0 flex-1 sm:flex-none">
+          <Picker aria-label="Sender type" value={type} onChange={(e) => setType(e.target.value)} className="min-w-0 flex-1 sm:flex-none">
             <option value="">Every sender</option>
             {(types.data?.email_domain_types || []).map((t) => <option key={t} value={t}>{t}</option>)}
           </Picker>
-          <Picker size="sm" aria-label="Filter by tag" value={tag} onChange={e => setTag(e.target.value)}
+          <Picker aria-label="Filter by tag" value={tag} onChange={e => setTag(e.target.value)}
             className="min-w-0 max-w-full flex-1 sm:flex-none">
             <option value="">All tags</option>
             {filterTags.map(t => <option key={t} value={t}>#{t}</option>)}
           </Picker>
         </div>
         <div className="relative flex w-full min-w-0 flex-nowrap items-center gap-1.5 lg:min-w-[260px] lg:flex-1">
-          <Input size="sm" type="search" aria-label="Search email" placeholder="Search email" value={q} onChange={(e) => setQ(e.target.value)}
+          <Input type="search" aria-label="Search email" placeholder="Search email" value={q} onChange={(e) => setQ(e.target.value)}
             className="min-w-0 flex-1" />
-          <Button size="sm" onClick={() => setBuilderOpen((o) => !o)} aria-expanded={builderOpen}>
+          <Button onClick={() => setBuilderOpen((o) => !o)} aria-expanded={builderOpen}>
             Filters
           </Button>
-          {filtered && <Button size="sm" onClick={clearQueryBuilder}>Clear</Button>}
+          {filtered && <Button onClick={clearQueryBuilder}>Clear</Button>}
           {builderOpen && (
             <div className="panel-pop absolute right-0 top-full z-20 mt-1.5 w-80 max-w-[calc(100vw-2rem)] p-3 space-y-2.5">
               <div className="flex items-center justify-between">
@@ -370,8 +368,8 @@ function Email({ id }) {
                 <span>has:attachment (only emails with files)</span>
               </label>
               <div className="flex items-center justify-end gap-2 pt-1 border-t border-line">
-                <Button size="sm" onClick={clearQueryBuilder}>Clear</Button>
-                <Button size="sm" variant="primary" onClick={applyQueryBuilder}>Apply</Button>
+                <Button onClick={clearQueryBuilder}>Clear</Button>
+                <Button variant="primary" onClick={applyQueryBuilder}>Apply</Button>
               </div>
             </div>
           )}
@@ -392,11 +390,11 @@ function Email({ id }) {
                 <>
                   <span className="text-xs font-semibold tabular-nums text-ink">{picked.length}<span className="sr-only"> selected</span></span>
                   {/* On Drafts, Archive is about the draft; the email itself stays where it is (F-515). */}
-                  {status === 'drafts' ? <Button size="sm" disabled={bulkBusy} onClick={() => bulk({ ids: pickedIds, action: 'archive-drafts' }, 'archived from Drafts')}>Archive draft</Button>
-                    : status === 'drafts-archived' ? <Button size="sm" disabled={bulkBusy} onClick={() => bulk({ ids: pickedIds, action: 'restore-drafts' }, 'back in Drafts')}>Restore draft</Button>
+                  {status === 'drafts' ? <Button disabled={bulkBusy} onClick={() => bulk({ ids: pickedIds, action: 'archive-drafts' }, 'archived from Drafts')}>Archive draft</Button>
+                    : status === 'drafts-archived' ? <Button disabled={bulkBusy} onClick={() => bulk({ ids: pickedIds, action: 'restore-drafts' }, 'back in Drafts')}>Restore draft</Button>
                     : status === 'done'
-                    ? <Button size="sm" disabled={bulkBusy} onClick={() => bulk({ ids: pickedIds, action: 'reopen' }, 'moved to To do')}>Move to To do</Button>
-                    : <Button size="sm" disabled={bulkBusy} onClick={() => bulk({ ids: pickedIds, action: 'archive' }, 'archived')}>Archive</Button>}
+                    ? <Button disabled={bulkBusy} onClick={() => bulk({ ids: pickedIds, action: 'reopen' }, 'moved to To do')}>Move to To do</Button>
+                    : <Button disabled={bulkBusy} onClick={() => bulk({ ids: pickedIds, action: 'archive' }, 'archived')}>Archive</Button>}
                   <RemindMenu disabled={bulkBusy} remindAt={prefs.data?.remindAt}
                     onPick={(at) => bulk({ ids: pickedIds, action: 'later', remind_at: at }, `put off until ${remindLabel(at)}`)} />
                   <ActionsMenu icon="more" label="More for selected emails" disabled={bulkBusy} items={[status === 'done'
@@ -413,7 +411,7 @@ function Email({ id }) {
           {list.loading ? <SkeletonList rows={6} className="border-0 shadow-none" /> : list.error ? null : rows.length === 0 ? (
             <p className="p-3 sm:p-4 text-sm text-muted">
               {noMailbox && !filtered && ['open', 'all'].includes(status)
-                ? <>No email account is connected yet.{session.isAdmin && <> <a href="#/settings/email" className="text-brand underline">Add one in Settings › Email</a>.</>}</>
+                ? <>No email account is connected yet.{session.isAdmin && <> <a href="#/settings/email" className="text-ink underline decoration-edge underline-offset-2">Add one in Settings › Email</a>.</>}</>
                 : filtered
                 ? 'No emails match these filters.'
                 : status === 'drafts'
@@ -489,7 +487,7 @@ function Email({ id }) {
                       <div className="flex items-center justify-between gap-2 pb-1.5 pl-9 pr-3 text-2xs">
                         <span className="truncate text-muted" title={e.attention_reason || ''}>{e.attention_reason || 'Flagged for review'}</span>
                         <Button
-                          size="sm"
+                         
                          
                           disabled={actionBusy === e.id}
                           onClick={() => markActioned(e.id)}
@@ -534,12 +532,12 @@ function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged,
   const tagChoices = useLoad(() => api.get('/api/email/tags').catch(() => []), 'email-tags');
   const d = detail.data?.email?.id === id ? detail.data : null;
   if (detail.error) return <Card><ErrorNotice error={detail.error} onRetry={detail.reload} /></Card>;
-  if (!d) return <Card className="min-h-[320px]"><Loading /></Card>;
+  if (!d) return <Card className="min-h-[320px]"><SkeletonDetail /></Card>;
   const e = d.email;
   const changed = () => { detail.reload(); onChanged(); };
   const active = d.drafts.find((x) => ['proposed', 'draft', 'failed'].includes(x.status));
   return (
-    <div className="min-w-0 space-y-3">
+    <div className="min-w-0 max-w-3xl space-y-3">
       <BackLink className="lg:hidden" onClick={() => navigate('/email')}>Email</BackLink>
       {sessionOwner && <PendingApprovalsStrip key={'decisions-' + id} recordPath={`/email/${id}`} onChanged={changed} />}
       <EmailTimeline key={'messages-' + id} email={e} timeline={d.timeline} renderMessage={(message, body) => (
@@ -707,7 +705,7 @@ function EmailMessage({ id, open, timeline, version, targets, tagChoices, remind
       <div className="space-y-2 pb-2 empty:hidden">
       {d.records?.length > 0 && <Notice>
         <span className="flex flex-wrap gap-x-3 gap-y-1"><span>Made from this email:</span>
-          {d.records.map((r) => <a key={r.type + r.id} className="font-medium text-brand underline" href={r.path}>{r.label} <span className="font-normal">({r.kind})</span></a>)}</span>
+          {d.records.map((r) => <a key={r.type + r.id} className="font-medium text-ink underline decoration-edge underline-offset-2" href={r.path}>{r.label} <span className="font-normal">({r.kind})</span></a>)}</span>
       </Notice>}
       {d.invoices?.map(inv=><Notice key={inv.id} tone="success">
         Invoice saved · {inv.contact_name} · {inv.reference || inv.dated_on} · £{Number(inv.total_value).toFixed(2)}
@@ -720,7 +718,7 @@ function EmailMessage({ id, open, timeline, version, targets, tagChoices, remind
               <p>
                 {e.direction === 'out' && 'To '}
                 {e.known_contact ?
-                  <a className="text-brand underline" href={`#/contact/${e.known_contact.id}`}>{e.known_contact.name}</a>
+                  <a className="text-ink underline decoration-edge underline-offset-2" href={`#/contact/${e.known_contact.id}`}>{e.known_contact.name}</a>
                   : (e.direction === 'out' ? e.to_addresses.join(', ') : e.from_address || e.from_name)}
                 {e.domain_type && <> · {e.domain_type}</>}
                 {!e.known_contact && e.counterpart && can('contacts') && <TextButton className="ml-2" onClick={() => setAddingContact(true)}>Add contact</TextButton>}
@@ -731,26 +729,26 @@ function EmailMessage({ id, open, timeline, version, targets, tagChoices, remind
           {/* What you do with the email: always these three, on one line. Everything else is in Actions. */}
           <div className="flex items-center gap-1.5">
             {e.status === 'done'
-              ? <Button size="sm" onClick={() => patch({ status: 'read' })}>Move to To do</Button>
+              ? <Button onClick={() => patch({ status: 'read' })}>Move to To do</Button>
               : inTodo > 1
-                ? <ActionsMenu size="sm" label="Archive" disabled={bulkBusy} items={[
+                ? <ActionsMenu label="Archive" disabled={bulkBusy} items={[
                   { label: 'This email', onClick: () => onBulk({ ids: [id], action: 'archive' }, 'archived') },
                   { label: `Whole conversation (${inTodo})`, onClick: archiveAll }]} />
-                : <Button size="sm" disabled={bulkBusy} onClick={() => onBulk({ ids: [id], action: 'archive' }, 'archived')}>Archive</Button>}
+                : <Button disabled={bulkBusy} onClick={() => onBulk({ ids: [id], action: 'archive' }, 'archived')}>Archive</Button>}
             <RemindMenu remindAt={remindAt} onPick={(at) => patch({ remind_at: at })} />
-            <RecordRecipe type="email" record={e} allowRecipe={e.direction!=='out'} size="sm"
-              ignore={e.status !== 'ignored' && <Button size="sm" onClick={() => patch({ status: 'ignored' })}>Ignore</Button>}>
-              {!open && <Button size="sm" onClick={() => navigate(`/email/${id}`)}>Reply to this email</Button>}
-              {canOpen('chat') && <Button size="sm" onClick={() => setChat((c) => !c)}>{chat ? 'Hide chat' : 'Ask AI'}</Button>}
-              {can('calendar') && <Button size="sm" onClick={() => navigate(`/viewings?event=1&email=${encodeURIComponent(id)}`)}>New event or viewing</Button>}
-              {can('work') && <Button size="sm" onClick={() => setAddingTask(true)}>New task</Button>}
-              {e.status === 'done' && inTodo > 0 && <Button size="sm" onClick={archiveAll}>Archive conversation ({inTodo})</Button>}
-              {archived > 1 && <Button size="sm" onClick={() => onBulk({ ids: [id], action: 'reopen', conversation: true }, 'moved to To do')}>Move conversation to To do</Button>}
+            <RecordRecipe type="email" record={e} allowRecipe={e.direction!=='out'}
+              ignore={e.status !== 'ignored' && <Button onClick={() => patch({ status: 'ignored' })}>Ignore</Button>}>
+              {!open && <Button onClick={() => navigate(`/email/${id}`)}>Reply to this email</Button>}
+              {canOpen('chat') && <Button onClick={() => setChat((c) => !c)}>{chat ? 'Hide chat' : 'Ask AI'}</Button>}
+              {can('calendar') && <Button onClick={() => navigate(`/viewings?event=1&email=${encodeURIComponent(id)}`)}>New event or viewing</Button>}
+              {can('work') && <Button onClick={() => setAddingTask(true)}>New task</Button>}
+              {e.status === 'done' && inTodo > 0 && <Button onClick={archiveAll}>Archive conversation ({inTodo})</Button>}
+              {archived > 1 && <Button onClick={() => onBulk({ ids: [id], action: 'reopen', conversation: true }, 'moved to To do')}>Move conversation to To do</Button>}
               {e.resolved
-                ? <Button size="sm" onClick={() => patch({ resolved: false, following: true })}>Reopen conversation</Button>
-                : <Button size="sm" onClick={() => patch({ following: !e.following })}>{e.following ? 'Unfollow conversation' : 'Follow conversation'}</Button>}
-              {!e.resolved && e.following && <Button size="sm" onClick={() => patch({ resolved: true })}>Resolve conversation</Button>}
-              {e.status === 'ignored' && <Button size="sm" onClick={() => patch({ status: 'read' })}>Move to To do</Button>}
+                ? <Button onClick={() => patch({ resolved: false, following: true })}>Reopen conversation</Button>
+                : <Button onClick={() => patch({ following: !e.following })}>{e.following ? 'Unfollow conversation' : 'Follow conversation'}</Button>}
+              {!e.resolved && e.following && <Button onClick={() => patch({ resolved: true })}>Resolve conversation</Button>}
+              {e.status === 'ignored' && <Button onClick={() => patch({ status: 'read' })}>Move to To do</Button>}
             </RecordRecipe>
           </div>
         </div>
@@ -761,7 +759,7 @@ function EmailMessage({ id, open, timeline, version, targets, tagChoices, remind
             <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 text-xs">
               <ConversationTag email={e} />
               {reminder && <Tag tone="accent">{reminder}</Tag>}
-              {place ? <a className="max-w-full truncate font-medium text-brand hover:underline" href={place.href}>{place.name}</a> : <span className="text-muted">No property</span>}
+              {place ? <a className="max-w-full truncate font-medium text-ink hover:underline" href={place.href}>{place.name}</a> : <span className="text-muted">No property</span>}
               {emailTags.map((t) => <Tag key={t} tone={tagTone(t)}>#{t}</Tag>)}
             </div>
             <TextButton aria-label="Edit property and tags" onClick={() => setEditing(true)}>Edit</TextButton>
@@ -788,7 +786,7 @@ function EmailMessage({ id, open, timeline, version, targets, tagChoices, remind
             </Tag>
           ))}
           {!addingNewTag && (
-            <Picker size="sm"
+            <Picker
               aria-label="Add email tag"
               value=""
               onChange={(ev) => {
@@ -819,7 +817,7 @@ function EmailMessage({ id, open, timeline, version, targets, tagChoices, remind
                 setAddingNewTag(false);
               }}
             >
-              <Input size="sm"
+              <Input
                 type="text"
                 autoFocus
                 aria-label="New email tag"
@@ -828,12 +826,12 @@ function EmailMessage({ id, open, timeline, version, targets, tagChoices, remind
                 onChange={(ev) => setNewTag(ev.target.value)}
                 className="w-28"
               />
-              <Button size="sm" type="submit" disabled={!newTag.trim()}>Add</Button>
-              <Button size="sm" type="button" onClick={() => { setAddingNewTag(false); setNewTag(''); }}>Cancel</Button>
+              <Button type="submit" disabled={!newTag.trim()}>Add</Button>
+              <Button type="button" onClick={() => { setAddingNewTag(false); setNewTag(''); }}>Cancel</Button>
             </form>
           )}
           </EmailFact>
-          {editing && <Button size="sm" className="self-start sm:hidden" onClick={() => setEditing(false)}>Done</Button>}
+          {editing && <Button className="self-start sm:hidden" onClick={() => setEditing(false)}>Done</Button>}
         </div>
         {e.reply_kind==='bounce' && <p className="mt-2 text-sm text-muted">Check the address and review any scheduled chasers.</p>}
         <div className="mt-2.5 flex flex-wrap items-center gap-1.5 empty:hidden">
@@ -845,18 +843,18 @@ function EmailMessage({ id, open, timeline, version, targets, tagChoices, remind
             ) : e.status === 'ignored' && (
               <span role="status" title={`Mail from ${e.from_address} will never show in To do`} className="inline-flex h-8 items-center gap-2 rounded-lg border border-brand/40 bg-brand-soft pl-2.5 pr-1 text-xs font-medium text-ink">
                 Always ignore?
-                <Button size="sm" variant="primary" onClick={() => alwaysIgnore(true)}>Yes</Button>
+                <Button variant="primary" onClick={() => alwaysIgnore(true)}>Yes</Button>
               </span>
             ))}
           {d.maintenance?.suggestions?.map(job=>
-            <Button size="sm" key={job.id} onClick={()=>patch({linkProject:job.id})}>Link to {job.name}?</Button>)}
+            <Button key={job.id} onClick={()=>patch({linkProject:job.id})}>Link to {job.name}?</Button>)}
           {emailTags.includes('invoice') && can('finance') && (
-            <Button size="sm" variant="primary" disabled={extractingInvoice} onClick={extractInvoice}>
+            <Button variant="primary" disabled={extractingInvoice} onClick={extractInvoice}>
               {extractingInvoice ? 'Reading invoice…' : 'Extract invoice'}
             </Button>
           )}
           {emailTags.includes('statement') && can('finance') && (
-            <Button size="sm" variant="primary" disabled={extractingStatement} onClick={extractStatement}>
+            <Button variant="primary" disabled={extractingStatement} onClick={extractStatement}>
               {extractingStatement ? 'Queueing statement…' : 'Extract statement'}
             </Button>
           )}
@@ -870,7 +868,7 @@ function EmailMessage({ id, open, timeline, version, targets, tagChoices, remind
                   <span className="font-semibold">{e.attention_level === 'urgent' ? 'Urgent' : 'Needs attention'}</span>
                   {e.attention_reason && <span className="ml-1.5">{e.attention_reason}</span>}
                 </div>
-                <Button size="sm" onClick={() => patch({ needs_attention: false, resolved: true })}>
+                <Button onClick={() => patch({ needs_attention: false, resolved: true })}>
                   Mark actioned
                 </Button>
               </div>
@@ -942,7 +940,7 @@ function ProposedInvoice({ invoice: x, set, properties, busy, error, save, onClo
       {x.lines.length > 0 && <div className="rounded-lg bg-paper p-3 text-sm">
         <Heading size="label">What it is for</Heading>
         {x.lines.map((l, i) => <div key={i} className="flex justify-between gap-2 py-1"><span>{l.description}</span><span>£{l.amount.toFixed(2)}</span></div>)}
-        <Button size="sm" onClick={() => set({ lines: [] })}>Use total only</Button>
+        <Button onClick={() => set({ lines: [] })}>Use total only</Button>
       </div>}
       <More name="email-invoice" hint="Description, notes" values={[x.description, x.notes]}>
         <TextInput label="Description" {...box('description')} />
@@ -1013,7 +1011,7 @@ function PropertySelect({ email, options, onChange }) {
   };
   return (
     <span className="flex w-full min-w-0 items-center gap-1.5 sm:w-auto">
-      <Picker size="sm" aria-label="Property" value={current ? current.key + ':' + id : ''} disabled={!options}
+      <Picker aria-label="Property" value={current ? current.key + ':' + id : ''} disabled={!options}
         onChange={ev => select(ev.target.value)}
         className="min-w-0 flex-1 sm:max-w-[220px]">
         {groups.map(g => (
@@ -1025,7 +1023,7 @@ function PropertySelect({ email, options, onChange }) {
         ))}
         <option value="">No property</option>
       </Picker>
-      {current && <a className="whitespace-nowrap text-xs font-medium text-brand hover:underline"
+      {current && <a className="whitespace-nowrap text-xs font-medium text-ink hover:underline"
         href={place.href}>Open</a>}
     </span>
   );
@@ -1040,7 +1038,7 @@ function MaintenanceBar({ email, maintenance, onCreated }) {
     return (
       <div className="mt-3 flex flex-wrap items-center gap-2 rounded-lg bg-paper px-3 py-2 text-sm">
         <Tag tone="warning">Maintenance</Tag>
-        {projects.map((p) => <a key={p.id} className="text-brand underline" href={`#/project/${p.id}`}>{p.name}</a>)}
+        {projects.map((p) => <a key={p.id} className="text-ink underline decoration-edge underline-offset-2" href={`#/project/${p.id}`}>{p.name}</a>)}
       </div>
     );
   }
@@ -1062,7 +1060,7 @@ function MaintenanceBar({ email, maintenance, onCreated }) {
     <div className="mt-3 rounded-lg bg-brand-soft px-3 py-2 text-sm">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span>Looks like maintenance <span className="text-muted">({maintenance.words.slice(0, 3).join(', ')})</span></span>
-        <Button size="sm" variant="primary" disabled={busy || !email.property_id} onClick={create}>{busy ? 'Creating…' : 'Create maintenance task'}</Button>
+        <Button variant="primary" disabled={busy || !email.property_id} onClick={create}>{busy ? 'Creating…' : 'Create maintenance task'}</Button>
       </div>
       {!email.property_id && <p className="mt-1 text-xs text-muted">Pick the property first.</p>}
       <ErrorNotice error={error} />
@@ -1120,7 +1118,7 @@ function DraftCard({ email, accounts, draft, archived = [], onChanged }) {
             onChange={v => { setSender(v); setSaved(false); }} disabled={!!busy}
             options={[...(!mailbox ? [{ value:'', label:'Choose a sending inbox…' }] : []),
               ...accounts.map(a => ({ value:a.address, label:a.label ? a.label+' · '+a.address : a.address }))]} />}
-          {isAdmin && accounts?.length === 0 && <a className="text-xs text-brand sm:col-span-2" href="#/settings/email">
+          {isAdmin && accounts?.length === 0 && <a className="text-xs sm:col-span-2 text-ink underline decoration-edge underline-offset-2" href="#/settings/email">
             Add sending inboxes in Settings › Email{!draft.from_mailbox && (email.mailbox ? ' · Using '+email.mailbox : ' · Using the default sender')}
           </a>}
           <TextInput label="To" value={form.to} onChange={(v) => { setForm({ ...form, to: v }); setSaved(false); }} />

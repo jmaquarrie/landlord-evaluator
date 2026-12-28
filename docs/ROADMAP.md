@@ -3,6 +3,12 @@
 Five phases, each useful on its own. Work top to bottom; one PR per item where possible.
 Tick items in the same PR that delivers them. Full reasoning: `docs/DESIGN.md`.
 
+- [x] One library of reports (decision 205, migration 095): `reportLibrary.js` lists every ready-made card, `ReportLibrary.jsx` shows them with your own and the templates, and dashboards hold both.
+- [x] Work and Contacts are one list each (decision 206): `ContactViews.jsx` and `contactViews.js` hold the row along the top of Contacts.
+- [x] One box to find, do and ask (decision 207), and Settings under six headings (decision 208, `settingsMenu.js`).
+- [x] Closer to Attio (decisions 209 to 211): `ListFrame`, `ListBar` and `ListTable` for every list, plain boards, one page for every record.
+- [x] AI summary at the top of each record (decision 212, migration 096): `recordSummary.js`, `RecordSummary.jsx`, prompt in Settings › AI.
+- [x] One size for controls, text and boxes everywhere (decision 213), kept by `uiRules.test.js`.
 - [x] Record owners: every record says whose it is, new ones are yours, and Settings › People and access chooses who can change that (migration 093, decision 187).
 - [x] F-598 to F-609, except F-604 (decisions 195 to 199): letting agents chosen by company, one card of a report on Today at a time, the month so far beside the greeting (migration 094), Owners under Portfolio, One-shots beside Recipes, Report Marketplace, My Properties, and a contact timeline that folds.
 - [x] F-580–F-596. Press a bar, an area or a figure to see the records behind it (`Behind.jsx`, decision 188). Drag a report's corner for half or full width. Reminders for a whole project, counts on Inbox, a Data menu, an Attached tab on a property and the age of a listing. F-577 to F-579 came with F-550.
@@ -377,7 +383,7 @@ See [Investor workspace](INVESTOR.md) for assumptions and rollout notes.
 - [x] The same for fields, tables, boxes, text sizes, icons and pop-ups; no browser pop-ups left.
 - [x] Email: one row of buttons, with property, tags and status below (one short line with Edit on a phone). A whole conversation can be archived, with Undo.
 - [ ] Tasks page: load long lists in pages.
-- [ ] Side panels: open a record beside its list.
+- [x] Side panels: open a record beside its list.
 
 [Owner checks for this audit](AUDIT-UAT.md)
 
@@ -403,6 +409,8 @@ New reports, themes and menus wait until the first two are done. Nothing is sent
 - [x] The same returns on Portfolio (columns, weakest first), Property › Money › Returns, and a row under a deal's answer (`dealReturns`), using the same sums.
 - [x] The rest of the reports (decisions 191 to 194): one Finance page, one balance sheet, pressing the Cashflow, Balance sheet and equity charts, a property's returns against its deal, and custom reports made by finishing a sentence.
 - [x] Every popup rebuilt on one layout (`FormModal.jsx`, decisions 200 and 201): only the boxes most people need, the rest in closed rows, what is still missing said beside Save, and the owner in the top bar (F-604). A task opens its project (F-597). `e2e/popups.e2e.js` checks them.
+- [x] The whole app redesigned (from 27 December, the owner's go-ahead), stage 1: plain colours, ten menu items with Pinned, one page bar, a Menu button on the phone, and property and deal pages led by six figures (decisions 202 to 204, `RecordPage.jsx`, `pinned.js`).
+- [ ] Redesign, next stages: one library of reports, one list for projects and one for contacts, one box to search, act and ask, settings in about six groups, then a check of every feature against the drawings.
 - [ ] Next: one ranked list of what to do, and honest messages when something can't be reached.
 
 ### Joining things up (agreed 22 December)
@@ -424,4 +432,4 @@ One pull request each, in this order. Each one makes something the app already k
 - [x] Answer incoming calls in the browser before they go to Vapi: every open browser rings, with Record, notes and missed calls kept in Calls (`incomingCalls.js`, `IncomingCalls.jsx`, migration 089). Not yet tried with a real Telnyx number.
 
 - [x] Recipes easy to manage: a run says where it is, what went wrong and how to fix it, in plain words (`runWords.js`, `RecipeRunPage.jsx`). Lists of runs filter by Needs you, Went wrong, Still going and Finished. "Dry run" is now Test it.
-- [x] WhatsApp logging and reply approvals: verified webhook intake (n8n or Meta Cloud API), UK/E.164 phone matching to contacts and properties, dedicated Inbox › WhatsApp screen and Contact card, and approval-gated outbound replies via n8n or Meta Cloud API (`whatsapp.js`, `WhatsappPage.jsx`, migration 095).
+- [x] WhatsApp logging and reply approvals: verified webhook intake (n8n or Meta Cloud API), UK/E.164 phone matching to contacts and properties, dedicated Inbox › WhatsApp screen and Contact card, and approval-gated outbound replies via n8n or Meta Cloud API (`whatsapp.js`, `WhatsappPage.jsx`, migration 097).

@@ -5,7 +5,8 @@
 import { badRequest, notFound } from './errors.js';
 import { newId, today } from './ids.js';
 import { FULL_ACCESS, forbidden, requireOwner } from './access.js';
-import { canReport } from './areaRules.js';
+import { can, canReport } from './areaRules.js';
+import { reportCard } from '../../../src/lib/todayCards.js';
 import { booksWhere } from './freeagentMirror.js';
 import { audit } from './audit.js';
 
@@ -1772,6 +1773,33 @@ async function attachReportDashboards(db, reports, access = FULL_ACCESS) {
   return reports.map((r) => ({ ...r, dashboards: byReport.get(r.id) || [] }));
 }
 
+/** The app's own reports can go on a dashboard too. Their ids have a colon (migration 095); the pages draw them. */
+const readyMade = (id) => (String(id).includes(':') && !String(id).startsWith('custom:') ? reportCard(String(id)) : null);
+/** What is on a dashboard that this person may see: their own reports, and the ready-made ones if they can open Finance. */
+function canSeeOnDashboard(row, access) {
+  if (readyMade(row.report_id)) return can(access, 'finance');
+  const obj = REPORT_OBJECTS[row.object_type];
+  return Boolean(obj && canReadObject(obj, access) && (!row.owner_only || access?.isOwner));
+}
+/** The ids that exist, in the order given. */
+async function realReports(db, ids) {
+  if (!ids.length) return [];
+  const { rows } = await db.query('SELECT id FROM custom_reports WHERE id = ANY($1::text[])', [ids]);
+  const saved = new Set(rows.map((r) => r.id));
+  return ids.filter((id) => saved.has(id) || readyMade(id));
+}
+
+/** Puts a ready-made report on these dashboards and takes it off the others. */
+export async function setReadyMadeDashboards(db, body, { access = FULL_ACCESS } = {}) {
+  requireOwner(access);
+  const id = String(body?.report_id || '');
+  if (!readyMade(id)) throw badRequest('That report does not exist');
+  if (!Array.isArray(body?.dashboard_ids)) throw badRequest('dashboard_ids is required');
+  const on = await syncReportDashboards(db, id, body.dashboard_ids);
+  await audit(db, { actor: access?.actor || 'owner', action: 'update', recordType: 'custom_dashboards', recordId: id, after: { name: readyMade(id).title, dashboard_ids: on } });
+  return { id, dashboard_ids: on };
+}
+
 async function syncReportDashboards(db, reportId, dashboardIds) {
   const uniqueIds = [...new Set(
     (Array.isArray(dashboardIds) ? dashboardIds : [])
@@ -1983,7 +2011,7 @@ export async function listCustomDashboards(db, { access = FULL_ACCESS } = {}) {
   const { rows: links } = await db.query(
     `SELECT cdr.dashboard_id, cdr.report_id, r.object_type, r.owner_only
        FROM custom_dashboard_reports cdr
-       JOIN custom_reports r ON r.id = cdr.report_id
+       LEFT JOIN custom_reports r ON r.id = cdr.custom_id
       WHERE cdr.dashboard_id = ANY($1::text[])
       ORDER BY cdr.position ASC, cdr.added_at ASC`,
     [dashIds],
@@ -1991,8 +2019,7 @@ export async function listCustomDashboards(db, { access = FULL_ACCESS } = {}) {
 
   const byDash = new Map();
   for (const link of links) {
-    const obj = REPORT_OBJECTS[link.object_type];
-    if (!obj || !canReadObject(obj, access) || (link.owner_only && !access?.isOwner)) continue;
+    if (!canSeeOnDashboard(link, access)) continue;
     if (!byDash.has(link.dashboard_id)) byDash.set(link.dashboard_id, []);
     byDash.get(link.dashboard_id).push(link.report_id);
   }
@@ -2012,17 +2039,15 @@ export async function getCustomDashboard(db, id, { access = FULL_ACCESS } = {}) 
   }
 
   const { rows: linked } = await db.query(
-    `SELECT r.*, cdr.position, cdr.width, cdr.added_at
+    `SELECT r.*, cdr.report_id, cdr.position, cdr.width, cdr.added_at
        FROM custom_dashboard_reports cdr
-       JOIN custom_reports r ON r.id = cdr.report_id
+       LEFT JOIN custom_reports r ON r.id = cdr.custom_id
       WHERE cdr.dashboard_id = $1
       ORDER BY cdr.position ASC, cdr.added_at ASC`,
     [id],
   );
-  const reports = linked.filter((r) => {
-    const obj = REPORT_OBJECTS[r.object_type];
-    return obj && canReadObject(obj, access) && (!r.owner_only || access?.isOwner);
-  });
+  const reports = linked.filter((r) => canSeeOnDashboard(r, access)).map(({ report_id: reportId, custom_id: _, ...r }) => (
+    r.id ? r : { id: reportId, name: readyMade(reportId).title, ready_made: true, position: r.position, width: r.width, added_at: r.added_at }));
 
   return {
     ...dashboard,
@@ -2067,9 +2092,7 @@ export async function createCustomDashboard(db, body, { access = FULL_ACCESS } =
     if (Array.isArray(wanted) && wanted.length) {
       const uniqueIds = [...new Set(wanted.filter((x) => typeof x === 'string' && x.trim()).map((x) => x.trim()))];
       if (uniqueIds.length) {
-        const { rows: found } = await tx.query('SELECT id FROM custom_reports WHERE id = ANY($1::text[])', [uniqueIds]);
-        const validSet = new Set(found.map((r) => r.id));
-        const ordered = uniqueIds.filter((rid) => validSet.has(rid));
+        const ordered = await realReports(tx, uniqueIds);
         for (let i = 0; i < ordered.length; i += 1) {
           await tx.query(
             `INSERT INTO custom_dashboard_reports (dashboard_id, report_id, position, width)
@@ -2186,7 +2209,7 @@ export async function addReportToDashboard(db, dashboardId, body, { access = FUL
   if (!dRows[0]) throw notFound('Dashboard not found');
   const reportId = String(body?.report_id || '').trim();
   if (!reportId) throw badRequest('report_id is required');
-  await getCustomReport(db, reportId, { access });
+  if (!readyMade(reportId)) await getCustomReport(db, reportId, { access });
   const width = Number(body?.width) === 2 ? 2 : 1;
   const hasPos = body?.position !== undefined && Number.isFinite(Number(body.position));
 
@@ -2264,15 +2287,7 @@ export async function updateDashboardLayout(db, dashboardId, body, { access = FU
       );
       const existingSet = new Set(existing.map((r) => r.report_id));
 
-      let validIds = [];
-      if (uniqueIds.length) {
-        const { rows: found } = await tx.query(
-          'SELECT id FROM custom_reports WHERE id = ANY($1::text[])',
-          [uniqueIds],
-        );
-        const foundSet = new Set(found.map((r) => r.id));
-        validIds = uniqueIds.filter((rid) => foundSet.has(rid));
-      }
+      const validIds = await realReports(tx, uniqueIds);
       const validSet = new Set(validIds);
 
       const toRemove = [...existingSet].filter((rid) => !validSet.has(rid));

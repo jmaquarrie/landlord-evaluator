@@ -4,7 +4,8 @@ import { extractText, getDocumentProxy } from 'unpdf';
 import { expect, test } from './app.mjs';
 
 const choose = async (page, name, within = 'main') => {
-  await page.locator(within).getByRole('button', { name: 'Actions', exact: true }).first().click();
+  // On a phone the page's own Actions sit in the bar at the top, with the name.
+  await page.locator(within === 'main' && page.viewportSize().width < 640 ? 'body' : within).getByRole('button', { name: 'Actions', exact: true }).first().click();
   await page.getByRole('menuitem', { name, exact: true }).click();
 };
 /** The amounts on screen now. Read from the page, because another test agrees a price on one of the same deals. */
@@ -13,7 +14,7 @@ const amounts = (page, within = 'main') => page.locator(within).locator('[data-f
 const REPORTS = [
   ['/finance', ['Finance overview', 'Vacancy report', 'Rental cashflow, next 12 months']],
   ['/dashboards/sales', ['Sales dashboard', 'Lead 0%', 'Dec 20']],
-  ['/dashboards/:dashboard', ['My numbers', 'Deal value by strategy', 'Priya Agent']],
+  ['/dashboards/:dashboard', ['My numbers', 'Deal value by strategy', 'Priya Agent', 'Net worth in figures', 'Weighted pipeline']],
   ['/reports/:report', ['Deals by stage', 'Matching records', 'Offered', 'Total']],
   ['/finance/reports', ['Total return', 'Is each property earning its keep?', 'Is it growing?', 'Is it safe?']],
   ['/finance/pnl', ['Profit and loss', 'Running costs'], 'pnl'],
@@ -48,4 +49,29 @@ test('Print opens the print window on a computer, and offers the PDF on a phone'
   await choose(page, 'Print');
   if (isMobile) await expect(page.getByRole('button', { name: 'Open', exact: true })).toBeVisible();
   else await expect.poll(() => page.evaluate(() => window.printed)).toMatch(/^blob:/);
+});
+
+test('one library: find a ready-made report, put it on a dashboard, and take it off there', async ({ page, open, isMobile }) => {
+  test.skip(isMobile, 'both share one account, so one of them changes it');
+  await open('/reports');
+  await expect(page.getByRole('link', { name: 'Average price by stage' })).toBeVisible(); // one of your own, in the same list
+  await page.getByRole('searchbox', { name: 'Search reports' }).fill('biggest');
+  await page.getByRole('button', { name: 'Actions for Biggest costs' }).click();
+  await page.getByRole('menuitem', { name: 'Dashboards' }).click();
+  const popup = page.getByRole('dialog');
+  await popup.getByRole('textbox', { name: 'New dashboard' }).fill('Costs');
+  await popup.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(popup.getByRole('checkbox', { name: /Costs/ })).toBeChecked();
+  await popup.getByRole('button', { name: 'Save' }).click();
+  await page.getByRole('link', { name: 'Costs', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Biggest costs' })).toBeVisible();
+  await page.getByRole('combobox', { name: 'Dates for every report' }).selectOption('last_30_days');
+  await expect(page.getByText('Last 30 days', { exact: true }).last()).toBeVisible();
+  await page.getByRole('button', { name: 'Actions for Biggest costs' }).click();
+  await page.getByRole('menuitem', { name: 'Remove from dashboard' }).click();
+  await expect(page.getByText('No reports on this dashboard yet')).toBeVisible();
+  await page.getByRole('button', { name: 'Actions', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Delete dashboard' }).click();
+  await page.getByRole('button', { name: 'Delete dashboard' }).click();
+  await expect(page).toHaveURL(/dashboards\/sales/);
 });

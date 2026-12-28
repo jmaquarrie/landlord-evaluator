@@ -18,7 +18,7 @@ test('a price is judged, noted, kept and agreed', async ({ page, open, isMobile 
   await expect(window.getByText('You are £8,000 apart')).toBeVisible();
   expect(await barriers(page)).toEqual([]);
 
-  await expect(page.getByText('Connected').first()).toBeAttached();
+  await expect(page.getByLabel(/^Owner: /).first()).toBeAttached();
   await page.waitForTimeout(2500); // the deal saves shortly after the last change
   await page.reload();
   await page.getByRole('button', { name: 'Negotiate price' }).last().click();

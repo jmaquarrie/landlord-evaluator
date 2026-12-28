@@ -36,7 +36,7 @@ export function Step({ step, mark = '-left-[29px]' }) {
       <div className="flex min-h-6 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
         <span className="font-medium text-ink">{step.text}{when}</span>
         {step.detail && (step.href
-          ? <a href={step.href} className="min-w-0 max-w-full truncate text-brand hover:underline">{step.detail}</a>
+          ? <a href={step.href} className="min-w-0 max-w-full truncate text-ink hover:underline">{step.detail}</a>
           : <span className="min-w-0 max-w-full truncate text-muted">{step.detail}</span>)}
         {!step.detail && step.href && <TextButton href={step.href}>Open</TextButton>}
         {step.state && <Tag tone={TONES[step.state] || 'neutral'}>{step.state}</Tag>}

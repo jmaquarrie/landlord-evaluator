@@ -86,6 +86,8 @@ for (const id of ['tpl-deals-by-stage', 'tpl-deal-value-by-strategy', 'tpl-deals
 }
 const rates = await add('report-builder/reports', { name: 'Average price by stage', object_type: 'deals', dashboard_ids: [dashboard.id],
   config: { chartType: 'pivot', groupBy: 'stage', metrics: [{ field: 'asking_price', agg: 'avg', label: 'Average price' }, { field: 'id', agg: 'count', label: 'Deals' }] } });
+// And two of the app's own beside them.
+for (const id of ['finance:balance-sheet/figures', 'dashboard:pipeline']) await add(`report-builder/dashboards/${dashboard.id}/reports`, { report_id: id, width: id.endsWith('figures') ? 2 : 1 });
 const first = (x) => (Array.isArray(x) ? x : x.items || x.recipes || x.rows)[0]?.id;
 
 // Someone with only some areas switched on, signed in on their own.

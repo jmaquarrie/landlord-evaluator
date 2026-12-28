@@ -154,7 +154,7 @@ export default function DealMap({ rows, settings, onlyPassing, setOnlyPassing, s
               </summary>
               <div className="mt-2 flex flex-wrap gap-3">
                 {missing.map(({ deal: d }) => (
-                  <a key={d.id} href={href(d) + '/notes'} className="text-brand underline">
+                  <a key={d.id} href={href(d) + '/notes'} className="text-ink underline decoration-edge underline-offset-2">
                     {d.address} · Edit postcode
                   </a>
                 ))}
