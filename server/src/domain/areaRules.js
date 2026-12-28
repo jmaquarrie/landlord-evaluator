@@ -65,7 +65,7 @@ const PLACE = ['properties', 'deals'];
 // First match wins. [methods or null for all, address, who]
 const RULES = [
   // Their own account, and what every page needs
-  [null, /^\/api\/(auth|notifications|brief|push|today|events|health|record-names|voice)(\/|$)/, 'own'],
+  [null, /^\/api\/(auth|notifications|brief|push|today|events|health|record-names|voice|saved-views)(\/|$)/, 'own'],
   ['GET', /^\/api\/record-owners$/, 'own'],
   ['PUT', /^\/api\/record-owners\/:kind\/:id$/, 'recipes'],
   ['GET', /^\/api\/(config\/(lists|settings|templates)|documents\/config|investor\/search|companies-house\/config)(\/|$)/, 'own'],

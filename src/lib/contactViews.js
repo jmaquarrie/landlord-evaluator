@@ -26,6 +26,9 @@ export function savedViews() {
   }
 }
 const store = (views) => { localStorage.setItem(KEY, JSON.stringify(views)); tell(); };
+export const replaceSavedViews = (views) => {
+  if (Array.isArray(views)) store(views.filter((v) => v?.name));
+};
 export const saveView = (view) => store([...savedViews().filter((v) => v.name !== view.name), view]);
 export const deleteView = (name) => store(savedViews().filter((v) => v.name !== name));
 

@@ -2,7 +2,9 @@
 // What is set shows as a small label you can take off, so you always know why a list is short.
 import { useId, useState } from 'react';
 import { CONTROL, Glyph, IconButton, Input, Select, TextButton, cx } from '../../components/ui.jsx';
+import { UNARY_OPERATORS, describeRule } from '../../lib/filterEngine.js';
 import { ActionsMenu } from '../components.jsx';
+import FilterBuilder from './FilterBuilder.jsx';
 import ObjectActions from './ObjectActions.jsx';
 
 /** A list from edge to edge, with its toolbar. Everything of the list goes inside. */
@@ -21,18 +23,27 @@ const Trigger = ({ icon, children, dashed, ...props }) => (
  * @param {{ label: string, icon?: string, title?: string, items: object[] }} [props.view]  the views, as ActionsMenu items
  * @param {object[]} [props.settings]  what View settings holds, as ActionsMenu items
  * @param {{ value, options: {value,label}[], onChange, dir?: 'asc'|'desc', onDir?, label? }} [props.sort]
+ * @param {{ value, options: {value,label}[], onChange, label? }} [props.groupBy]
  * @param {{ key, label, value, off?, options, onChange }[]} [props.filters]  a filter is set when its value isn't `off` ('')
+ * @param {{ fields: object[], value: { logic, rules }, onChange: Function }} [props.ruleFilter]
  * @param {{ value, onChange, label }} [props.search]
  * @param {() => void} [props.onClear]  takes off the search and every filter
  */
-export default function ListBar({ view, settings, sort, filters = [], search, onClear, facts, first = true, children }) {
+export default function ListBar({ view, settings, sort, groupBy, filters = [], ruleFilter, search, onClear, facts, first = true, children }) {
   const [finding, setFinding] = useState(false);
   const id = useId();
   const shown = filters.filter(Boolean);
   const set = shown.filter((f) => f.value !== (f.off ?? ''));
+  const rawRules = Array.isArray(ruleFilter?.value?.rules) ? ruleFilter.value.rules : [];
+  const activeRules = rawRules
+    .map((rule, idx) => ({ rule, idx }))
+    .filter(({ rule }) => rule?.field && rule?.op && (UNARY_OPERATORS.has(rule.op) || (rule.value !== '' && rule.value != null)));
   const sorted = sort?.options.find((o) => o.value === sort.value);
+  const grouped = groupBy?.options.find((o) => o.value === groupBy.value);
   const choices = (settings || []).filter(Boolean);
   const showSearch = finding || Boolean(search?.value);
+  const showFilterPopover = shown.length > 0 || Boolean(ruleFilter?.fields?.length);
+  const hasActiveFilter = set.length > 0 || activeRules.length > 0 || Boolean(search?.value);
   const box = (extra) => search && <Input type="search" aria-label={search.label} placeholder={search.placeholder || search.label} value={search.value} onChange={(e) => search.onChange(e.target.value)} {...extra} />;
   return (
     <div className={cx('no-print border-b border-line', first && 'list-top')}>
@@ -44,12 +55,19 @@ export default function ListBar({ view, settings, sort, filters = [], search, on
           {choices.length > 0 && <ActionsMenu label="View settings" items={choices} trigger={({ open, toggle }) => (
             <Trigger icon="settings" aria-expanded={open} aria-label="View settings" onClick={toggle}><span className="max-sm:hidden">View settings</span></Trigger>
           )} />}
-          {(view || choices.length > 0) && (sort || shown.length > 0) && <span aria-hidden="true" className="mx-0.5 h-4 w-px shrink-0 bg-line" />}
+          {(view || choices.length > 0) && (sort || groupBy || showFilterPopover) && <span aria-hidden="true" className="mx-0.5 h-4 w-px shrink-0 bg-line" />}
           {sort && <ActionsMenu label={sort.label || 'Sort'} items={[
             ...sort.options.map((o) => ({ label: o.label, icon: 'sort', selected: o.value === sort.value, onClick: () => sort.onChange(o.value) })),
             ...(sort.onDir ? ['divider', { label: 'Lowest or A first', icon: 'up', selected: sort.dir !== 'desc', onClick: () => sort.onDir('asc') }, { label: 'Highest or Z first', icon: 'down', selected: sort.dir === 'desc', onClick: () => sort.onDir('desc') }] : []),
           ]} trigger={({ open, toggle }) => (
             <Trigger icon="sort" aria-expanded={open} aria-label={`${sort.label || 'Sort'}: ${sorted?.label || 'none'}`} onClick={toggle}><span className="max-sm:hidden">Sorted by</span> {sorted?.label || 'nothing'}</Trigger>
+          )} />}
+          {groupBy && <ActionsMenu label={groupBy.label || 'Group by'} items={groupBy.options.map((o) => ({
+            label: o.label, icon: 'folder', selected: o.value === groupBy.value, onClick: () => groupBy.onChange(o.value),
+          }))} trigger={({ open, toggle }) => (
+            <Trigger dashed={!groupBy.value} icon="folder" aria-expanded={open} aria-label={`${groupBy.label || 'Group by'}: ${grouped?.label || 'None'}`} onClick={toggle}>
+              <span className="max-sm:hidden">{groupBy.value ? 'Grouped by' : 'Group by'}</span>{groupBy.value ? ` ${grouped?.label || groupBy.value}` : ''}
+            </Trigger>
           )} />}
           {set.map((f) => (
             <span key={f.key} className={cx(CONTROL, 'inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-edge bg-paper pl-2.5')}>
@@ -58,12 +76,25 @@ export default function ListBar({ view, settings, sort, filters = [], search, on
               <IconButton icon="close" label={`Take off the ${f.label.toLowerCase()} filter`} onClick={() => f.onChange(f.off ?? '')} />
             </span>
           ))}
-          {shown.length > 0 && <ObjectActions label="Filter" trigger={({ open, toggle }) => <Trigger dashed icon="filter" aria-expanded={open} onClick={toggle}>Filter</Trigger>}>
+          {activeRules.map(({ rule, idx }) => (
+            <span key={`rule-${idx}-${rule.field}`} className={cx(CONTROL, 'inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-edge bg-paper pl-2.5')}>
+              <span className="max-w-[200px] truncate font-medium text-ink">{describeRule(rule, ruleFilter.fields)}</span>
+              <IconButton icon="close" label={`Remove ${describeRule(rule, ruleFilter.fields)} filter`} onClick={() => ruleFilter.onChange({
+                logic: ruleFilter.value?.logic || 'and',
+                rules: rawRules.filter((_, i) => i !== idx),
+              })} />
+            </span>
+          ))}
+          {showFilterPopover && <ObjectActions label="Filter" trigger={({ open, toggle }) => <Trigger dashed icon="filter" aria-expanded={open} onClick={toggle}>Filter</Trigger>}>
             <div className="space-y-2.5 p-1.5">
               {shown.map((f) => <Select key={f.key} label={f.label} value={f.value} options={f.options} onChange={f.onChange} />)}
+              {ruleFilter?.fields?.length > 0 && <FilterBuilder fields={ruleFilter.fields} value={ruleFilter.value} onChange={ruleFilter.onChange} />}
             </div>
           </ObjectActions>}
-          {onClear && (set.length > 0 || search?.value) && <TextButton tone="muted" onClick={onClear} className="shrink-0 px-1">Clear</TextButton>}
+          {onClear && hasActiveFilter && <TextButton tone="muted" onClick={() => {
+            if (ruleFilter) ruleFilter.onChange({ logic: 'and', rules: [] });
+            onClear();
+          }} className="shrink-0 px-1">Clear</TextButton>}
         </div>
         {facts && <span className="hidden shrink-0 text-xs tabular-nums text-muted xl:block">{facts}</span>}
         {children}

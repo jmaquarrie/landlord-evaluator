@@ -22,6 +22,10 @@ import TaskBoard from '../components/TaskBoard.jsx';
 import TaskEditorModal from '../components/TaskEditorModal.jsx';
 import TaskField, { StatusBox } from '../components/TaskField.jsx';
 import { PROJECT_KINDS, isProjectOfKind, latestDue, templatesOfKind } from '../../lib/projectKinds.js';
+import { evaluateFilterRules, groupListRows } from '../../lib/filterEngine.js';
+import { EMPTY_RULE_FILTER } from '../components/FilterBuilder.jsx';
+import { useSavedViews } from '../useSavedViews.js';
+import { promptDialog } from '../ConfirmDialog.jsx';
 import { useUndo } from '../components/UndoBar.jsx';
 
 const flags = {urgent:'text-rose-700',high:'text-amber-700',normal:'text-muted',low:'text-muted'};
@@ -75,6 +79,10 @@ function Workspace({projectId,taskId,only}) {
   const [status,setStatus] = useState('');
   const [owner,setOwner] = useState('');
   const [project,setProject] = useState('');
+  const [ruleFilter,setRuleFilter] = useState(EMPTY_RULE_FILTER);
+  const [groupByKey,setGroupByKey] = useKept('tasks:groupBy','');
+  const [activeViewName,setActiveViewName] = useState('');
+  const taskSavedViews = useSavedViews('tasks');
   const archive = useLoad(()=>loadAll('projects',{...filter,archived:'true'}),'archived-projects');
   const [sort,setSort] = useKept('tasks:sort','mine');
   const [collapsed,setCollapsed] = useKeptSet('tasks:closedTasks');
@@ -102,17 +110,26 @@ function Workspace({projectId,taskId,only}) {
   const waiting = waitingIds(rows,byId);
   const due = t => t.due_on && !t.done_at && daysUntil(t.due_on)<0;
   const person = t => people.get(t.owner_contact_id) || t.data?.owner;
-  const matches = rows.filter(t=>
+  const taskFilterFields = useMemo(() => [
+    { key: 'name', label: 'Task', type: 'text' },
+    { key: 'status', label: 'Status', type: 'select', get: (t) => statusOf(t), options: Object.entries(states).map(([value, label]) => ({ value, label })) },
+    { key: 'priority', label: 'Priority', type: 'select', options: Object.entries(priorities).map(([value, label]) => ({ value, label })) },
+    { key: 'due_on', label: 'Due date', type: 'date' },
+    { key: 'stage', label: 'Stage', type: 'text' },
+    { key: 'assignee', label: 'Assignee', type: 'text', get: (t) => person(t) || '' },
+  ], [people]);
+  const baseMatches = rows.filter(t=>
     (!project || t.project_id===project) &&
     (!hideDone || !t.done_at) &&
     (!status || (status==='late' ? due(t) : status==='open' ? !t.done_at : statusOf(t)===status)) &&
     (!owner || (owner==='none' ? !t.owner_contact_id && !t.data?.owner : assigneeValue(t,session.me?.user)===owner)) &&
     [t.name,t.stage,t.description,person(t),byProject.get(t.project_id).name,...(t.tags||[])].join(' ').toLowerCase().includes(search.trim().toLowerCase()));
+  const matches = evaluateFilterRules(baseMatches, ruleFilter, taskFilterFields);
   if (sort==='mine') matches.sort((a,b)=>rankOf(a)-rankOf(b));
   if (sort==='created') matches.sort((a,b)=>Date.parse(a.created_at)-Date.parse(b.created_at));
   if (sort==='due') matches.sort((a,b)=>(a.due_on||'9').localeCompare(b.due_on||'9'));
   if (sort==='priority') matches.sort((a,b)=>Object.keys(priorities).indexOf(a.priority)-Object.keys(priorities).indexOf(b.priority));
-  const filtered = Boolean(search || status || owner || project);
+  const filtered = Boolean(search || status || owner || project || ruleFilter?.rules?.length);
   const groups = groupBy(matches,'project_id');
   const totals = groupBy(rows,'project_id');
   const cards = scope.map(p=>({p,tasks:groups.get(p.id)||[],prog:projectProgress(totals.get(p.id)||[])})).filter(c=>!filtered || c.tasks.length || c.p.id===project);
@@ -217,9 +234,46 @@ function Workspace({projectId,taskId,only}) {
   const facts = [`${rows.filter(t=>!t.done_at).length} open`, `${overdue} overdue`, `${rows.filter(t=>t.done_at).length} done`].join(' · ');
   const assignees = [{ value: '', label: 'Everyone' }, { value: 'none', label: 'Unassigned' }, ...assigneeTop(session.me?.user).filter(o=>o.value),
     ...[...new Set(rows.map(t=>t.owner_contact_id).filter(id=>id && id!==session.me?.user?.contact_id))].map(id=>({ value: id, label: people.get(id)||'Contact' }))];
+  const saveTaskView = async () => {
+    const name = await promptDialog({ title: 'Save this view', label: 'View name', value: activeViewName, confirmLabel: 'Save view' });
+    if (!name) return;
+    await taskSavedViews.save(name, { view, sort, status, owner, project, hideDone, ruleFilter, groupBy: groupByKey });
+    setActiveViewName(name);
+  };
+  const applyTaskView = (v) => {
+    const cfg = v.config || {};
+    if (cfg.view) setView(cfg.view);
+    if (cfg.sort) setSort(cfg.sort);
+    setStatus(cfg.status || '');
+    setOwner(cfg.owner || '');
+    setProject(cfg.project || '');
+    if (typeof cfg.hideDone === 'boolean') setHideDone(cfg.hideDone);
+    setRuleFilter(cfg.ruleFilter || EMPTY_RULE_FILTER);
+    setGroupByKey(cfg.groupBy || '');
+    setActiveViewName(v.name);
+  };
+  const flatTaskGroups = useMemo(() => {
+    if (!groupByKey) return null;
+    const getter = groupByKey === 'status'
+      ? (t) => statusOf(t)
+      : groupByKey === 'priority'
+        ? (t) => t.priority || 'normal'
+        : (t) => person(t) || '';
+    const labelFor = (val) => {
+      if (groupByKey === 'status') return states[val] || val;
+      if (groupByKey === 'priority') return priorities[val] || val;
+      return val;
+    };
+    return groupListRows(matches, getter, { labelFor, emptyLabel: 'Unassigned' });
+  }, [groupByKey, matches, people]);
   return <>
     {undoBar}
-    <PageHeader title={only ? PROJECT_KINDS[only].title : 'Projects & tasks'} main={!!entities.length && { label: 'New project', onClick: newProject }}/>
+    <PageHeader title={only ? PROJECT_KINDS[only].title : 'Projects & tasks'}
+      menu={[
+        { label: 'Save this view', icon: 'star', onClick: saveTaskView },
+        activeViewName && taskSavedViews.views.some((v) => v.name === activeViewName) && { label: 'Delete this view', danger: true, onClick: () => { taskSavedViews.remove(activeViewName); setActiveViewName(''); } },
+      ]}
+      main={!!entities.length && { label: 'New project', onClick: newProject }}/>
     {current && <div className="mb-2 flex items-center justify-between gap-3 text-xs font-medium text-ink">
       <BackLink href="#/tasks">Projects & tasks</BackLink>
       <a href={'#/project/'+current.id} className="hover:underline">Project details</a>
@@ -227,21 +281,36 @@ function Workspace({projectId,taskId,only}) {
     <ErrorNotice error={error || contacts.error || propertiesLoad.error}/>
     <ListFrame>
     {projects.data.length>0 && <ListBar first={!current}
-      view={{ title: 'View', label: view, icon: VIEWS[view], items: Object.entries(VIEWS).map(([v,icon])=>({ label: v, icon, selected: v===view, onClick: ()=>setView(v) })) }}
+      view={{ title: 'View', label: activeViewName || view, icon: VIEWS[view], items: [
+        ...Object.entries(VIEWS).map(([v,icon])=>({ label: v, icon, selected: !activeViewName && v===view, onClick: ()=>{ setActiveViewName(''); setView(v); } })),
+        ...(taskSavedViews.views.length ? ['divider', ...taskSavedViews.views.map((v)=>({ label: v.name, icon: 'eye', selected: activeViewName===v.name, onClick: ()=>applyTaskView(v) }))] : []),
+      ] }}
       settings={[
         { label: hideDone ? 'Show completed tasks' : 'Hide completed tasks', icon: 'check', onClick: ()=>{setHideDone(!hideDone); if(status==='done') setStatus('');} },
         view==='List' && { label: every ? 'Show only tasks that are ready' : 'Show waiting tasks', icon: 'clock', onClick: ()=>{setEvery(!every); setRestOpen(new Set());} },
         session.isAdmin && { label: 'Project templates', icon: 'folder', onClick: ()=>navigate('/settings/templates') },
       ]}
       sort={{ label: 'Sort tasks', value: sort, options: SORTS, onChange: setSort }}
+      groupBy={view==='List' && {
+        label: 'Group tasks by',
+        value: groupByKey,
+        onChange: setGroupByKey,
+        options: [
+          { value: '', label: 'Property & project' },
+          { value: 'status', label: 'Status' },
+          { value: 'priority', label: 'Priority' },
+          { value: 'assignee', label: 'Assignee' },
+        ],
+      }}
       filters={[
         !projectId && { key: 'kind', label: 'Kind of project', value: only || '', onChange: v=>navigate(KIND_PATH[v]), options: [{ value: '', label: 'All work' }, ...Object.entries(PROJECT_KINDS).map(([k,{title}])=>({ value: k, label: title }))] },
         !projectId && scope.length>1 && { key: 'project', label: 'Project', value: project, onChange: setProject, options: [{ value: '', label: 'All projects' }, ...[...scope].sort((a,b)=>a.name.localeCompare(b.name)).map(p=>({ value: p.id, label: p.name+(propById.get(p.property_id) ? ` · ${propById.get(p.property_id).name}` : '') }))] },
         { key: 'status', label: 'Status', value: status, onChange: v=>{setStatus(v); if(v==='done') setHideDone(false);}, options: [{ value: '', label: 'All statuses' }, { value: 'open', label: 'Open' }, { value: 'late', label: 'Overdue' }, ...Object.entries(states).map(([value,label])=>({ value, label }))] },
         { key: 'assignee', label: 'Assignee', value: owner, onChange: setOwner, options: assignees },
       ]}
+      ruleFilter={{ fields: taskFilterFields, value: ruleFilter, onChange: setRuleFilter }}
       search={{ label: 'Search tasks', placeholder: 'Search tasks, tags or people', value: search, onChange: setSearch }}
-      onClear={()=>{setSearch('');setOwner('');setStatus('');setProject('');}}
+      onClear={()=>{setSearch('');setOwner('');setStatus('');setProject('');setRuleFilter(EMPTY_RULE_FILTER);}}
       facts={facts}/>}
     {!scope.length ? <div className="p-3 sm:p-5"><EmptyState title={only ? PROJECT_KINDS[only].empty : 'Start your first project'} body={entities.length?'Create a blank project or use a template to schedule your tasks.':'A project needs an owning entity with write access.'}
       action={entities.length ? <Button onClick={newProject}>New project</Button> : session.can('owners') && session.isOwner && <a href="#/owners" className="text-ink underline decoration-edge underline-offset-2">Manage entities</a>}/></div> :
@@ -284,7 +353,36 @@ function Workspace({projectId,taskId,only}) {
         {[['check','Status'],['people','Assignee'],['calendar','Due date'],['flag','Priority']].map(([icon,name])=><span key={name} className={cx(lined,'gap-1.5')}><Glyph name={icon} />{name}</span>)}
         <span className="hidden border-l border-line md:block" />
       </div>
-      {propertyBuckets.map(({ pid, property, cards: propCards }) => {
+      {flatTaskGroups ? flatTaskGroups.map((bucket) => (
+        <section key={bucket.id}>
+          <header className="flex min-h-[40px] items-center gap-2 border-b border-line bg-paper/70 px-3 py-1 sm:px-5">
+            <Heading as="h2" className="truncate">{bucket.label}</Heading>
+            <span className="shrink-0 text-xs tabular-nums text-muted">{bucket.rows.length}</span>
+          </header>
+          {bucket.rows.map((t) => {
+            const p = byProject.get(t.project_id);
+            const canWrite = p ? session.canWrite(p.entity_id) : false;
+            return (
+              <div key={t.id} className={cx(grid, 'border-b border-line text-sm max-md:py-2 hover:bg-paper/60')}>
+                <div className="flex min-w-0 items-center gap-1.5 md:min-h-[40px] md:py-1.5 md:pr-2">
+                  <input type="checkbox" aria-label={'Complete ' + t.name} checked={!!t.done_at} disabled={!canWrite || busy} className="h-4 w-4 shrink-0 accent-brand"
+                    onChange={() => change(t, t.done_at ? 'todo' : 'done')} />
+                  <button type="button" className="min-w-0 flex-1 text-left" onClick={() => setEditor(t)}>
+                    <span className={cx('font-medium max-md:block max-md:truncate md:break-words', t.done_at && 'text-muted line-through')}>{t.name}</span>
+                    {p && <span className="ml-2 text-2xs text-muted">{p.name}</span>}
+                  </button>
+                </div>
+                <div className="min-w-0 md:hidden"><button type="button" aria-label={'Open ' + t.name + ' to change its date'} onClick={() => setEditor(t)}>{shortDate(t)}</button></div>
+                <div className={lined}>{badge(t)}</div><div className={lined}>{cell('assignee', t, avatar(t))}</div>
+                <div className={lined}>{cell('due_on', t, date(t))}</div><div className={lined}>{cell('priority', t, flag(t))}</div>
+                <div className="flex items-center justify-end border-line md:border-l md:pl-1">
+                  {p && <TaskAddMenu taskName={t.name} canSubtask={canWrite} canOneShot={session.isOwner && session.can('recipes')} onSubtask={() => add(p, t)} onOneShot={() => setOneShotTask(t)} />}
+                </div>
+              </div>
+            );
+          })}
+        </section>
+      )) : propertyBuckets.map(({ pid, property, cards: propCards }) => {
         const openCount = propCards.reduce((s, c) => s + (c.prog.total - c.prog.done), 0);
         return (
           <section key={pid} style={OFFSCREEN}>
