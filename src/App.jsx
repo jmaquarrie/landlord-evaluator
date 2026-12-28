@@ -848,13 +848,26 @@ function QuickView({item,close,go}) {
     window.addEventListener('keydown',dismiss);
     return ()=>window.removeEventListener('keydown',dismiss);
   },[close]);
-  return <div className="fixed inset-0 z-[100] bg-scrim/30" onClick={close}>
-    <aside role="dialog" aria-label="Quick view" className="ml-auto h-full w-full max-w-md overflow-y-auto bg-surface p-5 pt-safe pb-safe shadow-xl sm:p-6" onClick={e=>e.stopPropagation()}>
-      <IconButton label="Close" autoFocus className="float-right" onClick={close} />
-      <p className="text-xs text-muted">{kind}</p><Heading as="h2" size="title" className="my-4">{item.title}</Heading>
-      {result.loading?'Loading…':result.error?'Could not load this record.':r&&Object.entries(r).filter(([k,v])=>v&&typeof v!=='object'&&['address','postcode','stage','company','phone','email','status','strategy','from_address','body_text','notes','acquired_on','purchase_price','askingPrice','rent'].includes(k)).map(([k,v])=>
-        <div className="mb-3 break-words text-sm" key={k}><div className="text-xs text-muted">{k.replaceAll('_',' ')}</div>{String(v)}</div>)}
-      <Button variant="primary" className="mt-3" onClick={()=>go(item.path)}>Open record</Button>
+  return <div className="anim-fade fixed inset-0 z-[100] flex justify-end bg-scrim/35 backdrop-blur-[1px] no-print" onClick={close}>
+    <aside role="dialog" aria-label="Quick view" className="anim-drawer-right flex h-[100dvh] w-full max-w-md flex-col border-l border-line bg-elevated shadow-float outline-none" onClick={e=>e.stopPropagation()}>
+      <header className="flex items-center justify-between gap-2 border-b border-line px-4 py-3 pt-safe">
+        <div className="min-w-0">
+          <p className="text-xs font-medium capitalize leading-snug text-muted">{kind}</p>
+          <Heading as="h2" size="title" className="truncate">{item.title}</Heading>
+        </div>
+        <IconButton label="Close" autoFocus onClick={close} />
+      </header>
+      <div className="flex-1 space-y-2.5 overflow-y-auto px-4 py-4">
+        {result.loading ? <p className="text-sm text-muted">Loading…</p> : result.error ? <p className="text-sm text-rose-700">Could not load this record.</p> : r && Object.entries(r).filter(([k,v])=>v&&typeof v!=='object'&&['address','postcode','stage','company','phone','email','status','strategy','from_address','body_text','notes','acquired_on','purchase_price','askingPrice','rent'].includes(k)).map(([k,v])=>
+          <div className="border-t border-line pt-2 first:border-t-0 first:pt-0" key={k}>
+            <div className="text-xs font-medium leading-snug text-muted">{k.replaceAll('_',' ')}</div>
+            <div className="mt-0.5 break-words text-sm leading-snug text-ink">{String(v)}</div>
+          </div>)}
+      </div>
+      <footer className="flex shrink-0 items-center justify-end gap-2 border-t border-line bg-paper/50 px-4 py-2.5 pb-safe sm:py-2.5">
+        <Button onClick={close}>Close</Button>
+        <Button variant="primary" onClick={()=>go(item.path)}>Open record</Button>
+      </footer>
     </aside>
   </div>;
 }
@@ -1465,7 +1478,7 @@ function RecordSearch({ open, onClose }) {
                 </div>
               )}
             </div>
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line/70 bg-paper/60 px-3.5 py-2 text-2xs text-muted">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line bg-paper/50 px-4 py-2 text-xs leading-snug text-muted">
               <div className="flex items-center gap-3">
                 <span><kbd className="panel-inset mr-1 px-1 py-0.5 font-mono">↑↓</kbd>Navigate</span>
                 <span><kbd className="panel-inset mr-1 px-1 py-0.5 font-mono">↵</kbd>Open</span>
@@ -1648,7 +1661,7 @@ function ShortcutsModal({ open, onClose, section = '' }) {
                 ].map((row) => (
                   <div key={row.keys} className="flex items-center justify-between gap-2 px-3 py-2">
                     <span className="text-ink">{row.label}</span>
-                    <kbd className="rounded-md border border-line bg-surface px-1.5 py-0.5 font-mono text-2xs font-medium text-ink shadow-sm">{row.keys}</kbd>
+                    <kbd className="rounded-md border border-line bg-paper px-1.5 py-0.5 font-mono text-2xs font-medium text-ink">{row.keys}</kbd>
                   </div>
                 ))}
               </div>
