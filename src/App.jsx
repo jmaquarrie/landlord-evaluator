@@ -295,7 +295,7 @@ function NectarMark({ className }) {
   return (
     <svg viewBox="0 0 64 64" className={className} aria-hidden="true">
       <rect width="64" height="64" rx="14" fill="#000" />
-      <path transform="translate(2.56 2.56) scale(.92)" d="M32 4.59L53.5 17L32 29.41L10.5 17zM32 9.55L19.1 17L32 24.45L44.9 17zM30.7 31.66L10.5 20L10.5 47L14.8 49.48L14.8 27.45L26.4 34.15L26.4 56.18L30.7 58.66zM33.3 31.66L53.5 20L53.5 24.97L37.6 34.15L37.6 40.2L53.5 31.02L53.5 47L33.3 58.66L33.3 53.7L49.2 44.52L49.2 38.47L33.3 47.65z" fill="#fff" fillRule="evenodd" />
+      <path transform="translate(3.2 3.2) scale(.9)" d="M32 2.84L53.5 15.25L32 27.66L10.5 15.25zM32 9.3L21.7 15.25L32 21.2L42.3 15.25zM30.8 29.74L10.5 18.02L10.5 48.75L16.1 51.98L16.1 27.72L25.2 32.97L25.2 57.24L30.8 60.47zM33.2 29.74L53.5 18.02L53.5 24.49L38.8 32.97L38.8 38.64L53.5 30.15L53.5 48.75L33.2 60.47L33.2 54L47.9 45.52L47.9 39.85L33.2 48.34z" fill="#fff" fillRule="evenodd" />
     </svg>
   );
 }
@@ -732,9 +732,11 @@ function Sidebar({ active: here, settings, onNavigate, onOpenSearch, onOpenHelp,
         {!collapsed && <Logo small />}
         {!collapsed && <span className="flex-1" />}
         {onToggleCollapse && (
-          <SidebarIcon label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} onClick={onToggleCollapse}>
-            <Glyph name={collapsed ? 'right' : 'left'} className="h-4 w-4" />
-          </SidebarIcon>
+          <span className={cx('flex shrink-0', collapsed ? 'w-full' : 'w-7')}>
+            <SidebarIcon label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} onClick={onToggleCollapse}>
+              <Glyph name={collapsed ? 'right' : 'left'} className="h-4 w-4" />
+            </SidebarIcon>
+          </span>
         )}
         {!collapsed && <QuickCreateMenu />}
         {!collapsed && <NotificationBellButton />}
