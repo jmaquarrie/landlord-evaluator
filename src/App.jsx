@@ -738,7 +738,7 @@ function Sidebar({ active: here, settings, onNavigate, onOpenSearch, onOpenHelp,
         {!collapsed && <Logo small />}
         {!collapsed && <span className="flex-1" />}
         {onToggleCollapse && (
-          <span className={cx('flex shrink-0', collapsed ? 'w-full' : 'w-7')}>
+          <span className={cx('flex shrink-0', collapsed ? 'w-full' : 'w-8')}>
             <SidebarIcon label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} onClick={onToggleCollapse}>
               <Glyph name={collapsed ? 'right' : 'left'} className="h-4 w-4" />
             </SidebarIcon>
@@ -801,7 +801,7 @@ function Sidebar({ active: here, settings, onNavigate, onOpenSearch, onOpenHelp,
               {expanded && (
                 <div
                   style={{ '--menu-y': `${menu.top}px` }}
-                  className={cx('pl-3 lg:fixed lg:top-[var(--menu-y)] lg:z-50 lg:w-56 lg:rounded-xl lg:border lg:border-line lg:bg-menu lg:p-1.5 lg:shadow-float', collapsed ? 'lg:left-[60px]' : 'lg:left-[222px]')}
+                  className={cx('pl-3 lg:fixed lg:top-[var(--menu-y)] lg:z-50 lg:w-56 lg:rounded-xl lg:border lg:border-line lg:bg-elevated lg:p-1.5 lg:shadow-float', collapsed ? 'lg:left-[60px]' : 'lg:left-[222px]')}
                 >
                   {links.map(item)}
                 </div>
@@ -1385,9 +1385,9 @@ function RecordSearch({ open, onClose }) {
             aria-label="Search and commands"
             tabIndex={-1}
             onClick={(e) => e.stopPropagation()}
-            className="panel-pop anim-pop flex w-full max-w-xl flex-col overflow-hidden border border-line/70 outline-none"
+            className="panel-pop anim-pop flex w-full max-w-xl flex-col overflow-hidden border border-line outline-none"
           >
-            <div className="flex items-center gap-2 border-b border-line/80 px-3.5 py-2.5">
+            <div className="flex items-center gap-2 border-b border-line px-4 py-2.5">
               <Glyph name="search" className="h-4 w-4 shrink-0 text-muted" />
               <Input
                 ref={inputRef}
@@ -1417,38 +1417,38 @@ function RecordSearch({ open, onClose }) {
               <IconButton icon="close" label="Close search" onClick={closePalette} />
             </div>
             {actionMsg && (
-              <div role="status" className="border-b border-line/70 bg-brand-soft px-3.5 py-1.5 text-2xs font-medium text-brand">
+              <div role="status" className="border-b border-line bg-brand-soft px-4 py-1.5 text-xs font-medium leading-snug text-brand">
                 {actionMsg}
               </div>
             )}
             <span className="sr-only" role="status">{results[cursor]?.title}</span>
             <div className="max-h-[min(440px,56dvh)] overflow-y-auto overscroll-contain py-1.5">
-              {hits.loading && <p className="px-3.5 py-2 text-xs text-muted">Searching…</p>}
-              {hits.partial && <p role="status" className="px-3.5 py-2 text-xs text-amber-800">Some results could not be loaded.</p>}
+              {hits.loading && <p className="px-4 py-2 text-xs text-muted">Searching…</p>}
+              {hits.partial && <p role="status" className="px-4 py-2 text-xs text-amber-800">Some results could not be loaded.</p>}
               {groups.map((g) => (
                 <div key={g.label} className="pb-1">
-                  <div className="flex items-center gap-1.5 px-3.5 pb-1 pt-2 text-xs font-medium text-muted">
+                  <div className="flex items-center gap-1.5 px-4 pb-1 pt-2 text-xs font-medium leading-snug text-muted">
                     <span>{g.label}</span>
                   </div>
                   {g.rows.map((r) => {
                     const activeRow = results[cursor] === r;
                     return (
-                      <div key={(r.path || '') + r.id} className="flex items-center px-1.5">
+                      <div key={(r.path || '') + r.id} className="flex items-center px-2">
                         <button
                           type="button"
                           id={`${listId}-${positions.get(r)}`}
                           onClick={() => pick(r)}
                           onMouseEnter={() => setCursor(positions.get(r))}
                           className={cx(
-                            'flex min-h-[40px] min-w-0 flex-1 items-center gap-2.5 overflow-hidden rounded-lg px-2 py-1 text-left transition',
+                            'flex min-h-[38px] min-w-0 flex-1 items-center gap-2.5 overflow-hidden rounded-lg px-2 py-1.5 text-left transition',
                             activeRow ? 'bg-paper' : 'hover:bg-paper',
                           )}
                         >
                           <span aria-hidden="true" className={cx('flex h-7 w-7 shrink-0 items-center justify-center rounded-lg [&_svg]:h-4 [&_svg]:w-4', GROUP_TONE[g.label] || 'bg-paper text-ink/70')}>
                             {r.icon && r.action ? r.icon : <Glyph name={r.action && g.label === 'Do' ? menuIcon(r.title) : GROUP_ICON[g.label] || 'right'} />}
                           </span>
-                          <span className="max-w-full shrink-0 truncate text-sm font-medium text-ink max-sm:max-w-[60%]">{r.title}</span>
-                          {r.sub && <span className="min-w-0 flex-1 truncate text-xs text-muted">{r.sub}</span>}
+                          <span className="max-w-full shrink-0 truncate text-sm font-medium leading-snug text-ink max-sm:max-w-[60%]">{r.title}</span>
+                          {r.sub && <span className="min-w-0 flex-1 truncate text-xs leading-snug text-muted">{r.sub}</span>}
                           {activeRow && <span className="ml-auto hidden shrink-0 pl-2 text-2xs text-muted sm:inline">Enter</span>}
                         </button>
                         {!r.page && !r.action && r.path && !r.path.startsWith('file/') && g.label !== 'Tasks' && r.kind !== 'inbox' && (
@@ -1514,8 +1514,8 @@ function QuickCreateMenu() {
       )}>
         {items.map((item) => (
           <a key={item.id} href={item.href}>
-            <span className="shrink-0 text-muted">{item.icon}</span>
-            <span>{item.label}</span>
+            <span className="inline-flex shrink-0 items-center text-muted [&_svg]:h-3.5 [&_svg]:w-3.5">{item.icon}</span>
+            <span className="min-w-0 flex-1 leading-snug">{item.label}</span>
           </a>
         ))}
       </ObjectActions>
@@ -1708,7 +1708,7 @@ function PageBar({ bar, crumbs, tile, pin, setInfoSlot, setActionsSlot }) {
         <span className="flex-1" />
       </div>
       {bar && <Heading as="h1" className="sr-only lg:hidden">{bar.title}</Heading>}
-      {tabbed && <div className="flex items-stretch gap-2 px-3 lg:px-4">
+      {tabbed && <div className="flex items-stretch gap-2 px-3 lg:px-5">
         <nav ref={strip} aria-label={`Pages in ${bar.title}`} className="no-scrollbar -mb-px flex min-w-0 flex-1 gap-1 overflow-x-auto">
           {bar.tabs.map((t) => (t.pages ? (
             <ActionsMenu key={t.href} label={`${t.label} pages`} items={t.pages.map((p) => ({ label: p.label, selected: p.active, onClick: () => navigate(p.href) }))}
@@ -1768,7 +1768,7 @@ function MobileMenu({active: here, close, onOpenHelp, onOpenSearch}) {
   // On the page itself, not inside the app's own layer, so it covers the bottom bar and Ask (F-395).
   return createPortal(<div className="anim-fade fixed inset-0 z-[100] flex items-end bg-scrim/45 backdrop-blur-sm lg:hidden no-print" onClick={close}>
     <section role="dialog" aria-label="Menu" aria-modal="true" tabIndex={-1} ref={menu}
-      onClick={e=>e.stopPropagation()} className="anim-sheet flex max-h-[88dvh] w-full flex-col rounded-t-2xl bg-surface px-3 pb-safe shadow-xl outline-none"
+      onClick={e=>e.stopPropagation()} className="anim-sheet flex max-h-[88dvh] w-full flex-col rounded-t-2xl border-t border-line bg-elevated px-3 pb-safe shadow-float outline-none"
       onTouchStart={e=>{start.current=e.target.closest('nav,[role="menu"]')?.scrollTop ? null : e.touches[0].clientY;}}
       onTouchEnd={e=>{if(start.current!=null && e.changedTouches[0].clientY-start.current>55) close();}}>
       <button type="button" className="flex w-full shrink-0 justify-center pt-2.5 pb-1" aria-label="Close menu" onClick={close}>
@@ -2100,7 +2100,7 @@ function Shell() {
       </aside>
       {/* Solid, and its colour carries on above it, so nothing shows through or over it when the page is pulled down. */}
       <header className="sticky top-0 z-30 border-b border-line bg-menu pt-safe before:absolute before:inset-x-0 before:bottom-full before:h-screen before:bg-menu lg:hidden no-print">
-        <div className="flex h-[51px] items-center gap-1 px-2.5">
+        <div className="flex h-[51px] items-center gap-1 px-3">
           {here === '' ? <span className="pl-1"><Logo small /></span> : <>
             <button type="button" aria-label="Go back" title="Back to the page you were on before" onClick={goBack} className="-ml-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-menu-ink/80 hover:bg-menu-soft"><Glyph name="left" className="!h-5 !w-5" /></button>
             <span className="min-w-0 truncate text-base font-semibold text-menu-ink">{bar?.title || phoneTitle}</span>

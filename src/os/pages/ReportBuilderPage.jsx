@@ -511,8 +511,8 @@ function ReportStudio({ schema, dashboards = [], reloadDashboards = null, initia
                       <li
                         key={field.key}
                         className={cx(
-                          'rounded-lg border py-0.5 pl-2 pr-0.5 transition',
-                          inGroup || inBreak || inMetric ? 'border-brand/40 bg-brand-soft/25' : 'border-line/70 bg-paper/30 hover:border-line hover:bg-paper/70',
+                          'rounded-lg border py-1 pl-2.5 pr-1 transition',
+                          inGroup || inBreak || inMetric ? 'border-brand/40 bg-brand-soft/25' : 'border-line bg-surface hover:bg-paper/60',
                         )}
                       >
                         <div className="flex items-center gap-1.5">

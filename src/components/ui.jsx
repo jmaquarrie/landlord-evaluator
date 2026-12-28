@@ -16,8 +16,8 @@ export function cx(...parts) {
 const HEADINGS = {
   page: 'min-w-0 break-words font-display text-base font-semibold leading-snug tracking-tight text-ink',
   title: 'min-w-0 break-words font-display text-base font-semibold leading-snug tracking-tight text-ink',
-  section: 'min-w-0 text-sm font-semibold tracking-tight text-ink',
-  label: 'min-w-0 text-xs font-medium text-muted',
+  section: 'min-w-0 text-sm font-semibold leading-snug tracking-tight text-ink',
+  label: 'min-w-0 text-xs font-medium leading-snug text-muted',
 };
 
 /**
@@ -31,7 +31,7 @@ export function Heading({ as: As = 'h3', size = 'section', info, className, chil
 }
 
 /** The look of one tab, for strips that need links or extras. Otherwise use Tabs. */
-export const tabClass = (active) => cx('whitespace-nowrap border-b-2 px-2.5 py-2.5 text-sm font-medium transition sm:px-2 sm:py-2',
+export const tabClass = (active) => cx('whitespace-nowrap border-b-2 px-2.5 py-2.5 text-sm font-medium leading-snug transition sm:px-2 sm:py-2',
   active ? 'border-ink text-ink' : 'border-transparent text-muted hover:text-ink');
 
 const FoldContext = createContext(null);
@@ -58,11 +58,11 @@ function FoldedCard({ query, title, subtitle, info, actions, children, className
   if (query && !`${title} ${typeof info === 'string' ? info : ''}`.toLowerCase().includes(query)) return null;
   return (
     <section className={cx('panel', className)}>
-      <div className="flex items-center gap-1.5 pr-3">
-        <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex min-h-[40px] min-w-0 flex-1 items-center gap-2 px-3 py-1.5 text-left">
+      <div className="flex items-center gap-1.5 pr-3 sm:pr-4">
+        <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex min-h-[44px] min-w-0 flex-1 items-center gap-2 rounded-lg px-3 py-2 text-left transition hover:bg-paper/60 sm:min-h-[40px] sm:px-4">
           <Caret open={open} />
           <Heading as="h2" className="shrink-0">{title}</Heading>
-          {subtitle && !open && <span className="min-w-0 truncate text-xs text-muted">{subtitle}</span>}
+          {subtitle && !open && <span className="min-w-0 truncate text-xs leading-snug text-muted">{subtitle}</span>}
         </button>
         {info && <Info>{info}</Info>}
         {open && actions}
@@ -125,12 +125,12 @@ export function Sections({ name, sections, wanted = null, children }) {
     <div ref={box}>
       {sections.map((s) => (s.main ? <div key={s.id} className="mb-3 sm:mb-4">{children(s.id)}</div> : (
         <section key={s.id} data-section={s.id} aria-label={s.label} className="scroll-mt-28 border-t border-line last:border-b">
-          <button type="button" aria-expanded={open.has(s.id)} onClick={() => toggle(s.id)} className="flex min-h-[48px] w-full items-center gap-2.5 rounded-lg px-1.5 py-2 text-left hover:bg-paper/70">
+          <button type="button" aria-expanded={open.has(s.id)} onClick={() => toggle(s.id)} className="flex min-h-[44px] w-full items-center gap-2 rounded-lg px-2 py-2 text-left transition hover:bg-paper/60 sm:min-h-[40px]">
             <Caret open={open.has(s.id)} />
             <Heading as="h2" className="shrink-0">{s.label}</Heading>
-            {s.hint && !open.has(s.id) && <span className="min-w-0 truncate text-xs text-muted">{s.hint}</span>}
+            {s.hint && !open.has(s.id) && <span className="min-w-0 truncate text-xs leading-snug text-muted">{s.hint}</span>}
           </button>
-          {open.has(s.id) && <SectionLabel.Provider value={s.label.toLowerCase()}><div className="pb-5 pt-1">{children(s.id)}</div></SectionLabel.Provider>}
+          {open.has(s.id) && <SectionLabel.Provider value={s.label.toLowerCase()}><div className="pb-4 pt-1.5">{children(s.id)}</div></SectionLabel.Provider>}
         </section>
       )))}
     </div>
@@ -174,7 +174,7 @@ function PlainCard({ title, subtitle, info, actions, children, className, padded
   return (
     <section onClick={collapsed ? onHeaderClick : undefined} className={cx('panel', collapsed && 'cursor-pointer self-start', padded && 'p-3 sm:p-4', className)}>
       {headed && (
-        <header onClick={collapsed ? undefined : onHeaderClick} className={cx('flex items-start gap-1',!collapsed && 'mb-2',onHeaderClick && 'cursor-pointer')}>
+        <header onClick={collapsed ? undefined : onHeaderClick} className={cx('flex items-center gap-1',!collapsed && 'mb-2.5',onHeaderClick && 'cursor-pointer')}>
           <div className="flex min-h-[28px] min-w-0 flex-1 flex-wrap items-center justify-between gap-x-2 gap-y-1">
           <div className="min-w-0">
             {(title || info) && (
@@ -183,7 +183,7 @@ function PlainCard({ title, subtitle, info, actions, children, className, padded
                 {info && <Info>{info}</Info>}
               </div>
             )}
-            {subtitle && <p className="text-2xs leading-snug text-muted">{subtitle}</p>}
+            {subtitle && <p className="mt-0.5 text-xs leading-snug text-muted">{subtitle}</p>}
           </div>
           {(actions || link) && <div className="no-scrollbar ml-auto flex max-w-full flex-nowrap items-center gap-1.5 overflow-x-auto sm:flex-wrap sm:overflow-visible">{link}{actions}</div>}
           </div>
@@ -243,13 +243,13 @@ export function Stat({ label, value, hint, info, href, onClick, hintTone, dark: 
   const inRow = useContext(InRow);
   const Box = href ? 'a' : onClick ? 'button' : 'div';
   return (
-    <Box data-figure="" data-reads="" href={href} onClick={onClick} type={Box === 'button' ? 'button' : undefined} className={cx('min-w-0 text-left px-3 py-2', inRow ? 'grow basis-[40%] border-l border-t border-line bg-surface' : 'panel h-full', inRow && (inRow === 3 ? 'sm:basis-[30%]' : 'sm:basis-[max(8.5rem,14.28%)]'), (href || onClick) && 'block hover:bg-paper/60')}>
+    <Box data-figure="" data-reads="" href={href} onClick={onClick} type={Box === 'button' ? 'button' : undefined} className={cx('min-w-0 text-left px-3 py-2.5', inRow ? 'grow basis-[40%] border-l border-t border-line bg-surface' : 'panel h-full', inRow && (inRow === 3 ? 'sm:basis-[30%]' : 'sm:basis-[max(8.5rem,14.28%)]'), (href || onClick) && 'block hover:bg-paper/60')}>
       <div className="flex items-center gap-1">
-        <span className="truncate text-xs font-medium text-muted">{label}</span>
+        <span className="truncate text-xs font-medium leading-snug text-muted">{label}</span>
         {info && <Info>{info}</Info>}
       </div>
       <div className={cx('mt-0.5 truncate font-display text-xl font-semibold leading-tight tabular-nums', TONE_TEXT[tone] || 'text-ink')}>{value}</div>
-      {hint && <div className={cx('truncate text-2xs leading-tight', (hintTone && TONE_TEXT[hintTone]) || 'text-muted')} title={typeof hint === 'string' ? hint : undefined}>{hint}</div>}
+      {hint && <div className={cx('mt-0.5 truncate text-xs leading-snug', (hintTone && TONE_TEXT[hintTone]) || 'text-muted')} title={typeof hint === 'string' ? hint : undefined}>{hint}</div>}
     </Box>
   );
 }
@@ -370,10 +370,10 @@ export const hasTile = (kind) => kind in TILES;
 
 export function Metric({ label, value, hint, tone = 'neutral', size = 'md' }) {
   return (
-    <div className="min-w-0 rounded-lg border border-line bg-paper/70 px-3 py-2">
-      <div className="truncate text-2xs font-medium text-muted">{label}</div>
-      <div className={cx('font-semibold leading-tight tabular-nums', size === 'lg' ? 'text-xl' : 'text-base', TONE_TEXT[tone] || 'text-ink')}>{value}</div>
-      {hint && <div className="mt-0.5 text-2xs leading-tight text-muted">{hint}</div>}
+    <div className="min-w-0 rounded-lg border border-line bg-surface px-3 py-2.5">
+      <div className="truncate text-xs font-medium leading-snug text-muted">{label}</div>
+      <div className={cx('mt-0.5 font-display font-semibold leading-tight tabular-nums', size === 'lg' ? 'text-xl' : 'text-base', TONE_TEXT[tone] || 'text-ink')}>{value}</div>
+      {hint && <div className="mt-0.5 text-xs leading-snug text-muted">{hint}</div>}
     </div>
   );
 }
@@ -518,7 +518,7 @@ export function TextButton({ tone = 'brand', className, children, href, ...props
     danger: 'text-xs text-rose-700',
     inherit: 'underline',
   };
-  const look = cx('font-medium hover:underline disabled:cursor-not-allowed disabled:opacity-40', tones[tone], className);
+  const look = cx('inline-flex items-center gap-1 font-medium leading-snug hover:underline disabled:cursor-not-allowed disabled:opacity-40', tones[tone], className);
   if (href) return <a href={href} className={look} {...props}>{children}</a>;
   return <button type="button" className={look} {...props}>{children}</button>;
 }
@@ -554,7 +554,7 @@ export function FilterBar({ search, chips, count = 0, onClear, children, classNa
 
 export function Segmented({ value, onChange, options, label }) {
   return (
-    <div role="radiogroup" aria-label={label} className="no-scrollbar inline-flex max-w-full overflow-x-auto rounded-lg border border-line bg-paper p-px">
+    <div role="radiogroup" aria-label={label} className="no-scrollbar inline-flex h-9 max-w-full items-center overflow-x-auto rounded-lg border border-line bg-paper p-0.5 sm:h-7">
       {options.map((o) => (
         <button
           key={o.value}
@@ -563,8 +563,7 @@ export function Segmented({ value, onChange, options, label }) {
           aria-checked={value === o.value}
           onClick={() => onChange(o.value)}
           className={cx(
-            'whitespace-nowrap rounded-md font-medium transition',
-            'h-[30px] px-2.5 text-sm sm:h-6',
+            'inline-flex h-full items-center justify-center whitespace-nowrap rounded-md px-2.5 text-sm font-medium leading-none transition',
             value === o.value ? 'bg-surface text-ink shadow-sm ring-1 ring-line/80' : 'text-muted hover:text-ink',
           )}
         >
@@ -578,16 +577,16 @@ export function Segmented({ value, onChange, options, label }) {
 export function Field({ label, hint, info, action, children, className }) {
   const id = useId();
   return (
-    <div className={cx('flex flex-col gap-0.5', className)}>
+    <div className={cx('flex flex-col gap-1', className)}>
       {label && (
         <div className="flex items-center gap-1">
-          <label htmlFor={id} className="text-xs font-medium text-muted">{label}</label>
+          <label htmlFor={id} className="text-xs font-medium leading-snug text-muted">{label}</label>
           {info && <Info>{info}</Info>}
           {action && <span className="ml-auto">{action}</span>}
         </div>
       )}
       {typeof children === 'function' ? children(id) : children}
-      {hint && <p className="text-2xs text-muted">{hint}</p>}
+      {hint && <p className="text-xs leading-snug text-muted">{hint}</p>}
     </div>
   );
 }
@@ -913,12 +912,12 @@ export function Advanced({ name, hint, label = 'Advanced', children }) {
   const [open, setOpen] = useKept(`advanced:${name}`, false);
   return (
     <section aria-label={label} className="panel-inset">
-      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex min-h-[40px] w-full items-center gap-2 px-3 py-1.5 text-left">
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex min-h-[44px] w-full items-center gap-2 rounded-lg px-3 py-2 text-left transition hover:bg-paper/60 sm:min-h-[40px] sm:px-4">
         <Caret open={open} />
-        <span className="shrink-0 text-sm font-medium text-ink">{label}</span>
-        {hint && !open && <span className="min-w-0 truncate text-xs text-muted">{hint}</span>}
+        <span className="shrink-0 text-sm font-medium leading-snug text-ink">{label}</span>
+        {hint && !open && <span className="min-w-0 truncate text-xs leading-snug text-muted">{hint}</span>}
       </button>
-      {open && <div className="space-y-3 border-t border-line p-3 sm:space-y-4">{children}</div>}
+      {open && <div className="space-y-3 border-t border-line p-3 sm:space-y-4 sm:p-4">{children}</div>}
     </section>
   );
 }
@@ -926,14 +925,14 @@ export function Advanced({ name, hint, label = 'Advanced', children }) {
 /** `as="h1"` when it takes the place of the whole page. */
 export function EmptyState({ icon, title, body, action, as = 'h2' }) {
   return (
-    <div className="panel-inset flex flex-col items-center bg-paper/50 p-6 text-center">
+    <div className="panel-inset flex flex-col items-center bg-paper/40 p-6 text-center">
       {icon && (
         <span className="mb-2.5 flex h-10 w-10 items-center justify-center rounded-full bg-surface text-muted shadow-card ring-1 ring-line">
           <Glyph name={icon} className="!h-5 !w-5" />
         </span>
       )}
       <Heading as={as}>{title}</Heading>
-      {body && <p className="mt-1 max-w-md text-xs text-muted">{body}</p>}
+      {body && <p className="mt-1 max-w-md text-xs leading-snug text-muted">{body}</p>}
       {action && <div className="mt-3">{action}</div>}
     </div>
   );
@@ -951,13 +950,13 @@ export function Notice({ tone = 'neutral', children }) {
 
 export function Row({ label, value, strong, tone, hint, info }) {
   return (
-    <div className={cx('flex items-baseline justify-between gap-2 border-t border-line/80 py-1 text-sm first:border-t-0', strong && 'font-semibold')}>
-      <span className={strong ? 'text-ink' : 'text-muted'}>
-        {label}
-        {hint && <span className="ml-1 text-2xs font-normal text-muted">{hint}</span>}
-        {info && <span className="ml-1"><Info>{info}</Info></span>}
+    <div className={cx('flex items-center justify-between gap-3 border-t border-line py-1.5 text-sm leading-snug first:border-t-0', strong && 'font-semibold')}>
+      <span className={cx('inline-flex min-w-0 items-center gap-1', strong ? 'text-ink' : 'text-muted')}>
+        <span className="min-w-0 truncate">{label}</span>
+        {hint && <span className="shrink-0 text-xs font-normal text-muted">{hint}</span>}
+        {info && <Info>{info}</Info>}
       </span>
-      <span className={cx('tabular-nums', tone ? TONE_TEXT[tone] : 'text-ink')}>{value}</span>
+      <span className={cx('min-w-0 text-right tabular-nums', tone ? TONE_TEXT[tone] : 'text-ink')}>{value}</span>
     </div>
   );
 }
@@ -1012,7 +1011,7 @@ export function Modal({ open, title, onClose, children, footer = <Button onClick
         role={folded ? undefined : 'dialog'}
         aria-modal={folded ? undefined : 'true'}
         aria-label={title}
-        className={cx('modal-panel-enter flex min-w-0 max-h-[92dvh] w-full flex-col rounded-t-2xl border border-line/60 bg-elevated text-left shadow-float outline-none sm:mt-4 sm:max-h-[calc(100dvh-3rem)] sm:rounded-xl', wide ? 'sm:max-w-3xl' : 'sm:max-w-lg')}
+        className={cx('modal-panel-enter flex min-w-0 max-h-[92dvh] w-full flex-col rounded-t-2xl border border-line bg-elevated text-left shadow-float outline-none sm:mt-4 sm:max-h-[calc(100dvh-3rem)] sm:rounded-xl', wide ? 'sm:max-w-3xl' : 'sm:max-w-lg')}
         onMouseDown={(e) => e.stopPropagation()}
       >
         <div
@@ -1036,7 +1035,7 @@ export function Modal({ open, title, onClose, children, footer = <Button onClick
           </div>
         </header>
         <div data-dialog-body="" className={cx('min-h-0 min-w-0 flex-1 overflow-auto p-4', !footer && 'pb-safe')}>{children}</div>
-        {footer && <footer className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-line bg-paper/40 px-4 py-3 pb-safe sm:py-2.5">{footer}</footer>}
+        {footer && <footer className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-line bg-paper/50 px-4 py-2.5 pb-safe sm:py-2.5">{footer}</footer>}
       </div>
     </div></InMenu.Provider>, document.body
   )}</>;

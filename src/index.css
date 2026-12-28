@@ -87,7 +87,7 @@ strong {
     @apply rounded-lg border border-line bg-surface;
   }
   .panel-pop {
-    @apply rounded-xl border border-line bg-surface shadow-float;
+    @apply rounded-xl border border-line bg-elevated shadow-float;
   }
 
   /* Today: its cards are lists under a heading and a line, with no boxes round them. */
@@ -118,6 +118,8 @@ strong {
   }
   :where(.data-table) :where(th, td) {
     padding: 0.4375rem 0.75rem;
+    vertical-align: middle;
+    line-height: 1.375;
   }
   :where(.data-table) :where(th) {
     text-align: inherit;
@@ -465,7 +467,7 @@ details[open] > summary::before {
   display: flex;
   width: 100%;
   height: auto;
-  min-height: 0;
+  min-height: 30px;
   align-items: center;
   justify-content: flex-start;
   gap: 0.5rem;
@@ -473,10 +475,10 @@ details[open] > summary::before {
   border-radius: 0.5rem;
   background: transparent;
   box-shadow: none;
-  padding: 0.5rem 0.625rem;
-  font-size: 13.5px;
+  padding: 0.375rem 0.625rem;
+  font-size: 0.84375rem;
   font-weight: 500;
-  line-height: 1.25;
+  line-height: 1.35;
   color: theme('colors.ink');
   text-align: left;
   white-space: normal;
@@ -497,12 +499,15 @@ details[open] > summary::before {
 }
 .action-menu > hr {
   margin: 0.25rem 0;
+  border-color: theme('colors.line');
 }
 
 /* Every table header reads the same, whichever page drew it. */
 table > thead th {
   font-size: 12px;
   font-weight: 500;
+  line-height: 1.35;
+  vertical-align: middle;
   color: theme('colors.muted');
 }
 table > thead th button {
@@ -517,7 +522,7 @@ table > thead th button {
   .action-menu > span > button,
   .action-menu > span > a {
     min-height: 44px;
-    padding: 0.625rem 0.75rem;
+    padding: 0.5rem 0.75rem;
   }
   html:has([role="dialog"]), body:has([role="dialog"]) { touch-action: pan-y; overflow: hidden; overscroll-behavior: none; }
   .modal-overlay, [role="dialog"] { touch-action: pan-y; overscroll-behavior: contain; overflow-x: hidden; }

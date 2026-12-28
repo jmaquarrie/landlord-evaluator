@@ -26,7 +26,7 @@ import { stored } from '../../lib/format.js';
 // The first eight are checked together for colour-blind separation and contrast (docs/ui/STYLE-GUIDE.md).
 export const REPORT_PALETTE = SERIES;
 
-const AXIS_TICK = { fontSize: 11, fill: CHART.axis };
+const AXIS_TICK = { fontSize: 12, fill: CHART.axis };
 const GRID_COLOR = CHART.grid;
 
 export function formatReportValue(value, format = 'number', { compact = false } = {}) {
@@ -96,22 +96,24 @@ export default function ReportChart({ result, chartTypeOverride = null, height =
   if (chartType === 'kpi') {
     const metrics = result.metrics || [];
     return (
-      <div className={cx('grid gap-2.5', metrics.length <= 1 ? 'grid-cols-1' : metrics.length === 2 ? 'grid-cols-2' : 'grid-cols-2 lg:grid-cols-3')}>
-        {metrics.map((m, idx) => (
-          <div
-            key={m.key}
-            data-figure=""
-            className="flex flex-col justify-center rounded-lg border border-line bg-paper/60 px-4 py-4"
-          >
-            <div className="truncate text-xs font-medium text-muted">{m.label}</div>
-            <div className={cx('mt-1 font-display font-semibold tabular-nums tracking-tight', compact ? 'text-xl' : 'text-4xl', idx === 0 ? 'text-brand' : 'text-ink')}>
-              {pickable({ children: formatReportValue(result.totals?.[m.key] ?? 0, m.format) })}
+      <div className="overflow-hidden rounded-xl border border-line bg-surface">
+        <div className={cx('-ml-px -mt-px grid', metrics.length <= 1 ? 'grid-cols-1' : metrics.length === 2 ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3')}>
+          {metrics.map((m, idx) => (
+            <div
+              key={m.key}
+              data-figure=""
+              className="flex flex-col justify-center border-l border-t border-line bg-surface px-4 py-3"
+            >
+              <div className="truncate text-xs font-medium leading-snug text-muted">{m.label}</div>
+              <div className={cx('mt-1 font-display font-semibold leading-tight tabular-nums tracking-tight', compact ? 'text-xl' : 'text-4xl', idx === 0 ? 'text-brand' : 'text-ink')}>
+                {pickable({ children: formatReportValue(result.totals?.[m.key] ?? 0, m.format) })}
+              </div>
+              <div className="mt-1 text-xs leading-snug text-muted">
+                Across {(result.totals?.totalRecords ?? 0).toLocaleString('en-GB')} matching {result.objectLabel?.toLowerCase() || 'records'}
+              </div>
             </div>
-            <div className="mt-1 text-2xs text-muted">
-              Across {(result.totals?.totalRecords ?? 0).toLocaleString('en-GB')} matching {result.objectLabel?.toLowerCase() || 'records'}
-            </div>
-          </div>
-        ))}
+          ))}
+        </div>
       </div>
     );
   }
@@ -123,10 +125,10 @@ export default function ReportChart({ result, chartTypeOverride = null, height =
     }
     const shown = compact ? 8 : rows.length; // the rest are there for a printed report, which has every row
     return (
-      <div className="overflow-x-auto">
+      <div>
         <DataTable>
           <thead>
-            <tr className="border-t">
+            <tr className="border-t border-line">
               {columns.map((c) => (
                 <th
                   key={c.key}
@@ -170,12 +172,12 @@ export default function ReportChart({ result, chartTypeOverride = null, height =
           </tbody>
         </DataTable>
         {result.totals?.totalRecords > rows.length && (
-          <p data-print="" hidden={compact} className="border-t border-line px-3 py-1.5 text-2xs text-muted">
+          <p data-print="" hidden={compact} className="border-t border-line px-3 py-1.5 text-xs leading-snug text-muted">
             The first {rows.length} of {result.totals.totalRecords.toLocaleString('en-GB')} records.
           </p>
         )}
         {compact && rows.length > shown && (
-          <div className="no-print border-t border-line px-3 py-1.5 text-2xs text-muted">
+          <div className="no-print border-t border-line px-3 py-1.5 text-xs leading-snug text-muted">
             Showing {shown} of {rows.length} rows — open the report to view all.
           </div>
         )}
@@ -194,51 +196,49 @@ export default function ReportChart({ result, chartTypeOverride = null, height =
     const dimLabel = result.groupBy?.label || 'Group';
     const { across, bottom, total, name } = withTotals(result); // an average is never added up
     return (
-      <div className="overflow-x-auto">
-        <DataTable>
-          <thead>
-            <tr className="border-t">
-              <th className="whitespace-nowrap">{dimLabel}</th>
-              {series.map((s) => (
-                <th key={s.key} className="whitespace-nowrap text-right">{s.label}</th>
-              ))}
-              {across && <th className="whitespace-nowrap text-right text-ink">Total</th>}
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((r) => (
-              <tr key={r.dimension} className="hover:bg-paper/40">
-                <td className="font-medium text-ink">{pickable({ row: r, children: r.dimension })}</td>
-                {series.map((s) => (
-                  <td key={s.key} className="text-right tabular-nums text-ink/85">
-                    {pickable({ row: r, s, children: formatReportValue(r[s.key] ?? 0, s.format) })}
-                  </td>
-                ))}
-                {across && (
-                  <td className="text-right font-semibold tabular-nums text-ink">
-                    {formatReportValue(r.__total ?? 0, primaryFormat)}
-                  </td>
-                )}
-              </tr>
+      <DataTable>
+        <thead>
+          <tr className="border-t border-line">
+            <th className="whitespace-nowrap">{dimLabel}</th>
+            {series.map((s) => (
+              <th key={s.key} className="whitespace-nowrap text-right">{s.label}</th>
             ))}
-          </tbody>
-          <tfoot>
-            <tr className="border-t-2 bg-paper/70 font-semibold text-ink">
-              <td>{name}</td>
+            {across && <th className="whitespace-nowrap text-right text-ink">Total</th>}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.dimension} className="hover:bg-paper/40">
+              <td className="font-medium text-ink">{pickable({ row: r, children: r.dimension })}</td>
               {series.map((s) => (
-                <td key={s.key} className="text-right tabular-nums">
-                  {formatReportValue(bottom[s.key], s.format)}
+                <td key={s.key} className="text-right tabular-nums text-ink/85">
+                  {pickable({ row: r, s, children: formatReportValue(r[s.key] ?? 0, s.format) })}
                 </td>
               ))}
               {across && (
-                <td className="text-right tabular-nums">
-                  {formatReportValue(total, primaryFormat)}
+                <td className="text-right font-semibold tabular-nums text-ink">
+                  {formatReportValue(r.__total ?? 0, primaryFormat)}
                 </td>
               )}
             </tr>
-          </tfoot>
-        </DataTable>
-      </div>
+          ))}
+        </tbody>
+        <tfoot>
+          <tr className="border-t-2 border-line bg-paper/70 font-semibold text-ink">
+            <td>{name}</td>
+            {series.map((s) => (
+              <td key={s.key} className="text-right tabular-nums">
+                {formatReportValue(bottom[s.key], s.format)}
+              </td>
+            ))}
+            {across && (
+              <td className="text-right tabular-nums">
+                {formatReportValue(total, primaryFormat)}
+              </td>
+            )}
+          </tr>
+        </tfoot>
+      </DataTable>
     );
   }
 
@@ -273,8 +273,8 @@ export default function ReportChart({ result, chartTypeOverride = null, height =
               ))}
               <Label position="center" content={({ viewBox: { cx: x, cy: y } }) => (
                 <text x={x} y={y} textAnchor="middle" fill={CHART.ink}>
-                  <tspan x={x} dy="-0.5em" fontSize={11} fill={CHART.axis}>{whole ? 'Total' : 'Overall'}</tspan>
-                  <tspan x={x} dy="1.25em" fontSize={compact ? 16 : 20} fontWeight={700}>{formatReportValue(total, primaryFormat, { compact: true })}</tspan>
+                  <tspan x={x} dy="-0.5em" fontSize={12} fill={CHART.axis}>{whole ? 'Total' : 'Overall'}</tspan>
+                  <tspan x={x} dy="1.25em" fontSize={compact ? 16 : 20} fontWeight={600}>{formatReportValue(total, primaryFormat, { compact: true })}</tspan>
                 </text>
               )} />
             </Pie>
@@ -288,7 +288,7 @@ export default function ReportChart({ result, chartTypeOverride = null, height =
                 />
               }
             />
-            <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: 12 }} />
+            <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: 12, color: CHART.ink }} />
           </PieChart>
         </ResponsiveContainer>
       </div>
@@ -315,7 +315,7 @@ export default function ReportChart({ result, chartTypeOverride = null, height =
               }
               cursor={{ fill: CHART.hover }}
             />
-            {series.length > 1 && <Legend iconType="square" iconSize={9} wrapperStyle={{ fontSize: 11 }} />}
+            {series.length > 1 && <Legend iconType="square" iconSize={9} wrapperStyle={{ fontSize: 12, color: CHART.ink }} />}
             {series.map((s, idx) => (
               <Bar
                 key={s.key}
@@ -352,7 +352,7 @@ export default function ReportChart({ result, chartTypeOverride = null, height =
                 />
               }
             />
-            {series.length > 1 && <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: 11 }} />}
+            {series.length > 1 && <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: 12, color: CHART.ink }} />}
             {series.map((s, idx) => (
               <Line
                 key={s.key}
@@ -390,7 +390,7 @@ export default function ReportChart({ result, chartTypeOverride = null, height =
                 />
               }
             />
-            {series.length > 1 && <Legend iconType="square" iconSize={9} wrapperStyle={{ fontSize: 11 }} />}
+            {series.length > 1 && <Legend iconType="square" iconSize={9} wrapperStyle={{ fontSize: 12, color: CHART.ink }} />}
             {series.map((s, idx) => (
               <Area
                 key={s.key}
@@ -431,7 +431,7 @@ export default function ReportChart({ result, chartTypeOverride = null, height =
             }
             cursor={{ fill: CHART.hover }}
           />
-          {series.length > 1 && <Legend iconType="square" iconSize={9} wrapperStyle={{ fontSize: 11 }} />}
+          {series.length > 1 && <Legend iconType="square" iconSize={9} wrapperStyle={{ fontSize: 12, color: CHART.ink }} />}
           {series.map((s, idx) => (
             <Bar
               key={s.key}

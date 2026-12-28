@@ -48,7 +48,7 @@ export default function ListBar({ view, settings, sort, groupBy, filters = [], r
   const box = (extra) => search && <Input type="search" aria-label={search.label} placeholder={search.placeholder || search.label} value={search.value} onChange={(e) => search.onChange(e.target.value)} {...extra} />;
   return (
     <div className={cx('no-print border-b border-line', first && 'list-top')}>
-      <div className="flex items-center gap-2 px-3 py-1.5 sm:px-5">
+      <div className="flex items-center gap-2 px-3 py-2 sm:px-5">
         <div className="no-scrollbar flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto">
           {view && <ActionsMenu label={view.title || 'View'} items={view.items} trigger={({ open, toggle }) => (
             <Trigger data-view-name={view.label} icon={view.icon || 'list'} aria-expanded={open} aria-label={`${view.title || 'View'}: ${view.label}`} onClick={toggle}>{view.label}<Glyph name="down" className="text-muted" /></Trigger>
@@ -71,14 +71,14 @@ export default function ListBar({ view, settings, sort, groupBy, filters = [], r
             </Trigger>
           )} />}
           {set.map((f) => (
-            <span key={f.key} className={cx(CONTROL, 'inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-edge bg-paper pl-2.5')}>
+            <span key={f.key} className={cx(CONTROL, 'inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-edge bg-paper pl-2.5 leading-none')}>
               <span className="text-muted">{f.label}</span>
               <span className="max-w-[160px] truncate font-medium text-ink">{f.options.find((o) => o.value === f.value)?.label || f.value}</span>
               <IconButton icon="close" label={`Take off the ${f.label.toLowerCase()} filter`} onClick={() => f.onChange(f.off ?? '')} />
             </span>
           ))}
           {activeRules.map(({ rule, idx }) => (
-            <span key={`rule-${idx}-${rule.field}`} className={cx(CONTROL, 'inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-edge bg-paper pl-2.5')}>
+            <span key={`rule-${idx}-${rule.field}`} className={cx(CONTROL, 'inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-edge bg-paper pl-2.5 leading-none')}>
               <span className="max-w-[200px] truncate font-medium text-ink">{describeRule(rule, ruleFilter.fields)}</span>
               <IconButton icon="close" label={`Remove ${describeRule(rule, ruleFilter.fields)} filter`} onClick={() => ruleFilter.onChange({
                 logic: ruleFilter.value?.logic || 'and',
@@ -87,7 +87,7 @@ export default function ListBar({ view, settings, sort, groupBy, filters = [], r
             </span>
           ))}
           {showFilterPopover && <ObjectActions label="Filter" trigger={({ open, toggle }) => <Trigger dashed icon="filter" aria-expanded={open} onClick={toggle}>Filter</Trigger>}>
-            <div className="space-y-2.5 p-1.5">
+            <div className="space-y-2.5 p-2">
               {shown.map((f) => <Select key={f.key} label={f.label} value={f.value} options={f.options} onChange={f.onChange} />)}
               {ruleFilter?.fields?.length > 0 && <FilterBuilder fields={ruleFilter.fields} value={ruleFilter.value} onChange={ruleFilter.onChange} />}
             </div>

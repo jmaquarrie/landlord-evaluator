@@ -16,7 +16,7 @@ export function Behind({ title, about, open, onClose, children }) {
   }, [onClose]);
   return (
     <Modal open wide title={title} onClose={onClose} footer={<><Button onClick={onClose}>Close</Button>{open && <Button href={open.href}>{open.label}</Button>}</>}>
-      {about && <p className="mb-2 text-sm text-muted">{about}</p>}
+      {about && <p className="mb-3 text-xs leading-snug text-muted">{about}</p>}
       <div className="-mx-4">{children}</div>
     </Modal>
   );

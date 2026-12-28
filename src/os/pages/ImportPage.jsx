@@ -98,7 +98,7 @@ export function ImportSection() {
           </div>
           <div className="-mx-3 overflow-x-auto sm:-mx-3.5">
             <DataTable>
-              <thead><tr className="border-t"><th>Line</th><th>Property</th><th>What it becomes</th><th>Problems</th></tr></thead>
+              <thead><tr className="border-t border-line"><th>Line</th><th>Property</th><th>What it becomes</th><th>Problems</th></tr></thead>
               <tbody>
                 {preview.rows.map((r) => (
                   <tr key={r.line} className={cx(!r.ok && 'bg-amber-50/60')}>

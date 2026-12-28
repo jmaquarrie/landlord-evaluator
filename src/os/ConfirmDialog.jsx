@@ -125,7 +125,7 @@ export function ConfirmProvider({ children }) {
       {/* In the body and above every other popup, so a question asked from a popup is never behind it. */}
       {current && createPortal(
         <div
-          className="fixed inset-0 z-[120] flex items-end justify-center overflow-y-auto bg-scrim/40 p-0 sm:items-center sm:p-4"
+          className="anim-fade fixed inset-0 z-[120] flex items-end justify-center overflow-y-auto bg-scrim/45 p-0 backdrop-blur-[1px] sm:items-center sm:p-4"
           onMouseDown={() => dismiss()}
         >
           <div
@@ -133,13 +133,13 @@ export function ConfirmProvider({ children }) {
             role="dialog"
             aria-modal="true"
             aria-label={current.title}
-            className="panel-pop w-full rounded-t-2xl sm:max-w-md sm:rounded-xl"
+            className="panel-pop modal-panel-enter w-full overflow-hidden rounded-t-2xl sm:max-w-md sm:rounded-xl"
             onMouseDown={(e) => e.stopPropagation()}
           >
             {/* The question, what it means, and two buttons. Cancel closes it, so there is no cross as well. */}
             <Heading as="h2" size="title" className="px-4 pt-4">{current.title}</Heading>
             {current.message && (
-              <div className="px-4 pt-1.5 text-sm leading-relaxed text-ink/90 whitespace-pre-line">
+              <div className="px-4 pt-1.5 text-sm leading-snug text-muted whitespace-pre-line">
                 {current.message}
               </div>
             )}
@@ -180,7 +180,7 @@ export function ConfirmProvider({ children }) {
                 {problem && <p id="prompt-problem" role="alert" className="mt-1.5 text-xs text-rose-700">{problem}</p>}
               </form>
             )}
-            <footer className="flex flex-wrap justify-end gap-2 px-4 pb-safe pt-4 sm:pb-4">
+            <footer className="mt-4 flex flex-wrap items-center justify-end gap-2 border-t border-line bg-paper/50 px-4 py-2.5 pb-safe sm:py-2.5">
               {current.cancelLabel && <Button data-confirm-cancel onClick={() => dismiss()}>
                 {current.cancelLabel}
               </Button>}
