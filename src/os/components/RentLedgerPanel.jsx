@@ -47,7 +47,7 @@ export default function RentLedgerPanel({ entityId = null, propertyId = null, ca
     ...(propertyId ? { property_id: propertyId } : {}),
     ...(status ? { status } : {}),
   };
-  const data = useLoad(() => api.get('/api/rent-ledger', params), [entityId || '', propertyId || '', status]);
+  const data = useLoad(() => api.get('/api/rent-ledger', params), `rent-ledger:${entityId || ''}:${propertyId || ''}:${status}`);
 
   const sync = async () => {
     setSyncing(true);
@@ -99,7 +99,7 @@ export default function RentLedgerPanel({ entityId = null, propertyId = null, ca
       <Card
         title="Rent ledger & reconciliation"
         subtitle="Expected monthly tenancy rent compared with letting agent statements, bank payouts, and direct rent lines."
-        actions={canWrite ? <Button size="sm" disabled={syncing} onClick={sync}>{syncing ? 'Reconciling…' : 'Sync & reconcile'}</Button> : null}
+        actions={canWrite ? <Button disabled={syncing} onClick={sync}>{syncing ? 'Reconciling…' : 'Sync & reconcile'}</Button> : null}
       >
         <div className="space-y-3">
           <div className="flex flex-wrap gap-1.5">
@@ -165,19 +165,19 @@ export default function RentLedgerPanel({ entityId = null, propertyId = null, ca
                       <td className="whitespace-nowrap py-2.5 text-right">
                         <div className="inline-flex flex-wrap justify-end gap-1.5">
                           {e.status !== 'paid' && e.status !== 'waived' && (
-                            <Button size="sm" onClick={() => update(e, { status: 'paid', received_amount: e.expected_amount }, 'Marked as paid.')}>
+                            <Button onClick={() => update(e, { status: 'paid', received_amount: e.expected_amount }, 'Marked as paid.')}>
                               Paid
                             </Button>
                           )}
                           {['arrears', 'part_paid'].includes(e.status) && (
-                            <Button size="sm" onClick={() => chase(e)}>Chase</Button>
+                            <Button onClick={() => chase(e)}>Chase</Button>
                           )}
                           {e.status !== 'waived' && e.status !== 'paid' && (
-                            <Button size="sm" onClick={() => update(e, { status: 'waived' }, 'Rent period waived.')}>
+                            <Button onClick={() => update(e, { status: 'waived' }, 'Rent period waived.')}>
                               Waive
                             </Button>
                           )}
-                          <Button size="sm" onClick={() => { setNoteEntry(e); setNoteText(e.notes || ''); }}>
+                          <Button onClick={() => { setNoteEntry(e); setNoteText(e.notes || ''); }}>
                             Note
                           </Button>
                         </div>
