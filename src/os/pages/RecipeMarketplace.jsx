@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Button, Card, Heading, Modal, Select, Tag, TextInput } from '../../components/ui.jsx';
+import { Button, Card, EmptyState, Heading, Modal, Tag } from '../../components/ui.jsx';
 import { eventType } from '../../lib/recipeStarts.js';
 import { timetableText } from '../../lib/recipeTiming.js';
 import { navigate } from '../../router.js';
@@ -8,6 +8,7 @@ import { useSession } from '../session.jsx';
 import { summariseStep } from '../../lib/recipeSteps.js';
 import { stepMeta } from '../components/recipe/stepCatalogue.jsx';
 import { ErrorNotice, Loading, RequireServer, PageHeader } from '../components.jsx';
+import ListBar, { ListFrame } from '../components/ListBar.jsx';
 
 const base = '/api/recipes/marketplace';
 const starts = {
@@ -38,6 +39,7 @@ function Marketplace() {
   if (load.error) return <ErrorNotice error={load.error} onRetry={load.reload} />;
   if (!load.data) return <Loading />;
   const groups = [...new Set(load.data.map((r) => r.group))];
+  const triggerOptions = [...new Set(load.data.map((r) => r.trigger.kind))].map((value) => ({ value, label: starts[value] || value }));
   const matches = load.data.filter(
     (r) =>
       (!group || group === r.group) &&
@@ -47,6 +49,7 @@ function Marketplace() {
         .toLowerCase()
         .includes(query.trim().toLowerCase()),
   );
+  const hasFilters = Boolean(query.trim() || group || trigger);
   async function install() {
     saving(true);
     report(null);
@@ -60,74 +63,65 @@ function Marketplace() {
     }
   }
   return (
-    <div className="space-y-5">
+    <>
       <PageHeader title="Recipe Marketplace" info="Preview an example, then copy it to your recipes. Every copy starts switched off." />
-      <div className="grid gap-3 sm:grid-cols-[2fr_1fr_1fr]">
-        <TextInput label="Search examples" value={query} onChange={search} placeholder="Try repairs, viewings or rent" />
-        <Select
-          label="Category"
-          value={group}
-          onChange={choose}
-          options={[{ value: '', label: 'All categories' }, ...groups.map((value) => ({ value, label: value }))]}
-        />
-        <Select
-          label="Starts by"
-          value={trigger}
-          onChange={filter}
-          options={[
-            { value: '', label: 'All triggers' },
-            ...[...new Set(load.data.map((r) => r.trigger.kind))].map((value) => ({ value, label: starts[value] || value })),
+      <ListFrame>
+        <ListBar
+          filters={[
+            { key: 'group', label: 'Category', value: group, off: '', options: [{ value: '', label: 'All categories' }, ...groups.map((value) => ({ value, label: value }))], onChange: choose },
+            { key: 'trigger', label: 'Starts by', value: trigger, off: '', options: [{ value: '', label: 'All triggers' }, ...triggerOptions], onChange: filter },
           ]}
+          search={{ label: 'Search examples', placeholder: 'Try repairs, viewings or rent', value: query, onChange: search }}
+          onClear={hasFilters ? () => { search(''); choose(''); filter(''); } : undefined}
+          facts={`${matches.length} ${matches.length === 1 ? 'example' : 'examples'}`}
         />
-      </div>
-      {!matches.length && (
-        <Card>
-          No matches.{' '}
-          <Button
-            onClick={() => {
-              search('');
-              choose('');
-              filter('');
-            }}
-          >
-            Clear filters
-          </Button>
-        </Card>
-      )}
-      {groups.map((category) => {
-        const rows = matches.filter((r) => r.group === category);
-        return (
-          rows.length > 0 && (
-            <section key={category} className="space-y-2">
-              <Heading as="h2">
-                {category} <span className="text-muted">{rows.length}</span>
-              </Heading>
-              <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-                {rows.map((r) => (
-                  <Card key={r.key} className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
-                      <Tag tone="accent">{triggerLabel(r.trigger)}</Tag>
-                      {r.steps.length} steps {usesAI(r) && ' · AI'}
-                    </div>
-                    <Heading className="mt-3">{r.name}</Heading>
-                    <p className="my-2 text-sm text-muted">{r.description}</p>
-                    <Button
-                     
-                      aria-label={'Preview ' + r.name}
-                      onClick={() => {
-                        report(null);
-                        preview(r);
-                      }}
-                    >
-                      Preview
-                    </Button>
-                  </Card>
-                ))}
-              </div>
-            </section>
-          )
-        );
-      })}
+        <div className="space-y-5 px-3 py-4 sm:px-5">
+          {!matches.length && (
+            <EmptyState
+              title="No matching examples"
+              body="Try clearing your search or choosing another category."
+              action={<Button onClick={() => { search(''); choose(''); filter(''); }}>Clear filters</Button>}
+            />
+          )}
+          {groups.map((category) => {
+            const rows = matches.filter((r) => r.group === category);
+            return (
+              rows.length > 0 && (
+                <section key={category} className="space-y-2.5">
+                  <Heading as="h2">
+                    {category} <span className="font-normal tabular-nums text-muted">{rows.length}</span>
+                  </Heading>
+                  <div className="grid gap-3 sm:gap-4 md:grid-cols-2 xl:grid-cols-3">
+                    {rows.map((r) => (
+                      <div key={r.key} className="panel flex min-w-0 flex-col justify-between p-3 sm:p-4">
+                        <div>
+                          <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
+                            <Tag tone="accent">{triggerLabel(r.trigger)}</Tag>
+                            <span>{r.steps.length} steps{usesAI(r) ? ' · AI' : ''}</span>
+                          </div>
+                          <Heading className="mt-2.5">{r.name}</Heading>
+                          <p className="mt-1.5 text-sm leading-snug text-muted">{r.description}</p>
+                        </div>
+                        <div className="mt-3 flex items-center justify-end border-t border-line pt-2.5">
+                          <Button
+                            aria-label={'Preview ' + r.name}
+                            onClick={() => {
+                              report(null);
+                              preview(r);
+                            }}
+                          >
+                            Preview
+                          </Button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              )
+            );
+          })}
+        </div>
+      </ListFrame>
       {item && (
         <Modal
           open
@@ -161,7 +155,7 @@ function Marketplace() {
           </div>
         </Modal>
       )}
-    </div>
+    </>
   );
 }
 export default function RecipeMarketplace() {

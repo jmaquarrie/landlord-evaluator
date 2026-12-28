@@ -8,6 +8,7 @@ import { shrinkPhoto } from '../../lib/shrinkPhoto.js';
 import { navigate } from '../../router.js';
 import { api, fileBlob, openAttachment, useLoad } from '../api.js';
 import { ActionsMenu, ErrorNotice, Loading, PageHeader, RequireServer } from '../components.jsx';
+import { ListFrame } from '../components/ListBar.jsx';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 import { dayMonth, todayIso } from '../format.js';
 
@@ -55,39 +56,45 @@ function Scans() {
   return (
     <>
       <PageHeader title="Scans" info="Take a photo of a certificate, letter, bill, policy or meter, or add a file. It is read, matched to a property, and you check the update before anything is saved. Certificates that arrive by email show here too." />
-      <ErrorNotice error={error} />
-      <Card className="mb-3">
-        <Input aria-label="Note" placeholder="Note, such as the property (optional)" value={note} onChange={(e) => setNote(e.target.value)} className="w-full" />
-        <div className="mt-2.5 flex flex-nowrap items-center justify-between gap-2">
-          <Button disabled={busy} onClick={() => picker.current.click()}>Choose files</Button>
-          <Button variant="primary" disabled={busy} onClick={() => camera.current.click()}>{busy ? 'Sending…' : 'Take photo'}</Button>
+      <ListFrame>
+        <div className="list-top border-b border-line px-3 py-2.5 sm:px-5">
+          <ErrorNotice error={error} />
+          <div className="flex flex-col gap-2 lg:flex-row lg:items-center">
+            <Segmented value={view} onChange={setView} options={[{ value: 'open', label: 'To check' }, { value: 'done', label: 'Done' }]} />
+            <Input aria-label="Note" placeholder="Note, such as the property (optional)" value={note} onChange={(e) => setNote(e.target.value)} className="min-w-0 flex-1" />
+            <div className="flex shrink-0 flex-nowrap items-center gap-1.5">
+              <Button disabled={busy} onClick={() => picker.current.click()}>Choose files</Button>
+              <Button variant="primary" disabled={busy} onClick={() => camera.current.click()}>{busy ? 'Sending…' : 'Take photo'}</Button>
+            </div>
+          </div>
+          <p className="mt-1.5 text-xs leading-snug text-muted">Pages sent together are read as one document.</p>
+          <input ref={camera} type="file" accept="image/*" capture="environment" className="hidden" aria-label="Take photo" onChange={(e) => send(e.target)} />
+          <input ref={picker} type="file" accept={ACCEPT} multiple className="hidden" aria-label="Choose files" onChange={(e) => send(e.target)} />
         </div>
-        <p className="mt-1.5 text-xs text-muted">Pages sent together are read as one document.</p>
-        <input ref={camera} type="file" accept="image/*" capture="environment" className="hidden" aria-label="Take photo" onChange={(e) => send(e.target)} />
-        <input ref={picker} type="file" accept={ACCEPT} multiple className="hidden" aria-label="Choose files" onChange={(e) => send(e.target)} />
-      </Card>
-      <div className="mb-2"><Segmented value={view} onChange={setView} options={[{ value: 'open', label: 'To check' }, { value: 'done', label: 'Done' }]} /></div>
-      <ErrorNotice error={list.error} onRetry={list.reload} />
-      {list.loading ? <Loading /> : !list.data?.length ? (
-        <EmptyState title={view === 'open' ? 'Nothing to check' : 'Nothing saved yet'} body={view === 'open' ? 'Photos and files you add, and certificates that arrive by email, wait here for you.' : 'Scans you have saved or removed show here.'} />
-      ) : (
-        <ul className="panel divide-y divide-line">
-          {list.data.map((c) => (
-            <li key={c.id}>
-              <a href={`#/scan/${c.id}`} className="flex items-start justify-between gap-3 px-3 py-2.5 sm:px-4 hover:bg-paper">
-                <span className="min-w-0">
-                  <span className="block truncate text-sm font-semibold text-ink">{c.status === 'reading' ? 'Reading…' : KINDS[c.kind]?.label || c.filename || 'File'}</span>
-                  <span className="block truncate text-xs text-muted">{[c.property_name || (c.status === 'review' ? 'No property yet' : null), c.summary || c.note || c.filename].filter(Boolean).join(' · ')}</span>
-                </span>
-                <span className="flex shrink-0 flex-col items-end gap-1">
-                  <span className="text-xs text-muted">{dayMonth(c.created_at)}</span>
-                  {c.status === 'filed' ? <Tag tone="success">Saved</Tag> : c.status === 'dismissed' ? <Tag>Removed</Tag> : c.source === 'email' ? <Tag>Email</Tag> : null}
-                </span>
-              </a>
-            </li>
-          ))}
-        </ul>
-      )}
+        <ErrorNotice error={list.error} onRetry={list.reload} />
+        {list.loading ? <div className="p-4"><Loading /></div> : !list.data?.length ? (
+          <div className="px-3 py-8 sm:px-5">
+            <EmptyState title={view === 'open' ? 'Nothing to check' : 'Nothing saved yet'} body={view === 'open' ? 'Photos and files you add, and certificates that arrive by email, wait here for you.' : 'Scans you have saved or removed show here.'} />
+          </div>
+        ) : (
+          <ul className="divide-y divide-line border-b border-line">
+            {list.data.map((c) => (
+              <li key={c.id}>
+                <a href={`#/scan/${c.id}`} className="flex items-center justify-between gap-3 px-3 py-2.5 transition hover:bg-paper/60 sm:px-5">
+                  <span className="min-w-0">
+                    <span className="block truncate text-sm font-semibold text-ink">{c.status === 'reading' ? 'Reading…' : KINDS[c.kind]?.label || c.filename || 'File'}</span>
+                    <span className="block truncate text-xs leading-snug text-muted">{[c.property_name || (c.status === 'review' ? 'No property yet' : null), c.summary || c.note || c.filename].filter(Boolean).join(' · ')}</span>
+                  </span>
+                  <span className="flex shrink-0 items-center gap-2">
+                    {c.status === 'filed' ? <Tag tone="success">Saved</Tag> : c.status === 'dismissed' ? <Tag>Removed</Tag> : c.source === 'email' ? <Tag>Email</Tag> : null}
+                    <span className="text-xs tabular-nums text-muted">{dayMonth(c.created_at)}</span>
+                  </span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        )}
+      </ListFrame>
     </>
   );
 }
@@ -103,15 +110,17 @@ function Scan({ id }) {
   if (scan.loading && !s) return <><BackLink href="#/scan">Scans</BackLink><Loading /></>;
   if (!s) return <><BackLink href="#/scan">Scans</BackLink><ErrorNotice error={scan.error} onRetry={scan.reload} /></>;
   return (
-    <>
-      <BackLink href="#/scan">Scans</BackLink>
-      <div className="mt-2 grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
+    <div className="lg:-mx-5 lg:-my-4 lg:grid lg:min-h-[calc(100dvh-49px)] lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)]">
+      <div className="min-w-0 space-y-3 pb-3 lg:border-r lg:border-line lg:p-5">
+        <BackLink href="#/scan">Scans</BackLink>
         <Pages files={s.files} />
+      </div>
+      <div className="min-w-0 lg:p-5">
         {s.status === 'reading' ? <Card title="Reading…"><p role="status" className="text-sm text-muted">Working out what this is. You can leave this page: it will wait in Scans and on Today.</p></Card>
           : s.status === 'review' ? <Review key={s.updated_at} scan={s} reload={scan.reload} />
             : <Done scan={s} />}
       </div>
-    </>
+    </div>
   );
 }
 

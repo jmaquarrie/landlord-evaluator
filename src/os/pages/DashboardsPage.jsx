@@ -117,7 +117,7 @@ export function SalesPipelineCard({ compact = false, dealStageMeta: propMeta = n
                   {r.value > 0 ? ` · ${gbp(r.value)}` : ''}
                 </span>
               </div>
-              <div className="h-1.5 overflow-hidden rounded-full bg-paper ring-1 ring-inset ring-line/60">
+              <div className="h-1.5 overflow-hidden rounded-full border border-line bg-paper">
                 <div
                   className={cx(
                     'h-full rounded-full transition-all',

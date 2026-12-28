@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { api, openAttachment, openFile, useLoad } from '../api.js';
-import { Button, Card, Notice, TextButton, BackLink, Heading, Input } from '../../components/ui.jsx';
+import { Button, Card, Notice, TextButton, BackLink, Heading } from '../../components/ui.jsx';
 import { ErrorNotice, Loading } from '../components.jsx';
+import ListBar, { ListFrame } from '../components/ListBar.jsx';
 import { dayMonth } from '../format.js';
 
 const sections = {
@@ -117,68 +118,77 @@ export function Library() {
   const total = files[0]?.total || 0;
   return (
     <section className="mt-6">
-      <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <div>
           <Heading as="h2" size="title">Document library</Heading>
-          <p className="text-sm text-muted">
+          <p className="text-xs leading-snug text-muted">
             {type ? sections[type] : 'Five most recent files in each section, including files without searchable text.'}
           </p>
         </div>
-        <div className="flex w-full flex-wrap gap-2 sm:w-auto">
-          {type && <BackLink onClick={() => change('')}>All sections</BackLink>}
-          <Input
-            type="search"
-            value={text}
-            aria-label="Filter the document library"
-            placeholder="Filter by file, record or tag"
-            onChange={(e) => setText(e.target.value)}
-            className="min-w-0 flex-1 sm:w-64"
-          />
-        </div>
+        {type && <BackLink onClick={() => change('')}>All sections</BackLink>}
       </div>
-      <ErrorNotice error={error || result.error} onRetry={result.reload} />
-      {result.loading ? (
-        <Loading />
-      ) : !files.length && !result.error ? (
-        <Notice>
-          {text
-            ? 'No files match that filter.'
-            : 'No files in this section yet. Attach a file to a property, contact or project to find it here.'}
-        </Notice>
-      ) : null}
-      <div className={type ? '' : 'grid gap-4 md:grid-cols-2 xl:grid-cols-3'}>
-        {groups.map(({ key, label, rows }) => (
-          <Card
-            key={key}
-            title={label + ' · ' + rows[0].total}
-            actions={
-              !type &&
-              rows[0].total > rows.length && (
-                <Button
-                 
-                  aria-label={'View all ' + label.toLowerCase() + ' documents'}
-                  onClick={() => change(key)}
-                >
-                  View all
-                </Button>
-              )
-            }
-          >
-            <Files files={rows} onError={setError} />
-          </Card>
-        ))}
-      </div>
-      {type && (total > 50 || offset > 0) && (
-        <div className="mt-3 flex items-center gap-3 text-sm">
-          <Button disabled={offset === 0} onClick={() => page(Math.max(0, offset - 50))}>
-            Previous
-          </Button>
-          {offset + 1}–{offset + files.length} of {total}
-          <Button disabled={offset + files.length >= total} onClick={() => page(offset + files.length)}>
-            Next
-          </Button>
+      <ListFrame>
+        <ListBar
+          first={false}
+          filters={[
+            {
+              key: 'type',
+              label: 'Section',
+              value: type,
+              off: '',
+              options: [{ value: '', label: 'All sections' }, ...Object.entries(sections).map(([value, label]) => ({ value, label }))],
+              onChange: change,
+            },
+          ]}
+          search={{ label: 'Filter the document library', placeholder: 'Filter by file, record or tag', value: text, onChange: setText }}
+          onClear={text || type ? () => { setText(''); change(''); } : undefined}
+          facts={`${files.length} ${files.length === 1 ? 'file' : 'files'}`}
+        />
+        <div className="space-y-3 px-3 py-3 sm:px-5 sm:py-4">
+          <ErrorNotice error={error || result.error} onRetry={result.reload} />
+          {result.loading ? (
+            <Loading />
+          ) : !files.length && !result.error ? (
+            <Notice>
+              {text
+                ? 'No files match that filter.'
+                : 'No files in this section yet. Attach a file to a property, contact or project to find it here.'}
+            </Notice>
+          ) : null}
+          <div className={type ? '' : 'grid gap-3 sm:gap-4 md:grid-cols-2 xl:grid-cols-3'}>
+            {groups.map(({ key, label, rows }) => (
+              <Card
+                key={key}
+                title={label + ' · ' + rows[0].total}
+                actions={
+                  !type &&
+                  rows[0].total > rows.length && (
+                    <Button
+                      aria-label={'View all ' + label.toLowerCase() + ' documents'}
+                      onClick={() => change(key)}
+                    >
+                      View all
+                    </Button>
+                  )
+                }
+              >
+                <Files files={rows} onError={setError} />
+              </Card>
+            ))}
+          </div>
+          {type && (total > 50 || offset > 0) && (
+            <div className="flex items-center gap-3 text-sm">
+              <Button disabled={offset === 0} onClick={() => page(Math.max(0, offset - 50))}>
+                Previous
+              </Button>
+              {offset + 1}–{offset + files.length} of {total}
+              <Button disabled={offset + files.length >= total} onClick={() => page(offset + files.length)}>
+                Next
+              </Button>
+            </div>
+          )}
         </div>
-      )}
+      </ListFrame>
     </section>
   );
 }

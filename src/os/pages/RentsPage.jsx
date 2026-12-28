@@ -1,12 +1,15 @@
 // Deals > Rents: asking rents from to-let alert emails (or typed in), and the estimate the
 // digest uses for each postcode sector and bed count. Server: server/src/domain/listings.js.
 import { useState } from 'react';
-import { Button, Card, Tag, Input, Picker } from '../../components/ui.jsx';
-import { api } from '../api.js';
-import { PageHeader, RequireServer } from '../components.jsx';
-import { RecordSection } from '../records.jsx';
+import { Button, EmptyState, Input, Picker, Tag } from '../../components/ui.jsx';
+import { api, useLoad } from '../api.js';
+import { ErrorNotice, Loading, PageHeader, RequireServer } from '../components.jsx';
+import ListBar, { ListFrame } from '../components/ListBar.jsx';
+import ListTable from '../components/ListTable.jsx';
+import { RecordModal } from '../records.jsx';
 import { money } from '../fields.js';
 import { dayMonth } from '../format.js';
+import { useNewLink } from '../../router.js';
 
 const FIELDS = [
   { key: 'address', full: true, label: 'Address' },
@@ -20,10 +23,21 @@ const FIELDS = [
 ];
 
 export default function RentsPage() {
+  const [editing, setEditing] = useState(null);
+  const [start, setStart] = useState(null);
+  const [refreshKey, setRefreshKey] = useState(0);
+  useNewLink('rent', (query) => {
+    setStart(Object.fromEntries(Object.entries(query).filter(([k]) => FIELDS.some((f) => f.key === k))));
+    setEditing({});
+  });
   return (
     <RequireServer title="Rents">
-      <PageHeader title="Rents" info="Asking rents from to-let emails or added by hand, grouped by postcode sector." />
-      <Rents />
+      <PageHeader
+        title="Rents"
+        info="Asking rents from to-let emails or added by hand, grouped by postcode sector."
+        main={{ label: 'Add a rent', onClick: () => { setStart(null); setEditing({}); } }}
+      />
+      <Rents editing={editing} setEditing={setEditing} start={start} setStart={setStart} refreshKey={refreshKey} onRefresh={() => setRefreshKey((k) => k + 1)} />
     </RequireServer>
   );
 }
@@ -61,12 +75,15 @@ function medianOf(nums) {
   return Math.round(sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2);
 }
 
-function Rents() {
+function Rents({ editing, setEditing, start, setStart, refreshKey, onRefresh }) {
   const [q, setQ] = useState({ postcode: '', beds: '', propertyType: '' });
   const [est, setEst] = useState(null);
   const [pub, setPub] = useState(null);
   const [busy, setBusy] = useState(false);
-  const [refreshKey, setRefreshKey] = useState(0);
+  const [search, setSearch] = useState('');
+  const [bedsFilter, setBedsFilter] = useState('');
+  const [sourceFilter, setSourceFilter] = useState('');
+  const list = useLoad(() => api.get('/api/rent-comparables', { sort: 'seen_on', dir: 'desc', limit: 500 }), `rent-comparables:${refreshKey}`);
 
   const look = async () => {
     if (!q.postcode.trim()) return;
@@ -135,7 +152,7 @@ function Rents() {
         propertyType: q.propertyType || null,
       });
       setPub(res);
-      setRefreshKey((k) => k + 1);
+      onRefresh();
       await look();
     } catch (e) {
       setPub({ error: e.message });
@@ -144,142 +161,207 @@ function Rents() {
     }
   };
 
+  const all = list.data || [];
+  const sources = [...new Set(all.map((r) => r.source).filter(Boolean))];
+  const bedsOpts = [...new Set(all.map((r) => r.beds).filter((v) => v != null))].sort((a, b) => a - b);
+  const rows = all.filter((r) => {
+    if (bedsFilter && String(r.beds) !== bedsFilter) return false;
+    if (sourceFilter && r.source !== sourceFilter) return false;
+    if (search.trim()) {
+      const term = search.trim().toLowerCase();
+      if (![r.address, r.postcode, r.source, r.notes].join(' ').toLowerCase().includes(term)) return false;
+    }
+    return true;
+  });
+  const hasFilters = Boolean(search.trim() || bedsFilter || sourceFilter);
+
   return (
-    <div className="space-y-3 sm:space-y-4">
-      <Card
-        title="Rent estimate"
-        info="Use a whole postcode or its first part. Public rents come from the ONS and VOA, and are saved to your comparables."
-      >
-        <div className="flex flex-wrap items-end gap-2">
-          <label className="text-xs text-muted">
-            Postcode or prefix
-            <Input
-              className="mt-1 block w-48 uppercase"
-              placeholder="FY3, FY3 7, or FY3 7AA"
-              value={q.postcode}
-              onChange={(e) => setQ({ ...q, postcode: e.target.value })}
-            />
-          </label>
-          <label className="text-xs text-muted">
-            Bedrooms
-            <Input
-              inputMode="numeric"
-              placeholder="Any"
-              className="mt-1 block w-24"
-              value={q.beds}
-              onChange={(e) => setQ({ ...q, beds: e.target.value.replace(/[^0-9]/g, '') })}
-            />
-          </label>
-          <label className="text-xs text-muted">
-            Property type
-            <Picker
-              className="mt-1 block"
-              value={q.propertyType}
-              onChange={(e) => setQ({ ...q, propertyType: e.target.value })}
-            >
-              <option value="">Any</option>
-              <option value="terraced">Terraced</option>
-              <option value="semi-detached">Semi-detached</option>
-              <option value="detached">Detached</option>
-              <option value="flat">Flat</option>
-              <option value="bungalow">Bungalow</option>
-            </Picker>
-          </label>
-          <Button onClick={look} disabled={!q.postcode.trim()}>
-            Check saved rents
-          </Button>
-          <Button variant="primary" onClick={lookupPublic} disabled={busy || !q.postcode.trim()}>
-            {busy ? 'Looking up…' : 'Look up public rent'}
-          </Button>
-        </div>
-
-        {est && !est.error && (
-          <div className="mt-3 space-y-1 text-sm">
-            {est.median ? (
-              <p>
-                Saved comparables median: <strong className="text-xl">{money(est.median)}</strong> a month from{' '}
-                {est.count} rent{est.count === 1 ? '' : 's'} matching {est.sector} ({money(est.low)} to {money(est.high)})
-              </p>
-            ) : (
-              <p className="text-muted">
-                {est.count || 0} saved comparable{est.count === 1 ? '' : 's'} matching {est.sector || 'that prefix'}.
-              </p>
-            )}
-            {(est.sectors?.length > 1 || est.matchingProperties > 0) && (
-              <p className="text-xs text-muted">
-                {est.sectors?.length > 1 && `Sectors included: ${est.sectors.join(', ')}`}
-                {est.sectors?.length > 1 && est.matchingProperties > 0 && ' · '}
-                {est.matchingProperties > 0 &&
-                  `${est.matchingProperties} portfolio ${est.matchingProperties === 1 ? 'property' : 'properties'}${est.portfolioMedian ? ` (current rent median ${money(est.portfolioMedian)}/mo)` : ''}`}
-              </p>
-            )}
+    <>
+      <ListFrame>
+        <div className="list-top border-b border-line bg-paper/40 px-3 py-3 sm:px-5">
+          <div className="flex flex-wrap items-end gap-2">
+            <label className="text-xs text-muted">
+              Postcode or prefix
+              <Input
+                className="mt-1 block w-48 uppercase"
+                placeholder="FY3, FY3 7, or FY3 7AA"
+                value={q.postcode}
+                onChange={(e) => setQ({ ...q, postcode: e.target.value })}
+              />
+            </label>
+            <label className="text-xs text-muted">
+              Bedrooms
+              <Input
+                inputMode="numeric"
+                placeholder="Any"
+                className="mt-1 block w-24"
+                value={q.beds}
+                onChange={(e) => setQ({ ...q, beds: e.target.value.replace(/[^0-9]/g, '') })}
+              />
+            </label>
+            <label className="text-xs text-muted">
+              Property type
+              <Picker
+                className="mt-1 block"
+                value={q.propertyType}
+                onChange={(e) => setQ({ ...q, propertyType: e.target.value })}
+              >
+                <option value="">Any</option>
+                <option value="terraced">Terraced</option>
+                <option value="semi-detached">Semi-detached</option>
+                <option value="detached">Detached</option>
+                <option value="flat">Flat</option>
+                <option value="bungalow">Bungalow</option>
+              </Picker>
+            </label>
+            <Button onClick={look} disabled={!q.postcode.trim()}>
+              Check saved rents
+            </Button>
+            <Button onClick={lookupPublic} disabled={busy || !q.postcode.trim()}>
+              {busy ? 'Looking up…' : 'Look up public rent'}
+            </Button>
           </div>
-        )}
-        {est?.error && <p className="mt-2 text-sm text-rose-700">{est.error}</p>}
 
-        {pub && !pub.error && (
-          <div className="mt-3 rounded-lg border border-line bg-paper p-3 text-sm">
-            <div className="flex flex-wrap items-center gap-2">
-              <strong className="text-xl text-ink tabular-nums">{money(pub.estimatedRent)}/mo</strong>
-              <Tag tone="warning">Public ONS/VOA benchmark estimate</Tag>
-              <Tag tone="success">Saved to comparables</Tag>
-              {pub.queryKind && pub.queryKind !== 'full' && (
-                <Tag tone="info">Aggregated {pub.queryKind}: {pub.postcode}</Tag>
+          {est && !est.error && (
+            <div className="mt-3 space-y-1 text-sm">
+              {est.median ? (
+                <p>
+                  Saved comparables median: <strong className="text-xl tabular-nums">{money(est.median)}</strong> a month from{' '}
+                  {est.count} rent{est.count === 1 ? '' : 's'} matching {est.sector} ({money(est.low)} to {money(est.high)})
+                </p>
+              ) : (
+                <p className="text-muted">
+                  {est.count || 0} saved comparable{est.count === 1 ? '' : 's'} matching {est.sector || 'that prefix'}.
+                </p>
+              )}
+              {(est.sectors?.length > 1 || est.matchingProperties > 0) && (
+                <p className="text-xs leading-snug text-muted">
+                  {est.sectors?.length > 1 && `Sectors included: ${est.sectors.join(', ')}`}
+                  {est.sectors?.length > 1 && est.matchingProperties > 0 && ' · '}
+                  {est.matchingProperties > 0 &&
+                    `${est.matchingProperties} portfolio ${est.matchingProperties === 1 ? 'property' : 'properties'}${est.portfolioMedian ? ` (current rent median ${money(est.portfolioMedian)}/mo)` : ''}`}
+                </p>
               )}
             </div>
-            <p className="mt-1 text-xs text-muted">
-              Area: {[pub.location?.district, pub.location?.region, pub.location?.country].filter(Boolean).join(', ') || pub.postcode} ·{' '}
-              {pub.benchmarkSource} ({pub.period}).{' '}
-              <a className="text-ink underline decoration-edge underline-offset-2" href={pub.referenceUrl} target="_blank" rel="noreferrer">
-                ONS bulletin ↗
-              </a>
-            </p>
-            {pub.comparablesSummary?.count > 0 && (
-              <p className="mt-1 text-xs text-ink/80">
-                Local comparables in {pub.postcode}: {pub.comparablesSummary.count} matching · median {money(pub.comparablesSummary.median)}/mo
-                ({money(pub.comparablesSummary.low)}–{money(pub.comparablesSummary.high)}).
-              </p>
-            )}
-          </div>
-        )}
-        {pub?.error && <p className="mt-2 text-sm text-rose-700">{pub.error}</p>}
-      </Card>
-      <RecordSection
-        key={refreshKey}
-        newKind="rent"
-        title="Rent comparables"
-        info="Filled from forwarded to-rent alerts and public ONS/VOA lookups. You can add your own."
-        path="rent-comparables"
-        query={{ sort: 'seen_on', dir: 'desc', limit: 500 }}
-        fields={FIELDS}
-        defaults={{ source: 'manual' }}
-        addLabel="Add a rent"
-        columns={[
-          {
-            key: 'address',
-            label: 'Address',
-            render: (r) =>
-              r.url ? (
-                <a
-                  className="text-ink underline decoration-edge underline-offset-2"
-                  href={r.url}
-                  target="_blank"
-                  rel="noreferrer noopener"
-                  onClick={(e) => e.stopPropagation()}
-                >
-                  {r.address || r.url}
+          )}
+          {est?.error && <p className="mt-2 text-sm text-rose-700">{est.error}</p>}
+
+          {pub && !pub.error && (
+            <div className="mt-3 rounded-lg border border-line bg-surface p-3 text-sm">
+              <div className="flex flex-wrap items-center gap-2">
+                <strong className="text-xl text-ink tabular-nums">{money(pub.estimatedRent)}/mo</strong>
+                <Tag tone="warning">Public ONS/VOA benchmark estimate</Tag>
+                <Tag tone="success">Saved to comparables</Tag>
+                {pub.queryKind && pub.queryKind !== 'full' && (
+                  <Tag tone="info">Aggregated {pub.queryKind}: {pub.postcode}</Tag>
+                )}
+              </div>
+              <p className="mt-1 text-xs leading-snug text-muted">
+                Area: {[pub.location?.district, pub.location?.region, pub.location?.country].filter(Boolean).join(', ') || pub.postcode} ·{' '}
+                {pub.benchmarkSource} ({pub.period}).{' '}
+                <a className="text-ink underline decoration-edge underline-offset-2" href={pub.referenceUrl} target="_blank" rel="noreferrer">
+                  ONS bulletin ↗
                 </a>
-              ) : (
-                r.address || '—'
-              ),
-          },
-          { key: 'postcode', label: 'Postcode' },
-          { key: 'beds', label: 'Beds', align: 'right' },
-          { key: 'rent_monthly', label: 'Rent pcm', align: 'right', render: (r) => money(r.rent_monthly) },
-          { key: 'seen_on', label: 'Seen', render: (r) => dayMonth(r.seen_on) },
-          { key: 'source', label: 'From', render: (r) => (r.let_agreed ? `${r.source}, let agreed` : r.source) },
-        ]}
-      />
-    </div>
+              </p>
+              {pub.comparablesSummary?.count > 0 && (
+                <p className="mt-1 text-xs leading-snug text-ink/80">
+                  Local comparables in {pub.postcode}: {pub.comparablesSummary.count} matching · median {money(pub.comparablesSummary.median)}/mo
+                  ({money(pub.comparablesSummary.low)}–{money(pub.comparablesSummary.high)}).
+                </p>
+              )}
+            </div>
+          )}
+          {pub?.error && <p className="mt-2 text-sm text-rose-700">{pub.error}</p>}
+        </div>
+
+        <ListBar
+          first={false}
+          filters={[
+            bedsOpts.length > 0 && {
+              key: 'beds',
+              label: 'Beds',
+              value: bedsFilter,
+              off: '',
+              options: [{ value: '', label: 'Any' }, ...bedsOpts.map((b) => ({ value: String(b), label: `${b} bed` }))],
+              onChange: setBedsFilter,
+            },
+            sources.length > 0 && {
+              key: 'source',
+              label: 'From',
+              value: sourceFilter,
+              off: '',
+              options: [{ value: '', label: 'All sources' }, ...sources.map((s) => ({ value: s, label: s }))],
+              onChange: setSourceFilter,
+            },
+          ]}
+          search={{ label: 'Search rents', placeholder: 'Search address or postcode', value: search, onChange: setSearch }}
+          onClear={hasFilters ? () => { setSearch(''); setBedsFilter(''); setSourceFilter(''); } : undefined}
+          facts={`${rows.length} ${rows.length === 1 ? 'rent' : 'rents'}`}
+        />
+
+        {list.error && <div className="border-b border-line px-3 py-2 sm:px-5"><ErrorNotice error={list.error} onRetry={list.reload} /></div>}
+        {list.loading && !list.data ? <div className="p-4"><Loading /></div> : (
+          <ListTable
+            name="rent-comparables"
+            label="Rent comparables"
+            rows={rows}
+            onRowClick={(r) => { setStart(null); setEditing(r); }}
+            quickAdd={{ label: 'Add a rent', onClick: () => { setStart(null); setEditing({}); } }}
+            empty={
+              <div className="px-3 py-6 sm:px-5">
+                <EmptyState
+                  title="No rent comparables yet"
+                  body="Filled from forwarded to-rent alerts and public ONS/VOA lookups. You can add your own."
+                  action={<Button onClick={() => { setStart(null); setEditing({}); }}>Add a rent</Button>}
+                />
+              </div>
+            }
+            phone={(r) => ({
+              title: r.address || r.postcode || 'Rent comparable',
+              sub: [r.postcode, r.beds != null ? `${r.beds} bed` : null, r.source].filter(Boolean).join(' · '),
+              right: money(r.rent_monthly),
+            })}
+            columns={[
+              {
+                key: 'address',
+                label: 'Address',
+                render: (r) =>
+                  r.url ? (
+                    <a
+                      className="text-ink underline decoration-edge underline-offset-2"
+                      href={r.url}
+                      target="_blank"
+                      rel="noreferrer noopener"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      {r.address || r.url}
+                    </a>
+                  ) : (
+                    r.address || '—'
+                  ),
+              },
+              { key: 'postcode', label: 'Postcode' },
+              { key: 'beds', label: 'Beds', align: 'right' },
+              { key: 'rent_monthly', label: 'Rent pcm', align: 'right', format: 'money', total: 'avg', value: (r) => r.rent_monthly, render: (r) => money(r.rent_monthly) },
+              { key: 'seen_on', label: 'Seen', render: (r) => dayMonth(r.seen_on) },
+              { key: 'source', label: 'From', render: (r) => (r.let_agreed ? `${r.source}, let agreed` : r.source) },
+            ]}
+          />
+        )}
+      </ListFrame>
+
+      {editing && (
+        <RecordModal
+          title={editing.id ? 'Edit rent' : 'Add a rent'}
+          path="rent-comparables"
+          record={editing.id ? editing : null}
+          fields={FIELDS}
+          defaults={{ source: 'manual', ...start }}
+          onClose={() => { setStart(null); setEditing(null); }}
+          onSaved={() => { setStart(null); setEditing(null); onRefresh(); }}
+          onDelete={() => { setStart(null); setEditing(null); onRefresh(); }}
+        />
+      )}
+    </>
   );
 }

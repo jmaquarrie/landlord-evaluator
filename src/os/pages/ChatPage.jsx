@@ -662,15 +662,15 @@ function ChatPageInner({ id }) {
         }
         main={{ label: 'New chat', onClick: startNewChat }} />
       {cfg.loading ? <Loading /> : cfg.error ? <ErrorNotice error={cfg.error} onRetry={cfg.reload} /> : !cfg.data?.agent && !cfg.data?.connections?.length ? <NotSetUp /> : (
-        <div className="grid gap-3 sm:gap-4 lg:grid-cols-[320px_minmax(0,1fr)]">
-          <nav aria-label="Chats" className={cx('w-full space-y-1 lg:w-80', !mobileListOpen && 'hidden lg:block')}>
-            <p className="px-2 text-xs font-medium text-muted">Recent</p>
+        <div className="lg:-mx-5 lg:-my-4 lg:grid lg:min-h-[calc(100dvh-49px)] lg:grid-cols-[280px_minmax(0,1fr)]">
+          <nav aria-label="Chats" className={cx('w-full space-y-1 lg:border-r lg:border-line lg:bg-menu/40 lg:px-2 lg:py-3', !mobileListOpen && 'hidden lg:block')}>
+            <p className="px-2 pb-1 text-xs font-medium text-muted">Recent</p>
             {(list.data || []).map((c) => {
               const info = agentInfo(c.agent, agents, connections);
               const dateText = chatDate(c.created_at || c.updated_at);
               const isThinking = Boolean(activeChatRuns.get(`convo:${c.id}`)?.busy);
               return (
-                <div key={c.id} className={cx('group flex items-center gap-1 rounded-lg pr-1', current === c.id ? 'bg-surface shadow-card ring-1 ring-line' : 'hover:bg-paper/60')}>
+                <div key={c.id} className={cx('group flex items-center gap-1 rounded-lg border pr-1 transition', current === c.id ? 'border-line bg-surface shadow-card' : 'border-transparent hover:bg-paper/60')}>
                   <a href={`#/chat/${c.id}`} onClick={() => setMobileListOpen(false)} className="flex min-w-0 flex-1 items-center gap-2.5 px-2.5 py-2 text-sm" aria-current={current === c.id ? 'page' : undefined}>
                     <span
                       aria-hidden="true"
@@ -685,7 +685,7 @@ function ChatPageInner({ id }) {
                         <span className="truncate font-medium text-ink">{c.title}</span>
                         {dateText && <span className="shrink-0 text-2xs tabular-nums text-muted">{dateText}</span>}
                       </span>
-                      <span className="flex items-center gap-1.5 text-2xs text-muted">
+                      <span className="flex items-center gap-1.5 text-xs leading-snug text-muted">
                         <span className="truncate">{info.name}</span>
                         {isThinking && <span className="inline-block h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-brand" title="Thinking…" />}
                       </span>
@@ -697,8 +697,8 @@ function ChatPageInner({ id }) {
             })}
             {list.data && !list.data.length && <p className="px-3 text-sm text-muted">No chats yet.</p>}
           </nav>
-          <Card padded className={cx(mobileListOpen && 'hidden lg:block')}>
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-line pb-2.5">
+          <section aria-label="Conversation" className={cx('flex min-w-0 flex-col', mobileListOpen && 'hidden lg:flex')}>
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-3 py-2.5 sm:px-5">
               <div className="flex min-w-0 items-center gap-2.5">
                 <span
                   aria-hidden="true"
@@ -709,7 +709,7 @@ function ChatPageInner({ id }) {
                 </span>
                 <div className="min-w-0">
                   <Heading as="h2" className="truncate">{activeConvo?.title || 'New chat'}</Heading>
-                  <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted">
+                  <div className="flex flex-wrap items-center gap-1.5 text-xs leading-snug text-muted">
                     <span className="inline-flex items-center gap-1 rounded-md bg-paper px-1.5 py-0.5 font-medium text-ink">
                       {headerAgent.name}
                     </span>
@@ -724,8 +724,10 @@ function ChatPageInner({ id }) {
                 </span>
               )}
             </div>
-            <Conversation conversationId={current} scopeKey="main" onConversation={(cid) => { setCurrent(cid); list.reload(); }} />
-          </Card>
+            <div className="min-w-0 flex-1 px-3 py-3 sm:px-5 sm:py-4">
+              <Conversation conversationId={current} scopeKey="main" onConversation={(cid) => { setCurrent(cid); list.reload(); }} />
+            </div>
+          </section>
         </div>
       )}
     </>

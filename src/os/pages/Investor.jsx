@@ -435,7 +435,7 @@ function MultiYearPlanner({ forecasts, netWorth }) {
         )}
       >
         <div className="grid gap-4 lg:grid-cols-3">
-          <div className="space-y-3 rounded-lg bg-paper/70 p-3">
+          <div className="space-y-3 rounded-lg border border-line bg-paper/40 p-3">
             <div className="flex items-center justify-between gap-2">
               <Heading size="label">Starting capital & savings</Heading>
               {portfolioCash > 0 && form.startingCash !== portfolioCash && (
@@ -480,7 +480,7 @@ function MultiYearPlanner({ forecasts, netWorth }) {
             </div>
           </div>
 
-          <div className="space-y-3 rounded-lg bg-paper/70 p-3">
+          <div className="space-y-3 rounded-lg border border-line bg-paper/40 p-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <Heading size="label">Adding properties (BRR / BTL)</Heading>
               <div className="flex gap-1.5">
@@ -500,7 +500,7 @@ function MultiYearPlanner({ forecasts, netWorth }) {
             </div>
           </div>
 
-          <div className="space-y-3 rounded-lg bg-paper/70 p-3">
+          <div className="space-y-3 rounded-lg border border-line bg-paper/40 p-3">
             <Heading size="label">Index fund & Cash benchmarks</Heading>
             <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-1">
               <NumberInput

@@ -16,6 +16,7 @@ import CalendarSync from '../components/CalendarSync.jsx';
 import AgentReply from '../components/AgentReply.jsx';
 import ViewingChecklist, { RepairEstimate } from '../components/ViewingChecklist.jsx';
 import { ErrorNotice, PageHeader, RequireServer, SkeletonCards } from '../components.jsx';
+import { ListFrame } from '../components/ListBar.jsx';
 import { useSession } from '../session.jsx';
 import { hashQuery, useNewLink } from '../../router.js';
 import { CALL_READ_NOTE, useCallDetails } from '../useCallDetails.js';
@@ -670,48 +671,57 @@ function CalendarView({ initialId = null }) {
   if (!session.isOwner) return <Notice>Only the owner can manage calendar events.</Notice>;
 
   return (
-    <div className="space-y-3 sm:space-y-4">
+    <>
       <PageHeader
         title="Calendar"
         menu={[session.isAdmin && { label: 'Calendar sync', onClick: () => setSyncOpen(true) }]}
         main={{ label: 'New event', onClick: () => setScheduleDate(todayIso) }}
       />
 
-      <ErrorNotice error={data.error} onRetry={data.reload} />
-
-      <div className="flex flex-wrap gap-1.5" role="group" aria-label="Show on the calendar">
-        {Object.entries(KINDS).map(([key, { chip }]) => (
-          <Chip key={key} tone={chip} active={!hidden[key]} onClick={() => setHidden({ ...hidden, [key]: !hidden[key] })}>{key}</Chip>
-        ))}
-        {session.accounts.length > 1 && (
-          <Picker aria-label="Whose calendar" className="ml-auto" value={whose} onChange={(e) => setWhose(e.target.value)}>
-            <option value="">Everyone</option>
-            {session.accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-          </Picker>
-        )}
-      </div>
-      <Card padded={false}>
-        <div className="flex items-center justify-between gap-2 border-b border-line px-2.5 py-2 sm:px-4 sm:py-2.5">
-          <div className="flex min-w-0 items-center gap-1 sm:gap-2">
-            <IconButton icon="left" label={`Previous ${view}`} onClick={() => move(-1)} />
-            <Heading as="h2" className="truncate text-center sm:min-w-[160px]">
-              {view === 'month' ? <><span className="sm:hidden">{formatMonthTitle(month, 'short')}</span><span className="max-sm:hidden">{formatMonthTitle(month)}</span></> : periodTitle(days)}
-            </Heading>
-            <IconButton icon="right" label={`Next ${view}`} onClick={() => move(1)} />
-          </div>
-          <div className="flex items-center gap-1 sm:gap-2">
-            <Button onClick={() => setFocus(todayIso)}>Today</Button>
-            <Segmented label="Calendar view" value={view} onChange={setView} options={VIEWS} />
+      <ListFrame>
+        <div className="list-top border-b border-line px-3 py-2 sm:px-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex min-w-0 items-center gap-1 sm:gap-2">
+              <IconButton icon="left" label={`Previous ${view}`} onClick={() => move(-1)} />
+              <Heading as="h2" className="truncate text-center sm:min-w-[160px]">
+                {view === 'month' ? <><span className="sm:hidden">{formatMonthTitle(month, 'short')}</span><span className="max-sm:hidden">{formatMonthTitle(month)}</span></> : periodTitle(days)}
+              </Heading>
+              <IconButton icon="right" label={`Next ${view}`} onClick={() => move(1)} />
+            </div>
+            <div className="flex items-center gap-1.5 sm:gap-2">
+              <Button onClick={() => setFocus(todayIso)}>Today</Button>
+              <Segmented label="Calendar view" value={view} onChange={setView} options={VIEWS} />
+            </div>
           </div>
         </div>
 
+        <div className="flex flex-wrap items-center gap-1.5 border-b border-line px-3 py-2 sm:px-5" role="group" aria-label="Show on the calendar">
+          {Object.entries(KINDS).map(([key, { chip }]) => (
+            <Chip key={key} tone={chip} active={!hidden[key]} onClick={() => setHidden({ ...hidden, [key]: !hidden[key] })}>{key}</Chip>
+          ))}
+          {session.accounts.length > 1 && (
+            <Picker aria-label="Whose calendar" className="ml-auto" value={whose} onChange={(e) => setWhose(e.target.value)}>
+              <option value="">Everyone</option>
+              {session.accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+            </Picker>
+          )}
+        </div>
+
+        {data.error && (
+          <div className="border-b border-line px-3 py-2 sm:px-5">
+            <ErrorNotice error={data.error} onRetry={data.reload} />
+          </div>
+        )}
+
         {data.loading && !data.data ? (
-          <div className="p-3 sm:p-4"><SkeletonCards count={6} /></div>
+          <div className="p-3 sm:p-5"><SkeletonCards count={6} /></div>
         ) : view !== 'month' ? (
-          <CalendarDays days={days} rows={viewings} onOpen={openEntry} onDay={view === 'week' ? (iso) => { setFocus(iso); setView('day'); } : undefined}
-            onAdd={(iso, time) => { setStartTime(time); setScheduleDate(iso); }} />
+          <div className="border-b border-line">
+            <CalendarDays days={days} rows={viewings} onOpen={openEntry} onDay={view === 'week' ? (iso) => { setFocus(iso); setView('day'); } : undefined}
+              onAdd={(iso, time) => { setStartTime(time); setScheduleDate(iso); }} />
+          </div>
         ) : (
-          <div className="w-full overflow-hidden">
+          <div className="w-full overflow-hidden border-b border-line">
             <div className="grid grid-cols-7 border-b border-line bg-paper text-center text-xs font-medium text-muted">
               {WEEKDAYS.map((d) => (
                 <div key={d} className="py-1.5 sm:py-2">
@@ -729,7 +739,7 @@ function CalendarView({ initialId = null }) {
                     key={cell.iso}
                     onClick={() => list.length && window.innerWidth<640 ? setSelectedDay(cell.iso) : setScheduleDate(cell.iso)}
                     className={cx(
-                      'min-w-0 min-h-[54px] cursor-pointer border-b border-r border-line p-1 text-left transition hover:bg-paper/70 sm:min-h-[108px] sm:p-1.5 [&:nth-child(7n)]:border-r-0',
+                      'min-w-0 min-h-[54px] cursor-pointer border-b border-r border-line p-1 text-left transition hover:bg-paper/60 sm:min-h-[108px] sm:p-1.5 [&:nth-child(7n)]:border-r-0',
                       !cell.inMonth && 'bg-paper/40 text-muted',
                     )}
                   >
@@ -791,9 +801,10 @@ function CalendarView({ initialId = null }) {
             </div>
           </div>
         )}
-      </Card>
+      </ListFrame>
 
       {viewings.length > 0 && (
+        <div className="pt-4">
         <Card collapsed={!upcoming} onHeaderClick={(e) => { if (!e.target.closest('button')) setUpcoming((v) => !v); }}
           title={<button type="button" aria-expanded={upcoming} className="flex w-full items-center gap-2 text-left" onClick={() => setUpcoming((v) => !v)}><Caret open={upcoming} />Upcoming calendar items</button>}>
           {upcoming && <div className="divide-y divide-line">
@@ -831,6 +842,7 @@ function CalendarView({ initialId = null }) {
             {!coming.length && <p className="text-sm text-muted">Nothing coming up.</p>}
           </div>}
         </Card>
+        </div>
       )}
 
       {selectedDay && <Modal open title={longDay(selectedDay)} onClose={()=>setSelectedDay(null)}
@@ -885,7 +897,7 @@ function CalendarView({ initialId = null }) {
           onSynced={() => data.reload()}
         />
       )}
-    </div>
+    </>
   );
 }
 

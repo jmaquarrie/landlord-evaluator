@@ -83,7 +83,7 @@ function DealCard({ deal, a }) {
         </a>
         {!thumb && <ScoreRing score={a.score} needsAppraisal={a.needsAppraisal} />}
       </div>
-      <div className="mt-0.5 truncate text-2xs text-muted">
+      <div className="mt-0.5 truncate text-xs leading-snug text-muted">
         {[deal.postcode, deal.beds != null && `${deal.beds} bed`, deal.baths != null && `${deal.baths} bath`, deal.propertyType].filter(Boolean).join(' · ')}
       </div>
       <dl className="mt-2 space-y-1 text-xs">
@@ -268,7 +268,7 @@ export default function DealBoard({ rows }) {
 
   return (
     <SideScroll label="Scroll the pipeline sideways" className="snap-x snap-mandatory lg:snap-none">
-      <div className="flex min-w-max divide-x divide-line lg:min-h-[calc(100dvh-10.5rem)]">
+      <div className="flex min-w-max divide-x divide-line border-y border-line lg:min-h-[calc(100dvh-10.5rem)]">
         {stages.map((stage) => {
           const meta = {closed:closedByDefault(stage), won:stage==='Refinanced', ...stageMeta?.[stage]};
           const cards = rows.filter(({deal})=>{
