@@ -61,14 +61,14 @@ export default function RentAnalysis({ deal, update, onUsed, card = false }) {
         <p className="text-xs text-muted">Bathrooms are not used: saved adverts don’t record them{isSet(deal.baths) ? `. This home has ${deal.baths}, so check that against the homes below` : ''}.</p>
         {suggested !== null && (
           <div className="flex flex-wrap items-center gap-2">
-            <Button size="sm" variant={r.basis ? 'primary' : 'secondary'} disabled={Number(deal.rent) === suggested} onClick={use}>
+            <Button variant={r.basis ? 'primary' : 'secondary'} disabled={Number(deal.rent) === suggested} onClick={use}>
               {Number(deal.rent) === suggested ? 'Used in this deal' : `Use ${gbp(suggested)} a month${r.basis ? '' : r.guide ? ` (from ${r.guide.count} home${r.guide.count === 1 ? '' : 's'} only)` : ' (area average)'}`}
             </Button>
             {isSet(deal.rent) && Number(deal.rent) !== suggested && <span className="text-xs text-muted">The deal uses {gbp(deal.rent)} now.</span>}
           </div>
         )}
         {shown.length > 0 && (
-          <DataTable flush size="sm">
+          <DataTable flush>
             <thead><tr><th>Home</th><th>Type</th><th className="text-right">Rent a month</th><th className="text-right">Seen</th></tr></thead>
             <tbody>
               {shown.map((h) => (

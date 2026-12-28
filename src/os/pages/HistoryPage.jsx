@@ -293,7 +293,7 @@ function HistoryView() {
         </div>
       )}
       <FilterBar count={[category !== 'all', ai !== 'all', status !== 'all', days].filter(Boolean).length} onClear={hasActiveFilters && resetFilters}
-        search={<Input size="sm" type="search" className="w-full" aria-label="Search history" placeholder="Search history" value={searchInput} onChange={(e) => setSearchInput(e.target.value)} />}>
+        search={<Input type="search" className="w-full" aria-label="Search history" placeholder="Search history" value={searchInput} onChange={(e) => setSearchInput(e.target.value)} />}>
         <Select label="Type" value={category} onChange={setCategory} options={[{ value: 'all', label: 'All types' }, ...categories.map((c) => ({ value: c.id, label: c.label }))]} />
         <Select label="Done by" value={ai} onChange={setAi} options={AI_OPTIONS} />
         <Select label="When" value={days} onChange={setDays} options={DAYS_OPTIONS} />
@@ -307,7 +307,7 @@ function HistoryView() {
       ) : items.length === 0 ? (
         <Card>
           <div className="py-8 text-center">
-            <p className="font-display text-sm font-bold text-ink">No matching history events</p>
+            <p className="font-display text-sm font-semibold text-ink">No matching history events</p>
             <p className="mt-1 text-xs text-muted">
               {hasActiveFilters
                 ? 'Try widening the date range or clearing your filters.'
@@ -315,7 +315,7 @@ function HistoryView() {
             </p>
             {hasActiveFilters && (
               <div className="mt-3">
-                <Button size="sm" onClick={resetFilters}>Reset filters</Button>
+                <Button onClick={resetFilters}>Reset filters</Button>
               </div>
             )}
           </div>
@@ -398,7 +398,7 @@ function HistoryView() {
                             {item.recordHref && (
                               <a
                                 href={item.recordHref}
-                                className="shrink-0 rounded-lg border border-brand/30 bg-surface px-2.5 py-1 text-xs font-medium text-brand hover:bg-brand-soft"
+                                className="shrink-0 rounded-lg border border-brand/30 bg-surface px-2.5 py-1 text-xs hover:bg-brand-soft text-ink underline decoration-edge underline-offset-2"
                               >
                                 Open record
                               </a>
@@ -440,7 +440,7 @@ function HistoryView() {
 
                           {item.verbose?.changes?.length > 0 && (
                             <div className="panel-inset overflow-x-auto">
-                              <DataTable size="sm">
+                              <DataTable>
                                 <thead>
                                   <tr>
                                     <th>Field</th>
@@ -494,7 +494,7 @@ function HistoryView() {
           {hasMore && (
             <div className="flex justify-center pt-1">
               <Button
-                size="sm"
+               
                 variant="secondary"
                 disabled={loadingMore}
                 onClick={() => fetchHistory({ append: true, cursor: nextBefore })}

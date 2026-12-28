@@ -225,7 +225,7 @@ function WalkthroughOverlay({ tour, stepIndex, onPrev, onNext, onSkip, onFinish 
       <div
         ref={cardRef}
         onClick={(e) => e.stopPropagation()}
-        className="panel-pop fixed z-[111] flex flex-col gap-3 p-4 shadow-float transition-all duration-150"
+        className="panel-pop fixed z-[111] flex flex-col gap-3 p-3 shadow-float transition-all duration-150"
         style={{
           left: pos.left,
           top: pos.top,
@@ -264,12 +264,12 @@ function WalkthroughOverlay({ tour, stepIndex, onPrev, onNext, onSkip, onFinish 
 
         {/* Single-line footer: Skip on far left, Back + Next/Done primary on far right */}
         <div className="flex flex-nowrap items-center justify-between gap-2 border-t border-line pt-2.5">
-          <Button size="sm" onClick={onSkip}>Skip</Button>
+          <Button onClick={onSkip}>Skip</Button>
           <div className="flex flex-nowrap items-center gap-1.5">
             {!isFirst && (
-              <Button size="sm" onClick={onPrev}>Back</Button>
+              <Button onClick={onPrev}>Back</Button>
             )}
-            <Button size="sm" variant="primary" onClick={isLast ? onFinish : onNext}>
+            <Button variant="primary" onClick={isLast ? onFinish : onNext}>
               {isLast ? 'Done' : 'Next'}
             </Button>
           </div>

@@ -155,7 +155,7 @@ export function Library() {
               !type &&
               rows[0].total > rows.length && (
                 <Button
-                  size="sm"
+                 
                   aria-label={'View all ' + label.toLowerCase() + ' documents'}
                   onClick={() => change(key)}
                 >

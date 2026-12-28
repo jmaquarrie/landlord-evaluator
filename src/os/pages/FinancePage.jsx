@@ -69,7 +69,7 @@ function Finance({ address }) {
     options: [{ value: '', label: 'Not tied to one property' }, ...(props.data || []).map((p) => ({ value: p.id, label: p.name }))],
   };
   const propName = (id) => props.data?.find((p) => p.id === id)?.name ?? '—';
-  const pickEntity = !session.entity && <Notice>Choose one entity in the switcher (top right) to add records here, or add them on a property's page.</Notice>;
+  const pickEntity = !session.entity && <Notice>Choose one owner at the bottom of the menu to add records here, or add them on a property's page.</Notice>;
 
   const { tab, section } = findSection(FINANCE_TABS, address);
   // One month of bank lines, from a bar on the Overview chart.
@@ -728,7 +728,7 @@ function LoansAndGuarantees({ filter, properties, propName }) {
               align: 'right',
               render: (l) => session.canWrite(l.entity_id) && (
                 <Button
-                  size="sm"
+                 
                   onClick={(e) => {
                     e.stopPropagation();
                     setEditing(l);
@@ -776,7 +776,7 @@ function LoansAndGuarantees({ filter, properties, propName }) {
                 label: '',
                 align: 'right',
                 render: (l) => session.canWrite(l.entity_id) && (
-                  <Button size="sm" onClick={() => setEditing(l)}>Edit</Button>
+                  <Button onClick={() => setEditing(l)}>Edit</Button>
                 ),
               },
             ]}
@@ -884,7 +884,7 @@ function AgencyCard({ g }) {
           </div>
         </div>
         {sc && (
-          <span className={cx('flex h-11 w-11 items-center justify-center rounded-full font-display text-base font-bold', tone(sc.score))} title="Score out of 100, last 12 months">{sc.score}</span>
+          <span className={cx('flex h-11 w-11 items-center justify-center rounded-full font-display text-base font-semibold', tone(sc.score))} title="Score out of 100, last 12 months">{sc.score}</span>
         )}
       </div>
       {g.managed.length > 0 && (
@@ -916,7 +916,7 @@ function AgencyCard({ g }) {
       {mail && (domain || primaryContactId) && (
         <div className="mt-3 border-t border-line pt-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <Button size="sm" onClick={() => setShowEmails((v) => !v)}>
+            <Button onClick={() => setShowEmails((v) => !v)}>
               {showEmails ? 'Hide emails' : 'Show emails'}
             </Button>
             {showEmails && g.managed.length > 0 && (

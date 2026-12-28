@@ -530,7 +530,7 @@ export function Conversation({ conversationId, onConversation, compact = false, 
       </div>}
       <div className="mt-3 flex items-center gap-2">
         <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full text-white" aria-hidden="true" style={{backgroundColor:currentAgent?.colour||'#11665e'}}>{currentAgent?.icon||'✦'}</span>
-        <Picker size="sm" aria-label="Replying agent" disabled={busy} value={chosen} onChange={e=>choose(e.target.value)} className="min-w-0 flex-1">
+        <Picker aria-label="Replying agent" disabled={busy} value={chosen} onChange={e=>choose(e.target.value)} className="min-w-0 flex-1">
           {!chosen&&<option value="">{directory.loading?'Looking up agents…':'Choose an agent'}</option>}
           {chosen&&!currentAgent&&<option value={chosen}>{chosen.startsWith('workshop::')?'Saved agent':chosen.split('::').slice(1).join('::')}</option>}
           {agents.map(a=><option key={a.id} value={a.id}>{a.name||a.model} · {a.connectionLabel}</option>)}
@@ -825,11 +825,11 @@ function ContextChat({ hideOnPhone }) {
           <section ref={panel} tabIndex={-1} role="dialog" data-assistant="" onClick={(e) => { e.stopPropagation(); followed(e); }} aria-label="Assistant" className="flex h-[90dvh] w-full flex-col rounded-t-2xl bg-paper p-3 pb-safe shadow-2xl outline-none ring-1 ring-line sm:pointer-events-auto sm:fixed sm:bottom-3 sm:right-3 sm:h-[min(620px,calc(100dvh-24px))] sm:w-[420px] sm:rounded-xl sm:pb-3">
             <div className="mb-3 flex items-center justify-between gap-2">
               <div>
-                <p className="flex items-center gap-1.5 font-display text-base font-bold"><Glyph name="ai" filled className="!h-4 !w-4 text-brand" />Assistant</p>
+                <p className="flex items-center gap-1.5 font-display text-base font-semibold"><Glyph name="ai" filled className="!h-4 !w-4 text-brand" />Assistant</p>
                 {cfg?.agent && <p className="text-xs text-muted">{cfg.sendPageContext === false ? 'page sharing off' : 'page sharing available'}</p>}
               </div>
               <div className="flex items-center gap-1">
-                {convo && <Button size="sm" onClick={() => setConvo(null)}>New</Button>}
+                {convo && <Button onClick={() => setConvo(null)}>New</Button>}
                 <a data-leave="" href={convo ? `#/chat/${convo}` : '#/chat'} onClick={() => setOpen(false)} className="whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-medium text-muted hover:bg-surface">Full page</a>
                 <IconButton icon="close" label="Close chat" onClick={() => setOpen(false)} />
               </div>
@@ -947,14 +947,14 @@ export function HermesSettings() {
                 </div>
                 <div className="flex items-center gap-2">
                   {tests[c.id] && <span className="text-xs text-muted">{tests[c.id]}</span>}
-                  <Button size="sm" onClick={() => test(c.id)}>Test</Button>
-                  {!c.fromEnv && <Button size="sm" onClick={() => save({ connections: own.filter((x) => x.id !== c.id), ...(String(value.agent || '').startsWith(`${c.id}::`) ? { agent: null } : {}) }, 'Connection removed.')}>Remove</Button>}
+                  <Button onClick={() => test(c.id)}>Test</Button>
+                  {!c.fromEnv && <Button onClick={() => save({ connections: own.filter((x) => x.id !== c.id), ...(String(value.agent || '').startsWith(`${c.id}::`) ? { agent: null } : {}) }, 'Connection removed.')}>Remove</Button>}
                 </div>
               </div>
               {!c.fromEnv && (
                 <div className="mt-2 flex items-end gap-2">
                   <TextInput label="API key (API_SERVER_KEY)" type="password" value={keys[c.id] || ''} onChange={(v) => setKeys((k) => ({ ...k, [c.id]: v }))} className="flex-1" />
-                  <Button size="sm" onClick={() => saveKey(c.id)}>{keys[c.id] ? 'Save key' : 'Clear key'}</Button>
+                  <Button onClick={() => saveKey(c.id)}>{keys[c.id] ? 'Save key' : 'Clear key'}</Button>
                 </div>
               )}
             </div>

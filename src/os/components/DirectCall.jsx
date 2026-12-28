@@ -187,7 +187,7 @@ function CallWindow({ who, onClose }) {
         {live && (
           <div className="flex flex-col items-center gap-2 py-4" role="status">
             <Tag tone={STAGE[stage][1]}>{STAGE[stage][0]}</Tag>
-            <span className="font-display text-2xl font-bold tabular-nums text-ink">{clock(seconds)}</span>
+            <span className="font-display text-xl font-semibold tabular-nums text-ink">{clock(seconds)}</span>
             <span className="text-xs text-muted">{call?.to}{record === 'yes' && stage === 'active' ? ' · Recording' : ''}</span>
             {keys && <div className="grid grid-cols-3 gap-2 pt-2">
               {[...'123456789*0#'].map((d) => <Button key={d} aria-label={`Press ${d}`} onClick={() => line.current?.key(d)}>{d}</Button>)}

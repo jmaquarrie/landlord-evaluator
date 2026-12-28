@@ -39,9 +39,9 @@ function AllTables() {
       {!load.data ? !load.error && <Loading /> : (
         <Card padded={false}>
           <TableHeader title="Your tables" subtitle={`${rows.length} ${rows.length === 1 ? 'table' : 'tables'}`} actions={
-            <Input size="sm" type="search" aria-label="Find a table" placeholder="Find a table" value={search} onChange={(e) => setSearch(e.target.value)} className="w-36 sm:w-48" />} />
+            <Input type="search" aria-label="Find a table" placeholder="Find a table" value={search} onChange={(e) => setSearch(e.target.value)} className="w-36 sm:w-48" />} />
           <Table rows={rows} onRowClick={(t) => navigate(`/recipes/tables/${t.id}`)}
-            empty={<div className="p-3 sm:p-4"><SectionEmpty title={search ? 'No table has that name' : 'No tables yet'} body={search ? undefined : 'Make one for things you compare, such as quotes. Then choose it in a recipe.'} action={search ? undefined : <Button size="sm" onClick={newTable}>New table</Button>} /></div>}
+            empty={<div className="p-3 sm:p-4"><SectionEmpty title={search ? 'No table has that name' : 'No tables yet'} body={search ? undefined : 'Make one for things you compare, such as quotes. Then choose it in a recipe.'} action={search ? undefined : <Button onClick={newTable}>New table</Button>} /></div>}
             columns={[
               { key: 'name', label: 'Name', render: (t) => <span className="font-medium text-ink">{t.name}</span> },
               { key: 'columns', label: 'Columns', render: (t) => <span className="block max-w-[360px] truncate">{t.columns.map((c) => c.label).join(', ')}</span> },
@@ -113,7 +113,7 @@ function RowEditor({ table, row, onSaved, onClose }) {
             <ValueBox type={f.type} label="In this row" value={f.value} onChange={(value) => patchField(f.id, { value })} />
           </div>
         ))}
-        <Button size="sm" disabled={table.columns.length + added.length >= MAX_COLUMNS} onClick={() => setAdded([...added, { id: (added.at(-1)?.id || 0) + 1, label: '', type: 'text', value: '' }])}>New field</Button>
+        <Button disabled={table.columns.length + added.length >= MAX_COLUMNS} onClick={() => setAdded([...added, { id: (added.at(-1)?.id || 0) + 1, label: '', type: 'text', value: '' }])}>New field</Button>
         {row.source?.emailId && <a href={`#/email/${encodeURIComponent(row.source.emailId)}`} className="inline-block text-sm font-medium text-ink hover:underline">Open the email</a>}
     </FormModal>
   );
@@ -150,8 +150,8 @@ function OneTable({ id }) {
       <ErrorNotice error={error} />
       <Card padded={false}>
         <TableHeader title={table.name} subtitle={`${rows.length} ${rows.length === 1 ? 'row' : 'rows'}${reading ? ' · AI is reading a reply' : ''}`} actions={<>
-          <Input size="sm" type="search" aria-label="Find in this table" placeholder="Find" value={search} onChange={(e) => setSearch(e.target.value)} className="w-28 sm:w-40" />
-          {load.data.runs.length > 0 && <Picker size="sm" aria-label="Which run" value={runId} onChange={(e) => setRunId(e.target.value)} className="max-w-[180px]">
+          <Input type="search" aria-label="Find in this table" placeholder="Find" value={search} onChange={(e) => setSearch(e.target.value)} className="w-28 sm:w-40" />
+          {load.data.runs.length > 0 && <Picker aria-label="Which run" value={runId} onChange={(e) => setRunId(e.target.value)} className="max-w-[180px]">
             <option value="">Every run</option>
             {load.data.runs.map((r) => <option key={r.id} value={r.id}>{r.name}, {dayMonth(String(r.started_at).slice(0, 10))}</option>)}
           </Picker>}
@@ -173,7 +173,7 @@ function OneTable({ id }) {
               render: (r) => <span className="inline-block max-w-[280px] truncate align-middle" title={c.type === 'text' ? r.values[c.key] || undefined : undefined}>{showValue(c.type, r.values[c.key])}</span> })),
             { key: 'added', label: head('added', 'Added'), render: (r) => dayMonth(String(r.created_at).slice(0, 10)) },
           ]} />
-        {rows.length > limit && <div className="p-3"><Button size="sm" onClick={() => setLimit(limit + MOST)}>Show more</Button></div>}
+        {rows.length > limit && <div className="p-3"><Button onClick={() => setLimit(limit + MOST)}>Show more</Button></div>}
       </Card>
       {editing && <TableEditor table={table} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); load.reload(); }} />}
       {choosing && <ColumnEditor ownFields={false} all={all} shown={keys} standard={all.map((c) => c.key)} onSave={save} onClose={() => setChoosing(false)} />}

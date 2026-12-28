@@ -1,11 +1,13 @@
 import { menuOrder } from '../lib/menuOrder.js';
 import { menuIcon } from '../lib/menuIcons.js';
+import { usePhone } from '../lib/phone.js';
+import { columnIcon } from '../lib/columnIcons.js';
 import { dayMonth } from './format.js';
 import ObjectActions from './components/ObjectActions.jsx';
 // Building blocks shared by the NectarOS screens.
 import { createPortal } from 'react-dom';
 import { Suspense, createContext, lazy, useContext, useEffect, useRef, useState } from 'react';
-import { Button, Card, CardCorner, CardLink, cx, EmptyState, RefreshButton, Info, Notice, Select, LogoLoader, Spinner, Tag, TextInput, Toggle, Chip, IconButton, TextButton, Heading, Buttons, DataTable, Input, Glyph, useSaidAbove } from '../components/ui.jsx';
+import { Button, Card, CardCorner, CardLink, cx, EmptyState, RefreshButton, Info, Notice, Select, LogoLoader, Spinner, Tag, TextInput, Toggle, Chip, IconButton, TextButton, Heading, DataTable, Input, Glyph, useSaidAbove } from '../components/ui.jsx';
 // Drive picker loads only when opened, keeping it out of the first page load.
 const DriveFiles = lazy(() => import('./DriveFiles.jsx'));
 import { useStore } from '../state/store.jsx';
@@ -40,6 +42,8 @@ export function EntityChip({ id }) {
 
 /** Set by the app shell when a section bar (title + page tabs) is shown above the page. */
 export const SectionBarContext = createContext(null);
+/** The phone's top bar: { slot, pin, setTaken }. A page's main button and menu go there. null on a page that is out of sight. */
+export const PhoneBarContext = createContext(null);
 
 /** Gives the open record's name to the bar at the top. Set by the app shell. `phone`: say it there on a phone too. */
 export const RecordNameContext = createContext(() => {});
@@ -77,6 +81,31 @@ export function PageActions({ actions, refresh, menu, main }) {
   );
 }
 
+/** On a phone: the one orange button as a +, and everything else in ⋯, both in the top bar. */
+function PhoneActions({ bar, refresh, menu, main }) {
+  const items = (menu || []).filter(Boolean);
+  const { setTaken } = bar;
+  const more = items.length > 0 || Boolean(refresh);
+  useEffect(() => {
+    if (!more) return undefined;
+    setTaken(true);
+    return () => setTaken(false);
+  }, [more, setTaken]);
+  const look = 'flex h-9 w-9 items-center justify-center rounded-lg';
+  const plus = 'ml-0.5 bg-brand-bright text-onbright disabled:opacity-50';
+  return createPortal(<>
+    {more && <ActionsMenu label="Actions" items={[
+      refresh && { label: refresh.busy ? 'Refreshing…' : refresh.label || 'Refresh', icon: 'refresh', disabled: refresh.busy || refresh.disabled, onClick: refresh.onClick },
+      ...items, bar.pin && bar.pin,
+    ].filter(Boolean)} trigger={({ open, toggle }) => (
+      <button type="button" aria-label="Actions" aria-haspopup="true" aria-expanded={open} onClick={toggle} className={cx(look, 'text-menu-ink/80 hover:bg-menu-soft')}><Glyph name="more" className="!h-5 !w-5" /></button>
+    )} />}
+    {main && (main.href
+      ? <a href={main.href} aria-label={main.label} title={main.label} className={cx(look, plus)}><Glyph name={main.icon || 'add'} className="!h-5 !w-5" /></a>
+      : <button type="button" aria-label={main.label} title={main.label} disabled={main.disabled} onClick={main.onClick} className={cx(look, plus)}><Glyph name={main.icon || 'add'} className="!h-5 !w-5" /></button>)}
+  </>, bar.slot);
+}
+
 /**
  * Page title, one optional line of facts (subtitle), an (i) hint (info) and the page's buttons.
  * On pages with a section bar the bar already shows the title, so the hint and buttons go into the
@@ -84,7 +113,13 @@ export function PageActions({ actions, refresh, menu, main }) {
  * `refresh` { onClick, busy, label? }, `menu` as in ActionsMenu, `main` { label, onClick | href, disabled? }.
  */
 export function PageHeader({ eyebrow, title, subtitle, info, actions, refresh, menu, main }) {
-  const buttons = (actions || refresh || menu?.some(Boolean) || main) && <PageActions {...{ actions, refresh, menu, main }} />;
+  menu = menu || [];
+  const phoneBar = useContext(PhoneBarContext);
+  // Only something new is a +. "Save" or "Approve" keeps its words, under the bar.
+  const inTop = usePhone() && phoneBar?.slot && (!main || /^New /.test(main.label));
+  const phone = inTop && (refresh || menu.some(Boolean) || main) && <PhoneActions bar={phoneBar} {...{ refresh, menu, main }} />;
+  const buttons = inTop ? actions && <PageActions actions={actions} />
+    : (actions || refresh || menu.some(Boolean) || main) && <PageActions {...{ actions, refresh, menu, main }} />;
   const bar = useContext(SectionBarContext);
   const inBar = useTitleInBar(title);
   useRecordName(inBar ? null : title);
@@ -92,13 +127,15 @@ export function PageHeader({ eyebrow, title, subtitle, info, actions, refresh, m
     return (
       <>
         {info && bar.infoSlot && createPortal(<Info>{info}</Info>, bar.infoSlot)}
-        {buttons && bar.actionsSlot && createPortal(<Buttons size="sm">{buttons}</Buttons>, bar.actionsSlot)}
+        {phone}
+        {buttons && bar.actionsSlot && createPortal(buttons, bar.actionsSlot)}
         {subtitle && <p className="mb-2 min-w-0 break-words text-xs text-muted">{subtitle}</p>}
       </>
     );
   }
   return (
     <div className="mb-3 sm:mb-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+      {phone}
       <div className="min-w-0">
         {eyebrow && <div className="text-xs font-medium text-brand">{eyebrow}</div>}
         <div className="flex items-center gap-1.5">
@@ -109,7 +146,7 @@ export function PageHeader({ eyebrow, title, subtitle, info, actions, refresh, m
       </div>
       {buttons && (
         <div className="no-scrollbar ml-auto flex max-w-full flex-nowrap items-center gap-1.5 overflow-x-auto sm:flex-wrap sm:overflow-visible">
-          <Buttons size="md">{buttons}</Buttons>
+          {buttons}
         </div>
       )}
     </div>
@@ -173,7 +210,7 @@ export function SkeletonCards({ count = 4, className }) {
   return (
     <div role="status" aria-busy="true" aria-label="Loading" className={cx('grid gap-3 sm:grid-cols-2 sm:gap-4', className)}>
       {Array.from({ length: count }).map((_, i) => (
-        <div key={i} className="panel space-y-2.5 p-3.5 sm:p-4 animate-pulse">
+        <div key={i} className="panel space-y-2.5 p-3 sm:p-4 animate-pulse">
           <div className="h-3 w-1/3 rounded-md bg-line/60" />
           <div className="h-6 w-1/2 rounded-md bg-line/60" />
           <div className="h-2.5 w-3/4 rounded-md bg-paper" />
@@ -188,7 +225,7 @@ export function SkeletonStats({ count = 4, className }) {
   return (
     <div role="status" aria-busy="true" aria-label="Loading" className={cx('grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4', className)}>
       {Array.from({ length: count }).map((_, i) => (
-        <div key={i} className="panel space-y-2 px-3 py-2.5 animate-pulse">
+        <div key={i} className="panel space-y-2 px-3 py-2 animate-pulse">
           <div className="h-2.5 w-1/2 rounded-md bg-line/60" />
           <div className="h-5 w-2/3 rounded-md bg-line/70" />
         </div>
@@ -223,19 +260,19 @@ export function SkeletonTable({ rows = 6, cols = 5, className }) {
 export function SkeletonDetail({ className }) {
   return (
     <div role="status" aria-busy="true" aria-label="Loading" className={cx('space-y-3 sm:space-y-4', className)}>
-      <div className="panel space-y-2.5 p-3.5 sm:p-4 animate-pulse">
+      <div className="panel space-y-2.5 p-3 sm:p-4 animate-pulse">
         <div className="h-5 w-1/3 rounded-md bg-line/70" />
         <div className="h-3 w-1/2 rounded-md bg-paper" />
       </div>
       <SkeletonStats count={4} />
       <div className="grid gap-3 sm:grid-cols-2 sm:gap-4">
-        <div className="panel h-40 space-y-3 p-3.5 sm:p-4 animate-pulse">
+        <div className="panel h-40 space-y-3 p-3 sm:p-4 animate-pulse">
           <div className="h-3.5 w-1/3 rounded-md bg-line/60" />
           <div className="h-3 w-4/5 rounded-md bg-paper" />
           <div className="h-3 w-3/5 rounded-md bg-paper" />
           <div className="h-3 w-2/3 rounded-md bg-paper" />
         </div>
-        <div className="panel h-40 space-y-3 p-3.5 sm:p-4 animate-pulse">
+        <div className="panel h-40 space-y-3 p-3 sm:p-4 animate-pulse">
           <div className="h-3.5 w-1/3 rounded-md bg-line/60" />
           <div className="h-3 w-3/4 rounded-md bg-paper" />
           <div className="h-3 w-1/2 rounded-md bg-paper" />
@@ -260,7 +297,7 @@ export function TableHeader({ title, subtitle, info, actions }) {
         </div>
         {subtitle && <p className="text-2xs text-muted">{subtitle}</p>}
       </div>
-      {(actions || link) && <div className="no-scrollbar ml-auto flex max-w-full flex-nowrap items-center gap-1.5 overflow-x-auto sm:flex-wrap sm:overflow-visible">{link}<Buttons size="sm">{actions}</Buttons></div>}
+      {(actions || link) && <div className="no-scrollbar ml-auto flex max-w-full flex-nowrap items-center gap-1.5 overflow-x-auto sm:flex-wrap sm:overflow-visible">{link}{actions}</div>}
       {corner && <div className="-mr-1.5 flex shrink-0 items-center">{corner}</div>}
     </div>
   );
@@ -268,13 +305,16 @@ export function TableHeader({ title, subtitle, info, actions }) {
 
 /** A plain table in the design's style. Cells don't wrap (the table scrolls sideways on phones) unless the column sets wrap. columns: [{ key, label, render?, className?, align?, wrap?, sortable? }] */
 /** `groups` ([{ id, head, rows }]) puts rows under headings in one table, so every group's columns line up. */
-export function Table({ columns, rows, groups, onRowClick, empty, rowKey = (r) => r.id, sticky = false, sort = null, onSort = null }) {
+/**
+ * Lines between columns and a picture on each name. Use ListTable for one that fills the page. Columns can also give `icon`, `head` (in place of the name) and `onHide`. `foot` goes under the rows.
+ */
+export function Table({ columns, rows, groups, onRowClick, empty, rowKey = (r) => r.id, sticky = false, sort = null, onSort = null, grid = true, rowProps, foot, label }) {
   const parts = groups?.filter((g) => g.rows.length) || (rows?.length ? [{ id: 'all', rows }] : []);
   if (!parts.length) return empty ?? null;
   return (
-    <DataTable sticky={sticky}>
+    <DataTable sticky={sticky} grid={grid} label={label}>
       <thead>
-        <tr className="border-t">
+        <tr className={grid ? 'border-b border-line' : 'border-t'}>
           {columns.map((c) => {
             const canSort = Boolean(c.sortable && onSort);
             const activeSort = sort?.key === c.key ? sort.dir : null;
@@ -283,9 +323,17 @@ export function Table({ columns, rows, groups, onRowClick, empty, rowKey = (r) =
                 key={c.key}
                 scope="col"
                 aria-sort={activeSort ? (activeSort === 'desc' ? 'descending' : 'ascending') : undefined}
-                className={cx('whitespace-nowrap', c.align === 'right' && 'text-right', c.className)}
+                className={cx('whitespace-nowrap', grid && 'group', c.align === 'right' && 'text-right', c.className)}
               >
-                {canSort ? (
+                {c.head ?? (grid && c.label) ? c.head ?? (
+                  <span className={cx('flex items-center gap-1.5', c.align === 'right' && 'justify-end')}>
+                    <Glyph name={c.icon || columnIcon(c.label)} className="text-muted/80" />
+                    {canSort ? <button type="button" onClick={() => onSort(c.key)} className="inline-flex items-center gap-1 hover:text-ink">
+                      <span>{c.label}</span>{activeSort && <Glyph name={activeSort === 'desc' ? 'down' : 'up'} className="!h-3 !w-3 text-ink" />}
+                    </button> : c.label}
+                    {c.onHide && <IconButton icon="close" label={`Hide ${c.label} column`} onClick={c.onHide} className="-my-1 ml-auto opacity-0 focus:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-60" />}
+                  </span>
+                ) : canSort ? (
                   <button
                     type="button"
                     onClick={() => onSort(c.key)}
@@ -315,7 +363,8 @@ export function Table({ columns, rows, groups, onRowClick, empty, rowKey = (r) =
                 if (e.target === e.currentTarget && e.key === 'Enter') onRowClick(r);
               } : undefined}
               onClick={onRowClick ? () => onRowClick(r) : undefined}
-              className={cx(onRowClick && 'cursor-pointer')}
+              {...rowProps?.(r)}
+              className={cx(onRowClick && 'cursor-pointer', rowProps?.(r)?.className)}
             >
               {columns.map((c) => (
                 <td key={c.key} className={cx('align-middle', !c.wrap && 'whitespace-nowrap', c.align === 'right' && 'text-right tabular-nums', c.className)}>
@@ -326,6 +375,7 @@ export function Table({ columns, rows, groups, onRowClick, empty, rowKey = (r) =
           ))}
         </tbody>
       ))}
+      {foot}
     </DataTable>
   );
 }
@@ -456,7 +506,7 @@ function ProposeTask({ finding, attachment, projectId }) {
       </div>
     </div>
   ) : (
-    <Button size="sm" className="mt-2" onClick={() => toggle(true)}>
+    <Button className="mt-2" onClick={() => toggle(true)}>
       Propose task
     </Button>
   );
@@ -496,7 +546,7 @@ function Review({ attachment, entity_id, projectId, config }) {
     );
   return (
     <div className={cx('my-2 min-w-0 break-words text-sm', items && 'w-full')}>
-      <Button size="sm" disabled={busy} onClick={items ? () => setItems(null) : run}>
+      <Button disabled={busy} onClick={items ? () => setItems(null) : run}>
         {busy ? 'Reading…' : items ? 'Close review' : attachment ? 'Review with AI' : 'Generate weekly AI briefing'}
       </Button>
       {!items && (

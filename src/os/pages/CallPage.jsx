@@ -457,7 +457,7 @@ function OneShotCallScreen() {
           <Card
             title="2. Call goal & script"
             actions={
-              <Button size="sm" disabled={drafting || !goal.trim()} onClick={handleDraftWithAi}>
+              <Button disabled={drafting || !goal.trim()} onClick={handleDraftWithAi}>
                 {drafting ? 'Drafting…' : 'Draft script with AI'}
               </Button>
             }
@@ -606,7 +606,7 @@ function OneShotCallScreen() {
                           Run timeline
                         </a>
                       )}
-                      <Button size="sm" onClick={() => setOpenTranscriptId(isOpen ? null : item.id)}>
+                      <Button onClick={() => setOpenTranscriptId(isOpen ? null : item.id)}>
                         {isOpen ? 'Hide transcript' : 'Transcript'}
                       </Button>
                     </div>

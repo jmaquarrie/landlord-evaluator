@@ -1,5 +1,5 @@
 // Parts of the property page: is it let, what the home is like, its projects and its service charges.
-import { Card, Row, Stat, Tag, TextButton, cx } from '../../components/ui.jsx';
+import { Card, FigureRow, Row, Stat, Tag, TextButton, cx } from '../../components/ui.jsx';
 import { tenancyState } from '../../lib/tenancyState.js';
 import { api, loadAll, useLoad } from '../api.js';
 import { ErrorNotice, Loading } from '../components.jsx';
@@ -46,7 +46,7 @@ export function PropertyFigures({ p }) {
   const good = (key) => (papers.data || []).some((c) => c.rule_key === key && (c.status === 'not_needed' || (c.status !== 'missing' && (!c.next_due || c.next_due >= today))));
   const gaps = names(rules, [...new Set([...rules.map((r) => r.key), ...(papers.data || []).map((c) => c.rule_key)])].filter((k) => !good(k)));
   return (
-    <div role="group" aria-label="Key figures" className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:gap-3">
+    <FigureRow three label="Key figures">
       <Stat label="Rent a month" {...rent} href={to('tenancy')} />
       {prices && <Stat label="Profit this tax year" value={mine ? money(mine.income - mine.costs) : books.loading ? '…' : '—'} tone={mine && mine.income < mine.costs ? 'danger' : 'neutral'} hint={mine ? `${money(mine.income)} in, ${money(mine.costs)} out` : books.loading ? 'Reading the books' : 'Nothing in the books yet'} href={to('money')} />}
       {prices && <Stat label="Equity" value={x ? money(x.equity) : '—'} tone={x?.equity < 0 ? 'danger' : 'neutral'} hint={x?.valueSource ? `Worth ${money(x.value)}, ${x.valueSource}, ${dayMonth(x.valuedOn)}` : 'Add a valuation'} href={to('value')} />}
@@ -54,7 +54,7 @@ export function PropertyFigures({ p }) {
         hint={deal?.fixed_until ? `${daysUntil(deal.fixed_until) < 0 ? 'Deal ended' : 'Deal ends'} ${dayMonth(deal.fixed_until)}` : deal ? 'No end date recorded' : 'No loan recorded'} hintTone={deal?.fixed_until && daysUntil(deal.fixed_until) <= 183 ? 'warning' : undefined} />}
       {prices && <Stat label="Borrowed" value={x?.ltv != null ? `${x.ltv}%` : '—'} hint={x ? `${money(x.debt)} owed. ${USUAL_LTV}% is the usual limit` : 'No value to compare with'} hintTone={x?.ltv > USUAL_LTV ? 'warning' : undefined} href={to('value')} />}
       <Stat label="Certificates" value={!papers.data || !settings.data ? '…' : gaps.length ? `${gaps.length} to sort` : 'All in date'} hint={gaps.length ? gaps.join(', ') : 'Gas, electrics, EPC and the rest'} hintTone={gaps.length ? 'danger' : 'success'} href={to('compliance')} />
-    </div>
+    </FigureRow>
   );
 }
 

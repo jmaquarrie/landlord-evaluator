@@ -12,7 +12,7 @@ export function ProjectToo({ project, busy, onYes, onNo }) {
   return (
     <span className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-line/80 pt-2">
       <span>Do the same for the other {project.tasks === 1 ? 'open task' : `${project.tasks} open tasks`} in “{project.name}”?</span>
-      <span className="flex items-center gap-1.5"><Button size="sm" disabled={busy} onClick={onYes}>Yes</Button><Button size="sm" disabled={busy} onClick={onNo}>No</Button></span>
+      <span className="flex items-center gap-1.5"><Button disabled={busy} onClick={onYes}>Yes</Button><Button disabled={busy} onClick={onNo}>No</Button></span>
     </span>
   );
 }
@@ -42,7 +42,7 @@ function BriefRow({ item, busy, onAnswer, on }) {
           !item.legal && 'divider',
           !item.legal && { label: 'Not useful', hint: 'Show fewer', onClick: () => onAnswer(item, 'not_useful') },
         ]} />
-        <Button size="sm" href={item.action.href}>{item.action.label}</Button>
+        <Button href={item.action.href}>{item.action.label}</Button>
       </div>
     </li>
   );

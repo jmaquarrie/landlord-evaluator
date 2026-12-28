@@ -92,7 +92,7 @@ function DealForm({ onClose }) {
           onPaste={(e) => { const text = e.clipboardData?.getData('text'); if (text && !paste) { e.preventDefault(); setPaste(text); readListing(text); } }}
           placeholder="Paste the agent’s description and the details below fill themselves in" />
         {parsed !== null ? <p role="status" className="mt-1 text-xs text-muted">{parsed ? `Filled in ${parsed} detail${parsed === 1 ? '' : 's'}. Check them below.` : 'Nothing recognised. Fill in the details below.'}</p>
-          : paste.trim() && <Button size="sm" className="mt-2" onClick={() => readListing()}>Read listing</Button>}
+          : paste.trim() && <Button className="mt-2" onClick={() => readListing()}>Read listing</Button>}
       </div>
       <TextInput label="Address or street" value={form.address} onChange={(v) => set({ address: v })} placeholder="14 Victoria Road, Cleveleys" />
       <Fields>

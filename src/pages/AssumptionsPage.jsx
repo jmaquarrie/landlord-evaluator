@@ -133,14 +133,14 @@ export default function AssumptionsPage() {
                     <NumberInput label="Other income per year" kind="money" value={o.income} onChange={(v) => setOwner(i, { income: v })} hint={`${pct(marginalRate(o.income), 0)} taxpayer`} />
                     <NumberInput label="Share" kind="percent" value={o.share} onChange={(v) => setOwner(i, { share: v })} />
                     {owners.length > 1 && (
-                      <Button size="sm" onClick={() => set('buyer', { owners: owners.filter((_, j) => j !== i) })}>
+                      <Button onClick={() => set('buyer', { owners: owners.filter((_, j) => j !== i) })}>
                         Remove
                       </Button>
                     )}
                   </div>
                 ))}
                 {owners.length < 4 && (
-                  <Button size="sm" onClick={() => set('buyer', { owners: [...owners, { name: `Owner ${owners.length + 1}`, income: 30000, share: 0.5 }] })}>
+                  <Button onClick={() => set('buyer', { owners: [...owners, { name: `Owner ${owners.length + 1}`, income: 30000, share: 0.5 }] })}>
                     Add owner
                   </Button>
                 )}

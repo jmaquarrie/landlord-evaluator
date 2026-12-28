@@ -108,7 +108,7 @@ export default function CalendarSync({ settings, onClose, onSynced }) {
             </div>
             <p className="mt-0.5 text-xs text-muted">Set up in <a href="#/settings/calendar" onClick={onClose} className="font-medium text-ink hover:underline">Settings › Calendar</a>.</p>
           </div>
-          <Button size="sm" disabled={!!busy || !outbound.enabled} onClick={() => run('push', async () => {
+          <Button disabled={!!busy || !outbound.enabled} onClick={() => run('push', async () => {
             const r = await api.post('/api/calendar/sync-outbound', {});
             return r?.skipped ? r.reason : `Sent ${r?.viewings || 0} events and ${r?.tasks || 0} tasks to n8n.`;
           })}>{busy === 'push' ? 'Sending…' : 'Send now'}</Button>

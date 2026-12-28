@@ -89,7 +89,7 @@ function TableWrite({ cfg, setAll, setCfg, tables }) {
             <DetailField label="What goes in it" value={l.value} onChange={(value) => patch(i, { value })} />
           </div>
         ))}
-        <Button size="sm" disabled={lines.length >= MAX_COLUMNS} onClick={() => change([...lines, { label: '', value: '', type: 'text' }])}>Add column</Button>
+        <Button disabled={lines.length >= MAX_COLUMNS} onClick={() => change([...lines, { label: '', value: '', type: 'text' }])}>Add column</Button>
       </div>
       <Select label="Which column tells one row from another?" value={cfg.key || ''} onChange={(v) => setCfg('key', v)} hint="A later step with the same value in it updates that row."
         options={[{ value: '', label: 'None, always add a new row' }, ...Object.keys(cfg.row || {}).map((k) => ({ value: k, label: k }))]} />

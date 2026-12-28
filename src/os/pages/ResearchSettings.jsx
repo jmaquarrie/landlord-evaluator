@@ -212,7 +212,7 @@ function SearchForm({ initial, defaults, onClose, onSaved }) {
         title={initial.id ? 'Edit postcode search' : 'New postcode search'}
         info="Each search has its own websites, filters, agent and schedule."
         actions={
-          <Button size="sm" onClick={onClose}>
+          <Button onClick={onClose}>
             Cancel
           </Button>
         }
@@ -426,7 +426,7 @@ function SearchForm({ initial, defaults, onClose, onSaved }) {
         </div>
       </Card>
       <ErrorNotice error={error} />
-      <div className="panel sticky bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-10 flex flex-wrap items-center gap-2 p-3 lg:bottom-2">
+      <div className="panel sticky bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-10 flex flex-wrap items-center gap-2 p-3 sm:p-4 lg:bottom-2">
         <Button type="submit" variant="primary" disabled={saving}>
           {saving ? 'Saving…' : 'Save search'}
         </Button>

@@ -46,11 +46,11 @@ export function Cashflow({ filter }) {
         actions={(
           <>
             {hasOverrides && (
-              <Button size="sm" onClick={() => { setStress({}); setStressFixed(false); }}>
+              <Button onClick={() => { setStress({}); setStressFixed(false); }}>
                 Reset
               </Button>
             )}
-            <Button size="sm" aria-expanded={stressOpen} onClick={() => setStressOpen((o) => !o)}>
+            <Button aria-expanded={stressOpen} onClick={() => setStressOpen((o) => !o)}>
               {stressOpen ? 'Hide stress test' : 'Adjust stress test'}
             </Button>
           </>
@@ -154,7 +154,7 @@ function EntityForecast({ f, onCash }) {
       <details className="mt-3 text-sm">
         <summary>Month by month (stress case)</summary>
         <div className="mt-2 overflow-x-auto">
-          <DataTable flush size="sm">
+          <DataTable flush>
             <thead><tr>{['Month', 'Rent', 'Agent', 'Upkeep', 'Mortgage', 'Insurance', 'Repair', 'Net', 'Cash'].map((h) => <th key={h} className={cx(h !== 'Month' && 'text-right')}>{h}</th>)}</tr></thead>
             <tbody>
               {f.stressed.rows.map((r) => (

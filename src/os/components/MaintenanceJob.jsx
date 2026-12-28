@@ -57,14 +57,14 @@ export function RepairNeeds({ job, busy, error, send, asking, setAsking }) {
         <div className="space-y-2">
           {job.needs && <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="min-w-0 flex-1 basis-48">{job.needs}</span>
-            {differs && <Button size="sm" disabled={busy} onClick={() => send('patch', { acceptInvoice: true })}>Accept invoice amount</Button>}
-            {job.invoice?.unclear && <Button size="sm" onClick={() => setAsking('invoice')}>Enter total</Button>}
-            {job.unclear && !job.quote && <Button size="sm" onClick={() => setAsking('quote')}>Enter quote</Button>}
+            {differs && <Button disabled={busy} onClick={() => send('patch', { acceptInvoice: true })}>Accept invoice amount</Button>}
+            {job.invoice?.unclear && <Button onClick={() => setAsking('invoice')}>Enter total</Button>}
+            {job.unclear && !job.quote && <Button onClick={() => setAsking('quote')}>Enter quote</Button>}
           </div>}
           {waiting.map((p) => (
             <div key={p.id} className="flex flex-wrap items-center justify-between gap-2">
               <span className="min-w-0 flex-1 basis-48 break-words">To approve: {p.title}</span>
-              <Button size="sm" href="#/today">Review</Button>
+              <Button href="#/today">Review</Button>
             </div>
           ))}
         </div>

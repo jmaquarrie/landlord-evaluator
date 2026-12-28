@@ -29,10 +29,10 @@ export function TickedBar({ ticked, busy, total, onDelete, children }) {
   return (
     <div className="sticky top-2 z-10 flex flex-wrap items-center gap-2 rounded-lg bg-solid px-3 py-2">
       <span role="status" className="mr-1 text-xs font-semibold text-brand-bright">{n} selected</span>
-      {n < total && <Button size="sm" variant="inverse" onClick={ticked.all}>Select all {total}</Button>}
-      <Button size="sm" variant="inverse" onClick={ticked.clear}>Clear</Button>
+      {n < total && <Button variant="inverse" onClick={ticked.all}>Select all {total}</Button>}
+      <Button variant="inverse" onClick={ticked.clear}>Clear</Button>
       {children}
-      {onDelete && <Button size="sm" variant="danger" disabled={busy} onClick={onDelete}>{busy ? 'Deleting…' : 'Delete selected'}</Button>}
+      {onDelete && <Button variant="danger" disabled={busy} onClick={onDelete}>{busy ? 'Deleting…' : 'Delete selected'}</Button>}
     </div>
   );
 }

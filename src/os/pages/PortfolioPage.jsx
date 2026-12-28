@@ -2,7 +2,7 @@ import EnrolRecords from '../components/EnrolRecords.jsx';
 import { RowTick, TickedBar, useTicked } from '../components/SelectRows.jsx';
 import { PropertyEdit } from './PropertyPage.jsx';
 import { Suspense, lazy, useMemo, useState } from 'react';
-import { Button, Card, IconButton, Sections, Segmented, Select, Tag, TextInput, Toggle, Heading, FigureRow, Stat } from '../../components/ui.jsx';
+import { Button, Card, IconButton, Sections, Select, Tag, TextInput, Toggle, Heading, FigureRow, Stat } from '../../components/ui.jsx';
 import InlineCell from '../components/InlineCell.jsx';
 import RecordDrawer from '../components/RecordDrawer.jsx';
 import { toastSaved } from '../toast.js';
@@ -11,12 +11,14 @@ import { useKept } from '../../lib/remembered.js';
 import { money, rentByProperty } from '../fields.js';
 import { DEFAULT_COLUMNS, MONEY_COLUMNS, RETURN_COLUMNS, allColumns, shownColumns } from '../portfolioColumns.js';
 import { ownerName } from '../components/RecordOwner.jsx';
+import ListBar, { ListFrame } from '../components/ListBar.jsx';
+import ListTable from '../components/ListTable.jsx';
 import ColumnEditor from '../components/ColumnEditor.jsx';
 import PropertyPhoto from '../components/PropertyPhoto.jsx';
 import { navigate } from '../../router.js';
 import { api, useLoad } from '../api.js';
 import { entityFilter, useSession } from '../session.jsx';
-import { CustomFieldInputs, EntityChip, EntityDot, ErrorNotice, Loading, PageHeader, RequireServer, SectionEmpty, SkeletonTable, Table, TableHeader, formatCustom, useFieldDefs } from '../components.jsx';
+import { CustomFieldInputs, EntityChip, EntityDot, ErrorNotice, Loading, PageHeader, RequireServer, SectionEmpty, SkeletonTable, Table, formatCustom, useFieldDefs } from '../components.jsx';
 import { ENTITY_KINDS, NATIONS, dayMonth, kindLabel, sharePct, todayIso, STRATEGIES } from '../format.js';
 import { stored } from '../../lib/format.js';
 import FormModal, { Fields, More } from '../components/FormModal.jsx';
@@ -45,7 +47,8 @@ export function OwnersPage({ section }) {
   );
 }
 
-const CELL = 'px-3 py-3 sm:px-4 sm:py-3.5';
+const FORMAT = { rent: 'money', profit_month: 'money', equity: 'money', purchase_price: 'money', net_yield: 'percent', cash_on_cash: 'percent', return_on_equity: 'percent', total_return: 'percent' };
+const STATUS_TONE = { owned: 'success', let: 'success', refurb: 'warning', void: 'danger', for_sale: 'info' };
 
 const Money = ({ value }) => (value == null ? '—' : <span className={value < 0 ? 'text-rose-700' : undefined}>{value < 0 && '−'}{money(Math.abs(value))}</span>);
 
@@ -65,13 +68,11 @@ function cell(key, { ownerOf, rents, agents, profits, equities, returns }) {
     verdict: (p) => { const v = returns.get(p.id)?.verdict; return v ? <Tag tone={v.tone}>{v.label}</Tag> : '—'; },
     entity_id: (p) => <EntityChip id={p.entity_id} />,
     nation: (p) => NATIONS.find((n) => n.value === p.nation)?.label ?? p.nation,
-    status: (p) => <Tag>{String(p.status).replace('_', ' ')}</Tag>,
     acquired_on: (p) => dayMonth(p.acquired_on),
     purchased_year: (p) => (p.acquired_on ? String(p.acquired_on).slice(0, 4) : '—'),
     profit_month: (p) => <Money value={profits.get(p.id)} />,
     equity: (p) => <Money value={equities.get(p.id)} />,
     rent: (p) => (rents[p.id] ? money(rents[p.id]) : '—'),
-    strategy: (p) => STRATEGIES.find((s) => s.value === p.strategy)?.label ?? '—',
     tenure: (p) => stored(p.tenure),
     purchase_price: (p) => (p.purchase_price == null ? '—' : money(p.purchase_price)),
     owner_user_id: (p) => ownerOf(p.owner_user_id) || '—',
@@ -92,6 +93,10 @@ function PropertiesTab() {
   const ticked = useTicked((list.data || []).map((p) => p.id));
   const [editingColumns, setEditingColumns] = useState(false);
   const [view, setView] = useKept('portfolio:view', 'list');
+  const [sort, setSort] = useKept('portfolio:sort', { key: '', dir: 'asc' });
+  const [status, setStatus] = useState('');
+  const [owner, setOwner] = useState('');
+  const [search, setSearch] = useState('');
   const defs = useFieldDefs('property');
   const all = allColumns(defs.data).filter((c) => session.can('finance') || !MONEY_COLUMNS.includes(c.key));
   const shown = shownColumns(session.preferences?.portfolio, all);
@@ -110,7 +115,7 @@ function PropertiesTab() {
   const returns = new Map((performance.data?.properties || []).map((r) => [r.property_id, r]));
   // Weakest first, as in Finance › Reports, once the returns are in.
   const place = new Map((performance.data?.properties || []).map((r, i) => [r.property_id, i]));
-  const ordered = (rows) => (place.size ? [...rows].sort((a, b) => (place.get(a.id) ?? 1e6) - (place.get(b.id) ?? 1e6)) : rows);
+  const natural = (rows) => (place.size ? [...rows].sort((a, b) => (place.get(a.id) ?? 1e6) - (place.get(b.id) ?? 1e6)) : rows);
   const wantAgents = has('letting_agent_id');
   const contacts = useLoad(() => (wantAgents ? api.get('/api/contacts', { limit: 5000 }) : Promise.resolve([])), `portfolio-agents-${wantAgents}`);
   const rents = rentByProperty(tenancies.data || [], todayIso());
@@ -141,24 +146,47 @@ function PropertiesTab() {
   }, [list.data, worth.data, tenancies.data]);
   const writable = session.entities.filter((e) => session.canWrite(e.id));
   const useGrouping = view === 'list' && groups.length > 0 && !session.entity;
-  const statusOptions = [
-    { value: 'active', label: 'Active' },
-    { value: 'refurb', label: 'Refurb' },
-    { value: 'void', label: 'Void' },
-    { value: 'pipeline', label: 'Pipeline' },
-    { value: 'sold', label: 'Sold' },
-  ];
+  const statusOptions = ['owned', 'refurb', 'let', 'void', 'for_sale', 'sold'].map((value) => ({ value, label: stored(value) }));
   const strategyOptions = [{ value: '', label: 'Not set' }, ...STRATEGIES];
   const saveInline = async (p, patch) => {
     await api.patch(`/api/properties/${p.id}`, patch);
     list.reload();
     toastSaved('Property updated');
   };
+  const agency = (p) => p.letting_agent_id && agents[p.letting_agent_id];
+  const said = { ownerOf: (id) => ownerName(session, id), rents, agents, profits, equities, returns };
+  // What a column holds, for the sums along the bottom. A figure that isn't known is left out, never counted as nought.
+  const rateOf = (field) => (p) => returns.get(p.id)?.now?.[field] ?? null;
+  const held = {
+    rent: (p) => rents[p.id] ?? null, profit_month: (p) => profits.get(p.id) ?? null, equity: (p) => equities.get(p.id) ?? null, purchase_price: (p) => (p.purchase_price == null ? null : Number(p.purchase_price)),
+    net_yield: rateOf('netYield'), cash_on_cash: rateOf('cashOnCash'), return_on_equity: rateOf('returnOnEquity'), total_return: rateOf('totalReturn'),
+    verdict: (p) => returns.get(p.id)?.verdict?.label, letting_agent_id: agency, purchased_year: (p) => (p.acquired_on ? String(p.acquired_on).slice(0, 4) : null),
+  };
+  const inline = (p, field, options, display) => (
+    <InlineCell field={field} type="select" label={`${p.name} ${field}`} value={p[field] || (field === 'status' ? 'owned' : '')} display={display} options={options}
+      canEdit={session.canWrite(p.entity_id)} onSave={(patch) => saveInline(p, patch)} />
+  );
+  const strategyName = (p) => STRATEGIES.find((s) => s.value === p.strategy)?.label ?? '—';
+  const statusTag = (p) => <Tag tone={STATUS_TONE[p.status || 'owned']}>{String(p.status || 'owned').replace('_', ' ')}</Tag>;
+  const render = {
+    status: (p) => inline(p, 'status', statusOptions, statusTag(p)),
+    strategy: (p) => inline(p, 'strategy', strategyOptions, strategyName(p)),
+  };
+  const sortBy = (key) => setSort((s) => ({ key, dir: s.key === key && s.dir === 'asc' ? 'desc' : 'asc' }));
+  const keep = (p) => (!status || (p.status || 'owned') === status) && (!owner || (p.entity_id || 'unassigned') === owner)
+    && [p.name, p.address, p.postcode].join(' ').toLowerCase().includes(search.trim().toLowerCase());
+  const sortValue = sort.key && (held[sort.key] || (sort.key.startsWith('custom.') ? (p) => p.custom?.[sort.key.slice(7)] : sort.key === 'entity_id' ? (p) => session.entityById[p.entity_id]?.name : (p) => p[sort.key]));
+  // Blanks go last, whichever way round.
+  const ordered = (rows) => (sortValue ? [...rows].sort((a, b) => {
+    const [x, y] = [sortValue(a) ?? '', sortValue(b) ?? ''];
+    if (x === '' || y === '') return (x === '') - (y === '');
+    return (typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), 'en-GB', { numeric: true })) * (sort.dir === 'desc' ? -1 : 1);
+  }) : natural(rows));
   const makeColumns = (omitEntity = false) => [
     ...(session.isOwner ? [{ key: 'tick', label: '', className: 'hidden w-10 sm:table-cell', render: (p) => <span onClick={(e) => e.stopPropagation()}><RowTick ticked={ticked} id={p.id} name={p.name} /></span> }] : []),
-    { key: 'name', label: 'Property', className: `${CELL} min-w-[200px]`, render: (p) => (
-      <div className="flex min-w-0 items-center gap-3">
-        <PropertyPhoto property={p} className="h-12 w-16 shrink-0" />
+    { key: 'name', label: 'Property', sortable: true, className: 'min-w-[200px]', render: (p) => (
+      <div className="flex min-w-0 items-center gap-2.5">
+        <PropertyPhoto property={p} className="h-9 w-12 shrink-0" />
         <div className="min-w-0">
           <div className="truncate font-medium text-ink">{p.name}</div>
           {p.postcode && <div className="truncate text-xs text-muted">{p.postcode}</div>}
@@ -170,92 +198,65 @@ function PropertiesTab() {
       .map((c) => ({
         key: c.key,
         label: c.label,
-        className: `${CELL} ${c.key === 'entity_id' ? 'whitespace-nowrap' : ''}`,
-        render: c.def
-          ? (p) => formatCustom(c.def, p.custom?.[c.def.key])
-          : c.key === 'status'
-            ? (p) => (
-                <InlineCell
-                  field="status"
-                  type="select"
-                  label={`${p.name} status`}
-                  value={p.status || 'active'}
-                  display={<Tag>{String(p.status || 'active').replace('_', ' ')}</Tag>}
-                  options={statusOptions}
-                  canEdit={session.canWrite(p.entity_id)}
-                  onSave={(patch) => saveInline(p, patch)}
-                />
-              )
-            : c.key === 'strategy'
-              ? (p) => (
-                  <InlineCell
-                    field="strategy"
-                    type="select"
-                    label={`${p.name} strategy`}
-                    value={p.strategy || ''}
-                    display={STRATEGIES.find((s) => s.value === p.strategy)?.label ?? '—'}
-                    options={strategyOptions}
-                    canEdit={session.canWrite(p.entity_id)}
-                    onSave={(patch) => saveInline(p, patch)}
-                  />
-                )
-              : cell(c.key, { ownerOf: (id) => ownerName(session, id), rents, agents, profits, equities, returns }),
+        sortable: true,
+        align: FORMAT[c.key] ? 'right' : undefined,
+        format: FORMAT[c.key],
+        total: ['rent', 'equity', 'profit_month'].includes(c.key) ? 'sum' : undefined,
+        value: held[c.key] || (c.def ? (p) => p.custom?.[c.def.key] : undefined),
+        render: c.def ? (p) => formatCustom(c.def, p.custom?.[c.def.key]) : render[c.key] || cell(c.key, said),
       })),
-    { key: '_peek', label: '', className: `${CELL} w-9`, align: 'right', render: (p) => (
-      <IconButton
-        icon="eye"
-        label={`Quick peek ${p.name}`}
-        onClick={(e) => { e.stopPropagation(); setPeekId(p.id); }}
-      />
-    ) },
-    { key: 'edit', label: '', className: CELL, align: 'right', render: (p) => <PropertyEdit property={p} onSaved={list.reload} /> },
+    { key: 'edit', label: '', className: 'w-20', align: 'right', render: (p) => <span className="inline-flex items-center gap-0.5">
+      <IconButton icon="eye" label={`Quick peek ${p.name}`} onClick={(e) => { e.stopPropagation(); setPeekId(p.id); }} />
+      <PropertyEdit property={p} onSaved={list.reload} />
+    </span> },
   ];
+  const phoneRow = (p) => ({
+    lead: <PropertyPhoto property={p} className="h-9 w-12 shrink-0" />, title: p.name,
+    sub: [String(p.status || 'owned').replace('_', ' '), p.postcode].filter(Boolean).join(' · ').replace(/^./, (x) => x.toUpperCase()),
+    right: rents[p.id] ? <>{money(rents[p.id])}<span className="block text-2xs text-muted">a month</span></> : null,
+  });
   const emptyState = <div className="p-3 sm:p-4"><SectionEmpty title="No properties yet" body={session.entities.length ? 'Add your first property, or switch to Household to see all of them.' : 'Create an owning entity first (Contacts › Owners), then add properties to it.'} /></div>;
   return (
     <>
-    <PageHeader title="Properties"
-      menu={[view === 'list' && { label: 'Edit columns', onClick: () => setEditingColumns(true) }]}
-      main={writable.length > 0 && { label: 'New property', onClick: () => setAdding(true) }} />
-    {totals.count > 0 && tenancies.data && worth.data && (
-      <FigureRow label="Portfolio in figures" className="mb-3 sm:mb-4">
-        <Stat label="Rent a month" value={money(totals.rent)} hint={totals.let === totals.count ? 'All let' : `${totals.let} of ${totals.count} let`} />
-        <Stat label="Value" value={money(totals.value)} hint={totals.unvalued ? `${totals.unvalued} not valued` : 'Latest valuations'} />
-        <Stat label="Equity" value={money(totals.equity)} tone={totals.equity < 0 ? 'danger' : 'neutral'} hint={`After ${money(totals.debt)} of borrowing`} />
-        <Stat label="Loan to value" value={totals.value > 0 ? `${Math.round((totals.debt / totals.value) * 100)}%` : '—'} tone={totals.value > 0 && totals.debt / totals.value > 0.75 ? 'warning' : 'neutral'} hint="75% is the usual limit" />
-      </FigureRow>
-    )}
-    <Card padded={false}>
-      <TableHeader title="Properties" subtitle={`${list.data?.length ?? 0} ${session.entity ? `in ${session.entity.name}` : 'across all entities'}`}
-        actions={<>
-          <Segmented size="sm" label="Show properties as" value={view} onChange={setView} options={[{ value: 'list', label: 'List' }, { value: 'map', label: 'Map' }]} />
-        </>} />
-      <div className="px-3 sm:px-4"><ErrorNotice error={list.error} onRetry={list.reload} /><ErrorNotice error={books.error || worth.error || performance.error} /></div>
-      {list.loading ? <div className="p-3 sm:p-4"><SkeletonTable rows={6} cols={5} /></div> : view === 'map' && list.data?.length ? (
-        <Suspense fallback={<Loading />}><PropertyMap rows={mapRows} /></Suspense>
+    <PageHeader title="Properties" main={writable.length > 0 && { label: 'New property', onClick: () => setAdding(true) }} />
+    <ListFrame>
+      {totals.count > 0 && tenancies.data && worth.data && (
+        <FigureRow strip label="Portfolio in figures" className="list-top">
+          <Stat label="Rent a month" value={money(totals.rent)} hint={totals.let === totals.count ? 'All let' : `${totals.let} of ${totals.count} let`} />
+          <Stat label="Value" value={money(totals.value)} hint={totals.unvalued ? `${totals.unvalued} not valued` : 'Latest valuations'} />
+          <Stat label="Equity" value={money(totals.equity)} tone={totals.equity < 0 ? 'danger' : 'neutral'} hint={`After ${money(totals.debt)} of borrowing`} />
+          <Stat label="Loan to value" value={totals.value > 0 ? `${Math.round((totals.debt / totals.value) * 100)}%` : '—'} tone={totals.value > 0 && totals.debt / totals.value > 0.75 ? 'warning' : 'neutral'} hint="75% is the usual limit" />
+        </FigureRow>
+      )}
+      <ListBar view={{ title: 'Show properties as', label: view === 'map' ? 'Map' : 'List', icon: view === 'map' ? 'map' : 'table', items: [
+        { label: 'List', icon: 'table', selected: view === 'list', onClick: () => setView('list') },
+        { label: 'Map', icon: 'map', selected: view === 'map', onClick: () => setView('map') },
+      ] }}
+        settings={[view === 'list' && { label: 'Edit columns', onClick: () => setEditingColumns(true) }]}
+        sort={view === 'list' && { label: 'Sort properties', value: sort.key, dir: sort.dir, options: [{ value: '', label: place.size ? 'Weakest first' : 'Name' }, ...makeColumns().filter((c) => c.label && !(c.key === 'name' && !place.size)).map((c) => ({ value: c.key, label: c.label }))], onChange: (key) => setSort((s) => ({ ...s, key })), onDir: sort.key ? (dir) => setSort((s) => ({ ...s, dir })) : undefined }}
+        filters={[
+          { key: 'status', label: 'Status', value: status, onChange: setStatus, options: [{ value: '', label: 'Every status' }, ...statusOptions] },
+          !session.entity && groups.length > 1 && { key: 'owner', label: 'Owner', value: owner, onChange: setOwner, options: [{ value: '', label: 'Every owner' }, ...groups.map((g) => ({ value: g.id, label: g.name }))] },
+        ]}
+        search={{ label: 'Search properties', value: search, onChange: setSearch }}
+        onClear={() => { setSearch(''); setStatus(''); setOwner(''); }}
+        facts={`${list.data?.length ?? 0} ${session.entity ? `in ${session.entity.name}` : 'across all owners'}`} />
+      <div className="px-3 empty:hidden sm:px-5"><ErrorNotice error={list.error} onRetry={list.reload} /><ErrorNotice error={books.error || worth.error || performance.error} /></div>
+      {list.loading ? <div className="p-3 sm:p-5"><SkeletonTable rows={6} cols={5} /></div> : view === 'map' && list.data?.length ? (
+        <Suspense fallback={<Loading />}><PropertyMap rows={mapRows.filter((r) => keep(r.deal))} /></Suspense>
       ) : (
         <>
-        <div className="hidden px-3 pb-2 empty:hidden sm:block sm:px-4">
-          <TickedBar ticked={ticked} total={list.data?.length || 0}><Button size="sm" variant="primary" onClick={() => setEnrolling(true)}>Enrol in a recipe</Button></TickedBar>
+        <div className="hidden px-5 py-2 empty:hidden sm:block">
+          <TickedBar ticked={ticked} total={list.data?.length || 0}><Button variant="primary" onClick={() => setEnrolling(true)}>Enrol in a recipe</Button></TickedBar>
         </div>
-        {useGrouping ? (
-          <Table
-            groups={groups.map((g) => ({ id: g.id, rows: ordered(g.properties), head: <>
-              {g.entity && <EntityDot entity={g.entity} className="h-2.5 w-2.5 shrink-0" />}
-              <span className="truncate text-xs font-semibold text-ink">{g.name}</span>
-              <Tag tone="neutral" className="shrink-0 tabular-nums">{g.properties.length} propert{g.properties.length === 1 ? 'y' : 'ies'}</Tag>
-            </> }))}
-            onRowClick={(p) => navigate(`/property/${p.id}`)}
-            empty={emptyState}
-            columns={makeColumns(true)}
-          />
-        ) : (
-          <Table
-            rows={ordered(list.data || [])}
-            onRowClick={(p) => navigate(`/property/${p.id}`)}
-            empty={emptyState}
-            columns={makeColumns(false)}
-          />
-        )}
+        <ListTable name="portfolio" label="Properties" phone={phoneRow} onRowClick={(p) => navigate(`/property/${p.id}`)} columns={makeColumns(useGrouping)}
+          sort={sort.key ? sort : null} onSort={sortBy}
+          empty={list.data?.length ? <p className="p-6 text-center text-sm text-muted">No properties match.</p> : emptyState}
+          {...(useGrouping ? { groups: groups.map((g) => ({ id: g.id, rows: ordered(g.properties.filter(keep)), head: <>
+            {g.entity && <EntityDot entity={g.entity} className="h-2.5 w-2.5 shrink-0" />}
+            <span className="truncate text-xs font-semibold text-ink">{g.name}</span>
+            <span className="shrink-0 text-xs font-normal tabular-nums text-muted">{g.properties.length} propert{g.properties.length === 1 ? 'y' : 'ies'}</span>
+          </> })) } : { rows: ordered((list.data || []).filter(keep)) })} />
         </>
       )}
       {enrolling && <EnrolRecords recordType="property" recordIds={ticked.ids} onClose={() => setEnrolling(false)} onDone={ticked.clear} />}
@@ -272,7 +273,7 @@ function PropertiesTab() {
         onPickId={setPeekId}
         onSaved={() => list.reload()}
       />
-    </Card>
+    </ListFrame>
     </>
   );
 }
@@ -338,7 +339,7 @@ function EntitiesTab() {
         {session.entities.map((e, i) => {
           const o = ownership.data?.[i];
           return (
-            <button key={e.id} type="button" onClick={() => navigate(`/entity/${e.id}`)} className="panel-inset p-3 sm:p-4 text-left transition hover:border-ink/30">
+            <button key={e.id} type="button" onClick={() => navigate(`/entity/${e.id}`)} className="panel-inset p-3 text-left transition hover:border-ink/30">
               <div className="flex items-center gap-2">
                 <EntityDot entity={e} className="h-3 w-3" />
                 <Heading as="h2" size="title">{e.name}</Heading>

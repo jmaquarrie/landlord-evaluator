@@ -111,7 +111,7 @@ export default function BrrTab({ deal, a, update, buyBox }) {
             <div className="sm:col-span-2">
               <div className="mb-1 text-2xs font-medium text-muted">How you buy it</div>
               <Segmented
-                size="sm"
+               
                 label="How you buy it"
                 value={purchaseMode}
                 onChange={setMode}
@@ -265,7 +265,7 @@ export default function BrrTab({ deal, a, update, buyBox }) {
                 <div key={p.mode} className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-2">
                   <span><span className="block font-medium text-ink">{p.label}</span>
                     <span className="tabular-nums">{gbp(p.left)} left in · max offer {p.max ? gbp(p.max) : 'not achievable'}</span></span>
-                  <Button size="sm" onClick={() => setMode(p.mode)}>Use this plan</Button>
+                  <Button onClick={() => setMode(p.mode)}>Use this plan</Button>
                 </div>
               ))}
             </div>
@@ -274,7 +274,7 @@ export default function BrrTab({ deal, a, update, buyBox }) {
               <div>
                 Max offer for ≤ {gbpK(buyBox.maxLeftIn)} left in: <strong className="tabular-nums">{effMaxOffer ? gbp(effMaxOffer) : 'not achievable at these numbers'}</strong>
                 {effMaxOffer > 0 && deal.purchasePrice !== effMaxOffer && (
-                  <Button size="sm" className="ml-2" onClick={() => update({ purchasePrice: effMaxOffer })}>
+                  <Button className="ml-2" onClick={() => update({ purchasePrice: effMaxOffer })}>
                     Use as purchase price
                   </Button>
                 )}
@@ -411,7 +411,7 @@ export default function BrrTab({ deal, a, update, buyBox }) {
                       <td className="text-right tabular-nums">{pct(r.grossYield, 1)}</td>
                       <td className="text-right">
                         {!r.isCurrent && (
-                          <Button size="sm" onClick={() => update({ purchasePrice: r.offerPrice })}>
+                          <Button onClick={() => update({ purchasePrice: r.offerPrice })}>
                             Use
                           </Button>
                         )}

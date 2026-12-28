@@ -10,10 +10,10 @@ function Copy({ label, value }) {
   const [done, setDone] = useState(false);
   if (!value) return null;
   return (
-    <div className="panel-inset space-y-1 p-2.5">
+    <div className="panel-inset space-y-1 p-3">
       <div className="flex items-center justify-between gap-2">
         <span className="text-xs font-medium text-muted">{label}</span>
-        <Button size="sm" onClick={() => navigator.clipboard?.writeText(value).then(() => setDone(true)).catch(() => {})}>{done ? 'Copied' : 'Copy'}</Button>
+        <Button onClick={() => navigator.clipboard?.writeText(value).then(() => setDone(true)).catch(() => {})}>{done ? 'Copied' : 'Copy'}</Button>
       </div>
       <code className="block whitespace-pre-wrap break-all font-mono text-xs text-ink">{value}</code>
     </div>

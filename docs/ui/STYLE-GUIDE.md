@@ -69,14 +69,16 @@ Always use `Heading` ✓ (or a component that has one: `PageHeader`, `Card`, `Ta
 
 Stage badges on boards and printed pages are the only exceptions.
 
-Text sizes ✓. Never write a size in pixels.
+Six text sizes and three weights (400, 500, 600) ✓. Never write a size in pixels, and never a different size on a phone.
+`text-lg`, `text-2xl` and `font-bold` are not used: a name is `text-base`, a figure `text-xl`.
 
 | Class | Size | For |
 | --- | --- | --- |
 | `text-2xs` | 11px | Tags, table headers, counts. The smallest allowed |
-| `text-xs` | 12px | Field labels, help, small buttons, dense tables |
-| `text-sm` | 13.5px | Everything else |
-| `text-base` and up | 16px+ | Names and figures, through `Heading`, `Stat` or `size="title"` |
+| `text-xs` | 12px | Field labels, help, column names, quiet links (`TextButton`) |
+| `text-sm` | 13.5px | Everything else: words, buttons, fields, tabs, tables |
+| `text-base` | 16px | The name of the page, record or popup, through `Heading` |
+| `text-xl` | 20px | A figure, through `Stat` |
 | `text-4xl` | 36px | The figure in `Answer`, once on a page |
 
 ## Finding your way
@@ -84,7 +86,7 @@ Text sizes ✓. Never write a size in pixels.
 One main menu, one row of tabs, then the page. ✓ marks what the tests check.
 
 - **A new settings page goes under one of the six headings** in `settingsMenu.js`. Servers, keys and other programs go under Advanced. A new thing to do goes in the search box too (`quickActions` in `App.jsx`).
-- **One row of tabs, never two.** A page that only narrows another page's list is a filter or a view of it, not a tab. A section whose views sit in the bar itself says `ownTabs` in `sectionNav.js` (Contacts).
+- **One row of tabs, never two.** A page that only narrows another page's list is a filter or a view of it, not a tab. Contacts says `ownTabs` in `sectionNav.js`: its views are the first menu over the list.
 - **The menu has ten items**: Today, Dashboards, Inbox, Portfolio, Deals, Work, Finance, then under More: Contacts, Automations, Data. A new page is a
   tab in one of them. Pages and records you use most are **pinned** with the star beside the name (`src/lib/pinned.js`).
 - **The page bar** (`PageBar` in `App.jsx`) is the same everywhere: back, the name or where the record sits, the star and the page's
@@ -126,10 +128,12 @@ is for, in the biggest type on the screen, with its status in colour **and** in 
 - Today has no count at the top. **Requires your attention** says what needs you, and the bell counts it.
 - After a save, delete or move the screen says so: `toastSaved()`, or `showToast` with **Undo** when it can be put back.
 
-A **property** or a **deal** is a `RecordPage` (`src/os/components/RecordPage.jsx`): on the left its name, buttons, `Details`, people and photo,
+Every record (a **property**, **deal**, **contact**, **company**, **project** or **owner**) is a `RecordPage` (`src/os/components/RecordPage.jsx`): on the left its name, buttons, `Details`, people and photo,
 which stay beside every tab; on the right the tabs, then six figures, what needs doing, the latest activity, and closed rows for
 the rest. A property's six figures are its answer, so it has no `Answer` box; a deal keeps `Answer` above its six. On a phone the
-details follow the page, on the first tab only.
+details follow the page, on the first tab only. The buttons under the name go: the one used most by name, the next few as icons, then Actions.
+Tabs have a small picture and, where it helps, how many are waiting ("Repairs 2"). `RecordSummary` puts a few sentences by AI at the top; it is
+never the only place something is said, and nothing shows without an AI.
 
 ## What shows and what waits
 
@@ -181,8 +185,10 @@ broken or waiting for a decision, and never hide the only way to finish what the
 
 - **One orange button on a page at rest** ✓. Making something new is the page's `main`. Buttons in card corners and empty lists
   are white ✓, except Save, which is off until something changes where the form allows it.
-- **Size is set for you:** small in the section bar and card headers, normal in record headers and
-  dialogs. Pass `size="sm"` only inside a card, row or toolbar.
+- **One size** ✓. Everything you press, type in or pick from is 28px tall with 13.5px words and 8px corners, on every page, card, toolbar and
+  popup, and 36px on a phone. `CONTROL` in `ui.jsx` sets it. There is no `size` to pass.
+- **Same place every time:** a page's buttons top right, a record's under its name, a card's in its top right corner, a popup's at its foot
+  on the right, a row's at the end of the row, Save at the bottom right of what it saves.
 - `className` on a control is for spacing. Never its size, colour or corners ✓.
 - A plain `<button>` is only for pressing a whole card or row ✓.
 - **Menus** end the same way everywhere: Ignore, Activity, Delete ✓. `ActionsMenu` sorts them; in
@@ -208,11 +214,10 @@ broken or waiting for a decision, and never hide the only way to finish what the
 | --- | --- |
 | A field with a label | `TextInput`, `NumberInput`, `Select`, `TextArea` |
 | The same box without a label, such as a search or a table cell | `Input`, `Picker`, `TextBox` with `aria-label` ✓ |
-| In a toolbar or a row | `size="sm"` |
 | A name or one big figure you can edit | `size="title"` |
 | The one amount a whole window is about, such as the price in Negotiate price | `FigureInput` |
 | Edit in place, no border until pointed at | `look="quiet"` |
-| A coloured task status | `Picker look="bare"` with `statusTone`, the same colours on every screen |
+| A coloured task status | `StatusBox` (`TaskField.jsx`): grey, with a dot in the status's colour |
 
 `className` sets width and spacing only ✓. Labels sit above, 12px. On a page, optional fields say so. In a popup
 there are no asterisks and no “(optional)” ✓: it says beside Save what it still needs. An empty choice reads `Choose…` when one is needed, otherwise `None` or `Not set`.
@@ -256,16 +261,37 @@ Anything you fill in is a `FormModal` (`src/os/components/FormModal.jsx`); anyth
 
 `Table` when rows are plain data; `DataTable` when you need your own rows ✓. Lines, padding and the
 header come with it, so cells set only alignment, colour and wrapping. Numbers go right, with `tabular-nums`.
-Use `flush` inside a padded card, `tight` when cells hold fields, `size="sm"` for long lists of figures.
+A thin line runs between columns, and each name has a small picture picked from its words (`src/lib/columnIcons.js`).
+Use `flush` inside a padded card and `tight` when cells hold fields; those two have no lines between columns.
 Both scroll sideways on a phone by themselves. Split one list under headings with `Table`'s `groups`, not a table for each, so the columns line up.
 
+## Lists that fill the page
+
+Portfolio, Deals, Work and Contacts, and any new list of records, are a `ListFrame` holding a `ListBar` and a `ListTable`: edge to edge, no box.
+
+- **One toolbar**, in this order: the view, View settings, sort, what is filtered, Filter, then search on the right. What is set shows as a
+  small label with a ✕, so it is clear why a list is short. A new filter goes in `filters`, never as a box of its own.
+- **Totals** along the bottom of each column. Press one to choose sum, average, how many are filled in and so on; it is remembered.
+- **On a phone** each record is one line (`phone` on `ListTable`): picture, name, a line of facts, one figure or button. "Show every column" gives the table.
+  The page's main button is the + in the top bar, and its other buttons the ⋯ beside it (`PageHeader` does both).
+- **Boards** (`DealBoard`, `TaskBoard`) are white columns split by thin lines: a dot, the name, how many, and the total at the foot. Cards list
+  their figures with a small picture each.
+- **Late** is a red date, never a tinted row.
+
 ## Boxes
+
+One padding for each kind of box ✓: `p-3 sm:p-4` for a card, `p-3` for a box inside one, `px-3 py-2` for a thin strip or a row.
+
 
 | Class | For | Corners |
 | --- | --- | --- |
 | `Card`, or `panel` | A card on the page | 12px, a thin line, no shadow |
 | `panel-inset` | A box or row inside a card | 8px, no shadow |
 | `panel-pop` | Anything floating: menus, pickers, pop-ups | 12px, deep shadow |
+
+A `Tag` says how something is doing: grey, with a dot in its colour. What kind of thing it is (a contact's type, a trade) keeps a soft colour, with
+`soft` or `KindTag`, the same everywhere. A person or company is an `Avatar`: their letters, always in the same colour, round for a person and square for a
+company. A kind of record is a `RecordTile`, the small coloured square in the menu and beside its name.
 
 Status, tag and count bubbles are `Tag`, or the `chip` class for a link: 20px tall, 11px text, everywhere ✓.
 
@@ -282,7 +308,7 @@ Tinted boxes inside a card use `rounded-lg`. Nothing is rounder than 12px except
 ## Icons
 
 `Glyph` draws every icon ✓: one line weight, never a typed symbol or emoji. Add new ones to `GLYPHS`.
-`StarButton` for a star, `QuickAction` for the round buttons under a name. ✦ marks AI, and the
+`StarButton` for a star. ✦ marks AI, and the
 robot belongs to Ask.
 
 ## Menus

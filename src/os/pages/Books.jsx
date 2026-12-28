@@ -62,7 +62,7 @@ export function SyncBar({ books, onSynced, children }) {
   const errors = connected.filter((c) => c.last_error);
   return (
     <div className="space-y-2">
-      <div className="panel-inset flex flex-wrap items-center gap-x-3 gap-y-1.5 px-3 py-1.5 text-xs">
+      <div className="panel-inset flex flex-wrap items-center gap-x-3 gap-y-1.5 px-3 py-2 text-xs">
         <span className="flex min-w-0 max-w-full items-center gap-2">
           <span className={cx('h-2 w-2 shrink-0 rounded-full', connected.length ? 'bg-brand' : 'bg-muted/40')} aria-hidden="true" />
           <span className="truncate text-muted">
@@ -250,13 +250,13 @@ export function Transactions({ picker, filter, period }) {
             {dir && <Tag tone="accent">{dir === 'out' ? 'Costs only' : 'Income only'}</Tag>}
             {category && <Tag tone="accent">Category: {category}</Tag>}
             {(dates.from || dates.to) && <Tag tone="accent">{dates.from && dates.to ? `${dayMonth(dates.from)} to ${dayMonth(dates.to)}` : dates.from ? `From ${dayMonth(dates.from)}` : `Up to ${dayMonth(dates.to)}`}</Tag>}
-            <Button size="sm" onClick={() => { setDir(''); setCategory(''); setDates({ from: '', to: '' }); if (window.location.hash.includes('?')) navigate('/finance/transactions'); }}>Clear</Button>
+            <Button onClick={() => { setDir(''); setCategory(''); setDates({ from: '', to: '' }); if (window.location.hash.includes('?')) navigate('/finance/transactions'); }}>Clear</Button>
           </div>
         )}
         <ErrorNotice error={problem || lines.error} onRetry={problem ? undefined : lines.reload} />
         {lines.loading && !lines.data ? <Loading /> : (
           <Table rows={rows} onRowClick={session.isOwner ? (t) => setOpen(t.id) : undefined}
-            empty={<p className="p-6 text-center text-sm text-muted">{books.data?.connected?.length ? 'No bank lines in FreeAgent for this period and filter.' : 'Connect FreeAgent in Settings › FreeAgent, then Fetch now.'}</p>}
+            empty={<p className="p-6 text-center text-sm text-muted">{books.data?.connected?.length ? 'No bank lines in FreeAgent for this period and filter.' : 'Connect FreeAgent in Settings › FreeAgent, then press Refresh.'}</p>}
             columns={[
               { key: 'dated_on', label: 'Date', render: (t) => <span className="whitespace-nowrap">{dayMonth(t.dated_on)}</span> },
               { wrap: true, className: 'min-w-[200px]', key: 'description', label: 'Description', render: (t) => <div className="min-w-[180px]"><div>{t.description || '—'}</div><div className="text-xs text-muted">{t.account_name}</div></div> },
@@ -296,7 +296,7 @@ export function PropertyLinks({ entityId, name }) {
   return (
     <Card padded={false}>
       <TableHeader title={`Properties: ${name}`} subtitle={`Which FreeAgent ${kind} is which property, so costs land on the right one`}
-        actions={suggested.length > 0 && <Button size="sm" disabled={busy} onClick={async () => { for (const p of suggested) await link(p.id, p.suggestion.url); }}>Use {suggested.length} suggestion{suggested.length === 1 ? '' : 's'}</Button>} />
+        actions={suggested.length > 0 && <Button disabled={busy} onClick={async () => { for (const p of suggested) await link(p.id, p.suggestion.url); }}>Use {suggested.length} suggestion{suggested.length === 1 ? '' : 's'}</Button>} />
       <ErrorNotice error={error} />
       <Table rows={properties} empty={<p className="px-3 sm:px-4 pb-5 text-sm text-muted">No properties in this entity.</p>}
         columns={[

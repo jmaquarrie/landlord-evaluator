@@ -484,8 +484,8 @@ function MultiYearPlanner({ forecasts, netWorth }) {
             <div className="flex flex-wrap items-center justify-between gap-2">
               <Heading size="label">Adding properties (BRR / BTL)</Heading>
               <div className="flex gap-1.5">
-                <Button size="sm" onClick={() => set({ propertyValue: 160000, cashPerDeal: 25000, ltvPercent: 75 })}>BRR preset</Button>
-                <Button size="sm" onClick={() => set({ propertyValue: 180000, cashPerDeal: 52000, ltvPercent: 75 })}>BTL preset</Button>
+                <Button onClick={() => set({ propertyValue: 160000, cashPerDeal: 25000, ltvPercent: 75 })}>BRR preset</Button>
+                <Button onClick={() => set({ propertyValue: 180000, cashPerDeal: 52000, ltvPercent: 75 })}>BTL preset</Button>
               </div>
             </div>
             <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 lg:grid-cols-2">

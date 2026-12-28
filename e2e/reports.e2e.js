@@ -4,7 +4,8 @@ import { extractText, getDocumentProxy } from 'unpdf';
 import { expect, test } from './app.mjs';
 
 const choose = async (page, name, within = 'main') => {
-  await page.locator(within).getByRole('button', { name: 'Actions', exact: true }).first().click();
+  // On a phone the page's own Actions sit in the bar at the top, with the name.
+  await page.locator(within === 'main' && page.viewportSize().width < 640 ? 'body' : within).getByRole('button', { name: 'Actions', exact: true }).first().click();
   await page.getByRole('menuitem', { name, exact: true }).click();
 };
 /** The amounts on screen now. Read from the page, because another test agrees a price on one of the same deals. */

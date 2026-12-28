@@ -48,7 +48,7 @@ function Campaigns() {
     <>
       <PageHeader title="Outreach" main={{ label: 'New campaign', onClick: create }} />
       <ErrorNotice error={error || list.error} />
-      {list.data?.length === 0 && <EmptyState title="No campaigns yet" body="Write to the owners of houses you would like to buy." action={<Button size="sm" onClick={create}>New campaign</Button>} />}
+      {list.data?.length === 0 && <EmptyState title="No campaigns yet" body="Write to the owners of houses you would like to buy." action={<Button onClick={create}>New campaign</Button>} />}
       <div className="grid gap-3 sm:gap-4 md:grid-cols-2 xl:grid-cols-3">
         {list.loading ? <Loading /> : (list.data || []).map((c) => (
           <a key={c.id} href={`#/outreach/${c.id}`} className="block rounded-lg bg-surface p-3 sm:p-4 shadow-sm ring-1 ring-line hover:ring-ink/30">
@@ -146,13 +146,13 @@ function Campaign({ id }) {
                     <td className="tabular-nums">{t.sends}{t.sent_on ? <span className="text-xs text-muted"> · {dayMonth(t.sent_on)}</span> : ''}</td>
                     <td className="text-xs">{t.follow_up_on ? dayMonth(t.follow_up_on) : '—'}</td>
                     <td>
-                      <Picker size="sm" aria-label={`Status of ${t.address}`} value={t.status} onChange={(e) => setStatus(t, e.target.value)} >
+                      <Picker aria-label={`Status of ${t.address}`} value={t.status} onChange={(e) => setStatus(t, e.target.value)} >
                         {TARGET_STATUSES.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
                       </Picker>
                     </td>
                     <td className="text-right">
                       {t.deal_id && t.status === 'deal' ? <a className="text-xs text-ink underline decoration-edge underline-offset-2" href={`#/deal/${t.deal_id}`}>Deal</a>
-                        : ['replied', 'interested'].includes(t.status) && <Button size="sm" onClick={() => toDeal(t)}>Make a deal</Button>}
+                        : ['replied', 'interested'].includes(t.status) && <Button onClick={() => toDeal(t)}>Make a deal</Button>}
                     </td>
                   </tr>
                 ))}
@@ -174,7 +174,7 @@ function Campaign({ id }) {
                     <li key={d.id}><label className="flex items-center gap-2"><input type="checkbox" className="accent-brand" checked={pick.includes(d.id)} onChange={() => setPick((p) => (p.includes(d.id) ? p.filter((x) => x !== d.id) : [...p, d.id]))} />{d.address}<span className="text-xs text-muted">{d.stage}</span></label></li>
                   ))}
                 </ul>
-                <Button size="sm" className="mt-2" disabled={!pick.length} onClick={() => add({ dealIds: pick })}>Add {pick.length || ''} from deals</Button>
+                <Button className="mt-2" disabled={!pick.length} onClick={() => add({ dealIds: pick })}>Add {pick.length || ''} from deals</Button>
               </div>
             )}
           </Card>

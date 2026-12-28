@@ -24,7 +24,7 @@ export default function ViewingCosts() {
     <div key={group + key} className="grid grid-cols-3 items-center gap-2 py-1.5 sm:grid-cols-[minmax(0,1fr)_6rem_6rem_6rem]">
       <span className="col-span-3 text-sm sm:col-span-1">{label}</span>
       {FIX_SIZES.map((s) => (
-        <Input key={s.value} size="sm" inputMode="numeric" className="w-full" aria-label={`${s.label} fix, ${label} (£)`}
+        <Input key={s.value} inputMode="numeric" className="w-full" aria-label={`${s.label} fix, ${label} (£)`}
           placeholder={start(s.value)} value={draft[group]?.[key]?.[s.value] ?? ''} onChange={(e) => set(group, key, s.value, e.target.value)} />
       ))}
     </div>

@@ -101,8 +101,8 @@ export default function EnrolRecords({ recipe, recordType, recordIds = [], onClo
           <Input type="search" aria-label="Find records" placeholder={`Find ${namesOf(type)}`} value={search} onChange={(e) => setSearch(e.target.value)} />
           <div className="flex flex-wrap items-center gap-2">
             <span role="status" className="mr-auto text-xs text-muted">{count(chosen.size, type)} chosen{chosen.size > MAX ? `. Start up to ${MAX} at a time.` : ''}</span>
-            {shown.length > 0 && <Button size="sm" onClick={() => setChosen((now) => new Set([...now, ...shown.map((r) => r.id)].slice(0, MAX)))}>Select all shown</Button>}
-            {chosen.size > 0 && <Button size="sm" onClick={() => setChosen(new Set())}>Clear</Button>}
+            {shown.length > 0 && <Button onClick={() => setChosen((now) => new Set([...now, ...shown.map((r) => r.id)].slice(0, MAX)))}>Select all shown</Button>}
+            {chosen.size > 0 && <Button onClick={() => setChosen(new Set())}>Clear</Button>}
           </div>
           {list.loading ? <Loading /> : (
             <ul className="panel-inset max-h-80 divide-y divide-line overflow-y-auto">

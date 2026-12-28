@@ -85,7 +85,7 @@ export function RuleEditor({ value, set, save, data, act, busy }) {
           </div>
         ))}
         <Button
-          size="sm"
+         
           onClick={() => patch({ [key]: [...items, { field: choices[0].value, op: 'eq', value: '', weight: 1 }] })}
         >
           {key === 'conditions' ? 'Add condition' : 'Add exclusion'}
@@ -105,7 +105,7 @@ export function RuleEditor({ value, set, save, data, act, busy }) {
               onChange={setPrompt}
             />
             <Button
-              size="sm"
+             
               disabled={!prompt || busy}
               onClick={() =>
                 act(async () => {
@@ -218,7 +218,7 @@ function History({ rows, act, reload }) {
       {rows.map((r) => (
         <div key={r.id} className={line}>
           <div>
-            <a href={recordHref(r.record_type, { id: r.record_id })} className="font-medium text-brand">
+            <a href={recordHref(r.record_type, { id: r.record_id })} className="text-ink underline decoration-edge underline-offset-2">
               {r.source}
             </a>
             <p className="text-xs text-muted">
@@ -232,12 +232,12 @@ function History({ rows, act, reload }) {
               ))}
           </div>
           {r.detail.runId && (
-            <Button size="sm" href={'#/recipes/runs/' + r.detail.runId}>
+            <Button href={'#/recipes/runs/' + r.detail.runId}>
               Open run
             </Button>
           )}
           {r.detail.project && (
-            <Button size="sm" href={'#/project/' + r.detail.project}>
+            <Button href={'#/project/' + r.detail.project}>
               Open project
             </Button>
           )}
@@ -245,7 +245,7 @@ function History({ rows, act, reload }) {
             ? 'Undone'
             : r.detail.patch && (
                 <Button
-                  size="sm"
+                 
                   onClick={() =>
                     act(async () => {
                       await api.post(base + '/undo', { id: r.id });
@@ -350,13 +350,13 @@ function Quality({ act, busy, reload, data }) {
         {issues.data.slice(0, limit).map((i, n) => (
           <div key={n} className={line}>
             <div className="min-w-0 break-words">
-              <a className="font-medium text-brand" href={recordHref(i.type, i)}>
+              <a className="text-ink underline decoration-edge underline-offset-2" href={recordHref(i.type, i)}>
                 {i.label}
               </a>
               <p>{i.source}</p>
               {i.verified && <p className="text-xs text-muted">Source last seen · {date(i.verified)}</p>}
               {i.other && (
-                <a className="text-brand" href={recordHref('contact', { id: i.other })}>
+                <a className="text-ink underline decoration-edge underline-offset-2" href={recordHref('contact', { id: i.other })}>
                   Review other contact
                 </a>
               )}
@@ -369,7 +369,7 @@ function Quality({ act, busy, reload, data }) {
             </div>
             {i.canMerge && (
               <Button
-                size="sm"
+               
                 disabled={busy}
                 onClick={() =>
                   act(async () => {
@@ -493,7 +493,7 @@ function Centre() {
               [url('formula', type), names.formula, 'Work out a figure from two others'],
               [url('score', type), names.score, 'Weigh up several fields as one score'],
             ].map(([href, title, body]) => (
-              <a key={href} href={href} className="panel-inset p-4 hover:border-brand">
+              <a key={href} href={href} className="panel-inset p-3 hover:border-brand">
                 <Heading as="h2">{title}</Heading>
                 <p className="mt-1 text-muted">{body}</p>
               </a>
@@ -527,7 +527,7 @@ function Centre() {
             {data.recipes.length === 0 && <p>No recipes yet.</p>}
             {data.recipes.map((r) => (
               <div key={r.id} className={line}>
-                <a className="text-brand" href={'#/recipes/' + r.id + '?tab=history'}>
+                <a className="text-ink underline decoration-edge underline-offset-2" href={'#/recipes/' + r.id + '?tab=history'}>
                   {r.name}
                 </a>
                 <div>
@@ -554,7 +554,7 @@ function Centre() {
                   {r.last_error && <p className="text-rose-700">{r.last_error}</p>}
                 </div>
                 <div className="flex flex-wrap gap-2">
-                  <Button size="sm" onClick={() => set({ ...r, spec: { ...initial(view, type).spec, ...r.spec } })}>
+                  <Button onClick={() => set({ ...r, spec: { ...initial(view, type).spec, ...r.spec } })}>
                     Edit
                   </Button>
                   <TextButton onClick={() => remove(r)}>Remove</TextButton>

@@ -153,7 +153,7 @@ export default function RecipeHistoryPanel({
 
   if (!recipeId) {
     return (
-      <div className="panel p-4">
+      <div className="panel p-3 sm:p-4">
         <EmptyState
           title="Nothing yet"
           body="Save the recipe and run it. Everything it does then shows here."
@@ -176,7 +176,7 @@ export default function RecipeHistoryPanel({
 
         <div className="flex flex-nowrap items-center gap-2 overflow-x-auto no-scrollbar">
           <Input
-            size="sm"
+           
             aria-label="Search history"
             placeholder="Search…"
             value={search}
@@ -228,7 +228,7 @@ export default function RecipeHistoryPanel({
           </div>}
 
           {filteredErrors.length === 0 ? (
-            <div className="panel p-4">
+            <div className="panel p-3 sm:p-4">
               <EmptyState
                 title="No problems"
                 body="Everything it did went as planned."
@@ -264,11 +264,11 @@ export default function RecipeHistoryPanel({
                       </div>
                       <div className="flex shrink-0 flex-nowrap items-center justify-end gap-1.5 overflow-x-auto no-scrollbar">
                         {item.run_id && (
-                          <Button size="sm" onClick={() => onOpenRun(item.run_id)}>See the run</Button>
+                          <Button onClick={() => onOpenRun(item.run_id)}>See the run</Button>
                         )}
                         {item.can_retry && (
                           <Button
-                            size="sm"
+                           
                             variant="primary"
                             disabled={retryingId === item.step_run_id}
                             onClick={() => retryFailedStep(item)}
@@ -293,7 +293,7 @@ export default function RecipeHistoryPanel({
           )}
         </div>
       ) : records.length === 0 ? (
-        <div className="panel p-4">
+        <div className="panel p-3 sm:p-4">
           <EmptyState
             title="Nothing yet"
             body={includeDryRun ? 'Run or test the recipe and what it does shows here.' : 'Run the recipe and what it does shows here. Turn on Show tests too to see its tests.'}
@@ -325,9 +325,9 @@ export default function RecipeHistoryPanel({
                   </div>
                   <div className="flex shrink-0 flex-nowrap items-center justify-end gap-1.5 overflow-x-auto no-scrollbar">
                     {rec.runs[0]?.id && (
-                      <Button size="sm" onClick={() => onOpenRun(rec.runs[0].id)}>See the run</Button>
+                      <Button onClick={() => onOpenRun(rec.runs[0].id)}>See the run</Button>
                     )}
-                    <Button size="sm" onClick={() => toggleRecord(rec.key)}>
+                    <Button onClick={() => toggleRecord(rec.key)}>
                       <Glyph name={isOpen ? 'up' : 'down'} className="!h-3.5 !w-3.5" />
                       {isOpen ? 'Hide steps' : 'Show steps'}
                     </Button>

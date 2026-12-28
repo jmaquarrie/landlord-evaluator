@@ -9,7 +9,7 @@ export default function RemindMenu({ onPick, remindAt, label = 'Remind me', disa
   const [custom, setCustom] = useState('');
   const valid = custom && new Date(custom) > new Date();
   return (
-    <ObjectActions label={label} size="sm" disabled={disabled}>
+    <ObjectActions label={label} disabled={disabled}>
       {options.map((o) => (
         <button key={o.id} type="button" onClick={() => onPick(o.at.toISOString())}>
           <Glyph name="clock" className="text-muted" />
@@ -18,9 +18,9 @@ export default function RemindMenu({ onPick, remindAt, label = 'Remind me', disa
         </button>
       ))}
       <div className="mt-1 flex items-center gap-1.5 border-t border-line px-1 pt-2">
-        <Input size="sm" type="datetime-local" aria-label="Pick a date and time" value={custom} min={localInputValue(new Date())}
+        <Input type="datetime-local" aria-label="Pick a date and time" value={custom} min={localInputValue(new Date())}
           onChange={(e) => setCustom(e.target.value)} className="min-w-0 flex-1" />
-        <InMenu.Provider value={false}><Button size="sm" variant="primary" disabled={!valid} onClick={() => onPick(new Date(custom).toISOString())}>Set</Button></InMenu.Provider>
+        <InMenu.Provider value={false}><Button variant="primary" disabled={!valid} onClick={() => onPick(new Date(custom).toISOString())}>Set</Button></InMenu.Provider>
       </div>
       {children}
     </ObjectActions>

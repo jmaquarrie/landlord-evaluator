@@ -13,7 +13,7 @@
 import { useKeptSet } from '../../lib/remembered.js';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Button, Info, Segmented, Tag, Toggle, cx, IconButton, TextButton, Caret, Chip, Glyph } from '../../components/ui.jsx';
+import { Button, Info, Segmented, Tag, Toggle, cx, IconButton, TextButton, Caret, Chip, Glyph, Avatar } from '../../components/ui.jsx';
 import {
   DEFAULT_GANTT_SETTINGS,
   GANTT_COLUMNS,
@@ -34,7 +34,7 @@ import TaskField from './TaskField.jsx';
 import { useDragSort } from '../useDragSort.js';
 import { rankOf, reorderRanks } from '../../lib/reorder.js';
 import { outline, priorities, states, statusOf } from '../../lib/taskWorkspace.js';
-import { dayMonth, daysUntil, initials, todayIso } from '../format.js';
+import { dayMonth, daysUntil, todayIso } from '../format.js';
 import { CHART, SERIES } from '../../lib/chartColours.js';
 
 const ROW_HEIGHT = 40;
@@ -747,9 +747,7 @@ export default function GanttChart({
       case 'assignee':
         return edit('assignee', assignee ? (
           <span title={assignee} className="flex min-w-0 items-center gap-1.5 text-2xs text-ink">
-            <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-brand-soft text-2xs font-bold text-brand">
-              {initials(assignee)}
-            </span>
+            <Avatar name={assignee} size="xs" />
             <span className="truncate">{assignee.split(' ')[0]}</span>
           </span>
         ) : (
@@ -811,13 +809,13 @@ export default function GanttChart({
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-surface px-3 py-2">
         <div className="flex flex-wrap items-center gap-2">
           <Segmented
-            size="sm"
+           
             label="Gantt zoom scale"
             value={settings.scale}
             onChange={(scale) => updateSettings({ scale })}
             options={GANTT_SCALES.map((s) => ({ value: s.id, label: s.label }))}
           />
-          <Button size="sm" onClick={() => scrollToToday(true)}>
+          <Button onClick={() => scrollToToday(true)}>
             Today
           </Button>
           <Chip tone="danger" active={settings.showCriticalPath} title="Highlight tasks and dependency links on the critical path"
@@ -832,7 +830,7 @@ export default function GanttChart({
           {/* Gantt settings popover */}
           <div ref={settingsRef} className="relative">
             <Button
-              size="sm"
+             
               variant={settingsOpen ? 'primary' : 'secondary'}
               onClick={() => setSettingsOpen((v) => !v)}
               aria-expanded={settingsOpen}
@@ -842,7 +840,7 @@ export default function GanttChart({
             </Button>
             {settingsOpen && (
               <div
-                className="panel-pop absolute right-0 top-full z-40 mt-1.5 w-72 p-3.5 text-left"
+                className="panel-pop absolute right-0 top-full z-40 mt-1.5 w-72 p-3 text-left"
                 onClick={(e) => e.stopPropagation()}
               >
                 <div className="space-y-3">
@@ -914,7 +912,7 @@ export default function GanttChart({
           </div>
 
           <Button
-            size="sm"
+           
             variant="secondary"
             onClick={() => setFullScreen((v) => !v)}
             aria-label={fullScreen ? 'Exit full screen' : 'Full screen Gantt chart'}
@@ -955,7 +953,7 @@ export default function GanttChart({
               </span>
               <div className="flex items-center gap-2">
                 {selectedEdge.canWrite && (
-                  <Button size="sm" variant="danger" disabled={Boolean(busyId)} onClick={removeSelectedDependency}>
+                  <Button variant="danger" disabled={Boolean(busyId)} onClick={removeSelectedDependency}>
                     Remove link
                   </Button>
                 )}
@@ -1033,7 +1031,7 @@ export default function GanttChart({
                       className={cx(
                         'flex shrink-0 flex-col items-center justify-center border-r border-line/40 text-2xs tabular-nums',
                         d.isWeekend && 'bg-ink/[0.03]',
-                        d.isToday && 'bg-brand-soft font-bold text-brand',
+                        d.isToday && 'bg-brand-soft font-semibold text-brand',
                       )}
                       style={{ width: dayWidth }}
                     >

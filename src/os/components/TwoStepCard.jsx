@@ -54,7 +54,7 @@ export default function TwoStepCard() {
         <div className="flex flex-wrap items-center gap-2 text-sm">
           <Tag tone={s.on ? 'success' : 'warning'}>{s.on ? 'On' : 'Off'}</Tag>
           <span className="min-w-0 flex-1 basis-60">{s.on ? `${s.recoveryLeft} recovery ${s.recoveryLeft === 1 ? 'code' : 'codes'} left.${s.recoveryLeft < 3 ? ' Turn it off and on again for new ones.' : ''} A passkey signs you in without a code.` : 'Anyone with your password can sign in as you.'}</span>
-          <Button size="sm" onClick={() => open(s.on ? 'off' : 'password')}>{s.on ? 'Turn off' : 'Turn on'}</Button>
+          <Button onClick={() => open(s.on ? 'off' : 'password')}>{s.on ? 'Turn off' : 'Turn on'}</Button>
         </div>
       )}
       {form && (

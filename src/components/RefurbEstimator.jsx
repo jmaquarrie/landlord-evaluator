@@ -33,10 +33,10 @@ export default function RefurbEstimator({ deal, regionFactor, onUse, onChange })
     <div className="space-y-4">
       <div>
         <div className="mb-2 text-xs font-medium text-muted">Quick estimate by scope · {area}m²</div>
-        <Segmented size="sm" value={deal.refurbScope || 'medium'} onChange={(v) => onChange({ refurbScope: v })} options={SCOPES.map((s) => ({ value: s.value, label: s.label }))} />
+        <Segmented value={deal.refurbScope || 'medium'} onChange={(v) => onChange({ refurbScope: v })} options={SCOPES.map((s) => ({ value: s.value, label: s.label }))} />
         <div className="mt-2 flex items-center justify-between gap-3">
           <span className="text-sm text-muted">{SCOPES.find((s) => s.value === (deal.refurbScope || 'medium'))?.hint}</span>
-          <Button size="sm" onClick={() => onUse(scopeCost)}>
+          <Button onClick={() => onUse(scopeCost)}>
             Use {gbp(scopeCost)}
           </Button>
         </div>
@@ -63,7 +63,7 @@ export default function RefurbEstimator({ deal, regionFactor, onUse, onChange })
         </div>
         <div className="mt-2 flex items-center justify-between gap-3">
           <span className="text-sm text-muted">{items.length} items selected</span>
-          <Button size="sm" onClick={() => onUse(itemsCost)} disabled={!items.length}>
+          <Button onClick={() => onUse(itemsCost)} disabled={!items.length}>
             Use {gbp(itemsCost)}
           </Button>
         </div>
@@ -75,13 +75,13 @@ export default function RefurbEstimator({ deal, regionFactor, onUse, onChange })
           {own && (
             <div className="flex items-center justify-between gap-3 text-sm">
               <span>Your refurbs cost about {gbp(history.perM2)}/m² → {gbp(own)} for {area}m²</span>
-              <Button size="sm" onClick={() => onUse(own)}>Use {gbp(own)}</Button>
+              <Button onClick={() => onUse(own)}>Use {gbp(own)}</Button>
             </div>
           )}
           {overrun && (
             <div className="mt-2 flex items-center justify-between gap-3 text-sm">
               <span>They ran {history.overrunPercent}% over plan: these items plus that come to {gbp(overrun)}</span>
-              <Button size="sm" onClick={() => onUse(overrun)}>Use {gbp(overrun)}</Button>
+              <Button onClick={() => onUse(overrun)}>Use {gbp(overrun)}</Button>
             </div>
           )}
           <p className="mt-2 text-xs text-muted">Items marked "yours" use your median price for that job, taken from money lines tagged to projects.</p>

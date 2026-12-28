@@ -275,8 +275,8 @@ export function PendingApprovalsStrip({ onChanged, cards, recordPath }) {
                 </div>
                 <div className="flex shrink-0 flex-wrap items-center gap-1.5">
                   {!recordPath && <DecisionClock item={a} disabled={!!busyId} onClick={() => { setError(null); setSnooze(a); }} />}
-                  <Button size="sm" disabled={!!busyId} onClick={() => reject(a)}>{isBusy ? 'Saving…' : 'Reject'}</Button>
-                  <Button size="sm" variant="primary" disabled={!!busyId} onClick={() => { setError(null); setSaid(null); setActing(a.id); }}>{decisionVerb(a)}</Button>
+                  <Button disabled={!!busyId} onClick={() => reject(a)}>{isBusy ? 'Saving…' : 'Reject'}</Button>
+                  <Button variant="primary" disabled={!!busyId} onClick={() => { setError(null); setSaid(null); setActing(a.id); }}>{decisionVerb(a)}</Button>
                 </div>
               </div>
 
@@ -294,7 +294,7 @@ export function PendingApprovalsStrip({ onChanged, cards, recordPath }) {
                 <p className="text-muted">{decisionDate(a.snoozed_until)}</p>
               </div>
               <DecisionClock item={a} disabled={!!busyId} onClick={() => { setError(null); setSnooze(a); }} />
-              <Button size="sm" disabled={!!busyId} onClick={() => changeSnooze(a,null)}>Show now</Button>
+              <Button disabled={!!busyId} onClick={() => changeSnooze(a,null)}>Show now</Button>
             </div>
           ))}
         </details>
@@ -775,7 +775,7 @@ export function AiNextStepModal({ kind, item, onClose, onCompleted }) {
             value={instruction}
             onChange={setInstruction}
           />
-          <Button size="sm" disabled={loading || !!busy} onClick={() => fetchPlan(instruction)}>
+          <Button disabled={loading || !!busy} onClick={() => fetchPlan(instruction)}>
             {loading ? 'Thinking…' : 'Suggest again'}
           </Button>
         </div>
@@ -1046,7 +1046,7 @@ export function RunRecipePickerModal({ call = null, email = null, onClose, onSta
         ) : list.length === 0 ? (
           <div className="space-y-2 text-sm text-muted">
             <p>No recipes available yet.</p>
-            <Button size="sm" onClick={() => { onClose(); navigate('/recipes'); }}>
+            <Button onClick={() => { onClose(); navigate('/recipes'); }}>
               Open recipes
             </Button>
           </div>
@@ -1061,7 +1061,7 @@ export function RunRecipePickerModal({ call = null, email = null, onClose, onSta
                   </div>
                   {r.description && <p className="mt-0.5 truncate text-xs text-muted">{r.description}</p>}
                 </div>
-                <Button size="sm" aria-label={`Run ${r.name}`} onClick={() => pickRecipe(r)}>
+                <Button aria-label={`Run ${r.name}`} onClick={() => pickRecipe(r)}>
                   Run
                 </Button>
               </li>
@@ -1554,7 +1554,7 @@ export function CallsInboxPanel({ emails = null, onEmailsChanged = null, onOpenR
         actions={
           <div className="flex flex-wrap items-center gap-1.5">
             <Segmented
-              size="sm"
+             
               label={mergedMode ? 'Calls and emails filter' : 'Calls view'}
               value={effectiveView}
               onChange={setView}
@@ -1566,7 +1566,7 @@ export function CallsInboxPanel({ emails = null, onEmailsChanged = null, onOpenR
               </a>
             )}
             {isMock && effectiveView !== 'emails' && (
-              <ActionsMenu size="sm" disabled={!!busyKey} label={busyKey?.startsWith('sim:') ? 'Simulating…' : 'Simulate call'}
+              <ActionsMenu disabled={!!busyKey} label={busyKey?.startsWith('sim:') ? 'Simulating…' : 'Simulate call'}
                 items={MOCK_SCENARIOS.map((x) => ({ label: x.label, onClick: () => simulateCall(x.id) }))} />
             )}
           </div>
@@ -1659,20 +1659,20 @@ export function CallsInboxPanel({ emails = null, onEmailsChanged = null, onOpenR
                       )}
 
                       <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                        <Button size="sm" variant="primary" onClick={() => navigate(`/email/${encodeURIComponent(e.id)}`)}>
+                        <Button variant="primary" onClick={() => navigate(`/email/${encodeURIComponent(e.id)}`)}>
                           Open
                         </Button>
-                        <Button size="sm" variant="primary" disabled={!!busyKey} onClick={() => setAiTarget({ kind: 'email', item: e })}>
+                        <Button variant="primary" disabled={!!busyKey} onClick={() => setAiTarget({ kind: 'email', item: e })}>
                           <SparkleGlyph />
                           AI next step
                         </Button>
-                        <Button size="sm" disabled={!!busyKey} onClick={() => setTaskTarget({ kind: 'email', item: e })}>
+                        <Button disabled={!!busyKey} onClick={() => setTaskTarget({ kind: 'email', item: e })}>
                           Task
                         </Button>
-                        <Button size="sm" disabled={!!busyKey} onClick={() => setRunTarget({ kind: 'email', item: e })}>
+                        <Button disabled={!!busyKey} onClick={() => setRunTarget({ kind: 'email', item: e })}>
                           Run recipe
                         </Button>
-                        <Button size="sm" disabled={!!busyKey} onClick={() => markEmailDone(e)}>
+                        <Button disabled={!!busyKey} onClick={() => markEmailDone(e)}>
                           {busyKey === `done:${e.id}` ? 'Saving…' : 'Mark done'}
                         </Button>
                       </div>
@@ -1774,18 +1774,18 @@ export function CallsInboxPanel({ emails = null, onEmailsChanged = null, onOpenR
                     )}
 
                     <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                      <Button size="sm" variant="primary" onClick={() => setActiveCall(c)}>
+                      <Button variant="primary" onClick={() => setActiveCall(c)}>
                         Transcript
                       </Button>
-                      <Button size="sm" variant="primary" disabled={!!busyKey} onClick={() => setAiTarget({ kind: 'call', item: c })}>
+                      <Button variant="primary" disabled={!!busyKey} onClick={() => setAiTarget({ kind: 'call', item: c })}>
                         <SparkleGlyph />
                         AI next step
                       </Button>
-                      <Button size="sm" disabled={!!busyKey} onClick={() => setTaskTarget({ kind: 'call', item: c })}>
+                      <Button disabled={!!busyKey} onClick={() => setTaskTarget({ kind: 'call', item: c })}>
                         Task
                       </Button>
                       <Button
-                        size="sm"
+                       
                         disabled={!!busyKey}
                         onClick={() => {
                           if (typeof onOpenRunModal === 'function') onOpenRunModal({ call: c });
@@ -1794,11 +1794,11 @@ export function CallsInboxPanel({ emails = null, onEmailsChanged = null, onOpenR
                       >
                         Run recipe
                       </Button>
-                      <Button size="sm" disabled={!!busyKey} onClick={() => callBack(c)}>
+                      <Button disabled={!!busyKey} onClick={() => callBack(c)}>
                         {busyKey === `callback:${c.id}` ? 'Calling…' : 'Call back'}
                       </Button>
                       {!isArchivedView && c.inbox_state !== 'archived' && (
-                        <Button size="sm" disabled={!!busyKey} onClick={() => archiveCall(c)}>
+                        <Button disabled={!!busyKey} onClick={() => archiveCall(c)}>
                           {busyKey === `archive:${c.id}` ? 'Archiving…' : 'Archive'}
                         </Button>
                       )}

@@ -96,7 +96,7 @@ export const SECTION_BARS = [
   {
     key: 'contacts',
     title: 'Contacts',
-    ownTabs: true, // its views, companies and smart lists are one row (ContactViews.jsx)
+    ownTabs: true, // its views, companies and smart lists are the first menu over the list (ContactViews.jsx)
     tabs: [
       page('contacts', 'Contacts', '#/contacts', ['contacts']),
       page('lists', 'Smart lists', '#/lists', ['lists']),

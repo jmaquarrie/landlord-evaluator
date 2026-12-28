@@ -30,7 +30,7 @@ export function StepPicker({ onPick, onClose }) {
     <div className="grid gap-2 sm:grid-cols-2">
       {STEP_TYPES.filter((s) => s.group === group).map((s) => (
         <button key={s.label} type="button" onClick={() => onPick(s)}
-          className="panel flex min-h-[52px] items-start gap-2.5 p-2.5 text-left transition hover:border-brand/50 hover:shadow-card-hover">
+          className="panel flex min-h-[52px] items-start gap-2.5 p-3 sm:p-4 text-left transition hover:border-brand/50 hover:shadow-card-hover">
           <span className={cx('mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg', stepTheme(s.type).iconBox)}>{s.icon}</span>
           <span className="min-w-0">
             <span className="block text-sm font-semibold text-ink">{s.label}</span>
@@ -156,7 +156,7 @@ function Rules({ step, setCfg, steps, inputs, goes = true }) {
         </div>
       ))}
       <div className="flex flex-wrap items-center gap-1.5">
-        <Button size="sm" onClick={() => add()}>{list.length ? 'Add another' : 'Add a choice'}</Button>
+        <Button onClick={() => add()}>{list.length ? 'Add another' : 'Add a choice'}</Button>
         {IDEAS.map((p) => <Chip key={p.label} onClick={() => add(p)}>{p.label}</Chip>)}
       </div>
       {goes && (
@@ -559,7 +559,7 @@ function RecordStepFields({ type, cfg, setCfg, recordType, recipeId, earlierStep
           );
         })}
         <div className="flex justify-start">
-          <Button size="sm" onClick={() => syncRows([...rows, { field: '', value: '', clear: false }])}>
+          <Button onClick={() => syncRows([...rows, { field: '', value: '', clear: false }])}>
             Change something else too
           </Button>
         </div>

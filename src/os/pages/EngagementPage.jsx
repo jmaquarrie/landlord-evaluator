@@ -271,7 +271,7 @@ function Composer({ data, agents, defaultAgent, autofillItems, onAutofillSaved, 
       <Card
         title={isEditing ? 'Edit email workflow' : 'Email workflow'}
         actions={
-          <Button size="sm" onClick={close} disabled={!!busy}>
+          <Button onClick={close} disabled={!!busy}>
             Cancel
           </Button>
         }
@@ -417,7 +417,7 @@ function Composer({ data, agents, defaultAgent, autofillItems, onAutofillSaved, 
             <div className="flex flex-wrap items-center gap-2">
               {visibleChips.map((t) => (
                 <Button
-                  size="sm"
+                 
                   key={t.key}
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => insertToken(t.key)}
@@ -426,8 +426,8 @@ function Composer({ data, agents, defaultAgent, autofillItems, onAutofillSaved, 
                   {t.label}
                 </Button>
               ))}
-              <ObjectActions size="sm" label="More fields" buttonProps={{ onMouseDown: (e) => e.preventDefault() }}>
-                <Input size="sm"
+              <ObjectActions label="More fields" buttonProps={{ onMouseDown: (e) => e.preventDefault() }}>
+                <Input
                       type="search"
                       value={moreFilter}
                       onChange={(e) => setMoreFilter(e.target.value)}
@@ -455,7 +455,7 @@ function Composer({ data, agents, defaultAgent, autofillItems, onAutofillSaved, 
                     </div>
               </ObjectActions>
               <Button
-                size="sm"
+               
                 variant="secondary"
                 onClick={() => setEditingAutofill(true)}
               >
@@ -611,7 +611,7 @@ function AutofillEditorModal({ items, onClose, onSaved }) {
               {editIndex === null ? 'New item' : 'Edit item'}
             </Heading>
             {editIndex !== null && (
-              <Button size="sm" onClick={resetForm}>
+              <Button onClick={resetForm}>
                 Cancel edit
               </Button>
             )}
@@ -658,11 +658,11 @@ function AutofillEditorModal({ items, onClose, onSaved }) {
                     </p>
                   </div>
                   <div className="flex shrink-0 items-center gap-1">
-                    <Button size="sm" disabled={busy} onClick={() => startEdit(idx)}>
+                    <Button disabled={busy} onClick={() => startEdit(idx)}>
                       Edit
                     </Button>
                     <Button
-                      size="sm"
+                     
                       variant="danger"
                       disabled={busy}
                       onClick={() => removeItem(idx)}
@@ -847,7 +847,7 @@ function Engagement() {
                           <label className="text-xs text-muted" htmlFor={`plan-agent-${p.id}`}>
                             Agent
                           </label>
-                          <Picker size="sm"
+                          <Picker
                             id={`plan-agent-${p.id}`}
                             aria-label={`Agent for ${p.name}`}
                             disabled={busy}
@@ -879,13 +879,13 @@ function Engagement() {
                       </div>
                       <div className="flex flex-wrap gap-2">
                         {p.status === 'active' && p.next_on <= today && !['pending', 'approved'].includes(p.delivery) && (
-                          <Button disabled={busy} size="sm" onClick={() => act(() => prepare(p))}>
+                          <Button disabled={busy} onClick={() => act(() => prepare(p))}>
                             Prepare draft
                           </Button>
                         )}
                         {p.status !== 'finished' && (
                           <Button
-                            size="sm"
+                           
                             disabled={busy || (p.status === 'paused' && p.end_on < today)}
                             onClick={() => change(p, p.status === 'paused' ? 'active' : 'paused')}
                           >
@@ -893,7 +893,7 @@ function Engagement() {
                           </Button>
                         )}
                         <Button
-                          size="sm"
+                         
                           disabled={busy}
                           onClick={() =>
                             start({
@@ -906,7 +906,7 @@ function Engagement() {
                           Edit
                         </Button>
                         <Button
-                          size="sm"
+                         
                           onClick={() => {
                             const { id: _id, revision: _rev, status: _st, last_approval_id: _aid, delivery: _del, issue: _iss, ...rest } = p;
                             start({
@@ -917,7 +917,7 @@ function Engagement() {
                         >
                           Duplicate
                         </Button>
-                        <Button size="sm" disabled={busy} onClick={() => change(p, 'removed')}>
+                        <Button disabled={busy} onClick={() => change(p, 'removed')}>
                           Remove
                         </Button>
                       </div>

@@ -70,7 +70,7 @@ export function ActivityList({type,id,short,all}) {
     <TextBox aria-label="Activity note" placeholder="Add a note or call update…" className="w-full" rows={2} disabled={busy} maxLength={4000} value={text} onChange={e=>setText(e.target.value)}/>
     <div className="flex justify-between">
       <RefreshButton busy={history.loading} onClick={history.reload} />
-      <Button size="sm" variant="primary" onClick={save} disabled={busy || !text.trim()}>Add note</Button>
+      <Button variant="primary" onClick={save} disabled={busy || !text.trim()}>Add note</Button>
     </div>
     {history.loading ? <Loading/> : history.data?.length ? <ol className="space-y-4">
       {history.data.map((entry,i)=><ActivityEntry key={i} entry={entry} openCall={setCall}/>)}
@@ -81,12 +81,12 @@ export function ActivityList({type,id,short,all}) {
   </div>;
 }
 
-export function ActivityButton({type,id,label='Activity',size}) {
+export function ActivityButton({type,id,label='Activity'}) {
   const session=useSession();
   const [open,setOpen]=useState(false);
   if (!session.isAdmin || !id || !historyType(type)) return null;
   return <>
-    <Button size={size} onClick={()=>setOpen(true)}>{label}</Button>
+    <Button onClick={()=>setOpen(true)}>{label}</Button>
     {open && <Modal open onClose={()=>setOpen(false)} title={'Activity · '+readable(historyType(type))}>
       <ActivityList key={type+id} type={type} id={id}/>
     </Modal>}

@@ -33,7 +33,7 @@ export function WorkflowSettings() {
     }
   }
   return (
-    <Card title="n8n editor" info="Your workflows open in their own tab, at this address" actions={workflowUrl(value) && <NewTab size="sm" url={workflowUrl(value)} />}>
+    <Card title="n8n editor" info="Your workflows open in their own tab, at this address" actions={workflowUrl(value) && <NewTab url={workflowUrl(value)} />}>
       <div className="space-y-3">
         <ErrorNotice error={error || config.error} />
         <TextInput

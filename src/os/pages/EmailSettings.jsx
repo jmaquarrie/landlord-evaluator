@@ -109,7 +109,7 @@ export default function EmailSettingsSection() {
         <TimelineCard settings={all.data} canEdit={canEdit} onSaved={all.reload} />
       </FoldingCards>
       {canEdit && (dirty || msg) && (
-        <div className="panel sticky bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-10 flex items-center justify-end gap-3 px-3.5 py-2.5 lg:bottom-3">
+        <div className="panel sticky bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-10 flex items-center justify-end gap-3 px-3 py-2 lg:bottom-3">
           {msg && !dirty ? <span className="text-sm text-muted">{msg}</span> : <span className="text-sm text-muted">Unsaved changes</span>}
           {dirty && <Button variant="primary" disabled={saving} onClick={()=>save()}>{saving ? 'Saving…' : 'Save email settings'}</Button>}
         </div>
@@ -155,7 +155,7 @@ function AccountsCard({ form, set, saveAccounts, canEdit, lastEmail, properties 
                   ...(a.propertyId && !(properties.data || []).some((p) => p.id === a.propertyId) ? [{ value: a.propertyId, label: properties.data ? 'Deleted property' : 'Loading…' }] : [])]} />
               <Toggle label="Import every email" checked={!!a.importAll} onChange={(importAll) => canEdit && setRow(i, { importAll })} />
               <Toggle label="Track sent mail" checked={!!a.sent} onChange={(sent) => canEdit && setRow(i, { sent })} />
-              {canEdit && <Button size="sm" onClick={() => saveAccounts(form.accounts.filter((_, j) => j !== i))}>Remove</Button>}
+              {canEdit && <Button onClick={() => saveAccounts(form.accounts.filter((_, j) => j !== i))}>Remove</Button>}
               <div className="basis-full 2xl:col-span-full">
                 <TextButton aria-expanded={signing === a.address} onClick={() => setSigning(signing === a.address ? null : a.address)}>
                   {signing === a.address ? 'Close signature' : a.signatureHtml ? 'Edit signature' : 'Add signature'}
@@ -241,7 +241,7 @@ function UrgentCard({ form, set, canEdit, types }) {
                 <div className="flex flex-wrap items-end gap-2">
                   <TextInput className="min-w-[180px] flex-1" placeholder="lettingagent.co.uk" disabled={!canEdit} value={r.domain || ''} onChange={(domain) => setRow(i, { domain })} />
                   <Select disabled={!canEdit} value={r.type || types[0]} onChange={(type) => setRow(i, { type })} options={types.map((t) => ({ value: t, label: t }))} />
-                  {canEdit && <Button size="sm" onClick={() => set({ domains: form.domains.filter((_, j) => j !== i) })}>Remove</Button>}
+                  {canEdit && <Button onClick={() => set({ domains: form.domains.filter((_, j) => j !== i) })}>Remove</Button>}
                 </div>
                 <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1.5">
                   <Toggle label="Draft replies" checked={r.autoDraft !== false} onChange={(v) => canEdit && setRow(i, { autoDraft: v })} />
@@ -251,7 +251,7 @@ function UrgentCard({ form, set, canEdit, types }) {
               </li>
             ))}
           </ul>
-          {canEdit && <Button className="mt-2" size="sm" onClick={() => set({ domains: [...form.domains, { domain: '', type: types[0] }] })}>Add domain</Button>}
+          {canEdit && <Button className="mt-2" onClick={() => set({ domains: [...form.domains, { domain: '', type: types[0] }] })}>Add domain</Button>}
         </section>
 
         <section className="rounded-lg border border-line p-3">
@@ -349,7 +349,7 @@ function SkippedCard({ onFollow }) {
                 <div className="truncate text-sm text-ink">{r.subject || '(no subject)'}</div>
                 <div className="truncate text-xs text-muted">{r.from_address} · {r.reason || r.method} · {new Date(r.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</div>
               </div>
-              {r.from_address && <Button size="sm" onClick={() => onFollow(r.from_address.toLowerCase())}>Follow sender</Button>}
+              {r.from_address && <Button onClick={() => onFollow(r.from_address.toLowerCase())}>Follow sender</Button>}
             </li>
           ))}
         </ul>
@@ -440,8 +440,8 @@ function SendingCard({ form, set, saved }) {
                 <p className="break-words text-xs text-muted">To {m.to.join(', ')}</p>
                 <p className={m.late ? 'text-xs text-rose-700' : 'text-xs text-muted'}>{m.why || 'On its way'}</p>
               </div>
-              {m.late && <Button size="sm" disabled={busy === m.id} onClick={() => act(m.id, () => api.post(`/api/email/outbox/${m.id}/send-again`))}>Send again</Button>}
-              <Button size="sm" disabled={busy === m.id} onClick={() => act(m.id, () => api.post(`/api/approvals/${m.id}/complete`, { ok: false, result: { error: 'Cancelled before it was sent' } }))}>Don&apos;t send</Button>
+              {m.late && <Button disabled={busy === m.id} onClick={() => act(m.id, () => api.post(`/api/email/outbox/${m.id}/send-again`))}>Send again</Button>}
+              <Button disabled={busy === m.id} onClick={() => act(m.id, () => api.post(`/api/approvals/${m.id}/complete`, { ok: false, result: { error: 'Cancelled before it was sent' } }))}>Don&apos;t send</Button>
             </li>
           ))}
         </ul>
@@ -470,7 +470,7 @@ function HermesJobCard({ form, set, canEdit }) {
           </div>
           <pre tabIndex={0} className="max-h-40 overflow-auto whitespace-pre-wrap rounded-lg bg-paper p-3 text-xs">{command}</pre>
           <div className="mt-2 flex flex-wrap items-center gap-2">
-            <Button size="sm" onClick={async () => { await navigator.clipboard?.writeText(command); setCopied(true); }}>{copied ? 'Copied' : 'Copy'}</Button>
+            <Button onClick={async () => { await navigator.clipboard?.writeText(command); setCopied(true); }}>{copied ? 'Copied' : 'Copy'}</Button>
             <span className="text-xs text-muted">Run on the Hermes machine. Needs the NectarOS tools in Hermes. The agent is the one for Email scraping &amp; triage.</span>
           </div>
         </>
@@ -495,7 +495,7 @@ function TimelineCard({ settings, canEdit, onSaved }) {
     } catch (e) { setError(e); }
   };
   return (
-    <Card title="Contacts from email" actions={canEdit && <Button size="sm" onClick={save}>{done ? 'Saved' : 'Save'}</Button>}>
+    <Card title="Contacts from email" actions={canEdit && <Button onClick={save}>{done ? 'Saved' : 'Save'}</Button>}>
       <ErrorNotice error={error} />
       <div className="grid gap-3 sm:grid-cols-2">
         <TextInput label="Don't log on contact timelines" info="Domains, e.g. property portal alerts" disabled={!canEdit}

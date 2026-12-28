@@ -5,7 +5,7 @@
 // You make one by finishing a sentence (ReportSentence.jsx); the rest is under All settings.
 import { useReport } from '../components/ReportMenu.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Card, Notice, Segmented, Select, Tag, TextInput, cx, TextButton, BackLink, Heading, Input, Advanced, Buttons } from '../../components/ui.jsx';
+import { Button, Card, Notice, Segmented, Select, Tag, TextInput, cx, TextButton, BackLink, Heading, Input, Advanced, FigureRow, Stat } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { apiBase, getServerConfig } from '../../state/sync.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
@@ -58,7 +58,7 @@ function RecordsPreview({ config, fields, run, scope, onColumns }) {
   return (
     <Card padded={false} className="no-print">
       <TableHeader title="Records" subtitle={load.data && `First ${Math.min(10, total)} of ${total.toLocaleString('en-GB')}`} info="A click on the chart lists its records with these columns."
-        actions={<Button size="sm" onClick={() => setEditing(true)}>Edit columns</Button>} />
+        actions={<Button onClick={() => setEditing(true)}>Edit columns</Button>} />
       <div className="px-3 sm:px-4"><ErrorNotice error={load.error} onRetry={load.reload} /></div>
       {load.data ? <ReportChart result={{ ...load.data, totals: null }} /> : load.loading && <Loading />}
       {editing && <ColumnEditor all={fields.map(({ key, label }) => ({ key, label }))} shown={(config.columns || []).filter((k) => fields.some((f) => f.key === k))} standard={standard}
@@ -421,7 +421,6 @@ function ReportStudio({ schema, dashboards = [], reloadDashboards = null, initia
           {toast && <Tag tone="success">{toast}</Tag>}
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
-          <Buttons size="sm">
             <PageActions
               refresh={{ busy: running, onClick: () => runNow() }}
               menu={[
@@ -433,7 +432,6 @@ function ReportStudio({ schema, dashboards = [], reloadDashboards = null, initia
               ]}
               main={session.isOwner && { label: saving ? 'Saving…' : 'Save', disabled: saving, onClick: () => saveReport() }}
             />
-          </Buttons>
         </div>
       </div>
 
@@ -445,22 +443,10 @@ function ReportStudio({ schema, dashboards = [], reloadDashboards = null, initia
       <section ref={report.area} className="flex min-w-0 flex-col gap-3 sm:gap-4">
           {/* Totals Summary Strip */}
           {result && (
-            <div className={cx('grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4', config.chartType === 'kpi' && 'no-print')}>
-              <div data-figure="" className="panel px-3 py-2">
-                <div className="text-xs font-medium text-muted">Matching records</div>
-                <div className="font-display text-lg font-bold tabular-nums text-ink">
-                  {(result.totals?.totalRecords ?? 0).toLocaleString('en-GB')}
-                </div>
-              </div>
-              {(result.metrics || []).slice(0, 3).map((m) => (
-                <div key={m.key} data-figure="" className="panel px-3 py-2">
-                  <div className="truncate text-xs font-medium text-muted">{m.label}</div>
-                  <div className="font-display text-lg font-bold tabular-nums text-brand">
-                    {formatReportValue(result.totals?.[m.key] ?? 0, m.format)}
-                  </div>
-                </div>
-              ))}
-            </div>
+            <FigureRow className={config.chartType === 'kpi' && 'no-print'}>
+              <Stat label="Matching records" value={(result.totals?.totalRecords ?? 0).toLocaleString('en-GB')} />
+              {(result.metrics || []).slice(0, 3).map((m) => <Stat key={m.key} label={m.label} tone="accent" value={formatReportValue(result.totals?.[m.key] ?? 0, m.format)} />)}
+            </FigureRow>
           )}
 
           {/* Main Chart / Table Preview Card */}
@@ -472,8 +458,8 @@ function ReportStudio({ schema, dashboards = [], reloadDashboards = null, initia
               : 'Building preview…'}
             actions={<>
               {running && <Tag tone="info">Updating…</Tag>}
-              {showGroupings && <Segmented size="sm" label="Preview mode" value={viewMode} onChange={setViewMode} options={[{ value: 'chart', label: 'Chart' }, { value: 'data', label: 'Data' }]} />}
-              {config.chartType === 'table' && <Button size="sm" onClick={() => setPickingColumns(true)}>Edit columns</Button>}
+              {showGroupings && <Segmented label="Preview mode" value={viewMode} onChange={setViewMode} options={[{ value: 'chart', label: 'Chart' }, { value: 'data', label: 'Data' }]} />}
+              {config.chartType === 'table' && <Button onClick={() => setPickingColumns(true)}>Edit columns</Button>}
             </>}
           >
             {!result && running ? (
@@ -503,7 +489,7 @@ function ReportStudio({ schema, dashboards = [], reloadDashboards = null, initia
       <Advanced name="report-settings" label="All settings" hint="More figures, order, limit and description">
         <div className="grid items-start gap-3 lg:grid-cols-2">
           <div className="flex flex-col gap-2.5">
-          <Input size="sm"
+          <Input
             type="search"
             value={fieldQuery}
             onChange={(e) => setFieldQuery(e.target.value)}
@@ -530,7 +516,7 @@ function ReportStudio({ schema, dashboards = [], reloadDashboards = null, initia
                         )}
                       >
                         <div className="flex items-center gap-1.5">
-                          <span className={cx('inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-md text-2xs font-bold', badge.cls)}>
+                          <span className={cx('inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-md text-2xs font-semibold', badge.cls)}>
                             {badge.glyph}
                           </span>
                           <span className="min-w-0 flex-1 truncate text-xs font-medium text-ink" title={field.label}>

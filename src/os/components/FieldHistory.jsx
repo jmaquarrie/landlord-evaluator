@@ -53,7 +53,7 @@ function HistoryModal({ contactId, field, label, def, canWrite, onClose, onResto
                     </div>
                     <div className="text-xs text-muted">{h.at ? `Set ${decisionDate(h.at)}${h.by ? ` by ${h.by}` : ''}` : h.current && list.length > 1 ? 'Changed at an unrecorded time' : 'From before the history starts'}</div>
                   </div>
-                  {canWrite && !h.current && <Button size="sm" disabled={!!busy} aria-label={`Restore ${text || 'empty'}`} onClick={() => restore(h)}>{busy === h.id ? 'Restoring…' : 'Restore'}</Button>}
+                  {canWrite && !h.current && <Button disabled={!!busy} aria-label={`Restore ${text || 'empty'}`} onClick={() => restore(h)}>{busy === h.id ? 'Restoring…' : 'Restore'}</Button>}
                 </li>
               );
             })}

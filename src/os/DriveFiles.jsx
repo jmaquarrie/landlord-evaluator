@@ -343,13 +343,13 @@ export function RecordFiles({
     ]} />
   );
   const add = (id, icon, label, onClick) => (
-    <Button size="sm" className="w-full" disabled={!!busy} onClick={onClick}><Glyph name={icon} />{busy === id ? 'Adding…' : label}</Button>
+    <Button className="w-full" disabled={!!busy} onClick={onClick}><Glyph name={icon} />{busy === id ? 'Adding…' : label}</Button>
   );
 
   return (
     <section
       aria-label={title}
-      className={cx(compact ? 'panel-inset p-2.5 sm:p-3' : 'panel p-3 sm:p-4', dragging && 'border-brand bg-brand-soft/20')}
+      className={cx(compact ? 'panel-inset p-3' : 'panel p-3 sm:p-4', dragging && 'border-brand bg-brand-soft/20')}
       onDragOver={(e) => { if (canWrite) { e.preventDefault(); setDragging(true); } }}
       onDragLeave={() => setDragging(false)}
       onDrop={(e) => { e.preventDefault(); setDragging(false); if (canWrite) upload(e.dataTransfer.files); }}
@@ -376,7 +376,7 @@ export function RecordFiles({
       )}
       {(error || files.error) && <div className="mt-2"><Notice tone="danger">{(error || files.error).message}</Notice></div>}
       {(rows.length > 4 || q) && (
-        <Input size="sm" type="search" aria-label="Search inside documents" placeholder="Search inside documents" value={q} onChange={(e) => setQ(e.target.value)} className="mt-2 w-full" />
+        <Input type="search" aria-label="Search inside documents" placeholder="Search inside documents" value={q} onChange={(e) => setQ(e.target.value)} className="mt-2 w-full" />
       )}
       <div className="mt-2">
         {found ? (found.length ? (
@@ -519,7 +519,7 @@ function SharedDriveModal({ phone, readsAll, onClose, onPick }) {
     <Modal open title="Google Drive files & folders" onClose={onClose}>
       <div className="space-y-3 text-left">
         <div className="flex items-center justify-between gap-2">
-          <Segmented size="sm" label="Show" value={kind} onChange={(k) => { setKind(k); search({}); }} options={[{ value: 'file', label: 'Files' }, { value: 'folder', label: 'Folders' }]} />
+          <Segmented label="Show" value={kind} onChange={(k) => { setKind(k); search({}); }} options={[{ value: 'file', label: 'Files' }, { value: 'folder', label: 'Folders' }]} />
           <a className="text-xs text-ink underline decoration-edge underline-offset-2" href="#/settings/drive">
             Drive settings
           </a>
@@ -529,7 +529,7 @@ function SharedDriveModal({ phone, readsAll, onClose, onPick }) {
           <Notice>
             <p>iPhones and iPads block Google’s own file window, so this lists only files NectarOS saved or that you picked on a computer.</p>
             <p className="mt-1">To see your whole Drive here, let NectarOS read it. Google asks you to agree first, and you can turn it off in Drive settings.</p>
-            <Button size="sm" className="mt-2" disabled={busy} onClick={allowAll}>Show my whole Drive</Button>
+            <Button className="mt-2" disabled={busy} onClick={allowAll}>Show my whole Drive</Button>
           </Notice>
         ) : !readsAll && (
           <p className="text-xs text-muted">
@@ -550,7 +550,7 @@ function SharedDriveModal({ phone, readsAll, onClose, onPick }) {
             value={input}
             onChange={setInput}
           />
-          <Button type="submit" size="sm">
+          <Button type="submit">
             Find
           </Button>
         </form>
@@ -572,7 +572,7 @@ function SharedDriveModal({ phone, readsAll, onClose, onPick }) {
                     <span className="truncate font-medium" title={file.name}>{file.name}</span>
                   </span>
                   <Button
-                    size="sm"
+                   
                     disabled={busy}
                     onClick={() => attach(file.id, file.mimeType === FOLDER_MIME ? 'folder' : 'file')}
                   >
@@ -583,12 +583,12 @@ function SharedDriveModal({ phone, readsAll, onClose, onPick }) {
             </ul>
             <div className="flex gap-2">
               {query.pageToken && (
-                <Button size="sm" onClick={() => search({ q: query.q })}>
+                <Button onClick={() => search({ q: query.q })}>
                   First page
                 </Button>
               )}
               {results.data.nextPageToken && (
-                <Button size="sm" onClick={() => search({ ...query, pageToken: results.data.nextPageToken })}>
+                <Button onClick={() => search({ ...query, pageToken: results.data.nextPageToken })}>
                   Next
                 </Button>
               )}
@@ -604,7 +604,7 @@ function SharedDriveModal({ phone, readsAll, onClose, onPick }) {
             value={folderInput}
             onChange={setFolderInput}
           />
-          <Button type="submit" size="sm" variant="primary" disabled={busy || !folderInput.trim()}>
+          <Button type="submit" variant="primary" disabled={busy || !folderInput.trim()}>
             Link folder
           </Button>
         </form>

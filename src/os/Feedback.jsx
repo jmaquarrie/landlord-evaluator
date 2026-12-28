@@ -106,13 +106,13 @@ export function FeedbackItem({ item, onSaved, onDeleted, showPage = false }) {
         {status==='uat' ? <div className="grid w-full gap-2">
           <Segmented label="Test result" value={result} onChange={setResult} options={[{value:'',label:'Pending'},{value:'pass',label:'Pass'},{value:'fail',label:'Fail'}]}/>
           <TextBox aria-label="UAT comments" className="w-full" rows={3} placeholder="Test comments or steps to reproduce" value={comment} onChange={e=>setComment(e.target.value)}/>
-        </div> : <Segmented size="sm" label="Status" value={status} onChange={setStatus} options={STATUS_OPTIONS.filter(o=>o.value!=='done' || status==='done')} />}
+        </div> : <Segmented label="Status" value={status} onChange={setStatus} options={STATUS_OPTIONS.filter(o=>o.value!=='done' || status==='done')} />}
         <div className="ml-auto flex items-center gap-1">
           {confirm
-            ? <Button size="sm" variant="danger" onClick={remove} disabled={busy}>Confirm delete</Button>
-            : <Button size="sm" onClick={() => setConfirm(true)} disabled={busy}>Delete</Button>}
-          <Button size="sm" onClick={() => { setOpen(false); setConfirm(false); setBody(item.body); setStatus(item.status); }}>Cancel</Button>
-          <Button size="sm" variant="primary" onClick={save} disabled={busy || !body.trim()}>Save</Button>
+            ? <Button variant="danger" onClick={remove} disabled={busy}>Confirm delete</Button>
+            : <Button onClick={() => setConfirm(true)} disabled={busy}>Delete</Button>}
+          <Button onClick={() => { setOpen(false); setConfirm(false); setBody(item.body); setStatus(item.status); }}>Cancel</Button>
+          <Button variant="primary" onClick={save} disabled={busy || !body.trim()}>Save</Button>
         </div>
       </div>
       {error && <p className="mt-1 text-xs text-rose-700">{error}</p>}
@@ -184,7 +184,7 @@ export default function FeedbackTab({ route }) {
             className="flex max-h-[85dvh] w-full flex-col rounded-t-2xl bg-surface p-4 pb-safe shadow-2xl ring-1 ring-line sm:pointer-events-auto sm:fixed sm:right-3 sm:top-1/2 sm:max-h-[min(640px,calc(100dvh-24px))] sm:w-[360px] sm:-translate-y-1/2 sm:rounded-xl sm:pb-4">
             <div className="mb-3 flex items-start justify-between gap-2">
               <div className="min-w-0">
-                <p className="font-display text-base font-bold text-ink">Feedback</p>
+                <p className="font-display text-base font-semibold text-ink">Feedback</p>
                 <p className="truncate text-xs text-muted">{where.title}</p>
               </div>
               <IconButton icon="close" label="Close feedback" onClick={() => setOpen(false)} />
@@ -195,7 +195,7 @@ export default function FeedbackTab({ route }) {
               className="w-full resize-y" />
             <div className="mt-2 flex items-center justify-between gap-2">
               <span className="hidden text-2xs text-muted sm:inline">Ctrl + Enter to save</span>
-              <Button size="sm" variant="primary" className="ml-auto" onClick={add} disabled={busy || !draft.trim()}>Add</Button>
+              <Button variant="primary" className="ml-auto" onClick={add} disabled={busy || !draft.trim()}>Add</Button>
             </div>
             {error && <p className="mt-1 text-xs text-rose-700">{error}</p>}
             <ul className="-mx-2 mt-3 min-h-0 flex-1 space-y-0.5 overflow-y-auto border-t border-line px-2 pt-2">
@@ -280,13 +280,13 @@ export function EnhancementsSettings() {
           <p className="text-sm text-muted">Feedback from every page. Export the selected status for review.</p>
         </div>
         <div className="no-scrollbar flex max-w-full flex-nowrap items-center gap-1.5 overflow-x-auto">
-          <Button size="sm" onClick={complete} disabled={busy || (filter==='uat' ? !count('uat') || shown.some(i=>i.uat_result!=='pass') : !count('open'))}>{filter==='uat'?'Move passed batch to Done':'Mark all ready for UAT'}</Button>
-          <Button size="sm" onClick={() => download('json')}>.json</Button>
-          <Button size="sm" variant="primary" onClick={() => download('md')}>Download .md</Button>
+          <Button onClick={complete} disabled={busy || (filter==='uat' ? !count('uat') || shown.some(i=>i.uat_result!=='pass') : !count('open'))}>{filter==='uat'?'Move passed batch to Done':'Mark all ready for UAT'}</Button>
+          <Button onClick={() => download('json')}>.json</Button>
+          <Button variant="primary" onClick={() => download('md')}>Download .md</Button>
         </div>
       </div>
       <div className="px-5 py-4">
-        <Segmented size="sm" label="Show" value={filter} onChange={setFilter}
+        <Segmented label="Show" value={filter} onChange={setFilter}
           options={[...STATUS_OPTIONS.map((o) => ({ ...o, label: `${o.label} ${count(o.value)}` })), { value: 'all', label: `All ${(items || []).length}` }]} />
         {error && <p className="mt-2 text-sm text-rose-700">{error.message}</p>}
         {message && <p role="status" className="mt-2 text-sm text-brand">{message}</p>}

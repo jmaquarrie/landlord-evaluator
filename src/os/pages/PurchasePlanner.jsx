@@ -134,7 +134,7 @@ function MonthTable({ plan }) {
     <details className="mt-3 text-sm">
       <summary>View monthly figures</summary>
       <div className="mt-2 overflow-x-auto">
-        <DataTable size="sm" className="text-right tabular-nums">
+        <DataTable className="text-right tabular-nums">
           <caption className="pb-2 text-left text-muted">
             Cumulative figures at each month end, before tax. Negative refinance means cash needed to repay borrowing.
           </caption>
@@ -289,11 +289,11 @@ function PlanLibrary({ f, plan, options, restore, ids, stress }) {
             ))}
           </Picker>
         )}
-        <Button size="sm" disabled={!ids.length} onClick={() => setOpen(!open)}>
+        <Button disabled={!ids.length} onClick={() => setOpen(!open)}>
           {open ? 'Cancel' : 'Save plan'}
         </Button>
-        {!!ids.length && <Button size="sm" onClick={() => window.dispatchEvent(new Event('nectar:plan-review'))}>Ask about plan</Button>}
-        <Button size="sm" onClick={() => window.print()}>
+        {!!ids.length && <Button onClick={() => window.dispatchEvent(new Event('nectar:plan-review'))}>Ask about plan</Button>}
+        <Button onClick={() => window.print()}>
           Print
         </Button>
       </div>
@@ -659,7 +659,7 @@ function BuyerPlan({ f, projects, goals, suggested }) {
         info="Adjust the selected purchases and compare them with the saved deal assumptions."
         actions={
           changed && (
-            <Button size="sm" onClick={() => setStress({})}>
+            <Button onClick={() => setStress({})}>
               Reset stress
             </Button>
           )

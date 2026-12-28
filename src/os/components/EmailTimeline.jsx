@@ -32,8 +32,8 @@ function Message({ message, selected, newest, renderMessage }) {
             {outgoing && <Tag tone={queued ? 'warning' : 'success'}>{queued ? 'Queued' : 'Sent'}</Tag>}
             <time dateTime={message.received_at} className="ml-auto text-muted">{stamp.format(new Date(message.received_at))}</time>
           </span>
-          <span className={cx('mt-1 block break-words font-display font-bold leading-snug tracking-tight',
-            selected ? 'text-lg' : 'text-sm')}>{message.subject || '(no subject)'}</span>
+          <span className={cx('mt-1 block break-words font-display font-semibold leading-snug tracking-tight',
+            selected ? 'text-base' : 'text-sm')}>{message.subject || '(no subject)'}</span>
           {!expanded && <span className="mt-1 block truncate text-xs text-muted">{message.body_text || '(no text)'}</span>}
         </button>
         <div id={panelId} hidden={!expanded} className="mt-2">

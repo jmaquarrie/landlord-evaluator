@@ -3,8 +3,11 @@ import { useStore } from '../state/store.jsx';
 import { analyseDeal } from '../lib/analyse.js';
 import { gbp, gbpK } from '../lib/format.js';
 import { dealStages, inactiveFrom, isInactiveDeal } from '../lib/defaults.js';
-import { Button, Card, Chip, EmptyState, IconButton, Segmented, Select, Tag, cx, DataTable } from '../components/ui.jsx';
-import DealBoard from '../components/DealBoard.jsx';
+import { Button, EmptyState, IconButton, Tag, cx } from '../components/ui.jsx';
+import DealBoard, { stageTone } from '../components/DealBoard.jsx';
+import { ScoreRing } from '../components/DealScore.jsx';
+import ListBar, { ListFrame } from '../os/components/ListBar.jsx';
+import ListTable from '../os/components/ListTable.jsx';
 import SignalTags from '../components/SignalTags.jsx';
 import AddDealModal from '../components/AddDealModal.jsx';
 import RecordDrawer from '../os/components/RecordDrawer.jsx';
@@ -48,6 +51,7 @@ export default function InboxPage() {
   const [sort, setSort] = useFilter('sort','score');
   const [layout, setLayout] = useFilter('layout', 'board', true);
   const [mapStage, setMapStage] = useFilter('map-stage', '');
+  const [search, setSearch] = useState('');
   const board = layout === 'board';
   const map = layout === 'map';
 
@@ -59,6 +63,7 @@ export default function InboxPage() {
   const visible = rows
     .filter((r) => board || map || (stage === 'active' ? !isInactiveDeal(r.deal, settings) : stage === 'inactive' ? isInactiveDeal(r.deal, settings) : stage === 'all' ? true : r.deal.stage === stage))
     .filter((r) => !onlyPassing || r.a.passes)
+    .filter((r) => [r.deal.address, r.deal.postcode, r.deal.propertyType].join(' ').toLowerCase().includes(search.trim().toLowerCase()))
     .sort((x, y) => {
       if (sort !== 'new' && x.a.needsAppraisal !== y.a.needsAppraisal) return x.a.needsAppraisal ? 1 : -1;
       if (sort === 'left') return x.a.brr.moneyLeftIn - y.a.brr.moneyLeftIn;
@@ -71,148 +76,74 @@ export default function InboxPage() {
   const passing = rows.filter((r) => r.a.passes && !isInactiveDeal(r.deal, settings)).length;
   const activeCount = rows.filter((r) => !isInactiveDeal(r.deal, settings)).length;
 
+  const LAYOUTS = [{ value: 'board', label: 'Board', icon: 'board' }, { value: 'map', label: 'Map', icon: 'map' }, { value: 'table', label: 'Table', icon: 'table' }];
+  const now = LAYOUTS.find((l) => l.value === layout) || LAYOUTS[0];
+  const figure = (read) => ({ a }) => (a.needsAppraisal ? null : read(a));
+  // A deal with no figures says so once, under Max offer, instead of five blanks.
+  const worked = (render) => (row) => (row.a.needsAppraisal ? <span className="text-muted">—</span> : render(row));
+  const columns = [
+    { key: 'deal', label: 'Property', className: 'min-w-[260px]', wrap: true, value: ({ deal }) => deal.address, render: ({ deal, a }) => (
+      <>
+        <a href={`#/deal/${deal.id}`} className="font-semibold text-ink hover:underline" onClick={(e) => e.stopPropagation()}>{deal.address}</a>
+        <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-2xs text-muted">
+          <span>{[deal.postcode, deal.beds != null && deal.beds + ' bed', deal.baths != null && deal.baths + ' bath', deal.propertyType].filter(Boolean).join(' · ')}</span>
+          {deal.sample && <Tag>Sample</Tag>}
+          {!a.needsAppraisal && !a.passes && <span className="font-medium text-rose-700">Misses: {a.checks.filter((c) => !c.pass).map((c) => c.label.toLowerCase()).join(', ')}</span>}
+        </div>
+        <div className="mt-1 empty:hidden"><SignalTags deal={deal} limit={4} /></div>
+      </>
+    ) },
+    { key: 'stage', label: 'Stage', value: ({ deal }) => deal.stage, render: ({ deal }) => <Tag tone={stageTone(deal.stage)}>{deal.stage}</Tag> },
+    { key: 'asking', label: 'Asking', align: 'right', format: 'money', total: 'sum', value: ({ deal }) => Number(deal.askingPrice) || null, render: ({ deal }) => gbpK(deal.askingPrice) },
+    { key: 'max', label: 'Max offer', align: 'right', format: 'money', value: figure((a) => a.maxOffer || null), render: ({ deal, a }) => (a.needsAppraisal
+      ? <a href={'#/deal/' + deal.id + '/brr'} className="font-medium text-ink underline decoration-edge underline-offset-2" onClick={(e) => e.stopPropagation()}>Needs appraisal · Add figures</a>
+      : <span title="Highest price that keeps money left in within your buy box" className={cx('font-semibold', a.maxOffer != null && a.maxOffer < (deal.askingPrice || 0) * 0.85 ? 'text-rose-700' : 'text-ink')}>{a.maxOffer ? gbp(a.maxOffer) : '—'}</span>) },
+    { key: 'left', label: 'Left in', align: 'right', format: 'money', value: figure((a) => a.brr.moneyLeftIn), render: worked(({ a }) => <span className={cx('font-semibold', a.brr.moneyLeftIn <= buyBox.maxLeftIn ? 'text-emerald-700' : 'text-rose-700')}>{gbpK(a.brr.moneyLeftIn)}</span>) },
+    { key: 'cash', label: 'Cashflow', align: 'right', format: 'money', value: figure((a) => a.monthly), render: worked(({ a }) => <span className={a.monthly >= 0 ? 'text-ink' : 'text-rose-700'}>{gbpK(a.monthly)}/mo</span>) },
+    { key: 'index', label: 'vs index, yr 10', icon: 'chart', align: 'right', format: 'money', value: figure((a) => a.vsIndex10), render: worked(({ a }) => <span title="Wealth after 10 years compared with putting the same cash in an index fund" className={a.vsIndex10 >= 0 ? 'text-emerald-700' : 'text-rose-700'}>{a.vsIndex10 >= 0 ? '+' : ''}{gbpK(a.vsIndex10)}</span>) },
+    { key: 'score', label: 'Score', align: 'right', value: figure((a) => a.score), total: 'average', render: ({ a }) => <ScoreRing score={a.score} needsAppraisal={a.needsAppraisal} /> },
+    { key: 'peek', label: '', align: 'right', className: 'w-9', render: ({ deal }) => <IconButton icon="eye" label={`Quick peek ${deal.address}`} onClick={(e) => { e.stopPropagation(); setPeekId(deal.id); }} /> },
+  ];
+
   return (
-    <div className="space-y-3 sm:space-y-4">
+    <>
       <PageHeader title="Pipeline"
         info={<>Drag a card to change its stage. Use ⋯ on a column to rename, move or remove it. The <a className="underline" href="#/buy-box">buy box</a> decides which deals pass.</>}
-        actions={<>
-          <span className="hidden text-xs text-muted tabular-nums sm:inline"><strong className="text-ink">{activeCount}</strong> active</span>
-          <Chip active={onlyPassing} count={passing} onClick={() => setOnlyPassing(!onlyPassing)}>Pass buy box</Chip>
-          <Segmented size="sm" label="Layout" value={layout} onChange={setLayout}
-            options={[{ value: 'board', label: 'Board' }, { value: 'map', label: 'Map' }, { value: 'table', label: 'Table' }]} />
-        </>}
         main={{ label: 'New deal', onClick: () => setAdding(true) }} />
+      <ListFrame>
+        <ListBar view={{ title: 'Layout', label: now.label, icon: now.icon, items: LAYOUTS.map((l) => ({ label: l.label, icon: l.icon, selected: l.value === layout, onClick: () => setLayout(l.value) })) }}
+          settings={[{ label: 'Buy box', icon: 'settings', onClick: () => navigate('/buy-box') }]}
+          sort={!map && { label: 'Sort deals', value: sort, options: SORTS, onChange: setSort }}
+          filters={[
+            { key: 'passing', label: 'Buy box', value: onlyPassing ? 'pass' : '', onChange: (v) => setOnlyPassing(v === 'pass'), options: [{ value: '', label: 'Every deal' }, { value: 'pass', label: `Only deals that pass (${passing})` }] },
+            layout === 'table' && { key: 'stage', label: 'Stage', value: stage, off: 'active', onChange: setStage, options: [
+              { value: 'active', label: 'Active' }, { value: 'inactive', label: `Inactive (${inactiveFrom(settings)} on, dropped)` }, { value: 'all', label: 'All deals' },
+              ...dealStages(settings).map((s) => ({ value: s, label: s })),
+            ] },
+          ]}
+          search={{ label: 'Search deals', value: search, onChange: setSearch }}
+          onClear={() => { setSearch(''); setOnlyPassing(false); setStage('active'); }}
+          facts={`${activeCount} active`} />
 
-      {map && (
-        <Suspense fallback={<p className="text-sm text-muted">Loading map…</p>}>
-          <DealMap stage={mapStage} setStage={setMapStage} rows={visible} settings={settings} onlyPassing={onlyPassing} setOnlyPassing={setOnlyPassing} />
-        </Suspense>
-      )}
-
-      {board && (
-        <div className="space-y-1.5">
-          <DealBoard rows={visible} />
-        </div>
-      )}
-
-      {!board && !map && (
-        <Card padded={false}>
-          <div className="no-scrollbar flex flex-nowrap items-center justify-between gap-2 overflow-x-auto border-b border-line px-2.5 py-2">
-            <span className="shrink-0 whitespace-nowrap text-xs font-medium text-muted tabular-nums">
-              {visible.length} {visible.length === 1 ? 'deal' : 'deals'} shown
-            </span>
-            <div className="flex min-w-0 flex-nowrap items-center gap-1.5">
-              <Select
-                aria-label="Filter stage"
-                value={stage}
-                onChange={setStage}
-                options={[
-                  { value: 'active', label: 'Active' },
-                  { value: 'inactive', label: `Inactive (${inactiveFrom(settings)} on, dropped)` },
-                  { value: 'all', label: 'All deals' },
-                  ...dealStages(settings).map((s) => ({ value: s, label: s })),
-                ]}
-              />
-              <Select aria-label="Sort deals" value={sort} onChange={setSort} options={SORTS} />
-            </div>
+        {map && (
+          <div className="p-3 sm:p-5">
+            <Suspense fallback={<p className="text-sm text-muted">Loading map…</p>}>
+              <DealMap stage={mapStage} setStage={setMapStage} rows={visible} settings={settings} onlyPassing={onlyPassing} setOnlyPassing={setOnlyPassing} />
+            </Suspense>
           </div>
-
-          {visible.length === 0 ? (
-            <div className="p-3">
-              <EmptyState
-                title={deals.length ? 'No deals match these filters' : 'Add your first deal'}
-                body={deals.length ? 'Turn off "Only deals that pass" or change the stage filter.' : 'Paste a listing and the app works out the BRR numbers, max offer and long-term return.'}
-                action={!deals.length && <Button onClick={() => setAdding(true)}>New deal</Button>}
-              />
-            </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <DataTable className="min-w-[780px]">
-                <thead>
-                  <tr>
-                    <th>Property and signals</th>
-                    <th className="text-right">Asking</th>
-                    <th className="text-right" title="Highest price that keeps money left in within your buy box">Max offer</th>
-                    <th className="text-right">Left in</th>
-                    <th className="text-right">Cashflow</th>
-                    <th className="text-right" title="Wealth after 10 years compared with putting the same cash in an index fund">vs index, yr 10</th>
-                    <th className="text-right">Score</th>
-                    <th className="w-9"><span className="sr-only">Quick peek</span></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {visible.map(({ deal, a }) => (
-                    <tr
-                      key={deal.id}
-                      onClick={() => navigate(`/deal/${deal.id}`)}
-                      className="cursor-pointer align-top hover:bg-paper/60"
-                    >
-                      <td>
-                        <a href={`#/deal/${deal.id}`} className="font-semibold text-ink hover:text-brand hover:underline" onClick={(e) => e.stopPropagation()}>
-                          {deal.address}
-                        </a>
-                        <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-2xs text-muted">
-                          <span>
-                            {[deal.postcode, deal.beds != null && deal.beds + ' bed', deal.baths != null && deal.baths + ' bath', deal.propertyType, deal.stage].filter(Boolean).join(' · ')}
-                          </span>
-                          {deal.sample && <Tag>Sample</Tag>}
-                          {!a.needsAppraisal && !a.passes && <span className="font-medium text-rose-700">Misses: {a.checks.filter((c) => !c.pass).map((c) => c.label.toLowerCase()).join(', ')}</span>}
-                        </div>
-                        <div className="mt-1">
-                          <SignalTags deal={deal} limit={4} />
-                        </div>
-                      </td>
-                      <td className="whitespace-nowrap text-right tabular-nums text-muted">{gbpK(deal.askingPrice)}</td>
-                      {a.needsAppraisal ? (
-                        <td colSpan={5} className="whitespace-nowrap px-2.5 py-2 text-right">
-                          <a href={'#/deal/' + deal.id + '/brr'} className="font-medium text-ink underline decoration-edge underline-offset-2" onClick={(e) => e.stopPropagation()}>
-                            Needs appraisal · Add figures
-                          </a>
-                        </td>
-                      ) : (
-                        <>
-                          <td className={cx('whitespace-nowrap text-right font-semibold tabular-nums', a.maxOffer != null && a.maxOffer < (deal.askingPrice || 0) * 0.85 ? 'text-rose-700' : 'text-ink')}>
-                            {a.maxOffer ? gbp(a.maxOffer) : '—'}
-                          </td>
-                          <td className={cx('whitespace-nowrap text-right font-semibold tabular-nums', a.brr.moneyLeftIn <= buyBox.maxLeftIn ? 'text-emerald-700' : 'text-rose-700')}>
-                            {gbpK(a.brr.moneyLeftIn)}
-                          </td>
-                          <td className={cx('whitespace-nowrap text-right tabular-nums', a.monthly>= 0 ? 'text-ink' : 'text-rose-700')}>{gbpK(a.monthly)}/mo</td>
-                          <td className={cx('whitespace-nowrap text-right tabular-nums', a.vsIndex10>= 0 ? 'text-emerald-700' : 'text-rose-700')}>
-                            {a.vsIndex10 >= 0 ? '+' : ''}
-                            {gbpK(a.vsIndex10)}
-                          </td>
-                          <td className="text-right">
-                            <span
-                              className={cx(
-                                'ml-auto inline-flex h-8 w-8 items-center justify-center rounded-full text-xs font-bold tabular-nums ring-1 ring-inset',
-                                a.score >= 70
-                                  ? 'bg-emerald-100 text-emerald-800 ring-emerald-300 shadow-sm'
-                                  : a.score >= 50
-                                    ? 'bg-brand-soft text-brand ring-brand/20'
-                                    : 'bg-rose-50 text-rose-700 ring-rose-200',
-                              )}
-                            >
-                              {a.score}
-                            </span>
-                          </td>
-                        </>
-                      )}
-                      <td className="text-right">
-                        <IconButton
-                          icon="eye"
-                          label={`Quick peek ${deal.address}`}
-                          onClick={(e) => { e.stopPropagation(); setPeekId(deal.id); }}
-                        />
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </DataTable>
-            </div>
-          )}
-        </Card>
-      )}
+        )}
+        {board && <DealBoard rows={visible} />}
+        {layout === 'table' && (visible.length === 0 ? (
+          <div className="p-3 sm:p-5">
+            <EmptyState title={deals.length ? 'No deals match these filters' : 'Add your first deal'}
+              body={deals.length ? 'Take off the buy box filter or change the stage.' : 'Paste a listing and the app works out the BRR numbers, max offer and long-term return.'}
+              action={!deals.length && <Button onClick={() => setAdding(true)}>New deal</Button>} />
+          </div>
+        ) : (
+          <ListTable name="deals" label="Deals" columns={columns} rows={visible} rowKey={({ deal }) => deal.id} onRowClick={({ deal }) => navigate(`/deal/${deal.id}`)}
+            phone={({ deal, a }) => ({ lead: <ScoreRing score={a.score} needsAppraisal={a.needsAppraisal} />, title: deal.address, sub: [deal.stage, deal.postcode, a.needsAppraisal ? 'Needs appraisal' : `${gbpK(a.brr.moneyLeftIn)} left in`].filter(Boolean).join(' · '), right: gbpK(deal.askingPrice) })} />
+        ))}
+      </ListFrame>
 
       <AddDealModal open={adding} onClose={() => setAdding(false)} />
       <RecordDrawer
@@ -222,6 +153,6 @@ export default function InboxPage() {
         onClose={() => setPeekId(null)}
         onPickId={setPeekId}
       />
-    </div>
+    </>
   );
 }
