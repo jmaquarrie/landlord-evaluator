@@ -79,12 +79,12 @@ function cardNamed(root, card) {
  * still be loading, so it looks again whenever the page changes, for a few seconds or until you scroll.
  * Returns the way to stop.
  */
-export function showFound(root, { find: query, card }) {
+export function showFound(root, { find: query = '', card }) {
   clearFound();
   if (card) openCard(card);
   let gone;
   const look = () => {
-    if (!query) return;
+    if (!query && !card) return;
     clearFound();
     const named = cardNamed(root, card);
     named?.box.querySelectorAll('details').forEach((d) => { if (!d.open && termsIn(d.textContent, query).length) d.open = true; });

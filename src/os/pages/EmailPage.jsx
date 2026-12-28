@@ -997,7 +997,7 @@ function placeOf(email, options) {
   const id = email[group.key];
   const row = options?.[group.list]?.find(r => r.id === id);
   return { id, name: row ? targetName(row) : email.property_name || 'Linked listing',
-    href: '#/' + group.path + '/' + encodeURIComponent(id) + (group.key === 'property_id' ? '/activity' : '') };
+    href: '#/' + group.path + '/' + encodeURIComponent(id) + (group.key === 'property_id' ? '/messages' : '') };
 }
 
 function PropertySelect({ email, options, onChange }) {

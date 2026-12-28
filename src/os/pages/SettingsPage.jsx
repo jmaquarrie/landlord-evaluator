@@ -50,6 +50,7 @@ const HermesSettings = named(() => import('./ChatPage.jsx'), 'HermesSettings');
 const OnsRentsImport = named(() => import('./AreaPage.jsx'), 'OnsRentsImport');
 const StorageSettings = named(() => import('./StorageSettings.jsx'), 'StorageSettings');
 const N8nKeySettings = lazy(() => import('../components/N8nKeySettings.jsx'));
+const ConnectionsSettings = lazy(() => import('./ConnectionsSettings.jsx'));
 const AgentsSettings = lazy(() => import('./AgentsSettings.jsx'));
 const WorkflowSettings = named(() => import('./WorkflowSettings.jsx'), 'WorkflowSettings');
 const RecipesSettings = lazy(() => import('./RecipesSettings.jsx'));
@@ -74,7 +75,7 @@ export default function SettingsPage({ section }) {
   const page = useRef(null);
   useEffect(() => {
     let stop;
-    const show = () => { stop?.(); stop = null; const wanted = hashQuery(); if (wanted.find) stop = showFound(page.current, wanted); else clearFound(); };
+    const show = () => { stop?.(); stop = null; const wanted = hashQuery(); if (wanted.find || wanted.card) stop = showFound(page.current, wanted); else clearFound(); };
     show();
     window.addEventListener('hashchange', show);
     window.addEventListener(FIND_AGAIN, show);
@@ -125,6 +126,7 @@ export default function SettingsPage({ section }) {
               {active === 'users' && <UsersSection />}
               {active === 'mcp' && session.isAdmin && <McpSettings />}
               {active === 'domain' && session.isAdmin && <FoldingCards placeholder="Find a domain setting"><DomainSettings /></FoldingCards>}
+              {active === 'connections' && session.isAdmin && <ConnectionsSettings />}
               {active === 'email' && <EmailSettingsSection />}
               {active === 'ai' && <FoldingCards><HermesSettings /><MonthNoteSettings /><RecordSummarySettings /><AssistantSettingsSection /><AiRules /></FoldingCards>}
               {active === 'calendar' && <><CalendarSettings /><CalendarN8nSyncCard /></>}
@@ -1471,7 +1473,7 @@ function AssistantSettingsSection() {
         onSaved={() => { settings.reload(); budget.reload(); }}
       />
 
-      <Card title="Connections" info="Set in the .env file on the machine NectarOS runs on. The name to set is in brackets">
+      <Card title="Switches on the server" info="Set in the .env file on the machine NectarOS runs on. The name to set is in brackets">
         <ul className="space-y-2 text-sm">
           <li className="flex flex-wrap items-center justify-between gap-2"><span>Approvals sent to n8n for phone buttons (APPROVAL_WEBHOOK_URL)</span><Tag tone={cfg.data?.approvalWebhook ? 'success' : 'neutral'}>{cfg.data?.approvalWebhook ? 'On' : 'Off'}</Tag></li>
           <li className="flex flex-wrap items-center justify-between gap-2"><span>Home Assistant notifications, if you use it (HA_URL, HA_TOKEN, HA_NOTIFY_SERVICE)</span><Tag tone={cfg.data?.homeAssistant ? 'success' : 'neutral'}>{cfg.data?.homeAssistant ? 'On' : 'Off'}</Tag></li>

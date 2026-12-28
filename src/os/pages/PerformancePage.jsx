@@ -1,14 +1,15 @@
-// Finance > Reports, first thing: how the whole portfolio is doing, in one answer and four questions.
+// Finance > Overview: how the whole portfolio is doing, in one line of figures and four questions. Today shows the first as an answer.
 // Every figure and every judgement comes from the server (server/src/domain/performance.js).
 import { Fragment, useCallback, useState } from 'react';
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { Answer, Button, Card, Caret, DataTable, LinePicture, Notice, Stat, Tag, TextButton, cx } from '../../components/ui.jsx';
+import { Answer, Button, Card, Caret, DataTable, FigureRow, LinePicture, Notice, Stat, Tag, TextButton, cx } from '../../components/ui.jsx';
 import { ChartTooltip } from '../../components/ChartTooltip.jsx';
 import { CHART } from '../../lib/chartColours.js';
 import { api, useLoad } from '../api.js';
 import { EntityDot, ErrorNotice, Loading, Table } from '../components.jsx';
 import { Behind } from '../components/Behind.jsx';
-import ReportPart, { PartLayout, ReportFrame, WholeOnly } from '../components/ReportPart.jsx';
+import OnToday from '../components/OnToday.jsx';
+import ReportPart, { PartLayout, ReportFrame, WholeOnly, WholeReport } from '../components/ReportPart.jsx';
 import ReportMenu from '../components/ReportMenu.jsx';
 import { fullDate } from '../format.js';
 import { useSession } from '../session.jsx';
@@ -40,6 +41,8 @@ function story(r) {
   return out.join(' ');
 }
 
+const ABOUT = (r) => `Rent less every cost and interest for the next 12 months, plus ${r.growthPercent}% assumed house price growth, divided by your equity. Before tax. Change the rules in Settings › Finance › Performance.`;
+
 function Overall({ r }) {
   const session = useSession();
   const t = r.totals;
@@ -50,20 +53,25 @@ function Overall({ r }) {
   if (t.totalReturn == null) return <Answer label="Total return on your money" title="Not known yet" body="It needs a value above what you owe, for at least one property." />;
   return (
     <Answer label="Total return on your money, at today’s pace" tone={r.verdict.tone} figure={pc(t.totalReturn)} unit="a year"
-      info={`Rent less every cost and interest for the next 12 months, plus ${r.growthPercent}% assumed house price growth, divided by your equity. Before tax. Change the rules in Settings › Finance › Performance.`}
+      info={ABOUT(r)}
       title={r.verdict.key === 'losing' ? 'Losing money: costs are more than the rent and the growth' : `${r.verdict.label}: ${reason(t)}`}
       body={story(r)}
       picture={<LinePicture min={low} max={top} goal={r.required} says={`${pc(t.totalReturn)} a year, against the ${pc(r.required)} you need`}
         marks={[{ at: t.totalReturn, label: 'Now', value: pc(t.totalReturn) }, { at: r.required, label: 'You need', value: pc(r.required), below: true }]} />}
       actions={weak && session.isOwner && <Button variant="primary" href={`#/property/${weak.property_id}/sell`}>Compare options for {weak.name}</Button>}
-      figures={<>
+      figures={<ReturnFigures r={r} />} />
+  );
+}
+
+const ReturnFigures = ({ r }) => {
+  const t = r.totals;
+  return <>
         <Stat label="Your equity" value={gbp(t.equity)} hint={`${gbp(t.value)} less ${gbp(t.debt)} owed`} />
         <Stat label="From rent" value={`${gbp(t.income)} a year`} tone={t.income < 0 ? 'danger' : 'neutral'} hint={r.allLet ? `${gbp(r.allLet.income)} with all let` : 'After costs and interest'} />
         <Stat label="From growth" value={`${gbp(t.growth)} a year`} hint={`Assumed ${r.growthPercent}%, not money in hand`} />
         <Stat label="Can you trust this?" value={r.trust} tone={r.trust === 'Yes' ? 'success' : 'warning'} hint={r.missing.length ? `${r.missing.length} thing${r.missing.length === 1 ? '' : 's'} missing, listed below` : 'Nothing is missing'} />
-      </>} />
-  );
-}
+  </>;
+};
 
 /** How each figure for one property is worked out. */
 function Workings({ p, r }) {
@@ -237,12 +245,37 @@ export function PropertyPerformance({ p }) {
   return (
     <div className="space-y-3 sm:space-y-4">
     <Card title={`${pc(mine.now.totalReturn)} a year on your equity`} info="Rent after costs and interest for the next 12 months, plus assumed growth, before tax. The rules are in Settings › Finance › Performance."
-      actions={<><Tag tone={mine.verdict.tone}>{mine.verdict.label}</Tag><TextButton href="#/finance/reports">Whole portfolio</TextButton></>}>
+      actions={<><Tag tone={mine.verdict.tone}>{mine.verdict.label}</Tag><TextButton href="#/finance">Whole portfolio</TextButton></>}>
       <Workings p={mine} r={state.data} />
       {mine.missing.map((m) => <Fact key={m.text} title={m.text} href={m.href} />)}
     </Card>
     {mine.forecast && <AgainstDeal p={mine} />}
     </div>
+  );
+}
+
+/** The same on Finance › Overview, under the year's profit, which is that page's answer. */
+export function PortfolioReturns({ filter }) {
+  const session = useSession();
+  const state = useLoad(() => api.get('/api/reports/performance', filter), `performance-${JSON.stringify(filter)}`);
+  if (state.error) return <ErrorNotice error={state.error} onRetry={state.reload} />;
+  if (!state.data) return <Loading />;
+  const r = state.data;
+  if (!r.properties.length || r.totals.totalReturn == null) return null;
+  const weak = r.properties.find((p) => p.now && p.verdict.tone !== 'success');
+  return (
+    <WholeReport id="finance:performance">
+      <OnToday id="finance:performance/overall">
+        <Card title="Return on your money" subtitle={story(r)} info={ABOUT(r)}
+          actions={weak && session.isOwner && <Button href={`#/property/${weak.property_id}/sell`}>Compare options for {weak.name}</Button>}>
+          <FigureRow label="Return on your money">
+            <Stat label="Total return" value={`${pc(r.totals.totalReturn)} a year`} tone={r.verdict.tone} hint={`${r.verdict.label}. You need ${pc(r.required)}`} />
+            <ReturnFigures r={r} />
+          </FigureRow>
+        </Card>
+      </OnToday>
+      <Parts r={r} />
+    </WholeReport>
   );
 }
 
@@ -255,6 +288,13 @@ export default function Performance({ filter }) {
   return (
     <ReportFrame menu={<ReportMenu card="finance:performance/overall" title="Performance" about={`Next 12 months from ${fullDate(r.on)}, before tax`} />}>
       <ReportPart id="overall"><Overall r={r} /></ReportPart>
+      <Parts r={r} />
+    </ReportFrame>
+  );
+}
+
+function Parts({ r }) {
+  return <>
       <WholeOnly>{r.leftOut.length > 0 && <Notice tone="warning">{list(r.leftOut)} {r.leftOut.length > 1 ? 'have' : 'has'} no value, so {r.leftOut.length > 1 ? 'they are' : 'it is'} not in these figures.</Notice>}</WholeOnly>
       <ReportPart id="properties"><PropertyReturns r={r} /></ReportPart>
       <PartLayout className="grid items-start gap-3 sm:gap-4 lg:grid-cols-2">
@@ -273,6 +313,5 @@ export default function Performance({ filter }) {
           {r.missing.map((m) => <Fact key={m.property + m.text} title={m.property} detail={m.text} href={m.href} />)}
         </Card>
       )}</WholeOnly>
-    </ReportFrame>
-  );
+  </>;
 }

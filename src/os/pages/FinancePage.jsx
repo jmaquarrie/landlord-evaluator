@@ -22,7 +22,7 @@ import { dayMonth, dueTone } from '../format.js';
 import { StatementsList } from './StatementsPage.jsx';
 import { BankReconciliation } from './FreeAgentPage.jsx';
 import { ProfitAndLoss } from './ReportsPage.jsx';
-import Performance from './PerformancePage.jsx';
+import Performance, { PortfolioReturns } from './PerformancePage.jsx';
 import { Cashflow } from './CashflowPage.jsx';
 import { CapitalPlanner } from './LendingPage.jsx';
 import { Goals } from './PlanningPage.jsx';
@@ -171,7 +171,7 @@ function VacancyReport({ filter, period }) {
   return <VacancyReportCard state={useVacancies(filter, period)} label={period.label} />;
 }
 
-/** The reports under Finance › Reports, by address. Each is given { filter, period, months } and uses what it needs. */
+/** The longer reports, by address. Performance is on the Overview and the rest are under Reports. Each is given { filter, period, months } and uses what it needs. */
 const REPORT_PAGES = { performance: Performance, pnl: ProfitAndLoss, cashflow: Cashflow, 'balance-sheet': BalanceSheet };
 
 /** A Finance report by itself, on Today (F-397). It uses its own filters, or else the period last picked in Finance. */
@@ -229,6 +229,7 @@ function FinanceOverview({ filter, period, picker, onDefaultDates }) {
         )}
         {session.isOwner && b.connected.length > 0 && <UntiedLines key={filter.entity_id || 'all'} entityId={filter.entity_id || null} onSaved={() => { books.reload(); vacancies.reload(); }} />}
       </>}
+      {!hidden.includes('performance') && <PortfolioReturns filter={filter} />}
       <div className="grid gap-3 sm:gap-4 xl:grid-cols-2">
         {!noBooks && show('pnl_months', 'finance:months')}
         {show('cashflow', 'dashboard:cashflow', false, <CashflowReport filter={filter} months={12} />)}

@@ -576,8 +576,6 @@ function Contacts({ initialTab = 'contacts' }) {
       <PageHeader
         title="Contacts"
         menu={[
-          !showArchive && { label: 'Save this view', icon: 'star', onClick: keepView },
-          !showArchive && savedViews().some((v) => v.name === view.name) && { label: 'Delete this view', danger: true, onClick: dropView },
           { label: showArchive ? 'All contacts' : 'Archive', onClick: () => setShowArchive((a) => !a) },
         ]}
         main={canWrite && !showArchive && { label: 'New contact', onClick: () => setEditing({}) }}
@@ -597,7 +595,7 @@ function Contacts({ initialTab = 'contacts' }) {
       ) : (
         <>
           <ListFrame>
-            <ListBar view={views}
+            <ListBar view={views} onSave={keepView} onDelete={savedViews().some((v) => v.name === view.name) && dropView}
               settings={[
                 ...layoutItems(contactLayout, setContactLayout), 'divider',
                 contactLayout === 'table' && { label: 'Edit columns', onClick: () => setChoosing(true) },

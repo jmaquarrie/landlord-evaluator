@@ -15,7 +15,9 @@ import { CONTACT_TABS, findSection, tabsFor } from '../../lib/pageSections.js';
 import { useSession } from '../session.jsx';
 import RecordPage, { Details, InlineRow } from '../components/RecordPage.jsx';
 import RecordSummary from '../components/RecordSummary.jsx';
-import QuickNoteBar from '../components/QuickNoteBar.jsx';
+import QuickNote from '../components/QuickNote.jsx';
+import RecordCalls from '../components/RecordCalls.jsx';
+import RecordEmails from '../components/RecordEmails.jsx';
 import { ownerName } from '../components/RecordOwner.jsx';
 import { ActionsMenu, AttachmentsPanel, ErrorNotice, RecordError, Loading, RequireServer, SkeletonDetail, formatCustom, useFieldDefs } from '../components.jsx';
 import { navigate, useNewLink } from '../../router.js';
@@ -342,6 +344,7 @@ function Contact({ id, address }) {
         <IconButton boxed icon="phone" label="Call" title={noCall} disabled={!canCall} href={callHref} onClick={calls && canCall ? () => startCall({ contactId: c.id, name: c.name, phone: c.phone, onEnded: contact.reload }) : undefined} />
         {canEmail && <Button aria-label="Follow" aria-pressed={isFollowingEmail} disabled={!primaryFollow || followBusy} onClick={toggleFollow}
           title={isFollowingEmail ? `Following emails from ${primaryFollow?.address || c.email} (click to unfollow)` : `Follow emails from ${primaryFollow?.address || c.email}`}><Glyph name="star" filled={isFollowingEmail} /></Button>}
+        <QuickNote type="contact" record={c} canWrite={canWrite && !c.deleted_at} onSaved={contact.reload} />
         {canWrite && !c.deleted_at && (
           <ActionsMenu items={[
             { label: 'Edit details', onClick: () => setEditing(true) },
@@ -380,10 +383,8 @@ function Contact({ id, address }) {
       )}
       {tab.id === 'overview' && <>
         <RecordSummary type="contact" id={c.id} />
-        <QuickNoteBar type="contact" record={c} canWrite={canWrite && !c.deleted_at} onSaved={contact.reload} />
         <div className="max-w-4xl space-y-3 sm:space-y-4" id="contact-timeline">
           <ContactTimeline contact={c} canWrite={canWrite && !c.deleted_at} kinds={lists.data?.activity_kinds} onLogged={contact.reload} />
-          {mail && <WhatsappContactCard contact={c} />}
         </div>
       </>}
       {tab.id === 'linked' && (
@@ -404,6 +405,11 @@ function Contact({ id, address }) {
         </Card>
       )}
       {tab.id === 'recipes' && <ActiveRecipesCard contact={c} companyLabel={companyLabel} />}
+      {tab.id === 'messages' && <div className="space-y-3 sm:space-y-4">
+        {session.can('email') && <RecordEmails key={c.id} query={{ contact_id: c.id }} empty={`No emails with ${c.name} yet.`} />}
+        {session.can('calls') && <RecordCalls key={c.id} query={{ contact_id: c.id }} empty={`No calls with ${c.name} yet.`} />}
+        {mail && <WhatsappContactCard contact={c} />}
+      </div>}
       {tab.id === 'files' && <AttachmentsPanel recordType="contact" recordId={c.id} canWrite={canWrite} title="Attachments" />}
 
       {compose && <ComposeEmail name={c.name} email={c.email} contactId={c.id} close={() => setCompose(false)} />}

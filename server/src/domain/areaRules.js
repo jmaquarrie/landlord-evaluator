@@ -65,7 +65,7 @@ const PLACE = ['properties', 'deals'];
 // First match wins. [methods or null for all, address, who]
 const RULES = [
   // Their own account, and what every page needs
-  [null, /^\/api\/(auth|notifications|brief|push|today|events|health|record-names|voice|saved-views)(\/|$)/, 'own'],
+  [null, /^\/api\/(auth|notifications|brief|push|today|events|health|record-names|voice|saved-views|pages-in-use)(\/|$)/, 'own'],
   [null, /^\/api\/public\/(sign|share)(\/|$)/, 'own'],
   // Which area each request or link needs is checked again in domain/signing.js and domain/shareLinks.js.
   [null, /^\/api\/signing(\/|$)/, ['properties', 'finance']],
@@ -80,7 +80,7 @@ const RULES = [
   [null, /^\/api\/approvals\/:id\/(snooze|form|form\/suggest|decide)$/, approval],
 
   // Settings, keys, people, other systems, and pages that read across every area
-  [null, /^\/api\/(users|domain|config|autopilot|google|mcp|server-watch|protection|storage|logs|audit|history|feedback|portals|chasers|agent|ai\/(budget|allowance|usage)|import|data-automation|documents|digest|digest\.txt|dev|approvals|automation-rules)(\/|$)/, 'owner'],
+  [null, /^\/api\/(users|domain|config|autopilot|google|mcp|connections|server-watch|protection|storage|logs|audit|history|feedback|portals|chasers|agent|ai\/(budget|allowance|usage)|import|data-automation|documents|digest|digest\.txt|dev|approvals|automation-rules)(\/|$)/, 'owner'],
   [null, /^\/api\/settings\/(triage|limits|call-routine|kill-switch|providers|incoming-calls)$/, 'owner'],
   ['PUT', /^\/api\/settings\/direct-calls$/, 'owner'],
   [null, /^\/api\/(settings\/)?incoming-calls(\/|$)/, 'owner'], // the owner's own number only rings the owner

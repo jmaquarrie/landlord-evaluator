@@ -15,6 +15,7 @@ export const POPUPS = [
   { name: 'Edit entity', at: '/entity/:entity', press: ['Actions', 'Edit'] },
   { name: 'Add share', at: '/entity/:entity', press: ['Add share'] },
   { name: 'Edit property', at: '/property/:property', press: ['Edit'] },
+  { name: 'Add note', at: '/property/:property', press: ['Add note'] },
   { name: 'Add tenancy', at: '/property/:property/tenancy', press: ['Add tenancy'] },
   { name: 'Record visit', at: '/property/:property/tenancy', press: ['Record visit'] },
   { name: 'Add loan', at: '/property/:property/loans', press: ['Add loan'] },

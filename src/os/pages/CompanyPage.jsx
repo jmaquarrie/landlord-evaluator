@@ -22,7 +22,7 @@ import { useSession } from '../session.jsx';
 import RecordPage, { Details, InlineRow } from '../components/RecordPage.jsx';
 import { toastSaved } from '../toast.js';
 import RecordSummary from '../components/RecordSummary.jsx';
-import QuickNoteBar from '../components/QuickNoteBar.jsx';
+import QuickNote from '../components/QuickNote.jsx';
 import { ownerName } from '../components/RecordOwner.jsx';
 import { CompanyModal, ContactModal, KindTag } from './ContactsPage.jsx';
 import FormModal from '../components/FormModal.jsx';
@@ -157,6 +157,7 @@ function Company({ id, address }) {
         <IconButton boxed icon="mail" label="Email" title={co.email ? 'Email' : 'No email address'} disabled={!co.email} href={co.email ? `mailto:${co.email}` : undefined} />
         <IconButton boxed icon="phone" label="Call" title={co.phone ? 'Call' : 'No phone number'} disabled={!co.phone} href={co.phone ? `tel:${co.phone}` : undefined} />
         <IconButton boxed icon="external" label="Website" title={websiteHref ? 'Website' : 'No website'} disabled={!websiteHref} href={websiteHref || undefined} {...(websiteHref && { target: '_blank', rel: 'noreferrer' })} />
+        <QuickNote type="company" record={co} canWrite={open} onSaved={company.reload} />
         {open && (
           <RecordRecipe type="company" record={co} last={<Button variant="danger" onClick={remove}>Delete</Button>}>
             <Button onClick={() => setEditing(true)}>Edit details</Button>
@@ -239,7 +240,6 @@ function Company({ id, address }) {
       )}
       {tab.id === 'overview' && <>
         <RecordSummary type="company" id={co.id} />
-        <QuickNoteBar type="company" record={co} canWrite={open} onSaved={company.reload} />
         <Card
         title="People"
         subtitle={`${attached.length} ${attached.length === 1 ? 'person' : 'people'} linked to ${co.name}`}

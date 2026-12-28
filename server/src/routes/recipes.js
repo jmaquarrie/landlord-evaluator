@@ -1094,7 +1094,7 @@ export default async function recipeRoutes(
   app.get('/api/calls', async (req) => {
     requireOwner(accessOf(req));
     const rows = await listCalls(db, {
-      entityId: req.query.entity_id, propertyId: req.query.property_id, dealId: req.query.deal_id || null,
+      entityId: req.query.entity_id, propertyId: req.query.property_id, dealId: req.query.deal_id || null, contactId: req.query.contact_id || null,
       inbox: req.query.inbox,
       urgency: req.query.urgency,
       category: req.query.category,
@@ -1232,6 +1232,21 @@ export default async function recipeRoutes(
       'SELECT * FROM property_log_entries WHERE property_id = $1 ORDER BY created_at DESC',
       [req.params.id],
     )).rows;
+  });
+
+  // Add note, at the top of a property.
+  app.post('/api/properties/:id/log', async (req, reply) => {
+    const access = accessOf(req);
+    requireOwner(access);
+    await getRecord(db, 'properties', req.params.id, { access });
+    const text = String(req.body?.text || '').trim().slice(0, 5000);
+    if (!text) throw badRequest('Write a note first');
+    const row = (await db.query(
+      "INSERT INTO property_log_entries (id, property_id, entry_type, text, created_by) VALUES ($1, $2, 'note', $3, $4) RETURNING *",
+      [newId(), req.params.id, text, actorOf(req)],
+    )).rows[0];
+    await audit(db, { actor: actorOf(req), action: 'create', recordType: 'property_log_entries', recordId: row.id, after: row });
+    return reply.code(201).send(row);
   });
 
   // ================================================================= Owner-only Settings

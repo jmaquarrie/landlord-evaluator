@@ -27,6 +27,7 @@ import { WALKTHROUGH_GROUPS, availableWalkthroughs, walkthroughForSection } from
 import { logEvent } from './os/appLog.js';
 import { AccountMenu } from './os/Account.jsx';
 import { useInboxCounts } from './os/inboxCounts.js';
+import { useUnusedPages } from './os/pagesInUse.js';
 import FormModal, { More } from './os/components/FormModal.jsx';
 import { ActionsMenu, PhoneBarContext, TopActionsContext, RecordNameContext, SectionBarContext, SignInLink, SkeletonCards, SkeletonList } from './os/components.jsx';
 import { sectionBarFor } from './lib/sectionNav.js';
@@ -698,7 +699,7 @@ function PinnedPages({ row, onOpen, heading = 'Pinned' }) {
 /** Records you open every day have a coloured tile; every other page has its line picture. */
 const MenuPicture = ({ nav }) => (hasTile(nav.id) ? <RecordTile kind={nav.id} /> : <span className="shrink-0 text-menu-ink/70">{nav.icon}</span>);
 
-function Sidebar({ active: here, settings, onNavigate, onOpenSearch, onOpenHelp, collapsed = false, onToggleCollapse }) {
+function Sidebar({ unused, active: here, settings, onNavigate, onOpenSearch, onOpenHelp, collapsed = false, onToggleCollapse }) {
   const active = menuPage(here);
   const session = useSession();
   const [menu,setMenu]=useState(null);
@@ -753,7 +754,8 @@ function Sidebar({ active: here, settings, onNavigate, onOpenSearch, onOpenHelp,
       {here === 'settings' && !collapsed ? <SettingsMenu section={settings} /> : <nav aria-label="Main" className="no-scrollbar flex flex-1 flex-col gap-0.5 overflow-y-auto py-1">
         {entries.map((entry, index) => {
           if (entry.kind === 'item') return item(byId[entry.id]);
-          const links = entry.items.map((it) => byId[it.id]).filter(Boolean);
+          const [first, still] = inUse(entry.items.map((it) => byId[it.id]).filter(Boolean), unused, active);
+          const links = [...first, ...still];
           if (!links.length) return null;
           const expanded = menu?.label === entry.groupLabel;
           const show = (el) => setMenu({ label: entry.groupLabel, top: Math.max(6, Math.min(el.getBoundingClientRect().top, window.innerHeight - 200)) });
@@ -805,7 +807,9 @@ function Sidebar({ active: here, settings, onNavigate, onOpenSearch, onOpenHelp,
                   style={{ '--menu-y': `${menu.top}px` }}
                   className={cx('pl-3 lg:fixed lg:top-[var(--menu-y)] lg:z-50 lg:w-56 lg:rounded-xl lg:border lg:border-line lg:bg-elevated lg:p-1.5 lg:shadow-float', collapsed ? 'lg:left-[60px]' : 'lg:left-[222px]')}
                 >
-                  {links.map(item)}
+                  {first.map(item)}
+                  {still.length > 0 && <div className="px-2 pb-1 pt-2 text-xs font-medium text-muted">More, empty so far</div>}
+                  {still.map(item)}
                 </div>
               )}
             </div>
@@ -1690,6 +1694,12 @@ function ShortcutsModal({ open, onClose, section = '' }) {
   );
 }
 
+/** Pages with something in them, then the ones still empty. The page you are on is never among those. */
+function inUse(pages, unused, active) {
+  const empty = (p) => p.id !== active && unused.has(p.id);
+  return [pages.filter((p) => !empty(p)), pages.filter(empty)];
+}
+
 /**
  * The top of every page. On a computer: where you are and the page's buttons on one line, its tabs on the next.
  * On a phone the name is in the top bar, so this is the tabs, then the buttons. PageHeader puts the page's own (i) hint and buttons in the two slots.
@@ -1736,6 +1746,10 @@ function PageBar({ bar, crumbs, tile, pin, setInfoSlot, setActionsSlot }) {
             <a key={t.href} href={t.href} aria-current={t.active ? 'page' : undefined} className={cx(tabClass(t.active), 'flex items-center', COMPUTER_ONLY.has(t.id) && 'max-lg:hidden')}>{t.label}</a>
           )))}
         </nav>
+        {bar.more.length > 0 && <ActionsMenu label={`More pages in ${bar.title}`} items={bar.more.map((p) => ({ label: p.label, hint: 'Nothing here yet', onClick: () => navigate(p.href) }))}
+          trigger={({ open, toggle }) => (
+            <button type="button" aria-label={`More pages in ${bar.title}`} aria-haspopup="true" aria-expanded={open} onClick={toggle} className={cx(tabClass(false), 'flex shrink-0 items-center gap-1')}>More<Glyph name="down" /></button>
+          )} />}
         {extras.length > 0 && <span className="ml-auto flex shrink-0 items-center py-1">{extras}</span>}
       </div>}
       <div className="min-w-0 lg:ml-auto lg:flex lg:items-center lg:gap-2">
@@ -1763,7 +1777,7 @@ function pinFor(session, route, bar) {
   return { on, label: on ? 'Take off the menu' : 'Pin to the menu', onClick: swap };
 }
 
-function MobileMenu({active: here, close, onOpenHelp, onOpenSearch}) {
+function MobileMenu({unused, active: here, close, onOpenHelp, onOpenSearch}) {
   const [openGroup, setOpenGroup] = useState(null);
   const active = menuPage(here);
   const session = useSession();
@@ -1815,6 +1829,7 @@ function MobileMenu({active: here, close, onOpenHelp, onOpenSearch}) {
             const pages = d.ids.filter((id) => !COMPUTER_ONLY.has(id)).map((id) => NAV.find((n) => n.id === id)).filter((n) => session.canOpen(n.id));
             if (!pages.length) return null;
             const here = pages.some((n) => n.id === active);
+            const [first, waiting] = inUse(pages, unused, active);
             return (
               <li key={d.label}>
                 <div className="flex items-center">
@@ -1823,7 +1838,12 @@ function MobileMenu({active: here, close, onOpenHelp, onOpenSearch}) {
                   </a>
                   {pages.length > 1 && <IconButton icon={openGroup === d.label ? 'down' : 'right'} label={`Show ${d.label} pages`} aria-expanded={openGroup === d.label} onClick={() => setOpenGroup(openGroup === d.label ? null : d.label)} />}
                 </div>
-                {openGroup === d.label && <div className="flex flex-wrap gap-1.5 pb-3 pl-9">{pages.map((n) => <Button key={n.id} href={n.href} onClick={close} aria-current={active === n.id ? 'page' : undefined}>{n.label}</Button>)}</div>}
+                {openGroup === d.label && [first, waiting].map((some, i) => some.length > 0 && (
+                  <div key={i} className="flex flex-wrap items-center gap-1.5 pb-3 pl-9">
+                    {i === 1 && <span className="w-full text-xs text-muted">More, empty so far</span>}
+                    {some.map((n) => <Button key={n.id} href={n.href} onClick={close} aria-current={active === n.id ? 'page' : undefined}>{n.label}</Button>)}
+                  </div>
+                ))}
               </li>
             );
           })}
@@ -2031,6 +2051,7 @@ function Shell() {
   const tellName = useCallback((path, name, phone) => setNames((all) => (all[path]?.name === name ? all : { ...all, [path]: { name, phone } })), []);
 
   const active = activePage(section, id);
+  const unused = useUnusedPages(active);
   const ownerSetting = section === 'settings' && id && session.status === 'ready' && !session.isAdmin && settingsSection(id, false) !== id;
   const allowed = ['sign-in-link', 'sign', 'share'].includes(section) || !ownerSetting && session.canOpen((section === 'recipes' && id === 'marketplace' && id) || active);
   // Screens with no menus. Every hook is above here, so going from one of these to an ordinary page works.
@@ -2098,7 +2119,7 @@ function Shell() {
   for (const k of pages.current.keys()) if (!withDocked.includes(k)) pages.current.delete(k);
   pages.current.set(here, page);
   const decisions = allowed && session.isOwner && id && (['property','deal','contact','company','project','entity','statement','viewings','calls','tasks'].includes(section) || (section==='recipes' && id==='runs' && tab));
-  const bar = sectionBarFor(section, id, { canNavigate: session.canOpen, isOwner: session.status !== 'ready' || session.isAdmin });
+  const bar = sectionBarFor(section, id, { canNavigate: session.canOpen, isOwner: session.status !== 'ready' || session.isAdmin, unused });
   const recordName = names[`${section}/${id}`];
   const crumbs = breadcrumbs(section, id);
   const phoneTitle = recordName?.phone ? recordName.name : crumbs.at(-1)[0];
@@ -2116,7 +2137,7 @@ function Shell() {
       <div aria-hidden="true" className="page-background no-print pointer-events-none fixed inset-x-0 bottom-0 top-[calc(52px+env(safe-area-inset-top))] -z-20 lg:top-0" />
       <DataBackground />
       <aside aria-label="Side menu" className={cx('fixed inset-y-0 left-0 z-30 hidden transition-[width] duration-150 lg:block no-print', sidebarCollapsed ? 'w-[64px]' : 'w-[232px]')}>
-        <Sidebar active={active} settings={id} collapsed={sidebarCollapsed} onToggleCollapse={toggleSidebar} onOpenSearch={() => setSearchOpen(true)} onOpenHelp={() => setShortcutsOpen(true)} />
+        <Sidebar unused={unused} active={active} settings={id} collapsed={sidebarCollapsed} onToggleCollapse={toggleSidebar} onOpenSearch={() => setSearchOpen(true)} onOpenHelp={() => setShortcutsOpen(true)} />
       </aside>
       {/* Solid, and its colour carries on above it, so nothing shows through or over it when the page is pulled down. */}
       <header className="sticky top-0 z-30 border-b border-line bg-menu pt-safe before:absolute before:inset-x-0 before:bottom-full before:h-screen before:bg-menu lg:hidden no-print">
@@ -2144,7 +2165,7 @@ function Shell() {
           </div>
         </div>
       </header>
-      {menuOpen && <MobileMenu active={active} close={() => setMenuOpen(false)} onOpenHelp={() => setShortcutsOpen(true)} onOpenSearch={() => setSearchOpen(true)} />}
+      {menuOpen && <MobileMenu unused={unused} active={active} close={() => setMenuOpen(false)} onOpenHelp={() => setShortcutsOpen(true)} onOpenSearch={() => setSearchOpen(true)} />}
       {session.isOwner && session.can('recipes') && session.status==="ready" && <Countdowns key={session.me?.user?.id}/>}
       <main ref={content} tabIndex={-1} className={cx('main-mobile-pad relative outline-none transition-[margin-left] duration-150', sidebarCollapsed ? 'lg:ml-[64px]' : 'lg:ml-[232px]')}>
         <PageBar bar={bar} crumbs={crumbs} tile={active} pin={pin} setInfoSlot={setInfoSlot} setActionsSlot={setActionsSlot} />

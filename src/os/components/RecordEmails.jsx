@@ -58,16 +58,15 @@ export default function RecordEmails({ query, name, empty = 'No emails linked to
       actions={actions || <a href="#/email" className="text-xs font-medium text-ink hover:underline">Open Email</a>}
     >
       <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2 sm:px-4">
-        <Input
+        <div className="min-w-[180px] flex-1"><Input
           type="search"
           value={q}
           onChange={(ev) => setQ(ev.target.value)}
           placeholder="Search these emails"
           aria-label="Search these emails"
-          className="min-w-[180px] flex-1"
-        />
+          className="w-full"
+        /></div>
         <Segmented
-         
           label="Email filter"
           value={filter}
           onChange={setFilter}

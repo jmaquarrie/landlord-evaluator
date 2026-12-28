@@ -1,9 +1,10 @@
-// The one toolbar over every list: which view, View settings, Sort and Filter on the left, Search on the right.
+// The one toolbar over every list: View and Filter on the left, Search on the right. View holds the layout, saved views,
+// sorting, grouping, columns and saving what you see as a view.
 // What is set shows as a small label you can take off, so you always know why a list is short.
 import { useId, useState } from 'react';
 import { CONTROL, Glyph, IconButton, Input, Select, TextButton, cx } from '../../components/ui.jsx';
 import { UNARY_OPERATORS, describeRule } from '../../lib/filterEngine.js';
-import { ActionsMenu } from '../components.jsx';
+import { MenuItems } from '../components.jsx';
 import FilterBuilder from './FilterBuilder.jsx';
 import ObjectActions from './ObjectActions.jsx';
 
@@ -21,15 +22,17 @@ const Trigger = ({ icon, children, dashed, ...props }) => (
 /**
  * @param {object} props
  * @param {{ label: string, icon?: string, title?: string, items: object[] }} [props.view]  the views, as ActionsMenu items
- * @param {object[]} [props.settings]  what View settings holds, as ActionsMenu items
+ * @param {object[]} [props.settings]  more choices for the View menu, such as Edit columns
  * @param {{ value, options: {value,label}[], onChange, dir?: 'asc'|'desc', onDir?, label? }} [props.sort]
  * @param {{ value, options: {value,label}[], onChange, label? }} [props.groupBy]
+ * @param {() => void} [props.onSave]  keeps what is showing as a view of your own
+ * @param {(() => void) | false} [props.onDelete]  deletes the saved view that is showing
  * @param {{ key, label, value, off?, options, onChange }[]} [props.filters]  a filter is set when its value isn't `off` ('')
  * @param {{ fields: object[], value: { logic, rules }, onChange: Function }} [props.ruleFilter]
  * @param {{ value, onChange, label }} [props.search]
  * @param {() => void} [props.onClear]  takes off the search and every filter
  */
-export default function ListBar({ view, settings, sort, groupBy, filters = [], ruleFilter, search, onClear, facts, first = true, children }) {
+export default function ListBar({ view, settings, sort, groupBy, onSave, onDelete, filters = [], ruleFilter, search, onClear, facts, first = true, children }) {
   const [finding, setFinding] = useState(false);
   const id = useId();
   const shown = filters.filter(Boolean);
@@ -41,7 +44,11 @@ export default function ListBar({ view, settings, sort, groupBy, filters = [], r
   // Pages pass false for what a view doesn't have.
   const sorted = sort && sort.options.find((o) => o.value === sort.value);
   const grouped = groupBy && groupBy.options.find((o) => o.value === groupBy.value);
-  const choices = (settings || []).filter(Boolean);
+  const choices = [...(settings || []), ...(onSave ? ['divider', { label: 'Save this view', icon: 'star', onClick: onSave }] : []), onDelete && { label: 'Delete this view', danger: true, onClick: onDelete }].filter(Boolean);
+  const hasView = Boolean(view || sort || groupBy || choices.length);
+  const title = view?.title || 'View';
+  // Only what you changed from how the list starts, so the button stays short.
+  const changed = [sorted && sort.value !== sort.options[0].value && sorted.label, groupBy?.value && `by ${(grouped?.label || groupBy.value).toLowerCase()}`].filter(Boolean).join(', ');
   const showSearch = finding || Boolean(search?.value);
   const showFilterPopover = shown.length > 0 || Boolean(ruleFilter?.fields?.length);
   const hasActiveFilter = set.length > 0 || activeRules.length > 0 || Boolean(search?.value);
@@ -50,26 +57,19 @@ export default function ListBar({ view, settings, sort, groupBy, filters = [], r
     <div className={cx('no-print border-b border-line', first && 'list-top')}>
       <div className="flex items-center gap-2 px-3 py-2 sm:px-5">
         <div className="no-scrollbar flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto">
-          {view && <ActionsMenu label={view.title || 'View'} items={view.items} trigger={({ open, toggle }) => (
-            <Trigger data-view-name={view.label} icon={view.icon || 'list'} aria-expanded={open} aria-label={`${view.title || 'View'}: ${view.label}`} onClick={toggle}>{view.label}<Glyph name="down" className="text-muted" /></Trigger>
-          )} />}
-          {choices.length > 0 && <ActionsMenu label="View settings" items={choices} trigger={({ open, toggle }) => (
-            <Trigger icon="settings" aria-expanded={open} aria-label="View settings" onClick={toggle}><span className="max-sm:hidden">View settings</span></Trigger>
-          )} />}
-          {(view || choices.length > 0) && (sort || groupBy || showFilterPopover) && <span aria-hidden="true" className="mx-0.5 h-4 w-px shrink-0 bg-line" />}
-          {sort && <ActionsMenu label={sort.label || 'Sort'} items={[
-            ...sort.options.map((o) => ({ label: o.label, icon: 'sort', selected: o.value === sort.value, onClick: () => sort.onChange(o.value) })),
-            ...(sort.onDir ? ['divider', { label: 'Lowest or A first', icon: 'up', selected: sort.dir !== 'desc', onClick: () => sort.onDir('asc') }, { label: 'Highest or Z first', icon: 'down', selected: sort.dir === 'desc', onClick: () => sort.onDir('desc') }] : []),
-          ]} trigger={({ open, toggle }) => (
-            <Trigger icon="sort" aria-expanded={open} aria-label={`${sort.label || 'Sort'}: ${sorted?.label || 'none'}`} onClick={toggle}><span className="max-sm:hidden">Sorted by</span> {sorted?.label || 'nothing'}</Trigger>
-          )} />}
-          {groupBy && <ActionsMenu label={groupBy.label || 'Group by'} items={groupBy.options.map((o) => ({
-            label: o.label, icon: 'folder', selected: o.value === groupBy.value, onClick: () => groupBy.onChange(o.value),
-          }))} trigger={({ open, toggle }) => (
-            <Trigger dashed={!groupBy.value} icon="folder" aria-expanded={open} aria-label={`${groupBy.label || 'Group by'}: ${grouped?.label || 'None'}`} onClick={toggle}>
-              <span className="max-sm:hidden">{groupBy.value ? 'Grouped by' : 'Group by'}</span>{groupBy.value ? ` ${grouped?.label || groupBy.value}` : ''}
+          {hasView && <ObjectActions label={title} trigger={({ open, toggle }) => (
+            <Trigger data-view-name={view?.label} icon={view?.icon || 'settings'} aria-expanded={open} aria-label={view ? `${title}: ${view.label}` : title} onClick={toggle}>
+              {view?.label || 'View'}{changed && <span className="font-normal text-muted">{changed}</span>}<Glyph name="down" className="text-muted" />
             </Trigger>
-          )} />}
+          )}>
+            {view && <MenuItems items={view.items} />}
+            {(sort || groupBy) && <div className={cx('space-y-2 px-2 py-2', view && 'border-t border-line')}>
+              {sort && <Select label={sort.label || 'Sort'} value={sort.value} options={sort.options} onChange={sort.onChange} />}
+              {sort?.onDir && <Select label="Order" value={sort.dir === 'desc' ? 'desc' : 'asc'} options={[{ value: 'asc', label: 'Lowest or A first' }, { value: 'desc', label: 'Highest or Z first' }]} onChange={sort.onDir} />}
+              {groupBy && <Select label={groupBy.label || 'Group by'} value={groupBy.value} options={groupBy.options} onChange={groupBy.onChange} />}
+            </div>}
+            {choices.length > 0 && <>{(view || sort || groupBy) && <hr className="border-line" />}<MenuItems items={choices} /></>}
+          </ObjectActions>}
           {set.map((f) => (
             <span key={f.key} className={cx(CONTROL, 'inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-edge bg-paper pl-2.5 leading-none')}>
               <span className="text-muted">{f.label}</span>

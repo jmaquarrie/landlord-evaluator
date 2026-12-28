@@ -17,6 +17,17 @@ describe('section bar (F-259)', () => {
     expect(bar.extras[0].href).toBe('#/settings/deals');
   });
 
+  it('keeps pages with nothing in them under More, except the one you are on (decision 221)', () => {
+    const unused = new Set(['whatsapp', 'scan', 'outreach']);
+    const inbox = sectionBarFor('email', undefined, { unused });
+    expect(inbox.tabs.map((t) => t.label)).toEqual(['Email', 'Calls', 'Calendar']);
+    expect(inbox.more).toEqual([{ label: 'WhatsApp', href: '#/whatsapp' }, { label: 'Scans', href: '#/scan' }]);
+    expect(sectionBarFor('scan', undefined, { unused }).tabs.map((t) => t.label)).toEqual(['Email', 'Calls', 'Calendar', 'Scans']);
+    expect(sectionBarFor('deals', undefined, { unused }).tabs.map((t) => t.label)).toContain('Buy box'); // shares its access with Outreach
+    expect(sectionBarFor('email', undefined, { unused, canNavigate: (id) => id !== 'whatsapp' }).more.map((p) => p.label)).toEqual(['Scans']);
+    expect(sectionBarFor('email').more).toEqual([]);
+  });
+
   it('keeps every recipe page under Automations', () => {
     expect(sectionBarFor('recipes').title).toBe('Automations');
     expect(sectionBarFor('recipes', 'runs').tabs.find((t) => t.active).label).toBe('Recipes');

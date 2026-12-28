@@ -272,10 +272,6 @@ function Workspace({projectId,taskId,only}) {
   return <>
     {undoBar}
     <PageHeader title={only ? PROJECT_KINDS[only].title : 'Projects & tasks'}
-      menu={[
-        { label: 'Save this view', icon: 'star', onClick: saveTaskView },
-        activeViewName && taskSavedViews.views.some((v) => v.name === activeViewName) && { label: 'Delete this view', danger: true, onClick: () => { taskSavedViews.remove(activeViewName); setActiveViewName(''); } },
-      ]}
       main={!!entities.length && { label: 'New project', onClick: newProject }}/>
     {current && <div className="mb-2 flex items-center justify-between gap-3 text-xs font-medium text-ink">
       <BackLink href="#/tasks">Projects & tasks</BackLink>
@@ -283,7 +279,8 @@ function Workspace({projectId,taskId,only}) {
     </div>}
     <ErrorNotice error={error || contacts.error || propertiesLoad.error}/>
     <ListFrame>
-    {projects.data.length>0 && <ListBar first={!current}
+    {projects.data.length>0 && <ListBar first={!current} onSave={saveTaskView}
+      onDelete={activeViewName && taskSavedViews.views.some((v) => v.name === activeViewName) && (() => { taskSavedViews.remove(activeViewName); setActiveViewName(''); })}
       view={{ title: 'View', label: activeViewName || view, icon: VIEWS[view], items: [
         ...Object.entries(VIEWS).map(([v,icon])=>({ label: v, icon, selected: !activeViewName && v===view, onClick: ()=>{ setActiveViewName(''); setView(v); } })),
         ...(taskSavedViews.views.length ? ['divider', ...taskSavedViews.views.map((v)=>({ label: v.name, icon: 'eye', selected: activeViewName===v.name, onClick: ()=>applyTaskView(v) }))] : []),

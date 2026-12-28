@@ -28,7 +28,7 @@ export function ScoreRing({ score, needsAppraisal, overlaid = false, large = fal
       title={large ? undefined : needsAppraisal ? 'Needs appraisal' : `Deal score ${numeric}/100`}
       className={cx(
         'relative inline-flex shrink-0 items-center justify-center rounded-full',
-        large ? 'h-14 w-14' : 'h-8 w-8',
+        large ? 'h-9 w-9' : 'h-8 w-8',
         overlaid ? 'bg-surface/95 shadow-sm ring-1 ring-black/5 backdrop-blur-[2px]' : 'bg-surface',
       )}
     >
@@ -46,7 +46,7 @@ export function ScoreRing({ score, needsAppraisal, overlaid = false, large = fal
           strokeDashoffset={offset}
         />
       </svg>
-      <span className={cx('absolute font-semibold leading-none tabular-nums', large ? 'text-base' : 'text-2xs', textColor)}>
+      <span className={cx('absolute font-semibold leading-none tabular-nums', large ? 'text-xs' : 'text-2xs', textColor)}>
         {needsAppraisal ? '—' : Math.round(numeric)}
       </span>
     </span>
