@@ -48,6 +48,7 @@ import serverWatchRoutes from './routes/serverWatch.js';
 import briefRoutes from './routes/brief.js';
 import viewingReplyRoutes from './routes/viewingReply.js';
 import eventRoutes from './routes/events.js';
+import rentLedgerRoutes from './routes/rentLedger.js';
 import { sameSecret, sessionFromToken, usersExist } from './domain/auth.js';
 import { dropHidden, managerMay, redact } from './domain/areaRules.js';
 import { OWNER_SETTINGS } from './routes/config.js';
@@ -266,6 +267,7 @@ export async function buildApp({ db, attachmentsDir, apiToken, staticDir, maxUpl
   await app.register(recordNameRoutes, { db });
   await app.register(viewingReplyRoutes, { db, env: agent.env || process.env, ...(fetchImpl ? { fetchImpl } : {}) });
   await app.register(eventRoutes);
+  await app.register(rentLedgerRoutes, { db, notify: agent.notify || null });
   await app.register(recordRoutes, { db, fetchImpl, ...(companiesHouseKey !== undefined ? { companiesHouseKey } : {}) });
 
   if (staticDir && existsSync(staticDir)) {

@@ -30,6 +30,7 @@ import { InvoicesPanel } from './Invoices.jsx';
 import { Behind } from '../components/Behind.jsx';
 import { UntiedLines } from '../components/UntiedLines.jsx';
 import { CategoryList, MonthsChart, PropertyTable, SyncBar, Transactions, gbp, useBehindBooks, useBooks } from './Books.jsx';
+import RentLedgerPanel from '../components/RentLedgerPanel.jsx';
 import ReportMenu, { useReport } from '../components/ReportMenu.jsx';
 import { CHART, TOOLTIP } from '../../lib/chartColours.js';
 
@@ -77,6 +78,7 @@ function Finance({ address }) {
     overview: () => <FinanceOverview filter={filter} period={period} picker={picker} onDefaultDates={useDefault} />,
     goals: () => <Goals />,
     transactions: () => <Transactions period={period} filter={filter} picker={picker} />,
+    'rent-ledger': () => <RentLedgerPanel entityId={filter.entity_id || null} canWrite={session.isOwner || Boolean(session.entity && session.canWrite(session.entity.id))} />,
     bank: () => <BankReconciliation />,
     performance: () => (
       <>
