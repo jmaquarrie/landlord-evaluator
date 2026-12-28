@@ -8,7 +8,7 @@ import { CALL_READ_NOTE, useCallDetails } from '../useCallDetails.js';
 import { ActivityButton, ActivityList } from '../components/Activity.jsx';
 import TranscriptBubbles from '../components/TranscriptBubbles.jsx';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Card, Modal, Notice, Segmented, Select, Tag, TextArea, TextInput, Toggle, cx, TextButton, Heading, Caret, DataTable, TextBox } from '../../components/ui.jsx';
+import { Button, Card, Glyph, Modal, Notice, Segmented, Select, Tag, TextArea, TextInput, Toggle, cx, TextButton, Heading, Caret, DataTable, TextBox } from '../../components/ui.jsx';
 import { decisionHref, decisionVerb } from '../../lib/decisions.js';
 import { navigate } from '../../router.js';
 import { api, useLoad } from '../api.js';
@@ -102,19 +102,7 @@ export function DirectionIcon({ direction }) {
         inbound ? 'bg-brand-soft text-brand' : 'bg-paper text-ink',
       )}
     >
-      <svg viewBox="0 0 20 20" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-        {inbound ? (
-          <>
-            <path d="M14.5 5.5 5.5 14.5" />
-            <path d="M12.5 14.5h-7v-7" />
-          </>
-        ) : (
-          <>
-            <path d="M5.5 14.5 14.5 5.5" />
-            <path d="M7.5 5.5h7v7" />
-          </>
-        )}
-      </svg>
+      <Glyph name={inbound ? 'phoneIn' : 'phoneOut'} className="h-3.5 w-3.5" />
     </span>
   );
 }
@@ -232,7 +220,7 @@ export function PendingApprovalsStrip({ onChanged, cards, recordPath }) {
           {!!sleeping.length && <span className="text-xs text-muted">{sleeping.length} snoozed</span>}
         </div>
         {isAdmin && <div className="flex flex-wrap items-center gap-3 text-xs">
-          <a href="#/settings/ai" className="font-medium text-brand hover:underline">
+          <a href="#/settings/ai" className="font-medium text-ink hover:underline">
             Approval history
           </a>
         </div>}
@@ -287,8 +275,8 @@ export function PendingApprovalsStrip({ onChanged, cards, recordPath }) {
                 </div>
                 <div className="flex shrink-0 flex-wrap items-center gap-1.5">
                   {!recordPath && <DecisionClock item={a} disabled={!!busyId} onClick={() => { setError(null); setSnooze(a); }} />}
-                  <Button size="sm" disabled={!!busyId} onClick={() => reject(a)}>{isBusy ? 'Saving…' : 'Reject'}</Button>
-                  <Button size="sm" variant="primary" disabled={!!busyId} onClick={() => { setError(null); setSaid(null); setActing(a.id); }}>{decisionVerb(a)}</Button>
+                  <Button disabled={!!busyId} onClick={() => reject(a)}>{isBusy ? 'Saving…' : 'Reject'}</Button>
+                  <Button variant="primary" disabled={!!busyId} onClick={() => { setError(null); setSaid(null); setActing(a.id); }}>{decisionVerb(a)}</Button>
                 </div>
               </div>
 
@@ -306,7 +294,7 @@ export function PendingApprovalsStrip({ onChanged, cards, recordPath }) {
                 <p className="text-muted">{decisionDate(a.snoozed_until)}</p>
               </div>
               <DecisionClock item={a} disabled={!!busyId} onClick={() => { setError(null); setSnooze(a); }} />
-              <Button size="sm" disabled={!!busyId} onClick={() => changeSnooze(a,null)}>Show now</Button>
+              <Button disabled={!!busyId} onClick={() => changeSnooze(a,null)}>Show now</Button>
             </div>
           ))}
         </details>
@@ -325,20 +313,13 @@ function EmailIcon({ urgent }) {
         urgent ? 'bg-rose-100 text-rose-700' : 'bg-amber-100 text-amber-800',
       )}
     >
-      <svg viewBox="0 0 20 20" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-        <rect x="2.5" y="4.5" width="15" height="11" rx="2" />
-        <path d="m3 5.5 7 5 7-5" />
-      </svg>
+      <Glyph name="mail" className="h-3.5 w-3.5" />
     </span>
   );
 }
 
 export function SparkleGlyph() {
-  return (
-    <svg viewBox="0 0 20 20" className="h-3.5 w-3.5 shrink-0" fill="currentColor" aria-hidden="true">
-      <path d="M10 2.25 11.75 7.5 17 9.25l-5.25 1.75L10 16.25 8.25 11 3 9.25 8.25 7.5 10 2.25ZM15.5 13.25l.75 2 2 .75-2 .75-.75 2-.75-2-2-.75 2-.75.75-2Z" />
-    </svg>
-  );
+  return <Glyph name="ai" className="h-3.5 w-3.5 shrink-0" />;
 }
 
 function futureDateIso(days = 1) {
@@ -794,7 +775,7 @@ export function AiNextStepModal({ kind, item, onClose, onCompleted }) {
             value={instruction}
             onChange={setInstruction}
           />
-          <Button size="sm" disabled={loading || !!busy} onClick={() => fetchPlan(instruction)}>
+          <Button disabled={loading || !!busy} onClick={() => fetchPlan(instruction)}>
             {loading ? 'Thinking…' : 'Suggest again'}
           </Button>
         </div>
@@ -816,7 +797,7 @@ export function AiNextStepModal({ kind, item, onClose, onCompleted }) {
                 {!data.aiPowered && (
                   <p className="mt-1 text-2xs text-muted">
                     Choose an agent in{' '}
-                    <a href="#/settings/ai" onClick={onClose} className="font-medium text-brand hover:underline">
+                    <a href="#/settings/ai" onClick={onClose} className="font-medium text-ink hover:underline">
                       Settings › AI and Hermes
                     </a>{' '}
                     for richer personalised drafts.
@@ -1065,7 +1046,7 @@ export function RunRecipePickerModal({ call = null, email = null, onClose, onSta
         ) : list.length === 0 ? (
           <div className="space-y-2 text-sm text-muted">
             <p>No recipes available yet.</p>
-            <Button size="sm" onClick={() => { onClose(); navigate('/recipes'); }}>
+            <Button onClick={() => { onClose(); navigate('/recipes'); }}>
               Open recipes
             </Button>
           </div>
@@ -1080,7 +1061,7 @@ export function RunRecipePickerModal({ call = null, email = null, onClose, onSta
                   </div>
                   {r.description && <p className="mt-0.5 truncate text-xs text-muted">{r.description}</p>}
                 </div>
-                <Button size="sm" aria-label={`Run ${r.name}`} onClick={() => pickRecipe(r)}>
+                <Button aria-label={`Run ${r.name}`} onClick={() => pickRecipe(r)}>
                   Run
                 </Button>
               </li>
@@ -1201,7 +1182,7 @@ export function TranscriptModal({ callId, initialCall = null, onClose, onChanged
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm font-semibold text-ink">
                       {call.contact_id ? (
-                        <a href={`#/contact/${encodeURIComponent(call.contact_id)}`} className="text-brand hover:underline" onClick={onClose}>
+                        <a href={`#/contact/${encodeURIComponent(call.contact_id)}`} className="text-ink hover:underline" onClick={onClose}>
                           {callerTitle}
                         </a>
                       ) : (
@@ -1240,7 +1221,7 @@ export function TranscriptModal({ callId, initialCall = null, onClose, onChanged
                     <a
                       href={`#/company/${encodeURIComponent(call.resolved_company_id)}`}
                       onClick={onClose}
-                      className="chip border border-line bg-surface text-brand hover:underline"
+                      className="chip border border-line bg-surface text-ink hover:underline"
                     >
                       {call.company_name || 'Company'}
                     </a>
@@ -1249,7 +1230,7 @@ export function TranscriptModal({ callId, initialCall = null, onClose, onChanged
                     <a
                       href={`#/property/${encodeURIComponent(call.property_id)}`}
                       onClick={onClose}
-                      className="chip border border-line bg-surface text-brand hover:underline"
+                      className="chip border border-line bg-surface text-ink hover:underline"
                     >
                       {call.property_name || 'Property'}
                     </a>
@@ -1258,7 +1239,7 @@ export function TranscriptModal({ callId, initialCall = null, onClose, onChanged
                     <a
                       href={`#/deal/${encodeURIComponent(call.resolved_deal_id)}`}
                       onClick={onClose}
-                      className="chip border border-line bg-surface text-brand hover:underline"
+                      className="chip border border-line bg-surface text-ink hover:underline"
                     >
                       {call.deal_title || 'Deal'}
                     </a>
@@ -1267,7 +1248,7 @@ export function TranscriptModal({ callId, initialCall = null, onClose, onChanged
                     <a
                       href={`#/recipes/runs/${encodeURIComponent(call.run_id)}`}
                       onClick={onClose}
-                      className="chip border border-brand/25 bg-brand-soft/60 text-brand hover:underline"
+                      className="chip border border-brand/25 bg-brand-soft/60 text-ink hover:underline"
                     >
                       {call.run_recipe_name || 'Recipe run'}
                     </a>
@@ -1573,19 +1554,19 @@ export function CallsInboxPanel({ emails = null, onEmailsChanged = null, onOpenR
         actions={
           <div className="flex flex-wrap items-center gap-1.5">
             <Segmented
-              size="sm"
+             
               label={mergedMode ? 'Calls and emails filter' : 'Calls view'}
               value={effectiveView}
               onChange={setView}
               options={filterOptions}
             />
             {mergedMode && (
-              <a href="#/email" className="px-1 text-xs font-medium text-brand hover:underline">
+              <a href="#/email" className="px-1 text-xs font-medium text-ink hover:underline">
                 All email
               </a>
             )}
             {isMock && effectiveView !== 'emails' && (
-              <ActionsMenu size="sm" disabled={!!busyKey} label={busyKey?.startsWith('sim:') ? 'Simulating…' : 'Simulate call'}
+              <ActionsMenu disabled={!!busyKey} label={busyKey?.startsWith('sim:') ? 'Simulating…' : 'Simulate call'}
                 items={MOCK_SCENARIOS.map((x) => ({ label: x.label, onClick: () => simulateCall(x.id) }))} />
             )}
           </div>
@@ -1663,7 +1644,7 @@ export function CallsInboxPanel({ emails = null, onEmailsChanged = null, onOpenR
                           {e.property_id && (
                             <a
                               href={`#/property/${encodeURIComponent(e.property_id)}`}
-                              className="chip border border-line bg-surface text-brand hover:underline"
+                              className="chip border border-line bg-surface text-ink hover:underline"
                             >
                               {e.property_name || 'Property'}
                             </a>
@@ -1678,20 +1659,20 @@ export function CallsInboxPanel({ emails = null, onEmailsChanged = null, onOpenR
                       )}
 
                       <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                        <Button size="sm" variant="primary" onClick={() => navigate(`/email/${encodeURIComponent(e.id)}`)}>
+                        <Button variant="primary" onClick={() => navigate(`/email/${encodeURIComponent(e.id)}`)}>
                           Open
                         </Button>
-                        <Button size="sm" variant="primary" disabled={!!busyKey} onClick={() => setAiTarget({ kind: 'email', item: e })}>
+                        <Button variant="primary" disabled={!!busyKey} onClick={() => setAiTarget({ kind: 'email', item: e })}>
                           <SparkleGlyph />
                           AI next step
                         </Button>
-                        <Button size="sm" disabled={!!busyKey} onClick={() => setTaskTarget({ kind: 'email', item: e })}>
+                        <Button disabled={!!busyKey} onClick={() => setTaskTarget({ kind: 'email', item: e })}>
                           Task
                         </Button>
-                        <Button size="sm" disabled={!!busyKey} onClick={() => setRunTarget({ kind: 'email', item: e })}>
+                        <Button disabled={!!busyKey} onClick={() => setRunTarget({ kind: 'email', item: e })}>
                           Run recipe
                         </Button>
-                        <Button size="sm" disabled={!!busyKey} onClick={() => markEmailDone(e)}>
+                        <Button disabled={!!busyKey} onClick={() => markEmailDone(e)}>
                           {busyKey === `done:${e.id}` ? 'Saving…' : 'Mark done'}
                         </Button>
                       </div>
@@ -1730,7 +1711,7 @@ export function CallsInboxPanel({ emails = null, onEmailsChanged = null, onOpenR
                             {c.contact_id ? (
                               <a
                                 href={`#/contact/${encodeURIComponent(c.contact_id)}`}
-                                className="truncate text-sm font-semibold text-brand hover:underline"
+                                className="truncate text-sm font-semibold text-ink hover:underline"
                               >
                                 {displayName}
                               </a>
@@ -1770,7 +1751,7 @@ export function CallsInboxPanel({ emails = null, onEmailsChanged = null, onOpenR
                         {c.property_id && (
                           <a
                             href={`#/property/${encodeURIComponent(c.property_id)}`}
-                            className="chip border border-line bg-surface text-brand hover:underline"
+                            className="chip border border-line bg-surface text-ink hover:underline"
                           >
                             {c.property_name || 'Property'}
                           </a>
@@ -1778,7 +1759,7 @@ export function CallsInboxPanel({ emails = null, onEmailsChanged = null, onOpenR
                         {c.run_id && (
                           <a
                             href={`#/recipes/runs/${encodeURIComponent(c.run_id)}`}
-                            className="chip border border-brand/25 bg-brand-soft/60 text-brand hover:underline"
+                            className="chip border border-brand/25 bg-brand-soft/60 text-ink hover:underline"
                           >
                             {c.run_recipe_name || 'Recipe run'}
                           </a>
@@ -1793,18 +1774,18 @@ export function CallsInboxPanel({ emails = null, onEmailsChanged = null, onOpenR
                     )}
 
                     <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                      <Button size="sm" variant="primary" onClick={() => setActiveCall(c)}>
+                      <Button variant="primary" onClick={() => setActiveCall(c)}>
                         Transcript
                       </Button>
-                      <Button size="sm" variant="primary" disabled={!!busyKey} onClick={() => setAiTarget({ kind: 'call', item: c })}>
+                      <Button variant="primary" disabled={!!busyKey} onClick={() => setAiTarget({ kind: 'call', item: c })}>
                         <SparkleGlyph />
                         AI next step
                       </Button>
-                      <Button size="sm" disabled={!!busyKey} onClick={() => setTaskTarget({ kind: 'call', item: c })}>
+                      <Button disabled={!!busyKey} onClick={() => setTaskTarget({ kind: 'call', item: c })}>
                         Task
                       </Button>
                       <Button
-                        size="sm"
+                       
                         disabled={!!busyKey}
                         onClick={() => {
                           if (typeof onOpenRunModal === 'function') onOpenRunModal({ call: c });
@@ -1813,11 +1794,11 @@ export function CallsInboxPanel({ emails = null, onEmailsChanged = null, onOpenR
                       >
                         Run recipe
                       </Button>
-                      <Button size="sm" disabled={!!busyKey} onClick={() => callBack(c)}>
+                      <Button disabled={!!busyKey} onClick={() => callBack(c)}>
                         {busyKey === `callback:${c.id}` ? 'Calling…' : 'Call back'}
                       </Button>
                       {!isArchivedView && c.inbox_state !== 'archived' && (
-                        <Button size="sm" disabled={!!busyKey} onClick={() => archiveCall(c)}>
+                        <Button disabled={!!busyKey} onClick={() => archiveCall(c)}>
                           {busyKey === `archive:${c.id}` ? 'Archiving…' : 'Archive'}
                         </Button>
                       )}

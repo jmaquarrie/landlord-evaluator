@@ -14,7 +14,7 @@ export default function HpiValuationCard({ propertyId, canWrite = false, onSaved
 
   const data = useLoad(
     () => api.get(`/api/properties/${propertyId}/hpi-estimate`, { ...(region ? { region } : {}) }),
-    [propertyId, region],
+    `hpi:${propertyId}:${region}`,
   );
 
   const d = data.data;
@@ -52,7 +52,6 @@ export default function HpiValuationCard({ propertyId, canWrite = false, onSaved
       actions={
         <div className="flex flex-wrap items-center gap-2">
           <Picker
-            size="sm"
             aria-label="HPI region"
             value={region || d?.region || 'united-kingdom'}
             onChange={(e) => setRegion(e.target.value)}
@@ -81,7 +80,7 @@ export default function HpiValuationCard({ propertyId, canWrite = false, onSaved
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-display text-2xl font-semibold tabular-nums text-ink">{gbp0(d.estimatedValue)}</span>
+                  <span className="font-display text-xl font-semibold tabular-nums text-ink">{gbp0(d.estimatedValue)}</span>
                   <Tag tone="check">Estimate</Tag>
                   <Tag tone={d.changePct >= 0 ? 'success' : 'danger'}>
                     {d.changePct >= 0 ? '+' : ''}{d.changePct}%
@@ -92,7 +91,7 @@ export default function HpiValuationCard({ propertyId, canWrite = false, onSaved
                 </p>
               </div>
               {canWrite && (
-                <Button size="sm" disabled={saving} onClick={saveEstimate}>
+                <Button disabled={saving} onClick={saveEstimate}>
                   {saving ? 'Saving…' : 'Save as index valuation'}
                 </Button>
               )}

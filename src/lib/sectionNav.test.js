@@ -7,12 +7,12 @@ import { addAreaSearch, readAreaSearches, removeAreaSearch } from './areaSearche
 describe('section bar (F-259)', () => {
   it('shows the section title with every page in it and marks the current one', () => {
     const bar = sectionBarFor('deal-inbox');
-    expect(bar.title).toBe('Portfolio');
-    expect(bar.tabs.map((t) => t.label)).toEqual(['My Properties', 'Deals', 'Opportunities', 'Research', 'Rental rules', 'Owners']);
+    expect(bar.title).toBe('Deals');
+    expect(bar.tabs.map((t) => t.label)).toEqual(['Pipeline', 'Opportunities', 'Area finder', 'Rents', 'Buy box', 'Outreach']);
+    expect(sectionBarFor('portfolio').tabs.map((t) => t.label)).toEqual(['Properties', 'Rental rules', 'Owners']);
     expect(bar.page).toBe('Opportunities');
     expect(bar.tabs.find((t) => t.active).label).toBe('Opportunities');
-    const deals = sectionBarFor('deals').tabs.find((t) => t.active);
-    expect(deals.pages.map((p) => p.label)).toEqual(['Pipeline', 'Buy box & assumptions', 'Outreach']);
+    expect(sectionBarFor('assumptions').page).toBe('Buy box');
     expect(bar.extras[0].href).toBe('#/settings/research');
   });
 
@@ -42,7 +42,7 @@ describe('section bar (F-259)', () => {
     expect(tab('finance', 'insurance')).toBe('Insurance');
     expect(tab('finance', 'balance-sheet')).toBe('Reports');
     expect(tab('dashboards')).toBe('Dashboards');
-    expect(sectionBarFor('reports')).toMatchObject({ page: 'Report Marketplace' });
+    expect(sectionBarFor('reports')).toMatchObject({ page: 'Reports' });
     expect(sectionBarFor('growth')).toMatchObject({ page: 'Capital and growth' });
   });
 

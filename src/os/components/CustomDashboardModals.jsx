@@ -1,13 +1,15 @@
 // Shared HubSpot-style modals for Custom Dashboards:
 // - DashboardFormModal: create or rename/edit a custom dashboard
 // - AddToDashboardModal: assign a report to one or more custom dashboards (+ quick-create)
-// - AddReportsToDashboardModal: pick saved reports to display on a custom dashboard
+// - AddReportsToDashboardModal: pick reports, yours or the app's own, to display on a custom dashboard
 import { useEffect, useMemo, useState } from 'react';
 import { Button, TextInput, Input, Toggle } from '../../components/ui.jsx';
 import { stored } from '../../lib/format.js';
 import { api, useLoad } from '../api.js';
 import { Loading } from '../components.jsx';
 import { navigate } from '../../router.js';
+import { READY_MADE } from '../../lib/reportLibrary.js';
+import { useSession } from '../session.jsx';
 import FormModal from './FormModal.jsx';
 
 export function DashboardFormModal({ open, dashboard = null, onClose, onSaved }) {
@@ -84,10 +86,12 @@ function TickList({ rows, checked, toggle, end }) {
   );
 }
 
+const NONE = []; // one list, so the popup doesn't start again each time it is drawn
+
 export function AddToDashboardModal({
   open,
   report = null,
-  selectedIds = [],
+  selectedIds = NONE,
   dashboards = [],
   onClose,
   onChangeIds,
@@ -142,9 +146,9 @@ export function AddToDashboardModal({
     setSaving(true);
     setError(null);
     try {
-      const updated = await api.patch(`/api/report-builder/reports/${encodeURIComponent(report.id)}`, {
-        dashboard_ids: checked,
-      });
+      const updated = report.ready_made
+        ? await api.put('/api/report-builder/ready-made', { report_id: report.id, dashboard_ids: checked })
+        : await api.patch(`/api/report-builder/reports/${encodeURIComponent(report.id)}`, { dashboard_ids: checked });
       onChangeIds?.(checked);
       onSaved?.(updated);
       await onDashboardsReload?.();
@@ -173,6 +177,7 @@ export function AddToDashboardModal({
 }
 
 export function AddReportsToDashboardModal({ open, dashboard, onClose, onSaved }) {
+  const session = useSession();
   const reportsLoad = useLoad(
     () => (open ? api.get('/api/report-builder/reports') : Promise.resolve([])),
     `add-rep-dash-${open ? 'open' : 'closed'}`,
@@ -191,11 +196,12 @@ export function AddReportsToDashboardModal({ open, dashboard, onClose, onSaved }
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return (reportsLoad.data || []).filter((r) => {
-      if (!q) return true;
-      return `${r.name} ${r.description || ''} ${r.object_type}`.toLowerCase().includes(q);
-    });
-  }, [reportsLoad.data, search]);
+    const own = (reportsLoad.data || []).map((r) => ({ ...r, group: stored(r.object_type) }));
+    // One owner's card is added from the report itself, so it is only here while it is on.
+    const extra = (dashboard?.reports || []).filter((r) => r.ready_made && !READY_MADE.some((x) => x.id === r.id)).map((r) => ({ ...r, group: session.entityById[r.id.split('/')[2]]?.name || 'One owner' }));
+    return [...own, ...(session.can('finance') ? [...extra, ...READY_MADE] : [])]
+      .filter((r) => !q || `${r.name} ${r.description || ''} ${r.group}`.toLowerCase().includes(q));
+  }, [reportsLoad.data, search, dashboard, session]);
 
   const toggle = (id) => {
     setChecked((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
@@ -222,10 +228,10 @@ export function AddReportsToDashboardModal({ open, dashboard, onClose, onSaved }
   return (
     <FormModal title={dashboard?.name ? `Reports on “${dashboard.name}”` : 'Add reports'} onClose={onClose} save={save} busy={saving} disabled={reportsLoad.loading} error={error || reportsLoad.error}
       left={dashboard?.id && <Button onClick={() => { onClose?.(); navigate(`/reports/new?dashboard=${encodeURIComponent(dashboard.id)}`); }}>New report</Button>}>
-      <Input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search saved reports" aria-label="Search saved reports" className="w-full" />
+      <Input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search reports" aria-label="Search reports" className="w-full" />
       {reportsLoad.loading ? <Loading /> : filtered.length === 0 ? (
-        <p className="py-4 text-center text-sm text-muted">{(reportsLoad.data || []).length === 0 ? 'No saved reports yet. Press New report to make one.' : 'No reports match.'}</p>
-      ) : <TickList rows={filtered} checked={checked} toggle={toggle} end={(r) => stored(r.object_type)} />}
+        <p className="py-4 text-center text-sm text-muted">No reports match.</p>
+      ) : <TickList rows={filtered} checked={checked} toggle={toggle} end={(r) => r.group} />}
       {checked.length > 0 && <p className="text-xs text-muted">{checked.length} chosen</p>}
     </FormModal>
   );

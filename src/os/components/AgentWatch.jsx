@@ -48,7 +48,7 @@ function AgentQuestions({ a, defaultFee, act, onFee }) {
   const rate = a.fee_percent ?? defaultFee;
   return (
     <Card title={`Questions for ${a.company || a.name}`} info="Found by comparing posted statements, tenancies, repairs and local rents. Check each one before you ask: a wrong tenancy rent or fee here will give a wrong answer."
-      actions={<Button size="sm" onClick={onFee}>Agreed fee</Button>}>
+      actions={<Button onClick={onFee}>Agreed fee</Button>}>
       {!open.length ? <p className="text-sm text-muted">Nothing to ask. Fees are checked against {rate == null ? 'no agreed rate yet' : `${rate}% of rent`}.</p> : (
         <>
           <ul className="-mt-1 divide-y divide-line">
@@ -86,7 +86,7 @@ function AgentQuestions({ a, defaultFee, act, onFee }) {
             {closed.map((i) => (
               <li key={i.id} className="flex items-center justify-between gap-3 py-2 text-xs">
                 <span className="min-w-0"><span className="font-medium text-ink">{i.title}</span> <span className="text-muted">{i.status === 'sorted' ? 'Sorted' : 'Not a problem'}</span></span>
-                <Button size="sm" onClick={() => set(i.id, 'open')}>Put back</Button>
+                <Button onClick={() => set(i.id, 'open')}>Put back</Button>
               </li>
             ))}
           </ul>

@@ -18,6 +18,7 @@ import {
   YAxis,
 } from 'recharts';
 import { cx, DataTable } from '../../components/ui.jsx';
+import { ChartTooltip } from '../../components/ChartTooltip.jsx';
 import { CHART, SERIES } from '../../lib/chartColours.js';
 import { adds, groupLabel, withTotals } from '../../lib/reportLabels.js';
 import { stored } from '../../lib/format.js';
@@ -68,13 +69,6 @@ export function formatCellValue(value, type = 'text') {
   return String(value);
 }
 
-const tooltipStyle = {
-  borderRadius: 12,
-  borderColor: CHART.grid,
-  boxShadow: '0 8px 24px -8px rgba(15, 26, 22, 0.16)',
-  fontSize: 12,
-};
-
 function shortLabel(val, max = 18) {
   const s = String(val ?? '—');
   return s.length > max ? `${s.slice(0, max - 1)}…` : s;
@@ -109,8 +103,8 @@ export default function ReportChart({ result, chartTypeOverride = null, height =
             data-figure=""
             className="flex flex-col justify-center rounded-lg border border-line bg-paper/60 px-4 py-4"
           >
-            <div className="truncate text-2xs font-semibold uppercase tracking-wide text-muted">{m.label}</div>
-            <div className={cx('mt-1 font-display font-bold tabular-nums tracking-tight', compact ? 'text-2xl' : 'text-3xl sm:text-4xl', idx === 0 ? 'text-brand' : 'text-ink')}>
+            <div className="truncate text-xs font-medium text-muted">{m.label}</div>
+            <div className={cx('mt-1 font-display font-semibold tabular-nums tracking-tight', compact ? 'text-xl' : 'text-4xl', idx === 0 ? 'text-brand' : 'text-ink')}>
               {pickable({ children: formatReportValue(result.totals?.[m.key] ?? 0, m.format) })}
             </div>
             <div className="mt-1 text-2xs text-muted">
@@ -285,11 +279,14 @@ export default function ReportChart({ result, chartTypeOverride = null, height =
               )} />
             </Pie>
             <Tooltip
-              formatter={(v) => [
-                `${formatReportValue(v, primaryFormat)}${whole ? ` (${total > 0 ? Math.round((Number(v) / total) * 100) : 0}%)` : ''}`,
-                series[0]?.label || 'Value',
-              ]}
-              contentStyle={tooltipStyle}
+              content={
+                <ChartTooltip
+                  formatter={(v) => [
+                    `${formatReportValue(v, primaryFormat)}${whole ? ` (${total > 0 ? Math.round((Number(v) / total) * 100) : 0}%)` : ''}`,
+                    series[0]?.label || 'Value',
+                  ]}
+                />
+              }
             />
             <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: 12 }} />
           </PieChart>
@@ -308,12 +305,15 @@ export default function ReportChart({ result, chartTypeOverride = null, height =
             <XAxis type="number" allowDecimals={!counting} tickFormatter={(v) => formatReportValue(v, primaryFormat, { compact: true })} tick={AXIS_TICK} axisLine={{ stroke: GRID_COLOR }} tickLine={false} />
             <YAxis type="category" dataKey="dimension" width={compact ? 92 : 132} tickFormatter={(v) => shortLabel(v, compact ? 13 : 20)} tick={AXIS_TICK} axisLine={false} tickLine={false} />
             <Tooltip
-              formatter={(v, name) => {
-                const s = series.find((x) => x.label === name || x.key === name);
-                return [formatReportValue(v, s?.format || primaryFormat), name];
-              }}
+              content={
+                <ChartTooltip
+                  formatter={(v, name) => {
+                    const s = series.find((x) => x.label === name || x.key === name);
+                    return [formatReportValue(v, s?.format || primaryFormat), name];
+                  }}
+                />
+              }
               cursor={{ fill: CHART.hover }}
-              contentStyle={tooltipStyle}
             />
             {series.length > 1 && <Legend iconType="square" iconSize={9} wrapperStyle={{ fontSize: 11 }} />}
             {series.map((s, idx) => (
@@ -343,11 +343,14 @@ export default function ReportChart({ result, chartTypeOverride = null, height =
             <XAxis dataKey="dimension" tickFormatter={(v) => shortLabel(v, 14)} tick={AXIS_TICK} axisLine={{ stroke: GRID_COLOR }} tickLine={false} />
             <YAxis allowDecimals={!counting} tickFormatter={(v) => formatReportValue(v, primaryFormat, { compact: true })} tick={AXIS_TICK} axisLine={false} tickLine={false} width={compact ? 52 : 68} />
             <Tooltip
-              formatter={(v, name) => {
-                const s = series.find((x) => x.label === name || x.key === name);
-                return [formatReportValue(v, s?.format || primaryFormat), name];
-              }}
-              contentStyle={tooltipStyle}
+              content={
+                <ChartTooltip
+                  formatter={(v, name) => {
+                    const s = series.find((x) => x.label === name || x.key === name);
+                    return [formatReportValue(v, s?.format || primaryFormat), name];
+                  }}
+                />
+              }
             />
             {series.length > 1 && <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: 11 }} />}
             {series.map((s, idx) => (
@@ -378,11 +381,14 @@ export default function ReportChart({ result, chartTypeOverride = null, height =
             <XAxis dataKey="dimension" tickFormatter={(v) => shortLabel(v, 14)} tick={AXIS_TICK} axisLine={{ stroke: GRID_COLOR }} tickLine={false} />
             <YAxis allowDecimals={!counting} tickFormatter={(v) => formatReportValue(v, primaryFormat, { compact: true })} tick={AXIS_TICK} axisLine={false} tickLine={false} width={compact ? 52 : 68} />
             <Tooltip
-              formatter={(v, name) => {
-                const s = series.find((x) => x.label === name || x.key === name);
-                return [formatReportValue(v, s?.format || primaryFormat), name];
-              }}
-              contentStyle={tooltipStyle}
+              content={
+                <ChartTooltip
+                  formatter={(v, name) => {
+                    const s = series.find((x) => x.label === name || x.key === name);
+                    return [formatReportValue(v, s?.format || primaryFormat), name];
+                  }}
+                />
+              }
             />
             {series.length > 1 && <Legend iconType="square" iconSize={9} wrapperStyle={{ fontSize: 11 }} />}
             {series.map((s, idx) => (
@@ -415,12 +421,15 @@ export default function ReportChart({ result, chartTypeOverride = null, height =
           <XAxis dataKey="dimension" tickFormatter={(v) => shortLabel(v, 14)} tick={AXIS_TICK} axisLine={{ stroke: GRID_COLOR }} tickLine={false} />
           <YAxis allowDecimals={!counting} tickFormatter={(v) => formatReportValue(v, primaryFormat, { compact: true })} tick={AXIS_TICK} axisLine={false} tickLine={false} width={compact ? 52 : 68} />
           <Tooltip
-            formatter={(v, name) => {
-              const s = series.find((x) => x.label === name || x.key === name);
-              return [formatReportValue(v, s?.format || primaryFormat), name];
-            }}
+            content={
+              <ChartTooltip
+                formatter={(v, name) => {
+                  const s = series.find((x) => x.label === name || x.key === name);
+                  return [formatReportValue(v, s?.format || primaryFormat), name];
+                }}
+              />
+            }
             cursor={{ fill: CHART.hover }}
-            contentStyle={tooltipStyle}
           />
           {series.length > 1 && <Legend iconType="square" iconSize={9} wrapperStyle={{ fontSize: 11 }} />}
           {series.map((s, idx) => (

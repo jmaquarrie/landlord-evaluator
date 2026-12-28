@@ -15,7 +15,7 @@ export default function SourceEmails({ type, id, className = '' }) {
   return (
     <p className={`flex flex-wrap items-center gap-x-3 gap-y-1 text-xs ${className}`}>
       {emails.map((e) => (
-        <a key={e.id} href={`#/email/${encodeURIComponent(e.id)}`} className="inline-flex min-w-0 max-w-full items-center gap-1.5 font-medium text-brand hover:underline">
+        <a key={e.id} href={`#/email/${encodeURIComponent(e.id)}`} className="inline-flex min-w-0 max-w-full items-center gap-1.5 font-medium text-ink hover:underline">
           <Glyph name="mail" className="shrink-0" />
           <span className="truncate">From email: {e.subject || '(no subject)'}</span>
           <span className="shrink-0 font-normal text-muted">{dayMonth(e.received_at)}</span>

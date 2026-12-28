@@ -17,7 +17,7 @@ export default function OfferPackPage({ id }) {
   const a = useMemo(() => (deal ? analyseDeal(deal, assumptions, buyBox) : null), [deal, assumptions, buyBox]);
   if (!deal) return <p className="p-8">Deal not found.</p>;
 
-  if (a.needsAppraisal) return <p className="p-8">Complete the appraisal before preparing an offer pack. <a className="text-brand underline" href={'#/deal/' + deal.id + '/brr'}>Add figures</a></p>;
+  if (a.needsAppraisal) return <p className="p-8">Complete the appraisal before preparing an offer pack. <a className="text-ink underline decoration-edge underline-offset-2" href={'#/deal/' + deal.id + '/brr'}>Add figures</a></p>;
 
   const offer = deal.offers?.[0]?.amount ?? a.maxOffer ?? a.inputs.purchasePrice;
   const pitch =
@@ -37,7 +37,7 @@ export default function OfferPackPage({ id }) {
       </div>
       <article className="mx-auto max-w-3xl space-y-4 bg-surface p-10 text-sm text-ink shadow-sm print:max-w-none print:p-0 print:shadow-none">
         <header className="border-b border-line pb-4">
-          <p className="text-xs uppercase tracking-wide text-muted">Offer summary · {new Date().toLocaleDateString('en-GB')}</p>
+          <p className="text-xs text-muted">Offer summary · {new Date().toLocaleDateString('en-GB')}</p>
           <h1 className="mt-1 text-2xl font-semibold text-ink">{deal.address}</h1>
           <p className="text-muted">
             {deal.postcode} · {deal.beds} bed {deal.propertyType} · asking {gbp(deal.askingPrice)}

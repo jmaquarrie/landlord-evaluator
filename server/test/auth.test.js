@@ -502,10 +502,18 @@ describe('per-entity access', () => {
 
   it('saves how the app looks to each person, and only known kinds of choice', async () => {
     const save = (appearance, who = 'accountant') => call('PATCH', '/api/auth/preferences', { appearance }, who);
-    expect((await save({ accent: 'blue', background: false, page: 'sunrise', pattern: 'skyline', motion: true, extra: 'x' })).body.preferences.appearance).toEqual({ accent: 'blue', background: false, page: 'sunrise', pattern: 'skyline', motion: true });
+    expect((await save({ accent: 'blue', background: false, page: 'sunrise', pattern: 'skyline', motion: true, look: 'clean', extra: 'x' })).body.preferences.appearance).toEqual({ accent: 'blue', background: false, page: 'sunrise', pattern: 'skyline', motion: true, look: 'clean' });
     expect((await call('GET', '/api/auth/me', null, 'owner')).body.preferences.appearance).toBeUndefined();
     for (const bad of [{ accent: 'red;}' }, { font: 4 }, [], 'blue']) expect((await save(bad)).status).toBe(400);
     expect((await save(null)).body.preferences.appearance).toBeUndefined();
+  });
+
+  it('keeps the pages and records each person pinned, and refuses anything else', async () => {
+    const pin = (pinned) => call('PATCH', '/api/auth/preferences', { pinned }, 'accountant');
+    expect((await pin([{ path: '/property/a-1', label: ' 12 Sample Street ', extra: 1 }])).body.preferences.pinned).toEqual([{ path: '/property/a-1', label: '12 Sample Street' }]);
+    expect((await call('GET', '/api/auth/me', null, 'owner')).body.preferences.pinned).toBeUndefined();
+    for (const bad of ['x', [{ path: 'https://x.test', label: 'x' }], [{ path: '/deals', label: '' }], [null], Array(13).fill({ path: '/deals', label: 'x' })]) expect((await pin(bad)).status).toBe(400);
+    expect((await pin([])).body.preferences.pinned).toEqual([]);
   });
 
   it('scopes Notification Center items, settings, and dismissals per user and entity access', async () => {

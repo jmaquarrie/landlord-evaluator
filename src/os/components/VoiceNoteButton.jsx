@@ -96,7 +96,7 @@ export default function VoiceNoteButton({
 
   return (
     <>
-      <Button size={size} onClick={() => { setOpen(true); setError(''); setStructured(null); }}>
+      <Button onClick={() => { setOpen(true); setError(''); setStructured(null); }}>
         {label}
       </Button>
       <Modal
@@ -118,7 +118,7 @@ export default function VoiceNoteButton({
         <div className="space-y-3">
           {error && <Notice tone="warning">{error}</Notice>}
           <div className="flex flex-wrap items-center gap-2">
-            <Button variant={listening ? 'danger' : 'secondary'} size="sm" onClick={listening ? stop : start}>
+            <Button variant={listening ? 'danger' : 'secondary'} onClick={listening ? stop : start}>
               {listening ? 'Stop' : 'Record'}
             </Button>
             <span className="text-xs text-muted">

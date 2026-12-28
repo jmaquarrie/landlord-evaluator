@@ -80,3 +80,10 @@ export const sharePct = (s) => `${(Number(s) * 100).toFixed(Number(s) * 100 % 1 
 export function initials(name = '') {
   return name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('') || '?';
 }
+
+/** UK tax year containing `iso`: 6 April to 5 April. */
+export function taxYear(iso) {
+  const y = Number(iso.slice(0, 4));
+  const startYear = iso.slice(5) >= '04-06' ? y : y - 1;
+  return { start: `${startYear}-04-06`, end: `${startYear + 1}-04-05`, label: `${startYear}/${String(startYear + 1).slice(2)}` };
+}

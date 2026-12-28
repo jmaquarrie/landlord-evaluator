@@ -88,7 +88,7 @@ describe('the main menu', () => {
     expect(DESTINATIONS.slice(0, 2)).toMatchObject([{ label: null, ids: ['today', 'dashboards'] }, { label: 'Inbox' }]);
   });
   it('finds a home for pages that left the menu, and for groups that have gone', () => {
-    expect(['deal-inbox', 'rents', 'growth'].map((id) => destinationOf(id).label)).toEqual(['Portfolio', 'Portfolio', 'Finance']);
+    expect(['deal-inbox', 'rents', 'growth'].map((id) => destinationOf(id).label)).toEqual(['Deals', 'Deals', 'Finance']);
     expect(destinationOf('reports')).toBeNull();
     const all = DESTINATIONS.flatMap((d) => d.ids);
     for (const ids of Object.values(EARLIER_GROUPS)) for (const id of ids) expect(all).toContain(id);

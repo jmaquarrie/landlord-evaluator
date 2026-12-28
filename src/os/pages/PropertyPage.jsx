@@ -2,13 +2,15 @@ import { fixedTermsApply } from '../../lib/rentalLaw.js';
 import { tenancyFlags } from '../summaries.js';
 import PropertyPlan from '../plan/PropertyPlan.jsx';
 import { RowTick, useTicked } from '../components/SelectRows.jsx';
+import RecordPage, { Details } from '../components/RecordPage.jsx';
+import DailyBrief from '../components/DailyBrief.jsx';
 import RecordEmails, { emailWhen } from '../components/RecordEmails.jsx';
 import RecordRecipe from '../components/RecordRecipe.jsx';
 import PortalLinkButton from '../components/PortalLinkButton.jsx';
 import { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { Button, Card, Notice, Row, Sections, Select, Stat, Tabs, Tag, TextInput, cx, TextButton, BackLink, Heading, Caret, FigureRow } from '../../components/ui.jsx';
+import { Button, Card, IconButton, Notice, Row, Sections, Select, Stat, Tag, TextInput, cx, TextButton, Heading, Caret, FigureRow, Info } from '../../components/ui.jsx';
 import { toastSaved } from '../toast.js';
 import { lookupPostcode } from '../../lib/data/postcodes.js';
 import { navigate } from '../../router.js';
@@ -17,7 +19,7 @@ import { useAgencyChoices } from '../agencyChoices.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 import { useSession } from '../session.jsx';
 import { ownerName } from '../components/RecordOwner.jsx';
-import { CustomFieldInputs, EntityChip, ErrorNotice, RecordError, Loading, PageHeader, RequireServer, Table, TableHeader, formatCustom, useFieldDefs } from '../components.jsx';
+import { CustomFieldInputs, EntityChip, ErrorNotice, RecordError, Loading, RequireServer, SkeletonDetail, SkeletonList, Table, TableHeader, formatCustom, useFieldDefs } from '../components.jsx';
 import DriveFiles from '../DriveFiles.jsx';
 import LinkedRecords from '../components/LinkedRecords.jsx';
 import { RecordModal, RecordSection } from '../records.jsx';
@@ -27,7 +29,7 @@ import { AreaFlags } from './PlanningPage.jsx';
 import { WhatToDo } from './AdvicePage.jsx';
 import { PROPERTY_TABS, findSection, tabsFor } from '../../lib/pageSections.js';
 import { PropertyArea } from './AreaPage.jsx';
-import { HomeDetails, PropertyProjects, ServiceCharges, PropertyAnswer } from '../components/PropertyFacts.jsx';
+import { homeRows, PropertyFigures, PropertyProjects, ServiceCharges } from '../components/PropertyFacts.jsx';
 import { PropertyPerformance } from './PerformancePage.jsx';
 import { useBooks } from './Books.jsx';
 import { usePhotoUrl } from '../useAuthImage.js';
@@ -39,6 +41,8 @@ import { stored } from '../../lib/format.js';
 import { PropertyRentalRules } from './RentalRulesPage.jsx';
 import { Journey } from './Investor.jsx';
 import { TranscriptModal, formatLondonDateTime } from '../components/CallsInbox.jsx';
+import { endpoint, openRepairs } from '../plan/Maintenance.jsx';
+import RecordSummary from '../components/RecordSummary.jsx';
 import FormModal, { Fields, More, Rows } from '../components/FormModal.jsx';
 
 export { tenancyFlags };
@@ -53,11 +57,12 @@ export default function PropertyPage({ id, tab }) {
 function Property({ id, address }) {
   const session = useSession();
   const prop = useLoad(() => api.get(`/api/properties/${id}`), id);
-  if (prop.loading) return <Loading />;
+  const repairs = useLoad(() => (session.can('work') ? api.get(endpoint(id)).then(openRepairs).catch(() => 0) : Promise.resolve(0)), `open-repairs-${id}`);
+  if (prop.loading) return <SkeletonDetail />;
   if (prop.error) return <RecordError error={prop.error} name="Property" onRetry={prop.reload} back={{ label: 'properties', href: '#/portfolio' }} />;
   const p = prop.data;
   const canWrite = session.canWrite(p.entity_id);
-  const tabs = tabsFor(PROPERTY_TABS, session);
+  const tabs = tabsFor(PROPERTY_TABS, session).map((t) => (t.id === 'maintenance' ? { ...t, count: repairs.data } : t));
   const { tab, section } = findSection(tabs, address);
   const parts = {
     projects: () => <PropertyProjects p={p} />,
@@ -103,24 +108,106 @@ function Property({ id, address }) {
     emails: () => <RecordEmails query={{ property_id: p.id }} name={p.name} />,
     activity: () => <><Journey p={p} /><PropertyLogCard propertyId={p.id} /></>,
   };
-  // Overview keeps its closed rows in the left column, so the photo and map beside it never push them down (F-592).
-  const rows = (list) => <Sections key={tab.id} name={`property:${tab.id}`} sections={list} wanted={section}>{(part) => parts[part]()}</Sections>;
-  const beside = tab.id === 'overview';
+  const overview = tab.id === 'overview';
   return (
-    <>
-      <BackLink className="lg:hidden" href="#/portfolio/properties">Portfolio</BackLink>
-      <PageHeader
-        title={p.name}
-        subtitle={[p.address, p.postcode, NATIONS.find((n) => n.value === p.nation)?.label, p.strategy && p.strategy !== 'single_let' ? STRATEGIES.find((s) => s.value === p.strategy)?.label : null].filter(Boolean).join(' · ')}
-        switcher={false}
-        actions={<><EntityChip id={p.entity_id} /><RecordRecipe type="property" record={p}>{canWrite && <PortalLinkButton kind="tenant_repair" propertyId={p.id} label="Tenant repair link" />}</RecordRecipe></>}
-      />
-      {tab.id !== 'maintenance' && p.postcode && <div className="-mt-1.5 mb-3"><AreaFlags postcode={p.postcode} /></div>}
-      <div className="mb-3">
-        <Tabs tabs={tabs} active={tab.id} onChange={(t) => navigate(`/property/${id}/${t}`)} />
-      </div>
-      {beside ? <Overview p={p} canWrite={canWrite} reload={prop.reload}>{rows(tab.sections.filter((s) => !s.main))}</Overview> : rows(tab.sections)}
-    </>
+    <PropertyFrame p={p} canWrite={canWrite} reload={prop.reload} tabs={tabs} tab={tab.id}>
+      {overview && <>
+        <RecordSummary type="property" id={p.id} />
+        <PropertyFigures p={p} />
+        <DailyBrief Card={PlainSection} title="Needs doing" filter={{ property_id: p.id }} count={0} on={p.name} />
+        <LatestActivity p={p} />
+        <PropertyLogCard propertyId={p.id} />
+      </>}
+      <Sections key={tab.id} name={`property:${tab.id}`} sections={tab.sections.filter((s) => s.id !== 'overview')} wanted={section}>{(part) => parts[part]()}</Sections>
+    </PropertyFrame>
+  );
+}
+
+/** A heading over a list, with a line under it and no box. */
+const PlainSection = ({ title, info, actions, children }) => (
+  <section>
+    <div className="flex min-h-[36px] items-center justify-between gap-2 border-b border-line pb-1.5">
+      <span className="flex items-center gap-1.5"><Heading as="h2">{title}</Heading>{info && <Info>{info}</Info>}</span>{actions}
+    </div>
+    {children}
+  </section>
+);
+
+/** The last few things that happened here. The rest are under Activity. */
+function LatestActivity({ p }) {
+  const session = useSession();
+  const show = session.isOwner && session.isAdmin;
+  const history = useLoad(() => (show ? api.get(`/api/investor/history/${p.id}`).catch(() => null) : Promise.resolve(null)), `latest-${p.id}:${show}`);
+  const events = (history.data?.events || []).slice(0, 4);
+  if (!events.length) return null;
+  return (
+    <PlainSection title="Latest activity" actions={<TextButton href={`#/property/${p.id}/activity`}>All activity</TextButton>}>
+      <ul className="divide-y divide-line/80">
+        {events.map((e, i) => (
+          <li key={i} className="flex items-baseline justify-between gap-3 py-2 text-sm">
+            {e.path && !/^(call|file)\//.test(e.path) ? <a href={`#${e.path}`} className="min-w-0 text-ink hover:underline">{e.title}</a> : <span className="min-w-0 text-ink">{e.title}</span>}
+            <span className="shrink-0 text-xs text-muted">{dayMonth(String(e.at).slice(0, 10))}</span>
+          </li>
+        ))}
+      </ul>
+    </PlainSection>
+  );
+}
+
+/** The name, buttons, details and people that stay beside every tab. */
+function PropertyFrame({ p, canWrite, reload, tabs, tab, children }) {
+  const session = useSession();
+  const defs = useFieldDefs('property');
+  const prices = session.can('finance');
+  const history = useLoad(() => api.get('/api/property-ownership', { property_id: p.id, sort: 'owned_from' }), p.id);
+  const agent = useLoad(() => (p.letting_agent_id ? api.get(`/api/contacts/${p.letting_agent_id}`) : Promise.resolve(null)), p.letting_agent_id || 'none');
+  const agency = useAgencyChoices([p.letting_agent_id]).data?.find((a) => a.id === p.letting_agent_id)?.name;
+  const [editing, setEditing] = useState(false);
+  const [transferring, setTransferring] = useState(false);
+  const photo = usePhotoUrl(p.photo_id);
+  const row = (label, value) => <Row key={label} label={label} value={value} />;
+  return (
+    <RecordPage name={p.name} photo={photo} tabs={tabs} active={tab} onTab={(t) => navigate(`/property/${p.id}/${t}`)}
+      subtitle={[p.address, p.postcode, NATIONS.find((n) => n.value === p.nation)?.label, p.strategy && p.strategy !== 'single_let' ? STRATEGIES.find((s) => s.value === p.strategy)?.label : null].filter(Boolean).join(' · ')}
+      tags={<EntityChip id={p.entity_id} />}
+      actions={<>
+        {canWrite && <Button onClick={() => setEditing(true)}>Edit</Button>}
+        <RecordRecipe type="property" record={p}>{canWrite && <PortalLinkButton kind="tenant_repair" propertyId={p.id} label="Tenant repair link" />}</RecordRecipe>
+      </>}
+      note={tab !== 'maintenance' && p.postcode && <AreaFlags postcode={p.postcode} />}
+      details={<>
+        <Details rows={[
+          ...homeRows(p),
+          row('Address', p.address || '—'),
+          row('Postcode', p.postcode || '—'),
+          row('Status', stored(p.status)),
+          row('Letting agent', agent.data ? <a className="text-ink underline decoration-edge underline-offset-2" href={agent.data.company_id ? `#/company/${encodeURIComponent(agent.data.company_id)}` : `#/contact/${agent.data.id}`}>{agency || agent.data.company || agent.data.name}</a> : p.letting_agent_id ? '…' : 'Not set'),
+          row('Bought', dayMonth(p.acquired_on)),
+          prices && row('Purchase price', money(p.purchase_price)),
+          row('Tenure', stored(p.tenure)),
+          row('Strategy', STRATEGIES.find((s) => s.value === (p.strategy || 'single_let'))?.label),
+          row('UPRN', p.uprn || '—'),
+          row('Record owner', ownerName(session, p.owner_user_id) || '—'),
+          row('Calendar', p.calendar_target === 'personal' ? 'Personal' : p.calendar_target === 'work' ? 'Work' : 'Default'),
+          ...(defs.data || []).filter((d) => !d.archived).map((d) => <Row key={d.key} label={d.label} value={formatCustom(d, p.custom?.[d.key])} />),
+        ]} />
+        <AgentCard p={p} agent={agent.data} canWrite={canWrite} onSet={() => setEditing(true)} />
+        <MainPhotoCard p={p} canWrite={canWrite} reload={reload} />
+        <PropertyMapCard p={p} />
+        {session.can('owners') && <Card title="Ownership history" info="Money is booked to whoever owned the property on the day" actions={session.isOwner && <Button onClick={() => setTransferring(true)}>Transfer</Button>}>
+          <ErrorNotice error={history.error} />
+          {(history.data || []).map((h) => (
+            <div key={h.id} className="flex flex-wrap items-center justify-between gap-2 border-t border-line py-2 text-sm first:border-t-0">
+              <EntityChip id={h.entity_id} />
+              <span className="text-xs text-muted">{h.owned_from === '1900-01-01' ? 'from the start' : dayMonth(h.owned_from)} – {h.owned_to ? dayMonth(h.owned_to) : 'now'}</span>
+            </div>
+          ))}
+        </Card>}
+      </>}>
+      {children}
+      {editing && <EditPropertyModal p={p} defs={defs.data} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); reload(); }} />}
+      {transferring && <TransferModal p={p} onClose={() => setTransferring(false)} onSaved={() => { setTransferring(false); reload(); history.reload(); }} />}
+    </RecordPage>
   );
 }
 
@@ -209,57 +296,6 @@ function Value({ p, canWrite }) {
   );
 }
 
-/** Two columns. `children`, the foldable rows (floor plan, area, projects), go under the main cards in the left one. */
-function Overview({ p, canWrite, reload, children }) {
-  const session = useSession();
-  const defs = useFieldDefs('property');
-  const prices = session.can('finance');
-  const history = useLoad(() => api.get('/api/property-ownership', { property_id: p.id, sort: 'owned_from' }), p.id);
-  const agent = useLoad(() => (p.letting_agent_id ? api.get(`/api/contacts/${p.letting_agent_id}`) : Promise.resolve(null)), p.letting_agent_id || 'none');
-  const agency = useAgencyChoices([p.letting_agent_id]).data?.find((a) => a.id === p.letting_agent_id)?.name;
-  const [editing, setEditing] = useState(false);
-  const [transferring, setTransferring] = useState(false);
-  return (
-    <div className="grid gap-3 sm:gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
-      <div className="min-w-0 space-y-3 sm:space-y-4">
-        <PropertyAnswer p={p} canWrite={canWrite} />
-        <HomeDetails p={p} actions={canWrite && <Button onClick={() => setEditing(true)}>Edit</Button>}>
-          <Row label="Address" value={p.address || '—'} />
-          <Row label="Postcode" value={p.postcode || '—'} />
-          <Row label="Tenure" value={stored(p.tenure)} />
-          <Row label="Strategy" value={STRATEGIES.find((s) => s.value === (p.strategy || 'single_let'))?.label} />
-          <Row label="Status" value={stored(p.status)} />
-          <Row label="Bought" value={dayMonth(p.acquired_on)} />
-          {prices && <Row label="Purchase price" value={money(p.purchase_price)} />}
-          <Row label="UPRN" value={p.uprn || '—'} />
-          <Row label="Letting agent" value={agent.data ? <a className="text-brand underline" href={agent.data.company_id ? `#/company/${encodeURIComponent(agent.data.company_id)}` : `#/contact/${agent.data.id}`}>{agency || agent.data.company || agent.data.name}</a> : p.letting_agent_id ? '…' : 'Not set'} />
-          <Row label="Record owner" value={ownerName(session, p.owner_user_id) || '—'} />
-          <Row label="Calendar" value={p.calendar_target === 'personal' ? 'Personal' : p.calendar_target === 'work' ? 'Work' : 'Default'} />
-          {(defs.data || []).filter((d) => !d.archived).map((d) => <Row key={d.key} label={d.label} value={formatCustom(d, p.custom?.[d.key])} />)}
-        </HomeDetails>
-        <PropertyLogCard propertyId={p.id} />
-        {children}
-      </div>
-      <div className="space-y-3 sm:space-y-4">
-        <MainPhotoCard p={p} canWrite={canWrite} reload={reload} />
-        <PropertyMapCard p={p} />
-        <AgentCard p={p} agent={agent.data} canWrite={canWrite} onSet={() => setEditing(true)} />
-        {session.can('owners') && <Card title="Ownership history" info="Money is booked to whoever owned the property on the day" actions={session.isOwner && <Button size="sm" onClick={() => setTransferring(true)}>Transfer</Button>}>
-          <ErrorNotice error={history.error} />
-          {(history.data || []).map((h) => (
-            <div key={h.id} className="flex items-center justify-between gap-2 border-t border-line py-2 text-sm first:border-t-0">
-              <EntityChip id={h.entity_id} />
-              <span className="text-muted">{h.owned_from === '1900-01-01' ? 'from the start' : dayMonth(h.owned_from)} – {h.owned_to ? dayMonth(h.owned_to) : 'now'}</span>
-            </div>
-          ))}
-        </Card>}
-      </div>
-      {editing && <EditPropertyModal p={p} defs={defs.data} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); reload(); }} />}
-      {transferring && <TransferModal p={p} onClose={() => setTransferring(false)} onSaved={() => { setTransferring(false); reload(); history.reload(); }} />}
-    </div>
-  );
-}
-
 const LOG_ENTRY_TONE = {
   urgent: 'danger',
   alert: 'danger',
@@ -313,7 +349,7 @@ function PropertyLogCard({ propertyId }) {
                     {entry.run_id && (
                       <a
                         href={`#/recipes/runs/${encodeURIComponent(entry.run_id)}`}
-                        className="font-medium text-brand hover:underline"
+                        className="font-medium text-ink hover:underline"
                       >
                         View recipe run
                       </a>
@@ -431,7 +467,7 @@ function PropertyMapCard({ p }) {
               href={`https://www.openstreetmap.org/search?query=${encodeURIComponent(p.postcode)}`}
               target="_blank"
               rel="noreferrer"
-              className="inline-block text-xs font-medium text-brand underline"
+              className="inline-block text-xs font-medium text-ink underline decoration-edge underline-offset-2"
             >
               Search OpenStreetMap ↗
             </a>
@@ -487,8 +523,8 @@ function MainPhotoCard({ p, canWrite, reload }) {
       title="Property photo"
       actions={canWrite && p.photo_id && (
         <div className="flex gap-1">
-          <Button size="sm" disabled={busy} onClick={() => input.current?.click()}>{busy ? 'Saving…' : 'Change'}</Button>
-          <Button size="sm" disabled={busy} title="The file stays in Documents" onClick={() => run(() => api.patch(`/api/properties/${p.id}`, { photo_id: null }))}>Clear</Button>
+          <Button disabled={busy} onClick={() => input.current?.click()}>{busy ? 'Saving…' : 'Change'}</Button>
+          <Button disabled={busy} title="The file stays in Documents" onClick={() => run(() => api.patch(`/api/properties/${p.id}`, { photo_id: null }))}>Clear</Button>
         </div>
       )}
     >
@@ -531,14 +567,14 @@ function AgentCard({ p, agent, canWrite, onSet }) {
     return (
       <Card title="Letting agent">
         <p className="text-sm text-muted">Not set.</p>
-        {canWrite && <Button size="sm" className="mt-3" onClick={onSet}>Set agent</Button>}
+        {canWrite && <Button className="mt-3" onClick={onSet}>Set agent</Button>}
       </Card>
     );
   }
   if (!agent) return <Card title="Letting agent"><Loading /></Card>;
   return (
-    <Card title="Letting agent" actions={canWrite && <Button size="sm" onClick={onSet}>Change</Button>}>
-      <a href={`#/contact/${agent.id}`} className="font-medium text-brand hover:underline">{agent.company || agent.name}</a>
+    <Card title="Letting agent" actions={canWrite && <Button onClick={onSet}>Change</Button>}>
+      <a href={`#/contact/${agent.id}`} className="font-medium text-ink hover:underline">{agent.company || agent.name}</a>
       <div className="mt-1 text-sm text-muted">{[agent.company ? agent.name : null, agent.email, agent.phone].filter(Boolean).join(' · ')}</div>
       {mail && (
         <div className="mt-4">
@@ -549,7 +585,7 @@ function AgentCard({ p, agent, canWrite, onSet }) {
             </label>
           </div>
           <ErrorNotice error={emails.error} onRetry={emails.reload} />
-          {emails.loading ? <Loading /> : (emails.data || []).length === 0 ? <p className="text-sm text-muted">No emails recorded.</p> : (
+          {emails.loading ? <SkeletonList rows={3} /> : (emails.data || []).length === 0 ? <p className="text-sm text-muted">No emails recorded.</p> : (
             <ul className="max-h-96 divide-y divide-line overflow-y-auto">
               {emails.data.map((e) => (
                 <li key={e.id}>
@@ -577,7 +613,7 @@ export function PropertyEdit({property,onSaved}) {
   const [editing,setEditing]=useState(false);
   if(!property || !session.canWrite(property.entity_id)) return null;
   return <span onClick={e=>e.stopPropagation()}>
-    <Button size="sm" onClick={()=>setEditing(true)}>Edit</Button>
+    <IconButton icon="edit" label={`Edit ${property.name}`} onClick={()=>setEditing(true)}/>
     {editing && <PropertyEditor property={property} close={()=>setEditing(false)} reload={onSaved}/>}
   </span>;
 }
@@ -725,7 +761,7 @@ function Compliance({ p, canWrite }) {
           <p className="px-3 pb-5 text-sm text-muted sm:px-4">Nothing yet.</p>
         ) : (
           <div className="divide-y divide-line border-t border-line">
-            <div className="hidden grid-cols-[minmax(0,1.6fr)_110px_130px_110px_140px] gap-3 bg-paper/60 px-3 py-2 text-2xs font-semibold uppercase tracking-wide text-muted sm:grid sm:px-4">
+            <div className="hidden grid-cols-[minmax(0,1.6fr)_110px_130px_110px_140px] gap-3 bg-paper/60 px-3 py-2 text-xs font-medium text-muted sm:grid sm:px-4">
               <span>Check</span>
               <span>Last done</span>
               <span>Next due</span>
@@ -746,7 +782,7 @@ function Compliance({ p, canWrite }) {
                       <Caret open={isOpen} />
                       <span className="truncate">{label(c.rule_key)}</span>
                     </button>
-                    <span className="text-xs text-muted sm:text-sm sm:text-ink">{dayMonth(c.last_done)}</span>
+                    <span className="text-sm text-muted  sm:text-ink">{dayMonth(c.last_done)}</span>
                     <span>
                       {c.next_due ? <Tag tone={dueTone(c.next_due)}>{dueLabel(c.next_due)}</Tag> : <span className="text-sm text-muted">—</span>}
                     </span>
@@ -756,11 +792,11 @@ function Compliance({ p, canWrite }) {
                       </Tag>
                     </span>
                     <div className="flex items-center justify-end gap-1">
-                      <Button size="sm" onClick={() => toggleOpen(c.id)}>
+                      <Button onClick={() => toggleOpen(c.id)}>
                         {isOpen ? 'Hide files' : 'Files'}
                       </Button>
                       {canWrite && (
-                        <Button size="sm" onClick={() => setEditing(c)}>
+                        <Button onClick={() => setEditing(c)}>
                           Edit
                         </Button>
                       )}
@@ -861,9 +897,9 @@ function UntiedLines({ p, lines, canChange, onDone }) {
       <ErrorNotice error={error} />
       {canChange && <div className="flex flex-wrap items-center gap-2 border-b border-line pb-2.5">
         <span className="mr-auto text-xs text-muted">{ticked.ids.length ? `${ticked.ids.length} selected` : 'Tick the lines that belong to this property'}</span>
-        {ticked.ids.length < lines.length ? <Button size="sm" onClick={ticked.all}>Select all</Button> : <Button size="sm" onClick={ticked.clear}>Clear</Button>}
-        <Button size="sm" disabled={busy || !ticked.ids.length} onClick={() => tie(null)}>Not for one property</Button>
-        <Button size="sm" variant="primary" disabled={busy || !ticked.ids.length} onClick={() => tie(p.id)}>Tie to {p.name}</Button>
+        {ticked.ids.length < lines.length ? <Button onClick={ticked.all}>Select all</Button> : <Button onClick={ticked.clear}>Clear</Button>}
+        <Button disabled={busy || !ticked.ids.length} onClick={() => tie(null)}>Not for one property</Button>
+        <Button variant="primary" disabled={busy || !ticked.ids.length} onClick={() => tie(p.id)}>Tie to {p.name}</Button>
       </div>}
       <ul className="max-h-96 divide-y divide-line overflow-y-auto">
         {lines.map((l) => (
@@ -884,11 +920,3 @@ function UntiedLines({ p, lines, canChange, onDone }) {
 }
 
 export { Stat };
-
-/** UK tax year containing `iso`: 6 April to 5 April. */
-export function taxYear(iso) {
-  const y = Number(iso.slice(0, 4));
-  const startYear = iso.slice(5) >= '04-06' ? y : y - 1;
-  return { start: `${startYear}-04-06`, end: `${startYear + 1}-04-05`, label: `${startYear}/${String(startYear + 1).slice(2)}` };
-}
-

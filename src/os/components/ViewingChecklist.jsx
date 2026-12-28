@@ -57,7 +57,7 @@ function PhotoButton({ label, busy, onFiles }) {
       <input ref={camera} type="file" accept="image/*" capture="environment" className="hidden" aria-label={`Take a photo of ${label}`} onChange={take} />
       <input ref={files} type="file" accept="image/*" multiple className="hidden" aria-label={`Choose photos of ${label}`} onChange={take} />
       <IconButton boxed icon="camera" label={`Photo of ${label}`} disabled={busy} className="sm:hidden" onClick={() => camera.current.click()} />
-      <Button size="sm" disabled={busy} className="hidden sm:inline-flex" onClick={() => files.current.click()}>{busy ? 'Uploading…' : 'Upload'}</Button>
+      <Button disabled={busy} className="hidden sm:inline-flex" onClick={() => files.current.click()}>{busy ? 'Uploading…' : 'Upload'}</Button>
     </>
   );
 }
@@ -79,9 +79,9 @@ function FixCost({ question, answer, floorArea, onChange }) {
     return (
       <form className="mt-1 flex items-center gap-1.5" onSubmit={(e) => { e.preventDefault(); done(); }}>
         <span className="text-xs text-muted">£</span>
-        <Input size="sm" autoFocus inputMode="numeric" className="w-28" aria-label={`Your cost for ${question.label} (£)`} placeholder={usual == null ? '' : String(usual)}
+        <Input autoFocus inputMode="numeric" className="w-28" aria-label={`Your cost for ${question.label} (£)`} placeholder={usual == null ? '' : String(usual)}
           value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setText(null); } }} />
-        <Button size="sm" type="submit">Save</Button>
+        <Button type="submit">Save</Button>
         <TextButton tone="muted" onClick={() => setText(null)}>Cancel</TextButton>
       </form>
     );
@@ -198,7 +198,7 @@ export default function ViewingChecklist({ list, answers, onAnswer, onNoteDone, 
                     </div>
                   )}
                   {(a.value === 'issue' || a.value === 'unknown' || a.note) && (
-                    <Input size="sm" aria-label={`Note on ${q.label}`} placeholder="What did you see?" value={a.note || ''}
+                    <Input aria-label={`Note on ${q.label}`} placeholder="What did you see?" value={a.note || ''}
                       onChange={(e) => onAnswer(q.key, { note: e.target.value })} onBlur={onNoteDone} className="mt-2 w-full" />
                   )}
                   {uploading && <p className="mt-2 text-xs text-muted sm:hidden">Saving photo…</p>}
@@ -233,7 +233,7 @@ export function RepairEstimate({ list, answers, deal, onUse }) {
     <section aria-label="Estimated renovation" className="panel-inset p-3 text-sm">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <Heading>Estimated renovation</Heading>
-        <OwnerOnly><a href="#/settings/rules" className="text-xs font-medium text-brand hover:underline">Set your costs</a></OwnerOnly>
+        <OwnerOnly><a href="#/settings/rules" className="text-xs font-medium text-ink hover:underline">Set your costs</a></OwnerOnly>
       </div>
       {!est.lines.length ? <p className="mt-1 text-muted">Mark something as Needs work to see what it might cost.</p> : (
         <>
@@ -261,7 +261,7 @@ export function RepairEstimate({ list, answers, deal, onUse }) {
             )}
           </dl>
           <div className="mt-2 space-y-1 text-xs text-muted">
-            {deal && budget.problems.map((problem,i)=><p key={i} className="text-warn">{problem}</p>)}
+            {deal && budget.problems.map((problem,i)=><p key={i} className="text-amber-700">{problem}</p>)}
             {!deal && est.unpriced.length > 0 && <p className="text-amber-800">Not in the total, as no cost is set: {est.unpriced.join(', ')}.</p>}
             {est.unsure.length > 0 && <p>Not in the total, as you weren’t sure: {est.unsure.join(', ')}.</p>}
             {est.starting && <p>Some figures are starting estimates, not quotes. Set your own in Settings.</p>}
@@ -276,7 +276,7 @@ export function RepairEstimate({ list, answers, deal, onUse }) {
             )}
           </div>
           {onUse && !budget.problems.length && (
-            <Button size="sm" className="mt-3" disabled={current === budget.total} onClick={() => onUse(budget.patch)}>
+            <Button className="mt-3" disabled={current === budget.total} onClick={() => onUse(budget.patch)}>
               {current === budget.total ? 'This is the deal’s refurb cost' : `Use ${gbp(budget.total)} as the deal’s refurb cost`}
             </Button>
           )}

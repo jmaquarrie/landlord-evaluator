@@ -1,4 +1,4 @@
-// Feedback: a tab on the right edge of every screen. Notes are saved on the server against the
+// Feedback: a panel for every screen, opened from Help. Notes are saved on the server against the
 // screen they were written on, and Settings > Enhancements downloads them all as one file.
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { Button, Segmented, cx, IconButton, Heading, TextBox } from '../components/ui.jsx';
@@ -10,7 +10,7 @@ import { useSession } from './session.jsx';
 const RECORD_SECTIONS = new Set(['deal', 'property', 'entity', 'contact', 'project', 'statement', 'chat', 'email', 'outreach', 'outreach-letters']);
 
 const SECTION_LABELS = {
-  '': 'Today', today: 'Today', dashboards: 'Dashboards', reports: 'Report Marketplace', calls: 'Calls', history: 'History',
+  '': 'Today', today: 'Today', dashboards: 'Dashboards', reports: 'Reports', calls: 'Calls', history: 'History',
   deals: 'Deals › Pipeline', 'buy-box': 'Deals › Buy box', 'deal-inbox': 'Opportunities', workflows: 'n8n', lists: 'Smart lists', 'tenant-projects': 'Tenant projects', workshop:'Agent Workshop', deal: 'Deal', areas: 'Deals › Area finder', rents: 'Deals › Rents', outreach: 'Deals › Outreach', assumptions: 'Deals › Assumptions',
   projects: 'Projects', project: 'Project', portfolio: 'Portfolio', property: 'Property', entity: 'Entity',
   contacts: 'Contacts', contact: 'Contact', engagement:'Engagement', email: 'Email', chat: 'Chat', ask: 'Ask Docs',
@@ -106,13 +106,13 @@ export function FeedbackItem({ item, onSaved, onDeleted, showPage = false }) {
         {status==='uat' ? <div className="grid w-full gap-2">
           <Segmented label="Test result" value={result} onChange={setResult} options={[{value:'',label:'Pending'},{value:'pass',label:'Pass'},{value:'fail',label:'Fail'}]}/>
           <TextBox aria-label="UAT comments" className="w-full" rows={3} placeholder="Test comments or steps to reproduce" value={comment} onChange={e=>setComment(e.target.value)}/>
-        </div> : <Segmented size="sm" label="Status" value={status} onChange={setStatus} options={STATUS_OPTIONS.filter(o=>o.value!=='done' || status==='done')} />}
+        </div> : <Segmented label="Status" value={status} onChange={setStatus} options={STATUS_OPTIONS.filter(o=>o.value!=='done' || status==='done')} />}
         <div className="ml-auto flex items-center gap-1">
           {confirm
-            ? <Button size="sm" variant="danger" onClick={remove} disabled={busy}>Confirm delete</Button>
-            : <Button size="sm" onClick={() => setConfirm(true)} disabled={busy}>Delete</Button>}
-          <Button size="sm" onClick={() => { setOpen(false); setConfirm(false); setBody(item.body); setStatus(item.status); }}>Cancel</Button>
-          <Button size="sm" variant="primary" onClick={save} disabled={busy || !body.trim()}>Save</Button>
+            ? <Button variant="danger" onClick={remove} disabled={busy}>Confirm delete</Button>
+            : <Button onClick={() => setConfirm(true)} disabled={busy}>Delete</Button>}
+          <Button onClick={() => { setOpen(false); setConfirm(false); setBody(item.body); setStatus(item.status); }}>Cancel</Button>
+          <Button variant="primary" onClick={save} disabled={busy || !body.trim()}>Save</Button>
         </div>
       </div>
       {error && <p className="mt-1 text-xs text-rose-700">{error}</p>}
@@ -120,7 +120,7 @@ export function FeedbackItem({ item, onSaved, onDeleted, showPage = false }) {
   );
 }
 
-/** The right-edge tab and its panel. `route` is useRoute()'s parts. */
+/** The feedback panel, opened from Help or the search box. `route` is useRoute()'s parts. */
 export default function FeedbackTab({ route }) {
   const session = useSession();
   const where = pageOf(route);
@@ -174,13 +174,6 @@ export default function FeedbackTab({ route }) {
 
   return (
     <Fragment>
-      {!open && (
-        <button type="button" onClick={() => setOpen(true)} aria-label={`Feedback${openCount ? `, ${openCount} open on this page` : ''}`}
-          className="fixed right-0 top-1/2 z-40 hidden lg:flex -translate-y-1/2 flex-col items-center gap-1.5 rounded-l-lg bg-solid px-0.5 py-2.5 text-2xs font-semibold text-white shadow-lg hover:bg-solid-soft no-print">
-          <span className="[writing-mode:vertical-rl] rotate-180 tracking-wide">Feedback</span>
-          {openCount > 0 && <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-brand-bright px-1 text-2xs text-onbright">{openCount}</span>}
-        </button>
-      )}
       {open && (
         <div
           className="fixed inset-0 z-[100] flex items-end bg-scrim/45 backdrop-blur-[1px] sm:pointer-events-none sm:block sm:bg-transparent sm:backdrop-blur-none no-print"
@@ -191,7 +184,7 @@ export default function FeedbackTab({ route }) {
             className="flex max-h-[85dvh] w-full flex-col rounded-t-2xl bg-surface p-4 pb-safe shadow-2xl ring-1 ring-line sm:pointer-events-auto sm:fixed sm:right-3 sm:top-1/2 sm:max-h-[min(640px,calc(100dvh-24px))] sm:w-[360px] sm:-translate-y-1/2 sm:rounded-xl sm:pb-4">
             <div className="mb-3 flex items-start justify-between gap-2">
               <div className="min-w-0">
-                <p className="font-display text-base font-bold text-ink">Feedback</p>
+                <p className="font-display text-base font-semibold text-ink">Feedback</p>
                 <p className="truncate text-xs text-muted">{where.title}</p>
               </div>
               <IconButton icon="close" label="Close feedback" onClick={() => setOpen(false)} />
@@ -202,7 +195,7 @@ export default function FeedbackTab({ route }) {
               className="w-full resize-y" />
             <div className="mt-2 flex items-center justify-between gap-2">
               <span className="hidden text-2xs text-muted sm:inline">Ctrl + Enter to save</span>
-              <Button size="sm" variant="primary" className="ml-auto" onClick={add} disabled={busy || !draft.trim()}>Add</Button>
+              <Button variant="primary" className="ml-auto" onClick={add} disabled={busy || !draft.trim()}>Add</Button>
             </div>
             {error && <p className="mt-1 text-xs text-rose-700">{error}</p>}
             <ul className="-mx-2 mt-3 min-h-0 flex-1 space-y-0.5 overflow-y-auto border-t border-line px-2 pt-2">
@@ -213,7 +206,7 @@ export default function FeedbackTab({ route }) {
                   onDeleted={(id) => setItems((xs) => xs.filter((x) => x.id !== id))} />
               ))}
             </ul>
-            <a href="#/settings/enhancements" onClick={() => setOpen(false)} className="mt-3 text-xs font-medium text-brand hover:underline">All feedback and download</a>
+            <a href="#/settings/enhancements" onClick={() => setOpen(false)} className="mt-3 text-xs font-medium text-ink hover:underline">All feedback and download</a>
           </section>
         </div>
       )}
@@ -287,18 +280,18 @@ export function EnhancementsSettings() {
           <p className="text-sm text-muted">Feedback from every page. Export the selected status for review.</p>
         </div>
         <div className="no-scrollbar flex max-w-full flex-nowrap items-center gap-1.5 overflow-x-auto">
-          <Button size="sm" onClick={complete} disabled={busy || (filter==='uat' ? !count('uat') || shown.some(i=>i.uat_result!=='pass') : !count('open'))}>{filter==='uat'?'Move passed batch to Done':'Mark all ready for UAT'}</Button>
-          <Button size="sm" onClick={() => download('json')}>.json</Button>
-          <Button size="sm" variant="primary" onClick={() => download('md')}>Download .md</Button>
+          <Button onClick={complete} disabled={busy || (filter==='uat' ? !count('uat') || shown.some(i=>i.uat_result!=='pass') : !count('open'))}>{filter==='uat'?'Move passed batch to Done':'Mark all ready for UAT'}</Button>
+          <Button onClick={() => download('json')}>.json</Button>
+          <Button variant="primary" onClick={() => download('md')}>Download .md</Button>
         </div>
       </div>
       <div className="px-5 py-4">
-        <Segmented size="sm" label="Show" value={filter} onChange={setFilter}
+        <Segmented label="Show" value={filter} onChange={setFilter}
           options={[...STATUS_OPTIONS.map((o) => ({ ...o, label: `${o.label} ${count(o.value)}` })), { value: 'all', label: `All ${(items || []).length}` }]} />
         {error && <p className="mt-2 text-sm text-rose-700">{error.message}</p>}
         {message && <p role="status" className="mt-2 text-sm text-brand">{message}</p>}
         {!items && !error && <p className="mt-4 text-sm text-muted">Loading…</p>}
-        {items && shown.length === 0 && <p className="mt-4 text-sm text-muted">Nothing here. Use the Feedback tab on the right of any page.</p>}
+        {items && shown.length === 0 && <p className="mt-4 text-sm text-muted">Nothing here. Open Help on any page, then Feedback on this page.</p>}
         {pages.map((p) => (
           <div key={p} className="mt-5">
             <div className="mb-1 flex items-baseline gap-2 px-2">

@@ -25,7 +25,7 @@ const tabs = [
   ['dismissed', 'Dismissed'],
   ['converted', 'Converted'],
 ];
-const link = 'font-medium text-brand underline';
+const link = 'font-medium text-ink underline decoration-edge underline-offset-2';
 const miles = (m) =>
   m == null ? 'Unknown distance' : m === 0 ? 'Same postcode' : (m < 0.1 ? '<0.1' : m.toFixed(1)) + ' mi';
 const postcodePrefix = (pc) => String(pc || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4);
@@ -161,7 +161,7 @@ function BuyBoxScoreRing({ score, reason, source }) {
         <circle cx="18" cy="18" r="15" stroke="currentColor" opacity="0.2" />
         <circle cx="18" cy="18" r="15" stroke="currentColor" strokeLinecap="round" strokeDasharray={`${(SCORE_RING_C * score) / 100} ${SCORE_RING_C}`} />
       </svg>
-      <span className="text-xs font-bold tabular-nums text-ink">{score}</span>
+      <span className="text-xs font-semibold tabular-nums text-ink">{score}</span>
     </span>
   );
 }
@@ -219,7 +219,7 @@ function InboxMapPopup({ rows, search, buyBox, onConvert, onDismiss, busyId }) {
             {facts && <div className="text-2xs text-muted">{facts}</div>}
             <div className="flex flex-wrap items-center gap-1.5 pt-1">
               <Button
-                size="sm"
+               
                 onClick={() => navigate('/deal-inbox/' + encodeURIComponent(item.id))}
               >
                 Inspect
@@ -231,7 +231,7 @@ function InboxMapPopup({ rows, search, buyBox, onConvert, onDismiss, busyId }) {
               ) : item.status !== 'dismissed' ? (
                 <>
                   <Button
-                    size="sm"
+                   
                     variant="primary"
                     disabled={busyId === item.id}
                     onClick={() => onConvert(item)}
@@ -239,7 +239,7 @@ function InboxMapPopup({ rows, search, buyBox, onConvert, onDismiss, busyId }) {
                     {busyId === item.id ? 'Saving…' : 'Save to pipeline'}
                   </Button>
                   <Button
-                    size="sm"
+                   
                    
                     disabled={busyId === item.id}
                     onClick={() => onDismiss(item)}
@@ -249,7 +249,7 @@ function InboxMapPopup({ rows, search, buyBox, onConvert, onDismiss, busyId }) {
                 </>
               ) : null}
               {l.url && (
-                <a href={l.url} target="_blank" rel="noreferrer" className="ml-auto text-xs font-medium text-brand underline">
+                <a href={l.url} target="_blank" rel="noreferrer" className="ml-auto text-xs font-medium text-ink underline decoration-edge underline-offset-2">
                   Listing ↗
                 </a>
               )}
@@ -483,7 +483,7 @@ function DealInboxMap({ items, search, reload }) {
               )}
             <div className="absolute right-3 top-3 z-[500]">
               <Button
-                size="sm"
+               
                 className="shadow-sm"
                 onClick={() => {
                   setPreview(null);
@@ -909,9 +909,9 @@ function Inbox({ item }) {
               Shared link: <strong>{clipTitle || clipUrl}</strong>
             </span>
             <div className="ml-auto flex shrink-0 flex-nowrap items-center gap-1.5">
-              <Button size="sm" onClick={() => setSharedDismissed(true)}>Close</Button>
-              <Button size="sm" onClick={() => { window.open(clipUrl, '_blank', 'noreferrer'); }}>Open</Button>
-              <Button size="sm" variant="primary" onClick={() => { navigate(`/deals?newUrl=${encodeURIComponent(clipUrl)}`); setSharedDismissed(true); }}>
+              <Button onClick={() => setSharedDismissed(true)}>Close</Button>
+              <Button onClick={() => { window.open(clipUrl, '_blank', 'noreferrer'); }}>Open</Button>
+              <Button variant="primary" onClick={() => { navigate(`/deals?newUrl=${encodeURIComponent(clipUrl)}`); setSharedDismissed(true); }}>
                 Add to deals
               </Button>
             </div>
@@ -925,7 +925,7 @@ function Inbox({ item }) {
           <>
             {!item && (
               <Segmented
-                size="sm"
+               
                 label="View"
                 value={view}
                 onChange={setLayoutView}
@@ -943,11 +943,11 @@ function Inbox({ item }) {
       <Card>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-[9rem]">
-            <div className="flex items-center gap-1 text-2xs font-semibold uppercase tracking-wide text-muted">
+            <div className="flex items-center gap-1 text-xs font-medium text-muted">
               Number of opportunities
               <Info>Current new and shortlisted opportunities {search ? 'for this search.' : 'across all searches.'}</Info>
             </div>
-            <div className="font-display text-xl font-bold tabular-nums text-ink">{items.data?.found == null ? '—' : items.data.found.toLocaleString('en-GB')}</div>
+            <div className="font-display text-xl font-semibold tabular-nums text-ink">{items.data?.found == null ? '—' : items.data.found.toLocaleString('en-GB')}</div>
           </div>
           <div className="no-scrollbar flex max-w-full flex-nowrap gap-1.5 overflow-x-auto pb-0.5 sm:flex-wrap sm:overflow-visible sm:pb-0" role="group" aria-label="Review status">
             {tabs.map(([key, name]) => (
@@ -1009,7 +1009,7 @@ function Inbox({ item }) {
             <span>
               Dismissed {activeUndo.count} {activeUndo.count === 1 ? 'deal' : 'deals'} · Undo available for 30 minutes
             </span>
-            <Button size="sm" disabled={busyAction} onClick={undoDismiss}>
+            <Button disabled={busyAction} onClick={undoDismiss}>
               Undo
             </Button>
           </div>

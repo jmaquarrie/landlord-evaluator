@@ -48,7 +48,7 @@ export default function ColumnEditor({ all, shown, standard, onSave, onClose, ow
           </div>
           {keys.length >= most && <p className="mt-2 text-xs text-muted">{most} at most. Remove one to add another.</p>}
           {!free.length && <p className="text-sm text-muted">Every column is shown.</p>}
-          {isAdmin && ownFields && <p className="mt-2 text-xs text-muted">Need something else? <a href="#/settings/fields" className="text-brand underline">Add your own field</a> and it shows here.</p>}
+          {isAdmin && ownFields && <p className="mt-2 text-xs text-muted">Need something else? <a href="#/settings/fields" className="text-ink underline decoration-edge underline-offset-2">Add your own field</a> and it shows here.</p>}
         </div>
       </div>
     </Modal>

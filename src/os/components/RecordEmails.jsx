@@ -55,7 +55,7 @@ export default function RecordEmails({ query, name, empty = 'No emails linked to
       className="[&>header]:px-4 [&>header]:pt-3"
       title="Emails"
       subtitle={name ? `Linked to ${name}` : undefined}
-      actions={actions || <a href="#/email" className="text-xs font-medium text-brand hover:underline">Open Email</a>}
+      actions={actions || <a href="#/email" className="text-xs font-medium text-ink hover:underline">Open Email</a>}
     >
       <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2 sm:px-4">
         <Input
@@ -67,7 +67,7 @@ export default function RecordEmails({ query, name, empty = 'No emails linked to
           className="min-w-[180px] flex-1"
         />
         <Segmented
-          size="sm"
+         
           label="Email filter"
           value={filter}
           onChange={setFilter}
@@ -113,10 +113,10 @@ export default function RecordEmails({ query, name, empty = 'No emails linked to
                     </div>
                   </button>
                   <div className="flex shrink-0 items-center gap-1.5">
-                    <Button size="sm" onClick={() => toggleExpand(e)}>
+                    <Button onClick={() => toggleExpand(e)}>
                       {isOpen ? 'Hide' : 'Preview'}
                     </Button>
-                    <a href={`#/email/${e.id}`} className="text-xs font-medium text-brand hover:underline">
+                    <a href={`#/email/${e.id}`} className="text-xs font-medium text-ink hover:underline">
                       Open
                     </a>
                   </div>

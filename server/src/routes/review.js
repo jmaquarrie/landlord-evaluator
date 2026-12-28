@@ -2,6 +2,8 @@
 // vendor outreach letters.
 //   GET  /api/review/month-so-far            the month in a few words, for Today (owner)
 //   POST /api/review/month-so-far            write it again now (owner)
+//   GET  /api/review/record-summary          a property, deal, contact or company in a few sentences (owner)
+//   POST /api/review/record-summary/again    forget them, after the prompt changed (owner)
 //   GET  /api/refurb/history                 your £/m², overrun against plan, price per line item (owner)
 //   GET  /api/projects/:id/review            planned (deal) vs actual for a project
 //   GET  /api/reports/incorporation          personal vs company per personally held property (owner)
@@ -23,6 +25,7 @@ import {
   upcomingLoanRenewals,
 } from '../domain/review.js';
 import { monthNote, rewriteMonthNote, writeMonthNote } from '../domain/monthSoFar.js';
+import { forgetSummaries, recordSummary } from '../domain/recordSummary.js';
 import { incorporationCheck } from '../domain/incorporation.js';
 import { DEFAULT_LETTER, addTargets, campaignSummary, lettersDue, markSent, parseTargets, targetToDeal, targetsFromDeals } from '../domain/outreach.js';
 import { accessOf, actorOf } from './records.js';
@@ -71,6 +74,15 @@ export default async function reviewRoutes(app, { db, fetchImpl = fetch, env = p
     wholeOwner(req);
     const { words, by_ai, problem } = await rewriteMonthNote(db, { env, fetchImpl, actor: actorOf(req) });
     return { words, by_ai, problem };
+  });
+  app.get('/api/review/record-summary', async (req) => {
+    wholeOwner(req);
+    return recordSummary(db, String(req.query.type || ''), String(req.query.id || ''), { env, fetchImpl, access: accessOf(req), actor: actorOf(req), onError: (e) => app.log?.error?.(e) });
+  });
+  app.post('/api/review/record-summary/again', async (req) => {
+    wholeOwner(req);
+    await forgetSummaries(db);
+    return { ok: true };
   });
   app.post('/api/review/weekly-summary', async (req) => {
     owner(req);

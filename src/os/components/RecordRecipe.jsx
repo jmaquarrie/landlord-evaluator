@@ -12,7 +12,7 @@ const EnrolRecords = lazy(() => import('./EnrolRecords.jsx'));
 const Run = lazy(() => import('../pages/RecipesPage.jsx').then(m => ({default:m.StartRunModal})));
 
 // Every menu ends Ignore, Activity, Delete (F-514): `children` come first, `ignore` above Activity and `last` at the bottom.
-export default function RecordRecipe({type, record, hideActivity = false, children, ignore, last, allowRecipe=true, size}) {
+export default function RecordRecipe({type, record, hideActivity = false, children, ignore, last, allowRecipe=true}) {
   const {isOwner, isAdmin, can, status} = useSession();
   const [open,setOpen]=useState(false);
   const [enrolling,setEnrolling]=useState(false);
@@ -34,15 +34,15 @@ export default function RecordRecipe({type, record, hideActivity = false, childr
   const oneShotFor = !email || allowRecipe ? { type, id: record.id, name: record.name || record.address || record.subject || record.title, record, inputs: initialInputs }
     : record.known_contact ? { type: 'contact', id: record.known_contact.id, name: record.known_contact.name } : null;
   return <>
-    <ObjectActions size={size}>
+    <ObjectActions>
       {children}
       {recipes && allowRecipe && <>
-        <Button size="sm" onClick={()=>setOpen(true)}>Attach recipe</Button>
-        <Button size="sm" onClick={()=>setEnrolling(true)}>Enrol several in a recipe</Button>
+        <Button onClick={()=>setOpen(true)}>Attach recipe</Button>
+        <Button onClick={()=>setEnrolling(true)}>Enrol several in a recipe</Button>
       </>}
-      {recipes && (allowRecipe || email) && <Button size="sm" onClick={()=>chooseOneShot(oneShotFor)}>Enrol in a one-shot</Button>}
-      {calls && email && record.known_contact && <Button size="sm" onClick={()=>startCall({contactId:record.known_contact.id,name:record.known_contact.name,propertyId:record.property_id,source:{type:'email',id:record.id}})}>Call</Button>}
-      {calls && recipes && email && <Button size="sm" onClick={()=>setCalling(true)}>AI call</Button>}
+      {recipes && (allowRecipe || email) && <Button onClick={()=>chooseOneShot(oneShotFor)}>Enrol in a one-shot</Button>}
+      {calls && email && record.known_contact && <Button onClick={()=>startCall({contactId:record.known_contact.id,name:record.known_contact.name,propertyId:record.property_id,source:{type:'email',id:record.id}})}>Call</Button>}
+      {calls && recipes && email && <Button onClick={()=>setCalling(true)}>AI call</Button>}
       {ignore}
       {enabled && isAdmin && !hideActivity && !['contact','company'].includes(type) && <ActivityButton type={type} id={record.id}/>}
       {last}

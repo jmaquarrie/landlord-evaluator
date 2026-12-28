@@ -2,25 +2,29 @@ import {closedByDefault} from '../../lib/dealRetention.js';
 // Dashboards: the ones you make from saved reports, and Sales. The money is on Finance › Overview.
 import { Fragment, useCallback, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { Button, Card, Notice, Select, Tabs, Tag, cx, TextButton, IconButton, DataTable, Input, Caret } from '../../components/ui.jsx';
+import { Button, Card, Notice, Select, Tabs, Tag, cx, TextButton, IconButton, DataTable, Input, Caret, CardCorner, FigureRow, Stat } from '../../components/ui.jsx';
+import { ChartTooltip } from '../../components/ChartTooltip.jsx';
 import { dealStages } from '../../lib/defaults.js';
 import { useStore } from '../../state/store.jsx';
 import { api, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 import { useSession } from '../session.jsx';
-import { ActionsMenu, ErrorNotice, Loading, PageHeader, RequireServer } from '../components.jsx';
+import { ActionsMenu, ErrorNotice, Loading, PageHeader, RequireServer, SkeletonCards, SkeletonStats } from '../components.jsx';
 import { gbp, taxYears } from './Books.jsx';
 import { CashflowReport, FreeAgentReport, useReportWidths } from '../components/MoneyReports.jsx';
 import { DefaultDatesModal } from '../components/FinancePeriod.jsx';
 import { DealList, ReportWithRecords } from '../components/Behind.jsx';
-import { useReport } from '../components/ReportMenu.jsx';
+import { NoReportMenu, useReport } from '../components/ReportMenu.jsx';
 import OnToday from '../components/OnToday.jsx';
-import { useReportFilter } from '../components/ReportEdit.jsx';
-import { DEFAULT_DATES, defaultPeriod } from '../../lib/financePeriods.js';
+import ReportEdit, { PageDates, useReportFilter } from '../components/ReportEdit.jsx';
+import { DEFAULT_DATES, defaultPeriod, presetPeriod } from '../../lib/financePeriods.js';
 import { todayIso } from '../format.js';
 import { AddReportsToDashboardModal, DashboardFormModal } from '../components/CustomDashboardModals.jsx';
 import { navigate } from '../../router.js';
-import { CHART, SERIES, TOOLTIP } from '../../lib/chartColours.js';
+import { readyMadeHref } from '../../lib/reportLibrary.js';
+import { reportCard } from '../../lib/todayCards.js';
+import TodayReport from '../components/TodayReport.jsx';
+import { CHART, SERIES } from '../../lib/chartColours.js';
 
 const AXIS = { fontSize: 12, fill: CHART.axis };
 
@@ -87,26 +91,14 @@ export function SalesPipelineCard({ compact = false, dealStageMeta: propMeta = n
     <Card
       title="Sales & pipeline completion"
       subtitle={rawActiveValue > 0 ? `Weighted against ${gbp(rawActiveValue)} active gross value` : 'Weighted by stage completion %'}
-      actions={<a href="#/deals" className="no-print text-xs font-medium text-brand hover:underline">Pipeline</a>}
+      actions={<a href="#/deals" className="no-print text-xs font-medium text-ink hover:underline">Pipeline</a>}
     >
-      <div className={compact ? 'grid grid-cols-2 gap-1.5' : 'grid grid-cols-2 gap-1.5 sm:grid-cols-4'}>
-        <div data-figure="" className="rounded-lg border border-line/80 bg-paper/70 px-2.5 py-1.5">
-          <div className="truncate text-2xs font-medium text-muted">Active deals</div>
-          <div className="font-display text-lg font-bold leading-tight tabular-nums text-ink">{activeCount}</div>
-        </div>
-        <div data-figure="" className="rounded-lg border border-line/80 bg-paper/70 px-2.5 py-1.5">
-          <div className="truncate text-2xs font-medium text-muted">Weighted pipeline</div>
-          <div className="font-display text-lg font-bold leading-tight tabular-nums text-brand">{gbp(weightedValue)}</div>
-        </div>
-        <div data-figure="" className="rounded-lg border border-line/80 bg-paper/70 px-2.5 py-1.5">
-          <div className="truncate text-2xs font-medium text-muted">Closed deals</div>
-          <div className="font-display text-lg font-bold leading-tight tabular-nums text-ink">{closedCount}</div>
-        </div>
-        <div data-figure="" className="rounded-lg border border-line/80 bg-paper/70 px-2.5 py-1.5">
-          <div className="truncate text-2xs font-medium text-muted">Won deals</div>
-          <div className="font-display text-lg font-bold leading-tight tabular-nums text-emerald-700">{wonCount}</div>
-        </div>
-      </div>
+      <FigureRow label="Pipeline figures">
+        <Stat label="Active deals" value={activeCount} />
+        <Stat label="Weighted pipeline" value={gbp(weightedValue)} tone="accent" />
+        <Stat label="Closed deals" value={closedCount} />
+        <Stat label="Won deals" value={wonCount} tone="success" />
+      </FigureRow>
 
       <ul className={cx('mt-2.5 space-y-1.5 border-t border-line pt-2', compact && 'text-xs')}>
         {rows.map((r) => {
@@ -256,7 +248,7 @@ function SalesDashboardView() {
   const sized = useReportWidths();
   const allSettings = useLoad(() => api.get('/api/config/settings').catch(() => ({})), 'dash-sales-cfg');
   const report = useReport({ title: 'Sales dashboard' });
-  if (allSettings.loading && !allSettings.data) return <><PageHeader title="Sales dashboard" /><Loading /></>;
+  if (allSettings.loading && !allSettings.data) return <><PageHeader title="Sales dashboard" /><div className="space-y-4"><SkeletonStats count={3} /><SkeletonCards count={3} /></div></>;
   const meta = allSettings.data?.deal_stage_meta || {};
   return (
     <div ref={report.area}>
@@ -317,8 +309,8 @@ function MonthlySales({meta, months=12, entityId}) {
   return <Card title="Deal performance" info={`Last ${months} months · Last stage change per deal each month. Won value uses purchase price or asking price.`}>
     <div className="h-56" role="img" aria-label="New, won and lost deals each month, as in the table below"><ResponsiveContainer width="100%" height="100%"><BarChart data={data} barGap={2} margin={{top:8,right:8,left:0,bottom:0}}>
       <CartesianGrid stroke={CHART.grid} vertical={false}/><XAxis dataKey="month" tickFormatter={shortMonth} tick={AXIS} axisLine={{stroke:CHART.grid}} tickLine={false}/><YAxis allowDecimals={false} tick={AXIS} axisLine={false} tickLine={false} width={32}/>
-      <Tooltip labelFormatter={monthName} cursor={{fill:CHART.hover}} contentStyle={TOOLTIP}/><Legend iconType="square" iconSize={10} wrapperStyle={{fontSize:12,color:CHART.ink}}/>
-      <Bar dataKey="added" name="New" fill={SERIES[1]} {...bar('New')}/><Bar dataKey="won" name="Won" fill={CHART.in} {...bar('Won')}/><Bar dataKey="lost" name="Lost" fill="#c65154" {...bar('Lost')}/>
+      <Tooltip content={<ChartTooltip labelFormatter={monthName} />} cursor={{fill:CHART.hover}}/><Legend iconType="square" iconSize={10} wrapperStyle={{fontSize:12,color:CHART.ink}}/>
+      <Bar dataKey="added" name="New" fill={SERIES[1]} {...bar('New')}/><Bar dataKey="won" name="Won" fill={CHART.in} {...bar('Won')}/><Bar dataKey="lost" name="Lost" fill={CHART.badText} {...bar('Lost')}/>
     </BarChart></ResponsiveContainer></div>
     {picked && <DealList title={`${picked.what} deals, ${monthName(picked.month)}`} onClose={close}
       deals={deals.filter(d=>data.find(m=>m.month===picked.month)?.deals.some(x=>x.id===d.id && x.what.includes(picked.what)))}/>}
@@ -328,7 +320,7 @@ function MonthlySales({meta, months=12, entityId}) {
         : <span className="pl-5">{monthName(r.month)}</span>}</td>
       {[r.added,r.won,r.lost,r.won+r.lost ? Math.round(100*r.won/(r.won+r.lost))+'%' : '—',gbp(r.value)].map((v,i)=><td className="text-right tabular-nums" key={i}>{v}</td>)}
     </tr>{open.has(r.month) && <tr><td colSpan={6}><ul className="space-y-1.5 pl-5">
-      {r.deals.map(d=><li key={d.id} className="flex flex-wrap items-center gap-2"><a className="font-medium text-brand hover:underline" href={'#/deal/'+encodeURIComponent(d.id)}>{d.name}</a>
+      {r.deals.map(d=><li key={d.id} className="flex flex-wrap items-center gap-2"><a className="font-medium text-ink hover:underline" href={'#/deal/'+encodeURIComponent(d.id)}>{d.name}</a>
         {d.what.map(w=><Tag key={w} tone={w==='Won' ? 'success' : w==='Lost' ? 'danger' : 'neutral'}>{w}</Tag>)}</li>)}
     </ul></td></tr>}</Fragment>)}</tbody></DataTable></div>
   </Card>;
@@ -359,7 +351,7 @@ function CustomDashboardView({ dashboardId, onListChanged, onOpenCreate }) {
     about: datePreset === 'mine' ? savedDates.label : DATE_OVERRIDE_OPTIONS.find((o) => o.value && o.value === datePreset)?.label,
     disabled: !dashLoad.data?.reports?.length,
   });
-  if (dashLoad.loading && !dashLoad.data) return <><PageHeader title="Custom dashboard" /><Loading /></>;
+  if (dashLoad.loading && !dashLoad.data) return <><PageHeader title="Custom dashboard" /><div className="space-y-4"><SkeletonStats count={3} /><SkeletonCards count={3} /></div></>;
   if (dashLoad.error) {
     return (
       <div className="space-y-3">
@@ -429,7 +421,7 @@ function CustomDashboardView({ dashboardId, onListChanged, onOpenCreate }) {
   const deleteDashboard = async () => {
     const ok = await confirmDialog({
       title: `Delete "${dashboard.name}"?`,
-      message: 'This removes the dashboard only. All saved custom reports will remain available in Report Marketplace.',
+      message: 'This removes the dashboard only. All saved custom reports will remain available in Reports.',
       confirmLabel: 'Delete dashboard',
       tone: 'danger',
     });
@@ -513,8 +505,8 @@ function CustomDashboardView({ dashboardId, onListChanged, onOpenCreate }) {
         aria-label="Dashboard name"
         className="min-w-0 w-full sm:w-auto sm:min-w-[200px]"
       />
-      <Button size="sm" onClick={() => setInlineRenaming(false)}>Cancel</Button>
-      <Button size="sm" variant="primary" type="submit" disabled={busy || !renameDraft.trim()}>Save</Button>
+      <Button onClick={() => setInlineRenaming(false)}>Cancel</Button>
+      <Button variant="primary" type="submit" disabled={busy || !renameDraft.trim()}>Save</Button>
     </form>
   ) : (
     <span className="inline-flex flex-wrap items-center gap-2">
@@ -581,15 +573,15 @@ function CustomDashboardView({ dashboardId, onListChanged, onOpenCreate }) {
         <Card>
           <div className="flex flex-col items-center justify-center gap-3 py-10 text-center">
             <div className="max-w-md space-y-1">
-              <p className="font-display text-base font-bold text-ink">No reports on this dashboard yet</p>
+              <p className="font-display text-base font-semibold text-ink">No reports on this dashboard yet</p>
               <p className="text-xs text-muted">
-                Add a saved report, or make a new one.
+                Add one of yours or one the app comes with, or make a new one.
               </p>
             </div>
             {session.isOwner && (
               <div className="flex flex-nowrap items-center justify-center gap-2">
-                <Button size="sm" onClick={() => setAddReportsOpen(true)}>Add existing report</Button>
-                <Button size="sm" onClick={() => navigate(`/reports/new?dashboard=${encodeURIComponent(dashboard.id)}`)}>
+                <Button onClick={() => setAddReportsOpen(true)}>Add existing report</Button>
+                <Button onClick={() => navigate(`/reports/new?dashboard=${encodeURIComponent(dashboard.id)}`)}>
                   New report
                 </Button>
               </div>
@@ -602,7 +594,7 @@ function CustomDashboardView({ dashboardId, onListChanged, onOpenCreate }) {
             <CustomDashboardTile
               key={rep.id}
               report={rep}
-              dates={datePreset === 'mine' ? { preset: 'custom', from: mine.from, to: mine.to } : datePreset ? { preset: datePreset } : null}
+              dates={datePreset === 'mine' ? { preset: 'custom', ...mine } : datePreset ? { preset: datePreset } : null}
               refreshNonce={refreshNonce}
               editingLayout={editingLayout}
               isOwner={session.isOwner}
@@ -635,25 +627,63 @@ function CustomDashboardView({ dashboardId, onListChanged, onOpenCreate }) {
   );
 }
 
-function CustomDashboardTile({
-  report,
-  dates,
-  refreshNonce,
-  editingLayout,
-  isOwner,
-  isFirst,
-  isLast,
-  busy,
-  onMoveLeft,
-  onMoveRight,
-  onWide,
-  onRemove,
-}) {
+/** A tile of a dashboard: one of your own reports, or one the app comes with. */
+function CustomDashboardTile(props) {
+  return props.report.ready_made ? <ReadyMadeTile {...props} /> : <OwnTile {...props} />;
+}
+
+/** The arrows and buttons on a tile while the layout is being changed, or its menu. */
+function TileControls({ report, open, editingLayout, isOwner, isFirst, isLast, busy, onMoveLeft, onMoveRight, onWide, onRemove }) {
+  const isFull = Number(report.width) === 2;
+  if (editingLayout) return (
+    <div className="flex flex-wrap items-center gap-1">
+      <IconButton icon="left" label="Move earlier" disabled={busy || isFirst} onClick={onMoveLeft} />
+      <IconButton icon="right" label="Move later" disabled={busy || isLast} onClick={onMoveRight} />
+      <Button variant="secondary" disabled={busy} onClick={() => onWide(!isFull)}>{isFull ? 'Half' : 'Full'}</Button>
+      <Button variant="danger" disabled={busy} onClick={onRemove}>Remove</Button>
+    </div>
+  );
+  if (!isOwner) return <a href={`#${open.path}`} className="no-print text-xs font-medium text-ink hover:underline">Open</a>;
+  return (
+    <ActionsMenu icon="more" label={`Actions for ${report.name}`} items={[
+      { label: open.label, onClick: () => navigate(open.path) },
+      ...(open.more || []),
+      { label: isFull ? 'Half width' : 'Full width', onClick: () => onWide(!isFull) },
+      ...(!isFirst ? [{ label: 'Move earlier', onClick: onMoveLeft }] : []),
+      ...(!isLast ? [{ label: 'Move later', onClick: onMoveRight }] : []),
+      { label: 'Remove from dashboard', danger: true, onClick: onRemove },
+    ]} />
+  );
+}
+
+/** One of the app's own reports, drawn as on Today. Its dates and owner can be set here when the dashboard's don't suit. */
+function ReadyMadeTile({ refreshNonce, ...props }) {
+  const { report, dates, isOwner, onWide, editingLayout } = props;
+  const card = { ...reportCard(report.id), title: report.name };
+  const page = !dates ? null : dates.key ? dates : presetPeriod(dates.preset, todayIso(), DATE_OVERRIDE_OPTIONS.find((o) => o.value === dates.preset)?.label);
+  const controls = (
+    <div className="flex items-center">
+      {!editingLayout && <ReportEdit id={report.id} title={report.name} />}
+      <TileControls {...props} open={{ label: 'Open in full', path: readyMadeHref(report.id).slice(1) }} />
+    </div>
+  );
+  return (
+    <OnToday id={report.id} title={report.name} wide={Number(report.width) === 2} onWide={isOwner ? onWide : undefined}>
+      <PageDates.Provider value={page}>
+        <CardCorner.Provider value={controls}>
+          <NoReportMenu.Provider value><TodayReport key={refreshNonce} card={card} /></NoReportMenu.Provider>
+        </CardCorner.Provider>
+      </PageDates.Provider>
+    </OnToday>
+  );
+}
+
+function OwnTile({ report, dates, refreshNonce, isOwner, onWide, ...controls }) {
   const session = useSession();
   const entityId = session.entity?.id || null;
   const isFull = Number(report.width) === 2;
   const run = (drill) => api.post(`/api/report-builder/reports/${encodeURIComponent(report.id)}/run`, {
-    entity_id: entityId, drill, ...(dates ? { dateRangeOverride: dates } : {}),
+    entity_id: entityId, drill, ...(dates ? { dateRangeOverride: { preset: dates.preset, from: dates.from, to: dates.to } } : {}),
   });
   const runLoad = useLoad(
     () => run(),
@@ -666,32 +696,7 @@ function CustomDashboardTile({
       <Card
         title={report.name}
         subtitle={result ? `${result.objectLabel} · ${(result.totals?.totalRecords ?? 0).toLocaleString('en-GB')} ${result.totals?.totalRecords === 1 ? 'record' : 'records'}` : undefined}
-        actions={editingLayout ? (
-          <div className="flex flex-wrap items-center gap-1">
-            <IconButton icon="left" label="Move earlier" disabled={busy || isFirst} onClick={onMoveLeft} />
-            <IconButton icon="right" label="Move later" disabled={busy || isLast} onClick={onMoveRight} />
-            <Button size="sm" variant="secondary" disabled={busy} onClick={() => onWide(!isFull)}>
-              {isFull ? 'Half' : 'Full'}
-            </Button>
-            <Button size="sm" variant="danger" disabled={busy} onClick={onRemove}>Remove</Button>
-          </div>
-        ) : (
-          <div className="flex items-center gap-2">
-            {!isOwner && <a href={`#/reports/${encodeURIComponent(report.id)}`} className="no-print text-xs font-medium text-brand hover:underline">Open</a>}
-            {isOwner && (
-              <ActionsMenu icon="more"
-                label={`Actions for ${report.name}`}
-                items={[
-                  { label: 'Edit report', onClick: () => navigate(`/reports/${encodeURIComponent(report.id)}`) },
-                  { label: isFull ? 'Half width' : 'Full width', onClick: () => onWide(!isFull) },
-                  ...(!isFirst ? [{ label: 'Move earlier', onClick: onMoveLeft }] : []),
-                  ...(!isLast ? [{ label: 'Move later', onClick: onMoveRight }] : []),
-                  { label: 'Remove from dashboard', danger: true, onClick: onRemove },
-                ]}
-              />
-            )}
-          </div>
-        )}
+        actions={<TileControls {...controls} report={report} isOwner={isOwner} onWide={onWide} open={{ label: 'Edit report', path: `/reports/${encodeURIComponent(report.id)}` }} />}
       >
         {runLoad.loading && !result ? (
           <Loading />

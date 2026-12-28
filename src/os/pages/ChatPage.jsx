@@ -76,7 +76,7 @@ function inline(text, keyBase) {
     else if (t.startsWith('`')) out.push(<code key={`${keyBase}-${k++}`} className="rounded-md bg-ink/5 px-1 text-[0.85em]">{t.slice(1, -1)}</code>);
     else {
       const [, label, href] = /\[([^\]]+)\]\(([^)]+)\)/.exec(t);
-      out.push(<a key={`${keyBase}-${k++}`} href={href} className="font-medium text-brand underline" {...(href.startsWith('http') ? { target: '_blank', rel: 'noopener noreferrer' } : {})}>{label}</a>);
+      out.push(<a key={`${keyBase}-${k++}`} href={href} className="font-medium text-ink underline decoration-edge underline-offset-2" {...(href.startsWith('http') ? { target: '_blank', rel: 'noopener noreferrer' } : {})}>{label}</a>);
     }
     last = m.index + t.length;
   }
@@ -281,7 +281,7 @@ const prompts={
   growth:['Explain the funding gap and the earliest purchase dates in this plan.','How does the stress case change monthly net income and the reserve?','Compare the selected deals and identify the assumptions to check.'],
   finance:['Explain the largest changes and cite records.','Check liquidity by entity.']
 };
-export function Conversation({ conversationId, onConversation, compact = false, withContext = false, context = null, placeholder = null, reviewPlan = false, scopeKey = null, onMissing = null }) {
+export function Conversation({ conversationId, onConversation, compact = false, withContext = false, context = null, placeholder = null, reviewPlan = false, scopeKey = null, onMissing = null, ask = null }) {
   const session = useSession();
   const {syncNow} = useStore();
   const resolvedScope = scopeKey || (context?.recordId ? `ctx:${context.recordType}:${context.recordId}` : compact ? 'panel' : 'main');
@@ -436,6 +436,14 @@ export function Conversation({ conversationId, onConversation, compact = false, 
     return () => clearInterval(timer);
   }, [sending, busy, conversationId]);
 
+  // A question typed in the search box is sent once the agent is known. With none chosen it waits in the box.
+  const asked = useRef(false);
+  useEffect(() => {
+    if (!ask || asked.current || directory.loading) return;
+    asked.current = true;
+    if (chosen) send(ask.text); else setDraft(ask.text);
+  });
+
   // The server keeps working if a phone drops the connection, so Stop has to tell it.
   const stop = async () => {
     const cid = activeRun?.conversationId;
@@ -444,10 +452,10 @@ export function Conversation({ conversationId, onConversation, compact = false, 
   };
   const updateCard = (card) => setMessages((list) => list.map((m) => (m.actions?.some((x) => x.id === card.id) ? { ...m, actions: m.actions.map((x) => (x.id === card.id ? card : x)) } : m)));
 
-  const send = () => {
+  const send = (typed = draft) => {
     if (!chosen && !directory.loading && !directory.error) { setError(new Error('Choose the agent to answer.')); return; }
     const files = attach.files;
-    const text = draft.trim() || (files.length ? `What ${files.length === 1 ? 'is this' : 'are these'}, and what should I do with ${files.length === 1 ? 'it' : 'them'}?` : '');
+    const text = typed.trim() || (files.length ? `What ${files.length === 1 ? 'is this' : 'are these'}, and what should I do with ${files.length === 1 ? 'it' : 'them'}?` : '');
     if (!text || busy || attach.uploading) return;
     setDraft('');
     attach.clear();
@@ -522,12 +530,12 @@ export function Conversation({ conversationId, onConversation, compact = false, 
       </div>}
       <div className="mt-3 flex items-center gap-2">
         <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full text-white" aria-hidden="true" style={{backgroundColor:currentAgent?.colour||'#11665e'}}>{currentAgent?.icon||'✦'}</span>
-        <Picker size="sm" aria-label="Replying agent" disabled={busy} value={chosen} onChange={e=>choose(e.target.value)} className="min-w-0 flex-1">
+        <Picker aria-label="Replying agent" disabled={busy} value={chosen} onChange={e=>choose(e.target.value)} className="min-w-0 flex-1">
           {!chosen&&<option value="">{directory.loading?'Looking up agents…':'Choose an agent'}</option>}
           {chosen&&!currentAgent&&<option value={chosen}>{chosen.startsWith('workshop::')?'Saved agent':chosen.split('::').slice(1).join('::')}</option>}
           {agents.map(a=><option key={a.id} value={a.id}>{a.name||a.model} · {a.connectionLabel}</option>)}
         </Picker>
-        <a className="text-xs text-brand underline" href="#/settings/agents" target="_blank" rel="noreferrer">Agents ↗</a>
+        <a className="text-xs text-ink underline decoration-edge underline-offset-2" href="#/settings/agents" target="_blank" rel="noreferrer">Agents ↗</a>
         <IconButton icon="refresh" label="Refresh chat agents" disabled={directory.loading} onClick={directory.reload} />
       </div>
       {directory.error && <ErrorNotice error={directory.error} onRetry={directory.reload}/>}
@@ -656,7 +664,7 @@ function ChatPageInner({ id }) {
       {cfg.loading ? <Loading /> : cfg.error ? <ErrorNotice error={cfg.error} onRetry={cfg.reload} /> : !cfg.data?.agent && !cfg.data?.connections?.length ? <NotSetUp /> : (
         <div className="grid gap-3 sm:gap-4 lg:grid-cols-[320px_minmax(0,1fr)]">
           <nav aria-label="Chats" className={cx('w-full space-y-1 lg:w-80', !mobileListOpen && 'hidden lg:block')}>
-            <p className="px-2 text-xs font-medium uppercase tracking-wide text-muted">Recent</p>
+            <p className="px-2 text-xs font-medium text-muted">Recent</p>
             {(list.data || []).map((c) => {
               const info = agentInfo(c.agent, agents, connections);
               const dateText = chatDate(c.created_at || c.updated_at);
@@ -745,6 +753,7 @@ const LAST_CHAT = 'nectar:last-chat';
 function ContextChat({ hideOnPhone }) {
   const [task,setTask] = useState(null);
   const [reviewPlan,setReviewPlan] = useState(false);
+  const [question,setQuestion] = useState(null); // asked from the search box: { id, text }
   const [problem,setProblem] = useState(null);
   const [open, setOpen] = useState(false);
   const [convo, keepConvo] = useState(() => { try { return localStorage.getItem(LAST_CHAT); } catch { return null; } });
@@ -788,12 +797,17 @@ function ContextChat({ hideOnPhone }) {
     window.addEventListener('nectar:plan-review',review);
     return () => window.removeEventListener('nectar:plan-review',review);
   }, []);
+  useEffect(() => {
+    const asked = (e) => { setTask(null); setReviewPlan(false); setConvo(null); setQuestion({ id: Date.now(), text: e.detail }); setOpen(true); };
+    window.addEventListener('nectar:ask', asked);
+    return () => window.removeEventListener('nectar:ask', asked);
+  }, [setConvo]);
   // Beside the page on a computer, so Tab can still leave it.
   const panel = useRef(null);
   const launcher = useRef(null);
   useDialogFocus(panel, open, { trap: false, back: launcher });
   const keyboardOpen = useMobileKeyboardOpen();
-  const launch = () => { setTask(null); setReviewPlan(false); setOpen(true); };
+  const launch = () => { setQuestion(null); setTask(null); setReviewPlan(false); setOpen(true); };
   return (
     <Fragment>
       {!open && !keyboardOpen && createPortal(
@@ -811,18 +825,18 @@ function ContextChat({ hideOnPhone }) {
           <section ref={panel} tabIndex={-1} role="dialog" data-assistant="" onClick={(e) => { e.stopPropagation(); followed(e); }} aria-label="Assistant" className="flex h-[90dvh] w-full flex-col rounded-t-2xl bg-paper p-3 pb-safe shadow-2xl outline-none ring-1 ring-line sm:pointer-events-auto sm:fixed sm:bottom-3 sm:right-3 sm:h-[min(620px,calc(100dvh-24px))] sm:w-[420px] sm:rounded-xl sm:pb-3">
             <div className="mb-3 flex items-center justify-between gap-2">
               <div>
-                <p className="flex items-center gap-1.5 font-display text-base font-bold"><Glyph name="ai" filled className="!h-4 !w-4 text-brand" />Assistant</p>
+                <p className="flex items-center gap-1.5 font-display text-base font-semibold"><Glyph name="ai" filled className="!h-4 !w-4 text-brand" />Assistant</p>
                 {cfg?.agent && <p className="text-xs text-muted">{cfg.sendPageContext === false ? 'page sharing off' : 'page sharing available'}</p>}
               </div>
               <div className="flex items-center gap-1">
-                {convo && <Button size="sm" onClick={() => setConvo(null)}>New</Button>}
+                {convo && <Button onClick={() => setConvo(null)}>New</Button>}
                 <a data-leave="" href={convo ? `#/chat/${convo}` : '#/chat'} onClick={() => setOpen(false)} className="whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-medium text-muted hover:bg-surface">Full page</a>
                 <IconButton icon="close" label="Close chat" onClick={() => setOpen(false)} />
               </div>
             </div>
             {problem ? <ErrorNotice error={problem} onRetry={load}/> : !cfg ? <Loading /> : !cfg.agent && !cfg.connections?.length ? <NotSetUp /> : (
               <div className="min-h-0 flex-1">
-                <Conversation key={task?.recordId || "screen"} context={cfg.sendPageContext === false ? null : task} conversationId={convo} onConversation={setConvo} onMissing={() => setConvo(null)} compact withContext={cfg.sendPageContext !== false} reviewPlan={reviewPlan} />
+                <Conversation key={question?.id || task?.recordId || "screen"} ask={question} context={cfg.sendPageContext === false ? null : task} conversationId={convo} onConversation={setConvo} onMissing={() => setConvo(null)} compact withContext={cfg.sendPageContext !== false} reviewPlan={reviewPlan} />
               </div>
             )}
           </section>
@@ -933,14 +947,14 @@ export function HermesSettings() {
                 </div>
                 <div className="flex items-center gap-2">
                   {tests[c.id] && <span className="text-xs text-muted">{tests[c.id]}</span>}
-                  <Button size="sm" onClick={() => test(c.id)}>Test</Button>
-                  {!c.fromEnv && <Button size="sm" onClick={() => save({ connections: own.filter((x) => x.id !== c.id), ...(String(value.agent || '').startsWith(`${c.id}::`) ? { agent: null } : {}) }, 'Connection removed.')}>Remove</Button>}
+                  <Button onClick={() => test(c.id)}>Test</Button>
+                  {!c.fromEnv && <Button onClick={() => save({ connections: own.filter((x) => x.id !== c.id), ...(String(value.agent || '').startsWith(`${c.id}::`) ? { agent: null } : {}) }, 'Connection removed.')}>Remove</Button>}
                 </div>
               </div>
               {!c.fromEnv && (
                 <div className="mt-2 flex items-end gap-2">
                   <TextInput label="API key (API_SERVER_KEY)" type="password" value={keys[c.id] || ''} onChange={(v) => setKeys((k) => ({ ...k, [c.id]: v }))} className="flex-1" />
-                  <Button size="sm" onClick={() => saveKey(c.id)}>{keys[c.id] ? 'Save key' : 'Clear key'}</Button>
+                  <Button onClick={() => saveKey(c.id)}>{keys[c.id] ? 'Save key' : 'Clear key'}</Button>
                 </div>
               )}
             </div>

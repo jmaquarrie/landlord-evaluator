@@ -35,14 +35,14 @@ export function BuyBoxPage() {
             ) : (
               <span className="text-sm text-muted">Any area.</span>
             )}
-            <a href="#/areas" className="ml-1 text-xs font-medium text-brand hover:underline">
+            <a href="#/areas" className="ml-1 text-xs font-medium text-ink hover:underline">
               Add from Area finder
             </a>
           </div>
         </div>
       </Section>
 
-      <a className="inline-block text-sm text-brand underline" href="#/deals">Review the pipeline</a>
+      <a className="inline-block text-sm text-ink underline decoration-edge underline-offset-2" href="#/deals">Review the pipeline</a>
     </div>
   );
 }
@@ -133,14 +133,14 @@ export default function AssumptionsPage() {
                     <NumberInput label="Other income per year" kind="money" value={o.income} onChange={(v) => setOwner(i, { income: v })} hint={`${pct(marginalRate(o.income), 0)} taxpayer`} />
                     <NumberInput label="Share" kind="percent" value={o.share} onChange={(v) => setOwner(i, { share: v })} />
                     {owners.length > 1 && (
-                      <Button size="sm" onClick={() => set('buyer', { owners: owners.filter((_, j) => j !== i) })}>
+                      <Button onClick={() => set('buyer', { owners: owners.filter((_, j) => j !== i) })}>
                         Remove
                       </Button>
                     )}
                   </div>
                 ))}
                 {owners.length < 4 && (
-                  <Button size="sm" onClick={() => set('buyer', { owners: [...owners, { name: `Owner ${owners.length + 1}`, income: 30000, share: 0.5 }] })}>
+                  <Button onClick={() => set('buyer', { owners: [...owners, { name: `Owner ${owners.length + 1}`, income: 30000, share: 0.5 }] })}>
                     Add owner
                   </Button>
                 )}
@@ -236,7 +236,7 @@ function ServerSync() {
     <Card title="Server sync" fold subtitle="Where your deals are kept" info="Keep deals on your own server and use them on any device.">
       <p className="text-sm text-muted">
         {server.url ? `Connected: ${server.status === 'synced' ? 'synced' : server.status}.` : 'Not connected: deals are saved in this browser only.'}{' '}
-        <a href="#/settings/server" className="font-medium text-brand underline">Server settings</a>
+        <a href="#/settings/server" className="font-medium text-ink underline decoration-edge underline-offset-2">Server settings</a>
       </p>
     </Card>
   );

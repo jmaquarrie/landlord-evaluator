@@ -14,7 +14,7 @@ export default function LoanScheduleModal({ loan, onClose }) {
   const open = Boolean(loan?.id);
   const data = useLoad(
     () => (open ? api.get(`/api/loans/${loan.id}/schedule`, { months: 60 }) : Promise.resolve(null)),
-    [loan?.id || ''],
+    `loan-sched:${loan?.id || ''}`,
   );
   const [newRate, setNewRate] = useState('');
   const [fee, setFee] = useState('999');

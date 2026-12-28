@@ -27,14 +27,14 @@ export default function CallRecording({ call }) {
   };
 
   return (
-    <div className="panel-inset space-y-1.5 p-2.5">
+    <div className="panel-inset space-y-1.5 p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Heading size="label">Recording</Heading>
         {call.recording_expires_at && <span className="text-2xs text-muted">Kept until {formatLondonDateTime(call.recording_expires_at, { hour: undefined, minute: undefined })}</span>}
       </div>
       {state.url
         ? <audio controls autoPlay src={state.url} className="w-full" onError={() => setState({ url: null, busy: false, error: 'This recording could not be played.' })} />
-        : <Button size="sm" disabled={state.busy} onClick={play}><Glyph name="play" />{state.busy ? 'Loading recording…' : 'Play recording'}</Button>}
+        : <Button disabled={state.busy} onClick={play}><Glyph name="play" />{state.busy ? 'Loading recording…' : 'Play recording'}</Button>}
       {state.error && <Notice tone="warning">{state.error}</Notice>}
     </div>
   );

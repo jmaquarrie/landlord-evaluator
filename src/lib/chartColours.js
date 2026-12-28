@@ -3,7 +3,7 @@ const use = (name) => `rgb(var(--${name}))`;
 
 export const CHART = {
   axis: use('muted'), grid: use('line'), hover: use('paper'), ink: use('ink'), surface: use('surface'),
-  in: use('chart-in'), // green: money in
+  in: use('chart-in'), // blue: money in
   out: use('chart-out'), // burnt orange: money out (a checked pair, see docs/ui/STYLE-GUIDE.md)
   goodText: use('emerald-700'), checkText: use('amber-700'), badText: use('rose-700'), checkTint: use('amber-100'),
 };

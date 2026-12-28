@@ -433,8 +433,8 @@ function TriageRulesCard({ canEdit }) {
       actions={
         canEdit && (
           <div className="flex gap-2">
-            <Button size="sm" onClick={addRule}>Add rule</Button>
-            <Button size="sm" variant="primary" disabled={busy} onClick={save}>
+            <Button onClick={addRule}>Add rule</Button>
+            <Button variant="primary" disabled={busy} onClick={save}>
               {busy ? 'Saving…' : 'Save triage rules'}
             </Button>
           </div>
@@ -501,7 +501,7 @@ function TriageRulesCard({ canEdit }) {
                   })}
                   <label className="ml-auto flex items-center gap-1.5 text-xs text-muted">
                     Retain (days):
-                    <Input size="sm"
+                    <Input
                       type="number"
                       min="1"
                       placeholder="Default"
@@ -784,7 +784,7 @@ function ProvidersCard({ canEdit }) {
               <Heading>Vapi voice (REST API)</Heading>
               <p className="text-xs text-muted">Used by NectarOS backend to place and transcribe calls.</p>
             </div>
-            <Button size="sm" onClick={fetchVapi} disabled={fetchingVapi}>
+            <Button onClick={fetchVapi} disabled={fetchingVapi}>
               {fetchingVapi ? 'Checking…' : 'Check saved integrations'}
             </Button>
           </div>
@@ -946,10 +946,10 @@ function ProvidersCard({ canEdit }) {
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-1.5">
-              <Button size="sm" onClick={previewTelegram} disabled={previewingTelegram || !canEdit}>
+              <Button onClick={previewTelegram} disabled={previewingTelegram || !canEdit}>
                 {previewingTelegram ? 'Sending…' : 'Run dry-run approval preview'}
               </Button>
-              <Button size="sm" onClick={testTelegram} disabled={testingTelegram || !canEdit}>
+              <Button onClick={testTelegram} disabled={testingTelegram || !canEdit}>
                 {testingTelegram ? 'Sending…' : 'Send test message'}
               </Button>
             </div>
@@ -988,9 +988,9 @@ function ProvidersCard({ canEdit }) {
               onChange={(v) => setSecrets({ ...secrets, TELEGRAM_WEBHOOK_SECRET: v })}
             />
           </div>
-          <div className="panel-inset flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 text-xs">
+          <div className="panel-inset flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs">
             <span className="truncate font-mono text-muted">{`${origin}/api/recipes/webhooks/telegram`}</span>
-            <Button size="sm" onClick={() => copyText('tg-webhook', `${origin}/api/recipes/webhooks/telegram`)}>
+            <Button onClick={() => copyText('tg-webhook', `${origin}/api/recipes/webhooks/telegram`)}>
               {copiedKey === 'tg-webhook' ? 'Copied' : 'Copy URL'}
             </Button>
           </div>
@@ -1045,12 +1045,12 @@ function ProvidersCard({ canEdit }) {
             {webhooks.map((w) => {
               const full = (w.id === 'vapi' && vapiStatus?.callback) || origin + w.path;
               return (
-                <li key={w.id} className="panel-inset flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5">
+                <li key={w.id} className="panel-inset flex flex-wrap items-center justify-between gap-2 px-3 py-2">
                   <div className="min-w-0">
                     <span className="font-medium text-ink">{w.label}: </span>
                     <code className="break-all font-mono text-brand">{w.path}</code>
                   </div>
-                  <Button size="sm" onClick={() => copyText(w.id, full)}>
+                  <Button onClick={() => copyText(w.id, full)}>
                     {copiedKey === w.id ? 'Copied' : 'Copy URL'}
                   </Button>
                 </li>
@@ -1063,14 +1063,14 @@ function ProvidersCard({ canEdit }) {
         <div className="space-y-2 rounded-lg border border-line bg-paper/50 p-3.5 text-xs">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="font-semibold text-ink">Hermes Vapi MCP snippet</span>
-            <Button size="sm" onClick={() => copyText('hermes-vapi-mcp', HERMES_VAPI_MCP_YAML)}>
+            <Button onClick={() => copyText('hermes-vapi-mcp', HERMES_VAPI_MCP_YAML)}>
               {copiedKey === 'hermes-vapi-mcp' ? 'Copied' : 'Copy YAML'}
             </Button>
           </div>
           <p className="text-muted">
             The NectarOS backend uses the Vapi REST API above, while Hermes uses Vapi&apos;s OAuth MCP endpoint for interactive assistant and schema management (no API key header needed).
           </p>
-          <pre tabIndex={0} className="panel-inset overflow-x-auto p-2.5 font-mono text-xs text-ink">
+          <pre tabIndex={0} className="panel-inset overflow-x-auto p-3 font-mono text-xs text-ink">
             {HERMES_VAPI_MCP_YAML}
           </pre>
         </div>

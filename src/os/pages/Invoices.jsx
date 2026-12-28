@@ -91,8 +91,8 @@ export function InvoicesPanel({ entityId, propertyId = null, propertyName = null
             { key: 'due_value', label: 'Due', align: 'right', render: (r) => (r.status === 'Paid' ? '—' : money(r.due_value)) },
             { key: 'act', label: '', align: 'right', render: (r) => (
               <span onClick={e=>e.stopPropagation()} className="flex justify-end gap-1 whitespace-nowrap">
-                {r.status === 'Draft' && <Button size="sm" disabled={!!busy} onClick={() => run(r.id, () => api.post(`/api/freeagent/invoices/${r.id}/mark-sent`, {}))}>{busy === r.id ? '…' : 'Mark sent'}</Button>}
-                {r.web_url && <a className="px-2 text-sm text-brand underline" href={r.web_url} target="_blank" rel="noreferrer">Open</a>}
+                {r.status === 'Draft' && <Button disabled={!!busy} onClick={() => run(r.id, () => api.post(`/api/freeagent/invoices/${r.id}/mark-sent`, {}))}>{busy === r.id ? '…' : 'Mark sent'}</Button>}
+                {r.web_url && <a className="px-2 text-sm text-ink underline decoration-edge underline-offset-2" href={r.web_url} target="_blank" rel="noreferrer">Open</a>}
               </span>
             ) },
           ]} />
@@ -176,7 +176,7 @@ export function InvoiceModal({ entityId, propertyId, propertyName, onClose, onSa
       </div>
         <div className="space-y-2.5 sm:space-y-2">
           {lines.map((l, i) => (
-            <div key={i} className="panel-inset grid grid-cols-[1fr_1.3fr_1fr_auto] items-end gap-2 p-2.5 sm:grid-cols-[minmax(0,1fr)_70px_100px_70px_auto] sm:border-0 sm:bg-transparent sm:p-0">
+            <div key={i} className="panel-inset grid grid-cols-[1fr_1.3fr_1fr_auto] items-end gap-2 p-3 sm:grid-cols-[minmax(0,1fr)_70px_100px_70px_auto] sm:border-0 sm:bg-transparent sm:p-0">
               <TextInput className="col-span-full sm:col-span-1" label="Description" aria-label="Description" value={l.description} onChange={(v) => setLine(i, { description: v })} />
               <TextInput label="Qty" aria-label="Quantity" inputMode="decimal" value={l.quantity} onChange={(v) => setLine(i, { quantity: v.replace(/[^0-9.]/g, '') })} />
               <TextInput label="Price (£)" aria-label="Price" inputMode="decimal" value={l.price} onChange={(v) => setLine(i, { price: v.replace(/[^0-9.-]/g, '') })} />
@@ -185,7 +185,7 @@ export function InvoiceModal({ entityId, propertyId, propertyName, onClose, onSa
             </div>
           ))}
           <div className="flex items-center justify-between">
-            <Button size="sm" onClick={() => setLines((ls) => [...ls, blankLine()])}>Add line</Button>
+            <Button onClick={() => setLines((ls) => [...ls, blankLine()])}>Add line</Button>
             <span className="text-sm font-semibold">Total {money(Math.round(total * 100) / 100)}</span>
           </div>
         </div>

@@ -49,7 +49,7 @@ describe('buttons and menus follow docs/ui/STYLE-GUIDE.md', () => {
   });
   it('headings use Heading, except stage badges and printed pages', () => {
     const printed = ['pages/OfferPackPage.jsx', 'os/pages/LendingPage.jsx', 'os/pages/OutreachPage.jsx'];
-    expect(each(['h1', 'h2', 'h3', 'h4'], (e, f) => ![...SHARED, ...printed].includes(f) && !/stageBadgeClass|statusTone\[/.test(e.tag))).toEqual([]);
+    expect(each(['h1', 'h2', 'h3', 'h4'], (e, f) => ![...SHARED, ...printed].includes(f))).toEqual([]);
   });
   it('open and close arrows are Caret, and tab strips use Tabs or tabClass', () => {
     expect(files.filter(({ s }) => /[▾▸]['"]?\s*:\s*['"]?[▾▸]/.test(s)).map(({ f }) => f)).toEqual([]);
@@ -71,6 +71,20 @@ describe('buttons and menus follow docs/ui/STYLE-GUIDE.md', () => {
   });
   it('text uses the scale, and nothing is smaller than 11px', () => {
     expect(files.filter(({ s }) => /text-\[[\d.]+(px|rem)\]/.test(s)).map(({ f }) => f)).toEqual([]);
+  });
+  it('one set of text sizes and weights, one height for controls, one padding for boxes', () => {
+    const printed = ['pages/OfferPackPage.jsx', 'os/pages/LendingPage.jsx', 'os/pages/OutreachPage.jsx'];
+    const screens = files.filter(({ f }) => !printed.includes(f));
+    expect(screens.flatMap(({ f, s }) => [...s.matchAll(/\b(text-(lg|2xl|3xl|5xl)|font-(bold|extrabold|black)|sm:text-(xs|sm|base|xl))\b/g)].map((m) => `${f}: ${m[0]}`))).toEqual([]);
+    // CONTROL in ui.jsx sets the height of everything you press or type in.
+    expect(each(['Button', 'Input', 'Picker', 'TextBox', 'Segmented', 'DataTable', 'ObjectActions', 'RecordRecipe'], (e) => /\ssize="(sm|md|lg)"/.test(e.tag))).toEqual([]);
+    const allowed = { panel: ['p-3 sm:p-4', 'px-3 py-2', 'px-3', 'p-2', 'px-1'], 'panel-inset': ['p-3', 'p-3 sm:p-0', 'px-3 py-2', 'p-2', 'p-1.5', 'p-1', 'p-6', 'px-1 py-0.5'], 'panel-pop': ['p-3', 'px-3 py-2', 'px-3', 'p-1.5', 'p-1'] };
+    const boxes = screens.flatMap(({ f, s }) => [...s.matchAll(/(['"])([^'"\n]*)\1/g)].flatMap(([, , c]) => {
+      const kind = c.split(/\s+/).find((x) => x in allowed);
+      const pads = c.split(/\s+/).filter((x) => /^(sm:|lg:)?p[xy]?-[\d.]+$/.test(x)).sort().join(' ');
+      return kind && pads && !allowed[kind].includes(pads) ? [`${f}: ${c.slice(0, 90)}`] : [];
+    }));
+    expect(boxes).toEqual([]);
   });
   it('boxes are panel, panel-inset or panel-pop, with the shared corners', () => {
     const boxes = files.flatMap(({ f, s }) => (SHARED.includes(f) ? [] : [...s.matchAll(/(['"])([^'"\n]*)\1/g)].map((m) => m[2]).filter((c) => {
@@ -95,6 +109,9 @@ describe('buttons and menus follow docs/ui/STYLE-GUIDE.md', () => {
   it('icons are Glyph, and orange classes are brand', () => {
     expect(each(['span', 'button', 'p'], (e) => /^[★☆✎☎✉⌂⧉◎☑⠿↻✓🛡📅🕒↑↓]$/u.test(e.body))).toEqual([]);
     expect(files.filter(({ s }) => /(text|bg|border|ring)-orange-/.test(s)).map(({ f }) => f)).toEqual([]);
+  });
+  it('uses defined status hues instead of legacy good/warn/bad tokens', () => {
+    expect(files.filter(({ s }) => /(text|bg|border|ring)-(good|warn|bad)(-soft)?\b/.test(s)).map(({ f }) => f)).toEqual([]);
   });
   it('questions use confirmDialog, promptDialog or noticeDialog, never the browser pop-ups', () => {
     expect(files.filter(({ f, s }) => f !== 'os/ConfirmDialog.jsx' && /(window\.|[^\w.])(prompt|alert|confirm)\(/.test(s)).map(({ f }) => f)).toEqual([]);

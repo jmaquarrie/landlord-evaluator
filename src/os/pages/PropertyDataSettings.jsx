@@ -55,7 +55,7 @@ export default function PropertyDataSettings() {
             <Button type="submit" variant="primary" disabled={!!busy || !key.trim()}>{busy === 'save' ? 'Saving…' : 'Save key'}</Button>
             {configured && source !== 'legacy' && <Button disabled={!!busy} onClick={() => run('check', check)}>{busy === 'check' ? 'Checking…' : 'Check key'}</Button>}
             {['settings', 'unreadable'].includes(source) && <Button variant="danger" disabled={!!busy} onClick={() => save('')}>Remove key</Button>}
-            <a className="text-sm font-medium text-brand hover:underline" href="https://get-energy-performance-data.communities.gov.uk" target="_blank" rel="noreferrer">Get a free key ↗</a>
+            <a className="text-sm font-medium text-ink hover:underline" href="https://get-energy-performance-data.communities.gov.uk" target="_blank" rel="noreferrer">Get a free key ↗</a>
           </div>
         </form>
       </div>

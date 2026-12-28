@@ -179,7 +179,7 @@ function Statement({ id }) {
         actions={(
           <>
             <Tag tone={STATUS_TONE[s.status]}>{s.status}</Tag>
-            {s.attachment_id && <Button size="sm" onClick={() => openFile(`/api/statements/${id}/file`).catch(setError)}>Open PDF</Button>}
+            {s.attachment_id && <Button onClick={() => openFile(`/api/statements/${id}/file`).catch(setError)}>Open PDF</Button>}
           </>
         )} />
 
@@ -249,7 +249,7 @@ function Statement({ id }) {
           <TableHeader title="Lines"
             actions={editable && (
               <>
-                <Button size="sm" disabled={busy} onClick={() => act(() => api.post(`/api/statements/${id}/lines`, { amount: 0, description: 'New line' }))}>Add line</Button>
+                <Button disabled={busy} onClick={() => act(() => api.post(`/api/statements/${id}/lines`, { amount: 0, description: 'New line' }))}>Add line</Button>
                 <ActionsMenu items={[
                   { label: 'Read again', disabled: busy, onClick: async () => {
                   if (!(await confirmDialog({
@@ -330,7 +330,7 @@ function LineRow({ line, number, editable, problems, propOptions, categories, pr
         <Input aria-label={`Description${of}`} className="w-full" disabled={!editable} value={draft.description}
           onChange={(e) => setDraft({ ...draft, description: e.target.value })} onBlur={(e) => commit('description', e.target.value)} />
         {projects.length > 0 && (line.project_id || ['Repairs', 'Refurbishment'].includes(line.category)) && (
-          <Picker size="sm" aria-label={`Project${of}`} className="w-full mt-1" disabled={!editable} value={line.project_id || ''} onChange={(e) => commit('project_id', e.target.value)}>
+          <Picker aria-label={`Project${of}`} className="w-full mt-1" disabled={!editable} value={line.project_id || ''} onChange={(e) => commit('project_id', e.target.value)}>
             <option value="">No project</option>
             {projects.filter((pr) => !pr.property_id || pr.property_id === line.property_id).map((pr) => <option key={pr.id} value={pr.id}>Project: {pr.name}</option>)}
           </Picker>

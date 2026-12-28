@@ -64,7 +64,7 @@ export function AllFieldsModal({ contact, canWrite, onClose, onSaved, onEdit }) 
         <div className="flex flex-wrap items-center gap-2">
           <Input type="search" aria-label="Search fields" placeholder="Search fields" value={q} onChange={(e) => setQ(e.target.value)}
             className="min-w-[160px] flex-1" />
-          {session.isOwner && <Button size="sm" onClick={() => setAdding(true)}>New field</Button>}
+          {session.isOwner && <Button onClick={() => setAdding(true)}>New field</Button>}
         </div>
         <ErrorNotice error={error || defs.error} />
         <p className="text-xs text-muted">Starred fields show on every contact.</p>

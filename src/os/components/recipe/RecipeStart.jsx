@@ -136,7 +136,7 @@ export default function RecipeStart({ recipe, onChange, onClose, forWhat = null 
                 </Suspense>
               </div>
             ))}
-            <Button size="sm" onClick={() => setExtras((all) => [...all, { kind: 'event', event: 'record.updated', recordType: 'contact' }])}>Add another start</Button>
+            <Button onClick={() => setExtras((all) => [...all, { kind: 'event', event: 'record.updated', recordType: 'contact' }])}>Add another start</Button>
           </section>
         )}
 
@@ -154,7 +154,7 @@ export default function RecipeStart({ recipe, onChange, onClose, forWhat = null 
               </div>
             </div>
           ))}
-          <Button size="sm" onClick={() => onChange((r) => ({ ...r, inputs: [...(r.inputs || []), { key: nextKey(), label: '', type: 'text', required: false }] }))}>Add a question</Button>
+          <Button onClick={() => onChange((r) => ({ ...r, inputs: [...(r.inputs || []), { key: nextKey(), label: '', type: 'text', required: false }] }))}>Add a question</Button>
         </section>
 
         <details className="border-t border-line pt-4">

@@ -129,7 +129,7 @@ export function Incorporation() {
     <div className="space-y-3 sm:space-y-4">
       <div className="panel p-3 sm:p-4 text-ink">
         <div className="text-xs font-medium text-muted">If every personally held property moved into a company</div>
-        <div className="mt-1 font-display text-2xl font-bold text-ink">
+        <div className="mt-1 font-display text-xl font-semibold text-ink">
           {x.totals.saving >= 0 ? <>About <span className="text-emerald-700">{g(x.totals.saving)} a year</span> better off</> : <>About <span className="text-rose-700">{g(-x.totals.saving)} a year</span> worse off</>}
           {' '}for a one-off {g(x.totals.oneOff)}
         </div>
