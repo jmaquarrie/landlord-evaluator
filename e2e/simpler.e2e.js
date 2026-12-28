@@ -11,7 +11,7 @@ test('pages with nothing in them are under More, and still open', async ({ page,
   await expect(page).toHaveURL(/#\/whatsapp/);
   await expect(tabs.locator('[aria-current="page"]')).toHaveText('WhatsApp');
   if (isMobile) return;
-  await page.getByRole('button', { name: 'Show Inbox pages' }).click();
+  await page.locator('[data-menu-group="Inbox"]').getByRole('link', { name: 'Inbox' }).hover(); // pointing at it opens it, and a click would close it again
   await expect(page.locator('[data-menu-group="Inbox"]').getByText('More, empty so far')).toBeVisible();
 });
 
