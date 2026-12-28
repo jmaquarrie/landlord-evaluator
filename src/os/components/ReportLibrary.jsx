@@ -19,12 +19,12 @@ const SHOW = [{ value: 'all', label: 'All' }, { value: 'mine', label: 'Yours' },
 function Row({ name, about, kind, icon, href, onClick, on = [], menu }) {
   const Name = href ? 'a' : 'button';
   return (
-    <li className="group/row relative flex min-h-[48px] items-center gap-3 px-3 py-1.5 hover:bg-paper/60">
+    <li className="group/row relative flex min-h-[48px] items-center gap-3 px-3 py-2 hover:bg-paper/60 sm:px-4">
       <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-paper text-ink/70"><ChartIcon path={icon} className="h-4 w-4" /></span>
       <span className="min-w-0 flex-1">
-        <Name {...(href ? { href } : { type: 'button', onClick })} className="block max-w-full truncate text-left text-sm font-medium text-ink before:absolute before:inset-0">{name}</Name>
-        {about && <span className={cx('truncate text-xs text-muted', on.length ? 'hidden sm:block' : 'block')}>{about}</span>}
-        {on.length > 0 && <span className="block truncate text-xs text-muted sm:hidden">On {on.map((d) => d.name).join(', ')}</span>}
+        <Name {...(href ? { href } : { type: 'button', onClick })} className="block max-w-full truncate text-left text-sm font-medium leading-snug text-ink before:absolute before:inset-0">{name}</Name>
+        {about && <span className={cx('truncate text-xs leading-snug text-muted', on.length ? 'hidden sm:block' : 'block')}>{about}</span>}
+        {on.length > 0 && <span className="block truncate text-xs leading-snug text-muted sm:hidden">On {on.map((d) => d.name).join(', ')}</span>}
       </span>
       {on.length > 0 && (
         <span className="hidden max-w-[45%] shrink-0 flex-wrap justify-end gap-1 sm:flex">

@@ -76,7 +76,7 @@ export default function RecordPage({ name, icon = 'home', avatar, photo, tags, s
       )}
       {!railHidden && steps && <div className="record-rail no-print mt-2 lg:col-start-1 lg:row-start-2 lg:mt-0 lg:px-5">{steps}</div>}
       <div className={cx('min-w-0', !railHidden && 'lg:col-start-2 lg:row-span-3 lg:row-start-1 lg:border-l lg:border-line')}>
-        <div className={cx('mt-3 flex items-center justify-between gap-2 lg:mt-0 lg:px-4 lg:pt-1.5', !tabs && 'max-lg:hidden')}>
+        <div className={cx('mt-3 flex items-center justify-between gap-2 lg:mt-0 lg:px-5 lg:pt-1.5', !tabs && 'max-lg:hidden border-b border-line lg:pb-2')}>
           <div className="min-w-0 flex-1">{tabs && <Tabs tabs={tabs} active={active} onChange={onTab} />}</div>
           <TextButton tone="muted" onClick={() => setRailHidden((v) => !v)} className="no-print hidden shrink-0 lg:inline-flex">
             {railHidden ? 'Show details' : 'Hide details'}
@@ -99,7 +99,7 @@ export function Details({ title = 'Details', action, rows, show = 7 }) {
   const known = rows.filter(Boolean);
   return (
     <section aria-label={title} className="panel p-3 sm:p-4">
-      <div className="mb-1 flex min-h-[28px] items-center justify-between gap-2"><Heading as="h2">{title}</Heading>{action}</div>
+      <div className="mb-1.5 flex min-h-[28px] items-center justify-between gap-2"><Heading as="h2">{title}</Heading>{action}</div>
       <div className="[&>*]:border-t-0 [&>*]:py-1.5">{all ? known : known.slice(0, show)}</div>
       {known.length > show && <TextButton aria-expanded={all} onClick={() => setAll((v) => !v)} className="mt-1.5">{all ? 'Show fewer' : `Show all ${known.length}`}</TextButton>}
     </section>

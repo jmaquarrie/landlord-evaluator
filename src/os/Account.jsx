@@ -231,7 +231,7 @@ export function AccountMenu({ up }) {
       {open && (
         <div className={`absolute z-50 w-60 max-w-[calc(100vw-1.5rem)] ${up ? 'bottom-full left-0 pb-1' : 'right-0 top-full pt-1'}`}>
           <div className="panel-pop action-menu p-1.5 text-left">
-            <div className="break-words px-2.5 py-1.5 font-semibold">{user.name}</div>
+            <div className="mb-1 break-words border-b border-line px-2.5 py-2 text-sm font-semibold leading-snug text-ink">{user.name}</div>
             <a
               href="#/settings/account"
               onClick={() => setOpen(false)}

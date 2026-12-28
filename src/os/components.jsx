@@ -129,7 +129,7 @@ export function PageHeader({ eyebrow, title, subtitle, info, actions, refresh, m
         {info && bar.infoSlot && createPortal(<Info>{info}</Info>, bar.infoSlot)}
         {phone}
         {buttons && bar.actionsSlot && createPortal(buttons, bar.actionsSlot)}
-        {subtitle && <p className="mb-2 min-w-0 break-words text-xs text-muted">{subtitle}</p>}
+        {subtitle && <p className="mb-2 mt-0.5 min-w-0 break-words text-xs leading-snug text-muted">{subtitle}</p>}
       </>
     );
   }
@@ -137,12 +137,12 @@ export function PageHeader({ eyebrow, title, subtitle, info, actions, refresh, m
     <div className="mb-3 sm:mb-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
       {phone}
       <div className="min-w-0">
-        {eyebrow && <div className="text-xs font-medium text-brand">{eyebrow}</div>}
+        {eyebrow && <div className="text-xs font-medium leading-snug text-brand">{eyebrow}</div>}
         <div className="flex items-center gap-1.5">
           <Heading as="h1" size="page">{title}</Heading>
           {info && <Info>{info}</Info>}
         </div>
-        {subtitle && <p className="break-words text-xs text-muted">{subtitle}</p>}
+        {subtitle && <p className="mt-0.5 break-words text-xs leading-snug text-muted">{subtitle}</p>}
       </div>
       {buttons && (
         <div className="no-scrollbar ml-auto flex max-w-full flex-nowrap items-center gap-1.5 overflow-x-auto sm:flex-wrap sm:overflow-visible">
@@ -289,13 +289,13 @@ export function TableHeader({ title, subtitle, info, actions }) {
   const [link, corner] = [useContext(CardLink), useContext(CardCorner)];
   if (said && !subtitle && !info && !actions && !corner && !link) return null;
   return (
-    <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 sm:px-3.5">
+    <div className="flex min-h-[44px] flex-wrap items-center justify-between gap-2 px-3 py-2.5 sm:min-h-[40px] sm:px-4">
       <div className="min-w-0">
         <div className="flex items-center gap-1.5">
           {!said && <Heading as="h2">{title}</Heading>}
           {info && <Info>{info}</Info>}
         </div>
-        {subtitle && <p className="text-2xs text-muted">{subtitle}</p>}
+        {subtitle && <p className="mt-0.5 text-xs leading-snug text-muted">{subtitle}</p>}
       </div>
       {(actions || link) && <div className="no-scrollbar ml-auto flex max-w-full flex-nowrap items-center gap-1.5 overflow-x-auto sm:flex-wrap sm:overflow-visible">{link}{actions}</div>}
       {corner && <div className="-mr-1.5 flex shrink-0 items-center">{corner}</div>}
@@ -849,9 +849,9 @@ function MenuItems({ items, onPick }) {
     <button key={it.label} type="button" role="menuitem" disabled={it.disabled} aria-current={it.selected || undefined}
       onClick={() => { onPick?.(); it.onClick(); }} className={it.danger ? 'text-rose-700' : undefined}>
       <Glyph name={it.icon || menuIcon(it.label)} className={it.danger ? undefined : 'text-muted'} />
-      <span className="min-w-0 flex-1">{it.label}</span>
-      {it.hint && <span className="text-xs font-normal text-muted">{it.hint}</span>}
-      {it.selected && <Glyph name="check" className="text-brand" />}
+      <span className="min-w-0 flex-1 leading-snug">{it.label}</span>
+      {it.hint && <span className="shrink-0 text-xs font-normal leading-snug text-muted">{it.hint}</span>}
+      {it.selected && <Glyph name="check" className="shrink-0 text-brand" />}
     </button>
   )));
 }

@@ -137,7 +137,7 @@ function Campaign({ id }) {
           </div>
           <div className="-mx-3 -mb-3 overflow-x-auto sm:-mx-3.5 sm:-mb-3.5">
             <DataTable>
-              <thead><tr className="border-t"><th>Address</th><th>Owner</th><th>Letters</th><th>Next</th><th>Status</th><th><span className="sr-only">Actions</span></th></tr></thead>
+              <thead><tr className="border-t border-line"><th>Address</th><th>Owner</th><th>Letters</th><th>Next</th><th>Status</th><th><span className="sr-only">Actions</span></th></tr></thead>
               <tbody>
                 {rows.map((t) => (
                   <tr key={t.id}>

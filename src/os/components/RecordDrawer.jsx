@@ -186,7 +186,7 @@ export default function RecordDrawer({ type, id, ids = [], onClose, onPickId, on
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[100] flex justify-end bg-scrim/30 backdrop-blur-[1px] no-print"
+      className="anim-fade fixed inset-0 z-[100] flex justify-end bg-scrim/35 backdrop-blur-[1px] no-print"
       onClick={onClose}
     >
       <aside
@@ -196,11 +196,11 @@ export default function RecordDrawer({ type, id, ids = [], onClose, onPickId, on
         aria-modal="true"
         aria-label={`${meta.label} details`}
         onClick={(e) => e.stopPropagation()}
-        className="flex h-[100dvh] w-full max-w-lg flex-col border-l border-line bg-surface shadow-float outline-none"
+        className="anim-drawer-right flex h-[100dvh] w-full max-w-lg flex-col border-l border-line bg-elevated shadow-float outline-none"
       >
-        <header className="flex items-start justify-between gap-2 border-b border-line px-4 py-3 pt-safe">
+        <header className="flex items-center justify-between gap-2 border-b border-line px-4 py-3 pt-safe">
           <div className="min-w-0">
-            <div className="text-xs font-medium text-muted">{meta.label}</div>
+            <div className="text-xs font-medium leading-snug text-muted">{meta.label}</div>
             <Heading as="h2" size="title" className="truncate">{title}</Heading>
           </div>
           <div className="flex shrink-0 items-center gap-0.5">
@@ -320,7 +320,7 @@ export default function RecordDrawer({ type, id, ids = [], onClose, onPickId, on
           )}
         </div>
 
-        <footer className="flex shrink-0 items-center justify-between gap-2 border-t border-line bg-paper/40 px-4 py-3 pb-safe">
+        <footer className="flex shrink-0 items-center justify-between gap-2 border-t border-line bg-paper/50 px-4 py-2.5 pb-safe sm:py-2.5">
           <Button href={`#/${type}/${encodeURIComponent(id)}`} onClick={onClose}>Open full record</Button>
           {canEdit && dirty && (
             <Button variant="primary" disabled={saving} onClick={save}>

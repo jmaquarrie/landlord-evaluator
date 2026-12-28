@@ -100,12 +100,12 @@ export function SalesPipelineCard({ compact = false, dealStageMeta: propMeta = n
         <Stat label="Won deals" value={wonCount} tone="success" />
       </FigureRow>
 
-      <ul className={cx('mt-2.5 space-y-1.5 border-t border-line pt-2', compact && 'text-xs')}>
+      <ul className={cx('-mx-2 mt-2.5 space-y-1 border-t border-line pt-2', compact && 'text-xs')}>
         {rows.map((r) => {
           const widthPct = r.count > 0 ? Math.max(4, Math.round((r.count / maxDeals) * 100)) : 0;
           return (
-            <li key={r.stage}><button type="button" data-reads="" disabled={!r.count} onClick={() => setStage(r.stage)} className="block w-full space-y-0.5 rounded-lg text-left enabled:hover:bg-paper">
-              <div data-line="" className="flex items-center justify-between gap-2 text-xs">
+            <li key={r.stage}><button type="button" data-reads="" disabled={!r.count} onClick={() => setStage(r.stage)} className="block w-full space-y-1 rounded-lg px-2 py-1.5 text-left transition enabled:hover:bg-paper">
+              <div data-line="" className="flex items-center justify-between gap-2 text-xs leading-snug">
                 <div className="flex min-w-0 items-center gap-1.5">
                   <span className="truncate font-medium text-ink">{r.stage}</span>
                   <span className="shrink-0 text-2xs tabular-nums text-muted">{r.completionPct}%</span>

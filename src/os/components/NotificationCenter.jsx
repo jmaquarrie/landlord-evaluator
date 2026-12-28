@@ -524,7 +524,7 @@ export function NotificationCenterPanel() {
   return createPortal(
     <>
       <div
-        className="anim-fade fixed inset-0 z-[100] flex justify-end bg-scrim/30 backdrop-blur-[1px] no-print"
+        className="anim-fade fixed inset-0 z-[100] flex justify-end bg-scrim/35 backdrop-blur-[1px] no-print"
         onClick={nc.close}
       >
         <aside
@@ -534,10 +534,10 @@ export function NotificationCenterPanel() {
           aria-modal="true"
           aria-label="Notification center"
           onClick={(e) => e.stopPropagation()}
-          className="anim-drawer-right flex h-[100dvh] w-full max-w-[440px] flex-col border-l border-line bg-paper shadow-float outline-none"
+          className="anim-drawer-right flex h-[100dvh] w-full max-w-[440px] flex-col border-l border-line bg-elevated shadow-float outline-none"
         >
           {/* Header */}
-          <div className="border-b border-line bg-surface pt-safe">
+          <div className="border-b border-line bg-elevated pt-safe">
             <div className="flex items-center justify-between gap-2 px-4 py-3">
             <div className="min-w-0">
               <div className="flex items-center gap-2">
@@ -550,7 +550,7 @@ export function NotificationCenterPanel() {
                   </Tag>
                 )}
               </div>
-              <p className="mt-0.5 truncate text-2xs text-muted">
+              <p className="mt-0.5 truncate text-xs leading-snug text-muted">
                 Most recent first{session.entity ? ` · ${session.entity.name}` : ''}
               </p>
             </div>
@@ -566,7 +566,7 @@ export function NotificationCenterPanel() {
 
           {/* Filter & bulk bar */}
           {session.status === 'ready' && (
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-surface/80 px-4 py-2 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-paper/40 px-4 py-2 text-xs">
               <Segmented label="Show" value={filterMode} onChange={setFilterMode} options={[{ value: 'all', label: `All (${total})` }, { value: 'urgent', label: 'Urgent' }]} />
               <div className="flex items-center gap-2">
                 {dismissedCount > 0 && (

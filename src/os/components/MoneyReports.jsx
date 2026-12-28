@@ -59,7 +59,7 @@ function CashflowWidget({ data, loading, span = 12 }) {
   const net = rows.reduce((t, r) => t + r.net, 0);
   return (
     <Card title={title} subtitle={rows.length ? `Forecast net ${gbp(net)} · from tenancies, loans and policies` : 'Add tenancies and loans to forecast'}
-      actions={<a href="#/finance/cashflow" className="no-print text-sm font-medium text-ink hover:underline">Stress test</a>}>
+      actions={<a href="#/finance/cashflow" className="no-print text-xs font-medium text-ink hover:underline">Stress test</a>}>
       {rows.length ? (
         <div className="h-48 sm:h-[260px]" role="img" aria-label="Forecast rent and outgoings by month">
           <ResponsiveContainer width="100%" height="100%">
@@ -102,11 +102,10 @@ export function FreeAgentPnl({ connected, from, to }) {
     <Card padded={false}>
       <TableHeader title="Profit and loss in FreeAgent" info="Straight from each account's P&L summary" />
       {data.loading ? <Loading /> : (
-        <div className="overflow-x-auto">
-          <DataTable>
-            <thead><tr className="border-t">
-              <th>Account</th><th className="text-right">Income</th><th className="text-right">Expenses</th><th className="text-right">Operating profit</th><th className="text-right">Retained profit</th>
-            </tr></thead>
+        <DataTable>
+          <thead><tr className="border-t border-line">
+            <th>Account</th><th className="text-right">Income</th><th className="text-right">Expenses</th><th className="text-right">Operating profit</th><th className="text-right">Retained profit</th>
+          </tr></thead>
             <tbody>
               {(data.data || []).map((r) => (
                 <tr key={r.entity_id}>
@@ -121,7 +120,6 @@ export function FreeAgentPnl({ connected, from, to }) {
               ))}
             </tbody>
           </DataTable>
-        </div>
       )}
     </Card>
   );

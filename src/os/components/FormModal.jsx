@@ -51,7 +51,7 @@ export default function FormModal({ title, onClose, save, saveLabel = 'Save', bu
       footer={<>
       {error && <div className="w-full basis-full text-left"><ErrorNotice error={error} /></div>}
       {left && <div className="mr-auto flex items-center gap-2">{left}</div>}
-      {canWrite && missing && <span role="status" className="min-w-0 flex-1 basis-40 self-center text-left text-xs text-muted sm:text-right">{missing}</span>}
+      {canWrite && missing && <span role="status" className="min-w-0 flex-1 basis-40 self-center text-left text-xs leading-snug text-muted sm:text-right">{missing}</span>}
       {more}
       <Button disabled={!!busy} onClick={onClose}>{canWrite ? cancelLabel : 'Close'}</Button>
       {canWrite && <Button variant="primary" type={enter ? 'submit' : 'button'} form={enter ? id : undefined} disabled={off} onClick={enter ? undefined : () => save()}>{busy ? busyLabel : saveLabel}</Button>}
@@ -79,12 +79,12 @@ export function More({ name, label = 'More details', hint, values, startOpen = f
   const count = filledIn(values);
   return (
     <section aria-label={label} className="border-t border-line">
-      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="-mb-1 flex min-h-[44px] w-full items-center gap-2 text-left sm:min-h-[36px]">
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex min-h-[44px] w-full items-center gap-2 py-1.5 text-left sm:min-h-[36px]">
         <Caret open={open} />
-        <span className="shrink-0 text-sm font-medium text-ink">{label}</span>
-        {!open && <span className="min-w-0 truncate text-xs text-muted">{[count > 0 && `${count} filled in`, hint].filter(Boolean).join(' · ')}</span>}
+        <span className="shrink-0 text-sm font-medium leading-snug text-ink">{label}</span>
+        {!open && <span className="min-w-0 truncate text-xs leading-snug text-muted">{[count > 0 && `${count} filled in`, hint].filter(Boolean).join(' · ')}</span>}
       </button>
-      {open && <div className="space-y-3 pb-2 pt-1">{children}</div>}
+      {open && <div className="space-y-3 pb-2.5 pt-1">{children}</div>}
     </section>
   );
 }
