@@ -33,6 +33,7 @@ export const SECTION_BARS = [
     title: 'Inbox',
     tabs: [
       page('email', 'Email', '#/email', ['email']),
+      page('whatsapp', 'WhatsApp', '#/whatsapp', ['whatsapp']),
       page('calls', 'Calls', '#/calls', ['calls']),
       page('viewings', 'Calendar', '#/viewings', ['viewings', 'calendar']),
       page('scan', 'Scans', '#/scan', ['scan'], { hideWithId: true }),

@@ -88,6 +88,7 @@ const RentalRulesPage = lazy(() => import('./os/pages/RentalRulesPage.jsx'));
 const AskPage = lazy(() => import('./os/pages/AssistantPage.jsx'));
 const ChatPage = lazy(() => import('./os/pages/ChatPage.jsx'));
 const EmailPage = lazy(() => import('./os/pages/EmailPage.jsx'));
+const WhatsappPage = lazy(() => import('./os/pages/WhatsappPage.jsx'));
 const ScanPage = lazy(() => import('./os/pages/ScanPage.jsx'));
 const ChatLauncher = lazy(() => import('./os/pages/ChatPage.jsx').then((m) => ({ default: m.ChatLauncher })));
 const FeedbackTab = lazy(() => import('./os/Feedback.jsx'));
@@ -126,6 +127,7 @@ const NAV = [
   { id: 'lists', label: 'Smart lists', href: '#/lists', icon: icon(<><path d="M4 6h10M4 11h7M4 16h5" /><path d="M20 8h-6l2.4 4.2V18l1.2-1v-4.8L20 8Z" /></>) },
   { id: 'companies', label: 'Companies', href: '#/companies', icon: icon(<><rect x="4" y="3" width="16" height="18" rx="2" /><path d="M9 7h2M13 7h2M9 11h2M13 11h2M9 15h2M13 15h2M10 21v-3h4v3" /></>) },
   { id: 'email', label: 'Email', href: '#/email', icon: icon(<><rect x="3" y="5" width="18" height="14" rx="2" /><path d="m3 7 9 6 9-6" /></>) },
+  { id: 'whatsapp', label: 'WhatsApp', href: '#/whatsapp', icon: icon(<path d="M21 11.5a8.5 8.5 0 0 1-12.5 7.5L3 20.5l1.6-5.2A8.5 8.5 0 1 1 21 11.5Z" />) },
   { id: 'scan', label: 'Scans', href: '#/scan', icon: icon(<><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1Z" /><circle cx="12" cy="13" r="3.5" /></>) },
   { id: 'chat', label: 'Chat', href: '#/chat', icon: icon(<><path d="M4 5h16v11H9l-5 4z" /><path d="M8 9.5h8M8 12.5h5" /></>) },
   { id: 'ask', label: 'Search documents', href: '#/ask', icon: icon(<><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12Z" /><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5v.2M12 16.5h0" /></>) },
@@ -147,7 +149,7 @@ const SECTION_NAV = {
   project: 'projects', projects: 'projects', tasks: 'projects', maintenance: 'maintenance', 'tenant-projects': 'tenant-projects',
   portfolio: 'portfolio', property: 'portfolio', entity: 'owners',
   lists: 'lists', contacts: 'contacts', contact: 'contacts', companies: 'companies', company: 'companies', engagement:'engagement',
-  growth:'growth', 'lender-pack': 'finance-borrowing', finance: 'finance', statement: 'finance-suppliers', dashboards: 'dashboards', reports: 'reports', history: 'history', settings: 'settings', ask: 'ask', chat: 'chat', workshop: 'settings', email: 'email', scan: 'scan',
+  growth:'growth', 'lender-pack': 'finance-borrowing', finance: 'finance', statement: 'finance-suppliers', dashboards: 'dashboards', reports: 'reports', history: 'history', settings: 'settings', ask: 'ask', chat: 'chat', workshop: 'settings', email: 'email', whatsapp: 'whatsapp', scan: 'scan',
 };
 
 // Pages of their own whose addresses start #/recipes, so links saved earlier still open them.
@@ -171,6 +173,7 @@ const BREADCRUMB_LABELS = {
   today: ['Home', 'Today'],
   history: ['Home', 'History'],
   email: ['Inbox', 'Email'],
+  whatsapp: ['Inbox', 'WhatsApp'],
   calls: ['Inbox', 'Calls'],
   scan: ['Inbox', 'Scans'],
   portfolio: ['Portfolio', 'Properties'],
@@ -2011,6 +2014,7 @@ function Shell() {
     case 'chat': page = <ChatPage id={id} />; break;
     case 'engagement': page=<RecipesPage/>; break;
     case 'email': page = <EmailPage id={id} />; break;
+    case 'whatsapp': page = <WhatsappPage id={id} />; break;
     case 'scan': page = <ScanPage id={id} />; break;
     case 'assumptions': page = <AssumptionsPage />; break;
     case 'tasks': page = <TasksPage projectId={id} taskId={tab} />; break;

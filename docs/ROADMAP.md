@@ -435,3 +435,4 @@ One pull request each, in this order. Each one makes something the app already k
 - [x] Answer incoming calls in the browser before they go to Vapi: every open browser rings, with Record, notes and missed calls kept in Calls (`incomingCalls.js`, `IncomingCalls.jsx`, migration 089). Not yet tried with a real Telnyx number.
 
 - [x] Recipes easy to manage: a run says where it is, what went wrong and how to fix it, in plain words (`runWords.js`, `RecipeRunPage.jsx`). Lists of runs filter by Needs you, Went wrong, Still going and Finished. "Dry run" is now Test it.
+- [x] WhatsApp logging and reply approvals: verified webhook intake (n8n or Meta Cloud API), UK/E.164 phone matching to contacts and properties, dedicated Inbox › WhatsApp screen and Contact card, and approval-gated outbound replies via n8n or Meta Cloud API (`whatsapp.js`, `WhatsappPage.jsx`, migration 097).
