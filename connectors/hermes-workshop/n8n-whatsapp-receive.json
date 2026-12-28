@@ -1,0 +1,68 @@
+{
+  "name": "NectarOS · Receive WhatsApp messages",
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false,
+    "saveExecutionProgress": false
+  },
+  "nodes": [
+    {
+      "name": "WhatsApp message",
+      "id": "d4a10c61-7b0e-4a55-8f11-333333333301",
+      "type": "n8n-nodes-base.whatsAppTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "updates": [
+          "messages"
+        ],
+        "options": {
+          "messageStatusUpdates": []
+        }
+      },
+      "webhookId": "d4a10c61-7b0e-4a55-8f11-3333333333a1"
+    },
+    {
+      "name": "Send to NectarOS",
+      "id": "d4a10c61-7b0e-4a55-8f11-333333333302",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        260,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ ($env.NECTAROS_URL || 'http://127.0.0.1:8787') + '/api/whatsapp/webhook' }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ entry: [{ changes: [{ field: 'messages', value: $json }] }] }) }}",
+        "options": {}
+      },
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 5000
+    }
+  ],
+  "connections": {
+    "WhatsApp message": {
+      "main": [
+        [
+          {
+            "node": "Send to NectarOS",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}
