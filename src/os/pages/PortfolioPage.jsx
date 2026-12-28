@@ -442,45 +442,70 @@ export function AddPropertyModal({ entities, defaultEntity, onClose, onSaved }) 
 function EntitiesTab() {
   const session = useSession();
   const [adding, setAdding] = useState(false);
+  const [q, setQ] = useState('');
+  const [kind, setKind] = useState('');
   const ownership = useLoad(
     () => Promise.all(session.entities.map((e) => api.get(`/api/entities/${e.id}/ownership`, { at: todayIso() }))),
     session.entities.map((e) => e.id).join(','),
   );
   const people = useLoad(() => api.get('/api/people', { sort: 'name' }), 'people');
   const personName = (id) => people.data?.find((p) => p.id === id)?.name ?? '…';
-  return (
-    <div className="space-y-4">
-      <PageHeader title="Owners" main={session.isOwner && { label: 'New entity', onClick: () => setAdding(true) }} />
-      <ErrorNotice error={ownership.error} />
-      {session.entities.length === 0 && (
-        <SectionEmpty title="No owning entities yet" body="An entity is whatever holds title: a joint personal holding, a sole holding, or a limited company. Add one for each." />
-      )}
-      <div className="grid gap-4 md:grid-cols-2">
-        {session.entities.map((e, i) => {
-          const o = ownership.data?.[i];
-          return (
-            <button key={e.id} type="button" onClick={() => navigate(`/entity/${e.id}`)} className="panel-inset p-3 text-left transition hover:border-ink/30">
-              <div className="flex items-center gap-2">
-                <EntityDot entity={e} className="h-3 w-3" />
-                <Heading as="h2" size="title">{e.name}</Heading>
-              </div>
-              <p className="mt-0.5 text-sm text-muted">{kindLabel(e.kind)}{e.company_number ? ` · ${e.company_number}` : ''}</p>
-              <div className="mt-4 space-y-1.5">
-                {o?.lookThrough?.map((s) => (
-                  <div key={s.person_id} className="flex justify-between text-sm"><span>{personName(s.person_id)}</span><span className="tabular-nums font-medium">{sharePct(s.share)}</span></div>
-                ))}
-                {o && o.lookThrough.length === 0 && <p className="text-sm text-muted">No shares recorded yet.</p>}
-                {o?.problems?.length > 0 && <Tag tone="warning">{o.problems[0]}</Tag>}
-                {o?.incomeTaxSplit?.[0]?.basis === 'married_50_50' && (
-                  <p className="pt-1 text-xs text-muted">Income tax split 50/50 (married couple, no Form 17 recorded).</p>
-                )}
-              </div>
-            </button>
-          );
-        })}
+  const rows = session.entities
+    .map((e, i) => ({ ...e, ownership: ownership.data?.[i] }))
+    .filter((e) => (!kind || e.kind === kind) && (!q.trim() || [e.name, e.company_number, kindLabel(e.kind)].join(' ').toLowerCase().includes(q.trim().toLowerCase())));
+  const renderShares = (e) => {
+    const o = e.ownership;
+    if (!o) return <span className="text-muted">…</span>;
+    return (
+      <div className="space-y-1">
+        {o.lookThrough?.map((s) => (
+          <div key={s.person_id} className="flex items-center justify-between gap-3 text-sm">
+            <span>{personName(s.person_id)}</span>
+            <span className="font-medium tabular-nums">{sharePct(s.share)}</span>
+          </div>
+        ))}
+        {o.lookThrough?.length === 0 && <span className="text-muted">No shares recorded yet.</span>}
+        {o.problems?.length > 0 && <Tag tone="warning">{o.problems[0]}</Tag>}
+        {o.incomeTaxSplit?.[0]?.basis === 'married_50_50' && (
+          <div className="text-xs leading-snug text-muted">Income tax split 50/50 (married couple, no Form 17 recorded).</div>
+        )}
       </div>
+    );
+  };
+  return (
+    <>
+      <PageHeader title="Owners" main={session.isOwner && { label: 'New entity', onClick: () => setAdding(true) }} />
+      <ListFrame>
+        <ListBar
+          filters={[{ key: 'kind', label: 'Type', value: kind, off: '', options: [{ value: '', label: 'All types' }, ...ENTITY_KINDS], onChange: setKind }]}
+          search={{ label: 'Search entities', placeholder: 'Search entities', value: q, onChange: setQ }}
+          onClear={q || kind ? () => { setQ(''); setKind(''); } : undefined}
+          facts={`${rows.length} ${rows.length === 1 ? 'entity' : 'entities'}`}
+        />
+        <ErrorNotice error={ownership.error} />
+        <ListTable
+          name="entities"
+          label="Owning entities"
+          rows={rows}
+          onRowClick={(e) => navigate(`/entity/${e.id}`)}
+          quickAdd={session.isOwner ? { label: 'New entity', onClick: () => setAdding(true) } : undefined}
+          empty={<div className="px-3 py-6 sm:px-5"><SectionEmpty title="No owning entities yet" body="An entity is whatever holds title: a joint personal holding, a sole holding, or a limited company. Add one for each." /></div>}
+          phone={(e) => ({
+            lead: <EntityDot entity={e} className="h-3 w-3" />,
+            title: e.name,
+            sub: `${kindLabel(e.kind)}${e.company_number ? ` · ${e.company_number}` : ''}`,
+            right: e.ownership?.lookThrough?.length ? `${e.ownership.lookThrough.length} owner${e.ownership.lookThrough.length === 1 ? '' : 's'}` : undefined,
+          })}
+          columns={[
+            { key: 'name', label: 'Name', render: (e) => <span className="flex items-center gap-2 font-medium text-ink"><EntityDot entity={e} className="h-2.5 w-2.5" />{e.name}</span> },
+            { key: 'kind', label: 'Type', render: (e) => kindLabel(e.kind) },
+            { key: 'company_number', label: 'Company no.', render: (e) => e.company_number || <span className="text-muted">—</span> },
+            { key: 'owners', label: 'Owners & shares', render: renderShares },
+          ]}
+        />
+      </ListFrame>
       {adding && <EntityModal onClose={() => setAdding(false)} onSaved={async (e) => { await session.reload(); navigate(`/entity/${e.id}`); }} />}
-    </div>
+    </>
   );
 }
 
@@ -546,16 +571,35 @@ function PeopleTab() {
   const session = useSession();
   const people = useLoad(() => api.get('/api/people', { sort: 'name' }), 'people');
   const [editing, setEditing] = useState(null);
+  const [q, setQ] = useState('');
+  const rows = (people.data || []).filter((p) => !q.trim() || [p.name, p.email, p.phone].join(' ').toLowerCase().includes(q.trim().toLowerCase()));
   return (
-    <Card title="People" actions={session.isOwner && <Button onClick={() => setEditing({})}>New person</Button>}>
-      <ErrorNotice error={people.error} />
-      {people.loading ? <Loading /> : (
-        <Table rows={people.data} onRowClick={session.isOwner ? setEditing : undefined}
-          empty={<p className="text-sm text-muted">No people yet. Add yourself and anyone you own property with.</p>}
-          columns={[{ key: 'name', label: 'Name' }, { key: 'email', label: 'Email' }, { key: 'phone', label: 'Phone' }]} />
-      )}
+    <>
+      <ListFrame>
+        <ListBar
+          first={false}
+          search={{ label: 'Search people', placeholder: 'Search people', value: q, onChange: setQ }}
+          onClear={q ? () => setQ('') : undefined}
+          facts={`${rows.length} ${rows.length === 1 ? 'person' : 'people'}`}
+        >
+          {session.isOwner && <Button onClick={() => setEditing({})}>New person</Button>}
+        </ListBar>
+        <ErrorNotice error={people.error} />
+        {people.loading ? <div className="p-4"><Loading /></div> : (
+          <ListTable
+            name="people"
+            label="People"
+            rows={rows}
+            onRowClick={session.isOwner ? setEditing : undefined}
+            quickAdd={session.isOwner ? { label: 'New person', onClick: () => setEditing({}) } : undefined}
+            empty={<p className="p-4 text-sm text-muted">No people yet. Add yourself and anyone you own property with.</p>}
+            phone={(p) => ({ title: p.name, sub: [p.email, p.phone].filter(Boolean).join(' · ') })}
+            columns={[{ key: 'name', label: 'Name', render: (p) => <span className="font-medium text-ink">{p.name}</span> }, { key: 'email', label: 'Email' }, { key: 'phone', label: 'Phone' }]}
+          />
+        )}
+      </ListFrame>
       {editing && <PersonModal person={editing.id ? editing : null} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); people.reload(); }} />}
-    </Card>
+    </>
   );
 }
 

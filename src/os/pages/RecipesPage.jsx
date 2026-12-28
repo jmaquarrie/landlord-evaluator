@@ -826,7 +826,7 @@ function RecipeLimitsModal({ recipe, onChange, onClose }) {
           checked={Boolean(limits.mayCommit)}
           onChange={(mayCommit) => update((r) => ({ ...r, limits: { ...(r.limits || {}), mayCommit } }))}
         />
-        <div className="space-y-2 rounded-lg border border-line bg-paper/50 p-2.5">
+        <div className="space-y-2 rounded-lg border border-line bg-paper/40 p-2.5">
           <Toggle
             label="Use the call hours in Settings"
             info="Turn this off to keep this recipe to shorter hours. A call must then fit both."
@@ -918,7 +918,7 @@ function RecipeQuickSearch({ currentId }) {
 
   return (
     <div ref={wrapRef} className="relative hidden md:block">
-      <div className="flex h-8 w-full items-center gap-1.5 rounded-lg border border-line bg-paper/70 px-2.5 text-xs focus-within:border-brand focus-within:bg-surface focus-within:ring-2 focus-within:ring-brand-soft sm:w-52">
+      <div className="flex h-8 w-full items-center gap-1.5 rounded-lg border border-line bg-paper px-2.5 text-xs focus-within:border-brand focus-within:bg-surface focus-within:ring-2 focus-within:ring-brand-soft sm:w-52">
         <Glyph name="search" className="h-3.5 w-3.5 shrink-0 text-muted" />
         <Input look="bare"
           type="search"

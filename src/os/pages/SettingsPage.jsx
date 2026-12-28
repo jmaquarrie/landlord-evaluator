@@ -1,7 +1,7 @@
 // Everything configurable lives here: custom fields, lists, templates (versioned), rules and
 // thresholds (effective-dated), automations, users and access, and the server connection.
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Card, Notice, Select, Tag, TextInput, Toggle, cx, FoldingCards, Chip, IconButton, TextButton, DataTable, Input, Picker, Glyph, StarButton, RefreshButton, Info, Heading, BackLink } from '../../components/ui.jsx';
+import { Button, Card, FigureRow, Notice, Select, Stat, Tag, TextInput, Toggle, cx, FoldingCards, Chip, IconButton, TextButton, DataTable, Input, Picker, Glyph, StarButton, RefreshButton, Info, Heading, BackLink } from '../../components/ui.jsx';
 import { settingsGroups, settingsSection } from '../../lib/settingsMenu.js';
 import { AREAS, AREA_GROUPS, AREA_IDS } from '../../lib/areas.js';
 import { useStore } from '../../state/store.jsx';
@@ -894,7 +894,7 @@ function TemplateEditor({ template, versions, canEdit, onPick, onSaved }) {
       <div className="space-y-4">
         {stages.map((s, si) => (
           <div key={si} className="rounded-lg border border-line">
-            <div className="flex flex-wrap items-center gap-2 border-b border-line bg-paper/50 px-3 py-2">
+            <div className="flex flex-wrap items-center gap-2 border-b border-line bg-paper/40 px-3 py-2">
               <span className="text-xs font-semibold text-muted">{si + 1}.</span>
               <Input aria-label="Stage name" disabled={!editable} className="w-full min-w-0 max-w-xs font-semibold" value={s.name} onChange={(e) => update((n) => { n[si].name = e.target.value; })} />
               <label className="flex items-center gap-1 text-xs text-muted">Expected days
@@ -1387,20 +1387,11 @@ function AssistantSettingsSection() {
         <Card
           title={`AI spend, ${new Date(`${b.month}-01T00:00:00Z`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })}`}
         >
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <div className="min-w-0 rounded-lg bg-paper/70 px-3 py-2">
-              <div className="text-xs text-muted">Spent</div>
-              <div className="font-display text-xl font-semibold tabular-nums">{gbp2(b.spent)}</div>
-            </div>
-            <div className="min-w-0 rounded-lg bg-paper/70 px-3 py-2">
-              <div className="text-xs text-muted">Monthly cap</div>
-              <div className="font-display text-xl font-semibold tabular-nums">{b.cap ? gbp2(b.cap) : 'None'}</div>
-            </div>
-            <div className="min-w-0 rounded-lg bg-paper/70 px-3 py-2">
-              <div className="text-xs text-muted">Tokens</div>
-              <div className="font-display text-xl font-semibold tabular-nums">{b.tokens.toLocaleString('en-GB')}</div>
-            </div>
-          </div>
+          <FigureRow label="AI spend">
+            <Stat label="Spent" value={gbp2(b.spent)} />
+            <Stat label="Monthly cap" value={b.cap ? gbp2(b.cap) : 'None'} />
+            <Stat label="Tokens" value={b.tokens.toLocaleString('en-GB')} />
+          </FigureRow>
 
           {b.cap > 0 && (
             <div className="mt-4">

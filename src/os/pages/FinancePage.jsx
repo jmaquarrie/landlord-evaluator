@@ -481,7 +481,7 @@ function BalanceSheet({ filter, period }) {
                 <td className="sticky left-0 bg-surface">Cash at bank</td>
                 {r.periods.map((p) => <td key={p.key} className="whitespace-nowrap text-right">{cellVal(p, (x) => x.assets.cash)}</td>)}
               </tr>
-              <tr className="bg-paper/30 font-semibold">
+              <tr className="bg-paper/40 font-semibold">
                 <td className="sticky left-0 bg-paper/95">Total assets</td>
                 {r.periods.map((p) => <td key={p.key} className="whitespace-nowrap text-right">{cellVal(p, (x) => x.assets.total)}</td>)}
               </tr>
@@ -497,7 +497,7 @@ function BalanceSheet({ filter, period }) {
                 <td className="sticky left-0 bg-surface">Other loans</td>
                 {r.periods.map((p) => <td key={p.key} className="whitespace-nowrap text-right">{cellVal(p, (x) => x.liabilities.otherLoans)}</td>)}
               </tr>
-              <tr className="bg-paper/30 font-semibold">
+              <tr className="bg-paper/40 font-semibold">
                 <td className="sticky left-0 bg-paper/95">Total liabilities</td>
                 {r.periods.map((p) => <td key={p.key} className="whitespace-nowrap text-right">{cellVal(p, (x) => x.liabilities.total)}</td>)}
               </tr>
@@ -931,7 +931,7 @@ function AgencyCard({ g }) {
       )}
       {sc && (
         <>
-          <dl className="mt-3 grid grid-cols-2 gap-x-6 gap-y-2 rounded-lg bg-paper/70 p-2.5 text-xs sm:grid-cols-4">
+          <dl className="mt-3 grid grid-cols-2 gap-x-6 gap-y-2 rounded-lg border border-line bg-paper/40 p-2.5 text-xs sm:grid-cols-4">
             <div><dt className="text-muted">Rent collected</dt><dd className="tabular-nums font-medium">{gbp0(sc.rentCollected)} of {gbp0(sc.rentExpected)} ({pct(sc.collectionPercent)})</dd></div>
             <div><dt className="text-muted">Fees</dt><dd className="tabular-nums font-medium">{gbp0(sc.fees)} · {pct(sc.feePercent)}{sc.agreedFeePercent ? ` (agreed ${sc.agreedFeePercent}%)` : ''}</dd></div>
             <div><dt className="text-muted">Repairs</dt><dd className="tabular-nums font-medium">{gbp0(sc.repairs)} · {sc.repairCount} job{sc.repairCount === 1 ? '' : 's'}{sc.overLimitRepairs ? `, ${sc.overLimitRepairs} over limit` : ''}</dd></div>

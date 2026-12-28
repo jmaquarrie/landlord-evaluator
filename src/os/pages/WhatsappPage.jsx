@@ -6,6 +6,7 @@ import {
 } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { ErrorNotice, Loading, PageHeader, RequireServer } from '../components.jsx';
+import { ListFrame } from '../components/ListBar.jsx';
 import { useSession } from '../session.jsx';
 import { showToast } from '../toast.js';
 
@@ -280,7 +281,7 @@ function WhatsappInner({ phoneParam }) {
   const list = threads.data || [];
 
   return (
-    <div className="space-y-4">
+    <>
       <PageHeader
         title="WhatsApp"
         subtitle="Logged messages matched to contacts and properties. Replies wait in Approvals before sending."
@@ -292,29 +293,32 @@ function WhatsappInner({ phoneParam }) {
         }
       />
 
-      <div className="grid gap-4 lg:grid-cols-[20rem_minmax(0,1fr)]">
-        <Card className={cx(selected && 'max-lg:hidden')}>
-          <div className="space-y-3">
-            <Input
-              aria-label="Search WhatsApp threads"
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              placeholder="Search name, phone or text…"
-            />
-            <div className="flex flex-wrap gap-1.5">
-              {FILTERS.map((f) => (
-                <Chip key={f.id || 'all'} active={status === f.id} onClick={() => setStatus(f.id)}>
-                  {f.label}
-                </Chip>
-              ))}
+      <ListFrame>
+        <div className="list-top lg:grid lg:min-h-[calc(100dvh-49px)] lg:grid-cols-[340px_minmax(0,1fr)]">
+          <aside className={cx('min-w-0 lg:flex lg:flex-col lg:border-r lg:border-line', selected && 'max-lg:hidden')}>
+            <div className="space-y-2 border-b border-line px-3 py-2.5 sm:px-4">
+              <Input
+                aria-label="Search WhatsApp threads"
+                className="w-full"
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+                placeholder="Search name, phone or text…"
+              />
+              <div className="no-scrollbar flex flex-nowrap gap-1.5 overflow-x-auto">
+                {FILTERS.map((f) => (
+                  <Chip key={f.id || 'all'} active={status === f.id} onClick={() => setStatus(f.id)}>
+                    {f.label}
+                  </Chip>
+                ))}
+              </div>
             </div>
             <ErrorNotice error={threads.error} />
-            {threads.loading ? <Loading /> : list.length === 0 ? (
-              <p className="py-4 text-sm text-muted">
+            {threads.loading ? <div className="p-4"><Loading /></div> : list.length === 0 ? (
+              <p className="p-4 text-sm text-muted">
                 No WhatsApp messages logged yet.{session.isAdmin ? ' Configure the webhook in Setup or log a message manually.' : ''}
               </p>
             ) : (
-              <ul className="divide-y divide-line">
+              <ul className="divide-y divide-line border-b border-line lg:flex-1 lg:overflow-y-auto">
                 {list.map((t) => {
                   const isActive = selected === t.thread_phone;
                   const title = t.contact_name || t.sender_name || t.thread_phone;
@@ -324,8 +328,8 @@ function WhatsappInner({ phoneParam }) {
                         type="button"
                         onClick={() => setSelected(t.thread_phone)}
                         className={cx(
-                          'flex w-full items-start justify-between gap-2 rounded-lg px-2 py-2.5 text-left transition hover:bg-paper',
-                          isActive && 'bg-brand-soft/60',
+                          'flex w-full items-start justify-between gap-2 px-3 py-2.5 text-left transition sm:px-4',
+                          isActive ? 'bg-brand-soft/45 shadow-[inset_2px_0_0_rgb(var(--brand))]' : 'hover:bg-paper/60',
                         )}
                       >
                         <div className="min-w-0 flex-1">
@@ -333,117 +337,119 @@ function WhatsappInner({ phoneParam }) {
                             <span className="truncate text-sm font-semibold text-ink">{title}</span>
                             {t.unread_count > 0 && <Tag tone="brand">{t.unread_count}</Tag>}
                           </div>
-                          <p className="truncate text-xs text-muted">{t.last_message || '(no text)'}</p>
-                          <p className="mt-0.5 text-xs text-muted">{t.property_name || t.thread_phone}</p>
+                          <p className="truncate text-xs leading-snug text-muted">{t.last_message || '(no text)'}</p>
+                          <p className="mt-0.5 text-xs leading-snug text-muted">{t.property_name || t.thread_phone}</p>
                         </div>
-                        <span className="shrink-0 text-xs text-muted">{formatTime(t.last_at)}</span>
+                        <span className="shrink-0 text-xs tabular-nums text-muted">{formatTime(t.last_at)}</span>
                       </button>
                     </li>
                   );
                 })}
               </ul>
             )}
-          </div>
-        </Card>
+          </aside>
 
-        <Card className={cx(!selected && 'max-lg:hidden')}>
-          {!selected ? (
-            <p className="py-12 text-center text-sm text-muted">Choose a WhatsApp conversation to view messages or draft a reply.</p>
-          ) : (
-            <div className="space-y-4">
-              <div className="flex flex-wrap items-start justify-between gap-2 border-b border-line pb-3">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="lg:hidden">
-                      <TextButton onClick={() => setSelected(null)}>Back</TextButton>
-                    </span>
-                    <Heading as="h2" size="section">
-                      {activeThread.data?.contact_name || activeThread.data?.sender_name || selected}
-                    </Heading>
+          <section aria-label="Conversation" className={cx('min-w-0 flex flex-col', !selected && 'max-lg:hidden')}>
+            {!selected ? (
+              <div className="flex min-h-[320px] flex-1 items-center justify-center p-8 text-center text-sm text-muted">
+                Choose a WhatsApp conversation to view messages or draft a reply.
+              </div>
+            ) : (
+              <div className="flex min-w-0 flex-1 flex-col">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-3 py-3 sm:px-5">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className="lg:hidden">
+                        <TextButton onClick={() => setSelected(null)}>Back</TextButton>
+                      </span>
+                      <Heading as="h2" size="section" className="truncate">
+                        {activeThread.data?.contact_name || activeThread.data?.sender_name || selected}
+                      </Heading>
+                    </div>
+                    <p className="text-xs leading-snug text-muted">{selected}</p>
                   </div>
-                  <p className="text-xs text-muted">{selected}</p>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <Button onClick={() => patchThread({ status: 'read' }, 'Marked as read.')}>Mark read</Button>
+                    <Button onClick={() => patchThread({ status: 'archived' }, 'Thread archived.')}>Archive</Button>
+                  </div>
                 </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <Button onClick={() => patchThread({ status: 'read' }, 'Marked as read.')}>Mark read</Button>
-                  <Button onClick={() => patchThread({ status: 'archived' }, 'Thread archived.')}>Archive</Button>
-                </div>
-              </div>
 
-              <div className="grid gap-2 sm:grid-cols-2">
-                <Field label="Linked contact">
-                  <Picker
-                   
-                    aria-label="Linked contact"
-                    value={activeThread.data?.contact_id || ''}
-                    onChange={(e) => patchThread({ contact_id: e.target.value || null }, 'Contact updated.')}
-                  >
-                    <option value="">Not linked</option>
-                    {(contacts.data || []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-                  </Picker>
-                </Field>
-                <Field label="Linked property">
-                  <Picker
-                   
-                    aria-label="Linked property"
-                    value={activeThread.data?.property_id || ''}
-                    onChange={(e) => patchThread({ property_id: e.target.value || null }, 'Property updated.')}
-                  >
-                    <option value="">Not linked</option>
-                    {(properties.data || []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-                  </Picker>
-                </Field>
-              </div>
-
-              <ErrorNotice error={activeThread.error} />
-              {activeThread.loading ? <Loading /> : (
-                <div className="space-y-2.5 rounded-xl bg-paper p-3">
-                  {(activeThread.data?.messages || []).map((m) => (
-                    <div
-                      key={m.id}
-                      className={cx(
-                        'max-w-[85%] rounded-xl border px-3 py-2 text-sm',
-                        m.direction === 'out'
-                          ? 'ml-auto border-brand/30 bg-brand-soft text-ink'
-                          : 'mr-auto border-line bg-surface text-ink',
-                      )}
+                <div className="grid gap-2.5 border-b border-line bg-paper/40 px-3 py-2.5 sm:grid-cols-2 sm:px-5">
+                  <Field label="Linked contact">
+                    <Picker
+                      aria-label="Linked contact"
+                      value={activeThread.data?.contact_id || ''}
+                      onChange={(e) => patchThread({ contact_id: e.target.value || null }, 'Contact updated.')}
                     >
-                      <p className="whitespace-pre-wrap break-words">{m.body || '(media message)'}</p>
-                      <p className="mt-1 text-xs text-muted">
-                        {m.direction === 'out' ? 'Sent' : (m.sender_name || m.from_phone || 'Received')} · {formatTime(m.received_at)}
-                      </p>
-                    </div>
-                  ))}
-                  {(activeThread.data?.pending_approvals || []).map((a) => (
-                    <div key={a.id} className="ml-auto max-w-[85%] rounded-xl border border-dashed border-brand/40 bg-surface px-3 py-2 text-sm">
-                      <div className="mb-1 flex items-center gap-1.5">
-                        <Tag tone="check">Waiting in Approvals</Tag>
-                        <a href="#/" className="text-xs font-medium text-brand hover:underline">Review</a>
-                      </div>
-                      <p className="whitespace-pre-wrap break-words text-ink">{a.payload?.body || a.summary}</p>
-                    </div>
-                  ))}
+                      <option value="">Not linked</option>
+                      {(contacts.data || []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                    </Picker>
+                  </Field>
+                  <Field label="Linked property">
+                    <Picker
+                      aria-label="Linked property"
+                      value={activeThread.data?.property_id || ''}
+                      onChange={(e) => patchThread({ property_id: e.target.value || null }, 'Property updated.')}
+                    >
+                      <option value="">Not linked</option>
+                      {(properties.data || []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                    </Picker>
+                  </Field>
                 </div>
-              )}
 
-              <div className="space-y-2 border-t border-line pt-3">
-                <Field label="Draft reply" hint="Queued in Approvals before anything is sent via n8n or WhatsApp Cloud API.">
-                  <TextArea
-                    value={reply}
-                    onChange={(e) => setReply(e.target.value)}
-                    rows={3}
-                    placeholder="Write your reply…"
-                  />
-                </Field>
-                <div className="flex justify-end">
-                  <Button variant="primary" disabled={sending || !reply.trim()} onClick={queueReply}>
-                    {sending ? 'Queuing…' : 'Queue reply for approval'}
-                  </Button>
+                <div className="flex-1 space-y-2.5 px-3 py-3 sm:px-5 sm:py-4">
+                  <ErrorNotice error={activeThread.error} />
+                  {activeThread.loading ? <Loading /> : (
+                    <>
+                      {(activeThread.data?.messages || []).map((m) => (
+                        <div
+                          key={m.id}
+                          className={cx(
+                            'max-w-[85%] rounded-xl border px-3 py-2 text-sm leading-snug',
+                            m.direction === 'out'
+                              ? 'ml-auto border-brand/30 bg-brand-soft text-ink'
+                              : 'mr-auto border-line bg-paper/40 text-ink',
+                          )}
+                        >
+                          <p className="whitespace-pre-wrap break-words">{m.body || '(media message)'}</p>
+                          <p className="mt-1 text-xs leading-snug text-muted">
+                            {m.direction === 'out' ? 'Sent' : (m.sender_name || m.from_phone || 'Received')} · {formatTime(m.received_at)}
+                          </p>
+                        </div>
+                      ))}
+                      {(activeThread.data?.pending_approvals || []).map((a) => (
+                        <div key={a.id} className="ml-auto max-w-[85%] rounded-xl border border-brand/30 bg-brand-soft/30 px-3 py-2 text-sm leading-snug">
+                          <div className="mb-1 flex items-center gap-1.5">
+                            <Tag tone="check">Waiting in Approvals</Tag>
+                            <a href="#/" className="text-xs font-medium text-ink underline decoration-edge underline-offset-2">Review</a>
+                          </div>
+                          <p className="whitespace-pre-wrap break-words text-ink">{a.payload?.body || a.summary}</p>
+                        </div>
+                      ))}
+                    </>
+                  )}
+                </div>
+
+                <div className="space-y-2 border-t border-line px-3 py-3 sm:px-5">
+                  <Field label="Draft reply" hint="Queued in Approvals before anything is sent via n8n or WhatsApp Cloud API.">
+                    <TextArea
+                      value={reply}
+                      onChange={(e) => setReply(e.target.value)}
+                      rows={3}
+                      placeholder="Write your reply…"
+                    />
+                  </Field>
+                  <div className="flex justify-end">
+                    <Button variant="primary" disabled={sending || !reply.trim()} onClick={queueReply}>
+                      {sending ? 'Queuing…' : 'Queue reply for approval'}
+                    </Button>
+                  </div>
                 </div>
               </div>
-            </div>
-          )}
-        </Card>
-      </div>
+            )}
+          </section>
+        </div>
+      </ListFrame>
 
       <SetupModal open={setupOpen} onClose={() => setSetupOpen(false)} />
       <LogMessageModal
@@ -456,7 +462,7 @@ function WhatsappInner({ phoneParam }) {
           if (phone) setSelected(phone);
         }}
       />
-    </div>
+    </>
   );
 }
 

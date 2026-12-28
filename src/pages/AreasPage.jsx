@@ -4,6 +4,7 @@ import { useStore } from '../state/store.jsx';
 import { salesByDistrict } from '../lib/data/landRegistry.js';
 import { postcodeSector, rankSectors } from '../lib/evidence.js';
 import { PageHeader } from '../os/components.jsx';
+import { ListFrame } from '../os/components/ListBar.jsx';
 import { gbp, gbpK, pct } from '../lib/format.js';
 import { Button, Card, EmptyState, Field, Metric, NumberInput, Notice, Segmented, Spinner, Tag, cx, IconButton, DataTable, Input } from '../components/ui.jsx';
 
@@ -101,37 +102,39 @@ export default function AreasPage() {
   return (
     <div className="space-y-3 sm:space-y-4">
       <PageHeader title="Area finder" info="Finds postcode sectors where tired houses sell well below done-up ones. Uses price, not £/m², so check streets on a deal's Evidence tab." />
-      <Card>
-        {/* Labels on top, every control on one centred line (F-256). */}
-        <div className="grid gap-4 md:grid-cols-[minmax(0,2fr)_auto_auto_auto] md:items-end">
-          <Field label="Councils (comma-separated)">
-            {(id) => (
-              <>
-                <Input
-                  id={id}
-                  list="districts"
-                  value={input}
-                  title="Land Registry names, e.g. WYRE, BLACKPOOL"
-                  placeholder="e.g. WYRE, BLACKPOOL"
-                  onChange={(e) => setInput(e.target.value)}
-                  onKeyDown={(e) => e.key === 'Enter' && search()}
-                  className="w-full uppercase"
-                />
-                <datalist id="districts">
-                  {SUGGESTED.map((d) => (
-                    <option key={d} value={d} />
-                  ))}
-                </datalist>
-              </>
-            )}
-          </Field>
-          <Field label="Sold in the last">{() => <div className="flex h-9 items-center"><Segmented value={months} onChange={setMonths} options={PERIODS} /></div>}</Field>
-          <Field label="House type">{() => <div className="flex h-9 items-center"><Segmented value={type} onChange={setType} options={TYPES} /></div>}</Field>
-          <Button variant="primary" onClick={() => search()} disabled={state.status === 'loading'}>
-            {state.status === 'loading' ? 'Searching…' : 'Find areas'}
-          </Button>
+      <ListFrame>
+        <div className="list-top border-b border-line bg-paper/40 px-3 py-3 sm:px-5">
+          {/* Labels on top, every control on one centred line (F-256). */}
+          <div className="grid gap-3 sm:gap-4 md:grid-cols-[minmax(0,2fr)_auto_auto_auto] md:items-end">
+            <Field label="Councils (comma-separated)">
+              {(id) => (
+                <>
+                  <Input
+                    id={id}
+                    list="districts"
+                    value={input}
+                    title="Land Registry names, e.g. WYRE, BLACKPOOL"
+                    placeholder="e.g. WYRE, BLACKPOOL"
+                    onChange={(e) => setInput(e.target.value)}
+                    onKeyDown={(e) => e.key === 'Enter' && search()}
+                    className="w-full uppercase"
+                  />
+                  <datalist id="districts">
+                    {SUGGESTED.map((d) => (
+                      <option key={d} value={d} />
+                    ))}
+                  </datalist>
+                </>
+              )}
+            </Field>
+            <Field label="Sold in the last">{() => <div className="flex h-9 items-center"><Segmented value={months} onChange={setMonths} options={PERIODS} /></div>}</Field>
+            <Field label="House type">{() => <div className="flex h-9 items-center"><Segmented value={type} onChange={setType} options={TYPES} /></div>}</Field>
+            <Button variant="primary" onClick={() => search()} disabled={state.status === 'loading'}>
+              {state.status === 'loading' ? 'Searching…' : 'Find areas'}
+            </Button>
+          </div>
         </div>
-      </Card>
+      </ListFrame>
 
       {history.length > 0 && (
         <Card title="Past searches" info="Open one to run it again with today's data">
@@ -231,7 +234,7 @@ export default function AreasPage() {
 
           <Card title={`Ranked by ${M.label.toLowerCase()}`} padded={false}>
             <div className="overflow-x-auto">
-              <DataTable className="min-w-[640px]">
+              <DataTable grid className="min-w-[640px]">
                 <thead>
                   <tr className="text-right">
                     <th className="text-left">#</th>

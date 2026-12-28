@@ -137,7 +137,7 @@ export function PlansPanel({ s, onClose }) {
       <ul className="space-y-2">{plans.map((p) => {
         const open = scenario?.id === p.id;
         return (
-          <li key={p.id} className={cx('panel p-3 sm:p-4', open && 'ring-1 ring-ink')}>
+          <li key={p.id} className={cx('panel p-3 sm:p-4', open && 'border-ink')}>
             <div className="flex items-center justify-between gap-2"><span className="min-w-0 truncate text-sm font-semibold">{p.name}</span>{open && <Tag>{dirty ? 'Open, with changes' : 'Open'}</Tag>}</div>
             <p className="mb-2 text-xs text-muted">{outcomeOf(p)}</p>
             <div className="flex gap-2">{!open && <Button onClick={() => load(p)}>Open</Button>}<Button onClick={() => bin(p)}>Delete</Button></div>

@@ -418,7 +418,7 @@ export default function RecipeRunPage({ runId }) {
         <Card title="In your calendar">
           <div className="space-y-1.5">
             {calendarEvents.map((ev) => (
-              <div key={ev.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-paper/50 px-2.5 py-2 text-sm ">
+              <div key={ev.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-paper/40 px-2.5 py-2 text-sm">
                 <div className="min-w-0">
                   <div className="font-medium text-ink">{ev.title}</div>
                   <div className="text-xs text-muted">

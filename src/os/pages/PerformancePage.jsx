@@ -141,7 +141,7 @@ function PropertyReturns({ r }) {
             </Fragment>
           ))}
           {r.properties.length > 1 && (
-            <tr className="bg-paper/30 font-semibold">
+            <tr className="bg-paper/40 font-semibold">
               <td>Together{r.overheads > 0 && <span className="block text-xs font-normal text-muted">After {gbp(r.overheads)} of company costs</span>}</td>
               <td className="text-right tabular-nums">{gbp(t.equity)}</td><td className="text-right tabular-nums">{pc(t.netYield)}</td><td className="text-right tabular-nums">{pc(t.cashOnCash)}</td>
               <td className="text-right tabular-nums">{pc(t.returnOnEquity)}</td><td className="text-right tabular-nums">{pc(t.totalReturn)}</td><td className="text-right">—</td>

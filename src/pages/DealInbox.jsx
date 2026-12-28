@@ -9,6 +9,7 @@ import { gbp } from '../lib/format.js';
 import { filterName, listingAge, listingAgeLabel, pointValid, postcodeOf, summariseRules } from '../lib/research.js';
 import { api, useLoad } from '../os/api.js';
 import { ErrorNotice, Loading, PageHeader, RequireServer } from '../os/components.jsx';
+import ListBar, { ListFrame } from '../os/components/ListBar.jsx';
 import { useResearch, whenResearch } from '../os/research.js';
 import { OwnerOnly, useSession } from '../os/session.jsx';
 import { hashQuery, navigate } from '../router.js';
@@ -483,8 +484,6 @@ function DealInboxMap({ items, search, reload }) {
               )}
             <div className="absolute right-3 top-3 z-[500]">
               <Button
-               
-                className="shadow-sm"
                 onClick={() => {
                   setPreview(null);
                   const pts = groups.map((g) => [g.point.lat, g.point.lon]);
@@ -586,11 +585,11 @@ function CandidatePhoto({ candidateId, photo, className, onClick }) {
   }, [candidateId, photo.filename]);
 
   if (!url) {
-    return <div className={cx('animate-pulse rounded-md bg-paper ring-1 ring-line', className)} aria-hidden="true" />;
+    return <div className={cx('animate-pulse rounded-md border border-line bg-paper', className)} aria-hidden="true" />;
   }
   if (onClick) {
     return (
-      <button type="button" onClick={() => onClick(url)} className="shrink-0 overflow-hidden rounded-md ring-1 ring-line transition hover:ring-brand">
+      <button type="button" onClick={() => onClick(url)} className="shrink-0 overflow-hidden rounded-md border border-line transition hover:border-brand">
         <img src={url} alt="" className={cx('object-cover', className)} />
       </button>
     );
@@ -940,69 +939,85 @@ function Inbox({ item }) {
         refresh={{ busy: items.loading, onClick: reload }}
         menu={[!item && status === 'new' && (counts.new || 0) > 0 && { label: 'Dismiss all', danger: true, disabled: busyAction || items.loading, onClick: dismissAll }]}
       />
-      <Card>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="min-w-[9rem]">
-            <div className="flex items-center gap-1 text-xs font-medium text-muted">
-              Number of opportunities
-              <Info>Current new and shortlisted opportunities {search ? 'for this search.' : 'across all searches.'}</Info>
-            </div>
-            <div className="font-display text-xl font-semibold tabular-nums text-ink">{items.data?.found == null ? '—' : items.data.found.toLocaleString('en-GB')}</div>
+      <ListFrame className="mb-3 sm:mb-4">
+        <ListBar
+          view={!item ? {
+            title: 'Layout',
+            label: view === 'map' ? 'Map' : 'List',
+            icon: view === 'map' ? 'map' : 'list',
+            items: [
+              { label: 'List', icon: 'list', selected: view === 'list', onClick: () => setLayoutView('list') },
+              { label: 'Map', icon: 'map', selected: view === 'map', onClick: () => setLayoutView('map') },
+            ],
+          } : undefined}
+          filters={[
+            {
+              key: 'status',
+              label: 'Status',
+              value: item ? (items.data?.items[0]?.status || status) : status,
+              off: 'new',
+              options: tabs.map(([key, name]) => ({ value: key, label: `${name} (${counts[key] || 0})` })),
+              onChange: (key) => go({ status: key }),
+            },
+            {
+              key: 'search',
+              label: 'Search',
+              value: search,
+              off: '',
+              options: [
+                { value: '', label: 'All searches' },
+                ...jobs.map((j) => ({
+                  value: j.id,
+                  label: j.config.name + ' · ' + j.config.postcode + (j.archived ? ' (archived)' : ''),
+                })),
+              ],
+              onChange: (next) => go({ search: next }),
+            },
+          ]}
+          onClear={search || status !== 'new' ? () => go({ status: 'new', search: '' }) : undefined}
+          facts={items.data?.found == null ? undefined : `${items.data.found.toLocaleString('en-GB')} opportunities`}
+        >
+          <span className="hidden shrink-0 items-center gap-1 text-xs text-muted xl:inline-flex">
+            <Info>Current new and shortlisted opportunities {search ? 'for this search.' : 'across all searches.'}</Info>
+          </span>
+        </ListBar>
+        {(blacklisted.length > 0 || (run && !item) || item || running.length > 0) && (
+          <div className="space-y-2 border-b border-line bg-paper/40 px-3 py-2 text-xs sm:px-5">
+            {blacklisted.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="font-medium text-muted">Blacklisted postcodes:</span>
+                {blacklisted.map((prefix) => (
+                  <span key={prefix} className="inline-flex items-center gap-1 rounded-md border border-line bg-surface px-2 py-0.5 font-medium text-ink">
+                    {prefix}
+                    <IconButton icon="close" label={`Remove blacklisted postcode ${prefix}`} tone="danger" disabled={busyAction} onClick={() => removeBlacklist(prefix)} className="ml-0.5" />
+                  </span>
+                ))}
+              </div>
+            )}
+            {run && !item && (
+              <p className="text-sm leading-snug">
+                Found by {items.data?.run ? `${items.data.run.name}, ${whenResearch(items.data.run.started_at)}` : 'one search'}.{' '}
+                <a className={link} href="#/deal-inbox">
+                  Show every search
+                </a>
+              </p>
+            )}
+            {item && (
+              <p className="text-sm leading-snug">
+                Viewing one listing.{' '}
+                <a className={link} href="#/deal-inbox">
+                  Return to all new listings
+                </a>
+              </p>
+            )}
+            {!!running.length && (
+              <p role="status" className="text-xs leading-snug text-muted">
+                Searching · {running.map((j) => j.config.name).join(', ')}
+              </p>
+            )}
           </div>
-          <div className="no-scrollbar flex max-w-full flex-nowrap gap-1.5 overflow-x-auto pb-0.5 sm:flex-wrap sm:overflow-visible sm:pb-0" role="group" aria-label="Review status">
-            {tabs.map(([key, name]) => (
-              <Chip key={key} active={key === (item ? items.data?.items[0]?.status : status)} count={counts[key] || 0} onClick={() => go({ status: key })}>
-                {name}
-              </Chip>
-            ))}
-          </div>
-          <Select
-            aria-label="Postcode search"
-            className="w-full min-w-0 sm:w-72"
-            value={search}
-            options={[
-              { value: '', label: 'All searches' },
-              ...jobs.map((j) => ({
-                value: j.id,
-                label: j.config.name + ' · ' + j.config.postcode + (j.archived ? ' (archived)' : ''),
-              })),
-            ]}
-            onChange={(search) => go({ search })}
-          />
-        </div>
-        {blacklisted.length > 0 && (
-          <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-line pt-3 text-xs">
-            <span className="font-medium text-muted">Blacklisted postcodes:</span>
-            {blacklisted.map((prefix) => (
-              <span key={prefix} className="inline-flex items-center gap-1 rounded-md border border-line bg-paper px-2 py-0.5 font-medium text-ink">
-                {prefix}
-                <IconButton icon="close" label={`Remove blacklisted postcode ${prefix}`} tone="danger" disabled={busyAction} onClick={() => removeBlacklist(prefix)} className="ml-0.5" />
-              </span>
-            ))}
-          </div>
         )}
-        {run && !item && (
-          <p className="mt-2 text-sm">
-            Found by {items.data?.run ? `${items.data.run.name}, ${whenResearch(items.data.run.started_at)}` : 'one search'}.{' '}
-            <a className={link} href="#/deal-inbox">
-              Show every search
-            </a>
-          </p>
-        )}
-        {item && (
-          <p className="mt-2 text-sm">
-            Viewing one listing.{' '}
-            <a className={link} href="#/deal-inbox">
-              Return to all new listings
-            </a>
-          </p>
-        )}
-        {!!running.length && (
-          <p role="status" className="mt-2 text-xs text-muted">
-            Searching · {running.map((j) => j.config.name).join(', ')}
-          </p>
-        )}
-      </Card>
+      </ListFrame>
       {showUndo && (
         <Notice tone="warning">
           <div className="flex flex-wrap items-center justify-between gap-2">
