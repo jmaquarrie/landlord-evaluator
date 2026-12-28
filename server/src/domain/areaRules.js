@@ -95,6 +95,8 @@ const RULES = [
   [null, /^\/api\/email\/(:id\/contact|capture-contact)$/, both('email', 'contacts')],
   ['POST', /^\/api\/calls\/:id\/task$/, both('calls', 'work')],
   [null, /^\/api\/email(\/|$)/, 'email'],
+  [null, /^\/api\/whatsapp\/(webhook|intake|config)(\/|$)/, 'owner'],
+  [null, /^\/api\/whatsapp(\/|$)/, 'email'],
   [null, /^\/api\/(calls|direct-calls|settings\/direct-calls)(\/|$)/, 'calls'],
   [null, /^\/api\/(calendar|viewings\/:id\/reply)(\/|$)/, 'calendar'],
   [null, /^\/api\/(captures|share-target)(\/|$)/, 'scans'],

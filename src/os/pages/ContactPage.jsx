@@ -1,4 +1,5 @@
 import SourceEmails from '../components/SourceEmails.jsx';
+import WhatsappContactCard from '../components/WhatsappContactCard.jsx';
 import FieldHistory from '../components/FieldHistory.jsx';
 import { startCall } from '../components/DirectCall.jsx';
 import ComposeEmail from '../components/ComposeEmail.jsx';
@@ -371,6 +372,7 @@ function Contact({ id, address }) {
         <QuickNoteBar type="contact" record={c} canWrite={canWrite && !c.deleted_at} onSaved={contact.reload} />
         <div className="max-w-4xl space-y-3 sm:space-y-4" id="contact-timeline">
           <ContactTimeline contact={c} canWrite={canWrite && !c.deleted_at} kinds={lists.data?.activity_kinds} onLogged={contact.reload} />
+          {mail && <WhatsappContactCard contact={c} />}
         </div>
       </>}
       {tab.id === 'linked' && (
