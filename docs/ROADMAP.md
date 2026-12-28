@@ -3,6 +3,8 @@
 Five phases, each useful on its own. Work top to bottom; one PR per item where possible.
 Tick items in the same PR that delivers them. Full reasoning: `docs/DESIGN.md`.
 
+- [x] Simpler with nothing removed (decisions 221 to 226): unused pages wait under More, the same tab names on every record, Add note as a button, one View button on lists, one Finance overview, and Settings › Connections.
+- [ ] Look at Settings › Connections with the owner's real services, and at the phone menu on a real iPhone.
 - [x] One library of reports (decision 205, migration 095): `reportLibrary.js` lists every ready-made card, `ReportLibrary.jsx` shows them with your own and the templates, and dashboards hold both.
 - [x] Work and Contacts are one list each (decision 206): `ContactViews.jsx` and `contactViews.js` hold the row along the top of Contacts.
 - [x] One box to find, do and ask (decision 207), and Settings under six headings (decision 208, `settingsMenu.js`).

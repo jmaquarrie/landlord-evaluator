@@ -130,6 +130,9 @@ Types (`<type>`): `people`, `entities`, `entity-shares`, `properties`, `property
 | Method | Path | What |
 | --- | --- | --- |
 | GET | `/api/health` | No auth |
+| GET | `/api/connections?check=1` | Owner. Every outside service with `state` (working, ready, problem, off) and `detail`; `check` asks Hermes, n8n and Vapi |
+| GET | `/api/pages-in-use` | Which pages that start empty have ever held anything |
+| GET, POST | `/api/properties/:id/log` | Owner. What happened at a property; POST `{ text }` adds a note |
 | GET | `/api/entities/:id/ownership?at=YYYY-MM-DD` | Shares in force, problems (not 100%), look-through and income tax split |
 | POST | `/api/properties/:id/transfer` | `{ entity_id, date }`: move a property to another entity from a date, keeping history |
 | POST | `/api/projects/from-template` | `{ template_id, name, start_on, entity_id?, property_id?, deal_id? }`: creates the project and dated tasks |

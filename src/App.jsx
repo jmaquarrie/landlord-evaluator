@@ -1734,7 +1734,7 @@ function PageBar({ bar, crumbs, tile, pin, setInfoSlot, setActionsSlot }) {
       </div>
       {bar && <Heading as="h1" className="sr-only lg:hidden">{bar.title}</Heading>}
       {tabbed && <div className="flex items-stretch gap-2 px-3 lg:h-full lg:min-w-[7rem] lg:flex-1 lg:px-0">
-        <nav ref={strip} aria-label={`Pages in ${bar.title}`} className="no-scrollbar -mb-px flex min-w-0 flex-1 gap-1 overflow-x-auto">
+        <nav ref={strip} aria-label={`Pages in ${bar.title}`} className={cx('no-scrollbar -mb-px flex min-w-0 gap-1 overflow-x-auto', !bar.more.length && 'flex-1')}>
           {bar.tabs.map((t) => (t.pages ? (
             <ActionsMenu key={t.href} label={`${t.label} pages`} items={t.pages.map((p) => ({ label: p.label, selected: p.active, onClick: () => navigate(p.href) }))}
               trigger={({ open, toggle }) => (
