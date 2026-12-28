@@ -20,6 +20,7 @@ import {
 import { api, useLoad } from '../api.js';
 import { ErrorNotice, Loading, SkeletonCards } from '../components.jsx';
 import LinkedText from './LinkedText.jsx';
+import ShortOnPhone from './ShortOnPhone.jsx';
 import { money } from '../fields.js';
 import { dayMonth } from '../format.js';
 import { entityFilter, useSession } from '../session.jsx';
@@ -227,9 +228,9 @@ export default function BusinessBriefing({ Card, day }) {
                 </div>
                 <ErrorNotice error={refreshError} />
                 {weeklyItem?.summary ? (
-                  <p className="whitespace-pre-wrap text-sm leading-relaxed text-ink">
+                  <ShortOnPhone key={weeklyItem.generated_at} className="whitespace-pre-wrap text-sm leading-relaxed text-ink">
                     <LinkedText>{weeklyItem.summary}</LinkedText>
-                  </p>
+                  </ShortOnPhone>
                 ) : (
                   <p className="text-sm text-muted">
                     No weekly summary written yet for <strong className="font-medium text-ink">{scope.label}</strong>. Use refresh to write one from your current figures.

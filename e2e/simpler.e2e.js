@@ -15,6 +15,20 @@ test('pages with nothing in them are under More, and still open', async ({ page,
   await expect(page.locator('[data-menu-group="Inbox"]').getByText('More, empty so far')).toBeVisible();
 });
 
+test('a menu opened the moment a page changes stays open', async ({ page, open, isMobile }) => {
+  test.skip(isMobile, 'the side menu');
+  await open('/email');
+  await page.evaluate(() => {
+    const group = document.querySelector('[data-menu-group="Inbox"]');
+    const row = group.querySelector('a').parentElement;
+    new MutationObserver((_, watch) => { watch.disconnect(); row.dispatchEvent(new MouseEvent('mouseover', { bubbles: true, relatedTarget: document.body })); })
+      .observe(document.querySelector('[data-tour="section-bar"]'), { childList: true, subtree: true, attributes: true, characterData: true });
+    window.location.hash = '#/viewings';
+  });
+  await expect(page.locator('main')).toContainText('Viewing: Alpha Avenue');
+  await expect(page.locator('[data-menu-group="Inbox"]').getByText('More, empty so far')).toBeVisible();
+});
+
 test('Settings lists every connection and links to where it is set up', async ({ page, open }) => {
   await open('/settings/connections');
   await expect(page.getByRole('main').getByRole('listitem').filter({ hasText: 'FreeAgent' }).getByText('Not set up')).toBeVisible();

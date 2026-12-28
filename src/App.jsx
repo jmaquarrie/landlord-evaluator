@@ -705,7 +705,9 @@ function Sidebar({ unused, active: here, settings, onNavigate, onOpenSearch, onO
   const [menu,setMenu]=useState(null);
   const [editOpen, setEditOpen] = useState(false);
   const [localNav, setLocalNav] = useState(() => readLocalSidebarNav());
-  useEffect(()=>setMenu(null),[active]);
+  // Closes with the page change, not after it, or it would also close one opened in between.
+  const [menuFor, setMenuFor] = useState(active);
+  if (menuFor !== active) { setMenuFor(active); setMenu(null); }
   useEffect(() => {
     const sync = () => setLocalNav(readLocalSidebarNav());
     const edit = () => setEditOpen(true); // from Settings › Appearance
