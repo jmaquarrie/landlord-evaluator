@@ -7,6 +7,8 @@ import { navigate } from '../../router.js';
 import { api, openAttachment, useLoad } from '../api.js';
 import { useSession } from '../session.jsx';
 import { ErrorNotice, Loading, Table, TableHeader } from '../components.jsx';
+import ListBar, { ListFrame } from '../components/ListBar.jsx';
+import ListTable from '../components/ListTable.jsx';
 import { money } from '../fields.js';
 import { dayMonth, todayIso } from '../format.js';
 import FormModal, { More } from '../components/FormModal.jsx';
@@ -46,6 +48,7 @@ export function InvoicesPanel({ entityId, propertyId = null, propertyName = null
   const [error, setError] = useState(null);
   const [msg, setMsg] = useState(null);
   const [selected,setSelected] = useState(null);
+  const [q, setQ] = useState('');
   if (!fa.status.data) return <NotConnected status={fa.status}/>;
   const run = async (what, fn) => {
     setBusy(what);
@@ -62,11 +65,19 @@ export function InvoicesPanel({ entityId, propertyId = null, propertyName = null
     setMsg(`Refreshed · ${added} new`);
   });
   const rows = list.data || [];
+  const term = q.trim().toLowerCase();
+  const filtered = term
+    ? rows.filter((r) => [r.reference, r.contact_name, r.property_name, r.status].some((v) => String(v || '').toLowerCase().includes(term)))
+    : rows;
   const owed = rows.filter((r) => !['Draft', 'Paid','Received'].includes(r.status)).reduce((s, r) => s + (Number(r.due_value) || 0), 0);
   return (
-    <Card padded={false}>
-      <TableHeader title="Invoices" subtitle={owed ? `${money(owed)} owed` : 'FreeAgent and received invoices'}
-        actions={<div className="flex flex-wrap gap-2">
+    <ListFrame>
+      <ListBar first={false}
+        search={{ label: 'Search invoices', value: q, onChange: setQ }}
+        onClear={() => setQ('')}
+        facts={owed ? `${money(owed)} owed` : `${filtered.length} invoices`}
+      >
+        <div className="flex shrink-0 items-center gap-1.5">
           {!entityId && fa.connected.length > 0 && (
             <Picker aria-label="FreeAgent account" value={id} onChange={(e) => fa.setPicked(e.target.value)} >
               <option value="">All entities</option>
@@ -75,20 +86,23 @@ export function InvoicesPanel({ entityId, propertyId = null, propertyName = null
           )}
           {fa.isConnected && !propertyId && <RefreshButton busy={busy === 'sync'} disabled={!!busy} onClick={sync} />}
           {fa.isConnected && <Button onClick={() => setAdding(true)}>New invoice</Button>}
-        </div>} />
-      <div className="px-3 sm:px-4">
+        </div>
+      </ListBar>
+      <div className="px-3 empty:hidden sm:px-5">
         <ErrorNotice error={error || list.error} />
         {msg && <Notice tone="success">{msg}</Notice>}
       </div>
-      {list.loading ? <div className="p-3 sm:p-4"><Loading /></div> : (
-        <Table rows={rows} onRowClick={setSelected} empty={<p className="px-3 sm:px-4 pb-5 text-sm text-muted">No invoices{propertyName ? ' for this property' : ''} yet.</p>}
+      {list.loading ? <div className="p-3 sm:p-5"><Loading /></div> : (
+        <ListTable name="invoices" label="Invoices" rows={filtered} onRowClick={setSelected}
+          phone={(r) => ({ title: r.contact_name || r.reference || 'Invoice', sub: [dayMonth(r.dated_on), r.status].filter(Boolean).join(' · '), right: money(r.total_value) })}
+          empty={<p className="px-3 py-6 text-center text-sm text-muted sm:px-5">{term ? 'No invoices match.' : `No invoices${propertyName ? ' for this property' : ''} yet.`}</p>}
           columns={[
             { key: 'dated_on', label: 'Date', render: (r) => dayMonth(r.dated_on) },
             { key: 'reference', label: 'Ref', render: (r) => r.reference || '—' },
             { key: 'contact_name', label: 'To', render: (r) => <div><div className="font-medium">{r.contact_name || '—'}</div>{!propertyId && r.property_name && <div className="text-xs text-muted">{r.property_name}</div>}</div> },
             { key: 'status', label: 'Status', render: (r) => <Tag tone={STATUS_TONE[r.status] || 'neutral'}>{r.status || '—'}</Tag> },
-            { key: 'total_value', label: 'Total', align: 'right', render: (r) => money(r.total_value) },
-            { key: 'due_value', label: 'Due', align: 'right', render: (r) => (r.status === 'Paid' ? '—' : money(r.due_value)) },
+            { key: 'total_value', label: 'Total', align: 'right', format: 'money', total: 'sum', value: (r) => Number(r.total_value) || 0, render: (r) => money(r.total_value) },
+            { key: 'due_value', label: 'Due', align: 'right', format: 'money', value: (r) => (r.status === 'Paid' ? null : Number(r.due_value) || 0), render: (r) => (r.status === 'Paid' ? '—' : money(r.due_value)) },
             { key: 'act', label: '', align: 'right', render: (r) => (
               <span onClick={e=>e.stopPropagation()} className="flex justify-end gap-1 whitespace-nowrap">
                 {r.status === 'Draft' && <Button disabled={!!busy} onClick={() => run(r.id, () => api.post(`/api/freeagent/invoices/${r.id}/mark-sent`, {}))}>{busy === r.id ? '…' : 'Mark sent'}</Button>}
@@ -119,7 +133,7 @@ export function InvoicesPanel({ entityId, propertyId = null, propertyName = null
         </div>
       </Modal>}
       {adding && <InvoiceModal entityId={fa.id} propertyId={propertyId} propertyName={propertyName} onClose={() => setAdding(false)} onSaved={() => { setAdding(false); list.reload(); }} />}
-    </Card>
+    </ListFrame>
   );
 }
 

@@ -4,6 +4,7 @@ import EventLink from '../components/EventLink.jsx';
 import { useEffect, useMemo, useState } from 'react';
 import { Avatar, Button, Card, EmptyState, TextButton, cx, BackLink, Heading, Caret, Glyph, Tag } from '../../components/ui.jsx';
 import { navigate, useNewLink } from '../../router.js';
+import { rememberSequence } from '../../lib/recordSequence.js';
 import { noticeDialog } from '../ConfirmDialog.jsx';
 import { chooseOneShot } from '../components/OneShotChooser.jsx';
 import { useStore } from '../../state/store.jsx';
@@ -317,7 +318,7 @@ function Workspace({projectId,taskId,only}) {
                       >
                         <Caret open={!isProjectCollapsed} />
                       </button>
-                      <Heading><a href={'#/project/'+p.id} className="hover:underline">{p.name}</a></Heading>
+                      <Heading><a href={'#/project/'+p.id} onClick={() => rememberSequence('project', scope.map((x) => x.id))} className="hover:underline">{p.name}</a></Heading>
                       <span className="text-xs tabular-nums text-muted">{filtered ? `${group.length} shown` : `${prog.done}/${prog.total}`}</span>
                       {!only && kindOf(p) && <Tag soft tone="info">{KIND_TAG[kindOf(p)]}</Tag>}
                       <span className="text-xs text-muted max-sm:order-last max-sm:-mt-1 max-sm:w-full max-sm:pl-10">{[session.entityById[p.entity_id]?.name, latestDue(totals.get(p.id)||[]) && `Last due ${dayMonth(latestDue(totals.get(p.id)))}`].filter(Boolean).join(' · ')}</span>
@@ -325,7 +326,7 @@ function Workspace({projectId,taskId,only}) {
                         <div className="hidden h-1 w-20 rounded-full bg-ink/10 sm:block">
                           <div className="h-full rounded-full bg-emerald-600" style={{width:(prog.total ? prog.done/prog.total*100 : 0)+'%'}}/>
                         </div>
-                        <a href={'#/project/'+p.id} className="text-xs font-medium text-ink hover:underline">Details</a>
+                        <a href={'#/project/'+p.id} onClick={() => rememberSequence('project', scope.map((x) => x.id))} className="text-xs font-medium text-ink hover:underline">Details</a>
                       </div>
                     </div>
 

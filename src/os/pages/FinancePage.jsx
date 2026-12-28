@@ -13,6 +13,8 @@ import { hashQuery } from '../../router.js';
 import { api, useLoad } from '../api.js';
 import { entityFilter, useSession } from '../session.jsx';
 import { EntityChip, EntityDot, ErrorNotice, Loading, PageHeader, RequireServer, SkeletonStats, SkeletonTable, Table, TableHeader } from '../components.jsx';
+import ListBar, { ListFrame } from '../components/ListBar.jsx';
+import ListTable from '../components/ListTable.jsx';
 import { RecordModal, RecordSection } from '../records.jsx';
 import { INSURANCE_FIELDS, LOAN_FIELDS, money } from '../fields.js';
 import { dayMonth, dueTone } from '../format.js';
@@ -605,6 +607,7 @@ function LoansAndGuarantees({ filter, properties, propName }) {
   const loans = useLoad(() => api.get('/api/loans', { ...filter, sort: 'fixed_until' }), `loans-tab-${key}`);
   const people = useLoad(() => api.get('/api/people'), 'people-list');
   const [editing, setEditing] = useState(null);
+  const [loanSearch, setLoanSearch] = useState('');
 
   const writableEntities = session.entities.filter((e) => session.canWrite(e.id));
   const canAdd = session.entity ? session.canWrite(session.entity.id) : writableEntities.length > 0;
@@ -616,6 +619,10 @@ function LoansAndGuarantees({ filter, properties, propName }) {
   const guarantorName = (who) => peopleById.get(who) || who;
 
   const allLoans = loans.data || [];
+  const loanTerm = loanSearch.trim().toLowerCase();
+  const filteredLoans = loanTerm
+    ? allLoans.filter((l) => [l.lender, l.product, propName(l.property_id), session.entityById[l.entity_id]?.name].some((v) => String(v || '').toLowerCase().includes(loanTerm)))
+    : allLoans;
   const totalDebt = allLoans.reduce((s, l) => s + (Number(l.balance) || 0), 0);
 
   // Personal guarantees summary across scoped loans
@@ -663,16 +670,24 @@ function LoansAndGuarantees({ filter, properties, propName }) {
 
   return (
     <div className="space-y-3 sm:space-y-4">
-      <Card padded={false}>
-        <TableHeader
-          title="Loans"
-          subtitle={`${allLoans.length} loan${allLoans.length === 1 ? '' : 's'} · total borrowing ${money(totalDebt)}`}
-          actions={<><Button href={`#/lender-pack${session.entity ? `?entity=${encodeURIComponent(session.entity.id)}` : ''}`}>Lender pack</Button>{canAdd && <Button onClick={() => setEditing({})}>Add loan</Button>}</>}
-        />
-        <Table
-          rows={allLoans}
+      <ListFrame>
+        <ListBar first={false}
+          search={{ label: 'Search loans', value: loanSearch, onChange: setLoanSearch }}
+          onClear={() => setLoanSearch('')}
+          facts={`${filteredLoans.length} loan${filteredLoans.length === 1 ? '' : 's'} · ${money(totalDebt)}`}
+        >
+          <div className="flex shrink-0 items-center gap-1.5">
+            <Button href={`#/lender-pack${session.entity ? `?entity=${encodeURIComponent(session.entity.id)}` : ''}`}>Lender pack</Button>
+            {canAdd && <Button onClick={() => setEditing({})}>Add loan</Button>}
+          </div>
+        </ListBar>
+        <ListTable
+          name="loans"
+          label="Loans"
+          rows={filteredLoans}
           onRowClick={(l) => session.canWrite(l.entity_id) && setEditing(l)}
-          empty={<p className="px-3 pb-5 text-sm text-muted sm:px-4">No loans recorded yet.</p>}
+          phone={(l) => ({ title: l.lender, sub: [propName(l.property_id), l.rate != null ? `${l.rate}%` : null].filter(Boolean).join(' · '), right: money(l.balance) })}
+          empty={<p className="px-3 py-6 text-center text-sm text-muted sm:px-5">{loanTerm ? 'No loans match.' : 'No loans recorded yet.'}</p>}
           columns={[
             {
               key: 'lender',
@@ -686,7 +701,7 @@ function LoansAndGuarantees({ filter, properties, propName }) {
             },
             { key: 'property_id', label: 'Property', render: (l) => propName(l.property_id) },
             { key: 'entity_id', label: 'Entity', render: (l) => <EntityChip id={l.entity_id} /> },
-            { key: 'balance', label: 'Balance', align: 'right', render: (l) => money(l.balance) },
+            { key: 'balance', label: 'Balance', align: 'right', format: 'money', total: 'sum', value: (l) => Number(l.balance) || 0, render: (l) => money(l.balance) },
             {
               key: 'rate',
               label: 'Rate',
@@ -728,7 +743,6 @@ function LoansAndGuarantees({ filter, properties, propName }) {
               align: 'right',
               render: (l) => session.canWrite(l.entity_id) && (
                 <Button
-                 
                   onClick={(e) => {
                     e.stopPropagation();
                     setEditing(l);
@@ -740,7 +754,7 @@ function LoansAndGuarantees({ filter, properties, propName }) {
             },
           ]}
         />
-      </Card>
+      </ListFrame>
 
       <div className="space-y-3 sm:space-y-4">
         <div className="flex flex-wrap items-baseline justify-between gap-2">

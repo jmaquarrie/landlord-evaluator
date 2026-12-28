@@ -14,6 +14,7 @@ import { CONTACT_TABS, findSection, tabsFor } from '../../lib/pageSections.js';
 import { useSession } from '../session.jsx';
 import RecordPage, { Details } from '../components/RecordPage.jsx';
 import RecordSummary from '../components/RecordSummary.jsx';
+import QuickNoteBar from '../components/QuickNoteBar.jsx';
 import { ownerName } from '../components/RecordOwner.jsx';
 import { ActionsMenu, AttachmentsPanel, ErrorNotice, RecordError, Loading, RequireServer, SkeletonDetail, formatCustom, useFieldDefs } from '../components.jsx';
 import { navigate, useNewLink } from '../../router.js';
@@ -367,6 +368,7 @@ function Contact({ id, address }) {
       )}
       {tab.id === 'overview' && <>
         <RecordSummary type="contact" id={c.id} />
+        <QuickNoteBar type="contact" record={c} canWrite={canWrite && !c.deleted_at} onSaved={contact.reload} />
         <div className="max-w-4xl space-y-3 sm:space-y-4" id="contact-timeline">
           <ContactTimeline contact={c} canWrite={canWrite && !c.deleted_at} kinds={lists.data?.activity_kinds} onLogged={contact.reload} />
         </div>

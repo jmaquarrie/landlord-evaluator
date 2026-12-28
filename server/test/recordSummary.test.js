@@ -33,7 +33,8 @@ it('gives the AI what is recorded, and nothing empty', async () => {
   expect(await recordFacts(db, 'deal', 'd1', { now: NOW })).toMatchObject({ asking: '£90,000', offers: [{ amount: '£82,000', status: 'rejected' }] });
   expect(await recordFacts(db, 'contact', 'k1', { now: NOW })).toMatchObject({ logged: [{ kind: 'call', from: 'them', on: '10 Dec 2026' }] });
   expect(await recordFacts(db, 'company', 'co1', { now: NOW })).toMatchObject({ people: ['Priya Agent (Letting agent)'], logged: [{ said: 'Gas check is booked' }] });
-  await expect(recordFacts(db, 'entity', 'e1')).rejects.toThrow('Summaries are for');
+  expect(await recordFacts(db, 'entity', 'e1', { now: NOW })).toMatchObject({ kind: 'ltd_company', properties: ['12 Sample Street (let)', '7 Example Road (owned)'] });
+  await expect(recordFacts(db, 'loan', 'l1')).rejects.toThrow('Summaries are for');
   await expect(recordFacts(db, 'property', 'none')).rejects.toThrow('not found');
 });
 

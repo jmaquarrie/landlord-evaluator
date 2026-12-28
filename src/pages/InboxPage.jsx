@@ -12,6 +12,7 @@ import SignalTags from '../components/SignalTags.jsx';
 import AddDealModal from '../components/AddDealModal.jsx';
 import RecordDrawer from '../os/components/RecordDrawer.jsx';
 import { navigate, useNewLink } from '../router.js';
+import { rememberSequence } from '../lib/recordSequence.js';
 import { PageHeader } from '../os/components.jsx';
 
 const DealMap = lazy(() => import('../components/DealMap.jsx'));
@@ -140,7 +141,7 @@ export default function InboxPage() {
               action={!deals.length && <Button onClick={() => setAdding(true)}>New deal</Button>} />
           </div>
         ) : (
-          <ListTable name="deals" label="Deals" columns={columns} rows={visible} rowKey={({ deal }) => deal.id} onRowClick={({ deal }) => navigate(`/deal/${deal.id}`)}
+          <ListTable name="deals" label="Deals" columns={columns} rows={visible} rowKey={({ deal }) => deal.id} onRowClick={({ deal }) => { rememberSequence('deal', visible.map((v) => v.deal.id)); navigate(`/deal/${deal.id}`); }}
             phone={({ deal, a }) => ({ lead: <ScoreRing score={a.score} needsAppraisal={a.needsAppraisal} />, title: deal.address, sub: [deal.stage, deal.postcode, a.needsAppraisal ? 'Needs appraisal' : `${gbpK(a.brr.moneyLeftIn)} left in`].filter(Boolean).join(' · '), right: gbpK(deal.askingPrice) })} />
         ))}
       </ListFrame>

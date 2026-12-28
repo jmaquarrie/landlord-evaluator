@@ -1,6 +1,7 @@
 import SourceEmails from '../os/components/SourceEmails.jsx';
 import { AttachmentsPanel } from '../os/components.jsx';
 import RecordSummary from '../os/components/RecordSummary.jsx';
+import QuickNoteBar from '../os/components/QuickNoteBar.jsx';
 import RecordPage, { Details } from '../os/components/RecordPage.jsx';
 import RecordOwner from '../os/components/RecordOwner.jsx';
 import RecordRecipe from '../os/components/RecordRecipe.jsx';
@@ -314,6 +315,7 @@ export default function DealPage({ id, tab = 'numbers' }) {
       ]} />}>
       {activeTab.id === 'numbers' && <>
         {!deal.sample && serverConfigured() && <RecordSummary type="deal" id={deal.id} />}
+        <QuickNoteBar type="deal" record={deal} canWrite onLocalSave={update} />
         <DealAnswer deal={deal} a={a} buyBox={buyBox} actions={deal.stage !== 'Dropped' && <>
           <Button href={`#/deal/${deal.id}/notes`}>Log offer</Button>
           {negotiate && <Button onClick={negotiate}>Negotiate price</Button>}

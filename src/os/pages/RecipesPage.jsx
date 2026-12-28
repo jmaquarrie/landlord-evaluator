@@ -34,6 +34,8 @@ import { confirmDialog, promptDialog } from '../ConfirmDialog.jsx';
 import FormModal, { More, Rows } from '../components/FormModal.jsx';
 import { thingIn } from '../../lib/formWords.js';
 import { ErrorNotice, Loading, PageHeader, RequireServer, SkeletonCards, SkeletonDetail, Table, ActionsMenu } from '../components.jsx';
+import ListBar, { ListFrame } from '../components/ListBar.jsx';
+import ListTable from '../components/ListTable.jsx';
 import { useSession } from '../session.jsx';
 import RecordOwner from '../components/RecordOwner.jsx';
 
@@ -1632,19 +1634,23 @@ function RunsListView() {
 
   return (
     <div className="space-y-3 sm:space-y-4">
-      <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-0.5">
-        {RUN_FILTERS.map((f) => <Chip key={f.label} active={statusFilter === f.value} onClick={() => setStatusFilter(f.value)}>{f.label}</Chip>)}
-      </div>
-
       <ErrorNotice error={skipError || runsLoad.error} onRetry={runsLoad.reload} />
 
-      <Card padded={false}>
+      <ListFrame>
+        <ListBar first={false}
+          filters={[{ key: 'status', label: 'State', value: statusFilter, onChange: setStatusFilter, options: RUN_FILTERS.map((f) => ({ value: f.value, label: f.label })) }]}
+          onClear={() => setStatusFilter('')}
+          facts={`${rows.length} run${rows.length === 1 ? '' : 's'}`}
+        />
         {runsLoad.loading && !runsLoad.data ? (
-          <Loading />
+          <div className="p-3 sm:p-5"><Loading /></div>
         ) : (
-          <Table
+          <ListTable
+            name="recipe-runs"
+            label="Recipe runs"
             rows={rows}
             onRowClick={(r) => navigate(`/recipes/runs/${r.id}`)}
+            phone={(r) => ({ title: r.recipe_name || 'Deleted recipe', sub: [r.record_label, runNow(r)].filter(Boolean).join(' · '), right: runState(r.status).label })}
             empty={
               <div className="p-4">
                 {statusFilter
@@ -1685,7 +1691,7 @@ function RunsListView() {
             ]}
           />
         )}
-      </Card>
+      </ListFrame>
       {duplicating && <DuplicateRecipe recipeId={duplicating.recipe_id} run={duplicating} onClose={() => setDuplicating(null)} />}
     </div>
   );

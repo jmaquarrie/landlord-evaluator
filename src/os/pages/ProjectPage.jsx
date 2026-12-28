@@ -14,6 +14,8 @@ import { api, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 import { useSession } from '../session.jsx';
 import RecordPage, { Details } from '../components/RecordPage.jsx';
+import RecordSummary from '../components/RecordSummary.jsx';
+import QuickNoteBar from '../components/QuickNoteBar.jsx';
 import RecordOwner from '../components/RecordOwner.jsx';
 import { EntityChip, ErrorNotice, RecordError, Loading, RequireServer, SkeletonDetail } from '../components.jsx';
 import DriveFiles from '../DriveFiles.jsx';
@@ -257,6 +259,8 @@ function Project({ id, address }) {
       {editingProject && <EditProjectModal project={p} onClose={() => setEditingProject(false)} onSaved={(saved) => { project.setData(saved); setEditingProject(false); }} />}
       <ErrorNotice error={error || tasks.error} />
       {tab === 'tasks' && <>
+      <RecordSummary type="project" id={p.id} />
+      <QuickNoteBar type="project" record={p} canWrite={canWrite} onSaved={() => { project.reload(); tasks.reload(); }} />
       {session.isOwner && <RepairNeeds {...repair} />}
       {list.length > 0 && (
         <div>

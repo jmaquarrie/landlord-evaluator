@@ -21,6 +21,7 @@ import { COMPANY_TABS, findSection, tabsFor } from '../../lib/pageSections.js';
 import { useSession } from '../session.jsx';
 import RecordPage, { Details } from '../components/RecordPage.jsx';
 import RecordSummary from '../components/RecordSummary.jsx';
+import QuickNoteBar from '../components/QuickNoteBar.jsx';
 import { ownerName } from '../components/RecordOwner.jsx';
 import { CompanyModal, ContactModal, KindTag } from './ContactsPage.jsx';
 import FormModal from '../components/FormModal.jsx';
@@ -185,6 +186,7 @@ function Company({ id, address }) {
       )}
       {tab.id === 'overview' && <>
         <RecordSummary type="company" id={co.id} />
+        <QuickNoteBar type="company" record={co} canWrite={open} onSaved={company.reload} />
         <Card
         title="People"
         subtitle={`${attached.length} ${attached.length === 1 ? 'person' : 'people'} linked to ${co.name}`}

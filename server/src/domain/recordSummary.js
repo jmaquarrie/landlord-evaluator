@@ -15,7 +15,7 @@ const MOST = 420; // characters. It is asked for 320
 const TRIES = 3; // answers that failed before it waits for the next day
 const HOUR = 60 * 60 * 1000;
 
-const PATHS = { property: 'properties', deal: 'deals', contact: 'contacts', company: 'companies' };
+const PATHS = { property: 'properties', deal: 'deals', contact: 'contacts', company: 'companies', project: 'projects', entity: 'entities' };
 const pounds = (n) => (n == null || n === '' ? undefined : `£${Math.round(Number(n)).toLocaleString('en-GB')}`);
 const date = (d) => (d ? new Date(typeof d === 'string' && d.length === 10 ? `${d}T12:00:00Z` : d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Europe/London' }) : undefined);
 const short = (s, most = 240) => (s ? String(s).replace(/\s+/g, ' ').trim().slice(0, most) : undefined);
@@ -91,12 +91,52 @@ async function companyFacts(db, co) {
   return { kind: co.kind, notes: short(co.notes, 600), people: people.map((c) => `${c.name} (${c.kind})`), ...await dealings(db, people.map((c) => c.id)) };
 }
 
-const FACTS = { property: propertyFacts, deal: dealFacts, contact: contactFacts, company: companyFacts };
+async function projectFacts(db, j, today) {
+  const [tasks, prop, budget] = await Promise.all([
+    db.query('SELECT name, due_on::text, done_at FROM tasks WHERE project_id = $1 ORDER BY due_on NULLS LAST LIMIT 50', [j.id]),
+    j.property_id ? db.query('SELECT name FROM properties WHERE id = $1', [j.property_id]) : Promise.resolve({ rows: [] }),
+    db.query('SELECT COALESCE(SUM(budget), 0) AS budget, COALESCE(SUM(actual), 0) AS actual FROM project_budget_lines WHERE project_id = $1', [j.id]).catch(() => ({ rows: [{ budget: 0, actual: 0 }] })),
+  ]);
+  const all = tasks.rows;
+  const open = all.filter((t) => !t.done_at);
+  const overdue = open.filter((t) => t.due_on && t.due_on < today);
+  const b = budget.rows[0] || {};
+  return {
+    status: j.status || 'active',
+    stage: j.stage || undefined,
+    property: prop.rows[0]?.name || undefined,
+    targetFinish: date(j.target_end),
+    tasksDone: all.length ? all.length - open.length : undefined,
+    tasksOpen: open.length || undefined,
+    overdueTasks: overdue.slice(0, 5).map((t) => ({ task: short(t.name, 100), wasDue: date(t.due_on) })),
+    budget: Number(b.budget) > 0 ? pounds(b.budget) : undefined,
+    spent: Number(b.actual) > 0 ? pounds(b.actual) : undefined,
+    notes: short(j.notes, 600),
+  };
+}
+
+async function entityFacts(db, e) {
+  const [props, shares] = await Promise.all([
+    db.query("SELECT name, status FROM properties WHERE entity_id = $1 AND status <> 'sold' ORDER BY name LIMIT 20", [e.id]),
+    db.query('SELECT p.name, s.share FROM entity_shares s JOIN people p ON p.id = s.person_id WHERE s.entity_id = $1 AND s.effective_to IS NULL ORDER BY s.share DESC LIMIT 10', [e.id]),
+  ]);
+  return {
+    kind: e.kind,
+    companyNumber: e.company_number || undefined,
+    companyStatus: e.company_status || undefined,
+    accountsDue: date(e.accounts_due),
+    properties: props.rows.map((p) => `${p.name} (${p.status})`),
+    shareholders: shares.rows.map((s) => `${s.name} (${Math.round(Number(s.share) * 100)}%)`),
+    notes: short(e.notes, 600),
+  };
+}
+
+const FACTS = { property: propertyFacts, deal: dealFacts, contact: contactFacts, company: companyFacts, project: projectFacts, entity: entityFacts };
 const told = (v) => (Array.isArray(v) ? v.length > 0 : v != null && v !== '');
 
 /** What the AI is given, with nothing in it that is empty. */
 export async function recordFacts(db, type, id, { now = new Date(), access } = {}) {
-  if (!Object.hasOwn(FACTS, type)) throw badRequest('Summaries are for a property, deal, contact or company');
+  if (!Object.hasOwn(FACTS, type)) throw badRequest('Summaries are for a property, deal, contact, company, project or entity');
   const record = await getRecord(db, PATHS[type], id, access ? { access } : {});
   const facts = await FACTS[type](db, record, calendarDay(now));
   return Object.fromEntries(Object.entries(facts).filter(([, v]) => told(v)));
