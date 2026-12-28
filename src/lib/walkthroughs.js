@@ -394,12 +394,12 @@ export const WALKTHROUGHS = [
     title: 'Finance & books',
     summary: 'Track bank transactions, statements, invoices, borrowing, and tax reports.',
     route: '#/finance',
-    sections: ['finance', 'growth', 'statement', 'lender-pack'],
+    sections: ['finance', 'growth', 'statement', 'invoice', 'lender-pack'],
     steps: [
       {
         id: 'tabs',
         title: 'One hub for every figure',
-        body: 'Use the top bar to switch between Overview, Transactions, Reports, Borrowing and insurance, and Agents and invoices.',
+        body: 'Use the top bar to switch between Overview, Transactions, Reports, Borrowing and insurance, Invoices and Agents.',
         selectors: ['[data-tour="section-bar"]', 'main'],
         placement: 'bottom',
       },

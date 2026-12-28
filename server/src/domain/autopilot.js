@@ -6,6 +6,7 @@ import { badRequest } from './errors.js';
 import { latestSettings, setting } from './settings.js';
 import { runChasers } from './chasers.js';
 import { syncEntity, freeagentConfig } from './freeagent.js';
+import { refreshOwed } from './salesInvoices.js';
 import { emitRecipeEvent } from './recipes/engine.js';
 import { rentSince } from './recipes/results.js';
 import { certificateCounts, certificateWaits, letOnlyKeys, standsEmpty } from './certificates.js';
@@ -303,6 +304,7 @@ export async function runAutopilotJob(db, jobKey, { env = process.env, fetchImpl
       for (const { entity_id } of rows) {
         try {
           await syncEntity(db, cfg, entity_id, { fetchImpl, actor: 'autopilot' });
+          await refreshOwed(db, cfg, entity_id, { fetchImpl, actor: 'autopilot' });
           synced += 1;
         } catch {
           errs += 1;

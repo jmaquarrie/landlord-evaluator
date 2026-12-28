@@ -27,7 +27,7 @@ test('a menu opened the moment a page changes stays open', async ({ page, open, 
     window.location.hash = '#/viewings';
   });
   await expect(page.locator('main')).toContainText('Viewing: Alpha Avenue');
-  await expect(page.locator('[data-menu-group="Inbox"]').getByText('More, empty so far')).toBeVisible();
+  await expect(page.locator('[data-menu-group="Inbox"]').getByRole('link', { name: 'WhatsApp' })).toBeVisible(); // only in the open menu
 });
 
 test('Settings lists every connection and links to where it is set up', async ({ page, open }) => {

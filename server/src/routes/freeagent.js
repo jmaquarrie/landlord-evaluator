@@ -34,6 +34,7 @@ import {
 import { categoryMapping, draftExplanation, proposeExplanation, proposeMatched, saveMapping, syncCategories } from '../domain/freeagentBooks.js';
 import { openBankLine, saveBankLine } from '../domain/freeagentEdit.js';
 import { createInvoice, freeagentContacts, freeagentPnl, linkInvoice, listInvoices, markInvoiceSent, syncInvoices } from '../domain/invoices.js';
+import { refreshOwed } from '../domain/salesInvoices.js';
 import { accessOf, actorOf } from './records.js';
 import { freeagentTargets, retagProperties } from '../domain/freeagentMirror.js';
 import { tieLines, untiedLines } from '../domain/lineProperty.js';
@@ -73,6 +74,7 @@ export default async function freeagentRoutes(app, { db, cfg: serverCfg = freeag
     for (const { entity_id } of (await db.query('SELECT entity_id FROM freeagent_connections')).rows) {
       try {
         const r = await syncEntity(db, cfg, entity_id, { fetchImpl, actor: actorOf(req) });
+        await refreshOwed(db, cfg, entity_id, { fetchImpl, actor: actorOf(req) });
         results.push({ ok: true, ...r, proposed: await proposeMatched(db, entity_id, { actor: actorOf(req), notify }) });
       } catch (err) {
         results.push({ ok: false, entity_id, error: err.message });
@@ -85,6 +87,7 @@ export default async function freeagentRoutes(app, { db, cfg: serverCfg = freeag
     const from = req.body?.from_date;
     if (from && !/^\d{4}-\d{2}-\d{2}$/.test(from)) throw badRequest('from_date must be YYYY-MM-DD');
     const r = await syncEntity(db, cfg, req.params.entityId, { fetchImpl, fromDate: from, actor: actorOf(req) });
+    await refreshOwed(db, cfg, req.params.entityId, { fetchImpl, actor: actorOf(req) });
     return { ...r, proposed: await proposeMatched(db, req.params.entityId, { actor: actorOf(req), notify }) };
   });
 

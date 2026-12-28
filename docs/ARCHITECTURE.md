@@ -348,6 +348,15 @@ automation token), `POST /api/freeagent/:entityId/invoices/sync`, `POST /api/fre
 profit and loss summary, 12 months at most). UI: `src/os/pages/Invoices.jsx` (property tab Invoices, Finance › Invoices,
 FreeAgent card on Finance › Profit and loss).
 
+### Invoices you send (`domain/salesInvoices.js`, routes in `routes/invoicing.js`; owner only)
+
+Migration 104. `invoice_senders` (an owner or a person: details, bank account, prefix, next number, FreeAgent account or none)
+and `sales_invoices` (draft, issued, paid, void). `issue()` takes the next number, keeps the sender's details with the invoice,
+stores the PDF (`invoicePdf.js`) as an attachment and can add a draft to FreeAgent, which makes a row in `invoices` linked by
+`freeagent_invoice_id`. If FreeAgent fails the invoice is still issued and `freeagent_error` says why, to try again. A FreeAgent
+sync reads paid back (`refreshOwed`). Words, sums and numbers are in `src/lib/invoiceDoc.js`, shared with the preview.
+UI: `InvoicePage.jsx` (`#/invoice/new`, `#/invoice/:id`), `InvoicePaper.jsx`, `InvoiceSender.jsx` (Settings › Finance and FreeAgent).
+
 ### Contacts, maintenance and email additions (migration 021)
 
 - `field_definitions.starred`: starred fields show on the contact's left panel for every user. "Edit custom fields"

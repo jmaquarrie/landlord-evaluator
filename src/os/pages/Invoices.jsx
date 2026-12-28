@@ -1,18 +1,20 @@
-// Invoices in FreeAgent (one account per entity) and the FreeAgent profit and loss for an entity.
-// Server: server/src/domain/invoices.js, routes under /api/freeagent/.
-import { useMemo, useState } from 'react';
-import { Button, Card, Modal, Notice, Segmented, Select, Tag, TextInput, TextArea, TextButton, IconButton, Picker, RefreshButton } from '../../components/ui.jsx';
-import { toastSaved } from '../toast.js';
+// Finance › Invoices: what you sent, whoever it was from, beside FreeAgent's own list. And FreeAgent's profit and loss.
+// Server: server/src/domain/salesInvoices.js and invoices.js.
+import { useState } from 'react';
+import { Button, Card, FigureRow, Modal, Notice, RefreshButton, Stat, Tag, TextButton } from '../../components/ui.jsx';
+import { invoiceState, pounds, taxYearStart } from '../../lib/invoiceDoc.js';
+import { showToast } from '../toast.js';
 import { navigate } from '../../router.js';
 import { api, openAttachment, useLoad } from '../api.js';
 import { useSession } from '../session.jsx';
-import { ErrorNotice, Loading, Table, TableHeader } from '../components.jsx';
+import { ErrorNotice, Loading, PageHeader, Table, TableHeader } from '../components.jsx';
 import ListBar, { ListFrame } from '../components/ListBar.jsx';
 import ListTable from '../components/ListTable.jsx';
 import { money } from '../fields.js';
 import { dayMonth, todayIso } from '../format.js';
-import FormModal, { More } from '../components/FormModal.jsx';
 
+const sum = (rows, key) => rows.reduce((t, r) => t + (r[key] || 0), 0);
+const count = (rows) => `${rows.length} invoice${rows.length === 1 ? '' : 's'}`;
 const STATUS_TONE = { Draft: 'neutral', Open: 'accent', 'Scheduled To Email': 'accent', Overdue: 'danger', Paid: 'success', 'Zero Value': 'neutral', 'Written-off': 'warning' };
 
 /** FreeAgent connection rows (owner only); null while loading. */
@@ -21,110 +23,108 @@ export function useFreeagentStatus() {
   return useLoad(() => (session.isOwner ? api.get('/api/freeagent/status') : Promise.resolve(null)), 'fa-status');
 }
 
-/** Pick one connected entity when the switcher is on "all": the selected one wins. */
-export function useConnectedEntity(entityId) {
-  const status = useFreeagentStatus();
-  const { entities } = useSession();
-  const connected = (status.data?.connections || []).map((c) => ({ ...c, name: entities.find((e) => e.id === c.entity_id)?.name || c.company_name }));
-  const [picked, setPicked] = useState('');
-  const id = entityId || picked || connected[0]?.entity_id || '';
-  return { status, connected, id, picked, setPicked, isConnected: connected.some((c) => c.entity_id === id) };
-}
+const listed = (r) => (r.sender_id
+  ? { ...r, ours: true, to: r.to_name, amount: Number(r.total) || 0, owed: r.status === 'issued' ? Number(r.total) || 0 : 0, ...invoiceState(r, todayIso()) }
+  : { ...r, to: r.contact_name, number: r.reference, amount: Number(r.total_value) || 0, owed: ['Draft', 'Paid', 'Received', 'Written-off', 'Zero Value'].includes(r.status) ? 0 : Number(r.due_value) || 0, word: r.status || '—', tone: STATUS_TONE[r.status] || 'neutral' });
+const STATES = ['Draft', 'Owed', 'Overdue', 'Paid', 'Void'];
 
-function NotConnected({ status }) {
-  if (status.loading) return <Loading />;
-  if (status.error) return <ErrorNotice error={status.error} onRetry={status.reload} />;
-  if (!status.data) return <Notice>Only owners can see invoices.</Notice>;
-  return <Notice>Connect this entity's FreeAgent account first. <a className="underline" href="#/settings/freeagent">Settings › Finance</a></Notice>;
-}
-
-/** Invoices for an entity, or for one property (sent from the owner's FreeAgent account). */
+/** Invoices you sent and FreeAgent's own, under whoever they are from. For one owner's books, or about one property. */
 export function InvoicesPanel({ entityId, propertyId = null, propertyName = null }) {
-  const fa = useConnectedEntity(entityId);
-  const id = entityId || fa.picked || '';
-  const list = useLoad(() => (fa.status.data ? api.get('/api/freeagent/invoices', propertyId ? { property_id: propertyId } : { entity_id: id || undefined }) : Promise.resolve([])), `inv:${id}:${propertyId}:${!!fa.status.data}`);
-  const [adding, setAdding] = useState(false);
+  const session = useSession();
+  const status = useFreeagentStatus();
+  const connections = (status.data?.connections || []).filter((c) => !entityId || c.entity_id === entityId);
+  const about = propertyId ? { property_id: propertyId } : { entity_id: entityId || undefined };
+  const list = useLoad(async () => {
+    if (!session.isOwner) return [];
+    const [sales, mirrored] = await Promise.all([api.get('/api/invoicing/invoices', about), api.get('/api/freeagent/invoices', { ...about, limit: 1000 })]);
+    return [...sales, ...mirrored.filter((r) => !r.sales_invoice_id)].map(listed).sort((a, b) => String(b.dated_on).localeCompare(String(a.dated_on)));
+  }, `invoices:${entityId}:${propertyId}:${session.isOwner}`);
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState(null);
-  const [msg, setMsg] = useState(null);
-  const [selected,setSelected] = useState(null);
+  const [selected, setSelected] = useState(null);
   const [q, setQ] = useState('');
-  if (!fa.status.data) return <NotConnected status={fa.status}/>;
+  const [state, setState] = useState('');
+  if (!session.isOwner) return <Notice>Only owners can see invoices.</Notice>;
   const run = async (what, fn) => {
     setBusy(what);
     setError(null);
-    setMsg(null);
-    try { await fn(); list.reload(); } catch (e) { setError(e); } finally { setBusy(null); }
+    try { await fn(); list.reload(); return true; } catch (e) { setError(e); return false; } finally { setBusy(null); }
   };
   const sync = () => run('sync', async () => {
     let added = 0;
-    for (const account of fa.connected.filter(c=>!id || c.entity_id===id)) {
-      const r = await api.post(`/api/freeagent/${account.entity_id}/invoices/sync`, {});
-      added += r.added;
-    }
-    setMsg(`Refreshed · ${added} new`);
+    for (const c of connections) added += (await api.post(`/api/freeagent/${c.entity_id}/invoices/sync`, {})).added;
+    showToast(added ? `${added} new from FreeAgent` : 'Up to date with FreeAgent');
   });
   const rows = list.data || [];
   const term = q.trim().toLowerCase();
-  const filtered = term
-    ? rows.filter((r) => [r.reference, r.contact_name, r.property_name, r.status].some((v) => String(v || '').toLowerCase().includes(term)))
-    : rows;
-  const owed = rows.filter((r) => !['Draft', 'Paid','Received'].includes(r.status)).reduce((s, r) => s + (Number(r.due_value) || 0), 0);
+  const filtered = rows.filter((r) => (!state || r.word === state || (state === 'Owed' && r.owed > 0)) && (!term || [r.number, r.to, r.property_name, r.word, r.sender_name].some((v) => String(v || '').toLowerCase().includes(term))));
+  const entityName = (id) => session.entities.find((e) => e.id === id)?.name;
+  const senderOf = new Map(rows.filter((r) => r.ours && r.sender_entity_id).map((r) => [r.sender_entity_id, r.sender_id]));
+  const groups = new Map();
+  for (const r of filtered) {
+    const bill = !r.ours && r.status === 'Received';
+    const id = r.sender_id || (bill ? 'bills' : senderOf.get(r.entity_id) || r.entity_id);
+    if (!groups.has(id)) groups.set(id, { id, name: r.sender_name || (bill ? 'Bills you received' : entityName(r.entity_id) || 'FreeAgent'), last: bill, rows: [] });
+    if (r.sender_name) groups.get(id).name = r.sender_name;
+    groups.get(id).rows.push(r);
+  }
+  const parts = [...groups.values()].sort((a, b) => a.last - b.last || a.name.localeCompare(b.name)).map((g) => ({ ...g, head: (
+    <span className="flex min-w-0 flex-1 items-center justify-between gap-3"><span className="truncate text-sm font-semibold text-ink">{g.name}</span>
+      <span className="shrink-0 text-xs tabular-nums text-muted">{g.last ? `${g.rows.length}` : `${pounds(sum(g.rows, 'owed'))} owed`}</span></span>
+  ) }));
+  const sent = rows.filter((r) => r.status !== 'Received');
+  const overdue = sent.filter((r) => r.word === 'Overdue');
+  const taxYear = taxYearStart(todayIso());
+  const paid = sent.filter((r) => r.word === 'Paid' && (r.paid_on || r.dated_on) >= taxYear);
+  const drafts = sent.filter((r) => r.word === 'Draft');
+  const create = `#/invoice/new${propertyId ? `?property=${encodeURIComponent(propertyId)}` : entityId ? `?entity=${encodeURIComponent(entityId)}` : ''}`;
+  const open = (r) => (r.ours ? navigate(`/invoice/${encodeURIComponent(r.id)}`) : setSelected(r));
   return (
     <ListFrame>
-      <ListBar first={false}
-        search={{ label: 'Search invoices', value: q, onChange: setQ }}
-        onClear={() => setQ('')}
-        facts={owed ? `${money(owed)} owed` : `${filtered.length} invoices`}
-      >
-        <div className="flex shrink-0 items-center gap-1.5">
-          {!entityId && fa.connected.length > 0 && (
-            <Picker aria-label="FreeAgent account" value={id} onChange={(e) => fa.setPicked(e.target.value)} >
-              <option value="">All entities</option>
-              {fa.connected.map((c) => <option key={c.entity_id} value={c.entity_id}>{c.name}</option>)}
-            </Picker>
-          )}
-          {fa.isConnected && !propertyId && <RefreshButton busy={busy === 'sync'} disabled={!!busy} onClick={sync} />}
-          {fa.isConnected && <Button onClick={() => setAdding(true)}>New invoice</Button>}
-        </div>
+      {!propertyId && <PageHeader title="Invoices" main={{ label: 'New invoice', href: create }} menu={[{ label: 'Invoice settings', icon: 'settings', onClick: () => navigate('/settings/finance') }, connections.length > 0 && { label: busy === 'sync' ? 'Refreshing…' : 'Refresh from FreeAgent', icon: 'refresh', disabled: !!busy, onClick: sync }]} />}
+      {!propertyId && sent.length > 0 && (
+        <FigureRow strip label="Invoice figures">
+          <Stat label="Owed" value={pounds(sum(sent, 'owed'))} hint={count(sent.filter((r) => r.owed > 0))} onClick={() => setState(state === 'Owed' ? '' : 'Owed')} />
+          <Stat label="Overdue" value={pounds(sum(overdue, 'owed'))} hint={count(overdue)} tone={overdue.length ? 'danger' : 'neutral'} onClick={() => setState(state === 'Overdue' ? '' : 'Overdue')} />
+          <Stat label="Paid this tax year" value={pounds(sum(paid, 'amount'))} hint={count(paid)} onClick={() => setState(state === 'Paid' ? '' : 'Paid')} />
+          <Stat label="Drafts" value={drafts.length} hint={drafts.length ? pounds(sum(drafts, 'amount')) : 'None'} onClick={() => setState(state === 'Draft' ? '' : 'Draft')} />
+        </FigureRow>
+      )}
+      <ListBar first={false} search={{ label: 'Search invoices', value: q, onChange: setQ }} onClear={() => { setQ(''); setState(''); }}
+        filters={[{ key: 'state', label: 'Status', value: state, onChange: setState, options: [{ value: '', label: 'Any status' }, ...STATES.map((s) => ({ value: s, label: s }))] }]}>
+        {propertyId && <Button href={create}>New invoice</Button>}
       </ListBar>
-      <div className="px-3 empty:hidden sm:px-5">
-        <ErrorNotice error={error || list.error} />
-        {msg && <Notice tone="success">{msg}</Notice>}
-      </div>
-      {list.loading ? <div className="p-3 sm:p-5"><Loading /></div> : (
-        <ListTable name="invoices" label="Invoices" rows={filtered} onRowClick={setSelected}
-          phone={(r) => ({ title: r.contact_name || r.reference || 'Invoice', sub: [dayMonth(r.dated_on), r.status].filter(Boolean).join(' · '), right: money(r.total_value) })}
-          empty={<p className="px-3 py-6 text-center text-sm text-muted sm:px-5">{term ? 'No invoices match.' : `No invoices${propertyName ? ' for this property' : ''} yet.`}</p>}
+      <div className="px-3 empty:hidden sm:px-5"><ErrorNotice error={error || list.error} onRetry={list.error ? list.reload : undefined} /></div>
+      {list.loading && !list.data ? <div className="p-3 sm:p-5"><Loading /></div> : (
+        <ListTable name="invoices" label="Invoices" groups={parts} onRowClick={open}
+          phone={(r) => ({ title: r.to || r.number || 'New invoice', sub: [r.number, dayMonth(r.dated_on), r.property_name].filter(Boolean).join(' · '), right: <span className="flex flex-col items-end gap-0.5">{pounds(r.amount)}<Tag tone={r.tone}>{r.word}</Tag></span> })}
+          empty={<p className="px-3 py-6 text-center text-sm text-muted sm:px-5">{term || state ? 'No invoices match.' : `No invoices${propertyName ? ' for this property' : ''} yet.`}</p>}
           columns={[
+            { key: 'number', label: 'Number', render: (r) => <span className="font-medium">{r.number || '—'}</span> },
+            { key: 'to', label: 'To', value: (r) => r.to, render: (r) => r.to || '—' },
+            ...(propertyId ? [] : [{ key: 'property_name', label: 'Property', render: (r) => r.property_name || '—' }]),
             { key: 'dated_on', label: 'Date', render: (r) => dayMonth(r.dated_on) },
-            { key: 'reference', label: 'Ref', render: (r) => r.reference || '—' },
-            { key: 'contact_name', label: 'To', render: (r) => <div><div className="font-medium">{r.contact_name || '—'}</div>{!propertyId && r.property_name && <div className="text-xs text-muted">{r.property_name}</div>}</div> },
-            { key: 'status', label: 'Status', render: (r) => <Tag tone={STATUS_TONE[r.status] || 'neutral'}>{r.status || '—'}</Tag> },
-            { key: 'total_value', label: 'Total', align: 'right', format: 'money', total: 'sum', value: (r) => Number(r.total_value) || 0, render: (r) => money(r.total_value) },
-            { key: 'due_value', label: 'Due', align: 'right', format: 'money', value: (r) => (r.status === 'Paid' ? null : Number(r.due_value) || 0), render: (r) => (r.status === 'Paid' ? '—' : money(r.due_value)) },
-            { key: 'act', label: '', align: 'right', render: (r) => (
-              <span onClick={e=>e.stopPropagation()} className="flex justify-end gap-1 whitespace-nowrap">
-                {r.status === 'Draft' && <Button disabled={!!busy} onClick={() => run(r.id, () => api.post(`/api/freeagent/invoices/${r.id}/mark-sent`, {}))}>{busy === r.id ? '…' : 'Mark sent'}</Button>}
-                {r.web_url && <a className="px-2 text-sm text-ink underline decoration-edge underline-offset-2" href={r.web_url} target="_blank" rel="noreferrer">Open</a>}
-              </span>
-            ) },
+            { key: 'due_on', label: 'Due', render: (r) => (r.due_on && r.word !== 'Paid' ? <span className={r.word === 'Overdue' ? 'text-rose-700' : undefined}>{dayMonth(r.due_on)}</span> : '—') },
+            { key: 'word', label: 'Status', render: (r) => <Tag tone={r.tone}>{r.word}</Tag> },
+            { key: 'freeagent', label: 'FreeAgent', value: (r) => (r.freeagent_url || r.freeagent_status ? 'Yes' : ''), render: (r) => (r.freeagent_error ? <Tag tone="danger">Not added</Tag> : r.freeagent_url || r.freeagent_status ? <Tag tone={r.freeagent_status === 'Draft' ? 'neutral' : 'success'}>{r.freeagent_status === 'Draft' || r.status === 'Draft' ? 'Draft' : 'Yes'}</Tag> : '—') },
+            { key: 'amount', label: 'Total', align: 'right', format: 'money', value: (r) => r.amount, render: (r) => pounds(r.amount) },
           ]} />
       )}
-      {selected && <Modal open title={selected.reference || 'Invoice details'} onClose={()=>setSelected(null)}>
-        <p className="text-sm">{selected.contact_name} · {selected.dated_on} · {selected.status}</p>
+      {selected && <Modal open title={selected.reference || 'Invoice details'} onClose={() => setSelected(null)}>
+        <p className="text-sm">{selected.contact_name} · {dayMonth(selected.dated_on)} · {selected.status}</p>
         <ul className="my-3 divide-y divide-line text-sm">
-          {selected.items?.map((item,i)=><li key={i} className="py-2">
+          {selected.items?.map((item, i) => <li key={i} className="py-2">
             <strong>{item.description}</strong>
-            {selected.source_email_id ? <div>{money(item.price)}</div> : item.item_type!=='Comment' && <div>{item.quantity} × {money(item.price)} · VAT {item.sales_tax_rate || 0}%</div>}
+            {selected.source_email_id ? <div>{pounds(item.price)}</div> : item.item_type !== 'Comment' && <div>{item.quantity} × {pounds(item.price)}{Number(item.sales_tax_rate) > 0 && ` · VAT ${item.sales_tax_rate}%`}</div>}
           </li>)}
         </ul>
         {!selected.items?.length && <p>No itemised lines supplied.</p>}
-        <p className="mb-3 font-semibold">Total {money(selected.total_value)}</p>
-        <ErrorNotice error={error}/>
+        <p className="mb-3 font-semibold">Total {pounds(selected.total_value)}</p>
+        <ErrorNotice error={error} />
         <div className="flex flex-wrap gap-2 text-sm text-brand">
-          {selected.files?.map(file=><TextButton tone="inherit" key={file.id} onClick={()=>openAttachment(file).catch(setError)}>Open {file.filename}</TextButton>)}
-          {selected.source_email_id && <a className="underline" href={'#/email/'+selected.source_email_id}>Source email</a>}
+          {selected.freeagent_url && selected.status === 'Draft' && <TextButton tone="inherit" disabled={!!busy} onClick={async () => { if (await run('sent', () => api.post(`/api/freeagent/invoices/${selected.id}/mark-sent`, {}))) setSelected(null); }}>{busy === 'sent' ? 'Marking…' : 'Mark as sent'}</TextButton>}
+          {selected.files?.map((file) => <TextButton tone="inherit" key={file.id} onClick={() => openAttachment(file).catch(setError)}>Open {file.filename}</TextButton>)}
+          {selected.source_email_id && <a className="underline" href={`#/email/${selected.source_email_id}`}>Source email</a>}
           {selected.source_email_id && !selected.freeagent_url && selected.status === 'Received' && <TextButton tone="inherit" disabled={!!busy} onClick={() => run('statement', async () => {
             const out = await api.post(`/api/email/${selected.source_email_id}/extract-statement`, { attachment_id: selected.source_attachment_id || undefined, replace_invoice: true });
             navigate(out.url.slice(1));
@@ -132,87 +132,7 @@ export function InvoicesPanel({ entityId, propertyId = null, propertyName = null
           {selected.web_url && <a className="underline" href={selected.web_url} target="_blank" rel="noreferrer">Open original in FreeAgent</a>}
         </div>
       </Modal>}
-      {adding && <InvoiceModal entityId={fa.id} propertyId={propertyId} propertyName={propertyName} onClose={() => setAdding(false)} onSaved={() => { setAdding(false); list.reload(); }} />}
     </ListFrame>
-  );
-}
-
-const blankLine = () => ({ description: '', quantity: '1', price: '', sales_tax_rate: '' });
-const n = (v) => (v === '' || v == null ? 0 : Number(v));
-
-export function InvoiceModal({ entityId, propertyId, propertyName, onClose, onSaved }) {
-  const [to, setTo] = useState('freeagent');
-  const faContacts = useLoad(() => api.get('/api/freeagent/contacts', { entity_id: entityId }), `fac:${entityId}`);
-  const contacts = useLoad(() => api.get('/api/contacts', { sort: 'name', limit: 1000, fields: 'summary' }), 'contacts-all');
-  const [form, setForm] = useState({ freeagent_contact: '', contact_id: '', dated_on: todayIso(), payment_terms_in_days: '30', reference: '', comments: '' });
-  const [lines, setLines] = useState([{ ...blankLine(), description: propertyName ? `${propertyName}: ` : '' }]);
-  const [error, setError] = useState(null);
-  const [busy, setBusy] = useState(false);
-  const set = (patch) => setForm((f) => ({ ...f, ...patch }));
-  const setLine = (i, patch) => setLines((ls) => ls.map((l, j) => (j === i ? { ...l, ...patch } : l)));
-  const total = useMemo(() => lines.reduce((s, l) => s + n(l.quantity) * n(l.price) * (1 + n(l.sales_tax_rate) / 100), 0), [lines]);
-  const who = to === 'freeagent' ? form.freeagent_contact : form.contact_id;
-  const save = async () => {
-    setBusy(true);
-    setError(null);
-    try {
-      const fac = faContacts.data?.find((c) => c.url === form.freeagent_contact);
-      await api.post('/api/freeagent/invoices', {
-        ...(propertyId ? { property_id: propertyId } : { entity_id: entityId }),
-        ...(to === 'freeagent' ? { freeagent_contact: form.freeagent_contact, contact_name: fac?.name } : { contact_id: form.contact_id }),
-        dated_on: form.dated_on, payment_terms_in_days: Number(form.payment_terms_in_days || 0),
-        reference: form.reference || undefined, comments: form.comments || undefined,
-        items: lines.filter((l) => l.description.trim()).map((l) => ({
-          description: l.description.trim(), item_type: 'Services', quantity: n(l.quantity) || 1, price: n(l.price),
-          ...(l.sales_tax_rate !== '' ? { sales_tax_rate: n(l.sales_tax_rate) } : {}),
-        })),
-      });
-      toastSaved();
-      onSaved();
-    } catch (e) {
-      setError(e);
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <FormModal wide title={propertyName ? `New invoice · ${propertyName}` : 'New invoice'} onClose={onClose} save={save} busy={busy} busyLabel="Creating…" saveLabel="Create draft" enter={false} error={error || faContacts.error}
-      needs={[!who && 'who it is to', !lines.some((l) => l.description.trim() && l.price !== '') && 'a line with a price']}>
-      <div className="flex flex-wrap items-end gap-3">
-        <Segmented value={to} onChange={setTo} label="Invoice to" options={[{ value: 'freeagent', label: 'FreeAgent contact' }, { value: 'app', label: 'My contacts' }]} />
-        {to === 'freeagent' ? (
-          <Select className="min-w-0 w-full sm:min-w-[220px] sm:flex-1" label="To" value={form.freeagent_contact} onChange={(v) => set({ freeagent_contact: v })}
-            options={[{ value: '', label: faContacts.loading ? 'Loading…' : 'Choose…' }, ...(faContacts.data || []).map((c) => ({ value: c.url, label: c.email ? `${c.name} (${c.email})` : c.name }))]} />
-        ) : (
-          <Select className="min-w-0 w-full sm:min-w-[220px] sm:flex-1" label="To" info="Added to FreeAgent if new" value={form.contact_id} onChange={(v) => set({ contact_id: v })}
-            options={[{ value: '', label: 'Choose…' }, ...(contacts.data || []).map((c) => ({ value: c.id, label: c.company ? `${c.name} · ${c.company}` : c.name }))]} />
-        )}
-      </div>
-        <div className="space-y-2.5 sm:space-y-2">
-          {lines.map((l, i) => (
-            <div key={i} className="panel-inset grid grid-cols-[1fr_1.3fr_1fr_auto] items-end gap-2 p-3 sm:grid-cols-[minmax(0,1fr)_70px_100px_70px_auto] sm:border-0 sm:bg-transparent sm:p-0">
-              <TextInput className="col-span-full sm:col-span-1" label="Description" aria-label="Description" value={l.description} onChange={(v) => setLine(i, { description: v })} />
-              <TextInput label="Qty" aria-label="Quantity" inputMode="decimal" value={l.quantity} onChange={(v) => setLine(i, { quantity: v.replace(/[^0-9.]/g, '') })} />
-              <TextInput label="Price (£)" aria-label="Price" inputMode="decimal" value={l.price} onChange={(v) => setLine(i, { price: v.replace(/[^0-9.-]/g, '') })} />
-              <TextInput label="VAT %" aria-label="VAT rate" inputMode="decimal" value={l.sales_tax_rate} onChange={(v) => setLine(i, { sales_tax_rate: v.replace(/[^0-9.]/g, '') })} />
-              <IconButton icon="close" label="Remove line" disabled={lines.length === 1} onClick={() => setLines((ls) => ls.filter((_, j) => j !== i))} tone="danger" />
-            </div>
-          ))}
-          <div className="flex items-center justify-between">
-            <Button onClick={() => setLines((ls) => [...ls, blankLine()])}>Add line</Button>
-            <span className="text-sm font-semibold">Total {money(Math.round(total * 100) / 100)}</span>
-          </div>
-        </div>
-      <More name="invoice" hint={`${form.dated_on === todayIso() ? 'Dated today' : 'Date'}, due in ${form.payment_terms_in_days || 0} days`} values={[form.reference, form.comments]}>
-        <div className="grid gap-3 sm:grid-cols-3">
-          <TextInput label="Date" type="date" value={form.dated_on} onChange={(v) => set({ dated_on: v })} />
-          <TextInput label="Due in (days)" inputMode="numeric" value={form.payment_terms_in_days} onChange={(v) => set({ payment_terms_in_days: v.replace(/[^0-9]/g, '') })} />
-          <TextInput label="Reference" info="Blank: FreeAgent numbers it" value={form.reference} onChange={(v) => set({ reference: v })} />
-        </div>
-        <TextArea label="Notes on the invoice" rows={2} value={form.comments} onChange={(v) => set({ comments: v })} />
-      </More>
-      <p className="text-xs text-muted">Saved as a draft in FreeAgent. Send it from there, then mark it sent.</p>
-    </FormModal>
   );
 }
 

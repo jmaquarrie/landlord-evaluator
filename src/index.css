@@ -285,6 +285,32 @@ strong {
   inset: -0.375rem;
 }
 
+/* An invoice as it prints (InvoicePaper.jsx): one A4 page, always black on white, that shrinks to fit. --pt is a point on the page. */
+.invoice-sheet { container-type: inline-size; }
+.invoice-paper {
+  --pt: calc(100cqw / 595);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: calc(842 * var(--pt));
+  padding: calc(48 * var(--pt));
+  background: #fff;
+  color: #171c21;
+  font: calc(9.5 * var(--pt)) / 1.45 Helvetica, Arial, sans-serif;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.invoice-paper .soft { color: #6b7380; font-size: calc(8 * var(--pt)); }
+.invoice-paper .title { font-size: calc(22 * var(--pt)); font-weight: 700; line-height: 1.2; }
+.invoice-paper .name { font-size: calc(10.5 * var(--pt)); font-weight: 700; }
+.invoice-paper .rule { border-top: calc(0.75 * var(--pt)) solid #d9dee3; }
+.invoice-paper .facts { display: grid; grid-template-columns: repeat(4, 1fr); margin-top: calc(18 * var(--pt)); padding: calc(6 * var(--pt)) 0; border: solid #d9dee3; border-width: calc(0.75 * var(--pt)) 0; }
+.invoice-paper .line { display: grid; grid-template-columns: minmax(0, 1fr) repeat(var(--figures), calc(72 * var(--pt))); padding: calc(5 * var(--pt)) 0; border-bottom: calc(0.75 * var(--pt)) solid #d9dee3; }
+.invoice-paper .line > :not(:first-child) { text-align: right; }
+.invoice-paper .sum { display: flex; justify-content: space-between; margin-left: auto; width: calc(200 * var(--pt)); }
+.invoice-paper .total { font-size: calc(12 * var(--pt)); font-weight: 700; }
+.invoice-paper .void { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: calc(130 * var(--pt)); font-weight: 700; color: #6b7380; opacity: 0.18; transform: rotate(-35deg); }
+
 @media print {
   @page {
     size: A4 portrait;

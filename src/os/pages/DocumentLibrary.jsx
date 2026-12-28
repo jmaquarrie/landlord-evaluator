@@ -7,6 +7,7 @@ import { dayMonth } from '../format.js';
 
 const sections = {
   statement: 'Agent statements',
+  sales_invoice: 'Invoices you sent',
   property: 'Properties',
   contact: 'Contacts',
   email: 'Emails',
@@ -28,6 +29,7 @@ const sections = {
 function parent(a) {
   const id = encodeURIComponent(a.record_id);
   const page = {
+    sales_invoice: '/invoice/' + id,
     statement: '/statement/' + id,
     property: '/property/' + id + '/documents',
     project: '/project/' + id,

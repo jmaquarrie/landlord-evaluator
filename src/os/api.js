@@ -126,7 +126,7 @@ export function openAttachment(att) {
 
 /** The contents of an attachment, for showing a photo on the page. */
 export const fileBlob = (id) => blobAt(`/api/attachments/file/${id}`);
-async function fileAt(path) {
+export async function fileAt(path) {
   const cfg = getServerConfig();
   const res = await fetch(`${apiBase(cfg.url)}${path}`, {
     headers: cfg.token ? { authorization: `Bearer ${cfg.token}` } : {},
@@ -159,6 +159,12 @@ export function saveBlob(blob, name) {
   const url = URL.createObjectURL(blob);
   saveAs(url, name);
   setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+
+/** Saves a file the server holds, under the name the server gives it. */
+export async function saveFrom(path) {
+  const { blob, name } = await fileAt(path);
+  saveBlob(blob, name || 'file');
 }
 
 /** Asks the server to make a file, then saves it under the name the server gives it. */

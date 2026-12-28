@@ -61,6 +61,8 @@ const RECORD_LABELS = {
   ledger: 'ledger entry',
   bank_transaction: 'bank transaction',
   invoices: 'invoice',
+  sales_invoices: 'invoice',
+  invoice_senders: 'invoice sender',
   statements: 'statement',
   learned_wording: 'learned wording',
   valuations: 'valuation',
@@ -258,7 +260,7 @@ function classifyAudit(row) {
     return 'automation';
   }
   if (
-    rt === 'ledger' || rt === 'bank_transaction' || rt === 'invoices' || rt === 'statements'
+    rt === 'ledger' || rt === 'bank_transaction' || rt === 'invoices' || rt === 'sales_invoices' || rt === 'invoice_senders' || rt === 'statements'
     || rt === 'learned_wording' || rt === 'valuations' || rt === 'goals' || rt === 'project_budget_lines'
     || action.startsWith('freeagent') || action === 'extract-invoice' || action === 'extract-statement' || action === 'bank-match'
   ) {
@@ -307,6 +309,7 @@ function resolveRecordHref(recordType, recordId, after) {
   if (rt === 'settings' || rt === 'lists' || rt === 'templates' || rt === 'config' || rt === 'users') return '#/settings';
   if (rt === 'finance' || rt === 'ledger' || rt === 'invoices' || rt === 'bank_transaction') return '#/finance';
   if (rt === 'mail_sync') return '#/email';
+  if (rt === 'invoice_senders') return '#/settings/finance';
   if (isSynthetic) return null;
 
   const enc = encodeURIComponent(id);
@@ -328,6 +331,7 @@ function resolveRecordHref(recordType, recordId, after) {
     emails: `#/email/${enc}`,
     email: `#/email/${enc}`,
     statements: `#/statement/${enc}`,
+    sales_invoices: `#/invoice/${enc}`,
     statement: `#/statement/${enc}`,
     custom_reports: `#/reports/${enc}`,
     custom_dashboards: `#/dashboards/${enc}`,

@@ -4,6 +4,8 @@
 import { htmlEmail } from '../../../src/lib/emailSignature.js';
 import { audit } from './audit.js';
 import { emailSettings, senderFor } from './email.js';
+import { filesToSend } from './filesToSend.js';
+import { complete } from './approvals.js';
 import { withReplyCode } from './replyCode.js';
 import { badRequest, conflict, notFound } from './errors.js';
 
@@ -17,9 +19,10 @@ const lower = (s) => String(s || '').trim().toLowerCase();
 
 /**
  * Hands approved emails to n8n, each once only. `mailbox` limits it to one account, for a workflow per
- * mailbox; emails with no account chosen go with the first account in Settings.
+ * mailbox; emails with no account chosen go with the first account in Settings. `files` says the workflow can
+ * attach files. An older one can't, and would send the email without, so it isn't given those.
  */
-export async function claimOutbox(db, { mailbox = null, by = 'n8n' } = {}) {
+export async function claimOutbox(db, { mailbox = null, by = 'n8n', files = false, storage = null } = {}) {
   const settings = await emailSettings(db);
   if ((settings.sendVia || 'hermes') !== 'n8n') throw conflict('Settings › Email says Hermes sends approved emails. Choose n8n there first.');
   const wanted = lower(mailbox) || null;
@@ -29,7 +32,7 @@ export async function claimOutbox(db, { mailbox = null, by = 'n8n' } = {}) {
     const waiting = (await tx.query(
       `SELECT * FROM approvals WHERE ${EMAIL} AND status = 'approved' AND claimed_at IS NULL AND ${SINCE} > now() - make_interval(hours => $1)
         ORDER BY ${SINCE} LIMIT 50 FOR UPDATE`, [FRESH_HOURS],
-    )).rows.map((a) => ({ ...a, from: senderFor(settings, a.payload.mailbox, a.payload.account) })).filter((a) => a.from && (!wanted || a.from === wanted || untagged(a.from) === wanted) && [].concat(a.payload.to || []).length).slice(0, 10);
+    )).rows.map((a) => ({ ...a, from: senderFor(settings, a.payload.mailbox, a.payload.account) })).filter((a) => a.from && (!wanted || a.from === wanted || untagged(a.from) === wanted) && [].concat(a.payload.to || []).length && (files || !a.file_ids.length)).slice(0, 10);
     // The executor changes with it, so Hermes no longer sees an email n8n has taken.
     if (waiting.length) await tx.query('UPDATE approvals SET claimed_at = now(), claimed_by = $2, executor = $2, updated_at = now() WHERE id = ANY($1)', [waiting.map((a) => a.id), by]);
     return waiting;
@@ -37,11 +40,18 @@ export async function claimOutbox(db, { mailbox = null, by = 'n8n' } = {}) {
   for (const a of rows) await audit(db, { actor: by, action: 'collect', recordType: 'approvals', recordId: a.id, after: { from: a.from } });
   // An account's HTML signature goes in an HTML copy of the email, beside the plain text (F-402).
   const signatures = new Map(settings.accounts.filter((a) => a.signatureHtml).map((a) => [a.address, a.signatureHtml]));
+  const attached = new Map();
+  for (const a of rows.filter((r) => r.file_ids.length)) {
+    try { attached.set(a.id, await filesToSend(db, storage, a.file_ids)); } catch (err) {
+      await complete(db, a.id, { ok: false, result: { error: `Not sent, because its file could not be read. ${err.message}` } }, { actor: by });
+    }
+  }
   return {
-    emails: rows.map((a) => ({
+    emails: rows.filter((a) => !a.file_ids.length || attached.has(a.id)).map((a) => ({
       approval_id: a.id, from: a.from, to: [].concat(a.payload.to).join(', '), subject: String(a.payload.subject || '').replace(/[\r\n]+/g, ' '),
       ...withReplyCode(settings, a.id, { body: String(a.payload.body || ''), html: signatures.has(a.from) ? htmlEmail(a.payload.body, signatures.get(a.from), settings.signature) : null }),
       ...(a.payload.inReplyTo ? { inReplyTo: a.payload.inReplyTo } : {}),
+      ...(attached.has(a.id) ? { attachments: attached.get(a.id).map((f) => ({ filename: f.filename, mime: f.mime, data: f.data.toString('base64') })) } : {}),
     })),
   };
 }
@@ -56,6 +66,7 @@ export function deliveryOf(a, { now = Date.now(), sender = 'Hermes' } = {}) {
     return { late, why: late ? 'n8n collected this but never said it was sent. Check your Sent folder before trying again.' : null };
   }
   const late = minutesSince(a.queued_at || a.decided_at, now) > LATE_MINUTES[sender];
+  if (late && a.file_ids?.length) return { late, why: sender === 'n8n' ? 'This email has a file with it, and your n8n sending workflow is too old to attach one. Download it again from Settings › Email and import it.' : `${sender} can’t send files. Choose n8n or Google Direct in Settings › Email.` };
   return { late, why: late ? `Approved, but ${sender} has not collected it, so it has not been sent.` : null };
 }
 
@@ -65,7 +76,7 @@ export const senderName = (settings) => (settings?.sendVia === 'n8n' ? 'n8n' : '
 export async function outbox(db, { now = Date.now() } = {}) {
   const sender = senderName(await emailSettings(db));
   const rows = (await db.query(
-    `SELECT id, title, status, payload, record_type, record_id, entity_id, decided_at, queued_at, claimed_at, created_at, updated_at
+    `SELECT id, title, status, payload, file_ids, record_type, record_id, entity_id, decided_at, queued_at, claimed_at, created_at, updated_at
        FROM approvals WHERE ${EMAIL} AND status = 'approved' ORDER BY ${SINCE} DESC LIMIT 100`,
   )).rows;
   const last = (await db.query(`SELECT max(executed_at) AS at FROM approvals WHERE ${EMAIL} AND status = 'done'`)).rows[0].at;

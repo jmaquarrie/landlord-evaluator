@@ -2,6 +2,7 @@ import { emailsOfRecord } from '../domain/recordEmails.js';
 import { emailTimeline } from '../domain/emailThreads.js';
 import { createApproval, decide } from '../domain/approvals.js';
 import { addressesIn } from '../domain/emails.js';
+import { invoiceFile } from '../domain/salesInvoices.js';
 import { badRequest } from '../domain/errors.js';
 // Email section (owner only). Hermes or n8n posts messages to /api/email/intake with the automation
 // token; the owner reads them, drafts, sends (an approval Hermes/n8n carries out) and files documents.
@@ -78,6 +79,9 @@ export default async function emailRoutes(app, { db, readScan = () => {}, listen
     const c=chosen ? (await db.query('SELECT email FROM contacts WHERE id=$1 AND deleted_at IS NULL',[chosen])).rows[0] : null;
     if((!blank && (chosen || !dealId) && !addressesIn(c?.email || '').includes(to)) || !sendingAddresses(settings).includes(mailbox)) throw badRequest('Check the contact address and sending mailbox.');
     if(!subject?.trim() || !body?.trim() || /[\r\n]/.test(subject)) throw badRequest('Enter a subject and message.');
+    // Only an issued invoice's own PDF can go with an email. Hermes is handed words only, so it would arrive without it.
+    if(req.body?.invoiceId && settings.sendVia!=='n8n' && settings.sendVia!=='google') throw badRequest('Hermes can’t send files. Choose n8n or Google Direct in Settings › Email, or save the PDF and send it yourself.');
+    const file=req.body?.invoiceId ? await invoiceFile(db,String(req.body.invoiceId),{actor,storage}) : null;
     // Answering an email keeps the conversation together, but only when it is from the person being written to.
     const answering=emailId ? (await db.query('SELECT id,message_id FROM emails WHERE id=$1 AND lower(from_address)=$2',[String(emailId),to])).rows[0] : null;
     if(emailId && !answering) throw badRequest('That email is from someone else. Reply from the email instead.');
@@ -85,13 +89,14 @@ export default async function emailRoutes(app, { db, readScan = () => {}, listen
     return db.transaction(async tx=>{
       const approval=await createApproval(tx,{kind:'email',executor:settings.sendVia || 'hermes',
         record_type:dealId ? 'deal' : contactId ? 'contact' : null,record_id:dealId || contactId || null,title:'Email '+to+' · '+subject,summary:body.slice(0,4000),payload},{actor});
-      await decide(tx,approval.id,{decision:'approve',payload},{actor});
+      if(file) await tx.query('UPDATE approvals SET file_ids=$2 WHERE id=$1',[approval.id,[file.id]]);
+      await decide(tx,approval.id,{decision:'approve',payload},{actor,storage});
       return {id:approval.id,status:'queued'};
     });
   });
 
   // Approved emails on their way out. n8n collects them; the owner can see, resend or drop a stuck one.
-  app.post('/api/email/outbox/claim', async (req) => claimOutbox(db, { mailbox: req.body?.mailbox || null, by: 'n8n' }));
+  app.post('/api/email/outbox/claim', async (req) => claimOutbox(db, { mailbox: req.body?.mailbox || null, by: 'n8n', files: req.body?.files === true, storage }));
   app.get('/api/email/outbox', async (req) => { human(req); return outbox(db); });
   app.post('/api/email/outbox/:id/send-again', async (req) => {
     human(req);

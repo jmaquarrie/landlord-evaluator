@@ -106,12 +106,12 @@ function Finance({ address }) {
     incorporation: () => <Incorporation />,
     statements: () => <StatementsList />,
     agents: () => <>{session.isOwner && <AgentWatch />}<LettingAgentsByCompany properties={props.data || []} /></>,
-    invoices: () => <InvoicesPanel key={filter.entity_id || 'all'} entityId={filter.entity_id || null} />,
   };
   return (
     <>
       {tab.id !== 'overview' && <PageHeader title="Finance" info="Mirrored from FreeAgent" />}
       {tab.id === 'reports' ? <FinanceReports reports={REPORT_PAGES} pages={tab.sections} active={section || tab.sections[0].id} period={period} picker={picker} />
+        : tab.id === 'invoices' ? <InvoicesPanel key={filter.entity_id || 'all'} entityId={filter.entity_id || null} />
         : <Sections key={tab.id} name={`finance:${tab.id}`} sections={tab.sections} wanted={month ? null : section}>{(part) => parts[part]()}</Sections>}
     </>
   );

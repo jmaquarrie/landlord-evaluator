@@ -36,6 +36,7 @@ const named = (load, name) => lazy(() => load().then((m) => ({ default: m[name] 
 const PortfolioRules = named(() => import('./Rules.jsx'), 'PortfolioRules');
 const DealRules = named(() => import('./Rules.jsx'), 'DealRules');
 const WorkRules = named(() => import('./Rules.jsx'), 'WorkRules');
+const InvoiceSettings = named(() => import('../components/InvoiceSender.jsx'), 'InvoiceSettings');
 const FinanceRules = named(() => import('./Rules.jsx'), 'FinanceRules');
 const AlertRules = named(() => import('./Rules.jsx'), 'AlertRules');
 const ContactRules = named(() => import('./Rules.jsx'), 'ContactRules');
@@ -115,7 +116,7 @@ export default function SettingsPage({ section }) {
               {active === 'portfolio' && <FoldingCards><PortfolioRules /></FoldingCards>}
               {active === 'deals' && <FoldingCards><ResearchSettings /><PropertyDataSettings /><DealRules /></FoldingCards>}
               {active === 'work' && <FoldingCards search={false}><WorkRules /></FoldingCards>}
-              {active === 'finance' && <><FreeAgentSettings /><FoldingCards><FinanceRules /></FoldingCards></>}
+              {active === 'finance' && <><FreeAgentSettings /><InvoiceSettings /><FoldingCards><FinanceRules /></FoldingCards></>}
               {active === 'workflows' && session.isAdmin && <><WorkflowSettings /><N8nKeySettings /><N8nHermesFrameworkCard /></>}
               {active === 'agents' && session.isAdmin && <AgentsSettings />}
               {active === 'recipes' && (

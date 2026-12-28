@@ -91,12 +91,21 @@ for (const id of ['finance:balance-sheet/figures', 'dashboard:pipeline']) await 
 const first = (x) => (Array.isArray(x) ? x : x.items || x.recipes || x.rows)[0]?.id;
 
 // Someone with only some areas switched on, signed in on their own.
+// Invoices: from an owner and from a person, one issued, one still a draft.
+const cleanerPerson = await add('people', { name: 'Alex Sample' });
+const put = (url, body) => call('PUT', `/api/${url}`, body);
+const sender = await put('invoicing/senders', { entity_id: entity.id, name: 'Sample Homes Ltd', address: '1 Sample Road, Blackpool', prefix: 'SH', sort_code: '00-00-00', account_number: '00000000' });
+const cleaner = await put('invoicing/senders', { person_id: cleanerPerson.id, name: 'Alex Sample', address: '2 Sample Road, Blackpool', prefix: 'AS' });
+const billed = { to_name: 'Sample Lettings', to_address: '3 Sample Road, Blackpool', to_email: 'office@example.com', dated_on: day(-20), terms_days: 14 };
+const invoice = await add('invoicing/invoices', { ...billed, sender_id: sender.id, property_id: property.id, lines: [{ description: 'Management fee', quantity: '1', price: '120' }] });
+await add(`invoicing/invoices/${invoice.id}/issue`, {});
+const draftInvoice = await add('invoicing/invoices', { ...billed, sender_id: cleaner.id, dated_on: day(0), lines: [{ description: 'Cleaning', quantity: '3', price: '18.50' }] });
 await add('users', { email: 'manager@example.com', name: 'Robin Manager', password: 'correct-horse-battery-9', role: 'manager', areas: ['calendar', 'properties', 'work', 'contacts'] });
 const login = await fetch(`${base}/api/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: 'manager@example.com', password: 'correct-horse-battery-9' }) });
 const managerCookie = login.headers.get('set-cookie').split(';')[0];
 
 await writeFile(path.join(import.meta.dirname, '.state.json'), JSON.stringify({ cookie, managerCookie, ids: {
-  property: property.id, project: project.project?.id || project.id, contact: agent.id, company: company.id, entity: entity.id, statement: statement.id, deal: 'd1', dashboard: dashboard.id, report: madeReports[0].id, pivot: rates.id,
+  property: property.id, project: project.project?.id || project.id, contact: agent.id, company: company.id, entity: entity.id, statement: statement.id, deal: 'd1', invoice: invoice.id, draftinvoice: draftInvoice.id, dashboard: dashboard.id, report: madeReports[0].id, pivot: rates.id,
   email: first(await call('GET', '/api/email?status=all')), recipe: recipe.id, run: recipeRunId,
 } }));
 seeded = true;

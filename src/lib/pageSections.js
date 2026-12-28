@@ -113,9 +113,9 @@ export const FINANCE_TABS = ordered([
     { id: 'loans', label: 'Loans and guarantees', hint: 'Rates, end dates and who guarantees them', open: true },
     { id: 'insurance', label: 'Insurance', hint: 'Policies and when they renew', open: true },
   ] },
-  { id: 'suppliers', nav: 'finance-suppliers', label: 'Agents and invoices', sections: [
+  { id: 'invoices', nav: 'finance-invoices', label: 'Invoices', sections: [{ id: 'invoices', label: 'Invoices', main: true }] },
+  { id: 'suppliers', nav: 'finance-suppliers', label: 'Agents', sections: [
     { id: 'agents', label: 'Letting agents', hint: 'Questions to ask them, fees and performance' },
-    { id: 'invoices', label: 'Invoices', hint: 'Sent and owed' },
     { id: 'statements', label: 'Agent statements', hint: 'Upload and check', open: true },
   ] },
 ]);
