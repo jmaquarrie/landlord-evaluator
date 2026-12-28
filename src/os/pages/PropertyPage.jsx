@@ -21,6 +21,7 @@ import { CustomFieldInputs, EntityChip, ErrorNotice, RecordError, Loading, PageH
 import DriveFiles from '../DriveFiles.jsx';
 import LinkedRecords from '../components/LinkedRecords.jsx';
 import { RecordModal, RecordSection } from '../records.jsx';
+import HpiValuationCard from '../components/HpiValuationCard.jsx';
 import { HOME_FIELDS, INSURANCE_FIELDS, LOAN_FIELDS, RENT_FREQUENCIES, complianceFields, money, monthlyRent, tenancyFields } from '../fields.js';
 import { AreaFlags } from './PlanningPage.jsx';
 import { WhatToDo } from './AdvicePage.jsx';
@@ -180,6 +181,7 @@ function Value({ p, canWrite }) {
           <Stat label="Capital gains base cost" value={money(x.baseCost)} hint={x.baseCost != null ? `Gain if sold at value ${money(x.gain)}` : 'Add the purchase price (Overview › Edit)'} />
         </FigureRow>
       )}
+      <HpiValuationCard propertyId={p.id} canWrite={canWrite} onSaved={nw.reload} />
       <RecordSection title="Valuations" info="Latest drives equity and LTV" path="valuations"
         query={{ property_id: p.id, sort: 'valued_on', dir: 'desc' }} defaults={{ property_id: p.id, valued_on: todayIso(), source: 'estimate' }} canWrite={canWrite}
         addLabel="Add valuation" onChange={nw.reload}

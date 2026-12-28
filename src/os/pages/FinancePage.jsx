@@ -31,6 +31,7 @@ import { Behind } from '../components/Behind.jsx';
 import { UntiedLines } from '../components/UntiedLines.jsx';
 import { CategoryList, MonthsChart, PropertyTable, SyncBar, Transactions, gbp, useBehindBooks, useBooks } from './Books.jsx';
 import ReportMenu, { useReport } from '../components/ReportMenu.jsx';
+import LoanScheduleModal from '../components/LoanScheduleModal.jsx';
 import { CHART, TOOLTIP } from '../../lib/chartColours.js';
 
 const gbp2 = (n) => gbp(n, 2);
@@ -655,6 +656,7 @@ function LoansAndGuarantees({ filter, properties, propName }) {
     ];
   };
 
+  const [scheduleLoan, setScheduleLoan] = useState(null);
   const done = () => {
     setEditing(null);
     loans.reload();
@@ -725,16 +727,29 @@ function LoansAndGuarantees({ filter, properties, propName }) {
               key: 'actions',
               label: '',
               align: 'right',
-              render: (l) => session.canWrite(l.entity_id) && (
-                <Button
-                  size="sm"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setEditing(l);
-                  }}
-                >
-                  Edit
-                </Button>
+              render: (l) => (
+                <div className="inline-flex items-center justify-end gap-1.5">
+                  <Button
+                    size="sm"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setScheduleLoan(l);
+                    }}
+                  >
+                    Schedule
+                  </Button>
+                  {session.canWrite(l.entity_id) && (
+                    <Button
+                      size="sm"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setEditing(l);
+                      }}
+                    >
+                      Edit
+                    </Button>
+                  )}
+                </div>
               ),
             },
           ]}
@@ -795,6 +810,9 @@ function LoansAndGuarantees({ filter, properties, propName }) {
           onSaved={done}
           onDelete={done}
         />
+      )}
+      {scheduleLoan && (
+        <LoanScheduleModal loan={scheduleLoan} onClose={() => setScheduleLoan(null)} />
       )}
     </div>
   );

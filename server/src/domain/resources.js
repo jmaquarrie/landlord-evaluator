@@ -166,7 +166,7 @@ export const RESOURCES = {
     scope: { col: 'entity_id' },
     table: 'loans',
     columns: ['entity_id', 'property_id', 'lender', 'product', 'balance', 'rate', 'rate_type', 'fixed_until', 'term_end', 'erc', 'personal_guarantee_by', 'notes', 'custom',
-      'repayment_type', 'monthly_payment', 'revert_rate'],
+      'repayment_type', 'monthly_payment', 'revert_rate', 'original_balance', 'balance_as_of', 'term_months', 'erc_percent', 'erc_until'],
     json: ['custom'],
     arrays: ['personal_guarantee_by'],
     custom: 'loan',

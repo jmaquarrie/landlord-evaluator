@@ -101,6 +101,8 @@ const RULES = [
 
   [null, /^\/api\/properties\/:id\/(area-data|local-rents)$/, PLACE],
   [null, /^\/api\/properties\/:id\/(sell-vs-hold|advice)$/, 'finance'],
+  [null, /^\/api\/properties\/:id\/hpi-estimate(\/save)?$/, ['finance', 'properties']],
+  ['GET', /^\/api\/loans\/:id\/schedule$/, 'finance'],
   [null, /^\/api\/properties\/:id\/transfer$/, 'owners'],
   [null, /^\/api\/properties\/:id\/floor-plan\/tasks/, both('properties', 'work')],
   ['GET', /^\/api\/projects\/:id\/review$/, both('work', 'finance')], // what the property cost and is worth

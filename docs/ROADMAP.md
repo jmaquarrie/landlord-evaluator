@@ -424,3 +424,4 @@ One pull request each, in this order. Each one makes something the app already k
 - [x] Answer incoming calls in the browser before they go to Vapi: every open browser rings, with Record, notes and missed calls kept in Calls (`incomingCalls.js`, `IncomingCalls.jsx`, migration 089). Not yet tried with a real Telnyx number.
 
 - [x] Recipes easy to manage: a run says where it is, what went wrong and how to fix it, in plain words (`runWords.js`, `RecipeRunPage.jsx`). Lists of runs filter by Needs you, Went wrong, Still going and Finished. "Dry run" is now Test it.
+- [x] Live mortgage amortisation and UK HPI valuation tracking: shared repayment/interest-only schedule and ERC break-even engine, non-breaking estimated amortised balances in `netWorth`, free HM Land Registry UK HPI caching with offline fallback and Estimate badges, Loan schedule modal, and Property UK HPI card (`amortisation.js`, `hpi.js`, `LoanScheduleModal.jsx`, `HpiValuationCard.jsx`, migration 097).
