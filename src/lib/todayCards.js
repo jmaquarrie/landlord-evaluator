@@ -8,12 +8,11 @@ export const DEFAULT_CARDS = [
   { id: 'From your recipes', title: 'From your recipes' },
   { id: 'Coming up', title: 'Tasks' },
   { id: 'Calendar', title: 'Calendar', area: 'calendar', after: 'Coming up' }, // until 27 Dec one card with Tasks, so an order saved before then doesn't name it
-  { id: 'Business briefing', title: 'Business briefing', ownerOnly: true, area: 'finance' },
-  { id: 'weekly', title: 'AI weekly performance summary', ownerOnly: true, area: 'finance' },
+  { id: 'Business briefing', title: 'Business briefing', wide: true, ownerOnly: true, area: 'finance' },
 ];
 
-/** Hidden until you show them: they take a while to load and not everyone wants them. */
-export const HIDDEN_AT_FIRST = ['Business briefing', 'weekly'];
+/** Nothing starts hidden; Business briefing loads from one fast endpoint. */
+export const HIDDEN_AT_FIRST = [];
 
 /** Reports that can be added from Finance and Dashboards. Your own are `custom:<report id>`. */
 export const REPORTS = {
@@ -79,13 +78,16 @@ const MERGED = {
 const renamed = (map) => Object.fromEntries(Object.entries(map).map(([id, v]) => [MERGED[id] || id, v]));
 const places = (v) => [...new Set(list(v).map((id) => MERGED[id] || id))];
 
+const RETIRED = new Set(['weekly']);
+const keep = (v) => v.filter((x) => !RETIRED.has(x));
+
 /** Saved choices with every list present. `removed` starts as HIDDEN_AT_FIRST until something is hidden or shown. */
 export function readCards(saved) {
   return {
-    folded: list(saved?.hidden),
-    removed: Array.isArray(saved?.removed) ? list(saved.removed) : HIDDEN_AT_FIRST,
+    folded: keep(list(saved?.hidden)),
+    removed: Array.isArray(saved?.removed) ? keep(list(saved.removed)) : HIDDEN_AT_FIRST,
     reports: places(saved?.reports),
-    order: places(saved?.order),
+    order: keep(places(saved?.order)),
     boxes: list(saved?.boxes), // figures added (todayBoxes.js)
     figures: list(saved?.figures), // the order of the headline figures (F-570)
     widths: saved?.widths && typeof saved.widths === 'object' ? renamed(saved.widths) : {}, // reportWidths.js

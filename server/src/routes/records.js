@@ -21,6 +21,7 @@ import { assertCan, requireOwner } from '../domain/access.js';
 import { moveTask } from '../domain/taskMove.js';
 import { contactTimeline, hideOnTimeline } from '../domain/contactTimeline.js';
 import { todayBoxes } from '../domain/todayBoxes.js';
+import { todayBriefing } from '../domain/todayBriefing.js';
 import { linkContactEmails } from '../domain/email.js';
 
 /** Who is asking. The sign-in check in app.js sets it; without it nobody is let in. */
@@ -37,6 +38,7 @@ export default async function recordRoutes(app, { db, companiesHouseKey = proces
   // The figure boxes a person added to Today (domain/todayBoxes.js).
   app.get('/api/today/boxes', (req) => todayBoxes(db, { access: accessOf(req), ids: String(req.query.ids || '').split(',').slice(0, 40),
     entityId: req.query.entity_id || null, propertyId: req.query.property_id || null }));
+  app.get('/api/today/briefing', (req) => todayBriefing(db, accessOf(req), req.query));
   // Company filing dates from Companies House, for one entity or (owner) every company.
   app.post('/api/entities/:id/companies-house', async (req) => {
     const access = accessOf(req);

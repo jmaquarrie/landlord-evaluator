@@ -5,16 +5,16 @@ import { NoReportMenu } from '../components/ReportMenu.jsx';
 import { OwnerMark } from '../components/RecordOwner.jsx';
 import LinkedText from '../components/LinkedText.jsx';
 import { createContext,lazy,Suspense,useContext,useEffect,useRef,useState } from 'react';
-import { Button, Card as BaseCard, Notice, Tag, cx, TextButton, Heading, Caret, DataTable, IconButton } from '../../components/ui.jsx';
+import { Button, Card as BaseCard, Tag, cx, TextButton, Heading, Caret, IconButton } from '../../components/ui.jsx';
 import { useStore } from '../../state/store.jsx';
 import { api, useLoad } from '../api.js';
 import { entityFilter, useSession } from '../session.jsx';
 import { ConnectPanel, EntityChip, ErrorNotice, Loading, PageHeader, SkeletonCards, SkeletonStats } from '../components.jsx';
 import { dayMonth, dueLabel } from '../format.js';
 import { money } from '../fields.js';
-import { useDealReport } from '../summaries.js';
-import { isInactiveDeal, milestoneStage } from '../../lib/defaults.js';
+import { isInactiveDeal } from '../../lib/defaults.js';
 import { useResearchSummary } from '../research.js';
+import BusinessBriefing from '../components/BusinessBriefing.jsx';
 import DailyBrief from '../components/DailyBrief.jsx';
 import TodayGrid from '../components/TodayGrid.jsx';
 import TodayReport from '../components/TodayReport.jsx';
@@ -23,8 +23,7 @@ import { PROFIT_THIS_MONTH, boxById, canShowBox } from '../../lib/todayBoxes.js'
 import { useVersion } from '../useVersion.js';
 import { cardsFor, cardsInOrder, inOrder, moveCard } from '../../lib/todayCards.js';
 import { useTodayCards } from '../useTodayCards.js';
-// The chart library and the approvals strip load after the first paint, not before it.
-const MonthsChart = lazy(() => import('./Books.jsx').then((m) => ({ default: m.MonthsChart })));
+// The approvals strip loads after the first paint, not before it.
 const PendingApprovalsStrip = lazy(() => import('../components/CallsInbox.jsx').then((m) => ({ default: m.PendingApprovalsStrip })));
 
 const BRIEF = 'Do these first'; // its saved name; the heading is Requires your attention (F-405)
@@ -48,19 +47,6 @@ function Card({section,title,subtitle,children,actions,className,...props}){
       <Caret open={!closed} />{title}</button>}>
     {!closed && children}
   </BaseCard>;
-}
-function MoneyLines({day,detail,entity,property}){
-  const lines=useLoad(()=>api.get('/api/reports/books',{from:day.slice(0,7)+'-01',to:day,detail,entity_id:entity,property_id:property}),
-    JSON.stringify([day,detail,entity,property]));
-  if(lines.loading) return <Loading/>;
-  if(lines.error) return <ErrorNotice error={lines.error}/>;
-  return <div className="mt-3 max-h-64 overflow-auto"><DataTable flush>
-    <caption className="py-2 text-left font-semibold capitalize">{detail} this month</caption>
-    <thead><tr><th>Date</th><th>Item</th><th>Property</th><th className="text-right">Amount</th></tr></thead>
-    <tbody>{lines.data?.lines?.map(l=><tr key={l.id}>
-      <td className="whitespace-nowrap">{dayMonth(l.date)}</td><td>{l.description||l.category}</td>
-      <td>{l.property_name||'—'}</td><td className="text-right">{money(Math.abs(l.amount))}</td></tr>)}</tbody>
-    </DataTable>{!lines.data?.lines?.length && <p>No entries this month.</p>}</div>;
 }
 function greeting() {
   const h = new Date().getHours();
@@ -107,18 +93,6 @@ export default function TodayPage() {
         </div>
       )}
     </>
-  );
-}
-
-const cash = (n) => (n == null ? 'Unknown' : money(n));
-
-function SparkleIcon() {
-  return (
-    <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-brand-soft text-brand" aria-hidden="true">
-      <svg viewBox="0 0 20 20" className="h-3.5 w-3.5" fill="currentColor">
-        <path d="M10 2.25 11.75 7.5 17 9.25l-5.25 1.75L10 16.25 8.25 11 3 9.25 8.25 7.5 10 2.25ZM15.5 13.25l.75 2 2 .75-2 .75-.75 2-.75-2-2-.75 2-.75.75-2Z" />
-      </svg>
-    </span>
   );
 }
 
@@ -200,292 +174,6 @@ function Figures({ tiles }) {
       <KpiRow>{shown.map((t) => <KpiLink key={idOf(t)} {...t} drag={drag} />)}</KpiRow>
       <p role="status" className="sr-only">{said}</p>
     </div>
-  );
-}
-
-function TodayBriefing() {
-  const session = useSession();
-  const filter = entityFilter(session);
-  const result = useDealReport('/api/investor', filter);
-  const nw = useLoad(() => api.get('/api/reports/net-worth', filter), `today-nw-${JSON.stringify(filter)}`);
-  const books = useLoad(() => api.get('/api/reports/books', filter).catch(() => null), `today-books-${JSON.stringify(filter)}`);
-  const { deals, settings } = useStore();
-  if (result.loading) return <SkeletonCards count={4} />;
-  if (result.error) return <ErrorNotice error={result.error} onRetry={result.reload} />;
-
-  const { health, forecasts, projects, waiting } = result.data;
-  const over = projects.filter((p) => p.budget != null && p.spent > p.budget);
-  const bankAccounts = books.data?.bank || [];
-  const bankByEntity = new Map();
-  for (const acc of bankAccounts) {
-    if (acc.current_balance == null) continue;
-    bankByEntity.set(acc.entity_id, (bankByEntity.get(acc.entity_id) || 0) + Number(acc.current_balance));
-  }
-
-  const enrichedForecasts = forecasts.map((f) => {
-    const entity = session.entityById?.[f.entity_id];
-    const bankCash = f.cashKnown
-      ? Number(f.startCash)
-      : bankByEntity.has(f.entity_id)
-        ? bankByEntity.get(f.entity_id)
-        : entity?.cash_balance != null
-          ? Number(entity.cash_balance)
-          : null;
-    const reserve = Number(f.reserveTarget) || 0;
-    const committed = Number(f.committed) || 0;
-    const reservedTotal = reserve + committed;
-    const avail = f.available ?? f.knownHeadroom;
-    return { ...f, bankCash, reserve, committed, reservedTotal, avail };
-  });
-
-  const totalReserve = enrichedForecasts.reduce((sum, f) => sum + f.reserve, 0);
-  const totalCommitted = enrichedForecasts.reduce((sum, f) => sum + f.committed, 0);
-  const totalReservedAndCommitted = totalReserve + totalCommitted;
-  const knownForecasts = enrichedForecasts.filter((f) => f.avail != null);
-  const totalAvailable = knownForecasts.reduce((sum, f) => sum + f.avail, 0);
-  const hasUnpriced = forecasts.some((f) => f.available == null && f.knownHeadroom != null);
-
-  const propRows = (nw.data?.entities || []).flatMap((e) =>
-    (e.properties || []).map((p) => ({ ...p, entityName: e.name, entityColor: e.color })),
-  );
-  const knownProps = propRows.filter((p) => p.equity != null);
-  const maxAbsEquity = Math.max(1, ...knownProps.map((p) => Math.abs(p.equity)));
-  const totalPropEquity = knownProps.reduce((sum, p) => sum + p.equity, 0);
-
-  const rentAlerts = health.filter((h) => h.rent != null && h.rent < h.target);
-  const acceptedDeals = result.data.deals.filter(
-    (d) => !d.projectId && !d.propertyId && d.stage !== 'Dropped' && d.stage === milestoneStage(settings, 'accepted'),
-  );
-  const droppedRevisit = deals.filter(
-    (d) => d.rejectedAtPrice && d.askingPrice > 0 && d.askingPrice < d.rejectedAtPrice && d.stage === 'Dropped',
-  );
-  const alertCount = rentAlerts.length + over.length + acceptedDeals.length + droppedRevisit.length;
-
-  return (
-    <Card
-      title="Business briefing"
-      info="Cash reconciled with Finance & property net worth"
-      actions={<a href="#/finance/bank" className="text-xs font-medium text-ink hover:underline">Finance &amp; bank</a>}
-    >
-      {!forecasts.length ? (
-        <p className="text-sm text-muted">
-          Add an owning entity in <a href="#/portfolio" className="text-ink hover:underline">Portfolio</a> to track cash available.
-        </p>
-      ) : (
-        <div className="rounded-lg border border-line bg-paper/60 px-3 py-2.5 sm:px-4">
-          <div className="flex flex-wrap items-end justify-between gap-2">
-            <div className="grid w-full gap-2 sm:grid-cols-2">
-              {enrichedForecasts.map(f => <a key={f.entity_id} href={`#/entity/${f.entity_id}`} className="panel-inset p-3 hover:border-brand">
-                <div className="text-xs text-muted">Cash in bank · {f.name}</div>
-                <strong className="text-xl tabular-nums">{cash(f.bankCash)}</strong>
-              </a>)}
-            </div>
-            <div className="flex flex-wrap gap-1.5 text-2xs tabular-nums">
-              <span
-                className="chip border border-line bg-surface text-muted"
-                title={`Entity reserves (${money(totalReserve)}) + active project commitments (${money(totalCommitted)})`}
-              >
-                Reserved: <strong className="text-ink">{money(totalReservedAndCommitted)}</strong>
-              </span>
-              <span
-                className={cx(
-                  'chip border',
-                  knownForecasts.length > 0 && totalAvailable < 0
-                    ? 'border-rose-200 bg-rose-50 text-rose-700'
-                    : 'border-emerald-200 bg-emerald-50 text-emerald-700',
-                )}
-                title="Bank cash minus reserves and active project commitments"
-              >
-                Available: {knownForecasts.length > 0 ? money(totalAvailable) : 'Unknown'}
-                {hasUnpriced ? '*' : ''}
-              </span>
-            </div>
-          </div>
-
-          {enrichedForecasts.length > 1 && (
-            <details className="mt-2 border-t border-line pt-1.5 text-xs">
-              <summary>
-                Breakdown by entity ({enrichedForecasts.length})
-              </summary>
-              <div className="mt-1 divide-y divide-line">
-                {enrichedForecasts.map((f) => (
-                  <div key={f.entity_id} className="flex flex-wrap items-center justify-between gap-x-2 py-1 tabular-nums">
-                    <a href={`#/entity/${f.entity_id}`} className="font-medium text-ink hover:underline">{f.name}</a>
-                    <span className="text-muted">
-                      Bank {cash(f.bankCash)} · Res/Proj {money(f.reservedTotal)} ·{' '}
-                      <strong className={f.avail != null && f.avail < 0 ? 'text-rose-700' : 'text-ink'}>
-                        {cash(f.avail)} avail
-                      </strong>
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </details>
-          )}
-        </div>
-      )}
-
-      {forecasts.some((f) => f.incomplete.length > 0) && (
-        <div className="mt-2">
-          <Notice tone="warning">
-            Some project costs are incomplete — <a href="#/tasks" className="font-semibold underline">review projects</a> for exact available cash.
-          </Notice>
-        </div>
-      )}
-
-      <div className="mt-3 border-t border-line pt-2.5">
-        <div className="mb-1.5 flex items-center justify-between gap-2 leading-snug">
-          <span className="text-xs font-medium text-muted">Net worth by property</span>
-          <a href="#/portfolio" className="text-xs font-medium tabular-nums text-ink hover:underline">
-            {knownProps.length > 0 ? `${money(totalPropEquity)} equity · All` : 'Portfolio'}
-          </a>
-        </div>
-        {nw.loading && !nw.data ? (
-          <p className="text-xs text-muted">Loading property net worth…</p>
-        ) : propRows.length === 0 ? (
-          <p className="text-xs text-muted">No properties on file yet.</p>
-        ) : (
-          <ul className="space-y-1.5">
-            {propRows.slice(0, 5).map((p) => {
-              const pct = p.equity != null ? Math.min(100, Math.round((Math.abs(p.equity) / maxAbsEquity) * 100)) : 0;
-              return (
-                <li key={p.property_id}>
-                  <a href={`#/property/${p.property_id}/value`} className="group block rounded-lg px-1 py-0.5 transition hover:bg-paper/60">
-                    <div className="flex items-center justify-between gap-2 text-xs leading-snug">
-                      <span className="min-w-0 truncate font-medium text-ink group-hover:text-brand">{p.name}</span>
-                      <span className={cx('shrink-0 font-semibold tabular-nums', p.equity != null && p.equity < 0 ? 'text-rose-700' : 'text-ink')}>
-                        {p.equity != null ? money(p.equity) : 'Unknown'}
-                      </span>
-                    </div>
-                    <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full border border-line bg-paper">
-                      <div
-                        className={cx('h-full rounded-full', p.equity != null && p.equity < 0 ? 'bg-rose-500' : 'bg-brand')}
-                        style={{ width: `${pct}%` }}
-                      />
-                    </div>
-                  </a>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </div>
-
-      {(alertCount > 0 || waiting.length > 0) && (
-        <div className="mt-3 flex flex-wrap gap-1.5 border-t border-line pt-2 text-xs">
-          {alertCount > 0 && (
-            <a href="#/dashboards" className="chip border border-amber-200 bg-amber-50 text-amber-800 hover:border-amber-300">
-              {alertCount} portfolio alert{alertCount === 1 ? '' : 's'}
-            </a>
-          )}
-          {waiting.length > 0 && (
-            <a href="#/email" className="chip border border-line bg-paper text-ink hover:border-brand">
-              {waiting.length} waiting on reply
-            </a>
-          )}
-        </div>
-      )}
-    </Card>
-  );
-}
-
-function WeeklySummaryCard() {
-  const {day}=useContext(DayContext);
-  const [detail,setDetail]=useState(null);
-  const session = useSession();
-  const scopeType = session.property ? 'property' : session.entity ? 'entity' : 'all';
-  const scopeId = session.property ? session.property.id : session.entity ? session.entity.id : '';
-  const scopeLabel = session.property ? session.property.name : session.entity ? session.entity.name : 'All entities';
-
-  const summary = useLoad(
-    () => api.get('/api/review/weekly-summary', { scope_type: scopeType, scope_id: scopeId }),
-    `weekly-summary-${scopeType}-${scopeId}`,
-  );
-  const [refreshing, setRefreshing] = useState(false);
-  const [refreshError, setRefreshError] = useState(null);
-
-  const refresh = async (force = false) => {
-    setRefreshing(true);
-    setRefreshError(null);
-    try {
-      const res = await api.post('/api/review/weekly-summary', {
-        force,
-        scope_type: scopeType,
-        scope_id: scopeId,
-      });
-      summary.setData((prev) => ({ ...(prev || {}), ...res }));
-    } catch (e) {
-      setRefreshError(e);
-    } finally {
-      setRefreshing(false);
-    }
-  };
-
-  const s = summary.data;
-  const item = s?.summary;
-  const m = s?.metrics || item?.metrics || {};
-  const hasCurrentWeek = s?.hasCurrentWeek;
-
-  return (
-    <Card section="weekly"
-      title={
-        <span className="inline-flex items-center gap-1.5">
-          <SparkleIcon />
-          <span>AI Weekly Performance Summary</span>
-          <Tag tone="neutral">{scopeLabel}</Tag>
-        </span>
-      }
-      subtitle={item ? `Week ${item.week_key} · ${new Date(item.generated_at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}` : 'Generated weekly on Friday at 6pm'}
-      actions={
-        <div className="flex items-center gap-2">
-          <a href="#/dashboards" className="text-xs font-medium text-ink hover:underline">Full analytics</a>
-          <Button disabled={refreshing || summary.loading} onClick={() => refresh(Boolean(hasCurrentWeek))}>
-            {refreshing ? 'Writing…' : hasCurrentWeek ? 'Write again' : 'Write it now'}
-          </Button>
-        </div>
-      }
-    >
-      <ErrorNotice error={refreshError || summary.error} />
-      {summary.loading && !s ? (
-        <Loading />
-      ) : !item ? (
-        <div className="space-y-1.5 text-sm text-muted">
-          <p>No summary generated yet for <strong>{scopeLabel}</strong>. Automatic summaries run Fridays at 6pm.</p>
-          <p className="text-xs">Click <strong>Generate</strong> to create one from your current figures.</p>
-        </div>
-      ) : (
-        <div className="space-y-2.5">
-          {!hasCurrentWeek && (
-            <Notice>
-              Showing the previous week&apos;s summary ({item.week_key}). This week&apos;s summary runs Friday at 6pm, or click Refresh to generate it now.
-            </Notice>
-          )}
-          <p className="whitespace-pre-wrap text-sm leading-relaxed text-ink/90"><LinkedText>{item.summary}</LinkedText></p>
-        </div>
-      )}
-      {(m.income != null || m.net != null || m.equity != null) && (
-        <div className="mt-2.5 flex flex-wrap gap-1.5 border-t border-line pt-2.5 text-xs">
-          <button type="button" aria-pressed={detail==='income'} onClick={()=>setDetail(detail==='income'?null:'income')} className="rounded-lg border border-line bg-paper/40 px-2.5 py-1 tabular-nums hover:border-brand aria-pressed:ring-1 aria-pressed:ring-brand">
-            <span className="text-muted">Income: </span>
-            <strong className="text-ink">{money(m.income)}</strong>
-          </button>
-          <button type="button" aria-pressed={detail==='costs'} onClick={()=>setDetail(detail==='costs'?null:'costs')} className="rounded-lg border border-line bg-paper/40 px-2.5 py-1 tabular-nums hover:border-brand aria-pressed:ring-1 aria-pressed:ring-brand">
-            <span className="text-muted">Costs: </span>
-            <strong className="text-ink">{money(m.costs)}</strong>
-          </button>
-          <span className="rounded-lg border border-line bg-paper/40 px-2.5 py-1 tabular-nums">
-            <span className="text-muted">Net: </span>
-            <strong className={(m.net || 0) < 0 ? 'text-rose-700' : 'text-emerald-700'}>{money(m.net)}</strong>
-          </span>
-          <span className="rounded-lg border border-line bg-paper/40 px-2.5 py-1 tabular-nums">
-            <span className="text-muted">Equity: </span>
-            <strong className="text-ink">{money(m.equity)}</strong>
-          </span>
-        </div>
-      )}
-      {!!s?.months?.length && <div className="mt-2"><Suspense fallback={<div style={{ height: 175 }} />}><MonthsChart months={s.months} height={175} /></Suspense></div>}
-      {detail && <MoneyLines detail={detail} day={day} entity={session.property?.entity_id||session.entity?.id} property={session.property?.id}/>}
-    </Card>
   );
 }
 
@@ -760,8 +448,7 @@ function Dashboard() {
     'From your recipes': () => <RecipeRuns runs={recent} notices={notices} onCleared={(id) => data.setData((d) => ({ ...d, notices: d.notices.filter((n) => n.id !== id) }))} />,
     'Coming up': () => (session.canOpen('projects') || items.some((i) => !i.alert)) && <TasksCard items={items.filter((i) => !i.alert)} all={session.canOpen('projects')} />,
     Calendar: () => <CalendarCard entries={coming} day={day} />,
-    'Business briefing': () => <TodayBriefing key={session.entityId} />,
-    weekly: () => <WeeklySummaryCard />,
+    'Business briefing': () => <BusinessBriefing key={`${session.entityId}:${session.propertyId}`} Card={Card} day={day} />,
   };
   const all = cardsInOrder(cards, session);
   const shown = all.filter((c) => c.added || !cards.removed.includes(c.id)).map((c) => ({ ...c, closed: cards.hidden.includes(c.id), wide: isWide(cards.widths, c.id, c.wide) }));
