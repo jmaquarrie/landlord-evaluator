@@ -2,7 +2,7 @@ import {closedByDefault} from '../../lib/dealRetention.js';
 // Dashboards: the ones you make from saved reports, and Sales. The money is on Finance › Overview.
 import { Fragment, useCallback, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { Button, Card, Notice, Select, Tabs, Tag, cx, TextButton, IconButton, DataTable, Input, Caret, CardCorner } from '../../components/ui.jsx';
+import { Button, Card, Notice, Select, Tabs, Tag, cx, TextButton, IconButton, DataTable, Input, Caret, CardCorner, FigureRow, Stat } from '../../components/ui.jsx';
 import { ChartTooltip } from '../../components/ChartTooltip.jsx';
 import { dealStages } from '../../lib/defaults.js';
 import { useStore } from '../../state/store.jsx';
@@ -93,24 +93,12 @@ export function SalesPipelineCard({ compact = false, dealStageMeta: propMeta = n
       subtitle={rawActiveValue > 0 ? `Weighted against ${gbp(rawActiveValue)} active gross value` : 'Weighted by stage completion %'}
       actions={<a href="#/deals" className="no-print text-xs font-medium text-ink hover:underline">Pipeline</a>}
     >
-      <div className={compact ? 'grid grid-cols-2 gap-1.5' : 'grid grid-cols-2 gap-1.5 sm:grid-cols-4'}>
-        <div data-figure="" className="rounded-lg border border-line/80 bg-paper/70 px-2.5 py-1.5">
-          <div className="truncate text-2xs font-medium text-muted">Active deals</div>
-          <div className="font-display text-lg font-bold leading-tight tabular-nums text-ink">{activeCount}</div>
-        </div>
-        <div data-figure="" className="rounded-lg border border-line/80 bg-paper/70 px-2.5 py-1.5">
-          <div className="truncate text-2xs font-medium text-muted">Weighted pipeline</div>
-          <div className="font-display text-lg font-bold leading-tight tabular-nums text-brand">{gbp(weightedValue)}</div>
-        </div>
-        <div data-figure="" className="rounded-lg border border-line/80 bg-paper/70 px-2.5 py-1.5">
-          <div className="truncate text-2xs font-medium text-muted">Closed deals</div>
-          <div className="font-display text-lg font-bold leading-tight tabular-nums text-ink">{closedCount}</div>
-        </div>
-        <div data-figure="" className="rounded-lg border border-line/80 bg-paper/70 px-2.5 py-1.5">
-          <div className="truncate text-2xs font-medium text-muted">Won deals</div>
-          <div className="font-display text-lg font-bold leading-tight tabular-nums text-emerald-700">{wonCount}</div>
-        </div>
-      </div>
+      <FigureRow label="Pipeline figures">
+        <Stat label="Active deals" value={activeCount} />
+        <Stat label="Weighted pipeline" value={gbp(weightedValue)} tone="accent" />
+        <Stat label="Closed deals" value={closedCount} />
+        <Stat label="Won deals" value={wonCount} tone="success" />
+      </FigureRow>
 
       <ul className={cx('mt-2.5 space-y-1.5 border-t border-line pt-2', compact && 'text-xs')}>
         {rows.map((r) => {
@@ -517,8 +505,8 @@ function CustomDashboardView({ dashboardId, onListChanged, onOpenCreate }) {
         aria-label="Dashboard name"
         className="min-w-0 w-full sm:w-auto sm:min-w-[200px]"
       />
-      <Button size="sm" onClick={() => setInlineRenaming(false)}>Cancel</Button>
-      <Button size="sm" variant="primary" type="submit" disabled={busy || !renameDraft.trim()}>Save</Button>
+      <Button onClick={() => setInlineRenaming(false)}>Cancel</Button>
+      <Button variant="primary" type="submit" disabled={busy || !renameDraft.trim()}>Save</Button>
     </form>
   ) : (
     <span className="inline-flex flex-wrap items-center gap-2">
@@ -585,15 +573,15 @@ function CustomDashboardView({ dashboardId, onListChanged, onOpenCreate }) {
         <Card>
           <div className="flex flex-col items-center justify-center gap-3 py-10 text-center">
             <div className="max-w-md space-y-1">
-              <p className="font-display text-base font-bold text-ink">No reports on this dashboard yet</p>
+              <p className="font-display text-base font-semibold text-ink">No reports on this dashboard yet</p>
               <p className="text-xs text-muted">
                 Add one of yours or one the app comes with, or make a new one.
               </p>
             </div>
             {session.isOwner && (
               <div className="flex flex-nowrap items-center justify-center gap-2">
-                <Button size="sm" onClick={() => setAddReportsOpen(true)}>Add existing report</Button>
-                <Button size="sm" onClick={() => navigate(`/reports/new?dashboard=${encodeURIComponent(dashboard.id)}`)}>
+                <Button onClick={() => setAddReportsOpen(true)}>Add existing report</Button>
+                <Button onClick={() => navigate(`/reports/new?dashboard=${encodeURIComponent(dashboard.id)}`)}>
                   New report
                 </Button>
               </div>
@@ -651,8 +639,8 @@ function TileControls({ report, open, editingLayout, isOwner, isFirst, isLast, b
     <div className="flex flex-wrap items-center gap-1">
       <IconButton icon="left" label="Move earlier" disabled={busy || isFirst} onClick={onMoveLeft} />
       <IconButton icon="right" label="Move later" disabled={busy || isLast} onClick={onMoveRight} />
-      <Button size="sm" variant="secondary" disabled={busy} onClick={() => onWide(!isFull)}>{isFull ? 'Half' : 'Full'}</Button>
-      <Button size="sm" variant="danger" disabled={busy} onClick={onRemove}>Remove</Button>
+      <Button variant="secondary" disabled={busy} onClick={() => onWide(!isFull)}>{isFull ? 'Half' : 'Full'}</Button>
+      <Button variant="danger" disabled={busy} onClick={onRemove}>Remove</Button>
     </div>
   );
   if (!isOwner) return <a href={`#${open.path}`} className="no-print text-xs font-medium text-ink hover:underline">Open</a>;

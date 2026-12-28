@@ -80,7 +80,7 @@ export default function EvidenceTab({ deal, a, update, evidence }) {
               : `Your ARV of ${gbp(a.inputs.arv)} is backed by sales on this street.`}
           </p>
           {Math.abs(a.inputs.arv - stats.doneUp) > 2000 && (
-            <Button size="sm" onClick={() => update({ arv: Math.round(stats.doneUp / 1000) * 1000, estimated: { ...deal.estimated, arv: false } })}>
+            <Button onClick={() => update({ arv: Math.round(stats.doneUp / 1000) * 1000, estimated: { ...deal.estimated, arv: false } })}>
               Use done-up price {gbpK(stats.doneUp)} as ARV
             </Button>
           )}

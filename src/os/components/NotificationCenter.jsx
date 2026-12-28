@@ -266,7 +266,7 @@ export function NotificationBellButton({ mobile = false, hideTitle = false }) {
         <span
           aria-hidden="true"
           className={cx(
-            'absolute -right-0.5 -top-0.5 flex min-w-[17px] items-center justify-center rounded-full px-1 text-2xs font-bold leading-[17px] text-white tabular-nums ring-2',
+            'absolute -right-0.5 -top-0.5 flex min-w-[17px] items-center justify-center rounded-full px-1 text-2xs font-semibold leading-[17px] text-white tabular-nums ring-2',
             'ring-menu',
             urgent > 0 ? 'bg-rose-600' : 'bg-solid',
           )}
@@ -567,7 +567,7 @@ export function NotificationCenterPanel() {
           {/* Filter & bulk bar */}
           {session.status === 'ready' && (
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-surface/80 px-4 py-2 text-xs">
-              <Segmented size="sm" label="Show" value={filterMode} onChange={setFilterMode} options={[{ value: 'all', label: `All (${total})` }, { value: 'urgent', label: 'Urgent' }]} />
+              <Segmented label="Show" value={filterMode} onChange={setFilterMode} options={[{ value: 'all', label: `All (${total})` }, { value: 'urgent', label: 'Urgent' }]} />
               <div className="flex items-center gap-2">
                 {dismissedCount > 0 && (
                   <TextButton tone="muted" onClick={() => nc.setShowDismissed((v) => !v)}>{nc.showDismissed ? 'Hide dismissed' : `Show dismissed (${dismissedCount})`}</TextButton>
@@ -619,13 +619,13 @@ export function NotificationCenterPanel() {
             )}
 
             {session.status !== 'ready' ? (
-              <div className="panel p-4 text-sm">
+              <div className="panel p-3 sm:p-4 text-sm">
                 <p className="font-semibold text-ink">Connect a server to use notifications</p>
                 <p className="mt-1 text-xs text-muted">
                   Tasks, calls, transcripts, urgent emails and approvals appear here once connected.
                 </p>
                 <div className="mt-3">
-                  <Button size="sm" variant="primary" onClick={() => go('/settings/server')}>
+                  <Button variant="primary" onClick={() => go('/settings/server')}>
                     Server settings
                   </Button>
                 </div>
@@ -735,7 +735,7 @@ export function NotificationCenterPanel() {
                                 return (
                                   <Button
                                     key={`${act.id}-${act.label}`}
-                                    size="sm"
+                                   
                                     variant={act.variant || 'secondary'}
                                     disabled={Boolean(busyKey) && isItemBusy}
                                     onClick={() => runAction(item, act)}

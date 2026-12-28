@@ -26,7 +26,7 @@ function RedirectCheck({ uri, environment }) {
     <Card title="Redirect address" info="Must match the app at dev.freeagent.com exactly">
       <div className="flex flex-wrap items-center gap-2">
         <code className="min-w-0 flex-1 truncate rounded-lg bg-paper px-3 py-2 text-xs">{uri}</code>
-        <Button size="sm" onClick={async () => { await navigator.clipboard?.writeText(uri); setCopied(true); }}>{copied ? 'Copied' : 'Copy'}</Button>
+        <Button onClick={async () => { await navigator.clipboard?.writeText(uri); setCopied(true); }}>{copied ? 'Copied' : 'Copy'}</Button>
       </div>
       {mismatch && (
         <div className="mt-3">
@@ -137,7 +137,7 @@ export function FreeAgentSettings() {
                       { label: 'Disconnect', icon: 'ban', danger: true, onClick: () => disconnect(e.id) },
                     ]} />
                   </span>
-                ) : <Button size="sm" variant="primary" disabled={!!busy} onClick={() => connect(e.id)}>Connect</Button>;
+                ) : <Button variant="primary" disabled={!!busy} onClick={() => connect(e.id)}>Connect</Button>;
               } },
             ]} />
         </Card>
@@ -187,8 +187,8 @@ function CategoryMapping() {
             <TableHeader title={`Categories: ${e.name}`} subtitle={e.categories.length ? `${e.categories.length} categories read from this entity's FreeAgent account.` : 'Read the categories from FreeAgent first.'}
               actions={session.isAdmin && (
                 <span className="flex gap-2">
-                  {unset.length > 0 && <Button size="sm" disabled={!!busy} onClick={() => run(`u${e.id}`, async () => { for (const r of unset) await map(e.id, r.appCategory, r.suggestion.nominal_code); })}>Use {unset.length} suggestion{unset.length === 1 ? '' : 's'}</Button>}
-                  <Button size="sm" disabled={!!busy} onClick={() => run(`r${e.id}`, () => api.post(`/api/freeagent/${e.id}/categories`))}>{busy === `r${e.id}` ? 'Reading…' : e.categories.length ? 'Read again' : 'Read categories'}</Button>
+                  {unset.length > 0 && <Button disabled={!!busy} onClick={() => run(`u${e.id}`, async () => { for (const r of unset) await map(e.id, r.appCategory, r.suggestion.nominal_code); })}>Use {unset.length} suggestion{unset.length === 1 ? '' : 's'}</Button>}
+                  <Button disabled={!!busy} onClick={() => run(`r${e.id}`, () => api.post(`/api/freeagent/${e.id}/categories`))}>{busy === `r${e.id}` ? 'Reading…' : e.categories.length ? 'Read again' : 'Read categories'}</Button>
                 </span>
               )} />
             {e.categories.length > 0 && (
@@ -272,7 +272,7 @@ export function BankReconciliation() {
               const t = r.transaction;
               if (!t) return null;
               const st = EXPLAINED[t.explanation_status || 'none'];
-              return st ? <Tag tone={st[0]}>{st[1]}</Tag> : <Button size="sm" onClick={() => explain(t)}>Explain…</Button>;
+              return st ? <Tag tone={st[0]}>{st[1]}</Tag> : <Button onClick={() => explain(t)}>Explain…</Button>;
             } },
           ]} />
       </Card>
@@ -289,13 +289,13 @@ export function BankReconciliation() {
               return (
                 <span className="flex justify-end gap-2">
                   {options.length > 0 && (
-                    <Picker size="sm" aria-label="Match to statement"  defaultValue=""
+                    <Picker aria-label="Match to statement"  defaultValue=""
                       onChange={(e) => e.target.value && patch(t, { statement_id: e.target.value })}>
                       <option value="">Match to…</option>
                       {options.map((r) => <option key={r.statement_id} value={r.statement_id}>{label(r)}</option>)}
                     </Picker>
                   )}
-                  <Button size="sm" onClick={() => patch(t, { match_status: 'ignored' })}>Ignore</Button>
+                  <Button onClick={() => patch(t, { match_status: 'ignored' })}>Ignore</Button>
                 </span>
               );
             } },
@@ -310,7 +310,7 @@ export function BankReconciliation() {
             { wrap: true, className: 'min-w-[200px]', key: 'description', label: 'Description', render: (t) => t.description || '—' },
             { key: 'amount', label: 'Amount', align: 'right', render: (t) => gbp(t.amount) },
             { key: 'act', label: '', align: 'right', render: (t) => (
-              <Picker size="sm" aria-label="Explain as"  defaultValue="" onChange={(e) => e.target.value && explain(t, e.target.value)}>
+              <Picker aria-label="Explain as"  defaultValue="" onChange={(e) => e.target.value && explain(t, e.target.value)}>
                 <option value="">Explain as…</option>
                 {(cats.data || []).map((c) => <option key={c} value={c}>{c}</option>)}
               </Picker>

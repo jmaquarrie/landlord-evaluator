@@ -125,8 +125,8 @@ export default function AreasPage() {
               </>
             )}
           </Field>
-          <Field label="Sold in the last">{() => <div className="flex h-9 items-center"><Segmented size="sm" value={months} onChange={setMonths} options={PERIODS} /></div>}</Field>
-          <Field label="House type">{() => <div className="flex h-9 items-center"><Segmented size="sm" value={type} onChange={setType} options={TYPES} /></div>}</Field>
+          <Field label="Sold in the last">{() => <div className="flex h-9 items-center"><Segmented value={months} onChange={setMonths} options={PERIODS} /></div>}</Field>
+          <Field label="House type">{() => <div className="flex h-9 items-center"><Segmented value={type} onChange={setType} options={TYPES} /></div>}</Field>
           <Button variant="primary" onClick={() => search()} disabled={state.status === 'loading'}>
             {state.status === 'loading' ? 'Searching…' : 'Find areas'}
           </Button>
@@ -165,7 +165,7 @@ export default function AreasPage() {
               {sectors.length} sectors with 15+ sales · {state.sales.length.toLocaleString('en-GB')} sales analysed
             </p>
             <Segmented
-              size="sm"
+             
               label="Colour by"
               value={metric}
               onChange={setMetric}

@@ -141,7 +141,7 @@ export default function ValueAddTab({ deal, a, update, evidence, assumptions, bu
         })}
       </div>
       <div className="flex justify-end">
-        <Button size="sm" onClick={addOption}>
+        <Button onClick={addOption}>
           Add option
         </Button>
       </div>
@@ -192,11 +192,11 @@ export default function ValueAddTab({ deal, a, update, evidence, assumptions, bu
           </div>
           {current.id !== 'base' && (
             <div className="mt-4 flex flex-wrap gap-2">
-              <Button variant="primary" size="sm" onClick={makePlan}>
+              <Button variant="primary" onClick={makePlan}>
                 Make this the plan
               </Button>
               <Button
-                size="sm"
+               
                
                 onClick={() => {
                   saveOptions(options.filter((o) => o.id !== current.id));

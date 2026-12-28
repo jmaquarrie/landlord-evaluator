@@ -37,7 +37,7 @@ export function UntiedLines({ entityId, onSaved }) {
   return (
     <Card title="Which property are these for?" subtitle={`${list.data.total} line${list.data.total === 1 ? '' : 's'} with no property`}
       info="FreeAgent has no property on these, so no property’s profit counts them. Check each suggestion, then save. NectarOS remembers your choice for the same payee. FreeAgent is not changed."
-      actions={<Button size="sm" variant="primary" disabled={busy || !ready.length} onClick={save}>{busy ? 'Saving…' : `Save ${ready.length}`}</Button>}>
+      actions={<Button variant="primary" disabled={busy || !ready.length} onClick={save}>{busy ? 'Saving…' : `Save ${ready.length}`}</Button>}>
       <ErrorNotice error={error} />
       <ul className="divide-y divide-line">
         {shown.map((l) => (
@@ -60,7 +60,7 @@ export function UntiedLines({ entityId, onSaved }) {
           </li>
         ))}
       </ul>
-      {lines.length > shown.length && <Button size="sm" className="mt-2" onClick={() => setAll(true)}>Show {lines.length - shown.length} more</Button>}
+      {lines.length > shown.length && <Button className="mt-2" onClick={() => setAll(true)}>Show {lines.length - shown.length} more</Button>}
     </Card>
   );
 }

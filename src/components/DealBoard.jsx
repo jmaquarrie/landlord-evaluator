@@ -18,41 +18,19 @@ import { ActionsMenu } from '../os/components.jsx';
 import FormModal from '../os/components/FormModal.jsx';
 import { ScoreRing } from './DealScore.jsx';
 import SignalTags from './SignalTags.jsx';
-import { Button, Tag, TextInput, cx, IconButton, Glyph, Toggle, Notice } from './ui.jsx';
+import { Button, Dot, Heading, Tag, TextInput, cx, IconButton, Glyph, Toggle, Notice } from './ui.jsx';
 
 const FIXED = ['Lead', 'Dropped'];
 
-const COLUMN_TINTS = [
-  'bg-slate-50/80 border-slate-200/80',
-  'bg-indigo-50/50 border-indigo-200/70',
-  'bg-sky-50/50 border-sky-200/70',
-  'bg-amber-50/50 border-amber-200/70',
-  'bg-emerald-50/50 border-emerald-200/70',
-  'bg-brand-50/50 border-brand-200/70',
-  'bg-rose-50/50 border-rose-200/70',
-];
-
-function stageBadgeClass(stage) {
+/** The colour of a stage's dot, from its words, because stages are your own. The words always say it too. */
+export function stageTone(stage) {
   const s = String(stage || '').toLowerCase();
-  if (s.includes('drop') || s.includes('lost') || s.includes('dead') || s.includes('reject')) {
-    return 'bg-rose-100 text-rose-800';
-  }
-  if (s.includes('offer') || s.includes('accept')) {
-    return 'bg-emerald-100 text-emerald-800';
-  }
-  if (s.includes('refurb') || s.includes('refinanc') || s.includes('complet')) {
-    return 'bg-brand-soft text-brand';
-  }
-  if (s.includes('view')) {
-    return 'bg-amber-100 text-amber-900';
-  }
-  if (s.includes('analys') || s.includes('review') || s.includes('research') || s.includes('screen') || s.includes('shortlist')) {
-    return 'bg-indigo-100 text-indigo-800';
-  }
-  if (s.includes('lead') || s.includes('new') || s.includes('inbox')) {
-    return 'bg-slate-100 text-slate-800';
-  }
-  return 'bg-indigo-100 text-indigo-800';
+  if (/drop|lost|dead|reject/.test(s)) return 'danger';
+  if (/offer|accept/.test(s)) return 'success';
+  if (/refurb|refinanc|complet/.test(s)) return 'accent';
+  if (/view/.test(s)) return 'warning';
+  if (/lead|new|inbox/.test(s)) return 'info';
+  return 'purple';
 }
 
 function dealThumbUrl(deal) {
@@ -79,7 +57,7 @@ function DealCard({ deal, a }) {
       draggable={canDragCards()}
       onDragStart={(e) => { e.dataTransfer.setData('text/deal', deal.id); e.dataTransfer.effectAllowed = 'move'; }}
       onClick={() => navigate(`/deal/${deal.id}`)}
-      className="panel group cursor-grab p-2.5 transition hover:border-brand/40 hover:shadow-card-hover active:cursor-grabbing"
+      className="panel group cursor-grab p-3 sm:p-4 transition hover:border-edge hover:shadow-card active:cursor-grabbing"
     >
       {thumb && (
         <div className="relative mb-2 h-28 w-full overflow-hidden rounded-lg bg-paper">
@@ -99,7 +77,7 @@ function DealCard({ deal, a }) {
         <a
           href={`#/deal/${deal.id}`}
           onClick={(e) => e.stopPropagation()}
-          className="line-clamp-2 text-sm font-semibold leading-snug text-ink group-hover:text-brand hover:underline"
+          className="line-clamp-2 text-sm font-semibold leading-snug text-ink hover:underline"
         >
           {deal.address}
         </a>
@@ -108,23 +86,18 @@ function DealCard({ deal, a }) {
       <div className="mt-0.5 truncate text-2xs text-muted">
         {[deal.postcode, deal.beds != null && `${deal.beds} bed`, deal.baths != null && `${deal.baths} bath`, deal.propertyType].filter(Boolean).join(' · ')}
       </div>
-      <dl className="mt-2 grid grid-cols-3 gap-1 rounded-lg bg-paper/70 px-2 py-1 text-2xs">
-        <div className="min-w-0">
-          <dt className="text-2xs font-medium text-muted">Asking</dt>
-          <dd className="truncate font-semibold tabular-nums text-ink">{gbpK(deal.askingPrice)}</dd>
-        </div>
-        <div className="min-w-0">
-          <dt className="text-2xs font-medium text-muted">Left in</dt>
-          <dd className={cx('truncate font-semibold tabular-nums', !a.needsAppraisal && a.brr.moneyLeftIn <= 0 ? 'text-brand' : 'text-ink')}>
-            {a.needsAppraisal ? '—' : gbpK(a.brr.moneyLeftIn)}
-          </dd>
-        </div>
-        <div className="min-w-0">
-          <dt className="text-2xs font-medium text-muted">Cashflow</dt>
-          <dd className={cx('truncate font-semibold tabular-nums', !a.needsAppraisal && a.monthly < 0 ? 'text-rose-700' : 'text-ink')}>
-            {a.needsAppraisal ? '—' : gbpK(a.monthly)}
-          </dd>
-        </div>
+      <dl className="mt-2 space-y-1 text-xs">
+        {[
+          ['money', 'Asking', gbpK(deal.askingPrice)],
+          ['home', 'Left in', a.needsAppraisal ? '—' : gbpK(a.brr.moneyLeftIn)],
+          ['chart', 'Cashflow', a.needsAppraisal ? '—' : `${gbpK(a.monthly)}/mo`, !a.needsAppraisal && a.monthly < 0],
+        ].map(([icon, label, value, bad]) => (
+          <div key={label} className="flex items-center gap-1.5">
+            <Glyph name={icon} className="text-muted/80" />
+            <dt className="text-muted">{label}</dt>
+            <dd className={cx('ml-auto truncate font-medium tabular-nums', bad ? 'text-rose-700' : 'text-ink')}>{value}</dd>
+          </div>
+        ))}
       </dl>
       {(!a.passes || deal.sample || hasSignals || directMortgage) && (
         <div className="mt-1.5 flex flex-wrap items-center gap-1">
@@ -294,9 +267,9 @@ export default function DealBoard({ rows }) {
   };
 
   return (
-    <SideScroll label="Scroll the pipeline sideways" className="-mx-1 snap-x snap-mandatory pb-2 lg:snap-none">
-      <div className="flex min-w-max gap-2.5 px-1">
-        {stages.map((stage, idx) => {
+    <SideScroll label="Scroll the pipeline sideways" className="snap-x snap-mandatory lg:snap-none">
+      <div className="flex min-w-max divide-x divide-line lg:min-h-[calc(100dvh-10.5rem)]">
+        {stages.map((stage) => {
           const meta = {closed:closedByDefault(stage), won:stage==='Refinanced', ...stageMeta?.[stage]};
           const cards = rows.filter(({deal})=>{
             if ((stages.includes(deal.stage) ? deal.stage : 'Lead')!==stage) return false;
@@ -304,13 +277,12 @@ export default function DealBoard({ rows }) {
             return !meta.closed || !(Date.parse(entered)<Date.now()-14*86400000);
           });
           if(folded.has(stage)) return <button key={stage} aria-expanded="false" onClick={()=>fold(stage)}
-            className="panel-inset flex w-10 shrink-0 flex-col items-center gap-3 py-3 text-xs font-semibold">
-            <Glyph name="right" /><span className="[writing-mode:vertical-rl]">{stage} · {cards.length}</span>
+            className="flex w-10 shrink-0 flex-col items-center gap-3 py-3 text-xs font-medium hover:bg-paper">
+            <Glyph name="right" className="text-muted" /><Dot tone={stageTone(stage)} /><span className="[writing-mode:vertical-rl]">{stage} · {cards.length}</span>
           </button>;
           const asking = cards.reduce((t, r) => t + (Number(r.deal.askingPrice) || 0), 0);
           const editable = !FIXED.includes(stage);
           const hasPct = meta?.completionPct !== undefined && meta?.completionPct !== null && meta?.completionPct !== '';
-          const tint = COLUMN_TINTS[idx % COLUMN_TINTS.length];
           return (
             <section
               key={stage}
@@ -318,40 +290,18 @@ export default function DealBoard({ rows }) {
               onDragOver={(e) => { e.preventDefault(); setOver(stage); }}
               onDragLeave={() => setOver((o) => (o === stage ? null : o))}
               onDrop={(e) => drop(e, stage)}
-              className={cx(
-                'flex w-[252px] shrink-0 snap-start flex-col rounded-lg border transition-colors',
-                over === stage ? 'border-brand bg-brand-soft/50 ring-1 ring-brand/30' : tint,
-              )}
+              className={cx('group/stage flex w-[264px] shrink-0 snap-start flex-col transition-colors', over === stage && 'bg-paper')}
             >
-              <header className="relative flex items-start justify-between gap-1.5 border-b border-line/70 px-2.5 py-2">
-                <IconButton icon="left" label={'Collapse '+stage}  aria-expanded="true" onClick={()=>fold(stage)} />
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-1">
-                    <h2 className={cx('inline-flex max-w-full items-center gap-1 truncate rounded-md px-2 py-0.5 text-2xs font-bold leading-tight', stageBadgeClass(stage))}>
-                      <span className="truncate">{stage}</span>
-                      <span className="tabular-nums">({cards.length})</span>
-                    </h2>
-                    {hasPct && (
-                      <span
-                        title={`${meta.completionPct}% completion`}
-                        className="chip shrink-0 border border-line bg-surface/90 tabular-nums text-ink"
-                      >
-                        {meta.completionPct}%
-                      </span>
-                    )}
-                    {meta?.won && (
-                      <span className="chip shrink-0 bg-emerald-100 text-emerald-800 ring-1 ring-inset ring-emerald-500/25">
-                        Won
-                      </span>
-                    )}
-                    {meta?.closed && (
-                      <span className="chip shrink-0 bg-slate-200/80 text-slate-700">
-                        Closed
-                      </span>
-                    )}
-                  </div>
-                  <div className="mt-1 text-2xs font-medium tabular-nums text-muted">{asking ? `${gbpK(asking)} asking` : '\u00a0'}</div>
-                </div>
+              <header className="flex items-center gap-1.5 px-3 py-2">
+                <Dot tone={stageTone(stage)} />
+                <Heading as="h2" size="label" className="flex min-w-0 items-center gap-1.5">
+                  <span className="truncate text-sm text-ink">{stage}</span> <span className="tabular-nums">{cards.length}</span>
+                </Heading>
+                {hasPct && <span title={`${meta.completionPct}% completion`} className="text-2xs tabular-nums text-muted">{meta.completionPct}%</span>}
+                {meta?.won && <Tag tone="success">Won</Tag>}
+                {meta?.closed && <Tag>Closed</Tag>}
+                <span className="flex-1" />
+                <IconButton icon="left" label={'Collapse '+stage} aria-expanded="true" onClick={()=>fold(stage)} className="opacity-0 focus:opacity-100 group-hover/stage:opacity-100 [@media(hover:none)]:opacity-100" />
                 <ActionsMenu icon="more" label={`Stage options for ${stage}`} items={[
                   { label: 'Column settings', onClick: () => openColumnSettings(stage) },
                   ...(editable ? [
@@ -363,16 +313,17 @@ export default function DealBoard({ rows }) {
                   ] : []),
                 ]} />
               </header>
-              <div className="flex min-h-[110px] flex-1 flex-col gap-1.5 p-2">
+              <div className="flex min-h-[110px] flex-1 flex-col gap-2 px-2 pb-2">
                 {cards.map(({ deal, a }) => (
                   <DealCard key={deal.id} deal={deal} a={a} />
                 ))}
                 {!cards.length && <p className="px-1 py-4 text-center text-xs text-muted">Drag deals here</p>}
               </div>
+              <p className="border-t border-line px-3 py-2 text-xs text-muted lg:sticky lg:bottom-0 lg:bg-surface">{asking ? <><span className="font-medium tabular-nums text-ink">{gbpK(asking)}</span> asking</> : 'No asking prices'}</p>
             </section>
           );
         })}
-        <Button onClick={addStage}>Add stage</Button>
+        <div className="p-2"><Button onClick={addStage}>Add stage</Button></div>
       </div>
 
       {editingCol && (

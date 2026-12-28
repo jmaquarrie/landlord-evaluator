@@ -129,7 +129,7 @@ export default function CashflowTab({ deal, a, update }) {
             />
             <Metric label="Break-even rent" value={`${gbpK(breakEven)}/mo`} hint={`${pct(1 - breakEven / (inputs.rent || 1), 0)} headroom`} />
           </div>
-          <div className="panel-inset px-4 py-3 text-sm text-muted">
+          <div className="panel-inset px-3 py-2 text-sm text-muted">
             {brr.directMortgage
               ? 'Direct mortgage (no refinance): mortgage starts on day 1 with no bridging interest or holding period.'
               : <>During works: about <strong className="text-ink">{gbp(duringWorks)}/mo</strong> in holding costs{brr.bridge > 0 && (brr.purchaseMode === 'remortgage' ? ' and mortgage interest' : ' and bridging interest (rolled up into the bridge)')}. It's already counted in money left in.</>}

@@ -131,9 +131,9 @@ export default function ReportLibrary({ schema, dashboards, reloadDashboards, on
         </Group>
       )}
       {showing('mine') && load.data && !load.data.length && !q && !count && (
-        <div className="panel flex flex-wrap items-center justify-between gap-3 p-3">
+        <div className="panel flex flex-wrap items-center justify-between gap-3 p-3 sm:p-4">
           <p className="text-sm text-muted">No reports of your own yet.</p>
-          {session.isOwner && <Button size="sm" onClick={onStartBlank}>Make one</Button>}
+          {session.isOwner && <Button onClick={onStartBlank}>Make one</Button>}
         </div>
       )}
       {ready.length > 0 && (

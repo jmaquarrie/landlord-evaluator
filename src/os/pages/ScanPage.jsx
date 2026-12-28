@@ -59,8 +59,8 @@ function Scans() {
       <Card className="mb-3">
         <Input aria-label="Note" placeholder="Note, such as the property (optional)" value={note} onChange={(e) => setNote(e.target.value)} className="w-full" />
         <div className="mt-2.5 flex flex-nowrap items-center justify-between gap-2">
-          <Button size="md" disabled={busy} onClick={() => picker.current.click()}>Choose files</Button>
-          <Button size="md" variant="primary" disabled={busy} onClick={() => camera.current.click()}>{busy ? 'Sending…' : 'Take photo'}</Button>
+          <Button disabled={busy} onClick={() => picker.current.click()}>Choose files</Button>
+          <Button variant="primary" disabled={busy} onClick={() => camera.current.click()}>{busy ? 'Sending…' : 'Take photo'}</Button>
         </div>
         <p className="mt-1.5 text-xs text-muted">Pages sent together are read as one document.</p>
         <input ref={camera} type="file" accept="image/*" capture="environment" className="hidden" aria-label="Take photo" onChange={(e) => send(e.target)} />
@@ -216,7 +216,7 @@ function Review({ scan, reload }) {
           {updates && !plan.missing.length && (
             <>
               <p className="mb-1.5 text-sm text-ink">{updates.operation === 'update' ? 'Update' : 'Add'} <strong>{updates.label}</strong> at {plan.property?.name}</p>
-              <DataTable flush size="sm">
+              <DataTable flush>
                 <thead><tr><th>Field</th>{updates.operation === 'update' && <th>Now</th>}<th>New</th></tr></thead>
                 <tbody>{updates.changes.filter((c) => !['entity_id', 'rule_key'].includes(c.field)).map((c) => (
                   <tr key={c.field}><td>{changeLabel(c.field)}</td>{updates.operation === 'update' && <td className="text-muted">{shown(c.from)}</td>}<td className="font-medium">{shown(c.to)}</td></tr>

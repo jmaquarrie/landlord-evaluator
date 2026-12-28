@@ -54,7 +54,7 @@ function MoneyLines({day,detail,entity,property}){
     JSON.stringify([day,detail,entity,property]));
   if(lines.loading) return <Loading/>;
   if(lines.error) return <ErrorNotice error={lines.error}/>;
-  return <div className="mt-3 max-h-64 overflow-auto"><DataTable flush size="sm">
+  return <div className="mt-3 max-h-64 overflow-auto"><DataTable flush>
     <caption className="py-2 text-left font-semibold capitalize">{detail} this month</caption>
     <thead><tr><th>Date</th><th>Item</th><th>Property</th><th className="text-right">Amount</th></tr></thead>
     <tbody>{lines.data?.lines?.map(l=><tr key={l.id}>
@@ -82,7 +82,7 @@ function MonthSoFar() {
     return () => clearTimeout(t);
   }, [note.data, writing, reload]);
   if (!note.data?.words) return null;
-  return <p aria-label="The month so far" title={note.data.words} className="-mt-1 mb-3 line-clamp-3 min-w-0 max-w-3xl text-base leading-relaxed text-ink sm:mb-4 sm:text-lg">{note.data.words}</p>;
+  return <p aria-label="The month so far" title={note.data.words} className="-mt-1 mb-3 line-clamp-3 min-w-0 max-w-3xl text-base leading-relaxed text-ink sm:mb-4">{note.data.words}</p>;
 }
 
 export default function TodayPage() {
@@ -151,7 +151,7 @@ function KpiLink({ id, href, label, name = label, value, hint, tone = 'neutral',
         </>
       ) : heading}
       {!closed && <a className="block" href={href}>
-      <div className={cx('mt-0.5 truncate font-display text-xl font-bold leading-tight tabular-nums', valueTone)}>
+      <div className={cx('mt-0.5 truncate font-display text-xl font-semibold leading-tight tabular-nums', valueTone)}>
         {value}
       </div>
       {hint && <div className="truncate text-2xs text-muted">{hint}</div>}
@@ -439,7 +439,7 @@ function WeeklySummaryCard() {
       actions={
         <div className="flex items-center gap-2">
           <a href="#/dashboards" className="text-xs font-medium text-ink hover:underline">Full analytics</a>
-          <Button size="sm" disabled={refreshing || summary.loading} onClick={() => refresh(Boolean(hasCurrentWeek))}>
+          <Button disabled={refreshing || summary.loading} onClick={() => refresh(Boolean(hasCurrentWeek))}>
             {refreshing ? 'Writing…' : hasCurrentWeek ? 'Write again' : 'Write it now'}
           </Button>
         </div>
@@ -550,7 +550,7 @@ function NoticeList({ notices, busy, onClear }) {
             {n.message && <p className="whitespace-pre-line break-words text-xs text-muted"><LinkedText>{n.message}</LinkedText></p>}
             {n.call_id && <TextButton href={`#/calls/${encodeURIComponent(n.call_id)}`}>Open the call</TextButton>}
           </div>
-          <Button size="sm" disabled={busy === n.id} aria-label={`Clear ${n.title}`} onClick={() => onClear(n.id)}>Clear</Button>
+          <Button disabled={busy === n.id} aria-label={`Clear ${n.title}`} onClick={() => onClear(n.id)}>Clear</Button>
         </li>
       ))}
     </ul>
@@ -619,7 +619,7 @@ function DayIcon({ day }) {
   return (
     <span className="flex h-8 w-8 shrink-0 flex-col overflow-hidden rounded-md border border-line bg-surface text-center leading-none" title={say({ weekday: 'long', day: 'numeric', month: 'long' })}>
       <span className="bg-paper py-0.5 text-2xs font-medium leading-none text-muted" aria-hidden="true">{say({ month: 'short' }).slice(0, 3)}</span>
-      <span className="flex flex-1 items-center justify-center text-xs font-bold tabular-nums text-ink" aria-hidden="true">{date.getUTCDate()}</span>
+      <span className="flex flex-1 items-center justify-center text-xs font-semibold tabular-nums text-ink" aria-hidden="true">{date.getUTCDate()}</span>
       <span className="sr-only">{say({ day: 'numeric', month: 'long' })}</span>
     </span>
   );

@@ -7,7 +7,7 @@ import { confirmDialog } from '../ConfirmDialog.jsx';
 export function BlockedBy({ task, byId }) {
   const names = blockersOf(task, byId).map((t) => t.name);
   if (!names.length) return null;
-  return <Tag tone="warning" title={names.join(', ')}>Blocked by {names[0]}{names.length > 1 && ` and ${names.length - 1} more`}</Tag>;
+  return <Tag tone="warning" className="max-w-full" title={names.join(', ')}>{`Blocked by ${names[0]}${names.length > 1 ? ` and ${names.length - 1} more` : ''}`}</Tag>;
 }
 
 /** Asks whether to move every task waiting for this one by the same number of days. onSaved(task) after each. */

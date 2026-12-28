@@ -20,7 +20,7 @@ export function useSettingsSearch({ dark = false } = {}) {
     import('virtual:settings-index').then((m) => { kept = m.default; setIndex(kept); }).catch(() => {}); // page names still work
   }, [wanted]);
   const box = (
-    <Input type="search" size={dark ? 'sm' : 'md'} aria-label="Search settings" placeholder="Search settings" value={query}
+    <Input type="search" aria-label="Search settings" placeholder="Search settings" value={query}
       onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') setQuery(''); }} className="w-full" />
   );
   const results = wanted ? searchSettings(index, query, { isAdmin: session.isAdmin }) : null;

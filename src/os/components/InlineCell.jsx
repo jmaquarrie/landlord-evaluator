@@ -83,7 +83,7 @@ export default function InlineCell({
       >
         {type === 'select' ? (
           <Picker
-            size="sm"
+           
             aria-label={label || field}
             value={draft}
             autoFocus
@@ -102,7 +102,7 @@ export default function InlineCell({
           </Picker>
         ) : (
           <Input
-            size="sm"
+           
             type={type}
             aria-label={label || field}
             value={draft}

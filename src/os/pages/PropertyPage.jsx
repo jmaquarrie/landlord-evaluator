@@ -10,7 +10,7 @@ import PortalLinkButton from '../components/PortalLinkButton.jsx';
 import { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { Button, Card, EmptyState, Notice, Row, Sections, Select, Stat, Tag, TextInput, cx, TextButton, Heading, Caret, FigureRow, Info } from '../../components/ui.jsx';
+import { Button, Card, IconButton, Notice, Row, Sections, Select, Stat, Tag, TextInput, cx, TextButton, Heading, Caret, FigureRow, Info } from '../../components/ui.jsx';
 import { toastSaved } from '../toast.js';
 import { lookupPostcode } from '../../lib/data/postcodes.js';
 import { navigate } from '../../router.js';
@@ -40,6 +40,8 @@ import { stored } from '../../lib/format.js';
 import { PropertyRentalRules } from './RentalRulesPage.jsx';
 import { Journey } from './Investor.jsx';
 import { TranscriptModal, formatLondonDateTime } from '../components/CallsInbox.jsx';
+import { endpoint, openRepairs } from '../plan/Maintenance.jsx';
+import RecordSummary from '../components/RecordSummary.jsx';
 import FormModal, { Fields, More, Rows } from '../components/FormModal.jsx';
 
 export { tenancyFlags };
@@ -54,11 +56,12 @@ export default function PropertyPage({ id, tab }) {
 function Property({ id, address }) {
   const session = useSession();
   const prop = useLoad(() => api.get(`/api/properties/${id}`), id);
+  const repairs = useLoad(() => (session.can('work') ? api.get(endpoint(id)).then(openRepairs).catch(() => 0) : Promise.resolve(0)), `open-repairs-${id}`);
   if (prop.loading) return <SkeletonDetail />;
   if (prop.error) return <RecordError error={prop.error} name="Property" onRetry={prop.reload} back={{ label: 'properties', href: '#/portfolio' }} />;
   const p = prop.data;
   const canWrite = session.canWrite(p.entity_id);
-  const tabs = tabsFor(PROPERTY_TABS, session);
+  const tabs = tabsFor(PROPERTY_TABS, session).map((t) => (t.id === 'maintenance' ? { ...t, count: repairs.data } : t));
   const { tab, section } = findSection(tabs, address);
   const parts = {
     projects: () => <PropertyProjects p={p} />,
@@ -108,6 +111,7 @@ function Property({ id, address }) {
   return (
     <PropertyFrame p={p} canWrite={canWrite} reload={prop.reload} tabs={tabs} tab={tab.id}>
       {overview && <>
+        <RecordSummary type="property" id={p.id} />
         <PropertyFigures p={p} />
         <DailyBrief Card={PlainSection} title="Needs doing" filter={{ property_id: p.id }} count={0} on={p.name} />
         <LatestActivity p={p} />
@@ -166,8 +170,8 @@ function PropertyFrame({ p, canWrite, reload, tabs, tab, children }) {
       subtitle={[p.address, p.postcode, NATIONS.find((n) => n.value === p.nation)?.label, p.strategy && p.strategy !== 'single_let' ? STRATEGIES.find((s) => s.value === p.strategy)?.label : null].filter(Boolean).join(' · ')}
       tags={<EntityChip id={p.entity_id} />}
       actions={<>
-        {canWrite && <Button size="sm" onClick={() => setEditing(true)}>Edit</Button>}
-        <RecordRecipe type="property" record={p} size="sm">{canWrite && <PortalLinkButton kind="tenant_repair" propertyId={p.id} label="Tenant repair link" />}</RecordRecipe>
+        {canWrite && <Button onClick={() => setEditing(true)}>Edit</Button>}
+        <RecordRecipe type="property" record={p}>{canWrite && <PortalLinkButton kind="tenant_repair" propertyId={p.id} label="Tenant repair link" />}</RecordRecipe>
       </>}
       note={tab !== 'maintenance' && p.postcode && <AreaFlags postcode={p.postcode} />}
       details={<>
@@ -189,7 +193,7 @@ function PropertyFrame({ p, canWrite, reload, tabs, tab, children }) {
         <AgentCard p={p} agent={agent.data} canWrite={canWrite} onSet={() => setEditing(true)} />
         <MainPhotoCard p={p} canWrite={canWrite} reload={reload} />
         <PropertyMapCard p={p} />
-        {session.can('owners') && <Card title="Ownership history" info="Money is booked to whoever owned the property on the day" actions={session.isOwner && <Button size="sm" onClick={() => setTransferring(true)}>Transfer</Button>}>
+        {session.can('owners') && <Card title="Ownership history" info="Money is booked to whoever owned the property on the day" actions={session.isOwner && <Button onClick={() => setTransferring(true)}>Transfer</Button>}>
           <ErrorNotice error={history.error} />
           {(history.data || []).map((h) => (
             <div key={h.id} className="flex flex-wrap items-center justify-between gap-2 border-t border-line py-2 text-sm first:border-t-0">
@@ -517,8 +521,8 @@ function MainPhotoCard({ p, canWrite, reload }) {
       title="Property photo"
       actions={canWrite && p.photo_id && (
         <div className="flex gap-1">
-          <Button size="sm" disabled={busy} onClick={() => input.current?.click()}>{busy ? 'Saving…' : 'Change'}</Button>
-          <Button size="sm" disabled={busy} title="The file stays in Documents" onClick={() => run(() => api.patch(`/api/properties/${p.id}`, { photo_id: null }))}>Clear</Button>
+          <Button disabled={busy} onClick={() => input.current?.click()}>{busy ? 'Saving…' : 'Change'}</Button>
+          <Button disabled={busy} title="The file stays in Documents" onClick={() => run(() => api.patch(`/api/properties/${p.id}`, { photo_id: null }))}>Clear</Button>
         </div>
       )}
     >
@@ -561,13 +565,13 @@ function AgentCard({ p, agent, canWrite, onSet }) {
     return (
       <Card title="Letting agent">
         <p className="text-sm text-muted">Not set.</p>
-        {canWrite && <Button size="sm" className="mt-3" onClick={onSet}>Set agent</Button>}
+        {canWrite && <Button className="mt-3" onClick={onSet}>Set agent</Button>}
       </Card>
     );
   }
   if (!agent) return <Card title="Letting agent"><Loading /></Card>;
   return (
-    <Card title="Letting agent" actions={canWrite && <Button size="sm" onClick={onSet}>Change</Button>}>
+    <Card title="Letting agent" actions={canWrite && <Button onClick={onSet}>Change</Button>}>
       <a href={`#/contact/${agent.id}`} className="font-medium text-ink hover:underline">{agent.company || agent.name}</a>
       <div className="mt-1 text-sm text-muted">{[agent.company ? agent.name : null, agent.email, agent.phone].filter(Boolean).join(' · ')}</div>
       {mail && (
@@ -607,7 +611,7 @@ export function PropertyEdit({property,onSaved}) {
   const [editing,setEditing]=useState(false);
   if(!property || !session.canWrite(property.entity_id)) return null;
   return <span onClick={e=>e.stopPropagation()}>
-    <Button size="sm" onClick={()=>setEditing(true)}>Edit</Button>
+    <IconButton icon="edit" label={`Edit ${property.name}`} onClick={()=>setEditing(true)}/>
     {editing && <PropertyEditor property={property} close={()=>setEditing(false)} reload={onSaved}/>}
   </span>;
 }
@@ -776,7 +780,7 @@ function Compliance({ p, canWrite }) {
                       <Caret open={isOpen} />
                       <span className="truncate">{label(c.rule_key)}</span>
                     </button>
-                    <span className="text-xs text-muted sm:text-sm sm:text-ink">{dayMonth(c.last_done)}</span>
+                    <span className="text-sm text-muted  sm:text-ink">{dayMonth(c.last_done)}</span>
                     <span>
                       {c.next_due ? <Tag tone={dueTone(c.next_due)}>{dueLabel(c.next_due)}</Tag> : <span className="text-sm text-muted">—</span>}
                     </span>
@@ -786,11 +790,11 @@ function Compliance({ p, canWrite }) {
                       </Tag>
                     </span>
                     <div className="flex items-center justify-end gap-1">
-                      <Button size="sm" onClick={() => toggleOpen(c.id)}>
+                      <Button onClick={() => toggleOpen(c.id)}>
                         {isOpen ? 'Hide files' : 'Files'}
                       </Button>
                       {canWrite && (
-                        <Button size="sm" onClick={() => setEditing(c)}>
+                        <Button onClick={() => setEditing(c)}>
                           Edit
                         </Button>
                       )}
@@ -891,9 +895,9 @@ function UntiedLines({ p, lines, canChange, onDone }) {
       <ErrorNotice error={error} />
       {canChange && <div className="flex flex-wrap items-center gap-2 border-b border-line pb-2.5">
         <span className="mr-auto text-xs text-muted">{ticked.ids.length ? `${ticked.ids.length} selected` : 'Tick the lines that belong to this property'}</span>
-        {ticked.ids.length < lines.length ? <Button size="sm" onClick={ticked.all}>Select all</Button> : <Button size="sm" onClick={ticked.clear}>Clear</Button>}
-        <Button size="sm" disabled={busy || !ticked.ids.length} onClick={() => tie(null)}>Not for one property</Button>
-        <Button size="sm" variant="primary" disabled={busy || !ticked.ids.length} onClick={() => tie(p.id)}>Tie to {p.name}</Button>
+        {ticked.ids.length < lines.length ? <Button onClick={ticked.all}>Select all</Button> : <Button onClick={ticked.clear}>Clear</Button>}
+        <Button disabled={busy || !ticked.ids.length} onClick={() => tie(null)}>Not for one property</Button>
+        <Button variant="primary" disabled={busy || !ticked.ids.length} onClick={() => tie(p.id)}>Tie to {p.name}</Button>
       </div>}
       <ul className="max-h-96 divide-y divide-line overflow-y-auto">
         {lines.map((l) => (

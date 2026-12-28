@@ -67,10 +67,10 @@ export function plainWords(f) {
 const numbers = (s) => (String(s).match(/\d[\d,]*(?:\.\d+)?/g) || []).map((n) => n.replace(/,/g, ''));
 
 /** The AI's words if they are short enough and every figure in them is one it was given, or else null. */
-export function checkedWords(words, facts) {
+export function checkedWords(words, facts, most = MOST) {
   const text = typeof words === 'string' ? words.replace(/\s+/g, ' ').trim() : '';
   const given = new Set(numbers(JSON.stringify(facts)));
-  return text && text.length <= MOST && numbers(text).every((n) => given.has(n)) ? text : null;
+  return text && text.length <= most && numbers(text).every((n) => given.has(n)) ? text : null;
 }
 
 const RULES = 'Rules that always apply: use only the supplied facts for this month so far. Copy figures exactly as digits and never work out, round or invent one. '

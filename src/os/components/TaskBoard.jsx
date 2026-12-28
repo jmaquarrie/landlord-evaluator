@@ -3,15 +3,15 @@ import { BlockedBy } from './TaskChain.jsx';
 import EventLink from '../components/EventLink.jsx';
 // Reusable Kanban task board for single-project (ProjectPage) or multi-project (TasksPage) views.
 import { useState } from 'react';
-import { cx, IconButton, Glyph } from '../../components/ui.jsx';
-import { groupBy, priorities, states, statusOf, statusTone } from '../../lib/taskWorkspace.js';
+import { Avatar, Dot, Heading, cx, IconButton, Glyph } from '../../components/ui.jsx';
+import { groupBy, priorities, states, statusDot, statusOf } from '../../lib/taskWorkspace.js';
 import { StatusBox } from './TaskField.jsx';
-import { dayMonth, daysUntil, initials } from '../format.js';
+import { dayMonth, daysUntil } from '../format.js';
 
 const FLAGS = {
   urgent: 'text-rose-700',
   high: 'text-amber-700',
-  normal: 'text-sky-700',
+  normal: 'text-muted',
   low: 'text-muted',
 };
 
@@ -39,9 +39,10 @@ export default function TaskBoard({
   const due = (t) => t.due_on && !t.done_at && daysUntil(t.due_on) < 0;
 
   return (
-    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+    <div className="grid grid-cols-1 border-y border-line max-sm:divide-y max-sm:divide-line sm:grid-cols-2 sm:divide-x sm:divide-line xl:grid-cols-4">
       {Object.entries(states).map(([key, label]) => {
         const items = tasks.filter((t) => statusOf(t) === key);
+        const late = items.filter(due).length;
         return (
           <section
             key={key}
@@ -53,16 +54,18 @@ export default function TaskBoard({
               if (dragged) onStatusChange?.(dragged, key);
               setDragId(null);
             }}
-            className={cx('min-h-32 rounded-lg bg-ink/[.05] p-2', dragId && 'ring-1 ring-brand/25')}
+            className={cx('flex min-h-32 flex-col', dragId && 'bg-paper/60')}
           >
-            <div className="mb-2 flex items-center gap-2 p-1">
-              <h2 className={cx('rounded-md px-2 py-1 text-xs font-semibold', statusTone[key])}>{label}</h2>
-              <span className="text-xs text-muted">{items.length}</span>
+            <div className="flex min-h-[40px] items-center gap-1.5 px-3 py-1.5">
+              <Dot tone={statusDot[key]} />
+              <Heading as="h2" size="label" className="flex items-center gap-1.5"><span className="text-sm text-ink">{label}</span> <span className="tabular-nums">{items.length}</span></Heading>
+              <span className="flex-1" />
               {onAddTask && key !== 'done' && <EventLink/>}
               {onAddTask && key !== 'done' && (
-                <IconButton icon="add" label={`Add to ${label}`} className="ml-auto" onClick={() => onAddTask(key)} />
+                <IconButton icon="add" label={`Add to ${label}`} onClick={() => onAddTask(key)} />
               )}
             </div>
+            <div className="flex-1 px-2">
             {items.map((t) => {
               const project = projectById.get(t.project_id);
               const writable = project ? canWriteProject(project) : false;
@@ -77,7 +80,7 @@ export default function TaskBoard({
                     setDragId(t.id);
                   }}
                   onDragEnd={() => setDragId(null)}
-                  className="panel mb-2 p-3 hover:border-brand/50"
+                  className="panel mb-2 p-3 sm:p-4 hover:border-edge"
                 >
                   <button type="button" className="block w-full space-y-2 text-left" onClick={() => onTaskClick?.(t)}>
                     <span className="block break-words text-xs text-muted">
@@ -109,16 +112,14 @@ export default function TaskBoard({
                         <FlagIcon />
                         {priorities[t.priority || 'normal']}
                       </span>
-                      <span className={cx('text-xs tabular-nums', due(t) ? 'font-semibold text-rose-700' : 'text-muted')}>
-                        {t.due_on ? (daysUntil(t.due_on) === 0 ? 'Today' : dayMonth(t.due_on)) : '—'}
+                      <span className={cx('inline-flex items-center gap-1 text-xs tabular-nums', due(t) ? 'font-semibold text-rose-700' : 'text-muted')}>
+                        <Glyph name="calendar" className="!h-3 !w-3" />{t.due_on ? (daysUntil(t.due_on) === 0 ? 'Today' : dayMonth(t.due_on)) : '—'}
                       </span>
                     </span>
                   </button>
                   <div className="mt-3 flex flex-wrap items-center justify-between gap-1 border-t border-line pt-2">
                     <span title={who || 'Unassigned'} className="flex min-w-0 items-center gap-1.5 text-xs">
-                      <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-brand-soft text-2xs font-bold text-brand">
-                        {who ? initials(who) : '–'}
-                      </span>
+                      <Avatar name={who} />
                       <span className="truncate">{who?.split(' ')[0] || 'Unassigned'}</span>
                     </span>
                     <div className="flex items-center gap-1">
@@ -130,6 +131,8 @@ export default function TaskBoard({
               );
             })}
             {!items.length && <p className="py-4 text-center text-xs text-muted">No tasks</p>}
+            </div>
+            <p className="border-t border-line px-3 py-2 text-xs text-muted">{late > 0 ? <span className="font-medium text-rose-700">{late} overdue</span> : `${items.filter((t) => t.due_on && !t.done_at).length} with a date`}</p>
           </section>
         );
       })}

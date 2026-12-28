@@ -38,7 +38,7 @@ export default function LongTermTab({ deal, a, update }) {
         actions={
           <Segmented
             label="Comparison"
-            size="sm"
+           
             value={mode}
             onChange={setMode}
             options={[

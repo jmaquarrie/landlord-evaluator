@@ -60,9 +60,9 @@ export default function Countdowns(){
         <progress className="my-2 block h-1 w-full accent-brand" max="20000" value={left}/>
         {error && <p role="alert">{error}</p>}
         <div className="flex gap-2">
-          <Button size="sm" onClick={()=>control(item.run_id,'pause')}>Pause</Button>
-          {item.step_type!=='approval.ask' && <Button size="sm" onClick={()=>control(item.run_id,'skip-step',item.id)}>Skip this step</Button>}
-          <Button size="sm" variant="danger"  onClick={()=>control(item.run_id,'cancel')}>Stop</Button>
+          <Button onClick={()=>control(item.run_id,'pause')}>Pause</Button>
+          {item.step_type!=='approval.ask' && <Button onClick={()=>control(item.run_id,'skip-step',item.id)}>Skip this step</Button>}
+          <Button variant="danger"  onClick={()=>control(item.run_id,'cancel')}>Stop</Button>
         </div>
       </section>;
     })}

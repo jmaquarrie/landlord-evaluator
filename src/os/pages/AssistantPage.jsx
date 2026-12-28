@@ -143,7 +143,7 @@ export function ChaserSettings() {
   };
   return (
     <Card title="Message wording" info="Chasers and repair messages. Drafts only, sent after you approve"
-      actions={<><Button size="sm" onClick={() => run(true)}>Preview</Button><Button size="sm" onClick={() => run(false)}>Draft now</Button></>}>
+      actions={<><Button onClick={() => run(true)}>Preview</Button><Button onClick={() => run(false)}>Draft now</Button></>}>
       <ErrorNotice error={error} />
       {msg && <Notice>{msg}</Notice>}
       <div className="mt-3 space-y-3">

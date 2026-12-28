@@ -95,7 +95,7 @@ export function SellOrHold({ p, years }) {
     <div className="space-y-3 sm:space-y-4">
       <div className="panel p-3 sm:p-4 text-ink">
         <div className="text-xs font-medium text-muted">After {x.years} years, in today's assumptions</div>
-        <div className="mt-1 font-display text-2xl font-bold text-ink"><span className="text-brand">{x.better === 'hold' ? 'Holding' : 'Selling now'}</span> comes out about {g(x.difference)} ahead</div>
+        <div className="mt-1 font-display text-xl font-semibold text-ink"><span className="text-brand">{x.better === 'hold' ? 'Holding' : 'Selling now'}</span> comes out about {g(x.difference)} ahead</div>
       </div>
       <div className="grid gap-3 sm:gap-4 md:grid-cols-2">
         <Card title="Sell now">
@@ -242,7 +242,7 @@ export function CalendarSettings() {
       {link.data && (
         <>
           <div className="flex flex-wrap gap-2">
-            <Input size="sm" aria-label="Calendar address" readOnly className="min-w-0 flex-1 font-mono" value={link.data.url} onFocus={(e) => e.target.select()} />
+            <Input aria-label="Calendar address" readOnly className="min-w-0 flex-1 font-mono" value={link.data.url} onFocus={(e) => e.target.select()} />
             <Button onClick={async () => { await navigator.clipboard?.writeText(link.data.url); setCopied(true); }}>{copied ? 'Copied' : 'Copy'}</Button>
             <Button onClick={rotate}>New address</Button>
           </div>

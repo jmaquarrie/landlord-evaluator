@@ -2,17 +2,21 @@
 // star the core team, save views, act on many rows at once.
 import EnrolRecords from '../components/EnrolRecords.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Card, EmptyState, Notice, Segmented, Select, Tag, TextArea, TextInput, Toggle, cx, Chip, IconButton, Heading, DataTable, Input, Picker, Glyph, StarButton, Info } from '../../components/ui.jsx';
+import { Button, Card, EmptyState, Avatar, Chip, Notice, Select, Tag, TextArea, TextInput, Toggle, cx, IconButton, Heading, DataTable, Picker, Glyph, StarButton, Info } from '../../components/ui.jsx';
 import { toastSaved } from '../toast.js';
 import InlineCell from '../components/InlineCell.jsx';
 import RecordDrawer from '../components/RecordDrawer.jsx';
 import { hashQuery, navigate, useNewLink } from '../../router.js';
-import ObjectActions from '../components/ObjectActions.jsx';
+import ListBar, { ListFrame } from '../components/ListBar.jsx';
+import ListTable from '../components/ListTable.jsx';
+import ColumnEditor from '../components/ColumnEditor.jsx';
+import { useContactViews } from '../components/ContactViews.jsx';
+import { usePhone } from '../../lib/phone.js';
 import { api, useLoad } from '../api.js';
 import { confirmDialog, promptDialog } from '../ConfirmDialog.jsx';
 import { useSession } from '../session.jsx';
 import { CustomFieldInputs, ErrorNotice, PageHeader, RequireServer, SkeletonTable, formatCustom, useContextMenu, useFieldDefs } from '../components.jsx';
-import { dayMonth, initials } from '../format.js';
+import { dayMonth } from '../format.js';
 import { ownerName } from '../components/RecordOwner.jsx';
 
 import { companyLookup, tradeCounts } from '../../lib/contactDirectory.js';
@@ -41,6 +45,9 @@ const KIND_TONE = {
   'JV partner': 'bg-violet-50 text-violet-800',
 };
 
+/** What kind of contact or company this is, in its own colour everywhere. */
+export const KindTag = ({ kind }) => <span className={cx('chip', KIND_TONE[kind] || 'bg-paper text-ink/80')}>{kind}</span>;
+
 export default function ContactsPage({ initialTab = 'contacts' }) {
   return (
     <RequireServer title={initialTab === 'companies' ? 'Companies' : 'Contacts'}>
@@ -57,10 +64,6 @@ export function companyHref(company) {
   return `#/company/${encodeURIComponent(company.id)}`;
 }
 
-function defaultLayout() {
-  return typeof window !== 'undefined' && window.innerWidth < 640 ? 'cards' : 'table';
-}
-
 function Contacts({ initialTab = 'contacts' }) {
   const isCompanies = initialTab === 'companies';
   const session = useSession();
@@ -73,14 +76,19 @@ function Contacts({ initialTab = 'contacts' }) {
   const [view, setView] = useState(wanted);
   const [q, setQ] = useState('');
   const [trade, setTrade] = useState(wanted.trade ?? null);
+  const [kind, setKind] = useState(wanted.kind || '');
+  const [choosing, setChoosing] = useState(false);
+  const [picking, setPicking] = useState(false); // ticks on a phone's simple rows
+  const phone = usePhone();
+  const views = useContactViews(isCompanies ? 'companies' : 'contacts');
   const [selected, setSelected] = useState(new Set());
   const [enrolling, setEnrolling] = useState(false);
   const [editing, setEditing] = useState(null);
   useNewLink('contact', () => setEditing({}));
   const [error, setError] = useState(null);
   const [showArchive, setShowArchive] = useState(false);
-  const [contactLayout, setContactLayout] = useState(defaultLayout);
-  const [companyLayout, setCompanyLayout] = useState(defaultLayout);
+  const [contactLayout, setContactLayout] = useState('table');
+  const [companyLayout, setCompanyLayout] = useState('table');
   const [companyQ, setCompanyQ] = useState('');
   const [companySort, setCompanySort] = useState({ key: 'name', dir: 'asc' });
   const [editingCompany, setEditingCompany] = useState(null);
@@ -155,6 +163,7 @@ function Contacts({ initialTab = 'contacts' }) {
     const f = view.filter || {};
     if (f.core) r = r.filter((c) => c.core_team);
     if (f.kinds) r = r.filter((c) => f.kinds.includes(c.kind));
+    if (kind) r = r.filter((c) => c.kind === kind);
     if (trade) r = r.filter((c) => c.trades?.includes(trade));
     if (q.trim()) {
       const n = q.trim().toLowerCase();
@@ -175,7 +184,7 @@ function Contacts({ initialTab = 'contacts' }) {
       const cmp = typeof x === 'number' && typeof y === 'number' ? x - y : collator.compare(x,y);
       return view.dir === 'desc' ? -cmp : cmp;
     });
-  }, [contacts.data, companyFor, view, trade, q]);
+  }, [contacts.data, companyFor, view, trade, kind, q]);
 
   const contactCountByCompany = useMemo(() => {
     const counts = new Map();
@@ -187,7 +196,7 @@ function Contacts({ initialTab = 'contacts' }) {
   }, [contacts.data, companyFor]);
 
   const companyRows = useMemo(() => {
-    let r = companyList;
+    let r = kind ? companyList.filter((co) => co.kind === kind) : companyList;
     if (companyQ.trim()) {
       const n = companyQ.trim().toLowerCase();
       r = r.filter((co) => [co.name, co.kind, co.email, co.phone, co.website, co.address, ...(co.tags || [])].some((x) => x?.toLowerCase().includes(n)));
@@ -203,7 +212,7 @@ function Contacts({ initialTab = 'contacts' }) {
       const cmp = typeof x === 'number' && typeof y === 'number' ? x - y : collator.compare(x,y);
       return companySort.dir === 'desc' ? -cmp : cmp;
     });
-  }, [companyList, companyQ, companySort, contactCountByCompany]);
+  }, [companyList, kind, companyQ, companySort, contactCountByCompany]);
 
   const sortCompaniesBy = (key) => setCompanySort((s) => ({ key, dir: s.key === key && s.dir === 'asc' ? 'desc' : 'asc' }));
   const deleteCompany = async (co) => {
@@ -245,7 +254,7 @@ function Contacts({ initialTab = 'contacts' }) {
   const keepView = async () => {
     const name = await promptDialog({ title: 'Save this view', label: 'View name', value: view.name === 'All' ? '' : view.name, confirmLabel: 'Save view' });
     if (!name) return;
-    saveView({ ...view, name, trade });
+    saveView({ ...view, name, trade, kind });
     navigate(viewHref(name).slice(1));
   };
   const dropView = () => { deleteView(view.name); navigate('/contacts'); };
@@ -253,10 +262,12 @@ function Contacts({ initialTab = 'contacts' }) {
     setView(v);
     setContactLimit(PAGE_SIZE);
     setTrade(v.trade ?? null);
+    setKind(v.kind || '');
     setSelected(new Set());
   };
   if (wanted.name !== view.name) applyView(wanted); // another view was picked in the bar
 
+  const narrowed = () => { setContactLimit(PAGE_SIZE); setSelected(new Set()); };
   const patchMany = async (fn) => {
     setError(null);
     try {
@@ -313,7 +324,7 @@ function Contacts({ initialTab = 'contacts' }) {
     if (col?.def) return formatCustom(col.def, c.custom?.[col.def.key]);
     switch (key) {
       case 'kind':
-        return <span className={cx('chip', KIND_TONE[c.kind] || 'bg-paper text-ink/80')}>{c.kind}</span>;
+        return <KindTag kind={c.kind} />;
       case 'company': {
         const co = companyFor(c);
         const label = co?.name || c.company;
@@ -382,207 +393,118 @@ function Contacts({ initialTab = 'contacts' }) {
   const visible = rows.slice(0, contactLimit);
   const allSelected = visible.length > 0 && visible.every((r) => selected.has(r.id));
   const visibleCols = contactLayout === 'list' ? [] : view.columns.filter((k) => allColumns.some((c) => c.key === k));
+  const cards = (isCompanies ? companyLayout : contactLayout) === 'cards';
+  const tick = (c) => (
+    <input type="checkbox" aria-label={`Select ${c.name}`} checked={selected.has(c.id)} className="h-4 w-4 shrink-0 accent-brand"
+      onChange={() => setSelected((s) => {
+        const n = new Set(s);
+        n.has(c.id) ? n.delete(c.id) : n.add(c.id);
+        return n;
+      })} />
+  );
+  const rowButtons = (type, r, openMenu) => (
+    <span className="inline-flex items-center gap-0.5">
+      <IconButton icon="eye" label={`Quick peek ${r.name}`} onClick={() => setPeek({ type, id: r.id })} />
+      <IconButton icon="more" label={`Actions for ${r.name}`} onClick={(e) => openMenu(e, r)} />
+    </span>
+  );
+  // What a column holds, for the sums along the bottom.
+  const held = (key) => (c) => (key.startsWith('custom.') ? c.custom?.[key.slice(7)] : key === 'company' ? companyFor(c)?.name || c.company : key === 'owner_user_id' ? ownerName(session, c[key]) : c[key]);
+  const contactColumns = [
+    { key: 'tick', label: '', className: 'w-8', head: (
+      <input type="checkbox" aria-label="Select visible contacts" checked={allSelected} className="h-4 w-4 accent-brand align-middle"
+        onChange={() => setSelected(allSelected ? new Set() : new Set(visible.map((r) => r.id)))} />
+    ), render: tick },
+    { key: 'name', label: 'Name', icon: 'people', sortable: true, className: 'no-line', render: (c) => (
+      <div className="flex items-center gap-1.5">
+        <StarButton on={!!c.core_team} disabled={!canWrite} onClick={() => toggleStar(c)} label={c.core_team ? `Remove ${c.name} from core team` : `Add ${c.name} to core team`} />
+        <button type="button" onClick={() => navigate(`/contact/${c.id}`)} className="flex items-center gap-2 text-left font-medium text-ink hover:underline">
+          <Avatar name={c.name} />
+          <span className="min-w-0 truncate">{c.name}
+            {contactLayout === 'list' && <span className="block truncate text-xs font-normal text-muted">{[companyFor(c)?.name, c.kind].filter(Boolean).join(' · ')}</span>}
+          </span>
+        </button>
+        {c.do_not_call && <Tag tone="danger" title="Do not call (hard block)">DNC</Tag>}
+      </div>
+    ) },
+    ...visibleCols.map((k) => ({ key: k, label: allColumns.find((c) => c.key === k).label, sortable: true, value: held(k), onHide: () => toggleColumn(k), render: (c) => renderCell(c, k) })),
+    { key: 'actions', label: '', align: 'right', className: 'w-9', render: (c) => rowButtons('contact', c, rowMenu) },
+  ];
 
   const companyUrl = (w) => (/^https?:\/\//i.test(w) ? w : `https://${w}`);
+  const inlineCompany = (field, type, scheme) => (co) => (
+    <InlineCell field={field} type={type} label={`${co.name} ${field}`} value={co[field] || ''} canEdit={canWrite} onSave={(patch) => saveCompanyInline(co, patch)}
+      display={co[field] ? <a href={`${scheme}:${co[field]}`} onClick={(e) => e.stopPropagation()} className="text-ink hover:underline">{co[field]}</a> : '—'} />
+  );
+  const companyColumns = [
+    { key: 'name', label: 'Name', icon: 'folder', sortable: true, render: (co) => (
+      <a href={companyHref(co)} className="flex items-center gap-2 text-left font-medium text-ink hover:underline"><Avatar company name={co.name} />{co.name}</a>
+    ) },
+    { key: 'kind', label: 'Type', sortable: true, render: (co) => (co.kind ? <KindTag kind={co.kind} /> : '—') },
+    { key: 'contacts', label: 'Contacts', icon: 'people', align: 'right', sortable: true, value: (co) => contactCountByCompany.get(co.id) || 0, render: (co) => <a href={companyHref(co)} className="font-medium text-ink hover:underline">{contactCountByCompany.get(co.id) || 0}</a> },
+    { key: 'email', label: 'Email', sortable: true, render: inlineCompany('email', 'email', 'mailto') },
+    { key: 'phone', label: 'Phone', sortable: true, render: inlineCompany('phone', 'tel', 'tel') },
+    { key: 'website', label: 'Website', sortable: true, render: (co) => (co.website ? <a href={companyUrl(co.website)} target="_blank" rel="noreferrer" className="text-ink hover:underline">{co.website.replace(/^https?:\/\//i, '')}</a> : '—') },
+    { key: 'tags', label: 'Tags', sortable: true, render: (co) => (co.tags?.length ? <span className="flex flex-wrap gap-1">{co.tags.map((t) => <span key={t} className="chip bg-paper text-ink/80">{t}</span>)}</span> : '—') },
+    ...(session.accounts.length > 1 ? [{ key: 'owner_user_id', label: 'Record owner', sortable: true, value: (co) => ownerName(session, co.owner_user_id), render: (co) => ownerName(session, co.owner_user_id) || '—' }] : []),
+    ...(canWrite ? [{ key: 'actions', label: '', align: 'right', className: 'w-9', render: (co) => rowButtons('company', co, companyMenu) }] : []),
+  ];
+  const layoutItems = (now, set) => [
+    !isCompanies && { label: 'List', icon: 'list', selected: now === 'list', onClick: () => set('list') },
+    { label: 'Table', icon: 'table', selected: now === 'table', onClick: () => set('table') },
+    { label: 'Cards', icon: 'cards', selected: now === 'cards', onClick: () => set('cards') },
+  ].filter(Boolean);
+  const kindFilter = (list, set) => ({ key: 'kind', label: 'Type', value: kind, onChange: set, options: [{ value: '', label: 'Every type' }, ...[...new Set(list.map((x) => x.kind).filter(Boolean))].sort().map((k) => ({ value: k, label: k }))] });
+  const more = (shownNow, all, words, onMore) => (cards || shownNow < all) && (
+    <div className="flex items-center justify-between px-3 py-2 text-xs text-muted sm:px-5">
+      <span className="tabular-nums" role="status">{shownNow < all ? `${shownNow} of ` : ''}{all} {words}</span>
+      {shownNow < all && <Button onClick={onMore}>Show more {words}</Button>}
+    </div>
+  );
 
-  const companiesCard = (
-    <Card padded={false}>
-      <div className="flex flex-wrap items-center gap-2 border-b border-line px-2.5 py-2">
-        <Input
-          type="search"
-          value={companyQ}
-          onChange={(e) => { setCompanyQ(e.target.value); setCompanyLimit(PAGE_SIZE); }}
-          placeholder="Search companies"
-          aria-label="Search companies"
-          className="min-w-[160px] flex-1"
-        />
-        <Segmented
-          size="sm"
-          label="Companies layout"
-          value={companyLayout}
-          onChange={setCompanyLayout}
-          options={[
-            { value: 'table', label: 'Table' },
-            { value: 'cards', label: 'Cards' },
-          ]}
-        />
-      </div>
-      <div className="px-2.5"><ErrorNotice error={companyError || companies.error} /></div>
-      {companies.loading ? (
-        <div className="p-3 sm:p-4"><SkeletonTable rows={6} cols={4} /></div>
-      ) : companyLayout === 'cards' ? (
-        companyRows.length === 0 ? (
-          <p className="p-4 text-center text-sm text-muted">
-            {companyList.length ? 'No companies match.' : 'No companies yet. Add agencies, brokers, solicitors and contractors.'}
-          </p>
-        ) : (
-          <div className="grid grid-cols-1 gap-1.5 p-2 sm:grid-cols-2 lg:grid-cols-3">
-            {companyRows.slice(0,companyLimit).map((co) => {
-              const count = contactCountByCompany.get(co.id) || 0;
-              return (
-                <article
-                  key={co.id}
-                  onContextMenu={(e) => companyMenu(e, co)}
-                  className="panel flex flex-col gap-1.5 p-2.5 transition hover:border-brand/40 hover:shadow-card-hover"
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <a href={companyHref(co)} className="flex min-w-0 items-center gap-2 text-left font-semibold text-ink hover:text-brand hover:underline">
-                      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand-soft text-2xs font-bold text-brand">{initials(co.name)}</span>
-                      <span className="truncate text-sm">{co.name}</span>
-                    </a>
-                    <div className="flex shrink-0 items-center gap-1">
-                      <a
-                        href={companyHref(co)}
-                        className="chip bg-paper tabular-nums text-brand ring-1 ring-inset ring-line hover:bg-brand-soft"
-                        title="Attached contacts"
-                      >
-                        {count}
-                      </a>
-                      <IconButton icon="more" label={`Actions for ${co.name}`} onClick={(e) => { e.stopPropagation(); companyMenu(e, co); }} />
-                    </div>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                    {co.kind && (
-                      <span className={cx('chip', KIND_TONE[co.kind] || 'bg-paper text-ink/80')}>
-                        {co.kind}
-                      </span>
-                    )}
-                    {co.tags?.map((t) => (
-                      <span key={t} className="chip bg-paper text-ink/80">
-                        {t}
-                      </span>
-                    ))}
-                  </div>
-                  {(co.email || co.phone || co.website) && (
-                    <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted">
-                      {co.phone && <a href={`tel:${co.phone}`} className="truncate text-ink hover:underline">{co.phone}</a>}
-                      {co.email && <a href={`mailto:${co.email}`} className="truncate text-ink hover:underline">{co.email}</a>}
-                      {co.website && (
-                        <a href={companyUrl(co.website)} target="_blank" rel="noreferrer" className="truncate text-ink hover:underline">
-                          {co.website.replace(/^https?:\/\//i, '')}
-                        </a>
-                      )}
-                    </div>
-                  )}
-                </article>
-              );
-            })}
-          </div>
-        )
-      ) : (
-        <div className="overflow-x-auto">
-          <DataTable>
-            <thead>
-              <tr>
-                {[
-                  ['name', 'Name'],
-                  ['kind', 'Type'],
-                  ['contacts', 'Contacts'],
-                  ['email', 'Email'],
-                  ['phone', 'Phone'],
-                  ['website', 'Website'],
-                  ['tags', 'Tags'],
-                  ...(session.accounts.length > 1 ? [['owner_user_id', 'Record owner']] : []),
-                ].map(([key, label]) => (
-                  <th
-                    key={key}
-                    scope="col"
-                    className="whitespace-nowrap"
-                    aria-sort={companySort.key === key ? (companySort.dir === 'asc' ? 'ascending' : 'descending') : undefined}
-                  >
-                    <button type="button" onClick={() => sortCompaniesBy(key)} className="inline-flex items-center gap-1 hover:text-ink">
-                      {label}
-                      {companySort.key === key && <Glyph name={companySort.dir === 'asc' ? 'up' : 'down'} className="!h-3 !w-3" />}
-                    </button>
-                  </th>
-                ))}
-                {canWrite && <th scope="col" className="whitespace-nowrap text-right">Actions</th>}
-              </tr>
-            </thead>
-            <tbody>
-              {companyRows.slice(0,companyLimit).map((co) => {
-                const count = contactCountByCompany.get(co.id) || 0;
-                return (
-                  <tr key={co.id} onContextMenu={(e) => companyMenu(e, co)} className="hover:bg-paper/50">
-                    <td className="whitespace-nowrap">
-                      <a href={companyHref(co)} className="flex items-center gap-2 text-left font-medium text-ink hover:text-brand hover:underline">
-                        <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand-soft text-2xs font-bold text-brand">{initials(co.name)}</span>
-                        {co.name}
-                      </a>
-                    </td>
-                    <td className="whitespace-nowrap">
-                      {co.kind ? (
-                        <span className={cx('chip', KIND_TONE[co.kind] || 'bg-paper text-ink/80')}>{co.kind}</span>
-                      ) : '—'}
-                    </td>
-                    <td className="whitespace-nowrap tabular-nums">
-                      <a href={companyHref(co)} className="font-medium text-ink hover:underline">
-                        {count}
-                      </a>
-                    </td>
-                    <td className="whitespace-nowrap">
-                      <InlineCell
-                        field="email"
-                        type="email"
-                        label={`${co.name} email`}
-                        value={co.email || ''}
-                        display={co.email ? <a href={`mailto:${co.email}`} onClick={(e) => e.stopPropagation()} className="text-ink hover:underline">{co.email}</a> : '—'}
-                        canEdit={canWrite}
-                        onSave={(patch) => saveCompanyInline(co, patch)}
-                      />
-                    </td>
-                    <td className="whitespace-nowrap">
-                      <InlineCell
-                        field="phone"
-                        type="tel"
-                        label={`${co.name} phone`}
-                        value={co.phone || ''}
-                        display={co.phone ? <a href={`tel:${co.phone}`} onClick={(e) => e.stopPropagation()} className="text-ink hover:underline">{co.phone}</a> : '—'}
-                        canEdit={canWrite}
-                        onSave={(patch) => saveCompanyInline(co, patch)}
-                      />
-                    </td>
-                    <td className="whitespace-nowrap">
-                      {co.website ? (
-                        <a href={companyUrl(co.website)} target="_blank" rel="noreferrer" className="text-ink hover:underline">
-                          {co.website.replace(/^https?:\/\//i, '')}
-                        </a>
-                      ) : '—'}
-                    </td>
-                    <td className="whitespace-nowrap">
-                      {co.tags?.length ? (
-                        <span className="flex flex-wrap gap-1">
-                          {co.tags.map((t) => <span key={t} className="chip bg-paper text-ink/80">{t}</span>)}
-                        </span>
-                      ) : '—'}
-                    </td>
-                    {session.accounts.length > 1 && <td className="whitespace-nowrap">{ownerName(session, co.owner_user_id) || '—'}</td>}
-                    {canWrite && (
-                      <td className="whitespace-nowrap text-right">
-                        <span className="inline-flex items-center gap-0.5">
-                          <IconButton icon="eye" label={`Quick peek ${co.name}`} onClick={() => setPeek({ type: 'company', id: co.id })} />
-                          <IconButton icon="more" label={`Actions for ${co.name}`} onClick={(e) => companyMenu(e, co)} />
-                        </span>
-                      </td>
-                    )}
-                  </tr>
-                );
-              })}
-            </tbody>
-          </DataTable>
-          {companyRows.length === 0 && (
-            <p className="p-4 text-center text-sm text-muted">
-              {companyList.length ? 'No companies match.' : 'No companies yet. Add agencies, brokers, solicitors and contractors.'}
-            </p>
-          )}
+  const companiesList = (
+    <ListFrame>
+      <ListBar view={views} settings={[...layoutItems(companyLayout, setCompanyLayout), session.isAdmin && 'divider', session.isAdmin && { label: 'Custom fields', onClick: () => navigate('/settings/fields') }]}
+        sort={{ label: 'Sort companies', value: companySort.key, dir: companySort.dir, options: companyColumns.filter((c) => c.label).map((c) => ({ value: c.key, label: c.label })), onChange: (key) => setCompanySort((s) => ({ ...s, key })), onDir: (dir) => setCompanySort((s) => ({ ...s, dir })) }}
+        filters={[kindFilter(companyList, setKind)]}
+        search={{ label: 'Search companies', value: companyQ, onChange: (v) => { setCompanyQ(v); setCompanyLimit(PAGE_SIZE); } }}
+        onClear={() => { setCompanyQ(''); setKind(''); }} />
+      <div className="px-3 empty:hidden sm:px-5"><ErrorNotice error={companyError || companies.error} /></div>
+      {companies.loading ? <div className="p-3 sm:p-5"><SkeletonTable rows={6} cols={4} /></div> : companyRows.length === 0 ? (
+        <p className="p-6 text-center text-sm text-muted">{companyList.length ? 'No companies match.' : 'No companies yet. Add agencies, brokers, solicitors and contractors.'}</p>
+      ) : cards ? (
+        <div className="grid grid-cols-1 gap-2 p-3 sm:grid-cols-2 sm:px-5 lg:grid-cols-3">
+          {companyRows.slice(0, companyLimit).map((co) => (
+            <article key={co.id} onContextMenu={(e) => companyMenu(e, co)} className="panel flex flex-col gap-1.5 p-3 sm:p-4 transition hover:border-edge">
+              <div className="flex items-start justify-between gap-2">
+                <a href={companyHref(co)} className="flex min-w-0 items-center gap-2 text-left font-semibold text-ink hover:underline"><Avatar company name={co.name} /><span className="truncate text-sm">{co.name}</span></a>
+                <div className="flex shrink-0 items-center gap-1">
+                  <a href={companyHref(co)} className="chip bg-paper tabular-nums text-ink" title="Attached contacts">{contactCountByCompany.get(co.id) || 0}</a>
+                  <IconButton icon="more" label={`Actions for ${co.name}`} onClick={(e) => { e.stopPropagation(); companyMenu(e, co); }} />
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                {co.kind && <KindTag kind={co.kind} />}
+                {co.tags?.map((t) => <span key={t} className="chip bg-paper text-ink/80">{t}</span>)}
+              </div>
+              {(co.email || co.phone || co.website) && (
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted">
+                  {co.phone && <a href={`tel:${co.phone}`} className="truncate text-ink hover:underline">{co.phone}</a>}
+                  {co.email && <a href={`mailto:${co.email}`} className="truncate text-ink hover:underline">{co.email}</a>}
+                  {co.website && <a href={companyUrl(co.website)} target="_blank" rel="noreferrer" className="truncate text-ink hover:underline">{co.website.replace(/^https?:\/\//i, '')}</a>}
+                </div>
+              )}
+            </article>
+          ))}
         </div>
+      ) : (
+        <ListTable name="companies" label="Companies" columns={companyColumns} rows={companyRows.slice(0, companyLimit)} allRows={companyRows} sort={companySort} onSort={sortCompaniesBy}
+          rowProps={(co) => ({ onContextMenu: (e) => companyMenu(e, co) })}
+          phone={(co) => ({ lead: <Avatar company name={co.name} />, title: co.name, sub: [co.kind, co.phone || co.email].filter(Boolean).join(' · '), right: contactCountByCompany.get(co.id) || 0, actions: <IconButton icon="more" label={`Actions for ${co.name}`} onClick={(e) => companyMenu(e, co)} /> })}
+          onOpen={(co) => navigate(`/company/${encodeURIComponent(co.id)}`)} />
       )}
-      <div className="flex justify-between border-t border-line px-2.5 py-1.5 text-2xs text-muted">
-        <span className="tabular-nums" role="status">{companyLimit < companyRows.length ? companyLimit+' of ' : ''}{companyRows.length} companies</span>
-        {companyLimit < companyRows.length && <Button size="sm" onClick={() => setCompanyLimit(n => n+PAGE_SIZE)}>Show more companies</Button>}
-        <span className="hidden sm:inline">Click a company to view attached contacts and notes</span>
-      </div>
-    </Card>
+      {more(Math.min(companyLimit, companyRows.length), companyRows.length, 'companies', () => setCompanyLimit((n) => n + PAGE_SIZE))}
+    </ListFrame>
   );
 
   if (isCompanies) {
@@ -592,7 +514,7 @@ function Contacts({ initialTab = 'contacts' }) {
           title="Companies"
           main={canWrite && { label: 'New company', onClick: () => setEditingCompany({}) }}
         />
-        {companiesCard}
+        {companiesList}
         {menu.element}
         {editingCompany && (
           <CompanyModal
@@ -640,64 +562,26 @@ function Contacts({ initialTab = 'contacts' }) {
         <ArchivedContacts canWrite={canWrite} onChanged={contacts.reload} />
       ) : (
         <>
-          {/* Trade chips only matter on the Trades view (F-261). */}
-          {(view.filter?.kinds?.includes('Tradesperson') || trade) && <div className="no-scrollbar mb-2 flex items-center gap-1 overflow-x-auto sm:flex-wrap">
-            <span className="mr-1 shrink-0 text-xs font-medium text-muted">Trade</span>
-            {trades.map((t) => (
-              <Chip active={trade === t}
-                key={t}
-                onClick={() => { setTrade(trade === t ? null : t); setContactLimit(PAGE_SIZE); setSelected(new Set()); }}
-              >
-                {t} <span className="opacity-70">{counts.get(t) || 0}</span>
-              </Chip>
-            ))}
-            {session.isAdmin && (
-              <a href="#/settings/lists" className="ml-1 shrink-0 whitespace-nowrap text-xs font-medium text-ink underline decoration-edge underline-offset-2">
-                Edit
-              </a>
-            )}
-          </div>}
-
-          <Card padded={false}>
-            <div className="no-scrollbar flex flex-nowrap items-center gap-1.5 overflow-x-auto border-b border-line px-2.5 py-2">
-              <Input
-                type="search"
-                value={q}
-                onChange={(e) => { setQ(e.target.value); setContactLimit(PAGE_SIZE); setSelected(new Set()); }}
-                placeholder="Search contacts"
-                aria-label="Search contacts"
-                className="min-w-0 flex-1"
-              />
-              {(q || trade || view.name !== 'All') && <Button size="sm" onClick={() => { setQ(''); applyView(DEFAULT_VIEW); navigate('/contacts'); }}>Reset</Button>}
-              <Segmented
-                size="sm"
-                label="Contacts layout"
-                value={contactLayout}
-                onChange={(layout) => { setContactLayout(layout); }}
-                options={[
-                  { value: 'list', label: 'List' },
-                  { value: 'table', label: 'Table' },
-                  { value: 'cards', label: 'Cards' },
-                ]}
-              />
-              {contactLayout === 'table' && (
-                <ObjectActions size="sm" label="Add column">
-                  {allColumns.filter((c) => !view.columns.includes(c.key)).map((c) => (
-                    <button key={c.key} type="button" onClick={() => toggleColumn(c.key)}>
-                      <Glyph name="add" className="text-muted" />
-                      <span className="min-w-0 flex-1 truncate">{c.label}</span>
-                      {c.def && <span className="text-xs font-normal text-muted">Custom</span>}
-                    </button>
-                  ))}
-                  {allColumns.every((c) => view.columns.includes(c.key)) && <p className="px-2.5 py-1.5 text-xs text-muted">Every field is already shown.</p>}
-                  {session.isAdmin && <><hr className="border-line" /><a href="#/settings/fields"><Glyph name="settings" className="text-muted" />New custom field</a></>}
-                </ObjectActions>
-              )}
-            </div>
+          <ListFrame>
+            <ListBar view={views}
+              settings={[
+                ...layoutItems(contactLayout, setContactLayout), 'divider',
+                contactLayout === 'table' && { label: 'Edit columns', onClick: () => setChoosing(true) },
+                phone && !cards && { label: picking ? 'Stop selecting' : 'Select contacts', icon: 'check', onClick: () => { setPicking(!picking); setSelected(new Set()); } },
+                session.isAdmin && { label: 'New custom field', onClick: () => navigate('/settings/fields') },
+                session.isAdmin && { label: 'Edit trades', onClick: () => navigate('/settings/lists') },
+              ]}
+              sort={{ label: 'Sort contacts', value: view.sort, dir: view.dir, options: [{ value: 'name', label: 'Name' }, ...allColumns.map((c) => ({ value: c.key, label: c.label }))], onChange: (sort) => setView((v) => ({ ...v, sort })), onDir: (dir) => setView((v) => ({ ...v, dir })) }}
+              filters={[
+                kindFilter(contacts.data || [], (v) => { setKind(v); narrowed(); }),
+                { key: 'trade', label: 'Trade', value: trade || '', options: [{ value: '', label: 'Every trade' }, ...trades.map((t) => ({ value: t, label: `${t} (${counts.get(t) || 0})` }))], onChange: (v) => { setTrade(v || null); narrowed(); } },
+              ]}
+              search={{ label: 'Search contacts', value: q, onChange: (v) => { setQ(v); narrowed(); } }}
+              onClear={() => { setQ(''); setTrade(null); setKind(''); narrowed(); }} />
             {selected.size > 0 && canWrite && (
               <div className="no-scrollbar flex flex-nowrap items-center gap-2 overflow-x-auto bg-solid px-3 py-2">
                 <span className="mr-1 shrink-0 whitespace-nowrap text-xs font-semibold text-brand-bright">{selected.size} selected</span>
-                <Button size="sm" variant="inverse" onClick={() => patchMany(() => ({ core_team: false }))}>
+                <Button variant="inverse" onClick={() => patchMany(() => ({ core_team: false }))}>
                   Remove from core team
                 </Button>
                 <Picker look="bare"
@@ -717,7 +601,7 @@ function Contacts({ initialTab = 'contacts' }) {
                   ))}
                 </Picker>
                 <Button
-                  size="sm"
+                 
                   variant="inverse"
                   onClick={async () => {
                     const t = await promptDialog({ title: 'Add a tag', label: 'Tag', confirmLabel: 'Add tag' });
@@ -726,33 +610,26 @@ function Contacts({ initialTab = 'contacts' }) {
                 >
                   Add tag
                 </Button>
-                {recipes && <Button size="sm" variant="inverse" onClick={() => setEnrolling(true)}>Enrol in a recipe</Button>}
-                <Button size="sm" variant="inverse" onClick={exportCsv}>
+                {recipes && <Button variant="inverse" onClick={() => setEnrolling(true)}>Enrol in a recipe</Button>}
+                <Button variant="inverse" onClick={exportCsv}>
                   Export CSV
                 </Button>
-                <Button size="sm" variant="danger" onClick={() => archive([...selected])}>
+                <Button variant="danger" onClick={() => archive([...selected])}>
                   Delete
                 </Button>
                 <div className="ml-auto shrink-0">
-                  <Button size="sm" variant="primary" onClick={() => patchMany(() => ({ core_team: true }))}>
+                  <Button variant="primary" onClick={() => patchMany(() => ({ core_team: true }))}>
                     Add to core team
                   </Button>
                 </div>
               </div>
             )}
             {enrolling && <EnrolRecords recordType="contact" recordIds={[...selected]} onClose={() => setEnrolling(false)} />}
-            <div className="px-2.5">
-              <ErrorNotice error={error || contacts.error} />
-            </div>
-            {contacts.loading ? (
-              <div className="p-3 sm:p-4"><SkeletonTable rows={6} cols={5} /></div>
-            ) : contactLayout === 'cards' ? (
-              rows.length === 0 ? (
-                <p className="p-4 text-center text-sm text-muted">
-                  {contacts.data?.length ? 'No contacts match.' : 'No contacts yet. Add your agents, broker, solicitor and trades.'}
-                </p>
-              ) : (
-                <div className="grid grid-cols-1 gap-1.5 p-2 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="px-3 empty:hidden sm:px-5"><ErrorNotice error={error || contacts.error} /></div>
+            {contacts.loading ? <div className="p-3 sm:p-5"><SkeletonTable rows={6} cols={5} /></div> : rows.length === 0 ? (
+              <p className="p-6 text-center text-sm text-muted">{contacts.data?.length ? 'No contacts match.' : 'No contacts yet. Add your agents, broker, solicitor and trades.'}</p>
+            ) : cards ? (
+              <div className="grid grid-cols-1 gap-2 p-3 sm:grid-cols-2 sm:px-5 lg:grid-cols-3">
                   {visible.map((c) => {
                     const co = companyFor(c);
                     const companyLabel = co?.name || c.company;
@@ -761,34 +638,20 @@ function Contacts({ initialTab = 'contacts' }) {
                         key={c.id}
                         onContextMenu={(e) => rowMenu(e, c)}
                         className={cx(
-                          'flex flex-col gap-1.5 rounded-xl border p-2.5 shadow-card transition hover:border-brand/40 hover:shadow-card-hover',
+                          'flex flex-col gap-1.5 rounded-xl border p-2.5 transition hover:border-edge',
                           selected.has(c.id) ? 'border-brand/50 bg-brand-soft/30' : 'border-line bg-surface',
                         )}
                       >
                         <div className="flex items-start justify-between gap-2">
                           <div className="flex min-w-0 items-center gap-1.5">
-                            <input
-                              type="checkbox"
-                              aria-label={`Select ${c.name}`}
-                              checked={selected.has(c.id)}
-                              className="h-4 w-4 shrink-0 accent-brand"
-                              onChange={() =>
-                                setSelected((s) => {
-                                  const n = new Set(s);
-                                  n.has(c.id) ? n.delete(c.id) : n.add(c.id);
-                                  return n;
-                                })
-                              }
-                            />
+                            {tick(c)}
                             <StarButton on={!!c.core_team} disabled={!canWrite} onClick={() => toggleStar(c)} label={c.core_team ? `Remove ${c.name} from core team` : `Add ${c.name} to core team`} />
                             <button
                               type="button"
                               onClick={() => navigate(`/contact/${c.id}`)}
-                              className="flex min-w-0 items-center gap-2 text-left font-semibold text-ink hover:text-brand hover:underline"
+                              className="flex min-w-0 items-center gap-2 text-left font-semibold text-ink hover:underline"
                             >
-                              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand-soft text-2xs font-bold text-brand">
-                                {initials(c.name)}
-                              </span>
+                              <Avatar name={c.name} />
                               <span className="truncate text-sm">{c.name}</span>
                             </button>
                             {c.do_not_call && (
@@ -801,9 +664,7 @@ function Contacts({ initialTab = 'contacts' }) {
                         </div>
                         <div className="flex flex-wrap items-center gap-1.5 text-xs">
                           {c.kind && (
-                            <span className={cx('chip', KIND_TONE[c.kind] || 'bg-paper text-ink/80')}>
-                              {c.kind}
-                            </span>
+                            <KindTag kind={c.kind} />
                           )}
                           {companyLabel && (
                             co?.id ? (
@@ -839,114 +700,17 @@ function Contacts({ initialTab = 'contacts' }) {
                     );
                   })}
                 </div>
-              )
             ) : (
-              <div className="overflow-x-auto">
-                <DataTable>
-                  <thead>
-                    <tr>
-                      <th className="w-8">
-                        <input
-                          type="checkbox"
-                          aria-label="Select visible contacts"
-                          checked={allSelected}
-                          className="h-4 w-4 accent-brand"
-                          onChange={() => setSelected(allSelected ? new Set() : new Set(visible.map((r) => r.id)))}
-                        />
-                      </th>
-                      <th className="w-7"><span className="sr-only">Core team</span></th>
-                      {['name', ...visibleCols].map((k) => (
-                        <th
-                          key={k}
-                          scope="col"
-                          className="group whitespace-nowrap"
-                          aria-sort={view.sort === k ? (view.dir === 'asc' ? 'ascending' : 'descending') : undefined}
-                        >
-                          <span className="flex items-center justify-between gap-2">
-                            <button type="button" onClick={() => sortBy(k)} className="inline-flex items-center gap-1 hover:text-ink">
-                              {k === 'name' ? 'Name' : allColumns.find((c) => c.key === k)?.label}
-                              {view.sort === k && <Glyph name={view.dir === 'asc' ? 'up' : 'down'} className="!h-3 !w-3" />}
-                            </button>
-                            {/* Hide a column from its header (F-262). */}
-                            {k !== 'name' && (
-                              <IconButton icon="close" label={`Hide ${allColumns.find((c) => c.key === k)?.label} column`} onClick={() => toggleColumn(k)} className="opacity-0 focus:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-60" />
-                            )}
-                          </span>
-                        </th>
-                      ))}
-                      <th className="w-9"><span className="sr-only">Actions</span></th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {visible.map((c) => (
-                      <tr
-                        key={c.id}
-                        onContextMenu={(e) => rowMenu(e, c)}
-                        className={cx('hover:bg-paper/50', selected.has(c.id) && 'bg-brand-soft/40')}
-                      >
-                        <td>
-                          <input
-                            type="checkbox"
-                            aria-label={`Select ${c.name}`}
-                            checked={selected.has(c.id)}
-                            className="h-4 w-4 accent-brand"
-                            onChange={() =>
-                              setSelected((s) => {
-                                const n = new Set(s);
-                                n.has(c.id) ? n.delete(c.id) : n.add(c.id);
-                                return n;
-                              })
-                            }
-                          />
-                        </td>
-                        <td>
-                          <StarButton on={!!c.core_team} disabled={!canWrite} onClick={() => toggleStar(c)} label={c.core_team ? `Remove ${c.name} from core team` : `Add ${c.name} to core team`} />
-                        </td>
-                        <td className="whitespace-nowrap">
-                          <div className="flex items-center gap-1.5">
-                            <button type="button" onClick={() => navigate(`/contact/${c.id}`)} className="flex items-center gap-2 text-left font-medium text-ink hover:text-brand hover:underline">
-                              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand-soft text-2xs font-bold text-brand">
-                                {initials(c.name)}
-                              </span>
-                              <span className="min-w-0 truncate">{c.name}
-                                {contactLayout === 'list' && <span className="block truncate text-xs font-normal text-muted">{[companyFor(c)?.name, c.kind].filter(Boolean).join(' · ')}</span>}
-                              </span>
-                            </button>
-                            {c.do_not_call && (
-                              <Tag tone="danger" title="Do not call (hard block)">
-                                DNC
-                              </Tag>
-                            )}
-                          </div>
-                        </td>
-                        {visibleCols.map((k) => (
-                          <td key={k} className="whitespace-nowrap">
-                            {renderCell(c, k)}
-                          </td>
-                        ))}
-                        <td className="text-right">
-                          <span className="inline-flex items-center gap-0.5">
-                            <IconButton icon="eye" label={`Quick peek ${c.name}`} onClick={() => setPeek({ type: 'contact', id: c.id })} />
-                            <IconButton icon="more" label={`Actions for ${c.name}`} onClick={(e) => rowMenu(e, c)} />
-                          </span>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </DataTable>
-                {rows.length === 0 && (
-                  <p className="p-4 text-center text-sm text-muted">
-                    {contacts.data?.length ? 'No contacts match.' : 'No contacts yet. Add your agents, broker, solicitor and trades.'}
-                  </p>
-                )}
-              </div>
+              <ListTable name="contacts" label="Contacts" columns={contactColumns} rows={visible} allRows={rows} sort={{ key: view.sort, dir: view.dir }} onSort={sortBy}
+                rowProps={(c) => ({ onContextMenu: (e) => rowMenu(e, c), className: selected.has(c.id) ? 'bg-brand-soft/40' : undefined })}
+                phone={(c) => ({ tick: picking && tick(c), lead: <Avatar name={c.name} />, title: <>{c.name}{c.core_team && <Glyph name="star" filled className="ml-1 inline !h-3 !w-3 align-baseline" />}</>, sub: [c.kind, companyFor(c)?.name || c.company, c.do_not_call && 'Do not call'].filter(Boolean).join(' · '),
+                  actions: <>{c.phone && !c.do_not_call && <IconButton icon="phone" label={`Call ${c.name}`} href={`tel:${c.phone}`} />}<IconButton icon="more" label={`Actions for ${c.name}`} onClick={(e) => rowMenu(e, c)} /></> })}
+                onOpen={(c) => navigate(`/contact/${c.id}`)} />
             )}
-            <div className="flex justify-between border-t border-line px-2.5 py-1.5 text-2xs text-muted">
-              <span className="tabular-nums" role="status">{contactLimit < rows.length ? contactLimit+' of ' : ''}{rows.length} contact{rows.length === 1 ? "" : "s"}</span>
-              {contactLimit < rows.length && <Button size="sm" onClick={() => setContactLimit(n => n+PAGE_SIZE)}>Show more contacts</Button>}
-              <span className="hidden sm:inline">Click a column name to sort</span>
-            </div>
-          </Card>
+            {more(visible.length, rows.length, rows.length === 1 ? 'contact' : 'contacts', () => setContactLimit((n) => n + PAGE_SIZE))}
+          </ListFrame>
+          {choosing && <ColumnEditor all={allColumns} shown={view.columns.filter((k) => allColumns.some((c) => c.key === k))} standard={DEFAULT_VIEW.columns} none="Only the name." onClose={() => setChoosing(false)}
+            onSave={(columns) => setView((v) => ({ ...v, columns: columns || DEFAULT_VIEW.columns }))} />}
         </>
       )}
       {menu.element}
@@ -1026,8 +790,8 @@ function ArchivedContacts({ canWrite, onChanged }) {
                   <td className="text-right">
                     {canWrite && (
                       <span className="flex justify-end gap-1.5">
-                        <Button size="sm" onClick={() => run(() => api.post(`/api/contacts/${c.id}/restore`))}>Restore</Button>
-                        <Button size="sm" variant="danger" onClick={async () => {
+                        <Button onClick={() => run(() => api.post(`/api/contacts/${c.id}/restore`))}>Restore</Button>
+                        <Button variant="danger" onClick={async () => {
                           if (!(await confirmDialog({
                             title: `Delete ${c.name} for good?`,
                             message: 'You can’t undo this.',
@@ -1152,7 +916,7 @@ export function ContactModal({ contact, lists, defs, companies: companiesProp, o
       <CustomFieldInputs only="needed" defs={defs} value={form.custom} onChange={(custom) => set({ custom })} />
       {!isEdit && isOwner && (
         <div className="flex items-center gap-2">
-          <Button size="sm" disabled={scanning} onClick={() => photo.current?.click()}>{scanning ? 'Reading photo…' : 'Fill in from a photo'}</Button>
+          <Button disabled={scanning} onClick={() => photo.current?.click()}>{scanning ? 'Reading photo…' : 'Fill in from a photo'}</Button>
           <Info>Take a photo of a business card or van. AI reads it, and you check it before saving.</Info>
           <input ref={photo} type="file" className="hidden" aria-label="Fill in from a photo" accept="image/*" capture="environment" onChange={(e) => scan(e.target.files[0])} />
         </div>

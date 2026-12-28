@@ -190,7 +190,7 @@ export default function TaskEditorModal({
         {task.id && task.project_id && !moving && <a className="inline-block text-sm font-medium text-ink hover:underline" onClick={close} href={`#/project/${task.project_id}`}>Open {project?.name || 'project'}</a>}
         {moving && <p className="text-xs text-amber-800">Saving moves this task and its subtasks to the new project. Links to tasks left behind are removed.</p>}
         {loc && <div className="space-y-2 text-sm">
-          <a className="font-semibold text-brand" onClick={close} href={'#/property/'+loc.propertyId+'/floor-plan?floor='+encodeURIComponent(loc.floorId)+'&spot='+encodeURIComponent(loc.key)}>{loc.label}</a>
+          <a className="text-ink underline decoration-edge underline-offset-2" onClick={close} href={'#/property/'+loc.propertyId+'/floor-plan?floor='+encodeURIComponent(loc.floorId)+'&spot='+encodeURIComponent(loc.key)}>{loc.label}</a>
           {form.state === 'done' && !task.done_at && <TextArea rows={3} label="Repair notes" value={fixNotes} onChange={setFixNotes}/>}
         </div>}
         <TextArea rows={2} label="Notes" placeholder="Anything worth knowing" {...field('description')} />
@@ -220,7 +220,7 @@ export default function TaskEditorModal({
                 </div>
               );
             })}
-            {canWrite && <Button size="sm" onClick={addItem}>Add item</Button>}
+            {canWrite && <Button onClick={addItem}>Add item</Button>}
           </More>
           {same.length > 0 && (
             <More name="task:waits" label="Waits for" hint={form.depends_on.length ? `${form.depends_on.length} other task${form.depends_on.length === 1 ? '' : 's'}` : 'Tasks that must finish first'}>
@@ -337,7 +337,7 @@ function TaskEmails({ data, canWrite, onChange }) {
     <section className="mt-3 border-t border-line pt-3">
       <div className="mb-1.5 flex items-center justify-between">
         <Heading as="h4">Emails</Heading>
-        {canWrite && <Button size="sm" onClick={() => (open ? closePicker() : setOpen(true))}>{open ? 'Close' : 'Attach email'}</Button>}
+        {canWrite && <Button onClick={() => (open ? closePicker() : setOpen(true))}>{open ? 'Close' : 'Attach email'}</Button>}
       </div>
       <ErrorNotice error={error} />
       {linked.length === 0 && !open && <p className="text-xs text-muted">No emails attached.</p>}
@@ -375,8 +375,8 @@ function TaskEmails({ data, canWrite, onChange }) {
           <div className="mt-2 flex items-center justify-between gap-2 border-t border-line pt-2">
             <span className="text-xs text-muted">{selected.size} selected</span>
             <div className="flex items-center gap-2">
-              <Button size="sm" onClick={closePicker}>Cancel</Button>
-              <Button size="sm" disabled={selected.size === 0 || saving} onClick={applySelected}>
+              <Button onClick={closePicker}>Cancel</Button>
+              <Button disabled={selected.size === 0 || saving} onClick={applySelected}>
                 {saving ? 'Attaching…' : `Attach selected${selected.size > 0 ? ` (${selected.size})` : ''}`}
               </Button>
             </div>
@@ -407,7 +407,7 @@ function TaskContacts({ taskId, canWrite }) {
     <section className="mt-3 border-t border-line pt-3">
       <div className="mb-1.5 flex items-center justify-between">
         <Heading as="h4">Contacts</Heading>
-        {canWrite && <Button size="sm" onClick={() => setOpen((v) => !v)}>{open ? 'Close' : 'Attach contact'}</Button>}
+        {canWrite && <Button onClick={() => setOpen((v) => !v)}>{open ? 'Close' : 'Attach contact'}</Button>}
       </div>
       <ErrorNotice error={error || links.error} />
       {!links.loading && ids.length === 0 && !open && <p className="text-xs text-muted">No contacts attached.</p>}

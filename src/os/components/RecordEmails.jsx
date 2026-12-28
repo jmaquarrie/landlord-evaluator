@@ -67,7 +67,7 @@ export default function RecordEmails({ query, name, empty = 'No emails linked to
           className="min-w-[180px] flex-1"
         />
         <Segmented
-          size="sm"
+         
           label="Email filter"
           value={filter}
           onChange={setFilter}
@@ -113,7 +113,7 @@ export default function RecordEmails({ query, name, empty = 'No emails linked to
                     </div>
                   </button>
                   <div className="flex shrink-0 items-center gap-1.5">
-                    <Button size="sm" onClick={() => toggleExpand(e)}>
+                    <Button onClick={() => toggleExpand(e)}>
                       {isOpen ? 'Hide' : 'Preview'}
                     </Button>
                     <a href={`#/email/${e.id}`} className="text-xs font-medium text-ink hover:underline">

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Button, Card, TextArea, TextInput, cx, Heading, Picker, Glyph } from '../../components/ui.jsx';
+import { Button, Card, TextArea, TextInput, cx, Heading, Picker, Glyph, TextButton } from '../../components/ui.jsx';
 import {
   findOpening,
   locationName,
@@ -62,9 +62,7 @@ export default function PropertyPlan({ property, canWrite, historyOnly }) {
       <Card
         title="Property maintenance"
         actions={
-          <a className="text-sm font-semibold text-brand" href={'#/property/' + property.id + '/floor-plan'}>
-            Floor plan
-          </a>
+          <TextButton href={`#/property/${property.id}/floor-plan`}>Floor plan</TextButton>
         }
       >
         <Maintenance {...props} />
@@ -323,10 +321,10 @@ function Editor({ property, canWrite: mayWrite, data, refresh, updated }) {
             </Picker>
             {canWrite && (
               <>
-                <Button size="sm" onClick={() => show({ title: 'Rename floor', name: floor.name })}>
+                <Button onClick={() => show({ title: 'Rename floor', name: floor.name })}>
                   Rename
                 </Button>
-                <Button size="sm" onClick={() => show({ title: 'Add floor', add: true, name: '' })}>
+                <Button onClick={() => show({ title: 'Add floor', add: true, name: '' })}>
                   Add floor
                 </Button>
               </>
@@ -338,13 +336,13 @@ function Editor({ property, canWrite: mayWrite, data, refresh, updated }) {
                 {busy ? 'Saving…' : dirty ? 'Unsaved changes' : revision ? 'Saved' : 'New plan'}
               </span>
             )}
-            <Button size="sm" onClick={() => expand(!expanded)}>
+            <Button onClick={() => expand(!expanded)}>
               {expanded ? 'Exit full screen' : 'Full screen'}
             </Button>
-            {mayWrite && !editing && <Button size="sm" onClick={() => setEditing(true)}>Edit</Button>}
-            {canWrite && !!revision && <Button size="sm" onClick={done}>{dirty ? 'Discard changes' : 'Done'}</Button>}
+            {mayWrite && !editing && <Button onClick={() => setEditing(true)}>Edit</Button>}
+            {canWrite && !!revision && <Button onClick={done}>{dirty ? 'Discard changes' : 'Done'}</Button>}
             {canWrite && (
-              <Button size="sm" variant="primary" disabled={!dirty && !!revision} onClick={async () => { if (await save()) setEditing(false); }}>
+              <Button variant="primary" disabled={!dirty && !!revision} onClick={async () => { if (await save()) setEditing(false); }}>
                 Save plan
               </Button>
             )}
@@ -375,7 +373,7 @@ function Editor({ property, canWrite: mayWrite, data, refresh, updated }) {
               ),
           )}
           {tool === 'wall' && (
-            <Picker size="sm"
+            <Picker
               
               aria-label="Snap distance"
               value={step}
@@ -386,15 +384,15 @@ function Editor({ property, canWrite: mayWrite, data, refresh, updated }) {
             </Picker>
           )}
           {start && (
-            <Button size="sm" variant="primary" onClick={() => choose('select')}>
+            <Button variant="primary" onClick={() => choose('select')}>
               Finish walls
             </Button>
           )}
           <div className="ml-auto flex gap-1">
-            <Button size="sm" disabled={!past.length} onClick={() => travel(true)}>
+            <Button disabled={!past.length} onClick={() => travel(true)}>
               Undo
             </Button>
-            <Button size="sm" disabled={!future.length} onClick={() => travel(false)}>
+            <Button disabled={!future.length} onClick={() => travel(false)}>
               Redo
             </Button>
           </div>
@@ -484,7 +482,7 @@ function Editor({ property, canWrite: mayWrite, data, refresh, updated }) {
                 <Maintenance {...{ data, canWrite: mayWrite, refresh, spot }} />
               </>
             )}
-            <a href={'#/property/' + property.id + '/maintenance'} className="block text-sm font-semibold text-brand">
+            <a href={'#/property/' + property.id + '/maintenance'} className="block text-sm text-ink underline decoration-edge underline-offset-2">
               Property maintenance
             </a>
           </aside>
@@ -536,7 +534,7 @@ function Inspector({ label, note, wall, opening, linked, canWrite, finish, openi
             {note?.colour || 'None'}
           </label>
           {note?.colour && (
-            <Button size="sm" onClick={() => finish({ colour: null })}>
+            <Button onClick={() => finish({ colour: null })}>
               Clear
             </Button>
           )}
@@ -568,7 +566,7 @@ function Inspector({ label, note, wall, opening, linked, canWrite, finish, openi
                 </strong>
                 {canWrite && (
                   <Button
-                    size="sm"
+                   
                    
                     onClick={() => remove(openingKey(o.id))}
                   >
@@ -590,10 +588,10 @@ function Inspector({ label, note, wall, opening, linked, canWrite, finish, openi
                   />
                   {o.type === 'door' && (
                     <div className="flex gap-1">
-                      <Button size="sm" onClick={() => update({ flip: !o.flip })}>
+                      <Button onClick={() => update({ flip: !o.flip })}>
                         Flip swing
                       </Button>
-                      <Button size="sm" onClick={() => update({ reverse: !o.reverse })}>
+                      <Button onClick={() => update({ reverse: !o.reverse })}>
                         Swap hinge
                       </Button>
                     </div>
@@ -604,12 +602,12 @@ function Inspector({ label, note, wall, opening, linked, canWrite, finish, openi
           );
         })}
         {opening && (
-          <Button size="sm" onClick={() => select(wallKey(wall.id))}>
+          <Button onClick={() => select(wallKey(wall.id))}>
             Show wall
           </Button>
         )}
         {wall && !opening && canWrite && (
-          <Button variant="danger" size="sm" onClick={() => remove(wallKey(wall.id))}>
+          <Button variant="danger" onClick={() => remove(wallKey(wall.id))}>
             Remove wall
           </Button>
         )}

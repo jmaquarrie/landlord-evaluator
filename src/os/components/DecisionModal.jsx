@@ -224,7 +224,7 @@ export default function DecisionModal({ id, onClose, onDone }) {
                 : <FormField key={f.key} field={f} value={values[f.key]} onChange={(v) => set(f.key, v)} />))}
             </div>
           )}
-          {form.suggest === 'offer' && <Button size="sm" disabled={!!busy} onClick={suggest}>Suggest with AI</Button>}
+          {form.suggest === 'offer' && <Button disabled={!!busy} onClick={suggest}>Suggest with AI</Button>}
           <More name="decision" label="Add a note" hint="Kept with the decision" values={[note]}>
             <Input aria-label="Note" className="w-full" maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} />
           </More>

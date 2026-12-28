@@ -48,6 +48,12 @@ body {
   @apply bg-surface text-ink font-sans text-sm leading-snug;
 }
 
+/* Nothing is heavier than 600. */
+b,
+strong {
+  font-weight: 600;
+}
+
 /* Out of sight until the keyboard reaches it. */
 .skip-link:not(:focus) {
   position: absolute;
@@ -129,6 +135,43 @@ body {
   :where(.table-flush > * > tr) > :where(:last-child) {
     padding-right: 0;
   }
+  /* A list you work in: a fine line between columns, and the name stays put when it scrolls sideways. */
+  :where(.table-grid > * > tr) > :where(* + *) {
+    border-left: 1px solid theme('colors.line');
+  }
+  :where(.table-grid > thead > tr) > :where(th) {
+    height: 2.25rem;
+    padding-block: 0;
+    font-size: 0.75rem;
+    color: theme('colors.muted');
+  }
+  :where(.table-grid > * > tr) > .no-line {
+    border-left: 0;
+  }
+  .table-grid > thead > tr {
+    border-block: 1px solid theme('colors.line');
+  }
+  .list-frame .table-grid > thead > tr {
+    border-top: 0;
+  }
+  .list-frame .table-grid > tbody:last-of-type > tr:last-child {
+    border-bottom: 1px solid theme('colors.line');
+  }
+  .table-grid > tbody > tr:hover {
+    @apply bg-paper/60;
+  }
+  .table-grid > tfoot > tr {
+    border-top: 0;
+  }
+
+  /* A list fills the page from edge to edge, with no box round it. The top one sits right under the page bar. */
+  .list-frame {
+    @apply -mx-3 sm:-mx-5;
+  }
+  .page-space:has(> div:not([hidden]) .list-top) {
+    padding-top: 0;
+  }
+
   :where(.table-tight) :where(th, td) {
     padding: 0.25rem;
   }

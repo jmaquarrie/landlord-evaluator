@@ -197,7 +197,7 @@ function Rents() {
           <div className="mt-3 space-y-1 text-sm">
             {est.median ? (
               <p>
-                Saved comparables median: <strong className="text-lg">{money(est.median)}</strong> a month from{' '}
+                Saved comparables median: <strong className="text-xl">{money(est.median)}</strong> a month from{' '}
                 {est.count} rent{est.count === 1 ? '' : 's'} matching {est.sector} ({money(est.low)} to {money(est.high)})
               </p>
             ) : (
@@ -220,7 +220,7 @@ function Rents() {
         {pub && !pub.error && (
           <div className="mt-3 rounded-lg border border-line bg-paper p-3 text-sm">
             <div className="flex flex-wrap items-center gap-2">
-              <strong className="text-lg text-ink tabular-nums">{money(pub.estimatedRent)}/mo</strong>
+              <strong className="text-xl text-ink tabular-nums">{money(pub.estimatedRent)}/mo</strong>
               <Tag tone="warning">Public ONS/VOA benchmark estimate</Tag>
               <Tag tone="success">Saved to comparables</Tag>
               {pub.queryKind && pub.queryKind !== 'full' && (

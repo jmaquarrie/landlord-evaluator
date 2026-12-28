@@ -5,7 +5,6 @@ import { Component, Fragment, Suspense, lazy, useCallback, useEffect, useRef, us
 import { createPortal } from 'react-dom';
 import { settingsGroups, settingsSection } from './lib/settingsMenu.js';
 import { menuIcon } from './lib/menuIcons.js';
-import ContactViews from './os/components/ContactViews.jsx';
 import { SettingsResults, useSettingsSearch } from './os/components/SettingsSearch.jsx';
 import { goBack, navigate } from './router.js';
 import { rememberSearch, useLastSearch } from './lib/lastSearch.js';
@@ -14,7 +13,7 @@ import { api, openFile, useLoad } from './os/api.js';
 import { StoreProvider, useStore } from './state/store.jsx';
 import { useRoute } from './router.js';
 import { useDialogFocus } from './lib/dialogFocus.js';
-import { Button, EmptyState, Modal, Segmented, Tag, TextInput, cx, IconButton, TextButton, Heading, Glyph, tabClass, useTabInView, Input, LogoLoader, Toggle, Chip, Tooltip, StarButton } from './components/ui.jsx';
+import { RecordTile, hasTile, Button, EmptyState, Modal, Segmented, Tag, TextInput, cx, IconButton, TextButton, Heading, Glyph, tabClass, useTabInView, Input, LogoLoader, Toggle, Chip, Tooltip, StarButton } from './components/ui.jsx';
 import { PageOwner, usePagesWithDocked } from './lib/dockedModals.js';
 import { ConfirmProvider } from './os/ConfirmDialog.jsx';
 import { DirectCallHost } from './os/components/DirectCall.jsx';
@@ -29,7 +28,7 @@ import { logEvent } from './os/appLog.js';
 import { AccountMenu } from './os/Account.jsx';
 import { useInboxCounts } from './os/inboxCounts.js';
 import FormModal, { More } from './os/components/FormModal.jsx';
-import { ActionsMenu, RecordNameContext, SectionBarContext, SignInLink, SkeletonCards, SkeletonList } from './os/components.jsx';
+import { ActionsMenu, PhoneBarContext, RecordNameContext, SectionBarContext, SignInLink, SkeletonCards, SkeletonList } from './os/components.jsx';
 import { sectionBarFor } from './lib/sectionNav.js';
 import { FINANCE_TABS, SECTION_LINKS, findSection } from './lib/pageSections.js';
 import { DESTINATIONS, activeTab, menuPage } from './lib/destinations.js';
@@ -263,8 +262,8 @@ class PageErrorBoundary extends Component {
           <Heading as="h2">This page ran into an error</Heading>
           <p className="mt-1 break-words text-xs text-muted">{this.state.error?.message || String(this.state.error)}</p>
           <div className="mt-3 flex gap-2">
-            <Button size="sm" variant="primary" onClick={() => window.location.reload()}>Reload page</Button>
-            <Button size="sm" onClick={() => { this.setState({ error: null }); navigate('/'); }}>Go to Today</Button>
+            <Button variant="primary" onClick={() => window.location.reload()}>Reload page</Button>
+            <Button onClick={() => { this.setState({ error: null }); navigate('/'); }}>Go to Today</Button>
           </div>
         </div>
       );
@@ -692,6 +691,9 @@ function PinnedPages({ row, onOpen, heading = 'Pinned' }) {
   );
 }
 
+/** Records you open every day have a coloured tile; every other page has its line picture. */
+const MenuPicture = ({ nav }) => (hasTile(nav.id) ? <RecordTile kind={nav.id} /> : <span className="shrink-0 text-menu-ink/70">{nav.icon}</span>);
+
 function Sidebar({ active: here, settings, onNavigate, onOpenSearch, onOpenHelp }) {
   const active = menuPage(here);
   const session = useSession();
@@ -720,7 +722,7 @@ function Sidebar({ active: here, settings, onNavigate, onOpenSearch, onOpenHelp 
     on ? 'bg-menu-soft text-menu-ink' : 'text-menu-ink/80 hover:bg-menu-soft/70 hover:text-menu-ink');
   const item = (n) => (
     <a key={n.id} href={n.href} onClick={leave} aria-current={active === n.id ? 'page' : undefined} className={row(active === n.id)}>
-      <span className="shrink-0 text-menu-ink/70">{n.icon}</span>
+      <MenuPicture nav={n} />
       <span className="min-w-0 flex-1 truncate">{n.label}</span>
       {badges[n.id]}
     </a>
@@ -770,7 +772,7 @@ function Sidebar({ active: here, settings, onNavigate, onOpenSearch, onOpenHelp 
                   aria-current={on ? 'true' : undefined}
                   className="flex min-w-0 flex-1 items-center gap-2.5 py-1.5 pl-2 pr-1"
                 >
-                  <span className="shrink-0 text-menu-ink/70">{links[0].icon}</span>
+                  <MenuPicture nav={links[0]} />
                   <span className="truncate">{entry.groupLabel}</span>
                   {entry.groupLabel === 'Deals' && badge}
                   {entry.groupLabel === 'Inbox' && chip(links.reduce((t, l) => t + (waiting[l.id] || 0), 0), 'Emails to do and unread calls')}
@@ -1561,7 +1563,7 @@ function ShortcutsModal({ open, onClose, section = '' }) {
     <Modal open={open} wide title="Help & walkthroughs" onClose={onClose} footer={footer}>
       <div className="space-y-4 text-left text-xs">
         <Segmented
-          size="sm"
+         
           label="Help section"
           value={tab}
           onChange={setTab}
@@ -1574,7 +1576,7 @@ function ShortcutsModal({ open, onClose, section = '' }) {
         {tab === 'walkthroughs' ? (
           <div className="space-y-4">
             {currentTour && (
-              <div className="panel-inset flex flex-nowrap items-center justify-between gap-3 border-brand/25 bg-brand-soft/60 px-3 py-2.5">
+              <div className="panel-inset flex flex-nowrap items-center justify-between gap-3 border-brand/25 bg-brand-soft/60 px-3 py-2">
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <Tag tone="accent">This page</Tag>
@@ -1583,7 +1585,7 @@ function ShortcutsModal({ open, onClose, section = '' }) {
                   </div>
                   <p className="mt-0.5 truncate text-xs text-muted">{currentTour.summary}</p>
                 </div>
-                <Button size="sm" variant="primary" onClick={() => launch(currentTour.id)}>
+                <Button variant="primary" onClick={() => launch(currentTour.id)}>
                   {progress[currentTour.id]?.status === 'done' ? 'Replay' : 'Start tutorial'}
                 </Button>
               </div>
@@ -1610,7 +1612,7 @@ function ShortcutsModal({ open, onClose, section = '' }) {
                               </div>
                               <p className="truncate text-2xs text-muted">{t.summary}</p>
                             </div>
-                            <Button size="sm" variant={state ? 'secondary' : 'primary'} onClick={() => launch(t.id)}>
+                            <Button variant={state ? 'secondary' : 'primary'} onClick={() => launch(t.id)}>
                               {state === 'done' ? 'Replay' : 'Start'}
                             </Button>
                           </div>
@@ -1643,7 +1645,7 @@ function ShortcutsModal({ open, onClose, section = '' }) {
               <Heading size="label" className="mb-1.5">Go to (press g, then key)</Heading>
               <div className="grid gap-1.5 sm:grid-cols-2">
                 {SHORTCUT_CHORDS.map((c) => (
-                  <div key={c.key} className="panel-inset flex items-center justify-between gap-2 px-2.5 py-1.5">
+                  <div key={c.key} className="panel-inset flex items-center justify-between gap-2 px-3 py-2">
                     <span className="text-ink">{c.label}</span>
                     <span className="inline-flex items-center gap-1">
                       <kbd className="rounded-md border border-line bg-paper px-1.5 py-0.5 font-mono text-2xs text-muted">g</kbd>
@@ -1665,18 +1667,23 @@ function ShortcutsModal({ open, onClose, section = '' }) {
  * The top of every page. On a computer: where you are and the page's buttons on one line, its tabs on the next.
  * On a phone the name is in the top bar, so this is the tabs, then the buttons. PageHeader puts the page's own (i) hint and buttons in the two slots.
  */
-function PageBar({ bar, crumbs, pin, section, id, setInfoSlot, setActionsSlot }) {
+const BAR_TILES = { portfolio: 'portfolio', deals: 'deals', work: 'projects', contacts: 'contacts' };
+
+function PageBar({ bar, crumbs, tile, pin, setInfoSlot, setActionsSlot }) {
   const strip = useTabInView(bar?.tabs.find((t) => t.active)?.href, window.location.hash);
   const parents = bar ? [] : crumbs.slice(0, -1);
-  const tabbed = bar?.tabs.length > 1 && !bar.ownTabs;
+  const tabbed = bar?.tabs.length > 1 && !bar.ownTabs; // Contacts keeps its views in the toolbar over its list
+  const extras = (bar?.extras || []).map((x) => <IconButton key={x.href} href={x.href} icon="settings" label={x.label} />);
   return (
     <div data-tour="section-bar" className={cx('border-b border-line bg-surface no-print lg:sticky lg:top-0 lg:z-20', !bar && 'max-lg:hidden')}>
       <div className="hidden min-h-[48px] items-center gap-1.5 px-5 lg:flex">
         <IconButton icon="left" label="Back" onClick={goBack} className="-ml-2" />
+        {bar && BAR_TILES[bar.key] && <RecordTile kind={BAR_TILES[bar.key]} />}
         {bar ? <Heading as="h1" size="title" className="shrink-0">{bar.title}</Heading> : (
           <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1.5 text-sm">
             {parents.map(([label, href], i) => (
               <span key={label + i} className="flex items-center gap-1.5">
+                {i === 0 && hasTile(tile) && <RecordTile kind={tile} />}
                 <a href={href} className="text-muted no-underline hover:text-ink">{label}</a><Glyph name="right" className="!h-3 !w-3 text-muted" />
               </span>
             ))}
@@ -1685,12 +1692,12 @@ function PageBar({ bar, crumbs, pin, section, id, setInfoSlot, setActionsSlot })
         )}
         <span ref={setInfoSlot} className="flex shrink-0 items-center empty:hidden" />
         {pin}
+        {!tabbed && extras}
         <span className="flex-1" />
       </div>
-      {bar && <div className="flex items-stretch gap-2 px-3 lg:px-4">
-        <Heading as="h1" className="sr-only lg:hidden">{bar.title}</Heading>
-        {bar.ownTabs && <ContactViews section={section} id={id} />}
-        {tabbed && <nav ref={strip} aria-label={`Pages in ${bar.title}`} className="no-scrollbar -mb-px flex min-w-0 flex-1 gap-1 overflow-x-auto">
+      {bar && <Heading as="h1" className="sr-only lg:hidden">{bar.title}</Heading>}
+      {tabbed && <div className="flex items-stretch gap-2 px-3 lg:px-4">
+        <nav ref={strip} aria-label={`Pages in ${bar.title}`} className="no-scrollbar -mb-px flex min-w-0 flex-1 gap-1 overflow-x-auto">
           {bar.tabs.map((t) => (t.pages ? (
             <ActionsMenu key={t.href} label={`${t.label} pages`} items={t.pages.map((p) => ({ label: p.label, selected: p.active, onClick: () => navigate(p.href) }))}
               trigger={({ open, toggle }) => (
@@ -1701,32 +1708,29 @@ function PageBar({ bar, crumbs, pin, section, id, setInfoSlot, setActionsSlot })
           ) : (
             <a key={t.href} href={t.href} aria-current={t.active ? 'page' : undefined} className={cx(tabClass(t.active), 'flex items-center')}>{t.label}</a>
           )))}
-        </nav>}
-        {bar.extras.length > 0 && <span className="ml-auto flex shrink-0 items-center py-1">
-          {bar.extras.map((x) => <IconButton key={x.href} href={x.href} icon="settings" label={x.label} />)}
-        </span>}
+        </nav>
+        {extras.length > 0 && <span className="ml-auto flex shrink-0 items-center py-1">{extras}</span>}
       </div>}
       <div ref={setActionsSlot} data-tour="section-actions" className="no-scrollbar flex min-w-0 flex-nowrap items-center gap-1.5 overflow-x-auto px-3 pb-2 pt-1 empty:hidden lg:absolute lg:right-5 lg:top-0 lg:h-12 lg:overflow-visible lg:p-0" />
     </div>
   );
 }
 
-/** Keeps the page or record you are on in the menu, by the name in its heading. */
-function PinButton({ route, bar }) {
-  const session = useSession();
+/** Keeps the page or record you are on in the menu, by the name in its heading. null where there is nothing to pin. */
+function pinFor(session, route, bar) {
   if (session.status !== 'ready' || !route[0] || route[0] === 'settings') return null;
   const path = `/${route.filter(Boolean).slice(0, 2).join('/')}`;
   const pinned = pinnedFor(session.preferences?.pinned);
   const on = pinned.some((p) => p.path === path);
   const swap = () => {
-    // Contacts and Work are one page with several views, so the page's own name says more than the tab does.
-    const tab = (!route[1] && bar && (bar.ownTabs || bar.tabs.length === 1) && bar.page) || document.querySelector('[data-tour="section-bar"] nav [aria-current="page"] > span, [data-tour="section-bar"] nav [aria-current="page"]')?.textContent;
+    // Contacts and Work are one page with several views, so the page's own name says more than the tab does. One smart list has its own.
+    const tab = (route[1] && bar?.ownTabs && document.querySelector('[data-view-name]')?.dataset.viewName) || (!route[1] && bar && (bar.ownTabs || bar.tabs.length === 1) && bar.page) || document.querySelector('[data-tour="section-bar"] nav [aria-current="page"] > span, [data-tour="section-bar"] nav [aria-current="page"]')?.textContent;
     const name = route[1] && !tab ? [...document.querySelectorAll('main h1')].map((h) => h.textContent.trim()).find(Boolean) : tab;
     if (!on && pinned.length >= MAX_PINNED) { showToast(`You can pin ${MAX_PINNED}. Take one off first.`); return; }
     session.updatePreferences({ pinned: togglePin(pinned, { path, label: name || 'Page' }) })
       .then(() => showToast(on ? 'Taken off the menu' : 'Pinned to the menu')).catch((e) => showToast(e.message));
   };
-  return <StarButton on={on} label={on ? 'Take off the menu' : 'Pin to the menu'} onClick={swap} />;
+  return { on, label: on ? 'Take off the menu' : 'Pin to the menu', onClick: swap };
 }
 
 function MobileMenu({active: here, close, onOpenHelp, onOpenSearch}) {
@@ -1767,7 +1771,7 @@ function MobileMenu({active: here, close, onOpenHelp, onOpenSearch}) {
       {quickCreate.length > 0 && (
         <div className="no-scrollbar flex shrink-0 items-center gap-1.5 overflow-x-auto border-b border-line px-1 pb-2.5">
           {quickCreate.map((it) => (
-            <Button key={it.id} size="sm" href={it.href} onClick={close}>
+            <Button key={it.id} href={it.href} onClick={close}>
               <span className="shrink-0 text-muted">{it.icon}</span>
               {it.label}
             </Button>
@@ -1789,19 +1793,19 @@ function MobileMenu({active: here, close, onOpenHelp, onOpenSearch}) {
                   </a>
                   {pages.length > 1 && <IconButton icon={openGroup === d.label ? 'down' : 'right'} label={`Show ${d.label} pages`} aria-expanded={openGroup === d.label} onClick={() => setOpenGroup(openGroup === d.label ? null : d.label)} />}
                 </div>
-                {openGroup === d.label && <div className="flex flex-wrap gap-1.5 pb-3 pl-9">{pages.map((n) => <Button key={n.id} size="sm" href={n.href} onClick={close} aria-current={active === n.id ? 'page' : undefined}>{n.label}</Button>)}</div>}
+                {openGroup === d.label && <div className="flex flex-wrap gap-1.5 pb-3 pl-9">{pages.map((n) => <Button key={n.id} href={n.href} onClick={close} aria-current={active === n.id ? 'page' : undefined}>{n.label}</Button>)}</div>}
               </li>
             );
           })}
         </ul>
         <div data-tour="workspace-mobile" className="px-1 pt-3"><SidebarWorkspaceCard onNavigate={close} /></div>
         <div className="mt-2 flex flex-wrap gap-1.5 px-1">
-          <Button size="sm" href="#/settings" onClick={close}>Settings</Button>
-          {session.isAdmin && <Button size="sm" href="#/history" onClick={close}>History</Button>}
-          <Button size="sm" onClick={() => { close(); onOpenHelp(); }}>Help</Button>
-          {session.status === 'ready' && session.isAdmin && <Button size="sm" onClick={() => { close(); window.dispatchEvent(new Event('nectar:feedback')); }}>Feedback</Button>}
-          <Button size="sm" onClick={swapMode}>{dark ? 'Light mode' : 'Dark mode'}</Button>
-          <Button size="sm" href="#/settings/appearance" onClick={close}>Edit mobile menu</Button>
+          <Button href="#/settings" onClick={close}>Settings</Button>
+          {session.isAdmin && <Button href="#/history" onClick={close}>History</Button>}
+          <Button onClick={() => { close(); onOpenHelp(); }}>Help</Button>
+          {session.status === 'ready' && session.isAdmin && <Button onClick={() => { close(); window.dispatchEvent(new Event('nectar:feedback')); }}>Feedback</Button>}
+          <Button onClick={swapMode}>{dark ? 'Light mode' : 'Dark mode'}</Button>
+          <Button href="#/settings/appearance" onClick={close}>Edit mobile menu</Button>
         </div>
         <StatusCard />
       </nav>
@@ -1878,7 +1882,7 @@ const KEEP_MOUNTED = ['email', 'finance', 'settings', 'portfolio', 'owners', 're
 function pageKey(route) {
   const [section, id] = route;
   if (KEEP_MOUNTED.includes(section)) return section;
-  if (['deal', 'property'].includes(section)) return `${section}/${id}`;
+  if (['deal', 'property', 'contact', 'company'].includes(section)) return `${section}/${id}`;
   return route.join('/');
 }
 
@@ -1908,6 +1912,8 @@ function Shell() {
   const pages = useRef(new Map()); // page key -> what was last drawn for it
   const [infoSlot, setInfoSlot] = useState(null);
   const [actionsSlot, setActionsSlot] = useState(null);
+  const [phoneSlot, setPhoneSlot] = useState(null);
+  const [taken, setTaken] = useState(false); // the page's own menu is in the phone's top bar
   // Signed in, your account's look wins over the one last used on this device.
   const look = session.status === 'ready' ? JSON.stringify(session.preferences?.appearance || null) : undefined;
   useEffect(() => { if (look !== undefined) applyAppearance(JSON.parse(look)); }, [look]);
@@ -2020,8 +2026,8 @@ function Shell() {
     case 'lists': page = <ListsPage id={id} />; break;
     case 'contacts': page = <ContactsPage initialTab="contacts" />; break;
     case 'companies': page = <ContactsPage initialTab="companies" />; break;
-    case 'contact': page = <ContactPage id={id} />; break;
-    case 'company': page = <CompanyPage id={id} />; break;
+    case 'contact': page = <ContactPage key={id} id={id} tab={tab} />; break;
+    case 'company': page = <CompanyPage key={id} id={id} tab={tab} />; break;
     case 'growth': page=<Investor/>; break;
     case 'finance': page = <FinancePage tab={id} />; break;
     case 'dashboards': page = id === 'finance' ? <Redirect to="/finance" /> : <DashboardsPage id={id} />; break; // Finance › Overview took that one in
@@ -2045,7 +2051,10 @@ function Shell() {
   const crumbs = breadcrumbs(section, id);
   const phoneTitle = recordName?.phone ? recordName.name : crumbs.at(-1)[0];
   if (recordName && section !== 'settings') crumbs[crumbs.length - 1] = [recordName.name, crumbs.at(-1)[1]];
-  const pin = <PinButton route={route} bar={bar} />;
+  const pinned = pinFor(session, route, bar);
+  const pin = pinned && <StarButton {...pinned} />;
+  // On a phone the page's buttons sit in the top bar, and the star joins its menu there.
+  const phoneBar = { slot: phoneSlot, pin: pinned && { label: pinned.label, icon: 'star', onClick: pinned.onClick }, setTaken };
   const barContext = bar ? { title: bar.title, tab: bar.page, group: bar.tabs.find((t) => t.active)?.label, infoSlot, actionsSlot } : null;
 
   return (
@@ -2065,7 +2074,7 @@ function Shell() {
             <span className="min-w-0 truncate text-base font-semibold text-menu-ink">{bar?.title || phoneTitle}</span>
           </>}
           <div className="ml-auto flex items-center gap-0.5">
-            {pin}
+            {!taken && pin}
             <SidebarWorkspaceCard top />
             <button
               type="button"
@@ -2079,15 +2088,16 @@ function Shell() {
               <Glyph name="search" className="h-[18px] w-[18px]" />
             </button>
             <NotificationBellButton mobile />
+            <span ref={setPhoneSlot} className="flex items-center gap-0.5 empty:hidden" />
           </div>
         </div>
       </header>
       {menuOpen && <MobileMenu active={active} close={() => setMenuOpen(false)} onOpenHelp={() => setShortcutsOpen(true)} onOpenSearch={() => setSearchOpen(true)} />}
       {session.isOwner && session.can('recipes') && session.status==="ready" && <Countdowns key={session.me?.user?.id}/>}
       <main ref={content} tabIndex={-1} className="main-mobile-pad relative outline-none lg:ml-[232px]">
-        <PageBar bar={bar} crumbs={crumbs} pin={pin} section={section} id={id} setInfoSlot={setInfoSlot} setActionsSlot={setActionsSlot} />
+        <PageBar bar={bar} crumbs={crumbs} tile={active} pin={pin} setInfoSlot={setInfoSlot} setActionsSlot={setActionsSlot} />
         {/* Every page uses the full width (F-258). */}
-        <div className="w-full px-3 py-3 sm:px-5 lg:py-4">
+        <div className="page-space w-full px-3 py-3 sm:px-5 lg:py-4">
           <AppStatusBar />
           {server.status === 'error' && <div role="alert" className="mb-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">Deals could not be saved. {server.error}</div>}
           {/* The page, and behind it any page with a window folded beside Ask (F-562). */}
@@ -2095,10 +2105,10 @@ function Shell() {
             <div key={k} hidden={k !== here}>
               <PageOwner.Provider value={k}>
                 <PageErrorBoundary resetKey={k === here ? route.join('/') : k}>
-                  <RecordNameContext.Provider value={tellName}><SectionBarContext.Provider value={k === here ? barContext : null}>
+                  <RecordNameContext.Provider value={tellName}><SectionBarContext.Provider value={k === here ? barContext : null}><PhoneBarContext.Provider value={k === here ? phoneBar : null}>
                     {k === here && decisions && <Suspense fallback={null}><RecordDecisions recordPath={section==='recipes' ? '/recipes/runs/'+tab : '/'+section+'/'+id}/></Suspense>}
                     <Suspense fallback={<PageLoading />}>{k === here ? page : pages.current.get(k)}</Suspense>
-                  </SectionBarContext.Provider></RecordNameContext.Provider>
+                  </PhoneBarContext.Provider></SectionBarContext.Provider></RecordNameContext.Provider>
                 </PageErrorBoundary>
               </PageOwner.Provider>
             </div>

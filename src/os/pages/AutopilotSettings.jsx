@@ -242,7 +242,7 @@ export default function AutopilotSettings() {
                     ) : <span className="text-muted">—</span>}
                   </td>
                   <td className="text-right">
-                    <Button size="sm" disabled={Boolean(busy)} onClick={() => runJob(key)}>
+                    <Button disabled={Boolean(busy)} onClick={() => runJob(key)}>
                       {busy === `run:${key}` ? 'Running…' : 'Run now'}
                     </Button>
                   </td>
@@ -278,10 +278,10 @@ export default function AutopilotSettings() {
                       const res = await api.post('/api/google/sync', {});
                       setMessage(`Synced Gmail (${res.mail?.imported || 0} new) and Calendar (${res.cal?.calendars || 0} calendars).`);
                     })} busy={busy === 'google-sync'} />
-                    <Button size="sm" variant="danger" disabled={Boolean(busy)} onClick={disconnectGoogle}>Disconnect</Button>
+                    <Button variant="danger" disabled={Boolean(busy)} onClick={disconnectGoogle}>Disconnect</Button>
                   </>
                 ) : (
-                  <Button size="sm" variant="primary" disabled={!g.configured || Boolean(busy)} onClick={connectGoogle}>
+                  <Button variant="primary" disabled={!g.configured || Boolean(busy)} onClick={connectGoogle}>
                     Connect Google
                   </Button>
                 )}
@@ -291,7 +291,7 @@ export default function AutopilotSettings() {
               <div><strong>Optional Gmail Pub/Sub push URL:</strong> <span className="font-mono break-all">{g.webhookUrl || '(set Domain first)'}</span></div>
               <div className="flex flex-wrap items-center gap-2">
                 <span>Secret configured: <strong>{g.hasPubsubSecret ? 'Yes' : 'No'}</strong></span>
-                <Button size="sm" disabled={Boolean(busy)} onClick={() => act('pubsub-secret', async () => {
+                <Button disabled={Boolean(busy)} onClick={() => act('pubsub-secret', async () => {
                   const res = await api.post('/api/google/pubsub-secret', {});
                   setNewSecret(res.secret);
                   google.reload();
@@ -337,7 +337,7 @@ export default function AutopilotSettings() {
                   </td>
                   <td className="text-right">
                     {!p.revoked_at && (
-                      <Button size="sm" variant="danger" disabled={Boolean(busy)} onClick={() => revokePortal(p.id)}>
+                      <Button variant="danger" disabled={Boolean(busy)} onClick={() => revokePortal(p.id)}>
                         Revoke
                       </Button>
                     )}

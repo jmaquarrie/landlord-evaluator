@@ -11,7 +11,7 @@ export function Pip({ agent }) {
   return (
     <span
       aria-hidden="true"
-      className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-lg font-semibold text-white"
+      className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-base font-semibold text-white"
       style={{ backgroundColor: agent?.colour || '#11665e' }}
     >
       {agent?.icon || '✦'}
@@ -69,7 +69,7 @@ function Editor({ initial, inventory: { options, styles }, close, done }) {
       <Card
         title={initial.id ? 'Edit agent' : 'New agent'}
         actions={
-          <Button size="sm" onClick={close}>
+          <Button onClick={close}>
             Cancel
           </Button>
         }
@@ -97,7 +97,7 @@ function Editor({ initial, inventory: { options, styles }, close, done }) {
                     type="button"
                     aria-pressed={draft.icon === icon}
                     aria-label={'Icon ' + icon}
-                    className={cx('h-9 w-9 rounded-lg text-lg', draft.icon === icon ? 'bg-solid text-white' : 'bg-paper')}
+                    className={cx('h-9 w-9 rounded-lg text-base', draft.icon === icon ? 'bg-solid text-white' : 'bg-paper')}
                     onClick={() => update({ icon })}
                   >
                     {icon}
@@ -201,7 +201,7 @@ function Destination({ target, row, onSync, busy }) {
           Review on Today
         </a>
       ) : (
-        <Button size="sm" onClick={() => onSync(target)} disabled={busy}>
+        <Button onClick={() => onSync(target)} disabled={busy}>
           Sync to {destinations[target]}
         </Button>
       )}
@@ -296,17 +296,17 @@ export default function AgentsSettings() {
                     <div className="mb-2 flex flex-wrap gap-2">
                       {!row.archived && (
                         <>
-                          <Button size="sm" onClick={() => edit(row)}>
+                          <Button onClick={() => edit(row)}>
                             Edit
                           </Button>
                           {selected !== keyOf(row) && (
-                            <Button size="sm" disabled={busy} onClick={() => act(() => pick(row))}>
+                            <Button disabled={busy} onClick={() => act(() => pick(row))}>
                               Use for new chats
                             </Button>
                           )}
                         </>
                       )}
-                      <Button size="sm" disabled={busy} onClick={() => act(() => archive(row))}>
+                      <Button disabled={busy} onClick={() => act(() => archive(row))}>
                         {row.archived ? 'Restore' : 'Archive'}
                       </Button>
                     </div>
@@ -354,7 +354,7 @@ export default function AgentsSettings() {
               <a href="#/settings/research">Choose a research agent</a>
             </div>
           </Card>
-          <details className="panel-inset p-4 text-sm">
+          <details className="panel-inset p-3 text-sm">
             <summary>
               Profile sync · {targets.length} of 2 destinations connected
             </summary>

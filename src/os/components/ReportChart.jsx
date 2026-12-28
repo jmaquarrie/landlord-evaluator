@@ -104,7 +104,7 @@ export default function ReportChart({ result, chartTypeOverride = null, height =
             className="flex flex-col justify-center rounded-lg border border-line bg-paper/60 px-4 py-4"
           >
             <div className="truncate text-xs font-medium text-muted">{m.label}</div>
-            <div className={cx('mt-1 font-display font-bold tabular-nums tracking-tight', compact ? 'text-2xl' : 'text-3xl sm:text-4xl', idx === 0 ? 'text-brand' : 'text-ink')}>
+            <div className={cx('mt-1 font-display font-semibold tabular-nums tracking-tight', compact ? 'text-xl' : 'text-4xl', idx === 0 ? 'text-brand' : 'text-ink')}>
               {pickable({ children: formatReportValue(result.totals?.[m.key] ?? 0, m.format) })}
             </div>
             <div className="mt-1 text-2xs text-muted">

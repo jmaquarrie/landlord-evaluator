@@ -1,13 +1,14 @@
-// The one row along the top of Contacts: everyone, the views, companies and smart lists. It takes the place of
-// the page tabs, so there is never a second row under it.
+// The first menu over Contacts: everyone, your views, companies and smart lists. Each has its own address.
 import { useEffect, useReducer } from 'react';
-import { cx, tabClass, useTabInView } from '../../components/ui.jsx';
 import { PRESET_VIEWS, savedViews, viewCounts, viewHref, viewNamed, watchViews } from '../../lib/contactViews.js';
-import { hashQuery } from '../../router.js';
+import { hashQuery, navigate } from '../../router.js';
 import { api, useLoad } from '../api.js';
 import { useSession } from '../session.jsx';
 
-export default function ContactViews({ section, id }) {
+const ICONS = { All: 'people', 'Core team': 'star', Trades: 'settings', Professionals: 'folder', 'Estate agents': 'home' };
+
+/** The `view` of a ListBar on Contacts, Companies or Smart lists. */
+export function useContactViews(section, id) {
   const session = useSession();
   const [, redraw] = useReducer((n) => n + 1, 0);
   useEffect(() => watchViews(redraw), []);
@@ -17,20 +18,16 @@ export default function ContactViews({ section, id }) {
   const view = section === 'contacts' ? viewNamed(hashQuery().view).name : null;
   // Lists of people sit here by name. One of properties or deals shows only while it is open: the rest are under Smart lists.
   const named = (lists.data?.rules || []).filter((r) => r.kind === 'list' && (r.record_type === 'contact' || r.id === id));
-  const tabs = [
-    ...[...PRESET_VIEWS, ...savedViews()].map((v) => ({ label: v.name, count: counts[v.name], href: viewHref(v.name), on: view === v.name })),
-    ...(session.canOpen('companies') ? [{ label: 'Companies', href: '#/companies', on: section === 'companies', gap: true }] : []),
-    ...named.map((r) => ({ label: r.name, count: r.count, href: `#/lists/${encodeURIComponent(r.id)}`, on: section === 'lists' && id === r.id })),
-    ...(canLists ? [{ label: 'Smart lists', href: '#/lists', on: section === 'lists' && !id, gap: true }] : []),
-  ];
-  const strip = useTabInView(window.location.hash + tabs.map((t) => t.label + (t.count ?? '')).join()); // again once the counts and lists are in
-  return (
-    <nav ref={strip} aria-label="Pages in Contacts" className="no-scrollbar -mb-px flex min-w-0 flex-1 gap-1 overflow-x-auto">
-      {tabs.map((t) => (
-        <a key={t.href} href={t.href} aria-current={t.on ? 'page' : undefined} className={cx(tabClass(t.on), 'flex shrink-0 items-center gap-1', t.gap && 'ml-3')}>
-          <span>{t.label}</span>{t.count != null && <span className="text-2xs tabular-nums text-muted">{t.count}</span>}
-        </a>
-      ))}
-    </nav>
-  );
+  const open = (href) => () => navigate(href.slice(1));
+  const own = savedViews();
+  const items = [
+    ...PRESET_VIEWS.map((v) => ({ label: v.name === 'All' ? 'All contacts' : v.name, icon: ICONS[v.name], hint: counts[v.name], onClick: open(viewHref(v.name)), selected: view === v.name })),
+    ...(own.length ? ['divider', ...own.map((v) => ({ label: v.name, icon: 'eye', onClick: open(viewHref(v.name)), selected: view === v.name }))] : []),
+    'divider',
+    session.canOpen('companies') && { label: 'Companies', icon: 'folder', onClick: open('#/companies'), selected: section === 'companies' },
+    ...named.map((r) => ({ label: r.name, icon: 'filter', hint: r.count, onClick: open(`#/lists/${encodeURIComponent(r.id)}`), selected: section === 'lists' && id === r.id })),
+    canLists && { label: 'Smart lists', icon: 'list', onClick: open('#/lists'), selected: section === 'lists' && !id },
+  ].filter(Boolean);
+  const on = items.find((i) => i.selected);
+  return { title: 'Contacts view', label: on?.label || 'All contacts', icon: on?.icon || 'people', items };
 }

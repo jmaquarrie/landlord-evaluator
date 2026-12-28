@@ -99,13 +99,13 @@ export function ProjectsCalendar({ cards, onTask }) {
   }
 
   return (
-    <div className="panel p-2.5 sm:p-3">
+    <div className="panel p-3 sm:p-4">
       <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-1.5">
           <IconButton icon="left" label="Previous month" onClick={() => shiftMonth(-1)} />
           <Heading as="h2" className="min-w-[136px] text-center">{monthLabel}</Heading>
           <IconButton icon="right" label="Next month" onClick={() => shiftMonth(1)} />
-          <Button size="sm" onClick={() => setCalMonth({ year: now.getFullYear(), month: now.getMonth() })}>Today</Button>
+          <Button onClick={() => setCalMonth({ year: now.getFullYear(), month: now.getMonth() })}>Today</Button>
         </div>
 
         <div className="flex flex-wrap items-center gap-3 text-xs">

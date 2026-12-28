@@ -39,8 +39,8 @@ function Preview({ rows }) {
             {p.beds != null && <span>· {p.beds} bed</span>}
           </div>
           <div className="flex gap-1.5">
-            {mapsLink(p) && <Button size="sm" href={mapsLink(p)} target="_blank" rel="noreferrer">Open in maps</Button>}
-            <Button size="sm" variant="primary" onClick={() => navigate(`/property/${encodeURIComponent(p.id)}`)}>View property</Button>
+            {mapsLink(p) && <Button href={mapsLink(p)} target="_blank" rel="noreferrer">Open in maps</Button>}
+            <Button variant="primary" onClick={() => navigate(`/property/${encodeURIComponent(p.id)}`)}>View property</Button>
           </div>
         </div>
       ))}

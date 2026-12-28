@@ -176,7 +176,7 @@ export default function AppStatusBar() {
       {scope && legacy > 0 && online && (
         <div role="status" className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
           Older offline notes without an account · {legacy}
-          <Button size="sm" disabled={syncing} onClick={async () => {
+          <Button disabled={syncing} onClick={async () => {
             if (await confirmDialog({ title: 'Sync older notes?', message: 'Only continue if the offline notes saved before this update belong to your current account and server.', confirmLabel: 'Sync to this account' })) await syncNow(true);
           }}>Review sync</Button>
         </div>
@@ -191,7 +191,7 @@ export default function AppStatusBar() {
               : `${queued} offline ${queued === 1 ? 'item is' : 'items are'} waiting to sync.`}
           </div>
           {online && queued > 0 && (
-            <Button size="sm" variant="secondary" disabled={syncing} onClick={() => syncNow()}>
+            <Button variant="secondary" disabled={syncing} onClick={() => syncNow()}>
               {syncing ? 'Syncing…' : 'Sync now'}
             </Button>
           )}
@@ -203,7 +203,7 @@ export default function AppStatusBar() {
           <div className="min-w-0 flex-1">
             A new version of NectarOS{serverVersion ? ` (v${serverVersion})` : ''} is ready.
           </div>
-          <Button size="sm" variant="primary" onClick={() => window.location.reload()}>
+          <Button variant="primary" onClick={() => window.location.reload()}>
             Reload
           </Button>
         </div>
@@ -222,7 +222,7 @@ export default function AppStatusBar() {
                 key={t.id}
                 role="status"
                 className={cx(
-                  'panel-pop anim-toast pointer-events-auto flex w-full max-w-sm items-center justify-between gap-2.5 px-3 py-2.5 text-xs',
+                  'panel-pop anim-toast pointer-events-auto flex w-full max-w-sm items-center justify-between gap-2.5 px-3 py-2 text-xs',
                   TOAST_TONE[t.tone] || TOAST_TONE.neutral,
                 )}
               >

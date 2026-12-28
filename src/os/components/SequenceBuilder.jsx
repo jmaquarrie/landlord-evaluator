@@ -121,7 +121,7 @@ export default function SequenceBuilder({record, recordType, recipe, oneShot = f
         </div>
       </section>
       <ErrorNotice error={error}/>
-      {previous && <Button size="sm" onClick={() => {
+      {previous && <Button onClick={() => {
         setActions(previous.actions); setName(previous.name); setPrevious(null); setExpanded(null);
       }}>Undo redraft</Button>}
       {actions.length > 0 && <>
@@ -165,7 +165,7 @@ export default function SequenceBuilder({record, recordType, recipe, oneShot = f
                 <SendFrom value={a.account} onChange={account => patch(i,{account})}/>
                 <DetailField label="What should the AI write about?" placeholder="Ask for a viewing next week" value={a.topic} onChange={topic => patch(i,{topic})}/>
                 <div className="flex items-center gap-2">
-                  <Button size="sm" disabled={!a.topic?.trim() || busy} onClick={() => request(async () => {
+                  <Button disabled={!a.topic?.trim() || busy} onClick={() => request(async () => {
                     patch(i,await api.post('/api/recipes/email-template',{topic:a.topic}));
                   })}>{busy ? 'Working…' : 'Write it with AI'}</Button>
                 </div>
@@ -175,9 +175,9 @@ export default function SequenceBuilder({record, recordType, recipe, oneShot = f
                 value={a.body} onChange={body => patch(i,{body})}/>
             </>}
               <div className="flex flex-wrap gap-1">
-                <Button size="sm" disabled={!i} onClick={() => move(i,-1)}>Move up</Button>
-                <Button size="sm" disabled={i === actions.length-1} onClick={() => move(i,1)}>Move down</Button>
-                <Button size="sm" className="ml-auto" onClick={() => {
+                <Button disabled={!i} onClick={() => move(i,-1)}>Move up</Button>
+                <Button disabled={i === actions.length-1} onClick={() => move(i,1)}>Move down</Button>
+                <Button className="ml-auto" onClick={() => {
                   setActions(actions.filter((_,j) => j!==i)); setExpanded(null);
                 }}>Remove</Button>
               </div>
@@ -189,7 +189,7 @@ export default function SequenceBuilder({record, recordType, recipe, oneShot = f
       <div className="space-y-2">
         {!actions.length && <p className="text-xs text-muted">Or add a step yourself</p>}
         <div className="flex flex-wrap gap-2">{Object.entries(labels).map(([type,label]) =>
-          <Button key={type} size="sm" onClick={() => {
+          <Button key={type} onClick={() => {
             setActions([...actions,blank(type)]); setExpanded(actions.length);
           }}>{label}</Button>)}</div>
       </div>

@@ -52,10 +52,10 @@ function HmoCard({ hmo, setHmo, a }) {
             <div key={i} className="grid grid-cols-[minmax(0,1fr)_140px_auto] items-end gap-2">
               <TextInput label={i === 0 ? 'Room' : undefined} value={r.name} onChange={(v) => setRoom(i, { name: v })} />
               <NumberInput label={i === 0 ? 'Rent' : undefined} kind="money" suffix="/mo" value={r.rent} onChange={(v) => setRoom(i, { rent: v })} />
-              <Button size="sm" onClick={() => setHmo({ rooms: rooms.filter((_, j) => j !== i) })} aria-label={`Remove ${r.name}`}>Remove</Button>
+              <Button onClick={() => setHmo({ rooms: rooms.filter((_, j) => j !== i) })} aria-label={`Remove ${r.name}`}>Remove</Button>
             </div>
           ))}
-          <Button size="sm" onClick={() => setHmo({ rooms: [...rooms, { name: `Room ${rooms.length + 1}`, rent: inc.averageRoomRent || 450 }] })}>Add room</Button>
+          <Button onClick={() => setHmo({ rooms: [...rooms, { name: `Room ${rooms.length + 1}`, rent: inc.averageRoomRent || 450 }] })}>Add room</Button>
         </div>
         <div className="mt-5 grid gap-3 border-t border-line pt-4 sm:grid-cols-2">
           <NumberInput label="Bills" kind="money" suffix="/mo" value={hmo.billsPerMonth} onChange={(v) => setHmo({ billsPerMonth: v })} info="Energy, water, broadband, council tax" />
