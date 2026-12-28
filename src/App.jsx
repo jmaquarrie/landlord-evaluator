@@ -659,7 +659,8 @@ function Sidebar({ unused, active: here, settings, onNavigate, onOpenSearch, onO
               onKeyDown={(e) => { if (e.key === 'Escape') { setMenu(null); e.currentTarget.firstElementChild.focus(); } }}
             >
               <div
-                onMouseEnter={(e) => { if (links.length > 1 && window.matchMedia('(hover: hover)').matches) show(e.currentTarget); }}
+                // Not onMouseEnter: React misses it when what the pointer was on has just gone, such as a menu that closed.
+                onMouseOver={(e) => { if (links.length > 1 && !e.currentTarget.contains(e.relatedTarget) && window.matchMedia('(hover: hover)').matches) show(e.currentTarget); }}
                 className={cx('flex w-full items-center rounded-lg text-sm font-medium transition',
                   on ? 'bg-menu-soft text-menu-ink' : cx('text-menu-ink/80 hover:bg-menu-soft/70 hover:text-menu-ink', expanded && 'bg-menu-soft/70'))}
               >
