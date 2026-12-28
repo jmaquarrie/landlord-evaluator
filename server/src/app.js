@@ -245,7 +245,7 @@ export async function buildApp({ db, attachmentsDir, apiToken, staticDir, maxUpl
   await app.register(logRoutes, { db, logs });
   await mcpRoutes(app, { db });
   await app.register(prospectingRoutes, { db, fetchImpl, askAi: agent.askAi !== undefined ? agent.askAi : askAiConfig() });
-  await app.register(planningRoutes, { db });
+  await app.register(planningRoutes, { db, ...(fetchImpl ? { fetchImpl } : {}) });
   await app.register(feedbackRoutes, { db });
   await app.register(reviewRoutes, { db });
   await app.register(importRoutes, { db });

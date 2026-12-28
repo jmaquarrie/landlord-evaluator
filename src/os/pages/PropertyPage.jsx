@@ -28,6 +28,7 @@ import RentLedgerPanel from '../components/RentLedgerPanel.jsx';
 import HpiValuationCard from '../components/HpiValuationCard.jsx';
 import { HOME_FIELDS, INSURANCE_FIELDS, LOAN_FIELDS, RENT_FREQUENCIES, complianceFields, money, monthlyRent, tenancyFields } from '../fields.js';
 import { AreaFlags } from './PlanningPage.jsx';
+import { licencePrice } from '../../lib/areaRules.js';
 import { WhatToDo } from './AdvicePage.jsx';
 import { PROPERTY_TABS, findSection, tabsFor } from '../../lib/pageSections.js';
 import { PropertyArea } from './AreaPage.jsx';
@@ -739,6 +740,7 @@ function Compliance({ p, canWrite }) {
   const [expanded, setExpanded] = useState({});
   const [editing, setEditing] = useState(null);
   const rules = rulesFor(settings.data?.compliance_rules, p);
+  const every = rulesFor(settings.data?.compliance_rules, p, { areas: true });
   const items = useLoad(() => api.get('/api/compliance', { property_id: p.id, sort: 'next_due' }), `${p.id}:${key}`);
   const missing = rules.filter((r) => !(items.data || []).some((i) => i.rule_key === r.key));
   const addStandard = async () => {
@@ -750,7 +752,12 @@ function Compliance({ p, canWrite }) {
       setError(e);
     }
   };
-  const label = (k) => rules.find((r) => r.key === k)?.label ?? k;
+  const label = (k) => (settings.data?.compliance_rules || []).find((r) => r.key === k)?.label ?? k;
+  // What a council licence costs and where it comes from.
+  const licence = (c) => {
+    const area = c.area_id && (settings.data?.area_rules || []).find((a) => a.id === c.area_id);
+    return area ? { ...area, says: [area.label, licencePrice(area, c.cost)].filter(Boolean).join(' · ') } : null;
+  };
   // Left as missing while another record for the same check has a date. It raises no alert (certificates.js).
   const replaced = (c) => c.status === 'missing' && (items.data || []).some((o) => o.id !== c.id && o.rule_key === c.rule_key && !['missing', 'not_needed'].includes(o.status));
   const toggleOpen = (id) => setExpanded((prev) => ({ ...prev, [id]: !prev[id] }));
@@ -789,6 +796,7 @@ function Compliance({ p, canWrite }) {
             </div>
             {items.data.map((c) => {
               const isOpen = !!expanded[c.id];
+              const council = licence(c);
               return (
                 <div key={c.id}>
                   <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 sm:grid sm:grid-cols-[minmax(0,1.6fr)_110px_130px_110px_140px] sm:items-center sm:gap-3 sm:px-4 hover:bg-paper/40">
@@ -796,10 +804,13 @@ function Compliance({ p, canWrite }) {
                       type="button"
                       onClick={() => toggleOpen(c.id)}
                       aria-expanded={isOpen}
-                      className="flex min-w-0 flex-1 items-center gap-2 text-left text-sm font-medium text-ink"
+                      className="flex w-full min-w-0 items-center gap-2 text-left text-sm font-medium text-ink"
                     >
                       <Caret open={isOpen} />
-                      <span className="truncate">{label(c.rule_key)}</span>
+                      <span className="min-w-0">
+                        <span className="block truncate">{label(c.rule_key)}</span>
+                        {council && <span className="block text-xs font-normal text-muted">{council.says}</span>}
+                      </span>
                     </button>
                     <span className="text-sm text-muted  sm:text-ink">{dayMonth(c.last_done)}</span>
                     <span>
@@ -824,6 +835,13 @@ function Compliance({ p, canWrite }) {
                   {isOpen && (
                     <div className="border-t border-line bg-paper/40 px-3 py-3 sm:px-4">
                       {c.notes && <p className="mb-2 text-xs text-muted">{c.notes}</p>}
+                      {c.reference && <p className="mb-2 text-xs text-muted">Number {c.reference}</p>}
+                      {council && (
+                        <p className="mb-2 text-xs text-muted">
+                          {[council.until && `The council’s scheme ends ${dayMonth(council.until)}`, council.notes].filter(Boolean).join('. ')}{' '}
+                          {council.url && <a className="text-ink underline decoration-edge underline-offset-2" href={council.url} target="_blank" rel="noreferrer noopener">Council page ↗</a>}
+                        </p>
+                      )}
                       <DriveFiles
                         recordType="compliance"
                         recordId={c.id}
@@ -844,7 +862,7 @@ function Compliance({ p, canWrite }) {
           title={editing.id ? 'Edit check' : 'Add check'}
           path="compliance"
           record={editing.id ? editing : null}
-          fields={complianceFields(rules)}
+          fields={complianceFields(every)}
           defaults={{ property_id: p.id }}
           onClose={() => setEditing(null)}
           onSaved={doneEditing}

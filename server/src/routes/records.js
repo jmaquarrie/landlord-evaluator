@@ -1,4 +1,5 @@
 import { contactFieldHistory, restoreContactField } from '../domain/fieldHistory.js';
+import { syncLicences } from '../domain/licences.js';
 import { linkEmail } from '../domain/recordEmails.js';
 import { todaySummary } from '../domain/todayWork.js';
 import { floorPlanRoutes } from './floorPlan.js';
@@ -203,6 +204,11 @@ export default async function recordRoutes(app, { db, companiesHouseKey: serverK
   // Generic CRUD for every type in domain/resources.js.
   app.get('/api/:type', async (req) => listRecords(db, req.params.type, req.query, { access: accessOf(req) }));
   app.get('/api/:type/:id', async (req) => getRecord(db, req.params.type, req.params.id, { access: accessOf(req) }));
+  // Does this home need a council licence? A slow ward lookup carries on behind the answer, and never stops a save.
+  const licencesFor = (req, propertyId) => Promise.race([
+    syncLicences(db, { propertyId, ...(fetchImpl ? { fetchImpl } : {}) }).catch((err) => req.log.warn(err, 'Licence checks were not updated')),
+    new Promise((done) => { setTimeout(done, 3000).unref(); }),
+  ]);
   app.post('/api/:type', async (req, reply) => {
     reply.code(201);
     // ?from_email=ID: made while looking at an email, so link the two (F-360).
@@ -231,7 +237,9 @@ export default async function recordRoutes(app, { db, companiesHouseKey: serverK
       await linkContactEmails(tx, contact.id, { actor: actorOf(req) });
       return contact;
     });
-    return createRecord(db, req.params.type, req.body || {}, { access: accessOf(req) });
+    const saved = await createRecord(db, req.params.type, req.body || {}, { access: accessOf(req) });
+    if (req.params.type === 'properties') await licencesFor(req, saved.id);
+    return saved;
   });
   app.patch('/api/:type/:id', async (req) => {
     const opts = { access: accessOf(req) };
@@ -242,7 +250,9 @@ export default async function recordRoutes(app, { db, companiesHouseKey: serverK
       await linkContactEmails(tx, contact.id, { actor: actorOf(req) });
       return contact;
     });
-    return updateRecord(db, req.params.type, req.params.id, req.body || {}, opts);
+    const saved = await updateRecord(db, req.params.type, req.params.id, req.body || {}, opts);
+    if (req.params.type === 'properties' && ['postcode', 'strategy', 'nation', 'status'].some((k) => k in (req.body || {}))) await licencesFor(req, saved.id);
+    return saved;
   });
   app.delete('/api/:type/:id', async (req) =>
     ['tasks','projects'].includes(req.params.type) ? db.transaction(tx => deleteRecord(tx, req.params.type, req.params.id, {access:accessOf(req),permanent:req.query.permanent==='true'})) :

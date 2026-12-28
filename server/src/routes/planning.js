@@ -13,7 +13,7 @@ import { portfolioAdvice, propertyAdvice } from '../domain/advice.js';
 import { goalProgress, metrics, sellVsHold } from '../domain/planning.js';
 import { calendarEvents, calendarToken, pushCalendarSync, syncInboundCalendars, toIcs, tokenMatches } from '../domain/calendar.js';
 import { setting } from '../domain/settings.js';
-import { areaFlags } from '../../../src/lib/areaRules.js';
+import { areasAt } from '../domain/licences.js';
 import { urlFor } from '../domain/publicUrl.js';
 import { accessOf, actorOf } from './records.js';
 
@@ -61,7 +61,7 @@ export default async function planningRoutes(app, { db, fetchImpl = fetch }) {
 
   app.get('/api/area-flags', async (req) => {
     accessOf(req);
-    return areaFlags(String(req.query.postcode || ''), (await setting(db, 'area_rules')) || []);
+    return (await areasAt(db, String(req.query.postcode || ''), (await setting(db, 'area_rules')) || [], { fetchImpl })).flags;
   });
 
   app.get('/api/calendar/link', async (req) => {

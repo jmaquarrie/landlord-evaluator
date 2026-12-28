@@ -5,7 +5,8 @@
 import { workflowUrl } from '../../../src/lib/workflowUrl.js';
 import { audit } from '../domain/audit.js';
 import { badRequest, notFound } from '../domain/errors.js';
-import { today } from '../domain/ids.js';
+import { newId, today } from '../domain/ids.js';
+import { syncLicences } from '../domain/licences.js';
 import { DOMAIN_KEY, checkAddress, cleanDomain, loadDomain, machineUrl, publicUrl, savedDomain } from '../domain/publicUrl.js';
 import { latestSettings } from '../domain/settings.js';
 import { accessOf, actorOf } from './records.js';
@@ -127,7 +128,9 @@ export default async function configRoutes(app, { db, env = process.env, fetchIm
     requireOwner(accessOf(req));
     if (accessOf(req).automation && PERSON_SETTINGS.includes(req.params.key)) throw forbidden('Sign in as an owner to change this setting.');
     const { value: sent, effective_from = '1900-01-01' } = req.body || {};
-    const value = req.params.key === DOMAIN_KEY && sent !== undefined ? cleanDomain(sent) : sent;
+    const value = req.params.key === DOMAIN_KEY && sent !== undefined ? cleanDomain(sent)
+      // Licence checks point at their area, so each one keeps an id.
+      : req.params.key === 'area_rules' && Array.isArray(sent) ? sent.map((r) => (r?.id ? r : { ...r, id: newId() })) : sent;
     if (value === undefined) throw badRequest('value is required');
     if (req.params.key === 'workflows' && !workflowUrl(value?.url)) throw badRequest('Enter a valid n8n editor address without credentials.');
     const { rows } = await db.query(
@@ -137,6 +140,7 @@ export default async function configRoutes(app, { db, env = process.env, fetchIm
     );
     await audit(db, { actor: actorOf(req), action: 'update', recordType: 'settings', recordId: `${req.params.key}@${effective_from}`, after: rows[0] });
     if (req.params.key === DOMAIN_KEY) await loadDomain(db);
+    if (['area_rules', 'compliance_rules'].includes(req.params.key)) await syncLicences(db, { fetchImpl }).catch((err) => req.log.warn(err, 'Licence checks were not updated'));
     return rows[0];
   });
 

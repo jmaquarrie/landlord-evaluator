@@ -17,6 +17,7 @@ import { newId, today } from './ids.js';
 import { IMAGE } from './ocr.js';
 import { createRecord, updateRecord } from './records.js';
 import { latestSettings, setting } from './settings.js';
+import { licenceEnds } from '../../../src/lib/areaRules.js';
 import { KINDS, KIND_FIELDS } from '../../../src/lib/captures.js';
 import { FULL_ACCESS } from './access.js';
 import { getAutopilotSettings } from './autopilot.js';
@@ -221,7 +222,8 @@ export async function planFor(db, reading) {
       if (current?.last_done && f.issued_on && f.issued_on < current.last_done) {
         warnings.push('An earlier certificate than the one on record. Only the file will be saved.');
       } else if (!missing.length) {
-        const next = f.expires_on || addRuleMonths(f.issued_on, rule.intervalMonths);
+        const area = rule.area && current?.area_id && ((await setting(db, 'area_rules')) || []).find((a) => a.id === current.area_id);
+        const next = f.expires_on || (area ? licenceEnds(f.issued_on, area) : addRuleMonths(f.issued_on, rule.intervalMonths));
         if (next && next < today()) warnings.push('This certificate has already run out.');
         put('compliance', current, rule.label, { last_done: f.issued_on || null, next_due: next, status: 'ok' }, { rule_key: rule.key });
       }

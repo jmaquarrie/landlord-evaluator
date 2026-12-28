@@ -4,6 +4,7 @@
 // Each due item says whether it is only coming up or needs attention now (`alert`). How far ahead
 // each looks is the `attention_windows` setting, plus tenancy_alerts and company_alerts.
 import { calendarDay } from '../../../src/lib/calendar.js';
+import { licenceCost, licencePrice } from '../../../src/lib/areaRules.js';
 import { KINDS } from '../../../src/lib/captures.js';
 import { certificateCounts, certificateWaits, letOnlyKeys } from './certificates.js';
 import { backupProblem } from './serverWatch.js';
@@ -47,6 +48,13 @@ export function attentionScope(access, entityId = null) {
 /** "Kitchen refit | 12 Sample Street", or just the project when it has no property or already names it (F-423). */
 const withProperty = (project, property) => (property && !String(project || '').includes(property) ? `${project} | ${property}` : project);
 
+/** What to do about a licence. When the council's scheme ends with it, there may be nothing to renew. */
+function licenceDetail(c, { area, next, payOn }) {
+  if (c.status === 'missing') return payOn ? `Licence needed: ${licencePrice(area, c.cost)}` : 'The council’s scheme has ended: check if there is a new one';
+  if (c.status === 'requested') return 'Licence asked for or applied for';
+  return payOn ? `Licence runs out${next ? `: £${next.toLocaleString('en-GB')} to renew` : ''}` : 'The council’s scheme ends: check if there will be a new one';
+}
+
 /**
  * Every dated thing the owner has to deal with, soonest first.
  * @param {{ access: object, entityId?: string|null, propertyId?: string|null, now?: Date|number, settings?: object }} opts
@@ -72,7 +80,7 @@ export async function dueItems(db, { access, entityId = null, propertyId = null,
   const unsold = "(p.id IS NULL OR p.status <> 'sold')";
 
   const [compliance, tasks, loans, insurance, entities, tenancies, repairs, contacts, payments, scans, legal, agents, empty, outgoing, backup] = await Promise.all([
-    rows(`SELECT c.id, c.property_id, c.rule_key, c.next_due, c.status, c.created_at, c.updated_at, p.name AS property_name, p.entity_id,
+    rows(`SELECT c.id, c.property_id, c.rule_key, c.next_due, c.status, c.last_done, c.cost, c.area_id, c.created_at, c.updated_at, p.name AS property_name, p.entity_id,
                  ${certificateWaits('c', 'p', '$2', '$3')} AS waits
             FROM compliance_items c JOIN properties p ON p.id = c.property_id
            WHERE p.status <> 'sold' AND c.status <> 'not_needed' AND (c.status = 'missing' OR c.next_due <= $1) AND ${certificateCounts('c')}`,
@@ -140,10 +148,11 @@ export async function dueItems(db, { access, entityId = null, propertyId = null,
   for (const c of compliance) {
     if (c.rule_key === 'deposit' && unprotectedAt.has(c.property_id)) continue;
     const missing = c.status === 'missing';
+    const licence = c.area_id ? licenceCost(c, cfg.area_rules, on) : null;
     add('compliance', 'compliance', c, {
-      key: `compliance:${c.id}`, due_on: c.next_due, status: c.status, rule_key: c.rule_key,
+      key: `compliance:${c.id}`, due_on: c.next_due, status: c.status, rule_key: c.rule_key, ...(licence && { licence: true }),
       title: `${labels[c.rule_key] || String(c.rule_key).replace(/_/g, ' ')} · ${c.property_name}`,
-      detail: c.waits ? 'Empty: needed before the next let' : missing ? 'Certificate missing' : c.status === 'requested' ? 'Requested from letting agent' : 'Certificate due',
+      detail: c.waits ? 'Empty: needed before the next let' : licence ? licenceDetail(c, licence) : missing ? 'Certificate missing' : c.status === 'requested' ? 'Requested from letting agent' : 'Certificate due',
       href: `${at('property', c.property_id)}/compliance`,
       tone: c.waits ? 'neutral' : missing ? 'danger' : tone(c.next_due, w.complianceAlertDays),
       alert: !c.waits && (missing || within(c.next_due, w.complianceAlertDays)),

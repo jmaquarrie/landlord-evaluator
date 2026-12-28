@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { Button, Card, Select, Tag, cx, TextButton, DataTable, Input, Picker } from '../../components/ui.jsx';
 import { useStore } from '../../state/store.jsx';
-import { AREA_RULE_KINDS } from '../../lib/areaRules.js';
+import { AREA_RULE_KINDS, isLicence, licencePrice } from '../../lib/areaRules.js';
 import { dealStages, inactiveFrom, milestoneStage } from '../../lib/defaults.js';
 import { api, useLoad } from '../api.js';
 import { useSession } from '../session.jsx';
@@ -139,6 +139,9 @@ function Table2({ rows }) {
   );
 }
 
+/** "Licence needed · £772", short enough for the side of a page. The area's name, wards and dates are on hover. */
+const flagWords = (r) => (isLicence(r.kind) ? [r.unsure ? 'Licence may apply' : 'Licence needed', r.fee && `£${Number(r.fee).toLocaleString('en-GB')}`].filter(Boolean).join(' · ') : r.label || r.kindLabel);
+
 /** Licensing and Article 4 tags for a postcode. */
 export function AreaFlags({ postcode }) {
   const f = useLoad(() => (postcode ? api.get('/api/area-flags', { postcode }) : Promise.resolve([])), postcode || '-');
@@ -146,8 +149,8 @@ export function AreaFlags({ postcode }) {
   return (
     <div className="flex flex-wrap gap-1.5">
       {f.data.map((r, i) => (
-        <Tag key={i} tone={r.tone} title={[r.kindLabel, r.notes, r.until ? `until ${r.until}` : null].filter(Boolean).join(' · ')}>
-          {r.url ? <a href={r.url} target="_blank" rel="noreferrer noopener" className="underline">{r.label || r.kindLabel}</a> : r.label || r.kindLabel}
+        <Tag key={i} tone={r.tone} title={[r.kindLabel, isLicence(r.kind) && r.label, isLicence(r.kind) && licencePrice(r), r.unsure && `Only some wards: ${r.wards}`, r.notes, r.until ? `until ${r.until}` : null].filter(Boolean).join(' · ')}>
+          {r.url ? <a href={r.url} target="_blank" rel="noreferrer noopener" className="underline">{flagWords(r)}</a> : flagWords(r)}
         </Tag>
       ))}
     </div>
@@ -160,19 +163,23 @@ export function AreaRulesEditor({ rules, canEdit, onSave }) {
   const dirty = JSON.stringify(rows) !== JSON.stringify(rules || []);
   const set = (i, patch) => setRows((r) => r.map((x, j) => (j === i ? { ...x, ...patch } : x)));
   return (
-    <Card title="Licensing and Article 4 areas" info="Per council, by district, sector or postcode"
+    <Card title="Licensing and Article 4 areas" info="Per council. Postcodes can be districts, sectors or whole postcodes, split by commas. Wards narrow them, because councils draw these areas by ward: the ward is looked up from the postcode. A home inside a selective licensing area gets a licence check by itself."
       actions={canEdit && dirty && <Button variant="primary" onClick={() => onSave(rows.filter((r) => r.match))}>Save areas</Button>}>
       <div className="overflow-x-auto">
         <DataTable flush>
-          <thead><tr><th>Postcode area</th><th>Rule</th><th>Name</th><th>Ends</th><th>Link</th><th><span className="sr-only">Actions</span></th></tr></thead>
+          <thead><tr><th>Name</th><th>Postcodes</th><th>Fee (£)</th><th>Renew every (years)</th><th>Ends</th><th>Rule</th><th>Only these wards</th><th>Starts</th><th>Link</th><th><span className="sr-only">Actions</span></th></tr></thead>
           <tbody>
             {rows.map((r, i) => (
               <tr key={i}>
-                <td><Input aria-label="Postcode area" disabled={!canEdit} className="w-full" value={r.match || ''} onChange={(e) => set(i, { match: e.target.value.toUpperCase() })} /></td>
-                <td><Picker aria-label="Rule" disabled={!canEdit} className="w-full" value={r.kind || 'selective_licensing'} onChange={(e) => set(i, { kind: e.target.value })}>{AREA_RULE_KINDS.map((k) => <option key={k.value} value={k.value}>{k.label}</option>)}</Picker></td>
-                <td><Input aria-label="Name" disabled={!canEdit} className="w-full" value={r.label || ''} onChange={(e) => set(i, { label: e.target.value })} /></td>
-                <td><Input aria-label="Ends" type="date" disabled={!canEdit} className="w-full" value={r.until || ''} onChange={(e) => set(i, { until: e.target.value || undefined })} /></td>
-                <td><Input aria-label="Link" disabled={!canEdit} className="w-full" value={r.url || ''} onChange={(e) => set(i, { url: e.target.value })} /></td>
+                <td><Input aria-label="Name" disabled={!canEdit} className="w-56" value={r.label || ''} onChange={(e) => set(i, { label: e.target.value })} /></td>
+                <td><Input aria-label="Postcodes" disabled={!canEdit} className="w-40" value={r.match || ''} onChange={(e) => set(i, { match: e.target.value.toUpperCase() })} /></td>
+                <td>{isLicence(r.kind || 'selective_licensing') && <Input aria-label="Fee" type="number" min="0" disabled={!canEdit} className="w-24" value={r.fee ?? ''} onChange={(e) => set(i, { fee: e.target.value === '' ? undefined : Number(e.target.value) })} />}</td>
+                <td>{isLicence(r.kind || 'selective_licensing') && <Input aria-label="Years a licence lasts" type="number" min="1" max="5" placeholder="5" disabled={!canEdit} className="w-20" value={r.years ?? ''} onChange={(e) => set(i, { years: e.target.value === '' ? undefined : Number(e.target.value) })} />}</td>
+                <td><Input aria-label="Ends" type="date" disabled={!canEdit} className="w-36" value={r.until || ''} onChange={(e) => set(i, { until: e.target.value || undefined })} /></td>
+                <td><Picker aria-label="Rule" disabled={!canEdit} className="w-52" value={r.kind || 'selective_licensing'} onChange={(e) => set(i, { kind: e.target.value })}>{AREA_RULE_KINDS.map((k) => <option key={k.value} value={k.value}>{k.label}</option>)}</Picker></td>
+                <td><Input aria-label="Only these wards" disabled={!canEdit} className="w-56" title={r.wards || ''} value={r.wards || ''} onChange={(e) => set(i, { wards: e.target.value || undefined })} /></td>
+                <td><Input aria-label="Starts" type="date" disabled={!canEdit} className="w-36" value={r.from || ''} onChange={(e) => set(i, { from: e.target.value || undefined })} /></td>
+                <td><Input aria-label="Link" disabled={!canEdit} className="w-56" value={r.url || ''} onChange={(e) => set(i, { url: e.target.value })} /></td>
                 <td>{canEdit && <TextButton tone="muted" onClick={() => setRows((x) => x.filter((_, j) => j !== i))}>Remove</TextButton>}</td>
               </tr>
             ))}

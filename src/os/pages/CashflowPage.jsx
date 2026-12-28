@@ -90,7 +90,7 @@ function MonthBehind({ f, month, onClose }) {
   const at = (c) => c.rows.find((r) => r.month === month);
   const [base, stressed] = [at(f.base), at(f.stressed)];
   const rows = [['Rent', (r) => r.rent], ['Agent', (r) => -r.agentFees], ['Upkeep', (r) => -(r.maintenance + r.compliance)], ['Mortgage', (r) => -r.mortgage],
-    ['Insurance', (r) => -r.insurance], ['Repair', (r) => -(r.repair || 0)], ['Net for the month', (r) => r.net], [f.cashKnown ? 'Cash at the end' : 'Change in cash since the start', (r) => r.cash]]
+    ['Insurance', (r) => -r.insurance], ['Licence fees', (r) => -(r.licence || 0)], ['Repair', (r) => -(r.repair || 0)], ['Net for the month', (r) => r.net], [f.cashKnown ? 'Cash at the end' : 'Change in cash since the start', (r) => r.cash]]
     .map(([label, of]) => ({ id: label, label, base: of(base), stressed: of(stressed) })).filter((r) => r.base || r.stressed);
   return (
     <Behind title={`${f.name}, ${mon(month)}`} about="Forecast before tax, from tenancies, loans and policies" onClose={onClose}>
@@ -155,12 +155,12 @@ function EntityForecast({ f, onCash }) {
         <summary>Month by month (stress case)</summary>
         <div className="mt-2 overflow-x-auto">
           <DataTable flush>
-            <thead><tr>{['Month', 'Rent', 'Agent', 'Upkeep', 'Mortgage', 'Insurance', 'Repair', 'Net', 'Cash'].map((h) => <th key={h} className={cx(h !== 'Month' && 'text-right')}>{h}</th>)}</tr></thead>
+            <thead><tr>{['Month', 'Rent', 'Agent', 'Upkeep', 'Mortgage', 'Insurance', 'Licences', 'Repair', 'Net', 'Cash'].map((h) => <th key={h} className={cx(h !== 'Month' && 'text-right')}>{h}</th>)}</tr></thead>
             <tbody>
               {f.stressed.rows.map((r) => (
                 <tr key={r.month} className="tabular-nums">
                   <td><TextButton onClick={() => setMonth(r.month)}>{mon(r.month)}</TextButton></td>
-                  {[r.rent, r.agentFees, r.maintenance + r.compliance, r.mortgage, r.insurance, r.repair, r.net].map((v, i) => <td key={i} className="text-right">{gbp(v)}</td>)}
+                  {[r.rent, r.agentFees, r.maintenance + r.compliance, r.mortgage, r.insurance, r.licence || 0, r.repair, r.net].map((v, i) => <td key={i} className="text-right">{gbp(v)}</td>)}
                   <td className={cx('text-right font-medium', r.negative ? 'text-rose-700' : r.belowReserve ? 'text-amber-700' : '')}>{gbp(r.cash)}</td>
                 </tr>
               ))}
