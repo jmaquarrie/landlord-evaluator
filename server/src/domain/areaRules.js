@@ -22,7 +22,7 @@ export const RESOURCE_AREA = {
 };
 // Other pages need the names of these to label things, so anyone may list them. What else is on them goes in redact().
 const NAMED = ['entities', 'properties', 'contacts', 'companies'];
-const OTHER_TYPES = { email: 'email', call: 'calls', capture: 'scans', statement: 'finance', recipe: 'recipes', recipe_run: 'recipes', candidate: 'deals' };
+const OTHER_TYPES = { email: 'email', call: 'calls', capture: 'scans', statement: 'finance', recipe: 'recipes', recipe_run: 'recipes', candidate: 'deals', sales_invoice: 'finance' };
 export const typeArea = (type) => RESOURCE_AREA[RECORD_TYPE_PATHS[type] || type] || OTHER_TYPES[type] || 'owner-only';
 
 const APPROVAL_AREA = { email: 'email', message: 'email', ledger: 'finance', freeagent: 'finance', payment: 'finance', task: 'work', call: 'calls', recipe: 'recipes' };
@@ -122,7 +122,9 @@ const RULES = [
   ['POST', /^\/api\/investor\/(start|complete)$/, ['finance', 'deals']],
   [null, /^\/api\/investor\/history\/:id$/, 'owner'], // everything that happened at a property
   ['GET', /^\/api\/reports\/vacancies$/, ['finance', 'properties']],
-  [null, /^\/api\/(freeagent|reports|report-builder|review|statements|ledger|lender-pack|investor|goals\/progress|metrics|advice|agent-watch|strategy)(\/|$)/, 'finance'],
+  // Whose bank details an invoice shows is the owner's to change.
+  ['PUT', /^\/api\/invoicing\/senders$/, 'owner'],
+  [null, /^\/api\/(invoicing|freeagent|reports|report-builder|review|statements|ledger|lender-pack|investor|goals\/progress|metrics|advice|agent-watch|strategy)(\/|$)/, 'finance'],
   [null, /^\/api\/rent-ledger(\/|$)/, ['finance', 'properties']],
   [null, /^\/api\/steps-taken\/:type\/:id$/, (req, db, may) => may('recipes') && may(typeArea(req.params.type))],
   [null, /^\/api\/(recipes|runs|tables|today-notices|engagement)(\/|$)/, 'recipes'],

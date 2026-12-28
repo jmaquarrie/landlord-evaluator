@@ -1,5 +1,6 @@
 // The portfolio schedule as a PDF and a spreadsheet, drawn from lenderPack() (lending.js).
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
+import { pdfText } from './pdfText.js';
 
 const W = 842; // A4, landscape
 const H = 595;
@@ -22,13 +23,7 @@ export async function packPdf(figures, documents = []) {
   doc.setTitle('Portfolio schedule');
   const regular = await doc.embedFont(StandardFonts.Helvetica);
   const bold = await doc.embedFont(StandardFonts.HelveticaBold);
-  const known = new Set(regular.getCharacterSet());
-  // The built-in fonts hold western letters only: drop accents first, then mark anything else.
-  const text = (s) => [...String(s ?? '').replace(/\s+/g, ' ')].map((c) => {
-    if (known.has(c.codePointAt(0))) return c;
-    const base = c.normalize('NFD')[0];
-    return known.has(base.codePointAt(0)) ? base : '?';
-  }).join('');
+  const { text, wrap } = pdfText(regular);
   let page;
   let y;
   const newPage = () => { page = doc.addPage([W, H]); y = H - M; };
@@ -36,23 +31,6 @@ export async function packPdf(figures, documents = []) {
   const put = (s, x, { size = 8, font = regular, color = INK, right = false, dy = 0 } = {}) => {
     const t = text(s);
     page.drawText(t, { x: right ? x - font.widthOfTextAtSize(t, size) : x, y: y - dy, size, font, color });
-  };
-  const wrap = (s, width, size = 8, font = regular) => {
-    const lines = [''];
-    for (let word of text(s).split(' ')) {
-      const fits = (t) => font.widthOfTextAtSize(t, size) <= width;
-      if (lines.at(-1) && fits(`${lines.at(-1)} ${word}`)) { lines[lines.length - 1] += ` ${word}`; continue; }
-      if (lines.at(-1)) lines.push('');
-      while (!fits(word) && word.length > 1) {
-        let n = word.length;
-        while (n > 1 && !fits(word.slice(0, n))) n--;
-        lines[lines.length - 1] = word.slice(0, n);
-        lines.push('');
-        word = word.slice(n);
-      }
-      lines[lines.length - 1] = word;
-    }
-    return lines;
   };
   const rule = () => page.drawLine({ start: { x: M, y }, end: { x: W - M, y }, thickness: 0.5, color: LINE });
 

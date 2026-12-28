@@ -14,7 +14,7 @@ const SECTION_LABELS = {
   deals: 'Deals › Pipeline', 'buy-box': 'Deals › Buy box', 'deal-inbox': 'Opportunities', workflows: 'n8n', lists: 'Smart lists', 'tenant-projects': 'Tenant projects', workshop:'Agent Workshop', deal: 'Deal', areas: 'Deals › Area finder', rents: 'Deals › Rents', outreach: 'Deals › Outreach', assumptions: 'Deals › Assumptions',
   projects: 'Projects', project: 'Project', portfolio: 'Portfolio', property: 'Property', entity: 'Entity',
   contacts: 'Contacts', contact: 'Contact', engagement:'Engagement', email: 'Email', chat: 'Chat', ask: 'Ask Docs',
-  finance: 'Finance', growth: 'Growth', statement: 'Statement', settings: 'Settings',
+  finance: 'Finance', growth: 'Growth', statement: 'Statement', invoice: 'Invoice', settings: 'Settings',
 };
 
 const titleCase = (s) => s.charAt(0).toUpperCase() + s.slice(1).replace(/[-_]/g, ' ');

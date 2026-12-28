@@ -91,7 +91,7 @@ export async function contactTimeline(db, id, { access, limit = 30, kind = null,
   const params = [id];
   const allowed = scopeCondition(RESOURCES.tasks, access, (v) => `$${params.push(v)}`);
 
-  const [mail, logged, tasks, files, calls, events, runs, invoices, statements, history, hidden] = await Promise.all([
+  const [mail, logged, tasks, files, calls, events, runs, invoices, sales, statements, history, hidden] = await Promise.all([
     owner && can(access, 'email') ? emailItems(db, contact) : { items: [], messages: new Set(), ids: new Set() },
     db.query(`SELECT * FROM contact_activities WHERE contact_id = $1 ORDER BY happened_at DESC LIMIT ${CAP}`, [id]),
     !can(access, 'work') ? none : db.query(`SELECT id, project_id, name, description, created_at, due_on, done_at FROM tasks WHERE (owner_contact_id = $1 OR data->>'contactId' = $1
@@ -104,7 +104,8 @@ export async function contactTimeline(db, id, { access, limit = 30, kind = null,
     owner && can(access, 'recipes') ? db.query(`SELECT r.id, r.started_at, r.status, r.one_shot, v.snapshot->>'name' AS name FROM recipe_runs r
         LEFT JOIN recipe_versions v ON v.recipe_id = r.recipe_id AND v.version = r.recipe_version
         WHERE NOT r.dry_run AND ((r.record_type = 'contact' AND r.record_id = $1) OR r.inputs->>'contactId' = $1) ORDER BY r.started_at DESC LIMIT ${CAP}`, [id]) : none,
-    owner && can(access, 'finance') ? db.query(`SELECT id, reference, dated_on, status, total_value FROM invoices WHERE contact_id = $1 ORDER BY dated_on DESC LIMIT ${CAP}`, [id]) : none,
+    owner && can(access, 'finance') ? db.query(`SELECT id, reference, dated_on, status, total_value FROM invoices i WHERE contact_id = $1 AND NOT EXISTS (SELECT 1 FROM sales_invoices s WHERE s.freeagent_invoice_id = i.id) ORDER BY dated_on DESC LIMIT ${CAP}`, [id]) : none,
+    owner && can(access, 'finance') ? db.query(`SELECT id, number, dated_on, status, total FROM sales_invoices WHERE contact_id = $1 AND status <> 'draft' ORDER BY dated_on DESC LIMIT ${CAP}`, [id]) : none,
     owner && can(access, 'finance') ? db.query(`SELECT id, filename, period_start, period_end, status, created_at FROM statements WHERE agent_contact_id = $1 ORDER BY created_at DESC LIMIT ${CAP}`, [id]) : none,
     owner && !access.manager ? recordActivity(db, { type: 'contact', id, limit: 100 }) : [],
     db.query('SELECT item_key FROM timeline_hidden WHERE contact_id = $1', [id]),
@@ -140,9 +141,13 @@ export async function contactTimeline(db, id, { access, limit = 30, kind = null,
       kind: 'recipe', id: r.id, at: r.started_at, title: r.name || (r.one_shot ? 'One shot' : 'Recipe run'), state: words(r.status),
       href: `#/recipes/runs/${enc(r.id)}`,
     })),
+    ...sales.rows.map((v) => ({
+      kind: 'invoice', id: v.id, at: day(v.dated_on), title: `Invoice ${v.number}`, state: v.status === 'issued' ? 'owed' : v.status, amount: v.total,
+      href: `#/invoice/${enc(v.id)}`, keep: 'Invoices are kept in Finance',
+    })),
     ...invoices.rows.map((v) => ({
       kind: 'invoice', id: v.id, at: day(v.dated_on), title: `Invoice ${v.reference || ''}`.trim(), state: words(v.status).toLowerCase() || null, amount: v.total_value,
-      href: '#/finance/suppliers', keep: 'Invoices are kept in FreeAgent',
+      href: '#/finance/invoices', keep: 'Invoices are kept in FreeAgent',
     })),
     ...statements.rows.map((s) => ({
       kind: 'statement', id: s.id, at: s.created_at, title: s.filename || 'Letting agent statement', state: s.status,

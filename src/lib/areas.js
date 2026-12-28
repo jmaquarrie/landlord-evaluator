@@ -13,7 +13,7 @@ export const AREAS = [
   { id: 'contacts', group: 'People', label: 'Contacts and companies', pages: ['contacts', 'companies'] },
   { id: 'owners', group: 'People', label: 'Owners', hint: 'Who owns what, and their other income', pages: ['owners'] },
   { id: 'finance', group: 'Money', label: 'Finance and reports', hint: 'Mortgages, insurance, transactions, the strategy planner and dashboards, which name owners, projects and deals',
-    pages: ['finance', 'finance-transactions', 'finance-reports', 'finance-borrowing', 'finance-suppliers', 'growth', 'strategy', 'dashboards', 'reports'] },
+    pages: ['finance', 'finance-transactions', 'finance-reports', 'finance-borrowing', 'finance-invoices', 'finance-suppliers', 'growth', 'strategy', 'dashboards', 'reports'] },
   { id: 'recipes', group: 'Automations', label: 'Recipes, one-shots and tables', hint: 'A recipe can read any record, send email and place calls', pages: ['recipes', 'one-shots', 'call', 'engagement', 'tables'] },
 ];
 

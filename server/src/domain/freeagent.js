@@ -119,7 +119,7 @@ export async function clientFor(db, cfg, entityId, { fetchImpl = fetch } = {}) {
     if (res.status === 401) throw new HttpError(502, 'FreeAgent access was revoked. Connect again in Settings.');
     if (!res.ok) {
       const why = reasonIn(typeof res.text === 'function' ? await res.text().catch(() => '') : '');
-      throw new HttpError(502, why ? `FreeAgent replied ${res.status}: ${why}` : whyNot(res.status));
+      throw Object.assign(new HttpError(502, why ? `FreeAgent replied ${res.status}: ${why}` : whyNot(res.status)), { upstream: res.status });
     }
     return res.json();
   };
@@ -156,7 +156,8 @@ export async function clientFor(db, cfg, entityId, { fetchImpl = fetch } = {}) {
   };
   const post = (path, body) => send('POST', path, body);
   const put = (path, body) => send('PUT', path, body);
-  return { get, all, post, put };
+  const remove = (path) => send('DELETE', path);
+  return { get, all, post, put, remove };
 }
 
 const addDays = (iso, n) => {

@@ -54,7 +54,7 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ mailbox: '' }) }}",
+        "jsonBody": "={{ JSON.stringify({ mailbox: '', files: true }) }}",
         "options": {}
       }
     },
@@ -68,7 +68,7 @@
         0
       ],
       "parameters": {
-        "jsCode": "return ($input.first().json.emails || []).map(email => ({json: email, pairedItem: {item: 0}}));"
+        "jsCode": "// A file goes with its email as binary data, which Send email attaches by name.\nreturn ($input.first().json.emails || []).map(({attachments = [], ...email}) => ({\n  json: {...email, fileNames: attachments.map((f, i) => 'file' + i).join(',')},\n  ...(attachments.length ? {binary: Object.fromEntries(attachments.map((f, i) => ['file' + i, {data: f.data, fileName: f.filename, mimeType: f.mime}]))} : {}),\n  pairedItem: {item: 0},\n}));"
       }
     },
     {
@@ -91,7 +91,8 @@
         "text": "={{ $json.body }}",
         "html": "={{ $json.html || String($json.body).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/\\r?\\n/g, '<br>') }}",
         "options": {
-          "appendAttribution": false
+          "appendAttribution": false,
+          "attachments": "={{ $json.fileNames }}"
         }
       }
     },

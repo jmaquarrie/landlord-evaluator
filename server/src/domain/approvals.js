@@ -12,6 +12,7 @@ import { setting } from './settings.js';
 import { editedCall, isCallRequest, prepareCall, replaceWaiting } from './callRequests.js';
 import { isKillSwitchOn, resolveAutonomyTier } from './autopilot.js';
 import { sendDirectGmail } from './googleDirect.js';
+import { filesToSend } from './filesToSend.js';
 import { publishEvent } from './events.js';
 import { rememberApproval } from './recipes/emailApprovals.js';
 
@@ -127,6 +128,8 @@ export async function listApprovals(db, { recordId = null, status = null, execut
   // Only the sender chosen in Settings › Email is offered approved emails. Otherwise a Hermes job left
   // running beside n8n could send the same one twice.
   if (executor === 'hermes' && String(status) === 'approved') {
+    // Its copy has no files with it, so one that needs them waits for a sender that can.
+    where.push("a.file_ids = '{}'");
     where.push(`NOT (a.kind = 'email' AND a.payload->>'action' = 'send_email' AND EXISTS (SELECT 1 FROM (
       SELECT value FROM settings WHERE key = 'email' ORDER BY effective_from DESC LIMIT 1) s WHERE s.value->>'sendVia' = 'n8n'))`);
   }
@@ -179,7 +182,7 @@ async function get(db, id) {
 }
 
 /** approve | reject (or deny), by a person. Only pending items; edits to the payload may come with approval. */
-export async function decide(db, id, { decision, note = null, payload = undefined, choice = undefined, text = undefined }, { actor, edits = null }) {
+export async function decide(db, id, { decision, note = null, payload = undefined, choice = undefined, text = undefined }, { actor, edits = null, storage = null }) {
   const before = await get(db, id);
   if (before.status !== 'pending') throw conflict(`Already ${before.status}`);
   const normDecision = decision === 'deny' ? 'reject' : decision;
@@ -250,6 +253,7 @@ export async function decide(db, id, { decision, note = null, payload = undefine
           inReplyTo: withCode.inReplyTo,
           references: withCode.references,
           from: withCode.mailbox,
+          files: await filesToSend(db, storage, saved.file_ids),
         });
         return complete(db, id, { ok: true, result }, { actor: 'google' });
       } catch (err) {
