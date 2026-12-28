@@ -1044,12 +1044,12 @@ export function Modal({ open, title, onClose, children, footer = <Button onClick
 
 /** The logo's outline in soft grey, drawn round clockwise while something loads (F-564). */
 export function LogoLoader({ size = 'md', className }) {
-  const cell = 'M32 3 57.1 17.5v29L32 61 6.9 46.5v-29Z';
+  const cell = 'M32 3 55 16.3v31.4L32 61 9 47.7V16.3Z';
   return (
     <svg viewBox="2 0 60 64" aria-hidden="true" fill="none" strokeLinejoin="round" strokeLinecap="round"
       className={cx('logo-loader shrink-0', size === 'sm' ? 'h-4 w-4' : 'h-10 w-10', className)} strokeWidth={size === 'sm' ? 7 : 3.5}>
       <path d={cell} className="stroke-line" />
-      {size !== 'sm' && <path d="M6.9 17.5 32 32l25.1-14.5M32 32v29" className="stroke-line" />}
+      {size !== 'sm' && <path d="M9 16.3 32 29.6l23-13.3M32 29.6V61" className="stroke-line" />}
       <path d={cell} pathLength="100" className="logo-loader-line stroke-muted/70" />
     </svg>
   );

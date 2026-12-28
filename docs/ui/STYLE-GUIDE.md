@@ -49,9 +49,9 @@ Patterns are drawn in `src/components/backgroundScenes.js` and listed in `PATTER
 areas stay under the strength given in `PATTERNS`, and in light mode help text goes a little darker while one is on.
 
 Colour schemes (`SCHEMES` in the same file) set the key and menu colours together: Clean (orange, a menu that matches the page, the default), Classic (orange, ink) and
-Plum (plum, plum). The logo is a honey-coloured honeycomb cell on plum `#3A1549`. Its door, skylight and
-windows spell n, O and S. It keeps its own colours in every scheme. `favicon.svg` and the 16px icons are a flat
-version without the depth, which is clearer in a browser tab; `icon.svg` is the full one. Honey is for the logo only: in the app, amber means "look at this".
+Plum (plum, plum). The logo is a honeycomb building, white on black. Its door, skylight and
+windows spell n, O and S. It keeps those two colours in every scheme, and has no shading or outline. `favicon.svg`, the 16 and 32px icons and the menu draw it
+larger in the square than `icon.svg`, so it stays clear when small.
 
 Never show a state by colour alone; say it in words too. Entity colours come from the `entity_colors` list.
 
