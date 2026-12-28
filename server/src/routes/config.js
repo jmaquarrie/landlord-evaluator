@@ -8,6 +8,7 @@ import { badRequest, notFound } from '../domain/errors.js';
 import { newId, today } from '../domain/ids.js';
 import { syncLicences } from '../domain/licences.js';
 import { DOMAIN_KEY, checkAddress, cleanDomain, loadDomain, machineUrl, publicUrl, savedDomain } from '../domain/publicUrl.js';
+import { reservesProblem } from '../../../src/lib/reserves.js';
 import { latestSettings } from '../domain/settings.js';
 import { accessOf, actorOf } from './records.js';
 import { forbidden, requireOwner } from '../domain/access.js';
@@ -132,6 +133,7 @@ export default async function configRoutes(app, { db, env = process.env, fetchIm
       // Licence checks point at their area, so each one keeps an id.
       : req.params.key === 'area_rules' && Array.isArray(sent) ? sent.map((r) => (r?.id ? r : { ...r, id: newId() })) : sent;
     if (value === undefined) throw badRequest('value is required');
+    if (req.params.key === 'reserves' && reservesProblem(value)) throw badRequest(reservesProblem(value));
     if (req.params.key === 'workflows' && !workflowUrl(value?.url)) throw badRequest('Enter a valid n8n editor address without credentials.');
     const { rows } = await db.query(
       `INSERT INTO settings (key, effective_from, value) VALUES ($1, $2, $3)

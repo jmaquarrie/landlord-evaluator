@@ -108,3 +108,22 @@ export function headroom(position, reserve, projects) {
   const knownHeadroom = position.cash == null ? null : roundMoney(position.cash - reserve - committed);
   return { committed, incomplete, knownHeadroom, availableToday: incomplete.length ? null : knownHeadroom };
 }
+
+/**
+ * What each open project is expected to cost and still needs, as Today and the capital planner count it.
+ * Buying and holding are what is left to pay; works are the whole estimate, with what is spent beside them.
+ */
+export async function projectCosts(db, { entityIds, on }) {
+  const owners = new Map((await db.query('SELECT id, name, color FROM entities WHERE archived_at IS NULL AND ($1::text[] IS NULL OR id = ANY($1)) ORDER BY name', [entityIds])).rows.map((e) => [e.id, e]));
+  const projects = (await projectFunding(db, [...owners.keys()], on)).filter((p) => p.active).map((p) => {
+    const works = roundMoney(Math.max(Number(p.budget) || 0, Number(p.plan?.works) || 0));
+    const spent = roundMoney(Number(p.spent) || 0);
+    return {
+      id: p.id, name: p.name, entity_id: p.entity_id, entity_name: owners.get(p.entity_id).name, entity_color: owners.get(p.entity_id).color,
+      unpriced: p.unpriced, buying: p.purchase, works, holding: p.carry, estimate: roundMoney(p.purchase + works + p.carry),
+      spent, over: p.unpriced ? 0 : Math.max(0, roundMoney(spent - works)), needed: p.commitment,
+    };
+  }).sort((a, b) => b.needed - a.needed || a.name.localeCompare(b.name));
+  const total = (key) => roundMoney(projects.reduce((t, p) => t + p[key], 0));
+  return { on, projects, totals: { count: projects.length, unpriced: projects.filter((p) => p.unpriced).length, estimate: total('estimate'), spent: total('spent'), needed: total('needed') } };
+}

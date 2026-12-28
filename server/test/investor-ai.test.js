@@ -183,7 +183,7 @@ describe('Hermes and the actual workspace', () => {
     expect(inbox.items).toEqual([]);
     const brief = await tool('investment_brief', { entity_id: 'buyer' });
     expect(brief.capital).toHaveLength(1);
-    expect(brief.capital[0].available).toBe(86250);
+    expect(brief.capital[0].available).toBe(91950);
     expect(brief.profile).toContain('low debt');
     expect(brief.projects.map((p) => p.id)).toEqual(['works']);
     expect((await tool('appraisal', { id: 'lead' })).source).toBe('#/deal/lead');
@@ -342,7 +342,7 @@ describe('evidence and budget for investor reviews', () => {
     for (const s of ['Private viewing notes', 'Other project', 'Another buyer', 'sender@example.test'])
       expect(evidence).not.toContain(s);
     const r = JSON.parse(evidence).records;
-    expect(r[0].availableAfterReserve).toBe(86250);
+    expect(r[0].availableAfterReserve).toBe(91950);
     expect(r[1]).toMatchObject({ budget: 1250, overdue: 1, estimatedRemainingCommitment: 1250 });
     expect((await request('GET', '/api/ai/budget')).byJob.map((r) => r.job)).toEqual(
       expect.arrayContaining(['document-review', 'weekly-brief']),

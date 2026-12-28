@@ -117,7 +117,11 @@ function Finance({ address }) {
   );
 }
 
+const useProjectCosts = (filter) => useLoad(() => api.get('/api/reports/project-costs', filter), `project-costs-${JSON.stringify(filter)}`);
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
 function FinanceFigures({ b, period, filter, show }) {
+  const projects = useProjectCosts(filter).data?.totals;
   const loans = useLoad(() => api.get('/api/loans', filter), `loans-${JSON.stringify(filter)}`);
   const debt = (loans.data || []).reduce((t, l) => t + (Number(l.balance) || 0), 0);
   const cash = b.bank.reduce((t, a) => t + (a.current_balance || 0), 0);
@@ -131,6 +135,8 @@ function FinanceFigures({ b, period, filter, show }) {
           <Stat label="Costs" value={gbp(costs)} onClick={() => show('costs', { title: `Costs, ${period.label}` })} />
           <Stat label="Cash in bank" value={b.bank.length ? gbp(cash) : '—'} hint={b.bank.length ? `${b.bank.length} account${b.bank.length === 1 ? '' : 's'}` : 'No bank account yet'} />
           <Stat label="Borrowing" value={gbp(debt)} href="#/finance/loans" hint={`${(loans.data || []).length} loan${loans.data?.length === 1 ? '' : 's'}`} />
+          <Stat label="Reserved by projects" value={projects ? gbp(projects.needed) : '—'} href="#/tasks"
+            hint={projects && (projects.unpriced ? `${projects.unpriced} of ${plural(projects.count, 'project')} not priced` : plural(projects.count, 'open project'))} />
         </>} />
     </>
   );
@@ -160,6 +166,35 @@ function BooksCard({ id, b, period, filter }) {
 
 const useVacancies = (filter, period) => useLoad(() => api.get('/api/reports/vacancies', { ...filter, from: period.from, to: period.to }), `vacancies-${JSON.stringify(filter)}-${period.key}`);
 
+/** What each open project should cost, what it has cost and what it still needs. As things stand today, whatever period is picked. */
+function ProjectCostsCard({ filter }) {
+  const state = useProjectCosts(filter);
+  const r = state.data;
+  if (r && !r.projects) return null; // signed in without access to Work
+  const amount = (key) => (p) => (p.unpriced ? '—' : gbp0(p[key]));
+  return (
+    <Card padded={false}>
+      <TableHeader title="Estimated costs by project" subtitle="Open projects, as of today"
+        info="Buying and holding are what is left to pay. Works is the budget, or the deal’s figure if that is higher. Still needed is the estimate less what is spent on works. It is separate from the reserve held back for each home."
+        actions={r?.totals.count > 0 && <Tag tone="neutral">{gbp0(r.totals.needed)} still needed</Tag>} />
+      <div className="px-3 sm:px-4"><ErrorNotice error={state.error} onRetry={state.reload} /></div>
+      {state.loading && !r ? <Loading /> : r && (
+        <Table rows={r.projects} empty={<p className="px-3 pb-5 text-sm text-muted sm:px-4">No open projects.</p>}
+          columns={[
+            { key: 'name', label: 'Project', render: (p) => <a className="font-medium hover:underline" href={`#/project/${p.id}`}>{p.name}</a> },
+            { key: 'entity_name', label: 'Entity', render: (p) => <span className="inline-flex items-center gap-1.5 text-xs"><EntityDot entity={{ color: p.entity_color }} />{p.entity_name}</span> },
+            { key: 'buying', label: 'Buying', align: 'right', render: amount('buying') },
+            { key: 'works', label: 'Works', align: 'right', render: amount('works') },
+            { key: 'holding', label: 'Holding', align: 'right', render: amount('holding') },
+            { key: 'estimate', label: 'Estimated cost', align: 'right', render: (p) => (p.unpriced ? <Tag tone="warning">No estimate</Tag> : <span className="font-medium">{gbp0(p.estimate)}</span>) },
+            { key: 'spent', label: 'Spent', align: 'right', render: (p) => <>{gbp0(p.spent)}{p.over > 0 && <div className="text-2xs text-rose-700">{gbp0(p.over)} over</div>}</> },
+            { key: 'needed', label: 'Still needed', align: 'right', render: (p) => <span className="font-medium">{amount('needed')(p)}</span> },
+          ]} />
+      )}
+    </Card>
+  );
+}
+
 function BooksReport({ id, filter, period }) {
   const books = useBooks(filter, period);
   if (books.error) return <ErrorNotice error={books.error} onRetry={books.reload} />;
@@ -181,6 +216,7 @@ export function FinanceReport({ id }) {
   const picked = useFinancePeriod();
   const period = own.period || picked.period;
   if (id === 'finance:vacancies') return <VacancyReport {...{ filter, period }} />;
+  if (id === 'finance:projects') return <ProjectCostsCard filter={filter} />;
   const months = own.months || 12;
   if (id === 'finance:cashflow') return <Cashflow filter={filter} months={months} />;
   const Report = REPORT_PAGES[wholeReport(id).slice('finance:'.length)];
@@ -236,6 +272,7 @@ function FinanceOverview({ filter, period, picker, onDefaultDates }) {
         {!noBooks && show('rent_by_property', 'finance:properties')}
         {!noBooks && show('costs_by_category', 'finance:costs')}
         {show('vacancies', 'finance:vacancies', true, <VacancyReportCard state={vacancies} label={period.label} />)}
+        {session.can('work') && show('project_costs', 'finance:projects', true, <ProjectCostsCard filter={filter} />)}
         {session.isOwner && b.connected.length > 0 && show('freeagent_pnl', 'dashboard:freeagent', true, <FreeAgentPnl connected={b.connected} from={period.from} to={period.to} />)}
       </div>
       {customising && (

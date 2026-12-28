@@ -53,7 +53,7 @@ export function SettingsPanel({ s, onClose }) {
       <PanelGroup title="Money">
         {row('cash', cash.known.length ? `Bank balances of ${cash.known.map((c) => c.name).join(' and ')}` : 'No balance on record')}
         {cash.missing.length > 0 && plan.own.cash == null && <p className="py-1.5 text-xs text-muted">No balance on record for {cash.missing.join(' or ')}.</p>}
-        {row('monthly', 'Nothing yet')}{row('reserve', 'Your reserves rule')}
+        {row('monthly', 'Nothing yet')}{row('reserve', 'Your homes’ reserves in Settings')}
       </PanelGroup>
       <PanelGroup title="Who and how">
         {records.owners.length > 0 && <PanelPick label={LABELS.buyer} from="First company on record" mine={plan.own.buyer != null} onReset={() => resetOwn('buyer')} value={A.buyer} onPick={(v) => setOwn('buyer', v)} options={records.owners.map((o) => [o.id, o.name])} />}

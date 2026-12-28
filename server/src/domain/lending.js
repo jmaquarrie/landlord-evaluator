@@ -2,6 +2,7 @@
 // Both build on netWorth(): value = latest valuation, else purchase price.
 import { netWorth } from './networth.js';
 import { latestSettings } from './settings.js';
+import { ownerReserve } from '../../../src/lib/reserves.js';
 import { liveOn, monthlyRent } from './tenancies.js';
 import { headroom, projectFunding } from './capital.js';
 import { loanPayment } from './cashflow.js';
@@ -64,7 +65,6 @@ export async function lenderPack(db, { at, entityIds = null }) {
 export async function capitalPlan(db, { at, entityIds = null, overrides = {}, projects = null }) {
   const settings = await latestSettings(db, at);
   const cfg = { ...(settings.capital_planner || {}), ...overrides };
-  const reserve = Number(settings.reserves?.perEntityGbp) || 0;
   const nw = await netWorth(db, { at, entityIds });
   const { loans, rentOf } = await loadDetail(db, nw, at);
   const funding = projects || await projectFunding(db, nw.entities.map(e => e.entity_id), at);
@@ -95,6 +95,7 @@ export async function capitalPlan(db, { at, entityIds = null, overrides = {}, pr
       };
     });
     const cash = e.cashKnown ? e.cash : null;
+    const { reserve } = ownerReserve(settings.reserves, e.properties);
     const cashAboveReserve = cash == null ? null : Math.max(0, round2(cash - reserve));
     const room = headroom({ cash }, reserve, funding.filter(p => p.entity_id === e.entity_id));
     const release = properties.filter((p) => p.worthIt).reduce((s, p) => s + p.release, 0);

@@ -9,6 +9,7 @@
 //   GET /api/reports/bank-lines?from=&to=&q=&status=explained|unexplained[&entity_id=]
 //   GET /api/reports/balance-sheet?tax_year=|from=&to=&granularity=full|month|quarter[&entity_id=]
 //   GET /api/reports/performance?[entity_id=]                        the whole portfolio: returns, verdict, checks, trend
+//   GET /api/reports/project-costs?[entity_id=]                       open projects: estimate, spent, still needed
 //   GET /api/reports/vacancies?tax_year=|from=&to=[&entity_id=]
 // Members see only the entities they can read, and no per-person figures.
 import { badRequest } from '../domain/errors.js';
@@ -19,6 +20,8 @@ import { accessOf } from './records.js';
 import { forecastFor } from '../domain/cashflow.js';
 import { performance } from '../domain/performance.js';
 import { netWorth } from '../domain/networth.js';
+import { projectCosts } from '../domain/capital.js';
+import { can } from '../domain/areaRules.js';
 import { capitalPlan, lenderPack } from '../domain/lending.js';
 import { agentScorecard } from '../domain/scorecard.js';
 import { bankLines, booksReport } from '../domain/books.js';
@@ -85,6 +88,12 @@ export default async function reportRoutes(app, { db }) {
   });
 
   app.get('/api/reports/performance', async (req) => performance(db, { entityIds: await readable(req) }));
+
+  app.get('/api/reports/project-costs', async (req) => {
+    const r = await projectCosts(db, { entityIds: await readable(req), on: today() });
+    // Someone with Finance but not Work gets the total, not which projects there are.
+    return can(accessOf(req), 'work') ? r : { ...r, projects: null };
+  });
 
   app.get('/api/reports/vacancies', async (req) => {
     const access = accessOf(req);

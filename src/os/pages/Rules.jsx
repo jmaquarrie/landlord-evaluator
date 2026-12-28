@@ -9,9 +9,10 @@ import { api, useLoad } from '../api.js';
 import { promptDialog } from '../ConfirmDialog.jsx';
 import { useSession } from '../session.jsx';
 import { ErrorNotice, Loading } from '../components.jsx';
-import { NATIONS, STRATEGIES } from '../format.js';
+import { NATIONS, STRATEGIES, todayIso } from '../format.js';
 import { plainKey } from '../../lib/plainKey.js';
 import { slugKey } from '../fieldDefs.jsx';
+import ReservesCard from '../components/ReservesCard.jsx';
 import { LenderPackRules } from './LenderPackPage.jsx';
 import { AreaRulesEditor, DealStagesEditor } from './PlanningPage.jsx';
 import { ViewingChecklistEditor } from './ReviewPage.jsx';
@@ -39,7 +40,6 @@ const FINANCE = {
     ltvLookPercent: 'Borrowing: look at (% of value)', ltvActPercent: 'Borrowing: act above (% of value)', fixLookDays: 'Fixed rate: look when it ends within (days)', fixActDays: 'Fixed rate: act when it ends within (days)', emptyActDays: 'Empty: act after (days)', oldValueMonths: 'A valuation is old after (months)' } },
   cashflow: { label: 'Cashflow forecast', fields: { maintenancePercentOfRent: 'Maintenance allowance (% of rent)', compliancePerPropertyGbp: 'Certificates per property per year (£)' } },
   capital_planner: { label: 'Capital planner and lender pack', fields: { targetLtvPercent: 'Refinance to LTV (%)', stressRatePercent: 'Lender stress rate (%)', icrCompanyPercent: 'Rental cover needed, company (%)', icrPersonalPercent: 'Rental cover needed, personal (%)', refinanceCostGbp: 'Cost to refinance (£)', minReleaseGbp: 'Smallest release worth doing (£)', dealCashNeededGbp: 'Cash a deal needs (£)' } },
-  reserves: { label: 'Reserves', fields: { perEntityGbp: 'Cash to keep in each entity (£)' } },
   letting_agent_fee: { label: 'Letting agent fee', fields: { percentOfRent: 'Fee as % of rent' } },
   agent_watch: { label: 'Letting agent watchdog', info: 'What Finance › Agents asks about', fields: { toleranceGbp: 'Ignore differences up to (£)', statementGraceDays: 'A statement is late this many days after it was due', slowRepairDays: 'A repair is slow after (days)', lowRentPercent: 'A rent is low when this far under local adverts (%)', askAgainDays: 'Remind me if there is no answer after (days)', replyDays: 'Ask for a reply within (days)', newWithinDays: 'Raise problems up to this many days old' } },
   reconciliation: { label: 'Matching agent payments (FreeAgent)', fields: { daysBefore: 'Look from this many days before the statement ends', daysAfter: 'Up to this many days after', alertAfterDays: 'Warn if not in the bank after (days)', toleranceGbp: 'Amounts may differ by (£)' } },
@@ -144,13 +144,17 @@ export const ScanRules = () => <Thresholds rules={useRules()} of={SCANS} />;
 
 export function FinanceRules() {
   const rules = useRules();
-  if (rules.settings.loading) return <Loading />;
+  if (rules.settings.loading || rules.history.loading) return <Loading />;
+  const { key: reservesKey, ...reserves } = rules.card('reserves');
+  // Saved over the figures in force: a rule that was once given a date would otherwise go on winning.
+  const inForce = (rules.history.data || []).filter((h) => h.key === 'reserves' && h.effective_from <= todayIso()).map((h) => h.effective_from).sort().at(-1);
   const { key: packKey, ...pack } = rules.card('lender_pack');
   const { key: wordingKey, ...wording } = rules.card('statement_rules');
   const { key: capitalKey, ...capital } = rules.card('capital_revenue');
   const { key: companyKey, ...company } = rules.card('company_costs');
   return (
     <>
+      <ReservesCard key={reservesKey} {...reserves} onSave={(v) => rules.save('reserves', v, inForce)} />
       <Thresholds rules={rules} of={FINANCE} />
       <LenderPackRules key={packKey} {...pack} rules={rules.settings.data?.compliance_rules || []} />
       {rules.settings.data?.statement_rules && <StatementRules key={wordingKey} {...wording} />}
@@ -164,7 +168,7 @@ export function FinanceRules() {
 }
 
 const HAS_A_PAGE = new Set([PORTFOLIO, DEALS, WORK, FINANCE, ALERTS, CONTACTS, AI, SCANS].flatMap(Object.keys).concat([
-  'company_costs', 'invoices', 'lender_pack', 'rental_register', 'possession_grounds', 'compliance_rules', 'statement_rules', 'chaser_templates', 'area_rules', 'refurb_history', 'email_logging', 'capital_revenue', 'contact_capture', 'brr_targets', 'deal_stage_meta', 'project_kanban_columns',
+  'reserves', 'company_costs', 'invoices', 'lender_pack', 'rental_register', 'possession_grounds', 'compliance_rules', 'statement_rules', 'chaser_templates', 'area_rules', 'refurb_history', 'email_logging', 'capital_revenue', 'contact_capture', 'brr_targets', 'deal_stage_meta', 'project_kanban_columns',
 ]));
 
 /** Settings the app keeps for itself, to read. Anything with a page of its own is changed there. */

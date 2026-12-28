@@ -4,7 +4,10 @@
 // Tax is not included. Pure maths in `forecast`; `forecastFor` loads the data.
 import { cashPositions } from './capital.js';
 import { monthlyRent } from './tenancies.js';
+import { today } from './ids.js';
+import { valuesOn } from './networth.js';
 import { latestSettings } from './settings.js';
+import { ownerReserve } from '../../../src/lib/reserves.js';
 import { licenceCost } from '../../../src/lib/areaRules.js';
 import { certificateCounts } from './certificates.js';
 
@@ -92,7 +95,7 @@ export async function forecastFor(db, entityId, { from, months = 12, stress: ove
   const settings = await latestSettings(db, from);
   const cfg = settings.cashflow || {};
   const entity = (await db.query('SELECT * FROM entities WHERE id = $1', [entityId])).rows[0];
-  const properties = (await db.query("SELECT id, name FROM properties WHERE entity_id = $1 AND status <> 'sold'", [entityId])).rows;
+  const properties = (await db.query("SELECT id, name, purchase_price FROM properties WHERE entity_id = $1 AND status <> 'sold'", [entityId])).rows;
   const ids = properties.map((p) => p.id);
   const tenancies = ids.length ? (await db.query("SELECT * FROM tenancies WHERE property_id = ANY($1) AND status <> 'ended'", [ids])).rows : [];
   const loans = (await db.query('SELECT * FROM loans WHERE entity_id = $1 AND (property_id IS NULL OR property_id=ANY($2))', [entityId,ids])).rows;
@@ -101,11 +104,14 @@ export async function forecastFor(db, entityId, { from, months = 12, stress: ove
     .map((c) => licenceCost(c, settings.area_rules, from)).filter(Boolean) : [];
   const funds = position || (await cashPositions(db, [entity])).get(entityId);
   const startCash = funds.cash ?? 0;
-  const reserveTarget = Number(settings.reserves?.perEntityGbp) || 0;
+  // Valued today, as everywhere else, even when the forecast starts at the beginning of the month.
+  const values = await valuesOn(db, properties, from > today() ? from : today());
+  const { reserve: reserveTarget, unknown } = ownerReserve(settings.reserves, properties.map((p) => ({ ...p, value: values.get(p.id).value })));
   const stress = { ...(cfg.stress || {}), ...overrides };
   const input = { from, months, startCash, reserveTarget, properties, tenancies, loans, insurance, licences, cfg, agentFeePercent: Number(settings.letting_agent_fee?.percentOfRent) || 0 };
   const missing = [...funds.cashMissing];
   for (const p of properties) if (!tenancies.some((t) => t.property_id === p.id)) missing.push(`${p.name}: no tenancy recorded, so no rent is counted`);
+  for (const name of unknown) missing.push(`${name}: no value recorded, so no reserve is held back for it`);
   for (const l of loans) if (!l.balance || l.rate == null) missing.push(`${l.lender}: balance or rate missing`);
   return {
     entity_id: entityId, name: entity.name, kind: entity.kind,
