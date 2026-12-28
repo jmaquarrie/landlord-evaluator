@@ -4,7 +4,7 @@
 export const DESTINATIONS = [
   { label: null, ids: ['today', 'dashboards'] },
   { label: 'Inbox', ids: ['email', 'whatsapp', 'calls', 'viewings', 'scan'] },
-  { label: 'Portfolio', ids: ['portfolio', 'rental-rules', 'owners'] },
+  { label: 'Portfolio', ids: ['portfolio', 'strategy', 'rental-rules', 'owners'] },
   { label: 'Deals', ids: ['deals', 'deal-inbox', 'areas'] },
   { label: 'Work', ids: ['projects', 'tenant-projects', 'maintenance'] },
   { label: 'Finance', ids: ['finance', 'finance-transactions', 'finance-reports', 'finance-borrowing', 'finance-suppliers'] },
@@ -12,6 +12,9 @@ export const DESTINATIONS = [
   { label: 'Automations', ids: ['recipes', 'one-shots'], secondary: true },
   { label: 'Data', ids: ['tables', 'data-automation'], secondary: true },
 ];
+
+/** Pages that open on a computer only, so a phone's menus leave them out. */
+export const COMPUTER_ONLY = new Set(['strategy']);
 
 /** Pages reached from inside another one count as that page. */
 const PART_OF = {

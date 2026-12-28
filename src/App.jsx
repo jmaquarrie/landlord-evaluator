@@ -31,7 +31,7 @@ import FormModal, { More } from './os/components/FormModal.jsx';
 import { ActionsMenu, PhoneBarContext, RecordNameContext, SectionBarContext, SignInLink, SkeletonCards, SkeletonList } from './os/components.jsx';
 import { sectionBarFor } from './lib/sectionNav.js';
 import { FINANCE_TABS, SECTION_LINKS, findSection } from './lib/pageSections.js';
-import { DESTINATIONS, activeTab, menuPage } from './lib/destinations.js';
+import { COMPUTER_ONLY, DESTINATIONS, activeTab, menuPage } from './lib/destinations.js';
 import { MAX_MOBILE_NAV_ITEMS, MOBILE_NAV_BY_ID, resolveMobileNavIds } from './lib/mobileNav.js';
 import {
   entriesToPreference,
@@ -84,6 +84,7 @@ const SettingsPage = lazy(() => import('./os/pages/SettingsPage.jsx'));
 const LenderPackPage = lazy(() => import('./os/pages/LenderPackPage.jsx'));
 const LenderFigures = lazy(() => import('./os/pages/LendingPage.jsx'));
 const RentsPage = lazy(() => import('./os/pages/RentsPage.jsx'));
+const StrategyPage = lazy(() => import('./os/strategy/StrategyPage.jsx'));
 const RentalRulesPage = lazy(() => import('./os/pages/RentalRulesPage.jsx'));
 const AskPage = lazy(() => import('./os/pages/AssistantPage.jsx'));
 const ChatPage = lazy(() => import('./os/pages/ChatPage.jsx'));
@@ -125,6 +126,7 @@ const NAV = [
   { id: 'tenant-projects', label: 'Tenant projects', href: '#/tenant-projects', icon: icon(<><circle cx="8" cy="8" r="3" /><path d="M2.5 19a5.5 5.5 0 0 1 11 0" /><path d="M15 12h7m-3-3 3 3-3 3" /></>) },
   { id: 'maintenance', label: 'Maintenance projects', href: '#/maintenance', icon: icon(<path d="M14.7 6.3a4 4 0 0 0-5.4 5.2L3.5 17.3a2.1 2.1 0 0 0 3 3l5.8-5.8a4 4 0 0 0 5.2-5.4l-2.7 2.7-2.5-.6-.6-2.5Z" />) },
   { id: 'portfolio', label: 'Properties', href: '#/portfolio', icon: icon(<path d="M5 20V9l7-5 7 5v11zM10 20v-5h4v5" />) },
+  { id: 'strategy', label: 'Strategy', href: '#/strategy', icon: icon(<><path d="M5 20V5M5 5h11l-2.5 3.5L16 12H5" /><path d="M12 20h8m-3-3 3 3-3 3" /></>) },
   { id: 'contacts', label: 'Contacts', href: '#/contacts', icon: icon(<><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20a6.5 6.5 0 0 1 13 0" /><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6 6 0 0 1 3.5 6" /></>) },
   { id: 'lists', label: 'Smart lists', href: '#/lists', icon: icon(<><path d="M4 6h10M4 11h7M4 16h5" /><path d="M20 8h-6l2.4 4.2V18l1.2-1v-4.8L20 8Z" /></>) },
   { id: 'companies', label: 'Companies', href: '#/companies', icon: icon(<><rect x="4" y="3" width="16" height="18" rx="2" /><path d="M9 7h2M13 7h2M9 11h2M13 11h2M9 15h2M13 15h2M10 21v-3h4v3" /></>) },
@@ -149,7 +151,7 @@ const NAV = [
 const SECTION_NAV = {
   'buy-box': 'deals', workflows: 'settings', recipes: 'recipes', call: 'one-shots', calls: 'calls', deal: 'deals', deals: 'deals', 'deal-inbox': 'deal-inbox', viewings: 'viewings', owners: 'owners', calendar: 'viewings', areas: 'areas', rents: 'rents', 'rental-rules': 'rental-rules', outreach: 'deals', assumptions: 'deals',
   project: 'projects', projects: 'projects', tasks: 'projects', maintenance: 'maintenance', 'tenant-projects': 'tenant-projects',
-  portfolio: 'portfolio', property: 'portfolio', entity: 'owners',
+  portfolio: 'portfolio', strategy: 'strategy', property: 'portfolio', entity: 'owners',
   lists: 'lists', contacts: 'contacts', contact: 'contacts', companies: 'companies', company: 'companies', engagement:'engagement',
   growth:'growth', 'lender-pack': 'finance-borrowing', finance: 'finance', statement: 'finance-suppliers', dashboards: 'dashboards', reports: 'reports', history: 'history', settings: 'settings', ask: 'ask', chat: 'chat', workshop: 'settings', email: 'email', whatsapp: 'whatsapp', scan: 'scan',
 };
@@ -191,6 +193,7 @@ const BREADCRUMB_LABELS = {
   areas: ['Deals', 'Area finder'],
   rents: ['Deals', 'Rents'],
   'rental-rules': ['Portfolio', 'Rental rules'],
+  strategy: ['Portfolio', 'Strategy'],
   tasks: ['Work', 'Projects & tasks'],
   maintenance: ['Work', 'Maintenance projects'],
   'tenant-projects': ['Work', 'Tenant projects'],
@@ -221,7 +224,7 @@ const BREADCRUMB_LABELS = {
 const CRUMB_HREF = {
   Today: '#/', Dashboards: '#/dashboards', 'Reports': '#/reports', Calls: '#/calls', History: '#/history',
   Pipeline: '#/deals', Opportunities: '#/deal-inbox', Calendar: '#/viewings', 'Buy box': '#/buy-box', 'Area finder': '#/areas',
-  Rents: '#/rents', 'Rental rules': '#/rental-rules', Outreach: '#/outreach', Assumptions: '#/buy-box', 'Projects & tasks': '#/tasks', 'Maintenance projects': '#/maintenance', 'Tenant projects': '#/tenant-projects', 'Smart lists': '#/lists',
+  Rents: '#/rents', 'Rental rules': '#/rental-rules', Strategy: '#/strategy', Outreach: '#/outreach', Assumptions: '#/buy-box', 'Projects & tasks': '#/tasks', 'Maintenance projects': '#/maintenance', 'Tenant projects': '#/tenant-projects', 'Smart lists': '#/lists',
   'Properties': '#/portfolio', Recipes: '#/recipes', 'One-shots': '#/recipes/one-shots', Tables: '#/recipes/tables', 'Data automation': '#/recipes/data', Engagement: '#/engagement', Overview: '#/finance',
   'Capital and growth': '#/growth', 'Agents and invoices': '#/finance/suppliers', Borrowing: '#/finance/borrowing', Owners: '#/owners', People: '#/contacts', Companies: '#/companies', Email: '#/email', Chat: '#/chat',
   'Search documents': '#/ask', Settings: '#/settings',
@@ -1718,7 +1721,7 @@ function PageBar({ bar, crumbs, tile, pin, setInfoSlot, setActionsSlot }) {
                 </button>
               )} />
           ) : (
-            <a key={t.href} href={t.href} aria-current={t.active ? 'page' : undefined} className={cx(tabClass(t.active), 'flex items-center')}>{t.label}</a>
+            <a key={t.href} href={t.href} aria-current={t.active ? 'page' : undefined} className={cx(tabClass(t.active), 'flex items-center', COMPUTER_ONLY.has(t.id) && 'max-lg:hidden')}>{t.label}</a>
           )))}
         </nav>
         {extras.length > 0 && <span className="ml-auto flex shrink-0 items-center py-1">{extras}</span>}
@@ -1794,7 +1797,7 @@ function MobileMenu({active: here, close, onOpenHelp, onOpenSearch}) {
         <PinnedPages row={(on) => cx('flex min-h-[44px] items-center gap-3 rounded-lg px-2 text-base font-medium text-ink', on && 'bg-paper')} onOpen={close} />
         <ul className="divide-y divide-line">
           {[...DESTINATIONS.flatMap((d) => (d.label ? [d] : d.ids.map((id) => ({ label: NAV.find((n) => n.id === id).label, ids: [id] })))), { label: 'Ask', ids: ['chat', 'ask'] }].map((d) => {
-            const pages = d.ids.map((id) => NAV.find((n) => n.id === id)).filter((n) => session.canOpen(n.id));
+            const pages = d.ids.filter((id) => !COMPUTER_ONLY.has(id)).map((id) => NAV.find((n) => n.id === id)).filter((n) => session.canOpen(n.id));
             if (!pages.length) return null;
             const here = pages.some((n) => n.id === active);
             return (
@@ -2009,11 +2012,16 @@ function Shell() {
     setSearchOpen(false);
   }, [section, id]);
 
+  const [names, setNames] = useState({});
+  const tellName = useCallback((path, name, phone) => setNames((all) => (all[path]?.name === name ? all : { ...all, [path]: { name, phone } })), []);
+
   const active = activePage(section, id);
   const ownerSetting = section === 'settings' && id && session.status === 'ready' && !session.isAdmin && settingsSection(id, false) !== id;
   const allowed = ['sign-in-link', 'sign', 'share'].includes(section) || !ownerSetting && session.canOpen((section === 'recipes' && id === 'marketplace' && id) || active);
+  // Screens with no menus. Every hook is above here, so going from one of these to an ordinary page works.
   if (allowed && section === 'deal' && tab === 'pack') return <Suspense fallback={null}><OfferPackPage id={id} /></Suspense>;
   if (allowed && section === 'lender-pack' && id === 'print') return <Suspense fallback={null}><LenderFigures /></Suspense>;
+  if (allowed && section === 'strategy') return <PageErrorBoundary><Suspense fallback={null}><StrategyPage /></Suspense></PageErrorBoundary>; // like its own app: no menus
   if (section === 'sign-in-link') return <div className="min-h-screen bg-paper px-4 py-10"><SignInLink /></div>;
   if (section === 'sign') return <Suspense fallback={null}><PublicSignPage token={id} /></Suspense>;
   if (section === 'share') return <Suspense fallback={null}><PublicSharePage token={id} /></Suspense>;
@@ -2076,9 +2084,6 @@ function Shell() {
   pages.current.set(here, page);
   const decisions = allowed && session.isOwner && id && (['property','deal','contact','company','project','entity','statement','viewings','calls','tasks'].includes(section) || (section==='recipes' && id==='runs' && tab));
   const bar = sectionBarFor(section, id, { canNavigate: session.canOpen, isOwner: session.status !== 'ready' || session.isAdmin });
-
-  const [names, setNames] = useState({});
-  const tellName = useCallback((path, name, phone) => setNames((all) => (all[path]?.name === name ? all : { ...all, [path]: { name, phone } })), []);
   const recordName = names[`${section}/${id}`];
   const crumbs = breadcrumbs(section, id);
   const phoneTitle = recordName?.phone ? recordName.name : crumbs.at(-1)[0];

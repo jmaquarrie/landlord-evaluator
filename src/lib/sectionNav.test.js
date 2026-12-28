@@ -9,7 +9,7 @@ describe('section bar (F-259)', () => {
     const bar = sectionBarFor('deal-inbox');
     expect(bar.title).toBe('Deals');
     expect(bar.tabs.map((t) => t.label)).toEqual(['Pipeline', 'Opportunities', 'Research', 'Buy box', 'Outreach']);
-    expect(sectionBarFor('portfolio').tabs.map((t) => t.label)).toEqual(['Properties', 'Rental rules', 'Owners']);
+    expect(sectionBarFor('portfolio').tabs.map((t) => t.label)).toEqual(['Properties', 'Strategy', 'Rental rules', 'Owners']);
     expect(bar.page).toBe('Opportunities');
     expect(bar.tabs.find((t) => t.active).label).toBe('Opportunities');
     expect(['areas', 'rents'].map((s) => sectionBarFor(s)).map((b) => [b.tabs.find((t) => t.active).label, b.page])).toEqual([['Research', 'Area finder'], ['Research', 'Rents']]);
