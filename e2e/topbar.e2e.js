@@ -77,3 +77,20 @@ test('a report on a dashboard is filtered over the page, and kept only when save
   await figures.getByLabel('Date range').selectOption('');
   await figures.getByRole('button', { name: 'Save to report' }).click();
 });
+
+test('an iPhone finds one solid colour at the very top, so it draws no fade over the top bar', async ({ page, open, isMobile }) => {
+  test.skip(!isMobile, 'the phone’s layout');
+  await open('/');
+  await expect(page.locator('meta[name="apple-mobile-web-app-status-bar-style"]')).toHaveAttribute('content', 'default');
+  await page.mouse.wheel(0, 600);
+  // Safari looks at the middle of the screen, 4px down, for a full-width bar that stays put.
+  const bar = await page.evaluate(() => {
+    let el = document.elementFromPoint(window.innerWidth / 2, 4);
+    const blurs = [];
+    while (el && !['fixed', 'sticky'].includes(getComputedStyle(el).position)) { blurs.push(getComputedStyle(el).backdropFilter); el = el.parentElement; }
+    const style = getComputedStyle(el);
+    return { tag: el.tagName, top: el.getBoundingClientRect().top, gap: window.innerWidth - el.offsetWidth, colour: style.backgroundColor, picture: style.backgroundImage, blurs: [...blurs, style.backdropFilter].filter((b) => b !== 'none') };
+  });
+  expect(bar).toMatchObject({ tag: 'HEADER', top: 0, gap: 0, picture: 'none', blurs: [] });
+  expect(bar.colour).toMatch(/^rgb\(/); // rgba would let the page show through
+});
