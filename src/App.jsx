@@ -114,7 +114,7 @@ const NAV = [
   { id: 'history', label: 'History', href: '#/history', icon: icon(<><path d="M3 12a9 9 0 1 0 3-6.7L3 8" /><path d="M3 3v5h5" /><path d="M12 7v5l3 2" /></>) },
   { id: 'deal-inbox', label: 'Opportunities', href: '#/deal-inbox', icon: icon(<><path d="M3 12h4l2 3h6l2-3h4" /><path d="M5.4 5h13.2a2 2 0 0 1 2 1.7L22 12v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-6l1.4-5.3A2 2 0 0 1 5.4 5Z" /></>) },
   { id: 'deals', label: 'Deals', href: '#/deals', icon: icon(<path d="M4 5h4v14H4zM10 5h4v9h-4zM16 5h4v6h-4z" />) },
-  { id: 'areas', label: 'Area finder', href: '#/areas', icon: icon(<><path d="M12 21s-6-5.3-6-10a6 6 0 1 1 12 0c0 4.7-6 10-6 10Z" /><circle cx="12" cy="11" r="2.2" /></>) },
+  { id: 'areas', label: 'Research', href: '#/areas', icon: icon(<><path d="M12 21s-6-5.3-6-10a6 6 0 1 1 12 0c0 4.7-6 10-6 10Z" /><circle cx="12" cy="11" r="2.2" /></>) },
   { id: 'rents', label: 'Rents', href: '#/rents', icon: icon(<><path d="M3 10.5 12 3l9 7.5" /><path d="M5 10v10h14V10" /><path d="M9.5 15h5M12 12.5v5" /></>) },
   { id: 'rental-rules', label: 'Rental rules', href: '#/rental-rules', icon: icon(<><path d="M12 4v16M7 20h10M5 7h14" /><path d="M5 7l-2.5 6h5L5 7ZM19 7l-2.5 6h5L19 7Z" /></>) },
   { id: 'viewings', label: 'Calendar', href: '#/viewings', icon: icon(<><rect x="3" y="4" width="18" height="17" rx="2" /><path d="M8 2v4M16 2v4M3 10h18" /><path d="m9 15 2 2 4-4" /></>) },
@@ -132,8 +132,7 @@ const NAV = [
   { id: 'finance', label: 'Finance', href: '#/finance', icon: icon(<path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />) },
   { id: 'finance-transactions', label: 'Transactions', href: '#/finance/transactions', icon: icon(<path d="M4 8h15m-4-4 4 4-4 4M20 16H5m4-4-4 4 4 4" />) },
   { id: 'finance-reports', label: 'Finance reports', href: '#/finance/reports', icon: icon(<><path d="M6 3h9l4 4v14H6z" /><path d="M9 17v-3M12 17v-6M15 17v-4" /></>) },
-  { id: 'finance-insurance', label: 'Insurance', href: '#/finance/insurance', icon: icon(<><path d="M12 3 5 6v5.5c0 4.4 3 7.7 7 9.5 4-1.8 7-5.1 7-9.5V6Z" /><path d="m9 12 2 2 4-4" /></>) },
-  { id: 'finance-borrowing', label: 'Borrowing', href: '#/finance/borrowing', icon: icon(<><path d="M3 9 12 4l9 5H3ZM5 9v8M10 9v8M14 9v8M19 9v8M3 20h18" /></>) },
+  { id: 'finance-borrowing', label: 'Borrowing and insurance', href: '#/finance/borrowing', icon: icon(<><path d="M3 9 12 4l9 5H3ZM5 9v8M10 9v8M14 9v8M19 9v8M3 20h18" /></>) },
   { id: 'finance-suppliers', label: 'Agents and invoices', href: '#/finance/suppliers', icon: icon(<><path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3Z" /><path d="M9 8h6M9 12h6" /></>) },
   { id: 'owners', label: 'Owners', href: '#/owners', icon: icon(<><circle cx="8" cy="15" r="4" /><path d="m11 12 8-8M16 7l3 3" /></>) },
   { id: 'recipes', label: 'Recipes', href: '#/recipes', icon: icon(<><circle cx="6" cy="6" r="2.5" /><circle cx="18" cy="6" r="2.5" /><circle cx="12" cy="18" r="2.5" /><path d="M8.5 6h7M7.5 8l3.5 7.5M16.5 8l-3.5 7.5" /></>) },
@@ -543,7 +542,7 @@ function EditMenuModal({ onClose, byId, currentPref, onSaved }) {
 
   const handleReset = () => persist(null);
   const handleStreamlined = () => {
-    const STREAMLINE_HIDE = new Set(['areas', 'rental-rules', 'finance-insurance', 'finance-reports']);
+    const STREAMLINE_HIDE = new Set(['areas', 'rental-rules', 'finance-reports']);
     const next = entries.map((e) => ({
       ...e,
       hidden: STREAMLINE_HIDE.has(e.id || e.key),
@@ -1882,7 +1881,7 @@ const KEEP_MOUNTED = ['email', 'finance', 'settings', 'portfolio', 'owners', 're
 function pageKey(route) {
   const [section, id] = route;
   if (KEEP_MOUNTED.includes(section)) return section;
-  if (['deal', 'property', 'contact', 'company'].includes(section)) return `${section}/${id}`;
+  if (['deal', 'property', 'contact', 'company', 'project'].includes(section)) return `${section}/${id}`;
   return route.join('/');
 }
 
@@ -2018,7 +2017,7 @@ function Shell() {
     case 'maintenance': page = <TasksPage only="maintenance" />; break;
     case 'tenant-projects': page = <TasksPage only="tenant" />; break;
     case 'projects': page = <Redirect to="/tasks" />; break; // the old projects list (F-366)
-    case 'project': page = <ProjectPage key={id} id={id} />; break;
+    case 'project': page = <ProjectPage key={id} id={id} tab={tab} />; break;
     case 'portfolio': page = <PortfolioPage tab={id} />; break;
     case 'owners': page = <OwnersPage section={id} />; break;
     case 'property': page = <PropertyPage key={id} id={id} tab={tab} />; break;

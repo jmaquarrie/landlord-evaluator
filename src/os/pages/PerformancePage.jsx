@@ -49,7 +49,7 @@ function Overall({ r }) {
   if (t.totalReturn == null) return <Answer label="Total return on your money" title="Not known yet" body="It needs a value above what you owe, for at least one property." />;
   return (
     <Answer label="Total return on your money, at today’s pace" tone={r.verdict.tone} figure={pc(t.totalReturn)} unit="a year"
-      info={`Rent less every cost and interest for the next 12 months, plus ${r.growthPercent}% assumed house price growth, divided by your equity. Before tax. Change the rules in Settings › Rules › Performance.`}
+      info={`Rent less every cost and interest for the next 12 months, plus ${r.growthPercent}% assumed house price growth, divided by your equity. Before tax. Change the rules in Settings › Finance › Performance.`}
       title={r.verdict.key === 'losing' ? 'Losing money: costs are more than the rent and the growth' : `${r.verdict.label}: ${reason(t)}`}
       body={story(r)}
       picture={<LinePicture min={low} max={top} goal={r.required} says={`${pc(t.totalReturn)} a year, against the ${pc(r.required)} you need`}
@@ -235,7 +235,7 @@ export function PropertyPerformance({ p }) {
   if (!mine?.now) return <Card><p className="text-sm text-muted">{mine ? <>It needs a value first. <a className="text-ink hover:underline" href={`#/property/${p.id}/value`}>Add a valuation</a></> : 'Nothing to show for a property that is sold.'}</p></Card>;
   return (
     <div className="space-y-3 sm:space-y-4">
-    <Card title={`${pc(mine.now.totalReturn)} a year on your equity`} info="Rent after costs and interest for the next 12 months, plus assumed growth, before tax. The rules are in Settings › Rules › Performance."
+    <Card title={`${pc(mine.now.totalReturn)} a year on your equity`} info="Rent after costs and interest for the next 12 months, plus assumed growth, before tax. The rules are in Settings › Finance › Performance."
       actions={<><Tag tone={mine.verdict.tone}>{mine.verdict.label}</Tag><TextButton href="#/finance/reports">Whole portfolio</TextButton></>}>
       <Workings p={mine} r={state.data} />
       {mine.missing.map((m) => <Fact key={m.text} title={m.text} href={m.href} />)}
@@ -258,7 +258,7 @@ export default function Performance({ filter }) {
       <ReportPart id="properties"><PropertyReturns r={r} /></ReportPart>
       <PartLayout className="grid items-start gap-3 sm:gap-4 lg:grid-cols-2">
         <ReportPart id="growing"><Growing r={r} /></ReportPart>
-        <ReportPart id="safe"><Card title="Is it safe?" info="The limits are in Settings › Rules › Performance.">
+        <ReportPart id="safe"><Card title="Is it safe?" info="The limits are in Settings › Finance › Performance.">
           {r.checks.map((c) => <Fact key={c.id} title={c.label} detail={c.detail} value={c.value} tone={c.tone} href={c.href} />)}
         </Card></ReportPart>
       </PartLayout>

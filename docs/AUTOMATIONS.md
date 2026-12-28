@@ -65,7 +65,7 @@ curl -X POST http://localhost:8787/api/statements \
 ## 2. Reading statements with an AI model (optional)
 
 The built-in reader is free and works offline. It recognises properties by postcode, name or
-first address line, and sorts lines with the phrases in Settings > Rules > Agent statement wording.
+first address line, and sorts lines with the phrases in Settings › Finance › Agent statement wording.
 If your agent's layout confuses it, set an AI reader on the server:
 
 | Variable | Example | What |
@@ -89,7 +89,7 @@ With `COMPANIES_HOUSE_API_KEY` set on the server (free from developer.company-in
    automation token and `X-Actor: n8n`
 
 Each company's next accounts and confirmation statement dates update, and Today shows them when
-they are close (Settings > Rules > Company filing alerts).
+they are close (Settings › Finance › Company filing alerts).
 
 ## 4. FreeAgent bank fetch, daily
 
@@ -131,7 +131,7 @@ Morning digest:
 Scores: 50 to start, +15 price within the buy box (−25 over), +10 in your areas (−20 outside),
 +20 yield at or above target from the rent estimate (−15 well under), +5 for each motivated-seller
 signal (up to +15), −10 for each lender red flag. Deals with ARV, rent and works filled in use the
-full BRR score instead. Tune in Settings > Rules (`digest`, `listing_intake`) and the buy box.
+full BRR score instead. Tune in Settings › Deals (`digest`, `listing_intake`) and the buy box.
 
 ## 6. Hermes (or any assistant) and the approval queue
 
@@ -168,7 +168,7 @@ Token spending:
   Cost comes from Settings > Assistant > Model prices when not given.
 - The app's own AI calls (statement reader, Ask) are logged automatically and stop with a
   clear error when the month's cap is spent on a paid model.
-- Cap and warning level: Settings > Rules > AI spending cap.
+- Cap and warning level: Settings › AI and Hermes › AI spending cap.
 
 Chasers the app drafts itself:
 
@@ -246,7 +246,7 @@ POST {APP}/api/intake/email   Authorization: Bearer {API_TOKEN}   X-Actor: n8n-m
 ```
 
 Only emails from or to an address saved on a contact are kept (subject and the first lines, no
-attachments). Add your own addresses in Settings > Rules > Emails on contact timelines so sent
+attachments). Add your own addresses in Settings › Email › Emails on contact timelines so sent
 mail is logged as "out". Portal alert domains are ignored by default.
 
 The listing and rent intake (section 5) now asks the AI model (`ASK_AI_*` or `STATEMENT_AI_*`)
@@ -453,7 +453,7 @@ In Recipes create a sequence, insert register fields, choose an automatic start 
 No workflow needed: the server checks open repairs hourly and whenever mail arrives. It relies on email
 being fetched and on the approved-email sender reporting back to `/api/approvals/:id/complete`, because
 a job moves on when a message is sent, not when it is approved. Days, photos and tolerance are in
-Settings › Rules and thresholds; wording is there too, under Message wording.
+Settings › Portfolio; wording is there too, under Message wording.
 
 ### Reverse proxy (Nginx Proxy Manager)
 Skip this if you only make outgoing calls. It is for incoming calls and texts.
@@ -497,7 +497,7 @@ property it is about, then shows the exact fields that would change. Nothing on 
 - **Emailed certificates** become a scan instead of a "file this" approval. The words come from the names of the compliance rules that repeat.
 - **Saving a certificate** withdraws an unsent email asking the agent for it.
 - **Bills** are filed only. Pay and book them in FreeAgent.
-- Settings › Rules › Scans: whether photos go to the AI model, whether emailed certificates become scans, and how early reminders are suggested.
+- Settings › Files and scans: whether photos go to the AI model, whether emailed certificates become scans, and how early reminders are suggested.
 
 n8n or Hermes may add a scan with the automation token (`POST /api/captures`, multipart `files` and an optional `note`). Only a person can save or remove one.
 

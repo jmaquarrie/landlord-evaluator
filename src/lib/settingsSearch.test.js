@@ -10,13 +10,19 @@ describe('settings search (F-527)', () => {
     for (const { id } of SETTINGS_GROUPS.flatMap((g) => g.items)) expect(index.filter((e) => e.page === id).length, id).toBeGreaterThan(2);
     // Text in a card, a label, a hover hint, and a setting kept as data.
     expect(index).toContainEqual({ page: 'recipes', card: 'Guidance for AI calls', text: 'How should the agent sound and act?' });
-    expect(index).toContainEqual({ page: 'rules', card: 'Letting agent fee', text: 'Fee as % of rent' });
+    expect(index).toContainEqual({ page: 'finance', card: 'Letting agent fee', text: 'Fee as % of rent' });
     expect(index.some((e) => e.page === 'email' && e.card === 'What counts as urgent mail')).toBe(true);
   });
 
+  it('finds each rule on the page of what it changes, and only there', () => {
+    const at = (card) => [...new Set(index.filter((e) => e.card === card).map((e) => e.page))];
+    expect(['Compliance rules', 'Outreach letters', 'Following repairs', 'Cashflow forecast', 'What needs attention, and when', 'Follow-up cadence by contact type (days)', 'AI spending cap', 'Reading photos and scans (OCR)'].map(at))
+      .toEqual([['portfolio'], ['deals'], ['work'], ['finance'], ['notifications'], ['fields'], ['ai'], ['drive']]);
+  });
+
   it('finds pages by name and by the words on them', () => {
-    expect(ids('freeagent')[0]).toBe('freeagent');
-    expect(ids('fee as %')).toEqual(['rules']);
+    expect(ids('freeagent')[0]).toBe('finance');
+    expect(ids('fee as %')).toEqual(['finance']);
     expect(ids('Lists')).toContain('lists');
     expect(ids('x')).toEqual([]);
     expect(ids('zebra crossing')).toEqual([]);

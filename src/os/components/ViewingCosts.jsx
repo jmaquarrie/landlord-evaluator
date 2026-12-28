@@ -1,4 +1,4 @@
-// Settings › Rules: what a small, medium and big fix usually costs, for a whole section or one item.
+// Settings › Deals: what a small, medium and big fix usually costs, for a whole section or one item.
 import { useState } from 'react';
 import { Button, Card, Heading, Input } from '../../components/ui.jsx';
 import { FIX_SIZES, startingCost, viewingChecklist } from '../../lib/viewing.js';

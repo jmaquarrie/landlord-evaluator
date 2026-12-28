@@ -212,9 +212,9 @@ export function OutreachLetters({ id }) {
       <div className="mx-auto max-w-[800px] space-y-3 p-6 no-print">
         <BackLink href={`#/outreach/${id}`}>{x.campaign.name}</BackLink>
         <h1 className="font-display text-2xl font-bold">{x.letters.length} letter{x.letters.length === 1 ? '' : 's'} to print</h1>
-        {x.senderMissing.length > 0 && <Notice tone="warning">Add your name and phone number in Settings › Rules › Outreach so owners can reach you.</Notice>}
+        {x.senderMissing.length > 0 && <Notice tone="warning">Add your name and phone number in Settings › Deals › Outreach so owners can reach you.</Notice>}
         <ErrorNotice error={error} />
-        {done != null ? <Notice tone="success">{done} marked as posted. The next letters come due in Settings › Rules › Outreach days.</Notice> : (
+        {done != null ? <Notice tone="success">{done} marked as posted. The next letters come due in Settings › Deals › Outreach days.</Notice> : (
           <div className="flex gap-2">
             <Button variant="primary" onClick={() => window.print()}>Print</Button>
             <Button disabled={!x.letters.length} onClick={markSent}>I have posted these {x.letters.length}</Button>

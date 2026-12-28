@@ -235,7 +235,7 @@ function Tenancy({ p, canWrite }) {
         { key: 'rent', label: 'Rent', align: 'right', render: (t) => (t.rent == null ? '—' : <div>{money(t.rent)} <span className="text-xs text-muted">{freq(t.rent_frequency)}</span>{t.rent_frequency !== 'monthly' && <div className="text-xs text-muted">{money(monthlyRent(t))} a month</div>}</div>) },
         { key: 'deposit', label: 'Deposit', align: 'right', render: (t) => (t.deposit == null ? '—' : <div>{money(t.deposit)}<div className="text-xs text-muted">{t.deposit_scheme || ''}</div></div>) },
       ]} />
-    <RecordSection title="Condition visits" info="While there is no active tenancy, Today reminds you to visit. Settings › Rules sets how often"
+    <RecordSection title="Condition visits" info="While there is no active tenancy, Today reminds you to visit. Settings › Notifications sets how often"
       path="property-visits" query={{ property_id: p.id, sort: 'visited_on', dir: 'desc' }} defaults={{ property_id: p.id, visited_on: todayIso() }}
       canWrite={canWrite} addLabel="Record visit" empty="No visits recorded."
       fields={[
@@ -750,7 +750,7 @@ function Compliance({ p, canWrite }) {
       <Card padded={false}>
         <TableHeader
           title="Compliance"
-          info="Rules and intervals are set in Settings > Rules · expand a check for certificates and Drive folders"
+          info="Rules and intervals are set in Settings › Portfolio · expand a check for certificates and Drive folders"
           actions={canWrite && <div className="flex flex-wrap items-center gap-2"><PortalLinkButton kind="compliance_upload" propertyId={p.id} label="Upload link" /><Button onClick={() => setEditing({})}>Add check</Button></div>}
         />
         {items.loading ? (
@@ -856,7 +856,7 @@ function Money({ p }) {
       </FigureRow>
       <Card padded={false}>
         <TableHeader title="Money in and out" subtitle={fromFa ? 'From FreeAgent. Change lines there.' : 'From posted agent statements. Connect FreeAgent in Settings to use your books.'} />
-        <Table rows={rows} empty={<p className="px-3 sm:px-4 pb-5 text-sm text-muted">{fromFa ? (books.data.untied?.length ? 'No FreeAgent lines are tied to this property in this period. Tie them below, or link it to its FreeAgent property or project in Settings › FreeAgent.' : 'No FreeAgent lines in this period. Try another period.') : 'No entries for this period.'}</p>}
+        <Table rows={rows} empty={<p className="px-3 sm:px-4 pb-5 text-sm text-muted">{fromFa ? (books.data.untied?.length ? 'No FreeAgent lines are tied to this property in this period. Tie them below, or link it to its FreeAgent property or project in Settings › Finance.' : 'No FreeAgent lines in this period. Try another period.') : 'No entries for this period.'}</p>}
           columns={[
             { key: 'date', label: 'Date', render: (l) => dayMonth(l.date) },
             { key: 'category', label: 'Category' },

@@ -233,7 +233,7 @@ export function RepairEstimate({ list, answers, deal, onUse }) {
     <section aria-label="Estimated renovation" className="panel-inset p-3 text-sm">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <Heading>Estimated renovation</Heading>
-        <OwnerOnly><a href="#/settings/rules" className="text-xs font-medium text-ink hover:underline">Set your costs</a></OwnerOnly>
+        <OwnerOnly><a href="#/settings/deals" className="text-xs font-medium text-ink hover:underline">Set your costs</a></OwnerOnly>
       </div>
       {!est.lines.length ? <p className="mt-1 text-muted">Mark something as Needs work to see what it might cost.</p> : (
         <>

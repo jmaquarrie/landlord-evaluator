@@ -125,7 +125,7 @@ export function SellOrHold({ p, years }) {
         </div>
       </Card>
       <p className="text-xs text-muted">
-        {x.notes.join(' ')} Growth {x.cfg.houseGrowthPercent}% a year on value and {x.cfg.rentGrowthPercent}% on rent; change these in Settings › Rules › Sell or hold. A guide, not tax advice.
+        {x.notes.join(' ')} Growth {x.cfg.houseGrowthPercent}% a year on value and {x.cfg.rentGrowthPercent}% on rent; change these in Settings › Portfolio › Sell or hold. A guide, not tax advice.
       </p>
     </div>
   );
@@ -154,7 +154,7 @@ export function AreaFlags({ postcode }) {
   );
 }
 
-/** Settings > Rules: licensing and Article 4 areas. */
+/** Settings › Portfolio: licensing and Article 4 areas. */
 export function AreaRulesEditor({ rules, canEdit, onSave }) {
   const [rows, setRows] = useState(rules || []);
   const dirty = JSON.stringify(rows) !== JSON.stringify(rules || []);
@@ -184,7 +184,7 @@ export function AreaRulesEditor({ rules, canEdit, onSave }) {
   );
 }
 
-/** Settings > Rules: deal stages between Lead and Dropped (kept in the synced Deal Finder settings). */
+/** Settings › Deals: deal stages between Lead and Dropped (kept in the synced Deal Finder settings). */
 export function DealStagesEditor() {
   const { settings, setSettings, deals } = useStore();
   const current = dealStages(settings).slice(1, -1);

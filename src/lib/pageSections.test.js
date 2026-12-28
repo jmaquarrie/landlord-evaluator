@@ -76,7 +76,7 @@ describe('tabs and their sections', () => {
   });
 
   it('lets search jump to a section', () => {
-    expect(SECTION_LINKS.find((s) => s.title === 'Equity release')).toMatchObject({ path: '/finance/capital', sub: 'Finance › Borrowing' });
+    expect(SECTION_LINKS.find((s) => s.title === 'Equity release')).toMatchObject({ path: '/finance/capital', sub: 'Finance › Borrowing and insurance' });
     for (const s of SECTION_LINKS) expect(DESTINATIONS.some((d) => d.ids.includes(s.nav))).toBe(true);
   });
 });

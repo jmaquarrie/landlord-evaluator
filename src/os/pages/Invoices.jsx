@@ -33,7 +33,7 @@ function NotConnected({ status }) {
   if (status.loading) return <Loading />;
   if (status.error) return <ErrorNotice error={status.error} onRetry={status.reload} />;
   if (!status.data) return <Notice>Only owners can see invoices.</Notice>;
-  return <Notice>Connect this entity's FreeAgent account first. <a className="underline" href="#/settings/freeagent">Settings › FreeAgent</a></Notice>;
+  return <Notice>Connect this entity's FreeAgent account first. <a className="underline" href="#/settings/freeagent">Settings › Finance</a></Notice>;
 }
 
 /** Invoices for an entity, or for one property (sent from the owner's FreeAgent account). */

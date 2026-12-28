@@ -1,6 +1,6 @@
 // Free area data for a property or deal: EPC certificates from the government register, planning
 // constraints from planning.data.gov.uk, and ONS private rents by area (imported from the ONS
-// download). Lookups are cached in area_lookups for `cacheDays` (Settings > Rules: area_data).
+// download). Lookups are cached in area_lookups for `cacheDays` (setting `area_data`).
 //
 // - EPC: the register's developer API (free; sign up at get-energy-performance-data.communities.gov.uk
 //   and paste the token in Settings > Property data, or put it in EPC_API_KEY). The older epc.opendatacommunities.org API also works with

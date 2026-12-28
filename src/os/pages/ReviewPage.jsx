@@ -133,7 +133,7 @@ export function Incorporation() {
           {x.totals.saving >= 0 ? <>About <span className="text-emerald-700">{g(x.totals.saving)} a year</span> better off</> : <>About <span className="text-rose-700">{g(-x.totals.saving)} a year</span> worse off</>}
           {' '}for a one-off {g(x.totals.oneOff)}
         </div>
-        <div className="mt-1 text-sm text-muted">{x.extractPercent ? `Taking ${x.extractPercent}% out as dividends.` : 'Leaving the profit in the company.'} Change this in Settings › Rules › Incorporation.</div>
+        <div className="mt-1 text-sm text-muted">{x.extractPercent ? `Taking ${x.extractPercent}% out as dividends.` : 'Leaving the profit in the company.'} Change this in Settings › Finance › Incorporation.</div>
       </div>
       <div className="grid gap-3 sm:gap-4 xl:grid-cols-2">
         {x.properties.map((p) => (
@@ -169,7 +169,7 @@ export function Incorporation() {
 
 // ---------------------------------------------------------------- viewing checklist editor
 
-/** Settings > Rules: the questions on a deal's Viewing tab (kept in the synced Deal Finder settings). */
+/** Settings › Deals: the questions on a deal's Viewing tab (kept in the synced Deal Finder settings). */
 export function ViewingChecklistEditor() {
   const { settings, setSettings } = useStore();
   const current = viewingChecklist(settings);

@@ -89,7 +89,7 @@ function Checklist({ entity, property, picker }) {
 
   return (
     <div className="space-y-3 sm:space-y-4">
-      <PageHeader title="Lender pack" info="Fixed rules find these files and gaps, not AI. Change what is asked for in Settings › Rules and thresholds."
+      <PageHeader title="Lender pack" info="Fixed rules find these files and gaps, not AI. Change what is asked for in Settings › Finance."
         actions={<Button href={`#/lender-pack/print?entity=${encodeURIComponent(entity)}`}>View figures</Button>}
         main={{ label: busy === 'download' ? 'Preparing…' : 'Download pack', disabled: busy === 'download', onClick: download }} />
       <Card>
@@ -130,7 +130,7 @@ function Checklist({ entity, property, picker }) {
           </ul>
         </Card>
       ))}
-      {!pack.documents.length && <Notice>No documents are on the list. Add some in <a className="underline" href="#/settings/rules">Settings</a>.</Notice>}
+      {!pack.documents.length && <Notice>No documents are on the list. Add some in <a className="underline" href="#/settings/finance">Settings</a>.</Notice>}
     </div>
   );
 }
@@ -204,7 +204,7 @@ function Refinance({ p, on }) {
       <p className="text-sm text-ink">
         {advice.loading && !advice.data ? 'Working out what a new mortgage is worth…' : option ? <>{option.gain != null && <strong>{option.gain >= 0 ? 'About ' : 'About −'}£{Math.abs(option.gain).toLocaleString('en-GB')} {option.gain >= 0 ? 'better' : 'worse'} over {advice.data.years} years. </strong>}{option.note}</> : 'Add the missing figures to compare a new mortgage.'}
       </p>
-      {option?.gain != null && advice.data.figures?.newRateAssumed && <p className="mt-1 text-xs text-muted">This uses your lender stress rate. <a className="underline" href="#/settings/rules">Add a rate you have been quoted</a> under What to do with a property.</p>}
+      {option?.gain != null && advice.data.figures?.newRateAssumed && <p className="mt-1 text-xs text-muted">This uses your lender stress rate. <a className="underline" href="#/settings/finance">Add a rate you have been quoted</a> under What to do with a property.</p>}
       {p.fix.erc && p.fix.until >= on && <p className="mt-1 text-xs text-muted">Early repayment charge until then: {p.fix.erc}</p>}
     </Card>
   );
@@ -212,7 +212,7 @@ function Refinance({ p, on }) {
 
 const PLACES = [['company', 'The company'], ['entity', 'Any owner'], ['person', 'Each person'], ['property', 'Each property'], ['loan', 'Each loan'], ['tenancy', 'Each tenancy'], ['insurance', 'Insurance'], ['certificate', 'Certificate']];
 
-/** Settings > Rules: the documents a pack asks for. */
+/** Settings › Finance: the documents a pack asks for. */
 export function LenderPackRules({ value, rules, canEdit, onSave }) {
   const [draft, setDraft] = useState(value);
   const rows = draft.documents || [];

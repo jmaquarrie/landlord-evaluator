@@ -58,7 +58,7 @@ export function AreaReport({ data, onUseEpc, canWrite = false, ownRents = false 
       <div className="grid gap-3 sm:gap-4 lg:grid-cols-2">
         <Card title="Energy certificate" subtitle={`EPC register${data.postcode ? ` · ${data.postcode}` : ''}`}>
           {!epc ? <p className="text-sm text-muted">Not checked.</p> : !epc.configured ? (
-            <p className="text-sm text-muted">Not set up. Add a free key in <a className="font-medium text-ink hover:underline" href="#/settings/property-data">Settings › Property data</a>.</p>
+            <p className="text-sm text-muted">Not set up. Add a free key in <a className="font-medium text-ink hover:underline" href="#/settings/deals">Settings › Deals</a>.</p>
           ) : epc.match ? (
             <div className="space-y-2">
               <div className="flex items-center gap-3">

@@ -399,7 +399,7 @@ export const WALKTHROUGHS = [
       {
         id: 'tabs',
         title: 'One hub for every figure',
-        body: 'Use the top bar to switch between Overview, Transactions, Reports, Borrowing, Insurance, and Agents & invoices.',
+        body: 'Use the top bar to switch between Overview, Transactions, Reports, Borrowing and insurance, and Agents and invoices.',
         selectors: ['[data-tour="section-bar"]', 'main'],
         placement: 'bottom',
       },

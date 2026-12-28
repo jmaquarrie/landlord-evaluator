@@ -1,4 +1,4 @@
-// Licensing and Article 4 areas: your own list (Settings > Rules > Licensing and Article 4),
+// Licensing and Article 4 areas: your own list (Settings › Portfolio > Licensing and Article 4),
 // matched to a postcode by prefix. A rule's `match` can be a district ("AB1"), a sector ("AB1 2")
 // or a full postcode. There is no national register, so the list is kept by hand from each
 // council's website.

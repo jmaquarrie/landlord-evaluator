@@ -28,3 +28,16 @@ export const movedDates = (task, days) => ({
   ...(task.start_on ? { start_on: plus(task.start_on, days) } : {}),
   ...(task.due_on ? { due_on: plus(task.due_on, days) } : {}),
 });
+
+/**
+ * The ids of open tasks that can't be started yet: something they wait for isn't done, or they are
+ * part of a task that can't be started. Everything else open is ready.
+ */
+export function waitingIds(tasks, byId = new Map(tasks.map((t) => [t.id, t]))) {
+  const held = (t, seen = new Set()) => {
+    if (!t || seen.has(t.id)) return false;
+    seen.add(t.id);
+    return blockersOf(t, byId).length > 0 || held(byId.get(t.parent_id), seen);
+  };
+  return new Set(tasks.filter((t) => !t.done_at && held(t)).map((t) => t.id));
+}

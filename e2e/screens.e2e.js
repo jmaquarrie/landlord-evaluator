@@ -6,7 +6,7 @@ const SCREENS = [
   '/', '/email', '/email/:email', '/calls', '/viewings', '/scan', '/portfolio', '/owners', '/entity/:entity', '/rental-rules',
   '/property/:property', '/property/:property/tenancy', '/property/:property/maintenance', '/property/:property/finances', '/property/:property/documents', '/property/:property/timeline',
   '/deals', '/deal/:deal', '/deal/:deal/options', '/deal/:deal/viewing', '/deal/:deal/paperwork', '/buy-box', '/deal-inbox', '/outreach', '/areas', '/rents',
-  '/tasks', '/project/:project', '/tenant-projects', '/maintenance', '/dashboards', '/dashboards/sales', '/dashboards/:dashboard', '/reports', '/reports/new', '/reports/:report', '/reports/:pivot',
+  '/tasks', '/project/:project', '/project/:project/budget', '/project/:project/files', '/project/:project/review', '/tenant-projects', '/maintenance', '/dashboards', '/dashboards/sales', '/dashboards/:dashboard', '/reports', '/reports/new', '/reports/:report', '/reports/:pivot',
   '/finance', '/finance/transactions', '/finance/reports', '/finance/borrowing', '/finance/insurance', '/finance/suppliers', '/statement/:statement', '/lender-pack?entity=:entity', '/growth',
   '/contacts', '/contact/:contact', '/companies', '/company/:company', '/lists', '/recipes', '/recipes/:recipe', '/recipes/runs', '/recipes/runs/:run', '/recipes/:recipe?tab=history', '/recipes/:recipe?tab=errors', '/recipes/one-shots', '/recipes/marketplace', '/recipes/tables', '/recipes/data',
   '/chat', '/ask', '/history', '/history/logs', ...SETTINGS.map((s) => `/settings/${s}`),

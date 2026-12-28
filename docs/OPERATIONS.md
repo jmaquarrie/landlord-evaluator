@@ -188,7 +188,7 @@ entry can run this same command. No timer is installed
 by the app.
 
 A finished backup is noted in the database (`server_marks`), using `psql`. Settings › Server
-shows it, and Today warns when it is older than the days set in Settings › Rules (2 to start).
+shows it, and Today warns when it is older than the days set in Settings › Notifications (2 to start).
 
 ## Protecting the data
 

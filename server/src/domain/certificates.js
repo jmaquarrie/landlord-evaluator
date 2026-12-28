@@ -3,7 +3,7 @@
 // 1. One record counts for each check on a property: the one that runs longest. A second record left as
 //    missing, or an old one, doesn't raise an alert beside a valid certificate.
 // 2. "Deposit protected" is answered by the tenancy, when that has the date the deposit was protected.
-// 3. A check only needed while the home is let (Settings > Rules) waits while it stands empty with no
+// 3. A check only needed while the home is let (Settings › Portfolio) waits while it stands empty with no
 //    tenancy to come. It is needed before the next let, not late today.
 
 import { LET_ONLY, letOnly } from '../../../src/lib/certificates.js';

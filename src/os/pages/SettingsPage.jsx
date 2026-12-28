@@ -1,12 +1,9 @@
 // Everything configurable lives here: custom fields, lists, templates (versioned), rules and
 // thresholds (effective-dated), automations, users and access, and the server connection.
-import ViewingCosts from '../components/ViewingCosts.jsx';
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
-import { ChaserSettings } from './AssistantPage.jsx';
 import { Button, Card, Notice, Select, Tag, TextInput, Toggle, cx, FoldingCards, Chip, IconButton, TextButton, DataTable, Input, Picker, Glyph, StarButton, RefreshButton, Info, Heading, BackLink } from '../../components/ui.jsx';
 import { settingsGroups, settingsSection } from '../../lib/settingsMenu.js';
 import { AREAS, AREA_GROUPS, AREA_IDS } from '../../lib/areas.js';
-import { letOnly } from '../../lib/certificates.js';
 import { useStore } from '../../state/store.jsx';
 import { hashQuery } from '../../router.js';
 import { clearFound, showFound } from '../../lib/settingsSearch.js';
@@ -18,14 +15,13 @@ import MonthNoteSettings from '../components/MonthNoteSettings.jsx';
 import RecordSummarySettings from '../components/RecordSummarySettings.jsx';
 import { useSession } from '../session.jsx';
 import { toastSaved } from '../toast.js';
+import { plainKey } from '../../lib/plainKey.js';
 import { ConnectPanel, ErrorNotice, Loading, PageHeader, SkeletonList, Table, TableHeader } from '../components.jsx';
-import { NATIONS, STRATEGIES, dayMonth, todayIso } from '../format.js';
-import { LenderPackRules } from './LenderPackPage.jsx';
-import { AreaRulesEditor, CalendarSettings, DealStagesEditor } from './PlanningPage.jsx';
-import { ViewingChecklistEditor } from './ReviewPage.jsx';
-import { ImportSection, LearnedWording, ListSettingCard } from './ImportPage.jsx';
+import { dayMonth, todayIso } from '../format.js';
+import { CalendarSettings } from './PlanningPage.jsx';
+import { ImportSection } from './ImportPage.jsx';
 import { PasswordButton } from '../Account.jsx';
-import { FieldModal, RECORD_TYPE_LABELS, slugKey } from '../fieldDefs.jsx';
+import { FieldModal, RECORD_TYPE_LABELS } from '../fieldDefs.jsx';
 import {
   availableMobileNavItems,
   DEFAULT_MOBILE_NAV,
@@ -38,6 +34,15 @@ import {
 
 // Sections that live in other pages' files load only when opened, so Settings starts small.
 const named = (load, name) => lazy(() => load().then((m) => ({ default: m[name] })));
+const PortfolioRules = named(() => import('./Rules.jsx'), 'PortfolioRules');
+const DealRules = named(() => import('./Rules.jsx'), 'DealRules');
+const WorkRules = named(() => import('./Rules.jsx'), 'WorkRules');
+const FinanceRules = named(() => import('./Rules.jsx'), 'FinanceRules');
+const AlertRules = named(() => import('./Rules.jsx'), 'AlertRules');
+const ContactRules = named(() => import('./Rules.jsx'), 'ContactRules');
+const AiRules = named(() => import('./Rules.jsx'), 'AiRules');
+const ScanRules = named(() => import('./Rules.jsx'), 'ScanRules');
+const OtherSettings = named(() => import('./Rules.jsx'), 'OtherSettings');
 const FreeAgentSettings = named(() => import('./FreeAgentPage.jsx'), 'FreeAgentSettings');
 const PropertyDataSettings = lazy(() => import('./PropertyDataSettings.jsx'));
 const ResearchSettings = lazy(() => import('./ResearchSettings.jsx'));
@@ -99,15 +104,18 @@ export default function SettingsPage({ section }) {
         <div ref={page} className="max-w-5xl">
         <Suspense fallback={<SkeletonList rows={5} />}>
         <div className="min-w-0 space-y-3 sm:space-y-4">
-          {active === 'server' ? <><ServerSection />{session.status === 'ready' && session.isAdmin && <><ImportSection /><OnsRentsImport /></>}</> : active === 'appearance' ? <AppearanceSettings>{session.status === 'ready' && <MobileBottomNavSettingsCard />}</AppearanceSettings> : session.status !== 'ready' ? <ConnectPanel /> : (
+          {active === 'server' ? <><ServerSection />{session.status === 'ready' && session.isAdmin && <><ImportSection /><OnsRentsImport /><OtherSettings /></>}</> : active === 'appearance' ? <AppearanceSettings>{session.status === 'ready' && <MobileBottomNavSettingsCard />}</AppearanceSettings> : session.status !== 'ready' ? <ConnectPanel /> : (
             <>
               {active === 'account' && <AccountSection />}
-              {active === 'notifications' && <NotificationSettings />}
-              {active === 'drive' && <StorageSettings />}
-              {active === 'fields' && <FieldsSection />}
+              {active === 'notifications' && <><NotificationSettings />{session.isAdmin && <FoldingCards search={false}><AlertRules /></FoldingCards>}</>}
+              {active === 'drive' && <><StorageSettings /><FoldingCards search={false}><ScanRules /></FoldingCards></>}
+              {active === 'fields' && <><FieldsSection /><FoldingCards search={false}><ContactRules /></FoldingCards></>}
               {active === 'lists' && <ListsSection />}
               {active === 'templates' && <TemplatesSection />}
-              {active === 'rules' && <FoldingCards><RulesSection />{session.isAdmin && <ChaserSettings />}</FoldingCards>}
+              {active === 'portfolio' && <FoldingCards><PortfolioRules /></FoldingCards>}
+              {active === 'deals' && <FoldingCards><ResearchSettings /><PropertyDataSettings /><DealRules /></FoldingCards>}
+              {active === 'work' && <FoldingCards search={false}><WorkRules /></FoldingCards>}
+              {active === 'finance' && <><FreeAgentSettings /><FoldingCards><FinanceRules /></FoldingCards></>}
               {active === 'workflows' && session.isAdmin && <><WorkflowSettings /><N8nKeySettings /><N8nHermesFrameworkCard /></>}
               {active === 'agents' && session.isAdmin && <AgentsSettings />}
               {active === 'recipes' && (
@@ -117,10 +125,8 @@ export default function SettingsPage({ section }) {
               {active === 'users' && <UsersSection />}
               {active === 'mcp' && session.isAdmin && <McpSettings />}
               {active === 'domain' && session.isAdmin && <FoldingCards placeholder="Find a domain setting"><DomainSettings /></FoldingCards>}
-              {active === 'freeagent' && <FreeAgentSettings />}
               {active === 'email' && <EmailSettingsSection />}
-              {active === 'research' && <FoldingCards placeholder="Find a deal research setting"><ResearchSettings /><PropertyDataSettings /></FoldingCards>}
-              {active === 'ai' && <FoldingCards><HermesSettings /><MonthNoteSettings /><RecordSummarySettings /><AssistantSettingsSection /></FoldingCards>}
+              {active === 'ai' && <FoldingCards><HermesSettings /><MonthNoteSettings /><RecordSummarySettings /><AssistantSettingsSection /><AiRules /></FoldingCards>}
               {active === 'calendar' && <><CalendarSettings /><CalendarN8nSyncCard /></>}
               {active === 'enhancements' && session.isAdmin && <EnhancementsSettings />}
             </>
@@ -615,7 +621,7 @@ function ServerWatchCard() {
         <p className="text-sm">{backup ? <>Last backup finished <strong>{at(backup.at)}</strong>{/^copied/.test(backup.detail) ? ', with a copy kept elsewhere' : ', kept on this server only'}{/plain$/.test(backup.detail) ? '. It isn’t encrypted' : ''}.</> : 'No backup has been recorded yet.'}</p>
         <p className="mt-1 text-xs text-muted">
           <code className="rounded-md bg-paper px-1">scripts/backup.sh</code> makes one and <code className="rounded-md bg-paper px-1">scripts/restore.sh</code> puts one back.
-          Run it every night on the server. Today warns you when one is late: choose after how many days in <a className="text-ink underline decoration-edge underline-offset-2" href="#/settings/rules">Rules</a>.
+          Run it every night on the server. Today warns you when one is late: choose after how many days in <a className="text-ink underline decoration-edge underline-offset-2" href="#/settings/notifications">Settings › Notifications</a>.
         </p>
       </Card>
       <Card title="Warn me if this server stops" info="NectarOS can’t warn you while it is off, so an outside service has to notice.">
@@ -734,7 +740,6 @@ function FieldsSection() {
 }
 
 // ---------------------------------------------------------------- Lists
-const plainKey = (key) => { const t = key.replace(/_/g, ' '); return t[0].toUpperCase() + t.slice(1); };
 const LIST_LABELS = {
   trades: ['Trades', 'Tag contacts by trade, then filter the contacts table by them.'],
   contact_kinds: ['Contact types', 'The Type column in Contacts.'],
@@ -937,271 +942,6 @@ function TemplateEditor({ template, versions, canEdit, onPick, onSaved }) {
         <datalist id="task-keys">{allKeys.map((k) => <option key={k} value={k} />)}</datalist>
         {editable && <Button onClick={() => update((n) => { n.push({ name: 'New stage', expectedDays: 7, tasks: [] }); })}>Add stage</Button>}
         <p className="text-xs text-muted">"After tasks" uses task keys ({allKeys.slice(0, 4).join(', ')}…). A task is due its "days after" once all of those are due.</p>
-      </div>
-    </Card>
-  );
-}
-
-// ---------------------------------------------------------------- Rules and thresholds
-const THRESHOLDS = {
-  attention_windows: { label: 'What needs attention, and when', info: 'Used by Today, the bell and the weekly review', fields: {
-    complianceDays: 'Show certificates due within (days)', complianceAlertDays: 'Alert on certificates due within (days)', taskDays: 'Show tasks due within (days)',
-    loanDays: 'Show loan dates within (days)', loanAlertDays: 'Alert on loan dates within (days)', insuranceDays: 'Show insurance renewals within (days)', insuranceAlertDays: 'Alert on insurance renewals within (days)',
-    tenancyAlertDays: 'Alert when a fixed term ends within (days)', followUpDays: 'Show contact follow-ups due within (days)', emptyVisitDays: 'Visit an empty property every (days, 0: never)', backupDays: 'Warn when the last backup is older than (days, 0: never)' } },
-  daily_brief: { label: 'Daily brief', info: 'What Today shows first. Times and phones are in Settings › Notifications', fields: { items: 'Most things in the brief', urgentDays: 'Urgent when a legal or money deadline is within (days)', notUsefulDays: '“Not useful” lasts (days)', minGainGbp: 'Suggest a change to a property when it gains at least (£)' } },
-  approval_limits: { label: 'Approval limits', fields: { repairGbp: 'Repairs above this need your yes (£)' } },
-  letting_agent_fee: { label: 'Letting agent fee', fields: { percentOfRent: 'Fee as % of rent' } },
-  reserves: { label: 'Reserves', fields: { perEntityGbp: 'Cash to keep in each entity (£)' } },
-  tenancy_alerts: { label: 'Tenancy alerts', fields: { fixedTermEndingDays: 'Remind before a fixed term ends (days)', depositProtectDays: 'Deposit must be protected within (days)', rentToleranceGbp: 'Ignore rent differences up to (£)' } },
-  reconciliation: { label: 'Matching agent payments (FreeAgent)', fields: { daysBefore: 'Look from this many days before the statement ends', daysAfter: 'Up to this many days after', alertAfterDays: 'Warn if not in the bank after (days)', toleranceGbp: 'Amounts may differ by (£)' } },
-  project_budget: { label: 'Project budgets', fields: { contingencyPercent: 'Contingency on top of budget (%)', warnOverPercent: 'Flag a category this % over budget' } },
-  listing_intake: { label: 'Listing intake and rent estimates', fields: { longListedDays: 'Long time listed after (days)', rentCompMonths: 'Use rents seen in the last (months)', minRentComps: 'Rents needed for an estimate' } },
-  digest: { label: 'Morning digest', fields: { minScore: 'Hide listings scoring under', maxItems: 'Most listings shown', hours: 'Look back (hours)' } },
-  follow_up_cadences: { label: 'Follow-up cadence by contact type (days)', dynamic: true },
-  chasers: { label: 'Chasers', fields: { complianceLeadDays: 'Chase certificates due within (days)', repeatAfterDays: 'Chase again after (days)', repairLookbackDays: 'Check repairs on statements from the last (days)' } },
-  agent_watch: { label: 'Letting agent watchdog', info: 'What Finance › Agents and invoices asks about', fields: { toleranceGbp: 'Ignore differences up to (£)', statementGraceDays: 'A statement is late this many days after it was due', slowRepairDays: 'A repair is slow after (days)', lowRentPercent: 'A rent is low when this far under local adverts (%)', askAgainDays: 'Remind me if there is no answer after (days)', replyDays: 'Ask for a reply within (days)', newWithinDays: 'Raise problems up to this many days old' } },
-  rental_law: { label: 'Rental rules (England)', info: 'Change these only if the law changes', fields: { registerFeeGbp: 'Landlord register fee a year (£)', registerRemindDays: 'Show register deadlines this many days ahead', registerDetailsDays: 'Days to finish a register entry', renewalRemindDays: 'Show the register renewal this many days ahead', rentNoticeMonths: 'Notice for a rent increase (months)', petReplyDays: 'Days to answer a pet request', petExtraDays: 'Extra days after more information' } },
-  capture: { label: 'Scans', toggles: ['photosToAi', 'fromEmail'], info: 'Photos and files you add in Inbox › Scans, and certificates that arrive by email', fields: { reminderDaysBefore: 'Suggest a reminder this many days before a deadline', photosToAi: 'Send photos to your AI model (off: only the text the server reads from them)', fromEmail: 'Turn emailed certificates into a scan to check' } },
-  maintenance: { label: 'Following repairs', info: 'Quote, go-ahead, chasers, invoice and payment for maintenance projects', fields: { chaseAfterDays: 'Chase the agent after no news for (days, 0: never)', photosNeeded: 'Photos needed before work counts as finished (0: none)', toleranceGbp: 'Invoice and payment may differ by (£)', vatPercent: 'VAT added when a quote is plus VAT (%)' } },
-  ai_budget: { label: 'AI spending cap', fields: { monthlyCapGbp: 'Monthly cap (£)', warnAtPercent: 'Warn at (% of cap)' } },
-  approvals: { label: 'Approvals', fields: { expireAfterDays: 'Unanswered proposals expire after (days)' } },
-  sell_vs_hold: { label: 'Sell or hold', fields: { years: 'Compare over (years)', sellingCostPercent: 'Selling costs (% of price)', houseGrowthPercent: 'House price growth (% a year)', rentGrowthPercent: 'Rent growth (% a year)', alternativeReturnPercent: 'Return on cash if sold (% a year)', cgtBasicPercent: 'CGT basic rate (%)', cgtHigherPercent: 'CGT higher rate (%)', cgtAllowanceGbp: 'CGT allowance per person (£)' } },
-  performance: { label: 'Performance', info: 'How Finance › Reports judges your portfolio', fields: { requiredReturnPercent: 'Return you need (% a year)', strongAbovePercent: 'Strong when this far above it, weak when this far below (% points)', voidPercent: 'Allow for empty time (% of rent)',
-    ltvLookPercent: 'Borrowing: look at (% of value)', ltvActPercent: 'Borrowing: act above (% of value)', fixLookDays: 'Fixed rate: look when it ends within (days)', fixActDays: 'Fixed rate: act when it ends within (days)', emptyActDays: 'Empty: act after (days)', oldValueMonths: 'A valuation is old after (months)' } },
-  property_advice: { label: 'What to do with a property', info: 'When keep, raise rent, refinance, sell or a company is worth suggesting', fields: { newRatePercent: 'Mortgage rate you could get now (%, 0: use the lender stress rate)', minYearlyGainGbp: 'Ignore gains smaller than this a year (£)', closeCallPercent: 'Selling must be ahead by this much (% of the total)', refinanceWindowDays: 'Consider a new mortgage this many days before a fix ends', minMonthsOfBooks: 'Use real costs once the books cover (months)' } },
-  incorporation: { label: 'Incorporation check', fields: { companyRatePremiumPercent: 'Company mortgage rate above personal (%)', companyRunningCostGbp: 'Company running costs a year (£)', legalCostGbp: 'Legal costs to move each property (£)', extractPercent: 'Take out as dividends (% of profit)', dividendAllowanceGbp: 'Dividend allowance (£)', dividendBasicPercent: 'Dividend tax, basic (%)', dividendHigherPercent: 'Dividend tax, higher (%)', dividendAdditionalPercent: 'Dividend tax, additional (%)' } },
-  outreach: { label: 'Outreach letters', text: ['senderName', 'senderPhone', 'senderEmail', 'senderAddress'], fields: { senderName: 'Your name on letters', senderPhone: 'Phone', senderEmail: 'Email', senderAddress: 'Return address', followUpDays: 'Send the next letter after (days)', maxSends: 'Most letters to one address' } },
-  statement_learning: { label: 'Statement learning', fields: { autoAcceptAfter: 'Use learned wording after the same fix this many times (0: only when accepted)' } },
-  ocr: { label: 'Reading photos and scans (OCR)', fields: { maxPages: 'Pages to read in a scanned PDF' } },
-  capital_planner: { label: 'Capital planner and lender pack', fields: { targetLtvPercent: 'Refinance to LTV (%)', stressRatePercent: 'Lender stress rate (%)', icrCompanyPercent: 'Rental cover needed, company (%)', icrPersonalPercent: 'Rental cover needed, personal (%)', refinanceCostGbp: 'Cost to refinance (£)', minReleaseGbp: 'Smallest release worth doing (£)', dealCashNeededGbp: 'Cash a deal needs (£)' } },
-  cashflow: { label: 'Cashflow forecast', fields: { maintenancePercentOfRent: 'Maintenance allowance (% of rent)', compliancePerPropertyGbp: 'Certificates per property per year (£)' } },
-  mtd_thresholds: { label: 'MTD for Income Tax thresholds', fields: { 2026: 'From 2026/27 (£)', 2027: 'From 2027/28 (£)', 2028: 'From 2028/29 (£)' } },
-  company_alerts: { label: 'Company filing alerts', fields: { accountsDays: 'Show accounts due within (days)', confirmationDays: 'Show confirmation statement due within (days)' } },
-};
-
-function RulesSection() {
-  const session = useSession();
-  const settings = useLoad(() => api.get('/api/config/settings'), 'settings');
-  const history = useLoad(() => api.get('/api/config/settings', { history: 'true' }), 'history');
-  const [error, setError] = useState(null);
-  if (settings.loading) return <Loading />;
-  const save = async (key, value, effective_from) => {
-    setError(null);
-    try {
-      await api.put(`/api/config/settings/${key}`, { value, effective_from: effective_from || undefined });
-      settings.reload();
-      history.reload();
-    } catch (e) {
-      setError(e);
-    }
-  };
-  const extra = Object.keys(settings.data || {}).filter((k) => !['company_costs', 'lender_pack', 'rental_register', 'possession_grounds', 'compliance_rules', 'statement_rules', 'chaser_templates', 'area_rules', 'refurb_history', 'email_logging', 'capital_revenue', 'contact_capture', 'brr_targets', 'deal_stage_meta', 'project_kanban_columns'].includes(k) && !THRESHOLDS[k]);
-  return (
-    <>
-      <ErrorNotice error={error || settings.error} />
-      <ComplianceRules rules={settings.data?.compliance_rules || []} canEdit={session.isAdmin} onSave={(v) => save('compliance_rules', v)} />
-      <DealStagesEditor />
-      <LenderPackRules key={`pack-${JSON.stringify(settings.data?.lender_pack || {})}`} value={settings.data?.lender_pack || {}} rules={settings.data?.compliance_rules || []} canEdit={session.isAdmin} onSave={(v) => save('lender_pack', v)} />
-      <BrrTargetsRule key={JSON.stringify(settings.data?.brr_targets || {})} value={settings.data?.brr_targets || {}} canEdit={session.isAdmin} onSave={(v) => save('brr_targets', v)} />
-      <ViewingChecklistEditor />
-      <ViewingCosts />
-      <RefurbHistoryRule key={JSON.stringify(settings.data?.refurb_history || {})} value={settings.data?.refurb_history || {}} canEdit={session.isAdmin} onSave={(v) => save('refurb_history', v)} />
-      <AreaRulesEditor key={JSON.stringify(settings.data?.area_rules || [])} rules={settings.data?.area_rules || []} canEdit={session.isAdmin} onSave={(v) => save('area_rules', v)} />
-      {Object.entries(THRESHOLDS).map(([key, meta]) => (
-        <ThresholdCard key={key} name={key} meta={meta} value={settings.data?.[key] || {}} canEdit={session.isAdmin}
-          history={(history.data || []).filter((h) => h.key === key)} onSave={(v, from) => save(key, v, from)} />
-      ))}
-      {settings.data?.statement_rules && (
-        <StatementRules key={JSON.stringify(settings.data.statement_rules)} value={settings.data.statement_rules} canEdit={session.isAdmin} onSave={(v) => save('statement_rules', v)} />
-      )}
-      <LearnedWording />
-      <ListSettingCard key={`cr${JSON.stringify(settings.data?.capital_revenue || {})}`} title="Capital or revenue suggestions" info="How money lines are suggested as capital or revenue"
-        value={settings.data?.capital_revenue || {}} canEdit={session.isAdmin} onSave={(v) => save('capital_revenue', v)}
-        lists={{ capitalCategories: 'Categories that are always capital', revenueCategories: 'Categories that are always revenue', capitalWords: 'Words that suggest capital (improvements)', revenueWords: 'Words that suggest revenue (repairs, running costs)' }} />
-      <ListSettingCard key={`cc${JSON.stringify(settings.data?.company_costs || {})}`} title="Company costs" info="Costs of the business, not of a home, whichever property FreeAgent has them under. They come off your overall return, not a property’s."
-        value={settings.data?.company_costs || {}} canEdit={session.isAdmin} onSave={(v) => save('company_costs', v)}
-        lists={{ categories: 'Categories that are company costs', words: 'Words in the description that mean a company cost' }} />
-      {extra.map((key) => (
-        <Card key={key} title={plainKey(key)}><pre tabIndex={0} className="overflow-x-auto rounded-lg bg-paper p-3 text-xs">{JSON.stringify(settings.data[key], null, 2)}</pre></Card>
-      ))}
-    </>
-  );
-}
-
-function BrrTargetsRule({ value, canEdit, onSave }) {
-  const { setSettings } = useStore();
-  const initialPct = Number.isFinite(Number(value?.targetIrr)) ? Math.round(Number(value.targetIrr) * 1000) / 10 : 20;
-  const [pctText, setPctText] = useState(String(initialPct));
-  const parsed = Number(pctText);
-  const valid = Number.isFinite(parsed) && parsed > 0 && parsed <= 200;
-  const nextIrr = valid ? Math.round(parsed * 1000) / 100000 : 0.2;
-  const dirty = valid && Math.abs(nextIrr - (Number(value?.targetIrr) || 0.2)) > 1e-6;
-  const handleSave = async () => {
-    if (!valid) return;
-    const next = { ...value, targetIrr: nextIrr };
-    setSettings({ brrTargets: next });
-    await onSave(next);
-  };
-  return (
-    <Card title="BRR targets" info="Benchmark return used in BRR price offer modelling">
-      <div className="max-w-xs">
-        <TextInput
-          label="Target 10-year IRR (%)"
-          inputMode="decimal"
-          info="Default 20%. Offers meeting or beating this IRR are highlighted on the BRR tab."
-          disabled={!canEdit}
-          value={pctText}
-          onChange={(v) => setPctText(v.replace(/[^0-9.]/g, ''))}
-        />
-      </div>
-      {canEdit && dirty && (
-        <div className="mt-3">
-          <Button variant="primary" onClick={handleSave}>Save BRR targets</Button>
-        </div>
-      )}
-    </Card>
-  );
-}
-
-function RefurbHistoryRule({ value, canEdit, onSave }) {
-  const [text, setText] = useState((value.excludeCategories || []).join(', '));
-  const next = text.split(',').map((s) => s.trim()).filter(Boolean);
-  const dirty = JSON.stringify(next) !== JSON.stringify(value.excludeCategories || []);
-  return (
-    <Card title="Refurb prices from past projects" info="Not counted as refurb spend">
-      <TextInput label="Leave out (comma separated)" disabled={!canEdit} value={text} onChange={setText} />
-      {canEdit && dirty && <div className="mt-3"><Button variant="primary" onClick={() => onSave({ ...value, excludeCategories: next })}>Save</Button></div>}
-    </Card>
-  );
-}
-
-function ThresholdCard({ name, meta, value, canEdit, history, onSave }) {
-  const [form, setForm] = useState(value);
-  const [from, setFrom] = useState('');
-  const dirty = JSON.stringify(form) !== JSON.stringify(value);
-  return (
-    <Card title={meta.label} subtitle={history.length > 1 ? `${history.length} dated values` : undefined}>
-      <div className="grid gap-3 sm:grid-cols-3">
-        {Object.entries(meta.dynamic ? Object.fromEntries(Object.keys(value).map((k) => [k, k])) : meta.fields).map(([k, label]) => (
-          meta.toggles?.includes(k)
-            ? <Toggle key={k} label={label} checked={form[k] !== false} onChange={(v) => canEdit && setForm({ ...form, [k]: v })} />
-            : meta.text?.includes(k)
-            ? <TextInput key={k} label={label} disabled={!canEdit} value={form[k] ?? ''} onChange={(v) => setForm({ ...form, [k]: v })} />
-            : <TextInput key={k} label={label} inputMode="decimal" disabled={!canEdit} value={form[k] ?? ''} onChange={(v) => setForm({ ...form, [k]: v === '' ? null : Number(v.replace(/[^0-9.]/g, '')) })} />
-        ))}
-        {canEdit && <TextInput label="Applies from (optional)" type="date" info="Blank: applies to all dates" value={from} onChange={setFrom} />}
-      </div>
-      {canEdit && dirty && <div className="mt-3"><Button variant="primary" onClick={() => onSave(form, from)}>Save {name.replace(/_/g, ' ')}</Button></div>}
-    </Card>
-  );
-}
-
-function ComplianceRules({ rules, canEdit, onSave }) {
-  const [rows, setRows] = useState(rules);
-  const dirty = JSON.stringify(rows) !== JSON.stringify(rules);
-  const set = (i, patch) => setRows((r) => r.map((x, j) => (j === i ? { ...x, ...patch } : x)));
-  return (
-    <Card title="Compliance rules" info="Checks per nation and strategy"
-      actions={canEdit && dirty && <Button variant="primary" onClick={() => onSave(rows)}>Save rules</Button>}>
-      <div className="overflow-x-auto">
-        <DataTable flush>
-          <thead><tr><th>Check</th><th>Every (months)</th><th>Or</th><th>Nations</th><th>Only for</th><th>Waits while empty</th><th>Remind (days before)</th><th><span className="sr-only">Actions</span></th></tr></thead>
-          <tbody>
-            {rows.map((r, i) => (
-              <tr key={r.key}>
-                <td><Input look="quiet" aria-label="Check name" disabled={!canEdit} value={r.label} onChange={(e) => set(i, { label: e.target.value })} className="w-full" /></td>
-                <td><Input aria-label="Interval months" disabled={!canEdit} type="number" value={r.intervalMonths ?? ''} onChange={(e) => set(i, { intervalMonths: e.target.value ? Number(e.target.value) : undefined })} className="w-20" /></td>
-                <td className="text-xs text-muted">{r.trigger ? r.trigger.replace(/_/g, ' ') : ''}</td>
-                <td>
-                  <span className="flex flex-wrap gap-1">
-                    {NATIONS.map((n) => {
-                      const on = (r.nations || []).includes(n.value);
-                      return <Chip active={on} key={n.value} disabled={!canEdit} onClick={() => set(i, { nations: on ? r.nations.filter((x) => x !== n.value) : [...(r.nations || []), n.value] })}>{n.label.split(' ')[0]}</Chip>;
-                    })}
-                  </span>
-                </td>
-                <td>
-                  <span className="flex flex-wrap gap-1" title="Blank: every property">
-                    {STRATEGIES.filter((s) => s.value !== 'other').map((s) => {
-                      const on = (r.strategies || []).includes(s.value);
-                      return <Chip active={on} key={s.value} disabled={!canEdit} onClick={() => set(i, { strategies: on ? r.strategies.filter((x) => x !== s.value) : [...(r.strategies || []), s.value] })}>{s.value === 'sa' ? 'SA' : s.label.split(' ')[0]}</Chip>;
-                    })}
-                  </span>
-                </td>
-                <td><input type="checkbox" className="h-4 w-4 accent-brand" aria-label={`${r.label} waits while the property is empty`} disabled={!canEdit} checked={letOnly(r)} onChange={(e) => set(i, { letOnly: e.target.checked })} /></td>
-                <td><Input aria-label="Remind days" disabled={!canEdit} value={(r.remindDays || []).join(', ')} onChange={(e) => set(i, { remindDays: e.target.value.split(',').map((x) => Number(x.trim())).filter((x) => x > 0) })} className="w-28" /></td>
-                <td className="text-right">{canEdit && <IconButton icon="close" label={`Remove ${r.label}`} tone="danger" onClick={() => setRows(rows.filter((_, j) => j !== i))} />}</td>
-              </tr>
-            ))}
-          </tbody>
-        </DataTable>
-      </div>
-      {canEdit && (
-        <TextButton className="mt-2" onClick={async () => {
-          const label = await promptDialog({ title: 'Add a check', label: 'Name of the check', hint: 'For example Legionella risk assessment.', confirmLabel: 'Add check' });
-          if (label) setRows((now) => [...now, { key: slugKey(label), label, intervalMonths: 12, nations: ['england'], remindDays: [30] }]);
-        }}>Add check</TextButton>
-      )}
-    </Card>
-  );
-}
-
-// How the built-in statement reader turns agent wording into categories (Finance > Agent statements).
-function StatementRules({ value, canEdit, onSave }) {
-  const lists = useLoad(() => api.get('/api/config/lists'), 'lists');
-  const [form, setForm] = useState(value);
-  const rows = form.keywords || [];
-  const setRow = (i, patch) => setForm({ ...form, keywords: rows.map((x, j) => (j === i ? { ...x, ...patch } : x)) });
-  const move = (i, d) => {
-    const next = [...rows];
-    const [r] = next.splice(i, 1);
-    next.splice(Math.max(0, Math.min(next.length, i + d)), 0, r);
-    setForm({ ...form, keywords: next });
-  };
-  const [text, setText] = useState({ payoutWords: (value.payoutWords || []).join(', '), skipWords: (value.skipWords || []).join(', ') });
-  const toList = (t) => t.split(',').map((w) => w.trim().toLowerCase()).filter(Boolean);
-  const merged = { ...form, payoutWords: toList(text.payoutWords), skipWords: toList(text.skipWords) };
-  const dirty = JSON.stringify(merged) !== JSON.stringify(value);
-  const categories = lists.data?.cost_categories || [];
-  return (
-    <Card title="Agent statement wording" info="First match wins"
-      actions={canEdit && dirty && <Button variant="primary" onClick={() => onSave({ ...merged, keywords: rows.filter((r) => r.match.trim()) })}>Save wording</Button>}>
-      <div className="overflow-x-auto">
-        <DataTable flush>
-          <thead><tr><th>If the line contains</th><th>Category</th><th>Money</th><th><span className="sr-only">Actions</span></th></tr></thead>
-          <tbody>
-            {rows.map((r, i) => (
-              <tr key={i}>
-                <td><Input aria-label="Phrase" disabled={!canEdit} className="w-full" value={r.match} onChange={(e) => setRow(i, { match: e.target.value.toLowerCase() })} /></td>
-                <td>
-                  <Picker aria-label="Category" disabled={!canEdit} className="w-full" value={r.category} onChange={(e) => setRow(i, { category: e.target.value })}>
-                    {(categories.includes(r.category) ? categories : [r.category, ...categories]).map((c) => <option key={c}>{c}</option>)}
-                  </Picker>
-                </td>
-                <td>
-                  <Picker aria-label="Money in or out" disabled={!canEdit} className="w-full" value={r.sign} onChange={(e) => setRow(i, { sign: e.target.value })}>
-                    <option value="in">In (to you)</option>
-                    <option value="out">Out (taken)</option>
-                  </Picker>
-                </td>
-                <td className="whitespace-nowrap text-right">
-                  {canEdit && (
-                    <>
-                      <IconButton icon="up" label="Move up" onClick={() => move(i, -1)} />
-                      <IconButton icon="down" label="Move down" onClick={() => move(i, 1)} />
-                      <IconButton icon="close" label={`Remove ${r.match}`} tone="danger" onClick={() => setForm({ ...form, keywords: rows.filter((_, j) => j !== i) })} />
-                    </>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </DataTable>
-      </div>
-      {canEdit && <TextButton className="mt-2" onClick={() => setForm({ ...form, keywords: [{ match: '', category: categories[0] || 'Other', sign: 'out' }, ...rows] })}>Add phrase</TextButton>}
-      <div className="mt-4 grid gap-3 sm:grid-cols-2">
-        <TextInput label="Lines that give the amount paid to you" hint="Comma separated" disabled={!canEdit} value={text.payoutWords} onChange={(v) => setText({ ...text, payoutWords: v })} />
-        <TextInput label="Lines to ignore (totals, balances)" hint="Comma separated" disabled={!canEdit} value={text.skipWords} onChange={(v) => setText({ ...text, skipWords: v })} />
       </div>
     </Card>
   );

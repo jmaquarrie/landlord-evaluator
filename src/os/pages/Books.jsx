@@ -256,7 +256,7 @@ export function Transactions({ picker, filter, period }) {
         <ErrorNotice error={problem || lines.error} onRetry={problem ? undefined : lines.reload} />
         {lines.loading && !lines.data ? <Loading /> : (
           <Table rows={rows} onRowClick={session.isOwner ? (t) => setOpen(t.id) : undefined}
-            empty={<p className="p-6 text-center text-sm text-muted">{books.data?.connected?.length ? 'No bank lines in FreeAgent for this period and filter.' : 'Connect FreeAgent in Settings › FreeAgent, then press Refresh.'}</p>}
+            empty={<p className="p-6 text-center text-sm text-muted">{books.data?.connected?.length ? 'No bank lines in FreeAgent for this period and filter.' : 'Connect FreeAgent in Settings › Finance, then press Refresh.'}</p>}
             columns={[
               { key: 'dated_on', label: 'Date', render: (t) => <span className="whitespace-nowrap">{dayMonth(t.dated_on)}</span> },
               { wrap: true, className: 'min-w-[200px]', key: 'description', label: 'Description', render: (t) => <div className="min-w-[180px]"><div>{t.description || '—'}</div><div className="text-xs text-muted">{t.account_name}</div></div> },
