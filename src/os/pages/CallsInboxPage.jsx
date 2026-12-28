@@ -13,6 +13,7 @@ import { Button, Card, Notice, Segmented, Select, Stat, Tag, TextArea, TextInput
 import { navigate, hashQuery } from '../../router.js';
 import { api, useLoad } from '../api.js';
 import { ErrorNotice, Loading, PageHeader, RequireServer, SkeletonDetail, SkeletonList } from '../components.jsx';
+import ListBar, { ListFrame } from '../components/ListBar.jsx';
 import { showToast } from '../toast.js';
 import { useSession, entityFilter } from '../session.jsx';
 import { startCall } from '../components/DirectCall.jsx';
@@ -277,8 +278,17 @@ function CallsInboxView({ routeCallId }) {
     );
   }
 
+  const bucketOptions = [
+    { id: 'active', label: 'Active' },
+    { id: 'unread', label: `Unread (${summary.unread})` },
+    { id: 'urgent', label: `Urgent (${summary.urgent})` },
+    { id: 'archived', label: 'Archived' },
+    { id: 'all', label: 'All calls' },
+  ];
+  const activeBucketLabel = bucketOptions.find((t) => t.id === bucket)?.label || 'Active';
+
   return (
-    <div className="space-y-3 sm:space-y-4">
+    <>
       <PageHeader
         title="Calls"
         refresh={{ busy: syncing, onClick: handleSyncVapi }}
@@ -292,42 +302,79 @@ function CallsInboxView({ routeCallId }) {
         main={{ label: 'Call', onClick: () => startCall({ onEnded: reloadAll }) }}
       />
 
-      {vapiStatus.data && !vapiStatus.data.configured && (
-        <Notice tone="neutral">
-          AI calls are not connected, so only calls made or logged here show.{' '}
-          {session.isAdmin && <a href="#/settings/recipes" className="font-medium text-ink underline decoration-edge underline-offset-2">Connect Vapi</a>}
-        </Notice>
-      )}
-      {notice && <Notice tone="success">{notice}</Notice>}
-      <ErrorNotice error={error || callsLoad.error} onRetry={reloadAll} />
+      <ListFrame>
+        <div className={cx(selectedId && 'hidden lg:block')}>
+        <ListBar
+          view={{
+            title: 'Show calls',
+            label: activeBucketLabel,
+            icon: 'phone',
+            items: bucketOptions.map((tab) => ({
+              label: tab.label,
+              icon: 'phone',
+              selected: bucket === tab.id,
+              onClick: () => setBucket(tab.id),
+            })),
+          }}
+          filters={[
+            {
+              key: 'direction',
+              label: 'Direction',
+              value: direction,
+              off: 'all',
+              options: [{ value: 'all', label: 'In and out' }, { value: 'inbound', label: 'Inbound' }, { value: 'outbound', label: 'Outbound' }],
+              onChange: setDirection,
+            },
+            {
+              key: 'provider',
+              label: 'Source',
+              value: provider,
+              off: '',
+              options: PROVIDER_OPTIONS,
+              onChange: setProvider,
+            },
+            {
+              key: 'category',
+              label: 'Category',
+              value: category,
+              off: '',
+              options: CATEGORY_OPTIONS,
+              onChange: setCategory,
+            },
+          ]}
+          search={{ label: 'Search calls', placeholder: 'Search calls', value: searchInput, onChange: setSearchInput }}
+          onClear={hasFilters ? resetFilters : undefined}
+          facts={`${items.length} ${items.length === 1 ? 'call' : 'calls'}`}
+        />
+        </div>
 
-      <FigureRow label="Calls in figures" className={cx(selectedId && 'hidden lg:block')}>
-        <Stat label="Calls" value={summary.total} hint={`${summary.inbound} in · ${summary.outbound} out`} />
-        <Stat label="Unread" value={summary.unread} tone={summary.unread > 0 ? 'accent' : 'neutral'} />
-        <Stat label="Urgent" value={summary.urgent} tone={summary.urgent > 0 ? 'danger' : 'neutral'} />
-        <Stat label="Talk time" value={formatTotalDuration(summary.totalDurationSec)}
-          hint={summary.lastSyncedAt ? `Synced ${formatCallShortTime(summary.lastSyncedAt)}` : 'Not synced yet'} />
-      </FigureRow>
+        {(vapiStatus.data && !vapiStatus.data.configured) || notice || error || callsLoad.error ? (
+          <div className="space-y-2 border-b border-line px-3 py-2 sm:px-5">
+            {vapiStatus.data && !vapiStatus.data.configured && (
+              <Notice tone="neutral">
+                AI calls are not connected, so only calls made or logged here show.{' '}
+                {session.isAdmin && <a href="#/settings/recipes" className="font-medium text-ink underline decoration-edge underline-offset-2">Connect Vapi</a>}
+              </Notice>
+            )}
+            {notice && <Notice tone="success">{notice}</Notice>}
+            <ErrorNotice error={error || callsLoad.error} onRetry={reloadAll} />
+          </div>
+        ) : null}
 
-      <FilterBar className={cx(selectedId && 'hidden lg:block')} count={[direction !== 'all', provider, category].filter(Boolean).length} onClear={hasFilters && resetFilters}
-        chips={[
-          { id: 'active', label: 'Active' },
-          { id: 'unread', label: `Unread (${summary.unread})` },
-          { id: 'urgent', label: `Urgent (${summary.urgent})` },
-          { id: 'archived', label: 'Archived' },
-          { id: 'all', label: 'All calls' },
-        ].map((tab) => <Chip key={tab.id} active={bucket === tab.id} onClick={() => setBucket(tab.id)}>{tab.label}</Chip>)}
-        search={<Input type="search" className="w-full" aria-label="Search calls" placeholder="Search calls" value={searchInput} onChange={(e) => setSearchInput(e.target.value)} />}>
-        <Select label="Direction" value={direction} onChange={setDirection} options={[{ value: 'all', label: 'In and out' }, { value: 'inbound', label: 'Inbound' }, { value: 'outbound', label: 'Outbound' }]} />
-        <Select label="Source" value={provider} onChange={setProvider} options={PROVIDER_OPTIONS} />
-        <Select label="Category" value={category} onChange={setCategory} options={CATEGORY_OPTIONS} />
-      </FilterBar>
+        <div className={cx('border-b border-line px-3 py-2 sm:px-5', selectedId && 'hidden lg:block')}>
+          <FigureRow label="Calls in figures">
+            <Stat label="Calls" value={summary.total} hint={`${summary.inbound} in · ${summary.outbound} out`} />
+            <Stat label="Unread" value={summary.unread} tone={summary.unread > 0 ? 'accent' : 'neutral'} />
+            <Stat label="Urgent" value={summary.urgent} tone={summary.urgent > 0 ? 'danger' : 'neutral'} />
+            <Stat label="Talk time" value={formatTotalDuration(summary.totalDurationSec)}
+              hint={summary.lastSyncedAt ? `Synced ${formatCallShortTime(summary.lastSyncedAt)}` : 'Not synced yet'} />
+          </FigureRow>
+        </div>
 
-      {/* Master-detail Inbox Layout */}
-      <div className="grid gap-3 sm:gap-4 lg:grid-cols-[380px_minmax(0,1fr)]">
-        {/* LEFT PANE: Call list */}
-        <aside className={cx('min-w-0', selectedId && 'hidden lg:block')}>
-          <div className="panel overflow-hidden lg:max-h-[calc(100vh-260px)] lg:overflow-y-auto">
+        {/* Master-detail Attio Inbox Layout */}
+        <div className="lg:grid lg:min-h-[calc(100dvh-160px)] lg:grid-cols-[360px_minmax(0,1fr)]">
+          {/* LEFT PANE: Call list */}
+          <aside className={cx('min-w-0 lg:max-h-[calc(100dvh-160px)] lg:overflow-y-auto lg:border-r lg:border-line', selectedId && 'hidden lg:block')}>
             {callsLoad.loading && !callsLoad.data ? (
               <SkeletonList rows={5} className="border-0 shadow-none" />
             ) : items.length === 0 ? (
@@ -338,12 +385,14 @@ function CallsInboxView({ routeCallId }) {
                     ? 'Try adjusting or resetting your filters.'
                     : 'Calls you make, take or log are kept here.'}
                 </p>
-                <div className="mt-3 flex flex-nowrap items-center justify-center gap-1.5">
-                  {hasFilters && <Button onClick={resetFilters}>Reset filters</Button>}
-                </div>
+                {hasFilters && (
+                  <div className="mt-3 flex flex-nowrap items-center justify-center gap-1.5">
+                    <Button onClick={resetFilters}>Reset filters</Button>
+                  </div>
+                )}
               </div>
             ) : (
-              <ul className="divide-y divide-line">
+              <ul className="divide-y divide-line border-b border-line">
                 {items.map((c) => {
                   const isSelected = c.id === selectedId;
                   const isUnread = c.inbox_state === 'new';
@@ -359,8 +408,8 @@ function CallsInboxView({ routeCallId }) {
                         type="button"
                         onClick={() => selectCall(c.id)}
                         className={cx(
-                          'flex w-full flex-col gap-1 px-3 py-2.5 text-left transition',
-                          isSelected ? 'bg-brand-soft/70 shadow-[inset_3px_0_0_rgb(var(--brand))]' : 'hover:bg-paper/60',
+                          'flex w-full flex-col gap-1 px-3 py-2.5 text-left transition sm:px-4',
+                          isSelected ? 'bg-brand-soft/45 shadow-[inset_2px_0_0_rgb(var(--brand))]' : 'hover:bg-paper/60',
                         )}
                       >
                         <div className="flex items-start gap-2">
@@ -371,9 +420,9 @@ function CallsInboxView({ routeCallId }) {
                                 {isUnread && <span className="h-2 w-2 shrink-0 rounded-full bg-brand" aria-label="Unread" />}
                                 <span className="truncate">{title}</span>
                               </span>
-                              <span className="shrink-0 text-2xs tabular-nums text-muted">{formatCallShortTime(c.started_at)}</span>
+                              <span className="shrink-0 text-xs tabular-nums text-muted">{formatCallShortTime(c.started_at)}</span>
                             </div>
-                            <p className="mt-0.5 line-clamp-1 text-xs text-muted">
+                            <p className="mt-0.5 line-clamp-1 text-xs leading-snug text-muted">
                               {c.summary || `${c.direction === 'inbound' ? 'Inbound' : 'Outbound'} call (${c.status})`}
                             </p>
                           </div>
@@ -387,9 +436,7 @@ function CallsInboxView({ routeCallId }) {
                             {formatDuration(c.duration_sec)}
                           </span>
                           {c.status && c.status !== 'completed' && (
-                            <span className="rounded-md bg-amber-50 px-1.5 py-0 text-2xs font-medium text-amber-800">
-                              {c.status.replace('_', ' ')}
-                            </span>
+                            <Tag tone="warning">{c.status.replace('_', ' ')}</Tag>
                           )}
                           <span className="truncate text-2xs text-muted" title={`${attr.verb} ${attr.who}`}>
                             {attr.who}
@@ -416,31 +463,29 @@ function CallsInboxView({ routeCallId }) {
                 })}
               </ul>
             )}
-          </div>
-        </aside>
+          </aside>
 
-        {/* RIGHT PANE: Selected call detail */}
-        <section aria-label="Call" className={cx('min-w-0', !selectedId && 'hidden lg:block')}>
-          {!selectedId ? (
-            <Card>
-              <div className="py-16 text-center">
-                <p className="font-display text-sm font-semibold text-ink">Pick a call to read it here</p>
+          {/* RIGHT PANE: Selected call detail */}
+          <section aria-label="Call" className={cx('min-w-0 px-3 py-3 sm:px-5 sm:py-4', !selectedId && 'hidden lg:block')}>
+            {!selectedId ? (
+              <div className="flex min-h-[320px] items-center justify-center p-8 text-sm text-muted">
+                Pick a call to read it here
               </div>
-            </Card>
-          ) : (
-            <CallDetailPane
-              key={selectedId}
-              callId={selectedId}
-              onBack={() => {
-                setSelectedId(null);
-                if (routeCallId) navigate('/calls');
-              }}
-              onChanged={reloadAll}
-              onLogDeviceOutcome={(prefill) => setLogModalPrefill(prefill)}
-            />
-          )}
-        </section>
-      </div>
+            ) : (
+              <CallDetailPane
+                key={selectedId}
+                callId={selectedId}
+                onBack={() => {
+                  setSelectedId(null);
+                  if (routeCallId) navigate('/calls');
+                }}
+                onChanged={reloadAll}
+                onLogDeviceOutcome={(prefill) => setLogModalPrefill(prefill)}
+              />
+            )}
+          </section>
+        </div>
+      </ListFrame>
 
       {calling && (
         <AiCallModal onClose={() => setCalling(false)} onPlaced={(name) => { setNotice(`Calling ${name}. The recording and summary show here when the call ends.`); reloadAll(); }} />
@@ -457,7 +502,7 @@ function CallsInboxView({ routeCallId }) {
           }}
         />
       )}
-    </div>
+    </>
   );
 }
 

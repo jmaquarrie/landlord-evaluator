@@ -7,6 +7,7 @@ import { Button, Card, Notice, Tag, TextButton, Input, TextBox } from '../../com
 import { api, openFile, useLoad } from '../api.js';
 import { useSession } from '../session.jsx';
 import { ErrorNotice, Loading, PageHeader, RequireServer } from '../components.jsx';
+import { ListFrame } from '../components/ListBar.jsx';
 
 /** Ask: search your documents, or ask a question and get an answer with its sources. */
 export default function AskPage() {
@@ -44,45 +45,51 @@ function Ask() {
   return (
     <>
       <PageHeader title="Search documents" info="Searches your uploaded documents" switcher={false} />
-      <Card>
-        <form className="flex flex-nowrap items-center gap-1.5" onSubmit={(e) => { e.preventDefault(); run(true); }}>
-          <Input aria-label="Question" className="min-w-0 flex-1" placeholder="When does the gas certificate at 12 Sample Street run out?" value={q} onChange={(e) => setQ(e.target.value)} />
-          {ai && <Button type="button" onClick={() => run(false)} disabled={!q.trim() || state?.loading}>Search only</Button>}
-          <Button variant="primary" type="submit" disabled={!q.trim() || state?.loading}>{ai ? 'Ask' : 'Search'}</Button>
-        </form>
-        <p className="mt-2 text-xs text-muted">
-          {ai ? `Answered by ${cfg.data.aiModel}. Counts towards the AI cap.` : 'No AI model set, so this shows matching passages.'}
-          {session.isOwner && <> <a className="underline" href="#/settings/ai">Settings › AI and Hermes</a></>}
-        </p>
-      </Card>
-      <div className="mt-5 space-y-3 sm:space-y-4">
-        {state?.loading && <Loading />}
-        {state?.error && <ErrorNotice error={state.error} />}
-        {state?.r && (
-          <>
-            {state.r.answer && (
-              <div className="panel p-3 sm:p-4 text-ink">
-                <div className="text-xs font-medium text-brand">Answer</div>
-                <p className="mt-1 whitespace-pre-wrap text-base leading-relaxed text-ink">{state.r.answer}</p>
-              </div>
+      <ListFrame>
+        <div className="list-top border-b border-line px-3 py-3 sm:px-5">
+          <form className="flex flex-nowrap items-center gap-1.5" onSubmit={(e) => { e.preventDefault(); run(true); }}>
+            <Input aria-label="Question" className="min-w-0 flex-1" placeholder="When does the gas certificate at 12 Sample Street run out?" value={q} onChange={(e) => setQ(e.target.value)} />
+            {ai && <Button type="button" onClick={() => run(false)} disabled={!q.trim() || state?.loading}>Search only</Button>}
+            <Button variant="primary" type="submit" disabled={!q.trim() || state?.loading}>{ai ? 'Ask' : 'Search'}</Button>
+          </form>
+          <p className="mt-1.5 text-xs leading-snug text-muted">
+            {ai ? `Answered by ${cfg.data.aiModel}. Counts towards the AI cap.` : 'No AI model set, so this shows matching passages.'}
+            {session.isOwner && <> <a className="text-ink underline decoration-edge underline-offset-2" href="#/settings/ai">Settings › AI and Hermes</a></>}
+          </p>
+        </div>
+        {(state?.loading || state?.error || state?.r) && (
+          <div className="divide-y divide-line border-b border-line">
+            {state?.loading && <div className="px-3 py-4 sm:px-5"><Loading /></div>}
+            {state?.error && <div className="px-3 py-3 sm:px-5"><ErrorNotice error={state.error} /></div>}
+            {state?.r && (
+              <>
+                {state.r.answer && (
+                  <div className="bg-paper/40 px-3 py-3 text-ink sm:px-5 sm:py-4">
+                    <div className="text-xs font-medium text-brand">Answer</div>
+                    <p className="mt-1 whitespace-pre-wrap text-base leading-relaxed text-ink">{state.r.answer}</p>
+                  </div>
+                )}
+                {state.r.note && <div className="px-3 py-3 sm:px-5"><Notice>{state.r.note}</Notice></div>}
+                {state.r.sources.map((s) => (
+                  <div key={s.id} className="px-3 py-3 sm:px-5">
+                    <div className="flex flex-wrap items-center justify-between gap-2 leading-snug">
+                      <TextButton onClick={() => openFile(`/api/attachments/file/${s.id}`)}>{s.filename}</TextButton>
+                      <span className="flex items-center gap-2 text-xs text-muted">
+                        {s.used && <Tag tone="success">Used in the answer</Tag>}
+                        {RECORD_HREF[s.record_type] ? <a className="text-ink underline decoration-edge underline-offset-2" href={RECORD_HREF[s.record_type](s.record_id)}>Open the {s.record_type}</a> : s.record_type}
+                      </span>
+                    </div>
+                    {s.passages.map((p, i) => <p key={i} className="mt-1.5 text-sm leading-snug text-ink/80">{p}</p>)}
+                  </div>
+                ))}
+              </>
             )}
-            {state.r.note && <Notice>{state.r.note}</Notice>}
-            {state.r.sources.map((s) => (
-              <Card key={s.id}>
-                <div className="flex flex-wrap items-center justify-between gap-2 leading-snug">
-                  <TextButton onClick={() => openFile(`/api/attachments/file/${s.id}`)}>{s.filename}</TextButton>
-                  <span className="flex items-center gap-2 text-xs text-muted">
-                    {s.used && <Tag tone="success">Used in the answer</Tag>}
-                    {RECORD_HREF[s.record_type] ? <a className="underline" href={RECORD_HREF[s.record_type](s.record_id)}>Open the {s.record_type}</a> : s.record_type}
-                  </span>
-                </div>
-                {s.passages.map((p, i) => <p key={i} className="mt-2 text-sm text-ink/80">{p}</p>)}
-              </Card>
-            ))}
-          </>
+          </div>
         )}
+      </ListFrame>
+      <div className="mt-4">
+        <Library />
       </div>
-      <Library />
     </>
   );
 }
