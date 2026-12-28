@@ -7,7 +7,7 @@ import ObjectActions from './components/ObjectActions.jsx';
 // Building blocks shared by the NectarOS screens.
 import { createPortal } from 'react-dom';
 import { Suspense, createContext, lazy, useContext, useEffect, useRef, useState } from 'react';
-import { Button, Card, CardCorner, CardLink, cx, EmptyState, RefreshButton, Info, Notice, Select, LogoLoader, Spinner, Tag, TextInput, Toggle, Chip, IconButton, TextButton, Heading, DataTable, Input, Glyph, useSaidAbove } from '../components/ui.jsx';
+import { Button, Card, CardCorner, CardLink, CornerEnd, cx, EmptyState, RefreshButton, Info, Notice, Select, LogoLoader, Spinner, Tag, TextInput, Toggle, Chip, IconButton, TextButton, Heading, DataTable, Input, Glyph, useSaidAbove } from '../components/ui.jsx';
 // Drive picker loads only when opened, keeping it out of the first page load.
 const DriveFiles = lazy(() => import('./DriveFiles.jsx'));
 import { useStore } from '../state/store.jsx';
@@ -296,7 +296,8 @@ export function TableHeader({ title, subtitle, info, actions }) {
   const [link, corner] = [useContext(CardLink), useContext(CardCorner)];
   if (said && !subtitle && !info && !actions && !corner && !link) return null;
   return (
-    <div className="flex min-h-[44px] flex-wrap items-center justify-between gap-2 px-3 py-2.5 sm:min-h-[40px] sm:px-4">
+    <div className="flex min-h-[44px] items-center gap-2 px-3 py-2.5 sm:min-h-[40px] sm:px-4">
+      <div className="relative flex min-w-0 flex-1 flex-wrap items-center justify-between gap-2">
       <div className="min-w-0">
         <div className="flex items-center gap-1.5">
           {!said && <Heading as="h2">{title}</Heading>}
@@ -304,7 +305,8 @@ export function TableHeader({ title, subtitle, info, actions }) {
         </div>
         {subtitle && <p className="mt-0.5 text-xs leading-snug text-muted">{subtitle}</p>}
       </div>
-      {(actions || link) && <div className="no-scrollbar ml-auto flex max-w-full flex-nowrap items-center gap-1.5 overflow-x-auto sm:flex-wrap sm:overflow-visible">{link}{actions}</div>}
+      <CornerEnd link={link} className="ml-auto max-w-full">{actions && <div className="no-scrollbar flex flex-nowrap items-center gap-1.5 overflow-x-auto sm:flex-wrap sm:overflow-visible">{actions}</div>}</CornerEnd>
+      </div>
       {corner && <div className="-mr-1.5 flex shrink-0 items-center">{corner}</div>}
     </div>
   );
@@ -374,7 +376,7 @@ export function Table({ columns, rows, groups, onRowClick, empty, rowKey = (r) =
                     onReorder(fromKey, c.key);
                   }
                 } : undefined}
-                className={cx('whitespace-nowrap', grid && 'group relative', c.align === 'right' && 'text-right', c.className)}
+                className={cx('whitespace-nowrap', c.wrap && 'cell-wrap', grid && 'group relative', c.align === 'right' && 'text-right', c.className)}
               >
                 {c.head ?? (grid && c.label) ? c.head ?? (
                   <span className={cx('flex items-center gap-1.5', c.align === 'right' && 'justify-end')}>
@@ -437,7 +439,7 @@ export function Table({ columns, rows, groups, onRowClick, empty, rowKey = (r) =
                   <td
                     key={c.key}
                     style={colWidth ? { width: colWidth, minWidth: colWidth } : undefined}
-                    className={cx('align-middle', !c.wrap && 'whitespace-nowrap', c.align === 'right' && 'text-right tabular-nums', c.className)}
+                    className={cx('align-middle', c.wrap ? 'cell-wrap' : 'whitespace-nowrap', c.align === 'right' && 'text-right tabular-nums', c.className)}
                   >
                     {c.render ? c.render(r) : (r[c.key] ?? '—')}
                   </td>

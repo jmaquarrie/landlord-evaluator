@@ -1,6 +1,6 @@
 // Routes for monthly rent ledger generation, statement/bank reconciliation, and arrears chase approvals.
 import { accessOf, actorOf } from './records.js';
-import { listRentLedger, proposeArrearsChase, syncRentLedger, updateRentEntry } from '../domain/rentLedger.js';
+import { listRentLedger, proposeArrearsChase, rentLines, syncRentLedger, updateRentEntry } from '../domain/rentLedger.js';
 
 export default async function rentLedgerRoutes(app, { db, notify = null }) {
   app.get('/api/rent-ledger', async (req) => {
@@ -26,6 +26,9 @@ export default async function rentLedgerRoutes(app, { db, notify = null }) {
       asOf: b.as_of,
     }, { actor: actorOf(req), access: accessOf(req) });
   });
+
+  // Transactions in the books this month's rent could be.
+  app.get('/api/rent-ledger/:id/lines', async (req) => rentLines(db, req.params.id, { access: accessOf(req) }));
 
   app.patch('/api/rent-ledger/:id', async (req) => {
     return updateRentEntry(db, req.params.id, req.body || {}, { actor: actorOf(req), access: accessOf(req) });

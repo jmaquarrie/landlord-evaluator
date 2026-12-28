@@ -146,9 +146,10 @@ export default function BusinessBriefing({ Card, day }) {
   };
 
   const actions = (
-    <div className="flex flex-wrap items-center gap-2">
+    <div className="flex items-center gap-2">
+      {/* One word on a phone, so the link and all three views fit on a line. */}
+      <TextButton className="whitespace-nowrap" href="#/finance/bank" aria-label="Finance and bank"><span className="max-sm:hidden">Finance &amp; bank</span><span className="sm:hidden">Bank</span></TextButton>
       <Segmented label="Briefing view" value={tab} onChange={setTab} options={BRIEFING_TABS} />
-      <TextButton href="#/finance/bank">Finance &amp; bank</TextButton>
     </div>
   );
 

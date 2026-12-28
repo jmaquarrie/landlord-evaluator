@@ -16,11 +16,7 @@ export default function LongTermTab({ deal, a, update }) {
   const overrides = deal.overrides || {};
   const setGrowth = (patch) => update({ overrides: { ...overrides, growth: { ...(overrides.growth || {}), ...patch } } });
   const exitYear = deal.exitYear || 10;
-  const isDirectInput = deal.monthsToRefi !== undefined && deal.monthsToRefi !== null && deal.monthsToRefi !== '' && Number(deal.monthsToRefi) === 0;
-  const inputs = useMemo(
-    () => (isDirectInput ? { ...a.inputs, monthsToRefi: 0 } : a.inputs),
-    [a.inputs, isDirectInput],
-  );
+  const { inputs } = a;
 
   const { brr, rows } = useMemo(() => project(inputs, A, { years: 25, mode, reinvest }), [inputs, A, mode, reinvest]);
   const exit = rows[exitYear];
@@ -34,7 +30,7 @@ export default function LongTermTab({ deal, a, update }) {
     <div className="space-y-3 sm:space-y-4">
       <Card
         title="Wealth: this deal vs an index fund"
-        subtitle={`Sale proceeds after costs and tax, plus cashflow${brr.directMortgage ? ' · Direct mortgage (no refinance)' : ''}`}
+        subtitle="Sale proceeds after costs and tax, plus cashflow"
         actions={
           <Segmented
             label="Comparison"
@@ -51,9 +47,7 @@ export default function LongTermTab({ deal, a, update }) {
         <p className="mb-3 rounded-lg bg-paper px-3 py-2 text-sm text-muted">
           {mode === 'tied'
             ? `Index fund gets the ${gbp(leftIn)} left in the deal.`
-            : brr.directMortgage
-              ? `Index fund gets all ${gbp(brr.cashIn)} (direct mortgage, no refinance cash returned).`
-              : `Index fund gets all ${gbp(brr.cashIn)}; released cash earns nothing.`}
+            : `Index fund gets all ${gbp(brr.cashIn)}; released cash earns nothing.`}
         </p>
         <div className="grid gap-x-8 gap-y-1 md:grid-cols-2">
           <Slider label="House price growth" min={0} max={8} step={0.5} value={A.growth.housePrice * 100} onChange={(v) => setGrowth({ housePrice: v / 100 })} format={(v) => `${v.toFixed(1)}%`} />

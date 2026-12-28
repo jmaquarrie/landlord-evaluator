@@ -6,7 +6,7 @@ import QuickNote from '../os/components/QuickNote.jsx';
 import RecordPage, { Details } from '../os/components/RecordPage.jsx';
 import RecordOwner from '../os/components/RecordOwner.jsx';
 import RecordRecipe from '../os/components/RecordRecipe.jsx';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from '../state/store.jsx';
 import { analyseDeal } from '../lib/analyse.js';
 import { dealReturns } from '../lib/finance/deal.js';
@@ -14,7 +14,7 @@ import { useTargetIrr } from '../os/useTargetIrr.js';
 import { gbp, gbpK, pct, stored } from '../lib/format.js';
 import { SQ_FT, pricePerSqFt } from '../lib/floorArea.js';
 import { dealStages } from '../lib/defaults.js';
-import { api,serverConfigured } from '../os/api.js';
+import { api, serverConfigured, useLoad } from '../os/api.js';
 import { confirmDialog } from '../os/ConfirmDialog.jsx';
 import { dropPatch, editDropReason } from '../os/dropDeal.js';
 import { useSession } from '../os/session.jsx';
@@ -53,8 +53,19 @@ const savedAgent=deal=>{
   return typed && !d.agentEmail ? {...d,agentEmail:typed[0]} : d;
 };
 
+const phoneEnd=v=>String(v||'').replace(/\D/g,'').slice(-10);
+/** The person in Contacts with the listing's email or phone, or null. */
+async function contactFor({agentEmail,agentPhone}) {
+  const mail=String(agentEmail||'').trim().toLowerCase(), phone=phoneEnd(agentPhone);
+  for (const q of [mail,agentPhone].filter(Boolean)) {
+    const found=(await api.get('/api/contacts',{q})).find(c=>(mail && String(c.email||'').toLowerCase()===mail) || (phone.length===10 && phoneEnd(c.phone)===phone));
+    if (found) return found;
+  }
+  return null;
+}
+
 /** Who is selling: found on the listing with AI, or typed in. `forEmail`: opened by Email agent with no address saved. */
-function ListingContact({deal,forEmail,onSave,close}) {
+function ListingContact({deal,forEmail,look,onSave,close}) {
   const [draft,setDraft]=useState(()=>savedAgent(deal));
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState(null);
@@ -67,6 +78,8 @@ function ListingContact({deal,forEmail,onSave,close}) {
       setDraft(current=>({...found,...current}));
     }catch(e){setError(e);}finally{setBusy(false);}
   }
+  const started=useRef(false);
+  useEffect(()=>{if(look && url && !started.current){started.current=true;find();}}); // the menu's own words asked for it, so it starts at once
   const box=key=><TextInput key={key} label={AGENT_FIELDS[key]} type={key==='agentEmail' ? 'email' : key==='agentPhone' ? 'tel' : 'text'} value={draft[key]||''} onChange={v=>setDraft({...draft,[key]:v})}/>;
   return <FormModal title="Listing contact" onClose={close} busy={busy} busyLabel="Checking…" error={error} needs={noEmail && 'the agent’s email address'}
     save={()=>onSave({...draft,...(draft.agentEmail && {agentEmail:draft.agentEmail.trim()})})} saveLabel={forEmail ? 'Save and write email' : 'Save'}>
@@ -78,7 +91,7 @@ function ListingContact({deal,forEmail,onSave,close}) {
 
 const MISSING = {
   purchasePrice: 'purchase price', rent: 'monthly rent', arv: 'value after works', refurbCost: 'refurb cost',
-  monthsToRefi: 'months to refinance (under BRR › Deal inputs, or choose Keep mortgage)',
+  monthsToRefi: 'months to refinance (under BRR › Deal inputs)',
 };
 
 /** The figures behind the answer: six to judge it by, and the rest one press away. Returns are measured as in Finance › Reports. */
@@ -87,32 +100,28 @@ function DealFigures({ deal, a, buyBox, perSqFt }) {
   const [all, setAll] = useState(false);
   const r = useMemo(() => dealReturns(a.inputs, a.A), [a.inputs, a.A]);
   const { brr, monthly } = a;
-  const kept = brr.directMortgage;
   const monthlyTone = monthly >= buyBox.minCashflow ? 'success' : monthly >= 0 ? 'warning' : 'danger';
   return (
     <div className="space-y-2">
       <FigureRow three label="Key figures">
-        <Stat label="Money left in" value={gbpK(brr.moneyLeftIn)} tone={kept ? 'neutral' : brr.moneyLeftIn <= buyBox.maxLeftIn ? 'success' : 'danger'} hint={kept ? 'Mortgage kept, no refinance' : `Target ≤ ${gbpK(buyBox.maxLeftIn)}`} />
-        <Stat label="Cash each month" value={gbp(monthly)} tone={monthlyTone} hint={`${kept ? 'After tax' : 'Refinanced, after tax'}. Target ${gbp(buyBox.minCashflow)}`} />
+        <Stat label="Money left in" value={gbpK(brr.moneyLeftIn)} tone={brr.moneyLeftIn <= buyBox.maxLeftIn ? 'success' : 'danger'} hint={`Target ≤ ${gbpK(buyBox.maxLeftIn)}`} />
+        <Stat label="Cash each month" value={gbp(monthly)} tone={monthlyTone} hint={`Refinanced, after tax. Target ${gbp(buyBox.minCashflow)}`} />
         <Stat label="Cash on cash" value={r.allCashOut ? 'All cash out' : pct(r.cashOnCash, 1)} tone={r.yearly < 0 ? 'danger' : 'neutral'} hint={r.allCashOut ? `${gbp(r.yearly)} a year` : `${gbp(r.yearly)} a year on ${gbpK(r.leftIn)}`} info="A year’s cash after the mortgage and tax, divided by your money left in." />
         <Stat label="Net yield" value={pct(r.netYield, 1)} hint={`After costs, on ${gbpK(r.cost)} all in`} info="Rent less running costs, before the mortgage, divided by the price, works and buying costs." />
         <Stat label={`${r.years}-year IRR`} value={r.irr == null ? '—' : pct(r.irr, 1)} tone={r.irr == null ? 'neutral' : r.irr >= target ? 'success' : 'warning'} hint={`Target ${pct(target, 0)}`} info="The yearly return on all your cash, counting when it goes in and comes back, then a sale. After tax." />
         <Stat label="Price per sq ft" value={perSqFt ? gbp(perSqFt) : '—'}
           hint={perSqFt ? `${Math.round(deal.floorArea * SQ_FT)} sq ft (${Number(deal.floorArea)} m²)` : <a className="underline" href={`#/deal/${deal.id}/notes`}>Add the floor area</a>} />
         {all && <>
-          {kept ? <>
-            <Stat label="Equity after works" value={gbpK(brr.equityAfterRefi)} hint={`${gbpK(brr.refiLoan)} day-1 loan`} />
-            <Stat label="Gross yield" value={pct(a.grossYield, 1)} tone={a.grossYield >= buyBox.minYield ? 'success' : 'warning'} hint={`Target ≥ ${pct(buyBox.minYield, 1)}`} />
-          </> : <Stat label="Capital recycled" value={pct(brr.recycledPct, 0)} hint={`${gbpK(brr.released)} of ${gbpK(brr.cashIn)} back`} />}
+          <Stat label="Capital recycled" value={pct(brr.recycledPct, 0)} hint={`${gbpK(brr.released)} of ${gbpK(brr.cashIn)} back`} />
           <Stat label={`NPV at ${pct(r.need, 0)}`} value={gbp(r.npv)} tone={r.npv < 0 ? 'danger' : 'success'} hint={r.npv < 0 ? 'Less than an index fund' : 'More than an index fund'} info={`What the deal is worth to you today above putting the same cash in an index fund at ${pct(r.need, 0)} a year.`} />
         </>}
       </FigureRow>
-      <TextButton aria-expanded={all} onClick={() => setAll((v) => !v)}>{all ? 'Fewer figures' : kept ? 'More figures: equity, gross yield, NPV' : 'More figures: capital recycled, NPV'}</TextButton>
+      <TextButton aria-expanded={all} onClick={() => setAll((v) => !v)}>{all ? 'Fewer figures' : 'More figures: capital recycled, NPV'}</TextButton>
     </div>
   );
 }
 
-/** What to do about this deal: the most to offer, or what it pays each month when the first mortgage is kept. */
+/** What to do about this deal: the most to offer. */
 function DealAnswer({ deal, a, buyBox, actions }) {
   if (a.needsAppraisal) {
     return (
@@ -121,21 +130,10 @@ function DealAnswer({ deal, a, buyBox, actions }) {
         actions={<Button href={`#/deal/${deal.id}/brr`}>Add the figures</Button>} />
     );
   }
-  const { brr, monthly, maxOffer: most } = a;
+  const { brr, maxOffer: most } = a;
   const asking = Number(deal.askingPrice) || 0;
   const price = a.inputs.purchasePrice;
   const target = buyBox.maxLeftIn;
-  const monthlyTone = monthly >= buyBox.minCashflow ? 'success' : monthly >= 0 ? 'warning' : 'danger';
-
-  if (brr.directMortgage) {
-    return (
-      <Answer label="Left each month, after tax" tone={monthlyTone} figure={gbp(monthly)} unit="a month"
-        title={monthly >= buyBox.minCashflow ? `Meets your target of ${gbp(buyBox.minCashflow)}` : monthly >= 0 ? `Under your target of ${gbp(buyBox.minCashflow)}` : 'It costs you money every month'}
-        body={`Mortgage kept, no refinance. ${gbpK(brr.moneyLeftIn)} of your money stays in at ${gbp(price)}.`}
-        actions={actions} />
-    );
-  }
-
   const against = asking || price;
   const name = asking ? 'the asking price' : 'your price';
   const under = against > 0 ? 1 - most / against : 0;
@@ -163,6 +161,8 @@ export default function DealPage({ id, tab = 'numbers' }) {
   const [contact, setContact] = useState(null); // 'details', 'ask' (an address is needed first) or 'email'
   const [negotiating, setNegotiating] = useState(false);
   const deal = deals.find((d) => d.id === id);
+  const hasContact = Boolean(deal && Object.keys(savedAgent(deal)).some((k) => ['agentName', 'agentEmail', 'agentPhone'].includes(k)));
+  const known = useLoad(async () => (hasContact && serverConfigured() ? contactFor(savedAgent(deal)) : null), `deal-contact-${id}-${deal?.agentEmail || deal?.agentContact || ''}-${deal?.agentPhone || ''}`);
   const evidence = useDealEvidence(deal, updateDeal);
   const a = useMemo(() => (deal ? analyseDeal(deal, assumptions, buyBox) : null), [deal, assumptions, buyBox]);
 
@@ -291,7 +291,8 @@ export default function DealPage({ id, tab = 'numbers' }) {
           <DealActions deal={deal} needsAppraisal={a.needsAppraisal} />
           {negotiate && <Button onClick={negotiate}>Negotiate price</Button>}
           <Button disabled={a.needsAppraisal} onClick={() => navigate(`/deal/${deal.id}/pack`)}>Offer pack</Button>
-          {serverConfigured() && <Button onClick={() => setContact('details')}>Listing contact · Find with AI</Button>}
+          {serverConfigured() && (known.data ? <Button href={`#/contact/${known.data.id}`}>Open contact</Button>
+            : <Button onClick={() => setContact('details')}>{hasContact ? 'Open contact' : 'Find contact with AI'}</Button>)}
         </RecordRecipe>
         {!deal.sample && <RecordOwner path="deals" id={deal.id} owner={deal.ownerId} onSaved={() => syncNow().catch(() => {})} />}
         <span className="ml-auto"><DealScore score={a.score} parts={a.scoreParts} needsAppraisal={a.needsAppraisal} /></span>
@@ -332,7 +333,7 @@ export default function DealPage({ id, tab = 'numbers' }) {
       </>}
 
       {negotiating && <NegotiateModal deal={deal} a={a} update={update} target={buyBox.maxLeftIn} close={() => setNegotiating(false)} />}
-      {['details', 'ask'].includes(contact) && <ListingContact deal={deal} forEmail={contact === 'ask'} close={() => setContact(null)}
+      {['details', 'ask'].includes(contact) && <ListingContact deal={deal} forEmail={contact === 'ask'} look={contact === 'details' && !hasContact} close={() => setContact(null)}
         onSave={(details) => { update(details); setContact(contact === 'ask' ? 'email' : null); }} />}
       {contact === 'email' && <ComposeEmail dealId={deal.id} name={deal.agentName || deal.agent || 'agent'} email={deal.agentEmail} beforeSend={() => syncNow()} close={() => setContact(null)}
         startSubject={[deal.address, deal.postcode].filter((x, i) => x && (!i || !String(deal.address).includes(x))).join(', ')}

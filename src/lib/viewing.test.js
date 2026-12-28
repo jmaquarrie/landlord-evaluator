@@ -41,11 +41,9 @@ describe('max offer after repairs', () => {
     expect(x.before).toBe(analyseDeal(deal, DEFAULT_ASSUMPTIONS, DEFAULT_BUY_BOX).maxOffer);
     expect(x.after).toBe(analyseDeal({ ...deal, refurbCost: 25000 }, DEFAULT_ASSUMPTIONS, DEFAULT_BUY_BOX).maxOffer);
     expect(x.after).toBeLessThan(x.before - 15000);
-    expect(x.assumed).toBe(false);
   });
-  it('says when it had to assume a remortgage, and what is missing', () => {
+  it('works for a deal that used to keep its mortgage, and says what is missing', () => {
     const kept = offerAfterRepairs({ ...deal, purchaseMode: 'mortgage', monthsToRefi: 0 }, DEFAULT_ASSUMPTIONS, DEFAULT_BUY_BOX, 25000);
-    expect(kept.assumed).toBe(true);
     expect(kept.after).toBeGreaterThan(0);
     expect(offerAfterRepairs({ ...deal, arv: 0 }, DEFAULT_ASSUMPTIONS, DEFAULT_BUY_BOX, 1)).toMatchObject({ missing: ['arv'], after: null });
   });

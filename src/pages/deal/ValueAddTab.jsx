@@ -7,7 +7,7 @@ import CeilingChart from '../../components/CeilingChart.jsx';
 
 const round = (v, to = 1000) => Math.round(v / to) * to;
 
-export function defaultOptions(deal) {
+export function defaultOptions(deal, months) {
   const beds = Number(deal.beds) || 3;
   return [
     {
@@ -17,7 +17,7 @@ export function defaultOptions(deal) {
       refurbCost: (deal.refurbCost || 0) + 8000,
       arv: round((deal.arv || 0) * 1.08),
       rent: round((deal.rent || 0) * 1.12, 25),
-      monthsToRefi: (deal.monthsToRefi || 6) + 1,
+      monthsToRefi: months + 1,
     },
     {
       id: 'extension',
@@ -26,7 +26,7 @@ export function defaultOptions(deal) {
       refurbCost: (deal.refurbCost || 0) + 38000,
       arv: round((deal.arv || 0) * 1.15),
       rent: round((deal.rent || 0) * 1.12, 25),
-      monthsToRefi: (deal.monthsToRefi || 6) + 4,
+      monthsToRefi: months + 4,
     },
     {
       id: 'hmo',
@@ -35,7 +35,7 @@ export function defaultOptions(deal) {
       refurbCost: (deal.refurbCost || 0) + 32000,
       arv: round((deal.arv || 0) * 1.02),
       rent: (beds + 1) * 450,
-      monthsToRefi: (deal.monthsToRefi || 6) + 2,
+      monthsToRefi: months + 2,
       hmo: true,
       billsPerMonth: 450,
     },
@@ -43,13 +43,13 @@ export function defaultOptions(deal) {
 }
 
 export default function ValueAddTab({ deal, a, update, evidence, assumptions, buyBox }) {
-  const options = deal.valueAdd?.options ?? defaultOptions(deal);
+  const options = deal.valueAdd?.options ?? defaultOptions(deal, a.inputs.monthsToRefi);
   const [selected, setSelected] = useState('base');
   const stats = evidence.stats;
   const ceilingValue = stats?.ceiling ?? deal.evidence?.ceiling ?? null;
   const saveOptions = (next) => update({ valueAdd: { options: next } });
 
-  const base = { id: 'base', label: 'Refurb only (current plan)', note: 'The numbers on the BRR tab', refurbCost: deal.refurbCost, arv: deal.arv, rent: deal.rent, monthsToRefi: deal.monthsToRefi };
+  const base = { id: 'base', label: 'Refurb only (current plan)', note: 'The numbers on the BRR tab', refurbCost: deal.refurbCost, arv: deal.arv, rent: deal.rent, monthsToRefi: a.inputs.monthsToRefi };
   const all = [base, ...options];
 
   const evaluate = (opt) => {

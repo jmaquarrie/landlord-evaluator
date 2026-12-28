@@ -1,9 +1,11 @@
 // Reusable monthly rent ledger and reconciliation panel (Finance › Transactions and Property › Tenancy).
 import { useState } from 'react';
-import { Button, Card, Chip, DataTable, FigureRow, Modal, Stat, Tag, TextArea, Field } from '../../components/ui.jsx';
+import { Button, Card, Chip, DataTable, FigureRow, Glyph, Select, Stat, Tag, TextArea, TextButton, TextInput } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { ErrorNotice, Loading } from '../components.jsx';
-import { showToast } from '../toast.js';
+import { showToast, toastSaved } from '../toast.js';
+import { dayMonth } from '../format.js';
+import FormModal from './FormModal.jsx';
 
 const gbp = (n) => (n == null ? '—' : `£${Number(n).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
 const STATUS_TONE = {
@@ -36,11 +38,45 @@ const FILTERS = [
   { id: 'upcoming', label: 'Upcoming' },
 ];
 
+/** What came in for a month, and which transaction in the books it was. Picking one fills in its amount. */
+function Received({ entry, onClose, onSaved }) {
+  const lines = useLoad(() => api.get(`/api/rent-ledger/${entry.id}/lines`), `rent-lines-${entry.id}`);
+  const [amount, setAmount] = useState(String(entry.received_amount || ''));
+  const [line, setLine] = useState(entry.ledger_line_id || '');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const pick = (id) => {
+    setLine(id);
+    const found = lines.data?.find((l) => l.id === id);
+    if (found) setAmount(String(found.amount));
+  };
+  const save = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await api.patch(`/api/rent-ledger/${entry.id}`, { received_amount: Number(amount) || 0, ledger_line_id: line || null });
+      toastSaved();
+      onSaved();
+      onClose();
+    } catch (e) { setError(e); setBusy(false); }
+  };
+  return (
+    <FormModal title={`Rent received, ${entry.property_name} (${entry.period_month})`} onClose={onClose} save={save} busy={busy} error={error}>
+      <Select label="Transaction" value={line} onChange={pick} disabled={!lines.data}
+        info="Money in from the books around this month, for this property or none. FreeAgent is not changed."
+        hint={lines.error ? 'The transactions couldn’t be loaded. You can still change the amount' : lines.data && !lines.data.length ? 'No money in around this month' : undefined}
+        options={[{ value: '', label: lines.data || lines.error ? 'Not tied to one' : 'Loading…' }, ...(lines.data || []).map((l) => ({ value: l.id, label: `${dayMonth(l.date)} · ${gbp(l.amount)} · ${l.description || l.category}` }))]} />
+      <TextInput label="Amount received (£)" inputMode="decimal" value={amount} onChange={(v) => setAmount(v.replace(/[^0-9.]/g, ''))} hint={`${gbp(entry.expected_amount)} expected`} />
+    </FormModal>
+  );
+}
+
 export default function RentLedgerPanel({ entityId = null, propertyId = null, canWrite = true }) {
   const [status, setStatus] = useState('');
   const [syncing, setSyncing] = useState(false);
   const [noteEntry, setNoteEntry] = useState(null);
   const [noteText, setNoteText] = useState('');
+  const [received, setReceived] = useState(null);
 
   const params = {
     ...(entityId ? { entity_id: entityId } : {}),
@@ -143,7 +179,8 @@ export default function RentLedgerPanel({ entityId = null, propertyId = null, ca
                     )}
                     <td className="whitespace-nowrap py-2.5 pr-3 text-right tabular-nums text-ink">{gbp(e.expected_amount)}</td>
                     <td className="whitespace-nowrap py-2.5 pr-3 text-right tabular-nums text-ink">
-                      {gbp(e.received_amount)}
+                      {canWrite ? <TextButton aria-label={`Change what was received for ${e.property_name}, ${e.period_month}`} onClick={() => setReceived(e)}>{gbp(e.received_amount)}<Glyph name="edit" className="!h-3 !w-3 text-muted" /></TextButton> : gbp(e.received_amount)}
+                      {e.line_date && <div className="text-xs text-muted" title={e.line_description || undefined}>Paid {dayMonth(e.line_date)}</div>}
                       {e.variance < -1 && <div className="text-xs text-muted">{gbp(e.variance)}</div>}
                     </td>
                     <td className="whitespace-nowrap py-2.5 pr-3 text-right tabular-nums text-muted">
@@ -196,29 +233,13 @@ export default function RentLedgerPanel({ entityId = null, propertyId = null, ca
         </div>
       </Card>
 
-      <Modal
-        open={Boolean(noteEntry)}
-        onClose={() => setNoteEntry(null)}
-        title={noteEntry ? `Note for ${noteEntry.property_name} (${noteEntry.period_month})` : 'Note'}
-        footer={
-          <>
-            <Button onClick={() => setNoteEntry(null)}>Cancel</Button>
-            <Button
-              variant="primary"
-              onClick={async () => {
-                await update(noteEntry, { notes: noteText.trim() || null }, 'Note saved.');
-                setNoteEntry(null);
-              }}
-            >
-              Save note
-            </Button>
-          </>
-        }
-      >
-        <Field label="Reconciliation note">
-          <TextArea value={noteText} onChange={(e) => setNoteText(e.target.value)} rows={3} placeholder="Explain a short payment, deduction, or payout timing…" />
-        </Field>
-      </Modal>
+      {received && <Received entry={received} onClose={() => setReceived(null)} onSaved={data.reload} />}
+      {noteEntry && (
+        <FormModal title={`Note for ${noteEntry.property_name} (${noteEntry.period_month})`} onClose={() => setNoteEntry(null)} saveLabel="Save note"
+          save={async () => { await update(noteEntry, { notes: noteText.trim() || null }, 'Note saved.'); setNoteEntry(null); }}>
+          <TextArea label="Reconciliation note" value={noteText} onChange={setNoteText} rows={3} placeholder="Explain a short payment, deduction, or payout timing…" />
+        </FormModal>
+      )}
     </div>
   );
 }

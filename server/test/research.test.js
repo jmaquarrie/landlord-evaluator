@@ -290,7 +290,7 @@ describe('Hermes research and review', () => {
       monthly: null,
       maxOffer: null,
       brr: null,
-      inputs: { purchasePrice: 101000, rent: null, arv: null, refurbCost: null, monthsToRefi: null },
+      inputs: { purchasePrice: 101000, rent: null, arv: null, refurbCost: null, monthsToRefi: 24 },
     });
     const digest = await request('GET', '/api/digest?all=true');
     expect(digest.items.find((i) => i.id === a.deal_id)).toMatchObject({

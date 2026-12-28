@@ -13,11 +13,11 @@ import { listOwners, setOwner } from '../domain/recordOwners.js';
 import { audit } from '../domain/audit.js';
 import { describeRecord } from '../domain/agentRecords.js';
 import { today } from '../domain/ids.js';
-import { refreshEntity } from '../domain/companiesHouse.js';
+import { checkCompaniesHouse, companiesHouseKey, companiesHouseStatus, refreshEntity, saveCompaniesHouseKey } from '../domain/companiesHouse.js';
 import { budgetVsActual } from '../domain/budgets.js';
 import { setting } from '../domain/settings.js';
 
-import { assertCan, requireOwner } from '../domain/access.js';
+import { assertCan, forbidden, requireOwner } from '../domain/access.js';
 import { moveTask } from '../domain/taskMove.js';
 import { contactTimeline, hideOnTimeline } from '../domain/contactTimeline.js';
 import { todayBoxes } from '../domain/todayBoxes.js';
@@ -31,7 +31,7 @@ export const accessOf = (req) => {
 };
 export const actorOf = (req) => accessOf(req).actor;
 
-export default async function recordRoutes(app, { db, companiesHouseKey = process.env.COMPANIES_HOUSE_API_KEY, fetchImpl }) {
+export default async function recordRoutes(app, { db, companiesHouseKey: serverKey = process.env.COMPANIES_HOUSE_API_KEY, fetchImpl }) {
   investorRoutes(app, db);
   floorPlanRoutes(app, db);
   app.get('/api/today', (req) => todaySummary(db, accessOf(req), req.query));
@@ -44,15 +44,17 @@ export default async function recordRoutes(app, { db, companiesHouseKey = proces
     const access = accessOf(req);
     const entity = await getRecord(db, 'entities', req.params.id, { access });
     await assertCan(db, resource('entities'), access, entity, 'write');
-    return refreshEntity(db, entity, { key: companiesHouseKey, fetchImpl, actor: actorOf(req) });
+    const { key } = await companiesHouseKey(db, serverKey);
+    return refreshEntity(db, entity, { key, fetchImpl, actor: actorOf(req) });
   });
   app.post('/api/companies-house/refresh', async (req) => {
     requireOwner(accessOf(req));
     const { rows } = await db.query("SELECT * FROM entities WHERE company_number IS NOT NULL AND company_number <> '' AND archived_at IS NULL");
+    const { key } = await companiesHouseKey(db, serverKey);
     const results = [];
     for (const e of rows) {
       try {
-        const r = await refreshEntity(db, e, { key: companiesHouseKey, fetchImpl, actor: actorOf(req) });
+        const r = await refreshEntity(db, e, { key, fetchImpl, actor: actorOf(req) });
         results.push({ id: e.id, name: e.name, ok: true, accounts_due: r.entity.accounts_due, confirmation_due: r.entity.confirmation_due });
       } catch (err) {
         results.push({ id: e.id, name: e.name, ok: false, error: err.message });
@@ -100,7 +102,23 @@ export default async function recordRoutes(app, { db, companiesHouseKey = proces
       ...budgetVsActual(budget, actual, (await setting(db, 'project_budget')) || {}),
     };
   });
-  app.get('/api/companies-house/config', async () => ({ available: Boolean(companiesHouseKey) }));
+  app.get('/api/companies-house/config', async () => ({ available: (await companiesHouseStatus(db, serverKey)).configured }));
+  // The key itself is never sent back.
+  app.get('/api/companies-house/key', async (req) => {
+    requireOwner(accessOf(req));
+    return companiesHouseStatus(db, serverKey);
+  });
+  app.put('/api/companies-house/key', async (req) => {
+    const access = accessOf(req);
+    requireOwner(access);
+    if (access.automation) throw forbidden('Sign in to change keys.');
+    if (typeof req.body?.key !== 'string') throw badRequest('Paste the key.');
+    return saveCompaniesHouseKey(db, req.body.key, { actor: access.actor, serverKey });
+  });
+  app.post('/api/companies-house/key/check', async (req) => {
+    requireOwner(accessOf(req));
+    return checkCompaniesHouse(db, { serverKey, fetchImpl });
+  });
 
   // Ownership view: shares in force, tax split and look-through for an entity on a date.
   app.get('/api/entities/:id/ownership', async (req) => {

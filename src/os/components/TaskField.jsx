@@ -38,6 +38,7 @@ export default function TaskField({ field, task, people, canWrite, onSave, class
   const [editing, setEditing] = useState(false);
   const [date, setDate] = useState('');
   const control = useRef(null);
+  const keyed = useRef(false); // typing, so the date may not be finished
   useEffect(() => {
     if (!editing) return;
     control.current?.focus();
@@ -57,18 +58,18 @@ export default function TaskField({ field, task, people, canWrite, onSave, class
     return (
       <button type="button" aria-label={`Change ${NAMES[field].toLowerCase()} of ${task.name}`} title={`Change ${NAMES[field].toLowerCase()}`}
         className={cx('-mx-1 flex min-w-0 max-w-full items-center rounded-md px-1 py-0.5 text-left hover:bg-brand-soft/60', className)}
-        onClick={(e) => { e.stopPropagation(); setDate(original); setEditing(true); }}>
+        onClick={(e) => { e.stopPropagation(); keyed.current = false; setDate(original); setEditing(true); }}>
         {children}
       </button>
     );
   }
-  // Picking a day in the calendar saves by itself; typing gets time to finish the year.
+  // A day picked with a mouse is saved, and any question about the tasks behind it asked, at once. Typing gets time to finish the year, and a phone's wheel to stop.
   const save = (patch) => { setEditing(false); onSave(task, patch); };
   if (isDate) {
     const done = () => (typed && (!date || date >= '2000') ? save(datePatch(task, field, date)) : setEditing(false));
     return <Input ref={control} type="date" aria-label={label} className="w-full min-w-0" value={date} onClick={(e) => e.stopPropagation()}
-      onChange={(e) => setDate(e.target.value)} onBlur={done}
-      onKeyDown={(e) => { if (e.key === 'Enter') done(); if (e.key === 'Escape') { e.stopPropagation(); setEditing(false); } }} />;
+      onChange={(e) => { const next = e.target.value; if (next && next !== original && !keyed.current && window.matchMedia?.('(pointer: fine)').matches) save(datePatch(task, field, next)); else setDate(next); }} onBlur={done}
+      onKeyDown={(e) => { keyed.current = true; if (e.key === 'Enter') done(); if (e.key === 'Escape') { e.stopPropagation(); setEditing(false); } }} />;
   }
   const value = field === 'status' ? statusOf(task) : field === 'priority' ? task.priority || 'normal' : assigneeValue(task, me?.user);
   const pick = (next) => {

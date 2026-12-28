@@ -88,7 +88,7 @@ const RULES = [
   [null, /^\/api\/calendar\/(link|rotate|google|n8n-sync|sync-payload|feed)(\/|$)/, 'owner'],
   [null, /^\/api\/freeagent\/(connect|callback|categories\/map)$/, 'owner'],
   ['DELETE', /^\/api\/freeagent\/:entityId$/, 'owner'],
-  [null, /^\/api\/(area\/epc-key|area\/rents\/import|recipes\/settings|recipes\/marketplace\/:key\/install)(\/|$)/, 'owner'],
+  [null, /^\/api\/(area\/epc-key|companies-house\/key|area\/rents\/import|recipes\/settings|recipes\/marketplace\/:key\/install)(\/|$)/, 'owner'],
   [null, /^\/api\/(email\/(intake|n8n-ingest|outbox\/claim)|intake\/email|intake\/listings|intake\/rents|companies-house\/refresh|agent-watch\/draft)$/, 'owner'],
   [null, /^\/api\/recipes\/webhooks\//, 'owner'],
 

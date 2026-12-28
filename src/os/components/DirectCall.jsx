@@ -5,6 +5,7 @@ import { Button, Modal, Notice, Segmented, Select, Tag, TextArea, TextInput } fr
 import { cannotCall, placeBrowserCall } from '../../lib/browserPhone.js';
 import { api, useLoad } from '../api.js';
 import { ErrorNotice, Loading } from '../components.jsx';
+import CallContacts from './CallContacts.jsx';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 import IncomingCalls from './IncomingCalls.jsx';
 
@@ -54,6 +55,7 @@ function CallWindow({ who, onClose }) {
   const contact = contacts.find((c) => c.id === contactId);
   const number = contactId ? contact?.phone || phone : phone;
   const name = contact?.name || who.name || phone;
+  const choosing = !who.contactId && !who.name && !who.phone; // opened from Calls, with nobody in mind
   const blocked = by === 'browser' ? cannotCall() : null;
   const live = ['connecting', 'ringing', 'active'].includes(stage);
 
@@ -172,10 +174,9 @@ function CallWindow({ who, onClose }) {
         <ErrorNotice error={error || data.error} />
         {problem && <Notice tone="warning">{problem}</Notice>}
         {stage === 'setup' && (data.loading && !data.data ? <Loading /> : <>
-          {!who.contactId && <Select label="Who to call" value={contactId} onChange={setContactId}
-            options={[{ value: '', label: 'Type a number' }, ...contacts.map((c) => ({ value: c.id, label: [c.name, c.company, c.phone || 'no number'].filter(Boolean).join(' · ') }))]} />}
-          {(!contactId || !contact?.phone) && <TextInput label="Phone number" type="tel" value={phone} onChange={setPhone} />}
-          {contact?.phone && <p className="text-sm text-muted">{contact.phone}</p>}
+          {choosing ? <CallContacts contacts={contacts} picked={contact} onPick={(c) => { setContactId(c?.id || ''); if (c) setPhone(''); }} number={phone} onNumber={setPhone} />
+            : (!contactId || !contact?.phone) && <TextInput label="Phone number" type="tel" value={phone} onChange={setPhone} />}
+          {!choosing && contact?.phone && <p className="text-sm text-muted">{contact.phone}</p>}
           {contact?.do_not_call && <Notice tone="danger">{contact.name} is marked do not call.</Notice>}
           {mobile && <Segmented label="How to call" value={by} onChange={setBy} options={[{ value: 'phone', label: 'With this phone' }, { value: 'browser', label: 'In the browser' }]} />}
           {by === 'browser' && <Segmented label="Record the call" value={record} onChange={setRecord} options={[{ value: 'no', label: 'Do not record' }, { value: 'yes', label: 'Record call' }]} />}

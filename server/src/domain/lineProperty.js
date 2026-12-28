@@ -122,7 +122,7 @@ export async function untiedLines(db, { entityId = null, limit = 200 } = {}) {
   const mine = entityId ? 'AND l.entity_id = $1' : '';
   const cap = Math.min(500, Math.max(1, Math.trunc(Number(limit)) || 200));
   const [lines, chosen, owned] = await Promise.all([
-    db.query(`SELECT l.id, l.entity_id, l.date::text AS date, l.description, l.category, l.amount, count(*) OVER ()::int AS total FROM ledger_lines l
+    db.query(`SELECT l.id, l.entity_id, l.date::text AS date, l.description, l.category, l.amount, e.name AS entity_name, count(*) OVER ()::int AS total FROM ledger_lines l JOIN entities e ON e.id = l.entity_id
       WHERE l.source = 'freeagent' AND l.property_id IS NULL AND l.property_by IS DISTINCT FROM 'hand' ${mine}
         AND EXISTS (SELECT 1 FROM property_ownership o WHERE o.entity_id = l.entity_id AND o.owned_from <= l.date AND (o.owned_to IS NULL OR o.owned_to >= l.date))
       ORDER BY l.date DESC, l.id LIMIT ${cap}`, params),

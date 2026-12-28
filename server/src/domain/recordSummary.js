@@ -6,7 +6,7 @@ import { calendarDay } from '../../../src/lib/calendar.js';
 import { SUMMARY_PROMPT, SUMMARY_PROMPT_MOST } from '../../../src/lib/recordSummary.js';
 import { chatJson } from './ai.js';
 import { badRequest } from './errors.js';
-import { checkedWords } from './monthSoFar.js';
+import { checkedWords } from './checkedWords.js';
 import { getRecord } from './records.js';
 import { resolveSummaryAi } from './review.js';
 import { setting } from './settings.js';

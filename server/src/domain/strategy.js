@@ -7,7 +7,7 @@ import { chatJson } from './ai.js';
 import { audit } from './audit.js';
 import { badRequest, conflict, notFound } from './errors.js';
 import { newId, today } from './ids.js';
-import { checkedWords } from './monthSoFar.js';
+import { checkedWords } from './checkedWords.js';
 import { netWorth } from './networth.js';
 import { performance } from './performance.js';
 import { resolveSummaryAi } from './review.js';

@@ -4,7 +4,7 @@ import { isWide } from '../../lib/reportWidths.js';
 import { NoReportMenu } from '../components/ReportMenu.jsx';
 import { OwnerMark } from '../components/RecordOwner.jsx';
 import LinkedText from '../components/LinkedText.jsx';
-import { createContext,lazy,Suspense,useContext,useEffect,useRef,useState } from 'react';
+import { createContext,lazy,Suspense,useContext,useEffect,useState } from 'react';
 import { Button, Card as BaseCard, Tag, cx, TextButton, Heading, Caret, IconButton } from '../../components/ui.jsx';
 import { useStore } from '../../state/store.jsx';
 import { api, useLoad } from '../api.js';
@@ -53,24 +53,6 @@ function greeting() {
   return h < 12 ? 'Morning' : h < 18 ? 'Afternoon' : 'Evening';
 }
 
-/** The month in three lines at most, written afresh at 6am (F-603). Nothing shows until it has loaded, or if it can't. */
-function MonthSoFar() {
-  const session = useSession();
-  const filter = { ...entityFilter(session), property_id: session.property?.id };
-  const note = useLoad(() => api.get('/api/review/month-so-far', filter), `month-so-far-${JSON.stringify([filter, calendarDay(Date.now())])}`, { remember: true });
-  const { writing } = note.data || {};
-  const { reload } = note;
-  const asked = useRef(0);
-  // The AI answers within seconds. After half a minute the fixed words stay until the next visit.
-  useEffect(() => {
-    if (!writing || asked.current >= 6) return undefined;
-    const t = setTimeout(() => { asked.current += 1; reload(); }, 5000);
-    return () => clearTimeout(t);
-  }, [note.data, writing, reload]);
-  if (!note.data?.words) return null;
-  return <p aria-label="The month so far" title={note.data.words} className="-mt-1 mb-3 line-clamp-3 min-w-0 max-w-3xl text-base leading-relaxed text-ink sm:mb-4">{note.data.words}</p>;
-}
-
 export default function TodayPage() {
   const session = useSession();
   const name = session.me?.user?.name?.split(' ')[0];
@@ -84,7 +66,6 @@ export default function TodayPage() {
         title={`${greeting()}${name ? `, ${name}` : ''}.`}
         actions={version && <span className="mt-4 block text-xs tabular-nums text-muted lg:hidden">v{version}</span>}
       />
-      {session.status === 'ready' && session.isAdmin && <MonthSoFar />}
       </div>
       {session.status === 'ready' ? <TodayLayout><Dashboard /></TodayLayout> : (
         <div className="space-y-2.5">

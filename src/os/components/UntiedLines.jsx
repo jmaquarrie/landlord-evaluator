@@ -45,7 +45,7 @@ export function UntiedLines({ entityId, onSaved }) {
             <div className="flex min-w-0 items-start gap-3">
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-ink">{l.description || l.category}</span>
-                <span className="block text-2xs text-muted">{[dayMonth(l.date), l.category].filter(Boolean).join(' · ')}</span>
+                <span className="block text-2xs text-muted">{[l.entity_name, dayMonth(l.date), l.category].filter(Boolean).join(' · ')}</span>
               </span>
               <span className={cx('shrink-0 tabular-nums', l.amount > 0 && 'text-brand')}>{money(l.amount)}</span>
             </div>

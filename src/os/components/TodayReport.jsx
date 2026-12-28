@@ -33,7 +33,7 @@ export default function TodayReport({ card }) {
     <Suspense fallback={<Card title={card.title}><Loading /></Card>}>
       {card.bare ? (
         <div>
-          <header className="mb-2 flex min-h-[28px] items-center justify-between gap-2"><Heading as="h2">{card.title}</Heading><div className="flex shrink-0 items-center"><CornerControls /></div></header>
+          <header className="mb-2 flex min-h-[28px] items-center justify-between gap-2"><Heading as="h2">{card.title}</Heading><CornerControls /></header>
           <CornerDone>{report}</CornerDone>
         </div>
       ) : report}

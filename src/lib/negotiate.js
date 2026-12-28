@@ -33,11 +33,10 @@ export function atPrice(a, price, target) {
   const brr = run();
   const monthly = holdYear({ monthlyRent: inputs.rent, loan: brr.refiLoan, balance: brr.refiLoan, rate: a.A.refi.rate, A: a.A, serviceCharge: inputs.serviceCharge }).net / 12;
   const out = {
-    price, cashIn: brr.cashIn, leftIn: brr.moneyLeftIn, monthly, keepsMortgage: brr.directMortgage,
+    price, cashIn: brr.cashIn, leftIn: brr.moneyLeftIn, monthly,
     perThousand: run({ purchasePrice: price + 1000 }).moneyLeftIn - brr.moneyLeftIn, fixes: null,
   };
-  // Keeping the first mortgage pays nothing back, so a target for money left in means nothing.
-  if (brr.directMortgage || brr.moneyLeftIn <= target) return out;
+  if (brr.moneyLeftIn <= target) return out;
   const cut = smallest((x) => run({ refurbCost: inputs.refurbCost - x }).moneyLeftIn <= target, 0, inputs.refurbCost);
   const rise = inputs.arv > 0 ? smallest((x) => run({ arv: inputs.arv + x }).moneyLeftIn <= target, 0, inputs.arv * 0.5) : null;
   return {
@@ -147,7 +146,7 @@ export function offerStatusPatch(deal, id, status, settings) {
   const price = offers.find((o) => o.id === id)?.amount;
   return {
     ...(accepted && price > 0 && !deal.projectId && !deal.propertyId
-      ? { purchasePrice: price, stage: nextMilestone(deal, settings, 'accepted') }
+      ? { purchasePrice: price, priceBefore: null, stage: nextMilestone(deal, settings, 'accepted') }
       : {}),
     offers: offers.map((o) => (o.id === id ? { ...o, status } : accepted && o.status === 'accepted' ? { ...o, status: 'superseded' } : o)),
   };

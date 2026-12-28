@@ -1,5 +1,6 @@
 // Vendor outreach: letters to owners of houses you would like to buy (off-market leads).
 // The app prints the letters; you post them. Nothing is sent from the app.
+import { NEW_DEAL_PLAN } from '../../../src/lib/defaults.js';
 import { audit } from './audit.js';
 import { badRequest, notFound } from './errors.js';
 import { newId, today } from './ids.js';
@@ -163,7 +164,7 @@ export async function targetToDeal(db, targetId, { actor = 'user' } = {}) {
       id: dealId, createdAt: new Date().toISOString(), stage: 'Lead', source: 'outreach', address: t.address, postcode: t.postcode || '',
       propertyType: 'terraced', beds: 3, askingPrice: 0, purchasePrice: 0, refurbCost: 0, arv: 0, rent: 0, signals: ['off-market'],
       listedOn: day, firstSeenOn: day, lastSeenOn: day, notes: `Owner replied to a letter (${t.sends || 1} sent).${t.notes ? ` ${t.notes}` : ''}`,
-      offers: [], refurbItems: [], monthsToRefi: 6, serviceCharge: 0, nation: 'england', tenure: 'freehold', priceHistory: [],
+      offers: [], refurbItems: [], ...NEW_DEAL_PLAN, serviceCharge: 0, nation: 'england', tenure: 'freehold', priceHistory: [],
     };
     await db.query('INSERT INTO deals (id, stage, data, owner_user_id) VALUES ($1, $2, $3, owner_user_for($4))', [dealId, 'Lead', JSON.stringify(data), actor]);
     await audit(db, { actor, action: 'create', recordType: 'deals', recordId: dealId, after: { source: 'outreach', address: t.address } });

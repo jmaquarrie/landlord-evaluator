@@ -141,7 +141,7 @@ export const PURCHASE_MODES = ['mortgage', 'remortgage', 'refinance'];
 /**
  * Buy, refurbish, refinance. `deal` needs purchasePrice, refurbCost, arv, rent
  * (monthly), monthsToRefi, and optional purchaseMode:
- *   'mortgage'    buy with a mortgage and keep it
+ *   'mortgage'    buy with a mortgage and keep it. No deal uses this now (planOf in defaults.js), only comparisons
  *   'remortgage'  buy with a mortgage, then replace it with one on the value after works
  *   'refinance'   buy with a bridge or cash, then a mortgage on the value after works
  * Returns every line of the cash waterfall. `bridge` is whichever first loan the refinance pays off.
@@ -231,7 +231,6 @@ export function calcBrr(deal, A) {
     ? Math.max(0, -holdYear({ monthlyRent: rent, loan: bridge, balance: bridge, rate: A.refi.rate, A, serviceCharge: Number(deal.serviceCharge) || 0 }).net / 12) * letMonths
     : 0;
   const mortgageFee = first ? bridge * (A.refi.productFeePct || 0) : 0;
-  const exitCharge = first ? bridge * Math.min(1, Math.max(0, Number(deal.earlyRepaymentPct) || 0)) : 0;
   const holding = A.refurb.holdingPerMonth * emptyMonths;
   const cashIn = deposit + stampDuty + purchaseFees + mortgageFee + bridgeFees + bridgeInterest + works + holding + letShortfall;
 
@@ -239,7 +238,7 @@ export function calcBrr(deal, A) {
   const refiLoan = Math.min(ltvLoan, icrLoan);
   const limitedBy = icrLoan < ltvLoan ? 'rent' : 'ltv';
   const refiFees = refiLoan * A.refi.productFeePct + A.refi.brokerFee + A.refi.valuationFee + A.refi.legals;
-  const released = refiLoan - bridge - exitCharge - refiFees;
+  const released = refiLoan - bridge - refiFees;
   const moneyLeftIn = cashIn - released;
 
   return {
@@ -262,7 +261,6 @@ export function calcBrr(deal, A) {
     letMonths,
     letShortfall,
     mortgageFee,
-    exitCharge,
     cashIn,
     refiLoan,
     ltvLoan,

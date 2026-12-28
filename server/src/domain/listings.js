@@ -1,3 +1,4 @@
+import { NEW_DEAL_PLAN } from '../../../src/lib/defaults.js';
 import {agentFields} from './researchRules.js';
 // Listing intake (portal alert emails -> deals) and rent comparables (to-let alerts).
 // n8n forwards each alert email to POST /api/intake/listings or /api/intake/rents, either as the
@@ -156,7 +157,7 @@ export async function ingestListings(db, listings, { actor = 'intake', via = 'em
       signals: [...new Set([...l.signals, ...(l.reduced ? ['price-cut'] : []), ...detectSignals(l.description || '')])],
       listedOn: l.listedOn || day, firstSeenOn: day, lastSeenOn: day, agent: l.agent, ...agentFields(l),
       notes: l.notes ?? (l.description ? (via === 'email' ? `From ${l.portal || 'alert'} email: ${l.description}` : `From the ${l.portal || 'agent'} page: ${l.description}`) : ''),
-      offers: [], refurbItems: [], monthsToRefi: 6, serviceCharge: 0, nation: l.nation || 'england', tenure: l.tenure || 'freehold', priceHistory: [],
+      offers: [], refurbItems: [], ...NEW_DEAL_PLAN, serviceCharge: 0, nation: l.nation || 'england', tenure: l.tenure || 'freehold', priceHistory: [],
       ...(l.leaseYears ? { leaseYears: l.leaseYears } : {}), ...(l.floorArea ? { floorArea: l.floorArea } : {}), ...(l.epc ? { epc: l.epc } : {}),
     };
     const { rows } = await db.query('INSERT INTO deals (id, stage, data, listing_key, owner_user_id) VALUES ($1, $2, $3, $4, owner_user_for($5)) RETURNING *', [id, 'Lead', JSON.stringify(data), key, actor]);

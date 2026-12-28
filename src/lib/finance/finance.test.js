@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { corporationTax, gainsTax, incomeTax, personalPropertyTax, purchaseTax } from './tax.js';
 import { balanceAfter, brrOfferIrr, calcBrr, computeIrr, dealForecast, dealIrr, dealReturns, holdYear, maxOffer, modelOfferPoints, monthlyPayment, project, requiredIcr, stressTests, xirr } from './deal.js';
-import { DEFAULT_ASSUMPTIONS, DEFAULT_BUY_BOX, mergeAssumptions } from '../defaults.js';
+import { DEFAULT_ASSUMPTIONS, DEFAULT_BUY_BOX, NEW_DEAL_PLAN, mergeAssumptions } from '../defaults.js';
 import { analyseDeal, dealInputs } from '../analyse.js';
 import { ceilingCheck, excludeBulk, rankSectors, streetStats, postcodeSector } from '../evidence.js';
 import { parseListing } from '../signals.js';
@@ -289,80 +289,29 @@ describe('listing parser', () => {
   });
 });
 
-describe('analyseDeal direct mortgage mode', () => {
-  it('preserves purchaseMode mortgage and monthsToRefi 0 in dealInputs', () => {
-    const inp = dealInputs({
-      purchasePrice: 99950,
-      refurbCost: 5000,
-      arv: 120000,
-      rent: 950,
-      purchaseMode: 'mortgage',
-      monthsToRefi: 0,
-    });
-    expect(inp.purchaseMode).toBe('mortgage');
-    expect(inp.monthsToRefi).toBe(0);
+describe('how a deal is paid for', () => {
+  const figures = { purchasePrice: 99950, refurbCost: 5000, arv: 120000, rent: 950 };
+  const plan = (more) => { const { purchaseMode, monthsToRefi } = dealInputs({ ...figures, ...more }); return [purchaseMode, monthsToRefi]; };
+
+  it('remortgages after 24 months when the first mortgage was kept, or nothing was chosen (F-620)', () => {
+    for (const saved of [{}, { monthsToRefi: 0 }, { purchaseMode: 'mortgage' }, { purchaseMode: 'mortgage', monthsToRefi: 6 }, { purchaseMode: 'remortgage' }, { purchaseMode: 'remortgage', monthsToRefi: 0 }]) {
+      expect(plan(saved)).toEqual(['remortgage', 24]);
+    }
+    expect(NEW_DEAL_PLAN).toEqual({ purchaseMode: 'remortgage', monthsToRefi: 24 });
   });
 
-  it('infers mortgage mode for legacy monthsToRefi 0 and respects explicit refinance with 0 months', () => {
-    const legacy = dealInputs({ purchasePrice: 99950, refurbCost: 5000, arv: 120000, rent: 950, monthsToRefi: 0 });
-    expect(legacy.purchaseMode).toBe('mortgage');
-    expect(legacy.monthsToRefi).toBe(0);
-
-    const refi0 = dealInputs({
-      purchasePrice: 99950,
-      refurbCost: 5000,
-      arv: 120000,
-      rent: 950,
-      purchaseMode: 'refinance',
-      monthsToRefi: 0,
-    });
-    expect(refi0.purchaseMode).toBe('refinance');
-    expect(refi0.monthsToRefi).toBe(0);
+  it('leaves a plan someone chose as it is', () => {
+    expect(plan({ purchaseMode: 'remortgage', monthsToRefi: 9 })).toEqual(['remortgage', 9]);
+    expect(plan({ purchaseMode: 'refinance', monthsToRefi: 0 })).toEqual(['refinance', 0]);
+    expect(plan({ purchaseMode: 'refinance' })).toEqual(['refinance', 6]);
+    expect(plan({ monthsToRefi: 6 })).toEqual(['refinance', 6]); // saved before there was a choice
   });
 
-  it('analyses direct mortgage deals consistently without flagging monthsToRefi as missing', () => {
-    const res = analyseDeal(
-      {
-        purchasePrice: 99950,
-        refurbCost: 5000,
-        arv: 120000,
-        rent: 950,
-        purchaseMode: 'mortgage',
-        monthsToRefi: 0,
-        research: true,
-      },
-      A,
-      DEFAULT_BUY_BOX,
-    );
-    expect(res.brr.directMortgage).toBe(true);
-    expect(res.brr.months).toBe(0);
-    expect(res.brr.refiLoan).toBeCloseTo(99950 * 0.75, 4);
-    expect(res.brr.equityAfterRefi).toBeCloseTo(120000 - 99950 * 0.75, 4);
-    expect(res.missing).not.toContain('monthsToRefi');
-    expect(res.needsAppraisal).toBe(false);
-  });
-
-  it('computes the expected non-refinance max offer under £40k SDLT threshold vs refinance at ARV', () => {
-    const customA = mergeAssumptions(A, {
-      purchase: { legals: 1650, survey: 400, otherFees: 0 },
-      refurb: { contingencyPct: 0.03 },
-      refi: { productFeePct: 0 },
-    });
-    const directInputs = dealInputs({
-      purchasePrice: 99950,
-      refurbCost: 5000,
-      arv: 120000,
-      rent: 950,
-      purchaseMode: 'mortgage',
-      monthsToRefi: 0,
-    });
-    const directBrr = calcBrr(directInputs, customA);
-    expect(directBrr.cashIn).toBeCloseTo(37185, 0);
-    expect(directBrr.moneyLeftIn).toBeCloseTo(directBrr.cashIn, 4);
-    expect(maxOffer(directInputs, customA, 10000)).toBe(11000);
-
-    const refi1mInputs = { ...directInputs, purchaseMode: 'refinance', monthsToRefi: 1 };
-    expect(maxOffer(refi1mInputs, customA, 10000)).toBeGreaterThan(80000);
+  it('gives a deal that kept its mortgage a max offer, and asks nothing more of it', () => {
+    const res = analyseDeal({ ...figures, purchaseMode: 'mortgage', monthsToRefi: 0, research: true }, A, DEFAULT_BUY_BOX);
+    expect(res.brr).toMatchObject({ directMortgage: false, months: 24 });
+    expect(res.maxOffer).toBeGreaterThan(0);
+    expect(res).toMatchObject({ missing: [], needsAppraisal: false });
   });
 
   describe('buying with a mortgage, then remortgaging on the value after works', () => {
@@ -389,19 +338,16 @@ describe('analyseDeal direct mortgage mode', () => {
       expect(at(max('remortgage', 6))).toBeLessThanOrEqual(10000);
       expect(at(max('remortgage', 6) + 500)).toBeGreaterThan(10000);
     });
-    it('counts an early repayment charge, and the fee on both mortgages', () => {
-      expect(run('remortgage', 6, { earlyRepaymentPct: 0.03 }).moneyLeftIn - run('remortgage', 6).moneyLeftIn).toBeCloseTo(74962.5 * 0.03, 6);
-      expect(max('remortgage', 6, { earlyRepaymentPct: 0.03 })).toBeLessThan(max('remortgage', 6));
+    it('counts the fee on both mortgages', () => {
       const fee = calcBrr({ ...base, purchaseMode: 'remortgage', monthsToRefi: 6 }, mergeAssumptions(own, { refi: { productFeePct: 0.01 } }));
       expect(fee.moneyLeftIn - run('remortgage', 6).moneyLeftIn).toBeCloseTo(749.625 + 1125, 6);
     });
-    it('is kept through the whole analysis, and no max offer is given when the mortgage is kept', () => {
+    it('is kept through the whole analysis', () => {
       const box = { ...DEFAULT_BUY_BOX, maxLeftIn: 10000 };
-      const a = analyseDeal({ ...base, purchaseMode: 'remortgage', monthsToRefi: 6, earlyRepaymentPct: 0.03 }, own, box);
+      const a = analyseDeal({ ...base, purchaseMode: 'remortgage', monthsToRefi: 6 }, own, box);
       expect(a.brr.purchaseMode).toBe('remortgage');
-      expect(a.maxOffer).toBe(max('remortgage', 6, { earlyRepaymentPct: 0.03 }));
+      expect(a.maxOffer).toBe(max('remortgage', 6));
       expect(analyseDeal({ ...base, purchaseMode: 'remortgage', monthsToRefi: 0 }, own, box).brr.months).toBe(24);
-      expect(analyseDeal({ ...base, purchaseMode: 'mortgage' }, own, box).maxOffer).toBeNull();
       expect(stressTests({ ...base, purchaseMode: 'remortgage', monthsToRefi: 6 }, own, 10000).map((s) => s.id)).toContain('time');
     });
   });

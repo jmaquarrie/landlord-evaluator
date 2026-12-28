@@ -21,7 +21,7 @@ export async function offerMove(before, after, tasks, onSaved) {
   if (!(await confirmDialog({
     title: many ? `Move ${waiting.length} waiting tasks too?` : 'Move the waiting task too?',
     message: `“${after.name}” is now due ${far}. ${names} ${many ? 'wait' : 'waits'} for it. Move ${many ? 'them' : 'it'} ${far} as well?`,
-    confirmLabel: many ? 'Move them' : 'Move it', cancelLabel: 'Leave as they are', danger: false,
+    confirmLabel: many ? 'Move them' : 'Move it', cancelLabel: 'Leave as they are', danger: false, mustAnswer: true,
   }))) return;
   for (const t of waiting) onSaved(await api.patch(`/api/tasks/${t.id}`, movedDates(t, days)));
 }

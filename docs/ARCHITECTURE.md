@@ -130,7 +130,7 @@ Types (`<type>`): `people`, `entities`, `entity-shares`, `properties`, `property
 | Method | Path | What |
 | --- | --- | --- |
 | GET | `/api/health` | No auth |
-| GET | `/api/connections?check=1` | Owner. Every outside service with `state` (working, ready, problem, off) and `detail`; `check` asks Hermes, n8n and Vapi |
+| GET | `/api/connections?check=1` | Owner. Every outside service with `state` (working, ready, problem, off) and `detail`; `check` asks Hermes, n8n, Vapi and Companies House |
 | GET | `/api/pages-in-use` | Which pages that start empty have ever held anything |
 | GET, POST | `/api/properties/:id/log` | Owner. What happened at a property; POST `{ text }` adds a note |
 | GET | `/api/entities/:id/ownership?at=YYYY-MM-DD` | Shares in force, problems (not 100%), look-through and income tax split |
@@ -157,9 +157,11 @@ Types (`<type>`): `people`, `entities`, `entity-shares`, `properties`, `property
 | PATCH | `/api/freeagent/transactions/:id` | `{ statement_id }` to match, or `{ match_status: ignored\|unmatched }` |
 | GET | `/api/freeagent/reconciliation?entity_id=` | Each posted statement's share per entity, with its bank line and status paid/waiting/missing |
 | GET | `/api/projects/:id/budget` | `{ budget, ledger, rows: [{ category, budget, actual, remaining, over, unbudgeted, usedPercent }], totals }` |
-| POST | `/api/entities/:id/companies-house` | Fill `accounts_due`, `confirmation_due`, `company_status` from Companies House (needs `COMPANIES_HOUSE_API_KEY`) |
+| POST | `/api/entities/:id/companies-house` | Fill `accounts_due`, `confirmation_due`, `company_status` from Companies House, with the key from Settings › Connections or `COMPANIES_HOUSE_API_KEY` |
 | POST | `/api/companies-house/refresh` | Owner: refresh every company, for a weekly n8n schedule |
 | GET | `/api/companies-house/config` | `{ available }` |
+| GET, PUT | `/api/companies-house/key` | Owner. `{ configured, source }`, never the key. PUT `{ key }` saves it sealed in `app_secrets`, and an empty one removes it (signed in only). `POST …/key/check` tries it |
+| GET, PATCH | `/api/rent-ledger`, `/api/rent-ledger/:id` | Rent expected and received for each month. PATCH takes `received_amount`, `ledger_line_id` (money in the books, which gives the amount), `status` or `notes`. `GET …/:id/lines` lists the transactions it could be |
 | GET/PUT | `/api/state` | Browser app state; GET includes `serverTime`. PUT replaces (deals missing from the body are deleted), except deals created on the server after `?pulledAt=` (the browser's last read): those are kept and returned in `newDeals`, and the browser adds them |
 | POST | `/api/import` | Browser backup file. Adds and updates; never deletes |
 | GET | `/api/config/templates?kind=&all=true` | Latest version of each (or all versions) |
@@ -249,7 +251,6 @@ tokens. Use it for any new AI feature.
 
 | Method | Path | What it does |
 |---|---|---|
-| GET | `/api/review/month-so-far?entity_id=&property_id=` | Owner, not managers. The month in a few words for Today, written daily by AI from 6am (`monthSoFar.js`, table `month_notes`, setting `month_note`). `writing: true` means ask again shortly. POST writes it again now |
 | GET | `/api/review/record-summary?type=&id=` | Owner, not managers. A property, deal, contact or company in a few sentences by AI (`recordSummary.js`, table `record_summaries`, setting `record_summary`). `writing: true` means ask again shortly. POST `/again` forgets them all, after the prompt changed |
 | GET | `/api/refurb/history` | Owner. Per project refurb spend (setting `refurb_history` leaves out categories), £/m², overrun vs plan, median price per line item (`src/lib/refurb.js`) |
 | GET | `/api/projects/:id/review` | Planned (linked deal) vs actual: purchase, refurb, value, rent, months to refinance (`projects.data.review`), money left in, budget overruns |
