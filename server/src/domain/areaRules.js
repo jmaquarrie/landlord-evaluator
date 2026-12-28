@@ -65,6 +65,7 @@ const PLACE = ['properties', 'deals'];
 // First match wins. [methods or null for all, address, who]
 const RULES = [
   // Their own account, and what every page needs
+  ['GET', /^\/api\/today\/briefing$/, 'finance'],
   [null, /^\/api\/(auth|notifications|brief|push|today|events|health|record-names|voice|saved-views|pages-in-use)(\/|$)/, 'own'],
   [null, /^\/api\/public\/(sign|share)(\/|$)/, 'own'],
   // Which area each request or link needs is checked again in domain/signing.js and domain/shareLinks.js.

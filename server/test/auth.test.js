@@ -247,6 +247,7 @@ describe('per-entity access', () => {
   it('keeps investor records, modelling, insights and sync edits owner-only', async () => {
     for (const path of ['', '/search?q=sample', '/history/' + ids.houseA])
       expect((await call('GET', '/api/investor' + path, null, 'spouse')).status).toBe(403);
+    expect((await call('GET', '/api/today/briefing', null, 'spouse')).status).toBe(403);
     for (const path of ['scenario', 'insights', 'start', 'complete', 'allocate'])
       expect((await call('POST', '/api/investor/' + path, {}, 'spouse')).status).toBe(403);
     expect((await call('PATCH', '/api/state', {}, 'spouse')).status).toBe(403);
