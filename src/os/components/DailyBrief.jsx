@@ -10,7 +10,7 @@ const fullDay = (iso) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB'
 /** Asks whether the rest of the project should wait too (F-584). */
 export function ProjectToo({ project, busy, onYes, onNo }) {
   return (
-    <span className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-line/80 pt-2">
+    <span className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-2">
       <span>Do the same for the other {project.tasks === 1 ? 'open task' : `${project.tasks} open tasks`} in “{project.name}”?</span>
       <span className="flex items-center gap-1.5"><Button disabled={busy} onClick={onYes}>Yes</Button><Button disabled={busy} onClick={onNo}>No</Button></span>
     </span>
@@ -24,14 +24,14 @@ const TILES = { danger: 'bg-rose-50 text-rose-700', warning: 'bg-amber-50 text-a
 function BriefRow({ item, busy, onAnswer, on }) {
   const tone = item.urgent ? 'danger' : item.legal ? 'warning' : 'neutral';
   return (
-    <li className="flex items-start gap-2.5 py-2.5">
-      <span aria-hidden="true" className={cx('mt-0.5 hidden h-7 w-7 shrink-0 items-center justify-center rounded-lg sm:flex', TILES[tone])}><Glyph name={KIND_ICONS[item.kind] || 'flag'} /></span>
+    <li className="flex items-center gap-2.5 py-2.5">
+      <span aria-hidden="true" className={cx('hidden h-7 w-7 shrink-0 items-center justify-center rounded-lg sm:flex', TILES[tone])}><Glyph name={KIND_ICONS[item.kind] || 'flag'} /></span>
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <span className="text-sm font-medium text-ink">{on ? item.title.replace(` · ${on}`, '') : item.title}</span>
+          <span className="text-sm font-medium leading-snug text-ink">{on ? item.title.replace(` · ${on}`, '') : item.title}</span>
           <Tag tone={tone}>{item.due_on ? dueLabel(item.due_on) : item.label}</Tag>
         </div>
-        {item.why && <p className="mt-0.5 text-xs text-muted">{item.why}</p>}
+        {item.why && <p className="mt-0.5 text-xs leading-snug text-muted">{item.why}</p>}
       </div>
       <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
         <ActionsMenu icon="more" label={`More for ${item.title}`} disabled={busy} items={[
@@ -42,7 +42,7 @@ function BriefRow({ item, busy, onAnswer, on }) {
           !item.legal && 'divider',
           !item.legal && { label: 'Not useful', hint: 'Show fewer', onClick: () => onAnswer(item, 'not_useful') },
         ]} />
-        <Button href={item.action.href}>{item.action.label}</Button>
+        <Button href={item.action.href} aria-label={`Open ${item.title}`} title={item.action.label}>Open</Button>
       </div>
     </li>
   );
@@ -92,7 +92,7 @@ export default function DailyBrief({ Card, section, title, filter, count, on, ch
       )}
       {brief.loading && !brief.data ? <Loading /> : (
         <>
-          {items.length > 0 ? <ul className="divide-y divide-line/80">{items.map((i) => <BriefRow key={i.key} item={i} busy={busy} onAnswer={answer} on={on} />)}</ul>
+          {items.length > 0 ? <ul className="divide-y divide-line">{items.map((i) => <BriefRow key={i.key} item={i} busy={busy} onAnswer={answer} on={on} />)}</ul>
             : brief.data && <p className="text-sm text-muted">Nothing to put first today.</p>}
           {count > 0 && <TextButton aria-expanded={all} onClick={() => setAll((v) => !v)} className="mt-2.5">{all ? 'Show less' : `Show all (${count})`}</TextButton>}
           {all && <div className="mt-1.5 border-t border-line pt-1.5">{children}</div>}
