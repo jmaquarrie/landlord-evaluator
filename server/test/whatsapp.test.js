@@ -1,7 +1,10 @@
 // Tests for WhatsApp phone normalisation, webhook security, deduplication, contact matching,
 // approval-gated sending (n8n and Cloud API), and manager area access.
+import { execFileSync } from 'node:child_process';
 import { createHmac } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
+import https from 'node:https';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -186,6 +189,37 @@ describe('whatsapp webhook, threads, approvals, and access control', () => {
     const thread = (await call('GET', `/api/whatsapp/threads/${encodeURIComponent('+447700900123')}`, undefined, owner)).body;
     expect(thread.messages.filter((m) => m.direction === 'out')).toHaveLength(2);
     expect(thread.unread_count).toBe(0);
+  });
+
+  it('sends through n8n at home with its own certificate, and shows why n8n could not send', async () => {
+    execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', `${dir}/k`, '-out', `${dir}/c`, '-days', '2', '-subj', '/CN=n8n'], { stdio: 'ignore' });
+    const seen = [];
+    let answer = [200, { ok: true, wa_message_id: 'wamid.home-1' }];
+    const n8n = https.createServer({ key: readFileSync(`${dir}/k`), cert: readFileSync(`${dir}/c`) }, (req, res) => {
+      seen.push(req.headers['x-webhook-secret']);
+      req.resume().on('end', () => res.writeHead(answer[0]).end(JSON.stringify(answer[1])));
+    });
+    await new Promise((r) => { n8n.listen(0, '127.0.0.1', r); });
+    const send = async (body) => {
+      const item = (await call('POST', '/api/whatsapp/reply', { to_phone: '07700 900123', body }, owner)).body;
+      return runAppExecutor(db, await decide(db, item.id, { decision: 'approve' }, { actor: 'owner' }), { env });
+    };
+    try {
+      await call('PUT', '/api/whatsapp/config', { mode: 'n8n', n8n_outbound_url: `https://127.0.0.1:${n8n.address().port}/webhook/nectaros/whatsapp-send` }, owner);
+      expect(await send('On my way')).toMatchObject({ status: 'done', result: { wa_message_id: 'wamid.home-1' } });
+      expect(seen).toEqual(['my-shared-secret']);
+      answer = [502, { error: 'Access token has expired' }];
+      expect(await send('Still coming')).toMatchObject({ status: 'failed', result: { error: 'Access token has expired' } });
+      await call('PUT', '/api/whatsapp/config', { n8n_outbound_url: 'n8n/webhook' }, owner);
+      expect((await send('Hello')).result.error).toContain('not a full web address');
+    } finally { n8n.close(); }
+  });
+
+  it.each(['n8n-whatsapp-receive.json', 'n8n-whatsapp-send.json'])('ships %s, which only joins nodes that exist and holds no sign-in', (file) => {
+    const w = JSON.parse(readFileSync(new URL(`../../connectors/hermes-workshop/${file}`, import.meta.url)));
+    const names = new Set(w.nodes.map((n) => n.name));
+    for (const [from, { main }] of Object.entries(w.connections)) for (const t of [{ node: from }, ...main.flat()]) expect(names.has(t.node)).toBe(true);
+    expect(w.nodes.some((n) => n.credentials)).toBe(false);
   });
 
   it('enforces manager area and member restrictions and hides config from non-owners', async () => {

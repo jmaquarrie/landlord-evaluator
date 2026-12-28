@@ -5,6 +5,7 @@ import { createApproval } from './approvals.js';
 import { badRequest, notFound } from './errors.js';
 import { publishEvent } from './events.js';
 import { newId } from './ids.js';
+import { postWebhook } from './lanRequest.js';
 import { setting } from './settings.js';
 
 const THREAD_STATUSES = new Set(['new', 'read', 'replied', 'archived']);
@@ -433,19 +434,16 @@ export async function sendApprovedWhatsapp(db, approval, { fetchImpl = fetch, en
     if (!cfg.n8n_outbound_url) {
       return { ok: false, result: { error: 'Configure a WhatsApp n8n webhook URL or Cloud API phone number ID in WhatsApp settings first.' } };
     }
-    const headers = { 'content-type': 'application/json' };
-    if (cfg.webhook_secret) headers['x-webhook-secret'] = cfg.webhook_secret;
-    const res = await fetchImpl(cfg.n8n_outbound_url, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({
-        to: toPhone,
-        body,
-        approval_id: approval.id,
-        contact_id: p.contact_id || null,
-        property_id: p.property_id || null,
-      }),
-    });
+    let target;
+    try { target = new URL(cfg.n8n_outbound_url); } catch { return { ok: false, result: { error: 'The n8n address in WhatsApp setup is not a full web address.' } }; }
+    // n8n at home often has its own certificate, which plain fetch refuses.
+    const res = await postWebhook(target, JSON.stringify({
+      to: toPhone,
+      body,
+      approval_id: approval.id,
+      contact_id: p.contact_id || null,
+      property_id: p.property_id || null,
+    }), { fetchImpl, headers: cfg.webhook_secret ? { 'x-webhook-secret': cfg.webhook_secret } : {} });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) return { ok: false, result: { error: data?.error || `n8n webhook returned ${res.status}` } };
     waMessageId = data?.wa_message_id || data?.message_id || null;

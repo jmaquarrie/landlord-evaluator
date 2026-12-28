@@ -48,7 +48,7 @@ export async function postWebhook(url, body, { fetchImpl = fetch, headers = {} }
     return fetchImpl(url.href, { method: 'POST', headers: sent, body, signal: AbortSignal.timeout(15000), redirect: 'error' });
   }
   const bytes = Buffer.from(body);
-  const { status } = await lanRequest(url, 'POST', { ...sent, 'content-length': bytes.length }, bytes);
+  const { status, body: answer } = await lanRequest(url, 'POST', { ...sent, 'content-length': bytes.length }, bytes);
   if (status >= 300 && status < 400) throw new Error('it sent NectarOS to another page');
-  return { status, ok: status >= 200 && status < 300 };
+  return { status, ok: status >= 200 && status < 300, json: async () => JSON.parse(answer.toString('utf8')) };
 }

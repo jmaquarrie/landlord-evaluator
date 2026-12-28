@@ -1,0 +1,114 @@
+{
+  "name": "NectarOS · Send approved WhatsApp replies",
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false,
+    "saveExecutionProgress": false
+  },
+  "nodes": [
+    {
+      "name": "Approved reply",
+      "id": "e5b21d72-8c1f-4b66-9a22-444444444401",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "nectaros/whatsapp-send",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "webhookId": "e5b21d72-8c1f-4b66-9a22-4444444444a1"
+    },
+    {
+      "name": "Send WhatsApp",
+      "id": "e5b21d72-8c1f-4b66-9a22-444444444402",
+      "type": "n8n-nodes-base.whatsApp",
+      "typeVersion": 1.2,
+      "position": [
+        260,
+        0
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "phoneNumberId": "",
+        "recipientPhoneNumber": "={{ $json.body.to }}",
+        "messageType": "text",
+        "textBody": "={{ $json.body.body }}",
+        "additionalFields": {}
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "name": "Tell NectarOS it was sent",
+      "id": "e5b21d72-8c1f-4b66-9a22-444444444403",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        540,
+        -100
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: true, wa_message_id: $json.messages?.[0]?.id || null }) }}",
+        "options": {}
+      }
+    },
+    {
+      "name": "Tell NectarOS it failed",
+      "id": "e5b21d72-8c1f-4b66-9a22-444444444404",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        540,
+        100
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ error: String($json.error?.message || $json.error || 'n8n could not send it').slice(0, 300) }) }}",
+        "options": {
+          "responseCode": 502
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Approved reply": {
+      "main": [
+        [
+          {
+            "node": "Send WhatsApp",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send WhatsApp": {
+      "main": [
+        [
+          {
+            "node": "Tell NectarOS it was sent",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Tell NectarOS it failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}
