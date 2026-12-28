@@ -2,7 +2,7 @@ import { BlockedBy, offerMove } from '../components/TaskChain.jsx';
 import { waitingIds } from '../../lib/taskChain.js';
 import EventLink from '../components/EventLink.jsx';
 import { useEffect, useMemo, useState } from 'react';
-import { Avatar, Button, Card, EmptyState, TextButton, cx, BackLink, Heading, Caret, Glyph, Tag } from '../../components/ui.jsx';
+import { Avatar, Button, Card, EmptyState, IconButton, TextButton, cx, BackLink, Heading, Caret, Glyph, Tag } from '../../components/ui.jsx';
 import { navigate, useNewLink } from '../../router.js';
 import { noticeDialog } from '../ConfirmDialog.jsx';
 import { chooseOneShot } from '../components/OneShotChooser.jsx';
@@ -17,6 +17,7 @@ import { rankOf } from '../../lib/reorder.js';
 import {assigneeTop,assigneeValue, states, priorities, groupBy, outline, statusOf, statusPatch } from '../../lib/taskWorkspace.js';
 import GanttChart from '../components/GanttChart.jsx';
 import ListBar, { ListFrame } from '../components/ListBar.jsx';
+import RecordDrawer from '../components/RecordDrawer.jsx';
 import SortableTaskRows from '../components/SortableTaskRows.jsx';
 import TaskBoard from '../components/TaskBoard.jsx';
 import TaskEditorModal from '../components/TaskEditorModal.jsx';
@@ -87,6 +88,7 @@ function Workspace({projectId,taskId,only}) {
   const setOneShotTask=task=>chooseOneShot({ type:'task', id:task.id, name:task.name });
   const [error,setError] = useState(null);
   const [busy,setBusy] = useState(false);
+  const [peekProjectId,setPeekProjectId] = useState(null);
   const [undoBar,offerUndo] = useUndo();
   const people = useMemo(()=>new Map((contacts.data || []).map(c=>[c.id,c.name])),[contacts.data]);
   const propById = useMemo(()=>new Map((propertiesLoad.data || []).map(pr=>[pr.id,pr])),[propertiesLoad.data]);
@@ -325,6 +327,7 @@ function Workspace({projectId,taskId,only}) {
                         <div className="hidden h-1 w-20 rounded-full bg-ink/10 sm:block">
                           <div className="h-full rounded-full bg-emerald-600" style={{width:(prog.total ? prog.done/prog.total*100 : 0)+'%'}}/>
                         </div>
+                        <IconButton icon="eye" label={`Quick peek ${p.name}`} onClick={() => setPeekProjectId(p.id)} />
                         <a href={'#/project/'+p.id} className="text-xs font-medium text-ink hover:underline">Details</a>
                       </div>
                     </div>
@@ -396,5 +399,13 @@ function Workspace({projectId,taskId,only}) {
       onSave={async patch=>{if (Object.keys(patch).length) await save(edit,patch);close();}}
       onDelete={async()=>{await api.del('/api/tasks/'+edit.id);tasks.setData(list=>list.filter(t=>t.id!==edit.id));close();}}
       onComment={replace} onMoved={()=>tasks.reload()}/>}
+    <RecordDrawer
+      type="project"
+      id={peekProjectId}
+      ids={scope.map((p) => p.id)}
+      onClose={() => setPeekProjectId(null)}
+      onPickId={setPeekProjectId}
+      onSaved={() => projects.reload()}
+    />
   </>;
 }

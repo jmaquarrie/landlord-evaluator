@@ -10,7 +10,7 @@ import { AttachmentsPanel, ErrorNotice, RecordError, Loading, RequireServer, Tab
 import { money } from '../fields.js';
 import { dayMonth, dueLabel, dueTone, kindLabel, sharePct, todayIso } from '../format.js';
 import { EntityModal, PersonModal } from './PortfolioPage.jsx';
-import RecordPage, { Details } from '../components/RecordPage.jsx';
+import RecordPage, { Details, InlineRow } from '../components/RecordPage.jsx';
 import FormModal, { Fields, More } from '../components/FormModal.jsx';
 
 const BASIS = {
@@ -93,9 +93,32 @@ function Entity({ id }) {
       </>}
       details={<>
         <Details rows={[
+          <InlineRow
+            key="company_number"
+            label="Company number"
+            field="company_number"
+            value={e.company_number || ''}
+            canEdit={session.isOwner}
+            onSave={async (patch) => {
+              const saved = await api.patch(`/api/entities/${e.id}`, patch);
+              entity.setData(saved);
+              toastSaved('Entity updated');
+            }}
+          />,
           <Row key="freeagent" label="FreeAgent account" value={e.freeagent_account || '—'} />,
           ...(defs.data || []).filter((d) => !d.archived).map((d) => <Row key={d.key} label={d.label} value={formatCustom(d, e.custom?.[d.key])} />),
-          e.notes && <p key="notes" className="pt-1.5 text-sm text-muted">{e.notes}</p>,
+          <InlineRow
+            key="notes"
+            label="Notes"
+            field="notes"
+            value={e.notes || ''}
+            canEdit={session.isOwner}
+            onSave={async (patch) => {
+              const saved = await api.patch(`/api/entities/${e.id}`, patch);
+              entity.setData(saved);
+              toastSaved('Entity updated');
+            }}
+          />,
         ]} />
         <Card title="Who owns what">
           <TextInput label="As at" type="date" value={at} onChange={(v) => v && setAt(v)} />

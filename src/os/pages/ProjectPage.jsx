@@ -13,7 +13,7 @@ import { toastSaved } from '../toast.js';
 import { api, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 import { useSession } from '../session.jsx';
-import RecordPage, { Details } from '../components/RecordPage.jsx';
+import RecordPage, { Details, InlineRow } from '../components/RecordPage.jsx';
 import RecordOwner from '../components/RecordOwner.jsx';
 import { EntityChip, ErrorNotice, RecordError, Loading, RequireServer, SkeletonDetail } from '../components.jsx';
 import DriveFiles from '../DriveFiles.jsx';
@@ -245,6 +245,39 @@ function Project({ id, address }) {
       </>}
       note={<SourceEmails type="projects" id={p.id} />}
       details={<Details rows={[
+          <InlineRow
+            key="status"
+            label="Status"
+            field="status"
+            type="select"
+            options={[
+              { value: 'active', label: 'Active' },
+              { value: 'on_hold', label: 'On hold' },
+              { value: 'completed', label: 'Completed' },
+              { value: 'archived', label: 'Archived' },
+            ]}
+            value={p.status || 'active'}
+            canEdit={canWrite}
+            onSave={async (patch) => {
+              const saved = await api.patch(`/api/projects/${p.id}`, patch);
+              project.setData(saved);
+              toastSaved('Project updated');
+            }}
+          />,
+          <InlineRow
+            key="target_end"
+            label="Target finish"
+            field="target_end"
+            type="date"
+            value={p.target_end || ''}
+            display={p.target_end ? dayMonth(p.target_end) : '—'}
+            canEdit={canWrite}
+            onSave={async (patch) => {
+              const saved = await api.patch(`/api/projects/${p.id}`, patch);
+              project.setData(saved);
+              toastSaved('Project updated');
+            }}
+          />,
           row('Property', p.property_id && <a className={go} href={'#/property/' + p.property_id}>{property || 'Property'}</a>),
           row('Bought from', p.deal_id && <a className={go} href={'#/deal/' + p.deal_id}>Original deal</a>),
           row('Purchase', p.deal_id && !p.property_id && <a className={go} href={'#/deal/' + p.deal_id + '?complete=1'}>Record completion</a>),

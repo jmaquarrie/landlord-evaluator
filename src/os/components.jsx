@@ -308,9 +308,31 @@ export function TableHeader({ title, subtitle, info, actions }) {
 /**
  * Lines between columns and a picture on each name. Use ListTable for one that fills the page. Columns can also give `icon`, `head` (in place of the name) and `onHide`. `foot` goes under the rows.
  */
-export function Table({ columns, rows, groups, onRowClick, empty, rowKey = (r) => r.id, sticky = false, sort = null, onSort = null, grid = true, rowProps, foot, label }) {
+export function Table({ columns, rows, groups, onRowClick, empty, rowKey = (r) => r.id, sticky = false, sort = null, onSort = null, grid = true, rowProps, foot, label, widths = null, onResize = null, onReorder = null }) {
   const parts = groups?.filter((g) => g.rows.length) || (rows?.length ? [{ id: 'all', rows }] : []);
   if (!parts.length) return empty ?? null;
+  const specialStart = new Set(['select', 'tick', 'check']);
+  const specialEnd = new Set(['actions', 'action', 'menu']);
+  const firstDataKey = columns.find((col) => !specialStart.has(col.key) && !specialEnd.has(col.key))?.key;
+  const isMovable = (col) => Boolean(grid && onReorder && !specialStart.has(col.key) && !specialEnd.has(col.key) && col.key !== firstDataKey);
+  const startResize = (e, key) => {
+    if (!onResize) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const th = e.currentTarget.closest('th');
+    const startX = e.clientX;
+    const startWidth = th ? th.getBoundingClientRect().width : 160;
+    const onMove = (ev) => {
+      const next = Math.max(80, Math.round(startWidth + (ev.clientX - startX)));
+      onResize(key, next);
+    };
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+  };
   return (
     <DataTable sticky={sticky} grid={grid} label={label}>
       <thead>
@@ -318,12 +340,34 @@ export function Table({ columns, rows, groups, onRowClick, empty, rowKey = (r) =
           {columns.map((c) => {
             const canSort = Boolean(c.sortable && onSort);
             const activeSort = sort?.key === c.key ? sort.dir : null;
+            const movable = isMovable(c);
+            const resizable = Boolean(grid && onResize && !specialStart.has(c.key) && !specialEnd.has(c.key));
+            const colWidth = widths?.[c.key];
             return (
               <th
                 key={c.key}
                 scope="col"
                 aria-sort={activeSort ? (activeSort === 'desc' ? 'descending' : 'ascending') : undefined}
-                className={cx('whitespace-nowrap', grid && 'group', c.align === 'right' && 'text-right', c.className)}
+                style={colWidth ? { width: colWidth, minWidth: colWidth } : undefined}
+                draggable={movable || undefined}
+                onDragStart={movable ? (e) => {
+                  e.dataTransfer.effectAllowed = 'move';
+                  e.dataTransfer.setData('text/x-nectar-col', c.key);
+                } : undefined}
+                onDragOver={movable ? (e) => {
+                  if (e.dataTransfer.types.includes('text/x-nectar-col')) {
+                    e.preventDefault();
+                    e.dataTransfer.dropEffect = 'move';
+                  }
+                } : undefined}
+                onDrop={movable ? (e) => {
+                  const fromKey = e.dataTransfer.getData('text/x-nectar-col');
+                  if (fromKey && fromKey !== c.key) {
+                    e.preventDefault();
+                    onReorder(fromKey, c.key);
+                  }
+                } : undefined}
+                className={cx('whitespace-nowrap', grid && 'group relative', c.align === 'right' && 'text-right', c.className)}
               >
                 {c.head ?? (grid && c.label) ? c.head ?? (
                   <span className={cx('flex items-center gap-1.5', c.align === 'right' && 'justify-end')}>
@@ -343,6 +387,20 @@ export function Table({ columns, rows, groups, onRowClick, empty, rowKey = (r) =
                     {activeSort && <Glyph name={activeSort === 'desc' ? 'down' : 'up'} className="!h-3 !w-3 text-brand" />}
                   </button>
                 ) : (c.label || <span className="sr-only">Actions</span>)}
+                {resizable && (
+                  <div
+                    role="separator"
+                    aria-orientation="vertical"
+                    aria-label={`Resize ${c.label || c.key} column`}
+                    title="Drag to resize column (double-click to reset)"
+                    onPointerDown={(e) => startResize(e, c.key)}
+                    onDoubleClick={(e) => {
+                      e.stopPropagation();
+                      onResize(c.key, null);
+                    }}
+                    className="absolute inset-y-0 right-0 z-10 w-1.5 cursor-col-resize select-none transition-colors hover:bg-brand/40"
+                  />
+                )}
               </th>
             );
           })}
@@ -366,11 +424,18 @@ export function Table({ columns, rows, groups, onRowClick, empty, rowKey = (r) =
               {...rowProps?.(r)}
               className={cx(onRowClick && 'cursor-pointer', rowProps?.(r)?.className)}
             >
-              {columns.map((c) => (
-                <td key={c.key} className={cx('align-middle', !c.wrap && 'whitespace-nowrap', c.align === 'right' && 'text-right tabular-nums', c.className)}>
-                  {c.render ? c.render(r) : (r[c.key] ?? '—')}
-                </td>
-              ))}
+              {columns.map((c) => {
+                const colWidth = widths?.[c.key];
+                return (
+                  <td
+                    key={c.key}
+                    style={colWidth ? { width: colWidth, minWidth: colWidth } : undefined}
+                    className={cx('align-middle', !c.wrap && 'whitespace-nowrap', c.align === 'right' && 'text-right tabular-nums', c.className)}
+                  >
+                    {c.render ? c.render(r) : (r[c.key] ?? '—')}
+                  </td>
+                );
+              })}
             </tr>
           ))}
         </tbody>

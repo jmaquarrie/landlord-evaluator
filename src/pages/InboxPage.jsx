@@ -3,11 +3,14 @@ import { useStore } from '../state/store.jsx';
 import { analyseDeal } from '../lib/analyse.js';
 import { gbp, gbpK } from '../lib/format.js';
 import { dealStages, inactiveFrom, isInactiveDeal } from '../lib/defaults.js';
-import { Button, EmptyState, IconButton, Tag, cx } from '../components/ui.jsx';
+import { Button, EmptyState, IconButton, Picker, Tag, cx } from '../components/ui.jsx';
 import DealBoard, { stageTone } from '../components/DealBoard.jsx';
 import { ScoreRing } from '../components/DealScore.jsx';
 import ListBar, { ListFrame } from '../os/components/ListBar.jsx';
 import ListTable from '../os/components/ListTable.jsx';
+import BulkBar from '../os/components/BulkBar.jsx';
+import InlineCell from '../os/components/InlineCell.jsx';
+import { toastSaved } from '../os/toast.js';
 import SignalTags from '../components/SignalTags.jsx';
 import AddDealModal from '../components/AddDealModal.jsx';
 import RecordDrawer from '../os/components/RecordDrawer.jsx';
@@ -42,9 +45,10 @@ function useFilter(key, initial, persist = false) {
 }
 
 export default function InboxPage() {
-  const { deals, assumptions, buyBox, settings } = useStore();
+  const { deals, assumptions, buyBox, settings, updateDeal } = useStore();
   const [adding, setAdding] = useState(false);
   const [peekId, setPeekId] = useState(null);
+  const [selected, setSelected] = useState(() => new Set());
   useNewLink('deal', () => setAdding(true));
   const [onlyPassing, setOnlyPassing] = useFilter('passing',false);
   const [stage, setStage] = useFilter('stage','active');
@@ -73,6 +77,43 @@ export default function InboxPage() {
       return y.a.score - x.a.score;
     });
 
+  const stages = dealStages(settings);
+  const stageOptions = stages.map((s) => ({ value: s, label: s }));
+  const allSelected = visible.length > 0 && visible.every(({ deal }) => selected.has(deal.id));
+  const toggleDeal = (id) => setSelected((prev) => {
+    const next = new Set(prev);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    return next;
+  });
+  const saveDealInline = (dealId, patch) => {
+    updateDeal(dealId, patch);
+    toastSaved('Deal updated');
+  };
+  const bulkMoveStage = (nextStage) => {
+    if (!nextStage) return;
+    for (const id of selected) updateDeal(id, { stage: nextStage });
+    toastSaved(`Moved ${selected.size} deal${selected.size === 1 ? '' : 's'} to ${nextStage}`);
+    setSelected(new Set());
+  };
+  const exportDealsCsv = () => {
+    const picked = visible.filter(({ deal }) => selected.size === 0 || selected.has(deal.id));
+    const head = ['Address', 'Postcode', 'Stage', 'Asking', 'Offer', 'Max offer', 'Left in', 'Cashflow', 'Score'];
+    const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const lines = picked.map(({ deal, a }) => [
+      deal.address, deal.postcode, deal.stage, deal.askingPrice ?? '', deal.offerPrice ?? '',
+      a.needsAppraisal ? '' : a.maxOffer ?? '', a.needsAppraisal ? '' : a.brr.moneyLeftIn ?? '',
+      a.needsAppraisal ? '' : a.monthly ?? '', a.needsAppraisal ? '' : a.score ?? '',
+    ].map(esc).join(','));
+    const csv = [head.map(esc).join(','), ...lines].join('\n');
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `deals-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   const passing = rows.filter((r) => r.a.passes && !isInactiveDeal(r.deal, settings)).length;
   const activeCount = rows.filter((r) => !isInactiveDeal(r.deal, settings)).length;
 
@@ -82,7 +123,14 @@ export default function InboxPage() {
   // A deal with no figures says so once, under Max offer, instead of five blanks.
   const worked = (render) => (row) => (row.a.needsAppraisal ? <span className="text-muted">—</span> : render(row));
   const columns = [
-    { key: 'deal', label: 'Property', className: 'min-w-[260px]', wrap: true, value: ({ deal }) => deal.address, render: ({ deal, a }) => (
+    { key: 'tick', label: '', className: 'w-8', head: (
+      <input type="checkbox" aria-label="Select visible deals" checked={allSelected} className="h-4 w-4 accent-brand align-middle"
+        onChange={() => setSelected(allSelected ? new Set() : new Set(visible.map(({ deal }) => deal.id)))} />
+    ), render: ({ deal }) => (
+      <input type="checkbox" aria-label={`Select ${deal.address}`} checked={selected.has(deal.id)} className="h-4 w-4 accent-brand align-middle"
+        onClick={(e) => e.stopPropagation()} onChange={() => toggleDeal(deal.id)} />
+    ) },
+    { key: 'deal', label: 'Property', className: 'min-w-[260px] no-line', wrap: true, value: ({ deal }) => deal.address, render: ({ deal, a }) => (
       <>
         <a href={`#/deal/${deal.id}`} className="font-semibold text-ink hover:underline" onClick={(e) => e.stopPropagation()}>{deal.address}</a>
         <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-2xs text-muted">
@@ -93,8 +141,18 @@ export default function InboxPage() {
         <div className="mt-1 empty:hidden"><SignalTags deal={deal} limit={4} /></div>
       </>
     ) },
-    { key: 'stage', label: 'Stage', value: ({ deal }) => deal.stage, render: ({ deal }) => <Tag tone={stageTone(deal.stage)}>{deal.stage}</Tag> },
-    { key: 'asking', label: 'Asking', align: 'right', format: 'money', total: 'sum', value: ({ deal }) => Number(deal.askingPrice) || null, render: ({ deal }) => gbpK(deal.askingPrice) },
+    { key: 'stage', label: 'Stage', value: ({ deal }) => deal.stage, render: ({ deal }) => (
+      <InlineCell field="stage" type="select" label={`${deal.address} stage`} value={deal.stage} options={stageOptions}
+        display={<Tag tone={stageTone(deal.stage)}>{deal.stage}</Tag>} onSave={(patch) => saveDealInline(deal.id, patch)} />
+    ) },
+    { key: 'asking', label: 'Asking', align: 'right', format: 'money', total: 'sum', value: ({ deal }) => Number(deal.askingPrice) || null, render: ({ deal }) => (
+      <InlineCell field="askingPrice" type="number" label={`${deal.address} asking price`} value={deal.askingPrice ?? ''}
+        display={gbpK(deal.askingPrice)} onSave={(patch) => saveDealInline(deal.id, patch)} />
+    ) },
+    { key: 'offer', label: 'Offer', align: 'right', format: 'money', value: ({ deal }) => Number(deal.offerPrice) || null, render: ({ deal }) => (
+      <InlineCell field="offerPrice" type="number" label={`${deal.address} offer price`} value={deal.offerPrice ?? ''}
+        display={deal.offerPrice ? gbpK(deal.offerPrice) : '—'} onSave={(patch) => saveDealInline(deal.id, patch)} />
+    ) },
     { key: 'max', label: 'Max offer', align: 'right', format: 'money', value: figure((a) => a.maxOffer || null), render: ({ deal, a }) => (a.needsAppraisal
       ? <a href={'#/deal/' + deal.id + '/brr'} className="font-medium text-ink underline decoration-edge underline-offset-2" onClick={(e) => e.stopPropagation()}>Needs appraisal · Add figures</a>
       : <span title="Highest price that keeps money left in within your buy box" className={cx('font-semibold', a.maxOffer != null && a.maxOffer < (deal.askingPrice || 0) * 0.85 ? 'text-rose-700' : 'text-ink')}>{a.maxOffer ? gbp(a.maxOffer) : '—'}</span>) },
@@ -102,7 +160,7 @@ export default function InboxPage() {
     { key: 'cash', label: 'Cashflow', align: 'right', format: 'money', value: figure((a) => a.monthly), render: worked(({ a }) => <span className={a.monthly >= 0 ? 'text-ink' : 'text-rose-700'}>{gbpK(a.monthly)}/mo</span>) },
     { key: 'index', label: 'vs index, yr 10', icon: 'chart', align: 'right', format: 'money', value: figure((a) => a.vsIndex10), render: worked(({ a }) => <span title="Wealth after 10 years compared with putting the same cash in an index fund" className={a.vsIndex10 >= 0 ? 'text-emerald-700' : 'text-rose-700'}>{a.vsIndex10 >= 0 ? '+' : ''}{gbpK(a.vsIndex10)}</span>) },
     { key: 'score', label: 'Score', align: 'right', value: figure((a) => a.score), total: 'average', render: ({ a }) => <ScoreRing score={a.score} needsAppraisal={a.needsAppraisal} /> },
-    { key: 'peek', label: '', align: 'right', className: 'w-9', render: ({ deal }) => <IconButton icon="eye" label={`Quick peek ${deal.address}`} onClick={(e) => { e.stopPropagation(); setPeekId(deal.id); }} /> },
+    { key: 'actions', label: '', align: 'right', className: 'w-9', render: ({ deal }) => <IconButton icon="eye" label={`Quick peek ${deal.address}`} onClick={(e) => { e.stopPropagation(); setPeekId(deal.id); }} /> },
   ];
 
   return (
@@ -118,7 +176,7 @@ export default function InboxPage() {
             { key: 'passing', label: 'Buy box', value: onlyPassing ? 'pass' : '', onChange: (v) => setOnlyPassing(v === 'pass'), options: [{ value: '', label: 'Every deal' }, { value: 'pass', label: `Only deals that pass (${passing})` }] },
             layout === 'table' && { key: 'stage', label: 'Stage', value: stage, off: 'active', onChange: setStage, options: [
               { value: 'active', label: 'Active' }, { value: 'inactive', label: `Inactive (${inactiveFrom(settings)} on, dropped)` }, { value: 'all', label: 'All deals' },
-              ...dealStages(settings).map((s) => ({ value: s, label: s })),
+              ...stages.map((s) => ({ value: s, label: s })),
             ] },
           ]}
           search={{ label: 'Search deals', value: search, onChange: setSearch }}
@@ -140,10 +198,30 @@ export default function InboxPage() {
               action={!deals.length && <Button onClick={() => setAdding(true)}>New deal</Button>} />
           </div>
         ) : (
-          <ListTable name="deals" label="Deals" columns={columns} rows={visible} rowKey={({ deal }) => deal.id} onRowClick={({ deal }) => navigate(`/deal/${deal.id}`)}
+          <ListTable name="deals" label="Deals" columns={columns} rows={visible} rowKey={({ deal }) => deal.id}
+            onRowClick={({ deal }) => navigate(`/deal/${deal.id}`)}
+            onPeek={({ deal }) => setPeekId(deal.id)}
+            quickAdd={{ label: 'New deal', onClick: () => setAdding(true) }}
+            rowProps={({ deal }) => (selected.has(deal.id) ? { className: 'bg-brand-soft/40' } : undefined)}
             phone={({ deal, a }) => ({ lead: <ScoreRing score={a.score} needsAppraisal={a.needsAppraisal} />, title: deal.address, sub: [deal.stage, deal.postcode, a.needsAppraisal ? 'Needs appraisal' : `${gbpK(a.brr.moneyLeftIn)} left in`].filter(Boolean).join(' · '), right: gbpK(deal.askingPrice) })} />
         ))}
       </ListFrame>
+
+      {layout === 'table' && (
+        <BulkBar
+          count={selected.size}
+          label="Selected deals actions"
+          onClear={() => setSelected(new Set())}
+          actions={[
+            { label: 'Export CSV', icon: 'download', onClick: exportDealsCsv },
+          ]}
+        >
+          <Picker aria-label="Move selected deals to stage" value="" onChange={(e) => bulkMoveStage(e.target.value)} className="w-auto min-w-[9rem]">
+            <option value="">Move stage…</option>
+            {stages.map((s) => <option key={s} value={s}>{s}</option>)}
+          </Picker>
+        </BulkBar>
+      )}
 
       <AddDealModal open={adding} onClose={() => setAdding(false)} />
       <RecordDrawer

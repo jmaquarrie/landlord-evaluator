@@ -9,6 +9,7 @@ import RecordDrawer from '../components/RecordDrawer.jsx';
 import { hashQuery, navigate, useNewLink } from '../../router.js';
 import ListBar, { ListFrame } from '../components/ListBar.jsx';
 import ListTable from '../components/ListTable.jsx';
+import BulkBar from '../components/BulkBar.jsx';
 import ColumnEditor from '../components/ColumnEditor.jsx';
 import { useContactViews } from '../components/ContactViews.jsx';
 import { usePhone } from '../../lib/phone.js';
@@ -501,7 +502,9 @@ function Contacts({ initialTab = 'contacts' }) {
         <ListTable name="companies" label="Companies" columns={companyColumns} rows={companyRows.slice(0, companyLimit)} allRows={companyRows} sort={companySort} onSort={sortCompaniesBy}
           rowProps={(co) => ({ onContextMenu: (e) => companyMenu(e, co) })}
           phone={(co) => ({ lead: <Avatar company name={co.name} />, title: co.name, sub: [co.kind, co.phone || co.email].filter(Boolean).join(' · '), right: contactCountByCompany.get(co.id) || 0, actions: <IconButton icon="more" label={`Actions for ${co.name}`} onClick={(e) => companyMenu(e, co)} /> })}
-          onOpen={(co) => navigate(`/company/${encodeURIComponent(co.id)}`)} />
+          onOpen={(co) => navigate(`/company/${encodeURIComponent(co.id)}`)}
+          onPeek={(co) => setPeek({ type: 'company', id: co.id })}
+          quickAdd={canWrite ? { label: 'New company', onClick: () => setEditingCompany({}) } : undefined} />
       )}
       {more(Math.min(companyLimit, companyRows.length), companyRows.length, 'companies', () => setCompanyLimit((n) => n + PAGE_SIZE))}
     </ListFrame>
@@ -578,52 +581,41 @@ function Contacts({ initialTab = 'contacts' }) {
               ]}
               search={{ label: 'Search contacts', value: q, onChange: (v) => { setQ(v); narrowed(); } }}
               onClear={() => { setQ(''); setTrade(null); setKind(''); narrowed(); }} />
-            {selected.size > 0 && canWrite && (
-              <div className="no-scrollbar flex flex-nowrap items-center gap-2 overflow-x-auto bg-solid px-3 py-2">
-                <span className="mr-1 shrink-0 whitespace-nowrap text-xs font-semibold text-brand-bright">{selected.size} selected</span>
-                <Button variant="inverse" onClick={() => patchMany(() => ({ core_team: false }))}>
-                  Remove from core team
-                </Button>
-                <Picker look="bare"
-                  aria-label="Tag trade"
-                  className="h-7 shrink-0 rounded-lg border-0 bg-white/10 px-2 text-xs text-white"
-                  value=""
-                  onChange={(e) => {
-                    const t = e.target.value;
-                    if (t) patchMany((c) => (c.trades?.includes(t) ? null : { trades: [...(c.trades || []), t] }));
-                  }}
-                >
-                  <option value="">Tag trade…</option>
-                  {trades.map((t) => (
-                    <option key={t} value={t} className="text-ink">
-                      {t}
-                    </option>
-                  ))}
-                </Picker>
-                <Button
-                 
-                  variant="inverse"
-                  onClick={async () => {
+            <BulkBar
+              count={canWrite ? selected.size : 0}
+              label="Selected contacts actions"
+              onClear={() => setSelected(new Set())}
+              actions={[
+                { label: 'Add to core team', icon: 'star', onClick: () => patchMany(() => ({ core_team: true })) },
+                { label: 'Remove from core team', onClick: () => patchMany(() => ({ core_team: false })) },
+                {
+                  label: 'Add tag',
+                  icon: 'tag',
+                  onClick: async () => {
                     const t = await promptDialog({ title: 'Add a tag', label: 'Tag', confirmLabel: 'Add tag' });
                     if (t) patchMany((c) => (c.tags?.includes(t) ? null : { tags: [...(c.tags || []), t] }));
-                  }}
-                >
-                  Add tag
-                </Button>
-                {recipes && <Button variant="inverse" onClick={() => setEnrolling(true)}>Enrol in a recipe</Button>}
-                <Button variant="inverse" onClick={exportCsv}>
-                  Export CSV
-                </Button>
-                <Button variant="danger" onClick={() => archive([...selected])}>
-                  Delete
-                </Button>
-                <div className="ml-auto shrink-0">
-                  <Button variant="primary" onClick={() => patchMany(() => ({ core_team: true }))}>
-                    Add to core team
-                  </Button>
-                </div>
-              </div>
-            )}
+                  },
+                },
+                recipes && { label: 'Enrol in a recipe', onClick: () => setEnrolling(true) },
+                { label: 'Export CSV', icon: 'download', onClick: exportCsv },
+                { label: 'Delete', icon: 'trash', danger: true, onClick: () => archive([...selected]) },
+              ]}
+            >
+              <Picker
+                aria-label="Tag trade"
+                className="w-auto min-w-[8rem]"
+                value=""
+                onChange={(e) => {
+                  const t = e.target.value;
+                  if (t) patchMany((c) => (c.trades?.includes(t) ? null : { trades: [...(c.trades || []), t] }));
+                }}
+              >
+                <option value="">Tag trade…</option>
+                {trades.map((t) => (
+                  <option key={t} value={t}>{t}</option>
+                ))}
+              </Picker>
+            </BulkBar>
             {enrolling && <EnrolRecords recordType="contact" recordIds={[...selected]} onClose={() => setEnrolling(false)} />}
             <div className="px-3 empty:hidden sm:px-5"><ErrorNotice error={error || contacts.error} /></div>
             {contacts.loading ? <div className="p-3 sm:p-5"><SkeletonTable rows={6} cols={5} /></div> : rows.length === 0 ? (
@@ -705,7 +697,9 @@ function Contacts({ initialTab = 'contacts' }) {
                 rowProps={(c) => ({ onContextMenu: (e) => rowMenu(e, c), className: selected.has(c.id) ? 'bg-brand-soft/40' : undefined })}
                 phone={(c) => ({ tick: picking && tick(c), lead: <Avatar name={c.name} />, title: <>{c.name}{c.core_team && <Glyph name="star" filled className="ml-1 inline !h-3 !w-3 align-baseline" />}</>, sub: [c.kind, companyFor(c)?.name || c.company, c.do_not_call && 'Do not call'].filter(Boolean).join(' · '),
                   actions: <>{c.phone && !c.do_not_call && <IconButton icon="phone" label={`Call ${c.name}`} href={`tel:${c.phone}`} />}<IconButton icon="more" label={`Actions for ${c.name}`} onClick={(e) => rowMenu(e, c)} /></> })}
-                onOpen={(c) => navigate(`/contact/${c.id}`)} />
+                onOpen={(c) => navigate(`/contact/${c.id}`)}
+                onPeek={(c) => setPeek({ type: 'contact', id: c.id })}
+                quickAdd={canWrite ? { label: 'New contact', onClick: () => setEditing({}) } : undefined} />
             )}
             {more(visible.length, rows.length, rows.length === 1 ? 'contact' : 'contacts', () => setContactLimit((n) => n + PAGE_SIZE))}
           </ListFrame>
