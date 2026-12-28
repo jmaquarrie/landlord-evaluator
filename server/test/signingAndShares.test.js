@@ -195,3 +195,78 @@ describe('revocable broker/JV share links', () => {
     expect((await call('GET', '/api/share-links', undefined, workMgr)).status).toBe(403);
   });
 });
+
+describe('what a review found', () => {
+  const file = async (id, type, recordId, { mime = 'application/pdf', name = 'doc.pdf', body = '%PDF-1.4' } = {}) => {
+    const key = path.join(type, recordId, `${id}-${name}`);
+    await mkdir(path.join(filesDir, path.dirname(key)), { recursive: true });
+    await writeFile(path.join(filesDir, key), body);
+    await db.query("INSERT INTO attachments (id, record_type, record_id, filename, mime, size, storage, storage_key) VALUES ($1,$2,$3,$4,$5,$6,'local',$7)", [id, type, recordId, name, mime, body.length, key]);
+    return id;
+  };
+  const ask = (type, recordId, attachment, more = {}) => ({ record_type: type, record_id: recordId, attachment_id: attachment, title: 'Please sign', signer_name: 'Sam', signer_email: 'sam@example.test', ...more });
+  const manager = async (email, areas) => {
+    await call('POST', '/api/users', { email, name: 'Mgr', password: PASSWORD, role: 'manager', areas }, owner);
+    return (await call('POST', '/api/auth/login', { email, password: PASSWORD })).body.token;
+  };
+
+  it('never makes a public link to another owner\u2019s file, whatever entity is named', async () => {
+    const tenancy = (await call('POST', '/api/tenancies', { property_id: propB.id, tenants: ['T'], status: 'current', start_on: '2026-01-01', rent: 500, rent_frequency: 'monthly' }, owner)).body;
+    const loan = (await call('POST', '/api/loans', { entity_id: entB.id, property_id: propB.id, lender: 'L', balance: 1, rate: 1 }, owner)).body;
+    for (const [type, id] of [['tenancy', tenancy.id], ['loan', loan.id], ['email', 'mail-1']]) {
+      await file(`other-${type}`, type, id);
+      expect((await call('POST', '/api/signing', ask(type, id, `other-${type}`, { entity_id: entA.id }), memberA)).status, type).toBe(403);
+    }
+    expect((await call('POST', '/api/signing', ask('tenancy', tenancy.id, 'other-tenancy'), owner)).body.request.entity_id).toBe(entB.id);
+  });
+
+  it('gives a manager only the links their areas cover', async () => {
+    const properties = await manager('props@example.test', ['properties']);
+    const deals = await manager('deals@example.test', ['deals']);
+    const lender = { entity_id: entA.id, kind: 'lender_pack', title: 'Pack' };
+    expect((await call('POST', '/api/share-links', lender, properties)).status).toBe(403);
+    expect((await call('POST', '/api/share-links', lender, deals)).status).toBe(403);
+    expect((await call('POST', '/api/share-links', { ...lender, kind: 'property_pack', record_id: propA.id }, properties)).status).toBe(403); // it shows the price
+    const made = (await call('POST', '/api/share-links', lender, financeMgr)).body.link;
+    expect(made.kind).toBe('lender_pack');
+    expect((await call('GET', '/api/share-links', undefined, deals)).body).toEqual([]);
+    expect((await call('POST', `/api/share-links/${made.id}/revoke`, {}, deals)).status).toBe(403);
+    expect((await call('POST', '/api/signing', ask('property', propA.id, attId), financeMgr)).status).toBe(403);
+    expect((await call('GET', '/api/signing', undefined, financeMgr)).body.filter((r) => r.record_type === 'property')).toEqual([]);
+  });
+
+  it('puts a whole address in the invite email', async () => {
+    const { approval, token } = (await call('POST', '/api/signing', ask('property', propA.id, attId, { proposeEmail: true }), owner)).body;
+    expect(approval.payload.body).toMatch(new RegExp(`https?://[^\\s/]+/#/sign/${token}`));
+  });
+
+  it('stops guesses at a passcode', async () => {
+    const { token } = (await call('POST', '/api/share-links', { entity_id: entA.id, kind: 'lender_pack', title: 'P', passcode: 'right' }, owner)).body;
+    for (let i = 0; i < 5; i++) expect((await call('POST', `/api/public/share/${token}/unlock`, { passcode: `no${i}` })).status).toBe(403);
+    for (let i = 0; i < 5; i++) expect((await call('GET', `/api/public/share/${token}/pdf`, undefined, null, { 'x-share-passcode': `no${i}` })).status).toBe(403);
+    expect((await call('POST', `/api/public/share/${token}/unlock`, { passcode: 'right' })).status).toBe(429);
+  });
+
+  it('saves a file that could run code instead of opening it', async () => {
+    await file('html-1', 'property', propA.id, { mime: 'text/html', name: 'x.html', body: '<script>1</script>' });
+    const { token } = (await call('POST', '/api/signing', ask('property', propA.id, 'html-1'), owner)).body;
+    const res = await call('GET', `/api/public/sign/${token}/file`);
+    expect(res.headers['content-type']).toBe('application/octet-stream');
+    expect(res.headers['content-disposition']).toMatch(/^attachment/);
+  });
+
+  it('is signed once, refuses a broken drawing, and keeps the signed file', async () => {
+    const { token } = (await call('POST', '/api/signing', ask('property', propA.id, attId), owner)).body;
+    const broken = `data:image/png;base64,${Buffer.from('not a picture').toString('base64')}`;
+    expect((await call('POST', `/api/public/sign/${token}`, { consent: true, signature_type: 'drawn', signature_image_data: broken })).status).toBe(400);
+    const sign = () => call('POST', `/api/public/sign/${token}`, { consent: true, signature_type: 'typed', signature_text: 'Sam' });
+    expect((await Promise.all([sign(), sign()])).map((r) => r.status).sort()).toEqual([200, 410]);
+    expect((await call('DELETE', `/api/attachments/file/${attId}`, undefined, owner)).status).toBe(409);
+  });
+
+  it('shows the works and end value on a deal pack', async () => {
+    await db.query("INSERT INTO deals (id, entity_id, stage, data) VALUES ('deal-pack', $1, 'Lead', '{\"address\":\"1 Sample Road\",\"refurbCost\":30000,\"arv\":180000}')", [entA.id]);
+    const { token } = (await call('POST', '/api/share-links', { entity_id: entA.id, kind: 'deal_pack', record_id: 'deal-pack', title: 'JV' }, owner)).body;
+    expect((await call('GET', `/api/public/share/${token}`)).body.data).toMatchObject({ refurb: 30000, gdv: 180000 });
+  });
+});

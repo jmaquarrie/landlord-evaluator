@@ -23,7 +23,7 @@ export const RESOURCE_AREA = {
 // Other pages need the names of these to label things, so anyone may list them. What else is on them goes in redact().
 const NAMED = ['entities', 'properties', 'contacts', 'companies'];
 const OTHER_TYPES = { email: 'email', call: 'calls', capture: 'scans', statement: 'finance', recipe: 'recipes', recipe_run: 'recipes', candidate: 'deals' };
-const typeArea = (type) => RESOURCE_AREA[RECORD_TYPE_PATHS[type] || type] || OTHER_TYPES[type] || 'owner-only';
+export const typeArea = (type) => RESOURCE_AREA[RECORD_TYPE_PATHS[type] || type] || OTHER_TYPES[type] || 'owner-only';
 
 const APPROVAL_AREA = { email: 'email', message: 'email', ledger: 'finance', freeagent: 'finance', payment: 'finance', task: 'work', call: 'calls', recipe: 'recipes' };
 /** The area a decision is about, from what it would do. */
@@ -67,6 +67,7 @@ const RULES = [
   // Their own account, and what every page needs
   [null, /^\/api\/(auth|notifications|brief|push|today|events|health|record-names|voice|saved-views)(\/|$)/, 'own'],
   [null, /^\/api\/public\/(sign|share)(\/|$)/, 'own'],
+  // Which area each request or link needs is checked again in domain/signing.js and domain/shareLinks.js.
   [null, /^\/api\/signing(\/|$)/, ['properties', 'finance']],
   [null, /^\/api\/share-links(\/|$)/, ['finance', 'deals', 'properties']],
   ['GET', /^\/api\/record-owners$/, 'own'],

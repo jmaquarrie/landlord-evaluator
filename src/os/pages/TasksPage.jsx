@@ -255,7 +255,7 @@ function Workspace({projectId,taskId,only}) {
     setGroupByKey(cfg.groupBy || '');
     setActiveViewName(v.name);
   };
-  const flatTaskGroups = useMemo(() => {
+  const flatTaskGroups = (() => { // not a hook: it comes after the page's early returns
     if (!groupByKey) return null;
     const getter = groupByKey === 'status'
       ? (t) => statusOf(t)
@@ -268,7 +268,7 @@ function Workspace({projectId,taskId,only}) {
       return val;
     };
     return groupListRows(matches, getter, { labelFor, emptyLabel: 'Unassigned' });
-  }, [groupByKey, matches, people]);
+  })();
   return <>
     {undoBar}
     <PageHeader title={only ? PROJECT_KINDS[only].title : 'Projects & tasks'}

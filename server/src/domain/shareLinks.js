@@ -3,13 +3,17 @@
 import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 import { audit } from './audit.js';
 import { forbidden } from './access.js';
+import { can } from './areaRules.js';
+import { clearLoginFailures, takeTry } from './auth.js';
 import { HttpError, badRequest, notFound } from './errors.js';
 import { newId, today } from './ids.js';
 import { lenderPack } from './lending.js';
 import { packPdf } from './lenderPdf.js';
 import { generateToken, hashToken } from './signing.js';
 
-const KINDS = new Set(['lender_pack', 'deal_pack', 'property_pack']);
+// What a manager needs to share, see or stop each kind. A property pack shows its price and value, which are Finance.
+const AREAS = { lender_pack: ['finance'], deal_pack: ['deals'], property_pack: ['properties', 'finance'] };
+const mayShare = (access, kind) => (AREAS[kind] || []).every((area) => can(access, area));
 
 export function hashPasscode(passcode) {
   const p = String(passcode || '').trim();
@@ -46,9 +50,10 @@ export async function createShareLink(db, input, { actor = 'owner', access } = {
   } = input || {};
 
   if (!entity_id) throw badRequest('entity_id is required');
-  if (!KINDS.has(kind)) throw badRequest('Invalid share link kind');
+  if (!Object.hasOwn(AREAS, kind)) throw badRequest('Invalid share link kind');
   if (!String(title || '').trim()) throw badRequest('title is required');
   if (access && !access.isOwner && !access.write.has(entity_id)) throw forbidden();
+  if (!mayShare(access, kind)) throw forbidden();
 
   if (kind === 'deal_pack') {
     if (!record_id) throw badRequest('record_id is required for a deal pack link');
@@ -109,7 +114,7 @@ export async function listShareLinks(db, { entityId = null, kind = null, recordI
       ORDER BY created_at DESC`,
     params,
   )).rows;
-  return rows;
+  return rows.filter((row) => mayShare(access, row.kind));
 }
 
 /** Immediately revoke a share link. */
@@ -117,6 +122,7 @@ export async function revokeShareLink(db, id, { actor = 'owner', access } = {}) 
   const row = (await db.query('SELECT * FROM share_links WHERE id = $1', [id])).rows[0];
   if (!row) throw notFound('Share link not found');
   if (access && !access.isOwner && !access.write.has(row.entity_id)) throw forbidden();
+  if (!mayShare(access, row.kind)) throw forbidden();
 
   const { rows } = await db.query(
     'UPDATE share_links SET revoked_at = now() WHERE id = $1 RETURNING id, revoked_at',
@@ -135,10 +141,21 @@ async function loadActiveShareLink(db, token) {
   return row;
 }
 
+/** Whether this passcode opens the link. Ten guesses in 15 minutes, then it waits. */
+function opens(link, passcode) {
+  if (!link.passcode_hash) return true;
+  if (!String(passcode || '').trim()) return false;
+  const tries = `share:${link.id}`;
+  if (!takeTry(tries)) throw new HttpError(429, 'Too many attempts. Try again in 15 minutes.');
+  if (!verifyPasscode(passcode, link.passcode_hash)) return false;
+  clearLoginFailures(tries);
+  return true;
+}
+
 /** Resolve a public share link payload, enforcing passcode check and single-entity isolation. */
 export async function getPublicSharePayload(db, token, passcode = '') {
   const link = await loadActiveShareLink(db, token);
-  if (link.passcode_hash && !verifyPasscode(passcode, link.passcode_hash)) {
+  if (!opens(link, passcode)) {
     return {
       locked: true,
       requiresPasscode: true,
@@ -179,8 +196,8 @@ export async function getPublicSharePayload(db, token, passcode = '') {
         postcode: d.postcode || null,
         askingPrice: d.askingPrice ?? null,
         offerPrice: d.offerPrice ?? null,
-        refurb: d.refurb ?? null,
-        gdv: d.gdv ?? null,
+        refurb: d.refurbCost ?? null,
+        gdv: d.arv ?? null,
         rent: d.rent ?? null,
         strategy: d.strategy || null,
       },
@@ -200,7 +217,7 @@ export async function getPublicSharePayload(db, token, passcode = '') {
 /** Generate and return the PDF schedule for an active lender_pack share link. */
 export async function getPublicSharePdf(db, token, passcode = '') {
   const link = await loadActiveShareLink(db, token);
-  if (link.passcode_hash && !verifyPasscode(passcode, link.passcode_hash)) {
+  if (!opens(link, passcode)) {
     throw new HttpError(403, 'Passcode required to download this pack.');
   }
   if (!link.allow_download) throw forbidden('Downloads are disabled for this share link.');

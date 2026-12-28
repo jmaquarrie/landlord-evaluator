@@ -38,8 +38,9 @@ export default function ListBar({ view, settings, sort, groupBy, filters = [], r
   const activeRules = rawRules
     .map((rule, idx) => ({ rule, idx }))
     .filter(({ rule }) => rule?.field && rule?.op && (UNARY_OPERATORS.has(rule.op) || (rule.value !== '' && rule.value != null)));
-  const sorted = sort?.options.find((o) => o.value === sort.value);
-  const grouped = groupBy?.options.find((o) => o.value === groupBy.value);
+  // Pages pass false for what a view doesn't have.
+  const sorted = sort && sort.options.find((o) => o.value === sort.value);
+  const grouped = groupBy && groupBy.options.find((o) => o.value === groupBy.value);
   const choices = (settings || []).filter(Boolean);
   const showSearch = finding || Boolean(search?.value);
   const showFilterPopover = shown.length > 0 || Boolean(ruleFilter?.fields?.length);

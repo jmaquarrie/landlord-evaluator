@@ -1,5 +1,7 @@
 // Authenticated management routes and public token-verified routes for built-in e-signatures.
 import { accessOf, actorOf } from './records.js';
+import { urlFor } from '../domain/publicUrl.js';
+import { fileHeaders } from '../domain/webSafety.js';
 import {
   completePublicSigning,
   createSigningRequest,
@@ -10,7 +12,7 @@ import {
   revokeSigningRequest,
 } from '../domain/signing.js';
 
-export default async function signingRoutes(app, { db, storage, notify = null }) {
+export default async function signingRoutes(app, { db, storage, notify = null, env = process.env }) {
   app.get('/api/signing', async (req) => {
     const q = req.query || {};
     return listSigningRequests(db, {
@@ -25,6 +27,7 @@ export default async function signingRoutes(app, { db, storage, notify = null })
       actor: actorOf(req),
       access: accessOf(req),
       notify,
+      address: urlFor(db, env, req),
     });
     reply.code(201);
     return created;
@@ -42,11 +45,8 @@ export default async function signingRoutes(app, { db, storage, notify = null })
 
   app.get('/api/public/sign/:token/file', async (req, reply) => {
     const { buffer, filename, mime } = await getPublicSigningFile(db, storage, req.params.token);
-    reply
-      .header('cache-control', 'no-store')
-      .header('x-content-type-options', 'nosniff')
-      .header('content-disposition', `inline; filename="${String(filename).replace(/["\r\n]/g, '_')}"`)
-      .type(mime);
+    reply.header('cache-control', 'no-store');
+    fileHeaders(reply, mime, filename);
     return reply.send(buffer);
   });
 

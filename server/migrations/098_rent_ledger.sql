@@ -18,6 +18,7 @@ CREATE TABLE rent_ledger_entries (
   statement_id text REFERENCES statements(id) ON DELETE SET NULL,
   bank_transaction_id text REFERENCES bank_transactions(id) ON DELETE SET NULL,
   notes text,
+  set_by_hand boolean NOT NULL DEFAULT false, -- a person said what was paid, so a later sync leaves it alone
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (tenancy_id, period_month)

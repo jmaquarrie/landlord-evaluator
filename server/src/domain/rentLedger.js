@@ -169,9 +169,18 @@ export async function syncRentLedger(db, { fromMonth, toMonth, propertyId = null
   )).rows;
   const existingMap = new Map(existingRows.map((r) => [`${r.tenancy_id}:${r.period_month}`, r]));
 
+  const schedules = tenancies.map((t) => buildMonthlySchedule(t, { fromMonth: startYm, toMonth: endYm, defaultAgentFeePct: cfg.defaultAgentFeePct }));
+  // Statements and bank lines name the property, not the tenancy. Where two tenancies share a month
+  // (rooms, or one ending as the next starts), each takes its part by the rent it owes.
+  const owed = new Map();
+  schedules.forEach((items, i) => items.forEach((item) => {
+    const key = `${tenancies[i].property_id}:${item.period_month}`;
+    owed.set(key, (owed.get(key) || 0) + item.expected_amount);
+  }));
+
   let synced = 0;
-  for (const t of tenancies) {
-    const schedule = buildMonthlySchedule(t, { fromMonth: startYm, toMonth: endYm, defaultAgentFeePct: cfg.defaultAgentFeePct });
+  for (const [i, t] of tenancies.entries()) {
+    const schedule = schedules[i];
     for (const item of schedule) {
       const entityId = await entityOnDate(db, t.property_id, t.property_entity_id, item.due_on);
       const prev = existingMap.get(`${t.id}:${item.period_month}`);
@@ -211,14 +220,22 @@ export async function syncRentLedger(db, { fromMonth, toMonth, propertyId = null
         netReceived = received;
       }
 
+      const part = item.expected_amount / owed.get(`${t.property_id}:${ym}`);
+      if (part < 1) {
+        [received, deductions, netReceived] = [received, deductions, netReceived].map((n) => round2(n * part));
+        if (monthStmt.length) agentFee = round2(agentFee * part);
+      }
+      if (prev?.set_by_hand) received = Number(prev.received_amount);
+
       const netExpected = round2(item.expected_amount - agentFee - deductions);
       const flags = [];
       if (received > cfg.toleranceGbp && received < item.expected_amount - cfg.toleranceGbp) flags.push('short_paid');
       if (statementId && !bankTxId && asOf > addDaysIso(item.due_on, cfg.graceDays)) flags.push('missing_payout');
       if (deductions > Number(cfg.unexplainedDeductionThresholdGbp || 25)) flags.push('unexplained_deduction');
       if (received <= cfg.toleranceGbp && asOf > addDaysIso(item.due_on, cfg.graceDays) && prev?.status !== 'waived') flags.push('unpaid');
+      if (prev?.set_by_hand && ['paid', 'waived'].includes(prev.status)) flags.length = 0;
 
-      const status = classifyStatus({
+      const status = prev?.set_by_hand ? prev.status : classifyStatus({
         existingStatus: prev?.status,
         dueOn: item.due_on,
         asOf,
@@ -335,7 +352,9 @@ export async function updateRentEntry(db, id, patch = {}, { actor = 'owner', acc
   const nextStatus = patch.status !== undefined ? patch.status : existing.status;
   if (!allowedStatuses.has(nextStatus)) throw badRequest('Invalid rent ledger status');
 
-  const nextReceived = patch.received_amount !== undefined ? round2(patch.received_amount) : Number(existing.received_amount);
+  const nextReceived = patch.received_amount !== undefined ? round2(patch.received_amount) : patch.status === 'paid' ? Number(existing.expected_amount) : Number(existing.received_amount);
+  // 'due' hands it back to the sync. A note alone changes nothing.
+  const byHand = patch.status === undefined && patch.received_amount === undefined ? existing.set_by_hand : patch.status !== 'due';
   const nextStatement = patch.statement_id !== undefined ? (patch.statement_id || null) : existing.statement_id;
   const nextBank = patch.bank_transaction_id !== undefined ? (patch.bank_transaction_id || null) : existing.bank_transaction_id;
   const nextNotes = patch.notes !== undefined ? (patch.notes || null) : existing.notes;
@@ -349,10 +368,11 @@ export async function updateRentEntry(db, id, patch = {}, { actor = 'owner', acc
             bank_transaction_id = $5,
             notes = $6,
             discrepancy_flags = $7::jsonb,
+            set_by_hand = $8,
             updated_at = now()
       WHERE id = $1
       RETURNING *`,
-    [id, nextStatus, nextReceived, nextStatement, nextBank, nextNotes, JSON.stringify(flags)],
+    [id, nextStatus, nextReceived, nextStatement, nextBank, nextNotes, JSON.stringify(flags), byHand],
   );
   await audit(db, { actor, action: 'update', recordType: 'rent_ledger_entry', recordId: id, before: existing, after: rows[0] });
   return rows[0];
@@ -371,6 +391,8 @@ export async function proposeArrearsChase(db, id, { actor = 'owner', access, not
   )).rows[0];
   if (!row) throw notFound('Rent ledger entry not found');
   if (access && !access.isOwner && !access.write.has(row.entity_id)) throw forbidden();
+
+  if (!row.agent_email) throw badRequest('There is nobody to send this to. Add the letting agent, with an email address, to the tenancy first.');
 
   const shortfall = round2(Math.max(0, Number(row.expected_amount) - Number(row.received_amount)));
   const recipient = row.agent_name || (row.tenants || []).join(', ') || 'letting agent';

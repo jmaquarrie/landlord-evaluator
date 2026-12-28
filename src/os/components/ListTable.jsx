@@ -67,7 +67,7 @@ export default function ListTable({ name, columns, rows, groups, allRows, phone,
   useEffect(() => {
     if (!flatRows.length || small) return undefined;
     const onKeyDown = (e) => {
-      if (e.metaKey || e.ctrlKey || e.altKey || isTypingTarget(e.target)) return;
+      if (e.metaKey || e.ctrlKey || e.altKey || isTypingTarget(e.target) || document.querySelector('[role="dialog"]')) return; // an open popup has the keys
       if (e.key === 'f') {
         const search = wrapRef.current?.closest('.list-frame')?.querySelector('input[type="search"]');
         if (search) {

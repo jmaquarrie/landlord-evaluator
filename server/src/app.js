@@ -275,7 +275,7 @@ export async function buildApp({ db, attachmentsDir, apiToken, staticDir, maxUpl
   await app.register(whatsappRoutes, { db, env: agent.env || process.env, notify: agent.notify || null });
   await app.register(rentLedgerRoutes, { db, notify: agent.notify || null });
   await app.register(amortisationHpiRoutes, { db, fetchImpl });
-  await app.register(signingRoutes, { db, storage, notify: agent.notify || null });
+  await app.register(signingRoutes, { db, storage, notify: agent.notify || null, env: agent.env || process.env });
   await app.register(shareLinkRoutes, { db });
   await app.register(savedViewRoutes, { db });
   await app.register(recordRoutes, { db, fetchImpl, ...(companiesHouseKey !== undefined ? { companiesHouseKey } : {}) });

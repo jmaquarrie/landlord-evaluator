@@ -147,3 +147,30 @@ describe('rent ledger reconciliation and access', () => {
     expect((await call('GET', '/api/rent-ledger', undefined, workMgr)).status).toBe(403);
   });
 });
+
+describe('what a review found', () => {
+  const sync = async (property) => (await call('POST', '/api/rent-ledger/sync', { from: '2026-05', to: '2026-05', as_of: '2026-05-20', property_id: property }, owner)).body.entries;
+
+  it('keeps a month marked paid by hand until it is handed back', async () => {
+    const [entry] = await sync(propB.id);
+    expect(entry.status).toBe('arrears');
+    await call('PATCH', `/api/rent-ledger/${entry.id}`, { status: 'paid' }, owner);
+    expect((await sync(propB.id))[0]).toMatchObject({ status: 'paid', received_amount: 800, discrepancy_flags: [] });
+    await call('PATCH', `/api/rent-ledger/${entry.id}`, { notes: 'Cash' }, owner);
+    expect((await sync(propB.id))[0]).toMatchObject({ status: 'paid', notes: 'Cash' });
+    await call('PATCH', `/api/rent-ledger/${entry.id}`, { status: 'due' }, owner);
+    expect((await sync(propB.id))[0]).toMatchObject({ status: 'arrears', received_amount: 0 });
+    const chase = await call('POST', `/api/rent-ledger/${entry.id}/chase`, {}, owner);
+    expect(chase.status).toBe(400); // no agent, so nobody to email
+  });
+
+  it('counts rent once when two tenancies share a property', async () => {
+    const p = (await call('POST', '/api/properties', { entity_id: entA.id, name: '7 Sample Rooms' }, owner)).body;
+    for (const rent of [600, 400]) await call('POST', '/api/tenancies', { property_id: p.id, tenants: ['R'], status: 'current', start_on: '2026-01-01', rent, rent_frequency: 'monthly', rent_due_day: 1 }, owner);
+    await db.query("INSERT INTO statements (id, agent_contact_id, period_start, period_end, status) VALUES ('st-may', $1, '2026-05-01', '2026-05-31', 'posted')", [agentId]);
+    await db.query("INSERT INTO statement_lines (id, statement_id, property_id, date, description, category, amount) VALUES ('sl-r', 'st-may', $1, '2026-05-03', 'Rent', 'Rent', 1000)", [p.id]);
+    const entries = await sync(p.id);
+    expect(entries.map((e) => e.received_amount).sort()).toEqual([400, 600]);
+    expect(entries.every((e) => e.status === 'paid')).toBe(true);
+  });
+});

@@ -177,6 +177,11 @@ export default function RentLedgerPanel({ entityId = null, propertyId = null, ca
                               Waive
                             </Button>
                           )}
+                          {e.set_by_hand && (
+                            <Button onClick={() => update(e, { status: 'due' }, 'Undone. Sync works it out again.')}>
+                              Undo
+                            </Button>
+                          )}
                           <Button onClick={() => { setNoteEntry(e); setNoteText(e.notes || ''); }}>
                             Note
                           </Button>

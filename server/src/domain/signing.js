@@ -6,30 +6,35 @@ import path from 'node:path';
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 import { audit } from './audit.js';
 import { createApproval } from './approvals.js';
-import { forbidden } from './access.js';
+import { assertCan, entityOfRow, forbidden } from './access.js';
+import { can, typeArea } from './areaRules.js';
 import { HttpError, badRequest, notFound } from './errors.js';
 import { newId } from './ids.js';
+import { getRecord, resource } from './records.js';
+import { RECORD_TYPE_PATHS } from './resources.js';
 
 export const generateToken = () => randomBytes(32).toString('base64url');
 export const hashToken = (token) => createHash('sha256').update(String(token || '')).digest('hex');
 
 const MAX_DRAWN_BYTES = 200 * 1024;
-const RECORD_ENTITY_TABLES = {
-  property: 'properties',
-  deal: 'deals',
-  entity: 'entities',
-  project: 'projects',
-};
 
-async function entityOfAttachment(db, recordType, recordId, fallbackEntityId) {
-  if (recordType === 'entity') return recordId;
-  const tbl = RECORD_ENTITY_TABLES[recordType];
-  if (tbl) {
-    const row = (await db.query(`SELECT entity_id FROM ${tbl} WHERE id = $1`, [recordId])).rows[0];
-    if (row?.entity_id) return row.entity_id;
+/** Who owns the record a file is on. Throws unless the caller may change that record, as for the file itself. */
+async function entityOfAttachment(db, access, recordType, recordId, chosen) {
+  const type = RECORD_TYPE_PATHS[recordType];
+  const outside = access && !access.isOwner;
+  if (!type) {
+    if (outside) throw forbidden();
+    return chosen || null;
   }
-  return fallbackEntityId || null;
+  const r = resource(type);
+  const row = await getRecord(db, type, recordId, { access });
+  await assertCan(db, r, access, row, 'write');
+  const entity = await entityOfRow(db, r, row);
+  // Contacts and the like belong to nobody in particular. Only an owner may say whose the document is.
+  return entity || (outside ? null : chosen || null);
 }
+
+const mayUse = (access, recordType) => can(access, typeArea(recordType));
 
 /** Build a clean Audit Certificate PDF documenting the e-signature event and document hash. */
 export async function buildAuditCertificatePdf({ request, filename, signedAtIso, ip, userAgent, signatureType, signatureText, signaturePngBytes }) {
@@ -110,7 +115,7 @@ export async function buildAuditCertificatePdf({ request, filename, signedAtIso,
 }
 
 /** Create a new e-signature request for an existing attachment (optionally queueing an invite email in Approvals). */
-export async function createSigningRequest(db, storage, input, { actor = 'owner', access, notify = null } = {}) {
+export async function createSigningRequest(db, storage, input, { actor = 'owner', access, notify = null, address = '' } = {}) {
   const {
     entity_id: inputEntityId,
     record_type,
@@ -127,6 +132,7 @@ export async function createSigningRequest(db, storage, input, { actor = 'owner'
   if (!record_type || !record_id || !attachment_id) throw badRequest('record_type, record_id and attachment_id are required');
   if (!String(title || '').trim()) throw badRequest('title is required');
   if (!String(signer_name || '').trim() || !String(signer_email || '').trim()) throw badRequest('signer_name and signer_email are required');
+  if (!mayUse(access, record_type)) throw forbidden();
 
   const att = (await db.query(
     'SELECT * FROM attachments WHERE id = $1 AND record_type = $2 AND record_id = $3',
@@ -134,7 +140,8 @@ export async function createSigningRequest(db, storage, input, { actor = 'owner'
   )).rows[0];
   if (!att) throw notFound('Attachment not found on this record');
 
-  const entityId = await entityOfAttachment(db, record_type, record_id, inputEntityId);
+  if (att.storage === 'link') throw badRequest('A web address can\'t be signed. Upload the document itself.');
+  const entityId = await entityOfAttachment(db, access, record_type, record_id, inputEntityId);
   if (!entityId) throw badRequest('Could not determine owning entity for this document');
   if (inputEntityId && inputEntityId !== entityId) throw badRequest('Document does not belong to the selected entity');
   if (access && !access.isOwner && !access.write.has(entityId)) throw forbidden();
@@ -180,7 +187,7 @@ export async function createSigningRequest(db, storage, input, { actor = 'owner'
         action: 'send_email',
         to: request.signer_email,
         subject: `Please sign: ${request.title}`,
-        body: `Hi ${request.signer_name},\n\n${request.message ? `${request.message}\n\n` : ''}Please review and sign "${request.title}" using this link (valid until ${expiresAt.slice(0, 10)}):\n${signPath}\n\nThank you.`,
+        body: `Hi ${request.signer_name},\n\n${request.message ? `${request.message}\n\n` : ''}Please review and sign "${request.title}" using this link (valid until ${expiresAt.slice(0, 10)}):\n${address}/${signPath}\n\nThank you.`,
         signing_request_id: id,
       },
     }, { actor, notify });
@@ -214,7 +221,7 @@ export async function listSigningRequests(db, { entityId = null, recordType = nu
       ORDER BY s.created_at DESC`,
     params,
   )).rows;
-  return rows;
+  return rows.filter((row) => mayUse(access, row.record_type));
 }
 
 /** Revoke a signing request immediately. */
@@ -222,12 +229,14 @@ export async function revokeSigningRequest(db, id, { actor = 'owner', access } =
   const row = (await db.query('SELECT * FROM signing_requests WHERE id = $1', [id])).rows[0];
   if (!row) throw notFound('Signing request not found');
   if (access && !access.isOwner && !access.write.has(row.entity_id)) throw forbidden();
+  if (!mayUse(access, row.record_type)) throw forbidden();
   if (row.status === 'signed') throw badRequest('A signed request cannot be revoked');
 
   const { rows } = await db.query(
-    "UPDATE signing_requests SET status = 'revoked', updated_at = now() WHERE id = $1 RETURNING id, status, updated_at",
+    "UPDATE signing_requests SET status = 'revoked', updated_at = now() WHERE id = $1 AND status <> 'signed' RETURNING id, status, updated_at",
     [id],
   );
+  if (!rows.length) throw badRequest('A signed request cannot be revoked');
   await audit(db, { actor, action: 'revoke_signing_request', recordType: row.record_type, recordId: row.record_id, after: rows[0] });
   return rows[0];
 }
@@ -308,6 +317,7 @@ export async function completePublicSigning(db, storage, token, body = {}, { ip 
     if (!sigDataUrl.startsWith('data:image/png;base64,')) throw badRequest('Drawn signature must be a PNG image.');
     sigPngBytes = Buffer.from(sigDataUrl.slice('data:image/png;base64,'.length), 'base64');
     if (!sigPngBytes.length || sigPngBytes.length > MAX_DRAWN_BYTES) throw badRequest('Drawn signature is invalid or too large.');
+    try { await (await PDFDocument.create()).embedPng(sigPngBytes); } catch { throw badRequest('Drawn signature is invalid or too large.'); }
   }
 
   const signedAtIso = new Date().toISOString();
@@ -322,18 +332,8 @@ export async function completePublicSigning(db, storage, token, body = {}, { ip 
     signaturePngBytes: sigPngBytes,
   });
 
-  const certId = newId();
-  const certFilename = `signed-certificate-${row.id}.pdf`;
-  const storageKey = path.join(row.record_type, String(row.record_id).replace(/[^\w-]/g, '_'), `${certId}-${certFilename}`);
-  const where = await storage.save({ id: certId, record_type: row.record_type, record_id: row.record_id, filename: certFilename, mime: 'application/pdf', storage_key: storageKey }, certBuf);
-
-  await db.query(
-    `INSERT INTO attachments (id, record_type, record_id, filename, mime, size, storage, storage_key, tags, drive_file_id)
-     VALUES ($1,$2,$3,$4,'application/pdf',$5,$6,$7,$8,$9)`,
-    [certId, row.record_type, row.record_id, certFilename, certBuf.length, where.storage, storageKey, ['signed-certificate'], where.drive_file_id],
-  );
-
-  await db.query(
+  // Taken in one step, so two people pressing Sign at once can't both sign.
+  const taken = await db.query(
     `UPDATE signing_requests
         SET status = 'signed',
             signed_at = $2,
@@ -342,11 +342,31 @@ export async function completePublicSigning(db, storage, token, body = {}, { ip 
             signature_type = $5,
             signature_text = $6,
             signature_image_data = $7,
-            certificate_attachment_id = $8,
             updated_at = now()
-      WHERE id = $1`,
-    [row.id, signedAtIso, ip || null, userAgent ? String(userAgent).slice(0, 300) : null, sigType, sigText, sigDataUrl, certId],
+      WHERE id = $1 AND status IN ('sent', 'viewed')
+      RETURNING id`,
+    [row.id, signedAtIso, ip || null, userAgent ? String(userAgent).slice(0, 300) : null, sigType, sigText, sigDataUrl],
   );
+  if (!taken.rows.length) throw new HttpError(410, 'This document has already been signed.');
+
+  const certId = newId();
+  const certFilename = `signed-certificate-${row.id}.pdf`;
+  const storageKey = path.join(row.record_type, String(row.record_id).replace(/[^\w-]/g, '_'), `${certId}-${certFilename}`);
+  try {
+    const where = await storage.save({ id: certId, record_type: row.record_type, record_id: row.record_id, filename: certFilename, mime: 'application/pdf', storage_key: storageKey }, certBuf);
+    await db.query(
+      `INSERT INTO attachments (id, record_type, record_id, filename, mime, size, storage, storage_key, tags, drive_file_id)
+       VALUES ($1,$2,$3,$4,'application/pdf',$5,$6,$7,$8,$9)`,
+      [certId, row.record_type, row.record_id, certFilename, certBuf.length, where.storage, storageKey, ['signed-certificate'], where.drive_file_id],
+    );
+    await db.query('UPDATE signing_requests SET certificate_attachment_id = $2 WHERE id = $1', [row.id, certId]);
+  } catch (err) {
+    // No certificate, no signature: the signer can press Sign again.
+    await db.query(
+      `UPDATE signing_requests SET status = 'viewed', signed_at = NULL, signed_ip = NULL, signed_user_agent = NULL,
+              signature_type = NULL, signature_text = NULL, signature_image_data = NULL WHERE id = $1`, [row.id]);
+    throw err;
+  }
 
   await audit(db, {
     actor: `signer:${row.signer_email}`,
