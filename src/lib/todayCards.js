@@ -59,6 +59,9 @@ const PARTS = {
   },
 };
 
+/** Every ready-made card's id, for the library (reportLibrary.js). */
+export const ALL_CARDS = [...Object.keys(REPORTS), ...Object.entries(PARTS).flatMap(([report, of]) => Object.keys(of).map((part) => `${report}/${part}`))];
+
 const partOf = (id) => { const [report, part] = id.split('/'); return part ? PARTS[report]?.[part] : null; };
 export const isBarePart = (id) => Boolean(partOf(id)?.bare);
 /** The longer report a card is part of, or the report itself. */

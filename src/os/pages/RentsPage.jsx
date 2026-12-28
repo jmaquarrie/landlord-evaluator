@@ -197,7 +197,7 @@ function Rents() {
           <div className="mt-3 space-y-1 text-sm">
             {est.median ? (
               <p>
-                Saved comparables median: <strong className="text-lg">{money(est.median)}</strong> a month from{' '}
+                Saved comparables median: <strong className="text-xl">{money(est.median)}</strong> a month from{' '}
                 {est.count} rent{est.count === 1 ? '' : 's'} matching {est.sector} ({money(est.low)} to {money(est.high)})
               </p>
             ) : (
@@ -220,7 +220,7 @@ function Rents() {
         {pub && !pub.error && (
           <div className="mt-3 rounded-lg border border-line bg-paper p-3 text-sm">
             <div className="flex flex-wrap items-center gap-2">
-              <strong className="text-lg text-ink tabular-nums">{money(pub.estimatedRent)}/mo</strong>
+              <strong className="text-xl text-ink tabular-nums">{money(pub.estimatedRent)}/mo</strong>
               <Tag tone="warning">Public ONS/VOA benchmark estimate</Tag>
               <Tag tone="success">Saved to comparables</Tag>
               {pub.queryKind && pub.queryKind !== 'full' && (
@@ -230,7 +230,7 @@ function Rents() {
             <p className="mt-1 text-xs text-muted">
               Area: {[pub.location?.district, pub.location?.region, pub.location?.country].filter(Boolean).join(', ') || pub.postcode} ·{' '}
               {pub.benchmarkSource} ({pub.period}).{' '}
-              <a className="text-brand underline" href={pub.referenceUrl} target="_blank" rel="noreferrer">
+              <a className="text-ink underline decoration-edge underline-offset-2" href={pub.referenceUrl} target="_blank" rel="noreferrer">
                 ONS bulletin ↗
               </a>
             </p>
@@ -261,7 +261,7 @@ function Rents() {
             render: (r) =>
               r.url ? (
                 <a
-                  className="text-brand underline"
+                  className="text-ink underline decoration-edge underline-offset-2"
                   href={r.url}
                   target="_blank"
                   rel="noreferrer noopener"

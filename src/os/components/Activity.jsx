@@ -25,7 +25,7 @@ function ActivityEntry({entry:e,openCall}) {
     {!!e.fields?.length && <p className="text-muted">{e.fields.map(readable).join(', ')}</p>}
     {(e.text || e.summary) && <p className="whitespace-pre-wrap"><LinkedText>{e.text || e.summary}</LinkedText></p>}
     {Array.isArray(e.action_items) && e.action_items.map((a,i)=><p key={i}>• {typeof a==='string'?a:JSON.stringify(a)}</p>)}
-    <div className="flex gap-3 text-xs text-brand underline">
+    <div className="flex gap-3 text-xs text-ink underline decoration-edge underline-offset-2">
       {call && e.status!=='queued' && <TextButton onClick={()=>openCall(e.id)}>Call details</TextButton>}
       {e.run_id && <a href={'#/recipes/runs/'+encodeURIComponent(e.run_id)}>Open run</a>}
       {recipe && e.kind!=='recipe.deleted' && <a href={'#/recipes/'+encodeURIComponent(e.recipe_id)}>Open recipe</a>}
@@ -70,7 +70,7 @@ export function ActivityList({type,id,short,all}) {
     <TextBox aria-label="Activity note" placeholder="Add a note or call update…" className="w-full" rows={2} disabled={busy} maxLength={4000} value={text} onChange={e=>setText(e.target.value)}/>
     <div className="flex justify-between">
       <RefreshButton busy={history.loading} onClick={history.reload} />
-      <Button size="sm" variant="primary" onClick={save} disabled={busy || !text.trim()}>Add note</Button>
+      <Button variant="primary" onClick={save} disabled={busy || !text.trim()}>Add note</Button>
     </div>
     {history.loading ? <Loading/> : history.data?.length ? <ol className="space-y-4">
       {history.data.map((entry,i)=><ActivityEntry key={i} entry={entry} openCall={setCall}/>)}
@@ -81,12 +81,12 @@ export function ActivityList({type,id,short,all}) {
   </div>;
 }
 
-export function ActivityButton({type,id,label='Activity',size}) {
+export function ActivityButton({type,id,label='Activity'}) {
   const session=useSession();
   const [open,setOpen]=useState(false);
   if (!session.isAdmin || !id || !historyType(type)) return null;
   return <>
-    <Button size={size} onClick={()=>setOpen(true)}>{label}</Button>
+    <Button onClick={()=>setOpen(true)}>{label}</Button>
     {open && <Modal open onClose={()=>setOpen(false)} title={'Activity · '+readable(historyType(type))}>
       <ActivityList key={type+id} type={type} id={id}/>
     </Modal>}

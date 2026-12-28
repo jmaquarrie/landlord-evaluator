@@ -46,7 +46,7 @@ export function ScoreRing({ score, needsAppraisal, overlaid = false, large = fal
           strokeDashoffset={offset}
         />
       </svg>
-      <span className={cx('absolute font-bold leading-none tabular-nums', large ? 'text-base' : 'text-2xs', textColor)}>
+      <span className={cx('absolute font-semibold leading-none tabular-nums', large ? 'text-base' : 'text-2xs', textColor)}>
         {needsAppraisal ? '—' : Math.round(numeric)}
       </span>
     </span>
@@ -61,7 +61,7 @@ function Parts({ title, sign, parts }) {
       <ul className="mt-1 space-y-1.5">
         {parts.map((p) => (
           <li key={p.id} className="flex gap-2">
-            <span aria-hidden="true" className="w-2 shrink-0 text-center font-bold">{sign}</span>
+            <span aria-hidden="true" className="w-2 shrink-0 text-center font-semibold">{sign}</span>
             <span className="min-w-0 flex-1"><span className="font-medium">{p.label}</span><span className="block text-white/75">{p.detail}</span></span>
             <span className="shrink-0 tabular-nums text-white/90">{Math.round(p.points)} of {p.max}</span>
           </li>

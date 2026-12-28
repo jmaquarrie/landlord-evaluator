@@ -168,7 +168,8 @@ function SwitchAccountModal({ onClose }) {
   );
 }
 
-export function AccountMenu() {
+/** `up`: from the foot of the side menu, so it opens above and to the right. */
+export function AccountMenu({ up }) {
   const { me, role, canWrite, signOut, status, entities } = useSession();
   const [open, setOpen] = useState(false);
   const [details, setDetails] = useState(false);
@@ -220,7 +221,7 @@ export function AccountMenu() {
       <button
         ref={button}
         type="button"
-        className="flex h-9 w-9 items-center justify-center rounded-full bg-brand-soft text-xs font-bold text-brand lg:h-8 lg:w-8"
+        className="flex h-9 w-9 items-center justify-center rounded-full bg-indigo-100 text-2xs font-semibold text-indigo-800 lg:h-7 lg:w-7"
         aria-label="Account menu"
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
@@ -228,7 +229,7 @@ export function AccountMenu() {
         {initials}
       </button>
       {open && (
-        <div className="absolute right-0 top-full z-50 w-60 max-w-[calc(100vw-1.5rem)] pt-1">
+        <div className={`absolute z-50 w-60 max-w-[calc(100vw-1.5rem)] ${up ? 'bottom-full left-0 pb-1' : 'right-0 top-full pt-1'}`}>
           <div className="panel-pop action-menu p-1.5 text-left">
             <div className="break-words px-2.5 py-1.5 font-semibold">{user.name}</div>
             <a
@@ -302,7 +303,7 @@ export function AccountMenu() {
               <a
                 href="#/settings/appearance"
                 onClick={() => setDetails(false)}
-                className="text-xs font-medium text-brand hover:underline"
+                className="text-xs font-medium text-ink hover:underline"
               >
                 Edit mobile menu
               </a>

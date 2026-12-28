@@ -8,7 +8,7 @@ import { intervalParts, intervalText, intervalUnits, siteName, useResearch, when
 import { useSession } from '../session.jsx';
 import ResearchRunLog from '../components/ResearchRunLog.jsx';
 
-const link = 'font-medium text-brand underline';
+const link = 'font-medium text-ink underline decoration-edge underline-offset-2';
 const changeChoice = (list, v) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
 const unique = (values) => [...new Set(values.filter(Boolean))];
 const capitalise = (s) => s[0].toUpperCase() + s.slice(1);
@@ -212,7 +212,7 @@ function SearchForm({ initial, defaults, onClose, onSaved }) {
         title={initial.id ? 'Edit postcode search' : 'New postcode search'}
         info="Each search has its own websites, filters, agent and schedule."
         actions={
-          <Button size="sm" onClick={onClose}>
+          <Button onClick={onClose}>
             Cancel
           </Button>
         }
@@ -426,7 +426,7 @@ function SearchForm({ initial, defaults, onClose, onSaved }) {
         </div>
       </Card>
       <ErrorNotice error={error} />
-      <div className="panel sticky bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-10 flex flex-wrap items-center gap-2 p-3 lg:bottom-2">
+      <div className="panel sticky bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-10 flex flex-wrap items-center gap-2 p-3 sm:p-4 lg:bottom-2">
         <Button type="submit" variant="primary" disabled={saving}>
           {saving ? 'Saving…' : 'Save search'}
         </Button>

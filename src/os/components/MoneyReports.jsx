@@ -59,7 +59,7 @@ function CashflowWidget({ data, loading, span = 12 }) {
   const net = rows.reduce((t, r) => t + r.net, 0);
   return (
     <Card title={title} subtitle={rows.length ? `Forecast net ${gbp(net)} · from tenancies, loans and policies` : 'Add tenancies and loans to forecast'}
-      actions={<a href="#/finance/cashflow" className="no-print text-sm font-medium text-brand hover:underline">Stress test</a>}>
+      actions={<a href="#/finance/cashflow" className="no-print text-sm font-medium text-ink hover:underline">Stress test</a>}>
       {rows.length ? (
         <div className="h-48 sm:h-[260px]" role="img" aria-label="Forecast rent and outgoings by month">
           <ResponsiveContainer width="100%" height="100%">

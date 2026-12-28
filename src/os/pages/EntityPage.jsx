@@ -1,15 +1,16 @@
 import RecordRecipe from '../components/RecordRecipe.jsx';
 import { useState } from 'react';
-import { Button, Card, Notice, Row, Select, Tag, TextInput, BackLink, FigureRow, Stat } from '../../components/ui.jsx';
+import { Button, Card, Notice, Row, Select, Tag, TextInput, FigureRow, Stat } from '../../components/ui.jsx';
 import { toastSaved } from '../toast.js';
 import { navigate } from '../../router.js';
 import { api, useLoad } from '../api.js';
 import { confirmDialog, promptDialog } from '../ConfirmDialog.jsx';
 import { useSession } from '../session.jsx';
-import { AttachmentsPanel, EntityDot, ErrorNotice, RecordError, Loading, PageHeader, RequireServer, Table, TableHeader, formatCustom, useFieldDefs } from '../components.jsx';
+import { AttachmentsPanel, ErrorNotice, RecordError, Loading, RequireServer, Table, TableHeader, formatCustom, useFieldDefs } from '../components.jsx';
 import { money } from '../fields.js';
 import { dayMonth, dueLabel, dueTone, kindLabel, sharePct, todayIso } from '../format.js';
 import { EntityModal, PersonModal } from './PortfolioPage.jsx';
+import RecordPage, { Details } from '../components/RecordPage.jsx';
 import FormModal, { Fields, More } from '../components/FormModal.jsx';
 
 const BASIS = {
@@ -84,93 +85,87 @@ function Entity({ id }) {
   };
 
   return (
-    <>
-      <BackLink className="lg:hidden" href="#/owners">Owners</BackLink>
-      <PageHeader
-        title={<span className="inline-flex items-center gap-3"><EntityDot entity={e} className="h-4 w-4" />{e.name}</span>}
-        subtitle={`${kindLabel(e.kind)}${e.company_number ? ` · Company ${e.company_number}` : ''}${e.married_couple ? ' · married couple' : ''}`}
-        switcher={false}
-        actions={<><RecordRecipe type="entity" record={e} last={session.isOwner && <Button onClick={archive}>Archive</Button>}>{session.isOwner && <Button onClick={() => setEditing(true)}>Edit</Button>}</RecordRecipe></>}
-      />
-      <div className="grid gap-3 sm:gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
-        <div className="space-y-3 sm:space-y-4">
-          <ErrorNotice error={error || shares.error} />
-          {owns?.properties.length > 0 && (
-            <FigureRow label="What it owns, in figures">
-              <Stat label="Properties" value={owns.properties.length} />
-              <Stat label="Value" value={money(owns.value)} hint={owns.unvalued.length ? `${owns.unvalued.length} not valued` : 'Latest valuations'} />
-              <Stat label="Borrowing" value={money(owns.debt)} hint={owns.ltv != null ? `${owns.ltv}% of value` : null} />
-              <Stat label="Equity" value={money(owns.value - owns.debt)} tone={owns.value < owns.debt ? 'danger' : 'neutral'} hint="Value less borrowing" />
-            </FigureRow>
-          )}
-          <Card padded={false}>
-            <TableHeader
-              title="Shares"
-              subtitle={e.kind === 'ltd_company' ? 'Shareholdings, with dates. Company income stays in the company.' : 'Beneficial interests, with dates. End a share and add a new one when it changes.'}
-              actions={session.isOwner && <Button onClick={() => setAddingShare(true)}>Add share</Button>}
-            />
-            <Table
-              rows={shares.data}
-              empty={<p className="px-3 sm:px-4 pb-5 text-sm text-muted">No shares yet. Add who owns this entity and in what proportion.</p>}
-              columns={[
-                { key: 'person', label: 'Person', render: (s) => name(s.person_id) },
-                { key: 'share', label: 'Share', align: 'right', render: (s) => sharePct(s.share) },
-                { key: 'kind', label: 'Type', render: (s) => <Tag>{s.kind}</Tag> },
-                { key: 'from', label: 'From', render: (s) => dayMonth(s.effective_from) },
-                { key: 'to', label: 'To', render: (s) => (s.effective_to ? dayMonth(s.effective_to) : 'now') },
-                ...(e.married_couple ? [{ key: 'f17', label: 'Form 17', render: (s) => (s.form17_signed_on ? dayMonth(s.form17_signed_on) : '—') }] : []),
-                ...(session.isOwner ? [{
-                  key: 'act', label: '', align: 'right', render: (s) => (
-                    <span className="flex justify-end gap-1">
-                      {e.married_couple && <Button size="sm" onClick={() => setForm17(s)}>Form 17</Button>}
-                      {!s.effective_to && <Button size="sm" onClick={() => endShare(s)}>End</Button>}
-                    </span>
-                  ),
-                }] : []),
-              ]}
-            />
-          </Card>
-          <Card padded={false}>
-            <TableHeader title="Properties" />
-            <Table rows={properties.data} onRowClick={(p) => navigate(`/property/${p.id}`)}
-              empty={<p className="px-3 sm:px-4 pb-5 text-sm text-muted">None yet.</p>}
-              columns={[{ key: 'name', label: 'Property' }, { key: 'postcode', label: 'Postcode' }, { key: 'acquired_on', label: 'Bought', render: (p) => dayMonth(p.acquired_on) }]} />
-          </Card>
-          <AttachmentsPanel recordType="entity" recordId={e.id} canWrite={session.canWrite(e.id)} />
-        </div>
-        <div className="space-y-3 sm:space-y-4">
-          <Card title="Who owns what">
-            <TextInput label="As at" type="date" value={at} onChange={(v) => v && setAt(v)} />
-            {ownership.data && (
-              <div className="mt-4 space-y-4">
-                {ownership.data.problems.map((p) => <Notice key={p} tone="warning">{p}</Notice>)}
-                <div>
-                  <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted">Economic share</div>
-                  {ownership.data.lookThrough.map((s) => <Row key={s.person_id} label={name(s.person_id)} value={sharePct(s.share)} />)}
-                </div>
-                <div>
-                  <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted">Income tax split</div>
-                  {ownership.data.incomeTaxSplit.length === 0
-                    ? <p className="text-sm text-muted">Company income is taxed in the company. Shareholders are taxed on what the company pays them.</p>
-                    : <>
-                      {ownership.data.incomeTaxSplit.map((s) => <Row key={s.person_id} label={name(s.person_id)} value={sharePct(s.share)} />)}
-                      <p className="mt-2 text-xs text-muted">{BASIS[ownership.data.incomeTaxSplit[0].basis]}</p>
-                    </>}
-                </div>
+    <RecordPage name={e.name} avatar="company" icon="home"
+      subtitle={`${kindLabel(e.kind)}${e.company_number ? ` · Company ${e.company_number}` : ''}${e.married_couple ? ' · married couple' : ''}`}
+      actions={<>
+        {session.isOwner && <Button onClick={() => setEditing(true)}>Edit</Button>}
+        <RecordRecipe type="entity" record={e} last={session.isOwner && <Button onClick={archive}>Archive</Button>} />
+      </>}
+      details={<>
+        <Details rows={[
+          <Row key="freeagent" label="FreeAgent account" value={e.freeagent_account || '—'} />,
+          ...(defs.data || []).filter((d) => !d.archived).map((d) => <Row key={d.key} label={d.label} value={formatCustom(d, e.custom?.[d.key])} />),
+          e.notes && <p key="notes" className="pt-1.5 text-sm text-muted">{e.notes}</p>,
+        ]} />
+        <Card title="Who owns what">
+          <TextInput label="As at" type="date" value={at} onChange={(v) => v && setAt(v)} />
+          {ownership.data && (
+            <div className="mt-4 space-y-4">
+              {ownership.data.problems.map((p) => <Notice key={p} tone="warning">{p}</Notice>)}
+              <div>
+                <div className="mb-1 text-xs font-medium text-muted">Economic share</div>
+                {ownership.data.lookThrough.map((s) => <Row key={s.person_id} label={name(s.person_id)} value={sharePct(s.share)} />)}
               </div>
-            )}
-          </Card>
-          {['ltd_company', 'llp'].includes(e.kind) && <CompanyAdmin e={e} canWrite={session.canWrite(e.id)} onSaved={(x) => entity.setData(x)} />}
-          <Card title="Details">
-            <Row label="FreeAgent account" value={e.freeagent_account || '—'} />
-            {(defs.data || []).filter((d) => !d.archived).map((d) => <Row key={d.key} label={d.label} value={formatCustom(d, e.custom?.[d.key])} />)}
-            {e.notes && <p className="mt-3 text-sm text-muted">{e.notes}</p>}
-          </Card>
-        </div>
-      </div>
+              <div>
+                <div className="mb-1 text-xs font-medium text-muted">Income tax split</div>
+                {ownership.data.incomeTaxSplit.length === 0
+                  ? <p className="text-sm text-muted">Company income is taxed in the company. Shareholders are taxed on what the company pays them.</p>
+                  : <>
+                    {ownership.data.incomeTaxSplit.map((s) => <Row key={s.person_id} label={name(s.person_id)} value={sharePct(s.share)} />)}
+                    <p className="mt-2 text-xs text-muted">{BASIS[ownership.data.incomeTaxSplit[0].basis]}</p>
+                  </>}
+              </div>
+            </div>
+          )}
+        </Card>
+        {['ltd_company', 'llp'].includes(e.kind) && <CompanyAdmin e={e} canWrite={session.canWrite(e.id)} onSaved={(x) => entity.setData(x)} />}
+      </>}>
+      <ErrorNotice error={error || shares.error} />
+      {owns?.properties.length > 0 && (
+        <FigureRow label="What it owns, in figures">
+          <Stat label="Properties" value={owns.properties.length} />
+          <Stat label="Value" value={money(owns.value)} hint={owns.unvalued.length ? `${owns.unvalued.length} not valued` : 'Latest valuations'} />
+          <Stat label="Borrowing" value={money(owns.debt)} hint={owns.ltv != null ? `${owns.ltv}% of value` : null} />
+          <Stat label="Equity" value={money(owns.value - owns.debt)} tone={owns.value < owns.debt ? 'danger' : 'neutral'} hint="Value less borrowing" />
+        </FigureRow>
+      )}
+      <Card padded={false}>
+        <TableHeader
+          title="Shares"
+          subtitle={e.kind === 'ltd_company' ? 'Shareholdings, with dates. Company income stays in the company.' : 'Beneficial interests, with dates. End a share and add a new one when it changes.'}
+          actions={session.isOwner && <Button onClick={() => setAddingShare(true)}>Add share</Button>}
+        />
+        <Table
+          rows={shares.data}
+          empty={<p className="px-3 sm:px-4 pb-5 text-sm text-muted">No shares yet. Add who owns this entity and in what proportion.</p>}
+          columns={[
+            { key: 'person', label: 'Person', render: (s) => name(s.person_id) },
+            { key: 'share', label: 'Share', align: 'right', render: (s) => sharePct(s.share) },
+            { key: 'kind', label: 'Type', render: (s) => <Tag>{s.kind}</Tag> },
+            { key: 'from', label: 'From', render: (s) => dayMonth(s.effective_from) },
+            { key: 'to', label: 'To', render: (s) => (s.effective_to ? dayMonth(s.effective_to) : 'now') },
+            ...(e.married_couple ? [{ key: 'f17', label: 'Form 17', render: (s) => (s.form17_signed_on ? dayMonth(s.form17_signed_on) : '—') }] : []),
+            ...(session.isOwner ? [{
+              key: 'act', label: '', align: 'right', render: (s) => (
+                <span className="flex justify-end gap-1">
+                  {e.married_couple && <Button onClick={() => setForm17(s)}>Form 17</Button>}
+                  {!s.effective_to && <Button onClick={() => endShare(s)}>End</Button>}
+                </span>
+              ),
+            }] : []),
+          ]}
+        />
+      </Card>
+      <Card padded={false}>
+        <TableHeader title="Properties" />
+        <Table rows={properties.data} onRowClick={(p) => navigate(`/property/${p.id}`)}
+          empty={<p className="px-3 sm:px-4 pb-5 text-sm text-muted">None yet.</p>}
+          columns={[{ key: 'name', label: 'Property' }, { key: 'postcode', label: 'Postcode' }, { key: 'acquired_on', label: 'Bought', render: (p) => dayMonth(p.acquired_on) }]} />
+      </Card>
+      <AttachmentsPanel recordType="entity" recordId={e.id} canWrite={session.canWrite(e.id)} />
       {editing && <EntityModal entity={e} onClose={() => setEditing(false)} onSaved={async () => { setEditing(false); entity.reload(); session.reload(); }} />}
       {addingShare && <ShareModal entity={e} people={people} onClose={() => setAddingShare(false)} onSaved={() => { setAddingShare(false); reloadAll(); }} />}
-    </>
+    </RecordPage>
   );
 }
 
@@ -214,7 +209,7 @@ function CompanyAdmin({ e, canWrite, onSaved }) {
         ) : (
           <p className="text-xs text-muted">Add a free Companies House API key on the server (COMPANIES_HOUSE_API_KEY) to fill these in automatically.</p>
         ))}
-        {!e.company_number && <p className="text-xs text-muted">Add the company number (Edit, top right) first.</p>}
+        {!e.company_number && <p className="text-xs text-muted">Add the company number first, with Edit.</p>}
       </div>
     </Card>
   );

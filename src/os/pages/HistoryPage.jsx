@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Card, Notice, Select, Stat, Tag, cx, Heading, DataTable, Input, TextButton, FilterBar, FigureRow } from '../../components/ui.jsx';
 import { hashQuery, navigate } from '../../router.js';
 import { api, useLoad } from '../api.js';
-import { ErrorNotice, Loading, PageHeader, RequireServer } from '../components.jsx';
+import { ErrorNotice, PageHeader, RequireServer, SkeletonList } from '../components.jsx';
 import { useSession } from '../session.jsx';
 
 const CATEGORY_META = {
@@ -288,12 +288,12 @@ function HistoryView() {
       {contactId && (
         <div className="flex flex-wrap items-center gap-2 text-sm">
           <span className="text-muted">Contact</span>
-          <a href={`#/contact/${encodeURIComponent(contactId)}`} className="font-medium text-brand hover:underline">{contact.data?.name || contact.data?.company || 'This contact'}</a>
+          <a href={`#/contact/${encodeURIComponent(contactId)}`} className="font-medium text-ink hover:underline">{contact.data?.name || contact.data?.company || 'This contact'}</a>
           <TextButton onClick={() => navigate('/history')}>Show everything</TextButton>
         </div>
       )}
       <FilterBar count={[category !== 'all', ai !== 'all', status !== 'all', days].filter(Boolean).length} onClear={hasActiveFilters && resetFilters}
-        search={<Input size="sm" type="search" className="w-full" aria-label="Search history" placeholder="Search history" value={searchInput} onChange={(e) => setSearchInput(e.target.value)} />}>
+        search={<Input type="search" className="w-full" aria-label="Search history" placeholder="Search history" value={searchInput} onChange={(e) => setSearchInput(e.target.value)} />}>
         <Select label="Type" value={category} onChange={setCategory} options={[{ value: 'all', label: 'All types' }, ...categories.map((c) => ({ value: c.id, label: c.label }))]} />
         <Select label="Done by" value={ai} onChange={setAi} options={AI_OPTIONS} />
         <Select label="When" value={days} onChange={setDays} options={DAYS_OPTIONS} />
@@ -303,11 +303,11 @@ function HistoryView() {
       <ErrorNotice error={error} onRetry={() => fetchHistory({ append: false })} />
 
       {loading && !items.length ? (
-        <Card><Loading /></Card>
+        <Card><SkeletonList rows={6} /></Card>
       ) : items.length === 0 ? (
         <Card>
           <div className="py-8 text-center">
-            <p className="font-display text-sm font-bold text-ink">No matching history events</p>
+            <p className="font-display text-sm font-semibold text-ink">No matching history events</p>
             <p className="mt-1 text-xs text-muted">
               {hasActiveFilters
                 ? 'Try widening the date range or clearing your filters.'
@@ -315,7 +315,7 @@ function HistoryView() {
             </p>
             {hasActiveFilters && (
               <div className="mt-3">
-                <Button size="sm" onClick={resetFilters}>Reset filters</Button>
+                <Button onClick={resetFilters}>Reset filters</Button>
               </div>
             )}
           </div>
@@ -398,7 +398,7 @@ function HistoryView() {
                             {item.recordHref && (
                               <a
                                 href={item.recordHref}
-                                className="shrink-0 rounded-lg border border-brand/30 bg-surface px-2.5 py-1 text-xs font-medium text-brand hover:bg-brand-soft"
+                                className="shrink-0 rounded-lg border border-brand/30 bg-surface px-2.5 py-1 text-xs hover:bg-brand-soft text-ink underline decoration-edge underline-offset-2"
                               >
                                 Open record
                               </a>
@@ -408,31 +408,31 @@ function HistoryView() {
                           {item.ai && (
                             <div className="grid grid-cols-2 gap-2 rounded-lg border border-violet-200/70 bg-violet-50/40 p-2.5 sm:grid-cols-4 lg:grid-cols-7">
                               <div>
-                                <div className="text-2xs font-medium uppercase tracking-wide text-muted">Job</div>
+                                <div className="text-xs font-medium text-muted">Job</div>
                                 <div className="truncate font-medium text-ink">{item.ai.jobLabel}</div>
                               </div>
                               <div>
-                                <div className="text-2xs font-medium uppercase tracking-wide text-muted">Model</div>
+                                <div className="text-xs font-medium text-muted">Model</div>
                                 <div className="truncate font-mono text-ink">{item.ai.model || '—'}</div>
                               </div>
                               <div>
-                                <div className="text-2xs font-medium uppercase tracking-wide text-muted">Provider</div>
+                                <div className="text-xs font-medium text-muted">Provider</div>
                                 <div className="truncate text-ink">{item.ai.provider || '—'}</div>
                               </div>
                               <div>
-                                <div className="text-2xs font-medium uppercase tracking-wide text-muted">Prompt</div>
+                                <div className="text-xs font-medium text-muted">Prompt</div>
                                 <div className="tabular-nums text-ink">{item.ai.promptTokens.toLocaleString('en-GB')}</div>
                               </div>
                               <div>
-                                <div className="text-2xs font-medium uppercase tracking-wide text-muted">Completion</div>
+                                <div className="text-xs font-medium text-muted">Completion</div>
                                 <div className="tabular-nums text-ink">{item.ai.completionTokens.toLocaleString('en-GB')}</div>
                               </div>
                               <div>
-                                <div className="text-2xs font-medium uppercase tracking-wide text-muted">Total tokens</div>
+                                <div className="text-xs font-medium text-muted">Total tokens</div>
                                 <div className="font-semibold tabular-nums text-ink">{item.ai.totalTokens.toLocaleString('en-GB')}</div>
                               </div>
                               <div>
-                                <div className="text-2xs font-medium uppercase tracking-wide text-muted">Cost (£)</div>
+                                <div className="text-xs font-medium text-muted">Cost (£)</div>
                                 <div className="font-semibold tabular-nums text-ink">£{item.ai.costGbp.toFixed(4)}</div>
                               </div>
                             </div>
@@ -440,7 +440,7 @@ function HistoryView() {
 
                           {item.verbose?.changes?.length > 0 && (
                             <div className="panel-inset overflow-x-auto">
-                              <DataTable size="sm">
+                              <DataTable>
                                 <thead>
                                   <tr>
                                     <th>Field</th>
@@ -465,7 +465,7 @@ function HistoryView() {
                             <dl className="grid grid-cols-2 gap-x-4 gap-y-1.5 panel-inset px-3 py-2 sm:grid-cols-3 lg:grid-cols-4">
                               {item.verbose.metadata.map((m) => (
                                 <div key={m.label} className="min-w-0">
-                                  <dt className="text-2xs font-medium uppercase tracking-wide text-muted">{m.label}</dt>
+                                  <dt className="text-xs font-medium text-muted">{m.label}</dt>
                                   <dd className="truncate font-medium text-ink" title={String(m.value)}>{String(m.value)}</dd>
                                 </div>
                               ))}
@@ -494,7 +494,7 @@ function HistoryView() {
           {hasMore && (
             <div className="flex justify-center pt-1">
               <Button
-                size="sm"
+               
                 variant="secondary"
                 disabled={loadingMore}
                 onClick={() => fetchHistory({ append: true, cursor: nextBefore })}

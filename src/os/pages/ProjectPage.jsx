@@ -6,13 +6,14 @@ import { chooseOneShot } from '../components/OneShotChooser.jsx';
 import { useStore } from '../../state/store.jsx';
 import { hashQuery, navigate } from '../../router.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Card, CardCorner, IconButton, Notice, Segmented, Select, Tag, TextArea, TextInput, cx, BackLink, Heading, Caret, TextBox, Glyph, Answer, LinePicture, Stat } from '../../components/ui.jsx';
+import { Button, Card, CardCorner, IconButton, Notice, Segmented, Select, Tag, TextArea, TextInput, cx, Avatar, Row, Heading, Caret, TextBox, Glyph, Answer, LinePicture, Stat } from '../../components/ui.jsx';
 import { toastSaved } from '../toast.js';
 import { api, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 import { useSession } from '../session.jsx';
+import RecordPage, { Details } from '../components/RecordPage.jsx';
 import RecordOwner from '../components/RecordOwner.jsx';
-import { EntityChip, ErrorNotice, RecordError, Loading, PageHeader, RequireServer } from '../components.jsx';
+import { EntityChip, ErrorNotice, RecordError, Loading, RequireServer, SkeletonDetail } from '../components.jsx';
 import DriveFiles from '../DriveFiles.jsx';
 import { RecordSection } from '../records.jsx';
 import { money } from '../fields.js';
@@ -41,13 +42,6 @@ export default function ProjectPage({ id }) {
       <Project id={id} />
     </RequireServer>
   );
-}
-
-function initials(name) {
-  const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
-  if (!parts.length) return '?';
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
 }
 
 function Project({ id }) {
@@ -99,7 +93,7 @@ function Project({ id }) {
     revision: (tasks.data || []).filter((t) => t.done_at).length, onChange: tasks.reload,
   });
 
-  if (project.loading) return <Loading />;
+  if (project.loading) return <SkeletonDetail />;
   if (project.error) return <RecordError error={project.error} name="Project" onRetry={project.reload} back={{ label: 'projects', href: '#/tasks' }} />;
   const p = project.data;
   const canWrite = session.canWrite(p.entity_id);
@@ -232,39 +226,43 @@ function Project({ id }) {
   const projectMap = new Map([[p.id, p]]);
   const projectCard = [{ p, tasks: list, prog }];
 
+  const go = 'text-ink underline decoration-edge underline-offset-2';
+  const row = (label, value) => value && <Row key={label} label={label} value={value} />;
+  const property = session.properties?.find((x) => x.id === p.property_id)?.name;
+  const base = p.data?.baseline;
   return (
-    <>
+    <RecordPage name={p.name} icon="check"
+      subtitle={`Started ${dayMonth(p.data?.startOn)}${template.data ? ` · template "${template.data.name}" v${template.data.version}` : ''}`}
+      tags={p.entity_id && <EntityChip id={p.entity_id} />}
+      actions={<>
+        {canWrite && <Button onClick={() => setEditingTask({ project_id: p.id, stage: prog.next?.stage || stageNames[0] || 'Tasks', work_state: 'todo' })}>Add task</Button>}
+        <RecordRecipe type="project" record={p}>
+          {canWrite && <EventLink />}
+          {canWrite && <Button onClick={() => setEditingProject(true)}>Edit project</Button>}
+          {session.isOwner && repairActions(repair)}
+        </RecordRecipe>
+        <RecordOwner path="projects" id={p.id} owner={p.owner_user_id} canWrite={canWrite} onSaved={project.reload} />
+      </>}
+      note={<SourceEmails type="projects" id={p.id} />}
+      details={<>
+        <Details rows={[
+          row('Property', p.property_id && <a className={go} href={'#/property/' + p.property_id}>{property || 'Property'}</a>),
+          row('Bought from', p.deal_id && <a className={go} href={'#/deal/' + p.deal_id}>Original deal</a>),
+          row('Purchase', p.deal_id && !p.property_id && <a className={go} href={'#/deal/' + p.deal_id + '?complete=1'}>Record completion</a>),
+          row('Work', <a className={go} href={'#/tasks/' + id}>Tasks and subtasks</a>),
+          row('Cash in when bought', base && money(base.brr.cashIn)),
+          row('Cash a month when bought', base && (base.monthly == null ? 'Rent or valuation missing' : money(base.monthly))),
+          row('Appraisal saved', base && dayMonth(base.on)),
+        ]} />
+        {report('budget', <ProjectBudgetDonut budget={budget} />)}
+        <ProjectNotes key={p.id + (p.updated_at || '')} project={p} canWrite={canWrite} reload={project.reload}/>
+        <DriveFiles recordType="project" recordId={p.id} canWrite={canWrite} title="Photos and evidence" compact />
+      </>}>
       {undoBar}
       {editingProject && <EditProjectModal project={p} onClose={() => setEditingProject(false)} onSaved={(saved) => { project.setData(saved); setEditingProject(false); }} />}
-      <BackLink className="lg:hidden" href="#/tasks">Projects & tasks</BackLink>
-      <PageHeader
-        title={p.name}
-        subtitle={`Started ${dayMonth(p.data?.startOn)}${template.data ? ` · template "${template.data.name}" v${template.data.version}` : ''}`}
-        switcher={false}
-        actions={
-          <div className="flex flex-wrap items-center gap-1.5">
-            {p.entity_id && <EntityChip id={p.entity_id} />}
-            <RecordOwner path="projects" id={p.id} owner={p.owner_user_id} canWrite={canWrite} onSaved={project.reload} />
-            <RecordRecipe type="project" record={p}>
-              {canWrite && <EventLink />}
-              {canWrite && <Button onClick={() => setEditingProject(true)}>Edit project</Button>}
-              {session.isOwner && repairActions(repair)}
-            </RecordRecipe>
-            {canWrite && <Button onClick={() => setEditingTask({ project_id: p.id, stage: prog.next?.stage || stageNames[0] || 'Tasks', work_state: 'todo' })}>Add task</Button>}
-          </div>
-        }
-      />
-      <div className="mb-3 sm:mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-brand">
-        <a className="font-medium hover:underline" href={'#/tasks/'+id}>Tasks and subtasks</a>
-        {p.deal_id && <a className="font-medium hover:underline" href={'#/deal/'+p.deal_id}>Original deal</a>}
-        {p.deal_id && !p.property_id && <a href={'#/deal/'+p.deal_id+'?complete=1'} className="font-semibold underline">Record completion</a>}
-        {p.property_id && <a className="font-medium hover:underline" href={'#/property/'+p.property_id}>Property</a>}
-        <SourceEmails type="projects" id={p.id} />
-        {p.data?.baseline && <span className="text-muted">Appraisal saved {dayMonth(p.data.baseline.on)} · {money(p.data.baseline.brr.cashIn)} required · {p.data.baseline.monthly == null ? 'Rent or valuation missing' : money(p.data.baseline.monthly)+'/mo estimated'}</span>}
-      </div>
       {session.isOwner && <RepairNeeds {...repair} />}
       {list.length > 0 && (
-        <div className="mb-3 sm:mb-4">
+        <div>
           <Answer label="Against the plan" {...standing}
             picture={!finished && <LinePicture max={100} fill={overallPct}
               says={`${overallPct}% of the tasks are done${timePct == null ? '' : ` and ${timePct}% of the time has gone`}.`}
@@ -283,14 +281,14 @@ function Project({ id }) {
                   <span className="block break-words text-sm font-semibold text-ink group-hover:text-brand">{prog.next.name}</span>
                   <span className="block text-xs text-muted">{[prog.next.stage, prog.next.due_on && dayMonth(prog.next.due_on), contactName(prog.next.owner_contact_id) || prog.next.data?.owner].filter(Boolean).join(' · ')}</span>
                 </button>
-                {canWrite && <Button size="sm" disabled={busy} aria-label={`Mark ${prog.next.name} done`} onClick={() => toggle(prog.next)}>Mark done</Button>}
+                {canWrite && <Button disabled={busy} aria-label={`Mark ${prog.next.name} done`} onClick={() => toggle(prog.next)}>Mark done</Button>}
               </div>
             )}
           </Answer>
         </div>
       )}
       {stageNames.length > 0 && (
-        <section className="panel mb-3 sm:mb-4 p-2.5">
+        <section className="panel p-3 sm:p-4">
           <ol ref={stripRef} className={cx('no-scrollbar -m-1 grid gap-2 overflow-x-auto p-1', strip.drag && 'select-none')} style={{ gridTemplateColumns: `repeat(${Math.max(stageNames.length, 1)}, minmax(92px, 1fr))` }}>
             {stageNames.map((s) => {
               const place = (strip.drag ? moveItem(stageNames, strip.drag.from, strip.drag.to) : stageNames).indexOf(s) + 1;
@@ -325,9 +323,8 @@ function Project({ id }) {
       <ErrorNotice error={error || tasks.error} />
 
       {/* Task view switcher (List / Kanban / Calendar / Gantt) */}
-      <div className="mb-3 sm:mb-4 flex flex-wrap items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <Segmented
-          size="sm"
           label="Project tasks view"
           value={taskView}
           onChange={setTaskView}
@@ -341,7 +338,7 @@ function Project({ id }) {
       </div>
 
       {taskView !== 'list' && (
-        <div className="mb-3">
+        <div>
           {taskView === 'kanban' ? (
             <TaskBoard
               tasks={list}
@@ -389,8 +386,7 @@ function Project({ id }) {
         </div>
       )}
 
-      <div className="grid gap-3 sm:gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
-        <div className="space-y-3 sm:space-y-4">
+      <div className="space-y-3 sm:space-y-4">
           {taskView === 'list' && listedStages.length > 0 && <div ref={sectionsRef} className="space-y-3 sm:space-y-4">{listedStages.map((s) => {
             const ts = list.filter((t) => stageLabel(t) === s);
             const doneCount = ts.filter((t) => t.done_at).length;
@@ -399,8 +395,8 @@ function Project({ id }) {
             return (
               <section key={s} data-stage={s}
                 style={{ transform: sections.drag ? `translateY(${sections.shift(s)}px)` : undefined }}
-                className={cx('overflow-hidden rounded-lg border bg-surface',
-                  sections.drag?.id === s ? 'relative z-20 border-brand shadow-float ring-2 ring-brand/60' : 'border-line shadow-card',
+                className={cx('overflow-hidden rounded-xl border bg-surface',
+                  sections.drag?.id === s ? 'relative z-20 border-brand shadow-float ring-2 ring-brand/60' : 'border-line',
                   sections.drag && 'select-none', sections.drag && sections.drag.id !== s && 'transition-transform duration-150')}>
                 <div className={cx('flex items-stretch', !isCollapsed && 'border-b border-line bg-paper/35')}>
                 {canWrite && listedStages.length > 1 && (
@@ -449,8 +445,8 @@ function Project({ id }) {
                           ref={el=>{if(el && hashQuery().task===t.id)el.scrollIntoView({block:'center'});}}
                           className={cx(
                             'flex items-center gap-2 px-3 py-1.5 transition',
-                            late ? 'bg-rose-50 hover:bg-rose-100/70' : 'hover:bg-paper/45',
-                            hashQuery().task===t.id && 'bg-brand-soft/50',
+                            'hover:bg-paper/60',
+                            hashQuery().task===t.id && 'bg-paper',
                           )}
                         >
                           <label className="flex h-7 w-6 shrink-0 cursor-pointer items-center justify-center sm:h-5 sm:w-5">
@@ -471,27 +467,14 @@ function Project({ id }) {
                           <StatusBox task={t} disabled={!canWrite||busy} onChange={(next)=>changeTaskStatus(t,next)} className="w-[76px] shrink-0 sm:w-[104px]" />
                           <span className="hidden w-[130px] shrink-0 md:block">
                             <TaskField field="assignee" task={t} people={people} canWrite={canWrite} onSave={saveField}>
-                              <span title={assignee || 'Unassigned'} className="inline-flex min-w-0 items-center gap-1.5 text-2xs font-medium text-muted">
-                                <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-brand-soft text-2xs font-bold text-brand ring-1 ring-brand/15">
-                                  {assignee ? initials(assignee) : '–'}
-                                </span>
+                              <span title={assignee || 'Unassigned'} className="inline-flex min-w-0 items-center gap-1.5 text-xs text-ink">
+                                <Avatar name={assignee} size="xs" />
                                 <span className="max-w-[96px] truncate">{assignee || 'Unassigned'}</span>
                               </span>
                             </TaskField>
                           </span>
                           <span className="w-[92px] shrink-0"><TaskField field="due_on" task={t} canWrite={canWrite} onSave={saveField}>
-                          <span
-                            className={cx(
-                              'inline-flex w-[78px] shrink-0 whitespace-nowrap items-center justify-center rounded-md px-1.5 py-0.5 text-2xs font-medium tabular-nums',
-                              late
-                                ? 'bg-rose-50 text-rose-700 ring-1 ring-inset ring-rose-500/20'
-                                : dueSoon
-                                  ? 'bg-amber-50 text-amber-800 ring-1 ring-inset ring-amber-500/20'
-                                  : t.done_at
-                                    ? 'bg-paper text-muted'
-                                    : 'bg-paper text-ink ring-1 ring-inset ring-line',
-                            )}
-                          >
+                          <span className={cx('inline-flex w-[78px] whitespace-nowrap text-xs tabular-nums', late ? 'font-medium text-rose-700' : dueSoon ? 'font-medium text-amber-800' : t.due_on && !t.done_at ? 'text-ink' : 'text-muted')}>
                             {t.due_on ? dayMonth(t.due_on) : 'No date'}
                           </span></TaskField></span>
                         </li>
@@ -505,15 +488,9 @@ function Project({ id }) {
           {report('budget', <Budget budget={budget} changed={()=>refresh(v=>v+1)} p={p} onLinked={project.reload} />)}
           {report('lines', <BudgetLines budget={budget} p={p} canWrite={canWrite} />)}
           {report('review', <ProjectReview key={revision} p={p} canWrite={canWrite} onSaved={project.reload} />)}
-        </div>
-        <div className="space-y-3 sm:space-y-4">
-          {report('budget', <ProjectBudgetDonut budget={budget} />)}
-          <ProjectNotes key={p.id + (p.updated_at || '')} project={p} canWrite={canWrite} reload={project.reload}/>
-          <DriveFiles recordType="project" recordId={p.id} canWrite={canWrite} title="Photos and evidence" compact />
-        </div>
       </div>
       {canWrite && (
-        <div className="mt-3 space-y-3 sm:mt-4 sm:space-y-4">
+        <div className="space-y-3 sm:space-y-4">
           <HiddenReports reports={PROJECT_REPORTS.filter((r) => hidden.includes(r.id))} onShow={(key) => showReport(key, true)} />
           <Button disabled={busy} onClick={()=>archive(false)}>Archive project</Button>
         </div>
@@ -542,7 +519,7 @@ function Project({ id }) {
           onMoved={() => tasks.reload()}
         />
       )}
-    </>
+    </RecordPage>
   );
 }
 
@@ -570,12 +547,12 @@ function ProjectBudgetDonut({ budget }) {
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0 flex-1 space-y-2">
             <div>
-              <div className="text-2xs font-medium uppercase tracking-wide text-muted">Total budget</div>
-              <div className="font-display text-base font-bold leading-tight tabular-nums text-ink">{money(totalBudget)}</div>
+              <div className="text-xs font-medium text-muted">Total budget</div>
+              <div className="font-display text-base font-semibold leading-tight tabular-nums text-ink">{money(totalBudget)}</div>
             </div>
             <div>
-              <div className="text-2xs font-medium uppercase tracking-wide text-muted">Spent to date</div>
-              <div className={cx('font-display text-base font-bold leading-tight tabular-nums', pct > 100 ? 'text-rose-700' : 'text-ink')}>
+              <div className="text-xs font-medium text-muted">Spent to date</div>
+              <div className={cx('font-display text-base font-semibold leading-tight tabular-nums', pct > 100 ? 'text-rose-700' : 'text-ink')}>
                 {money(totalActual)}
               </div>
             </div>
@@ -604,7 +581,7 @@ function ProjectBudgetDonut({ budget }) {
               />
             </svg>
             <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
-              <span className={cx('font-display text-base font-bold leading-none tabular-nums', pct > 100 ? 'text-rose-700' : 'text-ink')}>
+              <span className={cx('font-display text-base font-semibold leading-none tabular-nums', pct > 100 ? 'text-rose-700' : 'text-ink')}>
                 {pct}%
               </span>
               <span className="mt-0.5 text-2xs font-medium leading-none tabular-nums text-muted">
@@ -729,7 +706,7 @@ function Budget({ budget, p, changed, onLinked }) {
           p.data?.baseline && p.deal_id ? (
             <p className="text-xs text-muted">
               This purchase project isn&apos;t linked to a portfolio property yet.{' '}
-              <a href={`#/deal/${p.deal_id}?complete=1`} className="font-medium text-brand underline">
+              <a href={`#/deal/${p.deal_id}?complete=1`} className="font-medium text-ink underline decoration-edge underline-offset-2">
                 Record completion &amp; link a property
               </a>
             </p>
@@ -747,14 +724,14 @@ function Budget({ budget, p, changed, onLinked }) {
                     ...(entityProps.data || []).map((pr) => ({ value: pr.id, label: pr.name })),
                   ]}
                 />
-                <Button size="sm" variant="primary" disabled={!selectedPropId || linkingProp} onClick={linkProperty}>
+                <Button variant="primary" disabled={!selectedPropId || linkingProp} onClick={linkProperty}>
                   {linkingProp ? 'Linking…' : 'Link property'}
                 </Button>
               </div>
               {!entityProps.loading && (entityProps.data || []).length === 0 && (
                 <p className="text-xs text-muted">
                   No properties found in this buyer yet.{' '}
-                  <a href="#/portfolio/properties" className="text-brand underline">Add a property</a>
+                  <a href="#/portfolio/properties" className="text-ink underline decoration-edge underline-offset-2">Add a property</a>
                 </p>
               )}
             </div>
@@ -763,25 +740,25 @@ function Budget({ budget, p, changed, onLinked }) {
         {effectivePropertyId && !freeagentConnected && (
           <p className="text-xs text-muted">
             FreeAgent is not connected for this buyer yet.{' '}
-            <a href="#/settings/freeagent" className="text-brand underline">Connect FreeAgent in settings</a>
+            <a href="#/settings/freeagent" className="text-ink underline decoration-edge underline-offset-2">Connect FreeAgent in settings</a>
           </p>
         )}
         {effectivePropertyId && freeagentConnected && linkedProperty && !linkedProperty.freeagent_ref && (
           <p className="text-xs text-muted">
             Property <strong>{linkedProperty.name}</strong> is linked to this project, but needs a FreeAgent property/project reference.{' '}
-            <a href="#/settings/freeagent" className="text-brand underline">Map it in FreeAgent settings</a>
+            <a href="#/settings/freeagent" className="text-ink underline decoration-edge underline-offset-2">Map it in FreeAgent settings</a>
           </p>
         )}
         {effectivePropertyId && freeagentConnected && (!linkedProperty || linkedProperty.freeagent_ref) && !payments.length && (
           <p className="text-xs text-muted">
             No unallocated FreeAgent payments found for {linkedProperty?.name || 'this property'}. Explain transactions to it in FreeAgent and sync in{' '}
-            <a href="#/settings/freeagent" className="text-brand underline">FreeAgent settings</a>.
+            <a href="#/settings/freeagent" className="text-ink underline decoration-edge underline-offset-2">FreeAgent settings</a>.
           </p>
         )}
         {payments.map(l=><div key={l.id} className="flex items-center gap-2 border-b border-line/80 py-1.5 text-xs last:border-b-0">
           <span className="min-w-0 flex-1 truncate">{l.date} · {l.description || l.category}</span>
           <span className="shrink-0 tabular-nums font-medium">{money(l.amount)}</span>
-          <Button size="sm" disabled={busy} onClick={()=>allocate(l)}>{l.project_id ? 'Unlink' : l.amount > 0 ? 'Apply refund' : 'Allocate'}</Button>
+          <Button disabled={busy} onClick={()=>allocate(l)}>{l.project_id ? 'Unlink' : l.amount > 0 ? 'Apply refund' : 'Allocate'}</Button>
         </div>)}
       </Card>}
     </>
@@ -805,7 +782,7 @@ function ProjectNotes({project,canWrite,reload}) {
     <ErrorNotice error={error}/>
     <TextBox disabled={!canWrite || busy} aria-label="Project description" rows={5} className="w-full" value={description} onChange={e=>setDescription(e.target.value)}/>
     {canWrite && <>
-      <div className="mt-2 flex gap-2">{isOwner && <Button size="sm" disabled={busy} onClick={()=>submit(true)}>Help me draft</Button>}<Button size="sm" disabled={busy} onClick={()=>submit(false)}>Save</Button></div>
+      <div className="mt-2 flex gap-2">{isOwner && <Button disabled={busy} onClick={()=>submit(true)}>Help me draft</Button>}<Button disabled={busy} onClick={()=>submit(false)}>Save</Button></div>
     </>}
   </Card>;
 }

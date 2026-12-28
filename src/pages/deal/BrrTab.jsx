@@ -6,6 +6,7 @@ import { purchaseTaxName } from '../../lib/finance/tax.js';
 import { lenderFlags } from '../../lib/signals.js';
 import { gbp, gbpK, pct } from '../../lib/format.js';
 import { Button, Card, Notice, NumberInput, Row, Segmented, Tag, cx, verdictTone, TextButton, DataTable } from '../../components/ui.jsx';
+import { ChartTooltip } from '../../components/ChartTooltip.jsx';
 import RentAnalysis from './RentAnalysis.jsx';
 import RefurbEstimator from '../../components/RefurbEstimator.jsx';
 import { useStore } from '../../state/store.jsx';
@@ -110,7 +111,7 @@ export default function BrrTab({ deal, a, update, buyBox }) {
             <div className="sm:col-span-2">
               <div className="mb-1 text-2xs font-medium text-muted">How you buy it</div>
               <Segmented
-                size="sm"
+               
                 label="How you buy it"
                 value={purchaseMode}
                 onChange={setMode}
@@ -188,7 +189,7 @@ export default function BrrTab({ deal, a, update, buyBox }) {
                   : purchaseMode === 'remortgage' ? `First mortgage at ${pct(A.refi.rate, 1)}, then ${pct(A.refi.ltv, 0)} of the value after works at the same rate. It is taken as empty for ${monthsText(b.emptyMonths)}${b.letMonths > 0 ? `, then let for ${monthsText(b.letMonths)}. Profit from that rent is not counted` : ''}.`
                   : !A.bridging.use ? `Bought with cash · refinance ${pct(A.refi.ltv, 0)} LTV at ${pct(A.refi.rate, 1)}.`
                   : `Bridging ${pct(A.bridging.ltv, 0)} at ${pct(A.bridging.monthlyRate, 2)}/mo · refinance ${pct(A.refi.ltv, 0)} LTV at ${pct(A.refi.rate, 1)}.`}{' '}
-                <a href="#/assumptions" className="font-medium text-brand hover:underline">
+                <a href="#/assumptions" className="font-medium text-ink hover:underline">
                   Change
                 </a>
               </div>
@@ -264,7 +265,7 @@ export default function BrrTab({ deal, a, update, buyBox }) {
                 <div key={p.mode} className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-2">
                   <span><span className="block font-medium text-ink">{p.label}</span>
                     <span className="tabular-nums">{gbp(p.left)} left in · max offer {p.max ? gbp(p.max) : 'not achievable'}</span></span>
-                  <Button size="sm" onClick={() => setMode(p.mode)}>Use this plan</Button>
+                  <Button onClick={() => setMode(p.mode)}>Use this plan</Button>
                 </div>
               ))}
             </div>
@@ -273,7 +274,7 @@ export default function BrrTab({ deal, a, update, buyBox }) {
               <div>
                 Max offer for ≤ {gbpK(buyBox.maxLeftIn)} left in: <strong className="tabular-nums">{effMaxOffer ? gbp(effMaxOffer) : 'not achievable at these numbers'}</strong>
                 {effMaxOffer > 0 && deal.purchasePrice !== effMaxOffer && (
-                  <Button size="sm" className="ml-2" onClick={() => update({ purchasePrice: effMaxOffer })}>
+                  <Button className="ml-2" onClick={() => update({ purchasePrice: effMaxOffer })}>
                     Use as purchase price
                   </Button>
                 )}
@@ -410,7 +411,7 @@ export default function BrrTab({ deal, a, update, buyBox }) {
                       <td className="text-right tabular-nums">{pct(r.grossYield, 1)}</td>
                       <td className="text-right">
                         {!r.isCurrent && (
-                          <Button size="sm" onClick={() => update({ purchasePrice: r.offerPrice })}>
+                          <Button onClick={() => update({ purchasePrice: r.offerPrice })}>
                             Use
                           </Button>
                         )}
@@ -431,12 +432,16 @@ export default function BrrTab({ deal, a, update, buyBox }) {
                     <YAxis yAxisId="left" tickFormatter={gbpK} tick={{ fontSize: 11, fill: CHART.axis }} stroke={CHART.grid} width={54} />
                     <YAxis yAxisId="right" orientation="right" tickFormatter={(v) => `${v}%`} tick={{ fontSize: 11, fill: CHART.axis }} stroke={CHART.grid} width={42} />
                     <Tooltip
-                      formatter={(val, name) => {
-                        if (name === 'Cash left in') return [gbp(val), name];
-                        if (name === 'Monthly cashflow') return [`${gbp(val)}/mo`, name];
-                        return [`${val}%`, name];
-                      }}
-                      labelFormatter={(v) => `Offer price: ${gbp(v)}`}
+                      content={
+                        <ChartTooltip
+                          formatter={(val, name) => {
+                            if (name === 'Cash left in') return [gbp(val), name];
+                            if (name === 'Monthly cashflow') return [`${gbp(val)}/mo`, name];
+                            return [`${val}%`, name];
+                          }}
+                          labelFormatter={(v) => `Offer price: ${gbp(v)}`}
+                        />
+                      }
                     />
                     <Legend wrapperStyle={{ fontSize: 11 }} />
                     <ReferenceLine

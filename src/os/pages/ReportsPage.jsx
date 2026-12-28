@@ -125,7 +125,7 @@ function Mtd({ m }) {
       </div>
       {(m.noShares.length > 0 || m.sharesFrom.length > 0 || m.companies.length > 0) && (
         <div className="space-y-1 border-t border-line px-3 py-3 text-xs text-muted sm:px-4">
-          {m.noShares.length > 0 && <p>Left out: {m.noShares.join(', ')} has no ownership shares. <a className="text-brand hover:underline" href="#/owners">Add them</a></p>}
+          {m.noShares.length > 0 && <p>Left out: {m.noShares.join(', ')} has no ownership shares. <a className="text-ink hover:underline" href="#/owners">Add them</a></p>}
           {m.sharesFrom.map((s) => <p key={s.name}>{s.name}: shares are recorded from {shortDate(s.from)}, so those are used for earlier quarters.</p>)}
           {m.companies.length > 0 && <p>{m.companies.join(', ')}: taxed as a company, so not part of this.</p>}
         </div>

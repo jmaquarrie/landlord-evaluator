@@ -12,7 +12,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Card, Notice, Segmented, Select, Stat, Tag, TextArea, TextInput, cx, Chip, BackLink, TextButton, Heading, DataTable, Input, FilterBar, FigureRow } from '../../components/ui.jsx';
 import { navigate, hashQuery } from '../../router.js';
 import { api, useLoad } from '../api.js';
-import { ErrorNotice, Loading, PageHeader, RequireServer, SkeletonList } from '../components.jsx';
+import { ErrorNotice, Loading, PageHeader, RequireServer, SkeletonDetail, SkeletonList } from '../components.jsx';
 import { showToast } from '../toast.js';
 import { useSession, entityFilter } from '../session.jsx';
 import { startCall } from '../components/DirectCall.jsx';
@@ -295,7 +295,7 @@ function CallsInboxView({ routeCallId }) {
       {vapiStatus.data && !vapiStatus.data.configured && (
         <Notice tone="neutral">
           AI calls are not connected, so only calls made or logged here show.{' '}
-          {session.isAdmin && <a href="#/settings/recipes" className="font-medium text-brand underline">Connect Vapi</a>}
+          {session.isAdmin && <a href="#/settings/recipes" className="font-medium text-ink underline decoration-edge underline-offset-2">Connect Vapi</a>}
         </Notice>
       )}
       {notice && <Notice tone="success">{notice}</Notice>}
@@ -317,7 +317,7 @@ function CallsInboxView({ routeCallId }) {
           { id: 'archived', label: 'Archived' },
           { id: 'all', label: 'All calls' },
         ].map((tab) => <Chip key={tab.id} active={bucket === tab.id} onClick={() => setBucket(tab.id)}>{tab.label}</Chip>)}
-        search={<Input size="sm" type="search" className="w-full" aria-label="Search calls" placeholder="Search calls" value={searchInput} onChange={(e) => setSearchInput(e.target.value)} />}>
+        search={<Input type="search" className="w-full" aria-label="Search calls" placeholder="Search calls" value={searchInput} onChange={(e) => setSearchInput(e.target.value)} />}>
         <Select label="Direction" value={direction} onChange={setDirection} options={[{ value: 'all', label: 'In and out' }, { value: 'inbound', label: 'Inbound' }, { value: 'outbound', label: 'Outbound' }]} />
         <Select label="Source" value={provider} onChange={setProvider} options={PROVIDER_OPTIONS} />
         <Select label="Category" value={category} onChange={setCategory} options={CATEGORY_OPTIONS} />
@@ -332,14 +332,14 @@ function CallsInboxView({ routeCallId }) {
               <SkeletonList rows={5} className="border-0 shadow-none" />
             ) : items.length === 0 ? (
               <div className="px-4 py-10 text-center">
-                <p className="font-display text-sm font-bold text-ink">No calls found</p>
+                <p className="font-display text-sm font-semibold text-ink">No calls found</p>
                 <p className="mt-1 text-xs text-muted">
                   {hasFilters
                     ? 'Try adjusting or resetting your filters.'
                     : 'Calls you make, take or log are kept here.'}
                 </p>
                 <div className="mt-3 flex flex-nowrap items-center justify-center gap-1.5">
-                  {hasFilters && <Button size="sm" onClick={resetFilters}>Reset filters</Button>}
+                  {hasFilters && <Button onClick={resetFilters}>Reset filters</Button>}
                 </div>
               </div>
             ) : (
@@ -367,7 +367,7 @@ function CallsInboxView({ routeCallId }) {
                           <DirectionIcon direction={c.direction} />
                           <div className="min-w-0 flex-1">
                             <div className="flex items-center justify-between gap-2">
-                              <span className={cx('flex min-w-0 items-center gap-1.5 text-sm', isUnread ? 'font-bold text-ink' : 'font-semibold text-ink/90')}>
+                              <span className={cx('flex min-w-0 items-center gap-1.5 text-sm', isUnread ? 'font-semibold text-ink' : 'font-semibold text-ink/90')}>
                                 {isUnread && <span className="h-2 w-2 shrink-0 rounded-full bg-brand" aria-label="Unread" />}
                                 <span className="truncate">{title}</span>
                               </span>
@@ -424,7 +424,7 @@ function CallsInboxView({ routeCallId }) {
           {!selectedId ? (
             <Card>
               <div className="py-16 text-center">
-                <p className="font-display text-sm font-bold text-ink">Pick a call to read it here</p>
+                <p className="font-display text-sm font-semibold text-ink">Pick a call to read it here</p>
               </div>
             </Card>
           ) : (
@@ -514,7 +514,7 @@ function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
     }
   };
 
-  if (detail.loading && !call) return <Card><Loading /></Card>;
+  if (detail.loading && !call) return <Card><SkeletonDetail /></Card>;
   if (detail.error && !call) {
     return (
       <>
@@ -602,16 +602,16 @@ function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
           <div className="flex items-center gap-1.5">
           <ObjectActions>
 
-            {can('recipes') && <Button size="sm" variant="primary" disabled={!!busy} onClick={() => setAiModalOpen(true)}>
+            {can('recipes') && <Button variant="primary" disabled={!!busy} onClick={() => setAiModalOpen(true)}>
               <SparkleGlyph />
               AI next step
             </Button>}
-            {can('recipes') && <Button size="sm" disabled={!!busy} onClick={() => setCallbackOpen(true)}>
+            {can('recipes') && <Button disabled={!!busy} onClick={() => setCallbackOpen(true)}>
               AI callback
             </Button>}
-            {dialHref && !call.contact_do_not_call && <Button size="sm" onClick={() => startCall({ contactId: call.contact_id, name: callerTitle, phone, propertyId: call.property_id, dealId: call.resolved_deal_id, source: { type: 'call', id: call.id }, onEnded: onChanged })}>Call</Button>}
+            {dialHref && !call.contact_do_not_call && <Button onClick={() => startCall({ contactId: call.contact_id, name: callerTitle, phone, propertyId: call.property_id, dealId: call.resolved_deal_id, source: { type: 'call', id: call.id }, onEnded: onChanged })}>Call</Button>}
             <Button
-              size="sm"
+             
               disabled={!!busy}
               onClick={() => onLogDeviceOutcome({
                 phone,
@@ -624,16 +624,16 @@ function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
             >
               Log call
             </Button>
-            {can('work') && <Button size="sm" disabled={!!busy} onClick={() => setTaskFor({})}>
+            {can('work') && <Button disabled={!!busy} onClick={() => setTaskFor({})}>
               Add task
             </Button>}<EventLink callId={call.id} />
-            {can('recipes') && <Button size="sm" disabled={!!busy} onClick={() => setRunModalOpen(true)}>
+            {can('recipes') && <Button disabled={!!busy} onClick={() => setRunModalOpen(true)}>
               Run recipe…
             </Button>}
-            <Button size="sm" disabled={!!busy} onClick={() => patchCall({ inbox_state: call.inbox_state === 'new' ? 'read' : 'new' })}>
+            <Button disabled={!!busy} onClick={() => patchCall({ inbox_state: call.inbox_state === 'new' ? 'read' : 'new' })}>
               {call.inbox_state === 'new' ? 'Mark read' : 'Mark unread'}
             </Button>
-            <Button size="sm" className="sm:hidden" disabled={!!busy} onClick={toggleArchive}>{archiveLabel}</Button>
+            <Button className="sm:hidden" disabled={!!busy} onClick={toggleArchive}>{archiveLabel}</Button>
           </ObjectActions>
           {/* On a phone it stays in Actions. */}
           <Button className="hidden sm:inline-flex" disabled={!!busy} onClick={toggleArchive}>{archiveLabel}</Button>
@@ -641,34 +641,34 @@ function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
 
           {/* Related Objects Bar */}
           <div className="no-scrollbar flex flex-nowrap items-center gap-1.5 overflow-x-auto text-xs sm:flex-wrap sm:overflow-visible">
-            <span className="text-2xs font-semibold uppercase tracking-wide text-muted">Related:</span>
+            <span className="text-xs font-medium text-muted">Related:</span>
             {call.contact_id && (
-              <Button size="sm" href={`#/contact/${encodeURIComponent(call.contact_id)}`}>
+              <Button href={`#/contact/${encodeURIComponent(call.contact_id)}`}>
                 Contact: {call.contact_name || 'Open'}
               </Button>
             )}
             {call.resolved_company_id && (
-              <Button size="sm" href={`#/company/${encodeURIComponent(call.resolved_company_id)}`}>
+              <Button href={`#/company/${encodeURIComponent(call.resolved_company_id)}`}>
                 Company: {call.company_name || 'Open'}
               </Button>
             )}
             {call.property_id && (
-              <Button size="sm" href={`#/property/${encodeURIComponent(call.property_id)}`}>
+              <Button href={`#/property/${encodeURIComponent(call.property_id)}`}>
                 Property: {call.property_name || 'Open'}
               </Button>
             )}
             {call.resolved_deal_id && (
-              <Button size="sm" href={`#/deal/${encodeURIComponent(call.resolved_deal_id)}`}>
+              <Button href={`#/deal/${encodeURIComponent(call.resolved_deal_id)}`}>
                 Deal: {call.deal_title || 'Open'}
               </Button>
             )}
             {call.run_id && (
-              <Button size="sm" href={`#/recipes/runs/${encodeURIComponent(call.run_id)}`}>
+              <Button href={`#/recipes/runs/${encodeURIComponent(call.run_id)}`}>
                 Run: {call.run_recipe_name || 'Recipe run'}
               </Button>
             )}
             {attachedRecipes.slice(0, 2).map((r) => (
-              <Button size="sm" key={r.id} href={`#/recipes/${encodeURIComponent(r.id)}`}>
+              <Button key={r.id} href={`#/recipes/${encodeURIComponent(r.id)}`}>
                 {r.is_one_shot ? 'One-shot' : 'Recipe'}: {r.name}
               </Button>
             ))}
@@ -684,7 +684,7 @@ function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
 
           {/* Detail Sub-tabs */}
           <Segmented
-            size="sm"
+           
             label="Call details"
             value={tab}
             onChange={setTab}
@@ -699,7 +699,7 @@ function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
             <div className="space-y-3">
               {call.summary && (
                 <div className="rounded-lg border border-line bg-paper/50 p-3">
-                  <div className="text-2xs font-semibold uppercase tracking-wide text-muted">Summary</div>
+                  <div className="text-xs font-medium text-muted">Summary</div>
                   <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-ink"><LinkedText>{call.summary}</LinkedText></p>
                 </div>
               )}
@@ -713,15 +713,15 @@ function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
 
               {actionItems.length > 0 && (
                 <div className="space-y-1.5">
-                  <div className="text-2xs font-semibold uppercase tracking-wide text-muted">Suggested follow-ups</div>
+                  <div className="text-xs font-medium text-muted">Suggested follow-ups</div>
                   <ul className="space-y-1">
                     {actionItems.map((item, i) => {
                       const label = typeof item === 'string' ? item : item?.title || item?.text || item?.name || JSON.stringify(item);
                       return (
-                        <li key={i} className="panel-inset flex items-center justify-between gap-2 px-3 py-1.5 text-xs text-ink">
+                        <li key={i} className="panel-inset flex items-center justify-between gap-2 px-3 py-2 text-xs text-ink">
                           <span className="min-w-0 flex-1">{label}</span>
                           <Button
-                            size="sm"
+                           
                            
                             onClick={() => setTaskFor({ about: label })}
                           >
@@ -737,10 +737,10 @@ function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
 
               {extractedEntries.length > 0 && (
                 <div className="overflow-hidden rounded-lg border border-line">
-                  <div className="border-b border-line bg-paper/60 px-3 py-1.5 text-2xs font-semibold uppercase tracking-wide text-muted">
+                  <div className="border-b border-line bg-paper/60 px-3 py-1.5 text-xs font-medium text-muted">
                     Extracted details
                   </div>
-                  <DataTable size="sm">
+                  <DataTable>
                     <tbody>
                       {extractedEntries.map(([k, v]) => (
                         <tr key={k}>
@@ -770,7 +770,7 @@ function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
                   <Heading size="label">Follow-up tasks ({linkedTasks.length})</Heading>
                   <div className="flex items-center gap-1.5">
                     <EventLink callId={call.id} />
-                    <Button size="sm" variant="primary" onClick={() => setTaskFor({})}>Add task</Button>
+                    <Button variant="primary" onClick={() => setTaskFor({})}>Add task</Button>
                   </div>
                 </div>
                 {linkedTasks.length === 0 ? (
@@ -782,7 +782,7 @@ function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
                     {linkedTasks.map((t) => (
                       <li key={t.id} className="flex items-center justify-between gap-2 px-3 py-2 text-xs">
                         <div className="min-w-0">
-                          <a href={`#/tasks?task=${encodeURIComponent(t.id)}`} className={cx('font-semibold text-brand hover:underline', t.done_at && 'line-through text-muted')}>
+                          <a href={`#/tasks?task=${encodeURIComponent(t.id)}`} className={cx('font-semibold text-ink hover:underline', t.done_at && 'line-through text-muted')}>
                             {t.name}
                           </a>
                           <div className="text-2xs text-muted">
@@ -799,7 +799,7 @@ function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
                   <Heading size="label">One-shots &amp; recipes ({attachedRecipes.length})</Heading>
-                  <Button size="sm" variant="primary" onClick={() => setAiModalOpen(true)}>
+                  <Button variant="primary" onClick={() => setAiModalOpen(true)}>
                     <SparkleGlyph />
                     Create one-shot
                   </Button>
@@ -812,7 +812,7 @@ function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
                   <ul className="panel-inset divide-y divide-line">
                     {attachedRecipes.map((r) => (
                       <li key={r.id} className="flex items-center justify-between gap-2 px-3 py-2 text-xs">
-                        <a href={`#/recipes/${encodeURIComponent(r.id)}`} className="font-medium text-brand hover:underline">
+                        <a href={`#/recipes/${encodeURIComponent(r.id)}`} className="font-medium text-ink hover:underline">
                           {r.name}
                         </a>
                         <Tag tone={r.is_one_shot ? 'warning' : 'info'}>{r.is_one_shot ? 'One-shot' : 'Recipe'}</Tag>

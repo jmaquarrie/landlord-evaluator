@@ -45,7 +45,7 @@ export default function McpSettings() {
                       <div className="text-xs text-muted">{allowed(k.edits, data.edits)}</div>
                       <div className="text-xs text-muted">Ends in {k.hint} · {label === 'Expired' ? 'Ran out' : 'Runs out'} {day(k.expires_at)} · {k.last_used_at ? `Last used ${day(k.last_used_at)}, ${k.uses} ${k.uses === 1 ? 'request' : 'requests'}` : 'Never used'}</div>
                     </div>
-                    {label === 'Working' && <div className="flex gap-2"><Button size="sm" onClick={() => setChanging(k)}>Change access</Button><Button size="sm" onClick={() => cancel(k)}>Cancel key</Button></div>}
+                    {label === 'Working' && <div className="flex gap-2"><Button onClick={() => setChanging(k)}>Change access</Button><Button onClick={() => cancel(k)}>Cancel key</Button></div>}
                   </li>
                 );
               })}

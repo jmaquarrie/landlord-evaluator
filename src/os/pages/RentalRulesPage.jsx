@@ -51,7 +51,7 @@ function Sources({ d, tab }) {
   return (
     <p className="mt-3 text-xs text-muted">
       Rules checked {dayMonth(d.register.checkedOn)} against{' '}
-      {SOURCES[tab].map(([key, label], i) => <span key={key}>{i > 0 && ', '}<a className="text-brand underline" href={d.register.sources?.[key]} target="_blank" rel="noreferrer">{label}</a></span>)}.
+      {SOURCES[tab].map(([key, label], i) => <span key={key}>{i > 0 && ', '}<a className="text-ink underline decoration-edge underline-offset-2" href={d.register.sources?.[key]} target="_blank" rel="noreferrer">{label}</a></span>)}.
     </p>
   );
 }
@@ -80,7 +80,7 @@ function Register({ d, reload }) {
                 <span>{registerLine(p)}</span>
               </div>
             </div>
-            {session.canWrite(p.entity_id) && <Button size="sm" className="shrink-0" onClick={() => setEditing(p)}>{p.registered_on || p.not_needed ? 'Edit' : 'Record'}</Button>}
+            {session.canWrite(p.entity_id) && <Button className="shrink-0" onClick={() => setEditing(p)}>{p.registered_on || p.not_needed ? 'Edit' : 'Record'}</Button>}
           </li>
         ))}
       </ul>
@@ -90,7 +90,7 @@ function Register({ d, reload }) {
             <li key={p.entity_id} className="flex items-center justify-between gap-3 py-2">
               <span className="min-w-0"><span className="block truncate text-sm font-medium text-ink">{p.entity_name}</span>
                 <span className="block text-xs text-muted">{[p.landlord_number || 'No landlord number yet', p.renews_on && `Renews ${dayMonth(p.renews_on)}`].filter(Boolean).join(' · ')}</span></span>
-              {session.canWrite(p.entity_id) && <Button size="sm" onClick={() => setLandlord(p)}>Edit</Button>}
+              {session.canWrite(p.entity_id) && <Button onClick={() => setLandlord(p)}>Edit</Button>}
             </li>
           ))}
         </ul>
@@ -127,7 +127,7 @@ function RegisterModal({ p, d, onClose, onSaved }) {
   const on = f.registered_on || d.on;
   return (
     <FormModal title={`Register entry · ${p.name}`} onClose={onClose} busy={busy} error={error} save={() => save(() => api.put(`/api/rental-rules/register/${p.id}`, f))}>
-      <p className="text-sm">Register on <a className="text-brand underline" href={d.register.sources?.service} target="_blank" rel="noreferrer">GOV.UK</a>, then record it here. <Info>You must start it and pay yourself. An agent can add the details after.</Info></p>
+      <p className="text-sm">Register on <a className="text-ink underline decoration-edge underline-offset-2" href={d.register.sources?.service} target="_blank" rel="noreferrer">GOV.UK</a>, then record it here. <Info>You must start it and pay yourself. An agent can add the details after.</Info></p>
       <Fields>
         <TextInput label="Registered on" type="date" value={f.registered_on} onChange={set('registered_on')} hint={`Fee: ${pounds(registerFee({ on, renewsOn: p.renews_on, fee: d.rules.registerFeeGbp, chargesFrom: d.register.chargesFrom }))}`} />
         <TextInput label="Property number" placeholder="P-XXXX-XXXX" value={f.number} onChange={set('number')} />
@@ -149,7 +149,7 @@ function LandlordModal({ p, onClose, onSaved }) {
         <TextInput label="Landlord number" placeholder="L-XXXX-XXXX" value={f.number} onChange={(number) => setF({ ...f, number })} />
         <TextInput label="Renews on" type="date" info="Set from the first property registered" value={f.renews_on} onChange={(renews_on) => setF({ ...f, renews_on })} />
       </Fields>
-      {f.renews_on && <Button size="sm" onClick={() => setF({ ...f, renews_on: addMonths(f.renews_on, 12) })}>Renewed: move on a year</Button>}
+      {f.renews_on && <Button onClick={() => setF({ ...f, renews_on: addMonths(f.renews_on, 12) })}>Renewed: move on a year</Button>}
     </FormModal>
   );
 }
@@ -204,8 +204,8 @@ function Requests({ d, reload, compact }) {
                   <div className="text-xs text-muted">{t.rent == null ? 'No rent recorded' : `${money(t.rent)} ${often(t.rent_frequency)}`} · {rising ? 'Increase in progress' : `can rise from ${dayMonth(t.next_increase.earliest)}`}</div>
                 </div>
                 {writable(t) && <div className="flex gap-2">
-                  <Button size="sm" onClick={() => setOpen({ kind: 'pet', tenancy: t })}>Log pet request</Button>
-                  {!rising && <Button size="sm" onClick={() => setOpen({ kind: 'rent', tenancy: t })}>Raise rent</Button>}
+                  <Button onClick={() => setOpen({ kind: 'pet', tenancy: t })}>Log pet request</Button>
+                  {!rising && <Button onClick={() => setOpen({ kind: 'rent', tenancy: t })}>Raise rent</Button>}
                 </div>}
               </li>
             );
@@ -252,7 +252,7 @@ function RentModal({ tenancy: t, request, d, onClose, onSaved }) {
         {request && givenBox}
       </Fields>
       {early && <Notice tone="warning">That start date is too early. Choose {dayMonth(earliest)} or later, on the first day of a rent period.</Notice>}
-      <p className="text-xs text-muted">Every increase needs <a className="text-brand underline" href={d.register.sources?.rent} target="_blank" rel="noreferrer">Form 4A</a>. <Info>Even one the tenant has agreed to. They can ask a tribunal to check it is no higher than the market rent.</Info> <a className="text-brand underline" href="#/rents">See local rents</a></p>
+      <p className="text-xs text-muted">Every increase needs <a className="text-ink underline decoration-edge underline-offset-2" href={d.register.sources?.rent} target="_blank" rel="noreferrer">Form 4A</a>. <Info>Even one the tenant has agreed to. They can ask a tribunal to check it is no higher than the market rent.</Info> <a className="text-ink underline decoration-edge underline-offset-2" href="#/rents">See local rents</a></p>
       {(known || !request) && <More name="raise-rent" hint={[!request && 'Form 4A given', known && 'last increase'].filter(Boolean).join(', ')} values={[!request && f.given_on, known && f.last_increase]}>
         <Fields>{!request && givenBox}{known && lastBox}</Fields>
       </More>}
@@ -316,7 +316,7 @@ function Papers({ d, reload }) {
       {gaps.some(can) && (
         <div className="mt-3 flex flex-wrap items-end gap-2">
           <TextInput label="Given on" type="date" max={todayIso()} value={on} onChange={setOn} />
-          <Button size="md" variant="primary" disabled={busy || !picked.length || !on} onClick={() => save(() => api.post('/api/rental-rules/terms', { tenancy_ids: picked, given_on: on }))}>{busy ? 'Saving…' : 'Record as given'}</Button>
+          <Button variant="primary" disabled={busy || !picked.length || !on} onClick={() => save(() => api.post('/api/rental-rules/terms', { tenancy_ids: picked, given_on: on }))}>{busy ? 'Saving…' : 'Record as given'}</Button>
         </div>
       )}
     </>

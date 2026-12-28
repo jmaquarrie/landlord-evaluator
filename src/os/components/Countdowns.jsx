@@ -52,7 +52,7 @@ export default function Countdowns(){
         <div className="flex items-start gap-2">
         <details className="min-w-0 flex-1">
           <summary>{stepMeta(item.step_type).label} · {left ? Math.ceil(left/1000)+'s' : 'Starting'}</summary>
-          <a className="block text-brand underline" href={'#/recipes/runs/'+item.run_id}>{item.name}</a>
+          <a className="block text-ink underline decoration-edge underline-offset-2" href={'#/recipes/runs/'+item.run_id}>{item.name}</a>
           <p className="break-words">{[item.recipient,item.subject].filter(Boolean).join(' · ')}</p>
         </details>
         <IconButton icon="play" label="Run now" disabled={!left} onClick={()=>control(item.run_id,'run-now',item.id)}/>
@@ -60,9 +60,9 @@ export default function Countdowns(){
         <progress className="my-2 block h-1 w-full accent-brand" max="20000" value={left}/>
         {error && <p role="alert">{error}</p>}
         <div className="flex gap-2">
-          <Button size="sm" onClick={()=>control(item.run_id,'pause')}>Pause</Button>
-          {item.step_type!=='approval.ask' && <Button size="sm" onClick={()=>control(item.run_id,'skip-step',item.id)}>Skip this step</Button>}
-          <Button size="sm" variant="danger"  onClick={()=>control(item.run_id,'cancel')}>Stop</Button>
+          <Button onClick={()=>control(item.run_id,'pause')}>Pause</Button>
+          {item.step_type!=='approval.ask' && <Button onClick={()=>control(item.run_id,'skip-step',item.id)}>Skip this step</Button>}
+          <Button variant="danger"  onClick={()=>control(item.run_id,'cancel')}>Stop</Button>
         </div>
       </section>;
     })}

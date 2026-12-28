@@ -70,7 +70,7 @@ export default function PortalLinkButton({
   if (role === 'manager') return null; // anyone with the link gets in, so only an owner makes one
   return (
     <>
-      <Button size={size} onClick={() => { setOpen(true); setCreated(null); setError(''); }}>
+      <Button onClick={() => { setOpen(true); setCreated(null); setError(''); }}>
         {label || KIND_LABELS[kind] || 'Share upload link'}
       </Button>
       {open && created && (
@@ -78,7 +78,7 @@ export default function PortalLinkButton({
           footer={<><Button onClick={() => setOpen(false)}>Close</Button><Button variant="primary" onClick={copy}>{copied ? 'Copied' : 'Copy link'}</Button></>}>
           <div className="space-y-3">
             <Notice tone="success">Copy it now: it is only shown once.</Notice>
-            <div className="panel-inset break-all p-2.5 font-mono text-xs text-ink">{created.url}</div>
+            <div className="panel-inset break-all p-3 font-mono text-xs text-ink">{created.url}</div>
             <p className="text-xs text-muted">Works until {dayMonth(created.expires_at)}. Turn it off sooner in Settings › Autopilot &amp; rules.</p>
           </div>
         </Modal>

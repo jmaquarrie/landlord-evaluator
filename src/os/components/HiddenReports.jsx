@@ -12,7 +12,7 @@ export default function HiddenReports({ reports, onShow }) {
         <ul className="panel mx-auto mt-2 max-w-md divide-y divide-line px-3 text-left">
           {reports.map((r) => (
             <li key={r.id} className="flex items-center justify-between gap-2 py-2 text-sm text-ink">
-              {r.title}<Button size="sm" aria-label={`Show ${r.title}`} onClick={() => onShow(r.id)}>Show</Button>
+              {r.title}<Button aria-label={`Show ${r.title}`} onClick={() => onShow(r.id)}>Show</Button>
             </li>
           ))}
         </ul>

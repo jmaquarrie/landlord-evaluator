@@ -1,6 +1,6 @@
 // Today's few most important things, ranked on the server by fixed rules (domain/brief.js), with the full list behind them.
 import { useEffect, useState } from 'react';
-import { Button, Notice, Tag, TextButton } from '../../components/ui.jsx';
+import { Button, Glyph, Notice, Tag, TextButton, cx } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { ActionsMenu, ErrorNotice, Loading } from '../components.jsx';
 import { dueLabel } from '../format.js';
@@ -12,18 +12,24 @@ export function ProjectToo({ project, busy, onYes, onNo }) {
   return (
     <span className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-line/80 pt-2">
       <span>Do the same for the other {project.tasks === 1 ? 'open task' : `${project.tasks} open tasks`} in “{project.name}”?</span>
-      <span className="flex items-center gap-1.5"><Button size="sm" disabled={busy} onClick={onYes}>Yes</Button><Button size="sm" disabled={busy} onClick={onNo}>No</Button></span>
+      <span className="flex items-center gap-1.5"><Button disabled={busy} onClick={onYes}>Yes</Button><Button disabled={busy} onClick={onNo}>No</Button></span>
     </span>
   );
 }
 
-function BriefRow({ item, busy, onAnswer }) {
+const KIND_ICONS = { compliance: 'shield', tenancy: 'people', rental_rules: 'shield', insurance: 'file', loan: 'money', advice: 'money', details: 'edit', email: 'mail', email_urgent: 'mail', call: 'phone', recipe: 'refresh', task: 'check', rent: 'money' };
+const TILES = { danger: 'bg-rose-50 text-rose-700', warning: 'bg-amber-50 text-amber-800', neutral: 'bg-paper text-muted' };
+
+/** `on`: the property whose page this is, so its name is not said again on each row. */
+function BriefRow({ item, busy, onAnswer, on }) {
+  const tone = item.urgent ? 'danger' : item.legal ? 'warning' : 'neutral';
   return (
-    <li className="flex items-start gap-2 py-2.5 first:pt-0 last:pb-0">
+    <li className="flex items-start gap-2.5 py-2.5">
+      <span aria-hidden="true" className={cx('mt-0.5 hidden h-7 w-7 shrink-0 items-center justify-center rounded-lg sm:flex', TILES[tone])}><Glyph name={KIND_ICONS[item.kind] || 'flag'} /></span>
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <span className="text-sm font-medium text-ink">{item.title}</span>
-          <Tag tone={item.urgent ? 'danger' : item.legal ? 'warning' : 'neutral'}>{item.due_on ? dueLabel(item.due_on) : item.label}</Tag>
+          <span className="text-sm font-medium text-ink">{on ? item.title.replace(` · ${on}`, '') : item.title}</span>
+          <Tag tone={tone}>{item.due_on ? dueLabel(item.due_on) : item.label}</Tag>
         </div>
         {item.why && <p className="mt-0.5 text-xs text-muted">{item.why}</p>}
       </div>
@@ -36,7 +42,7 @@ function BriefRow({ item, busy, onAnswer }) {
           !item.legal && 'divider',
           !item.legal && { label: 'Not useful', hint: 'Show fewer', onClick: () => onAnswer(item, 'not_useful') },
         ]} />
-        <Button size="sm" href={item.action.href}>{item.action.label}</Button>
+        <Button href={item.action.href}>{item.action.label}</Button>
       </div>
     </li>
   );
@@ -46,7 +52,7 @@ function BriefRow({ item, busy, onAnswer }) {
  * @param {{ Card: any, section: string, title: string, filter: object, count: number, children: any }} props
  * `Card` is Today's own folding card and `section` the name it is saved under, `children` the full list.
  */
-export default function DailyBrief({ Card, section, title, filter, count, children }) {
+export default function DailyBrief({ Card, section, title, filter, count, on, children }) {
   const brief = useLoad(() => api.get('/api/brief', filter), `brief-${JSON.stringify(filter)}`, { remember: true });
   const [all, setAll] = useState(false);
   const [said, setSaid] = useState(null);
@@ -86,7 +92,7 @@ export default function DailyBrief({ Card, section, title, filter, count, childr
       )}
       {brief.loading && !brief.data ? <Loading /> : (
         <>
-          {items.length > 0 ? <ul className="divide-y divide-line/80">{items.map((i) => <BriefRow key={i.key} item={i} busy={busy} onAnswer={answer} />)}</ul>
+          {items.length > 0 ? <ul className="divide-y divide-line/80">{items.map((i) => <BriefRow key={i.key} item={i} busy={busy} onAnswer={answer} on={on} />)}</ul>
             : brief.data && <p className="text-sm text-muted">Nothing to put first today.</p>}
           {count > 0 && <TextButton aria-expanded={all} onClick={() => setAll((v) => !v)} className="mt-2.5">{all ? 'Show less' : `Show all (${count})`}</TextButton>}
           {all && <div className="mt-1.5 border-t border-line pt-1.5">{children}</div>}

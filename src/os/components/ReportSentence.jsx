@@ -32,7 +32,7 @@ export default function ReportSentence({ schema, object, objects, config, onObje
       options={(schema.dateBuckets || []).map((b) => ({ value: b.id, label: b.id === 'none' ? 'as they are' : `each ${b.label.toLowerCase()}` }))} />
   );
   return (
-    <section aria-label="What this report shows" className="panel space-y-2 p-3">
+    <section aria-label="What this report shows" className="panel space-y-2 p-3 sm:p-4">
       <div className="flex flex-wrap items-center gap-x-1.5 gap-y-2 text-sm">
         <span>Show</span>
         {type !== 'table' && <><span>the</span>

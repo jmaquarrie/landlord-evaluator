@@ -111,6 +111,13 @@ function FixDialog({ item, close, refresh }) {
   );
 }
 
+/** How many jobs, and tasks outside them, are still to do. */
+export function openRepairs({ jobs = [], tasks = [] }) {
+  const inJob = new Set(jobs.map((j) => j.id));
+  const listed = new Set(tasks.map((t) => t.id));
+  return jobs.filter((j) => !(j.total > 0 && j.done === j.total) && !j.archived_at).length + tasks.filter((t) => !inJob.has(t.project_id) && !listed.has(t.parent_id) && !t.done_at).length;
+}
+
 export function Maintenance({ data, canWrite, refresh, spot }) {
   const placed = (loc) => {
     const floor = data.floors.find((f) => f.id === loc.floorId);
@@ -140,7 +147,7 @@ export function Maintenance({ data, canWrite, refresh, spot }) {
     <div className="min-w-0 space-y-3">
       {!spot && (
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <Segmented size="sm" label="Show" value={filter} onChange={setFilter} options={['All', 'Open', 'Fixed'].map((value) => ({ value, label: value }))} />
+          <Segmented label="Show" value={filter} onChange={setFilter} options={['All', 'Open', 'Fixed'].map((value) => ({ value, label: value }))} />
           <Input
             type="search"
             className="min-w-0"
@@ -208,7 +215,7 @@ export function Maintenance({ data, canWrite, refresh, spot }) {
                       {created && (item.project_name || (job && item.archived_at) ? ' · ' : '') + 'Created ' + dateLabel(created)}
                     </p>
                     {!spot && loc && (
-                      <a className="text-xs font-medium text-brand hover:underline" href={planUrl(loc)}>
+                      <a className="text-xs font-medium text-ink hover:underline" href={planUrl(loc)}>
                         {loc.label}
                       </a>
                     )}
@@ -228,7 +235,7 @@ export function Maintenance({ data, canWrite, refresh, spot }) {
                       item.due_on && <Tag>Due {dateLabel(item.due_on)}</Tag>
                     )}
                     {canWrite && loc && (item.fixed_on || !item.archived_at) && (
-                      <Button size="sm" onClick={() => setEdit(item)}>
+                      <Button onClick={() => setEdit(item)}>
                         {item.fixed_on ? 'Edit log' : 'Mark fixed'}
                       </Button>
                     )}

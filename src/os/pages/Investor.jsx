@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
-import { CHART, TOOLTIP } from '../../lib/chartColours.js';
+import { CHART } from '../../lib/chartColours.js';
+import { ChartTooltip } from '../../components/ChartTooltip.jsx';
 import {
   Area,
   Bar,
@@ -29,7 +30,7 @@ import { milestoneStage, isInactiveDeal } from '../../lib/defaults.js';
 import { NewProjectModal } from './ProjectsPage.jsx';
 import { RefurbHistoryCard } from './ReviewPage.jsx';
 
-const link = 'inline-block py-1 font-medium text-brand hover:underline';
+const link = 'inline-block py-1 font-medium text-ink hover:underline';
 const line = 'flex flex-wrap items-center justify-between gap-2 border-b border-line py-2 text-sm last:border-0';
 const cash = (n) => (n == null ? 'Unknown' : money(n));
 const date = (at) => dayMonth(at);
@@ -483,8 +484,8 @@ function MultiYearPlanner({ forecasts, netWorth }) {
             <div className="flex flex-wrap items-center justify-between gap-2">
               <Heading size="label">Adding properties (BRR / BTL)</Heading>
               <div className="flex gap-1.5">
-                <Button size="sm" onClick={() => set({ propertyValue: 160000, cashPerDeal: 25000, ltvPercent: 75 })}>BRR preset</Button>
-                <Button size="sm" onClick={() => set({ propertyValue: 180000, cashPerDeal: 52000, ltvPercent: 75 })}>BTL preset</Button>
+                <Button onClick={() => set({ propertyValue: 160000, cashPerDeal: 25000, ltvPercent: 75 })}>BRR preset</Button>
+                <Button onClick={() => set({ propertyValue: 180000, cashPerDeal: 52000, ltvPercent: 75 })}>BTL preset</Button>
               </div>
             </div>
             <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 lg:grid-cols-2">
@@ -646,7 +647,7 @@ function NetWorthTrajectoryChart({ rows, tall = false }) {
           <CartesianGrid stroke={CHART.grid} vertical={false} />
           <XAxis dataKey="label" tick={{ fontSize: 12, fill: CHART.axis }} axisLine={{ stroke: CHART.grid }} tickLine={false} />
           <YAxis tickFormatter={(v) => gbp0(v)} tick={{ fontSize: 12, fill: CHART.axis }} axisLine={false} tickLine={false} width={78} />
-          <Tooltip formatter={(v, n) => [gbp0(v), n]} contentStyle={TOOLTIP} />
+          <Tooltip content={<ChartTooltip formatter={(v, n) => [gbp0(v), n]} />} />
           <Legend wrapperStyle={{ fontSize: 12 }} />
           <Area isAnimationActive={false} type="monotone" dataKey="propertyNetWorth" name="Adding properties (BRR/BTL)" stroke={COLOR_PROP} strokeWidth={2.5} fill="url(#growthPropFill)" />
           <Line isAnimationActive={false} type="monotone" dataKey="indexNetWorth" name="Index fund" stroke={COLOR_INDEX} strokeWidth={2.2} dot={false} />
@@ -666,7 +667,7 @@ function PassiveIncomeChart({ rows, tall = false }) {
           <CartesianGrid stroke={CHART.grid} vertical={false} />
           <XAxis dataKey="label" tick={{ fontSize: 12, fill: CHART.axis }} axisLine={{ stroke: CHART.grid }} tickLine={false} />
           <YAxis tickFormatter={(v) => gbp0(v)} tick={{ fontSize: 12, fill: CHART.axis }} axisLine={false} tickLine={false} width={72} />
-          <Tooltip formatter={(v, n) => [gbp0(v), n]} contentStyle={TOOLTIP} />
+          <Tooltip content={<ChartTooltip formatter={(v, n) => [gbp0(v), n]} />} />
           <Legend wrapperStyle={{ fontSize: 12 }} />
           <Bar isAnimationActive={false} dataKey="propertyIncome" name="Property net rent/yr" fill={COLOR_PROP} radius={[3, 3, 0, 0]} />
           <Bar isAnimationActive={false} dataKey="indexIncome" name="Index fund income/yr" fill={COLOR_INDEX} radius={[3, 3, 0, 0]} />

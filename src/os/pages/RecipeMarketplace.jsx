@@ -112,7 +112,7 @@ function Marketplace() {
                     <Heading className="mt-3">{r.name}</Heading>
                     <p className="my-2 text-sm text-muted">{r.description}</p>
                     <Button
-                      size="sm"
+                     
                       aria-label={'Preview ' + r.name}
                       onClick={() => {
                         report(null);

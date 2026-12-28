@@ -4,7 +4,7 @@ export const POPUPS = [
   { name: 'New deal', at: '/deals?new=deal' },
   { name: 'New contact', at: '/contacts?new=contact' },
   { name: 'Edit contact', at: '/contact/:contact', press: ['Actions', 'Edit details'] },
-  { name: 'Link to a record', at: '/contact/:contact', press: ['Link'] },
+  { name: 'Link to a record', at: '/contact/:contact', press: ['Actions', 'Link to a record'] },
   { name: 'New company', at: '/companies', press: ['New company'] },
   { name: 'New task', at: '/tasks?new=task' },
   { name: 'New project', at: '/tasks?new=project' },
@@ -42,5 +42,5 @@ export const POPUPS = [
   { name: 'Raise rent', at: '/property/:property/tenancy', press: ['Raise rent'] },
   { name: 'Log pet request', at: '/property/:property/tenancy', press: ['Log pet request'] },
   { name: 'Edit menu', at: '/', press: ['Edit menu'], long: true, phone: false },
-  { name: 'Advanced search', at: '/', press: ['Advanced search'], phone: false },
+  { name: 'Advanced search', at: '/', press: ['Search or run a quick action', 'Advanced search'], phone: false },
 ];

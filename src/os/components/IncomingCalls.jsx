@@ -132,7 +132,7 @@ export default function IncomingCalls({ busy, onAnswer }) {
   };
   // It never takes the keyboard, so typing when a call comes in can't answer it or turn it away.
   return (
-    <div role="alertdialog" aria-label={`Incoming call from ${name}`} className="panel-pop fixed inset-x-3 top-[calc(0.75rem+env(safe-area-inset-top))] z-[130] mx-auto max-w-sm space-y-3 p-4 no-print">
+    <div role="alertdialog" aria-label={`Incoming call from ${name}`} className="panel-pop fixed inset-x-3 top-[calc(0.75rem+env(safe-area-inset-top))] z-[130] mx-auto max-w-sm space-y-3 p-3 no-print">
       <div aria-live="assertive">
         <p className="text-xs text-muted">Incoming call</p>
         <Heading as="h2" size="title" className="truncate">{name}</Heading>
@@ -140,8 +140,8 @@ export default function IncomingCalls({ busy, onAnswer }) {
       </div>
       <Toggle label="Record this call" hint={record ? 'Tell them at the start that you are recording.' : undefined} checked={record} onChange={setRecord} />
       <div className="flex justify-end gap-2">
-        <Button size="md" onClick={() => { ringing.decline(); done(); }}>Send to assistant</Button>
-        <Button size="md" variant="primary" onClick={answer}>Answer</Button>
+        <Button onClick={() => { ringing.decline(); done(); }}>Send to assistant</Button>
+        <Button variant="primary" onClick={answer}>Answer</Button>
       </div>
     </div>
   );

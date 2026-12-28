@@ -5,18 +5,21 @@ import ComposeEmail from '../components/ComposeEmail.jsx';
 import ContactTimeline from '../components/ContactTimeline.jsx';
 import { PropertyEdit } from './PropertyPage.jsx';
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { Button, Card, Notice, Row, Select, Tag, IconButton, TextButton, BackLink, Glyph, QuickAction } from '../../components/ui.jsx';
+import { Button, Card, Notice, Row, Select, Tag, IconButton, TextButton, Glyph } from '../../components/ui.jsx';
 import { toastSaved } from '../toast.js';
 import { api, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 import { FINISHED_RUN, contactRecipes } from '../../lib/contactRecipes.js';
+import { CONTACT_TABS, findSection, tabsFor } from '../../lib/pageSections.js';
 import { useSession } from '../session.jsx';
+import RecordPage, { Details } from '../components/RecordPage.jsx';
+import RecordSummary from '../components/RecordSummary.jsx';
 import { ownerName } from '../components/RecordOwner.jsx';
-import { ActionsMenu, AttachmentsPanel, ErrorNotice, PageHeader, RecordError, Loading, RequireServer, formatCustom, useFieldDefs } from '../components.jsx';
-import { navigate } from '../../router.js';
+import { ActionsMenu, AttachmentsPanel, ErrorNotice, RecordError, Loading, RequireServer, SkeletonDetail, formatCustom, useFieldDefs } from '../components.jsx';
+import { navigate, useNewLink } from '../../router.js';
 import { chooseOneShot } from '../components/OneShotChooser.jsx';
-import { dayMonth, initials } from '../format.js';
-import { ContactModal, companyHref, resolveCompany } from './ContactsPage.jsx';
+import { dayMonth } from '../format.js';
+import { ContactModal, KindTag, companyHref, resolveCompany } from './ContactsPage.jsx';
 import { AllFieldsModal } from './ContactFields.jsx';
 import FormModal from '../components/FormModal.jsx';
 
@@ -33,10 +36,10 @@ const LINKABLE = {
 
 const LINK_AREA = { property: 'properties', project: 'work', deal: 'deals', entity: 'owners' };
 
-export default function ContactPage({ id }) {
+export default function ContactPage({ id, tab }) {
   return (
     <RequireServer title="Contact">
-      <Contact id={id} />
+      <Contact id={id} address={tab} />
     </RequireServer>
   );
 }
@@ -61,7 +64,7 @@ function RecipeRow({ item, busy, onRun, onRemove }) {
   return (
     <li className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm first:pt-0 last:pb-0">
       <div className="min-w-0">
-        <a href={run ? `#/recipes/runs/${encodeURIComponent(run.id)}` : `#/recipes/${encodeURIComponent(recipe.id)}`} className="block truncate font-medium text-brand hover:underline">
+        <a href={run ? `#/recipes/runs/${encodeURIComponent(run.id)}` : `#/recipes/${encodeURIComponent(recipe.id)}`} className="block truncate font-medium text-ink hover:underline">
           {recipe?.name || run?.recipe_name || run?.recipe_slug || 'Recipe run'}
         </a>
         <span className="text-xs text-muted">
@@ -72,8 +75,8 @@ function RecipeRow({ item, busy, onRun, onRemove }) {
         {run
           ? <Tag tone={RUN_TONE[run.status] || 'neutral'}>{String(run.status || 'running').replace(/_/g, ' ')}</Tag>
           : <Tag tone={recipe.enabled ? 'accent' : 'neutral'}>{!recipe.enabled ? 'Paused' : oneShot ? 'Not run yet' : 'Attached'}</Tag>}
-        {onRun && <Button size="sm" onClick={onRun}>Run</Button>}
-        {onRemove && <Button size="sm" disabled={busy} onClick={onRemove} aria-label={`Remove from ${recipe?.name || run?.recipe_name || 'recipe'}`}>Remove</Button>}
+        {onRun && <Button onClick={onRun}>Run</Button>}
+        {onRemove && <Button disabled={busy} onClick={onRemove} aria-label={`Remove from ${recipe?.name || run?.recipe_name || 'recipe'}`}>Remove</Button>}
       </div>
     </li>
   );
@@ -142,7 +145,7 @@ function ActiveRecipesCard({ contact, companyLabel }) {
       <Card
         title="Active recipes and one-shots"
         actions={!contact.deleted_at && (
-          <Button size="sm" onClick={() => { setSelectedRecipeId(null); setAttachOpen(true); }}>
+          <Button onClick={() => { setSelectedRecipeId(null); setAttachOpen(true); }}>
             Attach recipe
           </Button>
         )}
@@ -192,8 +195,9 @@ function ActiveRecipesCard({ contact, companyLabel }) {
   );
 }
 
-function Contact({ id }) {
+function Contact({ id, address }) {
   const [compose,setCompose]=useState(false);
+  useNewLink('email', ()=>setCompose(true));
   const session = useSession();
   const contact = useLoad(() => api.get(`/api/contacts/${id}`), id);
   const companyId = contact.data?.company_id;
@@ -232,7 +236,7 @@ function Contact({ id }) {
   }, [id]);
   const canWrite = session.isOwner || session.me?.write?.length > 0;
 
-  if (contact.loading) return <Loading />;
+  if (contact.loading) return <SkeletonDetail />;
   if (contact.error) return <RecordError error={contact.error} name="Contact" onRetry={contact.reload} back={{ label: 'contacts', href: '#/contacts' }} />;
   const c = contact.data;
   const linkedCompany = resolveCompany(c, companies.data || []);
@@ -273,23 +277,12 @@ function Contact({ id }) {
     }
   };
   const canEmail=mail && c.email && !c.deleted_at;
-  const mailLink=canEmail ? <TextButton onClick={()=>setCompose(true)}>{c.email}</TextButton> : c.email;
+  const mailLink=canEmail ? <TextButton tone="inherit" onClick={()=>setCompose(true)}>{c.email}</TextButton> : c.email;
   const editCore=canWrite && !c.deleted_at ? ()=>setEditing(true) : null;
   const history = (field, def) => ({ contactId: c.id, field, def, canWrite: !!editCore, onRestored: contact.reload });
-  const quick = [
-    { label: 'Email', icon: 'mail', onClick: canEmail ? ()=>setCompose(true) : null, href: !mail && c.email ? `mailto:${c.email}` : null },
-    { label: 'Call', icon: 'phone', onClick: calls && c.phone && !c.do_not_call ? () => startCall({ contactId: c.id, name: c.name, phone: c.phone, onEnded: contact.reload }) : null, href: !calls && c.phone && !c.do_not_call ? `tel:${c.phone}` : null },
-    { label: 'Log', icon: 'edit', onClick: () => document.getElementById('contact-timeline')?.scrollIntoView({ behavior: 'smooth' }) },
-    { label: 'Link', icon: 'link', onClick: () => setLinking(true), hide: !canWrite },
-    {
-      label: 'Follow',
-      icon: 'star',
-      active: isFollowingEmail,
-      title: isFollowingEmail ? `Following emails from ${primaryFollow?.address || c.email} (click to unfollow)` : `Follow emails from ${primaryFollow?.address || c.email}`,
-      onClick: primaryFollow && !followBusy ? toggleFollow : null,
-      hide: !canEmail,
-    },
-  ].filter((q) => !q.hide).map(({ hide, ...q }) => q);
+  const canCall = c.phone && !c.do_not_call;
+  const callHref = !calls && canCall ? `tel:${c.phone}` : undefined;
+  const noCall = c.do_not_call ? 'Do not call' : c.phone ? 'Call' : 'No phone number';
   const toggleDnc = () => {
     if (busy || !canWrite || c.deleted_at) return;
     act(async () => {
@@ -307,22 +300,36 @@ function Contact({ id }) {
     company: companyLabel || c.company || '',
     notes: c.notes || '',
   };
-  // HubSpot-style record: profile and properties left, activity in the middle, associations right.
+  const tabs = tabsFor(CONTACT_TABS, session).map((t) => (t.id === 'linked' ? { ...t, count: links.data?.length } : t));
+  const { tab } = findSection(tabs, address);
+  const plain = 'text-ink underline decoration-edge underline-offset-2';
+  const facts = [
+    <ContactField key="company" edit={editCore} history={history('company')} label="Company" value={companyLabel ? (linkedCompany?.id ? <a className={plain} href={companyHref(linkedCompany)}>{companyLabel}</a> : companyLabel) : '—'} />,
+    <ContactField key="email" edit={editCore} history={history('email')} label="Email" value={c.email ? mailLink : '—'} />,
+    <ContactField key="phone" edit={editCore} history={history('phone')} label="Phone" value={c.do_not_call ? c.phone || '—' : c.phone ? <a className={plain} href={`tel:${c.phone}`}>{c.phone}</a> : '—'} />,
+    <ContactField key="channel" edit={editCore} history={history('preferred_channel')} label="Preferred channel" value={PREFERRED_CHANNEL_LABELS[c.preferred_channel] || 'No preference'} />,
+    <ContactField key="dnc" edit={editCore} history={history('do_not_call')} label="Do not call" value={c.do_not_call ? <Tag tone="danger" title="Do not call (hard block)">DNC</Tag> : 'Allowed'} />,
+    <ContactField key="trades" edit={editCore} history={history('trades')} label="Trades" value={c.trades?.length ? <span className="flex flex-wrap justify-end gap-1">{c.trades.map((t) => <Tag key={t} soft tone="warning">{t}</Tag>)}</span> : '—'} />,
+    <ContactField key="tags" edit={editCore} history={history('tags')} label="Tags" value={c.tags?.length ? <span className="flex flex-wrap justify-end gap-1">{c.tags.map((t) => <Tag key={t}>{t}</Tag>)}</span> : '—'} />,
+    ...(defs.data || []).filter((d) => !d.archived && d.starred).map((d) => <ContactField edit={editCore && (() => setAllFields(true))} history={history(`custom.${d.key}`, d)} key={d.key} label={d.label} value={formatCustom(d, c.custom?.[d.key])} />),
+    <ContactField key="follow" edit={editCore} history={history('follow_up')} label="Follow up" value={c.next_follow_up_on ? `On ${dayMonth(c.next_follow_up_on)}` : c.follow_up_days ? `Every ${c.follow_up_days} days` : 'Cadence for the type'} />,
+    <ContactField key="owner" edit={editCore} label="Record owner" value={ownerName(session, c.owner_user_id) || '—'} />,
+    <Row key="added" label="Added" value={dayMonth(c.created_at?.slice(0, 10))} />,
+  ];
   return (
-    <>
-      <BackLink className="lg:hidden" href="#/contacts">Contacts</BackLink>
-      <PageHeader
-        title={<span className="flex flex-wrap items-center gap-1.5">{c.name}
-          {c.core_team && <span title="Core team"><Glyph name="star" filled /></span>}
-          {c.do_not_call && <Tag tone="danger" title="Do not call (hard block)">DNC</Tag>}</span>}
-        subtitle={<>
-          {c.kind}
-          {c.kind && companyLabel ? ' · ' : ''}
-          {companyLabel && (linkedCompany?.id
-            ? <a href={companyHref(linkedCompany)} className="text-brand hover:underline">{companyLabel}</a>
-            : companyLabel)}
-        </>}
-        actions={canWrite && !c.deleted_at && (
+    <RecordPage name={c.name} avatar tabs={tabs} active={tab.id} onTab={(t) => navigate(`/contact/${c.id}/${t}`)}
+      subtitle={companyLabel && (linkedCompany?.id ? <a href={companyHref(linkedCompany)} className="hover:underline">{companyLabel}</a> : companyLabel)}
+      tags={<>
+        {c.kind && <KindTag kind={c.kind} />}
+        {c.core_team && <Tag title="Core team"><Glyph name="star" filled />Core team</Tag>}
+        {c.do_not_call && <Tag tone="danger" title="Do not call (hard block)">DNC</Tag>}
+      </>}
+      actions={<>
+        <Button disabled={!canEmail && (mail || !c.email)} title={c.email ? undefined : 'No email address'} href={!mail && c.email ? `mailto:${c.email}` : undefined} onClick={canEmail ? () => setCompose(true) : undefined}><Glyph name="mail" />Email</Button>
+        <IconButton boxed icon="phone" label="Call" title={noCall} disabled={!canCall} href={callHref} onClick={calls && canCall ? () => startCall({ contactId: c.id, name: c.name, phone: c.phone, onEnded: contact.reload }) : undefined} />
+        {canEmail && <Button aria-label="Follow" aria-pressed={isFollowingEmail} disabled={!primaryFollow || followBusy} onClick={toggleFollow}
+          title={isFollowingEmail ? `Following emails from ${primaryFollow?.address || c.email} (click to unfollow)` : `Follow emails from ${primaryFollow?.address || c.email}`}><Glyph name="star" filled={isFollowingEmail} /></Button>}
+        {canWrite && !c.deleted_at && (
           <ActionsMenu items={[
             { label: 'Edit details', onClick: () => setEditing(true) },
             { label: 'Edit custom fields', onClick: () => setAllFields(true) },
@@ -339,10 +346,52 @@ function Contact({ id }) {
             'divider',
             { label: 'Delete', danger: true, onClick: remove },
           ]} />
-        )} />
-      <SourceEmails type="contacts" id={c.id} className="mb-3" />
+        )}
+      </>}
+      note={<SourceEmails type="contacts" id={c.id} />}
+      details={<Details title="About this contact" rows={facts} action={<TextButton onClick={() => setAllFields(true)}>View all properties</TextButton>} />}>
       <ErrorNotice error={err} />
-      {compose && <ComposeEmail name={c.name} email={c.email} contactId={c.id} close={()=>setCompose(false)}/>}
+      {companyToast && (
+        <Notice tone="success">
+          <div className="flex items-center justify-between gap-2">
+            <span>{companyToast}</span>
+            <IconButton icon="close" label="Dismiss" onClick={() => setCompanyToast('')} />
+          </div>
+        </Notice>
+      )}
+      {c.deleted_at && (
+        <Notice tone="warning">
+          This contact was deleted on {dayMonth(c.deleted_at.slice(0, 10))} and is in the archive.
+          {canWrite && <TextButton tone="inherit" disabled={busy} className="ml-2" onClick={() => act(async () => { await api.post(`/api/contacts/${c.id}/restore`); contact.reload(); })}>Restore</TextButton>}
+        </Notice>
+      )}
+      {tab.id === 'overview' && <>
+        <RecordSummary type="contact" id={c.id} />
+        <div className="max-w-4xl space-y-3 sm:space-y-4" id="contact-timeline">
+          <ContactTimeline contact={c} canWrite={canWrite && !c.deleted_at} kinds={lists.data?.activity_kinds} onLogged={contact.reload} />
+        </div>
+      </>}
+      {tab.id === 'linked' && (
+        <Card title="Works on" actions={canWrite && <Button onClick={() => setLinking(true)}>Add</Button>}>
+          <ErrorNotice error={links.error} />
+          {(links.data || []).length === 0 ? <p className="text-sm text-muted">Not linked to anything yet.</p> : (
+            <ul className="divide-y divide-line">
+              {links.data.map((l) => (
+                <li key={l.id} className="flex flex-wrap items-center gap-2 py-2 text-sm">
+                  <Tag>{LINKABLE[l.record_type]?.label ?? l.record_type}</Tag>
+                  <LinkedName link={l} />
+                  {l.role && <span className="text-muted">as {l.role}</span>}
+                  {canWrite && <TextButton tone="muted" onClick={() => removeLink(l)} className="ml-auto">Remove</TextButton>}
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+      )}
+      {tab.id === 'recipes' && <ActiveRecipesCard contact={c} companyLabel={companyLabel} />}
+      {tab.id === 'files' && <AttachmentsPanel recordType="contact" recordId={c.id} canWrite={canWrite} title="Attachments" />}
+
+      {compose && <ComposeEmail name={c.name} email={c.email} contactId={c.id} close={() => setCompose(false)} />}
       {enrolling && <Suspense fallback={null}><EnrolRecords recordType="contact" recordIds={[c.id]} onClose={() => setEnrolling(false)} /></Suspense>}
       {recipeModal && (
         <Suspense fallback={<Card><Loading /></Card>}>
@@ -355,73 +404,6 @@ function Contact({ id }) {
           />
         </Suspense>
       )}
-      {companyToast && (
-        <div className="mb-3">
-          <Notice tone="success">
-            <div className="flex items-center justify-between gap-2">
-              <span>{companyToast}</span>
-              <IconButton icon="close" label="Dismiss" onClick={() => setCompanyToast('')} />
-            </div>
-          </Notice>
-        </div>
-      )}
-      {c.deleted_at && (
-        <div className="mb-3 sm:mb-4"><Notice tone="warning">
-          This contact was deleted on {dayMonth(c.deleted_at.slice(0, 10))} and is in the archive.
-          {canWrite && <TextButton tone="inherit" disabled={busy} className="ml-2" onClick={() => act(async () => { await api.post(`/api/contacts/${c.id}/restore`); contact.reload(); })}>Restore</TextButton>}
-        </Notice></div>
-      )}
-      <div className="grid gap-3 sm:gap-4 lg:grid-cols-[300px_minmax(0,1fr)] xl:grid-cols-[300px_minmax(0,1fr)_300px]">
-        <div className="space-y-3 sm:space-y-4">
-          <section className="panel p-3 sm:p-4 text-center">
-            <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-brand-soft text-xl font-bold text-brand">{initials(c.name)}</span>
-            {c.email && <p className="mt-3 truncate text-sm">{mailLink}</p>}
-            <div className="mt-4 flex flex-wrap justify-center gap-2.5">
-              {quick.map((q) => <QuickAction key={q.label} {...q} title={q.title || (q.href || q.onClick ? undefined : q.label === 'Call' && c.do_not_call ? 'Do not call' : `No ${q.label === 'Email' ? 'email' : 'phone number'}`)} />)}
-            </div>
-          </section>
-          <Card title="About this contact">
-            <ContactField edit={editCore} history={history('company')} label="Company" value={companyLabel ? (linkedCompany?.id ? <a className="text-brand underline" href={companyHref(linkedCompany)}>{companyLabel}</a> : companyLabel) : '—'} />
-            <ContactField edit={editCore} history={history('email')} label="Email" value={c.email ? mailLink : '—'} />
-            <ContactField edit={editCore} history={history('phone')} label="Phone" value={c.do_not_call ? c.phone || '—' : c.phone ? <a className="text-brand underline" href={`tel:${c.phone}`}>{c.phone}</a> : '—'} />
-            <ContactField edit={editCore} history={history('preferred_channel')} label="Preferred channel" value={PREFERRED_CHANNEL_LABELS[c.preferred_channel] || 'No preference'} />
-            <ContactField edit={editCore} history={history('do_not_call')}
-              label="Do not call"
-              value={c.do_not_call ? <Tag tone="danger" title="Do not call (hard block)">DNC</Tag> : 'Allowed'}
-            />
-
-            <ContactField edit={editCore} history={history('trades')} label="Trades" value={c.trades?.length ? <span className="flex flex-wrap justify-end gap-1">{c.trades.map((t) => <Tag key={t} tone="warning">{t}</Tag>)}</span> : '—'} />
-            <ContactField edit={editCore} history={history('tags')} label="Tags" value={c.tags?.length ? <span className="flex flex-wrap justify-end gap-1">{c.tags.map((t) => <Tag key={t}>{t}</Tag>)}</span> : '—'} />
-            {(defs.data || []).filter((d) => !d.archived && d.starred).map((d) => <ContactField edit={editCore && (()=>setAllFields(true))} history={history(`custom.${d.key}`, d)} key={d.key} label={d.label} value={formatCustom(d, c.custom?.[d.key])} />)}
-            <ContactField edit={editCore} history={history('follow_up')} label="Follow up" value={c.next_follow_up_on ? `On ${dayMonth(c.next_follow_up_on)}` : c.follow_up_days ? `Every ${c.follow_up_days} days` : 'Cadence for the type'} />
-            <ContactField edit={editCore} label="Record owner" value={ownerName(session, c.owner_user_id) || '—'} />
-            <Row label="Added" value={dayMonth(c.created_at?.slice(0, 10))} />
-            <TextButton onClick={() => setAllFields(true)} className="mt-3">View all properties</TextButton>
-          </Card>
-        </div>
-        <div className="space-y-3 sm:space-y-4" id="contact-timeline">
-          <ContactTimeline contact={c} canWrite={canWrite && !c.deleted_at} kinds={lists.data?.activity_kinds} onLogged={contact.reload} />
-        </div>
-        <div className="space-y-4 lg:col-start-2 xl:col-start-3">
-          <Card title="Works on" actions={canWrite && <Button size="sm" onClick={() => setLinking(true)}>Add</Button>}>
-            <ErrorNotice error={links.error} />
-            {(links.data || []).length === 0 ? <p className="text-sm text-muted">Not linked to anything yet.</p> : (
-              <ul className="divide-y divide-line">
-                {links.data.map((l) => (
-                  <li key={l.id} className="flex flex-wrap items-center gap-2 py-2 text-sm">
-                    <Tag>{LINKABLE[l.record_type]?.label ?? l.record_type}</Tag>
-                    <LinkedName link={l} />
-                    {l.role && <span className="text-muted">as {l.role}</span>}
-                    {canWrite && <TextButton tone="muted" onClick={() => removeLink(l)} className="ml-auto">Remove</TextButton>}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Card>
-          {recipes && <ActiveRecipesCard contact={c} companyLabel={companyLabel} />}
-          <AttachmentsPanel recordType="contact" recordId={c.id} canWrite={canWrite} title="Attachments" compact />
-        </div>
-      </div>
       {editing && (
         <ContactModal
           contact={c}
@@ -439,7 +421,7 @@ function Contact({ id }) {
       )}
       {allFields && <AllFieldsModal contact={c} canWrite={canWrite && !c.deleted_at} onEdit={()=>{setAllFields(false);setEditing(true);}} onClose={() => { setAllFields(false); defs.reload(); }} onSaved={() => { contact.reload(); defs.reload(); }} />}
       {linking && <LinkModal contactId={c.id} onClose={() => setLinking(false)} onSaved={() => { setLinking(false); links.reload(); }} />}
-    </>
+    </RecordPage>
   );
 }
 
@@ -447,7 +429,7 @@ function LinkedName({ link }) {
   const def = LINKABLE[link.record_type];
   const rec = useLoad(() => (def ? api.get(`/api/${def.path}/${link.record_id}`) : Promise.resolve(null)), link.record_id);
   const name = rec.data ? (def.name ? def.name(rec.data) : rec.data.name) : rec.error ? '(no access)' : '…';
-  return def ? <span className="inline-flex items-center gap-2"><a className="font-medium text-brand hover:underline" href={def.href(link.record_id, rec.data)}>{name}</a>
+  return def ? <span className="inline-flex items-center gap-2"><a className="font-medium text-ink hover:underline" href={def.href(link.record_id, rec.data)}>{name}</a>
     {link.record_type==='property' && <PropertyEdit property={rec.data} onSaved={rec.reload}/>}</span> : <span>{link.record_id}</span>;
 }
 
@@ -482,7 +464,7 @@ function LinkModal({ contactId, onClose, onSaved }) {
 
 function ContactField({edit,history,label,...rest}) {
   // The buttons cover the end of the value while you point at, tap or tab to it, so it has the full width (F-594).
-  return <div className="group relative border-t border-line/80">
+  return <div className="group relative border-t border-line/80 !py-0.5">
     <Row label={label} {...rest}/>
     <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center gap-1 bg-surface pl-3 opacity-0 focus-within:pointer-events-auto focus-within:opacity-100 group-hover:pointer-events-auto group-hover:opacity-100">
       <FieldHistory {...history} label={label} className="!opacity-100" />

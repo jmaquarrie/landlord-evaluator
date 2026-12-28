@@ -2,15 +2,32 @@
 @tailwind components;
 @tailwind utilities;
 
+@font-face {
+  font-family: "Geist";
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url("/fonts/geist-latin.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Bricolage Grotesque";
+  font-style: normal;
+  font-weight: 500 800;
+  font-display: swap;
+  src: url("/fonts/bricolage-grotesque-latin.woff2") format("woff2");
+}
+
 :root {
   /* The defaults. src/lib/appearance.js sets these from Settings › Appearance. */
   --brand: 194 65 12;
   --brand-soft: 255 240 234;
   --brand-bright: 255 122 89;
-  --menu: 17 22 28;
-  --menu-soft: 26 34 43;
+  --menu: 250 250 251;
+  --menu-soft: 236 237 240;
+  --menu-ink: 27 29 33;
+  --menu-key: 194 65 12;
   --font-body: Geist, Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --font-heading: "Bricolage Grotesque", Geist, ui-sans-serif, system-ui, sans-serif;
+  --font-heading: Geist, Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
 
 html,
@@ -28,7 +45,13 @@ html {
 }
 
 body {
-  @apply bg-paper text-ink font-sans text-sm leading-snug;
+  @apply bg-surface text-ink font-sans text-sm leading-snug;
+}
+
+/* Nothing is heavier than 600. */
+b,
+strong {
+  font-weight: 600;
 }
 
 /* Out of sight until the keyboard reaches it. */
@@ -58,13 +81,35 @@ body {
 @layer components {
   /* Surfaces. panel: a card. panel-inset: a box or row inside one. panel-pop: floats over the page. */
   .panel {
-    @apply rounded-xl border border-line bg-surface shadow-card;
+    @apply rounded-xl border border-line bg-surface;
   }
   .panel-inset {
     @apply rounded-lg border border-line bg-surface;
   }
   .panel-pop {
     @apply rounded-xl border border-line bg-surface shadow-float;
+  }
+
+  /* Today: its cards are lists under a heading and a line, with no boxes round them. */
+  .flat-cards section.panel {
+    @apply rounded-none border-0 px-0 py-1;
+  }
+  .flat-cards section.panel > header {
+    @apply mb-1 border-b border-line pb-1;
+  }
+
+  /* The left side of a record's page: its cards lose their boxes and are split by thin lines. */
+  .record-rail > * + * {
+    @apply border-t border-line;
+  }
+  .record-rail > .panel {
+    @apply rounded-none border-x-0 border-b-0 bg-transparent px-0 py-3.5;
+  }
+  .record-rail > .panel:first-child {
+    @apply border-t border-line;
+  }
+  .record-rail > .panel > * {
+    padding-inline: 0;
   }
 
   /* DataTable. :where keeps these weak, so a cell can still set its own padding or alignment. */
@@ -76,10 +121,10 @@ body {
   }
   :where(.data-table) :where(th) {
     text-align: inherit;
-    font-weight: 600;
+    font-weight: 500;
   }
   :where(.data-table:not(.table-flush) > thead > tr) {
-    background: rgb(var(--paper) / 0.7);
+    background: transparent;
   }
   :where(.data-table > tbody > tr, .data-table > tfoot > tr) {
     border-top: 1px solid theme('colors.line');
@@ -90,6 +135,43 @@ body {
   :where(.table-flush > * > tr) > :where(:last-child) {
     padding-right: 0;
   }
+  /* A list you work in: a fine line between columns, and the name stays put when it scrolls sideways. */
+  :where(.table-grid > * > tr) > :where(* + *) {
+    border-left: 1px solid theme('colors.line');
+  }
+  :where(.table-grid > thead > tr) > :where(th) {
+    height: 2.25rem;
+    padding-block: 0;
+    font-size: 0.75rem;
+    color: theme('colors.muted');
+  }
+  :where(.table-grid > * > tr) > .no-line {
+    border-left: 0;
+  }
+  .table-grid > thead > tr {
+    border-block: 1px solid theme('colors.line');
+  }
+  .list-frame .table-grid > thead > tr {
+    border-top: 0;
+  }
+  .list-frame .table-grid > tbody:last-of-type > tr:last-child {
+    border-bottom: 1px solid theme('colors.line');
+  }
+  .table-grid > tbody > tr:hover {
+    @apply bg-paper/60;
+  }
+  .table-grid > tfoot > tr {
+    border-top: 0;
+  }
+
+  /* A list fills the page from edge to edge, with no box round it. The top one sits right under the page bar. */
+  .list-frame {
+    @apply -mx-3 sm:-mx-5;
+  }
+  .page-space:has(> div:not([hidden]) .list-top) {
+    padding-top: 0;
+  }
+
   :where(.table-tight) :where(th, td) {
     padding: 0.25rem;
   }
@@ -293,10 +375,10 @@ html { scroll-padding-top: 3.5rem; }
   box-sizing: border-box;
   max-width: 100%;
   height: 1.25rem;
-  padding: 0 0.5rem;
-  border-radius: 9999px;
-  font-size: 11px;
-  font-weight: 600;
+  padding: 0 0.4375rem;
+  border-radius: 0.375rem;
+  font-size: 12px;
+  font-weight: 500;
   line-height: 1;
   letter-spacing: normal;
   white-space: nowrap;
@@ -398,10 +480,8 @@ details[open] > summary::before {
 
 /* Every table header reads the same, whichever page drew it. */
 table > thead th {
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.025em;
-  text-transform: uppercase;
+  font-size: 12px;
+  font-weight: 500;
   color: theme('colors.muted');
 }
 table > thead th button {
@@ -428,11 +508,11 @@ table > thead th button {
 
 /* Charts and maps bring their own white boxes, so these put them on the app's colours. */
 .recharts-default-tooltip {
-  background-color: rgb(var(--surface)) !important;
+  background-color: rgb(var(--elevated)) !important;
   border-color: rgb(var(--line)) !important;
 }
 .leaflet-container :is(.leaflet-popup-content-wrapper, .leaflet-popup-tip, .leaflet-bar a, .leaflet-control-attribution) {
-  background-color: rgb(var(--surface));
+  background-color: rgb(var(--elevated));
   color: rgb(var(--ink));
 }
 @media screen {
@@ -450,6 +530,45 @@ table > thead th button {
   outline: 2px solid theme('colors.brand.bright');
   outline-offset: 3px;
   border-radius: 0.25rem;
+}
+
+/* Crisp, restrained enter transitions (disabled automatically under prefers-reduced-motion above). */
+@keyframes nectar-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes nectar-pop {
+  from { opacity: 0; transform: translateY(4px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes nectar-sheet {
+  from { opacity: 0.6; transform: translateY(20px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes nectar-drawer-right {
+  from { opacity: 0.7; transform: translateX(28px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+@keyframes nectar-toast {
+  from { opacity: 0; transform: translateY(10px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes nectar-progress {
+  0% { transform: translateX(-100%) scaleX(0.35); }
+  50% { transform: translateX(20%) scaleX(0.5); }
+  100% { transform: translateX(120%) scaleX(0.35); }
+}
+.anim-fade { animation: nectar-fade 150ms cubic-bezier(0.16, 1, 0.3, 1); }
+.anim-pop { animation: nectar-pop 150ms cubic-bezier(0.16, 1, 0.3, 1); }
+.anim-sheet { animation: nectar-sheet 180ms cubic-bezier(0.16, 1, 0.3, 1); }
+.anim-drawer-right { animation: nectar-drawer-right 180ms cubic-bezier(0.16, 1, 0.3, 1); }
+.anim-toast { animation: nectar-toast 180ms cubic-bezier(0.16, 1, 0.3, 1); }
+.anim-progress { animation: nectar-progress 1.15s cubic-bezier(0.4, 0, 0.2, 1) infinite; transform-origin: left center; }
+@media (max-width: 639px) {
+  .modal-panel-enter { animation: nectar-sheet 180ms cubic-bezier(0.16, 1, 0.3, 1); }
+}
+@media (min-width: 640px) {
+  .modal-panel-enter { animation: nectar-pop 150ms cubic-bezier(0.16, 1, 0.3, 1); }
 }
 
 /* A detail a recipe fills in by itself, shown by name inside the box you type in (DetailField.jsx). */

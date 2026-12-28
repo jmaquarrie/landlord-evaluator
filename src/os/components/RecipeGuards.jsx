@@ -26,7 +26,7 @@ function BigScore({ score }) {
         <circle cx="18" cy="18" r="15" stroke="currentColor" opacity="0.2" />
         <circle cx="18" cy="18" r="15" stroke="currentColor" strokeLinecap="round" strokeDasharray={`${(RING * score) / 100} ${RING}`} />
       </svg>
-      <span className="text-sm font-bold tabular-nums text-ink">{score}</span>
+      <span className="text-sm font-semibold tabular-nums text-ink">{score}</span>
     </span>
   );
 }

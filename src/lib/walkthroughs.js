@@ -40,7 +40,7 @@ export const WALKTHROUGHS = [
         id: 'workspace',
         title: 'Switch entity or property',
         body: 'Filter the whole app to your household, a single company/entity, or one specific property using the workspace switcher.',
-        selectors: ['[data-tour="workspace"]', '[data-tour="workspace-mobile"]'],
+        selectors: ['[data-tour="workspace"]', '[data-tour="mobile-more"]'],
         placement: 'auto',
       },
       {
@@ -67,7 +67,7 @@ export const WALKTHROUGHS = [
       {
         id: 'help',
         title: 'Help & walkthroughs anytime',
-        body: 'Open this ? button (or press ? on your keyboard) whenever you want a shortcut reminder or to replay any feature walkthrough.',
+        body: 'Open Help (or press ? on your keyboard) whenever you want a shortcut reminder or to replay any feature walkthrough.',
         selectors: ['[data-tour="help"]', '[data-tour="mobile-more"]'],
         placement: 'bottom',
       },
@@ -381,7 +381,7 @@ export const WALKTHROUGHS = [
       {
         id: 'filters',
         title: 'Search & filter tasks',
-        body: 'Filter by status, assignee, or sort order, and toggle Hide completed to keep focus on open work.',
+        body: 'Show only tenant or maintenance projects, or filter by status and assignee. Completed tasks can be shown from Actions.',
         selectors: ['main input[type="search"]', 'main'],
         placement: 'bottom',
       },
@@ -424,7 +424,7 @@ export const WALKTHROUGHS = [
       {
         id: 'search',
         title: 'Filter people, trades & views',
-        body: 'Switch saved views, search by name or trade, or change between List, Table, and Cards layouts.',
+        body: 'The row along the top holds your views, companies and smart lists. Search by name or trade, or change between List, Table, and Cards layouts.',
         selectors: ['main input[type="search"]', 'main'],
         placement: 'bottom',
       },

@@ -12,18 +12,18 @@ const mainFirst = (sections) => [...sections.filter((s) => s.main || s.open), ..
 const ordered = (tabs) => tabs.map((t) => ({ ...t, sections: mainFirst(t.sections) }));
 
 export const PROPERTY_TABS = ordered([
-  { id: 'overview', label: 'Overview', sections: [
+  { id: 'overview', icon: 'eye', label: 'Overview', sections: [
     { id: 'overview', label: 'Overview', main: true },
     { id: 'floor-plan', label: 'Floor plan', hint: 'Rooms, sizes and condition' },
     { id: 'area', label: 'Area', hint: 'Prices, rents and local rules' },
     { id: 'projects', area: 'work', label: 'Projects', hint: 'Every project at this property' },
   ] },
-  { id: 'tenancy', label: 'Tenancy', sections: [
+  { id: 'tenancy', icon: 'people', label: 'Tenancy', sections: [
     { id: 'tenancy', label: 'Tenancy', main: true },
     { id: 'compliance', label: 'Compliance', hint: 'Gas, electrics, EPC and other certificates', open: true },
   ] },
-  { id: 'maintenance', area: 'work', label: 'Repairs', sections: [{ id: 'maintenance', label: 'Repairs', main: true }] },
-  { id: 'finances', area: 'finance', label: 'Money', sections: [
+  { id: 'maintenance', icon: 'settings', area: 'work', label: 'Repairs', sections: [{ id: 'maintenance', label: 'Repairs', main: true }] },
+  { id: 'finances', icon: 'money', area: 'finance', label: 'Money', sections: [
     { id: 'sell', label: 'What to do', hint: 'Keep, raise the rent, refinance, sell or move to a company', ownerOnly: true },
     { id: 'value', label: 'Value', hint: 'Valuations, equity and base cost' },
     { id: 'loans', label: 'Loans', hint: 'Rates and when they end' },
@@ -33,38 +33,52 @@ export const PROPERTY_TABS = ordered([
     { id: 'returns', label: 'Returns', hint: 'Yield, cash on cash, ROI, IRR and NPV', open: true },
     { id: 'money', label: 'Income and costs', hint: 'What came in and went out', open: true },
   ] },
-  { id: 'documents', label: 'Attached', sections: [
+  { id: 'documents', icon: 'clip', label: 'Attached', sections: [
     { id: 'linked', label: 'Linked records', hint: 'People, projects, deals, events and recipes', main: true },
     { id: 'documents', label: 'Documents', main: true },
   ] },
-  { id: 'timeline', label: 'Activity', ownerOnly: true, sections: [
+  { id: 'timeline', icon: 'clock', label: 'Activity', ownerOnly: true, sections: [
     { id: 'emails', area: 'email', label: 'Emails', hint: 'Mail linked to this property' },
     { id: 'activity', label: 'Activity', hint: 'Everything that happened here', open: true, adminOnly: true },
   ] },
 ]);
 
 export const DEAL_TABS = ordered([
-  { id: 'numbers', label: 'Numbers', sections: [
+  { id: 'numbers', icon: 'chart', label: 'Numbers', sections: [
     { id: 'cashflow', label: 'Monthly cashflow', hint: 'Rent against costs each month' },
     { id: 'long-term', label: 'Long-term vs index fund', hint: 'Against investing the money instead' },
     { id: 'evidence', label: 'Evidence', hint: 'Sold prices, rents and the area' },
     { id: 'brr', label: 'BRR', hint: 'Buy, refurbish, refinance', open: true },
   ] },
-  { id: 'options', label: 'Options', sections: [
+  { id: 'options', icon: 'cards', label: 'Options', sections: [
     { id: 'value-add', label: 'Value-add options', hint: 'Works that could raise the value' },
     { id: 'who-buys', label: 'Which entity buys', hint: 'Compare owners after tax' },
     { id: 'strategy', label: 'Strategy (HMO / SA)', hint: 'Other ways to let it', open: true },
   ] },
-  { id: 'viewing', label: 'Viewing', sections: [{ id: 'viewing', label: 'Viewing', main: true }] },
-  { id: 'emails', area: 'email', label: 'Emails', sections: [{ id: 'emails', label: 'Emails', main: true }] },
-  { id: 'calls', area: 'calls', label: 'Calls', sections: [{ id: 'calls', label: 'Calls', main: true }] },
-  { id: 'paperwork', label: 'Notes and files', sections: [
+  { id: 'viewing', icon: 'camera', label: 'Viewing', sections: [{ id: 'viewing', label: 'Viewing', main: true }] },
+  { id: 'emails', icon: 'mail', area: 'email', label: 'Emails', sections: [{ id: 'emails', label: 'Emails', main: true }] },
+  { id: 'calls', icon: 'phone', area: 'calls', label: 'Calls', sections: [{ id: 'calls', label: 'Calls', main: true }] },
+  { id: 'paperwork', icon: 'note', label: 'Notes and files', sections: [
     { id: 'notes', label: 'Notes and offers', hint: 'Notes, offers and their status', open: true },
     { id: 'files', label: 'Files', hint: 'Photos, surveys and quotes', open: true },
   ] },
 ]);
 
 // Finance's tabs are in the bar at the top of the page (sectionNav.js) and in the main menu.
+/** One contact, and one company. They hold one thing each, so no closed rows. */
+export const CONTACT_TABS = [
+  { id: 'overview', icon: 'eye', label: 'Overview' },
+  { id: 'linked', icon: 'link', label: 'Works on' },
+  { id: 'recipes', icon: 'play', label: 'Recipes', area: 'recipes', ownerOnly: true },
+  { id: 'files', icon: 'clip', label: 'Files' },
+].map((t) => ({ ...t, sections: [{ id: t.id, label: t.label, main: true }] }));
+export const COMPANY_TABS = [
+  { id: 'overview', icon: 'people', label: 'People' },
+  { id: 'notes', icon: 'note', label: 'Notes and fields' },
+  { id: 'files', icon: 'clip', label: 'Files' },
+  { id: 'activity', icon: 'clock', label: 'Activity', adminOnly: true, ownerOnly: true },
+].map((t) => ({ ...t, sections: [{ id: t.id, label: t.label, main: true, adminOnly: t.adminOnly }] }));
+
 export const FINANCE_TABS = ordered([
   { id: 'overview', nav: 'finance', label: 'Overview', sections: [
     { id: 'goals', label: 'Goals', hint: 'Targets, and whether you are on pace' },

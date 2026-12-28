@@ -250,7 +250,7 @@ export function EventEnrolmentEditor({
             )}
             <div className="flex justify-start">
               <Button
-                size="sm"
+               
                 onClick={() => patchEnrolment({ conditions: [...conditions, { ...EMPTY_RULE, field: fields[0]?.key || '' }] })}
               >
                 Add a rule
@@ -290,7 +290,7 @@ export function EventEnrolmentEditor({
             )}
             <div className="flex justify-start">
               <Button
-                size="sm"
+               
                 onClick={() => patchEnrolment({ exclusions: [...exclusions, { ...EMPTY_RULE, field: fields[0]?.key || '' }] })}
               >
                 Leave some out
@@ -318,11 +318,11 @@ export function EventEnrolmentEditor({
       {canPreview && (
         <div className="space-y-2">
           <div className="flex flex-nowrap items-center justify-between gap-2 overflow-x-auto no-scrollbar">
-            <Button size="sm" disabled={previewBusy} onClick={runPreview}>
+            <Button disabled={previewBusy} onClick={runPreview}>
               {previewBusy ? 'Checking…' : 'See who this fits'}
             </Button>
             {recipeId && preview && preview.matched > 0 && (
-              <Button size="sm" variant="primary" disabled={enrolBusy} onClick={runEnrolMatching}>
+              <Button variant="primary" disabled={enrolBusy} onClick={runEnrolMatching}>
                 {enrolBusy ? 'Starting…' : `Start for these ${Math.min(preview.matched, 100)}`}
               </Button>
             )}
