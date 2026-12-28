@@ -38,6 +38,8 @@ export function complianceFields(rules) {
     { key: 'rule_key', need: 'a check', full: true, label: 'Check', type: 'select', required: true, options: [{ value: '', label: 'Choose…' }, ...rules.map((r) => ({ value: r.key, label: r.label }))] },
     { key: 'last_done', label: 'Last done', type: 'date', hint: 'The next due date is worked out from the rule' },
     { key: 'next_due', more: true, label: 'Next due', type: 'date', hint: 'Leave blank to calculate' },
+    { key: 'cost', more: true, label: 'Cost (£)', type: 'money', hint: 'For a licence, blank uses the council’s fee' },
+    { key: 'reference', more: true, label: 'Certificate or licence number' },
     { key: 'status', label: 'Status', type: 'select', options: [{ value: 'ok', label: 'OK' }, { value: 'requested', label: 'Requested from agent' }, { value: 'missing', label: 'Missing' }, { value: 'not_needed', label: 'Not needed' }] },
     { key: 'notes', more: true, label: 'Notes', type: 'textarea' },
   ];

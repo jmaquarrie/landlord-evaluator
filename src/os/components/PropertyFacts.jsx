@@ -41,10 +41,10 @@ export function PropertyFigures({ p }) {
   const mine = books.data?.properties?.find((r) => r.property_id === p.id);
   const live = (loans.data || []).filter((l) => l.balance == null || Number(l.balance) > 0).sort((a, b) => (Number(b.balance) || 0) - (Number(a.balance) || 0));
   const deal = live[0];
-  const names = (rules, rows) => rows.map((r) => rules.find((q) => q.key === r)?.label || r);
+  const names = (rows) => rows.map((r) => (settings.data?.compliance_rules || []).find((q) => q.key === r)?.label || r);
   const rules = rulesFor(settings.data?.compliance_rules, p);
   const good = (key) => (papers.data || []).some((c) => c.rule_key === key && (c.status === 'not_needed' || (c.status !== 'missing' && (!c.next_due || c.next_due >= today))));
-  const gaps = names(rules, [...new Set([...rules.map((r) => r.key), ...(papers.data || []).map((c) => c.rule_key)])].filter((k) => !good(k)));
+  const gaps = names([...new Set([...rules.map((r) => r.key), ...(papers.data || []).map((c) => c.rule_key)])].filter((k) => !good(k)));
   return (
     <FigureRow three label="Key figures">
       <Stat label="Rent a month" {...rent} href={to('tenancy')} />

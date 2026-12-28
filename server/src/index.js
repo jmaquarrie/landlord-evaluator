@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { connect, migrate } from './db.js';
 import { buildApp } from './app.js';
 import { retagAll } from './domain/freeagentMirror.js';
+import { syncLicences } from './domain/licences.js';
 import { sealStored } from './domain/protection.js';
 import { keepMonth } from './domain/performance.js';
 import { purgeArchived } from './domain/records.js';
@@ -46,6 +47,7 @@ setInterval(cleanDeals,12*3600*1000).unref();
 purge();
 sealStored(db).then((n) => n && app.log.info(`Encrypted ${n} saved keys`)).catch((e) => app.log.error(e));
 retagAll(db).catch((e) => app.log.error(e));
+syncLicences(db).then((r) => r.added && app.log.info(`Added ${r.added} licence checks`)).catch((e) => app.log.error(e));
 setInterval(purge, 12 * 3600 * 1000).unref();
 // Month-end figures for the trend in Finance > Reports. Each run replaces this month's, so the last one stays.
 const keepFigures = () => keepMonth(db).catch((e) => app.log.error(e));

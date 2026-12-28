@@ -3,6 +3,7 @@
 Five phases, each useful on its own. Work top to bottom; one PR per item where possible.
 Tick items in the same PR that delivers them. Full reasoning: `docs/DESIGN.md`.
 
+- [x] Selective licences by postcode (decisions 240 to 243, migration 106): council areas with wards, fee, years and end date, a licence check added to each home inside one, with the same alerts, chasers and calendar dates as certificates, and its fee in the forecast. Starts with Blackpool (`licences.js`, `areaRules.js`)
 - [x] F-610 to F-627 (decisions 227 to 231, migration 103): readable table columns and date boxes on phones, a table of contacts to call from, deals that always remortgage, rent received that can be changed and tied to a transaction, and even project bars in Work.
 - [x] The Companies House key has a box in Settings › Connections (decision 232).
 - [ ] Check the date boxes on a real iPhone, and Companies House with a real key.

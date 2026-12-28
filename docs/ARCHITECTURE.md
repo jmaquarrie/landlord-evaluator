@@ -243,7 +243,7 @@ tokens. Use it for any new AI feature.
 | GET | `/api/reports/performance?entity_id=` | Finance area. The whole portfolio for the next 12 months: totals, verdict, checks, each property's returns, what would help most, what is missing and the monthly trend |
 | GET | `/api/properties/:id/advice?years=&newRate=` | Owner. One recommendation (keep, rent, refinance, sell, company), each option's gain after tax, what would change it, and what to check (`advice.js`, settings `property_advice`) |
 | GET | `/api/advice?entity_id=` | Owner. The same in a line for each property, most to gain first |
-| GET | `/api/area-flags?postcode=` | Any user. Licensing and Article 4 rules matching a postcode (`src/lib/areaRules.js`, setting `area_rules`) |
+| GET | `/api/area-flags?postcode=` | Any user. Licensing and Article 4 rules matching a postcode and its ward, `unsure` when the ward isn't known (`src/lib/areaRules.js`, setting `area_rules`). Licence checks are added by `server/src/domain/licences.js` |
 | GET | `/api/calendar/link`, POST `/api/calendar/rotate` | Owner. The secret feed address (token in `app_state.calendar_token`); rotate replaces it |
 | GET | `/api/calendar/feed/:token.ics` | Public; the token is the secret. All-day events: certificates, fixed rates ending, insurance renewals, company filings, fixed terms ending, open tasks, follow-ups |
 

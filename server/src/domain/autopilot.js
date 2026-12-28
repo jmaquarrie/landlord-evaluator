@@ -4,6 +4,7 @@ import { calendarDay } from '../../../src/lib/calendar.js';
 import { audit } from './audit.js';
 import { badRequest } from './errors.js';
 import { latestSettings, setting } from './settings.js';
+import { syncLicences } from './licences.js';
 import { runChasers } from './chasers.js';
 import { syncEntity, freeagentConfig } from './freeagent.js';
 import { emitRecipeEvent } from './recipes/engine.js';
@@ -336,6 +337,8 @@ export async function runAutopilotJob(db, jobKey, { env = process.env, fetchImpl
       return { mail, cal };
     }
     if (jobKey === 'daily_events') {
+      // First, so a licence that has become needed is in today's checks.
+      await syncLicences(db, { fetchImpl, on: calendarDay(now.getTime()) }).catch(() => {});
       const r = await runDailyEvents(db, { now });
       // Prune stale event dedupe entries (never removing permanent :once: per-record enrolment guards).
       const cutoff = new Date(now.getTime() - 90 * 86400000).toISOString();

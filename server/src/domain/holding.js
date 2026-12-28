@@ -2,6 +2,8 @@
 // selling, refinancing or raising the rent uses this one sum, so the answers can't disagree.
 // Not tax advice: reliefs, losses and the tax on taking cash out of a company are left out.
 import { corporationTax, personalPropertyTax } from '../../../src/lib/finance/tax.js';
+import { licenceCost } from '../../../src/lib/areaRules.js';
+import { certificateCounts } from './certificates.js';
 import { booksWhere } from './freeagentMirror.js';
 import { lookThrough } from './ownership.js';
 import { netWorth } from './networth.js';
@@ -36,7 +38,10 @@ export function feeFromRent(lines, monthRent) {
 export async function runningCosts(db, prop, { on, settings, yearRent, insurance = 0 }) {
   const cash = settings.cashflow || {};
   const upkeep = num(cash.maintenancePercentOfRent) / 100;
-  const flat = num(cash.compliancePerPropertyGbp) + insurance;
+  // Only in the estimate: once the books are used, the fee is in them on the day it was paid.
+  const licences = (await db.query(`SELECT c.* FROM compliance_items c WHERE c.property_id = $1 AND c.area_id IS NOT NULL AND ${certificateCounts('c')}`, [prop.id])).rows;
+  const licence = licences.reduce((t, c) => t + (licenceCost(c, settings.area_rules, on)?.perYear || 0), 0);
+  const flat = num(cash.compliancePerPropertyGbp) + insurance + licence;
   // Works before the first letting are part of what it cost, and the company's own costs aren't this property's.
   const letFrom = (await db.query('SELECT min(start_on)::text AS d FROM tenancies WHERE property_id = $1 AND start_on >= $2', [prop.id, prop.acquired_on || '1900-01-01'])).rows[0].d;
   const all = (await db.query(

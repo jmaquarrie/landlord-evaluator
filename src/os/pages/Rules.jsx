@@ -234,7 +234,7 @@ function ComplianceRules({ rules, canEdit, onSave }) {
               <tr key={r.key}>
                 <td><Input look="quiet" aria-label="Check name" disabled={!canEdit} value={r.label} onChange={(e) => set(i, { label: e.target.value })} className="w-full" /></td>
                 <td><Input aria-label="Interval months" disabled={!canEdit} type="number" value={r.intervalMonths ?? ''} onChange={(e) => set(i, { intervalMonths: e.target.value ? Number(e.target.value) : undefined })} className="w-20" /></td>
-                <td className="text-xs text-muted">{r.trigger ? r.trigger.replace(/_/g, ' ') : ''}</td>
+                <td className="text-xs text-muted">{r.area ? 'in a licensing area' : r.trigger ? r.trigger.replace(/_/g, ' ') : ''}</td>
                 <td>
                   <span className="flex flex-wrap gap-1">
                     {NATIONS.map((n) => {

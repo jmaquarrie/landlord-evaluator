@@ -72,8 +72,7 @@ export const STRATEGIES = [
   { value: 'other', label: 'Other' },
 ];
 
-/** Compliance rules that apply to a property: its nation and, when a rule names them, its strategy. */
-export const rulesFor = (rules, p) => (rules || []).filter((r) => (!r.nations || r.nations.includes(p.nation)) && (!r.strategies?.length || r.strategies.includes(p.strategy || 'single_let')));
+export { rulesFor } from '../lib/complianceRules.js';
 
 export const sharePct = (s) => `${(Number(s) * 100).toFixed(Number(s) * 100 % 1 ? 2 : 0)}%`;
 

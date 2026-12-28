@@ -13,6 +13,7 @@
 //   beforeWrite(db, row, before)  fills in derived values before saving
 import { addMonths, setting } from './settings.js';
 import { OWNED_RECORDS } from '../../../src/lib/recordOwners.js';
+import { licenceEnds } from '../../../src/lib/areaRules.js';
 import { postcodeSector } from '../../../src/lib/evidence.js';
 
 // Compliance: when a check was done, the next one is due after the rule's interval
@@ -24,6 +25,9 @@ async function complianceDue(db, row, before = {}) {
   if (!row.last_done || row.next_due) return row;
   const rules = (await setting(db, 'compliance_rules')) || [];
   const rule = rules.find((x) => x.key === merged.rule_key);
+  // A licence runs for its area's term, and no longer than the council's scheme.
+  const area = rule?.area && merged.area_id && ((await setting(db, 'area_rules')) || []).find((a) => a.id === merged.area_id);
+  if (area) return { ...row, next_due: licenceEnds(row.last_done, area) };
   if (!rule?.intervalMonths) return row;
   return { ...row, next_due: addMonths(row.last_done, rule.intervalMonths) };
 }
@@ -187,7 +191,7 @@ export const RESOURCES = {
   compliance: {
     scope: { via: 'properties', col: 'property_id' },
     table: 'compliance_items',
-    columns: ['property_id', 'rule_key', 'last_done', 'next_due', 'status', 'notes'],
+    columns: ['property_id', 'rule_key', 'last_done', 'next_due', 'status', 'notes', 'cost', 'reference', 'area_id'],
     beforeWrite: complianceDue,
     required: ['property_id', 'rule_key'],
   },

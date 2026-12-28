@@ -82,9 +82,9 @@ function certificates(items, day) {
       group: `compliance:${g[0].property_id}`, parts: g.map((i) => `${i.rule_key}@${i.due_on || ''}`),
       key: `compliance:${g[0].property_id}:${g.map((i) => i.rule_key).sort().join('+')}`, kind: 'compliance', due_on: due,
       title: `${g.length > 2 ? `${g.length} certificates` : list(names.map((n, x) => (x ? lower(n) : n)))} · ${place}`,
-      why: sentences('Legal check', missing && (g.length === 1 ? 'No certificate recorded' : `${missing} with no certificate recorded`),
+      why: sentences('Legal check', g.length === 1 && g[0].licence ? g[0].detail : missing && (g.length === 1 ? 'No certificate recorded' : `${missing} with no certificate recorded`),
         due && g.length > 1 && `${names[g.indexOf(first)]}: ${lower(duePhrase(due, day))}`,
-        g.length === 1 && g[0].status === 'requested' && 'Requested from the letting agent'),
+        g.length === 1 && !g[0].licence && g[0].status === 'requested' && 'Requested from the letting agent'),
       action: { label: 'Open certificates', href: g[0].href }, entity_id: g[0].entity_id, property_id: g[0].property_id, missing: missing > 0,
     };
   });

@@ -1,10 +1,12 @@
 // Cashflow forecast and stress test per entity, month by month.
 // Money in: rent from tenancies. Money out: agent fee, maintenance allowance, compliance allowance,
-// mortgage payments (rate moves to the revert rate after a fix ends), insurance on renewal.
+// mortgage payments (rate moves to the revert rate after a fix ends), insurance on renewal, licence fees when due.
 // Tax is not included. Pure maths in `forecast`; `forecastFor` loads the data.
 import { cashPositions } from './capital.js';
 import { monthlyRent } from './tenancies.js';
 import { latestSettings } from './settings.js';
+import { licenceCost } from '../../../src/lib/areaRules.js';
+import { certificateCounts } from './certificates.js';
 
 const round2 = (n) => Math.round(n * 100) / 100;
 
@@ -42,7 +44,7 @@ export function loanPayment(loan, month, { rateRisePoints = 0, stressFixed = fal
  * @param {object} input { from, months, startCash, reserveTarget, properties, tenancies, loans, insurance, cfg, stress }
  * stress: { rateRisePoints, voidMonthsPerProperty, rentDropPercent, bigRepairGbp, stressFixed } or null for the base case
  */
-export function forecast({ from, months = 12, startCash = 0, reserveTarget = 0, properties = [], tenancies = [], loans = [], insurance = [], cfg = {}, agentFeePercent = 0, stress = null }) {
+export function forecast({ from, months = 12, startCash = 0, reserveTarget = 0, properties = [], tenancies = [], loans = [], insurance = [], licences = [], cfg = {}, agentFeePercent = 0, stress = null }) {
   const s = stress || {};
   const feeRate = (agentFeePercent / 100) * (cfg.agentFeeVat ? 1.2 : 1);
   const maint = (Number(cfg.maintenancePercentOfRent) || 0) / 100;
@@ -63,13 +65,15 @@ export function forecast({ from, months = 12, startCash = 0, reserveTarget = 0, 
     const compliance = complianceMonthly * properties.length;
     const mortgage = loans.reduce((t, l) => t + loanPayment(l, m, s), 0);
     const ins = insurance.reduce((t, p) => t + (p.renews_on && p.renews_on.slice(5, 7) === m.slice(5, 7) ? Number(p.premium) || 0 : 0), 0);
+    // A fee already due is taken in the first month.
+    const licence = licences.reduce((t, l) => t + (l.payOn && (l.payOn.slice(0, 7) === m.slice(0, 7) || (i === 0 && l.payOn < m)) ? l.next : 0), 0);
     const repair = i === 2 ? Number(s.bigRepairGbp) || 0 : 0;
-    const out = agentFees + maintenance + compliance + mortgage + ins + repair;
+    const out = agentFees + maintenance + compliance + mortgage + ins + licence + repair;
     const net = rent - out;
     cash += net;
     return {
       month: m, rent: round2(rent), agentFees: round2(agentFees), maintenance: round2(maintenance), compliance: round2(compliance),
-      mortgage: round2(mortgage), insurance: round2(ins), repair: round2(repair), out: round2(out), net: round2(net), cash: round2(cash),
+      mortgage: round2(mortgage), insurance: round2(ins), licence: round2(licence), repair: round2(repair), out: round2(out), net: round2(net), cash: round2(cash),
       belowReserve: cash < reserveTarget, negative: cash < 0,
     };
   });
@@ -93,11 +97,13 @@ export async function forecastFor(db, entityId, { from, months = 12, stress: ove
   const tenancies = ids.length ? (await db.query("SELECT * FROM tenancies WHERE property_id = ANY($1) AND status <> 'ended'", [ids])).rows : [];
   const loans = (await db.query('SELECT * FROM loans WHERE entity_id = $1 AND (property_id IS NULL OR property_id=ANY($2))', [entityId,ids])).rows;
   const insurance = (await db.query('SELECT * FROM insurance_policies WHERE entity_id = $1 AND (property_id IS NULL OR property_id=ANY($2))', [entityId,ids])).rows;
+  const licences = ids.length ? (await db.query(`SELECT c.* FROM compliance_items c WHERE c.property_id = ANY($1) AND c.area_id IS NOT NULL AND ${certificateCounts('c')}`, [ids])).rows
+    .map((c) => licenceCost(c, settings.area_rules, from)).filter(Boolean) : [];
   const funds = position || (await cashPositions(db, [entity])).get(entityId);
   const startCash = funds.cash ?? 0;
   const reserveTarget = Number(settings.reserves?.perEntityGbp) || 0;
   const stress = { ...(cfg.stress || {}), ...overrides };
-  const input = { from, months, startCash, reserveTarget, properties, tenancies, loans, insurance, cfg, agentFeePercent: Number(settings.letting_agent_fee?.percentOfRent) || 0 };
+  const input = { from, months, startCash, reserveTarget, properties, tenancies, loans, insurance, licences, cfg, agentFeePercent: Number(settings.letting_agent_fee?.percentOfRent) || 0 };
   const missing = [...funds.cashMissing];
   for (const p of properties) if (!tenancies.some((t) => t.property_id === p.id)) missing.push(`${p.name}: no tenancy recorded, so no rent is counted`);
   for (const l of loans) if (!l.balance || l.rate == null) missing.push(`${l.lender}: balance or rate missing`);
