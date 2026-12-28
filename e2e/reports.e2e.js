@@ -17,7 +17,7 @@ const REPORTS = [
   ['/dashboards/:dashboard', ['My numbers', 'Deal value by strategy', 'Priya Agent', 'Net worth in figures', 'Weighted pipeline']],
   ['/reports/:report', ['Deals by stage', 'Matching records', 'Offered', 'Total']],
   ['/finance/reports', ['Total return', 'Is each property earning its keep?', 'Is it growing?', 'Is it safe?']],
-  ['/finance/pnl', ['Profit and loss', 'Running costs'], 'pnl'],
+  ['/finance/pnl', ['Profit and loss', 'Running costs']],
 ];
 
 for (const [screen, has, section] of REPORTS) {

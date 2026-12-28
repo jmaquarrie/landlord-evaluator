@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { cleanFilter, dateChoice } from './reportFilters.js';
+import { addRule, changeRule, cleanFilter, dateChoice } from './reportFilters.js';
 import { REPORTS } from './todayCards.js';
 
 it('keeps only the filters a report can use (F-455)', () => {
@@ -7,5 +7,15 @@ it('keeps only the filters a report can use (F-455)', () => {
   expect(cleanFilter('dashboard:cashflow', { period: '2026', months: '24', entity: 'e1' })).toEqual({ months: 24, entity: 'e1' });
   expect(cleanFilter('dashboard:freeagent', { period: '2026Q1' })).toBeNull();
   expect(cleanFilter('finance:performance', { period: '2026' })).toBeNull();
-  expect(Object.keys(REPORTS).filter((id) => !dateChoice(id))).toEqual(['finance:cashflow', 'dashboard:pipeline']);
+  expect(Object.keys(REPORTS).filter((id) => !dateChoice(id))).toEqual(['dashboard:pipeline']);
+});
+
+it('a custom report’s “only where” lines start with a rule that fits the field', () => {
+  const book = { fields: [{ key: 'id', type: 'text' }, { key: 'price', type: 'currency' }, { key: 'due', type: 'date' }], operators: { text: [{ id: 'contains' }], currency: [{ id: 'gt' }], date: [{ id: 'before' }] } };
+  const one = addRule(undefined, book);
+  expect(one).toEqual([{ field: 'price', op: 'gt', value: '', valueTo: '' }]);
+  const typed = changeRule(one, 0, { value: '5' }, book);
+  expect(typed[0]).toMatchObject({ op: 'gt', value: '5' });
+  expect(changeRule(typed, 0, { field: 'due' }, book)).toEqual([{ field: 'due', op: 'before', value: '', valueTo: '' }]);
+  expect(one[0].value).toBe('');
 });

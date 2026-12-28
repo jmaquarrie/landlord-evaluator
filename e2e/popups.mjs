@@ -27,6 +27,7 @@ export const POPUPS = [
   { name: 'Add a rent', at: '/rents', press: ['Add a rent'] },
   { name: 'Edit project', at: '/project/:project', press: ['Actions', 'Edit project'] },
   { name: 'New dashboard', at: '/dashboards', press: ['New dashboard'] },
+  { name: 'Filter a report', at: '/dashboards/:dashboard', press: ['Filter Deals by stage'] },
   { name: 'New table', at: '/recipes/tables?new=table' },
   { name: 'New recipe', at: '/recipes?new=recipe' },
   { name: 'New one-shot', at: '/recipes/one-shots?new=one-shot' },

@@ -124,7 +124,7 @@ export function Sections({ name, sections, wanted = null, children }) {
   return (
     <div ref={box}>
       {sections.map((s) => (s.main ? <div key={s.id} className="mb-3 sm:mb-4">{children(s.id)}</div> : (
-        <section key={s.id} data-section={s.id} aria-label={s.label} className="scroll-mt-28 border-t border-line last:border-b">
+        <section key={s.id} data-section={s.id} aria-label={s.label} className="scroll-mt-28 border-t border-line last:border-b lg:scroll-mt-14">
           <button type="button" aria-expanded={open.has(s.id)} onClick={() => toggle(s.id)} className="flex min-h-[44px] w-full items-center gap-2 rounded-lg px-2 py-2 text-left transition hover:bg-paper/60 sm:min-h-[40px]">
             <Caret open={open.has(s.id)} />
             <Heading as="h2" className="shrink-0">{s.label}</Heading>

@@ -18,15 +18,16 @@ const Blank = ({ label, value, options, onChange }) => (
   <Picker aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} className="max-w-full font-medium [field-sizing:content] sm:max-w-[18rem]"><Options options={options} /></Picker>
 );
 
+const optionsFor = (fields) => fields.filter((f) => f.key !== 'id').map((f) => ({ value: f.key, label: midSentence(f.label), group: f.group }));
+
 export default function ReportSentence({ schema, object, objects, config, onObject, onConfig, onAddFilter, onFilter, onRemoveFilter }) {
   const fields = object?.fields || [];
   const byKey = Object.fromEntries(fields.map((f) => [f.key, f]));
   const set = (patch) => onConfig({ ...config, ...patch });
   const type = config.chartType;
   const grouped = type !== 'table' && type !== 'kpi';
-  const fieldOptions = fields.filter((f) => f.key !== 'id').map((f) => ({ value: f.key, label: midSentence(f.label), group: f.group }));
+  const fieldOptions = optionsFor(fields);
   const more = grouped || type === 'kpi' ? (config.metrics || []).length - 1 : 0;
-  const dates = config.dateRange || {};
   const buckets = (key, value) => byKey[value]?.type === 'date' && (
     <Blank label={key === 'dateBucket' ? 'Group dates by' : 'Split dates by'} value={config[key] || 'month'} onChange={(v) => set({ [key]: v })}
       options={(schema.dateBuckets || []).map((b) => ({ value: b.id, label: b.id === 'none' ? 'as they are' : `each ${b.label.toLowerCase()}` }))} />
@@ -48,20 +49,40 @@ export default function ReportSentence({ schema, object, objects, config, onObje
           <Blank label="Split by" value={config.breakDownBy || ''} options={[{ value: '', label: 'nothing' }, ...fieldOptions.filter((f) => f.value !== config.groupBy)]} onChange={(v) => set({ breakDownBy: v || null })} />
           {buckets('breakDownBucket', config.breakDownBy)}</>}
         <span>for</span>
-        <Blank label="Dates" value={dates.preset || 'all_time'} options={(schema.datePresets || []).map((p) => ({ value: p.id, label: p.id === 'custom' ? 'dates I choose' : midSentence(p.label) }))}
-          onChange={(preset) => set({ dateRange: { ...dates, preset } })} />
-        {dates.preset === 'custom' && <>
-          <Input type="date" aria-label="From" value={dates.from || ''} onChange={(e) => set({ dateRange: { ...dates, from: e.target.value } })} />
-          <span>to</span>
-          <Input type="date" aria-label="To" value={dates.to || ''} onChange={(e) => set({ dateRange: { ...dates, to: e.target.value } })} /></>}
+        <DatesBlank schema={schema} dates={config.dateRange} onChange={(dateRange) => set({ dateRange })} />
         <span>as</span>
         <Blank label="Shown as" value={type} options={Object.entries(CHART_WORDS).map(([value, label]) => ({ value, label }))} onChange={(v) => onConfig(setChart(config, v, object?.defaultDate))} />
       </div>
-      {(config.filters || []).map((filter, i) => (
-        <Rule key={i} n={i + 1} filter={filter} field={byKey[filter.field]} operators={schema.operators || {}} fieldOptions={fieldOptions} onChange={(patch) => onFilter(i, patch)} onRemove={() => onRemoveFilter(i)} />
-      ))}
-      <TextButton onClick={() => onAddFilter()}>{config.filters?.length ? 'And only where…' : 'Only where…'}</TextButton>
+      <Rules schema={schema} object={object} filters={config.filters} onAdd={() => onAddFilter()} onChange={onFilter} onRemove={onRemoveFilter} />
     </section>
+  );
+}
+
+/** Which dates it covers, and the two days when they are your own. */
+export function DatesBlank({ schema, dates = {}, onChange }) {
+  return (
+    <>
+      <Blank label="Dates" value={dates.preset || 'all_time'} options={(schema.datePresets || []).map((p) => ({ value: p.id, label: p.id === 'custom' ? 'dates I choose' : midSentence(p.label) }))}
+        onChange={(preset) => onChange({ ...dates, preset })} />
+      {dates.preset === 'custom' && <>
+        <Input type="date" aria-label="From" value={dates.from || ''} onChange={(e) => onChange({ ...dates, from: e.target.value })} />
+        <span>to</span>
+        <Input type="date" aria-label="To" value={dates.to || ''} onChange={(e) => onChange({ ...dates, to: e.target.value })} /></>}
+    </>
+  );
+}
+
+/** Every "only where" line, and the link that adds one. */
+export function Rules({ schema, object, filters = [], onAdd, onChange, onRemove }) {
+  const fields = object?.fields || [];
+  const byKey = Object.fromEntries(fields.map((f) => [f.key, f]));
+  return (
+    <>
+      {filters.map((filter, i) => (
+        <Rule key={i} n={i + 1} filter={filter} field={byKey[filter.field]} operators={schema.operators || {}} fieldOptions={optionsFor(fields)} onChange={(patch) => onChange(i, patch)} onRemove={() => onRemove(i)} />
+      ))}
+      <TextButton onClick={onAdd}>{filters.length ? 'And only where…' : 'Only where…'}</TextButton>
+    </>
   );
 }
 

@@ -96,11 +96,12 @@ export const FINANCE_TABS = ordered([
     { id: 'bank', label: 'Bank', hint: 'Did each agent payment arrive?' },
     { id: 'transactions', label: 'Transactions', main: true },
   ] },
+  // Each of these is a page of its own, not a row that opens (FinanceReports.jsx).
   { id: 'reports', nav: 'finance-reports', label: 'Reports', sections: [
-    { id: 'performance', label: 'Performance', main: true },
+    { id: 'performance', label: 'Overview', main: true },
     { id: 'pnl', label: 'Profit and loss', hint: 'By property, owner and person' },
+    { id: 'cashflow', label: 'Cashflow', hint: 'What is coming in and going out' },
     { id: 'balance-sheet', label: 'Balance sheet', hint: 'What you own and owe, and your net worth' },
-    { id: 'cashflow', label: 'Cashflow', hint: 'The next 12 months' },
   ] },
   { id: 'borrowing', nav: 'finance-borrowing', label: 'Borrowing and insurance', sections: [
     { id: 'capital', label: 'Equity release', hint: 'What refinancing could free up' },

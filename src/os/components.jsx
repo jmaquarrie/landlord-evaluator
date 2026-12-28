@@ -1,6 +1,6 @@
 import { menuOrder } from '../lib/menuOrder.js';
 import { menuIcon } from '../lib/menuIcons.js';
-import { usePhone } from '../lib/phone.js';
+import { useComputer, usePhone } from '../lib/phone.js';
 import { columnIcon } from '../lib/columnIcons.js';
 import { dayMonth } from './format.js';
 import ObjectActions from './components/ObjectActions.jsx';
@@ -44,6 +44,15 @@ export function EntityChip({ id }) {
 export const SectionBarContext = createContext(null);
 /** The phone's top bar: { slot, pin, setTaken }. A page's main button and menu go there. null on a page that is out of sight. */
 export const PhoneBarContext = createContext(null);
+
+/** Where a page's buttons go on a computer: the right of the top bar, before the bell. null on a page that is out of sight. */
+export const TopActionsContext = createContext(null);
+/** A page's buttons: in the top bar on a computer, and where they are written, in `className`, on anything smaller. */
+export function TopActions({ className, children }) {
+  const slot = useContext(TopActionsContext);
+  if (useComputer() && slot) return createPortal(children, slot);
+  return <div className={className}>{children}</div>;
+}
 
 /** Gives the open record's name to the bar at the top. Set by the app shell. `phone`: say it there on a phone too. */
 export const RecordNameContext = createContext(() => {});
@@ -145,9 +154,7 @@ export function PageHeader({ eyebrow, title, subtitle, info, actions, refresh, m
         {subtitle && <p className="mt-0.5 break-words text-xs leading-snug text-muted">{subtitle}</p>}
       </div>
       {buttons && (
-        <div className="no-scrollbar ml-auto flex max-w-full flex-nowrap items-center gap-1.5 overflow-x-auto sm:flex-wrap sm:overflow-visible">
-          {buttons}
-        </div>
+        <TopActions className="no-scrollbar ml-auto flex max-w-full flex-nowrap items-center gap-1.5 overflow-x-auto sm:flex-wrap sm:overflow-visible">{buttons}</TopActions>
       )}
     </div>
   );

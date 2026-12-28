@@ -2,7 +2,9 @@
 // what is on screen, with the filters picked (F-579, decision 170).
 import { createContext, useContext, useRef, useState } from 'react';
 import { noticeDialog } from '../ConfirmDialog.jsx';
-import { ActionsMenu } from '../components.jsx';
+import { PageHeader } from '../components.jsx';
+import { usePhone } from '../../lib/phone.js';
+import { ShowOnToday, useShowOnToday } from './OnToday.jsx';
 import { saveBlob } from '../api.js';
 import { useSession } from '../session.jsx';
 import { fullDate, todayIso } from '../format.js';
@@ -45,9 +47,14 @@ export function useReport({ title, about, before, disabled }) {
 /** True around the reports on Today, which has no Actions menus. Print one from its own page. */
 export const NoReportMenu = createContext(false);
 
-/** The Actions menu of a Finance report. `items` are added after Print and Save as PDF. */
-export default function ReportMenu({ items = [], ...report }) {
+/**
+ * The Actions menu of a Finance report, in the page's own bar, with Show on Today before it. `card` is what that
+ * adds: the report's figures. `items` go after Print and Save as PDF. Put it inside the report's `ReportFrame`.
+ */
+export default function ReportMenu({ items = [], card, ...report }) {
   const { area, items: files } = useReport(report);
+  const today = useShowOnToday(card);
+  const phone = usePhone(); // there it joins the menu, so the report starts higher up
   if (useContext(NoReportMenu)) return null;
-  return <span ref={area} className="contents"><ActionsMenu items={[...files, ...items]} /></span>;
+  return <><span ref={area} hidden /><PageHeader title="Finance" actions={!phone && <ShowOnToday id={card} />} menu={[...files, ...items, phone && { ...today, icon: 'home' }]} /></>;
 }

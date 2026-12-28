@@ -9,12 +9,13 @@ import { Button, Card, Notice, Segmented, Select, Tag, TextInput, cx, TextButton
 import { api, useLoad } from '../api.js';
 import { apiBase, getServerConfig } from '../../state/sync.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
-import { ActionsMenu, ErrorNotice, Loading, PageHeader, RequireServer, PageActions, TableHeader } from '../components.jsx';
+import { ActionsMenu, ErrorNotice, Loading, PageHeader, RequireServer, PageActions, TableHeader, TopActions } from '../components.jsx';
 import { useSession } from '../session.jsx';
 import { hashQuery, navigate } from '../../router.js';
 import { withMeasure } from '../../lib/reportMeasure.js';
 import { ReportWithRecords } from '../components/Behind.jsx';
 import ReportSentence from '../components/ReportSentence.jsx';
+import { addRule, changeRule } from '../../lib/reportFilters.js';
 import { suggestName } from '../../lib/reportSentence.js';
 import ColumnEditor from '../components/ColumnEditor.jsx';
 import ReportChart, { formatReportValue } from '../components/ReportChart.jsx';
@@ -306,31 +307,9 @@ function ReportStudio({ schema, dashboards = [], reloadDashboards = null, initia
     });
   };
 
-  const addFilter = (fieldKey = null) => {
-    const fk = fieldKey || activeObj?.fields?.find((f) => f.key !== 'id')?.key || 'id';
-    const field = fieldsByKey[fk];
-    const ops = schema.operators?.[field?.type] || schema.operators?.text || [{ id: 'eq' }];
-    setConfig((prev) => ({
-      ...prev,
-      filters: [...(prev.filters || []), { field: fk, op: ops[0].id, value: '', valueTo: '' }],
-    }));
-  };
-
-  const updateFilter = (idx, patch) => {
-    setConfig((prev) => {
-      const next = [...(prev.filters || [])];
-      const merged = { ...next[idx], ...patch };
-      if (patch.field && patch.field !== next[idx].field) {
-        const f = fieldsByKey[patch.field];
-        const ops = schema.operators?.[f?.type] || schema.operators?.text || [{ id: 'eq' }];
-        merged.op = ops[0].id;
-        merged.value = '';
-        merged.valueTo = '';
-      }
-      next[idx] = merged;
-      return { ...prev, filters: next };
-    });
-  };
+  const ruleBook = { fields: activeObj?.fields, operators: schema.operators };
+  const addFilter = (field = null) => setConfig((prev) => ({ ...prev, filters: addRule(prev.filters, { ...ruleBook, field }) }));
+  const updateFilter = (idx, patch) => setConfig((prev) => ({ ...prev, filters: changeRule(prev.filters, idx, patch, ruleBook) }));
 
   const removeFilter = (idx) => {
     setConfig((prev) => ({ ...prev, filters: (prev.filters || []).filter((_, i) => i !== idx) }));
@@ -420,7 +399,7 @@ function ReportStudio({ schema, dashboards = [], reloadDashboards = null, initia
           {session.entity && <Tag tone="accent">For {session.entity.name}</Tag>}
           {toast && <Tag tone="success">{toast}</Tag>}
         </div>
-        <div className="flex flex-wrap items-center gap-1.5">
+        <TopActions className="flex flex-wrap items-center gap-1.5">
             <PageActions
               refresh={{ busy: running, onClick: () => runNow() }}
               menu={[
@@ -432,7 +411,7 @@ function ReportStudio({ schema, dashboards = [], reloadDashboards = null, initia
               ]}
               main={session.isOwner && { label: saving ? 'Saving…' : 'Save', disabled: saving, onClick: () => saveReport() }}
             />
-        </div>
+        </TopActions>
       </div>
 
       <ErrorNotice error={runError} onRetry={() => runNow()} />
