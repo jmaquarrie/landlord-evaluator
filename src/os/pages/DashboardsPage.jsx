@@ -696,7 +696,10 @@ function OwnTile({ report, dates, refreshNonce, isOwner, onWide, ...controls }) 
       <Card
         title={report.name}
         subtitle={result ? `${result.objectLabel} · ${(result.totals?.totalRecords ?? 0).toLocaleString('en-GB')} ${result.totals?.totalRecords === 1 ? 'record' : 'records'}` : undefined}
-        actions={<TileControls {...controls} report={report} isOwner={isOwner} onWide={onWide} open={{ label: 'Edit report', path: `/reports/${encodeURIComponent(report.id)}` }} />}
+        actions={<div className="flex items-center">
+          {!controls.editingLayout && <ReportEdit id={`custom:${report.id}`} title={report.name} dates={dates} onSaved={runLoad.reload} />}
+          <TileControls {...controls} report={report} isOwner={isOwner} onWide={onWide} open={{ label: 'Edit report', path: `/reports/${encodeURIComponent(report.id)}` }} />
+        </div>}
       >
         {runLoad.loading && !result ? (
           <Loading />

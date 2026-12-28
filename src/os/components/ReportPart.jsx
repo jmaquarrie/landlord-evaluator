@@ -1,7 +1,8 @@
 // The cards inside a longer Finance report. Each has its own "Show on Today", and Today then shows that
 // card alone (F-605). A card's id is the report's, a slash and its own, such as finance:pnl/people.
 import { createContext, useContext } from 'react';
-import { Card, CornerBar, CornerControls } from '../../components/ui.jsx';
+import { createPortal } from 'react-dom';
+import { Card, CornerBar } from '../../components/ui.jsx';
 import { isBarePart, reportCard } from '../../lib/todayCards.js';
 import OnToday from './OnToday.jsx';
 
@@ -23,9 +24,14 @@ export function OnePart({ id, children }) {
 
 export const useOnlyPart = () => useContext(Only);
 
-/** `CornerBar` for a report made of parts. On Today there is no top row: the card has its own. */
-export function ReportFrame({ children, ...bar }) {
-  return useContext(Only) ? children : <CornerBar {...bar}>{children}</CornerBar>;
+/** The end of the row of filters over a Finance report. A report's own choices, such as monthly or quarterly, go there. */
+export const FilterSlot = createContext(null);
+
+/** A report made of parts: its `menu` (a ReportMenu), its own `filters`, then its cards. On Today only the card shows. */
+export function ReportFrame({ menu, filters, children }) {
+  const slot = useContext(FilterSlot);
+  if (useContext(Only)) return children;
+  return <CornerBar bar={slot ? null : filters}>{menu}{slot && filters && createPortal(filters, slot)}{children}</CornerBar>;
 }
 
 /** What belongs to the report as a whole, such as a note or a layout around its cards, so Today leaves it out. */
@@ -40,11 +46,6 @@ export default function ReportPart({ id, children }) {
   if (only) return only === id ? children : null;
   if (!whole) return children;
   const full = `${whole}/${id}`;
-  return (
-    <OnToday id={full}>
-      {/* Figures have no top bar of their own, so the link sits just above them. */}
-      {isBarePart(full) && <div className="absolute -top-5 right-1 z-10 empty:hidden"><CornerControls /></div>}
-      {children}
-    </OnToday>
-  );
+  if (isBarePart(full)) return children; // figures have no top bar: their Show on Today is beside Actions (ReportMenu)
+  return <OnToday id={full}>{children}</OnToday>;
 }

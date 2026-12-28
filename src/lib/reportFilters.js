@@ -8,7 +8,7 @@ const BY_PERIOD = ['finance:figures', 'finance:months', 'finance:properties', 'f
 export function dateChoice(id) {
   if (BY_PERIOD.includes(wholeReport(id))) return 'period';
   if (id === 'dashboard:freeagent') return 'year';
-  return ['dashboard:cashflow', 'dashboard:deals'].includes(id) ? 'months' : null;
+  return ['finance:cashflow', 'dashboard:cashflow', 'dashboard:deals'].includes(id) ? 'months' : null;
 }
 
 export const MONTH_CHOICES = [3, 6, 12, 24, 36, 60];
@@ -22,4 +22,16 @@ export function cleanFilter(id, { period, entity, months } = {}) {
     ...(entity ? { entity } : {}),
   };
   return Object.keys(out).length ? out : null;
+}
+
+/** The "only where" lines of a custom report after one is added or changed. `operators` comes with the builder's schema. A new field starts its line again. */
+const firstRule = (operators, field) => (operators?.[field?.type] || operators?.text || [{ id: 'eq' }])[0].id;
+export function addRule(filters = [], { fields = [], operators, field: key }) {
+  const field = fields.find((f) => (key ? f.key === key : f.key !== 'id'));
+  return [...filters, { field: field?.key || key || 'id', op: firstRule(operators, field), value: '', valueTo: '' }];
+}
+export function changeRule(filters = [], i, patch, { fields = [], operators }) {
+  const moved = patch.field && patch.field !== filters[i].field;
+  const fresh = moved ? { op: firstRule(operators, fields.find((f) => f.key === patch.field)), value: '', valueTo: '' } : {};
+  return filters.map((f, n) => (n === i ? { ...f, ...patch, ...fresh } : f));
 }

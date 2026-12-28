@@ -31,7 +31,7 @@ export function ReportWithRecords({ result, run, ...chart }) {
     <div className="relative">
       <ReportChart {...chart} result={result} onPick={setPicked} />
       {!asTable && result.totals?.totalRecords > 0 && (
-        <Button className="no-print sr-only focus:not-sr-only" onClick={() => setPicked({ group: null, split: null, label: '' })}>Records behind this report</Button>
+        <Button className="no-print sr-only top-0 focus:not-sr-only" onClick={() => setPicked({ group: null, split: null, label: '' })}>Records behind this report</Button>
       )}
       {picked && <Records picked={picked} result={result} run={run} onClose={close} />}
     </div>

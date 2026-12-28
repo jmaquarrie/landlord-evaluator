@@ -1,7 +1,7 @@
 // Puts "Show on Today" on a report: a link at the right of the report's own top bar, there while
 // you point at the report, tap it on a touch screen or tab to it (F-397, F-414, F-526).
 import { Suspense, lazy, useEffect, useRef, useState } from 'react';
-import { CardCorner, CardLink, TextButton, cx } from '../../components/ui.jsx';
+import { Button, CardCorner, CardLink, TextButton, cx } from '../../components/ui.jsx';
 import { ErrorNotice } from '../components.jsx';
 import { REPORTS } from '../../lib/todayCards.js';
 import { useTodayCards } from '../useTodayCards.js';
@@ -29,6 +29,17 @@ export function useTapped(box) {
     return () => document.removeEventListener('pointerup', tap);
   }, [box]);
   return tapped;
+}
+
+/** The same as a button, for a report's figures: they have no top bar, so it goes left of the page's Actions. */
+export function useShowOnToday(id) {
+  const cards = useTodayCards();
+  const on = cards.reports.includes(id);
+  return { label: on ? 'Remove from Today' : 'Show on Today', onClick: () => (on ? cards.dropReport(id) : cards.addReport(id)), error: cards.error };
+}
+export function ShowOnToday({ id }) {
+  const { label, onClick, error } = useShowOnToday(id);
+  return <><Button onClick={onClick}>{label}</Button>{error && <ErrorNotice error={error} />}</>;
 }
 
 /** `onWide` makes it half or full width by its corner (F-590), with `wide` saying which it is now. `editable` adds the pencil (F-455). Once the report has filters of its own it is drawn with those, not the page's. */

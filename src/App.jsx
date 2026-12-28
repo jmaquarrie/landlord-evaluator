@@ -28,7 +28,7 @@ import { logEvent } from './os/appLog.js';
 import { AccountMenu } from './os/Account.jsx';
 import { useInboxCounts } from './os/inboxCounts.js';
 import FormModal, { More } from './os/components/FormModal.jsx';
-import { ActionsMenu, PhoneBarContext, RecordNameContext, SectionBarContext, SignInLink, SkeletonCards, SkeletonList } from './os/components.jsx';
+import { ActionsMenu, PhoneBarContext, TopActionsContext, RecordNameContext, SectionBarContext, SignInLink, SkeletonCards, SkeletonList } from './os/components.jsx';
 import { sectionBarFor } from './lib/sectionNav.js';
 import { FINANCE_TABS, SECTION_LINKS, findSection } from './lib/pageSections.js';
 import { DESTINATIONS, activeTab, menuPage } from './lib/destinations.js';
@@ -745,7 +745,6 @@ function Sidebar({ active: here, settings, onNavigate, onOpenSearch, onOpenHelp,
           </span>
         )}
         {!collapsed && <QuickCreateMenu />}
-        {!collapsed && <NotificationBellButton />}
       </div>
       {!collapsed && <div data-tour="search"><SearchTrigger onOpen={onOpenSearch} /></div>}
       {here === 'settings' && !collapsed ? <SettingsMenu section={settings} /> : <nav aria-label="Main" className="no-scrollbar flex flex-1 flex-col gap-0.5 overflow-y-auto py-1">
@@ -1686,29 +1685,29 @@ function PageBar({ bar, crumbs, tile, pin, setInfoSlot, setActionsSlot }) {
   const parents = bar ? [] : crumbs.slice(0, -1);
   const tabbed = bar?.tabs.length > 1 && !bar.ownTabs; // Contacts keeps its views in the toolbar over its list
   const extras = (bar?.extras || []).map((x) => <IconButton key={x.href} href={x.href} icon="settings" label={x.label} />);
+  // On a computer it is all one row: where you are, the tabs, the page's buttons, then the bell. On a phone, the tabs and then any buttons.
   return (
-    <div data-tour="section-bar" className={cx('border-b border-line bg-surface no-print lg:sticky lg:top-0 lg:z-20', !bar && 'max-lg:hidden')}>
-      <div className="hidden min-h-[48px] items-center gap-1.5 px-5 lg:flex">
+    <div data-tour="section-bar" className={cx('border-b border-line bg-surface no-print lg:sticky lg:top-0 lg:z-20 lg:flex lg:h-12 lg:items-center lg:gap-2 lg:px-5', !bar && 'max-lg:hidden')}>
+      <div className={cx('hidden min-w-0 items-center gap-1.5 lg:flex', bar && 'shrink-0')}>
         <IconButton icon="left" label="Back" onClick={goBack} className="-ml-2" />
         {bar && BAR_TILES[bar.key] && <RecordTile kind={BAR_TILES[bar.key]} />}
         {bar ? <Heading as="h1" size="title" className="shrink-0">{bar.title}</Heading> : (
           <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1.5 text-sm">
             {parents.map(([label, href], i) => (
-              <span key={label + i} className="flex items-center gap-1.5">
+              <span key={label + i} className="flex shrink-0 items-center gap-1.5">
                 {i === 0 && hasTile(tile) && <RecordTile kind={tile} />}
                 <a href={href} className="text-muted no-underline hover:text-ink">{label}</a><Glyph name="right" className="!h-3 !w-3 text-muted" />
               </span>
             ))}
-            <a href={crumbs.at(-1)[1]} aria-current="page" className="font-semibold text-ink no-underline">{crumbs.at(-1)[0]}</a>
+            <a href={crumbs.at(-1)[1]} aria-current="page" className="truncate font-semibold text-ink no-underline">{crumbs.at(-1)[0]}</a>
           </nav>
         )}
         <span ref={setInfoSlot} className="flex shrink-0 items-center empty:hidden" />
         {pin}
         {!tabbed && extras}
-        <span className="flex-1" />
       </div>
       {bar && <Heading as="h1" className="sr-only lg:hidden">{bar.title}</Heading>}
-      {tabbed && <div className="flex items-stretch gap-2 px-3 lg:px-5">
+      {tabbed && <div className="flex items-stretch gap-2 px-3 lg:h-full lg:min-w-[7rem] lg:flex-1 lg:px-0">
         <nav ref={strip} aria-label={`Pages in ${bar.title}`} className="no-scrollbar -mb-px flex min-w-0 flex-1 gap-1 overflow-x-auto">
           {bar.tabs.map((t) => (t.pages ? (
             <ActionsMenu key={t.href} label={`${t.label} pages`} items={t.pages.map((p) => ({ label: p.label, selected: p.active, onClick: () => navigate(p.href) }))}
@@ -1723,7 +1722,10 @@ function PageBar({ bar, crumbs, tile, pin, setInfoSlot, setActionsSlot }) {
         </nav>
         {extras.length > 0 && <span className="ml-auto flex shrink-0 items-center py-1">{extras}</span>}
       </div>}
-      <div ref={setActionsSlot} data-tour="section-actions" className="no-scrollbar flex min-w-0 flex-nowrap items-center gap-1.5 overflow-x-auto px-3 pb-2 pt-1 empty:hidden lg:absolute lg:right-5 lg:top-0 lg:h-12 lg:overflow-visible lg:p-0" />
+      <div className="min-w-0 lg:ml-auto lg:flex lg:items-center lg:gap-2">
+        <div ref={setActionsSlot} data-tour="section-actions" className="no-scrollbar flex min-w-0 flex-nowrap items-center gap-1.5 overflow-x-auto px-3 pb-2 pt-1 empty:hidden lg:p-0.5" />
+        <span className="hidden shrink-0 lg:flex"><NotificationBellButton /></span>
+      </div>
     </div>
   );
 }
@@ -2119,8 +2121,8 @@ function Shell() {
             >
               <Glyph name="search" className="h-[18px] w-[18px]" />
             </button>
-            <NotificationBellButton mobile />
             <span ref={setPhoneSlot} className="flex items-center gap-0.5 empty:hidden" />
+            <NotificationBellButton mobile />
           </div>
         </div>
       </header>
@@ -2137,10 +2139,10 @@ function Shell() {
             <div key={k} hidden={k !== here}>
               <PageOwner.Provider value={k}>
                 <PageErrorBoundary resetKey={k === here ? route.join('/') : k}>
-                  <RecordNameContext.Provider value={tellName}><SectionBarContext.Provider value={k === here ? barContext : null}><PhoneBarContext.Provider value={k === here ? phoneBar : null}>
+                  <RecordNameContext.Provider value={tellName}><SectionBarContext.Provider value={k === here ? barContext : null}><TopActionsContext.Provider value={k === here ? actionsSlot : null}><PhoneBarContext.Provider value={k === here ? phoneBar : null}>
                     {k === here && decisions && <Suspense fallback={null}><RecordDecisions recordPath={section==='recipes' ? '/recipes/runs/'+tab : '/'+section+'/'+id}/></Suspense>}
                     <Suspense fallback={<PageLoading />}>{k === here ? page : pages.current.get(k)}</Suspense>
-                  </PhoneBarContext.Provider></SectionBarContext.Provider></RecordNameContext.Provider>
+                  </PhoneBarContext.Provider></TopActionsContext.Provider></SectionBarContext.Provider></RecordNameContext.Provider>
                 </PageErrorBoundary>
               </PageOwner.Provider>
             </div>

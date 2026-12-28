@@ -25,11 +25,11 @@ const KNOBS = [
   { key: 'bigRepairGbp', label: 'Big repair in month 3', suffix: '£', step: 500 },
 ];
 
-export function Cashflow({ filter }) {
+export function Cashflow({ filter, months = 12 }) {
   const [stress, setStress] = useState({});
   const [stressFixed, setStressFixed] = useState(false);
   const [stressOpen, setStressOpen] = useState(false);
-  const query = { ...filter, ...stress, stressFixed: String(stressFixed) };
+  const query = { ...filter, months, ...stress, stressFixed: String(stressFixed) };
   const data = useLoad(() => api.get('/api/reports/cashflow', query), JSON.stringify(query));
   const defaults = data.data?.[0]?.stress || {};
   const val = (k) => (stress[k] !== undefined && stress[k] !== '' ? Number(stress[k]) : Number(defaults[k] ?? 0));
@@ -38,7 +38,7 @@ export function Cashflow({ filter }) {
     ? `+${val('rateRisePoints')} pts rates · ${val('voidMonthsPerProperty')} void mo · ${val('rentDropPercent')}% rent drop · ${gbp(val('bigRepairGbp'))} repair${stressFixed ? ' · incl. fixed' : ''}`
     : "How long each entity's cash lasts";
   return (
-    <ReportFrame actions={<ReportMenu title="Cashflow" about="Next 12 months" disabled={!data.data} />}>
+    <ReportFrame menu={<ReportMenu card="finance:cashflow" title="Cashflow" about={`Next ${months} months`} disabled={!data.data} />}>
       <WholeOnly><Card
         title="Stress test"
         subtitle={stressOpen ? "How long each entity's cash lasts" : summary}
@@ -131,7 +131,7 @@ function EntityForecast({ f, onCash }) {
       )}
       {f.missing.length > 0 && <div className="mb-3"><Notice tone="warning">{f.missing.join('. ')}.</Notice></div>}
       <div className="grid gap-4 sm:grid-cols-3">
-        <Figure label="Net cash, next 12 months" value={gbp(f.base.totals.net)} hint={`${gbp(f.base.totals.rent)} rent in`} />
+        <Figure label={`Net cash, next ${rows.length} months`} value={gbp(f.base.totals.net)} hint={`${gbp(f.base.totals.rent)} rent in`} />
         <Figure label="Under stress" value={gbp(f.stressed.totals.net)} hint={`Lowest cash ${gbp(f.stressed.lowestCash)}`} danger={f.stressed.totals.net < 0} />
         <Figure label="Monthly mortgage now" value={gbp(f.base.rows[0]?.mortgage)} hint={`Stressed ${gbp(f.stressed.rows[0]?.mortgage)}`} />
       </div>

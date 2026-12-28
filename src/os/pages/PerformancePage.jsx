@@ -252,7 +252,7 @@ export default function Performance({ filter }) {
   const r = state.data;
   if (!r.properties.length) return <ReportPart id="overall"><Overall r={r} /></ReportPart>;
   return (
-    <ReportFrame actions={<ReportMenu title="Performance" about={`Next 12 months from ${fullDate(r.on)}, before tax`} />}>
+    <ReportFrame menu={<ReportMenu card="finance:performance/overall" title="Performance" about={`Next 12 months from ${fullDate(r.on)}, before tax`} />}>
       <ReportPart id="overall"><Overall r={r} /></ReportPart>
       <WholeOnly>{r.leftOut.length > 0 && <Notice tone="warning">{list(r.leftOut)} {r.leftOut.length > 1 ? 'have' : 'has'} no value, so {r.leftOut.length > 1 ? 'they are' : 'it is'} not in these figures.</Notice>}</WholeOnly>
       <ReportPart id="properties"><PropertyReturns r={r} /></ReportPart>

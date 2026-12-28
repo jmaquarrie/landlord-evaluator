@@ -24,8 +24,8 @@ export function ProfitAndLoss({ filter,period }) {
   const csv = () => openFile(`/api/reports/pnl.csv?${new URLSearchParams(Object.entries(query).filter(([, v]) => v))}`).catch(setError);
 
   return (
-    <ReportFrame actions={<ReportMenu title="Profit and loss" about={period.label} disabled={!pnl.data} items={[{ label: 'Export CSV', onClick: csv }]} />}
-      bar={<Segmented label="Profit breakdown" value={split} onChange={setSplit}
+    <ReportFrame menu={<ReportMenu card="finance:pnl/figures" title="Profit and loss" about={period.label} disabled={!pnl.data} items={[{ label: 'Export CSV', onClick: csv }]} />}
+      filters={<Segmented label="Profit breakdown" value={split} onChange={setSplit}
         options={[{value:'month',label:'Monthly'},{value:'quarter',label:'Quarterly'}]}/>}>
       <ErrorNotice error={error} />
       {session.isOwner && (

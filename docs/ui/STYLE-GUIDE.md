@@ -86,11 +86,12 @@ Six text sizes and three weights (400, 500, 600) ✓. Never write a size in pixe
 One main menu, one row of tabs, then the page. ✓ marks what the tests check.
 
 - **A new settings page goes under one of the six headings** in `settingsMenu.js`. Servers, keys and other programs go under Advanced. A new thing to do goes in the search box too (`quickActions` in `App.jsx`).
-- **One row of tabs, never two.** A page that only narrows another page's list is a filter or a view of it, not a tab. Contacts says `ownTabs` in `sectionNav.js`: its views are the first menu over the list.
+- **One row of tabs, never two**, except the names of your dashboards and the four Finance reports, which sit at the top of the page under the bar. A page that only narrows another page's list is a filter or a view of it, not a tab. Contacts says `ownTabs` in `sectionNav.js`: its views are the first menu over the list.
 - **The menu has ten items**: Today, Dashboards, Inbox, Portfolio, Deals, Work, Finance, then under More: Contacts, Automations, Data. A new page is a
   tab in one of them. Pages and records you use most are **pinned** with the star beside the name (`src/lib/pinned.js`).
-- **The page bar** (`PageBar` in `App.jsx`) is the same everywhere: back, the name or where the record sits, the star and the page's
-  buttons on one line, the tabs on the next. On a phone the name is in the top bar and Menu is the last item at the bottom.
+- **The page bar** (`PageBar` in `App.jsx`) is the same everywhere and is one row on a computer: back, the name or where the record sits, the
+  star, the tabs, the page's buttons, then the bell at the far right. A record's buttons are there too. On a phone the name is in the top bar with the bell last,
+  the tabs are under it, and Menu is the last item at the bottom.
 
 - **At most six tabs on a page ✓, and never two rows of them.** Before adding a tab, ask which tab it
   is part of and add a section there.
@@ -131,7 +132,7 @@ is for, in the biggest type on the screen, with its status in colour **and** in 
 Every record (a **property**, **deal**, **contact**, **company**, **project** or **owner**) is a `RecordPage` (`src/os/components/RecordPage.jsx`): on the left its name, buttons, `Details`, people and photo,
 which stay beside every tab; on the right the tabs, then six figures, what needs doing, the latest activity, and closed rows for
 the rest. A property's six figures are its answer, so it has no `Answer` box; a deal keeps `Answer` above its six. On a phone the
-details follow the page, on the first tab only. The buttons under the name go: the one used most by name, the next few as icons, then Actions.
+details follow the page, on the first tab only. The buttons, in the top bar on a computer and under the name on a phone, go: the one used most by name, the next few as icons, then Actions.
 Tabs have a small picture and, where it helps, how many are waiting ("Repairs 2"). `RecordSummary` puts a few sentences by AI at the top; it is
 never the only place something is said, and nothing shows without an AI.
 
@@ -187,7 +188,7 @@ broken or waiting for a decision, and never hide the only way to finish what the
   are white ✓, except Save, which is off until something changes where the form allows it.
 - **One size** ✓. Everything you press, type in or pick from is 28px tall with 13.5px words and 8px corners, on every page, card, toolbar and
   popup, and 36px on a phone. `CONTROL` in `ui.jsx` sets it. There is no `size` to pass.
-- **Same place every time:** a page's buttons top right, a record's under its name, a card's in its top right corner, a popup's at its foot
+- **Same place every time:** a page's buttons top right, a record's too (under its name on a phone), a card's in its top right corner, a popup's at its foot
   on the right, a row's at the end of the row, Save at the bottom right of what it saves.
 - `className` on a control is for spacing. Never its size, colour or corners ✓.
 - A plain `<button>` is only for pressing a whole card or row ✓.
@@ -378,9 +379,13 @@ Dark, like the text. Underlined inside a sentence; on their own, underlined on h
 - Money in `CHART.in`, costs `CHART.out`. Other series use `SERIES` in order, all from
   `src/lib/chartColours.js` and checked for colour blindness in light and dark. One hue from light to dark for low to high.
 - A new card on a Finance or Deals report goes in `todayCards.js` and in a group in `reportLibrary.js` (a test fails without it). That puts it in the library, on Today and on dashboards.
+- Each Finance report is a page of its own (`FinanceReports.jsx`): what it covers is set in the row beside the report names, and its Show on Today and Actions
+  are in the top bar, in that order. A report's own choices go in `filters` on `ReportFrame`.
+- Every report with a pencil has a filter before it (`ReportFilter.jsx`): the report opens over the page to try other dates and filters. Save to report keeps them;
+  closing puts it back without asking.
 - A custom report is made by finishing its sentence (`ReportSentence`). Anything the sentence can't say waits under All settings.
 - In the report builder's settings, say X-axis, Y-axis and Split by. Never "break".
-- Every report and dashboard has Print and Save as PDF first in its Actions menu: `ReportMenu` in a `CornerBar`, or the
+- Every report and dashboard has Print and Save as PDF first in its Actions menu: `ReportMenu` as the `menu` of a `ReportFrame`, or the
   `items` of `useReport` in a `PageHeader`, with its `area` on what to print. Mark a headline figure `data-figure` and a
   name with its figure `data-line`. `no-print` keeps something off paper, and `data-print` with `hidden` is only on paper.
 - Two or more series need a legend. Every chart has a tooltip. Never two y-axes.

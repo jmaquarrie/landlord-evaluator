@@ -1,14 +1,15 @@
 import AgentWatch from '../components/AgentWatch.jsx';
-import OnToday from '../components/OnToday.jsx';
-import ReportPart, { OnePart, PartLayout, ReportFrame, WholeOnly, WholeReport, useOnlyPart } from '../components/ReportPart.jsx';
+import OnToday, { ShowOnToday, useShowOnToday } from '../components/OnToday.jsx';
+import ReportPart, { OnePart, PartLayout, ReportFrame, WholeOnly, useOnlyPart } from '../components/ReportPart.jsx';
 import { useReportFilter } from '../components/ReportEdit.jsx';
 import { REPORTS, wholeReport } from '../../lib/todayCards.js';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { ChartTooltip } from '../../components/ChartTooltip.jsx';
-import { Button, Card, CornerControls, Notice, Sections, Segmented, Stat, Tag, cx, Heading, DataTable, Chip, FigureRow, Answer, Modal, TextButton, Toggle } from '../../components/ui.jsx';
+import { Button, Card, Notice, Sections, Segmented, Stat, Tag, cx, Heading, DataTable, Chip, FigureRow, Answer, Modal, TextButton, Toggle } from '../../components/ui.jsx';
 import { FINANCE_TABS, findSection } from '../../lib/pageSections.js';
 import { groupAgencies, isLettingCompany } from '../../lib/agencies.js';
+import { usePhone } from '../../lib/phone.js';
 import { hashQuery } from '../../router.js';
 import { api, useLoad } from '../api.js';
 import { entityFilter, useSession } from '../session.jsx';
@@ -34,6 +35,7 @@ import { Behind } from '../components/Behind.jsx';
 import { UntiedLines } from '../components/UntiedLines.jsx';
 import { CategoryList, MonthsChart, PropertyTable, SyncBar, Transactions, gbp, useBehindBooks, useBooks } from './Books.jsx';
 import RentLedgerPanel from '../components/RentLedgerPanel.jsx';
+import FinanceReports from './FinanceReports.jsx';
 import ReportMenu, { useReport } from '../components/ReportMenu.jsx';
 import LoanScheduleModal from '../components/LoanScheduleModal.jsx';
 import { CHART } from '../../lib/chartColours.js';
@@ -84,15 +86,6 @@ function Finance({ address }) {
     transactions: () => <Transactions period={period} filter={filter} picker={picker} />,
     'rent-ledger': () => <RentLedgerPanel entityId={filter.entity_id || null} canWrite={session.isOwner || Boolean(session.entity && session.canWrite(session.entity.id))} />,
     bank: () => <BankReconciliation />,
-    performance: () => (
-      <>
-        <WholeReport id="finance:performance"><Performance filter={filter} /></WholeReport>
-        <Heading as="h2" className="mt-5">For your accountant</Heading>
-      </>
-    ),
-    pnl: () => <div className="space-y-3 sm:space-y-4">{picker}<WholeReport id="finance:pnl"><ProfitAndLoss period={period} filter={filter} /></WholeReport></div>,
-    'balance-sheet': () => <div className="space-y-3 sm:space-y-4">{picker}<WholeReport id="finance:balance-sheet"><BalanceSheet period={period} filter={filter} /></WholeReport></div>,
-    cashflow: () => <WholeReport id="finance:cashflow"><Cashflow filter={filter} /></WholeReport>,
     loans: () => <LoansAndGuarantees filter={filter} properties={props.data || []} propName={propName} />,
     insurance: () => (
         <div className="space-y-3">
@@ -118,7 +111,8 @@ function Finance({ address }) {
   return (
     <>
       {tab.id !== 'overview' && <PageHeader title="Finance" info="Mirrored from FreeAgent" />}
-      <Sections key={tab.id} name={`finance:${tab.id}`} sections={tab.sections} wanted={month ? null : section}>{(part) => parts[part]()}</Sections>
+      {tab.id === 'reports' ? <FinanceReports reports={REPORT_PAGES} pages={tab.sections} active={section || tab.sections[0].id} period={period} picker={picker} />
+        : <Sections key={tab.id} name={`finance:${tab.id}`} sections={tab.sections} wanted={month ? null : section}>{(part) => parts[part]()}</Sections>}
     </>
   );
 }
@@ -130,7 +124,6 @@ function FinanceFigures({ b, period, filter, show }) {
   const { income, costs, net } = b.totals;
   return (
     <>
-      <div className="absolute -top-5 right-1 z-10 empty:hidden"><CornerControls /></div>
       <Answer label={`Profit ${period.label}`} info="Before tax, revenue only" tone={net < 0 ? 'danger' : income || costs ? 'success' : 'neutral'} figure={gbp(net)}
         title={net < 0 ? 'Costs are more than the money in' : income > 0 ? `You keep ${Math.round((net / income) * 100)}p of every £1 that comes in` : 'Nothing booked yet'}
         figures={<>
@@ -178,6 +171,9 @@ function VacancyReport({ filter, period }) {
   return <VacancyReportCard state={useVacancies(filter, period)} label={period.label} />;
 }
 
+/** The reports under Finance › Reports, by address. Each is given { filter, period, months } and uses what it needs. */
+const REPORT_PAGES = { performance: Performance, pnl: ProfitAndLoss, cashflow: Cashflow, 'balance-sheet': BalanceSheet };
+
 /** A Finance report by itself, on Today (F-397). It uses its own filters, or else the period last picked in Finance. */
 export function FinanceReport({ id }) {
   const own = useReportFilter(id);
@@ -185,9 +181,10 @@ export function FinanceReport({ id }) {
   const picked = useFinancePeriod();
   const period = own.period || picked.period;
   if (id === 'finance:vacancies') return <VacancyReport {...{ filter, period }} />;
-  if (id === 'finance:cashflow') return <Cashflow filter={filter} />;
-  const Report = { 'finance:performance': Performance, 'finance:balance-sheet': BalanceSheet, 'finance:cashflow': Cashflow, 'finance:pnl': ProfitAndLoss }[wholeReport(id)];
-  if (Report) return <OnePart id={id}><Report {...{ filter, period }} /></OnePart>;
+  const months = own.months || 12;
+  if (id === 'finance:cashflow') return <Cashflow filter={filter} months={months} />;
+  const Report = REPORT_PAGES[wholeReport(id).slice('finance:'.length)];
+  if (Report) return <OnePart id={id}><Report {...{ filter, period, months }} /></OnePart>;
   return <BooksReport {...{ id, filter, period }} />;
 }
 
@@ -206,8 +203,11 @@ function FinanceOverview({ filter, period, picker, onDefaultDates }) {
     await api.put('/api/config/settings/dashboards', { value: toggleReport(saved, id) });
     settings.reload();
   };
-  const header = <PageHeader title="Finance" info="Mirrored from FreeAgent"
-    menu={[...report.items, session.isOwner && { label: 'Customise', onClick: () => setCustomising(true) }]} />;
+  const phone = usePhone();
+  const today = useShowOnToday('finance:figures');
+  const noFigures = !books.data || hidden.includes('kpis') || (!books.data.connected.length && !books.data.totals.income && !books.data.totals.costs);
+  const header = <PageHeader title="Finance" info="Mirrored from FreeAgent" actions={!noFigures && !phone && <ShowOnToday id="finance:figures" />}
+    menu={[...report.items, !noFigures && phone && { ...today, icon: 'home' }, session.isOwner && { label: 'Customise', onClick: () => setCustomising(true) }]} />;
 
   if (books.loading || (settings.loading && !settings.data)) return <>{header}<div className="space-y-4"><SkeletonStats count={4} /><SkeletonTable rows={5} cols={4} /></div></>;
   if (books.error) return <div className="space-y-3 sm:space-y-4">{header}{picker}<ErrorNotice error={books.error} onRetry={books.reload} /></div>;
@@ -223,7 +223,7 @@ function FinanceOverview({ filter, period, picker, onDefaultDates }) {
         <Answer label="Your money" title="Connect FreeAgent to see your profit, costs and cash" body="Your books stay in FreeAgent and are read from there."
           actions={session.isOwner && <Button href="#/settings/freeagent">Connect FreeAgent</Button>} />
       ) : <>
-        {!hidden.includes('kpis') && <OnToday id="finance:figures"><BooksCard id="finance:figures" {...{ b, period, filter }} /></OnToday>}
+        {!hidden.includes('kpis') && <BooksCard id="finance:figures" {...{ b, period, filter }} />}
         {b.unexplained.count > 0 && (
           <Notice tone="warning">{b.unexplained.count} bank line{b.unexplained.count === 1 ? '' : 's'} ({gbp2(b.unexplained.total)}) not yet explained in FreeAgent, so not in these figures. Explain them in FreeAgent, then press Refresh.</Notice>
         )}
@@ -404,7 +404,7 @@ function BalanceSheet({ filter, period }) {
   const cellVal = (p, getter) => (p.isFuture || !p.assets ? <span className="text-muted">—</span> : gbp0(getter(p)));
 
   return (
-    <ReportFrame actions={<ReportMenu title="Balance sheet" about={`${period.label}, as at ${dayMonth(r.asAt)}`} />} bar={fullYear && <Segmented
+    <ReportFrame menu={<ReportMenu card="finance:balance-sheet/figures" title="Balance sheet" about={`${period.label}, as at ${dayMonth(r.asAt)}`} />} filters={fullYear && <Segmented
         label="Display period split"
         value={granularity}
         onChange={setSplit}

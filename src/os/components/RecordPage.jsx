@@ -5,7 +5,7 @@ import { Avatar, Glyph, Heading, IconButton, Row, Tabs, TextButton, cx } from '.
 import { sequenceNeighbors } from '../../lib/recordSequence.js';
 import { useKept } from '../../lib/remembered.js';
 import { navigate } from '../../router.js';
-import { useRecordName } from '../components.jsx';
+import { TopActions, useRecordName } from '../components.jsx';
 import InlineCell from './InlineCell.jsx';
 
 const ROUTE_RE = /^#\/(contact|company|property|deal|project)\/([^/?]+)/;
@@ -70,10 +70,10 @@ export default function RecordPage({ name, icon = 'home', avatar, photo, tags, s
             )}
           </div>
           {tags && <div className="flex flex-wrap items-center gap-1.5 empty:hidden">{tags}</div>}
-          {actions && <div className="no-print flex flex-wrap items-center gap-1.5">{actions}</div>}
           {note}
         </header>
       )}
+      {actions && <TopActions className="no-print mt-2.5 flex flex-wrap items-center gap-1.5">{actions}</TopActions>}
       {!railHidden && steps && <div className="record-rail no-print mt-2 lg:col-start-1 lg:row-start-2 lg:mt-0 lg:px-5">{steps}</div>}
       <div className={cx('min-w-0', !railHidden && 'lg:col-start-2 lg:row-span-3 lg:row-start-1 lg:border-l lg:border-line')}>
         <div className={cx('mt-3 flex items-center justify-between gap-2 lg:mt-0 lg:px-5 lg:pt-1.5', !tabs && 'max-lg:hidden border-b border-line lg:pb-2')}>

@@ -237,7 +237,7 @@ export function useNotificationCenter() {
 }
 
 /** Bell button for the top-right desktop top bar and mobile header. */
-export function NotificationBellButton({ mobile = false, hideTitle = false }) {
+export function NotificationBellButton({ mobile = false }) {
   const nc = useNotificationCenter();
   if (!nc) return null;
   const total = nc.data?.total || 0;
@@ -255,10 +255,11 @@ export function NotificationBellButton({ mobile = false, hideTitle = false }) {
       aria-expanded={nc.open}
       aria-haspopup="dialog"
       aria-label={ariaLabel}
-      title={hideTitle ? undefined : ariaLabel}
+      title={ariaLabel}
       className={cx(
-        'relative flex items-center justify-center rounded-lg text-menu-ink/80 transition hover:bg-menu-soft hover:text-menu-ink',
-        mobile ? 'h-9 w-9' : 'h-8 w-8', nc.open && 'bg-menu-soft',
+        'relative flex shrink-0 items-center justify-center rounded-lg transition',
+        mobile ? 'h-9 w-9 text-menu-ink/80 hover:bg-menu-soft hover:text-menu-ink' : 'h-8 w-8 text-muted hover:bg-paper hover:text-ink',
+        nc.open && (mobile ? 'bg-menu-soft' : 'bg-paper'),
       )}
     >
       <Glyph name="bell" className={mobile ? 'h-[18px] w-[18px]' : 'h-4 w-4'} />
@@ -267,7 +268,7 @@ export function NotificationBellButton({ mobile = false, hideTitle = false }) {
           aria-hidden="true"
           className={cx(
             'absolute -right-0.5 -top-0.5 flex min-w-[17px] items-center justify-center rounded-full px-1 text-2xs font-semibold leading-[17px] text-white tabular-nums ring-2',
-            'ring-menu',
+            mobile ? 'ring-menu' : 'ring-surface',
             urgent > 0 ? 'bg-rose-600' : 'bg-solid',
           )}
         >
