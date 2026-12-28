@@ -88,8 +88,8 @@ export default function LongTermTab({ deal, a, update }) {
           <ResponsiveContainer>
             <LineChart data={data} margin={{ top: 8, right: 12, bottom: 0, left: 4 }}>
               <CartesianGrid stroke={CHART.grid} vertical={false} />
-              <XAxis dataKey="year" tickFormatter={(v) => `Y${v}`} tick={{ fontSize: 11, fill: CHART.axis }} stroke={CHART.grid} />
-              <YAxis tickFormatter={gbpK} tick={{ fontSize: 11, fill: CHART.axis }} stroke={CHART.grid} width={56} />
+              <XAxis dataKey="year" tickFormatter={(v) => `Y${v}`} tick={{ fontSize: 12, fill: CHART.axis }} stroke={CHART.grid} />
+              <YAxis tickFormatter={gbpK} tick={{ fontSize: 12, fill: CHART.axis }} stroke={CHART.grid} width={58} />
               <Tooltip
                 content={
                   <ChartTooltip
@@ -98,7 +98,7 @@ export default function LongTermTab({ deal, a, update }) {
                   />
                 }
               />
-              <ReferenceLine x={exitYear} stroke={CHART.grid} strokeDasharray="3 3" label={{ value: 'Sell', position: 'top', fontSize: 11, fill: CHART.axis }} />
+              <ReferenceLine x={exitYear} stroke={CHART.grid} strokeDasharray="3 3" label={{ value: 'Sell', position: 'top', fontSize: 12, fill: CHART.axis }} />
               <Line isAnimationActive={false} type="monotone" dataKey="equity" stroke={COLORS.equity} strokeDasharray="4 4" dot={false} strokeWidth={1.5} />
               <Line isAnimationActive={false} type="monotone" dataKey="index" stroke={COLORS.index} dot={false} strokeWidth={2.5} />
               <Line isAnimationActive={false} type="monotone" dataKey="property" stroke={COLORS.property} dot={false} strokeWidth={2.5} />

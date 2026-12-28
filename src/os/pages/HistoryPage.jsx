@@ -337,7 +337,7 @@ function HistoryView() {
                   const isOpen = expandedIds.has(item.id);
                   const meta = CATEGORY_META[item.category] || CATEGORY_META.records;
                   return (
-                    <div key={item.id} className="border-b border-line/70 last:border-0">
+                    <div key={item.id} className="border-b border-line last:border-0">
                       <button
                         type="button"
                         aria-expanded={isOpen}
@@ -390,7 +390,7 @@ function HistoryView() {
                       </button>
 
                       {isOpen && (
-                        <div className="space-y-3 border-t border-line/60 bg-paper/55 px-4 py-3 text-xs">
+                        <div className="space-y-3 border-t border-line bg-paper/40 px-4 py-3 text-xs">
                           <div className="flex flex-wrap items-start justify-between gap-2">
                             <p className="max-w-3xl text-sm leading-relaxed text-ink">
                               {item.verbose?.description || item.summary}
@@ -477,7 +477,7 @@ function HistoryView() {
                               <summary className="px-3 py-1.5 text-2xs">
                                 Show raw details (JSON)
                               </summary>
-                              <pre tabIndex={0} className="max-h-72 overflow-auto border-t border-line/60 p-3 font-mono text-2xs leading-relaxed text-ink">
+                              <pre tabIndex={0} className="max-h-72 overflow-auto border-t border-line p-3 font-mono text-2xs leading-relaxed text-ink">
                                 {JSON.stringify(item.verbose.payload, null, 2)}
                               </pre>
                             </details>

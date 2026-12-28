@@ -10,9 +10,9 @@ export default function BulkBar({ count, actions = [], onClear, label = 'Bulk ac
     <div
       role="region"
       aria-label={label}
-      className="no-print anim-toast panel-pop fixed bottom-4 left-1/2 z-40 flex max-w-[calc(100vw-1.5rem)] -translate-x-1/2 items-center gap-2 overflow-x-auto px-3 py-2 shadow-lg max-lg:bottom-20"
+      className="no-print anim-toast panel-pop fixed bottom-4 left-1/2 z-40 flex max-w-[calc(100vw-1.5rem)] -translate-x-1/2 items-center gap-2 overflow-x-auto px-3 py-2 max-lg:bottom-20"
     >
-      <span className="shrink-0 whitespace-nowrap text-xs font-medium tabular-nums text-ink">
+      <span className="shrink-0 whitespace-nowrap text-xs font-medium leading-snug tabular-nums text-ink">
         {count} selected
       </span>
       <span aria-hidden="true" className="h-4 w-px shrink-0 bg-line" />

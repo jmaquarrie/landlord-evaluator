@@ -225,7 +225,7 @@ function WalkthroughOverlay({ tour, stepIndex, onPrev, onNext, onSkip, onFinish 
       <div
         ref={cardRef}
         onClick={(e) => e.stopPropagation()}
-        className="panel-pop fixed z-[111] flex flex-col gap-3 p-3 shadow-float transition-all duration-150"
+        className="panel-pop fixed z-[111] flex flex-col gap-3 p-3 transition-all duration-150"
         style={{
           left: pos.left,
           top: pos.top,
@@ -237,7 +237,7 @@ function WalkthroughOverlay({ tour, stepIndex, onPrev, onNext, onSkip, onFinish 
           <div className="min-w-0 space-y-1">
             <div className="flex flex-wrap items-center gap-1.5">
               <Tag tone="accent">{tour.title}</Tag>
-              <span className="text-2xs font-semibold tabular-nums text-muted">
+              <span className="text-xs font-medium leading-snug tabular-nums text-muted">
                 Step {stepIndex + 1} of {tour.steps.length}
               </span>
             </div>
@@ -246,7 +246,7 @@ function WalkthroughOverlay({ tour, stepIndex, onPrev, onNext, onSkip, onFinish 
           <IconButton icon="close" label="Skip tutorial" onClick={onSkip} />
         </div>
 
-        <p className="text-sm leading-relaxed text-ink/90">{step.body}</p>
+        <p className="text-sm leading-snug text-ink/90">{step.body}</p>
 
         {/* Progress dots */}
         <div className="flex items-center gap-1" aria-hidden="true">

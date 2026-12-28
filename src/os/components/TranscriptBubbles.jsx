@@ -185,7 +185,7 @@ export default function TranscriptBubbles({
 
           if (isPlainBlock) {
             return (
-              <div key={idx} className="panel p-3 sm:p-4 text-sm leading-relaxed text-ink">
+              <div key={idx} className="panel p-3 sm:p-4 text-sm leading-snug text-ink">
                 <div className="mb-1 text-xs font-medium text-muted">Full transcript</div>
                 <p className="whitespace-pre-wrap">{highlightMatch(turn.text, query)}</p>
               </div>
@@ -207,7 +207,7 @@ export default function TranscriptBubbles({
               {!right && (
                 <span
                   aria-hidden="true"
-                  className="mb-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-line bg-surface text-2xs font-semibold text-ink shadow-sm"
+                  className="mb-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-line bg-surface text-2xs font-semibold text-ink"
                 >
                   {initialOf(displayLabel)}
                 </span>
@@ -225,7 +225,7 @@ export default function TranscriptBubbles({
                 </div>
                 <div
                   className={cx(
-                    'whitespace-pre-wrap break-words rounded-xl px-3.5 py-2 text-sm leading-relaxed shadow-sm',
+                    'whitespace-pre-wrap break-words rounded-xl px-3 py-2 text-sm leading-snug',
                     kind === 'assistant'
                       ? 'rounded-br-sm border border-brand/25 bg-brand-soft/85 text-ink'
                       : kind === 'owner'
@@ -242,7 +242,7 @@ export default function TranscriptBubbles({
                 <span
                   aria-hidden="true"
                   className={cx(
-                    'mb-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-2xs font-semibold shadow-sm',
+                    'mb-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-2xs font-semibold',
                     kind === 'assistant' ? 'bg-brand text-surface' : 'bg-solid text-white',
                   )}
                 >

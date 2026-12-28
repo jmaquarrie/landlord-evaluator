@@ -428,9 +428,9 @@ export default function BrrTab({ deal, a, update, buyBox }) {
                 <ResponsiveContainer>
                   <ComposedChart data={offerRows} margin={{ top: 8, right: 8, bottom: 0, left: 4 }}>
                     <CartesianGrid stroke={CHART.grid} vertical={false} />
-                    <XAxis dataKey="offerPrice" tickFormatter={gbpK} tick={{ fontSize: 11, fill: CHART.axis }} stroke={CHART.grid} />
-                    <YAxis yAxisId="left" tickFormatter={gbpK} tick={{ fontSize: 11, fill: CHART.axis }} stroke={CHART.grid} width={54} />
-                    <YAxis yAxisId="right" orientation="right" tickFormatter={(v) => `${v}%`} tick={{ fontSize: 11, fill: CHART.axis }} stroke={CHART.grid} width={42} />
+                    <XAxis dataKey="offerPrice" tickFormatter={gbpK} tick={{ fontSize: 12, fill: CHART.axis }} stroke={CHART.grid} />
+                    <YAxis yAxisId="left" tickFormatter={gbpK} tick={{ fontSize: 12, fill: CHART.axis }} stroke={CHART.grid} width={56} />
+                    <YAxis yAxisId="right" orientation="right" tickFormatter={(v) => `${v}%`} tick={{ fontSize: 12, fill: CHART.axis }} stroke={CHART.grid} width={44} />
                     <Tooltip
                       content={
                         <ChartTooltip
@@ -443,7 +443,7 @@ export default function BrrTab({ deal, a, update, buyBox }) {
                         />
                       }
                     />
-                    <Legend wrapperStyle={{ fontSize: 11 }} />
+                    <Legend wrapperStyle={{ fontSize: 12, color: CHART.ink }} />
                     <ReferenceLine
                       yAxisId="right"
                       y={targetIrrPct}

@@ -181,20 +181,21 @@ export default function FeedbackTab({ route }) {
         >
           <section role="dialog" aria-label="Feedback on this page"
             onClick={(e) => e.stopPropagation()}
-            className="flex max-h-[85dvh] w-full flex-col rounded-t-2xl bg-surface p-4 pb-safe shadow-2xl ring-1 ring-line sm:pointer-events-auto sm:fixed sm:right-3 sm:top-1/2 sm:max-h-[min(640px,calc(100dvh-24px))] sm:w-[360px] sm:-translate-y-1/2 sm:rounded-xl sm:pb-4">
-            <div className="mb-3 flex items-start justify-between gap-2">
+            className="flex max-h-[85dvh] w-full flex-col overflow-hidden rounded-t-2xl border border-line bg-elevated shadow-float sm:pointer-events-auto sm:fixed sm:right-3 sm:top-1/2 sm:max-h-[min(640px,calc(100dvh-24px))] sm:w-[360px] sm:-translate-y-1/2 sm:rounded-xl">
+            <header className="flex shrink-0 items-center justify-between gap-2 border-b border-line px-4 py-2.5">
               <div className="min-w-0">
-                <p className="font-display text-base font-semibold text-ink">Feedback</p>
-                <p className="truncate text-xs text-muted">{where.title}</p>
+                <p className="font-display text-base font-semibold leading-snug text-ink">Feedback</p>
+                <p className="truncate text-xs leading-snug text-muted">{where.title}</p>
               </div>
               <IconButton icon="close" label="Close feedback" onClick={() => setOpen(false)} />
-            </div>
+            </header>
+            <div className="flex min-h-0 flex-1 flex-col p-4 pb-safe sm:pb-4">
             <TextBox ref={input} value={draft} onChange={(e) => setDraft(e.target.value)} rows={3} aria-label="New feedback"
               placeholder="What should change here?"
               onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) add(); }}
               className="w-full resize-y" />
             <div className="mt-2 flex items-center justify-between gap-2">
-              <span className="hidden text-2xs text-muted sm:inline">Ctrl + Enter to save</span>
+              <span className="hidden text-xs leading-snug text-muted sm:inline">Ctrl + Enter to save</span>
               <Button variant="primary" className="ml-auto" onClick={add} disabled={busy || !draft.trim()}>Add</Button>
             </div>
             {error && <p className="mt-1 text-xs text-rose-700">{error}</p>}
@@ -206,7 +207,8 @@ export default function FeedbackTab({ route }) {
                   onDeleted={(id) => setItems((xs) => xs.filter((x) => x.id !== id))} />
               ))}
             </ul>
-            <a href="#/settings/enhancements" onClick={() => setOpen(false)} className="mt-3 text-xs font-medium text-ink hover:underline">All feedback and download</a>
+            <a href="#/settings/enhancements" onClick={() => setOpen(false)} className="mt-3 text-xs font-medium leading-snug text-ink hover:underline">All feedback and download</a>
+            </div>
           </section>
         </div>
       )}
@@ -294,7 +296,7 @@ export function EnhancementsSettings() {
         {items && shown.length === 0 && <p className="mt-4 text-sm text-muted">Nothing here. Open Help on any page, then Feedback on this page.</p>}
         {pages.map((p) => (
           <div key={p} className="mt-5">
-            <div className="mb-1 flex items-baseline gap-2 px-2">
+            <div className="mb-1 flex items-center gap-2 px-2">
               <a href={p.includes(':id') ? undefined : p} className={cx('text-sm font-semibold text-ink', !p.includes(':id') && 'hover:text-brand')}>{groups.get(p).title || p}</a>
               <span className="font-mono text-2xs text-muted">{p}</span>
             </div>

@@ -258,7 +258,7 @@ export default function RecipeHistoryPanel({
                         </div>
                         <p className="text-sm leading-relaxed text-ink">{problem.what} {problem.fix && <span className="text-muted">{problem.fix}</span>}</p>
                         {problem.link && <TextButton href={problem.link.href}>{problem.link.label}</TextButton>}
-                        <div className="text-2xs tabular-nums text-muted">
+                        <div className="text-xs leading-snug tabular-nums text-muted">
                           {londonTime(item.at)}
                         </div>
                       </div>
@@ -319,7 +319,7 @@ export default function RecipeHistoryPanel({
                         <Tag tone="danger">{rec.error_count + rec.blocked_count} problem{rec.error_count + rec.blocked_count === 1 ? '' : 's'}</Tag>
                       )}
                     </div>
-                    <div className="text-2xs tabular-nums text-muted">
+                    <div className="text-xs leading-snug tabular-nums text-muted">
                       {rec.run_count > 1 ? `Run ${rec.run_count} times · ` : ''}Last did something {londonTime(rec.latest_at)}
                     </div>
                   </div>

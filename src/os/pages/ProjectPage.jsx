@@ -86,6 +86,8 @@ function Project({ id, address }) {
 
   if (project.loading) return <SkeletonDetail />;
   if (project.error) return <RecordError error={project.error} name="Project" onRetry={project.reload} back={{ label: 'projects', href: '#/tasks' }} />;
+  // The template gives the order of the stages. Without it the wrong one opens, then closes again.
+  if (project.data.template_id && template.loading) return <SkeletonDetail />;
   const p = project.data;
   const canWrite = session.canWrite(p.entity_id);
   const list = [...(tasks.data || [])].sort((a,b)=>Date.parse(a.created_at)-Date.parse(b.created_at));
@@ -472,7 +474,7 @@ function Project({ id, address }) {
                 </button>
                 </div>
                 {!isCollapsed && (
-                  <ul className="divide-y divide-line/80">
+                  <ul className="divide-y divide-line">
                     {shown.map((t) => {
                       const late = !t.done_at && t.due_on && daysUntil(t.due_on) < 0;
                       const dueSoon = !t.done_at && !late && t.due_on && daysUntil(t.due_on) <= 3;
@@ -653,7 +655,7 @@ function Budget({ budget, p, changed, onLinked }) {
           <ul className="space-y-2.5">
             {rows.map((r) => (
               <li key={r.category}>
-                <div className="flex items-baseline justify-between gap-2 text-sm">
+                <div className="flex items-center justify-between gap-2 text-sm leading-snug">
                   <span className="font-medium text-ink">{r.category}{r.unbudgeted && <span className="ml-2 text-2xs font-normal text-amber-700">not in budget</span>}</span>
                   <span className="tabular-nums"><span className={r.over ? 'font-semibold text-rose-700' : ''}>{money(r.actual)}</span><span className="text-muted"> / {money(r.budget)}</span></span>
                 </div>
@@ -668,7 +670,7 @@ function Budget({ budget, p, changed, onLinked }) {
         {ledger.length > 0 && (
           <details className="mt-2.5 text-xs">
             <summary>Payments ({ledger.length})</summary>
-            <ul className="mt-1.5 divide-y divide-line/80">
+            <ul className="mt-1.5 divide-y divide-line">
               {ledger.map((l) => (
                 <li key={l.id} className="flex justify-between gap-2 py-1">
                   <span className="min-w-0 truncate text-ink">{dayMonth(l.date)} · {l.description || l.category}</span>
@@ -734,7 +736,7 @@ function Budget({ budget, p, changed, onLinked }) {
             <a href="#/settings/freeagent" className="text-ink underline decoration-edge underline-offset-2">FreeAgent settings</a>.
           </p>
         )}
-        {payments.map(l=><div key={l.id} className="flex items-center gap-2 border-b border-line/80 py-1.5 text-xs last:border-b-0">
+        {payments.map(l=><div key={l.id} className="flex items-center gap-2 border-b border-line py-1.5 text-xs last:border-b-0">
           <span className="min-w-0 flex-1 truncate">{l.date} · {l.description || l.category}</span>
           <span className="shrink-0 tabular-nums font-medium">{money(l.amount)}</span>
           <Button disabled={busy} onClick={()=>allocate(l)}>{l.project_id ? 'Unlink' : l.amount > 0 ? 'Apply refund' : 'Allocate'}</Button>

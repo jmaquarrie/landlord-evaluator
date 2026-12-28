@@ -3,7 +3,8 @@
 import { Fragment, useCallback, useState } from 'react';
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Answer, Button, Card, Caret, DataTable, LinePicture, Notice, Stat, Tag, TextButton, cx } from '../../components/ui.jsx';
-import { CHART, TOOLTIP } from '../../lib/chartColours.js';
+import { ChartTooltip } from '../../components/ChartTooltip.jsx';
+import { CHART } from '../../lib/chartColours.js';
 import { api, useLoad } from '../api.js';
 import { EntityDot, ErrorNotice, Loading, Table } from '../components.jsx';
 import { Behind } from '../components/Behind.jsx';
@@ -82,7 +83,7 @@ function Workings({ p, r }) {
       {p.ifLet && <p className="mb-1 text-xs text-muted">As it would be, let again at {gbp(p.lastRent)} a month.</p>}
       <div className="grid gap-x-8 sm:grid-cols-2">
         {lines.map(([name, value, how]) => (
-          <div key={name} data-line="" className="flex items-baseline justify-between gap-3 border-t border-line/80 py-1.5 text-sm">
+          <div key={name} data-line="" className="flex items-center justify-between gap-3 border-t border-line py-1.5 text-sm leading-snug">
             <span>{name}<span className="block text-xs text-muted">{how}</span></span>
             <strong className="whitespace-nowrap tabular-nums">{value}</strong>
           </div>
@@ -101,7 +102,7 @@ function PropertyReturns({ r }) {
   );
   const t = r.totals;
   return (
-    <Card title="Is each property earning its keep?" info="Weakest first. Choose a property to see how its figures are worked out." padded={false} className="[&>header]:mb-0 [&>header]:px-3 [&>header]:pt-2 sm:[&>header]:px-3.5">
+    <Card title="Is each property earning its keep?" info="Weakest first. Choose a property to see how its figures are worked out." padded={false} className="[&>header]:mb-0 [&>header]:px-3 [&>header]:py-2.5 sm:[&>header]:px-4">
       <DataTable label="Returns by property">
         <thead><tr>
           <th>Property</th><th className="text-right">Equity</th><th className="text-right">Net yield</th><th className="text-right">Cash on cash</th><th className="text-right">Return on equity</th>
@@ -152,7 +153,7 @@ const PropertyLine = ({ p }) => (
 /** A fact with its figure at the right, one under another. */
 function Fact({ title, detail, value, tone, href }) {
   return (
-    <div data-line={value == null ? undefined : ''} className="flex items-center justify-between gap-3 border-t border-line/80 py-2 text-sm first:border-t-0">
+    <div data-line={value == null ? undefined : ''} className="flex items-center justify-between gap-3 border-t border-line py-2 text-sm leading-snug first:border-t-0">
       <span className="min-w-0">{href ? <a className="font-medium hover:underline" href={`#${href}`}>{title}</a> : <span className="font-medium">{title}</span>}{detail && <span className="block text-xs text-muted">{detail}</span>}</span>
       {value != null && <span className="shrink-0 font-semibold tabular-nums">{tone ? <Tag tone={tone}>{value}</Tag> : value}</span>}
     </div>
@@ -175,7 +176,7 @@ function Growing({ r }) {
               <CartesianGrid stroke={CHART.grid} vertical={false} />
               <XAxis dataKey="label" tick={{ fontSize: 12, fill: CHART.axis }} axisLine={{ stroke: CHART.grid }} tickLine={false} />
               <YAxis domain={['auto', 'auto']} tickFormatter={gbp} tick={{ fontSize: 12, fill: CHART.axis }} axisLine={false} tickLine={false} width={72} />
-              <Tooltip formatter={(v) => [gbp(v), 'Equity']} contentStyle={TOOLTIP} />
+              <Tooltip content={<ChartTooltip formatter={(v) => [gbp(v), 'Equity']} />} />
               <Line type="monotone" dataKey="equity" name="Equity" stroke={CHART.in} strokeWidth={2} dot={{ r: 3 }} isAnimationActive={false} />
             </LineChart>
           </ResponsiveContainer>
@@ -210,7 +211,7 @@ function AgainstDeal({ p }) {
     ['Cash on cash', cash(f, f), cash(p, y), p.allCashOut || (!f.allCashOut && y.cashOnCash >= f.cashOnCash)],
   ];
   return (
-    <Card title="Against the deal" subtitle={f.on ? `Appraisal saved ${fullDate(f.on)}` : 'The deal as it stands now'} info="The deal’s side is after its refinance. Both are before tax." padded={false} className="[&>header]:px-3 [&>header]:pt-2 sm:[&>header]:px-3.5">
+    <Card title="Against the deal" subtitle={f.on ? `Appraisal saved ${fullDate(f.on)}` : 'The deal as it stands now'} info="The deal’s side is after its refinance. Both are before tax." padded={false} className="[&>header]:mb-0 [&>header]:px-3 [&>header]:py-2.5 sm:[&>header]:px-4">
       <DataTable label="The deal against now">
         <thead><tr><th>Measure</th><th className="text-right">The deal said</th><th className="text-right">{p.ifLet ? 'If let again' : 'Now'}</th></tr></thead>
         <tbody>{lines.map(([name, said, now, good]) => (

@@ -421,6 +421,8 @@ const GLYPHS = {
   more: 'M3.5 8h.01M8 8h.01M12.5 8h.01',
   add: 'M8 3v10M3 8h10',
   minus: 'M3 8h10',
+  undo: 'M5.5 3 2.5 6l3 3M2.8 6H9a4 4 0 0 1 0 8H6',
+  redo: 'm10.5 3 3 3-3 3M13.2 6H7a4 4 0 0 0 0 8h3',
   up: 'm4 10 4-4 4 4',
   down: 'm4 6 4 4 4-4',
   left: 'm10 4-4 4 4 4',
@@ -564,7 +566,7 @@ export function Segmented({ value, onChange, options, label }) {
           onClick={() => onChange(o.value)}
           className={cx(
             'inline-flex h-full items-center justify-center whitespace-nowrap rounded-md px-2.5 text-sm font-medium leading-none transition',
-            value === o.value ? 'bg-surface text-ink shadow-sm ring-1 ring-line/80' : 'text-muted hover:text-ink',
+            value === o.value ? 'bg-surface text-ink shadow-sm ring-1 ring-line' : 'text-muted hover:text-ink',
           )}
         >
           {o.label}

@@ -212,7 +212,7 @@ function FolderRow({ att, isOwner, menu }) {
                 <span>{contents.length} item{contents.length === 1 ? '' : 's'}</span>
                 <RefreshButton onClick={loadFolder} />
               </div>
-              <ul className="max-h-48 divide-y divide-line/70 overflow-y-auto">
+              <ul className="max-h-48 divide-y divide-line overflow-y-auto">
                 {contents.map((item) => {
                   const subFolder = item.mimeType === FOLDER_MIME;
                   const href =

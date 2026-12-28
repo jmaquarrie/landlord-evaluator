@@ -1184,6 +1184,7 @@ const AGENT_FUNCTIONS = [
   { key: 'finance', label: 'Investor insights', hint: 'Analysis of investment performance' },
   { key: 'weekly', label: 'Weekly summary', hint: 'Summarise performance on Today' },
   { key: 'month_note', label: 'Month so far', hint: 'Write the few lines beside the greeting on Today' },
+  { key: 'strategy', label: 'Strategy planner', hint: 'Answer questions about your plan and suggest changes to it' },
   { key: 'record_summary', label: 'Record summaries', hint: 'Sum up a property, deal, contact or company at the top of its page' },
   { key: 'invoice', label: 'Invoice extraction', hint: 'Read invoices in incoming mail' },
   { key: 'documents', label: 'Ask Docs', hint: 'Answering questions from uploaded PDFs and files' },

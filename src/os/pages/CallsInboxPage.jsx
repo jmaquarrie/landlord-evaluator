@@ -343,7 +343,7 @@ function CallsInboxView({ routeCallId }) {
                 </div>
               </div>
             ) : (
-              <ul className="divide-y divide-line/70">
+              <ul className="divide-y divide-line">
                 {items.map((c) => {
                   const isSelected = c.id === selectedId;
                   const isUnread = c.inbox_state === 'new';
@@ -785,7 +785,7 @@ function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
                           <a href={`#/tasks?task=${encodeURIComponent(t.id)}`} className={cx('font-semibold text-ink hover:underline', t.done_at && 'line-through text-muted')}>
                             {t.name}
                           </a>
-                          <div className="text-2xs text-muted">
+                          <div className="text-xs leading-snug text-muted">
                             {t.project_name || 'Project'}{t.due_on ? ` · Due ${t.due_on}` : ''}
                           </div>
                         </div>
@@ -825,11 +825,11 @@ function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
               {auditEvents.length > 0 && (
                 <div className="space-y-2">
                   <Heading size="label">Call events ({auditEvents.length})</Heading>
-                  <ul className="divide-y divide-line/70 rounded-lg border border-line bg-paper/40 text-xs">
+                  <ul className="divide-y divide-line rounded-lg border border-line bg-paper/40 text-xs">
                     {auditEvents.slice(0, 20).map((ev) => (
                       <li key={ev.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5">
                         <span className="font-medium text-ink">{ev.type}</span>
-                        <span className="text-2xs text-muted">{ev.actor} · {formatCallShortTime(ev.at)}</span>
+                        <span className="text-xs leading-snug text-muted">{ev.actor} · {formatCallShortTime(ev.at)}</span>
                       </li>
                     ))}
                   </ul>

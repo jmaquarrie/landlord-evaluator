@@ -143,7 +143,7 @@ function EntityForecast({ f, onCash }) {
             <YAxis tickFormatter={(v) => gbp(v)} tick={{ fontSize: 12, fill: CHART.axis }} axisLine={false} tickLine={false} width={72} />
             <Tooltip content={<ChartTooltip formatter={(v, n) => [gbp(v), n === 'base' ? 'Base case' : 'Stress case']} labelFormatter={mon} />} cursor={{ stroke: CHART.axis, strokeDasharray: '3 3' }} />
             <Legend formatter={(v) => <span className="text-xs text-ink">{v === 'base' ? 'Base case' : 'Stress case'}</span>} />
-            {f.reserveTarget > 0 && <ReferenceLine y={f.reserveTarget} ifOverflow="extendDomain" stroke={CHART.axis} strokeDasharray="4 4" label={{ value: 'Reserve', position: 'insideTopLeft', fontSize: 11, fill: CHART.axis }} />}
+            {f.reserveTarget > 0 && <ReferenceLine y={f.reserveTarget} ifOverflow="extendDomain" stroke={CHART.axis} strokeDasharray="4 4" label={{ value: 'Reserve', position: 'insideTopLeft', fontSize: 12, fill: CHART.axis }} />}
             <ReferenceLine y={0} stroke={CHART.ink} strokeWidth={1} />
             <Line isAnimationActive={false} type="monotone" dataKey="base" stroke={BASE} strokeWidth={2} dot={false} activeDot={{ r: 4 }} />
             <Line isAnimationActive={false} type="monotone" dataKey="stressed" stroke={STRESS} strokeWidth={2} strokeDasharray="6 3" dot={false} activeDot={{ r: 4 }} />

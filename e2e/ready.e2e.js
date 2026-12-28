@@ -45,3 +45,18 @@ test('the target return is with the other deal numbers and is kept', async ({ pa
   await open('/buy-box');
   await expect(field).toHaveValue(wanted);
 });
+
+test('a project waits for the order of its stages before it opens one', async ({ page, open, ids }) => {
+  await open('/tasks');
+  let release; const held = new Promise((go) => { release = go; });
+  await page.route('**/api/config/templates/*', async (route) => { await held; await route.continue(); });
+  const asked = page.waitForRequest('**/api/config/templates/*');
+  const tasks = page.waitForResponse((r) => /\/api\/tasks\?.*project_id=/.test(r.url()));
+  await page.goto(`/#/project/${ids.project}`);
+  await Promise.all([asked, tasks]);
+  await page.waitForTimeout(300); // time to draw the wrong one, if it is going to
+  const more = page.getByRole('button', { name: /waiting for another task/ });
+  await expect(more).toHaveCount(0);
+  release();
+  await expect(more).toHaveCount(1);
+});

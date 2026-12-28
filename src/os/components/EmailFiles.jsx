@@ -76,7 +76,7 @@ function EmailFile({ emailId, file, onInvoice, invoiceBusy, onStatement, stateme
           {details.fields.length > 0 && (
             <dl className="grid gap-x-4 gap-y-1.5 sm:grid-cols-2">
               {details.fields.map((f, i) => (
-                <div key={i} className="min-w-0 border-b border-line/70 pb-1">
+                <div key={i} className="min-w-0 border-b border-line pb-1">
                   <dt className="text-2xs text-muted">{f.label}</dt>
                   <dd className={cx('break-words text-sm font-medium', f.found ? 'text-ink' : 'text-amber-800')}>
                     {f.value}{!f.found && <span className="ml-1.5 text-2xs font-normal" title="These words are not in the file exactly as shown">check this</span>}

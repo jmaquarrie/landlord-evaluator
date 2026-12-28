@@ -670,7 +670,7 @@ function ChatPageInner({ id }) {
               const dateText = chatDate(c.created_at || c.updated_at);
               const isThinking = Boolean(activeChatRuns.get(`convo:${c.id}`)?.busy);
               return (
-                <div key={c.id} className={cx('group flex items-center gap-1 rounded-lg pr-1', current === c.id ? 'bg-surface shadow-sm ring-1 ring-line' : 'hover:bg-surface/60')}>
+                <div key={c.id} className={cx('group flex items-center gap-1 rounded-lg pr-1', current === c.id ? 'bg-surface shadow-card ring-1 ring-line' : 'hover:bg-paper/60')}>
                   <a href={`#/chat/${c.id}`} onClick={() => setMobileListOpen(false)} className="flex min-w-0 flex-1 items-center gap-2.5 px-2.5 py-2 text-sm" aria-current={current === c.id ? 'page' : undefined}>
                     <span
                       aria-hidden="true"
@@ -822,20 +822,20 @@ function ContextChat({ hideOnPhone }) {
           className="fixed inset-0 z-[110] flex items-end bg-scrim/45 backdrop-blur-[1px] sm:pointer-events-none sm:block sm:bg-transparent sm:backdrop-blur-none no-print"
           onClick={() => setOpen(false)}
         >
-          <section ref={panel} tabIndex={-1} role="dialog" data-assistant="" onClick={(e) => { e.stopPropagation(); followed(e); }} aria-label="Assistant" className="flex h-[90dvh] w-full flex-col rounded-t-2xl bg-paper p-3 pb-safe shadow-2xl outline-none ring-1 ring-line sm:pointer-events-auto sm:fixed sm:bottom-3 sm:right-3 sm:h-[min(620px,calc(100dvh-24px))] sm:w-[420px] sm:rounded-xl sm:pb-3">
-            <div className="mb-3 flex items-center justify-between gap-2">
-              <div>
-                <p className="flex items-center gap-1.5 font-display text-base font-semibold"><Glyph name="ai" filled className="!h-4 !w-4 text-brand" />Assistant</p>
-                {cfg?.agent && <p className="text-xs text-muted">{cfg.sendPageContext === false ? 'page sharing off' : 'page sharing available'}</p>}
+          <section ref={panel} tabIndex={-1} role="dialog" data-assistant="" onClick={(e) => { e.stopPropagation(); followed(e); }} aria-label="Assistant" className="flex h-[90dvh] w-full flex-col overflow-hidden rounded-t-2xl border border-line bg-elevated shadow-float outline-none sm:pointer-events-auto sm:fixed sm:bottom-3 sm:right-3 sm:h-[min(620px,calc(100dvh-24px))] sm:w-[420px] sm:rounded-xl">
+            <header className="flex shrink-0 items-center justify-between gap-2 border-b border-line px-4 py-2.5">
+              <div className="min-w-0">
+                <p className="flex items-center gap-1.5 font-display text-base font-semibold leading-snug text-ink"><Glyph name="ai" filled className="!h-4 !w-4 text-brand" />Assistant</p>
+                {cfg?.agent && <p className="truncate text-xs leading-snug text-muted">{cfg.sendPageContext === false ? 'page sharing off' : 'page sharing available'}</p>}
               </div>
-              <div className="flex items-center gap-1">
+              <div className="flex shrink-0 items-center gap-1.5">
                 {convo && <Button onClick={() => setConvo(null)}>New</Button>}
-                <a data-leave="" href={convo ? `#/chat/${convo}` : '#/chat'} onClick={() => setOpen(false)} className="whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-medium text-muted hover:bg-surface">Full page</a>
+                <TextButton data-leave="" href={convo ? `#/chat/${convo}` : '#/chat'} onClick={() => setOpen(false)} className="whitespace-nowrap px-1.5">Full page</TextButton>
                 <IconButton icon="close" label="Close chat" onClick={() => setOpen(false)} />
               </div>
-            </div>
-            {problem ? <ErrorNotice error={problem} onRetry={load}/> : !cfg ? <Loading /> : !cfg.agent && !cfg.connections?.length ? <NotSetUp /> : (
-              <div className="min-h-0 flex-1">
+            </header>
+            {problem ? <div className="p-3"><ErrorNotice error={problem} onRetry={load}/></div> : !cfg ? <Loading /> : !cfg.agent && !cfg.connections?.length ? <div className="p-3"><NotSetUp /></div> : (
+              <div className="min-h-0 flex-1 p-3 pb-safe sm:pb-3">
                 <Conversation key={question?.id || task?.recordId || "screen"} ask={question} context={cfg.sendPageContext === false ? null : task} conversationId={convo} onConversation={setConvo} onMissing={() => setConvo(null)} compact withContext={cfg.sendPageContext !== false} reviewPlan={reviewPlan} />
               </div>
             )}
