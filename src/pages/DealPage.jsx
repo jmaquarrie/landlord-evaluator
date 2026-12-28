@@ -1,5 +1,6 @@
 import SourceEmails from '../os/components/SourceEmails.jsx';
 import { AttachmentsPanel } from '../os/components.jsx';
+import ShareLinksPanel from '../os/components/ShareLinksPanel.jsx';
 import RecordSummary from '../os/components/RecordSummary.jsx';
 import QuickNoteBar from '../os/components/QuickNoteBar.jsx';
 import RecordPage, { Details } from '../os/components/RecordPage.jsx';
@@ -216,7 +217,14 @@ export default function DealPage({ id, tab = 'numbers' }) {
     emails: () => (isOwner ? <RecordEmails key={deal.id} query={{ deal_id: deal.id }} empty="No emails about this property yet. Ones to and from the agent that name its address show here." actions={emailAgent} /> : ownersOnly('emails')),
     calls: () => (isOwner ? <RecordCalls key={deal.id} query={{ deal_id: deal.id }} empty="No calls about this property yet. Calls to or from the agent that mention its address show here." /> : ownersOnly('calls')),
     notes: () => <NotesTab {...props} negotiate={negotiate} />,
-    files: () => (serverConfigured() ? <AttachmentsPanel recordType="deal" recordId={deal.id} canWrite title="Files" /> : <Notice>Connect to NectarOS to attach files.</Notice>),
+    files: () => (serverConfigured() ? (
+      <div className="space-y-3 sm:space-y-4">
+        <AttachmentsPanel recordType="deal" recordId={deal.id} canWrite title="Files" />
+        {(deal.entity_id || session.entity?.id) && (
+          <ShareLinksPanel entityId={deal.entity_id || session.entity?.id} kind="deal_pack" recordId={deal.id} defaultTitle={deal.address || 'Deal pack'} />
+        )}
+      </div>
+    ) : <Notice>Connect to NectarOS to attach files.</Notice>),
   };
 
   const remove = async () => {

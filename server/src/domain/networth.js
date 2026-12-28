@@ -5,6 +5,7 @@
 import { cashPositions } from './capital.js';
 import { booksWhere } from './freeagentMirror.js';
 import { lookThrough } from './ownership.js';
+import { currentEstimatedBalance } from '../../../src/lib/finance/amortisation.js';
 
 // Money that left the bank to buy it is the purchase price, which is on the record already.
 export const AFTER_PURCHASE = '(p.acquired_on IS NULL OR p.purchase_price IS NULL OR l.date > p.acquired_on)';
@@ -50,13 +51,19 @@ export async function netWorth(db, { at, entityIds = null }) {
   const propRows = properties.map((p) => {
     const v = vals.find((x) => x.property_id === p.id);
     const value = v ? Number(v.amount) : p.purchase_price != null ? Number(p.purchase_price) : null;
-    const debt = loans.filter((l) => l.property_id === p.id).reduce((t, l) => t + (Number(l.balance) || 0), 0);
+    const pLoans = loans.filter((l) => l.property_id === p.id);
+    const debt = pLoans.reduce((t, l) => t + (Number(l.balance) || 0), 0);
+    const estChecks = pLoans.map((l) => currentEstimatedBalance(l, at));
+    const estimatedDebt = estChecks.reduce((t, c) => t + c.balance, 0);
+    const debtIsEstimate = estChecks.some((c) => c.isEstimate);
     const capitalSpend = Number(capital.find((c) => c.property_id === p.id)?.spend) || 0;
     const baseCost = p.purchase_price != null ? round2(Number(p.purchase_price) + (Number(p.purchase_costs) || 0) + capitalSpend) : null;
     return {
       property_id: p.id, entity_id: p.entity_id, name: p.name,
       value, valuedOn: v?.valued_on || (value != null ? p.acquired_on : null), valueSource: v ? v.source : value != null ? 'purchase price' : null,
-      debt: round2(debt), equity: value != null ? round2(value - debt) : null,
+      debt: round2(debt), estimatedDebt: round2(estimatedDebt), debtIsEstimate,
+      equity: value != null ? round2(value - debt) : null,
+      estimatedEquity: value != null ? round2(value - estimatedDebt) : null,
       ltv: value ? Math.round((debt / value) * 1000) / 10 : null,
       baseCost, capitalSpend: round2(capitalSpend),
       gain: value != null && baseCost != null ? round2(value - baseCost) : null,
@@ -67,14 +74,18 @@ export async function netWorth(db, { at, entityIds = null }) {
     const mine = propRows.filter((p) => p.entity_id === e.id);
     const value = mine.reduce((t, p) => t + (p.value || 0), 0);
     const propertyDebt = mine.reduce((t, p) => t + p.debt, 0);
+    const estPropertyDebt = mine.reduce((t, p) => t + p.estimatedDebt, 0);
     const otherDebt = loans.filter((l) => l.entity_id === e.id && !l.property_id).reduce((t, l) => t + (Number(l.balance) || 0), 0);
     const position = positions.get(e.id);
     const cash = position.cash ?? 0;
     const debt = propertyDebt + otherDebt;
+    const estimatedDebt = estPropertyDebt + otherDebt;
+    const debtIsEstimate = mine.some((p) => p.debtIsEstimate);
     return {
       entity_id: e.id, name: e.name, kind: e.kind, color: e.color,
       cashKnown: position.cash != null, cashSource: position.cashSource, cashOn: position.cashOn, cashMissing: position.cashMissing,
-      properties: mine, value: round2(value), debt: round2(debt), cash: round2(cash), equity: round2(value - debt + cash),
+      properties: mine, value: round2(value), debt: round2(debt), estimatedDebt: round2(estimatedDebt), debtIsEstimate,
+      cash: round2(cash), equity: round2(value - debt + cash), estimatedEquity: round2(value - estimatedDebt + cash),
       ltv: value ? Math.round((propertyDebt / value) * 1000) / 10 : null,
       unvalued: mine.filter((p) => p.value == null).map((p) => p.name),
       owners: lookThrough(shares.filter((s) => s.entity_id === e.id), at),

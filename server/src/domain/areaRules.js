@@ -23,7 +23,7 @@ export const RESOURCE_AREA = {
 // Other pages need the names of these to label things, so anyone may list them. What else is on them goes in redact().
 const NAMED = ['entities', 'properties', 'contacts', 'companies'];
 const OTHER_TYPES = { email: 'email', call: 'calls', capture: 'scans', statement: 'finance', recipe: 'recipes', recipe_run: 'recipes', candidate: 'deals' };
-const typeArea = (type) => RESOURCE_AREA[RECORD_TYPE_PATHS[type] || type] || OTHER_TYPES[type] || 'owner-only';
+export const typeArea = (type) => RESOURCE_AREA[RECORD_TYPE_PATHS[type] || type] || OTHER_TYPES[type] || 'owner-only';
 
 const APPROVAL_AREA = { email: 'email', message: 'email', ledger: 'finance', freeagent: 'finance', payment: 'finance', task: 'work', call: 'calls', recipe: 'recipes' };
 /** The area a decision is about, from what it would do. */
@@ -65,7 +65,11 @@ const PLACE = ['properties', 'deals'];
 // First match wins. [methods or null for all, address, who]
 const RULES = [
   // Their own account, and what every page needs
-  [null, /^\/api\/(auth|notifications|brief|push|today|events|health|record-names|voice)(\/|$)/, 'own'],
+  [null, /^\/api\/(auth|notifications|brief|push|today|events|health|record-names|voice|saved-views)(\/|$)/, 'own'],
+  [null, /^\/api\/public\/(sign|share)(\/|$)/, 'own'],
+  // Which area each request or link needs is checked again in domain/signing.js and domain/shareLinks.js.
+  [null, /^\/api\/signing(\/|$)/, ['properties', 'finance']],
+  [null, /^\/api\/share-links(\/|$)/, ['finance', 'deals', 'properties']],
   ['GET', /^\/api\/record-owners$/, 'own'],
   ['PUT', /^\/api\/record-owners\/:kind\/:id$/, 'recipes'],
   ['GET', /^\/api\/(config\/(lists|settings|templates)|documents\/config|investor\/search|companies-house\/config)(\/|$)/, 'own'],
@@ -103,6 +107,8 @@ const RULES = [
 
   [null, /^\/api\/properties\/:id\/(area-data|local-rents)$/, PLACE],
   [null, /^\/api\/properties\/:id\/(sell-vs-hold|advice)$/, 'finance'],
+  [null, /^\/api\/properties\/:id\/hpi-estimate(\/save)?$/, ['finance', 'properties']],
+  ['GET', /^\/api\/loans\/:id\/schedule$/, 'finance'],
   [null, /^\/api\/properties\/:id\/transfer$/, 'owners'],
   [null, /^\/api\/properties\/:id\/floor-plan\/tasks/, both('properties', 'work')],
   ['GET', /^\/api\/projects\/:id\/review$/, both('work', 'finance')], // what the property cost and is worth
@@ -116,6 +122,7 @@ const RULES = [
   [null, /^\/api\/investor\/history\/:id$/, 'owner'], // everything that happened at a property
   ['GET', /^\/api\/reports\/vacancies$/, ['finance', 'properties']],
   [null, /^\/api\/(freeagent|reports|report-builder|review|statements|ledger|lender-pack|investor|goals\/progress|metrics|advice|agent-watch)(\/|$)/, 'finance'],
+  [null, /^\/api\/rent-ledger(\/|$)/, ['finance', 'properties']],
   [null, /^\/api\/steps-taken\/:type\/:id$/, (req, db, may) => may('recipes') && may(typeArea(req.params.type))],
   [null, /^\/api\/(recipes|runs|tables|today-notices|engagement)(\/|$)/, 'recipes'],
 

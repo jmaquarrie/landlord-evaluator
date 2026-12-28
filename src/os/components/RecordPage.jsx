@@ -1,11 +1,12 @@
 // The page of one record (a property, a deal, a contact, a company, a project, an owner): its name, buttons, details and people down the left; its tabs, if it
 // needs any, and what matters now on the right. On a phone the name is in the top bar and the details follow the page.
 import { useEffect, useState } from 'react';
-import { Avatar, Glyph, Heading, IconButton, Tabs, TextButton, cx } from '../../components/ui.jsx';
+import { Avatar, Glyph, Heading, IconButton, Row, Tabs, TextButton, cx } from '../../components/ui.jsx';
 import { sequenceNeighbors } from '../../lib/recordSequence.js';
 import { useKept } from '../../lib/remembered.js';
 import { navigate } from '../../router.js';
 import { useRecordName } from '../components.jsx';
+import InlineCell from './InlineCell.jsx';
 
 const ROUTE_RE = /^#\/(contact|company|property|deal|project)\/([^/?]+)/;
 
@@ -102,5 +103,27 @@ export function Details({ title = 'Details', action, rows, show = 7 }) {
       <div className="[&>*]:border-t-0 [&>*]:py-1.5">{all ? known : known.slice(0, show)}</div>
       {known.length > show && <TextButton aria-expanded={all} onClick={() => setAll((v) => !v)} className="mt-1.5">{all ? 'Show fewer' : `Show all ${known.length}`}</TextButton>}
     </section>
+  );
+}
+
+/** A Details rail row whose value can be edited inline. */
+export function InlineRow({ label, value, display, field, type = 'text', options = [], canEdit = false, onSave, emptyAsString = false }) {
+  return (
+    <Row
+      label={label}
+      value={
+        <InlineCell
+          value={value}
+          display={display}
+          field={field}
+          type={type}
+          options={options}
+          label={label}
+          canEdit={canEdit}
+          onSave={onSave}
+          emptyAsString={emptyAsString}
+        />
+      }
+    />
   );
 }

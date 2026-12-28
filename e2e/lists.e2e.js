@@ -1,6 +1,26 @@
 // Work and Contacts are one list each: kinds of project are a filter, and views sit in one row (decision 206).
 import { expect, test } from './app.mjs';
 
+test('every view of Deals, Properties and Work opens', async ({ page, open }) => {
+  for (const [at, menu, views] of [['/deals', 'Layout', ['Board', 'Map', 'Table']], ['/portfolio', 'Show properties as', ['Map', 'List']], ['/tasks', 'View', ['Board', 'List']]]) {
+    const errors = await open(at);
+    for (const view of views) {
+      await page.getByRole('button', { name: new RegExp(`^${menu}`) }).first().click();
+      await page.getByRole('menuitem', { name: view, exact: true }).click();
+      await expect(page.getByText('This page ran into an error')).toHaveCount(0);
+    }
+    expect(errors).toEqual([]);
+  }
+});
+
+test('Work can be grouped by status', async ({ page, open }) => {
+  await open('/tasks');
+  await page.getByRole('button', { name: /^Group tasks by/ }).click();
+  await page.getByRole('menuitem', { name: 'Status', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Group tasks by: Status' })).toBeVisible();
+  await expect(page.getByText('This page ran into an error')).toHaveCount(0);
+});
+
 test('Work shows one kind of project from its filter, and its old address still does', async ({ page, open }) => {
   await open('/tasks');
   await page.getByRole('button', { name: 'Filter', exact: true }).click();

@@ -53,7 +53,7 @@ describe('signing in', () => {
 
   it('is needed by every route except the few that check something else', async () => {
     const open = ['/api/health', '/api/auth/status', '/api/auth/setup', '/api/auth/login', '/api/auth/link', '/api/auth/link/redeem', '/api/auth/passkeys/login/options', '/api/auth/passkeys/login/verify', '/api/freeagent/callback', '/api/storage/gdrive/callback', '/api/google/callback', '/api/recipes/webhooks/telegram',
-      '/api/calendar/feed/:file', '/api/approvals/signed/:token', '/api/whatsapp/webhook', '/webhooks/calls/:provider', '/webhooks/sms/:provider'];
+      '/api/calendar/feed/:file', '/api/approvals/signed/:token', '/api/whatsapp/webhook', '/api/public/sign/:token', '/api/public/sign/:token/file', '/api/public/sign/:token/certificate', '/api/public/share/:token', '/api/public/share/:token/unlock', '/api/public/share/:token/pdf', '/webhooks/calls/:provider', '/webhooks/sms/:provider'];
     const at = [];
     let checked = 0;
     for (const line of app.printRoutes({ commonPrefix: false }).split('\n')) {

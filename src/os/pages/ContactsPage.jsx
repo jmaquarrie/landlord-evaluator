@@ -9,6 +9,7 @@ import RecordDrawer from '../components/RecordDrawer.jsx';
 import { hashQuery, navigate, useNewLink } from '../../router.js';
 import ListBar, { ListFrame } from '../components/ListBar.jsx';
 import ListTable from '../components/ListTable.jsx';
+import BulkBar from '../components/BulkBar.jsx';
 import ColumnEditor from '../components/ColumnEditor.jsx';
 import { useContactViews } from '../components/ContactViews.jsx';
 import { usePhone } from '../../lib/phone.js';
@@ -21,6 +22,9 @@ import { dayMonth } from '../format.js';
 import { ownerName } from '../components/RecordOwner.jsx';
 
 import { companyLookup, tradeCounts } from '../../lib/contactDirectory.js';
+import { evaluateFilterRules, groupListRows } from '../../lib/filterEngine.js';
+import { EMPTY_RULE_FILTER } from '../components/FilterBuilder.jsx';
+import { useSavedViews } from '../useSavedViews.js';
 import FormModal, { Fields, More, Rows } from '../components/FormModal.jsx';
 import { needsOwnFields } from '../../lib/formWords.js';
 import { DEFAULT_VIEW, countViews, deleteView, saveView, savedViews, viewHref, viewNamed } from '../../lib/contactViews.js';
@@ -78,6 +82,9 @@ function Contacts({ initialTab = 'contacts' }) {
   const [q, setQ] = useState('');
   const [trade, setTrade] = useState(wanted.trade ?? null);
   const [kind, setKind] = useState(wanted.kind || '');
+  const [ruleFilter, setRuleFilter] = useState(wanted.ruleFilter || EMPTY_RULE_FILTER);
+  const [groupByKey, setGroupByKey] = useState(wanted.groupBy || '');
+  const contactSavedViews = useSavedViews('contacts');
   const [choosing, setChoosing] = useState(false);
   const [picking, setPicking] = useState(false); // ticks on a phone's simple rows
   const phone = usePhone();
@@ -159,6 +166,21 @@ function Contacts({ initialTab = 'contacts' }) {
   const [contactLimit, setContactLimit] = useState(PAGE_SIZE);
   const [companyLimit, setCompanyLimit] = useState(PAGE_SIZE);
   const contactById = useMemo(() => new Map((contacts.data || []).map(c => [c.id,c])), [contacts.data]);
+  const contactFilterFields = useMemo(() => {
+    const kinds = [...new Set((contacts.data || []).map((x) => x.kind).filter(Boolean))].sort();
+    return [
+      { key: 'name', label: 'Name', type: 'text' },
+      { key: 'kind', label: 'Type', type: 'select', options: kinds.map((k) => ({ value: k, label: k })) },
+      { key: 'company', label: 'Company', type: 'text', get: (c) => companyFor(c)?.name || c.company || '' },
+      { key: 'email', label: 'Email', type: 'text' },
+      { key: 'phone', label: 'Phone', type: 'text' },
+      { key: 'core_team', label: 'Core team', type: 'boolean' },
+      { key: 'trades', label: 'Trades', type: 'text' },
+      { key: 'tags', label: 'Tags', type: 'text' },
+      { key: 'next_follow_up_on', label: 'Follow up', type: 'date' },
+    ];
+  }, [contacts.data, companyFor]);
+
   const rows = useMemo(() => {
     let r = contacts.data || [];
     const f = view.filter || {};
@@ -173,6 +195,7 @@ function Contacts({ initialTab = 'contacts' }) {
         return [c.name, c.company, linked, c.email, c.phone, ...(c.tags || []), ...(c.trades || [])].some((x) => x?.toLowerCase().includes(n));
       });
     }
+    r = evaluateFilterRules(r, ruleFilter, contactFilterFields);
     const val = (c) => {
       if (view.sort.startsWith('custom.')) return c.custom?.[view.sort.slice(7)];
       if (view.sort === 'company') return companyFor(c)?.name || c.company || '';
@@ -185,7 +208,7 @@ function Contacts({ initialTab = 'contacts' }) {
       const cmp = typeof x === 'number' && typeof y === 'number' ? x - y : collator.compare(x,y);
       return view.dir === 'desc' ? -cmp : cmp;
     });
-  }, [contacts.data, companyFor, view, trade, kind, q]);
+  }, [contacts.data, companyFor, view, trade, kind, q, ruleFilter, contactFilterFields]);
 
   const contactCountByCompany = useMemo(() => {
     const counts = new Map();
@@ -255,15 +278,23 @@ function Contacts({ initialTab = 'contacts' }) {
   const keepView = async () => {
     const name = await promptDialog({ title: 'Save this view', label: 'View name', value: view.name === 'All' ? '' : view.name, confirmLabel: 'Save view' });
     if (!name) return;
-    saveView({ ...view, name, trade, kind });
+    const saved = { ...view, name, trade, kind, ruleFilter, groupBy: groupByKey };
+    saveView(saved);
+    contactSavedViews.save(name, saved);
     navigate(viewHref(name).slice(1));
   };
-  const dropView = () => { deleteView(view.name); navigate('/contacts'); };
+  const dropView = () => {
+    deleteView(view.name);
+    contactSavedViews.remove(view._id || view.name);
+    navigate('/contacts');
+  };
   const applyView = (v) => {
     setView(v);
     setContactLimit(PAGE_SIZE);
     setTrade(v.trade ?? null);
     setKind(v.kind || '');
+    setRuleFilter(v.ruleFilter || EMPTY_RULE_FILTER);
+    setGroupByKey(v.groupBy || '');
     setSelected(new Set());
   };
   if (wanted.name !== view.name) applyView(wanted); // another view was picked in the bar
@@ -502,7 +533,9 @@ function Contacts({ initialTab = 'contacts' }) {
         <ListTable name="companies" label="Companies" columns={companyColumns} rows={companyRows.slice(0, companyLimit)} allRows={companyRows} sort={companySort} onSort={sortCompaniesBy}
           rowProps={(co) => ({ onContextMenu: (e) => companyMenu(e, co) })}
           phone={(co) => ({ lead: <Avatar company name={co.name} />, title: co.name, sub: [co.kind, co.phone || co.email].filter(Boolean).join(' · '), right: contactCountByCompany.get(co.id) || 0, actions: <IconButton icon="more" label={`Actions for ${co.name}`} onClick={(e) => companyMenu(e, co)} /> })}
-          onOpen={(co) => { rememberSequence('company', companyRows.map((x) => x.id)); navigate(`/company/${encodeURIComponent(co.id)}`); }} />
+          onOpen={(co) => { rememberSequence('company', companyRows.map((x) => x.id)); navigate(`/company/${encodeURIComponent(co.id)}`); }}
+          onPeek={(co) => setPeek({ type: 'company', id: co.id })}
+          quickAdd={canWrite ? { label: 'New company', onClick: () => setEditingCompany({}) } : undefined} />
       )}
       {more(Math.min(companyLimit, companyRows.length), companyRows.length, 'companies', () => setCompanyLimit((n) => n + PAGE_SIZE))}
     </ListFrame>
@@ -573,58 +606,59 @@ function Contacts({ initialTab = 'contacts' }) {
                 session.isAdmin && { label: 'Edit trades', onClick: () => navigate('/settings/lists') },
               ]}
               sort={{ label: 'Sort contacts', value: view.sort, dir: view.dir, options: [{ value: 'name', label: 'Name' }, ...allColumns.map((c) => ({ value: c.key, label: c.label }))], onChange: (sort) => setView((v) => ({ ...v, sort })), onDir: (dir) => setView((v) => ({ ...v, dir })) }}
+              groupBy={{
+                label: 'Group contacts by',
+                value: groupByKey,
+                onChange: setGroupByKey,
+                options: [
+                  { value: '', label: 'None' },
+                  { value: 'kind', label: 'Type' },
+                  { value: 'company', label: 'Company' },
+                  { value: 'owner_user_id', label: 'Record owner' },
+                ],
+              }}
               filters={[
                 kindFilter(contacts.data || [], (v) => { setKind(v); narrowed(); }),
                 { key: 'trade', label: 'Trade', value: trade || '', options: [{ value: '', label: 'Every trade' }, ...trades.map((t) => ({ value: t, label: `${t} (${counts.get(t) || 0})` }))], onChange: (v) => { setTrade(v || null); narrowed(); } },
               ]}
+              ruleFilter={{ fields: contactFilterFields, value: ruleFilter, onChange: (next) => { setRuleFilter(next); narrowed(); } }}
               search={{ label: 'Search contacts', value: q, onChange: (v) => { setQ(v); narrowed(); } }}
-              onClear={() => { setQ(''); setTrade(null); setKind(''); narrowed(); }} />
-            {selected.size > 0 && canWrite && (
-              <div className="no-scrollbar flex flex-nowrap items-center gap-2 overflow-x-auto bg-solid px-3 py-2">
-                <span className="mr-1 shrink-0 whitespace-nowrap text-xs font-semibold text-brand-bright">{selected.size} selected</span>
-                <Button variant="inverse" onClick={() => patchMany(() => ({ core_team: false }))}>
-                  Remove from core team
-                </Button>
-                <Picker look="bare"
-                  aria-label="Tag trade"
-                  className="h-7 shrink-0 rounded-lg border-0 bg-white/10 px-2 text-xs text-white"
-                  value=""
-                  onChange={(e) => {
-                    const t = e.target.value;
-                    if (t) patchMany((c) => (c.trades?.includes(t) ? null : { trades: [...(c.trades || []), t] }));
-                  }}
-                >
-                  <option value="">Tag trade…</option>
-                  {trades.map((t) => (
-                    <option key={t} value={t} className="text-ink">
-                      {t}
-                    </option>
-                  ))}
-                </Picker>
-                <Button
-                 
-                  variant="inverse"
-                  onClick={async () => {
+              onClear={() => { setQ(''); setTrade(null); setKind(''); setRuleFilter(EMPTY_RULE_FILTER); narrowed(); }} />
+            <BulkBar
+              count={canWrite ? selected.size : 0}
+              label="Selected contacts actions"
+              onClear={() => setSelected(new Set())}
+              actions={[
+                { label: 'Add to core team', icon: 'star', onClick: () => patchMany(() => ({ core_team: true })) },
+                { label: 'Remove from core team', onClick: () => patchMany(() => ({ core_team: false })) },
+                {
+                  label: 'Add tag',
+                  icon: 'tag',
+                  onClick: async () => {
                     const t = await promptDialog({ title: 'Add a tag', label: 'Tag', confirmLabel: 'Add tag' });
                     if (t) patchMany((c) => (c.tags?.includes(t) ? null : { tags: [...(c.tags || []), t] }));
-                  }}
-                >
-                  Add tag
-                </Button>
-                {recipes && <Button variant="inverse" onClick={() => setEnrolling(true)}>Enrol in a recipe</Button>}
-                <Button variant="inverse" onClick={exportCsv}>
-                  Export CSV
-                </Button>
-                <Button variant="danger" onClick={() => archive([...selected])}>
-                  Delete
-                </Button>
-                <div className="ml-auto shrink-0">
-                  <Button variant="primary" onClick={() => patchMany(() => ({ core_team: true }))}>
-                    Add to core team
-                  </Button>
-                </div>
-              </div>
-            )}
+                  },
+                },
+                recipes && { label: 'Enrol in a recipe', onClick: () => setEnrolling(true) },
+                { label: 'Export CSV', icon: 'download', onClick: exportCsv },
+                { label: 'Delete', icon: 'trash', danger: true, onClick: () => archive([...selected]) },
+              ]}
+            >
+              <Picker
+                aria-label="Tag trade"
+                className="w-auto min-w-[8rem]"
+                value=""
+                onChange={(e) => {
+                  const t = e.target.value;
+                  if (t) patchMany((c) => (c.trades?.includes(t) ? null : { trades: [...(c.trades || []), t] }));
+                }}
+              >
+                <option value="">Tag trade…</option>
+                {trades.map((t) => (
+                  <option key={t} value={t}>{t}</option>
+                ))}
+              </Picker>
+            </BulkBar>
             {enrolling && <EnrolRecords recordType="contact" recordIds={[...selected]} onClose={() => setEnrolling(false)} />}
             <div className="px-3 empty:hidden sm:px-5"><ErrorNotice error={error || contacts.error} /></div>
             {contacts.loading ? <div className="p-3 sm:p-5"><SkeletonTable rows={6} cols={5} /></div> : rows.length === 0 ? (
@@ -702,11 +736,25 @@ function Contacts({ initialTab = 'contacts' }) {
                   })}
                 </div>
             ) : (
-              <ListTable name="contacts" label="Contacts" columns={contactColumns} rows={visible} allRows={rows} sort={{ key: view.sort, dir: view.dir }} onSort={sortBy}
+              <ListTable name="contacts" label="Contacts" columns={contactColumns}
+                {...(groupByKey ? {
+                  groups: groupListRows(visible, (c) => {
+                    if (groupByKey === 'company') return companyFor(c)?.name || c.company || '';
+                    if (groupByKey === 'owner_user_id') return ownerName(session, c.owner_user_id) || '';
+                    return c[groupByKey] || '';
+                  }, { emptyLabel: 'Unset' }).map((g) => ({
+                    id: g.id,
+                    rows: g.rows,
+                    head: <><span className="truncate text-xs font-semibold text-ink">{g.label}</span><span className="shrink-0 text-xs font-normal tabular-nums text-muted">{g.rows.length}</span></>,
+                  })),
+                } : { rows: visible })}
+                allRows={rows} sort={{ key: view.sort, dir: view.dir }} onSort={sortBy}
                 rowProps={(c) => ({ onContextMenu: (e) => rowMenu(e, c), className: selected.has(c.id) ? 'bg-brand-soft/40' : undefined })}
                 phone={(c) => ({ tick: picking && tick(c), lead: <Avatar name={c.name} />, title: <>{c.name}{c.core_team && <Glyph name="star" filled className="ml-1 inline !h-3 !w-3 align-baseline" />}</>, sub: [c.kind, companyFor(c)?.name || c.company, c.do_not_call && 'Do not call'].filter(Boolean).join(' · '),
                   actions: <>{c.phone && !c.do_not_call && <IconButton icon="phone" label={`Call ${c.name}`} href={`tel:${c.phone}`} />}<IconButton icon="more" label={`Actions for ${c.name}`} onClick={(e) => rowMenu(e, c)} /></> })}
-                onOpen={(c) => { rememberSequence('contact', rows.map((r) => r.id)); navigate(`/contact/${c.id}`); }} />
+                onOpen={(c) => { rememberSequence('contact', rows.map((r) => r.id)); navigate(`/contact/${c.id}`); }}
+                onPeek={(c) => setPeek({ type: 'contact', id: c.id })}
+                quickAdd={canWrite ? { label: 'New contact', onClick: () => setEditing({}) } : undefined} />
             )}
             {more(visible.length, rows.length, rows.length === 1 ? 'contact' : 'contacts', () => setContactLimit((n) => n + PAGE_SIZE))}
           </ListFrame>

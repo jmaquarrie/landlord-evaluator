@@ -49,6 +49,11 @@ import briefRoutes from './routes/brief.js';
 import viewingReplyRoutes from './routes/viewingReply.js';
 import eventRoutes from './routes/events.js';
 import whatsappRoutes from './routes/whatsapp.js';
+import rentLedgerRoutes from './routes/rentLedger.js';
+import amortisationHpiRoutes from './routes/amortisationHpi.js';
+import signingRoutes from './routes/signing.js';
+import shareLinkRoutes from './routes/shareLinks.js';
+import savedViewRoutes from './routes/savedViews.js';
 import { sameSecret, sessionFromToken, usersExist } from './domain/auth.js';
 import { dropHidden, managerMay, redact } from './domain/areaRules.js';
 import { OWNER_SETTINGS } from './routes/config.js';
@@ -109,7 +114,7 @@ export async function buildApp({ db, attachmentsDir, apiToken, staticDir, maxUpl
 
   // Who is calling. Order: automation token, then a user's session token. With no users and no
   // automation token set, the server is open (first run / local use) and acts as the owner.
-  const PUBLIC = new Set(['/api/health', '/api/auth/status', '/api/auth/setup', '/api/auth/login', '/api/auth/link', '/api/auth/link/redeem', '/api/auth/passkeys/login/options', '/api/auth/passkeys/login/verify', '/api/freeagent/callback', '/api/storage/gdrive/callback', '/api/google/callback', '/api/recipes/webhooks/telegram', '/api/calendar/feed/:file', '/api/approvals/signed/:token', '/api/whatsapp/webhook']);
+  const PUBLIC = new Set(['/api/health', '/api/auth/status', '/api/auth/setup', '/api/auth/login', '/api/auth/link', '/api/auth/link/redeem', '/api/auth/passkeys/login/options', '/api/auth/passkeys/login/verify', '/api/freeagent/callback', '/api/storage/gdrive/callback', '/api/google/callback', '/api/recipes/webhooks/telegram', '/api/calendar/feed/:file', '/api/approvals/signed/:token', '/api/whatsapp/webhook', '/api/public/sign/:token', '/api/public/sign/:token/file', '/api/public/sign/:token/certificate', '/api/public/share/:token', '/api/public/share/:token/unlock', '/api/public/share/:token/pdf']);
   const readCookie = (header, name) => {
     if (!header) return null;
     for (const part of String(header).split(';')) {
@@ -268,6 +273,11 @@ export async function buildApp({ db, attachmentsDir, apiToken, staticDir, maxUpl
   await app.register(viewingReplyRoutes, { db, env: agent.env || process.env, ...(fetchImpl ? { fetchImpl } : {}) });
   await app.register(eventRoutes);
   await app.register(whatsappRoutes, { db, env: agent.env || process.env, notify: agent.notify || null });
+  await app.register(rentLedgerRoutes, { db, notify: agent.notify || null });
+  await app.register(amortisationHpiRoutes, { db, fetchImpl });
+  await app.register(signingRoutes, { db, storage, notify: agent.notify || null, env: agent.env || process.env });
+  await app.register(shareLinkRoutes, { db });
+  await app.register(savedViewRoutes, { db });
   await app.register(recordRoutes, { db, fetchImpl, ...(companiesHouseKey !== undefined ? { companiesHouseKey } : {}) });
 
   if (staticDir && existsSync(staticDir)) {

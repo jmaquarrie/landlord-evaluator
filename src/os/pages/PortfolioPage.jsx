@@ -1,8 +1,8 @@
 import EnrolRecords from '../components/EnrolRecords.jsx';
-import { RowTick, TickedBar, useTicked } from '../components/SelectRows.jsx';
+import { RowTick, useTicked } from '../components/SelectRows.jsx';
 import { PropertyEdit } from './PropertyPage.jsx';
 import { Suspense, lazy, useMemo, useState } from 'react';
-import { Button, Card, IconButton, Sections, Select, Tag, TextInput, Toggle, Heading, FigureRow, Stat } from '../../components/ui.jsx';
+import { Button, Card, IconButton, Picker, Sections, Select, Tag, TextInput, Toggle, Heading, FigureRow, Stat } from '../../components/ui.jsx';
 import InlineCell from '../components/InlineCell.jsx';
 import RecordDrawer from '../components/RecordDrawer.jsx';
 import { toastSaved } from '../toast.js';
@@ -13,6 +13,7 @@ import { DEFAULT_COLUMNS, MONEY_COLUMNS, RETURN_COLUMNS, allColumns, shownColumn
 import { ownerName } from '../components/RecordOwner.jsx';
 import ListBar, { ListFrame } from '../components/ListBar.jsx';
 import ListTable from '../components/ListTable.jsx';
+import BulkBar from '../components/BulkBar.jsx';
 import ColumnEditor from '../components/ColumnEditor.jsx';
 import PropertyPhoto from '../components/PropertyPhoto.jsx';
 import { navigate } from '../../router.js';
@@ -22,6 +23,10 @@ import { entityFilter, useSession } from '../session.jsx';
 import { CustomFieldInputs, EntityChip, EntityDot, ErrorNotice, Loading, PageHeader, RequireServer, SectionEmpty, SkeletonTable, Table, formatCustom, useFieldDefs } from '../components.jsx';
 import { ENTITY_KINDS, NATIONS, dayMonth, kindLabel, sharePct, todayIso, STRATEGIES } from '../format.js';
 import { stored } from '../../lib/format.js';
+import { evaluateFilterRules, groupListRows } from '../../lib/filterEngine.js';
+import { EMPTY_RULE_FILTER } from '../components/FilterBuilder.jsx';
+import { useSavedViews } from '../useSavedViews.js';
+import { promptDialog } from '../ConfirmDialog.jsx';
 import FormModal, { Fields, More } from '../components/FormModal.jsx';
 import { needsOwnFields } from '../../lib/formWords.js';
 
@@ -98,6 +103,10 @@ function PropertiesTab() {
   const [status, setStatus] = useState('');
   const [owner, setOwner] = useState('');
   const [search, setSearch] = useState('');
+  const [ruleFilter, setRuleFilter] = useState(EMPTY_RULE_FILTER);
+  const [groupByKey, setGroupByKey] = useKept('portfolio:groupBy', 'owner');
+  const [activeViewName, setActiveViewName] = useState('');
+  const propertySavedViews = useSavedViews('properties');
   const defs = useFieldDefs('property');
   const all = allColumns(defs.data).filter((c) => session.can('finance') || !MONEY_COLUMNS.includes(c.key));
   const shown = shownColumns(session.preferences?.portfolio, all);
@@ -174,6 +183,16 @@ function PropertiesTab() {
     strategy: (p) => inline(p, 'strategy', strategyOptions, strategyName(p)),
   };
   const sortBy = (key) => setSort((s) => ({ key, dir: s.key === key && s.dir === 'asc' ? 'desc' : 'asc' }));
+  const propertyFilterFields = useMemo(() => [
+    { key: 'name', label: 'Property', type: 'text' },
+    { key: 'postcode', label: 'Postcode', type: 'text' },
+    { key: 'status', label: 'Status', type: 'select', get: (p) => p.status || 'owned', options: statusOptions },
+    { key: 'strategy', label: 'Strategy', type: 'select', options: STRATEGIES },
+    { key: 'nation', label: 'Nation', type: 'select', options: NATIONS },
+    { key: 'tenure', label: 'Tenure', type: 'select', options: [{ value: 'freehold', label: 'Freehold' }, { value: 'leasehold', label: 'Leasehold' }, { value: 'share_of_freehold', label: 'Share of freehold' }] },
+    { key: 'rent', label: 'Rent', type: 'number', get: (p) => rents[p.id] ?? null },
+    { key: 'equity', label: 'Equity', type: 'number', get: (p) => equities.get(p.id) ?? null },
+  ], [statusOptions, rents, equities]);
   const keep = (p) => (!status || (p.status || 'owned') === status) && (!owner || (p.entity_id || 'unassigned') === owner)
     && [p.name, p.address, p.postcode].join(' ').toLowerCase().includes(search.trim().toLowerCase());
   const sortValue = sort.key && (held[sort.key] || (sort.key.startsWith('custom.') ? (p) => p.custom?.[sort.key.slice(7)] : sort.key === 'entity_id' ? (p) => session.entityById[p.entity_id]?.name : (p) => p[sort.key]));
@@ -183,6 +202,49 @@ function PropertiesTab() {
     if (x === '' || y === '') return (x === '') - (y === '');
     return (typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), 'en-GB', { numeric: true })) * (sort.dir === 'desc' ? -1 : 1);
   }) : natural(rows));
+  const filteredRows = evaluateFilterRules((list.data || []).filter(keep), ruleFilter, propertyFilterFields);
+  const effectiveGroup = view === 'list' ? (groupByKey === 'owner' && session.entity ? '' : groupByKey) : '';
+  const listGroups = useMemo(() => {
+    if (!effectiveGroup) return null;
+    if (effectiveGroup === 'owner') {
+      return groups.map((g) => ({
+        id: g.id,
+        rows: ordered(evaluateFilterRules(g.properties.filter(keep), ruleFilter, propertyFilterFields)),
+        head: <>
+          {g.entity && <EntityDot entity={g.entity} className="h-2.5 w-2.5 shrink-0" />}
+          <span className="truncate text-xs font-semibold text-ink">{g.name}</span>
+          <span className="shrink-0 text-xs font-normal tabular-nums text-muted">{g.properties.length} propert{g.properties.length === 1 ? 'y' : 'ies'}</span>
+        </>,
+      }));
+    }
+    const labelFor = (val) => {
+      if (effectiveGroup === 'status') return stored(val);
+      if (effectiveGroup === 'strategy') return STRATEGIES.find((s) => s.value === val)?.label || val;
+      if (effectiveGroup === 'nation') return NATIONS.find((n) => n.value === val)?.label || val;
+      return String(val);
+    };
+    return groupListRows(ordered(filteredRows), effectiveGroup, { labelFor, emptyLabel: 'Unset' }).map((g) => ({
+      id: g.id,
+      rows: g.rows,
+      head: <><span className="truncate text-xs font-semibold text-ink">{g.label}</span><span className="shrink-0 text-xs font-normal tabular-nums text-muted">{g.rows.length}</span></>,
+    }));
+  }, [effectiveGroup, groups, filteredRows, ruleFilter, propertyFilterFields]);
+  const savePropertyView = async () => {
+    const name = await promptDialog({ title: 'Save this view', label: 'View name', value: activeViewName, confirmLabel: 'Save view' });
+    if (!name) return;
+    await propertySavedViews.save(name, { view, sort, status, owner, ruleFilter, groupBy: groupByKey });
+    setActiveViewName(name);
+  };
+  const applyPropertyView = (v) => {
+    const cfg = v.config || {};
+    if (cfg.view) setView(cfg.view);
+    if (cfg.sort) setSort(cfg.sort);
+    setStatus(cfg.status || '');
+    setOwner(cfg.owner || '');
+    setRuleFilter(cfg.ruleFilter || EMPTY_RULE_FILTER);
+    setGroupByKey(cfg.groupBy ?? 'owner');
+    setActiveViewName(v.name);
+  };
   const makeColumns = (omitEntity = false) => [
     ...(session.isOwner ? [{ key: 'tick', label: '', className: 'hidden w-10 sm:table-cell', render: (p) => <span onClick={(e) => e.stopPropagation()}><RowTick ticked={ticked} id={p.id} name={p.name} /></span> }] : []),
     { key: 'name', label: 'Property', sortable: true, className: 'min-w-[200px]', render: (p) => (
@@ -219,7 +281,12 @@ function PropertiesTab() {
   const emptyState = <div className="p-3 sm:p-4"><SectionEmpty title="No properties yet" body={session.entities.length ? 'Add your first property, or switch to Household to see all of them.' : 'Create an owning entity first (Contacts › Owners), then add properties to it.'} /></div>;
   return (
     <>
-    <PageHeader title="Properties" main={writable.length > 0 && { label: 'New property', onClick: () => setAdding(true) }} />
+    <PageHeader title="Properties"
+      menu={[
+        { label: 'Save this view', icon: 'star', onClick: savePropertyView },
+        activeViewName && propertySavedViews.views.some((v) => v.name === activeViewName) && { label: 'Delete this view', danger: true, onClick: () => { propertySavedViews.remove(activeViewName); setActiveViewName(''); } },
+      ]}
+      main={writable.length > 0 && { label: 'New property', onClick: () => setAdding(true) }} />
     <ListFrame>
       {totals.count > 0 && tenancies.data && worth.data && (
         <FigureRow strip label="Portfolio in figures" className="list-top">
@@ -229,35 +296,90 @@ function PropertiesTab() {
           <Stat label="Loan to value" value={totals.value > 0 ? `${Math.round((totals.debt / totals.value) * 100)}%` : '—'} tone={totals.value > 0 && totals.debt / totals.value > 0.75 ? 'warning' : 'neutral'} hint="75% is the usual limit" />
         </FigureRow>
       )}
-      <ListBar view={{ title: 'Show properties as', label: view === 'map' ? 'Map' : 'List', icon: view === 'map' ? 'map' : 'table', items: [
-        { label: 'List', icon: 'table', selected: view === 'list', onClick: () => setView('list') },
-        { label: 'Map', icon: 'map', selected: view === 'map', onClick: () => setView('map') },
+      <ListBar view={{ title: 'Show properties as', label: activeViewName || (view === 'map' ? 'Map' : 'List'), icon: view === 'map' ? 'map' : 'table', items: [
+        { label: 'List', icon: 'table', selected: !activeViewName && view === 'list', onClick: () => { setActiveViewName(''); setView('list'); } },
+        { label: 'Map', icon: 'map', selected: !activeViewName && view === 'map', onClick: () => { setActiveViewName(''); setView('map'); } },
+        ...(propertySavedViews.views.length ? ['divider', ...propertySavedViews.views.map((v) => ({ label: v.name, icon: 'eye', selected: activeViewName === v.name, onClick: () => applyPropertyView(v) }))] : []),
       ] }}
         settings={[view === 'list' && { label: 'Edit columns', onClick: () => setEditingColumns(true) }]}
         sort={view === 'list' && { label: 'Sort properties', value: sort.key, dir: sort.dir, options: [{ value: '', label: place.size ? 'Weakest first' : 'Name' }, ...makeColumns().filter((c) => c.label && !(c.key === 'name' && !place.size)).map((c) => ({ value: c.key, label: c.label }))], onChange: (key) => setSort((s) => ({ ...s, key })), onDir: sort.key ? (dir) => setSort((s) => ({ ...s, dir })) : undefined }}
+        groupBy={view === 'list' && {
+          label: 'Group properties by',
+          value: groupByKey,
+          onChange: setGroupByKey,
+          options: [
+            { value: '', label: 'None' },
+            { value: 'owner', label: 'Owner' },
+            { value: 'status', label: 'Status' },
+            { value: 'strategy', label: 'Strategy' },
+            { value: 'nation', label: 'Nation' },
+          ],
+        }}
         filters={[
           { key: 'status', label: 'Status', value: status, onChange: setStatus, options: [{ value: '', label: 'Every status' }, ...statusOptions] },
           !session.entity && groups.length > 1 && { key: 'owner', label: 'Owner', value: owner, onChange: setOwner, options: [{ value: '', label: 'Every owner' }, ...groups.map((g) => ({ value: g.id, label: g.name }))] },
         ]}
+        ruleFilter={{ fields: propertyFilterFields, value: ruleFilter, onChange: setRuleFilter }}
         search={{ label: 'Search properties', value: search, onChange: setSearch }}
-        onClear={() => { setSearch(''); setStatus(''); setOwner(''); }}
+        onClear={() => { setSearch(''); setStatus(''); setOwner(''); setRuleFilter(EMPTY_RULE_FILTER); }}
         facts={`${list.data?.length ?? 0} ${session.entity ? `in ${session.entity.name}` : 'across all owners'}`} />
       <div className="px-3 empty:hidden sm:px-5"><ErrorNotice error={list.error} onRetry={list.reload} /><ErrorNotice error={books.error || worth.error || performance.error} /></div>
       {list.loading ? <div className="p-3 sm:p-5"><SkeletonTable rows={6} cols={5} /></div> : view === 'map' && list.data?.length ? (
-        <Suspense fallback={<Loading />}><PropertyMap rows={mapRows.filter((r) => keep(r.deal))} /></Suspense>
+        <Suspense fallback={<Loading />}><PropertyMap rows={mapRows.filter((r) => evaluateFilterRules([r.deal], ruleFilter, propertyFilterFields).length && keep(r.deal))} /></Suspense>
       ) : (
         <>
-        <div className="hidden px-5 py-2 empty:hidden sm:block">
-          <TickedBar ticked={ticked} total={list.data?.length || 0}><Button variant="primary" onClick={() => setEnrolling(true)}>Enrol in a recipe</Button></TickedBar>
-        </div>
-        <ListTable name="portfolio" label="Properties" phone={phoneRow} onRowClick={(p) => { rememberSequence('property', (list.data || []).map((x) => x.id)); navigate(`/property/${p.id}`); }} columns={makeColumns(useGrouping)}
+        <ListTable name="portfolio" label="Properties" phone={phoneRow}
+          onRowClick={(p) => { rememberSequence('property', (list.data || []).map((x) => x.id)); navigate(`/property/${p.id}`); }}
+          onPeek={(p) => setPeekId(p.id)}
+          quickAdd={writable.length > 0 ? { label: 'New property', onClick: () => setAdding(true) } : undefined}
+          columns={makeColumns(effectiveGroup === 'owner')}
           sort={sort.key ? sort : null} onSort={sortBy}
           empty={list.data?.length ? <p className="p-6 text-center text-sm text-muted">No properties match.</p> : emptyState}
-          {...(useGrouping ? { groups: groups.map((g) => ({ id: g.id, rows: ordered(g.properties.filter(keep)), head: <>
-            {g.entity && <EntityDot entity={g.entity} className="h-2.5 w-2.5 shrink-0" />}
-            <span className="truncate text-xs font-semibold text-ink">{g.name}</span>
-            <span className="shrink-0 text-xs font-normal tabular-nums text-muted">{g.properties.length} propert{g.properties.length === 1 ? 'y' : 'ies'}</span>
-          </> })) } : { rows: ordered((list.data || []).filter(keep)) })} />
+          {...(listGroups ? { groups: listGroups } : { rows: ordered(filteredRows) })} />
+        <BulkBar
+          count={ticked.ids.length}
+          label="Selected properties actions"
+          onClear={ticked.clear}
+          actions={[
+            session.isOwner && { label: 'Enrol in a recipe', onClick: () => setEnrolling(true) },
+            {
+              label: 'Export CSV',
+              icon: 'download',
+              onClick: () => {
+                const picked = (list.data || []).filter((p) => ticked.ids.includes(p.id));
+                const head = ['Name', 'Postcode', 'Status', 'Strategy', 'Owner'];
+                const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+                const lines = picked.map((p) => [p.name, p.postcode, p.status || 'owned', p.strategy || '', session.entityById[p.entity_id]?.name || ''].map(esc).join(','));
+                const url = URL.createObjectURL(new Blob([[head.map(esc).join(','), ...lines].join('\n')], { type: 'text/csv' }));
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `properties-${todayIso()}.csv`;
+                a.click();
+                URL.revokeObjectURL(url);
+              },
+            },
+          ]}
+        >
+          <Picker
+            aria-label="Set status for selected properties"
+            className="w-auto min-w-[8.5rem]"
+            value=""
+            onChange={async (e) => {
+              const nextStatus = e.target.value;
+              if (!nextStatus) return;
+              for (const pid of ticked.ids) {
+                const prop = (list.data || []).find((x) => x.id === pid);
+                if (prop && session.canWrite(prop.entity_id)) await api.patch(`/api/properties/${pid}`, { status: nextStatus });
+              }
+              ticked.clear();
+              list.reload();
+              toastSaved('Properties updated');
+            }}
+          >
+            <option value="">Set status…</option>
+            {statusOptions.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+          </Picker>
+        </BulkBar>
         </>
       )}
       {enrolling && <EnrolRecords recordType="property" recordIds={ticked.ids} onClose={() => setEnrolling(false)} onDone={ticked.clear} />}
