@@ -50,6 +50,7 @@ export const SECTION_BARS = [
     title: 'Portfolio',
     tabs: [
       page('portfolio', 'Properties', '#/portfolio', ['portfolio'], { when: (id) => !OWNER_IDS.includes(id) }),
+      page('strategy', 'Strategy', '#/strategy', ['strategy']),
       page('rental-rules', 'Rental rules', '#/rental-rules', ['rental-rules']),
       page('owners', 'Owners', '#/owners', ['owners', 'portfolio'], { when: (id) => !id || OWNER_IDS.includes(id) }),
     ],
@@ -168,6 +169,7 @@ export function sectionBarFor(section, id, { canNavigate = () => true, isOwner =
       page: current.label,
       ownTabs: Boolean(bar.ownTabs),
       tabs: bar.tabs.filter((t) => canNavigate(t.id)).map((t) => ({
+        id: t.id,
         label: t.label,
         href: t.pages[0].href,
         active: t === active,

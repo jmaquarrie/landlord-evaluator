@@ -12,8 +12,8 @@ export const AREAS = [
   { id: 'deals', group: 'Property', label: 'Deals and research', hint: 'Deals include your buying assumptions', pages: ['deals', 'deal-inbox', 'areas', 'rents'] },
   { id: 'contacts', group: 'People', label: 'Contacts and companies', pages: ['contacts', 'companies'] },
   { id: 'owners', group: 'People', label: 'Owners', hint: 'Who owns what, and their other income', pages: ['owners'] },
-  { id: 'finance', group: 'Money', label: 'Finance and reports', hint: 'Mortgages, insurance, transactions and dashboards, which name owners, projects and deals',
-    pages: ['finance', 'finance-transactions', 'finance-reports', 'finance-borrowing', 'finance-suppliers', 'growth', 'dashboards', 'reports'] },
+  { id: 'finance', group: 'Money', label: 'Finance and reports', hint: 'Mortgages, insurance, transactions, the strategy planner and dashboards, which name owners, projects and deals',
+    pages: ['finance', 'finance-transactions', 'finance-reports', 'finance-borrowing', 'finance-suppliers', 'growth', 'strategy', 'dashboards', 'reports'] },
   { id: 'recipes', group: 'Automations', label: 'Recipes, one-shots and tables', hint: 'A recipe can read any record, send email and place calls', pages: ['recipes', 'one-shots', 'call', 'engagement', 'tables'] },
 ];
 
@@ -24,7 +24,7 @@ const PAGE_AREA = Object.fromEntries(AREAS.flatMap((a) => a.pages.map((p) => [p,
 /** Pages every signed-in person has. Settings shows only their own account to anyone but an owner. */
 const EVERYONE = new Set(['today', 'settings']);
 /** Pages a member can do nothing on, so they aren't offered. */
-const NOT_FOR_MEMBERS = new Set(['engagement', 'recipes', 'one-shots', 'call', 'calls', 'history', 'scan', 'deal-inbox', 'lists', 'email', 'whatsapp', 'deals', 'viewings', 'chat', 'marketplace', 'tables', 'data-automation']);
+const NOT_FOR_MEMBERS = new Set(['engagement', 'recipes', 'one-shots', 'call', 'calls', 'history', 'scan', 'deal-inbox', 'lists', 'email', 'whatsapp', 'deals', 'viewings', 'chat', 'marketplace', 'tables', 'data-automation', 'strategy']);
 
 /**
  * May this person open a menu page? `who` is { role, areas }. Pages in no area (History, Chat,

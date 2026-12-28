@@ -86,6 +86,8 @@ function Project({ id, address }) {
 
   if (project.loading) return <SkeletonDetail />;
   if (project.error) return <RecordError error={project.error} name="Project" onRetry={project.reload} back={{ label: 'projects', href: '#/tasks' }} />;
+  // The template gives the order of the stages. Without it the wrong one opens, then closes again.
+  if (project.data.template_id && template.loading) return <SkeletonDetail />;
   const p = project.data;
   const canWrite = session.canWrite(p.entity_id);
   const list = [...(tasks.data || [])].sort((a,b)=>Date.parse(a.created_at)-Date.parse(b.created_at));

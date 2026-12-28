@@ -54,6 +54,7 @@ import amortisationHpiRoutes from './routes/amortisationHpi.js';
 import signingRoutes from './routes/signing.js';
 import shareLinkRoutes from './routes/shareLinks.js';
 import savedViewRoutes from './routes/savedViews.js';
+import strategyRoutes from './routes/strategy.js';
 import { sameSecret, sessionFromToken, usersExist } from './domain/auth.js';
 import { dropHidden, managerMay, redact } from './domain/areaRules.js';
 import { OWNER_SETTINGS } from './routes/config.js';
@@ -278,6 +279,7 @@ export async function buildApp({ db, attachmentsDir, apiToken, staticDir, maxUpl
   await app.register(signingRoutes, { db, storage, notify: agent.notify || null, env: agent.env || process.env });
   await app.register(shareLinkRoutes, { db });
   await app.register(savedViewRoutes, { db });
+  await app.register(strategyRoutes, { db, env: agent.env || process.env, ...(fetchImpl ? { fetchImpl } : {}) });
   await app.register(recordRoutes, { db, fetchImpl, ...(companiesHouseKey !== undefined ? { companiesHouseKey } : {}) });
 
   if (staticDir && existsSync(staticDir)) {

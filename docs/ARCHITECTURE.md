@@ -392,6 +392,14 @@ Google's picker, loaded in `AttachmentsPanel`), `POST /api/attachments/:type/:id
 
 `people.other_income` is an owner-only column (`ownerOnlyColumns` in `resources.js`): members never see or filter on it.
 
+### Strategy planner (`routes/strategy.js`, `domain/strategy.js`; finance area, not managers)
+
+`GET /api/strategy` gives the records a plan starts from (homes, loans, cash, live deals, Buy box, rules, `strategy_areas`),
+the plan on screen and the saved ones. `PUT /api/strategy/current` keeps the one on screen, `POST`, `PUT` and `DELETE
+/api/strategy/plans` the named ones, and `POST /api/strategy/ask` has the agent chosen for Strategy planner in Settings › AI
+suggest changes, which the browser checks and works out. A plan holds only what was changed. The month-by-month sums are
+`src/lib/finance/planner.js` (no app words or records in it) and `src/lib/strategyPlan.js` joins them to the records.
+
 ## Attention (0.2.0)
 
 `domain/attention.js` decides what needs someone, once. `GET /api/today` (one summary request), the

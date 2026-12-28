@@ -121,7 +121,7 @@ const RULES = [
   ['POST', /^\/api\/investor\/(start|complete)$/, ['finance', 'deals']],
   [null, /^\/api\/investor\/history\/:id$/, 'owner'], // everything that happened at a property
   ['GET', /^\/api\/reports\/vacancies$/, ['finance', 'properties']],
-  [null, /^\/api\/(freeagent|reports|report-builder|review|statements|ledger|lender-pack|investor|goals\/progress|metrics|advice|agent-watch)(\/|$)/, 'finance'],
+  [null, /^\/api\/(freeagent|reports|report-builder|review|statements|ledger|lender-pack|investor|goals\/progress|metrics|advice|agent-watch|strategy)(\/|$)/, 'finance'],
   [null, /^\/api\/rent-ledger(\/|$)/, ['finance', 'properties']],
   [null, /^\/api\/steps-taken\/:type\/:id$/, (req, db, may) => may('recipes') && may(typeArea(req.params.type))],
   [null, /^\/api\/(recipes|runs|tables|today-notices|engagement)(\/|$)/, 'recipes'],
