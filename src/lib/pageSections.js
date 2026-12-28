@@ -92,6 +92,7 @@ export const FINANCE_TABS = ordered([
     { id: 'overview', label: 'Overview', main: true },
   ] },
   { id: 'transactions', nav: 'finance-transactions', label: 'Transactions', sections: [
+    { id: 'rent-ledger', label: 'Rent ledger', hint: 'Expected rent vs statements and bank' },
     { id: 'bank', label: 'Bank', hint: 'Did each agent payment arrive?' },
     { id: 'transactions', label: 'Transactions', main: true },
   ] },

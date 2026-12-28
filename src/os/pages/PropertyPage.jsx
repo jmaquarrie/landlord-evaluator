@@ -23,6 +23,7 @@ import { CustomFieldInputs, EntityChip, ErrorNotice, RecordError, Loading, Requi
 import DriveFiles from '../DriveFiles.jsx';
 import LinkedRecords from '../components/LinkedRecords.jsx';
 import { RecordModal, RecordSection } from '../records.jsx';
+import RentLedgerPanel from '../components/RentLedgerPanel.jsx';
 import { HOME_FIELDS, INSURANCE_FIELDS, LOAN_FIELDS, RENT_FREQUENCIES, complianceFields, money, monthlyRent, tenancyFields } from '../fields.js';
 import { AreaFlags } from './PlanningPage.jsx';
 import { WhatToDo } from './AdvicePage.jsx';
@@ -248,6 +249,7 @@ function Tenancy({ p, canWrite }) {
         { key: 'visited_on', label: 'Date', render: (v) => dayMonth(v.visited_on) },
         { wrap: true, className: 'min-w-[200px]', key: 'notes', label: 'What you found', render: (v) => v.notes || '—' },
       ]} />
+    <RentLedgerPanel propertyId={p.id} canWrite={canWrite} />
     </div>
   );
 }
