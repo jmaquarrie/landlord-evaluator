@@ -24,8 +24,8 @@ const TILES = { danger: 'bg-rose-50 text-rose-700', warning: 'bg-amber-50 text-a
 function BriefRow({ item, busy, onAnswer, on }) {
   const tone = item.urgent ? 'danger' : item.legal ? 'warning' : 'neutral';
   return (
-    <li className="flex items-center gap-2.5 py-2.5">
-      <span aria-hidden="true" className={cx('hidden h-7 w-7 shrink-0 items-center justify-center rounded-lg sm:flex', TILES[tone])}><Glyph name={KIND_ICONS[item.kind] || 'flag'} /></span>
+    <li className="flex items-start gap-2.5 py-2.5">
+      <span aria-hidden="true" className={cx('mt-0.5 hidden h-7 w-7 shrink-0 items-center justify-center rounded-lg sm:flex', TILES[tone])}><Glyph name={KIND_ICONS[item.kind] || 'flag'} /></span>
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <span className="text-sm font-medium leading-snug text-ink">{on ? item.title.replace(` · ${on}`, '') : item.title}</span>
