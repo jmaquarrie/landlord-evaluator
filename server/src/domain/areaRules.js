@@ -65,7 +65,7 @@ const PLACE = ['properties', 'deals'];
 // First match wins. [methods or null for all, address, who]
 const RULES = [
   // Their own account, and what every page needs
-  [null, /^\/api\/(auth|notifications|brief|push|today|events|health|record-names|voice)(\/|$)/, 'own'],
+  [null, /^\/api\/(auth|notifications|brief|push|today|events|health|record-names|voice|saved-views)(\/|$)/, 'own'],
   [null, /^\/api\/public\/(sign|share)(\/|$)/, 'own'],
   [null, /^\/api\/signing(\/|$)/, ['properties', 'finance']],
   [null, /^\/api\/share-links(\/|$)/, ['finance', 'deals', 'properties']],

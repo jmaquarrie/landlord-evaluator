@@ -1,6 +1,6 @@
 // The first menu over Contacts: everyone, your views, companies and smart lists. Each has its own address.
 import { useEffect, useReducer } from 'react';
-import { PRESET_VIEWS, savedViews, viewCounts, viewHref, viewNamed, watchViews } from '../../lib/contactViews.js';
+import { PRESET_VIEWS, replaceSavedViews, savedViews, viewCounts, viewHref, viewNamed, watchViews } from '../../lib/contactViews.js';
 import { hashQuery, navigate } from '../../router.js';
 import { api, useLoad } from '../api.js';
 import { useSession } from '../session.jsx';
@@ -13,6 +13,15 @@ export function useContactViews(section, id) {
   const [, redraw] = useReducer((n) => n + 1, 0);
   useEffect(() => watchViews(redraw), []);
   const canLists = session.isOwner && session.canOpen('lists');
+  const ready = session.status === 'ready';
+  const remoteViews = useLoad(() => (ready ? api.get('/api/saved-views', { scope: 'contacts' }).catch(() => null) : Promise.resolve(null)), `saved-views:contacts:${ready}`, { remember: true });
+  useEffect(() => {
+    if (!ready || !Array.isArray(remoteViews.data) || !remoteViews.data.length) return;
+    const mapped = remoteViews.data.map((r) => ({ ...(r.config || {}), name: r.name, _id: r.id, is_shared: r.is_shared }));
+    const localNames = new Set(savedViews().map((v) => v.name.toLowerCase()));
+    const merged = [...savedViews(), ...mapped.filter((m) => !localNames.has(m.name.toLowerCase()))];
+    if (merged.length !== savedViews().length) replaceSavedViews(merged);
+  }, [ready, remoteViews.data]);
   const lists = useLoad(() => (canLists ? api.get('/api/data-automation') : Promise.resolve(null)), `contact-lists-${canLists}-${section}-${id || ''}`, { remember: true });
   const counts = viewCounts();
   const view = section === 'contacts' ? viewNamed(hashQuery().view).name : null;

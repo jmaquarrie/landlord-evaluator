@@ -53,6 +53,7 @@ import rentLedgerRoutes from './routes/rentLedger.js';
 import amortisationHpiRoutes from './routes/amortisationHpi.js';
 import signingRoutes from './routes/signing.js';
 import shareLinkRoutes from './routes/shareLinks.js';
+import savedViewRoutes from './routes/savedViews.js';
 import { sameSecret, sessionFromToken, usersExist } from './domain/auth.js';
 import { dropHidden, managerMay, redact } from './domain/areaRules.js';
 import { OWNER_SETTINGS } from './routes/config.js';
@@ -276,6 +277,7 @@ export async function buildApp({ db, attachmentsDir, apiToken, staticDir, maxUpl
   await app.register(amortisationHpiRoutes, { db, fetchImpl });
   await app.register(signingRoutes, { db, storage, notify: agent.notify || null });
   await app.register(shareLinkRoutes, { db });
+  await app.register(savedViewRoutes, { db });
   await app.register(recordRoutes, { db, fetchImpl, ...(companiesHouseKey !== undefined ? { companiesHouseKey } : {}) });
 
   if (staticDir && existsSync(staticDir)) {
