@@ -1,7 +1,7 @@
 // Settings › Appearance: light or dark, colours, font, text size, menus and what is behind the page (F-362).
 // Each choice shows straight away and is saved to your account, so it follows you to other devices.
 import { useEffect, useState } from 'react';
-import { Backdrop } from '../../components/DataBackground.jsx';
+import { Backdrop } from '../../components/BackgroundCanvas.jsx';
 import { Button, Card, Chip, Field, Glyph, Segmented, Toggle, cx } from '../../components/ui.jsx';
 import { ACCENTS, DEFAULT_APPEARANCE, FONTS, MENUS, MODES, PAGES, PATTERNS, SCHEMES, TEXT_SIZES, applyAppearance, pageImage, savedAppearance, schemeOf } from '../../lib/appearance.js';
 import { ErrorNotice } from '../components.jsx';

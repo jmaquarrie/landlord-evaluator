@@ -61,7 +61,15 @@ function settingsSearch() {
       if (name !== id) return undefined;
       const { entries, files } = settingsIndex(root);
       files.forEach((file) => this.addWatchFile(file));
-      return `export default ${JSON.stringify(entries)};`;
+      const byPage = new Map();
+      for (const e of entries) {
+        if (!byPage.has(e.page)) byPage.set(e.page, new Map());
+        const cm = byPage.get(e.page);
+        if (!cm.has(e.card)) cm.set(e.card, []);
+        cm.get(e.card).push(e.text);
+      }
+      const packed = [...byPage.entries()].map(([p, cm]) => [p, [...cm.entries()]]);
+      return `const d=${JSON.stringify(packed)};export default d.flatMap(([page,c])=>c.flatMap(([card,t])=>t.map((text)=>({page,card,text}))));`;
     },
   };
 }
@@ -71,7 +79,11 @@ export default defineConfig({
   define: {
     __APP_VERSION__: JSON.stringify(APP_VERSION),
   },
+  esbuild: {
+    legalComments: 'none',
+  },
   build: {
+    target: 'es2022',
     rollupOptions: {
       output: {
         manualChunks(id) {
@@ -79,6 +91,8 @@ export default defineConfig({
           if (/node_modules\/(react|react-dom|scheduler)\//.test(id)) return 'react-vendor';
           if (/node_modules\/(recharts|d3-|victory-vendor)/.test(id)) return 'charts-vendor';
           if (/node_modules\/leaflet\//.test(id)) return 'map-vendor';
+          if (/node_modules\/pdf-lib\//.test(id)) return 'pdf-vendor';
+          if (/node_modules\/@telnyx\//.test(id)) return 'telnyx-vendor';
           return undefined;
         },
       },

@@ -111,13 +111,15 @@ export function SessionProvider({ children }) {
     setState((s) => ({ ...s, status: 'loading', error: null }));
     try {
       const cfg = { url: server.url, token: server.token };
-      const status = await request('GET', '/api/auth/status', undefined, { cfg });
-      let me = null;
-      try {
-        me = await request('GET', '/api/auth/me', undefined, { cfg });
-      } catch (e) {
-        if (e.status !== 401) throw e;
-      }
+      const maybeSignedIn = Boolean(cfg.token || lastWho());
+      const [status, meResult, preEntities] = await Promise.all([
+        request('GET', '/api/auth/status', undefined, { cfg }),
+        request('GET', '/api/auth/me', undefined, { cfg }).catch((e) => (e.status === 401 ? null : Promise.reject(e))),
+        maybeSignedIn
+          ? request('GET', '/api/entities', undefined, { cfg, query: { sort: 'name' } }).catch((e) => (e.status === 401 ? null : Promise.reject(e)))
+          : Promise.resolve(null),
+      ]);
+      const me = meResult;
       if (!me) {
         setState({ status: status.usersExist ? 'signin' : 'setup', me: null, entities: [], error: null, magicLinks: !!status.magicLinks });
         return;
@@ -128,7 +130,7 @@ export function SessionProvider({ children }) {
         : (me.user?.preferences || {});
       writeCachedPrefs(me.user?.id, serverPrefs);
       try { localStorage.setItem(WHO_KEY, JSON.stringify({ role: me.isOwner ? 'owner' : me.user?.role || 'member', areas: me.areas || [] })); } catch { /* storage blocked */ }
-      const entities = await request('GET', '/api/entities', undefined, { cfg, query: { sort: 'name' } });
+      const entities = preEntities ?? await request('GET', '/api/entities', undefined, { cfg, query: { sort: 'name' } });
       setState({ status: 'ready', me: { ...me, preferences: serverPrefs, usersExist: status.usersExist }, entities, error: null });
     } catch (error) {
       setState({ status: 'error', me: null, entities: [], error });
