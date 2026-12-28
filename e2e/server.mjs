@@ -99,13 +99,25 @@ const cleaner = await put('invoicing/senders', { person_id: cleanerPerson.id, na
 const billed = { to_name: 'Sample Lettings', to_address: '3 Sample Road, Blackpool', to_email: 'office@example.com', dated_on: day(-20), terms_days: 14 };
 const invoice = await add('invoicing/invoices', { ...billed, sender_id: sender.id, property_id: property.id, lines: [{ description: 'Management fee', quantity: '1', price: '120' }] });
 await add(`invoicing/invoices/${invoice.id}/issue`, {});
+// Two that are in FreeAgent as well: one part paid and edited there, and one sent there as a draft.
+const inFreeagent = async (dated, copy) => {
+  const { id } = await add('invoicing/invoices', { ...billed, sender_id: sender.id, dated_on: day(dated), lines: [{ description: 'Management fee', quantity: '1', price: '200' }] });
+  const { number, due_on } = await add(`invoicing/invoices/${id}/issue`, {});
+  const row = { reference: number, dated_on: day(dated), due_on, total_value: 200, due_value: 200, paid_value: 0, status: 'Draft', items: [{ description: 'Management fee', quantity: 1, price: 200 }], ...copy };
+  await db.query(`INSERT INTO invoices (id, entity_id, freeagent_url, contact_name, ${Object.keys(row).join(', ')}) VALUES ($1, $2, $3, 'Sample Lettings', ${Object.keys(row).map((_, i) => `$${i + 4}`).join(', ')})`,
+    [`fa-${id}`, entity.id, `https://api.freeagent.com/v2/invoices/${id}`, ...Object.values(row).map((v) => (Array.isArray(v) ? JSON.stringify(v) : v))]);
+  await db.query('UPDATE sales_invoices SET freeagent_invoice_id = $2 WHERE id = $1', [id, `fa-${id}`]);
+  return id;
+};
+const editedInvoice = await inFreeagent(-3, { status: 'Open', total_value: 220, due_value: 120, paid_value: 100, items: [{ description: 'Management fee', quantity: 1, price: 220 }] });
+const sentInvoice = await inFreeagent(-2, {});
 const draftInvoice = await add('invoicing/invoices', { ...billed, sender_id: cleaner.id, dated_on: day(0), lines: [{ description: 'Cleaning', quantity: '3', price: '18.50' }] });
 await add('users', { email: 'manager@example.com', name: 'Robin Manager', password: 'correct-horse-battery-9', role: 'manager', areas: ['calendar', 'properties', 'work', 'contacts'] });
 const login = await fetch(`${base}/api/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: 'manager@example.com', password: 'correct-horse-battery-9' }) });
 const managerCookie = login.headers.get('set-cookie').split(';')[0];
 
 await writeFile(path.join(import.meta.dirname, '.state.json'), JSON.stringify({ cookie, managerCookie, ids: {
-  property: property.id, project: project.project?.id || project.id, contact: agent.id, company: company.id, entity: entity.id, statement: statement.id, deal: 'd1', invoice: invoice.id, draftinvoice: draftInvoice.id, dashboard: dashboard.id, report: madeReports[0].id, pivot: rates.id,
+  property: property.id, project: project.project?.id || project.id, contact: agent.id, company: company.id, entity: entity.id, statement: statement.id, deal: 'd1', invoice: invoice.id, draftinvoice: draftInvoice.id, editedinvoice: editedInvoice, sentinvoice: sentInvoice, dashboard: dashboard.id, report: madeReports[0].id, pivot: rates.id,
   email: first(await call('GET', '/api/email?status=all')), recipe: recipe.id, run: recipeRunId,
 } }));
 seeded = true;

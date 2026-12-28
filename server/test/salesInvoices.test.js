@@ -22,6 +22,7 @@ let jo;
 let theirs;
 let mine;
 let nextToken;
+let made = 0; // FreeAgent never uses an id twice
 let down = null; // what FreeAgent does instead of taking an invoice
 const books = { co: { type: 'UkLimitedCompany', contacts: [], invoices: [] }, land: { type: 'UkUnincorporatedLandlord', contacts: [], invoices: [], properties: [1, 2] } };
 
@@ -43,12 +44,20 @@ async function fakeFetch(url, init = {}) {
   if (u.pathname === '/v2/invoices' && body) {
     if (down === 'refuses') return json({ errors: { error: { message: 'Reference has already been taken' } } }, 422);
     const total = String(body.invoice.invoice_items.reduce((s, i) => s + i.price * i.quantity * (1 + (i.sales_tax_rate || 0) / 100), 0));
-    const inv = { ...body.invoice, url: `${BASE}/v2/invoices/${book.type}${book.invoices.length + 1}`, status: 'Draft', total_value: total, due_value: total };
+    const inv = { ...body.invoice, url: `${BASE}/v2/invoices/${book.type}${++made}`, status: 'Draft', total_value: total, due_value: total };
     book.invoices.push(inv);
     if (down === 'loses the reply') throw new TypeError('fetch failed');
     return json({ invoice: inv }, 201);
   }
-  if (u.pathname === '/v2/invoices') return json({ invoices: book.invoices });
+  if (u.pathname === '/v2/invoices') return down === 'busy' ? json({}, 503) : json({ invoices: book.invoices });
+  const at = u.pathname.match(/^\/v2\/invoices\/([^/]+)(?:\/transitions\/(\w+))?$/);
+  if (at) {
+    const inv = book.invoices.find((i) => i.url.endsWith(`/${at[1]}`));
+    if (!inv) return json({}, 404);
+    if (init.method === 'DELETE') { book.invoices.splice(book.invoices.indexOf(inv), 1); return json({}); }
+    if (at[2]) { inv.status = { mark_as_cancelled: 'Written-off', mark_as_draft: 'Draft' }[at[2]]; return json({}); }
+    return json({ invoice: inv });
+  }
   return json({}, 404);
 }
 
@@ -242,6 +251,79 @@ describe('invoices', () => {
       down = null;
       expect((await post(`${I}/${d.id}/freeagent`, {})).body).toMatchObject({ freeagent_status: 'Draft', freeagent_error: null });
       expect(books.co.invoices).toHaveLength(before + 1);
+    });
+
+    describe('after someone changes it there', () => {
+      const sync = () => post(`/api/freeagent/${company.id}/invoices/sync`, {});
+      const sent = async (more) => {
+        const sale = (await issue((await draft(co, more)).id, { freeagent: true })).body;
+        const there = books.co.invoices.find((i) => i.reference === sale.number);
+        return { sale, there, now: async () => { await sync(); return (await get(`${I}/${sale.id}`)).body; } };
+      };
+
+      it('shows a part payment and a write-off, and warns when it has been edited', async () => {
+        const { sale, there, now } = await sent();
+        expect(await now()).toMatchObject({ freeagent_differs: [], freeagent_paid: 0 });
+        Object.assign(there, { status: 'Open', paid_value: '40.0', due_value: '51.0' });
+        expect(await now()).toMatchObject({ status: 'issued', freeagent_paid: 40, freeagent_due: 51, freeagent_differs: [] });
+        expect((await post(`${I}/${sale.id}/void`, {})).body.error).toMatch(/£40.00 paid towards/);
+        Object.assign(there, { total_value: '100.0', contact: `${BASE}/v2/contacts/99`, invoice_items: [{ description: 'Cleaning', quantity: '2.0', price: '50.0' }] });
+        const after = await now();
+        expect(after.freeagent_differs.map((d) => d.what)).toEqual(['customer', 'total', 'lines']);
+        expect(after).toMatchObject({ total: 91, to_name: 'Priya Agent' }); // what was issued stands
+        Object.assign(there, { status: 'Written-off', written_off_date: '2027-03-01' });
+        expect(await now()).toMatchObject({ status: 'issued', freeagent_status: 'Written-off', written_off_on: '2027-03-01' });
+      });
+
+      it('notices one that was deleted, and can add it again', async () => {
+        const { sale, there, now } = await sent();
+        books.co.invoices.splice(books.co.invoices.indexOf(there), 1);
+        expect(await now()).toMatchObject({ status: 'issued', freeagent_removed: true, freeagent_link: null });
+        const again = (await post(`${I}/${sale.id}/freeagent`, {})).body;
+        expect(again).toMatchObject({ freeagent_removed: false, freeagent_status: 'Draft' });
+        expect((await get(`/api/freeagent/invoices?entity_id=${company.id}`)).body.filter((r) => r.reference === sale.number)).toHaveLength(1);
+        books.co.invoices.splice(books.co.invoices.findIndex((i) => i.reference === sale.number), 1);
+        await sync();
+        expect((await post(`${I}/${sale.id}/paid`, { paid_on: '2027-01-03' })).body.status).toBe('paid'); // nobody else will say so
+      });
+
+      it('takes nothing for deleted when FreeAgent can’t answer', async () => {
+        const { sale } = await sent();
+        down = 'busy';
+        expect((await sync()).status).toBe(502);
+        down = null;
+        expect((await get(`${I}/${sale.id}`)).body.freeagent_removed).toBe(false);
+      });
+
+      it('is taken out of FreeAgent when made void, as far as FreeAgent allows', async () => {
+        const a = await sent();
+        expect((await post(`${I}/${a.sale.id}/void`, { freeagent: 'delete' })).body).toMatchObject({ status: 'void', freeagent_removed: true, freeagent_undo: null });
+        expect(books.co.invoices).not.toContain(a.there);
+
+        const late = await sent({ dated_on: '2026-01-05' });
+        Object.assign(late.there, { status: 'Overdue', due_on: '2026-01-19' });
+        await sync();
+        expect((await post(`${I}/${late.sale.id}/void`, { freeagent: 'cancel' })).body).toMatchObject({ freeagent_status: 'Written-off', freeagent_undo: null, freeagent_error: null });
+
+        // Left there at first, and sent by someone since: agreeing to delete a draft doesn't delete that.
+        const c = await sent();
+        expect((await post(`${I}/${c.sale.id}/void`, {})).body.freeagent_undo).toBe('delete');
+        Object.assign(c.there, { status: 'Open', due_on: '2099-01-01' });
+        expect((await post(`${I}/${c.sale.id}/freeagent-undo`, { expect: 'delete' })).body).toMatchObject({ freeagent_error: expect.stringContaining('changed in FreeAgent'), freeagent_undo: 'draft' });
+        expect(books.co.invoices).toContain(c.there);
+        expect((await post(`${I}/${c.sale.id}/freeagent-undo`, { expect: 'draft' })).body).toMatchObject({ freeagent_status: 'Draft', freeagent_error: null });
+      });
+
+      it('reads invoices made in FreeAgent on every sync, not only while one is owed', async () => {
+        books.co.invoices.push({ url: `${BASE}/v2/invoices/theirs`, contact: books.co.contacts[0].url, reference: 'FA-1', dated_on: '2027-01-01', status: 'Open', total_value: '10', due_value: '4', paid_value: '6' });
+        await db.query("UPDATE sales_invoices SET status = 'void' WHERE status = 'issued' AND freeagent_invoice_id IS NOT NULL AND number <> 'JH-0001'");
+        const { syncInvoicesToo } = await import('../src/domain/invoices.js');
+        expect((await syncInvoicesToo(db, CFG, company.id, { fetchImpl: fakeFetch, actor: 'autopilot' })).invoices.added).toBe(1);
+        expect((await get(`/api/freeagent/invoices?entity_id=${company.id}`)).body.find((r) => r.reference === 'FA-1')).toMatchObject({ paid_value: 6, due_value: 4 });
+        books.co.invoices.pop();
+        await sync();
+        expect((await get(`/api/freeagent/invoices?entity_id=${company.id}`)).body.find((r) => r.reference === 'FA-1').removed_at).toBeTruthy();
+      });
     });
 
     it('is off until the sender has an account', async () => {

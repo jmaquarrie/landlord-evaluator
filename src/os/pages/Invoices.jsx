@@ -2,7 +2,7 @@
 // Server: server/src/domain/salesInvoices.js and invoices.js.
 import { useState } from 'react';
 import { Button, Card, FigureRow, Modal, Notice, RefreshButton, Stat, Tag, TextButton } from '../../components/ui.jsx';
-import { invoiceState, pounds, taxYearStart } from '../../lib/invoiceDoc.js';
+import { invoiceOwed, invoiceState, pounds, taxYearStart } from '../../lib/invoiceDoc.js';
 import { showToast } from '../toast.js';
 import { navigate } from '../../router.js';
 import { api, openAttachment, useLoad } from '../api.js';
@@ -23,10 +23,25 @@ export function useFreeagentStatus() {
   return useLoad(() => (session.isOwner ? api.get('/api/freeagent/status') : Promise.resolve(null)), 'fa-status');
 }
 
+// FreeAgent's own words, except where they leave out that some is paid, or that the invoice has gone.
+const stateThere = (r) => {
+  if (r.removed_at) return { word: 'Deleted', tone: 'neutral' };
+  if (r.status === 'Open' && Number(r.paid_value) > 0) return { word: 'Part paid', tone: 'accent' };
+  return { word: String(r.status || '—').replace('ritten-off', 'ritten off'), tone: STATUS_TONE[r.status] || 'neutral' };
+};
+const partLeft = (r) => r.owed > 0 && r.owed < r.amount && `${pounds(r.owed)} left`;
 const listed = (r) => (r.sender_id
-  ? { ...r, ours: true, to: r.to_name, amount: Number(r.total) || 0, owed: r.status === 'issued' ? Number(r.total) || 0 : 0, ...invoiceState(r, todayIso()) }
-  : { ...r, to: r.contact_name, number: r.reference, amount: Number(r.total_value) || 0, owed: ['Draft', 'Paid', 'Received', 'Written-off', 'Zero Value'].includes(r.status) ? 0 : Number(r.due_value) || 0, word: r.status || '—', tone: STATUS_TONE[r.status] || 'neutral' });
-const STATES = ['Draft', 'Owed', 'Overdue', 'Paid', 'Void'];
+  ? { ...r, ours: true, to: r.to_name, amount: Number(r.total) || 0, owed: invoiceOwed(r), ...invoiceState(r, todayIso()) }
+  : { ...r, to: r.contact_name, number: r.reference, amount: Number(r.total_value) || 0, owed: r.removed_at || ['Draft', 'Paid', 'Overpaid', 'Refunded', 'Received', 'Written-off', 'Part written-off', 'Zero Value'].includes(r.status) ? 0 : Number(r.due_value) || 0, ...stateThere(r) });
+/** One of ours: how its copy in FreeAgent stands. */
+const inFreeagent = (r) => {
+  if (r.status === 'void') return r.freeagent_undo ? <Tag tone="warning">Still there</Tag> : '—';
+  if (r.freeagent_removed) return <Tag tone="warning">Deleted there</Tag>;
+  if (!r.freeagent_status) return r.freeagent_error ? <Tag tone="danger">Not added</Tag> : '—';
+  if (r.freeagent_differs.length) return <Tag tone="warning">Different</Tag>;
+  return <Tag tone={r.freeagent_status === 'Draft' ? 'neutral' : 'success'}>{r.freeagent_status === 'Draft' ? 'Draft' : 'Yes'}</Tag>;
+};
+const STATES = ['Draft', 'Owed', 'Part paid', 'Overdue', 'Paid', 'Written off', 'Void'];
 
 /** Invoices you sent and FreeAgent's own, under whoever they are from. For one owner's books, or about one property. */
 export function InvoicesPanel({ entityId, propertyId = null, propertyName = null }) {
@@ -97,7 +112,7 @@ export function InvoicesPanel({ entityId, propertyId = null, propertyName = null
       <div className="px-3 empty:hidden sm:px-5"><ErrorNotice error={error || list.error} onRetry={list.error ? list.reload : undefined} /></div>
       {list.loading && !list.data ? <div className="p-3 sm:p-5"><Loading /></div> : (
         <ListTable name="invoices" label="Invoices" groups={parts} onRowClick={open}
-          phone={(r) => ({ title: r.to || r.number || 'New invoice', sub: [r.number, dayMonth(r.dated_on), r.property_name].filter(Boolean).join(' · '), right: <span className="flex flex-col items-end gap-0.5">{pounds(r.amount)}<Tag tone={r.tone}>{r.word}</Tag></span> })}
+          phone={(r) => ({ title: r.to || r.number || 'New invoice', sub: [r.number, dayMonth(r.dated_on), r.property_name].filter(Boolean).join(' · '), right: <span className="flex flex-col items-end gap-0.5">{partLeft(r) || pounds(r.amount)}<Tag tone={r.tone}>{r.word}</Tag></span> })}
           empty={<p className="px-3 py-6 text-center text-sm text-muted sm:px-5">{term || state ? 'No invoices match.' : `No invoices${propertyName ? ' for this property' : ''} yet.`}</p>}
           columns={[
             { key: 'number', label: 'Number', render: (r) => <span className="font-medium">{r.number || '—'}</span> },
@@ -106,8 +121,8 @@ export function InvoicesPanel({ entityId, propertyId = null, propertyName = null
             { key: 'dated_on', label: 'Date', render: (r) => dayMonth(r.dated_on) },
             { key: 'due_on', label: 'Due', render: (r) => (r.due_on && r.word !== 'Paid' ? <span className={r.word === 'Overdue' ? 'text-rose-700' : undefined}>{dayMonth(r.due_on)}</span> : '—') },
             { key: 'word', label: 'Status', render: (r) => <Tag tone={r.tone}>{r.word}</Tag> },
-            { key: 'freeagent', label: 'FreeAgent', value: (r) => (r.freeagent_url || r.freeagent_status ? 'Yes' : ''), render: (r) => (r.freeagent_error ? <Tag tone="danger">Not added</Tag> : r.freeagent_url || r.freeagent_status ? <Tag tone={r.freeagent_status === 'Draft' ? 'neutral' : 'success'}>{r.freeagent_status === 'Draft' || r.status === 'Draft' ? 'Draft' : 'Yes'}</Tag> : '—') },
-            { key: 'amount', label: 'Total', align: 'right', format: 'money', value: (r) => r.amount, render: (r) => pounds(r.amount) },
+            { key: 'freeagent', label: 'FreeAgent', value: (r) => (r.freeagent_url || r.freeagent_status ? 'Yes' : ''), render: (r) => (r.ours ? inFreeagent(r) : r.freeagent_url || r.freeagent_status ? <Tag tone={r.freeagent_status === 'Draft' ? 'neutral' : 'success'}>{r.freeagent_status === 'Draft' || r.status === 'Draft' ? 'Draft' : 'Yes'}</Tag> : '—') },
+            { key: 'amount', label: 'Total', align: 'right', format: 'money', value: (r) => r.amount, render: (r) => <>{partLeft(r) && <span className="mr-2 text-xs text-muted">{partLeft(r)}</span>}{pounds(r.amount)}</> },
           ]} />
       )}
       {selected && <Modal open title={selected.reference || 'Invoice details'} onClose={() => setSelected(null)}>

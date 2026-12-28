@@ -27,6 +27,7 @@ export const POPUPS = [
   { name: 'Add goal', at: '/finance/goals', press: ['Add goal'] },
   { name: 'Issue an invoice', at: '/invoice/:draftinvoice', press: ['Issue'] },
   { name: 'Email an invoice', at: '/invoice/:invoice', press: ['Email'] },
+  { name: 'Make an invoice void', at: '/invoice/:sentinvoice', press: ['Actions', 'Make void'] },
   { name: 'Invoice sender', at: '/invoice/:draftinvoice', press: ['Edit Alex Sample’s details'] },
   { name: 'Add a rent', at: '/rents', press: ['Add a rent'] },
   { name: 'Edit project', at: '/project/:project', press: ['Actions', 'Edit project'] },

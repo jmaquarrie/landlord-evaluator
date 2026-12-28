@@ -2,7 +2,7 @@
 // one is shown as it went out, with what to do next: email it, save it, mark it paid, or make it void and copy it.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button, Card, Chip, FigureRow, IconButton, Notice, Segmented, Select, Stat, TextArea, TextButton, TextInput, Toggle, cx } from '../../components/ui.jsx';
-import { addDays, blankLine, invoiceNeeds, invoiceState, invoiceTotals, lineNet, longDate, pounds } from '../../lib/invoiceDoc.js';
+import { addDays, blankLine, invoiceNeeds, invoiceOwed, invoiceState, invoiceTotals, lineNet, longDate, pounds, undoStep } from '../../lib/invoiceDoc.js';
 import { usePhone } from '../../lib/phone.js';
 import { useKept } from '../../lib/remembered.js';
 import { hashQuery, navigate } from '../../router.js';
@@ -252,6 +252,33 @@ function IssueWindow({ id, invoice, sender, number, total, onClose, onIssued }) 
 
 // ---------------------------------------------------------------- After it is issued
 
+// What FreeAgent allows depends on how far its copy has got (undoStep).
+const UNDO = {
+  delete: { label: 'Delete the draft in FreeAgent' },
+  cancel: { label: 'Cancel it in FreeAgent' },
+  draft: { label: 'Put it back to a draft in FreeAgent', hint: 'FreeAgent only cancels an invoice after its due date' },
+};
+
+function VoidWindow({ invoice: v, onClose, onDone }) {
+  const step = v.freeagent_status && !v.freeagent_removed ? undoStep({ status: v.freeagent_status, due_on: v.due_on, paid_value: v.freeagent_paid }, todayIso()) : null;
+  const [reason, setReason] = useState('');
+  const [there, setThere] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const go = async () => {
+    setBusy(true);
+    setError(null);
+    try { onDone(await api.post(at(v.id, '/void'), { reason, freeagent: there ? step : null })); } catch (e) { setError(e); setBusy(false); }
+  };
+  return (
+    <FormModal title={`Make ${v.number} void?`} onClose={onClose} save={go} saveLabel="Make void" busyLabel="Making void…" busy={busy} dirty={false} error={error}>
+      <p className="text-sm text-ink">Its number is not used again.</p>
+      <TextInput label="Why" value={reason} onChange={setReason} />
+      {step && <Toggle label={UNDO[step].label} hint={UNDO[step].hint} checked={there} onChange={setThere} />}
+    </FormModal>
+  );
+}
+
 function Issued({ invoice: v, setInvoice, then }) {
   const [emailing, setEmailing] = useState(then === 'email');
   const [busy, setBusy] = useState(null);
@@ -263,17 +290,17 @@ function Issued({ invoice: v, setInvoice, then }) {
   };
   const post = (what, body = {}) => run(what, async () => { const next = await api.post(at(v.id, `/${what}`), body); setInvoice(next); toastSaved(); return next; });
   const paid = async () => { const on = await promptDialog({ title: `When was ${v.number} paid?`, label: 'Date paid', type: 'date', value: todayIso(), confirmLabel: 'Mark paid' }); if (on) post('paid', { paid_on: on }); };
-  const makeVoid = async () => {
-    const reason = await promptDialog({ title: `Make ${v.number} void?`, label: 'Why', optional: true, confirmLabel: 'Make void', message: `The number is not used again.${v.freeagent_invoice_id ? ' It stays in FreeAgent until you cancel it there.' : ''}` });
-    if (reason !== null) post('void', { reason });
-  };
+  const [voiding, setVoiding] = useState(false);
+  const undo = () => post('freeagent-undo', { expect: v.freeagent_undo });
   const copy = () => run('copy', async () => navigate(`/invoice/${(await api.post(at(v.id, '/copy'), {})).id}`));
   const markSent = () => run('sent', async () => { await api.post(`/api/freeagent/invoices/${v.freeagent_invoice_id}/mark-sent`, {}); setInvoice(await api.get(at(v.id))); toastSaved(); });
   const print = () => run('print', async () => { const { blob, name } = await fileAt(at(v.id, '/pdf')); await printPdf(blob, name); });
   const { word, tone } = invoiceState(v, todayIso());
   const live = ['issued', 'paid'].includes(v.status);
-  const inBooks = Boolean(v.freeagent_invoice_id);
-  const byHand = v.status === 'issued' && !inBooks;
+  const inBooks = Boolean(v.freeagent_invoice_id) && !v.freeagent_removed;
+  const owed = invoiceOwed(v);
+  const open = v.status === 'issued' && owed > 0; // written off in FreeAgent is not waiting for money
+  const byHand = open && !inBooks;
   const first = String(v.to_name).split(' ')[0];
   return (
     <>
@@ -285,25 +312,38 @@ function Issued({ invoice: v, setInvoice, then }) {
         menu={[
           { label: 'Print', icon: 'print', onClick: print },
           { label: 'Copy to a new invoice', icon: 'copy', onClick: copy },
-          byHand && v.freeagent_entity_id && { label: 'Add to FreeAgent', icon: 'add', disabled: !!busy, onClick: () => post('freeagent') },
-          v.freeagent_status === 'Draft' && { label: 'Mark as sent in FreeAgent', icon: 'check', disabled: !!busy, onClick: markSent },
+          v.status === 'issued' && !inBooks && !v.freeagent_removed && v.freeagent_entity_id && { label: 'Add to FreeAgent', icon: 'add', disabled: !!busy, onClick: () => post('freeagent') },
+          live && inBooks && v.freeagent_status === 'Draft' && { label: 'Mark as sent in FreeAgent', icon: 'check', disabled: !!busy, onClick: markSent },
           v.freeagent_link && { label: 'Open in FreeAgent', icon: 'external', onClick: () => window.open(v.freeagent_link, '_blank', 'noopener') },
           v.status === 'paid' && !inBooks && { label: 'Mark unpaid', icon: 'undo', onClick: () => post('unpaid') },
-          v.status === 'issued' && { label: 'Make void', icon: 'ban', danger: true, onClick: makeVoid },
+          v.status === 'issued' && { label: 'Make void', icon: 'ban', danger: true, onClick: () => setVoiding(true) },
         ]} />
       <div className="space-y-3">
         <ErrorNotice error={error} />
         {v.freeagent_error && v.status === 'issued' && !inBooks && (
           <Notice tone="warning">It isn’t in FreeAgent. {v.freeagent_error}{' '}<TextButton disabled={!!busy} onClick={() => post('freeagent')}>{busy === 'freeagent' ? 'Trying…' : 'Try again'}</TextButton></Notice>
         )}
+        {v.status === 'issued' && v.freeagent_removed && (
+          <Notice tone="warning">This invoice has been deleted in FreeAgent. Add it again, mark it paid yourself, or make it void.{' '}{v.freeagent_entity_id && <TextButton disabled={!!busy} onClick={() => post('freeagent')}>{busy === 'freeagent' ? 'Adding…' : 'Add it again'}</TextButton>}</Notice>
+        )}
+        {live && v.freeagent_differs?.length > 0 && (
+          <Notice tone="warning">
+            <p>FreeAgent’s copy has been changed. The invoice you issued is still as it was.</p>
+            <ul className="mt-1">{v.freeagent_differs.map((d) => <li key={d.what}>{d.what === 'lines' ? 'The lines are different' : `${d.what[0].toUpperCase()}${d.what.slice(1)}: ${d.there || 'none'} there, ${d.here} here`}</li>)}</ul>
+          </Notice>
+        )}
+        {v.freeagent_undo && (
+          <Notice tone="warning">{v.freeagent_error ? `${v.freeagent_error} ` : ''}It is still in FreeAgent.{' '}<TextButton disabled={!!busy} onClick={undo}>{busy === 'freeagent-undo' ? 'Asking FreeAgent…' : UNDO[v.freeagent_undo].label}</TextButton></Notice>
+        )}
         <FigureRow label="Invoice">
-          <Stat label="Status" value={word} tone={tone === 'accent' ? 'neutral' : tone} hint={v.status === 'paid' ? `On ${dayMonth(v.paid_on)}` : v.status === 'void' ? v.void_reason : `Due ${dayMonth(v.due_on)}`} />
-          <Stat label="Total" value={pounds(v.total)} hint={Number(v.vat) ? `VAT ${pounds(v.vat)}` : undefined} />
+          <Stat label="Status" value={word} tone={tone === 'accent' ? 'neutral' : tone} hint={v.status === 'paid' ? `On ${dayMonth(v.paid_on)}` : v.status === 'void' ? v.void_reason : owed ? `Due ${dayMonth(v.due_on)}` : v.written_off_on ? `On ${dayMonth(v.written_off_on)}` : undefined} />
+          <Stat label="Total" value={pounds(v.total)} hint={open && owed < Number(v.total) ? `${pounds(Number(v.total) - owed)} paid, ${pounds(owed)} left` : Number(v.vat) ? `VAT ${pounds(v.vat)}` : undefined} />
           <Stat label="From" value={v.sender.name} hint={`To ${v.to_name}`} />
-          <Stat label="FreeAgent" value={v.freeagent_status || (v.freeagent_error ? 'Not added' : v.freeagent_entity_id ? 'Not sent' : 'Off')} hint={v.freeagent_status === 'Draft' ? 'Mark it as sent when it has gone' : v.property_name || undefined} />
+          <Stat label="FreeAgent" value={v.freeagent_removed ? 'Deleted' : v.freeagent_status || (v.freeagent_error ? 'Not added' : v.freeagent_entity_id ? 'Not sent' : 'Off')} hint={v.freeagent_status === 'Draft' ? 'Mark it as sent when it has gone' : v.property_name || undefined} />
         </FigureRow>
         <div className="mx-auto max-w-3xl"><InvoicePaper invoice={v} sender={v.sender} /></div>
       </div>
+      {voiding && <VoidWindow invoice={v} onClose={() => setVoiding(false)} onDone={(next) => { setVoiding(false); setInvoice(next); toastSaved(); }} />}
       {emailing && <ComposeEmail name={v.to_name} email={v.to_email || ''} contactId={null} invoice={v} close={() => setEmailing(false)}
         startSubject={`Invoice ${v.number} from ${v.sender.name}`}
         startBody={`Hi ${first},\n\nPlease find attached invoice ${v.number} for ${pounds(v.total)}, due by ${longDate(v.due_on)}.\n\nThank you`} />}

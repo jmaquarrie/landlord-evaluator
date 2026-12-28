@@ -3,7 +3,7 @@
 // The owner's click is the approval: invoices are created as Drafts in FreeAgent and nothing is
 // emailed from here (mark as sent, or email it from FreeAgent). Automated callers can't create them.
 // FreeAgent docs: https://dev.freeagent.com/docs/invoices, /docs/contacts, /docs/profit_and_loss
-import { badRequest, notFound } from './errors.js';
+import { badRequest, HttpError, notFound } from './errors.js';
 import { audit } from './audit.js';
 import { newId, today } from './ids.js';
 import { clientFor } from './freeagent.js';
@@ -98,6 +98,9 @@ const fromFreeagent = (inv) => ({
   due_value: num(inv.due_value),
   due_on: inv.due_on || null,
   currency: inv.currency || null,
+  paid_value: num(inv.paid_value),
+  paid_on: inv.paid_on || null,
+  written_off_on: inv.written_off_date || null,
 });
 
 /**
@@ -155,7 +158,8 @@ export async function createInvoice(db, cfg, input = {}, { actor = 'owner', fetc
 
 /** FreeAgent says whether an invoice we sent there is paid (decision 233). */
 async function settle(db, inv, actor) {
-  const [from, to] = inv.status === 'Paid' ? ['issued', 'paid'] : ['Open', 'Overdue'].includes(inv.status) ? ['paid', 'issued'] : [];
+  const [from, to] = ['Paid', 'Overpaid'].includes(inv.status) ? ['issued', 'paid']
+    : ['Draft', 'Scheduled To Email', 'Open', 'Overdue', 'Written-off', 'Part written-off'].includes(inv.status) ? ['paid', 'issued'] : [];
   if (!to) return;
   const { rows } = await db.query(
     `UPDATE sales_invoices SET status = $3, paid_on = $4, updated_at = now()
@@ -164,41 +168,78 @@ async function settle(db, inv, actor) {
   for (const r of rows) await audit(db, { actor, action: to === 'paid' ? 'paid' : 'unpaid', recordType: 'sales_invoices', recordId: r.id, after: { ...r, from: 'freeagent' } });
 }
 
+const contactName = async (client, url) => { try { return faName((await client.get(url)).contact || {}); } catch { return null; } };
+
+/** Brings one kept copy up to date with what FreeAgent sent, and the invoice it came from if it is one of ours. */
+export async function refreshCopy(db, client, existing, inv, { actor }) {
+  const f = fromFreeagent(inv);
+  const items = Array.isArray(inv.invoice_items) ? inv.invoice_items.map((it) => ({ description: it.description, item_type: it.item_type, quantity: num(it.quantity), price: num(it.price), sales_tax_rate: num(it.sales_tax_rate) })) : null;
+  const moved = inv.contact && inv.contact !== existing.freeagent_contact;
+  const name = moved ? await contactName(client, inv.contact) : null;
+  await db.query(
+    `UPDATE invoices SET status = $2, reference = $3, total_value = $4, due_value = $5, due_on = $6, currency = $7, dated_on = coalesce($8, dated_on), items = coalesce($9::jsonb, items),
+        paid_value = $10, paid_on = $11, written_off_on = $12, freeagent_contact = coalesce($13, freeagent_contact), contact_name = coalesce($14, contact_name), removed_at = NULL, updated_at = now()
+      WHERE id = $1`,
+    [existing.id, f.status, f.reference, f.total_value, f.due_value, f.due_on, f.currency, inv.dated_on || null, items && JSON.stringify(items), f.paid_value, f.paid_on, f.written_off_on, inv.contact || null, name]);
+  await settle(db, { ...inv, url: existing.freeagent_url }, actor);
+}
+
+/** Notes that a kept invoice is no longer in FreeAgent. */
+export async function markRemoved(db, row, { actor }) {
+  await db.query('UPDATE invoices SET removed_at = now(), updated_at = now() WHERE id = $1 AND removed_at IS NULL', [row.id]);
+  await audit(db, { actor, action: 'freeagent-invoice-gone', recordType: 'invoices', recordId: row.id, before: { status: row.status, reference: row.reference } });
+}
+
 /** Read every invoice in an entity's FreeAgent account and refresh the copies here. */
 export async function syncInvoices(db, cfg, entityId, { fetchImpl = fetch, actor = 'owner' } = {}) {
   const client = await clientFor(db, cfg, entityId, { fetchImpl });
-  const list = await client.all('/v2/invoices', 'invoices', { view: 'all', nested_invoice_items: 'true' });
+  // Read first: one made here while FreeAgent is answering isn't missing from its answer.
+  const kept = new Map((await db.query('SELECT id, freeagent_url, freeagent_contact, status, reference, removed_at FROM invoices WHERE entity_id = $1 AND freeagent_url IS NOT NULL', [entityId])).rows.map((r) => [r.freeagent_url, r]));
+  const list = (await client.all('/v2/invoices', 'invoices', { view: 'all', nested_invoice_items: 'true' })).filter((inv) => inv.url);
   const names = new Map();
   let added = 0;
   for (const inv of list) {
-    if (!inv.url) continue;
-    const f = fromFreeagent(inv);
-    const existing = (await db.query('SELECT id, contact_name FROM invoices WHERE freeagent_url = $1', [inv.url])).rows[0];
-    const items = (inv.invoice_items || []).map((it) => ({ description: it.description, item_type: it.item_type, quantity: num(it.quantity), price: num(it.price), sales_tax_rate: num(it.sales_tax_rate) }));
+    const existing = kept.get(inv.url) || (await db.query('SELECT id, freeagent_url, freeagent_contact FROM invoices WHERE freeagent_url = $1', [inv.url])).rows[0];
     if (existing) {
-      await db.query(
-        `UPDATE invoices SET status = $2, reference = $3, total_value = $4, due_value = $5, due_on = $6, currency = $7, dated_on = coalesce($8, dated_on), items=coalesce($9::jsonb,items), updated_at = now()
-          WHERE id = $1`,
-        [existing.id, f.status, f.reference, f.total_value, f.due_value, f.due_on, f.currency, inv.dated_on || null, Array.isArray(inv.invoice_items) ? JSON.stringify(items) : null],
-      );
-    } else {
-      if (inv.contact && !names.has(inv.contact)) {
-        try { names.set(inv.contact, faName((await client.get(inv.contact)).contact || {})); } catch { names.set(inv.contact, null); }
-      }
-
-      await db.query(
-        `INSERT INTO invoices (id, entity_id, freeagent_url, freeagent_contact, contact_name, reference, dated_on, due_on, payment_terms_in_days,
-           status, total_value, due_value, currency, items, comments, created_by)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,'freeagent')`,
-        [newId(), entityId, inv.url, inv.contact || null, names.get(inv.contact) || null, f.reference, inv.dated_on || today(), f.due_on,
-          num(inv.payment_terms_in_days) ?? 30, f.status, f.total_value, f.due_value, f.currency, JSON.stringify(items), inv.comments || null],
-      );
-      added++;
+      await refreshCopy(db, client, existing, inv, { actor });
+      continue;
     }
-    await settle(db, inv, actor);
+    if (inv.contact && !names.has(inv.contact)) names.set(inv.contact, await contactName(client, inv.contact));
+    const f = fromFreeagent(inv);
+    const items = (inv.invoice_items || []).map((it) => ({ description: it.description, item_type: it.item_type, quantity: num(it.quantity), price: num(it.price), sales_tax_rate: num(it.sales_tax_rate) }));
+    await db.query(
+      `INSERT INTO invoices (id, entity_id, freeagent_url, freeagent_contact, contact_name, reference, dated_on, due_on, payment_terms_in_days,
+         status, total_value, due_value, currency, items, comments, paid_value, paid_on, written_off_on, created_by)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,'freeagent') ON CONFLICT (freeagent_url) DO NOTHING`,
+      [newId(), entityId, inv.url, inv.contact || null, names.get(inv.contact) || null, f.reference, inv.dated_on || today(), f.due_on,
+        num(inv.payment_terms_in_days) ?? 30, f.status, f.total_value, f.due_value, f.currency, JSON.stringify(items), inv.comments || null, f.paid_value, f.paid_on, f.written_off_on],
+    );
+    added++;
   }
-  await audit(db, { actor, action: 'freeagent-invoice-sync', recordType: 'entity', recordId: entityId, after: { invoices: list.length, added } });
-  return { entity_id: entityId, invoices: list.length, added };
+  // Not in the list: ask for it by itself, and only believe a plain "not found".
+  const seen = new Set(list.map((inv) => inv.url));
+  let removed = 0;
+  for (const row of kept.values()) {
+    if (seen.has(row.freeagent_url) || row.removed_at) continue;
+    try {
+      const { invoice } = await client.get(row.freeagent_url);
+      if (invoice) await refreshCopy(db, client, row, invoice, { actor });
+    } catch (err) {
+      if (err.upstream !== 404) throw err;
+      await markRemoved(db, row, { actor });
+      removed++;
+    }
+  }
+  if (added || actor !== 'autopilot') await audit(db, { actor, action: 'freeagent-invoice-sync', recordType: 'entity', recordId: entityId, after: { invoices: list.length, added, removed } });
+  return { entity_id: entityId, invoices: list.length, added, removed };
+}
+
+/** The invoices part of a routine sync. The bank lines are already saved, so a fault here is reported and doesn't undo them. */
+export async function syncInvoicesToo(db, cfg, entityId, options) {
+  try { return { invoices: await syncInvoices(db, cfg, entityId, options) }; } catch (err) {
+    if (!(err instanceof HttpError)) console.error('invoices from FreeAgent', err);
+    return { invoices_error: err instanceof HttpError ? err.message : 'FreeAgent’s invoices could not be read' };
+  }
 }
 
 /** Mark a Draft as sent in FreeAgent (you sent it yourself, or will from FreeAgent). */

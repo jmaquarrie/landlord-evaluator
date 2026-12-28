@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addDays, invoiceDoc, invoiceNeeds, invoiceNumber, invoiceState, invoiceTotals, lineNet, numberInRun, pdfName, suggestPrefix, taxYearStart } from './invoiceDoc.js';
+import { addDays, invoiceDoc, invoiceNeeds, invoiceNumber, invoiceOwed, invoiceState, invoiceTotals, lineNet, numberInRun, pdfName, suggestPrefix, taxYearStart, undoStep } from './invoiceDoc.js';
 
 const sender = { id: 's', name: 'Sample Homes Ltd', address: '1 Sample Road\nSampleton', sort_code: '00-00-00', account_number: '12345678', company_number: '01234567' };
 
@@ -50,5 +50,22 @@ describe('an invoice', () => {
     expect(invoiceState({ status: 'issued', due_on: '2026-12-28' }, '2026-12-28').word).toBe('Owed');
     expect([taxYearStart('2026-04-05'), taxYearStart('2026-04-06')]).toEqual(['2025-04-06', '2026-04-06']);
     expect(pdfName({ number: 'SH-0001', to_name: 'A/B "Homes"' })).toBe('Invoice SH-0001 AB Homes.pdf');
+  });
+});
+
+describe('one that is in FreeAgent too', () => {
+  const sale = { status: 'issued', total: 100, due_on: '2027-01-10', freeagent_status: 'Open', freeagent_total: 100, freeagent_paid: 40, freeagent_due: 60 };
+  it('says what is left to pay', () => {
+    const at = (more, day = '2027-01-01') => [invoiceState({ ...sale, ...more }, day).word, invoiceOwed({ ...sale, ...more })];
+    expect(at({})).toEqual(['Part paid', 60]);
+    expect(at({}, '2027-01-11')).toEqual(['Overdue', 60]);
+    expect(at({ freeagent_status: 'Written-off' }, '2027-02-01')).toEqual(['Written off', 0]);
+    expect(at({ freeagent_removed: true })).toEqual(['Owed', 100]);
+    expect(at({ freeagent_total: 120, freeagent_due: 80 })).toEqual(['Part paid', 60]); // edited there: what was issued stands
+    expect(at({ status: 'void' })).toEqual(['Void', 0]);
+  });
+  it('knows what FreeAgent will let you do with a void one', () => {
+    const step = (status, more) => undoStep({ status, due_on: '2027-01-10', ...more }, '2027-01-10');
+    expect([step('Draft'), step('Open'), step('Overdue', { due_on: '2027-01-09' }), step('Paid'), step('Open', { paid_value: 5 }), step('Written-off')]).toEqual(['delete', 'draft', 'cancel', null, null, null]);
   });
 });

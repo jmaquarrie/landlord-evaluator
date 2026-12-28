@@ -2,12 +2,13 @@
 // A draft can be changed or deleted. Issuing uses up the number, keeps the sender's details as they were and saves the PDF;
 // after that it can only be marked paid, or made void and copied. FreeAgent is a choice for each sender.
 import path from 'node:path';
-import { addDays, invoiceNeeds, invoiceNumber, invoiceTotals, num, numberInRun, pdfName, suggestPrefix } from '../../../src/lib/invoiceDoc.js';
+import { addDays, copyDiffers, invoiceNeeds, invoiceNumber, invoiceTotals, num, numberInRun, pdfName, pounds, settledThere, suggestPrefix, undoStep } from '../../../src/lib/invoiceDoc.js';
 import { audit } from './audit.js';
 import { badRequest, conflict, HttpError, notFound } from './errors.js';
 import { newId, today } from './ids.js';
 import { invoicePdf } from './invoicePdf.js';
-import { createInvoice, syncInvoices } from './invoices.js';
+import { clientFor } from './freeagent.js';
+import { createInvoice, markRemoved, refreshCopy, syncInvoices } from './invoices.js';
 import { ownerOn } from './records.js';
 import { setting } from './settings.js';
 
@@ -116,12 +117,17 @@ export async function recipients(db, { contacts: seesContacts = true } = {}) {
 
 // ----- Invoices -----
 
-const SELECT = `SELECT s.*, i.status AS freeagent_status, i.freeagent_url, f.subdomain, f.environment, p.name AS property_name,
+const SELECT = `SELECT s.*, i.status AS freeagent_status, i.freeagent_url, row_to_json(i) AS copy, f.subdomain, f.environment, p.name AS property_name,
     n.name AS sender_name, n.entity_id AS sender_entity_id, n.person_id AS sender_person_id, n.freeagent_entity_id
   FROM sales_invoices s JOIN invoice_senders n ON n.id = s.sender_id LEFT JOIN properties p ON p.id = s.property_id
   LEFT JOIN invoices i ON i.id = s.freeagent_invoice_id LEFT JOIN freeagent_connections f ON f.entity_id = i.entity_id`;
-const shown = ({ subdomain, environment, freeagent_url, ...r }) => ({
-  ...r, freeagent_link: subdomain && freeagent_url ? `https://${subdomain}.${environment === 'sandbox' ? 'sandbox.' : ''}freeagent.com/invoices/${freeagent_url.split('/').pop()}` : null,
+const shown = ({ subdomain, environment, freeagent_url, copy, ...r }) => ({
+  ...r,
+  ...(copy && {
+    freeagent_removed: Boolean(copy.removed_at), freeagent_total: num(copy.total_value), freeagent_paid: num(copy.paid_value), freeagent_due: copy.due_value === null ? null : num(copy.due_value), written_off_on: copy.written_off_on,
+    freeagent_differs: copy.removed_at || r.status === 'void' ? [] : copyDiffers(r, copy), freeagent_undo: r.status === 'void' && !copy.removed_at ? undoStep(copy, today()) : null,
+  }),
+  freeagent_link: subdomain && freeagent_url && !copy?.removed_at ? `https://${subdomain}.${environment === 'sandbox' ? 'sandbox.' : ''}freeagent.com/invoices/${freeagent_url.split('/').pop()}` : null,
 });
 
 /** Newest first. An owner's list also has the invoices of the sole owner's person, when they go to that owner's books. */
@@ -275,20 +281,23 @@ export async function setPaid(db, id, { paid_on = today(), paid = true } = {}, {
   await db.transaction(async (tx) => {
     const before = await locked(tx, id);
     if (before.status !== (paid ? 'issued' : 'paid')) throw conflict(paid ? 'Only an issued invoice can be marked paid' : 'This invoice isn’t marked paid');
-    if (before.freeagent_invoice_id) throw conflict('FreeAgent says when this one is paid. Explain the payment there, then press Refresh.');
+    if (before.freeagent_invoice_id && !(await tx.query('SELECT removed_at FROM invoices WHERE id = $1', [before.freeagent_invoice_id])).rows[0]?.removed_at) throw conflict('FreeAgent says when this one is paid. Explain the payment there, then press Refresh.');
     const after = (await tx.query('UPDATE sales_invoices SET status = $2, paid_on = $3, updated_at = now() WHERE id = $1 RETURNING *', [id, paid ? 'paid' : 'issued', paid ? paid_on : null])).rows[0];
     await audit(tx, { actor, action: paid ? 'paid' : 'unpaid', recordType: TYPE, recordId: id, before, after });
   });
   return getSale(db, id);
 }
 
-export async function makeVoid(db, id, { reason } = {}, { actor }) {
+export async function makeVoid(db, id, { reason, freeagent = null } = {}, { actor, cfg, fetchImpl }) {
   await db.transaction(async (tx) => {
     const before = await locked(tx, id);
     if (before.status !== 'issued') throw conflict(before.status === 'paid' ? 'This invoice is paid. Mark it unpaid first.' : `This invoice is ${before.status === 'draft' ? 'a draft, so delete it' : 'already void'}`);
+    const paid = num((await tx.query('SELECT paid_value FROM invoices WHERE id = $1 AND removed_at IS NULL', [before.freeagent_invoice_id])).rows[0]?.paid_value);
+    if (paid) throw conflict(`FreeAgent has ${pounds(paid)} paid towards this invoice. Take that payment off there first, then refresh.`);
     const after = (await tx.query("UPDATE sales_invoices SET status = 'void', void_reason = $2, updated_at = now() WHERE id = $1 RETURNING *", [id, orNull(clean(reason, 500))])).rows[0];
     await audit(tx, { actor, action: 'void', recordType: TYPE, recordId: id, before, after });
   });
+  if (freeagent) return undoInFreeagent(db, id, { expect: freeagent }, { actor, cfg, fetchImpl });
   return getSale(db, id);
 }
 
@@ -312,15 +321,19 @@ export async function toFreeagent(db, id, { actor, cfg, fetchImpl }) {
 async function pushOne(db, id, { actor, cfg, fetchImpl }) {
   const sale = await getSale(db, id);
   if (sale.status !== 'issued') throw conflict('Only an issued invoice can go to FreeAgent');
-  if (sale.freeagent_invoice_id) throw conflict('This invoice is already in FreeAgent');
+  if (sale.freeagent_invoice_id && !sale.freeagent_removed) throw conflict('This invoice is already in FreeAgent');
   const account = sale.freeagent_entity_id;
   if (!account) throw badRequest(NO_ACCOUNT);
-  const link = (invoiceId) => db.query('UPDATE sales_invoices SET freeagent_invoice_id = $2, freeagent_error = NULL, updated_at = now() WHERE id = $1', [id, invoiceId]);
+  const link = async (invoiceId) => {
+    await db.query('UPDATE sales_invoices SET freeagent_invoice_id = $2, freeagent_contact = (SELECT freeagent_contact FROM invoices WHERE id = $2), freeagent_error = NULL, updated_at = now() WHERE id = $1', [id, invoiceId]);
+    // Added again after it was deleted there: the copy of the old one says nothing any more.
+    if (sale.freeagent_invoice_id && sale.freeagent_invoice_id !== invoiceId) await db.query('DELETE FROM invoices WHERE id = $1 AND removed_at IS NOT NULL', [sale.freeagent_invoice_id]);
+  };
   try {
     if (sale.freeagent_error) {
       // It may have arrived last time although the reply never did.
       await syncInvoices(db, cfg, account, { fetchImpl, actor });
-      const there = (await db.query('SELECT id FROM invoices WHERE entity_id = $1 AND lower(reference) = lower($2) AND total_value = $3 AND freeagent_url IS NOT NULL LIMIT 1', [account, sale.number, sale.total])).rows[0];
+      const there = (await db.query('SELECT id FROM invoices WHERE entity_id = $1 AND lower(reference) = lower($2) AND total_value = $3 AND freeagent_url IS NOT NULL AND removed_at IS NULL LIMIT 1', [account, sale.number, sale.total])).rows[0];
       if (there) { await link(there.id); return getSale(db, id); }
     }
     // Only a property this account owned that day goes on its books. Work at someone else's is just a description.
@@ -338,8 +351,48 @@ async function pushOne(db, id, { actor, cfg, fetchImpl }) {
   return getSale(db, id);
 }
 
-/** After a routine FreeAgent sync: read invoices too, when one of ours there is still owed. */
-export async function refreshOwed(db, cfg, entityId, { fetchImpl, actor }) {
-  const owed = (await db.query("SELECT 1 FROM sales_invoices s JOIN invoices i ON i.id = s.freeagent_invoice_id WHERE i.entity_id = $1 AND s.status = 'issued' LIMIT 1", [entityId])).rows.length;
-  if (owed) await syncInvoices(db, cfg, entityId, { fetchImpl, actor });
+/** Takes a void invoice out of FreeAgent, as far as it allows: a draft is deleted, one past its due date is cancelled, and any other goes back to a draft. */
+export async function undoInFreeagent(db, id, { expect = null } = {}, { actor, cfg, fetchImpl }) {
+  const key = `sales-invoice:${id}`;
+  if (making.has(key)) throw conflict('FreeAgent is still answering about this one');
+  const work = undoOne(db, id, expect, { actor, cfg, fetchImpl });
+  making.set(key, work);
+  try { return await work; } finally { making.delete(key); }
+}
+async function undoOne(db, id, expect, { actor, cfg, fetchImpl }) {
+  const sale = await getSale(db, id);
+  if (sale.status !== 'void') throw conflict('Make the invoice void first');
+  const copy = sale.freeagent_invoice_id && (await db.query('SELECT * FROM invoices WHERE id = $1', [sale.freeagent_invoice_id])).rows[0];
+  if (!copy || copy.removed_at) return sale;
+  const fail = (message) => db.query('UPDATE sales_invoices SET freeagent_error = $2, updated_at = now() WHERE id = $1', [id, message]);
+  try {
+    const client = await clientFor(db, cfg, copy.entity_id, { fetchImpl });
+    const read = async () => {
+      try { return (await client.get(copy.freeagent_url)).invoice; } catch (err) {
+        if (err.upstream !== 404) throw err;
+        await markRemoved(db, copy, { actor });
+        return null;
+      }
+    };
+    const there = await read();
+    if (there) {
+      await refreshCopy(db, client, copy, there, { actor });
+      const step = undoStep(there, today());
+      // What was agreed to was for how it stood then: deleting a draft isn't deleting one that has since been sent.
+      if (step && expect && step !== expect) throw conflict('This invoice has changed in FreeAgent since. Look at it, then try again.');
+      if (!step && !settledThere(there)) throw conflict('FreeAgent has a payment for this invoice. Take it off there first.');
+      if (step === 'delete') { await client.remove(copy.freeagent_url); await markRemoved(db, copy, { actor }); }
+      else if (step) {
+        await client.put(`${copy.freeagent_url}/transitions/${step === 'cancel' ? 'mark_as_cancelled' : 'mark_as_draft'}`);
+        const now = await read();
+        if (now) await refreshCopy(db, client, copy, now, { actor });
+      }
+      if (step) await audit(db, { actor, action: 'freeagent-invoice-undo', recordType: TYPE, recordId: id, after: { step } });
+    }
+    await db.query('UPDATE sales_invoices SET freeagent_error = NULL, updated_at = now() WHERE id = $1', [id]);
+  } catch (err) {
+    await fail(err instanceof HttpError ? err.message.slice(0, 500) : 'FreeAgent could not be reached');
+    if (!(err instanceof HttpError)) console.error('invoice out of FreeAgent', err);
+  }
+  return getSale(db, id);
 }

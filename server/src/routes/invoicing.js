@@ -7,12 +7,13 @@
 //   GET, PUT, DELETE /api/invoicing/invoices/:id     PUT and DELETE for drafts only
 //   POST   /api/invoicing/invoices/:id/issue         { freeagent? } gives it its number and locks it
 //   GET    /api/invoicing/invoices/:id/pdf
-//   POST   /api/invoicing/invoices/:id/paid | unpaid | void | copy | freeagent
+//   POST   /api/invoicing/invoices/:id/paid | unpaid | void | copy | freeagent | freeagent-undo
+//          void takes { reason?, freeagent?: 'delete' | 'cancel' | 'draft' }, what to do with FreeAgent's copy
 import { forbidden, requireOwner } from '../domain/access.js';
 import { freeagentConfig } from '../domain/freeagent.js';
 import { withDomain } from '../domain/publicUrl.js';
 import { invoicePdf } from '../domain/invoicePdf.js';
-import { copySale, createDraft, getSale, invoiceFile, issue, listSales, listSenders, makeVoid, recipients, removeDraft, saveDraft, saveSender, setPaid, toFreeagent } from '../domain/salesInvoices.js';
+import { copySale, createDraft, getSale, invoiceFile, issue, listSales, listSenders, makeVoid, recipients, removeDraft, saveDraft, saveSender, setPaid, toFreeagent, undoInFreeagent } from '../domain/salesInvoices.js';
 import { can } from '../domain/areaRules.js';
 import { fileHeaders } from '../domain/webSafety.js';
 import { createReadStream } from 'node:fs';
@@ -44,7 +45,8 @@ export default async function invoicingRoutes(app, { db, storage, cfg: serverCfg
   app.post(`${one}/issue`, (req) => issue(db, req.params.id, { freeagent: req.body?.freeagent === true }, by(req)));
   app.post(`${one}/paid`, (req) => setPaid(db, req.params.id, { paid_on: req.body?.paid_on }, by(req)));
   app.post(`${one}/unpaid`, (req) => setPaid(db, req.params.id, { paid: false }, by(req)));
-  app.post(`${one}/void`, (req) => makeVoid(db, req.params.id, { reason: req.body?.reason }, by(req)));
+  app.post(`${one}/void`, (req) => makeVoid(db, req.params.id, { reason: req.body?.reason, freeagent: ['delete', 'cancel', 'draft'].includes(req.body?.freeagent) ? req.body.freeagent : null }, by(req)));
+  app.post(`${one}/freeagent-undo`, (req) => undoInFreeagent(db, req.params.id, { expect: req.body?.expect || null }, by(req)));
   app.post(`${one}/freeagent`, (req) => toFreeagent(db, req.params.id, by(req)));
   app.post(`${one}/copy`, async (req, reply) => {
     const row = await copySale(db, req.params.id, by(req));

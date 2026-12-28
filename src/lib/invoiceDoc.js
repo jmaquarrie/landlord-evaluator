@@ -95,12 +95,51 @@ export function invoiceDoc(invoice, sender = {}, { number = invoice.number } = {
   };
 }
 
-const TONES = { Draft: 'neutral', Owed: 'accent', Overdue: 'danger', Paid: 'success', Void: 'neutral' };
-/** A word for where an invoice has got to, and its colour. */
+// What FreeAgent can say happened to an invoice that is no longer waiting to be paid.
+const CLOSED_THERE = { 'Written-off': 'Written off', 'Part written-off': 'Part written off', Refunded: 'Refunded' };
+const TONES = { Draft: 'neutral', Owed: 'accent', 'Part paid': 'accent', Overdue: 'danger', Paid: 'success', Void: 'neutral', 'Written off': 'neutral', 'Part written off': 'neutral', Refunded: 'neutral' };
+const inBooks = (invoice) => Boolean(invoice.freeagent_status) && !invoice.freeagent_removed;
+
+/** A word for where an invoice has got to, and its colour. One in FreeAgent also says if it is part paid or written off there. */
 export function invoiceState(invoice, today) {
-  const word = invoice.status === 'issued' ? (invoice.due_on && invoice.due_on < today ? 'Overdue' : 'Owed') : invoice.status[0].toUpperCase() + invoice.status.slice(1);
+  const word = invoice.status !== 'issued' ? invoice.status[0].toUpperCase() + invoice.status.slice(1)
+    : (inBooks(invoice) && CLOSED_THERE[invoice.freeagent_status]) || (invoice.due_on && invoice.due_on < today ? 'Overdue' : invoiceOwed(invoice) < num(invoice.total) ? 'Part paid' : 'Owed');
   return { word, tone: TONES[word] };
 }
+
+/** What is still to be paid on an invoice: FreeAgent's figure while its total is still the one issued, or else that total less what was paid. */
+export function invoiceOwed(invoice) {
+  if (invoice.status !== 'issued') return 0;
+  const total = num(invoice.total);
+  if (!inBooks(invoice) || invoice.freeagent_status === 'Draft') return total;
+  if (CLOSED_THERE[invoice.freeagent_status]) return 0;
+  return num(invoice.freeagent_total) === total && invoice.freeagent_due != null ? num(invoice.freeagent_due) : Math.max(0, round2(total - num(invoice.freeagent_paid)));
+}
+
+/** What FreeAgent's copy says that the issued invoice doesn't: [{ what, there, here }]. */
+export function copyDiffers(invoice, copy) {
+  const out = [];
+  const text = (v) => String(v ?? '').trim().replace(/\s+/g, ' ');
+  const check = (what, there, here) => { if (there !== here) out.push({ what, there, here }); };
+  check('number', text(copy.reference), text(invoice.number));
+  if (invoice.freeagent_contact && copy.freeagent_contact !== invoice.freeagent_contact) out.push({ what: 'customer', there: copy.contact_name || 'someone else', here: invoice.to_name });
+  check('total', pounds(copy.total_value), pounds(invoice.total));
+  check('date', longDate(copy.dated_on), longDate(invoice.dated_on));
+  if (copy.due_on) check('due date', longDate(copy.due_on), longDate(invoice.due_on));
+  const lines = (list) => JSON.stringify((list || []).filter((l) => l.item_type !== 'Comment').map((l) => [text(l.description), l.quantity === '' || l.quantity == null ? 1 : num(l.quantity), num(l.price)]));
+  if (lines(copy.items) !== lines(invoice.lines)) out.push({ what: 'lines' });
+  return out;
+}
+
+/** What can be done with FreeAgent's copy of a void invoice. FreeAgent only cancels one that was sent and is past its due date. */
+export function undoStep(copy, today) {
+  if (copy.status === 'Draft') return 'delete';
+  if (copy.status === 'Scheduled To Email') return 'draft';
+  if (!['Open', 'Overdue'].includes(copy.status) || num(copy.paid_value) > 0) return null;
+  return copy.due_on && copy.due_on < today ? 'cancel' : 'draft';
+}
+/** Whether FreeAgent already treats an invoice as closed with nothing owed. */
+export const settledThere = (copy) => copy.status in CLOSED_THERE || copy.status === 'Zero Value';
 
 /** The first day of the UK tax year a date falls in. */
 export const taxYearStart = (iso) => { const y = Number(iso.slice(0, 4)); return iso.slice(5) >= '04-06' ? `${y}-04-06` : `${y - 1}-04-06`; };
