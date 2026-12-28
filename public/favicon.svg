@@ -1,6 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect width="64" height="64" rx="16" fill="#3A1549"/>
-  <path d="M32 8L52.78 20L32 32L11.22 20zM32 14.72L22.85 20L32 25.28L41.15 20z" fill="#FFE08A" stroke="#FFE08A" stroke-width=".15" fill-rule="evenodd"/>
-  <path d="M11.22 44L11.22 20L32 32L32 56L26.18 52.64L26.18 35.84L17.04 30.56L17.04 47.36z" fill="#FFB51F" stroke="#FFB51F" stroke-width=".15" fill-rule="evenodd"/>
-  <path d="M32 56L32 51.2L46.55 42.8L46.55 38L32 46.4L32 32L52.78 20L52.78 24.8L38.24 33.2L38.24 38L52.78 29.6L52.78 44z" fill="#D97F00" stroke="#D97F00" stroke-width=".15" fill-rule="evenodd"/>
+  <rect width="64" height="64" rx="14" fill="#000"/>
+  <g transform="translate(3.2 3.2) scale(0.9)">
+    <path d="M32 31.98L54.5 18.99L54.5 44.99L32 57.98z" fill="#6A6A71" stroke="#6A6A71" stroke-width=".2"/>
+    <path d="M9.5 18.99L32 31.98L32 57.98L25.7 54.34L25.7 38.22L15.8 32.51L15.8 48.63L9.5 44.99z" fill="#C9C9CE" stroke="#C9C9CE" stroke-width=".2"/>
+    <path d="M32 6L54.5 18.99L32 31.98L9.5 18.99z" fill="#fff" stroke="#fff" stroke-width=".2"/>
+  </g>
 </svg>

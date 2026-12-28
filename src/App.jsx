@@ -290,19 +290,16 @@ function PageLoading() {
   );
 }
 
-/** The logo: a honeycomb cell whose openings (a door, a skylight and windows) spell n, O and S. Its colours are fixed, whatever the key colour. */
+/** The logo: a honeycomb building with a door, shaded in three greys on black, whatever the colour scheme. */
 function NectarMark({ className }) {
   return (
-    <svg viewBox="4 2 56 60" className={className} aria-hidden="true">
-      <path d="M38.73 40.16L57.11 29.54L57.11 29.2L55.23 28.11L38.73 37.64z" fill="#FFC94A" />
-      <path d="M31.7 55.92L50.38 45.13L48.2 43.87L31.7 53.39z" fill="#FFC94A" />
-      <path d="M50.38 45.13L50.38 38.34L48.2 39.6L48.2 43.87z" fill="#FFB51F" />
-      <path d="M32 61L31.7 60.83L31.7 55.57L50.08 44.95L50.08 38.86L31.7 49.48L31.7 31.83L56.81 17.33L57.11 17.5L57.11 23.11L39.03 33.55L39.03 39.64L57.11 29.2L57.11 46.5z" fill="#D97F00" />
-      <path d="M13.92 50.56L13.62 50.39L13.62 29.74L16.05 31.14L16.05 49.33z" fill="#C46F00" />
-      <path d="M6.89 46.5L6.89 17.5L7.19 17.33L32 31.65L32 61L24.97 56.94L24.97 36.64L13.92 30.26L13.92 50.56z" fill="#FFB51F" />
-      <path d="M32 9.9L18.84 17.5L21.45 19.01L32 12.92z" fill="#C46F00" />
-      <path d="M32 9.9L45.16 17.5L42.55 19.01L32 12.92z" fill="#F0A313" />
-      <path d="M32 3L57.11 17.5L32 32L6.89 17.5zM32 10.25L19.44 17.5L32 24.75L44.56 17.5z" fill="#FFE08A" fillRule="evenodd" />
+    <svg viewBox="0 0 64 64" className={className} aria-hidden="true">
+      <rect width="64" height="64" rx="14" fill="#000" />
+      <g transform="translate(3.2 3.2) scale(.9)">
+        <path d="M32 31.98L54.5 18.99L54.5 44.99L32 57.98z" fill="#6A6A71" stroke="#6A6A71" strokeWidth=".2" />
+        <path d="M9.5 18.99L32 31.98L32 57.98L25.7 54.34L25.7 38.22L15.8 32.51L15.8 48.63L9.5 44.99z" fill="#C9C9CE" stroke="#C9C9CE" strokeWidth=".2" />
+        <path d="M32 6L54.5 18.99L32 31.98L9.5 18.99z" fill="#fff" stroke="#fff" strokeWidth=".2" />
+      </g>
     </svg>
   );
 }
@@ -310,7 +307,7 @@ function NectarMark({ className }) {
 function Logo({ small }) {
   return (
     <a href="#/" className="flex items-center gap-2">
-      <NectarMark className={small ? 'h-6 w-6' : 'h-8 w-8'} />
+      <NectarMark className={small ? 'h-7 w-7' : 'h-9 w-9'} />
       <span className={cx('font-display font-semibold tracking-tight text-menu-ink', small ? 'text-base' : 'text-xl')}>NectarOS</span>
     </a>
   );
@@ -739,9 +736,11 @@ function Sidebar({ active: here, settings, onNavigate, onOpenSearch, onOpenHelp,
         {!collapsed && <Logo small />}
         {!collapsed && <span className="flex-1" />}
         {onToggleCollapse && (
-          <SidebarIcon label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} onClick={onToggleCollapse}>
-            <Glyph name={collapsed ? 'right' : 'left'} className="h-4 w-4" />
-          </SidebarIcon>
+          <span className={cx('flex shrink-0', collapsed ? 'w-full' : 'w-7')}>
+            <SidebarIcon label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} onClick={onToggleCollapse}>
+              <Glyph name={collapsed ? 'right' : 'left'} className="h-4 w-4" />
+            </SidebarIcon>
+          </span>
         )}
         {!collapsed && <QuickCreateMenu />}
         {!collapsed && <NotificationBellButton />}

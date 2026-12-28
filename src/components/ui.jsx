@@ -1049,7 +1049,7 @@ export function LogoLoader({ size = 'md', className }) {
     <svg viewBox="2 0 60 64" aria-hidden="true" fill="none" strokeLinejoin="round" strokeLinecap="round"
       className={cx('logo-loader shrink-0', size === 'sm' ? 'h-4 w-4' : 'h-10 w-10', className)} strokeWidth={size === 'sm' ? 7 : 3.5}>
       <path d={cell} className="stroke-line" />
-      {size !== 'sm' && <path d="M6.9 17.5 32 32l25.1-14.5M32 32v29" className="stroke-line" />}
+      {size !== 'sm' && <path d="M6.9 17.5 32 32l25.1-14.5M32 32v29M14.4 50.8V33.4l10.1 5.8v17.5" className="stroke-line" />}
       <path d={cell} pathLength="100" className="logo-loader-line stroke-muted/70" />
     </svg>
   );

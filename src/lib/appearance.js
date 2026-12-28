@@ -21,7 +21,7 @@ export const MENUS = [
   { id: 'ink', label: 'Ink', main: '#11161C', soft: '#1A222B' },
   { id: 'navy', label: 'Navy', main: '#0F1E3D', soft: '#1A2C52' },
   { id: 'forest', label: 'Forest', main: '#10261F', soft: '#1B372E' },
-  { id: 'plum', label: 'Plum', main: '#3A1549', soft: '#4D2460' }, // the logo's background
+  { id: 'plum', label: 'Plum', main: '#3A1549', soft: '#4D2460' },
   { id: 'slate', label: 'Slate', main: '#334155', soft: '#41506A' },
 ];
 

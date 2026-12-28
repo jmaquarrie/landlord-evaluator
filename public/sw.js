@@ -15,7 +15,7 @@ self.addEventListener('push', (e) => {
     body: m.body || 'Open NectarOS to see what is new.',
     tag: m.tag || undefined,
     renotify: Boolean(m.tag),
-    icon: '/icon-192.png',
+    icon: '/icon-192.png?v=4',
     actions,
     data: {
       href: typeof m.href === 'string' && m.href.startsWith('#/') ? m.href : '#/',
@@ -44,7 +44,7 @@ self.addEventListener('notificationclick', (e) => {
           return self.registration.showNotification('NectarOS', {
             body: json.message || 'Done.',
             tag: `push-done-${Date.now()}`,
-            icon: '/icon-192.png',
+            icon: '/icon-192.png?v=4',
             data: { href: '#/' },
           });
         })
