@@ -12,6 +12,7 @@ import ListTable from '../components/ListTable.jsx';
 import ColumnEditor from '../components/ColumnEditor.jsx';
 import { useContactViews } from '../components/ContactViews.jsx';
 import { usePhone } from '../../lib/phone.js';
+import { rememberSequence } from '../../lib/recordSequence.js';
 import { api, useLoad } from '../api.js';
 import { confirmDialog, promptDialog } from '../ConfirmDialog.jsx';
 import { useSession } from '../session.jsx';
@@ -501,7 +502,7 @@ function Contacts({ initialTab = 'contacts' }) {
         <ListTable name="companies" label="Companies" columns={companyColumns} rows={companyRows.slice(0, companyLimit)} allRows={companyRows} sort={companySort} onSort={sortCompaniesBy}
           rowProps={(co) => ({ onContextMenu: (e) => companyMenu(e, co) })}
           phone={(co) => ({ lead: <Avatar company name={co.name} />, title: co.name, sub: [co.kind, co.phone || co.email].filter(Boolean).join(' · '), right: contactCountByCompany.get(co.id) || 0, actions: <IconButton icon="more" label={`Actions for ${co.name}`} onClick={(e) => companyMenu(e, co)} /> })}
-          onOpen={(co) => navigate(`/company/${encodeURIComponent(co.id)}`)} />
+          onOpen={(co) => { rememberSequence('company', companyRows.map((x) => x.id)); navigate(`/company/${encodeURIComponent(co.id)}`); }} />
       )}
       {more(Math.min(companyLimit, companyRows.length), companyRows.length, 'companies', () => setCompanyLimit((n) => n + PAGE_SIZE))}
     </ListFrame>
@@ -705,7 +706,7 @@ function Contacts({ initialTab = 'contacts' }) {
                 rowProps={(c) => ({ onContextMenu: (e) => rowMenu(e, c), className: selected.has(c.id) ? 'bg-brand-soft/40' : undefined })}
                 phone={(c) => ({ tick: picking && tick(c), lead: <Avatar name={c.name} />, title: <>{c.name}{c.core_team && <Glyph name="star" filled className="ml-1 inline !h-3 !w-3 align-baseline" />}</>, sub: [c.kind, companyFor(c)?.name || c.company, c.do_not_call && 'Do not call'].filter(Boolean).join(' · '),
                   actions: <>{c.phone && !c.do_not_call && <IconButton icon="phone" label={`Call ${c.name}`} href={`tel:${c.phone}`} />}<IconButton icon="more" label={`Actions for ${c.name}`} onClick={(e) => rowMenu(e, c)} /></> })}
-                onOpen={(c) => navigate(`/contact/${c.id}`)} />
+                onOpen={(c) => { rememberSequence('contact', rows.map((r) => r.id)); navigate(`/contact/${c.id}`); }} />
             )}
             {more(visible.length, rows.length, rows.length === 1 ? 'contact' : 'contacts', () => setContactLimit((n) => n + PAGE_SIZE))}
           </ListFrame>

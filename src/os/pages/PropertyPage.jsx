@@ -42,6 +42,7 @@ import { Journey } from './Investor.jsx';
 import { TranscriptModal, formatLondonDateTime } from '../components/CallsInbox.jsx';
 import { endpoint, openRepairs } from '../plan/Maintenance.jsx';
 import RecordSummary from '../components/RecordSummary.jsx';
+import QuickNoteBar from '../components/QuickNoteBar.jsx';
 import FormModal, { Fields, More, Rows } from '../components/FormModal.jsx';
 
 export { tenancyFlags };
@@ -112,6 +113,7 @@ function Property({ id, address }) {
     <PropertyFrame p={p} canWrite={canWrite} reload={prop.reload} tabs={tabs} tab={tab.id}>
       {overview && <>
         <RecordSummary type="property" id={p.id} />
+        <QuickNoteBar type="property" record={p} canWrite={canWrite} onSaved={prop.reload} />
         <PropertyFigures p={p} />
         <DailyBrief Card={PlainSection} title="Needs doing" filter={{ property_id: p.id }} count={0} on={p.name} />
         <LatestActivity p={p} />

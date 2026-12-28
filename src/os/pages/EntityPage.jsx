@@ -11,6 +11,7 @@ import { money } from '../fields.js';
 import { dayMonth, dueLabel, dueTone, kindLabel, sharePct, todayIso } from '../format.js';
 import { EntityModal, PersonModal } from './PortfolioPage.jsx';
 import RecordPage, { Details } from '../components/RecordPage.jsx';
+import RecordSummary from '../components/RecordSummary.jsx';
 import FormModal, { Fields, More } from '../components/FormModal.jsx';
 
 const BASIS = {
@@ -121,6 +122,7 @@ function Entity({ id }) {
         {['ltd_company', 'llp'].includes(e.kind) && <CompanyAdmin e={e} canWrite={session.canWrite(e.id)} onSaved={(x) => entity.setData(x)} />}
       </>}>
       <ErrorNotice error={error || shares.error} />
+      <RecordSummary type="entity" id={e.id} />
       {owns?.properties.length > 0 && (
         <FigureRow label="What it owns, in figures">
           <Stat label="Properties" value={owns.properties.length} />

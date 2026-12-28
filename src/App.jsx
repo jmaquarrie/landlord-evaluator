@@ -696,7 +696,7 @@ function PinnedPages({ row, onOpen, heading = 'Pinned' }) {
 /** Records you open every day have a coloured tile; every other page has its line picture. */
 const MenuPicture = ({ nav }) => (hasTile(nav.id) ? <RecordTile kind={nav.id} /> : <span className="shrink-0 text-menu-ink/70">{nav.icon}</span>);
 
-function Sidebar({ active: here, settings, onNavigate, onOpenSearch, onOpenHelp }) {
+function Sidebar({ active: here, settings, onNavigate, onOpenSearch, onOpenHelp, collapsed = false, onToggleCollapse }) {
   const active = menuPage(here);
   const session = useSession();
   const [menu,setMenu]=useState(null);
@@ -715,17 +715,18 @@ function Sidebar({ active: here, settings, onNavigate, onOpenSearch, onOpenHelp 
   const { deals } = useStore();
   const stageMeta = useStageMeta();
   const openDeals = deals.filter((d) => isOpenDeal(d, stageMeta)).length;
-  const chip = (n, title) => n > 0 && <span className="ml-auto shrink-0 text-xs font-normal tabular-nums text-menu-ink/70" title={title}>{n}</span>;
+  const chip = (n, title) => !collapsed && n > 0 && <span className="ml-auto shrink-0 text-xs font-normal tabular-nums text-menu-ink/70" title={title}>{n}</span>;
   const badge = chip(count, 'New opportunities to review');
   const waiting = useInboxCounts(here);
   const badges = { 'deal-inbox': badge, deals: chip(openDeals, 'Open deals past Lead'), email: chip(waiting.email, 'Emails to do'), calls: chip(waiting.calls, 'Unread calls') };
   const leave = () => { setMenu(null); onNavigate?.(); };
-  const row = (on) => cx('relative flex items-center gap-2.5 rounded-lg px-2 py-1.5 text-sm font-medium transition',
+  const row = (on) => cx('relative flex items-center rounded-lg text-sm font-medium transition',
+    collapsed ? 'justify-center p-2' : 'gap-2.5 px-2 py-1.5',
     on ? 'bg-menu-soft text-menu-ink' : 'text-menu-ink/80 hover:bg-menu-soft/70 hover:text-menu-ink');
   const item = (n) => (
-    <a key={n.id} href={n.href} onClick={leave} aria-current={active === n.id ? 'page' : undefined} className={row(active === n.id)}>
+    <a key={n.id} href={n.href} title={n.label} aria-label={n.label} onClick={leave} aria-current={active === n.id ? 'page' : undefined} className={row(active === n.id)}>
       <MenuPicture nav={n} />
-      <span className="min-w-0 flex-1 truncate">{n.label}</span>
+      {!collapsed && <span className="min-w-0 flex-1 truncate">{n.label}</span>}
       {badges[n.id]}
     </a>
   );
@@ -733,15 +734,20 @@ function Sidebar({ active: here, settings, onNavigate, onOpenSearch, onOpenHelp 
   const sidebarPref = session.preferences?.sidebarNav ?? localNav;
   const entries = resolveVisibleSidebarEntries(DESTINATIONS, byId, sidebarPref, session.canOpen);
   return (
-    <div className="flex h-full flex-col gap-2 border-r border-line bg-menu px-2.5 py-2.5">
-      <div className="flex items-center gap-0.5 pl-1.5">
-        <Logo small />
-        <span className="flex-1" />
-        <QuickCreateMenu />
-        <NotificationBellButton />
+    <div className={cx('flex h-full flex-col gap-2 border-r border-line bg-menu py-2.5', collapsed ? 'px-1.5' : 'px-2.5')}>
+      <div className={cx('flex items-center gap-0.5', collapsed ? 'flex-col justify-center' : 'pl-1.5')}>
+        {!collapsed && <Logo small />}
+        {!collapsed && <span className="flex-1" />}
+        {onToggleCollapse && (
+          <SidebarIcon label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} onClick={onToggleCollapse}>
+            <Glyph name={collapsed ? 'right' : 'left'} className="h-4 w-4" />
+          </SidebarIcon>
+        )}
+        {!collapsed && <QuickCreateMenu />}
+        {!collapsed && <NotificationBellButton />}
       </div>
-      <div data-tour="search"><SearchTrigger onOpen={onOpenSearch} /></div>
-      {here === 'settings' ? <SettingsMenu section={settings} /> : <nav aria-label="Main" className="no-scrollbar flex flex-1 flex-col gap-0.5 overflow-y-auto py-1">
+      {!collapsed && <div data-tour="search"><SearchTrigger onOpen={onOpenSearch} /></div>}
+      {here === 'settings' && !collapsed ? <SettingsMenu section={settings} /> : <nav aria-label="Main" className="no-scrollbar flex flex-1 flex-col gap-0.5 overflow-y-auto py-1">
         {entries.map((entry, index) => {
           if (entry.kind === 'item') return item(byId[entry.id]);
           const links = entry.items.map((it) => byId[it.id]).filter(Boolean);
@@ -752,8 +758,8 @@ function Sidebar({ active: here, settings, onNavigate, onOpenSearch, onOpenHelp 
           const on = links.some((l) => l.id === active);
           return (
             <Fragment key={entry.key}>
-            {firstOther && <PinnedPages row={row} active={here} onOpen={leave} />}
-            {firstOther && <div className="px-2 pb-1 pt-3 text-xs font-medium text-menu-ink/70">More</div>}
+            {firstOther && !collapsed && <PinnedPages row={row} active={here} onOpen={leave} />}
+            {firstOther && !collapsed && <div className="px-2 pb-1 pt-3 text-xs font-medium text-menu-ink/70">More</div>}
             <div
               className="group"
               data-menu-group={entry.groupLabel}
@@ -769,17 +775,19 @@ function Sidebar({ active: here, settings, onNavigate, onOpenSearch, onOpenHelp 
                 {/* The parent opens its first page (F-260); the arrow shows the rest of the group, if there is any. */}
                 <a
                   href={links[0].href}
+                  title={entry.groupLabel}
+                  aria-label={entry.groupLabel}
                   aria-haspopup={links.length > 1 || undefined}
                   onClick={() => { setMenu(null); onNavigate?.(); }}
                   aria-current={on ? 'true' : undefined}
-                  className="flex min-w-0 flex-1 items-center gap-2.5 py-1.5 pl-2 pr-1"
+                  className={cx('flex min-w-0 flex-1 items-center', collapsed ? 'justify-center p-2' : 'gap-2.5 py-1.5 pl-2 pr-1')}
                 >
                   <MenuPicture nav={links[0]} />
-                  <span className="truncate">{entry.groupLabel}</span>
+                  {!collapsed && <span className="truncate">{entry.groupLabel}</span>}
                   {entry.groupLabel === 'Deals' && badge}
                   {entry.groupLabel === 'Inbox' && chip(links.reduce((t, l) => t + (waiting[l.id] || 0), 0), 'Emails to do and unread calls')}
                 </a>
-                {links.length > 1 && <button
+                {!collapsed && links.length > 1 && <button
                   type="button"
                   aria-expanded={expanded}
                   aria-label={`Show ${entry.groupLabel} pages`}
@@ -792,7 +800,7 @@ function Sidebar({ active: here, settings, onNavigate, onOpenSearch, onOpenHelp 
               {expanded && (
                 <div
                   style={{ '--menu-y': `${menu.top}px` }}
-                  className="pl-3 lg:fixed lg:left-[222px] lg:top-[var(--menu-y)] lg:z-50 lg:w-56 lg:rounded-xl lg:border lg:border-line lg:bg-menu lg:p-1.5 lg:shadow-float"
+                  className={cx('pl-3 lg:fixed lg:top-[var(--menu-y)] lg:z-50 lg:w-56 lg:rounded-xl lg:border lg:border-line lg:bg-menu lg:p-1.5 lg:shadow-float', collapsed ? 'lg:left-[60px]' : 'lg:left-[222px]')}
                 >
                   {links.map(item)}
                 </div>
@@ -801,19 +809,19 @@ function Sidebar({ active: here, settings, onNavigate, onOpenSearch, onOpenHelp 
             </Fragment>
           );
         })}
-        {!entries.some((e) => e.secondary) && <PinnedPages row={row} active={here} onOpen={leave} />}
+        {!collapsed && !entries.some((e) => e.secondary) && <PinnedPages row={row} active={here} onOpen={leave} />}
       </nav>}
       <div className="mt-auto flex flex-col gap-1 pt-2">
-        {session.status !== 'ready' && <StatusCard />}
-        <SidebarWorkspaceCard onNavigate={onNavigate} />
-        <div className="flex items-center gap-0.5 pt-1">
+        {!collapsed && session.status !== 'ready' && <StatusCard />}
+        {!collapsed && <SidebarWorkspaceCard onNavigate={onNavigate} />}
+        <div className={cx('flex items-center gap-0.5 pt-1', collapsed && 'flex-col')}>
           <AccountMenu up />
-          {session.isAdmin && <SidebarIcon label="History" href={byId.history.href} on={active === 'history'} onClick={leave}>{byId.history.icon}</SidebarIcon>}
-          <span data-tour="help" className="flex flex-1"><SidebarIcon label="Help and feedback" onClick={onOpenHelp}><Glyph name="help" className="h-4 w-4" /></SidebarIcon></span>
+          {!collapsed && session.isAdmin && <SidebarIcon label="History" href={byId.history.href} on={active === 'history'} onClick={leave}>{byId.history.icon}</SidebarIcon>}
+          {!collapsed && <span data-tour="help" className="flex flex-1"><SidebarIcon label="Help and feedback" onClick={onOpenHelp}><Glyph name="help" className="h-4 w-4" /></SidebarIcon></span>}
           <DarkModeIcon />
-          <SidebarIcon label="Edit menu" onClick={() => { setMenu(null); setEditOpen(true); }}>
+          {!collapsed && <SidebarIcon label="Edit menu" onClick={() => { setMenu(null); setEditOpen(true); }}>
             {icon(<><path d="M12 20h9" /><path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z" /></>)}
-          </SidebarIcon>
+          </SidebarIcon>}
           <SidebarIcon label="Settings" href={byId.settings.href} on={active === 'settings'} onClick={leave}>{byId.settings.icon}</SidebarIcon>
         </div>
       </div>
@@ -1284,6 +1292,7 @@ function RecordSearch({ open, onClose }) {
     { id: 'act-documents', title: 'Search inside documents', sub: 'Ask a question about your files', path: '/ask', nav: 'ask', action: true },
     { id: 'act-notifications', title: 'Notification settings', sub: 'Settings › Notifications', path: '/settings/notifications', action: true },
     { id: 'act-feedback', title: 'Give feedback on this page', sub: 'Saved for the next round of changes', onSelect: () => window.dispatchEvent(new Event('nectar:feedback')), admin: true, action: true },
+    { id: 'act-toggle-sidebar', title: 'Toggle sidebar', sub: 'Press [ anytime', onSelect: () => window.dispatchEvent(new Event('nectar:toggle-sidebar')), action: true },
     { id: 'act-shortcuts', title: 'Show keyboard shortcuts', sub: 'Press ? anytime', onSelect: () => window.dispatchEvent(new Event('nectar:shortcuts')), action: true },
   ].filter((a) => offers(session, a));
   const matchedActions = term.length < 2
@@ -1909,6 +1918,14 @@ function Shell() {
   const keptSearch = useLastSearch();
   useLiveEvents(session.status === 'ready');
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
+    try { return localStorage.getItem('nectaros:sidebar-collapsed') === 'true'; } catch { return false; }
+  });
+  const toggleSidebar = () => setSidebarCollapsed((v) => {
+    const next = !v;
+    try { localStorage.setItem('nectaros:sidebar-collapsed', String(next)); } catch { /* ignore */ }
+    return next;
+  });
   const withDocked = usePagesWithDocked();
   const content = useRef(null);
   const pages = useRef(new Map()); // page key -> what was last drawn for it
@@ -1932,6 +1949,7 @@ function Shell() {
       if (chordTimer) { clearTimeout(chordTimer); chordTimer = null; }
     };
     const onOpenShortcuts = () => setShortcutsOpen(true);
+    const onToggleSidebar = () => toggleSidebar();
     const shortcut = e => {
       if (e.key === 'Escape') {
         setMenuOpen(false);
@@ -1954,6 +1972,12 @@ function Shell() {
         return;
       }
       if (document.querySelector('[role="dialog"]')) return;
+      if (e.key === '[') {
+        e.preventDefault();
+        clearChord();
+        toggleSidebar();
+        return;
+      }
       const k = e.key.toLowerCase();
       if (awaitingGo) {
         const match = SHORTCUT_CHORDS.find((c) => c.key === k);
@@ -1971,10 +1995,12 @@ function Shell() {
     };
     window.addEventListener('keydown', shortcut);
     window.addEventListener('nectar:shortcuts', onOpenShortcuts);
+    window.addEventListener('nectar:toggle-sidebar', onToggleSidebar);
     return () => {
       clearChord();
       window.removeEventListener('keydown', shortcut);
       window.removeEventListener('nectar:shortcuts', onOpenShortcuts);
+      window.removeEventListener('nectar:toggle-sidebar', onToggleSidebar);
     };
   }, [session.canOpen, shortcutsOpen]);
   useEffect(() => {
@@ -2066,8 +2092,8 @@ function Shell() {
       <Button variant="primary" className="skip-link no-print" onClick={() => content.current?.focus()}>Skip to content</Button>
       <div aria-hidden="true" className="page-background no-print pointer-events-none fixed inset-x-0 bottom-0 top-[calc(52px+env(safe-area-inset-top))] -z-20 lg:top-0" />
       <DataBackground />
-      <aside aria-label="Side menu" className="fixed inset-y-0 left-0 z-30 hidden w-[232px] lg:block no-print">
-        <Sidebar active={active} settings={id} onOpenSearch={() => setSearchOpen(true)} onOpenHelp={() => setShortcutsOpen(true)} />
+      <aside aria-label="Side menu" className={cx('fixed inset-y-0 left-0 z-30 hidden transition-[width] duration-150 lg:block no-print', sidebarCollapsed ? 'w-[64px]' : 'w-[232px]')}>
+        <Sidebar active={active} settings={id} collapsed={sidebarCollapsed} onToggleCollapse={toggleSidebar} onOpenSearch={() => setSearchOpen(true)} onOpenHelp={() => setShortcutsOpen(true)} />
       </aside>
       {/* Solid, and its colour carries on above it, so nothing shows through or over it when the page is pulled down. */}
       <header className="sticky top-0 z-30 border-b border-line bg-menu pt-safe before:absolute before:inset-x-0 before:bottom-full before:h-screen before:bg-menu lg:hidden no-print">
@@ -2097,7 +2123,7 @@ function Shell() {
       </header>
       {menuOpen && <MobileMenu active={active} close={() => setMenuOpen(false)} onOpenHelp={() => setShortcutsOpen(true)} onOpenSearch={() => setSearchOpen(true)} />}
       {session.isOwner && session.can('recipes') && session.status==="ready" && <Countdowns key={session.me?.user?.id}/>}
-      <main ref={content} tabIndex={-1} className="main-mobile-pad relative outline-none lg:ml-[232px]">
+      <main ref={content} tabIndex={-1} className={cx('main-mobile-pad relative outline-none transition-[margin-left] duration-150', sidebarCollapsed ? 'lg:ml-[64px]' : 'lg:ml-[232px]')}>
         <PageBar bar={bar} crumbs={crumbs} tile={active} pin={pin} setInfoSlot={setInfoSlot} setActionsSlot={setActionsSlot} />
         {/* Every page uses the full width (F-258). */}
         <div className="page-space w-full px-3 py-3 sm:px-5 lg:py-4">

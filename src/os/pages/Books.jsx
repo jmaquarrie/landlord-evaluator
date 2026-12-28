@@ -9,6 +9,8 @@ import { ChartTooltip } from '../../components/ChartTooltip.jsx';
 import { api, useLoad } from '../api.js';
 import { useSession } from '../session.jsx';
 import { EntityChip, ErrorNotice, Loading, Table, TableHeader } from '../components.jsx';
+import ListBar, { ListFrame } from '../components/ListBar.jsx';
+import ListTable from '../components/ListTable.jsx';
 import { BankLineModal, CategoryCell, DateRange } from '../components/BankLine.jsx';
 import { hashQuery, navigate } from '../../router.js';
 import { dayMonth, todayIso } from '../format.js';
@@ -236,26 +238,29 @@ export function Transactions({ picker, filter, period }) {
   return (
     <div className="space-y-3 sm:space-y-4">
       {books.data ? <SyncBar books={books.data} onSynced={() => { books.reload(); lines.reload(); }}>{picker}</SyncBar> : picker}
-      <Card padded={false}>
-        <div className="flex flex-wrap items-center gap-2 border-b border-line p-4">
-          <Input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search description or category" aria-label="Search transactions"
-            className="min-w-0 w-full sm:min-w-[220px] sm:flex-1" />
-          <Select value={dir} onChange={setDir} aria-label="Direction" options={[{ value: '', label: 'All flows' }, { value: 'out', label: 'Costs (out)' }, { value: 'in', label: 'Income (in)' }]} />
-          <Select value={status} onChange={setStatus} aria-label="Status" options={[{ value: '', label: 'All lines' }, { value: 'explained', label: 'Explained' }, { value: 'unexplained', label: 'To explain in FreeAgent' }]} />
+      <ListFrame>
+        <ListBar first={false}
+          filters={[
+            { key: 'dir', label: 'Flow', value: dir, onChange: setDir, options: [{ value: '', label: 'All flows' }, { value: 'out', label: 'Costs (out)' }, { value: 'in', label: 'Income (in)' }] },
+            { key: 'status', label: 'Status', value: status, onChange: setStatus, options: [{ value: '', label: 'All lines' }, { value: 'explained', label: 'Explained' }, { value: 'unexplained', label: 'To explain in FreeAgent' }] },
+          ]}
+          search={{ label: 'Search transactions', placeholder: 'Search description or category', value: q, onChange: setQ }}
+          onClear={() => { setQ(''); setDir(''); setStatus(''); setCategory(''); setDates({ from: '', to: '' }); if (window.location.hash.includes('?')) navigate('/finance/transactions'); }}
+          facts={`${rows.length} lines`}
+        >
           <DateRange from={dates.from} to={dates.to} onChange={setDates} />
-        </div>
-        {filtered && (
-          <div className="flex flex-wrap items-center gap-2 border-b border-line bg-paper/50 px-4 py-2 text-xs">
+        </ListBar>
+        {filtered && category && (
+          <div className="flex flex-wrap items-center gap-2 border-b border-line bg-paper/50 px-3 py-1.5 text-xs sm:px-5">
             <span className="font-medium text-muted">Filtered:</span>
-            {dir && <Tag tone="accent">{dir === 'out' ? 'Costs only' : 'Income only'}</Tag>}
-            {category && <Tag tone="accent">Category: {category}</Tag>}
+            <Tag tone="accent">Category: {category}</Tag>
             {(dates.from || dates.to) && <Tag tone="accent">{dates.from && dates.to ? `${dayMonth(dates.from)} to ${dayMonth(dates.to)}` : dates.from ? `From ${dayMonth(dates.from)}` : `Up to ${dayMonth(dates.to)}`}</Tag>}
-            <Button onClick={() => { setDir(''); setCategory(''); setDates({ from: '', to: '' }); if (window.location.hash.includes('?')) navigate('/finance/transactions'); }}>Clear</Button>
           </div>
         )}
-        <ErrorNotice error={problem || lines.error} onRetry={problem ? undefined : lines.reload} />
-        {lines.loading && !lines.data ? <Loading /> : (
-          <Table rows={rows} onRowClick={session.isOwner ? (t) => setOpen(t.id) : undefined}
+        <div className="px-3 empty:hidden sm:px-5"><ErrorNotice error={problem || lines.error} onRetry={problem ? undefined : lines.reload} /></div>
+        {lines.loading && !lines.data ? <div className="p-3 sm:p-5"><Loading /></div> : (
+          <ListTable name="transactions" label="Transactions" rows={rows} onRowClick={session.isOwner ? (t) => setOpen(t.id) : undefined}
+            phone={(t) => ({ title: t.description || '—', sub: [dayMonth(t.dated_on), t.account_name].filter(Boolean).join(' · '), right: `${t.amount > 0 ? '+' : ''}${gbp2(t.amount)}` })}
             empty={<p className="p-6 text-center text-sm text-muted">{books.data?.connected?.length ? 'No bank lines in FreeAgent for this period and filter.' : 'Connect FreeAgent in Settings › Finance, then press Refresh.'}</p>}
             columns={[
               { key: 'dated_on', label: 'Date', render: (t) => <span className="whitespace-nowrap">{dayMonth(t.dated_on)}</span> },
@@ -265,14 +270,14 @@ export function Transactions({ picker, filter, period }) {
               { key: 'status', label: 'In FreeAgent', render: (t) => (Number(t.unexplained_amount) ? (
                 <a href={t.subdomain ? `https://${t.subdomain}.freeagent.com/bank_accounts` : 'https://login.freeagent.com'} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}><Tag tone="warning">To explain ↗</Tag></a>
               ) : <Tag tone="success">Explained</Tag>) },
-              { key: 'amount', label: 'Amount', align: 'right', render: (t) => <span className={cx('tabular-nums', t.amount > 0 ? 'text-emerald-700' : 'text-ink')}>{t.amount > 0 && '+'}{gbp2(t.amount)}</span> },
+              { key: 'amount', label: 'Amount', align: 'right', format: 'money', total: 'sum', value: (t) => Number(t.amount) || 0, render: (t) => <span className={cx('tabular-nums', t.amount > 0 ? 'text-emerald-700' : 'text-ink')}>{t.amount > 0 && '+'}{gbp2(t.amount)}</span> },
             ]} />
         )}
-        <div className="flex flex-wrap justify-between gap-2 border-t border-line px-4 py-3 text-xs text-muted">
+        <div className="flex flex-wrap justify-between gap-2 border-t border-line px-3 py-2 text-xs text-muted sm:px-5">
           <span>{rows.length} lines · in {gbp2(inSum)} · out {gbp2(outSum)}</span>
           <span>{session.isOwner ? 'Changes made here are saved in FreeAgent' : 'From FreeAgent'}</span>
         </div>
-      </Card>
+      </ListFrame>
       {open && <BankLineModal id={open} onClose={() => setOpen(null)} onSaved={() => { lines.reload(); books.reload(); }} />}
     </div>
   );

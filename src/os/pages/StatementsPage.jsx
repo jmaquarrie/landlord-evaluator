@@ -8,6 +8,8 @@ import { useAgencyChoices } from '../agencyChoices.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 import { useSession } from '../session.jsx';
 import { EntityDot, ErrorNotice, Loading, PageHeader, RequireServer, Table, TableHeader, ActionsMenu } from '../components.jsx';
+import ListBar, { ListFrame } from '../components/ListBar.jsx';
+import ListTable from '../components/ListTable.jsx';
 import { dayMonth } from '../format.js';
 
 const STATUS_TONE = { draft: 'warning', posted: 'success', rejected: 'neutral' };
@@ -25,6 +27,7 @@ export function StatementsList() {
   const input = useRef(null);
   const [agent, setAgent] = useState('');
   const [parser, setParser] = useState('rules');
+  const [statusFilter, setStatusFilter] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
 
@@ -50,8 +53,9 @@ export function StatementsList() {
     }
   };
 
-  const rows = list.data || [];
-  const drafts = rows.filter((s) => s.status === 'draft');
+  const allRows = list.data || [];
+  const rows = statusFilter ? allRows.filter((s) => s.status === statusFilter) : allRows;
+  const drafts = allRows.filter((s) => s.status === 'draft');
   return (
     <div className="space-y-4">
       <Card>
@@ -80,19 +84,24 @@ export function StatementsList() {
       </Card>
 
       {list.loading ? <Loading /> : list.error ? <ErrorNotice error={list.error} onRetry={list.reload} /> : (
-        <Card padded={false}>
-          <TableHeader title="Statements" subtitle={drafts.length ? `${drafts.length} waiting for review` : 'All reviewed'} />
-          <Table rows={rows} onRowClick={(s) => navigate(`/statement/${s.id}`)}
-            empty={<p className="px-3 sm:px-4 pb-5 text-sm text-muted">No statements yet. Upload one above, or let them arrive from your letting agent’s emails: add the mailbox in Settings › Email.</p>}
+        <ListFrame>
+          <ListBar first={false}
+            filters={[{ key: 'status', label: 'Status', value: statusFilter, onChange: setStatusFilter, options: [{ value: '', label: 'All statuses' }, { value: 'draft', label: 'Draft' }, { value: 'posted', label: 'Posted' }, { value: 'rejected', label: 'Rejected' }] }]}
+            onClear={() => setStatusFilter('')}
+            facts={drafts.length ? `${drafts.length} waiting for review` : `${rows.length} statements`}
+          />
+          <ListTable name="statements" label="Statements" rows={rows} onRowClick={(s) => navigate(`/statement/${s.id}`)}
+            phone={(s) => ({ title: period(s), sub: [s.agent_name, s.status].filter(Boolean).join(' · '), right: money(s.total) })}
+            empty={<p className="px-3 py-6 text-center text-sm text-muted sm:px-5">No statements yet. Upload one above, or let them arrive from your letting agent’s emails: add the mailbox in Settings › Email.</p>}
             columns={[
               { key: 'period', label: 'Period', render: (s) => <div><div className="font-medium">{period(s)}</div><div className="text-xs text-muted">{s.filename || 'Pasted text'}</div></div> },
               { key: 'agent_name', label: 'Agent', render: (s) => s.agent_name || '—' },
               { key: 'line_count', label: 'Lines', align: 'right' },
               { key: 'checks', label: 'Checks', render: (s) => <ProblemCount problems={s.status === 'draft' ? s.problems : []} /> },
-              { key: 'total', label: 'Net', align: 'right', render: (s) => money(s.total) },
+              { key: 'total', label: 'Net', align: 'right', format: 'money', value: (s) => (s.total == null ? null : Number(s.total)), render: (s) => money(s.total) },
               { key: 'status', label: 'Status', render: (s) => <Tag tone={STATUS_TONE[s.status]}>{s.status}</Tag> },
             ]} />
-        </Card>
+        </ListFrame>
       )}
     </div>
   );

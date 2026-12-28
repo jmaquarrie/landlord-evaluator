@@ -16,6 +16,7 @@ import ListTable from '../components/ListTable.jsx';
 import ColumnEditor from '../components/ColumnEditor.jsx';
 import PropertyPhoto from '../components/PropertyPhoto.jsx';
 import { navigate } from '../../router.js';
+import { rememberSequence } from '../../lib/recordSequence.js';
 import { api, useLoad } from '../api.js';
 import { entityFilter, useSession } from '../session.jsx';
 import { CustomFieldInputs, EntityChip, EntityDot, ErrorNotice, Loading, PageHeader, RequireServer, SectionEmpty, SkeletonTable, Table, formatCustom, useFieldDefs } from '../components.jsx';
@@ -249,7 +250,7 @@ function PropertiesTab() {
         <div className="hidden px-5 py-2 empty:hidden sm:block">
           <TickedBar ticked={ticked} total={list.data?.length || 0}><Button variant="primary" onClick={() => setEnrolling(true)}>Enrol in a recipe</Button></TickedBar>
         </div>
-        <ListTable name="portfolio" label="Properties" phone={phoneRow} onRowClick={(p) => navigate(`/property/${p.id}`)} columns={makeColumns(useGrouping)}
+        <ListTable name="portfolio" label="Properties" phone={phoneRow} onRowClick={(p) => { rememberSequence('property', (list.data || []).map((x) => x.id)); navigate(`/property/${p.id}`); }} columns={makeColumns(useGrouping)}
           sort={sort.key ? sort : null} onSort={sortBy}
           empty={list.data?.length ? <p className="p-6 text-center text-sm text-muted">No properties match.</p> : emptyState}
           {...(useGrouping ? { groups: groups.map((g) => ({ id: g.id, rows: ordered(g.properties.filter(keep)), head: <>

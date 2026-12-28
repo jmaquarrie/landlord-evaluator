@@ -10,6 +10,8 @@ import ColumnEditor from '../components/ColumnEditor.jsx';
 import TableEditor from '../components/TableEditor.jsx';
 import { useColumns } from '../components/useColumns.js';
 import { ActionsMenu, ErrorNotice, Loading, PageHeader, RequireServer, SectionEmpty, Table, TableHeader } from '../components.jsx';
+import ListBar, { ListFrame } from '../components/ListBar.jsx';
+import ListTable from '../components/ListTable.jsx';
 import { dayMonth } from '../format.js';
 import { useSession } from '../session.jsx';
 import { showToast } from '../toast.js';
@@ -37,11 +39,15 @@ function AllTables() {
       <PageHeader title="Tables" info="Keep answers side by side. A recipe can add a row for each reply it gets, with AI filling in the columns, and email you the table." main={{ label: 'New table', onClick: newTable }} />
       <ErrorNotice error={error || load.error} onRetry={load.error ? load.reload : undefined} />
       {!load.data ? !load.error && <Loading /> : (
-        <Card padded={false}>
-          <TableHeader title="Your tables" subtitle={`${rows.length} ${rows.length === 1 ? 'table' : 'tables'}`} actions={
-            <Input type="search" aria-label="Find a table" placeholder="Find a table" value={search} onChange={(e) => setSearch(e.target.value)} className="w-36 sm:w-48" />} />
-          <Table rows={rows} onRowClick={(t) => navigate(`/recipes/tables/${t.id}`)}
-            empty={<div className="p-3 sm:p-4"><SectionEmpty title={search ? 'No table has that name' : 'No tables yet'} body={search ? undefined : 'Make one for things you compare, such as quotes. Then choose it in a recipe.'} action={search ? undefined : <Button onClick={newTable}>New table</Button>} /></div>}
+        <ListFrame>
+          <ListBar
+            search={{ label: 'Find a table', value: search, onChange: setSearch }}
+            onClear={() => setSearch('')}
+            facts={`${rows.length} ${rows.length === 1 ? 'table' : 'tables'}`}
+          />
+          <ListTable name="data-tables" label="Tables" rows={rows} onRowClick={(t) => navigate(`/recipes/tables/${t.id}`)}
+            phone={(t) => ({ title: t.name, sub: t.columns.map((c) => c.label).join(', '), right: `${t.count ?? 0}` })}
+            empty={<div className="p-3 sm:p-5"><SectionEmpty title={search ? 'No table has that name' : 'No tables yet'} body={search ? undefined : 'Make one for things you compare, such as quotes. Then choose it in a recipe.'} action={search ? undefined : <Button onClick={newTable}>New table</Button>} /></div>}
             columns={[
               { key: 'name', label: 'Name', render: (t) => <span className="font-medium text-ink">{t.name}</span> },
               { key: 'columns', label: 'Columns', render: (t) => <span className="block max-w-[360px] truncate">{t.columns.map((c) => c.label).join(', ')}</span> },
@@ -54,7 +60,7 @@ function AllTables() {
                 ]} />
               </div> },
             ]} />
-        </Card>
+        </ListFrame>
       )}
       {editing && <TableEditor table={editing.id ? editing : null} onClose={() => setEditing(null)} onSaved={(t) => { setEditing(null); if (editing.id) load.reload(); else navigate(`/recipes/tables/${t.id}`); }} />}
     </>
