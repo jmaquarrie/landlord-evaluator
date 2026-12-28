@@ -192,7 +192,7 @@ export function SkeletonList({ rows = 4, className }) {
   return (
     <div role="status" aria-busy="true" aria-label="Loading" className={cx('panel divide-y divide-line overflow-hidden', className)}>
       {Array.from({ length: rows }).map((_, i) => (
-        <div key={i} className="flex items-center gap-3 px-3 py-3 sm:px-3.5 animate-pulse">
+        <div key={i} className="flex items-center gap-3 px-3 py-3 sm:px-4 animate-pulse">
           <div className="h-4 w-4 shrink-0 rounded-md bg-line/60" />
           <div className="min-w-0 flex-1 space-y-1.5">
             <div className={cx('h-3.5 rounded-md bg-line/60', i % 3 === 0 ? 'w-3/5' : i % 3 === 1 ? 'w-4/5' : 'w-1/2')} />

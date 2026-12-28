@@ -95,7 +95,7 @@ function Item({ item: i, last, canWrite, onHide, onRemove, onTask, onError }) {
               <ol aria-label="Your replies" className="mt-3 space-y-2">
                 {i.replies.map((r) => (
                   <li key={r.id} className="panel-inset p-3">
-                    <div className="flex flex-wrap items-baseline gap-x-2 text-xs">
+                    <div className="flex flex-wrap items-center gap-x-2 text-xs leading-snug">
                       <span className="font-semibold text-ink">You replied</span>
                       {r.queued && <span className="text-muted">Waiting to be sent</span>}
                       <time dateTime={r.at} className="text-muted">{fullFmt.format(new Date(r.at))}</time>

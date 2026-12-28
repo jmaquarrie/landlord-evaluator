@@ -231,7 +231,7 @@ export function RepairEstimate({ list, answers, deal, onUse }) {
   const current = Number(deal?.refurbCost) || 0;
   return (
     <section aria-label="Estimated renovation" className="panel-inset p-3 text-sm">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 leading-snug">
         <Heading>Estimated renovation</Heading>
         <OwnerOnly><a href="#/settings/deals" className="text-xs font-medium text-ink hover:underline">Set your costs</a></OwnerOnly>
       </div>

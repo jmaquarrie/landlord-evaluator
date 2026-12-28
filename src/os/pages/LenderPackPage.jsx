@@ -111,7 +111,7 @@ function Checklist({ entity, property, picker }) {
       <ShareLinksPanel entityId={pack.entity.id} kind="lender_pack" defaultTitle={`${pack.entity.name} lender pack`} />
       {pack.gaps.length > 0 && (
         <Card title="Check the figures" subtitle="A lender is likely to ask about these">
-          <ul className="divide-y divide-line/80">
+          <ul className="divide-y divide-line">
             {(allGaps ? pack.gaps : pack.gaps.slice(0, 5)).map((g, i) => (
               <li key={i}>
                 <a href={g.href} className="group flex items-center justify-between gap-3 py-2 text-sm">
@@ -127,7 +127,7 @@ function Checklist({ entity, property, picker }) {
       {groups.map(([who, docs]) => (
         <Card key={who} padded={false}>
           <TableHeader title={who} />
-          <ul className="divide-y divide-line/80 border-t border-line">
+          <ul className="divide-y divide-line border-t border-line">
             {docs.map((d) => <Request key={d.key} d={d} busy={busy === d.key} sending={sending} onTick={tick} onMark={mark} onCover={cover} onUpload={upload} onError={setError} />)}
           </ul>
         </Card>

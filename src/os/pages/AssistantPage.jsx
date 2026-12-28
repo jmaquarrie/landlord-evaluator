@@ -69,7 +69,7 @@ function Ask() {
             {state.r.note && <Notice>{state.r.note}</Notice>}
             {state.r.sources.map((s) => (
               <Card key={s.id}>
-                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2 leading-snug">
                   <TextButton onClick={() => openFile(`/api/attachments/file/${s.id}`)}>{s.filename}</TextButton>
                   <span className="flex items-center gap-2 text-xs text-muted">
                     {s.used && <Tag tone="success">Used in the answer</Tag>}

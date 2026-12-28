@@ -272,7 +272,7 @@ function TodayBriefing() {
           Add an owning entity in <a href="#/portfolio" className="text-ink hover:underline">Portfolio</a> to track cash available.
         </p>
       ) : (
-        <div className="rounded-lg border border-line bg-paper/60 px-3.5 py-2.5">
+        <div className="rounded-lg border border-line bg-paper/60 px-3 py-2.5 sm:px-4">
           <div className="flex flex-wrap items-end justify-between gap-2">
             <div className="grid w-full gap-2 sm:grid-cols-2">
               {enrichedForecasts.map(f => <a key={f.entity_id} href={`#/entity/${f.entity_id}`} className="panel-inset p-3 hover:border-brand">
@@ -303,11 +303,11 @@ function TodayBriefing() {
           </div>
 
           {enrichedForecasts.length > 1 && (
-            <details className="mt-2 border-t border-line/80 pt-1.5 text-xs">
+            <details className="mt-2 border-t border-line pt-1.5 text-xs">
               <summary>
                 Breakdown by entity ({enrichedForecasts.length})
               </summary>
-              <div className="mt-1 divide-y divide-line/70">
+              <div className="mt-1 divide-y divide-line">
                 {enrichedForecasts.map((f) => (
                   <div key={f.entity_id} className="flex flex-wrap items-center justify-between gap-x-2 py-1 tabular-nums">
                     <a href={`#/entity/${f.entity_id}`} className="font-medium text-ink hover:underline">{f.name}</a>
@@ -334,7 +334,7 @@ function TodayBriefing() {
       )}
 
       <div className="mt-3 border-t border-line pt-2.5">
-        <div className="mb-1.5 flex items-baseline justify-between gap-2">
+        <div className="mb-1.5 flex items-center justify-between gap-2 leading-snug">
           <span className="text-xs font-medium text-muted">Net worth by property</span>
           <a href="#/portfolio" className="text-xs font-medium tabular-nums text-ink hover:underline">
             {knownProps.length > 0 ? `${money(totalPropEquity)} equity · All` : 'Portfolio'}
@@ -351,7 +351,7 @@ function TodayBriefing() {
               return (
                 <li key={p.property_id}>
                   <a href={`#/property/${p.property_id}/value`} className="group block rounded-lg px-1 py-0.5 transition hover:bg-paper/80">
-                    <div className="flex items-baseline justify-between gap-2 text-xs">
+                    <div className="flex items-center justify-between gap-2 text-xs leading-snug">
                       <span className="min-w-0 truncate font-medium text-ink group-hover:text-brand">{p.name}</span>
                       <span className={cx('shrink-0 font-semibold tabular-nums', p.equity != null && p.equity < 0 ? 'text-rose-700' : 'text-ink')}>
                         {p.equity != null ? money(p.equity) : 'Unknown'}
@@ -542,7 +542,7 @@ function RunRow({ run, notices, busy, onClear }) {
 function NoticeList({ notices, busy, onClear }) {
   if (!notices.length) return null;
   return (
-    <ul className="divide-y divide-line/80">
+    <ul className="divide-y divide-line">
       {notices.map((n) => (
         <li key={n.id} className="flex items-start justify-between gap-2.5 py-1.5 first:pt-0 last:pb-0">
           <div className="min-w-0 flex-1">
@@ -580,7 +580,7 @@ function RecipeRuns({ runs, notices, onCleared }) {
     <Card section="From your recipes" title="From your recipes and calls" actions={<TextButton href="#/recipes/runs">All runs</TextButton>}>
       <ErrorNotice error={error} />
       {runs.length > 0 && (
-        <ul className="divide-y divide-line/80">
+        <ul className="divide-y divide-line">
           {runs.map((r) => <RunRow key={r.id} run={r} notices={notices.filter((n) => n.run_id === r.id)} busy={busy} onClear={clear} />)}
         </ul>
       )}
@@ -634,7 +634,7 @@ function ShortList({ items, empty, children }) {
   if (!items.length) return <p className="text-sm text-muted">{empty}</p>;
   return (
     <>
-      <ul className="divide-y divide-line/80">{(all ? items : items.slice(0, SHOWN)).map(children)}</ul>
+      <ul className="divide-y divide-line">{(all ? items : items.slice(0, SHOWN)).map(children)}</ul>
       {items.length > SHOWN && <TextButton onClick={() => setAll((v) => !v)} className="mt-2">{all ? 'Show less' : `Show all (${items.length})`}</TextButton>}
     </>
   );

@@ -74,7 +74,7 @@ function Scans() {
         <ul className="panel divide-y divide-line">
           {list.data.map((c) => (
             <li key={c.id}>
-              <a href={`#/scan/${c.id}`} className="flex items-start justify-between gap-3 px-3.5 py-2.5 hover:bg-paper">
+              <a href={`#/scan/${c.id}`} className="flex items-start justify-between gap-3 px-3 py-2.5 sm:px-4 hover:bg-paper">
                 <span className="min-w-0">
                   <span className="block truncate text-sm font-semibold text-ink">{c.status === 'reading' ? 'Reading…' : KINDS[c.kind]?.label || c.filename || 'File'}</span>
                   <span className="block truncate text-xs text-muted">{[c.property_name || (c.status === 'review' ? 'No property yet' : null), c.summary || c.note || c.filename].filter(Boolean).join(' · ')}</span>

@@ -77,7 +77,7 @@ function EntitySection({ e }) {
   const t = e.totals;
   return (
     <section className="space-y-4 break-inside-avoid-page">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="font-display text-xl font-bold">{e.name}</h2>
         <p className="text-xs text-muted">{kindLabel(e.kind)} · owners: {e.owners.map((o) => `${o.name} ${Math.round(o.share * 1000) / 10}%`).join(', ') || 'not recorded'}</p>
       </div>

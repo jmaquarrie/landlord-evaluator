@@ -706,7 +706,7 @@ function OwnTile({ report, dates, refreshNonce, isOwner, onWide, ...controls }) 
           <ReportWithRecords run={async (drill) => (await run(drill)).result} result={result} height={isFull ? 280 : 230} compact={!isFull} />
         )}
         {report.description?.trim() && (
-          <p className="mt-2.5 border-t border-line/70 pt-2 text-xs leading-relaxed text-muted">
+          <p className="mt-2.5 border-t border-line pt-2.5 text-xs leading-snug text-muted">
             {report.description}
           </p>
         )}

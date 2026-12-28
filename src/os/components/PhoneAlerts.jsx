@@ -148,7 +148,7 @@ export default function PhoneAlerts() {
           {lessons.data?.length > 0 && (
             <div className="space-y-1 border-t border-line pt-3">
               <Heading size="label">Ranked lower in your brief</Heading>
-              <ul className="divide-y divide-line/80">
+              <ul className="divide-y divide-line">
                 {lessons.data.map((l) => (
                   <li key={l.kind} className="flex items-center justify-between gap-3 py-1.5 text-sm">
                     <span>{l.label} <span className="text-xs text-muted">marked not useful {l.count === 1 ? 'once' : `${l.count} times`}</span></span>

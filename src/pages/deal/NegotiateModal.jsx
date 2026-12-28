@@ -147,13 +147,13 @@ export default function NegotiateModal({ deal, a, update, target, close }) {
           <ul className="mt-1 text-sm">
             {[['Cheaper works, by', now.fixes.worksDown], ['A higher value after works, by', now.fixes.valueUp], ['Leaving in more than your target, by', now.fixes.leaveIn]]
               .filter(([, amount]) => amount != null).map(([words, amount]) => (
-                <li key={words} className="flex justify-between gap-3 border-b border-line/80 py-1.5 last:border-b-0"><span>{words}</span><span className="font-semibold tabular-nums">{gbp(amount)}</span></li>
+                <li key={words} className="flex items-center justify-between gap-3 border-b border-line py-1.5 last:border-b-0"><span>{words}</span><span className="font-semibold tabular-nums">{gbp(amount)}</span></li>
               ))}
           </ul>
         </section>}
 
         <section>
-          <div className="flex items-baseline justify-between gap-2">
+          <div className="flex items-center justify-between gap-2">
             <Heading>{gap == null ? 'So far' : gap > 0 ? `You are ${gbp(gap)} apart` : 'You have met'}</Heading>
             <TextButton onClick={() => { setDraft(limit); setSettingLimit(true); }}>Change limit</TextButton>
           </div>

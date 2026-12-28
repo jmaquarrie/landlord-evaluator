@@ -77,7 +77,7 @@ export default function CalendarDays({ days, rows, onOpen, onAdd, onDay }) {
             <div key={d.iso} className={cx('relative border-l border-line', d.iso === today && 'bg-brand-soft/20')}>
               {HOURS.map((h) => (
                 <button key={h} type="button" tabIndex={-1} aria-label={`New event at ${hourLabel(h)}`} onClick={() => onAdd(d.iso, hourLabel(h))}
-                  className="absolute inset-x-0 border-b border-line/70 hover:bg-paper" style={{ top: h * HOUR, height: HOUR }} />
+                  className="absolute inset-x-0 border-b border-line hover:bg-paper" style={{ top: h * HOUR, height: HOUR }} />
               ))}
               {d.iso === today && <Now />}
               {d.timed.map((t) => {

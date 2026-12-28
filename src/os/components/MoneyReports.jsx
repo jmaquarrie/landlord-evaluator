@@ -2,7 +2,8 @@
 import { useCallback, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Card, DataTable } from '../../components/ui.jsx';
-import { CHART, TOOLTIP } from '../../lib/chartColours.js';
+import { ChartTooltip } from '../../components/ChartTooltip.jsx';
+import { CHART } from '../../lib/chartColours.js';
 import { isWide } from '../../lib/reportWidths.js';
 import { api, useLoad } from '../api.js';
 import { ErrorNotice, Loading, Table, TableHeader } from '../components.jsx';
@@ -67,7 +68,7 @@ function CashflowWidget({ data, loading, span = 12 }) {
               <CartesianGrid stroke={CHART.grid} vertical={false} />
               <XAxis dataKey="label" tick={AXIS} axisLine={{ stroke: CHART.grid }} tickLine={false} />
               <YAxis tickFormatter={(v) => gbp(v)} tick={AXIS} axisLine={false} tickLine={false} width={72} />
-              <Tooltip formatter={(v, n) => [gbp(v, 2), n]} cursor={{ fill: CHART.hover }} contentStyle={TOOLTIP} />
+              <Tooltip content={<ChartTooltip formatter={(v, n) => [gbp(v, 2), n]} />} cursor={{ fill: CHART.hover }} />
               <Legend iconType="square" iconSize={10} wrapperStyle={{ fontSize: 12, color: CHART.ink }} />
               <Bar dataKey="rent" name="Rent" fill={INCOME} radius={[4, 4, 0, 0]} isAnimationActive={false} cursor="pointer" onClick={(d) => setMonth(d.month || d.payload?.month)} />
               <Bar dataKey="out" name="Outgoings" fill={COSTS} radius={[4, 4, 0, 0]} isAnimationActive={false} cursor="pointer" onClick={(d) => setMonth(d.month || d.payload?.month)} />

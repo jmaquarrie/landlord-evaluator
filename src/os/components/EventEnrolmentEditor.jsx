@@ -219,7 +219,7 @@ export function EventEnrolmentEditor({
       ) : (
         <>
           {/* Inclusion criteria */}
-          <div className="space-y-2 rounded-lg border border-line bg-surface/60 p-2.5">
+          <div className="space-y-2 rounded-lg border border-line bg-surface p-2.5">
             <div className="flex flex-nowrap items-center justify-between gap-2 overflow-x-auto no-scrollbar">
               <span className="shrink-0 text-xs font-semibold text-ink">Start only if</span>
               <Segmented
@@ -259,7 +259,7 @@ export function EventEnrolmentEditor({
           </div>
 
           {/* Exclusions */}
-          <div className="space-y-2 rounded-lg border border-line bg-surface/60 p-2.5">
+          <div className="space-y-2 rounded-lg border border-line bg-surface p-2.5">
             <div className="flex flex-nowrap items-center justify-between gap-2 overflow-x-auto no-scrollbar">
               <span className="shrink-0 text-xs font-semibold text-ink">Never start if</span>
               <Segmented
@@ -301,7 +301,7 @@ export function EventEnrolmentEditor({
       )}
 
       {/* Re-enrolment controls */}
-      <div className="grid gap-2.5 rounded-lg border border-line bg-surface/60 p-2.5 sm:grid-cols-2">
+      <div className="grid gap-2.5 rounded-lg border border-line bg-surface p-2.5 sm:grid-cols-2">
         <Toggle
           label="Start again if it happens again"
           checked={Boolean(enrolment.reEnrol)}
@@ -339,7 +339,7 @@ export function EventEnrolmentEditor({
               {preview.sample?.length > 0 && (
                 <ul className="max-h-40 space-y-1 overflow-y-auto text-xs">
                   {preview.sample.map((row) => (
-                    <li key={`${row.status}-${row.id}`} className="flex items-center justify-between gap-2 border-t border-line/60 pt-1">
+                    <li key={`${row.status}-${row.id}`} className="flex items-center justify-between gap-2 border-t border-line pt-1">
                       <span className="min-w-0 truncate text-ink">{row.label}</span>
                       <Tag tone={row.status === 'matched' ? 'ok' : 'warn'}>
                         {row.status === 'matched' ? 'Fits' : 'Left out'}

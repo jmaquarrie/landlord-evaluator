@@ -96,7 +96,7 @@ export function ImportSection() {
               </label>
             ))}
           </div>
-          <div className="-mx-3 overflow-x-auto sm:-mx-3.5">
+          <div className="-mx-3 overflow-x-auto sm:-mx-4">
             <DataTable>
               <thead><tr className="border-t border-line"><th>Line</th><th>Property</th><th>What it becomes</th><th>Problems</th></tr></thead>
               <tbody>

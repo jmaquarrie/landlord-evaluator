@@ -30,7 +30,7 @@ const fmt = (metric, v) => {
 function GoalRow({ g }) {
   return (
     <div className="py-3">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="font-medium">{g.label}</span>
         <span className="text-sm tabular-nums">{fmt(g.metric, g.current)} <span className="text-muted">of {fmt(g.metric, g.target)}</span></span>
       </div>

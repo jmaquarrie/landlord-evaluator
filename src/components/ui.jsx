@@ -564,7 +564,7 @@ export function Segmented({ value, onChange, options, label }) {
           onClick={() => onChange(o.value)}
           className={cx(
             'inline-flex h-full items-center justify-center whitespace-nowrap rounded-md px-2.5 text-sm font-medium leading-none transition',
-            value === o.value ? 'bg-surface text-ink shadow-sm ring-1 ring-line/80' : 'text-muted hover:text-ink',
+            value === o.value ? 'bg-surface text-ink shadow-sm ring-1 ring-line' : 'text-muted hover:text-ink',
           )}
         >
           {o.label}
