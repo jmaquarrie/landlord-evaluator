@@ -3,10 +3,11 @@
 // filterable by category, AI usage, status, date range, and search query, with
 // expandable verbose descriptions, field diffs, AI token/cost stats, and record links.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Card, Notice, Select, Stat, Tag, cx, Heading, DataTable, Input, TextButton, FilterBar, FigureRow } from '../../components/ui.jsx';
+import { Button, Card, Caret, Notice, Select, Stat, Tag, cx, Heading, DataTable, Input, TextButton, FilterBar, FigureRow } from '../../components/ui.jsx';
 import { hashQuery, navigate } from '../../router.js';
 import { api, useLoad } from '../api.js';
 import { ErrorNotice, PageHeader, RequireServer, SkeletonList } from '../components.jsx';
+import ListBar, { ListFrame } from '../components/ListBar.jsx';
 import { useSession } from '../session.jsx';
 
 const CATEGORY_META = {
@@ -268,7 +269,7 @@ function HistoryView() {
   }
 
   return (
-    <div className="space-y-3 sm:space-y-4">
+    <>
       <PageHeader
         title="History"
         refresh={{ busy: loading, onClick: () => fetchHistory({ append: false }) }}
@@ -278,35 +279,46 @@ function HistoryView() {
         ]}
       />
 
-      <FigureRow label="History in figures">
-        <Stat label="Events" value={stats.matched.toLocaleString('en-GB')} hint={`${items.length.toLocaleString('en-GB')} shown`} />
-        <Stat label="AI actions" value={(stats.aiCount || 0).toLocaleString('en-GB')} hint={`${(stats.aiCallCount || 0).toLocaleString('en-GB')} model calls`} />
-        <Stat label="AI tokens" value={formatTokens(stats.aiTokens)} hint={`£${(stats.aiCostGbp || 0).toFixed(2)} estimated`} />
-        <Stat label="Failures" value={(stats.errorCount || 0).toLocaleString('en-GB')} tone={stats.errorCount > 0 ? 'danger' : 'neutral'} />
-      </FigureRow>
+      <ListFrame>
+        <ListBar
+          filters={[
+            { key: 'category', label: 'Type', value: category, off: 'all', options: [{ value: 'all', label: 'All types' }, ...categories.map((c) => ({ value: c.id, label: c.label }))], onChange: setCategory },
+            { key: 'ai', label: 'Done by', value: ai, off: 'all', options: AI_OPTIONS, onChange: setAi },
+            { key: 'days', label: 'When', value: days, off: '', options: DAYS_OPTIONS, onChange: setDays },
+            { key: 'status', label: 'Result', value: status, off: 'all', options: [{ value: 'all', label: 'Any result' }, { value: 'failed', label: 'Errors only' }], onChange: setStatus },
+          ]}
+          search={{ label: 'Search history', placeholder: 'Search history', value: searchInput, onChange: setSearchInput }}
+          onClear={hasActiveFilters ? resetFilters : undefined}
+          facts={`${stats.matched.toLocaleString('en-GB')} events`}
+        />
 
-      {contactId && (
-        <div className="flex flex-wrap items-center gap-2 text-sm">
-          <span className="text-muted">Contact</span>
-          <a href={`#/contact/${encodeURIComponent(contactId)}`} className="font-medium text-ink hover:underline">{contact.data?.name || contact.data?.company || 'This contact'}</a>
-          <TextButton onClick={() => navigate('/history')}>Show everything</TextButton>
+        <div className="border-b border-line px-3 py-2 sm:px-5">
+          <FigureRow label="History in figures">
+            <Stat label="Events" value={stats.matched.toLocaleString('en-GB')} hint={`${items.length.toLocaleString('en-GB')} shown`} />
+            <Stat label="AI actions" value={(stats.aiCount || 0).toLocaleString('en-GB')} hint={`${(stats.aiCallCount || 0).toLocaleString('en-GB')} model calls`} />
+            <Stat label="AI tokens" value={formatTokens(stats.aiTokens)} hint={`£${(stats.aiCostGbp || 0).toFixed(2)} estimated`} />
+            <Stat label="Failures" value={(stats.errorCount || 0).toLocaleString('en-GB')} tone={stats.errorCount > 0 ? 'danger' : 'neutral'} />
+          </FigureRow>
         </div>
-      )}
-      <FilterBar count={[category !== 'all', ai !== 'all', status !== 'all', days].filter(Boolean).length} onClear={hasActiveFilters && resetFilters}
-        search={<Input type="search" className="w-full" aria-label="Search history" placeholder="Search history" value={searchInput} onChange={(e) => setSearchInput(e.target.value)} />}>
-        <Select label="Type" value={category} onChange={setCategory} options={[{ value: 'all', label: 'All types' }, ...categories.map((c) => ({ value: c.id, label: c.label }))]} />
-        <Select label="Done by" value={ai} onChange={setAi} options={AI_OPTIONS} />
-        <Select label="When" value={days} onChange={setDays} options={DAYS_OPTIONS} />
-        <Select label="Result" value={status} onChange={setStatus} options={[{ value: 'all', label: 'Any result' }, { value: 'failed', label: 'Errors only' }]} />
-      </FilterBar>
 
-      <ErrorNotice error={error} onRetry={() => fetchHistory({ append: false })} />
+        {contactId && (
+          <div className="flex flex-wrap items-center gap-2 border-b border-line bg-paper/40 px-3 py-2 text-sm sm:px-5">
+            <span className="text-muted">Contact</span>
+            <a href={`#/contact/${encodeURIComponent(contactId)}`} className="font-medium text-ink hover:underline">{contact.data?.name || contact.data?.company || 'This contact'}</a>
+            <TextButton onClick={() => navigate('/history')}>Show everything</TextButton>
+          </div>
+        )}
 
-      {loading && !items.length ? (
-        <Card><SkeletonList rows={6} /></Card>
-      ) : items.length === 0 ? (
-        <Card>
-          <div className="py-8 text-center">
+        {error && (
+          <div className="border-b border-line px-3 py-2 sm:px-5">
+            <ErrorNotice error={error} onRetry={() => fetchHistory({ append: false })} />
+          </div>
+        )}
+
+        {loading && !items.length ? (
+          <SkeletonList rows={6} className="border-0 shadow-none" />
+        ) : items.length === 0 ? (
+          <div className="px-3 py-10 text-center sm:px-5">
             <p className="font-display text-sm font-semibold text-ink">No matching history events</p>
             <p className="mt-1 text-xs text-muted">
               {hasActiveFilters
@@ -319,52 +331,40 @@ function HistoryView() {
               </div>
             )}
           </div>
-        </Card>
-      ) : (
-        <div className="space-y-3">
-          {grouped.map(([dk, rows]) => (
-            <section key={dk} className="space-y-1">
-              <div className="flex items-center justify-between px-1">
-                <Heading as="h2" size="label">
-                  {dayHeading(dk)}
-                </Heading>
-                <span className="text-2xs tabular-nums text-muted">
-                  {rows.length} {rows.length === 1 ? 'event' : 'events'}
-                </span>
-              </div>
-              <div className="panel overflow-hidden">
-                {rows.map((item) => {
-                  const isOpen = expandedIds.has(item.id);
-                  const meta = CATEGORY_META[item.category] || CATEGORY_META.records;
-                  return (
-                    <div key={item.id} className="border-b border-line last:border-0">
-                      <button
-                        type="button"
-                        aria-expanded={isOpen}
-                        onClick={() => toggleRow(item.id)}
-                        className={cx(
-                          'flex w-full items-center gap-2 px-3 py-2 text-left transition hover:bg-paper/60',
-                          isOpen && 'bg-paper/50',
-                        )}
-                      >
-                        <svg
-                          viewBox="0 0 24 24"
-                          className={cx('h-3.5 w-3.5 shrink-0 text-muted transition-transform', isOpen && 'rotate-90 text-ink')}
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="2"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          aria-hidden="true"
+        ) : (
+          <div className="border-b border-line">
+            {grouped.map(([dk, rows]) => (
+              <section key={dk}>
+                <div className="flex items-center justify-between border-b border-line bg-paper/40 px-3 py-1.5 sm:px-5">
+                  <Heading as="h2" size="label">
+                    {dayHeading(dk)}
+                  </Heading>
+                  <span className="text-xs tabular-nums text-muted">
+                    {rows.length} {rows.length === 1 ? 'event' : 'events'}
+                  </span>
+                </div>
+                <div className="divide-y divide-line">
+                  {rows.map((item) => {
+                    const isOpen = expandedIds.has(item.id);
+                    const meta = CATEGORY_META[item.category] || CATEGORY_META.records;
+                    return (
+                      <div key={item.id}>
+                        <button
+                          type="button"
+                          aria-expanded={isOpen}
+                          onClick={() => toggleRow(item.id)}
+                          className={cx(
+                            'flex w-full items-center gap-2 px-3 py-2 text-left transition hover:bg-paper/60 sm:px-5',
+                            isOpen && 'bg-paper/40',
+                          )}
                         >
-                          <path d="m9 6 6 6-6 6" />
-                        </svg>
-                        <span
-                          className="w-11 shrink-0 font-mono text-2xs tabular-nums text-muted"
-                          title={formatFullTime(item.at)}
-                        >
-                          {formatTime(item.at)}
-                        </span>
+                          <Caret open={isOpen} />
+                          <span
+                            className="w-11 shrink-0 font-mono text-2xs tabular-nums text-muted"
+                            title={formatFullTime(item.at)}
+                          >
+                            {formatTime(item.at)}
+                          </span>
                         <span className={cx('hidden shrink-0 rounded-md border px-1.5 py-0.5 text-2xs font-semibold sm:inline-flex', meta.cls)}>
                           {meta.short}
                         </span>
@@ -492,9 +492,8 @@ function HistoryView() {
           ))}
 
           {hasMore && (
-            <div className="flex justify-center pt-1">
+            <div className="flex justify-center py-4">
               <Button
-               
                 variant="secondary"
                 disabled={loadingMore}
                 onClick={() => fetchHistory({ append: true, cursor: nextBefore })}
@@ -505,6 +504,7 @@ function HistoryView() {
           )}
         </div>
       )}
-    </div>
+      </ListFrame>
+    </>
   );
 }
