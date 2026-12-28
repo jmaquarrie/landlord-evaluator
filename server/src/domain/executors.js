@@ -8,6 +8,7 @@ import { confirmInvoiceFromEmail, fileDocument, maintenanceFromEmail } from './e
 import { postStatement } from './statements.js';
 import { createRecord } from './records.js';
 import { placeApprovedCall } from './callRequests.js';
+import { sendApprovedWhatsapp } from './whatsapp.js';
 
 const ownerAs = (actor) => ({ actor, isOwner: true, read: new Set(), write: new Set() });
 
@@ -69,6 +70,7 @@ const HANDLERS = {
   'other:file_document': fileOrInvoice,
   'ledger:add_lines': (db, a, ctx) => addLines(db, a, ctx),
   'ledger:post_statement': async (db, a, ctx) => ({ ok: true, result: await postStatement(db, a.payload.statementId, { actor: ctx.actor }).then((r) => ({ posted: r?.posted ?? true })) }),
+  'message:send_whatsapp': (db, a, ctx) => sendApprovedWhatsapp(db, a, ctx),
 };
 
 export async function runAppExecutor(db, approval, { freeagent = null, fetchImpl = fetch, env=process.env, actor = 'app', askAi = null } = {}) {

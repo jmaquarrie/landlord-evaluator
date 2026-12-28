@@ -3,7 +3,7 @@
 // A manager works on every owner's records. A member is the other way round: chosen owners, read or edit.
 //   pages  menu pages (src/lib/destinations.js) the area opens
 export const AREAS = [
-  { id: 'email', group: 'Inbox', label: 'Email', hint: 'Every inbox, and sending', pages: ['email'] },
+  { id: 'email', group: 'Inbox', label: 'Email', hint: 'Every inbox, and sending', pages: ['email', 'whatsapp'] },
   { id: 'calls', group: 'Inbox', label: 'Calls', hint: 'Calls, recordings and ringing people', pages: ['calls'] },
   { id: 'calendar', group: 'Inbox', label: 'Calendar and viewings', pages: ['viewings'] },
   { id: 'scans', group: 'Inbox', label: 'Scans', hint: 'Photos and papers waiting to be filed', pages: ['scan'] },
@@ -24,7 +24,7 @@ const PAGE_AREA = Object.fromEntries(AREAS.flatMap((a) => a.pages.map((p) => [p,
 /** Pages every signed-in person has. Settings shows only their own account to anyone but an owner. */
 const EVERYONE = new Set(['today', 'settings']);
 /** Pages a member can do nothing on, so they aren't offered. */
-const NOT_FOR_MEMBERS = new Set(['engagement', 'recipes', 'one-shots', 'call', 'calls', 'history', 'scan', 'deal-inbox', 'lists', 'email', 'deals', 'viewings', 'chat', 'marketplace', 'tables', 'data-automation']);
+const NOT_FOR_MEMBERS = new Set(['engagement', 'recipes', 'one-shots', 'call', 'calls', 'history', 'scan', 'deal-inbox', 'lists', 'email', 'whatsapp', 'deals', 'viewings', 'chat', 'marketplace', 'tables', 'data-automation']);
 
 /**
  * May this person open a menu page? `who` is { role, areas }. Pages in no area (History, Chat,
