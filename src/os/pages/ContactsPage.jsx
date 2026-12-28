@@ -829,7 +829,7 @@ function ArchivedContacts({ canWrite, onChanged }) {
             </thead>
             <tbody>
               {list.data.map((c) => (
-                <tr key={c.id} className="hover:bg-paper/50">
+                <tr key={c.id} className="hover:bg-paper/60">
                   <td>
                     <div className="font-medium">{c.name}</div>
                     <div className="text-xs text-muted">{[c.kind, c.company].filter(Boolean).join(' · ')}</div>

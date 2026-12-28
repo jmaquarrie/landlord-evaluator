@@ -350,14 +350,14 @@ function TodayBriefing() {
               const pct = p.equity != null ? Math.min(100, Math.round((Math.abs(p.equity) / maxAbsEquity) * 100)) : 0;
               return (
                 <li key={p.property_id}>
-                  <a href={`#/property/${p.property_id}/value`} className="group block rounded-lg px-1 py-0.5 transition hover:bg-paper/80">
+                  <a href={`#/property/${p.property_id}/value`} className="group block rounded-lg px-1 py-0.5 transition hover:bg-paper/60">
                     <div className="flex items-center justify-between gap-2 text-xs leading-snug">
                       <span className="min-w-0 truncate font-medium text-ink group-hover:text-brand">{p.name}</span>
                       <span className={cx('shrink-0 font-semibold tabular-nums', p.equity != null && p.equity < 0 ? 'text-rose-700' : 'text-ink')}>
                         {p.equity != null ? money(p.equity) : 'Unknown'}
                       </span>
                     </div>
-                    <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-paper ring-1 ring-inset ring-line/60">
+                    <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full border border-line bg-paper">
                       <div
                         className={cx('h-full rounded-full', p.equity != null && p.equity < 0 ? 'bg-rose-500' : 'bg-brand')}
                         style={{ width: `${pct}%` }}
@@ -465,19 +465,19 @@ function WeeklySummaryCard() {
       )}
       {(m.income != null || m.net != null || m.equity != null) && (
         <div className="mt-2.5 flex flex-wrap gap-1.5 border-t border-line pt-2.5 text-xs">
-          <button type="button" aria-pressed={detail==='income'} onClick={()=>setDetail(detail==='income'?null:'income')} className="rounded-lg border border-line bg-paper/70 px-2.5 py-1 tabular-nums hover:border-brand aria-pressed:ring-1 aria-pressed:ring-brand">
+          <button type="button" aria-pressed={detail==='income'} onClick={()=>setDetail(detail==='income'?null:'income')} className="rounded-lg border border-line bg-paper/40 px-2.5 py-1 tabular-nums hover:border-brand aria-pressed:ring-1 aria-pressed:ring-brand">
             <span className="text-muted">Income: </span>
             <strong className="text-ink">{money(m.income)}</strong>
           </button>
-          <button type="button" aria-pressed={detail==='costs'} onClick={()=>setDetail(detail==='costs'?null:'costs')} className="rounded-lg border border-line bg-paper/70 px-2.5 py-1 tabular-nums hover:border-brand aria-pressed:ring-1 aria-pressed:ring-brand">
+          <button type="button" aria-pressed={detail==='costs'} onClick={()=>setDetail(detail==='costs'?null:'costs')} className="rounded-lg border border-line bg-paper/40 px-2.5 py-1 tabular-nums hover:border-brand aria-pressed:ring-1 aria-pressed:ring-brand">
             <span className="text-muted">Costs: </span>
             <strong className="text-ink">{money(m.costs)}</strong>
           </button>
-          <span className="rounded-lg border border-line bg-paper/70 px-2.5 py-1 tabular-nums">
+          <span className="rounded-lg border border-line bg-paper/40 px-2.5 py-1 tabular-nums">
             <span className="text-muted">Net: </span>
             <strong className={(m.net || 0) < 0 ? 'text-rose-700' : 'text-emerald-700'}>{money(m.net)}</strong>
           </span>
-          <span className="rounded-lg border border-line bg-paper/70 px-2.5 py-1 tabular-nums">
+          <span className="rounded-lg border border-line bg-paper/40 px-2.5 py-1 tabular-nums">
             <span className="text-muted">Equity: </span>
             <strong className="text-ink">{money(m.equity)}</strong>
           </span>
@@ -592,7 +592,7 @@ function RecipeRuns({ runs, notices, onCleared }) {
 function DueRow({ i }) {
   return (
     <li>
-      <a href={i.href} className="group -mx-1 flex min-h-[44px] items-center justify-between gap-2 rounded-lg px-1 py-1.5 transition hover:bg-paper/70">
+      <a href={i.href} className="group -mx-1 flex min-h-[44px] items-center justify-between gap-2 rounded-lg px-1 py-1.5 transition hover:bg-paper/60">
         <span className="flex min-w-0 items-center gap-2">
           <span
             aria-hidden="true"
@@ -654,7 +654,7 @@ function CalendarCard({ entries, day }) {
       <ShortList items={entries} empty="Nothing in the next 7 days.">
         {(v) => (
           <li key={v.id}>
-            <a href={v.href} className="group -mx-1 flex min-h-[44px] items-center gap-2 rounded-lg px-1 py-1.5 text-sm transition hover:bg-paper/70">
+            <a href={v.href} className="group -mx-1 flex min-h-[44px] items-center gap-2 rounded-lg px-1 py-1.5 text-sm transition hover:bg-paper/60">
               <DayIcon day={calendarDay(v.scheduled_for)} />
               <span className="min-w-0 flex-1">
                 <span className="block truncate font-medium text-ink group-hover:text-brand">{v.title}</span>

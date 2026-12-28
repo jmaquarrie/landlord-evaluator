@@ -3,7 +3,7 @@ import { BlockedBy } from './TaskChain.jsx';
 import EventLink from '../components/EventLink.jsx';
 // Reusable Kanban task board for single-project (ProjectPage) or multi-project (TasksPage) views.
 import { useState } from 'react';
-import { Avatar, Dot, Heading, cx, IconButton, Glyph } from '../../components/ui.jsx';
+import { Avatar, Dot, Heading, Tag, cx, IconButton, Glyph } from '../../components/ui.jsx';
 import { groupBy, priorities, states, statusDot, statusOf } from '../../lib/taskWorkspace.js';
 import { StatusBox } from './TaskField.jsx';
 import { dayMonth, daysUntil } from '../format.js';
@@ -54,7 +54,7 @@ export default function TaskBoard({
               if (dragged) onStatusChange?.(dragged, key);
               setDragId(null);
             }}
-            className={cx('flex min-h-32 flex-col', dragId && 'bg-paper/60')}
+            className={cx('flex min-h-32 flex-col', dragId && 'bg-paper/40')}
           >
             <div className="flex min-h-[40px] items-center gap-1.5 px-3 py-1.5">
               <Dot tone={statusDot[key]} />
@@ -97,9 +97,7 @@ export default function TaskBoard({
                         </span>
                       )}
                       {t.tags?.map((tag) => (
-                        <span key={tag} className="rounded-md bg-violet-50 px-1.5 py-0.5 text-violet-800">
-                          {tag}
-                        </span>
+                        <Tag key={tag} tone="purple">{tag}</Tag>
                       ))}
                     </span>
                     {nested.length > 0 && (

@@ -139,7 +139,7 @@ export function ProjectsCalendar({ cards, onTask }) {
       ) : (
         <div className="overflow-x-auto rounded-lg border border-line">
           <div className="min-w-[640px]">
-            <div className="grid grid-cols-7 border-b border-line bg-paper/70 text-center text-xs font-medium text-muted">
+            <div className="grid grid-cols-7 border-b border-line bg-paper text-center text-xs font-medium text-muted">
               {WEEKDAYS.map((w) => (
                 <div key={w} className="py-1">{w}</div>
               ))}

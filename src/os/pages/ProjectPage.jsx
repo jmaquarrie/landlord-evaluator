@@ -462,7 +462,7 @@ function Project({ id, address }) {
                     </span>
                   </div>
                   <div className="flex shrink-0 items-center gap-2">
-                    <div className="hidden h-1.5 w-14 overflow-hidden rounded-full bg-paper ring-1 ring-inset ring-line/70 sm:block">
+                    <div className="hidden h-1.5 w-14 overflow-hidden rounded-full border border-line bg-paper sm:block">
                       <div className={cx('h-full rounded-full transition-all', pct === 100 ? 'bg-emerald-600' : 'bg-brand')} style={{ width: `${pct}%` }} />
                     </div>
                     {pct === 100 ? (
@@ -659,7 +659,7 @@ function Budget({ budget, p, changed, onLinked }) {
                   <span className="font-medium text-ink">{r.category}{r.unbudgeted && <span className="ml-2 text-2xs font-normal text-amber-700">not in budget</span>}</span>
                   <span className="tabular-nums"><span className={r.over ? 'font-semibold text-rose-700' : ''}>{money(r.actual)}</span><span className="text-muted"> / {money(r.budget)}</span></span>
                 </div>
-                <div className="mt-1 h-1.5 rounded-full bg-paper ring-1 ring-inset ring-line/60">
+                <div className="mt-1 h-1.5 rounded-full border border-line bg-paper">
                   <div className={cx('h-1.5 rounded-full', r.over ? 'bg-rose-600' : pct(r) > 85 ? 'bg-amber-500' : 'bg-emerald-600')} style={{ width: `${pct(r)}%` }} />
                 </div>
                 <div className="mt-0.5 text-2xs text-muted">{r.over ? `${money(-r.remaining)} over` : `${money(r.remaining)} left`}{r.lines ? ` · ${r.lines} payment${r.lines === 1 ? '' : 's'}` : ''}</div>

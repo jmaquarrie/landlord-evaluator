@@ -1036,7 +1036,7 @@ function ProvidersCard({ canEdit }) {
         )}
 
         {/* Public Webhook URLs reference */}
-        <div className="space-y-2 rounded-lg border border-line bg-paper/50 p-3 sm:p-4 text-xs">
+        <div className="space-y-2 rounded-lg border border-line bg-paper/40 p-3 sm:p-4 text-xs">
           <div className="font-semibold text-ink">Public Webhook URLs</div>
           <p className="text-muted">
             Configure Nginx Proxy Manager to expose <strong>ONLY</strong> <code className="rounded-md bg-surface px-1 py-0.5 text-ink">/webhooks/*</code> over HTTPS to the public internet. Keep <code className="rounded-md bg-surface px-1 py-0.5 text-ink">/api/*</code> private on your LAN or VPN.
@@ -1060,7 +1060,7 @@ function ProvidersCard({ canEdit }) {
         </div>
 
         {/* Hermes Vapi MCP snippet */}
-        <div className="space-y-2 rounded-lg border border-line bg-paper/50 p-3 sm:p-4 text-xs">
+        <div className="space-y-2 rounded-lg border border-line bg-paper/40 p-3 sm:p-4 text-xs">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="font-semibold text-ink">Hermes Vapi MCP snippet</span>
             <Button onClick={() => copyText('hermes-vapi-mcp', HERMES_VAPI_MCP_YAML)}>
