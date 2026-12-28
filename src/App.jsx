@@ -290,12 +290,16 @@ function PageLoading() {
   );
 }
 
-/** The logo: a honeycomb building whose openings (a door, a skylight and windows) spell n, O and S. White on black, whatever the colour scheme. */
+/** The logo: a honeycomb building with a door, shaded in three greys on black, whatever the colour scheme. */
 function NectarMark({ className }) {
   return (
     <svg viewBox="0 0 64 64" className={className} aria-hidden="true">
       <rect width="64" height="64" rx="14" fill="#000" />
-      <path transform="translate(3.2 3.2) scale(.9)" d="M32 2.84L53.5 15.25L32 27.66L10.5 15.25zM32 9.3L21.7 15.25L32 21.2L42.3 15.25zM30.8 29.74L10.5 18.02L10.5 48.75L16.1 51.98L16.1 27.72L25.2 32.97L25.2 57.24L30.8 60.47zM33.2 29.74L53.5 18.02L53.5 24.49L38.8 32.97L38.8 38.64L53.5 30.15L53.5 48.75L33.2 60.47L33.2 54L47.9 45.52L47.9 39.85L33.2 48.34z" fill="#fff" fillRule="evenodd" />
+      <g transform="translate(3.2 3.2) scale(.9)">
+        <path d="M32 31.98L54.5 18.99L54.5 44.99L32 57.98z" fill="#6A6A71" stroke="#6A6A71" strokeWidth=".2" />
+        <path d="M9.5 18.99L32 31.98L32 57.98L25.7 54.34L25.7 38.22L15.8 32.51L15.8 48.63L9.5 44.99z" fill="#C9C9CE" stroke="#C9C9CE" strokeWidth=".2" />
+        <path d="M32 6L54.5 18.99L32 31.98L9.5 18.99z" fill="#fff" stroke="#fff" strokeWidth=".2" />
+      </g>
     </svg>
   );
 }

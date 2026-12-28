@@ -1,4 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
   <rect width="64" height="64" rx="16" fill="#000"/>
-  <path transform="translate(7.04 7.04) scale(0.78)" d="M32 2.84L53.5 15.25L32 27.66L10.5 15.25zM32 9.3L21.7 15.25L32 21.2L42.3 15.25zM30.8 29.74L10.5 18.02L10.5 48.75L16.1 51.98L16.1 27.72L25.2 32.97L25.2 57.24L30.8 60.47zM33.2 29.74L53.5 18.02L53.5 24.49L38.8 32.97L38.8 38.64L53.5 30.15L53.5 48.75L33.2 60.47L33.2 54L47.9 45.52L47.9 39.85L33.2 48.34z" fill="#fff" fill-rule="evenodd"/>
+  <g transform="translate(6.4 6.4) scale(0.8)">
+    <path d="M32 31.98L54.5 18.99L54.5 44.99L32 57.98z" fill="#6A6A71" stroke="#6A6A71" stroke-width=".2"/>
+    <path d="M9.5 18.99L32 31.98L32 57.98L25.7 54.34L25.7 38.22L15.8 32.51L15.8 48.63L9.5 44.99z" fill="#C9C9CE" stroke="#C9C9CE" stroke-width=".2"/>
+    <path d="M32 6L54.5 18.99L32 31.98L9.5 18.99z" fill="#fff" stroke="#fff" stroke-width=".2"/>
+  </g>
 </svg>
