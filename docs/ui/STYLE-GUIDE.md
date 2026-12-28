@@ -204,6 +204,8 @@ broken or waiting for a decision, and never hide the only way to finish what the
   opens a form: going to a page never does ✓.
 - **Keyboard:** a dialog starts in its first box, keeps Tab inside and gives focus back (`useDialogFocus` in
   `src/lib/dialogFocus.js`). A panel you draw yourself uses it too ✓. Anything you press is at least 24px each way.
+- **Nothing over the phone's top bar** (Josh's choice). An iPhone colours the strip behind its clock from that bar, so it stays the full width, at the
+  very top, in one solid colour, with no blur. The status bar style in `index.html` stays `default`: `black-translucent` brings the fade back.
 - **No pinch zoom** on a phone or tablet, on any screen ✓ (Josh's choice). So text has to be readable as it is: nothing under 11px, and
   boxes you type in are 16px on a phone.
 - **Dialogs:** Delete far left, then Cancel, then the main button ✓.
