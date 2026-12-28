@@ -20,13 +20,13 @@ export default function CeilingChart({ stats, arv, height = 240 }) {
             type="number"
             domain={['dataMin', 'dataMax']}
             tickFormatter={(v) => new Date(v).getFullYear()}
-            tick={{ fontSize: 11, fill: CHART.axis }}
+            tick={{ fontSize: 12, fill: CHART.axis }}
             stroke={CHART.grid}
           />
-          <YAxis dataKey="y" type="number" domain={[yMin, yMax]} tickFormatter={gbpK} tick={{ fontSize: 11, fill: CHART.axis }} stroke={CHART.grid} width={52} />
+          <YAxis dataKey="y" type="number" domain={[yMin, yMax]} tickFormatter={gbpK} tick={{ fontSize: 12, fill: CHART.axis }} stroke={CHART.grid} width={56} />
           <ReferenceArea y1={stats.ceiling} y2={stats.ceiling * 1.03} fill={CHART.checkTint} fillOpacity={0.8} />
-          <ReferenceLine y={stats.ceiling} stroke="#d97706" strokeDasharray="4 3" label={{ value: `Ceiling ${gbpK(stats.ceiling)}`, position: 'insideTopLeft', fill: CHART.axis, fontSize: 11 }} />
-          <ReferenceLine y={arv} stroke={over ? '#e11d48' : CHART.out} strokeWidth={2} label={{ value: `Your ARV ${gbpK(arv)}`, position: 'insideBottomRight', fill: over ? CHART.badText : CHART.goodText, fontSize: 11 }} />
+          <ReferenceLine y={stats.ceiling} stroke="#d97706" strokeDasharray="4 3" label={{ value: `Ceiling ${gbpK(stats.ceiling)}`, position: 'insideTopLeft', fill: CHART.axis, fontSize: 12 }} />
+          <ReferenceLine y={arv} stroke={over ? '#e11d48' : CHART.out} strokeWidth={2} label={{ value: `Your ARV ${gbpK(arv)}`, position: 'insideBottomRight', fill: over ? CHART.badText : CHART.goodText, fontSize: 12 }} />
           <Tooltip
             cursor={false}
             content={({ payload }) => {

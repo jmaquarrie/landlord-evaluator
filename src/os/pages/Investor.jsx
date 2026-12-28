@@ -648,7 +648,7 @@ function NetWorthTrajectoryChart({ rows, tall = false }) {
           <XAxis dataKey="label" tick={{ fontSize: 12, fill: CHART.axis }} axisLine={{ stroke: CHART.grid }} tickLine={false} />
           <YAxis tickFormatter={(v) => gbp0(v)} tick={{ fontSize: 12, fill: CHART.axis }} axisLine={false} tickLine={false} width={78} />
           <Tooltip content={<ChartTooltip formatter={(v, n) => [gbp0(v), n]} />} />
-          <Legend wrapperStyle={{ fontSize: 12 }} />
+          <Legend wrapperStyle={{ fontSize: 12, color: CHART.ink }} />
           <Area isAnimationActive={false} type="monotone" dataKey="propertyNetWorth" name="Adding properties (BRR/BTL)" stroke={COLOR_PROP} strokeWidth={2.5} fill="url(#growthPropFill)" />
           <Line isAnimationActive={false} type="monotone" dataKey="indexNetWorth" name="Index fund" stroke={COLOR_INDEX} strokeWidth={2.2} dot={false} />
           <Line isAnimationActive={false} type="monotone" dataKey="cashNetWorth" name="Holding cash" stroke={COLOR_CASH} strokeWidth={2} strokeDasharray="5 4" dot={false} />
@@ -668,7 +668,7 @@ function PassiveIncomeChart({ rows, tall = false }) {
           <XAxis dataKey="label" tick={{ fontSize: 12, fill: CHART.axis }} axisLine={{ stroke: CHART.grid }} tickLine={false} />
           <YAxis tickFormatter={(v) => gbp0(v)} tick={{ fontSize: 12, fill: CHART.axis }} axisLine={false} tickLine={false} width={72} />
           <Tooltip content={<ChartTooltip formatter={(v, n) => [gbp0(v), n]} />} />
-          <Legend wrapperStyle={{ fontSize: 12 }} />
+          <Legend wrapperStyle={{ fontSize: 12, color: CHART.ink }} />
           <Bar isAnimationActive={false} dataKey="propertyIncome" name="Property net rent/yr" fill={COLOR_PROP} radius={[3, 3, 0, 0]} />
           <Bar isAnimationActive={false} dataKey="indexIncome" name="Index fund income/yr" fill={COLOR_INDEX} radius={[3, 3, 0, 0]} />
           <Bar isAnimationActive={false} dataKey="cashIncome" name="Cash interest/yr" fill={COLOR_CASH} radius={[3, 3, 0, 0]} />

@@ -434,10 +434,10 @@ function BalanceSheet({ filter, period }) {
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={chartData} barGap={2} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
                 <CartesianGrid stroke={CHART.grid} vertical={false} />
-                <XAxis dataKey="label" tick={{ fontSize: 11, fill: CHART.axis }} axisLine={{ stroke: CHART.grid }} tickLine={false} />
-                <YAxis tickFormatter={(v) => gbp0(v)} tick={{ fontSize: 11, fill: CHART.axis }} axisLine={false} tickLine={false} width={76} />
+                <XAxis dataKey="label" tick={{ fontSize: 12, fill: CHART.axis }} axisLine={{ stroke: CHART.grid }} tickLine={false} />
+                <YAxis tickFormatter={(v) => gbp0(v)} tick={{ fontSize: 12, fill: CHART.axis }} axisLine={false} tickLine={false} width={76} />
                 <Tooltip content={<ChartTooltip formatter={(v, n) => [gbp0(v), n]} />} cursor={{ fill: CHART.hover }} />
-                <Legend wrapperStyle={{ fontSize: 12 }} />
+                <Legend wrapperStyle={{ fontSize: 12, color: CHART.ink }} />
                 <Bar dataKey="assets" name="Total assets" fill={CHART.in} {...bar} />
                 <Bar dataKey="liabilities" name="Total liabilities" fill={CHART.out} {...bar} />
                 <Bar dataKey="equity" name="Net worth" fill={CHART.ink} {...bar} />
@@ -773,7 +773,7 @@ function LoansAndGuarantees({ filter, properties, propName }) {
       </ListFrame>
 
       <div className="space-y-3 sm:space-y-4">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <Heading as="h2" info="Exposure per person across all guaranteed loans. Edit a loan above to change its guarantors.">Personal guarantees</Heading>
           </div>

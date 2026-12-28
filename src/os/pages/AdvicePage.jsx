@@ -54,7 +54,7 @@ export function WhatToDo({ p }) {
         <Card title="Your options" info={`Better or worse than keeping it as it is, after ${x.years} years. Selling is compared with the property run as well as it could be.`}>
           {x.options.map((o) => (
             <div key={o.key} className="border-t border-line py-2 first:border-t-0 first:pt-0">
-              <div className="flex items-baseline justify-between gap-2 text-sm">
+              <div className="flex items-center justify-between gap-2 text-sm leading-snug">
                 <span className="flex items-center gap-1.5 font-semibold text-ink">{o.label}{o.picked && <Tag tone={TONES[o.key]}>Best</Tag>}</span>
                 <span className={cx('font-semibold tabular-nums', o.gain > 0 ? 'text-emerald-700' : 'text-ink')}>{o.figure !== undefined ? g(o.figure) : o.gain !== undefined ? signed(o.gain) : '—'}</span>
               </div>

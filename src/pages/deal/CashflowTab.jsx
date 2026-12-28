@@ -142,8 +142,8 @@ export default function CashflowTab({ deal, a, update }) {
           <ResponsiveContainer>
             <BarChart data={chart} margin={{ top: 8, right: 8, bottom: 0, left: 4 }}>
               <CartesianGrid stroke={CHART.grid} vertical={false} />
-              <XAxis dataKey="year" tick={{ fontSize: 11, fill: CHART.axis }} stroke={CHART.grid} interval={1} />
-              <YAxis tickFormatter={gbpK} tick={{ fontSize: 11, fill: CHART.axis }} stroke={CHART.grid} width={52} />
+              <XAxis dataKey="year" tick={{ fontSize: 12, fill: CHART.axis }} stroke={CHART.grid} interval={1} />
+              <YAxis tickFormatter={gbpK} tick={{ fontSize: 12, fill: CHART.axis }} stroke={CHART.grid} width={56} />
               <Tooltip content={<ChartTooltip formatter={(v) => [gbp(v), 'After-tax cashflow']} />} cursor={{ fill: CHART.hover }} />
               <Bar isAnimationActive={false} dataKey="cashflow" radius={[3, 3, 0, 0]}>
                 {chart.map((d) => (

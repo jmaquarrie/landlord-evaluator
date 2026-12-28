@@ -2,7 +2,8 @@
 import { useState } from 'react';
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Button, Card, DataTable, Field, FigureRow, Heading, Input, Modal, Stat, Tag } from '../../components/ui.jsx';
-import { CHART, SERIES, TOOLTIP } from '../../lib/chartColours.js';
+import { ChartTooltip } from '../../components/ChartTooltip.jsx';
+import { CHART, SERIES } from '../../lib/chartColours.js';
 import { ercBreakEven } from '../../lib/finance/amortisation.js';
 import { api, useLoad } from '../api.js';
 import { ErrorNotice, Loading } from '../components.jsx';
@@ -65,10 +66,10 @@ export default function LoanScheduleModal({ loan, onClose }) {
               <div className="h-52 w-full">
                 <ResponsiveContainer width="100%" height="100%">
                   <AreaChart data={chartData} margin={{ top: 8, right: 12, left: 4, bottom: 0 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke={CHART.grid} />
-                    <XAxis dataKey="month" tick={{ fontSize: 11, fill: CHART.axis }} />
-                    <YAxis tickFormatter={(v) => `£${Math.round(v / 1000)}k`} tick={{ fontSize: 11, fill: CHART.axis }} width={52} />
-                    <Tooltip formatter={(v) => gbp0(v)} contentStyle={TOOLTIP} />
+                    <CartesianGrid vertical={false} stroke={CHART.grid} />
+                    <XAxis dataKey="month" tick={{ fontSize: 12, fill: CHART.axis }} axisLine={{ stroke: CHART.grid }} tickLine={false} />
+                    <YAxis tickFormatter={(v) => `£${Math.round(v / 1000)}k`} tick={{ fontSize: 12, fill: CHART.axis }} axisLine={false} tickLine={false} width={56} />
+                    <Tooltip content={<ChartTooltip formatter={(v, n) => [gbp0(v), n]} />} />
                     <Area type="monotone" dataKey="balance" name="Remaining balance" stroke={SERIES[0]} fill={SERIES[0]} fillOpacity={0.14} />
                   </AreaChart>
                 </ResponsiveContainer>
