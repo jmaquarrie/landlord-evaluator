@@ -86,7 +86,10 @@ Six text sizes and three weights (400, 500, 600) ✓. Never write a size in pixe
 One main menu, one row of tabs, then the page. ✓ marks what the tests check.
 
 - **A new settings page goes under one of the six headings** in `settingsMenu.js`. Servers, keys and other programs go under Advanced. A new thing to do goes in the search box too (`quickActions` in `App.jsx`).
-- **One row of tabs, never two**, except the names of your dashboards and the four Finance reports, which sit at the top of the page under the bar. A page that only narrows another page's list is a filter or a view of it, not a tab. Contacts says `ownTabs` in `sectionNav.js`: its views are the first menu over the list.
+- **A page nobody has used yet waits under More**, at the end of its tabs and of its menu: WhatsApp, Calls, Scans, Opportunities and Outreach. It takes its place
+  when something arrives and never steps back (`empty` in `sectionNav.js`, `pagesInUse.js` on the server). Search always finds it. A new page that starts empty joins them.
+- **Another service is joined up in Settings › Connections**, which says whether each works (`connectionStates.js`). Its set-up stays on its own page. Say Working only when it answered or its last job went through.
+- **One row of tabs, never two**, except the names of your dashboards and the three Finance reports, which sit at the top of the page under the bar. A page that only narrows another page's list is a filter or a view of it, not a tab. Contacts says `ownTabs` in `sectionNav.js`: its views are the first menu over the list.
 - **The menu has ten items**: Today, Dashboards, Inbox, Portfolio, Deals, Work, Finance, then under More: Contacts, Automations, Data. A new page is a
   tab in one of them. Pages and records you use most are **pinned** with the star beside the name (`src/lib/pinned.js`).
 - **The page bar** (`PageBar` in `App.jsx`) is the same everywhere and is one row on a computer: back, the name or where the record sits, the
@@ -102,6 +105,8 @@ One main menu, one row of tabs, then the page. ✓ marks what the tests check.
   in that order, whatever order they are written in.
 - A section's id is its address, so any link can open it. Never remove an id ✓: old links, emails and
   calendar entries use them.
+- **The same thing has the same name and place on every record** ✓: Messages holds emails, calls and WhatsApp, Files holds files, Notes holds notes.
+  Files is after Messages, and the first tab holds the answer.
 - **A few full pages that belong together** share one tab. The tab you are on opens a small menu of
   them ("Deals: Pipeline").
 - A few words on a list row beat a new page: show the answer there and link to the detail.
@@ -161,7 +166,7 @@ broken or waiting for a decision, and never hide the only way to finish what the
   `info` and `actions` to `PageHeader` and it puts them there. Don't add a second header row.
   On a phone the tabs stay on one line in their box and the page's buttons sit under it, outside the box.
 - **Record pages** have their own header: name, one line of facts, then the same buttons on the right, after the
-  status and owner chips ✓.
+  status and owner chips ✓. **Add note** (`QuickNote`) is one of them on every record, never an open box above the answer.
 - On a computer the way back is the path beside the back arrow. On a phone `BackLink` sits above the name and says the list ("Contacts"), not "Back".
 - `subtitle` is for facts that change, such as counts and dates. Explanations go in `info`.
 
@@ -270,7 +275,8 @@ Both scroll sideways on a phone by themselves. Split one list under headings wit
 
 Portfolio, Deals, Work and Contacts, and any new list of records, are a `ListFrame` holding a `ListBar` and a `ListTable`: edge to edge, no box.
 
-- **One toolbar**, in this order: the view, View settings, sort, what is filtered, Filter, then search on the right. What is set shows as a
+- **One toolbar**, in this order: View, what is filtered, Filter, then search on the right. View holds the layout, your saved views, sorting, grouping, columns and
+  Save this view; the button says the view and what you changed. What is set shows as a
   small label with a ✕, so it is clear why a list is short. A new filter goes in `filters`, never as a box of its own.
 - **Totals** along the bottom of each column. Press one to choose sum, average, how many are filled in and so on; it is remembered.
 - **On a phone** each record is one line (`phone` on `ListTable`): picture, name, a line of facts, one figure or button. "Show every column" gives the table.

@@ -851,7 +851,7 @@ function MenuList({ items, onPick, style }) {
   );
 }
 
-function MenuItems({ items, onPick }) {
+export function MenuItems({ items, onPick }) {
   return menuOrder(items).map((it, i) => (it === 'divider' ? <hr key={`d${i}`} className="border-line" /> : (
     <button key={it.label} type="button" role="menuitem" disabled={it.disabled} aria-current={it.selected || undefined}
       onClick={() => { onPick?.(); it.onClick(); }} className={it.danger ? 'text-rose-700' : undefined}>

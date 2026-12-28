@@ -45,7 +45,8 @@ import { Journey } from './Investor.jsx';
 import { TranscriptModal, formatLondonDateTime } from '../components/CallsInbox.jsx';
 import { endpoint, openRepairs } from '../plan/Maintenance.jsx';
 import RecordSummary from '../components/RecordSummary.jsx';
-import QuickNoteBar from '../components/QuickNoteBar.jsx';
+import QuickNote from '../components/QuickNote.jsx';
+import RecordCalls from '../components/RecordCalls.jsx';
 import FormModal, { Fields, More, Rows } from '../components/FormModal.jsx';
 
 export { tenancyFlags };
@@ -114,14 +115,14 @@ function Property({ id, address }) {
       </div>
     ),
     emails: () => <RecordEmails query={{ property_id: p.id }} name={p.name} />,
-    activity: () => <><Journey p={p} /><PropertyLogCard propertyId={p.id} /></>,
+    calls: () => <RecordCalls query={{ property_id: p.id }} empty="No calls about this property yet." />,
+    activity: () => <Journey p={p} />,
   };
   const overview = tab.id === 'overview';
   return (
     <PropertyFrame p={p} canWrite={canWrite} reload={prop.reload} tabs={tabs} tab={tab.id}>
       {overview && <>
         <RecordSummary type="property" id={p.id} />
-        <QuickNoteBar type="property" record={p} canWrite={canWrite} onSaved={prop.reload} />
         <PropertyFigures p={p} />
         <DailyBrief Card={PlainSection} title="Needs doing" filter={{ property_id: p.id }} count={0} on={p.name} />
         <LatestActivity p={p} />
@@ -188,6 +189,7 @@ function PropertyFrame({ p, canWrite, reload, tabs, tab, children }) {
       tags={<EntityChip id={p.entity_id} />}
       actions={<>
         {canWrite && <Button onClick={() => setEditing(true)}>Edit</Button>}
+        <QuickNote type="property" record={p} canWrite={canWrite && session.isOwner} onSaved={() => { reload(); window.dispatchEvent(new Event('nectar:refresh')); }} />
         <RecordRecipe type="property" record={p}>{canWrite && <PortalLinkButton kind="tenant_repair" propertyId={p.id} label="Tenant repair link" />}</RecordRecipe>
       </>}
       note={tab !== 'maintenance' && p.postcode && <AreaFlags postcode={p.postcode} />}

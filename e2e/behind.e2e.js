@@ -26,7 +26,7 @@ test('Settings opens on your own account, which is first in the list on a phone'
 });
 
 test('a point on a Finance chart opens the month behind it', async ({ page, open }) => {
-  await open('/finance/reports');
+  await open('/finance');
   await page.locator('main').getByRole('button', { name: 'Each month' }).click();
   await expect(page.getByRole('dialog', { name: 'Month by month' }).getByRole('row')).toHaveCount(4);
   await open('/finance/cashflow');

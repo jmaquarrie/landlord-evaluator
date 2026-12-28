@@ -17,6 +17,7 @@ export const PROPERTY_TABS = ordered([
     { id: 'floor-plan', label: 'Floor plan', hint: 'Rooms, sizes and condition' },
     { id: 'area', label: 'Area', hint: 'Prices, rents and local rules' },
     { id: 'projects', area: 'work', label: 'Projects', hint: 'Every project at this property' },
+    { id: 'activity', label: 'Activity', hint: 'Everything that happened here', ownerOnly: true, adminOnly: true },
   ] },
   { id: 'tenancy', icon: 'people', label: 'Tenancy', sections: [
     { id: 'tenancy', label: 'Tenancy', main: true },
@@ -33,22 +34,23 @@ export const PROPERTY_TABS = ordered([
     { id: 'returns', label: 'Returns', hint: 'Yield, cash on cash, ROI, IRR and NPV', open: true },
     { id: 'money', label: 'Income and costs', hint: 'What came in and went out', open: true },
   ] },
-  { id: 'documents', icon: 'clip', label: 'Attached', sections: [
-    { id: 'linked', label: 'Linked records', hint: 'People, projects, deals, events and recipes', main: true },
-    { id: 'documents', label: 'Documents', main: true },
+  { id: 'messages', icon: 'mail', label: 'Messages', ownerOnly: true, sections: [
+    { id: 'emails', area: 'email', label: 'Emails', main: true },
+    { id: 'calls', area: 'calls', label: 'Calls', main: true },
   ] },
-  { id: 'timeline', icon: 'clock', label: 'Activity', ownerOnly: true, sections: [
-    { id: 'emails', area: 'email', label: 'Emails', hint: 'Mail linked to this property' },
-    { id: 'activity', label: 'Activity', hint: 'Everything that happened here', open: true, adminOnly: true },
+  { id: 'documents', icon: 'clip', label: 'Files', sections: [
+    { id: 'documents', label: 'Documents', main: true },
+    { id: 'linked', label: 'Linked records', hint: 'People, projects, deals, events and recipes', main: true },
   ] },
 ]);
 
 export const DEAL_TABS = ordered([
   { id: 'numbers', icon: 'chart', label: 'Numbers', sections: [
+    { id: 'numbers', label: 'Numbers', main: true }, // the answer and its figures
+    { id: 'brr', label: 'Inputs and BRR', hint: 'Price, works, rent and mortgage, with the stress test' },
     { id: 'cashflow', label: 'Monthly cashflow', hint: 'Rent against costs each month' },
     { id: 'long-term', label: 'Long-term vs index fund', hint: 'Against investing the money instead' },
     { id: 'evidence', label: 'Evidence', hint: 'Sold prices, rents and the area' },
-    { id: 'brr', label: 'BRR', hint: 'Buy, refurbish, refinance', open: true },
   ] },
   { id: 'options', icon: 'cards', label: 'Options', sections: [
     { id: 'value-add', label: 'Value-add options', hint: 'Works that could raise the value' },
@@ -56,25 +58,28 @@ export const DEAL_TABS = ordered([
     { id: 'strategy', label: 'Strategy (HMO / SA)', hint: 'Other ways to let it', open: true },
   ] },
   { id: 'viewing', icon: 'camera', label: 'Viewing', sections: [{ id: 'viewing', label: 'Viewing', main: true }] },
-  { id: 'emails', icon: 'mail', area: 'email', label: 'Emails', sections: [{ id: 'emails', label: 'Emails', main: true }] },
-  { id: 'calls', icon: 'phone', area: 'calls', label: 'Calls', sections: [{ id: 'calls', label: 'Calls', main: true }] },
-  { id: 'paperwork', icon: 'note', label: 'Notes and files', sections: [
-    { id: 'notes', label: 'Notes and offers', hint: 'Notes, offers and their status', open: true },
-    { id: 'files', label: 'Files', hint: 'Photos, surveys and quotes', open: true },
+  { id: 'messages', icon: 'mail', label: 'Messages', sections: [
+    { id: 'emails', area: 'email', label: 'Emails', main: true },
+    { id: 'calls', area: 'calls', label: 'Calls', main: true },
   ] },
+  { id: 'notes', icon: 'note', label: 'Notes', sections: [{ id: 'notes', label: 'Notes and offers', main: true }] },
+  { id: 'files', icon: 'clip', label: 'Files', sections: [{ id: 'files', label: 'Files', main: true }] },
 ]);
 
 // Finance's tabs are in the bar at the top of the page (sectionNav.js) and in the main menu.
-/** One contact, and one company. They hold one thing each, so no closed rows. */
+/** One contact, and one company. On every record emails, calls and WhatsApp are under Messages, and papers under Files. */
 export const CONTACT_TABS = [
   { id: 'overview', icon: 'eye', label: 'Overview' },
   { id: 'linked', icon: 'link', label: 'Works on' },
   { id: 'recipes', icon: 'play', label: 'Recipes', area: 'recipes', ownerOnly: true },
+  { id: 'messages', icon: 'mail', label: 'Messages', ownerOnly: true },
   { id: 'files', icon: 'clip', label: 'Files' },
-].map((t) => ({ ...t, sections: [{ id: t.id, label: t.label, main: true }] }));
+].map((t) => ({ ...t, sections: t.id === 'messages' ? [
+  { id: 'emails', area: 'email', label: 'Emails', main: true }, { id: 'calls', area: 'calls', label: 'Calls', main: true }, { id: 'whatsapp', area: 'email', label: 'WhatsApp', main: true },
+] : [{ id: t.id, label: t.label, main: true }] }));
 export const COMPANY_TABS = [
   { id: 'overview', icon: 'people', label: 'People' },
-  { id: 'notes', icon: 'note', label: 'Notes and fields' },
+  { id: 'notes', icon: 'note', label: 'Notes' },
   { id: 'files', icon: 'clip', label: 'Files' },
   { id: 'activity', icon: 'clock', label: 'Activity', adminOnly: true, ownerOnly: true },
 ].map((t) => ({ ...t, sections: [{ id: t.id, label: t.label, main: true, adminOnly: t.adminOnly }] }));
@@ -82,7 +87,7 @@ export const COMPANY_TABS = [
 export const PROJECT_TABS = [
   { id: 'tasks', icon: 'check', label: 'Tasks' },
   { id: 'budget', icon: 'money', label: 'Budget' },
-  { id: 'files', icon: 'clip', label: 'Files and notes' },
+  { id: 'files', icon: 'clip', label: 'Files' },
   { id: 'review', icon: 'chart', label: 'Review' },
 ].map((t) => ({ ...t, sections: [{ id: t.id, label: t.label, main: true }] }));
 
@@ -98,8 +103,7 @@ export const FINANCE_TABS = ordered([
   ] },
   // Each of these is a page of its own, not a row that opens (FinanceReports.jsx).
   { id: 'reports', nav: 'finance-reports', label: 'Reports', sections: [
-    { id: 'performance', label: 'Overview', main: true },
-    { id: 'pnl', label: 'Profit and loss', hint: 'By property, owner and person' },
+    { id: 'pnl', label: 'Profit and loss', hint: 'By property, owner and person', main: true },
     { id: 'cashflow', label: 'Cashflow', hint: 'What is coming in and going out' },
     { id: 'balance-sheet', label: 'Balance sheet', hint: 'What you own and owe, and your net worth' },
   ] },
@@ -135,7 +139,7 @@ export const GROWTH_SECTIONS = mainFirst([
   { id: 'planner', label: 'Capital planner', hint: 'Cash and equity over the years ahead', open: true },
 ]);
 
-const ALIASES = { ledger: 'transactions', guarantees: 'loans', networth: 'balance-sheet' };
+const ALIASES = { performance: 'overview', timeline: 'activity', paperwork: 'notes', ledger: 'transactions', guarantees: 'loans', networth: 'balance-sheet' };
 
 /** The tabs this person (the session) sees, without the sections they may not. */
 export function tabsFor(tabs, { isOwner, isAdmin, can }) {

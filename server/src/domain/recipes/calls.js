@@ -451,7 +451,7 @@ const CALL_JOINS = `
 export async function listCalls(
   db,
   {
-    entityId = null, propertyId = null, dealId = null, inbox = null,
+    entityId = null, propertyId = null, dealId = null, contactId = null, inbox = null,
     urgency = null,
     category = null,
     direction = null,
@@ -476,6 +476,7 @@ export async function listCalls(
     where.push(dealCallsWhere(deal, add));
   }
   if (propertyId) where.push(`c.property_id = ${add(propertyId)}`);
+  if (contactId) where.push(`c.contact_id = ${add(contactId)}`);
   if (entityId) where.push(`p.entity_id = ${add(entityId)}`);
   if (inbox) {
     const list = String(inbox).split(',').map((s) => s.trim()).filter(Boolean);

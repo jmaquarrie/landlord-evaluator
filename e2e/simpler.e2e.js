@@ -1,0 +1,44 @@
+// Pages with nothing in them wait under More, one place says whether each connection works, and records
+// start with their answer (decisions 221 to 226).
+import { expect, test } from './app.mjs';
+
+test('pages with nothing in them are under More, and still open', async ({ page, open, isMobile }) => {
+  await open('/email');
+  const tabs = page.getByRole('navigation', { name: 'Pages in Inbox' });
+  await expect(tabs.getByRole('link', { name: 'WhatsApp' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'More pages in Inbox' }).click();
+  await page.getByRole('menuitem', { name: /WhatsApp/ }).click();
+  await expect(page).toHaveURL(/#\/whatsapp/);
+  await expect(tabs.locator('[aria-current="page"]')).toHaveText('WhatsApp');
+  if (isMobile) return;
+  await page.locator('[data-menu-group="Inbox"]').getByRole('link', { name: 'Inbox' }).hover(); // pointing at it opens it, and a click would close it again
+  await expect(page.locator('[data-menu-group="Inbox"]').getByText('More, empty so far')).toBeVisible();
+});
+
+test('Settings lists every connection and links to where it is set up', async ({ page, open }) => {
+  await open('/settings/connections');
+  await expect(page.getByRole('main').getByRole('listitem').filter({ hasText: 'FreeAgent' }).getByText('Not set up')).toBeVisible();
+  await page.getByRole('link', { name: 'Set up AI calls' }).click();
+  await expect(page.getByRole('heading', { name: /^Providers/ })).toBeInViewport();
+});
+
+test('a note is one button, and is kept with the record', async ({ page, open, ids }) => {
+  await open(`/project/${ids.project}`);
+  await page.getByRole('button', { name: 'Add note' }).click();
+  const first = page.getByRole('dialog', { name: 'Add note' });
+  await first.getByRole('textbox', { name: 'Note' }).fill('Skip arrives Monday');
+  await first.getByText('Also create a task').click();
+  await first.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(first).toHaveCount(0);
+  await expect(page.getByText('Note and task saved')).toBeVisible();
+  await open(`/project/${ids.project}/files`);
+  await expect(page.getByText(/\] Skip arrives Monday/)).toBeVisible();
+  await open(`/property/${ids.property}`);
+  await expect(page.getByRole('textbox', { name: 'Note' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Add note' }).click();
+  const popup = page.getByRole('dialog', { name: 'Add note' });
+  await popup.getByRole('textbox', { name: 'Note' }).fill('Gutter needs clearing');
+  await popup.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(popup).toHaveCount(0);
+  await expect(page.getByText('Gutter needs clearing').first()).toBeVisible();
+});

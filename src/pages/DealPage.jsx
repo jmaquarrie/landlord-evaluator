@@ -2,7 +2,7 @@ import SourceEmails from '../os/components/SourceEmails.jsx';
 import { AttachmentsPanel } from '../os/components.jsx';
 import ShareLinksPanel from '../os/components/ShareLinksPanel.jsx';
 import RecordSummary from '../os/components/RecordSummary.jsx';
-import QuickNoteBar from '../os/components/QuickNoteBar.jsx';
+import QuickNote from '../os/components/QuickNote.jsx';
 import RecordPage, { Details } from '../os/components/RecordPage.jsx';
 import RecordOwner from '../os/components/RecordOwner.jsx';
 import RecordRecipe from '../os/components/RecordRecipe.jsx';
@@ -29,7 +29,7 @@ import RentAnalysis from './deal/RentAnalysis.jsx';
 import SignalTags from '../components/SignalTags.jsx';
 import { navigate } from '../router.js';
 import { showToast } from '../os/toast.js';
-import { DEAL_TABS, findSection } from '../lib/pageSections.js';
+import { DEAL_TABS, findSection, tabsFor } from '../lib/pageSections.js';
 import { useDealEvidence } from '../lib/data/useDealEvidence.js';
 import BrrTab from './deal/BrrTab.jsx';
 import ValueAddTab from './deal/ValueAddTab.jsx';
@@ -185,7 +185,7 @@ export default function DealPage({ id, tab = 'numbers' }) {
   const stageIndex = stages.indexOf(deal.stage);
   const perSqFt = pricePerSqFt(deal);
   const props = { deal, a, update, evidence, assumptions, buyBox };
-  const tabs = DEAL_TABS.filter((t) => !t.area || session.can(t.area));
+  const tabs = tabsFor(DEAL_TABS, session);
   const { tab: activeTab, section } = findSection(tabs, tab);
   const emailAgent = !deal.sample && <Button onClick={() => setContact(deal.agentEmail ? 'email' : 'ask')}>Email agent</Button>;
   const ownersOnly = (what) => <Notice>{serverConfigured() ? `Only account owners can see ${what}.` : `Connect to NectarOS to see ${what}.`}</Notice>;
@@ -286,6 +286,7 @@ export default function DealPage({ id, tab = 'numbers' }) {
       </>}
       actions={<>
         {canEmail && <Button onClick={() => setContact(deal.agentEmail ? 'email' : 'ask')}>Email agent</Button>}
+        <QuickNote type="deal" record={deal} canWrite onLocalSave={update} />
         <RecordRecipe type="deal" record={deal} last={!deal.projectId && !deal.propertyId && <Button variant="danger" onClick={remove}>Delete</Button>}>
           <DealActions deal={deal} needsAppraisal={a.needsAppraisal} />
           {negotiate && <Button onClick={negotiate}>Negotiate price</Button>}
@@ -323,7 +324,6 @@ export default function DealPage({ id, tab = 'numbers' }) {
       ]} />}>
       {activeTab.id === 'numbers' && <>
         {!deal.sample && serverConfigured() && <RecordSummary type="deal" id={deal.id} />}
-        <QuickNoteBar type="deal" record={deal} canWrite onLocalSave={update} />
         <DealAnswer deal={deal} a={a} buyBox={buyBox} actions={deal.stage !== 'Dropped' && <>
           <Button href={`#/deal/${deal.id}/notes`}>Log offer</Button>
           {negotiate && <Button onClick={negotiate}>Negotiate price</Button>}
@@ -338,7 +338,7 @@ export default function DealPage({ id, tab = 'numbers' }) {
         startSubject={[deal.address, deal.postcode].filter((x, i) => x && (!i || !String(deal.address).includes(x))).join(', ')}
         startBody={`Hello${deal.agentName ? ` ${deal.agentName.trim().split(/\s+/)[0]}` : ''},\n\n`} />}
 
-      <Sections key={activeTab.id} name={`deal:${activeTab.id}`} sections={activeTab.sections} wanted={section}>{(part) => (
+      <Sections key={activeTab.id} name={`deal:${activeTab.id}`} sections={activeTab.sections.filter((s) => s.id !== 'numbers')} wanted={section}>{(part) => (
         a.needsAppraisal && ['cashflow','long-term','value-add','who-buys'].includes(part)
           ? <p className="text-sm text-muted">Complete the deal inputs to compare returns and buyers. <a className="text-ink underline decoration-edge underline-offset-2" href={'#/deal/'+deal.id+'/brr'}>Add figures</a></p>
           : parts[part]()

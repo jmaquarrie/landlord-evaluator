@@ -282,10 +282,6 @@ function PropertiesTab() {
   return (
     <>
     <PageHeader title="Properties"
-      menu={[
-        { label: 'Save this view', icon: 'star', onClick: savePropertyView },
-        activeViewName && propertySavedViews.views.some((v) => v.name === activeViewName) && { label: 'Delete this view', danger: true, onClick: () => { propertySavedViews.remove(activeViewName); setActiveViewName(''); } },
-      ]}
       main={writable.length > 0 && { label: 'New property', onClick: () => setAdding(true) }} />
     <ListFrame>
       {totals.count > 0 && tenancies.data && worth.data && (
@@ -296,7 +292,8 @@ function PropertiesTab() {
           <Stat label="Loan to value" value={totals.value > 0 ? `${Math.round((totals.debt / totals.value) * 100)}%` : '—'} tone={totals.value > 0 && totals.debt / totals.value > 0.75 ? 'warning' : 'neutral'} hint="75% is the usual limit" />
         </FigureRow>
       )}
-      <ListBar view={{ title: 'Show properties as', label: activeViewName || (view === 'map' ? 'Map' : 'List'), icon: view === 'map' ? 'map' : 'table', items: [
+      <ListBar onSave={savePropertyView} onDelete={activeViewName && propertySavedViews.views.some((v) => v.name === activeViewName) && (() => { propertySavedViews.remove(activeViewName); setActiveViewName(''); })}
+        view={{ title: 'Show properties as', label: activeViewName || (view === 'map' ? 'Map' : 'List'), icon: view === 'map' ? 'map' : 'table', items: [
         { label: 'List', icon: 'table', selected: !activeViewName && view === 'list', onClick: () => { setActiveViewName(''); setView('list'); } },
         { label: 'Map', icon: 'map', selected: !activeViewName && view === 'map', onClick: () => { setActiveViewName(''); setView('map'); } },
         ...(propertySavedViews.views.length ? ['divider', ...propertySavedViews.views.map((v) => ({ label: v.name, icon: 'eye', selected: activeViewName === v.name, onClick: () => applyPropertyView(v) }))] : []),

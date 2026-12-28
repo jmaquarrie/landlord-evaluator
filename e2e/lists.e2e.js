@@ -15,9 +15,10 @@ test('every view of Deals, Properties and Work opens', async ({ page, open }) =>
 
 test('Work can be grouped by status', async ({ page, open }) => {
   await open('/tasks');
-  await page.getByRole('button', { name: /^Group tasks by/ }).click();
-  await page.getByRole('menuitem', { name: 'Status', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Group tasks by: Status' })).toBeVisible();
+  const view = page.getByRole('button', { name: /^View:/ });
+  await view.click();
+  await page.getByLabel('Group tasks by').selectOption({ label: 'Status' });
+  await expect(view).toContainText('by status'); // the button says what you changed
   await expect(page.getByText('This page ran into an error')).toHaveCount(0);
 });
 
@@ -37,7 +38,7 @@ test('a view of Contacts is saved, opened by its address and deleted, all in one
   await show(/^Estate agents/);
   await expect(page.getByText('Priya Agent').first()).toBeVisible();
   await expect(page.getByText('Tom Sparks')).toHaveCount(0);
-  const choose = async (name) => { await page.getByRole('button', { name: 'Actions', exact: true }).click(); await page.getByRole('menuitem', { name }).click(); };
+  const choose = async (name) => { await views.click(); await page.getByRole('menuitem', { name }).click(); };
   await choose('Save this view');
   await page.getByRole('textbox', { name: 'View name' }).fill('My agents');
   await page.getByRole('button', { name: 'Save view' }).click();

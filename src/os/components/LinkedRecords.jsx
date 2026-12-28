@@ -1,4 +1,4 @@
-// Property › Attached: the people, projects, deals, events and recipes joined to a property, in one list (F-582).
+// Property › Files: the people, projects, deals, events and recipes joined to a property, in one list (F-582).
 import { useState } from 'react';
 import { Button, Card, Heading, IconButton, Select, Tag } from '../../components/ui.jsx';
 import { stored } from '../../lib/format.js';

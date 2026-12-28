@@ -1,0 +1,14 @@
+//   GET /api/connections         every outside service and whether it works; ?check=1 asks each one (owner)
+//   GET /api/pages-in-use        which pages that start empty have ever held anything
+import { requireOwner } from '../domain/access.js';
+import { connectionStates } from '../domain/connectionStates.js';
+import { pagesInUse } from '../domain/pagesInUse.js';
+import { accessOf } from './records.js';
+
+export default async function connectionRoutes(app, { db, env = process.env, fetchImpl = fetch, storage }) {
+  app.get('/api/connections', async (req) => {
+    requireOwner(accessOf(req));
+    return connectionStates({ db, env, fetchImpl, storage, check: req.query.check === '1' });
+  });
+  app.get('/api/pages-in-use', async (req) => pagesInUse(db, accessOf(req)));
+}

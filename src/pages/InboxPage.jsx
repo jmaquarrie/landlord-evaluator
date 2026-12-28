@@ -219,14 +219,11 @@ export default function InboxPage() {
   return (
     <>
       <PageHeader title="Pipeline"
-        menu={[
-          { label: 'Save this view', icon: 'star', onClick: saveCurrentView },
-          activeViewName && dealSavedViews.views.some((v) => v.name === activeViewName) && { label: 'Delete this view', danger: true, onClick: () => { dealSavedViews.remove(activeViewName); setActiveViewName(''); } },
-        ]}
         info={<>Drag a card to change its stage. Use ⋯ on a column to rename, move or remove it. The <a className="underline" href="#/buy-box">buy box</a> decides which deals pass.</>}
         main={{ label: 'New deal', onClick: () => setAdding(true) }} />
       <ListFrame>
-        <ListBar view={{ title: 'Layout', label: activeViewName || now.label, icon: now.icon, items: [
+        <ListBar onSave={saveCurrentView} onDelete={activeViewName && dealSavedViews.views.some((v) => v.name === activeViewName) && (() => { dealSavedViews.remove(activeViewName); setActiveViewName(''); })}
+          view={{ title: 'Layout', label: activeViewName || now.label, icon: now.icon, items: [
           ...LAYOUTS.map((l) => ({ label: l.label, icon: l.icon, selected: !activeViewName && l.value === layout, onClick: () => { setActiveViewName(''); setLayout(l.value); } })),
           ...(dealSavedViews.views.length ? ['divider', ...dealSavedViews.views.map((v) => ({ label: v.name, icon: 'eye', selected: activeViewName === v.name, onClick: () => applySavedView(v) }))] : []),
         ] }}

@@ -45,6 +45,7 @@ import directCallRoutes from './routes/directCalls.js';
 import recipeRoutes from './routes/recipes.js';
 import notificationRoutes from './routes/notifications.js';
 import serverWatchRoutes from './routes/serverWatch.js';
+import connectionRoutes from './routes/connections.js';
 import briefRoutes from './routes/brief.js';
 import viewingReplyRoutes from './routes/viewingReply.js';
 import eventRoutes from './routes/events.js';
@@ -264,6 +265,7 @@ export async function buildApp({ db, attachmentsDir, apiToken, staticDir, maxUpl
   });
   await app.register(notificationRoutes, { db });
   await app.register(serverWatchRoutes, { db, ...(agent.env ? { env: agent.env } : {}), timer: runAlerts, ...(fetchImpl ? { fetchImpl } : {}) });
+  await app.register(connectionRoutes, { db, storage, env: agent.env || process.env, ...(fetchImpl ? { fetchImpl } : {}) });
   await app.register(briefRoutes, { db, env: agent.env || process.env, runAlerts, ...(fetchImpl ? { fetchImpl } : {}) });
   await app.register(autopilotRoutes, { db, env: agent.env || process.env, fetchImpl, storage, freeagentCfg: freeagent, runAutopilot });
   await app.register(googleDirectRoutes, { db, env: agent.env || process.env, fetchImpl, storage });

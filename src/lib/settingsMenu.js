@@ -8,7 +8,8 @@ export const SETTINGS_GROUPS = [
     { id: 'notifications', label: 'Notifications' },
     { id: 'users', label: 'People and access', admin: true },
   ] },
-  { label: 'Email, calendar and files', hint: 'Mailboxes, Google and where files are kept', items: [
+  { label: 'Connections, email and files', hint: 'What NectarOS is joined to, mailboxes, Google and where files are kept', items: [
+    { id: 'connections', label: 'Connections' },
     { id: 'email', label: 'Email' },
     { id: 'calendar', label: 'Calendar' },
     { id: 'drive', label: 'Files and scans' },

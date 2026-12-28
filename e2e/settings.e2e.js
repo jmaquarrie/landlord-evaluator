@@ -1,7 +1,7 @@
 // Settings: six headings, and on a phone they come first (decision 208).
 import { expect, test } from './app.mjs';
 
-const SIX = ['You and your team', 'Email, calendar and files', 'Properties and money', 'Fields, lists and templates', 'AI and automation', 'Advanced'];
+const SIX = ['You and your team', 'Connections, email and files', 'Properties and money', 'Fields, lists and templates', 'AI and automation', 'Advanced'];
 
 test('the side menu has six headings, with one open', async ({ page, open, isMobile }) => {
   test.skip(isMobile, 'the computer’s menu');

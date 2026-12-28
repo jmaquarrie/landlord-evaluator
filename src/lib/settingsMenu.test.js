@@ -5,7 +5,7 @@ describe('the settings menu', () => {
   it('lists each page once', () => {
     const ids = SETTINGS_GROUPS.flatMap((g) => g.items.map((s) => s.id));
     expect(new Set(ids).size).toBe(ids.length);
-    expect(ids).toHaveLength(23);
+    expect(ids).toHaveLength(24);
     expect(SETTINGS_GROUPS).toHaveLength(6);
   });
   it('opens old addresses, and the server page for anything unknown', () => {

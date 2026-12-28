@@ -4,6 +4,7 @@
 // A tab is one page, or a few pages that belong together: { id (access), label, pages: [...] }.
 // The tab you are on opens a small menu of its pages, so there is never a second row of tabs.
 // A page: { label, href, sections: route sections it is active on, when?(route id), hideWithId }.
+// A page with `empty` waits under More, at the end of the tabs, until something arrives in it (decision 221).
 // An extra with `sections` only shows on those pages, so a bar never carries two gears.
 import { FINANCE_TABS, findSection } from './pageSections.js';
 
@@ -33,10 +34,10 @@ export const SECTION_BARS = [
     title: 'Inbox',
     tabs: [
       page('email', 'Email', '#/email', ['email']),
-      page('whatsapp', 'WhatsApp', '#/whatsapp', ['whatsapp']),
-      page('calls', 'Calls', '#/calls', ['calls']),
+      page('whatsapp', 'WhatsApp', '#/whatsapp', ['whatsapp'], { empty: 'whatsapp' }),
+      page('calls', 'Calls', '#/calls', ['calls'], { empty: 'calls' }),
       page('viewings', 'Calendar', '#/viewings', ['viewings', 'calendar']),
-      page('scan', 'Scans', '#/scan', ['scan'], { hideWithId: true }),
+      page('scan', 'Scans', '#/scan', ['scan'], { hideWithId: true, empty: 'scan' }),
     ],
     extras: [
       { label: 'Email accounts and rules', href: '#/settings/email', ownerOnly: true, sections: ['email'] },
@@ -63,10 +64,10 @@ export const SECTION_BARS = [
     title: 'Deals',
     tabs: [
       page('deals', 'Pipeline', '#/deals', ['deals']),
-      page('deal-inbox', 'Opportunities', '#/deal-inbox', ['deal-inbox']),
+      page('deal-inbox', 'Opportunities', '#/deal-inbox', ['deal-inbox'], { empty: 'deal-inbox' }),
       { id: 'areas', label: 'Research', pages: [{ label: 'Area finder', href: '#/areas', sections: ['areas'] }, { label: 'Rents', href: '#/rents', sections: ['rents'] }] },
       page('deals', 'Buy box', '#/buy-box', ['buy-box', 'assumptions']),
-      page('deals', 'Outreach', '#/outreach', ['outreach'], { hideWithId: true }),
+      page('deals', 'Outreach', '#/outreach', ['outreach'], { hideWithId: true, empty: 'outreach' }),
     ],
     extras: [
       { label: 'Deal settings', href: '#/settings/deals', ownerOnly: true, sections: DEAL_PAGES },
@@ -153,9 +154,9 @@ export const SECTION_BARS = [
  * The bar for a route, or null when the page has no section bar (Today, Settings and record pages).
  * @param {string} section first route part
  * @param {string|undefined} id second route part
- * @param {{ canNavigate?: (id: string) => boolean, isOwner?: boolean }} [opts]
+ * @param {{ canNavigate?: (id: string) => boolean, isOwner?: boolean, unused?: Set<string> }} [opts]
  */
-export function sectionBarFor(section, id, { canNavigate = () => true, isOwner = true } = {}) {
+export function sectionBarFor(section, id, { canNavigate = () => true, isOwner = true, unused = new Set() } = {}) {
   const key = section || '';
   for (const bar of SECTION_BARS) {
     const on = (p) => p.sections.includes(key) && (!p.when || p.when(id));
@@ -163,12 +164,15 @@ export function sectionBarFor(section, id, { canNavigate = () => true, isOwner =
     if (!active) continue;
     const current = active.pages.find(on);
     if ((current.hideWithId && id) || !canNavigate(active.id)) return null;
+    const mine = bar.tabs.filter((t) => canNavigate(t.id));
+    const waits = (t) => t !== active && unused.has(t.pages[0].empty);
     return {
       key: bar.key,
       title: bar.title,
       page: current.label,
       ownTabs: Boolean(bar.ownTabs),
-      tabs: bar.tabs.filter((t) => canNavigate(t.id)).map((t) => ({
+      more: mine.filter(waits).map((t) => ({ label: t.label, href: t.pages[0].href })),
+      tabs: mine.filter((t) => !waits(t)).map((t) => ({
         id: t.id,
         label: t.label,
         href: t.pages[0].href,

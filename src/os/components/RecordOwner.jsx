@@ -35,7 +35,7 @@ export function OwnerPick({ value, onChange, named = false, disabled = false }) 
       </Picker>
       <span aria-hidden="true" className="pointer-events-none inline-flex items-center gap-1.5 rounded-lg px-1 text-xs font-medium text-ink peer-hover:bg-paper peer-focus-visible:ring-2 peer-focus-visible:ring-brand/40">
         {name && <Initials name={name} big />}
-        {named && name}
+        {named && name && <span className="max-sm:hidden">{name}</span>}
         {!name && <>Owner{!locked && <Glyph name="down" className="text-muted" />}</>}
       </span>
     </span>

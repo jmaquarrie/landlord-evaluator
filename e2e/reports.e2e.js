@@ -12,11 +12,10 @@ const choose = async (page, name, within = 'main') => {
 const amounts = (page, within = 'main') => page.locator(within).locator('[data-figure], [data-line], td').filter({ visible: true }).allInnerTexts()
   .then((all) => [...new Set(all.join(' ').match(/£[\d,]*\d/g))].filter((a) => a !== '£0'));
 const REPORTS = [
-  ['/finance', ['Finance overview', 'Vacancy report', 'Rental cashflow, next 12 months']],
+  ['/finance', ['Finance overview', 'Total return', 'Is each property earning its keep?', 'Is it growing?', 'Is it safe?', 'Vacancy report', 'Rental cashflow, next 12 months']],
   ['/dashboards/sales', ['Sales dashboard', 'Lead 0%', 'Dec 20']],
   ['/dashboards/:dashboard', ['My numbers', 'Deal value by strategy', 'Priya Agent', 'Net worth in figures', 'Weighted pipeline']],
   ['/reports/:report', ['Deals by stage', 'Matching records', 'Offered', 'Total']],
-  ['/finance/reports', ['Total return', 'Is each property earning its keep?', 'Is it growing?', 'Is it safe?']],
   ['/finance/pnl', ['Profit and loss', 'Running costs']],
 ];
 

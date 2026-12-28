@@ -2,6 +2,7 @@
 
 export const OVERVIEW_REPORTS = [
   { id: 'kpis', label: 'Headline figures' },
+  { id: 'performance', label: 'Return on your money' },
   { id: 'pnl_months', label: 'Money in and out by month' },
   { id: 'cashflow', label: 'Rental cashflow, next 12 months' },
   { id: 'rent_by_property', label: 'Profit by property' },

@@ -19,7 +19,7 @@ test('a half-written description survives a look at another tab', async ({ page,
   await page.getByRole('textbox', { name: 'Project description' }).fill('Two bed terrace');
   await page.getByRole('button', { name: 'Budget', exact: true }).or(page.getByRole('tab', { name: 'Budget' })).first().click();
   await expect(page.getByRole('heading', { name: 'Budget lines' })).toBeVisible();
-  await page.getByRole('button', { name: 'Files and notes' }).or(page.getByRole('tab', { name: 'Files and notes' })).first().click();
+  await page.getByRole('button', { name: 'Files', exact: true }).or(page.getByRole('tab', { name: 'Files', exact: true })).first().click();
   await expect(page.getByRole('textbox', { name: 'Project description' })).toHaveValue('Two bed terrace');
 });
 

@@ -15,7 +15,7 @@ import { confirmDialog } from '../ConfirmDialog.jsx';
 import { useSession } from '../session.jsx';
 import RecordPage, { Details, InlineRow } from '../components/RecordPage.jsx';
 import RecordSummary from '../components/RecordSummary.jsx';
-import QuickNoteBar from '../components/QuickNoteBar.jsx';
+import QuickNote from '../components/QuickNote.jsx';
 import RecordOwner from '../components/RecordOwner.jsx';
 import { EntityChip, ErrorNotice, RecordError, Loading, RequireServer, SkeletonDetail } from '../components.jsx';
 import DriveFiles from '../DriveFiles.jsx';
@@ -240,6 +240,7 @@ function Project({ id, address }) {
       tags={p.entity_id && <EntityChip id={p.entity_id} />}
       actions={<>
         {canWrite && <Button onClick={() => setEditingTask({ project_id: p.id, stage: prog.next?.stage || stageNames[0] || 'Tasks', work_state: 'todo' })}>Add task</Button>}
+        <QuickNote type="project" record={p} canWrite={canWrite} onSaved={() => { project.reload(); tasks.reload(); }} />
         <RecordRecipe type="project" record={p} last={canWrite && <Button variant="danger" disabled={busy} onClick={() => archive(false)}>Archive project</Button>}>
           {canWrite && <EventLink />}
           {canWrite && <Button onClick={() => setEditingProject(true)}>Edit project</Button>}
@@ -295,7 +296,6 @@ function Project({ id, address }) {
       <ErrorNotice error={error || tasks.error} />
       {tab === 'tasks' && <>
       <RecordSummary type="project" id={p.id} />
-      <QuickNoteBar type="project" record={p} canWrite={canWrite} onSaved={() => { project.reload(); tasks.reload(); }} />
       {session.isOwner && <RepairNeeds {...repair} />}
       {list.length > 0 && (
         <div>
@@ -758,14 +758,17 @@ function ProjectNotes({project,canWrite,reload}) {
       else {await api.patch('/api/projects/'+project.id,{data:{...project.data,description}});reload();}
     } catch(e){setError(e);} finally{setBusy(false);}
   }
-  if(!canWrite && !description) return null;
-  return <Card title="Project description">
+  const notes = project.data?.notes; // from Add note at the top
+  return <>
+  {notes && <Card title="Notes"><p className="whitespace-pre-wrap text-sm">{notes}</p></Card>}
+  {(canWrite || description) && <Card title="Project description">
     <ErrorNotice error={error}/>
     <TextBox disabled={!canWrite || busy} aria-label="Project description" rows={5} className="w-full" value={description} onChange={e=>setDescription(e.target.value)}/>
     {canWrite && <>
       <div className="mt-2 flex gap-2">{isOwner && <Button disabled={busy} onClick={()=>submit(true)}>Help me draft</Button>}<Button disabled={busy} onClick={()=>submit(false)}>Save</Button></div>
     </>}
-  </Card>;
+  </Card>}
+  </>;
 }
 
 /** Actions > Edit project: rename it and change its details (F-251). The owning entity stays fixed. */
