@@ -350,7 +350,7 @@ function OneShotCallScreen() {
         eyebrow="Sales"
         title="Call"
         actions={
-          <a href="#/recipes/runs" className="text-xs font-medium text-brand hover:underline">
+          <a href="#/recipes/runs" className="text-xs font-medium text-ink hover:underline">
             All recipe runs
           </a>
         }
@@ -411,7 +411,7 @@ function OneShotCallScreen() {
                         <span className="tabular-nums text-muted">{selectedContact.phone || 'No phone number'}</span>
                         {selectedContact.company && <Tag>{selectedContact.company}</Tag>}
                       </div>
-                      <a href={`#/contact/${encodeURIComponent(selectedContact.id)}`} className="font-medium text-brand hover:underline">
+                      <a href={`#/contact/${encodeURIComponent(selectedContact.id)}`} className="font-medium text-ink hover:underline">
                         Open contact
                       </a>
                     </div>
@@ -457,7 +457,7 @@ function OneShotCallScreen() {
           <Card
             title="2. Call goal & script"
             actions={
-              <Button size="sm" disabled={drafting || !goal.trim()} onClick={handleDraftWithAi}>
+              <Button disabled={drafting || !goal.trim()} onClick={handleDraftWithAi}>
                 {drafting ? 'Drafting…' : 'Draft script with AI'}
               </Button>
             }
@@ -510,7 +510,7 @@ function OneShotCallScreen() {
               />
               <div className="rounded-lg border border-brand/20 bg-brand-soft/50 p-2.5">
                 <div className="mb-1 flex items-center justify-between gap-2">
-                  <span className="text-2xs font-semibold uppercase tracking-wide text-brand">AI disclosure</span>
+                  <span className="text-xs font-medium text-brand">AI disclosure</span>
                   <Tag tone="accent">Always on</Tag>
                 </div>
                 <p className="text-xs italic text-ink/85">“{AI_DISCLOSURE_TEXT}”</p>
@@ -602,11 +602,11 @@ function OneShotCallScreen() {
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
                       {item.runId && (
-                        <a href={`#/recipes/runs/${encodeURIComponent(item.runId)}`} className="text-xs font-medium text-brand hover:underline">
+                        <a href={`#/recipes/runs/${encodeURIComponent(item.runId)}`} className="text-xs font-medium text-ink hover:underline">
                           Run timeline
                         </a>
                       )}
-                      <Button size="sm" onClick={() => setOpenTranscriptId(isOpen ? null : item.id)}>
+                      <Button onClick={() => setOpenTranscriptId(isOpen ? null : item.id)}>
                         {isOpen ? 'Hide transcript' : 'Transcript'}
                       </Button>
                     </div>
@@ -624,7 +624,7 @@ function OneShotCallScreen() {
                           <a
                             key={idx}
                             href={a.href}
-                            className="chip bg-brand-soft text-brand ring-1 ring-inset ring-brand/20 hover:underline"
+                            className="chip bg-brand-soft text-ink ring-1 ring-inset ring-brand/20 hover:underline"
                           >
                             {a.label}
                           </a>

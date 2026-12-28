@@ -84,7 +84,7 @@ export default function EnrolRecords({ recipe, recordType, recordIds = [], onClo
               return (
                 <li key={r.id} className="flex items-start justify-between gap-3 px-3 py-2 text-sm">
                   <div className="min-w-0">
-                    <div className="break-words">{r.run_id ? <a className="text-brand hover:underline" href={`#/recipes/runs/${r.run_id}`}>{r.name}</a> : r.name}</div>
+                    <div className="break-words">{r.run_id ? <a className="text-ink hover:underline" href={`#/recipes/runs/${r.run_id}`}>{r.name}</a> : r.name}</div>
                     {r.reason && <div className="text-xs text-muted">{r.reason}</div>}
                   </div>
                   <Tag tone={tone}>{label}</Tag>
@@ -101,8 +101,8 @@ export default function EnrolRecords({ recipe, recordType, recordIds = [], onClo
           <Input type="search" aria-label="Find records" placeholder={`Find ${namesOf(type)}`} value={search} onChange={(e) => setSearch(e.target.value)} />
           <div className="flex flex-wrap items-center gap-2">
             <span role="status" className="mr-auto text-xs text-muted">{count(chosen.size, type)} chosen{chosen.size > MAX ? `. Start up to ${MAX} at a time.` : ''}</span>
-            {shown.length > 0 && <Button size="sm" onClick={() => setChosen((now) => new Set([...now, ...shown.map((r) => r.id)].slice(0, MAX)))}>Select all shown</Button>}
-            {chosen.size > 0 && <Button size="sm" onClick={() => setChosen(new Set())}>Clear</Button>}
+            {shown.length > 0 && <Button onClick={() => setChosen((now) => new Set([...now, ...shown.map((r) => r.id)].slice(0, MAX)))}>Select all shown</Button>}
+            {chosen.size > 0 && <Button onClick={() => setChosen(new Set())}>Clear</Button>}
           </div>
           {list.loading ? <Loading /> : (
             <ul className="panel-inset max-h-80 divide-y divide-line overflow-y-auto">

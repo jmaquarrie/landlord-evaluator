@@ -23,5 +23,5 @@ export default function LinkedText({ children }) {
     return () => { live = false; };
   }, [text]);
   const parts = useMemo(() => linkNames(text, finder), [text, finder]);
-  return parts.map((p, i) => (typeof p === 'string' ? p : <a key={i} href={p.href} className="py-1 font-medium text-brand hover:underline">{p.text}</a>));
+  return parts.map((p, i) => (typeof p === 'string' ? p : <a key={i} href={p.href} className="py-1 font-medium text-ink hover:underline">{p.text}</a>));
 }

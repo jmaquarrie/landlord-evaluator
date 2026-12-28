@@ -415,6 +415,34 @@ describe('Custom Report Builder', () => {
     await inject('DELETE', `/api/report-builder/reports/${repDeals.id}`);
   });
 
+  it('holds ready-made reports on a dashboard beside your own', async () => {
+    const send = async (method, url, payload) => { const res = await inject(method, `/api/report-builder${url}`, payload); return { status: res.statusCode, body: JSON.parse(res.body) }; };
+    const own = (await send('POST', '/reports', { name: 'Mine', object_type: 'properties', config: { chartType: 'kpi' } })).body;
+    const dash = (await send('POST', '/dashboards', { name: 'Mixed', report_ids: ['finance:figures', own.id, 'finance:nothing'] })).body;
+    expect(dash.reports.map((r) => [r.id, r.name, Boolean(r.ready_made)])).toEqual([['finance:figures', 'Finance figures', true], [own.id, 'Mine', false]]);
+    const url = `/dashboards/${dash.id}`;
+
+    // Added one at a time, by ticking several, and from the library
+    expect((await send('POST', `${url}/reports`, { report_id: 'finance:pnl/figures', width: 2 })).body.reports.at(-1)).toMatchObject({ id: 'finance:pnl/figures', width: 2, position: 2 });
+    expect((await send('POST', `${url}/reports`, { report_id: 'finance:pnl/nothing' })).status).toBe(404);
+    expect((await send('PATCH', `${url}/layout`, { report_ids: ['finance:pnl/figures', own.id, 'dashboard:pipeline'] })).body.report_ids).toEqual([own.id, 'finance:pnl/figures', 'dashboard:pipeline']);
+    expect((await send('PUT', '/ready-made', { report_id: 'finance:costs', dashboard_ids: [dash.id, 'gone'] })).body.dashboard_ids).toEqual([dash.id]);
+    expect((await send('PUT', '/ready-made', { report_id: 'made-up', dashboard_ids: [] })).status).toBe(400);
+
+    // Moved, copied, taken off
+    const moved = (await send('PATCH', `${url}/layout`, { items: ['finance:costs', own.id, 'finance:pnl/figures', 'dashboard:pipeline'].map((id, i) => ({ report_id: id, position: i, width: 1 })) })).body;
+    expect(moved.report_ids).toEqual(['finance:costs', own.id, 'finance:pnl/figures', 'dashboard:pipeline']);
+    const copy = (await send('POST', `${url}/duplicate`, {})).body;
+    expect(copy.report_ids).toEqual(moved.report_ids);
+    expect((await send('DELETE', `${url}/reports/${encodeURIComponent('finance:pnl/figures')}`)).body.report_ids).toEqual(['finance:costs', own.id, 'dashboard:pipeline']);
+    expect((await send('GET', '/dashboards')).body.find((d) => d.id === dash.id).report_count).toBe(3);
+
+    // Deleting your own still takes it off; the ready-made ones stay
+    await send('DELETE', `/reports/${own.id}`);
+    expect((await send('GET', url)).body.report_ids).toEqual(['finance:costs', 'dashboard:pipeline']);
+    for (const d of [dash, copy]) await send('DELETE', `/dashboards/${d.id}`);
+  });
+
   it('starts a new dashboard with four reports, and uses the ones you have next time', async () => {
     const make = async (name) => JSON.parse((await inject('POST', '/api/report-builder/dashboards', { name, starter: true })).body);
     const first = await make('First');

@@ -429,10 +429,10 @@ export default function PlanCanvas({
           <p className="break-words text-xs">{drop.task.name}</p>
           <p className="mb-2 text-xs text-muted">{locationName(floor, drop.key)}</p>
           <div className="flex gap-2">
-            <Button size="sm" variant="primary" autoFocus disabled={busy} onClick={place}>
+            <Button variant="primary" autoFocus disabled={busy} onClick={place}>
               Yes
             </Button>
-            <Button size="sm" disabled={busy} onClick={() => setDrop(null)}>
+            <Button disabled={busy} onClick={() => setDrop(null)}>
               No
             </Button>
           </div>
@@ -442,10 +442,10 @@ export default function PlanCanvas({
         {preview && hover ? distance(preview, hover).toFixed(2) + ' m' : '1 m × 1 m'}
       </div>
       <div className="absolute bottom-3 right-3 flex gap-1">
-        <Button size="sm" aria-label="Zoom out" onClick={() => zoom(0.8)}>
+        <Button aria-label="Zoom out" onClick={() => zoom(0.8)}>
           −
         </Button>
-        <Button size="sm" onClick={() => setCamera(fit())}>
+        <Button onClick={() => setCamera(fit())}>
           Fit
         </Button>
         <IconButton icon="add" label="Zoom in" onClick={() => zoom(1.25)} />

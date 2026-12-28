@@ -154,7 +154,7 @@ export default function MapCanvas({ groups, label, say, Pin, Preview, Item }) {
           {preview && createPortal(<Preview rows={preview.rows} />, popupContainer)}
           <div className="absolute right-3 top-3 z-[500]">
             <Button
-              size="sm"
+             
               className="shadow-sm"
               onClick={() => {
                 setPreview(null);

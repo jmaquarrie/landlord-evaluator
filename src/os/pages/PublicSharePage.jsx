@@ -83,7 +83,7 @@ export default function PublicSharePage({ token }) {
             <div className="flex items-center gap-2">
               <Tag tone="neutral">Expires {String(pack.expires_at).slice(0, 10)}</Tag>
               {pack.kind === 'lender_pack' && pack.allow_download && (
-                <Button size="sm" onClick={downloadPdf}>Download PDF schedule</Button>
+                <Button onClick={downloadPdf}>Download PDF schedule</Button>
               )}
             </div>
           )}

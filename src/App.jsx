@@ -1,9 +1,10 @@
 import DataBackground from './components/DataBackground.jsx';
 import { applyAppearance, savedAppearance } from './lib/appearance.js';
 import Countdowns from './os/components/Countdowns.jsx';
-import { Component, Suspense, lazy, useEffect, useRef, useState } from 'react';
+import { Component, Fragment, Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { settingsGroups, settingsSection } from './lib/settingsMenu.js';
+import { menuIcon } from './lib/menuIcons.js';
 import { SettingsResults, useSettingsSearch } from './os/components/SettingsSearch.jsx';
 import { goBack, navigate } from './router.js';
 import { rememberSearch, useLastSearch } from './lib/lastSearch.js';
@@ -12,7 +13,7 @@ import { api, openFile, useLoad } from './os/api.js';
 import { StoreProvider, useStore } from './state/store.jsx';
 import { useRoute } from './router.js';
 import { useDialogFocus } from './lib/dialogFocus.js';
-import { Button, EmptyState, Modal, Segmented, Tag, TextInput, cx, IconButton, TextButton, Heading, Glyph, tabClass, useTabInView, Input, LogoLoader, Toggle, Chip } from './components/ui.jsx';
+import { RecordTile, hasTile, Button, EmptyState, Modal, Segmented, Tag, TextInput, cx, IconButton, TextButton, Heading, Glyph, tabClass, useTabInView, Input, LogoLoader, Toggle, Chip, Tooltip, StarButton } from './components/ui.jsx';
 import { PageOwner, usePagesWithDocked } from './lib/dockedModals.js';
 import { ConfirmProvider } from './os/ConfirmDialog.jsx';
 import { DirectCallHost } from './os/components/DirectCall.jsx';
@@ -27,11 +28,11 @@ import { logEvent } from './os/appLog.js';
 import { AccountMenu } from './os/Account.jsx';
 import { useInboxCounts } from './os/inboxCounts.js';
 import FormModal, { More } from './os/components/FormModal.jsx';
-import { ActionsMenu, SectionBarContext, SignInLink } from './os/components.jsx';
+import { ActionsMenu, PhoneBarContext, RecordNameContext, SectionBarContext, SignInLink, SkeletonCards, SkeletonList } from './os/components.jsx';
 import { sectionBarFor } from './lib/sectionNav.js';
 import { FINANCE_TABS, SECTION_LINKS, findSection } from './lib/pageSections.js';
 import { DESTINATIONS, activeTab, menuPage } from './lib/destinations.js';
-import { MOBILE_NAV_BY_ID, resolveMobileNavIds } from './lib/mobileNav.js';
+import { MAX_MOBILE_NAV_ITEMS, MOBILE_NAV_BY_ID, resolveMobileNavIds } from './lib/mobileNav.js';
 import {
   entriesToPreference,
   moveEntry,
@@ -48,6 +49,8 @@ import {
 } from './os/components/NotificationCenter.jsx';
 
 // Each page loads when first opened, so the first screen starts fast.
+import { MAX_PINNED, pinIcon, pinnedFor, togglePin } from './lib/pinned.js';
+import { showToast } from './os/toast.js';
 import { useResearchSummary } from './os/research.js';
 import { useStageMeta } from './os/stageMeta.js';
 import { isOpenDeal } from './lib/dealRetention.js';
@@ -106,21 +109,21 @@ const icon = (d) => (
 const RecordDecisions = lazy(() => import('./os/components/CallsInbox.jsx').then(m=>({default:m.PendingApprovalsStrip})));
 const NAV = [
   { id: 'growth', label: 'Capital and growth', href: '#/growth', icon: icon(<path d="M2 18l7-7 4 4 9-10M14 5h8v8" />) },
-  { id: 'today', label: 'Today', href: '#/', icon: icon(<path d="M3 12h4l3-8 4 16 3-8h4" />) },
+  { id: 'today', label: 'Today', href: '#/', icon: icon(<path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z" />) },
   { id: 'dashboards', label: 'Dashboards', href: '#/dashboards', icon: icon(<><rect x="3" y="3" width="7" height="9" rx="1.5" /><rect x="14" y="3" width="7" height="5" rx="1.5" /><rect x="14" y="12" width="7" height="9" rx="1.5" /><rect x="3" y="16" width="7" height="5" rx="1.5" /></>) },
-  { id: 'reports', label: 'Report Marketplace', href: '#/reports', icon: icon(<><path d="M3 3v18h18" /><rect x="7" y="12" width="3" height="6" rx="0.5" /><rect x="12" y="8" width="3" height="10" rx="0.5" /><rect x="17" y="5" width="3" height="13" rx="0.5" /></>) },
+  { id: 'reports', label: 'Reports', href: '#/reports', icon: icon(<><path d="M3 3v18h18" /><rect x="7" y="12" width="3" height="6" rx="0.5" /><rect x="12" y="8" width="3" height="10" rx="0.5" /><rect x="17" y="5" width="3" height="13" rx="0.5" /></>) },
   { id: 'calls', label: 'Calls', href: '#/calls', icon: icon(<path d="M22 16.9v3a2 2 0 0 1-2.2 2A19.8 19.8 0 0 1 3 5.2 2 2 0 0 1 5 3h3a2 2 0 0 1 2 1.7c.1 1 .4 2 .7 2.9a2 2 0 0 1-.4 2.1L9 11a16 16 0 0 0 4 4l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.9.6 2.9.7a2 2 0 0 1 1.7 2.9Z" />) },
   { id: 'history', label: 'History', href: '#/history', icon: icon(<><path d="M3 12a9 9 0 1 0 3-6.7L3 8" /><path d="M3 3v5h5" /><path d="M12 7v5l3 2" /></>) },
   { id: 'deal-inbox', label: 'Opportunities', href: '#/deal-inbox', icon: icon(<><path d="M3 12h4l2 3h6l2-3h4" /><path d="M5.4 5h13.2a2 2 0 0 1 2 1.7L22 12v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-6l1.4-5.3A2 2 0 0 1 5.4 5Z" /></>) },
-  { id: 'deals', label: 'Deals', href: '#/deals', icon: icon(<><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></>) },
-  { id: 'areas', label: 'Research', href: '#/areas', icon: icon(<><path d="M12 21s-6-5.3-6-10a6 6 0 1 1 12 0c0 4.7-6 10-6 10Z" /><circle cx="12" cy="11" r="2.2" /></>) },
+  { id: 'deals', label: 'Deals', href: '#/deals', icon: icon(<path d="M4 5h4v14H4zM10 5h4v9h-4zM16 5h4v6h-4z" />) },
+  { id: 'areas', label: 'Area finder', href: '#/areas', icon: icon(<><path d="M12 21s-6-5.3-6-10a6 6 0 1 1 12 0c0 4.7-6 10-6 10Z" /><circle cx="12" cy="11" r="2.2" /></>) },
   { id: 'rents', label: 'Rents', href: '#/rents', icon: icon(<><path d="M3 10.5 12 3l9 7.5" /><path d="M5 10v10h14V10" /><path d="M9.5 15h5M12 12.5v5" /></>) },
   { id: 'rental-rules', label: 'Rental rules', href: '#/rental-rules', icon: icon(<><path d="M12 4v16M7 20h10M5 7h14" /><path d="M5 7l-2.5 6h5L5 7ZM19 7l-2.5 6h5L19 7Z" /></>) },
   { id: 'viewings', label: 'Calendar', href: '#/viewings', icon: icon(<><rect x="3" y="4" width="18" height="17" rx="2" /><path d="M8 2v4M16 2v4M3 10h18" /><path d="m9 15 2 2 4-4" /></>) },
   { id: 'projects', label: 'Projects and tasks', href: '#/tasks', icon: icon(<><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M9 4v16M15 4v16" /></>) },
   { id: 'tenant-projects', label: 'Tenant projects', href: '#/tenant-projects', icon: icon(<><circle cx="8" cy="8" r="3" /><path d="M2.5 19a5.5 5.5 0 0 1 11 0" /><path d="M15 12h7m-3-3 3 3-3 3" /></>) },
   { id: 'maintenance', label: 'Maintenance projects', href: '#/maintenance', icon: icon(<path d="M14.7 6.3a4 4 0 0 0-5.4 5.2L3.5 17.3a2.1 2.1 0 0 0 3 3l5.8-5.8a4 4 0 0 0 5.2-5.4l-2.7 2.7-2.5-.6-.6-2.5Z" />) },
-  { id: 'portfolio', label: 'My Properties', href: '#/portfolio', icon: icon(<><path d="m3 11 9-7 9 7" /><path d="M5 10v10h14V10" /></>) },
+  { id: 'portfolio', label: 'Properties', href: '#/portfolio', icon: icon(<path d="M5 20V9l7-5 7 5v11zM10 20v-5h4v5" />) },
   { id: 'contacts', label: 'Contacts', href: '#/contacts', icon: icon(<><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20a6.5 6.5 0 0 1 13 0" /><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6 6 0 0 1 3.5 6" /></>) },
   { id: 'lists', label: 'Smart lists', href: '#/lists', icon: icon(<><path d="M4 6h10M4 11h7M4 16h5" /><path d="M20 8h-6l2.4 4.2V18l1.2-1v-4.8L20 8Z" /></>) },
   { id: 'companies', label: 'Companies', href: '#/companies', icon: icon(<><rect x="4" y="3" width="16" height="18" rx="2" /><path d="M9 7h2M13 7h2M9 11h2M13 11h2M9 15h2M13 15h2M10 21v-3h4v3" /></>) },
@@ -164,7 +167,7 @@ function activePage(section, id) {
 // Breadcrumbs: [label, href] pairs, every part a link (F-263). Record pages add the list they belong to.
 const GROUP_HOME = {
   Home: '#/', Inbox: '#/email', Portfolio: '#/portfolio', Work: '#/tasks', Finance: '#/finance',
-  Contacts: '#/contacts', Automations: '#/recipes', Data: '#/recipes/tables', Ask: '#/chat', System: '#/settings',
+  Deals: '#/deals', Contacts: '#/contacts', Automations: '#/recipes', Data: '#/recipes/tables', Ask: '#/chat', System: '#/settings',
 };
 const BREADCRUMB_LABELS = {
   '': ['Home', 'Today'],
@@ -173,18 +176,18 @@ const BREADCRUMB_LABELS = {
   email: ['Inbox', 'Email'],
   calls: ['Inbox', 'Calls'],
   scan: ['Inbox', 'Scans'],
-  portfolio: ['Portfolio', 'My Properties'],
-  property: ['Portfolio', 'My Properties', 'Property'],
+  portfolio: ['Portfolio', 'Properties'],
+  property: ['Portfolio', 'Properties', 'Property'],
   entity: ['Portfolio', 'Owners', 'Entity'],
   owners: ['Portfolio', 'Owners'],
-  deals: ['Portfolio', 'Pipeline'],
-  deal: ['Portfolio', 'Pipeline', 'Deal'],
-  'deal-inbox': ['Portfolio', 'Opportunities'],
-  'buy-box': ['Portfolio', 'Buy box'],
-  assumptions: ['Portfolio', 'Assumptions'],
-  outreach: ['Portfolio', 'Outreach'],
-  areas: ['Portfolio', 'Area finder'],
-  rents: ['Portfolio', 'Rents'],
+  deals: ['Deals', 'Pipeline'],
+  deal: ['Deals', 'Pipeline', 'Deal'],
+  'deal-inbox': ['Deals', 'Opportunities'],
+  'buy-box': ['Deals', 'Buy box'],
+  assumptions: ['Deals', 'Assumptions'],
+  outreach: ['Deals', 'Outreach'],
+  areas: ['Deals', 'Area finder'],
+  rents: ['Deals', 'Rents'],
   'rental-rules': ['Portfolio', 'Rental rules'],
   tasks: ['Work', 'Projects & tasks'],
   maintenance: ['Work', 'Maintenance projects'],
@@ -203,7 +206,7 @@ const BREADCRUMB_LABELS = {
   growth: ['Finance', 'Capital and growth'],
   'lender-pack': ['Finance', 'Borrowing', 'Lender pack'],
   dashboards: ['Home', 'Dashboards'],
-  reports: ['Home', 'Report Marketplace'],
+  reports: ['Home', 'Reports'],
   contacts: ['Contacts', 'People'],
   contact: ['Contacts', 'People', 'Contact'],
   lists: ['Contacts', 'Smart lists'],
@@ -214,10 +217,10 @@ const BREADCRUMB_LABELS = {
   settings: ['System', 'Settings'],
 };
 const CRUMB_HREF = {
-  Today: '#/', Dashboards: '#/dashboards', 'Report Marketplace': '#/reports', Calls: '#/calls', History: '#/history',
+  Today: '#/', Dashboards: '#/dashboards', 'Reports': '#/reports', Calls: '#/calls', History: '#/history',
   Pipeline: '#/deals', Opportunities: '#/deal-inbox', Calendar: '#/viewings', 'Buy box': '#/buy-box', 'Area finder': '#/areas',
   Rents: '#/rents', 'Rental rules': '#/rental-rules', Outreach: '#/outreach', Assumptions: '#/buy-box', 'Projects & tasks': '#/tasks', 'Maintenance projects': '#/maintenance', 'Tenant projects': '#/tenant-projects', 'Smart lists': '#/lists',
-  'My Properties': '#/portfolio', Recipes: '#/recipes', 'One-shots': '#/recipes/one-shots', Tables: '#/recipes/tables', 'Data automation': '#/recipes/data', Engagement: '#/engagement', Overview: '#/finance',
+  'Properties': '#/portfolio', Recipes: '#/recipes', 'One-shots': '#/recipes/one-shots', Tables: '#/recipes/tables', 'Data automation': '#/recipes/data', Engagement: '#/engagement', Overview: '#/finance',
   'Capital and growth': '#/growth', 'Agents and invoices': '#/finance/suppliers', Borrowing: '#/finance/borrowing', Owners: '#/owners', People: '#/contacts', Companies: '#/companies', Email: '#/email', Chat: '#/chat',
   'Search documents': '#/ask', Settings: '#/settings',
 };
@@ -228,6 +231,7 @@ function breadcrumbs(section, id) {
     return [['Finance', '#/finance'], [tab.label, tab.id === 'overview' ? '#/finance' : `#/finance/${tab.id}`]];
   }
   const owners = section === 'portfolio' && ['entities', 'people'].includes(id);
+  if (!section) return [['Today', '#/']];
   const labels = BREADCRUMB_LABELS[owners ? 'owners' : section === 'recipes' && UNDER_RECIPES[id] ? id : section || ''] || ['Home', section || 'Today'];
   return labels.map((label, i) => {
     if (i === 0) return [label, GROUP_HOME[label] || '#/'];
@@ -260,8 +264,8 @@ class PageErrorBoundary extends Component {
           <Heading as="h2">This page ran into an error</Heading>
           <p className="mt-1 break-words text-xs text-muted">{this.state.error?.message || String(this.state.error)}</p>
           <div className="mt-3 flex gap-2">
-            <Button size="sm" variant="primary" onClick={() => window.location.reload()}>Reload page</Button>
-            <Button size="sm" onClick={() => { this.setState({ error: null }); navigate('/'); }}>Go to Today</Button>
+            <Button variant="primary" onClick={() => window.location.reload()}>Reload page</Button>
+            <Button onClick={() => { this.setState({ error: null }); navigate('/'); }}>Go to Today</Button>
           </div>
         </div>
       );
@@ -277,7 +281,13 @@ function Redirect({ to }) {
 }
 
 function PageLoading() {
-  return <div className="flex h-40 items-center justify-center" role="status" aria-busy="true" aria-label="Loading"><LogoLoader /></div>;
+  return (
+    <div role="status" className="space-y-4" aria-busy="true" aria-label="Loading">
+      <div className="h-7 w-48 animate-pulse rounded-lg bg-surface/80" />
+      <SkeletonCards count={3} />
+      <SkeletonList rows={4} />
+    </div>
+  );
 }
 
 /** The logo: a honeycomb cell whose openings (a door, a skylight and windows) spell n, O and S. Its colours are fixed, whatever the key colour. */
@@ -300,10 +310,8 @@ function NectarMark({ className }) {
 function Logo({ small }) {
   return (
     <a href="#/" className="flex items-center gap-2">
-      <NectarMark className={small ? 'h-7 w-7' : 'h-8 w-8'} />
-      <span className={cx('font-display font-bold tracking-tight text-white', small ? 'text-lg max-[360px]:hidden' : 'text-xl')}>
-        Nectar<span className="text-brand-bright">OS</span>
-      </span>
+      <NectarMark className={small ? 'h-6 w-6' : 'h-8 w-8'} />
+      <span className={cx('font-display font-semibold tracking-tight text-menu-ink', small ? 'text-base' : 'text-xl')}>NectarOS</span>
     </a>
   );
 }
@@ -313,24 +321,12 @@ function StatusCard() {
   const { server } = useStore();
   const version = useVersion();
   return (
-    <div className="rounded-md bg-menu-soft px-2.5 py-2 text-xs text-white/80">
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2 font-semibold text-white">
-          <span className={cx('h-2 w-2 rounded-full', session.status === 'ready' ? 'bg-emerald-400' : 'bg-white/40')} />
-          {session.status === 'ready' ? 'Connected' : 'Not connected'}
-        </div>
-        {version && (
-          <a
-            href="https://github.com/jmaquarrie/landlord-evaluator"
-            target="_blank"
-            rel="noreferrer"
-            className="text-2xs font-normal tabular-nums text-white/60 hover:text-brand-bright hover:underline"
-          >
-            v{version}
-          </a>
-        )}
-      </div>
-      {server.status === 'error' && session.status === 'ready' && <p className="mt-1 text-amber-400">Deals not synced: {server.error}</p>}
+    <div className="flex items-center justify-between gap-2 px-2 py-1 text-xs text-muted">
+      <span className="flex min-w-0 items-center gap-1.5">
+        <span className={cx('h-2 w-2 shrink-0 rounded-full', session.status === 'ready' ? 'bg-emerald-500' : 'bg-muted')} aria-hidden="true" />
+        {server.status === 'error' && session.status === 'ready' ? `Deals not synced: ${server.error}` : session.status === 'ready' ? 'Connected' : 'Not connected'}
+      </span>
+      {version && <a href="https://github.com/jmaquarrie/landlord-evaluator" target="_blank" rel="noreferrer" className="tabular-nums hover:text-ink hover:underline">v{version}</a>}
     </div>
   );
 }
@@ -357,11 +353,13 @@ function SidebarWorkspaceCard({ onNavigate, top }) {
     };
   }, [open]);
 
+  const activeKey_ = () => (session.property ? 'property' : session.entity ? 'entity' : 'household');
   const label = session.property
     ? session.property.name
     : session.entity
       ? session.entity.name
       : 'Household';
+  if (top && activeKey_() === 'household') return null; // everything is what it shows unless you narrowed it
   const hasEntities = session.status === 'ready' && session.entities.length > 0;
   const activeKey = session.property
     ? `p:${session.property.id}`
@@ -377,11 +375,11 @@ function SidebarWorkspaceCard({ onNavigate, top }) {
   };
 
   return (
-    <div ref={boxRef} data-tour={top ? 'workspace-mobile' : 'workspace'} className={cx('relative', !top && 'px-1')}>
+    <div ref={boxRef} data-tour={top ? 'workspace-mobile' : 'workspace'} className={"relative"}>
       {top ? (
         <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} title={label}
           aria-label={`Showing ${label}. Change household, owner or property`}
-          className={cx('relative flex h-9 w-9 items-center justify-center rounded-lg text-white hover:bg-white/10', (open || activeKey !== 'household') && 'bg-white/10 text-brand-bright')}>
+          className={cx('relative flex h-9 w-9 items-center justify-center rounded-lg text-menu-ink/80 hover:bg-menu-soft', open && 'bg-menu-soft')}>
           {icon(<><path d="m3 11 9-7 9 7" /><path d="M5 10v10h14V10" /></>)}
           {activeKey !== 'household' && <span className="absolute right-1 top-1 h-2 w-2 rounded-full bg-brand-bright" aria-hidden="true" />}
         </button>
@@ -390,16 +388,16 @@ function SidebarWorkspaceCard({ onNavigate, top }) {
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
         aria-label="Switch workspace or entity scope"
-        className="flex w-full items-center gap-2 rounded-lg border border-white/15 bg-white/5 px-3 py-2.5 text-left text-sm font-medium text-white transition hover:border-white/25 hover:bg-white/10"
+        className="flex w-full items-center gap-2 rounded-lg border border-menu-ink/15 bg-transparent px-2.5 py-1.5 text-left text-sm font-medium text-menu-ink transition hover:bg-menu-soft"
       >
-        <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0 text-white/70" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0 text-menu-ink/70" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="M3 21h18" />
           <path d="M5 21V7l8-4v18" />
           <path d="M19 21V11l-6-4" />
           <path d="M9 9v.01M9 12v.01M9 15v.01M9 18v.01" />
         </svg>
         <span className="min-w-0 flex-1 truncate">{label}</span>
-        <svg viewBox="0 0 16 16" className="h-3.5 w-3.5 shrink-0 text-white/55" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <svg viewBox="0 0 16 16" className="h-3.5 w-3.5 shrink-0 text-menu-ink/70" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="m5 6 3-3 3 3M5 10l3 3 3-3" />
         </svg>
       </button>}
@@ -408,7 +406,7 @@ function SidebarWorkspaceCard({ onNavigate, top }) {
         <div
           role="menu"
           aria-label="Workspace scope"
-          className={cx('z-50 overflow-y-auto rounded-xl border border-white/15 bg-menu-soft p-1 text-white shadow-float',
+          className={cx('z-50 overflow-y-auto panel-pop p-1 text-ink',
             top ? 'fixed inset-x-3 top-[calc(3.5rem+env(safe-area-inset-top))] max-h-[70dvh] text-sm sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-64' : 'absolute bottom-full left-1 right-1 mb-1 max-h-72 text-xs')}
         >
           {hasEntities ? (
@@ -420,13 +418,13 @@ function SidebarWorkspaceCard({ onNavigate, top }) {
                 onClick={() => selectScope('household')}
                 className={cx(
                   'flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-left transition',
-                  activeKey === 'household' ? 'bg-white/10 font-semibold text-brand-bright' : 'text-white/80 hover:bg-white/10 hover:text-white',
+                  activeKey === 'household' ? 'bg-paper font-semibold text-ink' : 'text-ink/80 hover:bg-paper hover:text-ink',
                 )}
               >
                 <span className="truncate">Household (All)</span>
-                {activeKey === 'household' && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-brand-bright" />}
+                {activeKey === 'household' && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-brand" />}
               </button>
-              <div className="mt-1 px-2 py-0.5 text-2xs font-semibold uppercase tracking-wider text-white/45">
+              <div className="mt-1 px-2 py-0.5 text-xs font-medium text-muted">
                 Owning entities
               </div>
               {session.entities.map((e) => {
@@ -441,17 +439,17 @@ function SidebarWorkspaceCard({ onNavigate, top }) {
                     onClick={() => selectScope(key)}
                     className={cx(
                       'flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-left transition',
-                      selected ? 'bg-white/10 font-semibold text-brand-bright' : 'text-white/80 hover:bg-white/10 hover:text-white',
+                      selected ? 'bg-paper font-semibold text-ink' : 'text-ink/80 hover:bg-paper hover:text-ink',
                     )}
                   >
                     <span className="truncate">{e.name}</span>
-                    {selected && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-brand-bright" />}
+                    {selected && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-brand" />}
                   </button>
                 );
               })}
               {session.properties.length > 0 && (
                 <>
-                  <div className="mt-1 px-2 py-0.5 text-2xs font-semibold uppercase tracking-wider text-white/45">
+                  <div className="mt-1 px-2 py-0.5 text-xs font-medium text-muted">
                     Properties
                   </div>
                   {session.properties.map((p) => {
@@ -466,11 +464,11 @@ function SidebarWorkspaceCard({ onNavigate, top }) {
                         onClick={() => selectScope(key)}
                         className={cx(
                           'flex w-full items-center justify-between gap-1.5 rounded-lg px-2 py-1.5 text-left transition',
-                          selected ? 'bg-white/10 font-semibold text-brand-bright' : 'text-white/80 hover:bg-white/10 hover:text-white',
+                          selected ? 'bg-paper font-semibold text-ink' : 'text-ink/80 hover:bg-paper hover:text-ink',
                         )}
                       >
                         <span className="min-w-0 truncate">{p.name}</span>
-                        {selected && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-brand-bright" />}
+                        {selected && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-brand" />}
                       </button>
                     );
                   })}
@@ -478,9 +476,9 @@ function SidebarWorkspaceCard({ onNavigate, top }) {
               )}
             </>
           ) : (
-            <div className="px-2 py-1.5 text-white/75">
-              <div className="font-semibold text-white">Household</div>
-              <div className="mt-0.5 text-2xs text-white/55">
+            <div className="px-2 py-1.5 text-muted">
+              <div className="font-semibold text-ink">Household</div>
+              <div className="mt-0.5 text-2xs text-muted">
                 {session.status === 'ready' ? 'Add entities in Portfolio to filter by scope.' : 'Connect a server to switch entities.'}
               </div>
             </div>
@@ -608,10 +606,12 @@ function EditMenuModal({ onClose, byId, currentPref, onSaved }) {
 function SidebarIcon({ label, href, on, onClick, children }) {
   const Tag = href ? 'a' : 'button';
   return (
-    <Tag href={href} type={href ? undefined : 'button'} title={label} aria-label={label} aria-current={on ? 'page' : undefined} onClick={onClick}
-      className={cx('flex h-9 flex-1 items-center justify-center rounded-lg transition', on ? 'bg-white/[0.11] text-brand-bright ring-1 ring-inset ring-white/10' : 'text-white/60 hover:bg-white/[0.07] hover:text-white')}>
-      {children}
-    </Tag>
+    <Tooltip content={label} side="top" className="flex-1">
+      <Tag href={href} type={href ? undefined : 'button'} aria-label={label} aria-current={on ? 'page' : undefined} onClick={onClick}
+        className={cx('flex h-8 w-full items-center justify-center rounded-lg transition', on ? 'bg-menu-soft text-menu-ink' : 'text-menu-ink/70 hover:bg-menu-soft hover:text-menu-ink')}>
+        {children}
+      </Tag>
+    </Tooltip>
   );
 }
 
@@ -633,9 +633,7 @@ function DarkModeIcon() {
   };
   return (
     <SidebarIcon label={dark ? 'Light mode' : 'Dark mode'} onClick={swap}>
-      {icon(dark
-        ? <><circle cx="12" cy="12" r="4" /><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4" /></>
-        : <path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z" />)}
+      <Glyph name={dark ? 'sun' : 'moon'} className="h-4 w-4" />
     </SidebarIcon>
   );
 }
@@ -646,21 +644,26 @@ function SettingsMenu({ section }) {
   const active = settingsSection(section, session.status !== 'ready' || session.isAdmin);
   const row = 'flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-sm font-medium transition';
   const current = useRef(null);
+  const groups = settingsGroups(session.status !== 'ready' || session.isAdmin);
+  const mine = groups.find((g) => g.items.some((s) => s.id === active))?.label;
+  const [open, setOpen] = useState(null); // a heading opened to look inside; the one you are in is always open
   const search = useSettingsSearch({ dark: true });
   useEffect(() => { current.current?.scrollIntoView({ block: 'nearest' }); }, [active]);
   return (
     <nav aria-label="Settings" className="flex min-h-0 flex-1 flex-col pt-1">
-      <a href="#/" className={cx(row, 'mb-2 text-white/80 hover:bg-white/[0.07] hover:text-white')}><Glyph name="left" />Back</a>
+      <a href="#/" className={cx(row, 'mb-2 text-menu-ink/80 hover:bg-menu-soft hover:text-menu-ink')}><Glyph name="left" />Back</a>
       <div className="mb-2.5 px-0.5">{search.box}</div>
       <div className="no-scrollbar min-h-0 flex-1 overflow-y-auto">
-      {search.results ? <SettingsResults dark results={search.results} query={search.query} active={active} /> : settingsGroups(session.status !== 'ready' || session.isAdmin).map((g) => (
-        <div key={g.label} role="group" aria-label={g.label} className="mb-2.5 flex flex-col gap-0.5">
-          <div className="px-2.5 pb-0.5 text-2xs font-semibold uppercase tracking-wide text-white/50">{g.label}</div>
-          {g.items.map((s) => (
+      {search.results ? <SettingsResults dark results={search.results} query={search.query} active={active} /> : groups.map((g) => (
+        <div key={g.label} role="group" aria-label={g.label} className="mb-1 flex flex-col gap-0.5">
+          <button type="button" aria-expanded={g.label === mine || g.label === open} disabled={g.label === mine} onClick={() => setOpen(open === g.label ? null : g.label)}
+            className={cx(row, 'text-left text-menu-ink enabled:hover:bg-menu-soft')}>
+            <span className="min-w-0 flex-1 truncate">{g.label}</span>{g.label !== mine && <Glyph name={open === g.label ? 'down' : 'right'} className="!h-3 !w-3 text-menu-ink/70" />}
+          </button>
+          {(g.label === mine || g.label === open) && g.items.map((s) => (
             <a key={s.id} ref={active === s.id ? current : undefined} href={`#/settings/${s.id}`} aria-current={active === s.id ? 'page' : undefined}
-              className={cx(row, active === s.id ? 'bg-white/[0.11] text-white ring-1 ring-inset ring-white/10' : 'text-white/75 hover:bg-white/[0.07] hover:text-white', 'scroll-my-2')}>
+              className={cx(row, 'ml-2.5', active === s.id ? 'bg-menu-soft text-menu-ink' : 'text-menu-ink/80 hover:bg-menu-soft hover:text-menu-ink', 'scroll-my-2')}>
               <span className="min-w-0 flex-1 truncate">{s.label}</span>
-              {active === s.id && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-brand-bright" aria-hidden="true" />}
             </a>
           ))}
         </div>
@@ -670,7 +673,30 @@ function SettingsMenu({ section }) {
   );
 }
 
-function Sidebar({ active: here, settings, onNavigate }) {
+/** Pages and records you keep in the menu, by name. */
+function PinnedPages({ row, onOpen, heading = 'Pinned' }) {
+  const session = useSession();
+  const route = useRoute();
+  const pinned = pinnedFor(session.preferences?.pinned, (path) => { const [a, b] = path.slice(1).split('/'); return session.canOpen(activePage(a, b)); });
+  if (!pinned.length) return null;
+  const here = `/${route.filter(Boolean).slice(0, 2).join('/')}`;
+  return (
+    <div role="group" aria-label={heading} className="flex flex-col gap-0.5">
+      <div className="px-2 pb-1 pt-3 text-xs font-medium text-menu-ink/70">{heading}</div>
+      {pinned.map((p) => (
+        <a key={p.path} href={`#${p.path}`} onClick={onOpen} aria-current={p.path === here ? 'page' : undefined} className={row(p.path === here)}>
+          <span className="flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-[5px] bg-sky-50 text-sky-700"><Glyph name={pinIcon(p.path)} className="!h-3 !w-3" /></span>
+          <span className="min-w-0 flex-1 truncate">{p.label}</span>
+        </a>
+      ))}
+    </div>
+  );
+}
+
+/** Records you open every day have a coloured tile; every other page has its line picture. */
+const MenuPicture = ({ nav }) => (hasTile(nav.id) ? <RecordTile kind={nav.id} /> : <span className="shrink-0 text-menu-ink/70">{nav.icon}</span>);
+
+function Sidebar({ active: here, settings, onNavigate, onOpenSearch, onOpenHelp }) {
   const active = menuPage(here);
   const session = useSession();
   const [menu,setMenu]=useState(null);
@@ -689,68 +715,68 @@ function Sidebar({ active: here, settings, onNavigate }) {
   const { deals } = useStore();
   const stageMeta = useStageMeta();
   const openDeals = deals.filter((d) => isOpenDeal(d, stageMeta)).length;
-  const chip = (n, title) => n > 0 && <span className="chip ml-auto bg-brand-bright text-onbright" title={title}>{n}</span>;
+  const chip = (n, title) => n > 0 && <span className="ml-auto shrink-0 text-xs font-normal tabular-nums text-menu-ink/70" title={title}>{n}</span>;
   const badge = chip(count, 'New opportunities to review');
   const waiting = useInboxCounts(here);
   const badges = { 'deal-inbox': badge, deals: chip(openDeals, 'Open deals past Lead'), email: chip(waiting.email, 'Emails to do'), calls: chip(waiting.calls, 'Unread calls') };
   const leave = () => { setMenu(null); onNavigate?.(); };
+  const row = (on) => cx('relative flex items-center gap-2.5 rounded-lg px-2 py-1.5 text-sm font-medium transition',
+    on ? 'bg-menu-soft text-menu-ink' : 'text-menu-ink/80 hover:bg-menu-soft/70 hover:text-menu-ink');
   const item = (n) => (
-    <a
-      key={n.id}
-      href={n.href}
-      onClick={leave}
-      aria-current={active === n.id ? 'page' : undefined}
-      className={cx(
-        'relative flex items-center gap-2 rounded-lg px-2.5 py-2 text-sm font-medium transition',
-        active === n.id
-          ? 'bg-white/[0.11] text-white shadow-sm ring-1 ring-inset ring-white/10'
-          : 'text-white/75 hover:bg-white/[0.07] hover:text-white',
-      )}
-    >
-      <span className={cx('shrink-0', active === n.id ? 'text-brand-bright' : 'text-white/60')}>{n.icon}</span>
+    <a key={n.id} href={n.href} onClick={leave} aria-current={active === n.id ? 'page' : undefined} className={row(active === n.id)}>
+      <MenuPicture nav={n} />
       <span className="min-w-0 flex-1 truncate">{n.label}</span>
       {badges[n.id]}
-      {active === n.id && !badges[n.id] && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-brand-bright" aria-hidden="true" />}
     </a>
   );
   const byId = Object.fromEntries(NAV.map((n) => [n.id, n]));
   const sidebarPref = session.preferences?.sidebarNav ?? localNav;
   const entries = resolveVisibleSidebarEntries(DESTINATIONS, byId, sidebarPref, session.canOpen);
   return (
-    <div className="flex h-full flex-col gap-2 bg-menu px-2 py-2.5">
-      <div className="px-1.5"><Logo small /></div>
-      {here === 'settings' ? <SettingsMenu section={settings} /> : <nav aria-label="Main" className="no-scrollbar flex flex-1 flex-col gap-1 overflow-y-auto py-1">
+    <div className="flex h-full flex-col gap-2 border-r border-line bg-menu px-2.5 py-2.5">
+      <div className="flex items-center gap-0.5 pl-1.5">
+        <Logo small />
+        <span className="flex-1" />
+        <QuickCreateMenu />
+        <NotificationBellButton />
+      </div>
+      <div data-tour="search"><SearchTrigger onOpen={onOpenSearch} /></div>
+      {here === 'settings' ? <SettingsMenu section={settings} /> : <nav aria-label="Main" className="no-scrollbar flex flex-1 flex-col gap-0.5 overflow-y-auto py-1">
         {entries.map((entry, index) => {
           if (entry.kind === 'item') return item(byId[entry.id]);
           const links = entry.items.map((it) => byId[it.id]).filter(Boolean);
           if (!links.length) return null;
           const expanded = menu?.label === entry.groupLabel;
           const show = (el) => setMenu({ label: entry.groupLabel, top: Math.max(6, Math.min(el.getBoundingClientRect().top, window.innerHeight - 200)) });
+          const firstOther = entry.secondary && !entries[index - 1]?.secondary;
+          const on = links.some((l) => l.id === active);
           return (
+            <Fragment key={entry.key}>
+            {firstOther && <PinnedPages row={row} active={here} onOpen={leave} />}
+            {firstOther && <div className="px-2 pb-1 pt-3 text-xs font-medium text-menu-ink/70">More</div>}
             <div
-              key={entry.key}
-              className={cx(entry.secondary && !entries[index - 1]?.secondary && 'mt-1.5 border-t border-white/10 pt-2')}
+              className="group"
+              data-menu-group={entry.groupLabel}
               onMouseLeave={() => setMenu(null)}
               onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setMenu(null); }}
               onKeyDown={(e) => { if (e.key === 'Escape') { setMenu(null); e.currentTarget.firstElementChild.focus(); } }}
             >
               <div
                 onMouseEnter={(e) => { if (links.length > 1 && window.matchMedia('(hover: hover)').matches) show(e.currentTarget); }}
-                className={cx(
-                  'flex w-full items-center rounded-lg text-sm font-medium text-white/80 transition hover:bg-white/10',
-                  (expanded || links.some((l) => l.id === active)) && 'bg-white/10 text-white',
-                )}
+                className={cx('flex w-full items-center rounded-lg text-sm font-medium transition',
+                  on ? 'bg-menu-soft text-menu-ink' : cx('text-menu-ink/80 hover:bg-menu-soft/70 hover:text-menu-ink', expanded && 'bg-menu-soft/70'))}
               >
                 {/* The parent opens its first page (F-260); the arrow shows the rest of the group, if there is any. */}
                 <a
                   href={links[0].href}
                   aria-haspopup={links.length > 1 || undefined}
                   onClick={() => { setMenu(null); onNavigate?.(); }}
-                  className="flex min-w-0 flex-1 items-center gap-2 py-2 pl-2.5"
+                  aria-current={on ? 'true' : undefined}
+                  className="flex min-w-0 flex-1 items-center gap-2.5 py-1.5 pl-2 pr-1"
                 >
-                  {links[0].icon}
+                  <MenuPicture nav={links[0]} />
                   <span className="truncate">{entry.groupLabel}</span>
-                  {entry.groupLabel === 'Portfolio' && badge}
+                  {entry.groupLabel === 'Deals' && badge}
                   {entry.groupLabel === 'Inbox' && chip(links.reduce((t, l) => t + (waiting[l.id] || 0), 0), 'Emails to do and unread calls')}
                 </a>
                 {links.length > 1 && <button
@@ -758,7 +784,7 @@ function Sidebar({ active: here, settings, onNavigate }) {
                   aria-expanded={expanded}
                   aria-label={`Show ${entry.groupLabel} pages`}
                   onClick={(e) => { if (expanded) setMenu(null); else show(e.currentTarget.parentElement); }}
-                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-white/70 hover:text-white"
+                  className={cx('flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-menu-ink/70 hover:text-menu-ink focus-visible:opacity-100 group-hover:opacity-100', !expanded && 'opacity-0')}
                 >
                   <Glyph name="right" className={cx('transition', expanded && 'max-lg:rotate-90')} />
                 </button>}
@@ -766,26 +792,30 @@ function Sidebar({ active: here, settings, onNavigate }) {
               {expanded && (
                 <div
                   style={{ '--menu-y': `${menu.top}px` }}
-                  className="pl-3 lg:fixed lg:left-[207px] lg:top-[var(--menu-y)] lg:z-50 lg:w-56 lg:rounded-r-xl lg:bg-menu lg:p-2 lg:shadow-xl"
+                  className="pl-3 lg:fixed lg:left-[222px] lg:top-[var(--menu-y)] lg:z-50 lg:w-56 lg:rounded-xl lg:border lg:border-line lg:bg-menu lg:p-1.5 lg:shadow-float"
                 >
                   {links.map(item)}
                 </div>
               )}
             </div>
+            </Fragment>
           );
         })}
+        {!entries.some((e) => e.secondary) && <PinnedPages row={row} active={here} onOpen={leave} />}
       </nav>}
-      <div className="mt-auto flex flex-col gap-1 border-t border-white/10 pt-2.5">
+      <div className="mt-auto flex flex-col gap-1 pt-2">
+        {session.status !== 'ready' && <StatusCard />}
         <SidebarWorkspaceCard onNavigate={onNavigate} />
-        <div className="flex gap-1">
+        <div className="flex items-center gap-0.5 pt-1">
+          <AccountMenu up />
           {session.isAdmin && <SidebarIcon label="History" href={byId.history.href} on={active === 'history'} onClick={leave}>{byId.history.icon}</SidebarIcon>}
-          <SidebarIcon label="Settings" href={byId.settings.href} on={active === 'settings'} onClick={leave}>{byId.settings.icon}</SidebarIcon>
+          <span data-tour="help" className="flex flex-1"><SidebarIcon label="Help and feedback" onClick={onOpenHelp}><Glyph name="help" className="h-4 w-4" /></SidebarIcon></span>
           <DarkModeIcon />
           <SidebarIcon label="Edit menu" onClick={() => { setMenu(null); setEditOpen(true); }}>
             {icon(<><path d="M12 20h9" /><path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z" /></>)}
           </SidebarIcon>
+          <SidebarIcon label="Settings" href={byId.settings.href} on={active === 'settings'} onClick={leave}>{byId.settings.icon}</SidebarIcon>
         </div>
-        <StatusCard />
       </div>
       {editOpen && <EditMenuModal
         onClose={() => setEditOpen(false)}
@@ -812,7 +842,7 @@ function QuickView({item,close,go}) {
   return <div className="fixed inset-0 z-[100] bg-scrim/30" onClick={close}>
     <aside role="dialog" aria-label="Quick view" className="ml-auto h-full w-full max-w-md overflow-y-auto bg-surface p-5 pt-safe pb-safe shadow-xl sm:p-6" onClick={e=>e.stopPropagation()}>
       <IconButton label="Close" autoFocus className="float-right" onClick={close} />
-      <p className="text-xs uppercase text-muted">{kind}</p><Heading as="h2" size="title" className="my-4">{item.title}</Heading>
+      <p className="text-xs text-muted">{kind}</p><Heading as="h2" size="title" className="my-4">{item.title}</Heading>
       {result.loading?'Loading…':result.error?'Could not load this record.':r&&Object.entries(r).filter(([k,v])=>v&&typeof v!=='object'&&['address','postcode','stage','company','phone','email','status','strategy','from_address','body_text','notes','acquired_on','purchase_price','askingPrice','rent'].includes(k)).map(([k,v])=>
         <div className="mb-3 break-words text-sm" key={k}><div className="text-xs text-muted">{k.replaceAll('_',' ')}</div>{String(v)}</div>)}
       <Button variant="primary" className="mt-3" onClick={()=>go(item.path)}>Open record</Button>
@@ -1111,68 +1141,127 @@ function AdvancedSearchModal({ initialQuery = '', initial = null, onClose, onSel
   );
 }
 
-function SearchBox(props) {
+const GROUP_TONE = {
+  Contacts: 'bg-emerald-50 text-emerald-700', Companies: 'bg-emerald-50 text-emerald-700', Properties: 'bg-sky-50 text-sky-800', Deals: 'bg-sky-50 text-sky-800',
+  Do: 'bg-amber-50 text-amber-800', Ask: 'bg-violet-50 text-violet-800',
+};
+const GROUP_ICON = {
+  Do: 'add',
+  Ask: 'ai',
+  Pages: 'right',
+  Contacts: 'people',
+  Companies: 'people',
+  Properties: 'home',
+  Deals: 'home',
+  Projects: 'file',
+  Tasks: 'check',
+  Opportunities: 'star',
+  'Emails and documents': 'file',
+};
+
+function SearchTrigger({ onOpen }) {
+  const kept = useLastSearch();
+  const isMac = typeof navigator !== 'undefined' && /Mac/.test(navigator.platform || '');
+  return (
+    <div className="flex items-center gap-1">
+      <button type="button" onClick={onOpen} aria-label="Search or run a quick action" aria-keyshortcuts="Control+k Meta+k"
+        className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-lg border border-menu-ink/15 px-2.5 text-left text-xs text-menu-ink/70 transition hover:bg-menu-soft hover:text-menu-ink">
+        <Glyph name="search" />
+        <span className="min-w-0 flex-1 truncate">Find or do anything</span>
+        <span className="text-2xs">{isMac ? '⌘K' : 'Ctrl K'}</span>
+      </button>
+      {kept && <Tooltip content="Back to your search" side="bottom">
+        <button type="button" aria-label="Back to your search" onClick={() => window.dispatchEvent(new Event('nectar:advanced-search'))}
+          className="flex h-8 w-8 items-center justify-center rounded-lg text-menu-key hover:bg-menu-soft"><Glyph name="filter" /></button>
+      </Tooltip>}
+    </div>
+  );
+}
+
+function CommandPalette(props) {
   const session = useSession();
   return <RecordSearch key={[session.status, session.me?.user?.id, session.entityId].join('/')} {...props} />;
 }
 
-function RecordSearch({ autoFocus, onDone }) {
-  const [preview,setPreview]=useState(null);
+function RecordSearch({ open, onClose }) {
+  const [preview, setPreview] = useState(null);
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const kept = useLastSearch();
   const session = useSession();
   const { deals } = useStore();
   const [q, setQ] = useState('');
-  const [open, setOpen] = useState(false);
   const [hits, setHits] = useState({ contacts: [], properties: [] });
-  const box = useRef(null);
+  const panelRef = useRef(null);
+  const inputRef = useRef(null);
   const [cursor, setCursor] = useState(-1);
   const queryText = q.trim();
   const term = queryText.toLowerCase();
-  const listId = autoFocus ? 'mobile-results' : 'desktop-results';
+  const listId = 'command-palette-results';
+  useDialogFocus(panelRef, Boolean(open && !preview && !advancedOpen));
+
+  useEffect(() => {
+    const onOpenAdvanced = () => {
+      onClose?.();
+      setAdvancedOpen(true);
+    };
+    window.addEventListener('nectar:advanced-search', onOpenAdvanced);
+    return () => window.removeEventListener('nectar:advanced-search', onOpenAdvanced);
+  }, [onClose]);
+
+  useEffect(() => {
+    if (open) {
+      const t = requestAnimationFrame(() => {
+        inputRef.current?.focus();
+        inputRef.current?.select();
+      });
+      return () => cancelAnimationFrame(t);
+    }
+    return undefined;
+  }, [open]);
+
   useEffect(() => {
     setCursor(-1);
     if (!open || term.length < 2 || session.status !== 'ready') {
       setHits({ contacts: [], properties: [] });
-      return;
+      return undefined;
     }
     const controller = new AbortController();
     const { signal } = controller;
     setHits({ contacts: [], properties: [], loading: true });
     const timer = setTimeout(async () => {
-      const query = { q:queryText, limit:5 };
-      const scoped = session.entity ? {...query, entity_id:session.entity.id} : query;
+      const query = { q: queryText, limit: 5 };
+      const scoped = session.entity ? { ...query, entity_id: session.entity.id } : query;
       const results = await Promise.allSettled([
         session.canOpen('contacts') ? api.get('/api/contacts', query, signal) : [],
         session.canOpen('companies') ? api.get('/api/companies', query, signal) : [],
         session.canOpen('portfolio') ? api.get('/api/properties', scoped, signal) : [],
         session.canOpen('projects') ? api.get('/api/projects', scoped, signal) : [],
         session.canOpen('projects') ? api.get('/api/tasks', query, signal) : [],
-        session.isOwner ? api.get('/api/investor/search', {q:queryText}, signal) : [],
+        session.isOwner ? api.get('/api/investor/search', { q: queryText }, signal) : [],
       ]);
       if (signal.aborted) return;
-      const [contacts,companies,properties,projects,tasks,more] = results.map(r => r.value || []);
-      setHits({contacts,companies,properties,projects,tasks,more,partial:results.some(r => r.status === 'rejected')});
+      const [contacts, companies, properties, projects, tasks, more] = results.map((r) => r.value || []);
+      setHits({ contacts, companies, properties, projects, tasks, more, partial: results.some((r) => r.status === 'rejected') });
     }, 200);
     return () => { controller.abort(); clearTimeout(timer); };
   }, [queryText, open, session.status, session.entityId, session.isOwner, session.canOpen]);
+
   useEffect(() => {
-    if (cursor >= 0) document.getElementById(listId+'-'+cursor)?.scrollIntoView({block:'nearest'});
-  }, [cursor,listId]);
-  useEffect(() => {
-    const close = (e) => { if (!box.current?.contains(e.target)) setOpen(false); };
-    window.addEventListener('mousedown', close);
-    return () => window.removeEventListener('mousedown', close);
-  }, []);
+    if (cursor >= 0) document.getElementById(`${listId}-${cursor}`)?.scrollIntoView({ block: 'nearest' });
+  }, [cursor]);
+
   const dealHits = term.length >= 2 && session.canOpen('deals') ? deals.filter((d) => [d.address, d.postcode].some((x) => x?.toLowerCase().includes(term))).slice(0, 5) : [];
+  const closePalette = () => {
+    setQ('');
+    setCursor(-1);
+    onClose?.();
+  };
   const go = (path, item) => {
     setPreview(null);
-    setOpen(false);
     setAdvancedOpen(false);
-    setQ('');
-    onDone?.();
+    closePalette();
     if (item?.googleId) window.open(`https://drive.google.com/file/d/${item.googleId}/view`, '_blank', 'noopener');
-    else if (path.startsWith('file/')) openFile('/api/attachments/' + path);
+    else if (path.startsWith('file/')) openFile(`/api/attachments/${path}`);
     else navigate(path);
   };
   const [actionMsg, setActionMsg] = useState(null);
@@ -1187,46 +1276,59 @@ function RecordSearch({ autoFocus, onDone }) {
     setTimeout(() => setActionMsg(null), 3500);
   };
   const quickActions = [
-    { id: 'act-report', title: 'Build custom report', sub: 'Cross-object charts, tables & pivots', path: '/reports/new', nav: 'reports', ownerOnly: true, action: true },
-    { id: 'act-recipe', title: 'Draft new recipe', sub: 'Open visual builder', path: '/recipes/new', nav: 'recipes', action: true },
-    { id: 'act-call', title: 'New one-shot', sub: 'AI script or one-shot automation', path: '/recipes/one-shots?new=one-shot', nav: 'recipes', action: true },
+    ...QUICK_CREATE_ITEMS.map(({ label, href, ...item }) => ({ ...item, id: `new-${item.id}`, title: label, sub: CREATE_HINTS[item.id], path: href.slice(1), action: true })),
     { id: 'act-sync-cal', title: 'Refresh calendars', sub: 'Read your Google calendars again', onSelect: runCalendarSync, nav: 'viewings', ownerOnly: true, action: true },
     { id: 'act-ai-agents', title: 'Configure AI agents', sub: 'Settings › AI and Hermes', path: '/settings/ai', admin: true, action: true },
     { id: 'act-deal-inbox', title: 'Open Deal Inbox', sub: 'New portal matches & map view', path: '/deal-inbox', nav: 'deal-inbox', action: true },
     { id: 'act-telegram', title: 'Open Telegram approvals', sub: 'Settings › Recipes & calls', path: '/settings/recipes', admin: true, action: true },
     { id: 'act-documents', title: 'Search inside documents', sub: 'Ask a question about your files', path: '/ask', nav: 'ask', action: true },
     { id: 'act-notifications', title: 'Notification settings', sub: 'Settings › Notifications', path: '/settings/notifications', action: true },
+    { id: 'act-feedback', title: 'Give feedback on this page', sub: 'Saved for the next round of changes', onSelect: () => window.dispatchEvent(new Event('nectar:feedback')), admin: true, action: true },
     { id: 'act-shortcuts', title: 'Show keyboard shortcuts', sub: 'Press ? anytime', onSelect: () => window.dispatchEvent(new Event('nectar:shortcuts')), action: true },
   ].filter((a) => offers(session, a));
   const matchedActions = term.length < 2
     ? quickActions
-    : quickActions.filter((a) => `${a.title} ${a.sub}`.toLowerCase().includes(term));
+    : quickActions.filter((a) => `${a.title} ${a.sub || ''}`.toLowerCase().includes(term));
+  // What you might want to do with the person or property found, without opening it first.
+  const [person, home] = [hits.contacts?.[0], hits.properties?.[0]];
+  const forRecord = [
+    person?.email && session.canOpen('email') && { id: 'do-email', title: `Email ${person.name}`, path: `/contact/${person.id}?new=email`, action: true },
+    home && session.canOpen('projects') && session.canWrite(home.entity_id) && { id: 'do-project', title: `Start a project at ${home.name}`, path: `/tasks?new=project&property=${encodeURIComponent(home.id)}&entity=${encodeURIComponent(home.entity_id || '')}`, action: true },
+  ].filter(Boolean);
+  // Anything typed can also be asked, or looked for inside documents. A question goes first, so Enter asks it.
+  const canAsk = session.status === 'ready' && session.isOwner && session.canOpen('chat') && !window.location.hash.startsWith('#/chat');
+  const ask = term.length < 2 ? [] : [
+    canAsk && { id: 'ask-ai', title: `Ask “${queryText}”`, sub: 'The assistant answers in a new chat', onSelect: () => window.dispatchEvent(new CustomEvent('nectar:ask', { detail: queryText })), action: true },
+    session.canOpen('ask') && { id: 'ask-documents', title: `Look inside your documents for “${queryText}”`, path: `/ask?q=${encodeURIComponent(queryText)}`, action: true },
+  ].filter(Boolean);
+  const isQuestion = queryText.endsWith('?') || (/^(what|who|when|where|why|how|which|should|can|could|is|are|do|does|did|will)\b/i.test(queryText) && queryText.split(/\s+/).length > 2);
 
-  const pages = term.length < 2 ? [] : NAV.filter(n => session.canOpen(n.id) && n.label.toLowerCase().includes(term))
-    .map(n => ({...n,title:n.label,path:n.href,page:true}))
-    .concat(SECTION_LINKS.filter(s => session.canOpen(s.nav) && s.title.toLowerCase().includes(term)).map(s => ({...s,page:true})))
-    .concat(settingsGroups(session.isAdmin).flatMap(g => g.items).filter(s => s.label.toLowerCase().includes(term)).map(s => ({ id: `settings:${s.id}`, title: s.label, sub: 'Settings', path: `/settings/${s.id}`, page: true })));
+  const pages = term.length < 2 ? [] : NAV.filter((n) => session.canOpen(n.id) && n.label.toLowerCase().includes(term))
+    .map((n) => ({ ...n, title: n.label, path: n.href, page: true }))
+    .concat(SECTION_LINKS.filter((s) => session.canOpen(s.nav) && s.title.toLowerCase().includes(term)).map((s) => ({ ...s, page: true })))
+    .concat(settingsGroups(session.isAdmin).flatMap((g) => g.items).filter((s) => s.label.toLowerCase().includes(term)).map((s) => ({ id: `settings:${s.id}`, title: s.label, sub: 'Settings', path: `/settings/${s.id}`, page: true })));
   const groups = [
-    { label: 'Quick actions', rows: matchedActions },
+    { label: 'Ask', rows: isQuestion ? ask : [] },
+    { label: 'Do', rows: term.length < 2 ? quickActions : [] },
     { label: 'Pages', rows: pages },
     // People and records come before anything found inside emails and documents (F-449).
     { label: 'Contacts', rows: (hits.contacts || []).map((c) => ({ id: c.id, title: c.name, sub: [c.kind, c.company].filter(Boolean).join(' · '), path: `/contact/${c.id}` })) },
     { label: 'Companies', rows: (hits.companies || []).map((c) => ({ id: c.id, title: c.name, sub: c.kind, path: `/company/${c.id}` })) },
     { label: 'Properties', rows: (hits.properties || []).map((p) => ({ id: p.id, title: p.name, sub: p.postcode, path: `/property/${p.id}` })) },
     { label: 'Deals', rows: dealHits.map((d) => ({ id: d.id, title: d.address, sub: [d.postcode, d.stage].filter(Boolean).join(' · '), path: `/deal/${d.id}` })) },
-    {label:'Projects',rows:(hits.projects||[]).map(p=>({id:p.id,title:p.name,path:'/project/'+p.id}))},
-    {label:'Tasks',rows:(hits.tasks||[]).map(t=>({id:t.id,title:t.name,sub:t.due_on,path:'/project/'+t.project_id+'?task='+encodeURIComponent(t.id)}))},
-    {label:'Opportunities',rows:(hits.more||[]).filter(r=>r.kind==='inbox')},
-    {label:'Emails and documents',rows:(hits.more||[]).filter(r=>r.kind!=='inbox').map(r=>({...r,path:r.path||'file/'+r.id}))},
+    { label: 'Projects', rows: (hits.projects || []).map((p) => ({ id: p.id, title: p.name, path: `/project/${p.id}` })) },
+    { label: 'Tasks', rows: (hits.tasks || []).map((t) => ({ id: t.id, title: t.name, sub: t.due_on, path: `/project/${t.project_id}?task=${encodeURIComponent(t.id)}` })) },
+    { label: 'Do', rows: term.length < 2 ? [] : [...forRecord, ...matchedActions] },
+    { label: 'Opportunities', rows: (hits.more || []).filter((r) => r.kind === 'inbox') },
+    { label: 'Emails and documents', rows: (hits.more || []).filter((r) => r.kind !== 'inbox').map((r) => ({ ...r, path: r.path || `file/${r.id}` })) },
+    { label: 'Ask', rows: isQuestion ? [] : ask },
   ].filter((g) => g.rows.length);
-  const results = groups.flatMap(g => g.rows);
-  const positions = new Map(results.map((r,i) => [r,i]));
+  const results = groups.flatMap((g) => g.rows);
+  const positions = new Map(results.map((r, i) => [r, i]));
   const pick = (r) => {
     if (!r) return;
     if (r.onSelect) {
-      setOpen(false);
-      setQ('');
-      onDone?.();
+      closePalette();
       r.onSelect();
       return;
     }
@@ -1234,87 +1336,140 @@ function RecordSearch({ autoFocus, onDone }) {
   };
   function handleKey(e) {
     if (e.nativeEvent.isComposing) return;
-    if (e.key === 'Escape') { e.preventDefault(); setOpen(false); setQ(''); onDone?.(); }
+    if (e.key === 'Escape') { e.preventDefault(); closePalette(); }
     if (e.key === 'Enter' && open) {
-      const choice = results[Math.max(0,cursor)];
+      const choice = results[Math.max(0, cursor)];
       if (choice) pick(choice);
     }
-    if (['ArrowDown','ArrowUp'].includes(e.key) && results.length) {
+    if (['ArrowDown', 'ArrowUp'].includes(e.key) && results.length) {
       e.preventDefault();
-      setOpen(true);
       const delta = e.key === 'ArrowDown' ? 1 : -1;
       setCursor((Math.max(cursor, delta === 1 ? -1 : 0) + delta + results.length) % results.length);
     }
   }
   return (
-      <div ref={box} className="relative w-full max-w-md">
-        {preview && <QuickView item={preview} close={()=>setPreview(null)} go={go}/>}
-        {advancedOpen && (
-          <AdvancedSearchModal
-            initialQuery={q}
-            initial={q ? null : kept}
-            onClose={() => setAdvancedOpen(false)}
-            onSelect={(r, search) => { rememberSearch(search, r.googleId || r.path.startsWith('file/') ? null : r.path); go(r.path, r); }}
-          />
-        )}
-        <div className="relative flex items-center">
-          <svg viewBox="0 0 24 24" className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-muted" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" />
-          </svg>
-          <Input type="search" value={q} placeholder="Search or run a quick action…" aria-label="Search everything" autoFocus={autoFocus}
-            onClick={() => setOpen(true)} onFocus={() => setOpen(true)} onChange={(e) => { setQ(e.target.value); setOpen(true); }}
-            onKeyDown={handleKey} aria-keyshortcuts="Control+k Meta+k"
-            className="w-full pl-8 pr-10 lg:pr-24" />
-          {!q && <kbd className="panel-inset pointer-events-none absolute right-10 top-2 hidden px-1.5 text-xs text-muted lg:block">{/Mac/.test(navigator.platform) ? '⌘ K' : 'Ctrl K'}</kbd>}
-          <button
-            type="button"
-            aria-label={kept ? 'Back to your search' : 'Advanced search'}
-            title={kept ? 'Back to your search' : 'Advanced search'}
-            onClick={() => { setOpen(false); setAdvancedOpen(true); }}
-            className={cx('absolute right-1.5 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-md',
-              kept ? 'bg-brand-bright text-onbright hover:brightness-95' : 'text-muted hover:bg-surface hover:text-ink')}
-          >
-            <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="M4 6h16M7 12h10M10 18h4" />
-            </svg>
-          </button>
+    <>
+      {preview && <QuickView item={preview} close={() => setPreview(null)} go={go} />}
+      {advancedOpen && (
+        <AdvancedSearchModal
+          initialQuery={q}
+          initial={q ? null : kept}
+          onClose={() => setAdvancedOpen(false)}
+          onSelect={(r, search) => { rememberSearch(search, r.googleId || r.path.startsWith('file/') ? null : r.path); go(r.path, r); }}
+        />
+      )}
+      {actionMsg && !open && (
+        <div role="status" className="panel-pop anim-toast fixed bottom-5 right-5 z-[120] border border-brand/20 bg-elevated px-3 py-2 text-xs font-medium text-brand">
+          {actionMsg}
         </div>
-        {actionMsg && (
-          <div role="status" className="mt-1 rounded-md border border-brand/20 bg-brand-soft px-2.5 py-1 text-2xs font-medium text-brand">
-            {actionMsg}
-          </div>
-        )}
-        <span className="sr-only" role="status">{open && results[cursor]?.title}</span>
-        {open && groups.length > 0 && (
-          <div className="panel-pop absolute left-0 right-0 top-full z-40 mt-1 max-h-[min(440px,58dvh)] overflow-y-auto overscroll-contain py-1">
-            {hits.loading && <p className="px-3 py-2 text-sm text-muted">Searching…</p>}
-            {hits.partial && <p role="status" className="px-3 py-2 text-xs text-amber-800">Some results could not be loaded.</p>}
-            {groups.map((g) => (
-              <div key={g.label}>
-                <div className="px-3 pb-0.5 pt-2 text-2xs font-semibold uppercase tracking-wider text-muted">{g.label}</div>
-                {g.rows.map((r) => (
-                  <div key={(r.path || '') + r.id} className="flex items-center">
-                  <button type="button" id={listId+'-'+positions.get(r)} onClick={() => pick(r)}
-                    className={cx('min-w-0 flex-1 break-words px-3 py-2 text-left hover:bg-paper',results[cursor] === r && 'bg-brand-soft')}>
-                    <div className="flex items-center gap-1.5 text-sm font-medium text-ink">
-                      {r.action && <span className="inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-brand" aria-hidden="true" />}
-                      <span className="truncate">{r.title}</span>
-                    </div>
-                    {r.sub && <div className="text-xs text-muted">{r.sub}</div>}
-                  </button>
-                  {!r.page && !r.action && r.path && !r.path.startsWith('file/') && g.label!=='Tasks' && r.kind!=='inbox' && <TextButton className="px-3" onClick={()=>{setOpen(false);setPreview(r);}}>Preview</TextButton>}
-                  </div>
-                ))}
+      )}
+      {open && typeof document !== 'undefined' && createPortal(
+        <div
+          className="anim-fade fixed inset-0 z-[110] flex items-start justify-center bg-scrim/45 px-3 pt-[10vh] backdrop-blur-sm no-print"
+          onClick={closePalette}
+        >
+          <div
+            ref={panelRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Search and commands"
+            tabIndex={-1}
+            onClick={(e) => e.stopPropagation()}
+            className="panel-pop anim-pop flex w-full max-w-xl flex-col overflow-hidden border border-line/70 outline-none"
+          >
+            <div className="flex items-center gap-2 border-b border-line/80 px-3.5 py-2.5">
+              <Glyph name="search" className="h-4 w-4 shrink-0 text-muted" />
+              <Input
+                ref={inputRef}
+                look="bare"
+                type="search"
+                value={q}
+                placeholder="Find, do or ask anything"
+                aria-label="Search everything"
+                autoFocus
+                onChange={(e) => setQ(e.target.value)}
+                onKeyDown={handleKey}
+                className="min-w-0 flex-1 bg-transparent text-sm text-ink !shadow-none !outline-none !ring-0 placeholder:text-muted"
+              />
+              <Tooltip content={kept ? 'Back to your search' : 'Advanced search'} side="bottom">
+                <button
+                  type="button"
+                  aria-label={kept ? 'Back to your search' : 'Advanced search'}
+                  onClick={() => { closePalette(); setAdvancedOpen(true); }}
+                  className={cx(
+                    'flex h-7 w-7 shrink-0 items-center justify-center rounded-md transition',
+                    kept ? 'bg-brand-bright text-onbright hover:brightness-95' : 'text-muted hover:bg-paper hover:text-ink',
+                  )}
+                >
+                  <Glyph name="filter" className="h-3.5 w-3.5" />
+                </button>
+              </Tooltip>
+              <IconButton icon="close" label="Close search" onClick={closePalette} />
+            </div>
+            {actionMsg && (
+              <div role="status" className="border-b border-line/70 bg-brand-soft px-3.5 py-1.5 text-2xs font-medium text-brand">
+                {actionMsg}
               </div>
-            ))}
+            )}
+            <span className="sr-only" role="status">{results[cursor]?.title}</span>
+            <div className="max-h-[min(440px,56dvh)] overflow-y-auto overscroll-contain py-1.5">
+              {hits.loading && <p className="px-3.5 py-2 text-xs text-muted">Searching…</p>}
+              {hits.partial && <p role="status" className="px-3.5 py-2 text-xs text-amber-800">Some results could not be loaded.</p>}
+              {groups.map((g) => (
+                <div key={g.label} className="pb-1">
+                  <div className="flex items-center gap-1.5 px-3.5 pb-1 pt-2 text-xs font-medium text-muted">
+                    <span>{g.label}</span>
+                  </div>
+                  {g.rows.map((r) => {
+                    const activeRow = results[cursor] === r;
+                    return (
+                      <div key={(r.path || '') + r.id} className="flex items-center px-1.5">
+                        <button
+                          type="button"
+                          id={`${listId}-${positions.get(r)}`}
+                          onClick={() => pick(r)}
+                          onMouseEnter={() => setCursor(positions.get(r))}
+                          className={cx(
+                            'flex min-h-[40px] min-w-0 flex-1 items-center gap-2.5 overflow-hidden rounded-lg px-2 py-1 text-left transition',
+                            activeRow ? 'bg-paper' : 'hover:bg-paper',
+                          )}
+                        >
+                          <span aria-hidden="true" className={cx('flex h-7 w-7 shrink-0 items-center justify-center rounded-lg [&_svg]:h-4 [&_svg]:w-4', GROUP_TONE[g.label] || 'bg-paper text-ink/70')}>
+                            {r.icon && r.action ? r.icon : <Glyph name={r.action && g.label === 'Do' ? menuIcon(r.title) : GROUP_ICON[g.label] || 'right'} />}
+                          </span>
+                          <span className="max-w-full shrink-0 truncate text-sm font-medium text-ink max-sm:max-w-[60%]">{r.title}</span>
+                          {r.sub && <span className="min-w-0 flex-1 truncate text-xs text-muted">{r.sub}</span>}
+                          {activeRow && <span className="ml-auto hidden shrink-0 pl-2 text-2xs text-muted sm:inline">Enter</span>}
+                        </button>
+                        {!r.page && !r.action && r.path && !r.path.startsWith('file/') && g.label !== 'Tasks' && r.kind !== 'inbox' && (
+                          <TextButton className="px-2.5" onClick={() => { closePalette(); setPreview(r); }}>Preview</TextButton>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              ))}
+              {term.length >= 2 && !hits.loading && !hits.partial && !isQuestion && groups.every((g) => g.label === 'Ask') && (
+                <div className="px-4 py-6 text-center text-sm text-muted">
+                  No matches.
+                </div>
+              )}
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line/70 bg-paper/60 px-3.5 py-2 text-2xs text-muted">
+              <div className="flex items-center gap-3">
+                <span><kbd className="panel-inset mr-1 px-1 py-0.5 font-mono">↑↓</kbd>Navigate</span>
+                <span><kbd className="panel-inset mr-1 px-1 py-0.5 font-mono">↵</kbd>Open</span>
+                <span><kbd className="panel-inset mr-1 px-1 py-0.5 font-mono">Esc</kbd>Close</span>
+              </div>
+              <TextButton onClick={() => { closePalette(); setAdvancedOpen(true); }}>
+                {kept ? 'Back to your search' : 'Advanced search'}
+              </TextButton>
+            </div>
           </div>
-        )}
-        {open && term.length >= 2 && !hits.loading && !hits.partial && groups.length === 0 && (
-          <div className="panel-pop absolute left-0 right-0 top-full z-40 mt-1 p-3 text-sm text-muted">
-            No matches.{session.canOpen('ask') && <> <TextButton onClick={() => go('/ask')}>Search inside documents</TextButton></>}
-          </div>
-        )}
-      </div>
+        </div>,
+        document.body,
+      )}
+    </>
   );
 }
 
@@ -1323,6 +1478,7 @@ const offers = (session, item) => session.status !== 'ready'
   || ((!item.nav || session.canOpen(item.nav)) && (!item.ownerOnly || session.isOwner) && (!item.admin || session.isAdmin));
 
 // Each opens its page with the form for a new one already up (F-494). Scan and report are forms themselves.
+const CREATE_HINTS = { call: 'AI script or one-shot automation', report: 'Charts, tables and pivots', recipe: 'Visual builder' };
 const QUICK_CREATE_ITEMS = [
   { id: 'scan', label: 'New scan', href: '#/scan', nav: 'scan', icon: icon(<><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1Z" /><circle cx="12" cy="13" r="3.5" /></>) },
   { id: 'deal', label: 'New deal', href: '#/deals?new=deal', nav: 'deals', icon: icon(<><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></>) },
@@ -1341,7 +1497,11 @@ function QuickCreateMenu() {
   if (!items.length) return null;
   return (
     <div data-tour="quick-create">
-      <ObjectActions label="New">
+      <ObjectActions label="New" trigger={({ open, toggle }) => (
+        <Tooltip content="New" side="bottom">
+          <button type="button" aria-label="New" aria-haspopup="true" aria-expanded={open} onClick={toggle} className={cx('flex h-8 w-8 items-center justify-center rounded-lg text-menu-ink/70 hover:bg-menu-soft hover:text-menu-ink', open && 'bg-menu-soft')}><Glyph name="add" className="h-4 w-4" /></button>
+        </Tooltip>
+      )}>
         {items.map((item) => (
           <a key={item.id} href={item.href}>
             <span className="shrink-0 text-muted">{item.icon}</span>
@@ -1359,11 +1519,11 @@ const SHORTCUT_CHORDS = [
   { key: 'i', id: 'deal-inbox', path: '/deal-inbox', label: 'Deal inbox' },
   { key: 'c', id: 'viewings', path: '/viewings', label: 'Calendar' },
   { key: 'p', id: 'projects', path: '/tasks', label: 'Projects and tasks' },
-  { key: 'o', id: 'portfolio', path: '/portfolio', label: 'My Properties' },
+  { key: 'o', id: 'portfolio', path: '/portfolio', label: 'Properties' },
   { key: 'e', id: 'email', path: '/email', label: 'Email' },
   { key: 'v', id: 'calls', path: '/calls', label: 'Calls inbox' },
   { key: 'r', id: 'recipes', path: '/recipes', label: 'Recipes' },
-  { key: 'b', id: 'reports', path: '/reports', label: 'Report Marketplace' },
+  { key: 'b', id: 'reports', path: '/reports', label: 'Reports' },
   { key: 'h', id: 'history', path: '/history', label: 'History' },
   { key: 'l', id: 'call', path: '/call', label: 'New one-shot' },
   { key: 's', id: 'settings', path: '/settings', label: 'Settings' },
@@ -1394,7 +1554,10 @@ function ShortcutsModal({ open, onClose, section = '' }) {
           </TextButton>
         )}
       </div>
-      <Button onClick={onClose}>Close</Button>
+      <div className="flex items-center gap-1.5">
+        {session.status === 'ready' && session.isAdmin && <Button onClick={() => { onClose(); window.dispatchEvent(new Event('nectar:feedback')); }}>Feedback on this page</Button>}
+        <Button onClick={onClose}>Close</Button>
+      </div>
     </div>
   );
 
@@ -1402,7 +1565,7 @@ function ShortcutsModal({ open, onClose, section = '' }) {
     <Modal open={open} wide title="Help & walkthroughs" onClose={onClose} footer={footer}>
       <div className="space-y-4 text-left text-xs">
         <Segmented
-          size="sm"
+         
           label="Help section"
           value={tab}
           onChange={setTab}
@@ -1415,7 +1578,7 @@ function ShortcutsModal({ open, onClose, section = '' }) {
         {tab === 'walkthroughs' ? (
           <div className="space-y-4">
             {currentTour && (
-              <div className="panel-inset flex flex-nowrap items-center justify-between gap-3 border-brand/25 bg-brand-soft/60 px-3 py-2.5">
+              <div className="panel-inset flex flex-nowrap items-center justify-between gap-3 border-brand/25 bg-brand-soft/60 px-3 py-2">
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <Tag tone="accent">This page</Tag>
@@ -1424,7 +1587,7 @@ function ShortcutsModal({ open, onClose, section = '' }) {
                   </div>
                   <p className="mt-0.5 truncate text-xs text-muted">{currentTour.summary}</p>
                 </div>
-                <Button size="sm" variant="primary" onClick={() => launch(currentTour.id)}>
+                <Button variant="primary" onClick={() => launch(currentTour.id)}>
                   {progress[currentTour.id]?.status === 'done' ? 'Replay' : 'Start tutorial'}
                 </Button>
               </div>
@@ -1451,7 +1614,7 @@ function ShortcutsModal({ open, onClose, section = '' }) {
                               </div>
                               <p className="truncate text-2xs text-muted">{t.summary}</p>
                             </div>
-                            <Button size="sm" variant={state ? 'secondary' : 'primary'} onClick={() => launch(t.id)}>
+                            <Button variant={state ? 'secondary' : 'primary'} onClick={() => launch(t.id)}>
                               {state === 'done' ? 'Replay' : 'Start'}
                             </Button>
                           </div>
@@ -1484,7 +1647,7 @@ function ShortcutsModal({ open, onClose, section = '' }) {
               <Heading size="label" className="mb-1.5">Go to (press g, then key)</Heading>
               <div className="grid gap-1.5 sm:grid-cols-2">
                 {SHORTCUT_CHORDS.map((c) => (
-                  <div key={c.key} className="panel-inset flex items-center justify-between gap-2 px-2.5 py-1.5">
+                  <div key={c.key} className="panel-inset flex items-center justify-between gap-2 px-3 py-2">
                     <span className="text-ink">{c.label}</span>
                     <span className="inline-flex items-center gap-1">
                       <kbd className="rounded-md border border-line bg-paper px-1.5 py-0.5 font-mono text-2xs text-muted">g</kbd>
@@ -1496,54 +1659,84 @@ function ShortcutsModal({ open, onClose, section = '' }) {
             </div>
           </div>
         )}
+        <StatusCard />
       </div>
     </Modal>
   );
 }
 
-/** ClickUp 3.0 compact desktop top bar with breadcrumbs and centered ⌘K command bar. */
-function TopBar({ section, id, onOpenShortcuts }) {
-  const crumbs = breadcrumbs(section, id);
+/**
+ * The top of every page. On a computer: where you are and the page's buttons on one line, its tabs on the next.
+ * On a phone the name is in the top bar, so this is the tabs, then the buttons. PageHeader puts the page's own (i) hint and buttons in the two slots.
+ */
+const BAR_TILES = { portfolio: 'portfolio', deals: 'deals', work: 'projects', contacts: 'contacts' };
+
+function PageBar({ bar, crumbs, tile, pin, setInfoSlot, setActionsSlot }) {
+  const strip = useTabInView(bar?.tabs.find((t) => t.active)?.href, window.location.hash);
+  const parents = bar ? [] : crumbs.slice(0, -1);
+  const tabbed = bar?.tabs.length > 1 && !bar.ownTabs; // Contacts keeps its views in the toolbar over its list
+  const extras = (bar?.extras || []).map((x) => <IconButton key={x.href} href={x.href} icon="settings" label={x.label} />);
   return (
-    <div className="sticky top-0 z-20 hidden h-11 items-center gap-3 border-b border-line bg-surface/95 px-4 backdrop-blur lg:flex lg:px-5 no-print">
-      <Button size="sm" title="Back to the page you were on before" onClick={goBack}><Glyph name="left" />Back</Button>
-      <nav aria-label="Breadcrumb" className="flex min-w-0 shrink-0 items-center gap-1.5 text-sm">
-        {crumbs.map(([label, href], i) => (
-          <span key={label + i} className="flex items-center gap-1.5">
-            {i > 0 && <span className="text-muted/50" aria-hidden="true">/</span>}
-            <a
-              href={href}
-              aria-current={i === crumbs.length - 1 ? 'page' : undefined}
-              className={cx('no-underline transition hover:text-brand', i === crumbs.length - 1 ? 'font-semibold text-ink' : 'text-muted')}
-            >
-              {label}
-            </a>
-          </span>
-        ))}
-      </nav>
-      <div data-tour="search" className="mx-auto flex w-full max-w-md justify-center">
-        <SearchBox />
+    <div data-tour="section-bar" className={cx('border-b border-line bg-surface no-print lg:sticky lg:top-0 lg:z-20', !bar && 'max-lg:hidden')}>
+      <div className="hidden min-h-[48px] items-center gap-1.5 px-5 lg:flex">
+        <IconButton icon="left" label="Back" onClick={goBack} className="-ml-2" />
+        {bar && BAR_TILES[bar.key] && <RecordTile kind={BAR_TILES[bar.key]} />}
+        {bar ? <Heading as="h1" size="title" className="shrink-0">{bar.title}</Heading> : (
+          <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1.5 text-sm">
+            {parents.map(([label, href], i) => (
+              <span key={label + i} className="flex items-center gap-1.5">
+                {i === 0 && hasTile(tile) && <RecordTile kind={tile} />}
+                <a href={href} className="text-muted no-underline hover:text-ink">{label}</a><Glyph name="right" className="!h-3 !w-3 text-muted" />
+              </span>
+            ))}
+            <a href={crumbs.at(-1)[1]} aria-current="page" className="font-semibold text-ink no-underline">{crumbs.at(-1)[0]}</a>
+          </nav>
+        )}
+        <span ref={setInfoSlot} className="flex shrink-0 items-center empty:hidden" />
+        {pin}
+        {!tabbed && extras}
+        <span className="flex-1" />
       </div>
-      <div className="flex shrink-0 items-center gap-2 text-sm">
-        <QuickCreateMenu />
-        <NotificationBellButton />
-        <button
-          type="button"
-          data-tour="help"
-          onClick={onOpenShortcuts}
-          aria-label="Help, walkthroughs & shortcuts"
-          title="Help, walkthroughs & shortcuts (?)"
-          className="flex h-8 w-8 items-center justify-center rounded-lg border border-line bg-surface text-xs font-bold text-muted shadow-card transition hover:border-brand/40 hover:bg-paper hover:text-ink"
-        >
-          ?
-        </button>
-        <AccountMenu />
-      </div>
+      {bar && <Heading as="h1" className="sr-only lg:hidden">{bar.title}</Heading>}
+      {tabbed && <div className="flex items-stretch gap-2 px-3 lg:px-4">
+        <nav ref={strip} aria-label={`Pages in ${bar.title}`} className="no-scrollbar -mb-px flex min-w-0 flex-1 gap-1 overflow-x-auto">
+          {bar.tabs.map((t) => (t.pages ? (
+            <ActionsMenu key={t.href} label={`${t.label} pages`} items={t.pages.map((p) => ({ label: p.label, selected: p.active, onClick: () => navigate(p.href) }))}
+              trigger={({ open, toggle }) => (
+                <button type="button" aria-current="page" aria-haspopup="true" aria-expanded={open} onClick={toggle} className={cx(tabClass(true), 'flex items-center gap-1')}>
+                  {bar.page === t.label ? t.label : `${t.label}: ${bar.page}`}<Glyph name="down" />
+                </button>
+              )} />
+          ) : (
+            <a key={t.href} href={t.href} aria-current={t.active ? 'page' : undefined} className={cx(tabClass(t.active), 'flex items-center')}>{t.label}</a>
+          )))}
+        </nav>
+        {extras.length > 0 && <span className="ml-auto flex shrink-0 items-center py-1">{extras}</span>}
+      </div>}
+      <div ref={setActionsSlot} data-tour="section-actions" className="no-scrollbar flex min-w-0 flex-nowrap items-center gap-1.5 overflow-x-auto px-3 pb-2 pt-1 empty:hidden lg:absolute lg:right-5 lg:top-0 lg:h-12 lg:overflow-visible lg:p-0" />
     </div>
   );
 }
 
-function MobileMenu({active: here, close, onOpenHelp}) {
+/** Keeps the page or record you are on in the menu, by the name in its heading. null where there is nothing to pin. */
+function pinFor(session, route, bar) {
+  if (session.status !== 'ready' || !route[0] || route[0] === 'settings') return null;
+  const path = `/${route.filter(Boolean).slice(0, 2).join('/')}`;
+  const pinned = pinnedFor(session.preferences?.pinned);
+  const on = pinned.some((p) => p.path === path);
+  const swap = () => {
+    // Contacts and Work are one page with several views, so the page's own name says more than the tab does. One smart list has its own.
+    const tab = (route[1] && bar?.ownTabs && document.querySelector('[data-view-name]')?.dataset.viewName) || (!route[1] && bar && (bar.ownTabs || bar.tabs.length === 1) && bar.page) || document.querySelector('[data-tour="section-bar"] nav [aria-current="page"] > span, [data-tour="section-bar"] nav [aria-current="page"]')?.textContent;
+    const name = route[1] && !tab ? [...document.querySelectorAll('main h1')].map((h) => h.textContent.trim()).find(Boolean) : tab;
+    if (!on && pinned.length >= MAX_PINNED) { showToast(`You can pin ${MAX_PINNED}. Take one off first.`); return; }
+    session.updatePreferences({ pinned: togglePin(pinned, { path, label: name || 'Page' }) })
+      .then(() => showToast(on ? 'Taken off the menu' : 'Pinned to the menu')).catch((e) => showToast(e.message));
+  };
+  return { on, label: on ? 'Take off the menu' : 'Pin to the menu', onClick: swap };
+}
+
+function MobileMenu({active: here, close, onOpenHelp, onOpenSearch}) {
+  const [openGroup, setOpenGroup] = useState(null);
   const active = menuPage(here);
   const session = useSession();
   const start = useRef(null);
@@ -1563,72 +1756,61 @@ function MobileMenu({active: here, close, onOpenHelp}) {
   };
   const quickCreate = QUICK_CREATE_ITEMS.filter((it) => ['scan', 'deal', 'task', 'viewing', 'contact'].includes(it.id) && offers(session, it));
   // On the page itself, not inside the app's own layer, so it covers the bottom bar and Ask (F-395).
-  return createPortal(<div className="fixed inset-0 z-[100] flex items-end bg-scrim/45 backdrop-blur-sm lg:hidden no-print" onClick={close}>
-    <section role="dialog" aria-label="All pages" aria-modal="true" tabIndex={-1} ref={menu}
-      onClick={e=>e.stopPropagation()} className="flex max-h-[88dvh] w-full flex-col rounded-t-2xl bg-surface px-3 pb-safe shadow-xl outline-none"
+  return createPortal(<div className="anim-fade fixed inset-0 z-[100] flex items-end bg-scrim/45 backdrop-blur-sm lg:hidden no-print" onClick={close}>
+    <section role="dialog" aria-label="Menu" aria-modal="true" tabIndex={-1} ref={menu}
+      onClick={e=>e.stopPropagation()} className="anim-sheet flex max-h-[88dvh] w-full flex-col rounded-t-2xl bg-surface px-3 pb-safe shadow-xl outline-none"
       onTouchStart={e=>{start.current=e.target.closest('nav,[role="menu"]')?.scrollTop ? null : e.touches[0].clientY;}}
       onTouchEnd={e=>{if(start.current!=null && e.changedTouches[0].clientY-start.current>55) close();}}>
       <button type="button" className="flex w-full shrink-0 justify-center pt-2.5 pb-1" aria-label="Close menu" onClick={close}>
         <span className="h-1 w-10 rounded-full bg-ink/25"/>
       </button>
-      <div className="flex shrink-0 items-center justify-between gap-2 px-1 pb-2">
-        <Heading as="h2" size="title">All pages</Heading>
-        <div className="flex items-center gap-1">
-          {onOpenHelp && (
-            <button
-              type="button"
-              onClick={() => { close(); onOpenHelp(); }}
-              aria-label="Help & walkthroughs"
-              title="Help & walkthroughs"
-              className="flex h-9 w-9 items-center justify-center rounded-lg border border-line bg-paper text-ink hover:border-brand/40"
-            >
-              {icon(<><circle cx="12" cy="12" r="9" /><path d="M9.5 9.5a2.5 2.5 0 0 1 5 .5c0 1.5-2.5 2-2.5 3.5M12 17h.01" /></>)}
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={swapMode}
-            aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'}
-            title={dark ? 'Light mode' : 'Dark mode'}
-            className="flex h-9 w-9 items-center justify-center rounded-lg border border-line bg-paper text-ink hover:border-brand/40"
-          >
-            {icon(dark
-              ? <><circle cx="12" cy="12" r="4" /><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4" /></>
-              : <path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z" />)}
-          </button>
-          <IconButton icon="close" label="Close menu" onClick={close} />
-        </div>
+      <div className="flex shrink-0 items-center gap-1 px-1 pb-2">
+        <Heading as="h2" size="title" className="flex-1">Menu</Heading>
+        <AccountMenu />
+        <IconButton icon="close" label="Close menu" onClick={close} />
       </div>
-      {(quickCreate.length > 0 || (session.status === 'ready' && session.isAdmin)) && (
+      <div className="shrink-0 px-1 pb-2.5"><Button className="w-full" onClick={() => { close(); onOpenSearch(); }}><Glyph name="search" className="text-muted" /><span className="flex-1 text-left font-normal text-muted">Find or do anything</span></Button></div>
+      {quickCreate.length > 0 && (
         <div className="no-scrollbar flex shrink-0 items-center gap-1.5 overflow-x-auto border-b border-line px-1 pb-2.5">
-          {session.status === 'ready' && session.isAdmin && (
-            <Button size="sm" onClick={() => { close(); window.dispatchEvent(new Event('nectar:feedback')); }}>
-              <span className="shrink-0 text-muted">{icon(<path d="M4 4h16v12H9l-5 4zM8 8h8m-8 4h5" />)}</span>
-              New feedback
-            </Button>
-          )}
           {quickCreate.map((it) => (
-            <Button key={it.id} size="sm" href={it.href} onClick={close}>
+            <Button key={it.id} href={it.href} onClick={close}>
               <span className="shrink-0 text-muted">{it.icon}</span>
               {it.label}
             </Button>
           ))}
         </div>
       )}
-      <nav className="overflow-y-auto overscroll-contain pt-1" aria-label="Mobile pages">
-        {[{label:'Home',ids:DESTINATIONS.filter(d=>!d.label).flatMap(d=>d.ids)},...DESTINATIONS.filter(d=>d.label),{label:'More',ids:['chat','ask','history','settings']}].map(d=>{
-          const pages=d.ids.map(id=>NAV.find(n=>n.id===id)).filter(n=>session.canOpen(n.id));
-          return !!pages.length && <section key={d.label} aria-label={d.label} className="border-t border-line py-2 first:border-t-0">
-            <Heading as="h2" size="label" className="mb-1 px-1">{d.label}</Heading>
-            <div className="grid grid-cols-3 gap-1.5 min-[400px]:grid-cols-4">{pages.map(n=>
-              <a key={n.id} href={n.href} onClick={close} aria-current={active===n.id?'page':undefined}
-                 className={cx('flex flex-col items-center gap-1 rounded-xl px-1 py-2 text-center text-2xs font-medium leading-tight',active===n.id?'bg-brand-soft text-brand':'text-ink hover:bg-paper')}>
-                <span className="rounded-xl bg-paper p-2 text-brand">{n.icon}</span>{n.label}
-              </a>)}</div>
-          </section>;
-        })}
+      <nav className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-3" aria-label="Mobile pages">
+        <PinnedPages row={(on) => cx('flex min-h-[44px] items-center gap-3 rounded-lg px-2 text-base font-medium text-ink', on && 'bg-paper')} onOpen={close} />
+        <ul className="divide-y divide-line">
+          {[...DESTINATIONS.flatMap((d) => (d.label ? [d] : d.ids.map((id) => ({ label: NAV.find((n) => n.id === id).label, ids: [id] })))), { label: 'Ask', ids: ['chat', 'ask'] }].map((d) => {
+            const pages = d.ids.map((id) => NAV.find((n) => n.id === id)).filter((n) => session.canOpen(n.id));
+            if (!pages.length) return null;
+            const here = pages.some((n) => n.id === active);
+            return (
+              <li key={d.label}>
+                <div className="flex items-center">
+                  <a href={pages[0].href} onClick={close} aria-current={here ? 'page' : undefined} className={cx('flex min-h-[48px] flex-1 items-center gap-3 px-2 text-base', here ? 'font-semibold text-ink' : 'font-medium text-ink')}>
+                    <span className="text-muted">{pages[0].icon}</span>{d.label}
+                  </a>
+                  {pages.length > 1 && <IconButton icon={openGroup === d.label ? 'down' : 'right'} label={`Show ${d.label} pages`} aria-expanded={openGroup === d.label} onClick={() => setOpenGroup(openGroup === d.label ? null : d.label)} />}
+                </div>
+                {openGroup === d.label && <div className="flex flex-wrap gap-1.5 pb-3 pl-9">{pages.map((n) => <Button key={n.id} href={n.href} onClick={close} aria-current={active === n.id ? 'page' : undefined}>{n.label}</Button>)}</div>}
+              </li>
+            );
+          })}
+        </ul>
+        <div data-tour="workspace-mobile" className="px-1 pt-3"><SidebarWorkspaceCard onNavigate={close} /></div>
+        <div className="mt-2 flex flex-wrap gap-1.5 px-1">
+          <Button href="#/settings" onClick={close}>Settings</Button>
+          {session.isAdmin && <Button href="#/history" onClick={close}>History</Button>}
+          <Button onClick={() => { close(); onOpenHelp(); }}>Help</Button>
+          {session.status === 'ready' && session.isAdmin && <Button onClick={() => { close(); window.dispatchEvent(new Event('nectar:feedback')); }}>Feedback</Button>}
+          <Button onClick={swapMode}>{dark ? 'Light mode' : 'Dark mode'}</Button>
+          <Button href="#/settings/appearance" onClick={close}>Edit mobile menu</Button>
+        </div>
+        <StatusCard />
       </nav>
-      <a href="#/settings/appearance" onClick={close} className="block shrink-0 border-t border-line py-3 text-center text-sm font-semibold text-brand">Edit mobile menu</a>
     </section>
   </div>, document.body);
 }
@@ -1640,7 +1822,7 @@ function MobileBottomNav({ active, onOpenMore }) {
   const navById = Object.fromEntries(NAV.map((n) => [n.id, n]));
   const tabIds = resolveMobileNavIds(session.preferences?.mobileNav, availableIds);
   const touch = useRef(null);
-  if (!tabIds.includes('portfolio') && availableIds.has('portfolio')) tabIds.push('portfolio');
+  if (!tabIds.includes('portfolio') && availableIds.has('portfolio') && tabIds.length < MAX_MOBILE_NAV_ITEMS) tabIds.push('portfolio');
   const lit = activeTab(tabIds, active);
   const tabs = tabIds
     .map((id) => {
@@ -1663,11 +1845,8 @@ function MobileBottomNav({ active, onOpenMore }) {
       style={{touchAction:'none'}}
       onTouchStart={e=>{touch.current=e.touches[0].clientY;}}
       onTouchEnd={e=>{if(touch.current!=null && touch.current-e.changedTouches[0].clientY>30) onOpenMore();}}
-      className="mobile-bottom-nav z-30 border-t border-line bg-surface/95 backdrop-blur-md shadow-[0_-4px_16px_-6px_rgba(15,26,22,0.12)] lg:hidden pb-safe no-print"
+      className="mobile-bottom-nav z-30 border-t border-line bg-surface lg:hidden pb-safe no-print"
     >
-      <button type="button" data-tour="mobile-more" aria-label="Open all pages" onClick={onOpenMore} className="flex h-6 w-full items-center justify-center">
-        <span className="h-1 w-10 rounded-full bg-ink/25"/>
-      </button>
       <div className="flex items-stretch px-1">
         {tabs.map((t) => {
           const isActive = t.id === lit;
@@ -1678,64 +1857,24 @@ function MobileBottomNav({ active, onOpenMore }) {
               aria-current={isActive ? 'page' : undefined}
               className={cx(
                 'flex min-h-[48px] min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-2xs font-medium transition',
-                isActive ? 'text-brand' : 'text-muted',
+                isActive ? 'text-ink' : 'text-muted',
               )}
             >
-              <span className={cx('flex h-6 w-10 shrink-0 items-center justify-center rounded-full', isActive && 'bg-brand-soft text-brand')}>
+              <span className="flex h-6 w-10 shrink-0 items-center justify-center">
                 {t.icon}
               </span>
               <span className="max-w-full truncate leading-tight">{t.label}</span>
             </a>
           );
         })}
+        <button type="button" data-tour="mobile-more" aria-label="Open the menu" aria-haspopup="dialog" onClick={onOpenMore}
+          className={cx('flex min-h-[48px] min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-2xs font-medium', lit ? 'text-muted' : 'text-ink')}>
+          <span className="flex h-6 w-10 items-center justify-center">{icon(<path d="M4 7h16M4 12h16M4 17h16" />)}</span>
+          <span className="leading-tight">Menu</span>
+        </button>
       </div>
     </nav>,
     document.body,
-  );
-}
-
-/** Section title, every page in the section, then related settings (F-259). Styled like the Deals bar. */
-/**
- * On a phone the tabs are always one line in their own box, and the page's buttons sit under the box.
- * One bar per page: section title, its tabs, then the page's own (i) hint and buttons (PageHeader
- * puts them in the two slots) and links to related settings.
- */
-function SectionBar({ bar, setInfoSlot, setActionsSlot }) {
-  const tabbed = bar.tabs.length > 1;
-  const strip = useTabInView(bar.tabs.find((t) => t.active)?.href, window.location.hash);
-  return (
-    <div data-tour="section-bar" className="sm:panel mb-3 sm:mb-4 space-y-2 no-print sm:flex sm:items-center sm:gap-x-3 sm:space-y-0 sm:px-3">
-      <div className="panel flex items-center gap-x-2 px-2.5 sm:contents">
-      <Heading as="h1" size="page" className={cx('shrink-0 py-1.5', tabbed && 'max-sm:sr-only')}>{bar.title}</Heading>
-      {tabbed && (
-        <nav ref={strip} aria-label={`Pages in ${bar.title}`} className="no-scrollbar flex min-w-0 flex-1 gap-0.5 self-stretch overflow-x-auto sm:flex-initial">
-          {bar.tabs.map((t) => (t.pages ? (
-            <ActionsMenu key={t.href} label={`${t.label} pages`} items={t.pages.map((p) => ({ label: p.label, selected: p.active, onClick: () => navigate(p.href) }))}
-              trigger={({ open, toggle }) => (
-                <button type="button" aria-current="page" aria-haspopup="true" aria-expanded={open} onClick={toggle} className={cx(tabClass(true), 'flex items-center gap-1 py-2.5 sm:py-2')}>
-                  {bar.page === t.label ? t.label : `${t.label}: ${bar.page}`}<Glyph name="down" />
-                </button>
-              )} />
-          ) : (
-            <a key={t.href} href={t.href} aria-current={t.active ? 'page' : undefined}
-              className={cx(tabClass(t.active), 'flex items-center py-2.5 sm:py-2')}>
-              {t.label}
-            </a>
-          )))}
-        </nav>
-      )}
-      <span ref={setInfoSlot} className="flex shrink-0 items-center empty:hidden" />
-      <span className="hidden flex-1 sm:block" />
-      {bar.extras.length > 0 && (
-        <span className="ml-auto flex shrink-0 items-center sm:order-last sm:ml-0">
-          {bar.extras.map((x) => (
-            <IconButton key={x.href} href={x.href} icon="settings" label={x.label} />
-          ))}
-        </span>
-      )}
-      </div>
-      <div ref={setActionsSlot} data-tour="section-actions" className="no-scrollbar flex min-w-0 flex-nowrap items-center gap-1.5 overflow-x-auto empty:hidden sm:shrink-0 sm:justify-end sm:overflow-visible sm:py-1.5" />
-    </div>
   );
 }
 
@@ -1745,7 +1884,7 @@ const KEEP_MOUNTED = ['email', 'finance', 'settings', 'portfolio', 'owners', 're
 function pageKey(route) {
   const [section, id] = route;
   if (KEEP_MOUNTED.includes(section)) return section;
-  if (['deal', 'property'].includes(section)) return `${section}/${id}`;
+  if (['deal', 'property', 'contact', 'company'].includes(section)) return `${section}/${id}`;
   return route.join('/');
 }
 
@@ -1775,6 +1914,8 @@ function Shell() {
   const pages = useRef(new Map()); // page key -> what was last drawn for it
   const [infoSlot, setInfoSlot] = useState(null);
   const [actionsSlot, setActionsSlot] = useState(null);
+  const [phoneSlot, setPhoneSlot] = useState(null);
+  const [taken, setTaken] = useState(false); // the page's own menu is in the phone's top bar
   // Signed in, your account's look wins over the one last used on this device.
   const look = session.status === 'ready' ? JSON.stringify(session.preferences?.appearance || null) : undefined;
   useEffect(() => { if (look !== undefined) applyAppearance(JSON.parse(look)); }, [look]);
@@ -1800,10 +1941,7 @@ function Shell() {
         e.preventDefault();
         setMenuOpen(false);
         clearChord();
-        if (!window.matchMedia('(min-width:1024px)').matches) setSearchOpen(true);
-        const input = [...document.querySelectorAll('input[aria-label="Search everything"]')].find(el => el.offsetWidth);
-        input?.focus();
-        input?.select();
+        setSearchOpen(true);
         return;
       }
       if (e.metaKey || e.ctrlKey || e.altKey || isTypingTarget(e.target)) return;
@@ -1892,8 +2030,8 @@ function Shell() {
     case 'lists': page = <ListsPage id={id} />; break;
     case 'contacts': page = <ContactsPage initialTab="contacts" />; break;
     case 'companies': page = <ContactsPage initialTab="companies" />; break;
-    case 'contact': page = <ContactPage id={id} />; break;
-    case 'company': page = <CompanyPage id={id} />; break;
+    case 'contact': page = <ContactPage key={id} id={id} tab={tab} />; break;
+    case 'company': page = <CompanyPage key={id} id={id} tab={tab} />; break;
     case 'growth': page=<Investor/>; break;
     case 'finance': page = <FinancePage tab={id} />; break;
     case 'dashboards': page = id === 'finance' ? <Redirect to="/finance" /> : <DashboardsPage id={id} />; break; // Finance › Overview took that one in
@@ -1911,58 +2049,70 @@ function Shell() {
   const decisions = allowed && session.isOwner && id && (['property','deal','contact','company','project','entity','statement','viewings','calls','tasks'].includes(section) || (section==='recipes' && id==='runs' && tab));
   const bar = sectionBarFor(section, id, { canNavigate: session.canOpen, isOwner: session.status !== 'ready' || session.isAdmin });
 
+  const [names, setNames] = useState({});
+  const tellName = useCallback((path, name, phone) => setNames((all) => (all[path]?.name === name ? all : { ...all, [path]: { name, phone } })), []);
+  const recordName = names[`${section}/${id}`];
+  const crumbs = breadcrumbs(section, id);
+  const phoneTitle = recordName?.phone ? recordName.name : crumbs.at(-1)[0];
+  if (recordName && section !== 'settings') crumbs[crumbs.length - 1] = [recordName.name, crumbs.at(-1)[1]];
+  const pinned = pinFor(session, route, bar);
+  const pin = pinned && <StarButton {...pinned} />;
+  // On a phone the page's buttons sit in the top bar, and the star joins its menu there.
+  const phoneBar = { slot: phoneSlot, pin: pinned && { label: pinned.label, icon: 'star', onClick: pinned.onClick }, setTaken };
   const barContext = bar ? { title: bar.title, tab: bar.page, group: bar.tabs.find((t) => t.active)?.label, infoSlot, actionsSlot } : null;
 
   return (
-    <div className="relative isolate min-h-screen min-h-[100dvh] bg-paper">
+    <div className="relative isolate min-h-screen min-h-[100dvh] bg-surface">
       {/* First Tab stop, out of sight until it has the keyboard. The address is a page name here, so it can't be a # link. */}
       <Button variant="primary" className="skip-link no-print" onClick={() => content.current?.focus()}>Skip to content</Button>
       <div aria-hidden="true" className="page-background no-print pointer-events-none fixed inset-x-0 bottom-0 top-[calc(52px+env(safe-area-inset-top))] -z-20 lg:top-0" />
       <DataBackground />
-      <aside aria-label="Side menu" className="fixed inset-y-0 left-0 z-30 hidden w-[216px] lg:block no-print">
-        <Sidebar active={active} settings={id} />
+      <aside aria-label="Side menu" className="fixed inset-y-0 left-0 z-30 hidden w-[232px] lg:block no-print">
+        <Sidebar active={active} settings={id} onOpenSearch={() => setSearchOpen(true)} onOpenHelp={() => setShortcutsOpen(true)} />
       </aside>
       {/* Solid, and its colour carries on above it, so nothing shows through or over it when the page is pulled down. */}
-      <header className="sticky top-0 z-30 bg-menu pt-safe shadow-sm before:absolute before:inset-x-0 before:bottom-full before:h-screen before:bg-menu lg:hidden no-print">
-        <div className="flex h-[52px] items-center gap-1 px-2.5">
-          <button type="button" aria-label="Go back" title="Back to the page you were on before" onClick={goBack} className="-ml-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-white hover:bg-white/10"><Glyph name="left" className="!h-5 !w-5" /></button>
-          <Logo small />
+      <header className="sticky top-0 z-30 border-b border-line bg-menu pt-safe before:absolute before:inset-x-0 before:bottom-full before:h-screen before:bg-menu lg:hidden no-print">
+        <div className="flex h-[51px] items-center gap-1 px-2.5">
+          {here === '' ? <span className="pl-1"><Logo small /></span> : <>
+            <button type="button" aria-label="Go back" title="Back to the page you were on before" onClick={goBack} className="-ml-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-menu-ink/80 hover:bg-menu-soft"><Glyph name="left" className="!h-5 !w-5" /></button>
+            <span className="min-w-0 truncate text-base font-semibold text-menu-ink">{bar?.title || phoneTitle}</span>
+          </>}
           <div className="ml-auto flex items-center gap-0.5">
+            {!taken && pin}
             <SidebarWorkspaceCard top />
-            <NotificationBellButton mobile />
             <button
               type="button"
               data-tour="search-mobile"
-              onClick={() => setSearchOpen((o) => !o)}
+              onClick={() => setSearchOpen(true)}
               aria-expanded={searchOpen}
+              aria-haspopup="dialog"
               aria-label="Search"
-              className={cx('flex h-9 w-9 items-center justify-center rounded-lg text-white hover:bg-white/10', keptSearch ? 'bg-brand-bright text-onbright' : searchOpen && 'bg-white/10 text-brand-bright')}
+              className={cx('flex h-9 w-9 items-center justify-center rounded-lg hover:bg-menu-soft', keptSearch ? 'text-menu-key' : 'text-menu-ink/80')}
             >
-              {icon(<><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></>)}
+              <Glyph name="search" className="h-[18px] w-[18px]" />
             </button>
-            <AccountMenu />
+            <NotificationBellButton mobile />
+            <span ref={setPhoneSlot} className="flex items-center gap-0.5 empty:hidden" />
           </div>
         </div>
-        {searchOpen && <div className="px-3 pb-2.5"><SearchBox autoFocus onDone={() => setSearchOpen(false)} /></div>}
       </header>
-      {menuOpen && <MobileMenu active={active} close={() => setMenuOpen(false)} onOpenHelp={() => setShortcutsOpen(true)} />}
-      <div className="lg:ml-[216px]"><TopBar section={section} id={id} onOpenShortcuts={() => setShortcutsOpen(true)} /></div>
+      {menuOpen && <MobileMenu active={active} close={() => setMenuOpen(false)} onOpenHelp={() => setShortcutsOpen(true)} onOpenSearch={() => setSearchOpen(true)} />}
       {session.isOwner && session.can('recipes') && session.status==="ready" && <Countdowns key={session.me?.user?.id}/>}
-      <main ref={content} tabIndex={-1} className="main-mobile-pad outline-none px-3 py-3 sm:px-5 sm:py-3.5 lg:ml-[216px] lg:px-6 lg:py-4">
+      <main ref={content} tabIndex={-1} className="main-mobile-pad relative outline-none lg:ml-[232px]">
+        <PageBar bar={bar} crumbs={crumbs} tile={active} pin={pin} setInfoSlot={setInfoSlot} setActionsSlot={setActionsSlot} />
         {/* Every page uses the full width (F-258). */}
-        <div className="w-full">
+        <div className="page-space w-full px-3 py-3 sm:px-5 lg:py-4">
           <AppStatusBar />
-          {bar && <SectionBar bar={bar} setInfoSlot={setInfoSlot} setActionsSlot={setActionsSlot} />}
           {server.status === 'error' && <div role="alert" className="mb-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">Deals could not be saved. {server.error}</div>}
           {/* The page, and behind it any page with a window folded beside Ask (F-562). */}
           {[...new Set([here, ...withDocked])].filter((k) => k === here || pages.current.has(k)).sort().map((k) => (
             <div key={k} hidden={k !== here}>
               <PageOwner.Provider value={k}>
                 <PageErrorBoundary resetKey={k === here ? route.join('/') : k}>
-                  <SectionBarContext.Provider value={k === here ? barContext : null}>
+                  <RecordNameContext.Provider value={tellName}><SectionBarContext.Provider value={k === here ? barContext : null}><PhoneBarContext.Provider value={k === here ? phoneBar : null}>
                     {k === here && decisions && <Suspense fallback={null}><RecordDecisions recordPath={section==='recipes' ? '/recipes/runs/'+tab : '/'+section+'/'+id}/></Suspense>}
                     <Suspense fallback={<PageLoading />}>{k === here ? page : pages.current.get(k)}</Suspense>
-                  </SectionBarContext.Provider>
+                  </PhoneBarContext.Provider></SectionBarContext.Provider></RecordNameContext.Provider>
                 </PageErrorBoundary>
               </PageOwner.Provider>
             </div>
@@ -1978,6 +2128,7 @@ function Shell() {
       {section !== 'chat' && session.canOpen('chat') && <Suspense fallback={null}><ChatLauncher hideOnPhone={section === 'email' && !!id} /></Suspense>}
       <Suspense fallback={null}><FeedbackTab route={route} /></Suspense>
       <NotificationCenterPanel />
+      <CommandPalette open={searchOpen} onClose={() => setSearchOpen(false)} />
       <ShortcutsModal open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} section={section} />
     </div>
   );

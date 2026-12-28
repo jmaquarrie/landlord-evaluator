@@ -440,7 +440,7 @@ export async function defaultAgentFor(db, role = null, explicit = null) {
     if (direct) return direct;
     const parent={
       recipe_email:'recipes_builder',recipe_review:'recipes',call_next:'calls',
-      email:'email_drafts',listing_contact:'research',invoice:'finance',weekly:'finance',month_note:'finance',
+      email:'email_drafts',listing_contact:'research',invoice:'finance',weekly:'finance',month_note:'finance',record_summary:'chat',
     }[role];
     if(parent && pick(parent)) return pick(parent);
     if (['recipe_email','recipes_builder','call_next'].includes(role) && pick('recipes')) return pick('recipes');

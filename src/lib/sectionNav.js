@@ -24,7 +24,7 @@ export const SECTION_BARS = [
     title: 'Dashboards',
     tabs: [
       page('dashboards', 'Dashboards', '#/dashboards', ['dashboards']),
-      page('reports', 'Report Marketplace', '#/reports', ['reports'], { hideWithId: true }),
+      page('reports', 'Reports', '#/reports', ['reports'], { hideWithId: true }),
     ],
     extras: [],
   },
@@ -48,22 +48,26 @@ export const SECTION_BARS = [
     key: 'portfolio',
     title: 'Portfolio',
     tabs: [
-      page('portfolio', 'My Properties', '#/portfolio', ['portfolio'], { when: (id) => !OWNER_IDS.includes(id) }),
-      { id: 'deals', label: 'Deals', pages: [
-        { label: 'Pipeline', href: '#/deals', sections: ['deals'] },
-        { label: 'Buy box & assumptions', href: '#/buy-box', sections: ['buy-box', 'assumptions'] },
-        { label: 'Outreach', href: '#/outreach', sections: ['outreach'], hideWithId: true },
-      ] },
-      page('deal-inbox', 'Opportunities', '#/deal-inbox', ['deal-inbox']),
-      { id: 'areas', label: 'Research', pages: [
-        { label: 'Area finder', href: '#/areas', sections: ['areas'] },
-        { label: 'Rents', href: '#/rents', sections: ['rents'] },
-      ] },
+      page('portfolio', 'Properties', '#/portfolio', ['portfolio'], { when: (id) => !OWNER_IDS.includes(id) }),
       page('rental-rules', 'Rental rules', '#/rental-rules', ['rental-rules']),
       page('owners', 'Owners', '#/owners', ['owners', 'portfolio'], { when: (id) => !id || OWNER_IDS.includes(id) }),
     ],
     extras: [
       { label: 'Rules and thresholds', href: '#/settings/rules', ownerOnly: true, sections: ['portfolio', 'rental-rules'] },
+    ],
+  },
+  {
+    key: 'deals',
+    title: 'Deals',
+    tabs: [
+      page('deals', 'Pipeline', '#/deals', ['deals']),
+      page('deal-inbox', 'Opportunities', '#/deal-inbox', ['deal-inbox']),
+      page('areas', 'Area finder', '#/areas', ['areas']),
+      page('rents', 'Rents', '#/rents', ['rents']),
+      page('deals', 'Buy box', '#/buy-box', ['buy-box', 'assumptions']),
+      page('deals', 'Outreach', '#/outreach', ['outreach'], { hideWithId: true }),
+    ],
+    extras: [
       { label: 'Deal research settings', href: '#/settings/research', ownerOnly: true, sections: DEAL_PAGES },
     ],
   },
@@ -71,13 +75,14 @@ export const SECTION_BARS = [
     key: 'work',
     title: 'Work',
     tabs: [
-      page('projects', 'Projects & tasks', '#/tasks', ['tasks']),
-      page('tenant-projects', 'Tenant projects', '#/tenant-projects', ['tenant-projects']),
-      page('maintenance', 'Maintenance projects', '#/maintenance', ['maintenance']),
+      // One list. Which kind of project shows is a choice on the page, and each choice keeps its address.
+      { id: 'projects', label: 'Projects & tasks', pages: [
+        { label: 'Projects & tasks', href: '#/tasks', sections: ['tasks'] },
+        { label: 'Tenant projects', href: '#/tenant-projects', sections: ['tenant-projects'] },
+        { label: 'Maintenance projects', href: '#/maintenance', sections: ['maintenance'] },
+      ] },
     ],
-    extras: [
-      { label: 'Project templates', href: '#/settings/templates', ownerOnly: true, sections: ['tasks', 'tenant-projects', 'maintenance'] },
-    ],
+    extras: [], // Project templates is in the page's Actions menu
   },
   {
     key: 'finance',
@@ -91,6 +96,7 @@ export const SECTION_BARS = [
   {
     key: 'contacts',
     title: 'Contacts',
+    ownTabs: true, // its views, companies and smart lists are the first menu over the list (ContactViews.jsx)
     tabs: [
       page('contacts', 'Contacts', '#/contacts', ['contacts']),
       page('lists', 'Smart lists', '#/lists', ['lists']),
@@ -160,6 +166,7 @@ export function sectionBarFor(section, id, { canNavigate = () => true, isOwner =
       key: bar.key,
       title: bar.title,
       page: current.label,
+      ownTabs: Boolean(bar.ownTabs),
       tabs: bar.tabs.filter((t) => canNavigate(t.id)).map((t) => ({
         label: t.label,
         href: t.pages[0].href,

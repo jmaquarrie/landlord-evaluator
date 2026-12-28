@@ -15,7 +15,7 @@ import CalendarDays, { entryStyle, KINDS } from '../components/CalendarDays.jsx'
 import CalendarSync from '../components/CalendarSync.jsx';
 import AgentReply from '../components/AgentReply.jsx';
 import ViewingChecklist, { RepairEstimate } from '../components/ViewingChecklist.jsx';
-import { ErrorNotice, Loading, PageHeader, RequireServer } from '../components.jsx';
+import { ErrorNotice, PageHeader, RequireServer, SkeletonCards } from '../components.jsx';
 import { useSession } from '../session.jsx';
 import { hashQuery, useNewLink } from '../../router.js';
 import { CALL_READ_NOTE, useCallDetails } from '../useCallDetails.js';
@@ -515,10 +515,10 @@ function ViewingDetailModal({ viewing, entities, contacts, companies, projects, 
             )}
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            {googleLink && <Button size="sm" href={googleLink} target="_blank" rel="noreferrer">Open in Google</Button>}
-            {viewing.deal_id && <Button size="sm" href={`#/deal/${viewing.deal_id}`}>Open deal</Button>}
-            {viewing.property_id && <Button size="sm" href={`#/property/${viewing.property_id}`}>Open property</Button>}
-            {mapAddress && <Button size="sm" href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(mapAddress)}`} target="_blank" rel="noreferrer">Maps</Button>}
+            {googleLink && <Button href={googleLink} target="_blank" rel="noreferrer">Open in Google</Button>}
+            {viewing.deal_id && <Button href={`#/deal/${viewing.deal_id}`}>Open deal</Button>}
+            {viewing.property_id && <Button href={`#/property/${viewing.property_id}`}>Open property</Button>}
+            {mapAddress && <Button href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(mapAddress)}`} target="_blank" rel="noreferrer">Maps</Button>}
           </div>
         </div>
 
@@ -700,19 +700,19 @@ function CalendarView({ initialId = null }) {
             <IconButton icon="right" label={`Next ${view}`} onClick={() => move(1)} />
           </div>
           <div className="flex items-center gap-1 sm:gap-2">
-            <Button size="sm" onClick={() => setFocus(todayIso)}>Today</Button>
+            <Button onClick={() => setFocus(todayIso)}>Today</Button>
             <Segmented label="Calendar view" value={view} onChange={setView} options={VIEWS} />
           </div>
         </div>
 
         {data.loading && !data.data ? (
-          <Loading />
+          <div className="p-3 sm:p-4"><SkeletonCards count={6} /></div>
         ) : view !== 'month' ? (
           <CalendarDays days={days} rows={viewings} onOpen={openEntry} onDay={view === 'week' ? (iso) => { setFocus(iso); setView('day'); } : undefined}
             onAdd={(iso, time) => { setStartTime(time); setScheduleDate(iso); }} />
         ) : (
           <div className="w-full overflow-hidden">
-            <div className="grid grid-cols-7 border-b border-line bg-paper text-center text-2xs font-semibold uppercase tracking-wide text-muted">
+            <div className="grid grid-cols-7 border-b border-line bg-paper text-center text-xs font-medium text-muted">
               {WEEKDAYS.map((d) => (
                 <div key={d} className="py-1.5 sm:py-2">
                   <span className="sm:hidden">{d.slice(0, 1)}</span>
@@ -739,7 +739,7 @@ function CalendarView({ initialId = null }) {
                         type="button"
                         aria-label={`${dayMonth(cell.iso)}: ${list.length ? `${list.length} on this day, ` : ''}new event`}
                         className={cx(
-                          'inline-flex h-6 w-6 items-center justify-center rounded-full text-2xs font-medium sm:text-xs',
+                          'inline-flex h-6 w-6 items-center justify-center rounded-full text-2xs font-medium',
                           isToday ? 'bg-solid text-white font-semibold' : cell.inMonth ? 'text-ink' : 'text-muted',
                         )}
                       >

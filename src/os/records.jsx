@@ -118,7 +118,7 @@ export function RecordModal({ title, path, record, fields, defaults = {}, custom
               ))}
             </ul>
           )}
-          <Button size="sm" onClick={() => picker.current?.click()}>Choose files</Button>
+          <Button onClick={() => picker.current?.click()}>Choose files</Button>
           <input ref={picker} type="file" multiple className="hidden" aria-label="Choose files" onChange={(e) => { setFiles([...files, ...e.target.files]); e.target.value = ''; }} />
         </div>
       ))}

@@ -121,7 +121,7 @@ export default function PublicSignPage({ token }) {
                 </div>
                 <div className="flex items-center gap-2">
                   <Tag tone={done ? 'success' : 'check'}>{done ? 'Signed' : 'Awaiting signature'}</Tag>
-                  <Button size="sm" href={`/api/public/sign/${encToken}/file`} target="_blank" rel="noreferrer">View document</Button>
+                  <Button href={`/api/public/sign/${encToken}/file`} target="_blank" rel="noreferrer">View document</Button>
                 </div>
               </div>
 
@@ -151,7 +151,7 @@ export default function PublicSignPage({ token }) {
                     <Field label="Type your full name">
                       <Input value={typedName} onChange={(e) => setTypedName(e.target.value)} placeholder="Your full name" />
                       {typedName.trim() && (
-                        <div className="mt-2 rounded-lg border border-line bg-surface px-4 py-3 font-display text-2xl italic text-ink">
+                        <div className="mt-2 rounded-lg border border-line bg-surface px-4 py-3 font-display text-xl italic text-ink">
                           {typedName.trim()}
                         </div>
                       )}
@@ -160,7 +160,7 @@ export default function PublicSignPage({ token }) {
                     <div className="space-y-2">
                       <div className="flex items-center justify-between">
                         <span className="text-sm font-medium text-ink">Draw your signature below</span>
-                        <Button size="sm" onClick={clearCanvas}>Clear</Button>
+                        <Button onClick={clearCanvas}>Clear</Button>
                       </div>
                       <canvas
                         ref={canvasRef}

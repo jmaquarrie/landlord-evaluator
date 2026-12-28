@@ -27,11 +27,11 @@ export default function SigningPanel({ entityId, recordType, recordId, canWrite 
 
   const reqs = useLoad(
     () => (recordId ? api.get('/api/signing', { record_type: recordType, record_id: recordId }) : Promise.resolve([])),
-    [recordType, recordId || ''],
+    `signing:${recordType}:${recordId || ''}`,
   );
   const attachments = useLoad(
     () => (open && recordId ? api.get(`/api/attachments/${recordType}/${recordId}`) : Promise.resolve([])),
-    [open, recordType, recordId || ''],
+    `signing-atts:${open}:${recordType}:${recordId || ''}`,
   );
 
   const create = async () => {
@@ -76,7 +76,7 @@ export default function SigningPanel({ entityId, recordType, recordId, canWrite 
     <Card
       title="E-signatures"
       info="Built-in signing links with SHA-256 document hashing and an Audit Certificate PDF."
-      actions={canWrite ? <Button size="sm" onClick={() => { setLastUrl(''); setOpen(true); }}>Request signature</Button> : null}
+      actions={canWrite ? <Button onClick={() => { setLastUrl(''); setOpen(true); }}>Request signature</Button> : null}
     >
       <ErrorNotice error={reqs.error} onRetry={reqs.reload} />
       {reqs.loading ? <Loading /> : (reqs.data || []).length === 0 ? (
@@ -96,12 +96,12 @@ export default function SigningPanel({ entityId, recordType, recordId, canWrite 
               </div>
               <div className="flex items-center gap-1.5">
                 {r.certificate_attachment_id && (
-                  <Button size="sm" href={`/api/attachments/${r.certificate_attachment_id}`} target="_blank" rel="noreferrer">
+                  <Button href={`/api/attachments/${r.certificate_attachment_id}`} target="_blank" rel="noreferrer">
                     Certificate
                   </Button>
                 )}
                 {canWrite && ['sent', 'viewed'].includes(r.status) && (
-                  <Button size="sm" onClick={() => revoke(r.id)}>Revoke</Button>
+                  <Button onClick={() => revoke(r.id)}>Revoke</Button>
                 )}
               </div>
             </li>

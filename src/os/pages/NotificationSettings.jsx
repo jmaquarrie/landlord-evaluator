@@ -117,7 +117,7 @@ export default function NotificationSettings() {
               {enabledCount} of {available.length} enabled
             </Tag>
             {nc && (
-              <Button size="sm" onClick={() => nc.setOpen(true)}>
+              <Button onClick={() => nc.setOpen(true)}>
                 Open panel
               </Button>
             )}
@@ -137,7 +137,7 @@ export default function NotificationSettings() {
           <div className="space-y-4">
             <div className="flex flex-wrap items-center gap-2">
               <Button
-                size="sm"
+               
                 variant="secondary"
                 disabled={saving || enabledCount === available.length}
                 onClick={enableAll}
@@ -145,7 +145,7 @@ export default function NotificationSettings() {
                 Enable all
               </Button>
               <Button
-                size="sm"
+               
                 variant="secondary"
                 disabled={saving || enabledCount === 0}
                 onClick={disableAll}
@@ -199,7 +199,7 @@ export default function NotificationSettings() {
               : 'No active notifications are currently hidden.'}
           </p>
           <Button
-            size="sm"
+           
             variant="secondary"
             disabled={restoring || dismissedCount === 0}
             onClick={restoreDismissed}

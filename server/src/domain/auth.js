@@ -245,13 +245,20 @@ export function validatePreferencesPatch(body = {}) {
     if (raw !== null && (typeof raw !== 'object' || Array.isArray(raw))) throw badRequest('appearance must be an object or null');
     // Names of choices only; the app knows what each one looks like and ignores any it doesn't.
     const look = {};
-    for (const key of ['mode', 'accent', 'menu', 'font', 'text', 'page', 'pattern']) {
+    for (const key of ['mode', 'accent', 'menu', 'font', 'text', 'page', 'pattern', 'look']) {
       if (raw?.[key] === undefined) continue;
       if (!/^[a-z]{1,20}$/.test(raw[key])) throw badRequest(`Unknown appearance choice for ${key}`);
       look[key] = raw[key];
     }
     for (const key of ['background', 'motion']) if (raw?.[key] !== undefined) look[key] = raw[key] === true;
     patch.appearance = raw === null ? null : look;
+  }
+  if (Object.prototype.hasOwnProperty.call(body, 'pinned')) {
+    // Pages and records kept in the menu (src/lib/pinned.js).
+    const raw = body.pinned;
+    if (!Array.isArray(raw) || raw.length > 12 || raw.some((p) => typeof p?.path !== 'string' || !/^\/[\w/-]{1,120}$/.test(p.path)
+      || typeof p.label !== 'string' || !p.label.trim() || p.label.length > 80)) throw badRequest('Invalid pinned pages');
+    patch.pinned = raw.map(({ path, label }) => ({ path, label: label.trim() }));
   }
   if (Object.prototype.hasOwnProperty.call(body, 'sidebarNav')) {
     const raw = body.sidebarNav;

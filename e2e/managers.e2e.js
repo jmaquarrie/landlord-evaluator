@@ -37,7 +37,8 @@ test('typing the address of any other page says it is not theirs', async ({ page
 test('search does not offer pages they do not have', async ({ page, open, isMobile }) => {
   test.skip(isMobile, 'the same search opens from a button on a phone');
   await open('/');
-  const search = page.getByPlaceholder(/Search or run/).first();
+  await page.getByRole('button', { name: /Search or run/i }).first().click();
+  const search = page.getByLabel('Search everything');
   await search.fill('finance');
   await page.waitForTimeout(600);
   await expect(page.locator('a[href^="#/finance"], a[href^="#/settings/ai"]')).toHaveCount(0);

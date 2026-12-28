@@ -17,7 +17,7 @@ const bedsName = (b) => (b === 'all' ? 'All homes' : b === '0' ? 'Studio' : `${b
 function LocalRents({ rents, district, missing, beds }) {
   const own = rents?.beds;
   const others = (rents?.byBeds || []).filter((r) => r !== own && r.bedrooms !== own?.bedrooms);
-  const upload = <a className="text-brand underline" href="#/settings/server">Settings › Import</a>;
+  const upload = <a className="text-ink underline decoration-edge underline-offset-2" href="#/settings/server">Settings › Import</a>;
   return (
     <Card title="Local rents" subtitle={district ? `ONS private rents · ${district}` : 'ONS private rents'}>
       {!rents ? (
@@ -28,7 +28,7 @@ function LocalRents({ rents, district, missing, beds }) {
         <div className="space-y-3">
           {own && <div>
             <div className="text-xs text-muted">{bedsName(own.bedrooms)} · {monthName(own.month)}</div>
-            <div className="font-display text-2xl font-semibold">{gbp(own.rent)} <span className="text-sm font-normal text-muted">a month</span></div>
+            <div className="font-display text-xl font-semibold">{gbp(own.rent)} <span className="text-sm font-normal text-muted">a month</span></div>
           </div>}
           {missing === 'beds' && <p className="text-sm text-muted">Add the number of bedrooms under Property details to see the rent for this size.</p>}
           {missing === 'size' && <p className="text-sm text-muted">The ONS file has no figure for {beds} bedroom{beds === 1 ? '' : 's'} here.</p>}
@@ -58,18 +58,18 @@ export function AreaReport({ data, onUseEpc, canWrite = false, ownRents = false 
       <div className="grid gap-3 sm:gap-4 lg:grid-cols-2">
         <Card title="Energy certificate" subtitle={`EPC register${data.postcode ? ` · ${data.postcode}` : ''}`}>
           {!epc ? <p className="text-sm text-muted">Not checked.</p> : !epc.configured ? (
-            <p className="text-sm text-muted">Not set up. Add a free key in <a className="font-medium text-brand hover:underline" href="#/settings/property-data">Settings › Property data</a>.</p>
+            <p className="text-sm text-muted">Not set up. Add a free key in <a className="font-medium text-ink hover:underline" href="#/settings/property-data">Settings › Property data</a>.</p>
           ) : epc.match ? (
             <div className="space-y-2">
               <div className="flex items-center gap-3">
-                <span className="font-display text-4xl font-bold">{epc.match.band || '?'}</span>
+                <span className="font-display text-4xl font-semibold">{epc.match.band || '?'}</span>
                 <div className="text-sm">
                   <div className="font-medium">{epc.match.address}</div>
                   <div className="text-muted">Lodged {dayMonth(epc.match.lodged)} · valid to {dayMonth(epc.match.expires)}{epc.match.floorArea ? ` · ${epc.match.floorArea} m²` : ''}</div>
                 </div>
               </div>
               {epc.match.band && 'EFG'.includes(epc.match.band) && <Notice tone="warning">Band {epc.match.band}: check the minimum standard for letting before you renew a tenancy.</Notice>}
-              {onUseEpc && canWrite && epc.match.certificate && <Button size="sm" onClick={() => onUseEpc(epc.match)}>Record as the EPC check</Button>}
+              {onUseEpc && canWrite && epc.match.certificate && <Button onClick={() => onUseEpc(epc.match)}>Record as the EPC check</Button>}
             </div>
           ) : (
             <p className="text-sm text-muted">No certificate on the register matches this address. {certs.length ? `${certs.length} others at this postcode.` : ''}</p>
@@ -154,7 +154,7 @@ export function DealArea({ deal }) {
   const report = useLoad(() => (go && deal.postcode ? api.get('/api/area', { postcode: deal.postcode, address: deal.address, beds: deal.beds }) : Promise.resolve(null)), `area-${deal.id}-${go}`);
   if (session.status !== 'ready' || !deal.postcode) return null;
   return (
-    <Card title="Area data" actions={!go && <Button size="sm" onClick={() => setGo(true)}>Look up</Button>}>
+    <Card title="Area data" actions={!go && <Button onClick={() => setGo(true)}>Look up</Button>}>
       {go && (report.loading ? <Loading /> : report.error ? <ErrorNotice error={report.error} onRetry={report.reload} /> : report.data && <AreaReport data={report.data} />)}
     </Card>
   );

@@ -31,7 +31,7 @@ export function ReportWithRecords({ result, run, ...chart }) {
     <div className="relative">
       <ReportChart {...chart} result={result} onPick={setPicked} />
       {!asTable && result.totals?.totalRecords > 0 && (
-        <Button size="sm" className="no-print sr-only focus:not-sr-only" onClick={() => setPicked({ group: null, split: null, label: '' })}>Records behind this report</Button>
+        <Button className="no-print sr-only focus:not-sr-only" onClick={() => setPicked({ group: null, split: null, label: '' })}>Records behind this report</Button>
       )}
       {picked && <Records picked={picked} result={result} run={run} onClose={close} />}
     </div>
@@ -63,7 +63,7 @@ export function BookLines({ pick, filter, onClose }) {
     <Behind title={pick.title} onClose={onClose} open={{ href: `#/finance/transactions?${list}`, label: 'Open in Transactions' }}
       about={load.data && `${lines.length} ${lines.length === 1 ? 'line' : 'lines'} · ${pounds(side === 'income' ? total : -total)}`}>
       {!pick.category && (
-        <div className="mb-2 px-4"><Segmented size="sm" label="Money in or costs" value={side} onChange={setSide} options={[{ value: 'income', label: 'Money in' }, { value: 'costs', label: 'Costs' }]} /></div>
+        <div className="mb-2 px-4"><Segmented label="Money in or costs" value={side} onChange={setSide} options={[{ value: 'income', label: 'Money in' }, { value: 'costs', label: 'Costs' }]} /></div>
       )}
       <div className="px-4"><ErrorNotice error={load.error} onRetry={load.reload} /></div>
       {load.loading && !load.data ? <Loading /> : load.data && (

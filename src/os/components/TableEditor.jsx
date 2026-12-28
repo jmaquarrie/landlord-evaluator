@@ -39,7 +39,7 @@ export default function TableEditor({ table = null, onSaved, onClose }) {
               <IconButton icon="close" label={`Remove ${c.label || 'column'}`} disabled={columns.length === 1} onClick={() => setColumns(columns.filter((_, j) => j !== i))} />
             </div>
           ))}
-          <Button size="sm" disabled={columns.length >= MAX_COLUMNS} onClick={() => { setColumns([...columns, { label: '', type: 'text', row: next }]); setNext(next + 1); }}>Add column</Button>
+          <Button disabled={columns.length >= MAX_COLUMNS} onClick={() => { setColumns([...columns, { label: '', type: 'text', row: next }]); setNext(next + 1); }}>Add column</Button>
         </div>
     </FormModal>
   );

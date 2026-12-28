@@ -33,7 +33,7 @@ export function CategoryCell({ line, categories, onSaved, onOpen }) {
   const wake = () => setActive(true);
   return (
     <span onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
-      <Picker size="sm" look="quiet" className="w-44" aria-label={`Category for ${line.description || 'this line'}`} disabled={busy}
+      <Picker look="quiet" className="w-44" aria-label={`Category for ${line.description || 'this line'}`} disabled={busy}
         value={current?.url || ''} onPointerDown={wake} onFocus={wake} onBlur={() => setActive(false)} onChange={(e) => save(e.target.value)}>
         {!current && <option value="">{busy ? 'Saving…' : 'Choose category'}</option>}
         {active ? <CategoryOptions categories={categories} /> : current && <option value={current.url}>{current.description}</option>}
@@ -91,7 +91,7 @@ function Part({ line, part, onSaved }) {
       <ErrorNotice error={error} />
       <div className="flex items-center justify-between gap-2">
         <span className="text-xs text-muted">{part?.attachments ? `${part.attachments} file${part.attachments === 1 ? '' : 's'} attached in FreeAgent` : ''}</span>
-        <Button variant="primary" size="sm" disabled={busy || !form.category || (part && !changed.length)} onClick={save}>{busy ? 'Saving…' : 'Save'}</Button>
+        <Button variant="primary" disabled={busy || !form.category || (part && !changed.length)} onClick={save}>{busy ? 'Saving…' : 'Save'}</Button>
       </div>
     </div>
   );

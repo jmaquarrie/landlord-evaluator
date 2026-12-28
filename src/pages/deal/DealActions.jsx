@@ -143,7 +143,7 @@ function AddToPortfolio({ deal, entities, defaultEntity, onClose, onSaved }) {
       {existing ? (
         <div className="rounded-md bg-paper p-3 text-sm">
           {property && <p>{property.address || property.name} · {property.acquired_on || 'No completion date'} · {money(property.purchase_price)}</p>}
-          {!choices.loading && !valid && <a className="text-brand underline" href={'#/property/' + existing}>Check its purchase date and price first</a>}
+          {!choices.loading && !valid && <a className="text-ink underline decoration-edge underline-offset-2" href={'#/property/' + existing}>Check its purchase date and price first</a>}
           {valid && <p className="mt-1 text-muted">Keeps its own purchase figures.</p>}
         </div>
       ) : (

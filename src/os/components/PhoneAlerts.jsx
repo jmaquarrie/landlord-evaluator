@@ -31,8 +31,8 @@ function DeviceRow({ device, here, isOwner, busy, onChange, onTest, onRemove }) 
           {device.stopped_at && <Tag tone="danger">Stopped</Tag>}
         </span>
         <span className="flex gap-1.5">
-          <Button size="sm" disabled={busy} onClick={onRemove}>{here ? 'Turn off' : 'Remove'}</Button>
-          {!device.stopped_at && <Button size="sm" disabled={busy} onClick={onTest}>Send a test</Button>}
+          <Button disabled={busy} onClick={onRemove}>{here ? 'Turn off' : 'Remove'}</Button>
+          {!device.stopped_at && <Button disabled={busy} onClick={onTest}>Send a test</Button>}
         </span>
       </div>
       {device.stopped_at

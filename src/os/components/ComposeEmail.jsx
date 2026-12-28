@@ -51,6 +51,6 @@ export default function ComposeEmail({name='',email='',contactId,dealId,startSub
       : settings.data && <a href="#/settings/email" className="inline-block py-1 text-sm underline">Add your email accounts in Settings › Email</a>}
     <TextInput label="Subject" value={subject} onChange={setSubject}/>
     <TextArea label="Message" rows={9} placeholder="Write it, or give AI a topic" value={body} onChange={setBody}/>
-    <Button size="sm" disabled={busy || !(subject || body).trim()} onClick={()=>submit(true)}>Write it with AI</Button>
+    <Button disabled={busy || !(subject || body).trim()} onClick={()=>submit(true)}>Write it with AI</Button>
   </FormModal>;
 }

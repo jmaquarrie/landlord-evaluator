@@ -18,7 +18,7 @@ export default function ShareLinksPanel({ entityId, kind = 'lender_pack', record
 
   const links = useLoad(
     () => (entityId ? api.get('/api/share-links', { entity_id: entityId, kind, ...(recordId ? { record_id: recordId } : {}) }) : Promise.resolve([])),
-    [entityId || '', kind, recordId || ''],
+    `share-links:${entityId || ''}:${kind}:${recordId || ''}`,
   );
 
   if (!entityId) return null;
@@ -64,7 +64,7 @@ export default function ShareLinksPanel({ entityId, kind = 'lender_pack', record
     <Card
       title="Share links"
       info="Time-limited, revocable read-only links scoped strictly to this owning entity."
-      actions={canWrite ? <Button size="sm" onClick={() => { setLastUrl(''); setOpen(true); }}>Create share link</Button> : null}
+      actions={canWrite ? <Button onClick={() => { setLastUrl(''); setOpen(true); }}>Create share link</Button> : null}
     >
       <ErrorNotice error={links.error} onRetry={links.reload} />
       {links.loading ? <Loading /> : (links.data || []).length === 0 ? (
@@ -88,7 +88,7 @@ export default function ShareLinksPanel({ entityId, kind = 'lender_pack', record
                   </p>
                 </div>
                 {canWrite && !revoked && (
-                  <Button size="sm" onClick={() => revoke(l.id)}>Revoke</Button>
+                  <Button onClick={() => revoke(l.id)}>Revoke</Button>
                 )}
               </li>
             );

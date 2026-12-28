@@ -71,7 +71,7 @@ export default function ViewingTab({ deal, update }) {
             {s.jobs.length > 0 && (
               <div className="mt-4 border-t border-line pt-4">
                 <p className="text-sm">These point at {s.jobs.length} refurb item{s.jobs.length === 1 ? '' : 's'}: {s.jobs.map((j) => LINE_ITEMS.find((i) => i.id === j)?.label || j).join(', ')}.</p>
-                <Button size="sm" className="mt-2" disabled={!newJobs.length}
+                <Button className="mt-2" disabled={!newJobs.length}
                   onClick={() => update({ refurbItems: [...new Set([...(deal.refurbItems || []), ...s.jobs])] })}>
                   {newJobs.length ? `Tick ${newJobs.length} in the refurb estimator` : 'Already ticked in the estimator'}
                 </Button>

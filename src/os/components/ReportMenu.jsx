@@ -49,5 +49,5 @@ export const NoReportMenu = createContext(false);
 export default function ReportMenu({ items = [], ...report }) {
   const { area, items: files } = useReport(report);
   if (useContext(NoReportMenu)) return null;
-  return <span ref={area} className="contents"><ActionsMenu size="sm" items={[...files, ...items]} /></span>;
+  return <span ref={area} className="contents"><ActionsMenu items={[...files, ...items]} /></span>;
 }

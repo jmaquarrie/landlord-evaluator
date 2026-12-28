@@ -31,10 +31,8 @@ export function outline(tasks, collapsed) {
 }
 
 /** The colours a task's status has on every screen. */
-export const statusTone = {
-  todo: 'bg-slate-100 text-slate-700', active: 'bg-sky-100 text-sky-800',
-  waiting: 'bg-amber-100 text-amber-900', done: 'bg-emerald-50 text-emerald-700',
-};
+// A task's status is a grey box with a dot in one of these colours, the same on every screen.
+export const statusDot = { todo: 'neutral', active: 'info', waiting: 'warning', done: 'success' };
 
 // Who a task is for when it is not yet a named person (F-516). Project templates use the same words.
 export const ASSIGNEE_ROLES = ['Letting agent', 'Tradesperson', 'Broker'];

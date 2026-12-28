@@ -44,7 +44,7 @@ export default function NotesTab({ deal, a, update, negotiate }) {
                 <li key={o.id} className="flex items-center justify-between gap-3 py-2 text-sm">
                   <span className="font-medium tabular-nums">{gbp(o.amount)}</span>
                   <span className="text-muted">{dayMonth(o.date)}</span>
-                  <Picker size="sm"
+                  <Picker
                     
                     value={o.status}
                     onChange={(e) => update(offerStatusPatch(deal, o.id, e.target.value, settings))}

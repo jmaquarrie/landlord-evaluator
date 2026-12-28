@@ -48,7 +48,7 @@ export default function LinkedRecords({ p, canWrite }) {
     { label: 'Recipes', rows: recipes.map((x) => ({ id: x.id, name: x.name, href: `#/recipes/${encodeURIComponent(x.id)}`, note: x.is_one_shot ? 'One-shot' : null })) },
   ].filter((g) => g.rows.length);
   return (
-    <Card title="Linked records" actions={canWrite && may.people && <Button size="sm" onClick={() => setAdding(true)}>Add contact</Button>}>
+    <Card title="Linked records" actions={canWrite && may.people && <Button onClick={() => setAdding(true)}>Add contact</Button>}>
       <ErrorNotice error={error} />
       {!groups.length && <p className="text-sm text-muted">Nothing is linked to this property yet.</p>}
       <div className="grid gap-x-6 gap-y-3 md:grid-cols-2">

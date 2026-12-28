@@ -164,10 +164,10 @@ function Request({ d, busy, sending, onTick, onMark, onCover, onUpload, onError 
         </div>
       ))}
       <div className="mt-2 flex flex-wrap items-center gap-2">
-        <Button size="sm" disabled={busy} onClick={() => input.current?.click()}>{busy ? 'Working…' : 'Upload'}</Button>
+        <Button disabled={busy} onClick={() => input.current?.click()}>{busy ? 'Working…' : 'Upload'}</Button>
         <input ref={input} type="file" multiple className="hidden" aria-label={`Upload ${d.label}`} onChange={(e) => { const list = [...e.target.files]; e.target.value = ''; if (list.length) onUpload(d, list); }} />
         {d.others.length > 0 && (
-          <Picker size="sm" aria-label={`Use a saved file for ${d.label}`} className="min-w-0 max-w-full flex-1 sm:max-w-xs" disabled={busy} value="" onChange={(e) => e.target.value && onMark(d, e.target.value, false)}>
+          <Picker aria-label={`Use a saved file for ${d.label}`} className="min-w-0 max-w-full flex-1 sm:max-w-xs" disabled={busy} value="" onChange={(e) => e.target.value && onMark(d, e.target.value, false)}>
             <option value="">Use a saved file</option>
             {d.others.map((f) => <option key={f.id} value={f.id}>{f.filename}</option>)}
           </Picker>

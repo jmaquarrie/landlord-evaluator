@@ -181,13 +181,13 @@ function CallWindow({ who, onClose }) {
           {by === 'browser' && <Segmented label="Record the call" value={record} onChange={setRecord} options={[{ value: 'no', label: 'Do not record' }, { value: 'yes', label: 'Record call' }]} />}
           {by === 'browser' && record === 'yes' && <Notice>Tell them at the start that you are recording.</Notice>}
           {blocked ? <Notice tone="warning">{blocked}</Notice> : by === 'browser' && settings && !settings.ready && (
-            <Notice tone="warning">Calls in the browser still need {settings.missing.join(', ')}. <a className="font-medium text-brand underline" href="#/settings/recipes" onClick={onClose}>Add it in Settings</a>.</Notice>
+            <Notice tone="warning">Calls in the browser still need {settings.missing.join(', ')}. <a className="font-medium text-ink underline decoration-edge underline-offset-2" href="#/settings/recipes" onClick={onClose}>Add it in Settings</a>.</Notice>
           )}
         </>)}
         {live && (
           <div className="flex flex-col items-center gap-2 py-4" role="status">
             <Tag tone={STAGE[stage][1]}>{STAGE[stage][0]}</Tag>
-            <span className="font-display text-2xl font-bold tabular-nums text-ink">{clock(seconds)}</span>
+            <span className="font-display text-xl font-semibold tabular-nums text-ink">{clock(seconds)}</span>
             <span className="text-xs text-muted">{call?.to}{record === 'yes' && stage === 'active' ? ' · Recording' : ''}</span>
             {keys && <div className="grid grid-cols-3 gap-2 pt-2">
               {[...'123456789*0#'].map((d) => <Button key={d} aria-label={`Press ${d}`} onClick={() => line.current?.key(d)}>{d}</Button>)}

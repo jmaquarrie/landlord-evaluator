@@ -151,7 +151,7 @@ export default function TranscriptBubbles({
         </div>
         <div className="flex items-center gap-1.5">
           {searchable && turns.length >= 2 && (
-            <Input size="sm"
+            <Input
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
@@ -160,7 +160,7 @@ export default function TranscriptBubbles({
               className="w-44 sm:w-52"
             />
           )}
-          <Button size="sm" onClick={copyAll}>
+          <Button onClick={copyAll}>
             {copied ? 'Copied!' : 'Copy'}
           </Button>
         </div>
@@ -185,8 +185,8 @@ export default function TranscriptBubbles({
 
           if (isPlainBlock) {
             return (
-              <div key={idx} className="panel p-3 text-sm leading-relaxed text-ink">
-                <div className="mb-1 text-2xs font-semibold uppercase tracking-wide text-muted">Full transcript</div>
+              <div key={idx} className="panel p-3 sm:p-4 text-sm leading-relaxed text-ink">
+                <div className="mb-1 text-xs font-medium text-muted">Full transcript</div>
                 <p className="whitespace-pre-wrap">{highlightMatch(turn.text, query)}</p>
               </div>
             );
@@ -207,7 +207,7 @@ export default function TranscriptBubbles({
               {!right && (
                 <span
                   aria-hidden="true"
-                  className="mb-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-line bg-surface text-2xs font-bold text-ink shadow-sm"
+                  className="mb-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-line bg-surface text-2xs font-semibold text-ink shadow-sm"
                 >
                   {initialOf(displayLabel)}
                 </span>
@@ -242,7 +242,7 @@ export default function TranscriptBubbles({
                 <span
                   aria-hidden="true"
                   className={cx(
-                    'mb-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-2xs font-bold shadow-sm',
+                    'mb-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-2xs font-semibold shadow-sm',
                     kind === 'assistant' ? 'bg-brand text-surface' : 'bg-solid text-white',
                   )}
                 >

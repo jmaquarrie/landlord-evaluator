@@ -1,31 +1,38 @@
-// The Settings menu. On a computer it takes the place of the main side menu while you are in Settings;
-// on a phone it is the picker at the top of the page.
+// The Settings menu: six headings, with the pages of the one you are in open under it. On a computer it takes the
+// place of the main side menu while you are in Settings; on a phone it is the first page of Settings.
+// Anything about servers, keys and other programs goes under Advanced.
 export const SETTINGS_GROUPS = [
-  { label: 'You', items: [{ id: 'account', label: 'My account' }, { id: 'appearance', label: 'Appearance' }, { id: 'notifications', label: 'Notifications' }] },
-  { label: 'Connections', items: [
-    { id: 'domain', label: 'Domain' },
+  { label: 'You and your team', hint: 'Sign-in, look, alerts and who has access', items: [
+    { id: 'account', label: 'My account' },
+    { id: 'appearance', label: 'Appearance' },
+    { id: 'notifications', label: 'Notifications' },
+    { id: 'users', label: 'People and access', admin: true },
+  ] },
+  { label: 'Email, calendar and files', hint: 'Mailboxes, Google and where files are kept', items: [
     { id: 'email', label: 'Email' },
-    { id: 'ai', label: 'AI and Hermes' },
-    { id: 'freeagent', label: 'FreeAgent' },
-    { id: 'drive', label: 'Google Drive' },
     { id: 'calendar', label: 'Calendar' },
+    { id: 'drive', label: 'Google Drive' },
+  ] },
+  { label: 'Properties and money', hint: 'Rules, limits, FreeAgent and deal research', items: [
+    { id: 'rules', label: 'Rules and thresholds' },
+    { id: 'freeagent', label: 'FreeAgent' },
     { id: 'research', label: 'Deal research & data' },
   ] },
-  { label: 'Workspace', items: [
+  { label: 'Fields, lists and templates', hint: 'What each record holds, and what projects start with', items: [
     { id: 'fields', label: 'Custom fields' },
     { id: 'lists', label: 'Lists' },
     { id: 'templates', label: 'Project templates' },
-    { id: 'rules', label: 'Rules and thresholds' },
   ] },
-  { label: 'Automation', items: [
+  { label: 'AI and automation', hint: 'The assistant, what runs by itself, and calls', items: [
+    { id: 'ai', label: 'AI and Hermes' },
     { id: 'autopilot', label: 'Autopilot & rules' },
     { id: 'agents', label: 'Agents' },
-    { id: 'workflows', label: 'n8n' },
     { id: 'recipes', label: 'Recipes & calls' },
   ] },
-  { label: 'Admin', items: [
+  { label: 'Advanced', hint: 'Server, backups, web address and other programs', items: [
     { id: 'server', label: 'Server, data and import' },
-    { id: 'users', label: 'People and access' },
+    { id: 'domain', label: 'Domain' },
+    { id: 'workflows', label: 'n8n' },
     { id: 'mcp', label: 'Outside agents' },
     { id: 'enhancements', label: 'Enhancements' },
   ] },
@@ -35,12 +42,14 @@ export const SETTINGS_GROUPS = [
 const ALIASES = { workshop: 'agents', n8n: 'workflows', hermes: 'ai', assistant: 'ai', import: 'server', automations: 'autopilot', 'property-data': 'research' };
 const IDS = SETTINGS_GROUPS.flatMap((g) => g.items.map((s) => s.id));
 
-/** Everything is the owner's except the first group, which is about whoever is signed in. */
-export const settingsGroups = (isAdmin = true) => (isAdmin ? SETTINGS_GROUPS : SETTINGS_GROUPS.slice(0, 1));
+const MINE = [{ ...SETTINGS_GROUPS[0], label: 'You', items: SETTINGS_GROUPS[0].items.filter((s) => !s.admin) }];
+
+/** Everything is the owner's except the pages about whoever is signed in. */
+export const settingsGroups = (isAdmin = true) => (isAdmin ? SETTINGS_GROUPS : MINE);
 
 /** The settings page an address opens. Anything unknown opens your own account. */
 export function settingsSection(id, isAdmin = true) {
   const wanted = ALIASES[id] || id;
-  if (!isAdmin) return SETTINGS_GROUPS[0].items.some((s) => s.id === wanted) ? wanted : 'account';
+  if (!isAdmin) return MINE[0].items.some((s) => s.id === wanted) ? wanted : 'account';
   return IDS.includes(wanted) ? wanted : 'account';
 }

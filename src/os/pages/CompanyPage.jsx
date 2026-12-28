@@ -2,35 +2,38 @@ import SourceEmails from '../components/SourceEmails.jsx';
 import {ActivityList} from '../components/Activity.jsx';
 import RecordRecipe from '../components/RecordRecipe.jsx';
 import { useEffect, useMemo, useState } from 'react';
-import { Button, Card, Notice, Row, Select, Tag, TextArea, TextButton, BackLink, Glyph, QuickAction } from '../../components/ui.jsx';
+import { Button, Card, Notice, Row, Select, Tag, TextArea, TextButton, Glyph, Avatar, IconButton } from '../../components/ui.jsx';
 import { navigate } from '../../router.js';
 import { api, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 import {
-
   AttachmentsPanel,
   CustomFieldInputs,
-  ErrorNotice, PageHeader, RecordError,
+  ErrorNotice, RecordError,
   Loading,
   RequireServer,
+  SkeletonDetail,
   formatCustom,
   useFieldDefs,
 } from '../components.jsx';
-import { dayMonth, initials } from '../format.js';
+import { dayMonth } from '../format.js';
+import { COMPANY_TABS, findSection, tabsFor } from '../../lib/pageSections.js';
 import { useSession } from '../session.jsx';
+import RecordPage, { Details } from '../components/RecordPage.jsx';
+import RecordSummary from '../components/RecordSummary.jsx';
 import { ownerName } from '../components/RecordOwner.jsx';
-import { CompanyModal, ContactModal } from './ContactsPage.jsx';
+import { CompanyModal, ContactModal, KindTag } from './ContactsPage.jsx';
 import FormModal from '../components/FormModal.jsx';
 
-export default function CompanyPage({ id }) {
+export default function CompanyPage({ id, tab }) {
   return (
     <RequireServer title="Company">
-      <Company id={id} />
+      <Company id={id} address={tab} />
     </RequireServer>
   );
 }
 
-function Company({ id }) {
+function Company({ id, address }) {
   const session = useSession();
   const company = useLoad(() => api.get(`/api/companies/${id}`), id);
   const contacts = useLoad(() => api.get('/api/contacts', { sort: 'name', limit: 5000, fields: 'summary' }), 'contacts');
@@ -77,7 +80,7 @@ function Company({ id }) {
     return (contacts.data || []).filter((c) => !attachedIds.has(c.id));
   }, [contacts.data, attached, co]);
 
-  if (company.loading) return <Loading />;
+  if (company.loading) return <SkeletonDetail />;
   if (company.error) return <RecordError error={company.error} name="Company" onRetry={company.reload} back={{ label: 'companies', href: '#/companies' }} />;
 
   const activeDefs = (defs.data || []).filter((d) => !d.archived);
@@ -138,294 +141,194 @@ function Company({ id }) {
       contacts.reload();
     });
 
-  const quick = [
-    { label: 'Website', icon: 'external', href: websiteHref, external: true },
-    { label: 'Email', icon: 'mail', href: co.email ? `mailto:${co.email}` : null },
-    { label: 'Call', icon: 'phone', href: co.phone ? `tel:${co.phone}` : null },
-    { label: 'Edit', icon: 'edit', onClick: () => setEditing(true), hide: !canWrite || co.deleted_at },
-  ].filter((q) => !q.hide).map(({ hide, ...q }) => q);
+  const open = canWrite && !co.deleted_at;
+  const plain = 'text-ink underline decoration-edge underline-offset-2';
+  const tabs = tabsFor(COMPANY_TABS, session).map((t) => (t.id === 'overview' ? { ...t, count: attached.length } : t));
+  const { tab } = findSection(tabs, address);
 
   return (
-    <>
-      <BackLink className="lg:hidden" href="#/companies">Companies</BackLink>
-      <PageHeader title={co.name} subtitle={co.kind} actions={canWrite && !co.deleted_at && (
+    <RecordPage name={co.name} avatar="company" tabs={tabs} active={tab.id} onTab={(t) => navigate(`/company/${co.id}/${t}`)}
+      subtitle={co.address}
+      tags={co.kind && <KindTag kind={co.kind} />}
+      actions={<>
+        {open && <Button onClick={() => setEditing(true)}>Edit</Button>}
+        <IconButton boxed icon="mail" label="Email" title={co.email ? 'Email' : 'No email address'} disabled={!co.email} href={co.email ? `mailto:${co.email}` : undefined} />
+        <IconButton boxed icon="phone" label="Call" title={co.phone ? 'Call' : 'No phone number'} disabled={!co.phone} href={co.phone ? `tel:${co.phone}` : undefined} />
+        <IconButton boxed icon="external" label="Website" title={websiteHref ? 'Website' : 'No website'} disabled={!websiteHref} href={websiteHref || undefined} {...(websiteHref && { target: '_blank', rel: 'noreferrer' })} />
+        {open && (
           <RecordRecipe type="company" record={co} last={<Button variant="danger" onClick={remove}>Delete</Button>}>
-            <Button onClick={()=>setEditing(true)}>Edit details</Button>
-            <Button onClick={()=>setAttaching(true)}>Attach contact</Button>
-            <Button onClick={()=>setCreatingContact(true)}>New contact</Button>
+            <Button onClick={() => setEditing(true)}>Edit details</Button>
+            <Button onClick={() => setAttaching(true)}>Attach contact</Button>
+            <Button onClick={() => setCreatingContact(true)}>New contact</Button>
           </RecordRecipe>
-        )} />
-
-      <SourceEmails type="companies" id={co.id} className="mb-3" />
+        )}
+      </>}
+      note={<SourceEmails type="companies" id={co.id} />}
+      details={<Details title="About this company" show={10} rows={[
+        <Row key="type" label="Type" value={co.kind || '—'} />,
+        <Row key="site" label="Website" value={websiteHref ? <a className={plain} href={websiteHref} target="_blank" rel="noreferrer">{co.website.replace(/^https?:\/\//i, '')}</a> : '—'} />,
+        <Row key="email" label="Email" value={co.email ? <a className={plain} href={`mailto:${co.email}`}>{co.email}</a> : '—'} />,
+        <Row key="phone" label="Phone" value={co.phone ? <a className={plain} href={`tel:${co.phone}`}>{co.phone}</a> : '—'} />,
+        <Row key="address" label="Address" value={co.address || '—'} />,
+        <Row key="tags" label="Tags" value={co.tags?.length ? <span className="flex flex-wrap justify-end gap-1">{co.tags.map((t) => <Tag key={t}>{t}</Tag>)}</span> : '—'} />,
+        ...activeDefs.map((d) => <Row key={d.key} label={d.label} value={formatCustom(d, co.custom?.[d.key])} />),
+        <Row key="owner" label="Record owner" value={ownerName(session, co.owner_user_id) || '—'} />,
+        <Row key="added" label="Added" value={dayMonth(co.created_at?.slice(0, 10))} />,
+      ]} />}>
       <ErrorNotice error={err || contacts.error} />
-      {savedNotice && (
-        <div className="mb-3">
-          <Notice tone="success">{savedNotice}</Notice>
-        </div>
-      )}
+      {savedNotice && <Notice tone="success">{savedNotice}</Notice>}
       {co.deleted_at && (
-        <div className="mb-4">
-          <Notice tone="warning">
-            This company was deleted on {dayMonth(co.deleted_at.slice(0, 10))} and is in the archive.
-            {canWrite && (
-              <TextButton tone="inherit"
-                disabled={busy} className="ml-2"
-                onClick={() =>
-                  act(async () => {
-                    await api.post(`/api/companies/${co.id}/restore`);
-                    company.reload();
-                  })
-                }
-              >
-                Restore
-              </TextButton>
-            )}
-          </Notice>
-        </div>
+        <Notice tone="warning">
+          This company was deleted on {dayMonth(co.deleted_at.slice(0, 10))} and is in the archive.
+          {canWrite && <TextButton tone="inherit" disabled={busy} className="ml-2" onClick={() => act(async () => { await api.post(`/api/companies/${co.id}/restore`); company.reload(); })}>Restore</TextButton>}
+        </Notice>
       )}
-
-      <div className="grid gap-3 sm:gap-4 lg:grid-cols-[300px_minmax(0,1fr)]">
-        <div className="space-y-3 sm:space-y-4">
-          <section className="panel p-3 text-center sm:p-4">
-            <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-brand-soft text-xl font-bold text-brand">
-              {initials(co.name)}
-            </span>
-            {co.email && (
-              <p className="mt-3 truncate text-sm">
-                <a className="text-brand hover:underline" href={`mailto:${co.email}`}>
-                  {co.email}
-                </a>
-              </p>
+      {tab.id === 'overview' && <>
+        <RecordSummary type="company" id={co.id} />
+        <Card
+        title="People"
+        subtitle={`${attached.length} ${attached.length === 1 ? 'person' : 'people'} linked to ${co.name}`}
+        actions={
+          canWrite && !co.deleted_at ? (
+            <>
+              <Button onClick={() => setAttaching(true)}>
+                Attach contact
+              </Button>
+              <Button onClick={() => setCreatingContact(true)}>
+                New contact
+              </Button>
+            </>
+          ) : null
+        }
+      >
+        {contacts.loading ? (
+          <Loading />
+        ) : attached.length === 0 ? (
+          <p className="text-sm text-muted">
+            No contacts attached yet. Attach an existing contact or create a new one.
+          </p>
+        ) : (
+          <ul className="divide-y divide-line">
+            {attached.map((c) => (
+              <li key={c.id} className="flex flex-wrap items-center justify-between gap-3 py-2.5 text-sm">
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <Avatar name={c.name} />
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <a href={`#/contact/${encodeURIComponent(c.id)}`} className="inline-block py-1 font-medium text-ink hover:underline">
+                        {c.name}
+                      </a>
+                      {c.core_team && <span title="Core team"><Glyph name="star" filled /></span>}
+                      {c.kind && <KindTag kind={c.kind} />}
+                      {!c.company_id && <Tag tone="warning">Matched by name</Tag>}
+                    </div>
+                    <div className="flex flex-wrap gap-x-3 text-xs text-muted">
+                      {c.email && (
+                        <a href={`mailto:${c.email}`} className="inline-block py-1 hover:text-brand hover:underline">
+                          {c.email}
+                        </a>
+                      )}
+                      {c.phone && (
+                        <a href={`tel:${c.phone}`} className="inline-block py-1 hover:text-brand hover:underline">
+                          {c.phone}
+                        </a>
+                      )}
+                    </div>
+                  </div>
+                </div>
+                {canWrite && (
+                  <div className="flex items-center gap-2">
+                    {!c.company_id ? (
+                      <Button disabled={busy} onClick={() => linkContact(c.id)}>
+                        Confirm link
+                      </Button>
+                    ) : (
+                      <Button disabled={busy} onClick={() => detachContact(c)}>
+                        Detach
+                      </Button>
+                    )}
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
+      </>}
+      {tab.id === 'notes' && <>
+        <Card
+        title="Notes"
+        actions={
+          canWrite && notesDirty ? (
+            <Button variant="primary" disabled={busy} onClick={saveNotes}>
+              {busy ? 'Saving…' : 'Save notes'}
+            </Button>
+          ) : null
+        }
+      >
+        {canWrite ? (
+          <TextArea
+            aria-label="Company notes"
+            rows={4}
+            placeholder="Background, fee terms, preferred contacts or SLA notes…"
+            value={notesDraft}
+            onChange={(v) => {
+              setNotesDraft(v);
+              setNotesDirty(true);
+            }}
+          />
+        ) : (
+          <p className="whitespace-pre-wrap text-sm text-ink">{co.notes || 'No notes yet.'}</p>
+        )}
+      </Card>
+        <Card
+        title="Custom fields"
+        actions={
+          <>
+            {session.isAdmin && (
+              <TextButton href="#/settings/fields">Manage fields</TextButton>
             )}
-            <div className="mt-4 flex justify-center gap-3">
-              {quick.map((q) => <QuickAction key={q.label} {...q} />)}
-            </div>
-          </section>
-
-          <Card
-            title="About this company"
-            actions={
-              canWrite && !co.deleted_at ? (
-                <Button size="sm" onClick={() => setEditing(true)}>
-                  Edit
-                </Button>
-              ) : null
-            }
-          >
-            <Row label="Type" value={co.kind || '—'} />
-            <Row
-              label="Website"
-              value={
-                websiteHref ? (
-                  <a className="text-brand underline" href={websiteHref} target="_blank" rel="noreferrer">
-                    {co.website.replace(/^https?:\/\//i, '')}
-                  </a>
-                ) : (
-                  '—'
-                )
-              }
-            />
-            <Row
-              label="Email"
-              value={
-                co.email ? (
-                  <a className="text-brand underline" href={`mailto:${co.email}`}>
-                    {co.email}
-                  </a>
-                ) : (
-                  '—'
-                )
-              }
-            />
-            <Row
-              label="Phone"
-              value={
-                co.phone ? (
-                  <a className="text-brand underline" href={`tel:${co.phone}`}>
-                    {co.phone}
-                  </a>
-                ) : (
-                  '—'
-                )
-              }
-            />
-            <Row label="Address" value={co.address || '—'} />
-            <Row
-              label="Tags"
-              value={
-                co.tags?.length ? (
-                  <span className="flex flex-wrap justify-end gap-1">
-                    {co.tags.map((t) => (
-                      <Tag key={t}>{t}</Tag>
-                    ))}
-                  </span>
-                ) : (
-                  '—'
-                )
-              }
-            />
+            {canWrite && customDirty && (
+              <Button variant="primary" disabled={busy} onClick={saveCustom}>
+                {busy ? 'Saving…' : 'Save fields'}
+              </Button>
+            )}
+          </>
+        }
+      >
+        {activeDefs.length === 0 ? (
+          <p className="text-sm text-muted">
+            No custom fields defined for companies yet.
+            {session.isAdmin && (
+              <>
+                {' '}
+                <a href="#/settings/fields" className="text-ink underline decoration-edge underline-offset-2">
+                  Create custom fields in Settings
+                </a>
+                .
+              </>
+            )}
+          </p>
+        ) : canWrite ? (
+          <CustomFieldInputs
+            defs={activeDefs}
+            value={customDraft}
+            onChange={(val) => {
+              setCustomDraft(val);
+              setCustomDirty(true);
+            }}
+          />
+        ) : (
+          <div className="divide-y divide-line">
             {activeDefs.map((d) => (
               <Row key={d.key} label={d.label} value={formatCustom(d, co.custom?.[d.key])} />
             ))}
-            <Row label="Record owner" value={ownerName(session, co.owner_user_id) || '—'} />
-            <Row label="Added" value={dayMonth(co.created_at?.slice(0, 10))} />
-          </Card>
-        </div>
-
-        <div className="space-y-3 sm:space-y-4">
-          <Card
-            title="Attached contacts"
-            subtitle={`${attached.length} ${attached.length === 1 ? 'person' : 'people'} linked to ${co.name}`}
-            actions={
-              canWrite && !co.deleted_at ? (
-                <>
-                  <Button size="sm" onClick={() => setAttaching(true)}>
-                    Attach contact
-                  </Button>
-                  <Button onClick={() => setCreatingContact(true)}>
-                    New contact
-                  </Button>
-                </>
-              ) : null
-            }
-          >
-            {contacts.loading ? (
-              <Loading />
-            ) : attached.length === 0 ? (
-              <p className="text-sm text-muted">
-                No contacts attached yet. Attach an existing contact or create a new one.
-              </p>
-            ) : (
-              <ul className="divide-y divide-line">
-                {attached.map((c) => (
-                  <li key={c.id} className="flex flex-wrap items-center justify-between gap-3 py-2.5 text-sm">
-                    <div className="flex min-w-0 items-center gap-2.5">
-                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-soft text-xs font-bold text-brand">
-                        {initials(c.name)}
-                      </span>
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <a href={`#/contact/${encodeURIComponent(c.id)}`} className="inline-block py-1 font-medium text-brand hover:underline">
-                            {c.name}
-                          </a>
-                          {c.core_team && <span title="Core team"><Glyph name="star" filled /></span>}
-                          {c.kind && <Tag>{c.kind}</Tag>}
-                          {!c.company_id && <Tag tone="warning">Matched by name</Tag>}
-                        </div>
-                        <div className="flex flex-wrap gap-x-3 text-xs text-muted">
-                          {c.email && (
-                            <a href={`mailto:${c.email}`} className="inline-block py-1 hover:text-brand hover:underline">
-                              {c.email}
-                            </a>
-                          )}
-                          {c.phone && (
-                            <a href={`tel:${c.phone}`} className="inline-block py-1 hover:text-brand hover:underline">
-                              {c.phone}
-                            </a>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                    {canWrite && (
-                      <div className="flex items-center gap-2">
-                        {!c.company_id ? (
-                          <Button size="sm" disabled={busy} onClick={() => linkContact(c.id)}>
-                            Confirm link
-                          </Button>
-                        ) : (
-                          <Button size="sm" disabled={busy} onClick={() => detachContact(c)}>
-                            Detach
-                          </Button>
-                        )}
-                      </div>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Card>
-
-          <Card
-            title="Notes"
-            actions={
-              canWrite && notesDirty ? (
-                <Button size="sm" variant="primary" disabled={busy} onClick={saveNotes}>
-                  {busy ? 'Saving…' : 'Save notes'}
-                </Button>
-              ) : null
-            }
-          >
-            {canWrite ? (
-              <TextArea
-                aria-label="Company notes"
-                rows={4}
-                placeholder="Background, fee terms, preferred contacts or SLA notes…"
-                value={notesDraft}
-                onChange={(v) => {
-                  setNotesDraft(v);
-                  setNotesDirty(true);
-                }}
-              />
-            ) : (
-              <p className="whitespace-pre-wrap text-sm text-ink">{co.notes || 'No notes yet.'}</p>
-            )}
-          </Card>
-
-          <Card
-            title="Custom fields"
-            actions={
-              <>
-                {session.isAdmin && (
-                  <TextButton href="#/settings/fields">Manage fields</TextButton>
-                )}
-                {canWrite && customDirty && (
-                  <Button size="sm" variant="primary" disabled={busy} onClick={saveCustom}>
-                    {busy ? 'Saving…' : 'Save fields'}
-                  </Button>
-                )}
-              </>
-            }
-          >
-            {activeDefs.length === 0 ? (
-              <p className="text-sm text-muted">
-                No custom fields defined for companies yet.
-                {session.isAdmin && (
-                  <>
-                    {' '}
-                    <a href="#/settings/fields" className="text-brand underline">
-                      Create custom fields in Settings
-                    </a>
-                    .
-                  </>
-                )}
-              </p>
-            ) : canWrite ? (
-              <CustomFieldInputs
-                defs={activeDefs}
-                value={customDraft}
-                onChange={(val) => {
-                  setCustomDraft(val);
-                  setCustomDirty(true);
-                }}
-              />
-            ) : (
-              <div className="divide-y divide-line">
-                {activeDefs.map((d) => (
-                  <Row key={d.key} label={d.label} value={formatCustom(d, co.custom?.[d.key])} />
-                ))}
-              </div>
-            )}
-          </Card>
-
-          <AttachmentsPanel recordType="company" recordId={co.id} canWrite={canWrite} title="Attachments" />
-
-          {session.isAdmin && (
-            <Card title="Activity">
-              <ActivityList key={id} type="company" id={id}/>
-            </Card>
-          )}
-        </div>
-      </div>
+          </div>
+        )}
+      </Card>
+      </>}
+      {tab.id === 'files' && <AttachmentsPanel recordType="company" recordId={co.id} canWrite={canWrite} title="Attachments" />}
+      {tab.id === 'activity' && <Card title="Activity"><ActivityList key={id} type="company" id={id} /></Card>}
 
       {editing && (
         <CompanyModal
@@ -463,7 +366,7 @@ function Company({ id }) {
           }}
         />
       )}
-    </>
+    </RecordPage>
   );
 }
 

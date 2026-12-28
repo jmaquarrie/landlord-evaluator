@@ -4,14 +4,18 @@ import {Button,Glyph,IconButton,InMenu} from '../../components/ui.jsx';
 
 // The one dropdown menu (docs/ui/STYLE-GUIDE.md). `icon` shows a ⋯ or + button instead of the label;
 // `trigger` replaces the button for a tab. Keep child dialogs mounted when a choice opens one.
-export default function ObjectActions({children,label='Actions',size,disabled,icon,className,trigger:drawTrigger,buttonProps}){
+export default function ObjectActions({children,label='Actions',disabled,icon,className,trigger:drawTrigger,buttonProps}){
   const [position,setPosition]=useState(null);
   const trigger=useRef(null);
   const panel=useRef(null);
   useEffect(()=>{
     if(!position) return;
     const width=window.innerWidth;
+    const at=trigger.current?.getBoundingClientRect();
     function close(e){
+      // Something else scrolled, or the button had only just been brought into view.
+      const now=trigger.current?.getBoundingClientRect();
+      if(e.type==='scroll' && at && now && Math.abs(now.top-at.top)<3 && Math.abs(now.left-at.left)<3) return;
       // A phone keyboard opening changes only the height.
       if(e.type==='resize' && window.innerWidth===width) return;
       if(e.type==='keydown' && e.key!=='Escape') return;
@@ -47,9 +51,9 @@ export default function ObjectActions({children,label='Actions',size,disabled,ic
   return <span ref={trigger} className="inline-flex">
     {drawTrigger ? drawTrigger({open:!!position,toggle})
       : icon ? <IconButton icon={icon} label={label} disabled={disabled} className={className} aria-expanded={!!position} aria-haspopup="true" onClick={e=>{e.stopPropagation();toggle();}}/>
-      : <Button size={size} disabled={disabled} className={className} aria-expanded={!!position} aria-haspopup="true" onClick={toggle} {...buttonProps}>{label}<Glyph name="down" className="text-muted"/></Button>}
+      : <Button disabled={disabled} className={className} aria-expanded={!!position} aria-haspopup="true" onClick={toggle} {...buttonProps}>{label}<Glyph name="down" className="text-muted"/></Button>}
     {createPortal(<div ref={panel} style={position||{display:'none'}} role="group" aria-label={label==='Actions'?'Record actions':label}
-      className="panel-pop action-menu fixed z-[115] flex w-[248px] max-w-[calc(100vw-20px)] flex-col gap-0.5 overflow-auto p-1.5 text-sm"
+      className={position ? 'panel-pop anim-pop action-menu fixed z-[115] flex w-[248px] max-w-[calc(100vw-20px)] flex-col gap-0.5 overflow-auto p-1.5 text-sm' : 'panel-pop action-menu fixed z-[115] flex w-[248px] max-w-[calc(100vw-20px)] flex-col gap-0.5 overflow-auto p-1.5 text-sm'}
       onClick={e=>{e.stopPropagation();if(e.target.closest('button,a')) setPosition(null);}}
       onKeyDown={e=>{
         if(!['ArrowDown','ArrowUp'].includes(e.key) || e.target.matches('input,textarea,select')) return;

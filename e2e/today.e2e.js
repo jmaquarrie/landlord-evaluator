@@ -16,7 +16,7 @@ test('one card of a long report goes on Today, not the whole report', async ({ p
   expect(errors).toEqual([]);
 });
 
-test('the month so far is beside the greeting in three lines at most', async ({ page, open }) => {
+test('the month so far is under the greeting in three lines at most', async ({ page, open }) => {
   await page.route('**/api/review/month-so-far*', (r) => r.fulfill({ json: { words: 'December so far: £1,590 in and £412 of costs, so £1,178 profit. 3 viewings and 6 tasks done. '.repeat(4), by_ai: false } }));
   await open('/');
   const words = page.getByText('December so far');
@@ -35,6 +35,11 @@ test('an entry on a contact’s timeline folds to its title', async ({ page, ope
 test('on a phone the background starts beneath the top bar, Ask is only its sign, and buttons sit beside what needs you', async ({ page, open, isMobile }) => {
   test.skip(!isMobile, 'the phone’s layout');
   await open('/');
+  await page.evaluate(() => {
+    localStorage.setItem('nectaros:appearance', JSON.stringify({ mode: 'device', background: true, look: 'clean' }));
+    window.dispatchEvent(new Event('nectar:appearance'));
+  });
+  await expect(page.locator('[data-background]')).toBeVisible();
   const box = (l) => l.boundingBox();
   const bar = await box(page.getByRole('banner').first());
   expect((await box(page.locator('[data-background]'))).y).toBeGreaterThanOrEqual(bar.y + bar.height);

@@ -3,6 +3,7 @@ import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis
 import { breakEvenRent, calcBrr, holdYear, project } from '../../lib/finance/deal.js';
 import { gbp, gbpK, pct } from '../../lib/format.js';
 import { Card, Metric, NumberInput, Segmented, cx, TextButton } from '../../components/ui.jsx';
+import { ChartTooltip } from '../../components/ChartTooltip.jsx';
 import { CHART } from '../../lib/chartColours.js';
 
 function BarRow({ label, value, max, tone = 'cost' }) {
@@ -110,7 +111,7 @@ export default function CashflowTab({ deal, a, update }) {
               {a.strategyIncome ? (
                 <p className="text-sm text-muted">
                   Income {gbp(a.inputs.rent)}/mo from the {a.strategyIncome.strategy === 'hmo' ? 'room rents' : 'nightly rate'}.{' '}
-                  <a href={`#/deal/${deal.id}/strategy`} className="font-medium text-brand hover:underline">Change</a>
+                  <a href={`#/deal/${deal.id}/strategy`} className="font-medium text-ink hover:underline">Change</a>
                 </p>
               ) : (
                 <NumberInput label="Rent per month" kind="money" value={deal.rent} onChange={(v) => update({ rent: v })} />
@@ -128,7 +129,7 @@ export default function CashflowTab({ deal, a, update }) {
             />
             <Metric label="Break-even rent" value={`${gbpK(breakEven)}/mo`} hint={`${pct(1 - breakEven / (inputs.rent || 1), 0)} headroom`} />
           </div>
-          <div className="panel-inset px-4 py-3 text-sm text-muted">
+          <div className="panel-inset px-3 py-2 text-sm text-muted">
             {brr.directMortgage
               ? 'Direct mortgage (no refinance): mortgage starts on day 1 with no bridging interest or holding period.'
               : <>During works: about <strong className="text-ink">{gbp(duringWorks)}/mo</strong> in holding costs{brr.bridge > 0 && (brr.purchaseMode === 'remortgage' ? ' and mortgage interest' : ' and bridging interest (rolled up into the bridge)')}. It's already counted in money left in.</>}
@@ -143,7 +144,7 @@ export default function CashflowTab({ deal, a, update }) {
               <CartesianGrid stroke={CHART.grid} vertical={false} />
               <XAxis dataKey="year" tick={{ fontSize: 11, fill: CHART.axis }} stroke={CHART.grid} interval={1} />
               <YAxis tickFormatter={gbpK} tick={{ fontSize: 11, fill: CHART.axis }} stroke={CHART.grid} width={52} />
-              <Tooltip formatter={(v) => [gbp(v), 'After-tax cashflow']} cursor={{ fill: CHART.hover }} />
+              <Tooltip content={<ChartTooltip formatter={(v) => [gbp(v), 'After-tax cashflow']} />} cursor={{ fill: CHART.hover }} />
               <Bar isAnimationActive={false} dataKey="cashflow" radius={[3, 3, 0, 0]}>
                 {chart.map((d) => (
                   <Cell key={d.year} fill={d.cashflow >= 0 ? '#10b981' : '#f43f5e'} />

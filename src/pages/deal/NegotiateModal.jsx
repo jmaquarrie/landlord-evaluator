@@ -116,7 +116,7 @@ export default function NegotiateModal({ deal, a, update, target, close }) {
           <FigureInput label="Price being talked about" value={price} onChange={setPrice} step={PRICE_STEP} className={known ? says.look.text : 'text-ink'} />
           {known && asking && <p className={cx('text-xs', says.look.text)}>{asking}</p>}
           <div role="status" className={cx('mt-2', known ? says.look.text : 'text-muted')}>
-            <p className="font-display text-lg font-bold leading-snug">{known ? says.title : 'Type the price they said'}</p>
+            <p className="font-display text-base font-semibold leading-snug">{known ? says.title : 'Type the price they said'}</p>
             <p className="text-sm">{known ? says.body : 'You will see at once if it works.'}</p>
           </div>
         </div>
@@ -137,7 +137,7 @@ export default function NegotiateModal({ deal, a, update, target, close }) {
         {known && <dl className="grid grid-cols-3 divide-x divide-line border-y border-line py-2.5">
           {figures.map(([label, value, hint, tone], i) => <div key={label} className="min-w-0 px-2.5 first:pl-0 last:pr-0">
             <dt className="flex items-center gap-1 text-xs text-muted">{label}{i === 1 && !now.keepsMortgage && <Info>Every £1,000 more on the price leaves about {gbp(now.perThousand)} more of your money in, once tax and interest are counted.</Info>}</dt>
-            <dd className={cx('whitespace-nowrap font-display text-lg font-bold tabular-nums sm:text-xl', tone || 'text-ink')}>{value}</dd>
+            <dd className={cx('whitespace-nowrap font-display text-xl font-semibold tabular-nums', tone || 'text-ink')}>{value}</dd>
             <dd className="truncate text-2xs text-muted">{hint}</dd>
           </div>)}
         </dl>}

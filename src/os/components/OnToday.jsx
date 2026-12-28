@@ -13,7 +13,7 @@ const TodayReport = lazy(() => import('./TodayReport.jsx'));
 /** The small box of controls on a card's top edge. For Today's figures, which have no top bar. It can't be pressed until it shows. */
 export function EdgeControls({ className, children }) {
   return (
-    <div className={cx('panel-pop absolute -top-6 right-3 z-20 flex items-center gap-1 px-2 py-0.5 transition no-print focus-within:pointer-events-auto focus-within:opacity-100',
+    <div className={cx('panel-pop absolute -top-6 right-3 z-20 flex items-center gap-1 p-1 transition no-print focus-within:pointer-events-auto focus-within:opacity-100',
       'pointer-events-none opacity-0 [@media(hover:hover)]:hover:opacity-100 [@media(hover:hover)]:group-hover/card:pointer-events-auto [@media(hover:hover)]:group-hover/card:opacity-100', className)}>
       {children}
     </div>
