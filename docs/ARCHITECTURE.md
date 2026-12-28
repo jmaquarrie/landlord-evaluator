@@ -140,6 +140,7 @@ Types (`<type>`): `people`, `entities`, `entity-shares`, `properties`, `property
 | GET | `/api/reports/pnl?tax_year=2026` or `?from=&to=` `&entity_id=` | Per entity and property: income, expenses, financeCosts, profitBeforeFinance, profit, capital, byCategory; persons (owner only) |
 | GET | `/api/reports/pnl.csv?...` | One row per property plus entity totals |
 | GET | `/api/reports/cashflow?entity_id=&months=12&rateRisePoints=&voidMonthsPerProperty=&rentDropPercent=&bigRepairGbp=&stressFixed=` | Per entity: base and stressed monthly rows, totals, lowest cash, first month below reserve / negative, missing inputs |
+| GET | `/api/reports/project-costs?entity_id=` | Open projects: estimate (buying, works, holding), spent, still needed. Without Work access, totals only |
 | GET | `/api/reports/net-worth?at=&entity_id=` | Per property value (latest valuation or purchase price), debt, equity, LTV, base cost, gain; per entity incl. cash; per person look-through (owner only) |
 | GET | `/api/reports/lender-pack?at=&entity_id=` | Portfolio schedule per entity: property, purchase, value and source, loans, rent, payment, rental cover; assets and liabilities; personal guarantees. Printable page `#/lender-pack?entity=` |
 | GET | `/api/lender-pack?entity_id=&property_id=&at=` | Owner only. Lender pack checklist for one owner: figures, documents asked for (setting `lender_pack`) with the files found, and gaps (`lenderPack.js`) |

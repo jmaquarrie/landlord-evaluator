@@ -53,13 +53,26 @@ describe('capital allocation planner', () => {
   it('adds cash above the reserve to equity each property could release', async () => {
     const { body } = await get('/api/reports/capital-plan?at=2026-12-14');
     const e = body.entities[0];
-    expect(e).toMatchObject({ cash: 25000, reserve: 10000, cashAboveReserve: 15000, icrPercent: 125 });
+    expect(e).toMatchObject({ cash: 25000, reserve: 15000, cashAboveReserve: 10000, icrPercent: 125 });
     const p = e.properties.find((x) => x.name === '12 Sample Street');
     expect(p).toMatchObject({ maxLoan: 150000, limitedBy: 'ltv', release: 48500, worthIt: true, fixedUntil: '2028-01-01' });
     expect(p.notes.join(' ')).toMatch(/early repayment charge: 3%/);
     const q = e.properties.find((x) => x.name === '7 Example Road');
     expect(q).toMatchObject({ release: 3500, worthIt: false });
-    expect(body.totals).toMatchObject({ cashAboveReserve: 15000, release: 48500, available: 63500, deals: 1 });
+    expect(body.totals).toMatchObject({ cashAboveReserve: 10000, release: 48500, available: 58500, deals: 1 });
+  });
+
+  it('holds back what Settings says for each home, the same in the forecast', async () => {
+    const put = (value) => app.inject({ method: 'PUT', url: '/api/config/settings/reserves', payload: { value } });
+    const before = (await get('/api/config/settings')).body.reserves;
+    expect(before).toMatchObject({ basis: 'percent', percent: 5, homes: {} });
+    const [p] = (await get('/api/reports/capital-plan')).body.entities[0].properties.filter((x) => x.name === '12 Sample Street');
+    expect((await put({ ...before, percent: 4, homes: { [p.property_id]: { basis: 'gbp', gbp: 3000 } } })).statusCode).toBe(200);
+    const plan = (await get('/api/reports/capital-plan')).body.entities[0];
+    expect(plan).toMatchObject({ reserve: 7000, cashAboveReserve: 18000 }); // £3,000 set, and 4% of £100,000
+    expect((await get(`/api/reports/cashflow?entity_id=${co.id}`)).body[0].reserveTarget).toBe(7000);
+    expect((await put({ percent: 120 })).statusCode).toBe(400);
+    await put(before);
   });
 
   it('lets the rental cover test cap the loan and takes what-if overrides', async () => {

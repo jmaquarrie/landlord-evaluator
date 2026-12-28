@@ -21,6 +21,7 @@ export const REPORTS = {
   'finance:properties': { title: 'Profit by property' },
   'finance:costs': { title: 'Biggest costs' },
   'finance:vacancies': { title: 'Vacancy report', wide: true },
+  'finance:projects': { title: 'Estimated costs by project', wide: true },
   'finance:cashflow': { title: 'Cashflow', wide: true, bare: true }, // every owner's, for anyone who added it before F-605
   'dashboard:pipeline': { title: 'Sales & pipeline completion' },
   'dashboard:deals': { title: 'Deal performance' },

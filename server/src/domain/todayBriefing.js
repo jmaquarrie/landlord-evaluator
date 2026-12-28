@@ -13,6 +13,7 @@ import { isIncome } from './freeagentMirror.js';
 import { netWorth } from './networth.js';
 import { upcomingLoanRenewals, weekKeyOf } from './review.js';
 import { latestSettings } from './settings.js';
+import { ownerReserve } from '../../../src/lib/reserves.js';
 import { readState } from './state.js';
 import { liveOn, monthlyRent } from './tenancies.js';
 
@@ -195,10 +196,10 @@ export async function todayBriefing(
     )).rows
     : [];
 
-  const reservePerEntity = Number(settings.reserves?.perEntityGbp) || 0;
   const entities = nw.entities.map((e) => {
     const bankCash = e.cashKnown ? Number(e.cash) : null;
-    const room = headroom({ cash: bankCash }, reservePerEntity, projects.filter((p) => p.entity_id === e.entity_id));
+    const { reserve } = ownerReserve(settings.reserves, e.properties);
+    const room = headroom({ cash: bankCash }, reserve, projects.filter((p) => p.entity_id === e.entity_id));
     const available = room.availableToday ?? room.knownHeadroom;
     return {
       entity_id: e.entity_id,
@@ -206,9 +207,9 @@ export async function todayBriefing(
       color: e.color,
       bankCash,
       cashSource: e.cashSource,
-      reserve: reservePerEntity,
+      reserve,
       committed: room.committed,
-      reservedTotal: round2(reservePerEntity + room.committed),
+      reservedTotal: round2(reserve + room.committed),
       available,
       incompleteCount: room.incomplete.length,
       incomplete: canWork ? room.incomplete : [],

@@ -8,6 +8,7 @@ export const OVERVIEW_REPORTS = [
   { id: 'rent_by_property', label: 'Profit by property' },
   { id: 'costs_by_category', label: 'Biggest costs' },
   { id: 'vacancies', label: 'Vacancy report' },
+  { id: 'project_costs', label: 'Estimated costs by project' },
   { id: 'freeagent_pnl', label: 'Profit and loss in FreeAgent' },
 ];
 // These came from the Finance dashboard, so one that was switched off there stays off here.

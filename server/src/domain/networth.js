@@ -27,6 +27,19 @@ export function perPerson(rows, people) {
   return [...persons.values()].map((p) => ({ ...p, equity: round2(p.equity) })).sort((a, b) => a.name.localeCompare(b.name));
 }
 
+/** The value of each property on a date: its latest valuation, else what was paid. `properties` need id and purchase_price. */
+export async function valuesOn(db, properties, at) {
+  const ids = properties.map((p) => p.id);
+  const vals = ids.length ? (await db.query(
+    'SELECT DISTINCT ON (property_id) * FROM valuations WHERE property_id = ANY($1) AND valued_on <= $2 ORDER BY property_id, valued_on DESC',
+    [ids, at],
+  )).rows : [];
+  return new Map(properties.map((p) => {
+    const valuation = vals.find((v) => v.property_id === p.id);
+    return [p.id, { valuation, value: valuation ? Number(valuation.amount) : p.purchase_price != null ? Number(p.purchase_price) : null }];
+  }));
+}
+
 export async function netWorth(db, { at, entityIds = null }) {
   const entities = (await db.query('SELECT * FROM entities WHERE archived_at IS NULL ORDER BY name')).rows
     .filter((e) => !entityIds || entityIds.includes(e.id));
@@ -34,10 +47,7 @@ export async function netWorth(db, { at, entityIds = null }) {
   if (!ids.length) return { at, entities: [], persons: [], household: { value: 0, debt: 0, cash: 0, equity: 0 } };
   const properties = (await db.query("SELECT * FROM properties WHERE entity_id = ANY($1) AND status <> 'sold' ORDER BY name", [ids])).rows;
   const pids = properties.map((p) => p.id);
-  const vals = pids.length ? (await db.query(
-    'SELECT DISTINCT ON (property_id) * FROM valuations WHERE property_id = ANY($1) AND valued_on <= $2 ORDER BY property_id, valued_on DESC',
-    [pids, at],
-  )).rows : [];
+  const values = await valuesOn(db, properties, at);
   const loans = (await db.query('SELECT * FROM loans WHERE entity_id = ANY($1)', [ids])).rows;
   const capital = pids.length ? (await db.query(
     `SELECT l.property_id, sum(-l.amount) AS spend FROM ledger_lines l JOIN properties p ON p.id = l.property_id
@@ -49,8 +59,7 @@ export async function netWorth(db, { at, entityIds = null }) {
   const people = new Map((await db.query('SELECT id, name FROM people')).rows.map((p) => [p.id, p.name]));
 
   const propRows = properties.map((p) => {
-    const v = vals.find((x) => x.property_id === p.id);
-    const value = v ? Number(v.amount) : p.purchase_price != null ? Number(p.purchase_price) : null;
+    const { valuation: v, value } = values.get(p.id);
     const pLoans = loans.filter((l) => l.property_id === p.id);
     const debt = pLoans.reduce((t, l) => t + (Number(l.balance) || 0), 0);
     const estChecks = pLoans.map((l) => currentEstimatedBalance(l, at));

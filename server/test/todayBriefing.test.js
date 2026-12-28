@@ -105,7 +105,7 @@ describe('GET /api/today/briefing', () => {
     expect(b.scope).toEqual({ type: 'all', id: '', label: 'All entities' });
     expect(b.entities).toHaveLength(2);
     expect(b.totals.bankCash).toBe(70000);
-    expect(b.totals.reserve).toBe(20000);
+    expect(b.totals.reserve).toBe(21000); // 5% of 240k and of 180k
     expect(b.totals.propertyCount).toBe(2);
     expect(b.totals.equity).toBe(300000); // (240k - 120k) + 180k
     expect(b.totals.value).toBe(420000);
@@ -157,5 +157,28 @@ describe('GET /api/today/briefing', () => {
     expect(fin.body.watchlist.map((w) => w.kind)).not.toContain('budget');
     expect(fin.body.watchlist.map((w) => w.kind)).not.toContain('deal');
     expect(fin.body.watchlist.map((w) => w.kind)).not.toContain('vacant');
+  });
+});
+
+describe('GET /api/reports/project-costs', () => {
+  it('gives each open project its estimate, spend and what it still needs, the same sum as Today', async () => {
+    const extra = await make('/api/projects', { entity_id: ids.joint, name: 'New roof' });
+    await make('/api/project-budget', { project_id: extra.id, category: 'Roof', amount: 8000 });
+    const bare = await make('/api/projects', { entity_id: ids.joint, name: 'Not priced yet' });
+    const r = (await call('GET', '/api/reports/project-costs')).body;
+    expect(r.projects.map((p) => p.name)).toEqual(['New roof', 'Not priced yet', 'Secret Refurb Project']);
+    expect(r.projects[0]).toMatchObject({ works: 8000, estimate: 8000, spent: 0, needed: 8000, over: 0, unpriced: false });
+    expect(r.projects[1]).toMatchObject({ unpriced: true, needed: 0 });
+    expect(r.projects[2]).toMatchObject({ estimate: 2000, spent: 3200, over: 1200, needed: 0 });
+    expect(r.totals).toEqual({ count: 3, unpriced: 1, estimate: 10000, spent: 3200, needed: 8000 });
+    expect((await call('GET', '/api/today/briefing')).body.totals.committed).toBe(8000);
+    expect((await call('GET', `/api/reports/project-costs?entity_id=${ids.ltd}`)).body.totals.count).toBe(1);
+    await call('DELETE', `/api/projects/${extra.id}`); await call('DELETE', `/api/projects/${bare.id}`);
+  });
+  it('keeps project names from someone who only has Finance, and all of it from someone who only has Work', async () => {
+    const r = await call('GET', '/api/reports/project-costs', undefined, financeMgr);
+    expect(r.body.projects).toBeNull();
+    expect(r.raw).not.toContain('Secret');
+    expect((await call('GET', '/api/reports/project-costs', undefined, workMgr)).status).toBe(403);
   });
 });

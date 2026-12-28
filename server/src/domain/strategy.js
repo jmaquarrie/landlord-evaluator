@@ -12,6 +12,7 @@ import { netWorth } from './networth.js';
 import { performance } from './performance.js';
 import { resolveSummaryAi } from './review.js';
 import { latestSettings } from './settings.js';
+import { ownerReserve } from '../../../src/lib/reserves.js';
 import { readState } from './state.js';
 
 const PLAN_MOST = 60000; // characters of JSON
@@ -21,7 +22,7 @@ const share = (v) => num(v) / 100;
 const COMPANY = new Set(['ltd_company', 'llp']);
 
 /** The planner's starting assumptions, from Buy box and the rules in Settings. */
-function startingAssumptions(saved, settings, typicalRent) {
+function startingAssumptions(saved, settings, typicalRent, owners) {
   const A = mergeAssumptions(DEFAULT_ASSUMPTIONS, saved);
   const lending = settings.capital_planner || {};
   const ahead = settings.sell_vs_hold || {};
@@ -34,7 +35,8 @@ function startingAssumptions(saved, settings, typicalRent) {
     costs: Math.round(Math.min(0.8, num(o.voidPct) + num(o.managementPct) + num(o.maintenancePct) + yearly / (typicalRent * 12)) * 100) / 100,
     stress: num(lending.stressRatePercent) > 0 ? share(lending.stressRatePercent) : num(A.refi.icrStressRate) || 0.055,
     icrCompany: share(lending.icrCompanyPercent) || 1.25, icrPersonal: share(lending.icrPersonalPercent) || 1.45,
-    ...(settings.reserves?.perEntityGbp != null && { reserve: num(settings.reserves.perEntityGbp) }),
+    // Every owner's cash is planned with together, so what each holds back is added up too.
+    ...(owners.length && { reserve: Math.round(owners.reduce((t, e) => t + ownerReserve(settings.reserves, e.properties).reserve, 0)) }),
   };
 }
 
@@ -79,7 +81,7 @@ export async function strategyRecords(db, { on = today(), access = null } = {}) 
     cash: { total: Math.round(cash.reduce((t, c) => t + (c.amount || 0), 0)), known: cash.filter((c) => c.amount != null), missing: cash.filter((c) => c.amount == null).map((c) => c.name) },
     overheads: Math.round(num(perf.overheads) / 12), debts: loans.filter((l) => !l.property_id && num(l.balance) > 0).map((l) => ({ name: l.lender, balance: num(l.balance), rate: share(l.rate) })),
     knownAreas: known, startAreas: [...new Set([...own, ...(Array.isArray(table.start) ? table.start : [])])].slice(0, 12),
-    defaults: startingAssumptions(state.assumptions, settings, rents.length ? rents.reduce((t, r) => t + r, 0) / rents.length : 700),
+    defaults: startingAssumptions(state.assumptions, settings, rents.length ? rents.reduce((t, r) => t + r, 0) / rents.length : 700, nw.entities),
   };
   if (!can(access, 'deals')) return { ...records, deals: null };
   const deals = state.deals.filter((d) => !d.propertyId && !d.sample && !isInactiveDeal(d, state.settings)).map((d) => ({

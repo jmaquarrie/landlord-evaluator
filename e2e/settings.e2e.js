@@ -24,3 +24,22 @@ test('on a phone the headings come first, and a page goes back to them', async (
   await page.getByRole('link', { name: 'All settings' }).click();
   await expect(page.getByRole('heading', { name: 'Advanced' })).toBeVisible();
 });
+
+test('a reserve can be a share of the value or a set figure, for one home or all of them', async ({ page, open }) => {
+  await page.route('**/api/config/settings/reserves', (route) => route.fulfill({ json: {} })); // what is saved is shared with the other tests
+  const errors = await open('/settings/finance');
+  const head = page.getByRole('button', { name: /^Reserves/ });
+  if (await head.getAttribute('aria-expanded') !== 'true') await head.click();
+  const row = page.getByRole('listitem').filter({ hasText: '12 Sample Street' });
+  await expect(row).toContainText('£4,750');
+  await page.getByLabel('Reserve for every home', { exact: true }).fill('2.5');
+  await expect(row).toContainText('£2,375');
+  await row.getByLabel('Reserve for 12 Sample Street').selectOption('gbp');
+  await row.getByLabel('Pounds for 12 Sample Street').fill('3000');
+  const saved = page.waitForRequest((r) => r.method() === 'PUT' && r.url().endsWith('/settings/reserves'));
+  await page.getByRole('button', { name: 'Save reserves' }).click();
+  const { value } = (await saved).postDataJSON();
+  expect(value).toMatchObject({ basis: 'percent', percent: 2.5 });
+  expect(Object.values(value.homes)).toEqual([{ basis: 'gbp', gbp: 3000 }]);
+  expect(errors).toEqual([]);
+});

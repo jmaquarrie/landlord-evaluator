@@ -50,7 +50,7 @@ describe('what a plan starts from', () => {
     expect(records.cash).toMatchObject({ total: 4000, missing: ['Example Ltd'] });
     expect(records.deals.map((d) => d.id)).toEqual(['d1']);
     expect(records.startAreas[0]).toBe('FY3');
-    expect(records.defaults).toMatchObject({ rate: 0.052, growth: 0.03, reserve: 10000, icrPersonal: 1.45 });
+    expect(records.defaults).toMatchObject({ rate: 0.052, growth: 0.03, reserve: 18350, icrPersonal: 1.45 });
     expect(records.defaults.costs).toBeGreaterThan(0.24);
     expect(compare(planInput(newPlan(records.start), records)).all.buy.end.net).toBeGreaterThan(200000);
   });
