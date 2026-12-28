@@ -41,7 +41,7 @@ const FINANCE = {
   capital_planner: { label: 'Capital planner and lender pack', fields: { targetLtvPercent: 'Refinance to LTV (%)', stressRatePercent: 'Lender stress rate (%)', icrCompanyPercent: 'Rental cover needed, company (%)', icrPersonalPercent: 'Rental cover needed, personal (%)', refinanceCostGbp: 'Cost to refinance (£)', minReleaseGbp: 'Smallest release worth doing (£)', dealCashNeededGbp: 'Cash a deal needs (£)' } },
   reserves: { label: 'Reserves', fields: { perEntityGbp: 'Cash to keep in each entity (£)' } },
   letting_agent_fee: { label: 'Letting agent fee', fields: { percentOfRent: 'Fee as % of rent' } },
-  agent_watch: { label: 'Letting agent watchdog', info: 'What Finance › Agents and invoices asks about', fields: { toleranceGbp: 'Ignore differences up to (£)', statementGraceDays: 'A statement is late this many days after it was due', slowRepairDays: 'A repair is slow after (days)', lowRentPercent: 'A rent is low when this far under local adverts (%)', askAgainDays: 'Remind me if there is no answer after (days)', replyDays: 'Ask for a reply within (days)', newWithinDays: 'Raise problems up to this many days old' } },
+  agent_watch: { label: 'Letting agent watchdog', info: 'What Finance › Agents asks about', fields: { toleranceGbp: 'Ignore differences up to (£)', statementGraceDays: 'A statement is late this many days after it was due', slowRepairDays: 'A repair is slow after (days)', lowRentPercent: 'A rent is low when this far under local adverts (%)', askAgainDays: 'Remind me if there is no answer after (days)', replyDays: 'Ask for a reply within (days)', newWithinDays: 'Raise problems up to this many days old' } },
   reconciliation: { label: 'Matching agent payments (FreeAgent)', fields: { daysBefore: 'Look from this many days before the statement ends', daysAfter: 'Up to this many days after', alertAfterDays: 'Warn if not in the bank after (days)', toleranceGbp: 'Amounts may differ by (£)' } },
   statement_learning: { label: 'Statement learning', fields: { autoAcceptAfter: 'Use learned wording after the same fix this many times (0: only when accepted)' } },
   incorporation: { label: 'Incorporation check', fields: { companyRatePremiumPercent: 'Company mortgage rate above personal (%)', companyRunningCostGbp: 'Company running costs a year (£)', legalCostGbp: 'Legal costs to move each property (£)', extractPercent: 'Take out as dividends (% of profit)', dividendAllowanceGbp: 'Dividend allowance (£)', dividendBasicPercent: 'Dividend tax, basic (%)', dividendHigherPercent: 'Dividend tax, higher (%)', dividendAdditionalPercent: 'Dividend tax, additional (%)' } },
@@ -164,7 +164,7 @@ export function FinanceRules() {
 }
 
 const HAS_A_PAGE = new Set([PORTFOLIO, DEALS, WORK, FINANCE, ALERTS, CONTACTS, AI, SCANS].flatMap(Object.keys).concat([
-  'company_costs', 'lender_pack', 'rental_register', 'possession_grounds', 'compliance_rules', 'statement_rules', 'chaser_templates', 'area_rules', 'refurb_history', 'email_logging', 'capital_revenue', 'contact_capture', 'brr_targets', 'deal_stage_meta', 'project_kanban_columns',
+  'company_costs', 'invoices', 'lender_pack', 'rental_register', 'possession_grounds', 'compliance_rules', 'statement_rules', 'chaser_templates', 'area_rules', 'refurb_history', 'email_logging', 'capital_revenue', 'contact_capture', 'brr_targets', 'deal_stage_meta', 'project_kanban_columns',
 ]));
 
 /** Settings the app keeps for itself, to read. Anything with a page of its own is changed there. */

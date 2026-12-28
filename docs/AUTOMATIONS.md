@@ -300,7 +300,7 @@ this server" is off, removes local copies that are safely in Drive.
    (`message_id, from, to, cc, subject, date, text, attachments[{filename, content_type,
    data_base64}]`). Sending is a second workflow: Settings › Email › Sending approved emails has it to
    download ([the JSON](../connectors/hermes-workshop/n8n-email-send.json)) with the steps. Every minute it
-   calls `POST /api/email/outbox/claim` (`{ mailbox? }`, one copy per mailbox), which hands over each
+   calls `POST /api/email/outbox/claim` (`{ mailbox?, files? }`, one copy per mailbox; send `files: true` only if your copy attaches `attachments[{filename, mime, data}]`, base64), which hands over each
    approved email once, sends it by SMTP and calls `POST /api/approvals/:id/complete`. If you built your
    own sender on `GET /api/approvals?status=approved&executor=n8n`, use one or the other, not both.
    For a Gmail account already signed in to n8n, use [the Gmail version](../connectors/hermes-workshop/n8n-gmail-send.json)

@@ -60,6 +60,7 @@ import { sameSecret, sessionFromToken, usersExist } from './domain/auth.js';
 import { dropHidden, managerMay, redact } from './domain/areaRules.js';
 import { OWNER_SETTINGS } from './routes/config.js';
 import { pagePolicy } from './domain/webSafety.js';
+import invoicingRoutes from './routes/invoicing.js';
 
 /**
  * @param {object} opts
@@ -269,6 +270,7 @@ export async function buildApp({ db, attachmentsDir, apiToken, staticDir, maxUpl
   await app.register(briefRoutes, { db, env: agent.env || process.env, runAlerts, ...(fetchImpl ? { fetchImpl } : {}) });
   await app.register(autopilotRoutes, { db, env: agent.env || process.env, fetchImpl, storage, freeagentCfg: freeagent, runAutopilot });
   await app.register(googleDirectRoutes, { db, env: agent.env || process.env, fetchImpl, storage });
+  await app.register(invoicingRoutes, { db, storage, fetchImpl, ...(freeagent !== undefined ? { cfg: freeagent } : {}) });
   await app.register(portalRoutes, { db, storage, env: agent.env || process.env, fetchImpl });
   await app.register(voiceRoutes, { db, env: agent.env || process.env, fetchImpl });
   await app.register(passkeyRoutes, { db, env: agent.env || process.env });

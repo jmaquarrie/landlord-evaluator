@@ -6,6 +6,7 @@ import { badRequest } from './errors.js';
 import { latestSettings, setting } from './settings.js';
 import { runChasers } from './chasers.js';
 import { syncEntity, freeagentConfig } from './freeagent.js';
+import { syncInvoicesToo } from './invoices.js';
 import { emitRecipeEvent } from './recipes/engine.js';
 import { rentSince } from './recipes/results.js';
 import { certificateCounts, certificateWaits, letOnlyKeys, standsEmpty } from './certificates.js';
@@ -300,17 +301,19 @@ export async function runAutopilotJob(db, jobKey, { env = process.env, fetchImpl
       }
       let synced = 0;
       let errs = 0;
+      let unread = 0;
       for (const { entity_id } of rows) {
         try {
           await syncEntity(db, cfg, entity_id, { fetchImpl, actor: 'autopilot' });
+          if ((await syncInvoicesToo(db, cfg, entity_id, { fetchImpl, actor: 'autopilot' })).invoices_error) unread += 1;
           synced += 1;
         } catch {
           errs += 1;
         }
       }
       await recordAutopilotRun(db, jobKey, {
-        ok: errs === 0,
-        summary: `Synced ${synced} FreeAgent entit${synced === 1 ? 'y' : 'ies'}${errs ? ` (${errs} failed)` : ''}.`,
+        ok: errs === 0 && unread === 0,
+        summary: `Synced ${synced} FreeAgent entit${synced === 1 ? 'y' : 'ies'}${errs ? ` (${errs} failed)` : ''}.${unread ? ` Invoices could not be read for ${unread}.` : ''}`,
       });
       return { synced, errors: errs };
     }

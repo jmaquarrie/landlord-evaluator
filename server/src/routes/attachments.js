@@ -22,7 +22,8 @@ async function checkRecord(db, req, recordType, recordId, mode) {
   // Files from a sender who isn't in Contacts stay on the email, which only the owner can see.
   // The same goes for a scan nobody has filed yet.
   // And for files in an Ask chat.
-  if (['email', 'capture', 'chat'].includes(recordType)) return requireOwner(accessOf(req));
+  // And the PDF of an invoice you sent, which is made again if it goes.
+  if (['email', 'capture', 'chat', 'sales_invoice'].includes(recordType)) return requireOwner(accessOf(req));
   if (!RECORD_TYPES.includes(recordType)) throw badRequest(`record type must be one of: ${RECORD_TYPES.join(', ')}`);
   const access = accessOf(req);
   if (access.isOwner) return;

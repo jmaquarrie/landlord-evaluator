@@ -17,7 +17,7 @@ const names = {
 };
 
 export async function documentLibrary(db, access, { type = '', q = '', offset = 0 } = {}) {
-  if (type && !['statement', 'email', 'capture', 'chat'].includes(type) && !Object.hasOwn(RECORD_TYPE_PATHS, type))
+  if (type && !['statement', 'email', 'capture', 'chat', 'sales_invoice'].includes(type) && !Object.hasOwn(RECORD_TYPE_PATHS, type))
     throw badRequest('Choose a valid record type.');
   const start = Number(offset);
   if (!Number.isSafeInteger(start) || start < 0 || (!type && start)) throw badRequest('Choose a valid starting row.');
@@ -42,6 +42,9 @@ export async function documentLibrary(db, access, { type = '', q = '', offset = 
   }
   if (!type || type === 'capture') {
     select.push("SELECT 'capture' AS kind,id,'Scan to check' AS label,NULL::text AS project_id FROM captures WHERE $5::boolean");
+  }
+  if (!type || type === 'sales_invoice') {
+    select.push("SELECT 'sales_invoice' AS kind,id,'Invoice '||coalesce(number,'')||' · '||to_name AS label,NULL::text AS project_id FROM sales_invoices WHERE $5::boolean");
   }
   if (!type || type === 'chat') {
     select.push("SELECT 'chat' AS kind,id,'Ask · '||title AS label,NULL::text AS project_id FROM chat_conversations WHERE $5::boolean");

@@ -35,7 +35,7 @@ async function fileOrInvoice(db, a, ctx) {
   const { actor } = ctx;
   const { invoice: saved } = await confirmInvoiceFromEmail(db, emailId, { ...invoice, attachment_id: attachmentId, attachment_ids: [attachmentId] }, { actor });
   if (!saved.property_id) await fileDocument(db, { payload: { attachmentId, entity_id: saved.entity_id } });
-  const result = { invoice_id: saved.id, href: '#/finance/suppliers' };
+  const result = { invoice_id: saved.id, href: '#/finance/invoices' };
   if (payment?.id) {
     await db.query("UPDATE invoices SET bank_transaction_id = $2, status = 'Paid', due_value = 0, updated_at = now() WHERE id = $1", [saved.id, payment.id]);
     await audit(db, { actor, action: 'match-payment', recordType: 'invoices', recordId: saved.id, after: { bank_transaction_id: payment.id } });

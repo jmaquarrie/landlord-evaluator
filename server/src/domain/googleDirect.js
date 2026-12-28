@@ -261,7 +261,7 @@ export async function syncDirectGmail(db, env = process.env, { fetchImpl = fetch
   return { mailbox, scanned: messages.length, imported, skipped };
 }
 
-export async function sendDirectGmail(db, env = process.env, { to, cc, subject, body, html, inReplyTo, references, from }, { fetchImpl = fetch } = {}) {
+export async function sendDirectGmail(db, env = process.env, { to, cc, subject, body, html, inReplyTo, references, from, files = [] }, { fetchImpl = fetch } = {}) {
   const token = await getAccessToken(db, env, fetchImpl);
   const metaRaw = await readSecret(db, SECRET_META);
   const mailbox = from || (metaRaw ? JSON.parse(metaRaw)?.email : '') || '';
@@ -269,6 +269,9 @@ export async function sendDirectGmail(db, env = process.env, { to, cc, subject, 
   if (!toList.length) throw badRequest('Recipient email address is required.');
 
   const rfcMessageId = `<nectaros-${randomBytes(12).toString('hex')}@nectaros.local>`;
+  const edge = `nectaros_${randomBytes(12).toString('hex')}`;
+  const wording = html ? 'Content-Type: text/html; charset=utf-8' : 'Content-Type: text/plain; charset=utf-8';
+  const wrapped = (buf) => (buf.toString('base64').match(/.{1,76}/g) || []).join('\r\n');
   const headers = [
     mailbox ? `From: ${mailbox}` : null,
     `To: ${toList.join(', ')}`,
@@ -278,10 +281,13 @@ export async function sendDirectGmail(db, env = process.env, { to, cc, subject, 
     inReplyTo ? `In-Reply-To: ${String(inReplyTo).replace(/[\r\n]+/g, '')}` : null,
     references ? `References: ${String(references).replace(/[\r\n]+/g, ' ')}` : null,
     'MIME-Version: 1.0',
-    html ? 'Content-Type: text/html; charset=utf-8' : 'Content-Type: text/plain; charset=utf-8',
+    files.length ? `Content-Type: multipart/mixed; boundary="${edge}"` : wording,
   ].filter(Boolean);
 
-  const rawMime = `${headers.join('\r\n')}\r\n\r\n${String(html || body || '')}`;
+  const words = String(html || body || '');
+  const rawMime = files.length
+    ? [...headers, '', `--${edge}`, wording, 'Content-Transfer-Encoding: base64', '', wrapped(Buffer.from(words)), ...files.flatMap((f) => [`--${edge}`, `Content-Type: ${f.mime}`, 'Content-Transfer-Encoding: base64', `Content-Disposition: attachment; filename="${f.filename.replace(/[^\w.\- ]/g, '_')}"`, '', wrapped(f.data)]), `--${edge}--`, ''].join('\r\n')
+    : `${headers.join('\r\n')}\r\n\r\n${words}`;
   const res = await fetchImpl(`${GMAIL_API}/messages/send`, {
     method: 'POST',
     headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },

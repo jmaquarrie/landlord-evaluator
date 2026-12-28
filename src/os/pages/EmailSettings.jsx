@@ -414,7 +414,10 @@ function SendingCard({ form, set, saved }) {
       {via === 'n8n' && form.accounts.some((a) => a.signatureHtml) && (
         <p className="mt-2 text-xs text-muted">Signatures need the sending workflow from 23 December 2026 or later. If yours is older, <a className="font-medium text-ink underline decoration-edge underline-offset-2" download="nectaros-send-gmail.json" href={gmailWorkflow}>download the Gmail one</a> or <a className="font-medium text-ink underline decoration-edge underline-offset-2" download="nectaros-send.json" href={sendWorkflow}>the SMTP one</a> and import it again. Until then emails go as plain text.</p>
       )}
-      {via === 'hermes' && <p className="mt-2 text-xs text-muted">Hermes sends only when its scheduled email job runs (below). If you use n8n for incoming mail, choose n8n here too.</p>}
+      {via === 'n8n' && (
+        <p className="mt-2 text-xs text-muted">Emails with a file, such as an invoice, need the sending workflow from 28 December 2026 or later. If yours is older, <a className="font-medium text-ink underline decoration-edge underline-offset-2" download="nectaros-send-gmail.json" href={gmailWorkflow}>download the Gmail one</a> or <a className="font-medium text-ink underline decoration-edge underline-offset-2" download="nectaros-send.json" href={sendWorkflow}>the SMTP one</a> and import it again.</p>
+      )}
+      {via === 'hermes' && <p className="mt-2 text-xs text-muted">Hermes can’t send files, and sends only when its scheduled email job runs (below). If you use n8n for incoming mail, choose n8n here too.</p>}
       {(guide || (via === 'n8n' && box.data && !box.data.last_sent_at)) && via === 'n8n' && (
         <div className="mt-3 rounded-lg border border-line bg-paper/60 p-3 text-sm text-ink/90">
         <Segmented value={gmail ? 'gmail' : 'smtp'} onChange={(v) => setGmail(v === 'gmail')} options={[{ value: 'gmail', label: 'Gmail account in n8n' }, { value: 'smtp', label: 'Other mailbox (SMTP)' }]} />
