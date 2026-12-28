@@ -19,7 +19,8 @@ import {
 import { dayMonth } from '../format.js';
 import { COMPANY_TABS, findSection, tabsFor } from '../../lib/pageSections.js';
 import { useSession } from '../session.jsx';
-import RecordPage, { Details } from '../components/RecordPage.jsx';
+import RecordPage, { Details, InlineRow } from '../components/RecordPage.jsx';
+import { toastSaved } from '../toast.js';
 import RecordSummary from '../components/RecordSummary.jsx';
 import QuickNoteBar from '../components/QuickNoteBar.jsx';
 import { ownerName } from '../components/RecordOwner.jsx';
@@ -166,10 +167,62 @@ function Company({ id, address }) {
       </>}
       note={<SourceEmails type="companies" id={co.id} />}
       details={<Details title="About this company" show={10} rows={[
-        <Row key="type" label="Type" value={co.kind || '—'} />,
-        <Row key="site" label="Website" value={websiteHref ? <a className={plain} href={websiteHref} target="_blank" rel="noreferrer">{co.website.replace(/^https?:\/\//i, '')}</a> : '—'} />,
-        <Row key="email" label="Email" value={co.email ? <a className={plain} href={`mailto:${co.email}`}>{co.email}</a> : '—'} />,
-        <Row key="phone" label="Phone" value={co.phone ? <a className={plain} href={`tel:${co.phone}`}>{co.phone}</a> : '—'} />,
+        <InlineRow
+          key="type"
+          label="Type"
+          field="kind"
+          type="select"
+          options={[{ value: '', label: 'Not set' }, ...((lists.data?.contact_kinds || ['Estate agent', 'Letting agent', 'Tradesperson', 'JV partner', 'Other']).map((k) => ({ value: k, label: k })))]}
+          value={co.kind || ''}
+          display={co.kind || '—'}
+          canEdit={open}
+          onSave={async (patch) => {
+            await api.patch(`/api/companies/${co.id}`, patch);
+            company.reload();
+            toastSaved('Company updated');
+          }}
+        />,
+        <InlineRow
+          key="site"
+          label="Website"
+          field="website"
+          value={co.website || ''}
+          display={websiteHref ? <a className={plain} href={websiteHref} target="_blank" rel="noreferrer">{co.website.replace(/^https?:\/\//i, '')}</a> : '—'}
+          canEdit={open}
+          onSave={async (patch) => {
+            await api.patch(`/api/companies/${co.id}`, patch);
+            company.reload();
+            toastSaved('Company updated');
+          }}
+        />,
+        <InlineRow
+          key="email"
+          label="Email"
+          field="email"
+          type="email"
+          value={co.email || ''}
+          display={co.email ? <a className={plain} href={`mailto:${co.email}`}>{co.email}</a> : '—'}
+          canEdit={open}
+          onSave={async (patch) => {
+            await api.patch(`/api/companies/${co.id}`, patch);
+            company.reload();
+            toastSaved('Company updated');
+          }}
+        />,
+        <InlineRow
+          key="phone"
+          label="Phone"
+          field="phone"
+          type="tel"
+          value={co.phone || ''}
+          display={co.phone ? <a className={plain} href={`tel:${co.phone}`}>{co.phone}</a> : '—'}
+          canEdit={open}
+          onSave={async (patch) => {
+            await api.patch(`/api/companies/${co.id}`, patch);
+            company.reload();
+            toastSaved('Company updated');
+          }}
+        />,
         <Row key="address" label="Address" value={co.address || '—'} />,
         <Row key="tags" label="Tags" value={co.tags?.length ? <span className="flex flex-wrap justify-end gap-1">{co.tags.map((t) => <Tag key={t}>{t}</Tag>)}</span> : '—'} />,
         ...activeDefs.map((d) => <Row key={d.key} label={d.label} value={formatCustom(d, co.custom?.[d.key])} />),

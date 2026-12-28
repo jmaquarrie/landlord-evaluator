@@ -2,7 +2,7 @@ import { fixedTermsApply } from '../../lib/rentalLaw.js';
 import { tenancyFlags } from '../summaries.js';
 import PropertyPlan from '../plan/PropertyPlan.jsx';
 import { RowTick, useTicked } from '../components/SelectRows.jsx';
-import RecordPage, { Details } from '../components/RecordPage.jsx';
+import RecordPage, { Details, InlineRow } from '../components/RecordPage.jsx';
 import DailyBrief from '../components/DailyBrief.jsx';
 import RecordEmails, { emailWhen } from '../components/RecordEmails.jsx';
 import RecordRecipe from '../components/RecordRecipe.jsx';
@@ -175,6 +175,13 @@ function PropertyFrame({ p, canWrite, reload, tabs, tab, children }) {
   const [transferring, setTransferring] = useState(false);
   const photo = usePhotoUrl(p.photo_id);
   const row = (label, value) => <Row key={label} label={label} value={value} />;
+  const savePropField = async (patch) => {
+    await api.patch(`/api/properties/${p.id}`, patch);
+    reload();
+    toastSaved('Property updated');
+  };
+  const statusOptions = ['owned', 'refurb', 'let', 'void', 'for_sale', 'sold'].map((value) => ({ value, label: stored(value) }));
+  const strategyOptions = [{ value: '', label: 'Not set' }, ...STRATEGIES];
   return (
     <RecordPage name={p.name} photo={photo} tabs={tabs} active={tab} onTab={(t) => navigate(`/property/${p.id}/${t}`)}
       subtitle={[p.address, p.postcode, NATIONS.find((n) => n.value === p.nation)?.label, p.strategy && p.strategy !== 'single_let' ? STRATEGIES.find((s) => s.value === p.strategy)?.label : null].filter(Boolean).join(' · ')}
@@ -187,14 +194,14 @@ function PropertyFrame({ p, canWrite, reload, tabs, tab, children }) {
       details={<>
         <Details rows={[
           ...homeRows(p),
-          row('Address', p.address || '—'),
-          row('Postcode', p.postcode || '—'),
-          row('Status', stored(p.status)),
+          <InlineRow key="address" label="Address" field="address" value={p.address || ''} canEdit={canWrite} onSave={savePropField} />,
+          <InlineRow key="postcode" label="Postcode" field="postcode" value={p.postcode || ''} canEdit={canWrite} onSave={savePropField} />,
+          <InlineRow key="status" label="Status" field="status" type="select" options={statusOptions} value={p.status || 'owned'} display={stored(p.status)} canEdit={canWrite} onSave={savePropField} />,
           row('Letting agent', agent.data ? <a className="text-ink underline decoration-edge underline-offset-2" href={agent.data.company_id ? `#/company/${encodeURIComponent(agent.data.company_id)}` : `#/contact/${agent.data.id}`}>{agency || agent.data.company || agent.data.name}</a> : p.letting_agent_id ? '…' : 'Not set'),
           row('Bought', dayMonth(p.acquired_on)),
           prices && row('Purchase price', money(p.purchase_price)),
           row('Tenure', stored(p.tenure)),
-          row('Strategy', STRATEGIES.find((s) => s.value === (p.strategy || 'single_let'))?.label),
+          <InlineRow key="strategy" label="Strategy" field="strategy" type="select" options={strategyOptions} value={p.strategy || 'single_let'} display={STRATEGIES.find((s) => s.value === (p.strategy || 'single_let'))?.label} canEdit={canWrite} onSave={savePropField} />,
           row('UPRN', p.uprn || '—'),
           row('Record owner', ownerName(session, p.owner_user_id) || '—'),
           row('Calendar', p.calendar_target === 'personal' ? 'Personal' : p.calendar_target === 'work' ? 'Work' : 'Default'),

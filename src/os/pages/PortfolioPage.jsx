@@ -1,8 +1,8 @@
 import EnrolRecords from '../components/EnrolRecords.jsx';
-import { RowTick, TickedBar, useTicked } from '../components/SelectRows.jsx';
+import { RowTick, useTicked } from '../components/SelectRows.jsx';
 import { PropertyEdit } from './PropertyPage.jsx';
 import { Suspense, lazy, useMemo, useState } from 'react';
-import { Button, Card, IconButton, Sections, Select, Tag, TextInput, Toggle, Heading, FigureRow, Stat } from '../../components/ui.jsx';
+import { Button, Card, IconButton, Picker, Sections, Select, Tag, TextInput, Toggle, Heading, FigureRow, Stat } from '../../components/ui.jsx';
 import InlineCell from '../components/InlineCell.jsx';
 import RecordDrawer from '../components/RecordDrawer.jsx';
 import { toastSaved } from '../toast.js';
@@ -13,6 +13,7 @@ import { DEFAULT_COLUMNS, MONEY_COLUMNS, RETURN_COLUMNS, allColumns, shownColumn
 import { ownerName } from '../components/RecordOwner.jsx';
 import ListBar, { ListFrame } from '../components/ListBar.jsx';
 import ListTable from '../components/ListTable.jsx';
+import BulkBar from '../components/BulkBar.jsx';
 import ColumnEditor from '../components/ColumnEditor.jsx';
 import PropertyPhoto from '../components/PropertyPhoto.jsx';
 import { navigate } from '../../router.js';
@@ -247,10 +248,11 @@ function PropertiesTab() {
         <Suspense fallback={<Loading />}><PropertyMap rows={mapRows.filter((r) => keep(r.deal))} /></Suspense>
       ) : (
         <>
-        <div className="hidden px-5 py-2 empty:hidden sm:block">
-          <TickedBar ticked={ticked} total={list.data?.length || 0}><Button variant="primary" onClick={() => setEnrolling(true)}>Enrol in a recipe</Button></TickedBar>
-        </div>
-        <ListTable name="portfolio" label="Properties" phone={phoneRow} onRowClick={(p) => { rememberSequence('property', (list.data || []).map((x) => x.id)); navigate(`/property/${p.id}`); }} columns={makeColumns(useGrouping)}
+        <ListTable name="portfolio" label="Properties" phone={phoneRow}
+          onRowClick={(p) => { rememberSequence('property', (list.data || []).map((x) => x.id)); navigate(`/property/${p.id}`); }}
+          onPeek={(p) => setPeekId(p.id)}
+          quickAdd={writable.length > 0 ? { label: 'New property', onClick: () => setAdding(true) } : undefined}
+          columns={makeColumns(useGrouping)}
           sort={sort.key ? sort : null} onSort={sortBy}
           empty={list.data?.length ? <p className="p-6 text-center text-sm text-muted">No properties match.</p> : emptyState}
           {...(useGrouping ? { groups: groups.map((g) => ({ id: g.id, rows: ordered(g.properties.filter(keep)), head: <>
@@ -258,6 +260,50 @@ function PropertiesTab() {
             <span className="truncate text-xs font-semibold text-ink">{g.name}</span>
             <span className="shrink-0 text-xs font-normal tabular-nums text-muted">{g.properties.length} propert{g.properties.length === 1 ? 'y' : 'ies'}</span>
           </> })) } : { rows: ordered((list.data || []).filter(keep)) })} />
+        <BulkBar
+          count={ticked.ids.length}
+          label="Selected properties actions"
+          onClear={ticked.clear}
+          actions={[
+            session.isOwner && { label: 'Enrol in a recipe', onClick: () => setEnrolling(true) },
+            {
+              label: 'Export CSV',
+              icon: 'download',
+              onClick: () => {
+                const picked = (list.data || []).filter((p) => ticked.ids.includes(p.id));
+                const head = ['Name', 'Postcode', 'Status', 'Strategy', 'Owner'];
+                const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+                const lines = picked.map((p) => [p.name, p.postcode, p.status || 'owned', p.strategy || '', session.entityById[p.entity_id]?.name || ''].map(esc).join(','));
+                const url = URL.createObjectURL(new Blob([[head.map(esc).join(','), ...lines].join('\n')], { type: 'text/csv' }));
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `properties-${todayIso()}.csv`;
+                a.click();
+                URL.revokeObjectURL(url);
+              },
+            },
+          ]}
+        >
+          <Picker
+            aria-label="Set status for selected properties"
+            className="w-auto min-w-[8.5rem]"
+            value=""
+            onChange={async (e) => {
+              const nextStatus = e.target.value;
+              if (!nextStatus) return;
+              for (const pid of ticked.ids) {
+                const prop = (list.data || []).find((x) => x.id === pid);
+                if (prop && session.canWrite(prop.entity_id)) await api.patch(`/api/properties/${pid}`, { status: nextStatus });
+              }
+              ticked.clear();
+              list.reload();
+              toastSaved('Properties updated');
+            }}
+          >
+            <option value="">Set status…</option>
+            {statusOptions.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+          </Picker>
+        </BulkBar>
         </>
       )}
       {enrolling && <EnrolRecords recordType="property" recordIds={ticked.ids} onClose={() => setEnrolling(false)} onDone={ticked.clear} />}

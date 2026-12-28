@@ -13,7 +13,7 @@ import { confirmDialog } from '../ConfirmDialog.jsx';
 import { FINISHED_RUN, contactRecipes } from '../../lib/contactRecipes.js';
 import { CONTACT_TABS, findSection, tabsFor } from '../../lib/pageSections.js';
 import { useSession } from '../session.jsx';
-import RecordPage, { Details } from '../components/RecordPage.jsx';
+import RecordPage, { Details, InlineRow } from '../components/RecordPage.jsx';
 import RecordSummary from '../components/RecordSummary.jsx';
 import QuickNoteBar from '../components/QuickNoteBar.jsx';
 import { ownerName } from '../components/RecordOwner.jsx';
@@ -305,16 +305,27 @@ function Contact({ id, address }) {
   const tabs = tabsFor(CONTACT_TABS, session).map((t) => (t.id === 'linked' ? { ...t, count: links.data?.length } : t));
   const { tab } = findSection(tabs, address);
   const plain = 'text-ink underline decoration-edge underline-offset-2';
+  const saveContactField = async (patch) => {
+    await api.patch(`/api/contacts/${c.id}`, patch);
+    contact.reload();
+    toastSaved('Contact updated');
+  };
+  const channelOptions = [
+    { value: '', label: 'No preference' },
+    { value: 'email', label: 'Email' },
+    { value: 'sms', label: 'SMS' },
+    { value: 'call', label: 'Phone call' },
+  ];
   const facts = [
     <ContactField key="company" edit={editCore} history={history('company')} label="Company" value={companyLabel ? (linkedCompany?.id ? <a className={plain} href={companyHref(linkedCompany)}>{companyLabel}</a> : companyLabel) : '—'} />,
-    <ContactField key="email" edit={editCore} history={history('email')} label="Email" value={c.email ? mailLink : '—'} />,
-    <ContactField key="phone" edit={editCore} history={history('phone')} label="Phone" value={c.do_not_call ? c.phone || '—' : c.phone ? <a className={plain} href={`tel:${c.phone}`}>{c.phone}</a> : '—'} />,
-    <ContactField key="channel" edit={editCore} history={history('preferred_channel')} label="Preferred channel" value={PREFERRED_CHANNEL_LABELS[c.preferred_channel] || 'No preference'} />,
+    <InlineRow key="email" label="Email" field="email" type="email" value={c.email || ''} display={c.email ? mailLink : '—'} canEdit={!!editCore} onSave={saveContactField} />,
+    <InlineRow key="phone" label="Phone" field="phone" type="tel" value={c.phone || ''} display={c.do_not_call ? c.phone || '—' : c.phone ? <a className={plain} href={`tel:${c.phone}`}>{c.phone}</a> : '—'} canEdit={!!editCore} onSave={saveContactField} />,
+    <InlineRow key="channel" label="Preferred channel" field="preferred_channel" type="select" options={channelOptions} value={c.preferred_channel || ''} display={PREFERRED_CHANNEL_LABELS[c.preferred_channel] || 'No preference'} canEdit={!!editCore} onSave={saveContactField} />,
     <ContactField key="dnc" edit={editCore} history={history('do_not_call')} label="Do not call" value={c.do_not_call ? <Tag tone="danger" title="Do not call (hard block)">DNC</Tag> : 'Allowed'} />,
     <ContactField key="trades" edit={editCore} history={history('trades')} label="Trades" value={c.trades?.length ? <span className="flex flex-wrap justify-end gap-1">{c.trades.map((t) => <Tag key={t} soft tone="warning">{t}</Tag>)}</span> : '—'} />,
     <ContactField key="tags" edit={editCore} history={history('tags')} label="Tags" value={c.tags?.length ? <span className="flex flex-wrap justify-end gap-1">{c.tags.map((t) => <Tag key={t}>{t}</Tag>)}</span> : '—'} />,
     ...(defs.data || []).filter((d) => !d.archived && d.starred).map((d) => <ContactField edit={editCore && (() => setAllFields(true))} history={history(`custom.${d.key}`, d)} key={d.key} label={d.label} value={formatCustom(d, c.custom?.[d.key])} />),
-    <ContactField key="follow" edit={editCore} history={history('follow_up')} label="Follow up" value={c.next_follow_up_on ? `On ${dayMonth(c.next_follow_up_on)}` : c.follow_up_days ? `Every ${c.follow_up_days} days` : 'Cadence for the type'} />,
+    <InlineRow key="follow" label="Follow up" field="next_follow_up_on" type="date" value={c.next_follow_up_on || ''} display={c.next_follow_up_on ? `On ${dayMonth(c.next_follow_up_on)}` : c.follow_up_days ? `Every ${c.follow_up_days} days` : 'Cadence for the type'} canEdit={!!editCore} onSave={saveContactField} />,
     <ContactField key="owner" edit={editCore} label="Record owner" value={ownerName(session, c.owner_user_id) || '—'} />,
     <Row key="added" label="Added" value={dayMonth(c.created_at?.slice(0, 10))} />,
   ];
