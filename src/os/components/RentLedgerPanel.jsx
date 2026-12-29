@@ -64,10 +64,15 @@ function Received({ entry, onClose, onSaved }) {
   return (
     <FormModal title={`Rent received, ${entry.property_name} (${entry.period_month})`} onClose={onClose} save={save} busy={busy} error={error}>
       <Select label="Transaction" value={line} onChange={pick} disabled={!lines.data}
-        info="Money in from the books around this month, for this property or none. FreeAgent is not changed."
+        info={entry.freeagent_connected
+          ? 'Money in from FreeAgent around this month. Linking an unassigned transaction also tags it to this property. Unlinked amounts stay on the rent ledger until FreeAgent syncs.'
+          : 'This entity isn’t connected to FreeAgent yet, so recording rent here automatically updates Finance reports. Connecting FreeAgent later switches to FreeAgent with no double-counting.'}
         hint={lines.error ? 'The transactions couldn’t be loaded. You can still change the amount' : lines.data && !lines.data.length ? 'No money in around this month' : undefined}
         options={[{ value: '', label: lines.data || lines.error ? 'Not tied to one' : 'Loading…' }, ...(lines.data || []).map((l) => ({ value: l.id, label: `${dayMonth(l.date)} · ${gbp(l.amount)} · ${l.description || l.category}` }))]} />
       <TextInput label="Amount received (£)" inputMode="decimal" value={amount} onChange={(v) => setAmount(v.replace(/[^0-9.]/g, ''))} hint={`${gbp(entry.expected_amount)} expected`} />
+      {entry.freeagent_connected && !line && Number(amount) > 0 && (
+        <p className="text-xs text-muted">Not linked to a FreeAgent transaction — Finance screens won’t include this until FreeAgent syncs and matches it.</p>
+      )}
     </FormModal>
   );
 }
@@ -181,6 +186,12 @@ export default function RentLedgerPanel({ entityId = null, propertyId = null, ca
                     <td className="whitespace-nowrap py-2.5 pr-3 text-right tabular-nums text-ink">
                       {canWrite ? <TextButton aria-label={`Change what was received for ${e.property_name}, ${e.period_month}`} onClick={() => setReceived(e)}>{gbp(e.received_amount)}<Glyph name="edit" className="!h-3 !w-3 text-muted" /></TextButton> : gbp(e.received_amount)}
                       {e.line_date && <div className="text-xs text-muted" title={e.line_description || undefined}>Paid {dayMonth(e.line_date)}</div>}
+                      {e.freeagent_connected && e.set_by_hand && e.received_amount > 0 && !e.ledger_line_id && !e.statement_id && !e.bank_transaction_id && (
+                        <div className="text-xs text-muted" title="Recorded on the rent ledger only — link to a FreeAgent transaction to show in Finance">Not in FreeAgent</div>
+                      )}
+                      {!e.freeagent_connected && e.mirrored_to_books && (
+                        <div className="text-xs text-muted" title="Included in Finance reports until FreeAgent is connected">In Finance</div>
+                      )}
                       {e.variance < -1 && <div className="text-xs text-muted">{gbp(e.variance)}</div>}
                     </td>
                     <td className="whitespace-nowrap py-2.5 pr-3 text-right tabular-nums text-muted">
