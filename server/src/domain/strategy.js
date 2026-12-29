@@ -75,11 +75,12 @@ export async function strategyRecords(db, { on = today(), access = null } = {}) 
   const places = (await db.query("SELECT id, beds, postcode FROM properties WHERE entity_id = ANY($1) AND status <> 'sold'", [ids])).rows;
   const kinds = new Map((await db.query('SELECT id, kind FROM entities WHERE id = ANY($1)', [ids])).rows.map((e) => [e.id, e.kind]));
   const company = (id) => COMPANY.has(kinds.get(id));
+  const lived = new Map(nw.entities.flatMap((e) => e.properties.map((p) => [p.property_id, p.residence])));
   const homes = perf.properties.map((p) => {
     const place = places.find((x) => x.id === p.property_id) || {};
     return {
       id: p.property_id, name: p.name, ownerId: p.entity_id, owner: p.entity, company: company(p.entity_id), beds: place.beds ?? null, area: areaCode(place.postcode),
-      value: num(p.value), valueSource: p.value == null ? null : p.valueSource, valuedOn: p.valuedOn || null, rent: num(p.empty ? p.lastRent : p.monthRent), empty: p.empty, cost: p.cost, ...oneLoan(loans.filter((l) => l.property_id === p.property_id), on),
+      value: num(p.value), valueSource: p.value == null ? null : p.valueSource, valuedOn: p.valuedOn || null, rent: num(p.empty ? p.lastRent : p.monthRent), empty: p.empty, cost: p.cost, residence: lived.get(p.property_id) || null, ...oneLoan(loans.filter((l) => l.property_id === p.property_id), on),
     };
   }).sort((a, b) => a.name.localeCompare(b.name, 'en-GB', { numeric: true }));
   const cash = nw.entities.map((e) => ({ id: e.entity_id, name: e.name, amount: e.cashKnown === false || e.cash == null ? null : num(e.cash) }));

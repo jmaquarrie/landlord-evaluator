@@ -1,6 +1,8 @@
 // The sums behind the strategy planner: month by month, what a portfolio could become. Pure functions.
 // Month 0 is the plan's `start` (YYYY-MM). `src/lib/strategyPlan.js` builds the input from records and your changes.
 import { calculateMonthlyPayment } from './amortisation.js';
+import { addMonths } from '../rentalLaw.js';
+import { gainExempt } from './capitalGains.js';
 import { purchaseTax } from './tax.js';
 
 const pow = Math.pow;
@@ -78,7 +80,7 @@ export function simulate(input, route, months) {
   const props = A.homes.map((h) => ({
     components: h.components?.map((c) => ({ ...c, rate: (c.rate ?? A.rate) + (c.fix == null ? A.shock : 0) })),
     id: h.id, name: h.name, old: true, company: h.company, value: h.value || 0, loan: h.loan || 0, rate: (h.rate ?? A.rate) + (h.fix == null ? A.shock : 0), after: h.after, fix: h.fix ?? null, pay: h.pay || 0,
-    rent: h.rent || 0, letFrom: (h.letFrom || 0) + (h.empty ? A.letLate : 0), costs: h.costs ?? A.costs, refi: h.refi ?? null, newLoan: h.newLoan ?? null, sell: h.sell ?? null, cost: h.cost ?? null, was: h.loan || 0,
+    rent: h.rent || 0, letFrom: (h.letFrom || 0) + (h.empty ? A.letLate : 0), costs: h.costs ?? A.costs, refi: h.refi ?? null, newLoan: h.newLoan ?? null, sell: h.sell ?? null, cost: h.cost ?? null, residence: h.residence || null, was: h.loan || 0,
   }));
   const loose = A.debts.reduce((t, d) => t + d.balance, 0);
   const looseCost = A.debts.reduce((t, d) => t + (d.balance * (d.rate || 0)) / 12, 0);
@@ -127,10 +129,11 @@ export function simulate(input, route, months) {
       if (p.sell === m) {
         const fees = p.value * A.sellCost;
         const gain = p.cost == null ? 0 : p.value - fees - p.cost;
-        const due = p.company ? Math.max(0, gain) * A.taxCompany : Math.max(0, gain - A.gainsAllowance) * A.gainsPersonal;
+        const exempt = p.company || !p.residence ? 0 : Math.max(0, gain) * gainExempt(p.residence, addMonths(`${A.start}-01`, m));
+        const due = p.company ? Math.max(0, gain) * A.taxCompany : Math.max(0, gain - exempt - A.gainsAllowance) * A.gainsPersonal;
         const got = p.value - fees - due - p.loan;
         cash += got; parts.costs -= fees + due; props.splice(props.indexOf(p), 1);
-        ev({ m, type: 'sell', row: p.id, title: `Sell ${p.name}`, amount: got, tax: due, taxKnown: p.cost != null });
+        ev({ m, type: 'sell', row: p.id, title: `Sell ${p.name}`, amount: got, tax: due, exempt, taxKnown: p.cost != null });
         continue;
       }
       if (p.refi === m && (p.loan > 0 || route === 'buy')) {
