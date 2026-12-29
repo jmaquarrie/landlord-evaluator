@@ -124,6 +124,8 @@ describe('Recipes that start by themselves', () => {
       ('ten-1', 'home-1', '{Pat Sample}', 'current', '2025-01-01', NULL, 900, 1), ('ten-2', 'home-2', '{Jo Sample}', 'current', '2025-01-01', '2027-01-31', 800, 1),
       ('ten-3', 'home-3', '{Lee Sample}', 'ended', '2025-01-01', '2026-12-15', 700, 1)`);
     await db.query("INSERT INTO ledger_lines (id, entity_id, property_id, date, amount, category, capital_or_revenue) VALUES ('rent-2', 'ent', 'home-2', '2026-12-02', 800, 'Rental income', 'revenue')");
+    // Late rent looks at last month too, so November is paid.
+    await db.query("INSERT INTO ledger_lines (id, entity_id, property_id, date, amount, category, capital_or_revenue, source, external_ref) VALUES ('nov-1', 'ent', 'home-1', '2026-11-02', 900, 'Rent', 'revenue', 'freeagent', 'nov-1'), ('nov-2', 'ent', 'home-2', '2026-11-02', 800, 'Rental income', 'revenue', 'freeagent', 'nov-2')");
     const [late, leaving, empty] = [await on('rent.overdue'), await on('tenancy.ending'), await on('property.empty')];
     await runAutopilotJob(db, 'daily_events', { now: NOW });
     await runAutopilotJob(db, 'daily_events', { now: later(86400000) });
