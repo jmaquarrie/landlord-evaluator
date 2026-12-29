@@ -151,9 +151,7 @@ export default function SigningPanel({ entityId, recordType, recordId, canWrite 
                 <Input type="email" value={signerEmail} onChange={(e) => setSignerEmail(e.target.value)} />
               </Field>
             </div>
-            <Field label="Message">
-              <TextArea value={message} onChange={(e) => setMessage(e.target.value)} rows={2} />
-            </Field>
+            <TextArea label="Message" value={message} onChange={setMessage} rows={2} />
             <Toggle checked={proposeEmail} onChange={setProposeEmail} label="Queue invite email in Approvals" />
           </div>
         )}

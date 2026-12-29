@@ -65,6 +65,9 @@ describe('buttons and menus follow docs/ui/STYLE-GUIDE.md', () => {
     const look = /(^|[\s'"`])((sm:)?h-|bg-|rounded|border|text-(2xs|xs|sm|base|lg|xl|ink|muted)|font-(display|bold))/;
     expect(each(['Input', 'Picker', 'TextBox'], (e) => !/look="bare"/.test(e.tag) && look.test((e.tag.match(/className=("[^"]*"|\{[^}]*\})/) || [])[1] || ''))).toEqual([]);
   });
+  it('labelled fields hand back the value, not the event', () => {
+    expect(each(['TextInput', 'TextArea', 'Select', 'NumberInput', 'Toggle'], (e, f) => !SHARED.includes(f) && /onChange=\{\(?(\w+)\)? =>[^]*\b\1\.target\b/.test(e.tag))).toEqual([]);
+  });
   it('tables are Table or DataTable, except printed pages', () => {
     const allowed = ['components/ui.jsx', 'pages/OfferPackPage.jsx', 'os/pages/LendingPage.jsx'];
     expect(each(['table'], (e, f) => !allowed.includes(f))).toEqual([]);

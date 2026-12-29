@@ -2,14 +2,15 @@
 // start with their answer (decisions 221 to 226).
 import { expect, test } from './app.mjs';
 
+// Scans, because whatsapp.e2e.js puts messages in WhatsApp.
 test('pages with nothing in them are under More, and still open', async ({ page, open, isMobile }) => {
   await open('/email');
   const tabs = page.getByRole('navigation', { name: 'Pages in Inbox' });
-  await expect(tabs.getByRole('link', { name: 'WhatsApp' })).toHaveCount(0);
+  await expect(tabs.getByRole('link', { name: 'Scans' })).toHaveCount(0);
   await page.getByRole('button', { name: 'More pages in Inbox' }).click();
-  await page.getByRole('menuitem', { name: /WhatsApp/ }).click();
-  await expect(page).toHaveURL(/#\/whatsapp/);
-  await expect(tabs.locator('[aria-current="page"]')).toHaveText('WhatsApp');
+  await page.getByRole('menuitem', { name: /Scans/ }).click();
+  await expect(page).toHaveURL(/#\/scan/);
+  await expect(tabs.locator('[aria-current="page"]')).toHaveText('Scans');
   if (isMobile) return;
   await page.locator('[data-menu-group="Inbox"]').getByRole('link', { name: 'Inbox' }).hover(); // pointing at it opens it, and a click would close it again
   await expect(page.locator('[data-menu-group="Inbox"]').getByRole('link', { name: 'WhatsApp' })).toBeVisible();

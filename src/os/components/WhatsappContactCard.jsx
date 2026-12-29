@@ -1,6 +1,6 @@
 // Compact WhatsApp thread summary shown on a contact's record page.
 import { useState } from 'react';
-import { Button, Card, Field, Tag, TextArea } from '../../components/ui.jsx';
+import { Button, Card, Tag, TextArea } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { showToast } from '../toast.js';
 
@@ -53,9 +53,7 @@ export default function WhatsappContactCard({ contact }) {
         ) : (
           <p className="text-sm text-muted">No WhatsApp messages logged for {phone} yet.</p>
         )}
-        <Field label="Quick WhatsApp reply" hint="Queued in Approvals before sending.">
-          <TextArea value={body} onChange={(e) => setBody(e.target.value)} rows={2} placeholder="Draft a WhatsApp message…" />
-        </Field>
+        <TextArea label="Quick WhatsApp reply" hint="Queued in Approvals before sending." value={body} onChange={setBody} rows={2} placeholder="Draft a WhatsApp message…" />
         <div className="flex justify-end">
           <Button disabled={sending || !body.trim()} onClick={queue}>
             {sending ? 'Queuing…' : 'Queue reply'}
