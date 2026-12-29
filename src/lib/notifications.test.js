@@ -44,3 +44,38 @@ describe('notifications helpers', () => {
     expect(formatNotificationTime('', now)).toBe('');
   });
 });
+
+describe('candidateScore helpers', async () => {
+  const { buyBoxScoreOf, normalizeHighlightDealScore } = await import('./candidateScore.js');
+
+  it('normalises highlight deal score thresholds cleanly', () => {
+    expect(normalizeHighlightDealScore(null)).toBeNull();
+    expect(normalizeHighlightDealScore(undefined)).toBeNull();
+    expect(normalizeHighlightDealScore('')).toBeNull();
+    expect(normalizeHighlightDealScore('   ')).toBeNull();
+    expect(normalizeHighlightDealScore(99)).toBe(99);
+    expect(normalizeHighlightDealScore('95')).toBe(95);
+    expect(normalizeHighlightDealScore(1)).toBe(1);
+    expect(normalizeHighlightDealScore(100)).toBe(100);
+    expect(normalizeHighlightDealScore(0)).toBeUndefined();
+    expect(normalizeHighlightDealScore(101)).toBeUndefined();
+    expect(normalizeHighlightDealScore(98.5)).toBeUndefined();
+    expect(normalizeHighlightDealScore('high')).toBeUndefined();
+    expect(normalizeHighlightDealScore(true)).toBeUndefined();
+  });
+
+  it('uses AI buyBoxScore when present and falls back to Buy Box rules otherwise', () => {
+    expect(buyBoxScoreOf({ listing: { buyBoxScore: 99, buyBoxReason: 'Strong yield' } }, {})).toEqual({
+      score: 99,
+      source: 'AI',
+      reason: 'Strong yield',
+    });
+    expect(buyBoxScoreOf({ listing: { buyBoxScore: 120 } }, {})).toMatchObject({ score: 100, source: 'AI' });
+    const fallback = buyBoxScoreOf(
+      { listing: { askingPrice: 90000, postcode: 'LS1 1AA', epc: 'B', beds: 3 } },
+      { maxPrice: 120000, areas: ['LS1'] },
+    );
+    expect(fallback).toMatchObject({ score: 100, source: 'Buy box' });
+    expect(buyBoxScoreOf({ listing: {} }, {})).toBeNull();
+  });
+});

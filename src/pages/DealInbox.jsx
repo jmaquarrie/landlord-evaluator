@@ -8,6 +8,7 @@ import '../components/dealMap.css';
 import { Button, Card, Chip, EmptyState, Modal, Notice, Segmented, Select, Tag, cx, IconButton, TextButton, Heading } from '../components/ui.jsx';
 import { Info } from '../components/Info.jsx';
 import { gbp } from '../lib/format.js';
+import { buyBoxScoreOf } from '../lib/candidateScore.js';
 import { filterName, listingAge, listingAgeLabel, pointValid, postcodeOf, summariseRules } from '../lib/research.js';
 import { api, useLoad } from '../os/api.js';
 import { ErrorNotice, Loading, PageHeader, RequireServer } from '../os/components.jsx';
@@ -100,48 +101,6 @@ async function geocodeInboxItems(list, { signal } = {}) {
     }
   }
   return { known, failed };
-}
-
-function buyBoxScoreOf(item, buyBox) {
-  const aiScore = item.score ?? item.listing?.buyBoxScore ?? item.listing?.score;
-  if (aiScore != null && Number.isFinite(Number(aiScore))) {
-    return { score: Math.max(0, Math.min(100, Math.round(Number(aiScore)))), source: 'AI', reason: item.listing?.buyBoxReason || null };
-  }
-  const l = item.listing || {};
-  const parts = [];
-  let earned = 0;
-  let possible = 0;
-  const price = Number(l.askingPrice) || 0;
-  if (price > 0 && buyBox?.maxPrice > 0) {
-    possible += 45;
-    if (price <= buyBox.maxPrice) {
-      earned += 45;
-      parts.push('Within max price');
-    } else {
-      const over = (price - buyBox.maxPrice) / buyBox.maxPrice;
-      earned += Math.max(0, Math.round(45 * (1 - over * 2)));
-      parts.push(`${gbp(price - buyBox.maxPrice)} over max price`);
-    }
-  }
-  if (buyBox?.areas?.length && l.postcode) {
-    possible += 30;
-    const pc = String(l.postcode).toUpperCase().replace(/\s+/g, '');
-    const match = buyBox.areas.some((a) => pc.startsWith(String(a).toUpperCase().replace(/\s+/g, '')));
-    if (match) { earned += 30; parts.push('In target area'); }
-    else parts.push('Outside target areas');
-  }
-  if (l.epc) {
-    possible += 15;
-    if (['A', 'B', 'C'].includes(l.epc)) { earned += 15; parts.push(`EPC ${l.epc}`); }
-    else if (['D', 'E'].includes(l.epc)) { earned += 9; parts.push(`EPC ${l.epc}`); }
-    else { earned += 3; parts.push(`EPC ${l.epc}`); }
-  }
-  if (l.beds != null) {
-    possible += 10;
-    earned += l.beds >= 2 ? 10 : 6;
-  }
-  if (possible === 0) return null;
-  return { score: Math.max(0, Math.min(100, Math.round((earned / possible) * 100))), source: 'Buy box', reason: parts.join(' · ') || null };
 }
 
 function candidateScoreLabel(item, buyBox) {
