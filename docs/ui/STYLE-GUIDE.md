@@ -280,6 +280,8 @@ Portfolio, Deals, Work and Contacts, and any new list of records, are a `ListFra
 - **One toolbar**, in this order: View, what is filtered, Filter, then search on the right. View holds the layout, your saved views, sorting, grouping, columns and
   Save this view; the button says the view and what you changed. What is set shows as a
   small label with a ✕, so it is clear why a list is short. A new filter goes in `filters`, never as a box of its own.
+- **Email, Calls and WhatsApp** have one bar of their own, `InboxBar`, over the list and what is open: which ones to show, one quick filter with a count, the menus
+  that suit the page, then search. Put a new filter in its `menus`. One row is one conversation, never one message.
 - **Totals** along the bottom of each column. Press one to choose sum, average, how many are filled in and so on; it is remembered.
 - **On a phone** each record is one line (`phone` on `ListTable`): picture, name, a line of facts, one figure or button. "Show every column" gives the table.
   The page's main button is the + in the top bar, and its other buttons the ⋯ beside it (`PageHeader` does both).

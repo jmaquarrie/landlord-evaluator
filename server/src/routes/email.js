@@ -175,7 +175,7 @@ export default async function emailRoutes(app, { db, readScan = () => {}, listen
     status: req.query.status || null, type: req.query.type || null, q: req.query.q || null, limit: req.query.limit,
     contactId: req.query.contact_id || null, domain: req.query.domain || null, propertyId: req.query.property_id || null, dealId: req.query.deal_id || null,
     tag: req.query.tag || null, hasAttachment: req.query.hasAttachment ?? req.query.has_attachment ?? null, from: req.query.from || null,
-    entityId: req.query.entity_id, inbox: req.query.inbox || null,
+    entityId: req.query.entity_id, inbox: req.query.inbox || null, conversations: req.query.conversations === 'true',
     needsAttention: req.query.needs_attention ?? req.query.needsAttention ?? null,
   }));
   app.get('/api/email/property-options', async () => emailTargets(db));

@@ -222,7 +222,7 @@ export async function listThreads(db, { status, q, contact_id, property_id, limi
   if (contact_id) { params.push(contact_id); where.push(`m.contact_id = $${params.length}`); }
   if (property_id) { params.push(property_id); where.push(`m.property_id = $${params.length}`); }
 
-  const lim = Math.min(Math.max(Number(limit) || 100, 1), 250);
+  const lim = Math.min(Math.max(Number(limit) || 100, 1), 1000);
   // Rank only the visible messages, then load the body for one message per phone.
   const { rows } = await db.query(
     `WITH ranked AS (

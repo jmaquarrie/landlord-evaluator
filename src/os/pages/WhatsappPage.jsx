@@ -1,22 +1,19 @@
 // WhatsApp inbox: view threads linked to contacts and properties, configure webhook/n8n/Cloud API,
 // and send replies, straight away or after an approval, as Settings › Message approval says.
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
-  Button, Card, Chip, Field, Heading, Input, Modal, Picker, Tag, TextArea, TextButton, Toggle, cx,
+  Button, Card, Field, Heading, Input, Modal, Picker, Tag, TextArea, TextButton, Toggle, cx,
 } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { ErrorNotice, Loading, PageHeader, RequireServer } from '../components.jsx';
 import { ListFrame } from '../components/ListBar.jsx';
+import InboxBar, { InboxCount, withCount } from '../components/InboxBar.jsx';
+import { filterThreads, needsReply } from '../../lib/whatsappFilter.js';
 import { useSession } from '../session.jsx';
 import { showToast } from '../toast.js';
 import { AsksFirstHint, saySent, useAsksFirst } from '../components/AsksFirst.jsx';
 
-const FILTERS = [
-  { id: '', label: 'All' },
-  { id: 'unread', label: 'Unread' },
-  { id: 'replied', label: 'Replied' },
-  { id: 'archived', label: 'Archived' },
-];
+const ANY = { show: 'active', replyOnly: false, who: '', property: '', q: '' };
 
 const formatTime = (iso) => {
   if (!iso) return '';
@@ -223,8 +220,8 @@ function LogMessageModal({ open, onClose, onSaved, contacts, properties }) {
 
 function WhatsappInner({ phoneParam }) {
   const session = useSession();
-  const [status, setStatus] = useState('');
-  const [q, setQ] = useState('');
+  const [filter, setFilter] = useState(ANY);
+  const narrow = (patch) => setFilter((f) => ({ ...f, ...patch }));
   const [selected, setSelected] = useState(phoneParam ? decodeURIComponent(phoneParam) : null);
   const [drafts, setDrafts] = useState({});
   const [history, setHistory] = useState(null);
@@ -233,7 +230,7 @@ function WhatsappInner({ phoneParam }) {
   const [setupOpen, setSetupOpen] = useState(false);
   const [logOpen, setLogOpen] = useState(false);
 
-  const threads = useLoad(() => api.get('/api/whatsapp/threads', { ...(status ? { status } : {}), ...(q.trim() ? { q: q.trim() } : {}) }), `wa-threads:${status}:${q.trim()}`);
+  const threads = useLoad(() => api.get('/api/whatsapp/threads', { limit: 1000 }), 'wa-threads');
   const contacts = useLoad(() => api.get('/api/contacts', { limit: 200 }), 'wa-contacts');
   const properties = useLoad(() => api.get('/api/properties', { limit: 200 }), 'wa-properties');
   const activeThread = useLoad(
@@ -310,13 +307,15 @@ function WhatsappInner({ phoneParam }) {
     }
   };
 
-  const list = threads.data || [];
+  const all = threads.data || [];
+  const list = useMemo(() => filterThreads(threads.data || [], filter), [threads.data, filter]);
+  const filtered = Object.keys(ANY).some((k) => filter[k] !== ANY[k]);
 
   return (
     <>
       <PageHeader
         title="WhatsApp"
-        subtitle="Messages matched to contacts and properties."
+        info="Messages matched to contacts and properties."
         actions={
           <>
             {session.isAdmin && <Button onClick={() => setSetupOpen(true)}>Setup</Button>}
@@ -326,28 +325,33 @@ function WhatsappInner({ phoneParam }) {
       />
 
       <ListFrame>
-        <div className="list-top lg:grid lg:min-h-[calc(100dvh-49px)] lg:grid-cols-[340px_minmax(0,1fr)]">
+        <InboxBar name="WhatsApp" hideOnPhone={Boolean(selected)}
+          show={{ value: filter.show, onChange: (show) => narrow({ show }), options: [
+            { value: 'active', label: 'Active' },
+            { value: 'unread', label: withCount('Unread', all.filter((t) => t.unread_count > 0).length) },
+            { value: 'replied', label: 'Replied' },
+            { value: 'archived', label: 'Archived' },
+            { value: 'all', label: 'All' },
+          ] }}
+          chips={[{ label: 'Needs reply', active: filter.replyOnly, count: all.filter(needsReply).length, onClick: () => narrow({ replyOnly: !filter.replyOnly }) }]}
+          menus={[
+            { label: 'Who from', value: filter.who, onChange: (who) => narrow({ who }),
+              options: [{ value: '', label: 'Everyone' }, { value: 'known', label: 'In Contacts' }, { value: 'unknown', label: 'Not in Contacts' }] },
+            { label: 'Property', value: filter.property, onChange: (property) => narrow({ property }),
+              options: [{ value: '', label: 'All properties' }, ...(properties.data || []).map((p) => ({ value: p.id, label: p.name })), { value: 'none', label: 'No property' }] },
+          ]}
+          search={{ label: 'Search WhatsApp', value: filter.q, onChange: (q) => narrow({ q }) }}
+          onClear={filtered ? () => setFilter(ANY) : undefined}
+        />
+        <div className="lg:grid lg:min-h-[calc(100dvh-105px)] lg:grid-cols-[360px_minmax(0,1fr)]">
           <aside className={cx('min-w-0 lg:flex lg:flex-col lg:border-r lg:border-line', selected && 'max-lg:hidden')}>
-            <div className="space-y-2 border-b border-line px-3 py-2.5 sm:px-4">
-              <Input
-                aria-label="Search WhatsApp threads"
-                className="w-full"
-                value={q}
-                onChange={(e) => setQ(e.target.value)}
-                placeholder="Search name, phone or text…"
-              />
-              <div className="no-scrollbar flex flex-nowrap gap-1.5 overflow-x-auto">
-                {FILTERS.map((f) => (
-                  <Chip key={f.id || 'all'} active={status === f.id} onClick={() => setStatus(f.id)}>
-                    {f.label}
-                  </Chip>
-                ))}
-              </div>
-            </div>
+            {list.length > 0 && <InboxCount n={list.length} one="conversation" />}
             <ErrorNotice error={threads.error} />
-            {threads.loading ? <div className="p-4"><Loading /></div> : list.length === 0 ? (
+            {threads.loading ? <div className="p-4"><Loading /></div> : threads.error && !all.length ? null : list.length === 0 ? (
               <p className="p-4 text-sm text-muted">
-                No WhatsApp messages logged yet.{session.isAdmin ? ' Configure the webhook in Setup or log a message manually.' : ''}
+                {all.length > 0
+                  ? filtered ? 'No conversations match these filters.' : 'Nothing active. Older conversations are under Archived.'
+                  : <>No WhatsApp messages logged yet.{session.isAdmin ? ' Configure the webhook in Setup or log a message manually.' : ''}</>}
               </p>
             ) : (
               <ul className="divide-y divide-line border-b border-line lg:flex-1 lg:overflow-y-auto">

@@ -14,7 +14,8 @@ import { Button, Card, Notice, Segmented, Select, Stat, Tag, TextArea, TextInput
 import { navigate, hashQuery } from '../../router.js';
 import { api, useLoad } from '../api.js';
 import { ErrorNotice, Loading, PageHeader, RequireServer, SkeletonDetail, SkeletonList } from '../components.jsx';
-import ListBar, { ListFrame } from '../components/ListBar.jsx';
+import { ListFrame } from '../components/ListBar.jsx';
+import InboxBar, { InboxCount, withCount } from '../components/InboxBar.jsx';
 import { showToast } from '../toast.js';
 import { useSession, entityFilter } from '../session.jsx';
 import { startCall } from '../components/DirectCall.jsx';
@@ -172,7 +173,8 @@ export default function CallsInboxPage({ id = null }) {
 
 function CallsInboxView({ routeCallId }) {
   const session = useSession();
-  const [bucket, setBucket] = useState(() => hashQuery().unread ? 'unread' : 'active'); // active | unread | urgent | archived | all
+  const [bucket, setBucket] = useState(() => hashQuery().unread ? 'unread' : 'active'); // active | unread | archived | all
+  const [urgentOnly, setUrgentOnly] = useState(false);
   const [direction, setDirection] = useState('all');
   const [provider, setProvider] = useState('');
   const [category, setCategory] = useState('');
@@ -200,13 +202,13 @@ function CallsInboxView({ routeCallId }) {
     limit: 200,
     ...(bucket === 'active' ? { inbox: 'new,read,forwarded,actioned' } : {}),
     ...(bucket === 'unread' ? { inbox: 'new', ...entityFilter(session), property_id:session.property?.id } : {}),
-    ...(bucket === 'urgent' ? { inbox: 'new,read,forwarded,actioned', urgency: 'urgent' } : {}),
+    ...(urgentOnly ? { urgency: 'urgent' } : {}),
     ...(bucket === 'archived' ? { inbox: 'archived' } : {}),
     ...(direction !== 'all' ? { direction } : {}),
     ...(provider ? { provider } : {}),
     ...(category ? { category } : {}),
     ...(query ? { q: query } : {}),
-  }), [bucket, direction, provider, category, query, session.entityId, session.property?.id]);
+  }), [bucket, urgentOnly, direction, provider, category, query, session.entityId, session.property?.id]);
 
   const callsLoad = useLoad(
     () => (session.isOwner ? api.get('/api/calls', listParams) : Promise.resolve([])),
@@ -223,7 +225,7 @@ function CallsInboxView({ routeCallId }) {
 
   const items = callsLoad.data || [];
   const summary = summaryLoad.data || { total: 0, unread: 0, urgent: 0, vapi: 0, device: 0, mock: 0, totalDurationSec: 0, lastSyncedAt: null };
-  const hasFilters = bucket !== 'active' || direction !== 'all' || Boolean(provider) || Boolean(category) || Boolean(query);
+  const hasFilters = bucket !== 'active' || urgentOnly || direction !== 'all' || Boolean(provider) || Boolean(category) || Boolean(query);
 
   // On desktop, auto-select the first call if none selected.
   useEffect(() => {
@@ -256,6 +258,7 @@ function CallsInboxView({ routeCallId }) {
 
   const resetFilters = () => {
     setBucket('active');
+    setUrgentOnly(false);
     setDirection('all');
     setProvider('');
     setCategory('');
@@ -279,15 +282,6 @@ function CallsInboxView({ routeCallId }) {
     );
   }
 
-  const bucketOptions = [
-    { id: 'active', label: 'Active' },
-    { id: 'unread', label: `Unread (${summary.unread})` },
-    { id: 'urgent', label: `Urgent (${summary.urgent})` },
-    { id: 'archived', label: 'Archived' },
-    { id: 'all', label: 'All calls' },
-  ];
-  const activeBucketLabel = bucketOptions.find((t) => t.id === bucket)?.label || 'Active';
-
   return (
     <>
       <PageHeader
@@ -304,50 +298,23 @@ function CallsInboxView({ routeCallId }) {
       />
 
       <ListFrame>
-        <div className={cx(selectedId && 'hidden lg:block')}>
-        <ListBar
-          view={{
-            title: 'Show calls',
-            label: activeBucketLabel,
-            icon: 'phone',
-            items: bucketOptions.map((tab) => ({
-              label: tab.label,
-              icon: 'phone',
-              selected: bucket === tab.id,
-              onClick: () => setBucket(tab.id),
-            })),
-          }}
-          filters={[
-            {
-              key: 'direction',
-              label: 'Direction',
-              value: direction,
-              off: 'all',
-              options: [{ value: 'all', label: 'In and out' }, { value: 'inbound', label: 'Inbound' }, { value: 'outbound', label: 'Outbound' }],
-              onChange: setDirection,
-            },
-            {
-              key: 'provider',
-              label: 'Source',
-              value: provider,
-              off: '',
-              options: PROVIDER_OPTIONS,
-              onChange: setProvider,
-            },
-            {
-              key: 'category',
-              label: 'Category',
-              value: category,
-              off: '',
-              options: CATEGORY_OPTIONS,
-              onChange: setCategory,
-            },
+        <InboxBar name="Calls" hideOnPhone={Boolean(selectedId)}
+          show={{ value: bucket, onChange: setBucket, options: [
+            { value: 'active', label: 'Active' },
+            { value: 'unread', label: withCount('Unread', summary.unread) },
+            { value: 'archived', label: 'Archived' },
+            { value: 'all', label: 'All' },
+          ] }}
+          chips={[{ label: 'Urgent', active: urgentOnly, count: summary.urgent, onClick: () => setUrgentOnly((v) => !v) }]}
+          menus={[
+            { label: 'Direction', value: direction, onChange: setDirection,
+              options: [{ value: 'all', label: 'In and out' }, { value: 'inbound', label: 'Inbound' }, { value: 'outbound', label: 'Outbound' }] },
+            { label: 'Source', value: provider, onChange: setProvider, options: PROVIDER_OPTIONS },
+            { label: 'Category', value: category, onChange: setCategory, options: CATEGORY_OPTIONS },
           ]}
-          search={{ label: 'Search calls', placeholder: 'Search calls', value: searchInput, onChange: setSearchInput }}
+          search={{ label: 'Search calls', value: searchInput, onChange: setSearchInput }}
           onClear={hasFilters ? resetFilters : undefined}
-          facts={`${items.length} ${items.length === 1 ? 'call' : 'calls'}`}
         />
-        </div>
 
         {(vapiStatus.data && !vapiStatus.data.configured) || notice || error || callsLoad.error ? (
           <div className="space-y-2 border-b border-line px-3 py-2 sm:px-5">
@@ -376,6 +343,7 @@ function CallsInboxView({ routeCallId }) {
         <div className="lg:grid lg:min-h-[calc(100dvh-160px)] lg:grid-cols-[360px_minmax(0,1fr)]">
           {/* LEFT PANE: Call list */}
           <aside className={cx('min-w-0 lg:max-h-[calc(100dvh-160px)] lg:overflow-y-auto lg:border-r lg:border-line', selectedId && 'hidden lg:block')}>
+            {items.length > 0 && <InboxCount n={items.length} one="call" />}
             {callsLoad.loading && !callsLoad.data ? (
               <SkeletonList rows={5} className="border-0 shadow-none" />
             ) : items.length === 0 ? (
