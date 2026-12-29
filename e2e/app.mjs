@@ -37,5 +37,9 @@ export async function barriers(page) {
   await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; animation: none !important; }' });
   await page.addScriptTag({ path: AXE });
   return page.evaluate(async () => (await window.axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'], rules: { 'meta-viewport': { enabled: false } }, resultTypes: ['violations'] }))
-    .violations.map((v) => `${v.id}: ${v.nodes.slice(0, 4).map((n) => n.html.slice(0, 160)).join('\n   ')}`));
+    .violations
+    // Behind an open popup nothing can be pressed, and what its edge half covers only looks too small. screens.e2e.js checks every page uncovered.
+    .map((v) => (v.id === 'target-size' && document.querySelector('[role="dialog"]') ? { ...v, nodes: v.nodes.filter((n) => document.querySelector(n.target[0])?.closest('[role="dialog"]')) } : v))
+    .filter((v) => v.nodes.length)
+    .map((v) => `${v.id}: ${v.nodes.slice(0, 4).map((n) => n.html.slice(0, 160)).join('\n   ')}`));
 }

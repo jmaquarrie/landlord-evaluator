@@ -1411,19 +1411,20 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
                   const isLoop = Boolean(s.forEach || s.config?.forEach);
                   return (
                     <div key={`${s.id}-${idx}`} className="flex flex-col">
-                      <div
-                        role="button"
-                        tabIndex={0}
-                        onClick={() => setEditingStepIdx(idx)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' || e.key === ' ') {
-                            e.preventDefault();
-                            setEditingStepIdx(idx);
-                          }
-                        }}
-                        className="panel group flex items-center justify-between gap-3 px-3 py-2 transition hover:border-brand/50 focus:outline-none focus:ring-2 focus:ring-brand-soft cursor-pointer"
-                      >
-                        <div className="flex min-w-0 flex-1 items-center gap-3">
+                      {/* A press anywhere opens the step. The bell sits beside the button, not in it, so a keyboard can reach both. */}
+                      <div onClick={() => setEditingStepIdx(idx)}
+                        className="panel group flex cursor-pointer items-center justify-between gap-3 px-3 py-2 transition hover:border-brand/50">
+                        <div
+                          role="button"
+                          tabIndex={0}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              setEditingStepIdx(idx);
+                            }
+                          }}
+                          className="flex min-w-0 flex-1 items-center gap-3 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-soft"
+                        >
                           <span className={cx('flex h-9 w-9 shrink-0 items-center justify-center rounded-lg', theme.iconBox)}>
                             {meta.icon}
                           </span>
