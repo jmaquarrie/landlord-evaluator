@@ -214,9 +214,7 @@ function LogMessageModal({ open, onClose, onSaved, contacts, properties }) {
             {(properties || []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
           </Picker>
         </Field>
-        <Field label="Message">
-          <TextArea value={body} onChange={(e) => setBody(e.target.value)} rows={4} placeholder="Paste the WhatsApp message text…" />
-        </Field>
+        <TextArea label="Message" value={body} onChange={setBody} rows={4} placeholder="Paste the WhatsApp message text…" />
       </div>
     </Modal>
   );
@@ -243,6 +241,19 @@ function WhatsappInner({ phoneParam }) {
   useEffect(() => {
     if (phoneParam) setSelected(decodeURIComponent(phoneParam));
   }, [phoneParam]);
+
+  // A message arriving, or a reply sent or refused, shows without a refresh.
+  const reloadThreads = threads.reload;
+  const reloadThread = activeThread.reload;
+  useEffect(() => {
+    const onLive = (e) => {
+      if (!['whatsapp', 'approval'].includes(e.detail?.event)) return;
+      reloadThreads();
+      reloadThread();
+    };
+    window.addEventListener('nectar:live-event', onLive);
+    return () => window.removeEventListener('nectar:live-event', onLive);
+  }, [reloadThreads, reloadThread]);
 
   const queueReply = async () => {
     if (!selected || !reply.trim()) return;
@@ -420,10 +431,15 @@ function WhatsappInner({ phoneParam }) {
                       {(activeThread.data?.pending_approvals || []).map((a) => (
                         <div key={a.id} className="ml-auto max-w-[85%] rounded-xl border border-brand/30 bg-brand-soft/30 px-3 py-2 text-sm leading-snug">
                           <div className="mb-1 flex items-center gap-1.5">
-                            <Tag tone="check">Waiting in Approvals</Tag>
-                            <a href="#/" className="text-xs font-medium text-ink underline decoration-edge underline-offset-2">Review</a>
+                            {a.status === 'failed' ? <Tag tone="danger">Not sent</Tag> : (
+                              <>
+                                <Tag tone="check">{a.status === 'approved' ? 'Sending' : 'Waiting in Approvals'}</Tag>
+                                {a.status === 'pending' && <a href="#/" className="text-xs font-medium text-ink underline decoration-edge underline-offset-2">Review</a>}
+                              </>
+                            )}
                           </div>
                           <p className="whitespace-pre-wrap break-words text-ink">{a.payload?.body || a.summary}</p>
+                          {a.status === 'failed' && <p className="mt-1 text-xs leading-snug text-muted">{a.result?.error || 'No reason was given.'}</p>}
                         </div>
                       ))}
                     </>
@@ -431,14 +447,14 @@ function WhatsappInner({ phoneParam }) {
                 </div>
 
                 <div className="space-y-2 border-t border-line px-3 py-3 sm:px-5">
-                  <Field label="Draft reply" hint="Queued in Approvals before anything is sent via n8n or WhatsApp Cloud API.">
-                    <TextArea
-                      value={reply}
-                      onChange={(e) => setReply(e.target.value)}
-                      rows={3}
-                      placeholder="Write your reply…"
-                    />
-                  </Field>
+                  <TextArea
+                    label="Draft reply"
+                    hint="Queued in Approvals before anything is sent via n8n or WhatsApp Cloud API."
+                    value={reply}
+                    onChange={setReply}
+                    rows={3}
+                    placeholder="Write your reply…"
+                  />
                   <div className="flex justify-end">
                     <Button variant="primary" disabled={sending || !reply.trim()} onClick={queueReply}>
                       {sending ? 'Queuing…' : 'Queue reply for approval'}

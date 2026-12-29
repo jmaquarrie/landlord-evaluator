@@ -273,7 +273,7 @@ export async function listThreads(db, { status, q, contact_id, property_id, limi
   return threads.slice(0, lim);
 }
 
-/** Return full thread history plus any pending reply approvals for that phone. */
+/** Return full thread history plus replies still waiting for that phone, and any that failed since the last one sent. */
 export async function getThread(db, rawPhone) {
   const phone = normalisePhone(rawPhone);
   if (!phone) throw badRequest('Invalid phone number');
@@ -288,10 +288,11 @@ export async function getThread(db, rawPhone) {
   )).rows;
   if (!messages.length) throw notFound('WhatsApp thread not found');
   const pending = (await db.query(
-    `SELECT id, status, title, summary, payload, created_at
+    `SELECT id, status, title, summary, payload, result, created_at
        FROM approvals
       WHERE kind = 'message'
-        AND status IN ('pending', 'approved')
+        AND (status IN ('pending', 'approved')
+          OR (status = 'failed' AND created_at > COALESCE((SELECT max(created_at) FROM whatsapp_messages WHERE thread_phone = $1 AND direction = 'out'), '-infinity')))
         AND payload->>'action' = 'send_whatsapp'
         AND payload->>'to_phone' = $1
       ORDER BY created_at DESC`,
