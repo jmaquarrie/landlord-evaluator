@@ -95,7 +95,7 @@ describe('rent ledger pure schedule', () => {
       agent_contact_id: 'a1',
     }, { fromMonth: '2026-04', toMonth: '2026-06', defaultAgentFeePct: 10 });
     expect(sched).toHaveLength(2);
-    expect(sched[0]).toMatchObject({ period_month: '2026-04', expected_amount: 450, agent_fee_amount: 45, net_expected: 405 });
+    expect(sched[0]).toMatchObject({ period_month: '2026-04', due_on: '2026-04-16', expected_amount: 450, agent_fee_amount: 45, net_expected: 405 });
     expect(sched[1].expected_amount).toBeCloseTo((900 * 10) / 31, 2);
   });
 });
@@ -133,6 +133,9 @@ describe('rent ledger reconciliation and access', () => {
     expect(chase.status).toBe(201);
     expect(chase.body.kind).toBe('email');
     expect(chase.body.payload.to).toBe('agent@example.test');
+    const { decide } = await import('../src/domain/approvals.js');
+    await db.query("UPDATE statement_lines SET amount=1000 WHERE property_id=$1 AND category='Rent' AND amount=800", [propA.id]);
+    await expect(decide(db, chase.body.id, { decision: 'approve' }, { actor: 'owner' })).rejects.toThrow('reconcile again');
   });
 
   it('enforces entity isolation for members and area rules for managers', async () => {
@@ -172,6 +175,15 @@ describe('what a review found', () => {
     const entries = await sync(p.id);
     expect(entries.map((e) => e.received_amount).sort()).toEqual([400, 600]);
     expect(entries.every((e) => e.status === 'paid')).toBe(true);
+    await db.query("INSERT INTO statement_lines (id, statement_id, property_id, date, description, category, amount) VALUES ('sl-extra','st-may',$1,'2026-05-01','Rent','Rent',500)", [propA.id]);
+    await db.query("INSERT INTO bank_transactions (id, entity_id, bank_account_id, dated_on, amount, statement_id, match_status) VALUES ('bt-extra',$1,'ba-1','2026-05-10',1500,'st-may','matched')", [entA.id]);
+    expect((await sync(p.id)).map((e) => e.net_received).sort()).toEqual([400, 600]);
+    expect((await sync(propA.id))[0].net_received).toBe(500);
+    expect((await sync(undefined)).reduce((s, e) => s + e.net_received, 0)).toBe(1500);
+    await db.query("UPDATE bank_transactions SET statement_id=NULL WHERE id='bt-extra'");
+    const [removed] = await sync(propA.id);
+    expect(removed.bank_transaction_id).toBeNull();
+    expect(removed.discrepancy_flags).toContain('missing_payout');
   });
 });
 

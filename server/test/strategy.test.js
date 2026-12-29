@@ -60,6 +60,7 @@ describe('plans in your account', () => {
   it('keeps the one on screen for each person', async () => {
     await ok('PUT', '/api/strategy/current', { plan: { start: '2026-12', own: { cash: 1 } } });
     await ok('PUT', '/api/strategy/current', { plan: { start: '2026-12', own: { cash: 2 } } });
+    expect((await call('PUT', '/api/strategy/current', { plan: { own: { cash: 3 } }, revision: 1 })).status).toBe(409);
     expect((await ok('GET', '/api/strategy')).current.own.cash).toBe(2);
     expect((await ok('GET', '/api/strategy', undefined, manager)).current).toBeNull();
     expect((await call('PUT', '/api/strategy/current', { plan: 'x' })).status).toBe(400);

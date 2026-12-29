@@ -63,6 +63,24 @@ async function entries(db, p) {
 export function floorPlanRoutes(app, db) {
   app.get(path, async (req) => {
     const p = await property(db, req);
+    if (req.query?.summary === 'repairs') {
+      // The tab badge needs counts only. Avoid downloading plans, task notes and repair history.
+      const { rows } = await db.query(`WITH jobs AS (
+        SELECT id, deleted_at FROM projects WHERE property_id=$1 AND entity_id=$2 AND data->>'type'='maintenance'
+      ), listed AS (
+        SELECT t.id, t.project_id, t.parent_id, t.done_at
+        FROM tasks t JOIN projects j ON t.project_id=j.id
+        WHERE j.entity_id=$2 AND (t.plan_location->>'propertyId'=$1 OR
+          (t.plan_location IS NULL AND t.project_id IN (SELECT id FROM jobs)))
+      )
+      SELECT ((SELECT count(*) FROM jobs j WHERE j.deleted_at IS NULL
+          AND (NOT EXISTS (SELECT 1 FROM tasks WHERE project_id=j.id)
+            OR EXISTS (SELECT 1 FROM tasks WHERE project_id=j.id AND done_at IS NULL)))
+        + (SELECT count(*) FROM listed l WHERE l.done_at IS NULL
+          AND NOT EXISTS (SELECT 1 FROM jobs WHERE id=l.project_id)
+          AND NOT EXISTS (SELECT 1 FROM listed WHERE id=l.parent_id)))::int AS open`, [p.id, p.entity_id]);
+      return rows[0];
+    }
     const { rows: projects } = await db.query(
       `SELECT id,name,property_id FROM projects
       WHERE entity_id=$1 AND deleted_at IS NULL AND (property_id=$2 OR property_id IS NULL)

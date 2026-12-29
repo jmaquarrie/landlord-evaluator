@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { buildApp } from '../server/src/app.js';
 import { connectMemory, migrate } from '../server/src/db.js';
+import { setFollowedSender } from '../server/src/domain/email.js';
 import { PORT } from './port.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
@@ -68,6 +69,7 @@ const recipeRun = (await add(`recipes/${recipe.id}/dry-run`, { mockScenario: 'qu
 const recipeRunId = recipeRun.run?.id || recipeRun.id;
 for (const a of (await call('GET', `/api/runs/${recipeRunId}`)).approvals) await add(`approvals/${a.id}/decide`, { decision: 'approve' });
 await add(`runs/${recipeRunId}/tick`, {});
+await setFollowedSender(db, agent.email, true, 'browser-test');
 await add('email/intake', { message_id: 'm1', mailbox: 'sam@example.com', from: 'Priya Agent <priya@agent.example>', to: ['sam@example.com'], subject: 'EICR for 12 Sample Street', text: 'The electrician can test on Tuesday.', date: `${day(-1)}T07:40:00Z` });
 const { statement } = await add('statements', { text: ['Statement period: 01/11/2026 to 30/11/2026', '12 Sample Street, FY3 9AA', '01/11/2026 Rent received 795.00', '01/11/2026 Management fee (79.50)', 'Total paid to you 715.50'].join('\n') });
 // What the deal for the sample property said, and three months of figures, so Reports has something to compare.
@@ -116,8 +118,10 @@ await add('users', { email: 'manager@example.com', name: 'Robin Manager', passwo
 const login = await fetch(`${base}/api/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: 'manager@example.com', password: 'correct-horse-battery-9' }) });
 const managerCookie = login.headers.get('set-cookie').split(';')[0];
 
+const email = first(await call('GET', '/api/email?status=all'));
+if (!email) throw new Error('Email detail test requires a sample message');
 await writeFile(path.join(import.meta.dirname, '.state.json'), JSON.stringify({ cookie, managerCookie, ids: {
   property: property.id, project: project.project?.id || project.id, contact: agent.id, company: company.id, entity: entity.id, statement: statement.id, deal: 'd1', invoice: invoice.id, draftinvoice: draftInvoice.id, editedinvoice: editedInvoice, sentinvoice: sentInvoice, dashboard: dashboard.id, report: madeReports[0].id, pivot: rates.id,
-  email: first(await call('GET', '/api/email?status=all')), recipe: recipe.id, run: recipeRunId,
+  email, recipe: recipe.id, run: recipeRunId,
 } }));
 seeded = true;

@@ -1,17 +1,24 @@
-// The strategy planner: full screen on a computer, not on a phone, and what you change is there next time.
+// The strategy planner: editor on a computer, summary on a phone, and what you change is there next time.
 import { expect, test, barriers } from './app.mjs';
 
 const type = async (page, name, value) => { const box = page.getByRole('textbox', { name, exact: true }).first(); await box.fill(value); await box.press('Enter'); };
 
-test('a phone is told to use a computer, and has no link to it', async ({ page, open, isMobile }) => {
+test('a phone can review the current plan from Portfolio without editing it', async ({ page, open, isMobile }) => {
   test.skip(!isMobile, 'phones only');
-  await open('/strategy');
-  await expect(page.getByRole('heading', { name: 'Open Strategy on a computer' })).toBeVisible();
-  await open('/portfolio');
-  await expect(page.getByRole('link', { name: 'Strategy' }).filter({ visible: true })).toHaveCount(0);
+  const saves = [];
+  page.on('request', (r) => { if (r.url().endsWith('/strategy/current') && r.method() === 'PUT') saves.push(r); });
+  const errors = await open('/portfolio');
+  await page.getByRole('link', { name: 'Strategy', exact: true }).filter({ visible: true }).first().click();
+  await expect(page.getByRole('heading', { name: 'Strategy', exact: true })).toBeVisible();
+  await expect(page.getByText(/Current plan/)).toBeVisible();
+  await expect(page.getByText('Cash and funds', { exact: true }).first()).toBeVisible();
+  await page.getByRole('button', { name: 'Go back' }).click();
+  await expect(page).toHaveURL(/#\/portfolio/);
   await page.getByRole('button', { name: 'Open the menu' }).click();
   await page.getByRole('button', { name: 'Show Portfolio pages' }).click();
-  await expect(page.getByRole('dialog', { name: 'Menu' }).getByRole('link', { name: 'Strategy' })).toHaveCount(0);
+  await expect(page.getByRole('dialog', { name: 'Menu' }).getByRole('link', { name: 'Strategy' })).toBeVisible();
+  expect(saves).toEqual([]);
+  expect(errors).toEqual([]);
 });
 
 test('plan, compare, change areas, save a scenario and find it again', async ({ page, open, isMobile }) => {

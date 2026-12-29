@@ -1387,7 +1387,7 @@ function AssistantSettingsSection() {
           title={`AI spend, ${new Date(`${b.month}-01T00:00:00Z`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })}`}
         >
           <FigureRow label="AI spend">
-            <Stat label="Spent" value={gbp2(b.spent)} />
+            <Stat label="Spent" value={gbp2(b.spent)} hint={b.reserved > 0 ? `${gbp2(b.reserved)} held for pending jobs` : undefined} />
             <Stat label="Monthly cap" value={b.cap ? gbp2(b.cap) : 'None'} />
             <Stat label="Tokens" value={b.tokens.toLocaleString('en-GB')} />
           </FigureRow>
@@ -1403,6 +1403,9 @@ function AssistantSettingsSection() {
             </div>
           )}
 
+          {b.unpriced?.length > 0 && (
+            <p className="mt-2 text-sm text-muted">Using default prices for {b.unpriced.join(', ')}. Check the rates for paid models so they count towards your cap.</p>
+          )}
           <form onSubmit={saveCap} className="mt-4 grid grid-cols-1 gap-3 border-t border-line pt-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end">
             <TextInput
               className="min-w-0"

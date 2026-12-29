@@ -13,9 +13,6 @@ export const DESTINATIONS = [
   { label: 'Data', ids: ['tables', 'data-automation'], secondary: true },
 ];
 
-/** Pages that open on a computer only, so a phone's menus leave them out. */
-export const COMPUTER_ONLY = new Set(['strategy']);
-
 /** Pages reached from inside another one count as that page. */
 const PART_OF = {
   rents: 'areas', reports: 'dashboards', growth: 'finance-borrowing',

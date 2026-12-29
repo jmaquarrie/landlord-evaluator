@@ -1,6 +1,7 @@
 // The strategy planner (decision 219): what a plan starts from, the plans a person keeps, and asking in your own words.
 // The sums run in the browser (src/lib/finance/planner.js), so moving a house along the timeline answers at once.
 import { DEFAULT_ASSUMPTIONS, isInactiveDeal, mergeAssumptions } from '../../../src/lib/defaults.js';
+import { projectLoan } from '../../../src/lib/finance/amortisation.js';
 import { areaCode } from '../../../src/lib/strategyPlan.js';
 import { can } from './areaRules.js';
 import { chatJson } from './ai.js';
@@ -41,7 +42,11 @@ function startingAssumptions(saved, settings, typicalRent, owners) {
 }
 
 /** Several loans on one home as one: what is owed, at the average rate, until the first fix ends. */
-function oneLoan(loans, on) {
+function oneLoan(records, on) {
+  const loans = records.map((l) => {
+    const p = projectLoan(l, on, 1);
+    return { ...l, balance: p.current.balance, rate: p.ratePct, term: p.termMonths, monthly_payment: p.monthlyPayment };
+  });
   const owed = loans.reduce((t, l) => t + num(l.balance), 0);
   if (!owed) return { loan: 0, rate: null, after: null, fixedUntil: null, pay: 0, lender: null };
   const mean = (key) => {
@@ -50,6 +55,12 @@ function oneLoan(loans, on) {
     return sum ? known.reduce((t, l) => t + num(l.balance) * num(l[key]), 0) / sum / 100 : null;
   };
   return {
+    components: loans.filter((l) => l.balance > 0).map((l) => ({
+      loan: l.balance, rate: l.rate == null ? null : share(l.rate),
+      after: l.revert_rate == null ? null : share(l.revert_rate),
+      fixedUntil: l.fixed_until >= on ? l.fixed_until : null,
+      pay: l.repayment_type === 'repayment' ? l.monthly_payment : 0, term: l.term,
+    })),
     loan: owed, rate: mean('rate'), after: mean('revert_rate'), lender: [...new Set(loans.map((l) => l.lender).filter(Boolean))].join(' and ') || null,
     fixedUntil: loans.map((l) => l.fixed_until).filter((d) => d && d >= on).sort()[0] || null,
     pay: loans.filter((l) => l.repayment_type === 'repayment').reduce((t, l) => t + num(l.monthly_payment), 0),
@@ -96,8 +107,8 @@ const namesOf = async (db, user) => (await db.query(`SELECT ${listed} FROM strat
 
 export async function strategy(db, { access, env = process.env, on = today() } = {}) {
   const user = userOf(access);
-  const current = (await db.query('SELECT plan, updated_at FROM strategy_plans WHERE user_id = $1 AND name IS NULL', [user])).rows[0] || null;
-  return { records: await strategyRecords(db, { on, access }), plans: await namesOf(db, user), current: current?.plan || null, ai: Boolean(await resolveSummaryAi(db, env, 'strategy')) };
+  const current = (await db.query('SELECT plan, revision FROM strategy_plans WHERE user_id = $1 AND name IS NULL', [user])).rows[0] || null;
+  return { records: await strategyRecords(db, { on, access }), plans: await namesOf(db, user), revision: current?.revision ?? 0, current: current?.plan || null, ai: Boolean(await resolveSummaryAi(db, env, 'strategy')) };
 }
 
 function checkPlan(plan) {
@@ -114,11 +125,15 @@ const checkName = (name) => {
 };
 
 /** Keeps what is on screen. It changes with every edit, so it isn't in the history: only the plans saved by name are. */
-export async function keepCurrent(db, plan, { access } = {}) {
-  await db.query(
+export async function keepCurrent(db, plan, { access, revision } = {}) {
+  const { rows } = await db.query(
     `INSERT INTO strategy_plans (id, user_id, plan) VALUES ($1, $2, $3::jsonb)
-     ON CONFLICT (user_id) WHERE name IS NULL DO UPDATE SET plan = EXCLUDED.plan, updated_at = now()`, [newId(), userOf(access), checkPlan(plan)]);
-  return { saved: true };
+     ON CONFLICT (user_id) WHERE name IS NULL DO UPDATE SET plan = EXCLUDED.plan,
+       updated_at = now(), revision = strategy_plans.revision + 1
+     WHERE $4::int IS NULL OR strategy_plans.revision = $4 RETURNING revision`,
+    [newId(), userOf(access), checkPlan(plan), revision ?? null]);
+  if (!rows.length) throw conflict('This plan changed in another tab. Save a named copy before reloading.');
+  return { saved: true, revision: rows[0].revision };
 }
 
 const mine = async (db, id, access) => {

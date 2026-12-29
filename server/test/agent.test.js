@@ -119,6 +119,11 @@ describe('ask your documents', () => {
     expect(s.body[0].passages[0]).toMatch(/Boiler/);
 
     const before = aiCalls.length;
+    const denied = await call('POST', '/api/documents/ask', { question: 'When is the gas safety inspection due?' });
+    expect(denied.status).toBe(429);
+    expect(aiCalls.length).toBe(before);
+    const prices = { 'paid-model': { in: 400, out: 1000 } };
+    await call('PUT', '/api/config/settings/ai_budget', { value: { monthlyCapGbp: 10, pricesPerMillionTokensGbp: prices } });
     const a = await call('POST', '/api/documents/ask', { question: 'When is the gas safety inspection due?' });
     expect(a.body.mode).toBe('ai');
     expect(a.body.answer).toMatch(/3 March 2027/);
@@ -126,7 +131,8 @@ describe('ask your documents', () => {
     expect(aiCalls.length).toBe(before + 1);
     expect(aiCalls.at(-1).body.messages[1].content).toMatch(/Next inspection due by 03\/03\/2027/);
 
-    // The ask was logged: 1000 in at £400/M + 200 out at £1000/M = £0.60, taking the month over £1.
+    // Settle £0.60 of actual usage, then restore the original cap.
+    await call('PUT', '/api/config/settings/ai_budget', { value: { monthlyCapGbp: 1, pricesPerMillionTokensGbp: prices } });
     const b = await call('GET', '/api/ai/budget');
     expect(b.body.spent).toBeCloseTo(1.1, 4);
     expect(b.body.over).toBe(true);
@@ -151,4 +157,21 @@ it('groups five recent attachments per section before filtering by name or recor
   expect(results[0].total).toBe(7);
   expect((await call('GET','/api/documents/library?type=contact&q=Fitter')).body).toHaveLength(1);
   expect((await call('GET','/api/documents/library?type=all')).status).toBe(400);
+});
+
+it('holds the available budget across concurrent JSON requests, then settles usage', async () => {
+  const { chatJson } = await import('../src/domain/ai.js');
+  await call('PUT', '/api/config/settings/ai_budget', { value: { monthlyCapGbp: 10, pricesPerMillionTokensGbp: { simultaneous: { in: 0, out: 6000 } } } });
+  let release, started;
+  const pending = new Promise((r) => { release = r; });
+  const active = new Promise((r) => { started = r; });
+  const options = { db, job: 'sample', ai: { url: 'https://example.test', model: 'simultaneous' },
+    system: 'Test', user: 'Answer', maxTokens: 1000, fetchImpl: async (...args) => {
+      started(); await pending; return fakeAi(...args);
+    } };
+  const first = chatJson(options);
+  await active;
+  try { await expect(chatJson({ ...options, fetchImpl: fakeAi })).rejects.toThrow('Monthly AI cap'); }
+  finally { release(); await first; }
+  expect((await db.query('SELECT * FROM ai_reservations')).rows).toHaveLength(0);
 });

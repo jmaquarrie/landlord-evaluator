@@ -96,6 +96,17 @@ export function amortisationSchedule(loan, { asOf, months = 60 } = {}) {
   return rows;
 }
 
+/** Advance the balance and remaining term together, including implicit terms. */
+export function projectLoan(loan, asOf, months = 60) {
+  const current = currentEstimatedBalance(loan, asOf);
+  const term = remainingTermMonths(loan, parseYm(loan.balance_as_of || asOf));
+  const effective = { ...loan, balance: current.balance, balance_as_of: asOf,
+    term_months: Math.max(1, term - current.monthsElapsed) };
+  const schedule = amortisationSchedule(effective, { asOf, months });
+  return { current, schedule, termMonths: remainingTermMonths(effective, parseYm(asOf)),
+    monthlyPayment: schedule[0]?.payment ?? 0, ratePct: schedule[0]?.ratePct ?? loan.rate };
+}
+
 /** Estimate a repayment loan's current balance by stepping from balance_as_of to asOfDate. */
 export function currentEstimatedBalance(loan, asOfDate) {
   const recorded = round2(Math.max(0, Number(loan?.balance) || 0));

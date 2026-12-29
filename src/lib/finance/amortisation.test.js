@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  projectLoan,
   amortisationSchedule,
   calculateMonthlyPayment,
   currentEstimatedBalance,
@@ -8,6 +9,15 @@ import {
 } from './amortisation.js';
 
 describe('mortgage amortisation engine', () => {
+  it('keeps the original repayment term and uses the next effective rate', () => {
+    const loan = { balance: 100000, balance_as_of: '2025-01-01', rate: 5, repayment_type: 'repayment', term_months: 120 };
+    const p = projectLoan(loan, '2026-01-01');
+    expect(p.termMonths).toBe(108);
+    expect(p.monthlyPayment).toBe(1060.66);
+    expect(p.schedule[0]).toEqual(amortisationSchedule(loan)[12]);
+    expect(projectLoan({ ...loan, repayment_type: 'interest_only', rate: 3, revert_rate: 7, fixed_until: '2025-12-31' },
+      '2026-01-01')).toMatchObject({ monthlyPayment: 583.33, ratePct: 7 });
+  });
   it('computes interest-only and repayment monthly payments including 0% edge case', () => {
     expect(calculateMonthlyPayment(120000, 5, 300, 'interest_only')).toBe(500);
     expect(calculateMonthlyPayment(120000, 5, 300, 'repayment')).toBeCloseTo(701.51, 2);

@@ -152,7 +152,7 @@ function PropertiesTab() {
     const sum = (key) => worths.reduce((t, r) => t + (Number(r[key]) || 0), 0);
     const rent = rentByProperty(tenancies.data || [], todayIso());
     const tenanted = [...mine].filter((id) => id in rent);
-    return { count: mine.size, let: tenanted.length, rent: tenanted.reduce((t, id) => t + rent[id], 0), value: sum('value'), debt: sum('debt'), equity: sum('equity'), unvalued: worths.filter((r) => r.value == null).length };
+    return { count: mine.size, let: tenanted.length, rent: tenanted.reduce((t, id) => t + rent[id], 0), value: sum('value'), debt: sum('debt'), equity: sum('equity'), unvalued: mine.size - worths.filter((r) => r.value != null && r.debtKnown !== false).length };
   }, [list.data, worth.data, tenancies.data]);
   const writable = session.entities.filter((e) => session.canWrite(e.id));
   const useGrouping = view === 'list' && groups.length > 0 && !session.entity;
@@ -287,9 +287,9 @@ function PropertiesTab() {
       {totals.count > 0 && tenancies.data && worth.data && (
         <FigureRow strip label="Portfolio in figures" className="list-top">
           <Stat label="Rent a month" value={money(totals.rent)} hint={totals.let === totals.count ? 'All let' : `${totals.let} of ${totals.count} let`} />
-          <Stat label="Value" value={money(totals.value)} hint={totals.unvalued ? `${totals.unvalued} not valued` : 'Latest valuations'} />
-          <Stat label="Equity" value={money(totals.equity)} tone={totals.equity < 0 ? 'danger' : 'neutral'} hint={`After ${money(totals.debt)} of borrowing`} />
-          <Stat label="Loan to value" value={totals.value > 0 ? `${Math.round((totals.debt / totals.value) * 100)}%` : '—'} tone={totals.value > 0 && totals.debt / totals.value > 0.75 ? 'warning' : 'neutral'} hint="75% is the usual limit" />
+          <Stat label="Value" value={money(totals.value)} hint={totals.unvalued ? `${totals.unvalued} incomplete` : 'Latest valuations'} />
+          <Stat label="Equity" value={totals.unvalued ? 'Unknown' : money(totals.equity)} tone={totals.equity < 0 ? 'danger' : 'neutral'} hint={`After ${money(totals.debt)} of borrowing`} />
+          <Stat label="Loan to value" value={!totals.unvalued && totals.value > 0 ? `${Math.round((totals.debt / totals.value) * 100)}%` : '—'} tone={!totals.unvalued && totals.value > 0 && totals.debt / totals.value > 0.75 ? 'warning' : 'neutral'} hint="75% is the usual limit" />
         </FigureRow>
       )}
       <ListBar onSave={savePropertyView} onDelete={activeViewName && propertySavedViews.views.some((v) => v.name === activeViewName) && (() => { propertySavedViews.remove(activeViewName); setActiveViewName(''); })}

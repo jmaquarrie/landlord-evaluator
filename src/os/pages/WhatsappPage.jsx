@@ -225,7 +225,8 @@ function WhatsappInner({ phoneParam }) {
   const [status, setStatus] = useState('');
   const [q, setQ] = useState('');
   const [selected, setSelected] = useState(phoneParam ? decodeURIComponent(phoneParam) : null);
-  const [reply, setReply] = useState('');
+  const [drafts, setDrafts] = useState({});
+  const [history, setHistory] = useState(null);
   const [sending, setSending] = useState(false);
   const [setupOpen, setSetupOpen] = useState(false);
   const [logOpen, setLogOpen] = useState(false);
@@ -254,9 +255,27 @@ function WhatsappInner({ phoneParam }) {
     window.addEventListener('nectar:live-event', onLive);
     return () => window.removeEventListener('nectar:live-event', onLive);
   }, [reloadThreads, reloadThread]);
+  const incoming = activeThread.data?.messages?.findLast((m) => m.direction === 'in')?.id ?? null;
+  const draft = drafts[selected];
+  const reply = draft?.text || '';
+  const setReply = (text) => setDrafts((all) => ({
+    ...all, [selected]: text ? { text, target: all[selected] ? all[selected].target : incoming } : null,
+  }));
+  const older = history?.phone === selected && history.anchor === activeThread.data?.messages?.[0]?.id ? history : null;
+  const loadEarlier = async () => {
+    const before = (older?.messages || activeThread.data.messages)[0]?.id;
+    try {
+      const page = await api.get(`/api/whatsapp/threads/${encodeURIComponent(selected)}`, { before });
+      setHistory({ phone: selected, anchor: activeThread.data.messages[0].id, more: page.more, messages: [...page.messages, ...(older?.messages || [])] });
+    } catch (e) { showToast(e.message, { tone: 'danger' }); }
+  };
 
   const queueReply = async () => {
-    if (!selected || !reply.trim()) return;
+    if (!selected || !reply.trim() || activeThread.data?.thread_phone !== selected) return;
+    if (draft.target !== incoming) {
+      showToast('A newer message arrived. Read it before queuing your reply.', { tone: 'warning' });
+      return;
+    }
     setSending(true);
     try {
       await api.post('/api/whatsapp/reply', {
@@ -264,7 +283,7 @@ function WhatsappInner({ phoneParam }) {
         body: reply.trim(),
         contact_id: activeThread.data?.contact_id || null,
         property_id: activeThread.data?.property_id || null,
-        reply_to_id: activeThread.data?.messages?.at(-1)?.id || null,
+        reply_to_id: draft.target,
       });
       setReply('');
       showToast('Reply queued in Approvals.', { tone: 'ok' });
@@ -390,7 +409,7 @@ function WhatsappInner({ phoneParam }) {
                     <Picker
                       aria-label="Linked contact"
                       value={activeThread.data?.contact_id || ''}
-                      onChange={(e) => patchThread({ contact_id: e.target.value || null }, 'Contact updated.')}
+                      onChange={(e) => patchThread({ contact_id: e.target.value || null }, 'Contact updated on latest message.')}
                     >
                       <option value="">Not linked</option>
                       {(contacts.data || []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
@@ -400,7 +419,7 @@ function WhatsappInner({ phoneParam }) {
                     <Picker
                       aria-label="Linked property"
                       value={activeThread.data?.property_id || ''}
-                      onChange={(e) => patchThread({ property_id: e.target.value || null }, 'Property updated.')}
+                      onChange={(e) => patchThread({ property_id: e.target.value || null }, 'Property updated on latest message.')}
                     >
                       <option value="">Not linked</option>
                       {(properties.data || []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
@@ -412,7 +431,8 @@ function WhatsappInner({ phoneParam }) {
                   <ErrorNotice error={activeThread.error} />
                   {activeThread.loading ? <Loading /> : (
                     <>
-                      {(activeThread.data?.messages || []).map((m) => (
+                      {(older?.more ?? activeThread.data?.more) && <Button onClick={loadEarlier}>Earlier messages</Button>}
+                      {[...(older?.messages || []), ...(activeThread.data?.messages || [])].map((m) => (
                         <div
                           key={m.id}
                           className={cx(
@@ -447,7 +467,14 @@ function WhatsappInner({ phoneParam }) {
                 </div>
 
                 <div className="space-y-2 border-t border-line px-3 py-3 sm:px-5">
+                  {draft && draft.target !== incoming && (
+                    <div className="text-sm text-muted">
+                      A newer message arrived. Review it before replying.
+                      <TextButton onClick={() => setDrafts((all) => ({ ...all, [selected]: { ...draft, target: incoming } }))}>Reply to latest message</TextButton>
+                    </div>
+                  )}
                   <TextArea
+                    disabled={sending || activeThread.data?.thread_phone !== selected}
                     label="Draft reply"
                     hint="Queued in Approvals before anything is sent via n8n or WhatsApp Cloud API."
                     value={reply}
@@ -456,7 +483,7 @@ function WhatsappInner({ phoneParam }) {
                     placeholder="Write your reply…"
                   />
                   <div className="flex justify-end">
-                    <Button variant="primary" disabled={sending || !reply.trim()} onClick={queueReply}>
+                    <Button variant="primary" disabled={sending || !reply.trim() || draft?.target !== incoming} onClick={queueReply}>
                       {sending ? 'Queuing…' : 'Queue reply for approval'}
                     </Button>
                   </div>

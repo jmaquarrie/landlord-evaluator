@@ -1242,21 +1242,29 @@ export function parseVapiCallPayload(call = {}, { assistantMap = new Map(), phon
  */
 export async function collectFinishedCalls(db, { vapi, onReport, onError = () => {}, now = new Date() }) {
   if (vapi?.name !== 'vapi' || !vapi.apiKey) return 0;
-  const { rows } = await db.query(`SELECT provider_call_id FROM call_records
-    WHERE provider = 'vapi' AND status = 'queued' AND started_at > $1 ORDER BY started_at LIMIT 20`, [new Date(now.getTime() - 86400000).toISOString()]);
+  // Claim the least recently checked calls. A slow call cannot hold the next batch back.
+  const { rows } = await db.query(`WITH batch AS (
+    SELECT id FROM call_records WHERE provider='vapi' AND status='queued' AND started_at > $1
+    ORDER BY last_polled_at NULLS FIRST, started_at, id LIMIT 20 FOR UPDATE SKIP LOCKED
+  ) UPDATE call_records c SET last_polled_at=clock_timestamp() FROM batch
+    WHERE c.id=batch.id RETURNING c.provider_call_id`, [new Date(now.getTime() - 86400000).toISOString()]);
   // The summary is written shortly after the call ends. A webhook, if there is one, gets to go first.
   const grace = vapi.reportsBack ? 180000 : 60000;
   let done = 0;
-  for (const row of rows) {
-    try {
-      const call = await vapi.getCall(row.provider_call_id);
-      if (call.status !== 'ended') continue;
-      const since = now.getTime() - (Date.parse(call.endedAt || call.updatedAt) || 0);
-      if (since < grace && (vapi.reportsBack || !call.analysis?.summary)) continue;
-      await onReport({ ...parseVapiCallPayload({ ...call, id: row.provider_call_id }), verifiedReport: true });
-      done += 1;
-    } catch (err) { onError(err); }
+  const pending = rows.values();
+  async function worker() {
+    for (const row of pending) {
+      try {
+        const call = await vapi.getCall(row.provider_call_id);
+        if (call.status !== 'ended') continue;
+        const since = now.getTime() - (Date.parse(call.endedAt || call.updatedAt) || 0);
+        if (since < grace && (vapi.reportsBack || !call.analysis?.summary)) continue;
+        await onReport({ ...parseVapiCallPayload({ ...call, id: row.provider_call_id }), verifiedReport: true });
+        done += 1;
+      } catch (err) { onError(err); }
+    }
   }
+  await Promise.all(Array.from({ length: Math.min(3, rows.length) }, worker));
   return done;
 }
 

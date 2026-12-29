@@ -206,7 +206,7 @@ export default function RentLedgerPanel({ entityId = null, propertyId = null, ca
                               Paid
                             </Button>
                           )}
-                          {['arrears', 'part_paid'].includes(e.status) && (
+                          {e.overdue && ['arrears', 'part_paid'].includes(e.status) && (
                             <Button onClick={() => chase(e)}>Chase</Button>
                           )}
                           {e.status !== 'waived' && e.status !== 'paid' && (

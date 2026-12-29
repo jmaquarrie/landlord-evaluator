@@ -192,6 +192,14 @@ export async function decide(db, id, { decision, note = null, payload = undefine
   if (choice !== undefined && normDecision === 'approve') {
     nextPayload = { ...(nextPayload && typeof nextPayload === 'object' ? nextPayload : {}), choice };
   }
+  if (status === 'approved' && before.payload?.rent_ledger_entry_id) {
+    const entry = (await db.query('SELECT * FROM rent_ledger_entries WHERE id=$1', [before.payload.rent_ledger_entry_id])).rows[0];
+    if (!entry || JSON.stringify(before.payload.rent_snapshot) !== JSON.stringify(
+      [entry.expected_amount, entry.received_amount, entry.status, entry.due_on, entry.discrepancy_flags],
+    )) throw badRequest('Rent details have changed. Reject this request and review the ledger again.');
+    const { checkChase } = await import('./rentLedger.js');
+    await checkChase(db, entry);
+  }
   if (status === 'approved' && before.payload?.mustChoose) {
     // A question needs an answer: pressing Approve without one used to take the first in the list.
     const picked = nextPayload.choice == null ? null : (before.payload.options || []).find((o) => o.key === String(nextPayload.choice));

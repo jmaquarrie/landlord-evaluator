@@ -198,13 +198,19 @@ export function createStorage({ db, dir, env = process.env, fetchImpl = fetch, p
       await writeFile(path.join(dir, 'small', `${att.id}.jpg`), buf);
     },
 
-    async remove(att) {
-      if (att.id) await unlink(path.join(dir, 'small', `${att.id}.jpg`)).catch(() => {});
-      await unlink(path.join(dir, att.storage_key)).catch(() => {});
-      if (att.storage === 'gdrive-link' || att.storage === 'gdrive-folder') return; // the person's own Drive file/folder: never deleted from here
-      if (att.drive_file_id && (await connected())) {
-        await drive(`${FILES}/${encodeURIComponent(att.drive_file_id)}`, { method: 'DELETE' }).catch(() => {});
+    async remove(att, { strict = false } = {}) {
+      const removeLocal = async (file) => {
+        try { await unlink(file); } catch (e) { if (strict && e.code !== 'ENOENT') throw e; }
+      };
+      if (att.id) await removeLocal(path.join(dir, 'small', `${att.id}.jpg`));
+      await removeLocal(path.join(dir, att.storage_key));
+      if (['link', 'gdrive-link', 'gdrive-folder'].includes(att.storage) || !att.drive_file_id) return;
+      if (!(await connected())) {
+        if (strict) throw new Error('Drive is disconnected');
+        return;
       }
+      try { await drive(`${FILES}/${encodeURIComponent(att.drive_file_id)}`, { method: 'DELETE' }); }
+      catch (err) { if (strict) throw err; }
     },
 
     /** Drops the local copy of a file that is in Drive and read, when Settings say so. */
