@@ -1,3 +1,4 @@
+import { stageRecipe } from '../../../../src/lib/recipeStarts.js';
 import { calendarDay } from '../../../../src/lib/calendar.js';
 import { ENROL_RECORD_BY_KEY } from '../../../../src/lib/recipeEnrolment.js';
 import { recordDelivery, replyKind } from '../emailThreads.js';
@@ -2745,10 +2746,14 @@ export function matchesEventFilter(filter, payload = {}, { stages = null } = {})
 export async function emitRecipeEvent(db, eventName, payload = {}, { dedupeKey = null, now = new Date() } = {}) {
   if (!eventName) return { triggered: 0, runIds: [], excluded: 0, skippedRunning: 0 };
 
+  const column = ['deal.stage_changed','deal.stage_entered'].includes(eventName) && payload.stage
+    ? (await setting(db, 'deal_stage_meta'))?.[payload.stage] : null;
+  const attached = Array.isArray(column?.recipeIds) ? column.recipeIds.filter((id) => typeof id === 'string') : [];
+  if (eventName === 'deal.stage_entered' && !attached.length) return { triggered: 0, runIds: [], excluded: 0, skippedRunning: 0 };
   const { rows: recipes } = await db.query(
     `SELECT * FROM recipes
       WHERE enabled = true AND NOT is_example
-        AND (
+        AND (id = ANY($2::text[]) OR
           (trigger->>'kind' = 'event' AND trigger->>'event' = $1)
           OR EXISTS (
             SELECT 1 FROM jsonb_array_elements(
@@ -2757,7 +2762,7 @@ export async function emitRecipeEvent(db, eventName, payload = {}, { dedupeKey =
             WHERE t->>'kind' = 'event' AND t->>'event' = $1
           )
         )`,
-    [String(eventName)],
+    [String(eventName), attached],
   );
   if (!recipes.length) return { triggered: 0, runIds: [], excluded: 0, skippedRunning: 0 };
 
@@ -2765,6 +2770,9 @@ export async function emitRecipeEvent(db, eventName, payload = {}, { dedupeKey =
   if (ks?.enabled === true) return { triggered: 0, runIds: [], excluded: 0, skippedRunning: 0, skipped: 'kill_switch' };
 
   const matchingTriggersOf = (recipe) => {
+    if (attached.includes(recipe.id) && stageRecipe(recipe)) {
+      return [{ recordType: 'deal', enrolment: { skipIfRunning: true, reEnrol: true } }];
+    }
     const primary = recipe.trigger?.kind === 'event' && recipe.trigger?.event === String(eventName) ? [recipe.trigger] : [];
     const extra = Array.isArray(recipe.trigger?.triggers)
       ? recipe.trigger.triggers.filter((t) => t?.kind === 'event' && t?.event === String(eventName))

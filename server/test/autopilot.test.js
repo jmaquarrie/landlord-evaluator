@@ -150,4 +150,27 @@ describe('Autopilot, Autonomy Tiers, Auto-Filing & Auto-Posting', () => {
     expect(runs.daily_events.last_ok).toBe(true);
     expect(await getAutopilotSettings(db)).toBeTruthy();
   });
+
+  it('holds a queued repair for review if the property ceiling falls',async()=>{
+    await db.query("INSERT INTO projects(id,name,property_id,entity_id) VALUES ('repair-check','Repair','prop-1','ent-1')");
+    await saveAutopilotSettings(db,{tiers:{repairSmallQuotes:'undo'},maintenanceAutoApproveUnderGbp:200});
+    const a=await createApproval(db,{kind:'email',title:'Check quote',summary:'Sample',autonomyCategory:'repairSmallQuotes',quoteAmount:125,
+      payload:{maintenance:{step:'accept',projectId:'repair-check',total:125}}});
+    expect(a.autonomy_tier).toBe('undo');
+    await db.query("UPDATE approvals SET auto_approve_at=now()-interval '1 minute' WHERE id=$1",[a.id]);
+    await db.query(`UPDATE settings SET value='{"property:prop-1":{"authority":100}}' WHERE key='property_operations'`);
+    await processDueUndoApprovals(db);
+    expect((await db.query('SELECT status,auto_approve_at FROM approvals WHERE id=$1',[a.id])).rows[0]).toEqual({status:'pending',auto_approve_at:null});
+  });
+
+  it('checks partial rent per tenancy and enrols once per period',async()=>{
+    await db.query(`INSERT INTO tenancies(id,property_id,status,start_on,rent,rent_due_day) VALUES ('partial','prop-1','current','2026-05-01',850,1)`);
+    await db.query(`INSERT INTO ledger_lines(id,entity_id,property_id,date,amount,category,source,external_ref,description)
+      VALUES ('sample-partial','ent-1','prop-1','2026-05-02',650,'Rent','freeagent','sample-partial','Sample')`);
+    await db.query(`INSERT INTO recipes(id,name,enabled,trigger,steps) VALUES ('short','Short',true,'{"kind":"event","event":"rent.shortfall"}','[{"id":"note","type":"log","name":"Log"}]')`);
+    for(const day of ['04','09','10']){
+      await runAutopilotJob(db,'daily_events',{now:new Date('2026-05-'+day+'T08:00:00Z')});
+      expect((await db.query("SELECT id FROM recipe_runs WHERE recipe_id='short'")).rows.length).toBe(day==='04'?0:1);
+    }
+  });
 });
