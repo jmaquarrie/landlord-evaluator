@@ -243,3 +243,113 @@ describe('empty homes and rent received by hand (F-626)', () => {
     expect((await call('GET', `/api/rent-ledger/${feb.id}/lines`, undefined, memberA)).status).toBe(403);
   });
 });
+
+describe('rent ledger sync to Finance (Option A)', () => {
+  const booksRent = async (entityId, propertyId = null) => {
+    const qs = new URLSearchParams({ from: '2026-06-01', to: '2026-06-30', entity_id: entityId });
+    if (propertyId) {
+      qs.set('detail', 'property');
+      qs.set('property_id', propertyId);
+    }
+    const res = await call('GET', `/api/reports/books?${qs}`, undefined, owner);
+    expect(res.status).toBe(200);
+    return res.body;
+  };
+
+  it('mirrors manual rent receipts to ledger_lines for unconnected entities and switches cleanly when FreeAgent connects', async () => {
+    const syncRes = await call('POST', '/api/rent-ledger/sync', { from: '2026-06', to: '2026-06', as_of: '2026-06-20', property_id: propB.id }, owner);
+    expect(syncRes.status).toBe(200);
+    const jun = syncRes.body.entries.find((e) => e.property_id === propB.id && e.period_month === '2026-06');
+    expect(jun.freeagent_connected).toBe(false);
+    expect(jun.mirrored_to_books).toBe(false);
+
+    // Marking rent paid mirrors a source='rent_ledger' line into ledger_lines and shows in Finance books.
+    const paid = await call('PATCH', `/api/rent-ledger/${jun.id}`, { status: 'paid', received_amount: 800 }, owner);
+    expect(paid.status).toBe(200);
+    expect(paid.body).toMatchObject({ status: 'paid', received_amount: 800, freeagent_connected: false, mirrored_to_books: true });
+
+    const mirrorRows = async () => (await db.query("SELECT * FROM ledger_lines WHERE entity_id = $1 AND source = 'rent_ledger' AND external_ref = $2", [entB.id, `rent_ledger:${jun.id}`])).rows;
+    expect(await mirrorRows()).toHaveLength(1);
+    expect((await mirrorRows())[0]).toMatchObject({ property_id: propB.id, date: '2026-06-01', amount: 800, category: 'Rent', flow: 'income', capital_or_revenue: 'revenue', property_by: 'hand' });
+
+    let books = await booksRent(entB.id);
+    expect(books.totals.income).toBe(800);
+
+    // Editing the amount updates the mirrored line (still exactly one row).
+    await call('PATCH', `/api/rent-ledger/${jun.id}`, { received_amount: 750 }, owner);
+    expect(await mirrorRows()).toHaveLength(1);
+    expect((await mirrorRows())[0].amount).toBe(750);
+    books = await booksRent(entB.id);
+    expect(books.totals.income).toBe(750);
+
+    // Re-syncing does not double-count.
+    await call('POST', '/api/rent-ledger/sync', { from: '2026-06', to: '2026-06', as_of: '2026-06-20', property_id: propB.id }, owner);
+    expect(await mirrorRows()).toHaveLength(1);
+    const listed = (await call('GET', `/api/rent-ledger?property_id=${propB.id}&from=2026-06&to=2026-06`, undefined, owner)).body.entries[0];
+    expect(listed.mirrored_to_books).toBe(true);
+    books = await booksRent(entB.id);
+    expect(books.totals.income).toBe(750);
+
+    // Adding a note preserves the mirrored line.
+    const noted = await call('PATCH', `/api/rent-ledger/${jun.id}`, { notes: 'Bank transfer' }, owner);
+    expect(noted.body.mirrored_to_books).toBe(true);
+    expect(await mirrorRows()).toHaveLength(1);
+
+    // Connecting FreeAgent automatically excludes rent_ledger rows from Finance books.
+    await db.query("INSERT INTO freeagent_connections (entity_id, environment, access_token, refresh_token, expires_at) VALUES ($1, 'sandbox', 'test-tok', 'test-ref', '2030-01-01T00:00:00Z')", [entB.id]);
+    try {
+      books = await booksRent(entB.id);
+      expect(books.totals.income).toBe(0);
+    } finally {
+      await db.query('DELETE FROM freeagent_connections WHERE entity_id = $1', [entB.id]);
+    }
+
+    // Waiving deletes the mirrored line and drops books back to 0.
+    const waived = await call('PATCH', `/api/rent-ledger/${jun.id}`, { status: 'waived' }, owner);
+    expect(waived.body.mirrored_to_books).toBe(false);
+    expect(await mirrorRows()).toHaveLength(0);
+    expect((await booksRent(entB.id)).totals.income).toBe(0);
+
+    // Setting paid again then undoing ('due') also removes the mirrored line.
+    await call('PATCH', `/api/rent-ledger/${jun.id}`, { received_amount: 800 }, owner);
+    expect(await mirrorRows()).toHaveLength(1);
+    const undone = await call('PATCH', `/api/rent-ledger/${jun.id}`, { status: 'due' }, owner);
+    expect(undone.body.mirrored_to_books).toBe(false);
+    expect(await mirrorRows()).toHaveLength(0);
+    expect((await booksRent(entB.id)).totals.income).toBe(0);
+  });
+
+  it('never creates synthetic lines for FreeAgent-connected entities and tags unassigned linked lines to the property', async () => {
+    await db.query("INSERT INTO freeagent_connections (entity_id, environment, access_token, refresh_token, expires_at) VALUES ($1, 'sandbox', 'test-tok', 'test-ref', '2030-01-01T00:00:00Z')", [entB.id]);
+    try {
+      const syncRes = await call('POST', '/api/rent-ledger/sync', { from: '2026-06', to: '2026-06', as_of: '2026-06-20', property_id: propB.id }, owner);
+      const jun = syncRes.body.entries.find((e) => e.property_id === propB.id && e.period_month === '2026-06');
+      expect(jun.freeagent_connected).toBe(true);
+
+      // Unlinked manual receipt creates NO synthetic ledger_lines row.
+      const unlinked = await call('PATCH', `/api/rent-ledger/${jun.id}`, { status: 'paid', received_amount: 800 }, owner);
+      expect(unlinked.status).toBe(200);
+      expect(unlinked.body).toMatchObject({ freeagent_connected: true, mirrored_to_books: false });
+      const mirrors = (await db.query("SELECT * FROM ledger_lines WHERE entity_id = $1 AND source = 'rent_ledger' AND external_ref = $2", [entB.id, `rent_ledger:${jun.id}`])).rows;
+      expect(mirrors).toHaveLength(0);
+
+      // Linking to an unassigned FreeAgent line tags its property_id and property_by = 'hand'.
+      await db.query(
+        "INSERT INTO ledger_lines (id, entity_id, property_id, date, amount, category, capital_or_revenue, flow, source, external_ref, description) VALUES ('fa-jun-unassigned', $1, NULL, '2026-06-03', 800, 'Rent', 'revenue', 'income', 'freeagent', 'fa-jun-unassigned', 'Tenant payment')",
+        [entB.id],
+      );
+      const linked = await call('PATCH', `/api/rent-ledger/${jun.id}`, { ledger_line_id: 'fa-jun-unassigned' }, owner);
+      expect(linked.status).toBe(200);
+      expect(linked.body).toMatchObject({ ledger_line_id: 'fa-jun-unassigned', received_amount: 800, freeagent_connected: true, mirrored_to_books: false });
+
+      const faRow = (await db.query("SELECT property_id, property_by FROM ledger_lines WHERE id = 'fa-jun-unassigned'")).rows[0];
+      expect(faRow).toEqual({ property_id: propB.id, property_by: 'hand' });
+
+      const propBooks = await booksRent(entB.id, propB.id);
+      expect(propBooks.totals.income).toBe(800);
+    } finally {
+      await db.query("DELETE FROM ledger_lines WHERE id = 'fa-jun-unassigned'");
+      await db.query('DELETE FROM freeagent_connections WHERE entity_id = $1', [entB.id]);
+    }
+  });
+});

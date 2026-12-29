@@ -8,6 +8,7 @@ import { badRequest, notFound } from './errors.js';
 import { newId, today } from './ids.js';
 import { setting } from './settings.js';
 import { monthlyRent } from './tenancies.js';
+import { ownerOn } from './records.js';
 
 const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 const daysInMonth = (ym) => {
@@ -208,6 +209,7 @@ async function reconcile(db, { preview = false, fromMonth, toMonth, propertyId =
     `SELECT l.id, l.entity_id, l.property_id, l.date, l.amount
        FROM ledger_lines l
       WHERE l.property_id = ANY($1) AND LOWER(l.category) = 'rent' AND l.amount > 0
+        AND COALESCE(l.source, '') <> 'rent_ledger'
         AND l.date >= $2 AND l.date < $3 AND ${booksWhere('l')}
         AND NOT EXISTS (SELECT 1 FROM rent_ledger_entries r WHERE r.ledger_line_id=l.id)`,
     [propIds, from, until],
@@ -354,7 +356,13 @@ async function reconcile(db, { preview = false, fromMonth, toMonth, propertyId =
            updated_at = now()`, batch.flat(),
     );
   }
-  if (gone.length) await db.query('DELETE FROM rent_ledger_entries WHERE id = ANY($1)', [gone]);
+  if (gone.length) {
+    await db.query('DELETE FROM rent_ledger_entries WHERE id = ANY($1)', [gone]);
+    await db.query(
+      "DELETE FROM ledger_lines WHERE source = 'rent_ledger' AND external_ref = ANY($1)",
+      [gone.map((id) => 'rent_ledger:' + id)],
+    );
+  }
   await audit(db, { actor, action: 'rent_ledger_sync', recordType: 'rent_ledger', recordId: `${startYm}:${endYm}`, after: { synced, propertyId, changed: writes.length, removed: gone.length } });
   const listed = await listRentLedger(db, { asOf, entityIds, propertyId, fromMonth: startYm, toMonth: endYm }, { access });
   return { synced, ...listed };
@@ -375,9 +383,14 @@ export async function listRentLedger(db, { asOf = today(), entityIds = null, pro
   if (toMonth) { params.push(toMonth); where.push(`r.period_month <= $${params.length}`); }
 
   const rows = (await db.query(
-    `SELECT r.*, p.name AS property_name, e.name AS entity_name, t.tenants, t.agent_contact_id, l.date AS line_date, l.description AS line_description
+    `SELECT r.*, p.name AS property_name, e.name AS entity_name, t.tenants, t.agent_contact_id,
+            l.date AS line_date, l.description AS line_description,
+            fc.entity_id IS NOT NULL AS freeagent_connected,
+            ml.id AS mirrored_line_id
        FROM rent_ledger_entries r
        LEFT JOIN ledger_lines l ON l.id = r.ledger_line_id
+       LEFT JOIN freeagent_connections fc ON fc.entity_id = r.entity_id
+       LEFT JOIN ledger_lines ml ON ml.entity_id = r.entity_id AND ml.source = 'rent_ledger' AND ml.external_ref = 'rent_ledger:' || r.id
        JOIN properties p ON p.id = r.property_id
        JOIN entities e ON e.id = r.entity_id
        JOIN tenancies t ON t.id = r.tenancy_id
@@ -391,6 +404,8 @@ export async function listRentLedger(db, { asOf = today(), entityIds = null, pro
   const entries = rows.map((r) => ({
     overdue: ['arrears', 'part_paid', 'due'].includes(r.status) && asOfDate > addDaysIso(r.due_on, Number(cfg.graceDays)),
     ...r,
+    freeagent_connected: Boolean(r.freeagent_connected),
+    mirrored_to_books: Boolean(r.mirrored_line_id),
     expected_amount: Number(r.expected_amount),
     received_amount: Number(r.received_amount),
     agent_fee_amount: Number(r.agent_fee_amount),
@@ -427,6 +442,7 @@ async function rentEntry(db, id, access, mode) {
 
 // Money in for the same owner, for this property or none, that no other month's rent has been tied to.
 const LINE_FOR_RENT = `l.entity_id = $1 AND l.amount > 0 AND (l.property_id = $2 OR l.property_id IS NULL)
+  AND COALESCE(l.source, '') <> 'rent_ledger'
   AND NOT EXISTS (SELECT 1 FROM rent_ledger_entries o WHERE o.ledger_line_id = l.id AND o.id <> $3)`;
 
 async function rentLine(db, entry, lineId) {
@@ -451,7 +467,9 @@ export async function rentLines(db, id, { access } = {}) {
 
 /**
  * Change an entry by hand: waive it, say what was received, tie it to a transaction (which gives the amount, unless one
- * is given too), or add a note. This is only NectarOS's record of the rent: the books in FreeAgent don't change.
+ * is given too), or add a note. For entities without FreeAgent connected, unlinked manual receipts mirror into
+ * `ledger_lines` (`source = 'rent_ledger'`) so Finance reports reflect them until FreeAgent connects. For linked
+ * unassigned transactions whose ownership matches, tags `property_id` on the transaction.
  */
 export async function updateRentEntry(db, id, patch = {}, { actor = 'owner', access } = {}) {
   const existing = await rentEntry(db, id, access, 'write');
@@ -494,7 +512,57 @@ export async function updateRentEntry(db, id, patch = {}, { actor = 'owner', acc
     [id, nextStatus, received, nextStatement, nextBank, nextNotes, JSON.stringify(flags), byHand, nextLine],
   );
   await audit(db, { actor, action: 'update', recordType: 'rent_ledger_entry', recordId: id, before: existing, after: rows[0] });
-  return rows[0];
+
+  const faConnected = (await db.query('SELECT 1 FROM freeagent_connections WHERE entity_id = $1 LIMIT 1', [existing.entity_id])).rows.length > 0;
+  const mirrorRef = 'rent_ledger:' + id;
+  const removeMirror = async () => {
+    const deleted = (await db.query(
+      "DELETE FROM ledger_lines WHERE entity_id = $1 AND source = 'rent_ledger' AND external_ref = $2 RETURNING *",
+      [existing.entity_id, mirrorRef],
+    )).rows[0];
+    if (deleted) await audit(db, { actor, action: 'delete', recordType: 'ledger', recordId: deleted.id, before: deleted });
+  };
+
+  let mirroredRow = null;
+  if (nextLine) {
+    await removeMirror();
+    const linked = (await db.query('SELECT * FROM ledger_lines WHERE id = $1', [nextLine])).rows[0];
+    if (linked && linked.property_id === null && (await ownerOn(db, existing.property_id, linked.date)) === linked.entity_id) {
+      const updated = (await db.query(
+        "UPDATE ledger_lines SET property_id = $2, property_by = 'hand', updated_at = now() WHERE id = $1 RETURNING *",
+        [linked.id, existing.property_id],
+      )).rows[0];
+      if (updated) await audit(db, { actor, action: 'update', recordType: 'ledger', recordId: linked.id, before: linked, after: updated });
+    }
+  } else if (!faConnected) {
+    if (byHand && nextStatus !== 'waived' && received > 0 && !nextStatement && !nextBank) {
+      if ((await ownerOn(db, existing.property_id, existing.due_on)) === existing.entity_id) {
+        mirroredRow = (await db.query(
+          `INSERT INTO ledger_lines (
+             id, entity_id, property_id, date, amount, category, capital_or_revenue, flow,
+             source, external_ref, description, property_by
+           ) VALUES ($1, $2, $3, $4, $5, 'Rent', 'revenue', 'income', 'rent_ledger', $6, $7, 'hand')
+           ON CONFLICT (entity_id, source, external_ref) WHERE external_ref IS NOT NULL
+           DO UPDATE SET property_id = EXCLUDED.property_id,
+                         date = EXCLUDED.date,
+                         amount = EXCLUDED.amount,
+                         description = EXCLUDED.description,
+                         updated_at = now()
+           RETURNING *`,
+          [newId(), existing.entity_id, existing.property_id, existing.due_on, received, mirrorRef, 'Rent received · ' + existing.period_month],
+        )).rows[0];
+        await audit(db, { actor, action: 'upsert', recordType: 'ledger', recordId: mirroredRow.id, after: mirroredRow });
+      } else {
+        await removeMirror();
+      }
+    } else {
+      await removeMirror();
+    }
+  } else {
+    await removeMirror();
+  }
+
+  return { ...rows[0], freeagent_connected: faConnected, mirrored_to_books: Boolean(mirroredRow) };
 }
 
 // A read-only comparison for maintenance reports and the final check before approving a chase.

@@ -72,11 +72,14 @@ export function SyncBar({ books, onSynced, children }) {
               ? `FreeAgent · Updated ${when(last)}`
               : 'FreeAgent · Not connected'}
           </span>
+          {!connected.length && notConnected.length > 0 && (
+            <Info>Figures come from posted statements and rent ledger entries until FreeAgent is connected.</Info>
+          )}
         </span>
         {connected.length > 0 && notConnected.length > 0 && (
           <span className="flex min-w-0 flex-1 basis-40 items-center gap-1 text-muted">
             <span className="truncate" title={missing}>Not in FreeAgent yet: {missing}</span>
-            <Info>Their figures come from posted agent statements until connected.</Info>
+            <Info>Their figures come from posted agent statements and rent ledger entries until connected.</Info>
           </span>
         )}
         <span className="no-scrollbar ml-auto flex max-w-full flex-nowrap items-center gap-1.5 overflow-x-auto">
