@@ -30,11 +30,19 @@ import { useSavedViews } from '../useSavedViews.js';
 import { promptDialog } from '../ConfirmDialog.jsx';
 import { useUndo } from '../components/UndoBar.jsx';
 
+import { money } from '../fields.js';
+
 const flags = {urgent:'text-rose-700',high:'text-amber-700',normal:'text-muted',low:'text-muted'};
 const KIND_PATH = { '': '/tasks', tenant: '/tenant-projects', maintenance: '/maintenance' };
 const KIND_TAG = { tenant: 'Tenant', maintenance: 'Maintenance' };
 const path = id => id ? '/tasks/'+encodeURIComponent(id) : '/tasks';
-const grid = 'grid grid-cols-[minmax(0,1fr)_3rem_2rem] items-center gap-2 px-3 sm:px-5 md:grid-cols-[minmax(0,1fr)_130px_130px_100px_100px_44px] md:items-stretch md:gap-0';
+const COL_DEFS = [
+  { key: 'status', label: 'Status', icon: 'check', width: '130px' },
+  { key: 'assignee', label: 'Assignee', icon: 'people', width: '130px' },
+  { key: 'due_on', label: 'Due date', icon: 'calendar', width: '100px' },
+  { key: 'priority', label: 'Priority', icon: 'flag', width: '100px' },
+];
+const grid = 'grid grid-cols-[minmax(0,1fr)_3rem_2rem] items-center gap-2 px-3 sm:px-5 md:grid-cols-[var(--task-cols)] md:items-stretch md:gap-0';
 const lined = 'hidden min-w-0 items-center border-l border-line px-2.5 md:flex';
 const VIEWS = { List: 'list', Board: 'board', Calendar: 'calendar', Gantt: 'gantt' };
 const SORTS = [{ value: 'mine', label: 'My order' }, { value: 'created', label: 'Oldest first' }, { value: 'due', label: 'Due date' }, { value: 'priority', label: 'Priority' }];
@@ -73,7 +81,9 @@ function Workspace({projectId,taskId,only}) {
   const propertiesLoad = useLoad(()=>loadAll('properties',{...entityFilter(session),sort:'name'}),'properties');
   const tasks = useLoad(()=>loadAll('tasks',projectId ? {project_id:projectId} : {}),'tasks');
   const contacts = useLoad(()=>loadAll('contacts',{sort:'name'}),'contacts');
+  const projectCosts = useLoad(() => (session.can('finance') || session.isOwner ? api.get('/api/reports/project-costs', filter).catch(() => null) : Promise.resolve(null)), 'task-project-costs:' + JSON.stringify(filter));
   const [view,setView] = useKept('tasks:view','List');
+  const [cols,setCols] = useKept('tasks:columns',{status:true,assignee:true,due_on:true,priority:true});
   const [search,setSearch] = useState('');
   const [hideDone,setHideDone] = useKept('tasks:hideDone',true);
   const [every,setEvery] = useKept('tasks:everyTask',false); // or only the tasks that can be started
@@ -230,7 +240,7 @@ function Workspace({projectId,taskId,only}) {
   const hints = t => (blockersOf(t, byId).length || t.checklist?.length || t.tags?.length) > 0 && <span className="inline-flex max-w-full flex-wrap items-center gap-1 text-2xs font-normal text-muted md:ml-2">
     <BlockedBy task={t} byId={byId}/>
     {t.checklist?.length>0 && <span><Glyph name="check" className="mr-0.5 inline !h-3 !w-3" />{t.checklist.filter(c=>c.done).length}/{t.checklist.length}</span>}
-    {t.tags?.map(tag=><span key={tag} className="rounded-md bg-violet-50 px-1.5 py-0.5 text-violet-800">{tag}</span>)}
+    {t.tags?.map(tag=><span key={tag} className="rounded-md bg-paper px-1.5 py-0.5 text-ink/80">{tag}</span>)}
   </span>;
 
   const newProject = () => setCreating({ property_id: session.property?.id || '', entity_id: session.entity?.id || '' });
@@ -238,10 +248,14 @@ function Workspace({projectId,taskId,only}) {
   const facts = [`${rows.filter(t=>!t.done_at).length} open`, `${overdue} overdue`, `${rows.filter(t=>t.done_at).length} done`].join(' · ');
   const assignees = [{ value: '', label: 'Everyone' }, { value: 'none', label: 'Unassigned' }, ...assigneeTop(session.me?.user).filter(o=>o.value),
     ...[...new Set(rows.map(t=>t.owner_contact_id).filter(id=>id && id!==session.me?.user?.contact_id))].map(id=>({ value: id, label: people.get(id)||'Contact' }))];
+  const costByProject = new Map((projectCosts.data?.projects || []).map((c) => [c.id, c]));
+  const shownCols = COL_DEFS.filter((c) => cols[c.key] !== false);
+  const taskColsCss = ['minmax(0,1fr)', ...shownCols.map((c) => c.width), '44px'].join(' ');
+  const toggleCol = (key) => setCols((prev) => ({ ...prev, [key]: prev[key] === false }));
   const saveTaskView = async () => {
     const name = await promptDialog({ title: 'Save this view', label: 'View name', value: activeViewName, confirmLabel: 'Save view' });
     if (!name) return;
-    await taskSavedViews.save(name, { view, sort, status, owner, project, hideDone, ruleFilter, groupBy: groupByKey });
+    await taskSavedViews.save(name, { view, sort, status, owner, project, hideDone, ruleFilter, groupBy: groupByKey, cols });
     setActiveViewName(name);
   };
   const applyTaskView = (v) => {
@@ -254,6 +268,7 @@ function Workspace({projectId,taskId,only}) {
     if (typeof cfg.hideDone === 'boolean') setHideDone(cfg.hideDone);
     setRuleFilter(cfg.ruleFilter || EMPTY_RULE_FILTER);
     setGroupByKey(cfg.groupBy || '');
+    if (cfg.cols && typeof cfg.cols === 'object') setCols(cfg.cols);
     setActiveViewName(v.name);
   };
   const flatTaskGroups = (() => { // not a hook: it comes after the page's early returns
@@ -289,6 +304,11 @@ function Workspace({projectId,taskId,only}) {
       settings={[
         { label: hideDone ? 'Show completed tasks' : 'Hide completed tasks', icon: 'check', onClick: ()=>{setHideDone(!hideDone); if(status==='done') setStatus('');} },
         view==='List' && { label: every ? 'Show only tasks that are ready' : 'Show waiting tasks', icon: 'clock', onClick: ()=>{setEvery(!every); setRestOpen(new Set());} },
+        ...(view==='List' ? ['divider', ...COL_DEFS.map((c) => ({
+          label: `${cols[c.key] === false ? 'Show' : 'Hide'} ${c.label.toLowerCase()} column`,
+          icon: cols[c.key] === false ? 'eye' : 'check',
+          onClick: () => toggleCol(c.key),
+        }))] : []),
         session.isAdmin && { label: 'Project templates', icon: 'folder', onClick: ()=>navigate('/settings/templates') },
       ]}
       sort={{ label: 'Sort tasks', value: sort, options: SORTS, onChange: setSort }}
@@ -347,11 +367,11 @@ function Workspace({projectId,taskId,only}) {
         />
       )}
     /> :
-    <div>
+    <div style={{ '--task-cols': taskColsCss }}>
       {/* The names of the columns, once: every project under them uses the same ones. */}
       <div className={cx(grid,'h-9 border-b border-line text-xs font-medium text-muted')}>
         <span className="flex items-center gap-1.5"><Glyph name="check" />Task</span><span className="md:hidden">Due</span>
-        {[['check','Status'],['people','Assignee'],['calendar','Due date'],['flag','Priority']].map(([icon,name])=><span key={name} className={cx(lined,'gap-1.5')}><Glyph name={icon} />{name}</span>)}
+        {shownCols.map((c) => <span key={c.key} className={cx(lined,'gap-1.5')}><Glyph name={c.icon} />{c.label}</span>)}
         <span className="hidden border-l border-line md:block" />
       </div>
       {flatTaskGroups ? flatTaskGroups.map((bucket) => (
@@ -374,8 +394,10 @@ function Workspace({projectId,taskId,only}) {
                   </button>
                 </div>
                 <div className="min-w-0 md:hidden"><button type="button" aria-label={'Open ' + t.name + ' to change its date'} onClick={() => setEditor(t)}>{shortDate(t)}</button></div>
-                <div className={lined}>{badge(t)}</div><div className={lined}>{cell('assignee', t, avatar(t))}</div>
-                <div className={lined}>{cell('due_on', t, date(t))}</div><div className={lined}>{cell('priority', t, flag(t))}</div>
+                {cols.status !== false && <div className={lined}>{badge(t)}</div>}
+                {cols.assignee !== false && <div className={lined}>{cell('assignee', t, avatar(t))}</div>}
+                {cols.due_on !== false && <div className={lined}>{cell('due_on', t, date(t))}</div>}
+                {cols.priority !== false && <div className={lined}>{cell('priority', t, flag(t))}</div>}
                 <div className="flex items-center justify-end border-line md:border-l md:pl-1">
                   {p && <TaskAddMenu taskName={t.name} canSubtask={canWrite} canOneShot={session.isOwner && session.can('recipes')} onSubtask={() => add(p, t)} onOneShot={() => setOneShotTask(t)} />}
                 </div>
@@ -404,6 +426,7 @@ function Workspace({projectId,taskId,only}) {
                 const held = every || filtered ? [] : group.filter(t=>waiting.has(t.id));
                 const showRest = restOpen.has(p.id);
                 const heldLate = held.filter(due).length;
+                const cost = costByProject.get(p.id);
                 return (
                   <section key={p.id}>
                     {/* One height for every project: a line on a computer, two on a phone. What doesn't fit is cut short. */}
@@ -426,6 +449,13 @@ function Workspace({projectId,taskId,only}) {
                         <p className="min-w-0 truncate text-xs text-muted sm:flex-1">{[session.entityById[p.entity_id]?.name, latestDue(totals.get(p.id)||[]) && `Last due ${dayMonth(latestDue(totals.get(p.id)))}`].filter(Boolean).join(' · ')}</p>
                       </div>
                       <div className="flex shrink-0 items-center gap-2 pr-2 text-xs text-muted">
+                        {cost && (
+                          <span className="hidden text-xs tabular-nums text-muted sm:inline" title={`Spent ${money(cost.spent)} of ${money(cost.estimate)} planned`}>
+                            <span className={cost.estimate > 0 && cost.spent > cost.estimate ? 'font-medium text-rose-700' : 'text-ink'}>{money(cost.spent)}</span>
+                            {' / '}
+                            {money(cost.estimate)}
+                          </span>
+                        )}
                         <div className="hidden h-1 w-20 rounded-full bg-ink/10 sm:block">
                           <div className="h-full rounded-full bg-emerald-600" style={{width:(prog.total ? prog.done/prog.total*100 : 0)+'%'}}/>
                         </div>
@@ -456,8 +486,10 @@ function Workspace({projectId,taskId,only}) {
 
                             </div>
                             <div className="min-w-0 md:hidden"><button type="button" aria-label={'Open '+t.name+' to change its date'} onClick={()=>setEditor(t)}>{shortDate(t)}</button></div>
-                            <div className={lined}>{badge(t)}</div><div className={lined}>{cell('assignee',t,avatar(t))}</div>
-                            <div className={lined}>{cell('due_on',t,date(t))}</div><div className={lined}>{cell('priority',t,flag(t))}</div>
+                            {cols.status !== false && <div className={lined}>{badge(t)}</div>}
+                            {cols.assignee !== false && <div className={lined}>{cell('assignee',t,avatar(t))}</div>}
+                            {cols.due_on !== false && <div className={lined}>{cell('due_on',t,date(t))}</div>}
+                            {cols.priority !== false && <div className={lined}>{cell('priority',t,flag(t))}</div>}
                             <div className="flex items-center justify-end border-line md:border-l md:pl-1">
                               <TaskAddMenu
                                 taskName={t.name}

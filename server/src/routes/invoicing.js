@@ -43,7 +43,7 @@ export default async function invoicingRoutes(app, { db, storage, cfg: serverCfg
   app.put(one, (req) => saveDraft(db, req.params.id, req.body || {}, by(req)));
   app.delete(one, (req) => removeDraft(db, req.params.id, by(req)));
   app.post(`${one}/issue`, (req) => issue(db, req.params.id, { freeagent: req.body?.freeagent === true }, by(req)));
-  app.post(`${one}/paid`, (req) => setPaid(db, req.params.id, { paid_on: req.body?.paid_on }, by(req)));
+  app.post(`${one}/paid`, (req) => setPaid(db, req.params.id, { paid_on: req.body?.paid_on, bank_transaction_id: req.body?.bank_transaction_id || null }, by(req)));
   app.post(`${one}/unpaid`, (req) => setPaid(db, req.params.id, { paid: false }, by(req)));
   app.post(`${one}/void`, (req) => makeVoid(db, req.params.id, { reason: req.body?.reason, freeagent: ['delete', 'cancel', 'draft'].includes(req.body?.freeagent) ? req.body.freeagent : null }, by(req)));
   app.post(`${one}/freeagent-undo`, (req) => undoInFreeagent(db, req.params.id, { expect: req.body?.expect || null }, by(req)));

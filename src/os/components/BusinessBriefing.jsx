@@ -254,6 +254,9 @@ export default function BusinessBriefing({ Card, day }) {
               value={totals.available == null ? 'Unknown' : `${money(totals.available)}${totals.hasIncompleteCosts ? '*' : ''}`}
               tone={totals.available != null && totals.available < 0 ? 'danger' : 'neutral'}
               hint={availHint}
+              info={totals.bankCash != null
+                ? `Cash in bank (${money(totals.bankCash)}) − reserves & project commitments (${money(totals.reservedTotal)}) = ${totals.available == null ? 'Unknown' : money(totals.available)}`
+                : 'Cash in bank − reserves − outstanding project costs'}
               href="#/growth"
             />
             <Stat

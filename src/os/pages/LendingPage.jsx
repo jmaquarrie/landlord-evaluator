@@ -191,7 +191,20 @@ export function CapitalPlanner({ filter }) {
         <p className="mt-3 text-xs text-muted">Rental cover needed: {plan.cfg.icrCompanyPercent}% for companies, {plan.cfg.icrPersonalPercent}% for personal names. Releases under {gbp(plan.cfg.minReleaseGbp)} are not counted.</p>
       </Card>
       <FigureRow label="Borrowing in figures">
-        <BigStat dark label="Available today" value={gbp(t.availableToday)} hint="After reserves and project costs" />
+        {(() => {
+          const totalCash = plan.entities.reduce((s, e) => s + (e.cash != null ? Number(e.cash) : 0), 0);
+          const totalReserve = plan.entities.reduce((s, e) => s + (Number(e.reserve) || 0), 0);
+          const formula = `Cash (${gbp(totalCash)}) − reserves (${gbp(totalReserve)}) − project commitments (${gbp(t.committed)}) = ${gbp(t.availableToday)}`;
+          return (
+            <BigStat
+              dark
+              label="Available today"
+              value={gbp(t.availableToday)}
+              hint={`${gbp(totalCash)} cash − ${gbp(totalReserve)} reserve − ${gbp(t.committed)} projects`}
+              info={formula}
+            />
+          );
+        })()}
         <BigStat label="Project commitments" value={gbp(t.committed)} />
         <BigStat label="Potential release" value={gbp(t.release)} hint="After estimated refinancing costs" />
         <BigStat label="After refinancing" value={gbp(t.available)} hint={t.deals != null ? `About ${t.deals} deal${t.deals === 1 ? '' : 's'} at ${gbp(t.dealCashNeeded)} each` : undefined} />

@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { Fragment, useId, useState } from 'react';
 import { Card, Tag, cx, Caret } from '../../components/ui.jsx';
 import { Step, useSteps } from './StepsTaken.jsx';
 import { emailText } from '../../lib/emailView.js';
@@ -49,17 +49,21 @@ function Message({ message, selected, newest, renderMessage }) {
 }
 
 /** The messages with what you did about them in between, newest first (F-563). renderMessage(message, body) draws an expanded email: its actions and details around the text. */
-export default function EmailTimeline({ email, timeline, renderMessage }) {
+export default function EmailTimeline({ email, timeline, renderMessage, afterFirst = null }) {
   const steps = useSteps('email', email.id);
   const messages = timeline || [email];
   const rows = [...messages.map((message, index) => ({ message, index, at: message.received_at })), ...(steps.data || []).map((step) => ({ step, at: step.at }))]
     .sort((a, b) => new Date(b.at) - new Date(a.at));
+  const firstMsgIdx = rows.findIndex((r) => !r.step);
   return (
     <ol aria-label="Email conversation, newest first" className="relative ml-1 space-y-3 pl-4 before:absolute before:bottom-0 before:left-0 before:top-5 before:border-l-2 before:border-dotted before:border-slate-300">
-      {rows.map(({ message, index, step }) => (step ? <Step key={step.key} step={step} mark="-left-7" /> :
-        <Message key={message.draft_id ? 'draft-' + message.draft_id : message.id}
-          message={message} selected={message.id === email.id} newest={index === 0} renderMessage={renderMessage} />
-      ))}
+      {rows.map(({ message, index, step }, rowIdx) => (step ? <Step key={step.key} step={step} mark="-left-7" /> : (
+        <Fragment key={message.draft_id ? 'draft-' + message.draft_id : message.id}>
+          <Message message={message} selected={message.id === email.id} newest={index === 0} renderMessage={renderMessage} />
+          {afterFirst && rowIdx === firstMsgIdx && <li className="min-w-0 list-none">{afterFirst}</li>}
+        </Fragment>
+      )))}
+      {afterFirst && firstMsgIdx < 0 && <li className="min-w-0 list-none">{afterFirst}</li>}
     </ol>
   );
 }

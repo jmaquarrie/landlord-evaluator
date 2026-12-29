@@ -10,6 +10,7 @@ const ACTIVE_MS=2000, QUIET_MS=5000;
 
 export default function Countdowns(){
   const [items,setItems]=useState([]);
+  const [hiddenIds,setHiddenIds]=useState(()=>new Set());
   const [now,setNow]=useState(Date.now);
   const [error,setError]=useState('');
   useEffect(()=>{
@@ -43,10 +44,11 @@ export default function Countdowns(){
       setError('');
     }catch(e){setError(e.message);}
   }
-  if(!items.length) return null;
+  const visible=items.filter(x=>!hiddenIds.has(x.id));
+  if(!visible.length) return null;
   // On the page itself, above everything: under the header on a phone, clear of the bottom bar and Ask (F-394).
   return createPortal(<aside aria-label="Upcoming recipe actions" className="countdowns fixed inset-x-3 top-[calc(3.5rem+env(safe-area-inset-top))] z-[105] max-h-[55dvh] space-y-2 overflow-auto sm:left-auto sm:w-80 lg:bottom-20 lg:top-auto no-print">
-    {items.map(item=>{
+    {visible.map(item=>{
       const left=Math.max(0,item.end-now);
       return <section key={item.id} className="panel-pop p-3 text-sm">
         <div className="flex items-start gap-2">
@@ -59,10 +61,11 @@ export default function Countdowns(){
         </div>
         <progress className="my-2 block h-1 w-full accent-brand" max="20000" value={left}/>
         {error && <p role="alert">{error}</p>}
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          <Button onClick={()=>setHiddenIds(prev=>new Set([...prev,item.id]))}>Hide</Button>
           <Button onClick={()=>control(item.run_id,'pause')}>Pause</Button>
-          {item.step_type!=='approval.ask' && <Button onClick={()=>control(item.run_id,'skip-step',item.id)}>Skip this step</Button>}
-          <Button variant="danger"  onClick={()=>control(item.run_id,'cancel')}>Stop</Button>
+          {item.step_type!=='approval.ask' && <Button onClick={()=>control(item.run_id,'skip-step',item.id)}>Skip</Button>}
+          <Button variant="danger" onClick={()=>control(item.run_id,'cancel')}>Stop</Button>
         </div>
       </section>;
     })}

@@ -141,6 +141,8 @@ export function Sections({ name, sections, wanted = null, children }) {
 export const CardCorner = createContext(null);
 /** A link for the same top bar that shows only while you point at the card. It goes before the card's own buttons, so while it is hidden they stay at the edge. */
 export const CardLink = createContext(null);
+/** Fold state for Today reports so every report on Today gets a chevron and matching title indent (F-631). */
+export const TodayCardFold = createContext(null);
 /** Inside the card that has shown them, nothing repeats them. */
 export const CornerDone = ({ children }) => <CardLink.Provider value={null}><CardCorner.Provider value={null}>{children}</CardCorner.Provider></CardLink.Provider>;
 
@@ -184,28 +186,43 @@ export function CornerBar({ bar, actions, children }) {
 
 function PlainCard({ title, subtitle, info, actions, children, className, padded = true, onHeaderClick, collapsed }) {
   if (useSaidAbove(title)) title = null;
-  const [link, corner] = [useContext(CardLink), useContext(CardCorner)];
+  const [link, corner, fold] = [useContext(CardLink), useContext(CardCorner), useContext(TodayCardFold)];
   const headed = Boolean(title || actions || info || subtitle);
+  const isClosed = Boolean(collapsed || (fold && headed && fold.closed));
+  const toggleFold = fold ? fold.toggle : undefined;
+  const headerClick = onHeaderClick || (toggleFold ? (e) => { if (!e.target.closest('a,button,input,select')) toggleFold(); } : undefined);
+  const wrappedTitle = title && (fold && !onHeaderClick
+    ? (
+      <button type="button" aria-expanded={!isClosed} onClick={toggleFold} className="flex min-h-6 w-full items-center gap-2 text-left">
+        <span className="flex w-4 shrink-0 items-center justify-center"><Caret open={!isClosed} /></span>
+        <Heading as="h2">{title}</Heading>
+      </button>
+    )
+    : <Heading as="h2">{title}</Heading>);
   return (
-    <section onClick={collapsed ? onHeaderClick : undefined} className={cx('panel', collapsed && 'cursor-pointer self-start', padded && 'p-3 sm:p-4', className)}>
+    <section onClick={isClosed ? headerClick : undefined} className={cx('panel', isClosed && 'cursor-pointer self-start', padded && 'p-3 sm:p-4', className)}>
       {headed && (
-        <header onClick={collapsed ? undefined : onHeaderClick} className={cx('flex items-center gap-1',!collapsed && 'mb-2.5',onHeaderClick && 'cursor-pointer')}>
+        <header onClick={isClosed ? undefined : headerClick} className={cx('flex items-center gap-1', !isClosed && 'mb-2.5', headerClick && 'cursor-pointer')}>
           <div className="relative flex min-h-[28px] min-w-0 flex-1 flex-wrap items-center justify-between gap-x-2 gap-y-1">
           <div className="min-w-0">
             {(title || info) && (
               <div className="flex items-center gap-1.5">
-                {title && <Heading as="h2">{title}</Heading>}
+                {wrappedTitle}
                 {info && <Info>{info}</Info>}
               </div>
             )}
-            {subtitle && <p className="mt-0.5 text-xs leading-snug text-muted">{subtitle}</p>}
+            {!isClosed && subtitle && <p className="mt-0.5 text-xs leading-snug text-muted">{subtitle}</p>}
           </div>
-          <CornerEnd link={link} className="ml-auto max-w-full">{actions && <div className="no-scrollbar flex flex-nowrap items-center gap-1.5 overflow-x-auto sm:flex-wrap sm:overflow-visible">{actions}</div>}</CornerEnd>
+          {!isClosed && <CornerEnd link={link} className="ml-auto max-w-full">{actions && <div className="no-scrollbar flex flex-nowrap items-center gap-1.5 overflow-x-auto sm:flex-wrap sm:overflow-visible">{actions}</div>}</CornerEnd>}
           </div>
           {corner && <div className="-mr-1.5 flex shrink-0 items-center">{corner}</div>}
         </header>
       )}
-      {(corner || link) && headed ? <CornerDone>{children}</CornerDone> : children}
+      {!isClosed && (
+        <TodayCardFold.Provider value={null}>
+          {(corner || link) && headed ? <CornerDone>{children}</CornerDone> : children}
+        </TodayCardFold.Provider>
+      )}
     </section>
   );
 }
@@ -218,7 +235,7 @@ const TONES = {
   danger: 'bg-rose-50 text-rose-700',
   info: 'bg-sky-50 text-sky-700',
   purple: 'bg-indigo-50 text-indigo-700',
-  solidDanger: 'bg-rose-600 text-white',
+  solidDanger: 'bg-rose-50 text-rose-700 ring-1 ring-inset ring-rose-200',
 };
 
 // A status is a grey tag with a dot in its colour. The dot is told apart from the words, so nothing rests on colour alone.
@@ -409,10 +426,10 @@ function withMenuIcon(children, danger) {
 export function Button({ variant = 'secondary', className, children, href, ...props }) {
   const inner = useContext(InMenu) ? withMenuIcon(children, variant === 'danger') : children;
   const styles = {
-    primary: 'bg-brand-bright text-onbright hover:brightness-95 border-brand-bright',
+    primary: 'bg-brand-soft text-brand border-brand/30 hover:bg-brand/15 hover:border-brand/50',
     secondary: 'bg-surface text-ink hover:bg-paper border-edge',
     danger: 'bg-surface text-rose-700 hover:bg-rose-50 border-rose-200',
-    dangerSolid: 'bg-rose-600 text-white hover:brightness-95 border-rose-600 font-semibold',
+    dangerSolid: 'bg-rose-50 text-rose-700 border-rose-300 hover:bg-rose-100 font-semibold',
     inverse: 'bg-white/10 text-white hover:bg-white/20 border-white/10',
   };
   const look = cx('inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 font-medium transition active:scale-[0.985] disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100', CONTROL, styles[variant], className);
@@ -469,6 +486,8 @@ const GLYPHS = {
   folder: 'M2 4.5a1.5 1.5 0 0 1 1.5-1.5H6l1.5 1.8h5A1.5 1.5 0 0 1 14 6.3v5.7a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 12Z',
   file: 'M4.5 2h4.6L12.5 5.4V13a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1ZM9 2v3.5h3.5',
   bell: 'M12 5.8a4 4 0 0 0-8 0c0 4.2-1.8 5.5-1.8 5.5h11.6S12 10 12 5.8ZM9.2 13.5a1.4 1.4 0 0 1-2.4 0',
+  bellOff: 'M12 5.8a4 4 0 0 0-6.2-3.3M4 5.8c0 4.2-1.8 5.5-1.8 5.5h9.1M9.2 13.5a1.4 1.4 0 0 1-2.4 0M2 2l12 12',
+  alert: 'M8 2.8v6.2M8 12.2h.01',
   help: 'M8 14A6 6 0 1 0 8 2a6 6 0 0 0 0 12ZM6.3 6.3a1.7 1.7 0 0 1 3.3.5c0 1.2-1.6 1.5-1.6 2.5M8 11.4h.01',
   sun: 'M8 10.7a2.7 2.7 0 1 0 0-5.4 2.7 2.7 0 0 0 0 5.4ZM8 2v1.3M8 12.7V14M2 8h1.3M12.7 8H14M3.8 3.8l.9.9M11.3 11.3l.9.9M3.8 12.2l.9-.9M11.3 4.7l.9-.9',
   moon: 'M13.3 9.7A5.6 5.6 0 0 1 6.3 2.7a5.6 5.6 0 1 0 7 7Z',
@@ -511,15 +530,18 @@ export function Caret({ open, className }) {
 
 /**
  * A button that is only an icon. `label` says what it does. `boxed` gives it a border where it
- * stands beside boxed buttons. `busy` spins it. `href` makes it a link.
+ * stands beside boxed buttons. `busy` spins it. `href` makes it a link. `active` gives a subtle tint.
  */
-export function IconButton({ icon = 'close', label, tone = 'neutral', boxed, busy, href, className, ...props }) {
-  const look = cx('icon-button inline-flex shrink-0 items-center justify-center text-muted transition disabled:cursor-not-allowed disabled:opacity-40',
+export function IconButton({ icon = 'close', label, tone = 'neutral', active, boxed, busy, href, className, ...props }) {
+  const look = cx('icon-button inline-flex shrink-0 items-center justify-center transition disabled:cursor-not-allowed disabled:opacity-40',
     SQUARE, 'rounded-lg', boxed && 'border border-edge bg-surface',
-    tone === 'danger' ? 'hover:bg-rose-50 hover:text-rose-700' : 'hover:bg-paper hover:text-ink', className);
+    active && tone === 'danger' ? 'bg-rose-50 text-rose-700 hover:bg-rose-100'
+      : active ? 'bg-brand-soft text-brand hover:bg-brand/15'
+        : tone === 'danger' ? 'text-muted hover:bg-rose-50 hover:text-rose-700'
+          : 'text-muted hover:bg-paper hover:text-ink', className);
   const inner = <Glyph name={icon} className={cx(boxed && '!h-4 !w-4', busy && 'animate-spin')} />;
   if (href) return <a href={href} aria-label={label} title={label} className={look} {...props}>{inner}</a>;
-  return <button type="button" aria-label={label} title={label} className={look} {...props}>{inner}</button>;
+  return <button type="button" aria-label={label} title={label} aria-pressed={active !== undefined ? Boolean(active) : undefined} className={look} {...props}>{inner}</button>;
 }
 
 /** Read something again: always this icon, never a word, so it looks the same on every page. Say what is read when the page has two. */

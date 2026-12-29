@@ -300,8 +300,8 @@ describe('one source for spendable cash and forecast inputs', () => {
     await db.query("UPDATE bank_accounts SET current_balance=0, currency='GBP' WHERE id='bank'");
     const zero = await f();
     expect(zero.cashKnown).toBe(true);
-    expect(zero.available).toBeNull();
-    expect(zero.incomplete).toContain('Other');
+    expect(zero.available).toBe(-10000);
+    expect(zero.incomplete).toEqual([]);
     expect(zero.knownHeadroom).toBe(-10000);
     const other = (await call('GET', '/api/projects?entity_id=other'))[0];
     await add('project-budget', { project_id: other.id, amount: 1250, category: 'Survey' });

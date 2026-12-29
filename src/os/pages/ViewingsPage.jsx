@@ -308,7 +308,13 @@ function ViewingDetailModal({ viewing, entities, contacts, companies, projects, 
   const scope = captureScope(session, server);
   const path = `/api/viewings/${viewing.id}`;
   const list = viewingChecklist(settings);
-  const linkedDeal = deals.find((d) => d.id === viewing.deal_id);
+  const normAddr = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const linkedDeal = deals.find((d) => d.id === viewing.deal_id) || (
+    viewing.event_type !== 'event' && (viewing.address || viewing.postcode)
+      ? deals.find((d) => (viewing.postcode && d.postcode && normAddr(d.postcode) === normAddr(viewing.postcode) && (!viewing.address || normAddr(d.address).includes(normAddr(viewing.address.split(',')[0])))) || (viewing.address && d.address && normAddr(d.address) === normAddr(viewing.address)))
+      : null
+  );
+  const effectiveDealId = viewing.deal_id || linkedDeal?.id || null;
   const isEvent = viewing.event_type === 'event';
   const synced = isSynced(viewing);
   const googleLink = viewing.custom?.google?.link;
@@ -415,7 +421,7 @@ function ViewingDetailModal({ viewing, entities, contacts, companies, projects, 
           due_on: taskDue || null,
           owner_contact_id: contactId || null,
           stage: proj?.stage || 'Viewing',
-          data: { deal_id: viewing.deal_id || null, viewing_id: viewing.id },
+          data: { deal_id: effectiveDealId, viewing_id: viewing.id },
         });
         projectTasks.reload();
       } else {
@@ -518,7 +524,7 @@ function ViewingDetailModal({ viewing, entities, contacts, companies, projects, 
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {googleLink && <Button href={googleLink} target="_blank" rel="noreferrer">Open in Google</Button>}
-            {viewing.deal_id && <Button href={`#/deal/${viewing.deal_id}`}>Open deal</Button>}
+            {effectiveDealId && <Button href={`#/deal/${encodeURIComponent(effectiveDealId)}`}>Open deal</Button>}
             {viewing.property_id && <Button href={`#/property/${viewing.property_id}`}>Open property</Button>}
             {mapAddress && <Button href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(mapAddress)}`} target="_blank" rel="noreferrer">Maps</Button>}
           </div>

@@ -398,4 +398,35 @@ describe('invoices', () => {
       expect(Buffer.from(parts[2].split('\r\n\r\n')[1], 'base64').toString()).toBe('%PDF-x');
     });
   });
+
+  it('links a FreeAgent bank transaction when marking an invoice paid and clears it on unpaid (F-650)', async () => {
+    const ent = (await get('/api/entities')).body[0];
+    await db.query(
+      `INSERT INTO bank_accounts (id, entity_id, name, currency, source, external_url, current_balance)
+       VALUES ('ba-f650', $1, 'Main Business Account', 'GBP', 'freeagent', 'https://api.freeagent.com/v2/bank_accounts/1', 5000)
+       ON CONFLICT (id) DO NOTHING`,
+      [ent.id],
+    );
+    await db.query(
+      `INSERT INTO bank_transactions (id, bank_account_id, entity_id, external_url, dated_on, amount, description)
+       VALUES ('bt-f650', 'ba-f650', $1, 'https://api.freeagent.com/v2/bank_transactions/1', '2026-04-10', 120.00, 'Invoice payment Acme')
+       ON CONFLICT (id) DO NOTHING`,
+      [ent.id],
+    );
+    const txSearch = await get('/api/freeagent/transactions?direction=in&q=Acme');
+    expect(txSearch.status).toBe(200);
+    expect(txSearch.body.some((t) => t.id === 'bt-f650' && t.entity_name)).toBe(true);
+
+    const all = (await get(I)).body;
+    const issued = all.find((r) => r.status === 'issued' && !r.freeagent_invoice_id);
+    if (issued) {
+      const paid = await post(`${I}/${issued.id}/paid`, { paid_on: '2026-04-10', bank_transaction_id: 'bt-f650' });
+      expect(paid.status).toBe(200);
+      expect(paid.body.bank_transaction_id).toBe('bt-f650');
+      expect(paid.body.bank_account_name).toBe('Main Business Account');
+      const unpaid = await post(`${I}/${issued.id}/unpaid`, {});
+      expect(unpaid.status).toBe(200);
+      expect(unpaid.body.bank_transaction_id).toBeNull();
+    }
+  });
 });
