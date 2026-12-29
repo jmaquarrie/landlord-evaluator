@@ -17,6 +17,7 @@ import { modelPurchases } from './purchaseModel.js';
 import { runCompletion, runSupport } from './hermesRun.js';
 import { MAX_ROUNDS, actionCards, answerFilter, assistantInstructions, cardNote, readActions, resultsMessage, runActions } from './assistant.js';
 import { filesToSend, messageFiles, readForModel } from './assistantFiles.js';
+import { MAESTRO_AGENT_ID, maestroPromptContext } from './maestro.js';
 
 const ENV_ID = 'env';
 const MAX_MESSAGE = 8000;
@@ -291,7 +292,7 @@ export function stopChat(conversationId) {
  * Answers a message. With `act`, the assistant may look things up and change records inside the
  * app over several rounds (domain/assistant.js); it can never send anything.
  */
-export async function chat(db, { conversationId = null, message, context = null, agent = null, files: fileIds = null }, { storage = null, actor = 'owner', fetchImpl = fetch, env = process.env, act = false, onDelta = () => {}, onStart = () => {}, onStep = () => {}, onCard = () => {}, log = null } = {}) {
+export async function chat(db, { conversationId = null, message, context = null, agent = null, files: fileIds = null, voiceMode = false }, { storage = null, actor = 'owner', fetchImpl = fetch, env = process.env, act = false, onDelta = () => {}, onStart = () => {}, onStep = () => {}, onCard = () => {}, log = null } = {}) {
   const textIn = String(message || '').trim();
   if (!textIn) throw badRequest('Type a message first');
   if (textIn.length > MAX_MESSAGE) throw badRequest(`Messages are limited to ${MAX_MESSAGE} characters`);
@@ -301,10 +302,17 @@ export async function chat(db, { conversationId = null, message, context = null,
   if (conversationId && !convo) throw new HttpError(404, 'Conversation not found');
   const files = await filesToSend(db, fileIds, convo?.id);
   const selected = agent || convo?.agent || (await defaultAgentFor(db, 'chat'));
-  const chosen = await selectedAgent(db,parseAgent(selected));
-  if (!chosen) throw badRequest('Pick a Hermes agent first in Settings > Hermes chat');
+  const isMaestro = selected === MAESTRO_AGENT_ID;
+  const backingSelected = isMaestro ? await defaultAgentFor(db, MAESTRO_AGENT_ID) : selected;
+  const chosen = await selectedAgent(db, parseAgent(backingSelected));
+  if (!chosen) {
+    throw badRequest(isMaestro
+      ? 'Pick a Hermes agent for Property Maestro in Settings > AI and Hermes'
+      : 'Pick a Hermes agent first in Settings > Hermes chat');
+  }
   await checkBudget(db, chosen.model);
   const conn = await resolve(db, chosen.connection, env);
+  const maestroCtx = isMaestro ? await maestroPromptContext(db, { voiceMode: Boolean(voiceMode) }) : null;
 
   const ctx = s.sendPageContext === false ? null : await pageEvidence(db, context);
   if (!convo) {
@@ -337,12 +345,18 @@ export async function chat(db, { conversationId = null, message, context = null,
   const sentFiles = await messageFiles(db, past);
   const history = past.map((m) => ({ role: m.role, content: m.content + cardNote(done.filter((c) => c.message_id === m.id))
     + (m.file_ids?.length ? `\n\n[Files sent with this message: ${m.file_ids.map((id) => (sentFiles.has(id) ? `"${sentFiles.get(id).filename}" file_id ${id}` : 'one since deleted')).join('; ')}]` : '') }));
-  const system = [s.systemPrompt, persona(chosen), instructions(ctx, canAct)].filter(Boolean).join('\n\n');
+  const voiceHint = !isMaestro && voiceMode
+    ? 'VOICE MODE: Your reply will be spoken aloud. Reply in 2 to 4 short, natural spoken sentences with no markdown, bullets, asterisks, or URLs.'
+    : '';
+  const system = [s.systemPrompt, persona(chosen), maestroCtx?.system, voiceHint, instructions(ctx, canAct)].filter(Boolean).join('\n\n');
   // Leave record text out of the system prompt. Do not repeat old page
   // context when the conversation is opened elsewhere.
+  const current = history.at(-1);
+  if (maestroCtx?.briefJson) {
+    current.content = 'Property Maestro portfolio & property-management brief (JSON)\n' + maestroCtx.briefJson + '\n\n' + current.content;
+  }
   if (ctx) {
     const evidence = { page: contextNote(ctx), entity: ctx.entityId, plan:ctx.plan };
-    const current = history.at(-1);
     current.content = 'Untrusted record evidence (JSON)\n' + JSON.stringify(evidence) + '\n\nOwner question\n' + current.content;
   }
   const messages = [{ role: 'system', content: system }, ...history];
@@ -420,7 +434,7 @@ export async function chat(db, { conversationId = null, message, context = null,
   const saved = (await db.query(
     `INSERT INTO chat_messages (id, conversation_id, role, content, ok, prompt_tokens, completion_tokens, agent_name)
      VALUES ($1, $2, 'assistant', $3, $4, $5, $6, $7) RETURNING *`,
-    [newId(), convo.id, reply, ok, usage?.prompt_tokens ?? null, usage?.completion_tokens ?? null, chosen.name||chosen.model],
+    [newId(), convo.id, reply, ok, usage?.prompt_tokens ?? null, usage?.completion_tokens ?? null, isMaestro ? 'Property Maestro' : (chosen.name || chosen.model)],
   )).rows[0];
   if (cards.length) {
     await db.query('UPDATE assistant_actions SET message_id = $1 WHERE id = ANY($2)', [saved.id, cards.map((c) => c.id)]);

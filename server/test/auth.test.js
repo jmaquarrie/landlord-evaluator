@@ -673,3 +673,17 @@ it('keeps data automation reads, changes and AI drafts restricted to signed-in o
   }
   for(const url of ['','/quality','/records?type=property','/records?type=contact&id=sample']) expect((await call('GET',base+url,null,'owner')).status).toBe(200);
 });
+
+it('keeps Property Maestro brief, settings, key and speech restricted to owners', async () => {
+  for (const url of ['/api/maestro/brief', '/api/maestro/settings']) {
+    expect((await call('GET', url, null, 'spouse')).status).toBe(403);
+    expect((await call('GET', url, null, 'accountant')).status).toBe(401);
+  }
+  expect((await call('POST', '/api/maestro/refresh', {}, 'spouse')).status).toBe(403);
+  expect((await call('PUT', '/api/maestro/settings', { syncHours: 1 }, 'spouse')).status).toBe(403);
+  expect((await call('PUT', '/api/maestro/tts-key', { key: 'x' }, 'spouse')).status).toBe(403);
+  expect((await call('POST', '/api/maestro/speak', { text: 'Hi' }, 'spouse')).status).toBe(403);
+  expect((await call('PUT', '/api/maestro/settings', { syncHours: 1 }, 'automation-secret')).status).toBe(403);
+  expect((await call('PUT', '/api/maestro/tts-key', { key: 'x' }, 'automation-secret')).status).toBe(403);
+  expect((await call('GET', '/api/maestro/brief', null, 'owner')).status).toBe(200);
+});

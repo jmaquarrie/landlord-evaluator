@@ -53,6 +53,7 @@ const EditMenuModal = lazy(() => import('./os/components/EditMenuModal.jsx'));
 const AdvancedSearchModal = lazy(() => import('./os/components/AdvancedSearchModal.jsx'));
 const RecordSearchModal = lazy(() => import('./os/components/RecordSearchModal.jsx'));
 const ShortcutsModal = lazy(() => import('./os/components/ShortcutsModal.jsx'));
+const MaestroVoiceModal = lazy(() => import('./os/components/MaestroVoiceModal.jsx'));
 const DealInbox = lazy(() => import('./pages/DealInbox.jsx'));
 const InboxPage = lazy(() => import('./pages/InboxPage.jsx'));
 const AreasPage = lazy(() => import('./pages/AreasPage.jsx'));
@@ -386,7 +387,7 @@ function SidebarWorkspaceCard({ onNavigate, top }) {
           href="https://github.com/jmaquarrie/landlord-evaluator/actions"
           target="_blank"
           rel="noreferrer"
-          className="mb-1 flex h-6 w-fit items-center px-1 text-2xs tabular-nums text-menu-ink/70 transition hover:text-menu-ink hover:underline"
+          className="mb-1 block px-1 py-1 text-2xs leading-4 tabular-nums text-menu-ink/80 transition hover:text-menu-ink hover:underline"
         >
           v{version}
         </a>
@@ -598,7 +599,7 @@ function PinnedPages({ row, onOpen, heading = 'Pinned' }) {
 /** Records you open every day have a coloured tile; every other page has its line picture. */
 const MenuPicture = ({ nav }) => (hasTile(nav.id) ? <RecordTile kind={nav.id} /> : <span className="shrink-0 text-menu-ink/70">{nav.icon}</span>);
 
-function Sidebar({ unused, active: here, settings, onNavigate, onOpenSearch, onOpenHelp, collapsed = false, onToggleCollapse }) {
+function Sidebar({ unused, active: here, settings, onNavigate, onOpenSearch, onOpenVoice, onOpenHelp, collapsed = false, onToggleCollapse }) {
   const active = menuPage(here);
   const session = useSession();
   const [menu,setMenu]=useState(null);
@@ -651,7 +652,7 @@ function Sidebar({ unused, active: here, settings, onNavigate, onOpenSearch, onO
         )}
         {!collapsed && <QuickCreateMenu />}
       </div>
-      {!collapsed && <div data-tour="search"><SearchTrigger onOpen={onOpenSearch} /></div>}
+      {!collapsed && <div data-tour="search"><SearchTrigger onOpen={onOpenSearch} onOpenVoice={onOpenVoice} showVoice={session.status === 'ready' && session.isOwner && session.canOpen('chat')} /></div>}
       {here === 'settings' && !collapsed ? <SettingsMenu section={settings} /> : <nav aria-label="Main" className="no-scrollbar flex flex-1 flex-col gap-0.5 overflow-y-auto py-1">
         {entries.map((entry, index) => {
           if (entry.kind === 'item') return item(byId[entry.id]);
@@ -741,7 +742,7 @@ function Sidebar({ unused, active: here, settings, onNavigate, onOpenSearch, onO
   );
 }
 
-function SearchTrigger({ onOpen }) {
+function SearchTrigger({ onOpen, onOpenVoice, showVoice = false }) {
   const kept = useLastSearch();
   const isMac = typeof navigator !== 'undefined' && /Mac/.test(navigator.platform || '');
   return (
@@ -752,9 +753,15 @@ function SearchTrigger({ onOpen }) {
         <span className="min-w-0 flex-1 truncate">Find or do anything</span>
         <span className="text-2xs">{isMac ? '⌘K' : 'Ctrl K'}</span>
       </button>
+      {showVoice && <Tooltip content="Talk to Property Maestro" side="bottom">
+        <button type="button" data-tour="voice-maestro" aria-label="Talk to Property Maestro" onClick={onOpenVoice}
+          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-menu-ink/15 text-menu-ink/75 transition hover:bg-menu-soft hover:text-menu-ink">
+          <Glyph name="mic" />
+        </button>
+      </Tooltip>}
       {kept && <Tooltip content="Back to your search" side="bottom">
         <button type="button" aria-label="Back to your search" onClick={() => window.dispatchEvent(new Event('nectar:advanced-search'))}
-          className="flex h-8 w-8 items-center justify-center rounded-lg text-menu-key hover:bg-menu-soft"><Glyph name="filter" /></button>
+          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-menu-key hover:bg-menu-soft"><Glyph name="filter" /></button>
       </Tooltip>}
     </div>
   );
@@ -1125,6 +1132,12 @@ function Shell() {
   const [section, id, tab] = route;
   const [menuOpen, setMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [voiceOpen, setVoiceOpen] = useState(false);
+  useEffect(() => {
+    const onVoice = () => setVoiceOpen(true);
+    window.addEventListener('nectar:voice-maestro', onVoice);
+    return () => window.removeEventListener('nectar:voice-maestro', onVoice);
+  }, []);
   const keptSearch = useLastSearch();
   useLiveEvents(session.status === 'ready');
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
@@ -1309,7 +1322,7 @@ function Shell() {
       <div aria-hidden="true" className="page-background no-print pointer-events-none fixed inset-x-0 bottom-0 top-[calc(52px+env(safe-area-inset-top))] -z-20 lg:top-0" />
       <DataBackground />
       <aside aria-label="Side menu" className={cx('fixed inset-y-0 left-0 z-30 hidden transition-[width] duration-150 lg:block no-print', sidebarCollapsed ? 'w-[64px]' : 'w-[232px]')}>
-        <Sidebar unused={unused} active={active} settings={id} collapsed={sidebarCollapsed} onToggleCollapse={toggleSidebar} onOpenSearch={() => setSearchOpen(true)} onOpenHelp={() => setShortcutsOpen(true)} />
+        <Sidebar unused={unused} active={active} settings={id} collapsed={sidebarCollapsed} onToggleCollapse={toggleSidebar} onOpenSearch={() => setSearchOpen(true)} onOpenVoice={() => setVoiceOpen(true)} onOpenHelp={() => setShortcutsOpen(true)} />
       </aside>
       {/* Solid, and its colour carries on above it, so nothing shows through or over it when the page is pulled down. */}
       <header className="sticky top-0 z-30 border-b border-line bg-menu pt-safe before:absolute before:inset-x-0 before:bottom-full before:h-screen before:bg-menu lg:hidden no-print">
@@ -1321,6 +1334,17 @@ function Shell() {
           <div className="ml-auto flex items-center gap-0.5">
             {!taken && pin}
             <SidebarWorkspaceCard top />
+            {session.status === 'ready' && session.isOwner && session.canOpen('chat') && (
+              <button
+                type="button"
+                data-tour="voice-maestro-mobile"
+                onClick={() => setVoiceOpen(true)}
+                aria-label="Talk to Property Maestro"
+                className="flex h-9 w-9 items-center justify-center rounded-lg text-menu-ink/80 hover:bg-menu-soft"
+              >
+                <Glyph name="mic" className="h-[18px] w-[18px]" />
+              </button>
+            )}
             <button
               type="button"
               data-tour="search-mobile"
@@ -1370,6 +1394,7 @@ function Shell() {
       <Suspense fallback={null}><FeedbackTab route={route} /></Suspense>
       <NotificationCenterPanel />
       <CommandPalette open={searchOpen} onClose={() => setSearchOpen(false)} />
+      {voiceOpen && <Suspense fallback={null}><MaestroVoiceModal open={voiceOpen} onClose={() => setVoiceOpen(false)} /></Suspense>}
       {shortcutsOpen && <Suspense fallback={null}><ShortcutsModal open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} section={section} shortcutChords={SHORTCUT_CHORDS} statusCard={<StatusCard />} /></Suspense>}
     </div>
   );

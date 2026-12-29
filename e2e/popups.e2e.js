@@ -23,6 +23,8 @@ for (const { name, at, press = [], phone = true, long = false } of POPUPS) {
     const body = popup.locator('[data-dialog-body]');
     expect(await body.evaluate((el) => el.scrollWidth - el.clientWidth), 'it scrolls sideways').toBeLessThanOrEqual(0);
     if (!long) expect(await body.evaluate((el) => el.scrollHeight - el.clientHeight), 'it has to be scrolled').toBeLessThanOrEqual(0);
+    // Pressing a button low down scrolls the page, and what is half under the top bar behind the popup would count as too small.
+    await page.evaluate(() => window.scrollTo(0, 0));
     expect(await barriers(page)).toEqual([]);
     expect(errors).toEqual([]);
   });

@@ -1411,28 +1411,20 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
                   const isLoop = Boolean(s.forEach || s.config?.forEach);
                   return (
                     <div key={`${s.id}-${idx}`} className="flex flex-col">
-                      {/* A press anywhere opens the step. The bell sits beside the button, not in it, so a keyboard can reach both. */}
-                      <div onClick={() => setEditingStepIdx(idx)}
-                        className="panel group flex cursor-pointer items-center justify-between gap-3 px-3 py-2 transition hover:border-brand/50">
-                        <div
-                          role="button"
-                          tabIndex={0}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter' || e.key === ' ') {
-                              e.preventDefault();
-                              setEditingStepIdx(idx);
-                            }
-                          }}
-                          className="flex min-w-0 flex-1 items-center gap-3 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-soft"
-                        >
+                      <div
+                        onClick={() => setEditingStepIdx(idx)}
+                        className="panel group flex items-center justify-between gap-3 px-3 py-2 transition hover:border-brand/50 cursor-pointer"
+                      >
+                        <div className="flex min-w-0 flex-1 items-center gap-3">
                           <span className={cx('flex h-9 w-9 shrink-0 items-center justify-center rounded-lg', theme.iconBox)}>
                             {meta.icon}
                           </span>
                           <div className="min-w-0 flex-1">
                             <div className="flex flex-wrap items-center gap-1.5">
-                              <span className="text-sm font-semibold leading-snug text-ink group-hover:text-brand">
+                              {/* The way in by keyboard: the card holds other buttons, so it can't be one itself. */}
+                              <button type="button" className="rounded-md text-left text-sm font-semibold leading-snug text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-soft group-hover:text-brand">
                                 {s.name || s.label || meta.label}
-                              </span>
+                              </button>
                               {!String(s.name || s.label || meta.label).startsWith(meta.label) && <Tag>{meta.label}</Tag>}
                               {isLoop && <Tag tone="info">One each</Tag>}
                             </div>

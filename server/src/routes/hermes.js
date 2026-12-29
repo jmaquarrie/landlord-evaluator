@@ -25,9 +25,11 @@ import { setting } from '../domain/settings.js';
 import { createRecord, getRecord, listRecords, resource, updateRecord } from '../domain/records.js';
 import { calendarSyncPayload, pushCalendarSync } from '../domain/calendar.js';
 import {
-  workshopInventory, chat, connections, getConversation, hermesSettings, listAgents,
-  listConversations, runWebhookAgent, stopChat, setKey, setupSnippet, testConnection,
+  workshopInventory, chat, connections, defaultAgentFor, getConversation, hermesSettings, listAgents,
+  listConversations, parseAgent, runWebhookAgent, stopChat, setKey, setupSnippet, testConnection,
 } from '../domain/hermes.js';
+import { selectedAgent } from '../domain/workshop.js';
+import { latestMaestroBrief } from '../domain/maestro.js';
 import { editEmail, undoAction } from '../domain/assistant.js';
 import { workflowUrl } from '../../../src/lib/workflowUrl.js';
 import { lanRequest } from '../domain/lanRequest.js';
@@ -63,7 +65,23 @@ export default async function hermesRoutes(app, { db, storage = null, fetchImpl 
   app.get('/api/hermes/config', async (req) => {
     owner(req);
     const s = await hermesSettings(db);
-    return { connections: await connections(db, env), agent: s.agent, historyMessages: s.historyMessages, sendPageContext: s.sendPageContext, systemPrompt: s.systemPrompt };
+    const backingAgent = await defaultAgentFor(db, 'maestro').catch(() => null);
+    const backingChosen = backingAgent ? await selectedAgent(db, parseAgent(backingAgent)).catch(() => null) : null;
+    const latest = await latestMaestroBrief(db).catch(() => null);
+    return {
+      connections: await connections(db, env),
+      agent: s.agent,
+      historyMessages: s.historyMessages,
+      sendPageContext: s.sendPageContext,
+      systemPrompt: s.systemPrompt,
+      maestro: {
+        ready: Boolean(backingChosen),
+        backingAgent: backingAgent || null,
+        backingName: backingChosen?.name || backingChosen?.model || null,
+        lastSnapshotAt: latest?.created_at || null,
+        headline: latest?.headline || null,
+      },
+    };
   });
 
   app.put('/api/hermes/connections/:id/key', async (req) => {
