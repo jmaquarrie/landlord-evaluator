@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Button, Modal, Notice, TextArea, TextInput } from '../../components/ui.jsx';
+import { apiBase, getServerConfig } from '../../state/sync.js';
 import { api } from '../api.js';
 import { dayMonth } from '../format.js';
 import { useSession } from '../session.jsx';
@@ -48,7 +49,16 @@ export default function PortalLinkButton({
         instructions: instructions || undefined,
         expiresInDays: Number(days) || 14,
       });
-      setCreated(res);
+      const url = new URL(res.url, apiBase(getServerConfig().url) || window.location.origin);
+      setCreated({ ...res, url: url.href });
+      if (url.origin === window.location.origin) {
+        try {
+          const check = await fetch(url.href, { credentials: 'omit', redirect: 'error', cache: 'no-store', referrerPolicy: 'no-referrer' });
+          if (!check.ok || !(await check.text()).includes(url.pathname + '/submit')) throw new Error();
+        } catch {
+          setCreated((current) => current?.token === res.token ? { ...current, blocked: true } : current);
+        }
+      }
     } catch (e) {
       setError(e?.message || 'Could not create link.');
     } finally {
@@ -77,7 +87,9 @@ export default function PortalLinkButton({
         <Modal open title="Link ready" onClose={() => setOpen(false)}
           footer={<><Button onClick={() => setOpen(false)}>Close</Button><Button variant="primary" onClick={copy}>{copied ? 'Copied' : 'Copy link'}</Button></>}>
           <div className="space-y-3">
-            <Notice tone="success">Copy it now: it is only shown once.</Notice>
+            {created.blocked ? <Notice tone="warning">The signed-out link check failed. Check public access to /portal/* in the domain proxy before sharing.</Notice>
+              : <Notice tone="success">Copy this private link now. It is only shown once.</Notice>}
+            <a className="text-sm underline" href={created.url} target="_blank" rel="noreferrer">Open link in a new tab</a>
             <div className="panel-inset break-all p-3 font-mono text-xs text-ink">{created.url}</div>
             <p className="text-xs text-muted">Works until {dayMonth(created.expires_at)}. Turn it off sooner in Settings › Autopilot &amp; rules.</p>
           </div>

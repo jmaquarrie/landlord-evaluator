@@ -1,3 +1,4 @@
+import { syncCalendar } from '../calendarSync.js';
 // Lazy-loaded global search / command palette modal (extracted from App.jsx).
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -139,7 +140,7 @@ export default function RecordSearchModal({ open, onClose, nav, quickCreateItems
   const runCalendarSync = async () => {
     setActionMsg('Refreshing calendars…');
     try {
-      const r = await api.post('/api/calendar/sync-inbound', {});
+      const r = await syncCalendar('inbound');
       setActionMsg(r?.asked ? 'n8n is reading your calendars.' : r?.google ? 'Google is read every 15 minutes. Add the Sync now address in Calendar sync to do it on demand.' : r?.skipped ? 'Set up Google in Calendar, Calendar sync first.' : 'Calendars synced.');
     } catch (err) {
       setActionMsg(err?.message || 'Could not sync calendars.');

@@ -453,7 +453,7 @@ const CALL_JOINS = `
 export async function listCalls(
   db,
   {
-    entityId = null, propertyId = null, dealId = null, contactId = null, inbox = null,
+    entityId = null, propertyId = null, dealId = null, contactId = null, inbox = null, projectId = null, offset = 0,
     urgency = null,
     category = null,
     direction = null,
@@ -472,6 +472,13 @@ export async function listCalls(
     return `$${params.length}`;
   };
 
+  if (projectId) {
+    const pid = add(projectId);
+    where.push(`(c.id IN (SELECT data->>'callId' FROM projects WHERE id=${pid}
+      UNION SELECT data->>'callId' FROM tasks WHERE project_id=${pid})
+      OR c.run_id IN (SELECT id FROM recipe_runs WHERE (record_type='project' AND record_id=${pid})
+        OR (record_type='task' AND record_id IN (SELECT id FROM tasks WHERE project_id=${pid}))))`);
+  }
   if (dealId) {
     const deal = await dealContact(db, dealId);
     if (!deal) return [];
@@ -521,8 +528,8 @@ export async function listCalls(
      ${CALL_JOINS}
      ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
      ORDER BY ${orderSql}
-     LIMIT ${cap}`,
-    params,
+     LIMIT ${cap} OFFSET $${params.length + 1}`,
+    [...params, Math.max(0, parseInt(offset, 10) || 0)],
   );
   return rows;
 }

@@ -82,7 +82,7 @@ export async function listenLocal(context, signal, analyserRef, onCaptured) {
     await context.audioWorklet.addModule('/maestro-mic.js');
     signal.throwIfAborted();
     source = context.createMediaStreamSource(stream);
-    node = new AudioWorkletNode(context,'maestro-mic');
+    node = new window.AudioWorkletNode(context,'maestro-mic');
     analyser.fftSize = 64;
     analyserRef.current = analyser;
     source.connect(analyser).connect(node).connect(context.destination);

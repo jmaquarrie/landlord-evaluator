@@ -1,3 +1,6 @@
+import ComposeEmail from '../components/ComposeEmail.jsx';
+import RecordEmails from '../components/RecordEmails.jsx';
+import RecordCalls from '../components/RecordCalls.jsx';
 import { BlockedBy, offerMove } from '../components/TaskChain.jsx';
 import { waitingIds } from '../../lib/taskChain.js';
 import { PROJECT_TABS, findSection } from '../../lib/pageSections.js';
@@ -41,6 +44,19 @@ import FormModal, { Fields } from '../components/FormModal.jsx';
 
 const SOON = 14; // days: a later stage opens by itself when something in it can start and is due by then
 
+function ProjectWhatsApp({ id }) {
+  const threads = useLoad(() => api.get('/api/whatsapp/threads', { project_id: id, limit: 1000 }), 'project-wa-' + id);
+  if (threads.error) return <ErrorNotice error={threads.error} onRetry={threads.reload} />;
+  if (!threads.data?.length) return null;
+  return <Card title="WhatsApp"><ul className="divide-y divide-line">{threads.data.map((thread) => (
+    <li key={thread.thread_phone} className="py-2">
+      <a className="block truncate text-sm underline" href={'#/whatsapp/' + encodeURIComponent(thread.thread_phone)}>
+        {thread.contact_name || thread.sender_name || thread.thread_phone} · {thread.last_message}
+      </a>
+    </li>
+  ))}</ul></Card>;
+}
+
 export default function ProjectPage({ id, tab }) {
   return (
     <RequireServer title="Project">
@@ -52,6 +68,7 @@ export default function ProjectPage({ id, tab }) {
 function Project({ id, address }) {
   const session = useSession();
   const { syncNow } = useStore();
+  const [compose, setCompose] = useState(false);
   const project = useLoad(() => api.get(`/api/projects/${id}`), id);
   const hidden = hiddenReports(project.data?.data);
   const budgetId = project.data && !project.data.deleted_at && !(hidden.includes('budget') && hidden.includes('lines')) ? id : null;
@@ -231,8 +248,8 @@ function Project({ id, address }) {
   const row = (label, value) => value && <Row key={label} label={label} value={value} />;
   const property = session.properties?.find((x) => x.id === p.property_id)?.name;
   const base = p.data?.baseline;
-  const tabs = PROJECT_TABS.map((t) => (t.id === 'tasks' ? { ...t, count: list.filter((x) => !x.done_at).length || undefined } : t));
-  const tab = findSection(PROJECT_TABS, address).tab.id;
+  const tabs = PROJECT_TABS.filter((t) => t.id !== 'messages' || (session.isOwner && (session.canOpen('email') || session.canOpen('calls')))).map((t) => (t.id === 'tasks' ? { ...t, count: list.filter((x) => !x.done_at).length || undefined } : t));
+  const tab = findSection(tabs, address).tab.id;
   const hiddenHere = (ids) => canWrite && <HiddenReports reports={PROJECT_REPORTS.filter((x) => ids.includes(x.id) && hidden.includes(x.id))} onShow={(key) => showReport(key, true)} />;
   return (
     <RecordPage name={p.name} icon="check" tabs={tabs} active={tab} onTab={(t) => navigate(`/project/${p.id}${t === 'tasks' ? '' : `/${t}`}`)}
@@ -540,6 +557,13 @@ function Project({ id, address }) {
             );
           })}</div>}
       </div>
+      </>}
+      {tab === 'messages' && <>
+        {session.canOpen('email') && <RecordEmails query={{ project_id: id }} name={p.name} empty="No linked project or task emails yet."
+          actions={<Button onClick={() => setCompose(true)}>New email</Button>} />}
+        {session.canOpen('calls') && <RecordCalls query={{ project_id: id }} empty="No project or task calls yet." />}
+        {session.canOpen('whatsapp') && <ProjectWhatsApp id={id} />}
+        {compose && <ComposeEmail projectId={id} startSubject={p.name} close={() => setCompose(false)} />}
       </>}
       {tab === 'budget' && <>
         {report('budget', <Budget budget={budget} changed={() => refresh((v) => v + 1)} p={p} onLinked={project.reload} />)}

@@ -35,6 +35,7 @@ export function useReportFilter(id) {
     entityId: entity?.id || session.entity?.id || null,
     period: followsPage(id, page) && !(tried && period) ? page : period,
     months: own.months || null,
+    netAxis: own.netAxis,
   };
 }
 
@@ -44,7 +45,7 @@ export default function ReportEdit({ id, title, dates, onSaved }) {
   const [trying, setTrying] = useState(false);
   const filter = (
     <>
-      <IconButton icon="filter" label={`Filter ${title}`} onClick={() => setTrying(true)} />
+      <IconButton icon="expand" label={`Expand and filter ${title}`} onClick={() => setTrying(true)} />
       {trying && <Suspense fallback={null}><ReportFilter id={id} title={title} dates={dates} onSaved={onSaved} onClose={() => setTrying(false)} /></Suspense>}
     </>
   );
@@ -93,6 +94,9 @@ export function FilterFields({ id, draft, onChange, usual }) {
         <Select label="Date range" value={String(draft.months || 12)} onChange={set('months')}
           options={MONTH_CHOICES.map((n) => ({ value: String(n), label: `${id === 'dashboard:deals' ? 'Last' : 'Next'} ${n} months` }))} />
       )}
+      {['finance:months', 'dashboard:cashflow'].includes(id) &&
+        <Select label="Net on right axis" value={draft.netAxis || ''} onChange={set('netAxis')}
+          options={[{ value: '', label: 'Off' }, { value: 'line', label: 'Line' }, { value: 'bar', label: 'Bars' }, { value: 'cumulative', label: 'Cumulative line' }]} />}
       <Select label="Owner" info="Used for this report on Today and on dashboards" value={draft.entity || ''} onChange={set('entity')} options={[
         { value: '', label: 'The one picked in the menu' }, ...session.entities.map((e) => ({ value: e.id, label: e.name })),
       ]} />

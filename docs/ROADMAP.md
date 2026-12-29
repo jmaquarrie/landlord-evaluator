@@ -2,6 +2,7 @@
 
 Five phases, each useful on its own. Work top to bottom; one PR per item where possible.
 Tick items in the same PR that delivers them. Full reasoning: `docs/DESIGN.md`.
+- [x] [29 December amendments and calendar sync](DECEMBER-29-AMENDMENTS.md) (migration 114). Deployment checks cover tenant access, FreeAgent reconciliation and n8n.
 - [x] [Local Property Maestro speech](MAESTRO-VOICE.md) with Kokoro, Faster Whisper, Silero and saved briefing answers.
 - [x] One row for each email conversation, and one bar over Email, Calls and WhatsApp (decision 248).
 - [x] [Property operations](PROPERTY-OPERATIONS.md) (migration 109). Inherited operating profiles, agent commitment tasks, property checks and history, a quieter Today view and opt-in recipes for deal stages and letting agents.

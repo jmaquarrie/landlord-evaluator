@@ -536,6 +536,14 @@ function ReportStudio({ schema, dashboards = [], reloadDashboards = null, initia
                       Add figure
                     </TextButton>
                   </div>
+                  {['bar','line','area','stacked_bar'].includes(config.chartType) && <>
+                    <Select label="Right axis" value={config.rightAxis ? String(config.rightAxis.index) : ''}
+                      options={[{ value: '', label: 'Off' }, ...(result?.series || []).map((s, i) => ({ value: String(i), label: s.label }))]}
+                      onChange={(v) => updateConfig({ rightAxis: v === '' ? null : { index: Number(v), style: config.rightAxis?.style || 'line' } })} />
+                    {config.rightAxis && <Select label="Show right axis as" value={config.rightAxis.style}
+                      options={[{ value: 'line', label: 'Line' }, { value: 'cumulative', label: 'Cumulative line' }, { value: 'bar', label: 'Bars' }]}
+                      onChange={(style) => updateConfig({ rightAxis: { ...config.rightAxis, style } })} />}
+                  </>}
                   {(config.metrics || []).map((m, idx) => {
                     const f = fieldsByKey[m.field];
                     const isNum = f && ['number', 'currency', 'percent'].includes(f.type);

@@ -1,14 +1,14 @@
+import useMessagePages from './useMessagePages.js';
 // The calls about one deal (F-503). Each opens on the Calls page, with its transcript and recording.
-import { Card, Tag } from '../../components/ui.jsx';
-import { api, useLoad } from '../api.js';
+import { Button, Card, Tag } from '../../components/ui.jsx';
 import { ErrorNotice, Loading } from '../components.jsx';
 import { DirectionIcon, formatCallShortTime, formatDuration } from './CallsInbox.jsx';
 
 export default function RecordCalls({ query, empty, actions }) {
-  const calls = useLoad(() => api.get('/api/calls', { ...query, sort: 'recent', limit: 100 }), `record-calls:${JSON.stringify(query)}`);
-  const rows = calls.data || [];
+  const calls = useMessagePages('/api/calls', { ...query, sort: 'recent' });
+  const rows = calls.data;
   return (
-    <Card title={calls.data ? `Calls (${rows.length})` : 'Calls'} actions={actions}>
+    <Card title={calls.data ? `Calls (${rows.length}${calls.more ? '+' : ''})` : 'Calls'} actions={actions}>
       <ErrorNotice error={calls.error} onRetry={calls.reload} />
       {calls.loading ? <Loading /> : !rows.length ? !calls.error && <p className="text-sm text-muted">{empty}</p> : (
         <ul className="divide-y divide-line">
@@ -32,6 +32,7 @@ export default function RecordCalls({ query, empty, actions }) {
           ))}
         </ul>
       )}
+      {calls.more && <Button disabled={calls.busy} onClick={calls.next}>Show more</Button>}
     </Card>
   );
 }

@@ -1,3 +1,5 @@
+import { tagTone } from '../../lib/inboxTag.js';
+import { navigate } from '../../router.js';
 // WhatsApp inbox: view threads linked to contacts and properties, configure webhook/n8n/Cloud API,
 // and send replies, straight away or after an approval, as Settings › Message approval says.
 import { useEffect, useMemo, useState } from 'react';
@@ -223,6 +225,9 @@ function WhatsappInner({ phoneParam }) {
   const [filter, setFilter] = useState(ANY);
   const narrow = (patch) => setFilter((f) => ({ ...f, ...patch }));
   const [selected, setSelected] = useState(phoneParam ? decodeURIComponent(phoneParam) : null);
+  const [checked, setChecked] = useState([]);
+  const [tag, setTag] = useState('');
+  const [tagFilter, setTagFilter] = useState('');
   const [drafts, setDrafts] = useState({});
   const [history, setHistory] = useState(null);
   const [sending, setSending] = useState(false);
@@ -308,13 +313,28 @@ function WhatsappInner({ phoneParam }) {
   };
 
   const all = threads.data || [];
-  const list = useMemo(() => filterThreads(threads.data || [], filter), [threads.data, filter]);
+  const list = useMemo(() => filterThreads(threads.data || [], filter).filter((t) => !tagFilter || t.tags?.includes(tagFilter)), [threads.data, filter, tagFilter]);
+  const picked = list.filter((t) => checked.includes(t.thread_phone));
+  const active = all.find((t) => t.thread_phone === selected);
+  const [updating, setUpdating] = useState(false);
+  const apply = async (patch) => {
+    setUpdating(true);
+    try {
+      for (const t of picked) await api.patch('/api/whatsapp/threads/' + encodeURIComponent(t.thread_phone), patch(t));
+      setChecked([]);
+      setTag('');
+    } catch (err) { showToast(err.message, { tone: 'danger' }); }
+    finally { threads.reload(); activeThread.reload(); setUpdating(false); }
+  };
   const filtered = Object.keys(ANY).some((k) => filter[k] !== ANY[k]);
 
   return (
     <>
       <PageHeader
         title="WhatsApp"
+        menu={[selected && active && !active.contact_id && session.can('contacts') && {
+          label: 'Create contact', icon: 'people', onClick: () => navigate('/contacts?' + new URLSearchParams({ new: 'contact', phone: selected, name: active.sender_name || '' })),
+        }]}
         actions={
           <>
             {session.isAdmin && <Button onClick={() => setSetupOpen(true)}>Setup</Button>}
@@ -334,17 +354,30 @@ function WhatsappInner({ phoneParam }) {
           ] }}
           chips={[{ label: 'Needs reply', active: filter.replyOnly, count: all.filter(needsReply).length, onClick: () => narrow({ replyOnly: !filter.replyOnly }) }]}
           menus={[
+            { label: 'Filter by tag', value: tagFilter, onChange: setTagFilter, options: [{ value: '', label: 'All tags' }, ...[...new Set(all.flatMap((t) => t.tags || []))].map((t) => ({ value: t, label: '#' + t }))] },
             { label: 'Who from', value: filter.who, onChange: (who) => narrow({ who }),
               options: [{ value: '', label: 'Everyone' }, { value: 'known', label: 'In Contacts' }, { value: 'unknown', label: 'Not in Contacts' }] },
             { label: 'Property', value: filter.property, onChange: (property) => narrow({ property }),
               options: [{ value: '', label: 'All properties' }, ...(properties.data || []).map((p) => ({ value: p.id, label: p.name })), { value: 'none', label: 'No property' }] },
           ]}
           search={{ label: 'Search WhatsApp', value: filter.q, onChange: (q) => narrow({ q }) }}
-          onClear={filtered ? () => setFilter(ANY) : undefined}
+          onClear={filtered || tagFilter ? () => { setFilter(ANY); setTagFilter(''); } : undefined}
         />
         <div className="lg:grid lg:min-h-[calc(100dvh-105px)] lg:grid-cols-[360px_minmax(0,1fr)]">
           <aside className={cx('min-w-0 lg:flex lg:flex-col lg:border-r lg:border-line', selected && 'max-lg:hidden')}>
-            {list.length > 0 && <InboxCount n={list.length} one="conversation" />}
+            {list.length > 0 && <div className="flex flex-wrap items-center gap-2 px-3 py-2">
+              <input type="checkbox" className="h-4 w-4 accent-brand" aria-label="Select all conversations"
+                checked={picked.length === list.length} ref={(el) => { if (el) el.indeterminate = !!picked.length && picked.length < list.length; }}
+                onChange={(e) => setChecked(e.target.checked ? list.map((t) => t.thread_phone) : [])} />
+              <InboxCount n={list.length} one="conversation" />
+              {!!picked.length && <>
+                <Button disabled={updating} onClick={() => apply(() => ({ status: 'archived' }))}>Archive ({picked.length})</Button>
+                <Button disabled={updating} onClick={() => apply(() => ({ status: 'read' }))}>Mark read</Button>
+                <Input aria-label="Tag" placeholder="Tag" maxLength={60} value={tag} onChange={(e) => setTag(e.target.value.replace(/^#/, '').toLowerCase())} />
+                <Button disabled={updating || !tag.trim()} onClick={() => apply((t) => ({ tags: [...new Set([...(t.tags || []), tag.trim()])] }))}>Add tag</Button>
+                <Button disabled={updating || !tag.trim()} onClick={() => apply((t) => ({ tags: (t.tags || []).filter((x) => x !== tag.trim()) }))}>Remove tag</Button>
+              </>}
+            </div>}
             <ErrorNotice error={threads.error} />
             {threads.loading ? <div className="p-4"><Loading /></div> : threads.error && !all.length ? null : list.length === 0 ? (
               <p className="p-4 text-sm text-muted">
@@ -358,12 +391,14 @@ function WhatsappInner({ phoneParam }) {
                   const isActive = selected === t.thread_phone;
                   const title = t.contact_name || t.sender_name || t.thread_phone;
                   return (
-                    <li key={t.thread_phone}>
+                    <li key={t.thread_phone} className="flex items-start">
+                      <input type="checkbox" aria-label={'Select ' + title} checked={checked.includes(t.thread_phone)} className="ml-3 mt-3 h-4 w-4 shrink-0 accent-brand"
+                        onChange={(e) => setChecked(e.target.checked ? [...checked, t.thread_phone] : checked.filter((id) => id !== t.thread_phone))} />
                       <button
                         type="button"
                         onClick={() => setSelected(t.thread_phone)}
                         className={cx(
-                          'flex w-full items-start justify-between gap-2 px-3 py-2.5 text-left transition sm:px-4',
+                          'flex min-w-0 flex-1 items-start justify-between gap-2 px-3 py-2.5 text-left transition sm:px-4',
                           isActive ? 'bg-brand-soft/45 shadow-[inset_2px_0_0_rgb(var(--brand))]' : 'hover:bg-paper/60',
                         )}
                       >
@@ -374,6 +409,7 @@ function WhatsappInner({ phoneParam }) {
                           </div>
                           <p className="truncate text-xs leading-snug text-muted">{t.last_message || '(no text)'}</p>
                           <p className="mt-0.5 text-xs leading-snug text-muted">{t.property_name || t.thread_phone}</p>
+                          {(t.tags || []).map((tag) => <Tag key={tag} tone={tagTone(tag)}>#{tag}</Tag>)}
                         </div>
                         <span className="shrink-0 text-xs tabular-nums text-muted">{formatTime(t.last_at)}</span>
                       </button>

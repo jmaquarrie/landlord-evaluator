@@ -225,11 +225,11 @@ export function validatePreferencesPatch(body = {}) {
       if (!filters || typeof filters!=='object' || Array.isArray(filters) || Object.keys(filters).length>40) throw badRequest('Invalid report filters');
       patch.todayCards.filters={};
       for (const [id,f] of Object.entries(filters)) {
-        const {period,entity,months}=f || {};
+        const {period,entity,months,netAxis}=f || {};
         if (id.length>100 || (period!==undefined && !/^\d{4}(Q[1-4]|-\d{2})?$/.test(period)) ||
           (entity!==undefined && (typeof entity!=='string' || entity.length>100)) ||
           (months!==undefined && !(Number.isInteger(months) && months>=1 && months<=60))) throw badRequest('Invalid report filters');
-        patch.todayCards.filters[id]={...(period ? {period} : {}),...(entity ? {entity} : {}),...(months ? {months} : {})};
+        patch.todayCards.filters[id]={...(['finance:months','dashboard:cashflow'].includes(id) && ['bar','line','cumulative'].includes(netAxis) ? {netAxis} : {}),...(period ? {period} : {}),...(entity ? {entity} : {}),...(months ? {months} : {})};
       }
     }
     if (body.todayCards.widths!==undefined) patch.todayCards.widths=cleanWidths(body.todayCards.widths);

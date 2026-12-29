@@ -1,15 +1,15 @@
 import OnToday, { ShowOnToday, useShowOnToday } from '../components/OnToday.jsx';
 import ReportPart, { OnePart, PartLayout, ReportFrame, WholeOnly, useOnlyPart } from '../components/ReportPart.jsx';
-import { useReportFilter } from '../components/ReportEdit.jsx';
+import ReportEdit, { useReportFilter } from '../components/ReportEdit.jsx';
 import { REPORTS, wholeReport } from '../../lib/todayCards.js';
 import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { ChartTooltip } from '../../components/ChartTooltip.jsx';
-import { Button, Card, Notice, Sections, Segmented, Stat, Tag, cx, Heading, DataTable, Chip, FigureRow, Answer, Modal, TextButton, Toggle } from '../../components/ui.jsx';
+import { Button, Card, Notice, Tabs, Sections, Segmented, Stat, Tag, cx, Heading, DataTable, Chip, FigureRow, Answer, Modal, TextButton, Toggle } from '../../components/ui.jsx';
 import { FINANCE_TABS, findSection } from '../../lib/pageSections.js';
 import { groupAgencies, isLettingCompany } from '../../lib/agencies.js';
 import { usePhone } from '../../lib/phone.js';
-import { hashQuery } from '../../router.js';
+import { navigate, hashQuery } from '../../router.js';
 import { api, useLoad } from '../api.js';
 import { entityFilter, useSession } from '../session.jsx';
 import { EntityChip, EntityDot, ErrorNotice, Loading, PageHeader, RequireServer, SkeletonStats, SkeletonTable, Table, TableHeader } from '../components.jsx';
@@ -116,6 +116,10 @@ function Finance({ address }) {
       {tab.id !== 'overview' && <PageHeader title="Finance" info="Mirrored from FreeAgent" />}
       <Suspense fallback={<FinanceFallback />}>
         {tab.id === 'reports' ? <FinanceReports reports={REPORT_PAGES} pages={tab.sections} active={section || tab.sections[0].id} period={period} picker={picker} />
+          : tab.id === 'borrowing' ? <>
+            <Tabs label="Borrowing" tabs={tab.sections} active={section || 'loans'} onChange={(id) => navigate('/finance/' + id)} />
+            {parts[section || 'loans']()}
+          </>
           : tab.id === 'invoices' ? <InvoicesPanel key={filter.entity_id || 'all'} entityId={filter.entity_id || null} />
           : <Sections key={tab.id} name={`finance:${tab.id}`} sections={tab.sections} wanted={month ? null : section}>{(part) => <Suspense fallback={<FinanceFallback />}>{parts[part]()}</Suspense>}</Sections>}
       </Suspense>
@@ -248,7 +252,7 @@ function FinanceOverview({ filter, period, picker, onDefaultDates }) {
   const phone = usePhone();
   const today = useShowOnToday('finance:figures');
   const noFigures = !books.data || hidden.includes('kpis') || (!books.data.connected.length && !books.data.totals.income && !books.data.totals.costs);
-  const header = <PageHeader title="Finance" info="Mirrored from FreeAgent" actions={!noFigures && !phone && <ShowOnToday id="finance:figures" />}
+  const header = <PageHeader title="Finance" info="Mirrored from FreeAgent" actions={!noFigures && <><ReportEdit id="finance:figures" title="Finance figures" />{!phone && <ShowOnToday id="finance:figures" />}</>}
     menu={[...report.items, !noFigures && phone && { ...today, icon: 'home' }, session.isOwner && { label: 'Customise', onClick: () => setCustomising(true) }]} />;
 
   if (books.loading || (settings.loading && !settings.data)) return <>{header}<div className="space-y-4"><SkeletonStats count={4} /><SkeletonTable rows={5} cols={4} /></div></>;
