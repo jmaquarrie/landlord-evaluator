@@ -25,7 +25,7 @@ function dispatchEventBlock(rawBlock) {
   if (event === 'approval') {
     window.dispatchEvent(new Event('nectar:approvals'));
     window.dispatchEvent(new Event('nectar:notifications'));
-  } else if (['scan', 'email', 'autopilot', 'notification', 'update'].includes(event)) {
+  } else if (['scan', 'email', 'whatsapp', 'call', 'autopilot', 'notification', 'update'].includes(event)) {
     window.dispatchEvent(new Event('nectar:notifications'));
   }
   window.dispatchEvent(new CustomEvent('nectar:live-event', { detail: { event, payload } }));

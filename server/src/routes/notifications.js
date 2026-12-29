@@ -41,7 +41,12 @@ export default async function notificationRoutes(app, { db }) {
   app.post('/api/notifications/snooze', async (req) => {
     const access = accessOf(req);
     const body = req.body || {};
-    return snoozeNotification(db, body.item_key, body.until, { access, user: req.user || null, project: body.project === true });
+    return snoozeNotification(db, body.item_key, body.until, {
+      access,
+      user: req.user || null,
+      project: body.project === true,
+      itemKeys: Array.isArray(body.item_keys) ? body.item_keys : null,
+    });
   });
 
   app.post('/api/notifications/urgent', async (req) => {

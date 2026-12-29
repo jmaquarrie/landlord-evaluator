@@ -45,6 +45,24 @@ export const NOTIFICATION_TYPES = [
     tone: 'accent',
   },
   {
+    id: 'email_new',
+    label: 'New emails',
+    shortLabel: 'Email',
+    description: 'Unread incoming emails that have not yet been read, archived, or ignored.',
+    group: 'comms',
+    ownerOnly: true,
+    tone: 'accent',
+  },
+  {
+    id: 'whatsapp_new',
+    label: 'WhatsApp messages',
+    shortLabel: 'WhatsApp',
+    description: 'Unread incoming WhatsApp messages waiting to be reviewed or replied to.',
+    group: 'comms',
+    ownerOnly: true,
+    tone: 'accent',
+  },
+  {
     id: 'call_action',
     label: 'Calls needing action',
     shortLabel: 'Call action',
@@ -58,6 +76,15 @@ export const NOTIFICATION_TYPES = [
     label: 'New call transcripts',
     shortLabel: 'Transcript',
     description: 'Unread calls with a new transcript ready to review in Calls Inbox.',
+    group: 'comms',
+    ownerOnly: true,
+    tone: 'accent',
+  },
+  {
+    id: 'call_new',
+    label: 'New calls',
+    shortLabel: 'Call',
+    description: 'Unread calls in Calls Inbox without action items or a transcript yet.',
     group: 'comms',
     ownerOnly: true,
     tone: 'accent',
@@ -212,6 +239,30 @@ export const NOTIFICATION_TYPE_BY_ID = Object.fromEntries(
 export const NOTIFICATION_TYPE_IDS = NOTIFICATION_TYPES.map((t) => t.id);
 
 export const NOTIFICATION_TYPE_SET = new Set(NOTIFICATION_TYPE_IDS);
+
+export const MESSAGE_GROUP_THRESHOLD = 3;
+
+export const MESSAGE_SERVICE_BY_TYPE = {
+  email_urgent: 'email',
+  email_attention: 'email',
+  email_reminder: 'email',
+  email_new: 'email',
+  email_unsent: 'email',
+  whatsapp_new: 'whatsapp',
+  call_action: 'calls',
+  call_transcript: 'calls',
+  call_new: 'calls',
+};
+
+/** Returns 'email' | 'whatsapp' | 'calls' for message-channel notifications, or null otherwise. */
+export function messageServiceOf(type) {
+  return MESSAGE_SERVICE_BY_TYPE[type] || null;
+}
+
+/** True when a notification belongs to email, WhatsApp, or calls (including grouped updates). */
+export function isMessageNotification(item) {
+  return Boolean(item && (item.service || messageServiceOf(item.type)));
+}
 
 /** Returns the notification types visible to a user based on role. */
 export function availableNotificationTypes(isOwner = true) {

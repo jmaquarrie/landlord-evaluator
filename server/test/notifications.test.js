@@ -238,3 +238,135 @@ describe('Notification Center API', () => {
     expect((await call('POST', '/api/notifications/urgent', {})).status).toBe(400);
   });
 });
+
+describe('Message notifications and grouping', () => {
+  const clearExtras = async () => {
+    await db.query("DELETE FROM emails WHERE id LIKE 'msg-em-%'");
+    await db.query("DELETE FROM whatsapp_messages WHERE id LIKE 'msg-wa-%'");
+    await db.query("DELETE FROM call_records WHERE id LIKE 'msg-call-%'");
+    await call('DELETE', '/api/notifications/dismiss');
+  };
+
+  const addEmail = (n, { needsAttention = false, level = 'normal', minutesAgo = n } = {}) => db.query(
+    `INSERT INTO emails (id, message_id, direction, from_address, from_name, subject, received_at, property_id, status, needs_attention, attention_level, summary, created_at, updated_at)
+     VALUES ($1, $2, 'in', 'sender@example.com', 'Sender', $3, $4, $5, 'new', $6, $7, 'Body', $4, $4)`,
+    [`msg-em-${n}`, `<msg-em-${n}@example.com>`, `Email update ${n}`, new Date(Date.now() - minutesAgo * 60000).toISOString(), ids.propA, needsAttention, level],
+  );
+
+  const addWa = (n, { phone = `+4477009008${String(n).padStart(2, '0')}`, name = `WA Sender ${n}`, minutesAgo = n } = {}) => db.query(
+    `INSERT INTO whatsapp_messages (id, direction, wa_message_id, thread_phone, from_phone, sender_name, body, property_id, entity_id, status, received_at, created_at, updated_at)
+     VALUES ($1, 'in', $2, $3, $3, $4, $5, $6, $7, 'new', $8, $8, $8)`,
+    [`msg-wa-${n}`, `wa-ext-${n}`, phone, name, `Message ${n}`, ids.propA, ids.entA, new Date(Date.now() - minutesAgo * 60000).toISOString()],
+  );
+
+  const addCall = (n, { minutesAgo = n } = {}) => db.query(
+    `INSERT INTO call_records (id, direction, provider, provider_call_id, from_number, property_id, started_at, status, transcript, summary, action_items, triage, inbox_state, created_at, updated_at)
+     VALUES ($1, 'inbound', 'mock', $2, $3, $4, $5, 'completed', '[]'::jsonb, $6, '[]'::jsonb, '{"urgency":"normal","category":"other","reasons":[]}'::jsonb, 'new', $5, $5)`,
+    [`msg-call-${n}`, `msg-call-p-${n}`, `+4477009007${String(n).padStart(2, '0')}`, ids.propA, new Date(Date.now() - minutesAgo * 60000).toISOString(), `Quick check-in ${n}`],
+  );
+
+  it('includes unread emails, WhatsApp messages, and plain calls individually when <= 3 per service', async () => {
+    await clearExtras();
+    try {
+      // Clear pre-existing urgentEmail & callAction briefly by dismissing them so counts per service are exact (<= 3).
+      await call('POST', '/api/notifications/dismiss', { item_keys: [`email_urgent:${ids.urgentEmail}`, `call_action:${ids.callAction}`, `call_transcript:${ids.callTranscript}`] });
+
+      await addEmail(1);
+      await addWa(1);
+      await addWa(2);
+      await addCall(1);
+
+      const res = await call('GET', '/api/notifications');
+      expect(res.status).toBe(200);
+      expect(res.body.messagesCount).toBe(4);
+
+      const em = res.body.items.find((i) => i.id === 'email_new:msg-em-1');
+      expect(em).toMatchObject({ type: 'email_new', service: 'email' });
+      const wa1 = res.body.items.find((i) => i.id === 'whatsapp_new:msg-wa-1');
+      expect(wa1).toMatchObject({ type: 'whatsapp_new', service: 'whatsapp' });
+      const c1 = res.body.items.find((i) => i.id === 'call_new:msg-call-1');
+      expect(c1).toMatchObject({ type: 'call_new', service: 'calls' });
+      expect(res.body.items.some((i) => i.grouped)).toBe(false);
+
+      // Marking a WhatsApp thread read clears its notifications naturally.
+      const markRead = await call('PATCH', `/api/whatsapp/threads/${encodeURIComponent('+447700900801')}`, { status: 'read' });
+      expect(markRead.status).toBe(200);
+      const afterRead = await call('GET', '/api/notifications');
+      expect(afterRead.body.items.some((i) => i.id === 'whatsapp_new:msg-wa-1')).toBe(false);
+      expect(afterRead.body.items.some((i) => i.id === 'whatsapp_new:msg-wa-2')).toBe(true);
+      expect(afterRead.body.messagesCount).toBe(3);
+    } finally {
+      await clearExtras();
+    }
+  });
+
+  it('groups any service with more than 3 active items into a single notification and propagates urgency', async () => {
+    await clearExtras();
+    try {
+      // 4 emails (including 1 pre-existing urgentEmail + 3 new) => 1 grouped email item with danger tone
+      await addEmail(10);
+      await addEmail(11);
+      await addEmail(12);
+      // 4 WhatsApp messages (2 from same sender phone) => 1 grouped WhatsApp item
+      await addWa(10, { phone: '+447700900810', name: 'Alice' });
+      await addWa(11, { phone: '+447700900810', name: 'Alice' });
+      await addWa(12, { phone: '+447700900812', name: 'Bob' });
+      await addWa(13, { phone: '+447700900813', name: 'Carol' });
+      // 4 calls (1 pre-existing callAction + 3 new) => 1 grouped calls item
+      await addCall(10);
+      await addCall(11);
+      await addCall(12);
+
+      const res = await call('GET', '/api/notifications');
+      expect(res.status).toBe(200);
+      expect(res.body.messagesCount).toBe(3);
+
+      const emailGroup = res.body.items.find((i) => i.id === 'message_group:email');
+      expect(emailGroup).toMatchObject({ grouped: true, service: 'email', group_count: 4, tone: 'danger', title: '4 email updates' });
+      expect(emailGroup.meta.item_keys).toHaveLength(4);
+      expect(res.body.items.some((i) => i.id === 'email_new:msg-em-10')).toBe(false);
+
+      const waGroup = res.body.items.find((i) => i.id === 'message_group:whatsapp');
+      expect(waGroup).toMatchObject({ grouped: true, service: 'whatsapp', group_count: 4, title: '4 WhatsApp updates', subtitle: '3 conversations' });
+      expect(waGroup.meta.item_keys).toHaveLength(4);
+
+      const callsGroup = res.body.items.find((i) => i.id === 'message_group:calls');
+      expect(callsGroup).toMatchObject({ grouped: true, service: 'calls', group_count: 4, tone: 'danger', title: '4 call updates' });
+      expect(callsGroup.meta.item_keys).toHaveLength(4);
+
+      // Dismissing the WhatsApp group hides all 4 children; a new message arriving after still appears.
+      const dismissRes = await call('POST', '/api/notifications/dismiss', { item_keys: waGroup.meta.item_keys });
+      expect(dismissRes.status).toBe(200);
+      const afterDismiss = await call('GET', '/api/notifications');
+      expect(afterDismiss.body.items.some((i) => i.service === 'whatsapp')).toBe(false);
+      expect(afterDismiss.body.dismissedCount).toBe(4);
+
+      // include_dismissed shows individual dismissed items without collapsing them into the active group.
+      const withDismissed = await call('GET', '/api/notifications?include_dismissed=true');
+      expect(withDismissed.body.items.filter((i) => i.service === 'whatsapp' && i.dismissed)).toHaveLength(4);
+
+      await addWa(14, { phone: '+447700900814', name: 'Dan' });
+      const afterNew = await call('GET', '/api/notifications');
+      expect(afterNew.body.items.filter((i) => i.service === 'whatsapp').map((i) => i.id)).toEqual(['whatsapp_new:msg-wa-14']);
+
+      // Restore brings the 4 back and groups all 5 together.
+      await call('POST', '/api/notifications/restore', { item_keys: waGroup.meta.item_keys });
+      const afterRestore = await call('GET', '/api/notifications');
+      expect(afterRestore.body.items.find((i) => i.id === 'message_group:whatsapp')?.group_count).toBe(5);
+
+      // Snoozing a grouped notification via item_keys hides all its children until the future timestamp.
+      const until = new Date(Date.now() + 7 * 86400000).toISOString();
+      const snoozeRes = await call('POST', '/api/notifications/snooze', {
+        item_key: emailGroup.id,
+        item_keys: emailGroup.meta.item_keys,
+        until,
+      });
+      expect(snoozeRes.status).toBe(200);
+      expect(snoozeRes.body.item_keys).toHaveLength(4);
+      const afterSnooze = await call('GET', '/api/notifications');
+      expect(afterSnooze.body.items.some((i) => i.service === 'email')).toBe(false);
+    } finally {
+      await clearExtras();
+    }
+  });
+});
