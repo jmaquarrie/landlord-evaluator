@@ -1021,8 +1021,10 @@ it('records one-shot and reusable recipe setup and outcomes without showing dry 
   for(const once of [true,false]){
     const recipe=await req('POST','/api/recipes',{name:once?'Once':'Reusable',is_one_shot:once,
       attached_record_type:target.type,attached_record_id:target.id,
-      steps:[{id:'note',type:'log',config:{text:'Reviewed {{record.name}}'}}]});
+      default_ai_agent:'conn::astra',
+      steps:[{id:'note',type:'log',quiet:false,config:{text:'Reviewed {{record.name}}'}}]});
     expect(recipe.status,JSON.stringify(recipe.body)).toBe(201);
+    expect(recipe.body.default_ai_agent).toBe('conn::astra');
     const url='/api/recipes/'+recipe.body.id;
     expect((await req('POST',url+'/dry-run',{})).status).toBe(201);
     const live=await req('POST',url+'/runs',{tick:true});
@@ -1031,6 +1033,14 @@ it('records one-shot and reusable recipe setup and outcomes without showing dry 
     expect(countdown.body.rows.some(s=>s.run_id===live.body.id)).toBe(true);
     await tickScheduler(db,{now:new Date(Date.now()+21000),onlyRunId:live.body.id,checkCronTriggers:false});
   }
+  const quietDefault=await req('POST','/api/recipes',{name:'Quiet default',
+    steps:[{id:'note',type:'log',config:{text:'Quiet note'}}]});
+  expect(quietDefault.status).toBe(201);
+  const quietRun=await req('POST',`/api/recipes/${quietDefault.body.id}/runs`,{tick:true});
+  expect(quietRun.status).toBe(201);
+  const quietCountdown=await req('GET','/api/runs/countdowns');
+  expect(quietCountdown.body.rows.some(s=>s.run_id===quietRun.body.id)).toBe(false);
+  await tickScheduler(db,{now:new Date(Date.now()+21000),onlyRunId:quietRun.body.id,checkCronTriggers:false});
   const events=(await req('POST','/api/agent/activity',target)).body;
   expect(events.filter(e=>e.kind==='recipe.created').map(e=>e.one_shot).sort()).toEqual([false,true]);
   expect(events.filter(e=>e.kind==='run')).toHaveLength(2);

@@ -26,6 +26,7 @@ import DuplicateRecipe from '../components/DuplicateRecipe.jsx';
 import { eventType } from '../../lib/recipeStarts.js';
 import { recordOptionLabel } from '../../lib/recordLabel.js';
 import { canonicalType, ruleAction, ruleWords, summariseStep } from '../../lib/recipeSteps.js';
+import { isStepQuiet } from '../../lib/recipeQuiet.js';
 import { chooseOneShot } from '../components/OneShotChooser.jsx';
 import { SafetySummary, ScoreRing } from '../components/RecipeGuards.jsx';
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
@@ -985,6 +986,8 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
   );
 
   const settingsLoad = useLoad(() => api.get('/api/settings/limits').catch(() => ({})), 'recipe-limits');
+  const hermesLoad = useLoad(() => api.get('/api/hermes/config').catch(() => ({ agents: [] })), 'recipe-hermes-agents');
+  const agents = hermesLoad.data?.agents || [];
   // A one shot runs once: afterwards the button carries it on through new steps, or runs it again.
   const oneShotRun = useLoad(async () => {
     if (isNew) return null;
@@ -1436,9 +1439,28 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
                           </div>
                         </div>
 
-                        <span className={cx('flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold tabular-nums', theme.badge)}>
-                          {idx + 1}
-                        </span>
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          {(() => {
+                            const quiet = isStepQuiet(s);
+                            return (
+                              <IconButton
+                                icon={quiet ? 'bellOff' : 'bell'}
+                                active={quiet}
+                                label={quiet ? 'Quiet on (in-app popup hidden). Click to show popup' : 'In-app popup on. Click to silence'}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  updateRecipe((r) => ({
+                                    ...r,
+                                    steps: r.steps.map((st, i) => (i === idx ? { ...st, quiet: !quiet } : st)),
+                                  }));
+                                }}
+                              />
+                            );
+                          })()}
+                          <span className={cx('flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold tabular-nums', theme.badge)}>
+                            {idx + 1}
+                          </span>
+                        </div>
                       </div>
 
                       {routes.length > 0 && (
@@ -1486,6 +1508,17 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
             ))}
           </ul>
           <TextButton onClick={() => setRulesOpen(true)}>See all {LOCKED_SAFETY_RULES.length} rules</TextButton>
+          <div className="space-y-2 border-t border-line pt-3 text-sm">
+            <Select
+              label="Default AI agent"
+              value={recipe.default_ai_agent || ''}
+              onChange={(v) => updateRecipe((r) => ({ ...r, default_ai_agent: v || null }))}
+              options={[
+                { value: '', label: 'App default (Settings)' },
+                ...agents.map((a) => ({ value: a.id, label: a.name || a.model || a.id })),
+              ]}
+            />
+          </div>
           <div className="space-y-1.5 border-t border-line pt-3 text-sm">
             <div className="flex items-center justify-between gap-2">
               <Heading size="label">Limits for this recipe</Heading>
@@ -1517,6 +1550,7 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
           inputsList={recipe.inputs || []}
           recordType={forType}
           recipeId={recipe.id}
+          agents={agents}
           onClose={() => setEditingStepIdx(null)}
           onMove={(dir) => {
             const nextIdx = editingStepIdx + dir;

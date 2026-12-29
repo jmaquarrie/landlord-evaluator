@@ -7,7 +7,7 @@ import { usePhone } from '../../lib/phone.js';
 import { useKept } from '../../lib/remembered.js';
 import { hashQuery, navigate } from '../../router.js';
 import { api, fileAt, saveFrom, useLoad } from '../api.js';
-import { confirmDialog, promptDialog } from '../ConfirmDialog.jsx';
+import { confirmDialog } from '../ConfirmDialog.jsx';
 import { ErrorNotice, Loading, PageHeader, RequireServer } from '../components.jsx';
 import ComposeEmail from '../components/ComposeEmail.jsx';
 import FormModal, { More } from '../components/FormModal.jsx';
@@ -279,8 +279,71 @@ function VoidWindow({ invoice: v, onClose, onDone }) {
   );
 }
 
+function MarkPaidModal({ invoice: v, onClose, onSaved }) {
+  const [paidOn, setPaidOn] = useState(todayIso());
+  const [txId, setTxId] = useState('');
+  const [q, setQ] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const txs = useLoad(() => api.get('/api/freeagent/transactions', { direction: 'in' }), 'mark-paid-txs');
+  const term = q.trim().toLowerCase();
+  const filtered = (txs.data || []).filter((t) => {
+    if (!term) return true;
+    return [t.description, t.account_name, t.entity_name, t.dated_on, String(t.amount)].filter(Boolean).join(' ').toLowerCase().includes(term);
+  }).slice(0, 60);
+  const picked = (txs.data || []).find((t) => t.id === txId) || null;
+  const save = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const next = await api.post(at(v.id, '/paid'), { paid_on: paidOn, bank_transaction_id: txId || null });
+      onSaved(next);
+    } catch (e) { setError(e); setBusy(false); }
+  };
+  return (
+    <FormModal title={`Mark ${v.number} paid`} onClose={onClose} save={save} saveLabel="Mark paid" busyLabel="Saving…" busy={busy} dirty={false} error={error || txs.error} needs={!paidOn && 'a date'}>
+      <TextInput label="Date paid" type="date" value={paidOn} onChange={setPaidOn} />
+      <div className="space-y-1.5">
+        <TextInput label="Match bank transaction" type="search" placeholder="Search amount, description, account or entity…" value={q} onChange={setQ} />
+        <div className="max-h-52 overflow-y-auto rounded-lg border border-line bg-surface divide-y divide-line">
+          <button
+            type="button"
+            onClick={() => setTxId('')}
+            className={cx('flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs hover:bg-paper', !txId && 'bg-brand-soft/60 font-medium text-ink')}
+          >
+            <span>No transaction linked (date only)</span>
+          </button>
+          {txs.loading ? (
+            <p className="px-3 py-2 text-xs text-muted">Loading FreeAgent transactions…</p>
+          ) : filtered.length === 0 ? (
+            <p className="px-3 py-2 text-xs text-muted">No matching incoming bank transactions.</p>
+          ) : filtered.map((t) => {
+            const active = txId === t.id;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => { setTxId(t.id); if (t.dated_on) setPaidOn(String(t.dated_on).slice(0, 10)); }}
+                className={cx('flex w-full items-start justify-between gap-2 px-3 py-2 text-left text-xs hover:bg-paper', active && 'bg-brand-soft/60 text-ink')}
+              >
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-medium text-ink">{t.description || 'Bank transaction'}</span>
+                  <span className="block truncate text-muted">{[t.account_name, t.entity_name, t.dated_on ? dayMonth(t.dated_on) : null].filter(Boolean).join(' · ')}</span>
+                </span>
+                <span className="shrink-0 font-semibold tabular-nums text-emerald-700">{pounds(t.amount)}</span>
+              </button>
+            );
+          })}
+        </div>
+        {picked && <p className="text-xs text-muted">Linked: {picked.description || 'Transaction'} · {pounds(picked.amount)} ({picked.account_name})</p>}
+      </div>
+    </FormModal>
+  );
+}
+
 function Issued({ invoice: v, setInvoice, then }) {
   const [emailing, setEmailing] = useState(then === 'email');
+  const [paying, setPaying] = useState(false);
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState(null);
   const run = async (what, work) => {
@@ -289,7 +352,7 @@ function Issued({ invoice: v, setInvoice, then }) {
     try { return await work(); } catch (e) { setError(e); return null; } finally { setBusy(null); }
   };
   const post = (what, body = {}) => run(what, async () => { const next = await api.post(at(v.id, `/${what}`), body); setInvoice(next); toastSaved(); return next; });
-  const paid = async () => { const on = await promptDialog({ title: `When was ${v.number} paid?`, label: 'Date paid', type: 'date', value: todayIso(), confirmLabel: 'Mark paid' }); if (on) post('paid', { paid_on: on }); };
+  const paid = () => setPaying(true);
   const [voiding, setVoiding] = useState(false);
   const undo = () => post('freeagent-undo', { expect: v.freeagent_undo });
   const copy = () => run('copy', async () => navigate(`/invoice/${(await api.post(at(v.id, '/copy'), {})).id}`));
@@ -336,13 +399,14 @@ function Issued({ invoice: v, setInvoice, then }) {
           <Notice tone="warning">{v.freeagent_error ? `${v.freeagent_error} ` : ''}It is still in FreeAgent.{' '}<TextButton disabled={!!busy} onClick={undo}>{busy === 'freeagent-undo' ? 'Asking FreeAgent…' : UNDO[v.freeagent_undo].label}</TextButton></Notice>
         )}
         <FigureRow label="Invoice">
-          <Stat label="Status" value={word} tone={tone === 'accent' ? 'neutral' : tone} hint={v.status === 'paid' ? `On ${dayMonth(v.paid_on)}` : v.status === 'void' ? v.void_reason : owed ? `Due ${dayMonth(v.due_on)}` : v.written_off_on ? `On ${dayMonth(v.written_off_on)}` : undefined} />
+          <Stat label="Status" value={word} tone={tone === 'accent' ? 'neutral' : tone} hint={v.status === 'paid' ? [`On ${dayMonth(v.paid_on)}`, v.bank_account_name || v.bank_transaction_description].filter(Boolean).join(' · ') : v.status === 'void' ? v.void_reason : owed ? `Due ${dayMonth(v.due_on)}` : v.written_off_on ? `On ${dayMonth(v.written_off_on)}` : undefined} />
           <Stat label="Total" value={pounds(v.total)} hint={open && owed < Number(v.total) ? `${pounds(Number(v.total) - owed)} paid, ${pounds(owed)} left` : Number(v.vat) ? `VAT ${pounds(v.vat)}` : undefined} />
           <Stat label="From" value={v.sender.name} hint={`To ${v.to_name}`} />
           <Stat label="FreeAgent" value={v.freeagent_removed ? 'Deleted' : v.freeagent_status || (v.freeagent_error ? 'Not added' : v.freeagent_entity_id ? 'Not sent' : 'Off')} hint={v.freeagent_status === 'Draft' ? 'Mark it as sent when it has gone' : v.property_name || undefined} />
         </FigureRow>
         <div className="mx-auto max-w-3xl"><InvoicePaper invoice={v} sender={v.sender} /></div>
       </div>
+      {paying && <MarkPaidModal invoice={v} onClose={() => setPaying(false)} onSaved={(next) => { setPaying(false); setInvoice(next); toastSaved(); }} />}
       {voiding && <VoidWindow invoice={v} onClose={() => setVoiding(false)} onDone={(next) => { setVoiding(false); setInvoice(next); toastSaved(); }} />}
       {emailing && <ComposeEmail name={v.to_name} email={v.to_email || ''} contactId={null} invoice={v} close={() => setEmailing(false)}
         startSubject={`Invoice ${v.number} from ${v.sender.name}`}

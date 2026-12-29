@@ -104,8 +104,16 @@ export default async function freeagentRoutes(app, { db, cfg: serverCfg = freeag
     if (req.query.direction === 'in') where.push('t.amount > 0');
     if (req.query.direction === 'out') where.push('t.amount < 0');
     if (req.query.explanation) where.push(`t.explanation_status = $${params.push(req.query.explanation)}`);
+    const q = String(req.query.q || '').trim();
+    if (q) {
+      const p = `$${params.push(`%${q}%`)}`;
+      where.push(`(t.description ILIKE ${p} OR a.name ILIKE ${p} OR e.name ILIKE ${p} OR t.dated_on::text ILIKE ${p} OR t.amount::text ILIKE ${p})`);
+    }
     return (await db.query(
-      `SELECT t.*, a.name AS account_name FROM bank_transactions t JOIN bank_accounts a ON a.id = t.bank_account_id
+      `SELECT t.*, a.name AS account_name, e.name AS entity_name
+         FROM bank_transactions t
+         JOIN bank_accounts a ON a.id = t.bank_account_id
+         LEFT JOIN entities e ON e.id = t.entity_id
         ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY t.dated_on DESC LIMIT 1000`,
       params,
     )).rows;

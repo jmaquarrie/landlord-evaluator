@@ -39,7 +39,7 @@ function Row({ name, about, kind, icon, href, onClick, on = [], menu }) {
 
 function Group({ title, children }) {
   return (
-    <section className="min-w-0 space-y-2">
+    <section className="min-w-0 break-inside-avoid space-y-2">
       <Heading as="h2" size="label">{title}</Heading>
       <ul className="panel divide-y divide-line overflow-hidden">{children}</ul>
     </section>
@@ -108,7 +108,7 @@ export default function ReportLibrary({ schema, dashboards, reloadDashboards, on
 
   return (
     <div className="space-y-4">
-      <PageHeader title="Reports" info="Yours, the ones the app comes with, and templates to start from. Put any of them on Today or a dashboard from its menu."
+      <PageHeader title="Report Marketplace" info="Yours, the ones the app comes with, and templates to start from. Put any of them on Today or a dashboard from its menu."
         main={session.isOwner && { label: 'New report', onClick: onStartBlank }} />
       <ErrorNotice error={error || load.error || today.error} />
 
@@ -137,7 +137,7 @@ export default function ReportLibrary({ schema, dashboards, reloadDashboards, on
         </div>
       )}
       {ready.length > 0 && (
-        <div className="grid items-start gap-4 xl:grid-cols-2">
+        <div className="columns-1 gap-4 space-y-4 xl:columns-2">
           {byGroup(ready).map(([group, rows]) => (
             <Group key={group} title={group}>
               {rows.map((r) => <Row key={r.id} name={r.name} icon={READY_ICON} href={r.href} on={shownOn(r.id, r.dashboards)} menu={menuFor(r, r.id)} />)}
