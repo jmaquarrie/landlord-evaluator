@@ -5,6 +5,7 @@
 // is an approval: the app never sends, accepts a quote or spends by itself. Reading is by word
 // lists (Settings > Lists), so it costs nothing and can be checked; when the words are unclear the
 // job says what it needs from the owner instead of guessing.
+import { operatingProfile, needsOwner } from '../../../src/lib/propertyOperations.js';
 import { FULL_ACCESS } from './access.js';
 import { createApproval, notifyApproval } from './approvals.js';
 import { audit } from './audit.js';
@@ -168,6 +169,11 @@ async function advanceJob(db, projectId, now) {
       WHERE j.id = $1 AND j.deleted_at IS NULL`, [projectId])).rows[0];
   if (!project) return null;
   const settings = await latestSettings(db);
+  const policy = operatingProfile(settings.property_operations,project.entity_id,project.property_id);
+  if (!project.agent_id && policy.agent) {
+    const agent = (await db.query('SELECT id,name,email FROM contacts WHERE id=$1 AND deleted_at IS NULL',[policy.agent])).rows[0];
+    if (agent) Object.assign(project,{agent_id:agent.id,agent_name:agent.name,agent_email:agent.email});
+  }
   const cfg = settings.maintenance || {};
   const words = await wordLists(db);
   const emails = await jobEmails(db, project);
@@ -210,17 +216,20 @@ async function advanceJob(db, projectId, now) {
       kind: 'email', executor: mail.sendVia || 'hermes', title, summary: [summary, `To ${to}`, body].filter(Boolean).join('\n\n'),
       payload: {
         action: 'send_email', ...(last && { emailId: last.id, inReplyTo: last.message_id }), to: [to], subject, body,
-        mailbox: last?.mailbox || sendingAddresses(mail)[0] || null, via: mail.sendVia || 'hermes', maintenance: { projectId, step, key, ...(quote && { quote }) },
+        mailbox: last?.mailbox || sendingAddresses(mail)[0] || null, via: mail.sendVia || 'hermes', maintenance: { projectId, step, key, ...(quote && { quote,total:quoteAmount }) },
       },
       record_type: 'project', record_id: projectId, entity_id: project.entity_id, dedupe_key: dedupe,
-    }, { actor: 'maintenance', way: step === 'accept' ? 'auto_quotes' : 'auto_repairs', quoteAmount }));
+      // Over what this property may spend without you, no amount is passed, so it always asks.
+    }, { actor: 'maintenance', way: step === 'accept' ? 'auto_quotes' : 'auto_repairs', quoteAmount: step === 'accept' && needsOwner(policy,quoteAmount) ? null : quoteAmount }));
   };
   const withdraw = (step) => db.query(
     `UPDATE approvals SET status = 'withdrawn', decision_note = 'The job has moved on', updated_at = now()
       WHERE status = 'pending' AND payload->'maintenance'->>'projectId' = $1 AND payload->'maintenance'->>'step' = $2`, [projectId, step]);
   /** Ask again when neither side has written for a while. */
   const chase = async (waiting) => {
-    const wait = Number(cfg.chaseAfterDays) || 0;
+    const wait = Number(settings.property_operations?.['property:'+project.property_id]?.chase
+      ?? settings.property_operations?.['entity:'+project.entity_id]?.chase
+      ?? settings.property_operations?.account?.chase ?? cfg.chaseAfterDays) || 0;
     const quietSince = Math.max(emails.at(-1)?.at || 0, Date.parse(state.sentAt || 0) || 0);
     if (!wait || !quietSince || now - quietSince < wait * DAY) return;
     await propose('chase', `${waiting}:${new Date(quietSince).toISOString().slice(0, 16)}`, {
@@ -267,7 +276,7 @@ async function advanceJob(db, projectId, now) {
     const limit = Number(settings.approval_limits?.repairGbp) || 0;
     await propose('accept', `${state.quote.emailId || 'hand'}:${total}`, {
       title: `Accept ${priceText(state.quote)} quote · ${project.name}`,
-      summary: `${project.property_name}. ${limit ? (total > limit ? `Over your ${gbp(limit)} repair limit.` : `Within your ${gbp(limit)} repair limit.`) : ''} Approving accepts the price and tells the agent to go ahead.`,
+      summary: `${project.property_name}. ${total >= policy.quotes ? 'Check two quotes before accepting. ' : ''}${total > policy.authority ? 'Above the property authority. ' : ''}${limit ? (total > limit ? `Over your ${gbp(limit)} repair limit.` : `Within your ${gbp(limit)} repair limit.`) : ''} Approving accepts the price and tells the agent to go ahead.`,
       vars: { amount: priceText(state.quote) }, quote: state.quote,
     });
   }

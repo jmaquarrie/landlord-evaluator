@@ -43,9 +43,9 @@ const KEYS = {
 };
 
 // Addresses that let anyone holding them read a calendar, and how the owner is reached. Only for owners.
-export const OWNER_SETTINGS = ['direct_calls', 'incoming_calls', 'calendar_google', 'calendar_inbound_sync', 'calendar_sync', 'owner_account_preferences', 'recipe_call_routine', 'recipe_limits', 'recipe_providers', 'hermes_chat', 'workflows', 'whatsapp', DOMAIN_KEY];
+export const OWNER_SETTINGS = ['property_operations', 'direct_calls', 'incoming_calls', 'calendar_google', 'calendar_inbound_sync', 'calendar_sync', 'owner_account_preferences', 'recipe_call_routine', 'recipe_limits', 'recipe_providers', 'hermes_chat', 'workflows', 'whatsapp', DOMAIN_KEY];
 // Where keys and approvals are sent, and whose pages open inside the app. An automation can't redirect them.
-const PERSON_SETTINGS = ['direct_calls', 'incoming_calls', 'calendar_google', 'workflows', 'hermes_chat', 'recipe_providers', 'recipe_call_routine', 'recipe_limits', 'recipe_kill_switch', 'recipe_triage', 'sign_in', 'whatsapp', 'approvals', 'autopilot', 'message_approval', DOMAIN_KEY];
+const PERSON_SETTINGS = ['property_operations', 'deal_stage_meta', 'direct_calls', 'incoming_calls', 'calendar_google', 'workflows', 'hermes_chat', 'recipe_providers', 'recipe_call_routine', 'recipe_limits', 'recipe_kill_switch', 'recipe_triage', 'sign_in', 'whatsapp', 'approvals', 'autopilot', 'message_approval', DOMAIN_KEY];
 
 export default async function configRoutes(app, { db, env = process.env, fetchImpl = fetch }) {
   // ----- The app's own address (domain/publicUrl.js). Pages that show an address to copy read this -----
@@ -128,6 +128,7 @@ export default async function configRoutes(app, { db, env = process.env, fetchIm
   app.put('/api/config/settings/:key', async (req) => {
     requireOwner(accessOf(req));
     if (accessOf(req).automation && PERSON_SETTINGS.includes(req.params.key)) throw forbidden('Sign in as an owner to change this setting.');
+    if (req.params.key === 'property_operations') throw badRequest('Use the property profile editor.');
     const { value: sent, effective_from = '1900-01-01' } = req.body || {};
     const value = req.params.key === DOMAIN_KEY && sent !== undefined ? cleanDomain(sent)
       // Licence checks point at their area, so each one keeps an id.

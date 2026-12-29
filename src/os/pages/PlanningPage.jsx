@@ -1,3 +1,4 @@
+import { StageRecipeSettings } from '../components/StageRecipes.jsx';
 // Goals and pace (Finance > Goals, Today card), sell vs hold (property tab), area rule flags and
 // editor, calendar feed link, deal stages editor. Server: server/src/routes/planning.js.
 import { useState } from 'react';
@@ -194,6 +195,7 @@ export function AreaRulesEditor({ rules, canEdit, onSave }) {
 
 /** Settings › Deals: deal stages between Lead and Dropped (kept in the synced Deal Finder settings). */
 export function DealStagesEditor() {
+  const session=useSession();
   const { settings, setSettings, deals } = useStore();
   const current = dealStages(settings).slice(1, -1);
   const [rows, setRows] = useState(current);
@@ -217,6 +219,7 @@ export function DealStagesEditor() {
         ))}
         <li className="text-sm text-muted">{rows.length + 2}. Dropped</li>
       </ol>
+      {session.isAdmin && !dirty && <StageRecipeSettings stages={dealStages(settings)} />}
       <TextButton className="mt-2" onClick={() => setRows((r) => [...r, ''])}>Add a stage</TextButton>
       <div className="mt-4 max-w-xs">
         {[['accepted', 'offer acceptance'], ['completion', 'completion'], ['refinance', 'refinance']].map(([event, label]) =>

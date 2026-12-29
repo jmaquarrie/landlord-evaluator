@@ -1,5 +1,6 @@
 // Monthly rent ledger generation, statement/bank reconciliation, discrepancy detection,
 // manual matching/waiving, and approval-gated arrears chasing.
+import { operatingProfile } from '../../../src/lib/propertyOperations.js';
 import { booksWhere } from './freeagentMirror.js';
 import { audit } from './audit.js';
 import { forbidden } from './access.js';
@@ -218,7 +219,12 @@ async function reconcile(db, { preview = false, fromMonth, toMonth, propertyId =
   )).rows;
   const existingMap = new Map(existingRows.map((r) => [`${r.tenancy_id}:${r.period_month}`, r]));
 
-  const schedules = tenancies.map((t) => buildMonthlySchedule(t, { fromMonth: startYm, toMonth: endYm, defaultAgentFeePct: cfg.defaultAgentFeePct }));
+  const profiles = await setting(db,'property_operations');
+  const schedules = tenancies.map((t) => {
+    const profile = operatingProfile(profiles,t.property_entity_id,t.property_id);
+    const tenancy = profile.fee != null && t.custom?.agent_fee_pct == null ? {...t,custom:{...t.custom,agent_fee_pct:profile.fee}} : t;
+    return buildMonthlySchedule(tenancy, { fromMonth: startYm, toMonth: endYm, defaultAgentFeePct: profile.fee ?? cfg.defaultAgentFeePct });
+  });
   // Statements and bank lines name the property, not the tenancy. Where two tenancies share a month
   // (rooms, or one ending as the next starts), each takes its part by the rent it owes.
   const owed = new Map();
@@ -305,7 +311,7 @@ async function reconcile(db, { preview = false, fromMonth, toMonth, propertyId =
         const after = { expected_amount: item.expected_amount, received_amount: received, net_received: netReceived,
           status, due_on: item.due_on, discrepancy_flags: flags, bank_transaction_id: bankTxId, statement_id: statementId };
         const before = prev && Object.fromEntries(Object.keys(after).map((key) => [key, prev[key]]));
-        entries.push({ id: prev?.id, property_id: t.property_id, period_month: ym, before, after });
+        entries.push({ tenancy_id:t.id, id: prev?.id, property_id: t.property_id, period_month: ym, before, after });
         continue;
       }
       const values = { entity_id: entityId, due_on: item.due_on, expected_amount: item.expected_amount,

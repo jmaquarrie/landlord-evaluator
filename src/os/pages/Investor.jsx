@@ -14,7 +14,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { Card, Button, Notice, NumberInput, Sections, Segmented, Stat, Tag, TextArea, Toggle, TextButton, Heading, FigureRow } from '../../components/ui.jsx';
+import { TextInput, Card, Button, Notice, NumberInput, Sections, Segmented, Stat, Tag, TextArea, Toggle, TextButton, Heading, FigureRow } from '../../components/ui.jsx';
 import { GROWTH_SECTIONS } from '../../lib/pageSections.js';
 import { useStore } from '../../state/store.jsx';
 import { useSession, entityFilter } from '../session.jsx';
@@ -38,6 +38,7 @@ const date = (at) => dayMonth(at);
 export function Journey({ p }) {
   const session = useSession();
   const [adding, setAdding] = useState(false);
+  const [search,setSearch]=useState('');
   const [callId,setCallId] = useState(null);
   const history = useLoad(() => api.get('/api/investor/history/' + p.id), p.id);
   if (history.loading) return <Loading />;
@@ -107,7 +108,8 @@ export function Journey({ p }) {
           }}
         />
       )}
-      {events.map((e, i) => (
+      <TextInput label="Find activity" value={search} onChange={setSearch} placeholder="Try a repair, amount or agent" />
+      {events.filter(e=>String(e.title).toLowerCase().includes(search.trim().toLowerCase())).map((e, i) => (
           <div className={line} key={i}>
             {e.path?.startsWith('call/') ? (
               <button className={link} onClick={()=>setCallId(e.path.slice(5))}>{e.title}</button>
