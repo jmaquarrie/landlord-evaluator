@@ -1,10 +1,10 @@
 // Low-overhead procedural 3D featureless head-and-shoulders renderer for MaestroVoiceModal.
-// Renders an analytic SDF bust onto a small canvas (84×48) with zero WebGL or third-party 3D
+// Renders an analytic SDF bust onto a small canvas (96×54) with zero WebGL or third-party 3D
 // dependencies, throttled to ~22 fps and paused when hidden or prefers-reduced-motion.
 import { useEffect, useRef } from 'react';
 
-const W = 84;
-const H = 48;
+const W = 96;
+const H = 54;
 const FRAME_MS = 45; // ~22 fps — smooth behind heavy frost with very low CPU/GPU overhead
 
 function smin(a, b, k) {
@@ -89,8 +89,8 @@ function renderBust(img, state) {
 
   const pivotY = -0.22 + breathY * 0.72;
   const pivotX = bodyX;
-  const camZ = 2.48;
-  const camY = 0.02;
+  const camZ = 2.02;
+  const camY = 0.08;
   const aspect = W / H;
 
   // Strong cool-grey key light (top-right-front) and soft left fill matching public/icon.svg.
@@ -142,7 +142,7 @@ function renderBust(img, state) {
       const nx = ((2 * (pxIdx + 0.5)) / W - 1) * aspect;
 
       // Skip outer dark margins where the bust never reaches.
-      if (Math.abs(nx) > 1.15 && ny > -0.15) {
+      if (Math.abs(nx) > 1.38 && ny > -0.10) {
         const dist2 = nx * nx * 0.32 + ny * ny * 0.5;
         const haze = Math.max(0, 1 - dist2 * 0.42) * 38;
         data[idx] = 16 + haze;
@@ -153,30 +153,30 @@ function renderBust(img, state) {
         continue;
       }
 
-      const rdx0 = nx * 0.42;
-      const rdy0 = ny * 0.42;
+      const rdx0 = nx * 0.38;
+      const rdy0 = ny * 0.38;
       const rdz0 = -1;
       const rLen = Math.sqrt(rdx0 * rdx0 + rdy0 * rdy0 + rdz0 * rdz0);
       const rdx = rdx0 / rLen;
       const rdy = rdy0 / rLen;
       const rdz = rdz0 / rLen;
 
-      let t = 1.15;
+      let t = 0.78;
       let hit = false;
       let hx = 0;
       let hy = 0;
       let hz = 0;
-      for (let s = 0; s < 13; s += 1) {
+      for (let s = 0; s < 14; s += 1) {
         hx = rdx * t;
         hy = camY + rdy * t;
         hz = camZ + rdz * t;
         const d = sceneDist(hx, hy, hz);
-        if (d < 0.012) {
+        if (d < 0.011) {
           hit = true;
           break;
         }
         t += d;
-        if (t > 3.7) break;
+        if (t > 3.3) break;
       }
 
       if (!hit) {
@@ -219,7 +219,7 @@ function renderBust(img, state) {
         0.62 * rim +
         lift * (0.35 + 0.65 * key);
 
-      const bottomFade = clamp((hy + 1.02) / 0.42, 0.42, 1);
+      const bottomFade = clamp((hy + 0.98) / 0.42, 0.38, 1);
       lum = clamp(lum * bottomFade, 0.06, 1);
 
       const base = lum * 246;
@@ -349,7 +349,7 @@ export default function MaestroPresenceCanvas({ mode = 'idle', energy = 0 }) {
       height={H}
       aria-hidden="true"
       className="pointer-events-none absolute inset-0 h-full w-full scale-105 object-cover"
-      style={{ filter: 'blur(7px) saturate(0)' }}
+      style={{ filter: 'blur(5px) saturate(0)' }}
     />
   );
 }

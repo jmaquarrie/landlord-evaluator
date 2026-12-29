@@ -8,7 +8,7 @@ import { pageContext } from '../pages/ChatPage.jsx';
 import MaestroPresenceCanvas from './MaestroPresenceCanvas.jsx';
 
 const BAR_COUNT = 9;
-const REST_HEIGHTS = [20, 32, 48, 66, 82, 66, 48, 32, 20];
+const REST_HEIGHTS = [22, 34, 50, 66, 78, 66, 50, 34, 22];
 
 function speechCtor() {
   if (typeof window === 'undefined') return null;
@@ -76,18 +76,18 @@ function VoiceWaveform({ mode, levels }) {
         className="pointer-events-none absolute inset-0"
         style={{
           background:
-            'radial-gradient(ellipse 75% 70% at 50% 48%, rgba(255,255,255,0.03) 0%, rgba(18,18,20,0.22) 68%, rgba(6,6,7,0.52) 100%), linear-gradient(155deg, rgba(255,255,255,0.08) 0%, rgba(255,255,255,0.01) 36%, rgba(255,255,255,0.03) 100%)',
+            'radial-gradient(ellipse 75% 70% at 50% 48%, rgba(255,255,255,0.03) 0%, rgba(18,18,20,0.16) 68%, rgba(6,6,7,0.44) 100%), linear-gradient(155deg, rgba(255,255,255,0.08) 0%, rgba(255,255,255,0.01) 36%, rgba(255,255,255,0.03) 100%)',
           boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.14), inset 0 -1px 0 rgba(255,255,255,0.05)',
         }}
       />
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 opacity-[0.06]"
+        className="pointer-events-none absolute inset-0 opacity-[0.05]"
         style={{ backgroundImage: FROST_GRAIN, backgroundSize: '120px 120px' }}
       />
 
       {/* Layer 3: crisp unblurred waveform bars floating in front of the glass */}
-      <div className="relative z-10 flex h-28 items-center justify-center gap-2 sm:h-32 sm:gap-2.5">
+      <div className="relative z-10 flex h-16 items-center justify-center gap-1.5 sm:h-20 sm:gap-2">
         {Array.from({ length: BAR_COUNT }, (_, i) => {
           const pct = Math.max(14, Math.min(100, Math.round(levels[i] ?? REST_HEIGHTS[i])));
           return (
@@ -95,7 +95,7 @@ function VoiceWaveform({ mode, levels }) {
               key={i}
               aria-hidden="true"
               className={cx(
-                'w-2 rounded-full transition-[height,opacity] duration-75 sm:w-2.5',
+                'w-1.5 rounded-full transition-[height,opacity] duration-75',
                 mode === 'listening' || mode === 'speaking'
                   ? 'opacity-100'
                   : mode === 'thinking'
