@@ -1,7 +1,7 @@
 // End-to-end API tests against an in-memory Postgres (PGlite). No database server needed.
 // To run them against a real, EMPTY Postgres instead: TEST_DATABASE_URL=postgres://... npm run test:server
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { mkdtemp } from 'node:fs/promises';
+import { mkdtemp, readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { connectMemory, connectPostgres, migrate } from '../src/db.js';
@@ -29,6 +29,22 @@ afterAll(async () => {
 describe('migrations and config', () => {
   it('runs migrations once', async () => {
     expect(await migrate(db)).toEqual([]);
+  });
+
+  it('prevents new duplicate migration numbers', async () => {
+    const LEGACY_DUPLICATES = new Set(['047', '048', '052', '079', '103']);
+    const dir = new URL('../migrations/', import.meta.url);
+    const files = (await readdir(dir)).filter((f) => f.endsWith('.sql')).sort();
+    const counts = new Map();
+    for (const f of files) {
+      const m = f.match(/^(\d+)_/);
+      expect(m, `Migration ${f} must start with digits and an underscore`).not.toBeNull();
+      counts.set(m[1], (counts.get(m[1]) || 0) + 1);
+    }
+    for (const [num, count] of counts) {
+      if (LEGACY_DUPLICATES.has(num)) expect(count, `Duplicate migration ${num}`).toBeLessThanOrEqual(2);
+      else expect(count, `Migration number ${num} is used more than once`).toBe(1);
+    }
   });
 
   it('serves seeded lists, settings and templates', async () => {
@@ -327,4 +343,31 @@ it('automatically cleans only lost and dropped deals after 14 days', async()=>{
   await cleanClosedFiles(db,{remove:file=>removed.push(file.id)},now);
   expect(removed.sort()).toEqual(['boundary','closedLost','expired']);
   expect((await db.query('SELECT id FROM attachments WHERE id=ANY($1::text[])',[cases.map(c=>c[0])])).rows).toHaveLength(6);
+});
+
+describe('list validation and search escaping', () => {
+  it('rejects invalid limit and offset with 400', async () => {
+    for (const q of ['limit=-1', 'limit=0', 'limit=abc', 'limit=1.5', 'offset=-5', 'offset=xyz']) {
+      const r = await call('GET', `/api/contacts?${q}`);
+      expect(r.status, `/api/contacts?${q}`).toBe(400);
+    }
+    for (const q of ['limit=-1', 'limit=0', 'limit=abc', 'limit=1.5']) {
+      const r = await call('GET', `/api/audit?${q}`);
+      expect(r.status, `/api/audit?${q}`).toBe(400);
+    }
+  });
+
+  it('escapes % and _ wildcards in q search', async () => {
+    await call('POST', '/api/contacts', { name: 'Half Discount 50%', kind: 'other' });
+    await call('POST', '/api/contacts', { name: 'Under_score Name', kind: 'other' });
+    await call('POST', '/api/contacts', { name: 'Plain Contact', kind: 'other' });
+
+    const pct = await call('GET', `/api/contacts?q=${encodeURIComponent('50%')}`);
+    expect(pct.status).toBe(200);
+    expect(pct.body.map((c) => c.name)).toEqual(['Half Discount 50%']);
+
+    const under = await call('GET', `/api/contacts?q=${encodeURIComponent('_')}`);
+    expect(under.status).toBe(200);
+    expect(under.body.map((c) => c.name)).toEqual(['Under_score Name']);
+  });
 });

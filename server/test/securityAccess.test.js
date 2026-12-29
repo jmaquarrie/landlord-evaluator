@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { connectMemory, migrate } from '../src/db.js';
-import { buildApp } from '../src/app.js';
+import { buildApp, parseTrustProxy } from '../src/app.js';
 import { openZip } from '../src/domain/officeText.js';
 
 const PASSWORD = 'a-long-enough-password';
@@ -130,6 +130,46 @@ describe('guessing and flooding', () => {
     // Trying many emails from one address runs out too.
     const many = await Promise.all(Array.from({ length: 120 }, (_, i) => guess(`someone${i}@example.test`)));
     expect(many.some((r) => r.status === 429)).toBe(true);
+  }, 60000);
+
+  it('does not let one IP lock out sign-in for the same email from another IP', async () => {
+    const attempt = (remoteAddress, password) => app.inject({
+      method: 'POST',
+      url: '/api/auth/login',
+      remoteAddress,
+      payload: { email: 'member@example.test', password },
+    });
+    for (let i = 0; i < 10; i += 1) {
+      expect((await attempt('198.51.100.11', 'wrong-password')).statusCode).toBe(401);
+    }
+    expect((await attempt('198.51.100.11', PASSWORD)).statusCode).toBe(429);
+    expect((await attempt('198.51.100.12', PASSWORD)).statusCode).toBe(200);
+  }, 60000);
+
+  it('separates login buckets by X-Forwarded-For when trustProxy is enabled', async () => {
+    expect(parseTrustProxy(undefined)).toBe(false);
+    expect(parseTrustProxy('false')).toBe(false);
+    expect(parseTrustProxy('true')).toBe(true);
+    expect(parseTrustProxy('2')).toBe(2);
+    expect(parseTrustProxy('loopback')).toBe('loopback');
+
+    const proxied = await build(db, { trustProxy: true });
+    try {
+      const attempt = (ip, password) => proxied.inject({
+        method: 'POST',
+        url: '/api/auth/login',
+        remoteAddress: '127.0.0.1',
+        headers: { 'x-forwarded-for': ip },
+        payload: { email: 'member@example.test', password },
+      });
+      for (let i = 0; i < 10; i += 1) {
+        expect((await attempt('203.0.113.10', 'wrong-password')).statusCode).toBe(401);
+      }
+      expect((await attempt('203.0.113.10', PASSWORD)).statusCode).toBe(429);
+      expect((await attempt('203.0.113.11', PASSWORD)).statusCode).toBe(200);
+    } finally {
+      await proxied.close();
+    }
   }, 60000);
 
   it('lets only one person become the first owner', async () => {

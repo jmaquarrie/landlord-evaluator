@@ -96,6 +96,7 @@ database login, connector keys and encryption keys. The backup archive excludes 
 | `APP_SECRET` | Generate a long random value once and keep it stable for encrypted tokens. |
 | `API_TOKEN` | Use a separate random value for the MCP connector or n8n. It grants broad access. |
 | `HOST`, `PORT` | `127.0.0.1`, `8787` behind a local proxy or SSH tunnel. |
+| `TRUST_PROXY` | `loopback` when behind a local reverse proxy (Nginx, Caddy, Cloudflare Tunnel on the same box) so sign-in limits count each visitor separately. Leave blank without a proxy. |
 | `ATTACHMENTS_DIR` | `/var/lib/nectaros/files` |
 | `BACKUP_DIR` | `/var/backups/nectaros` |
 | `DEAL_RESEARCH_WORKER` | `off` to suspend automatic searches during a restore, otherwise `on`. |

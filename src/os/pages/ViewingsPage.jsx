@@ -4,7 +4,7 @@ import { calendarDay, calendarRows, calendarTime, daysShown, entryDays, isSynced
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Card, Chip, Modal, Notice, Segmented, Select, Tag, TextArea, TextInput, cx, IconButton, TextButton, Heading, Caret, Picker } from '../../components/ui.jsx';
 import { uid } from '../../lib/format.js';
-import { dayMonth } from '../format.js';
+import { dayMonth, todayIso } from '../format.js';
 import { useKept } from '../../lib/remembered.js';
 import { viewingChecklist } from '../../lib/viewing.js';
 import { captureScope, pendingViewing, saveInspection } from '../../lib/offlineQueue.js';
@@ -93,7 +93,7 @@ function ScheduleModal({ initialType, emailId, fromCall, dateIso, startTime, ent
     const prop = d?.propertyId ? properties.find((p) => p.id === d.propertyId) : null;
     return prop?.entity_id || (entities.length === 1 ? entities[0].id : '');
   });
-  const [date, setDate] = useState(dateIso || new Date().toISOString().slice(0, 10));
+  const [date, setDate] = useState(dateIso || todayIso());
   const [time, setTime] = useState(startTime || '10:00');
   const [endTime, setEndTime] = useState('');
   const [title, setTitle] = useState('');

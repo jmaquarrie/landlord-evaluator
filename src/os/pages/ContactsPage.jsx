@@ -1,6 +1,7 @@
 // CRM table, HubSpot style: choose columns (custom fields included), sort, filter by trade,
 // star the core team, save views, act on many rows at once.
 import EnrolRecords from '../components/EnrolRecords.jsx';
+import { safeUrl } from '../../lib/safeUrl.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Card, EmptyState, Avatar, Chip, Notice, Select, Tag, TextArea, TextInput, Toggle, cx, IconButton, Heading, DataTable, Picker, Glyph, StarButton, Info } from '../../components/ui.jsx';
 import { toastSaved } from '../toast.js';
@@ -18,7 +19,7 @@ import { api, useLoad } from '../api.js';
 import { confirmDialog, promptDialog } from '../ConfirmDialog.jsx';
 import { useSession } from '../session.jsx';
 import { CustomFieldInputs, ErrorNotice, PageHeader, RequireServer, SkeletonTable, formatCustom, useContextMenu, useFieldDefs } from '../components.jsx';
-import { dayMonth } from '../format.js';
+import { dayMonth, todayIso } from '../format.js';
 import { ownerName } from '../components/RecordOwner.jsx';
 
 import { companyLookup, tradeCounts } from '../../lib/contactDirectory.js';
@@ -335,7 +336,7 @@ function Contacts({ initialTab = 'contacts' }) {
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
     const a = document.createElement('a');
     a.href = url;
-    a.download = `contacts-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `contacts-${todayIso()}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -463,7 +464,7 @@ function Contacts({ initialTab = 'contacts' }) {
     { key: 'actions', label: '', align: 'right', className: 'w-9', render: (c) => rowButtons('contact', c, rowMenu) },
   ];
 
-  const companyUrl = (w) => (/^https?:\/\//i.test(w) ? w : `https://${w}`);
+  const companyUrl = (w) => safeUrl(w, { allowBareHost: true });
   const inlineCompany = (field, type, scheme) => (co) => (
     <InlineCell field={field} type={type} label={`${co.name} ${field}`} value={co[field] || ''} canEdit={canWrite} onSave={(patch) => saveCompanyInline(co, patch)}
       display={co[field] ? <a href={`${scheme}:${co[field]}`} onClick={(e) => e.stopPropagation()} className="text-ink hover:underline">{co[field]}</a> : '—'} />
@@ -476,7 +477,12 @@ function Contacts({ initialTab = 'contacts' }) {
     { key: 'contacts', label: 'Contacts', icon: 'people', align: 'right', sortable: true, value: (co) => contactCountByCompany.get(co.id) || 0, render: (co) => <a href={companyHref(co)} className="font-medium text-ink hover:underline">{contactCountByCompany.get(co.id) || 0}</a> },
     { key: 'email', label: 'Email', sortable: true, render: inlineCompany('email', 'email', 'mailto') },
     { key: 'phone', label: 'Phone', sortable: true, render: inlineCompany('phone', 'tel', 'tel') },
-    { key: 'website', label: 'Website', sortable: true, render: (co) => (co.website ? <a href={companyUrl(co.website)} target="_blank" rel="noreferrer" className="text-ink hover:underline">{co.website.replace(/^https?:\/\//i, '')}</a> : '—') },
+    { key: 'website', label: 'Website', sortable: true, render: (co) => {
+      const href = companyUrl(co.website);
+      if (!co.website) return '—';
+      const label = co.website.replace(/^https?:\/\//i, '');
+      return href ? <a href={href} target="_blank" rel="noreferrer" className="text-ink hover:underline">{label}</a> : label;
+    } },
     { key: 'tags', label: 'Tags', sortable: true, render: (co) => (co.tags?.length ? <span className="flex flex-wrap gap-1">{co.tags.map((t) => <span key={t} className="chip bg-paper text-ink/80">{t}</span>)}</span> : '—') },
     ...(session.accounts.length > 1 ? [{ key: 'owner_user_id', label: 'Record owner', sortable: true, value: (co) => ownerName(session, co.owner_user_id), render: (co) => ownerName(session, co.owner_user_id) || '—' }] : []),
     ...(canWrite ? [{ key: 'actions', label: '', align: 'right', className: 'w-9', render: (co) => rowButtons('company', co, companyMenu) }] : []),
@@ -523,7 +529,7 @@ function Contacts({ initialTab = 'contacts' }) {
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted">
                   {co.phone && <a href={`tel:${co.phone}`} className="truncate text-ink hover:underline">{co.phone}</a>}
                   {co.email && <a href={`mailto:${co.email}`} className="truncate text-ink hover:underline">{co.email}</a>}
-                  {co.website && <a href={companyUrl(co.website)} target="_blank" rel="noreferrer" className="truncate text-ink hover:underline">{co.website.replace(/^https?:\/\//i, '')}</a>}
+                  {co.website && (companyUrl(co.website) ? <a href={companyUrl(co.website)} target="_blank" rel="noreferrer" className="truncate text-ink hover:underline">{co.website.replace(/^https?:\/\//i, '')}</a> : <span className="truncate">{co.website.replace(/^https?:\/\//i, '')}</span>)}
                 </div>
               )}
             </article>

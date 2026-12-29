@@ -1,5 +1,6 @@
 // Settings > n8n: where your n8n editor is, and the way in. n8n refuses to be shown inside another page (F-421).
 import { useState } from 'react';
+import { safeUrl } from '../../lib/safeUrl.js';
 import { Button, Card, TextInput } from '../../components/ui.jsx';
 import { DEFAULT_WORKFLOW_URL, workflowUrl } from '../../lib/workflowUrl.js';
 import { api, useLoad } from '../api.js';
@@ -9,7 +10,10 @@ function useWorkflows() {
   return useLoad(async () => (await api.get('/api/config/settings')).workflows || {}, 'workflows');
 }
 
-const NewTab = ({ url, ...props }) => <Button href={url} target="_blank" rel="noopener noreferrer" {...props}>Open n8n</Button>;
+const NewTab = ({ url, ...props }) => {
+  const href = safeUrl(url);
+  return href ? <Button href={href} target="_blank" rel="noopener noreferrer" {...props}>Open n8n</Button> : null;
+};
 
 export function WorkflowSettings() {
   const config = useWorkflows();

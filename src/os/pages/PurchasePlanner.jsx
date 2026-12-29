@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { todayIso } from '../format.js';
 import { ChartTooltip } from '../../components/ChartTooltip.jsx';
 import {
   Area,
@@ -254,7 +255,7 @@ function PlanLibrary({ f, plan, options, restore, ids, stress }) {
           id: uid(),
           entity_id: f.entity_id,
           name: name.trim(),
-          saved: new Date().toISOString().slice(0, 10),
+          saved: todayIso(),
           ids,
           starts: options.starts,
           stress,

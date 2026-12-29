@@ -1,3 +1,4 @@
 import { randomUUID } from 'node:crypto';
+import { ukToday } from '../../../src/lib/ukDate.js';
 export const newId = () => randomUUID();
-export const today = () => new Date().toISOString().slice(0, 10);
+export const today = (now = new Date()) => ukToday(now);

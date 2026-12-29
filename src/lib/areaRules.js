@@ -3,6 +3,7 @@
 // or full postcodes, split by commas. Councils draw these areas by ward, so `wards` can narrow the match.
 // There is no national register, so the list is kept by hand from each council's website.
 import { addMonths } from './rentalLaw.js';
+import { ukToday } from './ukDate.js';
 
 export const AREA_RULE_KINDS = [
   { value: 'selective_licensing', label: 'Selective licensing', tone: 'warning' },
@@ -16,7 +17,7 @@ export const isLicence = (kind) => LICENCES.includes(kind);
 const norm = (s) => String(s || '').toUpperCase().replace(/\s+/g, ' ').trim();
 const split = (s) => (Array.isArray(s) ? s : String(s || '').split(',')).map((x) => String(x).trim()).filter(Boolean);
 const wardName = (s) => String(s || '').toLowerCase().replace(/&/g, 'and').replace(/['’]/g, '').replace(/[^a-z0-9]+/g, ' ').replace(/ ward$/, '').trim();
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => ukToday();
 
 function matches(postcode, match) {
   const pc = norm(postcode);

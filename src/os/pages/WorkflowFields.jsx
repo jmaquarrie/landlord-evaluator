@@ -1,4 +1,4 @@
-import { Select, Toggle } from '../../components/ui.jsx';
+import { Button, Notice, Select, Toggle } from '../../components/ui.jsx';
 import { SOURCES, OPERATIONS } from '../../lib/workflowSteps.js';
 import { ENROL_RECORD_TYPES } from '../../lib/recipeEnrolment.js';
 import { api, useLoad } from '../api.js';
@@ -8,6 +8,14 @@ function Records({ cfg, set }) {
   const load = useLoad(() => api.get('/api/data-automation'), 'recipe-lists');
   return (
     <>
+      {load.error && (
+        <Notice tone="warning">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span>Could not load saved lists: {load.error.message || 'server error'}.</span>
+            <Button onClick={load.reload}>Try again</Button>
+          </div>
+        </Notice>
+      )}
       <Select
         label="Which records?"
         value={cfg.recordType || ''}
