@@ -6,7 +6,7 @@ import { calendarDay } from '../../../src/lib/calendar.js';
 import { milestoneStage } from '../../../src/lib/defaults.js';
 import { requireOwner } from './access.js';
 import { can } from './areaRules.js';
-import { booksReport } from './books.js';
+import { bookLines } from './books.js';
 import { headroom, projectFunding } from './capital.js';
 import { badRequest } from './errors.js';
 import { isIncome } from './freeagentMirror.js';
@@ -30,18 +30,10 @@ const daysBetween = (fromIso, toIso) =>
 const TONE_RANK = { danger: 0, warning: 1, accent: 2, neutral: 3 };
 const NON_VACANT_STATUSES = new Set(['sold', 'refurb', 'pipeline', 'buying']);
 
-function threeMonthSeries(threeBooks, monthKeys, propertyId) {
-  if (!propertyId) {
-    const byMonth = new Map((threeBooks.months || []).map((m) => [m.month, m]));
-    return monthKeys.map((month) => {
-      const m = byMonth.get(month);
-      const income = round2(m?.income || 0);
-      const costs = round2(m?.costs || 0);
-      return { month, income, costs, net: round2(income - costs) };
-    });
-  }
+function threeMonthSeries(lines, monthKeys, propertyId) {
   const buckets = new Map(monthKeys.map((month) => [month, { month, income: 0, costs: 0 }]));
-  for (const l of threeBooks.lines || []) {
+  for (const l of lines) {
+    if (propertyId && l.property_id !== propertyId) continue;
     if (l.capital_or_revenue === 'capital') continue;
     const b = buckets.get(String(l.date).slice(0, 7));
     if (!b) continue;
@@ -140,7 +132,7 @@ export async function todayBriefing(
   }
 
   const rentParams = [ids, curYm];
-  const rentWhere = ['r.entity_id = ANY($1)', 'r.period_month = $2'];
+  const rentWhere = ['r.entity_id = ANY($1)', "(r.period_month = $2 OR (r.period_month < $2 AND r.status IN ('arrears','part_paid','due','upcoming')))"];
   if (propertyId) rentWhere.push(`r.property_id = $${rentParams.push(propertyId)}`);
 
   const propParams = [ids];
@@ -151,8 +143,7 @@ export async function todayBriefing(
     nw,
     projects,
     settings,
-    threeBooks,
-    curBooks,
+    lines,
     rentRows,
     renewals,
     weeklyRow,
@@ -162,8 +153,7 @@ export async function todayBriefing(
     netWorth(db, { at: on, entityIds: ids }),
     projectFunding(db, ids, on),
     latestSettings(db, on),
-    booksReport(db, { from: m2Start, to: on, entityIds: ids, ...(propertyId ? { detail: 'property', propertyId } : {}) }),
-    booksReport(db, { from: curStart, to: on, entityIds: ids }),
+    bookLines(db, { ids, from: m2Start, to: on }),
     db.query(
       `SELECT r.id, r.property_id, r.entity_id, r.period_month, r.due_on,
               r.expected_amount, r.received_amount, r.status, p.name AS property_name
@@ -216,7 +206,15 @@ export async function todayBriefing(
     };
   });
 
-  const curByProp = new Map((curBooks.properties || []).map((p) => [p.property_id, p]));
+  // Share the same scoped ledger snapshot for both the monthly cards and trend.
+  const curByProp = new Map();
+  for (const line of lines) {
+    if (line.date < curStart || line.capital_or_revenue === 'capital') continue;
+    const item = curByProp.get(line.property_id) || { income: 0, costs: 0 };
+    if (isIncome(line)) item.income += Number(line.amount);
+    else item.costs -= Number(line.amount);
+    curByProp.set(line.property_id, item);
+  }
   const properties = nw.entities
     .flatMap((e) => e.properties.map((p) => {
       const b = curByProp.get(p.property_id);
@@ -229,8 +227,8 @@ export async function todayBriefing(
         entityColor: e.color,
         name: p.name,
         value: p.value,
-        debt: p.debt,
-        equity: p.equity,
+        debt: p.debtKnown ? p.debt : null,
+        equity: p.debtKnown ? p.equity : null,
         ltv: p.ltv,
         monthIncome,
         monthCosts,
@@ -240,10 +238,12 @@ export async function todayBriefing(
     }))
     .filter((p) => !propertyId || p.property_id === propertyId);
 
-  const nonWaivedRent = rentRows.filter((r) => r.status !== 'waived');
+  const nonWaivedRent = rentRows.filter((r) => r.period_month === curYm && r.status !== 'waived');
   const rentExpected = round2(nonWaivedRent.reduce((s, r) => s + (Number(r.expected_amount) || 0), 0));
   const rentReceived = round2(nonWaivedRent.reduce((s, r) => s + (Number(r.received_amount) || 0), 0));
-  const arrearsEntries = nonWaivedRent.filter((r) => ['arrears', 'part_paid'].includes(r.status));
+  const grace = Number(settings.rent_ledger?.graceDays ?? 5);
+  const arrearsEntries = rentRows.filter((r) => !['paid','waived'].includes(r.status)
+    && daysBetween(r.due_on, on) > grace && Number(r.expected_amount) > Number(r.received_amount));
   const rentArrears = round2(
     arrearsEntries.reduce((s, r) => s + Math.max(0, (Number(r.expected_amount) || 0) - (Number(r.received_amount) || 0)), 0),
   );
@@ -259,26 +259,26 @@ export async function todayBriefing(
   const knownBank = entities.filter((e) => e.bankCash != null);
   const knownAvail = entities.filter((e) => e.available != null);
   const knownProps = properties.filter((p) => p.equity != null);
-  const totalValue = round2(properties.reduce((s, p) => s + (p.value || 0), 0));
-  const totalDebt = round2(properties.reduce((s, p) => s + (p.debt || 0), 0));
+  const totalValue = properties.some((p) => p.value == null) ? null : round2(properties.reduce((s, p) => s + (p.value || 0), 0));
+  const totalDebt = properties.some((p) => p.debt == null) ? null : round2(properties.reduce((s, p) => s + (p.debt || 0), 0));
   const totalReserve = round2(entities.reduce((s, e) => s + e.reserve, 0));
   const totalCommitted = round2(entities.reduce((s, e) => s + e.committed, 0));
 
   const totals = {
-    bankCash: knownBank.length ? round2(knownBank.reduce((s, e) => s + e.bankCash, 0)) : null,
+    bankCash: knownBank.length && knownBank.length === entities.length ? round2(knownBank.reduce((s, e) => s + e.bankCash, 0)) : null,
     reserve: totalReserve,
     committed: totalCommitted,
     reservedTotal: round2(totalReserve + totalCommitted),
-    available: knownAvail.length ? round2(knownAvail.reduce((s, e) => s + e.available, 0)) : null,
+    available: knownAvail.length && knownAvail.length === entities.length ? round2(knownAvail.reduce((s, e) => s + e.available, 0)) : null,
     hasIncompleteCosts: entities.some((e) => e.incompleteCount > 0),
-    equity: knownProps.length ? round2(knownProps.reduce((s, p) => s + p.equity, 0)) : null,
+    equity: knownProps.length && knownProps.length === properties.length ? round2(knownProps.reduce((s, p) => s + p.equity, 0)) : null,
     value: totalValue,
     debt: totalDebt,
-    ltv: totalValue > 0 ? Math.round((totalDebt / totalValue) * 1000) / 10 : null,
+    ltv: totalValue > 0 && totalDebt != null ? Math.round((totalDebt / totalValue) * 1000) / 10 : null,
     propertyCount: properties.length,
   };
 
-  const months = threeMonthSeries(threeBooks, monthKeys, propertyId);
+  const months = threeMonthSeries(lines, monthKeys, propertyId);
   const current = months[months.length - 1] || { month: curYm, income: 0, costs: 0, net: 0 };
 
   const watchlist = [];

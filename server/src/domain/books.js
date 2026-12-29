@@ -5,16 +5,20 @@ import { booksEntities, booksLines, isBorrowing, isIncome } from './freeagentMir
 
 const round2 = (n) => Math.round(n * 100) / 100;
 
-export async function booksReport(db, { from, to, entityIds, detail, propertyId }) {
-  const ids = entityIds || (await db.query('SELECT id FROM entities')).rows.map((r) => r.id);
-  const connected = await booksEntities(db);
-  const lines = ids.length ? booksLines((await db.query(
+export async function bookLines(db, { ids, from, to, connected }) {
+  connected ??= await booksEntities(db);
+  return ids.length ? booksLines((await db.query(
     `SELECT l.id, l.entity_id, l.property_id, l.date, l.amount, l.category, l.capital_or_revenue, l.source, l.description, l.flow, l.property_by, p.name AS property_name
        FROM ledger_lines l LEFT JOIN properties p ON p.id = l.property_id
       WHERE l.date >= $1 AND l.date <= $2 AND l.entity_id = ANY($3) ORDER BY l.date DESC`,
     [from, to, ids],
   )).rows, connected) : [];
+}
 
+export async function booksReport(db, { from, to, entityIds, detail, propertyId }) {
+  const ids = entityIds || (await db.query('SELECT id FROM entities')).rows.map((r) => r.id);
+  const connected = await booksEntities(db);
+  const lines = await bookLines(db, { ids, from, to, connected });
   const months = new Map();
   for (let d = new Date(`${from.slice(0, 7)}-01T00:00:00Z`); d.toISOString().slice(0, 10) <= to; d.setUTCMonth(d.getUTCMonth() + 1)) {
     months.set(d.toISOString().slice(0, 7), { month: d.toISOString().slice(0, 7), income: 0, costs: 0, capital: 0 });

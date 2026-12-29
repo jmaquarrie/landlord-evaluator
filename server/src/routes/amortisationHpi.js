@@ -5,9 +5,7 @@ import { notFound } from '../domain/errors.js';
 import { today } from '../domain/ids.js';
 import { propertyHpiEstimate, saveHpiValuation } from '../domain/hpi.js';
 import {
-  amortisationSchedule,
-  calculateMonthlyPayment,
-  currentEstimatedBalance,
+  projectLoan,
   ercBreakEven,
 } from '../../../src/lib/finance/amortisation.js';
 
@@ -21,16 +19,7 @@ export default async function amortisationHpiRoutes(app, { db, fetchImpl = fetch
     const q = req.query || {};
     const asOf = /^\d{4}-\d{2}-\d{2}$/.test(q.asOf || '') ? q.asOf : today();
     const months = Math.min(Math.max(Number(q.months) || 60, 1), 360);
-    const current = currentEstimatedBalance(loan, asOf);
-    const effectiveLoan = {
-      ...loan,
-      balance: current.balance,
-      balance_as_of: asOf,
-    };
-    const schedule = amortisationSchedule(effectiveLoan, { asOf, months });
-    const monthlyPayment = Number(loan.monthly_payment) > 0
-      ? Number(loan.monthly_payment)
-      : calculateMonthlyPayment(current.balance, loan.rate, loan.term_months || 300, loan.repayment_type || 'interest_only');
+    const { current, schedule, monthlyPayment, ratePct } = projectLoan(loan, asOf, months);
 
     const totalInterest = Math.round(schedule.reduce((s, r) => s + r.interest, 0) * 100) / 100;
     const totalPrincipal = Math.round(schedule.reduce((s, r) => s + r.principal, 0) * 100) / 100;
@@ -39,11 +28,11 @@ export default async function amortisationHpiRoutes(app, { db, fetchImpl = fetch
     if (q.newRate !== undefined && q.newRate !== '') {
       breakEven = ercBreakEven({
         balance: current.balance,
-        currentRatePct: loan.rate,
+        currentRatePct: ratePct,
         newRatePct: Number(q.newRate),
         ercPercent: q.ercPercent !== undefined && q.ercPercent !== '' ? Number(q.ercPercent) : (Number(loan.erc_percent) || 0),
         refinanceFeeGbp: Number(q.fee) || 0,
-        monthsLeftOnFix: Number(q.monthsLeft) || 12,
+        monthsLeftOnFix: q.monthsLeft == null || q.monthsLeft === '' ? 12 : Number(q.monthsLeft),
       });
     }
 
@@ -56,7 +45,7 @@ export default async function amortisationHpiRoutes(app, { db, fetchImpl = fetch
       estimatedBalance: current.balance,
       balanceIsEstimate: current.isEstimate,
       principalPaidSinceAnchor: current.principalPaidSinceAnchor,
-      monthlyPayment,
+      monthlyPayment, ratePct,
       totalInterest,
       totalPrincipal,
       ercPercent: loan.erc_percent != null ? Number(loan.erc_percent) : null,

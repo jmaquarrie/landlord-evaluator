@@ -55,7 +55,7 @@ export default async function whatsappRoutes(app, { db, env = process.env, notif
 
   app.get('/api/whatsapp/threads/:phone', async (req) => {
     requireOwner(accessOf(req));
-    return getThread(db, req.params.phone);
+    return getThread(db, req.params.phone, req.query?.before || null);
   });
 
   app.patch('/api/whatsapp/threads/:phone', async (req) => {

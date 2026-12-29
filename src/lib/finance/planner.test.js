@@ -6,6 +6,14 @@ const home = (more) => ({ id: 'h1', name: '12 Sample Street', company: true, val
 const A = (more) => ({ ...DEFAULTS, cash: 10000, monthly: 500, areas: AREAS, house: { area: 'AA1', beds0: 2, beds: 2, level: 'std' }, homes: [home()], ...more });
 
 describe('planner', () => {
+  it('services each mortgage independently before releasing cash', () => {
+    const components = [{ loan: 100000, rate: 0.06, pay: 800 }, { loan: 100000, rate: 0.06, pay: 0 }];
+    const input = A({ homes: [home({ loan: 200000, rent: 2000, costs: 0.3, empty: false, letFrom: 0, components })],
+      cash: 0, monthly: 0, empty: 0, rentGrowth: 0, taxOn: false, shock: 0 });
+    const r = simulate(input, 'save', 1);
+    expect(r.end.debt).toBe(199700);
+    expect(r.end.cash).toBeCloseTo(100);
+  });
   it('explains every pound of growth, on every route, goal, risk and with tax, sales and repayment loans', () => {
     const cases = [{}, { taxOn: true }, { homes: [home({ sell: 4, company: false })] }, { homes: [home({ pay: 900 })], debts: [{ balance: 9000, rate: 0.08 }], overheads: 40 }, { extras: [{ month: 5, amount: 20000 }, { month: 9, amount: -4000 }] }, { homes: [] }];
     for (const more of cases) for (const risk of ['careful', 'balanced', 'bold']) for (const route of Object.keys(ROUTES)) {

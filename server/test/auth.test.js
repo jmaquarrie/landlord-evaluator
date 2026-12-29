@@ -571,7 +571,11 @@ describe('per-entity access', () => {
       const input={name:'Paint',floorId:'ground',revision:1,key:'wall-north',projectId:pj.id};
       for(const invalid of [{projectId:ids.project},{key:'cell-88-1'},{key:'wall-missing'}])
         expect((await call('POST',path+'/tasks',{...input,...invalid},'owner')).status).toBe(400);
+      const badge = async () => (await call('GET',path+'?summary=repairs',null,'spouse')).body.open;
+      expect((await call('GET',path+'?summary=repairs',null,'accountant')).status).toBe(403);
+      const count = await badge();
       const linked=await call('POST',path+'/tasks',input,'spouse');
+      expect(await badge()).toBe(count + 1);
       expect(linked.body.plan_location?.propertyId,JSON.stringify(linked.body)).toBe(ids.houseA);
       expect((await call('POST',path+'/tasks',{...input,key:'cell-2-1'},'spouse')).body.plan_location.key).toBe('cell-2-1');
       expect((await call('PATCH','/api/projects/'+pj.id,{property_id:ids.houseB,entity_id:ids.company},'owner')).status).toBe(400);

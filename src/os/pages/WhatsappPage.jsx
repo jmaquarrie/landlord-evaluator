@@ -226,6 +226,7 @@ function WhatsappInner({ phoneParam }) {
   const [q, setQ] = useState('');
   const [selected, setSelected] = useState(phoneParam ? decodeURIComponent(phoneParam) : null);
   const [reply, setReply] = useState('');
+  const [history, setHistory] = useState(null);
   const [sending, setSending] = useState(false);
   const [setupOpen, setSetupOpen] = useState(false);
   const [logOpen, setLogOpen] = useState(false);
@@ -254,6 +255,14 @@ function WhatsappInner({ phoneParam }) {
     window.addEventListener('nectar:live-event', onLive);
     return () => window.removeEventListener('nectar:live-event', onLive);
   }, [reloadThreads, reloadThread]);
+  const older = history?.phone === selected ? history : null;
+  const loadEarlier = async () => {
+    const before = (older?.messages || activeThread.data.messages)[0]?.id;
+    try {
+      const page = await api.get(`/api/whatsapp/threads/${encodeURIComponent(selected)}`, { before });
+      setHistory({ phone: selected, more: page.more, messages: [...page.messages, ...(older?.messages || [])] });
+    } catch (e) { showToast(e.message, { tone: 'danger' }); }
+  };
 
   const queueReply = async () => {
     if (!selected || !reply.trim()) return;
@@ -264,7 +273,7 @@ function WhatsappInner({ phoneParam }) {
         body: reply.trim(),
         contact_id: activeThread.data?.contact_id || null,
         property_id: activeThread.data?.property_id || null,
-        reply_to_id: activeThread.data?.messages?.at(-1)?.id || null,
+        reply_to_id: activeThread.data?.messages?.findLast((m) => m.direction === 'in')?.id || null,
       });
       setReply('');
       showToast('Reply queued in Approvals.', { tone: 'ok' });
@@ -390,7 +399,7 @@ function WhatsappInner({ phoneParam }) {
                     <Picker
                       aria-label="Linked contact"
                       value={activeThread.data?.contact_id || ''}
-                      onChange={(e) => patchThread({ contact_id: e.target.value || null }, 'Contact updated.')}
+                      onChange={(e) => patchThread({ contact_id: e.target.value || null }, 'Contact updated on latest message.')}
                     >
                       <option value="">Not linked</option>
                       {(contacts.data || []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
@@ -400,7 +409,7 @@ function WhatsappInner({ phoneParam }) {
                     <Picker
                       aria-label="Linked property"
                       value={activeThread.data?.property_id || ''}
-                      onChange={(e) => patchThread({ property_id: e.target.value || null }, 'Property updated.')}
+                      onChange={(e) => patchThread({ property_id: e.target.value || null }, 'Property updated on latest message.')}
                     >
                       <option value="">Not linked</option>
                       {(properties.data || []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
@@ -412,7 +421,8 @@ function WhatsappInner({ phoneParam }) {
                   <ErrorNotice error={activeThread.error} />
                   {activeThread.loading ? <Loading /> : (
                     <>
-                      {(activeThread.data?.messages || []).map((m) => (
+                      {(older?.more ?? activeThread.data?.more) && <Button onClick={loadEarlier}>Earlier messages</Button>}
+                      {[...(older?.messages || []), ...(activeThread.data?.messages || [])].map((m) => (
                         <div
                           key={m.id}
                           className={cx(

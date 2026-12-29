@@ -1,5 +1,6 @@
 // The sums behind the strategy planner: month by month, what a portfolio could become. Pure functions.
 // Month 0 is the plan's `start` (YYYY-MM). `src/lib/strategyPlan.js` builds the input from records and your changes.
+import { calculateMonthlyPayment } from './amortisation.js';
 import { purchaseTax } from './tax.js';
 
 const pow = Math.pow;
@@ -75,6 +76,7 @@ export function simulate(input, route, months) {
   const typical = derive(A);
   const cover = (company) => (company ? A.icrCompany : A.icrPersonal);
   const props = A.homes.map((h) => ({
+    components: h.components?.map((c) => ({ ...c, rate: (c.rate ?? A.rate) + (c.fix == null ? A.shock : 0) })),
     id: h.id, name: h.name, old: true, company: h.company, value: h.value || 0, loan: h.loan || 0, rate: (h.rate ?? A.rate) + (h.fix == null ? A.shock : 0), after: h.after, fix: h.fix ?? null, pay: h.pay || 0,
     rent: h.rent || 0, letFrom: (h.letFrom || 0) + (h.empty ? A.letLate : 0), costs: h.costs ?? A.costs, refi: h.refi ?? null, newLoan: h.newLoan ?? null, sell: h.sell ?? null, cost: h.cost ?? null, was: h.loan || 0,
   }));
@@ -88,7 +90,9 @@ export function simulate(input, route, months) {
   const ev = (e) => events.push(e);
   const rentAt = (p, m) => p.rent * pow(1 + A.rentGrowth, m / 12);
   const netRent = (p, m) => (m >= p.letFrom ? rentAt(p, m) * (1 - p.costs) * (1 - A.empty) : 0);
-  const interest = (p, extra = 0) => (p.loan * (p.rate + extra)) / 12;
+  const interest = (p, extra = 0) => p.components?.length
+    ? p.components.reduce((sum, c) => sum + c.loan * (c.rate + extra) / 12, 0)
+    : p.loan * (p.rate + extra) / 12;
   const homesProfit = (m, extra = 0) => props.reduce((t, p) => t + netRent(p, m) - interest(p, extra), 0) - looseCost - A.overheads;
   // Unless you say otherwise a refinance stops where the rent, after costs, would still cover the interest if rates rose.
   const comfortable = (p, m) => Math.max(0, Math.floor((rentAt(p, m) * (1 - p.costs) * 12) / (rate + R.stress) / 500) * 500);
@@ -105,12 +109,15 @@ export function simulate(input, route, months) {
     if (m > 0) {
       for (const p of props) {
         const up = p.value * g; p.value += up; parts.growth += up;
-        const off = p.pay > 0 ? Math.min(p.loan, Math.max(0, p.pay - interest(p))) : 0; // a repayment loan falls each month
-        p.due = off;
+        p.due = 0;
+        for (const c of p.components?.length ? p.components : [p]) {
+          c.principal = c.pay > 0 ? Math.min(c.loan, Math.max(0, c.pay - interest(c))) : 0;
+          p.due += c.principal;
+        }
       }
       const grown = (funds * A.funds) / 12;
       const profit = homesProfit(m) - tax(m) + (Math.max(0, cash) * A.savings) / 12;
-      for (const p of props) if (p.due) { p.loan -= p.due; cash -= p.due; }
+      for (const p of props) if (p.due) { for (const c of p.components || []) c.loan -= c.principal; p.loan -= p.due; cash -= p.due; }
       funds += grown; cash += profit + A.monthly;
       parts.profit += profit + grown; parts.saved += A.monthly;
     }
@@ -134,7 +141,12 @@ export function simulate(input, route, months) {
         if (loan > 0) {
           const freed = loan - p.loan - fee;
           ev({ m, type: 'refi', row: p.id, id: `refi-${p.id}`, title: more && loan > p.loan ? `Refinance ${p.name}` : `New rate for ${p.name}`, amount: freed, loan, fee, most, was: p.loan, rate });
-          p.loan = loan; p.rate = rate; p.fix = null; p.pay = 0; cash += freed; parts.costs -= fee;
+          p.loan = loan; p.components = null; p.rate = rate; p.fix = null; p.pay = 0; cash += freed; parts.costs -= fee;
+        }
+      } else if (p.components?.length) {
+        for (const c of p.components) if (c.fix === m) {
+          c.rate = (c.after ?? A.rate + 0.015) + A.shock;
+          if (c.pay && c.term) c.pay = calculateMonthlyPayment(c.loan, c.rate * 100, Math.max(1, c.term - m), 'repayment');
         }
       } else if (p.fix === m && p.loan > 0) { p.rate = (p.after ?? A.rate + 0.015) + A.shock; }
     }
@@ -172,7 +184,15 @@ export function simulate(input, route, months) {
         if (spare > keep) { funds += spare - keep; cash -= spare - keep; }
       } else if (route === 'pay') { // the dearest loan first, up to 10% a year, which most lenders allow without a charge
         const p = props.filter((x) => x.loan > 0).sort((a, b) => b.rate - a.rate)[0]; const off = p ? Math.min(spare, p.was * 0.1 / 12, p.loan) : 0;
-        if (p) p.loan -= off;
+        if (p) {
+          p.loan -= off;
+          let left = off;
+          for (const c of [...(p.components || [])].sort((a, b) => b.rate - a.rate)) {
+            const paid = Math.min(c.loan, left);
+            c.loan -= paid;
+            left -= paid;
+          }
+        }
         cash -= off; if (!p) { funds += spare; cash -= spare; }
       } else { funds += spare; cash -= spare; }
     }

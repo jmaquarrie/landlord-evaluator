@@ -158,6 +158,7 @@ describe('whatsapp webhook, threads, approvals, and access control', () => {
     expect(queued.body.executor).toBe('app');
     expect(outboundCalls).toHaveLength(0); // never sends before approval
 
+    await db.query("INSERT INTO whatsapp_messages (id,thread_phone,direction,body) VALUES ('later','+447700900123','in','A separate question')");
     const approved = await decide(db, queued.body.id, { decision: 'approve' }, { actor: 'owner' });
     const done = await runAppExecutor(db, approved, {
       env,
@@ -167,6 +168,7 @@ describe('whatsapp webhook, threads, approvals, and access control', () => {
       },
     });
     expect(done.status).toBe('done');
+    expect((await db.query("SELECT status FROM whatsapp_messages WHERE id='later'")).rows[0].status).toBe('new');
     expect(outboundCalls).toHaveLength(1);
     expect(outboundCalls[0].url).toBe('https://n8n.example.test/webhook/wa');
     expect(outboundCalls[0].body.to).toBe('+447700900123');
@@ -188,7 +190,7 @@ describe('whatsapp webhook, threads, approvals, and access control', () => {
 
     const thread = (await call('GET', `/api/whatsapp/threads/${encodeURIComponent('+447700900123')}`, undefined, owner)).body;
     expect(thread.messages.filter((m) => m.direction === 'out')).toHaveLength(2);
-    expect(thread.unread_count).toBe(0);
+    expect(thread.unread_count).toBe(1); // the first inbound message still has no reply
   });
 
   it('sends through n8n at home with its own certificate, and shows why n8n could not send', async () => {

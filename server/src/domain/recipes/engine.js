@@ -1938,7 +1938,7 @@ async function executeStep(db, run, sr, step, { providers, now, baseUrl, steps =
     }
 
     case 'table.write':
-      return { status: 'succeeded', output: await writeToTable(db, { run, cfg, item: ctx.item }) };
+      return { status: 'succeeded', output: await writeToTable(db, { run, stepRun: sr, cfg, item: ctx.item }) };
 
     case 'email.send':
     case 'sms.send': {
@@ -2655,16 +2655,24 @@ async function registerStarts(db,recipe,date,now) {
       continue;
     }
     const key = ['trigger',recipe.id,source,row.id,date].join(':');
-    const started = await db.transaction(async tx=>{
-      const result = await tx.query(`INSERT INTO recipe_idempotency (key,provider,response)
-        VALUES ($1,'scheduler',$2) ON CONFLICT DO NOTHING RETURNING key`,[key,JSON.stringify({firedAt:now.toISOString()})]);
-      if (!result.rows.length) return false;
-      await startRun(tx, recipe.id, {actor:'scheduler',inputs,now});
-      return true;
-    });
+    const started = await scheduledStart(db, recipe, key, now, { inputs });
     if (started) count++;
   }
   return count;
+}
+
+// Claim and enqueue in one transaction. A failed enqueue must not consume the slot.
+async function scheduledStart(db, recipe, key, now, options = {}) {
+  return db.transaction(async (tx) => {
+    const claim = await tx.query(
+      `INSERT INTO recipe_idempotency (key, provider, response)
+       VALUES ($1, 'scheduler', $2) ON CONFLICT (key) DO NOTHING RETURNING key`,
+      [key, JSON.stringify({ firedAt: now.toISOString(), propertyId: options.propertyId })],
+    );
+    if (!claim.rows.length) return 0;
+    await startRun(tx, recipe.id, { ...options, actor: 'scheduler', now });
+    return 1;
+  });
 }
 
 async function checkTriggers(db, { now = new Date() } = {}) {
@@ -2681,14 +2689,7 @@ async function checkTriggers(db, { now = new Date() } = {}) {
     if (trig.kind === 'schedule' && trig.cron) {
       if (!cronMatchesLondon(trig.cron, lp)) continue;
       const key = `trigger:${recipe.id}:${lp.dateStr}:${lp.hour}:${lp.minute}`;
-      const existing = (await db.query('SELECT key FROM recipe_idempotency WHERE key = $1', [key])).rows[0];
-      if (existing) continue;
-      await db.query(
-        'INSERT INTO recipe_idempotency (key, provider, response) VALUES ($1, $2, $3) ON CONFLICT (key) DO NOTHING',
-        [key, 'scheduler', JSON.stringify({ firedAt: now.toISOString() })],
-      );
-      await startRun(db, recipe.id, { actor: 'scheduler', now });
-      triggered += 1;
+      triggered += await scheduledStart(db, recipe, key, now);
     } else if (trig.kind === 'relativeDate') {
       const offsetDays = Number(trig.offsetDays ?? 0);
       const targetDate = new Date(Date.parse(`${lp.dateStr}T00:00:00Z`) - offsetDays * 86400000)
@@ -2705,19 +2706,9 @@ async function checkTriggers(db, { now = new Date() } = {}) {
       );
       for (const prop of props) {
         const key = `trigger:${recipe.id}:${prop.id}:${targetDate}`;
-        const existing = (await db.query('SELECT key FROM recipe_idempotency WHERE key = $1', [key])).rows[0];
-        if (existing) continue;
-        await db.query(
-          'INSERT INTO recipe_idempotency (key, provider, response) VALUES ($1, $2, $3) ON CONFLICT (key) DO NOTHING',
-          [key, 'scheduler', JSON.stringify({ firedAt: now.toISOString(), propertyId: prop.id })],
-        );
-        await startRun(db, recipe.id, {
-          propertyId: prop.id,
-          inputs: { propertyId: prop.id, [field]: targetDate },
-          actor: 'scheduler',
-          now,
+        triggered += await scheduledStart(db, recipe, key, now, {
+          propertyId: prop.id, inputs: { propertyId: prop.id, [field]: targetDate },
         });
-        triggered += 1;
       }
     }
   }

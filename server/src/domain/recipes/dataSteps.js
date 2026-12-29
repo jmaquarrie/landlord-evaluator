@@ -160,7 +160,7 @@ async function readSource(key, { db, run, cfg, now, fetchImpl }) {
     case 'metrics':
       if (run.context?.metrics) return run.context.metrics;
       if (!id || !Object.hasOwn(ENROL_RECORD_BY_KEY, type)) fail('Attach a supported record to read its metrics.');
-      return (await profiles(db, type, await rulesOf(db), on)).get(id)?.metrics ?? fail('Record not found.');
+      return (await profiles(db, type, await rulesOf(db), on, id)).get(id)?.metrics ?? fail('Record not found.');
     case 'records':
     case 'deals': {
       const target = key === 'deals' ? 'deal' : cfg.recordType;

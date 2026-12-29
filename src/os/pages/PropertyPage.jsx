@@ -44,7 +44,7 @@ import { stored } from '../../lib/format.js';
 import { PropertyRentalRules } from './RentalRulesPage.jsx';
 import { Journey } from './Investor.jsx';
 import { TranscriptModal, formatLondonDateTime } from '../components/CallsInbox.jsx';
-import { endpoint, openRepairs } from '../plan/Maintenance.jsx';
+import { endpoint } from '../plan/Maintenance.jsx';
 import RecordSummary from '../components/RecordSummary.jsx';
 import QuickNote from '../components/QuickNote.jsx';
 import RecordCalls from '../components/RecordCalls.jsx';
@@ -62,7 +62,7 @@ export default function PropertyPage({ id, tab }) {
 function Property({ id, address }) {
   const session = useSession();
   const prop = useLoad(() => api.get(`/api/properties/${id}`), id);
-  const repairs = useLoad(() => (session.can('work') ? api.get(endpoint(id)).then(openRepairs).catch(() => 0) : Promise.resolve(0)), `open-repairs-${id}`);
+  const repairs = useLoad(() => (session.can('work') ? api.get(endpoint(id), { summary: 'repairs' }).then((r) => r.open).catch(() => null) : Promise.resolve(0)), `open-repairs-${id}`);
   if (prop.loading) return <SkeletonDetail />;
   if (prop.error) return <RecordError error={prop.error} name="Property" onRetry={prop.reload} back={{ label: 'properties', href: '#/portfolio' }} />;
   const p = prop.data;

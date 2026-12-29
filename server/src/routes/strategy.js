@@ -6,7 +6,7 @@ import { accessOf, actorOf } from './records.js';
 export default async function strategyRoutes(app, { db, env, fetchImpl }) {
   const who = (req) => { const access = accessOf(req); requireOwner(access); return { access, actor: actorOf(req) }; };
   app.get('/api/strategy', (req) => strategy(db, { ...who(req), env }));
-  app.put('/api/strategy/current', (req) => keepCurrent(db, req.body?.plan, who(req)));
+  app.put('/api/strategy/current', (req) => keepCurrent(db, req.body?.plan, { ...who(req), revision: req.body?.revision }));
   app.post('/api/strategy/plans', async (req, reply) => { const by = who(req); reply.code(201); return savePlan(db, req.body || {}, by); });
   app.put('/api/strategy/plans/:id', (req) => changePlan(db, req.params.id, req.body || {}, who(req)));
   app.delete('/api/strategy/plans/:id', (req) => deletePlan(db, req.params.id, who(req)));

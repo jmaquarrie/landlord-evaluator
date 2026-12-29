@@ -94,3 +94,12 @@ it('sends the assistant\'s own model with the prompt, because Vapi rejects a mod
   // Read once per assistant, not once per call.
   expect(assistantReads).toBe(1);
 });
+
+it('rotates the recovery window past twenty unfinished calls', async () => {
+  for (let i = 0; i < 21; i++) await queue('stalled-' + i);
+  const checked = new Set();
+  const provider = { name: 'vapi', apiKey: 'sample', async getCall(id) { checked.add(id); return { status: 'queued' }; } };
+  await collect(provider);
+  await collect(provider);
+  expect([...checked].filter((id) => id.startsWith('stalled-'))).toHaveLength(21);
+});

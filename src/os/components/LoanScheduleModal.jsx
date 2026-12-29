@@ -26,11 +26,11 @@ export default function LoanScheduleModal({ loan, onClose }) {
   const breakEven = d && newRate !== ''
     ? ercBreakEven({
       balance: d.estimatedBalance,
-      currentRatePct: loan.rate || 0,
+      currentRatePct: d.ratePct ?? loan.rate ?? 0,
       newRatePct: Number(newRate),
       ercPercent: ercPct !== '' ? Number(ercPct) : (d.ercPercent || 0),
       refinanceFeeGbp: Number(fee) || 0,
-      monthsLeftOnFix: Number(monthsLeft) || 12,
+      monthsLeftOnFix: monthsLeft === '' ? 12 : Number(monthsLeft),
     })
     : null;
 

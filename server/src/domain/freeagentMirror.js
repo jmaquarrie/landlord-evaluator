@@ -236,8 +236,9 @@ export function booksLines(lines, connected) {
 }
 
 /** The same rule as SQL, for queries that add up money in the database. */
-export const booksWhere = (alias) =>
-  `(${alias}.source = 'freeagent' OR ${alias}.entity_id NOT IN (SELECT entity_id FROM freeagent_connections))`;
+export function booksWhere(alias) {
+  return `(${alias}.source = 'freeagent' OR ${alias}.entity_id NOT IN (SELECT entity_id FROM freeagent_connections))`;
+}
 
 const norm = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 

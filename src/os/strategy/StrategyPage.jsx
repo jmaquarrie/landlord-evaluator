@@ -1,4 +1,4 @@
-// The strategy planner (decision 219). It fills the screen with no menus, and opens on a computer only.
+// The strategy planner (decision 219). It fills the screen with no menus, with a read-only forecast on smaller screens.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { goBack } from '../../router.js';
 import { Button, EmptyState, Glyph, Heading, IconButton, Segmented } from '../../components/ui.jsx';
@@ -23,25 +23,40 @@ function useComputer() {
   return on;
 }
 
-/** Only on a computer. Nothing is read from the server anywhere else. */
 export default function StrategyPage() {
   const computer = useComputer();
-  if (!computer) {
-    return (
-      <main className="grid min-h-screen place-items-center bg-paper p-4">
-        <EmptyState as="h1" title="Open Strategy on a computer" body="It needs a bigger screen and a mouse. If you are on a computer, make this window wider." action={<Button onClick={goBack}>Go back</Button>} />
-      </main>
-    );
-  }
-  return <Loader />;
-}
-
-function Loader() {
   const load = useLoad(() => api.get('/api/strategy'), 'strategy');
   if (load.error) return <main className="p-6"><Heading as="h1" size="page" className="mb-3">Strategy</Heading><ErrorNotice error={load.error} onRetry={load.reload} /><Button className="mt-3" onClick={goBack}>Go back</Button></main>;
   if (!load.data) return <main className="p-6"><Heading as="h1" size="page">Strategy</Heading><p role="status" className="mt-2 text-sm text-muted">Reading your records…</p></main>;
   if (!load.data.records.owners.length) return <main className="grid min-h-screen place-items-center p-4"><EmptyState as="h1" title="Add an owner first" body="The plan starts from who owns what. Add yourself or a company in Owners." action={<Button href="#/owners">Open owners</Button>} /></main>;
-  return <Planner data={load.data} />;
+  return computer ? <Planner data={load.data} /> : <PocketPlan data={load.data} />;
+}
+
+function PocketPlan({ data }) {
+  const { records, current } = data;
+  const plan = openPlan(current?.plan, records.start);
+  const input = planInput(plan, records);
+  const comparison = compare(input);
+  const route = comparison.all[plan.route] || comparison.all[comparison.best];
+  const move = nextMove(input, route);
+  return (
+    <main className="mx-auto max-w-xl space-y-5 p-4">
+      <Heading as="h1" size="page">Strategy</Heading>
+      <p className="text-sm text-muted">Estimated outcomes by the end of {input.until}. Open on a computer to edit the plan.</p>
+      {Object.values(comparison.all).map((r) => (
+        <section key={r.route} className="space-y-3 rounded-xl border border-line bg-paper p-4">
+          <Heading as="h2">{ROUTES[r.route].name}{r === route ? ' · Current plan' : ''}</Heading>
+          <dl className="grid grid-cols-2 gap-2 text-sm tabular-nums">
+            <dt>Net worth</dt><dd className="text-right">{about(r.end.net)}</dd>
+            <dt>Monthly income</dt><dd className="text-right">{monthly(r.end.income)}</dd>
+            <dt>Cash and funds</dt><dd className="text-right">{about(r.end.ready)}</dd>
+          </dl>
+        </section>
+      ))}
+      {move && <section><Heading as="h2">{move.title}</Heading><p className="text-sm">{move.body}</p></section>}
+      <Button onClick={goBack}>Go back</Button>
+    </main>
+  );
 }
 
 /** The same text for the same plan, whatever order its parts were set in: the database hands them back in its own order. */
@@ -78,12 +93,22 @@ function Planner({ data }) {
 
   // What is on screen is kept in the account, so it is there next time.
   const firstRun = useRef(true); const waiting = useRef(null); const latest = useRef(null);
-  const keep = useCallback(async (failed) => { clearTimeout(waiting.current); waiting.current = null; try { await api.put('/api/strategy/current', { plan: latest.current }); } catch (e) { failed?.(e); } }, []);
+  const revision = useRef(data.revision);
+  const queue = useRef(Promise.resolve());
+  const keep = useCallback(() => {
+    clearTimeout(waiting.current);
+    waiting.current = null;
+    const snapshot = latest.current;
+    queue.current = queue.current.then(async () => {
+      const saved = await api.put('/api/strategy/current', { plan: snapshot, revision: revision.current });
+      revision.current = saved.revision;
+    }).catch((e) => showToast(`Your plan couldn’t be saved. ${e.message}`, { tone: 'danger', duration: 8000 }));
+  }, []);
   latest.current = { plan, scenario: scenarioId, tab, started };
   useEffect(() => {
     if (firstRun.current) { firstRun.current = false; return; }
     clearTimeout(waiting.current);
-    waiting.current = setTimeout(() => keep((e) => showToast(`Your plan couldn’t be saved: ${e.message}`, { tone: 'danger', duration: 8000 })), 600);
+    waiting.current = setTimeout(keep, 600);
   }, [plan, scenarioId, tab, started, keep]);
   useEffect(() => () => { if (waiting.current) keep(); }, [keep]);
 

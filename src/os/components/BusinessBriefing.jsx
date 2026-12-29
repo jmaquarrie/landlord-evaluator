@@ -1,6 +1,6 @@
 // Unified Business briefing for Today: weekly AI note, 4-figure FigureRow, entity runway,
 // commercial watchlist, sortable Properties table, and 3-month Cashflow view behind one API call.
-import { lazy, Suspense, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import {
   Button,
   Caret,
@@ -101,9 +101,14 @@ export default function BusinessBriefing({ Card, day }) {
   const filter = { ...entityFilter(session), property_id: session.property?.id };
   const briefing = useLoad(
     () => api.get('/api/today/briefing', filter),
-    `today-briefing-${JSON.stringify(filter)}`,
+    `today-briefing-${JSON.stringify([filter, day])}`,
     { remember: true },
   );
+
+  useEffect(() => {
+    window.addEventListener('nectar:today', briefing.reload);
+    return () => window.removeEventListener('nectar:today', briefing.reload);
+  }, [briefing.reload]);
 
   const [tab, setTab] = useState('overview');
   const [sort, setSort] = useState({ key: 'equity', dir: 'desc' });
@@ -176,7 +181,7 @@ export default function BusinessBriefing({ Card, day }) {
   const weeklyItem = weekly?.summary || null;
 
   const rentHint = !rent.entryCount
-    ? 'No rent ledger entries this month'
+    ? rent.arrearsCount ? `${rent.arrearsCount} earlier payments overdue` : 'No rent ledger entries this month'
     : rent.arrearsCount > 0
       ? `${rent.collectedPct ?? 0}% · ${rent.arrearsCount} in arrears`
       : `${rent.collectedPct ?? 0}% collected · on track`;
@@ -187,7 +192,7 @@ export default function BusinessBriefing({ Card, day }) {
 
   const equityHint = totals.propertyCount === 0
     ? 'No properties yet'
-    : `${totals.ltv != null ? `${totals.ltv}% LTV` : 'LTV unknown'} · ${totals.propertyCount} ${totals.propertyCount === 1 ? 'property' : 'properties'}`;
+    : totals.value == null || totals.debt == null ? 'Missing property values or loan balances' : `${totals.ltv != null ? `${totals.ltv}% LTV` : 'LTV unknown'} · ${totals.propertyCount} ${totals.propertyCount === 1 ? 'property' : 'properties'}`;
 
   const sortedProperties = [...properties].sort((a, b) => {
     const mul = sort.dir === 'asc' ? 1 : -1;
@@ -416,8 +421,8 @@ export default function BusinessBriefing({ Card, day }) {
                 <tfoot className="border-t border-line font-semibold">
                   <tr>
                     <td className="text-xs text-muted">Total</td>
-                    <td className="text-right tabular-nums">{money(totals.value)}</td>
-                    <td className="text-right tabular-nums">{money(totals.debt)}</td>
+                    <td className="text-right tabular-nums">{cash(totals.value)}</td>
+                    <td className="text-right tabular-nums">{cash(totals.debt)}</td>
                     <td className="text-right tabular-nums">{totals.equity != null ? money(totals.equity) : '—'}</td>
                     <td className="text-right tabular-nums">{totals.ltv != null ? `${totals.ltv}%` : '—'}</td>
                     <td className={cx('text-right tabular-nums', currentCf.net < 0 ? 'text-rose-700' : 'text-emerald-700')}>

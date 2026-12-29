@@ -41,7 +41,8 @@ function lookupModelPrice(table, model) {
 
 /** Price of a call from settings.model_costs (preferred) or ai_budget.pricesPerMillionTokensGbp, else "default". */
 export function costOf(cfg, model, promptTokens, completionTokens, modelCosts = null) {
-  const mc = lookupModelPrice(modelCosts, model);
+  const mc = lookupModelPrice(modelCosts, model)
+    || (!lookupModelPrice(cfg?.pricesPerMillionTokensGbp, model) && lookupModelPrice(DEFAULT_MODEL_COSTS, model));
   if (mc && typeof mc === 'object') {
     const inRate = Number(mc.in ?? mc.input) || 0;
     const outRate = Number(mc.out ?? mc.output) || 0;
@@ -57,6 +58,7 @@ export function costOf(cfg, model, promptTokens, completionTokens, modelCosts = 
 export async function budgetStatus(db, { at = new Date() } = {}) {
   const cfg = (await setting(db, 'ai_budget')) || {};
   const from = monthStart(at);
+  const prices = await setting(db, 'model_costs');
   const rows = (await db.query(
     'SELECT job, model, count(*)::int AS calls, sum(prompt_tokens)::int AS prompt_tokens, sum(completion_tokens)::int AS completion_tokens, sum(cost_gbp) AS cost FROM ai_usage WHERE at >= $1 GROUP BY job, model ORDER BY job, model',
     [from],
@@ -66,12 +68,15 @@ export async function budgetStatus(db, { at = new Date() } = {}) {
   )).rows.map((r) => r.model);
   const spent = round4(rows.reduce((s, r) => s + r.cost, 0));
   const cap = Number(cfg.monthlyCapGbp) || 0;
+  const reserved = Number((await db.query('SELECT sum(amount) AS total FROM ai_reservations WHERE expires_at>now()')).rows[0].total || 0);
   return {
-    month: from.slice(0, 7), cap, spent, remaining: cap ? round4(Math.max(0, cap - spent)) : null,
+    month: from.slice(0, 7), cap, spent, reserved, remaining: cap ? round4(Math.max(0, cap - spent - reserved)) : null,
     usedPercent: cap ? Math.round((spent / cap) * 100) : null,
     warn: cap ? spent >= (cap * (Number(cfg.warnAtPercent) || 80)) / 100 : false,
     over: cap ? spent >= cap : false,
     tokens: rows.reduce((s, r) => s + r.prompt_tokens + r.completion_tokens, 0),
+    unpriced: models.filter((m) => !lookupModelPrice(cfg.pricesPerMillionTokensGbp, m)
+      && !lookupModelPrice(prices, m) && !lookupModelPrice(DEFAULT_MODEL_COSTS, m)),
     byJob: rows,
     models,
     defaultModelCosts: DEFAULT_MODEL_COSTS,
@@ -82,7 +87,7 @@ export async function budgetStatus(db, { at = new Date() } = {}) {
 export async function allowance(db, { estimateGbp = 0 } = {}) {
   const b = await budgetStatus(db);
   const est = Number(estimateGbp) || 0;
-  const allowed = est <= 0 || !b.cap || b.spent + est <= b.cap;
+  const allowed = est <= 0 || !b.cap || est <= b.remaining;
   return { allowed, ...b, estimateGbp: est, reason: allowed ? null : `Monthly AI cap of £${b.cap} would be passed (spent £${b.spent})` };
 }
 
@@ -106,9 +111,31 @@ export async function checkBudget(db, model) {
     const paid = costOf(cfg || {}, model, 1e6, 1e6, modelCosts || {}) > 0;
     if (paid) {
       const b = await budgetStatus(db);
-      if (b.over) throw new HttpError(429, `Monthly AI cap of £${b.cap} reached (spent £${b.spent}). Raise it in Settings > Assistant or use a free model.`);
+      if (b.over || b.remaining === 0) throw new HttpError(429, `Monthly AI cap of £${b.cap} reached (spent £${b.spent}). Raise it in Settings > Assistant or use a free model.`);
     }
   }
+}
+
+// Hold estimates only while a paid job is in flight. No database lock spans a provider call.
+async function reserve(db, model, input, maxTokens) {
+  if (!db) return null;
+  const [cfg, rates] = await Promise.all([setting(db, 'ai_budget'), setting(db, 'model_costs')]);
+  if (!(Number(cfg?.monthlyCapGbp) > 0) || costOf(cfg, model, 1e6, 1e6, rates) <= 0) return null;
+  const limit = Number(maxTokens) > 0 ? Number(maxTokens) : Number(cfg.maxOutputTokens) || 4096;
+  const amount = Math.max(0.0001, costOf(cfg, model, Buffer.byteLength(input()) + 256, limit, rates));
+  const id = newId();
+  return db.transaction(async (tx) => {
+    await tx.query("SELECT pg_advisory_xact_lock(hashtext('nectar-ai-reservation'))");
+    await tx.query('DELETE FROM ai_reservations WHERE expires_at<=now()');
+    const usage = (await tx.query(`SELECT
+      coalesce((SELECT sum(cost_gbp) FROM ai_usage WHERE at >= $1),0) +
+      coalesce((SELECT sum(amount) FROM ai_reservations),0) AS total`, [monthStart()])).rows[0];
+    if (round4(Number(usage.total) + amount) > Number(cfg.monthlyCapGbp)) {
+      throw new HttpError(429, 'Monthly AI cap would be exceeded including pending jobs. Check Settings > Assistant.');
+    }
+    await tx.query("INSERT INTO ai_reservations VALUES ($1,$2,now()+interval '30 minutes')", [id, amount]);
+    return { id, amount, limit };
+  });
 }
 
 /**
@@ -117,10 +144,18 @@ export async function checkBudget(db, model) {
  */
 export async function chatJson({ runSupport, ai, system, user, images = null, fetchImpl = fetch, db = null, job = 'other', actor = 'app', maxTokens = null, signal, idempotencyKey }) {
   if (!ai?.url || !ai?.model) throw new Error('No AI model set up');
-  await checkBudget(db, ai.model);
   const fullSystem = ai.context && String(ai.context).trim()
     ? `${String(ai.context).trim()}\n\n${system}`
     : system;
+  const hold = await reserve(db, ai.model, () => JSON.stringify([fullSystem, user, images]), maxTokens);
+  if (hold) maxTokens = hold.limit;
+  const settle = async (usage) => {
+    if (!hold) return logUsage(db, usage);
+    await db.transaction(async (tx) => {
+      await logUsage(tx, usage);
+      await tx.query('DELETE FROM ai_reservations WHERE id=$1', [hold.id]);
+    });
+  };
   let res;
   try {
     res = runSupport ? await runCompletion({ai,system:fullSystem,user,fetchImpl,signal,idempotencyKey,support:runSupport}) : await fetchImpl(`${ai.url.replace(/\/$/, '')}/chat/completions`, {
@@ -136,7 +171,7 @@ export async function chatJson({ runSupport, ai, system, user, images = null, fe
       }),
     });
   } catch (err) {
-    if (db) await logUsage(db, { job, provider: hostOf(ai.url), model: ai.model, actor, ok: false, note: err.message });
+    if (db) await settle({ job, provider: hostOf(ai.url), model: ai.model, actor, ok: false, note: err.message });
     throw err;
   }
   let result, data, error;
@@ -152,10 +187,12 @@ export async function chatJson({ runSupport, ai, system, user, images = null, fe
     }
   } else error = new HttpError(502, 'The AI provider returned HTTP ' + res.status + '. Check the model settings.');
   if (db) {
-    await logUsage(db, {
+    const estimated = hold && res.ok && (data?.usage?.prompt_tokens == null || data?.usage?.completion_tokens == null);
+    await settle({
+      ...(estimated ? { costGbp: hold.amount } : {}),
       job, provider: hostOf(ai.url), model: data?.runtime?.model || ai.model, actor, ok: !error,
       promptTokens: data?.usage?.prompt_tokens, completionTokens: data?.usage?.completion_tokens,
-      note: error?.message || null,
+      note: error?.message || (estimated ? 'Estimated cost. Provider omitted usage.' : null),
     });
   }
   if (error) throw error;

@@ -173,6 +173,19 @@ describe('a table filled by a recipe', () => {
     expect((await rowsOf(table.id))[0]).toMatchObject({ label: 'Sample Ltd', status: 'ready', values: { price: 50, insured: true } });
   });
 
+  it('replays an unkeyed table write without duplicating its row', async () => {
+    const { writeToTable } = await import('../src/domain/dataTables.js');
+    const recipe = await createRecipe(db, { name: 'Quotes', steps: [{ id: 'note', type: 'log', config: { text: 'Hello' } }] });
+    const run = await startRun(db, recipe.id, { now: clock });
+    const input = { run, stepRun: { id: 'first' }, cfg: { table: 'Retry test', row: { Name: 'Sample' } } };
+    const first = await writeToTable(db, input);
+    const again = await writeToTable(db, input);
+    expect(again.rowId).toBe(first.rowId);
+    await writeToTable(db, { ...input, stepRun: { id: 'second' } });
+    expect(await rowsOf(first.tableId)).toHaveLength(2);
+    await settle();
+  });
+
   it('saves nothing in a dry run', async () => {
     const table = await newTable('Dry');
     const recipe = await quotes(table);

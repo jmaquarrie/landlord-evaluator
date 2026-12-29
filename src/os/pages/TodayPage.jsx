@@ -365,11 +365,11 @@ function Dashboard() {
   const boxIds = cards.boxes.filter((id) => boxById(id) && canShowBox(session, boxById(id)));
   const figures = useLoad(() => api.get('/api/today/boxes', { ...filter, ids: [PROFIT_THIS_MONTH, ...boxIds].join(',') }), `today-boxes-${JSON.stringify([filter, day, boxIds])}`);
   useEffect(()=>{
-    const refresh = () => { if(!document.hidden) { data.reload(); figures.reload(); } };
+    const refresh = () => { if(!document.hidden) { data.reload(); figures.reload(); window.dispatchEvent(new Event('nectar:today')); } };
     window.addEventListener('focus',refresh);
     const interval = setInterval(refresh,60000);
     return ()=>{window.removeEventListener('focus',refresh);clearInterval(interval);};
-  },[data.reload]);
+  },[data.reload,figures.reload]);
 
   if (data.loading && !data.data) return <div className="space-y-4"><SkeletonStats count={4} /><SkeletonCards count={3} /></div>;
   if (!data.data) return <ErrorNotice error={data.error} onRetry={data.reload} />;

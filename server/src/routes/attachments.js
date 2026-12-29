@@ -213,10 +213,10 @@ export default async function attachmentRoutes(app, { db, attachmentsDir, storag
 
   app.delete('/api/attachments/file/:id', async (req) => {
     const row = await load(req, 'write');
-    if ((await db.query("SELECT 1 FROM signing_requests WHERE attachment_id = $1 AND status IN ('sent', 'viewed', 'signed')", [row.id])).rows.length) {
+    if ((await db.query("SELECT 1 FROM signing_requests WHERE (attachment_id = $1 OR certificate_attachment_id = $1) AND status IN ('sent', 'viewed', 'signed')", [row.id])).rows.length) {
       throw new HttpError(409, 'This file was sent for signing, so it is kept. If it is not signed yet, cancel the signing link first.');
     }
-    await db.query('DELETE FROM signing_requests WHERE attachment_id = $1', [row.id]);
+    await db.query("DELETE FROM signing_requests WHERE attachment_id = $1 AND status IN ('revoked','expired','declined')", [row.id]);
     await db.query('DELETE FROM attachments WHERE id = $1', [row.id]);
     await storage.remove(row);
     await audit(db, { actor: actorOf(req), action: 'detach', recordType: row.record_type, recordId: row.record_id, before: row });

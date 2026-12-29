@@ -64,16 +64,17 @@ export async function netWorth(db, { at, entityIds = null }) {
     const debt = pLoans.reduce((t, l) => t + (Number(l.balance) || 0), 0);
     const estChecks = pLoans.map((l) => currentEstimatedBalance(l, at));
     const estimatedDebt = estChecks.reduce((t, c) => t + c.balance, 0);
+    const debtKnown = pLoans.every((l) => l.balance != null);
     const debtIsEstimate = estChecks.some((c) => c.isEstimate);
     const capitalSpend = Number(capital.find((c) => c.property_id === p.id)?.spend) || 0;
     const baseCost = p.purchase_price != null ? round2(Number(p.purchase_price) + (Number(p.purchase_costs) || 0) + capitalSpend) : null;
     return {
       property_id: p.id, entity_id: p.entity_id, name: p.name,
       value, valuedOn: v?.valued_on || (value != null ? p.acquired_on : null), valueSource: v ? v.source : value != null ? 'purchase price' : null,
-      debt: round2(debt), estimatedDebt: round2(estimatedDebt), debtIsEstimate,
-      equity: value != null ? round2(value - debt) : null,
-      estimatedEquity: value != null ? round2(value - estimatedDebt) : null,
-      ltv: value ? Math.round((debt / value) * 1000) / 10 : null,
+      debtKnown, debt: round2(debt), estimatedDebt: round2(estimatedDebt), debtIsEstimate,
+      equity: value != null && debtKnown ? round2(value - debt) : null,
+      estimatedEquity: value != null && debtKnown ? round2(value - estimatedDebt) : null,
+      ltv: value && debtKnown ? Math.round((debt / value) * 1000) / 10 : null,
       baseCost, capitalSpend: round2(capitalSpend),
       gain: value != null && baseCost != null ? round2(value - baseCost) : null,
     };
@@ -95,7 +96,7 @@ export async function netWorth(db, { at, entityIds = null }) {
       cashKnown: position.cash != null, cashSource: position.cashSource, cashOn: position.cashOn, cashMissing: position.cashMissing,
       properties: mine, value: round2(value), debt: round2(debt), estimatedDebt: round2(estimatedDebt), debtIsEstimate,
       cash: round2(cash), equity: round2(value - debt + cash), estimatedEquity: round2(value - estimatedDebt + cash),
-      ltv: value ? Math.round((propertyDebt / value) * 1000) / 10 : null,
+      ltv: value && mine.every((p) => p.value != null && p.debtKnown) ? Math.round((propertyDebt / value) * 1000) / 10 : null,
       unvalued: mine.filter((p) => p.value == null).map((p) => p.name),
       owners: lookThrough(shares.filter((s) => s.entity_id === e.id), at),
     };
@@ -104,7 +105,7 @@ export async function netWorth(db, { at, entityIds = null }) {
   const persons = perPerson(entityRows, people);
   const household = entityRows.reduce((t, e) => ({ value: t.value + e.value, debt: t.debt + e.debt, cash: t.cash + e.cash, equity: t.equity + e.equity }), { value: 0, debt: 0, cash: 0, equity: 0 });
   for (const k of Object.keys(household)) household[k] = round2(household[k]);
-  household.ltv = household.value ? Math.round(((household.debt) / household.value) * 1000) / 10 : null;
+  household.ltv = household.value && propRows.every((p) => p.value != null && p.debtKnown) ? Math.round(((household.debt) / household.value) * 1000) / 10 : null;
   return {
     at,
     entities: entityRows,

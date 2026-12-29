@@ -279,7 +279,7 @@ export async function addToTable(db, { run, stepRun, cfg, item = null, llm }) {
  * The "Write to a table" step. The table is found by name, or made the first time. A row with the same key in the
  * same run is updated rather than added again, so one person keeps one row as more is learnt about them.
  */
-export async function writeToTable(db, { run, cfg, item = null }) {
+export async function writeToTable(db, { run, stepRun, cfg, item = null }) {
   const name = nameFrom(cfg.table);
   const typeOf = new Map((Array.isArray(cfg.columns) ? cfg.columns : []).map((c) => [String(c?.label ?? c).trim().toLowerCase(), c?.type]));
   const given = Object.entries(cfg.row || {}).map(([label, value]) => [String(label).trim().slice(0, 60), value]).filter(([label]) => label);
@@ -308,9 +308,10 @@ export async function writeToTable(db, { run, cfg, item = null }) {
     const label = labelFrom(cfg.label) || labelFrom(item?.name || item?.company) || labelFrom(run.item_label);
     const key = cfg.key ? column(String(cfg.key))?.key : null;
     if (cfg.key && (!key || values[key] === undefined)) throw stop(`The row has nothing in “${cfg.key}”, which is what tells one row from another.`);
-    await hasRoom(tx, table.id);
     const owner = run.parent_run_id || run.id;
-    const rowKey = key ? `key:${String(values[key]).trim().toLowerCase()}`.slice(0, 400) : null;
+    const rowKey = key ? `key:${String(values[key]).trim().toLowerCase()}`.slice(0, 400) : `step:${stepRun.id}`;
+    const prior = await tx.query('SELECT id FROM data_table_rows WHERE table_id=$1 AND run_id=$2 AND row_key=$3', [table.id, owner, rowKey]);
+    if (!prior.rows.length) await hasRoom(tx, table.id);
     const { rows } = await tx.query(
       `INSERT INTO data_table_rows (id, table_id, label, "values", run_id, row_key, source) VALUES ($1, $2, $3, $4, $5, $6, '{"kind":"step"}')
        ON CONFLICT (table_id, run_id, row_key) WHERE row_key IS NOT NULL

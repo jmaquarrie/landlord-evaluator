@@ -117,6 +117,7 @@ describe('built-in e-signature signing links', () => {
     expect(signed.status).toBe(200);
     expect(signed.body.status).toBe('signed');
     expect(signed.body.certificate_attachment_id).toBeTruthy();
+    expect((await call('DELETE', `/api/attachments/file/${signed.body.certificate_attachment_id}`, undefined, owner)).status).toBe(409);
 
     // Audit Certificate PDF streams cleanly.
     const certRes = await call('GET', `/api/public/sign/${rawToken}/certificate`);

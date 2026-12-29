@@ -319,6 +319,11 @@ it('automatically cleans only lost and dropped deals after 14 days', async()=>{
   }
   const {cleanClosedFiles}=await import('../src/domain/dealFiles.js');
   const removed=[];
+  await expect(cleanClosedFiles(db,{remove(file) {
+    if (file.id === 'expired') throw new Error('Offline');
+    removed.push(file.id);
+  }},now)).rejects.toThrow('cleanup');
+  expect((await db.query('SELECT id FROM pending_file_removals')).rows).toEqual([{id:'expired'}]);
   await cleanClosedFiles(db,{remove:file=>removed.push(file.id)},now);
   expect(removed.sort()).toEqual(['boundary','closedLost','expired']);
   expect((await db.query('SELECT id FROM attachments WHERE id=ANY($1::text[])',[cases.map(c=>c[0])])).rows).toHaveLength(6);

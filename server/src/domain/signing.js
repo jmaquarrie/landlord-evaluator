@@ -267,9 +267,10 @@ export async function getPublicSigning(db, token) {
   let viewedAt = row.viewed_at;
   if (status === 'sent') {
     const upd = (await db.query(
-      "UPDATE signing_requests SET status = 'viewed', viewed_at = now(), updated_at = now() WHERE id = $1 RETURNING status, viewed_at",
+      "UPDATE signing_requests SET status = 'viewed', viewed_at = now(), updated_at = now() WHERE id = $1 AND status = 'sent' RETURNING status, viewed_at",
       [row.id],
     )).rows[0];
+    if (!upd) return getPublicSigning(db, token);
     status = upd.status;
     viewedAt = upd.viewed_at;
     await audit(db, { actor: `signer:${row.signer_email}`, action: 'signing_viewed', recordType: row.record_type, recordId: row.record_id, after: { id: row.id } });
@@ -332,49 +333,51 @@ export async function completePublicSigning(db, storage, token, body = {}, { ip 
     signaturePngBytes: sigPngBytes,
   });
 
-  // Taken in one step, so two people pressing Sign at once can't both sign.
-  const taken = await db.query(
-    `UPDATE signing_requests
-        SET status = 'signed',
-            signed_at = $2,
-            signed_ip = $3,
-            signed_user_agent = $4,
-            signature_type = $5,
-            signature_text = $6,
-            signature_image_data = $7,
-            updated_at = now()
-      WHERE id = $1 AND status IN ('sent', 'viewed')
-      RETURNING id`,
-    [row.id, signedAtIso, ip || null, userAgent ? String(userAgent).slice(0, 300) : null, sigType, sigText, sigDataUrl],
-  );
-  if (!taken.rows.length) throw new HttpError(410, 'This document has already been signed.');
-
   const certId = newId();
   const certFilename = `signed-certificate-${row.id}.pdf`;
   const storageKey = path.join(row.record_type, String(row.record_id).replace(/[^\w-]/g, '_'), `${certId}-${certFilename}`);
+  const where = await storage.save({ id: certId, record_type: row.record_type, record_id: row.record_id, filename: certFilename, mime: 'application/pdf', storage_key: storageKey }, certBuf);
+  // Store the PDF before opening a transaction. Only the winning signer publishes it.
   try {
-    const where = await storage.save({ id: certId, record_type: row.record_type, record_id: row.record_id, filename: certFilename, mime: 'application/pdf', storage_key: storageKey }, certBuf);
-    await db.query(
-      `INSERT INTO attachments (id, record_type, record_id, filename, mime, size, storage, storage_key, tags, drive_file_id)
-       VALUES ($1,$2,$3,$4,'application/pdf',$5,$6,$7,$8,$9)`,
-      [certId, row.record_type, row.record_id, certFilename, certBuf.length, where.storage, storageKey, ['signed-certificate'], where.drive_file_id],
-    );
-    await db.query('UPDATE signing_requests SET certificate_attachment_id = $2 WHERE id = $1', [row.id, certId]);
+    await db.transaction(async (tx) => {
+      // Taken in one step, so two people pressing Sign at once can't both sign.
+      const taken = await tx.query(
+        `UPDATE signing_requests
+            SET status = 'signed',
+                signed_at = $2,
+                signed_ip = $3,
+                signed_user_agent = $4,
+                signature_type = $5,
+                signature_text = $6,
+                signature_image_data = $7,
+                updated_at = now()
+          WHERE id = $1 AND expires_at > now() AND status IN ('sent', 'viewed')
+          RETURNING id`,
+        [row.id, signedAtIso, ip || null, userAgent ? String(userAgent).slice(0, 300) : null, sigType, sigText, sigDataUrl],
+      );
+      if (!taken.rows.length) throw new HttpError(410, 'This document has already been signed.');
+
+      await tx.query(
+        `INSERT INTO attachments (id, record_type, record_id, filename, mime, size, storage, storage_key, tags, drive_file_id)
+         VALUES ($1,$2,$3,$4,'application/pdf',$5,$6,$7,$8,$9)`,
+        [certId, row.record_type, row.record_id, certFilename, certBuf.length, where.storage, storageKey, ['signed-certificate'], where.drive_file_id],
+      );
+      await tx.query('UPDATE signing_requests SET certificate_attachment_id = $2 WHERE id = $1', [row.id, certId]);
+      await audit(tx, {
+        actor: `signer:${row.signer_email}`,
+        action: 'signing_completed',
+        recordType: row.record_type,
+        recordId: row.record_id,
+        after: { id: row.id, signature_type: sigType, document_sha256: row.document_sha256, certificate_attachment_id: certId },
+      });
+
+    });
   } catch (err) {
-    // No certificate, no signature: the signer can press Sign again.
-    await db.query(
-      `UPDATE signing_requests SET status = 'viewed', signed_at = NULL, signed_ip = NULL, signed_user_agent = NULL,
-              signature_type = NULL, signature_text = NULL, signature_image_data = NULL WHERE id = $1`, [row.id]);
+    // A disconnect at commit is ambiguous. Never remove a possibly published file.
+    const stored = await db.query('SELECT id FROM attachments WHERE id=$1', [certId]).catch(() => null);
+    if (stored && !stored.rows.length) await storage.remove({ id: certId, storage_key: storageKey, ...where });
     throw err;
   }
-
-  await audit(db, {
-    actor: `signer:${row.signer_email}`,
-    action: 'signing_completed',
-    recordType: row.record_type,
-    recordId: row.record_id,
-    after: { id: row.id, signature_type: sigType, document_sha256: row.document_sha256, certificate_attachment_id: certId },
-  });
 
   return {
     status: 'signed',

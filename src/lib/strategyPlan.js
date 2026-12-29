@@ -60,7 +60,10 @@ function homeInput(h, own = {}, start) {
   const empty = own.letFrom != null ? own.letFrom > 0 : h.empty;
   const loan = own.loan ?? h.loan;
   return {
-    ...h, value: own.value ?? h.value, rent: own.rent ?? h.rent, loan, rate: own.rate ?? h.rate, fix: fix != null && fix >= 0 ? fix : null, empty,
+    ...h, components: own.loan != null || own.rate != null ? null : h.components?.map((c) => ({
+      ...c, fix: c.fixedUntil ? monthIndex(start, c.fixedUntil) : null,
+    })),
+    value: own.value ?? h.value, rent: own.rent ?? h.rent, loan, rate: own.rate ?? h.rate, fix: fix != null && fix >= 0 ? fix : null, empty,
     letFrom: own.letFrom ?? (h.empty ? 1 : 0),
     // By itself a home is refinanced when its fixed rate ends. "Never" is -1.
     refi: own.refi != null ? (own.refi < 0 ? null : own.refi) : loan > 0 && fix != null && fix >= 0 ? fix : null,

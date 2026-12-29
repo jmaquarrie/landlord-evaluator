@@ -1,7 +1,7 @@
 import { saveEdits, writeState } from '../src/domain/state.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { connectMemory, migrate } from '../src/db.js';
-import { emitRecipeEvent, matchesEventFilter } from '../src/domain/recipes/engine.js';
+import { emitRecipeEvent, matchesEventFilter, tickScheduler } from '../src/domain/recipes/engine.js';
 import { validateRecipe } from '../src/domain/recipes/validation.js';
 
 describe('Event-driven recipe triggers', () => {
@@ -16,6 +16,23 @@ describe('Event-driven recipe triggers', () => {
 
   afterAll(async () => {
     await db?.close();
+  });
+
+  it('rolls back a failed schedule claim and enqueues one run per minute', async () => {
+    await db.query(`INSERT INTO recipes (id,slug,name,version,enabled,is_example,trigger,steps)
+      VALUES ('timer','timer','Timer',1,true,false,$1,$2)`, [
+      JSON.stringify({kind:'schedule',cron:'* * * * *'}),
+      JSON.stringify([{id:'log',type:'log',name:'Log'}]),
+    ]);
+    const now = new Date('2026-12-01T08:00:00Z');
+    const tick = (adapter) => tickScheduler(adapter, { now, maxSteps: 0, providers: { dryRun: true } });
+    const broken = { ...db, transaction: (fn) => db.transaction(async (tx) => {
+      await fn(tx);
+      throw new Error('Simulated rollback');
+    }) };
+    await expect(tick(broken)).rejects.toThrow('Simulated rollback');
+    await Promise.all([tick(db), tick(db)]);
+    expect((await db.query("SELECT id FROM recipe_runs WHERE recipe_id='timer'")).rows).toHaveLength(1);
   });
 
   it('validates event trigger names', () => {

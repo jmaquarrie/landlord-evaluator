@@ -19,10 +19,11 @@ const group = (rows, key) => {
 };
 const day = (v) => new Date(v).toISOString().slice(0, 10);
 const percentage = (a, b) => (b > 0 && a != null ? round((100 * a) / b) : null);
-export async function profiles(db, type, rules, on) {
+export async function profiles(db, type, rules, on, recordId = null) {
   const rows = async (sql) => (await db.query(sql)).rows;
   const r = resource(ENROL_RECORD_BY_KEY[type].path);
-  const records = await rows('SELECT * FROM ' + r.table + (r.softDelete ? ' WHERE deleted_at IS NULL' : ''));
+  const records = (await db.query('SELECT * FROM ' + r.table + ' WHERE true'
+    + (r.softDelete ? ' AND deleted_at IS NULL' : '') + (recordId ? ' AND id=$1' : ''), recordId ? [recordId] : [])).rows;
   const days = (date) => (date ? Math.round((Date.parse(day(date)) - Date.parse(on)) / 86400000) : null);
   const index = async (sql, key = 'property_id') => group(await rows(sql), key);
   const byId = new Map(records.map((rec) => [rec.id, rec]));
@@ -66,8 +67,8 @@ export async function profiles(db, type, rules, on) {
       const mine = loans(p.id).filter((l) => l.entity_id === p.entity_id);
       const next = mine.find((l) => l.fixed_until >= on);
       const debt =
-        mine.length && mine.every((l) => l.balance != null) ? round(mine.reduce((n, l) => n + Number(l.balance), 0)) : null;
-      const valuation = numeric(valuations(p.id).find((v) => v.valued_on <= on)?.amount);
+        mine.every((l) => l.balance != null) ? round(mine.reduce((n, l) => n + Number(l.balance), 0)) : null;
+      const valuation = numeric(valuations(p.id).find((v) => v.valued_on <= on)?.amount ?? p.purchase_price);
       const equity = valuation != null && debt != null ? round(valuation - debt) : null;
       Object.assign(p.metrics, {
         capital: capital.get(p.entity_id) ?? null,

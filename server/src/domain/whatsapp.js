@@ -222,45 +222,25 @@ export async function listThreads(db, { status, q, contact_id, property_id, limi
   if (property_id) { params.push(property_id); where.push(`m.property_id = $${params.length}`); }
 
   const lim = Math.min(Math.max(Number(limit) || 100, 1), 250);
+  // Rank only the visible messages, then load the body for one message per phone.
   const { rows } = await db.query(
-    `SELECT m.*, c.name AS contact_name, p.name AS property_name
-       FROM whatsapp_messages m
-       LEFT JOIN contacts c ON c.id = m.contact_id
-       LEFT JOIN properties p ON p.id = m.property_id
-      WHERE ${where.join(' AND ')}
-      ORDER BY m.received_at DESC`,
-    params,
+    `WITH ranked AS (
+       SELECT m.id, row_number() OVER w AS pos,
+         count(*) OVER phone AS message_count,
+         count(*) FILTER (WHERE direction='in' AND status='new') OVER phone AS unread_count
+       FROM whatsapp_messages m WHERE ${where.join(' AND ')}
+       WINDOW phone AS (PARTITION BY m.thread_phone), w AS (phone ORDER BY m.received_at DESC, m.id DESC)
+     )
+     SELECT m.thread_phone, m.contact_id, c.name AS contact_name, m.sender_name,
+       m.property_id, p.name AS property_name, m.entity_id, m.body AS last_message,
+       m.direction AS last_direction, m.received_at AS last_at, m.status,
+       r.unread_count::int, r.message_count::int
+     FROM ranked r JOIN whatsapp_messages m ON m.id=r.id
+     LEFT JOIN contacts c ON c.id=m.contact_id LEFT JOIN properties p ON p.id=m.property_id
+     WHERE r.pos=1 ORDER BY m.received_at DESC, m.id DESC`, params,
   );
 
-  const byPhone = new Map();
-  for (const m of rows) {
-    let t = byPhone.get(m.thread_phone);
-    if (!t) {
-      t = {
-        thread_phone: m.thread_phone,
-        contact_id: m.contact_id,
-        contact_name: m.contact_name,
-        sender_name: m.sender_name,
-        property_id: m.property_id,
-        property_name: m.property_name,
-        entity_id: m.entity_id,
-        last_message: m.body,
-        last_direction: m.direction,
-        last_at: m.received_at,
-        status: m.status,
-        unread_count: 0,
-        message_count: 0,
-      };
-      byPhone.set(m.thread_phone, t);
-    }
-    t.message_count++;
-    if (m.direction === 'in' && m.status === 'new') t.unread_count++;
-    if (!t.contact_id && m.contact_id) { t.contact_id = m.contact_id; t.contact_name = m.contact_name; }
-    if (!t.property_id && m.property_id) { t.property_id = m.property_id; t.property_name = m.property_name; t.entity_id = m.entity_id; }
-    if (!t.sender_name && m.sender_name) t.sender_name = m.sender_name;
-  }
-
-  let threads = [...byPhone.values()];
+  let threads = rows;
   if (status === 'unread' || status === 'new') threads = threads.filter((t) => t.unread_count > 0);
   else if (status && THREAD_STATUSES.has(status)) threads = threads.filter((t) => t.status === status);
   if (q) {
@@ -273,8 +253,8 @@ export async function listThreads(db, { status, q, contact_id, property_id, limi
   return threads.slice(0, lim);
 }
 
-/** Return full thread history plus replies still waiting for that phone, and any that failed since the last one sent. */
-export async function getThread(db, rawPhone) {
+/** Return one page of history plus any pending reply approvals for that phone. */
+export async function getThread(db, rawPhone, before = null) {
   const phone = normalisePhone(rawPhone);
   if (!phone) throw badRequest('Invalid phone number');
   const messages = (await db.query(
@@ -282,10 +262,14 @@ export async function getThread(db, rawPhone) {
        FROM whatsapp_messages m
        LEFT JOIN contacts c ON c.id = m.contact_id
        LEFT JOIN properties p ON p.id = m.property_id
-      WHERE m.thread_phone = $1
-      ORDER BY m.received_at ASC`,
-    [phone],
+      WHERE m.thread_phone = $1 AND ($2::text IS NULL OR (m.received_at,m.id) <
+        (SELECT received_at,id FROM whatsapp_messages WHERE id=$2 AND thread_phone=$1))
+      ORDER BY m.received_at DESC, m.id DESC LIMIT 101`,
+    [phone, before],
   )).rows;
+  const more = messages.length > 100;
+  if (more) messages.pop();
+  messages.reverse();
   if (!messages.length) throw notFound('WhatsApp thread not found');
   const pending = (await db.query(
     `SELECT id, status, title, summary, payload, result, created_at
@@ -301,12 +285,10 @@ export async function getThread(db, rawPhone) {
   const last = messages.at(-1);
   return {
     thread_phone: phone,
-    contact_id: [...messages].reverse().find((m) => m.contact_id)?.contact_id || null,
-    contact_name: [...messages].reverse().find((m) => m.contact_name)?.contact_name || null,
-    sender_name: [...messages].reverse().find((m) => m.sender_name)?.sender_name || null,
-    property_id: [...messages].reverse().find((m) => m.property_id)?.property_id || null,
-    property_name: [...messages].reverse().find((m) => m.property_name)?.property_name || null,
-    entity_id: [...messages].reverse().find((m) => m.entity_id)?.entity_id || null,
+    contact_id: last.contact_id, contact_name: last.contact_name,
+    sender_name: last.sender_name, property_id: last.property_id,
+    property_name: last.property_name, entity_id: last.entity_id,
+    more,
     status: last.status,
     unread_count: messages.filter((m) => m.direction === 'in' && m.status === 'new').length,
     messages,
@@ -344,8 +326,12 @@ export async function updateThread(db, rawPhone, patch = {}, { actor = 'owner' }
   }
 
   params.push(phone);
+  // Relinking the current message must not rewrite the agent's earlier instructions.
+  const link = patch.contact_id !== undefined || patch.property_id !== undefined;
+  const target = link ? `AND id = (SELECT id FROM whatsapp_messages WHERE thread_phone=$${params.length}
+    ORDER BY received_at DESC, id DESC LIMIT 1)` : '';
   const { rowCount } = await db.query(
-    `UPDATE whatsapp_messages SET ${sets.join(', ')} WHERE thread_phone = $${params.length}`,
+    `UPDATE whatsapp_messages SET ${sets.join(', ')} WHERE thread_phone = $${params.length} ${target}`,
     params,
   );
   if (!rowCount) throw notFound('WhatsApp thread not found');
@@ -380,6 +366,12 @@ export async function proposeWhatsappReply(db, { to_phone, body, contact_id = nu
     entity_id = prop.entity_id;
   }
 
+  const target = (await db.query(
+    `SELECT id FROM whatsapp_messages WHERE thread_phone=$1 AND direction='in'
+      AND ($2::text IS NULL OR id=$2) ORDER BY received_at DESC,id DESC LIMIT 1`,
+    [normPhone, reply_to_id || null],
+  )).rows[0];
+  if (reply_to_id && !target) throw badRequest('Choose an incoming message from this conversation.');
   return createApproval(db, {
     kind: 'message',
     executor: 'app',
@@ -394,7 +386,7 @@ export async function proposeWhatsappReply(db, { to_phone, body, contact_id = nu
       body: text,
       contact_id: resolvedContactId,
       property_id: property_id || null,
-      reply_to_id: reply_to_id || null,
+      reply_to_id: target?.id || null,
     },
   }, { actor, notify });
 }
@@ -450,6 +442,9 @@ export async function sendApprovedWhatsapp(db, approval, { fetchImpl = fetch, en
     waMessageId = data?.wa_message_id || data?.message_id || null;
   }
 
+  if (!waMessageId) return { ok: false, result: { uncertain: true,
+    error: 'No WhatsApp message ID returned. Check delivery before retrying.' } };
+
   const saved = await ingestWhatsappMessage(db, {
     direction: 'out',
     wa_message_id: waMessageId,
@@ -466,8 +461,8 @@ export async function sendApprovedWhatsapp(db, approval, { fetchImpl = fetch, en
   await db.query(
     `UPDATE whatsapp_messages
         SET status = 'replied', updated_at = now()
-      WHERE thread_phone = $1 AND direction = 'in' AND status IN ('new', 'read')`,
-    [toPhone],
+      WHERE thread_phone = $1 AND id = $2 AND direction = 'in' AND status IN ('new', 'read')`,
+    [toPhone, p.reply_to_id || null],
   );
   return { ok: true, result: { message_id: saved.inserted[0]?.id || null, wa_message_id: waMessageId, to: toPhone } };
 }
