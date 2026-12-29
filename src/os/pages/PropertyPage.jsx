@@ -127,7 +127,7 @@ function Property({ id, address }) {
       {overview && <>
         <RecordSummary type="property" id={p.id} />
         <PropertyFigures p={p} />
-        {session.isOwner && <PropertyOperations key={p.id} p={p} />}
+        {session.isAdmin && <PropertyOperations key={p.id} p={p} />}
         <DailyBrief Card={PlainSection} title="Needs doing" filter={{ property_id: p.id }} count={0} on={p.name} />
         <LatestActivity p={p} />
         <PropertyLogCard propertyId={p.id} />

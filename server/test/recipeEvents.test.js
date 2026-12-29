@@ -85,6 +85,16 @@ describe('Event-driven recipe triggers', () => {
     expect(await count()).toBe(2);
   });
 
+  it('runs the Lead attachment once for a new deal and skips imported backups', async () => {
+    await db.query(`INSERT INTO recipes(id,name,enabled,steps) VALUES ('first-stage','Lead check',true,'[{"id":"log","type":"log","name":"Review"}]')`);
+    await db.query(`INSERT INTO settings(key,value) VALUES ('deal_stage_meta','{"Lead":{"recipeIds":["first-stage"]}}') ON CONFLICT(key,effective_from) DO UPDATE SET value=excluded.value`);
+    const create = (id,mode)=>db.transaction(tx=>writeState(tx,{deals:[{id,stage:'Lead'}]},{mode}));
+    await create('new-lead','replace');
+    await create('new-lead','replace');
+    await create('backup','merge');
+    expect((await db.query("SELECT record_id FROM recipe_runs WHERE recipe_id='first-stage'")).rows).toEqual([{record_id:'new-lead'}]);
+  });
+
   it('starts matching enabled non-example recipes and deduplicates events', async () => {
     await db.query(
       `INSERT INTO recipes (id, slug, name, version, enabled, is_example, trigger, steps)

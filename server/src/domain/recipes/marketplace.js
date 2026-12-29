@@ -752,6 +752,8 @@ add(
   ],
   { inputs: [input('Current monthly rent', 'current', 'number'), input('Proposed monthly rent', 'proposed', 'number')] },
 );
+add(agents,'agent-escalate','Escalate overdue agent promises','Check progress after the follow-up window.','property',
+  [notice('Still waiting for the agent','{{inputs.promise}} · Due {{inputs.dueOn}}. Review evidence before escalating.')],{trigger:event('promise.escalate')});
 add(agents,'agent-promise-due','Follow up an agent promise','Check the original task before chasing.','property',
   [notice('Agent follow-up due','{{inputs.promise}} · Due {{inputs.dueOn}}')],{trigger:event('promise.due')});
 add(agents,'rent-shortfall','Check partial rent','Investigate the balance before contacting the agent.','tenancy',

@@ -222,7 +222,8 @@ async function reconcile(db, { preview = false, fromMonth, toMonth, propertyId =
   const profiles = await setting(db,'property_operations');
   const schedules = tenancies.map((t) => {
     const profile = operatingProfile(profiles,t.property_entity_id,t.property_id);
-    return buildMonthlySchedule(t, { fromMonth: startYm, toMonth: endYm, defaultAgentFeePct: profile.fee ?? cfg.defaultAgentFeePct });
+    const tenancy = profile.fee != null && t.custom?.agent_fee_pct == null ? {...t,custom:{...t.custom,agent_fee_pct:profile.fee}} : t;
+    return buildMonthlySchedule(tenancy, { fromMonth: startYm, toMonth: endYm, defaultAgentFeePct: profile.fee ?? cfg.defaultAgentFeePct });
   });
   // Statements and bank lines name the property, not the tenancy. Where two tenancies share a month
   // (rooms, or one ending as the next starts), each takes its part by the rent it owes.

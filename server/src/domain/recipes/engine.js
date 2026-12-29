@@ -2746,9 +2746,10 @@ export function matchesEventFilter(filter, payload = {}, { stages = null } = {})
 export async function emitRecipeEvent(db, eventName, payload = {}, { dedupeKey = null, now = new Date() } = {}) {
   if (!eventName) return { triggered: 0, runIds: [], excluded: 0, skippedRunning: 0 };
 
-  const column = eventName === 'deal.stage_changed' && payload.stage
+  const column = ['deal.stage_changed','deal.stage_entered'].includes(eventName) && payload.stage
     ? (await setting(db, 'deal_stage_meta'))?.[payload.stage] : null;
   const attached = Array.isArray(column?.recipeIds) ? column.recipeIds.filter((id) => typeof id === 'string') : [];
+  if (eventName === 'deal.stage_entered' && !attached.length) return { triggered: 0, runIds: [], excluded: 0, skippedRunning: 0 };
   const { rows: recipes } = await db.query(
     `SELECT * FROM recipes
       WHERE enabled = true AND NOT is_example

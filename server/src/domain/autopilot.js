@@ -11,7 +11,7 @@ import { syncInvoicesToo } from './invoices.js';
 import { emitRecipeEvent } from './recipes/engine.js';
 import { reviewRent } from './rentLedger.js';
 import { capturePromises } from './operations.js';
-import { operatingProfile } from '../../../src/lib/propertyOperations.js';
+import { needsOwner, operatingProfile } from '../../../src/lib/propertyOperations.js';
 import { certificateCounts, certificateWaits, letOnlyKeys, standsEmpty } from './certificates.js';
 import { syncDirectCalendar, syncDirectGmail, googleDirectStatus } from './googleDirect.js';
 import { decide } from './approvals.js';
@@ -169,7 +169,7 @@ export async function processDueUndoApprovals(db, { now = new Date() } = {}) {
     return { approved: 0, skipped: 'kill_switch' };
   }
   const { rows } = await db.query(
-    `SELECT id FROM approvals
+    `SELECT id,payload->'maintenance' AS repair FROM approvals
       WHERE status = 'pending'
         AND auto_approve_at IS NOT NULL
         AND auto_approve_at <= $1::timestamptz
@@ -181,6 +181,20 @@ export async function processDueUndoApprovals(db, { now = new Date() } = {}) {
   let errors = 0;
   for (const r of rows) {
     try {
+      // An owner may lower a ceiling during the undo window. Never accept a stale quote automatically.
+      if (r.repair?.step === 'accept') {
+        const project = (await db.query('SELECT property_id,entity_id FROM projects WHERE id=$1 AND deleted_at IS NULL',[r.repair.projectId])).rows[0];
+        const policy = operatingProfile(await setting(db,'property_operations'), project?.entity_id, project?.property_id);
+        const amount = r.repair.total;
+        const { tier } = await resolveAutonomyTier(db,'repairSmallQuotes',{quoteAmount:amount});
+        if (!project || !Number.isFinite(amount) || tier!=='undo' || needsOwner(policy,amount)) {
+          const changed = await db.query(`UPDATE approvals SET autonomy_tier='ask',auto_approve_at=NULL,
+            summary=split_part(coalesce(summary,''),'(Auto-approves in',1)||'Check this quote against the current repair limits.'
+            WHERE id=$1 AND status='pending' RETURNING id`,[r.id]);
+          if (changed.rows.length) await audit(db,{actor:'autopilot',action:'update',recordType:'approvals',recordId:r.id,after:{autonomy_tier:'ask'}});
+          continue;
+        }
+      }
       await decide(db, r.id, { decision: 'approve', note: 'Auto-approved after undo window' }, { actor: 'autopilot', isOwner: true });
       approved += 1;
     } catch {
@@ -232,7 +246,7 @@ async function runDailyEvents(db, { now = new Date() } = {}) {
   const month = day.slice(0,7);
   const previous = new Date(Date.parse(month+'-01')-86400000).toISOString().slice(0,7);
   const { entries } = await reviewRent(db,{fromMonth:previous,toMonth:month,asOf:day});
-  const active = (await db.query(`SELECT t.id,t.property_id,t.start_on,p.name,p.entity_id,f.last_sync_at,f.entity_id AS connected
+  const active = (await db.query(`SELECT t.id,t.property_id,t.start_on,t.rent_due_day,p.name,p.entity_id,f.last_sync_at,f.entity_id AS connected
     FROM tenancies t JOIN properties p ON p.id=t.property_id LEFT JOIN freeagent_connections f ON f.entity_id=p.entity_id
     WHERE t.status IN ('current','periodic') AND p.status<>'sold'`)).rows;
   const byId = new Map(active.map(t=>[t.id,t]));
@@ -244,7 +258,7 @@ async function runDailyEvents(db, { now = new Date() } = {}) {
   for (const entry of entries) {
     const t = byId.get(entry.tenancy_id);
     const r = entry.after;
-    if (!t || !['arrears','part_paid'].includes(r.status)) continue;
+    if (!t?.rent_due_day || !['arrears','part_paid'].includes(r.status)) continue;
     const grace = Math.max(5,Number(settings.rent_ledger?.graceDays ?? 5));
     const ready = Date.parse(r.due_on)+grace*86400000;
     if (Date.parse(day)<ready || (t.connected && !(Date.parse(t.last_sync_at)>=ready))) continue;
@@ -257,14 +271,20 @@ async function runDailyEvents(db, { now = new Date() } = {}) {
   for (const t of active) {
     const profile = operatingProfile(settings.property_operations,t.entity_id,t.property_id);
     const months = (Number(day.slice(0,4))-Number(t.start_on?.slice(0,4)))*12+Number(day.slice(5,7))-Number(t.start_on?.slice(5,7));
-    if (months>0 && months%profile.review===0 && day.slice(8)>=t.start_on.slice(8))
+    const lastDay = new Date(Date.UTC(Number(day.slice(0,4)),Number(day.slice(5,7)),0)).getUTCDate();
+    if (months>0 && months%profile.review===0 && Number(day.slice(8))>=Math.min(lastDay,Number(t.start_on.slice(8))))
       await send('rent.review',{recordType:'tenancy',recordId:t.id,propertyId:t.property_id,propertyName:t.name,targetRent:profile.rent},t.id+':'+month);
   }
-  const pending = (await db.query(`SELECT t.id,t.name,t.due_on,j.property_id FROM tasks t JOIN projects j ON j.id=t.project_id
+  const pending = (await db.query(`SELECT t.id,t.name,t.due_on,j.property_id,j.entity_id FROM tasks t JOIN projects j ON j.id=t.project_id
     WHERE t.data ? 'promiseKey' AND t.done_at IS NULL AND j.deleted_at IS NULL AND t.due_on<=$1`,[day])).rows;
-  for (const t of pending) await send('promise.due',{recordType:'property',recordId:t.property_id,propertyId:t.property_id,
-    taskId:t.id,promise:t.name,dueOn:t.due_on},t.id+':'+t.due_on);
- 
+  for (const t of pending) {
+    const profile = operatingProfile(settings.property_operations,t.entity_id,t.property_id);
+    if (!profile.track || !t.property_id) continue;
+    const payload = {recordType:'property',recordId:t.property_id,propertyId:t.property_id,taskId:t.id,promise:t.name,dueOn:t.due_on};
+    const late = Date.parse(day)-Date.parse(t.due_on)>=profile.chase*86400000;
+    await send(late?'promise.escalate':'promise.due',payload,t.id+':'+t.due_on);
+  }
+
   // Someone has said they are leaving: an end date on a tenancy that is still running.
   const leaving = (await db.query(
     `SELECT t.id, t.property_id, t.ended_on, p.name AS property_name FROM tenancies t JOIN properties p ON p.id = t.property_id

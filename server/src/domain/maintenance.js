@@ -170,6 +170,10 @@ async function advanceJob(db, projectId, now) {
   if (!project) return null;
   const settings = await latestSettings(db);
   const policy = operatingProfile(settings.property_operations,project.entity_id,project.property_id);
+  if (!project.agent_id && policy.agent) {
+    const agent = (await db.query('SELECT id,name,email FROM contacts WHERE id=$1 AND deleted_at IS NULL',[policy.agent])).rows[0];
+    if (agent) Object.assign(project,{agent_id:agent.id,agent_name:agent.name,agent_email:agent.email});
+  }
   const cfg = settings.maintenance || {};
   const words = await wordLists(db);
   const emails = await jobEmails(db, project);
@@ -213,7 +217,7 @@ async function advanceJob(db, projectId, now) {
       kind: 'email', executor: mail.sendVia || 'hermes', title, summary: [summary, `To ${to}`, body].filter(Boolean).join('\n\n'),
       payload: {
         action: 'send_email', ...(last && { emailId: last.id, inReplyTo: last.message_id }), to: [to], subject, body,
-        mailbox: last?.mailbox || sendingAddresses(mail)[0] || null, via: mail.sendVia || 'hermes', maintenance: { projectId, step, key, ...(quote && { quote }) },
+        mailbox: last?.mailbox || sendingAddresses(mail)[0] || null, via: mail.sendVia || 'hermes', maintenance: { projectId, step, key, ...(quote && { quote,total:quoteAmount }) },
       },
       record_type: 'project', record_id: projectId, entity_id: project.entity_id, dedupe_key: dedupe,
       autonomyCategory: step === 'accept' && needsOwner(policy,quoteAmount) ? null : autonomyCategory, quoteAmount,
@@ -224,7 +228,9 @@ async function advanceJob(db, projectId, now) {
       WHERE status = 'pending' AND payload->'maintenance'->>'projectId' = $1 AND payload->'maintenance'->>'step' = $2`, [projectId, step]);
   /** Ask again when neither side has written for a while. */
   const chase = async (waiting) => {
-    const wait = Number(cfg.chaseAfterDays) || 0;
+    const wait = Number(settings.property_operations?.['property:'+project.property_id]?.chase
+      ?? settings.property_operations?.['entity:'+project.entity_id]?.chase
+      ?? settings.property_operations?.account?.chase ?? cfg.chaseAfterDays) || 0;
     const quietSince = Math.max(emails.at(-1)?.at || 0, Date.parse(state.sentAt || 0) || 0);
     if (!wait || !quietSince || now - quietSince < wait * DAY) return;
     await propose('chase', `${waiting}:${new Date(quietSince).toISOString().slice(0, 16)}`, {

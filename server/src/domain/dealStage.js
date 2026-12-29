@@ -27,3 +27,12 @@ export async function recordDealEdit(db, actor, before, after, { importing = fal
     await emitRecipeEvent(db, 'deal.stage_progressed', payload, { dedupeKey: 'deal-progressed:' + revision });
   }
 }
+
+// A new deal has no previous stage. Only column attachments should fire here.
+export async function enterFirstStage(db, deal, sourceRecipeId=null) {
+  const { emitRecipeEvent } = await import('./recipes/engine.js');
+  await emitRecipeEvent(db,'deal.stage_entered',{
+    sourceRecipeId,recordType:'deal',recordId:deal.id,stage:deal.stage,record:deal,
+    title:deal.data?.address || deal.id,propertyId:deal.property_id || deal.data?.propertyId || null,
+  },{dedupeKey:'deal-first:'+deal.id});
+}

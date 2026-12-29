@@ -1,4 +1,4 @@
-import { recordDealEdit } from './dealStage.js';
+import { enterFirstStage, recordDealEdit } from './dealStage.js';
 import { rememberRemoved } from './removedImports.js';
 import { calendarDay } from '../../../src/lib/calendar.js';
 import { recordRepair } from './floorPlan.js';
@@ -226,6 +226,7 @@ export async function createRecord(db, path, body, { access = FULL_ACCESS, purch
     );
   }
   await audit(db, { actor, action: 'create', recordType: path, recordId: created.id, after: created });
+  if (path === 'deals') await enterFirstStage(db,created,access.recipeId);
   const createdType = ENROL_RECORD_BY_PATH[path]?.key;
   if (createdType) {
     const propertyId = createdType === 'property' ? created.id : (created.property_id || null);

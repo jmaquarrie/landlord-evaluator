@@ -1,3 +1,4 @@
+import { enterFirstStage } from './dealStage.js';
 import { NEW_DEAL_PLAN } from '../../../src/lib/defaults.js';
 import {agentFields} from './researchRules.js';
 // Listing intake (portal alert emails -> deals) and rent comparables (to-let alerts).
@@ -162,6 +163,7 @@ export async function ingestListings(db, listings, { actor = 'intake', via = 'em
     };
     const { rows } = await db.query('INSERT INTO deals (id, stage, data, listing_key, owner_user_id) VALUES ($1, $2, $3, $4, owner_user_for($5)) RETURNING *', [id, 'Lead', JSON.stringify(data), key, actor]);
     await audit(db, { actor, action: 'create', recordType: 'deals', recordId: id, after: rows[0] });
+    await enterFirstStage(db,rows[0]);
     existing.push(rows[0]);
     if (l.address && l.postcode) byAddress.set(normAddress(l.address, l.postcode), rows[0]);
     counts.created++;
