@@ -1,10 +1,12 @@
 // Value, debt, equity and capital gains base cost per property, entity, person and household.
 // Value = latest valuation on or before the date, else the purchase price.
-// Base cost = purchase price + purchase costs + capital spend in the ledger (not tax advice:
-// reliefs, part disposals and transfers between entities need an accountant).
+// Base cost = purchase price + purchase costs + capital spend in the ledger. For a home its owners lived in,
+// `residence` says who and when, and part of the gain is exempt (not tax advice: other reliefs, part disposals and transfers between entities need an accountant).
 import { cashPositions } from './capital.js';
 import { booksWhere } from './freeagentMirror.js';
 import { lookThrough } from './ownership.js';
+import { latestSettings } from './settings.js';
+import { gainExempt, ownersExempt } from '../../../src/lib/finance/capitalGains.js';
 import { currentEstimatedBalance } from '../../../src/lib/finance/amortisation.js';
 
 // Money that left the bank to buy it is the purchase price, which is on the record already.
@@ -57,6 +59,17 @@ export async function netWorth(db, { at, entityIds = null }) {
   const positions = await cashPositions(db, entities);
   const shares = (await db.query('SELECT * FROM entity_shares WHERE entity_id = ANY($1)', [ids])).rows;
   const people = new Map((await db.query('SELECT id, name FROM people')).rows.map((p) => [p.id, p.name]));
+  const livedIn = pids.length ? (await db.query('SELECT property_id, person_id, moved_in, moved_out FROM lived_in_periods WHERE property_id = ANY($1) ORDER BY moved_in', [pids])).rows : [];
+  const finalMonths = livedIn.length ? Number((await latestSettings(db, at)).sell_vs_hold?.cgtFinalMonths ?? 9) : 9;
+  // Who lived in it and when, for a home people own themselves. A company never lived anywhere.
+  const residenceOf = (p) => {
+    const stays = livedIn.filter((l) => l.property_id === p.id);
+    if (!stays.length || !p.acquired_on || ['ltd_company', 'llp'].includes(entities.find((e) => e.id === p.entity_id).kind)) return null;
+    const owners = lookThrough(shares.filter((s) => s.entity_id === p.entity_id), at);
+    return { ownedFrom: p.acquired_on, finalMonths, owners: (owners.length ? owners : [{ person_id: null, share: 1 }]).map((o) => ({
+      ...o, stays: stays.filter((l) => !l.person_id || l.person_id === o.person_id).map((l) => ({ from: l.moved_in, to: l.moved_out })),
+    })) };
+  };
 
   const propRows = properties.map((p) => {
     const { valuation: v, value } = values.get(p.id);
@@ -68,6 +81,10 @@ export async function netWorth(db, { at, entityIds = null }) {
     const debtIsEstimate = estChecks.some((c) => c.isEstimate);
     const capitalSpend = Number(capital.find((c) => c.property_id === p.id)?.spend) || 0;
     const baseCost = p.purchase_price != null ? round2(Number(p.purchase_price) + (Number(p.purchase_costs) || 0) + capitalSpend) : null;
+    const gain = value != null && baseCost != null ? round2(value - baseCost) : null;
+    const residence = residenceOf(p);
+    const exemptPart = residence ? gainExempt(residence, at) : 0;
+    const exemptGain = gain > 0 ? Math.round(gain * exemptPart) : 0;
     return {
       property_id: p.id, entity_id: p.entity_id, name: p.name,
       value, valuedOn: v?.valued_on || (value != null ? p.acquired_on : null), valueSource: v ? v.source : value != null ? 'purchase price' : null,
@@ -76,7 +93,8 @@ export async function netWorth(db, { at, entityIds = null }) {
       estimatedEquity: value != null && debtKnown ? round2(value - estimatedDebt) : null,
       ltv: value && debtKnown ? Math.round((debt / value) * 1000) / 10 : null,
       baseCost, capitalSpend: round2(capitalSpend),
-      gain: value != null && baseCost != null ? round2(value - baseCost) : null,
+      gain, residence, exemptPercent: Math.round(exemptPart * 1000) / 10, exemptGain, taxableGain: gain == null ? null : round2(gain - exemptGain),
+      exemptByOwner: residence ? ownersExempt(residence, at).map((o) => ({ person_id: o.person_id, percent: Math.round(o.exempt * 1000) / 10 })) : [],
     };
   });
 

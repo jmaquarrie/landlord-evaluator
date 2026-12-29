@@ -28,6 +28,7 @@ const catalogue = {
   'property-visits': ['visit','visited_on notes','property_id'],
   'service-charges': ['service charge','charged_by kind reference amount period_from period_to due_on paid_on notes','property_id'],
   valuations: ['valuation','valued_on amount source notes','property_id'],
+  'lived-in-periods': ['time lived there','moved_in moved_out notes','property_id person_id'],
   goals: ['goal','label target start_value start_on target_on notes','entity_id metric'],
   'project-budget': ['budget line','category description amount capital_or_revenue','project_id'],
   'rent-comparables': ['rent comparable','address postcode beds property_type rent_monthly seen_on notes'],

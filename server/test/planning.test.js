@@ -77,6 +77,25 @@ describe('sell vs hold', () => {
     const missing = (await call('GET', `/api/properties/${(await call('POST', '/api/properties', { entity_id: co.id, name: 'Empty' })).body.id}/sell-vs-hold`)).body;
     expect(missing.missing.length).toBeGreaterThan(0);
   });
+
+  it('exempts the time the owners lived there, less so the longer it is kept', async () => {
+    const url = `/api/properties/${p.id}/sell-vs-hold?years=10`;
+    const before = (await call('GET', url)).body;
+    const worth = async () => (await call('GET', '/api/reports/net-worth')).body.entities.flatMap((e) => e.properties).find((x) => x.property_id === p.id);
+    expect(await worth()).toMatchObject({ exemptGain: 0, taxableGain: 77000, residence: null });
+    expect((await call('POST', '/api/lived-in-periods', { property_id: p.id, moved_in: '2022-01-01', moved_out: '2021-01-01' })).status).toBe(400);
+    const stay = (await call('POST', '/api/lived-in-periods', { property_id: p.id, moved_in: '2000-01-01', moved_out: inDays(-300) })).body;
+    const x = await worth();
+    expect(x.exemptGain).toBeGreaterThan(0);
+    expect(x.exemptGain + x.taxableGain).toBeCloseTo(77000, 1);
+    const after = (await call('GET', url)).body;
+    expect(after.now.tax).toBeLessThan(before.now.tax);
+    expect(after.now.gain).toBe(before.now.gain);
+    expect(after.hold.exempt / after.hold.gain).toBeLessThan(after.now.exempt / after.now.gain);
+    expect(after.notes.join(' ')).toMatch(/lived there/);
+    await call('DELETE', `/api/lived-in-periods/${stay.id}`);
+    expect((await call('GET', url)).body.now).toEqual(before.now);
+  });
 });
 
 describe('licensing and Article 4', () => {

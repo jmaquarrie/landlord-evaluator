@@ -18,7 +18,7 @@ export const RESOURCE_AREA = {
   deals: 'deals', 'outreach-campaigns': 'deals', 'outreach-targets': 'deals', 'rent-comparables': 'deals',
   contacts: 'contacts', companies: 'contacts', 'contact-activities': 'contacts', viewings: 'calendar',
   projects: 'work', tasks: 'work', 'project-budget': 'work',
-  loans: 'finance', insurance: 'finance', valuations: 'finance', 'service-charges': 'finance', ledger: 'finance', goals: 'finance',
+  loans: 'finance', insurance: 'finance', valuations: 'finance', 'lived-in-periods': 'finance', 'service-charges': 'finance', ledger: 'finance', goals: 'finance',
 };
 // Other pages need the names of these to label things, so anyone may list them. What else is on them goes in redact().
 const NAMED = ['entities', 'properties', 'contacts', 'companies'];

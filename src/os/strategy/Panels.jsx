@@ -191,7 +191,7 @@ export function HomePanel({ s, id, onClose }) {
       )}
       <PanelGroup title="Selling">
         <PanelPick label="Sell" from="Not planned" mine={own.sell != null} onReset={() => resetHome(id, 'sell')} value={String(h.sell ?? '')} onPick={(v) => setHome(id, 'sell', v === '' ? null : Number(v))} options={[['', 'Not planned'], ...list(1, 240)]} />
-        {sale && <><Line label="Tax on the gain" value={sale.taxKnown ? pounds(-sale.tax) : 'No price on record'} /><Line total label="Cash to you" value={pounds(sale.amount)} />{!h.company && sale.taxKnown && <p className="mt-1 text-xs text-muted">Tax is at {percent(A.gainsPersonal, 0)} on the gain since you bought it. It could be lower if you ever lived there.</p>}</>}
+        {sale && <><Line label="Tax on the gain" value={sale.taxKnown ? pounds(-sale.tax) : 'No price on record'} /><Line total label="Cash to you" value={pounds(sale.amount)} />{!h.company && sale.taxKnown && <p className="mt-1 text-xs text-muted">Tax is at {percent(A.gainsPersonal, 0)} on the gain since you bought it{sale.exempt > 0 ? `, after ${pounds(sale.exempt)} that is exempt because it was your home` : '. If you ever lived there, add the dates under Value on the property'}.</p>}</>}
       </PanelGroup>
       <Button href={`#/property/${id}`}>Open the property</Button>
     </PanelFrame>

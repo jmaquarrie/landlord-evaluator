@@ -1,6 +1,7 @@
 // Incorporation check: for each property held in personal names, the yearly tax now (Section 24)
 // against owning it in a limited company, and the one-off cost of moving it across.
 // A guide for a conversation with an accountant, not tax advice.
+import { personalGainsTax } from '../../../src/lib/finance/capitalGains.js';
 import { corporationTax, dividendTax, personalPropertyTax, purchaseTax } from '../../../src/lib/finance/tax.js';
 import { netWorth } from './networth.js';
 import { latestSettings } from './settings.js';
@@ -52,7 +53,7 @@ export async function incorporationCheck(db, { on = today(), nw = null } = {}) {
 
   for (const e of personalEntities) {
     const owners = (e.owners.length ? e.owners : [{ person_id: null, share: 1 }]).map((o) => ({
-      share: o.share, name: people.get(o.person_id)?.name || 'Owner', otherIncome: Number(people.get(o.person_id)?.other_income) || 0,
+      person_id: o.person_id, share: o.share, name: people.get(o.person_id)?.name || 'Owner', otherIncome: Number(people.get(o.person_id)?.other_income) || 0,
     }));
     for (const p of e.properties) {
       const prop = propsById.get(p.property_id);
@@ -88,11 +89,7 @@ export async function incorporationCheck(db, { on = today(), nw = null } = {}) {
       // Moving it: the company buys at market value.
       const sdlt = purchaseTax(p.value, { nation: prop.nation || 'england', additional: true });
       const gain = p.baseCost != null ? p.value - p.baseCost : 0;
-      const cgt = owners.reduce((t, o) => {
-        const taxable = Math.max(0, gain * o.share - (Number(svh.cgtAllowanceGbp) || 0));
-        const atBasic = Math.min(taxable, Math.max(0, 50270 - o.otherIncome));
-        return t + atBasic * pct(svh, 'cgtBasicPercent') + (taxable - atBasic) * pct(svh, 'cgtHigherPercent');
-      }, 0);
+      const { tax: cgt } = personalGainsTax(gain, owners, svh, p.residence, on);
       const erc = loans.filter((l) => l.fixed_until && l.fixed_until > on && l.erc)
         .reduce((t, l) => t + (Number(l.balance) || 0) * (Number(String(l.erc).match(/(\d+(?:\.\d+)?)\s*%/)?.[1]) || 0) / 100, 0);
       const refinance = debt ? Number(cap.refinanceCostGbp) || 0 : 0;

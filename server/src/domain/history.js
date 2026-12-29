@@ -66,6 +66,7 @@ const RECORD_LABELS = {
   statements: 'statement',
   learned_wording: 'learned wording',
   valuations: 'valuation',
+  'lived-in-periods': 'time lived there',
   'property-visits': 'property visit',
   'service-charges': 'service charge',
   goals: 'goal',
