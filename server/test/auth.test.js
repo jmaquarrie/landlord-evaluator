@@ -682,6 +682,8 @@ it('keeps Property Maestro brief, settings, key and speech restricted to owners'
   expect((await call('POST', '/api/maestro/refresh', {}, 'spouse')).status).toBe(403);
   expect((await call('PUT', '/api/maestro/settings', { syncHours: 1 }, 'spouse')).status).toBe(403);
   expect((await call('PUT', '/api/maestro/tts-key', { key: 'x' }, 'spouse')).status).toBe(403);
+  for (const who of ['spouse','automation-secret'])
+    expect((await call('POST', '/api/maestro/transcribe', {}, who)).status).toBe(403);
   expect((await call('POST', '/api/maestro/speak', { text: 'Hi' }, 'spouse')).status).toBe(403);
   expect((await call('PUT', '/api/maestro/settings', { syncHours: 1 }, 'automation-secret')).status).toBe(403);
   expect((await call('PUT', '/api/maestro/tts-key', { key: 'x' }, 'automation-secret')).status).toBe(403);

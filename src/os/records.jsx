@@ -97,7 +97,14 @@ export function RecordModal({ title, path, record, fields, defaults = {}, custom
   const groups = [...new Set(shown.map((f) => f.group).filter(Boolean))];
   const showOwner = owned && accounts.length > 0;
   const words = (list) => list.map((f) => f.short || f.label.replace(/ \(.*\)$/, '')).join(', ');
-  const boxes = (list) => list.map((fd) => <RecordField key={fd.key} field={fd} value={form[fd.key]} onChange={(v) => set(fd.key, v)} />);
+  const boxes = (list) => list.map((fd) => {
+    const field = fd.optionsFor ? { ...fd, options: fd.optionsFor(form) } : fd;
+    const change = (v) => {
+      if (fd.clears && v !== form[fd.key]) set(fd.clears, '');
+      set(fd.key, v);
+    };
+    return <RecordField key={fd.key} field={field} value={form[fd.key]} onChange={change} />;
+  });
 
   return (
     <FormModal title={title} owner={showOwner ? { value: owner, onChange: setOwner } : undefined} onClose={onClose} save={save} busy={busy} error={error}

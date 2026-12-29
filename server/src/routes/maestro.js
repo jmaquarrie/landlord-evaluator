@@ -1,3 +1,5 @@
+import { localTranscript } from '../integrations/localVoice.js';
+import { badRequest } from '../domain/errors.js';
 // Property Maestro API: live brief, manual refresh, settings, sealed TTS key, and optional speech proxy.
 import { forbidden, requireOwner } from '../domain/access.js';
 import {
@@ -62,6 +64,14 @@ export default async function maestroRoutes(app, { db, env = process.env, fetchI
   app.put('/api/maestro/tts-key', async (req) => {
     personOwner(req);
     return setMaestroTtsKey(db, req.body?.key ?? '', { actor: actorOf(req) });
+  });
+
+  app.addContentTypeParser('application/octet-stream', { parseAs: 'buffer' }, (_req, body, done) => done(null, body));
+  app.post('/api/maestro/transcribe', { bodyLimit: 1440000 }, async (req, reply) => {
+    personOwner(req);
+    if ((await getMaestroSettings(db)).voiceProvider !== 'local') throw badRequest('Select Local voice first.');
+    reply.header('cache-control','no-store');
+    return localTranscript(req.body, {fetchImpl, env});
   });
 
   app.post('/api/maestro/speak', async (req, reply) => {

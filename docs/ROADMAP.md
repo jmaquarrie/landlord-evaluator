@@ -3,6 +3,7 @@
 Five phases, each useful on its own. Work top to bottom; one PR per item where possible.
 Tick items in the same PR that delivers them. Full reasoning: `docs/DESIGN.md`.
 - [x] Full UX streamlining pass: aligned labels/breadcrumbs/shortcuts and quick-search (`RecordSearchModal`), consolidated duplicate settings cards (`GoogleDirectCard`, `UploadLinksCard`, grouped `AgentDefaultsCard`, `ApprovalRules`, `Notification centre`, live `whatsapp`/`epc` connection status), simplified record pages (consistent `Files` tabs, entity sequences, slimmed `PropertyPage`, archived `Companies`, `Project notes`), cleaned Today/Inbox flows (`BusinessBriefing` tabs, `WhatsappPage` URL sync and auto-read, `CallsInboxPage` cleanup, `ViewingsPage` mobile day times), polished Deals/Portfolio/Work/Finance (`DealInbox` path routes and status chips, folded `OutreachPage` letter and `RentsPage` estimator, Household `Add policy`, grouped `FinanceOverview`, Strategy/Capital cross-links), and refined Automations/Data (`RecipesPage` tabs and empty state, `DataAutomationPage` tabs and `All record types` filter, `TablesPage`/`ListsPage` menu cleanup).
+- [x] [Local Property Maestro speech](MAESTRO-VOICE.md) with Kokoro, Faster Whisper, Silero and saved briefing answers.
 - [x] One row for each email conversation, and one bar over Email, Calls and WhatsApp (decision 248).
 - [x] [Property operations](PROPERTY-OPERATIONS.md) (migration 109). Inherited operating profiles, agent commitment tasks, property checks and history, a quieter Today view and opt-in recipes for deal stages and letting agents.
 
@@ -398,7 +399,7 @@ See [Investor workspace](INVESTOR.md) for assumptions and rollout notes.
 - [x] One set of headings, buttons and menus, with a [style guide](ui/STYLE-GUIDE.md) checked by a test.
 - [x] The same for fields, tables, boxes, text sizes, icons and pop-ups; no browser pop-ups left.
 - [x] Email: one row of buttons, with property, tags and status below (one short line with Edit on a phone). A whole conversation can be archived, with Undo.
-- [ ] Tasks page: load long lists in pages.
+- [x] Tasks page: load long lists in pages.
 - [x] Side panels: open a record beside its list.
 
 [Owner checks for this audit](AUDIT-UAT.md)

@@ -1,0 +1,112 @@
+import { apiBase, getServerConfig } from '../state/sync.js';
+
+async function post(path, body, signal) {
+  const cfg = getServerConfig();
+  const response = await fetch(apiBase(cfg.url) + '/api/maestro/' + path, {
+    method: 'POST', signal, body,
+    headers: {
+      'content-type': path === 'speak' ? 'application/json' : 'application/octet-stream',
+      ...(cfg.token ? { authorization: 'Bearer ' + cfg.token } : {}),
+    },
+  });
+  if (!response.ok) {
+    const detail = await response.json().catch(() => null);
+    throw new Error(detail?.error || 'Local speech unavailable. Use text or check your voice settings.');
+  }
+  return response;
+}
+
+// Reuse an audio context unlocked by the Talk gesture, including on iOS.
+export function voiceContext(ref) {
+  if (!ref.current || ref.current.state === 'closed') {
+    const Context = window.AudioContext || window.webkitAudioContext;
+    if (!Context) throw new Error('Audio unavailable in this browser.');
+    ref.current = new Context();
+  }
+  if (ref.current.state !== 'running') ref.current.resume().catch(() => {});
+  return ref.current;
+}
+
+export async function playLocal(context, text, signal, analyserRef) {
+  const response = await post('speak',JSON.stringify({ text, provider:'local' }),signal);
+  const audio = await context.decodeAudioData(await response.arrayBuffer());
+  signal.throwIfAborted();
+  if (context.state !== 'running') throw new Error('Audio paused. Tap Talk to enable audio.');
+  const source = context.createBufferSource();
+  const analyser = context.createAnalyser();
+  analyser.fftSize = 64;
+  if (analyserRef) analyserRef.current = analyser;
+  source.buffer = audio;
+  source.connect(analyser).connect(context.destination);
+  await new Promise(resolve => {
+    const stop = () => source.stop();
+    signal.addEventListener('abort',stop,{once:true});
+    source.onended = () => {
+      signal.removeEventListener('abort',stop);
+      source.disconnect();
+      analyser.disconnect();
+      if (analyserRef?.current === analyser) analyserRef.current = null;
+      resolve();
+    };
+    source.start();
+  });
+}
+
+// A lightweight endpoint detector keeps silence off the network. Whisper runs Silero on the complete turn.
+export function recorder() {
+  let voiced = 0, quiet = 0;
+  const frames = [];
+  return frame => {
+    frames.push(frame);
+    let energy = 0;
+    for (const value of frame) energy += value * value;
+    if (energy / frame.length > 250 ** 2) { voiced++; quiet = 0; } else quiet++;
+    if (frames.length >= 1406 || (voiced >= 4 && quiet >= 30) || (voiced < 4 && frames.length >= 375)) {
+      if (voiced < 4) return null;
+      return new Blob(frames, {type:'application/octet-stream'});
+    }
+    return undefined;
+  };
+}
+
+export async function listenLocal(context, signal, analyserRef, onCaptured) {
+  if (!navigator.mediaDevices?.getUserMedia || !context.audioWorklet || !window.AudioWorkletNode)
+    throw new Error('Open NectarOS over HTTPS or localhost for microphone access.');
+  const stream = await navigator.mediaDevices.getUserMedia({audio:{channelCount:1, echoCancellation:true,noiseSuppression:true}});
+  const release = () => stream.getTracks().forEach(t=>t.stop());
+  let source, node, audio;
+  const analyser = context.createAnalyser();
+  try {
+    signal.throwIfAborted();
+    signal.addEventListener('abort',release,{once:true});
+    await context.audioWorklet.addModule('/maestro-mic.js');
+    signal.throwIfAborted();
+    source = context.createMediaStreamSource(stream);
+    node = new window.AudioWorkletNode(context,'maestro-mic');
+    analyser.fftSize = 64;
+    analyserRef.current = analyser;
+    source.connect(analyser).connect(node).connect(context.destination);
+    audio = await new Promise((resolve,reject)=>{
+      const capture = recorder();
+      signal.addEventListener('abort',()=>reject(signal.reason),{once:true});
+      node.onprocessorerror = ()=>reject(new Error('Microphone processing failed.'));
+      stream.getAudioTracks()[0].onended = ()=>reject(new Error('Microphone disconnected.'));
+      node.port.onmessage = event=>{
+        const turn = capture(event.data);
+        if (turn !== undefined) resolve(turn);
+      };
+    });
+  } finally {
+    release();
+    signal.removeEventListener('abort',release);
+    source?.disconnect();
+    analyser.disconnect();
+    node?.disconnect();
+    node?.port.close();
+    if (analyserRef.current===analyser) analyserRef.current=null;
+  }
+  if (!audio) return '';
+  onCaptured();
+  const response = await post('transcribe', audio, signal);
+  return (await response.json()).text;
+}

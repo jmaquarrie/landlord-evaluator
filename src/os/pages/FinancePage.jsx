@@ -1,9 +1,8 @@
-import AgentWatch from '../components/AgentWatch.jsx';
 import OnToday, { ShowOnToday, useShowOnToday } from '../components/OnToday.jsx';
 import ReportPart, { OnePart, PartLayout, ReportFrame, WholeOnly, useOnlyPart } from '../components/ReportPart.jsx';
 import { useReportFilter } from '../components/ReportEdit.jsx';
 import { REPORTS, wholeReport } from '../../lib/todayCards.js';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { ChartTooltip } from '../../components/ChartTooltip.jsx';
 import { Button, Card, Notice, Sections, Segmented, Stat, Tag, cx, Heading, DataTable, Chip, FigureRow, Answer, Modal, TextButton, Toggle } from '../../components/ui.jsx';
@@ -19,26 +18,31 @@ import ListTable from '../components/ListTable.jsx';
 import { RecordModal, RecordSection } from '../records.jsx';
 import { INSURANCE_FIELDS, LOAN_FIELDS, money } from '../fields.js';
 import { dayMonth, dueTone } from '../format.js';
-import { StatementsList } from './StatementsPage.jsx';
-import { BankReconciliation } from './FreeAgentPage.jsx';
-import { ProfitAndLoss } from './ReportsPage.jsx';
-import Performance, { PortfolioReturns } from './PerformancePage.jsx';
-import { Cashflow } from './CashflowPage.jsx';
-import { CapitalPlanner } from './LendingPage.jsx';
-import { Goals } from './PlanningPage.jsx';
-import { Incorporation } from './ReviewPage.jsx';
 import { DefaultDates, useFinancePeriod } from '../components/FinancePeriod.jsx';
 import { CashflowReport, FreeAgentPnl, useReportWidths } from '../components/MoneyReports.jsx';
 import { OVERVIEW_REPORTS, hiddenReports, toggleReport } from '../../lib/financeOverview.js';
-import { InvoicesPanel } from './Invoices.jsx';
 import { Behind } from '../components/Behind.jsx';
-import { UntiedLines } from '../components/UntiedLines.jsx';
 import { CategoryList, MonthsChart, PropertyTable, SyncBar, Transactions, gbp, useBehindBooks, useBooks } from './Books.jsx';
-import RentLedgerPanel from '../components/RentLedgerPanel.jsx';
-import FinanceReports from './FinanceReports.jsx';
 import ReportMenu, { useReport } from '../components/ReportMenu.jsx';
-import LoanScheduleModal from '../components/LoanScheduleModal.jsx';
 import { CHART } from '../../lib/chartColours.js';
+
+const named = (load, key) => lazy(() => load().then((m) => ({ default: m[key] })));
+const AgentWatch = lazy(() => import('../components/AgentWatch.jsx'));
+const StatementsList = named(() => import('./StatementsPage.jsx'), 'StatementsList');
+const BankReconciliation = named(() => import('./FreeAgentPage.jsx'), 'BankReconciliation');
+const ProfitAndLoss = named(() => import('./ReportsPage.jsx'), 'ProfitAndLoss');
+const Performance = lazy(() => import('./PerformancePage.jsx'));
+const PortfolioReturns = named(() => import('./PerformancePage.jsx'), 'PortfolioReturns');
+const Cashflow = named(() => import('./CashflowPage.jsx'), 'Cashflow');
+const CapitalPlanner = named(() => import('./LendingPage.jsx'), 'CapitalPlanner');
+const Goals = named(() => import('./PlanningPage.jsx'), 'Goals');
+const Incorporation = named(() => import('./ReviewPage.jsx'), 'Incorporation');
+const InvoicesPanel = named(() => import('./Invoices.jsx'), 'InvoicesPanel');
+const UntiedLines = named(() => import('../components/UntiedLines.jsx'), 'UntiedLines');
+const RentLedgerPanel = lazy(() => import('../components/RentLedgerPanel.jsx'));
+const FinanceReports = lazy(() => import('./FinanceReports.jsx'));
+const LoanScheduleModal = lazy(() => import('../components/LoanScheduleModal.jsx'));
+const FinanceFallback = () => <div className="space-y-4"><SkeletonStats count={4} /><SkeletonTable rows={5} cols={4} /></div>;
 
 const gbp2 = (n) => gbp(n, 2);
 const gbp0 = (n) => (n == null ? '—' : `${n < 0 ? '−' : ''}£${Math.abs(Math.round(Number(n))).toLocaleString('en-GB')}`);
@@ -67,13 +71,6 @@ function Finance({ address }) {
   const filterFrom = /^\d{4}-\d{2}-\d{2}$/.test(query.from || '') ? query.from : null;
   const filterTo = /^\d{4}-\d{2}-\d{2}$/.test(query.to || '') ? query.to : null;
   const props = useLoad(() => api.get('/api/properties', { ...filter, sort: 'name' }), key);
-  const single = session.entity && session.canWrite(session.entity.id);
-  const propertyField = {
-    key: 'property_id',
-    label: 'Property',
-    type: 'select',
-    options: [{ value: '', label: 'Not tied to one property' }, ...(props.data || []).map((p) => ({ value: p.id, label: p.name }))],
-  };
   const propName = (id) => props.data?.find((p) => p.id === id)?.name ?? '—';
   const writableEntities = session.entities.filter((e) => session.canWrite(e.id));
   const canAddPolicy = session.entity ? session.canWrite(session.entity.id) : writableEntities.length > 0;
@@ -94,17 +91,17 @@ function Finance({ address }) {
           {pickEntity}
           <RecordSection key={key} title="Insurance" path="insurance" query={{ ...filter, sort: 'renews_on' }}
             fields={(rec) => {
-              const targetEntityId = rec?.entity_id || session.entity?.id;
+              const targetEntityId = rec?.entity_id || session.entity?.id || writableEntities[0]?.id;
               const entityField = !rec?.id && !session.entity && writableEntities.length > 1
-                ? [{ key: 'entity_id', label: 'Entity', type: 'select', required: true, options: writableEntities.map((e) => ({ value: e.id, label: e.name })) }]
+                ? [{ key: 'entity_id', label: 'Entity', type: 'select', required: true, clears: 'property_id', options: writableEntities.map((e) => ({ value: e.id, label: e.name })) }]
                 : [];
               const propField = {
                 key: 'property_id',
                 label: 'Property',
                 type: 'select',
-                options: [
+                optionsFor: (form) => [
                   { value: '', label: 'Not tied to one property' },
-                  ...(props.data || []).filter((p) => !targetEntityId || p.entity_id === targetEntityId).map((p) => ({ value: p.id, label: p.name })),
+                  ...(props.data || []).filter((p) => p.entity_id === (form.entity_id || targetEntityId)).map((p) => ({ value: p.id, label: p.name })),
                 ],
               };
               return [...entityField, propField, ...INSURANCE_FIELDS];
@@ -130,9 +127,11 @@ function Finance({ address }) {
   return (
     <>
       {tab.id !== 'overview' && tab.id !== 'invoices' && <PageHeader title="Finance" info={headerInfo} />}
-      {tab.id === 'reports' ? <FinanceReports reports={REPORT_PAGES} pages={tab.sections} active={section || tab.sections[0].id} period={period} picker={picker} />
-        : tab.id === 'invoices' ? <InvoicesPanel key={filter.entity_id || 'all'} entityId={filter.entity_id || null} />
-        : <Sections key={tab.id} name={`finance:${tab.id}`} sections={tab.sections} wanted={month ? null : section}>{(part) => parts[part]()}</Sections>}
+      <Suspense fallback={<FinanceFallback />}>
+        {tab.id === 'reports' ? <FinanceReports reports={REPORT_PAGES} pages={tab.sections} active={section || tab.sections[0].id} period={period} picker={picker} />
+          : tab.id === 'invoices' ? <InvoicesPanel key={filter.entity_id || 'all'} entityId={filter.entity_id || null} />
+          : <Sections key={tab.id} name={`finance:${tab.id}`} sections={tab.sections} wanted={month ? null : section}>{(part) => <Suspense fallback={<FinanceFallback />}>{parts[part]()}</Suspense>}</Sections>}
+      </Suspense>
     </>
   );
 }
@@ -238,9 +237,9 @@ export function FinanceReport({ id }) {
   if (id === 'finance:vacancies') return <VacancyReport {...{ filter, period }} />;
   if (id === 'finance:projects') return <ProjectCostsCard filter={filter} />;
   const months = own.months || 12;
-  if (id === 'finance:cashflow') return <Cashflow filter={filter} months={months} />;
+  if (id === 'finance:cashflow') return <Suspense fallback={<FinanceFallback />}><Cashflow filter={filter} months={months} /></Suspense>;
   const Report = REPORT_PAGES[wholeReport(id).slice('finance:'.length)];
-  if (Report) return <OnePart id={id}><Report {...{ filter, period, months }} /></OnePart>;
+  if (Report) return <Suspense fallback={<FinanceFallback />}><OnePart id={id}><Report {...{ filter, period, months }} /></OnePart></Suspense>;
   return <BooksReport {...{ id, filter, period }} />;
 }
 
@@ -283,7 +282,11 @@ function FinanceOverview({ filter, period, picker, onDefaultDates }) {
         {b.unexplained.count > 0 && (
           <Notice tone="warning">{b.unexplained.count} bank line{b.unexplained.count === 1 ? '' : 's'} ({gbp2(b.unexplained.total)}) not yet explained in FreeAgent, so not in these figures. Explain them in FreeAgent, then press Refresh.</Notice>
         )}
-        {session.isOwner && b.connected.length > 0 && <UntiedLines key={filter.entity_id || 'all'} entityId={filter.entity_id || null} onSaved={() => { books.reload(); vacancies.reload(); }} />}
+        {session.isOwner && b.connected.length > 0 && (
+          <Suspense fallback={null}>
+            <UntiedLines key={filter.entity_id || 'all'} entityId={filter.entity_id || null} onSaved={() => { books.reload(); vacancies.reload(); }} />
+          </Suspense>
+        )}
       </>}
       {(() => {
         const hasPeriod = (!noBooks && (!hidden.includes('pnl_months') || !hidden.includes('rent_by_property') || !hidden.includes('costs_by_category')))
@@ -308,7 +311,7 @@ function FinanceOverview({ filter, period, picker, onDefaultDates }) {
             {(showReturns || hasOutlook) && (
               <section className="space-y-2">
                 <Heading as="h2" size="label">Current position and outlook</Heading>
-                {showReturns && <PortfolioReturns filter={filter} />}
+                {showReturns && <Suspense fallback={<SkeletonStats count={4} />}><PortfolioReturns filter={filter} /></Suspense>}
                 {hasOutlook && (
                   <div className="grid gap-3 sm:gap-4 xl:grid-cols-2">
                     {show('cashflow', 'dashboard:cashflow', false, <CashflowReport filter={filter} months={12} />)}
@@ -911,7 +914,9 @@ function LoansAndGuarantees({ filter, properties, propName }) {
         />
       )}
       {scheduleLoan && (
-        <LoanScheduleModal loan={scheduleLoan} onClose={() => setScheduleLoan(null)} />
+        <Suspense fallback={null}>
+          <LoanScheduleModal loan={scheduleLoan} onClose={() => setScheduleLoan(null)} />
+        </Suspense>
       )}
     </div>
   );

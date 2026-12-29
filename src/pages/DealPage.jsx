@@ -6,7 +6,7 @@ import QuickNote from '../os/components/QuickNote.jsx';
 import RecordPage, { Details } from '../os/components/RecordPage.jsx';
 import RecordOwner from '../os/components/RecordOwner.jsx';
 import RecordRecipe from '../os/components/RecordRecipe.jsx';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from '../state/store.jsx';
 import { analyseDeal } from '../lib/analyse.js';
 import { dealReturns } from '../lib/finance/deal.js';
@@ -18,31 +18,33 @@ import { api, serverConfigured, useLoad } from '../os/api.js';
 import { confirmDialog } from '../os/ConfirmDialog.jsx';
 import { dropPatch, editDropReason } from '../os/dropDeal.js';
 import { useSession } from '../os/session.jsx';
-import ComposeEmail from '../os/components/ComposeEmail.jsx';
-import RecordEmails from '../os/components/RecordEmails.jsx';
-import RecordCalls from '../os/components/RecordCalls.jsx';
 import DealActions from './deal/DealActions.jsx';
 import { AreaFlags } from '../os/pages/PlanningPage.jsx';
 import { Button, FigureRow, TextInput, EmptyState, Glyph, Notice, Row, Sections, Stat, Answer, LinePicture, Tag, cx, Heading, TextButton, Info } from '../components/ui.jsx';
 import { DealScore } from '../components/DealScore.jsx';
-import RentAnalysis from './deal/RentAnalysis.jsx';
 import SignalTags from '../components/SignalTags.jsx';
 import { navigate } from '../router.js';
 import { showToast } from '../os/toast.js';
 import { DEAL_TABS, findSection, tabsFor } from '../lib/pageSections.js';
 import { useDealEvidence } from '../lib/data/useDealEvidence.js';
-import BrrTab from './deal/BrrTab.jsx';
-import ValueAddTab from './deal/ValueAddTab.jsx';
-import CashflowTab from './deal/CashflowTab.jsx';
-import LongTermTab from './deal/LongTermTab.jsx';
-import EvidenceTab from './deal/EvidenceTab.jsx';
-import NotesTab from './deal/NotesTab.jsx';
-import NegotiateModal from './deal/NegotiateModal.jsx';
-import WhoBuysTab from './deal/WhoBuysTab.jsx';
-import ViewingTab from './deal/ViewingTab.jsx';
-import StrategyTab from './deal/StrategyTab.jsx';
-import { DealArea } from '../os/pages/AreaPage.jsx';
 import FormModal, { Fields, More } from '../os/components/FormModal.jsx';
+import { SkeletonCards } from '../os/components.jsx';
+
+const ComposeEmail = lazy(() => import('../os/components/ComposeEmail.jsx'));
+const RecordEmails = lazy(() => import('../os/components/RecordEmails.jsx'));
+const RecordCalls = lazy(() => import('../os/components/RecordCalls.jsx'));
+const RentAnalysis = lazy(() => import('./deal/RentAnalysis.jsx'));
+const BrrTab = lazy(() => import('./deal/BrrTab.jsx'));
+const ValueAddTab = lazy(() => import('./deal/ValueAddTab.jsx'));
+const CashflowTab = lazy(() => import('./deal/CashflowTab.jsx'));
+const LongTermTab = lazy(() => import('./deal/LongTermTab.jsx'));
+const EvidenceTab = lazy(() => import('./deal/EvidenceTab.jsx'));
+const NotesTab = lazy(() => import('./deal/NotesTab.jsx'));
+const NegotiateModal = lazy(() => import('./deal/NegotiateModal.jsx'));
+const WhoBuysTab = lazy(() => import('./deal/WhoBuysTab.jsx'));
+const ViewingTab = lazy(() => import('./deal/ViewingTab.jsx'));
+const StrategyTab = lazy(() => import('./deal/StrategyTab.jsx'));
+const DealArea = lazy(() => import('../os/pages/AreaPage.jsx').then((m) => ({ default: m.DealArea })));
 
 
 const AGENT_FIELDS={agent:'Agency',agentName:'Contact name',agentEmail:'Email',agentPhone:'Phone',agentAddress:'Branch address',agentWebsite:'Website'};
@@ -332,17 +334,25 @@ export default function DealPage({ id, tab = 'numbers' }) {
         {!a.needsAppraisal && <DealFigures deal={deal} a={a} buyBox={buyBox} perSqFt={perSqFt} />}
       </>}
 
-      {negotiating && <NegotiateModal deal={deal} a={a} update={update} target={buyBox.maxLeftIn} close={() => setNegotiating(false)} />}
+      {negotiating && (
+        <Suspense fallback={null}>
+          <NegotiateModal deal={deal} a={a} update={update} target={buyBox.maxLeftIn} close={() => setNegotiating(false)} />
+        </Suspense>
+      )}
       {['details', 'ask'].includes(contact) && <ListingContact deal={deal} forEmail={contact === 'ask'} look={contact === 'details' && !hasContact} close={() => setContact(null)}
         onSave={(details) => { update(details); setContact(contact === 'ask' ? 'email' : null); }} />}
-      {contact === 'email' && <ComposeEmail dealId={deal.id} name={deal.agentName || deal.agent || 'agent'} email={deal.agentEmail} beforeSend={() => syncNow()} close={() => setContact(null)}
-        startSubject={[deal.address, deal.postcode].filter((x, i) => x && (!i || !String(deal.address).includes(x))).join(', ')}
-        startBody={`Hello${deal.agentName ? ` ${deal.agentName.trim().split(/\s+/)[0]}` : ''},\n\n`} />}
+      {contact === 'email' && (
+        <Suspense fallback={null}>
+          <ComposeEmail dealId={deal.id} name={deal.agentName || deal.agent || 'agent'} email={deal.agentEmail} beforeSend={() => syncNow()} close={() => setContact(null)}
+            startSubject={[deal.address, deal.postcode].filter((x, i) => x && (!i || !String(deal.address).includes(x))).join(', ')}
+            startBody={`Hello${deal.agentName ? ` ${deal.agentName.trim().split(/\s+/)[0]}` : ''},\n\n`} />
+        </Suspense>
+      )}
 
       <Sections key={activeTab.id} name={`deal:${activeTab.id}`} sections={activeTab.sections.filter((s) => s.id !== 'numbers')} wanted={section}>{(part) => (
         a.needsAppraisal && ['cashflow','long-term','value-add','who-buys'].includes(part)
           ? <p className="text-sm text-muted">Complete the deal inputs to compare returns and buyers. <a className="text-ink underline decoration-edge underline-offset-2" href={'#/deal/'+deal.id+'/brr'}>Add figures</a></p>
-          : parts[part]()
+          : <Suspense fallback={<SkeletonCards count={2} />}>{parts[part]()}</Suspense>
       )}</Sections>
     </RecordPage>
   );
