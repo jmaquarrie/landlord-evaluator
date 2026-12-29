@@ -143,7 +143,7 @@ approval queue first. The executor carries out an approved item. Items with exec
 A phone call is `{ "kind": "call", "payload": { "contactId": "<id>", "brief": "..." } }`. The number comes
 from the saved contact. If it can't be made yet (call hours, daily limit, paused), it stays waiting and says why.
 
-1. **Propose**: `POST /api/approvals` with the automation token and `X-Actor: hermes`:
+1. **Propose** (messages proposed this way always wait for a person, whatever Settings says): `POST /api/approvals` with the automation token and `X-Actor: hermes`:
    ```json
    { "kind": "email", "title": "Ask the agent for the EICR at 12 Sample Street",
      "summary": "The EICR on file ran out on 1 December.",
@@ -180,6 +180,10 @@ Chasers the app drafts itself:
   certificates are marked "requested"; entering the new certificate date sets them back to ok.
 
 ## 7. Approve from your phone (n8n, or Home Assistant)
+
+Approving a **message** (an email, text, WhatsApp or call) this way is off until you turn on **Links and buttons in ntfy, n8n or
+Home Assistant** in **Settings › Message approval**, because these work without signing in. Until then `approve` answers 403 and
+`reject` still works. Other approvals are not affected. Telegram has its own switch.
 
 Set `APPROVAL_WEBHOOK_URL` to an n8n Webhook node. Each new proposal is posted to it:
 
@@ -445,7 +449,7 @@ Multi-step automations (3-quotes, compliance renewal, agent chasing, viewing boo
 
 Apply migration 033 with the normal server update. Outgoing calls need no public address: NectarOS asks Vapi for the result of each call it placed, every 15 seconds for up to a day. Only recipes that start from an incoming call need an https address in Settings › Domain and the webhook secret. In **Settings → Recipes & calls**, save the provider details and use **Check saved integrations**. The check lists available resources, configuration and last Vapi reports. It does not test public reachability or send anything. The inbound assistant selection applies to assistant requests. If using a saved inbound assistant, configure the disclosure, recording policy and restrictions there. For an authorised test number verify the call, transcript, property assignment and next step in the run. A shared agent without a specific property stays unassigned. Review failed dispatches against provider history before starting a replacement run.
 
-For a direct Hermes mail webhook set `MAIL_WEBHOOK_URL`. Return JSON with `mailbox`, `threadId` and `rfcMessageId` after sending. For IMAP reply matching, `rfcMessageId` (or legacy `messageId`) must be the actual RFC Message-ID including angle brackets. Gmail's internal ID is different. When using the approvals executor return these same fields inside `result` on completion. A wait after an email can stop a sequence on a matching reply. The recipe worker checks imported replies on its next tick. Without a usable receipt, check the sent conversation manually.
+For a direct Hermes mail webhook set `MAIL_WEBHOOK_URL`. It is told about an email only once the email is approved. Return JSON with `mailbox`, `threadId` and `rfcMessageId` after sending. For IMAP reply matching, `rfcMessageId` (or legacy `messageId`) must be the actual RFC Message-ID including angle brackets. Gmail's internal ID is different. When using the approvals executor return these same fields inside `result` on completion. A wait after an email can stop a sequence on a matching reply. The recipe worker checks imported replies on its next tick. Without a usable receipt, check the sent conversation manually.
 
 In Recipes create a sequence, insert register fields, choose an automatic start and lead time. The trigger runs on the matching London date across the portfolio. Select a specific recipient for loans and insurance. Compliance and tenancy sequences can use the linked agent. Each communication in the sequence needs approval. Resolve missing inputs from Today and start manually if the trigger date has passed. Built-in examples are excluded from automatic live starts. Duplicate and review an example before enabling its trigger, replacing all sample recipients.
 
@@ -504,12 +508,12 @@ n8n or Hermes may add a scan with the automation token (`POST /api/captures`, mu
 ## Letting agent watchdog
 
 **Finance › Letting agents** lists questions for each agent. **Draft email** puts the ticked ones in one email under Approvals, and nothing is
-sent until you approve it. With no answer after 10 days (Settings) it comes back to Today. The wording is in Settings with the other emails.
+sent until you approve it, unless Settings › Message approval says these go straight out. With no answer after 10 days (Settings) it comes back to Today. The wording is in Settings with the other emails.
 
 ## Rental rules
 
 **Portfolio › Rental rules** can draft two emails to the letting agent: serve Form 4A for a rent increase, and pass on an answer to a pet
-request. Both wait in Approvals and are sent like any other. The wording is in Settings › Assistant (`rentSubject`, `rentBody`, `petSubject`, `petBody`).
+request. Both wait in Approvals, unless Settings › Message approval says these go straight out. The wording is in Settings › Assistant (`rentSubject`, `rentBody`, `petSubject`, `petBody`).
 
 ## 22. Calls you make yourself
 
@@ -536,9 +540,9 @@ Set it up in **Settings → Recipes & calls → Answer incoming calls in the bro
 - "Someone calls" recipes start from the calls Vapi took, not ones you answered yourself.
 - The microphone needs the https address. A phone rings only while NectarOS is on its screen.
 
-## 24. WhatsApp logging and reply approvals
+## 24. WhatsApp
 
-Open **Inbox → WhatsApp** to view logged WhatsApp conversations matched by UK/E.164 phone number to contacts and properties. Outbound replies are never sent straight away: drafting a reply queues a `message` approval (`action: send_whatsapp`) that only dispatches after you approve it.
+Open **Inbox → WhatsApp** to view logged WhatsApp conversations matched by UK/E.164 phone number to contacts and properties. A message you send yourself goes when you press Send, unless **Settings › Message approval** says to ask first. One written through the API with the automation token always waits as a `message` approval (`action: send_whatsapp`).
 
 - **Inbound webhook:** `POST /api/whatsapp/webhook` accepts both generic n8n JSON (`{ from, to, body, sender_name, wa_message_id, property_id }`) signed with `X-Webhook-Secret` and Meta WhatsApp Cloud API payloads signed with `X-Hub-Signature-256` (`WHATSAPP_APP_SECRET`). `GET /api/whatsapp/webhook` answers Meta's `hub.challenge` using the configured verify token.
 - **Outbound transport:** Choose **n8n webhook** (POSTs `{ to, body, approval_id, contact_id, property_id }` to your configured URL) or **Meta WhatsApp Cloud API** (uses `WHATSAPP_ACCESS_TOKEN` from server env and your Phone Number ID). Access tokens are never stored in the database.

@@ -238,7 +238,7 @@ export default function DecisionModal({ id, onClose, onDone }) {
 export function decisionOutcome(res) {
   if (!res) return null;
   if (res.status === 'failed') return <Notice tone="danger">{res.result?.error || 'It was approved but could not be carried out. Check approval history.'}</Notice>;
-  if (res.payload?.action === 'place_call' && res.status === 'done') {
+  if (['place_call', 'direct_call'].includes(res.payload?.action) && res.status === 'done') {
     return res.result?.simulated
       ? <Notice tone="warning">Nobody was rung. Calls are set to simulated in <a className="underline" href="#/settings/recipes">Settings › Recipes</a>.</Notice>
       : <Notice tone="success">Calling {res.payload.name} now. The summary appears in <a className="underline" href={`#/calls/${res.result?.callId || ''}`}>Calls</a> when it ends.</Notice>;

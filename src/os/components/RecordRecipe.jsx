@@ -47,7 +47,7 @@ export default function RecordRecipe({type, record, hideActivity = false, childr
       {enabled && isAdmin && !hideActivity && !['contact','company'].includes(type) && <ActivityButton type={type} id={record.id}/>}
       {last}
     </ObjectActions>
-    {calling && <AiCallModal source={{type:'email',id:record.id}} onClose={()=>setCalling(false)} onPlaced={name=>noticeDialog({title:`Calling ${name}`,message:'The recording and summary show in Calls when the call ends.'})}
+    {calling && <AiCallModal source={{type:'email',id:record.id}} onClose={()=>setCalling(false)} onPlaced={(name,res)=>noticeDialog(res?.queued ? {title:'Waiting for you',message:`The call to ${name} is made when you approve it on Today.`} : {title:`Calling ${name}`,message:'The recording and summary show in Calls when the call ends.'})}
       start={{contactId:record.known_contact?.id, name:record.direction==='out' ? record.counterpart : record.from_name || record.from_address,
         propertyId:record.property_id, goal:record.subject ? `Follow up on the email “${record.subject.replace(/^((re|fw|fwd):\s*)+/i,'')}”` : ''}}/>}
     {enrolling && <Suspense fallback={null}><EnrolRecords recordType={type} recordIds={[record.id]} onClose={()=>setEnrolling(false)}/></Suspense>}

@@ -164,7 +164,7 @@ export async function logChange(db, ruleId, type, id, source, detail, actor) {
   });
   return key;
 }
-async function launch(db, rule, record, recipeId, actor, now) {
+async function launch(db, rule, record, recipeId, actor, now, outside = false) {
   const recipe = (await db.query('SELECT * FROM recipes WHERE id=$1 FOR UPDATE', [recipeId])).rows[0];
   if (!recipe || contactsWithoutAsking(recipe, { emails: true }).length)
     throw badRequest('Check the recipe and add approval before any outreach.');
@@ -181,6 +181,7 @@ async function launch(db, rule, record, recipeId, actor, now) {
     link: { metrics: record.metrics, dataRule: rule.id },
     actor,
     now,
+    outside,
   });
   return { recipeId, runId: run.id };
 }
@@ -220,7 +221,7 @@ export async function runPlaybook(db, ruleId, recordId, access, snapshot = null)
   if (rule.spec.recipes.length && (await setting(db, 'recipe_kill_switch'))?.enabled)
     throw badRequest('Recipes are paused.');
   for (const recipe of new Set(rule.spec.recipes)) {
-    const result = await launch(db, rule, rec, recipe, access.actor, new Date());
+    const result = await launch(db, rule, rec, recipe, access.actor, new Date(), access.automation === true);
     if (result.skipped) throw badRequest(result.skipped);
     runs.push(result.runId);
   }

@@ -23,6 +23,7 @@ import { setting } from './settings.js';
 import { audit } from './audit.js';
 import { addressesIn, logEmail, normalizeTags, parseEmailSearchQuery } from './emails.js';
 import { createApproval, decide } from './approvals.js';
+import { modeFor } from './sendGate.js';
 import { captureContact, freeEmailDomains, isFreeDomain } from './contactCapture.js';
 import { indexAttachment } from './documents.js';
 import { unreadable, withText } from './emailFiles.js';
@@ -463,7 +464,8 @@ export async function ingestEmail(db, body, { storage, actor = 'automation', not
   if (!kind && !_skipDraft && !outgoing && settings.autoDraft && rule?.autoDraft !== false) {
     try {
       const textIn = body.reply?.body ? String(body.reply.body) : ask ? await writeDraft(db, id, {}, { ask }) : null;
-      if (textIn) draft = await proposeDraft(db, id, { body: textIn, subject: body.reply?.subject, to: body.reply?.to }, { actor, notify });
+      if (textIn) draft = await proposeDraft(db, id, { body: textIn, subject: body.reply?.subject, to: body.reply?.to },
+        { actor, notify, way: body.reply?.body ? 'outside' : 'assistant' });
     } catch {
       // No agent or it failed: the owner can ask for a draft on the email.
     }
@@ -1738,14 +1740,20 @@ const sendPayload = (draft, email, settings) => ({
 });
 
 /** An AI draft waiting for the owner (status proposed), also shown on Today as an approval. */
-export async function proposeDraft(db, emailId, fields, { actor, notify = null }) {
+export async function proposeDraft(db, emailId, fields, { actor, notify = null, way = 'assistant' }) {
   const settings = await emailSettings(db);
   const { email } = await getEmail(db, emailId);
   const draft = await createDraft(db, emailId, { ...fields, source: 'ai' }, { actor });
   const a = await createApproval(db, {
     kind: 'email', executor: settings.sendVia || 'hermes', title: `Reply to ${email.from_name || email.from_address}: ${email.subject || '(no subject)'}`,
     summary: draft.body.slice(0, 4000), payload: sendPayload(draft, email, settings), record_type: 'email', record_id: emailId,
-  }, { actor, notify });
+  }, { actor, notify, way });
+  if (a.status !== 'pending') {
+    // Settings › Message approval lets suggested replies go without asking.
+    await db.query('UPDATE email_drafts SET approval_id = $2 WHERE id = $1', [draft.id, a.id]);
+    await syncDraftWithApproval(db, a);
+    return getDraft(db, draft.id);
+  }
   return (await db.query("UPDATE email_drafts SET status = 'proposed', approval_id = $2, updated_at = now() WHERE id = $1 RETURNING *", [draft.id, a.id])).rows[0];
 }
 
@@ -1787,7 +1795,7 @@ export async function editReply(db, id, body, {actor}) {
   });
 }
 
-/** The owner presses Send: that is the approval. Hermes or n8n sends it and reports back. */
+/** The owner presses Send: that is the approval, unless email is set to ask first. Hermes or n8n sends it and reports back. */
 export async function sendDraft(db, id, body = {}, { actor, notify = null }) {
   let d = await saveDraft(db, id, body, { actor });
   if (!d.to_addresses.length) throw badRequest('Add who it goes to');
@@ -1797,13 +1805,15 @@ export async function sendDraft(db, id, body = {}, { actor, notify = null }) {
   const payload = sendPayload(d, email, settings);
   let approvalId = d.approval_id;
   const pending = approvalId ? (await db.query("SELECT id FROM approvals WHERE id = $1 AND status = 'pending'", [approvalId])).rows[0] : null;
+  // One already waiting has been read here, so pressing Send approves it. A new one waits if email asks first.
+  const asks = !pending && (await modeFor(db, 'direct_email')) === 'ask';
   if (!pending) {
     approvalId = (await createApproval(db, {
       kind: 'email', executor: settings.sendVia || 'hermes', title: `Reply to ${d.to_addresses.join(', ')} · ${d.subject || '(no subject)'}`,
       summary: d.body.slice(0, 4000), payload, record_type: 'email', record_id: email.id,
-    }, { actor, notify: null })).id;
-  }
-  await decide(db, approvalId, { decision: 'approve', payload }, { actor });
+    }, { actor, notify: null, way: 'direct_email', place: 'app' })).id;
+  } else await decide(db, approvalId, { decision: 'approve', payload }, { actor, place: 'app' });
+  if (asks) return (await db.query("UPDATE email_drafts SET status = 'proposed', approval_id = $2, updated_at = now() WHERE id = $1 RETURNING *", [id, approvalId])).rows[0];
   d = (await db.query("UPDATE email_drafts SET status = 'queued', approval_id = $2, updated_at = now() WHERE id = $1 RETURNING *", [id, approvalId])).rows[0];
   await db.query("UPDATE emails SET status = 'done', needs_attention = false, updated_at = now() WHERE id = $1", [d.email_id]);
   await withdrawForEmail(db, d.email_id, { actor, note: 'Answered with another reply', repliesOnly: true, keep: approvalId });

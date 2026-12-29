@@ -31,6 +31,8 @@ import { checkCall } from '../domain/callRequests.js';
 import { afterDone, runChasers } from '../domain/chasers.js';
 import { getRecord } from '../domain/records.js';
 import { RECORD_TYPE_PATHS } from '../domain/resources.js';
+import { messageApproval, saveMessageApproval } from '../domain/sendGate.js';
+import { getAutopilotSettings } from '../domain/autopilot.js';
 import { accessOf, actorOf } from './records.js';
 import { syncDraftWithApproval } from '../domain/email.js';
 import { documentLibrary } from '../domain/documentLibrary.js';
@@ -99,6 +101,7 @@ export default async function agentRoutes(app, { db, runEngagement=false, attach
     return inspectRecords(db, req.body || {});
   });
 
+  // A message asked for here was written outside NectarOS, so it always waits for a person (domain/sendGate.js).
   app.post('/api/approvals', async (req, reply) => {
     requireOwner(accessOf(req));
     if (['engagement','workshop_agent'].includes(req.body?.record_type)) throw forbidden('Use the relevant owner workflow to request this approval.');
@@ -157,7 +160,7 @@ export default async function agentRoutes(app, { db, runEngagement=false, attach
       body = { decision: 'approve', note: given.note, ...(answer.payload ? { payload: answer.payload } : {}), ...(answer.choice !== undefined ? { choice: answer.choice } : {}) };
     }
     await checkCall(db, req.params.id, body, { env: env || process.env });
-    const a = await decide(db, req.params.id, body, { actor, edits });
+    const a = await decide(db, req.params.id, body, { actor, edits, storage, env: env || process.env, ...(fetchImpl ? { fetchImpl } : {}), place: access.automation ? 'links' : 'app' });
     // Items the app carries out itself (e.g. explaining a bank line in FreeAgent) run straight away.
     if (a.status === 'approved' && a.executor === 'app') {
       const out = await runAppExecutor(db, a, { freeagent, fetchImpl, env:env||process.env, actor, askAi });
@@ -275,5 +278,16 @@ export default async function agentRoutes(app, { db, runEngagement=false, attach
   app.post('/api/documents/reindex', async (req) => {
     requireOwner(accessOf(req));
     return reindexAll(db, storage || attachmentsDir, { onlyMissing: !req.body?.all });
+  });
+
+  // Settings › Message approval. Anyone signed in may see whether Send sends, but only an owner can change it, by hand.
+  app.get('/api/message-approval', async () => {
+    const { maintenanceAutoApproveUnderGbp: limit, undoWindowMinutes: minutes } = await getAutopilotSettings(db);
+    return { ...(await messageApproval(db)), limit, minutes };
+  });
+  app.put('/api/message-approval', async (req) => {
+    ownerOnly(req);
+    if (accessOf(req).manager) throw forbidden('Only an owner can change this.');
+    return saveMessageApproval(db, req.body || {}, { actor: actorOf(req) });
   });
 }

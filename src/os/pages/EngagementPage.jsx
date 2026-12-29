@@ -9,6 +9,7 @@ import { confirmDialog } from '../ConfirmDialog.jsx';
 import { More } from '../components/FormModal.jsx';
 import { ErrorNotice, Loading, PageHeader, RequireServer, useFieldDefs } from '../components.jsx';
 import { useSession } from '../session.jsx';
+import { isWaiting, sentWords } from '../components/AsksFirst.jsx';
 
 const root = '/api/engagement';
 const link = 'text-sm font-medium text-ink underline decoration-edge underline-offset-2';
@@ -735,8 +736,8 @@ function Engagement() {
   const prepare = async (p) => {
     const result = await api.post(root + '/plans/' + p.id + '/prepare', {});
     if (result.approval) {
-      tell('Draft ready for approval.');
-      select(result.approval.id);
+      tell(sentWords(result, 'The email is on its way.'));
+      if (isWaiting(result)) select(result.approval.id);
       window.dispatchEvent(new Event('nectar:approvals'));
     } else tell('No new draft due. Check the workflow and last delivery.');
   };
@@ -812,7 +813,7 @@ function Engagement() {
         />
       ) : (
         <>
-          <Card title="Workflows" info="Each email needs your approval. Pausing withdraws pending drafts.">
+          <Card title="Workflows" info="Settings › Message approval says whether each email asks you first. Pausing withdraws drafts that haven’t gone.">
             {!plans.length ? (
               <p className="text-sm text-muted">Choose a template below or start with a blank email.</p>
             ) : (

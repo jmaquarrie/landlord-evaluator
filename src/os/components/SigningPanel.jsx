@@ -4,6 +4,7 @@ import { Button, Card, Field, Input, Modal, Picker, Tag, TextArea, Toggle } from
 import { api, useLoad } from '../api.js';
 import { ErrorNotice, Loading } from '../components.jsx';
 import { showToast } from '../toast.js';
+import { isWaiting } from './AsksFirst.jsx';
 
 const STATUS_TONE = {
   sent: 'check',
@@ -51,7 +52,7 @@ export default function SigningPanel({ entityId, recordType, recordId, canWrite 
       const fullUrl = `${window.location.origin}${window.location.pathname}${res.signPath}`;
       setLastUrl(fullUrl);
       navigator.clipboard?.writeText(fullUrl);
-      showToast(proposeEmail ? 'Signing link created and invite email queued in Approvals.' : 'Signing link created and copied.', { tone: 'ok' });
+      showToast(!proposeEmail ? 'Signing link copied.' : isWaiting(res) ? 'Signing link copied. The email goes when you approve it on Today.' : 'Signing link copied. The email is on its way.', { tone: 'ok' });
       reqs.reload();
     } catch (err) {
       showToast(err?.message || 'Could not create signing request.', { tone: 'danger' });

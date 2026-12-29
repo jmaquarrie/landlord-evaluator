@@ -80,6 +80,9 @@ const RULES = [
   ['GET', /^\/api\/approvals$/, 'own'], // listed by area in redact()
   [null, /^\/api\/approvals\/:id\/(snooze|form|form\/suggest|decide)$/, approval],
 
+  ['GET', /^\/api\/message-approval$/, 'own'], // whether Send sends or asks first
+  [null, /^\/api\/(message-approval|recipes\/:id\/send-override)$/, 'owner'],
+
   // Settings, keys, people, other systems, and pages that read across every area
   [null, /^\/api\/(users|domain|config|autopilot|google|mcp|connections|server-watch|protection|storage|logs|audit|history|feedback|portals|chasers|agent|ai\/(budget|allowance|usage)|import|data-automation|documents|digest|digest\.txt|dev|approvals|automation-rules)(\/|$)/, 'owner'],
   [null, /^\/api\/settings\/(triage|limits|call-routine|kill-switch|providers|incoming-calls)$/, 'owner'],

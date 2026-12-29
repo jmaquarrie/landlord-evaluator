@@ -1,6 +1,7 @@
 // Ringing again when nobody answers, before the recipe carries on.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { connectMemory, migrate } from '../src/db.js';
+import { decide } from '../src/domain/approvals.js';
 import { approvalText } from '../src/domain/recipes/askFirst.js';
 import { createRecipe, getRun, handleCallStepWake, startRun, tickScheduler } from '../src/domain/recipes/engine.js';
 import { setting } from '../src/domain/settings.js';
@@ -23,6 +24,11 @@ const start = async (config, at = '2027-01-05T09:30:00Z') => {
   const recipe = await createRecipe(db, { name: 'Ring', inputs: [{ key: 'phone', type: 'text' }], steps: [{ id: 'call', type: 'call.place', config: { to: '{{inputs.phone}}', brief: 'Hello', ...config } }] });
   const run = await startRun(db, recipe.id, { inputs: { phone: '+441632960001' }, now: clock });
   await tick(); await tick();
+  // One yes covers every try. Nothing rings before it.
+  expect(placed).toHaveLength(0);
+  const { rows: [ask] } = await db.query("SELECT id FROM approvals WHERE status = 'pending' AND payload->>'runId' = $1", [run.id]);
+  await decide(db, ask.id, { decision: 'approve' }, { actor: 'owner', place: 'app' });
+  await tick();
   return run;
 };
 const callStep = async (run) => (await getRun(db, run.id)).stepRuns[0];

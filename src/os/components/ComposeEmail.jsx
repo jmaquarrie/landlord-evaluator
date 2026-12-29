@@ -4,6 +4,7 @@ import { useId, useState } from 'react';
 import { Button, Glyph, Modal, Notice, Select, TextArea, TextInput } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import FormModal from './FormModal.jsx';
+import { AsksFirstHint, isWaiting, useAsksFirst } from './AsksFirst.jsx';
 
 /** A new email to one person. Without `email` it starts blank and you type the address (F-574). It goes out once "Send" is pressed.
  * `invoice` attaches its PDF: that message is ready to send as it is. */
@@ -23,7 +24,8 @@ export default function ComposeEmail({name='',email='',contactId,dealId,startSub
   const [body,setBody]=useState(startBody);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState(null);
-  const [sent,setSent]=useState(false);
+  const [sent,setSent]=useState(null);
+  const asks=useAsksFirst('direct_email');
   const mailbox=(from || settings.data?.addresses[0] || '').trim().toLowerCase();
   async function submit(draft) {
     setBusy(true);setError(null);
@@ -34,8 +36,9 @@ export default function ComposeEmail({name='',email='',contactId,dealId,startSub
         setBody(r.body.replaceAll('{{name}}',called || 'there'));
       } else {
         await beforeSend?.(); // the server checks the address against the saved deal
-        await api.post('/api/email/compose',{mailbox,to,contactId:contactId || undefined,dealId,subject,body,...((blank || invoice) && {blank:true}),...(invoice && {invoiceId:invoice.id})});
-        setSent(true);
+        const res=await api.post('/api/email/compose',{mailbox,to,contactId:contactId || undefined,dealId,subject,body,...((blank || invoice) && {blank:true}),...(invoice && {invoiceId:invoice.id})});
+        window.dispatchEvent(new Event('nectar:approvals'));
+        setSent(isWaiting(res) ? 'waiting' : 'sent');
       }
     } catch(e){setError(e);} finally {setBusy(false);}
   }
@@ -43,8 +46,9 @@ export default function ComposeEmail({name='',email='',contactId,dealId,startSub
   // Hermes is handed words only. The server refuses it too.
   const noFiles=invoice && settings.data?.via==='hermes';
   const blanks=/\{\{/.test(subject+body) && 'the {{ }} parts filled in';
+  if(sent==='waiting') return <Modal open title="Waiting for you" onClose={close} footer={<Button onClick={close}>Close</Button>}><Notice>This email to {to} goes when you approve it on <a className="underline" href="#/" onClick={close}>Today</a>.</Notice></Modal>;
   if(sent) return <Modal open title="Email sent" onClose={close} footer={<Button onClick={close}>Close</Button>}><Notice tone="success">On its way to {to} from {mailbox}.</Notice></Modal>;
-  return <FormModal title={blank ? 'New email' : 'Email '+name} onClose={close} save={()=>submit(false)} saveLabel="Send" busyLabel="Working…" busy={busy} enter={false}
+  return <FormModal title={blank ? 'New email' : 'Email '+name} onClose={close} save={()=>submit(false)} saveLabel={asks ? 'Send for approval' : 'Send'} busyLabel="Working…" busy={busy} enter={false}
     error={error || settings.error} needs={[noFiles && 'a way to send files',!mailbox && 'an account to send from',!to && 'an address',!subject.trim() && 'a subject',same && 'a message',blanks]}>
     {error && <a href="#/settings/ai" className="text-sm underline">AI settings</a>}
     {blank ? <><TextInput label="To" type="email" autoFocus list={listId} value={typed} onChange={setTyped} placeholder="name@example.com" hint={who ? who.name : undefined}/>
@@ -54,6 +58,7 @@ export default function ComposeEmail({name='',email='',contactId,dealId,startSub
       : settings.data && <a href="#/settings/email" className="inline-block py-1 text-sm underline">Add your email accounts in Settings › Email</a>}
     <TextInput label="Subject" value={subject} onChange={setSubject}/>
     <TextArea label="Message" rows={9} placeholder="Write it, or give AI a topic" value={body} onChange={setBody}/>
+    {asks && <p className="text-xs text-muted"><AsksFirstHint/></p>}
     {invoice && (noFiles ? <Notice tone="warning">Hermes can’t send files. Choose n8n or Google Direct in <a className="underline" href="#/settings/email">Settings › Email</a>, or save the PDF and send it yourself.</Notice>
       : <p className="flex items-center gap-1.5 text-sm text-ink"><Glyph name="clip" className="text-muted"/>Invoice {invoice.number}, PDF</p>)}
     <Button disabled={busy || !(subject || body).trim()} onClick={()=>submit(true)}>Write it with AI</Button>

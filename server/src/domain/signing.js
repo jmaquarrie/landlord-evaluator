@@ -115,7 +115,7 @@ export async function buildAuditCertificatePdf({ request, filename, signedAtIso,
 }
 
 /** Create a new e-signature request for an existing attachment (optionally queueing an invite email in Approvals). */
-export async function createSigningRequest(db, storage, input, { actor = 'owner', access, notify = null, address = '' } = {}) {
+export async function createSigningRequest(db, storage, input, { actor = 'owner', access, notify = null, address = '', by = {} } = {}) {
   const {
     entity_id: inputEntityId,
     record_type,
@@ -190,7 +190,7 @@ export async function createSigningRequest(db, storage, input, { actor = 'owner'
         body: `Hi ${request.signer_name},\n\n${request.message ? `${request.message}\n\n` : ''}Please review and sign "${request.title}" using this link (valid until ${expiresAt.slice(0, 10)}):\n${address}/${signPath}\n\nThank you.`,
         signing_request_id: id,
       },
-    }, { actor, notify });
+    }, { actor, notify, ...by });
   }
 
   return { request, signPath, token: rawToken, approval };

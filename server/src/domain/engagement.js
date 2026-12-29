@@ -396,7 +396,7 @@ export async function prepareMail(db, id, { on = ukDay(), actor = 'engagement', 
           ...(agent ? { agent } : {}),
         },
       },
-      { actor },
+      { actor, way: 'auto_outreach' },
     );
     a.expires_at = (
       await tx.query(

@@ -6,6 +6,7 @@ import { audit } from './audit.js';
 import { emailSettings, senderFor } from './email.js';
 import { filesToSend } from './filesToSend.js';
 import { complete } from './approvals.js';
+import { releasedOnly } from './sendGate.js';
 import { withReplyCode } from './replyCode.js';
 import { badRequest, conflict, notFound } from './errors.js';
 
@@ -29,10 +30,10 @@ export async function claimOutbox(db, { mailbox = null, by = 'n8n', files = fals
   // Gmail sends name+tag@ from the name@ account, so that account's workflow collects those too.
   const untagged = (address) => address.replace(/\+[^@]*@/, '@');
   const rows = await db.transaction(async (tx) => {
-    const waiting = (await tx.query(
+    const waiting = (await releasedOnly(tx, (await tx.query(
       `SELECT * FROM approvals WHERE ${EMAIL} AND status = 'approved' AND claimed_at IS NULL AND ${SINCE} > now() - make_interval(hours => $1)
         ORDER BY ${SINCE} LIMIT 50 FOR UPDATE`, [FRESH_HOURS],
-    )).rows.map((a) => ({ ...a, from: senderFor(settings, a.payload.mailbox, a.payload.account) })).filter((a) => a.from && (!wanted || a.from === wanted || untagged(a.from) === wanted) && [].concat(a.payload.to || []).length && (files || !a.file_ids.length)).slice(0, 10);
+    )).rows, { actor: by })).map((a) => ({ ...a, from: senderFor(settings, a.payload.mailbox, a.payload.account) })).filter((a) => a.from && (!wanted || a.from === wanted || untagged(a.from) === wanted) && [].concat(a.payload.to || []).length && (files || !a.file_ids.length)).slice(0, 10);
     // The executor changes with it, so Hermes no longer sees an email n8n has taken.
     if (waiting.length) await tx.query('UPDATE approvals SET claimed_at = now(), claimed_by = $2, executor = $2, updated_at = now() WHERE id = ANY($1)', [waiting.map((a) => a.id), by]);
     return waiting;

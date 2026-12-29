@@ -1,7 +1,8 @@
-// WhatsApp message logging, thread management, contact matching, and approval-gated outbound replies.
+// WhatsApp message logging, thread management, contact matching, and replies that pass the message check.
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { audit } from './audit.js';
 import { createApproval } from './approvals.js';
+import { clearanceFor, useClearance } from './sendGate.js';
 import { badRequest, notFound } from './errors.js';
 import { publishEvent } from './events.js';
 import { newId } from './ids.js';
@@ -342,8 +343,8 @@ export async function updateThread(db, rawPhone, patch = {}, { actor = 'owner' }
   return getThread(db, phone);
 }
 
-/** Propose an outbound WhatsApp reply through the approval queue (never sends directly). */
-export async function proposeWhatsappReply(db, { to_phone, body, contact_id = null, property_id = null, reply_to_id = null }, { actor = 'owner', notify = null } = {}) {
+/** Prepare a WhatsApp message. `by` says who pressed Send, which decides whether it waits (domain/sendGate.js). */
+export async function proposeWhatsappReply(db, { to_phone, body, contact_id = null, property_id = null, reply_to_id = null }, { actor = 'owner', notify = null, by = {} } = {}) {
   const normPhone = normalisePhone(to_phone);
   if (!normPhone) throw badRequest('A valid phone number is required');
   const text = String(body || '').trim();
@@ -381,7 +382,7 @@ export async function proposeWhatsappReply(db, { to_phone, body, contact_id = nu
     entity_id,
     record_type: resolvedContactId ? 'contact' : null,
     record_id: resolvedContactId || null,
-    title: `Send WhatsApp reply to ${label}`,
+    title: `Send WhatsApp to ${label}`,
     summary: text.slice(0, 140),
     payload: {
       action: 'send_whatsapp',
@@ -391,7 +392,7 @@ export async function proposeWhatsappReply(db, { to_phone, body, contact_id = nu
       property_id: property_id || null,
       reply_to_id: target?.id || null,
     },
-  }, { actor, notify });
+  }, { actor, notify, ...by });
 }
 
 /** Dispatch an approved WhatsApp reply via n8n webhook or Meta WhatsApp Cloud API. */
@@ -403,6 +404,8 @@ export async function sendApprovedWhatsapp(db, approval, { fetchImpl = fetch, en
 
   const cfg = await getWhatsappConfig(db);
   let waMessageId = null;
+  const clearance = await clearanceFor(db, approval.id);
+  const message = { channel: 'whatsapp', to: toPhone, body: p.body };
 
   if (cfg.mode === 'cloud') {
     const token = env.WHATSAPP_ACCESS_TOKEN;
@@ -410,6 +413,7 @@ export async function sendApprovedWhatsapp(db, approval, { fetchImpl = fetch, en
       return { ok: false, result: { error: 'Configure the Cloud API phone number ID and WHATSAPP_ACCESS_TOKEN env var first.' } };
     }
     const endpoint = `https://graph.facebook.com/v21.0/${encodeURIComponent(cfg.cloud_phone_number_id)}/messages`;
+    useClearance(clearance, message);
     const res = await fetchImpl(endpoint, {
       method: 'POST',
       headers: {
@@ -433,6 +437,7 @@ export async function sendApprovedWhatsapp(db, approval, { fetchImpl = fetch, en
     let target;
     try { target = new URL(cfg.n8n_outbound_url); } catch { return { ok: false, result: { error: 'The n8n address in WhatsApp setup is not a full web address.' } }; }
     // n8n at home often has its own certificate, which plain fetch refuses.
+    useClearance(clearance, message);
     const res = await postWebhook(target, JSON.stringify({
       to: toPhone,
       body,

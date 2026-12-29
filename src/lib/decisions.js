@@ -69,7 +69,8 @@ export function decisionReason(item) {
     }
   }
   if (p.mustChoose) return p.options?.length ? 'The recipe is waiting for you to choose.' : 'The recipe is waiting for your answer.';
-  if (p.action === 'place_call') return `NectarOS rings ${p.name} as soon as you press Call now.`;
+  if (['place_call', 'direct_call', 'recipe_call'].includes(p.action)) return `NectarOS rings ${p.name || p.to} as soon as you press Call now.`;
+  if (p.action === 'recipe_text') return `This text goes to ${p.name || p.to} as soon as you press Send.`;
   if (p.action === 'record_change')
     return p.operation === 'create'
       ? 'Check the proposed details before creating this record.'
@@ -86,7 +87,7 @@ export function decisionReason(item) {
 
 const verbs = {
   file_document: 'File it', add_lines: 'Check lines', start_maintenance: 'Start repair', post_statement: 'Post statement', explain: 'Explain payment',
-  project_follow_up: 'Add task', publish_agent: 'Publish agent', approve_emails: 'Check emails', send_email: 'Check email', place_call: 'Check call', page_change: 'Check change',
+  project_follow_up: 'Add task', publish_agent: 'Publish agent', approve_emails: 'Check emails', send_email: 'Check email', place_call: 'Check call', direct_call: 'Check call', recipe_call: 'Check call', recipe_text: 'Check text', send_whatsapp: 'Check message', page_change: 'Check change',
 };
 /** What the button on a waiting decision says. It opens the decision's own window; nothing happens until the button there. */
 export function decisionVerb(item) {

@@ -11,6 +11,7 @@ import { requireOwner } from '../domain/access.js';
 import { attentionScope } from '../domain/attention.js';
 import { getRecord } from '../domain/records.js';
 import { cancelRequest, createRequest, draftToAgent, rentalRules, saveLandlord, saveRegistration, saveTermsGiven, startRent, updateRequest, warmRegions } from '../domain/rentalLaw.js';
+import { sentBy } from '../domain/sendGate.js';
 import { accessOf } from './records.js';
 
 const HOUR = 3600000;
@@ -43,6 +44,6 @@ export default async function rentalLawRoutes(app, { db, fetchImpl, notify = nul
   app.post('/api/rental-rules/requests/:id/cancel', (req) => cancelRequest(db, req.params.id, as(req)));
   app.post('/api/rental-rules/requests/:id/draft', async (req) => {
     requireOwner(accessOf(req));
-    return draftToAgent(db, req.params.id, { ...as(req), notify });
+    return draftToAgent(db, req.params.id, { ...as(req), notify, by: sentBy(accessOf(req), 'direct_rent') });
   });
 }

@@ -44,7 +44,7 @@ async function fileOrInvoice(db, a, ctx) {
     // The invoice is safe whatever FreeAgent says, so a refusal there is reported and not fatal.
     try {
       const ask = await proposeExplanation(db, payment.id, { categoryUrl: payment.category_url, description: [invoice.supplier, invoice.reference, invoice.description].filter(Boolean).join(' · ') }, { actor });
-      const done = await runAppExecutor(db, await decide(db, ask.id, { decision: 'approve', note: `Chosen while filing ${a.payload.filename}` }, { actor }), ctx);
+      const done = await runAppExecutor(db, await decide(db, ask.id, { decision: 'approve', note: `Chosen while filing ${a.payload.filename}` }, { actor, place: 'app' }), ctx);
       if (done.status === 'done') result.freeagent = 'explained';
       else result.warning = `The invoice is saved, but FreeAgent was not updated: ${done.result?.error || 'no reason given'}`;
     } catch (err) {
@@ -56,6 +56,7 @@ async function fileOrInvoice(db, a, ctx) {
 
 const HANDLERS = {
   'call:place_call': (db, a, ctx) => placeApprovedCall(db, a, ctx),
+  'call:direct_call': (db, a, ctx) => placeApprovedCall(db, a, ctx),
   'task:start_maintenance': (db,a,{actor}) => db.transaction(async tx => {
     const {rows} = await tx.query(`SELECT e.id FROM emails e JOIN properties p ON p.id=e.property_id
       WHERE e.id=$1 AND e.direction='in' AND e.property_id=$2 AND e.contact_id=$3 AND e.status<>'ignored'

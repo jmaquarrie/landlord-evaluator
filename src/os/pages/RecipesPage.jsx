@@ -20,6 +20,7 @@ import { RUN_FILTERS, RUN_FINISHED, explainProblem, londonTime, runState } from 
 import { stepMeta, stepTheme } from '../components/recipe/stepCatalogue.jsx';
 import { callHoursText, mergeChecks, safetyScore as scoreOf, stepsToContinue } from '../../lib/recipeGuards.js';
 import { dealStages } from '../../lib/defaults.js';
+import SendOverride from '../components/recipe/SendOverride.jsx';
 import DuplicateRecipe from '../components/DuplicateRecipe.jsx';
 import { eventType } from '../../lib/recipeStarts.js';
 import { recordOptionLabel } from '../../lib/recordLabel.js';
@@ -973,29 +974,6 @@ function RecipeSummary({ recipe, dirty }) {
   );
 }
 
-/** Emails you approved once. Each can be withdrawn, and then it asks again. */
-function EmailApprovals({ recipe }) {
-  const load = useLoad(() => api.get(`/api/recipes/${encodeURIComponent(recipe.id)}/email-approvals`).catch(() => []), `email-approvals:${recipe.id}:${recipe.version}`);
-  const [error, setError] = useState(null);
-  const given = (load.data || []).filter((e) => e.approved);
-  if (!given.length) return null;
-  return (
-    <div className="space-y-1.5 border-t border-line pt-3 text-sm">
-      <Heading size="label">Emails you have approved</Heading>
-      <p className="text-xs text-muted">These go out in later runs without asking, until you change their wording.</p>
-      <ul className="space-y-1">
-        {given.map((e) => (
-          <li key={e.step_id} className="flex justify-between gap-3">
-            <span className="min-w-0 break-words">{e.name}</span>
-            <TextButton onClick={async () => { setError(null); try { await api.del(`/api/recipes/${encodeURIComponent(recipe.id)}/email-approvals/${encodeURIComponent(e.step_id)}`); load.reload(); } catch (err) { setError(err); } }}>Ask me again</TextButton>
-          </li>
-        ))}
-      </ul>
-      <ErrorNotice error={error} />
-    </div>
-  );
-}
-
 function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
   const isNew = !recipeId || recipeId === 'new';
   const [focus,setFocus]=useState(null);
@@ -1521,7 +1499,7 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
               ].map(([k, v]) => <div key={k} className="flex justify-between gap-3"><dt className="text-muted">{k}</dt><dd className="text-right">{v}</dd></div>)}
             </dl>
           </div>
-          {recipe.id && <EmailApprovals recipe={recipe} />}
+          <SendOverride recipe={recipe} dirty={dirty} save={() => save(true)} onChange={(send_override) => setRecipe((r) => ({ ...r, send_override }))} />
         </div>
       </div>
       </>

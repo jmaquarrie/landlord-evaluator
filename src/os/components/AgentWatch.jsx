@@ -7,6 +7,7 @@ import { api, useLoad } from '../api.js';
 import { ActionsMenu, ErrorNotice, Loading } from '../components.jsx';
 import { dayMonth } from '../format.js';
 import FormModal from './FormModal.jsx';
+import { sentWords } from './AsksFirst.jsx';
 
 const pounds = (n) => `£${Number(n).toLocaleString('en-GB', { minimumFractionDigits: Number(n) % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
 
@@ -16,7 +17,7 @@ export default function AgentWatch() {
   const [sent, setSent] = useState(null);
   const [fee, setFee] = useState(null);
   const d = load.data;
-  const act = async (fn, message = null) => { setError(null); setSent(null); try { await fn(); setSent(message); load.reload(); } catch (e) { setError(e); } };
+  const act = async (fn, message = null) => { setError(null); setSent(null); try { const res = await fn(); setSent(message && sentWords(res, message)); load.reload(); } catch (e) { setError(e); } };
   if (load.loading && !d) return <Loading />;
   if (!d) return <ErrorNotice error={load.error} onRetry={load.reload} />;
   return (
@@ -42,7 +43,7 @@ function AgentQuestions({ a, defaultFee, act, onFee }) {
   const set = (id, status) => act(() => api.patch(`/api/agent-watch/${id}`, { status }));
   const draft = async () => {
     setBusy(true);
-    await act(() => api.post('/api/agent-watch/draft', { ids: chosen.map((i) => i.id) }), 'The email is waiting for your approval. Nothing is sent until then.');
+    await act(() => api.post('/api/agent-watch/draft', { ids: chosen.map((i) => i.id) }), 'The email is on its way.');
     setBusy(false);
   };
   const rate = a.fee_percent ?? defaultFee;

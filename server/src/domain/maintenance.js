@@ -205,7 +205,6 @@ async function advanceJob(db, projectId, now) {
     };
     const subject = last ? `Re: ${String(last.subject || project.name).replace(/^((re|fw|fwd):\s*)+/i, '')}` : fill(tpl[`${prefix}Subject`], all);
     const body = fill(tpl[`${prefix}Body`], all);
-    const autonomyCategory = step === 'accept' ? 'repairSmallQuotes' : 'repairFollowUps';
     const quoteAmount = quote ? payable(quote) : null;
     proposed.push(await createApproval(db, {
       kind: 'email', executor: mail.sendVia || 'hermes', title, summary: [summary, `To ${to}`, body].filter(Boolean).join('\n\n'),
@@ -214,8 +213,7 @@ async function advanceJob(db, projectId, now) {
         mailbox: last?.mailbox || sendingAddresses(mail)[0] || null, via: mail.sendVia || 'hermes', maintenance: { projectId, step, key, ...(quote && { quote }) },
       },
       record_type: 'project', record_id: projectId, entity_id: project.entity_id, dedupe_key: dedupe,
-      autonomyCategory, quoteAmount,
-    }, { actor: 'maintenance' }));
+    }, { actor: 'maintenance', way: step === 'accept' ? 'auto_quotes' : 'auto_repairs', quoteAmount }));
   };
   const withdraw = (step) => db.query(
     `UPDATE approvals SET status = 'withdrawn', decision_note = 'The job has moved on', updated_at = now()

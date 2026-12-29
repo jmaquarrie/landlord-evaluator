@@ -507,7 +507,7 @@ export async function checkChase(db, row) {
 }
 
 /** Queue an email approval chasing short/unpaid rent or a missing letting agent payout. */
-export async function proposeArrearsChase(db, id, { actor = 'owner', access, notify = null } = {}) {
+export async function proposeArrearsChase(db, id, { actor = 'owner', access, notify = null, by = {} } = {}) {
   const row = (await db.query(
     `SELECT r.*, p.name AS property_name, t.tenants, t.agent_contact_id, c.name AS agent_name, c.email AS agent_email
        FROM rent_ledger_entries r
@@ -546,5 +546,5 @@ export async function proposeArrearsChase(db, id, { actor = 'owner', access, not
       rent_snapshot: [row.expected_amount, row.received_amount, row.status, row.due_on, row.discrepancy_flags],
       property_id: row.property_id,
     },
-  }, { actor, notify });
+  }, { actor, notify, ...by });
 }

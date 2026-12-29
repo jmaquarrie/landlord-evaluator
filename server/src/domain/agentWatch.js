@@ -364,7 +364,7 @@ export async function saveAgentTerms(db, contactId, body, { actor }) {
 }
 
 /** One email with the chosen questions, for approval. */
-export async function draftQuestions(db, ids, { actor, notify = null, on = calendarDay(new Date()) }) {
+export async function draftQuestions(db, ids, { actor, notify = null, on = calendarDay(new Date()), by = {} }) {
   if (!Array.isArray(ids) || !ids.length || ids.length > 50) throw badRequest('Choose what to ask about');
   await scanAgents(db, { on }); // never ask about something already put right
   const settings = await latestSettings(db);
@@ -381,7 +381,7 @@ export async function draftQuestions(db, ids, { actor, notify = null, on = calen
     const made = await createApproval(tx, {
       kind: 'email', executor: settings.chasers?.executor || 'n8n', title: `Ask ${a.agent_name} ${plural(rows.length, 'question')}`, summary: rows.map((r) => r.title).join('\n'),
       payload: { to: a.agent_email, subject: fill(tpl.watchSubject, vars), body: fill(tpl.watchBody, vars) }, record_type: 'contact', record_id: a.agent_contact_id, dedupe_key: `agent_watch:${newId()}`,
-    }, { actor });
+    }, { actor, ...by });
     await tx.query('UPDATE agent_findings SET approval_id = $2, updated_at = now() WHERE id = ANY($1)', [rows.map((r) => r.id), made.id]);
     return { approval: made };
   });

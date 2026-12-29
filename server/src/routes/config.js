@@ -45,7 +45,7 @@ const KEYS = {
 // Addresses that let anyone holding them read a calendar, and how the owner is reached. Only for owners.
 export const OWNER_SETTINGS = ['direct_calls', 'incoming_calls', 'calendar_google', 'calendar_inbound_sync', 'calendar_sync', 'owner_account_preferences', 'recipe_call_routine', 'recipe_limits', 'recipe_providers', 'hermes_chat', 'workflows', 'whatsapp', DOMAIN_KEY];
 // Where keys and approvals are sent, and whose pages open inside the app. An automation can't redirect them.
-const PERSON_SETTINGS = ['direct_calls', 'incoming_calls', 'calendar_google', 'workflows', 'hermes_chat', 'recipe_providers', 'recipe_call_routine', 'recipe_limits', 'recipe_kill_switch', 'recipe_triage', 'sign_in', 'whatsapp', DOMAIN_KEY];
+const PERSON_SETTINGS = ['direct_calls', 'incoming_calls', 'calendar_google', 'workflows', 'hermes_chat', 'recipe_providers', 'recipe_call_routine', 'recipe_limits', 'recipe_kill_switch', 'recipe_triage', 'sign_in', 'whatsapp', 'approvals', 'autopilot', 'message_approval', DOMAIN_KEY];
 
 export default async function configRoutes(app, { db, env = process.env, fetchImpl = fetch }) {
   // ----- The app's own address (domain/publicUrl.js). Pages that show an address to copy read this -----
@@ -133,6 +133,8 @@ export default async function configRoutes(app, { db, env = process.env, fetchIm
       // Licence checks point at their area, so each one keeps an id.
       : req.params.key === 'area_rules' && Array.isArray(sent) ? sent.map((r) => (r?.id ? r : { ...r, id: newId() })) : sent;
     if (value === undefined) throw badRequest('value is required');
+    // Its own address also brings back what hasn't left yet (domain/sendGate.js).
+    if (req.params.key === 'message_approval') throw badRequest('Change this in Settings › Message approval.');
     if (req.params.key === 'reserves' && reservesProblem(value)) throw badRequest(reservesProblem(value));
     if (req.params.key === 'workflows' && !workflowUrl(value?.url)) throw badRequest('Enter a valid n8n editor address without credentials.');
     const { rows } = await db.query(

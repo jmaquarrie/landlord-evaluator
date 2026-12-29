@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Button, Card, Tag, TextArea } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { showToast } from '../toast.js';
+import { AsksFirstHint, saySent, useAsksFirst } from './AsksFirst.jsx';
 
 export default function WhatsappContactCard({ contact }) {
   const threads = useLoad(
@@ -11,24 +12,25 @@ export default function WhatsappContactCard({ contact }) {
   );
   const [body, setBody] = useState('');
   const [sending, setSending] = useState(false);
+  const asks = useAsksFirst('direct_whatsapp');
 
   const phone = threads.data?.[0]?.thread_phone || contact?.phone || '';
   if (!phone) return null;
 
-  const queue = async () => {
+  const send = async () => {
     if (!body.trim()) return;
     setSending(true);
     try {
-      await api.post('/api/whatsapp/reply', {
+      const res = await api.post('/api/whatsapp/reply', {
         to_phone: phone,
         body: body.trim(),
         contact_id: contact.id,
       });
       setBody('');
-      showToast('WhatsApp reply queued in Approvals.', { tone: 'ok' });
+      saySent(res, 'WhatsApp sent.');
       threads.reload();
     } catch (err) {
-      showToast(err?.message || 'Could not queue WhatsApp reply.', { tone: 'danger' });
+      showToast(err?.message || 'Could not send your message.', { tone: 'danger' });
     } finally {
       setSending(false);
     }
@@ -53,12 +55,10 @@ export default function WhatsappContactCard({ contact }) {
         ) : (
           <p className="text-sm text-muted">No WhatsApp messages logged for {phone} yet.</p>
         )}
-        <TextArea label="Quick WhatsApp reply" hint="Queued in Approvals before sending." value={body} onChange={setBody} rows={2} placeholder="Draft a WhatsApp message…" />
-        <div className="flex justify-end">
-          <Button disabled={sending || !body.trim()} onClick={queue}>
-            {sending ? 'Queuing…' : 'Queue reply'}
-          </Button>
-        </div>
+        <TextArea label="WhatsApp message" hint={asks ? <AsksFirstHint /> : undefined} value={body} onChange={setBody} rows={2} placeholder="Write a message" />
+        <Button disabled={sending || !body.trim()} onClick={send}>
+          {sending ? 'Sending…' : asks ? 'Send for approval' : 'Send'}
+        </Button>
       </div>
     </Card>
   );

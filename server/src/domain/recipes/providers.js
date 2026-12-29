@@ -6,7 +6,7 @@ import {badRequest} from '../errors.js';
 
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { chatJson } from '../ai.js';
-import { COVERS } from './emailApprovals.js';
+import { clearanceFor, mayApproveFrom, useClearance } from '../sendGate.js';
 import { createApproval } from '../approvals.js';
 import { emailSettings, senderFor } from '../email.js';
 import { newId } from '../ids.js';
@@ -527,6 +527,7 @@ export class VapiCallProvider {
       metadata: assistantOverrides.metadata,
     };
 
+    useClearance(req.clearance, { channel: 'call', to: req.to, body: req.brief });
     return dispatchOnce(this.db,req.idempotencyKey,'vapi',async () => {
       const res = await this.fetchImpl('https://api.vapi.ai/call', {
         method: 'POST', signal: AbortSignal.timeout(15000),
@@ -731,7 +732,7 @@ export class TwilioSmsProvider {
     this.fetchImpl = fetchImpl;
   }
 
-  async sendSms({ to, from = null, body, idempotencyKey, statusCallback = null }) {
+  async sendSms({ to, from = null, body, idempotencyKey, statusCallback = null, clearance = null }) {
     if (idempotencyKey) {
       const cached = await getCachedIdempotency(this.db, idempotencyKey);
       if (cached) return cached;
@@ -747,6 +748,7 @@ export class TwilioSmsProvider {
       ...(statusCallback ? { StatusCallback: statusCallback } : {}),
     });
     const auth = Buffer.from(`${this.accountSid}:${this.authToken}`).toString('base64');
+    useClearance(clearance, { channel: 'text', to, body });
     const res = await this.fetchImpl(
       `https://api.twilio.com/2010-04-01/Accounts/${encodeURIComponent(this.accountSid)}/Messages.json`,
       {
@@ -849,6 +851,25 @@ export class MockEmailProvider {
   }
 }
 
+/** Hands one approved email to the mail address in MAIL_WEBHOOK_URL, once. */
+export async function mailWebhook(db, approval, { url, fetchImpl = fetch }) {
+  if (!url) throw new Error('The mail address on the server is no longer set.');
+  const p = approval.payload;
+  const clearance = await clearanceFor(db, approval.id);
+  return dispatchOnce(db, `mail-webhook:${approval.id}`, 'webhook', async () => {
+    useClearance(clearance, { channel: 'email', to: p.to, subject: p.subject, body: p.body });
+    const res = await fetchImpl(url, {
+      method: 'POST', signal: AbortSignal.timeout(15000),
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ event: 'email.send', account: p.account || 'personal', to: p.to, subject: p.subject, body: p.body, threadId: p.threadId, ...(p.inReplyTo ? { inReplyTo: p.inReplyTo } : {}), idempotencyKey: approval.dedupe_key || approval.id }),
+    });
+    if (!res.ok) throw new Error(`Hermes mail webhook failed (${res.status})`);
+    const receipt = await res.json?.().catch(() => null);
+    const ref = (value) => (typeof value === 'string' && value.trim() ? value.trim() : null);
+    return { mailbox: ref(receipt?.mailbox)?.toLowerCase(), messageId: ref(receipt?.rfcMessageId) || ref(receipt?.messageId), threadId: ref(receipt?.threadId) || p.threadId, dispatched: true };
+  });
+}
+
 export class HermesEmailProvider {
   constructor({ db = null, webhookUrl = null, fetchImpl = fetch } = {}) {
     this.name = 'hermes';
@@ -857,7 +878,7 @@ export class HermesEmailProvider {
     this.fetchImpl = fetchImpl;
   }
 
-  async send({ runId = null, stepRunId = null, account = null, to, subject, body, threadId = null, idempotencyKey = null, inReplyTo = null, standing = null }) {
+  async send({ runId = null, stepRunId = null, account = null, to, subject, body, threadId = null, idempotencyKey = null, inReplyTo = null, actor = 'engine', by = { way: 'recipe_email' } }) {
     if (idempotencyKey) {
       const cached = await getCachedIdempotency(this.db, idempotencyKey);
       if (cached) return cached;
@@ -866,40 +887,25 @@ export class HermesEmailProvider {
     const resolvedThreadId = threadId || `hermes-thread-${newId().slice(0, 12)}`;
     const messageId = `<hermes-${newId()}@nectaros.local>`;
 
-    if (this.webhookUrl) {
-      return dispatchOnce(this.db,idempotencyKey,'hermes',async () => {
-        const res = await this.fetchImpl(this.webhookUrl, {
-          method: 'POST', signal:AbortSignal.timeout(15000),
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ event: 'email.send', account: account || 'personal', to: recipients, subject, body, threadId: resolvedThreadId, ...(inReplyTo ? { inReplyTo } : {}), idempotencyKey }),
-        });
-        if (!res.ok) throw new Error(`Hermes mail webhook failed (${res.status})`);
-        const receipt = await res.json?.().catch(() => null);
-        const ref = value => typeof value === 'string' && value.trim() ? value.trim() : null;
-        return { provider: 'hermes', mailbox:ref(receipt?.mailbox)?.toLowerCase(),
-          messageId: ref(receipt?.rfcMessageId) || ref(receipt?.messageId) || messageId,
-          threadId: ref(receipt?.threadId) || resolvedThreadId, to: recipients, subject, dispatched: true };
-      });
-    }
-
     if (this.db) {
       // The address is fixed now, so what you approve is what sends it.
       const mailbox = senderFor(await emailSettings(this.db), account);
       const approval = await createApproval(this.db, {
         kind: 'email',
         title: `Send email: ${subject || '(no subject)'}`,
-        summary: [`To: ${recipients.join(', ')}`, standing && COVERS].filter(Boolean).join('\n\n'),
-        payload: { action: 'send_email', account: account || 'personal', ...(mailbox ? { mailbox } : {}), to: recipients, subject, body, threadId: resolvedThreadId, runId, stepRunId, ...(inReplyTo ? { inReplyTo } : {}), ...(standing ? { standing } : {}) },
+        summary: `To: ${recipients.join(', ')}`,
+        payload: { action: 'send_email', account: account || 'personal', ...(mailbox ? { mailbox } : {}), to: recipients, subject, body, threadId: resolvedThreadId, runId, stepRunId, ...(inReplyTo ? { inReplyTo } : {}) },
         record_type: runId ? 'recipe_run' : null,
         record_id: runId || null,
-        executor: 'hermes',
+        // A mail address that sends at once is only told about it after it is approved (approvals.js).
+        executor: this.webhookUrl ? 'webhook' : 'hermes',
         dedupe_key: idempotencyKey || undefined,
-      }, { actor: 'engine' });
+      }, { actor, ...by, env: { ...process.env, MAIL_WEBHOOK_URL: this.webhookUrl }, fetchImpl: this.fetchImpl });
       const out = { provider: 'hermes', queuedApprovalId: approval.id, messageId, threadId: resolvedThreadId, to: recipients, subject };
       await saveIdempotency(this.db, idempotencyKey, 'hermes', out);
       return out;
     }
-    return { provider: 'hermes', messageId, threadId: resolvedThreadId, to: recipients, subject };
+    throw new Error('An email has to be saved for approval before it can be sent.');
   }
 
   async forward(opts) {
@@ -1081,6 +1087,11 @@ export class RealNotifyProvider {
     const channels = { telegram: null, ntfy: null, webhook: null };
     const useTelegram = Boolean(this.telegramEnabled && this.telegramBotToken && this.telegramChatId);
     const useNtfy = Boolean(this.ntfyUrl && this.ntfyTopic);
+    // Where messages can't be approved from, the button that would is left off. Saying no is always possible.
+    const asked = approvalId && this.db ? (await this.db.query('SELECT * FROM approvals WHERE id = $1', [approvalId])).rows[0] : null;
+    const allowed = async (place) => (!asked || await mayApproveFrom(this.db, asked, place) ? actions : (actions || []).filter((a) => a.decision === 'reject'));
+    const linkActions = useNtfy || this.webhookUrl ? await allowed('links') : [];
+    const telegramActions = useTelegram ? await allowed('telegram') : [];
 
     if (useTelegram) {
       try {
@@ -1089,7 +1100,7 @@ export class RealNotifyProvider {
           chatId: this.telegramChatId,
           title,
           message,
-          actions,
+          actions: telegramActions,
           approvalId,
           url,
           fetchImpl: this.fetchImpl,
@@ -1116,9 +1127,9 @@ export class RealNotifyProvider {
             message: message || '',
             priority: priority === 'high' || priority === 'urgent' ? 4 : 3,
             ...(url ? { click: url } : {}),
-            ...(actions?.length
+            ...(linkActions?.length
               ? {
-                  actions: actions.map((a) => ({
+                  actions: linkActions.map((a) => ({
                     action: 'http',
                     label: a.label || a.decision,
                     url: a.url,
@@ -1139,7 +1150,7 @@ export class RealNotifyProvider {
         const res = await this.fetchImpl(this.webhookUrl, {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ event: 'recipe.notify', title, message, priority, actions, approvalId, url, runId, stepRunId }),
+          body: JSON.stringify({ event: 'recipe.notify', title, message, priority, actions: linkActions, approvalId, url, runId, stepRunId }),
         });
         channels.webhook = { delivered: Boolean(res.ok), status: res.status };
       } catch (err) {

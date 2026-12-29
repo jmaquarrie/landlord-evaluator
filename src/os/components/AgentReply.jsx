@@ -1,5 +1,5 @@
 // Reply to the agent from a viewing: pick what to say, set the offer, edit the words, then send.
-// It is saved on the viewing as you go, and nothing leaves until you press Approve and send.
+// It is saved on the viewing as you go, and nothing leaves until you press Send.
 import { useRef, useState } from 'react';
 import { Button, Chip, Heading, Notice, NumberInput, Select, TextArea, TextButton, TextInput, Toggle } from '../../components/ui.jsx';
 import { REPLY_KINDS, otherAmounts, replyTemplate, startingOffer } from '../../lib/agentReply.js';
@@ -9,6 +9,7 @@ import { repairEstimate, viewingBudget } from '../../lib/viewing.js';
 import { useStore } from '../../state/store.jsx';
 import { api, useLoad } from '../api.js';
 import { ErrorNotice } from '../components.jsx';
+import { AsksFirstHint, isWaiting, useAsksFirst } from './AsksFirst.jsx';
 
 const addresses = (text) => String(text || '').toLowerCase().match(/[\w.+-]+@[\w.-]+\.[a-z]+/g) || [];
 
@@ -18,6 +19,7 @@ export default function AgentReply({ viewing, contact, deal, answers, list, onSa
   const mail = useLoad(() => api.get(`/api/viewings/${viewing.id}/reply`), `viewing-reply-${viewing.id}`);
   const [form, setForm] = useState({ listWork: true, ...viewing.custom?.agentReply });
   const [ask, setAsk] = useState('');
+  const asks = useAsksFirst('direct_email');
   const [busy, setBusy] = useState('');
   const [error, setError] = useState(null);
 
@@ -42,7 +44,7 @@ export default function AgentReply({ viewing, contact, deal, answers, list, onSa
   const start = (patch, keep = true) => {
     const next = { ...form, ...patch };
     const t = replyTemplate({ kind: next.kind, name: contact && contact.name !== contact.company ? contact.name.split(' ')[0] : '', address: place, offer: next.offer, repairs: next.listWork ? repairs : [], signature: mail.data?.signature });
-    const done = { ...next, subject: thread ? `Re: ${String(thread.subject || t.subject).replace(/^((re|fw|fwd):\s*)+/i, '')}` : t.subject, body: t.body, start: t.body, sentAt: null };
+    const done = { ...next, subject: thread ? `Re: ${String(thread.subject || t.subject).replace(/^((re|fw|fwd):\s*)+/i, '')}` : t.subject, body: t.body, start: t.body, sentAt: null, sentWaiting: false };
     setForm(done);
     if (keep) save(done);
   };
@@ -63,8 +65,9 @@ export default function AgentReply({ viewing, contact, deal, answers, list, onSa
     await save(next);
   });
   const send = () => run('send', async () => {
-    await api.post('/api/email/compose', { mailbox, to, contactId: contact.id, subject: form.subject, body: form.body, emailId: thread?.id });
-    const next = { ...latest.current, sentAt: new Date().toISOString(), sentTo: to };
+    const res = await api.post('/api/email/compose', { mailbox, to, contactId: contact.id, subject: form.subject, body: form.body, emailId: thread?.id });
+    const next = { ...latest.current, sentAt: new Date().toISOString(), sentTo: to, sentWaiting: isWaiting(res) };
+    window.dispatchEvent(new Event('nectar:approvals'));
     setForm(next);
     await save(next);
   });
@@ -76,7 +79,7 @@ export default function AgentReply({ viewing, contact, deal, answers, list, onSa
       <ErrorNotice error={error || mail.error} />
       {form.sentAt ? (
         <Notice tone="success">
-          Approved {new Date(form.sentAt).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })} and queued to send to {form.sentTo}.{' '}
+          {form.sentWaiting ? 'Sent to Today for your approval' : 'Sent'} {new Date(form.sentAt).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}, to {form.sentTo}.{' '}
           <TextButton onClick={() => { const next = { listWork: true }; setForm(next); save(next); }}>Write another</TextButton>
         </Notice>
       ) : (
@@ -112,8 +115,8 @@ export default function AgentReply({ viewing, contact, deal, answers, list, onSa
                 <Button disabled={!!busy} onClick={write}>{busy === 'ai' ? 'Writing…' : 'Write with AI'}</Button>
               </div>
               <div className="flex flex-wrap items-center justify-end gap-2">
-                <span className="mr-auto text-xs text-muted">Saved here as you write. Sent only when you approve.</span>
-                <Button variant="primary" disabled={!!busy || !to || !mailbox || offerNotIn || !form.subject?.trim() || !form.body?.trim()} onClick={send}>{busy === 'send' ? 'Sending…' : 'Approve and send'}</Button>
+                <span className="mr-auto text-xs text-muted">{asks ? <AsksFirstHint /> : 'Saved here as you write.'}</span>
+                <Button variant="primary" disabled={!!busy || !to || !mailbox || offerNotIn || !form.subject?.trim() || !form.body?.trim()} onClick={send}>{busy === 'send' ? 'Sending…' : asks ? 'Send for approval' : 'Send'}</Button>
               </div>
             </div>
           )}

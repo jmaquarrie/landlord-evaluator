@@ -1,4 +1,4 @@
-import { listEmailApprovals, withdrawEmailApproval } from '../domain/recipes/emailApprovals.js';
+import { overrideOn, runOverride, sentBy, setRecipeOverride } from '../domain/sendGate.js';
 import { tableRoutes } from './dataTables.js';
 import { createOwned } from '../domain/recordOwners.js';
 import { dataRoutes } from './dataAutomation.js';
@@ -362,7 +362,7 @@ export default async function recipeRoutes(
     const { emitRecipeEvent } = await import('../domain/recipes/engine.js');
     return emitRecipeEvent(db,'connector.received',{
       connectorRecipeId:recipe.id, payload:JSON.stringify(event.data.payload),
-    },{dedupeKey:'incoming:'+event.data.eventId});
+    },{dedupeKey:'incoming:'+event.data.eventId,outside:accessOf(req).automation===true});
   });
 
   app.get('/api/recipes/marketplace', async req => {
@@ -593,6 +593,7 @@ export default async function recipeRoutes(
     const result = await placeOneShotCall(db, req.body || {}, {
       providers: await providersFor(false, req),
       actor: actorOf(req),
+      by: sentBy(accessOf(req), 'direct_call'),
     });
     reply.code(201);
     return result;
@@ -765,16 +766,14 @@ export default async function recipeRoutes(
     return recipeSummary(db, req.params.id, { ai, fetchImpl, actor: actorOf(req) });
   });
 
-  // Emails approved once for everyone they go to and for later runs.
-  app.get('/api/recipes/:id/email-approvals', async (req) => {
-    requireOwner(accessOf(req));
-    return listEmailApprovals(db, await getRecipe(db, req.params.id));
-  });
-  app.delete('/api/recipes/:id/email-approvals/:stepId', async (req, reply) => {
-    requireOwner(accessOf(req));
+  // "Send without asking me" for one recipe or one shot. Only an owner, by hand, after accepting the warning.
+  app.put('/api/recipes/:id/send-override', async (req) => {
     personOnly(req);
-    await withdrawEmailApproval(db, req.params.id, req.params.stepId, { actor: actorOf(req) });
-    reply.code(204);
+    if (accessOf(req).manager) throw forbidden('Only an owner can change this.');
+    const { on, acknowledged } = req.body || {};
+    if (typeof on !== 'boolean') throw badRequest('Say whether it is on.');
+    const saved = await setRecipeOverride(db, req.params.id, { on, acknowledged }, { actor: actorOf(req) });
+    return { on: overrideOn(saved), send_override: saved.send_override };
   });
 
   app.get('/api/recipes/:id/history', async (req) => {
@@ -889,6 +888,7 @@ export default async function recipeRoutes(
     const run = await startRun(db, req.params.id, {
       ...body,
       actor: actorOf(req),
+      outside: accessOf(req).automation === true,
     });
     if (body.tick !== false) {
       await tickScheduler(db, {
@@ -946,7 +946,7 @@ export default async function recipeRoutes(
   app.get('/api/runs/:id', async (req) => {
     requireOwner(accessOf(req));
     const run = await getRun(db, req.params.id);
-    return formatRunResponse({ ...run, attached: await attachedRecord(db, run.record_type, run.record_id) });
+    return formatRunResponse({ ...run, sends_without_asking: Boolean(await runOverride(db, run.id)), attached: await attachedRecord(db, run.record_type, run.record_id) });
   });
 
   app.post('/api/runs/:id/summary', async (req) => {
@@ -1178,6 +1178,7 @@ export default async function recipeRoutes(
       to: req.body?.to,
       providers: await providersFor(false, req),
       actor: actorOf(req),
+      by: sentBy(accessOf(req), 'direct_email'),
     });
   });
 
@@ -1192,10 +1193,11 @@ export default async function recipeRoutes(
       providers: await providersFor(false, req),
       actor: actorOf(req),
       brief: req.body?.brief || null,
+      by: sentBy(accessOf(req), 'direct_call'),
     });
     return {
       ...res,
-      message: res?.provider === 'mock' ? 'Simulated callback completed.' : 'Callback initiated.',
+      message: res?.queued ? 'Waiting for you in Approvals.' : res?.provider === 'mock' ? 'Simulated callback completed.' : 'Callback initiated.',
     };
   });
 
@@ -1616,7 +1618,7 @@ export default async function recipeRoutes(
           note: 'Decided via Telegram inline button',
           ...(choiceKey ? { payload: { ...(existing.payload || {}), choice: choiceKey } } : {}),
         },
-        { actor: 'telegram' },
+        { actor: 'telegram', place: 'telegram', env, fetchImpl },
       );
 
       // The app carries these out itself, the same as when they are approved on Today.

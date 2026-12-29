@@ -1,10 +1,12 @@
 // What a recipe asks the owner: "Ask me to choose", and one approval for an email that goes to everyone in a list.
 import { getByPath, resolveTemplates } from './validation.js';
-import { COVERS, asksEachTime, emailFingerprint, finishedEmail, mayUseSaved, messageHash, savedApproval } from './emailApprovals.js';
+import { asksEachTime, finishedEmail } from './emailApprovals.js';
+import { messageHash as hashOf } from '../sendGate.js';
 import { createApproval } from '../approvals.js';
 import { badRequest } from '../errors.js';
 
 const DAY = 86400000;
+const messageHash = (m) => hashOf({ channel: 'email', ...m });
 const MAX_OPTIONS = 60;
 const stop = (message) => Object.assign(badRequest(message), { noRetry: true });
 const words = (o) => String(typeof o === 'object' && o ? o.label || o.name || o.item?.name || o.company || o.title || o.email || '' : o ?? '').slice(0, 200);
@@ -79,7 +81,7 @@ export async function remindQuestions(db, { providers, now, baseUrl, keepAlive }
 
 /**
  * The approval before an email step. Everyone in the list is asked about together, with each finished message there to
- * read, and an approval already given for the same wording is used rather than asked for again.
+ * read. It covers those messages in this run and nothing later.
  * Returns { done }, { refused }, { approval }, or null to ask the ordinary way.
  */
 export async function askAboutEmail(db, { run, stepRun, steps, ask, ctx, now, hours }) {
@@ -87,12 +89,8 @@ export async function askAboutEmail(db, { run, stepRun, steps, ask, ctx, now, ho
   if (!step) return null;
   const message = finishedEmail(step, ctx);
   const mine = messageHash(message);
-  const saved = mayUseSaved(run, stepRun) ? await savedApproval(db, { recipeId: run.recipe_id, steps, step }) : null;
-  if (saved && !run.dry_run) return { done: { approved: true, decision: 'approve', choice: null, selected: null, saved: true, email: { step: step.id, by: saved.approved_by } } };
 
   const why = asksEachTime(steps, step);
-  const canSave = !why && !run.context?.list?.unseen && !run.dry_run;
-  const standing = canSave ? { recipeId: run.recipe_id, stepId: step.id, fingerprint: emailFingerprint(steps, step) } : null;
   const entry = (r, c) => ({ key: r.id, name: r.item_label || '', ...finishedEmail(step, c) });
   let messages = [entry(run, ctx)];
   // Together only when every message can be finished now: nothing in it waits for that person's own branch.
@@ -105,7 +103,7 @@ export async function askAboutEmail(db, { run, stepRun, steps, ask, ctx, now, ho
       if (shown && messageHash(shown) === mine) {
         if (earlier.status === 'pending') return { approval: earlier, hash: mine };
         if ((earlier.payload?.skip || []).includes(run.id) || ['rejected', 'expired'].includes(earlier.status)) return { refused: earlier.status === 'expired' ? 'expired' : 'rejected' };
-        return { done: { approved: true, decision: 'approve', choice: null, selected: null, email: { step: step.id, hash: mine, by: earlier.decided_by } } };
+        return { done: { approved: true, decision: 'approve', choice: null, selected: null, email: { step: step.id, hash: mine, by: earlier.decided_by, approvalId: earlier.id } } };
       }
     } else {
       const { rows } = await db.query('SELECT * FROM recipe_runs WHERE parent_step_run_id = $1 ORDER BY (context->\'list\'->>\'index\')::int', [run.parent_step_run_id]);
@@ -118,8 +116,8 @@ export async function askAboutEmail(db, { run, stepRun, steps, ask, ctx, now, ho
     return {
       kind: 'recipe', title: one ? `Email ${m.name || m.to.join(', ')}` : `Email ${list.length} people: ${step.name || m.subject}`,
       summary: [one ? (m.name ? `To: ${m.to.join(', ')}` : null) : `To:\n${list.map((x) => `${x.name ? `${x.name}, ` : ''}${x.to.join(', ') || 'no email address'}`).join('\n')}`,
-        standing ? COVERS : null, `${m.subject}\n\n${m.body}`, one ? null : 'This is the first person’s. Open it to read the others.'].filter(Boolean).join('\n\n'),
-      payload: { action: 'approve_emails', runId: run.id, stepRunId: stepRun.id, stepId: ask.id, messages: list, ...(standing ? { standing } : { asksBecause: run.dry_run ? 'This is a dry run, so nothing is sent.' : why || 'These people were found online by the recipe, so you check them each time.' }) },
+        `${m.subject}\n\n${m.body}`, one ? null : 'This is the first person’s. Open it to read the others.'].filter(Boolean).join('\n\n'),
+      payload: { action: 'approve_emails', runId: run.id, stepRunId: stepRun.id, stepId: ask.id, messages: list },
       record_type: 'recipe_run', record_id: key ? run.parent_run_id : run.id, executor: 'nectaros', dedupe_key: key || `recipe-approval:${stepRun.id}`,
       expiresAt: new Date(now.getTime() + hours * 3600000).toISOString(),
     };

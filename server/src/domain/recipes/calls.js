@@ -7,6 +7,8 @@ import { chatJson } from '../ai.js';
 import { audit } from '../audit.js';
 import { agencies } from '../agencies.js';
 import { badRequest, notFound } from '../errors.js';
+import { complete, createApproval } from '../approvals.js';
+import { clearanceFor } from '../sendGate.js';
 import { newId } from '../ids.js';
 import { normalizePhone } from '../phone.js';
 import { dealCallsWhere, dealContact } from '../dealContact.js';
@@ -581,7 +583,7 @@ export async function markCallRead(db, id, actor = 'owner') {
   return rows[0];
 }
 
-export async function forwardCall(db, id, { to = null, providers = null, actor = 'owner' } = {}) {
+export async function forwardCall(db, id, { to = null, providers = null, actor = 'owner', by = {} } = {}) {
   const call = await getCall(db, id);
   const limitsCfg = (await setting(db, 'recipe_limits')) || {};
   const target = to || limitsCfg.forwardEmail;
@@ -593,6 +595,7 @@ export async function forwardCall(db, id, { to = null, providers = null, actor =
       body: `${call.summary}\n\nTranscript:\n${(call.transcript || []).map((t) => `[${t.speaker}] ${t.text}`).join('\n')}`,
       runId: call.run_id,
       idempotencyKey: `call-manual-forward:${id}:${target}`,
+      actor, by,
     });
   }
   const { rows } = await db.query(
@@ -650,7 +653,22 @@ export async function createTaskFromCall(db, id, { project_id, name, due_on = nu
   return task;
 }
 
-export async function callbackFromCall(db, id, { providers, actor = 'owner', now = new Date(), brief = null } = {}) {
+/**
+ * A call someone starts themselves. It is written down as a message like any other, let go by their pressing Call, or
+ * left waiting when Settings › Message approval says to ask first. A simulated call reaches nobody, so it needs nothing.
+ */
+async function permitCall(db, { providers, approvalId, actor, by, to, brief, name, contact, propertyId, extra = {} }) {
+  if (providers?.dryRun || providers?.calls?.name === 'mock') return { clearance: null, done: async () => {} };
+  if (approvalId) return { clearance: await clearanceFor(db, approvalId), done: async () => {} };
+  const a = await createApproval(db, {
+    kind: 'call', executor: 'app', title: `Call ${name || contact?.name || to} on ${to}`, summary: brief, record_type: contact ? 'contact' : null, record_id: contact?.id || null,
+    payload: { action: 'direct_call', contactId: contact?.id || null, name: name || contact?.name || null, to: normalizePhone(to), brief, propertyId: propertyId || null, ...extra },
+  }, { actor, way: by.way || 'outside', place: by.place || null });
+  if (a.status === 'pending') return { waiting: a };
+  return { clearance: await clearanceFor(db, a.id), done: (result) => complete(db, a.id, { ok: true, result }, { actor: 'app' }) };
+}
+
+export async function callbackFromCall(db, id, { providers, actor = 'owner', now = new Date(), brief = null, by = {}, approvalId = null } = {}) {
   const call = await getCall(db, id);
   const to = call.direction === 'inbound' ? call.from_number : call.to_number;
   if (!to) throw badRequest('No phone number available on call record');
@@ -670,11 +688,15 @@ export async function callbackFromCall(db, id, { providers, actor = 'owner', now
   }
   const ownerName = await resolveOwnerName(db);
   const disclosure = buildDisclosure(ownerName);
+  const saying = brief || `Follow-up callback regarding: ${call.summary}`;
+  const permit = await permitCall(db, { providers, approvalId, actor, by, to, brief: saying, name: call.contact_name, contact, propertyId: call.property_id, extra: { callbackOf: id } });
+  if (permit.waiting) return { queued: true, approval: permit.waiting };
   const res = await providers.calls.placeCall({
     to,
     contactName: call.contact_name || undefined,
     disclosure,
-    brief: brief || `Follow-up callback regarding: ${call.summary}`,
+    clearance: permit.clearance,
+    brief: saying,
     limits: { mayCommit: false, maxCallMinutes: 8 },
     ownerName,
     idempotencyKey: `callback:${id}:${now.toISOString().slice(0, 16)}`,
@@ -688,6 +710,7 @@ export async function callbackFromCall(db, id, { providers, actor = 'owner', now
     type: 'call.callback_placed',
     detail: { callId: id, to, providerCallId: res.providerCallId },
   });
+  await permit.done({ providerCallId: res.providerCallId });
   return res;
 }
 
@@ -798,7 +821,7 @@ export async function refineCallBrief(db, { brief = '' } = {}, { askAi = null, f
 export async function placeOneShotCall(
   db,
   body = {},
-  { providers, actor = 'owner', now = new Date() } = {},
+  { providers, actor = 'owner', now = new Date(), by = {}, approvalId = null } = {},
 ) {
   const {
     contactId = null,
@@ -881,6 +904,9 @@ export async function placeOneShotCall(
   const disclosure = buildDisclosure(ownerName);
   const brief = [goal, script].filter(Boolean).join('\n\n') || 'Follow up on property enquiry.';
   const scenario = mockScenario || (autoBookCalendar || mayCommit ? 'booked' : 'quote_given');
+  const permit = await permitCall(db, { providers, approvalId, actor, by, to: phone, brief, contact, propertyId,
+    extra: { request: { guardrails: guardrails || null, dealId: dealId || null, scheduledFor: scheduledFor || null, source: body.source || null } } });
+  if (permit.waiting) return { queued: true, approval: permit.waiting, contact };
 
   const providerResult = await providers.calls.placeCall({
     to: phone,
@@ -890,6 +916,7 @@ export async function placeOneShotCall(
     limits,
     ownerName,
     scenario,
+    clearance: permit.clearance,
     idempotencyKey: `one-shot-call:${contact?.id || phone}:${now.toISOString().slice(0, 16)}:${newId().slice(0, 6)}`,
   });
 
@@ -910,6 +937,8 @@ export async function placeOneShotCall(
   } else {
     callRecord = await queueCall(db,providerResult,{phone,contactId:contact?.id,propertyId,dealId:dealId || null,companyId:contact?.company_id || null,initiatedBy:actor,now});
   }
+
+  await permit.done({ callId: callRecord?.id || null });
 
   // Placed while looking at an email or a call: that record's timeline shows it (F-563).
   const from = { email: ['emails', 'emails'], call: ['call_records', 'calls'] }[body.source?.type];

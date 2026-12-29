@@ -4,6 +4,7 @@ import { Button, Notice, Segmented, Select, TextArea, TextInput } from '../../co
 import { api, useLoad } from '../api.js';
 import { Loading } from '../components.jsx';
 import FormModal, { Fields, More } from './FormModal.jsx';
+import { AsksFirstHint, useAsksFirst } from './AsksFirst.jsx';
 
 /** `source` is the email or call it is made from, { type, id }. `start` fills the form in: { contactId, name, phone, propertyId, goal }. */
 export default function AiCallModal({ start = {}, source = null, onClose, onPlaced }) {
@@ -23,6 +24,7 @@ export default function AiCallModal({ start = {}, source = null, onClose, onPlac
   const [goal, setGoal] = useState(start.goal || '');
   const [script, setScript] = useState('');
   const [minutes, setMinutes] = useState('5');
+  const asks = useAsksFirst('direct_call');
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState(null);
 
@@ -50,16 +52,18 @@ export default function AiCallModal({ start = {}, source = null, onClose, onPlac
       propertyId: propertyId || null, goal: goal.trim(), script: script.trim(),
       guardrails: { maxMinutes: Number(minutes), mayCommit: false, autoBookCalendar: false },
     });
+    if (res?.queued) window.dispatchEvent(new Event('nectar:approvals'));
     onPlaced?.(contact?.name || name.trim(), res);
     onClose();
   });
 
   return (
-    <FormModal title="AI call" onClose={onClose} save={place} saveLabel="Call now" busyLabel={busy === 'draft' ? 'Writing…' : 'Calling…'} busy={!!busy} enter={false}
+    <FormModal title="AI call" onClose={onClose} save={place} saveLabel={asks ? 'Send for approval' : 'Call now'} busyLabel={busy === 'draft' ? 'Writing…' : 'Calling…'} busy={!!busy} enter={false}
       error={error || data.error} disabled={!ready}
       needs={[who === 'contact' ? !contactId && 'a contact' : !name.trim() && 'a name', needsPhone && !phone.trim() && 'a number', !goal.trim() && 'what to ask']}>
       {data.loading && !data.data ? <Loading /> : (
         <>
+          {asks && <p className="text-xs text-muted"><AsksFirstHint /></p>}
           {paused && <Notice tone="warning">Automations are paused, so no calls can be made. Resume them in Recipes first.</Notice>}
           <Segmented label="Who to call" value={who} onChange={setWho} options={[{ value: 'contact', label: 'A contact' }, { value: 'new', label: 'Someone new' }]} />
           <Fields>

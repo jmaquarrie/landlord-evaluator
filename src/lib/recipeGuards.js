@@ -48,7 +48,7 @@ export function recipeGuards(recipe, { settings = {}, limits = recipe?.limits } 
   const hours = callHoursText(settings, limits);
   const days = limits?.expiresAfterDays ?? 14;
   return [
-    { label: 'Your approval', icon: 'check', look: sends && !approvals, value: approvals ? `Asked ${approvals === 1 ? 'once' : `${approvals} times`}` : 'Not asked', detail: approvals ? `Stops at ${approvals} step${approvals === 1 ? '' : 's'} until you say yes.` : 'No approval step. It runs through without asking you.' },
+    { label: 'Your approval', icon: 'check', look: sends && Boolean(recipe?.send_override), value: recipe?.send_override && sends ? 'Sends without asking' : approvals ? `Asked ${approvals === 1 ? 'once' : `${approvals} times`}` : sends ? 'Before each message' : 'Not needed', detail: approvals ? `Stops at ${approvals} step${approvals === 1 ? '' : 's'} until you say yes.` : (sends ? 'No question step. Settings › Message approval says which messages wait for you.' : 'Nothing in it needs your answer.') },
     { label: 'Time to stop it', icon: 'clock', value: '20 seconds', detail: 'Each action waits 20 seconds first, with buttons to pause, skip or cancel.' },
     sends && { label: 'Who it can contact', icon: 'people', value: 'People you picked', detail: 'Only the attached record, people you picked, or contacts it finds in NectarOS.' },
     calls && { label: 'Call hours', icon: 'calendar', look: hours === 'Any time', value: hours.split(', and within')[0], detail: `${hours}${hours === 'Any time' ? '. The hours are off in Settings.' : ', UK time. Later calls wait for the hours to open.'}` },

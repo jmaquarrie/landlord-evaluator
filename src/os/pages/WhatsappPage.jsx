@@ -1,5 +1,5 @@
 // WhatsApp inbox: view threads linked to contacts and properties, configure webhook/n8n/Cloud API,
-// and queue replies into Approvals (never sent directly without owner approval).
+// and send replies, straight away or after an approval, as Settings › Message approval says.
 import { useEffect, useState } from 'react';
 import {
   Button, Card, Chip, Field, Heading, Input, Modal, Picker, Tag, TextArea, TextButton, Toggle, cx,
@@ -9,6 +9,7 @@ import { ErrorNotice, Loading, PageHeader, RequireServer } from '../components.j
 import { ListFrame } from '../components/ListBar.jsx';
 import { useSession } from '../session.jsx';
 import { showToast } from '../toast.js';
+import { AsksFirstHint, saySent, useAsksFirst } from '../components/AsksFirst.jsx';
 
 const FILTERS = [
   { id: '', label: 'All' },
@@ -107,7 +108,7 @@ function SetupModal({ open, onClose }) {
             </Picker>
           </Field>
           {form.mode === 'n8n' ? (
-            <Field label="n8n outbound webhook URL" hint="Called only after you approve a reply in Approvals.">
+            <Field label="n8n outbound webhook URL" hint="Called when a message is sent.">
               <Input
                 value={form.n8n_outbound_url}
                 onChange={(e) => setForm({ ...form, n8n_outbound_url: e.target.value })}
@@ -228,6 +229,7 @@ function WhatsappInner({ phoneParam }) {
   const [drafts, setDrafts] = useState({});
   const [history, setHistory] = useState(null);
   const [sending, setSending] = useState(false);
+  const asks = useAsksFirst('direct_whatsapp');
   const [setupOpen, setSetupOpen] = useState(false);
   const [logOpen, setLogOpen] = useState(false);
 
@@ -270,15 +272,15 @@ function WhatsappInner({ phoneParam }) {
     } catch (e) { showToast(e.message, { tone: 'danger' }); }
   };
 
-  const queueReply = async () => {
+  const sendReply = async () => {
     if (!selected || !reply.trim() || activeThread.data?.thread_phone !== selected) return;
     if (draft.target !== incoming) {
-      showToast('A newer message arrived. Read it before queuing your reply.', { tone: 'warning' });
+      showToast('A newer message arrived. Read it before you reply.', { tone: 'warning' });
       return;
     }
     setSending(true);
     try {
-      await api.post('/api/whatsapp/reply', {
+      const res = await api.post('/api/whatsapp/reply', {
         to_phone: selected,
         body: reply.trim(),
         contact_id: activeThread.data?.contact_id || null,
@@ -286,11 +288,11 @@ function WhatsappInner({ phoneParam }) {
         reply_to_id: draft.target,
       });
       setReply('');
-      showToast('Reply queued in Approvals.', { tone: 'ok' });
+      saySent(res, 'Message sent.');
       activeThread.reload();
       threads.reload();
     } catch (err) {
-      showToast(err?.message || 'Could not queue reply.', { tone: 'danger' });
+      showToast(err?.message || 'Could not send your message.', { tone: 'danger' });
     } finally {
       setSending(false);
     }
@@ -314,7 +316,7 @@ function WhatsappInner({ phoneParam }) {
     <>
       <PageHeader
         title="WhatsApp"
-        subtitle="Logged messages matched to contacts and properties. Replies wait in Approvals before sending."
+        subtitle="Messages matched to contacts and properties."
         actions={
           <>
             {session.isAdmin && <Button onClick={() => setSetupOpen(true)}>Setup</Button>}
@@ -382,7 +384,7 @@ function WhatsappInner({ phoneParam }) {
           <section aria-label="Conversation" className={cx('min-w-0 flex flex-col', !selected && 'max-lg:hidden')}>
             {!selected ? (
               <div className="flex min-h-[320px] flex-1 items-center justify-center p-8 text-center text-sm text-muted">
-                Choose a WhatsApp conversation to view messages or draft a reply.
+                Choose a WhatsApp conversation to read or answer it.
               </div>
             ) : (
               <div className="flex min-w-0 flex-1 flex-col">
@@ -453,7 +455,7 @@ function WhatsappInner({ phoneParam }) {
                           <div className="mb-1 flex items-center gap-1.5">
                             {a.status === 'failed' ? <Tag tone="danger">Not sent</Tag> : (
                               <>
-                                <Tag tone="check">{a.status === 'approved' ? 'Sending' : 'Waiting in Approvals'}</Tag>
+                                <Tag tone="check">{a.status === 'approved' ? 'Sending' : 'Waiting for you'}</Tag>
                                 {a.status === 'pending' && <a href="#/" className="text-xs font-medium text-ink underline decoration-edge underline-offset-2">Review</a>}
                               </>
                             )}
@@ -475,18 +477,16 @@ function WhatsappInner({ phoneParam }) {
                   )}
                   <TextArea
                     disabled={sending || activeThread.data?.thread_phone !== selected}
-                    label="Draft reply"
-                    hint="Queued in Approvals before anything is sent via n8n or WhatsApp Cloud API."
+                    label="Message"
+                    hint={asks ? <AsksFirstHint /> : undefined}
                     value={reply}
                     onChange={setReply}
                     rows={3}
-                    placeholder="Write your reply…"
+                    placeholder="Write a message"
                   />
-                  <div className="flex justify-end">
-                    <Button variant="primary" disabled={sending || !reply.trim() || draft?.target !== incoming} onClick={queueReply}>
-                      {sending ? 'Queuing…' : 'Queue reply for approval'}
-                    </Button>
-                  </div>
+                  <Button variant="primary" disabled={sending || !reply.trim() || draft?.target !== incoming} onClick={sendReply}>
+                    {sending ? 'Sending…' : asks ? 'Send for approval' : 'Send'}
+                  </Button>
                 </div>
               </div>
             )}

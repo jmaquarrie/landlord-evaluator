@@ -1,3 +1,4 @@
+import { approvedToSend } from './approved.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -86,7 +87,7 @@ describe('Direct Google OAuth (Gmail & Calendar) and Pub/Sub webhook', () => {
     expect(state).toBeTruthy();
 
     // Send direct Gmail returns rfcMessageId
-    const sent = await sendDirectGmail(db, env, { to: 'agent@example.test', subject: 'Hello', body: 'Test body' }, { fetchImpl: fakeFetch });
+    const sent = await sendDirectGmail(db, env, { to: 'agent@example.test', subject: 'Hello', body: 'Test body', clearance: await approvedToSend(db, { channel: 'email', to: 'agent@example.test', subject: 'Hello', body: 'Test body' }) }, { fetchImpl: fakeFetch });
     expect(sent.threadId).toBe('th-1');
     expect(sent.rfcMessageId).toMatch(/^<nectaros-.+@nectaros\.local>$/);
 

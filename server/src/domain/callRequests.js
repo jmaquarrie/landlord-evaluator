@@ -2,11 +2,11 @@
 // what will be said. Only a person's approval rings anyone, and the app places the call itself:
 // nothing has to be picked up later by a recipe, Hermes or n8n.
 import { badRequest, conflict, notFound } from './errors.js';
-import { normalizePhone, placeOneShotCall } from './recipes/calls.js';
+import { callbackFromCall, normalizePhone, placeOneShotCall } from './recipes/calls.js';
 import { createProviders } from './recipes/providers.js';
 import { checkSafetyGate } from './recipes/safety.js';
 
-export const isCallRequest = (a) => a?.kind === 'call' && a.payload?.action === 'place_call';
+export const isCallRequest = (a) => a?.kind === 'call' && ['place_call', 'direct_call'].includes(a.payload?.action);
 
 const text = (v) => String(v ?? '').trim();
 function checkBrief(brief) {
@@ -20,7 +20,7 @@ function checkBrief(brief) {
 /** Hours don't matter when asking, only when approving. Everything else is refused straight away. */
 async function gate(db, { contact, phone, brief, propertyId = null }, { now, mock, hours }) {
   const g = await checkSafetyGate(db, {
-    run: { id: null, dry_run: mock, property_id: propertyId, inputs: { to: phone, contactId: contact.id }, limits: {} },
+    run: { id: null, dry_run: mock, property_id: propertyId, inputs: { to: phone, contactId: contact?.id || null }, limits: {} },
     step: { config: { brief } }, action: 'call.place', recipient: phone, contact, now, dryRun: mock,
     ...(hours ? {} : { enforceCallHours: false }),
   });
@@ -56,9 +56,9 @@ export async function checkCall(db, id, { decision, payload } = {}, { env = proc
   const a = (await db.query('SELECT * FROM approvals WHERE id = $1', [id])).rows[0];
   if (a?.status !== 'pending' || !isCallRequest(a)) return;
   const p = editedCall(a.payload, payload);
-  const contact = (await db.query('SELECT * FROM contacts WHERE id = $1 AND deleted_at IS NULL', [p.contactId])).rows[0];
-  if (!contact) throw conflict('That contact has been removed. Reject this call.');
-  if (normalizePhone(contact.phone) !== p.to) throw conflict(`${contact.name}'s number has changed since this was asked for. Reject it and ask again.`);
+  const contact = p.contactId ? (await db.query('SELECT * FROM contacts WHERE id = $1 AND deleted_at IS NULL', [p.contactId])).rows[0] : null;
+  if (!contact && p.contactId) throw conflict('That contact has been removed. Reject this call.');
+  if (a.payload.action === 'place_call' && normalizePhone(contact.phone) !== p.to) throw conflict(`${contact.name}'s number has changed since this was asked for. Reject it and ask again.`);
   const { calls } = await createProviders({ db, env });
   await gate(db, { contact, phone: p.to, brief: p.brief, propertyId: p.propertyId }, { now, mock: calls.name === 'mock', hours: true });
 }
@@ -67,7 +67,13 @@ export async function checkCall(db, id, { decision, payload } = {}, { env = proc
 export async function placeApprovedCall(db, a, { env, fetchImpl, actor, askAi = null }) {
   const providers = await createProviders({ db, env, fetchImpl, askAi });
   try {
-    const { call } = await placeOneShotCall(db, { contactId: a.payload.contactId, propertyId: a.payload.propertyId, goal: a.payload.brief }, { providers, actor });
+    const { contactId, propertyId, brief, request = {}, callbackOf } = a.payload;
+    if (a.payload.action === 'direct_call' && a.way !== 'direct_call') throw badRequest('This call was not asked for in NectarOS.');
+    if (callbackOf) {
+      const res = await callbackFromCall(db, callbackOf, { providers, actor, brief, approvalId: a.id });
+      return { ok: true, result: { providerCallId: res.providerCallId || null, simulated: providers.calls.name === 'mock' } };
+    }
+    const { call } = await placeOneShotCall(db, { ...request, contactId, propertyId, ...(contactId ? {} : { phone: a.payload.to }), goal: brief, script: null }, { providers, actor, approvalId: a.id });
     return { ok: true, result: { callId: call?.id || null, simulated: providers.calls.name === 'mock' } };
   } catch (err) {
     return { ok: false, result: { error: `The call wasn't confirmed: ${err.message} Look in Calls before asking again.` } };

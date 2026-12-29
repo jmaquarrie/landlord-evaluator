@@ -14,6 +14,7 @@ import EmailFiles from '../components/EmailFiles.jsx';
 import { inboxChanged } from '../inboxCounts.js';
 import RemindMenu from '../components/RemindMenu.jsx';
 import { entityFilter, useSession } from '../session.jsx';
+import { saySent, useAsksFirst } from '../components/AsksFirst.jsx';
 import { CreateTaskModal, PendingApprovalsStrip } from '../components/CallsInbox.jsx';
 import { navigate, hashQuery } from '../../router.js';
 import { remindLabel } from '../../lib/remind.js';
@@ -1085,6 +1086,7 @@ function DraftCard({ email, accounts, draft, archived = [], onChanged }) {
   const [error, setError] = useState(null);
   const [rejecting, setRejecting] = useState(false);
   const [feedback, setFeedback] = useState('');
+  const asks = useAsksFirst('direct_email');
   const [saved, setSaved] = useState(false);
   const run = async (what, fn) => {
     setBusy(what);
@@ -1132,7 +1134,7 @@ function DraftCard({ email, accounts, draft, archived = [], onChanged }) {
         </div>
         <TextArea label="Message" rows={15} style={{ height: 'auto' }} value={form.body} onChange={(v) => { setForm({ ...form, body: v }); setSaved(false); }} />
         <div className="no-scrollbar flex flex-nowrap items-center gap-1.5 overflow-x-auto sm:flex-wrap sm:overflow-visible">
-          <Button variant="primary" disabled={!!busy || needsSender || !form.body.trim() || !form.to.trim()} onClick={() => run('send', () => api.post(`/api/email/drafts/${draft.id}/send`, body))}>{busy === 'send' ? 'Sending…' : 'Send'}</Button>
+          <Button variant="primary" disabled={!!busy || needsSender || !form.body.trim() || !form.to.trim()} onClick={() => run('send', async () => { saySent(await api.post(`/api/email/drafts/${draft.id}/send`, body), 'On its way.'); window.dispatchEvent(new Event('nectar:approvals')); })}>{busy === 'send' ? 'Sending…' : !asks ? 'Send' : draft.status === 'proposed' ? 'Approve and send' : 'Send for approval'}</Button>
           <Button disabled={!!busy} onClick={() => run('save', async () => { await api.patch(`/api/email/drafts/${draft.id}`, body); window.dispatchEvent(new Event('nectar:approvals')); setSaved(true); })}>{saved ? 'Saved' : 'Save draft'}</Button>
           {/* What was typed is kept with it. */}
           <Button disabled={!!busy} onClick={() => run('archive', async () => { await api.patch(`/api/email/drafts/${draft.id}`, body); await api.post(`/api/email/drafts/${draft.id}/archive`, {}); window.dispatchEvent(new Event('nectar:approvals')); })}>{busy === 'archive' ? 'Archiving…' : 'Archive'}</Button>
