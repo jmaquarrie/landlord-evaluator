@@ -1,7 +1,7 @@
 import { BlockedBy, offerMove } from '../components/TaskChain.jsx';
 import { blockersOf, waitingIds } from '../../lib/taskChain.js';
 import EventLink from '../components/EventLink.jsx';
-import { useEffect, useMemo, useState } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { Avatar, Button, Card, EmptyState, IconButton, TextButton, cx, BackLink, Heading, Caret, Glyph, Tag } from '../../components/ui.jsx';
 import { navigate, useNewLink } from '../../router.js';
 import { rememberSequence } from '../../lib/recordSequence.js';
@@ -12,16 +12,13 @@ import { api, loadAll, useLoad } from '../api.js';
 import { entityFilter, useSession } from '../session.jsx';
 import { ErrorNotice, PageHeader, RequireServer, ActionsMenu, SkeletonList } from '../components.jsx';
 import { dayMonth, daysUntil } from '../format.js';
-import { NewProjectModal, ProjectsCalendar, projectProgress } from './ProjectsPage.jsx';
+import { projectProgress } from '../summaries.js';
 import { useKept, useKeptSet } from '../../lib/remembered.js';
 import { rankOf } from '../../lib/reorder.js';
 import {assigneeTop,assigneeValue, states, priorities, groupBy, outline, statusOf, statusPatch } from '../../lib/taskWorkspace.js';
-import GanttChart from '../components/GanttChart.jsx';
 import ListBar, { ListFrame } from '../components/ListBar.jsx';
 import RecordDrawer from '../components/RecordDrawer.jsx';
 import SortableTaskRows from '../components/SortableTaskRows.jsx';
-import TaskBoard from '../components/TaskBoard.jsx';
-import TaskEditorModal from '../components/TaskEditorModal.jsx';
 import TaskField, { StatusBox } from '../components/TaskField.jsx';
 import { PROJECT_KINDS, isProjectOfKind, latestDue, templatesOfKind } from '../../lib/projectKinds.js';
 import { evaluateFilterRules, groupListRows } from '../../lib/filterEngine.js';
@@ -31,6 +28,14 @@ import { promptDialog } from '../ConfirmDialog.jsx';
 import { useUndo } from '../components/UndoBar.jsx';
 
 import { money } from '../fields.js';
+
+const named = (load, key) => lazy(() => load().then((m) => ({ default: m[key] })));
+const NewProjectModal = named(() => import('./ProjectsPage.jsx'), 'NewProjectModal');
+const ProjectsCalendar = named(() => import('./ProjectsPage.jsx'), 'ProjectsCalendar');
+const GanttChart = lazy(() => import('../components/GanttChart.jsx'));
+const TaskBoard = lazy(() => import('../components/TaskBoard.jsx'));
+const TaskEditorModal = lazy(() => import('../components/TaskEditorModal.jsx'));
+const PAGE_SIZE = 50;
 
 const flags = {urgent:'text-rose-700',high:'text-amber-700',normal:'text-muted',low:'text-muted'};
 const KIND_PATH = { '': '/tasks', tenant: '/tenant-projects', maintenance: '/maintenance' };
@@ -95,8 +100,11 @@ function Workspace({projectId,taskId,only}) {
   const [groupByKey,setGroupByKey] = useKept('tasks:groupBy','');
   const [activeViewName,setActiveViewName] = useState('');
   const taskSavedViews = useSavedViews('tasks');
-  const archive = useLoad(()=>loadAll('projects',{...filter,archived:'true'}),'archived-projects');
+  const [showArchived,setShowArchived] = useState(false);
+  const [visibleLimit,setVisibleLimit] = useState(PAGE_SIZE);
+  const archive = useLoad(()=> (showArchived ? loadAll('projects',{...filter,archived:'true'}) : Promise.resolve(null)),'archived-projects-' + showArchived);
   const [sort,setSort] = useKept('tasks:sort','mine');
+  useEffect(() => { setVisibleLimit(PAGE_SIZE); }, [search, status, owner, project, hideDone, groupByKey, sort, every, ruleFilter]);
   const [collapsed,setCollapsed] = useKeptSet('tasks:closedTasks');
   const [collapsedProjects,setCollapsedProjects] = useKeptSet('tasks:closedProjects');
   const [editor,setEditor] = useState(null);
@@ -285,6 +293,50 @@ function Workspace({projectId,taskId,only}) {
     };
     return groupListRows(matches, getter, { labelFor, emptyLabel: 'Unassigned' });
   })();
+  let totalMatchingTasks = 0;
+  let totalVisibleTasks = 0;
+  const pagedFlatGroups = (() => {
+    if (!flatTaskGroups) return null;
+    let remaining = visibleLimit;
+    const out = [];
+    for (const bucket of flatTaskGroups) {
+      totalMatchingTasks += bucket.rows.length;
+      if (remaining <= 0) continue;
+      const slice = bucket.rows.slice(0, remaining);
+      remaining -= slice.length;
+      totalVisibleTasks += slice.length;
+      out.push({ ...bucket, totalRows: bucket.rows.length, rows: slice });
+    }
+    return out;
+  })();
+  const pagedPropertyBuckets = (() => {
+    if (flatTaskGroups) return [];
+    let remaining = visibleLimit;
+    const out = [];
+    for (const b of propertyBuckets) {
+      const nextCards = [];
+      for (const c of b.cards) {
+        const isCollapsed = collapsedProjects.has(c.p.id);
+        const held = every || filtered ? [] : c.tasks.filter((t) => waiting.has(t.id));
+        const showRest = restOpen.has(c.p.id);
+        const eligible = isCollapsed ? [] : (showRest ? c.tasks : c.tasks.filter((t) => !held.includes(t)));
+        totalMatchingTasks += eligible.length;
+        if (!eligible.length) {
+          if (remaining > 0 || isCollapsed) nextCards.push({ ...c, held, showRest, shownTasks: [] });
+          continue;
+        }
+        if (remaining <= 0) continue;
+        const shownTasks = eligible.slice(0, remaining);
+        remaining -= shownTasks.length;
+        totalVisibleTasks += shownTasks.length;
+        nextCards.push({ ...c, held, showRest, shownTasks });
+      }
+      if (nextCards.length || (!b.cards.length && remaining > 0)) {
+        out.push({ ...b, cards: nextCards });
+      }
+    }
+    return out;
+  })();
   return <>
     {undoBar}
     <PageHeader title={only ? PROJECT_KINDS[only].title : 'Projects & tasks'}
@@ -336,7 +388,7 @@ function Workspace({projectId,taskId,only}) {
     {!scope.length ? <div className="p-3 sm:p-5"><EmptyState title={only ? PROJECT_KINDS[only].empty : 'Start your first project'} body={entities.length?'Create a blank project or use a template to schedule your tasks.':'A project needs an owning entity with write access.'}
       action={entities.length ? <Button onClick={newProject}>New project</Button> : session.can('owners') && session.isOwner && <a href="#/owners" className="text-ink underline decoration-edge underline-offset-2">Manage entities</a>}/></div> :
     filtered && !matches.length && !project ? <div className="p-3 sm:p-5"><EmptyState title="No matching tasks" body="Try another search or clear the filters."/></div> :
-    view==='Gantt' ? <div className="p-3 sm:p-5"><GanttChart
+    view==='Gantt' ? <div className="p-3 sm:p-5"><Suspense fallback={<SkeletonList rows={6} />}><GanttChart
       cards={cards}
       people={people}
       singleProject={Boolean(projectId)}
@@ -344,9 +396,9 @@ function Workspace({projectId,taskId,only}) {
       onTaskClick={setEditor}
       onUpdateTask={(task, patch) => save(task, patch)}
       onAddTask={writable.length ? (proj, dates) => add(proj, null, 'todo', dates) : null}
-    /></div> :
-    view==='Calendar' ? <div className="p-3 sm:p-5"><ProjectsCalendar cards={cards} onTask={setEditor}/></div> :
-    view==='Board' ? <TaskBoard
+    /></Suspense></div> :
+    view==='Calendar' ? <div className="p-3 sm:p-5"><Suspense fallback={<SkeletonList rows={6} />}><ProjectsCalendar cards={cards} onTask={setEditor}/></Suspense></div> :
+    view==='Board' ? <Suspense fallback={<SkeletonList rows={6} />}><TaskBoard
       tasks={matches}
       propertyById={propById}
       allTasks={rows}
@@ -366,7 +418,7 @@ function Workspace({projectId,taskId,only}) {
           onOneShot={() => setOneShotTask(t)}
         />
       )}
-    /> :
+    /></Suspense> :
     <div style={{ '--task-cols': taskColsCss }}>
       {/* The names of the columns, once: every project under them uses the same ones. */}
       <div className={cx(grid,'h-9 border-b border-line text-xs font-medium text-muted')}>
@@ -374,11 +426,11 @@ function Workspace({projectId,taskId,only}) {
         {shownCols.map((c) => <span key={c.key} className={cx(lined,'gap-1.5')}><Glyph name={c.icon} />{c.label}</span>)}
         <span className="hidden border-l border-line md:block" />
       </div>
-      {flatTaskGroups ? flatTaskGroups.map((bucket) => (
+      {pagedFlatGroups ? pagedFlatGroups.map((bucket) => (
         <section key={bucket.id}>
           <header className="flex min-h-[40px] items-center gap-2 border-b border-line bg-paper/70 px-3 py-1 sm:px-5">
             <Heading as="h2" className="truncate">{bucket.label}</Heading>
-            <span className="shrink-0 text-xs tabular-nums text-muted">{bucket.rows.length}</span>
+            <span className="shrink-0 text-xs tabular-nums text-muted">{bucket.totalRows}</span>
           </header>
           {bucket.rows.map((t) => {
             const p = byProject.get(t.project_id);
@@ -405,7 +457,7 @@ function Workspace({projectId,taskId,only}) {
             );
           })}
         </section>
-      )) : propertyBuckets.map(({ pid, property, cards: propCards }) => {
+      )) : pagedPropertyBuckets.map(({ pid, property, cards: propCards }) => {
         const openCount = propCards.reduce((s, c) => s + (c.prog.total - c.prog.done), 0);
         return (
           <section key={pid} style={OFFSCREEN}>
@@ -420,11 +472,9 @@ function Workspace({projectId,taskId,only}) {
               {!!entities.length && <TextButton onClick={() => setCreating({ property_id: property?.id || '', entity_id: property?.entity_id || session.entity?.id || '' })} className="shrink-0">New project</TextButton>}
             </header>
             <div>
-              {propCards.map(({ p, tasks: group, prog }) => {
+              {propCards.map(({ p, tasks: group, prog, held, showRest, shownTasks }) => {
                 const canWrite = session.canWrite(p.entity_id);
                 const isProjectCollapsed = collapsedProjects.has(p.id);
-                const held = every || filtered ? [] : group.filter(t=>waiting.has(t.id));
-                const showRest = restOpen.has(p.id);
                 const heldLate = held.filter(due).length;
                 const cost = costByProject.get(p.id);
                 return (
@@ -466,7 +516,7 @@ function Workspace({projectId,taskId,only}) {
 
                     {!isProjectCollapsed && (
                       <>
-                        <SortableTaskRows rows={outline(showRest ? group : group.filter(t=>!held.includes(t)),filtered?new Set():collapsed)} canMove={canWrite && sort==='mine'}
+                        <SortableTaskRows rows={outline(shownTasks,filtered?new Set():collapsed)} canMove={canWrite && sort==='mine'}
                           onUpdateTask={save} onError={setError} rowClass={t=>cx(grid,'border-b border-line text-sm max-md:py-2 hover:bg-paper/60')}
                           renderRow={({task:t,depth,count},handle)=><>
                             <div className="flex min-w-0 items-center md:min-h-[40px] md:py-1.5 md:pr-2" style={{paddingLeft:Math.min(depth,4)*18}}>
@@ -518,21 +568,34 @@ function Workspace({projectId,taskId,only}) {
           </section>
         );
       })}
+      {totalVisibleTasks < totalMatchingTasks && (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-3 py-2.5 sm:px-5">
+          <div className="flex flex-wrap items-center gap-2">
+            <Button onClick={() => setVisibleLimit((n) => n + PAGE_SIZE)}>Show more tasks</Button>
+            <TextButton onClick={() => setVisibleLimit(totalMatchingTasks)}>Show all ({totalMatchingTasks})</TextButton>
+          </div>
+          <span className="text-xs tabular-nums text-muted" role="status">Showing {totalVisibleTasks} of {totalMatchingTasks} tasks</span>
+        </div>
+      )}
       <p className="px-3 py-2 text-xs tabular-nums text-muted sm:px-5" role="status">{facts}</p>
     </div>}
     </ListFrame>
-    {!!archive.data?.length && !only && <details className="mt-3 text-sm"><summary>Archived projects ({archive.data.length})</summary>
-      {archive.data.map(p=><a key={p.id} className="block p-2 text-ink underline decoration-edge underline-offset-2" href={'#/project/'+p.id}>{p.name}</a>)}</details>}
-    {creating && <NewProjectModal entities={entities} defaultEntity={creating.entity_id || entities.find(e=>e.id===session.entity?.id)?.id}
+    {!only && <details className="mt-3 text-sm" onToggle={(e) => { if (e.currentTarget.open) setShowArchived(true); }}>
+      <summary>Archived projects{archive.data ? ` (${archive.data.length})` : ''}</summary>
+      {archive.loading && !archive.data ? <p className="p-2 text-xs text-muted">Loading archived projects…</p>
+        : archive.data?.length ? archive.data.map(p=><a key={p.id} className="block p-2 text-ink underline decoration-edge underline-offset-2" href={'#/project/'+p.id}>{p.name}</a>)
+        : showArchived && <p className="p-2 text-xs text-muted">No archived projects.</p>}
+    </details>}
+    {creating && <Suspense fallback={null}><NewProjectModal entities={entities} defaultEntity={creating.entity_id || entities.find(e=>e.id===session.entity?.id)?.id}
       defaults={{...(creating.property_id && { property_id: creating.property_id }), ...(only && { template_id: templatesOfKind(only,templates.data || [])[0]?.id || '' })}} onClose={()=>setCreating(null)}
-      onSaved={()=>{setCreating(null); projects.reload();}}/>}
-    {edit && <TaskEditorModal key={edit.id||'new'} task={edit} projects={edit.id?scope:writable} rows={rows} people={people}
+      onSaved={()=>{setCreating(null); projects.reload();}}/></Suspense>}
+    {edit && <Suspense fallback={null}><TaskEditorModal key={edit.id||'new'} task={edit} projects={edit.id?scope:writable} rows={rows} people={people}
       canWrite={session.canWrite(byProject.get(edit.project_id).entity_id)} isOwner={session.isOwner}
       onOneShot={edit.id && session.can('recipes') ? () => setOneShotTask(edit) : null}
       onClose={close}
       onSave={async patch=>{if (Object.keys(patch).length) await save(edit,patch);close();}}
       onDelete={async()=>{await api.del('/api/tasks/'+edit.id);tasks.setData(list=>list.filter(t=>t.id!==edit.id));close();}}
-      onComment={replace} onMoved={()=>tasks.reload()}/>}
+      onComment={replace} onMoved={()=>tasks.reload()}/></Suspense>}
     <RecordDrawer
       type="project"
       id={peekProjectId}
