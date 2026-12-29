@@ -290,7 +290,10 @@ export async function getThread(db, rawPhone, before = null) {
     property_name: last.property_name, entity_id: last.entity_id,
     more,
     status: last.status,
-    unread_count: messages.filter((m) => m.direction === 'in' && m.status === 'new').length,
+    unread_count: (await db.query(
+      "SELECT count(*)::int AS n FROM whatsapp_messages WHERE thread_phone=$1 AND direction='in' AND status='new'",
+      [phone],
+    )).rows[0].n,
     messages,
     pending_approvals: pending,
   };
@@ -330,11 +333,11 @@ export async function updateThread(db, rawPhone, patch = {}, { actor = 'owner' }
   const link = patch.contact_id !== undefined || patch.property_id !== undefined;
   const target = link ? `AND id = (SELECT id FROM whatsapp_messages WHERE thread_phone=$${params.length}
     ORDER BY received_at DESC, id DESC LIMIT 1)` : '';
-  const { rowCount } = await db.query(
-    `UPDATE whatsapp_messages SET ${sets.join(', ')} WHERE thread_phone = $${params.length} ${target}`,
+  const { rows: changed } = await db.query(
+    `UPDATE whatsapp_messages SET ${sets.join(', ')} WHERE thread_phone = $${params.length} ${target} RETURNING id`,
     params,
   );
-  if (!rowCount) throw notFound('WhatsApp thread not found');
+  if (!changed.length) throw notFound('WhatsApp thread not found');
   await audit(db, { actor, action: 'update', recordType: 'whatsapp_thread', recordId: phone, after: patch });
   return getThread(db, phone);
 }

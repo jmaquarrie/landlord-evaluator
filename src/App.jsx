@@ -30,7 +30,7 @@ import { useUnusedPages } from './os/pagesInUse.js';
 import { ActionsMenu, PhoneBarContext, TopActionsContext, RecordNameContext, SectionBarContext, SignInLink, SkeletonCards, SkeletonList } from './os/components.jsx';
 import { sectionBarFor } from './lib/sectionNav.js';
 import { FINANCE_TABS, SECTION_LINKS, findSection } from './lib/pageSections.js';
-import { COMPUTER_ONLY, DESTINATIONS, activeTab, menuPage } from './lib/destinations.js';
+import { DESTINATIONS, activeTab, menuPage } from './lib/destinations.js';
 import { MAX_MOBILE_NAV_ITEMS, MOBILE_NAV_BY_ID, resolveMobileNavIds } from './lib/mobileNav.js';
 import {
   readLocalSidebarNav,
@@ -904,7 +904,7 @@ function PageBar({ bar, crumbs, tile, pin, setInfoSlot, setActionsSlot }) {
                 </button>
               )} />
           ) : (
-            <a key={t.href} href={t.href} aria-current={t.active ? 'page' : undefined} className={cx(tabClass(t.active), 'flex items-center', COMPUTER_ONLY.has(t.id) && 'max-lg:hidden')}>{t.label}</a>
+            <a key={t.href} href={t.href} aria-current={t.active ? 'page' : undefined} className={cx(tabClass(t.active), 'flex items-center')}>{t.label}</a>
           )))}
         </nav>
         {bar.more.length > 0 && <ActionsMenu label={`More pages in ${bar.title}`} items={bar.more.map((p) => ({ label: p.label, hint: 'Nothing here yet', onClick: () => navigate(p.href) }))}
@@ -987,7 +987,7 @@ function MobileMenu({unused, active: here, close, onOpenHelp, onOpenSearch}) {
         <PinnedPages row={(on) => cx('flex min-h-[44px] items-center gap-3 rounded-lg px-2 text-base font-medium text-ink', on && 'bg-paper')} onOpen={close} />
         <ul className="divide-y divide-line">
           {[...DESTINATIONS.flatMap((d) => (d.label ? [d] : d.ids.map((id) => ({ label: NAV.find((n) => n.id === id).label, ids: [id] })))), { label: 'Ask', ids: ['chat', 'ask'] }].map((d) => {
-            const pages = d.ids.filter((id) => !COMPUTER_ONLY.has(id)).map((id) => NAV.find((n) => n.id === id)).filter((n) => session.canOpen(n.id));
+            const pages = d.ids.map((id) => NAV.find((n) => n.id === id)).filter((n) => session.canOpen(n.id));
             if (!pages.length) return null;
             const here = pages.some((n) => n.id === active);
             const links = inUse(pages, unused, active).flat();

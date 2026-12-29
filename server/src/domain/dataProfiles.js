@@ -67,7 +67,7 @@ export async function profiles(db, type, rules, on, recordId = null) {
       const mine = loans(p.id).filter((l) => l.entity_id === p.entity_id);
       const next = mine.find((l) => l.fixed_until >= on);
       const debt =
-        mine.every((l) => l.balance != null) ? round(mine.reduce((n, l) => n + Number(l.balance), 0)) : null;
+        mine.length && mine.every((l) => l.balance != null) ? round(mine.reduce((n, l) => n + Number(l.balance), 0)) : null;
       const valuation = numeric(valuations(p.id).find((v) => v.valued_on <= on)?.amount ?? p.purchase_price);
       const equity = valuation != null && debt != null ? round(valuation - debt) : null;
       Object.assign(p.metrics, {

@@ -232,3 +232,18 @@ describe('whatsapp webhook, threads, approvals, and access control', () => {
     expect((await call('GET', '/api/config/settings', undefined, member)).body.whatsapp).toBeUndefined();
   });
 });
+
+it('pages equal timestamps, counts unread across pages and keeps previous property links intact', async () => {
+  const phone = '+447700900777';
+  const url = '/api/whatsapp/threads/' + encodeURIComponent(phone);
+  await db.query(`INSERT INTO whatsapp_messages(id,thread_phone,direction,body,received_at)
+    SELECT 'sample-'||i,$1,'in','Update','2026-01-01' FROM generate_series(1,105) i`, [phone]);
+  const first = (await call('GET', url, undefined, owner)).body;
+  expect(first.messages).toHaveLength(100);
+  expect(first.unread_count).toBe(105);
+  const next = (await call('GET', url + '?before=' + first.messages[0].id, undefined, owner)).body;
+  expect(new Set([...first.messages, ...next.messages].map((m) => m.id)).size).toBe(105);
+  expect((await call('PATCH', url, { property_id: propertyId }, owner)).status).toBe(200);
+  expect((await db.query('SELECT id FROM whatsapp_messages WHERE thread_phone=$1 AND property_id=$2', [phone, propertyId])).rows)
+    .toEqual([{ id: first.messages.at(-1).id }]);
+});

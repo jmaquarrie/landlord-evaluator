@@ -3,6 +3,8 @@
 Five phases, each useful on its own. Work top to bottom; one PR per item where possible.
 Tick items in the same PR that delivers them. Full reasoning: `docs/DESIGN.md`.
 
+- [x] Stability review (migration 108). Reconcile shared payouts, recheck rent chases, align loan schedules and mixed-loan forecasts, protect signed files and workflow retries, bound dashboard and message reads, and show Strategy on phones. See [release checks](STABILITY.md).
+- [ ] Compare historical rent exceptions on a private database copy and verify live provider receipts, unresolved calls and real-device timings.
 - [x] Reserves for each home (decision 244, migration 107): a share of its value, 5% unless changed, or a set figure, in Settings > Finance > Reserves. Used by Today, Cashflow, Borrowing, Capital & growth and the strategy planner
 - [x] Finance overview: Reserved by projects beside Borrowing, and estimated costs by project under the vacancy report (decision 245)
 - [x] Selective licences by postcode (decisions 240 to 243, migration 106): council areas with wards, fee, years and end date, a licence check added to each home inside one, with the same alerts, chasers and calendar dates as certificates, and its fee in the forecast. Starts with Blackpool (`licences.js`, `areaRules.js`)
