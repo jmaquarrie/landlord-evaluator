@@ -19,6 +19,7 @@ import { decide } from './approvals.js';
 import { advanceJobs } from './maintenance.js';
 import { scanAgents } from './agentWatch.js';
 import { warmRegions } from './rentalLaw.js';
+import { getMaestroSettings, refreshMaestroBrief } from './maestro.js';
 import { publishEvent } from './events.js';
 
 export const AUTOPILOT_KEY = 'autopilot';
@@ -369,6 +370,11 @@ export async function runAutopilotJob(db, jobKey, { env = process.env, fetchImpl
       await recordAutopilotRun(db, jobKey, { ok: true, summary: `Refreshed rental rules (${r?.updated ?? r?.count ?? 0} updated).` });
       return r;
     }
+    if (jobKey === 'maestro_brief') {
+      const snap = await refreshMaestroBrief(db, { trigger: 'scheduled', actor: 'autopilot', fetchImpl, env });
+      await recordAutopilotRun(db, jobKey, { ok: true, summary: `Maestro brief refreshed (${snap.via}): ${snap.headline}` });
+      return snap;
+    }
     throw badRequest(`Unknown autopilot job: ${jobKey}`);
   } catch (err) {
     await recordAutopilotRun(db, jobKey, { ok: false, error: err?.message || String(err) }).catch(() => {});
@@ -431,6 +437,18 @@ export async function runAutopilotTick(db, { env = process.env, fetchImpl = fetc
       log?.warn?.(err, 'autopilot daily_events failed');
       return { error: err.message };
     });
+  }
+
+  // 6. Periodic Property Maestro portfolio & agent briefing
+  const maestroCfg = await getMaestroSettings(db).catch(() => null);
+  if (maestroCfg?.enabled && maestroCfg.syncHours > 0) {
+    const last = runs.maestro_brief?.last_run_at ? Date.parse(runs.maestro_brief.last_run_at) : 0;
+    if (nowMs - last >= maestroCfg.syncHours * 3600000) {
+      out.maestro_brief = await runAutopilotJob(db, 'maestro_brief', { env, fetchImpl, storage, freeagentCfg, now }).catch((err) => {
+        log?.warn?.(err, 'autopilot maestro_brief failed');
+        return { error: err.message };
+      });
+    }
   }
 
   return out;

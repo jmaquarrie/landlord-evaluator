@@ -61,6 +61,7 @@ import { dropHidden, managerMay, redact } from './domain/areaRules.js';
 import { OWNER_SETTINGS } from './routes/config.js';
 import { pagePolicy } from './domain/webSafety.js';
 import invoicingRoutes from './routes/invoicing.js';
+import maestroRoutes from './routes/maestro.js';
 
 /**
  * @param {object} opts
@@ -263,6 +264,7 @@ export async function buildApp({ db, attachmentsDir, apiToken, staticDir, maxUpl
   await app.register(areaRoutes, { db, ...(fetchImpl ? { fetchImpl } : {}), ...(agent.env ? { env: agent.env } : {}) });
   await app.register(researchRoutes, { db, fetchImpl, runScheduled, env: agent.env || process.env });
   await app.register(hermesRoutes, { db, storage, ...(fetchImpl ? { fetchImpl } : {}), ...(agent.env ? { env: agent.env } : {}) });
+  await app.register(maestroRoutes, { db, ...(fetchImpl ? { fetchImpl } : {}), ...(agent.env ? { env: agent.env } : {}) });
   await app.register(agentRoutes, { db, runEngagement, attachmentsDir, storage, fetchImpl, ...(freeagent !== undefined ? { freeagent } : {}), ...(statementAi !== undefined ? { statementAi } : {}), ...agent });
   await app.register(freeagentRoutes, { db, fetchImpl, ...(freeagent !== undefined ? { cfg: freeagent } : {}) });
   await app.register(directCallRoutes, { db, attachmentsDir, env: agent.env || process.env, ...(fetchImpl ? { fetchImpl } : {}) });
