@@ -21,6 +21,8 @@ import { expireOld } from './approvals.js';
 import { badRequest } from './errors.js';
 import { attentionEmails, attentionRuns, dueItems } from './attention.js';
 import { latestSettings, setting } from './settings.js';
+import { DEFAULT_BUY_BOX } from '../../../src/lib/defaults.js';
+import { buyBoxScoreOf, normalizeHighlightDealScore } from '../../../src/lib/candidateScore.js';
 
 const MAX_LIMIT = 200;
 
@@ -86,7 +88,7 @@ export function userKeyOf(access, user = null) {
 
 const allowedType = (access, type) => !access?.manager || getsAlert((area) => can(access, area), type);
 
-/** Reads the current user's notification preferences ({ disabledTypes }). */
+/** Reads the current user's notification preferences ({ disabledTypes, highlightDealScore }). */
 export async function getNotificationSettings(db, { access, user = null } = {}) {
   let prefs = null;
   if (user?.id) {
@@ -97,10 +99,13 @@ export async function getNotificationSettings(db, { access, user = null } = {}) 
   }
   const raw = prefs && typeof prefs === 'object' && !Array.isArray(prefs) ? prefs.notifications : null;
   const disabledTypes = normalizeDisabledNotificationTypes(raw?.disabledTypes);
+  const parsedScore = normalizeHighlightDealScore(raw?.highlightDealScore);
+  const highlightDealScore = parsedScore === undefined ? null : parsedScore;
   const available = availableNotificationTypes(Boolean(access?.isOwner)).filter((t) => allowedType(access, t.id));
   const allowedIds = new Set(available.map((t) => t.id));
   return {
     disabledTypes: disabledTypes.filter((id) => allowedIds.has(id)),
+    highlightDealScore,
     types: available.map((t) => ({
       ...t,
       enabled: !disabledTypes.includes(t.id),
@@ -108,25 +113,43 @@ export async function getNotificationSettings(db, { access, user = null } = {}) 
   };
 }
 
-/** Saves the current user's disabled notification types into account preferences. */
+/** Saves the current user's notification preferences into account preferences. */
 export async function saveNotificationSettings(db, body = {}, { access, user = null } = {}) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) {
     throw badRequest('Settings payload must be a JSON object');
   }
-  if (!Array.isArray(body.disabledTypes)) {
-    throw badRequest('disabledTypes must be an array of notification type IDs');
+  const hasDisabled = body.disabledTypes !== undefined;
+  const hasScore = body.highlightDealScore !== undefined;
+  if (!hasDisabled && !hasScore) {
+    throw badRequest('Provide disabledTypes or highlightDealScore');
   }
-  for (const item of body.disabledTypes) {
-    if (typeof item !== 'string' || !NOTIFICATION_TYPE_SET.has(item)) {
-      throw badRequest(`Unknown notification type: ${String(item)}`);
+  if (hasDisabled) {
+    if (!Array.isArray(body.disabledTypes)) {
+      throw badRequest('disabledTypes must be an array of notification type IDs');
+    }
+    for (const item of body.disabledTypes) {
+      if (typeof item !== 'string' || !NOTIFICATION_TYPE_SET.has(item)) {
+        throw badRequest(`Unknown notification type: ${String(item)}`);
+      }
     }
   }
-  const disabledTypes = normalizeDisabledNotificationTypes(body.disabledTypes);
-  const notificationsPref = { disabledTypes };
+  let nextScore;
+  if (hasScore) {
+    nextScore = normalizeHighlightDealScore(body.highlightDealScore);
+    if (nextScore === undefined) {
+      throw badRequest('Deal score threshold must be a whole number between 1 and 100, or blank to turn off.');
+    }
+  }
 
   if (user?.id) {
     const beforeRow = (await db.query('SELECT preferences FROM users WHERE id = $1', [user.id])).rows[0];
-    const before = beforeRow?.preferences?.notifications || { disabledTypes: [] };
+    const rawBefore = beforeRow?.preferences?.notifications;
+    const before = rawBefore && typeof rawBefore === 'object' && !Array.isArray(rawBefore) ? rawBefore : { disabledTypes: [], highlightDealScore: null };
+    const beforeScore = normalizeHighlightDealScore(before.highlightDealScore);
+    const notificationsPref = {
+      disabledTypes: hasDisabled ? normalizeDisabledNotificationTypes(body.disabledTypes) : normalizeDisabledNotificationTypes(before.disabledTypes),
+      highlightDealScore: hasScore ? nextScore : (beforeScore === undefined ? null : beforeScore),
+    };
     await db.query(
       `UPDATE users
           SET preferences = jsonb_set(COALESCE(preferences, '{}'::jsonb), '{notifications}', $2::jsonb, true),
@@ -147,7 +170,13 @@ export async function saveNotificationSettings(db, body = {}, { access, user = n
       throw badRequest('Sign in to an account to save notification preferences');
     }
     const current = (await setting(db, 'owner_account_preferences')) || {};
-    const before = current?.notifications || { disabledTypes: [] };
+    const rawBefore = current?.notifications;
+    const before = rawBefore && typeof rawBefore === 'object' && !Array.isArray(rawBefore) ? rawBefore : { disabledTypes: [], highlightDealScore: null };
+    const beforeScore = normalizeHighlightDealScore(before.highlightDealScore);
+    const notificationsPref = {
+      disabledTypes: hasDisabled ? normalizeDisabledNotificationTypes(body.disabledTypes) : normalizeDisabledNotificationTypes(before.disabledTypes),
+      highlightDealScore: hasScore ? nextScore : (beforeScore === undefined ? null : beforeScore),
+    };
     const nextPrefs = {
       ...(typeof current === 'object' && !Array.isArray(current) ? current : {}),
       notifications: notificationsPref,
@@ -893,52 +922,41 @@ export async function listNotifications(
     }
   }
 
-  // 10. New deal opportunities (owner only, recent 15). What one run of a search found is one item (F-490).
+  // 10. New deal opportunities (owner only, recent 15). What one run of a search found is one item (F-490),
+  // except candidates meeting highlightDealScore which are always listed on their own.
   if (enabled('opportunity_new') && !entityId) {
+    const highlightScore = prefsResult.highlightDealScore;
+    let buyBox = null;
+    if (highlightScore != null) {
+      const buyBoxRow = (await db.query("SELECT value FROM app_state WHERE key = 'buyBox'").catch(() => ({ rows: [] }))).rows[0];
+      buyBox = { ...DEFAULT_BUY_BOX, ...(buyBoxRow?.value || {}) };
+    }
     const { rows } = await db.query(
-      `SELECT count(*)::int AS found, (array_agg(c.id ORDER BY c.id))[1] AS id, (array_agg(c.listing ORDER BY c.id))[1] AS listing,
-              max(c.first_seen_at) AS first_seen_at, c.found_run, max(j.config->>'name') AS search_name,
-              array_agg(c.listing->>'address' ORDER BY c.id) AS addresses
+      `SELECT c.id, c.listing, c.first_seen_at, c.found_run, j.config->>'name' AS search_name
          FROM deal_candidates c
          LEFT JOIN deal_search_runs r ON r.id = c.found_run
          LEFT JOIN deal_searches j ON j.id = r.search_id
         WHERE c.status = 'new'
-        GROUP BY c.found_run, CASE WHEN c.found_run IS NULL THEN c.id END
-        ORDER BY max(c.first_seen_at) DESC
-        LIMIT 15`,
+        ORDER BY c.first_seen_at DESC, c.id ASC
+        LIMIT 200`,
     );
-    for (const c of rows) {
-      const runKey = `opportunity_run:${c.found_run}`;
-      // Clearing the group also clears the last one left in it, once the others have been dealt with.
-      if (c.found > 1 || dismissedSet.has(runKey)) {
-        const href = `#/deal-inbox?run=${encodeURIComponent(c.found_run)}`;
-        const named = c.addresses.filter(Boolean).slice(0, 3);
-        rawItems.push(makeItem('opportunity_new', {
-          id: runKey,
-          title: `${c.found} ${c.found === 1 ? 'property' : 'properties'} found`,
-          subtitle: c.search_name || 'Deal search',
-          detail: named.join(' · ') + (c.found > named.length && named.length ? ` and ${c.found - named.length} more` : ''),
-          occurred_at: toIso(c.first_seen_at, now.toISOString()),
-          due_on: null,
-          href,
-          record_type: 'deal_search_run',
-          record_id: c.found_run,
-          entity_id: null,
-          can_write: isOwner && !access?.automation,
-          meta: { count: c.found },
-          actions: [{ id: 'open', label: 'Review', kind: 'navigate', href, variant: 'primary' }],
-        }));
-        continue;
-      }
+
+    const pushSingleCandidate = (c, { scoreInfo = null, highlighted = false } = {}) => {
       const l = c.listing || {};
       const title = l.address || l.title || 'New property opportunity';
       const price = l.askingPrice ? `£${Number(l.askingPrice).toLocaleString('en-GB')}` : null;
       const href = `#/deal-inbox/${encodeURIComponent(c.id)}`;
       rawItems.push(makeItem('opportunity_new', {
         id: `opportunity_new:${c.id}`,
+        ...(highlighted ? { label: 'Top deal', tone: 'warning' } : {}),
         title,
-        subtitle: [price, l.postcode, l.beds ? `${l.beds} bed` : null].filter(Boolean).join(' · ') || 'New opportunity',
-        detail: l.website || '',
+        subtitle: [
+          highlighted && scoreInfo ? `Score ${scoreInfo.score}/100` : null,
+          price,
+          l.postcode,
+          l.beds ? `${l.beds} bed` : null,
+        ].filter(Boolean).join(' · ') || 'New opportunity',
+        detail: highlighted && scoreInfo?.reason ? scoreInfo.reason : (l.website || ''),
         occurred_at: toIso(c.first_seen_at, now.toISOString()),
         due_on: null,
         href,
@@ -946,12 +964,80 @@ export async function listNotifications(
         record_id: c.id,
         entity_id: null,
         can_write: isOwner && !access?.automation,
-        meta: { listing: l },
+        meta: {
+          listing: l,
+          ...(scoreInfo ? { score: scoreInfo.score, score_source: scoreInfo.source } : {}),
+          ...(highlighted ? { highlighted: true } : {}),
+        },
         actions: [
           { id: 'open', label: 'Review', kind: 'navigate', href, variant: 'primary' },
           ...(access?.automation ? [] : [{ id: 'opportunity_shortlist', label: 'Shortlist', kind: 'api', variant: 'secondary' }]),
         ],
       }));
+    };
+
+    const highlightedList = [];
+    const groupMap = new Map();
+    for (const c of rows) {
+      if (highlightScore != null) {
+        const scoreInfo = buyBoxScoreOf(c, buyBox);
+        if (scoreInfo && scoreInfo.score >= highlightScore) {
+          if (highlightedList.length < 15) highlightedList.push({ c, scoreInfo });
+          continue;
+        }
+      }
+      const key = c.found_run ? `run:${c.found_run}` : `single:${c.id}`;
+      const seenIso = toIso(c.first_seen_at, now.toISOString());
+      if (!groupMap.has(key)) {
+        groupMap.set(key, {
+          runId: c.found_run || null,
+          searchName: c.search_name || null,
+          maxFirstSeenAt: seenIso,
+          items: [],
+        });
+      }
+      const group = groupMap.get(key);
+      if (Date.parse(seenIso || 0) > Date.parse(group.maxFirstSeenAt || 0)) {
+        group.maxFirstSeenAt = seenIso;
+      }
+      if (!group.searchName && c.search_name) group.searchName = c.search_name;
+      group.items.push(c);
+    }
+
+    for (const { c, scoreInfo } of highlightedList) {
+      pushSingleCandidate(c, { scoreInfo, highlighted: true });
+    }
+
+    const runGroups = [...groupMap.values()]
+      .sort((a, b) => Date.parse(b.maxFirstSeenAt || 0) - Date.parse(a.maxFirstSeenAt || 0))
+      .slice(0, 15);
+
+    for (const group of runGroups) {
+      group.items.sort((a, b) => String(a.id).localeCompare(String(b.id)));
+      const runKey = `opportunity_run:${group.runId}`;
+      // Clearing the group also clears the last one left in it, once the others have been dealt with.
+      if (group.runId && (group.items.length > 1 || dismissedSet.has(runKey))) {
+        const href = `#/deal-inbox?run=${encodeURIComponent(group.runId)}`;
+        const addresses = group.items.map((item) => item.listing?.address).filter(Boolean);
+        const named = addresses.slice(0, 3);
+        rawItems.push(makeItem('opportunity_new', {
+          id: runKey,
+          title: `${group.items.length} ${group.items.length === 1 ? 'property' : 'properties'} found`,
+          subtitle: group.searchName || 'Deal search',
+          detail: named.join(' · ') + (group.items.length > named.length && named.length ? ` and ${group.items.length - named.length} more` : ''),
+          occurred_at: group.maxFirstSeenAt,
+          due_on: null,
+          href,
+          record_type: 'deal_search_run',
+          record_id: group.runId,
+          entity_id: null,
+          can_write: isOwner && !access?.automation,
+          meta: { count: group.items.length },
+          actions: [{ id: 'open', label: 'Review', kind: 'navigate', href, variant: 'primary' }],
+        }));
+        continue;
+      }
+      pushSingleCandidate(group.items[0]);
     }
   }
 

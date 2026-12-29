@@ -370,3 +370,104 @@ describe('Message notifications and grouping', () => {
     }
   });
 });
+
+describe('High-score deal alerts', () => {
+  const cleanup = async () => {
+    await db.query("DELETE FROM deal_candidates WHERE id IN ('kd-1', 'kd-2', 'kd-3', 'kd-4')");
+    await db.query("DELETE FROM deal_search_runs WHERE id = 'kd-run'");
+    await db.query("DELETE FROM deal_searches WHERE id = 'kd-search'");
+    await db.query("DELETE FROM app_state WHERE key = 'buyBox'");
+    await call('PUT', '/api/notifications/settings', { disabledTypes: [], highlightDealScore: null });
+  };
+
+  it('defaults highlightDealScore to null, validates range, and preserves omitted fields', async () => {
+    try {
+      const initial = (await call('GET', '/api/notifications/settings')).body;
+      expect(initial.highlightDealScore).toBeNull();
+
+      for (const bad of [0, 101, 98.5, 'high', true]) {
+        const res = await call('PUT', '/api/notifications/settings', { highlightDealScore: bad });
+        expect(res.status, `value ${String(bad)}`).toBe(400);
+      }
+
+      const empty = await call('PUT', '/api/notifications/settings', {});
+      expect(empty.status).toBe(400);
+
+      const saved = await call('PUT', '/api/notifications/settings', { highlightDealScore: 99 });
+      expect(saved.status).toBe(200);
+      expect(saved.body.highlightDealScore).toBe(99);
+
+      // Updating disabledTypes alone preserves highlightDealScore.
+      const withDisabled = await call('PUT', '/api/notifications/settings', { disabledTypes: ['follow_up'] });
+      expect(withDisabled.status).toBe(200);
+      expect(withDisabled.body.disabledTypes).toEqual(['follow_up']);
+      expect(withDisabled.body.highlightDealScore).toBe(99);
+
+      // Clearing back to null works.
+      const cleared = await call('PUT', '/api/notifications/settings', { highlightDealScore: null });
+      expect(cleared.status).toBe(200);
+      expect(cleared.body.highlightDealScore).toBeNull();
+      expect(cleared.body.disabledTypes).toEqual(['follow_up']);
+    } finally {
+      await cleanup();
+    }
+  });
+
+  it('ungroups killer deals meeting highlightDealScore (AI score and Buy Box fallback)', async () => {
+    await db.query("INSERT INTO deal_searches (id, config) VALUES ('kd-search', '{\"name\":\"Yield Hunt\"}')");
+    await db.query("INSERT INTO deal_search_runs (id, search_id, version, trigger_type, actor, status) VALUES ('kd-run', 'kd-search', 1, 'manual', 'owner', 'complete')");
+    await db.query(
+      "INSERT INTO app_state (key, value) VALUES ('buyBox', $1::jsonb)",
+      [JSON.stringify({ maxPrice: 150000, areas: ['LS1'] })],
+    );
+    const addCandidate = (id, listing, at) => db.query(
+      "INSERT INTO deal_candidates (id, listing_keys, listing, matches, status, found_run, first_seen_at) VALUES ($1, $2, $3::jsonb, '{\"kd-search\":{}}', 'new', 'kd-run', $4)",
+      [id, [id], JSON.stringify(listing), at],
+    );
+
+    try {
+      await addCandidate('kd-1', { address: '1 Killer Lane', askingPrice: 100000, buyBoxScore: 99, buyBoxReason: 'Huge below-market discount' }, '2026-12-22T09:00:00Z');
+      await addCandidate('kd-2', { address: '2 Average Road', askingPrice: 110000, buyBoxScore: 70 }, '2026-12-22T08:00:00Z');
+      await addCandidate('kd-3', { address: '3 Average Road', askingPrice: 115000, buyBoxScore: 68 }, '2026-12-22T07:00:00Z');
+
+      // With threshold off (null), all 3 stay grouped into one run item.
+      const groupedAll = (await call('GET', '/api/notifications')).body.items.filter((i) => i.type === 'opportunity_new');
+      expect(groupedAll.map((i) => i.id)).toEqual(['opportunity_run:kd-run']);
+      expect(groupedAll[0].title).toBe('3 properties found');
+
+      // With threshold set to 99, kd-1 splits out as its own Top deal item and kd-2/kd-3 stay grouped.
+      await call('PUT', '/api/notifications/settings', { highlightDealScore: 99 });
+      const withFlag = (await call('GET', '/api/notifications')).body.items.filter((i) => i.type === 'opportunity_new');
+      const killer = withFlag.find((i) => i.id === 'opportunity_new:kd-1');
+      expect(killer).toMatchObject({
+        label: 'Top deal',
+        tone: 'warning',
+        title: '1 Killer Lane',
+        detail: 'Huge below-market discount',
+        meta: { score: 99, score_source: 'AI', highlighted: true },
+      });
+      expect(killer.subtitle).toContain('Score 99/100');
+
+      const rest = withFlag.find((i) => i.id === 'opportunity_run:kd-run');
+      expect(rest).toMatchObject({ title: '2 properties found', meta: { count: 2 } });
+
+      // A candidate with no AI score falls back to Buy Box scoring (100/100 here) and is also ungrouped.
+      await addCandidate('kd-4', { address: '4 Buy Box Close', askingPrice: 100000, postcode: 'LS1 1AA', epc: 'B', beds: 3 }, '2026-12-22T09:30:00Z');
+      const withFallback = (await call('GET', '/api/notifications')).body.items.filter((i) => i.type === 'opportunity_new');
+      const fallback = withFallback.find((i) => i.id === 'opportunity_new:kd-4');
+      expect(fallback).toMatchObject({
+        label: 'Top deal',
+        tone: 'warning',
+        meta: { score: 100, score_source: 'Buy box', highlighted: true },
+      });
+
+      // Clearing threshold back to null groups all 4 together again.
+      await call('PUT', '/api/notifications/settings', { highlightDealScore: null });
+      const regrouped = (await call('GET', '/api/notifications')).body.items.filter((i) => i.type === 'opportunity_new');
+      expect(regrouped).toHaveLength(1);
+      expect(regrouped[0]).toMatchObject({ id: 'opportunity_run:kd-run', title: '4 properties found' });
+    } finally {
+      await cleanup();
+    }
+  });
+});
