@@ -15,7 +15,7 @@ import { removedAmong } from './removedImports.js';
 import { SIGNATURE_LIMIT } from '../../../src/lib/emailSignature.js';
 import { linkEmail, recordsFromEmail } from './recordEmails.js';
 import { codedReply } from './replyCode.js';
-import { conversation, emailTimeline, recordDelivery, replyKind } from './emailThreads.js';
+import { conversation, emailTimeline, groupConversations, recordDelivery, replyKind } from './emailThreads.js';
 import { agencies } from './agencies.js';
 import { badRequest, notFound } from './errors.js';
 import { newId, today } from './ids.js';
@@ -734,7 +734,9 @@ export async function bulkUpdateEmails(db, body, { actor }) {
     const members = new Set();
     for (const { id } of items) {
       if (members.has(id)) continue;
-      for (const m of await emailTimeline(db, id)) if (m.id && (action === 'archive' ? ['new', 'read'] : ['done']).includes(m.status)) members.add(m.id);
+      const moving = (await emailTimeline(db, id)).filter((m) => m.id && (action === 'archive' ? ['new', 'read'] : ['done']).includes(m.status));
+      // Nothing left to move: the email itself was picked, such as an ignored one, so do as asked.
+      for (const m of moving.length ? moving : [{ id }]) members.add(m.id);
     }
     if (members.size > MAX_BULK) throw badRequest(`Those conversations hold more than ${MAX_BULK} emails. Pick fewer at a time.`);
     items = [...members].map((id) => ({ id }));
@@ -1184,17 +1186,50 @@ export async function emailCounts(db, { entity_id = null, property_id = null, wa
       (SELECT count(*)::int FROM call_records x WHERE x.inbox_state='new' AND ${scope}) AS calls`,
       [property_id, entity_id])).rows[0];
   }
-  const { rows: [row] } = await db.query(
-    `SELECT
-       (SELECT count(DISTINCT d.email_id)::int FROM email_drafts d WHERE d.status IN ('draft', 'proposed', 'failed')) AS drafts,
-       (SELECT count(*)::int FROM emails e WHERE e.needs_attention = true AND NOT e.resolved AND e.status NOT IN ('done', 'ignored') AND NOT ${LATER}) AS attention,
-       (SELECT count(*)::int FROM emails e WHERE e.status IN ('new', 'read') AND ${LATER}) AS later,
-       (SELECT count(*)::int FROM emails e WHERE e.status IN ('new', 'read') AND NOT ${LATER}) AS open`,
+  // Counted as the list shows them: one a conversation.
+  const { rows } = await db.query(
+    `SELECT * FROM (SELECT e.id,
+       EXISTS (SELECT 1 FROM email_drafts d WHERE d.email_id = e.id AND d.status IN ('draft', 'proposed', 'failed')) AS drafts,
+       (e.needs_attention = true AND NOT e.resolved AND e.status NOT IN ('done', 'ignored') AND NOT ${LATER}) AS attention,
+       (e.status IN ('new', 'read') AND ${LATER}) AS later,
+       (e.status IN ('new', 'read') AND NOT ${LATER}) AS open
+     FROM emails e) x WHERE x.drafts OR x.attention OR x.later OR x.open`,
   );
-  return row || { drafts: 0, attention: 0, later: 0, open: 0 };
+  const groups = await groupConversations(db, rows.map((r) => r.id));
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  const count = (key) => groups.filter((ids) => ids.some((id) => byId.get(id)[key])).length;
+  return { drafts: count('drafts'), attention: count('attention'), later: count('later'), open: count('open') };
 }
 
-export async function listEmails(db, { status = null, type = null, q = null, limit = 100, contactId = null, domain = null, propertyId = null, tag = null, hasAttachment = null, from = null, needsAttention = null, entityId = null, inbox = null, dealId = null } = {}) {
+/** Several emails of one conversation as one row: the newest speaks for them, and what any of them needs shows. */
+function conversationRow(emails) {
+  const at = (e) => new Date(e.received_at || 0).getTime();
+  const all = [...emails].sort((a, b) => at(b) - at(a) || (a.direction === 'in' ? 0 : 1) - (b.direction === 'in' ? 0 : 1));
+  const [lead] = all;
+  const flagged = all.filter((e) => e.needs_attention && !e.resolved);
+  const attention = flagged.find((e) => e.attention_level === 'urgent') || flagged[0] || lead;
+  const draft = all.find((e) => ['draft', 'proposed', 'failed'].includes(e.draft_status)) || all.find((e) => e.draft_status);
+  const reminders = all.filter((e) => e.remind_at && ['new', 'read'].includes(e.status)).map((e) => e.remind_at).sort((a, b) => new Date(a) - new Date(b));
+  const place = all.find((e) => e.property_name) || lead;
+  return {
+    ...lead,
+    ids: all.map((e) => e.id),
+    attention_ids: flagged.map((e) => e.id),
+    status: all.some((e) => e.status === 'new') ? 'new' : lead.status,
+    needs_attention: attention.needs_attention, resolved: attention.resolved, attention_level: attention.attention_level, attention_reason: attention.attention_reason,
+    // An out of office reply doesn't answer anything, so the conversation keeps the state it had.
+    conversation_status: (all.find((e) => e.reply_kind !== 'automatic' && e.conversation_status) || lead).conversation_status,
+    remind_at: reminders[0] || null,
+    domain_type: all.find((e) => e.domain_type)?.domain_type || null,
+    property_id: place.property_id, deal_id: place.deal_id, candidate_id: place.candidate_id, property_name: place.property_name,
+    draft_status: draft?.draft_status || null, draft_snippet: all.find((e) => e.draft_snippet)?.draft_snippet || null,
+    maintenance: all.some((e) => e.maintenance), files: all.reduce((n, e) => n + e.files, 0),
+    tags: [...new Set(all.flatMap((e) => e.tags))],
+  };
+}
+
+/** `conversations: true` gives one row a conversation, holding the ids of its emails that match, and `limit` counts those rows. */
+export async function listEmails(db, { status = null, type = null, q = null, limit = 100, contactId = null, domain = null, propertyId = null, tag = null, hasAttachment = null, from = null, needsAttention = null, entityId = null, inbox = null, dealId = null, conversations = false } = {}) {
   const deal = dealId ? await dealContact(db, dealId) : null;
   if (dealId && !deal) return [];
   const own = await ownAddresses(db);
@@ -1246,7 +1281,23 @@ export async function listEmails(db, { status = null, type = null, q = null, lim
     params.push(`%${String(textQ).slice(0, 100)}%`);
     where.push(`(e.subject ILIKE $${params.length} OR e.body_text ILIKE $${params.length} OR e.from_address ILIKE $${params.length} OR e.from_name ILIKE $${params.length})`);
   }
-  params.push(Math.min(500, Number(limit) || 100));
+  const order = `${effectiveStatus === 'later' ? 'e.remind_at ASC,' : ''}
+        ${effectiveStatus === 'sent' ? 'e.received_at DESC,' : ''}
+        (e.needs_attention AND NOT e.resolved) DESC,
+        CASE WHEN e.needs_attention AND NOT e.resolved AND e.attention_level = 'urgent' THEN 0 ELSE 1 END ASC,
+        (e.status IN ('new', 'read') AND e.remind_at IS NOT NULL) DESC,
+        e.received_at DESC`;
+  let most = Math.min(500, Number(limit) || 100);
+  let groups = null;
+  if (conversations) {
+    const found = (await db.query(`SELECT e.id FROM emails e ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY ${order}`, params)).rows;
+    groups = (await groupConversations(db, found.map((e) => e.id))).slice(0, most);
+    const ids = groups.flat();
+    most = ids.length;
+    where.splice(0, where.length, 'e.id = ANY($1::text[])');
+    params.splice(0, params.length, ids);
+  }
+  params.push(most);
   const rows = (await db.query(
     `SELECT e.id, e.following, e.resolved, e.reply_kind, e.from_address, e.from_name, e.subject, e.received_at, e.domain, e.domain_type, e.status, e.direction, e.property_id, e.deal_id, e.candidate_id, e.contact_id,
             e.mailbox, e.to_addresses, e.cc_addresses, e.tags, e.needs_attention, e.attention_level, e.attention_reason, e.remind_at,
@@ -1257,21 +1308,18 @@ export async function listEmails(db, { status = null, type = null, q = null, lim
        FROM emails e LEFT JOIN properties p ON p.id = e.property_id
        LEFT JOIN deals d ON d.id=e.deal_id LEFT JOIN deal_candidates dc ON dc.id=e.candidate_id
       ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
-      ORDER BY
-        ${effectiveStatus === 'later' ? 'e.remind_at ASC,' : ''}
-        ${effectiveStatus === 'sent' ? 'e.received_at DESC,' : ''}
-        (e.needs_attention AND NOT e.resolved) DESC,
-        CASE WHEN e.needs_attention AND NOT e.resolved AND e.attention_level = 'urgent' THEN 0 ELSE 1 END ASC,
-        (e.status IN ('new', 'read') AND e.remind_at IS NOT NULL) DESC,
-        e.received_at DESC
+      ORDER BY ${order}
       LIMIT $${params.length}`,
     params,
   )).rows;
   const words = await maintenanceWords(db);
   await conversationStates(db,rows);
-  return (await withContacts(db, rows, own)).map(({ scan_text, ...e }) => ({
+  const list = (await withContacts(db, rows, own)).map(({ scan_text, ...e }) => ({
     ...e, tags: e.tags || [], received_by: receivedBy(e, own), maintenance: maintenanceHits(`${e.subject || ''}\n${scan_text || ''}`, words).length > 0,
   }));
+  if (!groups) return list;
+  const byId = new Map(list.map((e) => [e.id, e]));
+  return groups.map((ids) => conversationRow(ids.map((id) => byId.get(id)).filter(Boolean)));
 }
 
 export async function listEmailTags(db) {

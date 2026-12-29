@@ -548,6 +548,49 @@ describe('inbox housekeeping',()=>{
     expect(await ids('status=done')).not.toContain(b);
   });
 
+  it('lists a conversation once, says what any of its emails needs, and counts it once',async()=>{
+    const before=(await call('GET','/api/email/counts')).body;
+    const me='rows@home.example';
+    const add=async(message_id,extra)=>{
+      const id=(await call('POST','/api/email/intake',{message_id,from,subject:'Documents needed',text:'Hello',mailbox:me,to:[me],thread_ref:'row-a',...extra})).body.id;
+      await db.query("UPDATE emails SET needs_attention=false,status='read' WHERE id=$1",[id]);
+      return id;
+    };
+    const first=await add('row-1',{date:'2026-12-20T09:00:00Z'});
+    const auto=await add('row-2',{date:'2026-12-20T10:12:00Z'});
+    // What you sent in the same second as the automatic reply.
+    const sent=await add('row-3',{date:'2026-12-20T10:12:00Z'});
+    await db.query("UPDATE emails SET direction='out',following=true,from_address=$2,to_addresses=$3 WHERE id=$1",[sent,me,[from]]);
+    await db.query("UPDATE emails SET reply_kind='automatic',following=true WHERE id=$1",[auto]);
+    await db.query("UPDATE emails SET needs_attention=true,attention_level='urgent',attention_reason='Boiler',tags='{boiler}' WHERE id=$1",[first]);
+    // A reply sent from another of your addresses starts a thread there. The draft joins the two.
+    const other=await add('row-4',{date:'2026-12-20T11:00:00Z',mailbox:'second@home.example',to:['second@home.example'],thread_ref:'row-b'});
+    const list=async q=>(await call('GET','/api/email?limit=500&conversations=true&'+q)).body;
+    const mine=rows=>rows.filter(r=>r.ids.some(id=>[first,auto,sent,other].includes(id)));
+    expect(mine(await list('status=open')).length).toBe(2);
+    await db.query(`INSERT INTO email_drafts (id,email_id,to_addresses,subject,body,status,sent_email_id) VALUES ('row-draft',$1,$2,'Re','Hi','sent',$3)`,[first,[from],other]);
+    const [row,...rest]=mine(await list('status=open'));
+    expect(rest).toEqual([]);
+    expect(row).toMatchObject({id:other,ids:[other,auto,sent,first],attention_ids:[first],needs_attention:true,attention_level:'urgent',attention_reason:'Boiler',tags:['boiler'],conversation_status:'Awaiting reply'});
+    expect((await call('GET','/api/email/counts')).body).toMatchObject({open:before.open+1,attention:before.attention+1});
+    // Only the emails that match are in the row, and without the switch every email is a row of its own, as other pages use it.
+    expect(mine(await list('status=sent'))[0].ids).toEqual([sent]);
+    expect((await ids('status=open')).filter(id=>[first,auto,sent,other].includes(id)).length).toBe(4);
+    // The limit is on conversations.
+    const [top]=(await call('GET','/api/email?limit=1&conversations=true&q=Documents')).body;
+    expect(top.ids.length).toBe(4);
+    // The row is named after whoever wrote its newest email, never a contact from further down.
+    await call('POST','/api/contacts',{name:'Row Contact',email:from});
+    await db.query("UPDATE emails SET from_address='stranger@agent.example' WHERE id=$1",[other]);
+    expect(mine(await list('status=open'))[0].known_contact).toBe(null);
+    // Archiving the row by its newest email takes all of it.
+    expect((await call('POST','/api/email/bulk',{ids:[row.id],action:'archive',conversation:true})).body.updated).toBe(4);
+    expect(mine(await list('status=open'))).toEqual([]);
+    // An ignored email picked by itself is still archived.
+    await db.query("UPDATE emails SET status='ignored' WHERE id=ANY($1)",[[first,auto,sent,other]]);
+    expect((await call('POST','/api/email/bulk',{ids:[auto],action:'archive',conversation:true})).body.updated).toBe(1);
+  });
+
   it('hides an email until its reminder, then brings it back to To do and the bell',async()=>{
     const {id}=await receive('later-1');
     const before=(await call('GET','/api/email/counts')).body;

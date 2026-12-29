@@ -9,7 +9,7 @@ const stamp = new Intl.DateTimeFormat('en-GB', {
 });
 
 function Message({ message, selected, newest, renderMessage }) {
-  const [expanded, setExpanded] = useState(selected || newest);
+  const [expanded, setExpanded] = useState(selected || newest || message.status === 'new'); // what you haven't read is open too
   const [opened, setOpened] = useState(expanded); // stays loaded once it has been open
 
   const panelId = useId();

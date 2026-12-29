@@ -2,6 +2,7 @@
 
 Five phases, each useful on its own. Work top to bottom; one PR per item where possible.
 Tick items in the same PR that delivers them. Full reasoning: `docs/DESIGN.md`.
+- [x] One row for each email conversation, and one bar over Email, Calls and WhatsApp (decision 248).
 - [x] [Property operations](PROPERTY-OPERATIONS.md) (migration 109). Inherited operating profiles, agent commitment tasks, property checks and history, a quieter Today view and opt-in recipes for deal stages and letting agents.
 
 - [x] Stability review (migration 108). Reconcile shared payouts, recheck rent chases, align loan schedules and mixed-loan forecasts, protect signed files and workflow retries, bound dashboard and message reads, and show Strategy on phones. See [release checks](STABILITY.md).
