@@ -6,9 +6,12 @@ import { decisionHref, decisionVerb } from '../../../src/lib/decisions.js';
 // (most recent first), filters by per-user disabled types and hide-only dismissals,
 // and enforces per-entity access control.
 import {
+  MESSAGE_GROUP_THRESHOLD,
   NOTIFICATION_TYPE_BY_ID,
   NOTIFICATION_TYPE_SET,
   availableNotificationTypes,
+  isMessageNotification,
+  messageServiceOf,
   normalizeDisabledNotificationTypes,
 } from '../../../src/lib/notifications.js';
 import { getsAlert } from '../../../src/lib/areas.js';
@@ -221,14 +224,35 @@ export async function dismissNotifications(db, itemKeys, { access, user = null }
 }
 
 /** Snoozes a notification item until a future timestamp (reappears automatically when due). */
-export async function snoozeNotification(db, itemKey, until, { access, user = null, project: whole = false } = {}) {
-  const key = String(itemKey || '').trim();
-  if (!key || key.length > 200) throw badRequest('item_key is required');
+export async function snoozeNotification(db, itemKey, until, { access, user = null, project: whole = false, itemKeys = null } = {}) {
   const iso = toIso(until, null);
   if (!iso || Date.parse(iso) <= Date.now()) {
     throw badRequest('until must be a valid future date or timestamp');
   }
   const uKey = userKeyOf(access, user);
+
+  if (Array.isArray(itemKeys) && itemKeys.length) {
+    const unique = [...new Set(itemKeys.map((k) => String(k || '').trim()).filter((k) => k.length > 0 && k.length <= 200))].slice(0, 200);
+    if (!unique.length) throw badRequest('item_key is required');
+    const key = String(itemKey || '').trim() || unique[0];
+    await db.query(
+      `INSERT INTO notification_dismissals (user_key, item_key, snoozed_until, dismissed_at)
+       SELECT $1, unnest($2::text[]), $3, now()
+       ON CONFLICT (user_key, item_key) DO UPDATE SET snoozed_until = EXCLUDED.snoozed_until, dismissed_at = now()`,
+      [uKey, unique, iso],
+    );
+    await audit(db, {
+      actor: access?.actor || 'owner',
+      action: 'snooze',
+      recordType: 'notifications',
+      recordId: key,
+      after: { user_key: uKey, item_key: key, snoozed_until: iso, item_keys: unique },
+    });
+    return { ok: true, item_key: key, snoozed_until: iso, item_keys: unique, project: null };
+  }
+
+  const key = String(itemKey || '').trim();
+  if (!key || key.length > 200) throw badRequest('item_key is required');
   const project = await otherTasks(db, key, { access });
   if (whole && !project) throw badRequest('There is nothing else open in that project.');
   const keys = [key, ...(whole ? project.tasks.map((t) => t.key) : [])];
@@ -322,7 +346,101 @@ function makeItem(typeId, fields) {
     type: typeId,
     label: def?.shortLabel || typeId,
     tone: def?.tone || 'neutral',
+    service: fields.service ?? messageServiceOf(typeId),
     ...fields,
+  };
+}
+
+function buildMessageGroup(service, children, { urgentSet, isOwner }) {
+  const groupId = `message_group:${service}`;
+  const count = children.length;
+  const markedUrgent = urgentSet.has(groupId);
+  const hasUrgent = markedUrgent || children.some((c) => c.tone === 'danger' || c.marked_urgent);
+  const hasWarning = children.some((c) => c.tone === 'warning');
+  const tone = hasUrgent ? 'danger' : hasWarning ? 'warning' : 'accent';
+  const itemKeys = children.map((c) => c.id);
+  const seenPreview = new Set();
+  const previews = [];
+  for (const c of children) {
+    const label = String(c.title || '').trim();
+    if (!label) continue;
+    if (service === 'whatsapp') {
+      if (seenPreview.has(label)) continue;
+      seenPreview.add(label);
+    }
+    previews.push(label);
+    if (previews.length >= 3) break;
+  }
+  const remaining = count - previews.length;
+  const detail = previews.join(' · ') + (remaining > 0 && previews.length ? ` and ${remaining} more` : '');
+
+  let type;
+  let label;
+  let title;
+  let subtitle;
+  let href;
+  let recordType;
+  let openLabel;
+
+  if (service === 'email') {
+    const urgentCount = children.filter((c) => c.type === 'email_urgent' || c.type === 'email_unsent').length;
+    const replyCount = children.filter((c) => c.type === 'email_attention').length;
+    type = urgentCount > 0 ? 'email_urgent' : replyCount > 0 ? 'email_attention' : 'email_new';
+    label = 'Email';
+    title = `${count} email updates`;
+    const parts = [];
+    if (urgentCount > 0) parts.push(`${urgentCount} urgent`);
+    if (replyCount > 0) parts.push(`${replyCount} needing reply`);
+    subtitle = parts.length ? parts.join(' · ') : 'Inbox updates';
+    href = '#/email';
+    recordType = 'email_group';
+    openLabel = 'Open email';
+  } else if (service === 'whatsapp') {
+    const uniqueThreads = new Set(children.map((c) => c.meta?.thread_phone || c.record_id)).size;
+    type = 'whatsapp_new';
+    label = 'WhatsApp';
+    title = `${count} WhatsApp updates`;
+    subtitle = `${uniqueThreads} conversation${uniqueThreads === 1 ? '' : 's'}`;
+    href = '#/whatsapp';
+    recordType = 'whatsapp_group';
+    openLabel = 'Open WhatsApp';
+  } else {
+    const actionCount = children.filter((c) => c.type === 'call_action').length;
+    const transcriptCount = children.filter((c) => c.type === 'call_transcript').length;
+    type = actionCount > 0 ? 'call_action' : transcriptCount > 0 ? 'call_transcript' : 'call_new';
+    label = 'Calls';
+    title = `${count} call updates`;
+    const parts = [];
+    if (actionCount > 0) parts.push(`${actionCount} needing action`);
+    if (transcriptCount > 0) parts.push(`${transcriptCount} transcript${transcriptCount === 1 ? '' : 's'}`);
+    subtitle = parts.length ? parts.join(' · ') : 'Calls Inbox';
+    href = '#/calls';
+    recordType = 'call_group';
+    openLabel = 'Open calls';
+  }
+
+  return {
+    id: groupId,
+    type,
+    label,
+    tone,
+    service,
+    grouped: true,
+    group_count: count,
+    title,
+    subtitle,
+    detail,
+    occurred_at: children[0].occurred_at,
+    due_on: null,
+    href,
+    record_type: recordType,
+    record_id: service,
+    entity_id: null,
+    can_write: isOwner,
+    marked_urgent: markedUrgent,
+    dismissed: false,
+    meta: { service, count, item_keys: itemKeys },
+    actions: [{ id: 'open', label: openLabel, kind: 'navigate', href, variant: 'primary' }],
   };
 }
 
@@ -415,10 +533,12 @@ export async function listNotifications(
     }
   }
 
-  // 2 & 3. Urgent emails and emails needing reply (owner only)
+  // 2 & 3. Urgent emails, emails needing reply, reminders, and unread emails (owner only)
+  const seenEmailIds = new Set();
   if (enabled('email_urgent') || enabled('email_attention') || enabled('email_reminder')) {
     const rows = await attentionEmails(db, { ids: scopedEntityIds });
     for (const e of rows) {
+      seenEmailIds.add(e.id);
       const typeId = !e.needs_attention ? 'email_reminder' : e.attention_level === 'urgent' ? 'email_urgent' : 'email_attention';
       if (!enabled(typeId)) continue;
       const sender = e.from_name || e.from_address;
@@ -453,8 +573,104 @@ export async function listNotifications(
     }
   }
 
-  // 4 & 5. Calls needing action & new call transcripts (owner only)
-  if (enabled('call_action') || enabled('call_transcript')) {
+  if (enabled('email_new')) {
+    const params = [];
+    const scope = scopedEntityIds
+      ? ` AND e.property_id IN (SELECT id FROM properties WHERE entity_id = ANY($${params.push(scopedEntityIds)}))`
+      : '';
+    const { rows } = await db.query(
+      `SELECT e.id, e.subject, e.from_address, e.from_name, e.received_at, e.created_at,
+              e.summary, e.property_id, e.contact_id, p.name AS property_name, p.entity_id AS property_entity_id
+         FROM emails e
+         LEFT JOIN properties p ON p.id = e.property_id
+        WHERE e.direction = 'in' AND e.status = 'new' AND NOT e.resolved
+          AND NOT e.needs_attention AND e.remind_at IS NULL${scope}
+        ORDER BY e.received_at DESC
+        LIMIT 60`,
+      params,
+    );
+    for (const e of rows) {
+      if (seenEmailIds.has(e.id)) continue;
+      const sender = e.from_name || e.from_address;
+      const href = `#/email/${encodeURIComponent(e.id)}`;
+      rawItems.push(makeItem('email_new', {
+        id: `email_new:${e.id}`,
+        title: e.subject || '(no subject)',
+        subtitle: [sender, e.property_name].filter(Boolean).join(' · '),
+        detail: e.summary || '',
+        occurred_at: toIso(e.received_at || e.created_at, now.toISOString()),
+        due_on: null,
+        href,
+        record_type: 'email',
+        record_id: e.id,
+        entity_id: e.property_entity_id || null,
+        can_write: isOwner,
+        meta: {
+          subject: e.subject || '(no subject)',
+          from_address: e.from_address,
+          from_name: e.from_name,
+          property_id: e.property_id,
+          property_name: e.property_name,
+          contact_id: e.contact_id,
+        },
+        actions: [
+          { id: 'open', label: 'Open email', kind: 'navigate', href, variant: 'primary' },
+          { id: 'email_done', label: 'Archive', kind: 'api', variant: 'secondary' },
+          { id: 'email_task', label: 'Create task', kind: 'modal', variant: 'ghost' },
+        ],
+      }));
+    }
+  }
+
+  // 3b. Unread incoming WhatsApp messages (owner only)
+  if (enabled('whatsapp_new')) {
+    const params = [];
+    const scope = scopedEntityIds
+      ? ` AND (COALESCE(m.entity_id, p.entity_id) IS NULL OR COALESCE(m.entity_id, p.entity_id) = ANY($${params.push(scopedEntityIds)}))`
+      : '';
+    const { rows } = await db.query(
+      `SELECT m.id, m.thread_phone, m.from_phone, m.sender_name, m.body,
+              m.contact_id, m.property_id, m.entity_id, m.received_at, m.created_at,
+              c.name AS contact_name, p.name AS property_name, p.entity_id AS property_entity_id
+         FROM whatsapp_messages m
+         LEFT JOIN contacts c ON c.id = m.contact_id
+         LEFT JOIN properties p ON p.id = m.property_id
+        WHERE m.direction = 'in' AND m.status = 'new'${scope}
+        ORDER BY m.received_at DESC, m.id DESC
+        LIMIT 60`,
+      params,
+    );
+    for (const m of rows) {
+      const who = m.contact_name || m.sender_name || m.from_phone || m.thread_phone || 'WhatsApp contact';
+      const href = `#/whatsapp/${encodeURIComponent(m.thread_phone)}`;
+      rawItems.push(makeItem('whatsapp_new', {
+        id: `whatsapp_new:${m.id}`,
+        title: who,
+        subtitle: ['WhatsApp', m.property_name].filter(Boolean).join(' · '),
+        detail: m.body || '',
+        occurred_at: toIso(m.received_at || m.created_at, now.toISOString()),
+        due_on: null,
+        href,
+        record_type: 'whatsapp_message',
+        record_id: m.id,
+        entity_id: m.entity_id || m.property_entity_id || null,
+        can_write: isOwner,
+        meta: {
+          thread_phone: m.thread_phone,
+          contact_id: m.contact_id,
+          property_id: m.property_id,
+          property_name: m.property_name,
+        },
+        actions: [
+          { id: 'open', label: 'Open chat', kind: 'navigate', href, variant: 'primary' },
+          { id: 'whatsapp_read', label: 'Mark read', kind: 'api', variant: 'secondary' },
+        ],
+      }));
+    }
+  }
+
+  // 4 & 5. Calls needing action, new call transcripts & unread calls (owner only)
+  if (enabled('call_action') || enabled('call_transcript') || enabled('call_new')) {
     const params = [];
     const where = ["c.inbox_state = 'new'"];
     if (scopedEntityIds) {
@@ -485,8 +701,13 @@ export async function listNotifications(
       const hasTranscript = transcript.length > 0;
 
       let typeId = null;
-      if (needsAction && enabled('call_action')) typeId = 'call_action';
-      else if (hasTranscript && enabled('call_transcript')) typeId = 'call_transcript';
+      if (needsAction) {
+        if (enabled('call_action')) typeId = 'call_action';
+      } else if (hasTranscript) {
+        if (enabled('call_transcript')) typeId = 'call_transcript';
+      } else if (enabled('call_new')) {
+        typeId = 'call_new';
+      }
       if (!typeId) continue;
 
       const who = c.contact_name || (c.direction === 'outbound' ? c.to_number : c.from_number) || 'Unknown caller';
@@ -497,12 +718,15 @@ export async function listNotifications(
         : (firstAction?.title || firstAction?.text || firstAction?.name || '');
 
       const isActionType = typeId === 'call_action';
+      const isTranscriptType = typeId === 'call_transcript';
       rawItems.push(makeItem(typeId, {
         id: `${typeId}:${c.id}`,
         tone: isActionType ? (urgency === 'urgent' ? 'danger' : 'warning') : 'accent',
         title: isActionType
           ? `${who}${c.status === 'voicemail' ? ' · Voicemail' : urgency === 'urgent' ? ' · Urgent call' : ''}`
-          : `Transcript ready · ${who}`,
+          : isTranscriptType
+            ? `Transcript ready · ${who}`
+            : `${who}${c.status === 'busy' ? ' · Busy' : ''}`,
         subtitle: [
           c.direction === 'outbound' ? 'Outbound call' : 'Inbound call',
           c.property_name,
@@ -533,11 +757,17 @@ export async function listNotifications(
               { id: 'call_task', label: 'Create task', kind: 'modal', variant: 'ghost' },
               { id: 'call_archive', label: 'Archive', kind: 'api', variant: 'ghost' },
             ]
-          : [
-              { id: 'open', label: 'View transcript', kind: 'navigate', href, variant: 'primary' },
-              { id: 'call_read', label: 'Mark read', kind: 'api', variant: 'secondary' },
-              { id: 'call_task', label: 'Create task', kind: 'modal', variant: 'ghost' },
-            ],
+          : isTranscriptType
+            ? [
+                { id: 'open', label: 'View transcript', kind: 'navigate', href, variant: 'primary' },
+                { id: 'call_read', label: 'Mark read', kind: 'api', variant: 'secondary' },
+                { id: 'call_task', label: 'Create task', kind: 'modal', variant: 'ghost' },
+              ]
+            : [
+                { id: 'open', label: 'Open call', kind: 'navigate', href, variant: 'primary' },
+                { id: 'call_read', label: 'Mark read', kind: 'api', variant: 'secondary' },
+                { id: 'call_task', label: 'Create task', kind: 'modal', variant: 'ghost' },
+              ],
       }));
     }
   }
@@ -818,30 +1048,62 @@ export async function listNotifications(
     return String(a.id).localeCompare(String(b.id));
   });
 
-  let activeCount = 0;
   let dismissedCount = 0;
-  const annotated = [];
+  const activeItems = [];
+  const dismissedItems = [];
   for (const item of rawItems) {
     const isDismissed = dismissedSet.has(item.id);
     const isMarkedUrgent = urgentSet.has(item.id);
-    if (isDismissed) dismissedCount += 1;
-    else activeCount += 1;
-    if (!isDismissed || includeDismissed) {
-      annotated.push({
-        ...item,
-        marked_urgent: isMarkedUrgent,
-        tone: isMarkedUrgent ? 'danger' : item.tone,
-        dismissed: isDismissed,
-      });
+    const entry = {
+      ...item,
+      marked_urgent: isMarkedUrgent,
+      tone: isMarkedUrgent ? 'danger' : item.tone,
+      dismissed: isDismissed,
+    };
+    if (isDismissed) {
+      dismissedCount += 1;
+      if (includeDismissed) dismissedItems.push(entry);
+    } else {
+      activeItems.push(entry);
     }
   }
 
-  const urgentCount = annotated.filter((i) => !i.dismissed && (i.tone === 'danger' || i.marked_urgent)).length;
+  // Group active message items whenever a single service exceeds MESSAGE_GROUP_THRESHOLD (3).
+  const byService = new Map();
+  const ungroupedActive = [];
+  for (const item of activeItems) {
+    if (item.service) {
+      if (!byService.has(item.service)) byService.set(item.service, []);
+      byService.get(item.service).push(item);
+    } else {
+      ungroupedActive.push(item);
+    }
+  }
+  const groupedActive = [...ungroupedActive];
+  for (const [service, list] of byService.entries()) {
+    if (list.length > MESSAGE_GROUP_THRESHOLD) {
+      groupedActive.push(buildMessageGroup(service, list, { urgentSet, isOwner }));
+    } else {
+      groupedActive.push(...list);
+    }
+  }
+
+  const combined = includeDismissed ? [...groupedActive, ...dismissedItems] : groupedActive;
+  combined.sort((a, b) => {
+    const diff = Date.parse(b.occurred_at || 0) - Date.parse(a.occurred_at || 0);
+    if (diff !== 0) return diff;
+    return String(a.id).localeCompare(String(b.id));
+  });
+
+  const activeCount = groupedActive.length;
+  const urgentCount = groupedActive.filter((i) => i.tone === 'danger' || i.marked_urgent).length;
+  const messagesCount = groupedActive.filter((i) => isMessageNotification(i)).length;
 
   return {
-    items: annotated.slice(0, cappedLimit),
+    items: combined.slice(0, cappedLimit),
     total: activeCount,
     urgentCount,
+    messagesCount,
     dismissedCount,
     disabledTypes: prefsResult.disabledTypes,
     generatedAt: now.toISOString(),

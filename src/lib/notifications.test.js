@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
+  MESSAGE_GROUP_THRESHOLD,
   NOTIFICATION_TYPES,
   NOTIFICATION_TYPE_IDS,
   availableNotificationTypes,
   formatNotificationTime,
+  isMessageNotification,
+  messageServiceOf,
   normalizeDisabledNotificationTypes,
 } from './notifications.js';
 
@@ -13,8 +16,33 @@ describe('notifications helpers', () => {
     expect(NOTIFICATION_TYPE_IDS).toContain('task_due');
     expect(NOTIFICATION_TYPE_IDS).toContain('call_action');
     expect(NOTIFICATION_TYPE_IDS).toContain('call_transcript');
+    expect(NOTIFICATION_TYPE_IDS).toContain('call_new');
     expect(NOTIFICATION_TYPE_IDS).toContain('email_urgent');
+    expect(NOTIFICATION_TYPE_IDS).toContain('email_new');
+    expect(NOTIFICATION_TYPE_IDS).toContain('whatsapp_new');
     expect(NOTIFICATION_TYPE_IDS).toContain('approval');
+  });
+
+  it('classifies email, WhatsApp, and call notifications by service', () => {
+    expect(MESSAGE_GROUP_THRESHOLD).toBe(3);
+    expect(messageServiceOf('email_urgent')).toBe('email');
+    expect(messageServiceOf('email_attention')).toBe('email');
+    expect(messageServiceOf('email_reminder')).toBe('email');
+    expect(messageServiceOf('email_new')).toBe('email');
+    expect(messageServiceOf('email_unsent')).toBe('email');
+    expect(messageServiceOf('whatsapp_new')).toBe('whatsapp');
+    expect(messageServiceOf('call_action')).toBe('calls');
+    expect(messageServiceOf('call_transcript')).toBe('calls');
+    expect(messageServiceOf('call_new')).toBe('calls');
+    expect(messageServiceOf('task_due')).toBeNull();
+    expect(messageServiceOf('approval')).toBeNull();
+
+    expect(isMessageNotification({ type: 'whatsapp_new' })).toBe(true);
+    expect(isMessageNotification({ type: 'email_new' })).toBe(true);
+    expect(isMessageNotification({ type: 'call_new' })).toBe(true);
+    expect(isMessageNotification({ type: 'other', service: 'email' })).toBe(true);
+    expect(isMessageNotification({ type: 'task_due' })).toBe(false);
+    expect(isMessageNotification(null)).toBe(false);
   });
 
   it('filters owner-only types for non-owner members', () => {
@@ -25,6 +53,9 @@ describe('notifications helpers', () => {
     expect(memberTypes.every((t) => !t.ownerOnly)).toBe(true);
     expect(memberTypes.some((t) => t.id === 'task_due')).toBe(true);
     expect(memberTypes.some((t) => t.id === 'email_urgent')).toBe(false);
+    expect(memberTypes.some((t) => t.id === 'email_new')).toBe(false);
+    expect(memberTypes.some((t) => t.id === 'whatsapp_new')).toBe(false);
+    expect(memberTypes.some((t) => t.id === 'call_new')).toBe(false);
   });
 
   it('normalises disabled notification type lists', () => {
