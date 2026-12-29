@@ -52,7 +52,7 @@ All ids are text (UUIDs, or ids carried over from the browser). Most tables have
 | `tenancies` | Tenancy summary per property (migration 005) | tenants[], status, start_on, fixed_term_end, rent, rent_frequency, deposit, deposit_scheme, deposit_protected_on, prescribed_info_on, how_to_rent_on, agent_contact_id |
 | `project_budget_lines` | Planned spend per category for a project (migration 006); `ledger_lines.project_id` and `statement_lines.project_id` tag actual spend | project_id, category, description, amount, capital_or_revenue |
 | `valuations` | Value over time per property (migration 010); properties also carry `purchase_price`, `purchase_costs` | property_id, valued_on, amount, source |
-| `lived_in_periods` | When an owner lived in a property, for the part of the gain that is exempt (migration 111, `src/lib/finance/capitalGains.js`) | property_id, person_id (empty: every owner), moved_in, moved_out |
+| `lived_in_periods` | When an owner lived in a property, for the part of the gain that is exempt (migration 113, `src/lib/finance/capitalGains.js`) | property_id, person_id (empty: every owner), moved_in, moved_out |
 | `freeagent_connections`, `freeagent_oauth_states` | One FreeAgent connection per entity (migration 007); tokens sealed with `APP_SECRET` (`domain/secrets.js`) | entity_id, environment, access_token, refresh_token, expires_at, company_name, last_sync_at, last_error |
 | `bank_accounts`, `bank_transactions` | Imported from FreeAgent; transactions matched to statements | external_url (unique), dated_on, amount, statement_id, match_status unmatched/matched/ignored |
 | `attachments` | Files on any record | record_type, record_id, storage, storage_key, tags[] |

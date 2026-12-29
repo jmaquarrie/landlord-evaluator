@@ -43,7 +43,7 @@ const KEYS = {
 };
 
 // Addresses that let anyone holding them read a calendar, and how the owner is reached. Only for owners.
-export const OWNER_SETTINGS = ['property_operations', 'direct_calls', 'incoming_calls', 'calendar_google', 'calendar_inbound_sync', 'calendar_sync', 'owner_account_preferences', 'recipe_call_routine', 'recipe_limits', 'recipe_providers', 'hermes_chat', 'workflows', 'whatsapp', DOMAIN_KEY];
+export const OWNER_SETTINGS = ['maestro', 'property_operations', 'direct_calls', 'incoming_calls', 'calendar_google', 'calendar_inbound_sync', 'calendar_sync', 'owner_account_preferences', 'recipe_call_routine', 'recipe_limits', 'recipe_providers', 'hermes_chat', 'workflows', 'whatsapp', DOMAIN_KEY];
 // Where keys and approvals are sent, and whose pages open inside the app. An automation can't redirect them.
 const PERSON_SETTINGS = ['property_operations', 'deal_stage_meta', 'direct_calls', 'incoming_calls', 'calendar_google', 'workflows', 'hermes_chat', 'recipe_providers', 'recipe_call_routine', 'recipe_limits', 'recipe_kill_switch', 'recipe_triage', 'sign_in', 'whatsapp', 'approvals', 'autopilot', 'message_approval', DOMAIN_KEY];
 

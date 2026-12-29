@@ -47,6 +47,7 @@ const FreeAgentSettings = named(() => import('./FreeAgentPage.jsx'), 'FreeAgentS
 const PropertyDataSettings = lazy(() => import('./PropertyDataSettings.jsx'));
 const ResearchSettings = lazy(() => import('./ResearchSettings.jsx'));
 const HermesSettings = named(() => import('./ChatPage.jsx'), 'HermesSettings');
+const MaestroSettingsCard = lazy(() => import('../components/MaestroSettingsCard.jsx'));
 const OnsRentsImport = named(() => import('./AreaPage.jsx'), 'OnsRentsImport');
 const StorageSettings = named(() => import('./StorageSettings.jsx'), 'StorageSettings');
 const N8nKeySettings = lazy(() => import('../components/N8nKeySettings.jsx'));
@@ -130,7 +131,7 @@ export default function SettingsPage({ section }) {
               {active === 'domain' && session.isAdmin && <FoldingCards placeholder="Find a domain setting"><DomainSettings /></FoldingCards>}
               {active === 'connections' && session.isAdmin && <ConnectionsSettings />}
               {active === 'email' && <EmailSettingsSection />}
-              {active === 'ai' && <FoldingCards><HermesSettings /><RecordSummarySettings /><AssistantSettingsSection /><AiRules /></FoldingCards>}
+              {active === 'ai' && <FoldingCards><MaestroSettingsCard /><HermesSettings /><RecordSummarySettings /><AssistantSettingsSection /><AiRules /></FoldingCards>}
               {active === 'calendar' && <><CalendarSettings /><CalendarN8nSyncCard /></>}
               {active === 'enhancements' && session.isAdmin && <EnhancementsSettings />}
             </>
@@ -1169,6 +1170,7 @@ function UserModal({ user, onClose, onSaved }) {
 // ---------------------------------------------------------------- Default agent by function (F-37 & F-41)
 
 const AGENT_FUNCTIONS = [
+  { key: 'maestro', label: 'Property Maestro', hint: 'Real-time portfolio & property-management advisor (chat and voice)' },
   { key: 'chat', label: 'Assistant Chat', hint: 'Chat conversations and the Ask button' },
   { key: 'contact_scan', label: 'Contact photo scan', hint: 'Choose an agent that supports images' },
   { key: 'listing_contact', label: 'Listing contact lookup', hint: 'Find agent details from an existing listing' },
