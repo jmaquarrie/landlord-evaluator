@@ -1,3 +1,5 @@
+import { listenLocal, playLocal, voiceContext } from '../localVoice.js';
+import { briefAnswer } from '../../lib/maestroVoices.js';
 // Live voice modal for Property Maestro: microphone input, animated waveform, spoken replies, and text fallback.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button, Glyph, IconButton, Modal, Notice, TextInput, Toggle, cx } from '../../components/ui.jsx';
@@ -131,6 +133,8 @@ export default function MaestroVoiceModal({ open, onClose }) {
   const [convoId, setConvoId] = useState(null);
   const [autoListen, setAutoListen] = useState(false);
 
+  const localContext = useRef(null);
+  const restartTimer = useRef(null);
   const recRef = useRef(null);
   const abortRef = useRef(null);
   const rafRef = useRef(null);
@@ -194,6 +198,7 @@ export default function MaestroVoiceModal({ open, onClose }) {
   }, []);
 
   const stopAll = useCallback(() => {
+    clearTimeout(restartTimer.current);
     abortRef.current?.abort();
     abortRef.current = null;
     stopRecognition();
@@ -211,6 +216,8 @@ export default function MaestroVoiceModal({ open, onClose }) {
     return () => {
       mountedRef.current = false;
       stopAll();
+      localContext.current?.close().catch(()=>{});
+      localContext.current=null;
     };
   }, [stopAll]);
 
@@ -265,6 +272,12 @@ export default function MaestroVoiceModal({ open, onClose }) {
       }
     };
   }, [open, phase]);
+
+  useEffect(()=>{
+    const hide=()=>{if(document.hidden) stopAll();};
+    document.addEventListener('visibilitychange',hide);
+    return ()=>document.removeEventListener('visibilitychange',hide);
+  },[stopAll]);
 
   // Load latest Maestro brief and defaults when opened.
   useEffect(() => {
@@ -406,8 +419,8 @@ export default function MaestroVoiceModal({ open, onClose }) {
     stopWaveform();
     setPhase('idle');
     if (autoListenRef.current && startListeningRef.current) {
-      setTimeout(() => {
-        if (mountedRef.current && phaseRef.current === 'idle') startListeningRef.current();
+      restartTimer.current=setTimeout(() => {
+        if (!document.hidden && autoListenRef.current && mountedRef.current && phaseRef.current === 'idle') startListeningRef.current();
       }, 250);
     }
   }, [stopWaveform]);
@@ -425,6 +438,8 @@ export default function MaestroVoiceModal({ open, onClose }) {
   const sendMessage = useCallback(async (message) => {
     const text = String(message || '').trim();
     if (!text) return;
+    clearTimeout(restartTimer.current);
+    abortRef.current?.abort();
     stopRecognition();
     stopAudio();
     stopWaveform();
@@ -440,6 +455,18 @@ export default function MaestroVoiceModal({ open, onClose }) {
     const ctrl = new AbortController();
     abortRef.current = ctrl;
     const useServerTts = briefRef.current?.settings?.voiceProvider === 'openai_compatible' && Boolean(briefRef.current?.settings?.ttsUrl);
+    const local = briefRef.current?.settings?.voiceProvider === 'local';
+    let playback = Promise.resolve();
+    let playbackError;
+    const enqueueLocal = (chunk) => {
+      const clean = cleanForSpeech(chunk);
+      if (!clean) return;
+      playback = playback.then(async()=>{
+        if (ctrl.signal.aborted || playbackError) return;
+        setPhase('speaking');
+        await playLocal(localContext.current,clean,ctrl.signal,analyserRef);
+      }).catch(e=>{playbackError=e;});
+    };
     let fullText = '';
     let spokenOffset = 0;
 
@@ -455,6 +482,18 @@ export default function MaestroVoiceModal({ open, onClose }) {
     };
 
     try {
+      if (local) {
+        voiceContext(localContext);
+        const answer = briefAnswer(text,briefRef.current?.snapshot);
+        if (answer) {
+          setTurns(prev=>[...prev,{id:assistantId,role:'assistant',text:answer}]);
+          enqueueLocal(answer);
+          await playback;
+          if (playbackError) throw playbackError;
+          if (!ctrl.signal.aborted) finishSpeakingIfIdle();
+          return;
+        }
+      }
       const cfg = getServerConfig();
       const res = await fetch(`${apiBase(cfg.url)}/api/hermes/chat`, {
         method: 'POST',
@@ -510,7 +549,7 @@ export default function MaestroVoiceModal({ open, onClose }) {
               const match = /^([\s\S]*?[.!?])\s+/.exec(unseen);
               if (match) {
                 spokenOffset += match[0].length;
-                queueBrowserChunk(match[1]);
+                if (local) enqueueLocal(match[1]); else queueBrowserChunk(match[1]);
               }
             }
           } else if (event === 'done' && data.message?.content) {
@@ -531,7 +570,13 @@ export default function MaestroVoiceModal({ open, onClose }) {
       if (streamError) throw streamError;
 
       if (!mountedRef.current) return;
-      if (useServerTts && fullText.trim()) {
+      if (ctrl.signal.aborted) return;
+      if (local) {
+        enqueueLocal(fullText.slice(spokenOffset));
+        await playback;
+        if (playbackError) throw playbackError;
+        if (!ctrl.signal.aborted) finishSpeakingIfIdle();
+      } else if (useServerTts && fullText.trim()) {
         speakingRef.current = true;
         setPhase('speaking');
         await speakWithServerTts(fullText, finishSpeakingIfIdle);
@@ -543,6 +588,8 @@ export default function MaestroVoiceModal({ open, onClose }) {
         setPhase('idle');
       }
     } catch (err) {
+      if (ctrl.signal.aborted) return;
+      ctrl.abort();
       if (err?.name !== 'AbortError' && mountedRef.current) {
         setError(err?.message || 'Could not reach Property Maestro.');
       }
@@ -552,11 +599,31 @@ export default function MaestroVoiceModal({ open, onClose }) {
     }
   }, [finishSpeakingIfIdle, pumpBrowserQueue, speakWithServerTts, stopAudio, stopRecognition, stopWaveform]);
 
-  const startListening = useCallback(() => {
+  const startListening = useCallback(async () => {
+    clearTimeout(restartTimer.current);
+    abortRef.current?.abort();
     stopAudio();
     stopWaveform();
     stopRecognition();
     setError('');
+    if (briefRef.current?.settings?.voiceProvider==='local') {
+      const ctrl = new AbortController();
+      abortRef.current=ctrl;
+      setPhase('listening');
+      try {
+        const words = await listenLocal(voiceContext(localContext),ctrl.signal,analyserRef,()=>setPhase('transcribing'));
+        if (ctrl.signal.aborted) return;
+        if (!words) throw new Error('No speech detected. Tap Talk to try again.');
+        abortRef.current=null;
+        sendMessage(words);
+      } catch(e) {
+        if (!ctrl.signal.aborted) {
+          setError(e.message || 'Check microphone permissions.');
+          setPhase('idle');
+        }
+      } finally {if(abortRef.current===ctrl) abortRef.current=null;}
+      return;
+    }
     const Ctor = speechCtor();
     if (!Ctor) {
       setError('Microphone dictation is not supported in this browser. Type your question below instead.');
@@ -639,7 +706,8 @@ export default function MaestroVoiceModal({ open, onClose }) {
     navigate(id ? `/chat/${id}` : '/chat');
   };
 
-  const statusText =
+  const local=brief?.settings?.voiceProvider==='local';
+  const statusText = phase==='transcribing' ? 'Transcribing on your server…' :
     phase === 'listening'
       ? 'Listening… speak naturally and pause to send.'
       : phase === 'thinking'
@@ -693,6 +761,9 @@ export default function MaestroVoiceModal({ open, onClose }) {
           </div>
         )}
 
+        {local && brief?.snapshot?.summary && phase==='idle' && <div className="flex justify-center">
+          <Button onClick={()=>sendMessage('Read my briefing')}>Read briefing locally</Button>
+        </div>}
         <VoiceWaveform mode={phase} levels={levels} />
 
         <p className="text-center text-xs text-muted">{statusText}</p>
@@ -706,7 +777,7 @@ export default function MaestroVoiceModal({ open, onClose }) {
         {error && <Notice tone="warning">{error}</Notice>}
 
         <div className="flex flex-wrap items-center justify-center gap-2">
-          {phase === 'listening' ? (
+          {phase === 'listening' || phase === 'transcribing' ? (
             <Button variant="danger" onClick={stopAll}>
               <Glyph name="stop" />Stop listening
             </Button>
@@ -724,7 +795,7 @@ export default function MaestroVoiceModal({ open, onClose }) {
               </Button>
             </>
           ) : (
-            <Button variant="primary" onClick={startListening} disabled={Boolean(brief && !brief.backingAgent)}>
+            <Button variant="primary" onClick={startListening} disabled={!brief || (!brief.backingAgent && !local)}>
               <Glyph name="mic" />Talk
             </Button>
           )}
@@ -737,7 +808,7 @@ export default function MaestroVoiceModal({ open, onClose }) {
             label="Hands-free auto-listen"
           />
           <span className="text-muted">
-            {brief?.settings?.voiceProvider === 'openai_compatible' && brief?.settings?.ttsUrl ? 'Server TTS' : 'Browser voice'}
+            {local ? 'Local voice' : brief?.settings?.voiceProvider === 'openai_compatible' && brief?.settings?.ttsUrl ? 'Server TTS' : 'Browser voice'}
           </span>
         </div>
 
@@ -768,7 +839,7 @@ export default function MaestroVoiceModal({ open, onClose }) {
               placeholder="How are my letting agents doing this week?"
             />
           </div>
-          <Button type="submit" disabled={!typed.trim() || phase === 'thinking'}>Send</Button>
+          <Button type="submit" disabled={!brief || !typed.trim() || phase === 'thinking'}>Send</Button>
         </form>
       </div>
     </Modal>

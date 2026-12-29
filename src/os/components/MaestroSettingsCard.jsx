@@ -1,5 +1,7 @@
 // Settings > AI and Hermes: Property Maestro periodic brief & voice response settings.
-import { useState } from 'react';
+import { localVoices } from '../../lib/maestroVoices.js';
+import { playLocal, voiceContext } from '../localVoice.js';
+import { useEffect, useRef, useState } from 'react';
 import { Button, Card, Notice, RefreshButton, Select, TextInput, Toggle } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { ErrorNotice, Loading } from '../components.jsx';
@@ -35,6 +37,21 @@ export default function MaestroSettingsCard() {
   const [ttsUrlDraft, setTtsUrlDraft] = useState(null);
   const [ttsModelDraft, setTtsModelDraft] = useState(null);
   const [ttsVoiceDraft, setTtsVoiceDraft] = useState(null);
+  const preview = useRef(null);
+  const context = useRef(null);
+  const [playing,setPlaying] = useState(false);
+  useEffect(()=>()=>{preview.current?.abort();context.current?.close().catch(()=>{});},[]);
+  const sample = async () => {
+    if (playing) {preview.current?.abort();return;}
+    const ctrl = new AbortController();
+    preview.current=ctrl;
+    setPlaying(true);
+    setError(null);
+    try {
+      await playLocal(voiceContext(context),'Good morning. Your letting agent has confirmed the repair for next Tuesday.',ctrl.signal);
+    } catch(e) {if(!ctrl.signal.aborted)setError(e);}
+    finally {preview.current=null;setPlaying(false);}
+  };
   const [ttsKey, setTtsKey] = useState('');
 
   if (data.loading && !data.data) return <Loading />;
@@ -156,6 +173,7 @@ export default function MaestroSettingsCard() {
             value={settings.voiceProvider || 'browser'}
             onChange={(v) => save({ voiceProvider: v })}
             options={[
+              { value: 'local', label: 'Local · Kokoro and Whisper' },
               { value: 'browser', label: 'Browser voice (free, instant)' },
               { value: 'openai_compatible', label: 'OpenAI-compatible TTS (OpenAI / Kokoro)' },
             ]}
@@ -176,6 +194,14 @@ export default function MaestroSettingsCard() {
           />
         </div>
 
+        {settings.voiceProvider === 'local' && (
+          <div className="space-y-2">
+            <Select label="British voice" disabled={saving || playing} value={settings.localVoice}
+              onChange={localVoice=>save({localVoice})} options={localVoices.map(value=>({value,label:value[3].toUpperCase()+value.slice(4)}))}/>
+            <Button disabled={saving} onClick={sample}>{playing?'Stop preview':'Preview voice'}</Button>
+            <p className="text-xs text-muted">Requires the local speech container. Audio stays on your server. Read briefing locally uses no new AI credits. Other questions can use your selected AI agent.</p>
+          </div>
+        )}
         {settings.voiceProvider === 'openai_compatible' && (
           <div className="space-y-3 rounded-lg border border-line p-3">
             <div className="grid gap-3 sm:grid-cols-3">

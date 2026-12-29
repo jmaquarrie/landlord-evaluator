@@ -1,3 +1,5 @@
+import { localVoices } from '../../../src/lib/maestroVoices.js';
+import { localSpeech } from '../integrations/localVoice.js';
 // Property Maestro: periodic cross-app & property-management briefing, synthesis, voice context, and optional TTS proxy.
 import { operatingProfile } from '../../../src/lib/propertyOperations.js';
 import { FULL_ACCESS } from './access.js';
@@ -17,6 +19,7 @@ export const DEFAULT_MAESTRO_SETTINGS = {
   useAiSynthesis: true,
   voiceProvider: 'browser',
   voiceRate: 1.0,
+  localVoice: localVoices[0],
   voiceAutoListen: false,
   ttsUrl: '',
   ttsModel: 'tts-1',
@@ -51,7 +54,7 @@ export function normalizeMaestroSettings(raw = {}) {
   const voiceRate = Number.isFinite(rateRaw)
     ? Math.round(Math.min(1.4, Math.max(0.7, rateRaw)) * 100) / 100
     : DEFAULT_MAESTRO_SETTINGS.voiceRate;
-  const voiceProvider = r.voiceProvider === 'openai_compatible' ? 'openai_compatible' : 'browser';
+  const voiceProvider = ['local','openai_compatible'].includes(r.voiceProvider) ? r.voiceProvider : 'browser';
   const ttsUrlRaw = String(r.ttsUrl ?? DEFAULT_MAESTRO_SETTINGS.ttsUrl).trim();
   const ttsUrl = ttsUrlRaw ? (validHttpUrl(ttsUrlRaw) || '') : '';
   return {
@@ -59,6 +62,7 @@ export function normalizeMaestroSettings(raw = {}) {
     syncHours,
     useAiSynthesis: r.useAiSynthesis !== undefined ? Boolean(r.useAiSynthesis) : DEFAULT_MAESTRO_SETTINGS.useAiSynthesis,
     voiceProvider,
+    localVoice: localVoices.includes(r.localVoice) ? r.localVoice : localVoices[0],
     voiceRate,
     voiceAutoListen: r.voiceAutoListen !== undefined ? Boolean(r.voiceAutoListen) : DEFAULT_MAESTRO_SETTINGS.voiceAutoListen,
     ttsUrl,
@@ -547,10 +551,12 @@ export async function maestroPromptContext(db, { voiceMode = false } = {}) {
   };
 }
 
-export async function synthesizeSpeech(db, { text, voice, rate } = {}, { fetchImpl = fetch } = {}) {
+export async function synthesizeSpeech(db, { text, voice, rate, provider } = {}, { fetchImpl = fetch, env = process.env } = {}) {
   const cleanText = String(text || '').trim().slice(0, 4000);
   if (!cleanText) throw badRequest('Nothing to speak.');
   const cfg = await getMaestroSettings(db);
+  if (provider && provider !== cfg.voiceProvider) throw badRequest('Voice settings changed. Reopen Maestro.');
+  if (cfg.voiceProvider === 'local') return localSpeech(cleanText, cfg, {fetchImpl, env});
   const base = validHttpUrl(cfg.ttsUrl);
   if (!base) {
     throw badRequest('Server TTS endpoint is not configured. Set an OpenAI-compatible TTS URL in Settings › AI and Hermes.');
