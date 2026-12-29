@@ -1,3 +1,4 @@
+import { runAutopilotJob } from '../src/domain/autopilot.js';
 // Sign-in, users and per-entity access.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { mkdtemp } from 'node:fs/promises';
@@ -244,8 +245,25 @@ describe('per-entity access', () => {
     expect((await call('GET', '/api/recipes', null, 'owner')).status).toBe(200);
   });
 
+  it('inherits profiles, captures specific agent promises once and shows their source',async()=>{
+    const request = async (method,payload) => call(method,'/api/investor/operations/'+ids.houseA,payload,'owner');
+    await db.query("INSERT INTO contacts(id,name,kind) VALUES ('agent-one','Sample Agent','Letting agent')");
+    const body={scope:'entity',fields:{track:true,agent:'agent-one',authority:0,chase:3},previous:{}};
+    const res=await request('PUT',body);
+    expect(res.status,res.body).toBe(200);
+    expect((await request('PUT',body)).status).toBe(400);
+    await db.query(`INSERT INTO emails(id,message_id,from_address,property_id,contact_id,body_text,received_at)
+      VALUES ('promise','sample','agent@example.test',$1,'agent-one','We will send the quote tomorrow','2026-06-11')`,[ids.houseA]);
+    const now=new Date('2026-06-12T08:00:00Z');
+    for(let i=0;i<2;i++) await runAutopilotJob(db,'daily_events',{now});
+    const result=await request('GET');
+    expect(result.status,result.body).toBe(200);
+    expect(result.body.profile).toMatchObject(body.fields);
+    expect(result.body.promises).toMatchObject([{due_on:'2026-06-12',data:{promiseKey:'email:promise'}}]);
+  });
+
   it('keeps investor records, modelling, insights and sync edits owner-only', async () => {
-    for (const path of ['', '/search?q=sample', '/history/' + ids.houseA])
+    for (const path of ['', '/search?q=sample', '/history/' + ids.houseA, '/operations/' + ids.houseA])
       expect((await call('GET', '/api/investor' + path, null, 'spouse')).status).toBe(403);
     expect((await call('GET', '/api/today/briefing', null, 'spouse')).status).toBe(403);
     for (const path of ['scenario', 'insights', 'start', 'complete', 'allocate'])
@@ -260,6 +278,8 @@ describe('per-entity access', () => {
       overrides: { buyer: { owners: [{ name: 'Private owner', income: 43210, share: 1 }] } } };
     await call('POST', '/api/import', { deals: [d] }, 'owner');
     const contact = (await call('POST', '/api/contacts', { name: 'Sample solicitor' }, 'owner')).body;
+    for (const token of ['spouse','automation-secret'])
+      expect((await call('PUT','/api/investor/operations/'+ids.houseA,{},token)).status).toBe(403);
     const start = await call('POST', '/api/investor/start', {
       entity_id: ids.joint, name: 'Purchase', deal_id: d.id, template_id: 'tpl-brr-purchase-to-let-v1',
       team: { Solicitor: contact.id },

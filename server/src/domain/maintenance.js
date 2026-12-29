@@ -5,6 +5,7 @@
 // is an approval: the app never sends, accepts a quote or spends by itself. Reading is by word
 // lists (Settings > Lists), so it costs nothing and can be checked; when the words are unclear the
 // job says what it needs from the owner instead of guessing.
+import { operatingProfile, needsOwner } from '../../../src/lib/propertyOperations.js';
 import { FULL_ACCESS } from './access.js';
 import { createApproval, notifyApproval } from './approvals.js';
 import { audit } from './audit.js';
@@ -168,6 +169,7 @@ async function advanceJob(db, projectId, now) {
       WHERE j.id = $1 AND j.deleted_at IS NULL`, [projectId])).rows[0];
   if (!project) return null;
   const settings = await latestSettings(db);
+  const policy = operatingProfile(settings.property_operations,project.entity_id,project.property_id);
   const cfg = settings.maintenance || {};
   const words = await wordLists(db);
   const emails = await jobEmails(db, project);
@@ -214,7 +216,7 @@ async function advanceJob(db, projectId, now) {
         mailbox: last?.mailbox || sendingAddresses(mail)[0] || null, via: mail.sendVia || 'hermes', maintenance: { projectId, step, key, ...(quote && { quote }) },
       },
       record_type: 'project', record_id: projectId, entity_id: project.entity_id, dedupe_key: dedupe,
-      autonomyCategory, quoteAmount,
+      autonomyCategory: step === 'accept' && needsOwner(policy,quoteAmount) ? null : autonomyCategory, quoteAmount,
     }, { actor: 'maintenance' }));
   };
   const withdraw = (step) => db.query(
@@ -269,7 +271,7 @@ async function advanceJob(db, projectId, now) {
     const limit = Number(settings.approval_limits?.repairGbp) || 0;
     await propose('accept', `${state.quote.emailId || 'hand'}:${total}`, {
       title: `Accept ${priceText(state.quote)} quote · ${project.name}`,
-      summary: `${project.property_name}. ${limit ? (total > limit ? `Over your ${gbp(limit)} repair limit.` : `Within your ${gbp(limit)} repair limit.`) : ''} Approving accepts the price and tells the agent to go ahead.`,
+      summary: `${project.property_name}. ${total >= policy.quotes ? 'Check two quotes before accepting. ' : ''}${total > policy.authority ? 'Above the property authority. ' : ''}${limit ? (total > limit ? `Over your ${gbp(limit)} repair limit.` : `Within your ${gbp(limit)} repair limit.`) : ''} Approving accepts the price and tells the agent to go ahead.`,
       vars: { amount: priceText(state.quote) }, quote: state.quote,
     });
   }

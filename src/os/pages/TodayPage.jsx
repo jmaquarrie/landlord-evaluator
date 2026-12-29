@@ -354,6 +354,7 @@ function OfflineDealSummary() {
 }
 
 function Dashboard() {
+  const [full,setFull]=useState(false);
   const cards=useContext(DayContext);
   const {day}=cards;
   const session = useSession();
@@ -432,7 +433,9 @@ function Dashboard() {
     'Business briefing': () => <BusinessBriefing key={`${session.entityId}:${session.propertyId}`} Card={Card} day={day} />,
   };
   const all = cardsInOrder(cards, session);
-  const shown = all.filter((c) => c.added || !cards.removed.includes(c.id)).map((c) => ({ ...c, closed: cards.hidden.includes(c.id), wide: isWide(cards.widths, c.id, c.wide) }));
+  const visible = all.filter((c) => c.added || !cards.removed.includes(c.id)).map((c) => ({ ...c, closed: cards.hidden.includes(c.id), wide: isWide(cards.widths, c.id, c.wide) }));
+  const shown = full ? visible : visible.filter(c => c.added || ['figures',BRIEF,'Coming up','Calendar'].includes(c.id) ||
+    (c.id==='From your recipes' && (notices.length || recent.some(r=>['failed','blocked'].includes(r.status)))));
   const hiddenCards = [...cardsFor(session).map((c) => ({ id: c.id, title: c.title })), ...tiles.map((t) => ({ id: t.label, title: t.label }))]
     .filter((c) => cards.removed.includes(c.id));
 
@@ -444,6 +447,10 @@ function Dashboard() {
         tools={{ figures: <AddBox added={boxIds} onAdd={cards.addBox} /> }}>
         {(card) => (card.added ? <NoReportMenu.Provider value><TodayReport card={card} /></NoReportMenu.Provider> : parts[card.id]())}
       </TodayGrid>
+      <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted">
+        <span>{recent.filter(r=>r.status==='completed').length} recent recipes completed · {coming.length} events in the next week</span>
+        <Button aria-expanded={full} onClick={()=>setFull(!full)}>{full?'Show essentials':'Show all reports and runs'}</Button>
+      </div>
       <HiddenReports reports={hiddenCards} onShow={cards.show} />
 
       {session.entity && (

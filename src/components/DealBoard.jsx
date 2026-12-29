@@ -1,3 +1,4 @@
+import { stageRecipe } from '../lib/recipeStarts.js';
 // Deals as a Kanban board, ClickUp 3.0 style: one column per stage, drag a card to move it.
 // Stages are the owner's own (Settings › Deals, or edited here): Lead first and
 // Dropped last are fixed, the ones between can be added, renamed, reordered and removed.
@@ -133,6 +134,14 @@ export default function DealBoard({ rows }) {
   const [colForm, setColForm] = useState({ completionPct: '', closed: false, won: false });
   const [savingCol, setSavingCol] = useState(false);
   const [colError, setColError] = useState(null);
+  const [choices, setChoices] = useState([]);
+  useEffect(() => {
+    if (!editingCol || !hasServer || !session.isOwner) return;
+    let live = true;
+    api.get('/api/recipes').then((rows) => { if (live) setChoices(rows.filter(stageRecipe)); })
+      .catch((error) => { if (live) setColError(error); });
+    return () => { live = false; };
+  }, [editingCol, hasServer, session.isOwner]);
   const middle = stages.slice(1, -1);
 
   useEffect(() => {
@@ -154,16 +163,17 @@ export default function DealBoard({ rows }) {
   }, [hasServer, session.status]);
 
   const persistStageMeta = async (nextMeta) => {
-    setStageMeta(nextMeta);
-    writeLocalStageMeta(nextMeta);
     if (hasServer && session.status === 'ready' && session.isAdmin) {
       await api.put('/api/config/settings/deal_stage_meta', { value: nextMeta });
     }
+    setStageMeta(nextMeta);
+    writeLocalStageMeta(nextMeta);
   };
 
   const openColumnSettings = (stage) => {
     const existing = stageMeta?.[stage] || {};
     setColForm({
+      recipeIds: Array.isArray(existing.recipeIds) ? existing.recipeIds : [],
       completionPct:
         existing.completionPct !== undefined && existing.completionPct !== null && existing.completionPct !== ''
           ? String(existing.completionPct)
@@ -192,11 +202,12 @@ export default function DealBoard({ rows }) {
       }
       const nextEntry = {
         ...(completionPct !== null ? { completionPct } : {}),
+        ...(colForm.recipeIds.length ? { recipeIds: colForm.recipeIds } : {}),
         closed: Boolean(colForm.closed),
         won: Boolean(colForm.won),
       };
       const nextMeta = { ...stageMeta };
-      if (completionPct === null && !nextEntry.closed && !nextEntry.won && !closedByDefault(editingCol)) {
+      if (!nextEntry.recipeIds && completionPct === null && !nextEntry.closed && !nextEntry.won && !closedByDefault(editingCol)) {
         delete nextMeta[editingCol];
       } else {
         nextMeta[editingCol] = nextEntry;
@@ -330,6 +341,12 @@ export default function DealBoard({ rows }) {
             value={colForm.completionPct} onChange={(v) => setColForm((f) => ({ ...f, completionPct: v }))} />
           <Toggle label="Deals here are won" checked={colForm.won} onChange={(won) => setColForm((f) => ({ ...f, won }))} />
           <Toggle label="Deals here are closed" hint="Hides a card after 14 days in this column." checked={colForm.closed} onChange={(closed) => setColForm((f) => ({ ...f, closed }))} />
+          {hasServer && session.isOwner && <fieldset className="space-y-2">
+            <legend className="text-sm font-semibold">When a deal moves here</legend>
+            <p className="text-xs text-muted">Choose reusable manual recipes without required questions. Only enabled recipes run. <a className="underline" href="#/recipes/marketplace">Browse examples</a></p>
+            {choices.map((r) => <Toggle key={r.id} label={r.name + (r.enabled ? '' : ' · disabled')} checked={colForm.recipeIds.includes(r.id)}
+              onChange={(on) => setColForm((f) => ({ ...f, recipeIds: on ? [...f.recipeIds, r.id] : f.recipeIds.filter((id) => id !== r.id) }))} />)}
+          </fieldset>}
           {hasServer && isLossStage(editingCol) && colForm.closed && !colForm.won &&
             <Notice tone="warning">After 14 days here, the deal’s photos and files are deleted, including ones already uploaded. Purchased properties and files in Google Drive are kept.</Notice>}
         </FormModal>

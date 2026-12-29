@@ -752,6 +752,26 @@ add(
   ],
   { inputs: [input('Current monthly rent', 'current', 'number'), input('Proposed monthly rent', 'proposed', 'number')] },
 );
+add(agents,'agent-promise-due','Follow up an agent promise','Check the original task before chasing.','property',
+  [notice('Agent follow-up due','{{inputs.promise}} · Due {{inputs.dueOn}}')],{trigger:event('promise.due')});
+add(agents,'rent-shortfall','Check partial rent','Investigate the balance before contacting the agent.','tenancy',
+  [notice('Part payment · {{inputs.propertyName}}','£{{inputs.amount}} outstanding for {{inputs.dueOn}}. Check the statement and bank receipt.')],{trigger:event('rent.shortfall')});
+analyse(agents,'rent-anniversary','Rent review anniversary','tenancy',['history','metrics'],
+  'Compare current rent to the supplied target and local evidence. Draft questions for the letting agent. Never issue a rent notice.',{trigger:event('rent.review')});
+analyse(agents,'month-end-agent','Monthly agent reconciliation',null,['agents','questions'],
+  'Reconcile the previous month by property. List missing statements, unresolved deductions and evidence needed.',{trigger:monthly});
+analyse(agents,'agent-certificate','Request missing certificate','compliance',['documents','history'],
+  'Check for a replacement document before drafting a request to the letting agent.',{trigger:event('compliance.expiring')});
+for (const [slug,name,check] of [
+  ['lead','Screen a prospect','Check address, asking price, rent and missing particulars'],
+  ['viewing','Prepare a viewing','Prepare an inspection checklist and questions for the agent'],
+  ['offer','Review an offer','Check maximum bid and offer conditions'],
+  ['legal','Progress conveyancing','Check searches, survey, lender and outstanding legal evidence'],
+  ['complete','Completion handover','Check keys, completion statement, insurance and ownership records'],
+  ['works','Review refurbishment','Check works, quotes, dependencies and spend against appraisal'],
+  ['refinance','Prepare refinance','Check valuation evidence, loan terms and cash released'],
+]) analyse(acquisition,'stage-'+slug,name,'deal',['history','metrics'],check+'. Recommend the next action. Do not make commitments.',{setup:'Enable a copy and select it in a deal column’s settings.'});
+
 export const WORKFLOWS = built;
 export async function catalogue(db) {
   const stored = await listRecipes(db, { isExample: true, includeHidden: true });

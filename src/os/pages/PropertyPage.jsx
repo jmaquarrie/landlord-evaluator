@@ -1,3 +1,4 @@
+import PropertyOperations from '../components/PropertyOperations.jsx';
 import { fixedTermsApply } from '../../lib/rentalLaw.js';
 import { safeUrl } from '../../lib/safeUrl.js';
 import { tenancyFlags } from '../summaries.js';
@@ -126,6 +127,7 @@ function Property({ id, address }) {
       {overview && <>
         <RecordSummary type="property" id={p.id} />
         <PropertyFigures p={p} />
+        {session.isOwner && <PropertyOperations key={p.id} p={p} />}
         <DailyBrief Card={PlainSection} title="Needs doing" filter={{ property_id: p.id }} count={0} on={p.name} />
         <LatestActivity p={p} />
         <PropertyLogCard propertyId={p.id} />

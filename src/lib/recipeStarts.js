@@ -4,7 +4,10 @@
 /** `record` is the kind of record the recipe then runs on. `amount` and `stage` say which extra filter makes sense. */
 export const RECIPE_EVENT_TYPES = [
   { key:'connector.received', label: 'Another app sends something', hint: 'For a connected app, such as n8n. The recipe shows its address once it is saved.' },
-  { key: 'rent.overdue', record: 'tenancy', label: 'Rent not received', hint: 'Five days after the rent day, when no rent for the property is in your books this month.' },
+  { key: 'rent.shortfall', record: 'tenancy', label: 'Rent partly paid after grace period' },
+  { key: 'rent.review', record: 'tenancy', label: 'Rent review anniversary' },
+  { key: 'promise.due', record: 'property', label: 'Agent promise needs checking' },
+  { key: 'rent.overdue', record: 'tenancy', label: 'Rent not received', hint: 'After the grace period, when this tenancy still shows arrears.' },
   { key: 'maintenance.created', record: 'project', label: 'Repair reported' },
   { key: 'quote.received', record: 'project', label: 'Quote received for a repair', amount: true },
   { key: 'invoice.received', record: 'email', label: 'Invoice received', amount: true, hint: 'When an invoice in an email is saved.' },
@@ -107,3 +110,11 @@ export const RECORD_RELATIONS = {
   compliance:{property:'property_id'},
   tenancy:{property:'property_id',contact:'agent_contact_id'},
 };
+
+// A column supplies the deal. Scheduled and event-driven recipes keep their own enrolment rules.
+export function stageRecipe(recipe) {
+  return !recipe.is_example && !recipe.is_one_shot && !recipe.attached_record_id
+    && (!recipe.attached_record_type || recipe.attached_record_type === 'deal')
+    && recipe.trigger?.kind === 'manual' && !recipe.trigger.triggers?.length
+    && !(recipe.inputs || []).some((q) => q.required && !q.default);
+}
