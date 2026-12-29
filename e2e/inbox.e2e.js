@@ -1,4 +1,4 @@
-// Email, Calls and WhatsApp have the same bar, and an email conversation is one row (decision 247).
+// Email, Calls and WhatsApp have the same bar, and an email conversation is one row (decision 248).
 import { expect, test } from './app.mjs';
 
 const api = (page, method, url, body) => page.evaluate(async ([m, u, b]) => {
