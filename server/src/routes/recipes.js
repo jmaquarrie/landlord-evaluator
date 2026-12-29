@@ -249,15 +249,19 @@ export default async function recipeRoutes(
     if (accessOf(req).automation && contactsWithoutAsking(recipe).length)
       throw forbidden('This recipe calls or texts someone without asking the owner first. Add an approval step before it, or sign in to run it.');
   };
-  const tickRun = async (req, run) => tickScheduler(db, {
-    onlyRunId: run.id,
-    providers: await providersFor(Boolean(run.dry_run), req),
-    notify,
-    askAi,
-    fetchImpl,
-    baseUrl: baseUrlOf(req),
-    checkCronTriggers: false,
-  });
+  let wakeCountdown = () => {};
+  const tickRun = async (req, run) => {
+    wakeCountdown();
+    return tickScheduler(db, {
+      onlyRunId: run.id,
+      providers: await providersFor(Boolean(run.dry_run), req),
+      notify,
+      askAi,
+      fetchImpl,
+      baseUrl: baseUrlOf(req),
+      checkCronTriggers: false,
+    });
+  };
 
   const providersFor = async (dryRun = false, req = null) => {
     const runtimeAi = await resolveAiForFunction(db, 'recipes', { fallbackAi: askAi, env });
@@ -338,6 +342,7 @@ export default async function recipeRoutes(
       });
       triggeredRunIds.push(run.id);
       const runProviders = isMock ? await providersFor(true, req) : providers;
+      wakeCountdown();
       await tickScheduler(db, {
         providers: runProviders,
         notify,
@@ -559,6 +564,7 @@ export default async function recipeRoutes(
             actor: actorOf(req),
           });
           if (body.tick !== false) {
+            wakeCountdown();
             await tickScheduler(db, {
               onlyRunId: run.id,
               providers: await providersFor(false, req),
@@ -851,8 +857,10 @@ export default async function recipeRoutes(
     if (!inputs || typeof inputs !== 'object' || Array.isArray(inputs)) throw badRequest('inputs must be an object');
     const chosen = { recordType, recordIds, inputs };
     if (check) return checkEnrol(db, req.params.id, chosen);
+    const out = await enrolRecords(db, req.params.id, chosen, { actor: actorOf(req) });
+    wakeCountdown();
     reply.code(201);
-    return enrolRecords(db, req.params.id, chosen, { actor: actorOf(req) });
+    return out;
   });
 
   // Enrol all existing records that match this recipe's saved event enrolment rules (and aren't excluded).
@@ -877,6 +885,7 @@ export default async function recipeRoutes(
       { recordType, recordIds: preview.matched_ids, inputs: req.body?.inputs || {} },
       { actor: actorOf(req) },
     );
+    wakeCountdown();
     reply.code(201);
     return { ...result, total: preview.total, excluded: preview.excluded };
   });
@@ -891,6 +900,7 @@ export default async function recipeRoutes(
       actor: actorOf(req),
       outside: accessOf(req).automation === true,
     });
+    wakeCountdown();
     if (body.tick !== false) {
       await tickScheduler(db, {
         onlyRunId: run.id,
@@ -1030,7 +1040,9 @@ export default async function recipeRoutes(
 
   app.post('/api/runs/:id/resume', async (req) => {
     personOnly(req);
-    return resumeRun(db, req.params.id, { actor: actorOf(req) });
+    const out = await resumeRun(db, req.params.id, { actor: actorOf(req) });
+    wakeCountdown();
+    return out;
   });
 
   app.post('/api/runs/:id/cancel', async (req) => {
@@ -1049,7 +1061,9 @@ export default async function recipeRoutes(
       if (!active) throw badRequest('stepRunId is required');
       stepRunId = active.id;
     }
-    return formatRunResponse(await skipStep(db, req.params.id, stepRunId, { actor: actorOf(req) }));
+    const out = await skipStep(db, req.params.id, stepRunId, { actor: actorOf(req) });
+    wakeCountdown();
+    return formatRunResponse(out);
   });
 
   for (const [action, act] of [
@@ -1084,6 +1098,7 @@ export default async function recipeRoutes(
       : req.body?.now
         ? new Date(req.body.now)
         : new Date();
+    wakeCountdown();
     await tickScheduler(db, {
       onlyRunId: run.id,
       providers: await providersFor(Boolean(run.dry_run), req),
@@ -1454,6 +1469,7 @@ export default async function recipeRoutes(
         const r = (await db.query('SELECT dry_run FROM recipe_runs WHERE id = $1', [runId])).rows[0];
         runDry = Boolean(r?.dry_run);
       }
+      wakeCountdown();
       await tickScheduler(db, {
         providers: runDry ? await providersFor(true, req) : prov,
         notify,
@@ -1638,6 +1654,7 @@ export default async function recipeRoutes(
         const wokenRun = await onRecipeApprovalDecided(db, approval, { actor: 'telegram' });
         if (wokenRun && ['running', 'waiting'].includes(wokenRun.status)) {
           const prov = await providersFor(Boolean(wokenRun.dry_run), req);
+          wakeCountdown();
           await tickScheduler(db, {
             providers: prov,
             askAi: await resolveAiForFunction(db, 'recipes', { fallbackAi: askAi, env }),
@@ -1704,6 +1721,7 @@ export default async function recipeRoutes(
       summary: saved.summary,
       ...(saved.extracted || {}),
     }).catch(() => {});
+    wakeCountdown();
     await tickScheduler(db, { providers, notify, baseUrl, checkCronTriggers: false }).catch(() => {});
     return saved;
   };
@@ -1773,6 +1791,7 @@ export default async function recipeRoutes(
       summary: saved.summary,
       ...(saved.extracted || {}),
     }).catch(() => {});
+    wakeCountdown();
     await tickScheduler(db, {
       providers,
       notify,
@@ -1824,6 +1843,7 @@ export default async function recipeRoutes(
     }
 
     await handleInboundEvent(db, 'sms.inbound', event);
+    wakeCountdown();
     await tickScheduler(db, {
       providers,
       notify,
@@ -1860,6 +1880,7 @@ export default async function recipeRoutes(
     const payload = req.body || {};
     const providers = await providersFor(false, req);
     const ev = await handleInboundEvent(db, 'email.reply', payload);
+    wakeCountdown();
     await tickScheduler(db, {
       providers,
       notify,
@@ -1951,6 +1972,7 @@ export default async function recipeRoutes(
       const r = (await db.query('SELECT dry_run FROM recipe_runs WHERE id = $1', [runId])).rows[0];
       if (r) dryRun = Boolean(r.dry_run);
     }
+    wakeCountdown();
     await tickScheduler(db, {
       providers: await providersFor(dryRun, req),
       notify,
@@ -1975,15 +1997,33 @@ export default async function recipeRoutes(
     let tickInFlight = false;
 
     let nextSweep = 0;
+    let nextCountdownCheckAt = 0;
+    wakeCountdown = () => { nextCountdownCheckAt = 0; };
     const runTick = async () => {
       if (tickInFlight) return;
       tickInFlight = true;
       try {
-        const sweep = Date.now()>=nextSweep;
-        if (!sweep && !(await db.query(`SELECT 1 FROM recipe_step_runs s JOIN recipe_runs r ON r.id=s.run_id
-          WHERE s.countdown_until<=now() AND s.status='pending' AND s.wake_at<=now()
-          AND r.status IN ('running','waiting') LIMIT 1`)).rowCount) return;
-        if (sweep) nextSweep=Date.now()+60000;
+        const now = Date.now();
+        const sweep = now >= nextSweep;
+        if (!sweep) {
+          if (now < nextCountdownCheckAt) return;
+          const { rows } = await db.query(
+            `SELECT bool_or(s.countdown_until <= now() AND s.wake_at <= now()) AS due,
+                    count(*)::int AS active
+               FROM recipe_step_runs s
+               JOIN recipe_runs r ON r.id = s.run_id
+              WHERE s.countdown_until IS NOT NULL
+                AND s.status = 'pending'
+                AND r.status IN ('running', 'waiting')`,
+          );
+          if (rows[0]?.due !== true) {
+            nextCountdownCheckAt = (rows[0]?.active || 0) > 0 ? 0 : now + 15000;
+            return;
+          }
+        } else {
+          nextSweep = now + 60000;
+          nextCountdownCheckAt = 0;
+        }
         const providers = await providersFor(false, null);
         await tickScheduler(db, {
           providers,
