@@ -93,6 +93,7 @@ export function SellOrHold({ p, years }) {
   const x = r.data;
   if (x.missing) return null; // the answer above already says what to add
   const g = (n) => `${n < 0 ? '−' : ''}£${Math.abs(Math.round(n)).toLocaleString('en-GB')}`;
+  const taxOn = (s) => `Tax on the gain of ${g(s.gain)}${s.exempt ? `, ${g(s.exempt)} of it exempt` : ''}`;
   return (
     <div className="space-y-3 sm:space-y-4">
       <div className="panel p-3 sm:p-4 text-ink">
@@ -104,14 +105,14 @@ export function SellOrHold({ p, years }) {
           <Table2 rows={[
             ['Value', g(x.now.value)], ['Selling costs', g(-x.now.sellingCosts)], ['Mortgage repaid', g(-x.now.debt)],
             ...(x.now.erc ? [['Early repayment charge', g(-x.now.erc)]] : []),
-            [`Tax on the gain of ${g(x.now.gain)}`, g(-x.now.tax)], ['Cash in hand', g(x.now.cash), true],
+            [taxOn(x.now), g(-x.now.tax)], ['Cash in hand', g(x.now.cash), true],
             [`Invested for ${x.years} years at ${x.cfg.alternativeReturnPercent}%`, g(x.now.grownTo), true],
           ]} />
         </Card>
         <Card title={`Hold ${x.years} years, then sell`}>
           <Table2 rows={[
             ['Value then', g(x.hold.endValue)], ['Selling costs', g(-x.hold.sellingCosts)], ['Mortgage repaid', g(-x.now.debt)],
-            [`Tax on the gain of ${g(x.hold.gain)}`, g(-x.hold.tax)], ['Rent after costs and tax, invested', g(x.hold.cashflowPot)],
+            [taxOn(x.hold), g(-x.hold.tax)], ['Rent after costs and tax, invested', g(x.hold.cashflowPot)],
             ['Total', g(x.hold.total), true],
           ]} />
         </Card>

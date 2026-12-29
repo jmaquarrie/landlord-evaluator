@@ -207,6 +207,13 @@ export const RESOURCES = {
     columns: ['property_id', 'valued_on', 'amount', 'source', 'notes'],
     required: ['property_id', 'valued_on', 'amount'],
   },
+  'lived-in-periods': {
+    scope: { via: 'properties', col: 'property_id' },
+    table: 'lived_in_periods',
+    columns: ['property_id', 'person_id', 'moved_in', 'moved_out', 'notes'],
+    required: ['property_id', 'moved_in'],
+    validate: (row) => (row.moved_in && row.moved_out && row.moved_out <= row.moved_in ? 'The date you moved out must be after the date you moved in' : null),
+  },
   'property-visits': {
     scope: { via: 'properties', col: 'property_id' },
     table: 'property_visits',

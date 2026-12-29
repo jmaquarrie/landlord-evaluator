@@ -80,6 +80,7 @@ export async function sellVsHold(db, propertyId, { on = today(), overrides = {} 
       c.basis === 'books' ? `Costs are what ${c.source === 'FreeAgent' ? 'FreeAgent shows' : 'your agent statements show'} for the last ${c.months} months${c.scaled ? ', scaled up to a year' : ''}, rising with rent.`
         : `Costs are estimated from Settings, because the books cover ${c.months} of the last 12 months for this property.`,
       h.company ? 'Company: gain taxed as profit at corporation tax; tax on taking the cash out of the company is not included.' : `Personal: capital gains at ${cfg.cgtBasicPercent}%/${cfg.cgtHigherPercent}% after a £${num(cfg.cgtAllowanceGbp)} allowance each, using each owner's other income.`,
+      ...(h.residence ? [`The time the owners lived there and the last ${h.residence.finalMonths} months of ownership are exempt from capital gains tax.`] : []),
       `Money from selling, and the yearly cash from holding, both grow at ${cfg.alternativeReturnPercent}% a year (before any tax on that).`,
       'The mortgage is assumed interest only at today\'s balance: the fixed rate until it ends, then the rate after it.',
       ...(h.erc ? [`Selling now pays an early repayment charge of about £${h.erc.toLocaleString('en-GB')}.`] : []),

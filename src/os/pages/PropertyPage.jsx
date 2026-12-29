@@ -279,7 +279,9 @@ const SOURCES = [['surveyor', 'Surveyor / RICS'], ['lender', 'Lender valuation']
 // Value over time, equity, LTV and capital gains base cost.
 function Value({ p, canWrite }) {
   const nw = useLoad(() => api.get('/api/reports/net-worth', { entity_id: p.entity_id }), `nw${p.id}`);
-  const x = nw.data?.entities?.[0]?.properties?.find((r) => r.property_id === p.id);
+  const e = nw.data?.entities?.[0];
+  const x = e?.properties?.find((r) => r.property_id === p.id);
+  const personal = e && !['ltd_company', 'llp'].includes(e.kind);
   return (
     <div className="space-y-3 sm:space-y-4">
       {nw.error && <ErrorNotice error={nw.error} />}
@@ -288,7 +290,7 @@ function Value({ p, canWrite }) {
           <Stat dark label="Value" value={money(x.value)} hint={x.valueSource ? `${x.valueSource}, ${dayMonth(x.valuedOn)}` : 'Add a valuation or the purchase price'} />
           <Stat label="Equity" value={money(x.equity)} hint={`Borrowing ${money(x.debt)}`} />
           <Stat label="Loan to value" value={x.ltv != null ? `${x.ltv}%` : '—'} hint={x.ltv != null && x.ltv > 75 ? 'Above 75%: fewer remortgage options' : 'Of current value'} />
-          <Stat label="Capital gains base cost" value={money(x.baseCost)} hint={x.baseCost != null ? `Gain if sold at value ${money(x.gain)}` : 'Add the purchase price (Overview › Edit)'} />
+          <Stat label="Capital gains base cost" value={money(x.baseCost)} hint={x.baseCost != null ? (x.exemptGain > 0 ? `Gain ${money(x.gain)}, taxable ${money(x.taxableGain)}` : `Gain if sold at value ${money(x.gain)}`) : 'Add the purchase price (Overview › Edit)'} />
         </FigureRow>
       )}
       <HpiValuationCard propertyId={p.id} canWrite={canWrite} onSaved={nw.reload} />
@@ -313,9 +315,43 @@ function Value({ p, canWrite }) {
           <Row label="Buying costs (stamp duty, legal, survey)" value={money(p.purchase_costs)} />
           <Row label="Capital spend in the ledger" value={money(x.capitalSpend)} />
           <Row label="Base cost" value={money(x.baseCost)} strong />
+          {x.gain > 0 && <Row label="Gain if sold today at its value" value={money(x.gain)} />}
+          {x.exemptGain > 0 && <Row label={`Exempt as your home (${x.exemptPercent}%)`} value={money(-x.exemptGain)} />}
+          {x.exemptGain > 0 && <Row label="Taxable gain" value={money(x.taxableGain)} strong />}
+          {x.gain > 0 && personal && <p className="mt-2 text-xs text-muted">Before selling costs and each owner’s yearly allowance.</p>}
         </Card>
       )}
+      {x && personal && <LivedThere p={p} owners={e.owners} finalMonths={x.residence?.finalMonths} exempt={x.exemptByOwner} canWrite={canWrite} onChange={nw.reload} />}
     </div>
+  );
+}
+
+/** When the owners lived there. That share of the gain, and the last months of ownership, are free of capital gains tax. */
+function LivedThere({ p, owners, finalMonths = 9, exempt, canWrite, onChange }) {
+  const people = useLoad(() => (owners.length > 1 ? api.get('/api/people', { sort: 'name' }) : Promise.resolve([])), `lived-${p.id}-${owners.length}`);
+  const nameOf = (id) => people.data?.find((x) => x.id === id)?.name || 'One owner';
+  const differ = new Set(exempt.map((o) => o.percent)).size > 1;
+  return (
+    <>
+      {!p.acquired_on && <Notice tone="warning">Add the purchase date (Overview › Edit) to work out the exempt part of the gain.</Notice>}
+      <RecordSection title="When you lived there" path="lived-in-periods" addLabel="Add dates" canWrite={canWrite} onChange={onChange}
+        info={`The gain is spread evenly over the time you have owned it, whatever it was worth when you first let it. The time it was your main home is exempt, and so are the last ${finalMonths} months you own it.`}
+        subtitle={differ ? exempt.map((o) => `${nameOf(o.person_id)}: ${o.percent}% exempt`).join(' · ') : undefined}
+        empty="If this was ever your main home, add the dates. Part of the gain is then exempt from tax."
+        query={{ property_id: p.id, sort: 'moved_in', dir: 'asc' }} defaults={{ property_id: p.id, moved_in: p.acquired_on || '' }}
+        fields={[
+          { key: 'moved_in', label: 'Moved in', type: 'date', required: true, need: 'the date you moved in' },
+          { key: 'moved_out', label: 'Moved out', type: 'date', hint: 'Leave empty if you still live there' },
+          ...(people.data?.length ? [{ key: 'person_id', label: 'Who lived there', type: 'select', options: [{ value: '', label: 'Every owner' }, ...owners.map((o) => ({ value: o.person_id, label: nameOf(o.person_id) }))] }] : []),
+          { key: 'notes', label: 'Notes', type: 'textarea' },
+        ]}
+        columns={[
+          { key: 'moved_in', label: 'Moved in', render: (v) => dayMonth(v.moved_in) },
+          { key: 'moved_out', label: 'Moved out', render: (v) => (v.moved_out ? dayMonth(v.moved_out) : 'Still there') },
+          ...(owners.length > 1 ? [{ key: 'person_id', label: 'Who', render: (v) => (v.person_id ? nameOf(v.person_id) : 'Every owner') }] : []),
+          { wrap: true, className: 'min-w-[200px]', key: 'notes', label: 'Notes', render: (v) => v.notes || '—' },
+        ]} />
+    </>
   );
 }
 

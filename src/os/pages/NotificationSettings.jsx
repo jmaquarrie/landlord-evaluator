@@ -1,7 +1,7 @@
 // Settings > Notifications: choose which item types appear in the Notification Center
 // and manage dismissed (hidden) notifications.
 import { useEffect, useMemo, useState } from 'react';
-import { Button, Card, Notice, Tag, Toggle, Heading } from '../../components/ui.jsx';
+import { Button, Card, Notice, Tag, TextButton, TextInput, Toggle, Heading } from '../../components/ui.jsx';
 import { NOTIFICATION_GROUPS, availableNotificationTypes } from '../../lib/notifications.js';
 import { api, useLoad } from '../api.js';
 import { ErrorNotice, Loading } from '../components.jsx';
@@ -24,6 +24,8 @@ export default function NotificationSettings() {
   }, [session.isOwner, settingsLoad.data]);
 
   const [disabledTypes, setDisabledTypes] = useState([]);
+  const [savedDealScore, setSavedDealScore] = useState(null);
+  const [dealScoreInput, setDealScoreInput] = useState('');
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState(null);
   const [error, setError] = useState(null);
@@ -32,6 +34,9 @@ export default function NotificationSettings() {
   useEffect(() => {
     if (settingsLoad.data) {
       setDisabledTypes(settingsLoad.data.disabledTypes || []);
+      const score = settingsLoad.data.highlightDealScore ?? null;
+      setSavedDealScore(score);
+      setDealScoreInput(score == null ? '' : String(score));
     }
   }, [settingsLoad.data]);
 
@@ -39,20 +44,28 @@ export default function NotificationSettings() {
   const enabledCount = available.filter((t) => !disabledSet.has(t.id)).length;
   const dismissedCount = nc?.data?.dismissedCount || 0;
 
-  const persist = async (nextDisabled, message) => {
-    const prev = disabledTypes;
+  const persist = async (nextDisabled, message, nextScore = savedDealScore) => {
+    const prevDisabled = disabledTypes;
+    const prevScore = savedDealScore;
     setDisabledTypes(nextDisabled);
     setSaving(true);
     setError(null);
     setStatus(null);
     try {
-      const res = await api.put('/api/notifications/settings', { disabledTypes: nextDisabled });
+      const res = await api.put('/api/notifications/settings', {
+        disabledTypes: nextDisabled,
+        highlightDealScore: nextScore,
+      });
       setDisabledTypes(res?.disabledTypes || nextDisabled);
+      const savedScore = res?.highlightDealScore ?? null;
+      setSavedDealScore(savedScore);
+      setDealScoreInput(savedScore == null ? '' : String(savedScore));
       settingsLoad.setData(res);
       window.dispatchEvent(new Event('nectar:notifications'));
       setStatus(message);
     } catch (err) {
-      setDisabledTypes(prev);
+      setDisabledTypes(prevDisabled);
+      setSavedDealScore(prevScore);
       setError(err);
     } finally {
       setSaving(false);
@@ -65,6 +78,22 @@ export default function NotificationSettings() {
       : [...disabledTypes.filter((id) => id !== typeId), typeId];
     persist(next, nextEnabled ? 'Added back to notifications.' : 'Removed from notifications.');
   };
+
+  const saveDealScore = () => {
+    const raw = dealScoreInput.trim();
+    if (!raw) {
+      persist(disabledTypes, 'High-score deal alerts turned off.', null);
+      return;
+    }
+    const num = Number(raw);
+    if (!Number.isInteger(num) || num < 1 || num > 100) {
+      setError(new Error('Enter a whole number from 1 to 100, or leave blank to turn off.'));
+      return;
+    }
+    persist(disabledTypes, `Deals scoring ${num}+ will show individually.`, num);
+  };
+
+  const dealScoreDirty = dealScoreInput.trim() !== (savedDealScore == null ? '' : String(savedDealScore));
 
   const enableAll = () => {
     persist([], 'All notification item types enabled.');
@@ -164,20 +193,58 @@ export default function NotificationSettings() {
                   {group.items.map((item) => {
                     const isEnabled = !disabledSet.has(item.id);
                     return (
-                      <div key={item.id} className="flex items-start justify-between gap-3 px-3 py-2.5 sm:px-4">
-                        <div className="min-w-0 flex-1">
-                          <Toggle
-                            checked={isEnabled}
-                            onChange={(checked) => toggleType(item.id, checked)}
-                            label={
-                              <span className="font-medium text-ink">{item.label}</span>
-                            }
-                            hint={item.description}
-                          />
+                      <div key={item.id}>
+                        <div className="flex items-start justify-between gap-3 px-3 py-2.5 sm:px-4">
+                          <div className="min-w-0 flex-1">
+                            <Toggle
+                              checked={isEnabled}
+                              onChange={(checked) => toggleType(item.id, checked)}
+                              label={
+                                <span className="font-medium text-ink">{item.label}</span>
+                              }
+                              hint={item.description}
+                            />
+                          </div>
+                          <Tag tone={isEnabled ? item.tone : 'neutral'} className="mt-0.5 shrink-0">
+                            {isEnabled ? 'Shown' : 'Hidden'}
+                          </Tag>
                         </div>
-                        <Tag tone={isEnabled ? item.tone : 'neutral'} className="mt-0.5 shrink-0">
-                          {isEnabled ? 'Shown' : 'Hidden'}
-                        </Tag>
+                        {item.id === 'opportunity_new' && isEnabled && (
+                          <div className="flex flex-wrap items-end justify-between gap-3 border-t border-line/60 bg-paper/50 px-3 py-2.5 sm:px-4">
+                            <div className="min-w-0 flex-1">
+                              <p className="text-sm font-medium text-ink">Highlight top deals individually</p>
+                              <p className="mt-0.5 text-xs text-muted">
+                                Deals scoring this or higher (1–100) appear as their own notification instead of being grouped with a search run (for example, 95 or 99). Leave blank to group all runs.
+                              </p>
+                            </div>
+                            <div className="flex shrink-0 items-center gap-2">
+                              <TextInput
+                                aria-label="Minimum deal score to flag"
+                                inputMode="numeric"
+                                placeholder="e.g. 99"
+                                value={dealScoreInput}
+                                onChange={(v) => setDealScoreInput(v.replace(/[^0-9]/g, '').slice(0, 3))}
+                                className="w-24"
+                              />
+                              <Button
+                                variant="primary"
+                                disabled={saving || !dealScoreDirty}
+                                onClick={saveDealScore}
+                              >
+                                Save
+                              </Button>
+                              {savedDealScore != null && (
+                                <TextButton
+                                  tone="muted"
+                                  disabled={saving}
+                                  onClick={() => persist(disabledTypes, 'High-score deal alerts turned off.', null)}
+                                >
+                                  Clear
+                                </TextButton>
+                              )}
+                            </div>
+                          </div>
+                        )}
                       </div>
                     );
                   })}

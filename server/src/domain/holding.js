@@ -1,6 +1,8 @@
 // One property's money, and what it turns into over some years. Everything that compares keeping,
 // selling, refinancing or raising the rent uses this one sum, so the answers can't disagree.
-// Not tax advice: reliefs, losses and the tax on taking cash out of a company are left out.
+// Not tax advice: reliefs other than for living there, losses and the tax on taking cash out of a company are left out.
+import { personalGainsTax } from '../../../src/lib/finance/capitalGains.js';
+import { addMonths } from '../../../src/lib/rentalLaw.js';
 import { corporationTax, personalPropertyTax } from '../../../src/lib/finance/tax.js';
 import { licenceCost } from '../../../src/lib/areaRules.js';
 import { certificateCounts } from './certificates.js';
@@ -98,12 +100,12 @@ export async function loadHolding(db, propertyId, { on, settings, nw = null }) {
   const insurance = (await db.query('SELECT premium FROM insurance_policies WHERE property_id = $1', [propertyId])).rows.reduce((t, i) => t + num(i.premium), 0);
   const shares = (await db.query('SELECT * FROM entity_shares WHERE entity_id = $1', [entity.id])).rows;
   const people = new Map((await db.query('SELECT id, name, other_income FROM people')).rows.map((x) => [x.id, x]));
-  const owners = lookThrough(shares, on).map((o) => ({ share: o.share, name: people.get(o.person_id)?.name, otherIncome: num(people.get(o.person_id)?.other_income), incomeKnown: people.get(o.person_id)?.other_income != null }));
+  const owners = lookThrough(shares, on).map((o) => ({ person_id: o.person_id, share: o.share, name: people.get(o.person_id)?.name, otherIncome: num(people.get(o.person_id)?.other_income), incomeKnown: people.get(o.person_id)?.other_income != null }));
   return {
     on, prop, entity, tenancies, missing, rent0, loans, insurance,
     company: ['ltd_company', 'llp'].includes(entity.kind),
-    owners: owners.length ? owners : [{ share: 1, name: 'Owner', otherIncome: 0, incomeKnown: false }],
-    value: p?.value ?? null, valuedOn: p?.valuedOn || null, valueSource: p?.valueSource || null, baseCost: p?.baseCost ?? null, debt: p?.debt || 0,
+    owners: owners.length ? owners : [{ person_id: null, share: 1, name: 'Owner', otherIncome: 0, incomeKnown: false }],
+    value: p?.value ?? null, valuedOn: p?.valuedOn || null, valueSource: p?.valueSource || null, baseCost: p?.baseCost ?? null, residence: p?.residence || null, debt: p?.debt || 0,
     erc: round(loans.filter((l) => l.fixed_until && l.fixed_until > on && l.erc)
       .reduce((t, l) => t + num(l.balance) * num(String(l.erc).match(/(\d+(?:\.\d+)?)\s*%/)?.[1]) / 100, 0)),
     costs: rent0 ? await runningCosts(db, prop, { on, settings, yearRent: rent0, insurance }) : null,
@@ -128,22 +130,18 @@ export function yearInterest(loans, on, y = 1, newRate = null) {
  */
 export function project(h, cfg, change = {}) {
   const pct = (k) => num(cfg[k]) / 100;
-  const allowance = num(cfg.cgtAllowanceGbp);
-  const gainTax = (gain) => {
-    if (!(gain > 0)) return 0;
-    if (h.company) return corporationTax(gain);
-    return round(h.owners.reduce((t, o) => {
-      const taxable = Math.max(0, gain * o.share - allowance);
-      const atBasic = Math.min(taxable, Math.max(0, 50270 - o.otherIncome));
-      return t + atBasic * pct('cgtBasicPercent') + (taxable - atBasic) * pct('cgtHigherPercent');
-    }, 0));
+  // Living there earlier exempts a smaller share of the gain the longer it is kept and let.
+  const gainTax = (gain, soldOn) => {
+    if (h.company) return { tax: gain > 0 ? corporationTax(gain) : 0, exempt: 0 };
+    const { tax, exempt } = personalGainsTax(gain, h.owners, cfg, h.residence, soldOn);
+    return { tax: round(tax), exempt: round(exempt) };
   };
   const sellCost = pct('sellingCostPercent');
   const years = Math.max(1, Math.min(30, Math.round(num(cfg.years) || 10)));
   const alt = pct('alternativeReturnPercent');
 
   const saleNow = h.value * (1 - sellCost);
-  const taxNow = gainTax(saleNow - h.baseCost);
+  const { tax: taxNow, exempt: exemptNow } = gainTax(saleNow - h.baseCost, h.on);
   const cashNow = round(saleNow - h.debt - taxNow - h.erc);
 
   // The part of year `y` (from 1) that falls after `date`.
@@ -168,10 +166,10 @@ export function project(h, cfg, change = {}) {
   }
   const last = rows.at(-1).value;
   const saleLater = last * (1 - sellCost);
-  const taxLater = gainTax(saleLater - h.baseCost);
+  const { tax: taxLater, exempt: exemptLater } = gainTax(saleLater - h.baseCost, addMonths(h.on, years * 12));
   return {
     years,
-    now: { value: h.value, baseCost: h.baseCost, debt: h.debt, sellingCosts: round(h.value * sellCost), gain: round(saleNow - h.baseCost), tax: taxNow, erc: h.erc, cash: cashNow, grownTo: round(cashNow * (1 + alt) ** years) },
-    hold: { rows, endValue: last, sellingCosts: round(last * sellCost), gain: round(saleLater - h.baseCost), tax: taxLater, cashflowPot: round(pot), total: round(saleLater - h.debt - taxLater + pot) },
+    now: { value: h.value, baseCost: h.baseCost, debt: h.debt, sellingCosts: round(h.value * sellCost), gain: round(saleNow - h.baseCost), exempt: exemptNow, tax: taxNow, erc: h.erc, cash: cashNow, grownTo: round(cashNow * (1 + alt) ** years) },
+    hold: { rows, endValue: last, sellingCosts: round(last * sellCost), gain: round(saleLater - h.baseCost), exempt: exemptLater, tax: taxLater, cashflowPot: round(pot), total: round(saleLater - h.debt - taxLater + pot) },
   };
 }

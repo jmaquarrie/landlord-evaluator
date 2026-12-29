@@ -3,7 +3,7 @@ import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Button, EmptyState, Heading, IconButton, Segmented, Tag, TextButton, cx } from '../../components/ui.jsx';
 import { useDialogFocus } from '../../lib/dialogFocus.js';
-import { formatNotificationTime } from '../../lib/notifications.js';
+import { formatNotificationTime, isMessageNotification } from '../../lib/notifications.js';
 import { navigate } from '../../router.js';
 import { api } from '../api.js';
 import { ActionsMenu, ErrorNotice } from '../components.jsx';
@@ -27,14 +27,18 @@ function TypeIcon({ type, tone }) {
           : 'bg-paper text-muted';
 
   let path;
-  if (type === 'email_urgent' || type === 'email_attention' || type === 'email_reminder') {
+  if (type === 'email_urgent' || type === 'email_attention' || type === 'email_reminder' || type === 'email_new' || type === 'email_unsent') {
     path = (
       <>
         <rect x="3" y="5" width="18" height="14" rx="2" />
         <path d="m3 7 9 6 9-6" />
       </>
     );
-  } else if (type === 'call_action' || type === 'call_transcript') {
+  } else if (type === 'whatsapp_new') {
+    path = (
+      <path d="M21 11.5a8.5 8.5 0 0 1-12.5 7.5L3 20.5l1.6-5.2A8.5 8.5 0 1 1 21 11.5Z" />
+    );
+  } else if (type === 'call_action' || type === 'call_transcript' || type === 'call_new') {
     path = (
       <path d="M22 16.9v3a2 2 0 0 1-2.2 2A19.8 19.8 0 0 1 3 5.2 2 2 0 0 1 5 3h3a2 2 0 0 1 2 1.7c.1 1 .4 2 .7 2.9a2 2 0 0 1-.4 2.1L9 11a16 16 0 0 0 4 4l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.9.6 2.9.7a2 2 0 0 1 1.7 2.9Z" />
     );
@@ -111,7 +115,7 @@ function TypeIcon({ type, tone }) {
 export default function NotificationCenterDrawer() {
   const session = useSession();
   const nc = useNotificationCenter();
-  const [filterMode, setFilterMode] = useState('all'); // 'all' | 'urgent'
+  const [filterMode, setFilterMode] = useState('all'); // 'all' | 'urgent' | 'messages'
   const [busyKey, setBusyKey] = useState(null);
   const [actionError, setActionError] = useState(null);
   const [undoItem, setUndoItem] = useState(null); // { id, title }
@@ -145,12 +149,15 @@ export default function NotificationCenterDrawer() {
 
   const items = nc.data?.items || [];
   const total = nc.data?.total || 0;
+  const messagesCount = nc.data?.messagesCount ?? items.filter((i) => !i.dismissed && isMessageNotification(i)).length;
   const dismissedCount = nc.data?.dismissedCount || 0;
   const disabledCount = (nc.data?.disabledTypes || []).length;
 
   const visibleItems = filterMode === 'urgent'
-    ? items.filter((i) => i.tone === 'danger' || i.type === 'approval')
-    : items;
+    ? items.filter((i) => i.tone === 'danger' || i.marked_urgent || i.type === 'approval')
+    : filterMode === 'messages'
+      ? items.filter((i) => isMessageNotification(i))
+      : items;
 
   const go = (href) => {
     nc.close();
@@ -162,23 +169,26 @@ export default function NotificationCenterDrawer() {
     const prev = nc.data;
     if (!prev) return prev;
     const itemsList = (prev.items || []).filter((i) => i.id !== item.id);
-    const wasUrgent = item.tone === 'danger' || item.type === 'approval';
+    const wasUrgent = item.tone === 'danger' || item.marked_urgent || item.type === 'approval';
+    const wasMessage = isMessageNotification(item);
     nc.setData({
       ...prev,
       items: itemsList,
       total: Math.max(0, (prev.total || 0) - 1),
       urgentCount: wasUrgent ? Math.max(0, (prev.urgentCount || 0) - 1) : (prev.urgentCount || 0),
+      messagesCount: wasMessage ? Math.max(0, (prev.messagesCount ?? messagesCount) - 1) : (prev.messagesCount ?? messagesCount),
     });
     return prev;
   };
 
   const dismissOne = async (item) => {
     const snapshot = removeOptimistic(item);
+    const keys = Array.isArray(item.meta?.item_keys) && item.meta.item_keys.length ? item.meta.item_keys : null;
     setBusyKey(`dismiss:${item.id}`);
     setActionError(null);
-    setUndoItem({ id: item.id, title: item.title });
+    setUndoItem(keys ? { id: item.id, keys, title: item.title } : { id: item.id, title: item.title });
     try {
-      await api.post('/api/notifications/dismiss', { item_key: item.id });
+      await api.post('/api/notifications/dismiss', keys ? { item_keys: keys } : { item_key: item.id });
       nc.reload({ silent: true });
     } catch (err) {
       if (snapshot) nc.setData(snapshot);
@@ -193,11 +203,17 @@ export default function NotificationCenterDrawer() {
   const snoozeOne = async (item, days, label) => {
     const until = `${addDays(todayIso(), days)}T09:00:00.000Z`;
     const snapshot = removeOptimistic(item);
+    const keys = Array.isArray(item.meta?.item_keys) && item.meta.item_keys.length ? item.meta.item_keys : null;
     setBusyKey(`snooze:${item.id}`);
     setActionError(null);
-    setUndoItem({ id: item.id, title: item.title, snoozedLabel: label });
+    setUndoItem(keys
+      ? { id: item.id, keys, title: item.title, snoozedLabel: label }
+      : { id: item.id, title: item.title, snoozedLabel: label });
     try {
-      const { project } = await api.post('/api/notifications/snooze', { item_key: item.id, until });
+      const { project } = await api.post(
+        '/api/notifications/snooze',
+        keys ? { item_key: item.id, item_keys: keys, until } : { item_key: item.id, until },
+      );
       if (project) setUndoItem({ id: item.id, title: item.title, snoozedLabel: label, until, project });
       nc.reload({ silent: true });
     } catch (err) {
@@ -242,7 +258,9 @@ export default function NotificationCenterDrawer() {
   };
 
   const dismissAllVisible = async () => {
-    const keys = visibleItems.filter((i) => !i.dismissed).map((i) => i.id);
+    const keys = visibleItems
+      .filter((i) => !i.dismissed)
+      .flatMap((i) => (Array.isArray(i.meta?.item_keys) && i.meta.item_keys.length ? i.meta.item_keys : [i.id]));
     if (!keys.length) return;
     setBusyKey('dismiss-all');
     setActionError(null);
@@ -287,7 +305,7 @@ export default function NotificationCenterDrawer() {
     }
   };
 
-  const OPTIMISTIC_ACTIONS = new Set(['task_done', 'email_done', 'call_read', 'call_archive', 'reject']);
+  const OPTIMISTIC_ACTIONS = new Set(['task_done', 'email_done', 'whatsapp_read', 'call_read', 'call_archive', 'reject']);
 
   const runAction = async (item, action) => {
     if (action.kind === 'navigate') {
@@ -335,6 +353,8 @@ export default function NotificationCenterDrawer() {
         window.dispatchEvent(new Event('nectar:approvals'));
       } else if (action.id === 'email_done') {
         await api.patch(`/api/email/${encodeURIComponent(item.record_id)}`, { status: 'done' });
+      } else if (action.id === 'whatsapp_read') {
+        await api.patch(`/api/whatsapp/threads/${encodeURIComponent(item.meta?.thread_phone || item.record_id)}`, { status: 'read' });
       } else if (action.id === 'call_read') {
         await api.post(`/api/calls/${encodeURIComponent(item.record_id)}/read`);
       } else if (action.id === 'call_archive') {
@@ -412,7 +432,16 @@ export default function NotificationCenterDrawer() {
           {/* Filter & bulk bar */}
           {session.status === 'ready' && (
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-paper/40 px-4 py-2 text-xs">
-              <Segmented label="Show" value={filterMode} onChange={setFilterMode} options={[{ value: 'all', label: `All (${total})` }, { value: 'urgent', label: 'Urgent' }]} />
+              <Segmented
+                label="Show"
+                value={filterMode}
+                onChange={setFilterMode}
+                options={[
+                  { value: 'all', label: `All (${total})` },
+                  { value: 'urgent', label: 'Urgent' },
+                  { value: 'messages', label: messagesCount > 0 ? `Messages (${messagesCount})` : 'Messages' },
+                ]}
+              />
               <div className="flex items-center gap-2">
                 {dismissedCount > 0 && (
                   <TextButton tone="muted" onClick={() => nc.setShowDismissed((v) => !v)}>{nc.showDismissed ? 'Hide dismissed' : `Show dismissed (${dismissedCount})`}</TextButton>
@@ -484,10 +513,12 @@ export default function NotificationCenterDrawer() {
             ) : visibleItems.length === 0 ? (
               <EmptyState
                 icon="check"
-                title={filterMode === 'urgent' ? 'No urgent notifications' : 'All caught up'}
+                title={filterMode === 'urgent' ? 'No urgent notifications' : filterMode === 'messages' ? 'No message updates' : 'All caught up'}
                 body={filterMode === 'urgent'
                   ? 'Nothing urgent or awaiting approval right now.'
-                  : 'Nothing needs your attention right now.'}
+                  : filterMode === 'messages'
+                    ? 'No email, WhatsApp, or call updates right now.'
+                    : 'Nothing needs your attention right now.'}
                 action={dismissedCount > 0 && !nc.showDismissed ? (
                   <TextButton onClick={() => nc.setShowDismissed(true)}>
                     Show {dismissedCount} dismissed item{dismissedCount === 1 ? '' : 's'}
