@@ -118,9 +118,12 @@ export async function recipients(db, { contacts: seesContacts = true } = {}) {
 // ----- Invoices -----
 
 const SELECT = `SELECT s.*, i.status AS freeagent_status, i.freeagent_url, row_to_json(i) AS copy, f.subdomain, f.environment, p.name AS property_name,
-    n.name AS sender_name, n.entity_id AS sender_entity_id, n.person_id AS sender_person_id, n.freeagent_entity_id
+    n.name AS sender_name, n.entity_id AS sender_entity_id, n.person_id AS sender_person_id, n.freeagent_entity_id,
+    bt.description AS bank_transaction_description, bt.amount AS bank_transaction_amount, bt.dated_on AS bank_transaction_date,
+    ba.name AS bank_account_name, bte.name AS bank_entity_name
   FROM sales_invoices s JOIN invoice_senders n ON n.id = s.sender_id LEFT JOIN properties p ON p.id = s.property_id
-  LEFT JOIN invoices i ON i.id = s.freeagent_invoice_id LEFT JOIN freeagent_connections f ON f.entity_id = i.entity_id`;
+  LEFT JOIN invoices i ON i.id = s.freeagent_invoice_id LEFT JOIN freeagent_connections f ON f.entity_id = i.entity_id
+  LEFT JOIN bank_transactions bt ON bt.id = s.bank_transaction_id LEFT JOIN bank_accounts ba ON ba.id = bt.bank_account_id LEFT JOIN entities bte ON bte.id = bt.entity_id`;
 const shown = ({ subdomain, environment, freeagent_url, copy, ...r }) => ({
   ...r,
   ...(copy && {
@@ -276,13 +279,21 @@ async function makeFile(db, id, { actor, storage }) {
 }
 
 /** Paid, or not after all, for invoices FreeAgent doesn't have. */
-export async function setPaid(db, id, { paid_on = today(), paid = true } = {}, { actor }) {
+export async function setPaid(db, id, { paid_on = today(), paid = true, bank_transaction_id = null } = {}, { actor }) {
   if (paid && !DATE.test(paid_on || '')) throw badRequest('Enter the date it was paid');
+  const txId = paid && bank_transaction_id ? String(bank_transaction_id).trim() : null;
   await db.transaction(async (tx) => {
     const before = await locked(tx, id);
     if (before.status !== (paid ? 'issued' : 'paid')) throw conflict(paid ? 'Only an issued invoice can be marked paid' : 'This invoice isn’t marked paid');
     if (before.freeagent_invoice_id && !(await tx.query('SELECT removed_at FROM invoices WHERE id = $1', [before.freeagent_invoice_id])).rows[0]?.removed_at) throw conflict('FreeAgent says when this one is paid. Explain the payment there, then press Refresh.');
-    const after = (await tx.query('UPDATE sales_invoices SET status = $2, paid_on = $3, updated_at = now() WHERE id = $1 RETURNING *', [id, paid ? 'paid' : 'issued', paid ? paid_on : null])).rows[0];
+    if (txId) {
+      const exists = (await tx.query('SELECT id FROM bank_transactions WHERE id = $1', [txId])).rows[0];
+      if (!exists) throw badRequest('Bank transaction not found');
+    }
+    const after = (await tx.query(
+      'UPDATE sales_invoices SET status = $2, paid_on = $3, bank_transaction_id = $4, updated_at = now() WHERE id = $1 RETURNING *',
+      [id, paid ? 'paid' : 'issued', paid ? paid_on : null, paid ? txId : null],
+    )).rows[0];
     await audit(tx, { actor, action: paid ? 'paid' : 'unpaid', recordType: TYPE, recordId: id, before, after });
   });
   return getSale(db, id);

@@ -6,7 +6,7 @@ export const MAX_MOBILE_NAV_ITEMS = 5;
 export const MOBILE_NAV_CATALOG = [
   { id: 'today', label: 'Today', mobileLabel: 'Today', href: '#/', group: 'Today' },
   { id: 'dashboards', label: 'Dashboards', mobileLabel: 'Dashboards', href: '#/dashboards', group: 'Dashboards' },
-  { id: 'reports', label: 'Reports', mobileLabel: 'Reports', href: '#/reports', group: 'Dashboards' },
+  { id: 'reports', label: 'Report Marketplace', mobileLabel: 'Marketplace', href: '#/reports', group: 'Dashboards' },
   { id: 'history', label: 'History', mobileLabel: 'History', href: '#/history', group: 'System' },
   { id: 'email', label: 'Email', mobileLabel: 'Inbox', href: '#/email', group: 'Inbox' },
   { id: 'calls', label: 'Calls', mobileLabel: 'Calls', href: '#/calls', group: 'Inbox' },

@@ -12,7 +12,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { chatJson } from '../ai.js';
 import { complete, createApproval, decide } from '../approvals.js';
 import { badRequest, conflict, HttpError, notFound } from '../errors.js';
-import { resolveAiForFunction } from '../hermes.js';
+import { researchAgent, resolveAiForFunction } from '../hermes.js';
 import { newId } from '../ids.js';
 import { certificateCounts } from '../certificates.js';
 import { loadDealStages, setting } from '../settings.js';
@@ -158,10 +158,11 @@ export async function createRecipe(db, body, { actor = 'owner', agentKeyId = nul
   const attachedRecordId = body.attached_record_id ?? body.attachedRecordId ?? null;
   const hiddenAfter = body.hidden_after ?? body.hiddenAfter ?? (isOneShot ? new Date(Date.now() + 90 * 86400000).toISOString() : null);
   const expiresAt = body.expires_at ?? body.expiresAt ?? null;
+  const defaultAiAgent = (body.default_ai_agent ?? body.defaultAiAgent ?? null) || null;
 
   const { rows } = await db.query(
-    `INSERT INTO recipes (id, slug, name, description, version, enabled, is_example, is_one_shot, attached_record_type, attached_record_id, hidden_after, expires_at, trigger, inputs, limits, steps, tags, created_by, agent_key_id, marketplace_source, owner_user_id)
-     VALUES ($1, $2, $3, $4, 1, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, owner_user_for($17))
+    `INSERT INTO recipes (id, slug, name, description, version, enabled, is_example, is_one_shot, attached_record_type, attached_record_id, hidden_after, expires_at, trigger, inputs, limits, steps, tags, created_by, agent_key_id, marketplace_source, owner_user_id, default_ai_agent)
+     VALUES ($1, $2, $3, $4, 1, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, owner_user_for($17), $20)
      RETURNING *`,
     [
       id,
@@ -180,6 +181,7 @@ export async function createRecipe(db, body, { actor = 'owner', agentKeyId = nul
       JSON.stringify(limits),
       JSON.stringify(body.steps || []),
       Array.isArray(body.tags) ? body.tags : [], actor, agentKeyId, marketplaceSource,
+      defaultAiAgent ? String(defaultAiAgent).trim() : null,
     ],
   );
   const created = rows[0];
@@ -229,6 +231,10 @@ export async function updateRecipe(db, id, body, { actor = 'owner', takeOver = f
   const expiresAt = next.expires_at !== undefined
     ? next.expires_at
     : (next.expiresAt !== undefined ? next.expiresAt : before.expires_at);
+  const rawAgent = body.default_ai_agent !== undefined
+    ? body.default_ai_agent
+    : (body.defaultAiAgent !== undefined ? body.defaultAiAgent : before.default_ai_agent);
+  const defaultAiAgent = rawAgent ? String(rawAgent).trim() : null;
 
   const { rows } = await db.query(
     `UPDATE recipes SET
@@ -236,7 +242,8 @@ export async function updateRecipe(db, id, body, { actor = 'owner', takeOver = f
        is_one_shot = $7, attached_record_type = $8, attached_record_id = $9, hidden_after = $10, expires_at = $11,
        trigger = $12, inputs = $13, limits = $14, steps = $15, tags = $16, updated_at = now(),
        agent_key_id = CASE WHEN $17 THEN NULL ELSE agent_key_id END,
-       send_override = CASE WHEN $18 THEN send_override END
+       send_override = CASE WHEN $18 THEN send_override END,
+       default_ai_agent = $19
      WHERE id = $1 RETURNING *`,
     [
       before.id,
@@ -258,6 +265,7 @@ export async function updateRecipe(db, id, body, { actor = 'owner', takeOver = f
       takeOver,
       // "Send without asking me" was accepted for these exact steps, so any change to them cancels it.
       recipeFingerprint(before) === recipeFingerprint({ steps: next.steps, trigger: next.trigger, inputs: next.inputs, attached_record_id: attachedRecordId }),
+      defaultAiAgent,
     ],
   );
   const updated = rows[0];
@@ -1793,7 +1801,20 @@ async function executeIfAction(db, run, sr, rule, ctx, { providers, now }) {
 
 // --- Step Execution (all step types) ---
 
-async function executeStep(db, run, sr, step, { providers, now, baseUrl, steps = [], logger = null }) {
+export async function resolveRecipeStepAi(db, { stepAgent = null, recipeAgent = null, fn = 'recipes', env = process.env } = {}) {
+  const chosen = String(stepAgent || recipeAgent || '').trim();
+  if (chosen) {
+    try {
+      const resolved = await researchAgent(db, chosen, env);
+      if (resolved?.url && resolved?.model) return { ...resolved, agentId: chosen };
+    } catch {
+      // Fall through to default function agent if the explicitly picked agent is unavailable.
+    }
+  }
+  return resolveAiForFunction(db, fn, { env });
+}
+
+async function executeStep(db, run, sr, step, { providers, now, baseUrl, steps = [], recipe = null, logger = null }) {
   const ctx = {
     ...(run.context || {}),
     inputs: run.inputs || {},
@@ -1932,7 +1953,7 @@ async function executeStep(db, run, sr, step, { providers, now, baseUrl, steps =
       const what = String(cfg.what || '').trim();
       if (!what) throw badRequest('Say what to look for.');
       if (run.dry_run) return { status: 'succeeded', output: sampleResults({ what, count }) };
-      const args = { what, near: cfg.near ? String(cfg.near) : null, miles: Number(cfg.withinMiles) || null, count, needEmail: cfg.needEmail !== false, save: cfg.saveAsContacts === true };
+      const args = { what, near: cfg.near ? String(cfg.near) : null, miles: Number(cfg.withinMiles) || null, count, needEmail: cfg.needEmail !== false, save: cfg.saveAsContacts === true, agent: cfg.agent || recipe?.default_ai_agent || null };
       const found = await lookInBackground(db, { key: `research:${sr.idempotency_key}:${sr.attempt || 1}`, args, ...(providers.findOnline ? { run: providers.findOnline } : {}) });
       if (!found) return { status: 'deferred', wakeAt: new Date(now.getTime() + 15000).toISOString(), error: 'Looking online. This can take a few minutes.', reason: 'research' };
       return { status: 'succeeded', output: found };
@@ -2477,6 +2498,9 @@ async function executeStep(db, run, sr, step, { providers, now, baseUrl, steps =
     }
 
     case 'ai.decide': {
+      const aiOverride = (cfg.agent || recipe?.default_ai_agent)
+        ? await resolveRecipeStepAi(db, { stepAgent: cfg.agent, recipeAgent: recipe?.default_ai_agent, fn: 'recipes' })
+        : null;
       const result = cfg.requireResult && run.dry_run ? {summary:'Dry run · AI review skipped.'} : await providers.llm.decide({
         requireResult: cfg.requireResult === true,
         prompt: cfg.prompt || step.name,
@@ -2486,6 +2510,7 @@ async function executeStep(db, run, sr, step, { providers, now, baseUrl, steps =
         } : ctx,
         options: cfg.options || null,
         schema: cfg.schema || null,
+        ai: aiOverride,
       });
       const rules = Array.isArray(rawConfig.rules) ? rawConfig.rules : [];
       const actionsTaken = [];
@@ -2495,6 +2520,7 @@ async function executeStep(db, run, sr, step, { providers, now, baseUrl, steps =
           rules,
           context: { ...ctx, steps: { ...(ctx.steps || {}), [step.id]: { output: result } } },
           prompt: cfg.prompt || step.name || '',
+          ai: aiOverride,
         });
         for (const idx of evalRes.matchedIndices || []) {
           const rule = rules[idx];
@@ -2938,9 +2964,11 @@ export async function aiStageReview(db, { run, recipe, step, stepRun, output, as
   try {
     if (run?.inputs?.enableAiReview === false || recipe?.limits?.enableAiReview === false) return null;
     const defaults = (await setting(db, 'agent_defaults')) || {};
-    const agent = defaults.recipe_review || defaults.recipes || defaults.research || defaults.chat || '';
+    const agent = recipe?.default_ai_agent || defaults.recipe_review || defaults.recipes || defaults.research || defaults.chat || '';
     const checkedAt = now.toISOString();
-    const resolvedAi = await resolveAiForFunction(db, 'recipe_review', { fallbackAi: askAi });
+    const resolvedAi = recipe?.default_ai_agent
+      ? await resolveRecipeStepAi(db, { recipeAgent: recipe.default_ai_agent, fn: 'recipe_review' })
+      : await resolveAiForFunction(db, 'recipe_review', { fallbackAi: askAi });
 
     let review = null;
     if ((!run.dry_run || run?.inputs?.enableAiReview === true) && resolvedAi?.url && resolvedAi?.model) {
@@ -3267,6 +3295,7 @@ export async function tickScheduler(
         now: new Date(nowIso),
         baseUrl,
         steps,
+        recipe,
         logger,
       });
 

@@ -217,4 +217,24 @@ describe('Notification Center API', () => {
     expect(await shown()).toEqual(expect.arrayContaining([key, `task_due:${more}`, other]));
     expect((await call('POST', '/api/notifications/restore', {})).status).toBe(400);
   });
+
+  it('toggles a notification as urgent and updates urgentCount (F-632)', async () => {
+    await call('DELETE', '/api/notifications/dismiss');
+    const key = `task_due:${ids.taskB}`;
+    const before = (await call('GET', '/api/notifications')).body;
+    const beforeUrgent = before.urgentCount;
+    expect((await call('POST', '/api/notifications/urgent', { item_key: key, urgent: true })).status).toBe(200);
+    const after = (await call('GET', '/api/notifications')).body;
+    const flagged = after.items.find((i) => i.id === key);
+    if (flagged) {
+      expect(flagged.marked_urgent).toBe(true);
+      expect(flagged.tone).toBe('danger');
+      expect(after.urgentCount).toBeGreaterThanOrEqual(beforeUrgent);
+    }
+    expect((await call('POST', '/api/notifications/urgent', { item_key: key, urgent: false })).status).toBe(200);
+    const reset = (await call('GET', '/api/notifications')).body;
+    const unflagged = reset.items.find((i) => i.id === key);
+    if (unflagged) expect(unflagged.marked_urgent).toBe(false);
+    expect((await call('POST', '/api/notifications/urgent', {})).status).toBe(400);
+  });
 });

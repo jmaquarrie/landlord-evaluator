@@ -187,7 +187,17 @@ export default function TaskEditorModal({
           <Select label="Priority" {...field('priority')} options={options(priorities)} />
           {task.id && pickProject}
         </Fields>
-        {task.id && task.project_id && !moving && <a className="inline-block text-sm font-medium text-ink hover:underline" onClick={close} href={`#/project/${task.project_id}`}>Open {project?.name || 'project'}</a>}
+        {task.id && (task.project_id && !moving || taskData.deal_id || project?.deal_id || taskData.viewing_id) && (
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm font-medium">
+            {task.project_id && !moving && <a className="text-ink hover:underline" onClick={close} href={`#/project/${task.project_id}`}>Open {project?.name || 'project'}</a>}
+            {(taskData.deal_id || project?.deal_id) && (
+              <a className="text-ink underline decoration-edge underline-offset-2 hover:text-brand" onClick={close} href={`#/deal/${encodeURIComponent(taskData.deal_id || project?.deal_id)}`}>Open deal</a>
+            )}
+            {taskData.viewing_id && (
+              <a className="text-ink underline decoration-edge underline-offset-2 hover:text-brand" onClick={close} href={`#/viewings/${encodeURIComponent(taskData.viewing_id)}`}>Open viewing</a>
+            )}
+          </div>
+        )}
         {moving && <p className="text-xs text-amber-800">Saving moves this task and its subtasks to the new project. Links to tasks left behind are removed.</p>}
         {loc && <div className="space-y-2 text-sm">
           <a className="text-ink underline decoration-edge underline-offset-2" onClick={close} href={'#/property/'+loc.propertyId+'/floor-plan?floor='+encodeURIComponent(loc.floorId)+'&spot='+encodeURIComponent(loc.key)}>{loc.label}</a>

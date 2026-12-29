@@ -168,11 +168,17 @@ describe('GET /api/reports/project-costs', () => {
     const r = (await call('GET', '/api/reports/project-costs')).body;
     expect(r.projects.map((p) => p.name)).toEqual(['New roof', 'Not priced yet', 'Secret Refurb Project']);
     expect(r.projects[0]).toMatchObject({ works: 8000, estimate: 8000, spent: 0, needed: 8000, over: 0, unpriced: false });
-    expect(r.projects[1]).toMatchObject({ unpriced: true, needed: 0 });
+    expect(r.projects[1]).toMatchObject({ unpriced: false, works: 0, estimate: 0, needed: 0 });
     expect(r.projects[2]).toMatchObject({ estimate: 2000, spent: 3200, over: 1200, needed: 0 });
-    expect(r.totals).toEqual({ count: 3, unpriced: 1, estimate: 10000, spent: 3200, needed: 8000 });
+    expect(r.totals).toEqual({ count: 3, unpriced: 0, estimate: 10000, spent: 3200, needed: 8000 });
     expect((await call('GET', '/api/today/briefing')).body.totals.committed).toBe(8000);
+    expect((await call('GET', '/api/today/briefing')).body.totals.hasIncompleteCosts).toBe(false);
     expect((await call('GET', `/api/reports/project-costs?entity_id=${ids.ltd}`)).body.totals.count).toBe(1);
+    const closedBudget = (await call('PATCH', `/api/projects/${extra.id}`, { stage: 'Completed' })).body;
+    const b = (await call('GET', `/api/projects/${closedBudget.id}/budget`)).body;
+    expect(b.closed).toBe(true);
+    expect(b.totals.budget).toBe(b.totals.actual);
+    expect(b.totals.remaining).toBe(0);
     await call('DELETE', `/api/projects/${extra.id}`); await call('DELETE', `/api/projects/${bare.id}`);
   });
   it('keeps project names from someone who only has Finance, and all of it from someone who only has Work', async () => {
