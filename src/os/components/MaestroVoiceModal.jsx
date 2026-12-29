@@ -5,9 +5,10 @@ import { apiBase, getServerConfig } from '../../state/sync.js';
 import { api } from '../api.js';
 import { navigate } from '../../router.js';
 import { pageContext } from '../pages/ChatPage.jsx';
+import MaestroPresenceCanvas from './MaestroPresenceCanvas.jsx';
 
 const BAR_COUNT = 9;
-const REST_HEIGHTS = [18, 28, 38, 46, 52, 46, 38, 28, 18];
+const REST_HEIGHTS = [20, 32, 48, 66, 82, 66, 48, 32, 20];
 
 function speechCtor() {
   if (typeof window === 'undefined') return null;
@@ -41,7 +42,15 @@ function formatWhen(iso) {
   return d.toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 }
 
+// Subtle SVG satin grain overlay (static, cached by browser, zero per-frame cost).
+const FROST_GRAIN =
+  'url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%27120%27 height=%27120%27%3E%3Cfilter id=%27n%27%3E%3CfeTurbulence type=%27fractalNoise%27 baseFrequency=%270.85%27 numOctaves=%272%27 stitchTiles=%27stitch%27/%3E%3C/filter%3E%3Crect width=%27100%25%27 height=%27100%25%27 filter=%27url(%23n)%27 opacity=%270.5%27/%3E%3C/svg%3E")';
+
 function VoiceWaveform({ mode, levels }) {
+  let sum = 0;
+  for (let i = 0; i < BAR_COUNT; i += 1) sum += levels[i] ?? REST_HEIGHTS[i];
+  const energy = Math.max(0, Math.min(1, (sum / BAR_COUNT - 20) / 60));
+
   return (
     <div
       role="status"
@@ -55,26 +64,56 @@ function VoiceWaveform({ mode, levels }) {
               ? 'Property Maestro speaking'
               : 'Ready'
       }
-      className="panel-inset flex h-20 items-center justify-center gap-1.5 p-3"
+      className="relative flex h-52 w-full items-center justify-center overflow-hidden rounded-xl border border-white/15 bg-neutral-950 sm:h-56"
+      style={{ backgroundColor: '#060607' }}
     >
-      {Array.from({ length: BAR_COUNT }, (_, i) => {
-        const pct = Math.max(12, Math.min(100, Math.round(levels[i] ?? REST_HEIGHTS[i])));
-        return (
-          <span
-            key={i}
-            aria-hidden="true"
-            className={cx(
-              'w-1.5 rounded-full transition-[height,background-color] duration-75',
-              mode === 'listening' || mode === 'speaking'
-                ? 'bg-brand'
-                : mode === 'thinking'
-                  ? 'bg-brand/60'
-                  : 'bg-muted/35',
-            )}
-            style={{ height: `${pct}%` }}
-          />
-        );
-      })}
+      {/* Layer 1: animated 3D monochrome profile behind the glass */}
+      <MaestroPresenceCanvas mode={mode} energy={energy} />
+
+      {/* Layer 2: heavy satin frosted glass wash & edge sheen */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0"
+        style={{
+          background:
+            'radial-gradient(ellipse 75% 70% at 50% 48%, rgba(255,255,255,0.03) 0%, rgba(18,18,20,0.22) 68%, rgba(6,6,7,0.52) 100%), linear-gradient(155deg, rgba(255,255,255,0.08) 0%, rgba(255,255,255,0.01) 36%, rgba(255,255,255,0.03) 100%)',
+          boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.14), inset 0 -1px 0 rgba(255,255,255,0.05)',
+        }}
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 opacity-[0.06]"
+        style={{ backgroundImage: FROST_GRAIN, backgroundSize: '120px 120px' }}
+      />
+
+      {/* Layer 3: crisp unblurred waveform bars floating in front of the glass */}
+      <div className="relative z-10 flex h-28 items-center justify-center gap-2 sm:h-32 sm:gap-2.5">
+        {Array.from({ length: BAR_COUNT }, (_, i) => {
+          const pct = Math.max(14, Math.min(100, Math.round(levels[i] ?? REST_HEIGHTS[i])));
+          return (
+            <span
+              key={i}
+              aria-hidden="true"
+              className={cx(
+                'w-2 rounded-full transition-[height,opacity] duration-75 sm:w-2.5',
+                mode === 'listening' || mode === 'speaking'
+                  ? 'opacity-100'
+                  : mode === 'thinking'
+                    ? 'opacity-80'
+                    : 'opacity-90',
+              )}
+              style={{
+                height: `${pct}%`,
+                background: 'linear-gradient(180deg, #FFFFFF 0%, #D4D4D8 100%)',
+                boxShadow:
+                  mode === 'listening' || mode === 'speaking'
+                    ? '0 2px 12px rgba(0,0,0,0.45), 0 0 10px rgba(255,255,255,0.22)'
+                    : '0 2px 10px rgba(0,0,0,0.42)',
+              }}
+            />
+          );
+        })}
+      </div>
     </div>
   );
 }
