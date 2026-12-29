@@ -1,0 +1,55 @@
+import { expect, test } from './app.mjs';
+
+test('local microphone and briefing use only NectarOS speech routes', async ({ open, page }) => {
+  let transcripts = 0, replies = 0, chats = 0;
+  await page.addInitScript(() => {
+    navigator.mediaDevices.getUserMedia = async () => {
+      const ctx = new AudioContext();
+      const tone = ctx.createOscillator();
+      const output = ctx.createMediaStreamDestination();
+      tone.connect(output);
+      tone.start();
+      tone.stop(ctx.currentTime + 1.5);
+      return output.stream;
+    };
+    window.SpeechRecognition = class { constructor() { throw Error('Unexpected browser dictation'); } };
+  });
+  await page.route('**/api/maestro/brief', route => route.fulfill({json:{
+    settings:{voiceProvider:'local'}, snapshot:{facts:{},summary:'Your repair is complete.'},
+  }}));
+  await page.route('**/api/hermes/chat',route=>{chats++;return route.abort();});
+  await page.route('**/api/maestro/transcribe',route=>{
+    expect(route.request().postDataBuffer().length).toBeGreaterThan(16000);
+    transcripts++;
+    return route.fulfill({json:{text:'Read my briefing.'}});
+  });
+  await page.route('**/api/maestro/speak',route=>{
+    expect(route.request().postDataJSON()).toEqual({text:'Your repair is complete.',provider:'local'});
+    replies++;
+    const wave=Buffer.alloc(3244);
+    wave.write('RIFF');
+    wave.writeUInt32LE(3236,4);
+    wave.write('WAVEfmt ',8);
+    wave.writeUInt32LE(16,16);
+    wave.writeUInt16LE(1,20);
+    wave.writeUInt16LE(1,22);
+    wave.writeUInt32LE(16000,24);
+    wave.writeUInt32LE(32000,28);
+    wave.writeUInt16LE(2,32);
+    wave.writeUInt16LE(16,34);
+    wave.write('data',36);
+    wave.writeUInt32LE(3200,40);
+    return route.fulfill({body:wave,contentType:'audio/wav'});
+  });
+  const errors=await open('/');
+  await page.evaluate(()=>window.dispatchEvent(new Event('nectar:voice-maestro')));
+  const modal=page.getByRole('dialog',{name:'Property Maestro'});
+  await modal.getByRole('button',{name:'Talk',exact:true}).click();
+  await expect(modal.getByText('Your repair is complete.')).toBeVisible();
+  await expect.poll(()=>replies).toBe(1);
+  await modal.getByRole('button',{name:'Read briefing locally'}).click();
+  await expect.poll(()=>replies).toBe(2);
+  expect(transcripts).toBe(1);
+  expect(chats).toBe(0);
+  expect(errors).toEqual([]);
+});

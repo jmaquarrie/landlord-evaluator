@@ -28,7 +28,7 @@ beforeAll(async () => {
     db,
     attachmentsDir: path.join(dir, 'files'),
     fetchImpl: (...args) => mockFetch(...args),
-    agent: { env: {}, notify: null, askAi: null },
+    agent: { env: {MAESTRO_LOCAL_URL:'http://speech:8091'}, notify: null, askAi: null },
   });
 });
 
@@ -237,4 +237,26 @@ describe('Property Maestro', () => {
     expect(tickOut.maestro_brief).toBeTruthy();
     expect(tickOut.maestro_brief.via).toBe('rules');
   });
+});
+
+it('uses only the local worker for voice, without forwarding cloud credentials', async () => {
+  const voice = await call('PUT','/api/maestro/settings',{voiceProvider:'local',localVoice:'bm_lewis'});
+  expect(voice.body.localVoice).toBe('bm_lewis');
+  const requests=[];
+  mockFetch=async(url,init)=>{
+    requests.push({url,init});
+    return url.endsWith('/speak') ? new Response('RIFF0000WAVE') : Response.json({text:'Check my rent'});
+  };
+  const audio = await call('POST','/api/maestro/speak',{text:'Sample',provider:'local'});
+  expect(audio.headers['content-type']).toContain('audio/wav');
+  const input=payload=>app.inject({method:'POST',url:'/api/maestro/transcribe',headers:{'content-type':'application/octet-stream'},payload});
+  expect((await input(Buffer.alloc(3))).statusCode).toBe(400);
+  expect((await input(Buffer.alloc(1440002))).statusCode).toBe(413);
+  expect((await input(Buffer.alloc(32000))).json()).toEqual({text:'Check my rent'});
+  expect(requests.map(r=>r.url)).toEqual(['http://speech:8091/speak','http://speech:8091/transcribe']);
+  expect(JSON.parse(requests[0].init.body).voice).toBe('bm_lewis');
+  for (const r of requests) expect(r.init.headers.authorization).toBeUndefined();
+  await call('PUT','/api/maestro/settings',{voiceProvider:'browser'});
+  expect((await call('POST','/api/maestro/speak',{text:'Sample',provider:'local'})).status).toBe(400);
+  expect((await input(Buffer.alloc(32000))).statusCode).toBe(400);
 });
