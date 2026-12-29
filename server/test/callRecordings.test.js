@@ -1,4 +1,5 @@
 // Recordings are fetched from Vapi with its key; numbers and models are sent the way Vapi accepts.
+import { approvedToSend } from './approved.js';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -102,9 +103,9 @@ it('sends numbers in the +44 form, however they were typed', async () => {
   expect(normalizePhone('+1 212 555 0100')).toBe('+12125550100');
   const sent = [];
   const post = async (_u, init) => { sent.push(init.body); return Response.json({ id: 'n1', sid: 's1', status: 'queued' }); };
-  await new VapiCallProvider({ apiKey: 'k', phoneNumberId: 'p', fetchImpl: post }).placeCall({ to: '07700 900001' });
+  await new VapiCallProvider({ apiKey: 'k', phoneNumberId: 'p', fetchImpl: post }).placeCall({ to: '07700 900001', brief: 'Hello', clearance: await approvedToSend(db, { channel: 'call', to: '07700 900001', body: 'Hello' }) });
   expect(JSON.parse(sent[0]).customer.number).toBe('+447700900001');
-  await new TwilioSmsProvider({ accountSid: 'a', authToken: 'b', fromNumber: '+447700900009', fetchImpl: post }).sendSms({ to: '07700 900001', body: 'Hi' });
+  await new TwilioSmsProvider({ accountSid: 'a', authToken: 'b', fromNumber: '+447700900009', fetchImpl: post }).sendSms({ to: '07700 900001', body: 'Hi', clearance: await approvedToSend(db, { channel: 'text', to: '07700 900001', body: 'Hi' }) });
   expect(new URLSearchParams(sent[1]).get('To')).toBe('+447700900001');
   expect((await queueCall(db, { providerCallId: 'q1' }, { phone: '07700 900001', now: new Date() })).to_number).toBe('+447700900001');
 });
@@ -112,9 +113,9 @@ it('sends numbers in the +44 form, however they were typed', async () => {
 it('names a model when no assistant is saved, for calls out and calls in', async () => {
   const sent = [];
   const make = (more) => new VapiCallProvider({ apiKey: 'k', phoneNumberId: 'p', fetchImpl: async (_u, init) => { sent.push(JSON.parse(init.body)); return Response.json({ id: `n${sent.length}` }); }, ...more });
-  await make().placeCall({ to: '+447700900001', brief: 'Hello' });
+  await make().placeCall({ to: '+447700900001', brief: 'Hello', clearance: await approvedToSend(db, { channel: 'call', to: '+447700900001', body: 'Hello' }) });
   expect(sent[0].assistant.model).toMatchObject({ provider: 'vapi', model: 'sapien', messages: [{ role: 'system' }] });
-  await make({ model: 'openai/gpt-6-luna' }).placeCall({ to: '+447700900001' });
+  await make({ model: 'openai/gpt-6-luna' }).placeCall({ to: '+447700900001', brief: 'Hello', clearance: await approvedToSend(db, { channel: 'call', to: '+447700900001', body: 'Hello' }) });
   expect(sent[1].assistant.model).toMatchObject({ provider: 'openai', model: 'gpt-6-luna' });
   expect(make().parseWebhook({ type: 'assistant-request' }).assistantResponse.assistant.model).toMatchObject({ provider: 'vapi', model: 'sapien' });
 });
@@ -127,13 +128,13 @@ it('gives every call the routine from Settings, after the safety rules and befor
     .toEqual({ introduction: 'Say who you want to speak to', ending: 'Say goodbye and hang up' });
   const sent = [];
   const fetchImpl = async (_u, init) => { if (init.body) sent.push(JSON.parse(init.body)); return Response.json({ id: 'n1', model: { provider: 'openai', model: 'm' } }); };
-  await new VapiCallProvider({ db, apiKey: 'k', phoneNumberId: 'p', fetchImpl }).placeCall({ to: '+447700900001', brief: 'Ask for a quote' });
+  await new VapiCallProvider({ db, apiKey: 'k', phoneNumberId: 'p', fetchImpl }).placeCall({ to: '+447700900001', brief: 'Ask for a quote', clearance: await approvedToSend(db, { channel: 'call', to: '+447700900001', body: 'Ask for a quote' }) });
   const { messages: [{ content }], tools } = sent[0].assistant.model;
   const order = ['NO PAYMENTS RULE', 'Introductions: Say who you want to speak to', 'Ending and hanging up: Say goodbye', 'CALL BRIEF:\nAsk for a quote'].map((t) => content.indexOf(t));
   expect(order).toEqual([...order].sort((a, b) => a - b));
   expect(order[0]).toBeGreaterThan(-1);
   expect(tools).toEqual([{ type: 'endCall' }]);
-  await new VapiCallProvider({ db, apiKey: 'k', phoneNumberId: 'p', assistantId: 'saved', fetchImpl }).placeCall({ to: '+447700900001' });
+  await new VapiCallProvider({ db, apiKey: 'k', phoneNumberId: 'p', assistantId: 'saved', fetchImpl }).placeCall({ to: '+447700900001', brief: 'Hello', clearance: await approvedToSend(db, { channel: 'call', to: '+447700900001', body: 'Hello' }) });
   expect(sent[1].assistantOverrides.model.tools).toBeUndefined();
   await put({});
 });

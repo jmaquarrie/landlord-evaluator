@@ -4,6 +4,7 @@
 import { randomBytes } from 'node:crypto';
 import { audit } from './audit.js';
 import { sameSecret } from './auth.js';
+import { useClearance } from './sendGate.js';
 import { badRequest, HttpError } from './errors.js';
 import { takeCalendars, takeEvents } from './googleCalendars.js';
 import { ingestEmail } from './email.js';
@@ -261,7 +262,8 @@ export async function syncDirectGmail(db, env = process.env, { fetchImpl = fetch
   return { mailbox, scanned: messages.length, imported, skipped };
 }
 
-export async function sendDirectGmail(db, env = process.env, { to, cc, subject, body, html, inReplyTo, references, from, files = [] }, { fetchImpl = fetch } = {}) {
+export async function sendDirectGmail(db, env = process.env, { to, cc, subject, body, html, inReplyTo, references, from, files = [], clearance }, { fetchImpl = fetch } = {}) {
+  useClearance(clearance, { channel: 'email', to, subject, body });
   const token = await getAccessToken(db, env, fetchImpl);
   const metaRaw = await readSecret(db, SECRET_META);
   const mailbox = from || (metaRaw ? JSON.parse(metaRaw)?.email : '') || '';

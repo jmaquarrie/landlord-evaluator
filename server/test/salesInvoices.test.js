@@ -1,4 +1,5 @@
 // Invoices sent by a person or an owner: numbers, issuing, the PDF, FreeAgent (faked) and the email that carries the file.
+import { approvedToSend } from './approved.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { mkdtemp } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
@@ -389,7 +390,7 @@ describe('invoices', () => {
       const { seal } = await import('../src/domain/secrets.js');
       const names = [...readFileSync(new URL('../src/domain/googleDirect.js', import.meta.url), 'utf8').matchAll(/const SECRET_\w+ = '([^']+)'/g)].map((m) => m[1]);
       for (const n of names) await db.query('INSERT INTO app_secrets (name, value) VALUES ($1, $2) ON CONFLICT (name) DO UPDATE SET value = excluded.value', [n, seal(/meta/.test(n) ? JSON.stringify({ email: FROM }) : JSON.stringify({ refresh_token: 'r' }))]);
-      await sendDirectGmail(db, env, { to: 'priya@agent.test', subject: 'Invoice', body: 'Attached £5.', files: [{ filename: 'a "b".pdf', mime: 'application/pdf', data: Buffer.from('%PDF-x') }] }, { fetchImpl });
+      await sendDirectGmail(db, env, { to: 'priya@agent.test', subject: 'Invoice', body: 'Attached £5.', clearance: await approvedToSend(db, { channel: 'email', to: 'priya@agent.test', subject: 'Invoice', body: 'Attached £5.' }), files: [{ filename: 'a "b".pdf', mime: 'application/pdf', data: Buffer.from('%PDF-x') }] }, { fetchImpl });
       const mime = Buffer.from(raw, 'base64url').toString();
       const parts = mime.split(`--${mime.match(/boundary="(.+?)"/)[1]}`);
       expect(Buffer.from(parts[1].split('\r\n\r\n')[1], 'base64').toString()).toBe('Attached £5.');

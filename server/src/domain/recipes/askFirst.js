@@ -54,8 +54,8 @@ export function askFirst(recipe) {
     const no = (k) => from(ask, k) || from(step, k) || (k === 'onExpired' ? from(step, 'onFailure') : null);
     ask.next = { onSuccess: step.id, onFailure: no('onFailure'), onExpired: no('onExpired') };
     ask.name = `Ask me: ${step.name || approvalText(step).title}`;
-    // An email's approval shows the finished message, and once given it can cover everyone and later runs.
-    ask.config = { ...approvalText(step), expiresInHours: 72, ...(typeOf(step) === 'email.send' ? { approves: step.id } : {}) };
+    // The approval shows the finished message, and covers that one message.
+    ask.config = { ...approvalText(step), expiresInHours: 72, approves: step.id };
   }
   return out;
 }

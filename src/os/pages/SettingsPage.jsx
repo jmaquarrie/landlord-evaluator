@@ -59,6 +59,7 @@ const AppearanceSettings = lazy(() => import('./AppearanceSettings.jsx'));
 const TwoStepCard = lazy(() => import('../components/TwoStepCard.jsx'));
 const ProtectionCard = lazy(() => import('../components/ProtectionCard.jsx'));
 const DomainSettings = lazy(() => import('./DomainSettings.jsx'));
+const SendingSettings = lazy(() => import('./SendingSettings.jsx'));
 const McpSettings = lazy(() => import('./McpSettings.jsx'));
 const NotificationSettings = lazy(() => import('./NotificationSettings.jsx'));
 const EnhancementsSettings = named(() => import('../Feedback.jsx'), 'EnhancementsSettings');
@@ -122,6 +123,7 @@ export default function SettingsPage({ section }) {
               {active === 'recipes' && (
                 <RecipesSettings />
               )}
+              {active === 'sending' && <SendingSettings />}
               {active === 'autopilot' && session.isAdmin && <FoldingCards placeholder="Find an autopilot setting"><AutopilotSettings /><AutomationsSection /></FoldingCards>}
               {active === 'users' && <UsersSection />}
               {active === 'mcp' && session.isAdmin && <McpSettings />}
@@ -964,7 +966,7 @@ function AutomationsSection() {
     }
   };
   return (
-    <Card title="Automations and approvals">
+    <Card title="Automations">
       <ErrorNotice error={error || rules.error} />
       {rules.loading ? <Loading /> : (
         <ul className="divide-y divide-line">
@@ -974,7 +976,6 @@ function AutomationsSection() {
                 <div className="text-sm font-medium">{r.name}</div>
                 <div className="text-xs text-muted">When <code>{r.trigger}</code>{Object.keys(r.conditions || {}).length ? ` · ${JSON.stringify(r.conditions)}` : ''} → {r.action?.do?.replace(/_/g, ' ')}</div>
               </div>
-              <Toggle label="Ask me first" checked={r.needs_approval} onChange={(v) => session.isAdmin && patch(r, { needs_approval: v })} />
               <Toggle label="Enabled" checked={r.enabled} onChange={(v) => session.isAdmin && patch(r, { enabled: v })} />
             </li>
           ))}

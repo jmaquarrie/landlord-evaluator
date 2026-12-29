@@ -26,6 +26,7 @@ export const SETTINGS_GROUPS = [
     { id: 'templates', label: 'Project templates' },
   ] },
   { label: 'AI and automation', hint: 'The assistant, what runs by itself, and calls', items: [
+    { id: 'sending', label: 'Message approval' },
     { id: 'ai', label: 'AI and Hermes' },
     { id: 'autopilot', label: 'Autopilot & rules' },
     { id: 'agents', label: 'Agents' },

@@ -167,6 +167,8 @@ export async function editEmail(db, approvalId, fields, { actor }) {
 
 // ------------------------------------------------------------------ the actions
 
+const LET_GO = 'It has gone, because the owner switched off asking for the assistant in Settings › Message approval.';
+
 const SEARCHED = ['contacts', 'companies', 'properties', 'projects', 'tasks', 'deals', 'entities'];
 
 async function findRecipes(db, { id, query }) {
@@ -486,7 +488,7 @@ export const TOOLS = {
       checkEmail({ subject: subject || 'Reply', body });
       if (a.reply_to_email_id) {
         const d = await proposeDraft(db, String(a.reply_to_email_id), { body, ...(subject ? { subject } : {}) }, { actor });
-        return { result: { drafted: true, draft_id: d.approval_id, to: d.to_addresses, next }, card: { kind: 'email', title: 'Reply to check', path: `#/email/${a.reply_to_email_id}`, approval_id: d.approval_id } };
+        return { result: { drafted: true, draft_id: d.approval_id, to: d.to_addresses, next: d.status === 'proposed' ? next : LET_GO }, card: { kind: 'email', title: 'Reply to check', path: `#/email/${a.reply_to_email_id}`, approval_id: d.approval_id } };
       }
       if (!subject) throw badRequest('Give the email a subject.');
       // The address always comes from a saved record, never from the model.
@@ -510,18 +512,19 @@ export const TOOLS = {
         kind: 'email', executor: settings.sendVia || 'hermes', record_type: word, record_id: who.id,
         title: `Email ${to[0]} · ${subject}`, summary: body.slice(0, 4000),
         payload: { action: 'send_email', ...(word === 'contact' ? { contactId: who.id } : {}), mailbox, account: mailbox, to, subject, body, via: settings.sendVia },
-      }, { actor });
-      return { result: { drafted: true, draft_id: approval.id, to, from: mailbox, next }, card: { kind: 'email', title: 'Email to check', path: `#/${word}/${who.id}`, detail: { name: who.name }, approval_id: approval.id } };
+      }, { actor, way: 'assistant' });
+      return { result: { drafted: true, draft_id: approval.id, to, from: mailbox, next: approval.status === 'pending' ? next : LET_GO }, card: { kind: 'email', title: 'Email to check', path: `#/${word}/${who.id}`, detail: { name: who.name }, approval_id: approval.id } };
     },
   },
   request_call: {
     changes: true,
     label: () => 'Setting up a call',
     async run(db, a, { actor }) {
-      const approval = await createApproval(db, { kind: 'call', payload: { contactId: a.contact_id, brief: a.brief, propertyId: a.property_id } }, { actor });
+      const approval = await createApproval(db, { kind: 'call', payload: { contactId: a.contact_id, brief: a.brief, propertyId: a.property_id } }, { actor, way: 'assistant' });
+      if (approval.status === 'approved') await (await import('./executors.js')).runAppExecutor(db, approval, { actor });
       const { name, to, contactId } = approval.payload;
       return {
-        result: { waiting: true, request_id: approval.id, name, number: to, next: 'Nobody has been rung. The owner sees the number and the brief with a Call now button, and only pressing it places the call.' },
+        result: { waiting: true, request_id: approval.id, name, number: to, next: approval.status !== 'pending' ? LET_GO : 'Nobody has been rung. The owner sees the number and the brief with a Call now button, and only pressing it places the call.' },
         card: { kind: 'call', title: 'Call to check', path: `#/contact/${contactId}`, detail: { name }, approval_id: approval.id },
       };
     },

@@ -12,7 +12,7 @@ import { buildApp } from '../src/app.js';
 import { connectMemory, migrate } from '../src/db.js';
 import { decide } from '../src/domain/approvals.js';
 import { runAppExecutor } from '../src/domain/executors.js';
-import { normalisePhone, parseMetaWebhook } from '../src/domain/whatsapp.js';
+import { normalisePhone, parseMetaWebhook, proposeWhatsappReply } from '../src/domain/whatsapp.js';
 
 const PASSWORD = 'a-long-enough-password';
 let db, app, dir, owner, member, mailManager, workManager, contactId, propertyId;
@@ -152,6 +152,7 @@ describe('whatsapp webhook, threads, approvals, and access control', () => {
   });
 
   it('queues replies in Approvals and sends via n8n or Cloud API only after approval', async () => {
+    expect((await call('PUT', '/api/message-approval', { ways: { direct_whatsapp: 'ask' } }, owner)).status).toBe(200);
     const queued = await call('POST', '/api/whatsapp/reply', { to_phone: '07700 900123', body: 'Thanks, received!' }, owner);
     expect(queued.status).toBe(201);
     expect(queued.body.kind).toBe('message');
@@ -159,7 +160,7 @@ describe('whatsapp webhook, threads, approvals, and access control', () => {
     expect(outboundCalls).toHaveLength(0); // never sends before approval
 
     await db.query("INSERT INTO whatsapp_messages (id,thread_phone,direction,body) VALUES ('later','+447700900123','in','A separate question')");
-    const approved = await decide(db, queued.body.id, { decision: 'approve' }, { actor: 'owner' });
+    const approved = await decide(db, queued.body.id, { decision: 'approve' }, { actor: 'owner', place: 'app' });
     const done = await runAppExecutor(db, approved, {
       env,
       fetchImpl: async (url, init) => {
@@ -176,7 +177,7 @@ describe('whatsapp webhook, threads, approvals, and access control', () => {
     // Switch to Cloud API mode and verify Graph API call.
     await call('PUT', '/api/whatsapp/config', { mode: 'cloud' }, owner);
     const queued2 = (await call('POST', '/api/whatsapp/reply', { to_phone: '+447700900123', body: 'See you Tuesday.' }, owner)).body;
-    const approved2 = await decide(db, queued2.id, { decision: 'approve' }, { actor: 'owner' });
+    const approved2 = await decide(db, queued2.id, { decision: 'approve' }, { actor: 'owner', place: 'app' });
     const done2 = await runAppExecutor(db, approved2, {
       env,
       fetchImpl: async (url, init) => {
@@ -202,10 +203,9 @@ describe('whatsapp webhook, threads, approvals, and access control', () => {
       req.resume().on('end', () => res.writeHead(answer[0]).end(JSON.stringify(answer[1])));
     });
     await new Promise((r) => { n8n.listen(0, '127.0.0.1', r); });
-    const send = async (body) => {
-      const item = (await call('POST', '/api/whatsapp/reply', { to_phone: '07700 900123', body }, owner)).body;
-      return runAppExecutor(db, await decide(db, item.id, { decision: 'approve' }, { actor: 'owner' }), { env });
-    };
+    // Pressing Send sends it, unless Settings › Message approval says to ask first.
+    expect((await call('PUT', '/api/message-approval', { ways: { direct_whatsapp: 'send' } }, owner)).status).toBe(200);
+    const send = async (body) => runAppExecutor(db, await proposeWhatsappReply(db, { to_phone: '07700 900123', body }, { actor: 'owner', by: { way: 'direct_whatsapp', place: 'app' } }), { env });
     try {
       await call('PUT', '/api/whatsapp/config', { mode: 'n8n', n8n_outbound_url: `https://127.0.0.1:${n8n.address().port}/webhook/nectaros/whatsapp-send` }, owner);
       expect(await send('On my way')).toMatchObject({ status: 'done', result: { wa_message_id: 'wamid.home-1' } });

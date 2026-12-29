@@ -1,6 +1,8 @@
-// Routes for WhatsApp webhook intake (Meta Cloud API & n8n), threads, approval-gated replies, and config.
+// Routes for WhatsApp webhook intake (Meta Cloud API & n8n), threads, replies, and config.
 import { sameSecret } from '../domain/auth.js';
 import { forbidden, requireOwner } from '../domain/access.js';
+import { runAppExecutor } from '../domain/executors.js';
+import { sentBy } from '../domain/sendGate.js';
 import { accessOf, actorOf } from './records.js';
 import {
   getThread,
@@ -13,7 +15,7 @@ import {
   verifyMetaSignature,
 } from '../domain/whatsapp.js';
 
-export default async function whatsappRoutes(app, { db, env = process.env, notify = null }) {
+export default async function whatsappRoutes(app, { db, env = process.env, fetchImpl = fetch, notify = null }) {
   // Public Meta Cloud API webhook verification challenge.
   app.get('/api/whatsapp/webhook', async (req, reply) => {
     const mode = req.query?.['hub.mode'];
@@ -65,9 +67,10 @@ export default async function whatsappRoutes(app, { db, env = process.env, notif
 
   app.post('/api/whatsapp/reply', async (req, reply) => {
     requireOwner(accessOf(req));
-    const approval = await proposeWhatsappReply(db, req.body || {}, { actor: actorOf(req), notify });
+    // Pressing Send is the owner's approval, unless Settings › Message approval says to ask first. An automation key's always waits.
+    const approval = await proposeWhatsappReply(db, req.body || {}, { actor: actorOf(req), notify, by: sentBy(accessOf(req), 'direct_whatsapp') });
     reply.code(201);
-    return approval;
+    return approval.status === 'approved' ? runAppExecutor(db, approval, { env, fetchImpl, actor: actorOf(req) }) : approval;
   });
 
   app.get('/api/whatsapp/config', async (req) => {

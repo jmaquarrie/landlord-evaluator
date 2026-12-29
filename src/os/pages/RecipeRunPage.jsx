@@ -18,6 +18,7 @@ import { navigate } from '../../router.js';
 import { api, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 import { ActionsMenu, ErrorNotice, Loading, Table } from '../components.jsx';
+import { OverrideWarning, askAgain, sendsMessages } from '../components/recipe/SendOverride.jsx';
 
 const Json = ({ value }) => <pre tabIndex={0} className="mt-1 max-h-48 overflow-auto rounded-lg bg-paper p-2 font-mono text-2xs">{JSON.stringify(value, null, 2)}</pre>;
 const State = ({ is }) => <Tag tone={is.tone}>{is.label}</Tag>;
@@ -272,6 +273,7 @@ export default function RecipeRunPage({ runId }) {
   const [error, setError] = useState(null);
   const [duplicating, setDuplicating] = useState(false);
   const [deciding, setDeciding] = useState(null);
+  const [overriding, setOverriding] = useState(false);
   const [summary, setSummary] = useState(null);
   const runStatus = load.data?.run?.status;
   // Follows the run while the page is open and in view (F-462). Slower once it has finished, for a late call report.
@@ -318,6 +320,7 @@ export default function RecipeRunPage({ runId }) {
 
   const { run, recipe, stepRuns = [], mockEmails = [], approvals = [], calendarEvents = [], propertyLog = [], branches = [], attached } = load.data;
   const finished = isFinished(run);
+  const canOverride = !finished && !run.dry_run && run.recipe_id && sendsMessages(recipe);
   const steps = recipe?.steps || [];
   const nameOf = (id) => plainName(steps.find((s) => s.id === id) || { id }, steps);
   const toCome = stepsToCome(load.data);
@@ -353,6 +356,7 @@ export default function RecipeRunPage({ runId }) {
               <State is={runState(run.status)} />
               {run.dry_run && <Tag tone="warning">Test</Tag>}
               {run.one_shot && <Tag>One-shot</Tag>}
+              {run.sends_without_asking && !finished && <Tag tone="warning">Sends without asking</Tag>}
             </div>
             <p className="text-sm leading-relaxed text-ink"><LinkedText>{runHeadline(load.data)}</LinkedText></p>
             {summary && <p className="text-xs leading-relaxed text-muted">{summary}</p>}
@@ -367,6 +371,7 @@ export default function RecipeRunPage({ runId }) {
             {!finished && <Button variant="danger" disabled={busy} onClick={stop}>Stop</Button>}
             {!finished && run.status !== 'paused' && ['running', 'waiting'].includes(run.status) && <Button disabled={busy} onClick={() => post('pause')}>Pause</Button>}
             <ActionsMenu items={[
+              canOverride && { label: run.sends_without_asking ? 'Ask me before it sends' : 'Send without asking me…', onClick: () => (run.sends_without_asking ? act(() => askAgain(run.recipe_id)) : setOverriding(true)) },
               run.recipe_id && { label: again, icon: 'edit', onClick: () => navigate(`/recipes/${run.recipe_id}`) },
               run.recipe_id && { label: 'Rename', onClick: () => act(() => renameRecipe({ ...recipe, id: run.recipe_id })) },
               run.recipe_id && { label: 'Duplicate', onClick: () => setDuplicating(true) },
@@ -473,6 +478,7 @@ export default function RecipeRunPage({ runId }) {
       <TechnicalDetails data={load.data} />
 
       {duplicating && <DuplicateRecipe recipeId={run.recipe_id} run={run} onClose={() => setDuplicating(false)} />}
+      {overriding && <OverrideWarning recipe={recipe} id={run.recipe_id} oneShot={run.one_shot} onClose={() => setOverriding(false)} onDone={() => act(() => api.post(`/api/runs/${runId}/tick`, {}))} />}
       {deciding && <DecisionModal id={deciding} onClose={() => setDeciding(null)} onDone={() => load.reload()} />}
     </div>
   );

@@ -12,6 +12,7 @@ import { RENT_FREQUENCIES, money } from '../fields.js';
 import { dayMonth, dueLabel, dueTone, todayIso } from '../format.js';
 import { entityFilter, useSession } from '../session.jsx';
 import FormModal, { Fields, More } from '../components/FormModal.jsx';
+import { sentWords } from '../components/AsksFirst.jsx';
 
 const who = (t) => t.tenants?.join(', ') || 'Tenant not named';
 const often = (f) => RENT_FREQUENCIES.find((x) => x.value === f)?.label.toLowerCase() || '';
@@ -163,7 +164,7 @@ function Requests({ d, reload, compact }) {
   const writable = (t) => session.canWrite(d.properties.find((p) => p.id === t.property_id)?.entity_id);
   const live = d.requests.filter((r) => r.status === 'open');
   const past = d.requests.filter((r) => r.status !== 'open');
-  const act = async (fn, message) => { setError(null); setSent(null); try { await fn(); setSent(message || null); reload(); } catch (e) { setError(e); } };
+  const act = async (fn, message) => { setError(null); setSent(null); try { const res = await fn(); setSent(message ? sentWords(res, message) : null); reload(); } catch (e) { setError(e); } };
   const tenancyOf = (r) => d.tenancies.find((t) => t.id === r.tenancy_id);
   const row = (r) => {
     const t = tenancyOf(r);
@@ -180,7 +181,7 @@ function Requests({ d, reload, compact }) {
           {can && <ActionsMenu items={[
             r.step === 'update' && { label: 'Update the rent', onClick: () => act(() => api.post(`/api/rental-rules/requests/${r.id}/start`, {}), 'The rent on the tenancy is updated.') },
             { label: r.kind === 'pet' ? 'Record answer' : 'Edit', onClick: edit },
-            session.isOwner && (r.step === 'give' || (r.kind === 'pet' && r.data.answer)) && { label: 'Draft email to agent', onClick: () => act(() => api.post(`/api/rental-rules/requests/${r.id}/draft`, {}), 'The email is waiting in Approvals. Nothing is sent until you approve it.') },
+            session.isOwner && (r.step === 'give' || (r.kind === 'pet' && r.data.answer)) && { label: 'Draft email to agent', onClick: () => act(() => api.post(`/api/rental-rules/requests/${r.id}/draft`, {}), 'The email is on its way.') },
             'divider',
             { label: 'Cancel', danger: true, onClick: async () => { if (await confirmDialog({ title: 'Cancel this?', message: 'It stays in the history but stops reminding you.', confirmLabel: 'Cancel it', danger: true })) act(() => api.post(`/api/rental-rules/requests/${r.id}/cancel`, {})); } },
           ].filter(Boolean)} />}

@@ -1,4 +1,5 @@
 // Authenticated management routes and public token-verified routes for built-in e-signatures.
+import { sentBy } from '../domain/sendGate.js';
 import { accessOf, actorOf } from './records.js';
 import { urlFor } from '../domain/publicUrl.js';
 import { fileHeaders } from '../domain/webSafety.js';
@@ -26,7 +27,7 @@ export default async function signingRoutes(app, { db, storage, notify = null, e
     const created = await createSigningRequest(db, storage, req.body || {}, {
       actor: actorOf(req),
       access: accessOf(req),
-      notify,
+      notify, by: sentBy(accessOf(req), 'direct_signing'),
       address: urlFor(db, env, req),
     });
     reply.code(201);

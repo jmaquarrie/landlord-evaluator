@@ -8,7 +8,10 @@ describe('recipe guards (F-307)', () => {
     const quiet = recipeGuards({ steps: [{ type: 'log' }], limits: { maxSpendGBP: 0 } });
     expect(guard(quiet, 'Call hours')).toBeUndefined();
     expect(guard(quiet, 'Money')).toBe('No spending. It cannot agree a price or booking.');
-    expect(guard(quiet, 'Your approval')).toContain('without asking');
+    expect(guard(quiet, 'Your approval')).toBe('Nothing in it needs your answer.');
+    const texts = { steps: [{ type: 'sms.send' }] };
+    expect(recipeGuards(texts)[0]).toMatchObject({ value: 'Before each message', look: false });
+    expect(recipeGuards({ ...texts, send_override: { by: 'owner' } })[0]).toMatchObject({ value: 'Sends without asking', look: true });
   });
 
   it('uses the stricter of the recipe and Settings', () => {

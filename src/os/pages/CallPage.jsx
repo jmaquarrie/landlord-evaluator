@@ -324,8 +324,9 @@ function OneShotCallScreen() {
 
       const res = await api.post('/api/recipes/calls/one-shot', payload);
       setSubmitNotice(
-        scheduleMode === 'scheduled'
+        scheduleMode === 'scheduled' && !res?.queued
           ? `Call scheduled for ${formatTime(payload.schedule.scheduledFor)} (${resolvedName}).`
+          : res?.queued ? `The call to ${resolvedName} is made when you approve it on Today.`
           : `One-shot AI call ${res?.status || 'started'} for ${resolvedName}.`,
       );
       if (contactMode === 'new') {

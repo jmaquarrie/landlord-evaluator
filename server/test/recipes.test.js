@@ -1,4 +1,5 @@
 // Comprehensive tests for NectarOS Recipes, Calls & Transcription Inbox (Phases 1–4).
+import { approvedToSend } from './approved.js';
 import { createHmac } from 'node:crypto';
 import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -467,6 +468,7 @@ describe('Phase 4 providers (Vapi REST, Twilio SMS, webhook signatures) & Hermes
       disclosure,
       limits: { mayCommit: false, maxCallMinutes: 5, maxSpendGBP: 400 },
       brief: 'Ask for roof quote',
+      clearance: await approvedToSend(db, { channel: 'call', to: '+447700900190', body: 'Ask for roof quote' }),
       idempotencyKey: 'idem-vapi-1',
       webhookUrl: 'https://hooks.example/webhooks/calls/vapi',
     });
@@ -542,7 +544,7 @@ describe('Phase 4 providers (Vapi REST, Twilio SMS, webhook signatures) & Hermes
         return { ok: true, status: 201, json: async () => ({ sid: 'SM123', status: 'queued', to: '+447700900123' }) };
       },
     });
-    const sms = await twilio.sendSms({ to: '+447700900123', body: 'Sample SMS', idempotencyKey: 'idem-sms-1' });
+    const sms = await twilio.sendSms({ to: '+447700900123', body: 'Sample SMS', clearance: await approvedToSend(db, { channel: 'text', to: '+447700900123', body: 'Sample SMS' }), idempotencyKey: 'idem-sms-1' });
     expect(sms.messageId).toBe('SM123');
     expect(sent[0].url).toContain('AC123456/Messages.json');
 
@@ -685,9 +687,13 @@ describe('connected operations', () => {
   it('uses the Gmail receipt and stops on an imported reply from the correct sender only', async () => {
     const {HermesEmailProvider} = await import('../src/domain/recipes/providers.js');
     const {sequenceRecipe,readActions} = await import('../../src/lib/sequence.js');
-    const mail = new HermesEmailProvider({webhookUrl:'https://example.test',fetchImpl:async()=>({
+    const mail = new HermesEmailProvider({db,webhookUrl:'https://example.test',fetchImpl:async()=>({
       ok:true,json:async()=>({threadId:'gmail-1',messageId:'mail-1'})})});
-    const receipt = await mail.send({to:'agent@example.test',subject:'Evidence',body:'Please send'});
+    // The mail address is only told once the email is approved, and it was: a person pressed Send.
+    const { queuedApprovalId } = await mail.send({to:'agent@example.test',subject:'Evidence',body:'Please send',actor:'owner',by:{way:'direct_email',place:'app'}});
+    const { status: gone, result } = (await db.query('SELECT status, result FROM approvals WHERE id=$1',[queuedApprovalId])).rows[0];
+    expect(gone).toBe('done');
+    const receipt = {...result,to:['agent@example.test']};
     expect(receipt.threadId).toBe('gmail-1');
     const recipe = sequenceRecipe('Evidence',[{type:'email.send',subject:'Certificate',body:'Please send'},
       {type:'wait.duration',days:2,stopOnReply:true},{type:'call.place',body:'Follow up'}]);
@@ -960,7 +966,7 @@ it('prevents repeat dialling when Vapi accepts a request but the response is los
       expect(JSON.parse(init.body).assistant.server.url).toBe('https://example.test/webhooks/calls/vapi');
       throw Error('response lost');
     }});
-  const place=()=>providers.calls.placeCall({to:'+447700900123',idempotencyKey:'ambiguous-send'});
+  const place=async()=>providers.calls.placeCall({to:'+447700900123',brief:'Hello',clearance: await approvedToSend(db, { channel: 'call', to: '+447700900123', body: 'Hello' }),idempotencyKey:'ambiguous-send'});
   await expect(place()).rejects.toThrow('response lost');
   await expect(place()).rejects.toThrow('uncertain');
   expect(attempts).toBe(1);

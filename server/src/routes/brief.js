@@ -74,7 +74,7 @@ export default async function briefRoutes(app, { db, env = process.env, fetchImp
       return { ok: true, action: 'snooze', message: 'Snoozed for 1 day.' };
     }
     const decision = data.action === 'cancel' ? 'reject' : 'approve';
-    await decide(db, data.approvalId, { decision, note: 'From phone alert' }, { actor: who.actor });
+    await decide(db, data.approvalId, { decision, note: 'From phone alert' }, { actor: who.actor, place: 'app' });
     return { ok: true, action: data.action, message: decision === 'approve' ? 'Approved.' : 'Cancelled.' };
   });
 }

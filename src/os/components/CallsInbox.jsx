@@ -14,6 +14,7 @@ import { navigate } from '../../router.js';
 import { api, useLoad } from '../api.js';
 import { ErrorNotice, Loading, ActionsMenu } from '../components.jsx';
 import ObjectActions from './ObjectActions.jsx';
+import { isWaiting } from './AsksFirst.jsx';
 import FormModal, { Fields } from './FormModal.jsx';
 
 const TZ = 'Europe/London';
@@ -269,7 +270,7 @@ export function PendingApprovalsStrip({ onChanged, cards, recordPath }) {
                         <strong>{Number(line.amount).toLocaleString('en-GB',{style:'currency',currency:'GBP'})}</strong>
                       </div>)}
                     </div>}
-                  {a.payload?.action === 'place_call' && <p className="mt-1 whitespace-pre-wrap text-sm">{a.payload.brief}</p>}
+                  {['place_call', 'direct_call'].includes(a.payload?.action) && <p className="mt-1 whitespace-pre-wrap text-sm">{a.payload.brief}</p>}
                   <DecisionRun run={a.run} />
                   <DecisionDetails item={a}/>
                 </div>
@@ -594,7 +595,7 @@ export function AiNextStepModal({ kind, item, onClose, onCompleted }) {
         record_id: item.id,
       });
       window.dispatchEvent(new Event('nectar:approvals'));
-      onCompleted?.(`Automation queued for your approval in Today & Telegram: “${recipe.name}”.`);
+      onCompleted?.(`Automation queued for your approval on Today: “${recipe.name}”.`);
       onClose();
     } catch (e) {
       setError(e);
@@ -625,7 +626,7 @@ export function AiNextStepModal({ kind, item, onClose, onCompleted }) {
         body: emailBody.trim(),
       });
       if (send) {
-        await api.post(`/api/email/drafts/${encodeURIComponent(draft.id)}/send`, {
+        const res = await api.post(`/api/email/drafts/${encodeURIComponent(draft.id)}/send`, {
           to: emailTo.trim(),
           subject: emailSubject.trim(),
           body: emailBody.trim(),
@@ -636,7 +637,7 @@ export function AiNextStepModal({ kind, item, onClose, onCompleted }) {
           needs_attention: false,
         }).catch(() => {});
         window.dispatchEvent(new Event('nectar:approvals'));
-        onCompleted?.(`Reply queued to send to ${emailTo.trim()}.`);
+        onCompleted?.(isWaiting(res) ? `The reply to ${emailTo.trim()} goes when you approve it on Today.` : `Reply on its way to ${emailTo.trim()}.`);
       } else {
         onCompleted?.('Draft reply saved.');
       }
@@ -716,7 +717,7 @@ export function AiNextStepModal({ kind, item, onClose, onCompleted }) {
         });
         await api.post(`/api/recipes/${recipe.id}/runs`, { dryRun: false, record_type: kind, record_id: item.id });
         window.dispatchEvent(new Event('nectar:approvals'));
-        onCompleted?.(`Callback queued for approval in Today & Telegram: ${data?.title || phone}.`);
+        onCompleted?.(`Callback queued for approval on Today: ${data?.title || phone}.`);
         onClose();
       } catch (e) {
         setError(e);

@@ -5,6 +5,7 @@
 //   PUT   /api/agent-watch/terms/:contactId { fee_percent } the fee agreed with this agent, including VAT
 import { requireOwner } from '../domain/access.js';
 import { agentWatch, decideFinding, draftQuestions, saveAgentTerms, scanAgents } from '../domain/agentWatch.js';
+import { sentBy } from '../domain/sendGate.js';
 import { accessOf, actorOf } from './records.js';
 
 export default async function agentWatchRoutes(app, { db, notify = null, timer = false }) {
@@ -18,6 +19,6 @@ export default async function agentWatchRoutes(app, { db, notify = null, timer =
   app.addHook('preHandler', async (req) => requireOwner(accessOf(req)));
   app.get('/api/agent-watch', async () => { await scanAgents(db); return agentWatch(db); });
   app.patch('/api/agent-watch/:id', (req) => decideFinding(db, req.params.id, req.body?.status, { actor: actorOf(req) }));
-  app.post('/api/agent-watch/draft', (req) => draftQuestions(db, req.body?.ids, { actor: actorOf(req), notify }));
+  app.post('/api/agent-watch/draft', (req) => draftQuestions(db, req.body?.ids, { actor: actorOf(req), notify, by: sentBy(accessOf(req), 'direct_agents') }));
   app.put('/api/agent-watch/terms/:contactId', (req) => saveAgentTerms(db, req.params.contactId, req.body || {}, { actor: actorOf(req) }));
 }

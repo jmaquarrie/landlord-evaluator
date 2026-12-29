@@ -1,22 +1,16 @@
 import { useState } from 'react';
-import { Button, Card, DataTable, Notice, RefreshButton, NumberInput, Select, Tag, Toggle } from '../../components/ui.jsx';
+import { Button, Card, DataTable, Notice, RefreshButton, NumberInput, Tag, Toggle } from '../../components/ui.jsx';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 import { api, useLoad } from '../api.js';
 import { ErrorNotice, Loading } from '../components.jsx';
 import { dayMonth } from '../format.js';
 import { useUnsavedGuard } from '../../lib/useUnsavedGuard.js';
 
-const TIER_LABELS = {
-  ask: 'Always ask first',
-  undo: 'Undo window (auto-send unless cancelled)',
-  auto: 'Auto-run & log',
-};
-
 const JOBS = [
   ['freeagent_sync', 'FreeAgent sync', 'Keeps bank lines, bills, and P&L up to date without n8n.'],
   ['chasers', 'Certificate & repair chasers', 'Drafts emails to letting agents for missing certificates or over-limit repairs.'],
   ['google_sync', 'Google Gmail & Calendar sync', 'Imports new email and calendar events via direct Google OAuth.'],
-  ['undo_approvals', 'Undo-window queue', 'Approves queued items once their cancel window has passed.'],
+  ['undo_approvals', 'Messages on a timer', 'Sends each one when the time to stop it has passed.'],
   ['daily_events', 'Daily recipe events', 'Checks overdue rent and expiring certificates to fire event recipes.'],
   ['maintenance', 'Repairs tracker', 'Advances open repair jobs from replies, quotes, photos, and books lines.'],
   ['agent_watch', 'Letting agent watchdog', 'Spots unanswered questions, fee mismatches, and rent discrepancies.'],
@@ -48,7 +42,6 @@ export default function AutopilotSettings() {
   const cfg = draft || auto.data.settings;
   const runs = auto.data.runs || {};
   const set = (patch) => { setDraft({ ...cfg, ...patch }); setMessage(''); };
-  const setTier = (k, v) => set({ tiers: { ...cfg.tiers, [k]: v } });
 
   const act = async (key, fn) => {
     setBusy(key);
@@ -100,7 +93,7 @@ export default function AutopilotSettings() {
       <ErrorNotice error={error} />
       {message && <Notice tone="success">{message}</Notice>}
 
-      <Card title="Autopilot schedules and rules" info="Runs inside NectarOS without needing n8n cron workflows. Offers and legal notices always ask first.">
+      <Card title="Autopilot schedules and rules" info="Runs inside NectarOS without needing n8n cron workflows.">
         <div className="space-y-3 sm:space-y-4">
           <div className="grid gap-3 sm:grid-cols-2">
             <Toggle
@@ -164,45 +157,22 @@ export default function AutopilotSettings() {
               hint="Only used when word lists find ambiguous quotes (confidence ≥ 80%)."
             />
             <NumberInput
-              label="Small repair undo-window cap (£)"
+              label="Accept repair quotes up to (£)"
               min={0} max={5000}
               value={cfg.maintenanceAutoApproveUnderGbp}
               onChange={(maintenanceAutoApproveUnderGbp) => set({ maintenanceAutoApproveUnderGbp })}
-              hint="0 keeps all quote approvals manual."
+              hint="0 asks you about every quote."
             />
             <NumberInput
-              label="Undo window (minutes)"
+              label="Minutes to stop a message"
               min={5} max={120}
               value={cfg.undoWindowMinutes}
               onChange={(undoWindowMinutes) => set({ undoWindowMinutes })}
-              hint={`${auto.data.pendingUndoCount || 0} item(s) currently waiting in undo window.`}
+              hint={`${auto.data.pendingUndoCount || 0} waiting to go now.`}
             />
           </div>
 
-          <div className="border-t border-line pt-4">
-            <div className="mb-2 text-xs font-semibold text-ink">Autonomy tiers</div>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <Select
-                label="Routine certificate/repair chasers"
-                value={cfg.tiers.routineChasers}
-                onChange={(v) => setTier('routineChasers', v)}
-                options={['ask', 'undo', 'auto'].map((v) => ({ value: v, label: TIER_LABELS[v] }))}
-              />
-              <Select
-                label="Repair follow-up emails"
-                value={cfg.tiers.repairFollowUps}
-                onChange={(v) => setTier('repairFollowUps', v)}
-                options={['ask', 'undo'].map((v) => ({ value: v, label: TIER_LABELS[v] }))}
-              />
-              <Select
-                label="Small repair quotes (under cap)"
-                value={cfg.tiers.repairSmallQuotes}
-                onChange={(v) => setTier('repairSmallQuotes', v)}
-                options={['ask', 'undo'].map((v) => ({ value: v, label: TIER_LABELS[v] }))}
-              />
-              <p className="text-sm text-muted">Recipe outreach requires approval. The undo timer does not approve calls, texts or emails from recipes.</p>
-            </div>
-          </div>
+          <p className="border-t border-line pt-3 text-sm text-muted">What goes without asking you is in <a className="font-medium text-ink underline decoration-edge underline-offset-2" href="#/settings/sending">Message approval</a>.</p>
 
           <div className="flex items-center justify-end gap-2">
             {draft && <Button onClick={() => setDraft(null)}>Cancel</Button>}

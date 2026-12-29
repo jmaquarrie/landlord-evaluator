@@ -193,10 +193,7 @@ const emailForm = async (db, a) => {
   ];
   return {
     facts: facts([['From', choose ? null : from || p.account], ['Copied to', addressesIn(p.cc).join(', ')], ['To', planned ? to.join(', ') : null]]),
-    outcomes: p.standing ? [
-      { value: 'send', label: 'Send, and don’t ask again', button: 'Send', hint: 'Covers everyone this step writes to and later runs, until its wording changes. If you edit it here, only this one is sent.', fields },
-      { value: 'once', label: 'Send this one only', button: 'Send', hint: 'You are asked again next time.', fields },
-    ] : [{ value: 'send', label: 'Send', button: 'Send', hint: 'Sends this email as soon as you press Send.', fields }],
+    outcomes: [{ value: 'send', label: 'Send', button: 'Send', hint: 'Sends this email as soon as you press Send.', fields }],
   };
 };
 
@@ -207,11 +204,7 @@ const emailsForm = async (db, a) => {
   const send = p.messages.length === 1 ? 'Send' : 'Send to the people ticked';
   return {
     facts: facts([['From', p.messages[0].account]]),
-    notices: p.asksBecause ? [{ tone: 'info', text: `You are asked in every run. ${p.asksBecause}` }] : [],
-    outcomes: [
-      ...(p.standing ? [{ value: 'always', label: 'Send, and don’t ask again', button: send, hint: 'Covers later runs of this recipe too, until its wording, its sender or its list changes. You can withdraw it on the recipe.', fields: people }] : []),
-      { value: 'once', label: p.standing ? 'Send this time only' : 'Send', button: send, hint: p.standing ? 'You are asked again in the next run.' : 'Sends as soon as you press the button.', fields: people },
-    ],
+    outcomes: [{ value: 'once', label: 'Send', button: send, hint: 'Sends as soon as you press the button. Covers this run only.', fields: people }],
   };
 };
 
@@ -236,6 +229,13 @@ const callForm = async (db, a) => ({
     { key: 'brief', label: 'What the call is for', type: 'long', required: true, value: a.payload.brief || '' },
   ] }],
 });
+
+/** A text or call a recipe is about to make. The words come from the recipe, so they are changed there. */
+const recipeSendForm = async (db, a) => {
+  const call = a.payload.action === 'recipe_call';
+  return { facts: facts([['Who', a.payload.name], ['Number', a.payload.to]]),
+    outcomes: [{ value: 'send', label: call ? 'Call' : 'Send', button: call ? 'Call now' : 'Send', hint: 'Only this message. To change the words, edit the recipe.', fields: [] }] };
+};
 
 // Anything else an assistant, n8n or a recipe asks for: its plain values can be corrected, and what
 // identifies it can't.
@@ -263,7 +263,7 @@ function builderFor(a) {
   if (action === 'approve_emails') return emailsForm;
   if (Array.isArray(a.payload?.options) && a.payload.options.length) return anyForm;
   return { file_document: fileForm, add_lines: linesForm, start_maintenance: repairForm, post_statement: statementForm, explain: explainForm,
-    project_follow_up: taskForm, record_change: recordForm, page_change: pageForm, publish_agent: agentForm, send_email: emailForm, place_call: callForm }[action]
+    project_follow_up: taskForm, record_change: recordForm, page_change: pageForm, publish_agent: agentForm, send_email: emailForm, place_call: callForm, direct_call: callForm, recipe_text: recipeSendForm, recipe_call: recipeSendForm }[action]
     || (a.kind === 'email' && a.payload?.body ? emailForm : anyForm);
 }
 
@@ -425,16 +425,15 @@ export async function answeredDecision(db, id, { outcome: picked, values = {} } 
       const cat = outcome.fields.find((f) => f.key === `category_${i}`).options.find((o) => o.value === v[`category_${i}`]);
       return { ...e, category: cat.value, appCategory: cat.value === e.category ? e.appCategory : cat.label, description: v[`description_${i}`] };
     }) } };
-    case emailsForm: return { payload: { ...p, remember: outcome.value === 'always', skip: p.messages.map((m) => m.key).filter((k) => !v.people.includes(k)) } };
+    case emailsForm: return { payload: { ...p, skip: p.messages.map((m) => m.key).filter((k) => !v.people.includes(k)) } };
     case emailForm: {
-      const remember = p.standing ? { remember: outcome.value !== 'once' } : {};
       if (/[\r\n]/.test(v.subject) || v.subject.length > 200) throw badRequest('Keep the subject to one line of up to 200 characters');
-      if (v.to === undefined) return { payload: { ...p, ...remember, subject: v.subject, body: v.body } };
+      if (v.to === undefined) return { payload: { ...p, subject: v.subject, body: v.body } };
       const to = addressesIn(v.to);
       if (!to.length || v.to.split(/[,;]+/).filter((x) => x.trim()).length !== to.length) throw badRequest('Check the email addresses in To');
       const same = to.join() === addressesIn(p.to).join();
       const shown = outcome.fields.find((f) => f.key === 'from')?.value;
-      return { payload: { ...p, ...remember, ...(v.from && v.from !== shown ? { mailbox: v.from, account: v.from } : {}), to: same ? p.to : Array.isArray(p.to) ? to : to.join(', '), subject: v.subject, body: v.body } };
+      return { payload: { ...p, ...(v.from && v.from !== shown ? { mailbox: v.from, account: v.from } : {}), to: same ? p.to : Array.isArray(p.to) ? to : to.join(', '), subject: v.subject, body: v.body } };
     }
     case callForm: return { payload: { ...p, brief: v.brief } };
     case recordForm: {

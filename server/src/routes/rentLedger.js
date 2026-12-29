@@ -1,4 +1,5 @@
 // Routes for monthly rent ledger generation, statement/bank reconciliation, and arrears chase approvals.
+import { sentBy } from '../domain/sendGate.js';
 import { accessOf, actorOf } from './records.js';
 import { listRentLedger, proposeArrearsChase, rentLines, syncRentLedger, updateRentEntry } from '../domain/rentLedger.js';
 
@@ -35,7 +36,7 @@ export default async function rentLedgerRoutes(app, { db, notify = null }) {
   });
 
   app.post('/api/rent-ledger/:id/chase', async (req, reply) => {
-    const approval = await proposeArrearsChase(db, req.params.id, { actor: actorOf(req), access: accessOf(req), notify });
+    const approval = await proposeArrearsChase(db, req.params.id, { actor: actorOf(req), access: accessOf(req), notify, by: sentBy(accessOf(req), 'direct_rent') });
     reply.code(201);
     return approval;
   });

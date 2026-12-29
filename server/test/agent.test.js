@@ -7,6 +7,7 @@ import { PDFDocument, StandardFonts } from 'pdf-lib';
 import { connectMemory, connectPostgres, migrate } from '../src/db.js';
 import { buildApp } from '../src/app.js';
 import { homeAssistantNotifier } from '../src/domain/approvals.js';
+import { saveMessageApproval } from '../src/domain/sendGate.js';
 
 const TOKEN = 'automation-token';
 let db;
@@ -66,10 +67,14 @@ describe('approval queue', () => {
     // The assistant cannot approve its own proposal with the automation token.
     expect((await call('POST', `/api/approvals/${id}/decide`, { decision: 'approve' })).status).toBe(403);
     // Home Assistant's callback carries the approval token too.
-    const ok = await call('POST', `/api/approvals/${id}/decide`, { decision: 'approve', payload: { to: 'agent@example.com', subject: 'EICR please', body: 'Hello' } }, { 'x-actor': 'home-assistant', 'x-approval-token': 'phone-secret' });
+    const phone = (body) => call('POST', `/api/approvals/${id}/decide`, { decision: 'approve', ...body }, { 'x-actor': 'home-assistant', 'x-approval-token': 'phone-secret' });
+    expect((await phone()).status).toBe(403); // it approves messages only once that is switched on
+    await saveMessageApproval(db, { places: { links: true } }, { actor: 'owner' });
+    expect((await phone({ payload: { to: 'agent@example.com', subject: 'EICR please', body: 'Hello' } })).status).toBe(409); // and not with other words
+    const ok = await phone();
     expect(ok.status).toBe(200);
     expect(ok.body).toMatchObject({ status: 'approved', decided_by: 'home-assistant (phone)' });
-    expect(ok.body.payload.subject).toBe('EICR please');
+    expect(ok.body.payload.subject).toBe('EICR');
     expect((await call('POST', `/api/approvals/${id}/decide`, { decision: 'reject' }, { 'x-approval-token': 'phone-secret' })).status).toBe(409);
 
     const queue = await call('GET', '/api/approvals?status=approved&executor=n8n');

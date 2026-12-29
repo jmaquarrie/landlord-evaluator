@@ -608,7 +608,7 @@ export default function NotificationCenterDrawer() {
         <Suspense fallback={null}>
           <DecisionModal id={decision} onClose={() => setDecision(null)} onDone={(res) => {
             const problem = res?.status === 'failed' ? res.result?.error || 'It was approved but could not be carried out. Check approval history.'
-              : res?.payload?.action === 'place_call' && res.result?.simulated ? 'Nobody was rung. Calls are set to simulated in Settings › Recipes.' : res?.result?.warning;
+              : ['place_call', 'direct_call'].includes(res?.payload?.action) && res.result?.simulated ? 'Nobody was rung. Calls are set to simulated in Settings › Recipes.' : res?.result?.warning;
             if (problem) setActionError(new Error(problem));
             window.dispatchEvent(new Event('nectar:approvals'));
             nc.reload({ silent: true });

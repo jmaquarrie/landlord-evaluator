@@ -48,6 +48,8 @@ beforeAll(async () => {
   app = await buildApp({ db, attachmentsDir: dir, apiToken: 'automation', runRecipes: false });
   token = (await api('POST', '/api/auth/setup', { email: 'owner@sample.example', name: 'Sample Owner', password: 'correct horse battery staple' }, 'automation')).body.token;
   contact = (await api('POST', '/api/contacts', { name: 'Sample Roofer', phone: '+447700900123', email: 'roofer@sample.example' })).body;
+  // These are about when a call is made, not whether it may be (messageApproval.test.js).
+  expect((await api('PUT', '/api/message-approval', { ways: { recipe_call: 'send' } })).status).toBe(200);
 });
 beforeEach(async () => { calls.length = 0; await limits({ callHours: { start: '09:00', end: '18:00', days: [1, 2, 3, 4, 5, 6] } }); });
 afterAll(async () => { await app.close(); await db.close(); await rm(dir, { recursive: true, force: true }); });

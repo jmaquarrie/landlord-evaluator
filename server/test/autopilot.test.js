@@ -1,3 +1,4 @@
+import { saveMessageApproval } from '../src/domain/sendGate.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -34,13 +35,11 @@ describe('Autopilot, Autonomy Tiers, Auto-Filing & Auto-Posting', () => {
       autoFileCertificates: true,
       autoPostCleanStatements: true,
       maintenanceAutoApproveUnderGbp: 200,
-      tiers: { routineChasers: 'undo', repairSmallQuotes: 'undo' },
     });
     expect(saved.undoWindowMinutes).toBe(15);
-    expect(saved.tiers.recipeComms).toBe('ask');
-    await expect(saveAutopilotSettings(db,{tiers:{recipeComms:'undo'}})).rejects.toThrow('not allowed');
+    // What goes without asking is only chosen in Message approval.
+    await expect(saveAutopilotSettings(db, { tiers: { routineChasers: 'auto' } })).rejects.toThrow('Message approval');
     expect(saved.autoFileCertificates).toBe(true);
-    expect(saved.tiers.routineChasers).toBe('undo');
 
     const res = await app.inject({
       method: 'GET',
@@ -54,19 +53,19 @@ describe('Autopilot, Autonomy Tiers, Auto-Filing & Auto-Posting', () => {
       method: 'PUT',
       url: '/api/autopilot',
       headers: { authorization: 'Bearer tok-auto' },
-      payload: { tiers: { repairSmallQuotes: 'auto' } },
+      payload: { undoWindowMinutes: 5 },
     });
-    expect(bad.statusCode).toBe(400);
+    expect(bad.statusCode).toBe(403); // an automation key can't change it at all
   });
 
   it('handles undo-window approvals and honours kill switch', async () => {
+    await saveMessageApproval(db, { ways: { auto_chasers: 'undo' } }, { actor: 'owner' });
     const a = await createApproval(db, {
       kind: 'email',
       title: 'Routine cert chase',
       summary: 'Chasing gas safety certificate',
-      autonomyCategory: 'routineChasers',
       payload: { to: 'agent@example.com', subject: 'Gas cert', body: 'Please send' },
-    });
+    }, { way: 'auto_chasers' });
     expect(a.autonomy_tier).toBe('undo');
     expect(a.auto_approve_at).toBeTruthy();
 
@@ -88,26 +87,26 @@ describe('Autopilot, Autonomy Tiers, Auto-Filing & Auto-Posting', () => {
   });
 
   it('auto-approves routineChasers when tier is auto', async () => {
-    await saveAutopilotSettings(db, { tiers: { routineChasers: 'auto' } });
+    await saveMessageApproval(db, { ways: { auto_chasers: 'send' } }, { actor: 'owner' });
     const a = await createApproval(db, {
       kind: 'email',
       title: 'Auto routine chase',
       summary: 'Auto mode',
-      autonomyCategory: 'routineChasers',
       payload: { to: 'agent@example.com', subject: 'Chase', body: 'Hi' },
-    });
+    }, { way: 'auto_chasers' });
     expect(a.status).toBe('approved');
     expect(a.decided_by).toBe('autopilot');
   });
 
   it('enforces spend cap on repairSmallQuotes', async () => {
-    await saveAutopilotSettings(db, { maintenanceAutoApproveUnderGbp: 200, tiers: { repairSmallQuotes: 'undo' } });
+    await saveAutopilotSettings(db, { maintenanceAutoApproveUnderGbp: 200 });
+    await saveMessageApproval(db, { ways: { auto_quotes: 'undo' } }, { actor: 'owner' });
     const under = await createApproval(db, {
-      kind: 'email', title: 'Accept £150 repair', autonomyCategory: 'repairSmallQuotes', quoteAmount: 150, payload: {},
-    });
+      kind: 'email', title: 'Accept £150 repair', payload: {},
+    }, { way: 'auto_quotes', quoteAmount: 150 });
     const over = await createApproval(db, {
-      kind: 'email', title: 'Accept £350 repair', autonomyCategory: 'repairSmallQuotes', quoteAmount: 350, payload: {},
-    });
+      kind: 'email', title: 'Accept £350 repair', payload: {},
+    }, { way: 'auto_quotes', quoteAmount: 350 });
     expect(under.autonomy_tier).toBe('undo');
     expect(over.autonomy_tier).toBe('ask');
     expect(over.auto_approve_at).toBeNull();
@@ -153,9 +152,10 @@ describe('Autopilot, Autonomy Tiers, Auto-Filing & Auto-Posting', () => {
 
   it('holds a queued repair for review if the property ceiling falls',async()=>{
     await db.query("INSERT INTO projects(id,name,property_id,entity_id) VALUES ('repair-check','Repair','prop-1','ent-1')");
-    await saveAutopilotSettings(db,{tiers:{repairSmallQuotes:'undo'},maintenanceAutoApproveUnderGbp:200});
-    const a=await createApproval(db,{kind:'email',title:'Check quote',summary:'Sample',autonomyCategory:'repairSmallQuotes',quoteAmount:125,
-      payload:{maintenance:{step:'accept',projectId:'repair-check',total:125}}});
+    await saveAutopilotSettings(db,{maintenanceAutoApproveUnderGbp:200});
+    await saveMessageApproval(db,{ways:{auto_quotes:'undo'}},{actor:'owner'});
+    const a=await createApproval(db,{kind:'email',title:'Check quote',summary:'Sample',
+      payload:{maintenance:{step:'accept',projectId:'repair-check',total:125}}},{way:'auto_quotes',quoteAmount:125});
     expect(a.autonomy_tier).toBe('undo');
     await db.query("UPDATE approvals SET auto_approve_at=now()-interval '1 minute' WHERE id=$1",[a.id]);
     await db.query(`UPDATE settings SET value='{"property:prop-1":{"authority":100}}' WHERE key='property_operations'`);

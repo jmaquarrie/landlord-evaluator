@@ -1,5 +1,5 @@
 // Unified Autopilot API & 60s background scheduler.
-import { requireOwner } from '../domain/access.js';
+import { forbidden, requireOwner } from '../domain/access.js';
 import {
   getAutopilotSettings,
   listAutopilotRuns,
@@ -44,6 +44,7 @@ export default async function autopilotRoutes(app, { db, env = process.env, fetc
 
   app.put('/api/autopilot', async (req) => {
     requireOwner(accessOf(req));
+    if (accessOf(req).automation) throw forbidden('Sign in as an owner to change this setting.');
     const settings = await saveAutopilotSettings(db, req.body || {}, { actor: actorOf(req) });
     return { settings };
   });

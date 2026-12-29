@@ -5,6 +5,7 @@ import { activityType, activityTypes } from '../../../../src/lib/activityTypes.j
 import { FULL_ACCESS } from '../access.js';
 import { audit } from '../audit.js';
 import { badRequest } from '../errors.js';
+import { outsideRun } from '../sendGate.js';
 import { createRecord, updateRecord, getRecord } from '../records.js';
 import { sendsWithoutAsking } from './askFirst.js';
 import { checkEnrol, enrolRecords } from './enrol.js';
@@ -159,7 +160,7 @@ export async function startAnother(db, { run, stepRun, cfg, now, find }) {
   if (prior) return { started: true, recipe: next.name, runId: prior.id };
   const chosen = { recordType: run.record_type, recordIds: [run.record_id], inputs: cfg.inputs && typeof cfg.inputs === 'object' ? cfg.inputs : {} };
   const result = run.dry_run ? await checkEnrol(db, next.id, chosen)
-    : await enrolRecords(db, next.id, chosen, { actor: 'recipe', now, link: { chain, startedBy: stepRun.id } });
+    : await enrolRecords(db, next.id, chosen, { actor: 'recipe', now, link: { chain, startedBy: stepRun.id }, outside: await outsideRun(db, run.id) });
   const [record] = result.records;
   if (record.status === 'running') return { started: false, already: true, recipe: next.name };
   if (record.status === 'gone') throw stop('The record is no longer there.');

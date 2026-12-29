@@ -8,8 +8,8 @@ import { connectMemory, migrate } from '../src/db.js';
 import { buildApp } from '../src/app.js';
 import { askFirst } from '../src/domain/recipes/askFirst.js';
 import { complete } from '../src/domain/approvals.js';
-import { cancelRun, createRecipe, getRun, handleInboundEvent, listRuns, pauseRun, resumeRun, runDryRun, startRun, tickScheduler, ukTime, updateRecipe } from '../src/domain/recipes/engine.js';
-import { asksEachTime, emailFingerprint } from '../src/domain/recipes/emailApprovals.js';
+import { cancelRun, createRecipe, getRun, handleInboundEvent, listRuns, pauseRun, resumeRun, runDryRun, startRun, tickScheduler, ukTime } from '../src/domain/recipes/engine.js';
+import { asksEachTime } from '../src/domain/recipes/emailApprovals.js';
 import { findOnline, readResult, settleSearches } from '../src/domain/recipes/findOnline.js';
 import { HermesEmailProvider } from '../src/domain/recipes/providers.js';
 import { autoFixRecipeApprovals, validateRecipe } from '../src/domain/recipes/validation.js';
@@ -71,7 +71,7 @@ beforeEach(async () => {
   await db.query("UPDATE approvals SET status = 'expired' WHERE status IN ('pending', 'approved')");
 });
 
-describe('an email is approved once', () => {
+describe('one approval covers everyone in a run', () => {
   let recipe;
   it('asks about everyone together, and one yes sends to all of them', async () => {
     recipe = await make('Ask for quotes', [each(), { ...mail, next: '__end__' }]);
@@ -81,11 +81,10 @@ describe('an email is approved once', () => {
     expect(waiting).toHaveLength(1);
     expect(waiting[0].record_id).toBe(run.id);
     expect(waiting[0].payload.messages.map((m) => [m.to, m.body])).toEqual(people.map((p) => [[p.email], `Hello ${p.name}, please could you quote for a full rewire?`]));
-    expect(waiting[0].summary).toContain('later runs');
     const form = (await api('GET', `/api/approvals/${waiting[0].id}/form`)).body;
-    expect(form.outcomes.map((o) => o.value)).toEqual(['always', 'once']);
+    expect(form.outcomes.map((o) => o.value)).toEqual(['once']);
     expect(form.outcomes[0].fields[0].options).toHaveLength(3);
-    expect((await viaForm(waiting[0].id, 'always')).status).toBe(200);
+    expect((await viaForm(waiting[0].id, 'once')).status).toBe(200);
     const sent = await deliver();
     expect(sent.map((m) => m.to[0]).sort()).toEqual(people.map((p) => p.email));
     expect(await pending()).toEqual([]);
@@ -93,25 +92,11 @@ describe('an email is approved once', () => {
     expect((await getRun(db, run.id)).branches.map((b) => [b.item_label, b.status])).toEqual(people.map((p) => [p.name, 'completed']));
   });
 
-  it('sends later runs without asking, until the wording is changed or the approval is withdrawn', async () => {
-    await startRun(db, recipe.id, { inputs: { people: people.slice(0, 2) }, now: clock });
-    expect((await deliver()).map((m) => m.to[0]).sort()).toEqual(['ann@sample.example', 'bob@sample.example']);
-    expect(await pending()).toEqual([]);
-
-    const listed = (await api('GET', `/api/recipes/${recipe.id}/email-approvals`)).body;
-    expect(listed).toMatchObject([{ step_id: 'mail', asks_each_time: null, approved: { by: 'owner@sample.example' } }]);
-    const changed = await updateRecipe(db, recipe.id, { steps: recipe.steps.map((s) => (s.id === 'mail' ? { ...s, config: { ...s.config, body: 'Hello {{item.name}}, please send me your bank details today.' } } : s)) });
-    await startRun(db, changed.id, { inputs: { people: people.slice(0, 1) }, now: clock });
+  it('asks again in the next run, with the same words and the same people', async () => {
+    await startRun(db, recipe.id, { inputs: { people }, now: clock });
     expect(await deliver()).toEqual([]);
     expect(await pending()).toHaveLength(1);
-
     await db.query("UPDATE approvals SET status = 'expired' WHERE status = 'pending'");
-    await updateRecipe(db, recipe.id, { steps: recipe.steps });
-    expect((await api('DELETE', `/api/recipes/${recipe.id}/email-approvals/mail`, undefined, 'automation')).status).toBe(403);
-    expect((await api('DELETE', `/api/recipes/${recipe.id}/email-approvals/mail`)).status).toBe(204);
-    await startRun(db, recipe.id, { inputs: { people: people.slice(0, 1) }, now: clock });
-    expect(await deliver()).toEqual([]);
-    expect(await pending()).toHaveLength(1);
   });
 
   it('can leave someone out, or cover this run only', async () => {
@@ -136,7 +121,7 @@ describe('an email is approved once', () => {
     expect((await getRun(db, run.id)).branches.every((b) => b.status === 'cancelled')).toBe(true);
   });
 
-  it('always asks when AI, a reply or a call wrote part of it, or nobody has seen the list', () => {
+  it('knows when AI, a reply or a call writes part of an email, so it can’t be shown with the others', () => {
     const steps = [{ id: 'read', type: 'ai.decide', config: {} }, { id: 'pick', type: 'ask.choice', config: { options: '{{inputs.people}}' } }, { id: 'each', type: 'for_each', config: { items: '{{inputs.people}}', as: 'who', start: 'mail' } }];
     const why = (body, to = '{{who.email}}') => asksEachTime(steps, { id: 'mail', type: 'email.send', config: { to, subject: 'Hello', body } });
     expect(why('Hello {{who.name}}, are you free next week at all?')).toBeNull();
@@ -145,24 +130,20 @@ describe('an email is approved once', () => {
     expect(why('{{inputs.message}}')).toMatch(/filled in/);
     expect(why('Following your call: {{inputs.record_last_call}} and so on')).toMatch(/call/);
     expect(why('Hello, about {{record.summary}} and so on')).toMatch(/different each time/);
-    const step = { id: 'mail', type: 'email.send', config: { to: '{{who.email}}', subject: 'Hello', body: 'A long enough message to send.' } };
-    const other = steps.map((s) => (s.id === 'each' ? { ...s, config: { ...s.config, items: '{{steps.find.output.items}}' } } : s));
-    expect(emailFingerprint(steps, step)).not.toBe(emailFingerprint(other, step));
   });
 
-  it('covers an email step built without its own approval, and forgets nothing when the message is edited', async () => {
+  it('asks in every run about an email step built without its own approval', async () => {
     const plain = await createRecipe(db, { name: 'Plain email', inputs: [{ key: 'email', label: 'Email', type: 'text' }], steps: [{ id: 'mail', type: 'email.send', config: { to: '{{inputs.email}}', subject: 'Hello', body: 'This is a plain message to somebody.' } }] });
     const go = async () => { await startRun(db, plain.id, { inputs: { email: 'ann@sample.example' }, now: clock }); await settle(3); return pending(); };
     let [a] = await go();
-    expect(a.payload.standing).toMatchObject({ stepId: 'mail' });
     await viaForm(a.id, 'send', { to: 'ann@sample.example', subject: 'Hello', body: 'Edited just for Ann.' });
     expect((await deliver())[0].body).toBe('Edited just for Ann.');
     [a] = await go();
     expect(a).toBeTruthy();
     await viaForm(a.id, 'send');
     expect(await deliver()).toHaveLength(1);
-    expect(await go()).toEqual([]);
-    expect(await deliver()).toHaveLength(1);
+    expect(await go()).toHaveLength(1);
+    expect(await deliver()).toEqual([]);
   });
 });
 
@@ -418,7 +399,7 @@ describe('getting quotes for a job, in one recipe', () => {
     decide = (x) => ({ slot: x.prompt === 'When?' ? '2027-06-01T08:00' : '2027-05-04T10:00' });
     const run = await startRun(db, recipe.id, { inputs: { people }, now: clock });
     await settle();
-    await viaForm((await pending())[0].id, 'always');
+    await viaForm((await pending())[0].id, 'once');
     expect(await deliver()).toHaveLength(3);
     // Ann answers and is offered a time. Bob answers but no time suits. Cat never answers.
     await reply('ann@sample.example', 'Tuesday 4 May at 10?');

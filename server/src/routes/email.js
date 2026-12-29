@@ -1,6 +1,7 @@
 import { emailsOfRecord } from '../domain/recordEmails.js';
 import { emailTimeline } from '../domain/emailThreads.js';
-import { createApproval, decide } from '../domain/approvals.js';
+import { createApproval } from '../domain/approvals.js';
+import { sentBy } from '../domain/sendGate.js';
 import { addressesIn } from '../domain/emails.js';
 import { invoiceFile } from '../domain/salesInvoices.js';
 import { badRequest } from '../domain/errors.js';
@@ -88,10 +89,8 @@ export default async function emailRoutes(app, { db, readScan = () => {}, listen
     const payload={action:'send_email',...(answering && {emailId:answering.id,inReplyTo:answering.message_id}),...(contactId && {contactId}),...(dealId && {dealId}),mailbox,account:mailbox,to:[to],subject,body,via:settings.sendVia};
     return db.transaction(async tx=>{
       const approval=await createApproval(tx,{kind:'email',executor:settings.sendVia || 'hermes',
-        record_type:dealId ? 'deal' : contactId ? 'contact' : null,record_id:dealId || contactId || null,title:'Email '+to+' · '+subject,summary:body.slice(0,4000),payload},{actor});
-      if(file) await tx.query('UPDATE approvals SET file_ids=$2 WHERE id=$1',[approval.id,[file.id]]);
-      await decide(tx,approval.id,{decision:'approve',payload},{actor,storage});
-      return {id:approval.id,status:'queued'};
+        record_type:dealId ? 'deal' : contactId ? 'contact' : null,record_id:dealId || contactId || null,title:'Email '+to+' · '+subject,summary:body.slice(0,4000),payload},{actor,storage,...(file && {fileIds:[file.id]}),...sentBy(accessOf(req),'direct_email')});
+      return {id:approval.id,status:approval.status==='pending' ? 'waiting' : 'queued'};
     });
   });
 

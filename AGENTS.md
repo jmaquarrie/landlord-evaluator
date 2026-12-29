@@ -46,8 +46,9 @@ roughly 90% of routine work automated and approved with one tap.
 3. **Every write is audited.** Use `createRecord` / `updateRecord` / `deleteRecord` or call
    `audit()` yourself. Set the `X-Actor` header for automated writes (e.g. `hermes`, `n8n`).
 4. **Automations propose, the owner approves.** Anything that sends a message, spends money or
-   changes an external system goes to the approval queue unless its automation rule says
-   `needs_approval: false`.
+   changes an external system goes to the approval queue. A message to another person is always an approval row
+   with a `way` from `src/lib/messageApproval.js`, and a live sender only sends with a clearance from
+   `server/src/domain/sendGate.js`. Never send round it (decision 246).
 5. **Budget: £0 to £5 a month of new services.** Prefer free APIs, self-hosting on the owner's
    LXC, and pay-per-token AI. Bookkeeping stays in FreeAgent (integrate with its free API; do
    not introduce Xero/QuickBooks). PropertyData (£30+/month) is optional and later only.

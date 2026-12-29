@@ -219,6 +219,11 @@ describe('per-entity access', () => {
     }
     expect((await call('POST', '/api/recipes/any/runs', { rerun: true }, 'automation-secret')).status).toBe(403);
     expect((await call('PUT', '/api/settings/limits', { callAnyTime: true }, 'automation-secret')).status).toBe(403);
+    // What may be sent without asking is the owner's to say, signed in (decision 246).
+    for (const who of ['automation-secret', 'spouse']) {
+      expect((await call('PUT', '/api/message-approval', { ways: { recipe_text: 'send' } }, who)).status).toBe(403);
+      expect((await call('PUT', '/api/recipes/any/send-override', { on: true, acknowledged: true }, who)).status).toBe(403);
+    }
     expect((await call('POST', '/api/recipes/calls/refine-brief', { brief: 'Ask for a quote' }, 'spouse')).status).toBe(403);
     expect((await call('PUT', '/api/settings/call-routine', { other: 'Be brief' }, 'automation-secret')).status).toBe(403);
     expect((await call('PUT', '/api/settings/call-routine', { other: 'Be brief' }, 'spouse')).status).toBe(403);
@@ -236,7 +241,7 @@ describe('per-entity access', () => {
     expect((await call('POST', '/api/maintenance/run', {}, 'spouse')).status).toBe(403);
     for (const who of ['spouse', 'automation-secret']) expect((await call('PATCH', `/api/maintenance/${shared}`, { quote: 10 }, who)).status).toBe(403);
     expect((await call('POST', '/api/today-notices/one/dismiss', {}, 'spouse')).status).toBe(403);
-    for (const path of ['/api/today-notices', '/api/runs/countdowns','/api/recipes/vapi/status', '/api/recipes', '/api/recipes/any/email-approvals', '/api/runs', '/api/calls', '/api/settings/kill-switch', '/api/settings/triage', '/api/settings/call-routine', '/api/settings/limits', '/api/settings/providers']) {
+    for (const path of ['/api/today-notices', '/api/runs/countdowns','/api/recipes/vapi/status', '/api/recipes', '/api/runs', '/api/calls', '/api/settings/kill-switch', '/api/settings/triage', '/api/settings/call-routine', '/api/settings/limits', '/api/settings/providers']) {
       expect((await call('GET', path, null, 'spouse')).status).toBe(403);
     }
     expect((await call('POST', '/api/recipes', { name: 'Test', steps: [{ id: 'a', type: 'notify', config: {} }] }, 'spouse')).status).toBe(403);

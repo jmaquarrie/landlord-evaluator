@@ -29,7 +29,9 @@ import { isResultWait } from '../../../../src/lib/recipeStarts.js';
 import { UNANSWERED, retriesOf, retryHours } from '../../../../src/lib/callRetries.js';
 import { MAX_PASSES } from '../../../../src/lib/recipeLimits.js';
 import { FINISHED, branchResults, branchesReady, listBranches, openBranches, rootId, startBranches, stopBranches } from './branches.js';
-import { approvalFor, asksEachTime, emailFingerprint, mayUseSaved } from './emailApprovals.js';
+import { coveredStep, finishedDirect, letGo, permitDirect, sendWith } from './sending.js';
+import { mayApproveFrom, recipeFingerprint, runOverride } from '../sendGate.js';
+import { forbidden } from '../access.js';
 import { lookInBackground, sampleResults } from './findOnline.js';
 import { answerOf, askAboutEmail, askToChoose, remindQuestions } from './questions.js';
 import { processCallEvent, queueCall } from './calls.js';
@@ -233,7 +235,8 @@ export async function updateRecipe(db, id, body, { actor = 'owner', takeOver = f
        slug = $2, name = $3, description = $4, version = $5, enabled = $6,
        is_one_shot = $7, attached_record_type = $8, attached_record_id = $9, hidden_after = $10, expires_at = $11,
        trigger = $12, inputs = $13, limits = $14, steps = $15, tags = $16, updated_at = now(),
-       agent_key_id = CASE WHEN $17 THEN NULL ELSE agent_key_id END
+       agent_key_id = CASE WHEN $17 THEN NULL ELSE agent_key_id END,
+       send_override = CASE WHEN $18 THEN send_override END
      WHERE id = $1 RETURNING *`,
     [
       before.id,
@@ -253,6 +256,8 @@ export async function updateRecipe(db, id, body, { actor = 'owner', takeOver = f
       JSON.stringify(next.steps || []),
       Array.isArray(next.tags) ? next.tags : [],
       takeOver,
+      // "Send without asking me" was accepted for these exact steps, so any change to them cancels it.
+      recipeFingerprint(before) === recipeFingerprint({ steps: next.steps, trigger: next.trigger, inputs: next.inputs, attached_record_id: attachedRecordId }),
     ],
   );
   const updated = rows[0];
@@ -512,6 +517,8 @@ export async function startRun(
     rerun = false,
     link = null,
     actor = 'owner',
+    // Started by an outside program, so its messages always ask (domain/sendGate.js).
+    outside = false,
     now = new Date(),
   } = {},
 ) {
@@ -587,8 +594,8 @@ export async function startRun(
 
   const { rows } = await db.query(
     `INSERT INTO recipe_runs
-       (id, recipe_id, recipe_version, dry_run, mock_scenario, inputs, limits, status, current_step_id, context, property_id, record_type, record_id, one_shot, expires_at, started_at, created_by, single_use_id)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, 'running', $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
+       (id, recipe_id, recipe_version, dry_run, mock_scenario, inputs, limits, status, current_step_id, context, property_id, record_type, record_id, one_shot, expires_at, started_at, created_by, single_use_id, outside)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, 'running', $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
      ON CONFLICT (single_use_id) DO NOTHING RETURNING *`,
     [
       runId,
@@ -608,6 +615,7 @@ export async function startRun(
       now.toISOString(),
       actor,
       singleUseId,
+      Boolean(outside),
     ],
   );
   if (!rows.length) throw badRequest('This one shot has already run.');
@@ -1035,6 +1043,9 @@ export async function redeemSignedApprovalToken(
   if (row.used_at) throw new HttpError(410, 'Approval link has already been used');
   if (new Date(row.expires_at) <= now) throw new HttpError(410, 'Approval link has expired');
 
+  const asked = (await db.query('SELECT * FROM approvals WHERE id = $1', [row.approval_id])).rows[0];
+  if (row.decision === 'approve' && asked && !(await mayApproveFrom(db, asked, 'links'))) throw forbidden('Approving messages from a link is switched off. Open NectarOS to approve it.');
+
   const claimed = (await db.query(
     `UPDATE recipe_approval_tokens SET used_at = $2 WHERE id = $1 AND used_at IS NULL RETURNING *`,
     [row.id, now.toISOString()],
@@ -1049,7 +1060,7 @@ export async function redeemSignedApprovalToken(
       choice: row.choice_key ?? undefined,
       note,
     },
-    { actor },
+    { actor, place: 'links' },
   );
 
   await onRecipeApprovalDecided(db, approval, { providers, now, actor });
@@ -1059,6 +1070,11 @@ export async function redeemSignedApprovalToken(
 /** One approval can be waited for by everyone in a list, so each of them carries on, or stops, from here. */
 export async function onRecipeApprovalDecided(db, approval, { now = new Date(), actor = 'owner' } = {}) {
   if (!approval) return null;
+  // An email, text or call that was waiting to go carries on at once, not at its next look.
+  if (approval.payload?.stepRunId && ['send_email', 'recipe_text', 'recipe_call'].includes(approval.payload.action)) {
+    const { rows } = await db.query("UPDATE recipe_step_runs SET wake_at = $2, updated_at = $2 WHERE id = $1 AND status = 'pending' AND defer_reason = 'delivery' RETURNING run_id", [approval.payload.stepRunId, now.toISOString()]);
+    return rows[0] ? (await db.query('SELECT * FROM recipe_runs WHERE id = $1', [rows[0].run_id])).rows[0] : null;
+  }
   const { rows: waiting } = await db.query(
     `SELECT * FROM recipe_step_runs WHERE status = 'waiting' AND waiting_for->>'approvalId' = $1 ORDER BY created_at, id`,
     [approval.id],
@@ -1100,7 +1116,7 @@ async function carryOnAfterAnswer(db, approval, sr, { now, actor }) {
       : sr.waiting_for?.postCallApproval
         ? { ...(sr.output || {}), approved: true, decision: 'approve', choice }
         : { approved: true, decision: 'approve', choice, selected,
-            ...(sr.waiting_for?.emailHash ? { email: { step: step?.config?.approves, hash: sr.waiting_for.emailHash, by: approval.decided_by || actor } } : {}) };
+            ...(sr.waiting_for?.emailHash ? { email: { step: step?.config?.approves, hash: sr.waiting_for.emailHash, by: approval.decided_by || actor, approvalId: approval.id } } : {}) };
 
     if (!(await settle(output))) return null;
     await updateRunContextStep(db, run, sr.step_id, output);
@@ -1574,7 +1590,7 @@ async function triggerPostCallApproval(db, run, sr, output, reasons, { providers
       expiresInHours: 24,
       dedupe_key: `post-call-approval:${sr.id}`,
     },
-    { actor: 'engine' },
+    { actor: 'engine', way: 'recipe_call' },
   );
   const links = await createSignedApprovalLinks(db, approval.id, {
     choices: ['approve', 'reject'],
@@ -1855,6 +1871,13 @@ async function executeStep(db, run, sr, step, { providers, now, baseUrl, steps =
   const askedNow = sr.run_now_at && now.getTime() - new Date(sr.run_now_at).getTime() < 10 * 60000;
   const hoursRule = askedNow ? false : undefined;
 
+  // A text or call that has to wait is put in front of the owner like any other approval.
+  const tell = async (a) => {
+    const { links } = await createSignedApprovalLinks(db, a.id, { choices: ['approve', 'reject'], expiresHours: 72, baseUrl });
+    await providers.notify.push({ title: a.title, message: a.summary, priority: 'high', actions: links, approvalId: a.id, url: baseUrl ? `${baseUrl}/#/recipes/runs/${run.id}` : null, runId: run.id, stepRunId: sr.id });
+    await writeRecipeAudit(db, { runId: run.id, stepRunId: sr.id, actor: 'engine', type: 'approval.requested', detail: { approvalId: a.id, title: a.title } });
+  };
+
   switch (stepType) {
     case 'data.read':
     case 'data.process': {
@@ -1970,18 +1993,22 @@ async function executeStep(db, run, sr, step, { providers, now, baseUrl, steps =
           throw new SafetyBlockError(gate.code, gate.reason);
         }
         const disclosure = buildDisclosure(providers.ownerName);
-        const callRes = await providers.calls.placeCall({
+        const callText = String(cfg.body || cfg.message || '');
+        const permit = await permitDirect(db, { run, steps, step, sr, message: { channel: 'call', to: phone, body: callText }, name: cfg.contact?.name || sr.item_value?.name, provider: providers.calls, providers, tell, now });
+        if (permit.wait) return permit.wait;
+        const callRes = await sendWith(permit, (clearance) => providers.calls.placeCall({
+          clearance,
           to: phone,
           contactName: cfg.contact?.name || sr.item_value?.name,
           disclosure,
-          brief: cfg.body || cfg.message,
+          brief: callText,
           limits: run.limits,
           ownerName: providers.ownerName,
           scenario: run.mock_scenario || 'quote_given',
           runId: run.id,
           stepRunId: sr.id,
           idempotencyKey: sr.idempotency_key,
-        });
+        }));
         if (callRes.immediateResult) {
           const saved = await processCallEvent(db, {
             ...callRes.immediateResult,
@@ -2022,13 +2049,17 @@ async function executeStep(db, run, sr, step, { providers, now, baseUrl, steps =
           dryRun: run.dry_run,
         });
         if (!gate.allowed) throw new SafetyBlockError(gate.code, gate.reason);
-        const smsRes = await providers.sms.sendSms({
+        const text = String(cfg.body || cfg.message || '');
+        const permit = await permitDirect(db, { run, steps, step, sr, message: { channel: 'text', to: toPhone, body: text }, name: cfg.contact?.name || sr.item_value?.name, provider: providers.sms, providers, tell, now });
+        if (permit.wait) return permit.wait;
+        const smsRes = await sendWith(permit, (clearance) => providers.sms.sendSms({
+          clearance,
           to: toPhone,
-          body: cfg.body || cfg.message || '',
+          body: text,
           idempotencyKey: sr.idempotency_key,
           runId: run.id,
           stepRunId: sr.id,
-        });
+        }));
         await writeRecipeAudit(db, {
           runId: run.id,
           stepRunId: sr.id,
@@ -2052,11 +2083,6 @@ async function executeStep(db, run, sr, step, { providers, now, baseUrl, steps =
       if (!gate.allowed) throw new SafetyBlockError(gate.code, gate.reason);
 
       const thread = cfg.replyTo ? await threadToAnswer(db, ctx.steps?.[cfg.replyTo]?.output) : {};
-      // An approval already given for this message, or for this step, is used. Otherwise the email waits for one,
-      // and that one can cover the others this step writes to and later runs.
-      const cover = run.dry_run ? null : await approvalFor(db, { run, steps, step, stepRun: sr, message: { to: toEmail, subject: cfg.subject || 'Update', body: cfg.body || cfg.message || '', account: cfg.account || null } });
-      const standing = !cover && !run.dry_run && mayUseSaved(run, sr) && !asksEachTime(steps, step)
-        ? { recipeId: run.recipe_id, stepId: step.id, fingerprint: emailFingerprint(steps, step) } : null;
       const emailRes = await providers.email.send({
         runId: run.id,
         stepRunId: sr.id,
@@ -2066,12 +2092,13 @@ async function executeStep(db, run, sr, step, { providers, now, baseUrl, steps =
         body: cfg.body || cfg.message || '',
         idempotencyKey: sr.idempotency_key,
         ...thread,
-        ...(standing ? { standing } : {}),
       });
       if (emailRes.queuedApprovalId) {
-        const waiting = cover && (await db.query("SELECT 1 FROM approvals WHERE id = $1 AND status = 'pending'", [emailRes.queuedApprovalId])).rows[0];
-        if (waiting) await decide(db, emailRes.queuedApprovalId, { decision: 'approve', note: cover.note }, { actor: 'engine' });
-        const delivery = (await db.query('SELECT status,result FROM approvals WHERE id=$1',[emailRes.queuedApprovalId])).rows[0];
+        const queued = (await db.query('SELECT * FROM approvals WHERE id = $1', [emailRes.queuedApprovalId])).rows[0];
+        // The first time round, an answer already given or a switch that is off lets it go. After that it waits for the owner.
+        if (queued) await letGo(db, queued, { run, steps, step, fresh: sr.defer_reason !== 'delivery', providers });
+        const delivery = (await db.query('SELECT status,result,executor FROM approvals WHERE id=$1',[emailRes.queuedApprovalId])).rows[0];
+        emailRes.sentAtOnce = delivery?.executor === 'webhook';
         if (['approved','pending'].includes(delivery?.status)) {
           return {status:'deferred',wakeAt:new Date(now.getTime()+60000).toISOString(),error:delivery.status==='pending' ? 'Waiting for you to approve this email.' : 'Approved. Waiting for the email to be sent.',reason:'delivery'};
         }
@@ -2080,7 +2107,7 @@ async function executeStep(db, run, sr, step, { providers, now, baseUrl, steps =
         emailRes.messageId = delivery.result?.rfcMessageId || delivery.result?.messageId || emailRes.messageId;
         emailRes.threadId = delivery.result?.threadId || emailRes.threadId;
       }
-      if (!run.dry_run && emailRes.provider === 'hermes' && !emailRes.queuedApprovalId) {
+      if (!run.dry_run && emailRes.sentAtOnce) {
         await recordDelivery(db,emailRes,{runId:run.id,to:emailRes.to,subject:emailRes.subject,body:cfg.body || cfg.message || ''},'engine');
       }
       await writeRecipeAudit(db, {
@@ -2125,18 +2152,23 @@ async function executeStep(db, run, sr, step, { providers, now, baseUrl, steps =
       }
 
       const disclosure = buildDisclosure(providers.ownerName);
-      const callRes = await providers.calls.placeCall({
+      const contactName = cfg.contactName || sr.item_value?.name || gate.contact?.name || ctx.inputs.name;
+      const brief = String(cfg.brief || cfg.goal || cfg.purpose || '');
+      const permit = await permitDirect(db, { run, steps, step, sr, message: { channel: 'call', to: toPhone, body: brief }, name: contactName, provider: providers.calls, providers, tell, now });
+      if (permit.wait) return permit.wait;
+      const callRes = await sendWith(permit, (clearance) => providers.calls.placeCall({
+        clearance,
         to: toPhone,
-        contactName: cfg.contactName || sr.item_value?.name || gate.contact?.name || ctx.inputs.name,
+        contactName,
         disclosure,
-        brief: cfg.brief || cfg.goal || cfg.purpose || '',
+        brief,
         limits: run.limits,
         ownerName: providers.ownerName,
         scenario: cfg.scenario || run.mock_scenario || 'quote_given',
         runId: run.id,
         stepRunId: sr.id,
         idempotencyKey: sr.idempotency_key,
-      });
+      }));
 
       if (callRes.immediateResult) {
         const saved = await processCallEvent(db, {
@@ -2357,9 +2389,15 @@ async function executeStep(db, run, sr, step, { providers, now, baseUrl, steps =
 
     case 'approval.ask': {
       const title = cfg.title || step.name || 'Approval required';
-      const summary = cfg.summary || '';
+      let summary = cfg.summary || '';
       const expiresInHours = Number(cfg.expiresInHours || cfg.timeoutHours || 24);
-      const email = step.config?.approves ? await askAboutEmail(db, { run, stepRun: sr, steps, ask: step, ctx, now, hours: expiresInHours }) : null;
+      // This step only shows a message, and "Send without asking me" was accepted for it. A question still asks.
+      if (step.config?.approves && !run.dry_run && await runOverride(db, run.id)) return { status: 'succeeded', output: { approved: true, decision: 'approve', choice: null, selected: null, unasked: true } };
+      // The text or call straight after it, finished, so what is approved here is what goes.
+      const covered = coveredStep(steps, step);
+      const message = covered ? finishedDirect(covered, ctx) : null;
+      if (message && !summary.includes(message.body)) summary = [summary, `${message.channel === 'call' ? 'Call' : 'Text'} ${message.to}:\n${message.body}`].filter(Boolean).join('\n\n');
+      const email = step.config?.approves && canonicalStepType(covered?.type) === 'email.send' ? await askAboutEmail(db, { run, stepRun: sr, steps, ask: step, ctx, now, hours: expiresInHours }) : null;
       if (email) {
         if (email.done) return { status: 'succeeded', output: email.done };
         if (email.refused) return { status: 'refused', outcome: email.refused === 'expired' ? 'onExpired' : 'onFailure', output: { approved: false, decision: email.refused } };
@@ -2390,7 +2428,7 @@ async function executeStep(db, run, sr, step, { providers, now, baseUrl, steps =
           kind: 'recipe',
           title,
           summary,
-          payload: { runId: run.id, stepRunId: sr.id, stepId: sr.step_id, options },
+          payload: { runId: run.id, stepRunId: sr.id, stepId: sr.step_id, options, ...(message ? { message } : {}) },
           record_type: 'recipe_run',
           record_id: run.id,
           executor: 'nectaros',
@@ -2743,7 +2781,7 @@ export function matchesEventFilter(filter, payload = {}, { stages = null } = {})
 }
 
 /** Fire-and-forget safe emitter for event-driven recipe triggers. */
-export async function emitRecipeEvent(db, eventName, payload = {}, { dedupeKey = null, now = new Date() } = {}) {
+export async function emitRecipeEvent(db, eventName, payload = {}, { dedupeKey = null, now = new Date(), outside = false } = {}) {
   if (!eventName) return { triggered: 0, runIds: [], excluded: 0, skippedRunning: 0 };
 
   const column = ['deal.stage_changed','deal.stage_entered'].includes(eventName) && payload.stage
@@ -2874,6 +2912,7 @@ export async function emitRecipeEvent(db, eventName, payload = {}, { dedupeKey =
         propertyId: payload.propertyId || (recType === 'property' ? baseId : null) || null,
         inputs: { ...safePayload, event: eventName },
         actor: 'event-trigger',
+        outside,
         now,
       });
       if (key) {

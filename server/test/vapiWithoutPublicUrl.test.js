@@ -1,4 +1,5 @@
 // A server at home has no public address, so Vapi can't report back. NectarOS asks for the result instead.
+import { approvedToSend } from './approved.js';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { connectMemory, migrate } from '../src/db.js';
 import { collectFinishedCalls, processCallEvent, queueCall, syncVapiCalls } from '../src/domain/recipes/calls.js';
@@ -28,8 +29,8 @@ beforeAll(async () => {
 afterAll(() => db.close());
 
 it('places a call without a public address, and asks Vapi to report back only when it can', async () => {
-  await vapi().placeCall({ to: '+447700900001', brief: 'Hello' });
-  await vapi({ callbackUrl: 'https://example.test/webhooks/calls/vapi', webhookSecret: 's' }).placeCall({ to: '+447700900001', brief: 'Hello' });
+  await vapi().placeCall({ to: '+447700900001', brief: 'Hello', clearance: await approvedToSend(db, { channel: 'call', to: '+447700900001', body: 'Hello' }) });
+  await vapi({ callbackUrl: 'https://example.test/webhooks/calls/vapi', webhookSecret: 's' }).placeCall({ to: '+447700900001', brief: 'Hello', clearance: await approvedToSend(db, { channel: 'call', to: '+447700900001', body: 'Hello' }) });
   expect(sent[0].assistant.server).toBeUndefined();
   expect(sent[1].assistant.server).toEqual({ url: 'https://example.test/webhooks/calls/vapi', secret: 's' });
 });
@@ -82,14 +83,14 @@ it('sends the assistant\'s own model with the prompt, because Vapi rejects a mod
   };
   const provider = new VapiCallProvider({ apiKey: 'k', phoneNumberId: 'p', assistantId: 'as-1', fetchImpl: stub });
 
-  await provider.placeCall({ to: '+447****0001', brief: 'Ask about the boiler' });
+  await provider.placeCall({ to: '+447****0001', brief: 'Ask about the boiler', clearance: await approvedToSend(db, { channel: 'call', to: '+447****0001', body: 'Ask about the boiler' }) });
   expect(posts[0].assistantId).toBe('as-1');
   // Without provider and model Vapi answers 400: assistantOverrides.model.provider must be one of...
   expect(posts[0].assistantOverrides.model).toMatchObject({ provider: 'vapi', model: 'sapien' });
   expect(posts[0].assistantOverrides.model.messages[0]).toMatchObject({ role: 'system' });
   expect(posts[0].assistantOverrides.model.messages[0].content).toContain('Ask about the boiler');
 
-  await provider.placeCall({ to: '+447****0001', brief: 'Second call' });
+  await provider.placeCall({ to: '+447****0001', brief: 'Second call', clearance: await approvedToSend(db, { channel: 'call', to: '+447****0001', body: 'Second call' }) });
   expect(posts[1].assistantOverrides.model).toMatchObject({ provider: 'vapi', model: 'sapien' });
   // Read once per assistant, not once per call.
   expect(assistantReads).toBe(1);

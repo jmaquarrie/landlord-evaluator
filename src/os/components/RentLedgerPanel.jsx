@@ -6,6 +6,7 @@ import { ErrorNotice, Loading } from '../components.jsx';
 import { showToast, toastSaved } from '../toast.js';
 import { dayMonth } from '../format.js';
 import FormModal from './FormModal.jsx';
+import { saySent } from './AsksFirst.jsx';
 
 const gbp = (n) => (n == null ? '—' : `£${Number(n).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
 const STATUS_TONE = {
@@ -113,10 +114,9 @@ export default function RentLedgerPanel({ entityId = null, propertyId = null, ca
 
   const chase = async (entry) => {
     try {
-      await api.post(`/api/rent-ledger/${entry.id}/chase`, {});
-      showToast('Arrears chase email queued in Approvals.', { tone: 'ok' });
+      saySent(await api.post(`/api/rent-ledger/${entry.id}/chase`, {}), 'Email about the late rent is on its way.');
     } catch (err) {
-      showToast(err?.message || 'Could not queue arrears chase.', { tone: 'danger' });
+      showToast(err?.message || 'Could not send the email.', { tone: 'danger' });
     }
   };
 

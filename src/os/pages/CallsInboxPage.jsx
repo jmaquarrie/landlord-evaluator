@@ -489,7 +489,7 @@ function CallsInboxView({ routeCallId }) {
       </ListFrame>
 
       {calling && (
-        <AiCallModal onClose={() => setCalling(false)} onPlaced={(name) => { setNotice(`Calling ${name}. The recording and summary show here when the call ends.`); reloadAll(); }} />
+        <AiCallModal onClose={() => setCalling(false)} onPlaced={(name, res) => { setNotice(res?.queued ? `The call to ${name} is made when you approve it on Today.` : `Calling ${name}. The recording and summary show here when the call ends.`); reloadAll(); }} />
       )}
       {logModalPrefill && (
         <LogDeviceCallModal

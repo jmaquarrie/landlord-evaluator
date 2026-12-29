@@ -3,6 +3,7 @@
 import { calendarDay } from '../../../src/lib/calendar.js';
 import { audit } from './audit.js';
 import { badRequest } from './errors.js';
+import { modeFor } from './sendGate.js';
 import { latestSettings, setting } from './settings.js';
 import { syncLicences } from './licences.js';
 import { runChasers } from './chasers.js';
@@ -35,19 +36,6 @@ export const DEFAULT_AUTOPILOT = {
   maintenanceAiFallback: true,
   maintenanceAutoApproveUnderGbp: 0,
   undoWindowMinutes: 20,
-  tiers: {
-    routineChasers: 'ask',
-    repairFollowUps: 'ask',
-    repairSmallQuotes: 'ask',
-    recipeComms: 'ask',
-  },
-};
-
-const TIER_ALLOWED = {
-  routineChasers: new Set(['ask', 'undo', 'auto']),
-  repairFollowUps: new Set(['ask', 'undo']),
-  repairSmallQuotes: new Set(['ask', 'undo']),
-  recipeComms: new Set(['ask']),
 };
 
 const clampInt = (val, min, max, fallback) => {
@@ -58,12 +46,6 @@ const clampInt = (val, min, max, fallback) => {
 
 export function normalizeAutopilotSettings(raw = {}) {
   const r = raw && typeof raw === 'object' ? raw : {};
-  const rawTiers = r.tiers && typeof r.tiers === 'object' ? r.tiers : {};
-  const tiers = {};
-  for (const [k, allowed] of Object.entries(TIER_ALLOWED)) {
-    const v = String(rawTiers[k] ?? DEFAULT_AUTOPILOT.tiers[k]);
-    tiers[k] = allowed.has(v) ? v : 'ask';
-  }
   return {
     freeagentSyncEnabled: r.freeagentSyncEnabled !== undefined ? Boolean(r.freeagentSyncEnabled) : DEFAULT_AUTOPILOT.freeagentSyncEnabled,
     freeagentSyncHours: clampInt(r.freeagentSyncHours, 1, 168, DEFAULT_AUTOPILOT.freeagentSyncHours),
@@ -77,7 +59,6 @@ export function normalizeAutopilotSettings(raw = {}) {
     maintenanceAiFallback: r.maintenanceAiFallback !== undefined ? Boolean(r.maintenanceAiFallback) : DEFAULT_AUTOPILOT.maintenanceAiFallback,
     maintenanceAutoApproveUnderGbp: Math.max(0, Math.min(5000, Number(r.maintenanceAutoApproveUnderGbp ?? 0) || 0)),
     undoWindowMinutes: clampInt(r.undoWindowMinutes, 5, 120, DEFAULT_AUTOPILOT.undoWindowMinutes),
-    tiers,
   };
 }
 
@@ -91,14 +72,8 @@ export async function saveAutopilotSettings(db, patch, { actor = 'owner' } = {})
   const merged = {
     ...current,
     ...(patch && typeof patch === 'object' ? patch : {}),
-    tiers: { ...current.tiers, ...(patch?.tiers && typeof patch.tiers === 'object' ? patch.tiers : {}) },
   };
-  if (patch?.tiers && typeof patch.tiers === 'object') {
-    for (const [k, v] of Object.entries(patch.tiers)) {
-      if (!TIER_ALLOWED[k]) throw badRequest(`Unknown autonomy category: ${k}`);
-      if (!TIER_ALLOWED[k].has(v)) throw badRequest(`"${v}" is not allowed for ${k}`);
-    }
-  }
+  if (patch?.tiers) throw badRequest('What is sent without asking is chosen in Settings › Message approval.');
   const clean = normalizeAutopilotSettings(merged);
   await db.query(
     `INSERT INTO settings (key, effective_from, value, updated_at)
@@ -110,15 +85,12 @@ export async function saveAutopilotSettings(db, patch, { actor = 'owner' } = {})
   return clean;
 }
 
-/**
- * Determine how an approval in `category` should be handled.
- * Offers, legal notices, and unknown categories always return `'ask'`.
- */
-export async function resolveAutonomyTier(db, category, { quoteAmount = null } = {}) {
-  if (!category || !TIER_ALLOWED[category]) return { tier: 'ask', undoWindowMinutes: 20 };
+/** How a new message sent this `way` is handled: 'ask', 'undo' (goes after a wait) or 'auto'. Quotes over the limit always ask. */
+export async function resolveAutonomyTier(db, way, { quoteAmount = null } = {}) {
   const cfg = await getAutopilotSettings(db);
-  let tier = cfg.tiers?.[category] || 'ask';
-  if (category === 'repairSmallQuotes') {
+  const mode = await modeFor(db, way);
+  let tier = mode === 'send' ? 'auto' : mode;
+  if (way === 'auto_quotes') {
     const cap = Number(cfg.maintenanceAutoApproveUnderGbp) || 0;
     const amt = Number(quoteAmount);
     if (!(cap > 0 && Number.isFinite(amt) && amt > 0 && amt <= cap)) {
@@ -186,8 +158,8 @@ export async function processDueUndoApprovals(db, { now = new Date() } = {}) {
         const project = (await db.query('SELECT property_id,entity_id FROM projects WHERE id=$1 AND deleted_at IS NULL',[r.repair.projectId])).rows[0];
         const policy = operatingProfile(await setting(db,'property_operations'), project?.entity_id, project?.property_id);
         const amount = r.repair.total;
-        const { tier } = await resolveAutonomyTier(db,'repairSmallQuotes',{quoteAmount:amount});
-        if (!project || !Number.isFinite(amount) || tier!=='undo' || needsOwner(policy,amount)) {
+        const { tier } = await resolveAutonomyTier(db,'auto_quotes',{quoteAmount:amount});
+        if (!project || !Number.isFinite(amount) || tier==='ask' || needsOwner(policy,amount)) {
           const changed = await db.query(`UPDATE approvals SET autonomy_tier='ask',auto_approve_at=NULL,
             summary=split_part(coalesce(summary,''),'(Auto-approves in',1)||'Check this quote against the current repair limits.'
             WHERE id=$1 AND status='pending' RETURNING id`,[r.id]);

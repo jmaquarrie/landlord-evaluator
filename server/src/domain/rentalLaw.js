@@ -252,8 +252,8 @@ export async function startRent(db, id, { access, on = calendarDay(new Date()) }
   });
 }
 
-/** Draft the email asking the agent to serve the form or answer the tenant. Waits in Approvals. */
-export async function draftToAgent(db, id, { access, notify = null }) {
+/** Draft the email asking the agent to serve the form or answer the tenant. It asks first unless that switch is off. */
+export async function draftToAgent(db, id, { access, notify = null, by = {} }) {
   const q = await openRequest(db, id, access);
   const row = (await db.query(
     `SELECT p.id, p.name, t.rent_frequency, a.id AS agent_id, a.name AS agent_name, a.email
@@ -280,7 +280,7 @@ export async function draftToAgent(db, id, { access, notify = null }) {
     summary: q.kind === 'pet' ? `${d.pet}: ${d.answer}` : `${vars.from} to ${vars.to} from ${vars.starts}`,
     payload: { to: row.email, subject: fill(tpl[`${q.kind}Subject`], vars), body: fill(tpl[`${q.kind}Body`], vars) },
     record_type: 'property', record_id: row.id, dedupe_key: key,
-  }, { actor: access.actor, notify });
+  }, { actor: access.actor, notify, ...by });
 }
 
 export async function saveTermsGiven(db, tenancyIds, givenOn, { access }) {
