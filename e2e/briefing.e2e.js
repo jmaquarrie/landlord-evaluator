@@ -10,6 +10,7 @@ test('a long weekly summary is cut on a phone and opens', async ({ page, open, i
     await route.fulfill({ response: res, json: body });
   });
   await open('/');
+  await page.getByRole('button', { name: 'Show all reports and runs' }).click();
   const text = page.getByText(/^Rent is in and nothing is late/);
   const lines = () => text.evaluate((el) => Math.round(el.clientHeight / parseFloat(getComputedStyle(el).lineHeight)));
   await expect(text).toBeVisible();
