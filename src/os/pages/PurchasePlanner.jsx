@@ -176,14 +176,16 @@ function Funds({ f, projects, releaseIds, pickRelease }) {
   const own = projects.filter((p) => p.entity_id === f.entity_id && p.active);
   return (
     <details className="panel-inset text-sm">
-      <summary className="p-3 sm:px-4">
+      <summary className="p-3 sm:p-4">
         Funding details · {cash(f.committed)} committed · {f.opportunities.length} refinance{' '}
         {f.opportunities.length === 1 ? 'option' : 'options'}
       </summary>
       <div className="space-y-3 border-t border-line p-3 sm:p-4">
         <p>
-          Opening cash {f.cashKnown ? money(f.startCash) : 'unknown'} · Reserve {money(f.reserveTarget)} ·{' '}
-          {f.cashSource}
+          {f.cashKnown
+            ? `Available today: ${money(f.startCash)} cash − ${money(f.reserveTarget)} reserve − ${money(f.committed)} committed = ${cash(f.available)}`
+            : `Opening cash unknown · Reserve ${money(f.reserveTarget)} · Committed ${money(f.committed)}`}{' '}
+          · <span className="text-muted">{f.cashSource}</span>
         </p>
         {own.map((p) => (
           <a key={p.id} href={'#/project/' + p.id} className="flex flex-wrap items-center justify-between gap-2">
@@ -378,10 +380,10 @@ export default function PurchasePlanner({ forecasts, projects, goals, preferred,
       </Card>
     );
   return (
-    <>
+    <div className="space-y-3 sm:space-y-4">
       {forecasts.length > 1 && (
         <div
-          className="grid gap-2 sm:grid-cols-[repeat(auto-fit,minmax(230px,1fr))]"
+          className="grid gap-3 sm:grid-cols-[repeat(auto-fit,minmax(230px,1fr))] sm:gap-4"
           role="group"
           aria-label="Model purchases by buyer"
         >
@@ -413,7 +415,7 @@ export default function PurchasePlanner({ forecasts, projects, goals, preferred,
         </div>
       )}
       <BuyerPlan key={f.entity_id} f={f} projects={projects} goals={goals} suggested={query.deal} />
-    </>
+    </div>
   );
 }
 
@@ -478,14 +480,23 @@ function BuyerPlan({ f, projects, goals, suggested }) {
     stress,
   };
   return (
-    <div className="space-y-3" data-purchase-plan={JSON.stringify(scenarioContext)}>
+    <div className="space-y-3 sm:space-y-4" data-purchase-plan={JSON.stringify(scenarioContext)}>
       <Card
         title={f.name}
         subtitle={'12-month estimate · ' + f.cashSource}
         actions={<PlanLibrary f={f} plan={plan} options={options} restore={restore} ids={validIds} stress={stress} />}
       >
-        <FigureRow label="Cash for this plan" className="mb-4">
-          <Stat dark label="Available today" value={cash(f.available)} hint={cash(f.reserveTarget) + ' reserve'} />
+        <div className="space-y-3 sm:space-y-4">
+        <FigureRow label="Cash for this plan">
+          <Stat
+            dark
+            label="Available today"
+            value={cash(f.available)}
+            hint={f.cashKnown ? `${cash(f.startCash)} cash − ${cash(f.reserveTarget)} reserve − ${cash(f.committed)} projects` : cash(f.reserveTarget) + ' reserve'}
+            info={f.cashKnown
+              ? `Opening cash (${money(f.startCash)}) − reserve (${money(f.reserveTarget)}) − committed to projects (${money(f.committed)}) = ${cash(f.available)}`
+              : 'Opening cash − reserve − committed project costs'}
+          />
           <Stat label="Required now" value={cash(plan.now)} hint={cash(plan.upfront) + ' all starts'} />
           <Stat
             label="Lowest headroom"
@@ -496,7 +507,7 @@ function BuyerPlan({ f, projects, goals, suggested }) {
           <Stat label="Extra monthly net" value={cash(plan.monthly)} hint="After tax, once let" />
         </FigureRow>
         {saved && (
-          <div className="mb-3 rounded-md bg-paper p-3 text-sm">
+          <div className="rounded-md bg-paper p-3 text-sm">
             <strong>{saved.name}</strong> · Saved {saved.saved}. Recalculated with current balances and deals.
             <p>
               Original low {cash(saved.low)} · original extra net {cash(saved.monthly)}/mo
@@ -509,7 +520,7 @@ function BuyerPlan({ f, projects, goals, suggested }) {
           </Notice>
         )}
         {warnings.length > 0 && (
-          <details className="mb-3 rounded-md bg-amber-50 p-2 text-sm text-amber-900" open={f.available == null}>
+          <details className="rounded-md bg-amber-50 p-3 text-sm text-amber-900" open={f.available == null}>
             <summary>
               Check {warnings.length} forecast {warnings.length === 1 ? 'input' : 'inputs'}
             </summary>
@@ -523,7 +534,7 @@ function BuyerPlan({ f, projects, goals, suggested }) {
             </a>
           </details>
         )}
-        <div className="grid min-w-0 gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
+        <div className="grid min-w-0 gap-3 sm:gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
           <section className="min-w-0">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <Heading>Purchase order · {selected.length} selected</Heading>
@@ -642,16 +653,17 @@ function BuyerPlan({ f, projects, goals, suggested }) {
           </Notice>
         )}
         <MonthTable plan={plan} />
-        <p className="mt-3 text-xs text-muted">
+        <p className="text-xs text-muted">
           Costs are set aside at each start. Estimated refinance proceeds arrive at month end before the next purchase.
           No cash moves between buyers. Starting a purchase from a deal changes the live project list.
         </p>
-        <div className="mt-4 space-y-3">
+        <div className="space-y-3">
           {goals
             .filter((g) => g.metric === 'monthly_cashflow' && (!g.entity_id || g.entity_id === f.entity_id))
             .map((g) => (
               <GoalPace key={g.id} goal={g} selected={selected} total={plan.upfront} />
             ))}
+        </div>
         </div>
       </Card>
       <Funds f={f} projects={projects} releaseIds={releaseIds} pickRelease={(id) => include(toggle(releaseIds, id))} />

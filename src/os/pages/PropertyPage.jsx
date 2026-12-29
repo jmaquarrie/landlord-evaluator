@@ -12,8 +12,8 @@ import PortalLinkButton from '../components/PortalLinkButton.jsx';
 import { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { Button, Card, IconButton, Notice, Row, Sections, Select, Stat, Tag, TextInput, cx, TextButton, Heading, Caret, FigureRow, Info } from '../../components/ui.jsx';
-import { toastSaved } from '../toast.js';
+import { Button, Card, IconButton, Notice, RefreshButton, Row, Sections, Select, Stat, Tag, TextInput, cx, TextButton, Heading, Caret, FigureRow, Info } from '../../components/ui.jsx';
+import { showToast, toastSaved } from '../toast.js';
 import { lookupPostcode } from '../../lib/data/postcodes.js';
 import { navigate } from '../../router.js';
 import { api, openAttachment, useLoad } from '../api.js';
@@ -742,6 +742,11 @@ function Compliance({ p, canWrite }) {
   const [key, setKey] = useState(0);
   const [expanded, setExpanded] = useState({});
   const [editing, setEditing] = useState(null);
+  const [epcCerts, setEpcCerts] = useState(() => p.area_data?.epc?.certificates || []);
+  const [epcBusy, setEpcBusy] = useState(false);
+  const [epcChecked, setEpcChecked] = useState(() => Boolean(p.area_data?.epc));
+  const [epcError, setEpcError] = useState(null);
+  const [epcAttachBusy, setEpcAttachBusy] = useState(null);
   const rules = rulesFor(settings.data?.compliance_rules, p);
   const every = rulesFor(settings.data?.compliance_rules, p, { areas: true });
   const items = useLoad(() => api.get('/api/compliance', { property_id: p.id, sort: 'next_due' }), `${p.id}:${key}`);
@@ -753,6 +758,35 @@ function Compliance({ p, canWrite }) {
       setKey((k) => k + 1);
     } catch (e) {
       setError(e);
+    }
+  };
+  const lookupEpc = async (rowId) => {
+    if (rowId) setExpanded((prev) => ({ ...prev, [rowId]: true }));
+    setEpcBusy(true);
+    setEpcError(null);
+    try {
+      const res = await api.post(`/api/properties/${p.id}/area-data`, {});
+      const certs = res?.area_data?.epc?.certificates || res?.epc?.certificates || [];
+      setEpcCerts(certs);
+      setEpcChecked(true);
+      if (!certs.length) showToast('No EPC certificates found on the register for this property.');
+    } catch (e) {
+      setEpcError(e);
+    } finally {
+      setEpcBusy(false);
+    }
+  };
+  const attachEpc = async (certificate) => {
+    setEpcAttachBusy(certificate);
+    setEpcError(null);
+    try {
+      await api.post(`/api/properties/${p.id}/epc-compliance`, { certificate });
+      setKey((k) => k + 1);
+      toastSaved('EPC certificate attached.');
+    } catch (e) {
+      setEpcError(e);
+    } finally {
+      setEpcAttachBusy(null);
     }
   };
   const label = (k) => (settings.data?.compliance_rules || []).find((r) => r.key === k)?.label ?? k;
@@ -790,7 +824,7 @@ function Compliance({ p, canWrite }) {
           <p className="px-3 pb-5 text-sm text-muted sm:px-4">Nothing yet.</p>
         ) : (
           <div className="divide-y divide-line border-t border-line">
-            <div className="hidden grid-cols-[minmax(0,1.6fr)_110px_130px_110px_140px] gap-3 bg-paper/60 px-3 py-2 text-xs font-medium text-muted sm:grid sm:px-4">
+            <div className="hidden grid-cols-[minmax(0,1.6fr)_110px_130px_110px_220px] gap-3 bg-paper/60 px-3 py-2 text-xs font-medium text-muted sm:grid sm:px-4">
               <span>Check</span>
               <span>Last done</span>
               <span>Next due</span>
@@ -799,10 +833,11 @@ function Compliance({ p, canWrite }) {
             </div>
             {items.data.map((c) => {
               const isOpen = !!expanded[c.id];
+              const isEpc = c.rule_key === 'epc';
               const council = licence(c);
               return (
                 <div key={c.id}>
-                  <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 sm:grid sm:grid-cols-[minmax(0,1.6fr)_110px_130px_110px_140px] sm:items-center sm:gap-3 sm:px-4 hover:bg-paper/40">
+                  <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 sm:grid sm:grid-cols-[minmax(0,1.6fr)_110px_130px_110px_220px] sm:items-center sm:gap-3 sm:px-4 hover:bg-paper/40">
                     <button
                       type="button"
                       onClick={() => toggleOpen(c.id)}
@@ -825,6 +860,11 @@ function Compliance({ p, canWrite }) {
                       </Tag>
                     </span>
                     <div className="flex items-center justify-end gap-1">
+                      {isEpc && canWrite && (
+                        <Button disabled={epcBusy} onClick={() => lookupEpc(c.id)}>
+                          {epcBusy ? 'Checking…' : 'Look up EPC'}
+                        </Button>
+                      )}
                       <Button onClick={() => toggleOpen(c.id)}>
                         {isOpen ? 'Hide files' : 'Files'}
                       </Button>
@@ -836,14 +876,54 @@ function Compliance({ p, canWrite }) {
                     </div>
                   </div>
                   {isOpen && (
-                    <div className="border-t border-line bg-paper/40 px-3 py-3 sm:px-4">
-                      {c.notes && <p className="mb-2 text-xs text-muted">{c.notes}</p>}
-                      {c.reference && <p className="mb-2 text-xs text-muted">Number {c.reference}</p>}
+                    <div className="space-y-3 border-t border-line bg-paper/40 px-3 py-3 sm:px-4">
+                      {c.notes && <p className="text-xs text-muted">{c.notes}</p>}
+                      {c.reference && <p className="text-xs text-muted">Number {c.reference}</p>}
                       {council && (
-                        <p className="mb-2 text-xs text-muted">
+                        <p className="text-xs text-muted">
                           {[council.until && `The council’s scheme ends ${dayMonth(council.until)}`, council.notes].filter(Boolean).join('. ')}{' '}
                           {safeUrl(council.url) && <a className="text-ink underline decoration-edge underline-offset-2" href={safeUrl(council.url)} target="_blank" rel="noreferrer noopener">Council page ↗</a>}
                         </p>
+                      )}
+                      {isEpc && (
+                        <div className="panel-inset p-3 space-y-2">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <Heading as="h3" size="label">EPC register lookup</Heading>
+                            {canWrite && (
+                              epcChecked
+                                ? <RefreshButton label="Re-check EPC register" busy={epcBusy} onClick={() => lookupEpc(c.id)} />
+                                : <Button disabled={epcBusy} onClick={() => lookupEpc(c.id)}>{epcBusy ? 'Checking…' : 'Check register'}</Button>
+                            )}
+                          </div>
+                          <ErrorNotice error={epcError} />
+                          {epcCerts.length > 0 ? (
+                            <ul className="divide-y divide-line">
+                              {epcCerts.map((cert) => (
+                                <li key={cert.certificate || cert.lodged} className="flex flex-wrap items-center justify-between gap-2 py-2 text-xs">
+                                  <div className="min-w-0">
+                                    <span className="font-medium text-ink">
+                                      Band {cert.band || '—'}{cert.score ? ` (${cert.score})` : ''}
+                                    </span>
+                                    <span className="text-muted">
+                                      {[cert.address, cert.lodged && `Lodged ${dayMonth(cert.lodged)}`, cert.expires && `Expires ${dayMonth(cert.expires)}`].filter(Boolean).map((s) => ` · ${s}`).join('')}
+                                    </span>
+                                  </div>
+                                  {canWrite && cert.certificate && (
+                                    <Button disabled={epcAttachBusy === cert.certificate} onClick={() => attachEpc(cert.certificate)}>
+                                      {epcAttachBusy === cert.certificate ? 'Attaching…' : 'Attach certificate'}
+                                    </Button>
+                                  )}
+                                </li>
+                              ))}
+                            </ul>
+                          ) : (
+                            <p className="text-xs text-muted">
+                              {epcChecked
+                                ? 'No EPC certificates found on the gov.uk register for this postcode. Upload a certificate file below instead.'
+                                : 'Look up the latest certificate from the gov.uk EPC register, or upload a certificate file below.'}
+                            </p>
+                          )}
+                        </div>
                       )}
                       <DriveFiles
                         recordType="compliance"

@@ -1,7 +1,7 @@
 // A report added to Today from Finance, a dashboard or the report builder (F-397). Each loads its own
 // figures, for the owner or entity chosen in the menu and the period last picked in Finance.
-import { Suspense, lazy } from 'react';
-import { Card, CornerControls, CornerDone, Heading, TextButton } from '../../components/ui.jsx';
+import { Suspense, lazy, useContext } from 'react';
+import { Card, Caret, CornerControls, CornerDone, Heading, TextButton, TodayCardFold } from '../../components/ui.jsx';
 import { customReportId } from '../../lib/todayCards.js';
 import { api, useLoad } from '../api.js';
 import { ErrorNotice, Loading } from '../components.jsx';
@@ -27,14 +27,28 @@ function CustomReport({ id }) {
 }
 
 export default function TodayReport({ card }) {
+  const fold = useContext(TodayCardFold);
   const custom = customReportId(card.id);
   const report = custom ? <CustomReport id={custom} /> : card.id.startsWith('finance:') ? <FinanceReport id={card.id} /> : <DashboardReport id={card.id} />;
+  const closed = Boolean(fold?.closed);
   return (
     <Suspense fallback={<Card title={card.title}><Loading /></Card>}>
       {card.bare ? (
         <div>
-          <header className="mb-2 flex min-h-[28px] items-center justify-between gap-2"><Heading as="h2">{card.title}</Heading><CornerControls /></header>
-          <CornerDone>{report}</CornerDone>
+          <header className="mb-2 flex min-h-[28px] items-center justify-between gap-2">
+            {fold ? (
+              <button type="button" aria-expanded={!closed} onClick={fold.toggle} className="flex min-h-6 min-w-0 flex-1 items-center gap-2 text-left">
+                <span className="flex w-4 shrink-0 items-center justify-center"><Caret open={!closed} /></span>
+                <Heading as="h2" className="truncate">{card.title}</Heading>
+              </button>
+            ) : <Heading as="h2">{card.title}</Heading>}
+            <CornerControls />
+          </header>
+          {!closed && (
+            <TodayCardFold.Provider value={null}>
+              <CornerDone>{report}</CornerDone>
+            </TodayCardFold.Provider>
+          )}
         </div>
       ) : report}
     </Suspense>

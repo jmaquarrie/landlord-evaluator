@@ -92,6 +92,13 @@ export default async function recordRoutes(app, { db, companiesHouseKey: serverK
     const available = access.isOwner && propertyId ? (await db.query(
       "SELECT id,date,description,amount,category FROM ledger_lines WHERE entity_id=$1 AND property_id=$2 AND source='freeagent' AND project_id IS NULL ORDER BY date DESC",
       [project.entity_id, propertyId])).rows : [];
+    const taskCounts = (await db.query(
+      'SELECT count(*)::int AS total, count(*) FILTER (WHERE done_at IS NULL)::int AS open FROM tasks WHERE project_id = $1',
+      [project.id],
+    )).rows[0];
+    const closed = Boolean(project.deleted_at)
+      || (taskCounts?.total > 0 && taskCounts?.open === 0)
+      || /^(closed|completed|archived|done)$/i.test(String(project.stage || '').trim());
     return {
       project_id: project.id,
       property_id: propertyId,
@@ -100,7 +107,7 @@ export default async function recordRoutes(app, { db, companiesHouseKey: serverK
       budget,
       ledger: actual,
       available,
-      ...budgetVsActual(budget, actual, (await setting(db, 'project_budget')) || {}),
+      ...budgetVsActual(budget, actual, (await setting(db, 'project_budget')) || {}, { closed }),
     };
   });
   app.get('/api/companies-house/config', async () => ({ available: (await companiesHouseStatus(db, serverKey)).configured }));

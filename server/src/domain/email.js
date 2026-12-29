@@ -1220,7 +1220,6 @@ function conversationRow(emails) {
     // An out of office reply doesn't answer anything, so the conversation keeps the state it had.
     conversation_status: (all.find((e) => e.reply_kind !== 'automatic' && e.conversation_status) || lead).conversation_status,
     remind_at: reminders[0] || null,
-    known_contact: lead.known_contact || all.find((e) => e.known_contact)?.known_contact || null,
     domain_type: all.find((e) => e.domain_type)?.domain_type || null,
     property_id: place.property_id, deal_id: place.deal_id, candidate_id: place.candidate_id, property_name: place.property_name,
     draft_status: draft?.draft_status || null, draft_snippet: all.find((e) => e.draft_snippet)?.draft_snippet || null,

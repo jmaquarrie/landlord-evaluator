@@ -253,6 +253,32 @@ export async function restoreNotifications(db, itemKey = null, { access, user = 
   return { ok: true, restored: res.rows.length };
 }
 
+/** Marks or unmarks a notification item as urgent for this user (F-632). */
+export async function setNotificationUrgent(db, itemKey, urgent = true, { access, user = null } = {}) {
+  const key = String(itemKey || '').trim();
+  if (!key || key.length > 200) throw badRequest('item_key is required');
+  const uKey = userKeyOf(access, user);
+  const flag = Boolean(urgent);
+  if (flag) {
+    await db.query(
+      `INSERT INTO notification_urgent (user_key, item_key, marked_at)
+       VALUES ($1, $2, now())
+       ON CONFLICT (user_key, item_key) DO UPDATE SET marked_at = now()`,
+      [uKey, key],
+    );
+  } else {
+    await db.query('DELETE FROM notification_urgent WHERE user_key = $1 AND item_key = $2', [uKey, key]);
+  }
+  await audit(db, {
+    actor: access?.actor || 'owner',
+    action: flag ? 'mark_urgent' : 'unmark_urgent',
+    recordType: 'notifications',
+    recordId: key,
+    after: { user_key: uKey, item_key: key, urgent: flag },
+  });
+  return { ok: true, item_key: key, urgent: flag };
+}
+
 const approvalHref = (a) => decisionHref(a) || '#/';
 
 function canWriteEntity(access, entityId) {
@@ -294,14 +320,16 @@ export async function listNotifications(
       : readable;
   }
 
-  const [prefsResult, dismissalsRes, cfg] = await Promise.all([
+  const [prefsResult, dismissalsRes, urgentRes, cfg] = await Promise.all([
     getNotificationSettings(db, { access, user }),
     db.query('SELECT item_key FROM notification_dismissals WHERE user_key = $1 AND (snoozed_until IS NULL OR snoozed_until > now())', [uKey]),
+    db.query('SELECT item_key FROM notification_urgent WHERE user_key = $1', [uKey]),
     latestSettings(db),
   ]);
 
   const disabledSet = new Set(prefsResult.disabledTypes);
   const dismissedSet = new Set(dismissalsRes.rows.map((r) => r.item_key));
+  const urgentSet = new Set(urgentRes.rows.map((r) => r.item_key));
   const enabled = (typeId) => {
     const def = NOTIFICATION_TYPE_BY_ID[typeId];
     if (!def) return false;
@@ -709,14 +737,20 @@ export async function listNotifications(
   const annotated = [];
   for (const item of rawItems) {
     const isDismissed = dismissedSet.has(item.id);
+    const isMarkedUrgent = urgentSet.has(item.id);
     if (isDismissed) dismissedCount += 1;
     else activeCount += 1;
     if (!isDismissed || includeDismissed) {
-      annotated.push({ ...item, dismissed: isDismissed });
+      annotated.push({
+        ...item,
+        marked_urgent: isMarkedUrgent,
+        tone: isMarkedUrgent ? 'danger' : item.tone,
+        dismissed: isDismissed,
+      });
     }
   }
 
-  const urgentCount = annotated.filter((i) => !i.dismissed && i.tone === 'danger').length;
+  const urgentCount = annotated.filter((i) => !i.dismissed && (i.tone === 'danger' || i.marked_urgent)).length;
 
   return {
     items: annotated.slice(0, cappedLimit),

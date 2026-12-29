@@ -839,6 +839,24 @@ function Inbox({ item }) {
       // Private browsing may limit storage.
     }
   };
+  const [excludeAuctions, setExcludeAuctions] = useState(() => {
+    try {
+      return localStorage.getItem('nectaros:deal-inbox-exclude-auctions') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const setAuctionFilter = (next) => {
+    setExcludeAuctions(next);
+    try {
+      localStorage.setItem('nectaros:deal-inbox-exclude-auctions', next ? '1' : '0');
+    } catch {
+      // Private browsing may limit storage.
+    }
+  };
+  const visibleCandidates = items.data?.items
+    ? (excludeAuctions && !item ? items.data.items.filter((c) => !isAuction(c.listing || {})) : items.data.items)
+    : [];
 
   const counts = items.data?.counts || {};
   const total = counts[status] || 0;
@@ -979,9 +997,20 @@ function Inbox({ item }) {
               ],
               onChange: (next) => go({ search: next }),
             },
-          ]}
-          onClear={search || status !== 'new' ? () => go({ status: 'new', search: '' }) : undefined}
-          facts={items.data?.found == null ? undefined : `${items.data.found.toLocaleString('en-GB')} opportunities`}
+            !item && {
+              key: 'auctions',
+              label: 'Auctions',
+              value: excludeAuctions ? 'exclude' : '',
+              off: '',
+              options: [
+                { value: '', label: 'Include auctions' },
+                { value: 'exclude', label: 'Exclude auctions' },
+              ],
+              onChange: (next) => setAuctionFilter(next === 'exclude'),
+            },
+          ].filter(Boolean)}
+          onClear={search || status !== 'new' || excludeAuctions ? () => { setAuctionFilter(false); go({ status: 'new', search: '' }); } : undefined}
+          facts={items.data?.found == null ? undefined : `${(excludeAuctions && !item ? visibleCandidates.length : items.data.found).toLocaleString('en-GB')} opportunities`}
         >
           <span className="hidden shrink-0 items-center gap-1 text-xs text-muted xl:inline-flex">
             <Info>Current new and shortlisted opportunities {search ? 'for this search.' : 'across all searches.'}</Info>
@@ -1040,12 +1069,17 @@ function Inbox({ item }) {
       <ErrorNotice error={actionError || items.error || searches.error} onRetry={reload} />
       {!items.data && items.loading ? (
         <Loading />
-      ) : items.data?.items.length > 0 ? (
+      ) : items.data?.items.length > 0 && visibleCandidates.length === 0 ? (
+        <div className="panel p-3 sm:p-4 text-center text-sm text-muted">
+          No non-auction listings on this page.{' '}
+          <TextButton onClick={() => setAuctionFilter(false)}>Include auctions</TextButton>
+        </div>
+      ) : visibleCandidates.length > 0 ? (
         !item && view === 'map' ? (
-          <DealInboxMap items={items.data.items} search={search} reload={reload} />
+          <DealInboxMap items={visibleCandidates} search={search} reload={reload} />
         ) : (
           <div className="grid items-start gap-3 xl:grid-cols-2">
-            {items.data.items.map((candidate) => (
+            {visibleCandidates.map((candidate) => (
               <Candidate
                 key={candidate.id}
                 item={candidate}

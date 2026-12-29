@@ -54,10 +54,14 @@ const monthsBetween = (a, b) => {
 export function commitments(p, at) {
   const completed = !!(p.property_id && p.acquired_on && p.acquired_on <= at);
   const buying = !!(p.deal_id && !completed);
-  const active = !!(p.open || !p.total || buying);
-  const unpriced = active && ((buying && !p.plan) || (!p.plan && p.budget == null));
-  const works = active ? Math.max(0, Math.max(p.budget || 0, p.plan?.works || 0) - p.spent) : 0;
-  const purchase = buying && p.plan ? Math.max(0, p.plan.cashIn - p.plan.works) : 0;
+  const closed = Boolean(p.deleted_at) || (!buying && p.total > 0 && p.open === 0) || /^(closed|completed|archived|done)$/i.test(String(p.stage || '').trim());
+  const active = !closed && !!(p.open || !p.total || buying);
+  // Missing estimates and £0 budgets assume £0 and do not trigger incomplete-cost warnings (F-637, F-640).
+  const unpriced = false;
+  const spent = roundMoney(Number(p.spent) || 0);
+  const effectiveBudget = closed ? spent : (p.budget == null ? 0 : roundMoney(Number(p.budget) || 0));
+  const works = active ? Math.max(0, Math.max(effectiveBudget, Number(p.plan?.works) || 0) - spent) : 0;
+  const purchase = active && buying && p.plan ? Math.max(0, p.plan.cashIn - p.plan.works) : 0;
   // Financing and empty-property costs are included in the upfront amount.
   // After completion retain only future months. The existing loan schedule
   // already deducts recorded interest in the cashflow forecast.
@@ -66,6 +70,8 @@ export function commitments(p, at) {
   const carry = left > 0 ? (left / p.plan.months) * (p.plan.holding + (p.has_loan ? 0 : p.plan.bridgeInterest)) : 0;
   return {
     ...p,
+    budget: effectiveBudget,
+    closed,
     completed,
     buying,
     unpriced,
@@ -80,7 +86,7 @@ export function commitments(p, at) {
 export async function projectFunding(db, ids, at) {
   const rows = (
     await db.query(
-      `SELECT p.id,p.name,p.entity_id,p.property_id,p.deal_id,
+      `SELECT p.id,p.name,p.entity_id,p.property_id,p.deal_id,p.deleted_at,p.stage,
     p.data->'baseline'->'brr' AS plan, p.data->'review'->>'lessons' AS lessons, prop.acquired_on,
     EXISTS(SELECT 1 FROM loans l WHERE l.property_id=p.property_id AND l.entity_id=p.entity_id AND l.balance>0
            AND (l.term_end IS NULL OR l.term_end>=$2)) AS has_loan,

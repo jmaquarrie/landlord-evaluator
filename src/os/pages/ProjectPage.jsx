@@ -527,6 +527,13 @@ function Project({ id, address }) {
                         </TextButton>
                       </li>
                     )}
+                    {canWrite && (
+                      <li className="px-3 py-1.5">
+                        <TextButton tone="muted" className="inline-flex items-center gap-1.5" onClick={() => setEditingTask({ project_id: p.id, stage: s, work_state: 'todo' })}>
+                          <Glyph name="add" />Add task
+                        </TextButton>
+                      </li>
+                    )}
                   </ul>
                 )}
               </section>

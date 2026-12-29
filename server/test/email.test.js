@@ -579,6 +579,10 @@ describe('inbox housekeeping',()=>{
     // The limit is on conversations.
     const [top]=(await call('GET','/api/email?limit=1&conversations=true&q=Documents')).body;
     expect(top.ids.length).toBe(4);
+    // The row is named after whoever wrote its newest email, never a contact from further down.
+    await call('POST','/api/contacts',{name:'Row Contact',email:from});
+    await db.query("UPDATE emails SET from_address='stranger@agent.example' WHERE id=$1",[other]);
+    expect(mine(await list('status=open'))[0].known_contact).toBe(null);
     // Archiving the row by its newest email takes all of it.
     expect((await call('POST','/api/email/bulk',{ids:[row.id],action:'archive',conversation:true})).body.updated).toBe(4);
     expect(mine(await list('status=open'))).toEqual([]);

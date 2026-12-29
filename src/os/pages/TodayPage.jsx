@@ -5,7 +5,7 @@ import { NoReportMenu } from '../components/ReportMenu.jsx';
 import { OwnerMark } from '../components/RecordOwner.jsx';
 import LinkedText from '../components/LinkedText.jsx';
 import { createContext,lazy,Suspense,useContext,useEffect,useState } from 'react';
-import { Button, Card as BaseCard, Tag, cx, TextButton, Heading, Caret, IconButton } from '../../components/ui.jsx';
+import { Button, Card as BaseCard, Tag, cx, TextButton, Heading, Caret, IconButton, TodayCardFold } from '../../components/ui.jsx';
 import { useStore } from '../../state/store.jsx';
 import { api, useLoad } from '../api.js';
 import { entityFilter, useSession } from '../session.jsx';
@@ -44,7 +44,7 @@ function Card({section,title,subtitle,children,actions,className,...props}){
   const closed=hidden.includes(id);
   return <BaseCard {...props} className={cx(className,!closed && 'h-full')} collapsed={closed} onHeaderClick={e=>{if(!e.target.closest('a,button,input,select')) toggle(id);}} actions={!closed && actions} subtitle={!closed && subtitle}
     title={<button type="button" aria-expanded={!closed} className="flex min-h-6 w-full items-center gap-2 text-left" onClick={()=>toggle(id)}>
-      <Caret open={!closed} />{title}</button>}>
+      <span className="flex w-4 shrink-0 items-center justify-center"><Caret open={!closed} /></span>{title}</button>}>
     {!closed && children}
   </BaseCard>;
 }
@@ -317,25 +317,34 @@ function TasksCard({ items, all }) {
   );
 }
 
+const CAL_DOT = { Tasks: 'bg-emerald-600', Viewings: 'bg-brand', Synced: 'bg-indigo-500', Manual: 'bg-sky-600' };
+
 function CalendarCard({ entries, day }) {
+  const shown = entries.slice(0, SHOWN);
   return (
     <Card section="Calendar" title="Calendar" actions={<TextButton href="#/viewings">Open calendar</TextButton>}>
-      <ShortList items={entries} empty="Nothing in the next 7 days.">
-        {(v) => (
-          <li key={v.id}>
-            <a href={v.href} className="group -mx-1 flex min-h-[44px] items-center gap-2 rounded-lg px-1 py-1.5 text-sm transition hover:bg-paper/60">
-              <DayIcon day={calendarDay(v.scheduled_for)} />
-              <span className="min-w-0 flex-1">
-                <span className="block truncate font-medium text-ink group-hover:text-brand">{v.title}</span>
-                {v.project && <span className="block truncate text-2xs text-muted">{v.project}</span>}
-              </span>
-              <OwnerMark id={v.owner_user_id} />
-              <span className="shrink-0 text-xs font-medium text-ink">{daysAway(day, calendarDay(v.scheduled_for))}</span>
-              {v.category !== 'Tasks' && !v.all_day && <span className="shrink-0 text-xs tabular-nums text-muted">{calendarTime(v.scheduled_for)}</span>}
-            </a>
-          </li>
-        )}
-      </ShortList>
+      {!shown.length ? (
+        <p className="text-sm text-muted">Nothing in the next 7 days.</p>
+      ) : (
+        <ul className="divide-y divide-line">
+          {shown.map((v) => (
+            <li key={v.id}>
+              <a href={v.href} className="group -mx-1 flex min-h-[44px] items-center gap-2 rounded-lg px-1 py-1.5 text-sm transition hover:bg-paper/60">
+                <DayIcon day={calendarDay(v.scheduled_for)} />
+                <span aria-hidden="true" title={v.category} className={cx('h-2 w-2 shrink-0 rounded-full', CAL_DOT[v.category] || 'bg-ink/30')} />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-medium text-ink group-hover:text-brand">{v.title}</span>
+                  <span className="sr-only">{v.category}</span>
+                  {v.project && <span className="block truncate text-2xs text-muted">{v.project}</span>}
+                </span>
+                <OwnerMark id={v.owner_user_id} />
+                <span className="shrink-0 text-xs font-medium text-ink">{daysAway(day, calendarDay(v.scheduled_for))}</span>
+                {v.category !== 'Tasks' && !v.all_day && <span className="shrink-0 text-xs tabular-nums text-muted">{calendarTime(v.scheduled_for)}</span>}
+              </a>
+            </li>
+          ))}
+        </ul>
+      )}
     </Card>
   );
 }
@@ -386,9 +395,8 @@ function Dashboard() {
   const activeDeals = deals.filter((d) => !isInactiveDeal(d, settings)).length;
   const newListingsCount = researchSummary.data?.newCount || 0;
   const profit = figures.data?.[PROFIT_THIS_MONTH];
-  // The next 7 days. A task already listed beside it, or under Requires your attention, is not said twice.
-  const listed = new Set(items.map((i) => i.key));
-  const coming = calendarRows(viewings, tasks.filter((t) => !t.done_at && !listed.has(`task_due:${t.id}`)))
+  // Include all calendar items (tasks, viewings, synced, manual) for the next 7 days (F-635).
+  const coming = calendarRows(viewings, tasks.filter((t) => !t.done_at))
     .filter((v) => v.status !== 'cancelled' && calendarDay(v.scheduled_for) >= day && calendarDay(v.scheduled_for) < shiftDay(day, 7));
 
   const tiles = [
@@ -415,7 +423,7 @@ function Dashboard() {
       <section>
         <div className="flex items-center gap-1">
         <button type="button" aria-expanded={!cards.hidden.includes('figures')} onClick={() => cards.toggle('figures')} className="flex min-h-[32px] items-center gap-2 text-left">
-          <Caret open={!cards.hidden.includes('figures')} /><Heading as="h2">Headline figures</Heading>
+          <span className="flex w-4 shrink-0 items-center justify-center"><Caret open={!cards.hidden.includes('figures')} /></span><Heading as="h2">Headline figures</Heading>
         </button>
         <AddBox added={boxIds} onAdd={cards.addBox} className="hidden sm:[@media(hover:none)]:inline-flex" />
         </div>
@@ -445,7 +453,11 @@ function Dashboard() {
       <ErrorNotice error={data.error} onRetry={data.reload} />
       <TodayGrid cards={shown} order={all.map((c) => c.id)} onOrder={cards.setOrder} onHide={cards.remove} onRemove={cards.dropReport} onWide={cards.setWidth}
         tools={{ figures: <AddBox added={boxIds} onAdd={cards.addBox} /> }}>
-        {(card) => (card.added ? <NoReportMenu.Provider value><TodayReport card={card} /></NoReportMenu.Provider> : parts[card.id]())}
+        {(card) => (card.added ? (
+          <TodayCardFold.Provider value={{ id: card.id, closed: cards.hidden.includes(card.id), toggle: () => cards.toggle(card.id) }}>
+            <NoReportMenu.Provider value><TodayReport card={card} /></NoReportMenu.Provider>
+          </TodayCardFold.Provider>
+        ) : parts[card.id]())}
       </TodayGrid>
       <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted">
         <span>{recent.filter(r=>r.status==='completed').length} recent recipes completed · {coming.length} events in the next week</span>
