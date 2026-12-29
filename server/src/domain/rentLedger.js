@@ -208,7 +208,8 @@ async function reconcile(db, { preview = false, fromMonth, toMonth, propertyId =
   const direct = grouped((await db.query(
     `SELECT l.id, l.entity_id, l.property_id, l.date, l.amount
        FROM ledger_lines l
-      WHERE l.property_id = ANY($1) AND LOWER(l.category) = 'rent' AND l.amount > 0
+      WHERE l.property_id = ANY($1) AND l.amount > 0 AND l.capital_or_revenue IS DISTINCT FROM 'capital'
+        AND l.category ~* '\\mrent' AND (l.flow IS NULL OR l.flow = 'income') -- as in rentSince(): "Rent" or "Rental income"
         AND COALESCE(l.source, '') <> 'rent_ledger'
         AND l.date >= $2 AND l.date < $3 AND ${booksWhere('l')}
         AND NOT EXISTS (SELECT 1 FROM rent_ledger_entries r WHERE r.ledger_line_id=l.id)`,

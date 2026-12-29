@@ -163,7 +163,7 @@ describe('what an agent can read', () => {
     expect(await little.tools()).toEqual(['about', 'list_records', 'get_record']);
     const some = JSON.stringify(await Promise.all(['entities', 'properties', 'tenancies', 'insurance'].map((type) => little.use('list_records', { type }))));
     expect(some).toContain('12 Sample Street');
-    expect(some).not.toMatch(/Tina|Keysafe|700|100000/);
+    expect(some).not.toMatch(/Tina|Keysafe|\b700\b|\b100000\b/); // whole numbers: a random id can hold "700"
     // Searching can't be used to test for something the key can't see.
     expect((await little.use('list_records', { type: 'tenancies', query: 'Tina' })).records).toEqual([]);
     for (const type of ['contacts', 'loans', 'users', 'mcp_keys', '__proto__']) expect((await little.use('list_records', { type })).error, type).toBeTruthy();

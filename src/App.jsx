@@ -386,7 +386,7 @@ function SidebarWorkspaceCard({ onNavigate, top }) {
           href="https://github.com/jmaquarrie/landlord-evaluator/actions"
           target="_blank"
           rel="noreferrer"
-          className="mb-1 block px-1 text-2xs tabular-nums text-menu-ink/55 transition hover:text-menu-ink hover:underline"
+          className="mb-1 block px-1 py-1 text-2xs leading-4 tabular-nums text-menu-ink/80 transition hover:text-menu-ink hover:underline"
         >
           v{version}
         </a>
