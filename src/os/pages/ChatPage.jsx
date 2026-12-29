@@ -287,11 +287,22 @@ export function Conversation({ conversationId, onConversation, compact = false, 
   const resolvedScope = scopeKey || (context?.recordId ? `ctx:${context.recordType}:${context.recordId}` : compact ? 'panel' : 'main');
   const directory=useLoad(async()=>{
     const [cfg,list]=await Promise.all([api.get('/api/hermes/config'),api.get('/api/hermes/agents')]);
-    return {...list,defaultId:cfg.agent};
+    return {...list,defaultId:cfg.agent,maestro:cfg.maestro||null};
   },'chat-directory');
   const [choice,choose]=useState('');
-  const chosen=choice||directory.data?.defaultId||'';
-  const agents=directory.data?.agents||[];
+  const rawAgents=directory.data?.agents||[];
+  const maestroReady=Boolean(directory.data?.maestro?.ready || directory.data?.defaultId || rawAgents.length);
+  const maestroEntry=maestroReady ? {
+    id:'maestro',
+    name:'Property Maestro',
+    icon:'♛',
+    colour:'#0f766e',
+    connectionLabel:directory.data?.maestro?.backingName ? `Backed by ${directory.data.maestro.backingName}` : 'Portfolio advisor',
+    isMaestro:true,
+  } : null;
+  const agents=maestroEntry ? [maestroEntry,...rawAgents] : rawAgents;
+  const defaultAgentId=maestroReady ? 'maestro' : (directory.data?.defaultId||'');
+  const chosen=choice||defaultAgentId;
   const currentAgent=agents.find(a=>a.id===chosen);
   const [includePage,setIncludePage] = useState(true);
   const [includePlan,setIncludePlan] = useState(reviewPlan);
@@ -831,6 +842,7 @@ function ContextChat({ hideOnPhone }) {
                 {cfg?.agent && <p className="truncate text-xs leading-snug text-muted">{cfg.sendPageContext === false ? 'page sharing off' : 'page sharing available'}</p>}
               </div>
               <div className="flex shrink-0 items-center gap-1.5">
+                <IconButton icon="mic" label="Talk to Property Maestro" onClick={() => window.dispatchEvent(new Event('nectar:voice-maestro'))} />
                 {convo && <Button onClick={() => setConvo(null)}>New</Button>}
                 <TextButton data-leave="" href={convo ? `#/chat/${convo}` : '#/chat'} onClick={() => setOpen(false)} className="whitespace-nowrap px-1.5">Full page</TextButton>
                 <IconButton icon="close" label="Close chat" onClick={() => setOpen(false)} />
