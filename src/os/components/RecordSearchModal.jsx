@@ -3,14 +3,29 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Button, Glyph, Heading, IconButton, Input, TextButton, Tooltip, cx } from '../../components/ui.jsx';
 import { useDialogFocus } from '../../lib/dialogFocus.js';
+import { gbp } from '../../lib/format.js';
 import { useLastSearch } from '../../lib/lastSearch.js';
 import { menuIcon } from '../../lib/menuIcons.js';
 import { SECTION_LINKS } from '../../lib/pageSections.js';
+import { SECTION_BARS } from '../../lib/sectionNav.js';
 import { settingsGroups } from '../../lib/settingsMenu.js';
 import { navigate } from '../../router.js';
 import { useStore } from '../../state/store.jsx';
 import { api, openFile, useLoad } from '../api.js';
+import { dayMonth } from '../format.js';
 import { useSession } from '../session.jsx';
+
+const QUICK_VIEW_LABELS = {
+  address: 'Address', postcode: 'Postcode', stage: 'Stage', company: 'Company', phone: 'Phone',
+  email: 'Email', status: 'Status', strategy: 'Strategy', from_address: 'From', body_text: 'Message',
+  notes: 'Notes', acquired_on: 'Acquired', purchase_price: 'Purchase price', askingPrice: 'Asking price', rent: 'Rent',
+};
+const QUICK_VIEW_MONEY = new Set(['purchase_price', 'askingPrice', 'rent']);
+const formatQuickValue = (k, v) => {
+  if (QUICK_VIEW_MONEY.has(k) && Number.isFinite(Number(v))) return gbp(Number(v));
+  if (/^\d{4}-\d{2}-\d{2}/.test(String(v))) return dayMonth(String(v));
+  return String(v);
+};
 
 function QuickView({item,close,go}) {
   const [kind,id]=item.path.slice(1).split('/');
@@ -33,10 +48,10 @@ function QuickView({item,close,go}) {
         <IconButton label="Close" autoFocus onClick={close} />
       </header>
       <div className="flex-1 space-y-2.5 overflow-y-auto px-4 py-4">
-        {result.loading ? <p className="text-sm text-muted">Loading…</p> : result.error ? <p className="text-sm text-rose-700">Could not load this record.</p> : r && Object.entries(r).filter(([k,v])=>v&&typeof v!=='object'&&['address','postcode','stage','company','phone','email','status','strategy','from_address','body_text','notes','acquired_on','purchase_price','askingPrice','rent'].includes(k)).map(([k,v])=>
+        {result.loading ? <p className="text-sm text-muted">Loading…</p> : result.error ? <p className="text-sm text-rose-700">Could not load this record.</p> : r && Object.entries(r).filter(([k,v])=>v&&typeof v!=='object'&&k in QUICK_VIEW_LABELS).map(([k,v])=>
           <div className="border-t border-line pt-2 first:border-t-0 first:pt-0" key={k}>
-            <div className="text-xs font-medium leading-snug text-muted">{k.replaceAll('_',' ')}</div>
-            <div className="mt-0.5 break-words text-sm leading-snug text-ink">{String(v)}</div>
+            <div className="text-xs font-medium leading-snug text-muted">{QUICK_VIEW_LABELS[k]}</div>
+            <div className="mt-0.5 break-words text-sm leading-snug text-ink">{formatQuickValue(k, v)}</div>
           </div>)}
       </div>
       <footer className="flex shrink-0 items-center justify-end gap-2 border-t border-line bg-paper/50 px-4 py-2.5 pb-safe sm:py-2.5">
@@ -49,9 +64,11 @@ function QuickView({item,close,go}) {
 
 const GROUP_TONE = {
   Contacts: 'bg-emerald-50 text-emerald-700', Companies: 'bg-emerald-50 text-emerald-700', Properties: 'bg-sky-50 text-sky-800', Deals: 'bg-sky-50 text-sky-800',
-  Do: 'bg-amber-50 text-amber-800', Ask: 'bg-violet-50 text-violet-800',
+  Create: 'bg-amber-50 text-amber-800', Actions: 'bg-amber-50 text-amber-800', Do: 'bg-amber-50 text-amber-800', Ask: 'bg-violet-50 text-violet-800',
 };
 const GROUP_ICON = {
+  Create: 'add',
+  Actions: 'add',
   Do: 'add',
   Ask: 'ai',
   Pages: 'right',
@@ -140,24 +157,25 @@ export default function RecordSearchModal({ open, onClose, nav, quickCreateItems
     setActionMsg('Refreshing calendars…');
     try {
       const r = await api.post('/api/calendar/sync-inbound', {});
-      setActionMsg(r?.asked ? 'n8n is reading your calendars.' : r?.google ? 'Google is read every 15 minutes. Add the Sync now address in Calendar sync to do it on demand.' : r?.skipped ? 'Set up Google in Calendar, Calendar sync first.' : 'Calendars synced.');
+      setActionMsg(r?.asked ? 'n8n is reading your calendars.' : r?.google ? 'Google is read every 15 minutes. Add the refresh address in Calendar settings to do it on demand.' : r?.skipped ? 'Set up Google in Calendar settings first.' : 'Calendars refreshed.');
     } catch (err) {
-      setActionMsg(err?.message || 'Could not sync calendars.');
+      setActionMsg(err?.message || 'Could not refresh calendars.');
     }
     setTimeout(() => setActionMsg(null), 3500);
   };
-  const quickActions = [
-    ...quickCreateItems.map(({ label, href, ...item }) => ({ ...item, id: `new-${item.id}`, title: label, sub: createHints[item.id], path: href.slice(1), action: true })),
+  const createActions = quickCreateItems
+    .map(({ label, href, ...item }) => ({ ...item, id: `new-${item.id}`, title: label, sub: createHints[item.id], path: href.slice(1), action: true }))
+    .filter((a) => offers(session, a));
+  const otherActions = [
     { id: 'act-sync-cal', title: 'Refresh calendars', sub: 'Read your Google calendars again', onSelect: runCalendarSync, nav: 'viewings', ownerOnly: true, action: true },
-    { id: 'act-ai-agents', title: 'Configure AI agents', sub: 'Settings › AI and Hermes', path: '/settings/ai', admin: true, action: true },
-    { id: 'act-deal-inbox', title: 'Open Deal Inbox', sub: 'New portal matches & map view', path: '/deal-inbox', nav: 'deal-inbox', action: true },
-    { id: 'act-telegram', title: 'Open Telegram approvals', sub: 'Settings › Recipes & calls', path: '/settings/recipes', admin: true, action: true },
+    { id: 'act-ai-agents', title: 'Configure AI agents', sub: 'Settings › Agents', path: '/settings/agents', admin: true, action: true },
+    { id: 'act-telegram', title: 'Open Telegram approvals', sub: 'Settings › Recipes & calls', path: '/settings/recipes?card=Providers%20%26%20Vapi%20%2B%20Twilio%20setup', admin: true, action: true },
     { id: 'act-documents', title: 'Search inside documents', sub: 'Ask a question about your files', path: '/ask', nav: 'ask', action: true },
-    { id: 'act-notifications', title: 'Notification settings', sub: 'Settings › Notifications', path: '/settings/notifications', action: true },
     { id: 'act-feedback', title: 'Give feedback on this page', sub: 'Saved for the next round of changes', onSelect: () => window.dispatchEvent(new Event('nectar:feedback')), admin: true, action: true },
     { id: 'act-toggle-sidebar', title: 'Toggle sidebar', sub: 'Press [ anytime', onSelect: () => window.dispatchEvent(new Event('nectar:toggle-sidebar')), action: true },
     { id: 'act-shortcuts', title: 'Show keyboard shortcuts', sub: 'Press ? anytime', onSelect: () => window.dispatchEvent(new Event('nectar:shortcuts')), action: true },
   ].filter((a) => offers(session, a));
+  const quickActions = [...createActions, ...otherActions];
   const matchedActions = term.length < 2
     ? quickActions
     : quickActions.filter((a) => `${a.title} ${a.sub || ''}`.toLowerCase().includes(term));
@@ -175,13 +193,28 @@ export default function RecordSearchModal({ open, onClose, nav, quickCreateItems
   ].filter(Boolean);
   const isQuestion = queryText.endsWith('?') || (/^(what|who|when|where|why|how|which|should|can|could|is|are|do|does|did|will)\b/i.test(queryText) && queryText.split(/\s+/).length > 2);
 
-  const pages = term.length < 2 ? [] : nav.filter((n) => session.canOpen(n.id) && n.label.toLowerCase().includes(term))
-    .map((n) => ({ ...n, title: n.label, path: n.href, page: true }))
-    .concat(SECTION_LINKS.filter((s) => session.canOpen(s.nav) && s.title.toLowerCase().includes(term)).map((s) => ({ ...s, page: true })))
-    .concat(settingsGroups(session.isAdmin).flatMap((g) => g.items).filter((s) => s.label.toLowerCase().includes(term)).map((s) => ({ id: `settings:${s.id}`, title: s.label, sub: 'Settings', path: `/settings/${s.id}`, page: true })));
+  const sectionBarPages = SECTION_BARS.flatMap((bar) => bar.tabs.flatMap((tab) => (
+    session.canOpen(tab.id)
+      ? tab.pages.map((p) => ({ id: `bar:${bar.key}:${p.href}`, title: p.label, sub: bar.title, path: p.href.slice(1), page: true }))
+      : []
+  )));
+  const rawPages = term.length < 2 ? [] : [
+    ...nav.filter((n) => session.canOpen(n.id) && n.label.toLowerCase().includes(term)).map((n) => ({ ...n, title: n.label, path: n.href.slice(1), page: true })),
+    ...sectionBarPages.filter((p) => p.title.toLowerCase().includes(term)),
+    ...SECTION_LINKS.filter((s) => session.canOpen(s.nav) && s.title.toLowerCase().includes(term)).map((s) => ({ ...s, page: true })),
+    ...settingsGroups(session.isAdmin).flatMap((g) => g.items).filter((s) => s.label.toLowerCase().includes(term)).map((s) => ({ id: `settings:${s.id}`, title: s.label, sub: 'Settings', path: `/settings/${s.id}`, page: true })),
+  ];
+  const seenPaths = new Set();
+  const pages = rawPages.filter((p) => {
+    const key = p.path;
+    if (seenPaths.has(key)) return false;
+    seenPaths.add(key);
+    return true;
+  });
   const groups = [
     { label: 'Ask', rows: isQuestion ? ask : [] },
-    { label: 'Do', rows: term.length < 2 ? quickActions : [] },
+    { label: 'Create', rows: term.length < 2 ? createActions : [] },
+    { label: 'Actions', rows: term.length < 2 ? otherActions : [] },
     { label: 'Pages', rows: pages },
     // People and records come before anything found inside emails and documents (F-449).
     { label: 'Contacts', rows: (hits.contacts || []).map((c) => ({ id: c.id, title: c.name, sub: [c.kind, c.company].filter(Boolean).join(' · '), path: `/contact/${c.id}` })) },
@@ -189,7 +222,7 @@ export default function RecordSearchModal({ open, onClose, nav, quickCreateItems
     { label: 'Properties', rows: (hits.properties || []).map((p) => ({ id: p.id, title: p.name, sub: p.postcode, path: `/property/${p.id}` })) },
     { label: 'Deals', rows: dealHits.map((d) => ({ id: d.id, title: d.address, sub: [d.postcode, d.stage].filter(Boolean).join(' · '), path: `/deal/${d.id}` })) },
     { label: 'Projects', rows: (hits.projects || []).map((p) => ({ id: p.id, title: p.name, path: `/project/${p.id}` })) },
-    { label: 'Tasks', rows: (hits.tasks || []).map((t) => ({ id: t.id, title: t.name, sub: t.due_on, path: `/project/${t.project_id}?task=${encodeURIComponent(t.id)}` })) },
+    { label: 'Tasks', rows: (hits.tasks || []).map((t) => ({ id: t.id, title: t.name, sub: t.due_on ? dayMonth(t.due_on) : undefined, path: `/project/${t.project_id}?task=${encodeURIComponent(t.id)}` })) },
     { label: 'Do', rows: term.length < 2 ? [] : [...forRecord, ...matchedActions] },
     { label: 'Opportunities', rows: (hits.more || []).filter((r) => r.kind === 'inbox') },
     { label: 'Emails and documents', rows: (hits.more || []).filter((r) => r.kind !== 'inbox').map((r) => ({ ...r, path: r.path || `file/${r.id}` })) },

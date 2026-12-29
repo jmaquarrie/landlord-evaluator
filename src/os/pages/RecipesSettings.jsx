@@ -399,7 +399,7 @@ function TriageRulesCard({ canEdit }) {
     const r = rules[idx];
     if (!(await confirmDialog({
       title: `Remove “${r.label}”?`,
-      message: 'Emails stop being sorted by this rule.',
+      message: 'Incoming calls stop being sorted by this rule.',
       confirmLabel: 'Remove',
       cancelLabel: 'Cancel',
       danger: true,
@@ -651,7 +651,7 @@ function ProvidersCard({ canEdit }) {
         telegramChatId: form?.telegramChatId?.trim() || undefined,
       });
       window.dispatchEvent(new Event('nectar:approvals'));
-      setTelegramMsg(res?.message || 'Dry-run approval sent to Telegram and mirrored on Today.');
+      setTelegramMsg(res?.message || 'Test approval sent to Telegram and mirrored on Today.');
     } catch (e) {
       setError(e);
     } finally {
@@ -942,12 +942,12 @@ function ProvidersCard({ canEdit }) {
             <div>
               <Heading>Telegram owner approvals</Heading>
               <p className="text-xs text-muted">
-                Tap Approve / Reject straight from Telegram — mirrored in Today&apos;s top approval banner.
+                Tap Approve / Reject straight from Telegram — mirrored in Today&apos;s top approval banner. Choose what asks you in <a className="text-ink underline decoration-edge underline-offset-2" href="#/settings/sending">Message approval</a> and phone alerts in <a className="text-ink underline decoration-edge underline-offset-2" href="#/settings/notifications">Notifications</a>.
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-1.5">
               <Button onClick={previewTelegram} disabled={previewingTelegram || !canEdit}>
-                {previewingTelegram ? 'Sending…' : 'Run dry-run approval preview'}
+                {previewingTelegram ? 'Sending…' : 'Send test approval preview'}
               </Button>
               <Button onClick={testTelegram} disabled={testingTelegram || !canEdit}>
                 {testingTelegram ? 'Sending…' : 'Send test message'}
@@ -1124,7 +1124,7 @@ function CallGuidanceCard({ load, canEdit }) {
 }
 
 /** What an AI does at each stage of a call, alongside the script written for that one call. */
-function CallRoutineCard({ load }) {
+function CallRoutineCard({ load, canEdit }) {
   const form = useRoutineForm(load);
   return (
     <Card title="How agents handle calls" info="Used on every AI call, with the script written for that call">
@@ -1133,10 +1133,10 @@ function CallRoutineCard({ load }) {
           {form.notices}
           <p className="text-sm text-muted">Leave a box empty to let the agent decide. The AI always says it is an AI first, and your safety limits come before anything written here.</p>
           {CALL_ROUTINE.filter((part) => part.key !== 'guidance').map((part) => (
-            <TextArea key={part.key} label={part.label} rows={2} maxLength={1500} placeholder={`For example: ${part.placeholder}`}
+            <TextArea key={part.key} label={part.label} rows={2} maxLength={1500} disabled={!canEdit} placeholder={`For example: ${part.placeholder}`}
               value={form.value[part.key] || ''} onChange={(text) => form.set(part.key, text)} />
           ))}
-          {form.button}
+          {canEdit && form.button}
         </div>
       )}
     </Card>
@@ -1155,7 +1155,7 @@ export default function RecipesSettings() {
       <CallGuidanceCard load={routine} canEdit={canEdit} />
       <FoldingCards>
         <SafetyLimitsCard canEdit={canEdit} />
-        <CallRoutineCard load={routine} />
+        <CallRoutineCard load={routine} canEdit={canEdit} />
         <TriageRulesCard canEdit={canEdit} />
         <ProvidersCard canEdit={canEdit} />
         <DirectCallsCard canEdit={canEdit} />

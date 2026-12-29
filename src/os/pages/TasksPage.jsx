@@ -1,6 +1,5 @@
 import { BlockedBy, offerMove } from '../components/TaskChain.jsx';
 import { blockersOf, waitingIds } from '../../lib/taskChain.js';
-import EventLink from '../components/EventLink.jsx';
 import { useEffect, useMemo, useState } from 'react';
 import { Avatar, Button, Card, EmptyState, IconButton, TextButton, cx, BackLink, Heading, Caret, Glyph, Tag } from '../../components/ui.jsx';
 import { navigate, useNewLink } from '../../router.js';
@@ -69,7 +68,7 @@ const OFFSCREEN = { contentVisibility: 'auto', containIntrinsicSize: 'auto 640px
 
 export default function TasksPage(props) {
   const session = useSession();
-  return <RequireServer title="Tasks"><Workspace key={JSON.stringify([session.me?.user?.id,session.entityId,session.property?.id,props.projectId,props.only])} {...props}/></RequireServer>;
+  return <RequireServer title="Tasks"><Workspace key={JSON.stringify([session.me?.user?.id,session.entityId,session.property?.id,props.projectId])} {...props}/></RequireServer>;
 }
 
 function Workspace({projectId,taskId,only}) {
@@ -288,6 +287,7 @@ function Workspace({projectId,taskId,only}) {
   return <>
     {undoBar}
     <PageHeader title={only ? PROJECT_KINDS[only].title : 'Projects & tasks'}
+      menu={[writable.length > 0 && { label: 'New task', icon: 'add', onClick: () => add(current || writable[0]) }]}
       main={!!entities.length && { label: 'New project', onClick: newProject }}/>
     {current && <div className="mb-2 flex items-center justify-between gap-3 text-xs font-medium text-ink">
       <BackLink href="#/tasks">Projects & tasks</BackLink>
@@ -460,7 +460,6 @@ function Workspace({projectId,taskId,only}) {
                           <div className="h-full rounded-full bg-emerald-600" style={{width:(prog.total ? prog.done/prog.total*100 : 0)+'%'}}/>
                         </div>
                         <IconButton icon="eye" label={`Quick peek ${p.name}`} onClick={() => setPeekProjectId(p.id)} />
-                        <a href={'#/project/'+p.id} onClick={() => rememberSequence('project', scope.map((x) => x.id))} className="text-xs font-medium text-ink hover:underline">Details</a>
                       </div>
                     </div>
 
@@ -504,7 +503,7 @@ function Workspace({projectId,taskId,only}) {
                           onClick={()=>setRestOpen(prev=>{const next=new Set(prev);if(!next.delete(p.id)) next.add(p.id);return next;})}>
                           <Caret open={showRest}/> {held.length} waiting for another task{heldLate>0 && `, ${heldLate} late`}</TextButton></div>}
                         {canWrite ? (
-                          <div className="flex items-center gap-2 border-b border-line px-3 py-1 sm:px-5"><TextButton tone="muted" onClick={()=>add(p)} className="inline-flex items-center gap-1.5 py-1.5"><Glyph name="add" />Add task</TextButton><EventLink text className="py-1.5"/></div>
+                          <div className="flex items-center gap-2 border-b border-line px-3 py-1 sm:px-5"><TextButton tone="muted" onClick={()=>add(p)} className="inline-flex items-center gap-1.5 py-1.5"><Glyph name="add" />Add task</TextButton></div>
                         ) : (
                           !group.length && <p className="border-b border-line px-5 py-3 text-sm text-muted">No tasks yet.</p>
                         )}

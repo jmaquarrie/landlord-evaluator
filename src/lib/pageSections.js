@@ -39,7 +39,7 @@ export const PROPERTY_TABS = ordered([
     { id: 'calls', area: 'calls', label: 'Calls', main: true },
   ] },
   { id: 'documents', icon: 'clip', label: 'Files', sections: [
-    { id: 'documents', label: 'Documents', main: true },
+    { id: 'documents', label: 'Files', main: true },
     { id: 'linked', label: 'Linked records', hint: 'People, projects, deals, events and recipes', main: true },
   ] },
 ]);

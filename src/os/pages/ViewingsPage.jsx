@@ -580,7 +580,7 @@ function ViewingDetailModal({ viewing, entities, contacts, companies, projects, 
           </Fields>
           <div className="flex flex-wrap gap-2">
             <Button disabled={taskBusy || !taskName.trim()} onClick={addFollowUp}>{taskBusy ? 'Adding…' : 'Add task'}</Button>
-            <Button onClick={()=>{onClose();window.dispatchEvent(new Event("calendar:add"));}}>New event</Button>
+            <Button onClick={() => { onClose(); window.dispatchEvent(new CustomEvent('calendar:add', { detail: { date: calendarDay(viewing.scheduled_for) } })); }}>New event</Button>
           </div>
         </More>
         {isEvent && <More name="viewing:checklist" label="Property checklist" hint="If you are looking round a property">{checklistBody}</More>}
@@ -626,9 +626,9 @@ function CalendarView({ initialId = null }) {
 
   useEffect(() => {
     if (initialId) setActiveId(initialId);
-    const open=()=>{setEventShortcut(true);setScheduleDate(calendarDay(Date.now()));};
-    window.addEventListener('calendar:add',open);
-    return ()=>window.removeEventListener('calendar:add',open);
+    const open = (ev) => { setEventShortcut(true); setScheduleDate(ev?.detail?.date || calendarDay(Date.now())); };
+    window.addEventListener('calendar:add', open);
+    return () => window.removeEventListener('calendar:add', open);
   }, [initialId]);
 
   const data = useLoad(async () => {
@@ -682,7 +682,7 @@ function CalendarView({ initialId = null }) {
       <PageHeader
         title="Calendar"
         menu={[session.isAdmin && { label: 'Calendar sync', onClick: () => setSyncOpen(true) }]}
-        main={{ label: 'New event', onClick: () => setScheduleDate(todayIso) }}
+        main={{ label: 'New event', onClick: () => { setEventShortcut(true); setScheduleDate(todayIso); } }}
       />
 
       <ListFrame>
@@ -853,12 +853,21 @@ function CalendarView({ initialId = null }) {
       )}
 
       {selectedDay && <Modal open title={longDay(selectedDay)} onClose={()=>setSelectedDay(null)}
-        footer={<><Button onClick={()=>setSelectedDay(null)}>Close</Button><Button variant="primary" onClick={()=>{setScheduleDate(selectedDay);setSelectedDay(null);}}>New event</Button></>}>
+        footer={<><Button onClick={()=>setSelectedDay(null)}>Close</Button><Button variant="primary" onClick={()=>{setEventShortcut(true);setScheduleDate(selectedDay);setSelectedDay(null);}}>New event</Button></>}>
         <div className="grid gap-2">
-          {byDate[selectedDay]?.map(entry=><button key={entry.id} className="border-b border-line py-2 text-left text-sm"
-            onClick={()=>{setSelectedDay(null);openEntry(entry);}}>
-            {entry.project && <span className="block truncate text-xs text-muted">{entry.project}</span>}
-            <span className="mr-2 text-brand">{entry.category}</span>{entry.title} <OwnerMark id={entry.owner_user_id} /></button>)}
+          {byDate[selectedDay]?.map((entry) => {
+            const when = entry.category !== 'Tasks' && !entry.all_day && entry.scheduled_for
+              ? new Date(entry.scheduled_for).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/London' })
+              : null;
+            return (
+              <button key={entry.id} type="button" className="border-b border-line py-2 text-left text-sm"
+                onClick={()=>{setSelectedDay(null);openEntry(entry);}}>
+                {entry.project && <span className="block truncate text-xs text-muted">{entry.project}</span>}
+                {when && <span className="mr-2 tabular-nums text-xs text-muted">{when}</span>}
+                <span className="mr-2 text-brand">{entry.category}</span>{entry.title} <OwnerMark id={entry.owner_user_id} />
+              </button>
+            );
+          })}
         </div>
       </Modal>}
       {scheduleDate && (

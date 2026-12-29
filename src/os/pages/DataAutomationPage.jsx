@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
-import { Button, Card, Heading, Select, TextButton, TextInput } from '../../components/ui.jsx';
-import { ENROL_RECORD_TYPES, ENROL_OPERATORS, enrolOperator } from '../../lib/recipeEnrolment.js';
+import { Button, Card, Heading, Select, Tabs, TextButton, TextInput, Toggle } from '../../components/ui.jsx';
+import { ENROL_RECORD_BY_KEY, ENROL_RECORD_TYPES, ENROL_OPERATORS, enrolOperator } from '../../lib/recipeEnrolment.js';
 import { fieldsFor, recordHref } from '../../lib/dataAutomation.js';
 import { hashQuery } from '../../router.js';
 import { api, useLoad } from '../api.js';
 import { useSession } from '../session.jsx';
 import { confirmDialog } from '../ConfirmDialog.jsx';
-import { ErrorNotice, Loading, RequireServer } from '../components.jsx';
+import { ErrorNotice, Loading, PageHeader, RequireServer } from '../components.jsx';
 import { showToast } from '../toast.js';
 
 const base = '/api/data-automation';
@@ -32,12 +32,6 @@ export const initial = (kind, type) => ({
   record_type: type,
   spec: { conditions: [], exclusions: [], match: 'all', start: 9, end: 17, recipes: [], required: [] },
 });
-const check = (label, value, onChange) => (
-  <label className="flex items-center gap-2 text-sm">
-    <input type="checkbox" checked={!!value} onChange={(e) => onChange(e.target.checked)} />
-    {label}
-  </label>
-);
 
 /** The form for a smart list, a calculated field or a score. Contacts › Smart lists uses it too. */
 export function RuleEditor({ value, set, save, data, act, busy }) {
@@ -127,6 +121,14 @@ export function RuleEditor({ value, set, save, data, act, busy }) {
           </div>
         )}
         <TextInput label="Name" value={value.name} onChange={(name) => set({ ...value, name })} />
+        {!value.id && kind !== 'list' && (
+          <Select
+            label="Record type"
+            value={type}
+            options={options(ENROL_RECORD_TYPES)}
+            onChange={(nextType) => set({ ...initial(kind, nextType), name: value.name })}
+          />
+        )}
         {kind === 'list' && (
           <Select
             label="Include records matching"
@@ -227,7 +229,7 @@ function History({ rows, act, reload }) {
             {r.detail.patch &&
               Object.entries(r.detail.patch).map(([k, v]) => (
                 <p key={k}>
-                  {k} · {r.detail.before[k] || 'Empty'} to {String(v)}
+                  {k.replaceAll('_', ' ').replace(/^\w/, (c) => c.toUpperCase())} · {r.detail.before[k] || 'Empty'} to {k.endsWith('_id') ? 'linked record' : String(v)}
                 </p>
               ))}
           </div>
@@ -308,7 +310,7 @@ function Quality({ act, busy, reload, data }) {
           </summary>
           <div className="my-3 space-y-2">
             {Object.entries(choices).map(([k, label]) => (
-              <div key={k}>{check(label, checks[k], (v) => setChecks({ ...checks, [k]: v }))}</div>
+              <div key={k}><Toggle label={label} checked={Boolean(checks[k])} onChange={(v) => setChecks({ ...checks, [k]: v })} /></div>
             ))}
           </div>
           <p className="mb-2 text-xs text-muted">
@@ -395,10 +397,13 @@ function Quality({ act, busy, reload, data }) {
                 Merge contacts
               </Button>
             )}
-            {i.patch &&
-              check('Apply', selected.includes(i), (v) =>
-                setSelected(v ? [...selected, i] : selected.filter((x) => x !== i)),
-              )}
+            {i.patch && (
+              <Toggle
+                label="Apply"
+                checked={selected.includes(i)}
+                onChange={(v) => setSelected(v ? [...selected, i] : selected.filter((x) => x !== i))}
+              />
+            )}
           </div>
         ))}
         {limit < issues.data.length && <Button onClick={() => setLimit(limit + 40)}>Show more</Button>}
@@ -410,7 +415,7 @@ function Quality({ act, busy, reload, data }) {
 function Centre() {
   const q = hashQuery(),
     view = Object.hasOwn(names, q.view) ? q.view : 'overview';
-  const type = ENROL_RECORD_TYPES.some((t) => t.key === q.type) ? q.type : 'property';
+  const type = q.type === 'all' || !q.type ? 'all' : ENROL_RECORD_TYPES.some((t) => t.key === q.type) ? q.type : 'all';
   const load = useLoad(() => api.get(base), 'automation-centre');
   const [editor, set] = useState(null);
   const [error, setError] = useState(null);
@@ -431,7 +436,7 @@ function Centre() {
   if (load.error) return <ErrorNotice error={load.error} />;
   if (!data) return <Loading />;
   const props = { act, busy, data, type, reload: load.reload };
-  const rules = data.rules.filter((r) => r.kind === view && r.record_type === type);
+  const rules = data.rules.filter((r) => r.kind === view && (type === 'all' || r.record_type === type));
   // Working hours, goals and playbooks are no longer set here. Any made before still apply, so they can be seen and removed.
   const earlier = data.rules.filter((r) => r.kind === 'guard');
   const save = (value) =>
@@ -460,29 +465,27 @@ function Centre() {
   };
   return (
     <div className="space-y-4 text-sm text-ink">
-      <div className="flex flex-wrap items-end gap-3">
-        <Select
-          label="Data automation"
-          disabled={!!editor}
-          options={Object.entries(names).map(([value, label]) => ({ label, value }))}
-          value={view}
-          onChange={(v) => go(v, type)}
-        />
-        {singular[view] && (
+      <PageHeader
+        title="Data automation"
+        main={singular[view] && !editor && { label: `New ${singular[view]}`, onClick: () => set(initial(view, type === 'all' ? 'property' : type)) }}
+      />
+      <Tabs
+        label="Data automation"
+        active={view}
+        onChange={(v) => { if (!editor) go(v, type); }}
+        tabs={Object.entries(names).map(([id, label]) => ({ id, label }))}
+      />
+      {singular[view] && (
+        <div className="flex flex-wrap items-end gap-3">
           <Select
             label="Record type"
             disabled={!!editor}
-            options={options(ENROL_RECORD_TYPES)}
+            options={[{ value: 'all', label: 'All record types' }, ...options(ENROL_RECORD_TYPES)]}
             value={type}
             onChange={(t) => go(view, t)}
           />
-        )}
-        {singular[view] && !editor && (
-          <Button variant="primary" onClick={() => set(initial(view, type))}>
-            New {singular[view]}
-          </Button>
-        )}
-      </div>
+        </div>
+      )}
       <ErrorNotice error={error} />
       {view === 'overview' && (
         <>
@@ -546,11 +549,14 @@ function Centre() {
       ) : (
         singular[view] && (
           <Card title={names[view]}>
-            {!rules.length && <p>No saved rules for this record type yet.</p>}
+            {!rules.length && <p>{type === 'all' ? 'No saved rules yet.' : 'No saved rules for this record type yet.'}</p>}
             {rules.map((r) => (
               <div key={r.id} className={line}>
                 <div>
                   <Heading>{r.name}</Heading>
+                  {type === 'all' && (
+                    <p className="text-xs text-muted">{ENROL_RECORD_BY_KEY[r.record_type]?.label || r.record_type}</p>
+                  )}
                   {r.last_error && <p className="text-rose-700">{r.last_error}</p>}
                 </div>
                 <div className="flex flex-wrap gap-2">

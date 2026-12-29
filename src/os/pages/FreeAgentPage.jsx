@@ -1,7 +1,7 @@
 // FreeAgent: connect each entity (Settings > FreeAgent) and check the letting agent's payments
 // arrived in the bank (Finance > Bank). Server: server/src/routes/freeagent.js.
 import { useState } from 'react';
-import { Button, Card, Notice, Tag, Picker, RefreshButton } from '../../components/ui.jsx';
+import { Button, Card, Notice, Tag, Picker, RefreshButton, Toggle } from '../../components/ui.jsx';
 import { hashQuery } from '../../router.js';
 import { api, useLoad } from '../api.js';
 import { useAppUrls } from '../appUrls.js';
@@ -78,7 +78,7 @@ export function FreeAgentSettings() {
     setResult(`Read ${r.fetched} bank line${r.fetched === 1 ? '' : 's'} since ${r.from} from ${r.accounts} account${r.accounts === 1 ? '' : 's'} (${r.added} new). Books: ${r.lines_added} added, ${r.lines_updated} updated, ${r.lines_removed} removed. ${r.matched} matched to statements.${p}`);
   });
   const syncFrom = async (id) => {
-    const d = await promptDialog({ title: 'Fetch older transactions', label: 'Fetch everything from', type: 'date', value: `${new Date().getFullYear() - 2}-04-06`, confirmLabel: 'Fetch' });
+    const d = await promptDialog({ title: 'Read older transactions', label: 'Read everything from', type: 'date', value: `${new Date().getFullYear() - 2}-04-06`, confirmLabel: 'Read' });
     if (d) sync(id, d);
   };
   const disconnect = async (id) => {
@@ -99,7 +99,7 @@ export function FreeAgentSettings() {
       <ErrorNotice error={error} />
       {result && <Notice tone="success">{result}</Notice>}
       {!s.configured ? (
-        <Card title="Set up FreeAgent" info="Free. Takes about five minutes, once.">
+        <Card fold={false} title="Set up FreeAgent" info="Free. Takes about five minutes, once.">
           <ol className="list-decimal space-y-1.5 pl-5 text-sm">
             <li>Sign in at <a className="text-ink underline decoration-edge underline-offset-2" href="https://dev.freeagent.com" target="_blank" rel="noreferrer">dev.freeagent.com</a> and create an app.</li>
             <li>Add this redirect address to the app: <code className="break-all">{appUrls.app}/api/freeagent/callback</code></li>
@@ -120,7 +120,7 @@ export function FreeAgentSettings() {
                 return (
                   <div>
                     <div className="font-medium">{c.company_name || 'Connected'}</div>
-                    <div className="text-xs text-muted">Last fetched {when(c.last_sync_at)}{c.unmatched_in ? ` · ${c.unmatched_in} payments in to check` : ''}</div>
+                    <div className="text-xs text-muted">Last read {when(c.last_sync_at)}{c.unmatched_in ? ` · ${c.unmatched_in} payments in to check` : ''}</div>
                     {c.last_error && <div className="text-xs text-rose-700">{c.last_error}</div>}
                   </div>
                 );
@@ -132,7 +132,7 @@ export function FreeAgentSettings() {
                   <span className="flex flex-nowrap justify-end gap-1.5">
                     <RefreshButton busy={busy === `s${e.id}`} disabled={!!busy} onClick={() => sync(e.id)} />
                     <ActionsMenu icon="more" label={`Actions for ${e.name}`} disabled={!!busy} items={[
-                      { label: 'Fetch older transactions', icon: 'download', onClick: () => syncFrom(e.id) },
+                      { label: 'Read older transactions', icon: 'download', onClick: () => syncFrom(e.id) },
                       'divider',
                       { label: 'Disconnect', icon: 'ban', danger: true, onClick: () => disconnect(e.id) },
                     ]} />
@@ -145,8 +145,8 @@ export function FreeAgentSettings() {
       {s.configured && <RedirectCheck uri={s.redirectUri} environment={s.environment} />}
       {s.connections.map((c) => <PropertyLinks key={c.entity_id} entityId={c.entity_id} name={session.entityById[c.entity_id]?.name || c.company_name} />)}
       {s.configured && s.connections.length > 0 && <CategoryMapping />}
-      <Card fold title="Schedule" subtitle="Fetch every morning with n8n">
-        <p className="text-sm text-muted">In n8n, add a Schedule for each morning, then an HTTP step that posts to <code>/api/freeagent/sync-all</code> on this app’s address with your automation token.</p>
+      <Card fold title="Schedule" subtitle="Built-in refresh, or n8n">
+        <p className="text-sm text-muted">Turn on the built-in schedule in <a className="font-medium text-ink underline decoration-edge underline-offset-2" href="#/settings/autopilot">Settings › Autopilot &amp; rules</a> (no n8n needed). If you prefer n8n, add a morning Schedule and an HTTP step that posts to <code>/api/freeagent/sync-all</code> with your automation token.</p>
       </Card>
     </>
   );
@@ -175,10 +175,12 @@ function CategoryMapping() {
     <>
       <ErrorNotice error={error} />
       <Card title="Explaining bank lines" info="Split agent payments by category, with approval">
-        <label className="flex items-center gap-2 text-sm">
-          <input type="checkbox" checked={cfg.data?.explainAfterPosting !== false} disabled={!session.isAdmin} onChange={(e) => toggleAuto(e.target.checked)} />
-          After each fetch, put matched agent payments in the approval queue to explain
-        </label>
+        <Toggle
+          checked={cfg.data?.explainAfterPosting !== false}
+          disabled={!session.isAdmin}
+          onChange={toggleAuto}
+          label="After each refresh, put matched agent payments in the approval queue to explain"
+        />
       </Card>
       {data.data.map((e) => {
         const unset = e.rows.filter((r) => !r.chosen && r.suggestion);

@@ -552,9 +552,17 @@ function Contacts({ initialTab = 'contacts' }) {
       <>
         <PageHeader
           title="Companies"
-          main={canWrite && { label: 'New company', onClick: () => setEditingCompany({}) }}
+          menu={[
+            { label: showArchive ? 'All companies' : 'Archive', onClick: () => setShowArchive((a) => !a) },
+            session.isOwner && { label: 'Find duplicates', onClick: () => navigate('/recipes/data?view=quality') },
+          ]}
+          main={canWrite && !showArchive && { label: 'New company', onClick: () => setEditingCompany({}) }}
         />
-        {companiesList}
+        {showArchive ? (
+          <ArchivedContacts kind="companies" canWrite={canWrite} onChanged={companies.reload} />
+        ) : (
+          companiesList
+        )}
         {menu.element}
         {editingCompany && (
           <CompanyModal
@@ -583,6 +591,7 @@ function Contacts({ initialTab = 'contacts' }) {
         title="Contacts"
         menu={[
           { label: showArchive ? 'All contacts' : 'Archive', onClick: () => setShowArchive((a) => !a) },
+          session.isOwner && { label: 'Find duplicates', onClick: () => navigate('/recipes/data?view=quality') },
         ]}
         main={canWrite && !showArchive && { label: 'New contact', onClick: () => setEditing({}) }}
       />
@@ -802,9 +811,10 @@ function Contacts({ initialTab = 'contacts' }) {
   );
 }
 
-/** Deleted contacts: restore, or delete for good. Removed automatically after the archive period. */
-function ArchivedContacts({ canWrite, onChanged }) {
-  const list = useLoad(() => api.get('/api/contacts', { archived: 'true', sort: 'name', limit: 5000 }), 'contacts-archive');
+/** Deleted contacts or companies: restore, or delete for good. Removed automatically after the archive period. */
+function ArchivedContacts({ kind = 'contacts', canWrite, onChanged }) {
+  const isCo = kind === 'companies';
+  const list = useLoad(() => api.get(`/api/${kind}`, { archived: 'true', sort: 'name', limit: 5000 }), `${kind}-archive`);
   const cfg = useLoad(() => api.get('/api/config/settings').then((all) => all.archive || {}).catch(() => ({})), 'archive-cfg');
   const [error, setError] = useState(null);
   const days = Number(cfg.data?.contactDays ?? 90);
@@ -817,7 +827,7 @@ function ArchivedContacts({ canWrite, onChanged }) {
     <Card padded={false}>
       <div className="border-b border-line px-3 py-2.5">
         <Heading as="h2">Archive</Heading>
-        <p className="text-xs text-muted">Deleted contacts stay here for {days} days, then go for good.</p>
+        <p className="text-xs text-muted">Deleted {isCo ? 'companies' : 'contacts'} stay here for {days} days, then go for good.</p>
       </div>
       <div className="px-2.5"><ErrorNotice error={error || list.error} /></div>
       {list.loading ? <div className="p-3 sm:p-4"><SkeletonTable rows={4} cols={4} /></div> : (list.data || []).length === 0 ? <EmptyState icon="archive" title="The archive is empty." /> : (
@@ -836,14 +846,14 @@ function ArchivedContacts({ canWrite, onChanged }) {
                 <tr key={c.id} className="hover:bg-paper/60">
                   <td>
                     <div className="font-medium">{c.name}</div>
-                    <div className="text-xs text-muted">{[c.kind, c.company].filter(Boolean).join(' · ')}</div>
+                    <div className="text-xs text-muted">{[c.kind, !isCo && c.company].filter(Boolean).join(' · ')}</div>
                   </td>
                   <td className="whitespace-nowrap">{dayMonth(c.deleted_at.slice(0, 10))}</td>
                   <td className="whitespace-nowrap">{dayMonth(goesOn(c))}</td>
                   <td className="text-right">
                     {canWrite && (
                       <span className="flex justify-end gap-1.5">
-                        <Button onClick={() => run(() => api.post(`/api/contacts/${c.id}/restore`))}>Restore</Button>
+                        <Button onClick={() => run(() => api.post(`/api/${kind}/${c.id}/restore`))}>Restore</Button>
                         <Button variant="danger" onClick={async () => {
                           if (!(await confirmDialog({
                             title: `Delete ${c.name} for good?`,
@@ -852,7 +862,7 @@ function ArchivedContacts({ canWrite, onChanged }) {
                             cancelLabel: 'Cancel',
                             danger: true,
                           }))) return;
-                          run(() => api.del(`/api/contacts/${c.id}?permanent=true`));
+                          run(() => api.del(`/api/${kind}/${c.id}?permanent=true`));
                         }}>Delete for good</Button>
                       </span>
                     )}
@@ -980,7 +990,7 @@ export function ContactModal({ contact, lists, defs, companies: companiesProp, o
           <Fields>
             <Select label="Preferred way" value={form.preferred_channel} onChange={(v) => set({ preferred_channel: v })}
               options={[{ value: '', label: 'No preference' }, { value: 'email', label: 'Email' }, { value: 'sms', label: 'Text message' }, { value: 'call', label: 'Phone call' }]} />
-            {isEdit && <TextInput label="Follow up every (days)" info="Blank uses the usual gap for this type (Settings › Custom fields)" inputMode="numeric" value={String(form.follow_up_days ?? '')} onChange={(v) => set({ follow_up_days: v.replace(/[^0-9]/g, '') })} />}
+            {isEdit && <TextInput label="Follow up every (days)" info={<>Blank uses the usual gap for this type (<a className="underline" href="#/settings/fields">Settings › Custom fields</a>)</>} inputMode="numeric" value={String(form.follow_up_days ?? '')} onChange={(v) => set({ follow_up_days: v.replace(/[^0-9]/g, '') })} />}
             {isEdit && <TextInput label="Next follow-up" type="date" info="Used once instead of the usual gap" value={form.next_follow_up_on} onChange={(v) => set({ next_follow_up_on: v })} />}
           </Fields>
           <Toggle label="Do not call" info="Automated calls to this contact are always blocked" checked={form.do_not_call} onChange={(v) => set({ do_not_call: v })} />

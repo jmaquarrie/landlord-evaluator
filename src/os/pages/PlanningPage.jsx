@@ -261,6 +261,9 @@ export function CalendarSettings() {
           <p className="mt-2 text-xs text-muted">{link.data.events} dates. In Google Calendar: Other calendars › From URL. Keep the address private.</p>
         </>
       )}
+      <p className="mt-3 border-t border-line pt-3 text-xs text-muted">
+        To read Google Calendar straight from Google, connect it in <a className="font-medium text-ink underline decoration-edge underline-offset-2" href="#/settings/email?card=Direct%20Google%20Gmail%20and%20Calendar">Settings › Email</a>.
+      </p>
     </Card>
   );
 }

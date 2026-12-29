@@ -69,7 +69,7 @@ function Marketplace() {
         <ListBar
           filters={[
             { key: 'group', label: 'Category', value: group, off: '', options: [{ value: '', label: 'All categories' }, ...groups.map((value) => ({ value, label: value }))], onChange: choose },
-            { key: 'trigger', label: 'Starts by', value: trigger, off: '', options: [{ value: '', label: 'All triggers' }, ...triggerOptions], onChange: filter },
+            { key: 'trigger', label: 'Starts by', value: trigger, off: '', options: [{ value: '', label: 'All starts' }, ...triggerOptions], onChange: filter },
           ]}
           search={{ label: 'Search examples', placeholder: 'Try repairs, viewings or rent', value: query, onChange: search }}
           onClear={hasFilters ? () => { search(''); choose(''); filter(''); } : undefined}
@@ -131,7 +131,7 @@ function Marketplace() {
           }}
           footer={<>
             <Button onClick={() => preview(null)} disabled={busy}>Cancel</Button>
-            <Button variant="primary" onClick={install} disabled={busy}>{busy ? 'Copying…' : 'Copy to My recipes'}</Button>
+            <Button variant="primary" onClick={install} disabled={busy}>{busy ? 'Copying…' : 'Copy to my recipes'}</Button>
           </>}
         >
           <div className="space-y-3 text-sm">

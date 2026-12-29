@@ -546,7 +546,7 @@ export function Conversation({ conversationId, onConversation, compact = false, 
           {chosen&&!currentAgent&&<option value={chosen}>{chosen.startsWith('workshop::')?'Saved agent':chosen.split('::').slice(1).join('::')}</option>}
           {agents.map(a=><option key={a.id} value={a.id}>{a.name||a.model} · {a.connectionLabel}</option>)}
         </Picker>
-        <a className="text-xs text-ink underline decoration-edge underline-offset-2" href="#/settings/agents" target="_blank" rel="noreferrer">Agents ↗</a>
+        <a className="text-xs text-ink underline decoration-edge underline-offset-2" href="#/settings/agents">Agents</a>
         <IconButton icon="refresh" label="Refresh chat agents" disabled={directory.loading} onClick={directory.reload} />
       </div>
       {directory.error && <ErrorNotice error={directory.error} onRetry={directory.reload}/>}
@@ -758,12 +758,12 @@ function agentLabel(agent, connections = []) {
 export function ChatLauncher({ hideOnPhone }) {
   const session = useSession();
   if (session.status !== 'ready' || !session.isOwner) return null;
-  return <ContextChat key={[session.me?.user?.id,session.entityId].join('/')} hideOnPhone={hideOnPhone}/>;
+  return <ContextChat key={[session.me?.user?.id,session.entityId].join('/')} hideOnPhone={hideOnPhone} canOpenAsk={session.canOpen('ask')}/>;
 }
 
 const LAST_CHAT = 'nectar:last-chat';
 
-function ContextChat({ hideOnPhone }) {
+function ContextChat({ hideOnPhone, canOpenAsk }) {
   const [task,setTask] = useState(null);
   const [reviewPlan,setReviewPlan] = useState(false);
   const [question,setQuestion] = useState(null); // asked from the search box: { id, text }
@@ -844,6 +844,7 @@ function ContextChat({ hideOnPhone }) {
               <div className="flex shrink-0 items-center gap-1.5">
                 <IconButton icon="mic" label="Talk to Property Maestro" onClick={() => window.dispatchEvent(new Event('nectar:voice-maestro'))} />
                 {convo && <Button onClick={() => setConvo(null)}>New</Button>}
+                {canOpenAsk && <TextButton data-leave="" href="#/ask" onClick={() => setOpen(false)} className="whitespace-nowrap px-1.5">Documents</TextButton>}
                 <TextButton data-leave="" href={convo ? `#/chat/${convo}` : '#/chat'} onClick={() => setOpen(false)} className="whitespace-nowrap px-1.5">Full page</TextButton>
                 <IconButton icon="close" label="Close chat" onClick={() => setOpen(false)} />
               </div>

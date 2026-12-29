@@ -75,7 +75,7 @@ function FoldedCard({ query, title, subtitle, info, actions, children, className
 /** `fold` makes one closed row of it: set-up details and fine tuning that most visits don't need. Say what is inside in `subtitle`. */
 export function Card(props) {
   const fold = useContext(FoldContext);
-  if ((fold || props.fold) && typeof props.title === 'string' && !props.onHeaderClick) return <FoldedCard {...props} query={fold?.query} padded={props.padded !== false} />;
+  if (props.fold !== false && (fold || props.fold) && typeof props.title === 'string' && !props.onHeaderClick) return <FoldedCard {...props} query={fold?.query} padded={props.padded !== false} />;
   return <PlainCard {...props} />;
 }
 

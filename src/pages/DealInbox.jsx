@@ -5,8 +5,7 @@ import { createPortal } from 'react-dom';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import '../components/dealMap.css';
-import { Button, Card, Chip, EmptyState, Modal, Notice, Segmented, Select, Tag, cx, IconButton, TextButton, Heading } from '../components/ui.jsx';
-import { Info } from '../components/Info.jsx';
+import { Button, Card, Chip, EmptyState, Modal, Notice, Select, Tag, cx, IconButton, TextButton, Heading } from '../components/ui.jsx';
 import { gbp } from '../lib/format.js';
 import { buyBoxScoreOf } from '../lib/candidateScore.js';
 import { filterName, listingAge, listingAgeLabel, pointValid, postcodeOf, summariseRules } from '../lib/research.js';
@@ -198,7 +197,7 @@ function InboxMapPopup({ rows, search, buyBox, onConvert, onDismiss, busyId }) {
                     disabled={busyId === item.id}
                     onClick={() => onConvert(item)}
                   >
-                    {busyId === item.id ? 'Saving…' : 'Save to pipeline'}
+                    {busyId === item.id ? 'Adding…' : 'Add to deals'}
                   </Button>
                   <Button
                    
@@ -425,7 +424,7 @@ function DealInboxMap({ items, search, reload }) {
             <div
               ref={mapEl}
               role="region"
-              aria-label="Map of Deal Inbox candidates"
+              aria-label="Map of opportunities"
               className="nectar-map h-[400px] w-full sm:h-[500px] lg:h-[540px]"
             />
             {markers.map(({ node, group }) =>
@@ -475,7 +474,7 @@ function DealInboxMap({ items, search, reload }) {
                     </button>
                     <button
                       type="button"
-                      onClick={() => navigate('/deal-inbox?item=' + encodeURIComponent(item.id))}
+                      onClick={() => navigate('/deal-inbox/' + encodeURIComponent(item.id))}
                       className="mt-1 block text-left text-sm font-semibold text-ink hover:text-brand hover:underline"
                     >
                       {l.address}
@@ -503,7 +502,7 @@ function DealInboxMap({ items, search, reload }) {
             {missing.map((item) => (
               <TextButton
                 key={item.id}
-                onClick={() => navigate('/deal-inbox?item=' + encodeURIComponent(item.id))} className="text-left"
+                onClick={() => navigate('/deal-inbox/' + encodeURIComponent(item.id))} className="text-left"
               >
                 {item.listing?.address || 'Listing'} ({item.listing?.postcode || 'no postcode'})
               </TextButton>
@@ -713,12 +712,12 @@ function Candidate({ item, search, reload, onBlacklisted }) {
           <span className="text-muted">Deal no longer available</span>
         ) : item.status === 'dismissed' ? (
           <Button disabled={busy} onClick={() => move('new')}>
-            Restore to inbox
+            Restore to opportunities
           </Button>
         ) : (
           <>
-            <Button variant="primary" disabled={busy} onClick={() => move('converted')}>
-              Convert to deal
+            <Button disabled={busy} onClick={() => move('converted')}>
+              Add to deals
             </Button>
             <Button disabled={busy} onClick={() => move(item.status === 'new' ? 'shortlisted' : 'new')}>
               {item.status === 'new' ? 'Shortlist' : 'Move to new'}
@@ -764,9 +763,10 @@ function Candidate({ item, search, reload, onBlacklisted }) {
   );
 }
 
-function Inbox({ item }) {
+function Inbox({ item: itemProp }) {
   const searches = useResearch();
   const query = hashQuery();
+  const item = itemProp || query.item || undefined;
   const search = query.search || '';
   const run = query.run || ''; // only what one run of a search found (F-490)
   const status = tabs.some(([k]) => k === query.status) ? query.status : 'new';
@@ -903,22 +903,6 @@ function Inbox({ item }) {
       <PageHeader
         title="Opportunities"
         info="Review Hermes findings before adding a Lead. Check the listing for changes and missing details."
-        actions={
-          <>
-            {!item && (
-              <Segmented
-               
-                label="View"
-                value={view}
-                onChange={setLayoutView}
-                options={[
-                  { value: 'list', label: 'List' },
-                  { value: 'map', label: 'Map' },
-                ]}
-              />
-            )}
-          </>
-        }
         refresh={{ busy: items.loading, onClick: reload }}
         menu={[!item && status === 'new' && (counts.new || 0) > 0 && { label: 'Dismiss all', danger: true, disabled: busyAction || items.loading, onClick: dismissAll }]}
       />
@@ -971,9 +955,15 @@ function Inbox({ item }) {
           onClear={search || status !== 'new' || excludeAuctions ? () => { setAuctionFilter(false); go({ status: 'new', search: '' }); } : undefined}
           facts={items.data?.found == null ? undefined : `${(excludeAuctions && !item ? visibleCandidates.length : items.data.found).toLocaleString('en-GB')} opportunities`}
         >
-          <span className="hidden shrink-0 items-center gap-1 text-xs text-muted xl:inline-flex">
-            <Info>Current new and shortlisted opportunities {search ? 'for this search.' : 'across all searches.'}</Info>
-          </span>
+          {!item && (
+            <div className="flex shrink-0 items-center gap-1 max-lg:hidden" role="group" aria-label="Status">
+              {tabs.map(([key, name]) => (
+                <Chip key={key} active={status === key} onClick={() => go({ status: key })}>
+                  {name} ({counts[key] || 0})
+                </Chip>
+              ))}
+            </div>
+          )}
         </ListBar>
         {(blacklisted.length > 0 || (run && !item) || item || running.length > 0) && (
           <div className="space-y-2 border-b border-line bg-paper/40 px-3 py-2 text-xs sm:px-5">
@@ -1060,12 +1050,12 @@ function Inbox({ item }) {
               body={
                 !jobs.length
                   ? 'Choose websites, property criteria and a Hermes agent to start your first search.'
-                  : 'Change the search or review the latest site reports in Deal research.'
+                  : 'Change the search or review the latest site reports in Deal settings.'
               }
               action={
                 <OwnerOnly>
                   <Button onClick={() => navigate('/settings/deals')}>
-                    {!jobs.length ? 'Set up deal research' : 'View searches'}
+                    {!jobs.length ? 'Set up deal settings' : 'View searches'}
                   </Button>
                 </OwnerOnly>
               }

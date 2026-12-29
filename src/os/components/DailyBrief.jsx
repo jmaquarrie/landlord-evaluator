@@ -93,9 +93,10 @@ export default function DailyBrief({ Card, section, title, filter, count, on, ch
       {brief.loading && !brief.data ? <Loading /> : (
         <>
           {items.length > 0 ? <ul className="divide-y divide-line">{items.map((i) => <BriefRow key={i.key} item={i} busy={busy} onAnswer={answer} on={on} />)}</ul>
+            : count > 0 ? <div className="mt-1">{children}</div>
             : brief.data && <p className="text-sm text-muted">Nothing to put first today.</p>}
-          {count > 0 && <TextButton aria-expanded={all} onClick={() => setAll((v) => !v)} className="mt-2.5">{all ? 'Show less' : `Show all (${count})`}</TextButton>}
-          {all && <div className="mt-1.5 border-t border-line pt-1.5">{children}</div>}
+          {items.length > 0 && count > 0 && <TextButton aria-expanded={all} onClick={() => setAll((v) => !v)} className="mt-2.5">{all ? 'Show less' : `Show all (${count})`}</TextButton>}
+          {items.length > 0 && all && <div className="mt-1.5 border-t border-line pt-1.5">{children}</div>}
         </>
       )}
     </Card></div>

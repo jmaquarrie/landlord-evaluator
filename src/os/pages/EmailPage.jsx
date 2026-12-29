@@ -5,7 +5,7 @@ import RecordRecipe from '../components/RecordRecipe.jsx';
 // Email: mail from the domains in Settings > Email, with AI drafts, chat about an email, and
 // sending through the approval queue (Hermes or n8n sends). Server: server/src/routes/email.js.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Card, Notice, Select, Tag, TextArea, TextInput, cx, IconButton, TextButton, BackLink, Input, Picker, Heading, Avatar } from '../../components/ui.jsx';
+import { Button, Card, Notice, Select, Tag, TextArea, TextInput, Toggle, cx, IconButton, TextButton, BackLink, Input, Picker, Heading, Avatar } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 import { ActionsMenu, ErrorNotice, Loading, PageHeader, RequireServer, SkeletonDetail, SkeletonList } from '../components.jsx';
@@ -347,21 +347,15 @@ function Email({ id }) {
           onClear={filtered ? clearQueryBuilder : undefined}>
           <Button onClick={() => setBuilderOpen((o) => !o)} aria-expanded={builderOpen}>Filters</Button>
           {builderOpen && (
-            <div className="panel-pop absolute right-0 top-full z-20 mt-1.5 w-80 max-w-[calc(100vw-2rem)] p-3 space-y-2.5">
+            <div className="panel-pop absolute right-0 top-full z-20 mt-1.5 w-80 max-w-[calc(100vw-2rem)] space-y-2.5 p-3">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-ink">Search query builder</span>
-                <IconButton icon="close" label="Close query builder" onClick={() => setBuilderOpen(false)} />
+                <span className="text-xs font-semibold text-ink">More filters</span>
+                <IconButton icon="close" label="Close filters" onClick={() => setBuilderOpen(false)} />
               </div>
-              <TextInput label="domain:" placeholder="e.g. agent.co.uk" value={qb.domain} onChange={(v) => setQb({ ...qb, domain: v })} />
-              <TextInput label="from:" placeholder="Sender name or address" value={qb.from} onChange={(v) => setQb({ ...qb, from: v })} />
-              <TextInput label="tag:" placeholder="e.g. invoice, statement" value={qb.tag} onChange={(v) => setQb({ ...qb, tag: v })} />
-              <Select label="status:" value={qb.status} onChange={(v) => setQb({ ...qb, status: v })}
-                options={[{ value: '', label: 'Any status' }, { value: 'new', label: 'New' }, { value: 'read', label: 'Read' }, { value: 'later', label: 'Later' }, { value: 'done', label: 'Archived' }, { value: 'ignored', label: 'Ignored' }]} />
-              <label className="flex cursor-pointer items-center gap-2 text-xs text-ink pt-1">
-                <input type="checkbox" checked={qb.hasAttachment} onChange={(e) => setQb({ ...qb, hasAttachment: e.target.checked })} className="rounded-md border-line" />
-                <span>has:attachment (only emails with files)</span>
-              </label>
-              <div className="flex items-center justify-end gap-2 pt-1 border-t border-line">
+              <TextInput label="From domain" placeholder="e.g. agent.co.uk" value={qb.domain} onChange={(v) => setQb({ ...qb, domain: v })} />
+              <TextInput label="Sender" placeholder="Sender name or address" value={qb.from} onChange={(v) => setQb({ ...qb, from: v })} />
+              <Toggle label="Has attachments" checked={qb.hasAttachment} onChange={(hasAttachment) => setQb({ ...qb, hasAttachment })} />
+              <div className="flex items-center justify-end gap-2 border-t border-line pt-1">
                 <Button onClick={clearQueryBuilder}>Clear</Button>
                 <Button variant="primary" onClick={applyQueryBuilder}>Apply</Button>
               </div>
@@ -742,7 +736,7 @@ function EmailMessage({ id, open, timeline, version, targets, tagChoices, remind
               {!open && <Button onClick={() => navigate(`/email/${id}`)}>Reply to this email</Button>}
               {canOpen('chat') && <Button onClick={() => setChat((c) => !c)}>{chat ? 'Hide chat' : 'Ask AI'}</Button>}
               {can('calendar') && <Button onClick={() => navigate(`/viewings?event=1&email=${encodeURIComponent(id)}`)}>New event or viewing</Button>}
-              {can('work') && <Button onClick={() => setAddingTask(true)}>New task</Button>}
+              {can('work') && <Button onClick={() => setAddingTask(true)}>Add task</Button>}
               {e.status === 'done' && inTodo > 0 && <Button onClick={archiveAll}>Archive conversation ({inTodo})</Button>}
               {archived > 1 && <Button onClick={() => onBulk({ ids: [id], action: 'reopen', conversation: true }, 'moved to To do')}>Move conversation to To do</Button>}
               {e.resolved
@@ -832,7 +826,7 @@ function EmailMessage({ id, open, timeline, version, targets, tagChoices, remind
             </form>
           )}
           </EmailFact>
-          {editing && <Button className="self-start sm:hidden" onClick={() => setEditing(false)}>Done</Button>}
+          {editing && <Button className="self-start sm:hidden" onClick={() => setEditing(false)}>Close</Button>}
         </div>
         {e.reply_kind==='bounce' && <p className="mt-2 text-sm text-muted">Check the address and review any scheduled chasers.</p>}
         <div className="mt-2.5 flex flex-wrap items-center gap-1.5 empty:hidden">
@@ -987,11 +981,11 @@ function AddContactModal({ email, onClose, onSaved }) {
 }
 
 const PLACES = [
-  { label: 'MY PROPERTIES', key: 'property_id', list: 'properties', path: 'property' },
-  { label: 'OPPORTUNITIES', key: 'deal_id', list: 'deals', path: 'deal' },
-  { label: 'PROSPECTS', key: 'candidate_id', list: 'candidates', path: 'deal-inbox' },
+  { label: 'Properties', key: 'property_id', list: 'properties', path: 'property' },
+  { label: 'Deals', key: 'deal_id', list: 'deals', path: 'deal' },
+  { label: 'Opportunities', key: 'candidate_id', list: 'candidates', path: 'deal-inbox' },
 ];
-/** The property, deal or prospect an email is linked to: its name and page. */
+/** The property, deal or opportunity an email is linked to: its name and page. */
 function placeOf(email, options) {
   const group = PLACES.find(g => email[g.key]);
   if (!group) return null;
@@ -1061,7 +1055,7 @@ function MaintenanceBar({ email, maintenance, onCreated }) {
     <div className="mt-3 rounded-lg bg-brand-soft px-3 py-2 text-sm">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span>Looks like maintenance <span className="text-muted">({maintenance.words.slice(0, 3).join(', ')})</span></span>
-        <Button variant="primary" disabled={busy || !email.property_id} onClick={create}>{busy ? 'Creating…' : 'Create maintenance task'}</Button>
+        <Button disabled={busy || !email.property_id} onClick={create}>{busy ? 'Starting…' : 'Start maintenance project'}</Button>
       </div>
       {!email.property_id && <p className="mt-1 text-xs text-muted">Pick the property first.</p>}
       <ErrorNotice error={error} />
@@ -1160,7 +1154,9 @@ function DraftCard({ email, accounts, draft, archived = [], onChanged }) {
           <TextInput className="min-w-0 w-full sm:min-w-[220px] sm:flex-1" label="Redraft with a note" placeholder="e.g. Shorter, and ask for two quotes" value={instruction} onChange={setInstruction} />
           <Button disabled={!!busy} onClick={ask}>{busy === 'ai' ? 'Drafting…' : 'Redraft'}</Button>
         </div>
-        <p className="text-xs text-muted">Saved in Drafts. Send queues it for Hermes (or n8n) to send from your mailbox.</p>
+        <p className="text-xs text-muted">
+          Saved in Drafts. {asks ? 'Send puts it in your approval queue before it leaves your mailbox.' : 'Send sends straight from your mailbox.'}
+        </p>
       </div>
     </Card>
   );

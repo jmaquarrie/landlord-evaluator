@@ -40,7 +40,7 @@ const InvoiceSettings = named(() => import('../components/InvoiceSender.jsx'), '
 const FinanceRules = named(() => import('./Rules.jsx'), 'FinanceRules');
 const AlertRules = named(() => import('./Rules.jsx'), 'AlertRules');
 const ContactRules = named(() => import('./Rules.jsx'), 'ContactRules');
-const AiRules = named(() => import('./Rules.jsx'), 'AiRules');
+const ApprovalRules = named(() => import('./Rules.jsx'), 'ApprovalRules');
 const ScanRules = named(() => import('./Rules.jsx'), 'ScanRules');
 const OtherSettings = named(() => import('./Rules.jsx'), 'OtherSettings');
 const FreeAgentSettings = named(() => import('./FreeAgentPage.jsx'), 'FreeAgentSettings');
@@ -50,6 +50,7 @@ const HermesSettings = named(() => import('./ChatPage.jsx'), 'HermesSettings');
 const MaestroSettingsCard = lazy(() => import('../components/MaestroSettingsCard.jsx'));
 const OnsRentsImport = named(() => import('./AreaPage.jsx'), 'OnsRentsImport');
 const StorageSettings = named(() => import('./StorageSettings.jsx'), 'StorageSettings');
+const UploadLinksCard = lazy(() => import('../components/UploadLinksCard.jsx'));
 const N8nKeySettings = lazy(() => import('../components/N8nKeySettings.jsx'));
 const ConnectionsSettings = lazy(() => import('./ConnectionsSettings.jsx'));
 const AgentsSettings = lazy(() => import('./AgentsSettings.jsx'));
@@ -111,27 +112,27 @@ export default function SettingsPage({ section }) {
             <>
               {active === 'account' && <AccountSection />}
               {active === 'notifications' && <><NotificationSettings />{session.isAdmin && <FoldingCards search={false}><AlertRules /></FoldingCards>}</>}
-              {active === 'drive' && <><StorageSettings /><FoldingCards search={false}><ScanRules /></FoldingCards></>}
+              {active === 'drive' && <><StorageSettings /><FoldingCards search={false}><UploadLinksCard /><ScanRules /></FoldingCards></>}
               {active === 'fields' && <><FieldsSection /><FoldingCards search={false}><ContactRules /></FoldingCards></>}
               {active === 'lists' && <ListsSection />}
               {active === 'templates' && <TemplatesSection />}
               {active === 'portfolio' && <FoldingCards><PortfolioRules /></FoldingCards>}
               {active === 'deals' && <FoldingCards><ResearchSettings /><PropertyDataSettings /><DealRules /></FoldingCards>}
               {active === 'work' && <FoldingCards search={false}><WorkRules /></FoldingCards>}
-              {active === 'finance' && <><FreeAgentSettings /><InvoiceSettings /><FoldingCards><FinanceRules /></FoldingCards></>}
+              {active === 'finance' && <FoldingCards placeholder="Find a finance or FreeAgent setting"><FreeAgentSettings /><InvoiceSettings /><FinanceRules /></FoldingCards>}
               {active === 'workflows' && session.isAdmin && <><WorkflowSettings /><N8nKeySettings /><N8nHermesFrameworkCard /></>}
               {active === 'agents' && session.isAdmin && <AgentsSettings />}
               {active === 'recipes' && (
                 <RecipesSettings />
               )}
-              {active === 'sending' && <SendingSettings />}
+              {active === 'sending' && <><SendingSettings /><FoldingCards search={false}><ApprovalRules /></FoldingCards></>}
               {active === 'autopilot' && session.isAdmin && <FoldingCards placeholder="Find an autopilot setting"><AutopilotSettings /><AutomationsSection /></FoldingCards>}
               {active === 'users' && <UsersSection />}
               {active === 'mcp' && session.isAdmin && <McpSettings />}
               {active === 'domain' && session.isAdmin && <FoldingCards placeholder="Find a domain setting"><DomainSettings /></FoldingCards>}
               {active === 'connections' && session.isAdmin && <ConnectionsSettings />}
               {active === 'email' && <EmailSettingsSection />}
-              {active === 'ai' && <FoldingCards><MaestroSettingsCard /><HermesSettings /><RecordSummarySettings /><AssistantSettingsSection /><AiRules /></FoldingCards>}
+              {active === 'ai' && <FoldingCards><MaestroSettingsCard /><HermesSettings /><RecordSummarySettings /><AssistantSettingsSection /></FoldingCards>}
               {active === 'calendar' && <><CalendarSettings /><CalendarN8nSyncCard /></>}
               {active === 'enhancements' && session.isAdmin && <EnhancementsSettings />}
             </>
@@ -473,7 +474,7 @@ function MobileBottomNavSettingsCard() {
                 </div>
               );
             })}
-            {!selected.includes('portfolio') && <div className="flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-1 py-2 text-2xs font-medium text-muted">
+            {!selected.includes('portfolio') && selected.length < MAX_MOBILE_NAV_ITEMS && <div className="flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-1 py-2 text-2xs font-medium text-muted">
               <span className="flex h-5 w-8 items-center justify-center rounded-full bg-paper"><Glyph name="home" /></span>
               <span className="max-w-full truncate leading-tight">Portfolio</span>
             </div>}
@@ -753,7 +754,7 @@ const LIST_LABELS = {
   activity_kinds: ['Activity types', 'What you can log on a contact, such as a call or a meeting.'],
   deposit_schemes: ['Deposit schemes', 'Offered on a tenancy.'],
   email_domain_types: ['Email sender types', 'The Type of each domain in Settings › Email.'],
-  maintenance_words: ['Maintenance words', 'Emails with these get a Create maintenance task button.'],
+  maintenance_words: ['Maintenance words', 'Emails with these get a Start maintenance project button.'],
 };
 
 function ListsSection() {
@@ -966,20 +967,27 @@ function AutomationsSection() {
       setError(e);
     }
   };
+  const describeTrigger = (t) => String(t || '').replaceAll('_', ' ').replaceAll('.', ' › ');
+  const describeConditions = (c) => Object.entries(c || {})
+    .map(([k, v]) => `${k.replaceAll('_', ' ')}: ${Array.isArray(v) ? v.join(', ') : String(v)}`)
+    .join(' · ');
   return (
-    <Card title="Automations">
+    <Card fold title="Legacy event rules" subtitle="Earlier automatic rules — recipes replace these">
       <ErrorNotice error={error || rules.error} />
       {rules.loading ? <Loading /> : (
         <ul className="divide-y divide-line">
-          {(rules.data || []).map((r) => (
-            <li key={r.id} className="flex flex-wrap items-center gap-4 py-3">
-              <div className="min-w-0 flex-1">
-                <div className="text-sm font-medium">{r.name}</div>
-                <div className="text-xs text-muted">When <code>{r.trigger}</code>{Object.keys(r.conditions || {}).length ? ` · ${JSON.stringify(r.conditions)}` : ''} → {r.action?.do?.replace(/_/g, ' ')}</div>
-              </div>
-              <Toggle label="Enabled" checked={r.enabled} onChange={(v) => session.isAdmin && patch(r, { enabled: v })} />
-            </li>
-          ))}
+          {(rules.data || []).map((r) => {
+            const cond = describeConditions(r.conditions);
+            return (
+              <li key={r.id} className="flex flex-wrap items-center gap-4 py-3">
+                <div className="min-w-0 flex-1">
+                  <div className="text-sm font-medium">{r.name}</div>
+                  <div className="text-xs text-muted">When {describeTrigger(r.trigger)}{cond ? ` (${cond})` : ''} — {r.action?.do?.replace(/_/g, ' ')}</div>
+                </div>
+                <Toggle label="Enabled" checked={r.enabled} onChange={(v) => session.isAdmin && patch(r, { enabled: v })} />
+              </li>
+            );
+          })}
         </ul>
       )}
     </Card>
@@ -1171,28 +1179,38 @@ function UserModal({ user, onClose, onSaved }) {
 
 const AGENT_FUNCTIONS = [
   { key: 'maestro', label: 'Property Maestro', hint: 'Real-time portfolio & property-management advisor (chat and voice)' },
-  { key: 'chat', label: 'Assistant Chat', hint: 'Chat conversations and the Ask button' },
+  { key: 'chat', label: 'Assistant chat', hint: 'Chat conversations and the Ask button' },
   { key: 'contact_scan', label: 'Contact photo scan', hint: 'Choose an agent that supports images' },
   { key: 'listing_contact', label: 'Listing contact lookup', hint: 'Find agent details from an existing listing' },
   { key: 'project_description', label: 'Project description', hint: 'Write project descriptions' },
-  { key: 'recipes_builder', label: 'Recipe AI Builder', hint: 'Create complete step sequences from prompts' },
-  { key: 'recipe_email', label: 'Recipe email templates', hint: 'Defaults to Recipe AI Builder' },
+  { key: 'recipes_builder', label: 'Recipe builder', hint: 'Create complete step sequences from prompts' },
+  { key: 'recipe_email', label: 'Recipe email templates', hint: 'Defaults to Recipe builder' },
   { key: 'recipes', label: 'Recipe runtime', hint: 'If conditions and AI decisions' },
   { key: 'recipe_review', label: 'Recipe stage review', hint: 'Review each step after it runs' },
   { key: 'call_next', label: 'Call next step', hint: 'Plan follow-up from a call' },
   { key: 'email', label: 'Email next step', hint: 'Plan follow-up from a message' },
-  { key: 'calls', label: 'Voice Call Scripts & Triage', hint: 'Drafting Vapi call scripts and triaging transcripts' },
-  { key: 'research', label: 'Deals & Research', hint: 'Listing discovery, scoring, and buy-box checks' },
-  { key: 'email_sync', label: 'Email Scraping & Triage', hint: 'Reading incoming mail and flagging urgent emails' },
-  { key: 'email_drafts', label: 'Email Reply Drafting', hint: 'Drafting replies saved into Email > Drafts' },
-  { key: 'engagement', label: 'Engagement & Outreach', hint: 'Agent outreach plans and follow-up messages' },
+  { key: 'calls', label: 'Voice call scripts and triage', hint: 'Drafting Vapi call scripts and triaging transcripts' },
+  { key: 'research', label: 'Deals and research', hint: 'Listing discovery, scoring, and buy-box checks' },
+  { key: 'email_sync', label: 'Email reading and triage', hint: 'Reading incoming mail and flagging urgent emails' },
+  { key: 'email_drafts', label: 'Email reply drafting', hint: 'Drafting replies saved into Email › Drafts' },
+  { key: 'engagement', label: 'Engagement and outreach', hint: 'Agent outreach plans and follow-up messages' },
   { key: 'finance', label: 'Investor insights', hint: 'Analysis of investment performance' },
   { key: 'weekly', label: 'Weekly summary', hint: 'Summarise performance on Today' },
   { key: 'strategy', label: 'Strategy planner', hint: 'Answer questions about your plan and suggest changes to it' },
   { key: 'record_summary', label: 'Record summaries', hint: 'Sum up a property, deal, contact or company at the top of its page' },
-  { key: 'invoice', label: 'Invoice extraction', hint: 'Read invoices in incoming mail' },
-  { key: 'documents', label: 'Ask Docs', hint: 'Answering questions from uploaded PDFs and files' },
+  { key: 'invoice', label: 'Invoice reading', hint: 'Read invoices in incoming mail' },
+  { key: 'documents', label: 'Document questions', hint: 'Answering questions from uploaded PDFs and files' },
 ];
+
+const AGENT_GROUPS = [
+  { id: 'assistant', label: 'Assistant & voice', hint: 'Property Maestro and chat', keys: ['maestro', 'chat'] },
+  { id: 'email', label: 'Email & messages', hint: 'Triage, drafts, follow-ups and outreach', keys: ['email_sync', 'email_drafts', 'email', 'engagement'] },
+  { id: 'calls', label: 'Calls & recipes', hint: 'Call scripts, next steps and recipe building', keys: ['calls', 'call_next', 'recipes_builder', 'recipe_email', 'recipes', 'recipe_review'] },
+  { id: 'deals', label: 'Deals & strategy', hint: 'Research, listings, insights, weekly summary and strategy', keys: ['research', 'listing_contact', 'finance', 'weekly', 'strategy'] },
+  { id: 'docs', label: 'Documents & records', hint: 'Document search, invoices, summaries, scans and projects', keys: ['documents', 'invoice', 'record_summary', 'contact_scan', 'project_description'] },
+];
+
+const MIXED_AGENT = '__mixed__';
 
 function AgentDefaultsCard() {
   const session = useSession();
@@ -1207,17 +1225,20 @@ function AgentDefaultsCard() {
   const hermesAgent = settings.data?.hermes_chat?.agent || '';
   const agents = agentsLoad.data?.agents || [];
 
-  const saveDefault = async (fn, value) => {
-    if (!session.isAdmin) return;
+  const valueOf = (key) => defaults[key] || (key === 'research' ? defaults.deals || '' : '');
+
+  const saveKeys = async (keys, value) => {
+    if (!session.isAdmin || value === MIXED_AGENT) return;
     setError(null);
     setMsg(null);
     setSaving(true);
     try {
-      const next = {
-        ...defaults,
-        [fn]: value,
-        ...(fn === 'research' ? { deals: value } : {}),
-      };
+      const patch = {};
+      for (const fn of keys) {
+        patch[fn] = value;
+        if (fn === 'research') patch.deals = value;
+      }
+      const next = { ...defaults, ...patch };
       await api.put('/api/config/settings/agent_defaults', { value: next });
       settings.setData((prev) => ({ ...(prev || {}), agent_defaults: next }));
       setMsg('Default agent saved.');
@@ -1228,10 +1249,11 @@ function AgentDefaultsCard() {
     }
   };
 
-  const optionsFor = (currentValue) => {
+  const optionsFor = (currentValue, mixed = false) => {
     const workshopAgents = agents.filter((a) => a.isWorkshop || String(a.id || '').startsWith('workshop::'));
     const connectionAgents = agents.filter((a) => !(a.isWorkshop || String(a.id || '').startsWith('workshop::')));
     const base = [
+      ...(mixed ? [{ value: MIXED_AGENT, label: 'Mixed — see overrides below' }] : []),
       { value: '', label: hermesAgent ? 'Use global default agent' : 'Use global default (none set)' },
       ...workshopAgents.map((a) => ({
         value: a.id,
@@ -1244,7 +1266,7 @@ function AgentDefaultsCard() {
         label: `${a.name || a.model} (${a.connectionLabel})`,
       })),
     ];
-    if (currentValue && !base.some((o) => o.value === currentValue)) {
+    if (currentValue && currentValue !== MIXED_AGENT && !base.some((o) => o.value === currentValue)) {
       const fallbackLabel = currentValue.startsWith('workshop::')
         ? 'Saved agent'
         : currentValue.split('::').slice(1).join('::') || currentValue;
@@ -1278,22 +1300,44 @@ function AgentDefaultsCard() {
         </div>
       )}
       <div className="grid gap-3 sm:grid-cols-2">
-        {AGENT_FUNCTIONS.map((fn) => {
-          const val = defaults[fn.key] || (fn.key === 'research' ? defaults.deals || '' : '');
+        {AGENT_GROUPS.map((g) => {
+          const vals = g.keys.map(valueOf);
+          const mixed = new Set(vals).size > 1;
+          const val = mixed ? MIXED_AGENT : vals[0];
           return (
-            <div key={fn.key} className="min-w-0">
+            <div key={g.id} className="min-w-0">
               <Select
-                label={fn.label}
-                hint={fn.hint}
+                label={g.label}
+                hint={g.hint}
                 disabled={!session.isAdmin || saving}
                 value={val}
-                onChange={(v) => saveDefault(fn.key, v)}
-                options={optionsFor(val)}
+                onChange={(v) => saveKeys(g.keys, v)}
+                options={optionsFor(val, mixed)}
               />
             </div>
           );
         })}
       </div>
+      <details className="mt-4 border-t border-line pt-3">
+        <summary className="cursor-pointer text-sm font-medium text-ink">Per-feature overrides ({AGENT_FUNCTIONS.length})</summary>
+        <div className="mt-3 grid gap-3 sm:grid-cols-2">
+          {AGENT_FUNCTIONS.map((fn) => {
+            const val = valueOf(fn.key);
+            return (
+              <div key={fn.key} className="min-w-0">
+                <Select
+                  label={fn.label}
+                  hint={fn.hint}
+                  disabled={!session.isAdmin || saving}
+                  value={val}
+                  onChange={(v) => saveKeys([fn.key], v)}
+                  options={optionsFor(val)}
+                />
+              </div>
+            );
+          })}
+        </div>
+      </details>
     </Card>
   );
 }
@@ -1338,12 +1382,15 @@ function AssistantSettingsSection() {
   const [capError, setCapError] = useState(null);
 
   const aiBudget = settings.data?.ai_budget || {};
+  const savedCapStr = aiBudget.monthlyCapGbp != null ? String(aiBudget.monthlyCapGbp) : '';
+  const savedWarnStr = aiBudget.warnAtPercent != null ? String(aiBudget.warnAtPercent) : '80';
+  const capDirty = capInput !== savedCapStr || warnInput !== savedWarnStr;
   useEffect(() => {
     if (settings.data) {
-      setCapInput(aiBudget.monthlyCapGbp != null ? String(aiBudget.monthlyCapGbp) : '');
-      setWarnInput(aiBudget.warnAtPercent != null ? String(aiBudget.warnAtPercent) : '80');
+      setCapInput(savedCapStr);
+      setWarnInput(savedWarnStr);
     }
-  }, [settings.data, aiBudget.monthlyCapGbp, aiBudget.warnAtPercent]);
+  }, [settings.data, savedCapStr, savedWarnStr]);
 
   if (budget.loading || settings.loading) return <Loading />;
   const b = budget.data;
@@ -1387,7 +1434,8 @@ function AssistantSettingsSection() {
       <ErrorNotice error={budget.error || settings.error} onRetry={budget.reload} />
       {b && (
         <Card
-          title={`AI spend, ${new Date(`${b.month}-01T00:00:00Z`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })}`}
+          title="AI spending cap"
+          subtitle={new Date(`${b.month}-01T00:00:00Z`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })}
         >
           <FigureRow label="AI spend">
             <Stat label="Spent" value={gbp2(b.spent)} hint={b.reserved > 0 ? `${gbp2(b.reserved)} held for pending jobs` : undefined} />
@@ -1426,7 +1474,7 @@ function AssistantSettingsSection() {
               value={warnInput}
               onChange={setWarnInput}
             />
-            <Button type="submit" variant="primary" className="w-full sm:w-auto" disabled={!session.isAdmin || capSaving}>
+            <Button type="submit" variant={capDirty ? 'primary' : undefined} className="w-full sm:w-auto" disabled={!session.isAdmin || capSaving || !capDirty}>
               {capSaving ? 'Saving…' : 'Save cap'}
             </Button>
           </form>
@@ -1469,7 +1517,7 @@ function AssistantSettingsSection() {
         onSaved={() => { settings.reload(); budget.reload(); }}
       />
 
-      <Card title="Switches on the server" info="Set in the .env file on the machine NectarOS runs on. The name to set is in brackets">
+      <Card fold title="Switches on the server" subtitle="Server options from .env and document reading" info="Set in the .env file on the machine NectarOS runs on. The name to set is in brackets">
         <ul className="space-y-2 text-sm">
           <li className="flex flex-wrap items-center justify-between gap-2"><span>Approvals sent to n8n for phone buttons (APPROVAL_WEBHOOK_URL)</span><Tag tone={cfg.data?.approvalWebhook ? 'success' : 'neutral'}>{cfg.data?.approvalWebhook ? 'On' : 'Off'}</Tag></li>
           <li className="flex flex-wrap items-center justify-between gap-2"><span>Home Assistant notifications, if you use it (HA_URL, HA_TOKEN, HA_NOTIFY_SERVICE)</span><Tag tone={cfg.data?.homeAssistant ? 'success' : 'neutral'}>{cfg.data?.homeAssistant ? 'On' : 'Off'}</Tag></li>
@@ -1484,7 +1532,7 @@ function AssistantSettingsSection() {
         </div>
       </Card>
 
-      <Card title="Approval history" padded={false}>
+      <Card fold title="Approval history" subtitle="Recent approved, rejected and expired proposals" padded={false}>
         <Table rows={history.data || []} empty={<p className="px-3 sm:px-4 pb-5 text-sm text-muted">Nothing yet.</p>}
           columns={[
             { key: 'title', label: 'What', render: (a) => <div><div className="font-medium">{a.title}</div><div className="text-xs text-muted">{KIND_LABEL[a.kind] || a.kind} · from {a.requested_by} · run by {a.executor}</div></div> },

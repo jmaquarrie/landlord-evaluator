@@ -351,7 +351,7 @@ export default function AgentsSettings() {
             )}
             <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm text-ink underline decoration-edge underline-offset-2">
               <a href="#/chat">Open chat</a>
-              <a href="#/settings/deals">Choose a research agent</a>
+              <a href="#/settings/ai?card=AI%20agents%20by%20function">Choose a research agent</a>
             </div>
           </Card>
           <details className="panel-inset p-3 text-sm">

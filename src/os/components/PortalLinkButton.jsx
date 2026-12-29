@@ -79,7 +79,7 @@ export default function PortalLinkButton({
           <div className="space-y-3">
             <Notice tone="success">Copy it now: it is only shown once.</Notice>
             <div className="panel-inset break-all p-3 font-mono text-xs text-ink">{created.url}</div>
-            <p className="text-xs text-muted">Works until {dayMonth(created.expires_at)}. Turn it off sooner in Settings › Autopilot &amp; rules.</p>
+            <p className="text-xs text-muted">Works until {dayMonth(created.expires_at)}. Turn it off sooner in <a className="text-ink underline decoration-edge underline-offset-2" href="#/settings/drive">Settings › Files and scans</a>.</p>
           </div>
         </Modal>
       )}

@@ -5,7 +5,7 @@ import { navigate } from '../../router.js';
 const WalkthroughOverlay = lazy(() => import('./WalkthroughOverlay.jsx'));
 
 const WalkthroughContext = createContext(null);
-const STORAGE_KEY = 'nectaros:walkthroughs';
+const STORAGE_KEY = 'nectar:walkthroughs';
 
 export function useWalkthrough() {
   return useContext(WalkthroughContext);

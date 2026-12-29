@@ -106,7 +106,7 @@ export function InvoicesPanel({ entityId, propertyId = null, propertyName = null
           <Stat label="Drafts" value={drafts.length} hint={drafts.length ? pounds(sum(drafts, 'amount')) : 'None'} onClick={() => setState(state === 'Draft' ? '' : 'Draft')} />
         </FigureRow>
       )}
-      <ListBar first={false} search={{ label: 'Search invoices', value: q, onChange: setQ }} onClear={() => { setQ(''); setState(''); }}
+      <ListBar first={Boolean(propertyId || sent.length === 0)} search={{ label: 'Search invoices', value: q, onChange: setQ }} onClear={() => { setQ(''); setState(''); }}
         filters={[{ key: 'state', label: 'Status', value: state, onChange: setState, options: [{ value: '', label: 'Any status' }, ...STATES.map((s) => ({ value: s, label: s }))] }]}>
         {propertyId && <Button href={create}>New invoice</Button>}
       </ListBar>

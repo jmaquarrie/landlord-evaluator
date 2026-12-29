@@ -228,7 +228,6 @@ export default function InboxPage() {
           ...LAYOUTS.map((l) => ({ label: l.label, icon: l.icon, selected: !activeViewName && l.value === layout, onClick: () => { setActiveViewName(''); setLayout(l.value); } })),
           ...(dealSavedViews.views.length ? ['divider', ...dealSavedViews.views.map((v) => ({ label: v.name, icon: 'eye', selected: activeViewName === v.name, onClick: () => applySavedView(v) }))] : []),
         ] }}
-          settings={[{ label: 'Buy box', icon: 'settings', onClick: () => navigate('/buy-box') }]}
           sort={!map && { label: 'Sort deals', value: sort, options: SORTS, onChange: setSort }}
           groupBy={layout === 'table' && {
             label: 'Group deals by',

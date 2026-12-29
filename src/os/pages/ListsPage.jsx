@@ -174,7 +174,8 @@ function OneList({ id }) {
   const name = (r) => r.values.name || r.values['data.address'] || r.name;
   return (
     <>
-      <PageHeader title="Smart lists" menu={!lists.editing && [
+      <BackLink href="#/lists">Smart lists</BackLink>
+      <PageHeader title={list.name} menu={!lists.editing && [
         { label: rows.length > 100 ? 'Enrol in a recipe (find 100 or fewer first)' : 'Enrol in a recipe', disabled: !rows.length || rows.length > 100, onClick: () => setEnrolling(rows.map((r) => r.id)) },
         { label: 'Edit list', onClick: () => lists.edit(list) },
         { label: 'Delete', danger: true, onClick: async () => { if (await lists.remove(list)) navigate('/lists'); } },
@@ -184,7 +185,6 @@ function OneList({ id }) {
         <ListFrame>
           <ListBar view={views} settings={[
             { label: 'Edit columns', onClick: () => setChoosing(true) },
-            { label: 'Edit list', onClick: () => lists.edit(list) },
           ]} search={{ label: 'Find on this list', placeholder: 'Find', value: search, onChange: setSearch }} />
           <p className="border-b border-line px-3 py-1.5 text-xs text-muted sm:px-5">{load.data.rows.length} on the list · {inWords(list, load.data.fields)}</p>
           {list.last_error && <div className="px-3 py-2 sm:px-5"><Notice tone="danger">{list.last_error}</Notice></div>}

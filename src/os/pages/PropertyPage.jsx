@@ -20,7 +20,7 @@ import { api, openAttachment, useLoad } from '../api.js';
 import { useAgencyChoices } from '../agencyChoices.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 import { useSession } from '../session.jsx';
-import { ownerName } from '../components/RecordOwner.jsx';
+import RecordOwner from '../components/RecordOwner.jsx';
 import { CustomFieldInputs, EntityChip, ErrorNotice, RecordError, Loading, RequireServer, SkeletonDetail, SkeletonList, Table, TableHeader, formatCustom, useFieldDefs } from '../components.jsx';
 import DriveFiles from '../DriveFiles.jsx';
 import SigningPanel from '../components/SigningPanel.jsx';
@@ -194,7 +194,10 @@ function PropertyFrame({ p, canWrite, reload, tabs, tab, children }) {
       actions={<>
         {canWrite && <Button onClick={() => setEditing(true)}>Edit</Button>}
         <QuickNote type="property" record={p} canWrite={canWrite && session.isOwner} onSaved={() => { reload(); window.dispatchEvent(new Event('nectar:refresh')); }} />
-        <RecordRecipe type="property" record={p}>{canWrite && <PortalLinkButton kind="tenant_repair" propertyId={p.id} label="Tenant repair link" />}</RecordRecipe>
+        <RecordRecipe type="property" record={p}>
+          {canWrite && <PortalLinkButton kind="tenant_repair" propertyId={p.id} label="Tenant repair link" />}
+          <RecordOwner path="properties" id={p.id} owner={p.owner_user_id} onSaved={reload} />
+        </RecordRecipe>
       </>}
       note={tab !== 'maintenance' && p.postcode && <AreaFlags postcode={p.postcode} />}
       details={<>
@@ -203,20 +206,18 @@ function PropertyFrame({ p, canWrite, reload, tabs, tab, children }) {
           <InlineRow key="address" label="Address" field="address" value={p.address || ''} canEdit={canWrite} onSave={savePropField} />,
           <InlineRow key="postcode" label="Postcode" field="postcode" value={p.postcode || ''} canEdit={canWrite} onSave={savePropField} />,
           <InlineRow key="status" label="Status" field="status" type="select" options={statusOptions} value={p.status || 'owned'} display={stored(p.status)} canEdit={canWrite} onSave={savePropField} />,
-          row('Letting agent', agent.data ? <a className="text-ink underline decoration-edge underline-offset-2" href={agent.data.company_id ? `#/company/${encodeURIComponent(agent.data.company_id)}` : `#/contact/${agent.data.id}`}>{agency || agent.data.company || agent.data.name}</a> : p.letting_agent_id ? '…' : 'Not set'),
           row('Bought', dayMonth(p.acquired_on)),
           prices && row('Purchase price', money(p.purchase_price)),
           row('Tenure', stored(p.tenure)),
           <InlineRow key="strategy" label="Strategy" field="strategy" type="select" options={strategyOptions} value={p.strategy || 'single_let'} display={STRATEGIES.find((s) => s.value === (p.strategy || 'single_let'))?.label} canEdit={canWrite} onSave={savePropField} />,
           row('UPRN', p.uprn || '—'),
-          row('Record owner', ownerName(session, p.owner_user_id) || '—'),
           row('Calendar', p.calendar_target === 'personal' ? 'Personal' : p.calendar_target === 'work' ? 'Work' : 'Default'),
           ...(defs.data || []).filter((d) => !d.archived).map((d) => <Row key={d.key} label={d.label} value={formatCustom(d, p.custom?.[d.key])} />),
         ]} />
         <AgentCard p={p} agent={agent.data} canWrite={canWrite} onSet={() => setEditing(true)} />
         <MainPhotoCard p={p} canWrite={canWrite} reload={reload} />
         <PropertyMapCard p={p} />
-        {session.can('owners') && <Card title="Ownership history" info="Money is booked to whoever owned the property on the day" actions={session.isOwner && <Button onClick={() => setTransferring(true)}>Transfer</Button>}>
+        {session.can('owners') && <Card fold title="Ownership history" subtitle={(history.data || []).length ? `${history.data.length} ${(history.data.length === 1 ? 'record' : 'records')}` : undefined} info="Money is booked to whoever owned the property on the day" actions={session.isOwner && <Button onClick={() => setTransferring(true)}>Transfer</Button>}>
           <ErrorNotice error={history.error} />
           {(history.data || []).map((h) => (
             <div key={h.id} className="flex flex-wrap items-center justify-between gap-2 border-t border-line py-2 text-sm first:border-t-0">
@@ -290,7 +291,7 @@ function Value({ p, canWrite }) {
           <Stat dark label="Value" value={money(x.value)} hint={x.valueSource ? `${x.valueSource}, ${dayMonth(x.valuedOn)}` : 'Add a valuation or the purchase price'} />
           <Stat label="Equity" value={money(x.equity)} hint={`Borrowing ${money(x.debt)}`} />
           <Stat label="Loan to value" value={x.ltv != null ? `${x.ltv}%` : '—'} hint={x.ltv != null && x.ltv > 75 ? 'Above 75%: fewer remortgage options' : 'Of current value'} />
-          <Stat label="Capital gains base cost" value={money(x.baseCost)} hint={x.baseCost != null ? (x.exemptGain > 0 ? `Gain ${money(x.gain)}, taxable ${money(x.taxableGain)}` : `Gain if sold at value ${money(x.gain)}`) : 'Add the purchase price (Overview › Edit)'} />
+          <Stat label="Capital gains base cost" value={money(x.baseCost)} hint={x.baseCost != null ? (x.exemptGain > 0 ? `Gain ${money(x.gain)}, taxable ${money(x.taxableGain)}` : `Gain if sold at value ${money(x.gain)}`) : 'Add the purchase price (press Edit at the top)'} />
         </FigureRow>
       )}
       <HpiValuationCard propertyId={p.id} canWrite={canWrite} onSaved={nw.reload} />
@@ -333,7 +334,7 @@ function LivedThere({ p, owners, finalMonths = 9, exempt, canWrite, onChange }) 
   const differ = new Set(exempt.map((o) => o.percent)).size > 1;
   return (
     <>
-      {!p.acquired_on && <Notice tone="warning">Add the purchase date (Overview › Edit) to work out the exempt part of the gain.</Notice>}
+      {!p.acquired_on && <Notice tone="warning">Add the purchase date (press Edit at the top) to work out the exempt part of the gain.</Notice>}
       <RecordSection title="When you lived there" path="lived-in-periods" addLabel="Add dates" canWrite={canWrite} onChange={onChange}
         info={`The gain is spread evenly over the time you have owned it, whatever it was worth when you first let it. The time it was your main home is exempt, and so are the last ${finalMonths} months you own it.`}
         subtitle={differ ? exempt.map((o) => `${nameOf(o.person_id)}: ${o.percent}% exempt`).join(' · ') : undefined}
@@ -513,7 +514,7 @@ function PropertyMapCard({ p }) {
     : p.postcode || 'No postcode set';
 
   return (
-    <Card title="Location" subtitle={subtitle}>
+    <Card fold title="Location" subtitle={subtitle || p.postcode || 'Postcode map'}>
       {state.status === 'missing' && (
         <p className="text-sm text-muted">Add a postcode in Edit to show this property on a map.</p>
       )}
@@ -579,11 +580,13 @@ function MainPhotoCard({ p, canWrite, reload }) {
   if (!p.photo_id && !canWrite) return null;
   return (
     <Card
+      fold={Boolean(p.photo_id)}
       title="Property photo"
+      subtitle={p.photo_id ? 'Main photo set' : undefined}
       actions={canWrite && p.photo_id && (
         <div className="flex gap-1">
           <Button disabled={busy} onClick={() => input.current?.click()}>{busy ? 'Saving…' : 'Change'}</Button>
-          <Button disabled={busy} title="The file stays in Documents" onClick={() => run(() => api.patch(`/api/properties/${p.id}`, { photo_id: null }))}>Clear</Button>
+          <Button disabled={busy} title="The file stays in Files" onClick={() => run(() => api.patch(`/api/properties/${p.id}`, { photo_id: null }))}>Clear</Button>
         </div>
       )}
     >
@@ -608,20 +611,10 @@ function MainPhotoCard({ p, canWrite, reload }) {
   );
 }
 
-const FREE_MAIL = ['gmail.com', 'googlemail.com', 'outlook.com', 'hotmail.com', 'hotmail.co.uk', 'live.com', 'live.co.uk', 'yahoo.com', 'yahoo.co.uk', 'icloud.com', 'me.com', 'btinternet.com', 'aol.com'];
-
-/** The property's letting agent and every email recorded from them (anyone at their domain). */
+/** The property's letting agent, with a link to its emails and calls. */
 function AgentCard({ p, agent, canWrite, onSet }) {
   const session = useSession();
   const mail = session.isOwner && session.can('email');
-  const at = String(agent?.email || '').toLowerCase().split(/[,;\s]+/)[0].split('@')[1] || '';
-  // A personal mailbox domain would pull in everyone's mail, so fall back to this contact only.
-  const domain = FREE_MAIL.includes(at) ? '' : at;
-  const [mine, setMine] = useState(true);
-  const emails = useLoad(
-    () => (agent && mail ? api.get('/api/email', { ...(domain ? { domain } : { contact_id: agent.id }), ...(mine ? { property_id: p.id } : {}), limit: 50 }) : Promise.resolve([])),
-    `${agent?.id}:${domain}:${mine}:${mail}`,
-  );
   if (!p.letting_agent_id) {
     return (
       <Card title="Letting agent">
@@ -633,35 +626,12 @@ function AgentCard({ p, agent, canWrite, onSet }) {
   if (!agent) return <Card title="Letting agent"><Loading /></Card>;
   return (
     <Card title="Letting agent" actions={canWrite && <Button onClick={onSet}>Change</Button>}>
-      <a href={`#/contact/${agent.id}`} className="font-medium text-ink hover:underline">{agent.company || agent.name}</a>
+      <a href={agent.company_id ? `#/company/${encodeURIComponent(agent.company_id)}` : `#/contact/${agent.id}`} className="font-medium text-ink hover:underline">{agent.company || agent.name}</a>
       <div className="mt-1 text-sm text-muted">{[agent.company ? agent.name : null, agent.email, agent.phone].filter(Boolean).join(' · ')}</div>
       {mail && (
-        <div className="mt-4">
-          <div className="mb-2 flex items-center justify-between gap-2">
-            <Heading>Emails</Heading>
-            <label className="flex items-center gap-1.5 text-xs text-muted">
-              <input type="checkbox" checked={mine} onChange={(e) => setMine(e.target.checked)} /> This property only
-            </label>
-          </div>
-          <ErrorNotice error={emails.error} onRetry={emails.reload} />
-          {emails.loading ? <SkeletonList rows={3} /> : (emails.data || []).length === 0 ? <p className="text-sm text-muted">No emails recorded.</p> : (
-            <ul className="max-h-96 divide-y divide-line overflow-y-auto">
-              {emails.data.map((e) => (
-                <li key={e.id}>
-                  <a href={`#/email/${e.id}`} className="block py-2 text-sm hover:bg-paper">
-                    <div className="flex justify-between gap-2">
-                      <span className="truncate font-medium">{e.subject || '(no subject)'}</span>
-                      <span className="shrink-0 text-xs text-muted">{emailWhen(e.received_at)}</span>
-                    </div>
-                    <div className="truncate text-xs text-muted">
-                      {e.direction === 'out' ? 'To them' : e.from_name || e.from_address}{e.property_id && e.property_id !== p.id ? ` · ${e.property_name}` : ''}
-                    </div>
-                  </a>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
+        <p className="mt-3 border-t border-line pt-2.5 text-xs">
+          <a href={`#/property/${p.id}/messages`} className="font-medium text-ink underline decoration-edge underline-offset-2">View emails and calls</a>
+        </p>
       )}
     </Card>
   );
@@ -896,11 +866,6 @@ function Compliance({ p, canWrite }) {
                       </Tag>
                     </span>
                     <div className="flex items-center justify-end gap-1">
-                      {isEpc && canWrite && (
-                        <Button disabled={epcBusy} onClick={() => lookupEpc(c.id)}>
-                          {epcBusy ? 'Checking…' : 'Look up EPC'}
-                        </Button>
-                      )}
                       <Button onClick={() => toggleOpen(c.id)}>
                         {isOpen ? 'Hide files' : 'Files'}
                       </Button>

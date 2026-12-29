@@ -26,9 +26,9 @@ export default async function googleDirectRoutes(app, { db, env = process.env, f
   app.get('/api/google/callback', async (req, reply) => {
     try {
       await completeGoogleAuth(db, env, { code: req.query?.code, state: req.query?.state }, { fetchImpl, actor: actorOf(req) || 'owner' });
-      return reply.redirect('/#/settings/autopilot?google=connected');
+      return reply.redirect('/#/settings/email?google=connected');
     } catch (err) {
-      return reply.redirect(`/#/settings/autopilot?google=error&message=${encodeURIComponent(err?.message || 'Connection failed')}`);
+      return reply.redirect(`/#/settings/email?google=error&message=${encodeURIComponent(err?.message || 'Connection failed')}`);
     }
   });
 

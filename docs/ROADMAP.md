@@ -2,6 +2,7 @@
 
 Five phases, each useful on its own. Work top to bottom; one PR per item where possible.
 Tick items in the same PR that delivers them. Full reasoning: `docs/DESIGN.md`.
+- [x] Full UX streamlining pass: aligned labels/breadcrumbs/shortcuts and quick-search (`RecordSearchModal`), consolidated duplicate settings cards (`GoogleDirectCard`, `UploadLinksCard`, grouped `AgentDefaultsCard`, `ApprovalRules`, `Notification centre`, live `whatsapp`/`epc` connection status), simplified record pages (consistent `Files` tabs, entity sequences, slimmed `PropertyPage`, archived `Companies`, `Project notes`), cleaned Today/Inbox flows (`BusinessBriefing` tabs, `WhatsappPage` URL sync and auto-read, `CallsInboxPage` cleanup, `ViewingsPage` mobile day times), polished Deals/Portfolio/Work/Finance (`DealInbox` path routes and status chips, folded `OutreachPage` letter and `RentsPage` estimator, Household `Add policy`, grouped `FinanceOverview`, Strategy/Capital cross-links), and refined Automations/Data (`RecipesPage` tabs and empty state, `DataAutomationPage` tabs and `All record types` filter, `TablesPage`/`ListsPage` menu cleanup).
 - [x] One row for each email conversation, and one bar over Email, Calls and WhatsApp (decision 248).
 - [x] [Property operations](PROPERTY-OPERATIONS.md) (migration 109). Inherited operating profiles, agent commitment tasks, property checks and history, a quieter Today view and opt-in recipes for deal stages and letting agents.
 

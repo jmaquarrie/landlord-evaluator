@@ -75,7 +75,9 @@ function Finance({ address }) {
     options: [{ value: '', label: 'Not tied to one property' }, ...(props.data || []).map((p) => ({ value: p.id, label: p.name }))],
   };
   const propName = (id) => props.data?.find((p) => p.id === id)?.name ?? '—';
-  const pickEntity = !session.entity && <Notice>Choose one owner at the bottom of the menu to add records here, or add them on a property's page.</Notice>;
+  const writableEntities = session.entities.filter((e) => session.canWrite(e.id));
+  const canAddPolicy = session.entity ? session.canWrite(session.entity.id) : writableEntities.length > 0;
+  const pickEntity = !session.entity && !canAddPolicy && <Notice>Choose one owner at the bottom of the menu to add records here, or add them on a property's page.</Notice>;
 
   const { tab, section } = findSection(FINANCE_TABS, address);
   // One month of bank lines, from a bar on the Overview chart.
@@ -90,8 +92,25 @@ function Finance({ address }) {
     insurance: () => (
         <div className="space-y-3">
           {pickEntity}
-          <RecordSection key={key} title="Insurance" path="insurance" query={{ ...filter, sort: 'renews_on' }} fields={[propertyField, ...INSURANCE_FIELDS]}
-            defaults={session.entity ? { entity_id: session.entity.id } : {}} customType="insurance" canWrite={!!single} addLabel="Add policy" showCustom
+          <RecordSection key={key} title="Insurance" path="insurance" query={{ ...filter, sort: 'renews_on' }}
+            fields={(rec) => {
+              const targetEntityId = rec?.entity_id || session.entity?.id;
+              const entityField = !rec?.id && !session.entity && writableEntities.length > 1
+                ? [{ key: 'entity_id', label: 'Entity', type: 'select', required: true, options: writableEntities.map((e) => ({ value: e.id, label: e.name })) }]
+                : [];
+              const propField = {
+                key: 'property_id',
+                label: 'Property',
+                type: 'select',
+                options: [
+                  { value: '', label: 'Not tied to one property' },
+                  ...(props.data || []).filter((p) => !targetEntityId || p.entity_id === targetEntityId).map((p) => ({ value: p.id, label: p.name })),
+                ],
+              };
+              return [...entityField, propField, ...INSURANCE_FIELDS];
+            }}
+            defaults={session.entity ? { entity_id: session.entity.id } : writableEntities[0] ? { entity_id: writableEntities[0].id } : {}}
+            customType="insurance" canWrite={canAddPolicy} canEditRow={(row) => session.canWrite(row.entity_id)} addLabel="Add policy" showCustom
             columns={[
               { key: 'insurer', label: 'Insurer' },
               { key: 'property_id', label: 'Property', render: (x) => propName(x.property_id) },
@@ -107,9 +126,10 @@ function Finance({ address }) {
     statements: () => <StatementsList />,
     agents: () => <>{session.isOwner && <AgentWatch />}<LettingAgentsByCompany properties={props.data || []} /></>,
   };
+  const headerInfo = ['transactions', 'reports', 'bank', 'statements'].includes(tab.id) ? 'Mirrored from FreeAgent' : undefined;
   return (
     <>
-      {tab.id !== 'overview' && <PageHeader title="Finance" info="Mirrored from FreeAgent" />}
+      {tab.id !== 'overview' && tab.id !== 'invoices' && <PageHeader title="Finance" info={headerInfo} />}
       {tab.id === 'reports' ? <FinanceReports reports={REPORT_PAGES} pages={tab.sections} active={section || tab.sections[0].id} period={period} picker={picker} />
         : tab.id === 'invoices' ? <InvoicesPanel key={filter.entity_id || 'all'} entityId={filter.entity_id || null} />
         : <Sections key={tab.id} name={`finance:${tab.id}`} sections={tab.sections} wanted={month ? null : section}>{(part) => parts[part]()}</Sections>}
@@ -149,7 +169,7 @@ function BooksCard({ id, b, period, filter }) {
   if (id === 'finance:properties') {
     return (
       <Card padded={false}>
-        <TableHeader title="Profit by property" subtitle={period.label} info="Link FreeAgent properties in Settings › Finance" />
+        <TableHeader title="Profit by property" subtitle={period.label} info="Link FreeAgent properties in Settings › Finance and FreeAgent" />
         <PropertyTable rows={b.properties} onPick={show} />
         {behind}
       </Card>
@@ -265,16 +285,41 @@ function FinanceOverview({ filter, period, picker, onDefaultDates }) {
         )}
         {session.isOwner && b.connected.length > 0 && <UntiedLines key={filter.entity_id || 'all'} entityId={filter.entity_id || null} onSaved={() => { books.reload(); vacancies.reload(); }} />}
       </>}
-      {!hidden.includes('performance') && <PortfolioReturns filter={filter} />}
-      <div className="grid gap-3 sm:gap-4 xl:grid-cols-2">
-        {!noBooks && show('pnl_months', 'finance:months')}
-        {show('cashflow', 'dashboard:cashflow', false, <CashflowReport filter={filter} months={12} />)}
-        {!noBooks && show('rent_by_property', 'finance:properties')}
-        {!noBooks && show('costs_by_category', 'finance:costs')}
-        {show('vacancies', 'finance:vacancies', true, <VacancyReportCard state={vacancies} label={period.label} />)}
-        {session.can('work') && show('project_costs', 'finance:projects', true, <ProjectCostsCard filter={filter} />)}
-        {session.isOwner && b.connected.length > 0 && show('freeagent_pnl', 'dashboard:freeagent', true, <FreeAgentPnl connected={b.connected} from={period.from} to={period.to} />)}
-      </div>
+      {(() => {
+        const hasPeriod = (!noBooks && (!hidden.includes('pnl_months') || !hidden.includes('rent_by_property') || !hidden.includes('costs_by_category')))
+          || !hidden.includes('vacancies')
+          || (session.isOwner && b.connected.length > 0 && !hidden.includes('freeagent_pnl'));
+        const showReturns = !hidden.includes('performance');
+        const hasOutlook = !hidden.includes('cashflow') || (session.can('work') && !hidden.includes('project_costs'));
+        return (
+          <>
+            {hasPeriod && (
+              <section className="space-y-2">
+                <Heading as="h2" size="label">This period</Heading>
+                <div className="grid gap-3 sm:gap-4 xl:grid-cols-2">
+                  {!noBooks && show('pnl_months', 'finance:months')}
+                  {!noBooks && show('rent_by_property', 'finance:properties')}
+                  {!noBooks && show('costs_by_category', 'finance:costs')}
+                  {show('vacancies', 'finance:vacancies', true, <VacancyReportCard state={vacancies} label={period.label} />)}
+                  {session.isOwner && b.connected.length > 0 && show('freeagent_pnl', 'dashboard:freeagent', true, <FreeAgentPnl connected={b.connected} from={period.from} to={period.to} />)}
+                </div>
+              </section>
+            )}
+            {(showReturns || hasOutlook) && (
+              <section className="space-y-2">
+                <Heading as="h2" size="label">Current position and outlook</Heading>
+                {showReturns && <PortfolioReturns filter={filter} />}
+                {hasOutlook && (
+                  <div className="grid gap-3 sm:gap-4 xl:grid-cols-2">
+                    {show('cashflow', 'dashboard:cashflow', false, <CashflowReport filter={filter} months={12} />)}
+                    {session.can('work') && show('project_costs', 'finance:projects', true, <ProjectCostsCard filter={filter} />)}
+                  </div>
+                )}
+              </section>
+            )}
+          </>
+        );
+      })()}
       {customising && (
         <Modal open title="Customise Overview" onClose={() => setCustomising(false)}>
           <fieldset>
@@ -322,7 +367,7 @@ function VacancyReportCard({ state, label }) {
       <div className="px-3 sm:px-4">
         <ErrorNotice error={state.error} onRetry={state.reload} />
       </div>
-      {v?.untied > 0 && <div className="px-3 pb-3 sm:px-4"><Notice tone="warning">{gbp0(v.untied)} of income in FreeAgent isn't marked with a property, so it isn't counted as rent below. Choose the property on each line in FreeAgent, and check the links in <a className="underline" href="#/settings/freeagent">Settings › Finance</a>.</Notice></div>}
+      {v?.untied > 0 && <div className="px-3 pb-3 sm:px-4"><Notice tone="warning">{gbp0(v.untied)} of income in FreeAgent isn't marked with a property, so it isn't counted as rent below. Choose the property on each line in FreeAgent, and check the links in <a className="underline" href="#/settings/freeagent">Settings › Finance and FreeAgent</a>.</Notice></div>}
       {state.loading && !v ? <Loading /> : v && (
         <Table
           rows={v.properties}

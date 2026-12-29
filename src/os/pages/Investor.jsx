@@ -139,7 +139,7 @@ export default function Investor() {
     <RequireServer title="Capital & growth">
       {session.isOwner ? (
         <>
-          <PageHeader title="Capital and growth" />
+          <PageHeader title="Capital and growth" info={<>Longer-term growth scenarios. See <a className="underline" href="#/finance/capital">Finance › Capital</a> for what you can deploy today, or plan routes in <a className="underline" href="#/strategy">Strategy</a>.</>} />
           <Business key={hashQuery().deal || 'planner'} />
         </>
       ) : (

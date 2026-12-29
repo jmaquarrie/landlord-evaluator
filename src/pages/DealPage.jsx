@@ -303,7 +303,7 @@ export default function DealPage({ id, tab = 'numbers' }) {
           <summary>From Opportunities · {deal.research.searches?.join(', ')}</summary>
           <blockquote className="my-2 border-l-2 border-line pl-3 text-muted">“{deal.research.quote}”</blockquote>
           <div className="flex flex-wrap gap-4">
-            <a className={plain} href={`#/deal-inbox/${deal.research.id}`}>Original inbox listing</a>
+            <a className={plain} href={`#/deal-inbox/${deal.research.id}`}>Original opportunity listing</a>
             <a className={plain} href={`#/deal/${deal.id}/notes`}>Check property details</a>
           </div>
         </details>}

@@ -2,7 +2,7 @@
 // digest uses for each postcode sector and bed count. Server: server/src/domain/listings.js.
 import { useState } from 'react';
 import { safeUrl } from '../../lib/safeUrl.js';
-import { Button, EmptyState, Input, Picker, Tag } from '../../components/ui.jsx';
+import { Button, Card, EmptyState, Input, Picker, Tag } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { ErrorNotice, Loading, PageHeader, RequireServer } from '../components.jsx';
 import ListBar, { ListFrame } from '../components/ListBar.jsx';
@@ -178,8 +178,8 @@ function Rents({ editing, setEditing, start, setStart, refreshKey, onRefresh }) 
 
   return (
     <>
-      <ListFrame>
-        <div className="list-top border-b border-line bg-paper/40 px-3 py-3 sm:px-5">
+      <Card fold title="Check a postcode rent estimate" subtitle="Compare saved rents or look up public ONS/VOA benchmarks">
+        <div>
           <div className="flex flex-wrap items-end gap-2">
             <label className="text-xs text-muted">
               Postcode or prefix
@@ -274,9 +274,10 @@ function Rents({ editing, setEditing, start, setStart, refreshKey, onRefresh }) 
           )}
           {pub?.error && <p className="mt-2 text-sm text-rose-700">{pub.error}</p>}
         </div>
+      </Card>
 
+      <ListFrame className="mt-3 sm:mt-4">
         <ListBar
-          first={false}
           filters={[
             bedsOpts.length > 0 && {
               key: 'beds',
