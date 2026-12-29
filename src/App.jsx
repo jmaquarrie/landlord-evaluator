@@ -113,7 +113,7 @@ const NAV = [
   { id: 'growth', label: 'Capital and growth', href: '#/growth', icon: icon(<path d="M2 18l7-7 4 4 9-10M14 5h8v8" />) },
   { id: 'today', label: 'Today', href: '#/', icon: icon(<path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z" />) },
   { id: 'dashboards', label: 'Dashboards', href: '#/dashboards', icon: icon(<><rect x="3" y="3" width="7" height="9" rx="1.5" /><rect x="14" y="3" width="7" height="5" rx="1.5" /><rect x="14" y="12" width="7" height="9" rx="1.5" /><rect x="3" y="16" width="7" height="5" rx="1.5" /></>) },
-  { id: 'reports', label: 'Reports', href: '#/reports', icon: icon(<><path d="M3 3v18h18" /><rect x="7" y="12" width="3" height="6" rx="0.5" /><rect x="12" y="8" width="3" height="10" rx="0.5" /><rect x="17" y="5" width="3" height="13" rx="0.5" /></>) },
+  { id: 'reports', label: 'Report Marketplace', href: '#/reports', icon: icon(<><path d="M3 3v18h18" /><rect x="7" y="12" width="3" height="6" rx="0.5" /><rect x="12" y="8" width="3" height="10" rx="0.5" /><rect x="17" y="5" width="3" height="13" rx="0.5" /></>) },
   { id: 'calls', label: 'Calls', href: '#/calls', icon: icon(<path d="M22 16.9v3a2 2 0 0 1-2.2 2A19.8 19.8 0 0 1 3 5.2 2 2 0 0 1 5 3h3a2 2 0 0 1 2 1.7c.1 1 .4 2 .7 2.9a2 2 0 0 1-.4 2.1L9 11a16 16 0 0 0 4 4l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.9.6 2.9.7a2 2 0 0 1 1.7 2.9Z" />) },
   { id: 'history', label: 'History', href: '#/history', icon: icon(<><path d="M3 12a9 9 0 1 0 3-6.7L3 8" /><path d="M3 3v5h5" /><path d="M12 7v5l3 2" /></>) },
   { id: 'deal-inbox', label: 'Opportunities', href: '#/deal-inbox', icon: icon(<><path d="M3 12h4l2 3h6l2-3h4" /><path d="M5.4 5h13.2a2 2 0 0 1 2 1.7L22 12v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-6l1.4-5.3A2 2 0 0 1 5.4 5Z" /></>) },
@@ -213,7 +213,7 @@ const BREADCRUMB_LABELS = {
   growth: ['Finance', 'Capital and growth'],
   'lender-pack': ['Finance', 'Borrowing', 'Lender pack'],
   dashboards: ['Home', 'Dashboards'],
-  reports: ['Home', 'Reports'],
+  reports: ['Home', 'Report Marketplace'],
   contacts: ['Contacts', 'People'],
   contact: ['Contacts', 'People', 'Contact'],
   lists: ['Contacts', 'Smart lists'],
@@ -224,7 +224,7 @@ const BREADCRUMB_LABELS = {
   settings: ['System', 'Settings'],
 };
 const CRUMB_HREF = {
-  Today: '#/', Dashboards: '#/dashboards', 'Reports': '#/reports', Calls: '#/calls', History: '#/history',
+  Today: '#/', Dashboards: '#/dashboards', 'Report Marketplace': '#/reports', Calls: '#/calls', History: '#/history',
   Pipeline: '#/deals', Opportunities: '#/deal-inbox', Calendar: '#/viewings', 'Buy box': '#/buy-box', 'Area finder': '#/areas',
   Rents: '#/rents', 'Rental rules': '#/rental-rules', Strategy: '#/strategy', Outreach: '#/outreach', Assumptions: '#/buy-box', 'Projects & tasks': '#/tasks', 'Maintenance projects': '#/maintenance', 'Tenant projects': '#/tenant-projects', 'Smart lists': '#/lists',
   'Properties': '#/portfolio', Recipes: '#/recipes', 'One-shots': '#/recipes/one-shots', Tables: '#/recipes/tables', 'Data automation': '#/recipes/data', Engagement: '#/engagement', Overview: '#/finance',
@@ -338,6 +338,7 @@ function StatusCard() {
 /** Whose figures the app shows: everyone, one owner or one property. `top` is the house icon in the phone's top bar (F-368). */
 function SidebarWorkspaceCard({ onNavigate, top }) {
   const session = useSession();
+  const version = useVersion();
   const [open, setOpen] = useState(false);
   const boxRef = useRef(null);
 
@@ -380,6 +381,16 @@ function SidebarWorkspaceCard({ onNavigate, top }) {
 
   return (
     <div ref={boxRef} data-tour={top ? 'workspace-mobile' : 'workspace'} className={"relative"}>
+      {!top && version && (
+        <a
+          href="https://github.com/jmaquarrie/landlord-evaluator/actions"
+          target="_blank"
+          rel="noreferrer"
+          className="mb-1 block px-1 text-2xs tabular-nums text-menu-ink/55 transition hover:text-menu-ink hover:underline"
+        >
+          v{version}
+        </a>
+      )}
       {top ? (
         <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} title={label}
           aria-label={`Showing ${label}. Change household, owner or property`}
@@ -849,7 +860,7 @@ const SHORTCUT_CHORDS = [
   { key: 'e', id: 'email', path: '/email', label: 'Email' },
   { key: 'v', id: 'calls', path: '/calls', label: 'Calls inbox' },
   { key: 'r', id: 'recipes', path: '/recipes', label: 'Recipes' },
-  { key: 'b', id: 'reports', path: '/reports', label: 'Reports' },
+  { key: 'b', id: 'reports', path: '/reports', label: 'Report Marketplace' },
   { key: 'h', id: 'history', path: '/history', label: 'History' },
   { key: 'l', id: 'call', path: '/call', label: 'New one-shot' },
   { key: 's', id: 'settings', path: '/settings', label: 'Settings' },

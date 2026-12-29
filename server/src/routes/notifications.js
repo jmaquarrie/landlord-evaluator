@@ -14,6 +14,7 @@ import {
   listNotifications,
   restoreNotifications,
   saveNotificationSettings,
+  setNotificationUrgent,
   snoozeNotification,
 } from '../domain/notifications.js';
 import { accessOf } from './records.js';
@@ -41,6 +42,12 @@ export default async function notificationRoutes(app, { db }) {
     const access = accessOf(req);
     const body = req.body || {};
     return snoozeNotification(db, body.item_key, body.until, { access, user: req.user || null, project: body.project === true });
+  });
+
+  app.post('/api/notifications/urgent', async (req) => {
+    const access = accessOf(req);
+    const body = req.body || {};
+    return setNotificationUrgent(db, body.item_key, body.urgent !== false, { access, user: req.user || null });
   });
 
   app.post('/api/notifications/restore', async (req) => {

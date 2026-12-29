@@ -316,7 +316,6 @@ function WhatsappInner({ phoneParam }) {
     <>
       <PageHeader
         title="WhatsApp"
-        subtitle="Messages matched to contacts and properties."
         actions={
           <>
             {session.isAdmin && <Button onClick={() => setSetupOpen(true)}>Setup</Button>}

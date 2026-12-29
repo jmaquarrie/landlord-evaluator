@@ -188,7 +188,7 @@ function TableFields({ cfg, setAll, setCfg, tables }) {
   );
 }
 
-export default function StepEditor({ step, allSteps, inputsList = [], recordType, recipeId, onSave, onMove, onDuplicate, onDelete, onAfterList, onClose }) {
+export default function StepEditor({ step, allSteps, inputsList = [], recordType, recipeId, agents = [], onSave, onMove, onDuplicate, onDelete, onAfterList, onClose }) {
   const [form, setForm] = useState(() => {
     const copy = JSON.parse(JSON.stringify(step));
     if (!copy.name && copy.label) copy.name = copy.label;
@@ -388,6 +388,18 @@ export default function StepEditor({ step, allSteps, inputsList = [], recordType
               {(cfg.rules || []).length > 0 && <Rules step={form} setCfg={setCfg} steps={allSteps} inputs={inputsList} goes={false} />}
               {!(cfg.rules || []).length && <TextButton onClick={() => setCfg('rules', [{ condition: '', action: 'notify_owner', note: '' }])}>Do something with the answer</TextButton>}
             </>
+          )}
+
+          {['ai.decide', 'research.web', 'data.process'].includes(type) && (
+            <Select
+              label="AI agent"
+              value={cfg.agent || ''}
+              onChange={(v) => setCfg('agent', v || undefined)}
+              options={[
+                { value: '', label: 'Use recipe default' },
+                ...agents.map((a) => ({ value: a.id, label: a.name || a.model || a.id })),
+              ]}
+            />
           )}
 
           <details className="border-t border-line pt-3">

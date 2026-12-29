@@ -210,6 +210,22 @@ export default function NotificationCenterDrawer() {
     }
   };
 
+  const toggleUrgent = async (item) => {
+    const next = !item.marked_urgent;
+    setBusyKey(`urgent:${item.id}`);
+    setActionError(null);
+    try {
+      await api.post('/api/notifications/urgent', { item_key: item.id, urgent: next });
+      showToast(next ? 'Marked as urgent.' : 'Removed urgent flag.');
+      await nc.reload({ silent: true });
+    } catch (err) {
+      setActionError(err);
+      showToast(err?.message || 'Could not update urgency.', { tone: 'danger' });
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
   // The rest of the project waits until the same time (F-584).
   const snoozeProject = async () => {
     setBusyKey('snooze-project');
@@ -518,6 +534,14 @@ export default function NotificationCenterDrawer() {
                               </time>
                               {!item.dismissed ? (
                                 <>
+                                  <IconButton
+                                    icon="alert"
+                                    tone="danger"
+                                    active={Boolean(item.marked_urgent)}
+                                    label={item.marked_urgent ? `Remove urgent flag from ${item.title}` : `Mark ${item.title} as urgent`}
+                                    disabled={Boolean(busyKey)}
+                                    onClick={() => toggleUrgent(item)}
+                                  />
                                   <ActionsMenu
                                     icon="clock"
                                     label={`Remind me later about ${item.title}`}

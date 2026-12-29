@@ -6,6 +6,7 @@ import { removeCall } from '../domain/contactTimeline.js';
 import {website,agentFields} from '../domain/researchRules.js';
 import { z } from 'zod';
 import { sequenceRecipe } from '../../../src/lib/sequence.js';
+import { isStepQuiet } from '../../../src/lib/recipeQuiet.js';
 import { chatJson } from '../domain/ai.js';
 import { createApproval, decide } from '../domain/approvals.js';
 import { checkCall } from '../domain/callRequests.js';
@@ -923,13 +924,20 @@ export default async function recipeRoutes(
 
   app.get('/api/runs/countdowns',async req=>{
     requireOwner(accessOf(req));
-    const {rows} = await db.query(`SELECT s.id,s.run_id,s.step_id,s.countdown_type AS step_type,s.countdown_until,r.name,
+    const {rows} = await db.query(`SELECT s.id,s.run_id,s.step_id,s.countdown_type AS step_type,s.countdown_until,r.name,r.steps,
       left(s.resolved_config->>'to',160) AS recipient,left(s.resolved_config->>'subject',160) AS subject
       FROM recipe_step_runs s JOIN recipe_runs u ON u.id=s.run_id JOIN recipes r ON r.id=u.recipe_id
       WHERE s.countdown_until IS NOT NULL AND s.countdown_until=s.wake_at AND s.status='pending'
       AND u.status IN ('running','waiting') AND NOT u.dry_run AND (r.created_by=$1 OR (u.created_by=$1 AND u.record_id IS NOT NULL))
       ORDER BY s.countdown_until LIMIT 50`,[actorOf(req)]);
-    return {now:Date.now(),rows};
+    const visible = rows
+      .filter((row) => {
+        const list = Array.isArray(row.steps) ? row.steps : [];
+        const step = list.find((st) => st.id === row.step_id) || { type: row.step_type };
+        return !isStepQuiet(step);
+      })
+      .map(({ steps: _steps, ...rest }) => rest);
+    return {now:Date.now(),rows:visible};
   });
 
   app.get('/api/runs', async (req) => {

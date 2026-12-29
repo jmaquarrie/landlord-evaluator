@@ -574,6 +574,8 @@ describe('per-entity access', () => {
     await call('POST', '/api/notifications/dismiss', { item_key: `task_due:${taskCompany}` }, 'accountant');
     expect((await call('GET', '/api/notifications', null, 'accountant')).body.items.some((i) => i.record_id === taskCompany)).toBe(false);
     expect((await call('GET', '/api/notifications', null, 'owner')).body.items.some((i) => i.record_id === taskCompany)).toBe(true);
+    expect((await call('POST', '/api/notifications/urgent', { item_key: `task_due:${taskCompany}`, urgent: true }, 'accountant')).status).toBe(200);
+    expect((await call('GET', '/api/notifications', null, 'owner')).body.items.find((i) => i.record_id === taskCompany)?.marked_urgent).toBe(false);
   });
 
   describe('property plans and location-linked maintenance',()=>{

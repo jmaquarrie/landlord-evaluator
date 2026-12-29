@@ -463,7 +463,7 @@ function Email({ id }) {
                           <span className="flex min-w-0 items-center gap-1.5">
                             {e.known_contact && <KnownContact contact={e.known_contact} small />}
                             <span className={cx('truncate text-sm', e.status === 'new' ? 'font-semibold' : 'font-medium')}>
-                              {e.direction === 'out' ? 'To ' + e.to_addresses.join(', ') : e.from_name || e.from_address}
+                              {e.direction === 'out' ? 'To ' + e.to_addresses.join(', ') : (e.known_contact ? e.known_contact.name : (e.from_address || e.from_name))}
                             </span>
                           </span>
                           <span className="shrink-0 text-xs tabular-nums text-muted">{when(e.received_at)}</span>
@@ -547,14 +547,19 @@ function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged,
     <div className="min-w-0 max-w-3xl space-y-3">
       <BackLink className="lg:hidden" onClick={() => navigate('/email')}>Email</BackLink>
       {sessionOwner && <PendingApprovalsStrip key={'decisions-' + id} recordPath={`/email/${id}`} onChanged={changed} />}
-      <EmailTimeline key={'messages-' + id} email={e} timeline={d.timeline} renderMessage={(message, body) => (
-        <EmailMessage id={message.id} open={message.id === id ? detail : null} timeline={d.timeline} version={version}
-          targets={targets} tagChoices={tagChoices} remindAt={remindAt} onChanged={changed} onBulk={onBulk} bulkBusy={bulkBusy}>
-          {body}
-        </EmailMessage>
-      )} />
-      <ErrorNotice error={accountError} />
-      <DraftCard accounts={accounts} key={active?.id || 'none'} email={e} draft={active} archived={d.drafts.filter((x) => x.status === 'archived')} onChanged={changed} />
+      <EmailTimeline key={'messages-' + id} email={e} timeline={d.timeline}
+        afterFirst={(
+          <div className="space-y-3">
+            <ErrorNotice error={accountError} />
+            <DraftCard accounts={accounts} key={active?.id || 'none'} email={e} draft={active} archived={d.drafts.filter((x) => x.status === 'archived')} onChanged={changed} />
+          </div>
+        )}
+        renderMessage={(message, body) => (
+          <EmailMessage id={message.id} open={message.id === id ? detail : null} timeline={d.timeline} version={version}
+            targets={targets} tagChoices={tagChoices} remindAt={remindAt} onChanged={changed} onBulk={onBulk} bulkBusy={bulkBusy}>
+            {body}
+          </EmailMessage>
+        )} />
     </div>
   );
 }
@@ -724,11 +729,16 @@ function EmailMessage({ id, open, timeline, version, targets, tagChoices, remind
             <div className="min-w-0 break-words text-sm text-muted">
               <p>
                 {e.direction === 'out' && 'To '}
-                {e.known_contact ?
-                  <a className="text-ink underline decoration-edge underline-offset-2" href={`#/contact/${e.known_contact.id}`}>{e.known_contact.name}</a>
-                  : (e.direction === 'out' ? e.to_addresses.join(', ') : e.from_address || e.from_name)}
+                {e.known_contact ? (
+                  <a className="font-medium text-ink underline decoration-edge underline-offset-2 hover:text-brand" href={`#/contact/${e.known_contact.id}`}>{e.known_contact.name}</a>
+                ) : e.counterpart && can('contacts') ? (
+                  <TextButton onClick={() => setAddingContact(true)} title="Create contact from this email address">
+                    {e.direction === 'out' ? e.to_addresses.join(', ') : e.from_address || e.from_name}
+                  </TextButton>
+                ) : (
+                  e.direction === 'out' ? e.to_addresses.join(', ') : e.from_address || e.from_name
+                )}
                 {e.domain_type && <> · {e.domain_type}</>}
-                {!e.known_contact && e.counterpart && can('contacts') && <TextButton className="ml-2" onClick={() => setAddingContact(true)}>Add contact</TextButton>}
               </p>
               {e.received_by && <p>{e.direction === 'out' ? 'From' : 'To'} <span className="font-medium text-ink">{e.received_by}</span></p>}
             </div>
