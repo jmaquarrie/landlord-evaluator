@@ -289,6 +289,7 @@ function Email({ id }) {
   );
   const laterCount = counts.data?.later || 0;
 
+  const compose = session.isOwner && { label: 'New email', onClick: () => setWriting(true) };
   const onDrafts = ['drafts', 'drafts-archived'].includes(status);
   const draftsCount = counts.data?.drafts || 0;
   const attentionCount = counts.data?.attention || 0;
@@ -304,8 +305,8 @@ function Email({ id }) {
           </span>}
         </>}
         refresh={{ busy: syncing, onClick: syncNow }}
-        menu={[showHermesCheck && { label: starting || running ? 'Checking…' : 'Check with Hermes', icon: 'refresh', disabled: starting || running, onClick: start }]}
-        main={session.isOwner && { label: 'New email', onClick: () => setWriting(true) }} />
+        menu={[selected && compose, showHermesCheck && { label: starting || running ? 'Checking…' : 'Check with Hermes', icon: 'refresh', disabled: starting || running, onClick: start }]}
+        main={!selected && compose} />
       </div>
       <ListFrame>
         <div className={cx('list-top border-b border-line px-3 py-2 sm:px-5', selected && 'hidden lg:block')}>
