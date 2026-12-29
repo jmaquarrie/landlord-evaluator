@@ -10,7 +10,7 @@ import { pageContext } from '../pages/ChatPage.jsx';
 import MaestroPresenceCanvas from './MaestroPresenceCanvas.jsx';
 
 const BAR_COUNT = 9;
-const REST_HEIGHTS = [22, 34, 50, 66, 78, 66, 50, 34, 22];
+const REST_HEIGHTS = [20, 34, 52, 72, 92, 72, 52, 34, 20];
 
 function speechCtor() {
   if (typeof window === 'undefined') return null;
@@ -66,30 +66,31 @@ function VoiceWaveform({ mode, levels }) {
               ? 'Property Maestro speaking'
               : 'Ready'
       }
-      className="relative flex h-52 w-full items-center justify-center overflow-hidden rounded-xl border border-white/15 bg-neutral-950 sm:h-56"
-      style={{ backgroundColor: '#060607' }}
+      className="relative flex h-56 w-full items-center justify-center overflow-hidden rounded-xl bg-neutral-950 sm:h-64"
+      style={{ backgroundColor: '#050506' }}
     >
-      {/* Layer 1: animated 3D monochrome profile behind the glass */}
+      {/* Layer 1: GPU-composited studio 3D monochrome bust behind the glass */}
       <MaestroPresenceCanvas mode={mode} energy={energy} />
 
-      {/* Layer 2: heavy satin frosted glass wash & edge sheen */}
+      {/* Layer 2: floating frosted glass pane matching the approved studio render */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0"
+        className="pointer-events-none absolute inset-x-3 inset-y-2.5 rounded-xl border border-white/15 sm:inset-x-4 sm:inset-y-3"
         style={{
           background:
-            'radial-gradient(ellipse 75% 70% at 50% 48%, rgba(255,255,255,0.03) 0%, rgba(18,18,20,0.16) 68%, rgba(6,6,7,0.44) 100%), linear-gradient(155deg, rgba(255,255,255,0.08) 0%, rgba(255,255,255,0.01) 36%, rgba(255,255,255,0.03) 100%)',
-          boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.14), inset 0 -1px 0 rgba(255,255,255,0.05)',
+            'radial-gradient(ellipse 80% 75% at 50% 45%, rgba(255,255,255,0.03) 0%, rgba(24,24,28,0.18) 65%, rgba(6,6,8,0.44) 100%), linear-gradient(155deg, rgba(255,255,255,0.09) 0%, rgba(255,255,255,0.015) 36%, rgba(255,255,255,0.04) 100%)',
+          boxShadow:
+            'inset 0 1px 0 rgba(255,255,255,0.22), inset 0 -1px 0 rgba(255,255,255,0.06), 0 12px 36px rgba(0,0,0,0.45)',
         }}
       />
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 opacity-[0.05]"
+        className="pointer-events-none absolute inset-x-3 inset-y-2.5 rounded-xl opacity-[0.045] sm:inset-x-4 sm:inset-y-3"
         style={{ backgroundImage: FROST_GRAIN, backgroundSize: '120px 120px' }}
       />
 
-      {/* Layer 3: crisp unblurred waveform bars floating in front of the glass */}
-      <div className="relative z-10 flex h-16 items-center justify-center gap-1.5 sm:h-20 sm:gap-2">
+      {/* Layer 3: crisp unblurred beveled 3D-lit waveform bars floating in front of the glass */}
+      <div className="relative z-10 flex h-24 items-center justify-center gap-2 sm:h-28 sm:gap-2.5">
         {Array.from({ length: BAR_COUNT }, (_, i) => {
           const pct = Math.max(14, Math.min(100, Math.round(levels[i] ?? REST_HEIGHTS[i])));
           return (
@@ -97,20 +98,15 @@ function VoiceWaveform({ mode, levels }) {
               key={i}
               aria-hidden="true"
               className={cx(
-                'w-1.5 rounded-full transition-[height,opacity] duration-75',
+                'maestro-bar w-2 rounded-full transition-[height,opacity] duration-100 sm:w-2.5',
                 mode === 'listening' || mode === 'speaking'
                   ? 'opacity-100'
                   : mode === 'thinking'
-                    ? 'opacity-80'
-                    : 'opacity-90',
+                    ? 'opacity-85'
+                    : 'opacity-95',
               )}
               style={{
                 height: `${pct}%`,
-                background: 'linear-gradient(180deg, #FFFFFF 0%, #D4D4D8 100%)',
-                boxShadow:
-                  mode === 'listening' || mode === 'speaking'
-                    ? '0 2px 12px rgba(0,0,0,0.45), 0 0 10px rgba(255,255,255,0.22)'
-                    : '0 2px 10px rgba(0,0,0,0.42)',
               }}
             />
           );
