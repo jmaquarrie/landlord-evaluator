@@ -1,6 +1,7 @@
 // Deals > Rents: asking rents from to-let alert emails (or typed in), and the estimate the
 // digest uses for each postcode sector and bed count. Server: server/src/domain/listings.js.
 import { useState } from 'react';
+import { safeUrl } from '../../lib/safeUrl.js';
 import { Button, EmptyState, Input, Picker, Tag } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { ErrorNotice, Loading, PageHeader, RequireServer } from '../components.jsx';
@@ -325,20 +326,20 @@ function Rents({ editing, setEditing, start, setStart, refreshKey, onRefresh }) 
               {
                 key: 'address',
                 label: 'Address',
-                render: (r) =>
-                  r.url ? (
+                render: (r) => {
+                  const href = safeUrl(r.url);
+                  return href ? (
                     <a
                       className="text-ink underline decoration-edge underline-offset-2"
-                      href={r.url}
+                      href={href}
                       target="_blank"
                       rel="noreferrer noopener"
                       onClick={(e) => e.stopPropagation()}
                     >
                       {r.address || r.url}
                     </a>
-                  ) : (
-                    r.address || '—'
-                  ),
+                  ) : (r.address || r.url || '—');
+                },
               },
               { key: 'postcode', label: 'Postcode' },
               { key: 'beds', label: 'Beds', align: 'right' },

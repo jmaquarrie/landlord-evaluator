@@ -1,4 +1,5 @@
 import { inboxChanged } from '../inboxCounts.js';
+import { todayIso } from '../format.js';
 import { chooseOneShot } from '../components/OneShotChooser.jsx';
 import ObjectActions from '../components/ObjectActions.jsx';
 import LinkedText from '../components/LinkedText.jsx';
@@ -154,7 +155,7 @@ function exportCallsCsv(items) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `nectaros-calls-${new Date().toISOString().slice(0, 10)}.csv`;
+  a.download = `nectaros-calls-${todayIso()}.csv`;
   document.body.appendChild(a);
   a.click();
   a.remove();

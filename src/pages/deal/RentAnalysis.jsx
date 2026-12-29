@@ -1,5 +1,6 @@
 // What this home might let for, from homes nearby (F-469). Shown in the deal inputs and on the Evidence tab.
 import { useState } from 'react';
+import { safeUrl } from '../../lib/safeUrl.js';
 import { Button, Card, DataTable, Metric, Notice, Tag, TextButton } from '../../components/ui.jsx';
 import { gbp, shortDate } from '../../lib/format.js';
 import { api, serverConfigured, useLoad } from '../../os/api.js';
@@ -75,7 +76,7 @@ export default function RentAnalysis({ deal, update, onUsed, card = false }) {
                 <tr key={h.from + h.id}>
                   <td>
                     {h.from === 'own' ? <a className="text-ink hover:underline" href={`#/property/${encodeURIComponent(h.id)}`}>{h.address}</a>
-                      : /^https?:/.test(h.url || '') ? <a className="text-ink hover:underline" href={h.url} target="_blank" rel="noreferrer">{h.address || h.postcode} ↗</a> : h.address || h.postcode || 'Address not given'}
+                      : safeUrl(h.url) ? <a className="text-ink hover:underline" href={safeUrl(h.url)} target="_blank" rel="noreferrer">{h.address || h.postcode} ↗</a> : h.address || h.postcode || 'Address not given'}
                     <span className="ml-1.5 inline-flex flex-wrap gap-1 align-middle">
                       <Tag>{h.from === 'own' ? 'Your tenancy' : h.from === 'average' ? 'Published average' : h.let_agreed ? 'Let agreed' : 'Advertised'}</Tag>
                       {h.why ? <Tag tone="warning">Not counted: {h.why.toLowerCase()}</Tag> : r.basis && !h.used && <Tag tone="warning">Not counted</Tag>}

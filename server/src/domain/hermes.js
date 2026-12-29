@@ -8,7 +8,7 @@
 // answer back. The agent looks things up through the NectarOS MCP connector
 // (connectors/hermes-mcp), which is installed in Hermes. Keys stay on the server.
 import { savedAgents, selectedAgent, workshopId } from './workshop.js';
-import { newId } from './ids.js';
+import { newId, today } from './ids.js';
 import { badRequest, HttpError } from './errors.js';
 import { open, seal } from './secrets.js';
 import { setting } from './settings.js';
@@ -207,7 +207,7 @@ async function pageEvidence(db, raw) {
     const model = await modelPurchases(db, raw.plan);
     ctx.entityId = model.entity_id;
     ctx.plan = {
-      asOf: new Date().toISOString().slice(0,10), buyer: model.entity_id, ids: model.ids,
+      asOf: today(), buyer: model.entity_id, ids: model.ids,
       starts: model.starts, stress: model.stress, source: model.source, basis: model.basis,
       reserve: model.reserve, committed: model.committed, availableToday: model.availableToday,
       baseline: model.baseline, firstShort: model.firstShort, lowAt: model.lowAt, low: model.low,

@@ -48,13 +48,14 @@ export default async function authRoutes(app, { db, env = process.env, fetchImpl
   // and that site would then be sent the way in.
   const linksOn = async () => !!env.SIGN_IN_WEBHOOK_URL && !!publicUrl(db, env) && ((await setting(db, 'sign_in')) || {}).magicLinks === true;
 
-  // Ten wrong passwords for one email, or a hundred from one address trying many emails.
+  // Ten wrong passwords for one email from one address, or a hundred from one address trying many emails.
   const signIn = async (req, email) => {
     const from = `from:${req.ip}`;
-    if (!takeTry(from, 100) || !takeTry(email)) throw new HttpError(429, 'Too many attempts. Try again in 15 minutes.');
+    const pair = `pair:${req.ip}:${email}`;
+    if (!takeTry(from, 100) || !takeTry(pair)) throw new HttpError(429, 'Too many attempts. Try again in 15 minutes.');
     const user = await checkSignIn(db, email, req.body?.password);
     if (!user) throw new HttpError(401, 'Wrong email or password');
-    clearLoginFailures(email);
+    clearLoginFailures(pair);
     clearLoginFailures(from);
     await checkSecondStep(db, user, req.body?.code);
     return user;

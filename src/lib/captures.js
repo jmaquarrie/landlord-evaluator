@@ -1,5 +1,6 @@
 // Scans: the kinds of document and the facts each one holds. Used by the reader on the server and
 // the form on screen, so both ask for the same things.
+import { ukToday } from './ukDate.js';
 const date = (key, label) => ({ key, label, type: 'date' });
 const number = (key, label) => ({ key, label, type: 'number' });
 const text = (key, label) => ({ key, label, type: 'text' });
@@ -35,7 +36,7 @@ const NAMES = Object.fromEntries(Object.values(KIND_FIELDS).flat().map((f) => [f
 export const changeLabel = (field) => ({ last_done: 'Last done', next_due: 'Next due', status: 'Status', rule_key: 'Check', entity_id: 'Owner', text: 'Property log' }[field] || NAMES[field] || field);
 
 /** The date worth a reminder: a deadline, a payment date, or the first action that has one. */
-export function reminderFor(reading, daysBefore = 7, on = new Date().toISOString().slice(0, 10)) {
+export function reminderFor(reading, daysBefore = 7, on = ukToday()) {
   const f = reading?.fields || {};
   const action = (reading?.actions || []).find((a) => a.due_on >= on) || reading?.actions?.[0];
   const due = f.deadline || f.due_on || action?.due_on;

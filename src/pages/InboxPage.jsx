@@ -1,4 +1,5 @@
 import { lazy, Suspense, useMemo, useState } from 'react';
+import { ukToday } from '../lib/ukDate.js';
 import { useStore } from '../state/store.jsx';
 import { analyseDeal } from '../lib/analyse.js';
 import { gbp, gbpK } from '../lib/format.js';
@@ -162,7 +163,7 @@ export default function InboxPage() {
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
     const a = document.createElement('a');
     a.href = url;
-    a.download = `deals-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `deals-${ukToday()}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   };

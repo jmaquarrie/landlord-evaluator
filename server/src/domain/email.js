@@ -980,7 +980,7 @@ export async function maintenanceFromEmail(db, id, body = {}, { access }) {
     ? (await db.query("SELECT * FROM templates WHERE id = $1 AND kind = 'project'", [body.template_id])).rows[0]
     : await templateOfType(db, 'maintenance');
   if (!tpl) throw badRequest('No Maintenance project template: add one in Settings > Templates');
-  const startOn = new Date().toISOString().slice(0, 10);
+  const startOn = today();
   const entityId = await ownerOn(db, propertyId, startOn);
   const name = String(body.name || email.subject || 'Maintenance').replace(/^((re|fw|fwd):\s*)+/i, '').slice(0, 200) || 'Maintenance';
   const out = await projectFromTemplate(db, {

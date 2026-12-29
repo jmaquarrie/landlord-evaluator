@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { ukToday } from '../lib/ukDate.js';
+import { safeUrl } from '../lib/safeUrl.js';
 import { createPortal } from 'react-dom';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
@@ -183,7 +185,7 @@ function InboxPin({ count, status }) {
 }
 
 /** How old the listing is, wherever one shows (F-581). */
-const ageOf = (item) => listingAgeLabel(listingAge(item.listing || {}, { first: item.first_seen_at, last: item.last_seen_at }, new Date().toISOString().slice(0, 10)));
+const ageOf = (item) => listingAgeLabel(listingAge(item.listing || {}, { first: item.first_seen_at, last: item.last_seen_at }, ukToday()));
 
 /** Sold by auction: different fees, deposits and deadlines, so it is marked wherever a listing shows (F-468). */
 function AuctionTag({ listing }) {
@@ -249,8 +251,8 @@ function InboxMapPopup({ rows, search, buyBox, onConvert, onDismiss, busyId }) {
                   </Button>
                 </>
               ) : null}
-              {l.url && (
-                <a href={l.url} target="_blank" rel="noreferrer" className="ml-auto text-xs font-medium text-ink underline decoration-edge underline-offset-2">
+              {safeUrl(l.url) && (
+                <a href={safeUrl(l.url)} target="_blank" rel="noreferrer" className="ml-auto text-xs font-medium text-ink underline decoration-edge underline-offset-2">
                   Listing ↗
                 </a>
               )}
@@ -726,9 +728,11 @@ function Candidate({ item, search, reload, onBlacklisted }) {
               {x.ignored.length > 0 && (
                 <p>Included without {x.ignored.map((k) => filterName(k).toLowerCase()).join(', ')}.</p>
               )}
-              <a className={link} href={x.url} target="_blank" rel="noreferrer">
-                Check listing ↗
-              </a>
+              {safeUrl(x.url) && (
+                <a className={link} href={safeUrl(x.url)} target="_blank" rel="noreferrer">
+                  Check listing ↗
+                </a>
+              )}
             </div>
           ))}
           <p className="text-xs text-muted">Reported excerpt · check against the original listing</p>
@@ -770,9 +774,11 @@ function Candidate({ item, search, reload, onBlacklisted }) {
             )}
           </>
         )}
-        <a href={l.url} target="_blank" rel="noreferrer" className={cx(link, 'sm:ml-auto')}>
-          View listing ↗
-        </a>
+        {safeUrl(l.url) && (
+          <a href={safeUrl(l.url)} target="_blank" rel="noreferrer" className={cx(link, 'sm:ml-auto')}>
+            View listing ↗
+          </a>
+        )}
       </div>
       <ErrorNotice error={error} onRetry={reload} />
       {galleryIndex !== null && photos[galleryIndex] && (

@@ -1,4 +1,5 @@
 import { DEFAULT_BUY_BOX } from '../../../src/lib/defaults.js';
+import { today } from './ids.js';
 import { distanceMiles, evaluateListing, pointValid } from '../../../src/lib/research.js';
 import { locate } from './areaData.js';
 import { chatJson } from './ai.js';
@@ -90,7 +91,7 @@ export async function discover(
         .filter((p) => p.length >= 2),
     ),
   ];
-  const on = new Date().toISOString().slice(0, 10);
+  const on = today();
   const positions = new Map();
   async function getPosition(pc) {
     if (!positions.has(pc)) {

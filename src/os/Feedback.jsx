@@ -1,6 +1,7 @@
 // Feedback: a panel for every screen, opened from Help. Notes are saved on the server against the
 // screen they were written on, and Settings > Enhancements downloads them all as one file.
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
+import { todayIso } from './format.js';
 import { Button, Segmented, cx, IconButton, Heading, TextBox } from '../components/ui.jsx';
 import { api } from './api.js';
 import { confirmDialog } from './ConfirmDialog.jsx';
@@ -257,7 +258,7 @@ export function EnhancementsSettings() {
       const url = URL.createObjectURL(new Blob([text], { type: format === 'json' ? 'application/json' : 'text/markdown' }));
       const a = document.createElement('a');
       a.href = url;
-      a.download = `nectaros-enhancements-${new Date().toISOString().slice(0, 10)}.${format}`;
+      a.download = `nectaros-enhancements-${todayIso()}.${format}`;
       a.click();
       URL.revokeObjectURL(url);
     } catch (e) { setError(e); }

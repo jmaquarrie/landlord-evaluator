@@ -102,6 +102,15 @@ const SUMMARY_COLUMNS = {
   entities: ['id', 'name', 'kind', 'color', 'archived_at'],
 };
 
+export function parseWhole(raw, { fallback, min = 0, max, name = 'value' }) {
+  if (raw === undefined || raw === null || raw === '') return fallback;
+  const n = Number(raw);
+  if (!Number.isInteger(n) || n < min) {
+    throw badRequest(`Invalid ${name}: expected a whole number of at least ${min}`);
+  }
+  return max !== undefined ? Math.min(n, max) : n;
+}
+
 /**
  * List with filters. Query: any column = value (array columns match if they contain it),
  * q= text search, sort=column, dir=asc|desc, limit, offset, custom.<key>=value, fields=summary.
@@ -136,8 +145,9 @@ export async function listRecords(db, path, query = {}, { access = FULL_ACCESS }
   // Archived (soft-deleted) rows only show when asked for with archived=true.
   if (r.softDelete) where.push(query.archived === 'true' ? 'deleted_at IS NOT NULL' : 'deleted_at IS NULL');
   if (query.q && r.search?.length) {
-    const p = add(`%${query.q}%`);
-    where.push(`(${r.search.map((c) => `${c} ILIKE ${p}`).join(' OR ')})`);
+    const escaped = String(query.q).replace(/[\\%_]/g, '\\$&');
+    const p = add(`%${escaped}%`);
+    where.push(`(${r.search.map((c) => `${c} ILIKE ${p} ESCAPE '\\'`).join(' OR ')})`);
   }
   let order = 'created_at DESC';
   if (query.sort) {
@@ -146,8 +156,8 @@ export async function listRecords(db, path, query = {}, { access = FULL_ACCESS }
     else if (query.sort.startsWith('custom.') && IDENT.test(query.sort.slice(7))) order = `custom->>'${query.sort.slice(7)}' ${dir}`;
     else throw badRequest(`Can't sort on ${query.sort}`);
   }
-  const limit = Math.min(Number(query.limit) || 500, 5000);
-  const offset = Number(query.offset) || 0;
+  const limit = parseWhole(query.limit, { fallback: 500, min: 1, max: 5000, name: 'limit' });
+  const offset = parseWhole(query.offset, { fallback: 0, min: 0, name: 'offset' });
   const selectCols = query.fields === 'summary' && SUMMARY_COLUMNS[path]
     ? SUMMARY_COLUMNS[path].filter((c) => !hidden.includes(c)).join(', ')
     : '*';
