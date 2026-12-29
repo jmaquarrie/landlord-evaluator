@@ -8,7 +8,7 @@ import { badRequest, conflict } from '../errors.js';
 import { resource } from '../records.js';
 import { loadDealStages } from '../settings.js';
 import { sendsWithoutAsking } from './askFirst.js';
-import { getRecipe, recordStart, startRun } from './engine.js';
+import { getRecipe, recordStart, startRun, allowsTarget, targetWarning } from './engine.js';
 import { writeRecipeAudit } from './safety.js';
 import { canonicalStepType, getByPath } from './validation.js';
 
@@ -34,7 +34,7 @@ function noAddress(recipe, context) {
 
 async function enrolTarget(db, recipeId, recordType, recordIds) {
   const recipe = await getRecipe(db, recipeId);
-  if (recipe.is_one_shot) throw badRequest('A one shot runs on one record. Copy it to a recipe to enrol several.');
+  if (recipe.is_one_shot && !(recipe.attached_record_ids?.length > 1)) throw badRequest('A one shot runs on one record. Copy it to a recipe to enrol several.');
   if (recipe.agent_key_id) throw conflict('An outside agent built this recipe. Open it, check the steps and save it before enrolling anything.');
   if (recipe.is_example) throw badRequest('This is a sample with made-up contacts. Copy it to My recipes first.');
   if (recipe.enabled === false) throw badRequest('Turn this recipe on before enrolling records.');
@@ -46,6 +46,7 @@ async function enrolTarget(db, recipeId, recordType, recordIds) {
   const ids = [...new Set(recordIds)];
   if (!ids.length) throw badRequest('Choose at least one record.');
   if (ids.length > MAX_ENROL) throw badRequest(`Enrol up to ${MAX_ENROL} records at a time.`);
+  if (ids.some((id) => !allowsTarget(recipe, type, id))) throw conflict(targetWarning);
   return { recipe, type, ids };
 }
 

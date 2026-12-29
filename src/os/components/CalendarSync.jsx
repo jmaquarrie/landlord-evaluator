@@ -1,3 +1,4 @@
+import { syncCalendar } from '../calendarSync.js';
 // Calendar sync: which Google calendar belongs to each owner (F-425), read by n8n from the owner's
 // Google account (F-426), and pushing NectarOS events out.
 import { useEffect, useState } from 'react';
@@ -58,7 +59,13 @@ export default function CalendarSync({ settings, onClose, onSynced }) {
       <>
         <Button onClick={onClose}>Close</Button>
         {connected && !!form?.webhookUrl.trim() && (
-          <RefreshButton disabled={!!busy} onClick={() => run('sync', async () => { await save(); await api.post('/api/calendar/sync-inbound', {}); setTimeout(() => { google.reload(); onSynced(); }, 6000); return 'n8n is reading your calendars. New events show in a few seconds.'; })} busy={busy === 'sync'} />
+          <RefreshButton disabled={!!busy} onClick={() => run('sync', async () => {
+            await save();
+            const result = await syncCalendar('inbound');
+            if (!result.asked) throw new Error('No request sent. Check the Sync now address.');
+            setTimeout(() => { google.reload(); onSynced(); }, 6000);
+            return 'n8n accepted the calendar request. Events appear when the import finishes.';
+          })} busy={busy === 'sync'} />
         )}
         <Button variant="primary" disabled={!!busy || !form} onClick={() => run('save', async () => { await save(); onSynced(); return 'Saved. It applies the next time n8n reads your calendars.'; })}>{busy === 'save' ? 'Saving…' : 'Save'}</Button>
       </>
@@ -109,7 +116,8 @@ export default function CalendarSync({ settings, onClose, onSynced }) {
             <p className="mt-0.5 text-xs text-muted">Set up in <a href="#/settings/calendar" onClick={onClose} className="font-medium text-ink hover:underline">Settings › Calendar</a>.</p>
           </div>
           <Button disabled={!!busy || !outbound.enabled} onClick={() => run('push', async () => {
-            const r = await api.post('/api/calendar/sync-outbound', {});
+            const r = await syncCalendar('outbound');
+            if (!r.ok && !r.skipped) throw new Error(`n8n replied HTTP ${r.status}. Check the last calendar execution before retrying.`);
             return r?.skipped ? r.reason : `Sent ${r?.viewings || 0} events and ${r?.tasks || 0} tasks to n8n.`;
           })}>{busy === 'push' ? 'Sending…' : 'Send now'}</Button>
         </div>

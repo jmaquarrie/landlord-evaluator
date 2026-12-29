@@ -162,7 +162,9 @@ export default function RecipeStart({ recipe, onChange, onClose, forWhat = null 
           <div className="mt-3 space-y-3">
             <TextInput label="Name" value={recipe.name || ''} onChange={(name) => onChange((r) => ({ ...r, name }))} />
             <TextArea label="Notes about this recipe" rows={2} value={recipe.description || ''} onChange={(description) => onChange((r) => ({ ...r, description }))} />
-            {!recipe.is_one_shot && <Toggle label="Turned on" checked={recipe.enabled !== false} onChange={(enabled) => onChange((r) => ({ ...r, enabled }))} />}
+            {!recipe.is_one_shot && <Toggle label="Only enrol the records selected above" checked={!!recipe.restrict_enrolment}
+              onChange={(restrict_enrolment) => onChange((r) => ({ ...r, restrict_enrolment }))} />}
+            {!recipe.is_one_shot && <Toggle label="Turned on"  checked={recipe.enabled !== false} onChange={(enabled) => onChange((r) => ({ ...r, enabled }))} />}
             {inputs.length > 0 && (
               <div className="grid gap-3 sm:grid-cols-2">
                 {inputs.map((q, i) => <TextInput key={i} label={`Reference for “${q.label || `question ${i + 1}`}”`} info="How connected apps give this answer. You can leave it alone." value={q.key} onChange={(key) => setInput(i, { key: key.replace(/[^a-zA-Z0-9_]/g, '') })} />)}

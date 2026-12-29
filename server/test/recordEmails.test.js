@@ -48,10 +48,14 @@ describe('records made from an email', () => {
     const project = (await call('POST', '/api/projects', { name: 'Buying', entity_id: entity.id })).body;
     const task = await call('POST', `/api/email/${email}/task`, { name: 'Ring the agent', project_id: project.id });
     expect(task.status).toBe(201);
+    const mail = await call('GET', '/api/email?project_id=' + project.id);
+    expect(mail.body).toEqual(expect.arrayContaining([expect.objectContaining({ id: email })]));
+    expect((await call('GET', '/api/email/' + email)).body.maintenance.projects).toEqual([]);
     expect(await from('tasks', task.body.task?.id || task.body.id)).toEqual([email]);
     const home = (await call('POST', '/api/properties', { name: '14 Sample Street', entity_id: entity.id })).body;
     const job = await call('POST', `/api/email/${email}/maintenance`, { property_id: home.id, name: 'Leak' });
     expect(job.status).toBe(201);
+    expect((await call('GET', '/api/email/' + email)).body.maintenance.projects).toHaveLength(1);
     expect(await from('projects', job.body.project?.id || job.body.id)).toEqual([email]);
   });
 
@@ -59,6 +63,20 @@ describe('records made from an email', () => {
     const before = (await db.query('SELECT count(*)::int AS n FROM projects')).rows[0].n;
     expect((await call('POST', '/api/projects?from_email=missing', { name: 'Lost', entity_id: entity.id })).status).toBe(400);
     expect((await db.query('SELECT count(*)::int AS n FROM projects')).rows[0].n).toBe(before);
+  });
+
+  it('returns a private calendar sync receipt without exposing it to members', async () => {
+    const receipt = await call('POST', '/api/calendar/sync-inbound', { background: true });
+    expect(receipt.body.pending).toBe(true);
+    const url = '/api/calendar/sync-status/' + receipt.body.job;
+    expect((await call('GET', url, undefined, member)).status).toBe(403);
+    let state;
+    for (let i = 0; i < 30; i++) {
+      state = await call('GET', url);
+      if (!state.body.pending) break;
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    expect(state.body).toMatchObject({ pending: false, result: { skipped: 'disabled' } });
   });
 
   it('keeps email links for the owner', async () => {

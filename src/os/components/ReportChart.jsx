@@ -4,6 +4,7 @@ import {
   AreaChart,
   Bar,
   BarChart,
+  ComposedChart,
   CartesianGrid,
   Cell,
   Label,
@@ -293,6 +294,42 @@ export default function ReportChart({ result, chartTypeOverride = null, height =
         </ResponsiveContainer>
       </div>
     );
+  }
+
+  const axis = result.config?.rightAxis;
+  const right = series[axis?.index];
+  if (right && ['bar','stacked_bar','area','line'].includes(chartType)) {
+    let running = 0;
+    const data = rows.map((row) => {
+      const value = row[right.key];
+      running += Number(value) || 0;
+      return { ...row, secondary: axis.style === 'cumulative' ? running : value };
+    });
+    const primary = series.filter((s) => s !== right || series.length === 1);
+    const tick = (fmt) => (v) => formatReportValue(v, fmt, { compact: true });
+    const name = right.label + (axis.style === 'cumulative' ? ' (cumulative)' : ' (right)');
+    const colour = REPORT_PALETTE[primary.length % REPORT_PALETTE.length];
+    return <div {...said} className="w-full" style={{ height }}>
+      <ResponsiveContainer width="100%" height="100%">
+        <ComposedChart data={data} {...onPlot}>
+          <CartesianGrid stroke={GRID_COLOR} vertical={false} />
+          <XAxis dataKey="dimension" tick={AXIS_TICK} tickFormatter={(v) => shortLabel(v, 14)} />
+          <YAxis tick={AXIS_TICK} tickFormatter={tick(primary[0].format)} />
+          <YAxis yAxisId="right" orientation="right" tick={AXIS_TICK} tickFormatter={tick(right.format)} />
+          <Tooltip content={<ChartTooltip formatter={(v, label) => [formatReportValue(v, label === name ? right.format : primary.find((s) => s.label === label)?.format), label]} />} />
+          <Legend />
+          {primary.map((s, i) => {
+            const props = { dataKey: s.key, name: s.label, isAnimationActive: false };
+            const color = REPORT_PALETTE[i % REPORT_PALETTE.length];
+            return chartType === 'line' ? <Line key={s.key} {...props} stroke={color} /> :
+              chartType === 'area' ? <Area key={s.key} {...props} stroke={color} fill={color} /> :
+              <Bar key={s.key} {...props} stackId={chartType === 'stacked_bar' ? 'primary' : undefined} fill={color} />;
+          })}
+          {axis.style === 'bar' ? <Bar yAxisId="right" name={name} dataKey="secondary" fill={colour} isAnimationActive={false} /> :
+            <Line yAxisId="right" name={name} dataKey="secondary" stroke={colour} strokeWidth={2.5} isAnimationActive={false} />}
+        </ComposedChart>
+      </ResponsiveContainer>
+    </div>;
   }
 
   if (chartType === 'hbar') {

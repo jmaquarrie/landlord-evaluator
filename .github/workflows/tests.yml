@@ -91,7 +91,7 @@ jobs:
           POSTGRES_PASSWORD: postgres
           POSTGRES_DB: nectaros_test
         options: >-
-          --health-cmd pg_isready -U postgres
+          --health-cmd "pg_isready -U postgres -d nectaros_test"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10

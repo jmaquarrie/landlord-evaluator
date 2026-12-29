@@ -86,10 +86,13 @@ export default async function emailRoutes(app, { db, readScan = () => {}, listen
     // Answering an email keeps the conversation together, but only when it is from the person being written to.
     const answering=emailId ? (await db.query('SELECT id,message_id FROM emails WHERE id=$1 AND lower(from_address)=$2',[String(emailId),to])).rows[0] : null;
     if(emailId && !answering) throw badRequest('That email is from someone else. Reply from the email instead.');
-    const payload={action:'send_email',...(answering && {emailId:answering.id,inReplyTo:answering.message_id}),...(contactId && {contactId}),...(dealId && {dealId}),mailbox,account:mailbox,to:[to],subject,body,via:settings.sendVia};
+    const projectId = req.body?.projectId;
+    if (projectId && !(await db.query('SELECT id FROM projects WHERE id=$1 AND deleted_at IS NULL', [projectId])).rows.length)
+      throw badRequest('Choose an existing project.');
+    const payload={action:'send_email',...(projectId && {projectId}),...(answering && {emailId:answering.id,inReplyTo:answering.message_id}),...(contactId && {contactId}),...(dealId && {dealId}),mailbox,account:mailbox,to:[to],subject,body,via:settings.sendVia};
     return db.transaction(async tx=>{
       const approval=await createApproval(tx,{kind:'email',executor:settings.sendVia || 'hermes',
-        record_type:dealId ? 'deal' : contactId ? 'contact' : null,record_id:dealId || contactId || null,title:'Email '+to+' · '+subject,summary:body.slice(0,4000),payload},{actor,storage,...(file && {fileIds:[file.id]}),...sentBy(accessOf(req),'direct_email')});
+        record_type:projectId ? 'project' : dealId ? 'deal' : contactId ? 'contact' : null,record_id:projectId || dealId || contactId || null,title:'Email '+to+' · '+subject,summary:body.slice(0,4000),payload},{actor,storage,...(file && {fileIds:[file.id]}),...sentBy(accessOf(req),'direct_email')});
       return {id:approval.id,status:approval.status==='pending' ? 'waiting' : 'queued'};
     });
   });
@@ -173,7 +176,7 @@ export default async function emailRoutes(app, { db, readScan = () => {}, listen
   });
   app.get('/api/email', async (req) => listEmails(db, {
     status: req.query.status || null, type: req.query.type || null, q: req.query.q || null, limit: req.query.limit,
-    contactId: req.query.contact_id || null, domain: req.query.domain || null, propertyId: req.query.property_id || null, dealId: req.query.deal_id || null,
+    projectId: req.query.project_id || null, offset: req.query.offset, direction: req.query.direction, contactId: req.query.contact_id || null, domain: req.query.domain || null, propertyId: req.query.property_id || null, dealId: req.query.deal_id || null,
     tag: req.query.tag || null, hasAttachment: req.query.hasAttachment ?? req.query.has_attachment ?? null, from: req.query.from || null,
     entityId: req.query.entity_id, inbox: req.query.inbox || null, conversations: req.query.conversations === 'true',
     needsAttention: req.query.needs_attention ?? req.query.needsAttention ?? null,

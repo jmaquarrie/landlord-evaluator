@@ -527,6 +527,13 @@ describe('inbox housekeeping',()=>{
     expect(await ids('status=new')).toEqual(expect.arrayContaining([a,b]));
   });
 
+  it('keeps outgoing replies out of To do but includes them in Sent', async () => {
+    const outgoing = (await call('POST', '/api/email/intake', { message_id: 'out-check', from, subject: 'Outgoing check', text: 'Hello' })).body.id;
+    await db.query("UPDATE emails SET direction='out', status='read' WHERE id=$1", [outgoing]);
+    expect(await ids('status=open')).not.toContain(outgoing);
+    expect(await ids('status=sent')).toContain(outgoing);
+  });
+
   it('archives a whole conversation, leaves ignored mail alone and undoes exactly that',async()=>{
     const add=async(message_id,thread_ref,mailbox='me@home.example')=>(await call('POST','/api/email/intake',{message_id,from,subject:'Boiler',text:'Hello',mailbox,to:[mailbox],thread_ref})).body.id;
     const a=await add('conv-1','conv-a'),b=await add('conv-2','conv-a'),c=await add('conv-3','conv-a');

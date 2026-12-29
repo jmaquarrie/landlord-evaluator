@@ -38,9 +38,9 @@ test('each finance report is a page of its own, with its own filters', async ({ 
 test('a report on a dashboard is filtered over the page, and kept only when saved', async ({ page, open, ids, isMobile }) => {
   test.skip(isMobile, 'both share one account, so one of them saves');
   await open(`/dashboards/${ids.dashboard}`);
-  await expect(page.getByRole('button', { name: /^Filter / })).toHaveCount(10);
+  await expect(page.getByRole('button', { name: /^Expand and filter / })).toHaveCount(10);
   // One of your own.
-  const press = () => page.getByRole('button', { name: 'Filter Deals by stage' }).click();
+  const press = () => page.getByRole('button', { name: 'Expand and filter Deals by stage' }).click();
   await press();
   const popup = page.getByRole('dialog', { name: 'Deals by stage' });
   await popup.getByRole('button', { name: 'Only where…' }).click();
@@ -63,7 +63,7 @@ test('a report on a dashboard is filtered over the page, and kept only when save
   await expect(popup).toHaveCount(0);
   // One the app comes with.
   const figures = page.getByRole('dialog', { name: 'Net worth in figures' });
-  const pressFigures = () => page.getByRole('button', { name: 'Filter Net worth in figures' }).click();
+  const pressFigures = () => page.getByRole('button', { name: 'Expand and filter Net worth in figures' }).click();
   await pressFigures();
   await expect(figures.getByText('Total assets')).toBeVisible();
   await figures.getByLabel('Date range').selectOption('2025');

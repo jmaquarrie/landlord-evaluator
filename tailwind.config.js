@@ -48,7 +48,7 @@ export default {
       // Only on screen, so paper always comes out light. The key colour is set on the page itself by
       // src/lib/appearance.js, which is why its dark values have to be marked important.
       '@media screen': {
-        ':root[data-theme="dark"]': {
+        ':root[data-theme="dark"], [data-theme="dark"][aria-modal]': {
           ...cssVars(DARK),
           'color-scheme': 'dark',
           '--brand': 'var(--dark-brand) !important',

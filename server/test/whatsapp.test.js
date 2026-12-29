@@ -241,6 +241,9 @@ it('pages equal timestamps, counts unread across pages and keeps previous proper
   const first = (await call('GET', url, undefined, owner)).body;
   expect(first.messages).toHaveLength(100);
   expect(first.unread_count).toBe(105);
+  expect((await call('PATCH', url, { tags: ['#Repair', 'repair'] }, owner)).status).toBe(200);
+  const tagged = await call('GET', '/api/whatsapp/threads', undefined, owner);
+  expect(tagged.body.find((t) => t.thread_phone === phone).tags).toEqual(['repair']);
   const next = (await call('GET', url + '?before=' + first.messages[0].id, undefined, owner)).body;
   expect(new Set([...first.messages, ...next.messages].map((m) => m.id)).size).toBe(105);
   expect((await call('PATCH', url, { property_id: propertyId }, owner)).status).toBe(200);

@@ -1117,6 +1117,7 @@ export default async function recipeRoutes(
   app.get('/api/calls', async (req) => {
     requireOwner(accessOf(req));
     const rows = await listCalls(db, {
+      projectId: req.query.project_id, offset: req.query.offset,
       entityId: req.query.entity_id, propertyId: req.query.property_id, dealId: req.query.deal_id || null, contactId: req.query.contact_id || null,
       inbox: req.query.inbox,
       urgency: req.query.urgency,

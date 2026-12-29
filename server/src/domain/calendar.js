@@ -256,7 +256,7 @@ export async function pushCalendarSync(db, { webhookUrl = null, baseUrl = '', da
   const payload = await calendarSyncPayload(db, { baseUrl, days });
   let res;
   try {
-    res = await postWebhook(parsed, JSON.stringify({ event: 'calendar.sync', ...payload }), { fetchImpl, headers: { 'x-nectaros-actor': actor } });
+    res = await postWebhook(parsed, JSON.stringify({ event: 'calendar.sync', ...payload }), { fetchImpl, timeoutMs: 45000, headers: { 'x-nectaros-actor': actor } });
   } catch (err) {
     throw new HttpError(502, `Could not reach calendar webhook: ${err.message}`);
   }

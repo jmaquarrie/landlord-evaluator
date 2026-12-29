@@ -20,7 +20,7 @@ export default async function serverWatchRoutes(app, { env = process.env, db, fe
     requireOwner(accessOf(req));
     if (accessOf(req).automation) throw forbidden('Sign in as the owner to see this.'); // it lists the weak spots
     const https = req.protocol === 'https' || String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim() === 'https';
-    return protection(db, { env, https, host: req.headers.host || '', mcp: app.mcp || {} });
+    return protection(db, { userId: accessOf(req).userId, env, https, host: req.headers.host || '', mcp: app.mcp || {} });
   });
   app.put('/api/server-watch/heartbeat', async (req) => {
     requireOwner(accessOf(req));

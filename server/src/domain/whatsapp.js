@@ -215,12 +215,20 @@ function allowedEntityFilter(access, col = 'm.entity_id') {
 }
 
 /** List WhatsApp conversation threads ordered by latest message. */
-export async function listThreads(db, { status, q, contact_id, property_id, limit = 100 } = {}, { access } = {}) {
+export async function listThreads(db, { status, q, contact_id, property_id, project_id, limit = 100 } = {}, { access } = {}) {
   const scope = allowedEntityFilter(access, 'm.entity_id');
   const params = [...scope.params];
   const where = [`1=1 ${scope.sql}`];
   if (contact_id) { params.push(contact_id); where.push(`m.contact_id = $${params.length}`); }
   if (property_id) { params.push(property_id); where.push(`m.property_id = $${params.length}`); }
+
+  if (project_id) {
+    const pid = '$' + params.push(project_id);
+    where.push(`(m.id IN (SELECT data->>'whatsappId' FROM projects WHERE id=${pid}
+      UNION SELECT data->>'whatsappId' FROM tasks WHERE project_id=${pid})
+      OR m.approval_id IN (SELECT id FROM approvals WHERE (record_type='project' AND record_id=${pid})
+        OR (record_type='task' AND record_id IN (SELECT id FROM tasks WHERE project_id=${pid}))))`);
+  }
 
   const lim = Math.min(Math.max(Number(limit) || 100, 1), 1000);
   // Rank only the visible messages, then load the body for one message per phone.
@@ -232,11 +240,11 @@ export async function listThreads(db, { status, q, contact_id, property_id, limi
        FROM whatsapp_messages m WHERE ${where.join(' AND ')}
        WINDOW phone AS (PARTITION BY m.thread_phone), w AS (phone ORDER BY m.received_at DESC, m.id DESC)
      )
-     SELECT m.thread_phone, m.contact_id, c.name AS contact_name, m.sender_name,
+     SELECT m.thread_phone, m.contact_id, c.name AS contact_name, m.sender_name, coalesce(labels.tags, '{}'::text[]) AS tags,
        m.property_id, p.name AS property_name, m.entity_id, m.body AS last_message,
        m.direction AS last_direction, m.received_at AS last_at, m.status,
        r.unread_count::int, r.message_count::int
-     FROM ranked r JOIN whatsapp_messages m ON m.id=r.id
+     FROM ranked r JOIN whatsapp_messages m ON m.id=r.id LEFT JOIN whatsapp_thread_labels labels ON labels.thread_phone=m.thread_phone
      LEFT JOIN contacts c ON c.id=m.contact_id LEFT JOIN properties p ON p.id=m.property_id
      WHERE r.pos=1 ORDER BY m.received_at DESC, m.id DESC`, params,
   );
@@ -307,6 +315,8 @@ export async function updateThread(db, rawPhone, patch = {}, { actor = 'owner' }
   const sets = ['updated_at = now()'];
   const params = [];
 
+  if (patch.tags !== undefined && (!Array.isArray(patch.tags) || patch.tags.length > 50 || patch.tags.some((t) => typeof t !== 'string' || t.length > 60)))
+    throw badRequest('Use up to 50 tags of 60 characters each.');
   if (patch.status !== undefined) {
     if (!THREAD_STATUSES.has(patch.status)) throw badRequest('Invalid thread status');
     params.push(patch.status);
@@ -339,6 +349,11 @@ export async function updateThread(db, rawPhone, patch = {}, { actor = 'owner' }
     params,
   );
   if (!changed.length) throw notFound('WhatsApp thread not found');
+  if (patch.tags !== undefined) {
+    const tags = [...new Set(patch.tags.map((t) => t.trim().replace(/^#/, '').toLowerCase()).filter(Boolean))];
+    await db.query(`INSERT INTO whatsapp_thread_labels (thread_phone, tags) VALUES ($1, $2)
+      ON CONFLICT (thread_phone) DO UPDATE SET tags=excluded.tags`, [phone, tags]);
+  }
   await audit(db, { actor, action: 'update', recordType: 'whatsapp_thread', recordId: phone, after: patch });
   return getThread(db, phone);
 }

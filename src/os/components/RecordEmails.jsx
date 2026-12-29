@@ -1,40 +1,27 @@
+import useMessagePages from './useMessagePages.js';
 // The emails about one record, with a preview in place. Used on a property and on a deal.
-import { useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Button, Card, Input, Segmented, Tag, cx } from '../../components/ui.jsx';
 import { emailText } from '../../lib/emailView.js';
-import { api, useLoad } from '../api.js';
+import { api } from '../api.js';
 import { ErrorNotice, Loading } from '../components.jsx';
 
 export const emailWhen = (ts) => new Date(ts).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: '2-digit' });
 
 export default function RecordEmails({ query, name, empty = 'No emails linked to this property yet.', actions }) {
-  const emails = useLoad(() => api.get('/api/email', { ...query, limit: 200 }), `record-emails:${JSON.stringify(query)}`);
   const [filter, setFilter] = useState('all');
   const [q, setQ] = useState('');
+  const [term, setTerm] = useState('');
+  useEffect(() => {
+    const timer = setTimeout(() => setTerm(q.trim()), 250);
+    return () => clearTimeout(timer);
+  }, [q]);
   const [expanded, setExpanded] = useState({});
   const [bodies, setBodies] = useState({});
-
-  const rows = useMemo(() => {
-    const list = emails.data || [];
-    const term = q.trim().toLowerCase();
-    return list.filter((e) => {
-      if (filter === 'in' && e.direction === 'out') return false;
-      if (filter === 'out' && e.direction !== 'out') return false;
-      if (filter === 'attention' && !(e.needs_attention && !e.resolved)) return false;
-      if (term) {
-        const hay = [
-          e.subject,
-          e.from_name,
-          e.from_address,
-          ...(e.to_addresses || []),
-          e.snippet,
-          ...(e.tags || []),
-        ].filter(Boolean).join(' ').toLowerCase();
-        if (!hay.includes(term)) return false;
-      }
-      return true;
-    });
-  }, [emails.data, filter, q]);
+  const emails = useMessagePages('/api/email', { ...query, q: term || undefined,
+    direction: ['in', 'out'].includes(filter) ? filter : undefined,
+    needs_attention: filter === 'attention' ? 'true' : undefined });
+  const rows = emails.data;
 
   const toggleExpand = async (e) => {
     const next = !expanded[e.id];
@@ -83,7 +70,7 @@ export default function RecordEmails({ query, name, empty = 'No emails linked to
         <Loading />
       ) : rows.length === 0 ? (
         <p className="p-4 text-center text-sm text-muted">
-          {(emails.data || []).length ? 'No emails match these filters.' : empty}
+          {term || filter !== 'all' ? 'No emails match these filters.' : empty}
         </p>
       ) : (
         <ul className="divide-y divide-line">
@@ -132,6 +119,7 @@ export default function RecordEmails({ query, name, empty = 'No emails linked to
           })}
         </ul>
       )}
+      {emails.more && <Button disabled={emails.busy} onClick={emails.next}>Show more</Button>}
     </Card>
   );
 }

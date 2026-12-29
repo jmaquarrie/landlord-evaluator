@@ -192,7 +192,7 @@ export async function askForGoogle(db, { fetchImpl = fetch } = {}) {
   }
   let res;
   try {
-    res = await postWebhook(url, '{}', { fetchImpl });
+    res = await postWebhook(url, '{}', { fetchImpl, timeoutMs: 45000 });
   } catch (e) {
     throw new HttpError(502, `NectarOS could not reach n8n at ${url.origin}: ${whyNot(e, url)}`);
   }

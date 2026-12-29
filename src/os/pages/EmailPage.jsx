@@ -56,13 +56,7 @@ function EmailFact({ label, children }) {
   );
 }
 
-function tagTone(t) {
-  if (t === 'invoice') return 'accent';
-  if (t === 'statement') return 'success';
-  if (t === 'urgent') return 'danger';
-  if (t === 'maintenance') return 'warning';
-  return 'neutral';
-}
+import { tagTone } from '../../lib/inboxTag.js';
 
 export default function EmailPage({ id }) {
   return (
@@ -343,7 +337,7 @@ function Email({ id }) {
             { label: 'Sender type', value: type, onChange: setType, options: [{ value: '', label: 'Every sender' }, ...(types.data?.email_domain_types || []).map((t) => ({ value: t, label: t }))] },
             { label: 'Filter by tag', value: tag, onChange: setTag, options: [{ value: '', label: 'All tags' }, ...filterTags.map((t) => ({ value: t, label: `#${t}` }))] },
           ]}
-          search={{ label: 'Search email', value: q, onChange: setQ }}
+          search={{ label: 'Search email', value: q, onChange: (value) => { if (!q.trim() && value.trim()) { setStatus('all'); setAttentionOnly(false); } setQ(value); } }}
           onClear={filtered ? clearQueryBuilder : undefined}>
           <Button onClick={() => setBuilderOpen((o) => !o)} aria-expanded={builderOpen}>Filters</Button>
           {builderOpen && (
@@ -739,6 +733,7 @@ function EmailMessage({ id, open, timeline, version, targets, tagChoices, remind
             <RemindMenu remindAt={remindAt} onPick={(at) => patch({ remind_at: at })} />
             <RecordRecipe type="email" record={e} allowRecipe={e.direction!=='out'}
               ignore={e.status !== 'ignored' && <Button onClick={() => patch({ status: 'ignored' })}>Ignore</Button>}>
+              {!e.known_contact && e.counterpart && can('contacts') && <Button onClick={() => setAddingContact(true)}>Create contact</Button>}
               {!open && <Button onClick={() => navigate(`/email/${id}`)}>Reply to this email</Button>}
               {canOpen('chat') && <Button onClick={() => setChat((c) => !c)}>{chat ? 'Hide chat' : 'Ask AI'}</Button>}
               {can('calendar') && <Button onClick={() => navigate(`/viewings?event=1&email=${encodeURIComponent(id)}`)}>New event or viewing</Button>}

@@ -1,3 +1,4 @@
+import { syncCalendar } from '../calendarSync.js';
 // Everything configurable lives here: custom fields, lists, templates (versioned), rules and
 // thresholds (effective-dated), automations, users and access, and the server connection.
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
@@ -1787,7 +1788,8 @@ function CalendarN8nSyncCard() {
         syncBookings: !!form.syncBookings,
       };
       await api.put('/api/config/settings/calendar_sync', { value });
-      const res = await api.post('/api/calendar/n8n-sync', { webhookUrl });
+      const res = await syncCalendar('outbound', { manual: true });
+      if (res.skipped) throw new Error(res.reason);
       setMsg(
         res.ok
           ? `Submitted ${res.bookings || 0} bookings, ${res.viewings} viewing${res.viewings === 1 ? '' : 's'} and ${res.tasks} task${res.tasks === 1 ? '' : 's'} to n8n (HTTP ${res.status}).`

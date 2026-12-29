@@ -3,7 +3,7 @@
 import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { Button, CardCorner, CardLink, TextButton, cx } from '../../components/ui.jsx';
 import { ErrorNotice } from '../components.jsx';
-import { REPORTS } from '../../lib/todayCards.js';
+import { REPORTS, reportCard } from '../../lib/todayCards.js';
 import { useTodayCards } from '../useTodayCards.js';
 import ReportEdit from './ReportEdit.jsx';
 import ResizeCorner from './ResizeCorner.jsx';
@@ -48,6 +48,8 @@ export default function OnToday({ id, title, className, editable, wide = false, 
   const box = useRef(null);
   const tapped = useTapped(box);
   const on = cards.reports.includes(id);
+  // Custom dashboards already provide their own editor with the dashboard date range.
+  const definition = id.startsWith('custom:') ? null : reportCard(id);
   const link = (
     <TextButton onClick={() => (on ? cards.dropReport(id) : cards.addReport(id))}
       className={cx('whitespace-nowrap px-1.5 py-1 transition no-print focus-visible:pointer-events-auto focus-visible:opacity-100',
@@ -58,8 +60,8 @@ export default function OnToday({ id, title, className, editable, wide = false, 
   return (
     <div ref={box} className={cx('group/card relative min-w-0 [&>section]:h-full', wide && 'xl:col-span-2', className)}>
       <CardLink.Provider value={link}>
-        <CardCorner.Provider value={editable ? <ReportEdit id={id} title={REPORTS[id].title} /> : null}>
-          {editable && cards.filters[id] ? <Suspense fallback={children}><TodayReport card={{ id, ...REPORTS[id] }} /></Suspense> : children}
+        <CardCorner.Provider value={definition ? <ReportEdit id={id} title={title || definition.title} /> : null}>
+          {definition && (editable || id.includes('/')) && cards.filters[id] ? <Suspense fallback={children}><TodayReport card={definition} /></Suspense> : children}
         </CardCorner.Provider>
       </CardLink.Provider>
       {onWide && <ResizeCorner box={box} from="xl" title={title || REPORTS[id].title} wide={wide} onWide={onWide} />}

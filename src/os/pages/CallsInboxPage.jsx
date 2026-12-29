@@ -615,6 +615,7 @@ function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
 
           <div className="flex items-center gap-1.5">
           <ObjectActions>
+            {!call.contact_id && can('contacts') && <Button onClick={() => navigate('/contacts?' + new URLSearchParams({ new: 'contact', phone: phone || '', name: call.caller_name || '' }))}>Create contact</Button>}
 
             {can('recipes') && <Button variant="primary" disabled={!!busy} onClick={() => setAiModalOpen(true)}>
               <SparkleGlyph />
