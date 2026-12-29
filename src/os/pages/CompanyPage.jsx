@@ -1,4 +1,5 @@
 import SourceEmails from '../components/SourceEmails.jsx';
+import { safeUrl } from '../../lib/safeUrl.js';
 import {ActivityList} from '../components/Activity.jsx';
 import RecordRecipe from '../components/RecordRecipe.jsx';
 import { useEffect, useMemo, useState } from 'react';
@@ -87,7 +88,7 @@ function Company({ id, address }) {
 
   const activeDefs = (defs.data || []).filter((d) => !d.archived);
   const activeContactDefs = (contactDefs.data || []).filter((d) => !d.archived);
-  const websiteHref = co.website ? (/^https?:\/\//i.test(co.website) ? co.website : `https://${co.website}`) : null;
+  const websiteHref = co.website ? safeUrl(co.website, { allowBareHost: true }) : null;
 
   const act = async (fn, message = '') => {
     setBusy(true);

@@ -95,7 +95,7 @@ describe('the setting', () => {
   it('keeps what was chosen in Autopilot before', async () => {
     const old = await connectMemory();
     await migrate(old);
-    const sql = await readFile(new URL('../migrations/109_message_approval.sql', import.meta.url), 'utf8');
+    const sql = await readFile(new URL('../migrations/110_message_approval.sql', import.meta.url), 'utf8');
     await old.query("DELETE FROM settings WHERE key IN ('message_approval', 'autopilot')");
     await old.query("INSERT INTO settings (key, effective_from, value) VALUES ('autopilot', '2026-01-01', $1)", [JSON.stringify({ tiers: { routineChasers: 'auto', repairFollowUps: 'undo' } })]);
     await old.query(sql.slice(sql.indexOf('INSERT INTO settings')));

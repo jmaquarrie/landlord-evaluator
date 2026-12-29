@@ -9,7 +9,7 @@ import { agencies } from '../agencies.js';
 import { badRequest, notFound } from '../errors.js';
 import { complete, createApproval } from '../approvals.js';
 import { clearanceFor } from '../sendGate.js';
-import { newId } from '../ids.js';
+import { newId, today } from '../ids.js';
 import { normalizePhone } from '../phone.js';
 import { dealCallsWhere, dealContact } from '../dealContact.js';
 import { ownerOn } from '../records.js';
@@ -637,7 +637,7 @@ export async function createTaskFromCall(db, id, { project_id, name, due_on = nu
     const existing = (await db.query("SELECT id FROM projects WHERE property_id=$1 AND deleted_at IS NULL AND data->>'callId'=$2",[call.property_id,id])).rows[0];
     project_id = existing?.id || (await projectFromTemplate(db,{
       template_id:tpl.id, property_id:call.property_id, name:name.trim(),
-      entity_id:await ownerOn(db,call.property_id,new Date().toISOString().slice(0,10)), data:{callId:id},
+      entity_id:await ownerOn(db,call.property_id,today()), data:{callId:id},
     },{access})).project.id;
   }
   const {task,project,reused} = await sourceTask(db,{source:'call',record:call,

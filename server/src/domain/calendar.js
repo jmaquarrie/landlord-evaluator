@@ -8,7 +8,7 @@ import { audit } from './audit.js';
 import { badRequest, HttpError } from './errors.js';
 import { askForGoogle } from './googleCalendars.js';
 import { postWebhook } from './lanRequest.js';
-import { newId } from './ids.js';
+import { newId, today } from './ids.js';
 
 const KEY = 'calendar_token';
 
@@ -167,7 +167,7 @@ export async function calendarSyncPayload(db, { baseUrl = '', days = 90, include
 
   const tasks = [];
   if (syncTasks) {
-    const todayStr = new Date().toISOString().slice(0, 10);
+    const todayStr = today();
     const maxDate = new Date(Date.now() + windowDays * 86400000).toISOString().slice(0, 10);
     const tRows = (await db.query(
       `SELECT t.*, pr.name AS project_name, pr.property_id, p.name AS property_name, c.name AS owner_name

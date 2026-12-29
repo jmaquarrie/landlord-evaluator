@@ -3,7 +3,7 @@
 // 1. Every message is an approval row with a `way`: the switch that covers it. The code that makes it says
 //    which; nothing in a request can. One that doesn't say counts as written by an outside program.
 // 2. A row is let go by a person, by its switch being off, or by an override on its recipe. The database
-//    refuses anything else, and refuses a change to a message after it was let go (migration 109).
+//    refuses anything else, and refuses a change to a message after it was let go (migration 110).
 // 3. The check is made again at the moment of sending. Live senders need a clearance, which only this file
 //    makes, works once, and fits one message. A new way of sending that forgets the check can't send.
 //

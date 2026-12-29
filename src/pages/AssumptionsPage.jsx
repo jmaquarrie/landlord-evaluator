@@ -1,4 +1,5 @@
 import { MAX_REMORTGAGE_MONTHS } from '../lib/defaults.js';
+import { ukToday } from '../lib/ukDate.js';
 import { useEffect, useRef, useState } from 'react';
 import { useTargetIrr } from '../os/useTargetIrr.js';
 import { useSession } from '../os/session.jsx';
@@ -93,7 +94,7 @@ export default function AssumptionsPage() {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `brr-deals-${new Date().toISOString().slice(0, 10)}.json`;
+    link.download = `brr-deals-${ukToday()}.json`;
     link.click();
     URL.revokeObjectURL(url);
   };

@@ -1,6 +1,7 @@
 // Date and label helpers for the NectarOS screens. Dates are 'YYYY-MM-DD' strings.
+import { ukToday } from '../lib/ukDate.js';
 
-export const todayIso = () => new Date().toISOString().slice(0, 10);
+export const todayIso = (now = new Date()) => ukToday(now);
 
 export function addDays(iso, n) {
   return new Date(Date.parse(iso) + n * 86400000).toISOString().slice(0, 10);
@@ -21,7 +22,7 @@ export function daysUntil(iso, from = todayIso()) {
 export function dayMonth(iso) {
   if (!iso) return '—';
   const d = new Date(`${iso.slice(0, 10)}T00:00:00Z`);
-  const sameYear = d.getUTCFullYear() === new Date().getUTCFullYear();
+  const sameYear = d.getUTCFullYear() === Number(todayIso().slice(0, 4));
   return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', ...(sameYear ? {} : { year: 'numeric' }), timeZone: 'UTC' });
 }
 

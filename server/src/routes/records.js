@@ -4,7 +4,7 @@ import { linkEmail } from '../domain/recordEmails.js';
 import { todaySummary } from '../domain/todayWork.js';
 import { floorPlanRoutes } from './floorPlan.js';
 import { booksEntities, booksLines } from '../domain/freeagentMirror.js';
-import { createRecord, deleteRecord, getRecord, listRecords, purgeArchived, resource, restoreRecord, transferProperty, updateRecord } from '../domain/records.js';
+import { createRecord, deleteRecord, getRecord, listRecords, parseWhole, purgeArchived, resource, restoreRecord, transferProperty, updateRecord } from '../domain/records.js';
 import { incomeTaxSplit, lookThrough, validateShares } from '../domain/ownership.js';
 import { investorRoutes } from './investor.js';
 import { updateProjectTask } from '../domain/purchases.js';
@@ -147,7 +147,7 @@ export default async function recordRoutes(app, { db, companiesHouseKey: serverK
 
   app.get('/api/audit', async (req) => {
     requireOwner(accessOf(req));
-    const limit = Math.min(Number(req.query.limit) || 200, 2000);
+    const limit = parseWhole(req.query.limit, { fallback: 200, min: 1, max: 2000, name: 'limit' });
     if (req.query.runId) {
       return (await db.query(
         `SELECT * FROM recipe_audit_events WHERE run_id = $1 ORDER BY at DESC LIMIT ${limit}`,

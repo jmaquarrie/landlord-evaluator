@@ -77,9 +77,20 @@ import invoicingRoutes from './routes/invoicing.js';
  * @param {boolean} [opts.runRecipes]        run the 60s recipe scheduler worker
  * @param {boolean} [opts.runAlerts]         send the daily brief and urgent alerts to people's phones
  */
-export async function buildApp({ db, attachmentsDir, apiToken, staticDir, maxUploadMb = 50, logger = false, statementAi, fetchImpl, companiesHouseKey, freeagent, agent = {}, runScheduled = false, runEngagement = false, runRecipes = false, runAlerts = false, runAutopilot = false }) {
+/** Parse TRUST_PROXY env setting into Fastify's trustProxy option. */
+export function parseTrustProxy(raw) {
+  if (raw === undefined || raw === null || raw === '' || raw === false) return false;
+  if (raw === true) return true;
+  const s = String(raw).trim();
+  if (!s || s === 'false' || s === '0') return false;
+  if (s === 'true') return true;
+  if (/^\d+$/.test(s)) return Number(s);
+  return s;
+}
+
+export async function buildApp({ db, attachmentsDir, apiToken, staticDir, maxUploadMb = 50, logger = false, statementAi, fetchImpl, companiesHouseKey, freeagent, agent = {}, trustProxy = false, runScheduled = false, runEngagement = false, runRecipes = false, runAlerts = false, runAutopilot = false }) {
   const logs = createLogs(db);
-  const app = Fastify({ logger: logger === true ? jobLogger(logs) : logger, bodyLimit: 20 * 1024 * 1024 });
+  const app = Fastify({ logger: logger === true ? jobLogger(logs) : logger, bodyLimit: 20 * 1024 * 1024, trustProxy });
   watchServer(app, logs);
   app.decorate('logs', logs);
 

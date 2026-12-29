@@ -1,6 +1,7 @@
 // Goals and pace (Finance > Goals, Today card), sell vs hold (property tab), area rule flags and
 // editor, calendar feed link, deal stages editor. Server: server/src/routes/planning.js.
 import { useState } from 'react';
+import { safeUrl } from '../../lib/safeUrl.js';
 import { Button, Card, Select, Tag, cx, TextButton, DataTable, Input, Picker } from '../../components/ui.jsx';
 import { useStore } from '../../state/store.jsx';
 import { AREA_RULE_KINDS, isLicence, licencePrice } from '../../lib/areaRules.js';
@@ -9,7 +10,7 @@ import { api, useLoad } from '../api.js';
 import { useSession } from '../session.jsx';
 import { ErrorNotice, Loading } from '../components.jsx';
 import { RecordModal } from '../records.jsx';
-import { dayMonth } from '../format.js';
+import { dayMonth, todayIso } from '../format.js';
 
 export const METRICS = [
   { value: 'properties', label: 'Number of properties', money: false },
@@ -77,7 +78,7 @@ export function Goals() {
           { key: 'entity_id', more: true, label: 'Entity', type: 'select', options: [{ value: '', label: 'Household (all)' }, ...session.entities.map((e) => ({ value: e.id, label: e.name }))] },
           { key: 'notes', label: 'Notes', type: 'textarea' },
         ]}
-        defaults={{ metric: 'properties', start_on: new Date().toISOString().slice(0, 10) }}
+        defaults={{ metric: 'properties', start_on: todayIso() }}
         onClose={() => setEditing(null)} onSaved={done} onDelete={done} />}
     </Card>
   );
@@ -150,7 +151,7 @@ export function AreaFlags({ postcode }) {
     <div className="flex flex-wrap gap-1.5">
       {f.data.map((r, i) => (
         <Tag key={i} tone={r.tone} title={[r.kindLabel, isLicence(r.kind) && r.label, isLicence(r.kind) && licencePrice(r), r.unsure && `Only some wards: ${r.wards}`, r.notes, r.until ? `until ${r.until}` : null].filter(Boolean).join(' · ')}>
-          {r.url ? <a href={r.url} target="_blank" rel="noreferrer noopener" className="underline">{flagWords(r)}</a> : flagWords(r)}
+          {safeUrl(r.url) ? <a href={safeUrl(r.url)} target="_blank" rel="noreferrer noopener" className="underline">{flagWords(r)}</a> : flagWords(r)}
         </Tag>
       ))}
     </div>

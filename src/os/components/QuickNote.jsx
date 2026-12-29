@@ -1,5 +1,6 @@
 // Add note, at the top of every record: a few words kept with it, and a follow-up task if you want one.
 import { useState } from 'react';
+import { todayIso } from '../format.js';
 import { Button, Select, TextArea, Toggle } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { useSession } from '../session.jsx';
@@ -40,7 +41,7 @@ function NoteModal({ type, record, onSaved, onLocalSave, onClose }) {
     setBusy(true);
     setError(null);
     const before = type === 'project' ? record.data?.notes : record.notes;
-    const notes = `${before ? `${before}\n` : ''}[${new Date().toISOString().slice(0, 10)}] ${note}`;
+    const notes = `${before ? `${before}\n` : ''}[${todayIso()}] ${note}`;
     try {
       if (onLocalSave) onLocalSave({ notes });
       else if (type === 'contact') await api.post('/api/contact-activities', { contact_id: record.id, kind: 'note', direction: 'out', summary: note, happened_at: new Date().toISOString() });

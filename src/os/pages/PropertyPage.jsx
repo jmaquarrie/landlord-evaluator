@@ -1,4 +1,5 @@
 import { fixedTermsApply } from '../../lib/rentalLaw.js';
+import { safeUrl } from '../../lib/safeUrl.js';
 import { tenancyFlags } from '../summaries.js';
 import PropertyPlan from '../plan/PropertyPlan.jsx';
 import { RowTick, useTicked } from '../components/SelectRows.jsx';
@@ -839,7 +840,7 @@ function Compliance({ p, canWrite }) {
                       {council && (
                         <p className="mb-2 text-xs text-muted">
                           {[council.until && `The council’s scheme ends ${dayMonth(council.until)}`, council.notes].filter(Boolean).join('. ')}{' '}
-                          {council.url && <a className="text-ink underline decoration-edge underline-offset-2" href={council.url} target="_blank" rel="noreferrer noopener">Council page ↗</a>}
+                          {safeUrl(council.url) && <a className="text-ink underline decoration-edge underline-offset-2" href={safeUrl(council.url)} target="_blank" rel="noreferrer noopener">Council page ↗</a>}
                         </p>
                       )}
                       <DriveFiles

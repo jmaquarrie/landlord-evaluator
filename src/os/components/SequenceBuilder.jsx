@@ -1,4 +1,5 @@
 import { OwnerOnly } from '../session.jsx';
+import { todayIso } from '../format.js';
 import {ActivityButton} from '../components/Activity.jsx';
 import { useMemo, useState } from 'react';
 import { Button, Modal, Select, TextInput, Input, Toggle } from '../../components/ui.jsx';
@@ -33,7 +34,7 @@ export function TimelineStep({type, children}) {
 const defaultOneShotName = (recordType, record) => {
   const typeLabel = recordType ? `${recordType[0].toUpperCase()}${recordType.slice(1).replaceAll('-', ' ')}` : 'Record';
   const recName = record?.name || record?.address || record?.subject || record?.title || record?.company || '';
-  const date = new Date().toISOString().slice(0, 10);
+  const date = todayIso();
   return [typeLabel, recName, date].filter(Boolean).join(' - ');
 };
 

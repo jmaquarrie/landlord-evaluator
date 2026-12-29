@@ -2,7 +2,7 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { connect, migrate } from './db.js';
-import { buildApp } from './app.js';
+import { buildApp, parseTrustProxy } from './app.js';
 import { retagAll } from './domain/freeagentMirror.js';
 import { syncLicences } from './domain/licences.js';
 import { sealStored } from './domain/protection.js';
@@ -32,6 +32,7 @@ const app = await buildApp({
   staticDir: env.STATIC_DIR || path.join(root, 'dist'),
   maxUploadMb: Number(env.MAX_UPLOAD_MB) || 50,
   logger: true,
+  trustProxy: parseTrustProxy(env.TRUST_PROXY),
   runEngagement: env.ENGAGEMENT_WORKER !== 'off',
   runScheduled: env.DEAL_RESEARCH_WORKER !== 'off',
   runRecipes: env.RECIPE_WORKER !== 'off',

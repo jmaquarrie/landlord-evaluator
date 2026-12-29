@@ -19,7 +19,7 @@ export default function ViewingTab({ deal, update }) {
   const s = viewingSummary(deal, list);
   const server = serverConfigured();
   // Photos taken on the calendar's own viewing screen belong to that visit, so show them here too.
-  const booked = useLoad(() => (server ? api.get('/api/viewings', { deal_id: deal.id }).catch(() => []) : Promise.resolve([])), `deal-visits-${server}-${deal.id}`);
+  const booked = useLoad(() => (server ? api.get('/api/viewings', { deal_id: deal.id }) : Promise.resolve([])), `deal-visits-${server}-${deal.id}`);
   const visits = (booked.data || []).map((v) => ({ type: 'viewing', id: v.id }));
   const newJobs = s.jobs.filter((j) => !(deal.refurbItems || []).includes(j));
 
@@ -34,6 +34,14 @@ export default function ViewingTab({ deal, update }) {
               <TextInput label="Vendor's reason for selling" value={viewing.reason || ''} onChange={(v) => set({ reason: v })} />
             </div>
           </Card>
+          {server && booked.error && (
+            <Notice tone="warning">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span>Could not load linked calendar viewing photos: {booked.error.message || 'server error'}.</span>
+                <Button onClick={booked.reload}>Try again</Button>
+              </div>
+            </Notice>
+          )}
           <ViewingChecklist list={list} answers={answers} onAnswer={answer} floorArea={deal.floorArea} photosOn={server ? { type: 'deal', id: deal.id } : null} alsoFrom={visits} />
           <Card
             title="Overall"

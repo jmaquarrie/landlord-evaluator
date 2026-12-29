@@ -3,6 +3,7 @@
 // filterable by category, AI usage, status, date range, and search query, with
 // expandable verbose descriptions, field diffs, AI token/cost stats, and record links.
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { todayIso } from '../format.js';
 import { Button, Card, Caret, Notice, Select, Stat, Tag, cx, Heading, DataTable, Input, TextButton, FilterBar, FigureRow } from '../../components/ui.jsx';
 import { hashQuery, navigate } from '../../router.js';
 import { api, useLoad } from '../api.js';
@@ -131,7 +132,7 @@ function exportHistoryCsv(items) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `nectaros-history-${new Date().toISOString().slice(0, 10)}.csv`;
+  a.download = `nectaros-history-${todayIso()}.csv`;
   document.body.appendChild(a);
   a.click();
   a.remove();

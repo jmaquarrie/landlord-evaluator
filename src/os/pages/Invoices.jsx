@@ -1,6 +1,7 @@
 // Finance › Invoices: what you sent, whoever it was from, beside FreeAgent's own list. And FreeAgent's profit and loss.
 // Server: server/src/domain/salesInvoices.js and invoices.js.
 import { useState } from 'react';
+import { safeUrl } from '../../lib/safeUrl.js';
 import { Button, Card, FigureRow, Modal, Notice, RefreshButton, Stat, Tag, TextButton } from '../../components/ui.jsx';
 import { invoiceOwed, invoiceState, pounds, taxYearStart } from '../../lib/invoiceDoc.js';
 import { showToast } from '../toast.js';
@@ -144,7 +145,7 @@ export function InvoicesPanel({ entityId, propertyId = null, propertyName = null
             const out = await api.post(`/api/email/${selected.source_email_id}/extract-statement`, { attachment_id: selected.source_attachment_id || undefined, replace_invoice: true });
             navigate(out.url.slice(1));
           })}>{busy === 'statement' ? 'Reading…' : 'This is a rent statement'}</TextButton>}
-          {selected.web_url && <a className="underline" href={selected.web_url} target="_blank" rel="noreferrer">Open original in FreeAgent</a>}
+          {safeUrl(selected.web_url) && <a className="underline" href={safeUrl(selected.web_url)} target="_blank" rel="noreferrer">Open original in FreeAgent</a>}
         </div>
       </Modal>}
     </ListFrame>

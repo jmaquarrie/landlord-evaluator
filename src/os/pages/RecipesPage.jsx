@@ -1,4 +1,5 @@
 import {activityTypes} from '../../lib/activityTypes.js';
+import { todayIso } from '../format.js';
 import {ActivityButton} from '../components/Activity.jsx';
 import { hashQuery, useNewLink } from '../../router.js';
 import SendFrom from '../components/SendFrom.jsx';
@@ -165,7 +166,7 @@ async function startingDraft(draft) {
   if (!example) return blank;
   return {
     ...blank,
-    name: `${example.name} - ${new Date().toISOString().slice(0, 10)}`,
+    name: `${example.name} - ${todayIso()}`,
     description: example.description || '',
     attached_record_type: blank.attached_record_type || example.target || null,
     inputs: example.inputs,
@@ -1891,7 +1892,7 @@ export default function RecipesPage({ id, tab, initialTab, runId }) {
     const q=hashQuery();
     if (!(id === 'new' && q.once)) return null;
     const typeLabel = q.once === 'new' ? 'Record' : `${q.once[0].toUpperCase()}${q.once.slice(1).replaceAll('-', ' ')}`;
-    const today = new Date().toISOString().slice(0, 10);
+    const today = todayIso();
     return { ...blankRecipe(), is_one_shot: true, from: q.from || null, name: `${typeLabel} - ${today}`,
       attached_record_type: q.once === 'new' ? null : q.once, attached_record_id: q.target || null };
   });
