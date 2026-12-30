@@ -1,9 +1,11 @@
 // Pending action queue across scheduled emails, queued AI calls, and next steps of running recipes/one-shots (F-721).
-import { audit } from '../domain/records.js';
-import { actorOf } from '../domain/access.js';
+import { audit } from '../domain/audit.js';
+import { requireOwner } from '../domain/access.js';
+import { accessOf, actorOf } from './records.js';
 
 export function registerQueueRoutes(app, { db }) {
-  app.get('/api/queue', async () => {
+  app.get('/api/queue', async (req) => {
+    requireOwner(accessOf(req));
     const items = [];
 
     // 1. Scheduled emails
@@ -89,6 +91,7 @@ export function registerQueueRoutes(app, { db }) {
   });
 
   app.delete('/api/queue/:kind/:id', async (req, reply) => {
+    requireOwner(accessOf(req));
     const { kind, id } = req.params;
     const actor = actorOf(req);
     if (kind === 'email') {

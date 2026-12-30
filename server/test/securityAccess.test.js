@@ -71,6 +71,19 @@ const filled = (url) => [...new Set(Object.entries(ids).flatMap(([type, r]) => {
 }))];
 
 describe('a person with one owner’s records', () => {
+  it('restricts queue listing and cancellation to owners', async () => {
+    const { scheduled } = await make('/api/email/schedule', {
+      to: 'queue@example.test', subject: 'Queue access', sendAt: '2099-01-01T10:00:00Z',
+    });
+    const url = '/api/queue/email/' + scheduled.id;
+    expect((await call('GET', '/api/queue', undefined, member)).status).toBe(403);
+    expect((await call('DELETE', url, undefined, member)).status).toBe(403);
+    const queue = await call('GET', '/api/queue', undefined, owner);
+    expect(queue.body.items).toContainEqual(expect.objectContaining({ id: scheduled.id, kind: 'email' }));
+    expect((await call('DELETE', url, undefined, owner)).status).toBe(200);
+    expect((await call('GET', '/api/queue', undefined, owner)).body.items.map(item => item.id)).not.toContain(scheduled.id);
+  });
+
   it('can’t read another owner’s through any route', async () => {
     const all = routes().filter(([m]) => m === 'GET');
     expect(all.length).toBeGreaterThan(130);
