@@ -1047,7 +1047,7 @@ export function Modal({ open, title, onClose, children, footer = <Button onClick
       className="panel-pop flex h-11 max-w-[13rem] shrink-0 items-center gap-2 px-3 text-sm font-semibold text-ink hover:border-brand">
       <Glyph name="up" className="text-muted" /><span className="truncate">{title}</span>
     </button>, dockRow())}{createPortal(
-    <InMenu.Provider value={false}><div className={cx('modal-overlay anim-fade fixed inset-0 flex items-end justify-center overflow-y-auto overscroll-contain bg-scrim/45 pt-safe backdrop-blur-[1px] sm:items-start sm:p-6', above ? 'z-[120]' : 'z-[100]')} style={folded ? { display: 'none' } : undefined} onMouseDown={onClose}>
+    <InMenu.Provider value={false}><div className={cx('modal-overlay fixed inset-0 flex items-end justify-center overflow-y-auto overscroll-contain pt-safe sm:items-start sm:p-6', night ? 'modal-overlay-night' : 'anim-fade bg-scrim/45 backdrop-blur-[1px]', above ? 'z-[120]' : 'z-[100]')} style={folded ? { display: 'none' } : undefined} onMouseDown={onClose}>
       <div
         ref={panel}
         tabIndex={-1}
@@ -1055,7 +1055,7 @@ export function Modal({ open, title, onClose, children, footer = <Button onClick
         data-theme={night ? 'dark' : undefined}
         aria-modal={folded ? undefined : 'true'}
         aria-label={title}
-        className={cx('modal-panel-enter flex min-w-0 max-h-[92dvh] w-full flex-col rounded-t-2xl border border-line bg-elevated text-left shadow-float outline-none sm:mt-4 sm:max-h-[calc(100dvh-3rem)] sm:rounded-xl', wide ? 'sm:max-w-3xl' : 'sm:max-w-lg')}
+        className={cx('modal-panel-enter flex min-w-0 max-h-[92dvh] w-full flex-col rounded-t-2xl border border-line bg-elevated text-left shadow-float outline-none sm:mt-4 sm:max-h-[calc(100dvh-3rem)] sm:rounded-xl', night && 'ring-1 ring-white/10', wide ? 'sm:max-w-3xl' : 'sm:max-w-lg')}
         onMouseDown={(e) => e.stopPropagation()}
       >
         <div

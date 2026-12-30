@@ -4,7 +4,7 @@ import {Button,Glyph,IconButton,InMenu} from '../../components/ui.jsx';
 
 // The one dropdown menu (docs/ui/STYLE-GUIDE.md). `icon` shows a ⋯ or + button instead of the label;
 // `trigger` replaces the button for a tab. Keep child dialogs mounted when a choice opens one.
-export default function ObjectActions({children,label='Actions',disabled,icon,className,trigger:drawTrigger,buttonProps}){
+export default function ObjectActions({children,label='Actions',disabled,icon,className,trigger:drawTrigger,buttonProps,keepOpen=false,wide=false}){
   const [position,setPosition]=useState(null);
   const trigger=useRef(null);
   const panel=useRef(null);
@@ -42,19 +42,21 @@ export default function ObjectActions({children,label='Actions',disabled,icon,cl
     if(position) return setPosition(null);
     const rect=trigger.current.getBoundingClientRect();
     const above=rect.top>window.innerHeight/2;
+    const panelWidth=wide?440:274;
     setPosition({
-      left:Math.max(10,Math.min(rect.left,window.innerWidth-274)),
+      left:Math.max(10,Math.min(rect.left,window.innerWidth-panelWidth)),
       ...(above?{bottom:window.innerHeight-rect.top+5}:{top:rect.bottom+5}),
       maxHeight:Math.max(100,(above?rect.top:window.innerHeight-rect.bottom)-16),
     });
   }
+  const widthClass=wide?'w-[420px]':'w-[248px]';
   return <span ref={trigger} className="inline-flex">
     {drawTrigger ? drawTrigger({open:!!position,toggle})
       : icon ? <IconButton icon={icon} label={label} disabled={disabled} className={className} aria-expanded={!!position} aria-haspopup="true" onClick={e=>{e.stopPropagation();toggle();}}/>
       : <Button disabled={disabled} className={className} aria-expanded={!!position} aria-haspopup="true" onClick={toggle} {...buttonProps}>{label}<Glyph name="down" className="text-muted"/></Button>}
     {createPortal(<div ref={panel} style={position||{display:'none'}} role="group" aria-label={label==='Actions'?'Record actions':label}
-      className={position ? 'panel-pop anim-pop action-menu fixed z-[115] flex w-[248px] max-w-[calc(100vw-20px)] flex-col gap-0.5 overflow-auto p-1.5 text-sm' : 'panel-pop action-menu fixed z-[115] flex w-[248px] max-w-[calc(100vw-20px)] flex-col gap-0.5 overflow-auto p-1.5 text-sm'}
-      onClick={e=>{e.stopPropagation();if(e.target.closest('button,a')) setPosition(null);}}
+      className={position ? `panel-pop anim-pop action-menu fixed z-[115] flex ${widthClass} max-w-[calc(100vw-20px)] flex-col gap-0.5 overflow-auto p-1.5 text-sm` : `panel-pop action-menu fixed z-[115] flex ${widthClass} max-w-[calc(100vw-20px)] flex-col gap-0.5 overflow-auto p-1.5 text-sm`}
+      onClick={e=>{e.stopPropagation();if((!keepOpen || e.target.closest('[data-close-menu]')) && e.target.closest('button,a')) setPosition(null);}}
       onKeyDown={e=>{
         if(!['ArrowDown','ArrowUp'].includes(e.key) || e.target.matches('input,textarea,select')) return;
         const rows=[...panel.current.querySelectorAll('button:not(:disabled),a')];

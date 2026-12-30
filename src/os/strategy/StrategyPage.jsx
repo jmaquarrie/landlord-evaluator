@@ -1,17 +1,18 @@
 // The strategy planner (decision 219). It fills the screen with no menus, with a read-only forecast on smaller screens.
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { goBack } from '../../router.js';
 import { Button, EmptyState, Glyph, Heading, IconButton, Segmented } from '../../components/ui.jsx';
 import { METRIC, ROUTES, band, compare, options, risks } from '../../lib/finance/planner.js';
 import { GOALS, HOME_SETTABLE, LABELS, SETTABLE, STEP_SETTABLE, about, applyChanges, askFacts, describe, difference, monthly, newPlan, nextMove, openPlan, plainAnswer, planInput, readSentence, worthChecking } from '../../lib/strategyPlan.js';
 import { api, useLoad } from '../api.js';
-import { ErrorNotice } from '../components.jsx';
+import { ErrorNotice, Loading } from '../components.jsx';
 import AppStatusBar from '../components/AppStatusBar.jsx';
 import { useSession } from '../session.jsx';
 import { showToast, toastSaved } from '../toast.js';
-import CompareView from './CompareView.jsx';
 import { AreasPanel, AskPanel, HomePanel, HousePanel, PlansPanel, Sentence, SettingsPanel } from './Panels.jsx';
 import PlanView from './PlanView.jsx';
+
+const CompareView = lazy(() => import('./CompareView.jsx'));
 
 const COMPUTER = '(min-width: 1024px) and (hover: hover)';
 function useComputer() {
@@ -218,7 +219,7 @@ function Planner({ data }) {
           <div className="mx-auto max-w-[1240px] space-y-7">
             <AppStatusBar />
             <Sentence s={s} />
-            {tab === 'compare' ? <CompareView s={s} /> : <PlanView s={s} />}
+            {tab === 'compare' ? <Suspense fallback={<Loading />}><CompareView s={s} /></Suspense> : <PlanView s={s} />}
             <p className="border-t border-line pt-3 text-xs text-muted">Values, rents, loans and cash come from your records unless you typed over them. {A.taxOn ? 'Tax is a guide.' : 'Figures are before income tax and company tax, apart from tax on a sale.'} It adds up every owner’s money to plan with, so check with your accountant before moving any between them. A guide to plan with, not financial advice.</p>
           </div>
         </main>

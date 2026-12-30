@@ -50,7 +50,7 @@ function Report({ r, split, label }) {
         <Stat info={`${gbp(r.household.income)} income − ${gbp(r.household.expenses)} running costs − ${gbp(r.household.financeCosts)} finance`} label="Profit" value={gbp(r.household.profit)} hint={`Capital spend ${gbp(r.household.capital)} kept out`} />
       </FigureRow></ReportPart>
       {!empty && <ReportPart id="breakdown"><Card padded={false}>
-        <TableHeader title={split==='month'?'Monthly breakdown':'Tax quarter breakdown'} subtitle="Only dates inside the selected period are included"/>
+        <TableHeader title={split==='month'?'Monthly breakdown':'Tax quarter breakdown'} info="Only dates inside the selected period are included."/>
         <Table rows={r.breakdown[split]} rowKey={p=>p.label} columns={[
           {key:'label',label:'Period',render:p=>/^\d{4}-\d{2}$/.test(p.label)?shortDate(p.label+'-01'):p.label},
           ...Object.entries({income:'Income',expenses:'Running costs',financeCosts:'Finance',profit:'Profit'}).map(([key,label])=>({key,label,align:'right',render:p=>gbp(p[key])}))
@@ -60,7 +60,8 @@ function Report({ r, split, label }) {
       {r.entities.filter((e) => e.properties.length).map((e) => (
         <ReportPart key={e.entity_id} id={`entity/${e.entity_id}`}><Card padded={false}>
           <TableHeader title={<span className="flex items-center gap-2"><EntityDot entity={e} />{e.name}</span>}
-            subtitle={e.company ? 'Company: finance costs are deducted; profit is taxed in the company (Corporation Tax).' : 'Personal: finance costs are not deducted. They get a 20% tax credit instead (Section 24).'} />
+            subtitle={e.company ? 'Company' : 'Personal'}
+            info={e.company ? 'Finance costs are deducted; profit is taxed in the company (Corporation Tax).' : 'Finance costs are not deducted. They get a 20% tax credit instead (Section 24).'} />
           <Table rows={[...e.properties, { ...e.totals, name: 'Total', property_id: '__total' }]} rowKey={(p) => p.property_id || 'none'}
             columns={[
               { key: 'name', label: 'Property', render: (p) => (p.property_id === '__total' ? <strong>Total</strong> : p.property_id ? <a className="hover:underline" href={`#/property/${p.property_id}/money`}>{p.name}</a> : <span className="text-muted">{p.name}</span>) },
@@ -95,7 +96,7 @@ function Report({ r, split, label }) {
 function Mtd({ m }) {
   return (
     <Card padded={false}>
-      <TableHeader title={`Making Tax Digital, ${m.taxYear}`} subtitle="Each person's share, added up from 6 April to the end of each quarter" info="From your FreeAgent figures and each person's share. Use it to check FreeAgent's quarterly updates" />
+      <TableHeader title={`Making Tax Digital, ${m.taxYear}`} info="Each person's share, added up from 6 April to the end of each quarter, from your FreeAgent figures. Use it to check FreeAgent's quarterly updates." />
       <div className="overflow-x-auto">
         {m.qualifying.length > 0 && <DataTable>
           <thead>

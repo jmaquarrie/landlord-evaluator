@@ -1,5 +1,5 @@
 // The one bar over Email, Calls and WhatsApp: what to show, a quick filter, the menus that suit that page, then search.
-import { Button, Chip, Input, Picker, Segmented, cx } from '../../components/ui.jsx';
+import { Chip, Input, Picker, Segmented, TextButton, cx } from '../../components/ui.jsx';
 
 /** "Later (3)", or just "Later" when there are none. */
 export const withCount = (label, n) => (n > 0 ? `${label} (${n})` : label);
@@ -26,10 +26,10 @@ export default function InboxBar({ name, show, chips = [], menus = [], search, o
           {chips.map((c) => <Chip key={c.label} active={c.active} count={c.count || undefined} onClick={c.onClick}>{c.label}</Chip>)}
         </div>
         {/* One line on a phone (F-445). */}
-        {menus.length > 0 && <div className="flex w-full min-w-0 flex-nowrap items-center gap-1.5 sm:contents">
+        {menus.length > 0 && <div className="no-scrollbar flex w-full min-w-0 flex-nowrap items-center gap-1.5 overflow-x-auto sm:contents">
           {menus.map((m) => (
             <Picker key={m.label} aria-label={m.label} title={m.title} value={m.value} onChange={(e) => m.onChange(e.target.value)}
-              className="min-w-0 max-w-full flex-1 sm:max-w-[240px] sm:flex-none">
+              className="min-w-[116px] shrink-0 sm:min-w-0 sm:max-w-[220px] sm:flex-none">
               {m.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
             </Picker>
           ))}
@@ -38,7 +38,7 @@ export default function InboxBar({ name, show, chips = [], menus = [], search, o
           <Input type="search" aria-label={search.label} placeholder={search.label} value={search.value} onChange={(e) => search.onChange(e.target.value)}
             className="min-w-0 flex-1" />
           {children}
-          {onClear && <Button onClick={onClear}>Clear</Button>}
+          {onClear && <TextButton tone="muted" onClick={onClear} className="shrink-0 px-1">Clear</TextButton>}
         </div>
       </div>
     </div>

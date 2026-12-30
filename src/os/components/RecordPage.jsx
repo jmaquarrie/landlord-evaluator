@@ -83,7 +83,7 @@ export default function RecordPage({ name, icon = 'home', avatar, photo, tags, s
             {railHidden ? 'Show details' : 'Hide details'}
           </TextButton>
         </div>
-        <div className="space-y-4 pt-4 lg:p-5 lg:pb-16">{children}</div>
+        <div className="space-y-3 pt-3 sm:space-y-4 sm:pt-4 lg:p-5 lg:pb-16">{children}</div>
       </div>
       {!railHidden && (
         <aside aria-label="Details" className={cx('record-rail no-print mt-5 lg:col-start-1 lg:row-start-3 lg:mt-0 lg:px-5 lg:pb-16', !first && 'max-lg:hidden')}>
@@ -101,7 +101,7 @@ export function Details({ title = 'Details', action, rows, show = 7 }) {
   return (
     <section aria-label={title} className="panel p-3 sm:p-4">
       <div className="mb-1.5 flex min-h-[28px] items-center justify-between gap-2"><Heading as="h2">{title}</Heading>{action}</div>
-      <div className="[&>*]:border-t-0 [&>*]:py-1.5">{all ? known : known.slice(0, show)}</div>
+      <div className="[&>*]:min-h-[34px] [&>*]:border-t-0 [&>*]:py-1.5">{all ? known : known.slice(0, show)}</div>
       {known.length > show && <TextButton aria-expanded={all} onClick={() => setAll((v) => !v)} className="mt-1.5">{all ? 'Show fewer' : `Show all ${known.length}`}</TextButton>}
     </section>
   );

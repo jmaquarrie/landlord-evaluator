@@ -3,7 +3,7 @@ import { safeUrl } from '../../lib/safeUrl.js';
 import {ActivityList} from '../components/Activity.jsx';
 import RecordRecipe from '../components/RecordRecipe.jsx';
 import { useEffect, useMemo, useState } from 'react';
-import { Button, Card, Notice, Row, Select, Tag, TextArea, TextButton, Glyph, Avatar, IconButton } from '../../components/ui.jsx';
+import { Button, Card, Notice, Row, Select, Tag, TextArea, TextButton, Glyph, Avatar } from '../../components/ui.jsx';
 import { navigate } from '../../router.js';
 import { api, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
@@ -154,15 +154,15 @@ function Company({ id, address }) {
       subtitle={co.address}
       tags={co.kind && <KindTag kind={co.kind} />}
       actions={<>
-        {open && <Button onClick={() => setEditing(true)}>Edit</Button>}
-        <IconButton boxed icon="mail" label="Email" title={co.email ? 'Email' : 'No email address'} disabled={!co.email} href={co.email ? `mailto:${co.email}` : undefined} />
-        <IconButton boxed icon="phone" label="Call" title={co.phone ? 'Call' : 'No phone number'} disabled={!co.phone} href={co.phone ? `tel:${co.phone}` : undefined} />
-        <IconButton boxed icon="external" label="Website" title={websiteHref ? 'Website' : 'No website'} disabled={!websiteHref} href={websiteHref || undefined} {...(websiteHref && { target: '_blank', rel: 'noreferrer' })} />
+        {co.email ? <Button href={`mailto:${co.email}`}><Glyph name="mail" />Email</Button> : open && <Button onClick={() => setEditing(true)}>Edit</Button>}
         <QuickNote type="company" record={co} canWrite={open} onSaved={company.reload} />
-        {open && (
-          <RecordRecipe type="company" record={co} last={<Button variant="danger" onClick={remove}>Delete</Button>}>
-            <Button onClick={() => setAttaching(true)}>Attach contact</Button>
-            <Button onClick={() => setCreatingContact(true)}>New contact</Button>
+        {(open || co.phone || websiteHref) && (
+          <RecordRecipe type="company" record={co} last={open && <Button variant="danger" onClick={remove}>Delete</Button>}>
+            {open && <Button onClick={() => setEditing(true)}>Edit details</Button>}
+            {co.phone && <Button href={`tel:${co.phone}`}>Call</Button>}
+            {websiteHref && <Button href={websiteHref} target="_blank" rel="noreferrer">Open website</Button>}
+            {open && <Button onClick={() => setAttaching(true)}>Attach contact</Button>}
+            {open && <Button onClick={() => setCreatingContact(true)}>New contact</Button>}
           </RecordRecipe>
         )}
       </>}
