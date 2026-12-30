@@ -16,7 +16,7 @@
 
     <section class="card">
       <h2>NectarOS address</h2>
-      <p class="muted">Where NectarOS runs on your network, as you type it in the browser.</p>
+      <p class="muted">The address you open NectarOS at: your web address, or the one on your home network.</p>
       <label for="server">Address</label>
       <input id="server" placeholder="http://192.168.1.152:8787">
       <button class="primary" id="save-server">Save and test</button>
@@ -26,11 +26,18 @@
       <h2>Sign in</h2>
       <p class="muted" id="who">Use your NectarOS email and password. Only owners can add deals.</p>
       <div id="signin">
+        <form id="signin-form">
         <label for="email">Email</label>
         <input id="email" type="email" autocomplete="username">
         <label for="password">Password</label>
         <input id="password" type="password" autocomplete="current-password">
-        <button class="primary" id="sign-in">Sign in</button>
+        <div id="code-row" class="hidden">
+          <label for="code">Code from your authenticator app</label>
+          <input id="code" autocomplete="one-time-code" spellcheck="false">
+          <p class="hint">Or one of your recovery codes.</p>
+        </div>
+        <button class="primary" id="sign-in" type="submit">Sign in</button>
+        </form>
         <p class="hint">The password isn't stored: NectarOS gives the extension a 30-day sign-in, kept on this computer only.</p>
         <details>
           <summary class="hint">Use the automation token instead</summary>

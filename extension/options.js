@@ -1,4 +1,4 @@
-import { DEFAULT_SERVER, api, cleanServer, loadSettings, originPattern, saveSettings } from './settings.js';
+import { DEFAULT_SERVER, api, checkServer, cleanServer, errorHtml, loadSettings, originPattern, saveSettings } from './settings.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -8,11 +8,19 @@ function show(kind, text) {
   el.innerHTML = text;
 }
 
+/** Shows or hides the box for the authenticator code. */
+function askForCode(on) {
+  $('code-row').classList.toggle('hidden', !on);
+  $('code').value = '';
+  if (on) $('code').focus();
+}
+
 async function render() {
   const s = await loadSettings();
   $('server').value = s.server || DEFAULT_SERVER;
   const signedIn = !!s.token;
   $('signin').classList.toggle('hidden', signedIn);
+  askForCode(false);
   $('sign-out').classList.toggle('hidden', !signedIn);
   $('who').textContent = signedIn ? `Signed in${s.signedInAs ? ` as ${s.signedInAs}` : ''}.` : 'Use your NectarOS email and password. Only owners can add deals.';
 }
@@ -29,34 +37,45 @@ async function test(settings) {
 
 $('save-server').addEventListener('click', async () => {
   let server;
-  try { server = cleanServer($('server').value); } catch { show('bad', 'That doesn\'t look like an address. Try http://192.168.1.152:8787'); return; }
+  try { server = cleanServer($('server').value); } catch { show('bad', 'That doesn\'t look like an address. Try http://192.168.1.152:8787 or https://app.example.com'); return; }
   if (!server) { show('bad', 'Type the NectarOS address first.'); return; }
   // Chrome asks once to let the extension talk to this address.
   const ok = await chrome.permissions.request({ origins: [originPattern(server)] });
   if (!ok) { show('warn', 'Chrome wasn\'t allowed to reach that address, so the extension can\'t save deals there.'); return; }
-  await saveSettings({ server });
+  $('server').value = server;
   try {
+    await checkServer(server);
+    await saveSettings({ server });
     show('ok', esc(await test({ ...(await loadSettings()), server })));
   } catch (e) {
-    show('bad', esc(e.message));
+    show('bad', errorHtml(e, server, 'press Save and test again'));
+    if (e.status !== 401) return;
+    await saveSettings({ token: '', signedInAs: '' }); // the old sign-in has run out: ask for a new one
   }
   render();
 });
 
-$('sign-in').addEventListener('click', async () => {
+$('signin-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
   const s = await loadSettings();
   if (!s.server) { show('bad', 'Save the NectarOS address first.'); return; }
+  const asked = !$('code-row').classList.contains('hidden');
+  $('sign-in').disabled = true;
   try {
-    const r = await api({ server: s.server }, 'POST', '/api/auth/login', { email: $('email').value.trim(), password: $('password').value });
+    const r = await api({ server: s.server }, 'POST', '/api/auth/login', { email: $('email').value.trim(), password: $('password').value, ...(asked ? { code: $('code').value.trim() } : {}) });
     await saveSettings({ token: r.token, signedInAs: r.user?.email || $('email').value.trim() });
     $('password').value = '';
     const me = await api({ server: s.server, token: r.token }, 'GET', '/api/auth/me');
     if (me.isOwner) show('ok', 'Signed in. Open a listing and click the NectarOS button.');
     else show('warn', 'Signed in, but only owners can add deals. Ask the owner to make you one.');
+    render();
   } catch (e) {
-    show('bad', esc(e.message));
+    // Two-step sign-in: the password was right, and NectarOS wants a code as well.
+    if (e.twoStep) askForCode(true);
+    show(e.twoStep && !asked ? 'info' : 'bad', errorHtml(e, s.server));
+  } finally {
+    $('sign-in').disabled = false;
   }
-  render();
 });
 
 $('save-token').addEventListener('click', async () => {
@@ -69,7 +88,7 @@ $('save-token').addEventListener('click', async () => {
     $('token').value = '';
     show('ok', 'Token works. Open a listing and click the NectarOS button.');
   } catch (e) {
-    show('bad', esc(e.message));
+    show('bad', errorHtml(e, s.server));
   }
   render();
 });

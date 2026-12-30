@@ -1,5 +1,5 @@
 // The popup: read the page, let the owner check the fields, then save a Lead deal in NectarOS.
-import { api, hasServerPermission, loadSettings, originPattern } from './settings.js';
+import { api, errorHtml, hasServerPermission, loadSettings, originPattern } from './settings.js';
 import { readContact } from './signature.js';
 
 const $ = (id) => document.getElementById(id);
@@ -129,7 +129,7 @@ async function lookupGmailPerson(email) {
   try {
     r = await api(settings, 'GET', `/api/email/capture-contact?email=${encodeURIComponent(email)}`);
   } catch (e) {
-    show('bad', esc(e.message));
+    show('bad', errorHtml(e, settings.server));
     companyMode(false, email.split('@')[1] || '');
     return;
   }
@@ -205,7 +205,7 @@ async function checkExisting(l) {
   try {
     existing = (await api(settings, 'GET', `/api/intake/listings/match?${q}`)).deal;
   } catch (e) {
-    show('bad', esc(e.message));
+    show('bad', errorHtml(e, settings.server));
     return false;
   }
   if (existing) {
@@ -245,7 +245,7 @@ $('form').addEventListener('submit', async (e) => {
     else show('ok', `Already saved and the price hasn't changed. ${link}`);
     $('save').textContent = 'Saved';
   } catch (err) {
-    show('bad', esc(err.message));
+    show('bad', errorHtml(err, settings.server));
     $('save').disabled = false;
   }
 });
@@ -288,7 +288,7 @@ $('gmail-form').addEventListener('submit', async (e) => {
     show('ok', `${esc(done.join(', '))}. ${links.join(' · ')}`);
     $('gmail-save').textContent = 'Pushed';
   } catch (err) {
-    show('bad', esc(err.message));
+    show('bad', errorHtml(err, settings.server));
     $('gmail-save').disabled = false;
   }
 });

@@ -5,8 +5,8 @@
 // Two addresses, because a domain often has a sign-in page in front of it (Cloudflare Access):
 // - `address`: links in emails, alerts and calendars, sign-in links, and callbacks from Vapi, Twilio,
 //   FreeAgent and Google.
-// - `localAddress` (optional): what programs on the home network use (Hermes, n8n, the Chrome
-//   extension). They can't get past a sign-in page. Blank means they use the domain too.
+// - `localAddress` (optional): what programs on the home network use (Hermes, n8n). They
+//   can't get past a sign-in page. Blank means they use the domain too.
 //
 // The saved value is kept in memory per database, so reading it costs nothing on each request.
 import { isIP } from 'node:net';

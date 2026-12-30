@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "NectarOS deal & email capture",
   "short_name": "NectarOS",
-  "version": "1.2.1",
+  "version": "1.3.0",
   "description": "Reads the property listing you are looking at (Rightmove, Zoopla, OnTheMarket or an agent's site) or the people in an open Gmail email (with their company), and saves them to NectarOS.",
   "action": {
     "default_title": "Save this page to NectarOS",

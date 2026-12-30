@@ -139,8 +139,9 @@ Outside AI agents have [their own port](MCP.md), the only one that may face the 
 
 The extension in `extension/` reads the Rightmove, Zoopla, OnTheMarket or estate agent page you're
 looking at and saves it as a Lead deal after you check the fields. Install steps (load unpacked, set
-the address, sign in): `extension/README.md`. It talks to the server on your home network, so it
-only saves while you're at home (or on your VPN).
+the address, sign in): `extension/README.md`. It works with the home network
+address or your own domain, including one behind Cloudflare Access, once you have signed in to the
+domain in the same browser.
 
 ## People and access
 
