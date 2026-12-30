@@ -13,7 +13,7 @@ import { forbidden, requireOwner } from '../domain/access.js';
 import { freeagentConfig } from '../domain/freeagent.js';
 import { withDomain } from '../domain/publicUrl.js';
 import { invoicePdf } from '../domain/invoicePdf.js';
-import { copySale, createDraft, getSale, invoiceFile, issue, listSales, listSenders, makeVoid, recipients, removeDraft, saveDraft, saveSender, setPaid, toFreeagent, undoInFreeagent } from '../domain/salesInvoices.js';
+import { copySale, createDraft, getSale, invoiceFile, issue, listSales, listSenders, makeVoid, recipients, removeDraft, reviseSale, saveDraft, saveSender, setPaid, toFreeagent, undoInFreeagent } from '../domain/salesInvoices.js';
 import { can } from '../domain/areaRules.js';
 import { fileHeaders } from '../domain/webSafety.js';
 import { createReadStream } from 'node:fs';
@@ -50,6 +50,11 @@ export default async function invoicingRoutes(app, { db, storage, cfg: serverCfg
   app.post(`${one}/freeagent`, (req) => toFreeagent(db, req.params.id, by(req)));
   app.post(`${one}/copy`, async (req, reply) => {
     const row = await copySale(db, req.params.id, by(req));
+    reply.code(201);
+    return row;
+  });
+  app.post(`${one}/revise`, async (req, reply) => {
+    const row = await reviseSale(db, req.params.id, by(req));
     reply.code(201);
     return row;
   });

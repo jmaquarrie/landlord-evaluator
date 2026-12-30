@@ -1802,8 +1802,39 @@ export async function createDraft(db, emailId, { body, subject = null, to = null
   return row;
 }
 
-const sendPayload = (draft, email, settings) => ({
-  action: 'send_email', draftId: draft.id, emailId: email.id, to: draft.to_addresses, subject: draft.subject, body: draft.body,
+async function formatQuotedThread(db, email) {
+  if (!email?.id) return '';
+  const { rows } = email.thread_ref
+    ? await db.query(
+      `SELECT id, from_name, from_address, direction, received_at, body_text
+         FROM emails
+        WHERE (id = $1 OR (thread_ref = $2 AND lower(coalesce(mailbox, '')) = lower(coalesce($3, ''))))
+          AND received_at <= $4
+        ORDER BY received_at DESC
+        LIMIT 12`,
+      [email.id, email.thread_ref, email.mailbox || '', email.received_at || new Date().toISOString()],
+    )
+    : await db.query(
+      `SELECT id, from_name, from_address, direction, received_at, body_text
+         FROM emails WHERE id = $1`,
+      [email.id],
+    );
+  const parts = rows
+    .filter((m) => String(m.body_text || '').trim())
+    .map((m) => {
+      const when = m.received_at
+        ? new Date(m.received_at).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/London' })
+        : '';
+      const who = m.from_name && m.from_address ? `${m.from_name} <${m.from_address}>` : m.from_address || m.from_name || (m.direction === 'out' ? 'You' : 'Sender');
+      const quotedBody = String(m.body_text || '').trim().slice(0, 6000).split('\n').map((line) => `> ${line}`).join('\n');
+      return `On ${when}, ${who} wrote:\n${quotedBody}`;
+    });
+  return parts.join('\n\n').slice(0, 24000);
+}
+
+const sendPayload = (draft, email, settings, quoted = '') => ({
+  action: 'send_email', draftId: draft.id, emailId: email.id, to: draft.to_addresses, subject: draft.subject,
+  body: quoted ? `${String(draft.body || '').trimEnd()}\n\n${quoted}` : draft.body,
   inReplyTo: email.message_id, mailbox: draft.from_mailbox || email.mailbox,
   ...(draft.from_mailbox ? { account: draft.from_mailbox } : {}), via: settings.sendVia,
 });
@@ -1813,9 +1844,10 @@ export async function proposeDraft(db, emailId, fields, { actor, notify = null, 
   const settings = await emailSettings(db);
   const { email } = await getEmail(db, emailId);
   const draft = await createDraft(db, emailId, { ...fields, source: 'ai' }, { actor });
+  const quoted = await formatQuotedThread(db, email);
   const a = await createApproval(db, {
     kind: 'email', executor: settings.sendVia || 'hermes', title: `Reply to ${email.from_name || email.from_address}: ${email.subject || '(no subject)'}`,
-    summary: draft.body.slice(0, 4000), payload: sendPayload(draft, email, settings), record_type: 'email', record_id: emailId,
+    summary: draft.body.slice(0, 4000), payload: sendPayload(draft, email, settings, quoted), record_type: 'email', record_id: emailId,
   }, { actor, notify, way });
   if (a.status !== 'pending') {
     // Settings › Message approval lets suggested replies go without asking.
@@ -1852,8 +1884,9 @@ export async function editReply(db, id, body, {actor}) {
   return db.transaction(async tx => {
     const draft = await saveDraft(tx,id,body,{actor});
     if (draft.status === 'proposed' && draft.approval_id) {
-      const email = (await tx.query('SELECT id,message_id,mailbox FROM emails WHERE id=$1',[draft.email_id])).rows[0];
-      const payload = sendPayload(draft,email,await emailSettings(tx));
+      const email = (await tx.query('SELECT id,message_id,mailbox,thread_ref,received_at,from_name,from_address,direction,body_text FROM emails WHERE id=$1',[draft.email_id])).rows[0];
+      const quoted = await formatQuotedThread(tx, email);
+      const payload = sendPayload(draft,email,await emailSettings(tx),quoted);
       const result = await tx.query(`UPDATE approvals SET payload=$2, summary=$3, updated_at=now()
         WHERE id=$1 AND status='pending' AND payload->>'draftId'=$4 RETURNING id`,
         [draft.approval_id,JSON.stringify(payload),draft.body.slice(0,4000),draft.id]);
@@ -1871,7 +1904,8 @@ export async function sendDraft(db, id, body = {}, { actor, notify = null }) {
   if (!d.body.trim()) throw badRequest('The email is empty');
   const settings = await emailSettings(db);
   const { email } = await getEmail(db, d.email_id);
-  const payload = sendPayload(d, email, settings);
+  const quoted = await formatQuotedThread(db, email);
+  const payload = sendPayload(d, email, settings, quoted);
   let approvalId = d.approval_id;
   const pending = approvalId ? (await db.query("SELECT id FROM approvals WHERE id = $1 AND status = 'pending'", [approvalId])).rows[0] : null;
   // One already waiting has been read here, so pressing Send approves it. A new one waits if email asks first.

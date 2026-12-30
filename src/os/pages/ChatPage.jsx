@@ -756,15 +756,15 @@ function agentLabel(agent, connections = []) {
 // ---------------------------------------------------------------- panel on every page
 
 /** "Ask": a chat bubble at the bottom right of every page, above the menu on phones (F-281). */
-export function ChatLauncher({ hideOnPhone }) {
+export function ChatLauncher({ hideOnPhone, sidebarCollapsed = false }) {
   const session = useSession();
   if (session.status !== 'ready' || !session.isOwner) return null;
-  return <ContextChat key={[session.me?.user?.id,session.entityId].join('/')} hideOnPhone={hideOnPhone} canOpenAsk={session.canOpen('ask')}/>;
+  return <ContextChat key={[session.me?.user?.id,session.entityId].join('/')} hideOnPhone={hideOnPhone} canOpenAsk={session.canOpen('ask')} sidebarCollapsed={sidebarCollapsed} />;
 }
 
 const LAST_CHAT = 'nectar:last-chat';
 
-function ContextChat({ hideOnPhone, canOpenAsk }) {
+function ContextChat({ hideOnPhone, canOpenAsk, sidebarCollapsed = false }) {
   const [task,setTask] = useState(null);
   const [reviewPlan,setReviewPlan] = useState(false);
   const [question,setQuestion] = useState(null); // asked from the search box: { id, text }
@@ -816,42 +816,53 @@ function ContextChat({ hideOnPhone, canOpenAsk }) {
     window.addEventListener('nectar:ask', asked);
     return () => window.removeEventListener('nectar:ask', asked);
   }, [setConvo]);
+  useEffect(() => {
+    const toggle = () => {
+      setQuestion(null);
+      setTask(null);
+      setReviewPlan(false);
+      setOpen((was) => !was);
+    };
+    window.addEventListener('nectar:toggle-chat', toggle);
+    return () => window.removeEventListener('nectar:toggle-chat', toggle);
+  }, []);
   // Beside the page on a computer, so Tab can still leave it.
   const panel = useRef(null);
-  const launcher = useRef(null);
-  useDialogFocus(panel, open, { trap: false, back: launcher });
-  const keyboardOpen = useMobileKeyboardOpen();
-  const launch = () => { setQuestion(null); setTask(null); setReviewPlan(false); setOpen(true); };
+  useDialogFocus(panel, open, { trap: false });
   return (
     <Fragment>
-      {!open && !keyboardOpen && createPortal(
-        <button ref={launcher} type="button" onClick={launch} aria-label="Ask the assistant" title="Ask the assistant"
-          className={cx('fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] right-3.5 z-30 h-11 w-11 items-center justify-center gap-1.5 rounded-full rounded-br-md bg-solid text-sm font-semibold text-white shadow-float hover:bg-solid-soft lg:bottom-4 lg:w-auto lg:px-4 no-print', hideOnPhone ? 'hidden lg:flex' : 'flex')}>
-          <Glyph name="ai" filled className="!h-5 !w-5 text-brand-bright" /><span className="hidden lg:inline">Ask</span>
-        </button>,
-        document.body,
-      )}
       {open && createPortal(
         <div
-          className="fixed inset-0 z-[110] flex items-end bg-scrim/45 backdrop-blur-[1px] sm:pointer-events-none sm:block sm:bg-transparent sm:backdrop-blur-none no-print"
+          className="fixed inset-0 z-[110] flex items-end bg-scrim/45 backdrop-blur-[1px] lg:pointer-events-none lg:block lg:bg-transparent lg:backdrop-blur-none no-print"
           onClick={() => setOpen(false)}
         >
-          <section ref={panel} tabIndex={-1} role="dialog" data-assistant="" onClick={(e) => { e.stopPropagation(); followed(e); }} aria-label="Assistant" className="flex h-[90dvh] w-full flex-col overflow-hidden rounded-t-2xl border border-line bg-elevated shadow-float outline-none sm:pointer-events-auto sm:fixed sm:bottom-3 sm:right-3 sm:h-[min(620px,calc(100dvh-24px))] sm:w-[420px] sm:rounded-xl">
+          <section
+            ref={panel}
+            tabIndex={-1}
+            role="dialog"
+            data-assistant=""
+            onClick={(e) => { e.stopPropagation(); followed(e); }}
+            aria-label="Assistant"
+            className={cx(
+              'flex h-[90dvh] w-full flex-col overflow-hidden rounded-t-2xl border border-line bg-elevated shadow-float outline-none lg:pointer-events-auto lg:fixed lg:inset-y-0 lg:h-dvh lg:w-[390px] lg:rounded-none lg:border-y-0 lg:border-l-0 lg:border-r',
+              sidebarCollapsed ? 'lg:left-[64px]' : 'lg:left-[232px]',
+            )}
+          >
             <header className="flex shrink-0 items-center justify-between gap-2 border-b border-line px-4 py-2.5">
               <div className="min-w-0">
                 <p className="flex items-center gap-1.5 font-display text-base font-semibold leading-snug text-ink"><MaestroPortrait />Assistant</p>
                 {cfg?.agent && <p className="truncate text-xs leading-snug text-muted">{cfg.sendPageContext === false ? 'page sharing off' : 'page sharing available'}</p>}
               </div>
-              <div className="flex shrink-0 items-center gap-1.5">
+              <div className="flex shrink-0 items-center gap-1">
                 <IconButton icon="mic" label="Talk to Property Maestro" onClick={() => window.dispatchEvent(new Event('nectar:voice-maestro'))} />
-                {convo && <Button onClick={() => setConvo(null)}>New</Button>}
-                {canOpenAsk && <TextButton data-leave="" href="#/ask" onClick={() => setOpen(false)} className="whitespace-nowrap px-1.5">Documents</TextButton>}
-                <TextButton data-leave="" href={convo ? `#/chat/${convo}` : '#/chat'} onClick={() => setOpen(false)} className="whitespace-nowrap px-1.5">Full page</TextButton>
+                {convo && <Button onClick={() => setConvo(null)}>New chat</Button>}
+                {canOpenAsk && <IconButton icon="clip" label="Documents" onClick={() => { setOpen(false); window.location.hash = '#/ask'; }} />}
+                <IconButton icon="external" label="Full page" onClick={() => { setOpen(false); window.location.hash = convo ? `#/chat/${convo}` : '#/chat'; }} />
                 <IconButton icon="close" label="Close chat" onClick={() => setOpen(false)} />
               </div>
             </header>
             {problem ? <div className="p-3"><ErrorNotice error={problem} onRetry={load}/></div> : !cfg ? <Loading /> : !cfg.agent && !cfg.connections?.length ? <div className="p-3"><NotSetUp /></div> : (
-              <div className="min-h-0 flex-1 p-3 pb-safe sm:pb-3">
+              <div className="min-h-0 flex-1 p-3 pb-safe lg:pb-3">
                 <Conversation key={question?.id || task?.recordId || "screen"} ask={question} context={cfg.sendPageContext === false ? null : task} conversationId={convo} onConversation={setConvo} onMissing={() => setConvo(null)} compact withContext={cfg.sendPageContext !== false} reviewPlan={reviewPlan} />
               </div>
             )}

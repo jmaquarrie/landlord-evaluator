@@ -356,6 +356,7 @@ function Issued({ invoice: v, setInvoice, then }) {
   const [voiding, setVoiding] = useState(false);
   const undo = () => post('freeagent-undo', { expect: v.freeagent_undo });
   const copy = () => run('copy', async () => navigate(`/invoice/${(await api.post(at(v.id, '/copy'), {})).id}`));
+  const revise = () => run('revise', async () => navigate(`/invoice/${(await api.post(at(v.id, '/revise'), {})).id}`));
   const markSent = () => run('sent', async () => { await api.post(`/api/freeagent/invoices/${v.freeagent_invoice_id}/mark-sent`, {}); setInvoice(await api.get(at(v.id))); toastSaved(); });
   const print = () => run('print', async () => { const { blob, name } = await fileAt(at(v.id, '/pdf')); await printPdf(blob, name); });
   const { word, tone } = invoiceState(v, todayIso());
@@ -369,11 +370,13 @@ function Issued({ invoice: v, setInvoice, then }) {
     <>
       <PageHeader title={v.number} main={byHand ? { label: 'Mark paid', onClick: paid, disabled: !!busy } : undefined}
         actions={<>
+          {v.status === 'issued' && <Button disabled={!!busy} onClick={revise}>{busy === 'revise' ? 'Creating…' : 'Edit'}</Button>}
           <Button disabled={!!busy} onClick={() => run('pdf', () => saveFrom(at(v.id, '/pdf')))}>{busy === 'pdf' ? 'Saving…' : 'Save PDF'}</Button>
           {live && <Button disabled={!!busy} onClick={() => setEmailing(true)}>Email</Button>}
         </>}
         menu={[
           { label: 'Print', icon: 'print', onClick: print },
+          v.status === 'paid' && { label: 'Edit (new version)', icon: 'edit', disabled: true, hint: 'Mark unpaid first to edit' },
           { label: 'Copy to a new invoice', icon: 'copy', onClick: copy },
           v.status === 'issued' && !inBooks && !v.freeagent_removed && v.freeagent_entity_id && { label: 'Add to FreeAgent', icon: 'add', disabled: !!busy, onClick: () => post('freeagent') },
           live && inBooks && v.freeagent_status === 'Draft' && { label: 'Mark as sent in FreeAgent', icon: 'check', disabled: !!busy, onClick: markSent },

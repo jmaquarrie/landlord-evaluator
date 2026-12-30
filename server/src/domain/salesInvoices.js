@@ -314,6 +314,32 @@ export async function copySale(db, id, { actor }) {
   return createDraft(db, row, { actor });
 }
 
+/** Creates a new versioned draft from an issued invoice, keeping the previous version in history (F-730). */
+export async function reviseSale(db, id, { actor }) {
+  const sale = await getSale(db, id);
+  if (sale.status === 'paid') throw conflict('Paid invoices cannot be edited. Mark unpaid first.');
+  if (sale.status !== 'issued') throw conflict('Only an issued invoice can be revised.');
+  const baseNum = String(sale.number || '').replace(/-v\d+$/i, '');
+  const match = /-v(\d+)$/i.exec(String(sale.number || ''));
+  const nextVer = (match ? Number(match[1]) : 1) + 1;
+  const nextNumber = baseNum ? `${baseNum}-v${nextVer}` : null;
+  const { number: _n, ...row } = sale;
+  const draft = await createDraft(db, { ...row, ...(nextNumber ? { number: nextNumber } : {}) }, { actor });
+  await db.query(
+    "UPDATE sales_invoices SET status = 'void', void_reason = $2, updated_at = now() WHERE id = $1",
+    [id, `Superseded by ${draft.number || 'new version'}`],
+  );
+  await audit(db, {
+    actor,
+    action: 'revise',
+    recordType: 'sales_invoices',
+    recordId: id,
+    before: { status: sale.status, number: sale.number },
+    after: { status: 'void', superseded_by: draft.id, new_number: draft.number },
+  });
+  return draft;
+}
+
 // ----- FreeAgent -----
 
 /** Puts an issued invoice in the sender's FreeAgent account as a draft with the same number. A refusal is kept on the invoice to try again. */

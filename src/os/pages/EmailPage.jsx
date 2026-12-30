@@ -5,7 +5,7 @@ import RecordRecipe from '../components/RecordRecipe.jsx';
 // Email: mail from the domains in Settings > Email, with AI drafts, chat about an email, and
 // sending through the approval queue (Hermes or n8n sends). Server: server/src/routes/email.js.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Card, Notice, Select, Tag, TextArea, TextInput, Toggle, cx, IconButton, TextButton, BackLink, Input, Picker, Heading, Avatar } from '../../components/ui.jsx';
+import { Button, Card, Modal, Notice, Select, Tag, TextArea, TextInput, Toggle, cx, IconButton, TextButton, BackLink, Input, Picker, Heading, Avatar } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 import { ActionsMenu, ErrorNotice, Loading, PageHeader, RequireServer, SkeletonDetail, SkeletonList } from '../components.jsx';
@@ -544,6 +544,7 @@ function EmailMessage({ id, open, timeline, version, targets, tagChoices, remind
   const [chat, setChat] = useState(false);
   const [addingContact, setAddingContact] = useState(false);
   const [addingTask, setAddingTask] = useState(false);
+  const [replying, setReplying] = useState(false);
   const [convo, setConvo] = useState(() => sessionStorage.getItem(`email-chat:${id}`) || null);
   const [newTag, setNewTag] = useState('');
   const [addingNewTag, setAddingNewTag] = useState(false);
@@ -716,7 +717,7 @@ function EmailMessage({ id, open, timeline, version, targets, tagChoices, remind
             <RecordRecipe type="email" record={e} allowRecipe={e.direction!=='out'}
               ignore={e.status !== 'ignored' && <Button onClick={() => patch({ status: 'ignored' })}>Ignore</Button>}>
               {!e.known_contact && e.counterpart && can('contacts') && <Button onClick={() => setAddingContact(true)}>Create contact</Button>}
-              {!open && <Button onClick={() => navigate(`/email/${id}`)}>Reply to this email</Button>}
+              <Button onClick={() => setReplying(true)}>Reply to this email</Button>
               {canOpen('chat') && <Button onClick={() => setChat((c) => !c)}>{chat ? 'Hide chat' : 'Ask AI'}</Button>}
               {can('calendar') && <Button onClick={() => navigate(`/viewings?event=1&email=${encodeURIComponent(id)}`)}>New event or viewing</Button>}
               {can('work') && <Button onClick={() => setAddingTask(true)}>Add task</Button>}
@@ -891,6 +892,17 @@ function EmailMessage({ id, open, timeline, version, targets, tagChoices, remind
       {proposedInvoice && <ProposedInvoice invoice={proposedInvoice} set={(patch) => setProposedInvoice({ ...proposedInvoice, ...patch })} properties={targets.data?.properties || []}
         busy={confirmingInvoice} error={error} save={confirmInvoice} onClose={() => setProposedInvoice(null)} />}
 
+      {replying && (
+        <Modal open wide title={`Reply to ${e.from_name || e.from_address || 'this email'}`} onClose={() => setReplying(false)}>
+          <DraftCard
+            email={e}
+            accounts={d.accounts}
+            draft={(d.drafts || []).find((x) => ['draft', 'proposed', 'failed'].includes(x.status))}
+            archived={(d.drafts || []).filter((x) => x.status === 'archived')}
+            onChanged={() => { reload(); }}
+          />
+        </Modal>
+      )}
       {addingTask && <CreateTaskModal email={e} onClose={() => setAddingTask(false)} onCreated={() => { reload(); }} />}
       {addingContact && (
         <AddContactModal email={e} onClose={() => setAddingContact(false)}
@@ -1138,7 +1150,7 @@ function DraftCard({ email, accounts, draft, archived = [], onChanged }) {
           <Button disabled={!!busy} onClick={ask}>{busy === 'ai' ? 'Drafting…' : 'Redraft'}</Button>
         </div>
         <p className="text-xs text-muted">
-          Saved in Drafts. {asks ? 'Send puts it in your approval queue before it leaves your mailbox.' : 'Send sends straight from your mailbox.'}
+          Saved in Drafts. {asks ? 'Send puts it in your approval queue before it leaves your mailbox.' : 'Send sends straight from your mailbox.'} The full previous thread is included automatically below your message when sent.
         </p>
       </div>
     </Card>
