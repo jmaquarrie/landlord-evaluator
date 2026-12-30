@@ -5,7 +5,7 @@ import { sentBy } from '../domain/sendGate.js';
 import { addressesIn } from '../domain/emails.js';
 import { invoiceFile } from '../domain/salesInvoices.js';
 import { badRequest } from '../domain/errors.js';
-import { audit } from '../domain/records.js';
+import { audit } from '../domain/audit.js';
 import { chatJson } from '../domain/ai.js';
 // Email section (owner only). Hermes or n8n posts messages to /api/email/intake with the automation
 // token; the owner reads them, drafts, sends (an approval Hermes/n8n carries out) and files documents.
