@@ -7,6 +7,7 @@ import { chatJson } from '../ai.js';
 import { audit } from '../audit.js';
 import { agencies } from '../agencies.js';
 import { badRequest, notFound } from '../errors.js';
+import { publishEvent } from '../events.js';
 import { complete, createApproval } from '../approvals.js';
 import { clearanceFor } from '../sendGate.js';
 import { newId, today } from '../ids.js';
@@ -347,6 +348,14 @@ export async function processCallEvent(
     urgent: savedCall.triage?.urgency === 'urgent',
     status: savedCall.status || null,
   })).catch(() => {});
+
+  publishEvent('call', {
+    resource: 'calls',
+    id: savedCall.id,
+    direction: savedCall.direction || null,
+    status: savedCall.status || null,
+    urgent: savedCall.triage?.urgency === 'urgent',
+  }, { ownerOnly: false });
 
   if (actions.includes('push')) {
     const pushPayload = {
@@ -1488,6 +1497,9 @@ export async function syncVapiCalls(
     after: { total: callList.length, added, updated, skipped },
   });
 
+  if (added > 0 || updated > 0) {
+    publishEvent('call', { resource: 'calls', action: 'sync', added, updated }, { ownerOnly: false });
+  }
   return { ok: true, total: callList.length, added, updated, skipped, syncedAt };
 }
 

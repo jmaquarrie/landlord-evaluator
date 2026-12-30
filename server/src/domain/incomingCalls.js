@@ -7,6 +7,7 @@ import { createPublicKey, verify } from 'node:crypto';
 import { audit } from './audit.js';
 import { directCallSettings, telnyxKey, telnyxLogin, telnyxToken, removeTelnyxLogin } from './directCalls.js';
 import { badRequest, conflict, notFound } from './errors.js';
+import { publishEvent } from './events.js';
 import { newId } from './ids.js';
 import { normalizePhone } from './phone.js';
 import { publicUrl } from './publicUrl.js';
@@ -166,6 +167,7 @@ export async function answerIncoming(db, id, body, { actor }) {
     VALUES ($1, 'inbound', 'telnyx', $2, $3, $4, $5, $6, 'Inbound caller', now(), 'queued', 'Call in progress', 'read')`,
   [callId, `incoming-${call.id}`, call.from_number, call.to_number, contact?.id || null, contact?.company_id || null]);
   await audit(db, { actor, action: 'create', recordType: 'calls', recordId: callId, after: { provider: 'telnyx', direction: 'inbound', phone: call.from_number, contact_id: contact?.id || null } });
+  publishEvent('call', { resource: 'calls', id: callId, status: 'queued' }, { ownerOnly: false });
   return { id: callId };
 }
 
@@ -181,6 +183,7 @@ export async function keepMissedCalls(db, now = new Date()) {
       VALUES ($1, 'inbound', 'telnyx', $2, $3, $4, $5, $6, 'Inbound caller', $7, 'no_answer', 'They rang and it was not answered in the browser.', 'new')`,
     [id, `incoming-${call.id}`, call.from_number, call.to_number, contact?.id || null, contact?.company_id || null, call.created_at]);
     await db.query('UPDATE incoming_calls SET call_id = $2 WHERE id = $1', [call.id, id]);
+    publishEvent('call', { resource: 'calls', id, status: 'no_answer' }, { ownerOnly: false });
   }
   return rows.length;
 }

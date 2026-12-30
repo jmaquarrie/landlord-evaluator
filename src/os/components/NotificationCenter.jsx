@@ -67,21 +67,28 @@ export function NotificationCenterProvider({ children }) {
 
   useEffect(() => {
     if (session.status !== 'ready') return undefined;
+    let pending = null;
     const onRefresh = () => load({ includeDismissed: showDismissed, silent: true });
+    const scheduleRefresh = () => {
+      if (document.visibilityState === 'hidden') return;
+      clearTimeout(pending);
+      pending = setTimeout(onRefresh, 250);
+    };
     const onFocus = () => {
       if (document.visibilityState === 'visible') onRefresh();
     };
-    window.addEventListener('nectar:notifications', onRefresh);
-    window.addEventListener('nectar:approvals', onRefresh);
-    window.addEventListener('focus', onRefresh);
+    window.addEventListener('nectar:notifications', scheduleRefresh);
+    window.addEventListener('nectar:approvals', scheduleRefresh);
+    window.addEventListener('focus', onFocus);
     document.addEventListener('visibilitychange', onFocus);
     const timer = setInterval(() => {
       if (document.visibilityState === 'visible') onRefresh();
     }, POLL_INTERVAL_MS);
     return () => {
-      window.removeEventListener('nectar:notifications', onRefresh);
-      window.removeEventListener('nectar:approvals', onRefresh);
-      window.removeEventListener('focus', onRefresh);
+      clearTimeout(pending);
+      window.removeEventListener('nectar:notifications', scheduleRefresh);
+      window.removeEventListener('nectar:approvals', scheduleRefresh);
+      window.removeEventListener('focus', onFocus);
       document.removeEventListener('visibilitychange', onFocus);
       clearInterval(timer);
     };
