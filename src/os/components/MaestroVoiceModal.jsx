@@ -61,16 +61,18 @@ function VoiceWaveform({ mode, levels }) {
       className="relative flex h-48 w-full items-center justify-center overflow-hidden rounded-xl bg-neutral-950 sm:h-56"
       style={{ backgroundColor: '#050506' }}
     >
-      {/* Layer 1: GPU-composited studio 3D monochrome bust behind the glass */}
-      <MaestroPresenceCanvas />
+      {/* Layer 1: real-time GPU-rendered 3D monochrome bust behind the glass */}
+      <MaestroPresenceCanvas mode={mode} />
 
       {/* Layer 2: floating frosted glass pane matching the approved studio render */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-x-3 inset-y-2.5 rounded-xl border border-white/15 sm:inset-x-4 sm:inset-y-3"
         style={{
+          backdropFilter: 'blur(1.7px)',
+          WebkitBackdropFilter: 'blur(1.7px)',
           background:
-            'radial-gradient(ellipse 80% 75% at 50% 45%, rgba(255,255,255,0.03) 0%, rgba(24,24,28,0.18) 65%, rgba(6,6,8,0.44) 100%), linear-gradient(155deg, rgba(255,255,255,0.09) 0%, rgba(255,255,255,0.015) 36%, rgba(255,255,255,0.04) 100%)',
+            'radial-gradient(ellipse 80% 75% at 50% 45%, rgba(255,255,255,0.025) 0%, rgba(24,24,28,0.16) 65%, rgba(6,6,8,0.42) 100%), linear-gradient(155deg, rgba(255,255,255,0.08) 0%, rgba(255,255,255,0.01) 36%, rgba(255,255,255,0.035) 100%)',
           boxShadow:
             'inset 0 1px 0 rgba(255,255,255,0.22), inset 0 -1px 0 rgba(255,255,255,0.06), 0 12px 36px rgba(0,0,0,0.45)',
         }}
@@ -82,7 +84,7 @@ function VoiceWaveform({ mode, levels }) {
       />
 
       {/* Layer 3: crisp unblurred beveled 3D-lit waveform bars floating in front of the glass */}
-      <div className="relative z-10 flex h-24 items-center justify-center gap-2 sm:h-28 sm:gap-2.5">
+      <div className="relative z-10 flex h-20 items-center justify-center gap-2 sm:h-24 sm:gap-2.5">
         {Array.from({ length: BAR_COUNT }, (_, i) => {
           const pct = Math.max(14, Math.min(100, Math.round(levels[i] ?? REST_HEIGHTS[i])));
           return (
