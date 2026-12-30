@@ -608,7 +608,13 @@ function PinnedPages({ row, onOpen, heading = 'Pinned' }) {
 
 /** Records you open every day have a coloured tile; every other page has its line picture. */
 const menuTints = ['bg-sky-100 text-sky-800', 'bg-violet-100 text-violet-800', 'bg-amber-100 text-amber-900', 'bg-emerald-100 text-emerald-800', 'bg-indigo-100 text-indigo-800'];
-const MenuPicture = ({ nav }) => (hasTile(nav.id) ? <RecordTile kind={nav.id} /> : <span className={cx('inline-flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-[5px] [&_svg]:h-3.5 [&_svg]:w-3.5', menuTints[Array.from(nav.id || nav.label || "").reduce((n, ch) => n + ch.charCodeAt(0), 0) % menuTints.length])}>{nav.icon}</span>);
+const MenuPicture = ({ nav }) => (
+  nav.id === 'settings'
+    ? <span className="inline-flex h-[18px] w-[18px] shrink-0 items-center justify-center text-menu-ink/75 [&_svg]:h-3.5 [&_svg]:w-3.5">{nav.icon}</span>
+    : hasTile(nav.id)
+      ? <RecordTile kind={nav.id} />
+      : <span className={cx('inline-flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-[5px] [&_svg]:h-3.5 [&_svg]:w-3.5', menuTints[Array.from(nav.id || nav.label || '').reduce((n, ch) => n + ch.charCodeAt(0), 0) % menuTints.length])}>{nav.icon}</span>
+);
 
 function Sidebar({ unused, active: here, settings, onNavigate, onOpenSearch, onOpenVoice, onOpenHelp, collapsed = false, onToggleCollapse }) {
   const active = menuPage(here);
@@ -650,10 +656,16 @@ function Sidebar({ unused, active: here, settings, onNavigate, onOpenSearch, onO
   const row = (on) => cx('relative flex items-center rounded-lg text-sm font-medium transition',
     collapsed ? 'justify-center p-2' : 'gap-2.5 px-2 py-1.5',
     on ? 'bg-menu-soft text-menu-ink' : 'text-menu-ink/80 hover:bg-menu-soft/70 hover:text-menu-ink');
+  const expandIcon = (
+    <svg viewBox="0 0 24 24" className="h-3.5 w-3.5 shrink-0 text-menu-ink/50" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" />
+    </svg>
+  );
   const item = (n) => (
     <a key={n.id} href={n.href} title={n.label} aria-label={n.label} onClick={leave} aria-current={active === n.id ? 'page' : undefined} className={row(active === n.id)}>
       <MenuPicture nav={n} />
       {!collapsed && <span className="min-w-0 flex-1 truncate">{n.label}</span>}
+      {!collapsed && n.id === 'strategy' && expandIcon}
       {badges[n.id]}
     </a>
   );
@@ -663,6 +675,7 @@ function Sidebar({ unused, active: here, settings, onNavigate, onOpenSearch, onO
     <a key={n.id} href={n.href} title={n.label} aria-label={n.label} onClick={leave} aria-current={active === n.id ? 'page' : undefined} className={flyoutRow(active === n.id)}>
       <MenuPicture nav={n} />
       <span className="min-w-0 flex-1 truncate">{n.label}</span>
+      {n.id === 'strategy' && expandIcon}
       {badges[n.id]}
     </a>
   );
@@ -1029,7 +1042,7 @@ function MobileMenu({unused, active: here, close, onOpenHelp, onOpenSearch}) {
         <div className="no-scrollbar flex shrink-0 items-center gap-1.5 overflow-x-auto border-b border-line px-1 pb-2.5">
           {quickCreate.map((it) => (
             <Button key={it.id} href={it.href} onClick={close}>
-              <span className="shrink-0 text-muted"><MenuPicture nav={it} /></span>
+              <span className="shrink-0"><MenuPicture nav={it} /></span>
               {it.label}
             </Button>
           ))}
@@ -1047,7 +1060,7 @@ function MobileMenu({unused, active: here, close, onOpenHelp, onOpenSearch}) {
               <li key={d.label}>
                 <div className="flex items-center">
                   <a href={pages[0].href} onClick={close} aria-current={here ? 'page' : undefined} className={cx('flex min-h-[48px] flex-1 items-center gap-3 px-2 text-base', here ? 'font-semibold text-ink' : 'font-medium text-ink')}>
-                    <span className="text-muted"><MenuPicture nav={pages[0]} /></span>{d.label}
+                    <span className="shrink-0"><MenuPicture nav={pages[0]} /></span>{d.label}
                   </a>
                   {pages.length > 1 && <IconButton icon={openGroup === d.label ? 'down' : 'right'} label={`Show ${d.label} pages`} aria-expanded={openGroup === d.label} onClick={() => setOpenGroup(openGroup === d.label ? null : d.label)} />}
                 </div>

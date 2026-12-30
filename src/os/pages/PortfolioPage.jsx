@@ -485,14 +485,19 @@ function EntitiesTab() {
       </div>
     );
   };
+  const [addingPerson, setAddingPerson] = useState(false);
+  const newPersonBtn = session.isOwner && <Button onClick={() => setAddingPerson(true)}>New person</Button>;
   return (
     <>
-      <PageHeader title="Owners" main={session.isOwner && { label: 'New entity', onClick: () => setAdding(true) }} />
+      <PageHeader
+        title="Owners"
+        actions={newPersonBtn}
+        main={session.isOwner && { label: 'New entity', onClick: () => setAdding(true) }}
+      />
       <ListFrame>
         <ListBar
           filters={[{ key: 'kind', label: 'Type', value: kind, off: '', options: [{ value: '', label: 'All types' }, ...ENTITY_KINDS], onChange: setKind }]}
-          search={{ label: 'Search entities', placeholder: 'Search entities', value: q, onChange: setQ }}
-          onClear={q || kind ? () => { setQ(''); setKind(''); } : undefined}
+          onClear={kind ? () => setKind('') : undefined}
           facts={`${rows.length} ${rows.length === 1 ? 'entity' : 'entities'}`}
         />
         <ErrorNotice error={ownership.error} />
@@ -518,6 +523,7 @@ function EntitiesTab() {
         />
       </ListFrame>
       {adding && <EntityModal onClose={() => setAdding(false)} onSaved={async (e) => { await session.reload(); navigate(`/entity/${e.id}`); }} />}
+      {addingPerson && <PersonModal person={null} onClose={() => setAddingPerson(false)} onSaved={() => { setAddingPerson(false); window.location.reload(); }} />}
     </>
   );
 }
@@ -591,12 +597,8 @@ function PeopleTab() {
       <ListFrame>
         <ListBar
           first={false}
-          search={{ label: 'Search people', placeholder: 'Search people', value: q, onChange: setQ }}
-          onClear={q ? () => setQ('') : undefined}
           facts={`${rows.length} ${rows.length === 1 ? 'person' : 'people'}`}
-        >
-          {session.isOwner && <Button onClick={() => setEditing({})}>New person</Button>}
-        </ListBar>
+        />
         <ErrorNotice error={people.error} />
         {people.loading ? <div className="p-4"><Loading /></div> : (
           <ListTable
