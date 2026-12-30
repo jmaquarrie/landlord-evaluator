@@ -261,7 +261,7 @@ describe('empty homes and rent received by hand (F-626)', () => {
     const range = { property_id: propB.id, from: '2026-01', to: '2026-03' };
     const preview = (await call('GET', '/api/rent-ledger/preview?' + new URLSearchParams(range), undefined, owner)).body;
     expect(preview.changes.filter(r => !r.after).map(r => r.period_month)).toEqual(['2026-03']);
-    expect(await months(propB.id)).toContain('2026-03');
+    expect((await db.query('SELECT id FROM rent_ledger_entries WHERE id = $1', [preview.changes.find(r => !r.after).id])).rows).toHaveLength(1);
     const applied = await call('POST', '/api/rent-ledger/apply', { ...range, revision: preview.revision }, owner);
     expect(applied.body.removed).toBe(1);
     expect(await months(propB.id)).toEqual(['2026-01', '2026-02']);
