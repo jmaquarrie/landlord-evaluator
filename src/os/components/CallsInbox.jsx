@@ -83,7 +83,9 @@ export function DirectionIcon({ direction }) {
  * High-visibility strip at the very top of Today for pending approvals.
  * Renders null when there are no pending approvals.
  */
-export function PendingApprovalsStrip({ onChanged, cards, recordPath }) {
+export function PendingApprovalsStrip({ onChanged, cards, recordPath, focus = false }) {
+  const [selected, setSelected] = useState();
+  const [showAll, setShowAll] = useState(false);
   const { isAdmin } = useSession();
   const list = useLoad(() => api.get('/api/approvals', {
     status:'pending', limit:500, record_id:recordPath?.split('/').at(-1), view:recordPath ? undefined : 'today',
@@ -149,6 +151,9 @@ export function PendingApprovalsStrip({ onChanged, cards, recordPath }) {
   const sleeping = pending.filter(a => Date.parse(a.snoozed_until) > now)
     .sort((a,b) => Date.parse(a.snoozed_until) - Date.parse(b.snoozed_until));
   const items = pending.filter(a => !(Date.parse(a.snoozed_until) > now));
+  if (focus) items.sort((a, b) => (Date.parse(a.expires_at) || Infinity) - (Date.parse(b.expires_at) || Infinity));
+  const visible = focus && !showAll ? items.slice(0, 3) : items;
+  const active = selected === null ? null : visible.find(a => a.id === selected) || visible[0];
   if (!list.error && pending.length === 0) return said ? <div className="mb-3">{said}</div> : null;
   if (list.loading && !list.data) return null;
 
@@ -180,9 +185,14 @@ export function PendingApprovalsStrip({ onChanged, cards, recordPath }) {
   return (
     <section
       aria-label="Pending approvals" data-folded={cards?.hidden.includes('approvals')}
-      className="mb-3 rounded-xl border border-amber-300/80 bg-amber-50/70 p-2.5 shadow-card sm:p-3"
+      className={focus ? 'mb-3 border-b border-line pb-3' : 'mb-3 rounded-xl border border-amber-300/80 bg-amber-50/70 p-2.5 shadow-card sm:p-3'}
     >
-      <div className="mb-2 flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+      {focus ? <div className="mb-3 flex flex-wrap items-center gap-2">
+        <Heading as="h2">Needs your decision</Heading>
+        <Tag tone="neutral">{items.length}</Tag>
+        <span className="text-xs text-muted">Across portfolio</span>
+        {items.length > 3 && <TextButton className="ml-auto" onClick={() => setShowAll(!showAll)}>{showAll ? 'Show less' : 'View all'}</TextButton>}
+      </div> : <div className="mb-2 flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
         <div className="flex items-center gap-2">
           <span className="inline-block h-2 w-2 shrink-0 rounded-full bg-amber-500 ring-2 ring-amber-200" aria-hidden="true" />
           <button type="button" className="inline-flex items-center gap-1.5 text-sm font-semibold text-ink" aria-expanded={!cards?.hidden.includes('approvals')} onClick={()=>cards?.toggle('approvals')}>
@@ -196,7 +206,7 @@ export function PendingApprovalsStrip({ onChanged, cards, recordPath }) {
             Approval history
           </a>
         </div>}
-      </div>
+      </div>}
 
       {actionWindow}
       {said && <div className="mb-2">{said}</div>}
@@ -210,10 +220,33 @@ export function PendingApprovalsStrip({ onChanged, cards, recordPath }) {
       )}
 
       <div className="space-y-1.5">
-        {items.map((a) => {
+        {visible.map((a) => {
           const question = typeof a.payload?.question === 'string' && a.payload.question !== a.title ? a.payload.question : null;
           const isBusy = busyId === a.id;
           const href = recordPath ? null : decisionHref(a);
+          if (focus) {
+            const open = active?.id === a.id;
+            return <div key={a.id} className={cx('rounded-lg border-l-4 px-2.5 py-1', open ? 'border-brand bg-brand-soft/60 pb-3' : 'border-transparent hover:bg-paper')}>
+              <div className="flex items-center gap-2">
+                <button type="button" className="flex min-h-[44px] min-w-0 flex-1 items-center gap-2 text-left text-sm font-semibold" aria-expanded={open} onClick={() => setSelected(open ? null : a.id)}>
+                  <Glyph name={a.kind === 'email' ? 'mail' : a.payload?.action === 'add_lines' ? 'file' : 'flag'} className={cx('shrink-0', open ? 'text-brand' : 'text-muted')} />
+                  <span className="min-w-0 flex-1 break-words">{a.title}</span>
+                  <Caret open={open} />
+                </button>
+                <DecisionClock item={a} disabled={!!busyId} onClick={() => { setError(null); setSnooze(a); }} />
+              </div>
+              {open && <div className="sm:pl-6">
+                {question && <p className="break-words text-sm">{question}</p>}
+                <DecisionRun run={a.run} />
+                <DecisionDetails item={a} />
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  <Button variant="solid" disabled={!!busyId} onClick={() => { setError(null); setSaid(null); setActing(a.id); }}>{decisionVerb(a)}</Button>
+                  {href && <Button href={href}>Open record</Button>}
+                  <TextButton disabled={!!busyId} onClick={() => reject(a)}>{isBusy ? 'Saving…' : 'Reject'}</TextButton>
+                </div>
+              </div>}
+            </div>;
+          }
 
           return (
             <div

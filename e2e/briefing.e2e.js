@@ -10,6 +10,7 @@ test('business briefing opens directly without the retired weekly summary', asyn
     await route.fulfill({ response: res, json: body });
   });
   const errors = await open('/');
+  await page.getByRole('button', { name: 'Business briefing', exact: true }).click();
   const views = page.getByRole('navigation', { name: 'Briefing view' });
   await expect(views).toBeVisible();
   await expect(page.getByText(/^Rent is in and nothing is late/)).toHaveCount(0);
