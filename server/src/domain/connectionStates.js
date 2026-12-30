@@ -11,7 +11,7 @@ import { checkCompaniesHouse, companiesHouseStatus } from './companiesHouse.js';
 import { googleDirectStatus } from './googleDirect.js';
 import { connections as hermesConnections, listAgents } from './hermes.js';
 import { checkN8n, n8nStatus } from './n8nMail.js';
-import { fetchVapiResources, getProviderSecrets, recipeProviderSettings } from './recipes/providers.js';
+import { vapiHealth } from './recipes/vapiHealth.js';
 import { backupProblem, serverWatch } from './serverWatch.js';
 import { setting } from './settings.js';
 import { getWhatsappConfig } from './whatsapp.js';
@@ -86,16 +86,13 @@ async function n8n({ db, check }) {
   return { state: out.ok ? 'working' : 'problem', detail: out.message };
 }
 
-async function aiCalls({ db, env, fetchImpl, check }) {
-  const [cfg, secrets] = [await recipeProviderSettings(db, env), await getProviderSecrets(db, env)];
-  if (!secrets.vapiApiKey) return { state: 'off' };
-  if (cfg.calls !== 'vapi') return { state: 'ready', detail: 'The key is saved, but calls are only simulated' };
-  if (!check) return { state: 'ready', detail: 'Live calls are on' };
-  try {
-    const { phoneNumbers } = await fetchVapiResources({ apiKey: secrets.vapiApiKey, fetchImpl });
-    const found = phoneNumbers.some((p) => p.id === cfg.vapiPhoneNumberId);
-    return found ? { state: 'working', detail: 'Live calls are on' } : { state: 'problem', detail: 'The chosen phone number isn’t in Vapi' };
-  } catch (e) { return { state: 'problem', detail: e.message }; }
+async function aiCalls(ctx) {
+  const status = await vapiHealth(ctx);
+  if (status.issues.length) return { state: 'problem', detail: status.issues.join(' ') };
+  if (!status.configured) return { state: 'off' };
+  if (!status.live) return { state: 'ready', detail: 'The key is saved, but calls are only simulated' };
+  if (!status.checked) return { state: 'ready', detail: 'Live calls selected. Resources not yet verified.' };
+  return { state: 'working', detail: 'Vapi returned the selected resources. No test call was placed.' };
 }
 
 async function ownCalls({ db, env }) {

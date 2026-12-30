@@ -677,11 +677,14 @@ export async function fetchVapiResources({ apiKey, fetchImpl = fetch } = {}) {
   if (!aRes.ok) throw new Error(`Vapi assistants error (${aRes.status})`);
   if (!pRes.ok) throw new Error(`Vapi phone numbers error (${pRes.status})`);
   const [assistantsRaw, phonesRaw] = await Promise.all([aRes.json(), pRes.json()]);
-  const assistants = (Array.isArray(assistantsRaw) ? assistantsRaw : []).map((a) => ({
+  if (![assistantsRaw, phonesRaw].every(rows => Array.isArray(rows) && rows.every(r => typeof r?.id === 'string'))) {
+    throw new Error('Invalid Vapi resource list');
+  }
+  const assistants = assistantsRaw.map((a) => ({
     id: a.id,
     name: a.name || a.id,
   }));
-  const phoneNumbers = (Array.isArray(phonesRaw) ? phonesRaw : []).map((p) => ({
+  const phoneNumbers = phonesRaw.map((p) => ({
     id: p.id,
     number: p.number || p.sipUri || p.id,
     name: p.name || p.number || p.id,

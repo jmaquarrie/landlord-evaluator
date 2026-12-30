@@ -7,7 +7,7 @@ import { useDialogFocus } from '../lib/dialogFocus.js';
 
 export { Info };
 // Shared UI building blocks — ClickUp 3.0 inspired density, crisp micro-borders and mobile-friendly touch targets.
-import { Children, createContext, forwardRef, isValidElement, useContext, useEffect, useId, useRef, useState } from 'react';
+import { Children, createContext, forwardRef, isValidElement, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 
 export function cx(...parts) {
   return parts.filter(Boolean).join(' ');
@@ -1030,16 +1030,21 @@ export function Modal({ open, title, onClose, children, footer = <Button onClick
     if (startY != null && endY != null && endY - startY > 60) onClose();
   };
   useDialogFocus(panel, open, { field: true, within: '[data-dialog-body]' });
-  useEffect(() => {
-    if (!open) return undefined;
+  // Keep one listener for the lifetime of the visible dialog, including live refreshes.
+  const closeRef = useRef(onClose);
+  useLayoutEffect(() => { closeRef.current = onClose; }, [onClose]);
+  useLayoutEffect(() => {
+    if (!open || folded) return undefined;
     const onKey = (e) => {
-      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing || e.repeat) return;
       const dialogs = document.querySelectorAll('[role="dialog"]');
-      if (dialogs[dialogs.length - 1] === panel.current) onClose();
+      if (dialogs[dialogs.length - 1] !== panel.current) return;
+      e.preventDefault();
+      closeRef.current();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
+  }, [open, folded]);
   if (!open) return null;
   // A dialog opened from a menu is not in it.
   return <>{folded && createPortal(

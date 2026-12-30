@@ -1,6 +1,7 @@
 // Call record processing, phone normalization, contact/property matching,
 // triage rule evaluation, inbox actions, DNC enforcement, and retention purge.
 
+import { VAPI_RECOVERY_MS } from './vapiWindow.js';
 import { removedAmong } from '../removedImports.js';
 import { FULL_ACCESS } from '../access.js';
 import { chatJson } from '../ai.js';
@@ -1292,7 +1293,7 @@ export async function collectFinishedCalls(db, { vapi, onReport, onError = () =>
     SELECT id FROM call_records WHERE provider='vapi' AND status='queued' AND started_at > $1
     ORDER BY last_polled_at NULLS FIRST, started_at, id LIMIT 20 FOR UPDATE SKIP LOCKED
   ) UPDATE call_records c SET last_polled_at=clock_timestamp() FROM batch
-    WHERE c.id=batch.id RETURNING c.provider_call_id`, [new Date(now.getTime() - 86400000).toISOString()]);
+    WHERE c.id=batch.id RETURNING c.provider_call_id`, [new Date(now.getTime() - VAPI_RECOVERY_MS).toISOString()]);
   // The summary is written shortly after the call ends. A webhook, if there is one, gets to go first.
   const grace = vapi.reportsBack ? 180000 : 60000;
   let done = 0;
@@ -1390,8 +1391,8 @@ export async function syncVapiCalls(
 
     const existing = byId.get(parsed.providerCallId);
 
-    // One we just placed: collectFinishedCalls takes it, with its follow-up steps.
-    if (existing?.status === 'queued' && now.getTime() - Date.parse(existing.started_at) < 3600000) {
+    // Leave the full recovery window to collectFinishedCalls so history sync cannot skip follow-ups.
+    if (existing?.status === 'queued' && now.getTime() - Date.parse(existing.started_at) < VAPI_RECOVERY_MS) {
       skipped += 1;
       continue;
     }

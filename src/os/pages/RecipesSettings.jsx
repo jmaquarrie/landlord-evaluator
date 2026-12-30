@@ -794,23 +794,27 @@ function ProvidersCard({ canEdit }) {
             <p className="mb-2 text-xs text-muted">Saved settings and recent reports. This check places no calls and sends no messages.</p>
             <dl className="grid gap-x-5 sm:grid-cols-2">
               {[...vapiStatus.checks, ['Last verified Vapi report', vapiStatus.last.report ? new Date(vapiStatus.last.report).toLocaleString('en-GB') : 'None received'],
-                ['Call results, last 7 days', `${vapiStatus.last.delivered || 0} received${vapiStatus.callback ? `, ${vapiStatus.last.undelivered || 0} missed` : ''}`],
+                ['Call results, last 7 days', `${vapiStatus.last.delivered || 0} received${vapiStatus.signed ? `, ${vapiStatus.last.undelivered || 0} missed` : ''}`],
+                ['Awaiting call results', String(vapiStatus.last.pending || 0)],
                 ['Last transcript',vapiStatus.last.transcript ? new Date(vapiStatus.last.transcript).toLocaleString('en-GB') : 'None received']].map(([key,value]) =>
                 <div key={key} className="flex justify-between gap-3 border-t border-line py-2">
                   <dt>{key}</dt><dd className="text-right font-medium">{value}</dd>
                 </div>)}
             </dl>
-            {vapiStatus.callback && vapiStatus.last.undelivered > 0 && <Notice tone="warning">
+            {vapiStatus.signed && vapiStatus.last.undelivered > 0 && <Notice tone="warning">
               Vapi finished {vapiStatus.last.undelivered} call{vapiStatus.last.undelivered === 1 ? '' : 's'} this week without its report reaching NectarOS, so any recipe that starts from an inbound call did not run. Check that the Server URL and secret in Vapi match the address below.
             </Notice>}
             <p className="break-all text-xs text-muted">{vapiStatus.callback || 'No public address needed: NectarOS asks Vapi for the result after each call it makes. Recipes that start from an incoming call do need one.'}</p>
           </div>}
-          {vapiStatus?.error && <Notice tone="warning">{vapiStatus.error}</Notice>}
-          {vapiStatus && !vapiStatus.error && (
-            <Notice tone={vapiStatus.configured ? 'success' : 'warning'}>
-              {vapiStatus.configured
-                ? `Vapi API responded with ${assistants.length} assistant(s) and ${phoneNumbers.length} phone number(s).`
-                : 'Vapi API key is not configured on the server yet.'}
+          {vapiStatus?.last.expired > 0 && <Notice tone="warning">
+            {vapiStatus.last.expired} calls are past the 24-hour recovery window. Check their results in Vapi before calling again.
+          </Notice>}
+          {vapiStatus?.issues?.map(issue => <Notice key={issue} tone="warning">{issue}</Notice>)}
+          {vapiStatus && !vapiStatus.issues?.length && (
+            <Notice tone={vapiStatus.checked && vapiStatus.live ? 'success' : 'neutral'}>
+              {vapiStatus.checked
+                ? `Vapi returned ${assistants.length} assistants and ${phoneNumbers.length} phone numbers. ${vapiStatus.live ? 'Saved resources verified.' : 'Calls are simulated.'}`
+                : 'No Vapi key configured.'}
             </Notice>
           )}
 

@@ -41,6 +41,8 @@ it('waits for the call and its summary, then files it once', async () => {
   expect(await collect()).toBe(0);
   calls.a = { ...calls.a, status: 'ended', endedAt: ago(5), endedReason: 'customer-ended-call' };
   expect(await collect()).toBe(0);
+  // A long outage must not let history import skip the follow-up on recovery.
+  await db.query("UPDATE call_records SET started_at=$1 WHERE provider_call_id='a'", [ago(7200)]);
   // Opening the Calls page meanwhile must not take it first and skip the follow-up.
   await syncVapiCalls(db, { apiKey: 'k', fetchImpl, now });
   expect(await row('a')).toMatchObject({ status: 'queued', history_only: false });

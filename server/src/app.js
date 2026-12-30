@@ -293,7 +293,7 @@ export async function buildApp({ db, attachmentsDir, apiToken, staticDir, maxUpl
   });
   await app.register(notificationRoutes, { db });
   await app.register(serverWatchRoutes, { db, ...(agent.env ? { env: agent.env } : {}), timer: runAlerts, ...(fetchImpl ? { fetchImpl } : {}) });
-  await app.register(connectionRoutes, { db, storage, companiesHouseKey, env: agent.env || process.env, ...(fetchImpl ? { fetchImpl } : {}) });
+  await app.register(connectionRoutes, { db, runRecipes, storage, companiesHouseKey, env: agent.env || process.env, ...(fetchImpl ? { fetchImpl } : {}) });
   await app.register(briefRoutes, { db, env: agent.env || process.env, runAlerts, ...(fetchImpl ? { fetchImpl } : {}) });
   await app.register(autopilotRoutes, { db, env: agent.env || process.env, fetchImpl, storage, freeagentCfg: freeagent, runAutopilot });
   await app.register(googleDirectRoutes, { db, env: agent.env || process.env, fetchImpl, storage });
