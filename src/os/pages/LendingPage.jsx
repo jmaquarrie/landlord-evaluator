@@ -178,18 +178,20 @@ export function CapitalPlanner({ filter }) {
   const t = plan.totals;
   return (
     <div className="space-y-3 sm:space-y-4">
-      <Card>
-        <div className="flex flex-wrap items-end gap-4">
+      <Card
+        title="Assumptions"
+        info={`Rental cover needed: ${plan.cfg.icrCompanyPercent}% for companies, ${plan.cfg.icrPersonalPercent}% for personal names. Releases under ${gbp(plan.cfg.minReleaseGbp)} are not counted.`}
+      >
+        <div className="grid grid-cols-2 items-end gap-3 sm:flex sm:flex-wrap sm:gap-4">
           {PLAN_FIELDS.map((f) => (
-            <NumberInput key={f.key} className="w-40" label={f.label} kind={f.money ? 'money' : 'number'} suffix={f.suffix}
+            <NumberInput key={f.key} className="w-full sm:w-40" label={f.label} kind={f.money ? 'money' : 'number'} suffix={f.suffix}
               value={Number(what[f.key] ?? plan.cfg[f.key])} min={0} max={f.key === 'targetLtvPercent' ? 100 : undefined}
               onChange={(v) => setWhat((w) => ({ ...w, [f.key]: v }))} />
           ))}
           {Object.keys(what).length > 0 && <Button onClick={() => setWhat({})}>Back to settings</Button>}
-          <a className="ml-auto text-sm font-medium text-ink hover:underline" href={`#/lender-pack${filter.entity_id ? `?entity=${filter.entity_id}` : ''}`}>Open lender pack</a>
+          <a className="col-span-2 text-sm font-medium text-ink hover:underline sm:ml-auto" href={`#/lender-pack${filter.entity_id ? `?entity=${filter.entity_id}` : ''}`}>Open lender pack</a>
         </div>
         <p className="mt-3 text-xs text-muted">
-          Rental cover needed: {plan.cfg.icrCompanyPercent}% for companies, {plan.cfg.icrPersonalPercent}% for personal names. Releases under {gbp(plan.cfg.minReleaseGbp)} are not counted.{' '}
           Model future purchases in <a className="text-ink underline decoration-edge underline-offset-2" href="#/strategy">Strategy</a>.
         </p>
       </Card>

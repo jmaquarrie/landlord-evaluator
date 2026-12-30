@@ -11,6 +11,7 @@ import { confirmDialog } from '../ConfirmDialog.jsx';
 import { ActionsMenu, ErrorNotice, Loading, PageHeader, RequireServer, SkeletonDetail, SkeletonList } from '../components.jsx';
 import { ListFrame } from '../components/ListBar.jsx';
 import InboxBar, { withCount } from '../components/InboxBar.jsx';
+import ObjectActions from '../components/ObjectActions.jsx';
 import EmailFiles from '../components/EmailFiles.jsx';
 import { inboxChanged } from '../inboxCounts.js';
 import RemindMenu from '../components/RemindMenu.jsx';
@@ -76,7 +77,6 @@ function Email({ id }) {
   const [inbox, setInbox] = useState('');
   const [q, setQ] = useState('');
   const [term, setTerm] = useState('');
-  const [builderOpen, setBuilderOpen] = useState(false);
   const [qb, setQb] = useState({ domain: '', hasAttachment: false, from: '', tag: '', status: '' });
   const [actionBusy, setActionBusy] = useState(null);
   const [ticked, setTicked] = useState(() => new Set());
@@ -210,7 +210,6 @@ function Email({ id }) {
     if (qb.status) parts.push(`status:${qb.status}`);
     if (stripped) parts.push(stripped);
     setQ(parts.join(' '));
-    setBuilderOpen(false);
   };
 
   const clearQueryBuilder = () => {
@@ -221,7 +220,6 @@ function Email({ id }) {
     setTag('');
     setInbox('');
     setAttentionOnly(false);
-    setBuilderOpen(false);
   };
 
   const filtered = Boolean(q || type || tag || inbox || attentionOnly);
@@ -339,22 +337,23 @@ function Email({ id }) {
           ]}
           search={{ label: 'Search email', value: q, onChange: (value) => { if (!q.trim() && value.trim()) { setStatus('all'); setAttentionOnly(false); } setQ(value); } }}
           onClear={filtered ? clearQueryBuilder : undefined}>
-          <Button onClick={() => setBuilderOpen((o) => !o)} aria-expanded={builderOpen}>Filters</Button>
-          {builderOpen && (
-            <div className="panel-pop absolute right-0 top-full z-20 mt-1.5 w-80 max-w-[calc(100vw-2rem)] space-y-2.5 p-3">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-ink">More filters</span>
-                <IconButton icon="close" label="Close filters" onClick={() => setBuilderOpen(false)} />
-              </div>
+          <ObjectActions
+            keepOpen
+            label="More filters"
+            trigger={({ open, toggle }) => (
+              <Button aria-expanded={open} onClick={toggle}>Filters</Button>
+            )}
+          >
+            <div className="space-y-2.5 p-2">
               <TextInput label="From domain" placeholder="e.g. agent.co.uk" value={qb.domain} onChange={(v) => setQb({ ...qb, domain: v })} />
               <TextInput label="Sender" placeholder="Sender name or address" value={qb.from} onChange={(v) => setQb({ ...qb, from: v })} />
               <Toggle label="Has attachments" checked={qb.hasAttachment} onChange={(hasAttachment) => setQb({ ...qb, hasAttachment })} />
-              <div className="flex items-center justify-end gap-2 border-t border-line pt-1">
-                <Button onClick={clearQueryBuilder}>Clear</Button>
-                <Button variant="primary" onClick={applyQueryBuilder}>Apply</Button>
+              <div className="flex items-center justify-end gap-2 border-t border-line pt-2">
+                <Button data-close-menu="true" onClick={clearQueryBuilder}>Clear</Button>
+                <Button data-close-menu="true" variant="primary" onClick={applyQueryBuilder}>Apply</Button>
               </div>
             </div>
-          )}
+          </ObjectActions>
         </InboxBar>
         {/* On a phone the list is hidden behind the open email, so its messages show here. */}
         {selected && (undo || problem) && <div className="border-b border-line px-3 py-2 lg:hidden">{undoBar}<ErrorNotice error={problem} /></div>}

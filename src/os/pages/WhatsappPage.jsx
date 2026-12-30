@@ -353,12 +353,12 @@ function WhatsappInner({ phoneParam }) {
       <PageHeader
         title="WhatsApp"
         menu={[
-          session.isAdmin && { label: 'Setup', onClick: () => setSetupOpen(true) },
           currentSummary && !currentSummary.contact_id && session.can('contacts') && {
             label: 'Create contact', icon: 'people', onClick: () => navigate('/contacts?' + new URLSearchParams({ new: 'contact', phone: selected, name: currentSummary.sender_name || '' })),
           },
+          session.isAdmin && { label: 'Setup', icon: 'settings', onClick: () => setSetupOpen(true) },
         ]}
-        actions={session.isAdmin && <Button onClick={() => setLogOpen(true)}>Log message</Button>}
+        main={session.isAdmin && { label: 'Log message', onClick: () => setLogOpen(true) }}
       />
 
       <ListFrame>

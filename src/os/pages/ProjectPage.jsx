@@ -259,8 +259,8 @@ function Project({ id, address }) {
         {canWrite && <Button onClick={() => setEditingTask({ project_id: p.id, stage: prog.next?.stage || stageNames[0] || 'Tasks', work_state: 'todo' })}>Add task</Button>}
         <QuickNote type="project" record={p} canWrite={canWrite} onSaved={() => { project.reload(); tasks.reload(); }} />
         <RecordRecipe type="project" record={p} last={canWrite && <Button variant="danger" disabled={busy} onClick={() => archive(false)}>Archive project</Button>}>
-          {canWrite && <EventLink />}
           {canWrite && <Button onClick={() => setEditingProject(true)}>Edit project</Button>}
+          {canWrite && <EventLink />}
           {session.isOwner && repairActions(repair)}
         </RecordRecipe>
         <RecordOwner path="projects" id={p.id} owner={p.owner_user_id} canWrite={canWrite} onSaved={project.reload} />

@@ -12,7 +12,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { Button, Card, NumberInput, Notice, Select, Stat, TextInput, cx, TextButton, Heading, DataTable, Input, Picker, FigureRow } from '../../components/ui.jsx';
+import { Button, Card, Info, NumberInput, Notice, Select, Stat, TextInput, cx, TextButton, Heading, DataTable, Input, Picker, FigureRow } from '../../components/ui.jsx';
 import { useStore } from '../../state/store.jsx';
 import { canModel, earliestStart, projectReleases, scenario, simulate } from '../../lib/investor.js';
 import { uid } from '../../lib/format.js';
@@ -203,23 +203,22 @@ function Funds({ f, projects, releaseIds, pickRelease }) {
             </span>
           </a>
         ))}
-        <p className="text-xs text-muted">
-          Works include the higher of the budget or original estimate with contingency, less allocated spend. Confirm
-          the completion date and check any unallocated payments.
-        </p>
+        <div className="flex items-center gap-1.5">
+          <span className="text-xs font-medium text-muted">How works are calculated</span>
+          <Info>Works include the higher of the budget or original estimate with contingency, less allocated spend. Confirm the completion date and check any unallocated payments.</Info>
+        </div>
         {releases.length > 0 && (
           <>
-            <Heading size="label">Include scheduled project refinancing</Heading>
+            <div className="flex items-center gap-1.5">
+              <Heading size="label">Include scheduled project refinancing</Heading>
+              <Info>Optional estimates from the original appraisals and current task dates. Stress controls below apply to new deals only. These figures don’t change recorded borrowing.</Info>
+            </div>
             {releases.map((r) => (
               <label key={r.id} className="flex items-center gap-2">
                 <input type="checkbox" checked={releaseIds.includes(r.id)} onChange={() => pickRelease(r.id)} />
                 {r.name} · {money(r.amount)} estimated {period(r.due)}
               </label>
             ))}
-            <p className="text-xs text-muted">
-              Optional estimates from the original appraisals and current task dates. Stress controls below apply to new
-              deals only. These figures don’t change recorded borrowing.
-            </p>
           </>
         )}
         {f.opportunities.length > 0 && <Heading size="label">Potential releases outside this forecast</Heading>}
@@ -537,7 +536,10 @@ function BuyerPlan({ f, projects, goals, suggested }) {
         <div className="grid min-w-0 gap-3 sm:gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
           <section className="min-w-0">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <Heading>Purchase order · {selected.length} selected</Heading>
+              <div className="flex items-center gap-1.5">
+                <Heading>Purchase order · {selected.length} selected</Heading>
+                <Info>Select a deal to test its start date. Each earliest date keeps the others fixed and checks reserves through refinance within the next 12 months. Costs are set aside at each start and estimated refinance proceeds arrive at month end before the next purchase. No cash moves between buyers.</Info>
+              </div>
               {!!ids.length && (
                 <TextButton onClick={() => restoreEmpty()}>
                   Clear plan
@@ -639,10 +641,6 @@ function BuyerPlan({ f, projects, goals, suggested }) {
                 Add a deal to model a purchase
               </a>
             )}
-            <p className="mt-3 text-xs text-muted">
-              Select a deal to test its start date. Each earliest date keeps the others fixed and checks reserves
-              through refinance within the next 12 months.
-            </p>
           </section>
           <BalanceChart plan={plan} baseline={baseline} changed={changed} />
         </div>
@@ -654,8 +652,7 @@ function BuyerPlan({ f, projects, goals, suggested }) {
         )}
         <MonthTable plan={plan} />
         <p className="text-xs text-muted">
-          Costs are set aside at each start. Estimated refinance proceeds arrive at month end before the next purchase.
-          No cash moves between buyers. Starting a purchase from a deal changes the live project list.
+          Starting a purchase from a deal changes the live project list.
         </p>
         <div className="space-y-3">
           {goals

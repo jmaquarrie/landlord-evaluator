@@ -143,7 +143,7 @@ export default function DealMap({ rows, settings, onlyPassing, setOnlyPassing, s
           {groups.length ? (
             <MapCanvas groups={groups} label="Map of deals by postcode" say={say} Pin={Pin} Preview={Preview} Item={Item} />
           ) : (
-            <p className="p-5 text-sm text-muted">
+            <p className="p-3 text-sm text-muted sm:p-4">
               {selected.length ? 'No locations available for this selection.' : 'No deals match these filters.'}
             </p>
           )}

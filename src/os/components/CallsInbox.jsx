@@ -17,22 +17,10 @@ import ObjectActions from './ObjectActions.jsx';
 import { isWaiting } from './AsksFirst.jsx';
 import FormModal, { Fields } from './FormModal.jsx';
 
-const TZ = 'Europe/London';
+import { formatLondonDateTime } from '../format.js';
+export { formatLondonDateTime };
 
-export function formatLondonDateTime(iso, options) {
-  if (!iso) return '—';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '—';
-  return d.toLocaleString('en-GB', {
-    timeZone: TZ,
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    ...options,
-  });
-}
+const TZ = 'Europe/London';
 
 export function formatCallShortTime(iso) {
   if (!iso) return '—';
@@ -1004,7 +992,7 @@ export function RunRecipePickerModal({ call = null, email = null, onClose, onSta
   const pickRecipe = async (recipe) => {
     setLoadingModal(true);
     try {
-      const mod = await import('../pages/RecipesPage.jsx').catch(() => null);
+      const mod = await import('./StartRunModal.jsx').catch(() => null);
       if (mod?.StartRunModal) {
         setStartRunModalComp(() => mod.StartRunModal);
         setPickedRecipeId(recipe.id);

@@ -1,6 +1,6 @@
 import ObjectActions from './ObjectActions.jsx';
 import {ActivityButton} from '../components/Activity.jsx';
-import { lazy, Suspense, useState } from 'react';
+import { Children, lazy, Suspense, useState } from 'react';
 import { Button } from '../../components/ui.jsx';
 import { chooseOneShot } from './OneShotChooser.jsx';
 import { startCall } from './DirectCall.jsx';
@@ -9,7 +9,9 @@ import { noticeDialog } from '../ConfirmDialog.jsx';
 import { useSession } from '../session.jsx';
 
 const EnrolRecords = lazy(() => import('./EnrolRecords.jsx'));
-const Run = lazy(() => import('../pages/RecipesPage.jsx').then(m => ({default:m.StartRunModal})));
+const Run = lazy(() => import('./StartRunModal.jsx'));
+
+const hasAny = (node) => Children.toArray(node).some(Boolean);
 
 // Every menu ends Ignore, Activity, Delete (F-514): `children` come first, `ignore` above Activity and `last` at the bottom.
 export default function RecordRecipe({type, record, hideActivity = false, children, ignore, last, allowRecipe=true}) {
@@ -20,7 +22,11 @@ export default function RecordRecipe({type, record, hideActivity = false, childr
   const enabled=isOwner && status==='ready' && !record.deleted_at;
   const recipes=enabled && can('recipes');
   const calls=enabled && can('calls');
-  if(!recipes && !(calls && type==='email') && !(enabled && isAdmin) && !children && !ignore && !last) return null;
+  const showActivity = enabled && isAdmin && !hideActivity && !['contact','company'].includes(type);
+  const hasTop = hasAny(children);
+  const hasAuto = Boolean((recipes && allowRecipe) || (recipes && (allowRecipe || type === 'email')) || (calls && type === 'email' && record.known_contact) || (calls && recipes && type === 'email'));
+  const hasTail = Boolean(ignore || showActivity || last);
+  if(!hasTop && !hasAuto && !hasTail) return null;
   const contact = type === 'contact';
   const email = type === 'email';
   const initialInputs = {
@@ -36,6 +42,7 @@ export default function RecordRecipe({type, record, hideActivity = false, childr
   return <>
     <ObjectActions>
       {children}
+      {hasTop && hasAuto && <hr className="border-line" />}
       {recipes && allowRecipe && <>
         <Button onClick={()=>setOpen(true)}>Attach recipe</Button>
         <Button onClick={()=>setEnrolling(true)}>Run recipe for several</Button>
@@ -43,8 +50,9 @@ export default function RecordRecipe({type, record, hideActivity = false, childr
       {recipes && (allowRecipe || email) && <Button onClick={()=>chooseOneShot(oneShotFor)}>Enrol in a one-shot</Button>}
       {calls && email && record.known_contact && <Button onClick={()=>startCall({contactId:record.known_contact.id,name:record.known_contact.name,propertyId:record.property_id,source:{type:'email',id:record.id}})}>Call</Button>}
       {calls && recipes && email && <Button onClick={()=>setCalling(true)}>AI call</Button>}
+      {(hasTop || hasAuto) && hasTail && <hr className="border-line" />}
       {ignore}
-      {enabled && isAdmin && !hideActivity && !['contact','company'].includes(type) && <ActivityButton type={type} id={record.id}/>}
+      {showActivity && <ActivityButton type={type} id={record.id}/>}
       {last}
     </ObjectActions>
     {calling && <AiCallModal source={{type:'email',id:record.id}} onClose={()=>setCalling(false)} onPlaced={(name,res)=>noticeDialog(res?.queued ? {title:'Waiting for you',message:`The call to ${name} is made when you approve it on Today.`} : {title:`Calling ${name}`,message:'The recording and summary show in Calls when the call ends.'})}

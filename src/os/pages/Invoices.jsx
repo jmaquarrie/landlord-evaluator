@@ -195,7 +195,7 @@ export function FreeAgentPnl({ entityId, from, to, report, onSynced }) {
   const off = rows.filter((r) => r.gap && !r.matches);
   return (
     <Card padded={false}>
-      <TableHeader title="FreeAgent check" subtitle="FreeAgent's total, with NectarOS underneath" info="FreeAgent reports its own totals. NectarOS sums synced entries for these dates, including finance costs."
+      <TableHeader title="FreeAgent check" info="FreeAgent reports its own totals. NectarOS sums synced entries for these dates, including finance costs."
         actions={<RefreshButton busy={busy} onClick={sync} />} />
       <div className="px-3 sm:px-4"><ErrorNotice error={error || totals.error} /></div>
       {totals.loading && !totals.data ? <Loading /> : (

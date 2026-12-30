@@ -4,7 +4,7 @@ import { OPERATORS_BY_TYPE, UNARY_OPERATORS } from '../../lib/filterEngine.js';
 
 export const EMPTY_RULE_FILTER = { logic: 'and', rules: [] };
 
-export default function FilterBuilder({ fields = [], value, onChange }) {
+export default function FilterBuilder({ fields = [], value, onChange, bordered = true }) {
   const logic = value?.logic === 'or' ? 'or' : 'and';
   const rules = Array.isArray(value?.rules) ? value.rules : [];
   if (!fields.length) return null;
@@ -39,7 +39,7 @@ export default function FilterBuilder({ fields = [], value, onChange }) {
   };
 
   return (
-    <div className="space-y-2 border-t border-line pt-2.5">
+    <div className={bordered ? 'space-y-2 border-t border-line pt-2.5' : 'space-y-2'}>
       <div className="flex items-center justify-between gap-2">
         <span className="text-xs font-medium text-muted">Rules</span>
         {rules.length > 1 && (
@@ -64,7 +64,7 @@ export default function FilterBuilder({ fields = [], value, onChange }) {
               aria-label={`Filter rule ${idx + 1} field`}
               value={rule.field}
               onChange={(e) => updateRule(idx, { field: e.target.value })}
-              className="min-w-[6.5rem] flex-1"
+              className="min-w-[110px] flex-1"
             >
               {fields.map((f) => <option key={f.key} value={f.key}>{f.label}</option>)}
             </Picker>
@@ -72,7 +72,7 @@ export default function FilterBuilder({ fields = [], value, onChange }) {
               aria-label={`Filter rule ${idx + 1} operator`}
               value={rule.op}
               onChange={(e) => updateRule(idx, { op: e.target.value })}
-              className="min-w-[6rem] flex-1"
+              className="min-w-[110px] flex-1"
             >
               {ops.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
             </Picker>
@@ -82,7 +82,7 @@ export default function FilterBuilder({ fields = [], value, onChange }) {
                   aria-label={`Filter rule ${idx + 1} value`}
                   value={rule.value ?? ''}
                   onChange={(e) => updateRule(idx, { value: e.target.value })}
-                  className="min-w-[6.5rem] flex-1"
+                  className="min-w-[110px] flex-1"
                 >
                   <option value="">Choose…</option>
                   {(field.options || []).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
@@ -92,7 +92,7 @@ export default function FilterBuilder({ fields = [], value, onChange }) {
                   aria-label={`Filter rule ${idx + 1} value`}
                   value={String(rule.value || 'true')}
                   onChange={(e) => updateRule(idx, { value: e.target.value })}
-                  className="min-w-[5rem] flex-1"
+                  className="min-w-[110px] flex-1"
                 >
                   <option value="true">Yes</option>
                   <option value="false">No</option>
@@ -104,7 +104,7 @@ export default function FilterBuilder({ fields = [], value, onChange }) {
                   value={rule.value ?? ''}
                   placeholder="Value"
                   onChange={(e) => updateRule(idx, { value: e.target.value })}
-                  className="min-w-[6rem] flex-1"
+                  className="min-w-[110px] flex-1"
                 />
               )
             )}

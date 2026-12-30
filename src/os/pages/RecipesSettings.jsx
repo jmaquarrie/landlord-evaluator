@@ -7,7 +7,7 @@ import { ErrorNotice, Loading } from '../components.jsx';
 import { useSession } from '../session.jsx';
 import IncomingCallsCard from '../components/IncomingCallsCard.jsx';
 import { CALL_ROUTINE } from '../../lib/callRoutine.js';
-import { LOCKED_SAFETY_RULES } from './RecipesPage.jsx';
+import { LOCKED_SAFETY_RULES } from '../../lib/recipeLockedRules.js';
 import { londonTime } from '../../lib/runWords.js';
 
 const WEEKDAYS = [
@@ -731,7 +731,7 @@ function ProvidersCard({ canEdit }) {
       title="Providers & Vapi + Twilio setup"
       subtitle={allMock ? 'Everything simulated' : 'Live providers in use'}
     >
-      <form onSubmit={save} className="space-y-5">
+      <form onSubmit={save} className="space-y-3 sm:space-y-4">
         <ErrorNotice error={error || load.error} />
         {savedMsg && <Notice tone="success">{savedMsg}</Notice>}
         {allMock && (
