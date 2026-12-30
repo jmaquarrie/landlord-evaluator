@@ -26,7 +26,6 @@ const PER_KIND = 2;
 const NUMBERS = { items: 5, urgentDays: 3, notUsefulDays: 90, minGainGbp: 1000 };
 
 const addDays = (iso, n) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
-const gbp = (n) => `£${Math.round(n).toLocaleString('en-GB')}`;
 const at = (path, id) => `#/${path}/${encodeURIComponent(id)}`;
 const lower = (s) => (/^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s);
 const list = (words) => (words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`);

@@ -3,7 +3,7 @@ import { menuIcon } from '../lib/menuIcons.js';
 import { useComputer, usePhone } from '../lib/phone.js';
 import { columnIcon } from '../lib/columnIcons.js';
 
-import ObjectActions from './components/ObjectActions.jsx';
+import ObjectActions, { ActionPanel } from './components/ObjectActions.jsx';
 // Building blocks shared by the NectarOS screens.
 import { createPortal } from 'react-dom';
 import { Suspense, createContext, lazy, useContext, useEffect, useState } from 'react';
@@ -822,44 +822,31 @@ export function SectionEmpty({ title, body, action }) {
  * Open with openAt(event) from onContextMenu; closes on click elsewhere, Escape or scroll.
  */
 export function useContextMenu() {
-  const [menu, setMenu] = useState(null); // { x, y, items }
-  useEffect(() => {
-    if (!menu) return undefined;
-    const close = () => setMenu(null);
-    const key = (e) => { if (e.key === 'Escape') close(); };
-    window.addEventListener('click', close);
-    window.addEventListener('scroll', close, true);
-    window.addEventListener('keydown', key);
-    return () => { window.removeEventListener('click', close); window.removeEventListener('scroll', close, true); window.removeEventListener('keydown', key); };
-  }, [menu]);
+  const [menu, setMenu] = useState(null);
+  const close = () => setMenu(null);
   const openAt = (e, items) => {
     e.preventDefault();
     e.stopPropagation();
-    const anchor = e.currentTarget.getBoundingClientRect();
-    const keyboard = e.type === 'click' && e.detail === 0;
-    const x = Math.max(8, Math.min(keyboard ? anchor.left : e.clientX, window.innerWidth - 258));
-    const y = Math.max(8, Math.min(keyboard ? anchor.bottom : e.clientY, window.innerHeight - 40 - items.length * 34));
-    setMenu({ x, y, items });
+    const trigger = e.currentTarget;
+    // A real right-click follows the pointer. A row's ⋯ follows the button,
+    // whether pressed with a finger, a mouse or the keyboard.
+    const point = e.type === 'contextmenu' && (e.clientX || e.clientY)
+      ? { left: e.clientX, right: e.clientX, top: e.clientY, bottom: e.clientY } : null;
+    setMenu({ trigger, point, items });
   };
-  const element = menu && <MenuList style={{ position: 'fixed', left: menu.x, top: menu.y }} items={menu.items} onPick={() => setMenu(null)} />;
-  return { openAt, element, close: () => setMenu(null) };
+  const element = menu && <ActionPanel menu label={menu.trigger.getAttribute('aria-label') || 'Actions'} anchor={menu} onClose={close}>
+    <MenuItems items={menu.items} />
+  </ActionPanel>;
+  return { openAt, element, close };
 }
 
-function MenuList({ items, onPick, style }) {
-  return (
-    <div role="menu" style={style} className="panel-pop anim-pop action-menu z-[115] flex max-h-[calc(100dvh-1rem)] w-[248px] max-w-[calc(100vw-20px)] flex-col gap-0.5 overflow-y-auto p-1.5 text-sm" onClick={(e) => e.stopPropagation()}>
-      <MenuItems items={items} onPick={onPick} />
-    </div>
-  );
-}
-
-export function MenuItems({ items, onPick }) {
+export function MenuItems({ items }) {
   return menuOrder(items).map((it, i) => (it === 'divider' ? <hr key={`d${i}`} className="border-line" /> : (
     <button key={it.label} type="button" role="menuitem" disabled={it.disabled} aria-current={it.selected || undefined}
-      onClick={() => { onPick?.(); it.onClick(); }} className={it.danger ? 'text-rose-700' : undefined}>
+      onClick={() => it.onClick?.()} className={it.danger ? 'text-rose-700' : undefined}>
       <Glyph name={it.icon || menuIcon(it.label)} className={it.danger ? undefined : 'text-muted'} />
       <span className="min-w-0 flex-1 leading-snug">{it.label}</span>
-      {it.hint && <span className="shrink-0 text-xs font-normal leading-snug text-muted">{it.hint}</span>}
+      {it.hint && <span className="max-w-[45%] text-right text-xs font-normal leading-snug text-muted">{it.hint}</span>}
       {it.selected && <Glyph name="check" className="shrink-0 text-brand" />}
     </button>
   )));
@@ -867,5 +854,6 @@ export function MenuItems({ items, onPick }) {
 
 /** A menu from a list: { label, onClick, hint?, danger?, disabled?, selected? }, 'divider' or null. */
 export function ActionsMenu({ items, ...props }) {
-  return <ObjectActions {...props}><MenuItems items={items} /></ObjectActions>;
+  if (!items?.some(it => it && it !== 'divider')) return null;
+  return <ObjectActions menu {...props}><MenuItems items={items} /></ObjectActions>;
 }

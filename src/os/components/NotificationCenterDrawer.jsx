@@ -152,7 +152,6 @@ export default function NotificationCenterDrawer() {
   const total = nc.data?.total || 0;
   const messagesCount = nc.data?.messagesCount ?? items.filter((i) => !i.dismissed && isMessageNotification(i)).length;
   const dismissedCount = nc.data?.dismissedCount || 0;
-  const disabledCount = (nc.data?.disabledTypes || []).length;
 
   const visibleItems = filterMode === 'urgent'
     ? items.filter((i) => i.tone === 'danger' || i.marked_urgent || i.type === 'approval')

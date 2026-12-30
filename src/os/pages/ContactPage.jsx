@@ -349,15 +349,14 @@ function Contact({ id, address }) {
             { label: 'Edit details', onClick: () => setEditing(true) },
             { label: 'Edit custom fields', onClick: () => setAllFields(true) },
             ...(canEmail ? [{ label: isFollowingEmail ? 'Unfollow emails' : 'Follow emails', icon: 'star', disabled: !primaryFollow || followBusy, onClick: toggleFollow }] : []),
+            { label: c.core_team ? 'Remove from core team' : 'Add to core team', onClick: () => act(async () => { await api.patch(`/api/contacts/${c.id}`, { core_team: !c.core_team }); contact.reload(); }) },
+            { label: c.do_not_call ? 'Allow calls (remove DNC)' : 'Mark Do not call', onClick: toggleDnc },
+            { label: 'Link to a record', onClick: () => setLinking(true) },
             ...(recipes ? [
               'divider',
               { label: 'Attach recipe', onClick: () => setRecipeModal(true) },
               { label: 'Enrol in a one-shot', onClick: () => chooseOneShot({ type: 'contact', id: c.id, name: c.name, record: c }) },
-              'divider',
             ] : []),
-            { label: c.core_team ? 'Remove from core team' : 'Add to core team', onClick: () => act(async () => { await api.patch(`/api/contacts/${c.id}`, { core_team: !c.core_team }); contact.reload(); }) },
-            { label: c.do_not_call ? 'Allow calls (remove DNC)' : 'Mark Do not call', onClick: toggleDnc },
-            { label: 'Link to a record', onClick: () => setLinking(true) },
             'divider',
             { label: 'Delete', danger: true, onClick: remove },
           ]} />

@@ -233,19 +233,6 @@ export async function researchSummary(db, opts = {}) {
   return { ...counts, ...jobs };
 }
 
-/**
- * How many active opportunities are waiting (new and shortlisted only, F-544).
- */
-export async function propertiesFound(db, search = null) {
-  const { rows } = await db.query(
-    `SELECT count(*)::int AS n FROM deal_candidates
-      WHERE status IN ('new', 'shortlisted')
-        AND ($1::text IS NULL OR matches ? $1)`,
-    [search || null],
-  );
-  return rows[0].n;
-}
-
 export async function inbox(db, { status = 'new', search, run, offset = '0', item } = {}, opts = {}) {
   if (!['new', 'shortlisted', 'dismissed', 'converted'].includes(status)) throw badRequest('Check the inbox status.');
   if (!/^\d{1,7}$/.test(offset)) throw badRequest('Check the inbox page.');

@@ -7,7 +7,7 @@ import { api, openFile, useLoad } from '../api.js';
 import { useAgencyChoices } from '../agencyChoices.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 import { useSession } from '../session.jsx';
-import { EntityDot, ErrorNotice, Loading, PageHeader, RequireServer, Table, TableHeader, ActionsMenu } from '../components.jsx';
+import { ErrorNotice, Loading, PageHeader, RequireServer, TableHeader, ActionsMenu } from '../components.jsx';
 import ListBar, { ListFrame } from '../components/ListBar.jsx';
 import ListTable from '../components/ListTable.jsx';
 import { dayMonth } from '../format.js';

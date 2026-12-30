@@ -23,7 +23,6 @@ import { withRuns } from './runRecords.js';
 import { statementDetail } from './statements.js';
 
 const gbp = (n) => Number(n).toLocaleString('en-GB', { style: 'currency', currency: 'GBP' });
-const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const ukDate = (d) => String(d).slice(0, 10).split('-').reverse().join('/');
 const facts = (rows) => rows.filter(([, v]) => v !== null && v !== undefined && v !== '').map(([label, value]) => ({ label, value: String(value) }));
 const words = (key) => { const s = key.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/_/g, ' ').toLowerCase(); return s[0].toUpperCase() + s.slice(1); };

@@ -8,7 +8,7 @@ import { buyBoxScoreOf } from '../lib/candidateScore.js';
 import { gbp } from '../lib/format.js';
 import { listingAge, listingAgeLabel, pointValid, postcodeOf } from '../lib/research.js';
 import { safeUrl } from '../lib/safeUrl.js';
-import { isAuction } from '../lib/signals.js';
+import AuctionTag from '../components/AuctionTag.jsx';
 import { ukToday } from '../lib/ukDate.js';
 import { api } from '../os/api.js';
 import { ErrorNotice } from '../os/components.jsx';
@@ -22,9 +22,6 @@ const miles = (m) =>
   m == null ? 'Unknown distance' : m === 0 ? 'Same postcode' : (m < 0.1 ? '<0.1' : m.toFixed(1)) + ' mi';
 const ageOf = (item) => listingAgeLabel(listingAge(item.listing || {}, { first: item.first_seen_at, last: item.last_seen_at }, ukToday()));
 
-function AuctionTag({ listing }) {
-  return isAuction(listing) ? <Tag tone="warning" title="The listing says this is sold by auction">Auction</Tag> : null;
-}
 
 function directPointOf(listing) {
   if (!listing) return null;

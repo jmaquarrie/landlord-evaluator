@@ -10,7 +10,6 @@ import { invoicePdf } from './invoicePdf.js';
 import { clientFor } from './freeagent.js';
 import { createInvoice, markRemoved, refreshCopy, syncInvoices } from './invoices.js';
 import { ownerOn } from './records.js';
-import { setting } from './settings.js';
 
 const TYPE = 'sales_invoices';
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -18,9 +17,6 @@ const clean = (v, n = 200) => String(v ?? '').replace(/\r\n?/g, '\n').trim().sli
 const oneLine = (v, n = 200) => clean(v, n).replace(/\s+/g, ' ');
 const orNull = (v) => v || null;
 const NO_ACCOUNT = 'Choose a FreeAgent account for this sender in Settings › Finance first';
-const USUAL = { vatRates: [20, 5, 0], lines: [] };
-
-export const invoiceSettings = async (db) => ({ ...USUAL, ...((await setting(db, 'invoices')) || {}) });
 
 // ----- Senders -----
 

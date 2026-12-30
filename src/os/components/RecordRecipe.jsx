@@ -24,9 +24,10 @@ export default function RecordRecipe({type, record, hideActivity = false, childr
   const calls=enabled && can('calls');
   const showActivity = enabled && isAdmin && !hideActivity && !['contact','company'].includes(type);
   const hasTop = hasAny(children);
-  const hasAuto = Boolean((recipes && allowRecipe) || (recipes && (allowRecipe || type === 'email')) || (calls && type === 'email' && record.known_contact) || (calls && recipes && type === 'email'));
+  const hasAuto = recipes && (allowRecipe || type === 'email');
+  const hasCalls = calls && type === 'email' && (record.known_contact || recipes);
   const hasTail = Boolean(ignore || showActivity || last);
-  if(!hasTop && !hasAuto && !hasTail) return null;
+  if(!hasTop && !hasAuto && !hasCalls && !hasTail) return null;
   const contact = type === 'contact';
   const email = type === 'email';
   const initialInputs = {
@@ -42,15 +43,15 @@ export default function RecordRecipe({type, record, hideActivity = false, childr
   return <>
     <ObjectActions>
       {children}
-      {hasTop && hasAuto && <hr className="border-line" />}
+      {calls && email && record.known_contact && <Button onClick={()=>startCall({contactId:record.known_contact.id,name:record.known_contact.name,propertyId:record.property_id,source:{type:'email',id:record.id}})}>Call</Button>}
+      {calls && recipes && email && <Button onClick={()=>setCalling(true)}>AI call</Button>}
+      {(hasTop || hasCalls) && hasAuto && <hr className="border-line" />}
       {recipes && allowRecipe && <>
         <Button onClick={()=>setOpen(true)}>Attach recipe</Button>
         <Button onClick={()=>setEnrolling(true)}>Run recipe for several</Button>
       </>}
       {recipes && (allowRecipe || email) && <Button onClick={()=>chooseOneShot(oneShotFor)}>Enrol in a one-shot</Button>}
-      {calls && email && record.known_contact && <Button onClick={()=>startCall({contactId:record.known_contact.id,name:record.known_contact.name,propertyId:record.property_id,source:{type:'email',id:record.id}})}>Call</Button>}
-      {calls && recipes && email && <Button onClick={()=>setCalling(true)}>AI call</Button>}
-      {(hasTop || hasAuto) && hasTail && <hr className="border-line" />}
+      {(hasTop || hasAuto || hasCalls) && hasTail && <hr className="border-line" />}
       {ignore}
       {showActivity && <ActivityButton type={type} id={record.id}/>}
       {last}

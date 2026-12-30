@@ -9,4 +9,3 @@ export const CHART = {
 };
 /** In this order, for charts with many series. Checked for colour blindness in both modes. */
 export const SERIES = Array.from({ length: 12 }, (_, i) => use(`chart-${i + 1}`));
-export const TOOLTIP = { borderRadius: 8, borderColor: CHART.grid, fontSize: 12 };

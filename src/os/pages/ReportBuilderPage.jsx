@@ -8,7 +8,6 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Card, Notice, Segmented, Select, Tag, TextInput, cx, TextButton, BackLink, Heading, Input, Advanced, FigureRow, Stat } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { apiBase, getServerConfig } from '../../state/sync.js';
-import { confirmDialog } from '../ConfirmDialog.jsx';
 import { ActionsMenu, ErrorNotice, Loading, PageHeader, RequireServer, PageActions, TableHeader, TopActions } from '../components.jsx';
 import { useSession } from '../session.jsx';
 import { hashQuery, navigate } from '../../router.js';
@@ -19,7 +18,6 @@ import { addRule, changeRule } from '../../lib/reportFilters.js';
 import { suggestName } from '../../lib/reportSentence.js';
 import ColumnEditor from '../components/ColumnEditor.jsx';
 import ReportChart, { formatReportValue } from '../components/ReportChart.jsx';
-import { CHART_OPTIONS } from '../components/chartKinds.jsx';
 import ReportLibrary from '../components/ReportLibrary.jsx';
 import { AddToDashboardModal } from '../components/CustomDashboardModals.jsx';
 

@@ -171,8 +171,9 @@ export default function TaskEditorModal({
       left={task.id && (canWrite || isOwner) && (
         <ObjectActions>
           {isOwner && <Button disabled={busy} onClick={() => window.dispatchEvent(new CustomEvent('nectar:ask-task', { detail: task.id }))}>Ask AI</Button>}
-          {isOwner && onOneShot && <Button disabled={busy} onClick={() => { close(); onOneShot(); }}>Enrol in a one-shot</Button>}
           <EventLink/>
+          {isOwner && onOneShot && <Button disabled={busy} onClick={() => { close(); onOneShot(); }}>Enrol in a one-shot</Button>}
+          <hr />
           <ActivityButton type="task" id={task.id} />
           {canWrite && onDelete && <Button variant="danger" disabled={busy} onClick={remove}>Delete</Button>}
         </ObjectActions>
