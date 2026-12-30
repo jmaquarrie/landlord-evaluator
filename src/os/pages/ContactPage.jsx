@@ -50,6 +50,7 @@ export default function ContactPage({ id, tab }) {
 }
 
 const EnrolRecords = lazy(() => import('../components/EnrolRecords.jsx'));
+const AiCallModal = lazy(() => import('../components/AiCallModal.jsx'));
 const StartRunModal = lazy(() => import('../components/StartRunModal.jsx'));
 
 const RUN_TONE = {
@@ -221,6 +222,7 @@ function Contact({ id, address }) {
   const [allFields, setAllFields] = useState(false);
   const [recipeModal, setRecipeModal] = useState(false);
   const [enrolling, setEnrolling] = useState(false);
+  const [aiCall, setAiCall] = useState(false);
   const [followBusy, setFollowBusy] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(null);
@@ -348,6 +350,7 @@ function Contact({ id, address }) {
           <ActionsMenu items={[
             { label: 'Edit details', onClick: () => setEditing(true) },
             { label: 'Edit custom fields', onClick: () => setAllFields(true) },
+            ...(calls ? [{ label: 'Make AI call', icon: 'phone', disabled: !canCall, onClick: () => setAiCall(true) }] : []),
             ...(canEmail ? [{ label: isFollowingEmail ? 'Unfollow emails' : 'Follow emails', icon: 'star', disabled: !primaryFollow || followBusy, onClick: toggleFollow }] : []),
             { label: c.core_team ? 'Remove from core team' : 'Add to core team', onClick: () => act(async () => { await api.patch(`/api/contacts/${c.id}`, { core_team: !c.core_team }); contact.reload(); }) },
             { label: c.do_not_call ? 'Allow calls (remove DNC)' : 'Mark Do not call', onClick: toggleDnc },
@@ -412,6 +415,7 @@ function Contact({ id, address }) {
 
       {compose && <ComposeEmail name={c.name} email={c.email} contactId={c.id} close={() => setCompose(false)} />}
       {enrolling && <Suspense fallback={null}><EnrolRecords recordType="contact" recordIds={[c.id]} onClose={() => setEnrolling(false)} /></Suspense>}
+      {aiCall && <Suspense fallback={null}><AiCallModal start={{ contactId: c.id, name: c.name, phone: c.phone }} onClose={() => setAiCall(false)} onPlaced={() => { setAiCall(false); contact.reload(); }} /></Suspense>}
       {recipeModal && (
         <Suspense fallback={<Card><Loading /></Card>}>
           <StartRunModal

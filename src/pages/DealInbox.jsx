@@ -1,7 +1,7 @@
 import { Suspense, lazy, useEffect, useState } from 'react';
 import { ukToday } from '../lib/ukDate.js';
 import { safeUrl } from '../lib/safeUrl.js';
-import { Button, Card, Chip, EmptyState, Modal, Notice, Tag, cx, IconButton, TextButton, Heading } from '../components/ui.jsx';
+import { Button, Card, Chip, DataTable, EmptyState, Modal, Notice, Tag, cx, IconButton, TextButton, Heading } from '../components/ui.jsx';
 import { gbp } from '../lib/format.js';
 import { buyBoxScoreOf } from '../lib/candidateScore.js';
 import { filterName, listingAge, listingAgeLabel, summariseRules } from '../lib/research.js';
@@ -343,8 +343,10 @@ function Inbox({ item: itemProp }) {
       // Private browsing may limit storage.
     }
   };
+  const { buyBox } = useStore();
   const visibleCandidates = items.data?.items
-    ? (excludeAuctions && !item ? items.data.items.filter((c) => !isAuction(c.listing || {})) : items.data.items)
+    ? [...(excludeAuctions && !item ? items.data.items.filter((c) => !isAuction(c.listing || {})) : items.data.items)]
+      .sort((a, b) => (buyBoxScoreOf(b, buyBox) ?? -1) - (buyBoxScoreOf(a, buyBox) ?? -1))
     : [];
 
   const counts = items.data?.counts || {};
@@ -434,16 +436,18 @@ function Inbox({ item: itemProp }) {
         title="Opportunities"
         info="Review Hermes findings before adding a Lead. Check the listing for changes and missing details."
         refresh={{ busy: items.loading, onClick: reload }}
+        actions={<IconButton boxed icon="add" label="New search" onClick={() => navigate('/settings/deals')} />}
         menu={[!item && status === 'new' && (counts.new || 0) > 0 && { label: 'Dismiss all', danger: true, disabled: busyAction || items.loading, onClick: dismissAll }]}
       />
       <ListFrame className="mb-3 sm:mb-4">
         <ListBar
           view={!item ? {
             title: 'Layout',
-            label: view === 'map' ? 'Map' : 'List',
-            icon: view === 'map' ? 'map' : 'list',
+            label: view === 'map' ? 'Map' : view === 'table' ? 'Table' : 'List',
+            icon: view === 'map' ? 'map' : view === 'table' ? 'table' : 'list',
             items: [
               { label: 'List', icon: 'list', selected: view === 'list', onClick: () => setLayoutView('list') },
+              { label: 'Table', icon: 'table', selected: view === 'table', onClick: () => setLayoutView('table') },
               { label: 'Map', icon: 'map', selected: view === 'map', onClick: () => setLayoutView('map') },
             ],
           } : undefined}
@@ -558,6 +562,47 @@ function Inbox({ item: itemProp }) {
           <Suspense fallback={<Card><Loading /></Card>}>
             <DealInboxMap items={visibleCandidates} search={search} reload={reload} />
           </Suspense>
+        ) : !item && view === 'table' ? (
+          <Card padded={false}>
+            <DataTable>
+              <thead>
+                <tr>
+                  <th>Score</th>
+                  <th>Property</th>
+                  <th>Postcode</th>
+                  <th className="text-right">Price</th>
+                  <th className="text-right">Beds</th>
+                  <th>Age</th>
+                  <th>Listing</th>
+                </tr>
+              </thead>
+              <tbody>
+                {visibleCandidates.map((c) => {
+                  const l = c.listing || {};
+                  const score = buyBoxScoreOf(c, buyBox);
+                  const url = safeUrl(l.url);
+                  return (
+                    <tr key={c.id} className="cursor-pointer hover:bg-paper/60" onClick={() => go({ item: c.id })}>
+                      <td>{score != null ? <BuyBoxScoreRing score={score} /> : '—'}</td>
+                      <td className="font-medium text-ink">
+                        <div className="flex items-center gap-1.5">
+                          <span className="truncate">{l.address || l.title || 'Listing'}</span>
+                          {isAuction(l) && <AuctionTag />}
+                        </div>
+                      </td>
+                      <td className="text-muted">{l.postcode || '—'}</td>
+                      <td className="text-right tabular-nums">{l.price ? gbp(l.price) : '—'}</td>
+                      <td className="text-right tabular-nums">{l.beds ?? '—'}</td>
+                      <td className="text-muted">{ageOf(c) || '—'}</td>
+                      <td onClick={(e) => e.stopPropagation()}>
+                        {url ? <a className={link} href={url} target="_blank" rel="noreferrer">Open</a> : '—'}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </DataTable>
+          </Card>
         ) : (
           <div className="grid items-start gap-3 xl:grid-cols-2">
             {visibleCandidates.map((candidate) => (

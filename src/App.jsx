@@ -373,7 +373,6 @@ function SidebarWorkspaceCard({ onNavigate, top }) {
     : session.entity
       ? session.entity.name
       : 'Household';
-  if (top && activeKey_() === 'household') return null; // everything is what it shows unless you narrowed it
   const hasEntities = session.status === 'ready' && session.entities.length > 0;
   const activeKey = session.property
     ? `p:${session.property.id}`

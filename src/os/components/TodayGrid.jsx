@@ -148,7 +148,7 @@ export default function TodayGrid({ cards, order, onOrder, onHide, onRemove, onW
           {starts && <div aria-hidden="true" className="hidden basis-full lg:block" />}
           <div data-card={card.id} ref={(el) => { if (el) boxes.current.set(card.id, el); else boxes.current.delete(card.id); }}
             style={held ? { height: drag.height } : undefined}
-            className={cx('group/card relative min-w-0 grow basis-full has-[>[data-body]:empty]:hidden', !card.wide && 'lg:basis-[calc(50%-0.5rem)]', card.closed && 'self-start', paired && 'lg:-mt-4', // the row break above has a gap of its own
+            className={cx('group/card relative min-w-0 basis-full has-[>[data-body]:empty]:hidden', card.wide ? 'grow' : 'lg:basis-[calc(50%-0.5rem)] lg:max-w-[calc(50%-0.5rem)]', card.closed && 'self-start', paired && 'lg:-mt-4', // the row break above has a gap of its own
               held && 'rounded-xl border-2 border-dashed border-brand bg-brand-soft/40')}>
             <div data-body style={held ? { position: 'fixed', left: drag.x, top: drag.y, width: drag.width, height: drag.height } : undefined}
               className={cx('h-full [&>*]:h-full', held && 'pointer-events-none z-50 overflow-hidden rounded-xl opacity-90 shadow-float')}>
