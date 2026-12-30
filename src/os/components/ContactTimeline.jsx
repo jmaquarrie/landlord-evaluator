@@ -62,7 +62,8 @@ function Item({ item: i, last, canWrite, onHide, onRemove, onTask, onError }) {
   };
   const more = !i.hidden && Boolean(i.text || i.files?.length || i.replies?.length);
   const view = i.file ? () => openAttachment(i.file).catch(onError) : i.href ? () => navigate(i.href) : null;
-  const said = [kindName(i), i.kind === 'email' && (i.direction === 'out' ? 'from you' : `from ${i.by}`), i.kind !== 'email' && i.by, i.state, i.amount && gbp(i.amount)].filter(Boolean).join(' · ');
+  const callRecord = i.kind === 'call' && i.record !== 'activity';
+  const said = [kindName(i), i.kind === 'email' && (i.direction === 'out' ? 'from you' : `from ${i.by}`), i.kind !== 'email' && i.by, i.state, callRecord && (i.recorded ? 'Recorded' : 'Not recorded'), i.amount && gbp(i.amount)].filter(Boolean).join(' · ');
   return (
     <li className="relative grid grid-cols-[3.25rem_minmax(0,1fr)] gap-x-5 sm:grid-cols-[3.75rem_minmax(0,1fr)]">
       <time dateTime={i.at} title={fullFmt.format(at)} className="pt-2.5 text-right text-xs font-medium leading-tight text-ink">
@@ -76,7 +77,12 @@ function Item({ item: i, last, canWrite, onHide, onRemove, onTask, onError }) {
           <Glyph name={ICONS[i.kind] || 'note'} className={cx('mt-0.5 shrink-0', i.hidden ? 'text-muted' : 'text-brand')} />
           <div className="min-w-0 flex-1">
             <p className={cx('break-words text-sm', i.hidden ? 'truncate text-muted' : 'font-medium text-ink')}>{more ? <button type="button" aria-expanded={!shut} onClick={() => setShut(!shut)} className="text-left">{i.title}</button> : i.title}</p>
-            {!i.hidden && said.toLowerCase() !== i.title.toLowerCase() && <p className="text-xs text-muted">{said}</p>}
+            {!i.hidden && said.toLowerCase() !== i.title.toLowerCase() && (
+              <p className="flex flex-wrap items-center gap-x-2 text-xs text-muted">
+                <span>{said}</span>
+                {callRecord && i.recorded && i.href && <TextButton href={i.href}>Listen in calls</TextButton>}
+              </p>
+            )}
           </div>
           {i.hidden && <TextButton onClick={() => onHide(i, false)}>Show</TextButton>}
           <ActionsMenu icon="more" label={`Actions for ${i.title}`} items={[

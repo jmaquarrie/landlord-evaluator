@@ -343,12 +343,29 @@ export async function ingestEmail(db, body, { storage, actor = 'automation', not
   if (body.property_id) propertyId = (await db.query('SELECT id FROM properties WHERE id = $1', [body.property_id])).rows[0]?.id || propertyId;
   const tags = normalizeTags(body.tags);
 
+  // Own replies (from any connected account) must never pop an archived thread back into the Inbox (F-717).
+  let ownOnArchivedThread = false;
+  if (own.includes(from) && tracked?.thread) {
+    const openExternal = (await db.query(
+      `SELECT 1 FROM emails
+        WHERE thread_ref = $1
+          AND lower(coalesce(mailbox, '')) = lower(coalesce($2, ''))
+          AND direction = 'in'
+          AND status IN ('new', 'read')
+          AND NOT (lower(from_address) = ANY($3::text[]))
+        LIMIT 1`,
+      [tracked.thread, mailbox, own],
+    )).rows.length > 0;
+    ownOnArchivedThread = !openExternal;
+  }
+  const initialStatus = ownOnArchivedThread ? 'done' : outgoing ? 'read' : muted ? 'ignored' : 'new';
+
   const inserted = await db.query(
     `INSERT INTO emails (id, message_id, thread_ref, mailbox, direction, from_address, from_name, to_addresses, cc_addresses, subject, received_at,
        body_text, domain, domain_type, contact_id, property_id, summary, status, tags, following, reply_kind)
      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21) ON CONFLICT DO NOTHING RETURNING id`,
     [id, messageId, clip(thread, 500), clip(mailbox, 200), outgoing ? 'out' : 'in', from, clip(displayName(body.from) || body.from_name, 200),
-      to, cc, clip(body.subject, 500), when, text, domainOf(counterpart), rule?.type || null, contact?.id || null, propertyId, clip(body.summary, 2000), outgoing ? 'read' : muted ? 'ignored' : 'new', tags, outgoing || !!tracked, kind],
+      to, cc, clip(body.subject, 500), when, text, domainOf(counterpart), rule?.type || null, contact?.id || null, propertyId, clip(body.summary, 2000), initialStatus, tags, outgoing || !!tracked, kind],
   );
   if (!inserted.rows.length) return { duplicate:true, id:(await duplicateEmail(db,messageId,mailbox)).id };
   await logEmail(db, { messageId, from: body.from, to: body.to, cc: body.cc, subject: body.subject, text, date: body.date }, { actor, ownAddresses: own });

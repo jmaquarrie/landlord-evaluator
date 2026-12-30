@@ -26,7 +26,7 @@ export async function appendActivity(db,{type,id,text},actor) {
 export async function recordCalls(db,type,id,limit=10,completedOnly=false) {
   const {rows}=await db.query(`
     SELECT c.id,c.started_at AS at,c.direction,c.duration_sec,c.status,c.summary,c.action_items,
-           c.provider,c.run_id,c.contact_id,c.property_id
+           c.provider,c.run_id,c.contact_id,c.property_id,(c.recording_url IS NOT NULL) AS recorded
     FROM call_records c LEFT JOIN recipe_runs r ON r.id=c.run_id
     WHERE NOT coalesce(r.dry_run,false) AND c.provider<>'mock' AND (NOT $4::boolean OR c.status='completed')
       AND ((r.record_type=$1 AND r.record_id=$2)

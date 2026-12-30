@@ -61,7 +61,8 @@ export async function runningCosts(db, prop, { on, settings, yearRent, insurance
   // called, and a category that brings in more than it costs is income, not a cost.
   const net = {};
   for (const l of lines) net[l.category] = (net[l.category] || 0) + num(l.amount);
-  const spend = lines.filter((l) => !finance.includes(l.category) && !/mortgage|loan|\binterest\b/i.test(l.category || '') && net[l.category] < 0);
+  const tenantPaysCouncilTax = !['hmo', 'sa'].includes(String(prop.strategy || '').toLowerCase());
+  const spend = lines.filter((l) => !finance.includes(l.category) && !/mortgage|loan|\binterest\b/i.test(l.category || '') && !(tenantPaysCouncilTax && /council\s*tax/i.test(l.category || '')) && net[l.category] < 0);
   // Twelve months can touch thirteen calendar months; anything near a year counts as the year.
   if (months < Math.max(1, num(settings.property_advice?.minMonthsOfBooks) || 6) || !spend.some((l) => num(l.amount) < 0)) return { ...estimate, months };
   const scale = months >= 11 ? 1 : 12 / months;
