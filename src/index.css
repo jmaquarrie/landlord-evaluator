@@ -705,11 +705,7 @@ table > thead th button {
   pointer-events: none;
 }
 
-/* Property Maestro frosted-glass studio bust (MaestroPresenceCanvas.jsx). */
-@keyframes maestroTurn {
-  0%, 50%, 100% { opacity: 0; }
-  20%, 30% { opacity: 1; }
-}
+/* Property Maestro frosted-glass studio bust fallback & beveled waveform bars (MaestroPresenceCanvas.jsx). */
 .maestro-layer {
   position: absolute;
   inset: 0;
@@ -717,11 +713,6 @@ table > thead th button {
   height: 100%;
   object-fit: cover;
   object-position: 50% 24%;
-}
-.maestro-angle { opacity: 0; }
-@media (prefers-reduced-motion: no-preference) {
-  .maestro-angle { animation: maestroTurn 32s ease-in-out infinite; }
-  .maestro-left { animation-delay: -16s; }
 }
 .maestro-bar {
   background: linear-gradient(180deg, #FFFFFF 0%, #ECECEF 52%, #CFCFD6 100%);
