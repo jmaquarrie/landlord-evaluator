@@ -36,7 +36,3 @@ export function publishEvent(type, payload = {}, { ownerOnly = true } = {}) {
     }
   }
 }
-
-export function listenerCount() {
-  return listeners.size;
-}

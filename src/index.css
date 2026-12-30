@@ -508,6 +508,20 @@ details[open] > summary::before {
 }
 
 /* One look for every Actions dropdown (F-248, F-250): borderless rows, the same text size. */
+.action-menu {
+  color: theme('colors.ink');
+  overflow-x: hidden;
+}
+.action-menu > * {
+  flex-shrink: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.action-menu > hr:first-child,
+.action-menu > hr:last-child,
+.action-menu > hr + hr {
+  display: none;
+}
 .action-menu > button,
 .action-menu > a,
 .action-menu > span > button,
@@ -515,7 +529,7 @@ details[open] > summary::before {
   display: flex;
   width: 100%;
   height: auto;
-  min-height: 32px;
+  min-height: 36px;
   align-items: center;
   justify-content: flex-start;
   gap: 0.5rem;
@@ -532,6 +546,8 @@ details[open] > summary::before {
   white-space: normal;
   text-decoration: none;
 }
+.action-menu :is(button,a):focus-visible,
+.action-menu > button[aria-current=true],
 .action-menu > button:hover,
 .action-menu > a:hover,
 .action-menu > span > button:hover,
@@ -541,6 +557,7 @@ details[open] > summary::before {
 .action-menu > button.text-rose-700 {
   color: theme('colors.rose.700');
 }
+.action-menu > button.text-rose-700:focus-visible,
 .action-menu > button.text-rose-700:hover,
 .action-menu > a.text-rose-700:hover {
   background: theme('colors.rose.50');

@@ -360,12 +360,7 @@ export async function usersExist(db) {
 
 // Slows down password guessing: 10 failures per email per 15 minutes.
 const failures = new Map();
-export function checkLoginRate(email) {
-  const now = Date.now();
-  const f = failures.get(email);
-  if (f && now - f.since < 15 * 60000 && f.count >= 10) return false;
-  return true;
-}
+
 export function recordLoginFailure(email) {
   const now = Date.now();
   // Made-up emails must not fill the memory.

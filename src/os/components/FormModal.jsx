@@ -6,7 +6,6 @@ import { useKept } from '../../lib/remembered.js';
 import { filledIn, stillNeeds } from '../../lib/formWords.js';
 import { ErrorNotice } from '../components.jsx';
 import { confirmDialog } from '../ConfirmDialog.jsx';
-import { useSession } from '../session.jsx';
 import { OwnerPick } from './RecordOwner.jsx';
 
 /** Two boxes to a line on a computer, one on a phone. */

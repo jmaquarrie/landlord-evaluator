@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
-import { Button, Modal, TextInput, IconButton, Picker, Glyph } from '../components/ui.jsx';
+import ObjectActions from './components/ObjectActions.jsx';
+import { useRef, useState } from 'react';
+import { Button, Modal, TextInput, IconButton, Glyph } from '../components/ui.jsx';
 import { useSession } from './session.jsx';
 import { api } from './api.js';
 import { ErrorNotice } from './components.jsx';
@@ -171,29 +172,8 @@ function SwitchAccountModal({ onClose }) {
 /** `up`: from the foot of the side menu, so it opens above and to the right. */
 export function AccountMenu({ up }) {
   const { me, role, canWrite, signOut, status, entities } = useSession();
-  const [open, setOpen] = useState(false);
   const [details, setDetails] = useState(false);
   const [switching, setSwitching] = useState(false);
-  const panel = useRef(null);
-  const button = useRef(null);
-  useEffect(() => {
-    if (!open) return;
-    const outside = (e) => {
-      if (!panel.current?.contains(e.target)) setOpen(false);
-    };
-    const escape = (e) => {
-      if (e.key === 'Escape' && !panel.current?.querySelector('[role="dialog"]')) {
-        setOpen(false);
-        button.current?.focus();
-      }
-    };
-    document.addEventListener('pointerdown', outside);
-    document.addEventListener('keydown', escape);
-    return () => {
-      document.removeEventListener('pointerdown', outside);
-      document.removeEventListener('keydown', escape);
-    };
-  }, [open]);
   const user = me?.user;
   if (!user || status !== 'ready') return null;
   const initials = user.name
@@ -203,83 +183,23 @@ export function AccountMenu({ up }) {
     .join('')
     .toUpperCase();
   return (
-    <div
-      ref={panel}
-      className="relative text-sm text-ink"
-      onMouseEnter={(e) => {
-        if (window.matchMedia('(hover: hover)').matches) setOpen(true);
-      }}
-      onMouseLeave={() => {
-        if (!panel.current?.querySelector('[role="dialog"]') && !panel.current?.contains(document.activeElement))
-          setOpen(false);
-      }}
-      onBlur={(e) => {
-        if (!e.currentTarget.contains(e.relatedTarget) && !panel.current?.querySelector('[role="dialog"]'))
-          setOpen(false);
-      }}
-    >
-      <button
-        ref={button}
-        type="button"
-        className="flex h-9 w-9 items-center justify-center rounded-full bg-indigo-100 text-2xs font-semibold text-indigo-800 lg:h-7 lg:w-7"
-        aria-label="Account menu"
-        aria-expanded={open}
-        onClick={() => setOpen((o) => !o)}
-      >
-        {initials}
-      </button>
-      {open && (
-        <div className={`absolute z-50 w-60 max-w-[calc(100vw-1.5rem)] ${up ? 'bottom-full left-0 pb-1' : 'right-0 top-full pt-1'}`}>
-          <div className="panel-pop action-menu p-1.5 text-left">
-            <div className="mb-1 break-words border-b border-line px-2.5 py-2 text-sm font-semibold leading-snug text-ink">{user.name}</div>
-            <a
-              href="#/settings/account"
-              onClick={() => setOpen(false)}
-            >
-              <Glyph name="settings" className="text-muted" />
-              Account settings
-            </a>
-            <a
-              href="#/settings/appearance"
-              onClick={() => setOpen(false)}
-            >
-              <Glyph name="home" className="text-muted" />
-              Appearance and mobile menu
-            </a>
-            <button
-              type="button"
-              onClick={() => {
-                setDetails(true);
-                setOpen(false);
-              }}
-            >
-              <Glyph name="people" className="text-muted" />
-              Account details
-            </button>
-            <PasswordButton menuItem />
-            <button
-              type="button"
-              onClick={() => {
-                setSwitching(true);
-                setOpen(false);
-              }}
-            >
-              <Glyph name="refresh" className="text-muted" />
-              Switch account
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setOpen(false);
-                signOut();
-              }}
-            >
-              <Glyph name="external" className="text-muted" />
-              Sign out
-            </button>
-          </div>
-        </div>
-      )}
+    <div className="relative text-sm text-ink">
+      <ObjectActions label="Account menu" hover start={up} trigger={({ open, toggle, id }) => (
+        <button type="button" aria-label="Account menu" aria-expanded={open} aria-controls={open ? id : undefined}
+          onClick={toggle} className="flex h-9 w-9 items-center justify-center rounded-full bg-indigo-100 text-2xs font-semibold text-indigo-800 lg:h-7 lg:w-7">
+          {initials}
+        </button>
+      )}>
+        <div className="break-words px-2.5 py-2 text-sm font-semibold leading-snug text-ink">{user.name}</div>
+        <hr />
+        <Button href="#/settings/account"><Glyph name="settings" className="text-muted" />Account settings</Button>
+        <Button href="#/settings/appearance"><Glyph name="home" className="text-muted" />Appearance and mobile menu</Button>
+        <Button onClick={() => setDetails(true)}><Glyph name="people" className="text-muted" />Account details</Button>
+        <PasswordButton menuItem />
+        <hr />
+        <Button onClick={() => setSwitching(true)}>Switch account</Button>
+        <Button onClick={() => signOut()}>Sign out</Button>
+      </ObjectActions>
       {details && (
         <Modal open title="Account details" onClose={() => setDetails(false)}>
           <div className="space-y-3 break-words text-sm">
@@ -313,45 +233,5 @@ export function AccountMenu({ up }) {
       )}
       {switching && <SwitchAccountModal onClose={() => setSwitching(false)} />}
     </div>
-  );
-}
-
-export function WorkspaceSwitcher({ mobile = false, onSelect }) {
-  const s = useSession();
-  if (s.status !== 'ready' || !s.entities.length) return null;
-  const value = s.property ? 'p:' + s.property.id : s.entity ? 'e:' + s.entity.id : 'household';
-  const change = (key) => {
-    if (key.startsWith('p:')) s.setPropertyId(key.slice(2));
-    else s.setEntityId(key === 'household' ? key : key.slice(2));
-    onSelect?.();
-  };
-  return (
-    <Picker
-      aria-label="Household, entity or property"
-      value={value}
-      onChange={(e) => change(e.target.value)}
-      className={
-        'min-w-0 ' +
-        (mobile ? 'w-full' : 'max-w-[min(24vw,18rem)]')
-      }
-    >
-      <option value="household">Household</option>
-      <optgroup label="Owning entities">
-        {s.entities.map((e) => (
-          <option key={e.id} value={'e:' + e.id}>
-            {e.name}
-          </option>
-        ))}
-      </optgroup>
-      {!!s.properties.length && (
-        <optgroup label="Properties">
-          {s.properties.map((p) => (
-            <option key={p.id} value={'p:' + p.id}>
-              {p.name} · {s.entityById[p.entity_id]?.name}
-            </option>
-          ))}
-        </optgroup>
-      )}
-    </Picker>
   );
 }

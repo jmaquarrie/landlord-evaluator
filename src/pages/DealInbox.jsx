@@ -1,10 +1,10 @@
-import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useEffect, useState } from 'react';
 import { ukToday } from '../lib/ukDate.js';
 import { safeUrl } from '../lib/safeUrl.js';
-import { Button, Card, Chip, EmptyState, Modal, Notice, Select, Tag, cx, IconButton, TextButton, Heading } from '../components/ui.jsx';
+import { Button, Card, Chip, EmptyState, Modal, Notice, Tag, cx, IconButton, TextButton, Heading } from '../components/ui.jsx';
 import { gbp } from '../lib/format.js';
 import { buyBoxScoreOf } from '../lib/candidateScore.js';
-import { filterName, listingAge, listingAgeLabel, postcodeOf, summariseRules } from '../lib/research.js';
+import { filterName, listingAge, listingAgeLabel, summariseRules } from '../lib/research.js';
 import { api, useLoad } from '../os/api.js';
 import { ErrorNotice, Loading, PageHeader, RequireServer } from '../os/components.jsx';
 import ListBar, { ListFrame } from '../os/components/ListBar.jsx';
@@ -12,6 +12,7 @@ import { useResearch, whenResearch } from '../os/research.js';
 import { OwnerOnly, useSession } from '../os/session.jsx';
 import { hashQuery, navigate } from '../router.js';
 import { isAuction } from '../lib/signals.js';
+import AuctionTag from '../components/AuctionTag.jsx';
 import { useStore } from '../state/store.jsx';
 import { apiBase, getServerConfig } from '../state/sync.js';
 
@@ -49,11 +50,6 @@ function BuyBoxScoreRing({ score, reason, source }) {
 
 /** How old the listing is, wherever one shows (F-581). */
 const ageOf = (item) => listingAgeLabel(listingAge(item.listing || {}, { first: item.first_seen_at, last: item.last_seen_at }, ukToday()));
-
-/** Sold by auction: different fees, deposits and deadlines, so it is marked wherever a listing shows (F-468). */
-function AuctionTag({ listing }) {
-  return isAuction(listing) ? <Tag tone="warning" title="The listing says this is sold by auction">Auction</Tag> : null;
-}
 
 function CandidatePhoto({ candidateId, photo, className, onClick }) {
   const [url, setUrl] = useState(null);

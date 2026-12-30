@@ -157,7 +157,6 @@ function PropertiesTab() {
   }, [list.data, worth.data, tenancies.data]);
   const writable = session.entities.filter((e) => session.canWrite(e.id));
   useNewLink('property', () => writable.length > 0 && setAdding(true));
-  const useGrouping = view === 'list' && groups.length > 0 && !session.entity;
   const statusOptions = ['owned', 'refurb', 'let', 'void', 'for_sale', 'sold'].map((value) => ({ value, label: stored(value) }));
   const strategyOptions = [{ value: '', label: 'Not set' }, ...STRATEGIES];
   const saveInline = async (p, patch) => {

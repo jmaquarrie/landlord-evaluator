@@ -327,7 +327,9 @@ robot belongs to Ask.
 
 - One dropdown ✓, account menu included: `ActionsMenu`, or `ObjectActions` around buttons. `useContextMenu` for right-click.
 - "Actions" with a chevron on a record. ⋯ on a row or column. + to add to a row.
-- Everyday actions first, a line, then Delete last in red.
+- Place everyday actions first, then recipes. Separate Ignore, Activity and destructive actions from that group. Keep Delete last in red.
+- Use the shared panel to align with the right edge of the button. It opens above when space is tight and scrolls inside the visible screen. Right-click opens at the pointer.
+- Arrow keys, Home, End and typing move focus. Escape returns focus to the button. Preserve normal typing in form fields.
 - Can't be used now: grey. Not allowed for this person: hidden.
 - One extra action is a button, not a menu.
 

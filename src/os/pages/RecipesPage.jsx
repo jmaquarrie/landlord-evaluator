@@ -235,7 +235,7 @@ function OneShotsView({ onOpenRun }) {
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5">
                   {r.last_run?.id && <Button onClick={() => onOpenRun(r.last_run.id)}>See how it went</Button>}
-                  <ActionsMenu items={[
+                  <ActionsMenu icon="more" label={`Actions for ${r.name}`} items={[
                     { label: 'Edit steps', onClick: () => navigate(`/recipes/${r.id}`) },
                     { label: 'What it has done', icon: 'clock', onClick: () => navigate(`/recipes/${r.id}?tab=history`) },
                     { label: 'Problems', icon: 'shield', onClick: () => navigate(`/recipes/${r.id}?tab=errors`) },

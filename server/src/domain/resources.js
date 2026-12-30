@@ -44,13 +44,6 @@ export const ENGAGEMENT_RESOURCES = {
 export const MAIL_SYNC_RESOURCE = { table:'mail_sync_runs', scope:'owner' };
 export const WORKSHOP_RESOURCE = { table: 'workshop_agents', scope: 'owner' };
 
-export const RECIPE_RESOURCES = {
-  recipes: { table: 'recipes', scope: 'owner' },
-  runs: { table: 'recipe_runs', scope: 'owner' },
-  stepRuns: { table: 'recipe_step_runs', scope: 'owner' },
-  calls: { table: 'call_records', scope: 'owner' },
-};
-
 export const RESEARCH_RESOURCES = {
   searches: { table: 'deal_searches', scope: 'owner' },
   runs: { table: 'deal_search_runs', scope: 'owner' },

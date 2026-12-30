@@ -7,13 +7,13 @@ const said = (items) => menuOrder(items).map((x) => x.label || '-').join(' ');
 
 it('puts red choices last, with one line above them (F-507)', () => {
   expect(said([go('Edit'), 'divider', go('Delete', true)])).toBe('Edit - Delete');
-  expect(said([go('Delete', true), go('Edit'), null, go('Copy')])).toBe('Edit Copy Delete');
+  expect(said([go('Delete', true), go('Edit'), null, go('Copy')])).toBe('Edit Copy - Delete');
   expect(said([go('Edit'), 'divider', go('Delete', true), go('Copy')])).toBe('Edit - Copy - Delete');
-  expect(said([false, 'divider', go('Edit'), 'divider'])).toBe('Edit');
+  expect(said([false, 'divider', go('Edit'), 'divider', null, 'divider'])).toBe('Edit');
 });
 
 it('ends every menu with Ignore, Activity, Delete in that order (F-514)', () => {
-  expect(said([go('Delete', true), go('Activity'), go('Ignore'), go('Edit')])).toBe('Edit Ignore Activity Delete');
+  expect(said([go('Delete', true), go('Activity'), go('Ignore'), go('Edit')])).toBe('Edit - Ignore Activity Delete');
   expect(said([go('Remind me next week'), go('Ignore'), 'divider', go('Not useful')])).toBe('Remind me next week - Ignore Not useful');
 });
 

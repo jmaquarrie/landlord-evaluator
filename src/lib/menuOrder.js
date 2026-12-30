@@ -8,6 +8,12 @@ export function menuOrder(items) {
   const given = items.filter(Boolean);
   const rest = given.filter((it) => it === 'divider' || !last(it));
   const end = given.filter((it) => it !== 'divider' && last(it)).sort((a, b) => last(a) - last(b));
-  const all = end.length && given.includes('divider') ? [...rest, 'divider', ...end] : [...rest, ...end];
-  return all.filter((it, i) => it !== 'divider' || (i > 0 && all[i - 1] !== 'divider' && i < all.length - 1));
+  const all = end.length ? [...rest, 'divider', ...end] : [...rest, ...end];
+  const result = [];
+  for (const item of all) {
+    if (item === 'divider' && (!result.length || result.at(-1) === 'divider')) continue;
+    result.push(item);
+  }
+  if (result.at(-1) === 'divider') result.pop();
+  return result;
 }

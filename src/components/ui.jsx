@@ -508,7 +508,6 @@ const GLYPHS = {
   sort: 'M4.5 13V3M2 5.5 4.5 3 7 5.5M11.5 3v10M9 10.5l2.5 2.5 2.5-2.5',
   chart: 'M2.5 13.5h11M4.3 11V7.5M8 11V3M11.7 11V5.5',
 };
-export const isGlyph = (name) => name in GLYPHS;
 
 export function Glyph({ name, filled, className }) {
   return (
@@ -1189,10 +1188,4 @@ export function Spinner({ label = 'Loading' }) {
 
 export function verdictTone(verdict) {
   return { works: 'success', tight: 'warning', fails: 'danger' }[verdict] ?? 'neutral';
-}
-
-export function scoreTone(score) {
-  if (score >= 75) return 'success';
-  if (score >= 55) return 'warning';
-  return 'danger';
 }

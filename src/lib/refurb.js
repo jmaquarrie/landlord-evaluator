@@ -36,13 +36,6 @@ export function lineItemCost(item, floorArea, regionFactor = 1) {
   return Math.round((base * regionFactor) / 50) * 50;
 }
 
-export function lineItemsTotal(selectedIds, floorArea, regionFactor = 1) {
-  return LINE_ITEMS.filter((i) => selectedIds.includes(i.id)).reduce(
-    (s, i) => s + lineItemCost(i, floorArea, regionFactor),
-    0,
-  );
-}
-
 /** Typical EPC upgrade spend to reach band C, used as a planning figure. */
 export function epcUpgradeEstimate(band) {
   return { A: 0, B: 0, C: 0, D: 3000, E: 6500, F: 9000, G: 10000 }[band] ?? 0;

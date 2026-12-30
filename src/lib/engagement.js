@@ -35,15 +35,3 @@ export function buyBoxText(box = {}) {
     .filter(Boolean)
     .join(' ');
 }
-export function expandMail(template, { contact, criteria, signature }) {
-  const values = {
-    first_name: contact?.trim().split(/\s+/)[0] || 'there',
-    buy_box: criteria,
-    signature: signature || 'Many thanks',
-  };
-  const fill = (v) =>
-    String(v || '')
-      .replace(/\{\{(first_name|buy_box|signature)\}\}/g, (_, key) => values[key])
-      .trim();
-  return { subject: fill(template.subject).replace(/[\r\n]/g, ' '), body: fill(template.body) };
-}

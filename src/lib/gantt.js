@@ -94,19 +94,6 @@ export function dayToIso(day) {
   return new Date(day * DAY_MS).toISOString().slice(0, 10);
 }
 
-export function addIsoDays(iso, delta) {
-  const d = isoToDay(iso);
-  if (d === null) return null;
-  return dayToIso(d + Math.round(Number(delta) || 0));
-}
-
-export function diffIsoDays(startIso, endIso) {
-  const a = isoToDay(startIso);
-  const b = isoToDay(endIso);
-  if (a === null || b === null) return null;
-  return b - a;
-}
-
 /** Resolves a task's start/end dates on the Gantt chart without inventing spans. */
 export function resolveTaskSpan(task) {
   const s = isoToDay(task?.start_on);

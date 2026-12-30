@@ -37,7 +37,6 @@ import { n8nStatus, saveN8n, checkN8n } from '../domain/n8nMail.js';
 import { machineUrl, urlFor } from '../domain/publicUrl.js';
 import { accessOf, actorOf } from './records.js';
 
-const DEFAULT_N8N_URL = 'https://192.168.1.152:5678/';
 
 function webhookAccess(req) {
   const access = accessOf(req);

@@ -135,8 +135,6 @@ export function canonicalStepType(type) {
   return STEP_TYPE_ALIASES[type] || type;
 }
 
-export const STEP_TYPE_LIST = Object.values(STEP_TYPES);
-
 export const DEFAULT_LIMITS = Object.freeze({
   maxCallsPerRun: 5,
   maxCallMinutes: 8,
