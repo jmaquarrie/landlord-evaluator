@@ -75,7 +75,7 @@ function Entity({ id }) {
   const archive = async () => {
     if (!(await confirmDialog({
       title: `Archive ${e.name}?`,
-      message: 'It leaves the switcher at the top. Its history stays.',
+      message: 'It leaves the switcher at the bottom of the menu. Its history stays.',
       confirmLabel: 'Archive',
       cancelLabel: 'Cancel',
       danger: true,

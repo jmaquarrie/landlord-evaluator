@@ -185,7 +185,7 @@ function Campaign({ id }) {
                     </td>
                     <td className="text-right">
                       {t.deal_id && t.status === 'deal' ? <a className="text-xs text-ink underline decoration-edge underline-offset-2" href={`#/deal/${t.deal_id}`}>Deal</a>
-                        : ['replied', 'interested'].includes(t.status) && <Button onClick={() => toDeal(t)}>Make a deal</Button>}
+                        : ['replied', 'interested'].includes(t.status) && <Button onClick={() => toDeal(t)}>Add to deals</Button>}
                     </td>
                   </tr>
                 ))}
@@ -212,16 +212,16 @@ function Campaign({ id }) {
               </div>
             )}
           </div>
-          <div className="space-y-2.5 px-3 py-3 sm:px-4">
-            <div className="flex items-center justify-between gap-2">
-              <Heading as="h2">Letter</Heading>
-              <span className="text-xs text-muted">Template</span>
-            </div>
-            <p className="text-xs leading-snug text-muted">Fields: {'{owner} {address} {postcode} {date} {sender_name} {sender_phone} {sender_email} {sender_address}'}</p>
-            <TextArea label="Letter" rows={14} value={letter ?? camp.letter} onChange={setLetter} />
-            {letter != null && letter !== camp.letter && (
-              <Button variant="primary" onClick={() => run(async () => { const upd = await api.patch(`/api/outreach-campaigns/${id}`, { letter }); c.setData(upd); setLetter(null); setMsg('Letter saved.'); })}>Save letter</Button>
-            )}
+          <div className="px-3 py-3 sm:px-4">
+            <Card fold title="Letter wording" subtitle="Template">
+              <div className="space-y-2.5">
+                <p className="text-xs leading-snug text-muted">Fields: {'{owner} {address} {postcode} {date} {sender_name} {sender_phone} {sender_email} {sender_address}'}</p>
+                <TextArea label="Letter" rows={14} value={letter ?? camp.letter} onChange={setLetter} />
+                {letter != null && letter !== camp.letter && (
+                  <Button variant="primary" onClick={() => run(async () => { const upd = await api.patch(`/api/outreach-campaigns/${id}`, { letter }); c.setData(upd); setLetter(null); setMsg('Letter saved.'); })}>Save letter</Button>
+                )}
+              </div>
+            </Card>
           </div>
         </aside>
       </div>

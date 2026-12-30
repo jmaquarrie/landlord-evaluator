@@ -108,7 +108,7 @@ export default function ReportLibrary({ schema, dashboards, reloadDashboards, on
 
   return (
     <div className="space-y-4">
-      <PageHeader title="Report Marketplace" info="Yours, the ones the app comes with, and templates to start from. Put any of them on Today or a dashboard from its menu."
+      <PageHeader title="Reports" info="Yours, the ones the app comes with, and templates to start from. Put any of them on Today or a dashboard from its menu."
         main={session.isOwner && { label: 'New report', onClick: onStartBlank }} />
       <ErrorNotice error={error || load.error || today.error} />
 

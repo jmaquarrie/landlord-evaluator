@@ -4,6 +4,7 @@
 //   ready     set up, but nothing here shows that it works yet
 //   problem   set up, and something is wrong
 //   off       not set up
+import { epcStatus } from './areaData.js';
 import { attentionWindows } from './attention.js';
 import { directCallSettings } from './directCalls.js';
 import { checkCompaniesHouse, companiesHouseStatus } from './companiesHouse.js';
@@ -13,6 +14,7 @@ import { checkN8n, n8nStatus } from './n8nMail.js';
 import { fetchVapiResources, getProviderSecrets, recipeProviderSettings } from './recipes/providers.js';
 import { backupProblem, serverWatch } from './serverWatch.js';
 import { setting } from './settings.js';
+import { getWhatsappConfig } from './whatsapp.js';
 
 const DAY = 86400000;
 const said = (at) => new Date(at).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/London' });
@@ -33,6 +35,21 @@ async function email({ db }) {
   const { rows: [row] } = await db.query("SELECT max(created_at) AS at, count(*)::int AS n FROM emails WHERE direction = 'in'");
   if (!row.n) return { state: 'off', detail: 'No email has arrived yet' };
   return { state: Date.now() - new Date(row.at) < 3 * DAY ? 'working' : 'ready', detail: `Last email arrived ${said(row.at)}` };
+}
+
+async function whatsapp({ db }) {
+  const cfg = await getWhatsappConfig(db);
+  const { rows: [row] } = await db.query("SELECT max(received_at) AS at, count(*)::int AS n FROM whatsapp_messages");
+  if (!cfg.enabled && !row.n) return { state: 'off' };
+  if (row.n) return { state: Date.now() - new Date(row.at) < 7 * DAY ? 'working' : 'ready', detail: `Last message ${said(row.at)}` };
+  return { state: 'ready', detail: cfg.mode === 'cloud' ? 'Cloud API enabled' : 'n8n webhook enabled' };
+}
+
+async function epc({ db, env }) {
+  const { configured, source } = await epcStatus(db, env);
+  if (source === 'unreadable') return { state: 'problem', detail: 'The saved key can no longer be read. Paste it again' };
+  if (!configured) return { state: 'off' };
+  return { state: 'ready', detail: source === 'server' || source === 'legacy' ? 'Using the key set on the server' : 'The key is saved' };
 }
 
 async function google({ db, env }) {
@@ -115,13 +132,15 @@ async function stopWarning({ db }) {
 const SERVICES = [
   { id: 'freeagent', name: 'FreeAgent', gives: 'Your books: rent, costs and bank balances', href: '#/settings/finance', read: freeagent },
   { id: 'email', name: 'Email', gives: 'Messages arriving in Inbox', href: '#/settings/email', read: email },
-  { id: 'google', name: 'Google Mail and Calendar', gives: 'Your mailbox and calendar, straight from Google', href: '#/settings/autopilot?card=Direct%20Google%20Gmail%20and%20Calendar', read: google },
+  { id: 'whatsapp', name: 'WhatsApp', gives: 'WhatsApp messages in Inbox', href: '#/whatsapp', read: whatsapp },
+  { id: 'google', name: 'Google Mail and Calendar', gives: 'Your mailbox and calendar, straight from Google', href: '#/settings/email?card=Direct%20Google%20Gmail%20and%20Calendar', read: google },
   { id: 'drive', name: 'Google Drive', gives: 'Files attached from Drive, and copies of uploads', href: '#/settings/drive', read: drive },
   { id: 'hermes', name: 'Hermes', gives: 'The agents behind Ask, research and summaries', href: '#/settings/ai', read: hermes },
   { id: 'n8n', name: 'n8n', gives: 'Checks your mailboxes when you press Refresh', href: '#/settings/workflows', read: n8n },
   { id: 'ai-calls', name: 'AI calls', gives: 'Calls the assistant makes for you, through Vapi', href: '#/settings/recipes?card=Providers%20%26%20Vapi%20%2B%20Twilio%20setup', read: aiCalls },
   { id: 'own-calls', name: 'Your own calls', gives: 'Calls you make and take in the browser, through Telnyx', href: '#/settings/recipes?card=Calls%20you%20make%20in%20the%20browser', read: ownCalls },
   { id: 'companies-house', name: 'Companies House', gives: 'When each company’s accounts and confirmation statement are due', href: '#/settings/connections', read: companiesHouse },
+  { id: 'epc', name: 'EPC register', gives: 'Energy ratings and expiry dates for properties', href: '#/settings/deals', read: epc },
   { id: 'backups', name: 'Backups', gives: 'A copy of everything, made on the server', href: '#/settings/server?card=Backups', read: backups },
   { id: 'watch', name: 'Warning if this server stops', gives: 'An outside service tells you when NectarOS goes quiet', href: '#/settings/server?card=Warn%20me%20if%20this%20server%20stops', read: stopWarning },
 ];

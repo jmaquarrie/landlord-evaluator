@@ -270,7 +270,7 @@ export function Transactions({ picker, filter, period }) {
         {lines.loading && !lines.data ? <div className="p-3 sm:p-5"><Loading /></div> : (
           <ListTable name="transactions" label="Transactions" rows={rows} onRowClick={session.isOwner ? (t) => setOpen(t.id) : undefined}
             phone={(t) => ({ title: t.description || '—', sub: [dayMonth(t.dated_on), t.account_name].filter(Boolean).join(' · '), right: `${t.amount > 0 ? '+' : ''}${gbp2(t.amount)}` })}
-            empty={<p className="p-6 text-center text-sm text-muted">{books.data?.connected?.length ? 'No bank lines in FreeAgent for this period and filter.' : 'Connect FreeAgent in Settings › Finance, then press Refresh.'}</p>}
+            empty={<p className="p-6 text-center text-sm text-muted">{books.data?.connected?.length ? 'No bank lines in FreeAgent for this period and filter.' : <>Connect FreeAgent in <a className="underline" href="#/settings/freeagent">Settings › Finance and FreeAgent</a>, then press Refresh.</>}</p>}
             columns={[
               { key: 'dated_on', label: 'Date', render: (t) => <span className="whitespace-nowrap">{dayMonth(t.dated_on)}</span> },
               { wrap: true, className: 'min-w-[200px]', key: 'description', label: 'Description', render: (t) => <div className="min-w-[180px]"><div>{t.description || '—'}</div><div className="text-xs text-muted">{t.account_name}</div></div> },

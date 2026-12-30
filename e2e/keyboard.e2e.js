@@ -63,10 +63,10 @@ test.describe('on a computer', () => {
     const bell = page.getByRole('button', { name: /notification/i }).first();
     await bell.focus();
     await page.keyboard.press('Enter');
-    await expect(page.getByRole('dialog', { name: 'Notification center' })).toBeVisible();
-    expect(await inside(page, 'Notification center')).toBe(true);
+    await expect(page.getByRole('dialog', { name: 'Notification centre' })).toBeVisible();
+    expect(await inside(page, 'Notification centre')).toBe(true);
     await page.keyboard.press('Shift+Tab');
-    expect(await inside(page, 'Notification center')).toBe(true);
+    expect(await inside(page, 'Notification centre')).toBe(true);
     await page.keyboard.press('Escape');
     await expect(bell).toBeFocused();
 

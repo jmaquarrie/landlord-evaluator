@@ -10,7 +10,7 @@ import { activeTab } from './destinations.js';
 
 describe('mobileNav helpers', () => {
   it('uses the short destination names on phones only', () => {
-    expect(MOBILE_NAV_BY_ID.projects.label).toBe('Projects & Tasks');
+    expect(MOBILE_NAV_BY_ID.projects.label).toBe('Projects & tasks');
     expect(MOBILE_NAV_BY_ID.projects.mobileLabel).toBe('Work');
     expect(MOBILE_NAV_BY_ID.email.mobileLabel).toBe('Inbox');
   });

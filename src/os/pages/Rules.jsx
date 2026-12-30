@@ -36,7 +36,7 @@ const WORK = {
   project_budget: { label: 'Project budgets', fields: { contingencyPercent: 'Contingency on top of budget (%)', warnOverPercent: 'Flag a category this % over budget' } },
 };
 const FINANCE = {
-  performance: { label: 'Performance', info: 'How Finance › Reports judges your portfolio', fields: { requiredReturnPercent: 'Return you need (% a year)', strongAbovePercent: 'Strong when this far above it, weak when this far below (% points)', voidPercent: 'Allow for empty time (% of rent)',
+  performance: { label: 'Performance', info: 'How Finance › Overview judges your portfolio', fields: { requiredReturnPercent: 'Return you need (% a year)', strongAbovePercent: 'Strong when this far above it, weak when this far below (% points)', voidPercent: 'Allow for empty time (% of rent)',
     ltvLookPercent: 'Borrowing: look at (% of value)', ltvActPercent: 'Borrowing: act above (% of value)', fixLookDays: 'Fixed rate: look when it ends within (days)', fixActDays: 'Fixed rate: act when it ends within (days)', emptyActDays: 'Empty: act after (days)', oldValueMonths: 'A valuation is old after (months)' } },
   cashflow: { label: 'Cashflow forecast', fields: { maintenancePercentOfRent: 'Maintenance allowance (% of rent)', compliancePerPropertyGbp: 'Certificates per property per year (£)' } },
   capital_planner: { label: 'Capital planner and lender pack', fields: { targetLtvPercent: 'Refinance to LTV (%)', stressRatePercent: 'Lender stress rate (%)', icrCompanyPercent: 'Rental cover needed, company (%)', icrPersonalPercent: 'Rental cover needed, personal (%)', refinanceCostGbp: 'Cost to refinance (£)', minReleaseGbp: 'Smallest release worth doing (£)', dealCashNeededGbp: 'Cash a deal needs (£)' } },
@@ -53,13 +53,12 @@ const ALERTS = {
     complianceDays: 'Show certificates due within (days)', complianceAlertDays: 'Alert on certificates due within (days)', taskDays: 'Show tasks due within (days)',
     loanDays: 'Show loan dates within (days)', loanAlertDays: 'Alert on loan dates within (days)', insuranceDays: 'Show insurance renewals within (days)', insuranceAlertDays: 'Alert on insurance renewals within (days)',
     tenancyAlertDays: 'Alert when a fixed term ends within (days)', followUpDays: 'Show contact follow-ups due within (days)', emptyVisitDays: 'Visit an empty property every (days, 0: never)', backupDays: 'Warn when the last backup is older than (days, 0: never)' } },
-  daily_brief: { label: 'Daily brief', info: 'What Today shows first. Times and phones are in Settings › Notifications', fields: { items: 'Most things in the brief', urgentDays: 'Urgent when a legal or money deadline is within (days)', notUsefulDays: '“Not useful” lasts (days)', minGainGbp: 'Suggest a change to a property when it gains at least (£)' } },
+  daily_brief: { label: 'Daily brief', info: 'What Today shows first. Edit phone delivery above.', fields: { items: 'Most things in the brief', urgentDays: 'Urgent when a legal or money deadline is within (days)', notUsefulDays: '“Not useful” lasts (days)', minGainGbp: 'Suggest a change to a property when it gains at least (£)' } },
 };
 const CONTACTS = {
   follow_up_cadences: { label: 'Follow-up cadence by contact type (days)', dynamic: true, fields: {} },
 };
-const AI = {
-  ai_budget: { label: 'AI spending cap', fields: { monthlyCapGbp: 'Monthly cap (£)', warnAtPercent: 'Warn at (% of cap)' } },
+const APPROVALS = {
   approvals: { label: 'Approvals', fields: { expireAfterDays: 'Unanswered proposals expire after (days)' } },
 };
 const SCANS = {
@@ -139,7 +138,7 @@ export function DealRules() {
 export const WorkRules = () => <Thresholds rules={useRules()} of={WORK} />;
 export const AlertRules = () => <Thresholds rules={useRules()} of={ALERTS} />;
 export const ContactRules = () => <Thresholds rules={useRules()} of={CONTACTS} />;
-export const AiRules = () => <Thresholds rules={useRules()} of={AI} />;
+export const ApprovalRules = () => <Thresholds rules={useRules()} of={APPROVALS} />;
 export const ScanRules = () => <Thresholds rules={useRules()} of={SCANS} />;
 
 export function FinanceRules() {
@@ -167,8 +166,8 @@ export function FinanceRules() {
   );
 }
 
-const HAS_A_PAGE = new Set([PORTFOLIO, DEALS, WORK, FINANCE, ALERTS, CONTACTS, AI, SCANS].flatMap(Object.keys).concat([
-  'reserves', 'company_costs', 'invoices', 'lender_pack', 'rental_register', 'possession_grounds', 'compliance_rules', 'statement_rules', 'chaser_templates', 'area_rules', 'refurb_history', 'email_logging', 'capital_revenue', 'contact_capture', 'brr_targets', 'deal_stage_meta', 'project_kanban_columns',
+const HAS_A_PAGE = new Set([PORTFOLIO, DEALS, WORK, FINANCE, ALERTS, CONTACTS, APPROVALS, SCANS].flatMap(Object.keys).concat([
+  'ai_budget', 'reserves', 'company_costs', 'invoices', 'lender_pack', 'rental_register', 'possession_grounds', 'compliance_rules', 'statement_rules', 'chaser_templates', 'area_rules', 'refurb_history', 'email_logging', 'capital_revenue', 'contact_capture', 'brr_targets', 'deal_stage_meta', 'project_kanban_columns',
 ]));
 
 /** Settings the app keeps for itself, to read. Anything with a page of its own is changed there. */

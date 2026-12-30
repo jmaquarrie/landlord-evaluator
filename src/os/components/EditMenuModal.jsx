@@ -63,7 +63,7 @@ export default function EditMenuModal({ onClose, byId, currentPref, onSaved }) {
 
   const handleReset = () => persist(null);
   const handleStreamlined = () => {
-    const STREAMLINE_HIDE = new Set(['areas', 'rental-rules', 'finance-reports']);
+    const STREAMLINE_HIDE = new Set(['group:Automations', 'group:Data', 'areas', 'rental-rules']);
     const next = entries.map((e) => ({
       ...e,
       hidden: STREAMLINE_HIDE.has(e.id || e.key),

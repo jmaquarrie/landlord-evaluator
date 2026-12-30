@@ -141,8 +141,8 @@ export const WALKTHROUGHS = [
     steps: [
       {
         id: 'sync',
-        title: 'Sync mail',
-        body: 'New emails arrive automatically when connected via Google Direct, n8n, or Hermes. Tap Sync to check right away.',
+        title: 'Refresh mail',
+        body: 'New emails arrive automatically when connected via Google Direct, n8n, or Hermes. Tap Refresh to check right away.',
         selectors: ['[data-tour="section-actions"]', 'main button'],
         placement: 'bottom',
       },
@@ -173,7 +173,7 @@ export const WALKTHROUGHS = [
     steps: [
       {
         id: 'sync-call',
-        title: 'Sync, log or place calls',
+        title: 'Refresh, log or place calls',
         body: 'Pull recent call history from Vapi, log a phone call from your device, or launch an AI call or one-shot recipe from the Action menu.',
         selectors: ['[data-tour="section-actions"]', 'main button'],
         placement: 'bottom',
@@ -405,8 +405,8 @@ export const WALKTHROUGHS = [
       },
       {
         id: 'content',
-        title: 'Reconcile & sync FreeAgent',
-        body: 'Post agent statements, match supplier bills, sync connected FreeAgent entities, and generate lender packs straight from live numbers.',
+        title: 'Reconcile & refresh FreeAgent',
+        body: 'Post agent statements, match supplier bills, refresh connected FreeAgent entities, and generate lender packs straight from live numbers.',
         selectors: ['main .panel', 'main'],
         placement: 'top',
       },
@@ -456,7 +456,7 @@ export const WALKTHROUGHS = [
       {
         id: 'run',
         title: 'Review before running',
-        body: 'Every recipe lets you preview its steps, test safely in dry-run mode, and track live outcomes in the step timeline.',
+        body: 'Every recipe lets you preview its steps, test safely in test mode, and track live outcomes in the step timeline.',
         selectors: ['main .panel', 'main'],
         placement: 'top',
       },
@@ -492,7 +492,7 @@ export const WALKTHROUGHS = [
     page: 'settings',
     group: 'Admin',
     title: 'Settings & security',
-    summary: 'Configure accounts, passkeys, active devices, Autopilot, and integrations.',
+    summary: 'Configure accounts, passkeys, active devices, automatic rules, and integrations.',
     route: '#/settings/account',
     sections: ['settings'],
     steps: [
@@ -506,7 +506,7 @@ export const WALKTHROUGHS = [
       {
         id: 'nav',
         title: 'Explore all settings',
-        body: 'Connect Google, FreeAgent, Vapi, Autopilot rules, custom fields, and notification preferences from the Settings menu.',
+        body: 'Connect Google, FreeAgent, Vapi, automatic rules, custom fields, and notification preferences from the Settings menu.',
         selectors: ['aside', 'main select', 'main'],
         placement: 'right',
       },

@@ -355,8 +355,8 @@ function OfflineDealSummary() {
   return (
     <KpiRow>
       <KpiLink href="#/deals" label="Active deals" value={String(active)} hint="Open pipeline" />
-      <KpiLink href="#/deal-inbox" label="Deal inbox" value="—" hint="Connect server" />
-      <KpiLink href="#/tasks" label="Projects and tasks" value="—" hint="Connect server" />
+      <KpiLink href="#/deal-inbox" label="Opportunities" value="—" hint="Connect server" />
+      <KpiLink href="#/tasks" label="Projects & tasks" value="—" hint="Connect server" />
       <KpiLink href="#/portfolio" label="Portfolio" value="—" hint="Connect server" />
     </KpiRow>
   );
@@ -395,8 +395,8 @@ function Dashboard() {
   const activeDeals = deals.filter((d) => !isInactiveDeal(d, settings)).length;
   const newListingsCount = researchSummary.data?.newCount || 0;
   const profit = figures.data?.[PROFIT_THIS_MONTH];
-  // Include all calendar items (tasks, viewings, synced, manual) for the next 7 days (F-635).
-  const coming = calendarRows(viewings, tasks.filter((t) => !t.done_at))
+  // Viewings and calendar events for the next 7 days (tasks stay in Coming up).
+  const coming = calendarRows(viewings, [])
     .filter((v) => v.status !== 'cancelled' && calendarDay(v.scheduled_for) >= day && calendarDay(v.scheduled_for) < shiftDay(day, 7));
 
   const tiles = [
@@ -425,7 +425,6 @@ function Dashboard() {
         <button type="button" aria-expanded={!cards.hidden.includes('figures')} onClick={() => cards.toggle('figures')} className="flex min-h-[32px] items-center gap-2 text-left">
           <span className="flex w-4 shrink-0 items-center justify-center"><Caret open={!cards.hidden.includes('figures')} /></span><Heading as="h2">Headline figures</Heading>
         </button>
-        <AddBox added={boxIds} onAdd={cards.addBox} className="hidden sm:[@media(hover:none)]:inline-flex" />
         </div>
         {!cards.hidden.includes('figures') && <Figures tiles={[...tiles, ...boxIds.map(addedTile)]} />}
       </section>
@@ -460,8 +459,8 @@ function Dashboard() {
         ) : parts[card.id]())}
       </TodayGrid>
       <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted">
-        <span>{recent.filter(r=>r.status==='completed').length} recent recipes completed · {coming.length} events in the next week</span>
-        <Button aria-expanded={full} onClick={()=>setFull(!full)}>{full?'Show essentials':'Show all reports and runs'}</Button>
+        <span>Business briefing · {recent.filter(r=>r.status==='completed').length} recent recipes completed · {coming.length} events in the next week</span>
+        <Button aria-expanded={full} onClick={()=>setFull(!full)}>{full?'Show essentials':'Show briefing and all runs'}</Button>
       </div>
       <HiddenReports reports={hiddenCards} onShow={cards.show} />
 

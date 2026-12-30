@@ -373,6 +373,12 @@ function Project({ id, address }) {
           </ol>
         </section>
       )}
+      {p.data?.description && (
+        <details className="panel-inset px-3 py-2 text-sm">
+          <summary className="cursor-pointer font-medium text-ink">Project notes</summary>
+          <p className="mt-1.5 whitespace-pre-wrap text-muted">{p.data.description}</p>
+        </details>
+      )}
       {/* Task view switcher (List / Kanban / Calendar / Gantt) */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Segmented
@@ -573,7 +579,7 @@ function Project({ id, address }) {
       {/* Kept on the page while you look at another tab, so a half-written description isn't lost. */}
       <div hidden={tab !== 'files'} className="space-y-4">
         <ProjectNotes key={p.id + (p.updated_at || '')} project={p} canWrite={canWrite} reload={project.reload} />
-        <DriveFiles recordType="project" recordId={p.id} canWrite={canWrite} title="Photos and evidence" />
+        <DriveFiles recordType="project" recordId={p.id} canWrite={canWrite} title="Files" />
       </div>
       {tab === 'review' && <>
         {report('review', <ProjectReview key={revision} p={p} canWrite={canWrite} onSaved={project.reload} />)}
@@ -742,7 +748,7 @@ function Budget({ budget, p, changed, onLinked }) {
               </div>
               {!entityProps.loading && (entityProps.data || []).length === 0 && (
                 <p className="text-xs text-muted">
-                  No properties found in this buyer yet.{' '}
+                  No properties found in this owner yet.{' '}
                   <a href="#/portfolio/properties" className="text-ink underline decoration-edge underline-offset-2">Add a property</a>
                 </p>
               )}
@@ -751,7 +757,7 @@ function Budget({ budget, p, changed, onLinked }) {
         )}
         {effectivePropertyId && !freeagentConnected && (
           <p className="text-xs text-muted">
-            FreeAgent is not connected for this buyer yet.{' '}
+            FreeAgent is not connected for this owner yet.{' '}
             <a href="#/settings/freeagent" className="text-ink underline decoration-edge underline-offset-2">Connect FreeAgent in settings</a>
           </p>
         )}

@@ -125,9 +125,11 @@ export default function AppearanceSettings({ children }) {
           )}
         </div>
       </Card>
-      <Card title="Side menu" info="Choose which pages show in the menu on a computer, and their order.">
-        <Button onClick={() => window.dispatchEvent(new Event('nectar:edit-menu'))}>Edit menu</Button>
-      </Card>
+      <div className="hidden lg:block">
+        <Card title="Side menu" info="Choose which pages show in the menu on a computer, and their order.">
+          <Button onClick={() => window.dispatchEvent(new Event('nectar:edit-menu'))}>Edit menu</Button>
+        </Card>
+      </div>
       {children}
     </>
   );

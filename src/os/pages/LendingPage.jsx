@@ -188,7 +188,10 @@ export function CapitalPlanner({ filter }) {
           {Object.keys(what).length > 0 && <Button onClick={() => setWhat({})}>Back to settings</Button>}
           <a className="ml-auto text-sm font-medium text-ink hover:underline" href={`#/lender-pack${filter.entity_id ? `?entity=${filter.entity_id}` : ''}`}>Open lender pack</a>
         </div>
-        <p className="mt-3 text-xs text-muted">Rental cover needed: {plan.cfg.icrCompanyPercent}% for companies, {plan.cfg.icrPersonalPercent}% for personal names. Releases under {gbp(plan.cfg.minReleaseGbp)} are not counted.</p>
+        <p className="mt-3 text-xs text-muted">
+          Rental cover needed: {plan.cfg.icrCompanyPercent}% for companies, {plan.cfg.icrPersonalPercent}% for personal names. Releases under {gbp(plan.cfg.minReleaseGbp)} are not counted.{' '}
+          Model future purchases in <a className="text-ink underline decoration-edge underline-offset-2" href="#/strategy">Strategy</a>.
+        </p>
       </Card>
       <FigureRow label="Borrowing in figures">
         {(() => {

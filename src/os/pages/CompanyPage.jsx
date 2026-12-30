@@ -114,7 +114,7 @@ function Company({ id, address }) {
     }))) return;
     act(async () => {
       await api.del(`/api/companies/${co.id}`);
-      navigate('/contacts');
+      navigate('/companies');
     });
   };
 
@@ -161,7 +161,6 @@ function Company({ id, address }) {
         <QuickNote type="company" record={co} canWrite={open} onSaved={company.reload} />
         {open && (
           <RecordRecipe type="company" record={co} last={<Button variant="danger" onClick={remove}>Delete</Button>}>
-            <Button onClick={() => setEditing(true)}>Edit details</Button>
             <Button onClick={() => setAttaching(true)}>Attach contact</Button>
             <Button onClick={() => setCreatingContact(true)}>New contact</Button>
           </RecordRecipe>
@@ -383,7 +382,7 @@ function Company({ id, address }) {
         )}
       </Card>
       </>}
-      {tab.id === 'files' && <AttachmentsPanel recordType="company" recordId={co.id} canWrite={canWrite} title="Attachments" />}
+      {tab.id === 'files' && <AttachmentsPanel recordType="company" recordId={co.id} canWrite={canWrite} title="Files" />}
       {tab.id === 'activity' && <Card title="Activity"><ActivityList key={id} type="company" id={id} /></Card>}
 
       {editing && (

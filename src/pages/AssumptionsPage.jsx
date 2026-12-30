@@ -75,8 +75,6 @@ export function BuyBoxPage() {
           </div>
         </div>
       </Section>
-
-      <a className="inline-block text-sm text-ink underline decoration-edge underline-offset-2" href="#/deals">Review the pipeline</a>
     </div>
   );
 }
@@ -117,7 +115,7 @@ export default function AssumptionsPage() {
 
   return (
     <div className="space-y-3 sm:space-y-4">
-      <PageHeader title="Buy box & assumptions" info="Defaults for every deal. Changes apply straight away." menu={[
+      <PageHeader title="Buy box" info="Defaults for every deal. Changes apply straight away." menu={[
         { label: 'Reset to defaults', onClick: async () => {
           if (!(await confirmDialog({
             title: 'Reset every assumption?',

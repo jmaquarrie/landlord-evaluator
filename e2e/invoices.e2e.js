@@ -44,7 +44,8 @@ test('write, issue and pay an invoice', async ({ page, open, isMobile }) => {
 
 test('a sender is set up in Settings', async ({ page, open, isMobile }) => {
   test.skip(isMobile, 'once is enough');
-  await open('/settings/freeagent');
+  await open('/settings/finance');
+  await page.getByRole('button', { name: /^Invoices you send/ }).click();
   const row = page.getByRole('row', { name: /Sam Sample/ });
   await row.getByRole('button', { name: 'Set up' }).click();
   const popup = page.getByRole('dialog', { name: 'Invoices from Sam Sample' });
