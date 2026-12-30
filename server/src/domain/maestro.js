@@ -71,16 +71,25 @@ export function normalizeMaestroSettings(raw = {}) {
   };
 }
 
-export async function getMaestroSettings(db) {
+// An installed worker is the default only until the owner chooses an engine.
+function withVoiceDefaults(saved, env) {
+  // Migration 111 seeded browser speech before localVoice existed. An explicit
+  // selection saved by the voice settings form always includes localVoice.
+  const seed = saved.voiceProvider === 'browser' && !saved.localVoice && !saved.ttsUrl;
+  if (env.MAESTRO_LOCAL_URL && (seed || !saved.voiceProvider)) return { ...saved, voiceProvider: 'local' };
+  return saved;
+}
+
+export async function getMaestroSettings(db, env = process.env) {
   const saved = (await setting(db, 'maestro')) || {};
-  const normalized = normalizeMaestroSettings(saved);
+  const normalized = normalizeMaestroSettings(withVoiceDefaults(saved, env));
   const keyRow = (await db.query('SELECT 1 FROM app_secrets WHERE name = $1', [TTS_SECRET_NAME])).rows[0];
   return { ...normalized, hasTtsKey: Boolean(keyRow) };
 }
 
-export async function saveMaestroSettings(db, patch = {}, { actor = 'owner' } = {}) {
+export async function saveMaestroSettings(db, patch = {}, { actor = 'owner', env = process.env } = {}) {
   const current = (await setting(db, 'maestro')) || {};
-  const merged = { ...DEFAULT_MAESTRO_SETTINGS, ...current, ...(patch && typeof patch === 'object' ? patch : {}) };
+  const merged = { ...DEFAULT_MAESTRO_SETTINGS, ...withVoiceDefaults(current, env), ...(patch && typeof patch === 'object' ? patch : {}) };
   if (patch && Object.prototype.hasOwnProperty.call(patch, 'ttsUrl') && String(patch.ttsUrl || '').trim()) {
     if (!validHttpUrl(patch.ttsUrl)) {
       throw badRequest('TTS endpoint URL must start with http:// or https:// and must not include credentials.');
@@ -89,9 +98,9 @@ export async function saveMaestroSettings(db, patch = {}, { actor = 'owner' } = 
   const next = normalizeMaestroSettings(merged);
   await db.query(
     `INSERT INTO settings (key, effective_from, value)
-     VALUES ('maestro', '2020-01-01', $1::jsonb)
-     ON CONFLICT (key, effective_from) DO UPDATE SET value = EXCLUDED.value`,
-    [JSON.stringify(next)],
+     VALUES ('maestro', $2, $1::jsonb)
+     ON CONFLICT (key, effective_from) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`,
+    [JSON.stringify(next), today()],
   );
   await audit(db, { actor, action: 'update', recordType: 'settings', recordId: 'maestro', after: next });
   const keyRow = (await db.query('SELECT 1 FROM app_secrets WHERE name = $1', [TTS_SECRET_NAME])).rows[0];
@@ -159,7 +168,7 @@ export async function collectMaestroFacts(db, { day = today() } = {}) {
     ),
     safeRows(
       db,
-      `SELECT t.id, t.name, t.due_on, t.owner_contact_id, j.property_id,
+      `SELECT count(*) OVER ()::int AS total, (count(*) FILTER (WHERE t.due_on < $1) OVER ())::int AS overdue_total, t.id, t.name, t.due_on, t.owner_contact_id, j.property_id,
               p.name AS property_name, c.name AS agent_name
          FROM tasks t
          JOIN projects j ON j.id = t.project_id
@@ -170,6 +179,7 @@ export async function collectMaestroFacts(db, { day = today() } = {}) {
           AND t.done_at IS NULL
         ORDER BY t.due_on ASC NULLS LAST, t.created_at ASC
         LIMIT 30`,
+      [day],
     ),
     safeRows(
       db,
@@ -184,7 +194,7 @@ export async function collectMaestroFacts(db, { day = today() } = {}) {
     ),
     safeRows(
       db,
-      `SELECT r.id, r.property_id, r.period_month, r.due_on, r.status,
+      `SELECT count(*) OVER ()::int AS total, r.id, r.property_id, r.period_month, r.due_on, r.status,
               r.expected_amount, r.received_amount, r.net_expected, r.net_received,
               p.name AS property_name
          FROM rent_ledger_entries r
@@ -211,7 +221,7 @@ export async function collectMaestroFacts(db, { day = today() } = {}) {
     ),
     safeRows(
       db,
-      `SELECT t.id, t.name, t.due_on, j.name AS project_name, p.name AS property_name
+      `SELECT count(*) OVER ()::int AS total, t.id, t.name, t.due_on, j.name AS project_name, p.name AS property_name
          FROM tasks t
          JOIN projects j ON j.id = t.project_id
          LEFT JOIN properties p ON p.id = j.property_id
@@ -225,7 +235,7 @@ export async function collectMaestroFacts(db, { day = today() } = {}) {
     ),
     safeRows(
       db,
-      `SELECT t.id, t.name, t.due_on, j.name AS project_name, p.name AS property_name
+      `SELECT count(*) OVER ()::int AS total, t.id, t.name, t.due_on, j.name AS project_name, p.name AS property_name
          FROM tasks t
          JOIN projects j ON j.id = t.project_id
          LEFT JOIN properties p ON p.id = j.property_id
@@ -245,7 +255,7 @@ export async function collectMaestroFacts(db, { day = today() } = {}) {
     ),
     safeRows(
       db,
-      `SELECT id, kind, title, created_at
+      `SELECT count(*) OVER ()::int AS total, id, kind, title, created_at
          FROM approvals
         WHERE status = 'pending'
         ORDER BY created_at DESC
@@ -253,7 +263,7 @@ export async function collectMaestroFacts(db, { day = today() } = {}) {
     ),
     safeRows(
       db,
-      `SELECT id, from_name, from_address, subject, received_at, property_id
+      `SELECT count(*) OVER ()::int AS total, id, from_name, from_address, subject, received_at, property_id
          FROM emails
         WHERE direction = 'in' AND status = 'new'
         ORDER BY received_at DESC
@@ -261,7 +271,7 @@ export async function collectMaestroFacts(db, { day = today() } = {}) {
     ),
     safeRows(
       db,
-      `SELECT id, sender_name, thread_phone, left(body, 140) AS snippet, received_at, property_id
+      `SELECT count(*) OVER ()::int AS total, id, sender_name, thread_phone, left(body, 140) AS snippet, received_at, property_id
          FROM whatsapp_messages
         WHERE direction = 'in' AND status = 'new'
         ORDER BY received_at DESC
@@ -304,7 +314,6 @@ export async function collectMaestroFacts(db, { day = today() } = {}) {
   });
   const trackedProperties = properties.filter((p) => operatingProfile(profilesSetting || {}, p.entity_id, p.id)?.track === true);
 
-  const overdueCommitments = commitments.filter((c) => c.due_on && c.due_on < day);
   const expiredCompliance = complianceDue.filter((c) => c.next_due && c.next_due < day);
   const expiringCompliance = complianceDue.filter((c) => c.next_due && c.next_due >= day);
 
@@ -320,8 +329,8 @@ export async function collectMaestroFacts(db, { day = today() } = {}) {
       headline: briefing?.headline || null,
     },
     agentManagement: {
-      openCommitments: commitments.length,
-      overdueCommitments: overdueCommitments.length,
+      openCommitments: commitments[0]?.total ?? 0,
+      overdueCommitments: commitments[0]?.overdue_total ?? 0,
       commitments: commitments.map((c) => ({
         name: c.name,
         property: c.property_name || null,
@@ -339,7 +348,7 @@ export async function collectMaestroFacts(db, { day = today() } = {}) {
       })),
     },
     rentLedger: {
-      issueCount: rentIssues.length,
+      issueCount: rentIssues[0]?.total ?? 0,
       issues: rentIssues.map((r) => ({
         property: r.property_name || null,
         month: r.period_month,
@@ -360,17 +369,17 @@ export async function collectMaestroFacts(db, { day = today() } = {}) {
       })),
     },
     tasks: {
-      overdueCount: overdueTasks.length,
-      dueTodayCount: todayTasks.length,
+      overdueCount: overdueTasks[0]?.total ?? 0,
+      dueTodayCount: todayTasks[0]?.total ?? 0,
       overdue: overdueTasks.map((t) => ({ name: t.name, dueOn: t.due_on, project: t.project_name, property: t.property_name || null })),
       dueToday: todayTasks.map((t) => ({ name: t.name, project: t.project_name, property: t.property_name || null })),
     },
     inbox: {
-      pendingApprovals: approvals.length,
+      pendingApprovals: approvals[0]?.total ?? 0,
       approvals: approvals.map((a) => ({ kind: a.kind, title: a.title })),
-      unreadEmails: unreadEmails.length,
+      unreadEmails: unreadEmails[0]?.total ?? 0,
       emails: unreadEmails.map((e) => ({ from: e.from_name || e.from_address, subject: e.subject || '(no subject)' })),
-      unreadWhatsapp: openWhatsapp.length,
+      unreadWhatsapp: openWhatsapp[0]?.total ?? 0,
       whatsapp: openWhatsapp.map((w) => ({ from: w.sender_name || w.thread_phone, snippet: w.snippet })),
       recentCalls: recentCalls.map((c) => ({ direction: c.direction, summary: c.summary })),
     },
@@ -433,7 +442,7 @@ export async function refreshMaestroBrief(
   db,
   { trigger = 'manual', actor = 'maestro', useAi = undefined, fetchImpl = fetch, env = process.env, day = today(), resolveAi = null } = {},
 ) {
-  const cfg = await getMaestroSettings(db);
+  const cfg = await getMaestroSettings(db, env);
   const facts = await collectMaestroFacts(db, { day });
   const ruleSummary = buildRuleSummary(facts);
   let via = 'rules';
@@ -541,7 +550,8 @@ export async function maestroPromptContext(db, { voiceMode = false } = {}) {
         via: snapshot.via,
         headline: snapshot.headline,
         summary: snapshot.summary,
-        synthesis: snapshot.synthesis,
+        // Headline and summary are already present. Never send internal provider errors.
+        synthesis: { topPriorities: snapshot.synthesis?.topPriorities, watchouts: snapshot.synthesis?.watchouts, agentStatus: snapshot.synthesis?.agentStatus },
         facts: snapshot.facts,
       }
     : null;
@@ -554,8 +564,10 @@ export async function maestroPromptContext(db, { voiceMode = false } = {}) {
 export async function synthesizeSpeech(db, { text, voice, rate, provider } = {}, { fetchImpl = fetch, env = process.env } = {}) {
   const cleanText = String(text || '').trim().slice(0, 4000);
   if (!cleanText) throw badRequest('Nothing to speak.');
-  const cfg = await getMaestroSettings(db);
+  const cfg = await getMaestroSettings(db, env);
   if (provider && provider !== cfg.voiceProvider) throw badRequest('Voice settings changed. Reopen Maestro.');
+  if (cfg.voiceProvider === 'local' && voice && voice !== cfg.localVoice)
+    throw badRequest('The saved voice changed. Reopen Maestro to use it.');
   if (cfg.voiceProvider === 'local') return localSpeech(cleanText, cfg, {fetchImpl, env});
   const base = validHttpUrl(cfg.ttsUrl);
   if (!base) {

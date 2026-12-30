@@ -310,11 +310,13 @@ export async function chat(db, { conversationId = null, message, context = null,
       ? 'Pick a Hermes agent for Property Maestro in Settings > AI and Hermes'
       : 'Pick a Hermes agent first in Settings > Hermes chat');
   }
-  await checkBudget(db, chosen.model);
-  const conn = await resolve(db, chosen.connection, env);
-  const maestroCtx = isMaestro ? await maestroPromptContext(db, { voiceMode: Boolean(voiceMode) }) : null;
-
-  const ctx = s.sendPageContext === false ? null : await pageEvidence(db, context);
+  // Independent reads. Do not send a prompt or write a turn until all checks pass.
+  const [conn, maestroCtx, ctx] = await Promise.all([
+    resolve(db, chosen.connection, env),
+    isMaestro ? maestroPromptContext(db, { voiceMode: Boolean(voiceMode) }) : null,
+    s.sendPageContext === false ? null : pageEvidence(db, context),
+    checkBudget(db, chosen.model),
+  ]);
   if (!convo) {
     convo = (await db.query(
       'INSERT INTO chat_conversations (id, title, agent, created_by) VALUES ($1, $2, $3, $4) RETURNING *',
@@ -335,13 +337,15 @@ export async function chat(db, { conversationId = null, message, context = null,
 
   const keep = Math.max(2, Math.min(100, Number(s.historyMessages) || 20));
   const canAct = act && s.actions !== false;
-  const done = canAct ? await actionCards(db, { conversationId: convo.id }) : [];
-  const past = (await db.query(
+  const [done, { rows: past }] = await Promise.all([
+    canAct ? actionCards(db, { conversationId: convo.id }) : [],
+    db.query(
     `SELECT id, role, content, file_ids FROM (SELECT role, content, at, id, file_ids FROM chat_messages m WHERE conversation_id = $1
         AND (ok OR EXISTS (SELECT 1 FROM assistant_actions x WHERE x.message_id = m.id))
        ORDER BY at DESC, id DESC LIMIT $2) x ORDER BY at, id`,
-    [convo.id, keep],
-  )).rows;
+      [convo.id, keep],
+    ),
+  ]);
   const sentFiles = await messageFiles(db, past);
   const history = past.map((m) => ({ role: m.role, content: m.content + cardNote(done.filter((c) => c.message_id === m.id))
     + (m.file_ids?.length ? `\n\n[Files sent with this message: ${m.file_ids.map((id) => (sentFiles.has(id) ? `"${sentFiles.get(id).filename}" file_id ${id}` : 'one since deleted')).join('; ')}]` : '') }));

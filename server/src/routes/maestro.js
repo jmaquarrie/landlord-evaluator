@@ -31,11 +31,11 @@ export default async function maestroRoutes(app, { db, env = process.env, fetchI
   app.get('/api/maestro/brief', async (req) => {
     owner(req);
     const [snapshot, settings, backing] = await Promise.all([
-      latestMaestroBrief(db, { maxAgeMinutes: 60, refreshIfStale: true, fetchImpl, env }),
-      getMaestroSettings(db),
+      latestMaestroBrief(db, { maxAgeMinutes: 15, refreshIfStale: true, fetchImpl, env }),
+      getMaestroSettings(db, env),
       backingMeta(),
     ]);
-    return { snapshot, settings, ...backing };
+    return { snapshot, settings, localConfigured: Boolean(env.MAESTRO_LOCAL_URL), ...backing };
   });
 
   app.post('/api/maestro/refresh', async (req) => {
@@ -53,12 +53,12 @@ export default async function maestroRoutes(app, { db, env = process.env, fetchI
 
   app.get('/api/maestro/settings', async (req) => {
     owner(req);
-    return getMaestroSettings(db);
+    return getMaestroSettings(db, env);
   });
 
   app.put('/api/maestro/settings', async (req) => {
     personOwner(req);
-    return saveMaestroSettings(db, req.body || {}, { actor: actorOf(req) });
+    return saveMaestroSettings(db, req.body || {}, { actor: actorOf(req), env });
   });
 
   app.put('/api/maestro/tts-key', async (req) => {
@@ -69,7 +69,7 @@ export default async function maestroRoutes(app, { db, env = process.env, fetchI
   app.addContentTypeParser('application/octet-stream', { parseAs: 'buffer' }, (_req, body, done) => done(null, body));
   app.post('/api/maestro/transcribe', { bodyLimit: 1440000 }, async (req, reply) => {
     personOwner(req);
-    if ((await getMaestroSettings(db)).voiceProvider !== 'local') throw badRequest('Select Local voice first.');
+    if ((await getMaestroSettings(db, env)).voiceProvider !== 'local') throw badRequest('Select Local voice first.');
     reply.header('cache-control','no-store');
     return localTranscript(req.body, {fetchImpl, env});
   });
