@@ -332,15 +332,13 @@ function WhatsappInner({ phoneParam }) {
     <>
       <PageHeader
         title="WhatsApp"
-        menu={[selected && active && !active.contact_id && session.can('contacts') && {
-          label: 'Create contact', icon: 'people', onClick: () => navigate('/contacts?' + new URLSearchParams({ new: 'contact', phone: selected, name: active.sender_name || '' })),
-        }]}
-        actions={
-          <>
-            {session.isAdmin && <Button onClick={() => setSetupOpen(true)}>Setup</Button>}
-            {session.isAdmin && <Button onClick={() => setLogOpen(true)}>Log message</Button>}
-          </>
-        }
+        menu={[
+          selected && active && !active.contact_id && session.can('contacts') && {
+            label: 'Create contact', icon: 'people', onClick: () => navigate('/contacts?' + new URLSearchParams({ new: 'contact', phone: selected, name: active.sender_name || '' })),
+          },
+          session.isAdmin && { label: 'WhatsApp setup', icon: 'settings', onClick: () => setSetupOpen(true) },
+        ]}
+        main={session.isAdmin && { label: 'Log message', onClick: () => setLogOpen(true) }}
       />
 
       <ListFrame>

@@ -232,7 +232,7 @@ function UrgentCard({ form, set, canEdit, types }) {
   const setRow = (i, patch) => set({ domains: form.domains.map((r, j) => (j === i ? { ...r, ...patch } : r)) });
   return (
     <Card title="What counts as urgent mail" info="What an email says decides, such as a leak, a legal notice or a deadline, whoever sent it. Mail from the senders you list always needs attention, and it takes less for it to be urgent">
-      <div className="space-y-5">
+      <div className="space-y-3 sm:space-y-4">
         <section>
           <Heading info="Covers their subdomains too. The type labels the email, and the sender if you add them to Contacts." className="mb-1.5">Senders who matter</Heading>
           <ul className="space-y-2">
@@ -282,7 +282,7 @@ function RulesCard({ form, set, canEdit }) {
   };
   return (
     <Card title="Who to keep and who to ignore" info="Accounts set to Import every email bring in everything except the ignored ones. For the others, only mail that matches a rule here, a domain above, or a property, tenant or letting agent comes in">
-      <div className="space-y-5">
+      <div className="space-y-3 sm:space-y-4">
         <section>
           <Heading info="Single addresses, without their whole domain." className="mb-1.5">People to follow</Heading>
           {form.contacts.length > 0 && (

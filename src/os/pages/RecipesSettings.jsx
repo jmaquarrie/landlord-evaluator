@@ -731,7 +731,7 @@ function ProvidersCard({ canEdit }) {
       title="Providers & Vapi + Twilio setup"
       subtitle={allMock ? 'Everything simulated' : 'Live providers in use'}
     >
-      <form onSubmit={save} className="space-y-5">
+      <form onSubmit={save} className="space-y-3 sm:space-y-4">
         <ErrorNotice error={error || load.error} />
         {savedMsg && <Notice tone="success">{savedMsg}</Notice>}
         {allMock && (

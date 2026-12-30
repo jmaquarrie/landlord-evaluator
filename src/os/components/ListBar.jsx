@@ -55,7 +55,7 @@ export default function ListBar({ view, settings, sort, groupBy, onSave, onDelet
   const box = (extra) => search && <Input type="search" aria-label={search.label} placeholder={search.placeholder || search.label} value={search.value} onChange={(e) => search.onChange(e.target.value)} {...extra} />;
   return (
     <div className={cx('no-print border-b border-line', first && 'list-top')}>
-      <div className="flex items-center gap-2 px-3 py-2 sm:px-5">
+      <div className="flex min-h-[44px] items-center gap-2 px-3 py-2 sm:px-5">
         <div className="no-scrollbar flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto">
           {hasView && <ObjectActions label={title} trigger={({ open, toggle }) => (
             <Trigger data-view-name={view?.label} icon={view?.icon || 'settings'} aria-expanded={open} aria-label={view ? `${title}: ${view.label}` : title} onClick={toggle}>

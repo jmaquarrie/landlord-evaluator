@@ -117,13 +117,26 @@ strong {
     @apply w-full text-sm;
   }
   :where(.data-table) :where(th, td) {
-    padding: 0.4375rem 0.75rem;
+    padding: 0.5rem 0.75rem;
     vertical-align: middle;
     line-height: 1.375;
   }
   :where(.data-table) :where(th) {
+    height: 2.25rem;
+    padding-block: 0;
+    font-size: 0.75rem;
     text-align: inherit;
     font-weight: 500;
+    line-height: 1.35;
+    color: theme('colors.muted');
+  }
+  :where(.data-table:not(.table-tight) > tbody > tr > td) {
+    height: 2.625rem;
+  }
+  :where(.data-table > tfoot > tr > td) {
+    height: 2.25rem;
+    padding-block: 0;
+    font-size: 0.75rem;
   }
   :where(.data-table:not(.table-flush) > thead > tr) {
     background: transparent;
@@ -140,12 +153,6 @@ strong {
   /* A list you work in: a fine line between columns, and the name stays put when it scrolls sideways. */
   :where(.table-grid > * > tr) > :where(* + *) {
     border-left: 1px solid theme('colors.line');
-  }
-  :where(.table-grid > thead > tr) > :where(th) {
-    height: 2.25rem;
-    padding-block: 0;
-    font-size: 0.75rem;
-    color: theme('colors.muted');
   }
   :where(.table-grid > * > tr) > .no-line {
     border-left: 0;
@@ -196,7 +203,8 @@ strong {
   }
 
   :where(.table-tight) :where(th, td) {
-    padding: 0.25rem;
+    height: 2rem;
+    padding: 0.25rem 0.5rem;
   }
 }
 
@@ -507,7 +515,7 @@ details[open] > summary::before {
   display: flex;
   width: 100%;
   height: auto;
-  min-height: 30px;
+  min-height: 32px;
   align-items: center;
   justify-content: flex-start;
   gap: 0.5rem;
@@ -533,12 +541,16 @@ details[open] > summary::before {
 .action-menu > button.text-rose-700 {
   color: theme('colors.rose.700');
 }
+.action-menu > button.text-rose-700:hover,
+.action-menu > a.text-rose-700:hover {
+  background: theme('colors.rose.50');
+}
 .action-menu > button:disabled {
   cursor: not-allowed;
   opacity: 0.4;
 }
 .action-menu > hr {
-  margin: 0.25rem 0;
+  margin: 0.25rem;
   border-color: theme('colors.line');
 }
 
@@ -630,6 +642,15 @@ table > thead th button {
 .anim-drawer-right { animation: nectar-drawer-right 180ms cubic-bezier(0.16, 1, 0.3, 1); }
 .anim-toast { animation: nectar-toast 180ms cubic-bezier(0.16, 1, 0.3, 1); }
 .anim-progress { animation: nectar-progress 1.15s cubic-bezier(0.4, 0, 0.2, 1) infinite; transform-origin: left center; }
+@keyframes nectar-night-dim {
+  0% { background-color: rgb(0 0 0 / 0.25); backdrop-filter: blur(1px); }
+  100% { background-color: rgb(0 0 0 / 0.84); backdrop-filter: blur(5px); }
+}
+.modal-overlay-night {
+  background-color: rgb(0 0 0 / 0.84);
+  backdrop-filter: blur(5px);
+  animation: nectar-night-dim 1.4s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
 @media (max-width: 639px) {
   .modal-panel-enter { animation: nectar-sheet 180ms cubic-bezier(0.16, 1, 0.3, 1); }
 }

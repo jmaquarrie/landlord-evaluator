@@ -173,7 +173,10 @@ function PropertyFrame({ p, canWrite, reload, tabs, tab, children }) {
       actions={<>
         {canWrite && <Button onClick={() => setEditing(true)}>Edit</Button>}
         <QuickNote type="property" record={p} canWrite={canWrite && session.isOwner} onSaved={() => { reload(); window.dispatchEvent(new Event('nectar:refresh')); }} />
-        <RecordRecipe type="property" record={p}>{canWrite && <PortalLinkButton kind="tenant_repair" propertyId={p.id} label="Tenant repair link" />}</RecordRecipe>
+        <RecordRecipe type="property" record={p}>
+          {session.isOwner && session.can('owners') && <Button onClick={() => setTransferring(true)}>Transfer</Button>}
+          {canWrite && <PortalLinkButton kind="tenant_repair" propertyId={p.id} label="Tenant repair link" />}
+        </RecordRecipe>
       </>}
       note={tab !== 'maintenance' && p.postcode && <AreaFlags postcode={p.postcode} />}
       details={<>

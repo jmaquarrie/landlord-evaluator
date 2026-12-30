@@ -375,9 +375,9 @@ export default function DealInboxMap({ items, search, reload }) {
         </div>
       )}
       {loading ? (
-        <div className="p-5 text-sm text-muted">Locating postcodes…</div>
+        <div className="p-3 sm:p-4 text-sm text-muted">Locating postcodes…</div>
       ) : groups.length === 0 ? (
-        <p className="p-5 text-sm text-muted">No coordinates available for these listings.</p>
+        <p className="p-3 sm:p-4 text-sm text-muted">No coordinates available for these listings.</p>
       ) : (
         <div className="grid min-w-0 overflow-hidden lg:grid-cols-[minmax(0,1fr)_300px]">
           <div className="relative isolate min-w-0">

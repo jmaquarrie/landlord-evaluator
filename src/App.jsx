@@ -637,6 +637,15 @@ function Sidebar({ unused, active: here, settings, onNavigate, onOpenSearch, onO
       {badges[n.id]}
     </a>
   );
+  const flyoutRow = (on) => cx('relative flex items-center rounded-lg text-sm font-medium transition gap-2.5 px-2.5 py-1.5 min-h-[32px]',
+    on ? 'bg-menu-soft text-menu-ink lg:bg-paper lg:text-ink' : 'text-menu-ink/80 hover:bg-menu-soft/70 hover:text-menu-ink lg:text-ink/85 lg:hover:bg-paper lg:hover:text-ink');
+  const flyoutItem = (n) => (
+    <a key={n.id} href={n.href} title={n.label} aria-label={n.label} onClick={leave} aria-current={active === n.id ? 'page' : undefined} className={flyoutRow(active === n.id)}>
+      <MenuPicture nav={n} />
+      <span className="min-w-0 flex-1 truncate">{n.label}</span>
+      {badges[n.id]}
+    </a>
+  );
   const byId = Object.fromEntries(NAV.map((n) => [n.id, n]));
   const sidebarPref = session.preferences?.sidebarNav ?? localNav;
   const entries = resolveVisibleSidebarEntries(DESTINATIONS, byId, sidebarPref, session.canOpen);
@@ -709,9 +718,9 @@ function Sidebar({ unused, active: here, settings, onNavigate, onOpenSearch, onO
               {expanded && (
                 <div
                   style={{ '--menu-y': `${menu.top}px` }}
-                  className={cx('pl-3 lg:fixed lg:top-[var(--menu-y)] lg:z-50 lg:w-56 lg:rounded-xl lg:border lg:border-line lg:bg-elevated lg:p-1.5 lg:shadow-float', collapsed ? 'lg:left-[60px]' : 'lg:left-[222px]')}
+                  className={cx('pl-3 lg:anim-pop lg:fixed lg:top-[var(--menu-y)] lg:z-50 lg:w-56 lg:rounded-xl lg:border lg:border-line lg:bg-elevated lg:p-1.5 lg:shadow-float', collapsed ? 'lg:left-[60px]' : 'lg:left-[222px]')}
                 >
-                  {links.map(item)}
+                  {links.map(flyoutItem)}
                 </div>
               )}
             </div>

@@ -428,7 +428,7 @@ function Workspace({projectId,taskId,only}) {
       </div>
       {pagedFlatGroups ? pagedFlatGroups.map((bucket) => (
         <section key={bucket.id}>
-          <header className="flex min-h-[40px] items-center gap-2 border-b border-line bg-paper/70 px-3 py-1 sm:px-5">
+          <header className="flex min-h-[36px] items-center gap-2 border-b border-line bg-paper/70 px-3 py-1 sm:px-5">
             <Heading as="h2" className="truncate">{bucket.label}</Heading>
             <span className="shrink-0 text-xs tabular-nums text-muted">{bucket.totalRows}</span>
           </header>
@@ -437,7 +437,7 @@ function Workspace({projectId,taskId,only}) {
             const canWrite = p ? session.canWrite(p.entity_id) : false;
             return (
               <div key={t.id} className={cx(grid, 'border-b border-line text-sm max-md:py-2 hover:bg-paper/60')}>
-                <div className="flex min-w-0 items-center gap-1.5 md:min-h-[40px] md:py-1.5 md:pr-2">
+                <div className="flex min-w-0 items-center gap-1.5 md:min-h-[42px] md:py-1.5 md:pr-2">
                   <input type="checkbox" aria-label={'Complete ' + t.name} checked={!!t.done_at} disabled={!canWrite || busy} className="h-4 w-4 shrink-0 accent-brand"
                     onChange={() => change(t, t.done_at ? 'todo' : 'done')} />
                   <button type="button" className="min-w-0 flex-1 text-left" onClick={() => setEditor(t)}>
@@ -461,7 +461,7 @@ function Workspace({projectId,taskId,only}) {
         const openCount = propCards.reduce((s, c) => s + (c.prog.total - c.prog.done), 0);
         return (
           <section key={pid} style={OFFSCREEN}>
-            <header className="flex min-h-[40px] items-center gap-2 border-b border-line bg-paper/70 px-3 py-1 sm:px-5">
+            <header className="flex min-h-[36px] items-center gap-2 border-b border-line bg-paper/70 px-3 py-1 sm:px-5">
               <Glyph name={property ? 'home' : 'folder'} className="text-muted" />
               <Heading as="h2" className="shrink-0 truncate max-sm:shrink">
                 {property ? <a href={`#/property/${property.id}`} className="hover:underline">{property.name}</a> : 'Unassigned / General'}
@@ -519,7 +519,7 @@ function Workspace({projectId,taskId,only}) {
                         <SortableTaskRows rows={outline(shownTasks,filtered?new Set():collapsed)} canMove={canWrite && sort==='mine'}
                           onUpdateTask={save} onError={setError} rowClass={t=>cx(grid,'border-b border-line text-sm max-md:py-2 hover:bg-paper/60')}
                           renderRow={({task:t,depth,count},handle)=><>
-                            <div className="flex min-w-0 items-center md:min-h-[40px] md:py-1.5 md:pr-2" style={{paddingLeft:Math.min(depth,4)*18}}>
+                            <div className="flex min-w-0 items-center md:min-h-[42px] md:py-1.5 md:pr-2" style={{paddingLeft:Math.min(depth,4)*18}}>
                               <div className="flex min-w-0 flex-1 items-center gap-1.5">
                                 {handle}
                                 <input type="checkbox" aria-label={'Complete '+t.name} checked={!!t.done_at} disabled={!canWrite || busy} className="h-4 w-4 shrink-0 accent-brand"

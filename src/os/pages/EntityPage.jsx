@@ -90,7 +90,9 @@ function Entity({ id }) {
       subtitle={`${kindLabel(e.kind)}${e.company_number ? ` · Company ${e.company_number}` : ''}${e.married_couple ? ' · married couple' : ''}`}
       actions={<>
         {session.isOwner && <Button onClick={() => setEditing(true)}>Edit</Button>}
-        <RecordRecipe type="entity" record={e} last={session.isOwner && <Button onClick={archive}>Archive</Button>} />
+        <RecordRecipe type="entity" record={e} last={session.isOwner && <Button onClick={archive}>Archive</Button>}>
+          {session.isOwner && <Button onClick={() => setEditing(true)}>Edit</Button>}
+        </RecordRecipe>
       </>}
       details={<>
         <Details rows={[

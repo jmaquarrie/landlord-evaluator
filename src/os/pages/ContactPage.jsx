@@ -342,13 +342,12 @@ function Contact({ id, address }) {
       actions={<>
         <Button disabled={!canEmail && (mail || !c.email)} title={c.email ? undefined : 'No email address'} href={!mail && c.email ? `mailto:${c.email}` : undefined} onClick={canEmail ? () => setCompose(true) : undefined}><Glyph name="mail" />Email</Button>
         <IconButton boxed icon="phone" label="Call" title={noCall} disabled={!canCall} href={callHref} onClick={calls && canCall ? () => startCall({ contactId: c.id, name: c.name, phone: c.phone, onEnded: contact.reload }) : undefined} />
-        {canEmail && <Button aria-label="Follow" aria-pressed={isFollowingEmail} disabled={!primaryFollow || followBusy} onClick={toggleFollow}
-          title={isFollowingEmail ? `Following emails from ${primaryFollow?.address || c.email} (click to unfollow)` : `Follow emails from ${primaryFollow?.address || c.email}`}><Glyph name="star" filled={isFollowingEmail} /></Button>}
         <QuickNote type="contact" record={c} canWrite={canWrite && !c.deleted_at} onSaved={contact.reload} />
         {canWrite && !c.deleted_at && (
           <ActionsMenu items={[
             { label: 'Edit details', onClick: () => setEditing(true) },
             { label: 'Edit custom fields', onClick: () => setAllFields(true) },
+            ...(canEmail ? [{ label: isFollowingEmail ? 'Unfollow emails' : 'Follow emails', icon: 'star', disabled: !primaryFollow || followBusy, onClick: toggleFollow }] : []),
             ...(recipes ? [
               'divider',
               { label: 'Attach recipe', onClick: () => setRecipeModal(true) },

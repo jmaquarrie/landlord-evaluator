@@ -2126,7 +2126,7 @@ export default function RecipesPage({ id, tab, initialTab, runId }) {
                 />
               ) : <EmptyState title="No matching recipes" body="Try other words, or clear the search." />
             ) : (
-              <div className="space-y-5">
+              <div className="space-y-3 sm:space-y-4">
                 <TickedBar ticked={ticked} busy={busy} total={myRecipes.length} onDelete={deleteTicked} />
                 {/* F-119: My recipes */}
                 <section className="space-y-2">

@@ -296,7 +296,7 @@ export function TableHeader({ title, subtitle, info, actions }) {
   const [link, corner] = [useContext(CardLink), useContext(CardCorner)];
   if (said && !subtitle && !info && !actions && !corner && !link) return null;
   return (
-    <div className="flex min-h-[44px] items-center gap-2 px-3 py-2.5 sm:min-h-[40px] sm:px-4">
+    <div className="flex min-h-[44px] items-center gap-2 px-3 py-2 sm:min-h-[42px] sm:px-4">
       <div className="relative flex min-w-0 flex-1 flex-wrap items-center justify-between gap-2">
       <div className="min-w-0">
         <div className="flex items-center gap-1.5">

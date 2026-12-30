@@ -75,7 +75,7 @@ function Marketplace() {
           onClear={hasFilters ? () => { search(''); choose(''); filter(''); } : undefined}
           facts={`${matches.length} ${matches.length === 1 ? 'example' : 'examples'}`}
         />
-        <div className="space-y-5 px-3 py-4 sm:px-5">
+        <div className="space-y-3 px-3 py-4 sm:space-y-4 sm:px-5">
           {!matches.length && (
             <EmptyState
               title="No matching examples"

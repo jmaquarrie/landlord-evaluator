@@ -143,7 +143,7 @@ export default function ListTable({ name, columns, rows, groups, allRows, phone,
     <button
       type="button"
       onClick={quickAdd.onClick}
-      className="flex w-full items-center gap-1.5 border-b border-line px-3 py-2 text-xs font-medium text-muted transition-colors hover:bg-paper hover:text-ink"
+      className="flex min-h-[36px] w-full items-center gap-1.5 border-b border-line px-3 py-2 text-xs font-medium text-muted transition-colors hover:bg-paper hover:text-ink"
     >
       <Glyph name="add" className="!h-3.5 !w-3.5" />
       <span>{quickAdd.label}</span>
@@ -155,13 +155,13 @@ export default function ListTable({ name, columns, rows, groups, allRows, phone,
       <div ref={wrapRef}>
         {parts.map((part) => (
           <section key={part.id}>
-            {part.head && <div className="flex items-center gap-2 border-b border-line bg-paper/70 px-3 py-1.5">{part.head}</div>}
+            {part.head && <div className="flex min-h-[36px] items-center gap-2 border-b border-line bg-paper/70 px-3 py-1.5">{part.head}</div>}
             <ul>
               {part.rows.map((r) => {
                 const { lead, title, sub, right, actions, tick } = phone(r);
                 const { className, ...rest } = mergedRowProps(r);
                 return (
-                  <li key={rowKey(r)} {...rest} className={cx('flex items-center gap-2.5 border-b border-line px-3 py-2.5', className)}>
+                  <li key={rowKey(r)} {...rest} className={cx('flex min-h-[52px] items-center gap-2.5 border-b border-line px-3 py-2.5', className)}>
                     {tick}
                     <button type="button" onClick={() => onOpen?.(r)} className="flex min-w-0 flex-1 items-center gap-3 text-left">
                       {lead}
