@@ -12,12 +12,13 @@ from faster_whisper import WhisperModel
 from kokoro_onnx import Kokoro
 
 models = Path(os.environ.get('MODELS', '/models'))
+threads = max(1, int(os.environ.get('OMP_NUM_THREADS', '4')))
 options = ort.SessionOptions()
-options.intra_op_num_threads = 4
+options.intra_op_num_threads = threads
 session = ort.InferenceSession(str(models / 'kokoro-v1.0.onnx'), options, providers=['CPUExecutionProvider'])
 speaker = Kokoro.from_session(session, str(models / 'voices-v1.0.bin'))
 listener = WhisperModel(str(models / 'whisper'), device='cpu', compute_type='int8',
-                        cpu_threads=4, local_files_only=True)
+                        cpu_threads=threads, local_files_only=True)
 
 
 def transcribe(raw):
@@ -81,4 +82,6 @@ class Voice(BaseHTTPRequestHandler):
 
 
 if __name__ == '__main__':
-    HTTPServer(('0.0.0.0', 8091), Voice).serve_forever()
+    host = os.environ.get('VOICE_HOST', '127.0.0.1')
+    port = int(os.environ.get('VOICE_PORT', '8091'))
+    HTTPServer((host, port), Voice).serve_forever()

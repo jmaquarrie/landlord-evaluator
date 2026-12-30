@@ -1,0 +1,28 @@
+[Unit]
+Description=NectarOS local speech worker (Kokoro and Faster Whisper)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=exec
+User=nectaros
+Group=nectaros
+Environment=VOICE_HOST=127.0.0.1
+Environment=VOICE_PORT=8091
+Environment=MODELS=/opt/nectaros-voice/models
+Environment=HF_HUB_OFFLINE=1
+Environment=OMP_NUM_THREADS=4
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStartPre=/usr/bin/test -r /opt/nectaros-voice/models/kokoro-v1.0.onnx
+ExecStart=/opt/nectaros-voice/venv/bin/python /opt/nectaros/voice/server.py
+Restart=on-failure
+RestartSec=10s
+TimeoutStopSec=30s
+UMask=0077
+PrivateTmp=true
+NoNewPrivileges=true
+ProtectHome=true
+ProtectSystem=full
+
+[Install]
+WantedBy=multi-user.target
