@@ -1200,7 +1200,7 @@ function ThreadSummaryBanner({ emailId, count }) {
   return (
     <div className="rounded-lg border border-edge bg-paper/70 px-3 py-2 text-sm leading-relaxed text-ink">
       <div className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-muted">
-        <Glyph name="sparkle" className="h-3.5 w-3.5 text-brand" />
+        <Glyph name="ai" className="h-3.5 w-3.5 text-brand" />
         Thread summary ({count} messages)
       </div>
       <p className="mt-1 text-ink/90">{loading ? 'Summarising thread…' : summary}</p>
@@ -1305,4 +1305,3 @@ function SignatureBar({ mailbox, body, onInsert }) {
     </div>
   );
 }
-
