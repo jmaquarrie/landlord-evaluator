@@ -18,7 +18,7 @@ export const withCount = (label, n) => (n > 0 ? `${label} (${n})` : label);
  */
 export default function InboxBar({ name, show, chips = [], menus = [], search, onClear, hideOnPhone, above, children }) {
   return (
-    <div role="search" aria-label={name} className={cx('list-top border-b border-line px-3 py-2 sm:px-5', hideOnPhone && 'hidden lg:block')}>
+    <div role="search" aria-label={name} className={cx('list-top sticky top-[51px] z-20 border-b border-line bg-surface px-3 py-2 sm:px-5 lg:top-12', hideOnPhone && 'hidden lg:block')}>
       {above}
       <div className="flex flex-col gap-1.5 lg:flex-row lg:flex-wrap lg:items-center lg:gap-2">
         <div className="no-scrollbar flex w-full flex-nowrap items-center gap-1.5 overflow-x-auto lg:w-auto lg:overflow-visible">

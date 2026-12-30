@@ -1,6 +1,7 @@
 import DataBackground from './components/DataBackground.jsx';
 import { applyAppearance, savedAppearance } from './lib/appearance.js';
 import Countdowns from './os/components/Countdowns.jsx';
+import MaestroPortrait from './os/components/MaestroPortrait.jsx';
 import { Component, Fragment, Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import { api } from './os/api.js';
 import { createPortal } from 'react-dom';
@@ -375,7 +376,6 @@ function SidebarWorkspaceCard({ onNavigate, top }) {
     : session.entity
       ? session.entity.name
       : 'Household';
-  if (top && activeKey_() === 'household') return null; // everything is what it shows unless you narrowed it
   const hasEntities = session.status === 'ready' && session.entities.length > 0;
   const activeKey = session.property
     ? `p:${session.property.id}`
@@ -784,10 +784,10 @@ function SearchTrigger({ onOpen, onOpenVoice, showVoice = false }) {
         <span className="min-w-0 flex-1 truncate">Find or do anything</span>
         <span className="text-2xs">{isMac ? '⌘K' : 'Ctrl K'}</span>
       </button>
-      {showVoice && <Tooltip content="Talk to Property Maestro" side="bottom">
-        <button type="button" data-tour="voice-maestro" aria-label="Talk to Property Maestro" onClick={onOpenVoice}
-          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-menu-ink/15 text-menu-ink/75 transition hover:bg-menu-soft hover:text-menu-ink">
-          <Glyph name="mic" />
+      {showVoice && <Tooltip content="Ask Property Maestro" side="bottom">
+        <button type="button" data-tour="voice-maestro" aria-label="Ask Property Maestro" onClick={() => window.dispatchEvent(new Event('nectar:toggle-chat'))}
+          className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-menu-ink/15 text-menu-ink/75 transition hover:bg-menu-soft hover:text-menu-ink">
+          <MaestroPortrait />
         </button>
       </Tooltip>}
       {kept && <Tooltip content="Back to your search" side="bottom">
@@ -1373,11 +1373,11 @@ function Shell() {
               <button
                 type="button"
                 data-tour="voice-maestro-mobile"
-                onClick={() => setVoiceOpen(true)}
-                aria-label="Talk to Property Maestro"
+                onClick={() => window.dispatchEvent(new Event('nectar:toggle-chat'))}
+                aria-label="Ask Property Maestro"
                 className="flex h-9 w-9 items-center justify-center rounded-lg text-menu-ink/80 hover:bg-menu-soft"
               >
-                <Glyph name="mic" className="h-[18px] w-[18px]" />
+                <MaestroPortrait />
               </button>
             )}
             <button
@@ -1425,7 +1425,7 @@ function Shell() {
         </div>
       </main>
       <MobileBottomNav active={active} onOpenMore={() => setMenuOpen(true)} />
-      {section !== 'chat' && session.canOpen('chat') && <Suspense fallback={null}><ChatLauncher hideOnPhone={section === 'email' && !!id} /></Suspense>}
+      {section !== 'chat' && session.canOpen('chat') && <Suspense fallback={null}><ChatLauncher hideOnPhone={section === 'email' && !!id} sidebarCollapsed={sidebarCollapsed} /></Suspense>}
       <Suspense fallback={null}><FeedbackTab route={route} /></Suspense>
       <NotificationCenterPanel />
       <CommandPalette open={searchOpen} onClose={() => setSearchOpen(false)} />

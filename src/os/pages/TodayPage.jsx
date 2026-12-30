@@ -397,8 +397,8 @@ function Dashboard() {
   const activeDeals = deals.filter((d) => !isInactiveDeal(d, settings)).length;
   const newListingsCount = researchSummary.data?.newCount || 0;
   const profit = figures.data?.[PROFIT_THIS_MONTH];
-  // Viewings and calendar events for the next 7 days (tasks stay in Coming up).
-  const coming = calendarRows(viewings, [])
+  // Viewings, calendar events and tasks for the next 7 days (F-740).
+  const coming = calendarRows(viewings, tasks || [])
     .filter((v) => v.status !== 'cancelled' && calendarDay(v.scheduled_for) >= day && calendarDay(v.scheduled_for) < shiftDay(day, 7));
 
   const tiles = [
@@ -447,8 +447,6 @@ function Dashboard() {
   };
   const all = cardsInOrder(cards, session);
   const visible = all.filter((c) => c.added || !cards.removed.includes(c.id)).map((c) => ({ ...c, closed: cards.hidden.includes(c.id), wide: isWide(cards.widths, c.id, c.wide) }));
-  const shown = full ? visible : visible.filter(c => c.added || ['figures',BRIEF,'Coming up','Calendar'].includes(c.id) ||
-    (c.id==='From your recipes' && (notices.length || recent.some(r=>['failed','expired','awaiting_approval'].includes(r.status)))));
   const hiddenCards = [...cardsFor(session).map((c) => ({ id: c.id, title: c.title })), ...tiles.map((t) => ({ id: t.label, title: t.label }))]
     .filter((c) => cards.removed.includes(c.id));
 
@@ -456,7 +454,7 @@ function Dashboard() {
     <div className="flat-cards mx-auto max-w-[1180px] space-y-3 sm:space-y-4">
       {session.isOwner && <Suspense fallback={null}><PendingApprovalsStrip cards={cards} onChanged={data.reload} /></Suspense>}
       <ErrorNotice error={data.error} onRetry={data.reload} />
-      <TodayGrid cards={shown} order={all.map((c) => c.id)} onOrder={cards.setOrder} onHide={cards.remove} onRemove={cards.dropReport} onWide={cards.setWidth}
+      <TodayGrid cards={visible} order={all.map((c) => c.id)} onOrder={cards.setOrder} onHide={cards.remove} onRemove={cards.dropReport} onWide={cards.setWidth}
         tools={{ figures: <AddBox added={boxIds} onAdd={cards.addBox} /> }}>
         {(card) => (card.added ? (
           <TodayCardFold.Provider value={{ id: card.id, closed: cards.hidden.includes(card.id), toggle: () => cards.toggle(card.id) }}>
@@ -464,10 +462,6 @@ function Dashboard() {
           </TodayCardFold.Provider>
         ) : parts[card.id]())}
       </TodayGrid>
-      <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted">
-        <span>Business briefing · {recent.filter(r=>r.status==='completed').length} recent recipes completed · {coming.length} events in the next week</span>
-        <Button aria-expanded={full} onClick={()=>setFull(!full)}>{full?'Show essentials':'Show briefing and all runs'}</Button>
-      </div>
       <HiddenReports reports={hiddenCards} onShow={cards.show} />
 
       {session.entity && (

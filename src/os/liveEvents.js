@@ -24,7 +24,11 @@ function dispatchExpanded(rawTopics, { source = 'remote' } = {}) {
 
   const has = (t) => expanded.has('*') || expanded.has(t);
   if (has('approvals')) window.dispatchEvent(new Event('nectar:approvals'));
-  if (has('notifications') || has('email') || has('whatsapp') || has('calls') || has('scans') || has('autopilot')) {
+  if (
+    has('notifications') || has('email') || has('whatsapp') || has('calls') || has('scans') || has('autopilot') ||
+    has('tasks') || has('projects') || has('compliance') || has('viewings') || has('contacts') ||
+    has('loans') || has('insurance') || has('tenancies') || has('deals') || has('rental-rules') || has('bank')
+  ) {
     window.dispatchEvent(new Event('nectar:notifications'));
   }
   if (has('inbox-counts') || has('email') || has('calls')) {

@@ -1,7 +1,7 @@
 // Rental rules, England: the landlord register, rent increases, pet requests, papers tenants must
 // have, and ending a tenancy. Dates: src/lib/rentalLaw.js. Server: server/src/domain/rentalLaw.js.
 import { useState } from 'react';
-import { Button, Card, DataTable, EmptyState, Notice, Sections, Select, Tag, TextInput, cx, Info } from '../../components/ui.jsx';
+import { Button, Card, DataTable, EmptyState, Glyph, Notice, Sections, Select, Tag, TextInput, cx, Info } from '../../components/ui.jsx';
 import { toastSaved } from '../toast.js';
 import { addMonths, groundDates, noticeBy, petReplyBy, registerFee, rentIncrease } from '../../lib/rentalLaw.js';
 import { RENTAL_RULES_SECTIONS } from '../../lib/pageSections.js';
@@ -304,13 +304,24 @@ function Papers({ d, reload }) {
       <p className="mb-2 text-sm text-ink">Tenancies from before 1 May 2026 needed the Renters’ Rights Act information sheet by 31 May 2026. Newer ones need the main terms in writing before they are agreed. Your agent may have done this: ask for the date and a copy.</p>
       <ErrorNotice error={error} />
       <DataTable>
-        <thead><tr><th><span className="sr-only">Choose</span></th><th>Property</th><th>Needs</th><th>Given</th></tr></thead>
+        <thead><tr>{gaps.some(can) && <th><span className="sr-only">Choose</span></th>}<th>Property</th><th>Needs</th><th>Served</th></tr></thead>
         <tbody>{d.tenancies.map((t) => (
           <tr key={t.id}>
-            <td>{!t.terms_given_on && can(t) && <input type="checkbox" className="h-4 w-4 accent-brand" aria-label={`Choose ${t.property_name}`} checked={picked.includes(t.id)} onChange={(e) => setPicked(e.target.checked ? [...picked, t.id] : picked.filter((i) => i !== t.id))} />}</td>
+            {gaps.some(can) && (
+              <td className="w-9">
+                {!t.terms_given_on && can(t)
+                  ? <input type="checkbox" className="h-4 w-4 accent-brand" aria-label={`Choose ${t.property_name}`} checked={picked.includes(t.id)} onChange={(e) => setPicked(e.target.checked ? [...picked, t.id] : picked.filter((i) => i !== t.id))} />
+                  : <Glyph name="check" className="text-muted" />}
+              </td>
+            )}
             <td><a className="font-medium text-ink hover:underline" href={`#/property/${t.property_id}/tenancy`}>{t.property_name}</a><div className="text-xs text-muted">{who(t)}</div></td>
             <td className="text-muted">{t.terms ? t.terms.label : 'Add the start date'}</td>
-            <td>{t.terms_given_on ? <Tag tone={t.terms && t.terms_given_on > t.terms.due ? 'warning' : 'success'}>{dayMonth(t.terms_given_on)}{t.terms && t.terms_given_on > t.terms.due ? ', late' : ''}</Tag> : <Tag tone="warning">Not recorded</Tag>}</td>
+            <td>
+              {t.terms_given_on
+                ? <Tag tone={t.terms && t.terms_given_on > t.terms.due ? 'warning' : 'success'}>Served · {dayMonth(t.terms_given_on)}{t.terms && t.terms_given_on > t.terms.due ? ', late' : ''}</Tag>
+                : <Tag tone="warning">Not served</Tag>}
+              {t.prescribed_info_on && <div className="mt-0.5 text-2xs text-muted">Prescribed info · {dayMonth(t.prescribed_info_on)}</div>}
+            </td>
           </tr>
         ))}</tbody>
       </DataTable>

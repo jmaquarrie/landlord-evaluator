@@ -398,7 +398,7 @@ function WhatsappInner({ phoneParam }) {
             {threads.loading ? <div className="p-4"><Loading /></div> : threads.error && !all.length ? null : list.length === 0 ? (
               <p className="p-4 text-sm text-muted">
                 {all.length > 0
-                  ? filtered ? 'No conversations match these filters.' : 'Nothing active. Older conversations are under Archived.'
+                  ? filtered ? 'No conversations match these filters.' : 'All done'
                   : <>No WhatsApp messages logged yet.{session.isAdmin ? ' Configure the webhook in ⋯ › Setup or log a message manually.' : ''}</>}
               </p>
             ) : (
@@ -407,16 +407,19 @@ function WhatsappInner({ phoneParam }) {
                   const isActive = selected === t.thread_phone;
                   const title = t.contact_name || t.sender_name || t.thread_phone;
                   return (
-                    <li key={t.thread_phone} className="flex items-start">
+                    <li
+                      key={t.thread_phone}
+                      className={cx(
+                        'flex items-start transition',
+                        isActive ? 'bg-brand-soft/45 shadow-[inset_2px_0_0_rgb(var(--brand))]' : 'hover:bg-paper/60',
+                      )}
+                    >
                       <input type="checkbox" aria-label={'Select ' + title} checked={checked.includes(t.thread_phone)} className="ml-3 mt-3 h-6 w-6 shrink-0 accent-brand"
                         onChange={(e) => setChecked(e.target.checked ? [...checked, t.thread_phone] : checked.filter((id) => id !== t.thread_phone))} />
                       <button
                         type="button"
                         onClick={() => selectThread(t.thread_phone)}
-                        className={cx(
-                          'flex min-w-0 flex-1 items-start justify-between gap-2 px-3 py-2.5 text-left transition sm:px-4',
-                          isActive ? 'bg-brand-soft/45 shadow-[inset_2px_0_0_rgb(var(--brand))]' : 'hover:bg-paper/60',
-                        )}
+                        className="flex min-w-0 flex-1 items-start justify-between gap-2 px-3 py-2.5 text-left sm:px-4"
                       >
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-1.5">

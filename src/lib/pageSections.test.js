@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { COMPANY_TABS, CONTACT_TABS, DEAL_TABS, FINANCE_TABS, FINANCE_TAB_LIMIT, GROWTH_SECTIONS, MAX_TABS, OWNERS_SECTIONS, PROJECT_TABS, PROPERTY_TABS, RENTAL_RULES_SECTIONS, SECTION_LINKS, findSection, tabsFor } from './pageSections.js';
+import { COMPANY_TABS, CONTACT_TABS, DEAL_TABS, FINANCE_TABS, FINANCE_TAB_LIMIT, GROWTH_SECTIONS, MAX_TABS, OWNERS_SECTIONS, PROJECT_TABS, PROPERTY_TABS, PROPERTY_TAB_LIMIT, RENTAL_RULES_SECTIONS, SECTION_LINKS, findSection, tabsFor } from './pageSections.js';
 import { DESTINATIONS, EARLIER_GROUPS, destinationOf } from './destinations.js';
 
 // Every address these pages had when each was its own tab. Emails, calendar entries and saved chats
@@ -18,7 +18,8 @@ describe('tabs and their sections', () => {
 
   it('keeps six record tabs and allows a separate Insurance page in Finance', () => {
     expect(FINANCE_TABS.length).toBeLessThanOrEqual(FINANCE_TAB_LIMIT);
-    for (const tabs of [PROPERTY_TABS, DEAL_TABS]) expect(tabs.length).toBeLessThanOrEqual(MAX_TABS);
+    expect(PROPERTY_TABS.length).toBeLessThanOrEqual(PROPERTY_TAB_LIMIT);
+    expect(DEAL_TABS.length).toBeLessThanOrEqual(MAX_TABS);
   });
 
   it('still opens every old address, on a tab that has it', () => {
@@ -62,7 +63,7 @@ describe('tabs and their sections', () => {
   });
 
   it('puts what the tab is for first, with the closed rows under it', () => {
-    expect(PROPERTY_TABS[0].sections.map((s) => s.id)).toEqual(['overview', 'floor-plan', 'area', 'projects', 'activity']);
+    expect(PROPERTY_TABS[0].sections.map((s) => s.id)).toEqual(['overview', 'floor-plan', 'area', 'activity']);
     expect(PROPERTY_TABS.find((t) => t.id === 'finances').sections.at(-1)).toMatchObject({ id: 'invoices' });
     expect(DEAL_TABS[0].sections.map((s) => s.id)).toEqual(['numbers', 'brr', 'cashflow', 'long-term', 'evidence']);
     const lists = [PROPERTY_TABS, FINANCE_TABS, DEAL_TABS].flatMap((tabs) => tabs.map((t) => t.sections)).concat([RENTAL_RULES_SECTIONS, OWNERS_SECTIONS, GROWTH_SECTIONS]);
@@ -82,8 +83,8 @@ describe('tabs and their sections', () => {
 
   it('gives a manager the parts in their areas', () => {
     const manager = (...areas) => tabsFor(PROPERTY_TABS, { isOwner: true, isAdmin: false, can: (a) => areas.includes(a) }).map((t) => t.id);
-    expect(manager('properties')).toEqual(['overview', 'tenancy', 'documents']);
-    expect(manager('properties', 'work', 'email')).toEqual(['overview', 'tenancy', 'maintenance', 'messages', 'documents']);
+    expect(manager('properties')).toEqual(['overview', 'tenancy', 'documents', 'signatures']);
+    expect(manager('properties', 'work', 'email')).toEqual(['overview', 'tenancy', 'projects', 'maintenance', 'messages', 'documents', 'signatures']);
   });
 
   it('lets search jump to a section', () => {
