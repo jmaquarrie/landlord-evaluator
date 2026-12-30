@@ -1,4 +1,4 @@
-// Unified Business briefing for Today: weekly AI note, 4-figure FigureRow, entity runway,
+// Unified Business briefing for Today: 4-figure FigureRow, entity runway,
 // commercial watchlist, sortable Properties table, and 3-month Cashflow view behind one API call.
 import { lazy, Suspense, useEffect, useState } from 'react';
 import {
@@ -10,7 +10,6 @@ import {
   Glyph,
   Heading,
   Notice,
-  RefreshButton,
   Stat,
   Tabs,
   Tag,
@@ -19,8 +18,6 @@ import {
 } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { ErrorNotice, Loading, SkeletonCards } from '../components.jsx';
-import LinkedText from './LinkedText.jsx';
-import ShortOnPhone from './ShortOnPhone.jsx';
 import { money } from '../fields.js';
 import { dayMonth } from '../format.js';
 import { entityFilter, useSession } from '../session.jsx';
@@ -103,36 +100,6 @@ export default function BusinessBriefing({ Card, day }) {
   const [tab, setTab] = useState('overview');
   const [sort, setSort] = useState({ key: 'equity', dir: 'desc' });
   const [detail, setDetail] = useState(null);
-  const [refreshing, setRefreshing] = useState(false);
-  const [refreshError, setRefreshError] = useState(null);
-
-  const scopeType = session.property ? 'property' : session.entity ? 'entity' : 'all';
-  const scopeId = session.property ? session.property.id : session.entity ? session.entity.id : '';
-
-  const rewriteWeekly = async () => {
-    setRefreshing(true);
-    setRefreshError(null);
-    try {
-      const hasCurrent = Boolean(briefing.data?.weekly?.hasCurrentWeek);
-      const res = await api.post('/api/review/weekly-summary', {
-        force: hasCurrent,
-        scope_type: scopeType,
-        scope_id: scopeId,
-      });
-      briefing.setData((prev) => (prev ? {
-        ...prev,
-        weekly: {
-          summary: res.summary || prev.weekly?.summary || null,
-          currentWeekKey: res.currentWeekKey || prev.weekly?.currentWeekKey,
-          hasCurrentWeek: Boolean(res.hasCurrentWeek ?? res.summary),
-        },
-      } : prev));
-    } catch (e) {
-      setRefreshError(e);
-    } finally {
-      setRefreshing(false);
-    }
-  };
 
   const toggleSort = (key) => {
     setSort((prev) => (prev.key === key
@@ -167,8 +134,7 @@ export default function BusinessBriefing({ Card, day }) {
   const data = briefing.data;
   if (!data) return null;
 
-  const { scope, totals, rent, entities, properties, watchlist, cashflow, weekly } = data;
-  const weeklyItem = weekly?.summary || null;
+  const { scope, totals, rent, entities, properties, watchlist, cashflow } = data;
 
   const rentHint = !rent.entryCount
     ? rent.arrearsCount ? `${rent.arrearsCount} earlier payments overdue` : 'No rent ledger entries this month'
