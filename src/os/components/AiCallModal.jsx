@@ -92,11 +92,11 @@ export default function AiCallModal({ start = {}, source = null, onClose, onPlac
               <Toggle label="Always notify me after the call" checked={notifyOwner} onChange={setNotifyOwner} />
             </div>
           </Fields>
-          <More name="ai-call" hint="What to say, property, longest call" values={[script, propertyId]} startOpen={!!script}>
-            <div>
-              <TextArea label="What to say" info="Leave blank and the AI works it out from the goal" rows={5} value={script} onChange={setScript} />
-              <Button className="mt-1.5" disabled={!goal.trim() || !!busy} onClick={draft}>{busy === 'draft' ? 'Writing…' : 'Write it with AI'}</Button>
-            </div>
+          <div>
+            <TextArea label="What to say" info="Leave blank and the AI works it out from the goal" rows={4} value={script} onChange={setScript} />
+            <Button className="mt-1.5" disabled={!goal.trim() || !!busy} onClick={draft}>{busy === 'draft' ? 'Writing…' : 'Write it with AI'}</Button>
+          </div>
+          <More name="ai-call" hint="Property, longest call" values={[propertyId]}>
             <Fields>
               <Select label="About a property" value={propertyId} onChange={setPropertyId} options={[{ value: '', label: 'None' }, ...properties.map((p) => ({ value: p.id, label: p.name }))]} />
               <Select label="Longest call" value={minutes} onChange={setMinutes} options={[2, 5, 10, 15].map((n) => ({ value: String(n), label: `${n} minutes` }))} />

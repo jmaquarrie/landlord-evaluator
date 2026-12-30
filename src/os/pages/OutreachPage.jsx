@@ -195,23 +195,29 @@ function Campaign({ id }) {
           </div>
         </div>
         <aside className="divide-y divide-line max-lg:mt-4 max-lg:border-t max-lg:border-line lg:border-l lg:border-line">
-          <div className="space-y-2.5 px-3 py-3 sm:px-4">
-            <Heading as="h2">Add addresses</Heading>
-            <TextArea label="One per line, with the postcode. Add the owner's name after a ; if you know it." rows={5} value={paste} onChange={setPaste}
-              placeholder={'12 Sample Street, Town AB1 2CD; Mr Example\n14 Sample Street, Town AB1 2CD'} />
-            <Button disabled={!paste.trim()} onClick={() => add({ text: paste })}>Add</Button>
-            {candidates.length > 0 && (
-              <div className="mt-3 border-t border-line pt-3">
-                <div className="mb-2 text-xs font-medium text-muted">From deals: dropped, long listed or reduced ({candidates.length})</div>
-                <ul className="max-h-48 space-y-1 overflow-y-auto text-sm">
-                  {candidates.map((d) => (
-                    <li key={d.id}><label className="flex items-center gap-2"><input type="checkbox" className="accent-brand" checked={pick.includes(d.id)} onChange={() => setPick((p) => (p.includes(d.id) ? p.filter((x) => x !== d.id) : [...p, d.id]))} />{d.address}<span className="text-xs text-muted">{d.stage}</span></label></li>
-                  ))}
-                </ul>
-                <Button className="mt-2" disabled={!pick.length} onClick={() => add({ dealIds: pick })}>Add {pick.length || ''} from deals</Button>
+          <div className="px-3 py-3 sm:px-4">
+            <Card fold title="Add addresses">
+              <div className="space-y-2.5">
+                <TextArea label="One per line, with the postcode. Add the owner's name after a ; if you know it." rows={5} value={paste} onChange={setPaste}
+                  placeholder={'12 Sample Street, Town AB1 2CD; Mr Example\n14 Sample Street, Town AB1 2CD'} />
+                <Button disabled={!paste.trim()} onClick={() => add({ text: paste })}>Add</Button>
               </div>
-            )}
+            </Card>
           </div>
+          {candidates.length > 0 && (
+            <div className="px-3 py-3 sm:px-4">
+              <Card fold title="From deals" subtitle={`Dropped, long listed or reduced (${candidates.length})`}>
+                <div className="space-y-2">
+                  <ul className="max-h-48 space-y-1 overflow-y-auto text-sm">
+                    {candidates.map((d) => (
+                      <li key={d.id}><label className="flex items-center gap-2"><input type="checkbox" className="accent-brand" checked={pick.includes(d.id)} onChange={() => setPick((p) => (p.includes(d.id) ? p.filter((x) => x !== d.id) : [...p, d.id]))} />{d.address}<span className="text-xs text-muted">{d.stage}</span></label></li>
+                    ))}
+                  </ul>
+                  <Button disabled={!pick.length} onClick={() => add({ dealIds: pick })}>Add {pick.length || ''} from deals</Button>
+                </div>
+              </Card>
+            </div>
+          )}
           <div className="px-3 py-3 sm:px-4">
             <Card fold title="Letter wording" subtitle="Template">
               <div className="space-y-2.5">

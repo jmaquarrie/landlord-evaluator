@@ -252,7 +252,7 @@ function Project({ id, address }) {
   const tab = findSection(tabs, address).tab.id;
   const hiddenHere = (ids) => canWrite && <HiddenReports reports={PROJECT_REPORTS.filter((x) => ids.includes(x.id) && hidden.includes(x.id))} onShow={(key) => showReport(key, true)} />;
   return (
-    <RecordPage name={p.name} icon="check" tabs={tabs} active={tab} onTab={(t) => navigate(`/project/${p.id}${t === 'tasks' ? '' : `/${t}`}`)}
+    <RecordPage name={p.name} tabs={tabs} active={tab} onTab={(t) => navigate(`/project/${p.id}${t === 'tasks' ? '' : `/${t}`}`)}
       subtitle={`Started ${dayMonth(p.data?.startOn)}${template.data ? ` · template "${template.data.name}" v${template.data.version}` : ''}`}
       tags={p.entity_id && <EntityChip id={p.entity_id} />}
       actions={<>

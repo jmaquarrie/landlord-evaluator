@@ -208,38 +208,7 @@ export default function BusinessBriefing({ Card, day }) {
 
       {tab === 'overview' && (
         <div className="space-y-4">
-          {/* 1. Compact weekly AI summary */}
-          <div className="border-b border-line pb-3">
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0 flex-1 space-y-1">
-                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted">
-                  <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-brand-soft text-brand" aria-hidden="true">
-                    <Glyph name="ai" className="!h-3.5 !w-3.5" />
-                  </span>
-                  <Heading size="label" as="span">Weekly summary</Heading>
-                  <span className="tabular-nums">
-                    {weeklyItem
-                      ? `Week ${weeklyItem.week_key} · ${new Date(weeklyItem.generated_at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}`
-                      : 'Runs Fridays at 6pm'}
-                  </span>
-                  {refreshing && <span className="font-medium text-brand">Writing…</span>}
-                </div>
-                <ErrorNotice error={refreshError} />
-                {weeklyItem?.summary ? (
-                  <ShortOnPhone key={weeklyItem.generated_at} className="whitespace-pre-wrap text-sm leading-relaxed text-ink">
-                    <LinkedText>{weeklyItem.summary}</LinkedText>
-                  </ShortOnPhone>
-                ) : (
-                  <p className="text-sm text-muted">
-                    No weekly summary written yet for <strong className="font-medium text-ink">{scope.label}</strong>. Use refresh to write one from your current figures.
-                  </p>
-                )}
-              </div>
-              <RefreshButton label="Rewrite weekly summary" busy={refreshing} onClick={rewriteWeekly} />
-            </div>
-          </div>
-
-          {/* 2. Headline 4-figure strip */}
+          {/* Headline 4-figure strip */}
           <FigureRow label="Business figures">
             <Stat
               label="Available to deploy"

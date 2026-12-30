@@ -262,7 +262,7 @@ function RecipeRuns({ runs, notices, onCleared }) {
 function DueRow({ i }) {
   return (
     <li>
-      <a href={i.href} className="group -mx-1 flex min-h-[44px] items-center justify-between gap-2 rounded-lg px-1 py-1.5 transition hover:bg-paper/60">
+      <a href={i.href} className="group -mx-1 flex min-h-[44px] items-center justify-between gap-2 rounded-lg px-1 py-2.5 transition hover:bg-paper/60">
         <span className="flex min-w-0 items-center gap-2">
           <span
             aria-hidden="true"
@@ -330,7 +330,7 @@ function CalendarCard({ entries, day }) {
         <ul className="divide-y divide-line">
           {shown.map((v) => (
             <li key={v.id}>
-              <a href={v.href} className="group -mx-1 flex min-h-[44px] items-center gap-2 rounded-lg px-1 py-1.5 text-sm transition hover:bg-paper/60">
+              <a href={v.href} className="group -mx-1 flex min-h-[44px] items-center gap-2 rounded-lg px-1 py-2.5 text-sm transition hover:bg-paper/60">
                 <DayIcon day={calendarDay(v.scheduled_for)} />
                 <span aria-hidden="true" title={v.category} className={cx('h-2 w-2 shrink-0 rounded-full', CAL_DOT[v.category] || 'bg-ink/30')} />
                 <span className="min-w-0 flex-1">

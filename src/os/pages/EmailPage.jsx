@@ -724,7 +724,7 @@ function EmailMessage({ id, open, timeline, version, targets, tagChoices, remind
               {can('calendar') && <Button onClick={() => navigate(`/viewings?event=1&email=${encodeURIComponent(id)}`)}>New event or viewing</Button>}
               {can('work') && <Button onClick={() => setAddingTask(true)}>Add task</Button>}
               {e.status === 'done' && inTodo > 0 && <Button onClick={archiveAll}>Archive conversation ({inTodo})</Button>}
-              {archived > 1 && <Button onClick={() => onBulk({ ids: [id], action: 'reopen', conversation: true }, 'moved to To do')}>Move conversation to To do</Button>}
+              {archived > 1 && <Button onClick={() => onBulk({ ids: [id], action: 'reopen', conversation: true }, 'moved to To do')}>Move to To do</Button>}
               {e.resolved
                 ? <Button onClick={() => patch({ resolved: false, following: true })}>Reopen conversation</Button>
                 : <Button onClick={() => patch({ following: !e.following })}>{e.following ? 'Unfollow conversation' : 'Follow conversation'}</Button>}
