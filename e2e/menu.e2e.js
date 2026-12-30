@@ -1,13 +1,13 @@
-// The menu: ten items, pinned pages, and on a phone the Menu button (decision 203).
+// The menu: main items, pinned pages, and on a phone the Menu button (decision 203).
 import { expect, test } from './app.mjs';
 
-const TEN = ['Today', 'Dashboards', 'Inbox', 'Portfolio', 'Deals', 'Work', 'Finance', 'Contacts', 'Automations', 'Data'];
+const MENU = ['Today', 'Dashboards', 'Inbox', 'Portfolio', 'Deals', 'Work', 'Finance', 'Contacts', 'Automations', 'Data', 'Queue'];
 
-test('the menu has ten items', async ({ page, open, isMobile }) => {
+test('the menu places Queue below Data', async ({ page, open, isMobile }) => {
   test.skip(isMobile, 'the computer’s menu');
   await open('/');
   const items = await page.getByRole('navigation', { name: 'Main' }).locator('a:visible').allInnerTexts();
-  expect(items.map((t) => t.split('\n')[0].trim())).toEqual(TEN);
+  expect(items.map((t) => t.split('\n')[0].trim())).toEqual(MENU);
 });
 
 test('a property is pinned by its star, by name, and taken off again', async ({ page, open, ids, isMobile }) => {
@@ -28,7 +28,7 @@ test('on a phone Menu opens every page, and closes again', async ({ page, open, 
   await page.getByRole('button', { name: 'Open the menu' }).click();
   const menu = page.getByRole('dialog', { name: 'Menu' });
   const rows = (await menu.getByRole('navigation').locator('li > div > a').allInnerTexts()).map((t) => t.trim());
-  expect(TEN.filter((name) => !rows.includes(name))).toEqual([]);
+  expect(MENU.filter((name) => !rows.includes(name))).toEqual([]);
   await menu.getByRole('button', { name: 'Show Portfolio pages' }).click();
   await menu.getByRole('link', { name: 'Rental rules' }).click();
   await expect(menu).toHaveCount(0);
