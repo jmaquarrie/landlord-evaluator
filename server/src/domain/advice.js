@@ -3,7 +3,7 @@ import { longUkDate as ukDate } from '../../../src/lib/ukDate.js';
 // company. Fixed rules over your own figures pick one and say what would change the answer.
 // No AI here: the assistant can read this out, but it can't change the sums.
 import { localRent } from './agentWatch.js';
-import { loadHolding, project } from './holding.js';
+import { loadHolding, project, RENT_INPUT } from './holding.js';
 import { today } from './ids.js';
 import { incorporationCheck } from './incorporation.js';
 import { capitalPlan } from './lending.js';
@@ -106,13 +106,21 @@ function whatWouldChangeIt(h, cfg, a, d) {
   return found.sort((x, y) => x.near - y.near).slice(0, 4).map(({ text, to }) => ({ text, to }));
 }
 
-async function adviseOn(db, ctx, propertyId, { years = null, newRate = null } = {}) {
+async function adviseOn(db, ctx, propertyId, { years = null, newRate = null, forBrief = false } = {}) {
   const { on, settings } = ctx;
   const h = await loadHolding(db, propertyId, { on, settings, nw: ctx.nw });
   if (!h) return null;
   const at = (tab) => `#/property/${encodeURIComponent(propertyId)}/${tab}`;
   const head = { property_id: propertyId, name: h.prop.name, entity_id: h.prop.entity_id, on };
-  if (h.missing.length) return { ...head, pick: null, missing: h.missing, action: { label: 'Add what is missing', href: at(h.rent0 ? 'value' : 'tenancy') } };
+  if (h.missing.length) {
+    // A projection needs positive rent even during a vacancy. Today only needs
+    // a correction if a live tenancy has a blank rent field. Never project with missing inputs.
+    const missing = forBrief ? h.missing.filter(m => m !== RENT_INPUT) : h.missing;
+    if (forBrief && h.prop.status !== 'void' && h.tenancies.some(t => t.status !== 'upcoming' && t.rent == null)) {
+      missing.push('the rent on the current tenancy');
+    }
+    return { ...head, pick: null, missing, action: { label: 'Add what is missing', href: at(h.rent0 ? 'value' : 'tenancy') } };
+  }
   const own = settings.property_advice || {};
   const cfg = { ...(settings.sell_vs_hold || {}), ...(years ? { years } : {}) };
   const england = h.prop.nation === 'england';
@@ -203,11 +211,11 @@ export async function propertyAdvice(db, propertyId, { on = today(), years = nul
 }
 
 /** One line for each property, most to gain first, then those that need figures. */
-export async function portfolioAdvice(db, { on = today(), entityIds = null } = {}) {
+export async function portfolioAdvice(db, { on = today(), entityIds = null, forBrief = false } = {}) {
   const ctx = await context(db, { on, entityIds });
   const out = [];
   for (const p of ctx.nw.entities.flatMap((e) => e.properties)) {
-    const a = await adviseOn(db, ctx, p.property_id);
+    const a = await adviseOn(db, ctx, p.property_id, { forBrief });
     out.push({ property_id: a.property_id, name: a.name, entity_id: a.entity_id, pick: a.pick, label: a.label || null, why: a.why || null, gain: a.gain ?? null, years: a.years || null, fixEnds: a.fixEnds || null, missing: a.missing || null, action: a.action });
   }
   return out.sort((a, b) => (a.pick ? 0 : 1) - (b.pick ? 0 : 1) || (b.gain || 0) - (a.gain || 0) || a.name.localeCompare(b.name));

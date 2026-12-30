@@ -143,7 +143,7 @@ async function planningCandidates(db, { ids, propertyId, day, cfg }) {
   if (ids) where.push(`p.entity_id = ANY($${params.push(ids)})`);
   if (propertyId) where.push(`p.id = $${params.push(propertyId)}`);
   const [advice, { rows: props }] = await Promise.all([
-    portfolioAdvice(db, { on: day, entityIds: ids }),
+    portfolioAdvice(db, { on: day, entityIds: ids, forBrief: true }),
     db.query(`SELECT p.id, p.name, p.entity_id,
           EXISTS (SELECT 1 FROM insurance_policies i WHERE i.property_id = p.id) AS insured,
           EXISTS (SELECT 1 FROM insurance_policies i WHERE i.property_id = p.id AND i.renews_on IS NOT NULL) AS renewal,
@@ -161,7 +161,11 @@ async function planningCandidates(db, { ids, propertyId, day, cfg }) {
     const gaps = [
       !p.insured && ['insurance', 'an insurance policy', 'insurance'], p.insured && !p.renewal && ['renewal', 'the insurance renewal date', 'insurance'],
       p.undated && ['loan', 'the date the mortgage deal ends', 'loans'],
-      ...(known.get(p.id)?.missing || []).map((m) => [m.replace(/ \(.*/, ''), m.replace(/ \(.*/, ''), /rent/.test(m) ? 'tenancy' : 'value']),
+      ...(known.get(p.id)?.missing || []).map((m) => {
+        const label = m.replace(/ \(.*/, '');
+        // Keep the original rent key so existing snoozes and dismissals still apply.
+        return label.startsWith('the rent') ? ['the rent', label, 'tenancy'] : [label, label, 'value'];
+      }),
     ].filter(Boolean);
     if (!gaps.length) continue;
     out.push({
