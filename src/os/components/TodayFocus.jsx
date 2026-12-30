@@ -6,6 +6,7 @@ import { useSession } from '../session.jsx';
 import { money } from '../fields.js';
 import EventLink from './EventLink.jsx';
 import MaestroPortrait from './MaestroPortrait.jsx';
+import { OwnerMark } from './RecordOwner.jsx';
 
 export function TodaySettings({ focus }) {
   const session = useSession();
@@ -93,10 +94,11 @@ export function Schedule({ entries, day, dots }) {
           <span className="relative mt-1 border-l border-dashed border-edge group-last:border-transparent">
             <span className={cx('absolute -left-1 top-2 h-2 w-2 rounded-full', dots[v.category])} />
           </span>
-          <span className="min-w-0 py-2">
+          <span className="min-w-0 flex-1 py-2">
             <span className="block break-words text-sm font-semibold group-hover:text-brand">{v.title || v.category}</span>
             <span className="block truncate text-xs text-muted">{v.project || v.category}</span>
           </span>
+          <span className="self-center"><OwnerMark id={v.owner_user_id} /></span>
         </a>
       </li>)}
     </ul>
