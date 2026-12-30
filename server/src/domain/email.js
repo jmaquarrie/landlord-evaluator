@@ -964,9 +964,14 @@ async function suggestedJobs(db,email) {
 }
 
 async function maintenanceJobs(db,email) {
-  return (await db.query(`SELECT p.* FROM projects p JOIN emails e ON p.data->>'emailId'=e.id
-    WHERE p.property_id=$1 AND (EXISTS (SELECT 1 FROM emails linked WHERE linked.linked_project_id=p.id
-      AND (linked.id=$2 OR (lower(linked.mailbox)=lower($3) AND linked.thread_ref=nullif($4,'')))) OR e.id=$2 OR (lower(e.mailbox)=lower($3) AND e.thread_ref=nullif($4,'')
+  return (await db.query(`SELECT p.* FROM projects p LEFT JOIN emails e ON p.data->>'emailId'=e.id
+    WHERE p.deleted_at IS NULL AND (p.property_id=$1 OR $1 IS NULL) AND (
+      ((EXISTS (SELECT 1 FROM maintenance_jobs mj WHERE mj.project_id=p.id)
+        OR EXISTS (SELECT 1 FROM templates tpl WHERE tpl.id=p.template_id AND tpl.body->>'type'='maintenance'))
+      AND (EXISTS (SELECT 1 FROM tasks t WHERE t.project_id=p.id AND (t.data->>'emailId'=$2
+        OR EXISTS (SELECT 1 FROM record_emails re WHERE re.record_type='tasks' AND re.record_id=t.id AND re.email_id=$2)))
+      OR EXISTS (SELECT 1 FROM emails linked WHERE linked.linked_project_id=p.id
+      AND (linked.id=$2 OR (lower(linked.mailbox)=lower($3) AND linked.thread_ref=nullif($4,'')))))) OR e.id=$2 OR (lower(e.mailbox)=lower($3) AND e.thread_ref=nullif($4,'')
       AND EXISTS (SELECT 1 FROM tasks WHERE project_id=p.id AND done_at IS NULL)))
     ORDER BY p.created_at DESC`,[email.property_id,email.id,email.mailbox,email.thread_ref])).rows;
 }
@@ -1192,7 +1197,7 @@ export async function emailCounts(db, { entity_id = null, property_id = null, wa
        EXISTS (SELECT 1 FROM email_drafts d WHERE d.email_id = e.id AND d.status IN ('draft', 'proposed', 'failed')) AS drafts,
        (e.needs_attention = true AND NOT e.resolved AND e.status NOT IN ('done', 'ignored') AND NOT ${LATER}) AS attention,
        (e.status IN ('new', 'read') AND ${LATER}) AS later,
-       (e.status IN ('new', 'read') AND NOT ${LATER}) AS open
+       (e.direction='in' AND e.status IN ('new', 'read') AND NOT ${LATER}) AS open
      FROM emails e) x WHERE x.drafts OR x.attention OR x.later OR x.open`,
   );
   const groups = await groupConversations(db, rows.map((r) => r.id));
@@ -1229,7 +1234,7 @@ function conversationRow(emails) {
 }
 
 /** `conversations: true` gives one row a conversation, holding the ids of its emails that match, and `limit` counts those rows. */
-export async function listEmails(db, { status = null, type = null, q = null, limit = 100, contactId = null, domain = null, propertyId = null, tag = null, hasAttachment = null, from = null, needsAttention = null, entityId = null, inbox = null, dealId = null, conversations = false } = {}) {
+export async function listEmails(db, { status = null, type = null, q = null, limit = 100, contactId = null, domain = null, propertyId = null, tag = null, hasAttachment = null, from = null, needsAttention = null, entityId = null, inbox = null, dealId = null, projectId = null, offset = 0, direction = null, conversations = false } = {}) {
   const deal = dealId ? await dealContact(db, dealId) : null;
   if (dealId && !deal) return [];
   const own = await ownAddresses(db);
@@ -1245,10 +1250,25 @@ export async function listEmails(db, { status = null, type = null, q = null, lim
 
   const where = [];
   const params = [];
+  if (projectId) {
+    const project = '$' + params.push(projectId);
+    // Include later replies only within the same mailbox and a nonempty provider thread.
+    where.push(`EXISTS (SELECT 1 FROM emails seed WHERE
+      (seed.id=e.id OR (seed.thread_ref=nullif(e.thread_ref,'') AND lower(seed.mailbox)=lower(e.mailbox)))
+      AND (seed.linked_project_id=${project}
+        OR seed.id IN (SELECT data->>'emailId' FROM projects WHERE id=${project}
+          UNION SELECT data->>'emailId' FROM tasks WHERE project_id=${project}
+          UNION SELECT email_id FROM record_emails WHERE (record_type='projects' AND record_id=${project})
+            OR (record_type='tasks' AND record_id IN (SELECT id FROM tasks WHERE project_id=${project})))))`);
+  }
   if (entityId) where.push(`e.property_id IN (SELECT id FROM properties WHERE entity_id=$${params.push(entityId)})`);
+  if (['in', 'out'].includes(direction)) where.push(`e.direction=$${params.push(direction)}`);
   if (effectiveStatus === 'unread') where.push(`e.status='new' AND e.direction='in' AND NOT ${LATER}`);
   else if (effectiveStatus === 'sent') where.push("e.direction = 'out'");
-  else if (effectiveStatus === 'open') where.push(`e.status IN ('new', 'read') AND NOT ${LATER}`);
+  else if (effectiveStatus === 'open') where.push(`e.status IN ('new', 'read') AND NOT ${LATER} AND
+    (e.direction='in' OR EXISTS (SELECT 1 FROM emails inbound WHERE inbound.direction='in'
+      AND inbound.status IN ('new','read') AND (inbound.remind_at IS NULL OR inbound.remind_at <= now())
+      AND inbound.thread_ref=nullif(e.thread_ref,'') AND lower(inbound.mailbox)=lower(e.mailbox)))`);
   else if (effectiveStatus === 'later') where.push(`e.status IN ('new', 'read') AND ${LATER}`);
   else if (effectiveStatus === 'drafts') where.push("EXISTS (SELECT 1 FROM email_drafts d WHERE d.email_id = e.id AND d.status IN ('draft', 'proposed', 'failed'))");
   else if (effectiveStatus === 'drafts-archived') where.push("EXISTS (SELECT 1 FROM email_drafts d WHERE d.email_id = e.id AND d.status = 'archived')");
@@ -1269,7 +1289,8 @@ export async function listEmails(db, { status = null, type = null, q = null, lim
   }
   if (effectiveFrom) {
     params.push(`%${String(effectiveFrom).slice(0, 120)}%`);
-    where.push(`(e.from_address ILIKE $${params.length} OR e.from_name ILIKE $${params.length})`);
+    where.push(`(e.from_address ILIKE $${params.length} OR e.from_name ILIKE $${params.length}
+      OR array_to_string(e.to_addresses, ' ') ILIKE $${params.length} OR array_to_string(e.tags, ' ') ILIKE $${params.length})`);
   }
   for (const t of effectiveTags) {
     params.push(t);
@@ -1281,7 +1302,7 @@ export async function listEmails(db, { status = null, type = null, q = null, lim
     params.push(`%${String(textQ).slice(0, 100)}%`);
     where.push(`(e.subject ILIKE $${params.length} OR e.body_text ILIKE $${params.length} OR e.from_address ILIKE $${params.length} OR e.from_name ILIKE $${params.length})`);
   }
-  const order = `${effectiveStatus === 'later' ? 'e.remind_at ASC,' : ''}
+  const order = propertyId || projectId ? 'e.received_at DESC, e.id DESC' : `${effectiveStatus === 'later' ? 'e.remind_at ASC,' : ''}
         ${effectiveStatus === 'sent' ? 'e.received_at DESC,' : ''}
         (e.needs_attention AND NOT e.resolved) DESC,
         CASE WHEN e.needs_attention AND NOT e.resolved AND e.attention_level = 'urgent' THEN 0 ELSE 1 END ASC,
@@ -1309,8 +1330,8 @@ export async function listEmails(db, { status = null, type = null, q = null, lim
        LEFT JOIN deals d ON d.id=e.deal_id LEFT JOIN deal_candidates dc ON dc.id=e.candidate_id
       ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
       ORDER BY ${order}
-      LIMIT $${params.length}`,
-    params,
+      LIMIT $${params.length} OFFSET $${params.length + 1}`,
+    [...params, conversations ? 0 : Math.max(0, parseInt(offset, 10) || 0)],
   )).rows;
   const words = await maintenanceWords(db);
   await conversationStates(db,rows);

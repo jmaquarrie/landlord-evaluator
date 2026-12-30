@@ -183,13 +183,16 @@ const ATTACH_RECORD_TYPES = [
   ...Object.keys(activityTypes).map(value=>({value,label:value[0].toUpperCase()+value.slice(1).replaceAll('-',' ')})),
 ];
 
-function RecordAttachmentField({ recordType, recordId, onChange, label = 'What is it about?' }) {
+function RecordAttachmentField({ recordType, recordId, recordIds, onChange, label = 'What is it about?' }) {
   const endpoint = Object.hasOwn(activityTypes,recordType) ? '/api/'+(recordType==='email'?'email':activityTypes[recordType]) : null;
   const load = useLoad(
     () => (endpoint ? api.get(endpoint, { limit: 200 }) : Promise.resolve([])),
     `attach-records:${recordType || 'none'}`,
   );
   const rows = Array.isArray(load.data) ? load.data : [];
+  const [search, setSearch] = useState('');
+  const selected = recordIds || [];
+  const pick = (ids) => onChange({ recordType, recordId: ids[0] || null, recordIds: ids });
   return (
     <div className="grid gap-2 sm:grid-cols-2">
       <Select
@@ -198,7 +201,21 @@ function RecordAttachmentField({ recordType, recordId, onChange, label = 'What i
         onChange={(nextType) => onChange({ recordType: nextType || null, recordId: null })}
         options={ATTACH_RECORD_TYPES}
       />
-      {recordType ? (
+      {recordType && recordIds ? (
+        <div className="space-y-2">
+          <TextInput label={`Records (${selected.length} selected)`} placeholder="Find records" value={search} onChange={setSearch} />
+          <div className="max-h-48 overflow-y-auto">
+            {rows.filter((r) => String(recordOptionLabel(recordType, r)).toLowerCase().includes(search.toLowerCase())).map((r) => (
+              <label key={r.id} className="flex min-h-10 items-center gap-2 text-sm">
+                <input type="checkbox" className="h-4 w-4 accent-brand" checked={selected.includes(r.id)}
+                  onChange={(e) => pick(e.target.checked ? [...selected, r.id] : selected.filter((id) => id !== r.id))} />
+                {recordOptionLabel(recordType, r)}
+              </label>
+            ))}
+          </div>
+          {selected.length > 0 && <TextButton onClick={() => pick([])}>Clear selection</TextButton>}
+        </div>
+      ) : recordType ? (
         <Select
           label="Record"
           value={recordId || ''}
@@ -248,6 +265,7 @@ export function StartRunModal({ recipeId: initialRecipeId, initialInputs = {}, r
   const [editingRecipient, setEditingRecipient] = useState(false);
   const [inputs, setInputs] = useState(() => ({ ...initialInputs }));
   const [limits, setLimits] = useState({});
+  const [bulk, setBulk] = useState(false);
   const [attachRecord, setAttachRecord] = useState(() => ({
     recordType: resolvedInitialRecordType,
     recordId: resolvedInitialRecordId,
@@ -571,7 +589,11 @@ export function StartRunModal({ recipeId: initialRecipeId, initialInputs = {}, r
           />
         )}
         {!record && recipe && !recipe.is_one_shot && (
+          <>
+          {!defaultDryRun && <TextButton onClick={() => setBulk(true)}>Enrol multiple records</TextButton>}
+          {bulk && <EnrolRecords recipe={recipe} recordType={attachRecord.recordType} onClose={() => setBulk(false)} onDone={onClose} />}
           <RecordAttachmentField recordType={attachRecord.recordType} recordId={attachRecord.recordId} onChange={setAttachRecord} label="What is it about?" />
+          </>
         )}
         {recipesLoad.loading && !recipe ? (
           <Loading />
@@ -1096,6 +1118,7 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
   };
 
   const launchRunModal = async (dryRunMode, rerun = false) => {
+    if (!dryRunMode && recipe?.attached_record_ids?.length > 1) return openEnrol();
     let targetId = recipe?.id;
     if (!targetId || dirty) {
       const saved = await save(true);
@@ -1342,9 +1365,10 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
         </Suspense>
       ) : (
       <>
-      {recipe.is_one_shot && <Card title="One-shot" info="Pick one record. Test it as often as you like, then run it. Afterwards you can add steps at the bottom and press Continue, or run it all again.">
+      {recipe.is_one_shot && <Card title="One-shot" info="Select records. Each gets its own run. Test the first record before enrolling the selection. Afterwards you can add steps at the bottom and press Continue, or run it all again.">
         <RecordAttachmentField label="What is it for?" recordType={recipe.attached_record_type} recordId={recipe.attached_record_id}
-          onChange={({recordType,recordId})=>updateRecipe({attached_record_type:recordType,attached_record_id:recordId})}/>
+          recordIds={recipe.attached_record_ids || (recipe.attached_record_id ? [recipe.attached_record_id] : [])}
+          onChange={({recordType,recordId,recordIds=[]})=>updateRecipe({attached_record_type:recordType,attached_record_id:recordId,attached_record_ids:recordIds})}/>
       </Card>}
       {/* 2-Column Builder + Safety Limits */}
       <div className="grid gap-3 sm:gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
@@ -1577,7 +1601,8 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
       {settingsOpen && (
         <RecipeStart recipe={recipe} onChange={updateRecipe} onClose={() => setSettingsOpen(false)}
           forWhat={!recipe.is_one_shot && <RecordAttachmentField label="What is it for?" recordType={recipe.attached_record_type || null} recordId={recipe.attached_record_id || null}
-            onChange={({ recordType, recordId }) => updateRecipe((r) => ({ ...r, attached_record_type: recordType || null, attached_record_id: recordId || null }))} />} />
+            recordIds={recipe.attached_record_ids || (recipe.attached_record_id ? [recipe.attached_record_id] : [])}
+            onChange={({ recordType, recordId, recordIds = [] }) => updateRecipe((r) => ({ ...r, attached_record_type: recordType || null, attached_record_id: recordId || null, attached_record_ids: recordIds }))} />} />
       )}
 
       {limitsOpen && (

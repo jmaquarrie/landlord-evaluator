@@ -1,3 +1,4 @@
+import ReportEdit from './ReportEdit.jsx';
 // Print and Save as PDF for a report or a dashboard. Both use the same pages, made in the browser from
 // what is on screen, with the filters picked (F-579, decision 170).
 import { createContext, useContext, useRef, useState } from 'react';
@@ -56,5 +57,5 @@ export default function ReportMenu({ items = [], card, ...report }) {
   const today = useShowOnToday(card);
   const phone = usePhone(); // there it joins the menu, so the report starts higher up
   if (useContext(NoReportMenu)) return null;
-  return <><span ref={area} hidden /><PageHeader title="Finance" actions={!phone && <ShowOnToday id={card} />} menu={[...files, ...items, phone && { ...today, icon: 'home' }]} /></>;
+  return <><span ref={area} hidden /><PageHeader title="Finance" actions={<><ReportEdit id={card} title={report.title} />{!phone && <ShowOnToday id={card} />}</>} menu={[...files, ...items, phone && { ...today, icon: 'home' }]} /></>;
 }

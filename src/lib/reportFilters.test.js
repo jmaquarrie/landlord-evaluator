@@ -19,3 +19,13 @@ it('a custom report’s “only where” lines start with a rule that fits the f
   expect(changeRule(typed, 0, { field: 'due' }, book)).toEqual([{ field: 'due', op: 'before', value: '', valueTo: '' }]);
   expect(one[0].value).toBe('');
 });
+
+import { netSeries } from './reportFilters.js';
+
+it('keeps only supported net axes and accumulates in chart order without rounding', () => {
+  const rows = [{income: 500, costs: 100}, {income: 200, costs: 250}];
+  expect(netSeries(rows, 'income', 'costs', 'cumulative').map((r) => r.netAxis)).toEqual([400, 350]);
+  expect(netSeries(rows, 'income', 'costs', 'line').map((r) => r.netAxis)).toEqual([400, -50]);
+  expect(cleanFilter('finance:months', { netAxis: 'bar' })).toEqual({ netAxis: 'bar' });
+  expect(cleanFilter('finance:months', { netAxis: 'no' })).toBeNull();
+});

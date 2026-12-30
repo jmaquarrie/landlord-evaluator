@@ -8,7 +8,7 @@ import { AsksFirstHint, isWaiting, useAsksFirst } from './AsksFirst.jsx';
 
 /** A new email to one person. Without `email` it starts blank and you type the address (F-574). It goes out once "Send" is pressed.
  * `invoice` attaches its PDF: that message is ready to send as it is. */
-export default function ComposeEmail({name='',email='',contactId,dealId,startSubject='',startBody='',beforeSend,invoice=null,close}) {
+export default function ComposeEmail({name='',email='',contactId,dealId,projectId,startSubject='',startBody='',beforeSend,invoice=null,close}) {
   const settings=useLoad(()=>api.get('/api/email/settings').then(s=>({via:s.sendVia || 'hermes',addresses:(s.accounts || []).map(a=>a.address)})),'sender-accounts');
   const addresses=email.toLowerCase().match(/[\w.+-]+@[\w.-]+\.[a-z]+/g) || [];
   const blank=!addresses.length;
@@ -36,7 +36,7 @@ export default function ComposeEmail({name='',email='',contactId,dealId,startSub
         setBody(r.body.replaceAll('{{name}}',called || 'there'));
       } else {
         await beforeSend?.(); // the server checks the address against the saved deal
-        const res=await api.post('/api/email/compose',{mailbox,to,contactId:contactId || undefined,dealId,subject,body,...((blank || invoice) && {blank:true}),...(invoice && {invoiceId:invoice.id})});
+        const res=await api.post('/api/email/compose',{mailbox,to,contactId:contactId || undefined,dealId,projectId,subject,body,...((blank || invoice) && {blank:true}),...(invoice && {invoiceId:invoice.id})});
         window.dispatchEvent(new Event('nectar:approvals'));
         setSent(isWaiting(res) ? 'waiting' : 'sent');
       }

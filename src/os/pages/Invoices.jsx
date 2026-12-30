@@ -170,9 +170,15 @@ export function FreeAgentPnl({ entityId, from, to, report, onSynced }) {
     setBusy(true);
     setError(null);
     try {
-      const done = await api.post('/api/freeagent/sync-all', {});
-      const failed = done.filter((x) => !x.ok);
-      if (failed.length) setError(new Error(failed.map((x) => x.error).join('; ')));
+      // Scheduled sync only revisits the last 60 days. Include the selected period.
+      const failed = [];
+      for (const account of accounts) {
+        try {
+          const result = await api.post('/api/freeagent/' + account.entity_id + '/sync', { from_date: from });
+          if (result.books_note) failed.push(result.books_note);
+        } catch (err) { failed.push(err.message); }
+      }
+      if (failed.length) setError(new Error(failed.join(' · ')));
       await Promise.all([status.reload(), totals.reload()]);
       onSynced?.();
     } catch (e) { setError(e); } finally { setBusy(false); }
@@ -189,7 +195,7 @@ export function FreeAgentPnl({ entityId, from, to, report, onSynced }) {
   const off = rows.filter((r) => r.gap && !r.matches);
   return (
     <Card padded={false}>
-      <TableHeader title="FreeAgent check" subtitle="FreeAgent's total, with NectarOS underneath" info="Both use FreeAgent's own profit and loss for these dates. NectarOS updates its copy when you sync."
+      <TableHeader title="FreeAgent check" subtitle="FreeAgent's total, with NectarOS underneath" info="FreeAgent reports its own totals. NectarOS sums synced entries for these dates, including finance costs."
         actions={<RefreshButton busy={busy} onClick={sync} />} />
       <div className="px-3 sm:px-4"><ErrorNotice error={error || totals.error} /></div>
       {totals.loading && !totals.data ? <Loading /> : (
@@ -204,7 +210,7 @@ export function FreeAgentPnl({ entityId, from, to, report, onSynced }) {
       {off.map((r) => (
         <div key={r.id} className="px-3 pb-3 sm:px-4"><Notice tone="warning">
           {r.name}: NectarOS has {money(Math.abs(r.gap.income))} {r.gap.income < 0 ? 'less' : 'more'} income and {money(Math.abs(r.gap.costs))} {r.gap.costs < 0 ? 'less' : 'more'} costs.{' '}
-          {r.note || `Last refreshed ${r.synced ? new Date(r.synced).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }) : 'never'}. Press Refresh to bring them together.`}
+          {r.note || `Last refreshed ${r.synced ? new Date(r.synced).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }) : 'never'}. Refresh rechecks this period. If the difference remains, compare the transactions, accruals and finance costs with FreeAgent.`}
         </Notice></div>
       ))}
     </Card>

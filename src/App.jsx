@@ -139,7 +139,8 @@ const NAV = [
   { id: 'finance', label: 'Finance', href: '#/finance', icon: icon(<path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />) },
   { id: 'finance-transactions', label: 'Transactions', href: '#/finance/transactions', icon: icon(<path d="M4 8h15m-4-4 4 4-4 4M20 16H5m4-4-4 4 4 4" />) },
   { id: 'finance-reports', label: 'Finance reports', href: '#/finance/reports', icon: icon(<><path d="M6 3h9l4 4v14H6z" /><path d="M9 17v-3M12 17v-6M15 17v-4" /></>) },
-  { id: 'finance-borrowing', label: 'Borrowing and insurance', href: '#/finance/borrowing', icon: icon(<><path d="M3 9 12 4l9 5H3ZM5 9v8M10 9v8M14 9v8M19 9v8M3 20h18" /></>) },
+  { id: 'finance-borrowing', label: 'Borrowing', href: '#/finance/borrowing', icon: icon(<><path d="M3 9 12 4l9 5H3ZM5 9v8M10 9v8M14 9v8M19 9v8M3 20h18" /></>) },
+  { id: 'finance-insurance', label: 'Insurance', href: '#/finance/insurance', icon: icon(<><path d="M12 2 3 6v6q0 6 9 10 9-4 9-10V6ZM8 12l3 3 5-6" /></>) },
   { id: 'finance-invoices', label: 'Invoices', href: '#/finance/invoices', icon: icon(<><path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3Z" /><path d="M9 8h6M9 12h6" /></>) },
   { id: 'finance-suppliers', label: 'Agents', href: '#/finance/suppliers', icon: icon(<><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20a6.5 6.5 0 0 1 13 0" /><path d="M16 5h5v7l-1.5-1-1.5 1-2-1" /></>) },
   { id: 'owners', label: 'Owners', href: '#/owners', icon: icon(<><circle cx="8" cy="15" r="4" /><path d="m11 12 8-8M16 7l3 3" /></>) },
@@ -603,7 +604,8 @@ function PinnedPages({ row, onOpen, heading = 'Pinned' }) {
 }
 
 /** Records you open every day have a coloured tile; every other page has its line picture. */
-const MenuPicture = ({ nav }) => (hasTile(nav.id) ? <RecordTile kind={nav.id} /> : <span className="shrink-0 text-menu-ink/70">{nav.icon}</span>);
+const menuTints = ['bg-sky-100 text-sky-800', 'bg-violet-100 text-violet-800', 'bg-amber-100 text-amber-900', 'bg-emerald-100 text-emerald-800', 'bg-indigo-100 text-indigo-800'];
+const MenuPicture = ({ nav }) => (hasTile(nav.id) ? <RecordTile kind={nav.id} /> : <span className={cx('inline-flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-[5px] [&_svg]:h-3.5 [&_svg]:w-3.5', menuTints[Array.from(nav.id || nav.label || "").reduce((n, ch) => n + ch.charCodeAt(0), 0) % menuTints.length])}>{nav.icon}</span>);
 
 function Sidebar({ unused, active: here, settings, onNavigate, onOpenSearch, onOpenVoice, onOpenHelp, collapsed = false, onToggleCollapse }) {
   const active = menuPage(here);
@@ -729,13 +731,13 @@ function Sidebar({ unused, active: here, settings, onNavigate, onOpenSearch, onO
         {!collapsed && <SidebarWorkspaceCard onNavigate={onNavigate} />}
         <div className={cx('flex items-center gap-0.5 pt-1', collapsed && 'flex-col')}>
           <AccountMenu up />
-          {!collapsed && session.isAdmin && <SidebarIcon label="History" href={byId.history.href} on={active === 'history'} onClick={leave}>{byId.history.icon}</SidebarIcon>}
+          {!collapsed && session.isAdmin && <SidebarIcon label="History" href={byId.history.href} on={active === 'history'} onClick={leave}><MenuPicture nav={byId.history} /></SidebarIcon>}
           {!collapsed && <span data-tour="help" className="flex flex-1"><SidebarIcon label="Help and feedback" onClick={onOpenHelp}><Glyph name="help" className="h-4 w-4" /></SidebarIcon></span>}
           <DarkModeIcon />
           {!collapsed && <SidebarIcon label="Edit menu" onClick={() => { setMenu(null); setEditOpen(true); }}>
             {icon(<><path d="M12 20h9" /><path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z" /></>)}
           </SidebarIcon>}
-          <SidebarIcon label="Settings" href={byId.settings.href} on={active === 'settings'} onClick={leave}>{byId.settings.icon}</SidebarIcon>
+          <SidebarIcon label="Settings" href={byId.settings.href} on={active === 'settings'} onClick={leave}><MenuPicture nav={byId.settings} /></SidebarIcon>
         </div>
       </div>
       {editOpen && <Suspense fallback={null}><EditMenuModal
@@ -855,7 +857,7 @@ function QuickCreateMenu() {
       )}>
         {items.map((item) => (
           <a key={item.id} href={item.href}>
-            <span className="inline-flex shrink-0 items-center text-muted [&_svg]:h-3.5 [&_svg]:w-3.5">{item.icon}</span>
+            <span className="inline-flex shrink-0 items-center text-muted [&_svg]:h-3.5 [&_svg]:w-3.5"><MenuPicture nav={item} /></span>
             <span className="min-w-0 flex-1 leading-snug">{item.label}</span>
           </a>
         ))}
@@ -1004,7 +1006,7 @@ function MobileMenu({unused, active: here, close, onOpenHelp, onOpenSearch}) {
         <div className="no-scrollbar flex shrink-0 items-center gap-1.5 overflow-x-auto border-b border-line px-1 pb-2.5">
           {quickCreate.map((it) => (
             <Button key={it.id} href={it.href} onClick={close}>
-              <span className="shrink-0 text-muted">{it.icon}</span>
+              <span className="shrink-0 text-muted"><MenuPicture nav={it} /></span>
               {it.label}
             </Button>
           ))}
@@ -1022,7 +1024,7 @@ function MobileMenu({unused, active: here, close, onOpenHelp, onOpenSearch}) {
               <li key={d.label}>
                 <div className="flex items-center">
                   <a href={pages[0].href} onClick={close} aria-current={here ? 'page' : undefined} className={cx('flex min-h-[48px] flex-1 items-center gap-3 px-2 text-base', here ? 'font-semibold text-ink' : 'font-medium text-ink')}>
-                    <span className="text-muted">{pages[0].icon}</span>{d.label}
+                    <span className="text-muted"><MenuPicture nav={pages[0]} /></span>{d.label}
                   </a>
                   {pages.length > 1 && <IconButton icon={openGroup === d.label ? 'down' : 'right'} label={`Show ${d.label} pages`} aria-expanded={openGroup === d.label} onClick={() => setOpenGroup(openGroup === d.label ? null : d.label)} />}
                 </div>
@@ -1096,7 +1098,7 @@ function MobileBottomNav({ active, onOpenMore }) {
               )}
             >
               <span className="flex h-6 w-10 shrink-0 items-center justify-center">
-                {t.icon}
+                <MenuPicture nav={t} />
               </span>
               <span className="max-w-full truncate leading-tight">{t.label}</span>
             </a>

@@ -60,6 +60,12 @@ export async function recordDelivery(db, receipt, payload, actor) {
     [id,messageId,thread,mailbox,mailbox || 'Hermes',to,
       payload.subject,payload.body,property || null,receipt?.threadId || null,dealId,original?.candidate_id || null]);
   if (result.rows.length) await audit(db,{actor,action:'create',recordType:'emails',recordId:id,after:{direction:'out',following:true}});
+  const projectId = payload.projectId || original?.linked_project_id;
+  if (projectId) {
+    await db.query(`UPDATE emails SET linked_project_id=$1 WHERE direction='out' AND message_id=$2
+      AND lower(coalesce(mailbox,''))=lower(coalesce($3::text,'')) AND linked_project_id IS NULL
+      AND EXISTS (SELECT 1 FROM projects WHERE id=$1 AND deleted_at IS NULL)`,[projectId,messageId,mailbox]);
+  }
   if (result.rows.length) return id;
   // A Sent-folder import can reach the inbox before the provider receipt.
   return (await db.query(`SELECT id FROM emails WHERE direction='out' AND message_id=$1

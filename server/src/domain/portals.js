@@ -7,7 +7,7 @@ import { createCapture, maybeAutoFileCapture, readCapture } from './captures.js'
 import { badRequest, conflict, notFound } from './errors.js';
 import { newId } from './ids.js';
 import { startJob, advanceJobs } from './maintenance.js';
-import { publicUrl } from './publicUrl.js';
+import { cleanAddress, publicUrl } from './publicUrl.js';
 import { emitRecipeEvent } from './recipes/engine.js';
 
 export const PORTAL_KINDS = ['contractor_job', 'tenant_repair', 'compliance_upload'];
@@ -49,6 +49,7 @@ export async function createPortalLink(db, body = {}, { actor = 'owner', env = p
     body.title = body.title || `Upload certificate · ${prop.name}`;
   }
 
+  const base = cleanAddress(env.PORTAL_PUBLIC_URL) || publicUrl(db, env);
   const rawToken = randomBytes(32).toString('base64url');
   const id = newId();
   const { rows } = await db.query(
@@ -72,7 +73,6 @@ export async function createPortalLink(db, body = {}, { actor = 'owner', env = p
     ],
   );
   await audit(db, { actor, action: 'create', recordType: 'portal_links', recordId: id, after: { kind, property_id: body.property_id || propertyId, project_id: projectId } });
-  const base = publicUrl(db, env);
   return { ...rows[0], url: base ? `${base}/portal/${rawToken}` : `/portal/${rawToken}`, token: rawToken };
 }
 

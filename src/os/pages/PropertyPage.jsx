@@ -128,7 +128,6 @@ function Property({ id, address }) {
         <PropertyFigures p={p} />
         {session.isAdmin && <PropertyOperations key={p.id} p={p} />}
         <DailyBrief Card={PlainSection} title="Needs doing" filter={{ property_id: p.id }} count={0} on={p.name} />
-        <LatestActivity p={p} />
         <PropertyLogCard propertyId={p.id} />
       </>}
       <Sections key={tab.id} name={`property:${tab.id}`} sections={tab.sections.filter((s) => s.id !== 'overview')} wanted={section}>{(part) => parts[part]()}</Sections>
@@ -146,26 +145,7 @@ const PlainSection = ({ title, info, actions, children }) => (
   </section>
 );
 
-/** The last few things that happened here. The rest are under Activity. */
-function LatestActivity({ p }) {
-  const session = useSession();
-  const show = session.isOwner && session.isAdmin;
-  const history = useLoad(() => (show ? api.get(`/api/investor/history/${p.id}`).catch(() => null) : Promise.resolve(null)), `latest-${p.id}:${show}`);
-  const events = (history.data?.events || []).slice(0, 4);
-  if (!events.length) return null;
-  return (
-    <PlainSection title="Latest activity" actions={<TextButton href={`#/property/${p.id}/activity`}>All activity</TextButton>}>
-      <ul className="divide-y divide-line">
-        {events.map((e, i) => (
-          <li key={i} className="flex items-center justify-between gap-3 py-2 text-sm leading-snug">
-            {e.path && !/^(call|file)\//.test(e.path) ? <a href={`#${e.path}`} className="min-w-0 text-ink hover:underline">{e.title}</a> : <span className="min-w-0 text-ink">{e.title}</span>}
-            <span className="shrink-0 text-xs text-muted">{dayMonth(String(e.at).slice(0, 10))}</span>
-          </li>
-        ))}
-      </ul>
-    </PlainSection>
-  );
-}
+
 
 /** The name, buttons, details and people that stay beside every tab. */
 function PropertyFrame({ p, canWrite, reload, tabs, tab, children }) {
@@ -174,7 +154,6 @@ function PropertyFrame({ p, canWrite, reload, tabs, tab, children }) {
   const prices = session.can('finance');
   const history = useLoad(() => api.get('/api/property-ownership', { property_id: p.id, sort: 'owned_from' }), p.id);
   const agent = useLoad(() => (p.letting_agent_id ? api.get(`/api/contacts/${p.letting_agent_id}`) : Promise.resolve(null)), p.letting_agent_id || 'none');
-  const agency = useAgencyChoices([p.letting_agent_id]).data?.find((a) => a.id === p.letting_agent_id)?.name;
   const [editing, setEditing] = useState(false);
   const [transferring, setTransferring] = useState(false);
   const photo = usePhotoUrl(p.photo_id);
@@ -262,6 +241,7 @@ function Tenancy({ p, canWrite }) {
         { key: 'rent', label: 'Rent', align: 'right', render: (t) => (t.rent == null ? '—' : <div>{money(t.rent)} <span className="text-xs text-muted">{freq(t.rent_frequency)}</span>{t.rent_frequency !== 'monthly' && <div className="text-xs text-muted">{money(monthlyRent(t))} a month</div>}</div>) },
         { key: 'deposit', label: 'Deposit', align: 'right', render: (t) => (t.deposit == null ? '—' : <div>{money(t.deposit)}<div className="text-xs text-muted">{t.deposit_scheme || ''}</div></div>) },
       ]} />
+    <RentLedgerPanel propertyId={p.id} canWrite={canWrite} />
     <RecordSection title="Condition visits" info="While there is no active tenancy, Today reminds you to visit. Settings › Notifications sets how often"
       path="property-visits" query={{ property_id: p.id, sort: 'visited_on', dir: 'desc' }} defaults={{ property_id: p.id, visited_on: todayIso() }}
       canWrite={canWrite} addLabel="Record visit" empty="No visits recorded."
@@ -273,7 +253,6 @@ function Tenancy({ p, canWrite }) {
         { key: 'visited_on', label: 'Date', render: (v) => dayMonth(v.visited_on) },
         { wrap: true, className: 'min-w-[200px]', key: 'notes', label: 'What you found', render: (v) => v.notes || '—' },
       ]} />
-    <RentLedgerPanel propertyId={p.id} canWrite={canWrite} />
     </div>
   );
 }
@@ -520,8 +499,8 @@ function AgentCard({ p, agent, canWrite, onSet }) {
   if (!agent) return <Card title="Letting agent"><Loading /></Card>;
   return (
     <Card title="Letting agent" actions={canWrite && <Button onClick={onSet}>Change</Button>}>
-      <a href={agent.company_id ? `#/company/${encodeURIComponent(agent.company_id)}` : `#/contact/${agent.id}`} className="font-medium text-ink hover:underline">{agent.company || agent.name}</a>
-      <div className="mt-1 text-sm text-muted">{[agent.company ? agent.name : null, agent.email, agent.phone].filter(Boolean).join(' · ')}</div>
+      <a href={agent.company_id ? `#/company/${encodeURIComponent(agent.company_id)}` : `#/contact/${agent.id}`} title={agent.company || agent.name} className="block truncate text-right font-medium text-ink hover:underline">{agent.company || agent.name}</a>
+      <div className="mt-1 break-words text-right text-sm text-muted">{[agent.company ? agent.name : null, agent.email, agent.phone].filter(Boolean).join(' · ')}</div>
       {mail && (
         <p className="mt-3 border-t border-line pt-2.5 text-xs">
           <a href={`#/property/${p.id}/messages`} className="font-medium text-ink underline decoration-edge underline-offset-2">View emails and calls</a>

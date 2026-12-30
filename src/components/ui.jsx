@@ -438,6 +438,7 @@ export function Button({ variant = 'secondary', className, children, href, ...pr
 }
 
 const GLYPHS = {
+  expand: 'M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4',
   ai: 'M6.8 3 8 6.8 11.8 8 8 9.2 6.8 13 5.6 9.2 1.8 8l3.8-1.2ZM12.6 1.8l.5 1.6 1.6.5-1.6.5-.5 1.6-.5-1.6-1.6-.5 1.6-.5Z',
   clip: 'm13 7.4-5.3 5.3a3.2 3.2 0 0 1-4.5-4.5l5.5-5.5a2.1 2.1 0 0 1 3 3l-5.4 5.4a1 1 0 0 1-1.5-1.5l4.9-4.9',
   camera: 'M2 5h2.6L5.8 3.2h4.4L11.4 5H14v7.8H2ZM10.3 8.8a2.3 2.3 0 1 1-4.6 0 2.3 2.3 0 0 1 4.6 0Z',
@@ -1007,7 +1008,7 @@ export function Row({ label, value, strong, tone, hint, info }) {
  * `above`: opened from the chat panel, which itself sits over other dialogs. With no `footer` it gets a Close button,
  * so every popup ends the same way. For anything you fill in, use FormModal. `corner`: sits before Minimise and Close.
  */
-export function Modal({ open, title, onClose, children, footer = <Button onClick={onClose}>Close</Button>, wide, above, canFold = true, corner }) {
+export function Modal({ open, title, onClose, children, footer = <Button onClick={onClose}>Close</Button>, wide, above, canFold = true, night = false, corner }) {
   const panel = useRef(null);
   // Folded down beside the Ask button. Everything in it stays as it is (F-562).
   const [folded, setFolded] = useState(false);
@@ -1051,6 +1052,7 @@ export function Modal({ open, title, onClose, children, footer = <Button onClick
         ref={panel}
         tabIndex={-1}
         role={folded ? undefined : 'dialog'}
+        data-theme={night ? 'dark' : undefined}
         aria-modal={folded ? undefined : 'true'}
         aria-label={title}
         className={cx('modal-panel-enter flex min-w-0 max-h-[92dvh] w-full flex-col rounded-t-2xl border border-line bg-elevated text-left shadow-float outline-none sm:mt-4 sm:max-h-[calc(100dvh-3rem)] sm:rounded-xl', wide ? 'sm:max-w-3xl' : 'sm:max-w-lg')}

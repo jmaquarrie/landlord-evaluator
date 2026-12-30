@@ -1,6 +1,8 @@
+import { netSeries } from '../../lib/reportFilters.js';
+import { useReportFilter } from '../components/ReportEdit.jsx';
 // Reports about money that stand by themselves: on Finance › Overview, and on Today.
 import { useCallback, useState } from 'react';
-import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { Bar, ComposedChart, Line, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Card, DataTable } from '../../components/ui.jsx';
 import { ChartTooltip } from '../../components/ChartTooltip.jsx';
 import { CHART } from '../../lib/chartColours.js';
@@ -40,6 +42,7 @@ export function FreeAgentReport({ filter, year }) {
 
 /** The next months: rent in vs everything out, all selected entities added up (base case). */
 function CashflowWidget({ data, loading, span = 12 }) {
+  const { netAxis } = useReportFilter('dashboard:cashflow');
   const title = `Rental cashflow, next ${span} months`;
   const [month, setMonth] = useState(null); // open over the page
   const close = useCallback(() => setMonth(null), []);
@@ -64,7 +67,7 @@ function CashflowWidget({ data, loading, span = 12 }) {
       {rows.length ? (
         <div className="h-48 sm:h-[260px]" role="img" aria-label="Forecast rent and outgoings by month">
           <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={rows} barGap={2} barCategoryGap="18%" margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+            <ComposedChart data={netSeries(rows, 'rent', 'out', netAxis)} barGap={2} barCategoryGap="18%" margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
               <CartesianGrid stroke={CHART.grid} vertical={false} />
               <XAxis dataKey="label" tick={AXIS} axisLine={{ stroke: CHART.grid }} tickLine={false} />
               <YAxis tickFormatter={(v) => gbp(v)} tick={AXIS} axisLine={false} tickLine={false} width={72} />
@@ -72,7 +75,10 @@ function CashflowWidget({ data, loading, span = 12 }) {
               <Legend iconType="square" iconSize={10} wrapperStyle={{ fontSize: 12, color: CHART.ink }} />
               <Bar dataKey="rent" name="Rent" fill={INCOME} radius={[4, 4, 0, 0]} isAnimationActive={false} cursor="pointer" onClick={(d) => setMonth(d.month || d.payload?.month)} />
               <Bar dataKey="out" name="Outgoings" fill={COSTS} radius={[4, 4, 0, 0]} isAnimationActive={false} cursor="pointer" onClick={(d) => setMonth(d.month || d.payload?.month)} />
-            </BarChart>
+              {netAxis && <YAxis yAxisId="net" orientation="right" tickFormatter={gbp} tick={AXIS} width={66} />}
+              {netAxis === 'bar' && <Bar yAxisId="net" dataKey="netAxis" name="Net" fill={CHART.ink} isAnimationActive={false} />}
+              {netAxis && netAxis !== 'bar' && <Line yAxisId="net" dataKey="netAxis" name={netAxis === 'cumulative' ? 'Cumulative net' : 'Net'} stroke={CHART.ink} strokeWidth={2} isAnimationActive={false} />}
+            </ComposedChart>
           </ResponsiveContainer>
         </div>
       ) : <p className="text-sm text-muted">Nothing to forecast yet.</p>}

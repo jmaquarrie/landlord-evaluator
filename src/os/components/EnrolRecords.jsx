@@ -27,7 +27,7 @@ const STATUS = {
 export default function EnrolRecords({ recipe, recordType, recordIds = [], onClose, onDone }) {
   const [recipeId, setRecipeId] = useState(recipe?.id || '');
   const [type, setType] = useState(recordType || recipe?.attached_record_type || 'contact');
-  const [chosen, setChosen] = useState(() => new Set(recordIds));
+  const [chosen, setChosen] = useState(() => new Set(recordIds.length ? recordIds : recipe?.attached_record_ids || []));
   const [anchor, setAnchor] = useState(null);
   const [search, setSearch] = useState('');
   const [answers, setAnswers] = useState({});

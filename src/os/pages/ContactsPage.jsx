@@ -93,7 +93,7 @@ function Contacts({ initialTab = 'contacts' }) {
   const [selected, setSelected] = useState(new Set());
   const [enrolling, setEnrolling] = useState(false);
   const [editing, setEditing] = useState(null);
-  useNewLink('contact', () => setEditing({}));
+  useNewLink('contact', ({ name = '', phone = '' }) => setEditing({ name, phone }));
   const [error, setError] = useState(null);
   const [showArchive, setShowArchive] = useState(false);
   const [contactLayout, setContactLayout] = useState('table');

@@ -6,6 +6,8 @@
 //   main  always showing     open  starts open     hint  shown while closed
 
 export const MAX_TABS = 6;
+// Insurance and borrowing have independent pages (F-691).
+export const FINANCE_TAB_LIMIT = 7;
 
 /** What is showing first, then the closed rows, each in the order written here (Josh, 27 December). */
 const mainFirst = (sections) => [...sections.filter((s) => s.main || s.open), ...sections.filter((s) => !s.main && !s.open)];
@@ -86,6 +88,7 @@ export const COMPANY_TABS = [
 
 export const PROJECT_TABS = [
   { id: 'tasks', icon: 'check', label: 'Tasks' },
+    { id: 'messages', icon: 'mail', label: 'Messages' },
   { id: 'budget', icon: 'money', label: 'Budget' },
   { id: 'files', icon: 'clip', label: 'Files' },
   { id: 'review', icon: 'chart', label: 'Review' },
@@ -107,11 +110,13 @@ export const FINANCE_TABS = ordered([
     { id: 'cashflow', label: 'Cashflow', hint: 'What is coming in and going out' },
     { id: 'balance-sheet', label: 'Balance sheet', hint: 'What you own and owe, and your net worth' },
   ] },
-  { id: 'borrowing', nav: 'finance-borrowing', label: 'Borrowing and insurance', sections: [
+  { id: 'borrowing', nav: 'finance-borrowing', label: 'Borrowing', sections: [
     { id: 'capital', label: 'Equity release', hint: 'What refinancing could free up' },
     { id: 'incorporation', label: 'Incorporation', hint: 'Personal names against a company' },
     { id: 'loans', label: 'Loans and guarantees', hint: 'Rates, end dates and who guarantees them', open: true },
-    { id: 'insurance', label: 'Insurance', hint: 'Policies and when they renew', open: true },
+  ] },
+  { id: 'insurance', nav: 'finance-insurance', label: 'Insurance', sections: [
+    { id: 'insurance', label: 'Insurance', main: true },
   ] },
   { id: 'invoices', nav: 'finance-invoices', label: 'Invoices', sections: [{ id: 'invoices', label: 'Invoices', main: true }] },
   { id: 'suppliers', nav: 'finance-suppliers', label: 'Agents', sections: [
@@ -164,7 +169,7 @@ export function findSection(tabs, id) {
 
 /** Sections that search can jump straight to. */
 export const SECTION_LINKS = [
-  { id: 'lender-pack', title: 'Lender pack', sub: 'Finance › Borrowing and insurance', path: '/lender-pack', nav: 'finance-borrowing' },
+  { id: 'lender-pack', title: 'Lender pack', sub: 'Finance › Borrowing', path: '/lender-pack', nav: 'finance-borrowing' },
   ...FINANCE_TABS.flatMap((t) => t.sections.map((s) => ({ id: `finance:${s.id}`, title: s.label, sub: `Finance › ${t.label}`, path: `/finance/${s.id}`, nav: t.nav, main: s.main }))),
   ...RENTAL_RULES_SECTIONS.map((s) => ({ id: `rules:${s.id}`, title: s.label, sub: 'Portfolio › Rental rules', path: `/rental-rules/${s.id}`, nav: 'rental-rules' })),
   ...OWNERS_SECTIONS.map((s) => ({ id: `owners:${s.id}`, title: s.label, sub: 'Portfolio › Owners', path: `/owners/${s.id}`, nav: 'owners' })),

@@ -13,7 +13,7 @@ function isLocalOrPrivateHost(hostname) {
 }
 
 /** { status, headers, body: Buffer }. Redirects are not followed, so a key in the headers only goes where it was sent. */
-export function lanRequest(targetUrl, method, headers, bodyBuf) {
+export function lanRequest(targetUrl, method, headers, bodyBuf, timeout = 30000) {
   return new Promise((resolve, reject) => {
     const mod = targetUrl.protocol === 'https:' ? https : http;
     const req = mod.request(
@@ -23,7 +23,7 @@ export function lanRequest(targetUrl, method, headers, bodyBuf) {
         headers,
         // Allow self-signed TLS certificates ONLY when n8n_url points to a local/RFC1918 host (F-80, F-118)
         rejectUnauthorized: !isLocalOrPrivateHost(targetUrl.hostname),
-        timeout: 30000,
+        timeout,
       },
       (res) => {
         const chunks = [];
@@ -42,13 +42,13 @@ export function lanRequest(targetUrl, method, headers, bodyBuf) {
  * Posts JSON to a webhook, usually n8n's. n8n at home has its own certificate, which plain fetch refuses.
  * A redirect counts as a failure: it means a sign-in page, not the workflow.
  */
-export async function postWebhook(url, body, { fetchImpl = fetch, headers = {} } = {}) {
+export async function postWebhook(url, body, { fetchImpl = fetch, headers = {}, timeoutMs } = {}) {
   const sent = { 'content-type': 'application/json', ...headers };
   if (fetchImpl !== fetch || url.protocol !== 'https:' || !isLocalOrPrivateHost(url.hostname)) {
-    return fetchImpl(url.href, { method: 'POST', headers: sent, body, signal: AbortSignal.timeout(15000), redirect: 'error' });
+    return fetchImpl(url.href, { method: 'POST', headers: sent, body, signal: AbortSignal.timeout(timeoutMs ?? 15000), redirect: 'error' });
   }
   const bytes = Buffer.from(body);
-  const { status, body: answer } = await lanRequest(url, 'POST', { ...sent, 'content-length': bytes.length }, bytes);
+  const { status, body: answer } = await lanRequest(url, 'POST', { ...sent, 'content-length': bytes.length }, bytes, timeoutMs);
   if (status >= 300 && status < 400) throw new Error('it sent NectarOS to another page');
   return { status, ok: status >= 200 && status < 300, json: async () => JSON.parse(answer.toString('utf8')) };
 }

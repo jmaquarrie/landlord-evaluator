@@ -49,10 +49,6 @@ const FROST_GRAIN =
   'url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%27120%27 height=%27120%27%3E%3Cfilter id=%27n%27%3E%3CfeTurbulence type=%27fractalNoise%27 baseFrequency=%270.85%27 numOctaves=%272%27 stitchTiles=%27stitch%27/%3E%3C/filter%3E%3Crect width=%27100%25%27 height=%27100%25%27 filter=%27url(%23n)%27 opacity=%270.5%27/%3E%3C/svg%3E")';
 
 function VoiceWaveform({ mode, levels }) {
-  let sum = 0;
-  for (let i = 0; i < BAR_COUNT; i += 1) sum += levels[i] ?? REST_HEIGHTS[i];
-  const energy = Math.max(0, Math.min(1, (sum / BAR_COUNT - 20) / 60));
-
   return (
     <div
       role="status"
@@ -70,7 +66,7 @@ function VoiceWaveform({ mode, levels }) {
       style={{ backgroundColor: '#050506' }}
     >
       {/* Layer 1: GPU-composited studio 3D monochrome bust behind the glass */}
-      <MaestroPresenceCanvas mode={mode} energy={energy} />
+      <MaestroPresenceCanvas />
 
       {/* Layer 2: floating frosted glass pane matching the approved studio render */}
       <div
@@ -713,7 +709,7 @@ export default function MaestroVoiceModal({ open, onClose }) {
           : 'Tap Talk to speak with Property Maestro, or type below.';
 
   return (
-    <Modal
+    <Modal night
       open={open}
       title="Property Maestro"
       onClose={handleClose}
@@ -757,20 +753,7 @@ export default function MaestroVoiceModal({ open, onClose }) {
           </div>
         )}
 
-        {local && brief?.snapshot?.summary && phase==='idle' && <div className="flex justify-center">
-          <Button onClick={()=>sendMessage('Read my briefing')}>Read briefing locally</Button>
-        </div>}
         <VoiceWaveform mode={phase} levels={levels} />
-
-        <p className="text-center text-xs text-muted">{statusText}</p>
-
-        {interim && (
-          <div className="panel-inset px-3 py-2 text-sm text-ink">
-            {interim}
-          </div>
-        )}
-
-        {error && <Notice tone="warning">{error}</Notice>}
 
         <div className="flex flex-wrap items-center justify-center gap-2">
           {phase === 'listening' || phase === 'transcribing' ? (
@@ -797,6 +780,19 @@ export default function MaestroVoiceModal({ open, onClose }) {
           )}
         </div>
 
+        <p className="text-center text-xs text-muted">{statusText}</p>
+
+        {interim && (
+          <div className="panel-inset px-3 py-2 text-sm text-ink">
+            {interim}
+          </div>
+        )}
+
+        {error && <Notice tone="warning">{error}</Notice>}
+
+        {local && brief?.snapshot?.summary && phase==='idle' && <div className="flex justify-center">
+          <Button onClick={()=>sendMessage('Read my briefing')}>Read briefing locally</Button>
+        </div>}
         <div className="flex items-center justify-between gap-2 border-t border-line pt-2 text-xs">
           <Toggle
             checked={autoListen}

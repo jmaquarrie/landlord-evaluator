@@ -34,14 +34,22 @@ async function storedKeys(db, secret) {
 const isLocal = (host) => /^(localhost|127\.|::1|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(host);
 
 /** state: good | warn (worth doing) | bad (do this) | unknown (the app can't see it) */
-export async function protection(db, { env = process.env, https = false, host = '', mcp = {} } = {}) {
+export async function protection(db, { userId, env = process.env, https = false, host = '', mcp = {} } = {}) {
   const list = [];
   const add = (key, label, state, detail, href) => list.push({ key, label, state, detail, ...(href ? { href } : {}) });
-  const people = (await db.query(`SELECT u.name, u.role, (t.enabled_at IS NOT NULL) AS two_step FROM users u LEFT JOIN user_two_step t ON t.user_id = u.id
+  const people = (await db.query(`SELECT u.id, u.name, u.role, (t.enabled_at IS NOT NULL) AS two_step FROM users u LEFT JOIN user_two_step t ON t.user_id = u.id
     WHERE NOT u.disabled ORDER BY u.role DESC, u.created_at`)).rows;
   const without = people.filter((p) => !p.two_step).map((p) => p.name);
   if (!people.length) add('sign_in', 'Signing in', 'bad', 'There are no accounts, so anyone who can reach this address can open everything.', '#/settings/server');
-  else if (without.length) add('sign_in', 'Signing in', people.some((p) => p.role === 'owner' && !p.two_step) ? 'bad' : 'warn', `A stolen password is enough to get in as ${without.join(', ')}. Turn on two-step sign-in in My account.`, '#/settings/account');
+  else if (without.length) {
+    const mine = people.find((p) => p.id === userId);
+    const others = people.filter((p) => !p.two_step && p.id !== userId);
+    const detail = [
+      mine && (mine.two_step ? 'Two-step sign-in is on for your account.' : 'Turn on two-step sign-in in My account.'),
+      others.length && 'Still using password only: ' + others.map((p) => p.name + ' (' + p.role + ')').join(', ') + '. Each person must enable it in their own account.',
+    ].filter(Boolean).join(' ');
+    add('sign_in', 'Signing in', people.some((p) => p.role === 'owner' && !p.two_step) ? 'bad' : 'warn', detail, mine?.two_step ? '#/settings/users' : '#/settings/account');
+  }
   else add('sign_in', 'Signing in', 'good', 'Everyone needs a code from their phone as well as a password.');
 
   const name = String(host).replace(/:\d+$/, '').replace(/^\[|\]$/g, '');

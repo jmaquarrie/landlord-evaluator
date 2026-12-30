@@ -1507,6 +1507,8 @@ export function normalizeConfig(obj, raw = {}, byKey) {
 
   return {
     chartType,
+    ...(Number.isInteger(raw.rightAxis?.index) && raw.rightAxis.index >= 0 && ['bar', 'line', 'cumulative'].includes(raw.rightAxis.style)
+      ? { rightAxis: { index: raw.rightAxis.index, style: raw.rightAxis.style } } : {}),
     groupBy,
     dateBucket,
     breakDownBy,

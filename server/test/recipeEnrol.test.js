@@ -53,6 +53,17 @@ describe('Enrolling many records', () => {
     });
   });
 
+  it('restricts both direct and bulk starts to the saved selection', async () => {
+    const selected = await createRecipe(db, { name: 'Only selected', attached_record_type: 'contact',
+      attached_record_id: 'con-1', attached_record_ids: ['con-1', 'con-2'], restrict_enrolment: true, steps: recipe.steps });
+    const rejected = await call('POST', `/api/recipes/${selected.id}/enrol`, { record_type: 'contact', record_ids: ['con-1','con-3'] });
+    expect(rejected.status).toBe(409);
+    await expect(startRun(db, selected.id, { recordType: 'contact', recordId: 'con-3' })).rejects.toThrow(/selected/);
+    expect(await runsOf(selected.id)).toHaveLength(0);
+    const result = await call('POST', `/api/recipes/${selected.id}/enrol`, { record_type: 'contact', record_ids: ['con-1','con-2'], inputs: { topic: 'Repairs' } });
+    expect(result.body.started).toBe(2);
+  });
+
   it('says which are ready and what the others need, and starts nothing', async () => {
     const before = await call('POST', `/api/recipes/${recipe.id}/enrol`, { record_type: 'contact', record_ids: ['con-1', 'con-3', 'gone'], check: true });
     expect(before.status).toBe(200);

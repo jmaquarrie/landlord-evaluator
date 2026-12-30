@@ -1,3 +1,4 @@
+import MaestroPortrait from '../components/MaestroPortrait.jsx';
 // Chat with your Hermes agent. A full page (#/chat) and a panel that opens from any page and tells
 // the agent what you're looking at. Settings > Hermes chat picks the agent and holds the setup steps.
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
@@ -295,7 +296,7 @@ export function Conversation({ conversationId, onConversation, compact = false, 
   const maestroEntry=maestroReady ? {
     id:'maestro',
     name:'Property Maestro',
-    icon:'♛',
+    icon:<MaestroPortrait />,
     colour:'#0f766e',
     connectionLabel:directory.data?.maestro?.backingName ? `Backed by ${directory.data.maestro.backingName}` : 'Portfolio advisor',
     isMaestro:true,
@@ -838,7 +839,7 @@ function ContextChat({ hideOnPhone, canOpenAsk }) {
           <section ref={panel} tabIndex={-1} role="dialog" data-assistant="" onClick={(e) => { e.stopPropagation(); followed(e); }} aria-label="Assistant" className="flex h-[90dvh] w-full flex-col overflow-hidden rounded-t-2xl border border-line bg-elevated shadow-float outline-none sm:pointer-events-auto sm:fixed sm:bottom-3 sm:right-3 sm:h-[min(620px,calc(100dvh-24px))] sm:w-[420px] sm:rounded-xl">
             <header className="flex shrink-0 items-center justify-between gap-2 border-b border-line px-4 py-2.5">
               <div className="min-w-0">
-                <p className="flex items-center gap-1.5 font-display text-base font-semibold leading-snug text-ink"><Glyph name="ai" filled className="!h-4 !w-4 text-brand" />Assistant</p>
+                <p className="flex items-center gap-1.5 font-display text-base font-semibold leading-snug text-ink"><MaestroPortrait />Assistant</p>
                 {cfg?.agent && <p className="truncate text-xs leading-snug text-muted">{cfg.sendPageContext === false ? 'page sharing off' : 'page sharing available'}</p>}
               </div>
               <div className="flex shrink-0 items-center gap-1.5">

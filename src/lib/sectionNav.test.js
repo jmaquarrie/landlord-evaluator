@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DESTINATIONS } from './destinations.js';
-import { FINANCE_TABS, MAX_TABS } from './pageSections.js';
+import { FINANCE_TABS, FINANCE_TAB_LIMIT, MAX_TABS } from './pageSections.js';
 import { SECTION_BARS, sectionBarFor } from './sectionNav.js';
 import { addAreaSearch, readAreaSearches, removeAreaSearch } from './areaSearches.js';
 
@@ -43,15 +43,15 @@ describe('section bar (F-259)', () => {
     expect(sectionBarFor('recipes').tabs.map((t) => t.label)).toEqual(['Recipes', 'One-shots', 'Recipe Marketplace']);
   });
 
-  it('never has more than six tabs', () => {
-    for (const bar of SECTION_BARS) expect([bar.key, bar.tabs.length <= MAX_TABS]).toEqual([bar.key, true]);
+  it('keeps section bars within their tab limits', () => {
+    for (const bar of SECTION_BARS) expect([bar.key, bar.tabs.length <= (bar.key === 'finance' ? FINANCE_TAB_LIMIT : MAX_TABS)]).toEqual([bar.key, true]);
   });
 
   it('lights the Finance tab an address belongs to, old addresses included', () => {
     const tab = (section, id) => sectionBarFor(section, id).tabs.find((t) => t.active).label;
     expect(tab('finance')).toBe('Overview');
     expect(tab('finance', 'goals')).toBe('Overview');
-    expect(tab('finance', 'insurance')).toBe('Borrowing and insurance');
+    expect(tab('finance', 'insurance')).toBe('Insurance');
     expect(tab('finance', 'balance-sheet')).toBe('Reports');
     expect(tab('dashboards')).toBe('Dashboards');
     expect(sectionBarFor('reports')).toMatchObject({ page: 'Reports' });

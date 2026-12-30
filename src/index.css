@@ -685,14 +685,9 @@ table > thead th button {
 }
 
 /* Property Maestro frosted-glass studio bust (MaestroPresenceCanvas.jsx). */
-@keyframes maestroBreathe {
-  0%, 100% { transform: translate3d(-0.6%, 0.4%, 0) scale(1.06); }
-  33%      { transform: translate3d(0.4%, -1.0%, 0) scale(1.072); }
-  66%      { transform: translate3d(0.7%, 0.2%, 0) scale(1.064); }
-}
-.maestro-rig {
-  animation: maestroBreathe 10s ease-in-out infinite;
-  will-change: transform;
+@keyframes maestroTurn {
+  0%, 50%, 100% { opacity: 0; }
+  20%, 30% { opacity: 1; }
 }
 .maestro-layer {
   position: absolute;
@@ -701,12 +696,11 @@ table > thead th button {
   height: 100%;
   object-fit: cover;
   object-position: 50% 24%;
-  opacity: 0;
-  transition: opacity 5.2s cubic-bezier(0.42, 0, 0.58, 1);
-  will-change: opacity;
 }
-.maestro-layer-active {
-  opacity: 1;
+.maestro-angle { opacity: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .maestro-angle { animation: maestroTurn 32s ease-in-out infinite; }
+  .maestro-left { animation-delay: -16s; }
 }
 .maestro-bar {
   background: linear-gradient(180deg, #FFFFFF 0%, #ECECEF 52%, #CFCFD6 100%);

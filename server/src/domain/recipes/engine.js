@@ -113,7 +113,7 @@ export async function listRecipes(
   }
   if (attachedRecordId) {
     params.push(String(attachedRecordId));
-    where.push(`attached_record_id = $${params.length}`);
+    where.push(`(attached_record_id = $${params.length} OR $${params.length} = ANY(attached_record_ids))`);
   }
   if (!includeHidden) {
     // One in use again is shown again, however old it is.
@@ -143,6 +143,25 @@ function recipeDetail(recipe) {
     recordType:activityType(recipe.attached_record_type),recordId:recipe.attached_record_id};
 }
 
+function targetIds(body, type, first) {
+  const ids = body.attached_record_ids ?? [];
+  if (!Array.isArray(ids) || ids.some((id) => typeof id !== 'string' || !id.trim()))
+    throw badRequest('Choose valid records for this recipe.');
+  const selected = [...new Set([first, ...ids].filter(Boolean))];
+  if (selected.length > 100) throw badRequest('Choose up to 100 records.');
+  if (body.restrict_enrolment && (!activityType(type) || !selected.length))
+    throw badRequest('Select at least one record before restricting enrolment.');
+  return selected;
+}
+
+export function allowsTarget(recipe, type, id) {
+  if (!recipe.restrict_enrolment && !recipe.is_one_shot) return true;
+  return !!id && activityType(recipe.attached_record_type) === activityType(type) &&
+    (recipe.attached_record_ids?.length ? recipe.attached_record_ids.includes(id) : recipe.attached_record_id === id);
+}
+
+export const targetWarning = 'This recipe only accepts the records selected in its start settings. Add the record there or turn off restricted enrolment.';
+
 /** agentKeyId marks a recipe built by an outside agent, which stays off until a person saves it. */
 export async function createRecipe(db, body, { actor = 'owner', agentKeyId = null, marketplaceSource = null } = {}) {
   const check = validateRecipe(body);
@@ -161,8 +180,8 @@ export async function createRecipe(db, body, { actor = 'owner', agentKeyId = nul
   const defaultAiAgent = (body.default_ai_agent ?? body.defaultAiAgent ?? null) || null;
 
   const { rows } = await db.query(
-    `INSERT INTO recipes (id, slug, name, description, version, enabled, is_example, is_one_shot, attached_record_type, attached_record_id, hidden_after, expires_at, trigger, inputs, limits, steps, tags, created_by, agent_key_id, marketplace_source, owner_user_id, default_ai_agent)
-     VALUES ($1, $2, $3, $4, 1, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, owner_user_for($17), $20)
+    `INSERT INTO recipes (id, slug, name, description, version, enabled, is_example, is_one_shot, attached_record_type, attached_record_id, hidden_after, expires_at, trigger, inputs, limits, steps, tags, created_by, agent_key_id, marketplace_source, owner_user_id, default_ai_agent, attached_record_ids, restrict_enrolment)
+     VALUES ($1, $2, $3, $4, 1, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, owner_user_for($17), $20, $21, $22)
      RETURNING *`,
     [
       id,
@@ -182,6 +201,7 @@ export async function createRecipe(db, body, { actor = 'owner', agentKeyId = nul
       JSON.stringify(body.steps || []),
       Array.isArray(body.tags) ? body.tags : [], actor, agentKeyId, marketplaceSource,
       defaultAiAgent ? String(defaultAiAgent).trim() : null,
+      targetIds(body, attachedRecordType, attachedRecordId), body.restrict_enrolment === true,
     ],
   );
   const created = rows[0];
@@ -243,7 +263,7 @@ export async function updateRecipe(db, id, body, { actor = 'owner', takeOver = f
        trigger = $12, inputs = $13, limits = $14, steps = $15, tags = $16, updated_at = now(),
        agent_key_id = CASE WHEN $17 THEN NULL ELSE agent_key_id END,
        send_override = CASE WHEN $18 THEN send_override END,
-       default_ai_agent = $19
+       default_ai_agent = $19, attached_record_ids = $20, restrict_enrolment = $21
      WHERE id = $1 RETURNING *`,
     [
       before.id,
@@ -264,8 +284,12 @@ export async function updateRecipe(db, id, body, { actor = 'owner', takeOver = f
       Array.isArray(next.tags) ? next.tags : [],
       takeOver,
       // "Send without asking me" was accepted for these exact steps, so any change to them cancels it.
-      recipeFingerprint(before) === recipeFingerprint({ steps: next.steps, trigger: next.trigger, inputs: next.inputs, attached_record_id: attachedRecordId }),
+      JSON.stringify(before.attached_record_ids) === JSON.stringify(next.attached_record_ids) &&
+      before.restrict_enrolment === next.restrict_enrolment && recipeFingerprint(before) === recipeFingerprint({ steps: next.steps, trigger: next.trigger, inputs: next.inputs, attached_record_id: attachedRecordId }),
       defaultAiAgent,
+      targetIds({ ...next, attached_record_ids: body.attached_record_ids ??
+        (attachedRecordType === before.attached_record_type && attachedRecordId === before.attached_record_id ? before.attached_record_ids : []) },
+        attachedRecordType, attachedRecordId), next.restrict_enrolment === true,
     ],
   );
   const updated = rows[0];
@@ -542,17 +566,21 @@ export async function startRun(
   const rawRecordType = recordType || record_type || inputs?.recordType || inputs?.record_type || recipe.attached_record_type || null;
   const resolvedRecordType = activityType(rawRecordType) || rawRecordType;
   const resolvedRecordId = recordId || record_id || inputs?.recordId || inputs?.record_id || recipe.attached_record_id || null;
+  if (recipe.restrict_enrolment && !allowsTarget(recipe, resolvedRecordType, resolvedRecordId)) throw conflict(targetWarning);
   const hydrated = await hydrateRecordContext(db, resolvedRecordType, resolvedRecordId);
+  if (recipe.restrict_enrolment && !hydrated) throw badRequest('The selected record no longer exists.');
 
   let singleUseId = null;
   if (recipe.is_one_shot && !dryRun) {
-    if (!hydrated || activityType(recipe.attached_record_type)!==resolvedRecordType || recipe.attached_record_id!==resolvedRecordId)
+    if (!hydrated || !allowsTarget(recipe, resolvedRecordType, resolvedRecordId))
       throw badRequest('Choose one existing target in the one-shot builder.');
-    const earlier = (await db.query('SELECT status FROM recipe_runs WHERE recipe_id=$1 AND NOT dry_run',[recipe.id])).rows;
+    const many = recipe.attached_record_ids?.length > 1;
+    const earlier = (await db.query('SELECT status FROM recipe_runs WHERE recipe_id=$1 AND NOT dry_run AND (NOT $2::boolean OR record_id=$3)',[recipe.id, many, resolvedRecordId])).rows;
     if (earlier.length && !rerun) throw badRequest('This one shot has already run.');
     if (earlier.some(r => !FINISHED.includes(r.status))) throw conflict('This one shot is still running.');
     // Two clicks give the same id, so only one of them starts a run.
-    singleUseId = earlier.length ? `${recipe.id}:${earlier.length + 1}` : recipe.id;
+    const unique = many ? JSON.stringify([recipe.id, resolvedRecordId]) : recipe.id;
+    singleUseId = earlier.length ? `${unique}:${earlier.length + 1}` : unique;
   }
   const mergedInputs = await answeredInputs(db, recipe, { type: resolvedRecordType, id: resolvedRecordId, hydrated, inputs });
 
@@ -2728,6 +2756,11 @@ async function registerStarts(db,recipe,date,now) {
 
 // Claim and enqueue in one transaction. A failed enqueue must not consume the slot.
 async function scheduledStart(db, recipe, key, now, options = {}) {
+  const propertyId = options.propertyId || options.inputs?.propertyId;
+  if (recipe.restrict_enrolment && propertyId) {
+    if (!allowsTarget(recipe, 'property', propertyId)) return 0;
+    options = { ...options, recordType: 'property', recordId: propertyId };
+  }
   return db.transaction(async (tx) => {
     const claim = await tx.query(
       `INSERT INTO recipe_idempotency (key, provider, response)
@@ -2754,7 +2787,12 @@ async function checkTriggers(db, { now = new Date() } = {}) {
     if (trig.kind === 'schedule' && trig.cron) {
       if (!cronMatchesLondon(trig.cron, lp)) continue;
       const key = `trigger:${recipe.id}:${lp.dateStr}:${lp.hour}:${lp.minute}`;
-      triggered += await scheduledStart(db, recipe, key, now);
+      if (recipe.attached_record_ids?.length > 1) {
+        if (sendsWithoutAsking(recipe)) continue;
+        for (const recordId of recipe.attached_record_ids) {
+          triggered += await scheduledStart(db, recipe, key + ':' + recordId, now, { recordType: recipe.attached_record_type, recordId });
+        }
+      } else triggered += await scheduledStart(db, recipe, key, now);
     } else if (trig.kind === 'relativeDate') {
       const offsetDays = Number(trig.offsetDays ?? 0);
       const targetDate = new Date(Date.parse(`${lp.dateStr}T00:00:00Z`) - offsetDays * 86400000)
@@ -2904,6 +2942,7 @@ export async function emitRecipeEvent(db, eventName, payload = {}, { dedupeKey =
     const baseId = payload.recordId || payload.id || '';
     const recType = activityType(payload.recordType) || payload.recordType || null;
 
+    if (!allowsTarget(recipe, recType, baseId)) { excluded++; continue; }
     // Prevent parallel runs on the same record when enrolment rules are configured.
     if (enrolment && enrolment.skipIfRunning !== false && recType && baseId) {
       const { rows: running } = await db.query(

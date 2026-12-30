@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { COMPANY_TABS, CONTACT_TABS, DEAL_TABS, FINANCE_TABS, GROWTH_SECTIONS, MAX_TABS, OWNERS_SECTIONS, PROJECT_TABS, PROPERTY_TABS, RENTAL_RULES_SECTIONS, SECTION_LINKS, findSection, tabsFor } from './pageSections.js';
+import { COMPANY_TABS, CONTACT_TABS, DEAL_TABS, FINANCE_TABS, FINANCE_TAB_LIMIT, GROWTH_SECTIONS, MAX_TABS, OWNERS_SECTIONS, PROJECT_TABS, PROPERTY_TABS, RENTAL_RULES_SECTIONS, SECTION_LINKS, findSection, tabsFor } from './pageSections.js';
 import { DESTINATIONS, EARLIER_GROUPS, destinationOf } from './destinations.js';
 
 // Every address these pages had when each was its own tab. Emails, calendar entries and saved chats
@@ -16,8 +16,9 @@ describe('tabs and their sections', () => {
     expect(findSection(DEAL_TABS, 'evidence')).toMatchObject({ tab: { id: 'numbers' }, section: 'evidence' });
   });
 
-  it('has six tabs at most on every page', () => {
-    for (const tabs of [PROPERTY_TABS, FINANCE_TABS, DEAL_TABS]) expect(tabs.length).toBeLessThanOrEqual(MAX_TABS);
+  it('keeps six record tabs and allows a separate Insurance page in Finance', () => {
+    expect(FINANCE_TABS.length).toBeLessThanOrEqual(FINANCE_TAB_LIMIT);
+    for (const tabs of [PROPERTY_TABS, DEAL_TABS]) expect(tabs.length).toBeLessThanOrEqual(MAX_TABS);
   });
 
   it('still opens every old address, on a tab that has it', () => {
@@ -86,14 +87,14 @@ describe('tabs and their sections', () => {
   });
 
   it('lets search jump to a section', () => {
-    expect(SECTION_LINKS.find((s) => s.title === 'Equity release')).toMatchObject({ path: '/finance/capital', sub: 'Finance › Borrowing and insurance' });
+    expect(SECTION_LINKS.find((s) => s.title === 'Equity release')).toMatchObject({ path: '/finance/capital', sub: 'Finance › Borrowing' });
     for (const s of SECTION_LINKS) expect(DESTINATIONS.some((d) => d.ids.includes(s.nav))).toBe(true);
   });
 });
 
 describe('the main menu', () => {
-  it('has six pages at most in a group, with every Finance tab, and the dashboards on their own above Inbox (F-415)', () => {
-    for (const d of DESTINATIONS) expect(d.ids.length).toBeLessThanOrEqual(6);
+  it('keeps groups to six except for the seven separate Finance tabs, and the dashboards on their own above Inbox (F-415)', () => {
+    for (const d of DESTINATIONS) expect(d.ids.length).toBeLessThanOrEqual(d.label === 'Finance' ? 7 : 6);
     expect(DESTINATIONS.find((d) => d.label === 'Finance').ids).toEqual(FINANCE_TABS.map((t) => t.nav));
     expect(DESTINATIONS.slice(0, 2)).toMatchObject([{ label: null, ids: ['today', 'dashboards'] }, { label: 'Inbox' }]);
   });

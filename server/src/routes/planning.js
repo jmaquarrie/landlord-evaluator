@@ -7,6 +7,7 @@
 //   GET  /api/area-flags?postcode=              licensing and Article 4 rules matching a postcode
 //   GET  /api/calendar/link   POST /api/calendar/rotate   (owner)
 //   GET  /api/calendar/feed/:token.ics          public, the token is the secret
+import { calendarJobs } from '../domain/calendarJobs.js';
 import { badRequest, notFound } from '../domain/errors.js';
 import { requireOwner } from '../domain/access.js';
 import { portfolioAdvice, propertyAdvice } from '../domain/advice.js';
@@ -81,22 +82,33 @@ export default async function planningRoutes(app, { db, fetchImpl = fetch }) {
     reply.header('cache-control', 'private, max-age=900');
     return toIcs(await calendarEvents(db, { baseUrl: urlFor(db, process.env, req) }));
   });
+  const jobs = calendarJobs();
+  app.get('/api/calendar/sync-status/:id', async (req, reply) => {
+    requireOwner(accessOf(req));
+    reply.header('Cache-Control', 'no-store');
+    return jobs.status(req.params.id);
+  });
   app.post('/api/calendar/sync-inbound', async (req) => {
     requireOwner(accessOf(req));
-    return syncInboundCalendars(db, { fetchImpl, actor: actorOf(req) });
+    const actor = actorOf(req);
+    const run = () => syncInboundCalendars(db, { fetchImpl, actor });
+    return req.body?.background === true ? jobs.start('inbound', run) : run();
   });
   app.post('/api/calendar/sync-outbound', async (req) => {
     requireOwner(accessOf(req));
     const cfg = (await setting(db, 'calendar_sync')) || {};
-    if (!cfg.enabled || !String(cfg.webhookUrl || '').trim()) {
+    const manual = req.body?.manual === true;
+    if ((!cfg.enabled && !manual) || !String(cfg.webhookUrl || '').trim()) {
       return { ok: false, skipped: true, reason: 'Calendar outbound sync is disabled or missing webhook URL.' };
     }
-    return pushCalendarSync(db, {
+    const options = {
       webhookUrl: cfg.webhookUrl,
       baseUrl: urlFor(db, process.env, req),
       days: req.body?.days ? Number(req.body.days) : 90,
       fetchImpl,
       actor: actorOf(req),
-    });
+    };
+    const run = () => pushCalendarSync(db, options);
+    return req.body?.background === true ? jobs.start('outbound:' + options.days + ':' + cfg.webhookUrl, run) : run();
   });
 }

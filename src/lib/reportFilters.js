@@ -14,9 +14,10 @@ export function dateChoice(id) {
 export const MONTH_CHOICES = [3, 6, 12, 24, 36, 60];
 
 /** Only what is set and fits the report; null when nothing is. */
-export function cleanFilter(id, { period, entity, months } = {}) {
+export function cleanFilter(id, { period, entity, months, netAxis } = {}) {
   const kind = dateChoice(id);
   const out = {
+    ...(['finance:months', 'dashboard:cashflow'].includes(id) && ['line', 'bar', 'cumulative'].includes(netAxis) ? { netAxis } : {}),
     ...(period && (kind === 'period' || (kind === 'year' && /^\d{4}$/.test(period))) ? { period } : {}),
     ...(months && kind === 'months' ? { months: Number(months) } : {}),
     ...(entity ? { entity } : {}),
@@ -34,4 +35,15 @@ export function changeRule(filters = [], i, patch, { fields = [], operators }) {
   const moved = patch.field && patch.field !== filters[i].field;
   const fresh = moved ? { op: firstRule(operators, fields.find((f) => f.key === patch.field)), value: '', valueTo: '' } : {};
   return filters.map((f, n) => (n === i ? { ...f, ...patch, ...fresh } : f));
+}
+
+/** Work with unrounded figures in the same chronological order as the bars. */
+export function netSeries(rows, incoming, outgoing, mode) {
+  if (!mode) return rows;
+  let total = 0;
+  return rows.map((row) => {
+    const net = Number(row[incoming] || 0) - Number(row[outgoing] || 0);
+    total += net;
+    return { ...row, netAxis: mode === 'cumulative' ? total : net };
+  });
 }

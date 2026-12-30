@@ -1,8 +1,9 @@
+import MaestroPortrait from '../components/MaestroPortrait.jsx';
 import { dayMonth } from '../format.js';
 import { useState } from 'react';
 import { api, useLoad } from '../api.js';
 import { useAgencyChoices } from '../agencyChoices.js';
-import { Button, Card, Select, Tag, TextInput, TextButton } from '../../components/ui.jsx';
+import { Button, Card, Glyph, Select, Tag, TextInput, TextButton } from '../../components/ui.jsx';
 import { ErrorNotice } from '../components.jsx';
 import { operatingFields, operatingProfile } from '../../lib/propertyOperations.js';
 import FormModal from './FormModal.jsx';
@@ -111,15 +112,15 @@ export default function PropertyOperations({ p }) {
   if (!data) return error ? <ErrorNotice error={error} onRetry={reload} /> : null;
   const open = data.promises.filter((t) => !t.done_at);
   return (
-    <Card title="Property manager" actions={<Button onClick={() => setEdit(true)}>Operating profile</Button>}>
+    <Card title={<span className="flex items-center gap-2"><MaestroPortrait />Property manager</span>} actions={<Button onClick={() => setEdit(true)}>Operating profile</Button>}>
       <div className="divide-y divide-line">
         {data.items.map(([label, detail, tab, warn]) => (
           <a
             key={label}
             href={'#/property/' + p.id + '/' + tab}
-            className="flex min-h-11 items-center justify-between gap-3 text-sm hover:bg-paper"
+            className="flex min-h-11 items-center justify-between gap-3 text-sm"
           >
-            <span className="font-medium">{label}</span>
+            <span className="flex items-center gap-2 font-medium"><Glyph className="text-brand" name={({ Rent: 'money', Compliance: 'shieldCheck', Repairs: 'settings', Promises: 'clock', Finance: 'chart' })[label] || 'home'} />{label}</span>
             <span className="text-right text-muted">
               {detail} {warn && <Tag tone="warning">Review</Tag>}
             </span>
