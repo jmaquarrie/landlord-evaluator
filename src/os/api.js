@@ -1,8 +1,12 @@
 // Talking to the NectarOS server. The address and session token come from sync.js
 // (Settings > Server, saved in this browser).
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { readTopicsForApiPath, shouldReloadForTopics, topicForApiPath } from '../lib/liveTopics.js';
 import { apiBase, getServerConfig } from '../state/sync.js';
 import { logEvent } from './appLog.js';
+
+let activeReadTracker = null;
+let quietDepth = 0;
 
 export class ApiError extends Error {
   constructor(status, message, details) {
@@ -26,6 +30,9 @@ const plainStatus = (status) => ([502, 503, 504].includes(status)
 export async function request(method, path, body, { query, cfg = getServerConfig(), signal } = {}) {
   const base = apiBase(cfg.url);
   if (base === null) throw new ApiError(0, 'No server set. Add it in Settings > Server.');
+  if (method === 'GET' && activeReadTracker) {
+    for (const topic of readTopicsForApiPath(path)) activeReadTracker.add(topic);
+  }
   const params = query ? new URLSearchParams(Object.entries(query).filter(([, v]) => v !== undefined && v !== null && v !== '')) : null;
   const qs = params ? '?' + params.toString() : '';
   const url = `${base}${path}${qs}`;
@@ -53,6 +60,12 @@ export async function request(method, path, body, { query, cfg = getServerConfig
   // A change here may have started a recipe action that can still be paused (Countdowns.jsx).
   if (method !== 'GET' && /^\/api\/(?:runs|recipes|approvals|email|calls|tasks|deals)(?:\/|$)/.test(path)) {
     window.dispatchEvent(new Event('nectar:actions'));
+  }
+  if (method !== 'GET' && typeof window !== 'undefined') {
+    const evt = topicForApiPath(path, method);
+    if (evt?.resource) {
+      window.dispatchEvent(new CustomEvent('nectar:local-change', { detail: { topic: evt.resource } }));
+    }
   }
   return data;
 }
@@ -84,7 +97,7 @@ async function send(url, method, body, cfg, signal) {
 const BACKGROUND_GET_RE = /\/api\/(?:runs\/countdowns|email\/changes|health|notifications|research\?summary=true)(?:[/?]|$)/;
 let activeGets = 0;
 function trackBusy(url, promise) {
-  if (typeof window === 'undefined' || BACKGROUND_GET_RE.test(url)) return promise;
+  if (typeof window === 'undefined' || quietDepth > 0 || BACKGROUND_GET_RE.test(url)) return promise;
   activeGets += 1;
   if (activeGets === 1) window.dispatchEvent(new CustomEvent('nectar:busy', { detail: true }));
   return promise.finally(() => {
@@ -216,7 +229,7 @@ const temporary = (error) => error instanceof ApiError && (error.status === 0 ||
  * the key must then be unique across the app.
  * Returns { data, error, loading, refreshing, reload, setData }.
  */
-export function useLoad(loader, key, { remember: keep = false } = {}) {
+export function useLoad(loader, key, { remember: keep = false, topics: explicitTopics = null } = {}) {
   const recall = () => (keep ? remembered.get(memoryKey(key)) ?? null : null);
   const [state, setState] = useState(() => {
     const data = recall();
@@ -225,7 +238,40 @@ export function useLoad(loader, key, { remember: keep = false } = {}) {
   const loaderRef = useRef(loader);
   loaderRef.current = loader;
   const requestId = useRef(0);
+  const trackedTopicsRef = useRef(new Set(explicitTopics || []));
+  const lastJsonRef = useRef(null);
+  const lastSilentAtRef = useRef(0);
+  const silentTimerRef = useRef(null);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      clearTimeout(silentTimerRef.current);
+    };
+  }, []);
+
+  const callLoader = useCallback((silent = false) => {
+    const seen = new Set(explicitTopics || []);
+    const prevTracker = activeReadTracker;
+    activeReadTracker = seen;
+    if (silent) quietDepth += 1;
+    let promise;
+    try {
+      promise = loaderRef.current();
+    } finally {
+      activeReadTracker = prevTracker;
+      if (silent) quietDepth = Math.max(0, quietDepth - 1);
+    }
+    if (seen.size) trackedTopicsRef.current = seen;
+    return promise;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [explicitTopics ? explicitTopics.join('|') : '']);
+
   const run = useCallback(async () => {
+    clearTimeout(silentTimerRef.current);
+    silentTimerRef.current = null;
     const id = ++requestId.current;
     // Loading means "nothing to show yet": a reload keeps the old data on screen, without a flash.
     setState((s) => {
@@ -233,27 +279,77 @@ export function useLoad(loader, key, { remember: keep = false } = {}) {
       return { key, data: kept, loading: kept === null, refreshing: kept !== null, error: null };
     });
     try {
-      const data = await loaderRef.current();
-      if (id !== requestId.current) return;
+      const data = await callLoader(false);
+      if (id !== requestId.current || !mountedRef.current) return;
+      try { lastJsonRef.current = JSON.stringify(data); } catch { lastJsonRef.current = null; }
       if (keep) remember(key, data);
       setState({ key, data, error: null, loading: false });
     } catch (error) {
-      if (id !== requestId.current) return;
+      if (id !== requestId.current || !mountedRef.current) return;
       if (keep && !temporary(error)) remembered.delete(memoryKey(key));
       setState((s) => ({ key, data: keep && temporary(error) ? s.data : null, error, loading: false }));
     }
-  }, [key, keep]);
+  }, [key, keep, callLoader]);
+
+  const silentRun = useCallback(async () => {
+    if (!mountedRef.current) return;
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+    const now = Date.now();
+    const wait = 400 - (now - lastSilentAtRef.current);
+    if (wait > 0) {
+      if (!silentTimerRef.current) {
+        silentTimerRef.current = setTimeout(() => {
+          silentTimerRef.current = null;
+          silentRun();
+        }, wait);
+      }
+      return;
+    }
+    lastSilentAtRef.current = now;
+    const id = ++requestId.current;
+    try {
+      const data = await callLoader(true);
+      if (id !== requestId.current || !mountedRef.current) return;
+      let nextJson = null;
+      try { nextJson = JSON.stringify(data); } catch { nextJson = null; }
+      if (nextJson !== null && nextJson === lastJsonRef.current) return;
+      lastJsonRef.current = nextJson;
+      if (keep) remember(key, data);
+      setState({ key, data, error: null, loading: false });
+    } catch {
+      // Keep existing data visible on a silent background refresh failure.
+    }
+  }, [key, keep, callLoader]);
+
   useEffect(() => {
+    lastJsonRef.current = null;
+    trackedTopicsRef.current = new Set(explicitTopics || []);
     run();
     return () => { requestId.current += 1; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [run]);
+
   // The assistant changed something behind this page (AssistantCards.jsx).
   useEffect(() => {
     window.addEventListener('nectar:refresh', run);
     return () => window.removeEventListener('nectar:refresh', run);
   }, [run]);
+
+  // Live SSE updates and local modal/record saves silently revalidate matching views.
+  useEffect(() => {
+    const onRevalidate = (e) => {
+      const changed = e.detail?.topics;
+      if (shouldReloadForTopics(trackedTopicsRef.current, changed)) {
+        silentRun();
+      }
+    };
+    window.addEventListener('nectar:revalidate', onRevalidate);
+    return () => window.removeEventListener('nectar:revalidate', onRevalidate);
+  }, [silentRun]);
+
   const setData = useCallback((fn) => setState((s) => {
     const data = typeof fn === 'function' ? fn(s.data) : fn;
+    try { lastJsonRef.current = JSON.stringify(data); } catch { lastJsonRef.current = null; }
     if (keep) remember(key, data);
     return { ...s, data };
   }), [key, keep]);

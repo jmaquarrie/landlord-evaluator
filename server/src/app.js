@@ -10,6 +10,8 @@ import { existsSync, readFileSync } from 'node:fs';
 
 const { version: APP_VERSION } = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));
 import { HttpError } from './domain/errors.js';
+import { publishEvent } from './domain/events.js';
+import { topicForApiPath } from '../../src/lib/liveTopics.js';
 import { loadDomain, publicUrl } from './domain/publicUrl.js';
 import autopilotRoutes from './routes/autopilot.js';
 import googleDirectRoutes from './routes/googleDirect.js';
@@ -220,6 +222,18 @@ export async function buildApp({ db, attachmentsDir, apiToken, staticDir, maxUpl
       reply.header('strict-transport-security', 'max-age=31536000; includeSubDomains');
     }
     return payload;
+  });
+
+  // Notify connected browsers when any API mutation succeeds so pages refresh without polling.
+  app.addHook('onResponse', async (req, reply) => {
+    if (reply.statusCode >= 400) return;
+    if (!['POST', 'PATCH', 'PUT', 'DELETE'].includes(req.method)) return;
+    const rawUrl = req.url.split('?')[0];
+    const evt = topicForApiPath(rawUrl, req.method);
+    if (!evt) return;
+    const id = req.params?.id ? String(req.params.id) : undefined;
+    const isOwnerOnly = evt.type === 'autopilot' || ['users', 'domain', 'mcp', 'server-watch', 'protection', 'storage', 'data-automation'].includes(evt.resource);
+    publishEvent(evt.type, { resource: evt.resource, ...(id ? { id } : {}), method: req.method }, { ownerOnly: isOwnerOnly });
   });
 
   app.setErrorHandler((err, req, reply) => {

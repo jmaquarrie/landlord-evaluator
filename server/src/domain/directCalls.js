@@ -7,6 +7,7 @@ import { mkdir, stat, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { audit } from './audit.js';
 import { badRequest, conflict, HttpError, notFound } from './errors.js';
+import { publishEvent } from './events.js';
 import { newId } from './ids.js';
 import { normalizePhone } from './phone.js';
 import { findContactByPhone } from './recipes/calls.js';
@@ -128,6 +129,7 @@ export async function startDirectCall(db, body = {}, { actor, env = process.env,
   [id, by === 'browser' ? 'telnyx' : 'device', `direct-${id}`, line?.from || null, to, known?.id || null, propertyId, dealId, known?.company_id || null, actor,
     by === 'browser' ? 'queued' : 'completed', by === 'browser' ? 'Call in progress' : `Called ${who} from your phone.`]);
   await audit(db, { actor, action: 'create', recordType: 'calls', recordId: id, after: { provider: by === 'browser' ? 'telnyx' : 'device', phone: to, contact_id: known?.id || null, recorded: by === 'browser' && body.record === true } });
+  publishEvent('call', { resource: 'calls', id, status: by === 'browser' ? 'queued' : 'completed' }, { ownerOnly: false });
   const from = { email: ['emails', 'emails'], call: ['call_records', 'calls'] }[body.source?.type];
   if (from && await has(from[0], body.source.id)) {
     await audit(db, { actor, action: 'direct-call', recordType: from[1], recordId: text(body.source.id, 80), after: { call_id: id, who } });
@@ -151,6 +153,7 @@ export async function finishDirectCall(db, id, body = {}, { actor }) {
   const { rows } = await db.query('UPDATE call_records SET status = $2, duration_sec = $3, summary = $4, updated_at = now() WHERE id = $1 RETURNING *',
     [id, status, seconds, notes || (call.status === 'queued' || body.status ? plain : call.summary)]);
   await audit(db, { actor, action: 'update', recordType: 'calls', recordId: id, before: { status: call.status, duration_sec: call.duration_sec }, after: { status, duration_sec: seconds, ...(notes ? { notes } : {}) } });
+  publishEvent('call', { resource: 'calls', id, status }, { ownerOnly: false });
   return rows[0];
 }
 

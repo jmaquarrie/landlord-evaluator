@@ -8,6 +8,7 @@ import { setting } from './settings.js';
 import { RESOURCES } from './resources.js';
 import { validateCustom } from './customFields.js';
 import { audit } from './audit.js';
+import { publishEvent } from './events.js';
 import { checkOwnerChange, ownerForNew } from './recordOwners.js';
 import { agentContact } from './agencies.js';
 import { badRequest, notFound } from './errors.js';
@@ -326,6 +327,7 @@ export async function updateRecord(db, path, id, body, { access = FULL_ACCESS, a
   const updated = rows[0];
   if (path === 'deals') await recordDealEdit(db, actor, before, updated, { sourceRecipeId: access.recipeId || null });
   else await audit(db, { actor, action: 'update', recordType: path, recordId: id, before, after: updated });
+  publishEvent('record', { resource: path, id, action: 'update' }, { ownerOnly: false });
   const updatedAt = updated.updated_at ? new Date(updated.updated_at).toISOString() : new Date().toISOString();
   const updatedType = ENROL_RECORD_BY_PATH[path]?.key;
   if (updatedType) {
@@ -361,6 +363,7 @@ export async function deleteRecord(db, path, id, { access = FULL_ACCESS, permane
     if (before.deleted_at) return before;
     const { rows } = await db.query(`UPDATE ${r.table} SET deleted_at = now() WHERE id = $1 RETURNING *`, [id]);
     await audit(db, { actor, action: 'archive', recordType: path, recordId: id, before, after: rows[0] });
+    publishEvent('record', { resource: path, id, action: 'archive' }, { ownerOnly: false });
     return rows[0];
   }
   if (r.softDelete && !before.deleted_at) throw badRequest('Archive it first; archived records can then be deleted for good');
@@ -380,6 +383,7 @@ export async function deleteRecord(db, path, id, { access = FULL_ACCESS, permane
   if (path === 'properties') await db.query('DELETE FROM property_ownership WHERE property_id = $1', [id]);
   await db.query(`DELETE FROM ${r.table} WHERE id = $1`, [id]);
   await audit(db, { actor, action: 'delete', recordType: path, recordId: id, before });
+  publishEvent('record', { resource: path, id, action: 'delete' }, { ownerOnly: false });
   return before;
 }
 
@@ -391,6 +395,7 @@ export async function restoreRecord(db, path, id, { access = FULL_ACCESS } = {})
   await assertCan(db, r, access, before, 'write');
   const { rows } = await db.query(`UPDATE ${r.table} SET deleted_at = NULL WHERE id = $1 RETURNING *`, [id]);
   await audit(db, { actor: access.actor, action: 'restore', recordType: path, recordId: id, before, after: rows[0] });
+  publishEvent('record', { resource: path, id, action: 'restore' }, { ownerOnly: false });
   return rows[0];
 }
 
@@ -434,5 +439,6 @@ export async function transferProperty(db, propertyId, { entity_id, date }, { ac
     [propertyId, entity_id],
   );
   await audit(db, { actor, action: 'transfer', recordType: 'properties', recordId: propertyId, before, after: rows[0] });
+  publishEvent('record', { resource: 'properties', id: propertyId, action: 'transfer' }, { ownerOnly: false });
   return rows[0];
 }
