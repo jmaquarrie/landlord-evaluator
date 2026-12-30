@@ -15,7 +15,7 @@ const contacts = (steps) => steps.some((s) => ['email.send', 'sms.send', 'call.p
 
 function RunRecipe({ recipeId, target, onClose }) {
   const [Run, setRun] = useState(null);
-  useEffect(() => { import('../pages/RecipesPage.jsx').then((m) => setRun(() => m.StartRunModal)); }, []);
+  useEffect(() => { import('./StartRunModal.jsx').then((m) => setRun(() => m.StartRunModal)); }, []);
   if (!Run) return null;
   return <Run recipeId={recipeId} record={target?.record} recordType={target?.type || null} initialInputs={{ ...(target?.inputs || {}), ...(target?.id ? { recordType: target.type, recordId: target.id } : {}) }} onClose={onClose} />;
 }

@@ -28,14 +28,17 @@ const Trigger = ({ icon, children, dashed, ...props }) => (
  * @param {() => void} [props.onSave]  keeps what is showing as a view of your own
  * @param {(() => void) | false} [props.onDelete]  deletes the saved view that is showing
  * @param {{ key, label, value, off?, options, onChange }[]} [props.filters]  a filter is set when its value isn't `off` ('')
+ * @param {{ key, label, value, onRemove }[]} [props.chips]  extra active filter pills shown beside the filter menu
+ * @param {React.ReactNode} [props.filterExtra]  extra controls shown inside the Filter popover (e.g. a date range)
  * @param {{ fields: object[], value: { logic, rules }, onChange: Function }} [props.ruleFilter]
  * @param {{ value, onChange, label }} [props.search]
  * @param {() => void} [props.onClear]  takes off the search and every filter
  */
-export default function ListBar({ view, settings, sort, groupBy, onSave, onDelete, filters = [], ruleFilter, search, onClear, facts, first = true, children }) {
+export default function ListBar({ view, settings, sort, groupBy, onSave, onDelete, filters = [], chips = [], filterExtra, ruleFilter, search, onClear, facts, first = true, children }) {
   const [finding, setFinding] = useState(false);
   const id = useId();
   const shown = filters.filter(Boolean);
+  const activeChips = chips.filter(Boolean);
   const set = shown.filter((f) => f.value !== (f.off ?? ''));
   const rawRules = Array.isArray(ruleFilter?.value?.rules) ? ruleFilter.value.rules : [];
   const activeRules = rawRules
@@ -50,12 +53,16 @@ export default function ListBar({ view, settings, sort, groupBy, onSave, onDelet
   // Only what you changed from how the list starts, so the button stays short.
   const changed = [sorted && sort.value !== sort.options[0].value && sorted.label, groupBy?.value && `by ${(grouped?.label || groupBy.value).toLowerCase()}`].filter(Boolean).join(', ');
   const showSearch = finding || Boolean(search?.value);
-  const showFilterPopover = shown.length > 0 || Boolean(ruleFilter?.fields?.length);
-  const hasActiveFilter = set.length > 0 || activeRules.length > 0 || Boolean(search?.value);
+  const showFilterPopover = shown.length > 0 || Boolean(ruleFilter?.fields?.length) || Boolean(filterExtra);
+  const hasActiveFilter = set.length > 0 || activeRules.length > 0 || activeChips.length > 0 || Boolean(search?.value);
+  const clearAll = () => {
+    if (ruleFilter) ruleFilter.onChange({ logic: 'and', rules: [] });
+    onClear?.();
+  };
   const box = (extra) => search && <Input type="search" aria-label={search.label} placeholder={search.placeholder || search.label} value={search.value} onChange={(e) => search.onChange(e.target.value)} {...extra} />;
   return (
     <div className={cx('no-print border-b border-line', first && 'list-top')}>
-      <div className="flex min-h-[44px] items-center gap-2 px-3 py-2 sm:px-5">
+      <div className={cx('flex min-h-[44px] items-center gap-2 px-3 py-2 sm:px-5', children && 'flex-wrap sm:flex-nowrap')}>
         <div className="no-scrollbar flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto">
           {hasView && <ObjectActions label={title} trigger={({ open, toggle }) => (
             <Trigger data-view-name={view?.label} icon={view?.icon || 'settings'} aria-expanded={open} aria-label={view ? `${title}: ${view.label}` : title} onClick={toggle}>
@@ -77,6 +84,13 @@ export default function ListBar({ view, settings, sort, groupBy, onSave, onDelet
               <IconButton icon="close" label={`Take off the ${f.label.toLowerCase()} filter`} onClick={() => f.onChange(f.off ?? '')} />
             </span>
           ))}
+          {activeChips.map((c) => (
+            <span key={c.key} className={cx(CONTROL, 'inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-edge bg-paper pl-2.5 leading-none')}>
+              <span className="text-muted">{c.label}</span>
+              <span className="max-w-[160px] truncate font-medium text-ink">{c.value}</span>
+              <IconButton icon="close" label={`Take off the ${c.label.toLowerCase()} filter`} onClick={c.onRemove} />
+            </span>
+          ))}
           {activeRules.map(({ rule, idx }) => (
             <span key={`rule-${idx}-${rule.field}`} className={cx(CONTROL, 'inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-edge bg-paper pl-2.5 leading-none')}>
               <span className="max-w-[200px] truncate font-medium text-ink">{describeRule(rule, ruleFilter.fields)}</span>
@@ -86,16 +100,19 @@ export default function ListBar({ view, settings, sort, groupBy, onSave, onDelet
               })} />
             </span>
           ))}
-          {showFilterPopover && <ObjectActions label="Filter" trigger={({ open, toggle }) => <Trigger dashed icon="filter" aria-expanded={open} onClick={toggle}>Filter</Trigger>}>
+          {showFilterPopover && <ObjectActions keepOpen wide={Boolean(ruleFilter?.fields?.length)} label="Filter" trigger={({ open, toggle }) => <Trigger dashed icon="filter" aria-expanded={open} onClick={toggle}>Filter</Trigger>}>
             <div className="space-y-2.5 p-2">
               {shown.map((f) => <Select key={f.key} label={f.label} value={f.value} options={f.options} onChange={f.onChange} />)}
-              {ruleFilter?.fields?.length > 0 && <FilterBuilder fields={ruleFilter.fields} value={ruleFilter.value} onChange={ruleFilter.onChange} />}
+              {filterExtra}
+              {ruleFilter?.fields?.length > 0 && <FilterBuilder bordered={shown.length > 0 || Boolean(filterExtra)} fields={ruleFilter.fields} value={ruleFilter.value} onChange={ruleFilter.onChange} />}
+              {onClear && hasActiveFilter && (
+                <div className="border-t border-line pt-2">
+                  <TextButton tone="muted" data-close-menu="true" onClick={clearAll}>Clear all filters</TextButton>
+                </div>
+              )}
             </div>
           </ObjectActions>}
-          {onClear && hasActiveFilter && <TextButton tone="muted" onClick={() => {
-            if (ruleFilter) ruleFilter.onChange({ logic: 'and', rules: [] });
-            onClear();
-          }} className="shrink-0 px-1">Clear</TextButton>}
+          {onClear && hasActiveFilter && <TextButton tone="muted" onClick={clearAll} className="shrink-0 px-1">Clear</TextButton>}
         </div>
         {facts && <span className="hidden shrink-0 text-xs tabular-nums text-muted xl:block">{facts}</span>}
         {children}

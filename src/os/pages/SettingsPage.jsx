@@ -12,14 +12,11 @@ import { FIND_AGAIN, SettingsResults, useSettingsSearch } from '../components/Se
 import { api, useLoad } from '../api.js';
 import { useAppUrls } from '../appUrls.js';
 import { confirmDialog, promptDialog } from '../ConfirmDialog.jsx';
-import RecordSummarySettings from '../components/RecordSummarySettings.jsx';
 import { useSession } from '../session.jsx';
 import { toastSaved } from '../toast.js';
 import { plainKey } from '../../lib/plainKey.js';
 import { ConnectPanel, ErrorNotice, Loading, PageHeader, SkeletonList, Table, TableHeader } from '../components.jsx';
 import { dayMonth, todayIso } from '../format.js';
-import { CalendarSettings } from './PlanningPage.jsx';
-import { ImportSection } from './ImportPage.jsx';
 import { PasswordButton } from '../Account.jsx';
 import { FieldModal, RECORD_TYPE_LABELS } from '../fieldDefs.jsx';
 import {
@@ -34,6 +31,9 @@ import {
 
 // Sections that live in other pages' files load only when opened, so Settings starts small.
 const named = (load, name) => lazy(() => load().then((m) => ({ default: m[name] })));
+const CalendarSettings = named(() => import('./PlanningPage.jsx'), 'CalendarSettings');
+const ImportSection = named(() => import('./ImportPage.jsx'), 'ImportSection');
+const RecordSummarySettings = lazy(() => import('../components/RecordSummarySettings.jsx'));
 const PortfolioRules = named(() => import('./Rules.jsx'), 'PortfolioRules');
 const DealRules = named(() => import('./Rules.jsx'), 'DealRules');
 const WorkRules = named(() => import('./Rules.jsx'), 'WorkRules');
@@ -234,27 +234,29 @@ function PasskeysCard() {
         {message && <Notice tone="success">{message}</Notice>}
         {!supported && <Notice tone="warning">This browser does not support passkeys on the current address.</Notice>}
         <div className="flex flex-wrap items-end gap-2">
-          <TextInput label="Device name" value={label} onChange={setLabel} placeholder="e.g. iPhone or MacBook" className="w-56" />
+          <TextInput label="Device name" value={label} onChange={setLabel} placeholder="e.g. iPhone or MacBook" className="w-full sm:w-56" />
           <Button disabled={!supported || busy === 'add'} onClick={register}>
             {busy === 'add' ? 'Waiting for device…' : 'Add passkey'}
           </Button>
         </div>
         {(list.data || []).length > 0 && (
-          <DataTable>
-            <thead><tr><th>Device</th><th>Added</th><th>Last used</th><th><span className="sr-only">Actions</span></th></tr></thead>
-            <tbody>
-              {(list.data || []).map((pk) => (
-                <tr key={pk.id}>
-                  <td className="font-semibold text-ink">{pk.label}</td>
-                  <td className="text-xs text-muted">{dayMonth(pk.created_at)}</td>
-                  <td className="text-xs text-muted">{pk.last_used_at ? dayMonth(pk.last_used_at) : 'Never'}</td>
-                  <td className="text-right">
-                    <Button variant="danger" disabled={busy === pk.id} onClick={() => remove(pk.id, pk.label)}>Remove</Button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </DataTable>
+          <div className="overflow-x-auto">
+            <DataTable>
+              <thead><tr><th>Device</th><th>Added</th><th>Last used</th><th><span className="sr-only">Actions</span></th></tr></thead>
+              <tbody>
+                {(list.data || []).map((pk) => (
+                  <tr key={pk.id}>
+                    <td className="font-semibold text-ink">{pk.label}</td>
+                    <td className="text-xs text-muted">{dayMonth(pk.created_at)}</td>
+                    <td className="text-xs text-muted">{pk.last_used_at ? dayMonth(pk.last_used_at) : 'Never'}</td>
+                    <td className="text-right">
+                      <Button variant="danger" disabled={busy === pk.id} onClick={() => remove(pk.id, pk.label)}>Remove</Button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </DataTable>
+          </div>
         )}
       </div>
     </Card>
@@ -623,11 +625,10 @@ function ServerWatchCard() {
   const at = (iso) => new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
   return (
     <>
-      <Card title="Backups">
+      <Card title="Backups" info="scripts/backup.sh makes a backup and scripts/restore.sh puts one back. Run it every night on the server.">
         <p className="text-sm">{backup ? <>Last backup finished <strong>{at(backup.at)}</strong>{/^copied/.test(backup.detail) ? ', with a copy kept elsewhere' : ', kept on this server only'}{/plain$/.test(backup.detail) ? '. It isn’t encrypted' : ''}.</> : 'No backup has been recorded yet.'}</p>
         <p className="mt-1 text-xs text-muted">
-          <code className="rounded-md bg-paper px-1">scripts/backup.sh</code> makes one and <code className="rounded-md bg-paper px-1">scripts/restore.sh</code> puts one back.
-          Run it every night on the server. Today warns you when one is late: choose after how many days in <a className="text-ink underline decoration-edge underline-offset-2" href="#/settings/notifications">Settings › Notifications</a>.
+          Today warns you when one is late: choose after how many days in <a className="text-ink underline decoration-edge underline-offset-2" href="#/settings/notifications">Settings › Notifications</a>.
         </p>
       </Card>
       <Card title="Warn me if this server stops" info="NectarOS can’t warn you while it is off, so an outside service has to notice.">
@@ -813,7 +814,7 @@ function ListEditor({ name, items, canEdit, onSave }) {
       {canEdit && editing && (
         <form className="mt-2.5 flex gap-1.5" onSubmit={(e) => { e.preventDefault(); add(); }}>
           <Input aria-label={`Add to ${label}`} value={adding} onChange={(e) => setAdding(e.target.value)} placeholder="Add…"
-            className="w-48 min-w-0" />
+            className="min-w-0 flex-1 sm:w-48 sm:flex-none" />
           <Button type="submit">Add</Button>
         </form>
       )}
@@ -916,7 +917,7 @@ function TemplateEditor({ template, versions, canEdit, onPick, onSaved }) {
               }}>Remove stage</Button>}
             </div>
             <DataTable tight>
-              <thead><tr><th>Task</th><th>Who</th><th className="w-20">Days after</th><th>After tasks</th><th>Evidence</th><th><span className="sr-only">Actions</span></th></tr></thead>
+              <thead><tr><th>Task</th><th>Who</th><th className="w-20">Days after</th><th><span className="inline-flex items-center gap-1">After tasks<Info>"After tasks" uses task keys ({allKeys.slice(0, 4).join(', ')}…). A task is due its "days after" once all of those are due.</Info></span></th><th>Evidence</th><th><span className="sr-only">Actions</span></th></tr></thead>
               <tbody>
                 {s.tasks.map((t, ti) => (
                   <tr key={ti}>
@@ -947,7 +948,6 @@ function TemplateEditor({ template, versions, canEdit, onPick, onSaved }) {
         ))}
         <datalist id="task-keys">{allKeys.map((k) => <option key={k} value={k} />)}</datalist>
         {editable && <Button onClick={() => update((n) => { n.push({ name: 'New stage', expectedDays: 7, tasks: [] }); })}>Add stage</Button>}
-        <p className="text-xs text-muted">"After tasks" uses task keys ({allKeys.slice(0, 4).join(', ')}…). A task is due its "days after" once all of those are due.</p>
       </div>
     </Card>
   );

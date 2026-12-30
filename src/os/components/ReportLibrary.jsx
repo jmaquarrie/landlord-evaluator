@@ -1,12 +1,13 @@
 // Reports (#/reports): one list of every report. Your own, the ones the app comes with, and templates to
 // start from. Any of them can go on Today or on a dashboard from its ⋯ menu.
 import { useMemo, useState } from 'react';
-import { Button, FilterBar, Heading, Input, Segmented, Select, Tag, cx } from '../../components/ui.jsx';
+import { Button, EmptyState, Heading, Tag, cx } from '../../components/ui.jsx';
 import { READY_MADE, byGroup } from '../../lib/reportLibrary.js';
 import { navigate } from '../../router.js';
 import { api, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 import { ActionsMenu, ErrorNotice, Loading, PageHeader } from '../components.jsx';
+import ListBar, { ListFrame } from './ListBar.jsx';
 import { useSession } from '../session.jsx';
 import { useTodayCards } from '../useTodayCards.js';
 import { ChartIcon, chartMeta } from './chartKinds.jsx';
@@ -104,7 +105,9 @@ export default function ReportLibrary({ schema, dashboards, reloadDashboards, on
     ...(session.isOwner ? [{ label: 'Dashboards', onClick: () => setAssign(r) }, ...more] : []),
   ];
   const count = [kind, dash].filter(Boolean).length;
-  const nothing = !load.loading && !mine.length && !ready.length && !templates.length;
+  const total = mine.length + ready.length + templates.length;
+  const activeShow = SHOW.find((s) => s.value === show) || SHOW[0];
+  const nothing = !load.loading && !total;
 
   return (
     <div className="space-y-4">
@@ -112,45 +115,76 @@ export default function ReportLibrary({ schema, dashboards, reloadDashboards, on
         main={session.isOwner && { label: 'New report', onClick: onStartBlank }} />
       <ErrorNotice error={error || load.error || today.error} />
 
-      <FilterBar count={count} onClear={count || q ? () => { setSearch(''); setKind(''); setDash(''); } : null}
-        chips={<Segmented label="Which reports" value={show} onChange={setShow} options={SHOW} />}
-        search={<Input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search reports" aria-label="Search reports" className="w-full" />}>
-        <Select label="Kind of record" value={kind} onChange={setKind} options={[{ value: '', label: 'Any' }, ...schema.objects.map((o) => ({ value: o.id, label: o.label, group: o.group }))]} />
-        <Select label="Shown on" value={dash} onChange={setDash} options={[{ value: '', label: 'Anywhere' }, { value: '__none__', label: 'Not on a dashboard' }, { value: '__today__', label: 'Today' },
-          ...dashboards.map((d) => ({ value: d.id, label: d.name, group: 'Dashboards' }))]} />
-      </FilterBar>
-
-      {load.loading && !load.data && <Loading />}
-      {mine.length > 0 && (
-        <Group title="Yours">
-          {mine.map((r) => (
-            <Row key={r.id} name={r.name} about={r.description} kind={objById[r.object_type]?.label || r.object_type} icon={chartMeta(r.config?.chartType).icon}
-              href={`#/reports/${encodeURIComponent(r.id)}`} on={shownOn(`custom:${r.id}`, r.dashboards || [])}
-              menu={busyId === r.id ? [] : menuFor(r, `custom:${r.id}`, [{ label: 'Duplicate', onClick: duplicate(r) }, { label: 'Delete', danger: true, onClick: remove(r) }])} />
-          ))}
-        </Group>
-      )}
-      {showing('mine') && load.data && !load.data.length && !q && !count && (
-        <div className="panel flex flex-wrap items-center justify-between gap-3 p-3 sm:p-4">
-          <p className="text-sm text-muted">No reports of your own yet.</p>
-          {session.isOwner && <Button onClick={onStartBlank}>Make one</Button>}
-        </div>
-      )}
-      {ready.length > 0 && (
-        <div className="columns-1 gap-4 space-y-4 xl:columns-2">
-          {byGroup(ready).map(([group, rows]) => (
-            <Group key={group} title={group}>
-              {rows.map((r) => <Row key={r.id} name={r.name} icon={READY_ICON} href={r.href} on={shownOn(r.id, r.dashboards)} menu={menuFor(r, r.id)} />)}
+      <ListFrame>
+        <ListBar
+          first={false}
+          view={{
+            title: 'Show',
+            label: activeShow.label,
+            icon: 'list',
+            items: SHOW.map((s) => ({ label: s.label, selected: s.value === show, onClick: () => setShow(s.value) })),
+          }}
+          filters={[
+            {
+              key: 'kind',
+              label: 'Kind of record',
+              value: kind,
+              off: '',
+              options: [{ value: '', label: 'Any' }, ...schema.objects.map((o) => ({ value: o.id, label: o.label, group: o.group }))],
+              onChange: setKind,
+            },
+            {
+              key: 'dash',
+              label: 'Shown on',
+              value: dash,
+              off: '',
+              options: [
+                { value: '', label: 'Anywhere' },
+                { value: '__none__', label: 'Not on a dashboard' },
+                { value: '__today__', label: 'Today' },
+                ...dashboards.map((d) => ({ value: d.id, label: d.name, group: 'Dashboards' })),
+              ],
+              onChange: setDash,
+            },
+          ]}
+          search={{ label: 'Search reports', placeholder: 'Search reports', value: search, onChange: setSearch }}
+          onClear={count || q ? () => { setSearch(''); setKind(''); setDash(''); } : undefined}
+          facts={`${total} ${total === 1 ? 'report' : 'reports'}`}
+        />
+        <div className="space-y-4 p-3 sm:p-5">
+          {load.loading && !load.data && <Loading />}
+          {mine.length > 0 && (
+            <Group title="Yours">
+              {mine.map((r) => (
+                <Row key={r.id} name={r.name} about={r.description} kind={objById[r.object_type]?.label || r.object_type} icon={chartMeta(r.config?.chartType).icon}
+                  href={`#/reports/${encodeURIComponent(r.id)}`} on={shownOn(`custom:${r.id}`, r.dashboards || [])}
+                  menu={busyId === r.id ? [] : menuFor(r, `custom:${r.id}`, [{ label: 'Duplicate', onClick: duplicate(r) }, { label: 'Delete', danger: true, onClick: remove(r) }])} />
+              ))}
             </Group>
-          ))}
+          )}
+          {showing('mine') && load.data && !load.data.length && !q && !count && (
+            <div className="panel flex flex-wrap items-center justify-between gap-3 p-3 sm:p-4">
+              <p className="text-sm text-muted">No reports of your own yet.</p>
+              {session.isOwner && <Button onClick={onStartBlank}>Make one</Button>}
+            </div>
+          )}
+          {ready.length > 0 && (
+            <div className="columns-1 gap-4 space-y-4 xl:columns-2">
+              {byGroup(ready).map(([group, rows]) => (
+                <Group key={group} title={group}>
+                  {rows.map((r) => <Row key={r.id} name={r.name} icon={READY_ICON} href={r.href} on={shownOn(r.id, r.dashboards)} menu={menuFor(r, r.id)} />)}
+                </Group>
+              ))}
+            </div>
+          )}
+          {templates.length > 0 && (
+            <Group title="Start from a template">
+              {templates.map((t) => <Row key={t.id} name={t.name} about={t.description} kind={objById[t.object_type]?.label || t.object_type} icon={chartMeta(t.config?.chartType).icon} onClick={() => onUseTemplate(t)} />)}
+            </Group>
+          )}
+          {nothing && (q || count > 0) && <EmptyState title="No matching reports" body="Try different words or clear the filters." />}
         </div>
-      )}
-      {templates.length > 0 && (
-        <Group title="Start from a template">
-          {templates.map((t) => <Row key={t.id} name={t.name} about={t.description} kind={objById[t.object_type]?.label || t.object_type} icon={chartMeta(t.config?.chartType).icon} onClick={() => onUseTemplate(t)} />)}
-        </Group>
-      )}
-      {nothing && (q || count > 0) && <p className="py-6 text-center text-sm text-muted">No reports match.</p>}
+      </ListFrame>
 
       <AddToDashboardModal open={Boolean(assign)} report={assign} dashboards={dashboards} isSaved onClose={() => setAssign(null)}
         onDashboardsReload={reloadDashboards} onSaved={() => { load.reload(); reloadDashboards?.(); }} />

@@ -237,13 +237,19 @@ export function Transactions({ picker, filter, period }) {
   });
   const inSum = rows.filter((r) => r.amount > 0).reduce((t, r) => t + Number(r.amount), 0);
   const outSum = rows.filter((r) => r.amount < 0).reduce((t, r) => t - Number(r.amount), 0);
-  const filtered = dir || category || dates.from || dates.to;
   const recategorised = (line, result, error) => {
     setProblem(error || (result?.warning ? { message: result.warning } : null));
     if (result?.line) lines.setData((all) => all.map((r) => (r.id === line.id ? { ...r, ...result.line } : r)));
     else lines.reload();
     books.reload();
   };
+  const dateLabel = dates.from && dates.to
+    ? `${dayMonth(dates.from)} to ${dayMonth(dates.to)}`
+    : dates.from
+      ? `From ${dayMonth(dates.from)}`
+      : dates.to
+        ? `Up to ${dayMonth(dates.to)}`
+        : '';
   return (
     <div className="space-y-3 sm:space-y-4">
       {books.data ? <SyncBar books={books.data} onSynced={() => { books.reload(); lines.reload(); }}>{picker}</SyncBar> : picker}
@@ -253,19 +259,33 @@ export function Transactions({ picker, filter, period }) {
             { key: 'dir', label: 'Flow', value: dir, onChange: setDir, options: [{ value: '', label: 'All flows' }, { value: 'out', label: 'Costs (out)' }, { value: 'in', label: 'Income (in)' }] },
             { key: 'status', label: 'Status', value: status, onChange: setStatus, options: [{ value: '', label: 'All lines' }, { value: 'explained', label: 'Explained' }, { value: 'unexplained', label: 'To explain in FreeAgent' }] },
           ]}
+          chips={[
+            category && {
+              key: 'category',
+              label: 'Category',
+              value: category,
+              onRemove: () => {
+                setCategory('');
+                if (window.location.hash.includes('?')) navigate('/finance/transactions');
+              },
+            },
+            dateLabel && {
+              key: 'dates',
+              label: 'Dates',
+              value: dateLabel,
+              onRemove: () => setDates({ from: '', to: '' }),
+            },
+          ]}
+          filterExtra={
+            <div>
+              <span className="mb-1 block text-xs font-medium text-muted">Date range</span>
+              <DateRange from={dates.from} to={dates.to} onChange={setDates} />
+            </div>
+          }
           search={{ label: 'Search transactions', placeholder: 'Search description or category', value: q, onChange: setQ }}
           onClear={() => { setQ(''); setDir(''); setStatus(''); setCategory(''); setDates({ from: '', to: '' }); if (window.location.hash.includes('?')) navigate('/finance/transactions'); }}
           facts={`${rows.length} lines`}
-        >
-          <DateRange from={dates.from} to={dates.to} onChange={setDates} />
-        </ListBar>
-        {filtered && category && (
-          <div className="flex flex-wrap items-center gap-2 border-b border-line bg-paper/50 px-3 py-1.5 text-xs sm:px-5">
-            <span className="font-medium text-muted">Filtered:</span>
-            <Tag tone="accent">Category: {category}</Tag>
-            {(dates.from || dates.to) && <Tag tone="accent">{dates.from && dates.to ? `${dayMonth(dates.from)} to ${dayMonth(dates.to)}` : dates.from ? `From ${dayMonth(dates.from)}` : `Up to ${dayMonth(dates.to)}`}</Tag>}
-          </div>
-        )}
+        />
         <div className="px-3 empty:hidden sm:px-5"><ErrorNotice error={problem || lines.error} onRetry={problem ? undefined : lines.reload} /></div>
         {lines.loading && !lines.data ? <div className="p-3 sm:p-5"><Loading /></div> : (
           <ListTable name="transactions" label="Transactions" rows={rows} onRowClick={session.isOwner ? (t) => setOpen(t.id) : undefined}
@@ -309,7 +329,7 @@ export function PropertyLinks({ entityId, name }) {
   const kind = targets[0]?.kind === 'property' ? 'property' : 'project';
   return (
     <Card padded={false}>
-      <TableHeader title={`Properties: ${name}`} subtitle={`Which FreeAgent ${kind} is which property, so costs land on the right one`}
+      <TableHeader title={`Properties: ${name}`} info={`Which FreeAgent ${kind} is which property, so costs land on the right one.`}
         actions={suggested.length > 0 && <Button disabled={busy} onClick={async () => { for (const p of suggested) await link(p.id, p.suggestion.url); }}>Use {suggested.length} suggestion{suggested.length === 1 ? '' : 's'}</Button>} />
       <ErrorNotice error={error} />
       <Table rows={properties} empty={<p className="px-3 sm:px-4 pb-5 text-sm text-muted">No properties in this entity.</p>}

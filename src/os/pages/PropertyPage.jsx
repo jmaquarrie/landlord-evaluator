@@ -2,7 +2,6 @@ import PropertyOperations from '../components/PropertyOperations.jsx';
 import { fixedTermsApply } from '../../lib/rentalLaw.js';
 import { safeUrl } from '../../lib/safeUrl.js';
 import { tenancyFlags } from '../summaries.js';
-import PropertyPlan from '../plan/PropertyPlan.jsx';
 import { RowTick, useTicked } from '../components/SelectRows.jsx';
 import RecordPage, { Details, InlineRow } from '../components/RecordPage.jsx';
 import DailyBrief from '../components/DailyBrief.jsx';
@@ -13,43 +12,45 @@ import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { Button, Card, IconButton, Notice, RefreshButton, Row, Sections, Select, Stat, Tag, TextInput, cx, TextButton, Heading, Caret, FigureRow, Info } from '../../components/ui.jsx';
 import { showToast, toastSaved } from '../toast.js';
 import { navigate } from '../../router.js';
-
-const PropertyMapCard = lazy(() => import('../components/PropertyMapCard.jsx'));
 import { api, openAttachment, useLoad } from '../api.js';
 import { useAgencyChoices } from '../agencyChoices.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 import { useSession } from '../session.jsx';
 import { ownerName } from '../components/RecordOwner.jsx';
 import { CustomFieldInputs, EntityChip, ErrorNotice, RecordError, Loading, RequireServer, SkeletonDetail, SkeletonList, Table, TableHeader, formatCustom, useFieldDefs } from '../components.jsx';
-import DriveFiles from '../DriveFiles.jsx';
-import SigningPanel from '../components/SigningPanel.jsx';
 import LinkedRecords from '../components/LinkedRecords.jsx';
 import { RecordModal, RecordSection } from '../records.jsx';
-import RentLedgerPanel from '../components/RentLedgerPanel.jsx';
-import HpiValuationCard from '../components/HpiValuationCard.jsx';
 import { HOME_FIELDS, INSURANCE_FIELDS, LOAN_FIELDS, RENT_FREQUENCIES, complianceFields, money, monthlyRent, tenancyFields } from '../fields.js';
-import { AreaFlags } from './PlanningPage.jsx';
 import { licencePrice } from '../../lib/areaRules.js';
-import { WhatToDo } from './AdvicePage.jsx';
 import { PROPERTY_TABS, findSection, tabsFor } from '../../lib/pageSections.js';
-import { PropertyArea } from './AreaPage.jsx';
 import { homeRows, PropertyFigures, PropertyProjects, ServiceCharges } from '../components/PropertyFacts.jsx';
-import { PropertyPerformance } from './PerformancePage.jsx';
 import { useBooks } from './Books.jsx';
 import { usePhotoUrl } from '../useAuthImage.js';
 import { useFinancePeriod } from '../components/FinancePeriod.jsx';
-import { InvoicesPanel } from './Invoices.jsx';
-import { STRATEGIES, rulesFor, NATIONS, dayMonth, daysUntil, dueLabel, dueTone, todayIso } from '../format.js';
+import { STRATEGIES, rulesFor, NATIONS, dayMonth, daysUntil, dueLabel, dueTone, formatLondonDateTime, todayIso } from '../format.js';
 import { stored } from '../../lib/format.js';
-
-import { PropertyRentalRules } from './RentalRulesPage.jsx';
-import { Journey } from './Investor.jsx';
-import { TranscriptModal, formatLondonDateTime } from '../components/CallsInbox.jsx';
-import { endpoint } from '../plan/Maintenance.jsx';
 import RecordSummary from '../components/RecordSummary.jsx';
 import QuickNote from '../components/QuickNote.jsx';
 import RecordCalls from '../components/RecordCalls.jsx';
 import FormModal, { Fields, More, Rows } from '../components/FormModal.jsx';
+
+const named = (load, name) => lazy(() => load().then((m) => ({ default: m[name] })));
+const PropertyMapCard = lazy(() => import('../components/PropertyMapCard.jsx'));
+const PropertyPlan = lazy(() => import('../plan/PropertyPlan.jsx'));
+const PropertyArea = named(() => import('./AreaPage.jsx'), 'PropertyArea');
+const PropertyRentalRules = named(() => import('./RentalRulesPage.jsx'), 'PropertyRentalRules');
+const PropertyPerformance = named(() => import('./PerformancePage.jsx'), 'PropertyPerformance');
+const WhatToDo = named(() => import('./AdvicePage.jsx'), 'WhatToDo');
+const InvoicesPanel = named(() => import('./Invoices.jsx'), 'InvoicesPanel');
+const DriveFiles = lazy(() => import('../DriveFiles.jsx'));
+const SigningPanel = lazy(() => import('../components/SigningPanel.jsx'));
+const Journey = named(() => import('./Investor.jsx'), 'Journey');
+const RentLedgerPanel = lazy(() => import('../components/RentLedgerPanel.jsx'));
+const HpiValuationCard = lazy(() => import('../components/HpiValuationCard.jsx'));
+const TranscriptModal = named(() => import('../components/CallsInbox.jsx'), 'TranscriptModal');
+const AreaFlags = named(() => import('./PlanningPage.jsx'), 'AreaFlags');
+
+const floorPlanEndpoint = (id) => `/api/properties/${id}/floor-plan`;
 
 export { tenancyFlags };
 export default function PropertyPage({ id, tab }) {
@@ -63,7 +64,7 @@ export default function PropertyPage({ id, tab }) {
 function Property({ id, address }) {
   const session = useSession();
   const prop = useLoad(() => api.get(`/api/properties/${id}`), id);
-  const repairs = useLoad(() => (session.can('work') ? api.get(endpoint(id), { summary: 'repairs' }).then((r) => r.open).catch(() => null) : Promise.resolve(0)), `open-repairs-${id}`);
+  const repairs = useLoad(() => (session.can('work') ? api.get(floorPlanEndpoint(id), { summary: 'repairs' }).then((r) => r.open).catch(() => null) : Promise.resolve(0)), `open-repairs-${id}`);
   if (prop.loading) return <SkeletonDetail />;
   if (prop.error) return <RecordError error={prop.error} name="Property" onRetry={prop.reload} back={{ label: 'properties', href: '#/portfolio' }} />;
   const p = prop.data;
@@ -130,7 +131,7 @@ function Property({ id, address }) {
         <DailyBrief Card={PlainSection} title="Needs doing" filter={{ property_id: p.id }} count={0} on={p.name} />
         <PropertyLogCard propertyId={p.id} />
       </>}
-      <Sections key={tab.id} name={`property:${tab.id}`} sections={tab.sections.filter((s) => s.id !== 'overview')} wanted={section}>{(part) => parts[part]()}</Sections>
+      <Sections key={tab.id} name={`property:${tab.id}`} sections={tab.sections.filter((s) => s.id !== 'overview')} wanted={section}>{(part) => <Suspense fallback={<Loading />}>{parts[part]()}</Suspense>}</Sections>
     </PropertyFrame>
   );
 }
@@ -178,7 +179,7 @@ function PropertyFrame({ p, canWrite, reload, tabs, tab, children }) {
           {canWrite && <PortalLinkButton kind="tenant_repair" propertyId={p.id} label="Tenant repair link" />}
         </RecordRecipe>
       </>}
-      note={tab !== 'maintenance' && p.postcode && <AreaFlags postcode={p.postcode} />}
+      note={tab !== 'maintenance' && p.postcode && <Suspense fallback={null}><AreaFlags postcode={p.postcode} /></Suspense>}
       details={<>
         <Details rows={[
           ...homeRows(p),
@@ -412,11 +413,13 @@ function PropertyLogCard({ propertyId }) {
         )}
       </Card>
       {openCallId && (
-        <TranscriptModal
-          callId={openCallId}
-          onClose={() => setOpenCallId(null)}
-          onChanged={log.reload}
-        />
+        <Suspense fallback={null}>
+          <TranscriptModal
+            callId={openCallId}
+            onClose={() => setOpenCallId(null)}
+            onChanged={log.reload}
+          />
+        </Suspense>
       )}
     </>
   );

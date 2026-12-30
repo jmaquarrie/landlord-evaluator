@@ -9,7 +9,7 @@ import { noticeDialog } from '../ConfirmDialog.jsx';
 import { useSession } from '../session.jsx';
 
 const EnrolRecords = lazy(() => import('./EnrolRecords.jsx'));
-const Run = lazy(() => import('../pages/RecipesPage.jsx').then(m => ({default:m.StartRunModal})));
+const Run = lazy(() => import('./StartRunModal.jsx'));
 
 const hasAny = (node) => Children.toArray(node).some(Boolean);
 

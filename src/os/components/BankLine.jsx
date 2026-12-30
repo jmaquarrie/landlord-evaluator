@@ -129,9 +129,9 @@ export function BankLineModal({ id, onClose, onSaved }) {
 /** From and to boxes for a list. Empty means the page's own period. */
 export function DateRange({ from, to, onChange }) {
   return (
-    <span className="flex w-full items-center gap-1.5 text-xs text-muted sm:w-auto">
+    <span className="flex w-full flex-col gap-1.5 text-xs text-muted sm:flex-row sm:items-center">
       <Input type="date" className="min-w-0 flex-1" aria-label="From date" value={from} max={to || undefined} onChange={(e) => onChange({ from: e.target.value, to })} />
-      to
+      <span>to</span>
       <Input type="date" className="min-w-0 flex-1" aria-label="To date" value={to} min={from || undefined} onChange={(e) => onChange({ from, to: e.target.value })} />
     </span>
   );

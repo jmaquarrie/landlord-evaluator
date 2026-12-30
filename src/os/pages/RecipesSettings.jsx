@@ -7,7 +7,7 @@ import { ErrorNotice, Loading } from '../components.jsx';
 import { useSession } from '../session.jsx';
 import IncomingCallsCard from '../components/IncomingCallsCard.jsx';
 import { CALL_ROUTINE } from '../../lib/callRoutine.js';
-import { LOCKED_SAFETY_RULES } from './RecipesPage.jsx';
+import { LOCKED_SAFETY_RULES } from '../../lib/recipeLockedRules.js';
 import { londonTime } from '../../lib/runWords.js';
 
 const WEEKDAYS = [

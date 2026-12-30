@@ -49,7 +49,7 @@ export default function ContactPage({ id, tab }) {
 }
 
 const EnrolRecords = lazy(() => import('../components/EnrolRecords.jsx'));
-const StartRunModal = lazy(() => import('./RecipesPage.jsx').then((m) => ({ default: m.StartRunModal })));
+const StartRunModal = lazy(() => import('../components/StartRunModal.jsx'));
 
 const RUN_TONE = {
   running: 'accent',
