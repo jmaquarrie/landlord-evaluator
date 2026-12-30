@@ -36,6 +36,7 @@ const WORK = {
   project_budget: { label: 'Project budgets', fields: { contingencyPercent: 'Contingency on top of budget (%)', warnOverPercent: 'Flag a category this % over budget' } },
 };
 const FINANCE = {
+  rent_ledger: { label: 'Rent reconciliation', info: 'Used when checking rent against statements and bank payments.', fields: { graceDays: 'Days before overdue', toleranceGbp: 'Ignore differences up to (£)', defaultAgentFeePct: 'Default letting fee (%)', unexplainedDeductionThresholdGbp: 'Check deductions above (£)' } },
   performance: { label: 'Performance', info: 'How Finance › Overview judges your portfolio', fields: { requiredReturnPercent: 'Return you need (% a year)', strongAbovePercent: 'Strong when this far above it, weak when this far below (% points)', voidPercent: 'Allow for empty time (% of rent)',
     ltvLookPercent: 'Borrowing: look at (% of value)', ltvActPercent: 'Borrowing: act above (% of value)', fixLookDays: 'Fixed rate: look when it ends within (days)', fixActDays: 'Fixed rate: act when it ends within (days)', emptyActDays: 'Empty: act after (days)', oldValueMonths: 'A valuation is old after (months)' } },
   cashflow: { label: 'Cashflow forecast', fields: { maintenancePercentOfRent: 'Maintenance allowance (% of rent)', compliancePerPropertyGbp: 'Certificates per property per year (£)' } },

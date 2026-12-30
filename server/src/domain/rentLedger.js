@@ -5,7 +5,8 @@ import { operatingProfile } from '../../../src/lib/propertyOperations.js';
 import { booksWhere } from './ledgerPolicy.js';
 import { audit } from './audit.js';
 import { forbidden } from './access.js';
-import { badRequest, notFound } from './errors.js';
+import { createHash } from 'node:crypto';
+import { badRequest, conflict, notFound } from './errors.js';
 import { newId, today } from './ids.js';
 import { setting } from './settings.js';
 import { monthlyRent } from './tenancies.js';
@@ -121,6 +122,7 @@ const emptyNow = (t, asOf) => (!t.ended_on || t.ended_on >= asOf)
   && (t.status === 'ended' || ['void', 'refurb'].includes(t.property_status) || (t.status === 'upcoming' && !t.start_on));
 
 const moneyFlags = ({ received, expected, dueOn, asOf, graceDays, tolerance }) => [
+  received > expected + Number(tolerance) && 'overpaid',
   asOf >= dueOn && received > tolerance && received < expected - tolerance && 'short_paid',
   received <= tolerance && asOf > addDaysIso(dueOn, graceDays) && 'unpaid',
 ].filter(Boolean);
@@ -132,7 +134,7 @@ export function syncRentLedger(db, options, context) {
   return db.transaction((tx) => reconcile(tx, options, context));
 }
 
-async function reconcile(db, { preview = false, fromMonth, toMonth, propertyId = null, entityIds = null, asOf = today() } = {}, { actor = 'owner', access } = {}) {
+async function reconcile(db, { preview = false, revision = null, fromMonth, toMonth, propertyId = null, entityIds = null, asOf = today() } = {}, { actor = 'owner', access } = {}) {
   const cfg = await rentSettings(db);
   const endYm = /^\d{4}-\d{2}$/.test(toMonth || '') ? toMonth : asOf.slice(0, 7);
   const startYm = /^\d{4}-\d{2}$/.test(fromMonth || '') ? fromMonth : addMonthsYm(endYm, -5);
@@ -140,8 +142,12 @@ async function reconcile(db, { preview = false, fromMonth, toMonth, propertyId =
       || endYm >= addMonthsYm(startYm, 120)) throw badRequest('Choose valid months up to ten years apart.');
   if (startYm > endYm) throw badRequest('fromMonth must be on or before toMonth');
 
+  const empty = () => {
+    if (revision) throw conflict('The rent schedule has changed. Review the figures again.');
+    return { synced: 0, entries: [], changes: [], gone: [], from: startYm, to: endYm };
+  };
   const scoped = scopeEntityIds(entityIds, access, 'write');
-  if (Array.isArray(scoped) && !scoped.length) return { synced: 0, entries: [] };
+  if (Array.isArray(scoped) && !scoped.length) return empty();
 
   const params = [];
   const where = ["p.status <> 'sold'"];
@@ -157,7 +163,7 @@ async function reconcile(db, { preview = false, fromMonth, toMonth, propertyId =
   )).rows;
 
   const propIds = [...new Set(tenancies.map((t) => t.property_id))];
-  if (!propIds.length) return { synced: 0, entries: [] };
+  if (!propIds.length) return empty();
 
   const from = startYm + '-01';
   const until = addMonthsYm(endYm, 1) + '-01';
@@ -191,10 +197,11 @@ async function reconcile(db, { preview = false, fromMonth, toMonth, propertyId =
     )).rows, (b) => b.statement_id);
     for (const [id, rows] of grouped(weights, (r) => r.statement_id)) {
       const sum = rows.reduce((s, r) => s + Number(r.weight), 0);
+      const shared = rows.filter(r => Number(r.weight) > 0).length > 1;
       let before = 0;
       for (const r of rows) {
         payouts.set([id, r.property_id, r.ym].join(':'), (banks.get(id) || []).map((b) => ({
-          ...b, amount: shareOf(b.amount, before, Number(r.weight), sum),
+          ...b, shared, amount: shareOf(b.amount, before, Number(r.weight), sum),
         })));
         before += Number(r.weight);
       }
@@ -234,11 +241,13 @@ async function reconcile(db, { preview = false, fromMonth, toMonth, propertyId =
   }));
 
   // Entries made before a tenancy's dates changed, with nothing paid and nothing said about them.
-  const untouched = (r) => !r.set_by_hand && !r.notes && !Number(r.received_amount);
+  const untouched = (r) => !r.set_by_hand && !r.notes && !r.ledger_line_id && !r.bank_transaction_id
+    && !Number(r.received_amount) && !Number(r.net_received) && r.status !== 'waived';
   const wanted = new Set(schedules.flatMap((items, i) => items.map((item) => `${tenancies[i].id}:${item.period_month}`)));
   const gone = existingRows.filter((r) => (!scoped || scoped.includes(r.entity_id)) && r.period_month >= startYm && r.period_month <= endYm && !wanted.has(`${r.tenancy_id}:${r.period_month}`) && untouched(r)).map((r) => r.id);
 
   const entries = [];
+  const changes = [];
   const writes = [];
   let synced = 0;
   for (const [i, t] of tenancies.entries()) {
@@ -273,6 +282,7 @@ async function reconcile(db, { preview = false, fromMonth, toMonth, propertyId =
         }).reduce((s, l) => s + Math.abs(Number(l.amount)), 0));
         netReceived = round2(banks.reduce((s, b) => s + b.amount, 0));
       }
+      const usedDirect = !received && directRent.length > 0;
       if (!received) {
         received = round2(directRent.reduce((s, l) => s + Number(l.amount), 0));
         if (!monthStmt.length) netReceived = received;
@@ -291,9 +301,20 @@ async function reconcile(db, { preview = false, fromMonth, toMonth, propertyId =
       const netExpected = round2(item.expected_amount - agentFee - deductions);
       const flags = [];
       if (missing && !prev?.ledger_line_id && asOf > addDaysIso(item.due_on, cfg.graceDays)) flags.push('missing_payout');
-      if (deductions > Number(cfg.unexplainedDeductionThresholdGbp || 25)) flags.push('unexplained_deduction');
+      // Compare the bank share with the signed statement balance, not contracted rent.
+      // A tenant shortfall and a missing transfer from the agent are separate issues.
+      const statementNet = split(round2(monthStmt.reduce((sum, line) => sum + Number(line.amount), 0)));
+      if (banks.length && !missing && Math.abs(round2(netReceived - statementNet)) > Number(cfg.toleranceGbp)) {
+        flags.push('payout_mismatch');
+      }
+      if (deductions > Number(cfg.unexplainedDeductionThresholdGbp ?? 25)) flags.push('unexplained_deduction');
       flags.push(...moneyFlags({ received, expected: item.expected_amount, dueOn: item.due_on, asOf, graceDays: cfg.graceDays, tolerance: cfg.toleranceGbp }).filter((f) => f !== 'unpaid' || prev?.status !== 'waived'));
-      if (prev?.set_by_hand && ['paid', 'waived'].includes(prev.status)) flags.length = 0;
+      if (prev?.status === 'waived') flags.length = 0;
+      else if (prev?.set_by_hand && prev.status === 'paid') {
+        // A manual payment settles the tenant balance, not a conflicting agent transfer.
+        const checks = flags.filter(f => f === 'payout_mismatch' || f === 'overpaid');
+        flags.splice(0, flags.length, ...checks);
+      }
 
       // What a person said was paid stays, but whether it is late moves on with the date.
       const status = prev?.set_by_hand && ['paid', 'waived'].includes(prev.status) ? prev.status : classifyStatus({
@@ -306,17 +327,23 @@ async function reconcile(db, { preview = false, fromMonth, toMonth, propertyId =
         received,
       });
 
-      if (preview) {
-        const after = { expected_amount: item.expected_amount, received_amount: received, net_received: netReceived,
-          status, due_on: item.due_on, discrepancy_flags: flags, bank_transaction_id: bankTxId, statement_id: statementId };
-        const before = prev && Object.fromEntries(Object.keys(after).map((key) => [key, prev[key]]));
-        entries.push({ tenancy_id:t.id, id: prev?.id, property_id: t.property_id, period_month: ym, before, after });
-        continue;
-      }
       const values = { entity_id: entityId, due_on: item.due_on, expected_amount: item.expected_amount,
         received_amount: received, agent_fee_amount: agentFee, deductions_amount: deductions, net_expected: netExpected,
         net_received: netReceived, status, discrepancy_flags: flags, statement_id: statementId, bank_transaction_id: bankTxId };
-      if (!prev || Object.entries(values).some(([k, v]) => JSON.stringify(prev[k]) !== JSON.stringify(v))) {
+      const changed = !prev || Object.entries(values).some(([k, v]) => JSON.stringify(prev[k]) !== JSON.stringify(v));
+      if (preview || revision) {
+        const before = prev && Object.fromEntries(Object.keys(values).map(k => [k, prev[k]]));
+        const row = { tenancy_id: t.id, id: prev?.id, property_id: t.property_id, property_name: t.property_name,
+          period_month: ym, before, after: values, manual: Boolean(prev?.set_by_hand),
+          evidence: prev?.set_by_hand ? 'manual' : statementIds.length && !usedDirect ? 'statement'
+            : statementIds.length ? 'mixed' : directRent.length ? 'books' : 'schedule',
+          statement_net: monthStmt.length ? statementNet : null,
+          shared: banks.some(b => b.shared) || item.expected_amount < owed.get(key) };
+        if (preview) entries.push(row);
+        if (changed) changes.push(row);
+      }
+      if (preview) continue;
+      if (changed) {
         writes.push([prev?.id || newId(), entityId, t.property_id, t.id, ym, item.due_on,
           item.expected_amount, received, agentFee, deductions, netExpected, netReceived, status, JSON.stringify(flags),
           statementId, bankTxId, prev?.notes || null]);
@@ -325,7 +352,21 @@ async function reconcile(db, { preview = false, fromMonth, toMonth, propertyId =
     }
   }
 
-  if (preview) return { entries, gone };
+  if (preview || revision) {
+    const removed = new Set(gone);
+    const names = new Map(tenancies.map(t => [t.id, t.property_name]));
+    for (const r of existingRows) {
+      if (!removed.has(r.id)) continue;
+      changes.push({ id: r.id, tenancy_id: r.tenancy_id, property_id: r.property_id,
+        property_name: names.get(r.tenancy_id), period_month: r.period_month,
+        before: { expected_amount: r.expected_amount, received_amount: r.received_amount, status: r.status,
+          due_on: r.due_on, entity_id: r.entity_id, net_received: r.net_received }, after: null });
+    }
+    // Compare exactly what the user reviewed with the values about to be written under lock.
+    const fingerprint = createHash('sha256').update(JSON.stringify([startYm, endYm, asOf, entityIds, propertyId, changes])).digest('hex');
+    if (preview) return { entries, gone, changes, from: startYm, to: endYm, revision: fingerprint };
+    if (revision !== fingerprint) throw conflict('The rent schedule or evidence has changed. Review the figures again.');
+  }
   // Keep parameter counts bounded and leave unchanged rows (including their timestamps) alone.
   for (let offset = 0; offset < writes.length; offset += 200) {
     const batch = writes.slice(offset, offset + 200);
@@ -361,8 +402,9 @@ async function reconcile(db, { preview = false, fromMonth, toMonth, propertyId =
     );
   }
   await audit(db, { actor, action: 'rent_ledger_sync', recordType: 'rent_ledger', recordId: `${startYm}:${endYm}`, after: { synced, propertyId, changed: writes.length, removed: gone.length } });
+  if (revision) return { changed: writes.length, removed: gone.length };
   const listed = await listRentLedger(db, { asOf, entityIds, propertyId, fromMonth: startYm, toMonth: endYm }, { access });
-  return { synced, ...listed };
+  return { synced, changed: writes.length, removed: gone.length, ...listed };
 }
 
 /** Query rent ledger entries with summary totals and entity access checks. */
@@ -425,6 +467,7 @@ export async function listRentLedger(db, { asOf = today(), entityIds = null, pro
   else if (status) filtered = entries.filter((e) => e.status === status);
 
   return {
+    tolerance: Number(cfg.toleranceGbp),
     summary: { expected, received, arrears, unpaidCount, discrepancyCount },
     entries: filtered,
   };
@@ -489,9 +532,11 @@ export async function updateRentEntry(db, id, patch = {}, { actor = 'owner', acc
   const nextBank = patch.bank_transaction_id !== undefined ? (patch.bank_transaction_id || null) : existing.bank_transaction_id;
   const nextNotes = patch.notes !== undefined ? (patch.notes || null) : existing.notes;
   const before = Array.isArray(existing.discrepancy_flags) ? existing.discrepancy_flags : [];
-  const flags = nextStatus === 'paid' || nextStatus === 'waived' ? []
+  const flags = nextStatus === 'waived' ? []
+    : nextStatus === 'paid' ? [...before.filter(f => f === 'payout_mismatch'),
+      ...moneyFlags({ ...money, tolerance: Number(cfg.toleranceGbp) }).filter(f => f === 'overpaid')]
     : given === undefined ? before
-      : [...before.filter((f) => !['short_paid', 'unpaid'].includes(f) && !(f === 'missing_payout' && nextLine)), ...moneyFlags({ ...money, tolerance: Number(cfg.toleranceGbp ?? 1) })];
+      : [...before.filter((f) => !['short_paid', 'unpaid', 'overpaid'].includes(f) && !(f === 'missing_payout' && nextLine)), ...moneyFlags({ ...money, tolerance: Number(cfg.toleranceGbp ?? 1) })];
 
   const { rows } = await db.query(
     `UPDATE rent_ledger_entries
@@ -563,8 +608,8 @@ export async function updateRentEntry(db, id, patch = {}, { actor = 'owner', acc
 }
 
 // A read-only comparison for maintenance reports and the final check before approving a chase.
-export async function reviewRent(db, options) {
-  return reconcile(db, { ...options, preview: true });
+export async function reviewRent(db, options, context) {
+  return reconcile(db, { ...options, preview: true }, context);
 }
 
 export async function checkChase(db, row) {

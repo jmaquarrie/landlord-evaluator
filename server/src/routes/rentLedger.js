@@ -1,7 +1,8 @@
 // Routes for monthly rent ledger generation, statement/bank reconciliation, and arrears chase approvals.
+import { badRequest } from '../domain/errors.js';
 import { sentBy } from '../domain/sendGate.js';
 import { accessOf, actorOf } from './records.js';
-import { listRentLedger, proposeArrearsChase, rentLines, syncRentLedger, updateRentEntry } from '../domain/rentLedger.js';
+import { reviewRent, listRentLedger, proposeArrearsChase, rentLines, syncRentLedger, updateRentEntry } from '../domain/rentLedger.js';
 
 export default async function rentLedgerRoutes(app, { db, notify = null }) {
   app.get('/api/rent-ledger', async (req) => {
@@ -14,6 +15,31 @@ export default async function rentLedgerRoutes(app, { db, notify = null }) {
       fromMonth: q.from || null,
       toMonth: q.to || null,
     }, { access: accessOf(req) });
+  });
+
+  // The interactive review uses the same scoped schedule as automatic reconciliation.
+  function reviewOptions({ from, to, entity_id, property_id }) {
+    for (const month of [from, to]) {
+      if (month !== undefined && (typeof month !== 'string' || !/^\d{4}-(0[1-9]|1[0-2])$/.test(month))) {
+        throw badRequest('Choose a valid month.');
+      }
+    }
+    return { fromMonth: from, toMonth: to, entityIds: entity_id ? [entity_id] : null, propertyId: property_id || null };
+  }
+
+  app.get('/api/rent-ledger/preview', async (req, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    const { entries, changes, from, to, revision } = await reviewRent(db, reviewOptions(req.query), { access: accessOf(req) });
+    const issues = entries.filter(e => e.after.discrepancy_flags.length).length;
+    return { from, to, revision, changes, checked: entries.length, issues };
+  });
+
+  app.post('/api/rent-ledger/apply', async (req) => {
+    const body = req.body || {};
+    if (!body.from || !body.to || !body.revision || typeof body.revision !== 'string') throw badRequest('Review this period first.');
+    const { changed, removed } = await syncRentLedger(db, { ...reviewOptions(body), revision: body.revision },
+      { actor: actorOf(req), access: accessOf(req) });
+    return { changed, removed };
   });
 
   app.post('/api/rent-ledger/sync', async (req) => {

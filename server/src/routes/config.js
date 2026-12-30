@@ -136,6 +136,15 @@ export default async function configRoutes(app, { db, env = process.env, fetchIm
     if (value === undefined) throw badRequest('value is required');
     // Its own address also brings back what hasn't left yet (domain/sendGate.js).
     if (req.params.key === 'message_approval') throw badRequest('Change this in Settings › Message approval.');
+    if (req.params.key === 'rent_ledger') {
+      const keys = ['graceDays', 'toleranceGbp', 'defaultAgentFeePct', 'unexplainedDeductionThresholdGbp'];
+      if (!value || typeof value !== 'object' || Array.isArray(value) ||
+          keys.some(k => k in value && (!Number.isFinite(value[k]) || value[k] < 0)) ||
+          ('graceDays' in value && (!Number.isInteger(value.graceDays) || value.graceDays > 3650)) ||
+          value.defaultAgentFeePct > 100) {
+        throw badRequest('Enter non-negative amounts, whole grace days up to 3,650 and a fee between 0 and 100%.');
+      }
+    }
     if (req.params.key === 'reserves' && reservesProblem(value)) throw badRequest(reservesProblem(value));
     if (req.params.key === 'workflows' && !workflowUrl(value?.url)) throw badRequest('Enter a valid n8n editor address without credentials.');
     const { rows } = await db.query(

@@ -229,7 +229,7 @@ const temporary = (error) => error instanceof ApiError && (error.status === 0 ||
  * the key must then be unique across the app.
  * Returns { data, error, loading, refreshing, reload, setData }.
  */
-export function useLoad(loader, key, { remember: keep = false, topics: explicitTopics = null } = {}) {
+export function useLoad(loader, key, { remember: keep = false, topics: explicitTopics = null, live = true } = {}) {
   const recall = () => (keep ? remembered.get(memoryKey(key)) ?? null : null);
   const [state, setState] = useState(() => {
     const data = recall();
@@ -329,14 +329,16 @@ export function useLoad(loader, key, { remember: keep = false, topics: explicitT
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [run]);
 
-  // The assistant changed something behind this page (AssistantCards.jsx).
+  // Keep a confirmation snapshot stable until explicitly refreshed.
   useEffect(() => {
+    if (!live) return;
     window.addEventListener('nectar:refresh', run);
     return () => window.removeEventListener('nectar:refresh', run);
-  }, [run]);
+  }, [run, live]);
 
   // Live SSE updates and local modal/record saves silently revalidate matching views.
   useEffect(() => {
+    if (!live) return;
     const onRevalidate = (e) => {
       const changed = e.detail?.topics;
       if (shouldReloadForTopics(trackedTopicsRef.current, changed)) {
@@ -345,7 +347,7 @@ export function useLoad(loader, key, { remember: keep = false, topics: explicitT
     };
     window.addEventListener('nectar:revalidate', onRevalidate);
     return () => window.removeEventListener('nectar:revalidate', onRevalidate);
-  }, [silentRun]);
+  }, [silentRun, live]);
 
   const setData = useCallback((fn) => setState((s) => {
     const data = typeof fn === 'function' ? fn(s.data) : fn;
