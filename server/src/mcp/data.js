@@ -2,7 +2,7 @@
 // never shared until someone adds it. Not shared at all: emails, calls, documents, files, passwords,
 // settings, custom fields, policy numbers, deposit references, people's income, archived records.
 import { scopeCondition } from '../domain/access.js';
-import { booksWhere } from '../domain/freeagentMirror.js';
+import { booksWhere } from '../domain/ledgerPolicy.js';
 import { badRequest, notFound } from '../domain/errors.js';
 import { profitAndLoss, taxYearOf } from '../domain/reports.js';
 import { resource } from '../domain/records.js';

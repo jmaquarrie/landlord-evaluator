@@ -2,7 +2,7 @@ import EnrolRecords from '../components/EnrolRecords.jsx';
 import { RowTick, useTicked } from '../components/SelectRows.jsx';
 import { PropertyEdit } from './PropertyPage.jsx';
 import { Suspense, lazy, useMemo, useState } from 'react';
-import { Button, Card, IconButton, Picker, Sections, Select, Tag, TextInput, Toggle, Heading, FigureRow, Stat } from '../../components/ui.jsx';
+import { Button, IconButton, Picker, Sections, Select, Tag, TextInput, Toggle, FigureRow, Stat } from '../../components/ui.jsx';
 import InlineCell from '../components/InlineCell.jsx';
 import RecordDrawer from '../components/RecordDrawer.jsx';
 import { toastSaved } from '../toast.js';
@@ -18,9 +18,10 @@ import ColumnEditor from '../components/ColumnEditor.jsx';
 import PropertyPhoto from '../components/PropertyPhoto.jsx';
 import { navigate, useNewLink } from '../../router.js';
 import { rememberSequence } from '../../lib/recordSequence.js';
-import { api, useLoad } from '../api.js';
+import { lookThrough, validateShares } from '../../lib/ownership.js';
+import { api, loadAll, useLoad } from '../api.js';
 import { entityFilter, useSession } from '../session.jsx';
-import { CustomFieldInputs, EntityChip, EntityDot, ErrorNotice, Loading, PageHeader, RequireServer, SectionEmpty, SkeletonTable, Table, formatCustom, useFieldDefs } from '../components.jsx';
+import { CustomFieldInputs, EntityChip, EntityDot, ErrorNotice, Loading, PageHeader, RequireServer, SectionEmpty, SkeletonTable, formatCustom, useFieldDefs } from '../components.jsx';
 import { ENTITY_KINDS, NATIONS, dayMonth, kindLabel, sharePct, todayIso, STRATEGIES } from '../format.js';
 import { stored } from '../../lib/format.js';
 import { evaluateFilterRules, groupListRows } from '../../lib/filterEngine.js';
@@ -445,14 +446,26 @@ function EntitiesTab() {
   const [adding, setAdding] = useState(false);
   const [q, setQ] = useState('');
   const [kind, setKind] = useState('');
+  const at = todayIso();
   const ownership = useLoad(
-    () => Promise.all(session.entities.map((e) => api.get(`/api/entities/${e.id}/ownership`, { at: todayIso() }))),
-    session.entities.map((e) => e.id).join(','),
+    () => loadAll('entity-shares', { fields: 'summary', active_on: at }),
+    JSON.stringify([at, session.entities.map(e => e.id)]),
   );
+  const byEntity = useMemo(() => {
+    const grouped = new Map();
+    for (const share of ownership.data || []) {
+      if (!grouped.has(share.entity_id)) grouped.set(share.entity_id, []);
+      grouped.get(share.entity_id).push(share);
+    }
+    return grouped;
+  }, [ownership.data]);
   const people = useLoad(() => api.get('/api/people', { sort: 'name' }), 'people');
   const personName = (id) => people.data?.find((p) => p.id === id)?.name ?? '…';
   const rows = session.entities
-    .map((e, i) => ({ ...e, ownership: ownership.data?.[i] }))
+    .map(e => {
+      const shares = byEntity.get(e.id) || [];
+      return { ...e, ownership: ownership.data && { lookThrough: lookThrough(shares, at), problems: validateShares(shares, at) } };
+    })
     .filter((e) => (!kind || e.kind === kind) && (!q.trim() || [e.name, e.company_number, kindLabel(e.kind)].join(' ').toLowerCase().includes(q.trim().toLowerCase())));
   const renderShares = (e) => {
     const o = e.ownership;

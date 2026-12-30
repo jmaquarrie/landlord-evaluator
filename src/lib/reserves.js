@@ -1,10 +1,10 @@
+import { round2 } from './finance/payments.js';
 // Cash to hold back for each home (setting `reserves`, decision 244). Shared by the server and Settings, so the
 // figure you see while typing is the one every forecast uses.
 //   { basis: 'percent'|'gbp', percent, gbp, homes: { [propertyId]: { basis, percent|gbp } }, perEntityGbp }
 export const DEFAULT_RESERVE_PERCENT = 5;
 
 const amount = (v) => (v === null || v === undefined || v === '' || !Number.isFinite(Number(v)) || Number(v) < 0 ? null : Number(v));
-const round2 = (n) => Math.round(n * 100) / 100;
 const ruleOf = (r) => {
   const basis = r?.basis === 'gbp' ? 'gbp' : 'percent';
   const figure = amount(r?.[basis]);

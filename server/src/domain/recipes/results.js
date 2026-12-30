@@ -1,10 +1,9 @@
+import { round2 } from '../../../../src/lib/finance/payments.js';
 // Waiting for a result in your own records rather than a reply: a new certificate on file, or the rent
 // in your books. Fixed rules decide, never AI, and a wait always has a deadline.
 import { activityType } from '../../../../src/lib/activityTypes.js';
-import { booksWhere } from '../freeagentMirror.js';
+import { booksWhere } from '../ledgerPolicy.js';
 import { liveOn, monthlyRent } from '../tenancies.js';
-
-const round2 = (n) => Math.round(n * 100) / 100;
 
 /** Rent in the books for a property from a day on. FreeAgent's lines count for owners connected to it. */
 export async function rentSince(db, propertyId, since) {

@@ -1,5 +1,6 @@
+import { newAddress } from '../../lib/oneShotChoices.js';
 // Lazy-loaded body of the one-shot recipe chooser modal (opened by OneShotChooser.jsx).
-import { useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useMemo, useState } from 'react';
 import { Button, Heading, Input, Modal, Segmented, Tag } from '../../components/ui.jsx';
 import { eventType } from '../../lib/recipeStarts.js';
 import { canonicalType, summariseStep } from '../../lib/recipeSteps.js';
@@ -8,16 +9,14 @@ import { navigate } from '../../router.js';
 import { api, useLoad } from '../api.js';
 import { ErrorNotice, Loading } from '../components.jsx';
 
-const newAddress = (target, from) => `/recipes/new?once=${encodeURIComponent(target?.type || 'new')}${target?.id ? `&target=${encodeURIComponent(target.id)}` : ''}${from ? `&from=${encodeURIComponent(from)}` : ''}`;
 const starts = { event: 'when something happens', schedule: 'on a schedule', relativeDate: 'before a date', inboundCall: 'when a call comes in', inboundEmail: 'when an email comes in' };
 const asks = (steps) => steps.some((s) => s.type === 'approval.ask');
 const contacts = (steps) => steps.some((s) => ['email.send', 'sms.send', 'call.place'].includes(canonicalType(s.type)));
 
+const Run = lazy(() => import('./StartRunModal.jsx'));
+
 function RunRecipe({ recipeId, target, onClose }) {
-  const [Run, setRun] = useState(null);
-  useEffect(() => { import('./StartRunModal.jsx').then((m) => setRun(() => m.StartRunModal)); }, []);
-  if (!Run) return null;
-  return <Run recipeId={recipeId} record={target?.record} recordType={target?.type || null} initialInputs={{ ...(target?.inputs || {}), ...(target?.id ? { recordType: target.type, recordId: target.id } : {}) }} onClose={onClose} />;
+  return <Suspense fallback={<Loading />}><Run recipeId={recipeId} record={target?.record} recordType={target?.type || null} initialInputs={{ ...(target?.inputs || {}), ...(target?.id ? { recordType: target.type, recordId: target.id } : {}) }} onClose={onClose} /></Suspense>;
 }
 
 export default function OneShotModal({ target, onClose }) {

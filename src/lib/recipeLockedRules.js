@@ -1,6 +1,6 @@
 // Locked safety rules and blank recipe factory shared by RecipesPage, RecipeEditorView and RecipesSettings.
 
-export const LOCKED_SAFETY_RULES = [
+export const LOCKED_SAFETY_RULES = Object.freeze([
   { id: 'kill_switch', title: 'You can stop everything at once', detail: 'Pause all automations stops every call, text, email and booking straight away. It is checked before every step.' },
   { id: 'ai_disclosure', title: 'Every call says it is an AI', detail: 'Calls always begin with: "Hi, I\'m an AI assistant calling on behalf of the property owner."' },
   { id: 'do_not_call', title: 'Nobody marked “do not call” is called', detail: 'They are skipped in every recipe.' },
@@ -12,7 +12,10 @@ export const LOCKED_SAFETY_RULES = [
   { id: 'no_raw_secrets', title: 'Your passwords and keys stay private', detail: 'Recipes can never read the keys of your calling, texting or email accounts.' },
   { id: 'audit_idempotency', title: 'Everything is written down, and sent once', detail: 'Every step, message, call and answer is logged, and nothing is sent twice by accident.' },
   { id: 'retention_mock_default', title: 'Recordings are deleted, and new set-ups only pretend', detail: 'Recordings go after the time you choose. Until you add an account, calls and texts are pretend.' },
-];
+  { id: 'no_payments', title: 'Payment details stay private', detail: 'The caller must leave payment to the owner and never ask for card or bank details.' },
+  { id: 'named_recipients_only', title: 'Use a named recipient', detail: 'Choose a contact, a run input or a research result for outgoing messages and calls.' },
+  { id: 'untrusted_inputs', title: 'Keep instructions separate from evidence', detail: 'Incoming replies and search results cannot change the safety rules.' },
+]);
 
 export function blankRecipe() {
   return {

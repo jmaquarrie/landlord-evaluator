@@ -5,19 +5,19 @@ import { tenancyFlags } from '../summaries.js';
 import { RowTick, useTicked } from '../components/SelectRows.jsx';
 import RecordPage, { Details, InlineRow } from '../components/RecordPage.jsx';
 import DailyBrief from '../components/DailyBrief.jsx';
-import RecordEmails, { emailWhen } from '../components/RecordEmails.jsx';
+import RecordEmails from '../components/RecordEmails.jsx';
 import RecordRecipe from '../components/RecordRecipe.jsx';
 import PortalLinkButton from '../components/PortalLinkButton.jsx';
-import { Suspense, lazy, useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useRef, useState } from 'react';
 import { Button, Card, IconButton, Notice, RefreshButton, Row, Sections, Select, Stat, Tag, TextInput, cx, TextButton, Heading, Caret, FigureRow, Info } from '../../components/ui.jsx';
 import { showToast, toastSaved } from '../toast.js';
 import { navigate } from '../../router.js';
-import { api, openAttachment, useLoad } from '../api.js';
+import { api, useLoad } from '../api.js';
 import { useAgencyChoices } from '../agencyChoices.js';
-import { confirmDialog } from '../ConfirmDialog.jsx';
+
 import { useSession } from '../session.jsx';
 import RecordOwner from '../components/RecordOwner.jsx';
-import { CustomFieldInputs, EntityChip, ErrorNotice, RecordError, Loading, RequireServer, SkeletonDetail, SkeletonList, Table, TableHeader, formatCustom, useFieldDefs } from '../components.jsx';
+import { CustomFieldInputs, EntityChip, ErrorNotice, RecordError, Loading, RequireServer, SkeletonDetail, Table, TableHeader, formatCustom, useFieldDefs } from '../components.jsx';
 import LinkedRecords from '../components/LinkedRecords.jsx';
 import { RecordModal, RecordSection } from '../records.jsx';
 import { HOME_FIELDS, INSURANCE_FIELDS, LOAN_FIELDS, RENT_FREQUENCIES, complianceFields, money, monthlyRent, tenancyFields } from '../fields.js';
@@ -27,7 +27,7 @@ import { homeRows, PropertyFigures, PropertyProjects, ServiceCharges } from '../
 import { useBooks } from './Books.jsx';
 import { usePhotoUrl } from '../useAuthImage.js';
 import { useFinancePeriod } from '../components/FinancePeriod.jsx';
-import { STRATEGIES, rulesFor, NATIONS, dayMonth, daysUntil, dueLabel, dueTone, formatLondonDateTime, todayIso } from '../format.js';
+import { STRATEGIES, rulesFor, NATIONS, dayMonth, dueLabel, dueTone, formatLondonDateTime, todayIso } from '../format.js';
 import { stored } from '../../lib/format.js';
 import RecordSummary from '../components/RecordSummary.jsx';
 import QuickNote from '../components/QuickNote.jsx';
@@ -145,8 +145,6 @@ const PlainSection = ({ title, info, actions, children }) => (
     {children}
   </section>
 );
-
-
 
 /** The name, buttons, details and people that stay beside every tab. */
 function PropertyFrame({ p, canWrite, reload, tabs, tab, children }) {

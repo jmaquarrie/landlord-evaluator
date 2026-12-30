@@ -1,3 +1,4 @@
+import { round2 } from '../../../src/lib/finance/payments.js';
 // FreeAgent categories and explanations. Each owning entity has its own FreeAgent account (a Ltd
 // company's books are separate from a personal joint holding's), so categories and the mapping
 // from this app's money categories are kept per entity.
@@ -11,7 +12,6 @@ import { clientFor } from './freeagent.js';
 import { createApproval } from './approvals.js';
 import { setting } from './settings.js';
 
-const round2 = (n) => Math.round(n * 100) / 100;
 const KINDS = ['admin_expenses_categories', 'cost_of_sales_categories', 'income_categories', 'general_categories'];
 const KIND_LABEL = { admin_expenses_categories: 'expense', cost_of_sales_categories: 'cost of sales', income_categories: 'income', general_categories: 'general' };
 

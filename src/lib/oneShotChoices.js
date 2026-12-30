@@ -18,3 +18,5 @@ export function chooserRows({ mine, market, search = '', where = 'all', type } =
     return words.every((w) => text.includes(w));
   });
 }
+
+export const newAddress = (target, from) => `/recipes/new?once=${encodeURIComponent(target?.type || 'new')}${target?.id ? `&target=${encodeURIComponent(target.id)}` : ''}${from ? `&from=${encodeURIComponent(from)}` : ''}`;

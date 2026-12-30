@@ -1,3 +1,4 @@
+import { longUkDate as ukDate } from '../../../src/lib/ukDate.js';
 // Scans: photograph or upload something (or let a certificate arrive by email) and it is read,
 // matched to a property and turned into suggested record changes.
 //   read     AI, or fixed rules when there is none, fills `reading`. Nothing else changes.
@@ -281,7 +282,6 @@ function nineOnThe(iso) {
   return new Date(at.getTime() - (hour - 9) * 3600000).toISOString();
 }
 const revision = (r) => createHash('sha256').update(JSON.stringify(r)).digest('hex').slice(0, 24);
-const ukDate = (iso) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 function addRuleMonths(iso, months) {
   if (!iso || !months) return null;
   const [y, m, d] = iso.split('-').map(Number);

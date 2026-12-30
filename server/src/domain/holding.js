@@ -6,7 +6,7 @@ import { addMonths } from '../../../src/lib/rentalLaw.js';
 import { corporationTax, personalPropertyTax } from '../../../src/lib/finance/tax.js';
 import { licenceCost } from '../../../src/lib/areaRules.js';
 import { certificateCounts } from './certificates.js';
-import { booksWhere } from './freeagentMirror.js';
+import { booksWhere } from './ledgerPolicy.js';
 import { lookThrough } from './ownership.js';
 import { netWorth } from './networth.js';
 import { liveOn, monthlyRent } from './tenancies.js';

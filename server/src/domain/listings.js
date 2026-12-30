@@ -1,3 +1,4 @@
+import { rentSummary } from '../../../src/lib/statistics.js';
 import { enterFirstStage } from './dealStage.js';
 import { NEW_DEAL_PLAN } from '../../../src/lib/defaults.js';
 import {agentFields} from './researchRules.js';
@@ -216,11 +217,9 @@ export async function rentEstimate(db, { postcode, beds }, cfg = null) {
   const params = [sector, since];
   let sql = 'SELECT rent_monthly FROM rent_comparables WHERE sector = $1 AND seen_on >= $2';
   if (beds !== null && beds !== undefined) { sql += ' AND beds = $3'; params.push(Number(beds)); }
-  const rents = (await db.query(sql, params)).rows.map((r) => Number(r.rent_monthly)).sort((a, b) => a - b);
+  const rents = (await db.query(sql, params)).rows.map((r) => Number(r.rent_monthly));
   if (rents.length < (Number(c.minRentComps) || 3)) return { sector, beds, count: rents.length, median: null };
-  const mid = Math.floor(rents.length / 2);
-  const median = rents.length % 2 ? rents[mid] : (rents[mid - 1] + rents[mid]) / 2;
-  return { sector, beds, count: rents.length, median: Math.round(median), low: rents[0], high: rents[rents.length - 1] };
+  return { sector, beds, ...rentSummary(rents) };
 }
 
 /**

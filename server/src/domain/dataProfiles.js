@@ -49,7 +49,7 @@ export async function profiles(db, type, rules, on, recordId = null) {
     const repairs = await index(
       "SELECT p.property_id FROM tasks t JOIN projects p ON p.id=t.project_id WHERE p.deleted_at IS NULL AND t.done_at IS NULL AND (t.plan_location IS NOT NULL OR p.data->>'type'='maintenance')",
     );
-    const { booksWhere } = await import('./freeagentMirror.js');
+    const { booksWhere } = await import('./ledgerPolicy.js');
     const costs = new Map(
       (
         await db.query(

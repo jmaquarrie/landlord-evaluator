@@ -1,3 +1,4 @@
+import { round2 } from '../../../src/lib/finance/payments.js';
 // Changing how a bank line is explained, straight in FreeAgent (F-385, F-386). The owner's own click
 // is the approval (DECISIONS #56), so the automation token can't come this way: it still proposes
 // through freeagentBooks.js. FreeAgent stays the source of truth: every save goes there first, then
@@ -8,8 +9,6 @@ import { badRequest, notFound } from './errors.js';
 import { clientFor } from './freeagent.js';
 import { syncCategories } from './freeagentBooks.js';
 import { freeagentTargets, mirrorExplanations } from './freeagentMirror.js';
-
-const round2 = (n) => Math.round(n * 100) / 100;
 
 async function lineOf(db, id) {
   const t = (await db.query(

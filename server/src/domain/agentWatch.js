@@ -1,3 +1,5 @@
+import { longUkDate as ukDate } from '../../../src/lib/ukDate.js';
+import { round2 } from '../../../src/lib/finance/payments.js';
 // The letting agent watchdog: compares posted statements, tenancies and repairs with what was agreed,
 // and keeps a list of questions for each agent. Fixed rules only, and nothing is sent without approval.
 import { rentIncrease } from '../../../src/lib/rentalLaw.js';
@@ -17,9 +19,7 @@ const DAY = 86400000;
 const ms = (d) => Date.parse(`${d}T00:00:00Z`);
 const addDays = (d, n) => new Date(ms(d) + n * DAY).toISOString().slice(0, 10);
 const between = (a, b) => Math.round((ms(b) - ms(a)) / DAY);
-const round2 = (n) => Math.round(n * 100) / 100;
 const sum = (list, f) => round2(list.reduce((t, x) => t + f(x), 0));
-const ukDate = (d) => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 const monthName = (d) => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 const words = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;

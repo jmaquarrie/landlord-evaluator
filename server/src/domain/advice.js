@@ -1,3 +1,4 @@
+import { longUkDate as ukDate } from '../../../src/lib/ukDate.js';
 // What to do with a property: keep it as it is, raise the rent, refinance, sell, or move it to a
 // company. Fixed rules over your own figures pick one and say what would change the answer.
 // No AI here: the assistant can read this out, but it can't change the sums.
@@ -13,7 +14,6 @@ import { rentIncrease } from '../../../src/lib/rentalLaw.js';
 const num = (v) => Number(v) || 0;
 const gbp = (n) => `${n < 0 ? '−' : ''}£${Math.abs(Math.round(n)).toLocaleString('en-GB')}`;
 const pc = (n) => `${Math.round(n * 10) / 10}%`;
-const ukDate = (iso) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 const shift = (iso, n) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
 
 export const LABELS = { keep: 'Keep as it is', rent: 'Raise the rent', refinance: 'Refinance', sell: 'Sell', company: 'Move to a company' };

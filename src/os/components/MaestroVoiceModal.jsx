@@ -1,3 +1,4 @@
+import { speechCtor } from '../../lib/speech.js';
 import { listenLocal, speechQueue, voiceContext } from '../localVoice.js';
 import { briefAnswer, localVoices } from '../../lib/maestroVoices.js';
 // Live voice modal for Property Maestro: microphone input, animated waveform, spoken replies, and text fallback.
@@ -11,11 +12,6 @@ import MaestroPresenceCanvas from './MaestroPresenceCanvas.jsx';
 
 const BAR_COUNT = 9;
 const REST_HEIGHTS = [20, 34, 52, 72, 92, 72, 52, 34, 20];
-
-function speechCtor() {
-  if (typeof window === 'undefined') return null;
-  return window.SpeechRecognition || window.webkitSpeechRecognition || null;
-}
 
 function cleanForSpeech(raw) {
   return String(raw || '')
@@ -784,8 +780,6 @@ export default function MaestroVoiceModal({ open, onClose }) {
             </Button>
           )}
         </div>
-
-
 
         {interim && (
           <div className="panel-inset px-3 py-2 text-sm text-ink">

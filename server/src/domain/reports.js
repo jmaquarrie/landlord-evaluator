@@ -1,16 +1,16 @@
+import { round2 } from '../../../src/lib/finance/payments.js';
 // Profit and loss from the ledger: per property, per entity, per person, and MTD quarters.
 // Capital lines (capital_or_revenue = 'capital') never count as profit or loss; they add to the
 // property's base cost for capital gains instead.
 // This is a working view for you and your accountant, not tax advice.
 import { incomeTaxSplit, lookThrough, splitAmount } from './ownership.js';
 import { latestSettings } from './settings.js';
-import { booksEntities, booksLines, booksWhere, isBorrowing, isIncome } from './freeagentMirror.js';
+import { booksEntities, booksLines, booksWhere, isBorrowing, isIncome } from './ledgerPolicy.js';
 import { cashPositions } from './capital.js';
 import { CAPITAL_SPEND, perPerson } from './networth.js';
 import { today } from './ids.js';
 import { monthlyRent } from './tenancies.js';
 
-const round2 = (n) => Math.round(n * 100) / 100;
 const round1 = (n) => Math.round(n * 10) / 10;
 
 /** UK tax year containing `iso`: 6 April to 5 April. */

@@ -22,7 +22,7 @@ import { useSession } from '../session.jsx';
 import { hashQuery, useNewLink } from '../../router.js';
 import { CALL_READ_NOTE, useCallDetails } from '../useCallDetails.js';
 import { useStore } from '../../state/store.jsx';
-import { apiBase, getServerConfig } from '../../state/sync.js';
+
 import FormModal, { Fields, More, Rows } from '../components/FormModal.jsx';
 
 const NEW_DEAL = 'new';
@@ -632,7 +632,7 @@ function CalendarView({ initialId = null }) {
   }, [initialId]);
 
   const data = useLoad(async () => {
-    const [viewings, contacts, companies, projects, properties, settings, tasks, entities] = await Promise.all([
+    const [viewings, contacts, companies, projects, properties, settings, tasks] = await Promise.all([
       loadAll('viewings',{sort:'scheduled_for',dir:'asc'}),
       api.get('/api/contacts', { limit: 5000, sort: 'name' }).catch(() => []),
       api.get('/api/companies', { limit: 5000, sort: 'name' }).catch(() => []),
@@ -640,9 +640,8 @@ function CalendarView({ initialId = null }) {
       api.get('/api/properties', { limit: 5000, sort: 'name' }).catch(() => []),
       api.get('/api/config/settings').catch(() => ({})),
       loadAll('tasks'),
-      api.get('/api/entities', { limit: 500, sort: 'name' }).catch(() => []),
     ]);
-    return { viewings, contacts, companies, projects, properties, settings, tasks, entities };
+    return { viewings, contacts, companies, projects, properties, settings, tasks };
   }, 'calendar-page');
   useEffect(() => {
     const reload = () => data.reload();
@@ -657,7 +656,7 @@ function CalendarView({ initialId = null }) {
   const companies = data.data?.companies || [];
   const projects = data.data?.projects || [];
   const properties = data.data?.properties || [];
-  const entities = data.data?.entities || [];
+  const entities = session.entities;
   const entityName = (id) => entities.find((e) => e.id === id)?.name;
   const serverSettings = data.data?.settings || {};
   const outboundEnabled = Boolean(serverSettings?.calendar_sync?.enabled);

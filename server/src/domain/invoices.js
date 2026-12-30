@@ -1,3 +1,4 @@
+import { round2 } from '../../../src/lib/finance/payments.js';
 // Invoices in FreeAgent, one account per owning entity. An invoice raised from a property goes to
 // the FreeAgent account of the entity that owns the property on the invoice date (hard rule 1).
 // The owner's click is the approval: invoices are created as Drafts in FreeAgent and nothing is
@@ -12,7 +13,6 @@ import { ownerOn } from './records.js';
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const ITEM_TYPES = ['Services', 'Products', 'Hours', 'Days', 'Months', 'Expenses', 'Comment', ''];
 const num = (v) => (v === null || v === undefined || v === '' ? null : Number(v));
-const round2 = (n) => Math.round(n * 100) / 100;
 const idOf = (url) => String(url || '').split('/').pop();
 
 const faName = (c) => c.organisation_name || [c.first_name, c.last_name].filter(Boolean).join(' ') || c.email || 'Unnamed';

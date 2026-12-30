@@ -1,3 +1,4 @@
+import { round2 } from '../../../src/lib/finance/payments.js';
 // Lender pack (portfolio schedule, assets and liabilities) and capital allocation planner.
 // Both build on netWorth(): value = latest valuation, else purchase price.
 import { netWorth } from './networth.js';
@@ -7,7 +8,6 @@ import { liveOn, monthlyRent } from './tenancies.js';
 import { headroom, projectFunding } from './capital.js';
 import { loanPayment } from './cashflow.js';
 
-const round2 = (n) => Math.round(n * 100) / 100;
 const isCompany = (kind) => ['ltd_company', 'llp'].includes(kind);
 
 async function loadDetail(db, nw, at) {

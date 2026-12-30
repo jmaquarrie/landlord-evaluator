@@ -1,3 +1,4 @@
+import { medianRent, rentSummary } from '../../lib/statistics.js';
 // Deals > Rents: asking rents from to-let alert emails (or typed in), and the estimate the
 // digest uses for each postcode sector and bed count. Server: server/src/domain/listings.js.
 import { useState } from 'react';
@@ -69,13 +70,6 @@ function matchesPrefix(postcode, parsed) {
   return false;
 }
 
-function medianOf(nums) {
-  if (!nums.length) return null;
-  const sorted = [...nums].sort((a, b) => a - b);
-  const mid = Math.floor(sorted.length / 2);
-  return Math.round(sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2);
-}
-
 function Rents({ editing, setEditing, start, setStart, refreshKey, onRefresh }) {
   const [q, setQ] = useState({ postcode: '', beds: '', propertyType: '' });
   const [est, setEst] = useState(null);
@@ -118,24 +112,21 @@ function Rents({ editing, setEditing, start, setStart, refreshKey, onRefresh }) 
           if (t.rent_frequency === 'annual' || t.rent_frequency === 'yearly') return Math.round(amt / 12);
           return Math.round(amt);
         });
-      const rents = matchedComps.map((c) => Number(c.rent_monthly)).filter((n) => n > 0).sort((a, b) => a - b);
+      const rents = matchedComps.map((c) => Number(c.rent_monthly)).filter((n) => n > 0);
       const sectors = [...new Set(matchedComps.map((c) => c.sector).filter(Boolean))].sort();
       if (parsed.kind === 'full' && !q.propertyType) {
         const serverEst = await api.get('/api/rent-estimate', { postcode: parsed.normalized, beds: q.beds }).catch(() => null);
         if (serverEst && (serverEst.median || !rents.length)) {
-          setEst({ ...serverEst, sectors, matchingProperties: matchedProps.length, portfolioMedian: medianOf(propRents) });
+          setEst({ ...serverEst, sectors, matchingProperties: matchedProps.length, portfolioMedian: medianRent(propRents) });
           return;
         }
       }
       setEst({
         sector: parsed.normalized,
-        count: rents.length,
-        median: medianOf(rents),
-        low: rents[0] ?? null,
-        high: rents[rents.length - 1] ?? null,
+        ...rentSummary(rents),
         sectors,
         matchingProperties: matchedProps.length,
-        portfolioMedian: medianOf(propRents),
+        portfolioMedian: medianRent(propRents),
       });
     } catch (e) {
       setEst({ error: e.message });

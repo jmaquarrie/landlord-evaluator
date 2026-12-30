@@ -1,3 +1,4 @@
+import { round2 } from '../../../src/lib/finance/payments.js';
 // Goals and pace; sell vs hold per property.
 import { loadHolding, project } from './holding.js';
 import { netWorth } from './networth.js';
@@ -6,7 +7,6 @@ import { latestSettings } from './settings.js';
 import { today } from './ids.js';
 
 const num = (v) => Number(v) || 0;
-const round2 = (n) => Math.round(n * 100) / 100;
 const days = (a, b) => (Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86400000;
 const addDays = (iso, n) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
 const DOWN = new Set(['debt', 'ltv']); // goals where lower is better

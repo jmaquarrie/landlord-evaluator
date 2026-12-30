@@ -91,6 +91,29 @@ describe('per-entity access', () => {
     tokens.spouse = (await call('POST', '/api/auth/login', { email: 'spouse@example.com', password: 'joint holding writer' })).body.token;
   });
 
+  it('batches current ownership without exposing other entities, expired shares or notes', async () => {
+    const person = (await call('POST', '/api/people', { name: 'Example shareholder' }, 'owner')).body;
+    const add = (entity_id, effective_from, effective_to) => call('POST', '/api/entity-shares', {
+      entity_id, person_id: person.id, share: 1, effective_from, effective_to, notes: 'private',
+    }, 'owner');
+    const rows = [await add(ids.joint, '2024-01-01', null),
+      await add(ids.company, '2024-01-01', '2024-12-31'),
+      await add(ids.company, '2025-01-01', '2025-05-01')];
+    try {
+      for (const row of rows) expect(row.status).toBe(201);
+      const url = '/api/entity-shares?fields=summary&active_on=';
+      for (const date of ['2025-01-01', '2025-05-01']) {
+        const res = await call('GET', url + date, null, 'accountant');
+        expect(res.body.map(s => s.id)).toEqual([rows[2].body.id]);
+        expect(res.body[0]).not.toHaveProperty('notes');
+      }
+      expect((await call('GET', url + '2025-05-02', null, 'accountant')).body).toEqual([]);
+    } finally {
+      for (const row of rows) if (row.body.id) await call('DELETE', '/api/entity-shares/' + row.body.id, null, 'owner');
+      await call('DELETE', '/api/people/' + person.id, null, 'owner');
+    }
+  });
+
   it('shows members only their entities', async () => {
     const ents = await call('GET', '/api/entities', null, 'accountant');
     expect(ents.body.map((e) => e.name)).toEqual(['Company B Ltd']);

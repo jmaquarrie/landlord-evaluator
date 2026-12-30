@@ -1,9 +1,8 @@
+import { round2 } from '../../../src/lib/finance/payments.js';
 // The books, as FreeAgent has them: lines by month, category and property, bank balances and
 // what is still to explain in FreeAgent. Feeds Finance > Overview, Finance > Transactions and
 // Dashboards. For entities not connected to FreeAgent, the app's own ledger lines are used.
-import { booksEntities, booksLines, isBorrowing, isIncome } from './freeagentMirror.js';
-
-const round2 = (n) => Math.round(n * 100) / 100;
+import { booksEntities, booksLines, isBorrowing, isIncome } from './ledgerPolicy.js';
 
 export async function bookLines(db, { ids, from, to, connected }) {
   connected ??= await booksEntities(db);
