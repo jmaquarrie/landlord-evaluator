@@ -14,6 +14,8 @@ test('record actions follow the button and support keyboard navigation', async (
   await page.keyboard.type('link');
   await expect(menu.getByRole('menuitem', { name: 'Link to a record' })).toBeFocused();
   const {width, height} = page.viewportSize();
+  // The opening scale animation temporarily moves both edges. Measure the settled panel.
+  await menu.evaluate(el => Promise.all(el.getAnimations().map(animation => animation.finished)));
   const box = await menu.boundingBox();
   const trigger = await button.boundingBox();
   expect(box.x).toBeGreaterThanOrEqual(9);
