@@ -12,8 +12,8 @@ it('answers only explicit saved-brief requests, including a real zero',()=>{
 it('waits through short pauses, ends a turn on silence and bounds continuous sound',()=>{
   const capture=recorder(), silent=new Int16Array(512), speech=new Int16Array(512).fill(1000);
   for(let i=0;i<4;i++) capture(speech);
-  for(let i=0;i<29;i++)expect(capture(silent)).toBeUndefined();
-  expect(capture(silent).size).toBe(34*1024);
+  for(let i=0;i<21;i++)expect(capture(silent)).toBeUndefined();
+  expect(capture(silent).size).toBe(26*1024);
   const quiet=recorder(),long=recorder();
   for(let i=0;i<374;i++) quiet(silent);
   expect(quiet(silent)).toBeNull();

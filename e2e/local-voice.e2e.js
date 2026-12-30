@@ -15,8 +15,12 @@ test('local microphone and briefing use only NectarOS speech routes', async ({ o
     window.SpeechRecognition = class { constructor() { throw Error('Unexpected browser dictation'); } };
   });
   await page.route('**/api/maestro/brief', route => route.fulfill({json:{
-    settings:{voiceProvider:'local'}, snapshot:{facts:{},summary:'Your repair is complete.'},
+    localConfigured:true, settings:{voiceProvider:'browser'}, snapshot:{facts:{},summary:'Your repair is complete.'},
   }}));
+  await page.route('**/api/maestro/settings', route => {
+    expect(route.request().postDataJSON()).toEqual({voiceProvider:'local', localVoice:'bm_fable'});
+    return route.fulfill({json:route.request().postDataJSON()});
+  });
   await page.route('**/api/hermes/chat',route=>{chats++;return route.abort();});
   await page.route('**/api/maestro/transcribe',route=>{
     expect(route.request().postDataBuffer().length).toBeGreaterThan(16000);
@@ -24,7 +28,7 @@ test('local microphone and briefing use only NectarOS speech routes', async ({ o
     return route.fulfill({json:{text:'Read my briefing.'}});
   });
   await page.route('**/api/maestro/speak',route=>{
-    expect(route.request().postDataJSON()).toEqual({text:'Your repair is complete.',provider:'local'});
+    expect(route.request().postDataJSON()).toEqual({text:'Your repair is complete.',provider:'local',voice:'bm_fable'});
     replies++;
     const wave=Buffer.alloc(3244);
     wave.write('RIFF');
@@ -44,6 +48,9 @@ test('local microphone and briefing use only NectarOS speech routes', async ({ o
   const errors=await open('/');
   await page.evaluate(()=>window.dispatchEvent(new Event('nectar:voice-maestro')));
   const modal=page.getByRole('dialog',{name:'Property Maestro'});
+  await expect(modal).toHaveAttribute('data-theme', 'dark');
+  await modal.getByLabel('Maestro voice').selectOption('bm_fable');
+  await expect(modal.getByLabel('Maestro voice')).toHaveValue('bm_fable');
   await modal.getByRole('button',{name:'Talk',exact:true}).click();
   await expect(modal.getByText('Your repair is complete.')).toBeVisible();
   await expect.poll(()=>replies).toBe(1);

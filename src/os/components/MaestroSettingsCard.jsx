@@ -37,6 +37,11 @@ export default function MaestroSettingsCard() {
   const [ttsUrlDraft, setTtsUrlDraft] = useState(null);
   const [ttsModelDraft, setTtsModelDraft] = useState(null);
   const [ttsVoiceDraft, setTtsVoiceDraft] = useState(null);
+  useEffect(() => {
+    const reload = () => data.reload();
+    window.addEventListener('nectar:maestro-settings', reload);
+    return () => window.removeEventListener('nectar:maestro-settings', reload);
+  }, [data.reload]);
   const preview = useRef(null);
   const context = useRef(null);
   const [playing,setPlaying] = useState(false);
@@ -118,7 +123,7 @@ export default function MaestroSettingsCard() {
       info="Pulls updates across properties, letting agents, rent, compliance and tasks"
       actions={
         <div className="flex flex-wrap items-center gap-2">
-          <Button onClick={() => window.dispatchEvent(new Event('nectar:voice-maestro'))}>Open voice</Button>
+          <Button disabled={saving || playing} onClick={() => window.dispatchEvent(new Event('nectar:voice-maestro'))}>Open voice</Button>
           <RefreshButton label="Refresh brief now" busy={refreshing} onClick={refreshNow} />
         </div>
       }
@@ -194,6 +199,9 @@ export default function MaestroSettingsCard() {
           />
         </div>
 
+        {data.data?.localConfigured === false && (
+          <Notice tone="warning">George, Lewis, Daniel and Fable require the private speech worker. Start NectarOS with docker-compose.voice.yml alongside docker-compose.yml, or set MAESTRO_LOCAL_URL to your private worker.</Notice>
+        )}
         {settings.voiceProvider === 'local' && (
           <div className="space-y-2">
             <Select label="British voice" disabled={saving || playing} value={settings.localVoice}
