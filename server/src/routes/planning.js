@@ -108,7 +108,16 @@ export default async function planningRoutes(app, { db, fetchImpl = fetch }) {
       fetchImpl,
       actor: actorOf(req),
     };
-    const run = () => pushCalendarSync(db, options);
-    return req.body?.background === true ? jobs.start('outbound:' + options.days + ':' + cfg.webhookUrl, run) : run();
+    const run = async () => {
+      // Edits may have waited behind another snapshot. Respect a changed destination or switch.
+      if (req.body?.changed === true) {
+        const latest = await setting(db, 'calendar_sync');
+        if (!latest?.enabled || latest.webhookUrl !== options.webhookUrl) {
+          return { ok: false, skipped: true, reason: 'Calendar settings changed. Check the destination before syncing.' };
+        }
+      }
+      return pushCalendarSync(db, options);
+    };
+    return req.body?.background === true ? jobs.start('outbound:' + options.days + ':' + cfg.webhookUrl, run, { changed: req.body.changed === true }) : run();
   });
 }

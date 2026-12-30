@@ -1,3 +1,5 @@
+import { VAPI_RECOVERY_MS } from '../domain/recipes/vapiWindow.js';
+import { callEvidence, vapiHealth } from '../domain/recipes/vapiHealth.js';
 import { overrideOn, runOverride, sentBy, setRecipeOverride } from '../domain/sendGate.js';
 import { tableRoutes } from './dataTables.js';
 import { createOwned } from '../domain/recordOwners.js';
@@ -83,12 +85,11 @@ import {
   updateRecipe,
 } from '../domain/recipes/engine.js';
 import {
-  vapiPath, vapiCallback, recipeProviderSettings, VapiCallProvider, vapiModel, DEFAULT_VAPI_MODEL,
+  vapiPath, recipeProviderSettings, VapiCallProvider, vapiModel, DEFAULT_VAPI_MODEL,
   TwilioSmsProvider,
   answerTelegramCallback,
   createProviders,
   editTelegramMessage,
-  fetchVapiResources,
   generateMockInboundPayload,
   getProviderSecrets,
   saveProviderSecrets,
@@ -727,37 +728,15 @@ export default async function recipeRoutes(
 
   app.get('/api/recipes/vapi/status', async (req) => {
     requireOwner(accessOf(req));
-    const secrets = await getProviderSecrets(db, env);
-    const cfg = await recipeProviderSettings(db,env);
-    const calendar = await setting(db, 'calendar_sync') || {};
-    const { rows: [last] } = await db.query(`SELECT max(verified_report_at) AS report,
-      max(verified_report_at) FILTER (WHERE jsonb_array_length(transcript)>0) AS transcript,
-      -- Finished calls found by history sync whose signed report never came. Allow it time to arrive.
-      count(*) FILTER (WHERE history_only AND started_at > now() - interval '7 days'
-        AND started_at + make_interval(secs => duration_sec) < now() - interval '15 minutes')::int AS undelivered,
-      count(*) FILTER (WHERE verified_report_at > now() - interval '7 days')::int AS delivered
-      FROM call_records WHERE provider='vapi' AND status<>'queued'`);
-    const status = {
-      configured: Boolean(secrets.vapiApiKey), assistants: [], phoneNumbers: [],
-      callback: vapiCallback(publicUrl(db, env)), last,
-      checks: [
-        ['Calls', cfg.calls === 'vapi' ? 'Live provider selected' : 'Simulated'],
-        ['Call results', vapiCallback(publicUrl(db, env)) && secrets.vapiWebhookSecret ? 'Sent by Vapi' : runRecipes ? 'Fetched from Vapi' : 'Recipe worker is off'],
-        ['Recipe worker', runRecipes ? 'Enabled' : 'Off'],
-        ['Mail', cfg.email === 'hermes' && env.MAIL_WEBHOOK_URL ? 'Hermes webhook set' : 'Hermes approval queue'],
-        ['Calendar', !calendar.enabled ? 'Sync off' : calendar.syncBookings ? 'Includes confirmed bookings' : 'Booking sync off'],
-      ],
-    };
-    if (!status.configured) return status;
-    try {
-      Object.assign(status, await fetchVapiResources({ apiKey: secrets.vapiApiKey, fetchImpl }));
-      for (const [label,id,resources] of [
-        ['Phone number',cfg.vapiPhoneNumberId,status.phoneNumbers],
-        ['Outbound assistant',cfg.vapiAssistantId,status.assistants],
-        ['Inbound assistant',cfg.vapiInboundAssistantId,status.assistants],
-      ]) status.checks.push([label, !id ? (resources===status.phoneNumbers ? 'Missing' : 'Built-in') :
-        resources.some(r=>r.id===id) ? 'Found' : 'Not found in response']);
-    } catch (err) { status.error = err.message; }
+    const check = req.query?.check !== '0';
+    const status = await vapiHealth({ db, env, fetchImpl, check, runRecipes });
+    if (!check) return status;
+    const [last, cfg, calendar] = await Promise.all([callEvidence(db), recipeProviderSettings(db, env), setting(db, 'calendar_sync')]);
+    status.last = last;
+    status.checks.push(
+      ['Mail', cfg.email === 'hermes' && env.MAIL_WEBHOOK_URL ? 'Hermes webhook set' : 'Hermes approval queue'],
+      ['Calendar', !calendar?.enabled ? 'Sync off' : !calendar.webhookUrl ? 'Missing webhook' : calendar.syncBookings ? 'Includes confirmed bookings' : 'Booking sync off'],
+    );
     return status;
   });
 
@@ -2055,7 +2034,7 @@ export default async function recipeRoutes(
       collecting = true;
       try {
         await keepMissedCalls(db);
-        if (!(await db.query("SELECT 1 FROM call_records WHERE provider = 'vapi' AND status = 'queued' AND started_at > now() - interval '1 day' LIMIT 1")).rows.length) return;
+        if (!(await db.query("SELECT 1 FROM call_records WHERE provider = 'vapi' AND status = 'queued' AND started_at > $1 LIMIT 1", [new Date(Date.now() - VAPI_RECOVERY_MS).toISOString()])).rows.length) return;
         const providers = await providersFor(false, null);
         await collectFinishedCalls(db, { vapi: providers.calls, onReport: (r) => finishVapiCall(r, { providers, baseUrl: publicUrl(db, env) }), onError: (err) => app.log?.warn?.(err, 'Could not get a call result from Vapi') });
       } catch (err) {

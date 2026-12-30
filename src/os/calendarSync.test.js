@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { api } from './api.js';
-import { syncCalendar } from './calendarSync.js';
+import { syncCalendar, syncCalendarEdit } from './calendarSync.js';
 
 vi.mock('./api.js', () => ({ api: { post: vi.fn(), get: vi.fn() } }));
 afterEach(() => { vi.useRealTimers(); vi.resetAllMocks(); });
@@ -21,4 +21,11 @@ it('does not report success or retry if the initial response was lost', async ()
   api.post.mockRejectedValueOnce({ status: 502 });
   await expect(syncCalendar('outbound')).rejects.toThrow('Check the last n8n execution');
   expect(api.post).toHaveBeenCalledTimes(1);
+});
+
+it('uses a background receipt for calendar edits and reports a rejected webhook', async () => {
+  api.post.mockResolvedValueOnce({ ok: false, status: 502 });
+  await expect(syncCalendarEdit()).rejects.toThrow('n8n');
+  expect(api.post).toHaveBeenCalledWith('/api/calendar/sync-outbound', { background: true, changed: true });
+  expect(api.post).toHaveBeenCalledOnce();
 });

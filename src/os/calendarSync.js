@@ -12,7 +12,9 @@ export async function syncCalendar(direction, options = {}) {
   }
   if (!state.job) return state;
   const job = state.job;
-  for (let i = 0; i < 60; i++) {
+  // A change may be waiting behind an in-progress outbound snapshot.
+  const attempts = direction === 'outbound' && options.changed ? 110 : 60;
+  for (let i = 0; i < attempts; i++) {
     await new Promise((resolve) => setTimeout(resolve, i ? 1000 : 300));
     try {
       state = await api.get('/api/calendar/sync-status/' + job);
@@ -24,4 +26,11 @@ export async function syncCalendar(direction, options = {}) {
     if (!state.pending) return state.result;
   }
   throw new Error(unknown);
+}
+
+// A local save can succeed while its calendar delivery fails.
+export async function syncCalendarEdit() {
+  const result = await syncCalendar('outbound', { changed: true });
+  if (result?.skipped) throw new Error(result.reason || 'Calendar sync is off.');
+  if (!result?.ok) throw new Error('Check the last calendar execution in n8n before trying again.');
 }

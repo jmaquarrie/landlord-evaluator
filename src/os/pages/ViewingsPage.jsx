@@ -8,6 +8,7 @@ import { dayMonth, todayIso } from '../format.js';
 import { useKept } from '../../lib/remembered.js';
 import { viewingChecklist } from '../../lib/viewing.js';
 import { captureScope, pendingViewing, saveInspection } from '../../lib/offlineQueue.js';
+import { syncCalendarEdit } from '../calendarSync.js';
 import { showToast } from '../toast.js';
 import { api, loadAll, useLoad, request } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
@@ -24,6 +25,13 @@ import { CALL_READ_NOTE, useCallDetails } from '../useCallDetails.js';
 import { useStore } from '../../state/store.jsx';
 
 import FormModal, { Fields, More, Rows } from '../components/FormModal.jsx';
+
+function sendCalendarEdit() {
+  syncCalendarEdit().catch(error => {
+    showToast(`Saved in NectarOS. Calendar delivery not confirmed. ${error.message}`, { tone: 'warning', duration: 10000 });
+  });
+}
+
 
 const NEW_DEAL = 'new';
 
@@ -244,7 +252,7 @@ function ScheduleModal({ initialType, emailId, fromCall, dateIso, startTime, ent
         owner_user_id: ownerId,
       });
       if (outboundEnabled) {
-        api.post('/api/calendar/sync-outbound', {}).catch(() => {});
+        sendCalendarEdit();
       }
       onCreated(created);
     } catch (err) {
@@ -389,7 +397,7 @@ function ViewingDetailModal({ viewing, entities, contacts, companies, projects, 
         });
       }
       if (outboundEnabled && !synced) {
-        api.post('/api/calendar/sync-outbound', {}).catch(() => {});
+        sendCalendarEdit();
       }
       onUpdated(updated);
     } catch (e) {
@@ -462,7 +470,7 @@ function ViewingDetailModal({ viewing, entities, contacts, companies, projects, 
     try {
       await api.del(`/api/viewings/${viewing.id}`);
       if (outboundEnabled && !synced) {
-        api.post('/api/calendar/sync-outbound', {}).catch(() => {});
+        sendCalendarEdit();
       }
       onDeleted(viewing.id);
     } catch (e) {

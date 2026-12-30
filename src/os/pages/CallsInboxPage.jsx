@@ -199,7 +199,7 @@ function CallsInboxView({ routeCallId }) {
   );
   const { phone: summaryLoad } = useInboxCounts();
   const vapiStatus = useLoad(
-    () => (session.isOwner && session.can('recipes') ? api.get('/api/recipes/vapi/status').catch(() => null) : Promise.resolve(null)),
+    () => (session.isOwner && session.can('recipes') ? api.get('/api/recipes/vapi/status', { check: 0 }).catch(() => null) : Promise.resolve(null)),
     'calls-page-vapi-status',
   );
 
@@ -296,12 +296,12 @@ function CallsInboxView({ routeCallId }) {
           onClear={hasFilters ? resetFilters : undefined}
         />
 
-        {(vapiStatus.data && !vapiStatus.data.configured) || notice || error || callsLoad.error ? (
+        {(vapiStatus.data && (!vapiStatus.data.configured || vapiStatus.data.issues?.length > 0)) || notice || error || callsLoad.error ? (
           <div className="space-y-2 border-b border-line px-3 py-2 sm:px-5">
-            {vapiStatus.data && !vapiStatus.data.configured && (
+            {vapiStatus.data && (!vapiStatus.data.configured || vapiStatus.data.issues?.length > 0) && (
               <Notice tone="neutral">
-                AI calls are not connected, so only calls made or logged here show.{' '}
-                {session.isAdmin && <a href="#/settings/recipes" className="font-medium text-ink underline decoration-edge underline-offset-2">Connect Vapi</a>}
+                {vapiStatus.data.issues?.[0] || 'AI calls are not connected.'}{' '}
+                {session.isAdmin && <a href="#/settings/recipes" className="font-medium text-ink underline decoration-edge underline-offset-2">Check Vapi settings</a>}
               </Notice>
             )}
             {notice && <Notice tone="success">{notice}</Notice>}
