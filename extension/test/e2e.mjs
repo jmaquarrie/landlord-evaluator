@@ -2,10 +2,11 @@
 // Needs Playwright with Chromium (not a project dependency). From the repo root:
 //   npm run server &            # API on :8787, in-memory database
 //   node extension/test/e2e.mjs
+// Two-step sign-in gets switched on for the test account, so start a fresh server for each run.
 // It loads a copy of the extension with a fixed id and access to every site, signs in, reads each
 // sample page through the real popup and saves it, then checks the deal on the server.
 import { createRequire } from 'node:module';
-import { createServer } from 'node:http';
+import { createServer, request } from 'node:http';
 import { cp, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { generateKeyPairSync, createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
@@ -17,15 +18,24 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const API = process.env.NECTAROS_URL || 'http://127.0.0.1:8787';
 const EMAIL = 'owner@example.test';
 const PASSWORD = 'e2e-test-password-1';
+const { codeAt } = await import('../../server/src/domain/twoStep.js');
 const assert = (ok, msg) => { if (!ok) throw new Error(`FAIL: ${msg}`); console.log(`ok - ${msg}`); };
 
-// Owner account (first run only; a second run just signs in).
+// Owner account (two-step sign-in must be off, so a new server).
 await fetch(`${API}/api/auth/setup`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: EMAIL, password: PASSWORD, name: 'Test Owner' }) });
 
 // Sample pages on a local port.
 const pages = createServer(async (req, res) => {
   try { res.end(await readFile(path.join(here, path.basename(req.url)))); } catch { res.statusCode = 404; res.end(); }
 }).listen(8099);
+
+// NectarOS behind a sign-in page on another site, as Cloudflare Access does it: no pass, no entry.
+const target = new URL(API);
+const GATE = 'http://localhost:8098';
+const gate = createServer((req, res) => {
+  if (!/PASS=yes/.test(req.headers.cookie || '')) { res.writeHead(302, { location: 'https://login.example.invalid/' }); res.end(); return; }
+  req.pipe(request({ host: target.hostname, port: target.port, path: req.url, method: req.method, headers: req.headers }, (r) => { res.writeHead(r.statusCode, r.headers); r.pipe(res); }));
+}).listen(8098);
 
 // Copy of the extension with a fixed id and every host allowed (no permission prompts in a test).
 const dir = await mkdtemp(path.join(tmpdir(), 'nectaros-ext-'));
@@ -35,7 +45,7 @@ const der = publicKey.export({ type: 'spki', format: 'der' });
 const id = [...createHash('sha256').update(der).digest('hex').slice(0, 32)].map((c) => String.fromCharCode(97 + parseInt(c, 16))).join('');
 const manifest = JSON.parse(await readFile(path.join(dir, 'manifest.json'), 'utf8'));
 manifest.key = der.toString('base64');
-manifest.host_permissions = ['<all_urls>'];
+manifest.host_permissions = ['http://127.0.0.1/*', 'http://localhost/*', 'https://mail.google.com/*', 'https://api.postcodes.io/*'];
 await writeFile(path.join(dir, 'manifest.json'), JSON.stringify(manifest));
 
 const ctx = await chromium.launchPersistentContext('', {
@@ -54,6 +64,45 @@ try {
   await options.click('#sign-in');
   await options.waitForFunction(() => /Signed in/.test(document.getElementById('status').textContent));
   assert(true, 'signs in');
+
+  // Two-step sign-in, through the sign-in page. The app is open in the same browser throughout.
+  const post = async (url, body, bearer) => (await fetch(`${API}${url}`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(bearer ? { Authorization: `Bearer ${bearer}` } : {}) }, body: JSON.stringify(body) })).json();
+  const said = async (re) => {
+    await options.waitForFunction((x) => new RegExp(x).test(document.getElementById('status').textContent), re.source, { timeout: 8000 })
+      .catch(async () => { throw new Error(`FAIL: wanted ${re}, got "${await options.textContent('#status')}"`); });
+    assert(true, `says "${(await options.textContent('#status')).trim()}"`);
+  };
+  const appSession = (await post('/api/auth/login', { email: EMAIL, password: PASSWORD })).token;
+  const { key } = await post('/api/auth/two-step/begin', { password: PASSWORD }, appSession);
+  const step = Math.floor(Date.now() / 30000);
+  const { recovery } = await post('/api/auth/two-step/confirm', { code: codeAt(key, step - 1) }, appSession);
+  assert(recovery?.length === 8, 'two-step sign-in is on for the account');
+  await options.click('#sign-out');
+  await said(/Signed out/);
+  await options.fill('#server', GATE);
+  await options.click('#save-server');
+  await said(/has its own sign-in page/);
+  assert(await options.getAttribute('#status a', 'href') === GATE, 'links to the sign-in page');
+  if (process.env.SHOTS) await options.screenshot({ path: path.join(process.env.SHOTS, 'sign-in-page.png') });
+  await ctx.addCookies([
+    { name: 'PASS', value: 'yes', url: GATE, httpOnly: true, sameSite: 'Lax' },
+    { name: 'nectar_session', value: appSession, url: GATE, httpOnly: true, sameSite: 'Lax' },
+  ]);
+  await options.click('#save-server');
+  await said(/Connected\. Now sign in/);
+  await options.fill('#email', EMAIL);
+  await options.fill('#password', PASSWORD);
+  assert(await options.isHidden('#code'), 'no code box until it is needed');
+  await options.click('#sign-in');
+  await said(/Enter the code from your authenticator app/);
+  if (process.env.SHOTS) await options.screenshot({ path: path.join(process.env.SHOTS, 'code.png') });
+  await options.fill('#code', '000000');
+  await options.press('#code', 'Enter');
+  await said(/That code is wrong/);
+  await options.fill('#code', codeAt(key, Math.floor(Date.now() / 30000)));
+  await options.click('#sign-in');
+  await said(/^Signed in\./);
+  assert((await ctx.cookies(GATE)).find((c) => c.name === 'nectar_session')?.value === appSession, 'the app stays signed in as it was');
 
   const token = (await options.evaluate(() => chrome.storage.local.get('token'))).token;
   const read = async (file) => {
@@ -129,4 +178,5 @@ try {
 } finally {
   await ctx.close();
   pages.close();
+  gate.close();
 }

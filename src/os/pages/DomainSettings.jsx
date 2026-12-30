@@ -97,7 +97,7 @@ export default function DomainSettings() {
             <li>/portal/* — expiring upload links for contractors, tenants, and certificates</li>
           </ul>
           <p><strong>Keep protected behind Cloudflare Access (never bypass):</strong> <code className="font-mono text-xs">/</code> and <code className="font-mono text-xs">/api/*</code>. FreeAgent/Google OAuth callbacks, Passkeys, Push Actions, and PWA Share Target all run from your own signed-in browser or phone, so they work behind Access without bypassing it.</p>
-          <p>Hermes, n8n and the Chrome extension cannot get past Cloudflare Access. Fill in the home network address above for Hermes and n8n, and keep that address in the extension's own settings.</p>
+          <p>Hermes and n8n cannot get past Cloudflare Access, so fill in the home network address above for them. The Chrome extension can use the domain: it goes through once you have signed in to the domain in the same browser.</p>
         </div>
       </Card>
     </>

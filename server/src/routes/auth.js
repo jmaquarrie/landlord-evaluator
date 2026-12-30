@@ -372,7 +372,12 @@ function appendSetCookie(reply, cookieStr) {
   else reply.header('set-cookie', [String(prev), cookieStr]);
 }
 
+// The Chrome extension keeps its own token. Its calls carry this browser's cookies, so without this its
+// sign-in and sign-out would replace or end the app's own session in the same browser.
+const keepsOwnToken = (req) => req?.headers?.['x-actor'] === 'extension';
+
 export function setSessionCookie(reply, token, req) {
+  if (keepsOwnToken(req)) return;
   const isHttps = req?.protocol === 'https' || req?.headers?.['x-forwarded-proto'] === 'https';
   appendSetCookie(reply, [
     `nectar_session=${encodeURIComponent(token)}`,
@@ -385,6 +390,7 @@ export function setSessionCookie(reply, token, req) {
 }
 
 export function clearSessionCookie(reply, req) {
+  if (keepsOwnToken(req)) return;
   const isHttps = req?.protocol === 'https' || req?.headers?.['x-forwarded-proto'] === 'https';
   appendSetCookie(reply, [
     'nectar_session=',

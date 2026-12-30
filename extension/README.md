@@ -15,9 +15,10 @@ agent websites.
    **Load unpacked** and pick the `extension` folder.
 3. Pin it: click the jigsaw icon in the toolbar, then the pin next to **NectarOS deal capture**.
 4. Right-click the NectarOS button > **Options** (it also opens from the popup's **Settings** link):
-   - **NectarOS address**: `http://192.168.1.152:8787` (or wherever NectarOS runs), then
-     **Save and test**. Chrome asks once to let the extension reach that address: allow it.
-   - **Sign in** with your NectarOS email and password. Only owners can add deals. The password is
+   - **NectarOS address**: `http://192.168.1.152:8787` at home, or your own domain such as
+     `https://app.example.com` to use it anywhere, then **Save and test**. Chrome asks once to let the extension reach that address: allow it.
+   - **Sign in** with your NectarOS email and password. If two-step sign-in is on, a box
+     for the code from your authenticator app appears next. Only owners can add deals. The password is
      not stored; the extension keeps a 30-day sign-in on this computer. Or paste the server's
      `API_TOKEN` under "Use the automation token instead" (never expires).
 5. Open any listing and click the NectarOS button.
@@ -57,14 +58,22 @@ address. Check the fields and click **Push to NectarOS**:
 - **Also save this email to their timeline** logs the message on the contact (as before), and
   **Push future emails** adds them to the addresses Hermes/n8n reads into the NectarOS inbox.
 
-It only works while Chrome can reach the server: on your home network, or over your VPN.
+It works wherever Chrome can reach the address you set: a home network address only at home or over
+your VPN, your own domain anywhere.
+
+**A domain behind Cloudflare Access** (or another sign-in page): the extension uses this browser's
+own pass, so open the domain in Chrome and sign in there first. When that pass runs out the extension
+says so, with a link to sign in again.
 
 ## Troubleshooting
 
 | Message | Fix |
 | --- | --- |
 | Can't reach NectarOS at … | Check you're on the home network and the server is up (`http://192.168.1.152:8787/api/health` should show `{"ok":true}`). |
+| … has its own sign-in page | Click **Sign in there**, sign in, then try again. |
+| Something answers …, but it isn't NectarOS | The address is wrong. Copy it from the browser's address bar with NectarOS open. |
 | Chrome needs your OK to reach … | Click **Allow**. You changed the address, or the permission was removed. |
+| Enter the code from your authenticator app | Type the six figures, or a recovery code. Each code works once. |
 | Sign in first / Session expired | Sign in again in Options (sign-ins last 30 days). |
 | Only an owner can do this | Sign in as an owner, or use the automation token. |
 | Couldn't read this page | Chrome doesn't let extensions read its own pages (`chrome://`, the Web Store). Use a normal listing page. |
