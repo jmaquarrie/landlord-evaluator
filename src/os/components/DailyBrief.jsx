@@ -1,6 +1,6 @@
 // Today's few most important things, ranked on the server by fixed rules (domain/brief.js), with the full list behind them.
 import { useEffect, useState } from 'react';
-import { Button, Glyph, Notice, Tag, TextButton, cx } from '../../components/ui.jsx';
+import { Button, Glyph, Heading, Notice, Tag, TextButton, cx } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { ActionsMenu, ErrorNotice, Loading } from '../components.jsx';
 import { dueLabel } from '../format.js';
@@ -52,7 +52,7 @@ function BriefRow({ item, busy, onAnswer, on }) {
  * @param {{ Card: any, section: string, title: string, filter: object, count: number, children: any }} props
  * `Card` is Today's own folding card and `section` the name it is saved under, `children` the full list.
  */
-export default function DailyBrief({ Card, section, title, filter, count, on, children }) {
+export default function DailyBrief({ Card, section, title, filter, count, on, children, focus = false }) {
   const brief = useLoad(() => api.get('/api/brief', filter), `brief-${JSON.stringify(filter)}`, { remember: true });
   const [all, setAll] = useState(false);
   const [said, setSaid] = useState(null);
@@ -76,9 +76,11 @@ export default function DailyBrief({ Card, section, title, filter, count, on, ch
   const wholeProject = () => change(() => api.post(`/api/brief/answer/${encodeURIComponent(said.id)}/project`, {}));
 
   const items = brief.data?.items || [];
-  if (brief.data && !items.length && !count && !said) return null;
+  if (!focus && brief.data && !items.length && !count && !said) return null;
+  const rows = focus && !all ? items.slice(0, 3) : items;
+  const Container = focus ? FocusPriorities : Card;
   return (
-    <div className="h-full"><Card section={section} title={<>{title}{count > 0 && <Tag tone="neutral" className="tabular-nums">{count}</Tag>}</>} info="Ranked by legal risk, deadline and money, using fixed rules.">
+    <div><Container section={section} title={<>{title}{!focus && count > 0 && <Tag tone="neutral" className="tabular-nums">{count}</Tag>}</>} info="Ranked by legal risk, deadline and money, using fixed rules.">
       <ErrorNotice error={error || brief.error} onRetry={reload} />
       {said && (
         <div className="mb-2"><Notice>
@@ -92,13 +94,20 @@ export default function DailyBrief({ Card, section, title, filter, count, on, ch
       )}
       {brief.loading && !brief.data ? <Loading /> : (
         <>
-          {items.length > 0 ? <ul className="divide-y divide-line">{items.map((i) => <BriefRow key={i.key} item={i} busy={busy} onAnswer={answer} on={on} />)}</ul>
+          {items.length > 0 ? <ul className="divide-y divide-line">{rows.map((i) => <BriefRow key={i.key} item={i} busy={busy} onAnswer={answer} on={on} />)}</ul>
             : count > 0 ? <div className="mt-1">{children}</div>
             : brief.data && <p className="text-sm text-muted">Nothing to put first today.</p>}
-          {items.length > 0 && count > 0 && <TextButton aria-expanded={all} onClick={() => setAll((v) => !v)} className="mt-2.5">{all ? 'Show less' : `Show all (${count})`}</TextButton>}
+          {items.length > 0 && (count > 0 || (focus && items.length > 3)) && <TextButton aria-expanded={all} onClick={() => setAll((v) => !v)} className="mt-2.5">{all ? 'Show less' : focus ? 'View all priorities' : `Show all (${count})`}</TextButton>}
           {items.length > 0 && all && <div className="mt-1.5 border-t border-line pt-1.5">{children}</div>}
         </>
       )}
-    </Card></div>
+    </Container></div>
   );
+}
+
+function FocusPriorities({ title, children }) {
+  return <>
+    <Heading as="h2">{title}</Heading>
+    {children}
+  </>;
 }

@@ -181,7 +181,11 @@ describe('attention rules', () => {
     await db.query(`INSERT INTO recipe_step_runs (id, run_id, step_id, status, output, error, created_at) VALUES
       ('s1', 'now', 'a', 'succeeded', '{"to":"agent@example.test","subject":"Gas check"}', NULL, now() - interval '1 minute'), ('s2', 'now', 'b', 'waiting', NULL, NULL, now()),
       ('s3', 'old2', 'a', 'failed', NULL, 'Mailbox refused it', now())`);
-    const { recent } = await todaySummary(db, FULL_ACCESS, {}, NOW);
+    await db.query("UPDATE recipe_runs SET finished_at=$1 WHERE id IN ('old5','practice')", [NOW]);
+    await db.query("UPDATE recipe_step_runs SET wake_at=$1 WHERE id='s2'", [new Date(NOW.getTime() + 3600000)]);
+    const { recent, automation } = await todaySummary(db, FULL_ACCESS, { view: 'focus' }, NOW);
+    expect(automation).toMatchObject({ completed: 1, next: { id: 'now', name: 'Gas safety chase' } });
+    expect((await todaySummary(db, FULL_ACCESS, { view: 'focus', entity_id: other.id }, NOW)).automation).toEqual({completed: 0, next: null});
     expect(recent.map((r) => r.id)).toEqual(['now', 'old2', 'old3', 'old4', 'old5']);
     expect(recent[0]).toMatchObject({ recipe_name: 'Gas safety chase', property_name: '12 Sample Street', status: 'waiting',
       done: [{ name: 'Ask the agent', text: null }], next: [{ name: 'Wait a week' }, { name: 'Chase', text: null }] });

@@ -107,6 +107,7 @@ describe('GET /api/today/briefing', () => {
     expect(b.totals.bankCash).toBe(70000);
     expect(b.totals.reserve).toBe(21000); // 5% of 240k and of 180k
     expect(b.totals.propertyCount).toBe(2);
+    expect(b.occupancy).toEqual({ total: 2, let: 1, vacant: [{ id: ids.propB, name: '8 Park Avenue' }] });
     expect(b.totals.equity).toBe(300000); // (240k - 120k) + 180k
     expect(b.totals.value).toBe(420000);
     expect(b.totals.debt).toBe(120000);

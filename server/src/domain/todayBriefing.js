@@ -335,19 +335,22 @@ export async function todayBriefing(
     });
   }
 
+  const occupancy = canProperties ? { total: propRowsForWatch.length, let: 0, vacant: [] } : null;
   // 4. Vacant properties & rent below target (gated by 'properties')
   if (canProperties) {
     const liveByProperty = groupBy(liveOn(tenancies, on), 'property_id');
     const byProperty = groupBy(projects, 'property_id');
     for (const p of propRowsForWatch) {
       const propLive = liveByProperty.get(p.id) || [];
+      if (propLive.length) occupancy.let += 1;
       const propertyProjects = byProperty.get(p.id) || [];
       const rents = propLive.map(monthlyRent);
       const liveRent = rents.length && rents.every((x) => x != null) ? rents.reduce((s, v) => s + v, 0) : null;
       const target = propertyProjects.find(pr => pr.plan?.rent)?.plan.rent ?? null;
       const hasActiveProject = propertyProjects.some(pr => pr.active && pr.buying);
 
-      if (!propLive.length && (p.status === 'vacant' || (!NON_VACANT_STATUSES.has(p.status) && !hasActiveProject))) {
+      if (!propLive.length && (p.status === 'void' || p.status === 'vacant' || (!NON_VACANT_STATUSES.has(p.status) && !hasActiveProject))) {
+        occupancy.vacant.push({ id: p.id, name: p.name });
         watchlist.push({
           key: `vacant:${p.id}`,
           kind: 'vacant',
@@ -403,6 +406,7 @@ export async function todayBriefing(
     month: curYm,
     scope: { type: scopeType, id: scopeId, label: scopeLabel },
     totals,
+    occupancy,
     rent,
     entities,
     properties,
