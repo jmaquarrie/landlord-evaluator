@@ -1,11 +1,11 @@
 import { tagTone } from '../../lib/inboxTag.js';
-import { navigate } from '../../router.js';
 // WhatsApp inbox: view threads linked to contacts and properties, configure webhook/n8n/Cloud API,
 // and send replies, straight away or after an approval, as Settings › Message approval says.
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Button, Card, Field, Heading, Input, Modal, Picker, Tag, TextArea, TextButton, Toggle, cx,
+  BackLink, Button, Card, Field, Heading, Input, Modal, Picker, Tag, TextArea, TextButton, Toggle, cx,
 } from '../../components/ui.jsx';
+import { navigate } from '../../router.js';
 import { api, useLoad } from '../api.js';
 import { ErrorNotice, Loading, PageHeader, RequireServer } from '../components.jsx';
 import { ListFrame } from '../components/ListBar.jsx';
@@ -202,13 +202,13 @@ function LogMessageModal({ open, onClose, onSaved, contacts, properties }) {
             <option value="out">Sent (outbound)</option>
           </Picker>
         </Field>
-        <Field label="Sender name (optional)">
+        <Field label="Sender name">
           <Input value={senderName} onChange={(e) => setSenderName(e.target.value)} placeholder="e.g. Sam Tenant" list="wa-contacts" />
           <datalist id="wa-contacts">
             {(contacts || []).map((c) => <option key={c.id} value={c.name} />)}
           </datalist>
         </Field>
-        <Field label="Property (optional)">
+        <Field label="Property">
           <Picker value={propertyId} onChange={(e) => setPropertyId(e.target.value)}>
             <option value="">No property linked</option>
             {(properties || []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
@@ -244,7 +244,7 @@ function WhatsappInner({ phoneParam }) {
   );
 
   useEffect(() => {
-    if (phoneParam) setSelected(decodeURIComponent(phoneParam));
+    setSelected(phoneParam ? decodeURIComponent(phoneParam) : null);
   }, [phoneParam]);
 
   // A message arriving, or a reply sent or refused, shows without a refresh.
@@ -313,9 +313,29 @@ function WhatsappInner({ phoneParam }) {
   };
 
   const all = threads.data || [];
+  const currentSummary = useMemo(() => all.find((t) => t.thread_phone === selected) || null, [all, selected]);
+  const currentUnread = Number(currentSummary?.unread_count || 0) > 0;
+  const currentArchived = (currentSummary?.status || activeThread.data?.status) === 'archived';
+  const selectThread = (phone) => {
+    setSelected(phone);
+    navigate(phone ? `/whatsapp/${encodeURIComponent(phone)}` : '/whatsapp');
+  };
+  const autoMarkedRef = useRef('');
+  useEffect(() => {
+    if (!selected) {
+      autoMarkedRef.current = '';
+      return;
+    }
+    if (currentUnread && autoMarkedRef.current !== selected) {
+      autoMarkedRef.current = selected;
+      api.patch(`/api/whatsapp/threads/${encodeURIComponent(selected)}`, { status: 'read' })
+        .then(() => threads.reload())
+        .catch(() => {});
+    }
+  }, [selected, currentUnread, threads.reload]);
+
   const list = useMemo(() => filterThreads(threads.data || [], filter).filter((t) => !tagFilter || t.tags?.includes(tagFilter)), [threads.data, filter, tagFilter]);
   const picked = list.filter((t) => checked.includes(t.thread_phone));
-  const active = all.find((t) => t.thread_phone === selected);
   const [updating, setUpdating] = useState(false);
   const apply = async (patch) => {
     setUpdating(true);
@@ -333,10 +353,10 @@ function WhatsappInner({ phoneParam }) {
       <PageHeader
         title="WhatsApp"
         menu={[
-          selected && active && !active.contact_id && session.can('contacts') && {
-            label: 'Create contact', icon: 'people', onClick: () => navigate('/contacts?' + new URLSearchParams({ new: 'contact', phone: selected, name: active.sender_name || '' })),
+          currentSummary && !currentSummary.contact_id && session.can('contacts') && {
+            label: 'Create contact', icon: 'people', onClick: () => navigate('/contacts?' + new URLSearchParams({ new: 'contact', phone: selected, name: currentSummary.sender_name || '' })),
           },
-          session.isAdmin && { label: 'WhatsApp setup', icon: 'settings', onClick: () => setSetupOpen(true) },
+          session.isAdmin && { label: 'Setup', icon: 'settings', onClick: () => setSetupOpen(true) },
         ]}
         main={session.isAdmin && { label: 'Log message', onClick: () => setLogOpen(true) }}
       />
@@ -364,7 +384,7 @@ function WhatsappInner({ phoneParam }) {
         <div className="lg:grid lg:min-h-[calc(100dvh-105px)] lg:grid-cols-[360px_minmax(0,1fr)]">
           <aside className={cx('min-w-0 lg:flex lg:flex-col lg:border-r lg:border-line', selected && 'max-lg:hidden')}>
             {list.length > 0 && <div className="flex flex-wrap items-center gap-2 px-3 py-2">
-              <input type="checkbox" className="h-4 w-4 accent-brand" aria-label="Select all conversations"
+              <input type="checkbox" className="h-6 w-6 accent-brand" aria-label="Select all conversations"
                 checked={picked.length === list.length} ref={(el) => { if (el) el.indeterminate = !!picked.length && picked.length < list.length; }}
                 onChange={(e) => setChecked(e.target.checked ? list.map((t) => t.thread_phone) : [])} />
               <InboxCount n={list.length} one="conversation" />
@@ -381,7 +401,7 @@ function WhatsappInner({ phoneParam }) {
               <p className="p-4 text-sm text-muted">
                 {all.length > 0
                   ? filtered ? 'No conversations match these filters.' : 'Nothing active. Older conversations are under Archived.'
-                  : <>No WhatsApp messages logged yet.{session.isAdmin ? ' Configure the webhook in Setup or log a message manually.' : ''}</>}
+                  : <>No WhatsApp messages logged yet.{session.isAdmin ? ' Configure the webhook in ⋯ › Setup or log a message manually.' : ''}</>}
               </p>
             ) : (
               <ul className="divide-y divide-line border-b border-line lg:flex-1 lg:overflow-y-auto">
@@ -390,11 +410,11 @@ function WhatsappInner({ phoneParam }) {
                   const title = t.contact_name || t.sender_name || t.thread_phone;
                   return (
                     <li key={t.thread_phone} className="flex items-start">
-                      <input type="checkbox" aria-label={'Select ' + title} checked={checked.includes(t.thread_phone)} className="ml-3 mt-3 h-4 w-4 shrink-0 accent-brand"
+                      <input type="checkbox" aria-label={'Select ' + title} checked={checked.includes(t.thread_phone)} className="ml-3 mt-3 h-6 w-6 shrink-0 accent-brand"
                         onChange={(e) => setChecked(e.target.checked ? [...checked, t.thread_phone] : checked.filter((id) => id !== t.thread_phone))} />
                       <button
                         type="button"
-                        onClick={() => setSelected(t.thread_phone)}
+                        onClick={() => selectThread(t.thread_phone)}
                         className={cx(
                           'flex min-w-0 flex-1 items-start justify-between gap-2 px-3 py-2.5 text-left transition sm:px-4',
                           isActive ? 'bg-brand-soft/45 shadow-[inset_2px_0_0_rgb(var(--brand))]' : 'hover:bg-paper/60',
@@ -427,42 +447,54 @@ function WhatsappInner({ phoneParam }) {
               <div className="flex min-w-0 flex-1 flex-col">
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-3 py-3 sm:px-5">
                   <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className="lg:hidden">
-                        <TextButton onClick={() => setSelected(null)}>Back</TextButton>
-                      </span>
-                      <Heading as="h2" size="section" className="truncate">
-                        {activeThread.data?.contact_name || activeThread.data?.sender_name || selected}
-                      </Heading>
+                    <div className="lg:hidden">
+                      <BackLink href="#/whatsapp">WhatsApp</BackLink>
                     </div>
+                    <Heading as="h2" size="section" className="truncate">
+                      {activeThread.data?.contact_name || activeThread.data?.sender_name || selected}
+                    </Heading>
                     <p className="text-xs leading-snug text-muted">{selected}</p>
                   </div>
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <Button onClick={() => patchThread({ status: 'read' }, 'Marked as read.')}>Mark read</Button>
-                    <Button onClick={() => patchThread({ status: 'archived' }, 'Thread archived.')}>Archive</Button>
+                    {currentUnread && <Button onClick={() => patchThread({ status: 'read' }, 'Marked as read.')}>Mark read</Button>}
+                    {currentArchived
+                      ? <Button onClick={() => patchThread({ status: 'read' }, 'Thread restored.')}>Restore</Button>
+                      : <Button onClick={() => patchThread({ status: 'archived' }, 'Thread archived.')}>Archive</Button>}
                   </div>
                 </div>
 
                 <div className="grid gap-2.5 border-b border-line bg-paper/40 px-3 py-2.5 sm:grid-cols-2 sm:px-5">
                   <Field label="Linked contact">
-                    <Picker
-                      aria-label="Linked contact"
-                      value={activeThread.data?.contact_id || ''}
-                      onChange={(e) => patchThread({ contact_id: e.target.value || null }, 'Contact updated on latest message.')}
-                    >
-                      <option value="">Not linked</option>
-                      {(contacts.data || []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-                    </Picker>
+                    <div className="flex items-center gap-2">
+                      <Picker
+                        aria-label="Linked contact"
+                        className="min-w-0 flex-1"
+                        value={activeThread.data?.contact_id || ''}
+                        onChange={(e) => patchThread({ contact_id: e.target.value || null }, 'Contact updated on latest message.')}
+                      >
+                        <option value="">Not linked</option>
+                        {(contacts.data || []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                      </Picker>
+                      {activeThread.data?.contact_id && (
+                        <a href={`#/contact/${encodeURIComponent(activeThread.data.contact_id)}`} className="shrink-0 text-xs font-medium text-ink underline decoration-edge underline-offset-2">Open</a>
+                      )}
+                    </div>
                   </Field>
                   <Field label="Linked property">
-                    <Picker
-                      aria-label="Linked property"
-                      value={activeThread.data?.property_id || ''}
-                      onChange={(e) => patchThread({ property_id: e.target.value || null }, 'Property updated on latest message.')}
-                    >
-                      <option value="">Not linked</option>
-                      {(properties.data || []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-                    </Picker>
+                    <div className="flex items-center gap-2">
+                      <Picker
+                        aria-label="Linked property"
+                        className="min-w-0 flex-1"
+                        value={activeThread.data?.property_id || ''}
+                        onChange={(e) => patchThread({ property_id: e.target.value || null }, 'Property updated on latest message.')}
+                      >
+                        <option value="">Not linked</option>
+                        {(properties.data || []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                      </Picker>
+                      {activeThread.data?.property_id && (
+                        <a href={`#/property/${encodeURIComponent(activeThread.data.property_id)}`} className="shrink-0 text-xs font-medium text-ink underline decoration-edge underline-offset-2">Open</a>
+                      )}
+                    </div>
                   </Field>
                 </div>
 
@@ -539,7 +571,7 @@ function WhatsappInner({ phoneParam }) {
         properties={properties.data}
         onSaved={(phone) => {
           threads.reload();
-          if (phone) setSelected(phone);
+          if (phone) selectThread(phone);
         }}
       />
     </>

@@ -247,7 +247,7 @@ function CallsInboxView({ routeCallId }) {
     setNotice(null);
     try {
       const res = await api.post('/api/calls/sync-vapi', { limit: 100 });
-      setNotice(`Synced from Vapi: ${res.added} added, ${res.updated} updated, ${res.skipped} unchanged.`);
+      setNotice(`Checked Vapi: ${res.added} added, ${res.updated} updated, ${res.skipped} unchanged.`);
       await reloadAll();
     } catch (e) {
       setError(e);
@@ -268,7 +268,7 @@ function CallsInboxView({ routeCallId }) {
 
   const selectCall = (callId) => {
     setSelectedId(callId);
-    if (routeCallId && routeCallId !== callId) {
+    if (callId && routeCallId !== callId) {
       navigate(`/calls/${encodeURIComponent(callId)}`);
     }
   };
@@ -284,18 +284,20 @@ function CallsInboxView({ routeCallId }) {
 
   return (
     <>
-      <PageHeader
-        title="Calls"
-        refresh={{ busy: syncing, onClick: handleSyncVapi }}
-        menu={[
-          session.can('recipes') && { label: 'AI call', onClick: () => setCalling(true) },
-          { label: 'Log call', onClick: () => setLogModalPrefill({}) },
-          session.can('recipes') && { label: 'New one-shot', onClick: () => chooseOneShot() },
-          session.can('recipes') && { label: 'New recipe', onClick: () => navigate('/recipes/new') },
-          { label: 'Export CSV', disabled: !items.length, onClick: () => exportCallsCsv(items) },
-        ]}
-        main={{ label: 'Call', onClick: () => startCall({ onEnded: reloadAll }) }}
-      />
+      <div className={cx(selectedId && 'hidden lg:block')}>
+        <PageHeader
+          title="Calls"
+          refresh={{ busy: syncing, onClick: handleSyncVapi }}
+          menu={[
+            session.can('recipes') && { label: 'AI call', onClick: () => setCalling(true) },
+            { label: 'Log call', onClick: () => setLogModalPrefill({}) },
+            session.can('recipes') && { label: 'New one-shot', onClick: () => chooseOneShot() },
+            session.can('recipes') && { label: 'New recipe', onClick: () => navigate('/recipes/new') },
+            { label: 'Export CSV', disabled: !items.length, onClick: () => exportCallsCsv(items) },
+          ]}
+          main={{ label: 'Call', onClick: () => startCall({ onEnded: reloadAll }) }}
+        />
+      </div>
 
       <ListFrame>
         <InboxBar name="Calls" hideOnPhone={Boolean(selectedId)}
@@ -328,16 +330,6 @@ function CallsInboxView({ routeCallId }) {
             <ErrorNotice error={error || callsLoad.error} onRetry={reloadAll} />
           </div>
         ) : null}
-
-        <div className={cx('border-b border-line px-3 py-2 sm:px-5', selectedId && 'hidden lg:block')}>
-          <FigureRow label="Calls in figures">
-            <Stat label="Calls" value={summary.total} hint={`${summary.inbound} in · ${summary.outbound} out`} />
-            <Stat label="Unread" value={summary.unread} tone={summary.unread > 0 ? 'accent' : 'neutral'} />
-            <Stat label="Urgent" value={summary.urgent} tone={summary.urgent > 0 ? 'danger' : 'neutral'} />
-            <Stat label="Talk time" value={formatTotalDuration(summary.totalDurationSec)}
-              hint={summary.lastSyncedAt ? `Synced ${formatCallShortTime(summary.lastSyncedAt)}` : 'Not synced yet'} />
-          </FigureRow>
-        </div>
 
         {/* Master-detail Attio Inbox Layout */}
         <div className="lg:grid lg:min-h-[calc(100dvh-160px)] lg:grid-cols-[360px_minmax(0,1fr)]">
@@ -617,7 +609,7 @@ function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
           <ObjectActions>
             {!call.contact_id && can('contacts') && <Button onClick={() => navigate('/contacts?' + new URLSearchParams({ new: 'contact', phone: phone || '', name: call.caller_name || '' }))}>Create contact</Button>}
 
-            {can('recipes') && <Button variant="primary" disabled={!!busy} onClick={() => setAiModalOpen(true)}>
+            {can('recipes') && <Button disabled={!!busy} onClick={() => setAiModalOpen(true)}>
               <SparkleGlyph />
               AI next step
             </Button>}
@@ -658,34 +650,34 @@ function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
           <div className="no-scrollbar flex flex-nowrap items-center gap-1.5 overflow-x-auto text-xs sm:flex-wrap sm:overflow-visible">
             <span className="text-xs font-medium text-muted">Related:</span>
             {call.contact_id && (
-              <Button href={`#/contact/${encodeURIComponent(call.contact_id)}`}>
+              <a className="chip bg-paper text-ink hover:bg-brand-soft" href={`#/contact/${encodeURIComponent(call.contact_id)}`}>
                 Contact: {call.contact_name || 'Open'}
-              </Button>
+              </a>
             )}
             {call.resolved_company_id && (
-              <Button href={`#/company/${encodeURIComponent(call.resolved_company_id)}`}>
+              <a className="chip bg-paper text-ink hover:bg-brand-soft" href={`#/company/${encodeURIComponent(call.resolved_company_id)}`}>
                 Company: {call.company_name || 'Open'}
-              </Button>
+              </a>
             )}
             {call.property_id && (
-              <Button href={`#/property/${encodeURIComponent(call.property_id)}`}>
+              <a className="chip bg-paper text-ink hover:bg-brand-soft" href={`#/property/${encodeURIComponent(call.property_id)}`}>
                 Property: {call.property_name || 'Open'}
-              </Button>
+              </a>
             )}
             {call.resolved_deal_id && (
-              <Button href={`#/deal/${encodeURIComponent(call.resolved_deal_id)}`}>
+              <a className="chip bg-paper text-ink hover:bg-brand-soft" href={`#/deal/${encodeURIComponent(call.resolved_deal_id)}`}>
                 Deal: {call.deal_title || 'Open'}
-              </Button>
+              </a>
             )}
             {call.run_id && (
-              <Button href={`#/recipes/runs/${encodeURIComponent(call.run_id)}`}>
+              <a className="chip bg-paper text-ink hover:bg-brand-soft" href={`#/recipes/runs/${encodeURIComponent(call.run_id)}`}>
                 Run: {call.run_recipe_name || 'Recipe run'}
-              </Button>
+              </a>
             )}
             {attachedRecipes.slice(0, 2).map((r) => (
-              <Button key={r.id} href={`#/recipes/${encodeURIComponent(r.id)}`}>
+              <a key={r.id} className="chip bg-paper text-ink hover:bg-brand-soft" href={`#/recipes/${encodeURIComponent(r.id)}`}>
                 {r.is_one_shot ? 'One-shot' : 'Recipe'}: {r.name}
-              </Button>
+              </a>
             ))}
             <TextButton onClick={() => setLinkModalOpen(true)}>Edit links</TextButton>
           </div>
@@ -785,7 +777,7 @@ function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
                   <Heading size="label">Follow-up tasks ({linkedTasks.length})</Heading>
                   <div className="flex items-center gap-1.5">
                     <EventLink callId={call.id} />
-                    <Button variant="primary" onClick={() => setTaskFor({})}>Add task</Button>
+                    <Button onClick={() => setTaskFor({})}>Add task</Button>
                   </div>
                 </div>
                 {linkedTasks.length === 0 ? (
@@ -814,9 +806,9 @@ function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
                   <Heading size="label">One-shots &amp; recipes ({attachedRecipes.length})</Heading>
-                  <Button variant="primary" onClick={() => setAiModalOpen(true)}>
+                  <Button onClick={() => setAiModalOpen(true)}>
                     <SparkleGlyph />
-                    Create one-shot
+                    AI next step
                   </Button>
                 </div>
                 {attachedRecipes.length === 0 ? (
@@ -843,7 +835,7 @@ function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
                   <ul className="divide-y divide-line rounded-lg border border-line bg-paper/40 text-xs">
                     {auditEvents.slice(0, 20).map((ev) => (
                       <li key={ev.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5">
-                        <span className="font-medium text-ink">{ev.type}</span>
+                        <span className="font-medium text-ink">{String(ev.type || '').replace(/[._]+/g, ' ').replace(/^./, (c) => c.toUpperCase())}</span>
                         <span className="text-xs leading-snug text-muted">{ev.actor} · {formatCallShortTime(ev.at)}</span>
                       </li>
                     ))}

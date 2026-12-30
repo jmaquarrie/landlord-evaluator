@@ -209,6 +209,7 @@ function Planner({ data }) {
         <Button onClick={() => open('plans')} aria-expanded={panel?.name === 'plans'}><span className="max-w-[14rem] truncate">{scenario?.name || 'My plan'}</span>{dirty && <span className="h-1.5 w-1.5 rounded-full bg-brand" title="Changed since it was saved"><span className="sr-only">, changed</span></span>}<Glyph name="down" /></Button>
         <Segmented label="View" value={tab} onChange={setTab} options={[{ value: 'plan', label: 'Plan' }, { value: 'compare', label: 'Compare' }]} />
         <span className="flex-1" />
+        <a href="#/finance/capital" className="hidden text-xs font-medium text-muted underline decoration-edge underline-offset-2 hover:text-ink xl:inline">Finance › Capital</a>
         <IconButton icon="undo" label="Undo" disabled={!past.length} onClick={undo} /><IconButton icon="redo" label="Redo" disabled={!future.length} onClick={redo} />
         <Button onClick={() => open('set')} aria-expanded={panel?.name === 'set'}><Glyph name="settings" />Assumptions</Button><Button onClick={() => open('ask')} aria-expanded={panel?.name === 'ask'}><Glyph name="ai" />Ask</Button>
       </header>

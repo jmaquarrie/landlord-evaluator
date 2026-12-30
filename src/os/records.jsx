@@ -43,7 +43,7 @@ export function RecordModal({ title, path, record, fields, defaults = {}, custom
   const set = (k, v) => setForm((f) => ({ ...f, [k]: v }));
 
   const toBody = () => {
-    const body = { ...defaults };
+    const body = record?.id ? {} : { ...defaults };
     for (const fd of fields) {
       const v = form[fd.key];
       if (fd.type === 'list') body[fd.key] = String(v).split(',').map((x) => x.trim()).filter(Boolean);
@@ -97,7 +97,14 @@ export function RecordModal({ title, path, record, fields, defaults = {}, custom
   const groups = [...new Set(shown.map((f) => f.group).filter(Boolean))];
   const showOwner = owned && accounts.length > 0;
   const words = (list) => list.map((f) => f.short || f.label.replace(/ \(.*\)$/, '')).join(', ');
-  const boxes = (list) => list.map((fd) => <RecordField key={fd.key} field={fd} value={form[fd.key]} onChange={(v) => set(fd.key, v)} />);
+  const boxes = (list) => list.map((fd) => {
+    const field = fd.optionsFor ? { ...fd, options: fd.optionsFor(form) } : fd;
+    const change = (v) => {
+      if (fd.clears && v !== form[fd.key]) set(fd.clears, '');
+      set(fd.key, v);
+    };
+    return <RecordField key={fd.key} field={field} value={form[fd.key]} onChange={change} />;
+  });
 
   return (
     <FormModal title={title} owner={showOwner ? { value: owner, onChange: setOwner } : undefined} onClose={onClose} save={save} busy={busy} error={error}
@@ -158,13 +165,14 @@ function RecordField({ field: fd, value, onChange }) {
  * when `showCustom` is true.
  */
 /** `newKind`: a link ending ?new=<newKind>&field=value opens the form with those fields filled in. */
-export function RecordSection({ newKind, title, subtitle, info, path, query, fields, defaults, customType, fileType, columns, canWrite = true, addLabel = 'Add', showCustom = false, empty = 'Nothing yet.', onChange }) {
+export function RecordSection({ newKind, title, subtitle, info, path, query, fields, defaults, customType, fileType, columns, canWrite = true, canEditRow, addLabel = 'Add', showCustom = false, empty = 'Nothing yet.', onChange }) {
   const list = useLoad(() => api.get(`/api/${path}`, query), JSON.stringify([path, query]));
   const defs = useFieldDefs(showCustom && customType ? customType : null);
   const [editing, setEditing] = useState(null);
   const [start, setStart] = useState(null);
-  useNewLink(newKind, (query) => {
-    setStart(Object.fromEntries(Object.entries(query).filter(([k]) => fields.some((f) => f.key === k))));
+  const fieldsFor = (record) => (typeof fields === 'function' ? fields(record) : fields);
+  useNewLink(newKind, (q) => {
+    setStart(Object.fromEntries(Object.entries(q).filter(([k]) => fieldsFor({}).some((f) => f.key === k))));
     setEditing({});
   });
   const customCols = showCustom
@@ -180,7 +188,7 @@ export function RecordSection({ newKind, title, subtitle, info, path, query, fie
       <TableHeader title={title} subtitle={subtitle} info={info} actions={canWrite && <Button onClick={() => { setStart(null); setEditing({}); }}>{addLabel}</Button>} />
       <div className="px-3 sm:px-4"><ErrorNotice error={list.error} onRetry={list.reload} /></div>
       {list.loading ? <Loading /> : (
-        <Table rows={list.data} onRowClick={canWrite ? setEditing : undefined} columns={[...columns, ...customCols]}
+        <Table rows={list.data} onRowClick={canEditRow ? (row) => canEditRow(row) && setEditing(row) : canWrite ? setEditing : undefined} columns={[...columns, ...customCols]}
           empty={<p className="px-3 sm:px-4 pb-3 text-sm text-muted">{empty}</p>} />
       )}
       {editing && (
@@ -188,7 +196,7 @@ export function RecordSection({ newKind, title, subtitle, info, path, query, fie
           title={editing.id ? `Edit ${thingIn(addLabel)}` : addLabel}
           path={path}
           record={editing.id ? editing : null}
-          fields={fields}
+          fields={fieldsFor(editing)}
           defaults={start ? { ...defaults, ...start } : defaults}
           customType={customType}
           fileType={fileType}

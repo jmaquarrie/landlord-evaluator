@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { Card } from '../../components/ui.jsx';
 import { lookupPostcode } from '../../lib/data/postcodes.js';
 import { Loading } from '../components.jsx';
 
@@ -75,12 +74,8 @@ export default function PropertyMapCard({ p }) {
     };
   }, [state.status, state.loc, p.name, p.address]);
 
-  const subtitle = state.loc
-    ? [state.loc.postcode, state.loc.district].filter(Boolean).join(' · ')
-    : p.postcode || 'No postcode set';
-
   return (
-    <Card title="Location" subtitle={subtitle}>
+    <>
       {state.status === 'missing' && (
         <p className="text-sm text-muted">Add a postcode in Edit to show this property on a map.</p>
       )}
@@ -110,6 +105,6 @@ export default function PropertyMapCard({ p }) {
           )}
         </div>
       )}
-    </Card>
+    </>
   );
 }

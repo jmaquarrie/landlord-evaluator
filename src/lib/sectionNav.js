@@ -41,6 +41,7 @@ export const SECTION_BARS = [
     ],
     extras: [
       { label: 'Email accounts and rules', href: '#/settings/email', ownerOnly: true, sections: ['email'] },
+      { label: 'WhatsApp connections', href: '#/settings/connections', ownerOnly: true, sections: ['whatsapp'] },
       { label: 'Recipes & calls settings', href: '#/settings/recipes', ownerOnly: true, sections: ['calls'] },
       { label: 'Calendar settings', href: '#/settings/calendar', ownerOnly: true, sections: ['viewings', 'calendar'] },
       { label: 'Scan settings', href: '#/settings/drive', ownerOnly: true, sections: ['scan'] },

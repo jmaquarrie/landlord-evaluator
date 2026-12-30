@@ -159,7 +159,7 @@ function InboxMapPopup({ rows, search, buyBox, onConvert, onDismiss, busyId }) {
                     disabled={busyId === item.id}
                     onClick={() => onConvert(item)}
                   >
-                    {busyId === item.id ? 'Saving…' : 'Save to pipeline'}
+                    {busyId === item.id ? 'Adding…' : 'Add to deals'}
                   </Button>
                   <Button
                     disabled={busyId === item.id}
@@ -384,7 +384,7 @@ export default function DealInboxMap({ items, search, reload }) {
             <div
               ref={mapEl}
               role="region"
-              aria-label="Map of Deal Inbox candidates"
+              aria-label="Map of opportunities"
               className="nectar-map h-[400px] w-full sm:h-[500px] lg:h-[540px]"
             />
             {markers.map(({ node, group }) =>
@@ -434,7 +434,7 @@ export default function DealInboxMap({ items, search, reload }) {
                     </button>
                     <button
                       type="button"
-                      onClick={() => navigate('/deal-inbox?item=' + encodeURIComponent(item.id))}
+                      onClick={() => navigate('/deal-inbox/' + encodeURIComponent(item.id))}
                       className="mt-1 block text-left text-sm font-semibold text-ink hover:text-brand hover:underline"
                     >
                       {l.address}
@@ -462,7 +462,7 @@ export default function DealInboxMap({ items, search, reload }) {
             {missing.map((item) => (
               <TextButton
                 key={item.id}
-                onClick={() => navigate('/deal-inbox?item=' + encodeURIComponent(item.id))} className="text-left"
+                onClick={() => navigate('/deal-inbox/' + encodeURIComponent(item.id))} className="text-left"
               >
                 {item.listing?.address || 'Listing'} ({item.listing?.postcode || 'no postcode'})
               </TextButton>

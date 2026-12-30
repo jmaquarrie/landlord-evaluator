@@ -138,7 +138,7 @@ export default function NotificationSettings() {
     <div className="space-y-3 sm:space-y-4">
       <PhoneAlerts />
       <Card
-        title="Notification center"
+        title="Notification centre"
         info="Choose which attention item types appear in the top-right notifications panel and badge count. Turning a type off only removes it from notifications; the underlying records stay unchanged."
         actions={
           <div className="flex flex-wrap items-center gap-1.5">

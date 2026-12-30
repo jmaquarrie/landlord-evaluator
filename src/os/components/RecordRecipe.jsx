@@ -45,7 +45,7 @@ export default function RecordRecipe({type, record, hideActivity = false, childr
       {hasTop && hasAuto && <hr className="border-line" />}
       {recipes && allowRecipe && <>
         <Button onClick={()=>setOpen(true)}>Attach recipe</Button>
-        <Button onClick={()=>setEnrolling(true)}>Enrol several in a recipe</Button>
+        <Button onClick={()=>setEnrolling(true)}>Run recipe for several</Button>
       </>}
       {recipes && (allowRecipe || email) && <Button onClick={()=>chooseOneShot(oneShotFor)}>Enrol in a one-shot</Button>}
       {calls && email && record.known_contact && <Button onClick={()=>startCall({contactId:record.known_contact.id,name:record.known_contact.name,propertyId:record.property_id,source:{type:'email',id:record.id}})}>Call</Button>}

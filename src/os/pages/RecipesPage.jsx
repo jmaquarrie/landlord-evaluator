@@ -30,7 +30,7 @@ import { isStepQuiet } from '../../lib/recipeQuiet.js';
 import { chooseOneShot } from '../components/OneShotChooser.jsx';
 import { SafetySummary, ScoreRing } from '../components/RecipeGuards.jsx';
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Card, EmptyState, Modal, Notice, Segmented, Select, Tag, TextArea, TextInput, Toggle, cx, Chip, IconButton, TextButton, BackLink, Heading, Input, Glyph } from '../../components/ui.jsx';
+import { Button, Card, EmptyState, Modal, Notice, Select, Tabs, Tag, TextArea, TextInput, Toggle, cx, Chip, IconButton, TextButton, BackLink, Heading, Input, Glyph } from '../../components/ui.jsx';
 import { navigate } from '../../router.js';
 import { api, useLoad } from '../api.js';
 import { confirmDialog, promptDialog } from '../ConfirmDialog.jsx';
@@ -1341,17 +1341,16 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
       {recipe.trigger?.event==='connector.received' && recipe.id && <Card><p className="break-all text-sm">For the app that sends to it: authenticated POST /api/recipes/{recipe.id}/incoming, with a unique eventId and a payload object.</p></Card>}
       <ErrorNotice error={error} />
 
-      <div className="flex flex-nowrap items-center justify-between gap-2 overflow-x-auto no-scrollbar">
-        <Segmented
-          value={viewTab}
-          onChange={setViewTab}
-          options={[
-            { value: 'steps', label: 'Steps' },
-            { value: 'history', label: 'What it has done' },
-            { value: 'errors', label: historyCounts?.totalErrors ? `Problems (${historyCounts.totalErrors})` : 'Problems' },
-          ]}
-        />
-      </div>
+      <Tabs
+        label="Recipe sections"
+        active={viewTab}
+        onChange={setViewTab}
+        tabs={[
+          { id: 'steps', label: 'Steps' },
+          { id: 'history', label: 'What it has done' },
+          { id: 'errors', label: historyCounts?.totalErrors ? `Problems (${historyCounts.totalErrors})` : 'Problems' },
+        ]}
+      />
 
       {viewTab === 'steps' && recipe.id && steps.length > 0 && <RecipeSummary recipe={recipe} dirty={dirty} />}
 
@@ -1758,8 +1757,7 @@ async function deleteRecipes(list, noun) {
 }
 
 function OneShotsView({ onOpenRun }) {
-  const [building, setBuilding] = useState(false);
-  useNewLink('one-shot', () => setBuilding(true));
+  useNewLink('one-shot', () => chooseOneShot());
   const [includeHidden, setIncludeHidden] = useState(false);
   const oneShotsLoad = useLoad(
     () => api.get('/api/recipes', { is_one_shot: 'true', ...(includeHidden ? { include_hidden: 'true' } : {}) }),
@@ -1852,14 +1850,12 @@ function OneShotsView({ onOpenRun }) {
                     r.is_one_shot && 'divider',
                     r.is_one_shot && { label: 'Delete', danger: true, onClick: () => deleteOneShot(r) },
                   ]} />
-                  {r.is_one_shot && <IconButton icon="close" label={`Delete ${r.name}`} onClick={() => deleteOneShot(r)} />}
                 </div>
               </div>
             ))}
           </div>
         )}
       </Card>
-      {building && <SequenceBuilder oneShot onClose={() => setBuilding(false)} onSaved={(saved) => { setBuilding(false); navigate(`/recipes/${saved.id}`); }} />}
       {duplicating && <DuplicateRecipe recipe={{ ...duplicating, is_one_shot: true }} onClose={() => setDuplicating(null)} onDone={reload} />}
     </div>
   );
@@ -1907,7 +1903,7 @@ function RecipeListCard({ r, ticked, busy, onEdit, onToggle, onRun, onEnrol, onD
             !r.is_example && { label: 'What it has done', icon: 'clock', onClick: () => navigate(`/recipes/${r.id}?tab=history`) },
             !r.is_example && { label: 'Problems', icon: 'shield', onClick: () => navigate(`/recipes/${r.id}?tab=errors`) },
             (!r.marketplace_source || r.enabled) && { label: 'Run for several at once', icon: 'people', onClick: () => onEnrol(r) },
-            { label: r.is_example ? 'Copy to My recipes' : 'Duplicate', onClick: () => onDuplicate(r) },
+            { label: r.is_example ? 'Copy to my recipes' : 'Duplicate', onClick: () => onDuplicate(r) },
             'divider',
             { label: 'Delete', danger: true, onClick: () => onDelete(r) },
           ]} />
@@ -2119,6 +2115,7 @@ export default function RecipesPage({ id, tab, initialTab, runId }) {
                   title="Make your first recipe"
                   body="A recipe does a job for you, such as asking for quotes, chasing a reply or reminding you. It asks you before it calls or writes to anyone."
                   action={<div className="flex flex-wrap justify-center gap-1.5">
+                    <Button onClick={() => setQuickRecipe({})}>New sequence</Button>
                     <Button href="#/recipes/marketplace">Pick a ready-made one</Button>
                     <Button onClick={() => navigate('/recipes/new?draft=ai')}>Describe it in words</Button>
                     <Button onClick={() => { setUnsavedDraft(blankRecipe()); navigate('/recipes/new'); }}>Build it step by step</Button>

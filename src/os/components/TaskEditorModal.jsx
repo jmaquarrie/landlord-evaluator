@@ -273,18 +273,20 @@ export default function TaskEditorModal({
               </div>
             )}
           </section>
-          <More name="task:attached" label="Attached" hint="Files, emails and contacts" startOpen={Boolean(taskData.emails?.length)}>
-            <AttachmentsPanel recordType="task" recordId={task.id} canWrite={canWrite} />
-            {isOwner && (
-              <TaskEmails task={task} data={taskData} canWrite={canWrite}
-                onChange={async (emails) => {
-                  const saved = await api.patch(`/api/tasks/${task.id}`, { data: { ...taskData, emails } });
-                  setTaskData(saved.data || {});
-                  onComment?.(saved);
-                }} />
-            )}
-            <TaskContacts taskId={task.id} canWrite={canWrite} />
-          </More>
+          <Rows>
+            <More name="task:attached" label="Attached" hint="Files, emails and contacts" startOpen={Boolean(taskData.emails?.length)}>
+              <AttachmentsPanel recordType="task" recordId={task.id} canWrite={canWrite} />
+              {isOwner && (
+                <TaskEmails task={task} data={taskData} canWrite={canWrite}
+                  onChange={async (emails) => {
+                    const saved = await api.patch(`/api/tasks/${task.id}`, { data: { ...taskData, emails } });
+                    setTaskData(saved.data || {});
+                    onComment?.(saved);
+                  }} />
+              )}
+              <TaskContacts taskId={task.id} canWrite={canWrite} />
+            </More>
+          </Rows>
         </div>
       )}
     </FormModal>

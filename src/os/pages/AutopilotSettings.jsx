@@ -1,15 +1,14 @@
 import { useState } from 'react';
-import { Button, Card, DataTable, Notice, RefreshButton, NumberInput, Tag, Toggle } from '../../components/ui.jsx';
-import { confirmDialog } from '../ConfirmDialog.jsx';
+import { Button, Card, DataTable, Notice, NumberInput, Tag, Toggle } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { ErrorNotice, Loading } from '../components.jsx';
 import { dayMonth } from '../format.js';
 import { useUnsavedGuard } from '../../lib/useUnsavedGuard.js';
 
 const JOBS = [
-  ['freeagent_sync', 'FreeAgent sync', 'Keeps bank lines, bills, and P&L up to date without n8n.'],
+  ['freeagent_sync', 'FreeAgent refresh', 'Keeps bank lines, bills, and P&L up to date without n8n.'],
   ['chasers', 'Certificate & repair chasers', 'Drafts emails to letting agents for missing certificates or over-limit repairs.'],
-  ['google_sync', 'Google Gmail & Calendar sync', 'Imports new email and calendar events via direct Google OAuth.'],
+  ['google_sync', 'Google Gmail & Calendar refresh', 'Imports new email and calendar events via direct Google OAuth.'],
   ['undo_approvals', 'Messages on a timer', 'Sends each one when the time to stop it has passed.'],
   ['daily_events', 'Daily recipe events', 'Checks overdue rent and expiring certificates to fire event recipes.'],
   ['maintenance', 'Repairs tracker', 'Advances open repair jobs from replies, quotes, photos, and books lines.'],
@@ -26,14 +25,11 @@ function fmtTime(iso) {
 
 export default function AutopilotSettings() {
   const auto = useLoad(() => api.get('/api/autopilot'), 'autopilot');
-  const google = useLoad(() => api.get('/api/google/status'), 'google-status');
-  const portals = useLoad(() => api.get('/api/portals'), 'portal-links');
 
   const [draft, setDraft] = useState(null);
   const [busy, setBusy] = useState('');
   const [message, setMessage] = useState('');
   const [error, setError] = useState(null);
-  const [newSecret, setNewSecret] = useState('');
   useUnsavedGuard(Boolean(draft));
 
   if (auto.loading) return <Loading />;
@@ -63,31 +59,6 @@ export default function AutopilotSettings() {
     setMessage(`Ran ${jobKey.replace(/_/g, ' ')}.`);
   });
 
-  const connectGoogle = () => act('google-connect', async () => {
-    const { url } = await api.post('/api/google/connect', { scopes: ['gmail', 'calendar'] });
-    window.location.href = url;
-  });
-
-  const disconnectGoogle = async () => {
-    if (!await confirmDialog({ title: 'Disconnect Google Gmail & Calendar?', message: 'Direct syncing will stop until you reconnect.', confirmLabel: 'Disconnect', danger: true })) return;
-    await act('google-disconnect', async () => {
-      await api.del('/api/google/disconnect');
-      google.reload();
-      setMessage('Google Gmail & Calendar disconnected.');
-    });
-  };
-
-  const revokePortal = async (id) => {
-    if (!await confirmDialog({ title: 'Turn off this upload link?', message: 'It stops working straight away for anyone who has it.', confirmLabel: 'Turn off', danger: true })) return;
-    await act(`revoke:${id}`, async () => {
-      await api.del(`/api/portals/${id}`);
-      portals.reload();
-      setMessage('Upload link revoked.');
-    });
-  };
-
-  const g = google.data;
-
   return (
     <>
       <ErrorNotice error={error} />
@@ -99,12 +70,12 @@ export default function AutopilotSettings() {
             <Toggle
               checked={cfg.freeagentSyncEnabled}
               onChange={(freeagentSyncEnabled) => set({ freeagentSyncEnabled })}
-              label="Built-in FreeAgent sync"
-              hint="Syncs connected entities automatically on a schedule."
+              label="Built-in FreeAgent refresh"
+              hint="Refreshes connected entities automatically on a schedule."
             />
             <div className={!cfg.freeagentSyncEnabled ? 'opacity-50 pointer-events-none' : undefined}>
               <NumberInput
-                label="FreeAgent sync interval (hours)"
+                label="FreeAgent refresh interval (hours)"
                 min={1} max={168}
                 value={cfg.freeagentSyncHours}
                 onChange={(freeagentSyncHours) => set({ freeagentSyncHours })}
@@ -127,12 +98,12 @@ export default function AutopilotSettings() {
             <Toggle
               checked={cfg.googleSyncEnabled}
               onChange={(googleSyncEnabled) => set({ googleSyncEnabled })}
-              label="Direct Google Gmail & Calendar sync"
-              hint="Syncs when connected below."
+              label="Direct Google Gmail & Calendar refresh"
+              hint={<>Set up in <a className="text-ink underline decoration-edge underline-offset-2" href="#/settings/email?card=Direct%20Google%20Gmail%20and%20Calendar">Settings › Email</a>.</>}
             />
             <div className={!cfg.googleSyncEnabled ? 'opacity-50 pointer-events-none' : undefined}>
               <NumberInput
-                label="Google sync interval (minutes)"
+                label="Google refresh interval (minutes)"
                 min={2} max={1440}
                 value={cfg.googleSyncMinutes}
                 onChange={(googleSyncMinutes) => set({ googleSyncMinutes })}
@@ -161,7 +132,7 @@ export default function AutopilotSettings() {
               min={0} max={5000}
               value={cfg.maintenanceAutoApproveUnderGbp}
               onChange={(maintenanceAutoApproveUnderGbp) => set({ maintenanceAutoApproveUnderGbp })}
-              hint="0 asks you about every quote."
+              hint={<>0 asks you about every quote. For manual approvals see <a className="text-ink underline decoration-edge underline-offset-2" href="#/settings/work">Work › Approval limits</a>.</>}
             />
             <NumberInput
               label="Minutes to stop a message"
@@ -221,102 +192,6 @@ export default function AutopilotSettings() {
             })}
           </tbody>
         </DataTable>
-      </Card>
-
-      <Card title="Direct Google Gmail and Calendar" info="Connect your Google account directly over HTTPS. Reuses GOOGLE_CLIENT_ID/SECRET or GDRIVE_CLIENT_ID/SECRET.">
-        {google.loading ? <Loading /> : g ? (
-          <div className="space-y-3 text-sm">
-            {!g.configured && (
-              <Notice tone="warning">
-                Set <code>GOOGLE_CLIENT_ID</code> and <code>GOOGLE_CLIENT_SECRET</code> (or reuse your Drive credentials) plus your HTTPS Domain in Settings › Domain.
-              </Notice>
-            )}
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="space-y-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <Tag tone={g.connected ? 'success' : 'neutral'}>{g.connected ? 'Connected' : 'Not connected'}</Tag>
-                  {g.connected && g.email && <span className="font-semibold text-ink">{g.email}</span>}
-                </div>
-                <div className="text-2xs text-muted">
-                  Redirect URI: <span className="font-mono">{g.redirectUri || '(set Domain first)'}</span>
-                </div>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                {g.connected ? (
-                  <>
-                    <RefreshButton disabled={Boolean(busy)} onClick={() => act('google-sync', async () => {
-                      const res = await api.post('/api/google/sync', {});
-                      setMessage(`Synced Gmail (${res.mail?.imported || 0} new) and Calendar (${res.cal?.calendars || 0} calendars).`);
-                    })} busy={busy === 'google-sync'} />
-                    <Button variant="danger" disabled={Boolean(busy)} onClick={disconnectGoogle}>Disconnect</Button>
-                  </>
-                ) : (
-                  <Button variant="primary" disabled={!g.configured || Boolean(busy)} onClick={connectGoogle}>
-                    Connect Google
-                  </Button>
-                )}
-              </div>
-            </div>
-            <div className="panel-inset p-3 text-xs space-y-1.5">
-              <div><strong>Optional Gmail Pub/Sub push URL:</strong> <span className="font-mono break-all">{g.webhookUrl || '(set Domain first)'}</span></div>
-              <div className="flex flex-wrap items-center gap-2">
-                <span>Secret configured: <strong>{g.hasPubsubSecret ? 'Yes' : 'No'}</strong></span>
-                <Button disabled={Boolean(busy)} onClick={() => act('pubsub-secret', async () => {
-                  const res = await api.post('/api/google/pubsub-secret', {});
-                  setNewSecret(res.secret);
-                  google.reload();
-                })}>
-                  {g.hasPubsubSecret ? 'Rotate secret' : 'Create secret'}
-                </Button>
-              </div>
-              {newSecret && (
-                <div className="panel-inset p-2 font-mono break-all text-ink">
-                  {newSecret}
-                </div>
-              )}
-            </div>
-          </div>
-        ) : <ErrorNotice error={google.error} onRetry={google.reload} />}
-      </Card>
-
-      <Card padded={false} title="Active upload links" subtitle="Shared with contractors, tenants and agents" info="Each link expires by itself. Turn one off here.">
-        {portals.loading ? <div className="p-4"><Loading /></div> : (
-          <DataTable>
-            <thead>
-              <tr>
-                <th>Portal</th>
-                <th>Property / Job</th>
-                <th>Uses</th>
-                <th>Expires</th>
-                <th><span className="sr-only">Actions</span></th>
-              </tr>
-            </thead>
-            <tbody>
-              {(portals.data || []).length === 0 ? (
-                <tr><td colSpan={5} className="text-center text-xs text-muted">No upload links created yet.</td></tr>
-              ) : (portals.data || []).map((p) => (
-                <tr key={p.id}>
-                  <td>
-                    <div className="font-semibold text-ink">{p.title || p.kind}</div>
-                    <div className="text-2xs text-muted">{p.kind.replace(/_/g, ' ')}{p.recipient_name ? ` · ${p.recipient_name}` : ''}</div>
-                  </td>
-                  <td className="text-xs text-muted">{p.property_name || p.project_name || '—'}</td>
-                  <td className="text-xs tabular-nums">{p.submissions_count} / {p.max_submissions}</td>
-                  <td className="text-xs text-muted">
-                    {p.revoked_at ? <Tag tone="neutral">Revoked</Tag> : dayMonth(p.expires_at)}
-                  </td>
-                  <td className="text-right">
-                    {!p.revoked_at && (
-                      <Button variant="danger" disabled={Boolean(busy)} onClick={() => revokePortal(p.id)}>
-                        Revoke
-                      </Button>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </DataTable>
-        )}
       </Card>
     </>
   );

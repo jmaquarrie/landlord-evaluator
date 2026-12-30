@@ -1,6 +1,6 @@
 // Lazy-loaded help, keyboard shortcuts and walkthrough launcher modal (extracted from App.jsx).
 import { useEffect, useState } from 'react';
-import { Button, Heading, Modal, Segmented, Tag, TextButton } from '../../components/ui.jsx';
+import { Button, Heading, Modal, Tabs, Tag, TextButton } from '../../components/ui.jsx';
 import { WALKTHROUGH_GROUPS, availableWalkthroughs, walkthroughForSection } from '../../lib/walkthroughs.js';
 import { useSession } from '../session.jsx';
 import { useWalkthrough } from './Walkthrough.jsx';
@@ -11,6 +11,7 @@ export default function ShortcutsModal({ open, onClose, section = '', shortcutCh
   const [tab, setTab] = useState('shortcuts');
   const tours = availableWalkthroughs(session.canOpen);
   const currentTour = walkthroughForSection(section, session.canOpen);
+  const visibleChords = shortcutChords.filter((c) => session.canOpen(c.id));
   const progress = walkthrough?.progress || {};
   const hasProgress = Object.keys(progress).length > 0;
 
@@ -40,14 +41,13 @@ export default function ShortcutsModal({ open, onClose, section = '', shortcutCh
   return (
     <Modal open={open} wide title="Help & walkthroughs" onClose={onClose} footer={footer}>
       <div className="space-y-4 text-left text-xs">
-        <Segmented
-         
+        <Tabs
           label="Help section"
-          value={tab}
+          active={tab}
           onChange={setTab}
-          options={[
-            { value: 'shortcuts', label: 'Shortcuts' },
-            { value: 'walkthroughs', label: 'Walkthroughs' },
+          tabs={[
+            { id: 'shortcuts', label: 'Shortcuts' },
+            { id: 'walkthroughs', label: 'Walkthroughs' },
           ]}
         />
 
@@ -90,7 +90,7 @@ export default function ShortcutsModal({ open, onClose, section = '', shortcutCh
                               </div>
                               <p className="truncate text-2xs text-muted">{t.summary}</p>
                             </div>
-                            <Button variant={state ? 'secondary' : 'primary'} onClick={() => launch(t.id)}>
+                            <Button onClick={() => launch(t.id)}>
                               {state === 'done' ? 'Replay' : 'Start'}
                             </Button>
                           </div>
@@ -110,6 +110,9 @@ export default function ShortcutsModal({ open, onClose, section = '', shortcutCh
                 {[
                   { keys: '⌘K / Ctrl+K', label: 'Command palette & quick actions' },
                   { keys: '?', label: 'Open help, walkthroughs & shortcuts' },
+                  { keys: '[', label: 'Show or hide side menu' },
+                  { keys: ']', label: 'Show or hide record details panel' },
+                  { keys: 'Alt+↑ / Alt+↓', label: 'Previous or next record' },
                   { keys: 'Esc', label: 'Close modal, drawer, or skip walkthrough' },
                 ].map((row) => (
                   <div key={row.keys} className="flex items-center justify-between gap-2 px-3 py-2">
@@ -122,7 +125,7 @@ export default function ShortcutsModal({ open, onClose, section = '', shortcutCh
             <div>
               <Heading size="label" className="mb-1.5">Go to (press g, then key)</Heading>
               <div className="grid gap-1.5 sm:grid-cols-2">
-                {shortcutChords.map((c) => (
+                {visibleChords.map((c) => (
                   <div key={c.key} className="panel-inset flex items-center justify-between gap-2 px-3 py-2">
                     <span className="text-ink">{c.label}</span>
                     <span className="inline-flex items-center gap-1">

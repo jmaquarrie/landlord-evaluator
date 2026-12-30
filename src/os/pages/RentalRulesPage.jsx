@@ -201,7 +201,7 @@ function Requests({ d, reload, compact }) {
             return (
               <li key={t.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-3 py-2.5 sm:px-4">
                 <div className="min-w-0 text-sm">
-                  <div className="font-semibold text-ink">{compact ? who(t) : t.property_name}</div>
+                  <div className="font-semibold text-ink">{compact ? who(t) : t.property_id ? <a href={`#/property/${t.property_id}/tenancy`} className="hover:underline">{t.property_name}</a> : t.property_name}</div>
                   <div className="text-xs text-muted">{t.rent == null ? 'No rent recorded' : `${money(t.rent)} ${often(t.rent_frequency)}`} · {rising ? 'Increase in progress' : `can rise from ${dayMonth(t.next_increase.earliest)}`}</div>
                 </div>
                 {writable(t) && <div className="flex gap-2">
