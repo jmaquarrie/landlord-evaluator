@@ -101,6 +101,53 @@ describe('rent ledger pure schedule', () => {
 });
 
 describe('rent ledger reconciliation and access', () => {
+  it('checks payment tolerance, rejects invalid settings and keeps payout differences separate from rent', async () => {
+    const url = '/api/config/settings/rent_ledger';
+    for (const value of [{ toleranceGbp: -1 }, { graceDays: 1.2 }, { defaultAgentFeePct: 101 }]) {
+      expect((await call('PUT', url, { value }, owner)).status).toBe(400);
+    }
+    const preview = async () => (await call('GET',
+      '/api/rent-ledger/preview?from=2026-01&to=2026-01&property_id=' + propA.id, undefined, owner)).body.changes[0];
+    const bank = amount => db.query("UPDATE bank_transactions SET amount=$1 WHERE id='bt-j1'", [amount]);
+    try {
+      await bank(999);
+      expect((await preview()).after.discrepancy_flags).toEqual([]);
+      await bank(998.99);
+      expect((await preview()).after.discrepancy_flags).toEqual(['payout_mismatch']);
+      await db.query("UPDATE statement_lines SET amount=1020 WHERE id='sl-j1'");
+      await bank(1020);
+      expect((await preview()).after.discrepancy_flags).toEqual(['overpaid']);
+    } finally {
+      await bank(900);
+      await db.query("UPDATE statement_lines SET amount=1000 WHERE id='sl-j1'");
+    }
+  });
+
+  it('previews without writing, blocks stale evidence and applies only the reviewed property', async () => {
+    const range = { from: '2026-02', to: '2026-02', property_id: propA.id };
+    const url = '/api/rent-ledger/preview?' + new URLSearchParams(range);
+    const apply = revision => call('POST', '/api/rent-ledger/apply', { ...range, revision }, memberA);
+    const rows = async () => (await db.query('SELECT * FROM rent_ledger_entries')).rows;
+    expect((await call('GET', url, undefined, workMgr)).status).toBe(403);
+    expect((await call('GET', '/api/rent-ledger/preview?from=2026-13', undefined, owner)).status).toBe(400);
+    const first = await call('GET', url, undefined, memberA);
+    expect(first.status).toBe(200);
+    expect(first.body.changes).toHaveLength(1);
+    expect(first.body.changes[0]).toMatchObject({ evidence: 'statement', after: {
+      expected_amount: 1000, received_amount: 800, deductions_amount: 150, agent_fee_amount: 80,
+    } });
+    expect(await rows()).toHaveLength(0);
+    await db.query("UPDATE statement_lines SET amount=810 WHERE property_id=$1 AND category='Rent' AND amount=800", [propA.id]);
+    expect((await apply(first.body.revision)).status).toBe(409);
+    expect(await rows()).toHaveLength(0);
+    const next = (await call('GET', url, undefined, memberA)).body;
+    expect((await apply(next.revision)).body).toEqual({ changed: 1, removed: 0 });
+    expect((await rows()).map(r => r.received_amount)).toEqual([810]);
+    expect((await apply(next.revision)).status).toBe(409);
+    expect((await call('GET', url, undefined, memberA)).body.changes).toEqual([]);
+    await db.query("UPDATE statement_lines SET amount=800 WHERE property_id=$1 AND category='Rent' AND amount=810", [propA.id]);
+  });
+
   it('reconciles statements and bank payouts and flags short pay, missing payout, and unexplained deduction', async () => {
     const synced = await call('POST', '/api/rent-ledger/sync', { from: '2026-01', to: '2026-03', as_of: '2026-03-20' }, owner);
     expect(synced.status).toBe(200);
@@ -109,7 +156,8 @@ describe('rent ledger reconciliation and access', () => {
     const janA = synced.body.entries.find((e) => e.tenancy_id === tenancyA.id && e.period_month === '2026-01');
     expect(janA.status).toBe('paid');
     expect(janA.bank_transaction_id).toBe('bt-j1');
-    expect(janA.discrepancy_flags).toEqual([]);
+    // The tenant paid in full but the bank received £900 against £1,000 on the statement.
+    expect(janA.discrepancy_flags).toEqual(['payout_mismatch']);
 
     const febA = synced.body.entries.find((e) => e.tenancy_id === tenancyA.id && e.period_month === '2026-02');
     expect(febA.status).toBe('part_paid');
@@ -210,7 +258,12 @@ describe('empty homes and rent received by hand (F-626)', () => {
 
   it('drops months after a tenancy’s end date, and ended tenancies with no date', async () => {
     await call('PATCH', `/api/tenancies/${tenancyB.id}`, { status: 'ended', ended_on: '2026-02-14' }, owner);
-    await sync({ property_id: propB.id });
+    const range = { property_id: propB.id, from: '2026-01', to: '2026-03' };
+    const preview = (await call('GET', '/api/rent-ledger/preview?' + new URLSearchParams(range), undefined, owner)).body;
+    expect(preview.changes.filter(r => !r.after).map(r => r.period_month)).toEqual(['2026-03']);
+    expect(await months(propB.id)).toContain('2026-03');
+    const applied = await call('POST', '/api/rent-ledger/apply', { ...range, revision: preview.revision }, owner);
+    expect(applied.body.removed).toBe(1);
     expect(await months(propB.id)).toEqual(['2026-01', '2026-02']);
     await call('PATCH', `/api/tenancies/${tenancyB.id}`, { ended_on: null }, owner);
     expect(await months(propB.id)).toEqual(['2026-01']);

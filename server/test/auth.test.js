@@ -91,6 +91,15 @@ describe('per-entity access', () => {
     tokens.spouse = (await call('POST', '/api/auth/login', { email: 'spouse@example.com', password: 'joint holding writer' })).body.token;
   });
 
+  it('limits rent reviews to writable entities and requires a review before applying', async () => {
+    const url = '/api/rent-ledger/preview?entity_id=' + ids.company;
+    expect((await call('GET', url)).status).toBe(401);
+    const readOnly = await call('GET', url, null, 'accountant');
+    expect(readOnly.body).toMatchObject({ changes: [], checked: 0 });
+    expect(readOnly.body.revision).toBeUndefined();
+    expect((await call('POST', '/api/rent-ledger/apply', {}, 'owner')).status).toBe(400);
+  });
+
   it('batches current ownership without exposing other entities, expired shares or notes', async () => {
     const person = (await call('POST', '/api/people', { name: 'Example shareholder' }, 'owner')).body;
     const add = (entity_id, effective_from, effective_to) => call('POST', '/api/entity-shares', {
