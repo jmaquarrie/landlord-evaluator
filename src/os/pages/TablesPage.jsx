@@ -162,8 +162,8 @@ function OneTable({ id }) {
             {load.data.runs.map((r) => <option key={r.id} value={r.id}>{r.name}, {dayMonth(String(r.started_at).slice(0, 10))}</option>)}
           </Picker>}
           {reading && <RefreshButton onClick={load.reload} />}
-          <Button onClick={() => setEditing(true)}>Edit columns</Button>
           <ActionsMenu label="Actions" items={[
+            { label: 'Edit table and columns', onClick: () => setEditing(true) },
             { label: 'Show or hide columns', onClick: () => setChoosing(true) },
             { label: 'Export CSV', disabled: !rows.length, onClick: () => saveBlob(new Blob(['\ufeff', tableCsv(columns, rows)], { type: 'text/csv' }), `${table.name}.csv`) },
             { label: 'Delete', danger: true, onClick: async () => { try { if (await removeTable(table)) navigate('/recipes/tables'); } catch (e) { setError(e); } } },

@@ -11,8 +11,8 @@ import {
   Heading,
   Notice,
   RefreshButton,
-  Segmented,
   Stat,
+  Tabs,
   Tag,
   TextButton,
   cx,
@@ -28,16 +28,6 @@ import { entityFilter, useSession } from '../session.jsx';
 const MonthsChart = lazy(() => import('../pages/Books.jsx').then((m) => ({ default: m.MonthsChart })));
 
 const cash = (n) => (n == null ? 'Unknown' : money(n));
-
-function SparkleIcon() {
-  return (
-    <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-brand-soft text-brand" aria-hidden="true">
-      <svg viewBox="0 0 20 20" className="h-3.5 w-3.5" fill="currentColor">
-        <path d="M10 2.25 11.75 7.5 17 9.25l-5.25 1.75L10 16.25 8.25 11 3 9.25 8.25 7.5 10 2.25ZM15.5 13.25l.75 2 2 .75-2 .75-.75 2-.75-2-2-.75 2-.75.75-2Z" />
-      </svg>
-    </span>
-  );
-}
 
 function MoneyLines({ day, detail, entity, property }) {
   const lines = useLoad(
@@ -75,9 +65,9 @@ function MoneyLines({ day, detail, entity, property }) {
 }
 
 const BRIEFING_TABS = [
-  { value: 'overview', label: 'Overview' },
-  { value: 'properties', label: 'Properties' },
-  { value: 'cashflow', label: 'Cashflow' },
+  { id: 'overview', label: 'Overview' },
+  { id: 'properties', label: 'Properties' },
+  { id: 'cashflow', label: 'Cashflow' },
 ];
 
 const SORT_COLS = [
@@ -154,7 +144,7 @@ export default function BusinessBriefing({ Card, day }) {
     <div className="flex items-center gap-2">
       {/* One word on a phone, so the link and all three views fit on a line. */}
       <TextButton className="whitespace-nowrap" href="#/finance/bank" aria-label="Finance and bank"><span className="max-sm:hidden">Finance &amp; bank</span><span className="sm:hidden">Bank</span></TextButton>
-      <Segmented label="Briefing view" value={tab} onChange={setTab} options={BRIEFING_TABS} />
+      <Tabs label="Briefing view" active={tab} onChange={setTab} tabs={BRIEFING_TABS} />
     </div>
   );
 
@@ -188,7 +178,7 @@ export default function BusinessBriefing({ Card, day }) {
 
   const availHint = totals.available == null
     ? 'Connect FreeAgent or set bank balance'
-    : `${money(totals.reservedTotal)} reserved${totals.hasIncompleteCosts ? ' · est.*' : ''}`;
+    : `${money(totals.reservedTotal)} reserved${totals.hasIncompleteCosts ? ' · includes estimates' : ''}`;
 
   const equityHint = totals.propertyCount === 0
     ? 'No properties yet'
@@ -223,7 +213,9 @@ export default function BusinessBriefing({ Card, day }) {
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0 flex-1 space-y-1">
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted">
-                  <SparkleIcon />
+                  <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-brand-soft text-brand" aria-hidden="true">
+                    <Glyph name="ai" className="!h-3.5 !w-3.5" />
+                  </span>
                   <Heading size="label" as="span">Weekly summary</Heading>
                   <span className="tabular-nums">
                     {weeklyItem
@@ -251,7 +243,7 @@ export default function BusinessBriefing({ Card, day }) {
           <FigureRow label="Business figures">
             <Stat
               label="Available to deploy"
-              value={totals.available == null ? 'Unknown' : `${money(totals.available)}${totals.hasIncompleteCosts ? '*' : ''}`}
+              value={totals.available == null ? 'Unknown' : money(totals.available)}
               tone={totals.available != null && totals.available < 0 ? 'danger' : 'neutral'}
               hint={availHint}
               info={totals.bankCash != null
@@ -274,7 +266,7 @@ export default function BusinessBriefing({ Card, day }) {
               href="#/finance/rent-ledger"
             />
             <Stat
-              label="Net equity"
+              label="Equity"
               value={totals.equity != null ? money(totals.equity) : '—'}
               hint={equityHint}
               href="#/finance/balance-sheet"
@@ -316,7 +308,7 @@ export default function BusinessBriefing({ Card, day }) {
                         <td className="text-right tabular-nums text-muted">{cash(e.bankCash)}</td>
                         <td className="text-right tabular-nums text-muted">{money(e.reservedTotal)}</td>
                         <td className={cx('text-right font-semibold tabular-nums', e.available != null && e.available < 0 ? 'text-rose-700' : 'text-ink')}>
-                          {cash(e.available)}{e.incompleteCount > 0 && e.available != null ? '*' : ''}
+                          {cash(e.available)}{e.incompleteCount > 0 && e.available != null ? ' (est.)' : ''}
                         </td>
                       </tr>
                     ))}

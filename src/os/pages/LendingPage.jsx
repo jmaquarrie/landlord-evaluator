@@ -191,6 +191,9 @@ export function CapitalPlanner({ filter }) {
           {Object.keys(what).length > 0 && <Button onClick={() => setWhat({})}>Back to settings</Button>}
           <a className="col-span-2 text-sm font-medium text-ink hover:underline sm:ml-auto" href={`#/lender-pack${filter.entity_id ? `?entity=${filter.entity_id}` : ''}`}>Open lender pack</a>
         </div>
+        <p className="mt-3 text-xs text-muted">
+          Model future purchases in <a className="text-ink underline decoration-edge underline-offset-2" href="#/strategy">Strategy</a>.
+        </p>
       </Card>
       <FigureRow label="Borrowing in figures">
         {(() => {

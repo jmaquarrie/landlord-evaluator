@@ -153,8 +153,7 @@ async function deleteRecipes(list, noun) {
 }
 
 function OneShotsView({ onOpenRun }) {
-  const [building, setBuilding] = useState(false);
-  useNewLink('one-shot', () => setBuilding(true));
+  useNewLink('one-shot', () => chooseOneShot());
   const [includeHidden, setIncludeHidden] = useState(false);
   const oneShotsLoad = useLoad(
     () => api.get('/api/recipes', { is_one_shot: 'true', ...(includeHidden ? { include_hidden: 'true' } : {}) }),
@@ -247,14 +246,12 @@ function OneShotsView({ onOpenRun }) {
                     r.is_one_shot && 'divider',
                     r.is_one_shot && { label: 'Delete', danger: true, onClick: () => deleteOneShot(r) },
                   ]} />
-                  {r.is_one_shot && <IconButton icon="close" label={`Delete ${r.name}`} onClick={() => deleteOneShot(r)} />}
                 </div>
               </div>
             ))}
           </div>
         )}
       </Card>
-      {building && <Suspense fallback={null}><SequenceBuilder oneShot onClose={() => setBuilding(false)} onSaved={(saved) => { setBuilding(false); navigate(`/recipes/${saved.id}`); }} /></Suspense>}
       {duplicating && <Suspense fallback={null}><DuplicateRecipe recipe={{ ...duplicating, is_one_shot: true }} onClose={() => setDuplicating(null)} onDone={reload} /></Suspense>}
     </div>
   );
@@ -528,6 +525,7 @@ export default function RecipesPage({ id, tab, initialTab, runId }) {
                     title="Make your first recipe"
                     body="A recipe does a job for you, such as asking for quotes, chasing a reply or reminding you. It asks you before it calls or writes to anyone."
                     action={<div className="flex flex-wrap justify-center gap-1.5">
+                      <Button onClick={() => setQuickRecipe({})}>New sequence</Button>
                       <Button href="#/recipes/marketplace">Pick a ready-made one</Button>
                       <Button onClick={() => navigate('/recipes/new?draft=ai')}>Describe it in words</Button>
                       <Button onClick={() => { setUnsavedDraft(blankRecipe()); navigate('/recipes/new'); }}>Build it step by step</Button>

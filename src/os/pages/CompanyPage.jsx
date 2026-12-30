@@ -114,7 +114,7 @@ function Company({ id, address }) {
     }))) return;
     act(async () => {
       await api.del(`/api/companies/${co.id}`);
-      navigate('/contacts');
+      navigate('/companies');
     });
   };
 
@@ -382,7 +382,7 @@ function Company({ id, address }) {
         )}
       </Card>
       </>}
-      {tab.id === 'files' && <AttachmentsPanel recordType="company" recordId={co.id} canWrite={canWrite} title="Attachments" />}
+      {tab.id === 'files' && <AttachmentsPanel recordType="company" recordId={co.id} canWrite={canWrite} title="Files" />}
       {tab.id === 'activity' && <Card title="Activity"><ActivityList key={id} type="company" id={id} /></Card>}
 
       {editing && (

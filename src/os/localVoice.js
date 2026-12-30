@@ -70,7 +70,7 @@ export function recorder() {
 }
 
 export async function listenLocal(context, signal, analyserRef, onCaptured) {
-  if (!navigator.mediaDevices?.getUserMedia || !context.audioWorklet)
+  if (!navigator.mediaDevices?.getUserMedia || !context.audioWorklet || !window.AudioWorkletNode)
     throw new Error('Open NectarOS over HTTPS or localhost for microphone access.');
   const stream = await navigator.mediaDevices.getUserMedia({audio:{channelCount:1, echoCancellation:true,noiseSuppression:true}});
   const release = () => stream.getTracks().forEach(t=>t.stop());

@@ -24,7 +24,7 @@ import { eventType } from '../../lib/recipeStarts.js';
 import { canonicalType, ruleAction, ruleWords, summariseStep } from '../../lib/recipeSteps.js';
 import { isStepQuiet } from '../../lib/recipeQuiet.js';
 import { ScoreRing } from '../components/RecipeGuards.jsx';
-import { Button, Card, Chip, EmptyState, Glyph, Heading, IconButton, Input, Modal, Notice, Segmented, Select, Tag, TextArea, TextButton, TextInput, Toggle, cx } from '../../components/ui.jsx';
+import { Button, Card, Chip, EmptyState, Glyph, Heading, IconButton, Input, Modal, Notice, Select, Tabs, Tag, TextArea, TextButton, TextInput, Toggle, cx } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { confirmDialog, promptDialog } from '../ConfirmDialog.jsx';
 import FormModal, { More } from '../components/FormModal.jsx';
@@ -719,17 +719,16 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
       {recipe.trigger?.event==='connector.received' && recipe.id && <Card><p className="break-all text-sm">For the app that sends to it: authenticated POST /api/recipes/{recipe.id}/incoming, with a unique eventId and a payload object.</p></Card>}
       <ErrorNotice error={error} />
 
-      <div className="flex flex-nowrap items-center justify-between gap-2 overflow-x-auto no-scrollbar">
-        <Segmented
-          value={viewTab}
-          onChange={setViewTab}
-          options={[
-            { value: 'steps', label: 'Steps' },
-            { value: 'history', label: 'What it has done' },
-            { value: 'errors', label: historyCounts?.totalErrors ? `Problems (${historyCounts.totalErrors})` : 'Problems' },
-          ]}
-        />
-      </div>
+      <Tabs
+        label="Recipe sections"
+        active={viewTab}
+        onChange={setViewTab}
+        tabs={[
+          { id: 'steps', label: 'Steps' },
+          { id: 'history', label: 'What it has done' },
+          { id: 'errors', label: historyCounts?.totalErrors ? `Problems (${historyCounts.totalErrors})` : 'Problems' },
+        ]}
+      />
 
       {viewTab === 'steps' && recipe.id && steps.length > 0 && <RecipeSummary recipe={recipe} dirty={dirty} />}
 

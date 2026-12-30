@@ -11,6 +11,7 @@ import { SIGNATURE_LIMIT, cleanSignature, signatureHasLocalImages } from '../../
 import { api, useLoad } from '../api.js';
 import { useSession } from '../session.jsx';
 import { ErrorNotice, Loading } from '../components.jsx';
+import GoogleDirectCard from '../components/GoogleDirectCard.jsx';
 import { useUnsavedGuard } from '../../lib/useUnsavedGuard.js';
 
 const ADDRESS = /^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i;
@@ -97,9 +98,9 @@ export default function EmailSettingsSection() {
   return (
     <div className="space-y-3 pb-16 sm:space-y-4">
       <ErrorNotice error={error} />
-      {dirty && <div className="flex items-center justify-between text-sm">Unsaved email settings<Button variant="primary" disabled={saving} onClick={()=>save()}>Save changes</Button></div>}
       <FoldingCards placeholder="Find an email setting">
         <AccountsCard form={form} set={set} saveAccounts={accounts=>{set({accounts});save(accounts);}} canEdit={canEdit && !saving} lastEmail={lastEmail} properties={properties} />
+        <GoogleDirectCard />
         <UrgentCard form={form} set={set} canEdit={canEdit} types={lists.data?.email_domain_types || ['Letting agent', 'Tenant', 'Other']} />
         <RulesCard form={form} set={set} canEdit={canEdit} />
         {form.aiTriage && <SkippedCard onFollow={(address) => set({ contacts: [...new Set([...form.contacts, address])] })} />}

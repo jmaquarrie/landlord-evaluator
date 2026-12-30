@@ -11,6 +11,7 @@ import { toastSaved } from '../toast.js';
 import { api, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 import { FINISHED_RUN, contactRecipes } from '../../lib/contactRecipes.js';
+import { runState } from '../../lib/runWords.js';
 import { CONTACT_TABS, findSection, tabsFor } from '../../lib/pageSections.js';
 import { useSession } from '../session.jsx';
 import RecordPage, { Details, InlineRow } from '../components/RecordPage.jsx';
@@ -27,7 +28,7 @@ import { ContactModal, KindTag, companyHref, resolveCompany } from './ContactsPa
 import { AllFieldsModal } from './ContactFields.jsx';
 import FormModal from '../components/FormModal.jsx';
 
-const PREFERRED_CHANNEL_LABELS = { email: 'Email', sms: 'SMS', call: 'Phone call' };
+const PREFERRED_CHANNEL_LABELS = { email: 'Email', sms: 'Text message', call: 'Phone call' };
 
 // Records a contact can be linked to, and how to list them.
 const LINKABLE = {
@@ -77,7 +78,7 @@ function RecipeRow({ item, busy, onRun, onRemove }) {
       </div>
       <div className="flex items-center gap-1.5">
         {run
-          ? <Tag tone={RUN_TONE[run.status] || 'neutral'}>{String(run.status || 'running').replace(/_/g, ' ')}</Tag>
+          ? <Tag tone={RUN_TONE[run.status] || 'neutral'}>{runState(run.status)}</Tag>
           : <Tag tone={recipe.enabled ? 'accent' : 'neutral'}>{!recipe.enabled ? 'Paused' : oneShot ? 'Not run yet' : 'Attached'}</Tag>}
         {onRun && <Button onClick={onRun}>Run</Button>}
         {onRemove && <Button disabled={busy} onClick={onRemove} aria-label={`Remove from ${recipe?.name || run?.recipe_name || 'recipe'}`}>Remove</Button>}
@@ -315,14 +316,14 @@ function Contact({ id, address }) {
   const channelOptions = [
     { value: '', label: 'No preference' },
     { value: 'email', label: 'Email' },
-    { value: 'sms', label: 'SMS' },
+    { value: 'sms', label: 'Text message' },
     { value: 'call', label: 'Phone call' },
   ];
   const facts = [
     <ContactField key="company" edit={editCore} history={history('company')} label="Company" value={companyLabel ? (linkedCompany?.id ? <a className={plain} href={companyHref(linkedCompany)}>{companyLabel}</a> : companyLabel) : '—'} />,
     <InlineRow key="email" label="Email" field="email" type="email" value={c.email || ''} display={c.email ? mailLink : '—'} canEdit={!!editCore} onSave={saveContactField} />,
     <InlineRow key="phone" label="Phone" field="phone" type="tel" value={c.phone || ''} display={c.do_not_call ? c.phone || '—' : c.phone ? <a className={plain} href={`tel:${c.phone}`}>{c.phone}</a> : '—'} canEdit={!!editCore} onSave={saveContactField} />,
-    <InlineRow key="channel" label="Preferred channel" field="preferred_channel" type="select" options={channelOptions} value={c.preferred_channel || ''} display={PREFERRED_CHANNEL_LABELS[c.preferred_channel] || 'No preference'} canEdit={!!editCore} onSave={saveContactField} />,
+    <InlineRow key="channel" label="Preferred way" field="preferred_channel" type="select" options={channelOptions} value={c.preferred_channel || ''} display={PREFERRED_CHANNEL_LABELS[c.preferred_channel] || 'No preference'} canEdit={!!editCore} onSave={saveContactField} />,
     <ContactField key="dnc" edit={editCore} history={history('do_not_call')} label="Do not call" value={c.do_not_call ? <Tag tone="danger" title="Do not call (hard block)">DNC</Tag> : 'Allowed'} />,
     <ContactField key="trades" edit={editCore} history={history('trades')} label="Trades" value={c.trades?.length ? <span className="flex flex-wrap justify-end gap-1">{c.trades.map((t) => <Tag key={t} soft tone="warning">{t}</Tag>)}</span> : '—'} />,
     <ContactField key="tags" edit={editCore} history={history('tags')} label="Tags" value={c.tags?.length ? <span className="flex flex-wrap justify-end gap-1">{c.tags.map((t) => <Tag key={t}>{t}</Tag>)}</span> : '—'} />,
@@ -351,7 +352,6 @@ function Contact({ id, address }) {
             ...(recipes ? [
               'divider',
               { label: 'Attach recipe', onClick: () => setRecipeModal(true) },
-              { label: 'Enrol several in a recipe', onClick: () => setEnrolling(true) },
               { label: 'Enrol in a one-shot', onClick: () => chooseOneShot({ type: 'contact', id: c.id, name: c.name, record: c }) },
               'divider',
             ] : []),
@@ -364,7 +364,7 @@ function Contact({ id, address }) {
         )}
       </>}
       note={<SourceEmails type="contacts" id={c.id} />}
-      details={<Details title="About this contact" rows={facts} action={<TextButton onClick={() => setAllFields(true)}>View all properties</TextButton>} />}>
+      details={<Details title="About this contact" rows={facts} action={<TextButton onClick={() => setAllFields(true)}>View all fields</TextButton>} />}>
       <ErrorNotice error={err} />
       {companyToast && (
         <Notice tone="success">
@@ -409,7 +409,7 @@ function Contact({ id, address }) {
         {session.can('calls') && <RecordCalls key={c.id} query={{ contact_id: c.id }} empty={`No calls with ${c.name} yet.`} />}
         {mail && <WhatsappContactCard contact={c} />}
       </div>}
-      {tab.id === 'files' && <AttachmentsPanel recordType="contact" recordId={c.id} canWrite={canWrite} title="Attachments" />}
+      {tab.id === 'files' && <AttachmentsPanel recordType="contact" recordId={c.id} canWrite={canWrite} title="Files" />}
 
       {compose && <ComposeEmail name={c.name} email={c.email} contactId={c.id} close={() => setCompose(false)} />}
       {enrolling && <Suspense fallback={null}><EnrolRecords recordType="contact" recordIds={[c.id]} onClose={() => setEnrolling(false)} /></Suspense>}

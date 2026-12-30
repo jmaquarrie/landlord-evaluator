@@ -141,7 +141,7 @@ export default function MaestroSettingsCard() {
             </p>
           )}
           <p className="text-muted">
-            To use Astra 6.3 or another Hermes agent, pick it for <strong>Property Maestro</strong> in the agent defaults list below.
+            To choose which Hermes agent answers here, pick it for <strong>Property Maestro</strong> in the agent defaults list below.
           </p>
         </div>
 

@@ -92,7 +92,7 @@ export function StatementsList() {
           />
           <ListTable name="statements" label="Statements" rows={rows} onRowClick={(s) => navigate(`/statement/${s.id}`)}
             phone={(s) => ({ title: period(s), sub: [s.agent_name, s.status].filter(Boolean).join(' · '), right: money(s.total) })}
-            empty={<p className="px-3 py-6 text-center text-sm text-muted sm:px-5">No statements yet. Upload one above, or let them arrive from your letting agent’s emails: add the mailbox in Settings › Email.</p>}
+            empty={<p className="px-3 py-6 text-center text-sm text-muted sm:px-5">No statements yet. Upload one above, or let them arrive from your letting agent’s emails: add the mailbox in <a className="underline" href="#/settings/email">Settings › Email</a>.</p>}
             columns={[
               { key: 'period', label: 'Period', render: (s) => <div><div className="font-medium">{period(s)}</div><div className="text-xs text-muted">{s.filename || 'Pasted text'}</div></div> },
               { key: 'agent_name', label: 'Agent', render: (s) => s.agent_name || '—' },

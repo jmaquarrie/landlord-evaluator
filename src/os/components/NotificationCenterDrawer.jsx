@@ -1,7 +1,7 @@
 // Lazy-loaded Notification Center drawer (opened by NotificationCenter.jsx).
 import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Button, EmptyState, Heading, IconButton, Segmented, Tag, TextButton, cx } from '../../components/ui.jsx';
+import { Button, EmptyState, Heading, IconButton, Notice, Segmented, Tag, TextButton, cx } from '../../components/ui.jsx';
 import { useDialogFocus } from '../../lib/dialogFocus.js';
 import { formatNotificationTime, isMessageNotification } from '../../lib/notifications.js';
 import { navigate } from '../../router.js';
@@ -118,6 +118,7 @@ export default function NotificationCenterDrawer() {
   const [filterMode, setFilterMode] = useState('all'); // 'all' | 'urgent' | 'messages'
   const [busyKey, setBusyKey] = useState(null);
   const [actionError, setActionError] = useState(null);
+  const [actionNote, setActionNote] = useState(null);
   const [undoItem, setUndoItem] = useState(null); // { id, title }
   const [decision, setDecision] = useState(null);
   const [taskModal, setTaskModal] = useState(null); // { kind: 'call' | 'email', item }
@@ -397,7 +398,7 @@ export default function NotificationCenterDrawer() {
           tabIndex={-1}
           role="dialog"
           aria-modal="true"
-          aria-label="Notification center"
+          aria-label="Notification centre"
           onClick={(e) => e.stopPropagation()}
           className="anim-drawer-right flex h-[100dvh] w-full max-w-[440px] flex-col border-l border-line bg-elevated shadow-float outline-none"
         >
@@ -438,7 +439,7 @@ export default function NotificationCenterDrawer() {
                 onChange={setFilterMode}
                 options={[
                   { value: 'all', label: `All (${total})` },
-                  { value: 'urgent', label: 'Urgent' },
+                  { value: 'urgent', label: nc.data?.urgentCount > 0 ? `Urgent (${nc.data.urgentCount})` : 'Urgent' },
                   { value: 'messages', label: messagesCount > 0 ? `Messages (${messagesCount})` : 'Messages' },
                 ]}
               />
@@ -464,6 +465,18 @@ export default function NotificationCenterDrawer() {
             {actionError && (
               <div className="mb-2.5">
                 <ErrorNotice error={actionError} />
+              </div>
+            )}
+            {actionNote && (
+              <div className="mb-2.5">
+                <Notice tone="warning">
+                  {actionNote.text}{' '}
+                  {actionNote.href && (
+                    <TextButton tone="inherit" onClick={() => go(actionNote.href)} className="underline">
+                      {actionNote.linkLabel}
+                    </TextButton>
+                  )}
+                </Notice>
               </div>
             )}
             {nc.error && (
@@ -640,31 +653,31 @@ export default function NotificationCenterDrawer() {
           </div>
 
           {/* Footer */}
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line bg-surface px-4 py-2.5 pb-safe text-xs">
-            <TextButton
-              onClick={() => go('/settings/notifications')}
-            >
-              Notification settings
-              {disabledCount > 0 ? ` (${disabledCount} hidden)` : ''}
-            </TextButton>
-            {dismissedCount > 0 && (
+          {dismissedCount > 0 && (
+            <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line bg-surface px-4 py-2.5 pb-safe text-xs">
               <TextButton tone="muted"
                 disabled={busyKey === 'restore-all'}
                 onClick={restoreAll}
               >
                 {busyKey === 'restore-all' ? 'Restoring…' : `Restore all dismissed (${dismissedCount})`}
               </TextButton>
-            )}
-          </div>
+            </div>
+          )}
         </aside>
       </div>
 
       {decision && (
         <Suspense fallback={null}>
           <DecisionModal id={decision} onClose={() => setDecision(null)} onDone={(res) => {
-            const problem = res?.status === 'failed' ? res.result?.error || 'It was approved but could not be carried out. Check approval history.'
-              : ['place_call', 'direct_call'].includes(res?.payload?.action) && res.result?.simulated ? 'Nobody was rung. Calls are set to simulated in Settings › Recipes.' : res?.result?.warning;
-            if (problem) setActionError(new Error(problem));
+            setActionError(null);
+            setActionNote(null);
+            if (res?.status === 'failed') {
+              setActionError(new Error(res.result?.error || 'It was approved but could not be carried out. Check approval history.'));
+            } else if (['place_call', 'direct_call'].includes(res?.payload?.action) && res.result?.simulated) {
+              setActionNote({ text: 'Nobody was rung. Calls are set to simulated in', href: '/settings/recipes', linkLabel: 'Settings › Recipes' });
+            } else if (res?.result?.warning) {
+              setActionError(new Error(res.result.warning));
+            }
             window.dispatchEvent(new Event('nectar:approvals'));
             nc.reload({ silent: true });
           }} />

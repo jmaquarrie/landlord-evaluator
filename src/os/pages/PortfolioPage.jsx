@@ -16,7 +16,7 @@ import ListTable from '../components/ListTable.jsx';
 import BulkBar from '../components/BulkBar.jsx';
 import ColumnEditor from '../components/ColumnEditor.jsx';
 import PropertyPhoto from '../components/PropertyPhoto.jsx';
-import { navigate } from '../../router.js';
+import { navigate, useNewLink } from '../../router.js';
 import { rememberSequence } from '../../lib/recordSequence.js';
 import { api, useLoad } from '../api.js';
 import { entityFilter, useSession } from '../session.jsx';
@@ -155,6 +155,7 @@ function PropertiesTab() {
     return { count: mine.size, let: tenanted.length, rent: tenanted.reduce((t, id) => t + rent[id], 0), value: sum('value'), debt: sum('debt'), equity: sum('equity'), unvalued: mine.size - worths.filter((r) => r.value != null && r.debtKnown !== false).length };
   }, [list.data, worth.data, tenancies.data]);
   const writable = session.entities.filter((e) => session.canWrite(e.id));
+  useNewLink('property', () => writable.length > 0 && setAdding(true));
   const useGrouping = view === 'list' && groups.length > 0 && !session.entity;
   const statusOptions = ['owned', 'refurb', 'let', 'void', 'for_sale', 'sold'].map((value) => ({ value, label: stored(value) }));
   const strategyOptions = [{ value: '', label: 'Not set' }, ...STRATEGIES];
@@ -278,7 +279,7 @@ function PropertiesTab() {
     sub: [String(p.status || 'owned').replace('_', ' '), p.postcode].filter(Boolean).join(' · ').replace(/^./, (x) => x.toUpperCase()),
     right: rents[p.id] ? <>{money(rents[p.id])}<span className="block text-2xs text-muted">a month</span></> : null,
   });
-  const emptyState = <div className="p-3 sm:p-4"><SectionEmpty title="No properties yet" body={session.entities.length ? 'Add your first property, or switch to Household to see all of them.' : 'Create an owning entity first (Contacts › Owners), then add properties to it.'} /></div>;
+  const emptyState = <div className="p-3 sm:p-4"><SectionEmpty title="No properties yet" body={session.entities.length ? 'Add your first property, or switch to Household to see all of them.' : <>Create an owning entity first (<a className="underline" href="#/owners">Portfolio › Owners</a>), then add properties to it.</>} /></div>;
   return (
     <>
     <PageHeader title="Properties"
@@ -487,7 +488,7 @@ function EntitiesTab() {
           name="entities"
           label="Owning entities"
           rows={rows}
-          onRowClick={(e) => navigate(`/entity/${e.id}`)}
+          onRowClick={(e) => { rememberSequence('entity', rows.map((x) => x.id)); navigate(`/entity/${e.id}`); }}
           quickAdd={session.isOwner ? { label: 'New entity', onClick: () => setAdding(true) } : undefined}
           empty={<div className="px-3 py-6 sm:px-5"><SectionEmpty title="No owning entities yet" body="An entity is whatever holds title: a joint personal holding, a sole holding, or a limited company. Add one for each." /></div>}
           phone={(e) => ({
