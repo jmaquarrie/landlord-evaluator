@@ -2,7 +2,7 @@ import { listenLocal, speechQueue, voiceContext } from '../localVoice.js';
 import { briefAnswer, localVoices } from '../../lib/maestroVoices.js';
 // Live voice modal for Property Maestro: microphone input, animated waveform, spoken replies, and text fallback.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Button, Glyph, IconButton, Modal, Notice, TextInput, Toggle, cx } from '../../components/ui.jsx';
+import { Button, Glyph, IconButton, Modal, Notice, Picker, Tag, TextButton, TextInput, Toggle, cx } from '../../components/ui.jsx';
 import { apiBase, getServerConfig } from '../../state/sync.js';
 import { api } from '../api.js';
 import { navigate } from '../../router.js';
@@ -730,9 +730,9 @@ export default function MaestroVoiceModal({ open, onClose }) {
     <Modal night open={open} title="Property Maestro" onClose={handleClose} footer={null}>
       <div className="space-y-3">
         <div className="flex items-center justify-between gap-2 text-xs">
-          <select aria-label="Maestro voice" value={voice} disabled={!brief || savingVoice || phase !== 'idle'}
+          <Picker aria-label="Maestro voice" value={voice} disabled={!brief || savingVoice || phase !== 'idle'}
             onChange={e => changeVoice(e.target.value)}
-            className="min-w-0 max-w-[58%] rounded-lg border border-white/15 bg-neutral-900 px-2 py-2 text-sm text-white">
+            className="min-w-0 max-w-[58%]">
             <optgroup label="Local · Kokoro">
               {localVoices.map(id => <option key={id} value={id} disabled={brief?.localConfigured === false}>
                 {id[3].toUpperCase() + id.slice(4)} · Local
@@ -740,7 +740,7 @@ export default function MaestroVoiceModal({ open, onClose }) {
             </optgroup>
             <option value="browser">Browser voice</option>
             {settings?.ttsUrl && <option value="openai_compatible">{settings.ttsVoice} · Server</option>}
-          </select>
+          </Picker>
           <Toggle checked={autoListen} onChange={setAutoListen} label="Hands-free" />
         </div>
         {brief?.localConfigured === false && (
@@ -756,7 +756,7 @@ export default function MaestroVoiceModal({ open, onClose }) {
         <div className="relative">
           <VoiceWaveform mode={phase} levels={levels} />
           <div className="absolute inset-x-0 bottom-5 flex justify-center">
-            <span role="status" className="rounded-full bg-black/75 px-3 py-1 text-xs text-white">{savingVoice ? 'Saving voice…' : statusText}</span>
+            <span role="status"><Tag>{savingVoice ? 'Saving voice…' : statusText}</Tag></span>
           </div>
         </div>
 
@@ -779,7 +779,7 @@ export default function MaestroVoiceModal({ open, onClose }) {
               </Button>
             </>
           ) : (
-            <Button variant="primary" onClick={startListening} className="min-h-11 min-w-40 rounded-full" disabled={savingVoice || !brief || (!brief.backingAgent && !local)}>
+            <Button variant="primary" onClick={startListening} disabled={savingVoice || !brief || (!brief.backingAgent && !local)}>
               <Glyph name="mic" />Talk
             </Button>
           )}
@@ -797,8 +797,8 @@ export default function MaestroVoiceModal({ open, onClose }) {
 
         {local && brief?.snapshot?.summary && phase === 'idle' && (
           <div className="text-center">
-            <button type="button" className="text-sm text-muted underline underline-offset-4"
-              disabled={savingVoice} onClick={() => sendMessage('Read my briefing')}>Read briefing locally</button>
+            <TextButton tone="muted"
+              disabled={savingVoice} onClick={() => sendMessage('Read my briefing')}>Read briefing locally</TextButton>
           </div>
         )}
         {turns.length > 0 && (
@@ -836,8 +836,8 @@ export default function MaestroVoiceModal({ open, onClose }) {
             <span>{refreshing ? 'Refreshing…' : formatWhen(brief?.snapshot?.created_at)}</span>
           </div>
           <div className="flex items-center gap-4">
-            <button type="button" className="py-2 disabled:opacity-50" onClick={resetChat} disabled={!turns.length && !convoId}>New chat</button>
-            <button type="button" className="py-2 font-medium text-ink" onClick={openInChat}>Open in chat</button>
+            <TextButton tone="muted" onClick={resetChat} disabled={!turns.length && !convoId}>New chat</TextButton>
+            <TextButton onClick={openInChat}>Open in chat</TextButton>
           </div>
         </div>
       </div>
