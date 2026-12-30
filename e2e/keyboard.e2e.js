@@ -70,11 +70,11 @@ test.describe('on a computer', () => {
     await page.keyboard.press('Escape');
     await expect(bell).toBeFocused();
 
-    await page.getByRole('button', { name: 'Ask the assistant' }).press('Enter');
+    await page.getByRole('button', { name: 'Ask Property Maestro' }).press('Enter');
     await expect(page.getByRole('dialog', { name: 'Assistant' })).toBeVisible();
     expect(await inside(page, 'Assistant')).toBe(true);
     await page.keyboard.press('Escape');
-    await expect(page.getByRole('button', { name: 'Ask the assistant' })).toBeFocused();
+    await expect(page.getByRole('button', { name: 'Ask Property Maestro' })).toBeFocused();
   });
 
   test('a day on the calendar opens a new event', async ({ page, open }) => {

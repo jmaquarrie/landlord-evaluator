@@ -3,7 +3,7 @@
 import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { Button, CardCorner, CardLink, TextButton, cx } from '../../components/ui.jsx';
 import { ErrorNotice } from '../components.jsx';
-import { REPORTS, reportCard } from '../../lib/todayCards.js';
+import { reportCard } from '../../lib/todayCards.js';
 import { useTodayCards } from '../useTodayCards.js';
 import ReportEdit from './ReportEdit.jsx';
 import ResizeCorner from './ResizeCorner.jsx';
@@ -64,7 +64,7 @@ export default function OnToday({ id, title, className, editable, wide = false, 
           {definition && (editable || id.includes('/')) && cards.filters[id] ? <Suspense fallback={children}><TodayReport card={definition} /></Suspense> : children}
         </CardCorner.Provider>
       </CardLink.Provider>
-      {onWide && <ResizeCorner box={box} from="xl" title={title || REPORTS[id].title} wide={wide} onWide={onWide} />}
+      {onWide && <ResizeCorner box={box} from="xl" title={title || definition?.title || 'Report'} wide={wide} onWide={onWide} />}
       <ErrorNotice error={cards.error} />
     </div>
   );

@@ -292,7 +292,7 @@ function FinanceOverview({ filter, period, picker, onDefaultDates }) {
     !noBooks && !hidden.includes('costs_by_category') && { key: 'costs_by_category', id: 'finance:costs', wide: false, node: <BooksCard id="finance:costs" {...{ b, period, filter }} /> },
     !hidden.includes('vacancies') && { key: 'vacancies', id: 'finance:vacancies', wide: true, node: <VacancyReportCard state={vacancies} label={period.label} /> },
     session.isOwner && b.connected.length > 0 && !hidden.includes('freeagent_pnl') && { key: 'freeagent_pnl', id: 'dashboard:freeagent', wide: true, node: <FreeAgentPnl connected={b.connected} from={period.from} to={period.to} /> },
-    !hidden.includes('performance') && { key: 'performance', id: 'finance:performance', wide: true, node: <Suspense fallback={<SkeletonStats count={4} />}><PortfolioReturns filter={filter} /></Suspense> },
+    !hidden.includes('performance') && { key: 'performance', id: 'finance:performance/overall', wide: true },
     !hidden.includes('cashflow') && { key: 'cashflow', id: 'dashboard:cashflow', wide: false, node: <CashflowReport filter={filter} months={12} /> },
     session.can('work') && !hidden.includes('project_costs') && { key: 'project_costs', id: 'finance:projects', wide: true, node: <ProjectCostsCard filter={filter} /> },
   ].filter(Boolean);
@@ -345,12 +345,14 @@ function FinanceOverview({ filter, period, picker, onDefaultDates }) {
                 onDragOver={(e) => e.preventDefault()}
                 onDrop={() => { moveCard(dragKey, c.key); setDragKey(null); }}
                 onDragEnd={() => setDragKey(null)}
-                className={cx(sz.className, 'group relative', dragKey === c.key && 'opacity-60')}
+                className={cx('group relative min-w-0', sz.wide && 'xl:col-span-2', dragKey === c.key && 'opacity-60')}
                 title="Drag to reorder report"
               >
-                <OnToday editable {...sz} className="">
-                  {c.node}
-                </OnToday>
+                {c.key === 'performance' ? (
+                  <Suspense fallback={<SkeletonStats count={4} />}>
+                    <PortfolioReturns filter={filter} wide={sz.wide} onWide={sz.onWide} />
+                  </Suspense>
+                ) : <OnToday editable {...sz}>{c.node}</OnToday>}
               </div>
             );
           })}

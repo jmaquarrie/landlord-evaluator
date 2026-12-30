@@ -255,7 +255,7 @@ export function PropertyPerformance({ p }) {
 }
 
 /** The same on Finance › Overview, under the year's profit, which is that page's answer. */
-export function PortfolioReturns({ filter }) {
+export function PortfolioReturns({ filter, wide, onWide }) {
   const session = useSession();
   const state = useLoad(() => api.get('/api/reports/performance', filter), `performance-${JSON.stringify(filter)}`);
   if (state.error) return <ErrorNotice error={state.error} onRetry={state.reload} />;
@@ -265,7 +265,7 @@ export function PortfolioReturns({ filter }) {
   const weak = r.properties.find((p) => p.now && p.verdict.tone !== 'success');
   return (
     <WholeReport id="finance:performance">
-      <OnToday id="finance:performance/overall">
+      <OnToday id="finance:performance/overall" wide={wide} onWide={onWide}>
         <Card title="Return on your money" subtitle={story(r)} info={ABOUT(r)}
           actions={weak && session.isOwner && <Button href={`#/property/${weak.property_id}/sell`}>Compare options for {weak.name}</Button>}>
           <FigureRow label="Return on your money">
