@@ -1,5 +1,5 @@
 import { csvCell } from '../../lib/csv.js';
-import { inboxChanged } from '../inboxCounts.js';
+import { useInboxCounts } from '../inboxCounts.js';
 import { todayIso } from '../format.js';
 import { chooseOneShot } from '../components/OneShotChooser.jsx';
 import ObjectActions from '../components/ObjectActions.jsx';
@@ -197,10 +197,7 @@ function CallsInboxView({ routeCallId }) {
     () => (session.isOwner ? api.get('/api/calls', listParams) : Promise.resolve([])),
     `calls-page-list-${JSON.stringify(listParams)}`,
   );
-  const summaryLoad = useLoad(
-    () => (session.isOwner ? api.get('/api/calls/summary').catch(() => null) : Promise.resolve(null)),
-    'calls-page-summary',
-  );
+  const { phone: summaryLoad } = useInboxCounts();
   const vapiStatus = useLoad(
     () => (session.isOwner && session.can('recipes') ? api.get('/api/recipes/vapi/status').catch(() => null) : Promise.resolve(null)),
     'calls-page-vapi-status',
@@ -218,8 +215,6 @@ function CallsInboxView({ routeCallId }) {
     }
   }, [items, selectedId, routeCallId]);
 
-  const unread = summaryLoad.data?.unread;
-  useEffect(() => { inboxChanged(); }, [unread]); // the menu shows the same number
   const reloadAll = useCallback(async () => {
     await Promise.all([callsLoad.reload(), summaryLoad.reload()]);
   }, [callsLoad, summaryLoad]);

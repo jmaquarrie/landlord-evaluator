@@ -114,27 +114,39 @@ export async function emailTimeline(db, id) {
 }
 
 /** SQL for which conversation an email is in: its thread in its mailbox, else itself. The same rule as emailTimeline. */
-const THREAD = (e) => `CASE WHEN nullif(trim(${e}.thread_ref),'') IS NULL THEN 'one:'||${e}.id ELSE coalesce(lower(${e}.mailbox),'')||' '||${e}.thread_ref END`;
+export const threadKeySql = (e) => `CASE WHEN nullif(trim(${e}.thread_ref),'') IS NULL THEN 'one:'||${e}.id ELSE coalesce(lower(${e}.mailbox),'')||' '||${e}.thread_ref END`;
 
 /**
  * Puts emails into their conversations. `ids` come back as lists, one a conversation, in the order each
  * conversation first appears. A reply sent from another of the owner's addresses starts a new thread there,
  * so the draft it came from joins the two.
  */
-export async function groupConversations(db, ids) {
-  if (!ids.length) return [];
-  const [{ rows }, { rows: links }] = await Promise.all([
-    db.query(`SELECT e.id, ${THREAD('e')} AS thread FROM emails e WHERE e.id = ANY($1::text[])`, [ids]),
-    db.query(`SELECT DISTINCT ${THREAD('a')} AS a, ${THREAD('b')} AS b FROM email_drafts d
-      JOIN emails a ON a.id = d.email_id JOIN emails b ON b.id = d.sent_email_id`),
-  ]);
+export async function groupConversations(db, rows) {
+  if (!rows.length) return [];
+  // Select the key alongside the filtered ids. Avoid sending the entire result back
+  // to PostgreSQL as an array just to look up those same messages a second time.
+  const { rows: links } = await db.query(
+    `SELECT DISTINCT ${threadKeySql('a')} AS a, ${threadKeySql('b')} AS b FROM email_drafts d
+      JOIN emails a ON a.id = d.email_id JOIN emails b ON b.id = d.sent_email_id
+      WHERE d.sent_email_id IS NOT NULL`);
   const parent = new Map();
-  const root = (key) => { let at = key; while (parent.has(at)) at = parent.get(at); return at; };
-  for (const { a, b } of links) { const [x, y] = [root(a), root(b)]; if (x !== y) parent.set(x, y); }
-  const threadOf = new Map(rows.map((r) => [r.id, root(r.thread)]));
+  const root = (key) => {
+    let at = key;
+    while (parent.has(at)) at = parent.get(at);
+    while (key !== at) {
+      const next = parent.get(key);
+      parent.set(key, at);
+      key = next;
+    }
+    return at;
+  };
+  for (const { a, b } of links) {
+    const [x, y] = [root(a), root(b)];
+    if (x !== y) parent.set(x, y);
+  }
   const groups = new Map();
-  for (const id of ids) {
-    const key = threadOf.get(id);
+  for (const { id, thread } of rows) {
+    const key = root(thread);
     if (!key) continue;
     if (groups.has(key)) groups.get(key).push(id); else groups.set(key, [id]);
   }

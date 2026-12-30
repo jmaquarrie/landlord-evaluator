@@ -1,3 +1,4 @@
+import { groupBy } from '../../../src/lib/groupBy.js';
 import { addMonthsYm } from '../../../src/lib/ukDate.js';
 // Dedicated single-round-trip payload for the unified Business briefing on Today.
 // Replaces three separate calls (/api/investor, /api/reports/net-worth, /api/reports/books)
@@ -172,7 +173,7 @@ export async function todayBriefing(
     canProperties
       ? db.query(`SELECT id, name, entity_id, status FROM properties WHERE ${propWhere.join(' AND ')} ORDER BY name`, propParams).then((res) => res.rows)
       : Promise.resolve([]),
-    canDeals ? readState(db) : Promise.resolve(null),
+    canDeals && !propertyId ? readState(db) : Promise.resolve(null),
   ]);
 
   const tenancies = canProperties && propRowsForWatch.length
@@ -182,10 +183,13 @@ export async function todayBriefing(
     )).rows
     : [];
 
+  // Build these once. Scanning the whole portfolio for each property or entity
+  // made the briefing progressively more expensive as a portfolio grew.
+  const projectsByEntity = groupBy(projects, 'entity_id');
   const entities = nw.entities.map((e) => {
     const bankCash = e.cashKnown ? Number(e.cash) : null;
     const { reserve } = ownerReserve(settings.reserves, e.properties);
-    const room = headroom({ cash: bankCash }, reserve, projects.filter((p) => p.entity_id === e.entity_id));
+    const room = headroom({ cash: bankCash }, reserve, projectsByEntity.get(e.entity_id) || []);
     const available = room.availableToday ?? room.knownHeadroom;
     return {
       entity_id: e.entity_id,
@@ -333,13 +337,15 @@ export async function todayBriefing(
 
   // 4. Vacant properties & rent below target (gated by 'properties')
   if (canProperties) {
-    const live = liveOn(tenancies, on);
+    const liveByProperty = groupBy(liveOn(tenancies, on), 'property_id');
+    const byProperty = groupBy(projects, 'property_id');
     for (const p of propRowsForWatch) {
-      const propLive = live.filter((t) => t.property_id === p.id);
+      const propLive = liveByProperty.get(p.id) || [];
+      const propertyProjects = byProperty.get(p.id) || [];
       const rents = propLive.map(monthlyRent);
       const liveRent = rents.length && rents.every((x) => x != null) ? rents.reduce((s, v) => s + v, 0) : null;
-      const target = projects.find((pr) => pr.property_id === p.id && pr.plan?.rent)?.plan.rent ?? null;
-      const hasActiveProject = projects.some((pr) => pr.property_id === p.id && pr.active && pr.buying);
+      const target = propertyProjects.find(pr => pr.plan?.rent)?.plan.rent ?? null;
+      const hasActiveProject = propertyProjects.some(pr => pr.active && pr.buying);
 
       if (!propLive.length && (p.status === 'vacant' || (!NON_VACANT_STATUSES.has(p.status) && !hasActiveProject))) {
         watchlist.push({

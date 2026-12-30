@@ -25,7 +25,7 @@ import AppStatusBar from './os/components/AppStatusBar.jsx';
 import { WalkthroughProvider } from './os/components/Walkthrough.jsx';
 import { logEvent } from './os/appLog.js';
 import { AccountMenu } from './os/Account.jsx';
-import { useInboxCounts } from './os/inboxCounts.js';
+import { InboxProvider, useInboxCounts } from './os/inboxCounts.js';
 import { useUnusedPages } from './os/pagesInUse.js';
 import { ActionsMenu, PhoneBarContext, TopActionsContext, RecordNameContext, SectionBarContext, SignInLink, SkeletonCards, SkeletonList } from './os/components.jsx';
 import { sectionBarFor } from './lib/sectionNav.js';
@@ -630,7 +630,8 @@ function Sidebar({ unused, active: here, settings, onNavigate, onOpenSearch, onO
   const openDeals = deals.filter((d) => isOpenDeal(d, stageMeta)).length;
   const chip = (n, title) => !collapsed && n > 0 && <span className="ml-auto shrink-0 text-xs font-normal tabular-nums text-menu-ink/70" title={title}>{n}</span>;
   const badge = chip(count, 'New opportunities to review');
-  const waiting = useInboxCounts(here);
+  const { mail, phone } = useInboxCounts();
+  const waiting = { email: mail.data?.open || 0, calls: phone.data?.unread || 0 };
   const badges = { 'deal-inbox': badge, deals: chip(openDeals, 'Open deals past Lead'), email: chip(waiting.email, 'Emails to do'), calls: chip(waiting.calls, 'Unread calls') };
   const leave = () => { setMenu(null); onNavigate?.(); };
   const row = (on) => cx('relative flex items-center rounded-lg text-sm font-medium transition',
@@ -1427,7 +1428,7 @@ export default function App() {
         <NotificationCenterProvider>
           <ConfirmProvider>
             <WalkthroughProvider>
-              <Shell />
+              <InboxProvider><Shell /></InboxProvider>
               <OneShotHost />
               <DirectCallHost />
             </WalkthroughProvider>
