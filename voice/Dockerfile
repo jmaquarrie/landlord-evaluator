@@ -12,6 +12,6 @@ RUN --mount=type=secret,id=ca set -e; cd /models; \
         *) url="https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/$file" ;; \
       esac; curl -fsSL --retry 3 "$url" -o "$file"; \
     done < models.sha256 && sha256sum -c models.sha256
-ENV HF_HUB_OFFLINE=1 OMP_NUM_THREADS=4 PYTHONDONTWRITEBYTECODE=1
+ENV VOICE_HOST=0.0.0.0 HF_HUB_OFFLINE=1 OMP_NUM_THREADS=4 PYTHONDONTWRITEBYTECODE=1
 USER 65534:65534
 CMD ["python", "/voice.py"]

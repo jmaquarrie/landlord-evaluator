@@ -200,7 +200,7 @@ export default function MaestroSettingsCard() {
         </div>
 
         {data.data?.localConfigured === false && (
-          <Notice tone="warning">George, Lewis, Daniel and Fable require the private speech worker. Start NectarOS with docker-compose.voice.yml alongside docker-compose.yml, or set MAESTRO_LOCAL_URL to your private worker.</Notice>
+          <Notice tone="warning">George, Lewis, Daniel and Fable require the private speech worker. On Debian/Proxmox LXC run deploy/setup-voice-lxc.sh, with Docker add docker-compose.voice.yml, or set MAESTRO_LOCAL_URL to your private worker.</Notice>
         )}
         {settings.voiceProvider === 'local' && (
           <div className="space-y-2">
