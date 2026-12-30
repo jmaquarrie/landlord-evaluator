@@ -127,7 +127,7 @@ function RentReview({ scope, onClose, onApplied }) {
   const [count, setCount] = useState(20);
   const valid = from && to && from <= to && to < addMonthsYm(from, 120);
   const query = { ...scope, from, to };
-  const review = useLoad(() => valid ? api.get('/api/rent-ledger/preview', query) : null, JSON.stringify(query));
+  const review = useLoad(() => valid ? api.get('/api/rent-ledger/preview', query) : null, JSON.stringify(query), { live: false });
   const rows = review.data?.changes || [];
   const added = rows.filter(r => !r.before).length;
   const removed = rows.filter(r => !r.after).length;
