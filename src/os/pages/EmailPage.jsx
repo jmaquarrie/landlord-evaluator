@@ -5,7 +5,8 @@ import RecordRecipe from '../components/RecordRecipe.jsx';
 // Email: mail from the domains in Settings > Email, with AI drafts, chat about an email, and
 // sending through the approval queue (Hermes or n8n sends). Server: server/src/routes/email.js.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Card, Notice, Select, Tag, TextArea, TextInput, Toggle, cx, IconButton, TextButton, BackLink, Input, Picker, Heading, Avatar } from '../../components/ui.jsx';
+import { Button, Card, Glyph, Notice, Select, Tag, TextArea, TextInput, Toggle, cx, IconButton, TextButton, BackLink, Input, Picker, Heading, Avatar } from '../../components/ui.jsx';
+import SendLaterButton from '../components/SendLaterButton.jsx';
 import { api, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 import { ActionsMenu, ErrorNotice, Loading, PageHeader, RequireServer, SkeletonDetail, SkeletonList } from '../components.jsx';
@@ -682,6 +683,7 @@ function EmailMessage({ id, open, timeline, version, targets, tagChoices, remind
       {d.invoices?.map(inv=><Notice key={inv.id} tone="success">
         Invoice saved · {inv.contact_name} · {inv.reference || inv.dated_on} · £{Number(inv.total_value).toFixed(2)}
       </Notice>)}
+      {d.earlier?.length > 0 && <ThreadSummaryBanner emailId={id} count={d.earlier.length + 1} />}
       </div>
         <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2.5">
           <div className="flex min-w-0 items-center gap-2.5">
@@ -1103,9 +1105,33 @@ function DraftCard({ email, accounts, draft, archived = [], onChanged }) {
           <TextInput label="To" value={form.to} onChange={(v) => { setForm({ ...form, to: v }); setSaved(false); }} />
           <TextInput label="Subject" value={form.subject} onChange={(v) => { setForm({ ...form, subject: v }); setSaved(false); }} />
         </div>
+        <SignatureBar
+          mailbox={mailbox}
+          body={form.body}
+          onInsert={(sigBody) => {
+            setForm((prev) => ({
+              ...prev,
+              body: prev.body.trimEnd() ? `${prev.body.trimEnd()}\n\n${sigBody}` : sigBody,
+            }));
+            setSaved(false);
+          }}
+        />
         <TextArea label="Message" rows={15} style={{ height: 'auto' }} value={form.body} onChange={(v) => { setForm({ ...form, body: v }); setSaved(false); }} />
         <div className="no-scrollbar flex flex-nowrap items-center gap-1.5 overflow-x-auto sm:flex-wrap sm:overflow-visible">
           <Button variant="primary" disabled={!!busy || needsSender || !form.body.trim() || !form.to.trim()} onClick={() => run('send', async () => { saySent(await api.post(`/api/email/drafts/${draft.id}/send`, body), 'On its way.'); window.dispatchEvent(new Event('nectar:approvals')); })}>{busy === 'send' ? 'Sending…' : !asks ? 'Send' : draft.status === 'proposed' ? 'Approve and send' : 'Send for approval'}</Button>
+          <SendLaterButton
+            disabled={!!busy || needsSender || !form.body.trim() || !form.to.trim()}
+            payload={{
+              accountId: mailbox || null,
+              to: form.to,
+              subject: form.subject,
+              body: form.body,
+              threadId: email.thread_id || null,
+              replyToMessageId: email.id,
+            }}
+            onScheduled={() => setSaved(true)}
+            onError={setError}
+          />
           <Button disabled={!!busy} onClick={() => run('save', async () => { await api.patch(`/api/email/drafts/${draft.id}`, body); window.dispatchEvent(new Event('nectar:approvals')); setSaved(true); })}>{saved ? 'Saved' : 'Save draft'}</Button>
           {/* What was typed is kept with it. */}
           <Button disabled={!!busy} onClick={() => run('archive', async () => { await api.patch(`/api/email/drafts/${draft.id}`, body); await api.post(`/api/email/drafts/${draft.id}/archive`, {}); window.dispatchEvent(new Event('nectar:approvals')); })}>{busy === 'archive' ? 'Archiving…' : 'Archive'}</Button>
@@ -1144,3 +1170,127 @@ function DraftCard({ email, accounts, draft, archived = [], onChanged }) {
     </Card>
   );
 }
+
+function ThreadSummaryBanner({ emailId, count }) {
+  const [summary, setSummary] = useState(null);
+  const [loading, setLoading] = useState(true);
+  useEffect(() => {
+    let alive = true;
+    setLoading(true);
+    setSummary(null);
+    api.get(`/api/email/${encodeURIComponent(emailId)}/thread-summary`)
+      .then((d) => { if (alive) setSummary(d?.summary || null); })
+      .catch(() => {})
+      .finally(() => { if (alive) setLoading(false); });
+    return () => { alive = false; };
+  }, [emailId]);
+  if (!loading && !summary) return null;
+  return (
+    <div className="rounded-lg border border-edge bg-paper/70 px-3 py-2 text-sm leading-relaxed text-ink">
+      <div className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-muted">
+        <Glyph name="sparkle" className="h-3.5 w-3.5 text-brand" />
+        Thread summary ({count} messages)
+      </div>
+      <p className="mt-1 text-ink/90">{loading ? 'Summarising thread…' : summary}</p>
+    </div>
+  );
+}
+
+function SignatureBar({ mailbox, body, onInsert }) {
+  const [cfg, setCfg] = useState({ snippets: [], perAccount: {} });
+  const [adding, setAdding] = useState(false);
+  const [name, setName] = useState('');
+  const [text, setText] = useState('');
+  const [saving, setSaving] = useState(false);
+  const appliedRef = useRef('');
+
+  useEffect(() => {
+    let alive = true;
+    api.get('/api/email/signatures')
+      .then((d) => { if (alive && d) setCfg({ snippets: d.snippets || [], perAccount: d.perAccount || {} }); })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, []);
+
+  const autoId = mailbox ? cfg.perAccount?.[mailbox] || '' : '';
+
+  useEffect(() => {
+    if (!mailbox || !autoId) return;
+    if (appliedRef.current === `${mailbox}:${autoId}`) return;
+    const snip = cfg.snippets.find((s) => s.id === autoId);
+    if (!snip?.body) return;
+    appliedRef.current = `${mailbox}:${autoId}`;
+    if (!String(body || '').includes(snip.body.trim())) {
+      onInsert(snip.body);
+    }
+  }, [mailbox, autoId, cfg.snippets]);
+
+  const saveCfg = async (next) => {
+    setSaving(true);
+    try {
+      const saved = await api.put('/api/email/signatures', next);
+      setCfg({ snippets: saved.snippets || [], perAccount: saved.perAccount || {} });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const addSnippet = async () => {
+    if (!text.trim()) return;
+    const id = Math.random().toString(36).slice(2, 10);
+    const nextSnippets = [...cfg.snippets, { id, name: name.trim() || 'Signature', body: text.trim() }];
+    const nextPerAccount = mailbox ? { ...cfg.perAccount, [mailbox]: id } : cfg.perAccount;
+    await saveCfg({ snippets: nextSnippets, perAccount: nextPerAccount });
+    onInsert(text.trim());
+    setName('');
+    setText('');
+    setAdding(false);
+  };
+
+  return (
+    <div className="space-y-2 rounded-lg border border-edge/70 bg-paper/40 px-2.5 py-2">
+      <div className="flex flex-wrap items-center gap-2 text-xs">
+        <span className="font-medium text-muted">Signature</span>
+        {cfg.snippets.length > 0 && (
+          <Picker
+            aria-label="Insert signature snippet"
+            value=""
+            onChange={(e) => {
+              const s = cfg.snippets.find((x) => x.id === e.target.value);
+              if (s) onInsert(s.body);
+            }}
+          >
+            <option value="">Insert snippet…</option>
+            {cfg.snippets.map((s) => (
+              <option key={s.id} value={s.id}>{s.name}</option>
+            ))}
+          </Picker>
+        )}
+        {mailbox && cfg.snippets.length > 0 && (
+          <Picker
+            aria-label={`Auto-signature for ${mailbox}`}
+            value={autoId}
+            disabled={saving}
+            onChange={(e) => saveCfg({ snippets: cfg.snippets, perAccount: { ...cfg.perAccount, [mailbox]: e.target.value } })}
+          >
+            <option value="">Auto for {mailbox}: None</option>
+            {cfg.snippets.map((s) => (
+              <option key={s.id} value={s.id}>Auto for {mailbox}: {s.name}</option>
+            ))}
+          </Picker>
+        )}
+        <TextButton onClick={() => setAdding((v) => !v)}>{adding ? 'Cancel' : 'New signature'}</TextButton>
+      </div>
+      {adding && (
+        <div className="space-y-2 border-t border-edge/60 pt-2">
+          <Input placeholder="Signature name (e.g. Personal, Ltd company)" value={name} onChange={(e) => setName(e.target.value)} />
+          <TextArea rows={3} placeholder="Best regards,\nYour name" value={text} onChange={setText} />
+          <Button variant="primary" disabled={saving || !text.trim()} onClick={addSnippet}>
+            {saving ? 'Saving…' : 'Save signature'}
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}
+

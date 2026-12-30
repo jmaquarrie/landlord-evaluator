@@ -255,6 +255,13 @@ function FinanceOverview({ filter, period, picker, onDefaultDates }) {
   const settings = useLoad(() => api.get('/api/config/settings').catch(() => ({})), 'dash-cfg');
   const sized = useReportWidths();
   const [customising, setCustomising] = useState(false);
+  const [order, setOrder] = useState(() => {
+    try {
+      const raw = JSON.parse(localStorage.getItem('nectar.finance.overview.order') || '[]');
+      return Array.isArray(raw) ? raw : [];
+    } catch { return []; }
+  });
+  const [dragKey, setDragKey] = useState(null);
   const report = useReport({ title: 'Finance overview', about: period.label, disabled: !books.data });
   const saved = settings.data?.dashboards;
   const hidden = hiddenReports(saved);
@@ -271,9 +278,44 @@ function FinanceOverview({ filter, period, picker, onDefaultDates }) {
   if (books.loading || (settings.loading && !settings.data)) return <>{header}<div className="space-y-4"><SkeletonStats count={4} /><SkeletonTable rows={5} cols={4} /></div></>;
   if (books.error) return <div className="space-y-3 sm:space-y-4">{header}{picker}<ErrorNotice error={books.error} onRetry={books.reload} /></div>;
 
+  const saveOrder = (next) => {
+    setOrder(next);
+    try { localStorage.setItem('nectar.finance.overview.order', JSON.stringify(next)); } catch { /* ignore */ }
+  };
+
   const b = books.data;
   const noBooks = !b.connected.length && !b.totals.income && !b.totals.costs;
-  const show = (key, id, wide, children) => !hidden.includes(key) && <OnToday editable {...sized(id, wide)}>{children || <BooksCard {...{ id, b, period, filter }} />}</OnToday>;
+  const allCards = [
+    !noBooks && !hidden.includes('kpis') && { key: 'kpis', id: 'finance:figures', wide: true, node: <BooksCard id="finance:figures" {...{ b, period, filter }} /> },
+    !noBooks && !hidden.includes('pnl_months') && { key: 'pnl_months', id: 'finance:months', wide: false, node: <BooksCard id="finance:months" {...{ b, period, filter }} /> },
+    !noBooks && !hidden.includes('rent_by_property') && { key: 'rent_by_property', id: 'finance:properties', wide: false, node: <BooksCard id="finance:properties" {...{ b, period, filter }} /> },
+    !noBooks && !hidden.includes('costs_by_category') && { key: 'costs_by_category', id: 'finance:costs', wide: false, node: <BooksCard id="finance:costs" {...{ b, period, filter }} /> },
+    !hidden.includes('vacancies') && { key: 'vacancies', id: 'finance:vacancies', wide: true, node: <VacancyReportCard state={vacancies} label={period.label} /> },
+    session.isOwner && b.connected.length > 0 && !hidden.includes('freeagent_pnl') && { key: 'freeagent_pnl', id: 'dashboard:freeagent', wide: true, node: <FreeAgentPnl connected={b.connected} from={period.from} to={period.to} /> },
+    !hidden.includes('performance') && { key: 'performance', id: 'finance:performance', wide: true, node: <Suspense fallback={<SkeletonStats count={4} />}><PortfolioReturns filter={filter} /></Suspense> },
+    !hidden.includes('cashflow') && { key: 'cashflow', id: 'dashboard:cashflow', wide: false, node: <CashflowReport filter={filter} months={12} /> },
+    session.can('work') && !hidden.includes('project_costs') && { key: 'project_costs', id: 'finance:projects', wide: true, node: <ProjectCostsCard filter={filter} /> },
+  ].filter(Boolean);
+
+  const orderedCards = [...allCards].sort((a, z) => {
+    const ia = order.indexOf(a.key);
+    const iz = order.indexOf(z.key);
+    if (ia === -1 && iz === -1) return 0;
+    if (ia === -1) return 1;
+    if (iz === -1) return -1;
+    return ia - iz;
+  });
+
+  const moveCard = (fromKey, toKey) => {
+    if (!fromKey || !toKey || fromKey === toKey) return;
+    const keys = orderedCards.map((c) => c.key);
+    const from = keys.indexOf(fromKey);
+    const to = keys.indexOf(toKey);
+    if (from < 0 || to < 0) return;
+    keys.splice(to, 0, keys.splice(from, 1)[0]);
+    saveOrder(keys);
+  };
+
   return (
     <div ref={report.area} className="space-y-3 sm:space-y-4">
       {header}
@@ -282,7 +324,6 @@ function FinanceOverview({ filter, period, picker, onDefaultDates }) {
         <Answer label="Your money" title="Connect FreeAgent to see your profit, costs and cash" body="Your books stay in FreeAgent and are read from there."
           actions={session.isOwner && <Button href="#/settings/freeagent">Connect FreeAgent</Button>} />
       ) : <>
-        {!hidden.includes('kpis') && <BooksCard id="finance:figures" {...{ b, period, filter }} />}
         {b.unexplained.count > 0 && (
           <Notice tone="warning">{b.unexplained.count} bank line{b.unexplained.count === 1 ? '' : 's'} ({gbp2(b.unexplained.total)}) not yet explained in FreeAgent, so not in these figures. Explain them in FreeAgent, then press Refresh.</Notice>
         )}
@@ -292,41 +333,29 @@ function FinanceOverview({ filter, period, picker, onDefaultDates }) {
           </Suspense>
         )}
       </>}
-      {(() => {
-        const hasPeriod = (!noBooks && (!hidden.includes('pnl_months') || !hidden.includes('rent_by_property') || !hidden.includes('costs_by_category')))
-          || !hidden.includes('vacancies')
-          || (session.isOwner && b.connected.length > 0 && !hidden.includes('freeagent_pnl'));
-        const showReturns = !hidden.includes('performance');
-        const hasOutlook = !hidden.includes('cashflow') || (session.can('work') && !hidden.includes('project_costs'));
-        return (
-          <>
-            {hasPeriod && (
-              <section className="space-y-2">
-                <Heading as="h2" size="label">This period</Heading>
-                <div className="grid gap-3 sm:gap-4 xl:grid-cols-2">
-                  {!noBooks && show('pnl_months', 'finance:months')}
-                  {!noBooks && show('rent_by_property', 'finance:properties')}
-                  {!noBooks && show('costs_by_category', 'finance:costs')}
-                  {show('vacancies', 'finance:vacancies', true, <VacancyReportCard state={vacancies} label={period.label} />)}
-                  {session.isOwner && b.connected.length > 0 && show('freeagent_pnl', 'dashboard:freeagent', true, <FreeAgentPnl connected={b.connected} from={period.from} to={period.to} />)}
-                </div>
-              </section>
-            )}
-            {(showReturns || hasOutlook) && (
-              <section className="space-y-2">
-                <Heading as="h2" size="label">Current position and outlook</Heading>
-                {showReturns && <Suspense fallback={<SkeletonStats count={4} />}><PortfolioReturns filter={filter} /></Suspense>}
-                {hasOutlook && (
-                  <div className="grid gap-3 sm:gap-4 xl:grid-cols-2">
-                    {show('cashflow', 'dashboard:cashflow', false, <CashflowReport filter={filter} months={12} />)}
-                    {session.can('work') && show('project_costs', 'finance:projects', true, <ProjectCostsCard filter={filter} />)}
-                  </div>
-                )}
-              </section>
-            )}
-          </>
-        );
-      })()}
+      {orderedCards.length > 0 && (
+        <div className="grid gap-3 sm:gap-4 xl:grid-cols-2">
+          {orderedCards.map((c) => {
+            const sz = sized(c.id, c.wide);
+            return (
+              <div
+                key={c.key}
+                draggable
+                onDragStart={() => setDragKey(c.key)}
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={() => { moveCard(dragKey, c.key); setDragKey(null); }}
+                onDragEnd={() => setDragKey(null)}
+                className={cx(sz.className, 'group relative', dragKey === c.key && 'opacity-60')}
+                title="Drag to reorder report"
+              >
+                <OnToday editable {...sz} className="">
+                  {c.node}
+                </OnToday>
+              </div>
+            );
+          })}
+        </div>
+      )}
       {customising && (
         <Modal open title="Customise Overview" onClose={() => setCustomising(false)}>
           <fieldset>

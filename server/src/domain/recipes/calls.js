@@ -848,9 +848,10 @@ export async function placeOneShotCall(
     goal = '',
     script = '',
     guardrails = {},
-    scheduledFor = null,
-    retries = 0,
-    retryIntervalMins = 30,
+    scheduledFor = body?.scheduledAt || null,
+    retries = body?.maxRetries ?? 1,
+    retryIntervalMins = body?.retryGapHours != null ? Math.round(Number(body.retryGapHours) * 60) : 120,
+    notifyOwner = true,
     mockScenario = null,
   } = body || {};
 

@@ -24,7 +24,7 @@ const PAGE_AREA = Object.fromEntries(AREAS.flatMap((a) => a.pages.map((p) => [p,
 /** Pages every signed-in person has. Settings shows only their own account to anyone but an owner. */
 const EVERYONE = new Set(['today', 'settings']);
 /** Pages a member can do nothing on, so they aren't offered. */
-const NOT_FOR_MEMBERS = new Set(['engagement', 'recipes', 'one-shots', 'call', 'calls', 'history', 'scan', 'deal-inbox', 'lists', 'email', 'whatsapp', 'deals', 'viewings', 'chat', 'marketplace', 'tables', 'data-automation', 'strategy']);
+const NOT_FOR_MEMBERS = new Set(['engagement', 'recipes', 'one-shots', 'call', 'calls', 'history', 'scan', 'deal-inbox', 'lists', 'email', 'whatsapp', 'deals', 'viewings', 'chat', 'marketplace', 'tables', 'data-automation', 'queue', 'strategy']);
 
 /**
  * May this person open a menu page? `who` is { role, areas }. Pages in no area (History, Chat,

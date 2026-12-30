@@ -149,12 +149,13 @@ function localTime(iso) {
   return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 }
 
-function SearchForm({ initial, defaults, onClose, onSaved }) {
+function SearchForm({ initial, defaults, recentWebsites = [], onClose, onSaved }) {
   const [config, setConfig] = useState(initial.config || blank(defaults));
   const [enabled, setEnabled] = useState(!!initial.enabled);
   const [start, setStart] = useState(localTime(initial.next_run_at));
   const [interval, setIntervalParts] = useState(() => intervalParts(config.intervalMinutes));
   const [extra, setExtra] = useState('');
+  const [siteMenuOpen, setSiteMenuOpen] = useState(false);
   const [excludedInput, setExcludedInput] = useState('');
   const [error, setError] = useState(null);
   const [saving, setSaving] = useState(false);
@@ -165,10 +166,12 @@ function SearchForm({ initial, defaults, onClose, onSaved }) {
     options.unshift({ value: config.agent, label: config.agent + ' (saved)' });
   const update = (diff) => setConfig((c) => ({ ...c, ...diff }));
   const updateRule = (key, patch) => update({ rules: { ...config.rules, [key]: { ...config.rules[key], ...patch } } });
-  const addSite = () => {
-    if (extra.trim()) {
-      update({ websites: unique([...config.websites, extra.trim()]) });
+  const addSite = (url) => {
+    const val = String(typeof url === 'string' ? url : extra).trim();
+    if (val) {
+      update({ websites: unique([...config.websites, val]) });
       setExtra('');
+      setSiteMenuOpen(false);
     }
   };
   const addExcluded = () => {
@@ -293,22 +296,51 @@ function SearchForm({ initial, defaults, onClose, onSaved }) {
             label={(v) => v.replace(/^https:\/\/(www\.)?/, '').replace(/\/$/, '')}
             set={(websites) => update({ websites })}
           />
-          <div className="flex flex-wrap items-end gap-2">
-            <TextInput
-              className="min-w-0 flex-1"
-              label="Website or search URL"
-              value={extra}
-              placeholder="https://…"
-              maxLength={1500}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault();
-                  addSite();
-                }
-              }}
-              onChange={setExtra}
-            />
-            <Button onClick={addSite} disabled={!extra.trim()}>
+          <div className="relative flex flex-wrap items-end gap-2">
+            <div className="relative min-w-0 flex-1">
+              <TextInput
+                className="w-full"
+                label="Website or search URL"
+                value={extra}
+                placeholder="https://…"
+                maxLength={1500}
+                onFocus={() => setSiteMenuOpen(true)}
+                onBlur={() => setTimeout(() => setSiteMenuOpen(false), 150)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    addSite();
+                  }
+                }}
+                onChange={(v) => { setExtra(v); setSiteMenuOpen(true); }}
+              />
+              {siteMenuOpen && (() => {
+                const q = extra.trim().toLowerCase();
+                const matches = recentWebsites
+                  .filter((u) => !config.websites.includes(u))
+                  .filter((u) => !q || u.toLowerCase().includes(q))
+                  .slice(0, 10);
+                return (
+                  <div className="absolute left-0 right-0 top-full z-30 mt-1 max-h-56 overflow-y-auto rounded-lg border border-edge bg-surface p-1 shadow-lg">
+                    {matches.length > 0 ? matches.map((u) => (
+                      <button
+                        key={u}
+                        type="button"
+                        onMouseDown={(e) => { e.preventDefault(); addSite(u); }}
+                        className="block w-full truncate rounded-md px-2.5 py-1.5 text-left text-sm text-ink hover:bg-paper"
+                      >
+                        {u}
+                      </button>
+                    )) : (
+                      <div className="px-2.5 py-2 text-xs text-muted">
+                        None found, please type full URL
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
+            </div>
+            <Button onClick={() => addSite()} disabled={!extra.trim()}>
               Add website
             </Button>
           </div>
@@ -654,7 +686,13 @@ export default function ResearchSettings() {
   const [message, setMessage] = useState('');
   const searches = useResearch(session.isOwner && !editing);
   const edit = (initial) => {
-    setEditing({ initial, defaults: searches.data.defaults });
+    const jobs = searches.data?.jobs || [];
+    const recentWebsites = unique(
+      jobs
+        .filter((j) => j.id !== initial?.id)
+        .flatMap((j) => j.config?.websites || []),
+    ).slice(0, 10);
+    setEditing({ initial, defaults: searches.data.defaults, recentWebsites });
     setMessage('');
     window.scrollTo(0, 0);
   };
