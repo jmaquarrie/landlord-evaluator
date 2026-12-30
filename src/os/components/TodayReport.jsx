@@ -50,7 +50,7 @@ export default function TodayReport({ card }) {
             </TodayCardFold.Provider>
           )}
         </div>
-      ) : report}
+      ) : closed ? <Card title={card.title} /> : report}
     </Suspense>
   );
 }

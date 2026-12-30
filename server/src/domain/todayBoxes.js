@@ -4,7 +4,8 @@ import { PROFIT_THIS_MONTH, boxById } from '../../../src/lib/todayBoxes.js';
 import { boxArea } from '../../../src/lib/areas.js';
 import { can } from './areaRules.js';
 import { attentionScope } from './attention.js';
-import { booksReport } from './books.js';
+import { booksWhere } from './ledgerPolicy.js';
+import { round2 } from '../../../src/lib/finance/payments.js';
 import { certificateCounts, certificateWaits, letOnlyKeys } from './certificates.js';
 import { setting } from './settings.js';
 import { followUps } from './prospecting.js';
@@ -17,7 +18,7 @@ const LOANS = "FROM loans l LEFT JOIN properties p ON p.id = l.property_id WHERE
 const LIVE = "t.status <> 'ended' AND (t.start_on <= $1 OR (t.start_on IS NULL AND t.status <> 'upcoming')) AND (t.ended_on IS NULL OR t.ended_on >= $1)";
 const OF_TASK = { entity: 'j.entity_id', property: 'j.property_id' };
 const OF_PROPERTY = { entity: 'p.entity_id', property: 'p.id' };
-const OF_LOAN = { entity: 'l.entity_id', property: 'l.property_id' };
+const OF_ENTITY_LINE = { entity: 'l.entity_id', property: 'l.property_id' };
 
 /**
  * { id: number | null } for each box asked for. null: it can't be counted for what is picked,
@@ -60,19 +61,22 @@ export async function todayBoxes(db, { ids: wanted = [], access, entityId = null
     'tasks:done': () => count(`${TASKS} AND t.done_at >= $1`, OF_TASK, [plus(on, -7)]),
     'contacts:follow': async () => (everything ? (await followUps(db, { on, withinDays: 0 })).length : null),
     'contacts:new': () => countAll('FROM contacts WHERE deleted_at IS NULL AND created_at >= $1', [plus(on, -30)]),
-    'loans:ending': () => count(`${LOANS} AND l.fixed_until BETWEEN $1 AND $2`, OF_LOAN, [on, plus(on, 183)]),
-    'loans:debt': async () => Math.round((await rows(`SELECT l.balance ${LOANS}`, OF_LOAN)).reduce((sum, l) => sum + (Number(l.balance) || 0), 0)),
+    'loans:ending': () => count(`${LOANS} AND l.fixed_until BETWEEN $1 AND $2`, OF_ENTITY_LINE, [on, plus(on, 183)]),
+    'loans:debt': async () => Math.round(Number((await rows(`SELECT coalesce(sum(l.balance), 0) AS debt ${LOANS}`, OF_ENTITY_LINE))[0].debt)),
     'insurance:due': () => count("FROM insurance_policies i LEFT JOIN properties p ON p.id = i.property_id WHERE (p.id IS NULL OR p.status <> 'sold') AND i.renews_on <= $1",
       { entity: 'i.entity_id', property: 'i.property_id' }, [plus(on, 60)]),
     // Income less running costs, as Finance › Overview shows it: buying and improving a property is left out.
     [PROFIT_THIS_MONTH]: async () => {
-      const books = await booksReport(db, { from: `${on.slice(0, 7)}-01`, to: on, ...(scope && { entityIds: scope }) });
-      const part = propertyId ? books.properties.find((p) => p.property_id === propertyId) : books.lineCount > 0 && books.totals;
-      return part ? part.net : null;
+      // Signed revenue adds to net regardless of the income/cost label. Keep capital-only
+      // months at zero and distinguish them from months with no authoritative lines.
+      const [total] = await rows(`SELECT sum(CASE WHEN l.capital_or_revenue = 'capital' THEN 0 ELSE l.amount END) AS net
+        FROM ledger_lines l WHERE l.date BETWEEN $1 AND $2 AND ${booksWhere('l')}`,
+        OF_ENTITY_LINE, [`${on.slice(0, 7)}-01`, on]);
+      return total.net == null ? null : round2(Number(total.net));
     },
     'recipes:active': () => count("FROM recipe_runs r LEFT JOIN properties p ON p.id = r.property_id WHERE NOT r.dry_run AND r.parent_run_id IS NULL AND r.status IN ('running', 'waiting', 'awaiting_approval', 'paused')",
       { entity: 'p.entity_id', property: 'r.property_id' }),
   };
-  const asked = [...new Set(wanted)].filter((id) => figures[id] && (access.isOwner || !boxById(id)?.ownerOnly) && can(access, boxArea(id)));
+  const asked = [...new Set(wanted)].filter((id) => Object.hasOwn(figures, id) && (access.isOwner || !boxById(id)?.ownerOnly) && can(access, boxArea(id)));
   return Object.fromEntries(await Promise.all(asked.map(async (id) => [id, await figures[id]()])));
 }

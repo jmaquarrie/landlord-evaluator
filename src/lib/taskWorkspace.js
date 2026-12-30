@@ -1,18 +1,12 @@
+import { groupBy } from './groupBy.js';
+export { groupBy };
+
 export const states = {todo:'To do',active:'In progress',waiting:'Waiting',done:'Done'};
 export const priorities = {urgent:'Urgent',high:'High',normal:'Normal',low:'Low'};
 export const statusOf = t => t.done_at ? 'done' : t.work_state || 'todo';
 export const statusPatch = (task, status) => status === 'done'
   ? {done_at:task.done_at || new Date().toISOString()}
   : {done_at:null,work_state:status};
-
-export function groupBy(items, field) {
-  const groups = new Map();
-  for (const item of items) {
-    if (!groups.has(item[field])) groups.set(item[field], []);
-    groups.get(item[field]).push(item);
-  }
-  return groups;
-}
 
 // A filtered child still appears when the parent does not match the search.
 export function outline(tasks, collapsed) {

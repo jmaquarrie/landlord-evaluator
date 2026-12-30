@@ -88,6 +88,19 @@ describe('attention rules', () => {
     expect(await profit()).toBe(650);
     expect(await profit({ propertyId: house.id })).toBe(650);
     expect(await profit({ entityId: other.id })).toBeNull();
+    const queries = [];
+    const measured = { query(sql, values) { queries.push(sql); return db.query(sql, values); } };
+    const result = await todayBoxes(measured, { ids: [PROFIT_THIS_MONTH], access: FULL_ACCESS, now: NOW });
+    expect(result[PROFIT_THIS_MONTH]).toBe(650);
+    expect(queries).toHaveLength(1);
+    const restricted = { isOwner: false, read: new Set([other.id]) };
+    expect(await profit({ access: restricted, entityId: co.id })).toBeNull();
+    await db.query("UPDATE ledger_lines SET capital_or_revenue = 'capital' WHERE entity_id = $1", [co.id]);
+    expect(await profit()).toBe(0);
+    await db.query("INSERT INTO freeagent_connections (entity_id, environment, access_token, refresh_token, expires_at) VALUES ($1, 'sandbox', 'x', 'x', now())", [co.id]);
+    expect(await profit()).toBeNull();
+    await db.query("UPDATE ledger_lines SET source = 'freeagent', capital_or_revenue = 'revenue' WHERE id = 'l2'");
+    expect(await profit({ propertyId: house.id })).toBe(-250);
   });
 
   it('gives Today the next 7 days of the calendar, not the days already gone', async () => {

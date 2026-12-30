@@ -24,3 +24,14 @@ Agent statement rent uses the line date with the statement period as a fallback.
 Run `node scripts/benchmark-rent.mjs` for an isolated in-memory benchmark at 10, 100 and 1,000 synthetic tenancies. It creates six periods each and repeats the unchanged sync. It reports query counts and elapsed milliseconds. It does not use production credentials.
 
 Run `psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f scripts/reliability-report.sql` against a migrated database. It reuses the existing 24-hour History logs for request counts, errors, median and 95th percentile latency. It also returns unresolved call, certificate, removal and reservation counts. Compare similar workloads before and after an update. Server times exclude client rendering and network latency.
+
+## 0.4.0 performance checks
+
+Run `node scripts/benchmark-today.mjs` with the normal development dependencies. The script uses a temporary in-memory database and checks the profit tile against the full Finance report. With 10, 100 and 1,000 synthetic ledger lines, the tile used one query returning one row in every case. The earlier report path used six queries returning 12, 102 and 1,002 rows respectively. This measures work between PostgreSQL and Node. It does not measure production latency.
+
+For a check on the installed app, use the browser Network panel with one signed-in account.
+
+- Move between unrelated pages. Email counts and call summaries should no longer reload on each navigation. Expect a refresh on returning to the tab, on inbox activity or after a minute in the foreground. A manager with one permitted channel should only request that one.
+- Hide the Email tab and check that the changes request stops. Return after another device receives a message. The list, tags and menu should catch up. Verify one conversation across a reply sent from another mailbox.
+- Fold Headline figures, Requires your attention and Business briefing, then reload Today. The folded sections should not request their data. Expand each and verify that it loads. Check the full Finance report and Today for an entity connected to FreeAgent and for a manual entity.
+- Compare the same workloads with the existing reliability report above. Keep provider data and logs private. No migration or new service is required.

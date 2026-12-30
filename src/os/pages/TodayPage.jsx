@@ -14,15 +14,16 @@ import { dayMonth, dueLabel } from '../format.js';
 import { money } from '../fields.js';
 import { isInactiveDeal } from '../../lib/defaults.js';
 import { useResearchSummary } from '../research.js';
-import BusinessBriefing from '../components/BusinessBriefing.jsx';
+
 import DailyBrief from '../components/DailyBrief.jsx';
 import TodayGrid from '../components/TodayGrid.jsx';
-import TodayReport from '../components/TodayReport.jsx';
 import AddBox from '../components/AddBox.jsx';
 import { PROFIT_THIS_MONTH, boxById, canShowBox } from '../../lib/todayBoxes.js';
 import { useVersion } from '../useVersion.js';
 import { cardsFor, cardsInOrder, inOrder, moveCard } from '../../lib/todayCards.js';
 import { useTodayCards } from '../useTodayCards.js';
+const BusinessBriefing = lazy(() => import('../components/BusinessBriefing.jsx'));
+const TodayReport = lazy(() => import('../components/TodayReport.jsx'));
 // The approvals strip loads after the first paint, not before it.
 const PendingApprovalsStrip = lazy(() => import('../components/CallsInbox.jsx').then((m) => ({ default: m.PendingApprovalsStrip })));
 
@@ -368,12 +369,13 @@ function Dashboard() {
   const {day}=cards;
   const session = useSession();
   const { deals, settings } = useStore();
-  const researchSummary = useResearchSummary(session.canOpen('deal-inbox'));
+  const showFigures = !cards.hidden.includes('figures') && !cards.removed.includes('figures');
+  const researchSummary = useResearchSummary(showFigures && session.canOpen('deal-inbox'));
   const filter = { ...entityFilter(session), property_id: session.property?.id };
   // One request answers the whole screen; the server decides what needs attention (attention.js).
   const data = useLoad(() => api.get('/api/today', filter), `today-${JSON.stringify([filter, day])}`, { remember: true });
   const boxIds = cards.boxes.filter((id) => boxById(id) && canShowBox(session, boxById(id)));
-  const figures = useLoad(() => api.get('/api/today/boxes', { ...filter, ids: [PROFIT_THIS_MONTH, ...boxIds].join(',') }), `today-boxes-${JSON.stringify([filter, day, boxIds])}`);
+  const figures = useLoad(() => showFigures ? api.get('/api/today/boxes', { ...filter, ids: [PROFIT_THIS_MONTH, ...boxIds].join(',') }) : null, showFigures && `today-boxes-${JSON.stringify([filter, day, boxIds])}`);
   useEffect(()=>{
     const refresh = () => { if(!document.hidden) { data.reload(); figures.reload(); window.dispatchEvent(new Event('nectar:today')); } };
     window.addEventListener('focus',refresh);
@@ -429,7 +431,9 @@ function Dashboard() {
         {!cards.hidden.includes('figures') && <Figures tiles={[...tiles, ...boxIds.map(addedTile)]} />}
       </section>
     ),
-    [BRIEF]: () => (
+    [BRIEF]: () => cards.hidden.includes(BRIEF) ? (
+      <Card section={BRIEF} title={<>Requires your attention{attention.length > 0 && <Tag tone="neutral">{attention.length}</Tag>}</>} />
+    ) : (
       <DailyBrief Card={Card} section={BRIEF} title="Requires your attention" filter={filter} count={attention.length}>
         <ul className="divide-y divide-line">{attention.map((i) => <DueRow key={i.key} i={i} />)}</ul>
       </DailyBrief>
@@ -437,7 +441,9 @@ function Dashboard() {
     'From your recipes': () => <RecipeRuns runs={recent} notices={notices} onCleared={(id) => data.setData((d) => ({ ...d, notices: d.notices.filter((n) => n.id !== id) }))} />,
     'Coming up': () => (session.canOpen('projects') || items.some((i) => !i.alert)) && <TasksCard items={items.filter((i) => !i.alert)} all={session.canOpen('projects')} />,
     Calendar: () => <CalendarCard entries={coming} day={day} />,
-    'Business briefing': () => <BusinessBriefing key={`${session.entityId}:${session.propertyId}`} Card={Card} day={day} />,
+    'Business briefing': () => cards.hidden.includes('Business briefing')
+      ? <Card title="Business briefing" />
+      : <Suspense fallback={<SkeletonCards count={1} />}><BusinessBriefing key={`${session.entityId}:${session.propertyId}`} Card={Card} day={day} /></Suspense>,
   };
   const all = cardsInOrder(cards, session);
   const visible = all.filter((c) => c.added || !cards.removed.includes(c.id)).map((c) => ({ ...c, closed: cards.hidden.includes(c.id), wide: isWide(cards.widths, c.id, c.wide) }));
@@ -454,7 +460,7 @@ function Dashboard() {
         tools={{ figures: <AddBox added={boxIds} onAdd={cards.addBox} /> }}>
         {(card) => (card.added ? (
           <TodayCardFold.Provider value={{ id: card.id, closed: cards.hidden.includes(card.id), toggle: () => cards.toggle(card.id) }}>
-            <NoReportMenu.Provider value><TodayReport card={card} /></NoReportMenu.Provider>
+            <NoReportMenu.Provider value><Suspense fallback={<SkeletonCards count={1} />}><TodayReport card={card} /></Suspense></NoReportMenu.Provider>
           </TodayCardFold.Provider>
         ) : parts[card.id]())}
       </TodayGrid>

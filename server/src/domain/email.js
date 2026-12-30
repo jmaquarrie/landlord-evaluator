@@ -15,7 +15,7 @@ import { removedAmong } from './removedImports.js';
 import { SIGNATURE_LIMIT } from '../../../src/lib/emailSignature.js';
 import { linkEmail, recordsFromEmail } from './recordEmails.js';
 import { codedReply } from './replyCode.js';
-import { conversation, emailTimeline, groupConversations, recordDelivery, replyKind } from './emailThreads.js';
+import { conversation, emailTimeline, groupConversations, threadKeySql, recordDelivery, replyKind } from './emailThreads.js';
 import { agencies } from './agencies.js';
 import { badRequest, notFound } from './errors.js';
 import { newId, today } from './ids.js';
@@ -1193,14 +1193,14 @@ export async function emailCounts(db, { entity_id = null, property_id = null, wa
   }
   // Counted as the list shows them: one a conversation.
   const { rows } = await db.query(
-    `SELECT * FROM (SELECT e.id,
+    `SELECT * FROM (SELECT e.id, ${threadKeySql('e')} AS thread,
        EXISTS (SELECT 1 FROM email_drafts d WHERE d.email_id = e.id AND d.status IN ('draft', 'proposed', 'failed')) AS drafts,
        (e.needs_attention = true AND NOT e.resolved AND e.status NOT IN ('done', 'ignored') AND NOT ${LATER}) AS attention,
        (e.status IN ('new', 'read') AND ${LATER}) AS later,
        (e.direction='in' AND e.status IN ('new', 'read') AND NOT ${LATER}) AS open
      FROM emails e) x WHERE x.drafts OR x.attention OR x.later OR x.open`,
   );
-  const groups = await groupConversations(db, rows.map((r) => r.id));
+  const groups = await groupConversations(db, rows);
   const byId = new Map(rows.map((r) => [r.id, r]));
   const count = (key) => groups.filter((ids) => ids.some((id) => byId.get(id)[key])).length;
   return { drafts: count('drafts'), attention: count('attention'), later: count('later'), open: count('open') };
@@ -1311,8 +1311,8 @@ export async function listEmails(db, { status = null, type = null, q = null, lim
   let most = Math.min(500, Number(limit) || 100);
   let groups = null;
   if (conversations) {
-    const found = (await db.query(`SELECT e.id FROM emails e ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY ${order}`, params)).rows;
-    groups = (await groupConversations(db, found.map((e) => e.id))).slice(0, most);
+    const found = (await db.query(`SELECT e.id, ${threadKeySql('e')} AS thread FROM emails e ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY ${order}`, params)).rows;
+    groups = (await groupConversations(db, found)).slice(0, most);
     const ids = groups.flat();
     most = ids.length;
     where.splice(0, where.length, 'e.id = ANY($1::text[])');

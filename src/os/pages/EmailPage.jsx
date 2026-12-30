@@ -13,7 +13,8 @@ import { ListFrame } from '../components/ListBar.jsx';
 import InboxBar, { withCount } from '../components/InboxBar.jsx';
 import ObjectActions from '../components/ObjectActions.jsx';
 import EmailFiles from '../components/EmailFiles.jsx';
-import { inboxChanged } from '../inboxCounts.js';
+import { watchEmailChanges } from '../inboxRefresh.js';
+import { useInboxCounts } from '../inboxCounts.js';
 import RemindMenu from '../components/RemindMenu.jsx';
 import { entityFilter, useSession } from '../session.jsx';
 import { saySent, useAsksFirst } from '../components/AsksFirst.jsx';
@@ -101,30 +102,18 @@ function Email({ id }) {
     }),
     `email:${JSON.stringify(scope)}:${status}:${attentionOnly}:${type}:${tag}:${inbox}:${term}`,
   );
-  const counts = useLoad(() => api.get('/api/email/counts').catch(() => ({ drafts: 0, attention: 0, later: 0, open: 0 })), 'email-counts');
-  useEffect(() => { inboxChanged(); }, [counts.data?.open]); // the menu shows the same number
+  const { mail: counts } = useInboxCounts();
   const allTags = useLoad(() => api.get('/api/email/tags'), 'email-tags');
-  useEffect(()=>{
-    const controller=new AbortController();
-    let timer;
-    const wait=async()=>{
-      try {
-        const result=await api.get('/api/email/changes',undefined,controller.signal);
-        if(controller.signal.aborted)return;
-        if(result.changed){ list.reload(); allTags.reload(); counts.reload(); setVersion(v => v + 1); }
-        timer=setTimeout(wait,100);
-      } catch {
-        if(!controller.signal.aborted)timer=setTimeout(wait,5000);
-      }
-    };
-    wait();
-    return ()=>{controller.abort();clearTimeout(timer);};
-  },[list.reload,allTags.reload,counts.reload]);
-  // Reminders fall due without a new email arriving, so look again now and then.
+  useEffect(() => watchEmailChanges(
+    signal => api.get('/api/email/changes', undefined, signal),
+    () => { list.reload(); allTags.reload(); counts.reload(); setVersion(v => v + 1); },
+    () => { list.reload(); allTags.reload(); setVersion(v => v + 1); },
+  ), [list.reload, allTags.reload, counts.reload]);
+  // Reminders can fall due without an incoming message. The shared provider refreshes counts.
   useEffect(() => {
-    const timer = setInterval(() => { if (!document.hidden) { list.reload(); counts.reload(); } }, 60000);
+    const timer = setInterval(() => { if (!document.hidden) list.reload(); }, 60000);
     return () => clearInterval(timer);
-  }, [list.reload, counts.reload]);
+  }, [list.reload]);
   // No mailbox set up yet, which is not the same as nothing left to do. Members can't see the accounts, so not told.
   const noMailbox = session.isOwner && prefs.data?.accounts?.length === 0 && !prefs.data.inboxes?.length;
   const showHermesCheck = prefs.data?.accounts?.length === 0;
