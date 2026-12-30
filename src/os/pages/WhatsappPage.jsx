@@ -384,7 +384,7 @@ function WhatsappInner({ phoneParam }) {
         <div className="lg:grid lg:min-h-[calc(100dvh-105px)] lg:grid-cols-[360px_minmax(0,1fr)]">
           <aside className={cx('min-w-0 lg:flex lg:flex-col lg:border-r lg:border-line', selected && 'max-lg:hidden')}>
             {list.length > 0 && <div className="flex flex-wrap items-center gap-2 px-3 py-2">
-              <input type="checkbox" className="h-4 w-4 accent-brand" aria-label="Select all conversations"
+              <input type="checkbox" className="h-6 w-6 accent-brand" aria-label="Select all conversations"
                 checked={picked.length === list.length} ref={(el) => { if (el) el.indeterminate = !!picked.length && picked.length < list.length; }}
                 onChange={(e) => setChecked(e.target.checked ? list.map((t) => t.thread_phone) : [])} />
               <InboxCount n={list.length} one="conversation" />
@@ -410,7 +410,7 @@ function WhatsappInner({ phoneParam }) {
                   const title = t.contact_name || t.sender_name || t.thread_phone;
                   return (
                     <li key={t.thread_phone} className="flex items-start">
-                      <input type="checkbox" aria-label={'Select ' + title} checked={checked.includes(t.thread_phone)} className="ml-3 mt-3 h-4 w-4 shrink-0 accent-brand"
+                      <input type="checkbox" aria-label={'Select ' + title} checked={checked.includes(t.thread_phone)} className="ml-3 mt-3 h-6 w-6 shrink-0 accent-brand"
                         onChange={(e) => setChecked(e.target.checked ? [...checked, t.thread_phone] : checked.filter((id) => id !== t.thread_phone))} />
                       <button
                         type="button"

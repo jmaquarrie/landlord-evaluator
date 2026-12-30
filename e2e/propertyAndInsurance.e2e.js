@@ -30,6 +30,7 @@ test('changing the insurance entity clears and filters the property', async ({ p
   const errors = await open('/finance/insurance');
   await page.getByRole('button', { name: 'Add policy' }).click();
   const dialog = page.getByRole('dialog');
+  await dialog.getByRole('combobox', { name: 'Entity' }).selectOption(ids.entity);
   const property = dialog.getByRole('combobox', { name: 'Property' });
   await property.selectOption(ids.property);
   await dialog.getByRole('combobox', { name: 'Entity' }).selectOption(other);

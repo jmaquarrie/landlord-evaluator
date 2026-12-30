@@ -1,3 +1,4 @@
+import EventLink from '../components/EventLink.jsx';
 import { BlockedBy, offerMove } from '../components/TaskChain.jsx';
 import { blockersOf, waitingIds } from '../../lib/taskChain.js';
 import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
@@ -553,7 +554,7 @@ function Workspace({projectId,taskId,only}) {
                           onClick={()=>setRestOpen(prev=>{const next=new Set(prev);if(!next.delete(p.id)) next.add(p.id);return next;})}>
                           <Caret open={showRest}/> {held.length} waiting for another task{heldLate>0 && `, ${heldLate} late`}</TextButton></div>}
                         {canWrite ? (
-                          <div className="flex items-center gap-2 border-b border-line px-3 py-1 sm:px-5"><TextButton tone="muted" onClick={()=>add(p)} className="inline-flex items-center gap-1.5 py-1.5"><Glyph name="add" />Add task</TextButton></div>
+                          <div className="flex items-center gap-2 border-b border-line px-3 py-1 sm:px-5"><TextButton tone="muted" onClick={()=>add(p)} className="inline-flex items-center gap-1.5 py-1.5"><Glyph name="add" />Add task</TextButton><EventLink text className="py-1.5" /></div>
                         ) : (
                           !group.length && <p className="border-b border-line px-5 py-3 text-sm text-muted">No tasks yet.</p>
                         )}

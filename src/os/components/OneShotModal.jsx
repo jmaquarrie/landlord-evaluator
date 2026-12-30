@@ -78,7 +78,7 @@ export default function OneShotModal({ target, onClose }) {
           <Segmented label="Where to look" value={where} onChange={setWhere} options={[{ value: 'all', label: 'All' }, { value: 'mine', label: 'Mine' }, { value: 'market', label: 'Marketplace' }]} />
         </div>
         {loading ? <Loading /> : (
-          <ul className="panel-inset divide-y divide-line">
+          <ul key={search} className="panel-inset max-h-[42dvh] divide-y divide-line overflow-y-auto overscroll-contain">
             {rows.map((r) => (
               <li key={`${r.from}:${r.key}`} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2.5 sm:flex-nowrap">
                 <div className="min-w-0 basis-full sm:basis-auto sm:flex-1">
