@@ -92,9 +92,14 @@ describe('Property Maestro', () => {
       [tenancy.id, prop.id, entity.id],
     );
 
+    await db.query(`INSERT INTO emails (id,message_id,direction,status,from_address,subject,received_at)
+      SELECT 'test-' || n, 'mail-' || n, 'in','new','test@example.test','Example',now() FROM generate_series(1,12) n`);
     const briefRes = await call('GET', '/api/maestro/brief');
     expect(briefRes.status).toBe(200);
+    expect(briefRes.body).toMatchObject({localConfigured:true, settings:{voiceProvider:'local',localVoice:'bm_george'}});
     const snap = briefRes.body.snapshot;
+    expect(snap.facts.inbox.unreadEmails).toBe(12);
+    expect(snap.facts.inbox.emails).toHaveLength(10);
     expect(snap.via).toBe('rules');
     expect(snap.facts.portfolio.activeProperties).toBe(1);
     expect(snap.facts.portfolio.withLettingAgent).toBe(1);
@@ -240,6 +245,7 @@ describe('Property Maestro', () => {
 });
 
 it('uses only the local worker for voice, without forwarding cloud credentials', async () => {
+  await call('PUT','/api/config/settings/maestro',{effective_from:today(), value:{voiceProvider:'browser'}});
   const voice = await call('PUT','/api/maestro/settings',{voiceProvider:'local',localVoice:'bm_lewis'});
   expect(voice.body.localVoice).toBe('bm_lewis');
   const requests=[];
@@ -247,6 +253,8 @@ it('uses only the local worker for voice, without forwarding cloud credentials',
     requests.push({url,init});
     return url.endsWith('/speak') ? new Response('RIFF0000WAVE') : Response.json({text:'Check my rent'});
   };
+  expect((await call('GET','/api/maestro/brief')).body.settings.localVoice).toBe('bm_lewis');
+  expect((await call('POST','/api/maestro/speak',{text:'Sample',provider:'local',voice:'bm_george'})).status).toBe(400);
   const audio = await call('POST','/api/maestro/speak',{text:'Sample',provider:'local'});
   expect(audio.headers['content-type']).toContain('audio/wav');
   const input=payload=>app.inject({method:'POST',url:'/api/maestro/transcribe',headers:{'content-type':'application/octet-stream'},payload});

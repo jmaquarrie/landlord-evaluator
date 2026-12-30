@@ -27,9 +27,42 @@ export function voiceContext(ref) {
   return ref.current;
 }
 
-export async function playLocal(context, text, signal, analyserRef) {
-  const response = await post('speak',JSON.stringify({ text, provider:'local' }),signal);
-  const audio = await context.decodeAudioData(await response.arrayBuffer());
+async function prepare(context, text, signal, voice) {
+  signal.throwIfAborted();
+  const response = await post('speak', JSON.stringify({ text, provider: 'local', voice }), signal);
+  return context.decodeAudioData(await response.arrayBuffer());
+}
+
+export async function playLocal(context, text, signal, analyserRef, voice) {
+  return playBuffer(context, await prepare(context, text, signal, voice), signal, analyserRef);
+}
+
+// Prepare one sentence ahead. Stop queuing work on interruption or a failed request.
+export function speechQueue(context, signal, analyserRef, voice, onPlaying) {
+  let previous = Promise.resolve();
+  let tail = previous;
+  let failure;
+  return {
+    add(text) {
+      if (!text || signal.aborted || failure) return;
+      const ready = previous.then(() => !failure && prepare(context, text, signal, voice))
+        .catch(error => { failure = error; });
+      previous = tail;
+      tail = tail.then(async () => {
+        const buffer = await ready;
+        if (!buffer || signal.aborted || failure) return;
+        onPlaying();
+        await playBuffer(context, buffer, signal, analyserRef);
+      }).catch(error => { failure = error; });
+    },
+    async finish() {
+      await tail;
+      if (failure) throw failure;
+    },
+  };
+}
+
+async function playBuffer(context, audio, signal, analyserRef) {
   signal.throwIfAborted();
   if (context.state !== 'running') throw new Error('Audio paused. Tap Talk to enable audio.');
   const source = context.createBufferSource();
@@ -61,7 +94,7 @@ export function recorder() {
     let energy = 0;
     for (const value of frame) energy += value * value;
     if (energy / frame.length > 250 ** 2) { voiced++; quiet = 0; } else quiet++;
-    if (frames.length >= 1406 || (voiced >= 4 && quiet >= 30) || (voiced < 4 && frames.length >= 375)) {
+    if (frames.length >= 1406 || (voiced >= 4 && quiet >= 22) || (voiced < 4 && frames.length >= 375)) {
       if (voiced < 4) return null;
       return new Blob(frames, {type:'application/octet-stream'});
     }
