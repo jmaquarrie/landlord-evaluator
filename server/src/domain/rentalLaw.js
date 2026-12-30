@@ -1,3 +1,4 @@
+import { longUkDate as ukDate } from '../../../src/lib/ukDate.js';
 // Rental rules for England: the landlord register, rent increases, pet requests and required papers.
 // The dates come from src/lib/rentalLaw.js; this file reads the records and saves what was done.
 import * as law from '../../../src/lib/rentalLaw.js';
@@ -14,7 +15,6 @@ import { latestSettings } from './settings.js';
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 const money = (n) => `£${Number(n).toLocaleString('en-GB', { minimumFractionDigits: Number(n) % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
-const ukDate = (d) => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 const PER = { weekly: 'a week', four_weekly: 'every 4 weeks', monthly: 'a month', quarterly: 'a quarter', annual: 'a year' };
 
 function date(value, label, { required = false } = {}) {

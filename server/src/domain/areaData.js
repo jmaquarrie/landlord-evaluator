@@ -1,3 +1,4 @@
+import { medianRent } from '../../../src/lib/statistics.js';
 // Free area data for a property or deal: EPC certificates from the government register, planning
 // constraints from planning.data.gov.uk, and ONS private rents by area (imported from the ONS
 // download). Lookups are cached in area_lookups for `cacheDays` (setting `area_data`).
@@ -513,13 +514,6 @@ async function locatePrefix(db, parsed, { fetchImpl = fetch } = {}) {
   });
 }
 
-function medianOf(nums) {
-  if (!nums.length) return null;
-  const sorted = [...nums].sort((a, b) => a - b);
-  const mid = Math.floor(sorted.length / 2);
-  return Math.round(sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2);
-}
-
 /** The published average for the place, never a particular home: { estimatedRent, benchmarkSource, period, areaLabel }, or null. */
 async function areaAverageRent(db, loc, bedsInt, pt) {
   // Prefer imported ONS local authority dataset when available in area_rents
@@ -618,7 +612,7 @@ export async function rentLookup(db, { postcode, beds = null, propertyType = nul
   let average = await areaAverageRent(db, loc, bedsInt, pt);
   if (!average && (compRents.length || propRents.length)) {
     average = {
-      estimatedRent: medianOf([...compRents, ...propRents]),
+      estimatedRent: medianRent([...compRents, ...propRents]),
       benchmarkSource: 'Aggregated saved comparables & portfolio rents',
       period: today().slice(0, 7),
       areaLabel: parsed.normalized,
@@ -679,11 +673,11 @@ export async function rentLookup(db, { postcode, beds = null, propertyType = nul
     referenceUrl: ONS_PIPR_URL,
     comparablesSummary: {
       count: compRents.length,
-      median: medianOf(compRents),
+      median: medianRent(compRents),
       low: compRents[0] ?? null,
       high: compRents[compRents.length - 1] ?? null,
       matchingProperties: uniquePropIds.size,
-      portfolioRentMedian: medianOf(propRents),
+      portfolioRentMedian: medianRent(propRents),
     },
     savedComparable,
   };
@@ -749,9 +743,9 @@ export async function rentAnalysis(db, { postcode, beds, propertyType = null, ex
   return {
     postcode: pc, beds, propertyType: kind, need, months, on,
     basis: pool ? { area: pool.area, sameType: pool.sameType, wider: pool.area === district } : null,
-    count: rents.length, middle: medianOf(rents), low: rents.length ? Math.min(...rents) : null, high: rents.length ? Math.max(...rents) : null,
+    count: rents.length, middle: medianRent(rents), low: rents.length ? Math.min(...rents) : null, high: rents.length ? Math.max(...rents) : null,
     // One or two homes are too few for a fair figure, but they are what there is: offered, and marked as such.
-    guide: !pool && homes.length ? { count: homes.length, middle: medianOf(homes.map((h) => h.rent)) } : null,
+    guide: !pool && homes.length ? { count: homes.length, middle: medianRent(homes.map((h) => h.rent)) } : null,
     average: average && { rent: average.estimatedRent, area: average.areaLabel, period: average.period, source: average.benchmarkSource },
     homes: homes.map((h) => ({ ...h, used: used.has(h) })).sort((x, y) => y.used - x.used || String(y.on || '').localeCompare(String(x.on || ''))).slice(0, 60),
     found: homes.length,

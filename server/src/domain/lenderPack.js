@@ -1,3 +1,4 @@
+import { shortUkDate as ukDate } from '../../../src/lib/ukDate.js';
 // Lender pack: the figures (lending.js), the documents a lender asks for, and what is still missing.
 // Everything here is a fixed rule. A document is found because it is filed on the right record, or
 // because its name says what it is; the owner sees each file and can swap or leave out any of them.
@@ -18,7 +19,6 @@ const TAG = 'pack:';
 const PERIOD = 'period:';
 const periodsOf = (f, kind) => (f.tags || []).filter((t) => t.startsWith(PERIOD)).map((t) => t.slice(PERIOD.length)).filter((p) => isPeriod(kind, p)).sort();
 const num = (v) => Number(v) || 0;
-const ukDate = (iso) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 const isCompany = (kind) => ['ltd_company', 'llp'].includes(kind);
 const googleOnly = (f) => /^application\/vnd\.google-apps/.test(f.mime || '');
 const plain = (s) => ` ${String(s).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()} `;

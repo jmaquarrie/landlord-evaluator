@@ -93,6 +93,7 @@ function hidePrivate(r, access, row) {
 }
 
 const SUMMARY_COLUMNS = {
+  'entity-shares': ['id', 'entity_id', 'person_id', 'effective_from', 'effective_to', 'share'],
   contacts: ['id', 'name', 'kind', 'company', 'company_id', 'email', 'phone', 'trades', 'tags', 'core_team', 'do_not_call', 'preferred_channel', 'owner_user_id'],
   companies: ['id', 'name', 'kind', 'website', 'email', 'phone', 'tags', 'owner_user_id'],
   properties: ['id', 'entity_id', 'name', 'address', 'postcode', 'status', 'strategy', 'beds', 'letting_agent_id', 'photo_id', 'owner_user_id'],
@@ -127,6 +128,12 @@ export async function listRecords(db, path, query = {}, { access = FULL_ACCESS }
   const allCols = new Set([...r.columns, 'id', 'created_at'].filter((c) => !hidden.includes(c)));
   for (const [k, raw] of Object.entries(query)) {
     if (['q', 'sort', 'dir', 'limit', 'offset', 'archived', 'fields'].includes(k)) continue;
+    if (path === 'entity-shares' && k === 'active_on') {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(raw)) throw badRequest('Choose an ownership date.');
+      const at = add(raw);
+      where.push(`effective_from <= ${at} AND (effective_to IS NULL OR effective_to >= ${at})`);
+      continue;
+    }
     if (k.startsWith('custom.')) {
       const key = k.slice(7);
       if (!IDENT.test(key)) throw badRequest(`Bad custom field: ${key}`);

@@ -1,3 +1,4 @@
+import { round2 } from '../../../src/lib/finance/payments.js';
 // A repair from report to paid invoice (docs/ARCHITECTURE.md, "Maintenance jobs").
 //
 // The project's tasks are the plan. This reads the evidence as it arrives (emails, photos, invoices,
@@ -13,7 +14,7 @@ import { fill, firstName } from './chasers.js';
 import { emailSettings, sendingAddresses } from './email.js';
 import { cleanBody } from './emails.js';
 import { badRequest, notFound } from './errors.js';
-import { booksWhere } from './freeagentMirror.js';
+import { booksWhere } from './ledgerPolicy.js';
 import { newId } from './ids.js';
 import { updateRecord } from './records.js';
 import { latestSettings } from './settings.js';
@@ -26,7 +27,6 @@ import { emitRecipeEvent } from './recipes/engine.js';
 const AS_APP = { ...FULL_ACCESS, actor: 'maintenance' };
 const DAY = 86400000;
 export const gbp = (n) => `£${Number(n).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-const round2 = (n) => Math.round(n * 100) / 100;
 
 // ---------------------------------------------------------------- Reading the evidence
 const sentences = (text) => String(text || '').split(/\n+|(?<=[.!?])\s+(?=[A-Z£])/).map((s) => s.trim()).filter(Boolean);

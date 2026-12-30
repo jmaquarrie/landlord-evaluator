@@ -1,7 +1,8 @@
+import { addMonthsYm } from '../../../src/lib/ukDate.js';
 // Monthly rent ledger generation, statement/bank reconciliation, discrepancy detection,
 // manual matching/waiving, and approval-gated arrears chasing.
 import { operatingProfile } from '../../../src/lib/propertyOperations.js';
-import { booksWhere } from './freeagentMirror.js';
+import { booksWhere } from './ledgerPolicy.js';
 import { audit } from './audit.js';
 import { forbidden } from './access.js';
 import { badRequest, notFound } from './errors.js';
@@ -14,11 +15,6 @@ const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 const daysInMonth = (ym) => {
   const [y, m] = ym.split('-').map(Number);
   return new Date(Date.UTC(y, m, 0)).getUTCDate();
-};
-const addMonthsYm = (ym, delta) => {
-  const [y, m] = ym.split('-').map(Number);
-  const d = new Date(Date.UTC(y, m - 1 + delta, 1));
-  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
 };
 const addDaysIso = (iso, delta) => {
   const d = new Date(`${iso}T00:00:00Z`);

@@ -121,3 +121,12 @@ To use the server from the dev front end: run both, open Settings > Server and d
 - Small pull requests, one roadmap item each, with tests and a short plain-English description.
 - Update `docs/ROADMAP.md` checkboxes and status in the same PR.
 - Ask before anything that can't be undone (production data, sending messages, deleting).
+
+## Consolidation and release checks
+
+These instructions apply to Codex, Gemini, Antigravity and other contributors.
+
+- Before adding a service, route, field, helper or control, consult [the source map](docs/CONSOLIDATION.md) and search its callers. Extend the existing implementation when it owns the same decision. Explain necessary differences and test them.
+- Keep shared calculation modules pure and importable without the API server or provider clients. Specify units, effective dates and rounding. Check a known result through each affected consumer.
+- Use the shared controls in `src/components/ui.jsx`, the existing list and action components and scoped API helpers. Check the changed path on phone and desktop, in both themes. Cover member access and failed requests where relevant.
+- Before reporting a release, verify the target branch and head on GitHub. For stacked work, check that the final changes reached main, including after a squash. Distinguish a tested branch from a deployed version. Keep the automatic patch workflow unless the owner requests a larger version.

@@ -1,3 +1,4 @@
+import { round2 } from '../../../src/lib/finance/payments.js';
 // Letting agent scorecard over the last N months, from posted statements, tenancies and the
 // compliance register: rent collected vs expected, fees, repairs, certificates, statement timing.
 import { agencies, agencyTerms } from './agencies.js';
@@ -6,7 +7,6 @@ import { liveOn, monthlyRent } from './tenancies.js';
 import { certificateCounts, certificateWaits, letOnlyKeys } from './certificates.js';
 import { today } from './ids.js';
 
-const round2 = (n) => Math.round(n * 100) / 100;
 const days = (a, b) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86400000);
 const addMonths = (iso, n) => {
   const d = new Date(`${iso}T00:00:00Z`);

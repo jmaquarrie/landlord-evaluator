@@ -1,3 +1,4 @@
+import { csvCell } from '../../lib/csv.js';
 import { inboxChanged } from '../inboxCounts.js';
 import { todayIso } from '../format.js';
 import { chooseOneShot } from '../components/OneShotChooser.jsx';
@@ -10,10 +11,10 @@ import EventLink from '../components/EventLink.jsx';
 // with chat-style transcript bubbles, caller attribution, related object links,
 // inline notes, follow-up tasks, AI next-step one-shots, AI callbacks, and tel: device calling.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Card, Notice, Segmented, Select, Stat, Tag, TextArea, TextInput, cx, Chip, BackLink, TextButton, Heading, DataTable, Input, FilterBar, FigureRow } from '../../components/ui.jsx';
+import { Button, Card, Notice, Segmented, Select, Tag, TextArea, TextInput, cx, BackLink, TextButton, Heading, DataTable } from '../../components/ui.jsx';
 import { navigate, hashQuery } from '../../router.js';
 import { api, useLoad } from '../api.js';
-import { ErrorNotice, Loading, PageHeader, RequireServer, SkeletonDetail, SkeletonList } from '../components.jsx';
+import { ErrorNotice, PageHeader, RequireServer, SkeletonDetail, SkeletonList } from '../components.jsx';
 import { ListFrame } from '../components/ListBar.jsx';
 import InboxBar, { InboxCount, withCount } from '../components/InboxBar.jsx';
 import { showToast } from '../toast.js';
@@ -66,16 +67,6 @@ const PROVIDER_OPTIONS = [
   { value: 'mock', label: 'Simulated' },
 ];
 
-function formatTotalDuration(sec) {
-  const s = Math.max(0, Math.round(Number(sec) || 0));
-  const h = Math.floor(s / 3600);
-  const m = Math.floor((s % 3600) / 60);
-  const rem = s % 60;
-  if (h > 0) return `${h}h ${m}m`;
-  if (m > 0) return `${m}m ${rem}s`;
-  return `${rem}s`;
-}
-
 function phoneOf(call) {
   return (call?.direction === 'outbound' ? call?.to_number : call?.from_number)
     || call?.contact_phone
@@ -103,14 +94,6 @@ function callerAttribution(call) {
     source: call?.assistant_name && call.assistant_name !== maker ? `${provLabel} · ${call.assistant_name}` : provLabel,
   };
 }
-
-const csvCell = (v) => {
-  if (typeof v === 'number') return String(v);
-  const s = v === null || v === undefined ? '' : String(v);
-  return /[",\n\r]/.test(s) || /^[=+\-@]/.test(s)
-    ? `"${s.replace(/^([=+\-@])/, "'$1").replace(/"/g, '""')}"`
-    : s;
-};
 
 function exportCallsCsv(items) {
   const headers = [

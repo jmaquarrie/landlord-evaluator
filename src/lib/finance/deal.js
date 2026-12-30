@@ -1,3 +1,4 @@
+import { repayment } from './payments.js';
 import { cashOnCash, netYield, npv } from './returns.js';
 import { corporationTax, gainsTax, marginalRate, personalPropertyTax, purchaseTax } from './tax.js';
 import { remortgageMonths } from '../defaults.js';
@@ -6,10 +7,7 @@ import { remortgageMonths } from '../defaults.js';
 
 export function monthlyPayment(principal, annualRate, years) {
   if (!(principal > 0)) return 0;
-  const r = annualRate / 12;
-  const n = years * 12;
-  if (r === 0) return principal / n;
-  return (principal * r) / (1 - Math.pow(1 + r, -n));
+  return repayment(principal, annualRate / 12, years * 12);
 }
 
 export function balanceAfter(principal, annualRate, years, monthsPaid) {
@@ -24,15 +22,15 @@ export function balanceAfter(principal, annualRate, years, monthsPaid) {
 
 /** IRR for cash flows at fractional year times: [{ t, amount }]. Returns null when undefined. */
 export function xirr(flows) {
-  const npv = (rate) => flows.reduce((s, f) => s + f.amount / Math.pow(1 + rate, f.t), 0);
+  const valueAt = (rate) => npv(flows, rate);
   let lo = -0.99;
   let hi = 10;
-  const fLo = npv(lo);
-  const fHi = npv(hi);
+  const fLo = valueAt(lo);
+  const fHi = valueAt(hi);
   if (!Number.isFinite(fLo) || !Number.isFinite(fHi) || fLo * fHi > 0) return null;
   for (let i = 0; i < 200; i += 1) {
     const mid = (lo + hi) / 2;
-    if (npv(mid) * fLo > 0) lo = mid;
+    if (valueAt(mid) * fLo > 0) lo = mid;
     else hi = mid;
   }
   return (lo + hi) / 2;

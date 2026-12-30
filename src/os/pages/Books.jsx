@@ -6,7 +6,7 @@ import { useReportFilter } from '../components/ReportEdit.jsx';
 // Server: /api/reports/books, /api/reports/bank-lines, /api/freeagent/* (server/src/domain/books.js).
 import { useCallback, useEffect, useState } from 'react';
 import { Bar, ComposedChart, Line, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { Button, Card, Notice, Select, Tag, cx, Stat, IconButton, Info, Input, Picker, RefreshButton } from '../../components/ui.jsx';
+import { Button, Card, Notice, Tag, cx, Stat, IconButton, Info, Picker, RefreshButton } from '../../components/ui.jsx';
 import { ChartTooltip } from '../../components/ChartTooltip.jsx';
 import { api, useLoad } from '../api.js';
 import { useSession } from '../session.jsx';
@@ -34,7 +34,6 @@ export function taxYears(n = 4) {
   const y = Number(t.slice(0, 4)) - (t.slice(5) >= '04-06' ? 0 : 1);
   return Array.from({ length: n }, (_, i) => ({ value: String(y - i), label: `${y - i}/${String(y - i + 1).slice(2)}` }));
 }
-
 
 /** One line: when FreeAgent was read, who isn't in it, the period (`children`), sync and settings. Wraps on a phone. */
 export function SyncBar({ books, onSynced, children }) {
@@ -186,7 +185,6 @@ export function CategoryList({ rows, limit = 8, onPick }) {
     </ul>
   );
 }
-
 
 /** Same look as Stat on every page. */
 export function KpiTile(props) {

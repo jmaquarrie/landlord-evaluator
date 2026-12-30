@@ -1,7 +1,7 @@
 // Finance > Profit and loss: per property, per entity, per person (Self Assessment share) and
 // the MTD quarterly figures. Server: server/src/domain/reports.js.
 import { useState } from 'react';
-import { Button, Card, Notice, Tag, cx, Segmented, Stat, DataTable, FigureRow } from '../../components/ui.jsx';
+import { Card, Notice, Tag, cx, Segmented, Stat, DataTable, FigureRow } from '../../components/ui.jsx';
 import { api, openFile, useLoad } from '../api.js';
 import { useSession } from '../session.jsx';
 import { EntityDot, ErrorNotice, Loading, Table, TableHeader } from '../components.jsx';

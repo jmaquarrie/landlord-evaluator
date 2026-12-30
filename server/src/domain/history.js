@@ -1,3 +1,4 @@
+import { formatUkTime } from '../../../src/lib/ukDate.js';
 // Unified system-wide Activity History feed.
 // Merges audit_log (which already mirrors recipe_audit_events via writeRecipeAudit)
 // and ai_usage into scannable 1-liners with expandable verbose descriptions, diffs,
@@ -192,21 +193,6 @@ export function sanitizeValue(value, depth = 0) {
     else out[key] = sanitizeValue(val, depth + 1);
   }
   return out;
-}
-
-function formatUkTime(iso) {
-  try {
-    return new Date(iso).toLocaleString('en-GB', {
-      day: '2-digit',
-      month: 'short',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit',
-    });
-  } catch {
-    return String(iso || '');
-  }
 }
 
 function computeChanges(before, after) {

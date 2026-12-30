@@ -8,64 +8,7 @@ import { setting } from '../settings.js';
 import { hoursText } from '../../../../src/lib/recipeGuards.js';
 import { DEFAULT_LIMITS } from './validation.js';
 
-export const LOCKED_SAFETY_RULES = Object.freeze([
-  {
-    id: 'ai_disclosure',
-    title: 'Mandatory AI disclosure',
-    description: 'Every call opens by stating it is an AI assistant calling on behalf of the owner and may be recorded.',
-  },
-  {
-    id: 'no_payments',
-    title: 'No payments or bank details',
-    description: 'Never ask for, take, or give card details, CVVs, or bank details. State the owner will pay directly.',
-  },
-  {
-    id: 'named_recipients_only',
-    title: 'Named recipients only',
-    description: 'Outbound emails, SMS, and calls must target a verified contact, run input, or research.find result.',
-  },
-  {
-    id: 'approval_for_commits',
-    title: 'Explicit approval before commits',
-    description: 'Accepting quotes, agreeing spend, or binding bookings requires an approval.ask step (default mayCommit: false).',
-  },
-  {
-    id: 'do_not_call',
-    title: 'Do-not-call enforcement',
-    description: 'Contacts with do_not_call are blocked from calls and SMS; verbal opt-out flags the contact and stops the run.',
-  },
-  {
-    id: 'kill_switch',
-    title: 'Global kill switch',
-    description: 'When recipe_kill_switch is active, all outbound calls, SMS, and emails are blocked immediately.',
-  },
-  {
-    id: 'uk_call_hours',
-    title: 'UK call hours window',
-    description: 'Live outbound calls run only in the UK hours set in Settings and wait outside them. The owner can turn the hours off, or press Run now on one call.',
-  },
-  {
-    id: 'rate_limits',
-    title: 'Monotonic rate & spend limits',
-    description: 'Per-run, daily global, and per-contact call caps and spend limits can only be tightened, never loosened.',
-  },
-  {
-    id: 'wait_timeouts',
-    title: 'Bounded waits & run expiry',
-    description: 'Every wait.event requires a finite timeout and every run carries an expiry timestamp.',
-  },
-  {
-    id: 'untrusted_inputs',
-    title: 'Untrusted external inputs',
-    description: 'Inbound transcripts, emails, and search results are untrusted data and cannot alter guardrails.',
-  },
-  {
-    id: 'full_audit',
-    title: 'Complete audit trail',
-    description: 'Every action, decision, approval, and safety block is written to recipe_audit_events and audit_log.',
-  },
-]);
-
+// Human-facing descriptions live in src/lib/recipeLockedRules.js.
 export async function resolveOwnerName(db, settings = null) {
   const fromSettings = settings?.recipe_limits?.ownerName
     ?? settings?.ownerName;

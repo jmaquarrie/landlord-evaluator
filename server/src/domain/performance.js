@@ -1,3 +1,4 @@
+import { longUkDate as ukDate } from '../../../src/lib/ukDate.js';
 // How the whole portfolio is doing, for Finance > Reports: one return, what makes it up, how each
 // property does, what is at risk and what would help most. Everything is the next 12 months at today's
 // rents and rates, before tax. House price growth is an assumption, so it is always given on its own.
@@ -6,7 +7,7 @@ import { cashOnCash, netYield, npv, returnOnEquity, totalReturn, verdict } from 
 import { dealForecast, xirr } from '../../../src/lib/finance/deal.js';
 import { analyseDeal } from '../../../src/lib/analyse.js';
 import { DEFAULT_ASSUMPTIONS, DEFAULT_BUY_BOX, mergeAssumptions } from '../../../src/lib/defaults.js';
-import { booksWhere, isBorrowing } from './freeagentMirror.js';
+import { booksWhere, isBorrowing } from './ledgerPolicy.js';
 import { isCompanyCost, loadHolding, project, runningCosts, yearInterest } from './holding.js';
 import { today } from './ids.js';
 import { AFTER_PURCHASE, netWorth } from './networth.js';
@@ -18,7 +19,6 @@ const round = (n) => Math.round(n) + 0;
 const pct = (n) => (n == null ? null : Math.round(n * 1000) / 10);
 const gbp = (n) => `${n < 0 ? '−' : ''}£${Math.abs(Math.round(n)).toLocaleString('en-GB')}`;
 const daysTo = (a, b) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86400000);
-const ukDate = (iso) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 
 /** A year of one property, let at `rent` a year. `costs` are for that rent. */
 function yearOf(h, { rent, costs, cfg }) {

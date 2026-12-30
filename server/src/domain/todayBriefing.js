@@ -1,3 +1,4 @@
+import { addMonthsYm } from '../../../src/lib/ukDate.js';
 // Dedicated single-round-trip payload for the unified Business briefing on Today.
 // Replaces three separate calls (/api/investor, /api/reports/net-worth, /api/reports/books)
 // and skips unrelated deal appraisal, recipe, email and team calculations.
@@ -9,7 +10,7 @@ import { can } from './areaRules.js';
 import { bookLines } from './books.js';
 import { headroom, projectFunding } from './capital.js';
 import { badRequest } from './errors.js';
-import { isIncome } from './freeagentMirror.js';
+import { isIncome } from './ledgerPolicy.js';
 import { netWorth } from './networth.js';
 import { upcomingLoanRenewals, weekKeyOf } from './review.js';
 import { latestSettings } from './settings.js';
@@ -19,11 +20,6 @@ import { liveOn, monthlyRent } from './tenancies.js';
 
 const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 const gbp = (n) => `${n < 0 ? '−' : ''}£${Math.abs(Math.round(n)).toLocaleString('en-GB')}`;
-const addMonthsYm = (ym, delta) => {
-  const [y, m] = ym.split('-').map(Number);
-  const d = new Date(Date.UTC(y, m - 1 + delta, 1));
-  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
-};
 const daysBetween = (fromIso, toIso) =>
   Math.round((Date.parse(`${toIso}T00:00:00Z`) - Date.parse(`${fromIso}T00:00:00Z`)) / 86400000);
 

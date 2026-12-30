@@ -1,9 +1,10 @@
+import { round2 } from '../../../src/lib/finance/payments.js';
 // Value, debt, equity and capital gains base cost per property, entity, person and household.
 // Value = latest valuation on or before the date, else the purchase price.
 // Base cost = purchase price + purchase costs + capital spend in the ledger. For a home its owners lived in,
 // `residence` says who and when, and part of the gain is exempt (not tax advice: other reliefs, part disposals and transfers between entities need an accountant).
 import { cashPositions } from './capital.js';
-import { booksWhere } from './freeagentMirror.js';
+import { booksWhere } from './ledgerPolicy.js';
 import { lookThrough } from './ownership.js';
 import { latestSettings } from './settings.js';
 import { gainExempt, ownersExempt } from '../../../src/lib/finance/capitalGains.js';
@@ -13,7 +14,6 @@ import { currentEstimatedBalance } from '../../../src/lib/finance/amortisation.j
 export const AFTER_PURCHASE = '(p.acquired_on IS NULL OR p.purchase_price IS NULL OR l.date > p.acquired_on)';
 // What was spent on a property since, leaving out money borrowed or paid back (isBorrowing, as SQL).
 export const CAPITAL_SPEND = `l.capital_or_revenue = 'capital' AND COALESCE(l.category, '') !~* '\\m(loan|mortgage)s?\\M' AND ${AFTER_PURCHASE}`;
-const round2 = (n) => Math.round(n * 100) / 100;
 
 /** Each person's part of what their entities are worth. `rows` have `owners` (lookThrough) and `equity`; `people` is id to name. */
 export function perPerson(rows, people) {

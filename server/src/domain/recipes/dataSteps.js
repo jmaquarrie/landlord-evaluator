@@ -13,7 +13,7 @@ import { agentWatch } from '../agentWatch.js';
 import { forecastFor } from '../cashflow.js';
 import { capitalPlan } from '../lending.js';
 import { booksReport } from '../books.js';
-import { booksWhere } from '../freeagentMirror.js';
+import { booksWhere } from '../ledgerPolicy.js';
 
 const fail = (message) => {
   throw Object.assign(badRequest(message), { noRetry: true });

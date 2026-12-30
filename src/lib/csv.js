@@ -70,3 +70,11 @@ export function money(s) {
   if (!Number.isFinite(v) || !/\d/.test(t)) return null;
   return neg ? -v : v;
 }
+
+export const csvCell = (v) => {
+  if (typeof v === 'number') return String(v);
+  const s = v === null || v === undefined ? '' : String(v);
+  return /[",\n\r]/.test(s) || /^[=+\-@]/.test(s)
+    ? `"${s.replace(/^([=+\-@])/, "'$1").replace(/"/g, '""')}"`
+    : s;
+};

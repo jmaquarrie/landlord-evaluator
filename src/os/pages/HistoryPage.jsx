@@ -1,10 +1,12 @@
+import { csvCell } from '../../lib/csv.js';
+import { formatUkTime } from '../../lib/ukDate.js';
 // System-wide Activity History (#/history).
 // Shows every recorded action and AI call across NectarOS as scannable 1-liners,
 // filterable by category, AI usage, status, date range, and search query, with
 // expandable verbose descriptions, field diffs, AI token/cost stats, and record links.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { todayIso } from '../format.js';
-import { Button, Card, Caret, Notice, Select, Stat, Tag, cx, Heading, DataTable, Input, TextButton, FilterBar, FigureRow } from '../../components/ui.jsx';
+import { Button, Caret, Notice, Stat, Tag, cx, Heading, DataTable, TextButton, FigureRow } from '../../components/ui.jsx';
 import { hashQuery, navigate } from '../../router.js';
 import { api, useLoad } from '../api.js';
 import { ErrorNotice, PageHeader, RequireServer, SkeletonList } from '../components.jsx';
@@ -36,14 +38,6 @@ const DAYS_OPTIONS = [
   { value: '90', label: 'Last 90 days' },
 ];
 
-const csvCell = (v) => {
-  if (typeof v === 'number') return String(v);
-  const s = v === null || v === undefined ? '' : String(v);
-  return /[",\n\r]/.test(s) || /^[=+\-@]/.test(s)
-    ? `"${s.replace(/^([=+\-@])/, "'$1").replace(/"/g, '""')}"`
-    : s;
-};
-
 function formatTokens(n) {
   const num = Number(n) || 0;
   if (num >= 1_000_000) return `${(num / 1_000_000).toFixed(2)}M`;
@@ -56,21 +50,6 @@ function formatTime(iso) {
     return new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
   } catch {
     return '';
-  }
-}
-
-export function formatFullTime(iso) {
-  try {
-    return new Date(iso).toLocaleString('en-GB', {
-      day: '2-digit',
-      month: 'short',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit',
-    });
-  } catch {
-    return String(iso || '');
   }
 }
 
@@ -362,7 +341,7 @@ function HistoryView() {
                           <Caret open={isOpen} />
                           <span
                             className="w-11 shrink-0 font-mono text-2xs tabular-nums text-muted"
-                            title={formatFullTime(item.at)}
+                            title={formatUkTime(item.at)}
                           >
                             {formatTime(item.at)}
                           </span>

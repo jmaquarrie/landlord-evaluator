@@ -1,10 +1,9 @@
-import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { todayIso } from '../format.js';
 import { hashQuery, navigate } from '../../router.js';
-import SendFrom from '../components/SendFrom.jsx';
+
 import EnrolRecords from '../components/EnrolRecords.jsx';
-import { TimelineStep } from '../components/SequenceBuilder.jsx';
-import { isSequence } from '../../lib/sequence.js';
+
 import { withRecordTags } from '../../lib/recipeTags.js';
 import { isCommitStep, stepTargetIds, validateRecipeLocally } from '../../lib/recipeCheck.js';
 import { afterList, placeStep } from '../../lib/recipeLists.js';
@@ -13,10 +12,10 @@ import { routesForCard } from '../../lib/recipeRoutes.js';
 import { summariseTrigger } from '../../lib/recipeStartText.js';
 import RecipeStart from '../components/recipe/RecipeStart.jsx';
 import StepEditor, { StepPicker } from '../components/recipe/StepEditor.jsx';
-import { askName, isUnnamed, renameRecipe } from '../components/recipe/naming.js';
+import { askName, isUnnamed } from '../components/recipe/naming.js';
 import { stepMeta, stepTheme } from '../components/recipe/stepCatalogue.jsx';
 import { callHoursText, mergeChecks, safetyScore as scoreOf, stepsToContinue } from '../../lib/recipeGuards.js';
-import { dealStages } from '../../lib/defaults.js';
+
 import { RUN_FINISHED } from '../../lib/runWords.js';
 import SendOverride from '../components/recipe/SendOverride.jsx';
 import DuplicateRecipe from '../components/DuplicateRecipe.jsx';
@@ -24,9 +23,9 @@ import { eventType } from '../../lib/recipeStarts.js';
 import { canonicalType, ruleAction, ruleWords, summariseStep } from '../../lib/recipeSteps.js';
 import { isStepQuiet } from '../../lib/recipeQuiet.js';
 import { ScoreRing } from '../components/RecipeGuards.jsx';
-import { Button, Card, Chip, EmptyState, Glyph, Heading, IconButton, Input, Modal, Notice, Select, Tabs, Tag, TextArea, TextButton, TextInput, Toggle, cx } from '../../components/ui.jsx';
+import { Button, Card, Chip, Glyph, Heading, IconButton, Input, Modal, Select, Tabs, Tag, TextArea, TextButton, TextInput, Toggle, cx } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
-import { confirmDialog, promptDialog } from '../ConfirmDialog.jsx';
+import { confirmDialog } from '../ConfirmDialog.jsx';
 import FormModal, { More } from '../components/FormModal.jsx';
 import { ActionsMenu, ErrorNotice, Loading, SkeletonDetail } from '../components.jsx';
 import RecordOwner from '../components/RecordOwner.jsx';
@@ -763,7 +762,7 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
                 </span>
                 {validation.unguardedCommitStepId && (
                   <Button
-                   
+
                     variant="primary"
                     onClick={() => updateRecipe((r) => autoFixInsertApproval(r, validation.unguardedCommitStepId))}
                   >
@@ -1007,6 +1006,5 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
     </div>
   );
 }
-
 
 export default RecipeEditorView;

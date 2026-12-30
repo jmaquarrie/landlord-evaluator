@@ -4,16 +4,16 @@ import Countdowns from './os/components/Countdowns.jsx';
 import { Component, Fragment, Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { settingsGroups, settingsSection } from './lib/settingsMenu.js';
-import { menuIcon } from './lib/menuIcons.js';
+
 import { SettingsResults, useSettingsSearch } from './os/components/SettingsSearch.jsx';
 import { goBack, navigate } from './router.js';
 import { rememberSearch, useLastSearch } from './lib/lastSearch.js';
 import ObjectActions from './os/components/ObjectActions.jsx';
-import { api, openFile, useLoad } from './os/api.js';
+import { openFile } from './os/api.js';
 import { StoreProvider, useStore } from './state/store.jsx';
 import { useRoute } from './router.js';
 import { useDialogFocus } from './lib/dialogFocus.js';
-import { RecordTile, hasTile, Button, EmptyState, Modal, Segmented, Tag, TextInput, cx, IconButton, TextButton, Heading, Glyph, tabClass, useTabInView, Input, LogoLoader, Tooltip, StarButton } from './components/ui.jsx';
+import { RecordTile, hasTile, Button, EmptyState, cx, IconButton, Heading, Glyph, tabClass, useTabInView, Tooltip, StarButton } from './components/ui.jsx';
 import { PageOwner, usePagesWithDocked } from './lib/dockedModals.js';
 import { ConfirmProvider } from './os/ConfirmDialog.jsx';
 import { DirectCallHost } from './os/components/DirectCall.jsx';
@@ -29,7 +29,7 @@ import { useInboxCounts } from './os/inboxCounts.js';
 import { useUnusedPages } from './os/pagesInUse.js';
 import { ActionsMenu, PhoneBarContext, TopActionsContext, RecordNameContext, SectionBarContext, SignInLink, SkeletonCards, SkeletonList } from './os/components.jsx';
 import { sectionBarFor } from './lib/sectionNav.js';
-import { FINANCE_TABS, SECTION_LINKS, findSection } from './lib/pageSections.js';
+import { FINANCE_TABS, findSection } from './lib/pageSections.js';
 import { DESTINATIONS, activeTab, menuPage } from './lib/destinations.js';
 import { MAX_MOBILE_NAV_ITEMS, MOBILE_NAV_BY_ID, resolveMobileNavIds } from './lib/mobileNav.js';
 import {

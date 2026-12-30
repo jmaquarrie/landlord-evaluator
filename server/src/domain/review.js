@@ -3,7 +3,7 @@ import { chatJson } from './ai.js';
 import { dueItems } from './attention.js';
 import { booksReport } from './books.js';
 import { badRequest } from './errors.js';
-import { booksEntities, booksLines } from './freeagentMirror.js';
+import { booksEntities, booksLines } from './ledgerPolicy.js';
 import { defaultAgentFor, researchAgent } from './hermes.js';
 // Learning from finished work: refurb costs from past projects, and a review of each project
 // against the deal that was planned.

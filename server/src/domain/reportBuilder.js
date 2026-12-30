@@ -7,7 +7,7 @@ import { newId, today } from './ids.js';
 import { FULL_ACCESS, forbidden, requireOwner } from './access.js';
 import { can, canReport } from './areaRules.js';
 import { reportCard } from '../../../src/lib/todayCards.js';
-import { booksWhere } from './freeagentMirror.js';
+import { booksWhere } from './ledgerPolicy.js';
 import { audit } from './audit.js';
 
 const IDENT = /^[a-z_][a-z0-9_]*$/;

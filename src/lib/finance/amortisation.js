@@ -1,3 +1,5 @@
+import { addMonthsYm } from '../ukDate.js';
+import { repayment } from './payments.js';
 // Pure mortgage amortisation, ERC break-even, and UK HPI indexation calculations (shared client/server).
 
 const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
@@ -6,12 +8,6 @@ const parseYm = (dateOrYm) => {
   const s = String(dateOrYm || '').trim();
   const m = s.match(/^(\d{4})-(\d{2})/);
   return m ? `${m[1]}-${m[2]}` : null;
-};
-
-const addMonthsYm = (ym, delta) => {
-  const [y, m] = ym.split('-').map(Number);
-  const d = new Date(Date.UTC(y, m - 1 + delta, 1));
-  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
 };
 
 const monthsBetweenYm = (fromYm, toYm) => {
@@ -27,9 +23,7 @@ export function calculateMonthlyPayment(principal, annualRatePct, termMonths, re
   if (p <= 0) return 0;
   if (repaymentType !== 'repayment') return round2(p * r);
   const n = Math.max(1, Math.round(Number(termMonths) || 300));
-  if (r === 0) return round2(p / n);
-  const factor = (1 + r) ** n;
-  return round2((p * r * factor) / (factor - 1));
+  return round2(repayment(p, r, n));
 }
 
 function remainingTermMonths(loan, startYm) {

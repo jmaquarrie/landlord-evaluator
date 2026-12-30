@@ -6,7 +6,7 @@ import { api } from '../api.js';
 import { ErrorNotice, Loading, PageHeader, RequireServer } from '../components.jsx';
 import ListBar, { ListFrame } from '../components/ListBar.jsx';
 import { useSession } from '../session.jsx';
-import { formatFullTime } from './HistoryPage.jsx';
+import { formatUkTime } from '../../lib/ukDate.js';
 
 const SOURCES = { app: 'App', server: 'Server', job: 'Background', service: 'Other service', mcp: 'Outside agent', change: 'Change', ai: 'AI' };
 const OPTIONS = [{ value: '', label: 'Everything' }, { value: 'app', label: 'In the app' }, { value: 'server', label: 'Server requests' }, { value: 'job', label: 'Background jobs' },
@@ -89,7 +89,7 @@ function Logs() {
 
 function Row({ item, open, onToggle }) {
   const [copied, setCopied] = useState(false);
-  const facts = { time: formatFullTime(item.at), by: item.actor, took: item.ms === null ? null : took(item.ms), ...item.details };
+  const facts = { time: formatUkTime(item.at), by: item.actor, took: item.ms === null ? null : took(item.ms), ...item.details };
   const shown = Object.entries(facts).filter(([, v]) => v !== null && v !== undefined && v !== '');
   const copy = async () => {
     try { await navigator.clipboard.writeText([item.message, ...shown.map(([k, v]) => `${label(k)}: ${text(v)}`)].join('\n')); setCopied(true); } catch { setCopied(false); }

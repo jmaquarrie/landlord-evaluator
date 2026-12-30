@@ -1,3 +1,5 @@
+export { median } from './statistics.js';
+import { median } from './statistics.js';
 // Refurb cost estimating. Figures are typical 2025/26 North-West England
 // contractor prices; adjust with the region factor on the Assumptions page.
 
@@ -69,13 +71,6 @@ const JOB_WORDS = [
 export function jobOf(text) {
   const t = String(text || '');
   return JOB_WORDS.find(([, re]) => re.test(t))?.[0] ?? null;
-}
-
-export function median(values) {
-  const v = values.filter((x) => Number.isFinite(x)).sort((a, b) => a - b);
-  if (!v.length) return null;
-  const mid = Math.floor(v.length / 2);
-  return v.length % 2 ? v[mid] : (v[mid - 1] + v[mid]) / 2;
 }
 
 /**

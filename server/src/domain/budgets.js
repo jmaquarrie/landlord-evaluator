@@ -1,5 +1,5 @@
+import { round2 } from '../../../src/lib/finance/payments.js';
 // Project budget vs actual. Actual = money out on ledger lines tagged to the project.
-const round2 = (n) => Math.round(n * 100) / 100;
 
 /**
  * @param {object[]} budget  project_budget_lines

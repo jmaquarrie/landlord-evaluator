@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Button, Card, EmptyState, Heading, Modal, Tag } from '../../components/ui.jsx';
+import { Button, EmptyState, Heading, Modal, Tag } from '../../components/ui.jsx';
 import { eventType } from '../../lib/recipeStarts.js';
 import { timetableText } from '../../lib/recipeTiming.js';
 import { navigate } from '../../router.js';

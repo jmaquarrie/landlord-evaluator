@@ -21,12 +21,6 @@ function readRect(el) {
   };
 }
 
-function sameRoute(targetHash) {
-  if (!targetHash) return true;
-  const clean = (h) => String(h || '').replace(/^#\/?/, '').split('?')[0].replace(/\/+$/, '');
-  return clean(window.location.hash) === clean(targetHash);
-}
-
 export default function WalkthroughOverlay({ tour, stepIndex, onPrev, onNext, onSkip, onFinish }) {
   const step = tour.steps[stepIndex];
   const isFirst = stepIndex === 0;

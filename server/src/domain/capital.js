@@ -1,4 +1,4 @@
-import { booksWhere } from './freeagentMirror.js';
+import { booksWhere } from './ledgerPolicy.js';
 // Shared by Finance, buyer comparison, Today and the purchase planner.
 // All estimates stay with one entity. A potential refinance is never cash today.
 export const roundMoney = (n) => Math.round(n * 100) / 100;

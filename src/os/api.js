@@ -26,12 +26,11 @@ const plainStatus = (status) => ([502, 503, 504].includes(status)
 export async function request(method, path, body, { query, cfg = getServerConfig(), signal } = {}) {
   const base = apiBase(cfg.url);
   if (base === null) throw new ApiError(0, 'No server set. Add it in Settings > Server.');
-  const qs = query
-    ? '?' + new URLSearchParams(Object.entries(query).filter(([, v]) => v !== undefined && v !== null && v !== '')).toString()
-    : '';
+  const params = query ? new URLSearchParams(Object.entries(query).filter(([, v]) => v !== undefined && v !== null && v !== '')) : null;
+  const qs = params ? '?' + params.toString() : '';
   const url = `${base}${path}${qs}`;
   const reply = method === 'GET' && body === undefined && !signal
-    ? await sharedFetch(url, cfg)
+    ? await sharedFetch(url, cfg, params)
     : await send(url, method, body, cfg, signal);
   // After a change, the next read must not join a request that started before it.
   if (method !== 'GET') inFlight.clear();
@@ -99,11 +98,17 @@ function trackBusy(url, promise) {
 // own copy of the reply, so one can't change another's data. Nothing is kept once the reply is
 // in, so data is never stale.
 const inFlight = new Map();
-function sharedFetch(url, cfg) {
-  const key = `${cfg.token}|${url}`;
+function sharedFetch(url, cfg, params) {
+  // Match equivalent filters regardless of construction order. Preserve the wire URL.
+  const start = params ? url.lastIndexOf('?') : -1;
+  params?.sort();
+  const key = JSON.stringify([cfg.token, start < 0 ? url : url.slice(0, start), params?.toString() || '']);
   let pending = inFlight.get(key);
   if (!pending) {
-    pending = trackBusy(url, send(url, 'GET', undefined, cfg).finally(() => inFlight.delete(key)));
+    pending = trackBusy(url, send(url, 'GET', undefined, cfg).finally(() => {
+      // A write may have cleared this entry and a newer read may already own its key.
+      if (inFlight.get(key) === pending) inFlight.delete(key);
+    }));
     inFlight.set(key, pending);
   }
   return pending;

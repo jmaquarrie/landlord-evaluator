@@ -1,11 +1,7 @@
+import { speechCtor } from '../../lib/speech.js';
 import { useEffect, useRef, useState } from 'react';
 import { Button, Modal, Notice, TextArea } from '../../components/ui.jsx';
 import { api } from '../api.js';
-
-function speechCtor() {
-  if (typeof window === 'undefined') return null;
-  return window.SpeechRecognition || window.webkitSpeechRecognition || null;
-}
 
 export default function VoiceNoteButton({
   contextType = 'note',

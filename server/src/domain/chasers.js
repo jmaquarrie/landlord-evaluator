@@ -1,3 +1,4 @@
+import { longUkDate as ukDate } from '../../../src/lib/ukDate.js';
 // Chasers: emails to the letting agent drafted by the app and put in the approval queue. Nothing
 // is sent until a person approves; n8n then sends it (docs/AUTOMATIONS.md section 6).
 //   - certificates missing or due within `complianceLeadDays`, one email per agent
@@ -10,7 +11,6 @@ import { today } from './ids.js';
 
 export const fill = (tpl, vars) => String(tpl || '').replace(/\{\{(\w+)\}\}/g, (_, k) => (vars[k] ?? ''));
 const addDays = (iso, n) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
-const ukDate = (iso) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 export const firstName = (name) => String(name || '').split(/\s+/)[0] || 'there';
 
 /** Is there a live or recent chaser with this key? (pending, approved, or done within N days) */

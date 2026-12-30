@@ -1,3 +1,6 @@
+import { booksEntities } from './ledgerPolicy.js';
+import { shortUkDate as ukDate } from '../../../src/lib/ukDate.js';
+import { round2 } from '../../../src/lib/finance/payments.js';
 // FreeAgent is the source of truth for money (DECISIONS #61). Each sync reads the entity's bank
 // transaction explanations and mirrors them into ledger_lines with source = 'freeagent', so every
 // report (P&L, cashflow, dashboards, per property) shows what the books say. Nothing is typed in
@@ -17,8 +20,6 @@ import { audit } from './audit.js';
 import { newId } from './ids.js';
 import { syncCategories } from './freeagentBooks.js';
 import { matchLinesByName } from './lineProperty.js';
-
-const round2 = (n) => Math.round(n * 100) / 100;
 
 /** Turns one FreeAgent explanation into a ledger line, or null when it isn't profit or loss. */
 export function explanationToLine(x, categories) {
@@ -119,8 +120,6 @@ async function readLedger(client, from, to) {
   return out;
 }
 
-const ukDate = (iso) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
-
 /**
  * Mirror one entity's explanations from `from` to `to` (inclusive) into the ledger.
  * `accounts` are FreeAgent bank account objects (with url). Returns counts.
@@ -217,27 +216,6 @@ export async function retagProperties(db, entityId) {
 /** At start-up, so lines read before a change to the matching are sorted without waiting for a sync. */
 export async function retagAll(db) {
   for (const id of await booksEntities(db)) await retagProperties(db, id);
-}
-
-/** Is this line income? FreeAgent's category decides; without one, money in is income. */
-export const isIncome = (l) => (l.flow ? l.flow === 'income' : Number(l.amount) >= 0);
-
-/** Money borrowed or paid back. FreeAgent has it beside what was spent on a property, but it is not spending. */
-export const isBorrowing = (l) => /\b(loan|mortgage)s?\b/i.test(l.category || '');
-
-/** Entities whose money comes from FreeAgent: their hand-made ledger lines are left out of reports. */
-export async function booksEntities(db) {
-  return new Set((await db.query('SELECT entity_id FROM freeagent_connections')).rows.map((r) => r.entity_id));
-}
-
-/** Keep FreeAgent lines for connected entities and all lines for the rest. */
-export function booksLines(lines, connected) {
-  return lines.filter((l) => !connected.has(l.entity_id) || l.source === 'freeagent');
-}
-
-/** The same rule as SQL, for queries that add up money in the database. */
-export function booksWhere(alias) {
-  return `(${alias}.source = 'freeagent' OR ${alias}.entity_id NOT IN (SELECT entity_id FROM freeagent_connections))`;
 }
 
 const norm = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();

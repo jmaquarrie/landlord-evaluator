@@ -2,9 +2,7 @@ import { tagTone } from '../../lib/inboxTag.js';
 // WhatsApp inbox: view threads linked to contacts and properties, configure webhook/n8n/Cloud API,
 // and send replies, straight away or after an approval, as Settings › Message approval says.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  BackLink, Button, Card, Field, Heading, Input, Modal, Picker, Tag, TextArea, TextButton, Toggle, cx,
-} from '../../components/ui.jsx';
+import { BackLink, Button, Field, Heading, Input, Modal, Picker, Tag, TextArea, TextButton, Toggle, cx } from '../../components/ui.jsx';
 import { navigate } from '../../router.js';
 import { api, useLoad } from '../api.js';
 import { ErrorNotice, Loading, PageHeader, RequireServer } from '../components.jsx';

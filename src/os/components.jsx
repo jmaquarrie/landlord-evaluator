@@ -2,17 +2,17 @@ import { menuOrder } from '../lib/menuOrder.js';
 import { menuIcon } from '../lib/menuIcons.js';
 import { useComputer, usePhone } from '../lib/phone.js';
 import { columnIcon } from '../lib/columnIcons.js';
-import { dayMonth } from './format.js';
+
 import ObjectActions from './components/ObjectActions.jsx';
 // Building blocks shared by the NectarOS screens.
 import { createPortal } from 'react-dom';
-import { Suspense, createContext, lazy, useContext, useEffect, useRef, useState } from 'react';
-import { Button, Card, CardCorner, CardLink, CornerEnd, cx, EmptyState, RefreshButton, Info, Notice, Select, LogoLoader, Spinner, Tag, TextInput, Toggle, Chip, IconButton, TextButton, Heading, DataTable, Input, Glyph, useSaidAbove } from '../components/ui.jsx';
+import { Suspense, createContext, lazy, useContext, useEffect, useState } from 'react';
+import { Button, Card, CardCorner, CardLink, CornerEnd, cx, EmptyState, RefreshButton, Info, Notice, Select, LogoLoader, Spinner, TextInput, Toggle, Chip, IconButton, TextButton, Heading, DataTable, Glyph, useSaidAbove } from '../components/ui.jsx';
 // Drive picker loads only when opened, keeping it out of the first page load.
 const DriveFiles = lazy(() => import('./DriveFiles.jsx'));
 import { useStore } from '../state/store.jsx';
-import { api, openAttachment, useLoad } from './api.js';
-import { confirmDialog } from './ConfirmDialog.jsx';
+import { api, useLoad } from './api.js';
+
 import { useSession } from './session.jsx';
 import { passkeysSupported } from '../lib/webauthn.js';
 

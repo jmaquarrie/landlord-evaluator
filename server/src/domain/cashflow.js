@@ -1,3 +1,4 @@
+import { round2, repayment } from '../../../src/lib/finance/payments.js';
 // Cashflow forecast and stress test per entity, month by month.
 // Money in: rent from tenancies. Money out: agent fee, maintenance allowance, compliance allowance,
 // mortgage payments (rate moves to the revert rate after a fix ends), insurance on renewal, licence fees when due.
@@ -10,8 +11,6 @@ import { latestSettings } from './settings.js';
 import { ownerReserve } from '../../../src/lib/reserves.js';
 import { licenceCost } from '../../../src/lib/areaRules.js';
 import { certificateCounts } from './certificates.js';
-
-const round2 = (n) => Math.round(n * 100) / 100;
 
 /** First day of each of the next `months` months after `fromIso`. */
 export function monthStarts(fromIso, months) {
@@ -39,8 +38,7 @@ export function loanPayment(loan, month, { rateRisePoints = 0, stressFixed = fal
   const monthsLeft = loan.term_end
     ? Math.max(1, (Number(loan.term_end.slice(0, 4)) - Number(month.slice(0, 4))) * 12 + Number(loan.term_end.slice(5, 7)) - Number(month.slice(5, 7)))
     : 300;
-  if (!r) return round2(balance / monthsLeft);
-  return round2((balance * r) / (1 - (1 + r) ** -monthsLeft));
+  return round2(repayment(balance, r, monthsLeft));
 }
 
 /**

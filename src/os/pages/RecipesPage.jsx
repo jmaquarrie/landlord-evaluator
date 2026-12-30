@@ -9,17 +9,15 @@ import { renameRecipe } from '../components/recipe/naming.js';
 import { RUN_FILTERS, RUN_FINISHED, explainProblem, londonTime, runState } from '../../lib/runWords.js';
 import { stepMeta } from '../components/recipe/stepCatalogue.jsx';
 import { chooseOneShot } from '../components/OneShotChooser.jsx';
-import { Button, Card, EmptyState, Heading, IconButton, Notice, Tag, Toggle } from '../../components/ui.jsx';
+import { Button, Card, EmptyState, Heading, Notice, Tag, Toggle } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 import { ActionsMenu, ErrorNotice, Loading, PageHeader, RequireServer } from '../components.jsx';
 import ListBar, { ListFrame } from '../components/ListBar.jsx';
 import ListTable from '../components/ListTable.jsx';
 import { useSession } from '../session.jsx';
-import { LOCKED_SAFETY_RULES, blankRecipe } from '../../lib/recipeLockedRules.js';
-import { StartRunModal } from '../components/StartRunModal.jsx';
-
-export { LOCKED_SAFETY_RULES, StartRunModal };
+import { blankRecipe } from '../../lib/recipeLockedRules.js';
+const StartRunModal = lazy(() => import('../components/StartRunModal.jsx'));
 
 const RecipeRunPage = lazy(() => import('./RecipeRunPage.jsx'));
 const RecipeEditorView = lazy(() => import('./RecipeEditorView.jsx'));
@@ -575,7 +573,7 @@ export default function RecipesPage({ id, tab, initialTab, runId }) {
         {duplicating && <Suspense fallback={null}><DuplicateRecipe recipe={duplicating} onClose={() => setDuplicating(null)} onDone={recipesLoad.reload} /></Suspense>}
         {enrolling && <Suspense fallback={null}><EnrolRecords recipe={enrolling} onClose={() => setEnrolling(null)} onDone={recipesLoad.reload} /></Suspense>}
         {runModal && (
-          <StartRunModal
+          <Suspense fallback={<Loading />}><StartRunModal
             recipeId={runModal.recipeId}
             onClose={() => setRunModal(null)}
             onStarted={(res) => {
@@ -583,7 +581,7 @@ export default function RecipesPage({ id, tab, initialTab, runId }) {
               const rid = res?.run?.id || res?.id;
               if (rid) navigate(`/recipes/runs/${rid}`);
             }}
-          />
+          /></Suspense>
         )}
       </div>
     </RequireServer>
