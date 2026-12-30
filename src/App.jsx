@@ -3,6 +3,7 @@ import { applyAppearance, savedAppearance } from './lib/appearance.js';
 import Countdowns from './os/components/Countdowns.jsx';
 import MaestroPortrait from './os/components/MaestroPortrait.jsx';
 import { Component, Fragment, Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
+import { api } from './os/api.js';
 import { createPortal } from 'react-dom';
 import { settingsGroups, settingsSection } from './lib/settingsMenu.js';
 
@@ -102,6 +103,7 @@ const OutreachLetters = lazy(() => import('./os/pages/OutreachPage.jsx').then((m
 const RecipeMarketplace = lazy(() => import('./os/pages/RecipeMarketplace.jsx'));
 const TablesPage = lazy(() => import('./os/pages/TablesPage.jsx'));
 const DataAutomationPage = lazy(() => import('./os/pages/DataAutomationPage.jsx'));
+const QueuePage = lazy(() => import('./os/pages/QueuePage.jsx'));
 const RecipesPage = lazy(() => import('./os/pages/RecipesPage.jsx'));
 
 const icon = (d) => (
@@ -149,11 +151,12 @@ const NAV = [
   { id: 'one-shots', label: 'One-shots', href: '#/recipes/one-shots', icon: icon(<><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z" /><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z" /></>) },
   { id: 'tables', label: 'Tables', href: '#/recipes/tables', icon: icon(<><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M3 9.5h18M3 14.5h18M9 9.5V20" /></>) },
   { id: 'data-automation', label: 'Data automation', href: '#/recipes/data', icon: icon(<><ellipse cx="12" cy="5.5" rx="7.5" ry="2.5" /><path d="M4.5 5.5v13c0 1.4 3.4 2.5 7.5 2.5s7.5-1.1 7.5-2.5v-13M4.5 12c0 1.4 3.4 2.5 7.5 2.5s7.5-1.1 7.5-2.5" /></>) },
+  { id: 'queue', label: 'Queue', href: '#/queue', icon: icon(<><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></>) },
   { id: 'settings', label: 'Settings', href: '#/settings', icon: icon(<><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0" /><circle cx="16" cy="6" r="2" /><circle cx="10" cy="12" r="2" /><circle cx="18" cy="18" r="2" /></>) },
 ];
 
 const SECTION_NAV = {
-  'buy-box': 'deals', workflows: 'settings', recipes: 'recipes', call: 'one-shots', calls: 'calls', deal: 'deals', deals: 'deals', 'deal-inbox': 'deal-inbox', viewings: 'viewings', owners: 'owners', calendar: 'viewings', areas: 'areas', rents: 'rents', 'rental-rules': 'rental-rules', outreach: 'deals', assumptions: 'deals',
+  'buy-box': 'deals', workflows: 'settings', recipes: 'recipes', queue: 'queue', call: 'one-shots', calls: 'calls', deal: 'deals', deals: 'deals', 'deal-inbox': 'deal-inbox', viewings: 'viewings', owners: 'owners', calendar: 'viewings', areas: 'areas', rents: 'rents', 'rental-rules': 'rental-rules', outreach: 'deals', assumptions: 'deals',
   project: 'projects', projects: 'projects', tasks: 'projects', maintenance: 'maintenance', 'tenant-projects': 'tenant-projects',
   portfolio: 'portfolio', strategy: 'strategy', property: 'portfolio', entity: 'owners',
   lists: 'lists', contacts: 'contacts', contact: 'contacts', companies: 'companies', company: 'companies', engagement:'engagement',
@@ -631,8 +634,18 @@ function Sidebar({ unused, active: here, settings, onNavigate, onOpenSearch, onO
   const chip = (n, title) => !collapsed && n > 0 && <span className="ml-auto shrink-0 text-xs font-normal tabular-nums text-menu-ink/70" title={title}>{n}</span>;
   const badge = chip(count, 'New opportunities to review');
   const { mail, phone } = useInboxCounts();
-  const waiting = { email: mail.data?.open || 0, calls: phone.data?.unread || 0 };
-  const badges = { 'deal-inbox': badge, deals: chip(openDeals, 'Open deals past Lead'), email: chip(waiting.email, 'Emails to do'), calls: chip(waiting.calls, 'Unread calls') };
+  const [queueCount, setQueueCount] = useState(0);
+  useEffect(() => {
+    if (!session.isOwner || !session.signedIn) return;
+    let alive = true;
+    const loadQueue = () => api.get('/api/queue').then((d) => { if (alive) setQueueCount(d?.total || 0); }).catch(() => {});
+    loadQueue();
+    window.addEventListener('nectar:queue', loadQueue);
+    const t = setInterval(loadQueue, 60000);
+    return () => { alive = false; clearInterval(t); window.removeEventListener('nectar:queue', loadQueue); };
+  }, [session.isOwner, session.signedIn]);
+  const waiting = { email: mail.data?.open || 0, calls: phone.data?.unread || 0, queue: queueCount };
+  const badges = { 'deal-inbox': badge, deals: chip(openDeals, 'Open deals past Lead'), email: chip(waiting.email, 'Emails to do'), calls: chip(waiting.calls, 'Unread calls'), queue: chip(waiting.queue, 'Queued actions') };
   const leave = () => { setMenu(null); onNavigate?.(); };
   const row = (on) => cx('relative flex items-center rounded-lg text-sm font-medium transition',
     collapsed ? 'justify-center p-2' : 'gap-2.5 px-2 py-1.5',
@@ -1276,6 +1289,7 @@ function Shell() {
     case 'workshop': page = <Redirect to="/settings/agents" />; break; // both are in Settings now
     case 'workflows': page = <Redirect to="/settings/workflows" />; break;
     case 'recipes': page = id==='marketplace' ? <RecipeMarketplace /> : id==='tables' ? <TablesPage id={tab} /> : id==='data' ? <DataAutomationPage key={window.location.hash} /> : <RecipesPage id={id} tab={id === 'runs' ? 'runs' : undefined} initialTab={id === 'runs' ? 'runs' : undefined} runId={id === 'runs' ? tab : undefined} />; break;
+    case 'queue': page = <QueuePage />; break;
     case 'call': page = <RecipesPage id="one-shots" />; break;
     case 'buy-box': page = <AssumptionsPage />; break;
     case 'deals': page = <InboxPage />; break;

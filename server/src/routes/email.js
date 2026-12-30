@@ -5,6 +5,8 @@ import { sentBy } from '../domain/sendGate.js';
 import { addressesIn } from '../domain/emails.js';
 import { invoiceFile } from '../domain/salesInvoices.js';
 import { badRequest } from '../domain/errors.js';
+import { audit } from '../domain/records.js';
+import { chatJson } from '../domain/ai.js';
 // Email section (owner only). Hermes or n8n posts messages to /api/email/intake with the automation
 // token; the owner reads them, drafts, sends (an approval Hermes/n8n carries out) and files documents.
 //   POST  /api/email/intake                    one message (see domain/email.js ingestEmail)
@@ -322,4 +324,121 @@ export default async function emailRoutes(app, { db, readScan = () => {}, listen
     return sendDraft(db, req.params.id, req.body || {}, { actor: actorOf(req) });
   });
   app.post('/api/email/drafts/:id/reject', async (req) => rejectDraft(db, req.params.id, { feedback: req.body?.feedback }, { actor: actorOf(req) }));
+
+  // F-720: Schedule an email to send later (in 1 hour, tomorrow, or custom date/time)
+  app.post('/api/email/schedule', async (req) => {
+    if (accessOf(req).automation) throw forbidden('Scheduling an email needs a person');
+    const b = req.body || {};
+    const to = String(b.to || '').trim();
+    const sendAt = String(b.sendAt || b.send_at || '').trim();
+    if (!to) throw badRequest('Recipient email address is required.');
+    if (!sendAt || Number.isNaN(Date.parse(sendAt))) throw badRequest('A valid send time is required.');
+    const actor = actorOf(req);
+    const { rows } = await db.query(
+      `INSERT INTO scheduled_emails (account_id, to_addr, cc_addr, bcc_addr, subject, body, thread_id, reply_to_message_id, record_type, record_id, send_at, created_by)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
+       RETURNING *`,
+      [
+        b.accountId || b.mailbox || null,
+        to,
+        b.cc || null,
+        b.bcc || null,
+        String(b.subject || ''),
+        String(b.body || ''),
+        b.threadId || null,
+        b.replyToMessageId || null,
+        b.recordType || null,
+        b.recordId || null,
+        new Date(sendAt).toISOString(),
+        actor,
+      ],
+    );
+    await audit(db, { actor, action: 'schedule', recordType: 'scheduled_email', recordId: rows[0].id });
+    return { scheduled: rows[0] };
+  });
+
+  // F-713: Short AI summary at top of multi-message email threads (cached per thread + message count)
+  app.get('/api/email/:id/thread-summary', async (req) => {
+    const email = await getEmail(db, req.params.id);
+    const thread = Array.isArray(email?.thread) ? email.thread : Array.isArray(email?.earlier) ? [email, ...email.earlier] : [];
+    const count = thread.length;
+    if (count < 2) return { summary: null, count };
+    const threadKey = String(email.thread_id || email.subject || email.id).slice(0, 200);
+    try {
+      const { rows } = await db.query(
+        'SELECT summary, message_count FROM email_thread_summaries WHERE thread_key = $1',
+        [threadKey],
+      );
+      if (rows[0] && Number(rows[0].message_count) === count && rows[0].summary) {
+        return { summary: rows[0].summary, count, cached: true };
+      }
+    } catch { /* ignore if cache table unavailable */ }
+
+    const snippet = thread.slice(0, 8).map((m) => {
+      const who = m.from_name || m.from_address || 'Sender';
+      const text = String(m.body_text || m.snippet || '').replace(/\s+/g, ' ').slice(0, 350);
+      return `${who}: ${text}`;
+    }).join('\n');
+
+    let summary = null;
+    try {
+      const out = await chatJson({
+        db,
+        feature: 'email_thread_summary',
+        system: 'Summarise this email thread in 1 to 2 short, plain UK English sentences. Return ONLY JSON: {"summary": string}. Focus on the current status and any open question or next step.',
+        user: `Subject: ${email.subject || '(no subject)'}\n\n${snippet}`,
+        maxTokens: 160,
+      });
+      summary = String(out?.summary || '').trim().slice(0, 400) || null;
+    } catch {
+      const latest = thread[0];
+      summary = `${count} messages in this thread. Latest from ${latest?.from_name || latest?.from_address || 'sender'}: ${String(latest?.snippet || latest?.body_text || '').replace(/\s+/g, ' ').slice(0, 160)}`;
+    }
+
+    if (summary) {
+      try {
+        await db.query(
+          `INSERT INTO email_thread_summaries (thread_key, summary, message_count, updated_at)
+           VALUES ($1, $2, $3, now())
+           ON CONFLICT (thread_key) DO UPDATE SET summary = EXCLUDED.summary, message_count = EXCLUDED.message_count, updated_at = now()`,
+          [threadKey, summary, count],
+        );
+      } catch { /* ignore */ }
+    }
+    return { summary, count };
+  });
+
+  // F-715: Reusable signature snippets + per-account auto-signature selection
+  app.get('/api/email/signatures', async () => {
+    const { rows } = await db.query(
+      `SELECT value FROM settings WHERE key = 'email_signatures' ORDER BY effective_from DESC LIMIT 1`,
+    );
+    const val = rows[0]?.value || {};
+    return {
+      snippets: Array.isArray(val.snippets) ? val.snippets : [],
+      perAccount: val.perAccount && typeof val.perAccount === 'object' ? val.perAccount : {},
+    };
+  });
+
+  app.put('/api/email/signatures', async (req) => {
+    human(req);
+    const b = req.body || {};
+    const snippets = Array.isArray(b.snippets)
+      ? b.snippets.map((s) => ({
+          id: String(s.id || Math.random().toString(36).slice(2, 10)),
+          name: String(s.name || 'Signature').trim().slice(0, 80),
+          body: String(s.body || '').slice(0, 2000),
+        })).filter((s) => s.body.trim())
+      : [];
+    const perAccount = b.perAccount && typeof b.perAccount === 'object' ? b.perAccount : {};
+    const value = { snippets, perAccount };
+    await db.query(
+      `INSERT INTO settings (key, value, effective_from)
+       VALUES ('email_signatures', $1::jsonb, CURRENT_DATE)
+       ON CONFLICT (key, effective_from) DO UPDATE SET value = EXCLUDED.value`,
+      [JSON.stringify(value)],
+    );
+    await audit(db, { actor: actorOf(req), action: 'update', recordType: 'settings', recordId: 'email_signatures' });
+    return value;
+  });
 }

@@ -11,6 +11,7 @@ export const DESTINATIONS = [
   { label: 'Contacts', ids: ['contacts', 'lists', 'companies'], secondary: true },
   { label: 'Automations', ids: ['recipes', 'one-shots'], secondary: true },
   { label: 'Data', ids: ['tables', 'data-automation'], secondary: true },
+  { label: null, ids: ['queue'], secondary: true },
 ];
 
 /** Pages reached from inside another one count as that page. */

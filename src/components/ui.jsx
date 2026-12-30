@@ -684,8 +684,123 @@ export function ScrollArea({ label, className, children }) {
  * grid: fine lines between columns. On unless it is flush or tight.
  * It scrolls sideways by itself when the screen is too narrow, with subtle edge shadows.
  */
-export function DataTable({ flush, tight, sticky, grid = !flush && !tight, className, label = 'Table', ...props }) {
-  return <ScrollArea label={label} className="data-table-wrap"><table className={cx('data-table', grid && 'table-grid', flush && 'table-flush', tight && 'table-tight', sticky && 'table-sticky', className)} {...props} /></ScrollArea>;
+export function DataTable({ flush, tight, sticky, grid = !flush && !tight, className, label = 'Table', onAddField, onSort, ...props }) {
+  const tableRef = useRef(null);
+  const [menu, setMenu] = useState(null);
+  const [hiddenCols, setHiddenCols] = useState([]);
+
+  useEffect(() => {
+    const tbl = tableRef.current;
+    if (!tbl) return;
+    const set = new Set(hiddenCols);
+    tbl.querySelectorAll('tr').forEach((tr) => {
+      Array.from(tr.children).forEach((cell, idx) => {
+        cell.style.display = set.has(idx) ? 'none' : '';
+      });
+    });
+  }, [hiddenCols]);
+
+  useEffect(() => {
+    if (!menu) return;
+    const close = () => setMenu(null);
+    window.addEventListener('click', close);
+    window.addEventListener('scroll', close, true);
+    return () => {
+      window.removeEventListener('click', close);
+      window.removeEventListener('scroll', close, true);
+    };
+  }, [menu]);
+
+  const handleContextMenu = (e) => {
+    const th = e.target.closest('thead th');
+    if (!th || !tableRef.current?.contains(th)) return;
+    e.preventDefault();
+    const cells = Array.from(th.parentElement?.children || []);
+    const colIdx = cells.indexOf(th);
+    if (colIdx < 0) return;
+    setMenu({ x: e.clientX, y: e.clientY, colIdx, colLabel: th.textContent?.trim() || `Column ${colIdx + 1}` });
+  };
+
+  const sortCol = (colIdx, dir) => {
+    if (onSort) {
+      onSort(colIdx, dir);
+      setMenu(null);
+      return;
+    }
+    const tbody = tableRef.current?.querySelector('tbody');
+    if (!tbody) return;
+    const rows = Array.from(tbody.querySelectorAll(':scope > tr'));
+    const parseVal = (tr) => {
+      const raw = (tr.children[colIdx]?.textContent || '').trim();
+      const num = Number(raw.replace(/[£,$%,\s]/g, ''));
+      return Number.isFinite(num) && raw !== '' && raw !== '—' ? num : raw.toLowerCase();
+    };
+    rows.sort((a, b) => {
+      const va = parseVal(a);
+      const vb = parseVal(b);
+      if (typeof va === 'number' && typeof vb === 'number') return dir === 'asc' ? va - vb : vb - va;
+      return dir === 'asc' ? String(va).localeCompare(String(vb)) : String(vb).localeCompare(String(va));
+    });
+    rows.forEach((r) => tbody.appendChild(r));
+    setMenu(null);
+  };
+
+  return (
+    <ScrollArea label={label} className="data-table-wrap">
+      <table
+        ref={tableRef}
+        onContextMenu={handleContextMenu}
+        className={cx('data-table', grid && 'table-grid', flush && 'table-flush', tight && 'table-tight', sticky && 'table-sticky', className)}
+        {...props}
+      />
+      {menu && (
+        <div
+          role="dialog"
+          aria-label="Column options"
+          style={{ position: 'fixed', left: Math.min(menu.x, window.innerWidth - 220), top: Math.min(menu.y, window.innerHeight - 200), zIndex: 60 }}
+          className="w-52 rounded-lg border border-edge bg-surface p-1 text-sm shadow-lg"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className="truncate px-2 py-1 text-xs font-medium uppercase tracking-wide text-muted">{menu.colLabel}</div>
+          <button type="button" onClick={() => sortCol(menu.colIdx, 'asc')} className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-ink hover:bg-paper">
+            Sort ascending
+          </button>
+          <button type="button" onClick={() => sortCol(menu.colIdx, 'desc')} className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-ink hover:bg-paper">
+            Sort descending
+          </button>
+          <div className="my-1 border-t border-edge/60" />
+          <button
+            type="button"
+            onClick={() => { setHiddenCols((prev) => (prev.includes(menu.colIdx) ? prev : [...prev, menu.colIdx])); setMenu(null); }}
+            className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-ink hover:bg-paper"
+          >
+            Hide column
+          </button>
+          {hiddenCols.length > 0 && (
+            <button
+              type="button"
+              onClick={() => { setHiddenCols([]); setMenu(null); }}
+              className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-ink hover:bg-paper"
+            >
+              Show hidden columns ({hiddenCols.length})
+            </button>
+          )}
+          <div className="my-1 border-t border-edge/60" />
+          <button
+            type="button"
+            onClick={() => {
+              setMenu(null);
+              if (onAddField) onAddField();
+              else window.location.hash = '#/settings/fields';
+            }}
+            className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-ink hover:bg-paper"
+          >
+            Add new field
+          </button>
+        </div>
+      )}
+    </ScrollArea>
+  );
 }
 
 export function TextInput({ label, hint, info, value, onChange, className, ...props }) {
