@@ -123,6 +123,7 @@ export async function contactTimeline(db, id, { access, limit = 30, kind = null,
     ...calls.map((c) => ({
       kind: 'call', id: c.id, at: c.at, direction: c.direction === 'inbound' ? 'in' : 'out',
       title: c.direction === 'inbound' ? 'Incoming call' : 'Outgoing call', state: c.status === 'completed' ? null : words(c.status),
+      recorded: Boolean(c.recorded),
       text: callText(c), href: `#/calls/${enc(c.id)}`,
       ...(c.status === 'queued' ? { keep: 'The call has not finished' } : { remove: `/api/calls/${enc(c.id)}` }),
     })),

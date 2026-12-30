@@ -701,6 +701,7 @@ function LoansAndGuarantees({ filter, properties, propName }) {
   const people = useLoad(() => api.get('/api/people'), 'people-list');
   const [editing, setEditing] = useState(null);
   const [loanSearch, setLoanSearch] = useState('');
+  const [scheduleLoan, setScheduleLoan] = useState(null);
 
   const writableEntities = session.entities.filter((e) => session.canWrite(e.id));
   const canAdd = session.entity ? session.canWrite(session.entity.id) : writableEntities.length > 0;
@@ -756,7 +757,6 @@ function LoansAndGuarantees({ filter, properties, propName }) {
     ];
   };
 
-  const [scheduleLoan, setScheduleLoan] = useState(null);
   const done = () => {
     setEditing(null);
     loans.reload();

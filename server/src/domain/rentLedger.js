@@ -137,7 +137,9 @@ export function syncRentLedger(db, options, context) {
 async function reconcile(db, { preview = false, revision = null, fromMonth, toMonth, propertyId = null, entityIds = null, asOf = today() } = {}, { actor = 'owner', access } = {}) {
   const cfg = await rentSettings(db);
   const endYm = /^\d{4}-\d{2}$/.test(toMonth || '') ? toMonth : asOf.slice(0, 7);
-  const startYm = /^\d{4}-\d{2}$/.test(fromMonth || '') ? fromMonth : addMonthsYm(endYm, -5);
+  const [ey, em] = endYm.split('-').map(Number);
+  const fyStartYm = `${em >= 4 ? ey : ey - 1}-04`;
+  const startYm = /^\d{4}-\d{2}$/.test(fromMonth || '') ? fromMonth : fyStartYm;
   if (!/^[0-9]{4}-(0[1-9]|1[0-2])$/.test(startYm) || !/^[0-9]{4}-(0[1-9]|1[0-2])$/.test(endYm)
       || endYm >= addMonthsYm(startYm, 120)) throw badRequest('Choose valid months up to ten years apart.');
   if (startYm > endYm) throw badRequest('fromMonth must be on or before toMonth');

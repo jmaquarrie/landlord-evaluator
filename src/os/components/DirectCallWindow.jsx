@@ -190,7 +190,12 @@ export default function DirectCallWindow({ who, onClose, onLiveChange }) {
         )}
         {stage === 'ended' && <>
           {by === 'browser' && <p className="text-sm text-muted">Call ended · {clock(seconds)}{busy ? ' · saving' : ''}</p>}
-          {saved && <Notice tone="success">{saved}</Notice>}
+          {saved && (
+            <Notice tone="success">
+              {saved}{' '}
+              {call?.id && <a className="font-medium text-ink underline decoration-edge underline-offset-2" href={`#/calls/${encodeURIComponent(call.id)}`} onClick={onClose}>Listen in calls</a>}
+            </Notice>
+          )}
           {(call?.id || !who.answer) && <>
             <Select label="How it went" value={status} onChange={setStatus} options={RESULTS} />
             <TextArea label="Notes" rows={4} value={notes} onChange={setNotes} />

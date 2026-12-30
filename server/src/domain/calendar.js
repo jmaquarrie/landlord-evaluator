@@ -422,7 +422,11 @@ export async function syncInboundCalendars(db, { fetchImpl = fetch, actor = 'own
            scheduled_for = EXCLUDED.scheduled_for,
            end_at = EXCLUDED.end_at,
            calendar_target = EXCLUDED.calendar_target,
-           status = EXCLUDED.status,
+           status = CASE
+             WHEN EXCLUDED.status = 'cancelled' THEN 'cancelled'
+             WHEN viewings.status IN ('completed', 'cancelled') THEN viewings.status
+             ELSE EXCLUDED.status
+           END,
            notes = EXCLUDED.notes,
            updated_at = now()`,
         [

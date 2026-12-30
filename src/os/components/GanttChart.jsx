@@ -490,13 +490,17 @@ export default function GanttChart({
       }
     };
 
+    const onCancel = () => {
+      setDragState(null);
+    };
+
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
-    window.addEventListener('pointercancel', onUp);
+    window.addEventListener('pointercancel', onCancel);
     return () => {
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
-      window.removeEventListener('pointercancel', onUp);
+      window.removeEventListener('pointercancel', onCancel);
     };
   }, [dragActive, dayWidth, onTaskClick, onUpdateTask, showToast]);
 
@@ -578,6 +582,7 @@ export default function GanttChart({
     byFinger.current = e.pointerType === 'touch';
     if (e.button !== 0 || byFinger.current) return;
     e.stopPropagation();
+    e.preventDefault();
     const writable = canWriteProject(project);
     if (!writable) {
       if (type === 'move') onTaskClick?.(task);
@@ -1297,7 +1302,7 @@ export default function GanttChart({
                         height: bar.height,
                       }}
                       className={cx(
-                        'group/bar absolute z-20 flex items-center rounded-md border text-xs shadow-sm',
+                        'group/bar absolute z-20 flex select-none items-center rounded-md border text-xs shadow-sm',
                         rowDrag ? 'transition-[top] duration-150' : 'transition-shadow',
                         draggedIds.has(row.id) && 'ring-2 ring-brand',
                         isCritical
