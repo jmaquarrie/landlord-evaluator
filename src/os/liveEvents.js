@@ -1,7 +1,88 @@
-// Real-time Server-Sent Events client for instant notification and approval updates.
+// Real-time Server-Sent Events client and coalesced topic-based invalidation bus.
 // Uses fetch streaming instead of EventSource so Bearer tokens and same-origin cookies both work.
 import { useEffect } from 'react';
+import { expandChangedTopics, topicsFromLiveEvent } from '../lib/liveTopics.js';
 import { apiBase, getServerConfig } from '../state/sync.js';
+
+const LOCAL_DEBOUNCE_MS = 80;
+const REMOTE_DEBOUNCE_MS = 350;
+const ECHO_SUPPRESS_MS = 900;
+
+const pendingTopics = new Set();
+const lastLocalFlushAt = new Map();
+let flushTimer = null;
+let flushIsLocal = false;
+
+function dispatchExpanded(rawTopics, { source = 'remote' } = {}) {
+  const expanded = expandChangedTopics(rawTopics);
+  if (!expanded.size) return;
+
+  if (source === 'local') {
+    const now = Date.now();
+    for (const t of rawTopics) lastLocalFlushAt.set(t, now);
+  }
+
+  const has = (t) => expanded.has('*') || expanded.has(t);
+  if (has('approvals')) window.dispatchEvent(new Event('nectar:approvals'));
+  if (has('notifications') || has('email') || has('whatsapp') || has('calls') || has('scans') || has('autopilot')) {
+    window.dispatchEvent(new Event('nectar:notifications'));
+  }
+  if (has('inbox-counts') || has('email') || has('calls')) {
+    window.dispatchEvent(new Event('nectar:inbox-counts'));
+  }
+  if (source !== 'local' && (has('properties') || has('property-ownership') || has('entities'))) {
+    window.dispatchEvent(new Event('nectar:properties'));
+  }
+  window.dispatchEvent(new CustomEvent('nectar:revalidate', { detail: { topics: expanded, source } }));
+}
+
+function flushPending() {
+  clearTimeout(flushTimer);
+  flushTimer = null;
+  if (!pendingTopics.size) return;
+  if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+  const topics = [...pendingTopics];
+  const source = flushIsLocal ? 'local' : 'remote';
+  pendingTopics.clear();
+  flushIsLocal = false;
+  dispatchExpanded(topics, { source });
+}
+
+/**
+ * Queue one or more resource topics for coalesced, silent live revalidation.
+ * Local mutations flush quickly (~80ms); remote bursts coalesce (~350ms).
+ */
+export function notifyTopicsChanged(topics, { source = 'remote' } = {}) {
+  if (typeof window === 'undefined') return;
+  const list = Array.isArray(topics) ? topics : [topics];
+  const now = Date.now();
+  let added = false;
+
+  for (const raw of list) {
+    if (!raw) continue;
+    const topic = String(raw);
+    if (source === 'remote') {
+      // Suppress immediate self-echo for a topic we just flushed locally.
+      // Never suppress inbound messaging or alert events so concurrent updates still show.
+      const isRealtimeFeed = ['email', 'whatsapp', 'calls', 'approvals', 'notifications', 'scans', 'autopilot'].includes(topic);
+      const localAt = lastLocalFlushAt.get(topic) || 0;
+      if (!isRealtimeFeed && now - localAt < ECHO_SUPPRESS_MS) continue;
+    }
+    pendingTopics.add(topic);
+    added = true;
+  }
+
+  if (!added) return;
+  if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+
+  if (source === 'local') {
+    flushIsLocal = true;
+    clearTimeout(flushTimer);
+    flushTimer = setTimeout(flushPending, LOCAL_DEBOUNCE_MS);
+  } else if (!flushTimer) {
+    flushTimer = setTimeout(flushPending, REMOTE_DEBOUNCE_MS);
+  }
+}
 
 function dispatchEventBlock(rawBlock) {
   let event = 'message';
@@ -22,16 +103,21 @@ function dispatchEventBlock(rawBlock) {
     }
   }
   if (event === 'ready') return;
-  if (event === 'approval') {
-    window.dispatchEvent(new Event('nectar:approvals'));
-    window.dispatchEvent(new Event('nectar:notifications'));
-  } else if (['scan', 'email', 'whatsapp', 'call', 'autopilot', 'notification', 'update'].includes(event)) {
-    window.dispatchEvent(new Event('nectar:notifications'));
-  }
+  const topics = topicsFromLiveEvent(event, payload);
+  if (topics.length) notifyTopicsChanged(topics, { source: 'remote' });
   window.dispatchEvent(new CustomEvent('nectar:live-event', { detail: { event, payload } }));
 }
 
 export function useLiveEvents(enabled) {
+  useEffect(() => {
+    const onLocalChange = (e) => {
+      const topic = e.detail?.topic;
+      if (topic) notifyTopicsChanged(topic, { source: 'local' });
+    };
+    window.addEventListener('nectar:local-change', onLocalChange);
+    return () => window.removeEventListener('nectar:local-change', onLocalChange);
+  }, []);
+
   useEffect(() => {
     if (!enabled || typeof fetch !== 'function') return undefined;
     let stopped = false;
@@ -94,17 +180,26 @@ export function useLiveEvents(enabled) {
       }
     };
 
+    let hiddenAt = 0;
     const onVisibility = () => {
       if (document.visibilityState === 'hidden') {
+        hiddenAt = Date.now();
         clearTimeout(timer);
         controller?.abort();
       } else {
         backoffMs = 2000;
+        if (hiddenAt && Date.now() - hiddenAt > 5000) {
+          notifyTopicsChanged(['*'], { source: 'remote' });
+        } else {
+          flushPending();
+        }
+        hiddenAt = 0;
         connect();
       }
     };
     const onOnline = () => {
       backoffMs = 2000;
+      notifyTopicsChanged(['*'], { source: 'remote' });
       connect();
     };
 

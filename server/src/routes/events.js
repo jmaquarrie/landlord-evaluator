@@ -1,11 +1,33 @@
 // Server-Sent Events stream for real-time UI updates (GET /api/events).
 // Authenticated via app.js onRequest hook (returns 401 when signed out).
 import { subscribeEvents } from '../domain/events.js';
-import { approvalArea, can } from '../domain/areaRules.js';
+import { RESOURCE_AREA, approvalArea, can, typeArea } from '../domain/areaRules.js';
 import { accessOf } from './records.js';
 
-const EVENT_AREA = { email: 'email', scan: 'scans' };
+const EVENT_AREA = {
+  email: 'email',
+  whatsapp: 'email',
+  call: 'calls',
+  scan: 'scans',
+  notification: 'own',
+};
 const PING_MS = 25000;
+
+export function areaForEvent(evt) {
+  if (!evt?.type) return 'owner-only';
+  if (evt.type === 'approval') return approvalArea(evt.payload || {});
+  if (evt.type === 'record') {
+    const res = evt.payload?.resource;
+    if (!res) return 'owner-only';
+    if (RESOURCE_AREA[res]) return RESOURCE_AREA[res];
+    if (['recipes', 'runs'].includes(res)) return 'recipes';
+    if (['statements', 'invoices', 'rent-ledger', 'freeagent', 'lending', 'report-builder'].includes(res)) return 'finance';
+    if (['viewings', 'calendar'].includes(res)) return 'calendar';
+    if (['attachments', 'record-links', 'record-owners', 'signing', 'share-links', 'saved-views'].includes(res)) return 'own';
+    return typeArea(res);
+  }
+  return EVENT_AREA[evt.type] || 'owner-only';
+}
 
 export default async function eventRoutes(app) {
   const active = new Set();
@@ -42,7 +64,10 @@ export default async function eventRoutes(app) {
 
     const unsub = subscribeEvents((evt) => {
       if (evt.ownerOnly && !access.isOwner) return;
-      if (access.manager && !can(access, EVENT_AREA[evt.type] || (evt.type === 'approval' ? approvalArea(evt.payload) : 'owner-only'))) return;
+      if (access.manager) {
+        const area = areaForEvent(evt);
+        if (area !== 'own' && !can(access, area)) return;
+      }
       const safeType = String(evt.type || 'update').replace(/[^a-zA-Z0-9_.:-]/g, '');
       write(`event: ${safeType}\ndata: ${JSON.stringify({ ...evt.payload, at: evt.at })}\n\n`);
     });
