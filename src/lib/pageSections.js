@@ -6,8 +6,9 @@
 //   main  always showing     open  starts open     hint  shown while closed
 
 export const MAX_TABS = 6;
-// Insurance and borrowing have independent pages (F-691).
+// Insurance and borrowing have independent pages (F-691); Property has dedicated Projects and Signatures tabs (F-693, F-694).
 export const FINANCE_TAB_LIMIT = 7;
+export const PROPERTY_TAB_LIMIT = 8;
 
 /** What is showing first, then the closed rows, each in the order written here (Josh, 27 December). */
 const mainFirst = (sections) => [...sections.filter((s) => s.main || s.open), ...sections.filter((s) => !s.main && !s.open)];
@@ -18,13 +19,13 @@ export const PROPERTY_TABS = ordered([
     { id: 'overview', label: 'Overview', main: true },
     { id: 'floor-plan', label: 'Floor plan', hint: 'Rooms, sizes and condition' },
     { id: 'area', label: 'Area', hint: 'Prices, rents and local rules' },
-    { id: 'projects', area: 'work', label: 'Projects', hint: 'Every project at this property' },
     { id: 'activity', label: 'Activity', hint: 'Everything that happened here', ownerOnly: true, adminOnly: true },
   ] },
   { id: 'tenancy', icon: 'people', label: 'Tenancy', sections: [
     { id: 'tenancy', label: 'Tenancy', main: true },
     { id: 'compliance', label: 'Compliance', hint: 'Gas, electrics, EPC and other certificates', open: true },
   ] },
+  { id: 'projects', icon: 'check', area: 'work', label: 'Projects', sections: [{ id: 'projects', label: 'Projects', main: true }] },
   { id: 'maintenance', icon: 'settings', area: 'work', label: 'Repairs', sections: [{ id: 'maintenance', label: 'Repairs', main: true }] },
   { id: 'finances', icon: 'money', area: 'finance', label: 'Money', sections: [
     { id: 'sell', label: 'What to do', hint: 'Keep, raise the rent, refinance, sell or move to a company', ownerOnly: true },
@@ -44,6 +45,7 @@ export const PROPERTY_TABS = ordered([
     { id: 'documents', label: 'Files', main: true },
     { id: 'linked', label: 'Linked records', hint: 'People, projects, deals, events and recipes', main: true },
   ] },
+  { id: 'signatures', icon: 'edit', label: 'Signatures', sections: [{ id: 'signatures', label: 'Signatures', main: true }] },
 ]);
 
 export const DEAL_TABS = ordered([

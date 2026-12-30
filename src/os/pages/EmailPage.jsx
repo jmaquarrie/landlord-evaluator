@@ -403,7 +403,7 @@ function Email({ id }) {
                       className={cx(
                         'relative border-l-[2px] transition',
                         urgent ? 'border-l-rose-500' : attentionActive ? 'border-l-amber-400' : 'border-l-transparent',
-                        ticked.has(e.id) || e.ids.includes(selected) ? 'bg-brand-soft/45' : '',
+                        e.ids.includes(selected) ? 'bg-brand-soft/45 shadow-[inset_2px_0_0_rgb(var(--brand))]' : ticked.has(e.id) ? 'bg-brand-soft/45' : '',
                       )}
                     >
                       <label className="absolute inset-y-0 left-0 z-[1] flex w-9 cursor-pointer justify-center pt-3"

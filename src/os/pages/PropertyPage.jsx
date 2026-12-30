@@ -111,12 +111,8 @@ function Property({ id, address }) {
         <InvoicesPanel entityId={p.entity_id} propertyId={p.id} propertyName={p.name} />
     ),
     linked: () => <LinkedRecords p={p} canWrite={canWrite} />,
-    documents: () => (
-      <div className="space-y-3 sm:space-y-4">
-        <DriveFiles recordType="property" recordId={p.id} canWrite={canWrite} />
-        <SigningPanel entityId={p.entity_id} recordType="property" recordId={p.id} canWrite={canWrite} />
-      </div>
-    ),
+    documents: () => <DriveFiles recordType="property" recordId={p.id} canWrite={canWrite} />,
+    signatures: () => <SigningPanel entityId={p.entity_id} recordType="property" recordId={p.id} canWrite={canWrite} />,
     emails: () => <RecordEmails query={{ property_id: p.id }} name={p.name} />,
     calls: () => <RecordCalls query={{ property_id: p.id }} empty="No calls about this property yet." />,
     activity: () => <Journey p={p} />,
