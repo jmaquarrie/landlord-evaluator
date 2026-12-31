@@ -277,7 +277,7 @@ export async function buildApp({ db, attachmentsDir, apiToken, staticDir, maxUpl
   await app.register(reviewRoutes, { db });
   await app.register(importRoutes, { db });
   await app.register(areaRoutes, { db, ...(fetchImpl ? { fetchImpl } : {}), ...(agent.env ? { env: agent.env } : {}) });
-  await app.register(researchRoutes, { db, fetchImpl, runScheduled, env: agent.env || process.env });
+  await app.register(researchRoutes, { db, askAi: agent.askAi !== undefined ? agent.askAi : askAiConfig(), fetchImpl, runScheduled, env: agent.env || process.env });
   await app.register(hermesRoutes, { db, storage, ...(fetchImpl ? { fetchImpl } : {}), ...(agent.env ? { env: agent.env } : {}) });
   await app.register(maestroRoutes, { db, ...(fetchImpl ? { fetchImpl } : {}), ...(agent.env ? { env: agent.env } : {}) });
   await app.register(agentRoutes, { db, runEngagement, attachmentsDir, storage, fetchImpl, ...(freeagent !== undefined ? { freeagent } : {}), ...(statementAi !== undefined ? { statementAi } : {}), ...agent });

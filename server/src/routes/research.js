@@ -1,3 +1,8 @@
+import { can } from '../domain/areaRules.js';
+import { saveTemplate, templates, resolveSearch } from '../domain/searchTemplates.js';
+import { resolveAiForFunction } from '../domain/hermes.js';
+import { chatJson } from '../domain/ai.js';
+import { badRequest } from '../domain/errors.js';
 import { createReadStream } from 'node:fs';
 import { fileHeaders } from '../domain/webSafety.js';
 import { forbidden, requireOwner } from '../domain/access.js';
@@ -23,7 +28,7 @@ function owner(req, resource, writing = false) {
 
 export default async function researchRoutes(
   app,
-  { db, fetchImpl = fetch, env = process.env, runScheduled = false, attachmentsDir },
+  { db, askAi, fetchImpl = fetch, env = process.env, runScheduled = false, attachmentsDir },
 ) {
   const opts = { attachmentsDir, env };
   const worker = researchWorker(db, { fetchImpl, env, logger: app.log, attachmentsDir });
@@ -48,8 +53,31 @@ export default async function researchRoutes(
     const state = req.query.summary === 'true' ? await researchSummary(db, opts) : await searchOverview(db);
     return { ...state, schedulerEnabled: runScheduled };
   });
+  app.post('/api/research/templates', (req) => saveTemplate(db, req.body || {}, owner(req, 'searches', true).actor));
+  app.post('/api/research/preview', async (req) => {
+    owner(req, 'searches', true);
+    return resolveSearch(req.body || {}, await templates(db), { preview: true });
+  });
+  app.post('/api/research/draft', async (req) => {
+    const { actor } = owner(req, 'searches', true);
+    const ai = await resolveAiForFunction(db, 'research', { fallbackAi: askAi, env });
+    if (!ai) throw badRequest('Set a research agent in AI settings first.');
+    const names = (await templates(db)).map((t) => t.name);
+    return chatJson({
+      db,
+      ai,
+      actor,
+      fetchImpl,
+      job: 'research_draft',
+      maxTokens: 600,
+      system:
+        'Draft UK property filters. Return only JSON {name,location,postcode,keywords,instructions,intervalMinutes,templates,rules}. Only include requested fields. Never invent a postcode. templates is a list of matching supplied names. rules keys beds,baths,askingPrice,distance (miles),daysOnMarket take {min,max} numbers. propertyType takes {values: string[]}. No external actions.',
+      user: JSON.stringify({ names, request: String(req.body?.text || '').slice(0, 1500) }),
+    });
+  });
   const save = async (req, reply) => {
     const access = owner(req, 'searches', true);
+    if (req.body?.config?.recipeId && !can(access, 'recipes')) throw forbidden();
     const { job, stopped } = await saveSearch(db, req.params.id, req.body || {}, access.actor, env);
     if (stopped) worker.cancel(stopped);
     if (!req.params.id) reply.code(201);

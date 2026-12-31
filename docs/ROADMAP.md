@@ -2,6 +2,7 @@
 
 Five phases, each useful on its own. Work top to bottom; one PR per item where possible.
 Tick items in the same PR that delivers them. Full reasoning: `docs/DESIGN.md`.
+- [x] Opportunity search modal, saved searches and linked website templates (migration 116).
 - [x] [0.8.0 action menus](ui/STYLE-GUIDE.md). Shared positioning, keyboard navigation and touch targets. Removed the retired combined inbox panel, old workspace switcher and unused helpers.
 - [x] [0.7.0 integration reliability](INTEGRATION-CHECKS.md). Shared Vapi checks, protected call-result recovery and background calendar delivery for viewing changes.
 - [x] [0.5.0 financial accuracy and rent reconciliation](RENT-REVIEW.md). Review changes in Finance and on a property, verify payout differences and protect manual decisions.

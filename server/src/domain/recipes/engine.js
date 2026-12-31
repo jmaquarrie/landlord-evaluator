@@ -1,4 +1,4 @@
-import { stageRecipe } from '../../../../src/lib/recipeStarts.js';
+import { stageRecipe, searchRecipe } from '../../../../src/lib/recipeStarts.js';
 import { calendarDay } from '../../../../src/lib/calendar.js';
 import { ENROL_RECORD_BY_KEY } from '../../../../src/lib/recipeEnrolment.js';
 import { recordDelivery, replyKind } from '../emailThreads.js';
@@ -2845,12 +2845,13 @@ export function matchesEventFilter(filter, payload = {}, { stages = null } = {})
 }
 
 /** Fire-and-forget safe emitter for event-driven recipe triggers. */
-export async function emitRecipeEvent(db, eventName, payload = {}, { dedupeKey = null, now = new Date(), outside = false } = {}) {
+export async function emitRecipeEvent(db, eventName, payload = {}, { dedupeKey = null, now = new Date(), outside = false, searchRecipeId = null } = {}) {
   if (!eventName) return { triggered: 0, runIds: [], excluded: 0, skippedRunning: 0 };
 
   const column = ['deal.stage_changed','deal.stage_entered'].includes(eventName) && payload.stage
     ? (await setting(db, 'deal_stage_meta'))?.[payload.stage] : null;
-  const attached = Array.isArray(column?.recipeIds) ? column.recipeIds.filter((id) => typeof id === 'string') : [];
+  const batch = eventName === 'research.matches';
+  const attached = batch ? [searchRecipeId].filter(Boolean) : Array.isArray(column?.recipeIds) ? column.recipeIds.filter((id) => typeof id === 'string') : [];
   if (eventName === 'deal.stage_entered' && !attached.length) return { triggered: 0, runIds: [], excluded: 0, skippedRunning: 0 };
   const { rows: recipes } = await db.query(
     `SELECT * FROM recipes
@@ -2872,6 +2873,7 @@ export async function emitRecipeEvent(db, eventName, payload = {}, { dedupeKey =
   if (ks?.enabled === true) return { triggered: 0, runIds: [], excluded: 0, skippedRunning: 0, skipped: 'kill_switch' };
 
   const matchingTriggersOf = (recipe) => {
+    if (batch) return attached.includes(recipe.id) && searchRecipe(recipe) ? [{}] : [];
     if (attached.includes(recipe.id) && stageRecipe(recipe)) {
       return [{ recordType: 'deal', enrolment: { skipIfRunning: true, reEnrol: true } }];
     }

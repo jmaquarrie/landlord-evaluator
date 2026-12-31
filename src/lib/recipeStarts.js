@@ -119,3 +119,8 @@ export function stageRecipe(recipe) {
     && recipe.trigger?.kind === 'manual' && !recipe.trigger.triggers?.length
     && !(recipe.inputs || []).some((q) => q.required && !q.default);
 }
+
+// Opportunity batches have no deal record until an owner promotes a listing.
+export function searchRecipe(recipe) {
+  return stageRecipe(recipe) && !recipe.attached_record_type && !recipe.restrict_enrolment;
+}

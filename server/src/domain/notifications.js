@@ -936,7 +936,7 @@ export async function listNotifications(
          FROM deal_candidates c
          LEFT JOIN deal_search_runs r ON r.id = c.found_run
          LEFT JOIN deal_searches j ON j.id = r.search_id
-        WHERE c.status = 'new'
+        WHERE c.status = 'new' AND (j.config->>'notify') IS DISTINCT FROM 'false'
         ORDER BY c.first_seen_at DESC, c.id ASC
         LIMIT 200`,
     );
