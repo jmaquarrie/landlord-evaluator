@@ -1,6 +1,6 @@
 import {lazy,Suspense,useEffect,useState} from 'react';
 import LinkedText from './LinkedText.jsx';
-import { Button, Modal, TextButton, TextBox, RefreshButton } from '../../components/ui.jsx';
+import { Button, Glyph, Modal, TextButton, TextBox, RefreshButton } from '../../components/ui.jsx';
 import {historyType} from '../../lib/activityTypes.js';
 import {useStore} from '../../state/store.jsx';
 import {captureScope,enqueueOfflineItem} from '../../lib/offlineQueue.js';
@@ -78,6 +78,16 @@ export function ActivityList({type,id,short,all}) {
     {!!short && !!history.data?.length && <TextButton href={all}>Show more</TextButton>}
     {!short && history.data?.length===limit && limit<100 && <Button onClick={()=>setLimit(limit+20)}>Show more</Button>}
     {call && <Suspense fallback={<Loading/>}><Transcript callId={call} onClose={()=>setCall(null)} onChanged={history.reload}/></Suspense>}
+  </div>;
+}
+
+export function InlineNote({ type, id, label = 'Log note' }) {
+  const session = useSession();
+  const [open, setOpen] = useState(false);
+  if (!session.isAdmin || !id) return null;
+  return <div className="space-y-2">
+    <TextButton aria-expanded={open} onClick={() => setOpen(!open)}><Glyph name={open ? 'close' : 'add'} /> {label}</TextButton>
+    {open && <ActivityList key={type + id} type={type} id={id} />}
   </div>;
 }
 

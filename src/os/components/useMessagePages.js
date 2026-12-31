@@ -6,7 +6,7 @@ export default function useMessagePages(path, query) {
   const key = path + JSON.stringify(query);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState(null);
-  const page = (offset) => api.get(path, { ...query, offset, limit: 11 });
+  const page = (offset) => path ? api.get(path, { ...query, offset, limit: 11 }) : [];
   const fetchPage = async (offset) => {
     const data = await page(offset);
     return { rows: data.slice(0, 10), more: data.length > 10 };

@@ -14,3 +14,9 @@ it('encodes user values, handles portal locations and fails closed on missing va
   expect(() => renderSites(t, { location: 'Other' })).toThrow(/locationId/);
   expect(() => renderSites({ pattern: 'https://{location}/' }, {})).toThrow();
 });
+
+it('keeps a portal hash route after path snippets', () => {
+  const pattern = 'https://www.entwistlegreen.co.uk/lancashire/{postcode}/sales/tag-house/from-{minBeds}-bed/up-to-{maxBeds}-bed/up-to-{maxPrice}/within-{radius}-miles#/';
+  expect(renderSites({pattern}, {postcode:'pr1',rules:{beds:{min:2,max:4},askingPrice:{max:150000},distance:{max:5}}})[0])
+    .toBe('https://www.entwistlegreen.co.uk/lancashire/PR1/sales/tag-house/from-2-bed/up-to-4-bed/up-to-150000/within-5-miles#/');
+});

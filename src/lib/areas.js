@@ -54,6 +54,6 @@ export function getsAlert(can, type, recordType = null) {
   return recordType ? can(RENEWAL_AREA[recordType] || 'owner-only') : Object.values(RENEWAL_AREA).some(can);
 }
 
-const BOX_AREA = { deals: 'deals', properties: 'properties', compliance: 'properties', tenancies: 'properties', tasks: 'work', contacts: 'contacts', loans: 'finance', insurance: 'finance', profit: 'finance', recipes: 'recipes' };
+const BOX_AREA = { whatsapp: 'email', deals: 'deals', properties: 'properties', compliance: 'properties', tenancies: 'properties', tasks: 'work', contacts: 'contacts', loans: 'finance', insurance: 'finance', profit: 'finance', recipes: 'recipes' };
 /** The area a figure box on Today (src/lib/todayBoxes.js) counts. */
 export const boxArea = (id) => (id === 'deals:viewings' ? 'calendar' : BOX_AREA[String(id).split(':')[0]] || 'owner-only');

@@ -45,7 +45,7 @@ const inFreeagent = (r) => {
 const STATES = ['Draft', 'Owed', 'Part paid', 'Overdue', 'Paid', 'Written off', 'Void'];
 
 /** Invoices you sent and FreeAgent's own, under whoever they are from. For one owner's books, or about one property. */
-export function InvoicesPanel({ entityId, propertyId = null, propertyName = null }) {
+export function InvoicesPanel({ entityId, propertyId = null, propertyName = null, kind = null }) {
   const session = useSession();
   const status = useFreeagentStatus();
   const connections = (status.data?.connections || []).filter((c) => !entityId || c.entity_id === entityId);
@@ -59,6 +59,7 @@ export function InvoicesPanel({ entityId, propertyId = null, propertyName = null
   const [error, setError] = useState(null);
   const [selected, setSelected] = useState(null);
   const [q, setQ] = useState('');
+  const [voids, setVoids] = useState('hide');
   const [state, setState] = useState('');
   if (!session.isOwner) return <Notice>Only owners can see invoices.</Notice>;
   const run = async (what, fn) => {
@@ -71,9 +72,9 @@ export function InvoicesPanel({ entityId, propertyId = null, propertyName = null
     for (const c of connections) added += (await api.post(`/api/freeagent/${c.entity_id}/invoices/sync`, {})).added;
     showToast(added ? `${added} new from FreeAgent` : 'Up to date with FreeAgent');
   });
-  const rows = list.data || [];
+  const rows = (list.data || []).filter(r => !kind || (kind === 'bills') === (r.status === 'Received'));
   const term = q.trim().toLowerCase();
-  const filtered = rows.filter((r) => (!state || r.word === state || (state === 'Owed' && r.owed > 0)) && (!term || [r.number, r.to, r.property_name, r.word, r.sender_name].some((v) => String(v || '').toLowerCase().includes(term))));
+  const filtered = rows.filter((r) => (voids === 'show' || state === 'Void' || r.word !== 'Void') && (!state || r.word === state || (state === 'Owed' && r.owed > 0)) && (!term || [r.number, r.to, r.property_name, r.word, r.sender_name].some((v) => String(v || '').toLowerCase().includes(term))));
   const entityName = (id) => session.entities.find((e) => e.id === id)?.name;
   const senderOf = new Map(rows.filter((r) => r.ours && r.sender_entity_id).map((r) => [r.sender_entity_id, r.sender_id]));
   const groups = new Map();
@@ -106,15 +107,15 @@ export function InvoicesPanel({ entityId, propertyId = null, propertyName = null
           <Stat label="Drafts" value={drafts.length} hint={drafts.length ? pounds(sum(drafts, 'amount')) : 'None'} onClick={() => setState(state === 'Draft' ? '' : 'Draft')} />
         </FigureRow>
       )}
-      <ListBar first={Boolean(propertyId || sent.length === 0)} search={{ label: 'Search invoices', value: q, onChange: setQ }} onClear={() => { setQ(''); setState(''); }}
-        filters={[{ key: 'state', label: 'Status', value: state, onChange: setState, options: [{ value: '', label: 'Any status' }, ...STATES.map((s) => ({ value: s, label: s }))] }]}>
-        {propertyId && <Button href={create}>New invoice</Button>}
+      <ListBar first={Boolean(propertyId || sent.length === 0)} search={{ label: 'Search invoices', value: q, onChange: setQ }} onClear={() => { setQ(''); setState(''); setVoids('hide'); }}
+        filters={[{ key: 'voids', label: 'Voids', value: voids, onChange: setVoids, options: [{ value: 'hide', label: 'Hide voids' }, { value: 'show', label: 'Include voids' }] }, { key: 'state', label: 'Status', value: state, onChange: setState, options: [{ value: '', label: 'Any status' }, ...STATES.map((s) => ({ value: s, label: s }))] }]}>
+        {propertyId && kind !== 'bills' && <Button href={create}>New invoice</Button>}
       </ListBar>
       <div className="px-3 empty:hidden sm:px-5"><ErrorNotice error={error || list.error} onRetry={list.error ? list.reload : undefined} /></div>
       {list.loading && !list.data ? <div className="p-3 sm:p-5"><Loading /></div> : (
         <ListTable name="invoices" label="Invoices" groups={parts} onRowClick={open}
           phone={(r) => ({ title: r.to || r.number || 'New invoice', sub: [r.number, dayMonth(r.dated_on), r.property_name].filter(Boolean).join(' · '), right: <span className="flex flex-col items-end gap-0.5">{partLeft(r) || pounds(r.amount)}<Tag tone={r.tone}>{r.word}</Tag></span> })}
-          empty={<p className="px-3 py-6 text-center text-sm text-muted sm:px-5">{term || state ? 'No invoices match.' : `No invoices${propertyName ? ' for this property' : ''} yet.`}</p>}
+          empty={<p className="px-3 py-6 text-center text-sm text-muted sm:px-5">{term || state ? 'No invoices match.' : `No ${kind || 'invoices'}${propertyName ? ' for this property' : ''} yet.`}</p>}
           columns={[
             { key: 'number', label: 'Number', render: (r) => <span className="font-medium">{r.number || '—'}</span> },
             { key: 'to', label: 'To', value: (r) => r.to, render: (r) => r.to || '—' },

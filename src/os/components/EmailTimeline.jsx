@@ -1,5 +1,6 @@
 import { Fragment, useId, useState } from 'react';
 import { Card, Tag, cx, Caret } from '../../components/ui.jsx';
+import { InlineNote } from './Activity.jsx';
 import { Step, useSteps } from './StepsTaken.jsx';
 import { emailText } from '../../lib/emailView.js';
 
@@ -57,6 +58,7 @@ export default function EmailTimeline({ email, timeline, renderMessage, afterFir
   const firstMsgIdx = rows.findIndex((r) => !r.step);
   return (
     <ol aria-label="Email conversation, newest first" className="relative ml-1 space-y-3 pl-4 before:absolute before:bottom-0 before:left-0 before:top-5 before:border-l-2 before:border-dotted before:border-slate-300">
+      <li><InlineNote type="email" id={messages.filter(m => m.id && !m.draft_id).at(-1)?.id || email.id} /></li>
       {rows.map(({ message, index, step }, rowIdx) => (step ? <Step key={step.key} step={step} mark="-left-7" /> : (
         <Fragment key={message.draft_id ? 'draft-' + message.draft_id : message.id}>
           <Message message={message} selected={message.id === email.id} newest={index === 0} renderMessage={renderMessage} />

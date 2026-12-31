@@ -2,7 +2,7 @@ import { round2 } from '../../../src/lib/finance/payments.js';
 // The books, as FreeAgent has them: lines by month, category and property, bank balances and
 // what is still to explain in FreeAgent. Feeds Finance > Overview, Finance > Transactions and
 // Dashboards. For entities not connected to FreeAgent, the app's own ledger lines are used.
-import { booksEntities, booksLines, isBorrowing, isIncome } from './ledgerPolicy.js';
+import { booksEntities, booksLines, isBorrowing, isIncome, isRentPosting } from './ledgerPolicy.js';
 
 export async function bookLines(db, { ids, from, to, connected }) {
   connected ??= await booksEntities(db);
@@ -31,7 +31,7 @@ export async function booksReport(db, { from, to, entityIds, detail, propertyId 
     const amt = Number(l.amount);
     const m = months.get(String(l.date).slice(0, 7));
     const pKey = l.property_id || '';
-    if (!props.has(pKey)) props.set(pKey, { property_id: l.property_id, name: l.property_name || 'Not tied to a property', income: 0, costs: 0, capital: 0 });
+    if (!props.has(pKey)) props.set(pKey, { property_id: l.property_id, name: l.property_name || 'Not tied to a property', rent: 0, income: 0, costs: 0, capital: 0 });
     const p = props.get(pKey);
     if (l.capital_or_revenue === 'capital') {
       if (isBorrowing(l)) continue;
@@ -43,6 +43,7 @@ export async function booksReport(db, { from, to, entityIds, detail, propertyId 
     if (isIncome(l)) {
       income += amt;
       p.income += amt;
+      if (isRentPosting(l)) p.rent += amt;
       if (m) m.income += amt;
     } else {
       costs += -amt;
@@ -72,7 +73,7 @@ export async function booksReport(db, { from, to, entityIds, detail, propertyId 
     months: [...months.values()].map((m) => ({ ...m, income: round2(m.income), costs: round2(m.costs), capital: round2(m.capital), net: round2(m.income - m.costs) })),
     categories: [...cats.entries()].map(([category, amount]) => ({ category, amount: round2(amount) })).sort((a, b) => a.amount - b.amount),
     properties: [...props.values()]
-      .map((p) => ({ ...p, income: round2(p.income), costs: round2(p.costs), capital: round2(p.capital), net: round2(p.income - p.costs) }))
+      .map((p) => ({ ...p, rent: round2(p.rent), income: round2(p.income), costs: round2(p.costs), capital: round2(p.capital), net: round2(p.income - p.costs) }))
       .sort((a, b) => (a.property_id ? 0 : 1) - (b.property_id ? 0 : 1) || b.income - a.income),
     bank: bank.map((b) => ({ ...b, current_balance: b.current_balance == null ? null : Number(b.current_balance) })),
     unexplained: { count: unexplained.n, total: round2(Number(unexplained.total)) },

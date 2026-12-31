@@ -11,7 +11,7 @@ import { useSession } from '../session.jsx';
 import { api, useLoad } from '../api.js';
 import { AttachmentsPanel, ErrorNotice } from '../components.jsx';
 import { confirmDialog } from '../ConfirmDialog.jsx';
-import { ActivityButton } from './Activity.jsx';
+import { ActivityButton, InlineNote } from './Activity.jsx';
 import FormModal, { Fields, More, Rows } from './FormModal.jsx';
 
 const options = (obj) => Object.entries(obj).map(([value, label]) => ({ value, label }));
@@ -290,6 +290,7 @@ export default function TaskEditorModal({
           </Rows>
         </div>
       )}
+      {task.id && canWrite && <InlineNote type="task" id={task.id} label="Log activity" />}
     </FormModal>
   );
 }

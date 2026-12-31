@@ -54,7 +54,7 @@ export function OwnersPage({ section }) {
   );
 }
 
-const FORMAT = { rent: 'money', profit_month: 'money', equity: 'money', purchase_price: 'money', net_yield: 'percent', cash_on_cash: 'percent', return_on_equity: 'percent', total_return: 'percent' };
+const FORMAT = { received: 'money', rent: 'money', profit_month: 'money', equity: 'money', purchase_price: 'money', net_yield: 'percent', cash_on_cash: 'percent', return_on_equity: 'percent', total_return: 'percent' };
 const STATUS_TONE = { owned: 'success', let: 'success', refurb: 'warning', void: 'danger', for_sale: 'info' };
 
 const Money = ({ value }) => (value == null ? '—' : <span className={value < 0 ? 'text-rose-700' : undefined}>{value < 0 && '−'}{money(Math.abs(value))}</span>);
@@ -62,7 +62,7 @@ const Money = ({ value }) => (value == null ? '—' : <span className={value < 0
 const percent = (n) => (n == null ? '—' : `${n < 0 ? '−' : ''}${Math.abs(n).toFixed(1)}%`);
 
 /** What one cell says. Anything without a rule of its own is shown as it is saved. */
-function cell(key, { ownerOf, rents, agents, profits, equities, returns }) {
+function cell(key, { ownerOf, rents, agents, received, profits, equities, returns }) {
   // An empty home shows what it earns now, and under it what it would earn let again.
   const rate = (field) => (p) => {
     const r = returns.get(p.id);
@@ -79,6 +79,7 @@ function cell(key, { ownerOf, rents, agents, profits, equities, returns }) {
     purchased_year: (p) => (p.acquired_on ? String(p.acquired_on).slice(0, 4) : '—'),
     profit_month: (p) => <Money value={profits.get(p.id)} />,
     equity: (p) => <Money value={equities.get(p.id)} />,
+    received: (p) => received.has(p.id) ? money(received.get(p.id)) : '—',
     rent: (p) => (rents[p.id] ? money(rents[p.id]) : '—'),
     tenure: (p) => stored(p.tenure),
     purchase_price: (p) => (p.purchase_price == null ? '—' : money(p.purchase_price)),
@@ -115,9 +116,10 @@ function PropertiesTab() {
   // Rent and equity are in the totals at the top. The rest load only when a column shows them.
   const tenancies = useLoad(() => api.get('/api/tenancies', { limit: 5000 }), 'portfolio-rents');
   // Profit is income less running costs from the books. Equity is the latest value less what is owed (F-476, F-477).
-  const wantProfit = view === 'list' && has('profit_month');
+  const wantProfit = view === 'list' && (has('profit_month') || has('received'));
   const month = todayIso().slice(0, 7);
   const books = useLoad(() => (wantProfit ? api.get('/api/reports/books', { ...filter, from: `${month}-01`, to: todayIso() }) : Promise.resolve(null)), JSON.stringify(['portfolio-profit', wantProfit, filter, month]));
+  const received = new Map((books.data?.properties || []).map(r => [r.property_id, r.rent]));
   const profits = new Map((books.data?.properties || []).map((r) => [r.property_id, r.net]));
   const worth = useLoad(() => api.get('/api/reports/net-worth', filter), JSON.stringify(['portfolio-equity', filter]));
   const equities = new Map((worth.data?.entities || []).flatMap((e) => e.properties).map((r) => [r.property_id ?? r.id, r.equity]));
@@ -165,11 +167,11 @@ function PropertiesTab() {
     toastSaved('Property updated');
   };
   const agency = (p) => p.letting_agent_id && agents[p.letting_agent_id];
-  const said = { ownerOf: (id) => ownerName(session, id), rents, agents, profits, equities, returns };
+  const said = { ownerOf: (id) => ownerName(session, id), rents, agents, received, profits, equities, returns };
   // What a column holds, for the sums along the bottom. A figure that isn't known is left out, never counted as nought.
   const rateOf = (field) => (p) => returns.get(p.id)?.now?.[field] ?? null;
   const held = {
-    rent: (p) => rents[p.id] ?? null, profit_month: (p) => profits.get(p.id) ?? null, equity: (p) => equities.get(p.id) ?? null, purchase_price: (p) => (p.purchase_price == null ? null : Number(p.purchase_price)),
+    rent: (p) => rents[p.id] ?? null, received: (p) => received.get(p.id) ?? null, profit_month: (p) => profits.get(p.id) ?? null, equity: (p) => equities.get(p.id) ?? null, purchase_price: (p) => (p.purchase_price == null ? null : Number(p.purchase_price)),
     net_yield: rateOf('netYield'), cash_on_cash: rateOf('cashOnCash'), return_on_equity: rateOf('returnOnEquity'), total_return: rateOf('totalReturn'),
     verdict: (p) => returns.get(p.id)?.verdict?.label, letting_agent_id: agency, purchased_year: (p) => (p.acquired_on ? String(p.acquired_on).slice(0, 4) : null),
   };
@@ -265,7 +267,7 @@ function PropertiesTab() {
         sortable: true,
         align: FORMAT[c.key] ? 'right' : undefined,
         format: FORMAT[c.key],
-        total: ['rent', 'equity', 'profit_month'].includes(c.key) ? 'sum' : undefined,
+        total: ['rent', 'received', 'equity', 'profit_month'].includes(c.key) ? 'sum' : undefined,
         value: held[c.key] || (c.def ? (p) => p.custom?.[c.def.key] : undefined),
         render: c.def ? (p) => formatCustom(c.def, p.custom?.[c.def.key]) : render[c.key] || cell(c.key, said),
       })),

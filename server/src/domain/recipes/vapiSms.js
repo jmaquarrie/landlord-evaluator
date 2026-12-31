@@ -1,3 +1,4 @@
+import { normalizePhone, propertyResolver } from './calls.js';
 import { createHash } from 'node:crypto';
 import { badRequest, notFound } from '../errors.js';
 
@@ -70,7 +71,6 @@ export async function listTexts(db, q) {
     q.category ||
     q.urgency ||
     q.entity_id ||
-    q.property_id ||
     q.project_id ||
     q.contact_id ||
     q.deal_id ||
@@ -81,6 +81,20 @@ export async function listTexts(db, q) {
     return [];
   const args = [];
   const where = ['true'];
+  if (q.property_id) {
+    // Apply the same unique contact and single-property rules as for calls.
+    const contacts = (await db.query('SELECT id, phone FROM contacts WHERE deleted_at IS NULL AND phone IS NOT NULL')).rows;
+    const unique = new Map();
+    for (const contact of contacts) {
+      const phone = normalizePhone(contact.phone);
+      if (phone) unique.set(phone, unique.has(phone) ? null : contact);
+    }
+    const propertyFor = await propertyResolver(db, { contactIds: [...unique.values()].filter(Boolean).map(c => c.id), runIds: [] });
+    const phones = (await db.query('SELECT DISTINCT phone FROM vapi_sms')).rows
+      .filter(r => propertyFor({}, unique.get(normalizePhone(r.phone))) === q.property_id).map(r => r.phone);
+    if (!phones.length) return [];
+    where.push('phone = ANY($' + args.push(phones) + ')');
+  }
   if (q.inbox === 'later') where.push('remind_at>now()');
   else if (q.inbox) {
     where.push('(remind_at IS NULL OR remind_at<=now())');
@@ -93,7 +107,8 @@ export async function listTexts(db, q) {
   }
   return (
     await db.query(
-      'SELECT ' + fields + ' FROM vapi_sms WHERE ' + where.join(' AND ') + ' ORDER BY sent_at DESC,id DESC LIMIT 500',
+      'SELECT ' + fields + ' FROM vapi_sms WHERE ' + where.join(' AND ') +
+        ' ORDER BY sent_at DESC,id DESC LIMIT 500 OFFSET $' + args.push(q.media === 'sms' ? Math.max(0, parseInt(q.offset,10) || 0) : 0),
       args,
     )
   ).rows;

@@ -370,7 +370,9 @@ function Issued({ invoice: v, setInvoice, then }) {
     <>
       <PageHeader title={v.number} main={byHand ? { label: 'Mark paid', onClick: paid, disabled: !!busy } : undefined}
         actions={<>
-          {v.status === 'issued' && <Button disabled={!!busy} onClick={revise}>{busy === 'revise' ? 'Creating…' : 'Edit'}</Button>}
+          {v.status === 'issued' && <Button disabled={!!busy} onClick={async () => {
+            if (await confirmDialog({ title: 'Void this invoice and edit a copy?', message: 'Continuing will void invoice ' + v.number + '. You can edit the new draft and issue a replacement PDF.', confirmLabel: 'Void and edit', danger: true })) revise();
+          }}>{busy === 'revise' ? 'Creating…' : 'Edit'}</Button>}
           <Button disabled={!!busy} onClick={() => run('pdf', () => saveFrom(at(v.id, '/pdf')))}>{busy === 'pdf' ? 'Saving…' : 'Save PDF'}</Button>
           {live && <Button disabled={!!busy} onClick={() => setEmailing(true)}>Email</Button>}
         </>}

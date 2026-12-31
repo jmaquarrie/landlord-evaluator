@@ -18,7 +18,7 @@ export function renderSites(template, config, sample = false) {
   const { pattern, locations = {} } = template;
   if (
     !/^https:\/\/[a-z0-9.-]+[/?]/i.test(pattern) ||
-    /[#\\]/.test(pattern) ||
+    /[#\\]/.test(pattern.replace(/#\/?$/, '')) ||
     pattern.replace(/\{\w+\}/g, '').match(/[{}]/)
   )
     throw Error('Use a public https:// URL with snippets after the domain.');

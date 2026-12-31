@@ -7,7 +7,7 @@ import { cashOnCash, netYield, npv, returnOnEquity, totalReturn, verdict } from 
 import { dealForecast, xirr } from '../../../src/lib/finance/deal.js';
 import { analyseDeal } from '../../../src/lib/analyse.js';
 import { DEFAULT_ASSUMPTIONS, DEFAULT_BUY_BOX, mergeAssumptions } from '../../../src/lib/defaults.js';
-import { booksWhere, isBorrowing } from './ledgerPolicy.js';
+import { booksWhere, isBorrowing, isIncome } from './ledgerPolicy.js';
 import { isCompanyCost, loadHolding, project, runningCosts, yearInterest } from './holding.js';
 import { today } from './ids.js';
 import { AFTER_PURCHASE, netWorth } from './networth.js';
@@ -70,8 +70,8 @@ export function trailingYear(lines,tenancies,on){
   if(!months.size)return null;
   let rent=0,costs=0,interest=0;
   for(const l of actual){
-    if(num(l.amount)>0 && /\brent/i.test(l.category||'')) rent+=num(l.amount);
-    else if(num(l.amount)<0){
+    if(isIncome(l)) rent+=num(l.amount);
+    else {
       if(isBorrowing(l)||/interest/i.test(l.category||''))interest-=num(l.amount);
       else costs-=num(l.amount);
     }
@@ -95,7 +95,7 @@ async function oneProperty(db, id, { on, settings, nw, cfg, plan, growthPercent 
 
   // Money from the books since it was bought: works before the first letting are part of its cost.
   const lines = (await db.query(
-    `SELECT l.date::text AS date, l.amount, l.category, l.description, l.capital_or_revenue FROM ledger_lines l JOIN properties p ON p.id = l.property_id
+    `SELECT l.date::text AS date, l.amount, l.flow, l.category, l.description, l.capital_or_revenue FROM ledger_lines l JOIN properties p ON p.id = l.property_id
       WHERE l.property_id = $1 AND l.date <= $2 AND ${AFTER_PURCHASE} AND ${booksWhere('l')}`, [id, on])).rows;
   const own = lines.filter((l) => l.capital_or_revenue !== 'capital' && !isCompanyCost(l, settings.company_costs) && !(isBorrowing(l) && num(l.amount) > 0));
   const firstLet = [...tenancies.map((t) => t.start_on), ...own.filter((l) => num(l.amount) > 0).map((l) => l.date)].filter(Boolean).sort()[0] || null;

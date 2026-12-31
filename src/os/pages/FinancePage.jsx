@@ -350,7 +350,7 @@ function FinanceOverview({ filter, period, picker, onDefaultDates }) {
               >
                 {c.key === 'performance' ? (
                   <Suspense fallback={<SkeletonStats count={4} />}>
-                    <PortfolioReturns filter={filter} wide={sz.wide} onWide={sz.onWide} />
+                    <PortfolioReturns booked={noBooks ? null : b.totals} period={period.label} filter={filter} wide={sz.wide} onWide={sz.onWide} />
                   </Suspense>
                 ) : <OnToday editable {...sz}>{c.node}</OnToday>}
               </div>

@@ -2,6 +2,7 @@
 
 Five phases, each useful on its own. Work top to bottom; one PR per item where possible.
 Tick items in the same PR that delivers them. Full reasoning: `docs/DESIGN.md`.
+- [x] December 31 feedback F-772–F-791. Invoice revisions, property files and messages, task links and notes, scheduled waits, finance and Today.
 - [x] Tasks without a project go into General for their owning entity. Child tasks inherit their parent project. General has no budget.
 - [x] December 31 feedback F-742–F-771. Today figures and entity bars, Maestro routing, contacts and tenancies, phone and text inbox, Finance history, navigation and appearance.
 - [x] v0.9.0–0.9.3 Settings overview, shared reads and guarded saves, integration checks, AI assignments, spending and outbound safety.
