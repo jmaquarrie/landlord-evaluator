@@ -148,6 +148,11 @@ describe('whatsapp webhook, threads, approvals, and access control', () => {
 
     const threads = (await call('GET', '/api/whatsapp/threads', undefined, owner)).body;
     expect(threads).toHaveLength(1);
+    const messages = await call('GET', '/api/whatsapp/threads?messages=true&property_id=' + propertyId, undefined, owner);
+    expect(messages.body).toHaveLength(2);
+    const target = { type: 'whatsapp', id: threads[0].thread_phone };
+    expect((await call('POST','/api/agent/activity/note',{...target,text:'Follow up tomorrow'},owner)).status).toBe(201);
+    expect(JSON.stringify((await call('POST','/api/agent/activity',target,owner)).body)).toContain('Follow up tomorrow');
     expect(threads[0]).toMatchObject({ thread_phone: '+447700900123', contact_id: contactId, property_id: propertyId, unread_count: 2 });
   });
 
@@ -249,4 +254,14 @@ it('pages equal timestamps, counts unread across pages and keeps previous proper
   expect((await call('PATCH', url, { property_id: propertyId }, owner)).status).toBe(200);
   expect((await db.query('SELECT id FROM whatsapp_messages WHERE thread_phone=$1 AND property_id=$2', [phone, propertyId])).rows)
     .toEqual([{ id: first.messages.at(-1).id }]);
+});
+
+it('shows texts only for a unique property contact and keeps notes private', async () => {
+  await db.query("INSERT INTO vapi_sms(id,session_id,phone,direction,body,sent_at,inbox_state) VALUES ('sms-linked','s1','+447700900123','inbound','Keys collected',now(),'new')");
+  const url = '/api/calls?media=all&property_id=';
+  expect((await call('GET',url+propertyId,undefined,owner)).body).toEqual(expect.arrayContaining([expect.objectContaining({id:'sms-linked'})]));
+  expect((await call('GET',url+'unrelated',undefined,owner)).body).toEqual([]);
+  const note = { type:'sms', id:'sms-linked', text:'Confirmed by agent' };
+  expect((await call('POST','/api/agent/activity/note',note,owner)).status).toBe(201);
+  expect((await call('POST','/api/agent/activity/note',note,member)).status).toBe(403);
 });

@@ -87,7 +87,12 @@ function Workspace({projectId,taskId,only}) {
   const tasks = useLoad(()=>loadAll('tasks',projectId ? {project_id:projectId} : {}),'tasks');
   const contacts = useLoad(()=>loadAll('contacts',{sort:'name'}),'contacts');
   const projectCosts = useLoad(() => (session.can('finance') || session.isOwner ? api.get('/api/reports/project-costs', filter).catch(() => null) : Promise.resolve(null)), 'task-project-costs:' + JSON.stringify(filter));
-  const [view,setView] = useKept('tasks:view','List');
+  const [savedView,saveView] = useKept('tasks:view','List');
+  const setView = next => {
+    if (taskId) navigate(path(projectId));
+    saveView(next);
+  };
+  const view = taskId ? 'List' : savedView;
   const [cols,setCols] = useKept('tasks:columns',{status:true,assignee:true,due_on:true,priority:true});
   const [search,setSearch] = useState('');
   const [hideDone,setHideDone] = useKept('tasks:hideDone',true);
@@ -141,7 +146,7 @@ function Workspace({projectId,taskId,only}) {
   ], [people]);
   const baseMatches = rows.filter(t=>
     (!project || t.project_id===project) &&
-    (!hideDone || !t.done_at) &&
+    (t.id === taskId || !hideDone || !t.done_at) &&
     (!status || (status==='late' ? due(t) : status==='open' ? !t.done_at : statusOf(t)===status)) &&
     (!owner || (owner==='none' ? !t.owner_contact_id && !t.data?.owner : assigneeValue(t,session.me?.user)===owner)) &&
     [t.name,t.stage,t.description,person(t),byProject.get(t.project_id).name,...(t.tags||[])].join(' ').toLowerCase().includes(search.trim().toLowerCase()));
@@ -179,7 +184,11 @@ function Workspace({projectId,taskId,only}) {
     return entries;
   }, [cards, propById, filtered, session.property?.id]);
 
-  const edit = taskId ? byId.get(taskId) : editor;
+  const edit = editor;
+  const linked = byId.has(taskId);
+  useEffect(() => {
+    if (linked) document.getElementById('linked-task-' + taskId)?.scrollIntoView({ block: 'center' });
+  }, [taskId, linked]);
   const close = () => {setEditor(null); if (taskId) navigate(path(projectId));};
   // Offer General immediately, but only materialise it when a task is saved.
   const owners=entities.filter(e=>!session.entity || e.id===session.entity.id);
@@ -289,7 +298,7 @@ function Workspace({projectId,taskId,only}) {
     setActiveViewName(v.name);
   };
   const flatTaskGroups = (() => { // not a hook: it comes after the page's early returns
-    if (!groupByKey) return null;
+    if (taskId || !groupByKey) return null;
     const getter = groupByKey === 'status'
       ? (t) => statusOf(t)
       : groupByKey === 'priority'
@@ -306,7 +315,7 @@ function Workspace({projectId,taskId,only}) {
   let totalVisibleTasks = 0;
   const pagedFlatGroups = (() => {
     if (!flatTaskGroups) return null;
-    let remaining = visibleLimit;
+    let remaining = taskId ? Infinity : visibleLimit;
     const out = [];
     for (const bucket of flatTaskGroups) {
       totalMatchingTasks += bucket.rows.length;
@@ -320,14 +329,14 @@ function Workspace({projectId,taskId,only}) {
   })();
   const pagedPropertyBuckets = (() => {
     if (flatTaskGroups) return [];
-    let remaining = visibleLimit;
+    let remaining = taskId ? Infinity : visibleLimit;
     const out = [];
     for (const b of propertyBuckets) {
       const nextCards = [];
       for (const c of b.cards) {
-        const isCollapsed = collapsedProjects.has(c.p.id);
+        const isCollapsed = !taskId && collapsedProjects.has(c.p.id);
         const held = every || filtered ? [] : c.tasks.filter((t) => waiting.has(t.id));
-        const showRest = restOpen.has(c.p.id);
+        const showRest = !!taskId || restOpen.has(c.p.id);
         const eligible = isCollapsed ? [] : (showRest ? c.tasks : c.tasks.filter((t) => !held.includes(t)));
         totalMatchingTasks += eligible.length;
         if (!eligible.length) {
@@ -484,7 +493,7 @@ function Workspace({projectId,taskId,only}) {
             <div>
               {propCards.map(({ p, tasks: group, prog, held, showRest, shownTasks }) => {
                 const canWrite = session.canWrite(p.entity_id);
-                const isProjectCollapsed = collapsedProjects.has(p.id);
+                const isProjectCollapsed = !taskId && collapsedProjects.has(p.id);
                 const heldLate = held.filter(due).length;
                 const cost = !isGeneral(p.id) && costByProject.get(p.id);
                 return (
@@ -525,8 +534,8 @@ function Workspace({projectId,taskId,only}) {
 
                     {!isProjectCollapsed && (
                       <>
-                        <SortableTaskRows rows={outline(shownTasks,filtered?new Set():collapsed)} canMove={canWrite && sort==='mine'}
-                          onUpdateTask={save} onError={setError} rowClass={t=>cx(grid,'border-b border-line text-sm max-md:py-2 hover:bg-paper/60')}
+                        <SortableTaskRows rows={outline(shownTasks,taskId || filtered?new Set():collapsed)} canMove={canWrite && sort==='mine'}
+                          onUpdateTask={save} onError={setError} rowClass={t=>cx(grid,t.id === taskId && 'bg-brand-soft ring-2 ring-inset ring-brand','border-b border-line text-sm max-md:py-2 hover:bg-paper/60')}
                           renderRow={({task:t,depth,count},handle)=><>
                             <div className="flex min-w-0 items-center md:min-h-[42px] md:py-1.5 md:pr-2" style={{paddingLeft:Math.min(depth,4)*18}}>
                               <div className="flex min-w-0 flex-1 items-center gap-1.5">
@@ -536,7 +545,7 @@ function Workspace({projectId,taskId,only}) {
                                 {count && !filtered ? <button aria-expanded={!collapsed.has(t.id)} aria-label={'Toggle subtasks of '+t.name} className="w-5 shrink-0 text-muted"
                                   onClick={()=>{const next=new Set(collapsed);next.has(t.id)?next.delete(t.id):next.add(t.id);setCollapsed(next);}}><Caret open={!collapsed.has(t.id)} /></button> :
                                   t.parent_id && <span className="shrink-0 text-muted"><Icon name="Child"/></span>}
-                                <button className="min-w-0 flex-1 text-left" onClick={()=>setEditor(t)}>
+                                <button id={'linked-task-' + t.id} className="min-w-0 flex-1 text-left" onClick={()=>setEditor(t)}>
                                   <span className={cx('font-medium max-md:block max-md:truncate md:break-words',t.done_at && 'text-muted line-through')}>{t.name}</span>
                                   {count>0 && <span className="mr-2 rounded-md bg-paper px-1.5 py-0.5 text-xs text-muted md:ml-2 md:mr-0">{count} {count===1?'subtask':'subtasks'}</span>}
                                   {hints(t)}

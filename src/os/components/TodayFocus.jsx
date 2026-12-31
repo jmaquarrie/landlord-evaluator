@@ -198,62 +198,16 @@ function PanelTitle({ title, href, link }) {
 
 export function Schedule({ entries, day, dots }) {
   const session = useSession();
-  const [week, setWeek] = useState(false);
-  const [more, setMore] = useState(false);
-  const list = entries.filter((v) => week || calendarDay(v.scheduled_for) === day);
   return (
     <section className="panel flex min-w-0 flex-col p-3 sm:p-4">
       <PanelTitle
-        title={week ? 'Next seven days' : 'Today’s schedule'}
+        title="Today’s schedule"
         href={session.can('calendar') && session.isOwner ? '#/viewings' : null}
         link="Calendar"
       />
-      {!list.length && (
-        <p className="pb-4 text-sm text-muted">
-          {week ? 'Nothing scheduled this week.' : 'No calendar events today.'}
-        </p>
-      )}
-      <ul className="flex-1">
-        {(more ? list : list.slice(0, 4)).map((v) => (
-          <li key={v.id} className="group">
-            <a href={v.href} className="flex gap-3 rounded-lg hover:bg-paper">
-              <span className="w-16 shrink-0 pt-2 text-right text-sm font-medium tabular-nums">
-                {week && (
-                  <span className="block text-xs text-muted">{daysAway(day, calendarDay(v.scheduled_for))}</span>
-                )}
-                {v.all_day ? 'All day' : calendarTime(v.scheduled_for)}
-              </span>
-              <span className="relative mt-1 border-l border-dashed border-edge group-last:border-transparent">
-                <span className={cx('absolute -left-1 top-2 h-2 w-2 rounded-full', dots[v.category])} />
-              </span>
-              <span className="min-w-0 flex-1 py-2">
-                <span className="block break-words text-sm font-semibold group-hover:text-brand">
-                  {v.title || v.category}
-                </span>
-                <span className="block truncate text-xs text-muted">{v.project || v.category}</span>
-              </span>
-              <span className="self-center">
-                <OwnerMark id={v.owner_user_id} />
-              </span>
-            </a>
-          </li>
-        ))}
-      </ul>
+      <ScheduleList entries={entries} day={day} dots={dots} />
       <div className="mt-2 flex flex-wrap justify-between gap-2 border-t border-line pt-2">
         <EventLink text />
-        {list.length > 4 && (
-          <TextButton onClick={() => setMore(!more)}>
-            {more ? 'Show less' : 'Show all (' + list.length + ')'}
-          </TextButton>
-        )}
-        <TextButton
-          onClick={() => {
-            setMore(false);
-            setWeek(!week);
-          }}
-        >
-          {week ? 'Today only' : 'Next 7 days (' + entries.length + ')'}
-        </TextButton>
       </div>
     </section>
   );
@@ -290,7 +244,7 @@ function EntityBar({ rows, field, label, expected }) {
                 className="border-r border-surface hover:brightness-110"
                 style={{
                   width: (Math.abs(r[field]) / scale) * 100 + '%',
-                  backgroundColor: r.color || ['#eb6b36', '#6366f1', '#0891b2', '#ca8a04'][i % 4],
+                  backgroundColor: entityColour(r,i),
                   backgroundImage:
                     r[field] < 0
                       ? 'repeating-linear-gradient(135deg,transparent 0 4px,rgba(0,0,0,.45) 4px 7px)'
@@ -316,6 +270,8 @@ function EntityBar({ rows, field, label, expected }) {
   );
 }
 
+const entityColour = (r,i) => r.color || ['#eb6b36', '#6366f1', '#0891b2', '#ca8a04'][i % 4];
+
 export function Health({ result, expanded, toggle }) {
   const { rent, occupancy } = result.data || {};
   const vacant = occupancy?.vacant || [];
@@ -328,6 +284,16 @@ export function Health({ result, expanded, toggle }) {
         <>
           <EntityBar rows={rent.contributions || []} field="rent" label="Rent collected" expected={rent.expected} />
           <EntityBar rows={rent.contributions || []} field="profit" label="Profit this month" />
+          {rent.contributions?.length > 0 && <>
+            {rent.contributions.every(r => r.equity != null)
+              ? <EntityBar rows={rent.contributions} field="equity" label="Equity" />
+              : <p className="text-sm text-muted">Equity unavailable for some properties</p>}
+            <ul className="flex flex-wrap gap-3 text-xs">
+              {rent.contributions.map((r,i) => <li key={r.id} className="inline-flex items-center gap-1">
+                <span className="h-2 w-2 rounded-full" style={{ backgroundColor: entityColour(r,i) }} />{r.name}
+              </li>)}
+            </ul>
+          </>}
           {rent.arrears > 0 && (
             <a href="#/finance/rent-ledger" className="mt-1 block text-xs text-rose-700">
               {money(rent.arrears)} overdue across all months
@@ -441,4 +407,48 @@ export function AskMaestro() {
       </Button>
     </form>
   );
+}
+
+export function ScheduleList({ entries, day, dots }) {
+  const list = entries.slice(0, 5);
+  const next = list.findIndex(v => calendarDay(v.scheduled_for) > day);
+  return <>
+      {!list.length && (
+        <p className="pb-4 text-sm text-muted">
+          Nothing scheduled this week.
+        </p>
+      )}
+      <ul className="flex-1">
+        {list.map((v, index) => (
+          <li key={v.id} className="group">
+            {index === next && <div className="my-2 text-xs text-muted">
+              <svg aria-hidden="true" className="mb-1 h-2 w-full" preserveAspectRatio="none" viewBox="0 0 240 8">
+                <path d={'M0 4 ' + 'q3 -6 6 0 t6 0 '.repeat(20)} fill="none" stroke="currentColor" />
+              </svg>
+              {next === 0 ? 'Nothing else today · ' : ''}Next 7 days
+            </div>}
+            <a href={v.href} className="flex gap-3 rounded-lg hover:bg-paper">
+              <span className="w-16 shrink-0 pt-2 text-right text-sm font-medium tabular-nums">
+                {calendarDay(v.scheduled_for) > day && (
+                  <span className="block text-xs text-muted">{daysAway(day, calendarDay(v.scheduled_for))}</span>
+                )}
+                {v.all_day ? 'All day' : calendarTime(v.scheduled_for)}
+              </span>
+              <span className="relative mt-1 border-l border-dashed border-edge group-last:border-transparent">
+                <span className={cx('absolute -left-1 top-2 h-2 w-2 rounded-full', dots[v.category])} />
+              </span>
+              <span className="min-w-0 flex-1 py-2">
+                <span className="block break-words text-sm font-semibold group-hover:text-brand">
+                  {v.title || v.category}
+                </span>
+                <span className="block truncate text-xs text-muted">{v.project || v.category}</span>
+              </span>
+              <span className="self-center">
+                <OwnerMark id={v.owner_user_id} />
+              </span>
+            </a>
+          </li>
+        ))}
+      </ul>
+  </>;
 }

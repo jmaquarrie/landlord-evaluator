@@ -39,10 +39,14 @@ export const PROPERTY_TABS = ordered([
   ] },
   { id: 'messages', icon: 'mail', label: 'Messages', ownerOnly: true, sections: [
     { id: 'emails', area: 'email', label: 'Emails', main: true },
-    { id: 'calls', area: 'calls', label: 'Calls', main: true },
+    { id: 'calls', area: 'calls', label: 'Calls & SMS', main: true },
+    { id: 'whatsapp', area: 'email', label: 'WhatsApp', main: true },
+    { id: 'message-history', anyArea: ['email', 'calls'], label: 'Combined timeline' },
   ] },
   { id: 'documents', icon: 'clip', label: 'Files', sections: [
     { id: 'documents', label: 'Files', main: true },
+    { id: 'file-invoices', area: 'finance', ownerOnly: true, label: 'Invoices' },
+    { id: 'file-bills', area: 'finance', ownerOnly: true, label: 'Bills' },
     { id: 'linked', label: 'Linked records', hint: 'People, projects, deals, events and recipes', main: true },
   ] },
   { id: 'signatures', icon: 'edit', label: 'Signatures', sections: [{ id: 'signatures', label: 'Signatures', main: true }] },
@@ -150,7 +154,7 @@ const ALIASES = { performance: 'overview', timeline: 'activity', paperwork: 'not
 
 /** The tabs this person (the session) sees, without the sections they may not. */
 export function tabsFor(tabs, { isOwner, isAdmin, can }) {
-  const shown = (x) => (isOwner || !x.ownerOnly) && (isAdmin || !x.adminOnly) && (!x.area || can(x.area));
+  const shown = (x) => (isOwner || !x.ownerOnly) && (isAdmin || !x.adminOnly) && (!x.area || can(x.area)) && (!x.anyArea || x.anyArea.some(a => can(a)));
   return tabs.filter(shown).map((t) => ({ ...t, sections: t.sections.filter(shown) })).filter((t) => t.sections.length);
 }
 

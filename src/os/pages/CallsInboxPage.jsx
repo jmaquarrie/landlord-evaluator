@@ -1,3 +1,4 @@
+import { InlineNote } from '../components/Activity.jsx';
 import { csvCell } from '../../lib/csv.js';
 import { useInboxCounts } from '../inboxCounts.js';
 import { todayIso } from '../format.js';
@@ -498,6 +499,7 @@ function SmsDetail({id,back,changed}) {
   return <Card title="SMS" actions={<Button onClick={back}>Back</Button>}>
     <ErrorNotice error={error||detail.error}/>
     {sms && <>
+      <InlineNote type="sms" id={sms.id} />
       <p className="font-semibold">{sms.direction==='inbound'?'From':'To'} {sms.contact_phone}</p>
       <p className="text-xs text-muted">{new Date(sms.started_at).toLocaleString('en-GB')} · Vapi</p>
       <p className="my-4 whitespace-pre-wrap break-words">{sms.summary}</p>
@@ -567,6 +569,7 @@ function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
     return (
       <>
         <BackLink className="lg:hidden" onClick={onBack}>Calls</BackLink>
+    <InlineNote type="call" id={call.id} />
         <ErrorNotice error={detail.error} onRetry={detail.reload} />
       </>
     );
@@ -596,6 +599,7 @@ function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
   return (
     <>
     <BackLink className="lg:hidden" onClick={onBack}>Calls</BackLink>
+    <InlineNote type="call" id={call.id} />
     <div className="space-y-3">
       <Card>
         <div className="space-y-3">

@@ -59,17 +59,18 @@ async function load(db, entityId, on) {
         WHERE s.entity_id = $1 AND s.effective_from <= $2 AND (s.effective_to IS NULL OR s.effective_to >= $2) ORDER BY p.name`, [entityId, on]),
     q('SELECT * FROM loans WHERE entity_id = $1 ORDER BY lender', [entityId]),
     q('SELECT * FROM insurance_policies WHERE entity_id = $1 ORDER BY renews_on DESC NULLS LAST', [entityId]),
-    q("SELECT * FROM tenancies WHERE property_id = ANY($1) AND status <> 'ended' ORDER BY start_on", [pids]),
+    q("SELECT * FROM tenancies WHERE property_id = ANY($1) ORDER BY start_on", [pids]),
     q("SELECT * FROM compliance_items WHERE property_id = ANY($1) ORDER BY (status <> 'missing') DESC, next_due DESC NULLS LAST", [pids]),
     latestSettings(db, on),
   ]);
-  const on_ = { entity: [entityId], person: people.map((p) => p.id), property: pids, loan: loans.map((l) => l.id), insurance: policies.map((i) => i.id), tenancy: tenancies.map((t) => t.id), compliance: certificates.map((c) => c.id) };
+  const on_ = { entity: [entityId], person: people.map((p) => p.id), property: pids, loan: loans.map((l) => l.id), insurance: policies.map((i) => i.id), tenancy: liveOn(tenancies, on).map((t) => t.id), compliance: certificates.map((c) => c.id) };
   const kinds = Object.entries(on_).filter(([, ids]) => ids.length);
   const files = await q(
     `SELECT id, record_type, record_id, filename, mime, size, storage, storage_key, drive_file_id, tags, created_at, text_status FROM attachments
       WHERE storage <> 'link' AND (${kinds.map((_, i) => `(record_type = $${i * 2 + 1} AND record_id = ANY($${i * 2 + 2}))`).join(' OR ')}) ORDER BY created_at DESC, id`,
     kinds.flat());
-  return { entity, properties, people, loans, policies, tenancies: liveOn(tenancies, on), certificates, settings, files };
+  return { entity, properties, people, loans, policies, tenancies: liveOn(tenancies, on),
+    ended: new Set(tenancies.filter(t => t.ended_on ? t.ended_on < on : t.status === 'ended').map(t => t.property_id)), certificates, settings, files };
 }
 
 /** One line for each document to send: what it is, whose it is, and the records it can be filed on. */
@@ -133,7 +134,7 @@ function figureGaps(d, sheet, on) {
     if (row.value == null) add(true, p.name, 'No value. Add a valuation.', go('value'));
     else if (row.valueSource === 'purchase price') add(false, p.name, 'The value is what you paid. Add a valuation.', go('value'));
     else if (oldest && row.valuedOn < oldest) add(false, p.name, `The valuation is from ${ukDate(row.valuedOn)}.`, go('value'));
-    if (!row.rent) add(true, p.name, 'No rent from a current tenancy.', go('tenancy'));
+    if (!row.rent && (!d.ended.has(p.id) || d.tenancies.some(t => t.property_id === p.id))) add(true, p.name, 'No rent from a current tenancy.', go('tenancy'));
     for (const l of loans) {
       const missing = [l.balance == null && 'balance', l.rate == null && 'rate', !l.term_end && 'end date'].filter(Boolean);
       if (missing.length) add(missing.some((m) => m !== 'end date'), p.name, `${l.lender}: no ${missing.join(' or ')}.`, go('loans'));

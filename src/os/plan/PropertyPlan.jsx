@@ -410,7 +410,7 @@ function Editor({ property, canWrite: mayWrite, data, refresh, updated }) {
               below={floors[floors.indexOf(floor) - 1]}
               onMoveRoom={(index, position) => edit({ rooms: floor.rooms.map((r,i) => i === index ? { ...r, ...position } : r) })}
               key={floor.id}
-              {...{ floor, tool, selection, start, setStart, step, markers, waiting, busy, canWrite, canPlace: mayWrite }}
+              {...{ floor, tool: canWrite ? tool : 'select', selection, start, setStart, step, markers, waiting, busy, canWrite, canPlace: canWrite }}
               focus={query.floor === floor.id ? selection : null}
               onDraw={draw}
               onPick={pick}

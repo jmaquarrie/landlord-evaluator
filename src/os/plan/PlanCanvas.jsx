@@ -192,6 +192,10 @@ export default function PlanCanvas({
     if (!width || !height) return;
     e.preventDefault();
     if (gesture.current) return;
+    if (!canWrite && !e.ctrlKey && !e.metaKey && (e.deltaX || Math.abs(e.deltaY) < 40)) {
+      setCamera({ x: clamp(x + e.deltaX / scale, 0, extent), y: clamp(y + e.deltaY / scale, 0, extent), scale });
+      return;
+    }
     const delta = clamp(e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1), -240, 240);
     const next = clamp(scale * Math.exp(-delta * 0.0016), 5, 160);
     const p = point(e);
@@ -306,7 +310,7 @@ export default function PlanCanvas({
         ref={svg}
         aria-label="Floor plan drawing grid"
         className="absolute inset-0 h-full w-full touch-none select-none"
-        style={{ cursor: drag ? 'grabbing' : tool === 'pan' ? 'grab' : tool === 'select' ? 'pointer' : 'crosshair' }}
+        style={{ cursor: !canWrite ? 'grab' : drag ? 'grabbing' : tool === 'pan' ? 'grab' : tool === 'select' ? 'pointer' : 'crosshair' }}
         viewBox={!width || !height ? undefined : `${left} ${top} ${width / scale} ${height / scale}`}
         onPointerDown={down}
         onPointerMove={move}

@@ -3,7 +3,8 @@ import { tagTone } from '../../lib/inboxTag.js';
 // and send replies, straight away or after an approval, as Settings › Message approval says.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { BackLink, Button, Field, Heading, Input, Modal, Picker, Tag, TextArea, TextButton, Toggle, cx } from '../../components/ui.jsx';
-import { navigate } from '../../router.js';
+import { InlineNote } from '../components/Activity.jsx';
+import { navigate, hashQuery } from '../../router.js';
 import { api, useLoad } from '../api.js';
 import { ErrorNotice, Loading, PageHeader, RequireServer } from '../components.jsx';
 import { ListFrame } from '../components/ListBar.jsx';
@@ -152,7 +153,7 @@ export function WhatsappSetup() {
 }
 function WhatsappInner({ phoneParam }) {
   const session = useSession();
-  const [filter, setFilter] = useState(ANY);
+  const [filter, setFilter] = useState(() => hashQuery().unread ? { ...ANY, show: 'unread' } : ANY);
   const narrow = (patch) => setFilter((f) => ({ ...f, ...patch }));
   const [selected, setSelected] = useState(phoneParam ? decodeURIComponent(phoneParam) : null);
   const [checked, setChecked] = useState([]);
@@ -434,6 +435,7 @@ function WhatsappInner({ phoneParam }) {
                   <ErrorNotice error={activeThread.error} />
                   {activeThread.loading ? <Loading /> : (
                     <>
+                      <InlineNote type="whatsapp" id={selected} />
                       {(older?.more ?? activeThread.data?.more) && <Button onClick={loadEarlier}>Earlier messages</Button>}
                       {[...(older?.messages || []), ...(activeThread.data?.messages || [])].map((m) => (
                         <div

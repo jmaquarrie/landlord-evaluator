@@ -1,9 +1,8 @@
-import { AskMaestro, Automations, FocusFigures, FocusHeader, Health, Schedule, TodaySettings } from '../components/TodayFocus.jsx';
+import { AskMaestro, Automations, FocusFigures, FocusHeader, Health, Schedule, ScheduleList, TodaySettings } from '../components/TodayFocus.jsx';
 import HiddenReports from '../components/HiddenReports.jsx';
-import { calendarDay, calendarTime, daysAway, todaySchedule } from '../../lib/calendar.js';
+import { calendarDay, todaySchedule } from '../../lib/calendar.js';
 import { isWide } from '../../lib/reportWidths.js';
 import { NoReportMenu } from '../components/ReportMenu.jsx';
-import { OwnerMark } from '../components/RecordOwner.jsx';
 import LinkedText from '../components/LinkedText.jsx';
 import { createContext,lazy,Suspense,useContext,useEffect,useState } from 'react';
 import { Button, Card as BaseCard, Tag, cx, TextButton, Heading, Caret, IconButton, TodayCardFold } from '../../components/ui.jsx';
@@ -221,6 +220,8 @@ function NoticeList({ notices, busy, onClear }) {
           <div className="min-w-0 flex-1">
             <span className="text-sm font-medium text-ink">{n.title}</span>
             {n.message && <p className="whitespace-pre-line break-words text-xs text-muted"><LinkedText>{n.message}</LinkedText></p>}
+            {n.next?.length > 0 && <RunSteps title="Next step" steps={n.next.slice(0, 1)} />}
+            {n.run_id && <TextButton href={'#/recipes/runs/' + encodeURIComponent(n.run_id)}>Review run and next steps</TextButton>}
             {n.call_id && <TextButton href={`#/calls/${encodeURIComponent(n.call_id)}`}>Open the call</TextButton>}
           </div>
           <Button disabled={busy === n.id} aria-label={`Clear ${n.title}`} onClick={() => onClear(n.id)}>Clear</Button>
@@ -231,7 +232,7 @@ function NoticeList({ notices, busy, onClear }) {
 }
 
 /** The last five recipes to run (F-379), what came of single AI calls (F-566), and notes left by older runs. */
-function RecipeRuns({ runs, notices, onCleared }) {
+function RecipeRuns({ runs, notices, onCleared, prominent = false }) {
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState(null);
   if (!runs.length && !notices.length) return null;
@@ -247,6 +248,11 @@ function RecipeRuns({ runs, notices, onCleared }) {
       setBusy(null);
     }
   };
+  if (prominent) return <>
+    <Heading as="h2">Automation notices</Heading>
+    <ErrorNotice error={error} />
+    <NoticeList notices={notices} busy={busy} onClear={clear} />
+  </>;
   const shown = new Set(runs.map((r) => r.id));
   const loose = notices.filter((n) => !shown.has(n.run_id));
   return (
@@ -285,19 +291,6 @@ function DueRow({ i }) {
   );
 }
 
-/** A day as a small tear-off calendar page (F-341). */
-function DayIcon({ day }) {
-  const date = new Date(`${day}T12:00:00Z`);
-  const say = (options) => date.toLocaleDateString('en-GB', { timeZone: 'UTC', ...options });
-  return (
-    <span className="flex h-8 w-8 shrink-0 flex-col overflow-hidden rounded-md border border-line bg-surface text-center leading-none" title={say({ weekday: 'long', day: 'numeric', month: 'long' })}>
-      <span className="bg-paper py-0.5 text-2xs font-medium leading-none text-muted" aria-hidden="true">{say({ month: 'short' }).slice(0, 3)}</span>
-      <span className="flex flex-1 items-center justify-center text-xs font-semibold tabular-nums text-ink" aria-hidden="true">{date.getUTCDate()}</span>
-      <span className="sr-only">{say({ day: 'numeric', month: 'long' })}</span>
-    </span>
-  );
-}
-
 /** One card for the week ahead: tasks and due dates on the left, calendar entries on the right (F-267). */
 const SHOWN = 5;
 
@@ -324,31 +317,9 @@ function TasksCard({ items, all }) {
 const CAL_DOT = { Viewings: 'bg-brand', Synced: 'bg-indigo-500', Manual: 'bg-sky-600' };
 
 function CalendarCard({ entries, day }) {
-  const shown = entries.slice(0, SHOWN);
   return (
     <Card section="Calendar" title="Calendar" actions={<TextButton href="#/viewings">Open calendar</TextButton>}>
-      {!shown.length ? (
-        <p className="text-sm text-muted">Nothing in the next 7 days.</p>
-      ) : (
-        <ul className="divide-y divide-line">
-          {shown.map((v) => (
-            <li key={v.id}>
-              <a href={v.href} className="group -mx-1 flex min-h-[44px] items-center gap-2 rounded-lg px-1 py-2.5 text-sm transition hover:bg-paper/60">
-                <DayIcon day={calendarDay(v.scheduled_for)} />
-                <span aria-hidden="true" title={v.category} className={cx('h-2 w-2 shrink-0 rounded-full', CAL_DOT[v.category] || 'bg-ink/30')} />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate font-medium text-ink group-hover:text-brand">{v.title}</span>
-                  <span className="sr-only">{v.category}</span>
-                  {v.project && <span className="block truncate text-2xs text-muted">{v.project}</span>}
-                </span>
-                <OwnerMark id={v.owner_user_id} />
-                <span className="shrink-0 text-xs font-medium text-ink">{daysAway(day, calendarDay(v.scheduled_for))}</span>
-                {!v.all_day && <span className="shrink-0 text-xs tabular-nums text-muted">{calendarTime(v.scheduled_for)}</span>}
-              </a>
-            </li>
-          ))}
-        </ul>
-      )}
+      <ScheduleList entries={entries} day={day} dots={CAL_DOT} />
     </Card>
   );
 }
@@ -405,6 +376,9 @@ function Dashboard({ focus }) {
     ...runs.map((r) => ({ key: `run${r.id}`, title: r.recipe_name || 'Recipe', detail: r.summary || 'Awaiting review', badge: 'Recipe', href: `#/recipes/runs/${encodeURIComponent(r.id)}`, tone: 'warning' })),
     ...urgent,
   ];
+  const alerts = notices.length > 0 && <section aria-label="Automation notices" className="rounded-xl border-2 border-brand bg-brand-soft p-3">
+    <RecipeRuns prominent runs={[]} notices={notices.map(n => ({ ...n, next: recent.find(r => r.id === n.run_id)?.next }))} onCleared={id => data.setData(d => ({ ...d, notices: d.notices.filter(n => n.id !== id) }))} />
+  </section>;
   const activeDeals = deals.filter((d) => !isInactiveDeal(d, settings)).length;
   const newListingsCount = researchSummary.data?.newCount || 0;
   const profit = figures.data?.[PROFIT_THIS_MONTH];
@@ -476,18 +450,21 @@ function Dashboard({ focus }) {
     const scheduled = session.canOpen('projects') || (session.isOwner && session.can('calendar'));
     return <div className="mx-auto max-w-[1180px] space-y-3 sm:space-y-4">
       <ErrorNotice error={data.error} />
+      {alerts}
       <FocusFigures added={boxIds} cards={cards} previous={briefing.data?.cashflow?.months?.at(-2)} tiles={[...tiles, ...boxIds.map(addedTile)]} work={work} scoped={!!session.entity} />
-      <div className={cx('grid gap-3 sm:gap-4', scheduled && 'lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]')}>
-        <section className="panel min-w-0 p-3 sm:p-4">
-          {session.isOwner && <Suspense fallback={<Loading />}><PendingApprovalsStrip focus onChanged={data.reload} /></Suspense>}
-          <DailyBrief focus Card={BaseCard} title="Priorities" filter={filter} count={attention.length}>{briefRows}</DailyBrief>
-        </section>
-        {scheduled && <Schedule entries={coming} day={day} dots={CAL_DOT} />}
+      <div className={cx('grid items-start gap-3 sm:gap-4', scheduled && 'lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]')}>
+        <div className="space-y-3 sm:space-y-4">
+          <section className="panel min-w-0 p-3 sm:p-4">
+            {session.isOwner && <Suspense fallback={<Loading />}><PendingApprovalsStrip focus onChanged={data.reload} /></Suspense>}
+            <DailyBrief focus Card={BaseCard} title="Priorities" filter={filter} count={attention.length}>{briefRows}</DailyBrief>
+          </section>
+          {health && <Health result={briefing} expanded={expanded} toggle={() => setExpanded(v => !v)} />}
+        </div>
+        <div className="space-y-3 sm:space-y-4">
+          {scheduled && <Schedule entries={coming} day={day} dots={CAL_DOT} />}
+          {automation && <Automations summary={automation} day={day} notices={notices} runs={recent.length || notices.length ? parts['From your recipes']() : <p className="text-xs text-muted">No recent runs.</p>} />}
+        </div>
       </div>
-      {(health || automation) && <div className={cx('grid gap-3 sm:gap-4', health && automation && 'lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]')}>
-        {health && <Health result={briefing} expanded={expanded} toggle={() => setExpanded(v => !v)} />}
-        {automation && <Automations summary={automation} day={day} notices={notices} runs={recent.length || notices.length ? parts['From your recipes']() : <p className="text-xs text-muted">No recent runs.</p>} />}
-      </div>}
       {health && expanded && <Suspense fallback={<SkeletonCards count={1} />}>
         <BusinessBriefing focus key={JSON.stringify(filter)} Card={BaseCard} day={day} briefing={briefing} />
       </Suspense>}
@@ -497,6 +474,7 @@ function Dashboard({ focus }) {
   }
   return (
     <div className="flat-cards mx-auto max-w-[1180px] space-y-3 sm:space-y-4">
+      {alerts}
       {session.isOwner && <Suspense fallback={null}><PendingApprovalsStrip cards={cards} onChanged={data.reload} /></Suspense>}
       <ErrorNotice error={data.error} onRetry={data.reload} />
       {grid}

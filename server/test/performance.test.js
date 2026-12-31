@@ -141,3 +141,9 @@ it('annualises observed months including known vacancies but skips gaps in cover
   expect(trailingYear(rows,ended,'2026-12-31')).toEqual({months:4,rent:5400,costs:900,interest:0});
   expect(trailingYear([],[],'2026-12-31')).toBeNull();
 });
+
+it('uses booked income and signed cost refunds even without a rent category', () => {
+  const lines = [[11000,'income'],[-2500,'cost'],[500,'cost']].map(([amount,flow]) => ({amount,flow,date:'2026-01-01',category:'Sales'}));
+  const year = trailingYear(lines,[{start_on:'2025-01-01',ended_on:'2026-01-31'}],'2026-12-31');
+  expect(year.rent - year.costs).toBe(9000);
+});

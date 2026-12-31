@@ -9,7 +9,12 @@ export async function activityTarget(db,value,id) {
   const type = historyType(value) || (typeof value==='string' && Object.hasOwn(RESOURCES,value) ? value : null);
   if (!type || typeof id!=='string' || !id.trim()) throw badRequest('Select a supported record and ID.');
   const path = activityTypes[type] || historyTypes[type] || type;
-  const table = {email:'emails',call:'call_records',recipe_run:'recipe_runs',recipe:'recipes',
+  if (type === 'whatsapp') {
+    const { rows } = await db.query('SELECT id FROM whatsapp_messages WHERE thread_phone=$1 LIMIT 1', [id]);
+    if (!rows.length) throw notFound('Thread not found.');
+    return {type,path:'whatsapp_threads',id};
+  }
+  const table = {sms:'vapi_sms',email:'emails',call:'call_records',recipe_run:'recipe_runs',recipe:'recipes',
     candidate:'deal_candidates',statement:'statements',attachment:'attachments',approval:'approvals'}[type] || RESOURCES[path].table;
   const {rows} = await db.query('SELECT id FROM '+table+' WHERE id=$1',[id]);
   if (!rows.length) throw notFound('Record not found.');

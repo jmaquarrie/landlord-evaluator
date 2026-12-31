@@ -127,7 +127,7 @@ export default function TodayGrid({ cards, order, onOrder, onHide, onRemove, onW
   };
 
   return (
-    <div className="flex flex-wrap gap-3 sm:gap-4">
+    <div className="flex flex-wrap items-start gap-3 sm:gap-4">
       {shown.map((card, i) => {
         const held = drag?.id === card.id;
         const starts = together(card, shown[i + 1]);

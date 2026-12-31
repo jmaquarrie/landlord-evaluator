@@ -82,7 +82,7 @@ export function daysAway(today, iso) {
 
 // Today uses calendar entries only. The full calendar still includes task due dates.
 export function todaySchedule({ viewings = [] }, day) {
-  const until = shiftDay(day, 7);
+  const until = shiftDay(day, 8); // Exclusive end of today plus seven more days.
   return calendarRows(viewings).filter(event => {
     const date = calendarDay(event.scheduled_for);
     return event.event_type !== 'task' && event.status !== 'cancelled' && date >= day && date < until;

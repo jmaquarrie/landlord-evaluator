@@ -11,7 +11,7 @@ import { can } from './areaRules.js';
 import { bookLines } from './books.js';
 import { headroom, projectFunding } from './capital.js';
 import { badRequest } from './errors.js';
-import { isIncome } from './ledgerPolicy.js';
+import { isIncome, isRentPosting } from './ledgerPolicy.js';
 import { netWorth } from './networth.js';
 import { upcomingLoanRenewals, weekKeyOf } from './review.js';
 import { latestSettings } from './settings.js';
@@ -142,7 +142,6 @@ export async function todayBriefing(
     settings,
     lines,
     rentRows,
-    matched,
     renewals,
     weeklyRow,
     propRowsForWatch,
@@ -162,11 +161,6 @@ export async function todayBriefing(
         ORDER BY r.due_on ASC, p.name ASC`,
       rentParams,
     ).then((res) => res.rows),
-    // Match by posting date even when a payment settled an older period.
-    db.query(`SELECT r.ledger_line_id FROM rent_ledger_entries r
-      JOIN ledger_lines l ON l.id=r.ledger_line_id AND l.entity_id=r.entity_id
-      WHERE l.entity_id=ANY($1) AND l.date BETWEEN $2 AND $3 AND r.status <> 'waived'`,
-      [ids,curStart,on]).then(res=>new Set(res.rows.map(r=>r.ledger_line_id))),
     upcomingLoanRenewals(db, { entityIds: ids, propertyId, days: 180, on }),
     db.query(
       `SELECT id, week_key, scope_type, scope_id, generated_at, summary
@@ -263,10 +257,10 @@ export async function todayBriefing(
     });
   }
   const byEntity = breakdown(nonWaivedRent, rentTotals);
-  // Same rent category and books policy as rentSince. These are posting dates,
+  // Use the same signed rent postings as the portfolio. Posting dates are
   // distinct from periods, and never added to rent ledger receipts.
   const postings = lines.filter(l => l.date >= curStart && (!propertyId || l.property_id === propertyId)
-    && l.capital_or_revenue !== 'capital' && Number(l.amount) > 0 && isIncome(l) && (matched.has(l.id) || /\brent/i.test(l.category || '')));
+    && isRentPosting(l));
   const booked = rows => ({ received: round2(rows.reduce((s, l) => s + Number(l.amount), 0)) });
   const finance = postings.length ? { ...booked(postings), byEntity: breakdown(postings, booked) } : null;
   const grace = Number(settings.rent_ledger?.graceDays ?? 5);
@@ -280,6 +274,7 @@ export async function todayBriefing(
   const rentByOwner=groupBy(postings,'entity_id');
   const contributions=activeEntities.map(({id,name,color})=>({
     id,name,color,
+    equity: properties.filter(p => p.entity_id === id).reduce((sum,p) => sum == null || p.equity == null ? null : sum + p.equity, 0),
     rent:booked(rentByOwner.get(id)||[]).received,
     profit:round2((byOwner.get(id)||[]).reduce((sum,l)=>sum+Number(l.amount),0)),
   }));

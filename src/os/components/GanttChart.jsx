@@ -981,7 +981,7 @@ export default function GanttChart({
         ref={scrollRef}
         className={cx(
           'relative flex-1 overflow-auto select-none',
-          fullScreen ? 'min-h-0' : 'max-h-[68vh] min-h-[340px]',
+          fullScreen ? 'min-h-0' : 'min-h-[340px]',
         )}
       >
         <div style={{ width: leftPaneWidth + timelineWidth, minWidth: '100%' }}>

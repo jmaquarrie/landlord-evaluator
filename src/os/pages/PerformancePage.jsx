@@ -67,7 +67,7 @@ const ReturnFigures = ({ r }) => {
   const t = r.totals;
   return <>
         <Stat label="Your equity" value={gbp(t.equity)} hint={`${gbp(t.value)} less ${gbp(t.debt)} owed`} />
-        <Stat label="From rent" value={`${gbp(t.income)} a year`} tone={t.income < 0 ? 'danger' : 'neutral'} hint={r.allLet ? `${gbp(r.allLet.income)} with all let` : 'After costs and interest'} />
+        <Stat label="Projected net rent" value={`${gbp(t.income)} a year`} tone={t.income < 0 ? 'danger' : 'neutral'} hint={r.allLet ? `${gbp(r.allLet.income)} with all let` : 'After costs and interest'} />
         <Stat label="From growth" value={`${gbp(t.growth)} a year`} hint={`Assumed ${r.growthPercent}%, not money in hand`} />
         <Stat label="Can you trust this?" value={r.trust} tone={r.trust === 'Yes' ? 'success' : 'warning'} hint={r.missing.length ? `${r.missing.length} thing${r.missing.length === 1 ? '' : 's'} missing, listed below` : 'Nothing is missing'} />
   </>;
@@ -250,7 +250,7 @@ export function PropertyPerformance({ p }) {
 }
 
 /** The same on Finance › Overview, under the year's profit, which is that page's answer. */
-export function PortfolioReturns({ filter, wide, onWide }) {
+export function PortfolioReturns({ filter, wide, onWide, booked, period }) {
   const session = useSession();
   const state = useLoad(() => api.get('/api/reports/performance', filter), `performance-${JSON.stringify(filter)}`);
   if (state.error) return <ErrorNotice error={state.error} onRetry={state.reload} />;
@@ -264,7 +264,9 @@ export function PortfolioReturns({ filter, wide, onWide }) {
         <Card title="Return on your money" subtitle={story(r)} info={ABOUT(r)}
           actions={weak && session.isOwner && <Button href={`#/property/${weak.property_id}/sell`}>Compare options for {weak.name}</Button>}>
           <FigureRow label="Return on your money">
-            <Stat label="Total return" value={`${pc(r.totals.totalReturn)} a year`} tone={r.verdict.tone} hint={`${r.verdict.label}. You need ${pc(r.required)}`} />
+            <Stat label="Projected total return" value={`${pc(r.totals.totalReturn)} a year`} tone={r.verdict.tone} hint={`${r.verdict.label}. You need ${pc(r.required)}`} />
+            {booked && <Stat label={'Booked profit · ' + period} value={gbp(booked.net)}
+              hint={gbp(booked.income) + ' income less ' + gbp(booked.costs) + ' costs'} />}
             <ReturnFigures r={r} />
           </FigureRow>
         </Card>

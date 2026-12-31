@@ -52,7 +52,8 @@ it('keeps viewings, synced and manual events in Today without task dates', () =>
   const rows = todaySchedule({
     tasks: [{ id: 'task', due_on: day }],
     viewings: [
-      { id: 'later', scheduled_for: '2027-01-07' },
+      { id: 'later', scheduled_for: '2027-01-08' },
+      { id: 'last', scheduled_for: '2027-01-07' },
       { id: 'manual', scheduled_for: '2027-01-06', event_type: 'event' },
       { id: 'viewing', scheduled_for: day, status: 'completed' },
       { id: 'synced', scheduled_for: '2027-01-02', source: 'ical:personal' },
@@ -60,5 +61,5 @@ it('keeps viewings, synced and manual events in Today without task dates', () =>
       { id: 'task-event', scheduled_for: day, event_type: 'task' },
     ],
   }, day);
-  expect(rows.map(row=>row.category)).toEqual(['Viewings','Synced','Manual']);
+  expect(rows.map(row=>row.category)).toEqual(['Viewings','Synced','Manual','Viewings']);
 });

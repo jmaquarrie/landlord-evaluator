@@ -236,11 +236,7 @@ export async function updateRecipe(db, id, body, { actor = 'owner', takeOver = f
   }
   const globalLimits = (await setting(db, 'recipe_limits')) || {};
   const limits = tightenLimits(next.limits || {}, {}, globalLimits);
-  if (before.marketplace_source && next.enabled && next.steps.every(s => s.next === undefined)) {
-    const waitDays = next.steps.reduce((n,s)=>n+(s.type==='wait.duration'?Number(s.config?.days||0):0),0);
-    if (waitDays && waitDays >= limits.expiresAfterDays)
-      throw badRequest('The waits would outlast the run. Shorten them or increase both recipe and global expiry limits beyond ' + waitDays + ' days.');
-  }
+  // Planned waits suspend expiry. Their combined duration does not invalidate a recipe.
   const isOneShot = Boolean(next.is_one_shot ?? next.isOneShot);
   const attachedRecordType = next.attached_record_type !== undefined
     ? next.attached_record_type
@@ -3393,6 +3389,9 @@ export async function tickScheduler(
         if (wf.branchesOf) {
           await completeWaitingEventStep(db, leased, { which: 'timeout', ...await branchResults(db, wf.branchesOf) }, { now: new Date(nowIso) });
         } else if (wf.timer) {
+          // Restart the active run clock only when the scheduler actually wakes the timer.
+          await db.query('UPDATE recipe_runs SET expires_at = $2 WHERE id = $1 AND expires_at IS NULL',
+            [run.id, extendedExpiry(run, new Date(nowIso))]);
           const out = { waitedUntil: leased.wake_at };
           await completeWaitingEventStep(db, leased, out, { now: new Date(nowIso) });
         } else if (wf.eventKind === 'call.completed') {
@@ -3463,7 +3462,9 @@ export async function tickScheduler(
         // A run must not expire before the end of its own wait.
         if (outcome.wakeAt) await keepAlive(db, run, outcome.wakeAt);
         if (!outcome.pauseRunTransition) {
-          await db.query(`UPDATE recipe_runs SET status = 'waiting', updated_at = $2 WHERE id = $1`, [run.id, nowIso]);
+          await db.query(`UPDATE recipe_runs SET status = 'waiting', updated_at = $2,
+            expires_at = CASE WHEN $3::boolean THEN NULL ELSE expires_at END WHERE id = $1`,
+            [run.id, nowIso, Boolean(outcome.waitingFor?.timer)]);
         }
         continue;
       }

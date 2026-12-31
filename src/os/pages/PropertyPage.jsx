@@ -31,7 +31,7 @@ import { STRATEGIES, rulesFor, NATIONS, dayMonth, dueLabel, dueTone, formatLondo
 import { stored } from '../../lib/format.js';
 import RecordSummary from '../components/RecordSummary.jsx';
 import QuickNote from '../components/QuickNote.jsx';
-import RecordCalls from '../components/RecordCalls.jsx';
+import PropertyMessages from '../components/PropertyMessages.jsx';
 import FormModal, { Fields, More, Rows } from '../components/FormModal.jsx';
 
 const named = (load, name) => lazy(() => load().then((m) => ({ default: m[name] })));
@@ -110,11 +110,15 @@ function Property({ id, address }) {
     invoices: () => (
         <InvoicesPanel entityId={p.entity_id} propertyId={p.id} propertyName={p.name} />
     ),
+    'file-invoices': () => <InvoicesPanel entityId={p.entity_id} propertyId={p.id} propertyName={p.name} kind="invoices" />,
+    'file-bills': () => <InvoicesPanel entityId={p.entity_id} propertyId={p.id} propertyName={p.name} kind="bills" />,
     linked: () => <LinkedRecords p={p} canWrite={canWrite} />,
     documents: () => <DriveFiles recordType="property" recordId={p.id} canWrite={canWrite} />,
     signatures: () => <SigningPanel entityId={p.entity_id} recordType="property" recordId={p.id} canWrite={canWrite} />,
     emails: () => <RecordEmails query={{ property_id: p.id }} name={p.name} />,
-    calls: () => <RecordCalls query={{ property_id: p.id }} empty="No calls about this property yet." />,
+    calls: () => <PropertyMessages propertyId={p.id} channel="calls" />,
+    whatsapp: () => <PropertyMessages propertyId={p.id} channel="whatsapp" />,
+    'message-history': () => <PropertyMessages propertyId={p.id} channel="all" />,
     activity: () => <Journey p={p} />,
   };
   const overview = tab.id === 'overview';
@@ -501,7 +505,7 @@ function AgentCard({ p, agent, canWrite, onSet }) {
       <div className="mt-1 break-words text-right text-sm text-muted">{[agent.company ? agent.name : null, agent.email, agent.phone].filter(Boolean).join(' · ')}</div>
       {mail && (
         <p className="mt-3 border-t border-line pt-2.5 text-xs">
-          <a href={`#/property/${p.id}/messages`} className="font-medium text-ink underline decoration-edge underline-offset-2">View emails and calls</a>
+          <a href={`#/property/${p.id}/messages`} className="font-medium text-ink underline decoration-edge underline-offset-2">View messages</a>
         </p>
       )}
     </Card>

@@ -16,6 +16,6 @@ export function historyType(value) {
 
 // These records have histories but aren't selectable as outbound recipe targets.
 export const historyTypes = {
-  recipe:'recipes',recipe_run:'runs',candidate:'candidates',statement:'statements',
+  sms:'vapi_sms',whatsapp:'whatsapp_messages',recipe:'recipes',recipe_run:'runs',candidate:'candidates',statement:'statements',
   attachment:'attachments',approval:'approvals',
 };

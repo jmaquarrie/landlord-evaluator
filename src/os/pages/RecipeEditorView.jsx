@@ -217,6 +217,7 @@ function RecipeLimitsModal({ recipe, onChange, onClose }) {
           />
           <TextInput
             label="Stop by itself after, in days"
+            hint="Scheduled waits have no time limit. The clock restarts after each wait."
             type="number"
             min="1"
             value={limits.expiresAfterDays ?? 14}

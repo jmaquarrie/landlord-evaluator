@@ -211,3 +211,10 @@ it('a fixed rate that is ending leads here, except for members, who can only ope
   expect(await items()).toMatchObject({ href: `#/lender-pack?entity=${co.id}&property=${house.id}`, open: 'Prepare to refinance' });
   expect(await items({ isOwner: false, read: new Set([co.id]), write: new Set() })).toMatchObject({ href: `#/property/${house.id}/loans`, open: 'Open loan' });
 });
+
+it('keeps a confirmed vacancy on the schedule without asking for rent', async () => {
+  await made('/api/tenancies', { property_id: flat.id, rent: 650, start_on: '2023-01-01', ended_on: '2024-01-01', status: 'ended', tenants: ['Former tenant'] });
+  const pack = await checklist();
+  expect(pack.gaps.filter(g => g.who === flat.name).map(g => g.text)).not.toContain('No rent from a current tenancy.');
+  expect(pack.figures.entities[0].schedule).toHaveLength(2);
+});

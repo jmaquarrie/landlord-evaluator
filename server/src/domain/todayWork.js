@@ -7,9 +7,9 @@ import { latestSettings } from './settings.js';
 import { describeStepRun } from '../../../src/lib/stepSummary.js';
 import { calendarDay, shiftDay } from '../../../src/lib/calendar.js';
 
-/** Live projects, whether any is behind, and the calendar for the next 7 days. */
+/** Live projects, whether any is behind, and the calendar for today plus the next 7 days. */
 async function projectWork(db, { ids, propertyId, day, owner }, access) {
-  const [start, end] = [day, shiftDay(day, 7)];
+  const [start, end] = [day, shiftDay(day, 8)];
   const params = [day, start, end];
   const where = ['deleted_at IS NULL'];
   if (ids) where.push(`entity_id = ANY($${params.push(ids)})`);

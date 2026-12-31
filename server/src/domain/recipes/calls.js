@@ -64,7 +64,7 @@ async function resolvePropertyForCall(db, { contactId, runId, explicitPropertyId
 }
 
 /** resolvePropertyForCall for many calls at once: two queries, however many calls. */
-async function propertyResolver(db, { contactIds, runIds }) {
+export async function propertyResolver(db, { contactIds, runIds }) {
   const runs = runIds.length
     ? (await db.query('SELECT id, property_id FROM recipe_runs WHERE id = ANY($1) AND property_id IS NOT NULL', [runIds])).rows : [];
   const agency = contactIds.length ? await agencies(db) : null;

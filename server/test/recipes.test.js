@@ -251,11 +251,11 @@ describe('Phase 1 acceptance: dry-run flows, persistence across restart, over-bu
     expect(after.calendarEvents[0].tentative).toBe(true);
   });
 
-  it('persists a 2-day wait across a server restart and resumes when clock advances', async () => {
+  it.each([2, 120])('persists a %i-day wait across a server restart and resumes when clock advances', async days => {
     const recipe = (await req('POST', '/api/recipes', {
-      name: 'Two day wait test',
+      name: days + ' day wait test',
       steps: [
-        { id: 'pause', type: 'wait.duration', config: { days: 2 }, next: 'done' },
+        { id: 'pause', type: 'wait.duration', config: { days }, next: 'done' },
         { id: 'done', type: 'notify', config: { title: 'Resumed', body: 'After 2 days' } },
       ],
     })).body;
@@ -276,8 +276,9 @@ describe('Phase 1 acceptance: dry-run flows, persistence across restart, over-bu
     await tickScheduler(db, { providers, now: new Date(startTime.getTime() + 86400000) });
     expect((await req('GET', `/api/runs/${run.id}`)).body.status).toBe('waiting');
 
-    // After 2 days (+49h): resumes and completes.
-    await tickScheduler(db, { providers, now: new Date(startTime.getTime() + 49 * 3600000) });
+    expect(mid.expires_at).toBeNull();
+    // The scheduler may be offline for several days after the wake time. resumes and completes.
+    await tickScheduler(db, { providers, now: new Date(startTime.getTime() + (days * 24 + 72) * 3600000) });
     expect((await req('GET', `/api/runs/${run.id}`)).body.status).toBe('completed');
   });
 

@@ -215,7 +215,7 @@ function allowedEntityFilter(access, col = 'm.entity_id') {
 }
 
 /** List WhatsApp conversation threads ordered by latest message. */
-export async function listThreads(db, { status, q, contact_id, property_id, project_id, limit = 100 } = {}, { access } = {}) {
+export async function listThreads(db, { messages, offset, status, q, contact_id, property_id, project_id, limit = 100 } = {}, { access } = {}) {
   const scope = allowedEntityFilter(access, 'm.entity_id');
   const params = [...scope.params];
   const where = [`1=1 ${scope.sql}`];
@@ -231,6 +231,10 @@ export async function listThreads(db, { status, q, contact_id, property_id, proj
   }
 
   const lim = Math.min(Math.max(Number(limit) || 100, 1), 1000);
+  if (messages === 'true' && property_id) {
+    return (await db.query('SELECT m.id,m.thread_phone,m.body,m.received_at FROM whatsapp_messages m WHERE ' +
+      where.join(' AND ') + ' ORDER BY m.received_at DESC, m.id DESC LIMIT $' + params.push(lim) + ' OFFSET $' + params.push(Math.max(0, parseInt(offset,10) || 0)), params)).rows;
+  }
   // Rank only the visible messages, then load the body for one message per phone.
   const { rows } = await db.query(
     `WITH ranked AS (
