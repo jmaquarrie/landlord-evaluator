@@ -202,3 +202,16 @@ describe('GET /api/reports/project-costs', () => {
     expect((await call('GET', '/api/reports/project-costs', undefined, workMgr)).status).toBe(403);
   });
 });
+
+it('agrees with Portfolio on signed FreeAgent rent without counting manual receipts', async () => {
+  await db.query("INSERT INTO freeagent_connections (entity_id, environment, access_token, refresh_token, expires_at) VALUES ($1, 'sandbox', 'x', 'x', now())", [ids.ltd]);
+  const day = todayIso();
+  for (const [category, amount] of [['Rental income', 800], ['Rent refund', -50], ['Interest', 30]]) {
+    await db.query("INSERT INTO ledger_lines (id, entity_id, property_id, date, amount, category, capital_or_revenue, source, flow) VALUES ($1,$2,$3,$4,$5,$6,'revenue','freeagent','income')",
+      ['posting-' + amount, ids.ltd, ids.propA, day, amount, category]);
+  }
+  const briefing = await call('GET', '/api/today/briefing?entity_id=' + ids.ltd);
+  const books = await call('GET', '/api/reports/books?entity_id=' + ids.ltd + '&from=' + day + '&to=' + day);
+  expect(briefing.body.rent.contributions[0]).toMatchObject({rent:750, equity:120000});
+  expect(books.body.properties.find(p => p.property_id === ids.propA)).toMatchObject({rent:750, income:780});
+});

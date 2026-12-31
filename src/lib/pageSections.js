@@ -41,7 +41,7 @@ export const PROPERTY_TABS = ordered([
     { id: 'emails', area: 'email', label: 'Emails', main: true },
     { id: 'calls', area: 'calls', label: 'Calls & SMS', main: true },
     { id: 'whatsapp', area: 'email', label: 'WhatsApp', main: true },
-    { id: 'message-history', label: 'Combined timeline' },
+    { id: 'message-history', anyArea: ['email', 'calls'], label: 'Combined timeline' },
   ] },
   { id: 'documents', icon: 'clip', label: 'Files', sections: [
     { id: 'documents', label: 'Files', main: true },
@@ -154,7 +154,7 @@ const ALIASES = { performance: 'overview', timeline: 'activity', paperwork: 'not
 
 /** The tabs this person (the session) sees, without the sections they may not. */
 export function tabsFor(tabs, { isOwner, isAdmin, can }) {
-  const shown = (x) => (isOwner || !x.ownerOnly) && (isAdmin || !x.adminOnly) && (!x.area || can(x.area));
+  const shown = (x) => (isOwner || !x.ownerOnly) && (isAdmin || !x.adminOnly) && (!x.area || can(x.area)) && (!x.anyArea || x.anyArea.some(a => can(a)));
   return tabs.filter(shown).map((t) => ({ ...t, sections: t.sections.filter(shown) })).filter((t) => t.sections.length);
 }
 

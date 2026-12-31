@@ -7,7 +7,7 @@ import { latestSettings } from './settings.js';
 import { describeStepRun } from '../../../src/lib/stepSummary.js';
 import { calendarDay, shiftDay } from '../../../src/lib/calendar.js';
 
-/** Live projects, whether any is behind, and the calendar for the next 7 days. */
+/** Live projects, whether any is behind, and the calendar for today plus the next 7 days. */
 async function projectWork(db, { ids, propertyId, day, owner }, access) {
   const [start, end] = [day, shiftDay(day, 8)];
   const params = [day, start, end];
